@@ -18,7 +18,7 @@ type Step =
   | { key: 'edit'; reason: Reason; initial?: Facts }
   | ({ key: 'review' | 'applied' | 'undone' } & Change);
 
-export function Coach({ design, profile, plan, reduced, active, update, back }: CoachProps) {
+export function Coach({ design, profile, plan, reduced, active, update, planFor = makePlan, back }: CoachProps) {
   const { theme, Scene } = design;
   const [trail, setTrail] = useState<Step[]>([{ key: 'home' }]);
   const step = trail[trail.length - 1];
@@ -146,7 +146,7 @@ export function Coach({ design, profile, plan, reduced, active, update, back }: 
     case 'edit':
       return (
         <Page key={step.key} {...page} title={question[step.reason]} response={reply[step.reason]}>
-          <Proposal theme={theme} profile={profile} plan={plan} reason={step.reason} initial={step.initial} locked={locked}
+          <Proposal theme={theme} profile={profile} plan={plan} reason={step.reason} initial={step.initial} locked={locked} planFor={planFor}
             review={after => setTrail([
               ...trail.slice(0, -1), { ...step, initial: after },
               { key: 'review', before: facts(profile), after, reason: step.reason },
@@ -155,7 +155,7 @@ export function Coach({ design, profile, plan, reduced, active, update, back }: 
       );
 
     case 'review': {
-      const proposed = makePlan({ ...profile, ...step.after });
+      const proposed = planFor({ ...profile, ...step.after });
       const unavailable = locked ?? (!sameFacts(profile, step.before) || sameFacts(profile, step.after) || proposed.total === 0
         ? 'Your plan changed. Go back and choose an option again.' : undefined);
       return (

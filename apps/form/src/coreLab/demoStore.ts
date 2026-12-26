@@ -56,6 +56,22 @@ const skip: Record<Profile['avoid'], readonly Choice[]> = {
   back: ['hinge', 'goblet', 'row', 'floor', 'bridge'], none: [], pause: [],
 };
 
+function moveOf(id: Choice, { experience, unit }: Profile, sets: number): Move {
+  const [movement, name, cue, dumbbell]: Drill = library[id];
+  const kg = dumbbell ? kgFromDisplay(dumbbell[unit], unit) : 0;
+  return {
+    id, name, movement, cue, cues: [cue, ...more[id]], sets, weighted: kg > 0,
+    reps: experience === 'new' ? 6 : experience === 'returning' ? 8 : 10,
+    kg,
+  };
+}
+
+/** Every exercise this person can put in a workout: none that they work around, and no weights without equipment. */
+export function movesFor(profile: Profile): Move[] {
+  return (Object.keys(library) as Choice[]).filter(id => !skip[profile.avoid].includes(id))
+    .map(id => moveOf(id, profile, 2)).filter(move => !move.weighted || profile.equipment !== 'bodyweight');
+}
+
 export function makePlan(profile: Profile): Plan {
   const { avoid, minutes, goal, equipment, experience } = profile;
   if (avoid === 'pause') {
@@ -75,15 +91,7 @@ export function makePlan(profile: Profile): Plan {
   ];
   const schedule = minutes === 10 ? [2, 1] : minutes === 20 ? [3, 2, 2] : [3, 2, 2, 2, 2];
   const names = [...new Set(choices)].filter(id => !skip[avoid].includes(id)).slice(0, schedule.length);
-  const moves = names.map((id, index): Move => {
-    const [movement, name, cue, dumbbell]: Drill = library[id];
-    const kg = dumbbell ? kgFromDisplay(dumbbell[profile.unit], profile.unit) : 0;
-    return {
-      id, name, movement, cue, cues: [cue, ...more[id]], sets: schedule[index], weighted: kg > 0,
-      reps: experience === 'new' ? 6 : experience === 'returning' ? 8 : 10,
-      kg,
-    };
-  });
+  const moves = names.map((id, index) => moveOf(id, profile, schedule[index]));
   const reason = [
     goal === 'balance' ? 'A supported start' : goal === 'consistency' ? 'A repeatable routine' :
       goal === 'strength' ? 'Strength practice' : 'Everyday movement',

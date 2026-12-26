@@ -1,6 +1,6 @@
-import { memo, useEffect } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import type { CompiledClip } from '../features/shared/figure/clip';
 import { clipForMovement } from '../features/shared/figure/exercises';
 import { PaperFigure } from '../features/shared/illustration';
@@ -20,10 +20,11 @@ function telling({ holds, travels, keyPoseIndex, cycleMs }: CompiledClip) {
 
 /**
  * The paper figure of one exercise, small enough for a list. It comes up from the ground, moves into the pose that
- * names the exercise and holds it. With reduced motion, or without `arrive`, it is simply in that pose.
+ * names the exercise and holds it. With reduced motion, or without `arrive`, it is simply in that pose. When `playing`
+ * turns true it does the exercise once and holds the pose again.
  */
-export const MoveIcon = memo(function MoveIcon({ move, size, order = 0, arrive = true }: {
-  move: Move; size: number; /** Its place in the list. Later ones follow a moment later. */ order?: number; arrive?: boolean;
+export const MoveIcon = memo(function MoveIcon({ move, size, order = 0, arrive = true, playing = false }: {
+  move: Move; size: number; /** Its place in the list. Later ones follow a moment later. */ order?: number; arrive?: boolean; playing?: boolean;
 }) {
   const calm = useReduceMotion();
   const clip = clipForMovement(move.movement);
@@ -40,12 +41,21 @@ export const MoveIcon = memo(function MoveIcon({ move, size, order = 0, arrive =
     return () => { cancelAnimation(height); cancelAnimation(phase); };
     // Another exercise in the same place arrives like a new one.
   }, [clip, height, move.id, order, phase, pose, still]);
+  const played = useRef(playing);
+  useEffect(() => {
+    const begins = playing && !played.current;
+    played.current = playing;
+    if (!begins || calm) return;
+    phase.value = pose;
+    phase.value = withTiming(pose + 1, { duration: clip.cycleMs, easing: Easing.linear });
+  }, [calm, clip, phase, playing, pose]);
+  const repeat = useDerivedValue(() => phase.value % 1);
   const rising = useAnimatedStyle(() => ({ transform: [{ scaleY: Math.max(0.001, height.value) }] }));
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Animated.View style={[s.rooted, rising]}>
         <PlannedGrip move={move}>
-          <PaperFigure movement={move.movement} size={size} state="demo" progress={phase} decorative />
+          <PaperFigure movement={move.movement} size={size} state="demo" progress={repeat} decorative />
         </PlannedGrip>
       </Animated.View>
     </View>
