@@ -95,7 +95,7 @@ function fixture(startWorkout, accountId = 'account-1') {
   const ctx = { resources, appMode: 'basic', account: { accountId, profile: { name: 'Owner' }, preferences: { loadUnit: 'kg' } },
     plans, storedPlans: plans, sessionGeneration: accountId, isCurrentSession: () => true, activePlan: plans[0], exercises: [], reload: async () => { calls.reload++; } };
   const TrainingHome = actualFunction('TrainingSlot.tsx', 'TrainingHome', { ...react, ...model, ...helpers, decodePlan, useCommandKey: commands.useCommandKey,
-    ...feedback, HiddenScreens: 'HiddenScreens',
+    ...feedback, HiddenScreens: 'HiddenScreens', useUiCustomization: () => ({ config: null }), WorkoutLayoutGuard: 'WorkoutLayoutGuard',
     useSafeAreaInsets: () => ({ bottom: 0 }), View: 'View', TabBar: 'TabBar', TodayScreen: 'TodayScreen', WorkoutStartScreen,
     CoachUnavailable: 'CoachUnavailable', HistoryScreen: 'HistoryScreen', SessionDetailScreen: 'SessionDetailScreen', KeptSets: 'KeptSets',
     StatsScreen: 'StatsScreen', Notice: 'Notice', ActiveSourceWorkout: 'ActiveSourceWorkout', ActiveWorkout: 'ActiveWorkout', s: { fill: {}, hidden: {} },

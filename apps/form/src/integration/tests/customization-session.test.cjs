@@ -1,0 +1,97 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { loader, deferred, settle } = require('./fixtures/authenticated-runtime.cjs');
+const { ApiError } = loader()('api/transport');
+const load = loader({ 'api/client.ts': { ApiError, formApi: null } });
+const { FormResources } = load('api/resources');
+const { captureAccountSession } = load('integration/accountSession');
+const { customizationSession } = load('features/shared/customization/session');
+const { defaultUiConfig } = load('features/shared/customization/defaults');
+
+function fixture() {
+  let epoch = 0;
+  const calls = [];
+  const resources = new FormResources({
+    captureAuthContext() {
+      const original = epoch;
+      return { isCurrent: () => original === epoch };
+    },
+    async request(path, method, body) {
+      assert.deepEqual([path, method, body], ['/v1/me/ui-customization', 'GET', undefined]);
+      const request = deferred();
+      calls.push(request);
+      return request.promise;
+    },
+  });
+  function login(accountId) {
+    const session = captureAccountSession(resources, { accountId, sessionGeneration: String(++epoch), isCurrentSession: () => true });
+    const shown = [];
+    const controller = customizationSession(session.resources, session.isCurrentSession, config => shown.push(config?.theme.preset ?? null));
+    return { ...controller, shown, session };
+  }
+  return { calls, login, logout() { epoch++; } };
+}
+function reply(revision, preset) {
+  const config = defaultUiConfig('basic');
+  config.theme.preset = preset;
+  return { revision, derived: revision === 0, updatedAt: revision ? '2026-11-05T11:00:00Z' : null, config };
+}
+
+test('the resource fences the original generation before dispatch and after a delayed GET, even on same-account reentry', async () => {
+  const f = fixture(), first = f.login('A');
+  const pending = first.session.resources.uiCustomization();
+  await settle();
+  const second = f.login('A');
+  f.calls[0].resolve(reply(1, 'citrus'));
+  await assert.rejects(pending, { code: 'session_changed' });
+  await assert.rejects(first.session.resources.uiCustomization(), { code: 'session_changed' });
+  assert.equal(f.calls.length, 1);
+  assert.deepEqual(second.shown, []);
+});
+
+test('sign-out and account switch discard both deferred layouts and responses in flight', async () => {
+  const f = fixture(), first = f.login('A');
+  first.setWorkoutOpen(true);
+  const one = first.refresh('basic'); await settle();
+  f.calls[0].resolve(reply(1, 'coral')); await one;
+  const late = first.refresh('basic'); await settle();
+  f.logout();
+  const second = f.login('B');
+  first.setWorkoutOpen(false);
+  f.calls[1].resolve(reply(2, 'berry')); await late;
+  assert.deepEqual(first.shown, []);
+  assert.deepEqual(second.shown, []);
+  const read = second.refresh('basic'); await settle();
+  f.calls[2].resolve(reply(0, 'grape')); await read;
+  assert.deepEqual(second.shown, [null]);
+});
+
+test('a failed first read does not block later reads, 404 and offline refreshes keep the same session layout', async () => {
+  const f = fixture(), owner = f.login('A');
+  for (const result of [new ApiError(404, 'missing', 'Unavailable'), reply(1, 'lagoon'),
+    new ApiError(404, 'missing', 'Unavailable'), new TypeError('Offline')]) {
+    const read = owner.refresh('basic'); await settle();
+    f.calls.at(-1).resolve(result instanceof Error ? Promise.reject(result) : result);
+    await read;
+  }
+  assert.deepEqual(owner.shown, ['lagoon']);
+  assert.equal(f.calls.length, 4);
+});
+
+test('only the latest refresh applies when an open workout becomes idle, with no refetch or repair write', async () => {
+  const f = fixture(), owner = f.login('A');
+  owner.setWorkoutOpen(true);
+  const old = owner.refresh('basic'); await settle();
+  const newer = owner.refresh('basic'); await settle();
+  f.calls[1].resolve(reply(3, 'meadow')); await newer;
+  f.calls[0].resolve(reply(2, 'big_sky')); await old;
+  const failed = owner.refresh('basic'); await settle();
+  f.calls[2].resolve(Promise.reject(new TypeError('Offline'))); await failed;
+  assert.deepEqual(owner.shown, []);
+  owner.setWorkoutOpen(false); owner.setWorkoutOpen(false);
+  assert.deepEqual(owner.shown, ['meadow']);
+  const cancelled = owner.refresh('basic'); await settle();
+  owner.cancel(); f.calls[3].resolve(reply(4, 'grape')); await cancelled;
+  assert.deepEqual(owner.shown, ['meadow']);
+  assert.equal(f.calls.length, 4);
+});
