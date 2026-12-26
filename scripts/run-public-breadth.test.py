@@ -36,7 +36,7 @@ class BreadthTests(unittest.TestCase):
         for directory in ("apps/form", "services/api", "packages", "scripts", ".github/workflows"):
             (root / directory).mkdir(parents=True)
         for name in (breadth.HELPER, breadth.CONTRACT_TEST, "scripts/run-public-checks.py",
-                     "scripts/run-public-checks.test.py", *breadth.WORKFLOW_TESTS,
+                     "scripts/run-public-checks.test.py", *breadth.WORKFLOW_TESTS, *breadth.LINKED_DOCS,
                      ".github/workflows/public-breadth.yml"):
             (root / name).write_bytes((ROOT / name).read_bytes())
         shutil.copytree(ROOT / breadth.PLACEMENT, root / breadth.PLACEMENT)
