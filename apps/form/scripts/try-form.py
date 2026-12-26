@@ -32,12 +32,13 @@ import time
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[3]
-HOME = Path(os.environ.get('FORM_TRY_HOME', Path.home() / '.cache/form-try'))
+HOME = Path(os.environ.get('FORM_TRY_HOME', Path.home() / '.cache/form-try')).absolute()
 PROFILES = Path.home() / 'Library/Developer/Xcode/UserData/Provisioning Profiles'
 PORTS = {'sim': 47651, 'phone': 47652}
 EMAILS = [f'test{number}@synthetic.invalid' for number in range(1, 11)]
 PASSWORD = 'Made-up-data-only-1'
 PHONE_BUNDLE = 'com.jonessystems.form.private.exp-10'
+LAUNCH_MARKER = '.launch-ready'
 
 
 def run(command, *, cwd=None, env=None, log=None):
@@ -131,14 +132,22 @@ def stop_server(target):
 
 
 def _stop_server(target):
-    pid_file = HOME / target / 'server.pid'
-    if not pid_file.exists():
+    home = HOME / target
+    pid_file = home / 'server.pid'
+    if pid_file.is_symlink():
+        release_pid = pid_file.resolve()
+        if release_pid.name == pid_file.name and release_pid.parent.parent == (home / 'api-releases').resolve():
+            (release_pid.parent / LAUNCH_MARKER).unlink(missing_ok=True)
+    try:
+        pid = int(pid_file.read_text())
+    except FileNotFoundError:
+        pid_file.unlink(missing_ok=True)
         return
-    pid = int(pid_file.read_text())
-    # The process ID may have been reused since, so match the command as well.
+    # Match the PID's command against both the legacy api path and the api-releases prefix.
     found = subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True).stdout
-    if str(HOME / target / 'api') in found:
-        os.kill(pid, signal.SIGTERM)
+    if str(home / 'api') in found:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGTERM)
         for _ in range(100):
             if subprocess.run(['ps', '-p', str(pid)], capture_output=True).returncode:
                 break
@@ -148,29 +157,46 @@ def _stop_server(target):
     pid_file.unlink()
 
 
-def launcher(target, command, env):
+def launcher(target, command, env, runtime):
     """Wrap the server in a small background app.
 
     Jones Code kills every process an agent's session started when that session closes, detached ones too. It
     spares apps opened through macOS, which are never the session's children. Nothing starts this at login.
     """
     home = HOME / target
-    app = home / 'Form test server.app'
-    shutil.rmtree(app, ignore_errors=True)
+    app = runtime / 'Form test server.app'
     program = private(app / 'Contents/MacOS') / 'server'
     (app / 'Contents/Info.plist').write_bytes(plistlib.dumps({
         'CFBundleIdentifier': f'com.jonessystems.form.try-server.{target}', 'CFBundleName': 'Form test server',
         'CFBundleExecutable': program.name, 'CFBundlePackageType': 'APPL', 'LSBackgroundOnly': True}))
     settings = [f'{name}={value}' for name, value in env.items()]
     # `env -i` drops whatever `open` passes on from the caller. `exec` keeps the recorded process ID.
+    # Publish the PID atomically before rechecking the marker so cancellation can find any launcher that proceeds.
     program.write_text(f"""#!/bin/sh
 umask 077
-cd {shlex.quote(str(home / 'api'))} || exit 1
-echo $$ > {shlex.quote(str(home / 'server.pid'))}
+cd {shlex.quote(str(runtime))} && test -f {LAUNCH_MARKER} || exit 1
+echo $$ > .server.pid.$$ || exit 1
+/bin/ln .server.pid.$$ server.pid
+published=$?
+/bin/rm -f .server.pid.$$
+test "$published" -eq 0 && test -f {LAUNCH_MARKER} || exit 1
 exec /usr/bin/env -i {shlex.join([*settings, *map(str, command)])} </dev/null >{shlex.quote(str(home / 'server.log'))} 2>&1
 """)
     program.chmod(0o700)
     return app
+
+
+def promote_runtime(runtime, installed, backup):
+    link = backup.with_name('next-api')
+    link.symlink_to(runtime, target_is_directory=True)
+    try:
+        if os.path.lexists(installed) and not installed.is_symlink():
+            installed.rename(backup)
+        os.replace(link, installed)
+    except BaseException:
+        if os.path.lexists(backup) and not os.path.lexists(installed):
+            backup.rename(installed)
+        raise
 
 
 def start_server(target):
@@ -182,31 +208,45 @@ def start_server(target):
     backup = staging / 'previous-api'
     confirmed = False
     try:
+        logs = Path(tempfile.mkdtemp(prefix=f'{sha[:12]}-', dir=private(home / 'logs')))
         source = staging / 'source'
         extract_commit(sha, staging / 'source.tar', source, 'services/api')
         api = source / 'services/api'
-        run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=api, log=HOME / 'api-install.log')
-        run(['npm', 'run', 'build:server'], cwd=api, log=HOME / 'api-build.log')
+        run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=api, log=logs / 'install.log')
+        run(['npm', 'run', 'build:server'], cwd=api, log=logs / 'build.log')
 
         # Keep the complete runtime together so it works after this worktree is removed.
         ready = private(staging / 'api')
         for name in ('dist', 'node_modules', 'package.json'):
             (api / name).rename(ready / name)
 
-        with server_lock(home), contextlib.ExitStack() as rollback:
+        with server_lock(home):
             _stop_server(target)
             if health(origin):
                 raise SystemExit(f'Another program already answers on {origin}')
-            # On failure, stop the replacement before moving it aside and restoring the old install.
-            if os.path.lexists(installed):
-                installed.rename(backup)
-                rollback.callback(backup.rename, installed)
-            ready.rename(installed)
-            rollback.callback(installed.rename, ready)
-            rollback.callback(_stop_server, target)
-            launch_server(target, listen, origin, sha)
-            rollback.pop_all()
-            confirmed = True
+            releases = private(home / 'api-releases')
+            runtime = releases / logs.name
+            armed = runtime / LAUNCH_MARKER
+            try:
+                ready.rename(runtime)
+                # The launcher writes only its own PID file, even if its start overlaps cancellation.
+                (home / 'server.pid').symlink_to(runtime / 'server.pid')
+                armed.touch(mode=0o600)
+                launch_server(target, listen, origin, sha, runtime)
+                promote_runtime(runtime, installed, backup)
+                confirmed = True
+            except BaseException:
+                # An interrupt can arrive after the atomic swap has already committed the install.
+                confirmed = installed.is_symlink() and installed.readlink() == runtime
+                if not confirmed:
+                    armed.unlink(missing_ok=True)
+                    _stop_server(target)
+                    if runtime.is_dir():
+                        shutil.rmtree(runtime)
+                raise
+            for older in releases.iterdir():
+                if older != runtime and older.is_dir() and not older.is_symlink():
+                    shutil.rmtree(older)
     finally:
         if confirmed or not os.path.lexists(backup):
             shutil.rmtree(staging)
@@ -216,7 +256,7 @@ def start_server(target):
           f'test10@synthetic.invalid and a password of 12 characters or more, such as {PASSWORD}')
 
 
-def launch_server(target, listen, origin, sha):
+def launch_server(target, listen, origin, sha, runtime):
     home = HOME / target
     secret = home / 'secret'
     if not secret.exists():
@@ -230,7 +270,7 @@ def launch_server(target, listen, origin, sha):
            'FORM_STARTER_FIRST_PLAN': 'true'}
     log = home / 'server.log'
     log.write_text('')
-    run(['open', '-g', '-n', launcher(target, [shutil.which('node'), home / 'api/dist/src/cli.js'], env)])
+    run(['open', '-g', '-n', launcher(target, [shutil.which('node'), runtime / 'dist/src/cli.js'], env, runtime)])
     for _ in range(60):
         if (health(origin) or {}).get('release') == sha:
             return

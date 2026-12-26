@@ -211,6 +211,10 @@ class ServerTest(unittest.TestCase):
         self.capture.assert_called_once_with(['git', 'rev-parse', '--verify', 'HEAD'], cwd=self.repo)
         self.assert_build_cleaned()
         self.assertEqual(launcher.call_args.args[2]['FORM_RELEASE_ID'], self.sha)
+        runtime = launcher.call_args.args[3]
+        self.assertEqual(runtime.parent, self.home / 'api-releases')
+        self.assertEqual((self.home / 'api').readlink(), runtime)
+        self.assertTrue((runtime / '.launch-ready').is_file())
         self.assertEqual((self.home / 'api/dist/src/cli.js').read_text(), 'committed source\n')
         self.assertTrue((self.home / 'api/node_modules').is_dir())
         self.assertEqual((self.home / 'api/package.json').read_text(), '{"type":"module"}\n')
@@ -238,46 +242,57 @@ class ServerTest(unittest.TestCase):
 
     def test_failed_promotion_restores_the_previous_install(self):
         previous = self.previous_install()
-        rename = Path.rename
 
         def fail_promotion(source, destination):
-            if source.name == 'api' and destination == self.home / 'api':
-                raise OSError('test promotion failure')
-            return rename(source, destination)
+            self.assertTrue(source.is_symlink())
+            self.assertEqual(destination, self.home / 'api')
+            raise OSError('test promotion failure')
 
-        with mock.patch.object(Path, 'rename', fail_promotion), mock.patch.object(form, 'health', return_value=None), \
+        with mock.patch.object(form.os, 'replace', fail_promotion), \
+                mock.patch.object(form, 'health', side_effect=[None, {'release': self.sha}]), \
                 self.assertRaisesRegex(OSError, 'test promotion failure'):
             form.start_server('sim')
 
         self.assertEqual(previous.read_text(), 'previous install\n')
-        self.assertNotIn('open', [call.args[0][0] for call in self.run.call_args_list])
+        self.assertEqual(self.run.call_args.args[0][0], 'open')
+        self.assertEqual(list((self.home / 'api-releases').iterdir()), [])
         self.assert_build_cleaned()
 
-    def test_launch_or_readiness_failure_stops_the_replacement_before_restoring(self):
+    def test_launch_or_readiness_failure_stops_the_replacement_before_removing_it(self):
         previous = self.previous_install()
+        stop_server = form._stop_server
 
         for fail_open in (True, False):
             with self.subTest(fail_open=fail_open):
-                stops = []
+                runtime = None
 
                 def stop(target):
                     self.assertEqual(target, 'sim')
-                    stops.append(previous.read_text())
+                    self.assertEqual(previous.read_text(), 'previous install\n')
+                    if runtime is not None:
+                        self.assertFalse((runtime / '.launch-ready').exists())
+                        self.assertEqual((runtime / 'dist/src/cli.js').read_text(), 'committed source\n')
+                    stop_server(target)
 
                 def run(command, **kwargs):
-                    if fail_open and command[0] == 'open':
-                        raise OSError('test launch failure')
+                    nonlocal runtime
+                    if command[0] == 'open':
+                        runtime = command[-1].parent
+                        self.assertTrue((runtime / '.launch-ready').is_file())
+                        if fail_open:
+                            raise OSError('test launch failure')
                     self.fake_command(command, **kwargs)
 
                 self.run.reset_mock()
                 self.run.side_effect = run
                 error, message = (OSError, 'test launch failure') if fail_open else (SystemExit, 'did not start')
-                with mock.patch.object(form, '_stop_server', side_effect=stop), \
+                with mock.patch.object(form, '_stop_server', side_effect=stop) as stops, \
                         mock.patch.object(form, 'health', return_value=None), mock.patch.object(form.time, 'sleep'), \
                         self.assertRaisesRegex(error, message):
                     form.start_server('sim')
 
-                self.assertEqual(stops, ['previous install\n', 'committed source\n'])
+                self.assertEqual(stops.call_args_list, [mock.call('sim'), mock.call('sim')])
+                self.assertFalse(runtime.exists())
                 self.assertEqual(previous.read_text(), 'previous install\n')
                 self.assert_build_cleaned()
 
@@ -285,12 +300,14 @@ class ServerTest(unittest.TestCase):
         self.previous_install()
         rename = Path.rename
 
-        def fail_replacement(source, destination):
-            if destination == self.home / 'api':
-                raise OSError(f'test failure moving {source.name}')
+        def fail_restore(source, destination):
+            if source.name == 'previous-api' and destination == self.home / 'api':
+                raise OSError('test failure moving previous-api')
             return rename(source, destination)
 
-        with mock.patch.object(Path, 'rename', fail_replacement), mock.patch.object(form, 'health', return_value=None), \
+        with mock.patch.object(form.os, 'replace', side_effect=OSError('test promotion failure')), \
+                mock.patch.object(Path, 'rename', fail_restore), \
+                mock.patch.object(form, 'health', side_effect=[None, {'release': self.sha}]), \
                 contextlib.redirect_stderr(io.StringIO()) as diagnostic, \
                 self.assertRaisesRegex(OSError, 'test failure moving previous-api'):
             form.start_server('sim')
@@ -299,12 +316,110 @@ class ServerTest(unittest.TestCase):
         self.assertEqual((backup / 'dist/src/cli.js').read_text(), 'previous install\n')
         self.assertIn(str(backup), diagnostic.getvalue())
 
+    def test_interrupted_launch_disarms_the_delayed_launcher(self):
+        previous = self.previous_install()
+        delayed = self.root / 'delayed launcher'
+        node = self.root / 'node'
+        node.write_text('#!/bin/sh\necho "$FORM_RELEASE_ID"\n/bin/cat "$1"\n')
+        node.chmod(0o700)
+        pid = self.home / 'server.pid'
+        stop_server = form._stop_server
+
+        def interrupt_open(command, **kwargs):
+            if command[0] == 'open':
+                self.assertFalse(pid.exists())
+                delayed.write_bytes((command[-1] / 'Contents/MacOS/server').read_bytes())
+                raise KeyboardInterrupt
+            self.fake_command(command, **kwargs)
+
+        def check_disarmed(target):
+            if delayed.exists():
+                runtime = self.run.call_args.args[0][-1].parent
+                self.assertTrue((runtime / 'dist/src/cli.js').is_file())
+                self.assertFalse((runtime / '.launch-ready').exists())
+                self.assertNotEqual(subprocess.run(['/bin/sh', delayed], timeout=5).returncode, 0)
+                self.assertFalse((runtime / 'server.pid').exists())
+            stop_server(target)
+
+        self.run.side_effect = interrupt_open
+        with mock.patch.object(form.shutil, 'which', return_value=str(node)), \
+                mock.patch.object(form, '_stop_server', side_effect=check_disarmed), \
+                mock.patch.object(form, 'health', return_value=None), self.assertRaises(KeyboardInterrupt):
+            form.start_server('sim')
+
+        attempt = subprocess.run(['/bin/sh', delayed], capture_output=True, timeout=5)
+        log = (self.home / 'server.log').read_text()
+        self.assertNotEqual(attempt.returncode, 0, log)
+        self.assertFalse(pid.exists())
+        self.assertFalse(pid.is_symlink())
+        self.assertEqual(log, '')
+        self.assertEqual(previous.read_text(), 'previous install\n')
+
+    def test_a_replacement_that_does_not_stop_keeps_its_runtime(self):
+        previous = self.previous_install()
+        pid = self.home / 'server.pid'
+        launch_error = OSError('test launch failure')
+        stop_error = SystemExit('Test server 123 did not stop')
+
+        def fail_open(command, **kwargs):
+            if command[0] == 'open':
+                pid.write_text('123\n')
+                raise launch_error
+            self.fake_command(command, **kwargs)
+
+        self.run.side_effect = fail_open
+        with mock.patch.object(form, 'launcher', wraps=form.launcher) as launcher, \
+                mock.patch.object(form, '_stop_server', side_effect=[None, stop_error]) as stop, \
+                mock.patch.object(form, 'health', return_value=None), self.assertRaises(SystemExit) as failure:
+            form.start_server('sim')
+
+        self.assertIs(failure.exception, stop_error)
+        self.assertIs(failure.exception.__context__, launch_error)
+        self.assertEqual(stop.call_args_list, [mock.call('sim'), mock.call('sim')])
+        cli = launcher.call_args.args[1][-1]
+        runtime = cli.parents[2]
+        self.assertEqual(cli.read_text(), 'committed source\n')
+        self.assertTrue((runtime / 'node_modules').is_dir())
+        self.assertFalse((runtime / '.launch-ready').exists())
+        self.assertEqual(pid.read_text(), '123\n')
+        self.assertEqual(previous.read_text(), 'previous install\n')
+        self.assert_build_cleaned()
+
+    def test_overlapping_api_builds_keep_separate_logs(self):
+        logs = []
+        finished_first = None
+
+        def overlap_builds(command, *, cwd=None, log=None):
+            nonlocal finished_first
+            self.fake_command(command, cwd=cwd)
+            if log is not None:
+                contents = f'{cwd}: {command}\n'
+                log.write_text(contents)
+                logs.append((log, contents))
+                if len(logs) == 1:
+                    form.start_server('sim')
+                    finished_first = (self.home / 'api').resolve()
+
+        self.run.side_effect = overlap_builds
+        with mock.patch.object(form, 'health', side_effect=[None, {'release': self.sha}] * 2):
+            form.start_server('sim')
+
+        self.assertEqual(len(logs), 4)
+        self.assertEqual(len({log for log, _ in logs}), 4)
+        for log, contents in logs:
+            self.assertEqual(log.read_text(), contents)
+        self.assertFalse(finished_first.exists())
+        installed = self.home / 'api'
+        self.assertTrue(installed.is_symlink())
+        self.assertEqual((installed / 'dist/src/cli.js').read_text(), 'committed source\n')
+
     def test_start_and_stop_share_the_target_lock_through_readiness(self):
         self.previous_install()
         events = []
         lock_path = self.home / 'server.lock'
         flock = fcntl.flock
         rename = Path.rename
+        replace = form.os.replace
 
         def try_lock(fd, operation):
             # Fail promptly if start tries to acquire its own lock again.
@@ -322,9 +437,12 @@ class ServerTest(unittest.TestCase):
         def check_rename(source, destination):
             if source == self.home / 'api':
                 check_lock('backup')
-            if destination == self.home / 'api':
-                check_lock('promote')
             return rename(source, destination)
+
+        def check_replace(source, destination):
+            self.assertEqual(destination, self.home / 'api')
+            check_lock('promote')
+            return replace(source, destination)
 
         def check_open(command, **kwargs):
             if command[0] == 'open':
@@ -340,16 +458,38 @@ class ServerTest(unittest.TestCase):
         self.run.side_effect = check_open
         with mock.patch.object(fcntl, 'flock', side_effect=try_lock), \
                 mock.patch.object(form, '_stop_server', side_effect=check_stop), \
-                mock.patch.object(form, 'health', side_effect=check_health), mock.patch.object(Path, 'rename', check_rename):
+                mock.patch.object(form, 'health', side_effect=check_health), \
+                mock.patch.object(Path, 'rename', check_rename), mock.patch.object(form.os, 'replace', check_replace):
             form.start_server('sim')
             form.stop_server('sim')
 
-        self.assertEqual(events, ['stop', 'health', 'backup', 'promote', 'open', 'health', 'stop'])
+        self.assertEqual(events, ['stop', 'health', 'open', 'health', 'backup', 'promote', 'stop'])
         self.assertEqual(lock_path.stat().st_mode & 0o777, 0o600)
+
+    def test_stop_recognizes_both_legacy_and_release_commands(self):
+        pid = self.home / 'server.pid'
+        for runtime in (self.home / 'api', self.home / 'api-releases/current'):
+            with self.subTest(runtime=runtime.name):
+                runtime.mkdir(parents=True)
+                marker = runtime / '.launch-ready'
+                if runtime.name == 'current':
+                    marker.touch()
+                    pid.symlink_to(runtime / 'server.pid')
+                pid.write_text('123\n')
+                running = types.SimpleNamespace(stdout=f'node {runtime}/dist/src/cli.js')
+                exited = types.SimpleNamespace(returncode=1)
+                with mock.patch.object(form.subprocess, 'run', side_effect=[running, exited]), \
+                        mock.patch.object(form.os, 'kill') as kill:
+                    form.stop_server('sim')
+
+                kill.assert_called_once_with(123, form.signal.SIGTERM)
+                self.assertFalse(pid.exists())
+                self.assertFalse(pid.is_symlink())
+                self.assertFalse(marker.exists())
 
     def test_the_server_is_opened_as_an_app_with_only_its_own_settings(self):
         node = self.root / 'node'
-        node.write_text('#!/bin/sh\necho "pid=$$"\n/usr/bin/env\n')
+        node.write_text('#!/bin/sh\necho "pid=$$"\necho "cli=$1"\n/usr/bin/env\n')
         node.chmod(0o700)
         with mock.patch.object(form.shutil, 'which', return_value=str(node)), \
                 mock.patch.object(form, 'health', side_effect=[None, {'release': self.sha}]):
@@ -363,6 +503,7 @@ class ServerTest(unittest.TestCase):
                        env={'FORM_PHONE': 'real', 'FORM_DATABASE_PATH': '/real', 'T3CODE_CLAUDE_CLI': 'session'})
         env = dict(line.split('=', 1) for line in (self.home / 'server.log').read_text().splitlines())
         self.assertEqual(env['pid'], (self.home / 'server.pid').read_text().strip())
+        self.assertEqual(env['cli'], str(app.parent / 'dist/src/cli.js'))
         self.assertEqual(env['FORM_DATABASE_PATH'], str(self.home / 'data/made-up.sqlite'))
         self.assertNotIn('FORM_PHONE', env)
         self.assertNotIn('T3CODE_CLAUDE_CLI', env)
@@ -371,10 +512,13 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(all(email.endswith('@synthetic.invalid') for email in form.EMAILS))
 
     def test_another_program_on_the_port_is_left_alone(self):
+        previous = self.previous_install()
         with mock.patch.object(form, 'health', return_value={'release': 'other'}), \
                 self.assertRaisesRegex(SystemExit, 'Another program'):
             form.start_server('sim')
         self.assertNotIn('open', [call.args[0][0] for call in self.run.call_args_list])
+        self.assertEqual(previous.read_text(), 'previous install\n')
+        self.assert_build_cleaned()
 
     def test_native_archive_and_build_stamp_use_the_same_commit(self):
         def stop_before_build(command, **kwargs):
