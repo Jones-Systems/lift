@@ -32,6 +32,7 @@ WEB_LIVE_TESTS = (
     "tests/live-auth.test.mjs",
     "tests/live-build.test.mjs",
     "tests/live-coach.test.mjs",
+    "tests/live-motion.test.mjs",
     "tests/live-studio.test.mjs",
     "tests/live-workouts.test.mjs",
     "tests/voice/pcm-capture.test.mjs",
