@@ -300,7 +300,7 @@ def _stop_server(target, *, keep_active_pid=False):
                 and not target_pid.is_symlink() and is_owned_release(resolved.parent)):
             active_release_pid = resolved
             (active_release_pid.parent / LAUNCH_MARKER).unlink(missing_ok=True)
-            _stop_pid_file(active_release_pid, home, keep_pid=keep_active_pid)
+            _stop_pid_file(active_release_pid, home, runtime=active_release_pid.parent, keep_pid=keep_active_pid)
         else:
             active_release_pid = None
         if not keep_active_pid:
@@ -317,13 +317,13 @@ def _stop_server(target, *, keep_active_pid=False):
             if release_pid != active_release_pid:
                 (release / LAUNCH_MARKER).unlink(missing_ok=True)
                 if os.path.lexists(release_pid) and not release_pid.is_symlink():
-                    _stop_pid_file(release_pid, home)
+                    _stop_pid_file(release_pid, home, runtime=release)
                 elif release_pid.is_symlink():
                     release_pid.unlink(missing_ok=True)
     return active_release_pid
 
 
-def command_matches_server(command, home, *, runtime=None, allow_launcher=False):
+def command_matches_server(command, home, *, runtime=None, allow_launcher=False, allow_legacy_only=False):
     command = command.strip()
     resolved_home = home.resolve()
     boundaries = re.compile(r'\s+(?=\S)')
@@ -334,6 +334,8 @@ def command_matches_server(command, home, *, runtime=None, allow_launcher=False)
         if not os.path.isabs(script):
             return False
         resolved_script = Path(os.path.realpath(script))
+        if allow_legacy_only:
+            return allow_legacy and resolved_script == resolved_home / 'api' / entry
         if runtime is not None:
             if resolved_script != runtime.resolve() / entry:
                 return False
@@ -384,7 +386,7 @@ def command_matches_server(command, home, *, runtime=None, allow_launcher=False)
     return False
 
 
-def _stop_pid_file(pid_file, home, *, keep_pid=False):
+def _stop_pid_file(pid_file, home, *, runtime=None, keep_pid=False):
     try:
         pid = int(pid_file.read_text())
     except FileNotFoundError:
@@ -392,7 +394,7 @@ def _stop_pid_file(pid_file, home, *, keep_pid=False):
     else:
         if pid <= 0:
             raise SystemExit(f'Invalid test server PID in {pid_file}')
-        _stop_server_process(pid, home)
+        _stop_server_process(pid, home, runtime=runtime)
     if not keep_pid:
         pid_file.unlink(missing_ok=True)
 
@@ -403,7 +405,7 @@ def _inspect_process_command(pid):
                           encoding='utf-8', env={**os.environ, 'LC_ALL': 'C.UTF-8'})
 
 
-def _stop_server_process(pid, home):
+def _stop_server_process(pid, home, *, runtime=None):
     process = _inspect_process_command(pid)
     command = process.stdout.strip()
     if process.returncode != 0 or not command:
@@ -414,7 +416,11 @@ def _stop_server_process(pid, home):
         except PermissionError:
             pass
         raise SystemExit(f'Could not inspect test server {pid}')
-    if not command_matches_server(command, home, allow_launcher=True):
+    if runtime is None:
+        matches_server = command_matches_server(command, home, allow_legacy_only=True)
+    else:
+        matches_server = command_matches_server(command, home, runtime=runtime, allow_launcher=True)
+    if not matches_server:
         return
 
     try:
@@ -508,6 +514,9 @@ def start_server(target):
             (ready / RELEASE_MARKER).touch(mode=0o600, exist_ok=False)
 
             with server_lock(home):
+                runtime = releases_root(home) / logs.name
+                if os.path.lexists(runtime):
+                    raise SystemExit(f'Test server release already exists: {runtime}')
                 # Keep the previous PID record until the replacement is confirmed and published.
                 with allow_sigterm():
                     previous_release_pid = _stop_server(target, keep_active_pid=True)
@@ -515,26 +524,29 @@ def start_server(target):
                     existing_health = health(origin)
                 if existing_health:
                     raise SystemExit(f'Another program already answers on {origin}')
-                releases = releases_root(home, create=True)
-                runtime = releases / logs.name
+                releases_root(home, create=True)
                 # build/lift looks for the caller's literal API path in ps.
                 runtime_alias = home_alias / 'api-releases' / logs.name
                 runtime_pid = runtime / 'server.pid'
                 next_pid = staging / 'next-server.pid'
                 armed = runtime / LAUNCH_MARKER
+                runtime_installed = False
 
                 def finish_launch():
+                    if not runtime_installed:
+                        return
                     # The PID swap commits the promotion even if interrupted just after the syscall.
                     if active_pid.is_symlink() and active_pid.readlink() == runtime_pid:
                         prune_previous_runtimes(home, runtime, previous_release_pid)
                     else:
                         armed.unlink(missing_ok=True)
-                        _stop_pid_file(runtime_pid, home)
+                        _stop_pid_file(runtime_pid, home, runtime=runtime)
                         if runtime.is_dir():
                             shutil.rmtree(runtime)
 
                 try:
                     ready.rename(runtime)
+                    runtime_installed = True
                     armed.touch(mode=0o600)
                     with allow_sigterm():
                         launch_server(target, listen, origin, sha, runtime_alias)
