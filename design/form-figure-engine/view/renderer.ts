@@ -7,19 +7,21 @@ import { PLATE, STRIDE, type Track } from '../../../apps/form/src/features/share
 import type { PlayerFrame } from '../../../apps/form/src/features/shared/figure3d/player';
 import type { Figure } from './asset';
 import { buildSurface, EYE, EYE_R, HEM, normals, SWELL, swell, swellAt, WAIST } from './surface';
-import { HARDEST, MIDDLE, QUIET, scaleOf, type Look, type Scale } from './looks';
+import { HARDEST, MIDDLE, QUIET, scaleOf, type Look } from './looks';
 import type { Shape } from './surface';
 import { lookAt, mulM, ortho, perspective, placeAlong, type M4 } from './mat';
 
 export type View = { /** Device-independent pixels inside the canvas, from the top left. */ x: number; y: number; w: number; h: number; yaw: number; pitch: number; zoom: number; /** Moves the picture up by this share of the view's height, to leave room for words below. */ rise?: number; /** Look here instead of at the middle of the movement. */ focus?: number[]; /** Camera distance, when several views must show the body at one size. See `fit`. */ distance?: number; /** Draw this view in another look or build than the rest. */ look?: Look; shape?: Shape };
-/** `flat` is one colour for the whole rep, as before. The others are colour scales in looks.ts, from a muscle's quiet moments to its hardest. */
-export type Treatment = 'flat' | Scale;
+/** `flat` is one colour for the whole rep, as before. `effort` deepens a muscle's colour as it works harder, in the colours of looks.ts. */
+export type Treatment = 'flat' | 'effort';
 export type Bounds = { y0: number; y1: number; z0: number; z1: number; r: number };
 /** A long lens: body proportions stay true and the near side does not loom. */
 const FOV = 0.27;
 const SHADOW = 2048;
 /** How strongly the fibres of a working muscle show. More than a tenth reads as stripes, not as muscle. */
 const FIBRE = 0.09;
+/** How far muscles that show timing are taken out of the light and shade: 0 not at all, 1 completely. */
+const EVEN = 0.55;
 
 /** Room for every named muscle of the figure, left and right apart. */
 const MUSCLE_SLOTS = 96;
@@ -56,7 +58,7 @@ void main(){
 const FS_BODY = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vPos, vNor, vRest; in float vAo, vEdge, vArm, vHead, vFibre; in vec2 vTint; in float vLevel; in vec4 vShadow;
-uniform vec3 uEye, uL, uMain[3], uHelp[3], uBody, uShorts; uniform float uSeam, uContrast, uShine; uniform sampler2DShadow uSM; out vec4 col;
+uniform vec3 uEye, uL, uMain[3], uHelp[3], uBody, uShorts; uniform float uSeam, uContrast, uShine, uEven; uniform sampler2DShadow uSM; out vec4 col;
 float edge(float at, float x){ float w=fwidth(x)*.8+.0004; return smoothstep(at-w,at+w,x); }
 float shorts(){ return edge(HEM,vRest.y)*(1.-edge(WAIST,vRest.y))*step(vArm,.5); }
 /** 1 inside an eyeball, whose centre and size are measured from the figure. */
@@ -79,7 +81,9 @@ void main(){
   float work=clamp(vTint.x+.75*vTint.y,0.,1.);
   vec3 base=paint(uBody,.95,.04); base=mix(base,paint(uShorts,.8,.2),cloth); base=mix(base,uShorts*.8,features()); if(eye()>.5){ vec2 l=lid(); base=mix(mix(mix(uBody,vec3(1.),.10),uShorts*.8,iris()*.8),uBody,l.x); base=mix(base,uShorts*.8,l.y*.55); }
   float d=clamp((dot(N,uL)+.40)/1.40,0.,1.)*mix(.62,1.,sh), f=1.-max(dot(N,V),0.), ao=mix(1.,smoothstep(.05,.9,vAo),uContrast);
-  vec3 c=base*(d*vec3(.74,.72,.69)*mix(.7,1.,ao)+(.41+.13*N.y)*ao*vec3(.97,.98,1.));
+  vec3 light=d*vec3(.74,.72,.69)*mix(.7,1.,ao)+(.41+.13*N.y)*ao*vec3(.97,.98,1.);
+  // Darker means working harder, so a shadow must not pass for effort: muscles that show timing are lit more evenly than the rest.
+  vec3 c=base*mix(light,vec3(.94),uEven*work*(1.-cloth*.5));
   // The line between two muscles: a soft shadow on both sides of the groove.
   float line=1.-smoothstep(.02,.13+fwidth(vEdge),vEdge); c*=1.-mix(uSeam,min(1.,uSeam*3.2),work)*line*(1.-cloth*.9)*(1.-smoothstep(.3,.6,vHead))*.62;
   // A working muscle is a smooth, full shape: a little lighter over its belly, darker where it dives under the next. Its fibres are only hinted at.
@@ -324,7 +328,7 @@ export class FormRenderer {
       const surf = this.program('body', VS, FS_BODY); gl.useProgram(surf.p); gl.uniform3fv(surf.u('uEye'), eye); gl.uniform3fv(surf.u('uL'), L); gl.uniform1i(surf.u('uSM'), 1);
       for (const [n, c] of [['uBody', look.body], ['uShorts', look.shorts]]) gl.uniform3fv(surf.u(n), rgb(c));
       const { main, help } = scaleOf(look, this.treatment); gl.uniform3fv(surf.u('uMain'), main.flatMap(rgb)); gl.uniform3fv(surf.u('uHelp'), help.flatMap(rgb)); gl.uniform1fv(surf.u('uLevel'), this.level);
-      for (const [n, x] of [['uSeam', look.seam], ['uContrast', look.contrast], ['uShine', look.shine]] as const) gl.uniform1f(surf.u(n), x);
+      for (const [n, x] of [['uSeam', look.seam], ['uContrast', look.contrast], ['uShine', look.shine], ['uEven', this.treatment === 'flat' ? 0 : EVEN]] as const) gl.uniform1f(surf.u(n), x);
       this.draw(surf, body, vp, svp);
       this.props(track, frame.row, vp, svp, L, eye, look);
       // Between exercises the whole picture, body, equipment and shadow together, goes back into the background.

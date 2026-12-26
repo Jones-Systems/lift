@@ -7,7 +7,7 @@ import { EXERCISES } from '../match/lib.mjs';
 // The viewer is written for a bundler too, so its imports have no file endings either.
 registerHooks({ resolve: (name, context, next) => next(/^\.\.?\//.test(name) && context.parentURL?.endsWith('/view/timing.ts') ? `${name}.ts` : name, context) });
 const { phaseAt } = await import('../../../apps/form/src/features/shared/figure3d/track.ts');
-const { levelsOf, momentOf, readAt, STEPS, TIMINGS } = await import('./timing.ts');
+const { basisIn, levelsOf, momentOf, readAt, STEPS, TIMINGS } = await import('./timing.ts');
 
 /** The page opens at half speed. */
 const SPEED = 0.5;
@@ -18,19 +18,21 @@ const at = (id, muscle, half, height) => { const l = all[id], k = l.muscles.inde
 /** Average level in the low, middle and high third of the load's travel. */
 const thirds = (id, muscle, half) => [0, 1, 2].map((n) => { let s = 0; for (let i = 0; i < 10; i += 1) s += at(id, muscle, half, (n + (i + 0.5) / 10) / 3).level; return s / 10; });
 
-/** Muscles that no study covers. They are drawn as unknown, and adding a curve for one must be a decision. */
-const UNKNOWN = { 'pull-up': ['rhomboids'], 'reverse-lunge': ['adductors'], 'back-squat': ['adductors'], 'romanian-deadlift': ['adductors'], 'bent-over-row': ['rhomboids'] };
-/** Muscles with only one average for each half: busier one way than the other, and nothing else. */
-const AVERAGE = { 'romanian-deadlift': ['gluteMax', 'erectors'], 'bent-over-row': ['deltRear'] };
+/** Every curve that is our estimate, both halves unless one is named. Calling one of them measured, or adding one, must be a decision. */
+const ESTIMATED = {
+  'deadlift': ['adductors lower'], 'push-up': ['pecs', 'serratus'], 'overhead-press': ['trapUpper', 'trapLower', 'serratus'], 'pull-up': ['deltRear', 'rhomboids'], 'reverse-lunge': ['adductors'], 'back-squat': ['adductors'],
+  'romanian-deadlift': ['gluteMax', 'erectors', 'adductors'], 'bent-over-row': ['rhomboids', 'deltRear'], 'biceps-curl': ['forearm'], 'lateral-raise': ['deltSide', 'deltFront', 'trapUpper', 'serratus', 'cuff'], 'calf-raise': ['calves lower'],
+};
 
 test('all 12 lifts have a timing', () => assert.deepEqual([...LIFTS].sort(), Object.keys(EXERCISES).sort()));
 
 test('every curve belongs to a main or helping muscle, stays between 0 and 1, and says where it comes from', () => {
   for (const id of LIFTS) {
     const { muscles } = EXERCISES[id], shown = [...muscles.primary, ...muscles.secondary], t = TIMINGS[id];
-    assert.deepEqual([...Object.keys(t.lift), ...UNKNOWN[id] ?? []].sort(), [...shown].sort(), id);
-    assert.deepEqual(Object.keys(t.basis).sort(), Object.keys(t.lift).sort(), `${id} says what each curve rests on`); assert.ok(Object.values(t.basis).every((b) => ['measured', 'calculated', 'estimated'].includes(b)) && t.from, id);
-    assert.ok(Object.keys(t.lower).every((m) => m in t.lift), id);
+    for (const list of [t.lift, t.lower, t.basis]) assert.deepEqual(Object.keys(list).sort(), [...shown].sort(), id);
+    for (const m of shown) for (const half of ['lift', 'lower']) assert.ok(['measured', 'calculated', 'estimated'].includes(basisIn(t, m, half)), `${id} ${m} ${half}`);
+    const ours = (half) => shown.filter((m) => basisIn(t, m, half) === 'estimated').sort(), listed = (half) => (ESTIMATED[id] ?? []).filter((x) => !x.includes(' ') || x.endsWith(half)).map((x) => x.split(' ')[0]).sort();
+    for (const half of ['lift', 'lower']) assert.deepEqual(ours(half), listed(half), `${id} ${half} marks its estimates`); assert.ok(t.from, id);
     for (const half of ['lift', 'lower']) for (const [m, curve] of Object.entries(t[half])) {
       assert.ok(shown.includes(m), `${id} ${m}`);
       curve.forEach(([h, v], i) => assert.ok(h >= 0 && h <= 1 && v > 0 && v <= 1 && (!i || h > curve[i - 1][0]), `${id} ${half} ${m} at ${h}`));
@@ -39,11 +41,9 @@ test('every curve belongs to a main or helping muscle, stays between 0 and 1, an
   }
 });
 
-test('each muscle reaches its own full level, and one that no study covers stays in the middle and is never named', () => {
+test('each muscle reaches its own full level', () => {
   for (const id of LIFTS) all[id].muscles.forEach((m, k) => {
-    if (UNKNOWN[id]?.includes(m)) { assert.ok(all[id].level[k].every((v) => Math.abs(v - 0.5) < 1e-6) && !all[id].near[k].some(Boolean) && !all[id].known[k].some(Boolean), `${id} ${m}`); return; }
-    const top = Math.max(...[TIMINGS[id].lift[m], TIMINGS[id].lower[m] ?? []].flat().map((p) => p[1]));
-    if (AVERAGE[id]?.includes(m)) { assert.equal(top, 0.8, `${id} ${m}`); assert.ok(TIMINGS[id].lift[m].length === 1 && TIMINGS[id].lower[m].length === 1 && !all[id].near[k].some(Boolean) && !all[id].steady.lift.includes(m) && !all[id].steady.lower.includes(m), `${id} ${m} claims no peak and no hold`); return; }
+    const top = Math.max(...[TIMINGS[id].lift[m], TIMINGS[id].lower[m]].flat().map((p) => p[1]));
     assert.ok(TIMINGS[id].lift[m].length > 1, `${id} ${m}`); assert.equal(top, 1, `${id} ${m}`); assert.ok(Math.min(...all[id].level[k]) > 0.05, `${id} ${m}`);
   });
 });
@@ -124,14 +124,18 @@ test('back squat: quads and low back out of the bottom, glutes around half way, 
   assert.ok(at('back-squat', 'gluteMax', 'lift', 0.45).near && top('back-squat', 'quads') < top('back-squat', 'gluteMax'));
   for (const m of ['quads', 'gluteMax', 'erectors']) assert.ok(!at('back-squat', m, 'lift', 0.8).near && at('back-squat', m, 'lift', 0.95).level < 0.65, m);
 });
-test('Romanian deadlift: hamstrings just after the turn, not at the top, and no moment claimed for glutes or back', () => {
+test('Romanian deadlift: hamstrings just after the turn, and nothing peaks at the top', () => {
   assert.ok(at('romanian-deadlift', 'hams', 'lift', 0.2).near && at('romanian-deadlift', 'hams', 'lift', 0.6).level > 0.85 && at('romanian-deadlift', 'hams', 'lift', 0.97).level < 0.6);
-  const { steady } = all['romanian-deadlift']; assert.deepEqual(steady, { lift: [], lower: [] });
+  for (const m of all['romanian-deadlift'].muscles) assert.ok(!at('romanian-deadlift', m, 'lift', 0.8).near, m); assert.deepEqual(all['romanian-deadlift'].steady, { lift: [], lower: [] });
+  // Coratella and others 2022 give glutes and back one average for each half. The estimated shapes must keep the shares that were measured.
+  for (const [m, share] of [['gluteMax', 0.8], ['erectors', 0.74]]) assert.ok(Math.abs(kept('romanian-deadlift', m) - share) < 0.04, `${m} keeps ${kept('romanian-deadlift', m).toFixed(2)}, not ${share}`);
 });
 test('bent-over row: lower traps first, lats and biceps soon after, and no special peak at the squeeze', () => {
   assert.ok(at('bent-over-row', 'trapLower', 'lift', 0.1).near && !at('bent-over-row', 'trapLower', 'lift', 0.6).near); assert.ok(at('bent-over-row', 'lats', 'lift', 0.03).level < 0.65);
-  assert.deepEqual(all['bent-over-row'].steady, { lift: ['lats', 'trapMid', 'biceps'], lower: [] });
+  assert.deepEqual(all['bent-over-row'].steady, { lift: ['lats', 'trapMid', 'rhomboids', 'deltRear', 'biceps'], lower: [] });
   for (const m of all['bent-over-row'].muscles) assert.ok(!at('bent-over-row', m, 'lift', 0.98).near, m);
+  for (const half of ['lift', 'lower']) assert.deepEqual(TIMINGS['bent-over-row'][half].rhomboids, TIMINGS['bent-over-row'][half].trapMid, 'they do the same job, so one must not drift from the other');
+  assert.ok(Math.abs(kept('bent-over-row', 'deltRear') - 0.4) < 0.04, 'the share kept in a seated row');
 });
 test('biceps curl: the top third is the biceps\' busiest, though the weight is hardest to hold half way up', () => {
   assert.ok(!at('biceps-curl', 'biceps', 'lift', 0.55).near && at('biceps-curl', 'biceps', 'lift', 0.85).near);
@@ -141,8 +145,8 @@ test('lateral raise: everything builds to shoulder height, and the front shoulde
   const l = all['lateral-raise'], e = EXERCISES['lateral-raise'], pause = Math.round((e.tempo.start + e.tempo.out + e.tempo.end / 2) / seconds(e) * STEPS); assert.ok(l.near.every((r) => r[pause]), 'all five stay named while the arms are held at the top');
   for (const m of l.muscles) { assert.ok(at('lateral-raise', m, 'lift', 0.98).near && !at('lateral-raise', m, 'lift', 0.3).near, m); if (m !== 'deltFront') assert.ok(at('lateral-raise', m, 'lower', 0.4).level < at('lateral-raise', 'deltFront', 'lower', 0.4).level, m); }
 });
-test('calf raise: on early and on to the top, and nothing said about the way down', () => {
-  assert.deepEqual(all['calf-raise'].steady, { lift: ['calves'], lower: [] }); assert.deepEqual(TIMINGS['calf-raise'].lower, {}); assert.ok(Math.abs(at('calf-raise', 'calves', 'lower', 0.5).level - 0.5) < 1e-6);
+test('calf raise: on early and on to the top, and easing on the way down', () => {
+  assert.deepEqual(all['calf-raise'].steady, { lift: ['calves'], lower: [] }); assert.ok(at('calf-raise', 'calves', 'lower', 0.8).level > at('calf-raise', 'calves', 'lower', 0.2).level);
 });
 
 // These studies were not used to make the curves. Only the direction of change is compared: they used other loads and other people.

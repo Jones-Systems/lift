@@ -24,15 +24,15 @@ Authority effect: none
 Today the figure marks main muscles orange-red and helping muscles blue, and the colours never change. This plan makes them show
 *when* each muscle works hardest, so a person can see that a deadlift starts with the quads and moves to the glutes.
 
-**Status: a plan and a moving proof, now for all 12 lifts.** Nothing here is in the app; the proof is in the study viewer. The owner turned down the first outline and glow, liked the deeper
-colour best, found the muscle lines far too strong and the bar too bendy, and agreed that each muscle is compared only with itself. The
-owner also asked for a wider search. Of the 50 main and helping muscles in the 12 lifts, 25 are measured, 7 worked out, 13 estimated and 5 not
-known. Two of the measured ones have only an average for each half.
+**Status: a plan and a moving proof, now for all 12 lifts.** Nothing here is in the app; the proof is in the study viewer. The owner turned down the first outline and glow, found the muscle lines
+far too strong and the bar too bendy, and agreed that each muscle is compared only with itself. The owner then asked for one red and one blue that
+only get deeper, and for our best estimate wherever no study covers a muscle. Every main and helping muscle now has a pattern. Of the
+50, 23 are measured, 7 worked out and 20 estimated. Two of the measured ones, the deadlift's inner thigh and the calves, are estimated on the way down.
 
 What we would promise: *a typical pattern from studies, each muscle against its own busiest moment.* We would not promise
 force, a ranking between muscles, or a reading of the person holding the phone.
 
-Not included: how heavy the weight feels, pain or injury, growth, and any order that nobody has measured.
+Not included: how heavy the weight feels, pain or injury, growth, and any estimate passed off as a measurement.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#ctx.project-summary.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#req.requirements.001" -->
@@ -40,7 +40,8 @@ Not included: how heavy the weight feels, pain or injury, growth, and any order 
 
 1. The picture says when a muscle is near **its own** peak. It never ranks one muscle above another.
 2. A muscle that works all the way through is named as doing so. It never looks idle and never gets a peak it does not have.
-3. Where no study or model covers a muscle, it keeps one middle colour and the page says "Not known". No order is invented.
+3. Where no study covers a muscle, we give our best estimate from models, leverage, related lifts or a muscle that does the same job. The page
+   always says that it is an estimate, and it is never named beside measured muscles as if it were one.
 4. Lifting and lowering are separate. Lowering is not the lift played backwards.
 5. Every curve is marked measured, calculated or estimated, with its source, and the page says which, and who was studied.
 6. It can be read without telling the colours apart, on a phone, in light and dark, and with reduced motion. Nothing flashes or pulses.
@@ -55,19 +56,17 @@ Not included: how heavy the weight feels, pain or injury, growth, and any order 
 Behind most levels is electrical activity measured on the skin (EMG), averaged over a group of trained lifters. That is not force:
 a busy muscle at a poor angle can produce little. It is not joint effort either, which cannot tell the glutes from the hamstrings.
 
-What a person reads: *"Highlights show when each muscle typically works hardest, compared with its own peak, not other muscles. A
-softer colour is still working. This is a typical pattern from studies, not a reading of your body."*
+What a person reads: *"A muscle gets darker as it nears its own hardest moment. A lighter muscle is still working. A dashed edge is our best
+estimate. Muscles are compared with themselves, not each other. This is a typical pattern, not a reading of your body."*
 
-Under the strips the page sorts the muscles into four words, then says in one line who was studied:
+Under the strips the page sorts the muscles into three words, then says in one line who was studied:
 
 - **Measured:** recorded through this movement.
 - **Worked out:** from the weight, the leverage and computer models.
-- **Estimated:** pieced together from related movements, or from one person.
-- **Not known:** we found no usable study, so there is no claim.
+- **Estimated:** our best reading, from related movements, a muscle that does the same job, models or one person.
 
-Some studies give only one average for the way up and one for the way down. That muscle is marked "average only". It is drawn as busier one
-way than the other, at 0.8 for its busier half, and is never named as at its peak or as holding. 0.8 is what the curves recorded through a
-whole lift come to on average.
+Estimates are set apart in three places: in that list, with a dashed edge on the strip, and in the words, where a measured muscle is at its
+"peak here" and an estimated one is "likely". The one sentence for each half never rests on an estimate alone when a measured muscle can carry it.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#dec.meaning.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.common-claims.001" -->
@@ -100,8 +99,7 @@ whole lift come to on average.
 ## All 12 lifts
 
 Height runs from 0 at the bottom to 1 at the top, going up and coming down. `.4:1` means level 1 at height 0.4. **M** measured,
-**C** calculated, **E** estimated. "Holds" means busy to the end, with no peak of its own. "Plain" means no usable study, so no
-claim. Main muscles are in bold. The full curves are in [`view/timing.ts`](view/timing.ts).
+**C** calculated, **E** estimated. "Holds" means busy to the end, with no peak of its own. Main muscles are in bold. The full curves are in [`view/timing.ts`](view/timing.ts).
 
 | Lift | Muscle | Up | Down | Basis | Source and limit |
 |---|---|---|---|---|---|
@@ -112,7 +110,7 @@ claim. Main muscles are in bold. The full curves are in [`view/timing.ts`](view/
 | | **Hamstrings** | .6, .92 at .22, 1 at .4, .85; holds | about .5 | M | [4], [5] |
 | | **Spinal erectors** | 1; holds | .67 to .82 | M | [4], agreed by [5] and the low-back table in [3] |
 | | Quads | 1 to .17, .49 from .5 | .46 rising to .66 | M | [4], agreed by [5]. Still working at the top |
-| | Inner thigh | .91, 1 at .09 to .22, .82 at .43, .2 | Plain | M | [3] |
+| | Inner thigh | .91, 1 at .09 to .22, .82 at .43, .2 | .42 at .22 falling to .12 at the top | M, down E | Up [3]. Down: its own way up, at the share the glutes kept |
 | **Push-up** | **Chest** | .71, .91 at .21, 1 at .65, .4 at .94, .2 | .2 rising to .71 | E | One person's trace [18]. Groups of 13 [19] and 19 [20] also ease near the top, but place the peak differently |
 | | **Triceps** | .72, .95 at .12, 1 at .48, .87 at .8, .36 | about .6, .72 at the floor | M | [21], five men |
 | | Front shoulder | .9, 1 at .12, .8 at .65, .2 | .2 rising to .9 | M | [21], five men |
@@ -127,26 +125,26 @@ claim. Main muscles are in bold. The full curves are in [`view/timing.ts`](view/
 | | **Biceps** | .35, 1 at .29 to .45, .86 at .76, .13 | .49 at .34, .13 at both ends | M | [27] eases from half way and [14] peaks near .76, so it holds until both agree |
 | | Lower traps | .81, 1 at .04, .59 at .45, .54 | .54 rising to .81 | M | [27], agreed by [14] on a bar |
 | | Rear shoulder | .25:.76, .75:1 | .25:.33, .75:.48 | E | A front pulldown, one average for each side of level upper arms [34] |
-| | Rhomboids | Plain | Plain | | One model that swings up and down [28] |
+| | Rhomboids | .85, 1 at .06, .75 at .25, .5 | .45 rising to .6 | E | Early with the lower traps, then the middle level of the one model there is [28] |
 | **Reverse lunge**, front leg | **Quads** | 1, .89 at .2, .67 at .44, .2 | .09 rising to 1 | C | Mean of measured knee effort [29] and two models [30], [31]. They differ on how fast it eases. Lowering scaled by [32] |
 | | **Glutes** | 1, .84 at .2, .57 at .44, .28 | .08 rising to 1 | C | The same three, which agree. Lowering scaled by [32] |
 | | Hamstrings | 1, .72 at .2, .51 at .44, .6 | .5, .42 at .44, 1 | C | [30], [31]. Lowering scaled by [32] |
 | | Side glutes | .71, .85 at .24, 1; holds | .88 | C | One model [31]. Lowering is one average [32] |
-| | Inner thigh | Plain | Plain | | One of its muscles, one average [32] |
+| | Inner thigh | 1, .9 at .24, .57 at .51, .3 | .15 rising to 1 | E | Effort at the hip [29], since it helps straighten a bent hip. Lowering at the glutes' share |
 | **Back squat** | **Quads** | .1:.89, .21:1, .45:.92, .74:.66, .94:.59 | .6 at the top rising to .84 | M | [6], the two outer heads. The bend of the knee gives the height |
 | | **Glutes** | .1:.59, .21:.83, .45:1, .74:.74, .94:.5 | about .42 | M | [6]. Hip effort peaks lower than this |
 | | Spinal erectors | .1:1, .21:.96, .45:.81, .74:.56, .94:.51 | .53 rising to .89 | M | [6] |
-| | Inner thigh | Plain | Plain | | Models of its largest muscle disagree on the peak [36], [37]. A smaller one hardly changes [35] |
+| | Inner thigh | .95, 1 at .25, .9 at .58, .35 | .3 rising to .95 | E | Half way between models of its largest muscle [36], [37] and a recording of a smaller one that hardly changes [35] |
 | **Romanian deadlift** | **Hamstrings** | 0:.77, .21:1, .62:.88, .9:.67, 1:.45 | .42 rising to .77 | M | [7], one head only. The bend of the hip gives the height |
-| | **Glutes** | .8, average only | .64 | M | [8] |
-| | Spinal erectors | .8, average only | .59 | M | [8] |
-| | Inner thigh | Plain | Plain | | No study |
+| | **Glutes** | .97, 1 at .18, .94 at .4, .55 at .8, .26 | .24 rising to .85 | E | Shape: half way between effort at the hip and the deadlift's glutes above the knees [3]. How much less going down is measured [8] |
+| | Spinal erectors | 1, .9 at .5, .7 | .55 rising to .8 | E | Eases a little as the chest comes up. How much less going down is measured [8] |
+| | Inner thigh | 1 to .21, .88 at .52, .43 at .93, .21 | .2 rising to .88 | E | Effort at the hip |
 | **Bent-over row** | **Lats** | .05:.58, .26:1, .68:.98; holds | .79 falling to .33 | M | [9], 8 people, thirds by the bend of the elbow |
 | | **Middle traps** | .05:1, .26:.94, .68:.83; holds | .73 falling to .46 | M | [9]. No peak at the squeeze |
-| | **Rhomboids** | Plain | Plain | | Never recorded on their own in a row |
+| | **Rhomboids** | As the middle traps; holds | As the middle traps | E | Both pull the shoulder blades together. Never recorded on their own in a row |
 | | Biceps | .05:.78, .26:1, .68:.92; holds | .81 falling to .33 | M | [9] |
 | | Lower traps | .05:1, .26:.89, .68:.73 | .61, .43 at .26, .79 | M | [9] |
-| | Rear shoulder | .8, average only | .32 | E | A seated row [38] |
+| | Rear shoulder | .05:.6, .3:.85, .7:1; holds | .6 falling to .24 | E | Builds with the row. Lowering at the share kept in a seated row [38] |
 | **Biceps curl** | **Biceps** | .18:.57, .53:.72, .84:1 | .58 falling to .45 | M | [10], light weight. Gravity alone would put the peak half way |
 | | Forearm | 0:.57, .18:.7, .53:.89, .84:1 | .47 falling to .37 | E | The thumb-side muscle, bending the arm with no weight [39]. Lowering scaled by [40] |
 | **Lateral raise** | **Side shoulder** | .04:.28, .41:.51, .82:.84, 1:1 | .49 at .82, .31 at .41, .15 | E | Light dumbbells at a slant in front, past shoulder height [41]. Leverage also rises to the top, but sooner |
@@ -154,13 +152,13 @@ claim. Main muscles are in bold. The full curves are in [`view/timing.ts`](view/
 | | Upper traps | .04:.56, .41:.8, .82:.97, 1:1 | .53 at .82, .39 at .41, .19 | E | [41] |
 | | Serratus | .04:.4, .41:.69, .82:.97, 1:1 | .48 at .82, .23 at .41, .08 | E | [41] |
 | | Rotator cuff | .04:.48, .41:.77, .82:.98, 1:1 | .6 at .82, .45 at .41, .25 | E | [41], the mean of two of its four muscles |
-| **Calf raise** | **Calves** | .04:.55, .27:.87, .5:.96, .72:1, .9:.92; holds | Plain | M | [11], body weight only, the mean of two muscles |
+| **Calf raise** | **Calves** | .04:.55, .27:.87, .5:.96, .72:1, .9:.92; holds | .75 falling to .25 | M, down E | Up [11], body weight only, the mean of two muscles. Down: one person's trace |
 
 Where lifting and lowering meet at a turn, the last point is set between the two so that the colour does not jump. Those joins are ours, not the studies'.
 
-**Still not known after a second search:** the rhomboids in the pull-up and the row, and the inner thigh in the squat, the Romanian deadlift and the
-reverse lunge. For the rhomboids there is one model that swings up and down, and no recording. For the inner thigh there are averages
-and models of single muscles that disagree. The calf raise has no usable study of the way down, and the deadlift none for the inner thigh.
+**Where the estimates are weakest:** the rhomboids in the pull-up and the row, and the inner thigh in the squat, the Romanian deadlift and the
+reverse lunge. Two searches found no recording of either through these lifts. For the rhomboids there is one model that swings up and down. For the
+inner thigh there are averages, and models of single muscles that disagree. A good study of any of them would replace our estimate.
 
 Main and helping lists stay as they are. Three deserve a separate look: the forearm and middle traps in the pull-up, and the rear
 shoulder in the lateral raise.
@@ -185,8 +183,8 @@ say which muscle does the work.
   measured, sideways push included.
 - **Reverse lunge, front leg.** We found no recording through the rep here either. Joint effort and two models agree that the bottom is hardest.
 
-When a study and a calculation disagree, show the study. Never average the two. Write the disagreement down and lock it with a test.
-When two studies disagree on direction, make no claim.
+When a study and a calculation disagree, show the study. Never average the two and call it measured. Write the disagreement down and lock it with a
+test. When two studies disagree on when a muscle eases, hold it until they agree. Where there is no study, blend what there is and call it an estimate.
 
 The lateral raise shows why a study comes first. Its side shoulder was worked out from leverage until a recording of a very similar raise
 turned up. Both rise to the top, but the recording rises later, and it covers three helping muscles that leverage cannot.
@@ -204,7 +202,7 @@ One optional addition to an exercise file. It reuses the file's own `Channel`, a
 ```ts
 type TimingHalf = { /** By height: 0 at the bottom, 1 at the top, in both halves. */ level: Channel;
   basis: 'measured' | 'calculated' | 'estimated'; /** Places in `sources`. */ source?: number | number[] };
-/** A muscle or a half that is missing has not been measured. */
+/** A muscle that is missing keeps one plain colour. */
 timing?: Partial<Record<(typeof MUSCLES)[number], { lift?: TimingHalf; lower?: TimingHalf }>>;
 ```
 
@@ -218,7 +216,7 @@ timing?: Partial<Record<(typeof MUSCLES)[number], { lift?: TimingHalf; lower?: T
 - **Size:** about 0.7 KB for the bench press and 0.9 KB for the deadlift.
 - **`parseExercise` rejects** a muscle that is not main or helping in that file, an unknown field, a level outside 0 to 1, `measured`
   without a source, a source that is not in the list, and a muscle whose highest point is not 1.
-- **One average for a half** is written as a single point. A muscle with nothing but averages has its busier half at 0.8 instead of 1.
+- **One average for a half** is written as a single point. It never counts as a peak or as holding.
 - **What a view reads:** a new engine file, `timing.ts`, with nothing imported from outside. It works the rep out once and fills one
   array per frame with a level for each muscle. The same moment always gives the same answer, so playing and
   dragging the slider agree. `track.ts`, `motion.ts` and the player do not change.
@@ -231,38 +229,43 @@ timing?: Partial<Record<(typeof MUSCLES)[number], { lift?: TimingHalf; lower?: T
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#dec.look.001" -->
 ## What it looks like
 
-**Recommended: deeper colour.** A muscle is a pale tint in its quiet moments and a rich, dark colour at its hardest. Main muscles stay
-orange-red and helping muscles blue. The proof also has two other scales and today's plain look.
+**One red, one blue, and only the depth changes.** Main muscles are red and helping muscles blue from the first moment to the last. As a
+muscle nears its own hardest moment, its colour gets deeper and darker. This is the owner's own mix of two earlier looks: the
+strength of "deeper" and the way "fade in" came up out of the body.
 
-| Look | For | Against |
-|---|---|---|
-| **Deeper** | Keeps main and helping apart. Clear in every light tried | In the deadlift the back of the legs and the low back are dark together, because they do work together |
-| Fade in | Calm: a quiet muscle sinks back into the body | The smallest step of the three, most of all for helping muscles in dark mode |
-| Heat | The strongest contrast. Most people know yellow to red | Main and helping look the same, and it invites comparing muscles with each other |
-| As now | Calm | Says nothing about timing |
+| Tried | Outcome |
+|---|---|
+| **Deeper as it works harder** | Chosen direction. In the deadlift the back of the legs and the low back are dark together, because they do work together |
+| Fade in | Liked, but too soft |
+| The first "deeper", and heat | Turned down. Both changed colour on the way, from peach or yellow to red |
+| A line round each muscle, and a glow | Turned down |
+| As now | Kept as a button, for comparing. Says nothing about timing |
 
-Turned down by the owner: a line round each muscle, and a glow.
-
-- **The scale:** it starts at 0.32 of a muscle's own hardest moment, turns at 0.68 and is full at 0.95. Working muscles hardly ever drop
-  below a third, so a scale from zero would waste most of its range. In dark mode the hardest moment is the lightest, not the darkest.
+- **The scale:** it starts at 0.32 of a muscle's own hardest moment, turns at 0.72 and is full at 0.95. Working muscles hardly ever drop
+  below a third, so a scale from zero would waste most of its range. Darker means harder in light and dark mode alike.
+- **Shadow must not pass for effort.** Since dark now means hard work, muscles that show timing are lit more evenly than the rest of the
+  body. Before that, a quiet thigh in shadow looked as dark as a hard-working one in the light.
 - **Can people see it?** Measured on the drawn pixels, as CIEDE2000 colour difference between a quiet and a hardest moment. About 2 is
   the least an eye can notice side by side.
 
-  | Light page | Indoors | Bright gym | Outdoors | Dim, at night | Red-green colour-blind |
+  | | Indoors | Bright gym | Outdoors | Dim, at night | Red-green colour-blind |
   |---|---|---|---|---|---|
-  | Deeper, main | 41 | 35 | 22 | 39 | 37 |
-  | Fade in, main | 31 | 28 | 21 | 30 | 27 |
-  | Heat, main | 53 | 49 | 36 | 52 | 34 |
+  | Main, light page | 38 | 29 | 16 | 34 | 40 |
+  | Main, dark page | 37 | 29 | 15 | 34 | 39 |
+  | Helping, light page | 35 | 27 | 14 | 31 | 38 |
+  | Helping, dark page | 34 | 26 | 13 | 30 | 36 |
+  | *Fade in, main, light page* | 31 | 28 | 21 | 30 | 27 |
 
-  The lights are worked out from screen brightness and the light its glass throws back, not measured on a phone.
+  It is stronger than "fade in" everywhere but in full sun, where glare swallows dark colours first. The strips and words carry it there. The
+  lights are worked out from screen brightness and the light its glass throws back, not measured on a phone.
 - **The muscles themselves:** smooth, full shapes, a little lighter over the belly and darker where one dives under the next. Fibres are
   only hinted at, at about a tenth of the first round's strength at the hardest moment, and no longer grow with effort.
 - **Words while it plays:** one sentence for each half of the rep, with any muscles that hold. *"Quads and inner thigh off the floor,
   then glutes around the knees. Busy to the top: hamstrings, spinal erectors."* A label that changed with every muscle was tried
   and could not be read in time.
-- **Words while it stands still:** the same, and exactly which muscles are at their peak here.
+- **Words while it stands still:** the same, and exactly which muscles are at their peak here, with estimated ones apart as "likely".
 - **Strips:** one thin row per muscle, in step with the slider, in the same colours as the figure. Height says the same thing, so colour is
-  never needed. Dotted where not measured.
+  never needed. The top edge is dashed where the curve is our estimate.
 - **Camera:** each lift opens at the angle that shows its muscles. The old angle hid the muscles that matter in a deadlift.
 - **Speed:** opens at half speed. At full speed each peak in the deadlift lasts only 0.7 to 0.8 seconds.
 - **The bar** bends as real steel would: a 28 mm shaft held at the hands, about 4 mm at the plates for 60 kg and about 1 mm of change at most
@@ -300,7 +303,7 @@ continuous trace; averages over thirds fall less.
 **The people looking.** The curves can be right and the picture still misread.
 
 1. Five people first, on a phone, to catch bad wording and hidden muscles.
-2. Then 16 beginners, comparing today's look, deeper colour and heat, with the words hidden. After each clip they pick the muscle
+2. Then 16 beginners, comparing today's look with the deepening colour, with the words hidden. After each clip they pick the muscle
    that was at its peak, from four.
 3. Pass: the chosen look is right at least 80% of the time, and at most two of the 16 read a paler colour as "off", or a dark one as pain
    or injury.
@@ -314,7 +317,7 @@ These pass marks are our choice. No study has tested moving muscle cues on a tur
 - **Now, in the viewer:** `view/timing.ts` and its test, and changes in `view/app.ts`, `index.html`, `renderer.ts`, `looks.ts`,
   `names.ts` and `shot.ts`. No exercise file changes.
 - **Now, in the engine:** only how far a loaded bar bends, in `track.ts`, with its tests.
-- **After the owner picks a look:** `exercise.ts` for the type and checks, a new `timing.ts` in the engine, and the curves moved into the
+- **After the owner confirms the look:** `exercise.ts` for the type and checks, a new `timing.ts` in the engine, and the curves moved into the
   exercise files. The viewer's copy is then deleted.
 - **Owned elsewhere:** body shape, `solve.ts`, `motion.ts` and `track.ts` belong to the body-fit work. It says before `load.share` changes meaning.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#ctx.change-surface.001" -->
@@ -326,32 +329,34 @@ These pass marks are our choice. No study has tested moving muscle cues on a tur
 - The engine step adds tests to `figure3d/tests/`, which hosted checks do run: good and bad files, old files unchanged, and the acceptance
   checks above.
 - Phone: frame time before and after on a slow phone. So far only a desktop browser at phone size has been tried, at about 60 frames
-  a second in all four looks.
+  a second in both looks.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#ctx.test-plan.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.task-plan.001" -->
 ## Parallelization And Task Plan
 
-1. **Plan and moving proof for all 12 lifts.** Done here. **The owner looks and picks.**
+1. **Plan and moving proof for all 12 lifts.** Done here. **The owner confirms the look.**
 2. **Five people on a phone,** with the chosen look. Fix what they miss.
 3. **Engine:** the type, the checks, the new file and tests. Move the curves into their exercise files.
 4. **Test with 16 beginners.** Go on only if it passes.
 5. **The app's own renderer.**
 
 Leave out: pulsing, numbers on screen, ranking muscles, physics in every frame, separate curves for each head of a muscle, curves
-per body, and made-up orders for the muscles marked "Not known".
+per body, and any estimate without its label.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#ctx.task-plan.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#dec.owner-choices.001" -->
 ## Owner Decisions
 
-Open. Each has a recommendation.
+Settled:
 
-1. **Which look?** Deeper, with the sentence and strips.
-2. **Are "worked out" and "estimated" curves good enough to show people?** Yes, with the label. The other choice is to show only what was
-   measured, which leaves the overhead press, reverse lunge and lateral raise plain, and 20 of the 45 known muscles.
+1. **The look:** one red for main muscles and one blue for helping muscles, coloured from the start and only getting deeper and darker, with more
+   contrast than "fade in". No change of colour on the way.
+2. **Worked-out and estimated patterns are shown,** and gaps are filled with our best estimate from models, other studies and how the
+   muscles work. The label always stays.
+3. **Each muscle is compared only with itself.**
 
-Settled: each muscle is compared only with itself.
+Open: **is this version of the look right?** Recommended: yes, then try it with five people on a phone.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#dec.owner-choices.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.research-decision-basis.001" -->

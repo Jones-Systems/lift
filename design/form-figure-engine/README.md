@@ -62,12 +62,14 @@ estimated. The exercise files are unchanged. A number compares a muscle with
 another. The numbers come from the studies listed in that file, laid over our
 figure's own movement.
 
-- Four buttons compare ways to show it: a deeper colour, a colour that fades in,
-  a heat scale, and the plain colours as before. The scales are in `view/looks.ts`.
+- Main muscles are red and helping muscles blue, and the colour only gets deeper
+  as a muscle works harder. A second button shows the plain colours as before.
+  The colours are in `view/looks.ts`.
 - While it plays, one sentence covers each half of the rep. While it stands
-  still, the page also names the muscles at their peak at that moment.
+  still, the page also names the muscles at their peak at that moment, and calls
+  the estimated ones likely.
 - One strip per muscle sits in step with the slider, in the same colours as the
-  figure. It is dotted where nobody has measured the muscle.
+  figure. Its top edge is dashed where the curve is our estimate.
 - The figure opens at half speed.
 - With reduced motion on, the figure stands still and buttons step through the
   moments worth seeing.
