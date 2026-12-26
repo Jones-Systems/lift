@@ -13,7 +13,7 @@ const MID = 187, PIVOT = 124, ARM = 108;
 const RIM = 104, TIP = 11;
 const RIGHT = MID + ARM;
 const ORDER: readonly Lift[] = ['kettle', 'bag', 'suitcase'];
-const BRASS = '#c58a2f', BRASS_DARK = '#94621d', BRASS_LIGHT = '#f3cf83', STEEL = '#d5dcda';
+const BRASS = '#bb8e50', BRASS_DARK = '#8c6535', BRASS_LIGHT = '#eace94', STEEL = '#d5dcda';
 
 function tipY(deg: number): number {
   'worklet';
@@ -57,9 +57,9 @@ function Kettle() {
 function Shopping() {
   return (
     <>
-      <Path d="M62 34L70 -4Q74 -8 77 -4L74 34ZM70 34L84 2Q89 0 90 5L82 34Z" fill={c.leafDeep} /><Path d="M66 34L70 14 74 34ZM74 34L82 16 82 34Z" fill="#dfe9c8" />
+      <Path d="M62 34L70 -4Q74 -8 77 -4L74 34ZM70 34L84 2Q89 0 90 5L82 34Z" fill={c.leafDeep} /><Path d="M66 34L70 14 74 34ZM74 34L82 16 82 34Z" fill="#dfe9ca" />
       <Path d="M20 34L15 2Q17 -5 24 -4 31 -3 32 3L40 34Z" fill={c.wood} /><Path d="M19 4l8 3M20.500 13l9 3M22 22l10 3" stroke={c.woodDeep} strokeWidth={1.800} strokeLinecap="round" />
-      <Path d="M40 14H62V34H40Z" fill="#e9d3ac" /><Path d="M51 14V34M40 22H62" stroke={c.rust} strokeWidth={1.600} />
+      <Path d="M40 14H62V34H40Z" fill="#e7d3b1" /><Path d="M51 14V34M40 22H62" stroke={c.rust} strokeWidth={1.600} />
       <Path d="M28 30C28 8 68 8 68 30" stroke={c.stone} strokeWidth={4} fill="none" />
       <Path d="M8 28Q48 31 88 28L84 78Q84 82 79 82H17Q12 82 12 78Z" fill="#f1e6d2" />
       <Path d="M9.500 46H86.500L85.500 58H10.500Z" fill={c.blueDeep} /><Path d="M9 41.500H87M11 62.500H85" stroke={c.blueDeep} strokeWidth={1.500} />
@@ -74,12 +74,12 @@ function Suitcase() {
   return (
     <>
       <Path d="M36 14V6Q36 1 41 1H59Q64 1 64 6V14" stroke={c.rustDeep} strokeWidth={5} fill="none" strokeLinejoin="round" />
-      <Path d="M8 13H92Q98 13 98 19V76Q98 82 92 82H8Q2 82 2 76V19Q2 13 8 13Z" fill="#b9733f" />
+      <Path d="M8 13H92Q98 13 98 19V76Q98 82 92 82H8Q2 82 2 76V19Q2 13 8 13Z" fill="#af7852" />
       <Path d="M2 70H98V76Q98 82 92 82H8Q2 82 2 76Z" fill={c.shadow} />
       <Path d="M2 26V19Q2 13 8 13H16Q14 24 2 26ZM98 26V19Q98 13 92 13H84Q86 24 98 26ZM2 69V76Q2 82 8 82H16Q14 71 2 69ZM98 69V76Q98 82 92 82H84Q86 71 98 69Z" fill={c.rustDeep} />
       <Path d="M22 13H31V82H22ZM69 13H78V82H69Z" fill={c.rustDeep} /><Path d="M21 40H32V50H21ZM68 40H79V50H68Z" fill={BRASS_LIGHT} /><Path d="M24 43H29V47H24ZM71 43H76V47H71Z" fill={c.rustDeep} />
       <Path d="M2 34H98" stroke={c.rustDeep} strokeWidth={1.600} /><Path d="M46 30H54V39H46Z" fill={BRASS_LIGHT} />
-      <Path d="M36 18H64" stroke="#d99b63" strokeWidth={2} strokeLinecap="round" />
+      <Path d="M36 18H64" stroke="#d09f74" strokeWidth={2} strokeLinecap="round" />
     </>
   );
 }
@@ -117,16 +117,16 @@ function Art({ p, answers }: SceneProps) {
   return (
     <>
       <Cut x={60} y={0} w={240} h={200} order={0}>
-        <Circle cx={118} cy={98} r={94} fill="#ffe0a0" /><Circle cx={118} cy={98} r={68} fill="#ffebc2" /><Circle cx={118} cy={98} r={44} fill="#f2ae4b" />
+        <Circle cx={118} cy={98} r={94} fill="#fae1ae" /><Circle cx={118} cy={98} r={68} fill="#fdebc8" /><Circle cx={118} cy={98} r={44} fill="#e6b36e" />
       </Cut>
       <Cut x={-130} y={100} w={650} h={130} order={1}>
-        <Path d="M0 56Q80 8 176 38T344 34 500 24 650 44V130H0Z" fill="#f2bb60" />
-        <Path d="M0 82Q120 40 250 70T470 60 650 76V130H0Z" fill="#dda04a" />
+        <Path d="M0 56Q80 8 176 38T344 34 500 24 650 44V130H0Z" fill="#e5bc7a" />
+        <Path d="M0 82Q120 40 250 70T470 60 650 76V130H0Z" fill="#d3a467" />
         <Path d="M60 66q4 -30 8 0ZM72 68q3.500 -26 7 0ZM82 68q3 -20 6 0ZM560 62q5 -36 10 0ZM574 64q4 -28 8 0ZM332 64q3.500 -22 7 0ZM343 64q3 -18 6 0Z" fill={c.pine} />
         <Path d="M108 56h26v12h-26Z" fill={c.cream} /><Path d="M104 57l5 -8h24l5 8Z" fill={c.rust} />
       </Cut>
       <Cut x={-130} y={178} w={650} h={52} order={1}>
-        <Path d="M0 3Q325 -1 650 3V52H0Z" fill={c.shadow} transform="translate(0 -4)" /><Path d="M0 3Q325 -1 650 3V52H0Z" fill="#a9733f" />
+        <Path d="M0 3Q325 -1 650 3V52H0Z" fill={c.shadow} transform="translate(0 -4)" /><Path d="M0 3Q325 -1 650 3V52H0Z" fill="#a1764f" />
         <Path d="M0 14Q325 9 650 14M0 28Q325 23 650 28" stroke={c.woodDeep} strokeWidth={1.600} fill="none" opacity={0.7} />
         <Path d="M190 0.400Q320 -1 450 0.600L476 52H164Z" fill="#f6ecd9" /><Path d="M204 0.200L180 52M212 0.200L190 52M436 0.400L460 52M428 0.400L450 52" stroke={c.blueDeep} strokeWidth={2.400} />
       </Cut>
@@ -199,8 +199,8 @@ function Art({ p, answers }: SceneProps) {
 
       <Cut x={30} y={160} w={62} h={38} order={7}>
         <Path d="M4 34Q30 40 58 33L54 37H10Z" fill={c.shadow} />
-        <Path d="M2 22Q3 12 14 11 24 9 31 16 35 20 33 26 28 35 16 34 4 33 2 22Z" fill="#f4c64e" /><Path d="M8 18Q12 14 18 14" stroke="#fde7ae" strokeWidth={2} strokeLinecap="round" fill="none" />
-        <Path d="M28 24Q32 13 44 14 55 16 59 24 54 35 42 35 30 35 28 24Z" fill="#e4aa33" /><Path d="M56 22l5 0" stroke={BRASS_DARK} strokeWidth={2} strokeLinecap="round" />
+        <Path d="M2 22Q3 12 14 11 24 9 31 16 35 20 33 26 28 35 16 34 4 33 2 22Z" fill="#e8c673" /><Path d="M8 18Q12 14 18 14" stroke="#f9e7b9" strokeWidth={2} strokeLinecap="round" fill="none" />
+        <Path d="M28 24Q32 13 44 14 55 16 59 24 54 35 42 35 30 35 28 24Z" fill="#d9ae5f" /><Path d="M56 22l5 0" stroke={BRASS_DARK} strokeWidth={2} strokeLinecap="round" />
         <Path d="M12 11Q12 1 26 1 26 11 12 11Z" fill={c.pine} />
       </Cut>
       <Cut x={-84} y={144} w={60} h={58} order={6}>

@@ -27,7 +27,7 @@ export function SavePage({ answers, update, go }: PageProps) {
           on={answers.keepHealth} testID="why-consent" onPress={() => update({ keepHealth: !answers.keepHealth })} />
       ) : null}
       {choice ? <T accessibilityLiveRegion="polite" testID="why-save-note">{choice}</T> : null}
-      <PaperButton label={choice ? (returning ? 'Make a new plan' : 'Carry on') : 'Continue with Apple'} testID="why-apple"
+      <PaperButton label={choice ? (returning ? 'Make a new plan' : 'Continue') : 'Continue with Apple'} testID="why-apple"
         onPress={() => (choice ? next() : setChoice(`Sign in with Apple would open here. This is a preview, so ${returning ? 'no account was opened' : 'nothing was created'}.`))} />
       {choice ? null : <PaperButton kind="plain" label="Continue with email" testID="why-email"
         onPress={() => setChoice(returning ? 'Email sign-in would open here. This is a preview, so no account was opened.' : 'Email sign-up would open here. This is a preview, so nothing was created.')} />}
@@ -128,7 +128,7 @@ const OPENER = 60;
 
 const s = StyleSheet.create({
   flex: { flex: 1 },
-  opener: { flexDirection: 'row', alignItems: 'center', gap: sp.s14, paddingHorizontal: sp.s16, paddingVertical: sp.s10, marginTop: sp.s4, backgroundColor: paint.plans, borderWidth: geo.hair, boxShadow: '0 2px 0 #193d381f' },
+  opener: { flexDirection: 'row', alignItems: 'center', gap: sp.s14, paddingHorizontal: sp.s16, paddingVertical: sp.s10, marginTop: sp.s4, backgroundColor: paint.plans, borderWidth: geo.hair, boxShadow: '0 1px 2px #193d3824' },
   openerMark: { marginTop: -sp.s20, marginLeft: -sp.s4 },
   item: { flexDirection: 'row', alignItems: 'center', gap: sp.s12, minHeight: geo.tap },
   itemMark: { width: sp.s48, alignItems: 'center' },

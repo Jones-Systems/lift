@@ -56,9 +56,9 @@ function Art({ p, answers }: SceneProps) {
   return (
     <>
       <Cut x={-130} y={6} w={650} h={150} order={0}>
-        <Circle cx={330} cy={64} r={52} fill="#cfead6" /><Circle cx={330} cy={64} r={34} fill={c.cream} />
-        <Path d="M0 98Q70 40 150 78T300 70 430 88 540 50 650 82V150H0Z" fill="#a3d1b8" />
-        <Path d="M0 122Q90 84 200 108T390 104 500 112 650 100V150H0Z" fill="#7fb99a" />
+        <Circle cx={330} cy={64} r={52} fill="#d0ead6" /><Circle cx={330} cy={64} r={34} fill={c.cream} />
+        <Path d="M0 98Q70 40 150 78T300 70 430 88 540 50 650 82V150H0Z" fill="#a8cfba" />
+        <Path d="M0 122Q90 84 200 108T390 104 500 112 650 100V150H0Z" fill="#87b79d" />
         <Path d="M470 108q8 -28 16 0ZM484 110q10 -36 20 0ZM502 110q7 -24 14 0ZM26 116q10 -34 20 0ZM44 114q8 -26 16 0Z" fill={c.leafDeep} />
       </Cut>
       {head > 30 ? (
@@ -67,13 +67,13 @@ function Art({ p, answers }: SceneProps) {
         </Cut>
       ) : null}
       <Cut x={-130} y={138} w={650} h={92} order={1}>
-        <Path d="M0 6Q160 0 330 4T650 4V92H0Z" fill="#8fc9c6" />
-        <Path d="M0 30Q180 22 350 28T650 28V92H0Z" fill="#74b5b5" />
+        <Path d="M0 6Q160 0 330 4T650 4V92H0Z" fill="#96c7c5" />
+        <Path d="M0 30Q180 22 350 28T650 28V92H0Z" fill="#7db3b3" />
         <Path d="M306 12h52M316 18h34M300 24h22M334 24h34M322 34h26" stroke={c.cream} strokeWidth={3.4} strokeLinecap="round" opacity={0.75} />
-        <Path d="M170 40h30M430 24h40M470 46h28M60 26h36M380 52h34" stroke="#b9e0dc" strokeWidth={3} strokeLinecap="round" />
+        <Path d="M170 40h30M430 24h40M470 46h28M60 26h36M380 52h34" stroke="#bbe0dc" strokeWidth={3} strokeLinecap="round" />
       </Cut>
       <Cut x={262} y={148} w={104} h={44} order={2}>
-        <Path d="M-4 38Q50 46 108 38" stroke="#b9e0dc" strokeWidth={4} strokeLinecap="round" fill="none" />
+        <Path d="M-4 38Q50 46 108 38" stroke="#bbe0dc" strokeWidth={4} strokeLinecap="round" fill="none" />
         <Path d="M2 12Q50 20 102 8 98 38 78 38H26Q8 38 2 12Z" fill={c.cream} /><Path d="M2 12Q50 20 102 8L101 15Q50 27 4 19Z" fill={c.blueDeep} /><Path d="M12 30Q50 34 92 28 88 38 78 38H26Q16 38 12 30Z" fill={c.stone} />
         <Path d="M84 14L100 -10" stroke={c.woodDeep} strokeWidth={4} strokeLinecap="round" />
       </Cut>
@@ -85,7 +85,7 @@ function Art({ p, answers }: SceneProps) {
       </Cut>
       <Cut x={4} y={DECK - 22} w={76} h={26} order={4}>
         <Path d="M2 23Q38 27 76 23" stroke={c.shadow} strokeWidth={3} fill="none" /><Path d="M8 22V9H4V4H24V9H20V22Z" fill={c.night} /><Path d="M6 16H22" stroke={c.wood} strokeWidth={3} />
-        <Path d="M38 21Q36 11 52 11T66 21Z" fill="#d8b98a" /><Path d="M38 20Q52 24 66 20M38.500 16.500Q52 20.500 65.500 16.500M42 13Q52 16.500 62 13" stroke="#a88553" strokeWidth={1.500} fill="none" /><Path d="M64 20Q70 24 76 20" stroke="#d8b98a" strokeWidth={3} strokeLinecap="round" fill="none" />
+        <Path d="M38 21Q36 11 52 11T66 21Z" fill="#d4ba93" /><Path d="M38 20Q52 24 66 20M38.500 16.500Q52 20.500 65.500 16.500M42 13Q52 16.500 62 13" stroke="#a3865f" strokeWidth={1.500} fill="none" /><Path d="M64 20Q70 24 76 20" stroke="#d4ba93" strokeWidth={3} strokeLinecap="round" fill="none" />
       </Cut>
 
       <Cut x={0} y={0} w={390} h={210} order={4}>
@@ -143,7 +143,7 @@ function Art({ p, answers }: SceneProps) {
       </Piece>
       <Piece x={-BOX / 2} y={10} w={BOX} h={46} order={6} inputs={load} origin={[BOX / 2, -10]} drive={(v) => { 'worklet'; const h = hang(v); return { x: h[2], y: h[3], r: h[4] }; }}>
         <Path d="M4 44Q25 48 48 43" stroke={c.shadow} strokeWidth={5} fill="none" />
-        <Path d="M2 3Q25 1 48 3V43Q25 45 2 43Z" fill="#dba871" /><Path d="M2 3Q25 1 48 3V11Q25 9 2 11Z" fill={c.wood} /><Path d="M21 2H29V20H21Z" fill="#f0d3a4" />
+        <Path d="M2 3Q25 1 48 3V43Q25 45 2 43Z" fill="#d3ab80" /><Path d="M2 3Q25 1 48 3V11Q25 9 2 11Z" fill={c.wood} /><Path d="M21 2H29V20H21Z" fill="#ecd4ad" />
         <Path d="M8 37h11M8 32h8" stroke={c.woodDeep} strokeWidth={2} strokeLinecap="round" />
       </Piece>
 
@@ -151,7 +151,7 @@ function Art({ p, answers }: SceneProps) {
         <Path d="M12 90Q14 40 6 6M26 90Q26 36 30 -4M40 90Q40 46 52 14" stroke={c.leafDeep} strokeWidth={4} strokeLinecap="round" fill="none" /><Path d="M6 8L4 -8M30 -4L31 -20M52 14L57 0" stroke={c.woodDeep} strokeWidth={7} strokeLinecap="round" />
       </Cut>
       <Cut x={404} y={146} w={70} h={80} order={6}>
-        <Path d="M12 80Q14 40 4 14M30 80Q28 30 34 2M46 80Q46 44 60 20" stroke={c.leafDeep} strokeWidth={4} strokeLinecap="round" fill="none" /><Path d="M4 14L2 0M34 2L35 -14M60 20L65 8" stroke={c.woodDeep} strokeWidth={7} strokeLinecap="round" /><Ellipse cx={14} cy={52} rx={22} ry={4} fill="#b9e0dc" />
+        <Path d="M12 80Q14 40 4 14M30 80Q28 30 34 2M46 80Q46 44 60 20" stroke={c.leafDeep} strokeWidth={4} strokeLinecap="round" fill="none" /><Path d="M4 14L2 0M34 2L35 -14M60 20L65 8" stroke={c.woodDeep} strokeWidth={7} strokeLinecap="round" /><Ellipse cx={14} cy={52} rx={22} ry={4} fill="#bbe0dc" />
       </Cut>
     </>
   );

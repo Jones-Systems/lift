@@ -52,15 +52,15 @@ function Art({ p, answers }: SceneProps) {
         </Cut>
       ) : null}
       <Cut x={-130} y={30} w={650} h={90} order={0}>
-        <Path d="M0 46Q70 14 150 34T300 26 420 38 540 16 650 34V90H0Z" fill="#b7d3ca" /><Path d="M0 54Q110 34 230 48T440 46 650 48V90H0Z" fill="#8fb8ab" />
+        <Path d="M0 46Q70 14 150 34T300 26 420 38 540 16 650 34V90H0Z" fill="#b7d3ca" /><Path d="M0 54Q110 34 230 48T440 46 650 48V90H0Z" fill="#92b7ab" />
       </Cut>
       <Cut x={-130} y={HORIZON - 1} w={650} h={152} order={1}>
-        <Path d="M0 0H650V152H0Z" fill="#8db779" /><Path d="M0 0H650V9Q325 4 0 11Z" fill="#7aa76f" />
-        <Path d="M0 40Q160 26 336 0H336Q500 30 650 44V152H0Z" fill="#9cc387" />
+        <Path d="M0 0H650V152H0Z" fill="#93b484" /><Path d="M0 0H650V9Q325 4 0 11Z" fill="#81a478" />
+        <Path d="M0 40Q160 26 336 0H336Q500 30 650 44V152H0Z" fill="#a1c091" />
       </Cut>
       <Cut x={0} y={0} w={390} h={230} order={2}>
-        <Path d={quad(PATH - 100, PATH + 100, 0.7, 70)} fill="#cfc3a6" /><Path d={quad(PATH - 92, PATH + 92, 0.7, 70)} fill="#efe6d0" />
-        <Path d={JOINTS} stroke="#cdbf9f" strokeWidth={1.200} fill="none" /><Path d={MARKS} fill={c.blueDeep} />
+        <Path d={quad(PATH - 100, PATH + 100, 0.7, 70)} fill="#cec3a8" /><Path d={quad(PATH - 92, PATH + 92, 0.7, 70)} fill="#efe6d0" />
+        <Path d={JOINTS} stroke="#ccbfa2" strokeWidth={1.200} fill="none" /><Path d={MARKS} fill={c.blueDeep} />
         <Path d={quad(PATH - 2.6, PATH + 2.6, 0.7, 9)} fill={c.night} opacity={0.55} />
       </Cut>
       {[0, 1, 2].map((row) => (

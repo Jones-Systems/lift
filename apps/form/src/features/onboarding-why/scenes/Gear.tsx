@@ -6,7 +6,7 @@ import type { Gear } from '../model';
 import { mood, paint as c } from '../tokens';
 import { Flap, mix, part, Piece, soft } from './questionParts';
 
-const INSIDE = '#ffe0a1', INSIDE_SHADE = '#e8bd6b', RISER = '#f8ecd9', BRASS = '#c58a2f';
+const INSIDE = '#fae1af', INSIDE_SHADE = '#debc7f', RISER = '#f8ecd9', BRASS = '#bb8e50';
 
 /** Each flap opens a touch past where it stops, then drops back. */
 function openAt(p: number, a: number, b: number): number {
@@ -43,17 +43,17 @@ function Art({ p, answers }: SceneProps) {
   return (
     <>
       <Cut x={-130} y={92} w={650} h={138} order={0}>
-        <Path d="M0 8Q325 3 650 8V138H0Z" fill="#adc98a" /><Path d="M0 11Q325 6 650 11" stroke={c.cream} strokeWidth={3} fill="none" opacity={0.65} />
-        <Path d={Array.from({ length: 16 }, (_, i) => `M${18 + i * 42} 16V104`).join('')} stroke="#9dbc79" strokeWidth={1.600} />
+        <Path d="M0 8Q325 3 650 8V138H0Z" fill="#b0c795" /><Path d="M0 11Q325 6 650 11" stroke={c.cream} strokeWidth={3} fill="none" opacity={0.65} />
+        <Path d={Array.from({ length: 16 }, (_, i) => `M${18 + i * 42} 16V104`).join('')} stroke="#a1ba85" strokeWidth={1.600} />
       </Cut>
       <Cut x={-130} y={184} w={650} h={46} order={0}>
-        <Path d="M0 4Q325 -1 650 4V46H0Z" fill={c.shadowSoft} transform="translate(0 -4)" /><Path d="M0 4Q325 -1 650 4V46H0Z" fill="#b9834c" />
+        <Path d="M0 4Q325 -1 650 4V46H0Z" fill={c.shadowSoft} transform="translate(0 -4)" /><Path d="M0 4Q325 -1 650 4V46H0Z" fill="#b1865c" />
         <Path d="M0 15Q325 10 650 15M40 4L20 15M190 1L176 12M330 1L326 12M470 2L480 13M590 3L608 14" stroke={c.woodDeep} strokeWidth={1.500} fill="none" opacity={0.6} />
       </Cut>
 
       <Piece x={98} y={3} w={76} h={86} order={1} on={home} inputs={[aside]} drive={(v) => { 'worklet'; return { x: v[0] * -72 }; }}>
         <Path d="M4 4H72V80H4Z" fill={c.shadow} transform="translate(3 4)" /><Path d="M4 4H72V80H4Z" fill={c.cream} /><Path d="M10 10H66V74H10Z" fill="#dcebf0" />
-        <Path d="M10 52Q28 42 44 50T66 46V74H10Z" fill="#9cc387" /><Path d="M10 62Q34 52 66 60V74H10Z" fill={c.leafDeep} /><Path d="M50 52Q55 40 50 26 45 40 50 52ZM58 54Q62 44 58 34 54 44 58 54Z" fill={c.pine} />
+        <Path d="M10 52Q28 42 44 50T66 46V74H10Z" fill="#a1c091" /><Path d="M10 62Q34 52 66 60V74H10Z" fill={c.leafDeep} /><Path d="M50 52Q55 40 50 26 45 40 50 52ZM58 54Q62 44 58 34 54 44 58 54Z" fill={c.pine} />
         <Path d="M38 10V74M10 42H66" stroke={c.cream} strokeWidth={3.400} />
         <Path d="M5 0H71V20Q38 23 5 20Z" fill={c.blueDeep} /><Path d="M5 7H71M5 14Q38 16 71 14" stroke={c.mist} strokeWidth={1.500} fill="none" opacity={0.7} />
         <Path d="M-2 79H78V86H-2Z" fill={c.wood} /><Path d="M-2 84H78V86H-2Z" fill={c.woodDeep} />
@@ -68,8 +68,8 @@ function Art({ p, answers }: SceneProps) {
 
       <Cut x={-130} y={18} w={300} h={186} order={2}>
         <Path d="M0 22H160V58H206V94H252V130H298V186H0Z" fill={c.shadow} transform="translate(5 2)" /><Path d="M0 22H160V58H206V94H252V130H298V186H0Z" fill={RISER} />
-        <Path d="M12 48H100V170H12ZM112 48H150V170H112Z" stroke="#e5d2b4" strokeWidth={2.400} fill="none" />
-        <Path d="M34 66H76V122H34Z" fill={c.night} /><Path d="M38 70H72V118H38Z" fill="#dcebf0" /><Path d="M38 104Q52 92 72 102V118H38Z" fill={c.tealDeep} /><Path d="M38 96Q56 84 72 92V104Q56 94 38 106Z" fill="#8fb8ab" />
+        <Path d="M12 48H100V170H12ZM112 48H150V170H112Z" stroke="#e4d2b6" strokeWidth={2.400} fill="none" />
+        <Path d="M34 66H76V122H34Z" fill={c.night} /><Path d="M38 70H72V118H38Z" fill="#dcebf0" /><Path d="M38 104Q52 92 72 102V118H38Z" fill={c.tealDeep} /><Path d="M38 96Q56 84 72 92V104Q56 94 38 106Z" fill="#92b7ab" />
         <Path d="M0 30H160V35H0ZM160 66H206V71H160ZM206 102H252V107H206ZM252 138H298V143H252Z" fill={c.shadowSoft} />
         <Path d="M0 21H162V30H0ZM157 57H208V66H157ZM203 93H254V102H203ZM249 129H300V138H249Z" fill={c.woodDeep} /><Path d="M0 21H162V24H0ZM157 57H208V60H157ZM203 93H254V96H203ZM249 129H300V132H249Z" fill={c.wood} />
       </Cut>
@@ -83,8 +83,8 @@ function Art({ p, answers }: SceneProps) {
       </Cut>
       <Piece x={7} y={138} w={48} h={32} order={4} inputs={pull} origin={[24, 30]} drive={(v) => { 'worklet'; const u = rep(v[0], 0.28, 0.9); return { x: 32, y: -u * 17, r: -u * 9 }; }}><Shoe fill={c.blueDeep} sole={c.woodDeep} /></Piece>
       <Flap x={34} y={96} w={86} h={98} side="left" angle={118} order={3} inputs={pull} open={(v) => { 'worklet'; return openAt(v[0], 0.05, 0.36); }}
-        front={<><Path d="M2 2H44V38H84V94H2Z" fill="#ecd9b9" /><Path d="M9 9H37V45H77V87H9Z" stroke="#cdb48b" strokeWidth={2} fill="none" /><Path d="M12 12H34V48H74V84H12Z" stroke="#fbf3e2" strokeWidth={1.200} fill="none" /><Circle cx={70} cy={66} r={3.400} fill={BRASS} /></>}
-        back={<Path d="M2 2H44V38H84V94H2Z" fill="#e2cda8" />} />
+        front={<><Path d="M2 2H44V38H84V94H2Z" fill="#ebd9bc" /><Path d="M9 9H37V45H77V87H9Z" stroke="#cab592" strokeWidth={2} fill="none" /><Path d="M12 12H34V48H74V84H12Z" stroke="#fbf3e2" strokeWidth={1.200} fill="none" /><Circle cx={70} cy={66} r={3.400} fill={BRASS} /></>}
+        back={<Path d="M2 2H44V38H84V94H2Z" fill="#e0cdad" />} />
 
       <Cut x={182} y={54} w={74} h={148} order={4}>
         <Path d="M8 4L5 144H13L18 4ZM66 4L69 144H61L56 4Z" fill={c.woodDeep} />
@@ -103,17 +103,17 @@ function Art({ p, answers }: SceneProps) {
       </Piece>
       <Flap x={189} y={62} w={60} h={63} side="top" angle={118} order={5} inputs={pull} open={(v) => { 'worklet'; return openAt(v[0], 0.28, 0.58); }}
         front={<><Path d="M4 6Q30 -1 56 6L54 60Q30 63 6 60Z" fill={c.blueDeep} /><Path d="M9 11Q30 5 51 11L49 52Q30 55 11 52Z" stroke={c.blue} strokeWidth={1.500} fill="none" /><Path d="M20 10V53M30 9V54M40 10V53" stroke={c.night} strokeWidth={1.300} opacity={0.6} /></>}
-        back={<><Path d="M4 6Q30 -1 56 6L54 60Q30 63 6 60Z" fill="#c9b48e" /><Path d="M12 14H48V50H12Z" stroke={c.woodDeep} strokeWidth={1.300} fill="none" opacity={0.6} /></>} />
+        back={<><Path d="M4 6Q30 -1 56 6L54 60Q30 63 6 60Z" fill="#c7b493" /><Path d="M12 14H48V50H12Z" stroke={c.woodDeep} strokeWidth={1.300} fill="none" opacity={0.6} /></>} />
 
       <Cut x={300} y={5} w={230} h={48} order={4} hinge="top">
         <Path d="M0 5H230" stroke={c.night} strokeWidth={3} strokeLinecap="round" /><Path d="M8 5V0M150 5V0" stroke={c.night} strokeWidth={3} />
-        <Path d="M20 5V26M42 5V24M84 5V22M120 5V28" stroke={c.night} strokeWidth={2.400} strokeLinecap="round" /><Path d="M11 26H29Q28 36 20 36T11 26Z" fill="#b96a37" /><Path d="M35 23H49L48 40H36Z" fill={c.wood} /><Path d="M40 26V37M44 26V37" stroke={c.woodDeep} strokeWidth={1.400} />
-        <Circle cx={84} cy={34} r={13} fill="#b96a37" /><Circle cx={84} cy={34} r={9.500} fill="#d78c55" /><Path d="M108 26H132V44H108Z" fill={c.wood} />
+        <Path d="M20 5V26M42 5V24M84 5V22M120 5V28" stroke={c.night} strokeWidth={2.400} strokeLinecap="round" /><Path d="M11 26H29Q28 36 20 36T11 26Z" fill="#ae714c" /><Path d="M35 23H49L48 40H36Z" fill={c.wood} /><Path d="M40 26V37M44 26V37" stroke={c.woodDeep} strokeWidth={1.400} />
+        <Circle cx={84} cy={34} r={13} fill="#ae714c" /><Circle cx={84} cy={34} r={9.500} fill="#cc9168" /><Path d="M108 26H132V44H108Z" fill={c.wood} />
       </Cut>
       <Cut x={270} y={84} w={270} h={120} order={5}>
         <Path d="M8 8H262V120H8Z" fill={c.shadow} transform="translate(-4 0)" /><Path d="M8 8H262V120H8Z" fill={c.tealDeep} />
-        <Path d="M106 22H176V106H106ZM186 22H256V106H186Z" fill="#33796a" /><Path d="M114 30H168V98H114ZM194 30H248V98H194Z" stroke="#235a4b" strokeWidth={2} fill="none" /><Circle cx={164} cy={62} r={3} fill={BRASS} /><Circle cx={198} cy={62} r={3} fill={BRASS} />
-        <Path d="M8 11H262V17H8Z" fill={c.shadow} /><Path d="M0 0H268V11H2Q0 11 0 9Z" fill={c.wood} /><Path d="M0 7H268V11H2Q0 11 0 9Z" fill={c.woodDeep} /><Path d="M10 3.500H190" stroke="#e2b884" strokeWidth={1.300} strokeLinecap="round" />
+        <Path d="M106 22H176V106H106ZM186 22H256V106H186Z" fill="#40776a" /><Path d="M114 30H168V98H114ZM194 30H248V98H194Z" stroke="#2c594c" strokeWidth={2} fill="none" /><Circle cx={164} cy={62} r={3} fill={BRASS} /><Circle cx={198} cy={62} r={3} fill={BRASS} />
+        <Path d="M8 11H262V17H8Z" fill={c.shadow} /><Path d="M0 0H268V11H2Q0 11 0 9Z" fill={c.wood} /><Path d="M0 7H268V11H2Q0 11 0 9Z" fill={c.woodDeep} /><Path d="M10 3.500H190" stroke="#dcba90" strokeWidth={1.300} strokeLinecap="round" />
       </Cut>
       <Cut x={284} y={102} w={76} h={88} order={6}>
         <Path d="M2 2H74V86H2Z" fill={INSIDE} /><Path d="M2 2H74V8H7V86H2Z" fill={INSIDE_SHADE} />
@@ -124,12 +124,12 @@ function Art({ p, answers }: SceneProps) {
         <Path d="M6 48L43 11" stroke={c.shadow} strokeWidth={7} strokeLinecap="round" transform="translate(1 2.500)" /><Path d="M6 48L43 11" stroke={c.rust} strokeWidth={7} strokeLinecap="round" /><Path d="M10 43L38 15" stroke={c.clay} strokeWidth={1.800} strokeLinecap="round" />
       </Piece>
       <Flap x={284} y={102} w={76} h={88} side="right" angle={114} order={6} inputs={pull} open={(v) => { 'worklet'; return openAt(v[0], 0.5, 0.8); }}
-        front={<><Path d="M2 2H74V86H2Z" fill="#33796a" /><Path d="M11 11H65V77H11Z" fill={c.tealDeep} /><Path d="M11 77V11H65" stroke="#1f5244" strokeWidth={2} fill="none" /><Path d="M65 11V77H11" stroke="#4e9387" strokeWidth={1.500} fill="none" /><Circle cx={6.500} cy={44} r={3.200} fill={BRASS} /></>}
-        back={<><Path d="M2 2H74V86H2Z" fill="#4e9387" /><Path d="M11 11H65V77H11Z" stroke={c.tealDeep} strokeWidth={1.600} fill="none" /></>} />
+        front={<><Path d="M2 2H74V86H2Z" fill="#40776a" /><Path d="M11 11H65V77H11Z" fill={c.tealDeep} /><Path d="M11 77V11H65" stroke="#275144" strokeWidth={2} fill="none" /><Path d="M65 11V77H11" stroke="#5a9187" strokeWidth={1.500} fill="none" /><Circle cx={6.500} cy={44} r={3.200} fill={BRASS} /></>}
+        back={<><Path d="M2 2H74V86H2Z" fill="#5a9187" /><Path d="M11 11H65V77H11Z" stroke={c.tealDeep} strokeWidth={1.600} fill="none" /></>} />
 
       <Cut x={272} y={30} w={48} h={56} order={6}>
         <Path d="M12 17C11 -1 35 -1 34 17" stroke={c.night} strokeWidth={2.600} fill="none" /><Path d="M16 5.500Q23 1.500 30 5.500" stroke={c.woodDeep} strokeWidth={5.400} strokeLinecap="round" fill="none" />
-        <Path d="M37 32Q43 30 45 20L49 21Q48 36 38 42Z" fill={c.night} /><Path d="M11 18Q23 14 35 18 42 32 41 48 41 54 36 54H10Q5 54 5 48 4 32 11 18Z" fill="#b96a37" /><Path d="M5 47H41V48Q41 54 36 54H10Q5 54 5 48Z" fill={c.rustDeep} /><Path d="M11 24Q7.500 32 8 42" stroke="#e0a271" strokeWidth={2.800} strokeLinecap="round" fill="none" /><Circle cx={23} cy={14} r={2.400} fill={c.night} />
+        <Path d="M37 32Q43 30 45 20L49 21Q48 36 38 42Z" fill={c.night} /><Path d="M11 18Q23 14 35 18 42 32 41 48 41 54 36 54H10Q5 54 5 48 4 32 11 18Z" fill="#ae714c" /><Path d="M5 47H41V48Q41 54 36 54H10Q5 54 5 48Z" fill={c.rustDeep} /><Path d="M11 24Q7.500 32 8 42" stroke="#d7a680" strokeWidth={2.800} strokeLinecap="round" fill="none" /><Circle cx={23} cy={14} r={2.400} fill={c.night} />
       </Cut>
 
       <Piece x={315} y={58} w={48} h={28} order={8} on={has('dumbbells')}>

@@ -72,12 +72,12 @@ function Book({ start, answers, setAnswers }: { start: PageId; answers: Answers;
   };
   const props: PageProps = { page, answers, update, go, openWhy, p, restart: () => { setAnswers(() => START_ANSWERS); setDirection(-1); setTrail(['welcome']); setWhy(null); top(); } };
   const sheet = book.easy ? paint.white : scene.mood.sheet;
-  const main = MAIN_LABEL[page] ?? 'Carry on';
+  const main = MAIN_LABEL[page] ?? 'Continue';
   const footer = page === 'save' || page === 'first' ? null : (
     <View style={[s.footer, book.small && s.bodySmall, { paddingBottom: insets.bottom + sp.s12, backgroundColor: sheet }]}>
       <View style={shortFooter ? s.footerRow : null}>
         <View style={shortFooter ? s.flex : null}><PaperButton label={ready.ready ? main : ready.reason} disabled={!ready.ready} onPress={() => go(nextPage(page, answers))} testID="why-continue" /></View>
-        {SKIPPABLE.has(page) ? <PaperButton kind="quiet" label={shortFooter ? 'Skip' : 'Skip this one'} onPress={skip} testID="why-skip" /> : null}
+        {SKIPPABLE.has(page) ? <PaperButton kind="quiet" label={shortFooter ? 'Skip' : 'Skip this question'} onPress={skip} testID="why-skip" /> : null}
       </View>
       {page === 'welcome' ? <PaperButton kind="quiet" label="I already have an account" onPress={() => go('save')} testID="why-sign-in" /> : null}
     </View>
@@ -118,7 +118,7 @@ function Book({ start, answers, setAnswers }: { start: PageId; answers: Answers;
 }
 
 const MAIN_LABEL: Partial<Record<PageId, string>> = {
-  welcome: 'Let’s begin', look: 'Show me my plan', plan: 'I like it', pause: 'I understand',
+  welcome: 'Let’s begin', look: 'Show me my plan', plan: 'Continue', pause: 'I understand',
 };
 
 function Round({ label, onPress, testID, children }: { label: string; onPress: () => void; testID: string; children: React.ReactNode }) {

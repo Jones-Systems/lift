@@ -3,12 +3,13 @@
   "new": true,
   "title": "Onboarding: Why movement matters",
   "state": "draft",
-  "summary": "A first run told as a beautifully made pop-up book, where every question comes with one moving picture of why it matters.",
+  "summary": "A first run made like a well-crafted pop-up book for adults, where every question comes with one moving picture of why it matters in daily life.",
   "changes": [
-    "Each question is a full-colour page with a paper scene that folds up, and no boxes around the picture.",
-    "A paper tab works each picture, so people can see why stairs, shopping or rest matter.",
-    "Small question marks open a short explanation that says who is talking and names its source.",
-    "The first plan gives a reason for every movement, taken from the person's own answers.",
+    "Each question fills the screen with one calm, detailed picture of ordinary life: a hallway, a kitchen, a street in the evening.",
+    "A small paper tab moves each picture, so people can see for themselves why stairs, shopping, rest or a box held close matter.",
+    "Answers change the picture: the scale takes your kettle or suitcase, and the houses light up on your training days.",
+    "Question marks open short explanations that say who is talking and name the source.",
+    "The first plan gives a reason for each movement, every set, a way to swap, and the next three workouts.",
     "Nothing starts by itself: the first workout is named and listed before anyone says yes."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web (output folder: apps/form/dist)",

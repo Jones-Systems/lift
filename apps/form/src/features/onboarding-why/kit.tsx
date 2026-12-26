@@ -269,7 +269,7 @@ export function PullTab({ def, p }: { def: { label: string; from: string; to: st
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }, { name: 'activate' }]}
           onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'activate') flip(); else nudge(event.nativeEvent.actionName === 'increment' ? 0.25 : -0.25); }}
           onPress={() => { if (!moved.current) flip(); }} {...web} style={({ pressed }) => [s.tab, { width }, pressed && s.tabPressed]}>
-          {small ? null : <Svg width={16} height={22} viewBox="0 0 16 22"><Path d="M3 3v16M8 3v16M13 3v16" stroke={paint.rustPale} strokeWidth={2.4} strokeLinecap="round" /></Svg>}
+          {small ? null : <Svg width={16} height={22} viewBox="0 0 16 22"><Path d="M3 3v16M8 3v16M13 3v16" stroke={paint.rust} strokeWidth={2} strokeLinecap="round" /></Svg>}
           <Text style={s.tabText} maxFontSizeMultiplier={1.2}>Pull</Text>
         </Pressable>
       </Reanimated.View>
@@ -458,11 +458,11 @@ const s = StyleSheet.create({
   tabTrack: { position: 'absolute', right: sp.s16, bottom: 0, height: geo.tab.height + sp.s4, justifyContent: 'center' },
   tabSlot: { position: 'absolute', left: sp.s8, right: sp.s8, bottom: sp.s6, height: sp.s4, borderRadius: sp.s4, backgroundColor: paint.inkSlot },
   tab: {
-    height: geo.tab.height, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp.s6, backgroundColor: paint.rust,
-    borderTopLeftRadius: sp.s8, borderBottomLeftRadius: sp.s8, borderTopRightRadius: sp.s24, borderBottomRightRadius: sp.s24, boxShadow: '0 3px 0 #7e3317, 0 6px 12px #193d3833',
+    height: geo.tab.height, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp.s6, backgroundColor: paint.cream,
+    borderTopLeftRadius: sp.s8, borderBottomLeftRadius: sp.s8, borderTopRightRadius: sp.s24, borderBottomRightRadius: sp.s24, borderWidth: geo.hair, borderColor: paint.inkSlot, boxShadow: '0 4px 10px #193d3829',
   },
-  tabPressed: { backgroundColor: paint.rustDeep },
-  tabText: { ...type.label, color: paint.white },
+  tabPressed: { backgroundColor: paint.soft },
+  tabText: { ...type.label, color: paint.ink },
   why: { width: geo.why, height: geo.why, borderRadius: geo.why / 2, backgroundColor: paint.ink, alignItems: 'center', justifyContent: 'center' },
   whyLight: { backgroundColor: paint.white },
   whyPressed: { backgroundColor: paint.rustDeep },
@@ -475,12 +475,12 @@ const s = StyleSheet.create({
     paddingHorizontal: sp.s20, paddingVertical: sp.s10, marginBottom: geo.button.lift,
   },
   quiet: { minHeight: geo.tap, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.s16 },
-  card: { boxShadow: '0 3px 0 #193d381f' },
+  card: { boxShadow: '0 1px 2px #193d3824' },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: sp.s8, minHeight: geo.card.minHeight, paddingLeft: sp.s10, paddingRight: sp.s10, paddingVertical: sp.s8 },
   cardTile: { flexGrow: 1, flexShrink: 1, flexBasis: 0, alignItems: 'center', justifyContent: 'center', gap: sp.s4, minHeight: geo.gridCard.minHeight, paddingHorizontal: sp.s2, paddingVertical: sp.s8 },
   tileText: { alignSelf: 'stretch' },
   ear: { position: 'absolute', top: -geo.strokeOn, right: -geo.strokeOn, transformOrigin: 'top right' },
-  chip: { minHeight: geo.tap, flexDirection: 'row', alignItems: 'center', gap: sp.s6, paddingHorizontal: sp.s16, paddingVertical: sp.s8, borderWidth: geo.stroke, boxShadow: '0 2px 0 #193d381f' },
+  chip: { minHeight: geo.tap, flexDirection: 'row', alignItems: 'center', gap: sp.s6, paddingHorizontal: sp.s16, paddingVertical: sp.s8, borderWidth: geo.stroke, boxShadow: '0 1px 2px #193d3824' },
   stitches: { flex: 1, alignItems: 'center', gap: sp.s4 },
   stitchRow: { flexDirection: 'row', gap: sp.s6 },
   stitch: { width: geo.stitch.width, height: geo.stitch.height, borderRadius: geo.stitch.height / 2, overflow: 'hidden' },

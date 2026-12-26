@@ -120,7 +120,7 @@ function Reason({ sticker, text, index, wide }: { sticker: Parameters<typeof Sti
     </View>
   );
 }
-const SCRAPS = [paint.plans, paint.works, paint.mist, paint.guidance] as const;
+const SCRAPS = [paint.plans, paint.white, paint.white, paint.white] as const;
 
 /* ---------------- one movement ---------------- */
 
@@ -129,7 +129,7 @@ const BLOBS = [
   'M34 3C54 4 61 18 61 36S46 61 28 62 3 48 3 30 14 2 34 3Z',
   'M29 2C47 0 60 10 62 28S55 60 36 62 4 54 2 36 11 4 29 2Z',
 ] as const;
-const BLOB_FILLS = [paint.apricot, paint.plans, paint.mist, paint.works, paint.guidance, paint.rustPale] as const;
+const BLOB_FILLS = [paint.plans, paint.white, paint.white, paint.white, paint.white, paint.white, paint.white] as const;
 const MARK = 64, FIRST_MARK = 88, TRAIL = 20, LANE = 96, THREAD = 600;
 const markSize = (index: number) => (index === 0 ? FIRST_MARK : MARK);
 const MIDDLE = FIRST_MARK / 2;
@@ -140,7 +140,7 @@ function MoveRow({ item, index, last, open, onToggle, original, others, onSwap, 
   const book = useBook();
   const size = markSize(index);
   const lift = useSpringTo(open ? 1 : 0);
-  const nod = useAnimatedStyle(() => ({ transform: [{ rotate: `${lift.value * -3}deg` }, { scale: 1 + lift.value * 0.05 }] }));
+  const nod = useAnimatedStyle(() => ({ transform: [{ rotate: `${lift.value * -2}deg` }] }));
   const turn = useAnimatedStyle(() => ({ transform: [{ rotate: `${lift.value * 180}deg` }] }));
   return (
     <View>
@@ -234,12 +234,12 @@ function SetStep({ item, set, index, most }: { item: ShownMove; set: PlanSet; in
     </View>
   );
 }
-const STEP_FILLS = [paint.plans, paint.works, paint.mist] as const;
+const STEP_FILLS = [paint.soft] as const;
 
 /* ---------------- what comes next ---------------- */
 
 const DAY_WORD = ['Day one', 'Day two', 'Day three'] as const;
-const RIBBONS = [paint.apricot, paint.mist, paint.plans] as const;
+const RIBBONS = [paint.plans, paint.mist, paint.mist] as const;
 const HANG = [sp.s40, sp.s28, sp.s32] as const;
 
 /** The next three workouts, from the days that were chosen. The same movements take turns at going first. */
@@ -297,11 +297,11 @@ const s = StyleSheet.create({
   pressed: { opacity: geo.dim },
   reasons: { gap: sp.s12 },
   pair: { flexDirection: 'row', gap: sp.s10 },
-  reason: { borderWidth: geo.hair, boxShadow: '0 2px 0 #193d381f' },
+  reason: { borderWidth: geo.hair, boxShadow: '0 1px 2px #193d3824' },
   reasonWide: { flexDirection: 'row', alignItems: 'center', gap: sp.s10, paddingLeft: sp.s8, paddingRight: sp.s14, paddingVertical: sp.s8, flexGrow: 1 },
-  reasonHalf: { flex: 1, paddingLeft: sp.s14, paddingRight: sp.s10, paddingTop: sp.s24, paddingBottom: sp.s8 },
-  reasonArtWide: { marginTop: -sp.s20 },
-  reasonArt: { position: 'absolute', top: -sp.s16, right: sp.s8 },
+  reasonHalf: { flex: 1, paddingLeft: sp.s14, paddingRight: sp.s10, paddingTop: sp.s8, paddingBottom: sp.s10, gap: sp.s2 },
+  reasonArtWide: {},
+  reasonArt: { marginLeft: -sp.s6 },
   section: { paddingTop: sp.s4 },
   clock: { flexDirection: 'row', alignItems: 'center', gap: sp.s10, paddingTop: sp.s16, paddingLeft: sp.s24 },
   head: { flexDirection: 'row', alignItems: 'center', gap: sp.s8, minHeight: geo.card.minHeight },
@@ -310,7 +310,7 @@ const s = StyleSheet.create({
   mark: { alignItems: 'center', justifyContent: 'center' },
   blob: { position: 'absolute', overflow: 'visible' },
   trail: { height: TRAIL, paddingLeft: MIDDLE - 1 },
-  panel: { backgroundColor: paint.white, borderWidth: geo.stroke, padding: sp.s14, gap: sp.s12, marginTop: sp.s10, marginBottom: sp.s6, transformOrigin: 'top', boxShadow: '0 3px 0 #193d381f' },
+  panel: { backgroundColor: paint.white, borderWidth: geo.stroke, padding: sp.s14, gap: sp.s12, marginTop: sp.s10, marginBottom: sp.s6, transformOrigin: 'top', boxShadow: '0 1px 3px #193d3824' },
   panelSmall: { marginHorizontal: -sp.s10, paddingHorizontal: sp.s10 },
   setsSmall: { gap: sp.s6 },
   stepSmall: { paddingHorizontal: sp.s4 },
@@ -324,7 +324,7 @@ const s = StyleSheet.create({
   sets: { flexDirection: 'row', alignItems: 'flex-end', gap: sp.s8, paddingHorizontal: sp.s14, flexGrow: 1 },
   stepBox: { flexGrow: 1 },
   step: { alignItems: 'center', paddingHorizontal: sp.s8, paddingBottom: sp.s10, borderWidth: geo.hair, transformOrigin: 'bottom' },
-  swap: { gap: sp.s8, backgroundColor: paint.guidance, padding: sp.s12 },
+  swap: { gap: sp.s8, backgroundColor: paint.soft, padding: sp.s12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8 },
   waiting: { backgroundColor: paint.plans, borderWidth: geo.stroke, padding: sp.s16, gap: sp.s8, marginTop: sp.s20 },
   waitingHand: { position: 'absolute', top: -sp.s20, right: sp.s14 },

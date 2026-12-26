@@ -13,7 +13,7 @@ const ALREADY: Readonly<Record<Experience, number>> = { new: 1, returning: 3, re
 const ADDED = 3;
 
 type Look = { w: number; dx: number; r: number; fill: string; edge: string; kind: 'spine' | 'pages'; label?: string };
-const OCHRE = '#dd9f3a', LINEN = '#efe3cd';
+const OCHRE = '#d2a35e', LINEN = '#efe3cd';
 const HERE: readonly Look[] = [
   { w: 152, dx: 0, r: 0, fill: c.night, edge: OCHRE, kind: 'spine', label: LINEN },
   { w: 138, dx: 5, r: 0.3, fill: c.pine, edge: c.mist, kind: 'pages' },
@@ -86,7 +86,7 @@ function Art({ p, answers }: SceneProps) {
       <Cut x={250} y={Math.max(-18, 2 - head)} w={100} h={122} order={1}>
         <Paper d="M4 120V48Q4 2 50 2T96 48V120Z" fill={c.cream} dx={2} dy={4} />
         <Path d="M12 112V50Q12 11 50 11T88 50V112Z" fill="#d9f1ee" />
-        <Circle cx={66} cy={56} r={10} fill="#ffe2a3" />
+        <Circle cx={66} cy={56} r={10} fill="#fae3b1" />
         <Path d="M12 76Q32 66 52 74T88 70V112H12Z" fill={c.teal} />
         <Path d="M12 90Q34 82 56 88T88 86V112H12Z" fill={c.blue} />
         <Path d="M31 80h9l-2 3h-5ZM35.500 68l5 10.500h-5ZM34.500 71v7.500h-4Z" fill={c.white} />
@@ -94,7 +94,7 @@ function Art({ p, answers }: SceneProps) {
         <Path d="M-2 111H102L99 121H1Z" fill={c.wood} />
       </Cut>
       <Cut x={-130} y={186} w={650} h={44} order={0}>
-        <Path d="M0 10Q120 -2 260 5T520 3 650 8V44H0Z" fill="#8fbdb4" />
+        <Path d="M0 10Q120 -2 260 5T520 3 650 8V44H0Z" fill="#93bcb4" />
         <Path d="M120 22Q300 8 540 20L560 44H100Z" fill={c.blueDeep} /><Path d="M128 26Q300 12 536 24" stroke={c.mist} strokeWidth={1.800} fill="none" opacity={0.8} />
       </Cut>
 

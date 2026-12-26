@@ -15,25 +15,25 @@ export const paint = {
   actionDeep: '#063f34',
   soft: '#e6f1ec',
   /** Play: the pull-tab and other parts of the picture people can touch. */
-  rust: '#b04c27',
-  rustDeep: '#7e3317',
-  rustPale: '#fbdcc8',
-  clay: '#d67a53',
-  apricot: '#f7b98a',
-  marigold: '#ffce54',
-  marigoldDeep: '#e9a233',
-  teal: '#4e9387',
-  tealDeep: '#2b6d5a',
-  leaf: '#83b272',
-  leafDeep: '#498c56',
+  rust: '#a2573d',
+  rustDeep: '#753b27',
+  rustPale: '#fadcca',
+  clay: '#c98265',
+  apricot: '#ebba95',
+  marigold: '#f2ce7a',
+  marigoldDeep: '#dca75e',
+  teal: '#5a9187',
+  tealDeep: '#386b5b',
+  leaf: '#8aaf7d',
+  leafDeep: '#56895f',
   mist: '#cbe5d9',
-  pine: '#205b47',
-  sky: '#a5dad3',
-  blue: '#5b8aa3',
-  blueDeep: '#345e78',
-  night: '#244658',
-  wood: '#cb9a63',
-  woodDeep: '#96683c',
+  pine: '#2b5948',
+  sky: '#aad9d2',
+  blue: '#62899e',
+  blueDeep: '#3a5d74',
+  night: '#284656',
+  wood: '#c49d72',
+  woodDeep: '#906b48',
   stone: '#dcd5c4',
   disabled: '#e3e9e2',
   disabledSide: '#c9d3ca',
@@ -47,21 +47,21 @@ export const paint = {
   clear: 'transparent',
   /** The three kinds of explanation. */
   works: '#ddf3f5',
-  plans: '#ffe9b9',
-  guidance: '#dcebc9',
+  plans: '#fce9c1',
+  guidance: '#ddeacb',
 } as const;
 
 /** One page mood: the flat sky the picture and caption sit on, and the lighter paper the question sits on. */
 export type Mood = Readonly<{ sky: string; sheet: string; hill: string }>;
 export const mood = {
-  sunrise: { sky: '#ffd584', sheet: '#fff7e4', hill: '#f6bc58' },
-  clay: { sky: '#f8c6a6', sheet: '#fdf1e7', hill: '#e9a27c' },
-  meadow: { sky: '#c6dda6', sheet: '#f2f8e8', hill: '#9fc47a' },
-  aqua: { sky: '#aeddd9', sheet: '#eaf6f4', hill: '#80c1bb' },
-  mist: { sky: '#d3e6de', sheet: '#f2f8f5', hill: '#a5c9bc' },
-  apricot: { sky: '#ffd0a0', sheet: '#fff3e4', hill: '#f2aa6c' },
-  mint: { sky: '#b8dec8', sheet: '#ecf6ef', hill: '#8ac2a5' },
-  dusk: { sky: '#a9cbd6', sheet: '#eaf3f5', hill: '#7ba9b8' },
+  sunrise: { sky: '#f3dfb4', sheet: '#fcf7ea', hill: '#e3c078' },
+  clay: { sky: '#ecd3c2', sheet: '#faf3ed', hill: '#d3a68b' },
+  meadow: { sky: '#d5dfc3', sheet: '#f5f8ee', hill: '#a9c08d' },
+  aqua: { sky: '#c4dfdc', sheet: '#f0f7f5', hill: '#93bdb8' },
+  mist: { sky: '#dbe6df', sheet: '#f5f8f6', hill: '#afc6bb' },
+  apricot: { sky: '#f0d9bf', sheet: '#fbf5ec', hill: '#d9ad83' },
+  mint: { sky: '#cbdfd2', sheet: '#f1f7f3', hill: '#9cbfac' },
+  dusk: { sky: '#bcd0d7', sheet: '#eff5f6', hill: '#8caab5' },
 } as const satisfies Record<string, Mood>;
 export type MoodName = keyof typeof mood;
 
@@ -98,7 +98,7 @@ export const geo = {
   /** A picture takes at least `fraction` of the screen, and grows into height the page doesn't need, up to `grow`. */
   stage: { fraction: 0.4, max: 380, heroFraction: 0.56, heroShort: 0.5, heroMax: 520, grow: 500 },
   edge: 30,
-  button: { height: 58, radius: 29, lift: 5 },
+  button: { height: 56, radius: 28, lift: 2 },
   card: { minHeight: 64, sticker: 52, ear: 34, earSmall: 26 },
   gridCard: { minHeight: 92 },
   why: 36,
@@ -106,7 +106,7 @@ export const geo = {
   stitch: { width: 18, height: 4 },
   hair: 1.5,
   stroke: 2,
-  strokeOn: 3,
+  strokeOn: 2.5,
   /** Below this window height the footer scrolls with the page once text is large. */
   shortWindow: 700,
   /** Below this the footer puts Skip beside Carry on. */
@@ -118,23 +118,23 @@ export const geo = {
   bleed: -1,
 } as const;
 
-/** Hand-cut corners: no two are the same, so nothing reads as a machine-cut box. */
+/** Quietly hand-cut corners: close to even, never machine-exact. */
 export const cut = {
-  a: { borderTopLeftRadius: 26, borderTopRightRadius: 20, borderBottomRightRadius: 28, borderBottomLeftRadius: 18 },
-  b: { borderTopLeftRadius: 18, borderTopRightRadius: 28, borderBottomRightRadius: 20, borderBottomLeftRadius: 26 },
-  c: { borderTopLeftRadius: 28, borderTopRightRadius: 24, borderBottomRightRadius: 18, borderBottomLeftRadius: 24 },
+  a: { borderTopLeftRadius: 20, borderTopRightRadius: 18, borderBottomRightRadius: 20, borderBottomLeftRadius: 18 },
+  b: { borderTopLeftRadius: 18, borderTopRightRadius: 20, borderBottomRightRadius: 18, borderBottomLeftRadius: 20 },
+  c: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderBottomRightRadius: 18, borderBottomLeftRadius: 18 },
 } as const;
 export const cuts = [cut.a, cut.b, cut.c] as const;
 
-/** Paper mechanics. Springs overshoot a little, the way a pop-up settles; nothing fades in. */
+/** Paper mechanics. A hinge closes with weight and one quiet settle; nothing fades in and nothing bounces. */
 export const move = {
-  pop: { stiffness: 190, damping: 15, mass: 1 },
+  pop: { stiffness: 150, damping: 20, mass: 1 },
   popStep: 70,
   slide: { stiffness: 320, damping: 32, mass: 1 },
   slideFrom: 26,
   tab: { stiffness: 260, damping: 26, mass: 1 },
   flap: { stiffness: 230, damping: 26, mass: 1 },
-  ear: { stiffness: 420, damping: 22, mass: 1 },
+  ear: { stiffness: 420, damping: 32, mass: 1 },
   /** The scene shows its mechanism once, then rests. */
   demoDelay: 620,
   demo: 1700,

@@ -53,7 +53,7 @@ export const TOPICS: Readonly<Record<TopicId, Topic>> = {
     ],
   },
   goal: {
-    caption: 'Tap one and see how it works.', ask: 'Why we ask',
+    caption: 'Choose what matters to you.', ask: 'Why we ask',
     cards: [{ id: 'goal-why', kind: 'plans', title: 'Your reasons pick the movements', body: 'Stairs bring in step-ups. Shopping brings in carries. Whatever you choose goes to the front of your first plan, and you can change it any time.' }],
   },
   stairs: {
@@ -89,22 +89,22 @@ export const TOPICS: Readonly<Record<TopicId, Topic>> = {
     ],
   },
   people: {
-    caption: 'Good days out are part walk, part lift.', ask: 'Why both?',
+    caption: 'A day out asks you to walk and to lift.', ask: 'Why both?',
     cards: [
       { ...TWO_DAYS, id: 'two-halves', title: 'The guidance has two halves', pose: 1 },
       { id: 'leave-some', kind: 'plans', title: 'Room for the rest of life', body: 'Strength days get a gap between them when your week allows it, so you have energy left for the people and places you train for.', pose: 0.5 },
     ],
   },
   stronger: {
-    caption: 'Strong shows up in small turns.', ask: 'Why strength?',
+    caption: 'Opening a jar takes grip and strength.', ask: 'Why strength?',
     cards: [
-      { id: 'jar', kind: 'works', title: 'A stuck jar is a strength test', body: 'You hold, you twist, and you don’t let go too early. Rows and carries practise the holding part. Pull the tab to open it.', pose: 1 },
+      { id: 'jar', kind: 'works', title: 'Grip, twist and hold', body: 'You hold, you twist, and you don’t let go too early. Rows and carries practise the holding part. Pull the tab to open it.', pose: 1 },
       { id: 'little', kind: 'plans', title: 'We add the smallest step', body: 'When a set feels comfortable we suggest one more rep, or the next small weight. You always decide.', pose: 0.4 },
       TWO_DAYS,
     ],
   },
   experience: {
-    caption: 'Start light. Add one thin book at a time.', ask: 'Why start light?',
+    caption: 'Start light, then add a little at a time.', ask: 'Why start light?',
     cards: [
       { id: 'lighter', kind: 'plans', title: 'Lighter than you could, on purpose', body: 'The first few workouts are for learning each movement. Extra weight can wait; a good habit is easier to add to.', pose: 1 },
       { id: 'no-rush', kind: 'guidance', title: 'You don’t have to start at the target', body: 'The CDC’s 150 minutes and two strength days are general guidance for adults. They aren’t a rule about your first week.', sources: ['cdcAdults'], pose: 0.3 },
@@ -112,21 +112,21 @@ export const TOPICS: Readonly<Record<TopicId, Topic>> = {
     ],
   },
   you: {
-    caption: 'Your arms can’t read labels. Weight is weight.', ask: 'Why we ask this',
+    caption: 'Everyday loads tell us where to start.', ask: 'Why we ask this',
     cards: [
-      { id: 'kettle', kind: 'works', title: 'A kettle is a kind of dumbbell', body: 'A litre and a half of water weighs a kilo and a half, before you count the kettle. If you lift one easily, you already know a starting weight.', pose: 1 },
+      { id: 'kettle', kind: 'works', title: 'A kettle is a known weight', body: 'A litre and a half of water weighs a kilo and a half, before you count the kettle. If you lift one easily, you already know a starting weight.', pose: 1 },
       { id: 'first-weight', kind: 'plans', title: 'It sets your very first weight', body: 'Nothing else. It’s a starting guess you can change with one tap, and every set after that follows what you actually do.', pose: 0.5 },
     ],
   },
   gear: {
-    caption: 'You may already own a gym.', ask: 'What counts?',
+    caption: 'Much of what you need is already at home.', ask: 'What counts?',
     cards: [
-      { id: 'flaps', kind: 'works', title: 'Look again at the kitchen', body: 'A counter is a push-up. A sturdy chair is a squat. The bottom stair is a step-up. Lift the flaps to see.', pose: 1 },
+      { id: 'flaps', kind: 'works', title: 'Furniture you already trust', body: 'A counter is a push-up. A sturdy chair is a squat. The bottom stair is a step-up. Pull the tab to see each one.', pose: 1 },
       { id: 'only-yours', kind: 'plans', title: 'We only plan with what you have', body: 'Choose “Just my body” and every movement has a version without weights. Buy nothing to begin.', pose: 0.5 },
     ],
   },
   week: {
-    caption: 'Rest has a place in the week too.', ask: 'Why rest days?',
+    caption: 'Rest days are part of the plan.', ask: 'Why rest days?',
     cards: [
       { id: 'sleep', kind: 'guidance', title: 'Make room for sleep first', body: 'The NHLBI’s sleep guidance is to make time for sleep and keep to regular routines. So we fit strength around your nights, not on top of them.', sources: ['nhlbi'], pose: 1 },
       { id: 'gap', kind: 'plans', title: 'A gap between strength days', body: 'We leave a day between when your week allows it. If two land together, the second one is lighter.', pose: 0 },
@@ -134,14 +134,14 @@ export const TOPICS: Readonly<Record<TopicId, Topic>> = {
     ],
   },
   time: {
-    caption: 'Big things first. Even a small bag holds them.', ask: 'Is short enough?',
+    caption: 'The main movements always go in first.', ask: 'Is short enough?',
     cards: [
       { id: 'pack', kind: 'plans', title: 'We pack the big movements first', body: 'Standing up, picking up, pushing and pulling go in before anything else. Less time means fewer extras, not a worse workout.', pose: 1 },
       { id: 'busy', kind: 'guidance', title: 'Plan for the busy week too', body: 'The NIDDK’s habit guidance suggests thinking ahead about what might get in the way, and coming back to your plan. You can pick a shorter workout on those days.', sources: ['niddk'], pose: 0.3 },
     ],
   },
   careful: {
-    caption: 'Same box, held close: much easier.', ask: 'Why we ask this',
+    caption: 'The same box is easier held close.', ask: 'Why we ask this',
     cards: [
       { id: 'why-ask', kind: 'plans', title: 'So we can change the movement', body: 'Your answer swaps or softens the movements that use that area. This isn’t a diagnosis, and you can skip it. Only you and your coach see it.', pose: 0 },
       { id: 'close', kind: 'works', title: 'Close is light, far is heavy', body: 'Hold a box at arm’s length, then hug it. The box hasn’t changed; the distance has. Often we change the distance instead of leaving a movement out.', pose: 1 },
@@ -157,7 +157,7 @@ export const TOPICS: Readonly<Record<TopicId, Topic>> = {
     ],
   },
   plan: {
-    caption: 'Your answers, folded into a plan.', ask: 'Why this plan?',
+    caption: 'A plan made from your answers.', ask: 'Why this plan?',
     cards: [
       { id: 'from-you', kind: 'plans', title: 'Every line comes from an answer', body: 'What you chose decides which movements come first. What you have decides how you do them. What needs care decides what we change. Tap any row to see its reason.' },
       TWO_DAYS,

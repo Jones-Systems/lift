@@ -79,8 +79,8 @@ function Flap({ topic, p, onClose, maxHeight }: { topic: Topic; p: SharedValue<n
             </View>
           ) : null}
           <View style={s.footButtons}>
-            {last ? null : <View style={s.flex}><PaperButton kind="plain" label="One more" onPress={() => step(1)} testID="why-next" /></View>}
-            <View style={s.flex}><PaperButton label="Got it" onPress={onClose} testID="why-done" /></View>
+            {last ? null : <View style={s.flex}><PaperButton kind="plain" label="Next" onPress={() => step(1)} testID="why-next" /></View>}
+            <View style={s.flex}><PaperButton label="Close" onPress={onClose} testID="why-done" /></View>
           </View>
         </View>
       </Reanimated.View>

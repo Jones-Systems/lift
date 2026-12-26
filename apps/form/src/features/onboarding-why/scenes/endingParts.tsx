@@ -88,21 +88,21 @@ export const HERO: Readonly<Record<GoalId, ReactNode>> = {
     <>
       <Path d="M14 96V52M36 78V34M58 60V16M80 42V-2M102 24V-20" {...lineOf(c.ink, 2.2)} /><Path d="M25 88V44M47 70V26M69 52V8M91 34V-10" {...lineOf(c.ink, 1.6)} />
       <Path d="M8 58L108 -24" {...lineOf(c.woodDeep, 5)} /><Path d="M5 120V48H11V120Z" fill={c.woodDeep} /><Circle cx={8} cy={46} r={4.4} fill={c.woodDeep} />
-      <Path d="M3 120V102H25V84H47V66H69V48H91V30H117V120Z" fill="#f7ead2" /><Path d="M25 120V102H47V84H69V66H91V48H117V120Z" fill="#ead6b4" />
+      <Path d="M3 120V102H25V84H47V66H69V48H91V30H117V120Z" fill="#f7ead2" /><Path d="M25 120V102H47V84H69V66H91V48H117V120Z" fill="#e8d6b8" />
       <Path d="M1 98H27V103H1ZM23 80H49V85H23ZM45 62H71V67H45ZM67 44H93V49H67ZM89 26H119V31H89Z" fill={c.woodDeep} />
       <Path d="M3 103H25V106H3ZM25 85H47V88H25ZM47 67H69V70H47ZM69 49H91V52H69ZM91 31H117V34H91Z" fill={c.shadow} />
-      <Path d="M31 115V108H45V115ZM53 115V90H65V115ZM75 115V72H87V115ZM97 115V54H111V115Z" fill="#dcc49c" /><Path d="M31 108H45V109.6H31ZM53 90H65V91.6H53ZM75 72H87V73.6H75ZM97 54H111V55.6H97Z" fill={c.shadow} />
+      <Path d="M31 115V108H45V115ZM53 115V90H65V115ZM75 115V72H87V115ZM97 115V54H111V115Z" fill="#d9c5a2" /><Path d="M31 108H45V109.6H31ZM53 90H65V91.6H53ZM75 72H87V73.6H75ZM97 54H111V55.6H97Z" fill={c.shadow} />
     </>
   ),
   bags: (
     <>
       <Path d="M28 48Q16 20 22 -2 34 6 38 44ZM38 46Q34 14 44 -8 54 10 48 46Z" fill={c.leafDeep} /><Path d="M34 44Q26 20 24 4M44 44Q42 14 45 0" {...lineOf(c.leaf, 1.8)} />
-      <Path d="M72 50L88 0Q93 -10 101 -6 107 -2 103 7L88 52Z" fill={c.wood} /><Path d="M84 22L93 20M88 10L97 8M80 34L89 32" {...lineOf('#ecd3a6', 2.6)} />
+      <Path d="M72 50L88 0Q93 -10 101 -6 107 -2 103 7L88 52Z" fill={c.wood} /><Path d="M84 22L93 20M88 10L97 8M80 34L89 32" {...lineOf('#e9d4ae', 2.6)} />
       <Path d="M50 48V28Q50 24 54 24H64Q68 24 68 28V48Z" fill={c.blueDeep} /><Path d="M53 14H65V26H53Z" fill={c.marigoldDeep} />
-      <Path d="M38 50C38 14 80 14 80 50" {...lineOf('#7d5530', 4)} />
-      <Path d="M14 44H104L100 120H18Z" fill="#ecdcb9" /><Path d="M88 44H104L100 120H86Z" fill={c.shadowSoft} /><Path d="M14 44H104L103.7 49H14.300Z" fill="#dcc798" />
+      <Path d="M38 50C38 14 80 14 80 50" {...lineOf('#785739', 4)} />
+      <Path d="M14 44H104L100 120H18Z" fill="#ebdcbd" /><Path d="M88 44H104L100 120H86Z" fill={c.shadowSoft} /><Path d="M14 44H104L103.7 49H14.300Z" fill="#d9c7a0" />
       <Path d="M16 76H102.300L101.7 88H16.700Z" fill={c.blueDeep} /><Path d="M15.9 71H102.600L102.5 73H16Z" fill={c.blueDeep} />
-      <Path d="M35 44H41V56H35ZM77 44H83V56H77Z" fill="#7d5530" />
+      <Path d="M35 44H41V56H35ZM77 44H83V56H77Z" fill="#785739" />
     </>
   ),
   chair: (
@@ -118,16 +118,16 @@ export const HERO: Readonly<Record<GoalId, ReactNode>> = {
       <Ellipse cx={60} cy={107} rx={46} ry={13} fill="#5f7d86" /><Path d="M20 103Q44 94 88 98" {...lineOf('#7e99a0', 2.4)} />
       <Path d="M22 84Q26 72 58 72T96 84Q94 96 60 96T22 84Z" fill="#d9cdb6" /><Path d="M30 90Q60 96 92 88 88 96 60 96 36 96 30 90Z" fill={c.shadowSoft} /><Path d="M34 79Q54 74 74 76" {...lineOf('#efe6d3', 2.4)} />
       <Path d="M34 61Q38 51 62 51T88 62Q86 72 60 72T34 61Z" fill={c.clay} /><Path d="M40 67Q62 72 86 65 82 72 60 72 44 72 40 67Z" fill={c.shadow} />
-      <Path d="M40 41Q44 32 62 32T80 42Q78 51 60 51T40 41Z" fill="#8fae98" /><Path d="M46 38Q56 34 68 35" {...lineOf('#b6cdbb', 2)} />
-      <Path d="M48 24Q50 14 60 14T73 24Q72 32 60 32T48 24Z" fill="#ecdcb9" /><Path d="M52 29Q62 32 72 27 69 32 60 32 54 32 52 29Z" fill={c.shadowSoft} />
+      <Path d="M40 41Q44 32 62 32T80 42Q78 51 60 51T40 41Z" fill="#91ad99" /><Path d="M46 38Q56 34 68 35" {...lineOf('#b6cdbb', 2)} />
+      <Path d="M48 24Q50 14 60 14T73 24Q72 32 60 32T48 24Z" fill="#ebdcbd" /><Path d="M52 29Q62 32 72 27 69 32 60 32 54 32 52 29Z" fill={c.shadowSoft} />
     </>
   ),
   people: (
     <>
-      <Path d="M94 38H110V112Q110 120 102 120T94 112Z" fill={c.tealDeep} /><Path d="M94 60H110V66H94Z" fill="#ecdcb9" /><Path d="M93 24H111V40H93Z" fill="#c9d3cf" /><Path d="M105 38H110V112Q110 118 105 120Z" fill={c.shadow} />
+      <Path d="M94 38H110V112Q110 120 102 120T94 112Z" fill={c.tealDeep} /><Path d="M94 60H110V66H94Z" fill="#ebdcbd" /><Path d="M93 24H111V40H93Z" fill="#c9d3cf" /><Path d="M105 38H110V112Q110 118 105 120Z" fill={c.shadow} />
       <Path d="M22 62C22 14 82 14 82 62" {...lineOf(c.woodDeep, 5)} />
       <Path d="M6 58H98L92 114Q91 120 85 120H19Q13 120 12 114Z" fill={c.wood} />
-      <Path d="M8.5 74H95.500M10 88H94M11.5 102H92.5" {...lineOf(c.woodDeep, 1.8)} /><Path d="M22 60L26 119M36 60L38 119M52 60V119M68 60L66 119M82 60L78 119" {...lineOf('#b1824c', 1.8)} />
+      <Path d="M8.5 74H95.500M10 88H94M11.5 102H92.5" {...lineOf(c.woodDeep, 1.8)} /><Path d="M22 60L26 119M36 60L38 119M52 60V119M68 60L66 119M82 60L78 119" {...lineOf('#aa855b', 1.8)} />
       <Path d="M4 54H100V62H4Z" fill={c.woodDeep} />
       <Path d="M40 52Q64 44 90 52L86 94Q74 90 62 96L44 92Z" fill={c.blueDeep} /><Path d="M54 49L56 94M72 48L71 92M42 64L88 63M43 78L87 77" {...lineOf('#c9d9df', 2.2)} />
     </>
@@ -135,7 +135,7 @@ export const HERO: Readonly<Record<GoalId, ReactNode>> = {
   stronger: (
     <>
       <Path d="M28 28Q28 20 36 20H84Q92 20 92 28V32Q102 36 102 48V108Q102 120 90 120H30Q18 120 18 108V48Q18 36 28 32Z" fill="#e7efe9" />
-      <Path d="M22 50Q40 45 60 49T98 47V107Q98 116 89 116H31Q22 116 22 107Z" fill="#d98a4b" /><Path d="M34 58Q50 52 58 66 50 78 36 72ZM64 60Q84 54 90 70 76 80 64 74ZM36 98Q52 92 60 104 48 114 34 108ZM68 100Q86 94 92 106 82 114 68 110Z" fill="#eba968" />
+      <Path d="M22 50Q40 45 60 49T98 47V107Q98 116 89 116H31Q22 116 22 107Z" fill="#cd9062" /><Path d="M34 58Q50 52 58 66 50 78 36 72ZM64 60Q84 54 90 70 76 80 64 74ZM36 98Q52 92 60 104 48 114 34 108ZM68 100Q86 94 92 106 82 114 68 110Z" fill="#e1ad7c" />
       <Path d="M88 34Q102 36 102 48V108Q102 120 90 120H86Q94 116 94 106V48Q94 38 88 34Z" fill={c.shadowSoft} /><Path d="M27 44V74" {...lineOf(c.white, 3)} />
       <Path d="M34 78H86V96H34Z" fill={c.cream} /><Path d="M40 84H80M46 90H74" {...lineOf(c.inkSoft, 1.8)} />
       <Path d="M24 10Q24 4 30 4H90Q96 4 96 10V22H24Z" fill="#e7efe9" /><Path d="M22 18H98V25H22Z" fill={c.rust} /><Path d="M20 12H26V44H20M100 12H94V44H100" {...lineOf('#8b9896', 2.4)} />
@@ -147,7 +147,7 @@ export const HERO: Readonly<Record<GoalId, ReactNode>> = {
 
 const CARD = { w: 350, h: 176, west: 90, east: 260, high: 12, foot: 160 } as const;
 const LEAF = (CARD.east - CARD.west) / 2;
-const RAYS = [{ r: 74, fill: '#fff0c4' }, { r: 54, fill: '#ffe39d' }, { r: 35, fill: '#ffd05e' }] as const;
+const RAYS = [{ r: 74, fill: '#fdf0ca' }, { r: 54, fill: '#f7e1aa' }, { r: 35, fill: '#f3d080' }] as const;
 
 /** One half of the front. Its cover shows while it is shut, and its printed inside once it has swung past the edge. */
 function Leaf({ p, right }: { p: SharedValue<number>; right?: boolean }) {
@@ -166,8 +166,8 @@ function Leaf({ p, right }: { p: SharedValue<number>; right?: boolean }) {
       </Live>
       <Live a={p} origin={[hinge, foot]} pose={(v) => { 'worklet'; const t = spring(v, 0.08, 0.62); return { ry: side * (146 * t - 180), o: 146 * t < 90 ? 0 : 1 }; }}>
         <Ink>
-          <Path d={`M${hinge} ${high}H${hinge + side * LEAF}V${foot}H${hinge}Z`} fill="#fbe3b8" />
-          <Path d={`M${hinge} 116Q${hinge + side * 40} 92 ${hinge + side * LEAF} 108V${foot}H${hinge}Z`} fill="#a9cdb4" /><Path d={`M${hinge} 132Q${hinge + side * 50} 124 ${hinge + side * LEAF} 134V${foot}H${hinge}Z`} fill="#7fb09a" />
+          <Path d={`M${hinge} ${high}H${hinge + side * LEAF}V${foot}H${hinge}Z`} fill="#f8e4bf" />
+          <Path d={`M${hinge} 116Q${hinge + side * 40} 92 ${hinge + side * LEAF} 108V${foot}H${hinge}Z`} fill="#acccb6" /><Path d={`M${hinge} 132Q${hinge + side * 50} 124 ${hinge + side * LEAF} 134V${foot}H${hinge}Z`} fill="#85ae9b" />
           <Path d={`M${hinge} ${high}H${hinge + side * 14}V${foot}H${hinge}Z`} fill={c.shadowSoft} />
         </Ink>
       </Live>
@@ -189,15 +189,15 @@ export function MorningCard({ goals, width }: { goals: readonly GoalId[]; width:
       <View style={[s.cardArt, { width: CARD.w, height: CARD.h, left: (width - CARD.w * scale) / 2, transform: [{ scale }] }]}>
         <Stand x={0} y={0} w={CARD.w} h={CARD.h} hinge="none">
           {/* Light on the page, wider as the card opens. */}
-          <Live a={p} origin={[175, foot]} pose={(v) => { 'worklet'; const t = span(v, 0.2, 0.9); return { sx: 0.5 + 0.5 * t, o: 0.2 + 0.8 * t }; }}><Ink><Ellipse cx={175} cy={foot + 4} rx={172} ry={13} fill="#ffe3a0" /></Ink></Live>
+          <Live a={p} origin={[175, foot]} pose={(v) => { 'worklet'; const t = span(v, 0.2, 0.9); return { sx: 0.5 + 0.5 * t, o: 0.2 + 0.8 * t }; }}><Ink><Ellipse cx={175} cy={foot + 4} rx={172} ry={13} fill="#fae4af" /></Ink></Live>
           <Live a={p} origin={[175, foot]} pose={(v) => { 'worklet'; return { sx: 0.54 + 0.46 * span(v, 0.1, 0.6) }; }}><Ink><Ellipse cx={175} cy={foot + 1} rx={158} ry={5} fill={c.shadow} /></Ink></Live>
-          <Ink><Path d={`M${left} ${high}H${right}V${foot}H${left}Z`} fill="#fdebc6" /></Ink>
+          <Ink><Path d={`M${left} ${high}H${right}V${foot}H${left}Z`} fill="#fbebca" /></Ink>
           <View style={[s.cardWindow, { left, top: high, width: right - left, height: foot - high }]}>
             <Stand x={0} y={0} w={right - left} h={foot - high} hinge="none">
               {RAYS.map((ray, i) => (
                 <Live key={ray.r} a={p} origin={[LEAF, 100]} pose={(v) => { 'worklet'; const t = span(v, 0.24 + i * 0.05, 0.86 + i * 0.05); return { y: 66 * (1 - t), s: 0.7 + 0.3 * t }; }}><Ink><Circle cx={LEAF} cy={62} r={ray.r} fill={ray.fill} /></Ink></Live>
               ))}
-              {[{ d: 'M-6 104Q40 74 86 92T176 84V170H-6Z', fill: '#a9cdb4', from: 0.2 }, { d: 'M-6 122Q50 100 104 114T176 108V170H-6Z', fill: '#7fb09a', from: 0.28 }, { d: 'M-6 138Q70 118 176 134V170H-6Z', fill: c.tealDeep, from: 0.36 }].map((hill) => (
+              {[{ d: 'M-6 104Q40 74 86 92T176 84V170H-6Z', fill: '#acccb6', from: 0.2 }, { d: 'M-6 122Q50 100 104 114T176 108V170H-6Z', fill: '#85ae9b', from: 0.28 }, { d: 'M-6 138Q70 118 176 134V170H-6Z', fill: c.tealDeep, from: 0.36 }].map((hill) => (
                 <Live key={hill.d} a={p} origin={[LEAF, 148]} pose={(v) => { 'worklet'; return { y: 58 * (1 - spring(v, hill.from, hill.from + 0.44)) }; }}><Ink><Path d={hill.d} fill={c.shadowSoft} transform="translate(0 -3)" /><Path d={hill.d} fill={hill.fill} /></Ink></Live>
               ))}
             </Stand>

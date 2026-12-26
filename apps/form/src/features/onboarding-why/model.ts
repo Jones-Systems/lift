@@ -143,7 +143,7 @@ export function pageReady(page: PageId, a: Answers): { ready: true } | { ready: 
   if (page === 'week' && !a.days.length) return { ready: false, reason: 'Tap at least one day' };
   if (page === 'time' && !a.minutes) return { ready: false, reason: 'Tap a length' };
   if (page === 'careful' && !a.areas.length && !a.areasNone) return { ready: false, reason: 'Tap any that fit' };
-  if (page === 'check' && !a.worsening) return { ready: false, reason: 'Tap one to carry on' };
+  if (page === 'check' && !a.worsening) return { ready: false, reason: 'Tap one to continue' };
   return { ready: true };
 }
 export const SKIPPABLE: ReadonlySet<PageId> = new Set<PageId>(['you', 'careful', 'check', 'save']);

@@ -24,8 +24,8 @@ function Art({ p, answers }: SceneProps) {
       <Stand x={112} y={-14 - up} w={176} h={180 + up} order={0}>
         <Ink>
           <Path d={`M0 ${180 + up}V88Q0 0 88 0T176 88V${180 + up}Z`} fill="#f3fbf8" /><Path d={`M10 ${180 + up}V90Q10 10 88 10T166 90V${180 + up}Z`} fill="#d3eeea" />
-          <Circle cx={128} cy={66} r={19} fill="#ffe6a3" />
-          <Path d={`M10 ${120 + up}Q50 ${84 + up} 92 ${104 + up}T166 ${96 + up}V${180 + up}H10Z`} fill="#a9d6b4" /><Path d={`M10 ${138 + up}Q70 ${112 + up} 166 ${130 + up}V${180 + up}H10Z`} fill="#83bf97" />
+          <Circle cx={128} cy={66} r={19} fill="#fae7b1" />
+          <Path d={`M10 ${120 + up}Q50 ${84 + up} 92 ${104 + up}T166 ${96 + up}V${180 + up}H10Z`} fill="#aed4b7" /><Path d={`M10 ${138 + up}Q70 ${112 + up} 166 ${130 + up}V${180 + up}H10Z`} fill="#8cbc9c" />
           <Path d={`M84 10V${180 + up}H92V10ZM10 ${76 + up * 0.5}H166V${83 + up * 0.5}H10Z`} fill="#f3fbf8" />
         </Ink>
       </Stand>
@@ -41,9 +41,9 @@ function Art({ p, answers }: SceneProps) {
 
       <Stand x={-130} y={SHELF - 6} w={650} h={64} order={1}>
         <Ink>
-          <Path d="M0 18H650V64H0Z" fill="#7fbdb6" /><Path d="M0 18H650V25H0Z" fill={c.shadow} />
-          <Path d="M0 4H650V20H0Z" fill={c.wood} /><Path d="M0 4H650V8H0Z" fill="#e3b983" />
-          <Path d="M30 13H140M190 15H300M380 13H470M520 15H620" stroke="#b98549" strokeWidth={1.8} strokeLinecap="round" />
+          <Path d="M0 18H650V64H0Z" fill="#87bbb5" /><Path d="M0 18H650V25H0Z" fill={c.shadow} />
+          <Path d="M0 4H650V20H0Z" fill={c.wood} /><Path d="M0 4H650V8H0Z" fill="#ddbb90" />
+          <Path d="M30 13H140M190 15H300M380 13H470M520 15H620" stroke="#b1885b" strokeWidth={1.8} strokeLinecap="round" />
           <Path d="M168 20H182V40Q168 38 168 20ZM470 20H484V20Q484 38 470 40Z" fill={c.woodDeep} />
         </Ink>
       </Stand>
@@ -54,14 +54,14 @@ function Art({ p, answers }: SceneProps) {
           <Ellipse cx={46} cy={77} rx={46} ry={3.6} fill={c.shadow} />
           <Path d="M4 62H88V77H4Z" fill={c.blueDeep} /><Path d="M8 65H88V74H8Z" fill="#f5ead0" /><Path d="M4 62H12V77H4Z" fill={c.night} />
           <Path d="M10 48H92V62H10Z" fill={c.rust} /><Path d="M10 51H86V59H10Z" fill="#f5ead0" /><Path d="M84 48H92V62H84Z" fill={c.rustDeep} />
-          <Path d="M6 37H80V48H6Z" fill={c.marigoldDeep} /><Path d="M10 39.500H80V45.500H10Z" fill="#f5ead0" /><Path d="M6 37H13V48H6Z" fill="#c4842a" />
+          <Path d="M6 37H80V48H6Z" fill={c.marigoldDeep} /><Path d="M10 39.500H80V45.500H10Z" fill="#f5ead0" /><Path d="M6 37H13V48H6Z" fill="#b9894c" />
           <Path d="M16 27H78V37H16Z" fill={c.pine} /><Path d="M16 29.500H73V34.500H16Z" fill="#f5ead0" /><Path d="M71 27H78V37H71Z" fill={c.ink} />
           <Path d="M26 26Q24 14 34 14T44 22M50 22Q52 13 61 14T68 26M44 20Q47 17 50 20" stroke={c.ink} strokeWidth={2.2} fill="none" /><Path d="M26 25Q26 17 34 17T43 25 26 25ZM51 25Q52 17 60 17T67 25 51 25Z" fill="#cfe5e6" opacity={0.85} /><Path d="M25 25.500H44.500M50 25.500H69" stroke={c.ink} strokeWidth={2.2} strokeLinecap="round" />
         </Ink>
       </Stand>
 
       <Stand x={281} y={76} w={74} h={98} order={3}>
-        <Live a={p} origin={[37, 44]} pose={(v) => { 'worklet'; const t = span(v, CLOSE_TO, 0.95); return { o: t, sy: 0.7 + 0.3 * t }; }}><Ink><Path d="M14 42H60L92 98H-22Z" fill="#fff0b8" opacity={0.72} /></Ink></Live>
+        <Live a={p} origin={[37, 44]} pose={(v) => { 'worklet'; const t = span(v, CLOSE_TO, 0.95); return { o: t, sy: 0.7 + 0.3 * t }; }}><Ink><Path d="M14 42H60L92 98H-22Z" fill="#fcf0c2" opacity={0.72} /></Ink></Live>
         <Ink>
           <Ellipse cx={37} cy={96} rx={22} ry={4} fill={c.shadow} /><Path d="M20 96Q20 88 37 88T54 96Z" fill={c.pine} /><Rect x={34.6} y={42} width={5} height={50} fill={c.pine} />
           <Path d="M20 10Q22 4 28 4H46Q52 4 54 10L66 44H8Z" fill={c.rust} /><Path d="M46 4Q52 4 54 10L66 44H50Z" fill={c.rustDeep} opacity={0.5} /><Path d="M9.5 39.500H64.500L66 44H8Z" fill={c.rustPale} />
@@ -74,7 +74,7 @@ function Art({ p, answers }: SceneProps) {
           <Ink>
             <Ellipse cx={SPINE + 46} cy={FOOT} rx={52} ry={4.6} fill={c.shadow} />
             <Board left={SPINE - 1} fill={c.pine} />
-            <Path d={`M${SPINE} ${FOOT - 6}V16H${SPINE + 82}V${FOOT - 6}Z`} fill="#eadcb8" /><Path d={`M${SPINE} ${FOOT - 8}V17H${SPINE + 79}V${FOOT - 8}Z`} fill="#f5ead0" /><Path d={`M${SPINE} ${FOOT - 10}Q${SPINE + 40} ${FOOT - 15} ${SPINE + 76} ${FOOT - 10}V18Q${SPINE + 40} 14 ${SPINE} 20Z`} fill={c.white} />
+            <Path d={`M${SPINE} ${FOOT - 6}V16H${SPINE + 82}V${FOOT - 6}Z`} fill="#e9dcbc" /><Path d={`M${SPINE} ${FOOT - 8}V17H${SPINE + 79}V${FOOT - 8}Z`} fill="#f5ead0" /><Path d={`M${SPINE} ${FOOT - 10}Q${SPINE + 40} ${FOOT - 15} ${SPINE + 76} ${FOOT - 10}V18Q${SPINE + 40} 14 ${SPINE} 20Z`} fill={c.white} />
             <Path d={`M${SPINE} 20Q${SPINE + 10} 17 ${SPINE + 18} 17V${FOOT - 12}Q${SPINE + 8} ${FOOT - 12} ${SPINE} ${FOOT - 10}Z`} fill={c.shadowSoft} />
             <Path d={`M${SPINE + 34} 34H${SPINE + 66}M${SPINE + 34} 46H${SPINE + 68}M${SPINE + 34} 58H${SPINE + 58}M${SPINE + 34} 82H${SPINE + 67}M${SPINE + 34} 94H${SPINE + 62}`} stroke={c.mist} strokeWidth={4} strokeLinecap="round" />
           </Ink>

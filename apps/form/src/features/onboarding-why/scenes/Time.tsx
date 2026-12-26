@@ -15,7 +15,7 @@ const EXTRAS = [0, 1, 3] as const;
 /** Half the width of the bag at its foot, and how tall it stands, for the three sizes. */
 const HALF = [79, 94, 114] as const, TALL = [94, 108, 120] as const;
 const LIP = 19;
-const BRASS = '#c58a2f', LEATHER = '#a5683a', LEATHER_DARK = '#7a4826', CANVAS = '#3d6781';
+const BRASS = '#bb8e50', LEATHER = '#9d6c49', LEATHER_DARK = '#744b31', CANVAS = '#43667d';
 
 function at(list: readonly number[], size: number): number {
   'worklet';
@@ -29,15 +29,15 @@ type Thing = { w: number; h: number; art: ReactNode; wait: Spot; in: readonly [S
 const THINGS: readonly Thing[] = [
   { w: 88, h: 48, wait: [92, 114, 0], in: [[-24, -40, 0], [-41, -40, 0], [-58, -40, 0]], art: (
     <>
-      <Path d="M22 1H66Q87 4 87 24T66 47H22Z" fill="#d9a441" /><Path d="M40 1.500Q58 6 58 24T40 46.500M46 1.500Q64 6 64 24T46 46.500M62 1Q80 6 80 24T62 47" stroke={c.rustDeep} strokeWidth={2} fill="none" />
-      <Circle cx={24} cy={24} r={23} fill="#c08a2c" /><Path d="M24 7.500a16.500 16.500 0 1 1 -16.500 16.500a12.500 12.500 0 0 1 12.500 -12.500a10 10 0 0 1 10 10a7.500 7.500 0 0 1 -7.500 7.500a5 5 0 0 1 -5 -5" stroke="#f3ddae" strokeWidth={2.600} strokeLinecap="round" fill="none" />
+      <Path d="M22 1H66Q87 4 87 24T66 47H22Z" fill="#cfa762" /><Path d="M40 1.500Q58 6 58 24T40 46.500M46 1.500Q64 6 64 24T46 46.500M62 1Q80 6 80 24T62 47" stroke={c.rustDeep} strokeWidth={2} fill="none" />
+      <Circle cx={24} cy={24} r={23} fill="#b78d4e" /><Path d="M24 7.500a16.500 16.500 0 1 1 -16.500 16.500a12.500 12.500 0 0 1 12.500 -12.500a10 10 0 0 1 10 10a7.500 7.500 0 0 1 -7.500 7.500a5 5 0 0 1 -5 -5" stroke="#f0ddb6" strokeWidth={2.600} strokeLinecap="round" fill="none" />
     </>
   ) },
   { w: 64, h: 60, wait: [100, 164, 0], in: [[37, -45, 3], [38, -45, 0], [4, -45, 0]], art: (
     <>
       <Path d="M14 5L36 4 37 27Q56 30 61 41 63 52 60 53H9Q7 30 14 5Z" fill={LEATHER} /><Path d="M9 40Q16 44 18 53H9ZM46 32Q58 34 61 43L60 53H48Q52 42 46 32Z" fill={LEATHER_DARK} />
       <Path d="M7 51H61.500Q63 59 58 59H27L25 56.500 22 59H10Q6 59 7 51Z" fill={c.night} /><Path d="M12 6Q24 0 37.500 4L37 11Q24 7 11.500 13Z" fill={c.rustDeep} />
-      <Path d="M26 15l10 -1M26 20.500l10.500 -1M28 26l10.500 -1.500M32 31l10 -2.500" stroke="#f3ddae" strokeWidth={1.700} strokeLinecap="round" />
+      <Path d="M26 15l10 -1M26 20.500l10.500 -1M28 26l10.500 -1.500M32 31l10 -2.500" stroke="#f0ddb6" strokeWidth={1.700} strokeLinecap="round" />
     </>
   ) },
   { w: 32, h: 82, wait: [134, 153, 0], in: [[-36, -90, -50], [-42, -79, -84], [-58, -79, -85]], art: (
@@ -54,7 +54,7 @@ const THINGS: readonly Thing[] = [
   ) },
   { w: 28, h: 30, small: true, wait: [106, 123, 0], in: [[60, -62, 0], [66, -61, 4], [36, -70, 0]], art: (
     <>
-      <Path d="M14 9Q4 4 2 14T11 29Q14 27.500 17 29 26 25 26 14T14 9Z" fill="#7fa65b" /><Path d="M19 8Q27 10 26 18 24 27 17 29 26 20 19 8Z" fill={c.shadow} /><Path d="M14 9Q13.500 4 16 0" stroke={c.woodDeep} strokeWidth={2} strokeLinecap="round" fill="none" /><Path d="M6.500 13q2 -3 4.500 -2.500" stroke="#dfe9c8" strokeWidth={2} strokeLinecap="round" fill="none" />
+      <Path d="M14 9Q4 4 2 14T11 29Q14 27.500 17 29 26 25 26 14T14 9Z" fill="#85a36a" /><Path d="M19 8Q27 10 26 18 24 27 17 29 26 20 19 8Z" fill={c.shadow} /><Path d="M14 9Q13.500 4 16 0" stroke={c.woodDeep} strokeWidth={2} strokeLinecap="round" fill="none" /><Path d="M6.500 13q2 -3 4.500 -2.500" stroke="#dfe9ca" strokeWidth={2} strokeLinecap="round" fill="none" />
     </>
   ) },
   { w: 44, h: 18, small: true, wait: [64, 109, 0], in: [[0, -60, 0], [0, -60, 0], [78, -66, -3]], art: (
@@ -111,22 +111,22 @@ function Art({ p, answers }: SceneProps) {
   return (
     <>
       <Cut x={-130} y={100} w={650} h={130} order={0}>
-        <Path d="M0 6Q325 0 650 6V130H0Z" fill="#eeae88" /><Path d="M0 9Q325 3 650 9" stroke={c.cream} strokeWidth={3.600} fill="none" opacity={0.75} />
-        <Path d={Array.from({ length: 9 }, (_, i) => `M${14 + i * 72} 20H${70 + i * 72}V78H${14 + i * 72}Z`).join('')} stroke="#dc956c" strokeWidth={1.800} fill="none" />
+        <Path d="M0 6Q325 0 650 6V130H0Z" fill="#e3af91" /><Path d="M0 9Q325 3 650 9" stroke={c.cream} strokeWidth={3.600} fill="none" opacity={0.75} />
+        <Path d={Array.from({ length: 9 }, (_, i) => `M${14 + i * 72} 20H${70 + i * 72}V78H${14 + i * 72}Z`).join('')} stroke="#d29a7a" strokeWidth={1.800} fill="none" />
       </Cut>
       <Cut x={-130} y={186} w={650} h={44} order={0}>
-        <Path d="M0 3Q325 -1 650 3V44H0Z" fill="#a56a44" /><Path d="M0 13Q325 9 650 13M70 2L50 13M230 1L220 12M400 1L406 12M560 2L576 13" stroke="#85522f" strokeWidth={1.500} fill="none" />
+        <Path d="M0 3Q325 -1 650 3V44H0Z" fill="#9d6e50" /><Path d="M0 13Q325 9 650 13M70 2L50 13M230 1L220 12M400 1L406 12M560 2L576 13" stroke="#7f553a" strokeWidth={1.500} fill="none" />
       </Cut>
       <Cut x={34} y={6 - air * 0.5} w={128} h={112} order={1} hinge="top">
         <Path d="M2 4H126V13H2Z" fill={c.shadow} transform="translate(0 3)" /><Path d="M2 3H126V13H2Z" fill={c.woodDeep} /><Path d="M6 5.500H122" stroke={c.wood} strokeWidth={1.400} />
         <Path d="M22 11v6q0 5 5 5M64 11v6q0 5 5 5M106 11v6q0 5 5 5" stroke={BRASS} strokeWidth={3} strokeLinecap="round" fill="none" />
-        <Path d="M62 20Q52 23 49 34L38 80 48 83 53 62 51 100H87L85 62 90 83 100 80 89 34Q86 23 76 20 69 26 62 20Z" fill="#5f8296" /><Path d="M69 26V100" stroke={c.night} strokeWidth={1.500} /><Path d="M62 20Q69 27 76 20L79 30 69 34 59 30Z" fill={CANVAS} /><Path d="M55 74H65M73 74H83" stroke={c.night} strokeWidth={2} strokeLinecap="round" /><Circle cx={72.500} cy={44} r={1.700} fill={c.cream} /><Circle cx={72.500} cy={56} r={1.700} fill={c.cream} /><Circle cx={72.500} cy={68} r={1.700} fill={c.cream} />
+        <Path d="M62 20Q52 23 49 34L38 80 48 83 53 62 51 100H87L85 62 90 83 100 80 89 34Q86 23 76 20 69 26 62 20Z" fill="#628294" /><Path d="M69 26V100" stroke={c.night} strokeWidth={1.500} /><Path d="M62 20Q69 27 76 20L79 30 69 34 59 30Z" fill={CANVAS} /><Path d="M55 74H65M73 74H83" stroke={c.night} strokeWidth={2} strokeLinecap="round" /><Circle cx={72.500} cy={44} r={1.700} fill={c.cream} /><Circle cx={72.500} cy={56} r={1.700} fill={c.cream} /><Circle cx={72.500} cy={68} r={1.700} fill={c.cream} />
         <Path d="M8 27Q10 18 24 18 36 18 38 25L46 29Q46 32 40 31.500L9 31Q6 30 8 27Z" fill={c.night} /><Path d="M9 27Q24 24 38 26" stroke={c.blueDeep} strokeWidth={1.600} fill="none" />
-        <Path d="M104 22H112L113 66H105ZM111 22H119L122 58H114Z" fill={c.rust} /><Path d="M105 58H113M105 61.500H113M114 50.500H121.500M114.500 54H122" stroke="#f3ddae" strokeWidth={1.500} /><Path d="M106 66v4M109 66v4M112 66v4M116 58v4M119 58v4" stroke={c.rust} strokeWidth={1.500} strokeLinecap="round" />
+        <Path d="M104 22H112L113 66H105ZM111 22H119L122 58H114Z" fill={c.rust} /><Path d="M105 58H113M105 61.500H113M114 50.500H121.500M114.500 54H122" stroke="#f0ddb6" strokeWidth={1.500} /><Path d="M106 66v4M109 66v4M112 66v4M116 58v4M119 58v4" stroke={c.rust} strokeWidth={1.500} strokeLinecap="round" />
       </Cut>
       <Cut x={air > 30 ? 276 : 286} y={10 - air * 0.6} w={66} h={70} order={2} hinge="top">
         <Circle cx={34} cy={37} r={32} fill={c.shadow} /><Circle cx={33} cy={33} r={32} fill={c.night} /><Circle cx={33} cy={33} r={27.500} fill={c.cream} />
-        <LivePath inputs={[turn]} fill="#f1c069" d={(v) => {
+        <LivePath inputs={[turn]} fill="#e5c080" d={(v) => {
           'worklet';
           const a = (Math.max(1, v[0]) / 60) * Math.PI * 2;
           return `M33 33V8A25 25 0 ${a > Math.PI ? 1 : 0} 1 ${33 + 25 * Math.sin(a)} ${33 - 25 * Math.cos(a)}Z`;
@@ -136,7 +136,7 @@ function Art({ p, answers }: SceneProps) {
         <Circle cx={33} cy={33} r={3} fill={c.rust} />
       </Cut>
       <Cut x={34} y={136} w={108} h={62} order={2}>
-        <Path d="M10 8H20L18 58H11ZM88 8H98L97 58H90Z" fill={c.woodDeep} /><Path d="M14 38H94V43H14Z" fill={c.woodDeep} /><Path d="M0 2H108V11H0Z" fill={c.wood} /><Path d="M0 8H108V11H0Z" fill={c.woodDeep} /><Path d="M6 4.500H98" stroke="#e2b884" strokeWidth={1.300} strokeLinecap="round" />
+        <Path d="M10 8H20L18 58H11ZM88 8H98L97 58H90Z" fill={c.woodDeep} /><Path d="M14 38H94V43H14Z" fill={c.woodDeep} /><Path d="M0 2H108V11H0Z" fill={c.wood} /><Path d="M0 8H108V11H0Z" fill={c.woodDeep} /><Path d="M6 4.500H98" stroke="#dcba90" strokeWidth={1.300} strokeLinecap="round" />
       </Cut>
 
       <Cut x={0} y={0} w={390} h={210} order={3}>
@@ -158,7 +158,7 @@ function Art({ p, answers }: SceneProps) {
           return `${strap(MID - s)}${strap(MID + s)}M${MID - w - 1} ${FLOOR - 13}Q${MID - w + 13} ${FLOOR - 11} ${MID - w + 15} ${FLOOR + 1}Q${MID - w + 2} ${FLOOR + 1} ${MID - w - 1} ${FLOOR - 13}ZM${MID + w + 1} ${FLOOR - 13}Q${MID + w - 13} ${FLOOR - 11} ${MID + w - 15} ${FLOOR + 1}Q${MID + w - 2} ${FLOOR + 1} ${MID + w + 1} ${FLOOR - 13}Z`;
         }} />
         <LivePath inputs={bag} stroke={CANVAS} strokeWidth={9} strokeLinecap="round" fill="none" d={(v) => { 'worklet'; return rim(v[0], v[1] - v[2], 0); }} />
-        <LivePath inputs={bag} stroke="#e8bd6b" strokeWidth={2} strokeDasharray="1.800 1.800" fill="none" d={(v) => { 'worklet'; return rim(v[0], v[1] - v[2], -1); }} />
+        <LivePath inputs={bag} stroke="#debc7f" strokeWidth={2} strokeDasharray="1.800 1.800" fill="none" d={(v) => { 'worklet'; return rim(v[0], v[1] - v[2], -1); }} />
         <LivePath inputs={bag} stroke={LEATHER} strokeWidth={5.500} strokeLinecap="round" strokeLinejoin="round" fill="none" d={(v) => { 'worklet'; return handle(v[0], v[1] - v[2], 31); }} />
         <LivePath inputs={bag} fill={BRASS} d={(v) => { 'worklet'; const s = at(HALF, v[0]) * 0.4, y = FLOOR - at(TALL, v[0]) + 11; const stud = (x: number) => `M${x - 3} ${y}a3 3 0 1 1 6 0a3 3 0 1 1 -6 0Z`; return `${stud(MID - s)}${stud(MID + s)}`; }} />
       </Cut>
