@@ -5,21 +5,23 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { motionDuration } from '../shared/motion';
 import { L, t } from '../shared/tokens';
-import { selectionHaptic, Txt } from '../shared/ui';
+import { Txt } from '../shared/ui';
 import { chartLine, chartOpacity, chartSize } from './charttokens';
 import {
-  AREAS, bucketsFor, byExercise, didText, EVERYTHING, filterLabel, measureMark, measureOf, measureText, naturalEnd, plural, recordedExercises, sameFilter, sameStretchBefore, scaleTop, sessionsIn,
-  sessionsText, timeText, totalsOf, weightText, type Bucket, type Filter, type Grain, type Measure, type Period, type Range, type Totals, type TrainingLog, type Unit,
+  bucketsFor, didText, filterLabel, measureMark, measureOf, measureText, naturalEnd, sameStretchBefore, scaleTop, sessionsIn,
+  sessionsText, timeText, totalsOf, weightText, type Bucket, type Exercise, type Grain, type Measure, type Period, type Range, type Totals, type Unit,
 } from './model';
-import { BigFigure, AxisText, bodyNote, Chip, Key, labelEvery, Arrive, NewAccount, nothingHere, Pager, Scrubber, TextLink, TopRow, useChartTheme, useRoomy, useSeen, useSlice, useWidth, type ProgressProps } from './parts';
+import { BigFigure, AxisText, bodyNote, Chip, Key, labelEvery, Arrive, movementFor, NewAccount, nothingHere, openPoint, Pager, PointTag, Scrubber, TopRow, TotalHead, useChartTheme, useRoomy, useSlice, useWidth, type ProgressProps } from './parts';
 import { smoothPath, under } from './paths';
+import { Sections } from './sections';
 
 const size = chartSize.ask;
-type Slot = 'measure' | 'filter' | 'range';
+type Slot = 'measure' | 'range';
 type Form = 'line' | 'bars' | 'list';
 type Asked = 'weight' | 'minutes' | 'sets' | 'sessions';
 const ASKED: Record<Asked, string> = { weight: 'the weight I lifted', minutes: 'the time I spent', sets: 'the sets I did', sessions: 'the sessions I did' };
 const ASKED_SHORT: Record<Asked, string> = { weight: 'Weight', minutes: 'Minutes', sets: 'Sets', sessions: 'Sessions' };
+const ANSWER: Record<Asked, string> = { weight: 'Total lifted', minutes: 'Time moving', sets: 'Sets', sessions: 'Sessions' };
 const WHEN: Record<Range, string> = { week: 'this week', month: 'this month', year: 'this year', lifetime: 'all time' };
 type Spot = { bucket: Bucket; totals: Totals; value: number };
 
@@ -32,16 +34,15 @@ function grainFor(period: Period, measure: Measure): Grain {
   return months > 14 ? 'quarter' : months > 3 ? 'month' : 'week';
 }
 
-export function AskProgress({ log, unit, onUnit, range, onRange, onHistory, onStart }: ProgressProps) {
+export function AskProgress(props: ProgressProps & { onLift: (exercise: Exercise) => void }) {
+  const { log, unit, onUnit, range, onRange, onHistory, onStart, filter, onChoose, favorites } = props;
   const theme = useChartTheme();
-  const [filter, setFilter] = useState<Filter>(EVERYTHING);
   const [asked, setAsked] = useState<Asked>('weight');
   const [open, setOpen] = useState<Slot | null>(null);
   const [chosenForm, setForm] = useState<Form | null>(null);
-  // Single days are separate things, so they open as bars; months and quarters open as a line. A choice sticks.
-  const form = chosenForm ?? (range === 'week' || range === 'month' ? 'bars' : 'line');
+  // Single days are separate things, so they open as bars, and so does one exercise, whose line would barely move; everything else opens as a line. A choice sticks.
+  const form = chosenForm ?? (range === 'week' || range === 'month' || filter.kind === 'exercise' ? 'bars' : 'line');
   const [at, setAt] = useState<number | null>(null);
-  const [allShares, setAllShares] = useState(false);
   const slice = useSlice(log, range, filter);
   const { period, totals, sessions, noWeight } = slice;
   const measure: Measure = asked === 'weight' && noWeight ? 'reps' : asked;
@@ -52,7 +53,7 @@ export function AskProgress({ log, unit, onUnit, range, onRange, onHistory, onSt
   }), [period, grain, sessions, measure, log.today]);
   const stretch = useMemo(() => sameStretchBefore(log, period), [log, period]);
   const before = useMemo(() => (stretch ? measureOf(totalsOf(sessionsIn(log, stretch.start, stretch.end, filter)), measure) : 0), [log, stretch, filter, measure]);
-  const top = <TopRow unit={unit} onUnit={onUnit} onHistory={() => onHistory(null)} />;
+  const top = <TopRow unit={unit} onUnit={onUnit} onHistory={() => onHistory(null)} movement={log.sessions.length ? movementFor(log, filter, favorites) : null} />;
   if (!log.sessions.length) return <>{top}<NewAccount onStart={onStart} line="Log a workout, then ask this page anything about it: weight, minutes, sets or sessions." /></>;
 
   const total = measureOf(totals, measure);
@@ -60,33 +61,28 @@ export function AskProgress({ log, unit, onUnit, range, onRange, onHistory, onSt
   const empty = totals.sets === 0 ? nothingHere(period, name) : null;
   const best = spots.reduce<number>((top_, spot, index) => (spot.value > spots[top_].value ? index : top_), 0);
   const index = at === null ? null : Math.min(at, spots.length - 1);
-  const spot = index === null ? null : spots[index];
   const settle = () => { setAt(null); setOpen(null); };
   const word = (slot: Slot, text: string) => <Word key={slot} text={text} on={open === slot} testID={`pc-ask-${slot}`} onPress={() => setOpen(open === slot ? null : slot)} />;
-  const shares = byExercise(sessions);
-  const shareValue = (share: (typeof shares)[number]) => (measure === 'weight' ? share.totals.pounds : measure === 'reps' ? share.totals.reps : measure === 'sets' ? share.totals.sets : share.totals.sessions);
-  const ranked = shares.filter((share) => shareValue(share) > 0).sort((a, b) => shareValue(b) - shareValue(a));
-  const visible = allShares ? ranked : ranked.slice(0, 5);
   return (
     <>
       {top}
       <View style={s.ask}>
-        <View style={s.sentence} accessibilityLabel={`Show me ${ASKED[asked]} for ${name ?? 'everything'}, ${slice.offset ? period.name : WHEN[range]}`}>
-          <Plain text="Show me" />{word('measure', ASKED[asked])}<Plain text="on" />{word('filter', name ? name.toLowerCase() : 'everything')}{word('range', slice.offset ? period.name : WHEN[range])}
+        <View style={s.sentence} accessibilityLabel={`Show me ${ASKED[asked]} ${slice.offset ? period.name : WHEN[range]}`}>
+          <Plain text="Show me" />{word('measure', ASKED[asked])}{word('range', slice.offset ? period.name : WHEN[range])}
         </View>
         {open ? (
           <View testID={`pc-choices-${open}`} accessibilityRole="radiogroup" style={s.choices}>
             {open === 'measure' ? (Object.keys(ASKED) as Asked[]).map((value) => <Chip key={value} testID={`pc-measure-${value}`} label={ASKED_SHORT[value]} on={value === asked} onPress={() => { setAsked(value); settle(); }} />) : null}
             {open === 'range' ? (Object.keys(WHEN) as Range[]).map((value) => <Chip key={value} testID={`pc-range-${value}`} label={WHEN[value]} on={value === range && !slice.offset} onPress={() => { slice.setOffset(0); onRange(value); settle(); }} />) : null}
-            {open === 'filter' ? <FilterWords log={log} filter={filter} onArea={(next) => { setFilter(next); setAt(null); }} onFilter={(next) => { setFilter(next); settle(); }} /> : null}
           </View>
         ) : null}
       </View>
-      <View style={s.answer} accessibilityLiveRegion="polite">
+      <View style={s.answer}>
+        <TotalHead title={ASKED_SHORT[asked] === 'Weight' && noWeight ? 'Body weight reps' : ANSWER[asked]} log={log} filter={filter} onChoose={onChoose} />
         {empty ? <View testID="pc-empty"><Txt role="pageTitle">{empty.title}</Txt><Txt tone="secondary">{empty.body}</Txt></View> : (
           <>
-            <BigFigure>{measureText(spot ? spot.value : total, measure, unit)}</BigFigure>
-            <Txt testID="pc-compare">{spot ? `${spot.bucket.name}${spot.totals.sets ? ` · ${sessionsText(spot.totals)} · ${plural(spot.totals.sets, 'set')}` : ''}` : compareLine(total, before, stretch?.whole ?? null, period, log.today)}</Txt>
+            <BigFigure>{measureText(total, measure, unit)}</BigFigure>
+            <Txt testID="pc-compare">{compareLine(total, before, stretch?.whole ?? null, period, log.today)}</Txt>
           </>
         )}
       </View>
@@ -94,7 +90,8 @@ export function AskProgress({ log, unit, onUnit, range, onRange, onHistory, onSt
         <>
           <View key={`${period.start}:${measure}:${JSON.stringify(filter)}:${form}`} style={s.chart}>
             {form === 'list' ? <NumberList spots={spots} measure={measure} unit={unit} /> : (
-              <Chart form={form} spots={spots} grain={grain} period={period} today={log.today} measure={measure} unit={unit} best={best} at={index} onAt={setAt} />
+              <Chart form={form} spots={spots} grain={grain} period={period} today={log.today} measure={measure} unit={unit} best={best} at={index} onAt={setAt}
+                onOpen={({ start, end, name: title }) => openPoint(sessions.filter(({ session }) => session.day >= start && session.day <= end), { start, end, title }, props)} />
             )}
           </View>
           <View accessibilityRole="radiogroup" accessibilityLabel="Chart shape" style={s.forms}>
@@ -111,22 +108,9 @@ export function AskProgress({ log, unit, onUnit, range, onRange, onHistory, onSt
           {measure === 'reps' ? <Txt role="meta" tone="secondary" testID="pc-no-weight">Body weight moves have no lifted weight to add up, so this counts reps.</Txt> : null}
           {measure === 'weight' && totals.bodySets ? <Txt role="meta" tone="secondary">{bodyNote(totals)}</Txt> : null}
           {name && measure === 'minutes' ? <Txt role="meta" tone="secondary">Minutes are for whole sessions that included {name.toLowerCase()}.</Txt> : null}
-          <TextLink testID="pc-see" label="See these in History" onPress={() => onHistory(range === 'lifetime' ? null : { start: period.start, end: period.end, title: period.title })} />
-          {ranked.length > 1 && measure !== 'minutes' ? (
-            <View testID="pc-shares" style={s.shares}>
-              <Txt role="sectionTitle" accessibilityRole="header">{measure === 'weight' ? 'What moved the most' : measure === 'sessions' ? 'What you came back to' : 'What you did most'}</Txt>
-              {visible.map((share, order) => (
-                <Pressable key={share.exercise.id} testID={`pc-share-${share.exercise.id}`} accessibilityRole="button" onPress={() => { selectionHaptic(); setFilter({ kind: 'exercise', id: share.exercise.id }); setAt(null); }}
-                  accessibilityLabel={`${share.exercise.name}, ${measureText(shareValue(share), measure, unit)}. Show only this`} style={({ pressed }) => [s.share, pressed && s.pressed]}>
-                  <View style={s.shareWords}><Txt style={s.shrink}>{share.exercise.name}</Txt><Txt role="bodyStrong">{measureText(shareValue(share), measure, unit)}</Txt></View>
-                  <ShareBar share={shareValue(share) / shareValue(ranked[0])} order={order} />
-                </Pressable>
-              ))}
-              {ranked.length > 5 ? <TextLink testID="pc-shares-all" label={allShares ? 'Show fewer' : `Show all ${ranked.length}`} icon={allShares ? 'chevron-up' : 'chevron-down'} onPress={() => setAllShares(!allShares)} /> : null}
-            </View>
-          ) : null}
         </View>
       )}
+      <Sections {...props} />
     </>
   );
 }
@@ -155,29 +139,8 @@ function Word({ text, on, onPress, testID }: { text: string; on: boolean; onPres
   );
 }
 
-function FilterWords({ log, filter, onArea, onFilter }: { log: TrainingLog; filter: Filter; onArea: (filter: Filter) => void; onFilter: (filter: Filter) => void }) {
-  const theme = useChartTheme();
-  const exercises = recordedExercises(log);
-  const startArea = filter.kind === 'area' ? filter.area : filter.kind === 'exercise' ? exercises.find(({ id }) => id === filter.id)?.area ?? null : null;
-  const [area, setArea] = useState(startArea);
-  return (
-    <>
-      <Chip testID="pc-filter-all" label="Everything" on={filter.kind === 'all' && !area} onPress={() => onFilter(EVERYTHING)} />
-      {AREAS.filter(({ id }) => exercises.some((exercise) => exercise.area === id)).map(({ id, label }) => (
-        <Chip key={id} testID={`pc-filter-${id}`} label={label} dot={theme.area[id]} on={area === id} onPress={() => { setArea(id); onArea({ kind: 'area', area: id }); }} />
-      ))}
-      {area ? (
-        <View style={s.inner}>
-          <Chip quiet testID="pc-exercise-all" label={`All ${filterLabel(log, { kind: 'area', area }).toLowerCase()}`} on={sameFilter(filter, { kind: 'area', area })} onPress={() => onFilter({ kind: 'area', area })} />
-          {exercises.filter((exercise) => exercise.area === area).map(({ id, name }) => <Chip quiet key={id} testID={`pc-exercise-${id}`} label={name} on={sameFilter(filter, { kind: 'exercise', id })} onPress={() => onFilter({ kind: 'exercise', id })} />)}
-        </View>
-      ) : null}
-    </>
-  );
-}
-
-function Chart({ form, spots, grain, period, today, measure, unit, best, at, onAt }: {
-  form: 'line' | 'bars'; today: number; spots: readonly Spot[]; grain: Grain; period: Period; measure: Measure; unit: Unit; best: number; at: number | null; onAt: (index: number) => void;
+function Chart({ form, spots, grain, period, today, measure, unit, best, at, onAt, onOpen }: {
+  form: 'line' | 'bars'; today: number; spots: readonly Spot[]; grain: Grain; period: Period; measure: Measure; unit: Unit; best: number; at: number | null; onAt: (index: number) => void; onOpen: (bucket: Bucket) => void;
 }) {
   const theme = useChartTheme();
   const roomy = useRoomy();
@@ -229,10 +192,12 @@ function Chart({ form, spots, grain, period, today, measure, unit, best, at, onA
         {spots[mark].value ? (
           <>
             {form === 'line' ? <View style={[s.picked, { left: x(mark) - size.picked, top: y(spots[mark].value) - size.picked, backgroundColor: color, borderColor: theme.paper }]} /> : null}
-            <Arrive kind="fade" delay={motionDuration.page} style={[s.flag, { left: flag, top: y(spots[mark].value) - size.top }]}><View style={[s.flagWords, { backgroundColor: theme.paper }]}><AxisText strong>{at === null ? `Best: ${measureMark(spots[mark].value, measure, unit)}` : measureMark(spots[mark].value, measure, unit)}</AxisText></View></Arrive>
+            {at === null ? <Arrive kind="fade" delay={motionDuration.page} style={[s.flag, { left: flag, top: y(spots[mark].value) - size.top }]}><View style={[s.flagWords, { backgroundColor: theme.paper }]}><AxisText strong>{`Best: ${measureMark(spots[mark].value, measure, unit)}`}</AxisText></View></Arrive> : null}
           </>
         ) : null}
       </Scrubber>
+      {at !== null && spots[at].totals.sets ? <PointTag x={x(at)} top={Math.max(0, y(spots[at].value) - chartSize.tag.height - 2 * chartSize.tag.gap)} width={width} hint="Open what you did"
+        label={`${spots[at].bucket.name} · ${measureMark(spots[at].value, measure, unit)}`} onPress={() => onOpen(spots[at].bucket)} /> : null}
       <View style={s.labels}>
         {spots.map(({ bucket }, index) => (index % every === 0 && x(index) + t.space.s24 < width ? <View key={bucket.start} style={[s.label, { left: Math.max(0, x(index) - t.space.s32) }]}><AxisText>{text(bucket)}</AxisText></View> : null))}
       </View>
@@ -251,16 +216,6 @@ function Bar({ spot, x, width, y, floor, split, lit }: { spot: Spot; x: number; 
       {workouts ? <Rect x={x} width={width} y={y(workouts)} height={floor - y(workouts)} rx={radius} fill={theme.kind.workout} opacity={opacity} /> : null}
       {spot.totals.snackMinutes ? <Rect x={x} width={width} y={y(spot.totals.minutes)} height={Math.max(y(workouts) - y(spot.totals.minutes) - 1, 2)} rx={Math.min(radius, 3)} fill={theme.kind.snack} /> : null}
     </>
-  );
-}
-
-function ShareBar({ share, order }: { share: number; order: number }) {
-  const theme = useChartTheme();
-  const [ref, seen] = useSeen();
-  return (
-    <View ref={ref} style={s.shareBar}>
-      <Arrive kind="draw" play={seen} delay={order * motionDuration.stagger}><View style={[s.shareBar, { width: `${Math.max(2, share * 100)}%`, backgroundColor: theme.mark }]} /></Arrive>
-    </View>
   );
 }
 
@@ -286,7 +241,6 @@ const s = StyleSheet.create({
   swipe: { position: 'absolute', left: -t.space.s4, right: -t.space.s4, bottom: t.space.s2, height: size.highlighter, borderRadius: t.space.s4, transform: [{ rotate: '-0.8deg' }] },
   swipeOn: { height: '100%' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: t.space.s8, paddingTop: t.space.s8, paddingBottom: t.space.s4 },
-  inner: { flexDirection: 'row', flexWrap: 'wrap', width: '100%' },
   answer: { paddingHorizontal: L.frame.gutter, paddingTop: t.space.s12 },
   chart: { paddingTop: t.space.s8 },
   plot: { position: 'absolute', left: 0, top: 0, bottom: 0, width: '100%' },
@@ -299,12 +253,7 @@ const s = StyleSheet.create({
   forms: { flexDirection: 'row', justifyContent: 'center', gap: t.space.s4 },
   pager: { alignSelf: 'center' },
   more: { paddingHorizontal: L.frame.gutter, gap: t.space.s8, paddingTop: t.space.s8 },
-  shares: { paddingTop: t.space.s20, gap: t.space.s4 },
-  share: { minHeight: chartSize.target, justifyContent: 'center', gap: t.space.s4, paddingVertical: t.space.s8 },
-  shareWords: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: t.space.s12 },
-  shareBar: { height: size.share, borderRadius: size.share },
   shrink: { flexShrink: 1 },
-  pressed: { opacity: chartOpacity.pressed },
   list: { paddingHorizontal: L.frame.gutter },
   listRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: t.space.s12, paddingVertical: t.space.s8 },
 });

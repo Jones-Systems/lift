@@ -3,22 +3,24 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
-import { Icon } from '../shared/icons';
+import type { FigureMovement } from '../shared/illustration';
 import { motionDuration } from '../shared/motion';
 import { L, t } from '../shared/tokens';
 import { selectionHaptic, Txt } from '../shared/ui';
 import { AXIS_MAX_SCALE, chartLine, chartOpacity, chartSize } from './charttokens';
 import {
-  bucketsFor, climb, didText, commas, filterLabel, inUnit, longDate, measureMark, measureText, plural, RANGE_LABEL, RANGES, sameStretchBefore, sessionsIn,
-  shortDate, timeSpoken, timeText, totalsOf, dateOf, weightText, type Bucket, type ClimbPoint, type CountedSession, type Filter, type Period, type TrainingLog, type Unit,
+  bucketsFor, climb, didText, filterLabel, longDate, measureMark, measureText, plural, RANGE_LABEL, RANGES, sameStretchBefore, sessionsIn,
+  shortDate, timeSpoken, timeText, totalsOf, dateOf, weightText, type Bucket, type ClimbPoint, type CountedSession, type Exercise, type Period, type Totals, type Unit,
 } from './model';
-import { BigFigure, AxisText, bodyNote, Key, labelEvery, NewAccount, nothingHere, Arrive, Pager, Scrubber, TextLink, TopRow, useChartTheme, useRoomy, useSeen, useSlice, useWidth, type ProgressProps } from './parts';
+import { BigFigure, AxisText, bodyNote, Chip, Key, labelEvery, movementFor, Mover, NewAccount, nothingHere, onASlope, openPoint, Arrive, Pager, PointTag, Scrubber, TopRow, TotalHead, useChartTheme, useRoomy, useSeen, useSlice, useWidth, type ProgressProps } from './parts';
 import { smoothPath, under, type Point } from './paths';
+import { Sections } from './sections';
 
 
 const size = chartSize.climb;
 
-export function ClimbProgress({ log, unit, onUnit, range, onRange, onHistory, onStart, filter, onChooseFilter }: ProgressProps & { filter: Filter; onChooseFilter: () => void }) {
+export function ClimbProgress(props: ProgressProps & { onLift: (exercise: Exercise) => void }) {
+  const { log, unit, onUnit, range, onRange, onHistory, onStart, filter, onChoose, favorites } = props;
   const roomy = useRoomy();
   const slice = useSlice(log, range, filter);
   const { period, totals, sessions, noWeight } = slice;
@@ -34,8 +36,7 @@ export function ClimbProgress({ log, unit, onUnit, range, onRange, onHistory, on
   if (!log.sessions.length) return <>{top}<NewAccount onStart={onStart} line="Each workout adds to the one before it, and you’ll see the climb here." /></>;
 
   const read = (point: ClimbPoint) => (noWeight ? point.reps : point.pounds);
-  const picked = at === null ? null : points[Math.min(at, points.length - 1)] ?? null;
-  const shown = picked ? read(picked) : noWeight ? totals.reps : totals.pounds;
+  const shown = noWeight ? totals.reps : totals.pounds;
   const name = filter.kind === 'all' ? null : filterLabel(log, filter);
   const empty = totals.sets === 0 ? nothingHere(period, name) : null;
   const move = (offset: number) => { slice.setOffset(offset); setAt(null); };
@@ -46,29 +47,21 @@ export function ClimbProgress({ log, unit, onUnit, range, onRange, onHistory, on
     <>
       {top}
       <View style={s.heading}>
+        <TotalHead title={`${noWeight ? 'Body weight reps' : 'Lifted'} ${range === 'lifetime' ? 'since you started' : slice.offset > 1 ? `in ${period.name}` : period.name}`} log={log} filter={filter} onChoose={onChoose} />
         {empty ? (
           <View testID="pc-empty" style={s.words}><Txt role="pageTitle">{empty.title}</Txt><Txt tone="secondary">{empty.body}</Txt></View>
-        ) : (
-          <View style={s.words} accessibilityLiveRegion="polite">
-            <BigFigure>{measureText(shown, measure, unit)}</BigFigure>
-            <Txt>{picked ? `by ${longDate(picked.day)}` : `${noWeight ? 'done' : 'lifted'} ${range === 'lifetime' ? 'since you started' : `${slice.offset ? 'in' : 'so far'} ${slice.offset > 1 || !slice.offset ? period.name : period.title}`}`}</Txt>
-          </View>
-        )}
-        <Pressable testID="pc-filter" accessibilityRole="button" accessibilityLabel={`Showing ${filterLabel(log, filter)}. Change`} onPress={onChooseFilter}
-          style={({ pressed }) => [s.filter, pressed && s.pressed]}>
-          <Txt role="bodyStrong" style={s.shrink}>{name ?? 'All exercises'}</Txt><Icon name="chevron-down" size={L.icon.inline} color={t.color.ink} />
-        </Pressable>
+        ) : <View style={s.words}><BigFigure>{measureText(shown, measure, unit)}</BigFigure></View>}
       </View>
       <Hills key={`${period.start}:${JSON.stringify(filter)}`} period={period} today={log.today} points={points} before={before} read={read} unit={unit} noWeight={noWeight}
-        at={picked ? points.indexOf(picked) : points.length - 1} onAt={setAt} label={filterLabel(log, filter)} roomy={roomy}>
+        movement={onASlope(movementFor(log, filter, favorites))} at={at === null ? null : Math.min(at, points.length - 1)} onAt={setAt}
+        onOpen={(day) => openPoint(sessions.filter(({ session }) => session.day === day), { start: day, end: day, title: longDate(day) }, props)} label={filterLabel(log, filter)} roomy={roomy}>
         <View accessibilityRole="radiogroup" accessibilityLabel="Time range" style={s.ranges}>
           {RANGES.map((value) => <RangeStone key={value} label={RANGE_LABEL[value]} testID={`pc-range-${value}`} on={value === range} onPress={() => { move(0); onRange(value); }} />)}
         </View>
       </Hills>
       <Pager title={period.title} back={slice.back} forward={slice.forward} onBack={() => move(slice.offset + 1)} onForward={() => move(slice.offset - 1)} style={s.pager} />
       <View style={s.below}>
-        {picked && at !== points.length - 1 ? <TextLink testID="pc-now" label="Back to the top of the climb" icon="chevron-up" onPress={() => setAt(null)} /> : null}
-        {!empty && !picked && before && beforeNow > 0 ? (
+        {!empty && before && beforeNow > 0 ? (
           <Txt testID="pc-compare">
             {Math.abs(gap) < beforeNow * 0.01 ? 'Level with ' : <><Txt role="bodyStrong">{`${measureText(Math.abs(gap), measure, unit)} ${gap > 0 ? 'ahead of' : 'behind'}`}</Txt>{' '}</>}
             {`${slice.offset ? before.period.title : before.period.name}${log.today < period.end ? ' at this point' : ''}. That’s the pale hill.`}
@@ -78,11 +71,7 @@ export function ClimbProgress({ log, unit, onUnit, range, onRange, onHistory, on
         {!noWeight && totals.bodySets ? <Txt role="meta" tone="secondary">{bodyNote(totals)}</Txt> : null}
       </View>
       {empty ? null : <Effort period={period} sessions={sessions} name={name} />}
-      {empty ? null : (
-        <View style={s.below}>
-          <TextLink testID="pc-see" label={`See all ${plural(totals.sessions, 'entry', 'entries')} in History`} onPress={() => onHistory(range === 'lifetime' ? null : { start: period.start, end: period.end, title: period.title })} />
-        </View>
-      )}
+      <Sections {...props} />
     </>
   );
 }
@@ -96,9 +85,9 @@ function RangeStone({ label, on, onPress, testID }: { label: string; on: boolean
   );
 }
 
-function Hills({ period, today, points, before, read, unit, noWeight, at, onAt, label, roomy, children }: {
+function Hills({ period, today, points, before, read, unit, noWeight, at, onAt, onOpen, movement, label, roomy, children }: {
   period: Period; today: number; points: readonly ClimbPoint[]; before: { period: Period; points: readonly ClimbPoint[] } | null; read: (point: ClimbPoint) => number;
-  unit: Unit; noWeight: boolean; at: number; onAt: (index: number) => void; label: string; roomy: boolean; children: ReactNode;
+  unit: Unit; noWeight: boolean; at: number | null; onAt: (index: number) => void; onOpen: (day: number) => void; movement: FigureMovement; label: string; roomy: boolean; children: ReactNode;
 }) {
   const theme = useChartTheme();
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
@@ -121,12 +110,17 @@ function Hills({ period, today, points, before, read, unit, noWeight, at, onAt, 
   // The hill before is laid over the same calendar positions; a longer month runs off the edge rather than being squeezed.
   const back: Point[] = before && behind.length ? walk(behind.map((point) => ({ x: x(point.day, before.period.start, days), y: y(read(point)) })), y(0), width / days) : [];
   if (back.length) back.push({ x: Math.max(width, back[back.length - 1].x + 1), y: back[back.length - 1].y });
-  const point = points[at];
+  const point = points[at ?? points.length - 1];
   const mark = point ? { x: x(point.day, period.start, days), y: y(read(point)) } : own[0];
+  // The figure stands on the hill a little before the top, with its feet on the line.
+  const stand = width - size.figureFromEdge;
+  const next = Math.max(1, own.findIndex((step) => step.x >= stand));
+  const [left, right] = [own[next - 1], own[next] ?? own[next - 1]];
+  const underfoot = left.y + (right.y - left.y) * (right.x > left.x ? Math.min(1, (stand - left.x) / (right.x - left.x)) : 0);
   const ticks = axisFor(period).filter(({ day, label: text }) => day <= now && width - ((day - period.start) / days) * width > text.length * t.space.s8 * (roomy ? AXIS_MAX_SCALE : 1));
   return (
     <View onLayout={onLayout} style={[{ height }, !roomy && s.overlap]}>
-      <Scrubber testID="pc-climb" xs={points.map(({ day }) => x(day, period.start, days))} index={at} onIndex={onAt} style={StyleSheet.absoluteFill}
+      <Scrubber testID="pc-climb" xs={points.map(({ day }) => x(day, period.start, days))} index={at ?? -1} onIndex={onAt} style={StyleSheet.absoluteFill}
         label={`${label}, running total, ${period.title}`} value={point ? `${longDate(point.day)}: ${noWeight ? plural(point.reps, 'rep') : weightText(point.pounds, unit)}` : 'Nothing logged'}>
         <Svg width={width} height={height}>
           <Defs>
@@ -138,6 +132,8 @@ function Hills({ period, today, points, before, read, unit, noWeight, at, onAt, 
           <Circle cx={width - size.sun * 1.7} cy={Math.max(skyRoom - size.sun * 0.7, size.sun)} r={size.sun} fill={theme.sun} />
           {back.length ? <Path d={under(back, floor)} fill={`url(#${id}b)`} /> : null}
         </Svg>
+        {/* Behind the hill, so the ground covers the soles of its feet. */}
+        {own.length > 1 && !roomy && at === null ? <Mover movement={movement} size={chartSize.figure.hill} style={[s.walker, { left: stand - chartSize.figure.hill / 2, top: underfoot - chartSize.figure.hill * size.feet }]} /> : null}
         <Arrive style={StyleSheet.absoluteFill}>
           <Svg width={width} height={height}>
             <Path d={`M0 ${floor} H${width} V${height - size.sway} C${width * 0.72} ${height + size.sway * 0.5} ${width * 0.34} ${height - size.sway * 2} 0 ${height - size.sway * 0.4} Z`} fill={theme.hill} />
@@ -161,6 +157,8 @@ function Hills({ period, today, points, before, read, unit, noWeight, at, onAt, 
           })}
         </View>
       </Scrubber>
+      {at !== null && point ? <PointTag x={mark.x} top={Math.max(0, mark.y - size.marker - chartSize.tag.height - chartSize.tag.gap)} width={width} hint="Open the workout"
+        label={`${longDate(point.day)} · ${measureMark(read(point) - (at ? read(points[at - 1]) : 0), noWeight ? 'reps' : 'weight', unit)}`} onPress={() => onOpen(point.day)} /> : null}
       <View style={s.inHill} pointerEvents="box-none">{children}</View>
     </View>
   );
@@ -199,8 +197,11 @@ function Effort({ period, sessions, name }: { period: Period; sessions: readonly
   const grain = period.range === 'week' || period.range === 'month' ? 'day' : 'month';
   const bars = useMemo(() => bucketsFor(period, grain).map((bucket) => ({ bucket, totals: totalsOf(sessions.filter(({ session }) => session.day >= bucket.start && session.day <= bucket.end)) })), [period, grain, sessions]);
   const totals = useMemo(() => totalsOf(sessions), [sessions]);
-  const most = Math.max(...bars.map((bar) => bar.totals.minutes), 1);
-  const best = bars.reduce((top, bar) => (bar.totals.minutes > top.totals.minutes ? bar : top), bars[0]);
+  const [counted, setCounted] = useState<'minutes' | 'sessions'>('minutes');
+  const all = (own: Totals) => own[counted];
+  const small = (own: Totals) => (counted === 'minutes' ? own.snackMinutes : own.snacks);
+  const most = Math.max(...bars.map((bar) => all(bar.totals)), 1);
+  const best = bars.reduce((top, bar) => (all(bar.totals) > all(top.totals) ? bar : top), bars[0]);
   const slot = width / bars.length;
   const bar = Math.max(2, Math.min(chartSize.effort.maxBar, slot * 0.66));
   // Bars follow one another in, and the last has started within a third of a second however many there are.
@@ -210,16 +211,20 @@ function Effort({ period, sessions, name }: { period: Period; sessions: readonly
   const text = (bucket: Bucket) => (period.range === 'lifetime' ? `${bucket.label} ${String(dateOf(bucket.start).year).slice(2)}` : bucket.label);
   return (
     <View testID="pc-effort" style={s.effort}>
-      <Txt role="sectionTitle" accessibilityRole="header" testID="pc-minutes">{`${timeText(totals.minutes)} of moving`}</Txt>
+      <Txt role="sectionTitle" accessibilityRole="header" testID="pc-minutes">{counted === 'minutes' ? `${timeText(totals.minutes)} of moving` : plural(totals.sessions, 'session')}</Txt>
       <Txt tone="secondary" testID="pc-counts">{`${didText(totals)}.`}</Txt>
+      <View accessibilityRole="radiogroup" accessibilityLabel="What the bars show" style={s.counted}>
+        <Chip quiet testID="pc-measure-minutes" label="Minutes" on={counted === 'minutes'} onPress={() => setCounted('minutes')} />
+        <Chip quiet testID="pc-measure-sessions" label="Sessions" on={counted === 'sessions'} onPress={() => setCounted('sessions')} />
+      </View>
       <View ref={ref} accessible accessibilityRole="image" onLayout={onLayout} style={s.bars}
-        accessibilityLabel={`Minutes ${grain === 'day' ? 'each day' : 'each month'}. Workouts ${timeSpoken(totals.minutes - totals.snackMinutes)}, snacks ${timeSpoken(totals.snackMinutes)}.`}>
+        key={counted} accessibilityLabel={counted === 'sessions' ? `Sessions ${grain === 'day' ? 'each day' : 'each month'}. ${didText(totals)}.` : `Minutes ${grain === 'day' ? 'each day' : 'each month'}. Workouts ${timeSpoken(totals.minutes - totals.snackMinutes)}, snacks ${timeSpoken(totals.snackMinutes)}.`}>
         {bars.map(({ bucket, totals: own }, index) => (
           <View key={bucket.start} style={s.slot}>
-            {bars.length <= 12 && own.minutes || own === best.totals ? <Arrive kind="fade" play={seen} delay={index * step + motionDuration.base} style={[s.barValue, { bottom: scale(own.minutes) + t.space.s24 + t.space.s4 }]}><AxisText strong={own === best.totals}>{measureMark(own.minutes, 'minutes', 'lb')}</AxisText></Arrive> : null}
+            {(bars.length <= 12 && own.minutes) || own === best.totals ? <Arrive kind="fade" play={seen} delay={index * step + motionDuration.base} style={[s.barValue, { bottom: scale(all(own)) + t.space.s24 + t.space.s4 }]}><AxisText strong={own === best.totals}>{measureMark(all(own), counted, 'lb')}</AxisText></Arrive> : null}
             <Arrive play={seen} delay={index * step} style={s.barColumn}>
-              {own.snackMinutes ? <View style={[s.bar, { width: bar, height: Math.max(scale(own.snackMinutes), 3), backgroundColor: theme.kind.snack }]} /> : null}
-              {own.minutes - own.snackMinutes ? <View style={[s.bar, { width: bar, height: scale(own.minutes - own.snackMinutes), backgroundColor: theme.kind.workout }]} /> : null}
+              {small(own) ? <View style={[s.bar, { width: bar, height: Math.max(scale(small(own)), 3), backgroundColor: theme.kind.snack }]} /> : null}
+              {all(own) - small(own) ? <View style={[s.bar, { width: bar, height: scale(all(own) - small(own)), backgroundColor: theme.kind.workout }]} /> : null}
             </Arrive>
             <View style={s.barLabel}>{index % every === 0 && index + every / 2 <= bars.length ? <View style={s.barLabelText}><AxisText>{text(bucket)}</AxisText></View> : null}</View>
           </View>
@@ -231,21 +236,10 @@ function Effort({ period, sessions, name }: { period: Period; sessions: readonly
   );
 }
 
-/** The filter list The Climb opens in a sheet: areas, then the exercises in them, each with its weight in this period. */
-export function climbFilterRows(log: TrainingLog, period: Period, filterList: readonly Filter[], unit: Unit) {
-  return filterList.map((filter) => {
-    const totals = totalsOf(sessionsIn(log, period.start, period.end, filter));
-    const value = totals.sets === 0 ? 'None yet' : totals.bodySets === totals.sets ? plural(totals.reps, 'rep') : `${commas(inUnit(totals.pounds, unit))} ${unit}`;
-    return { filter, label: filter.kind === 'all' ? 'All exercises' : filterLabel(log, filter), value };
-  });
-}
-
 const s = StyleSheet.create({
-  heading: { paddingHorizontal: L.frame.gutter, zIndex: 1, pointerEvents: 'box-none', alignItems: 'flex-start' },
-  words: { paddingTop: t.space.s8, pointerEvents: 'none' },
-  filter: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8, minHeight: chartSize.target, marginTop: t.space.s8, paddingHorizontal: t.space.s16, borderRadius: t.radius.capsule, backgroundColor: t.color.surface },
-  shrink: { flexShrink: 1 },
-  pressed: { opacity: chartOpacity.pressed },
+  heading: { paddingHorizontal: L.frame.gutter, zIndex: 1, pointerEvents: 'box-none' },
+  words: { pointerEvents: 'none' },
+  walker: { position: 'absolute' },
   overlap: { marginTop: -t.space.s48 },
   marker: { position: 'absolute', width: size.marker * 2, height: size.marker * 2, borderRadius: size.marker, borderWidth: chartLine.trail },
   ticks: { position: 'absolute', left: 0, right: 0, height: t.space.s32 },
@@ -257,6 +251,7 @@ const s = StyleSheet.create({
   pager: { alignSelf: 'center', marginVertical: t.space.s4 },
   below: { paddingHorizontal: L.frame.gutter, gap: t.space.s8 },
   effort: { paddingHorizontal: L.frame.gutter, paddingTop: t.space.s32, paddingBottom: t.space.s8, gap: t.space.s8 },
+  counted: { flexDirection: 'row', marginLeft: -t.space.s12 },
   bars: { flexDirection: 'row', marginTop: t.space.s8, paddingTop: t.space.s24 },
   barValue: { position: 'absolute', width: t.space.s64, alignItems: 'center' },
   slot: { flex: 1, alignItems: 'center' },

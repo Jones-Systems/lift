@@ -9,7 +9,7 @@ export type ChartTheme = {
   area: Record<Area, string>;
   kind: Record<SessionKind, string>;
   /** One series on its own. */
-  mark: string; markSoft: string; markWash: string;
+  mark: string;
   /** The Climb: two hills, a sun and the sky. */
   hill: string; hillTop: string; hillBefore: string; onHill: string; onHillSoft: string; hillControl: string; sun: string; sunGlow: string; sky: string;
   /** Ask: the highlighter behind a changeable word. */
@@ -19,12 +19,13 @@ export type ChartTheme = {
 };
 
 export const openMatChart: ChartTheme = {
-  area: { legs: '#148a6b', chest: '#e2a52b', back: '#3f86cc', shoulders: '#e2714a', arms: '#8a5cb5', core: t.color.controlBorder },
-  kind: { workout: '#148a6b', snack: '#f0b23e' },
-  mark: '#d8633b', markSoft: '#f3c3ae', markWash: '#e2714a',
+  // The family Open Mat, Harbor, Dawn and Grove share: leaf green, sun yellow, deep water, clay and lagoon.
+  area: { legs: '#0a866b', chest: '#eba93a', back: '#1f6d9e', shoulders: '#e07b4a', arms: '#35b0a6', core: t.color.controlBorder },
+  kind: { workout: '#0a866b', snack: '#f0b23e' },
+  mark: '#cf6736',
   hill: '#14664f', hillTop: '#2f9477', hillBefore: '#add6c1', onHill: '#ffffff', onHillSoft: '#e0f2ea', hillControl: '#0f5240',
-  sun: '#f8c95f', sunGlow: '#ffe7b3', sky: '#e4f4f3',
-  highlighter: '#ffe08a',
+  sun: '#f9c25a', sunGlow: '#ffe7b3', sky: '#e4f4f3',
+  highlighter: '#ffdf99',
   mat: '#cdebec', matEdge: '#a9d9db',
   paper: light.color.paper, line: t.color.line, bubble: '#ffffff',
 };
@@ -38,10 +39,15 @@ export const chartSize = {
   workout: { ribbon: 44, set: 38, gap: 5 },
   target: t.layout.frame.minimumTarget,
   stacks: { height: 214, mat: 40, tip: 14, valueRoom: 34, valueSlot: 40, bubble: 8, bubbleGap: 3, minStone: 2, gap: 2, radius: 11, maxWidth: { week: 38, month: 50, year: 21, lifetime: 62 } },
-  climb: { height: 356, bigTextHeight: 372, sky: 118, bigTextSky: 48, ground: 114, bigTextGround: 206, sway: 16, /** A rest longer than the period's `flat` days is walked on the level; the next step up takes at least this width. */ step: 30, sun: 38, marker: 9, back: 2 },
+  climb: { height: 356, bigTextHeight: 372, sky: 118, bigTextSky: 48, ground: 114, bigTextGround: 206, sway: 16, /** A rest longer than the period's `flat` days is walked on the level; the next step up takes at least this width. */ step: 30, sun: 38, figureFromEdge: 108, /** How far down the figure's box its feet are. */ feet: 0.9, marker: 9, back: 2 },
   effort: { height: 92, radius: 4, maxBar: 20, gap: 2 },
   ask: { height: 196, top: 30, bottom: 6, side: 14, scale: 54, line: 3, dot: 4.5, picked: 7, maxBar: 22, barRadius: 6, share: 12, highlighter: '42%' },
   trail: { column: 58, sway: 15, workout: 18, snack: 11, line: 3 },
+  tag: { height: 32, gap: 6 },
+  figure: { header: 92, hill: 74 },
+  lifts: { height: 40, bar: 5, gap: 3, minBar: 3 },
+  bodyWeight: { height: 128, top: 34, bottom: 10, side: 14, scale: 50, dot: 2.5, line: 3, picked: 6, /** Pounds the scale always covers, so an ordinary wobble looks like one. */ leastSpan: 8 },
+  sheet: { row: 56, star: 22 },
   empty: { width: 220, height: 128 },
 } as const;
 export const chartLine = { hair: 1, trail: 3 } as const;

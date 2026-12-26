@@ -16,7 +16,8 @@ export type LoggedSet = { exercise: string; reps: number; lb: number | null };
 /** A snack is a few minutes of movement on its own. It counts in every total, and is always named beside full workouts. */
 export type SessionKind = 'workout' | 'snack';
 export type Session = { id: string; day: number; name: string; kind: SessionKind; minutes: number; sets: readonly LoggedSet[] };
-export type TrainingLog = { today: number; exercises: readonly Exercise[]; /** Oldest first. */ sessions: readonly Session[] };
+export type TrainingLog = { today: number; exercises: readonly Exercise[]; /** Oldest first. */ sessions: readonly Session[]; /** Body weight check-ins, oldest first. */ weighIns: readonly WeighIn[] };
+export type WeighIn = { day: number; lb: number };
 
 export type Unit = 'lb' | 'kg';
 export type Range = 'week' | 'month' | 'year' | 'lifetime';
@@ -220,6 +221,59 @@ export function climb(sessions: readonly CountedSession[]): ClimbPoint[] {
   }
   return points;
 }
+
+/* ---------------- exercises, in the order people think of them ---------------- */
+
+export type Done = { exercise: Exercise; /** Workouts and snacks it was part of. */ times: number };
+/** Every exercise in the log, the ones done most often first. */
+export function mostDone(log: TrainingLog): Done[] {
+  const times = new Map<string, number>();
+  for (const session of log.sessions) for (const id of new Set(session.sets.map(({ exercise }) => exercise))) times.set(id, (times.get(id) ?? 0) + 1);
+  return recordedExercises(log).map((exercise) => ({ exercise, times: times.get(exercise.id) ?? 0 })).sort((a, b) => b.times - a.times);
+}
+/** Favorites in the order their owner put them, then the rest by how often they are done. */
+export function inOrder(log: TrainingLog, favorites: readonly string[]): { starred: Done[]; rest: Done[] } {
+  const done = mostDone(log);
+  return { starred: favorites.flatMap((id) => done.filter(({ exercise }) => exercise.id === id)), rest: done.filter(({ exercise }) => !favorites.includes(exercise.id)) };
+}
+/** The lifts Progress follows: favorites first, then the most done, weighted lifts before body weight ones. */
+export function mainLifts(log: TrainingLog, favorites: readonly string[], count: number): Exercise[] {
+  const { starred, rest } = inOrder(log, favorites);
+  const weighted = [...rest].sort((a, b) => Number(!!a.exercise.bodyWeight) - Number(!!b.exercise.bodyWeight));
+  return [...starred, ...weighted].slice(0, Math.max(count, starred.length)).map(({ exercise }) => exercise);
+}
+
+const RECENT = 28;
+const ONE_YEAR = 365;
+export type Strength = { /** Heaviest set, or most reps in a set for a body weight move. */ now: number; then: number | null; /** "a year ago", "in Aug 2026". */ when: string; steps: { name: string; best: number }[] };
+/** One lift over a long stretch. Day to day it hardly moves, so it is read a month or a quarter at a time, against a year ago. */
+export function strengthOf(log: TrainingLog, exercise: Exercise): Strength | null {
+  const sets = log.sessions.flatMap(({ day, sets: own }) => own.filter((set) => set.exercise === exercise.id).map((set) => ({ day, value: exercise.bodyWeight ? set.reps : set.lb ?? 0 })));
+  if (!sets.length) return null;
+  const best = (from: number, to: number) => sets.reduce((top, { day, value }) => (day >= from && day <= to ? Math.max(top, value) : top), 0);
+  const first = sets[0].day;
+  const last = sets[sets.length - 1].day;
+  const yearBack = best(last - ONE_YEAR - RECENT, last - ONE_YEAR);
+  const begun = dateOf(first);
+  const early = last - first >= 2 * RECENT ? best(first, first + RECENT / 2) : 0;
+  const whole: Period = { range: 'lifetime', offset: 0, start: first, end: last, name: '', title: '' };
+  const steps = bucketsFor(whole, last - first > ONE_YEAR + 2 * RECENT ? 'quarter' : 'month').map(({ start, end, name }) => ({ name, best: best(start, end) }));
+  return { now: best(last - RECENT + 1, last), then: yearBack || early || null, when: yearBack ? 'a year ago' : `in ${MONTHS[begun.month - 1]}`, steps };
+}
+
+/** Body weight changes slowly and wobbles daily, so it is never drawn over less than three months. */
+export function weightStretch(log: TrainingLog, range: Range): { weighIns: readonly WeighIn[]; title: string } {
+  const days = range === 'lifetime' ? Infinity : range === 'year' ? ONE_YEAR : 91;
+  const weighIns = log.weighIns.filter(({ day }) => log.today - day <= days);
+  const all = weighIns.length === log.weighIns.length && weighIns.length > 0;
+  return { weighIns, title: all ? `since ${MONTHS[dateOf(weighIns[0].day).month - 1]} ${dateOf(weighIns[0].day).year}` : range === 'year' ? 'over the last year' : 'over the last three months' };
+}
+/** The run of check-ins with the daily wobble taken out: each is averaged with its neighbours. */
+export const smoothed = (weighIns: readonly WeighIn[]): WeighIn[] => weighIns.map(({ day }, index) => {
+  const near = weighIns.slice(Math.max(0, index - 2), index + 3);
+  return { day, lb: near.reduce((sum, { lb }) => sum + lb, 0) / near.length };
+});
+export const bodyWeightText = (lb: number, unit: Unit) => `${inUnit(lb, unit).toFixed(1)} ${unit}`;
 
 /* ---------------- words and numbers ---------------- */
 

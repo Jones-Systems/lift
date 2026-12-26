@@ -1,6 +1,6 @@
 // Invented training logs for the Progress chart designs. Nobody's real history: a fixed seed writes the same sets every
 // time, so a total on screen can be checked against the sets it came from.
-import { dateOf, dayOf, type Exercise, type LoggedSet, type Session, type TrainingLog } from './model';
+import { dateOf, dayOf, type Exercise, type LoggedSet, type Session, type TrainingLog, type WeighIn } from './model';
 
 export const SAMPLES = ['regular', 'quiet', 'first', 'new', 'bodyweight'] as const;
 export type SampleId = (typeof SAMPLES)[number];
@@ -120,6 +120,20 @@ function snacks(from: number, to: number, seed: number): Session[] {
   return out;
 }
 
+/** One check-in a week or so: a slow drift with an ordinary day-to-day wobble. */
+function weighIns(from: number, to: number): WeighIn[] {
+  const roll = random(11);
+  const out: WeighIn[] = [];
+  for (let day = from; day <= to; day += 6 + Math.floor(roll() * 3)) {
+    const years = (day - FIRST_DAY) / 365;
+    out.push({ day, lb: Math.round((183 - 5.5 * years + 0.9 * years * years + 2.2 * Math.sin(years * 5) + (roll() - 0.5) * 2.4) * 10) / 10 });
+  }
+  return out;
+}
+
+/** Two starred lifts for someone with years behind them; everyone else starts with none. */
+export const sampleFavorites = (id: SampleId): string[] => (id === 'regular' || id === 'quiet' ? ['squat', 'bench'] : []);
+
 const together = (...lists: Session[][]) => lists.flat().sort((a, b) => a.day - b.day || (a.kind === b.kind ? 0 : a.kind === 'snack' ? 1 : -1));
 
 const cache = new Map<SampleId, TrainingLog>();
@@ -134,7 +148,8 @@ export function sampleLog(id: SampleId): TrainingLog {
   if (id === 'quiet') sessions = years().filter(({ day, kind }) => day < dayOf(2026, 10, 5) || day === dayOf(2026, 10, 22) || (kind === 'snack' && day === dayOf(2026, 10, 20)));
   if (id === 'first') sessions = write(WEEK, today, today, 24);
   if (id === 'bodyweight') sessions = together(write(BODY_WEEK, dayOf(2026, 8, 3), today, 24), snacks(dayOf(2026, 8, 3), today, 7).filter(({ sets }) => sets.every((set) => set.lb === null)));
-  const log: TrainingLog = { today, exercises: EXERCISES, sessions };
+  const since = id === 'first' ? today : id === 'bodyweight' ? dayOf(2026, 8, 3) : FIRST_DAY;
+  const log: TrainingLog = { today, exercises: EXERCISES, sessions, weighIns: id === 'new' ? [] : weighIns(since, today) };
   cache.set(id, log);
   return log;
 }

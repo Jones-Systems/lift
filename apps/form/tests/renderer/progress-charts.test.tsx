@@ -3,10 +3,11 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react-nativ
 import { AskProgress } from '../../src/features/progress-charts/AskProgress';
 import { openMatChart } from '../../src/features/progress-charts/charttokens';
 import { ClimbProgress } from '../../src/features/progress-charts/ClimbProgress';
+import { ExerciseList, landing, moved } from '../../src/features/progress-charts/ExerciseList';
 import { HistoryTrail } from '../../src/features/progress-charts/HistoryTrail';
 import {
-  AREAS, bucketsFor, byExercise, climb, EVERYTHING, inUnit, loadText, measureMark, periodFor, RANGES, recordedExercises, sameStretchBefore, scaleTop, sessionsIn, timeText, totalsOf,
-  weightText, type Filter, type Grain, type Range, type TrainingLog, type Unit,
+  AREAS, bucketsFor, byExercise, climb, EVERYTHING, inOrder, inUnit, loadText, mainLifts, measureMark, periodFor, RANGES, recordedExercises, sameStretchBefore, scaleTop, sessionsIn, strengthOf, timeText, totalsOf,
+  weightStretch, weightText, type Filter, type Grain, type Range, type TrainingLog, type Unit,
 } from '../../src/features/progress-charts/model';
 import { ChartThemeProvider } from '../../src/features/progress-charts/parts';
 import { screenName } from '../../src/features/progress-charts/ProgressChartsGallery';
@@ -78,10 +79,13 @@ describe('progress chart totals', () => {
 });
 
 const noop = () => undefined;
-const props = (log: TrainingLog, range: Range, unit: Unit = 'lb') => ({ log, unit, onUnit: noop, range, onRange: noop, onHistory: noop, onStart: noop });
+const props = (log: TrainingLog, range: Range, unit: Unit = 'lb') => ({
+  log, unit, onUnit: noop, range, onRange: noop, onHistory: noop, onStart: noop, onWorkout: noop, onWeighIn: noop, onLift: noop,
+  filter: EVERYTHING as Filter, onFilter: noop, onChoose: noop, favorites: [] as readonly string[],
+});
 const designs = {
   stacks: (log: TrainingLog, range: Range, unit?: Unit) => <StacksProgress {...props(log, range, unit)} />,
-  climb: (log: TrainingLog, range: Range, unit?: Unit, filter: Filter = EVERYTHING) => <ClimbProgress {...props(log, range, unit)} filter={filter} onChooseFilter={noop} />,
+  climb: (log: TrainingLog, range: Range, unit?: Unit) => <ClimbProgress {...props(log, range, unit)} />,
   ask: (log: TrainingLog, range: Range, unit?: Unit) => <AskProgress {...props(log, range, unit)} />,
 };
 const show = (ui: React.ReactElement) => render(<ChartThemeProvider value={openMatChart}>{ui}</ChartThemeProvider>);
@@ -110,6 +114,59 @@ describe.each(Object.entries(designs))('%s', (_, design) => {
     await show(design(sampleLog('bodyweight'), 'month'));
     expect(total()).toHaveTextContent(/^[1-9][\d,]* reps$/);
     expect(screen.queryByText('0 lb')).toBeNull();
+  });
+});
+
+describe('what a chosen point opens', () => {
+  test('a day with one workout opens it; a longer stretch opens History on those days', async () => {
+    const log = sampleLog('regular');
+    const opened: string[] = [];
+    const seen: string[] = [];
+    await show(<StacksProgress {...props(log, 'week')} onWorkout={(id) => opened.push(id)} />);
+    expect(screen.queryByTestId('pc-point')).toBeNull();
+    await fireEvent.press(screen.getByTestId('pc-column-0'));
+    expect(screen.getByTestId('pc-point')).toHaveTextContent(/^Mon, Oct 19 · /);
+    await fireEvent.press(screen.getByTestId('pc-point'));
+    expect(opened).toEqual([log.sessions.find(({ day }) => day === periodFor(log, 'week').start)?.id]);
+    await cleanup();
+    await show(<StacksProgress {...props(log, 'year')} onHistory={(focus) => seen.push(focus?.title ?? 'all')} />);
+    await fireEvent.press(screen.getByTestId('pc-column-8'));
+    await fireEvent.press(screen.getByTestId('pc-point'));
+    expect(seen).toEqual(['September 2026']);
+  });
+});
+
+describe('exercises and favorites', () => {
+  const log = sampleLog('regular');
+  test('the list puts favorites first in their own order, then the most done', () => {
+    const count = (id: string) => log.sessions.filter(({ sets }) => sets.some(({ exercise }) => exercise === id)).length;
+    const { starred, rest } = inOrder(log, ['curl', 'squat']);
+    expect(starred.map(({ exercise }) => exercise.id)).toEqual(['curl', 'squat']);
+    expect(rest.map(({ times }) => times)).toEqual(rest.map(({ exercise }) => count(exercise.id)).sort((a, b) => b - a));
+    expect(mainLifts(log, ['curl', 'squat'], 4).slice(0, 2).map(({ id }) => id)).toEqual(['curl', 'squat']);
+  });
+  test('starring adds a favorite at the end, and a carried row lands where it is let go', async () => {
+    let favorites: string[] = ['bench', 'squat'];
+    await show(<ExerciseList log={log} filter={EVERYTHING} favorites={favorites} onFavorites={(next) => { favorites = next; }} onPick={noop} />);
+    await fireEvent.press(screen.getByTestId('pc-star-row'));
+    expect(favorites).toEqual(['bench', 'squat', 'row']);
+    expect(landing(0, 70, 56, 3)).toBe(1);
+    expect(landing(2, -400, 56, 3)).toBe(0);
+    expect(moved(favorites, 2, 0)).toEqual(['row', 'bench', 'squat']);
+  });
+  test('a lift is compared with a year ago using its heaviest sets', () => {
+    const squat = log.exercises.find(({ id }) => id === 'squat');
+    if (!squat) throw new Error('no squat');
+    const heaviest = (from: number, to: number) => Math.max(...log.sessions.filter(({ day }) => day >= from && day <= to).flatMap(({ sets }) => sets.filter(({ exercise }) => exercise === 'squat').map(({ lb }) => lb ?? 0)));
+    const strength = strengthOf(log, squat);
+    expect(strength?.now).toBe(heaviest(log.today - 27, log.today));
+    expect(strength?.then).toBe(heaviest(log.today - 393, log.today - 365));
+    expect(Math.max(...(strength?.steps ?? []).map(({ best }) => best))).toBe(heaviest(0, log.today));
+  });
+  test('body weight is never drawn over less than three months', () => {
+    const { weighIns } = weightStretch(log, 'week');
+    expect(log.today - weighIns[0].day).toBeGreaterThan(80);
+    expect(weightStretch(log, 'lifetime').weighIns).toHaveLength(log.weighIns.length);
   });
 });
 

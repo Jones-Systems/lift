@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
+import { figureCycleMs, figureMovementFor, PaperFigure, type FigureMovement } from '../shared/illustration';
 import { Icon, semanticIcon, type IconName } from '../shared/icons';
 import { motionDistance, motionDuration, motionEasing } from '../shared/motion';
 import { useReduceMotion } from '../shared/motionProvider';
@@ -12,8 +13,8 @@ import { selectionHaptic, Txt } from '../shared/ui';
 import { TextScaleOverride, useTextScale } from '../../variants/a/theme';
 import { AXIS_MAX_SCALE, chartOpacity, chartSize, LONG_FIGURE, openMatChart, ROOMY_SCALE, type ChartTheme } from './charttokens';
 import {
-  canGoBack, filterHasNoWeight, periodFor, plural, sessionsIn, totalsOf,
-  type Filter, type Period, type Range, type Totals, type TrainingLog, type Unit,
+  canGoBack, exerciseOf, filterHasNoWeight, filterLabel, mainLifts, mostDone, periodFor, plural, sessionsIn, totalsOf,
+  type Area, type CountedSession, type Filter, type Period, type Range, type Totals, type TrainingLog, type Unit,
 } from './model';
 
 const ThemeContext = createContext<ChartTheme>(openMatChart);
@@ -25,7 +26,9 @@ export type HistoryFocus = { start: number; end: number; title: string } | null;
 export type ProgressProps = {
   log: TrainingLog; unit: Unit; onUnit: (unit: Unit) => void;
   range: Range; onRange: (range: Range) => void;
-  onHistory: (focus: HistoryFocus) => void; onStart: () => void;
+  /** Shared by every chart on the page, and changed from the exercise list or a muscle group. */
+  filter: Filter; onFilter: (filter: Filter) => void; onChoose: () => void; favorites: readonly string[];
+  onHistory: (focus: HistoryFocus) => void; onWorkout: (id: string) => void; onStart: () => void; onWeighIn: () => void;
 };
 
 /** True once text is big enough that rows should stack. */
@@ -66,20 +69,87 @@ export function UnitSwitch({ unit, onUnit }: { unit: Unit; onUnit: (unit: Unit) 
   );
 }
 
-/** The page's name, the unit, and the way into History. */
-export function TopRow({ unit, onUnit, onHistory }: { unit: Unit; onUnit: (unit: Unit) => void; onHistory: () => void }) {
+/**
+ * The page's name, the unit, and the way into History, with a small paper figure beside them. It does the exercise the
+ * page is showing, a few times, and then stands still. Under Reduce Motion it holds the pose.
+ */
+export function TopRow({ unit, onUnit, onHistory, movement }: { unit: Unit; onUnit: (unit: Unit) => void; onHistory: () => void; movement?: FigureMovement | null }) {
+  const roomy = useRoomy();
   return (
-    <View style={s.top}>
-      <Txt role="bodyStrong" accessibilityRole="header">Progress</Txt>
-      <View style={s.topEnd}>
-        <UnitSwitch unit={unit} onUnit={onUnit} />
-        <Pressable testID="pc-history" accessibilityRole="button" onPress={onHistory} style={({ pressed }) => [s.history, pressed && s.pressed]}>
-          <Icon name={semanticIcon.history} size={L.icon.notice} color={t.color.action} />
-          <Txt role="bodyStrong" tone="action">History</Txt>
-        </Pressable>
+    <View style={[s.top, !!movement && !roomy && s.topTall]}>
+      <View>
+        <Txt role={movement ? 'pageTitle' : 'bodyStrong'} accessibilityRole="header">Progress</Txt>
+        {movement ? <TopLinks unit={unit} onUnit={onUnit} onHistory={onHistory} /> : null}
       </View>
+      {!movement ? <TopLinks unit={unit} onUnit={onUnit} onHistory={onHistory} /> : roomy ? null : <Mover movement={movement} size={chartSize.figure.header} />}
     </View>
   );
+}
+function TopLinks({ unit, onUnit, onHistory }: { unit: Unit; onUnit: (unit: Unit) => void; onHistory: () => void }) {
+  return (
+    <View style={s.topEnd}>
+      <Pressable testID="pc-history" accessibilityRole="button" onPress={onHistory} style={({ pressed }) => [s.history, pressed && s.pressed]}>
+        <Icon name={semanticIcon.history} size={L.icon.notice} color={t.color.action} />
+        <Txt role="bodyStrong" tone="action">History</Txt>
+      </Pressable>
+      <UnitSwitch unit={unit} onUnit={onUnit} />
+    </View>
+  );
+}
+
+const MOVES = 3;
+/** The paper figure, moving a few times when it arrives and whenever the exercise changes. */
+export function Mover({ movement, size, style }: { movement: FigureMovement; size: number; style?: StyleProp<ViewStyle> }) {
+  const [resting, setResting] = useState<FigureMovement | null>(null);
+  useEffect(() => {
+    setResting(null);
+    const timer = setTimeout(() => setResting(movement), figureCycleMs(movement) * MOVES);
+    return () => clearTimeout(timer);
+  }, [movement]);
+  return <PaperFigure key={movement} testID="pc-figure" movement={movement} size={size} state={resting === movement ? 'still' : 'demo'} decorative style={style} />;
+}
+/** What the figure does: the chosen exercise, or the first lift this person follows. */
+export function movementFor(log: TrainingLog, filter: Filter, favorites: readonly string[]): FigureMovement {
+  const exercise = filter.kind === 'exercise' ? exerciseOf(log, filter.id) : filter.kind === 'area' ? mostDone(log).find((done) => done.exercise.area === filter.area)?.exercise : mainLifts(log, favorites, 1)[0];
+  return (exercise && (figureMovementFor(exercise.name) ?? AREA_MOVE[exercise.area])) || 'squat';
+}
+/** Moves done lying down or on all fours, which would slide off a slope. */
+const LOW_MOVES: readonly FigureMovement[] = ['push', 'press', 'bridge', 'plank', 'deadbug', 'side'];
+export const onASlope = (movement: FigureMovement): FigureMovement => (LOW_MOVES.includes(movement) ? 'overhead' : movement);
+const AREA_MOVE: Record<Area, FigureMovement> = { legs: 'squat', chest: 'push', back: 'row', shoulders: 'overhead', arms: 'curl', core: 'deadbug' };
+
+/** What the total is of, on the left, and the exercise it is for, top right. Tapping the exercise opens the list. */
+export function TotalHead({ title, log, filter, onChoose }: { title: string; log: TrainingLog; filter: Filter; onChoose: () => void }) {
+  const theme = useChartTheme();
+  const area = filter.kind === 'area' ? filter.area : filter.kind === 'exercise' ? exerciseOf(log, filter.id).area : null;
+  const name = filter.kind === 'all' ? 'All exercises' : filterLabel(log, filter);
+  return (
+    <View style={s.totalHead}>
+      <Txt style={s.shrink}>{title}</Txt>
+      <Pressable testID="pc-filter" accessibilityRole="button" accessibilityLabel={`Showing ${name}. Choose an exercise`} onPress={onChoose} style={({ pressed }) => [s.exercise, pressed && s.pressed]}>
+        {area ? <View style={[s.chipDot, { backgroundColor: theme.area[area] }]} /> : null}
+        <Txt role="bodyStrong" style={s.shrink}>{name}</Txt><Icon name="chevron-down" size={L.icon.inline} color={t.color.ink} />
+      </Pressable>
+    </View>
+  );
+}
+
+/** The one thing a chosen point adds: its date, sitting on the chart, which opens the workout. */
+export function PointTag({ x, top, width, label, onPress, hint }: { x: number; top: number; width: number; label: string; onPress?: () => void; hint?: string }) {
+  const [own, onLayout] = useWidth(t.space.s64 * 2);
+  const left = Math.max(t.space.s8, Math.min(x - own / 2, width - own - t.space.s8));
+  const words = <TextScaleOverride fontScale={useAxisScale()}><Txt role="caption" tone="onAction" numberOfLines={1}>{label}</Txt></TextScaleOverride>;
+  if (!onPress) return <View testID="pc-point" pointerEvents="none" onLayout={onLayout} style={[s.tag, { left, top }]}>{words}</View>;
+  return (
+    <Pressable testID="pc-point" accessibilityRole="button" accessibilityLabel={`${label}. ${hint ?? 'Open it'}`} hitSlop={t.space.s8} onLayout={onLayout} onPress={onPress} style={({ pressed }) => [s.tag, { left, top }, pressed && s.pressed]}>
+      {words}<Icon name="chevron-right" size={L.icon.status} color={t.color.surface} />
+    </Pressable>
+  );
+}
+const useAxisScale = () => { const { fontScale } = useTextScale(); return fontScale === 1 ? null : Math.min(fontScale, AXIS_MAX_SCALE); };
+/** One workout opens itself; several open History on just those days. */
+export function openPoint(sessions: readonly CountedSession[], focus: NonNullable<HistoryFocus>, { onWorkout, onHistory }: Pick<ProgressProps, 'onWorkout' | 'onHistory'>) {
+  if (sessions.length === 1) onWorkout(sessions[0].session.id); else onHistory(focus);
 }
 
 /** A line of text that leads somewhere. */
@@ -293,6 +363,10 @@ export function nothingHere(period: Period, filterName: string | null): { title:
 const s = StyleSheet.create({
   figure: { fontVariant: ['proportional-nums'] },
   top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', minHeight: L.frame.navHeight, paddingHorizontal: L.frame.gutter },
+  topTall: { alignItems: 'flex-end' },
+  totalHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: t.space.s12 },
+  exercise: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8, minHeight: chartSize.target, maxWidth: '100%', paddingHorizontal: t.space.s16, borderRadius: t.radius.capsule, backgroundColor: t.color.surface, marginRight: -t.space.s4, marginLeft: 'auto' },
+  tag: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: t.space.s4, minHeight: chartSize.tag.height, paddingHorizontal: t.space.s12, borderRadius: t.radius.capsule, backgroundColor: t.color.ink },
   topEnd: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space.s8 },
   history: { flexDirection: 'row', alignItems: 'center', gap: t.space.s4, minHeight: chartSize.target },
   units: { flexDirection: 'row' },

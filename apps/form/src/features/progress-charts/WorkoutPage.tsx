@@ -13,8 +13,8 @@ import { Arrive, UnitSwitch, useChartTheme, useRoomy } from './parts';
 const size = chartSize.workout;
 type Line = { key: string; name: string; load: string; color: string; reps: number[] };
 
-export function WorkoutPage({ log, id, unit, onUnit, onBack, onOpen }: {
-  log: TrainingLog; id: string; unit: Unit; onUnit: (unit: Unit) => void; onBack: () => void; onOpen: (id: string) => void;
+export function WorkoutPage({ log, id, unit, onUnit, onBack, onOpen, from = 'History' }: {
+  log: TrainingLog; id: string; unit: Unit; onUnit: (unit: Unit) => void; onBack: () => void; /** Where Back goes. */ from?: string; onOpen: (id: string) => void;
 }) {
   const theme = useChartTheme();
   const roomy = useRoomy();
@@ -39,8 +39,8 @@ export function WorkoutPage({ log, id, unit, onUnit, onBack, onOpen }: {
   return (
     <View testID="pc-workout">
       <View style={s.top}>
-        <Pressable testID="pc-workout-back" accessibilityRole="button" accessibilityLabel="Back to History" onPress={onBack} style={({ pressed }) => [s.back, pressed && s.pressed]}>
-          <Icon name="chevron-left" size={L.icon.notice} color={t.color.action} /><Txt role="bodyStrong" tone="action">History</Txt>
+        <Pressable testID="pc-workout-back" accessibilityRole="button" accessibilityLabel={`Back to ${from}`} onPress={onBack} style={({ pressed }) => [s.back, pressed && s.pressed]}>
+          <Icon name="chevron-left" size={L.icon.notice} color={t.color.action} /><Txt role="bodyStrong" tone="action">{from}</Txt>
         </Pressable>
         <UnitSwitch unit={unit} onUnit={onUnit} />
       </View>
