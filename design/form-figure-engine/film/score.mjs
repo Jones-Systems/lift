@@ -39,10 +39,11 @@ for (let i=0; i<(open?512:1024); i++) {
 for (const shot of markers(paths,seed)) for (const j of judges.values()) j.marker(shot);
 if (open && home) for (const clip of videos(home)) for (const j of judges.values()) j.clip(clip);
 for (const [name,j] of judges) {
-  const result = j.report(), marks = JSON.stringify(result.marks);
-  if (last) writeFileSync(join(folder,'RESULT.json'),marks+'\n',{flag:'wx'});
-  if (open) console.log('v3 tune', controls.includes(name)?name:'reader');
+  const result = j.report(), marks = JSON.stringify(result.marks), splits = JSON.stringify(result.splits);
+  if (last) writeFileSync(join(folder,'RESULT.json'),marks+'\n'+splits+'\n',{flag:'wx'});
+  if (open) console.log('v4 tune', controls.includes(name)?name:'reader');
   console.log(marks);
+  console.log(splits);
   if (open) {
     console.log(JSON.stringify(result.diagnostics));
     for (const item of result.worst) console.log(JSON.stringify(item));

@@ -143,7 +143,10 @@ export function series(seed, i) {
     const speed = pacing(u,exercise);
     const world = play(u,poses,phone.fps,speed);
     const shot = film(u,phone,exercise,faults,world,tracked);
-    const truth = {ankle:heelsRoseAt ?? peak(poses,'ankle'), hip:peak(poses,'hip'), filmHip:peak(poses,'filmHip'),
+    // The app asks for this squat, so the reader may know that something is under the heels. It is never told how high.
+    if (tag==='wedge' || tag==='raised') shot.input.protocol.heels='raised';
+    const joint = p => (p.points.leftAnkle[1]+p.points.rightAnkle[1])*50;
+    const truth = {lift:joint(low(poses))-joint(poses[0]), ankle:heelsRoseAt ?? peak(poses,'ankle'), hip:peak(poses,'hip'), filmHip:peak(poses,'filmHip'),
       bottom:bottom(poses), limits, heelsRoseAt, ...speed, tracked, refit, needs};
     return {id:i,tag,truth,...shot};
   }

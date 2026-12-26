@@ -70,7 +70,7 @@ export function judge(name, reader, fitter) {
       const usable = !abstained, reasons=[];
       const row={tag,clear,usable,exercise:input.exercise,dip:t.dip,point:!!slowest,
         failed:t.failed, hard:t.hard, mixed:t.mixed, pause:t.pause, grind:t.grind,
-        claimed:finite(a?.heelsRoseAt),offset:t.filmHip-t.hip,tracked:t.tracked};
+        claimed:finite(a?.heelsRoseAt),read:finite(a?.atLeast),lift:t.lift,offset:t.filmHip-t.hip,tracked:t.tracked};
       if (input.exercise==='squat' && finite(a?.atLeast)) {
         row.delta=a.atLeast-t.ankle;
         if (finite(a.error)) row.covered=Math.abs(row.delta)<=a.error;
@@ -163,6 +163,22 @@ export function judge(name, reader, fitter) {
     rate('7 likely ankle on habit single',rows.filter(r=>r.likely!==undefined),r=>r.likely,0,true);
     error('8 marker median',real.map(r=>r.d),4);
     marks['8 marker median'].total=real.length;
+    // The marks again, on parts that a film can or cannot be expected to show. None of these is a mark.
+    const part=(items,test)=>({n:items.filter(test).length,d:items.length});
+    const plain=read.filter(r=>r.tag!=='wedge'&&r.tag!=='raised'), graded=rows.filter(r=>r.dip?.slowdown>=.2);
+    const splits={
+      'ankle over 3°, heels on the floor':part(plain,r=>r.delta>3),
+      'ankle over 3°, heels raised for them':part(read.filter(r=>!plain.includes(r)),r=>r.delta>3),
+      'ankle read at all, heels on the floor':part(rows.filter(r=>r.exercise==='squat'&&r.tag!=='wedge'&&r.tag!=='raised'),r=>r.read),
+      'rise within 6°, ankle lifts 1.5 cm or more':part(heels.filter(r=>r.lift>=1.5),r=>r.stop<=6),
+      'rise within 6°, ankle lifts less':part(heels.filter(r=>r.lift<1.5),r=>r.stop<=6),
+      'dip placed, bar seen':part(graded.filter(r=>r.tracked),r=>r.located),
+      'dip placed, bar not seen':part(graded.filter(r=>!r.tracked),r=>r.located),
+      'joint named, ankle':part(one.filter(r=>r.tag==='heels'),r=>r.named),
+      'joint named, hip':part(one.filter(r=>r.tag==='hinge'),r=>r.named),
+      'lean and depth, ankle':part(one.filter(r=>r.tag==='heels'),r=>r.both),
+      'lean, ankle':part(one.filter(r=>r.tag==='heels'),r=>r.lean),
+    };
     const percent=(items,k)=>round(100*items.filter(r=>r[k]).length/items.length);
     const speed = test=>{
       const subset=rows.filter(test);
@@ -187,7 +203,7 @@ export function judge(name, reader, fitter) {
           trackedDipPct:percent(dips.filter(r=>r.tracked),'located'),proxyDipPct:percent(dips.filter(r=>!r.tracked),'located')}];
       })),
     };
-    return {marks,diagnostics,worst:worst.sort((a,b)=>b.loss-a.loss).slice(0,20)};
+    return {marks,splits,diagnostics,worst:worst.sort((a,b)=>b.loss-a.loss).slice(0,20)};
   }
   return {score,marker,clip,report};
 }
