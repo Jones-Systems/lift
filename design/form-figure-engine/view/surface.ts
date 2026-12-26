@@ -1,4 +1,4 @@
-// Raises and fills out the muscles on the figure by as much as a build asks for, and fits the shorts.
+// Raises and fills out the muscles on the figure by as much as a build asks for, and fits the clothes.
 import type { Figure } from './asset';
 
 export type Shape = { /** 1 is the baked definition. Less is softer, more is more athletic. */ definition: number; /** Adds or removes muscle size. 0 is the scanned man, 2 is a strength athlete. */ mass: number };
@@ -66,8 +66,9 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
   const isArm = bones.map((n) => /^(hum|ulna|rad|elbH|hand|th[ABC]|[imrl]\d)/.test(n)), isHead = bones.map((n) => n === 'head');
   for (let v = 0; v < count; v += 1) {
     let arm = 0, head = 0; for (let k = 0; k < 4; k += 1) { const w = fig.weights[v * 4 + k] / 255, b = fig.bones[v * 4 + k]; if (isArm[b]) arm += w; if (isHead[b]) head += w; }
-    // Shorts lie over the muscles: they show the shape beneath but not the grooves.
-    const y = base[v * 3 + 1], cloth = arm < 0.5 ? Math.min(1, Math.max(0, Math.min(y - HEM, WAIST - y) / 0.006 + 0.5)) : 0;
+    // Clothes lie over the muscles: they show the shape beneath but not the grooves.
+    const y = base[v * 3 + 1], shorts = arm < 0.5 ? Math.min(y - HEM, WAIST - y) : -1;
+    const cloth = Math.min(1, Math.max(0, Math.max(shorts, fig.top[v]) / 0.006 + 0.5));
     raise[v] = height[v] * shape.definition * (1 - cloth * 0.75) + cloth * 0.0035 + (grow ? grow[v] * shape.mass : 0);
     extra.set([fig.ao[v], fig.edge[v], arm, head], v * 4);
   }

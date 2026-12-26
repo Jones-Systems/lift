@@ -25,7 +25,7 @@ Every person sees the same 170 cm body, and every exercise file was tuned to tha
 person's height and proportions, lets each movement adjust so that it still reaches the floor, holds the bar and keeps its
 balance, and says what the person can do about what stops them.
 
-**Status: approved by the owner on 25 December 2026. The male body works in all 12 lifts; nothing here is in the app yet.** The code is
+**Status: approved by the owner on 25 December 2026. Both unfitted bodies pass the 12 lift audits. Visual review is pending. No screen uses this work.** The code is
 [`figure3d/fit/`](../../apps/form/src/features/shared/figure3d/fit/). See it on four people in the study viewer: [`bodies/`](bodies/).
 
 What we would promise: *your size, your reach and a suggested setup.* We would not promise an ideal movement. The
@@ -78,10 +78,21 @@ quietly call nine in ten people women.
 - **Change:** make the feet 1.9 cm longer, to 26.0 cm. All 12 lifts still pass the audit with the longer feet.
 - **Do not change:** the arm, shoulder, thigh and shin joints. Published joint-centre tables suggest a longer forearm, but the arm
   built from them is about 187 cm from tip to tip, where people of this height measure 175. It also breaks three lifts.
-- **Women:** narrower shoulders and wider hips on this body still look like a man. Add a real female body from
+- **Female figure.** The second sculpt comes from
   [Human Base Meshes 1.4.1](https://download.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip) (CC0).
-  Its coarse cage has the same 10,582 points as the one our figure was made from, so the muscle map and skin weights should
-  carry over. That is checked for the coarse cage only, not yet for the full 64,142 points.
+  It has its own 70 joint centres and bind pose. Both figures use the same 64,142 points in the same order,
+  with the same triangles, muscle borders, fibre directions and skin weights. The sports top and shorts move with the skin.
+  See the [bake and checks](README.md#rebuild-the-female-figure).
+
+The female anatomy file records the crown in metres and the standing height and parts in centimetres.
+Standing height adds the ankle height, straight shin and thigh lengths, and the rise from hip to crown.
+The trunk runs from hip to shoulder. The head includes the neck. The hand runs from wrist to the middle fingernail.
+The foot is measured along the floor in the direction of the second toe.
+
+**Widths are estimates.** The male fit uses 40.6 and 33.8 cm for shoulders and hips. Those match the survey means
+at 170 cm to about a millimetre. His shoulder and hip joint centres are 35.2 and 17.2 cm apart.
+The female file uses the corresponding women's survey lines at 169.26 cm, giving 37.6 and 36.4 cm.
+Her joints are 34.8 and 17.4 cm apart. The fit widths and joint distances serve different purposes.
 <!-- codex-section:end id="spec.form-figure-body-proportions#ctx.averages.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.inputs.001" -->
@@ -130,7 +141,7 @@ multiplies it into the bone's own matrix, which adds nothing per frame, so the m
 - **Skin, mass and outlines move too:** `Body.grown` holds how much larger each part is, and every length in the engine that belongs to the body uses it.
 - **Clothes, face and shoulder swell go along.** The shader finds them on the figure before it is stretched. Light and shade allow for the stretch as well: a man scaled
   evenly and seen from as much nearer now gives the same picture to within 0.01% of his skin, where 1 to 2.5% was visibly off before.
-- **Mass is a man's for everyone,** until the female body is made. A woman's thighs and shins hold about half a per cent more of her than a man's do of him.
+- **The solver still uses one set of mass shares.** The second skin alone does not change them. A woman's thighs and shins hold about half a per cent more of her than a man's do of him.
 <!-- codex-section:end id="spec.form-figure-body-proportions#ctx.shape.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-body-proportions#dec.squat-rule.001" -->
@@ -323,7 +334,7 @@ The renderer swaps body, skin and track together, so no frame can mix two bodies
 3. **The ankle check in the app.** Needs the owner's choice below.
 4. **One squat rule.** Run the new lean beside the two old ones first, then remove both.
 5. **Compare with real lifters,** at least 30% of them kept out of all tuning.
-6. **Female body.** After the male body is right (owner's decision). The lengths for women are already in `person.ts`; the skin is not.
+6. **Female body.** Baked for study. The owner will judge the male figure first. Selecting a skin in the app remains separate.
 <!-- codex-section:end id="spec.form-figure-body-proportions#ctx.task-plan.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-body-proportions#dec.owner-choices.001" -->
@@ -352,7 +363,7 @@ Four independent model reviews read the same evidence without seeing each other'
 - **Balance is not settled.** With the bar over mid-foot, body and bar together sit 3.8 cm behind it.
 - **A misplaced elbow could hide inside a correct arm span.**
 - **People may hold a phone to their own shin less well than testers do.** Test 10 to 15 people, twice each, before trusting the 5°.
-- **Skin weights were made for 170 cm.** The female body may need its own.
+- **The figures share skin weights.** Both pass the motion and muscle growth checks. New lifts or larger changes in shape need those checks again.
 
 Other sources: [knee-to-wall repeatability](https://pmc.ncbi.nlm.nih.gov/articles/PMC3362988/) ·
 [home against technician measurements](https://doi.org/10.1016/S0002-8223(02)90381-0) ·
