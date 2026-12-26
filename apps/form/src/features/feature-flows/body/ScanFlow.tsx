@@ -18,9 +18,9 @@ export type ScanStep = 'guide' | 'frame' | 'live' | 'done';
 export function ScanFlow({ step, onStep, onClose, onReview }: {
   step: ScanStep; onStep: (step: ScanStep) => void; onClose: () => void; onReview: () => void;
 }) {
-  const { width, height } = useFlowEnv();
+  const { width, height, large } = useFlowEnv();
   const { top, bottom } = useSafeAreaInsets();
-  const layout = useMemo(() => roomLayout(width, height, { top, bottom }), [bottom, height, top, width]);
+  const layout = useMemo(() => roomLayout(width, height, { top, bottom }, large), [bottom, height, large, top, width]);
   // Opened straight on the finish (a gallery link), the whole sample set has been filmed.
   const [reps, setReps] = useState(REPS.length);
   // The pose filming stopped in, so finishing in the middle of a rep stands up from there.

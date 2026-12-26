@@ -1,7 +1,6 @@
 // Filming a set: the words, the sample set's clock, and the poses the paper figure walks, grips and celebrates with.
 // Nothing here is a camera: the "picture" is the paper figure moving through the review's own sample reps at their
 // true speed. Every pose is a list of hinge angles or a solved rig, so the figure only ever folds.
-import { celebratePose } from '../../shared/figure/exercises';
 import { poseFrom } from '../../shared/figure/clip';
 import { contactAt, RIG_PARTS, solveRig, type Joint } from '../../shared/figure/rig';
 import { scan } from './scan.tokens';
@@ -17,7 +16,7 @@ export const REPS = SAMPLE_SET.reps as readonly RepReview[];
 export const CHECKS = ['Head and feet in view', 'Side-on to the phone', 'Bar in view'] as const;
 
 export const TIPS = [
-  { id: 'prop', short: 'Hip high', title: 'Prop your phone hip high', text: 'A chair with a box or some books on top works well. Lean the phone so it stands by itself.' },
+  { id: 'prop', short: 'Hip high', title: 'Prop your phone hip high', text: 'A chair and a few books work well. Lean the phone so it stands by itself.' },
   { id: 'back', short: 'Step back', title: 'Take three big steps back', text: 'Stop when your head and your feet both fit in the picture.' },
   { id: 'side', short: 'Side-on', title: 'Have the phone to your side', text: 'Point one shoulder at it. From there it sees your bar and how low you go.' },
 ] as const;
@@ -88,14 +87,14 @@ export const STEP_LENGTH = 2 * LEG * sin(STRIDE);
  * A walk that starts and ends with the feet together. `strides` full footfalls cover `strides * STEP_LENGTH`; the last
  * foot then joins the first, so there is one more leg swing than there are strides. The planted foot never slides.
  */
-export function walkPose(progress: number, strides: number, startX: number, direction: 1 | -1): { solved: number[]; footfalls: number } {
+export function walkPose(progress: number, strides: number, startX: number, direction: 1 | -1, stride = STRIDE): { solved: number[]; footfalls: number } {
   const swings = strides + 1;
   const at = clamp01(progress) * swings;
   const index = Math.min(swings - 1, Math.floor(at));
   const u = at - index;
   const eased = lerp(u, easeInOut(u), 0.45);
-  const from = index === 0 ? 0 : STRIDE;
-  const to = index === swings - 1 ? 0 : STRIDE;
+  const from = index === 0 ? 0 : stride;
+  const to = index === swings - 1 ? 0 : stride;
   const stance = lerp(from, -to, eased) * direction;
   const swing = lerp(-from, to, eased) * direction;
   const lift = Math.sin(Math.PI * u) * (direction > 0 ? 44 : 34);
@@ -114,7 +113,7 @@ export function walkPose(progress: number, strides: number, startX: number, dire
     shoulderNear: 5 + armSwing, elbowNear: 16, shoulderFar: 5 - armSwing, elbowFar: 16,
   };
   // The planted foot's spot: the start for the first swing, then half a pace further on for each footfall.
-  const spot = index === 0 ? startX : startX + direction * STEP_LENGTH * index;
+  const spot = index === 0 ? startX : startX + direction * 2 * LEG * sin(stride) * index;
   return { solved: plant(poseFrom(angles), nearStance ? 'near' : 'far', spot), footfalls: Math.min(strides, index + (u >= 0.98 ? 1 : 0)) };
 }
 
@@ -226,18 +225,30 @@ export function takeBar(u: number): { solved: readonly number[]; bar: Point } {
   return { solved, bar: [RACKED_BAR[0], lerp(RACKED_BAR[1], HOLDING.bar[1], rise)] };
 }
 
-const DIP = plant(poseFrom({ pelvis: 16, spine: 6, neck: -12, hipNear: 50, kneeNear: 58, ankleNear: 24, hipFar: 50, kneeFar: 58, ankleFar: 24,
-  shoulderNear: -34, elbowNear: 24, shoulderFar: -28, elbowFar: 28 }), 'near', ANKLE[0]);
-const ON_TOES = solveRig(poseFrom({ pelvis: -3, spine: -8, neck: -14, hipNear: -3, kneeNear: 0, ankleNear: -26, hipFar: -3, kneeFar: 0, ankleFar: -26,
-  shoulderNear: 158, elbowNear: 6, shoulderFar: 146, elbowFar: 10 }), 'nearToe', [ANKLE[0] + 24, ANKLE[1] + 6]);
-export const CHEERING = plant(celebratePose, 'near', ANKLE[0]);
-/** The highest fingertip of the finish, for scenes that must leave it room. */
-export const CHEER_TOP = contactAt(ON_TOES, 'nearPalm')[1];
+/** After the last rep the lifter leaves the bar on its hooks and takes one small step clear of it. */
+const CLEAR_STRIDE = 13;
+export const CHEER_X = ANKLE[0] - 2 * LEG * sin(CLEAR_STRIDE);
+export function stepClear(u: number): readonly number[] {
+  if (u >= 1) return standAt(CHEER_X);
+  const pace = walkPose(u, 1, ANKLE[0], -1, CLEAR_STRIDE).solved;
+  if (u < 0.45) return foldRig(HOLDING.solved, pace, easeInOut(u / 0.45));
+  return u > 0.85 ? foldRig(pace, standAt(CHEER_X), (u - 0.85) / 0.15) : pace;
+}
 
-/** One jump of joy, feet on the floor: let the bar go, dip, rise onto the toes with both arms up, settle. */
+const DIP = plant(poseFrom({ pelvis: 16, spine: 6, neck: -12, hipNear: 50, kneeNear: 58, ankleNear: 24, hipFar: 50, kneeFar: 58, ankleFar: 24,
+  shoulderNear: -34, elbowNear: 24, shoulderFar: -28, elbowFar: 28 }), 'near', CHEER_X);
+/** Arms opened out: seen from the side, one goes straight up behind the head and the other reaches ahead. */
+const openArms = (near: number, far: number) => ({ shoulderNear: near, elbowNear: 4, shoulderFar: far, elbowFar: 8 });
+const ON_TOES = solveRig(poseFrom({ pelvis: -3, spine: -8, neck: -14, hipNear: -3, kneeNear: 0, ankleNear: -26, hipFar: -3, kneeFar: 0, ankleFar: -26,
+  ...openArms(140, 194) }), 'nearToe', [CHEER_X + 24, ANKLE[1] + 6]);
+export const CHEERING = plant(poseFrom({ spine: -5, neck: -12, ...openArms(134, 188) }), 'near', CHEER_X);
+/** Where the raised hand is, in rig units: the finish hangs its thread from here. */
+export const HELD_AT: Point = contactAt(CHEERING, 'farPalm');
+
+/** One rise of joy: dip, up onto the toes with both arms high, settle. */
 export function cheer(u: number): readonly number[] {
   if (u >= 1) return CHEERING;
-  if (u < 0.3) return foldRig(HOLDING.solved, DIP, easeInOut(u / 0.3));
+  if (u < 0.3) return foldRig(standAt(CHEER_X), DIP, easeInOut(u / 0.3));
   if (u < 0.62) return foldRig(DIP, ON_TOES, easeOut((u - 0.3) / 0.32));
   return foldRig(ON_TOES, CHEERING, easeInOut((u - 0.62) / 0.38));
 }
@@ -249,4 +260,4 @@ export const COACH_OPENERS = [
   { ask: 'Where should I look?', answer: 'Pick a spot on the wall ahead, a little below eye level, and stay with it all the way up.' },
   { ask: 'Can I use less weight?', answer: 'Of course. A lighter set still counts. Change the weight before you carry on.' },
 ] as const;
-export const COACH_OTHER = 'Thanks for asking. This is a sample, so I can’t answer that one here. In Form, your coach replies in this spot.';
+export const COACH_OTHER = 'Thanks for asking. This is a sample, so I can’t answer that one here. In the app, your coach replies in this spot.';

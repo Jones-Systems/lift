@@ -5,10 +5,11 @@
 // Copy describes numbers only: no targets, no judgement, no colour for direction.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type ScrollView } from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
 import { Icon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { ActionButton, ConfirmSheet, LinkAction, T, useFlowEnv, useGlyph } from '../kit';
+import { ActionButton, ConfirmSheet, LinkAction, T, useFlowEnv, useGlyph, useLineGlyph } from '../kit';
 import { t } from '../tokens';
 import { BodyPage, Gutter } from './BodyPage';
 import { createDial, useDialShown, useDialValue, type Dial } from './measureDial';
@@ -94,7 +95,7 @@ export function MeasurementsScreen({ tabs, start, testID, onView }: {
     // Where the number is on the screen now, so that it can travel from there. The save never waits for the answer.
     if (reduce || !number.current?.measureInWindow) { commit(null); return; }
     number.current.measureInWindow((x, y, width, height) => commit(Number.isFinite(x) && width > 0 ? { x, y, width, height } : null));
-    requestAnimationFrame(() => commit(null));
+    setTimeout(() => commit(null), measure.roll.waitMs);
   }, [dial, kind, onView, reduce, unit]);
 
   const undo = useCallback((id: string) => {
@@ -145,22 +146,23 @@ export function MeasurementsScreen({ tabs, start, testID, onView }: {
 /* ---------------- entry ---------------- */
 
 /** Shares out the first screen: whatever is left after the fixed rows goes to the figure. */
-function useSceneLayout(choice: boolean) {
+function useSceneLayout(choice: 'none' | 'closed' | 'open') {
   const { width, height, compact, large } = useFlowEnv();
   return useMemo(() => {
     const { screen, scene, steps } = measure;
     const tape = tapeShape(width, compact);
-    const fixed = screen.tabs + screen.gap + screen.parts + tape.height + steps.button - steps.tuck + steps.gap + (choice ? screen.dockChoice : screen.dock);
-    const room = height - fixed - (height >= screen.tallFrom && !choice ? screen.privacy : 0);
+    const fixed = screen.tabs + screen.gap + screen.parts + tape.height + steps.button - steps.tuck + steps.gap + (choice === 'none' ? screen.dock : choice === 'open' ? screen.dockChoiceOpen : screen.dockChoice);
+    const room = height - fixed - (height >= screen.tallFrom && choice === 'none' ? screen.privacy : 0);
+    const chip = choice === 'none' ? scene.columnUnderChip : 0;
     const least = large ? screen.heroMinLarge : screen.heroMin;
     const most = large ? screen.heroMaxLarge : screen.heroMax;
     const hero = Math.round(Math.min(most, Math.max(least, room)));
     const figureHeight = hero - scene.padTop - scene.padBottom;
     return {
       width, compact, large, hero, tape,
-      figureHeight, centreX: Math.round(width * (compact ? scene.centreCompact : scene.centre)),
+      figureHeight, centreX: Math.round(width * (compact ? scene.centreCompact : hero > scene.tallScene ? scene.centre : scene.centreShort)),
       height: hero + tape.height,
-      column: { left: Math.round(width * (compact ? scene.columnCompact : scene.column)), top: Math.round(hero * (compact ? scene.columnTopCompact : scene.columnTop)) },
+      column: { left: Math.round(width * (compact ? scene.columnCompact : large ? scene.columnLarge : scene.column)), top: Math.max(chip, hero > scene.tallScene ? Math.round(hero * scene.columnTop) : 0) },
       tail: { at: [tape.left.at[0], tape.left.at[1] + hero] as const, way: tape.left.way, width: tape.left.width },
     };
   }, [choice, compact, height, large, width]);
@@ -172,21 +174,27 @@ function Entry({ testID, tabs, overlay, kind, onKind, unit, onUnit, dial, entrie
   choice: { on: boolean; onChange: (on: boolean) => void } | null; onSave: () => void; onTrend: () => void;
 }) {
   const { large, gutter } = useFlowEnv();
-  const layout = useSceneLayout(choice !== null);
+  const { height } = useFlowEnv();
+  // On a tall screen the four sentences and the tape both fit, so they start open; on a short one they are a tap away.
+  const roomy = height >= measure.screen.tallFrom && !large;
+  const [explained, setExplained] = useState(roomy);
+  const layout = useSceneLayout(!choice ? 'none' : explained && roomy ? 'open' : 'closed');
+  const at = useSharedValue(dial.value() * 10);
+  const lock = useLineGlyph('inline', 'meta');
   const handle = useRef<TapeHandle | null>(null);
   const prior = entries.length ? entries[entries.length - 1] : null;
   const name = kindLabel(kind);
   const guide = PART_GUIDE[kind];
   const compare = (
     <View style={s.compare}>
-      {prior ? <Compare dial={dial} prior={prior} unit={unit} /> : <T role="meta" tone="secondary" style={s.centre} testID="measure-prior">{`No ${name.toLowerCase()} saved yet`}</T>}
+      {prior ? <Compare dial={dial} prior={prior} unit={unit} /> : <T role="meta" tone="secondary" style={s.centre} testID="measure-prior">Nothing saved yet</T>}
     </View>
   );
   return (
     <BodyPage testID={testID} top={tabs} overlay={overlay}
       dock={(
         <View style={s.dock}>
-          {choice ? <MeasureConsent on={choice.on} onChange={choice.onChange} startOpen={false} /> : null}
+          {choice ? <MeasureConsent on={choice.on} onChange={choice.onChange} open={explained} onOpen={setExplained} /> : null}
           <SaveButton dial={dial} unit={unit} disabled={!!choice && !choice.on} onSave={onSave} />
         </View>
       )}>
@@ -195,19 +203,22 @@ function Entry({ testID, tabs, overlay, kind, onKind, unit, onUnit, dial, entrie
         <View style={{ height: layout.height }} testID="measure-entry-card">
           <View style={s.scene}>
             <MeasureFigure kind={kind} width={layout.width} height={layout.height} centreX={layout.centreX} top={measure.scene.padTop} figureHeight={layout.figureHeight}
-              tail={layout.tail} onPick={onKind} testID="measure-figure" />
+              tail={layout.tail} at={at} onPick={onKind} testID="measure-figure" />
           </View>
           {anySaved ? <View style={[s.chip, { right: gutter }]}><SavedChip entries={entries} onPress={onTrend} testID="measure-open-trend" /></View> : null}
           <View style={[s.column, { left: layout.column.left, right: gutter, top: layout.column.top, height: layout.hero - layout.column.top }]}>
-            <T role="caption" tone="secondary" accessibilityRole="header" testID="measure-title" numberOfLines={1}>{`${name} today`}</T>
+            {large ? <T role="caption" tone="secondary" accessibilityRole="header" testID="measure-title">{name}</T> : null}
             <View style={s.numberRow}>
-              <View ref={number} collapsable={false}><BigNumber dial={dial} unit={unit} name={name} /></View>
+              <View>
+                {large ? null : <T role="caption" tone="secondary" accessibilityRole="header" testID="measure-title">{`${name} today`}</T>}
+                <View ref={number} collapsable={false}><BigNumber dial={dial} unit={unit} name={name} /></View>
+              </View>
               <UnitChoice unit={unit} onChange={onUnit} testID="measure-unit" />
             </View>
             {large ? null : <Guide place={guide.place} hold={guide.hold} />}
           </View>
           <View style={[s.tape, { top: layout.hero }]}>
-            <TapeScrubber testID="measure-tape" dial={dial} label={name} unit={unit} prior={prior ? fromCm(prior.cm, unit) : null} width={layout.width}
+            <TapeScrubber testID="measure-tape" at={at} dial={dial} label={name} unit={unit} prior={prior ? fromCm(prior.cm, unit) : null} width={layout.width}
               compact={layout.compact} handle={handle} rollKey={`${kind}-${unit}`} />
           </View>
         </View>
@@ -221,7 +232,7 @@ function Entry({ testID, tabs, overlay, kind, onKind, unit, onUnit, dial, entrie
         {large ? <>{compare}<Guide place={guide.place} hold={guide.hold} /></> : null}
         {choice ? null : (
           <View style={s.privacy} testID="measure-saving-on">
-            <Icon name="lock-keyhole" size="inline" color={t.color.secondary} />
+            <View style={{ marginTop: lock.top }}><Icon name="lock-keyhole" size={lock.size} color={t.color.secondary} /></View>
             <T role="meta" tone="secondary" style={s.flex}>Saved to your account. Only you can see it, and you can delete it any time.</T>
           </View>
         )}
@@ -241,14 +252,14 @@ function Guide({ place, hold }: { place: string; hold: string }) {
 
 /** Reads the dial itself, so that a slide redraws these few characters and not the screen. */
 function BigNumber({ dial, unit, name }: { dial: Dial; unit: LengthUnit; name: string }) {
-  const { compact, large } = useFlowEnv();
+  const { compact } = useFlowEnv();
   const shown = useDialShown(dial);
-  const grow = large ? measure.number.large : 1;
-  const size = compact ? measure.number.sizeCompact : measure.number.size;
+  const N = measure.number;
+  const size = shown >= 100 ? (compact ? N.longCompact : N.long) : compact ? N.sizeCompact : N.size;
   const line = compact ? measure.number.lineCompact : measure.number.line;
   return (
-    <T role="stat" fixed testID="measure-value" accessibilityLabel={`${name}, ${formatValue(shown)} ${unitName(unit)}`}
-      style={[s.number, { fontSize: size * grow, lineHeight: line * grow }]}>{formatValue(shown)}</T>
+    <T role="stat" fixed numberOfLines={1} testID="measure-value" accessibilityLabel={`${name}, ${formatValue(shown)} ${unitName(unit)}`}
+      style={[s.number, { fontSize: size, lineHeight: line }]}>{formatValue(shown)}</T>
   );
 }
 
@@ -264,7 +275,14 @@ function Compare({ dial, prior, unit }: { dial: Dial; prior: SavedEntry; unit: L
 
 function SaveButton({ dial, unit, disabled, onSave }: { dial: Dial; unit: LengthUnit; disabled: boolean; onSave: () => void }) {
   const value = useDialValue(dial);
-  return <ActionButton label={`Save ${formatValue(value)} ${unit}`} testID="measure-save" disabled={disabled} reason="Turn on saving to keep this one." onPress={onSave} />;
+  const { large } = useFlowEnv();
+  const label = `Save ${formatValue(value)} ${unit}`;
+  const reason = 'Turn on saving to keep this one.';
+  // At large text the switch right above already says it; a second line would push the tape off the screen.
+  return (
+    <ActionButton label={label} testID="measure-save" disabled={disabled} reason={large ? undefined : reason} onPress={onSave}
+      accessibilityLabel={disabled && large ? `${label}. ${reason}` : undefined} />
+  );
 }
 
 /** One 0.1 step a press; holding it down keeps stepping until you let go. */
@@ -310,13 +328,15 @@ function Trend({ testID, tabs, overlay, kind, onKind, unit, onUnit, entries, sel
   };
   const C = measure.chart;
   const chartHeight = Math.round(Math.min(C.heightMax, Math.max(C.heightMin, height - measure.screen.tabs - measure.screen.parts - measure.screen.dock - C.around)));
+  const E = measure.empty;
+  const emptyHeight = Math.round(Math.min(E.heightMax, Math.max(E.heightMin, height - measure.screen.tabs - measure.screen.parts - measure.screen.dock - E.around)));
   const scale = entries.length ? chartScale(entries.map((entry) => fromCm(entry.cm, unit)), unit) : null;
   return (
     <BodyPage testID={testID} top={tabs} overlay={overlay} scrollRef={scroller}
       dock={(
         <View style={s.dock}>
           {notice ? <Strip notice={notice} onUndo={onUndo} /> : null}
-          <ActionButton label={entries.length ? 'Add a measurement' : `Measure ${name.toLowerCase()}`} icon="plus" testID="measure-add" onPress={onAdd} />
+          <ActionButton label={entries.length ? 'Add a measurement' : `Measure your ${name.toLowerCase()}`} icon="plus" testID="measure-add" onPress={onAdd} />
         </View>
       )}>
       <PartRow kind={kind} onChange={onKind} testID="measure-kinds" />
@@ -345,9 +365,9 @@ function Trend({ testID, tabs, overlay, kind, onKind, unit, onUnit, entries, sel
         </>
       ) : (
         <View testID="measure-trend-empty">
-          <MeasureFigure kind={kind} width={width} height={measure.empty.height + measure.scene.padBottom * 2} centreX={width / 2} top={measure.scene.padTop} figureHeight={measure.empty.height} />
+          <MeasureFigure kind={kind} width={width} height={emptyHeight + measure.scene.padBottom * 2} centreX={width / 2} top={measure.scene.padTop} figureHeight={emptyHeight} />
           <Gutter gap="tight">
-            <T role="sectionTitle" accessibilityRole="header" style={s.centre}>{`Nothing saved for ${name.toLowerCase()} yet`}</T>
+            <T role="sectionTitle" accessibilityRole="header" style={s.centre}>{`Nothing saved for your ${name.toLowerCase()}`}</T>
             <T tone="secondary" style={s.centre}>Your first number becomes the first point on your thread.</T>
           </Gutter>
         </View>
@@ -383,7 +403,7 @@ const s = StyleSheet.create({
   numberCompact: { fontSize: measure.number.sizeCompact, lineHeight: measure.number.lineCompact },
   guide: { marginTop: measure.space.tight },
   tape: { position: 'absolute', left: 0, right: 0 },
-  steps: { flexDirection: 'row', alignItems: 'center', gap: measure.steps.gap },
+  steps: { flexDirection: 'row', alignItems: 'flex-end', gap: measure.steps.gap },
   compare: { flex: 1, minWidth: 0, alignItems: 'center' },
   step: {
     width: measure.steps.button, height: measure.steps.button, borderRadius: measure.radius.pill, alignItems: 'center', justifyContent: 'center',

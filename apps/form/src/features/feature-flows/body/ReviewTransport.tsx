@@ -21,10 +21,10 @@ const SIDEWAYS = (Platform.OS === 'web' ? { touchAction: 'pan-y', userSelect: 'n
 
 type Span = Readonly<{ part: RepPart; left: number; width: number; from: number; to: number }>;
 
-/** Where each part sits on a track `width` wide: room for its name first, then the rest shared out by its seconds. */
-export function trackSpans(rep: RepReview, width: number): Span[] {
+/** Where each part sits on a track `width` wide: room for its name first, then the rest shared out by its seconds. `even` gives all three the same room, for large text. */
+export function trackSpans(rep: RepReview, width: number, even = false): Span[] {
   const free = width - R.barGap * (REP_PARTS.length - 1);
-  const least = Math.min(R.partMin, free / REP_PARTS.length);
+  const least = even ? free / REP_PARTS.length : Math.min(R.partMin, free / REP_PARTS.length);
   const spare = Math.max(0, free - least * REP_PARTS.length);
   const total = repSeconds(rep);
   let left = 0;
@@ -88,7 +88,7 @@ function Track({ player, width, onTouch }: { player: Player; width: number; onTo
   const index = usePlayer(player, (state) => state.index);
   const part = usePlayer(player, (state) => repMoment(player.reps[state.index], state.progress).part);
   const rep = player.reps[index];
-  const spans = useMemo(() => trackSpans(rep, width), [rep, width]);
+  const spans = useMemo(() => trackSpans(rep, width, large), [rep, width, large]);
   const live = useRef({ spans, onTouch, from: 0 });
   live.current = { ...live.current, spans, onTouch };
   const responder = useMemo(() => PanResponder.create({
@@ -117,7 +117,7 @@ function Track({ player, width, onTouch }: { player: Player; width: number; onTo
                 <T role="caption" tone={part === span.part ? 'action' : 'ink'} style={s.tabular}>{`${oneDecimal(rep.seconds[span.part])}${NBSP}s`}</T>
               </>
             ) : (
-              <T role="caption" tone={part === span.part ? 'action' : 'secondary'} style={s.tabular} numberOfLines={1}>
+              <T role="caption" tone={part === span.part ? 'action' : 'secondary'} style={s.tabular}>
                 {`${REP_PART_LABEL[span.part]} ${oneDecimal(rep.seconds[span.part])}${NBSP}s`}
               </T>
             )}

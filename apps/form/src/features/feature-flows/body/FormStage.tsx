@@ -18,7 +18,7 @@ import {
   type Lens, type Point, type RepPart, type RepReview, type ReviewFrame,
 } from './reviewModel';
 import { usePlayer, type Player, type PlayerState } from './reviewPlayer';
-import { stageOverlays, type Box } from './stageLayout';
+import { stageOverlays } from './stageLayout';
 
 const S = flow.stage;
 const R = review.stage;
@@ -109,12 +109,12 @@ const PathGuides = memo(function PathGuides({ rep, ghost }: { rep: RepReview; gh
   );
 });
 
-function PathLens({ rep, frame, progress, trail, unitsPerPt, textPt, keepClear }: {
-  rep: RepReview; frame: ReviewFrame; progress: number; trail: number; unitsPerPt: number; textPt: number; keepClear: readonly Box[];
+function PathLens({ rep, frame, progress, trail, unitsPerPt, textPt }: {
+  rep: RepReview; frame: ReviewFrame; progress: number; trail: number; unitsPerPt: number; textPt: number;
 }) {
   const path = useMemo(() => barPath(rep, S.pathSamples), [rep]);
   const points = [...path.slice(0, Math.floor(trail * S.pathSamples) + 1), frame.bar].map(pair).join(' ');
-  const { drift } = stageOverlays(rep, frame, progress, unitsPerPt, { view: VIEW, lens: 'path', textPt, keepClear });
+  const { drift } = stageOverlays(rep, frame, progress, unitsPerPt, { view: VIEW, lens: 'path', textPt });
   return (
     <>
       <Polyline points={points} fill="none" stroke={C.paper} strokeWidth={R.threadCasing} strokeLinecap="round" strokeLinejoin="round" />
@@ -189,10 +189,9 @@ function AngleLens({ rep, frame, progress, unitsPerPt }: { rep: RepReview; frame
 
 /**
  * The scene, the figure and one lens, following `player`. `lens` null draws the figure and its bar only.
- * `keepClear` lists stage areas (stage units) that the screen has put words over.
  */
-export function FormStage({ player, lens, width, textPt = R.textPt, keepClear = [], label, under, testID }: {
-  player: Player; lens: Lens | null; width: number; textPt?: number; keepClear?: readonly Box[]; label?: string; testID?: string;
+export function FormStage({ player, lens, width, textPt = R.textPt, label, under, testID }: {
+  player: Player; lens: Lens | null; width: number; textPt?: number; label?: string; testID?: string;
   /** Drawn on the floor, behind the figure. */
   under?: ReactNode;
 }) {
@@ -202,19 +201,19 @@ export function FormStage({ player, lens, width, textPt = R.textPt, keepClear = 
     <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={label ?? words} style={{ width, height }}>
       <Scene width={width} height={height} />
       {under}
-      <Figure player={player} lens={lens} width={width} height={height} textPt={textPt} keepClear={keepClear} />
+      <Figure player={player} lens={lens} width={width} height={height} textPt={textPt} />
     </View>
   );
 }
 
-function Figure({ player, lens, width, height, textPt, keepClear }: {
-  player: Player; lens: Lens | null; width: number; height: number; textPt: number; keepClear: readonly Box[];
+function Figure({ player, lens, width, height, textPt }: {
+  player: Player; lens: Lens | null; width: number; height: number; textPt: number;
 }) {
   const state = usePlayer(player, (current) => current);
   const { frame, progress, trail } = state;
   const rep = player.reps[state.index];
   const other = state.ghost !== null && state.ghost !== state.index ? player.reps[state.ghost] : null;
-  const ghost = other ? player.ghostFrame() : null;
+  const ghost = other ? player.ghostFrame(lens === 'pace') : null;
   const unitsPerPt = width > 0 ? VIEW.width / width : 1;
   return (
     <Svg width={width} height={height} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.width} ${VIEW.height}`} style={s.layer} {...hidden}>
@@ -223,15 +222,15 @@ function Figure({ player, lens, width, height, textPt, keepClear }: {
         {lens === 'path' || lens === null ? <PathGuides rep={rep} ghost={lens ? other : null} /> : null}
         {ghost ? (
           <G opacity={R.ghostOpacity}>
-            <Circle cx={round(ghost.bar[0])} cy={round(ghost.bar[1])} r={S.plateRadius} fill={C.ghost} />
+            <Circle cx={round(ghost.bar[0])} cy={round(ghost.bar[1])} r={R.plate} fill={C.ghost} />
             <PaperLifter solved={ghost.solved} ghost={C.ghost} />
           </G>
         ) : null}
         {/* The far plate: solid paper behind the lifter, so the face stays in the open. The bar's end is the dot in front. */}
-        <Circle cx={round(frame.bar[0])} cy={round(frame.bar[1])} r={S.plateRadius} fill={C.plate} stroke={C.paper} strokeWidth={S.cutEdge} />
-        <Circle cx={round(frame.bar[0])} cy={round(frame.bar[1])} r={S.plateRadius * R.plateRim} fill="none" stroke={C.plateRim} strokeWidth={R.plateRimWidth} />
+        <Circle cx={round(frame.bar[0])} cy={round(frame.bar[1])} r={R.plate} fill={C.plate} stroke={C.paper} strokeWidth={S.cutEdge} />
+        <Circle cx={round(frame.bar[0])} cy={round(frame.bar[1])} r={R.plate * R.plateRim} fill="none" stroke={C.plateRim} strokeWidth={R.plateRimWidth} />
         <PaperLifter solved={frame.solved} />
-        {lens === 'path' || lens === null ? <PathLens rep={rep} frame={frame} progress={progress} trail={trail} unitsPerPt={unitsPerPt} textPt={textPt} keepClear={keepClear} /> : null}
+        {lens === 'path' || lens === null ? <PathLens rep={rep} frame={frame} progress={progress} trail={trail} unitsPerPt={unitsPerPt} textPt={textPt} /> : null}
         {lens === 'depth' ? <DepthLens frame={frame} ghost={ghost} /> : null}
         {lens === 'pace' ? <PaceLens rep={rep} frame={frame} progress={progress} ghost={other} /> : null}
         {lens === 'angles' ? <AngleLens rep={rep} frame={frame} progress={progress} unitsPerPt={unitsPerPt} /> : null}

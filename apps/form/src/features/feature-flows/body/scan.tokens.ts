@@ -13,29 +13,31 @@ export const scan = {
     /** The white cut edge that every paper piece in the room shares with the figure. */
     cut: t.color.surface,
     sun: body.color.sun,
+    sunLow: body.color.peach,
     sunSoft: body.color.sunGlow,
-    hillFar: '#cfe8e4',
-    hillNear: '#b9dcd3',
-    floor: light.color.paperDeep,
-    floorEdge: light.color.surfaceSunken,
+    sunRay: body.color.sunDeep,
+    /** The room's paper flats, back to front, and the floor they stand on. */
+    flatMist: t.color.atmosphere,
+    flatWater: body.color.water,
+    flatPeach: body.color.sunwash,
+    floor: body.color.sand,
     mat: t.color.art.mat,
-    matEdge: '#c3e3e6',
-    rack: '#a9c4bb',
+    matEdge: body.color.water,
+    /** Kit: the stand, the box and the bell. Greens and peaches of the same family as the page. */
+    rack: body.color.hill,
     rackDeep: t.color.controlBorder,
-    pot: body.color.clay,
-    leaf: t.color.chart,
-    leafLight: '#7fae9d',
-    crate: '#e9b98f',
-    crateDeep: body.color.clay,
+    wood: body.color.peach,
+    woodDeep: body.color.clay,
+    iron: t.color.ink,
+    ironLight: t.color.chart,
     book: t.color.art.trousers,
-    bookLight: '#6f93a8',
+    bookLight: body.color.water,
     phone: t.color.ink,
-    lens: '#8fb7ae',
-    cone: light.color.glowWarm,
+    lens: body.color.water,
+    cone: body.color.sunGlow,
+    coneEdge: body.color.sunDeep,
     thread: body.color.thread,
     threadQuiet: body.color.threadQuiet,
-    plateFill: light.color.surface,
-    plate: t.color.ink,
     glass: light.color.glassStrong,
     chip: light.color.glass,
     sheet: light.color.surfaceRaised,
@@ -50,11 +52,12 @@ export const scan = {
     danger: t.color.error,
   },
   gradient: {
-    /** Morning on the wall: warm at the top where the words sit, cool towards the floor. */
-    wall: [[0, '#fff8e8', 1], [0.42, '#fdf6e6', 1], [0.78, '#e6f4f2', 1], [1, '#d8eff0', 1]] as GradientStops,
-    sky: [[0, '#ffeec4', 1], [0.6, '#fff6e2', 1], [1, '#e4f4f1', 1]] as GradientStops,
+    /** Morning on the wall: plain cream where the words sit, warmer towards the floor. */
+    wall: [[0, light.color.paper, 1], [0.24, light.color.paper, 1], [0.62, body.color.sunGlow, 0.9], [0.86, body.color.sunwash, 1], [1, body.color.sunwash, 1]] as GradientStops,
     /** The guide's scene opens out of the page at the top and runs into its own floor below. */
-    sceneWall: [[0, light.color.glowSun, 0], [0.3, light.color.glowSun, 0.85], [1, '#e4f4f1', 1]] as GradientStops,
+    sceneWall: [[0, light.color.paper, 0], [0.5, body.color.sunGlow, 0.7], [1, body.color.sunwash, 1]] as GradientStops,
+    /** Under the guide's buttons: the floor comes up over whatever scrolls behind them. */
+    floorFade: [[0, body.color.sand, 0], [1, body.color.sand, 1]] as GradientStops,
     action: flow.gradient.action,
     actionPressed: flow.gradient.actionPressed,
   },
@@ -71,70 +74,86 @@ export const scan = {
     floorUp: { tall: 196, short: 152 },
     /** Rig units the screen's width must hold, and the height kept free above the figure's head for words. */
     acrossU: 192,
-    wordsRoom: { tall: 262, short: 176 },
+    wordsRoom: { tall: 262, short: 207 },
+    /** Extra room for the words at large text; the figure gives way to them. */
+    wordsLarge: { tall: 74, short: 0 },
     headU: 184,
     /** Where the ankles stand across the screen. */
-    standAt: 0.6,
+    standAt: 0.565,
     /** Height of the floor's far edge above the feet. */
     floorBackU: 13,
     matU: { rx: 92, ry: 8 },
     sun: {
       /** Centre across the screen, and the radius before the first rep and after the last. */
-      at: 0.205, from: { tall: 60, short: 42 }, to: { tall: 84, short: 56 },
+      at: 0.265, from: { tall: 88, short: 54 }, to: { tall: 112, short: 66 },
       /** Highest centre: this far under the words' first line. */
-      topY: { tall: 214, short: 168 },
-      done: { tall: 176, short: 118 },
+      topY: { tall: 254, short: 180 },
+      /** The first rep lifts it this much of the way, so the count is up in the open from the start. */
+      firstLift: 0.72,
+      /** The finish: a big sunrise behind the lifter. Its centre is this high off the floor. */
+      done: { tall: 164, short: 96 }, doneU: 82,
     },
     controls: { bottom: t.space.s16, gap: t.space.s12, height: 60, quietHeight: 48 },
     strip: { height: { tall: 78, short: 56 }, gap: t.space.s12 },
   },
   words: {
     /** Read from three steps away: every line in the camera view is at least this big. */
-    head: { size: 32, line: 37 },
-    headShort: { size: 26, line: 31 },
+    head: { size: 31, line: 37 },
+    headShort: { size: 25, line: 30 },
     finish: { size: 38, line: 43 },
     finishShort: { size: 29, line: 34 },
-    finishSub: 300,
     check: { size: 25, line: 31 },
-    checkShort: { size: 21, line: 26 },
+    checkShort: { size: 19, line: 25 },
+    /** The checks' own title: sized so that its good news stays on one line. */
+    frame: { size: 28, line: 34 },
+    frameShort: { size: 22, line: 27 },
+    sub: { size: 21, line: 27 },
+    subShort: { size: 17, line: 23 },
     /** The most these large words grow with the text size: they start far above body size. */
     cap: 1.24,
     /** Labels inside fixed controls follow the display cap, as the shared dock does. */
     controlCap: flow.dock.textMaxScale,
+    /** Second choices sit two to a row, so they grow a little less than the main action. */
+    bareCap: 1.25,
     control: { size: 19, line: 25 },
     checkRow: 40,
-    checkRowShort: 32,
+    checkRowShort: 29,
     tick: 30,
-    tickShort: 25,
+    tickShort: 22,
     tickGap: t.space.s12,
     tickGlyph: 0.72,
     tickRing: 2,
-    count: { tall: 118, short: 78 },
+    count: { tall: 164, short: 98 },
     countdown: { tall: 208, short: 124 },
     countdownDrop: 84,
     countdownDropShort: 96,
     countdownShortWidth: 0.44,
     ring: 7,
   },
-  strip: { line: 3.4, quiet: 2, dash: '1 6', padX: 5, dot: 4.5, label: 18, labelLine: 22, inset: t.space.s8 },
-  flourish: { line: 5.5, under: 13, depth: { tall: 104, short: 66 }, label: 20 },
+  strip: { line: 3.4, quiet: 2, dash: '1 6', padX: 5, dot: 4.5, label: 18, labelLine: 22, numberLift: t.space.s12, inset: t.space.s8 },
+  /** The finish: the bowls strung on one thread across the room and held up. Sizes are points. */
+  garland: { line: 4, cased: 9, deep: { tall: 70, short: 42 }, sag: 24, hop: 9, sway: 7, number: 18, off: 16, restDrop: t.space.s16 },
   guide: {
     /** Rig units across the scene, from the lifter's far side to the phone's. */
-    acrossU: 356,
+    acrossU: 372,
     minScale: 0.86, maxScale: 1.24,
-    aboveU: 50,
+    aboveU: 48,
+    /** Extra sky on a screen with room for it. */
+    roomyU: 34,
     belowU: 74,
     lineWidth: 1.8,
     node: 34,
     nodeRing: 2,
     path: 58,
     pathPad: t.space.s4,
-    tipMin: 104,
+    tipMin: 77,
     /** How far a finger travels, as a share of the width, to move the story on by one tip. */
     dragAcross: 0.62,
-    compactScale: 0.74,
+    shortScale: 0.84,
+    compactScale: 0.7,
+    fade: t.space.s20,
   },
-  line: { cut: 1.6, thread: 3, guide: 1.6, outline: 3.4 },
+  line: { cut: 1.6, thread: 3, guide: 1.6, outline: 3.4, underline: 9, ray: 5 },
   motion: {
     /** Walking: one step, leg to leg. */
     stepMs: 480,
@@ -148,13 +167,17 @@ export const scan = {
     leadInMs: 700,
     endMs: 1100,
     riseMs: 1050,
-    flourishMs: 1700,
+    /** The pen's run through every rep of the set. */
+    threadMs: 1250,
+    swayMs: 1500,
     replyMs: 900,
     settle: body.motion.land,
     sun: { stiffness: 120, damping: 14, mass: 1 },
     sheet: { stiffness: 420, damping: 38, mass: 1 },
     sheetFrom: 56,
     bumpFrom: 0.55,
+    bumpSoft: 0.84,
+    stepAwayMs: 620,
   },
   control: {
     radius: t.radius.capsule,
@@ -163,8 +186,7 @@ export const scan = {
     gap: t.space.s8,
     round: 44,
     timerDot: 10,
-    /** Narrower than this, the sample label moves off the top row. */
-    sampleFrom: 344,
+    timer: { size: 17, line: 24, cap: 1.25 },
     chipPadX: t.space.s12,
     chipPadY: t.space.s4,
     chipHeight: 32,
@@ -179,8 +201,5 @@ export const scan = {
     field: 52, fieldRadius: t.radius.message, send: 52, maxHeight: '94%' as const, thread: 236,
   },
   gap: { hair: t.space.s4, tight: t.space.s8, block: t.space.s12, wide: t.space.s16, section: t.space.s24 },
-  opacity: { cone: 0.62, mount: 0.34, plate: 0.5, far: 0.9, quiet: 0.7 },
+  opacity: { cone: 0.62, mount: 0.34, sunUnder: 0.55, far: 0.9, quiet: 0.7 },
 } as const;
-
-/** Text/background pairs the camera room adds; the ink pairs are the light layer's own. */
-export const scanWallTint = '#fdf6e6';

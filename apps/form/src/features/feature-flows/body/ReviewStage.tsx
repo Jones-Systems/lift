@@ -1,34 +1,37 @@
 // The stage with everything a person touches or reads on it: drag sideways to move through the rep like a film, tap to
 // play or stop, the rep's name and clock in the quiet corners, and the coach's mark that lands on the figure itself at
 // the spot the cue is about. The words are real text beside the picture, never part of the image.
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
-import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PanResponder, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { typeStyles } from '../../../variants/a/theme';
 import { T, useFlowEnv } from '../kit';
+import { flow } from '../tokens';
 import { FormStage, stageHeight, toStagePoint } from './FormStage';
-import { Land, Thread, usePen } from './motion';
+import { Thread, usePen } from './motion';
 import { review } from './review.tokens';
 import {
   bodyPoint, CM_PER_UNIT, hipAgainstKnee, openingProgress, repMoment, repSeconds, REVIEW_ANCHOR, REVIEW_FLOOR_Y, REVIEW_LINE_X, reviewFrame,
-  type Lens, type RepReview, type ReviewFrame,
+  type Lens, type Point, type RepReview, type ReviewFrame,
 } from './reviewModel';
 import { usePlayer, type Player } from './reviewPlayer';
-import { jointTags, stageOverlays, type Box } from './stageLayout';
+import { jointTags, stageOverlays } from './stageLayout';
+import { body } from './tokens';
 
 const R = review.stage;
 const K = review.mark;
 const VIEW = R.view;
+const SHIFT = flow.stage.rigShift;
 const NBSP = '\u00a0';
 const oneDecimal = (value: number) => value.toFixed(1);
 
 /** What the lens draws, in one short line. */
 export const LENS_NOTE: Record<Lens, string> = {
   path: 'Dashed line: the middle of your foot.',
-  depth: 'Dashed line: the height of your knee.',
+  depth: 'Dashed line: your knee height.',
   pace: 'Each dot is 0.2 s. Wider gaps are faster.',
   angles: 'Angles as they look from the side.',
 };
@@ -86,29 +89,25 @@ export function ReviewStage({ player, lens, onScrub }: { player: Player; lens: L
 
   const padX = compact ? R.padXCompact : R.padX;
   const textPt = R.textPt * Math.min(fontScale, R.textMaxScale);
-  // Stage units the clock covers, so the drift reading never slides under it.
-  const keepClear = useMemo<Box[]>(() => {
-    const k = VIEW.width / width;
-    return large ? [] : [{ x: VIEW.x + VIEW.width - (padX + R.clock.width) * k, y: VIEW.y, w: (padX + R.clock.width) * k, h: R.clock.height * k }];
-  }, [width, large, padX]);
 
   return (
     <View style={[{ width, height }, SIDEWAYS]} {...responder.panHandlers}>
-      <FormStage player={player} lens={lens} width={width} textPt={textPt} keepClear={keepClear} testID="review-stage" under={<Ripple player={player} width={width} />} />
-      {lens === 'path' ? <DriftPill player={player} width={width} textPt={textPt} keepClear={keepClear} /> : null}
+      <FormStage player={player} lens={lens} width={width} textPt={textPt} testID="review-stage" under={<Ripple player={player} width={width} />} />
+      {lens === 'path' ? <DriftPill player={player} width={width} textPt={textPt} /> : null}
       {lens === 'depth' ? <DepthPill player={player} width={width} padX={padX} /> : null}
       {large ? null : (
         <>
           <View style={[s.corner, { left: padX, width: width * R.captionWidth }]}>
             <RepTitle player={player} />
-            <LensNote player={player} lens={lens} />
+            <GhostKey player={player} lens={lens} />
           </View>
+          <View style={[s.foot, { left: padX, bottom: height * R.hintBottom, width: width * R.captionWidth }]}><LensNote lens={lens} /></View>
           <View style={[s.corner, s.cornerEnd, { right: padX }]}><Clock player={player} /></View>
-          {scrubbed ? null : <View style={[s.hint, { right: padX, bottom: height * R.hintBottom, width: width * R.hintWidth }]}><Hint /></View>}
+          {scrubbed ? null : <View style={[s.foot, s.hint, { right: padX, bottom: height * R.hintBottom, width: width * R.hintWidth }]}><Hint arrows={!compact} /></View>}
           {lens === 'angles' ? <AngleTags player={player} width={width} /> : null}
         </>
       )}
-      <CoachMark player={player} width={width} />
+      <CoachMark player={player} lens={lens} width={width} />
     </View>
   );
 }
@@ -121,30 +120,31 @@ const TAP_SLOP = 5;
  * Words that ride on the picture. They grow with the text size up to a cap, because the figure they point at does not
  * grow; every one of them is also said at full size below the stage.
  */
-function StageText({ role = 'caption', color, children }: { role?: 'caption' | 'bodyStrong'; color?: string; children: string }) {
+function StageText({ role = 'caption', color, children }: { role?: 'caption' | 'meta' | 'bodyStrong'; color?: string; children: string }) {
   const { fontScale } = useFlowEnv();
   const k = Math.min(fontScale, R.textMaxScale);
   const base = typeStyles[role];
-  return <T role={role} fixed style={[s.tabular, { fontSize: (base.fontSize ?? 0) * k, lineHeight: (base.lineHeight ?? 0) * k }, color ? { color } : null]}>{children}</T>;
+  return <T role={role} fixed style={[s.tabular, s.strong, { fontSize: (base.fontSize ?? 0) * k, lineHeight: (base.lineHeight ?? 0) * k }, color ? { color } : null]}>{children}</T>;
 }
 
 /** The bar's distance from the mid-foot line, beside the bracket that measures it. */
-function DriftPill({ player, width, textPt, keepClear }: { player: Player; width: number; textPt: number; keepClear: readonly Box[] }) {
+function DriftPill({ player, width, textPt }: { player: Player; width: number; textPt: number }) {
   const state = usePlayer(player, (current) => current);
-  const { drift } = stageOverlays(player.reps[state.index], state.frame, state.progress, VIEW.width / width, { view: VIEW, lens: 'path', textPt, keepClear });
+  const { drift } = stageOverlays(player.reps[state.index], state.frame, state.progress, VIEW.width / width, { view: VIEW, lens: 'path', textPt });
   if (!drift) return null;
   const k = width / VIEW.width;
   const { box, text } = drift.pill;
   // Anchored on the bracket's side, so a wider typeface grows into the open air and never back over the bar.
   const side = box.x >= drift.x1 ? { left: Math.round((box.x - VIEW.x) * k) } : { right: Math.round(width - (box.x + box.w - VIEW.x) * k) };
-  return <View style={[s.level, side, { top: Math.round((drift.y - VIEW.y) * k) }]}><View style={s.pill}><StageText role="bodyStrong" color={review.color.onThread}>{text}</StageText></View></View>;
+  return <View style={[s.level, side, { top: Math.round((drift.y - VIEW.y) * k) }]}><View style={s.pill}><StageText role="meta" color={review.color.onThread}>{text}</StageText></View></View>;
 }
 
 /** Where the hip is against the knee line, at the end of that line. */
 function DepthPill({ player, width, padX }: { player: Player; width: number; padX: number }) {
   const top = usePlayer(player, (state) => Math.round((state.frame.knee[1] - VIEW.y) * (width / VIEW.width)));
   const words = usePlayer(player, (state) => { const hip = hipAgainstKnee(state.frame); return hip.side === 'level' ? 'Hip level' : `Hip ${hip.cm}${NBSP}cm ${hip.side}`; });
-  return <View style={[s.level, { right: padX, top }]}><View style={s.pill}><StageText role="bodyStrong" color={review.color.onThread}>{words}</StageText></View></View>;
+  // It rests on the line rather than across it, so it never covers the knee.
+  return <View style={[s.level, s.above, { right: padX, top: top - R.pillLift }]}><View style={s.pill}><StageText role="meta" color={review.color.onThread}>{words}</StageText></View></View>;
 }
 
 export function RepTitle({ player }: { player: Player }) {
@@ -152,19 +152,20 @@ export function RepTitle({ player }: { player: Player }) {
   return <T role="bodyStrong" accessibilityRole="header" testID="review-rep-title">{`Rep ${id} of ${player.reps.length}`}</T>;
 }
 
-/** What the lines on the picture are. While a steady rep stands behind, it says who that is instead. */
-export function LensNote({ player, lens }: { player: Player; lens: Lens }) {
+/** What the lines on the picture are. */
+export function LensNote({ lens }: { lens: Lens }) {
+  return <T role="caption" testID="review-lens-note">{LENS_NOTE[lens]}</T>;
+}
+
+/** Who the pale figure is, while there is one. */
+export function GhostKey({ player, lens }: { player: Player; lens: Lens }) {
   const ghost = usePlayer(player, (state) => (state.ghost !== null && state.ghost !== state.index ? player.reps[state.ghost].id : 0));
+  if (!ghost) return null;
   return (
-    <>
-      <T role="caption" testID="review-lens-note">{LENS_NOTE[lens]}</T>
-      {ghost ? (
-        <View style={s.legend} testID="review-ghost-key">
-          <View style={s.legendKey} />
-          <T role="caption" style={s.legendText}>{`Pale: rep ${ghost}, same point`}</T>
-        </View>
-      ) : null}
-    </>
+    <View style={s.legend} testID="review-ghost-key">
+      <View style={s.legendKey} />
+      <T role="caption" style={s.legendText}>{lens === 'pace' ? `Pale figure: rep ${ghost}, same second` : `Pale figure: rep ${ghost}`}</T>
+    </View>
   );
 }
 
@@ -180,17 +181,17 @@ export function Clock({ player, inline }: { player: Player; inline?: boolean }) 
 }
 
 /** Said once, and gone as soon as the person has done it. */
-function Hint() {
+function Hint({ arrows }: { arrows: boolean }) {
   const { width, height, stroke } = R.hintKey;
   const mid = height / 2;
   return (
     <>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {arrows ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
           <Path d={`M ${stroke} ${mid} H ${width - stroke} M ${mid} ${stroke} L ${stroke} ${mid} L ${mid} ${height - stroke} M ${width - mid} ${stroke} L ${width - stroke} ${mid} L ${width - mid} ${height - stroke}`}
             fill="none" stroke={review.color.thread} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" />
         </Svg>
-      </View>
+      </View> : null}
       <T role="caption" style={s.end}>Drag to move through the rep</T>
     </>
   );
@@ -200,7 +201,7 @@ function Hint() {
 function AngleTags({ player, width }: { player: Player; width: number }) {
   const frame = usePlayer(player, (state) => state.frame);
   const readings = angleReadings(frame);
-  const tags = jointTags(frame, VIEW, VIEW.width / width, R.tagHeight + R.tagGap / 2);
+  const tags = jointTags(frame, VIEW, VIEW.width / width, R.tagHeight + R.tagGap / 2, R.plate);
   return (
     <View style={s.tags} testID="review-angles">
       {tags.map((tag) => {
@@ -208,7 +209,7 @@ function AngleTags({ player, width }: { player: Player; width: number }) {
         const side = tag.side === 'right' ? { left: Math.round(tag.x + R.tagGap) } : { right: Math.round(width - tag.x + R.tagGap) };
         return (
           <View key={tag.key} style={[s.level, side, { top: Math.round(tag.y) }]}>
-            <View accessible accessibilityLabel={`${reading.label} ${reading.value}`} style={s.tag}>
+            <View accessible accessibilityLabel={`${reading.label} ${reading.value}`} style={[s.tag, tag.key === 'bar' && s.tagStacked]}>
               <StageText color={review.color.quietText}>{reading.label}</StageText>
               <StageText>{reading.value}</StageText>
             </View>
@@ -236,11 +237,12 @@ export function AngleList({ player }: { player: Player }) {
 
 /* ---------------- the coach's mark ---------------- */
 
-function CoachMark({ player, width }: { player: Player; width: number }) {
+function CoachMark({ player, lens, width }: { player: Player; lens: Lens; width: number }) {
   const landed = usePlayer(player, (state) => state.landed);
   const index = usePlayer(player, (state) => state.index);
   const rep = player.reps[index];
-  if (!landed || !rep.mark) return null;
+  // It belongs to the lens the cue is about; someone looking at another reading gets a clear view of that one.
+  if (!landed || !rep.mark || lens !== rep.focus) return null;
   return <Mark key={rep.id} rep={rep} width={width} />;
 }
 
@@ -253,20 +255,32 @@ function Mark({ rep, width }: { rep: RepReview; width: number }) {
   const endX = x + acrossPt * k;
   const endY = y + upPt * k;
   const length = Math.hypot(endX - x, endY - y);
-  const side = acrossPt > 0 ? { left: endX } : { right: width - endX };
+  const side = acrossPt > 0 ? { left: endX, maxWidth: width - endX - K.edge } : { right: width - endX, maxWidth: endX - K.edge };
   return (
     <View style={s.markLayer} testID="review-mark">
       <Svg width={width} height={stageHeight(width)} style={s.markLayer} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Thread d={`M ${x} ${y} L ${endX} ${endY}`} length={length} drawn={drawn} stroke={review.color.clay} strokeWidth={K.leaderWidth} />
       </Svg>
-      <Land style={[s.markDot, { left: x - K.dot / 2, top: y - K.dot / 2 }]} />
+      <Lands style={[s.markDot, { left: x - K.dot / 2, top: y - K.dot / 2 }]} />
       <View style={[s.level, side, { top: endY }]}>
-        <Land delayMs={K.landDelayMs} style={[s.markWords, acrossPt > 0 ? s.markWordsRight : s.markWordsLeft]}>
+        <Lands delayMs={K.landDelayMs} style={[s.markWords, acrossPt > 0 ? s.markWordsRight : s.markWordsLeft]}>
           <StageText role="bodyStrong">{words}</StageText>
-        </Land>
+        </Lands>
       </View>
     </View>
   );
+}
+
+/** Lands from small on its first showing. The mark is new each time, so it starts small instead of shrinking first. */
+function Lands({ delayMs = 0, style, children }: { delayMs?: number; style: StyleProp<ViewStyle>; children?: ReactNode }) {
+  const reduce = useReduceMotion();
+  const size = useSharedValue(reduce ? 1 : K.landFrom);
+  useEffect(() => {
+    size.value = reduce ? 1 : withDelay(delayMs, withSpring(1, body.motion.land));
+    return () => cancelAnimation(size);
+  }, [size, reduce, delayMs]);
+  const motion = useAnimatedStyle(() => ({ transform: [{ scale: size.value }] }));
+  return <Reanimated.View style={[style, motion]}>{children}</Reanimated.View>;
 }
 
 const REFERENCE_WIDTH = 390;
@@ -285,46 +299,59 @@ export function Ripple({ player, width }: { player: Player; width: number }) {
     seen.current = smooth;
   }, [smooth, reduce]);
   if (!round) return null;
-  const [x, y] = toStagePoint([REVIEW_ANCHOR[0] + 5, REVIEW_FLOOR_Y], width);
+  const { size, squash, count, sun, sunRing, sunFrom, ring, from } = review.ripple;
+  const feet = toStagePoint([REVIEW_ANCHOR[0] + 5, REVIEW_FLOOR_Y], width);
+  const sky = toStagePoint([R.sunX - SHIFT, R.sunY], width);
   return (
-    <View key={round} style={[s.ripples, { left: x - review.ripple.size / 2, top: y - (review.ripple.size * review.ripple.squash) / 2 }]}>
-      {Array.from({ length: review.ripple.count }, (_, index) => <Ring key={index} index={index} />)}
+    <View key={round} style={s.ripples}>
+      <Ring centre={sky} size={sun} squash={1} from={sunFrom} line={sunRing} color={review.color.sunGlow} />
+      {Array.from({ length: count }, (_, index) => (
+        <Ring key={index} centre={feet} size={size} squash={squash} from={from} line={ring} color={index % 2 ? review.color.sun : review.color.sunDeep} delayMs={index * review.ripple.gapMs} />
+      ))}
     </View>
   );
 }
 
-function Ring({ index }: { index: number }) {
-  const { from, ms, gapMs, opacity } = review.ripple;
+function Ring({ centre, size, squash, from, line, color, delayMs = 0 }: {
+  centre: Point; size: number; squash: number; from: number; line: number; color: string; delayMs?: number;
+}) {
   const spread = useSharedValue(0);
   useEffect(() => {
-    spread.value = withDelay(index * gapMs, withTiming(1, { duration: ms, easing: Easing.out(Easing.cubic) }));
+    spread.value = withDelay(delayMs, withTiming(1, { duration: review.ripple.ms, easing: Easing.out(Easing.cubic) }));
     return () => cancelAnimation(spread);
-  }, [spread, index, gapMs, ms]);
+  }, [spread, delayMs]);
   const motion = useAnimatedStyle(() => ({
-    opacity: spread.value === 0 ? 0 : opacity * (1 - spread.value ** 2.4), transform: [{ scale: from + (1 - from) * spread.value }],
+    opacity: spread.value === 0 ? 0 : review.ripple.opacity * (1 - spread.value ** 3),
+    transform: [{ scaleY: squash }, { scale: from + (1 - from) * spread.value }],
   }));
-  return <Reanimated.View style={[s.ring, motion]} />;
+  const place = { left: centre[0] - size / 2, top: centre[1] - size / 2, width: size, height: size, borderRadius: size / 2, borderWidth: line, borderColor: color };
+  return <Reanimated.View style={[s.ring, place, motion]} />;
 }
 
 const s = StyleSheet.create({
   tabular: { fontVariant: ['tabular-nums'] },
+  strong: { fontFamily: review.font.strong },
   end: { textAlign: 'right' },
   corner: { position: 'absolute', top: R.padTop, gap: R.captionGap, pointerEvents: 'none' },
   cornerEnd: { alignItems: 'flex-end' },
   clock: { alignItems: 'flex-end' },
   clockInline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: review.transport.clockGap },
-  hint: { position: 'absolute', alignItems: 'flex-end', gap: R.hintGap, pointerEvents: 'none' },
-  legend: { flexDirection: 'row', alignItems: 'center', gap: R.tagLabelGap },
-  legendKey: { width: R.legendKey, height: R.legendKey, borderRadius: R.legendKey, backgroundColor: review.color.ghost, opacity: R.ghostOpacity * 1.6 },
+  // On the sand and water at the lifter's feet: the one part of the picture no pose ever reaches.
+  foot: { position: 'absolute', pointerEvents: 'none' },
+  hint: { alignItems: 'flex-end', gap: R.hintGap },
+  legend: { flexDirection: 'row', alignItems: 'flex-start', gap: R.tagLabelGap },
+  legendKey: { marginTop: R.legendTop, width: R.legendKey, height: R.legendKey, borderRadius: R.legendKey, backgroundColor: review.color.ghost, opacity: R.ghostOpacity * 1.6 },
   legendText: { flexShrink: 1 },
   tags: { ...StyleSheet.absoluteFill, pointerEvents: 'none' },
   // A point at some height on the stage: whatever sits in it is centred on that height, however tall its words are.
   level: { position: 'absolute', height: 0, justifyContent: 'center', alignItems: 'flex-start', overflow: 'visible', pointerEvents: 'none' },
+  above: { justifyContent: 'flex-end' },
   pill: { paddingHorizontal: R.pillPadX, paddingVertical: R.pillPadY, borderRadius: R.tagRadius, backgroundColor: review.color.thread },
   tag: {
     flexDirection: 'row', alignItems: 'center', gap: R.tagLabelGap, paddingHorizontal: R.tagPadX, paddingVertical: R.pillPadY,
     borderRadius: R.tagRadius, backgroundColor: review.color.tag,
   },
+  tagStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
   list: { gap: R.tagGap },
   listRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: R.tagGap },
   markLayer: { ...StyleSheet.absoluteFill, pointerEvents: 'none' },
@@ -333,15 +360,12 @@ const s = StyleSheet.create({
     borderColor: review.color.paper, boxShadow: review.shadow.chip,
   },
   markWords: {
-    maxWidth: K.maxWidth, minHeight: K.minHeight, justifyContent: 'center', paddingHorizontal: K.padX, paddingVertical: K.padY,
+    minHeight: K.minHeight, justifyContent: 'center', paddingHorizontal: K.padX, paddingVertical: K.padY,
     borderRadius: K.radius, borderCurve: 'continuous', backgroundColor: review.color.paper, boxShadow: review.shadow.on,
   },
   // The corner nearest the body is the point of the leaf.
   markWordsRight: { borderBottomLeftRadius: K.tip },
   markWordsLeft: { borderBottomRightRadius: K.tip },
-  ripples: { position: 'absolute', width: review.ripple.size, height: review.ripple.size * review.ripple.squash, pointerEvents: 'none' },
-  ring: {
-    ...StyleSheet.absoluteFill, borderRadius: review.ripple.size, borderWidth: review.ripple.ring, borderColor: review.color.sun,
-    backgroundColor: review.color.clear,
-  },
+  ripples: { ...StyleSheet.absoluteFill, overflow: 'hidden', pointerEvents: 'none' },
+  ring: { position: 'absolute' },
 });

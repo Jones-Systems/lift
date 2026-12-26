@@ -1,6 +1,6 @@
 // Saving is the person's own choice, made here before the first save. The switch is off until they turn it on, and the
 // four plain sentences that say what saving means are one tap away, in the same place.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import Svg from 'react-native-svg';
 import { Icon } from '../../shared/icons';
@@ -12,15 +12,20 @@ import { Land, Thread, usePen } from './motion';
 import { body } from './tokens';
 
 const CONSENT_POINTS: readonly { icon: 'ruler' | 'lock-keyhole' | 'trash-2' | 'users-round'; text: string }[] = [
-  { icon: 'ruler', text: 'Form saves the number, the unit and the date. Nothing else.' },
-  { icon: 'lock-keyhole', text: 'Only you can see it. It stays in your Form account.' },
+  { icon: 'ruler', text: 'Only the number, the unit and the date are saved. Nothing else.' },
+  { icon: 'lock-keyhole', text: 'Only you can see it. It stays in your account.' },
   { icon: 'users-round', text: 'It is never shown to your group, and it doesn’t change your plan.' },
   { icon: 'trash-2', text: 'You can delete one entry or all of them whenever you like.' },
 ];
 
-export function MeasureConsent({ on, onChange, startOpen }: { on: boolean; onChange: (on: boolean) => void; startOpen: boolean }) {
-  const { height } = useFlowEnv();
-  const [open, setOpen] = useState(startOpen);
+export function MeasureConsent({ on, onChange, open, onOpen }: {
+  on: boolean; onChange: (on: boolean) => void;
+  /** The four sentences are showing. They open by themselves with the choice if they have not been read yet. */
+  open: boolean; onOpen: (open: boolean) => void;
+}) {
+  const { height, large } = useFlowEnv();
+  const seen = useRef(open);
+  if (open) seen.current = true;
   const glyph = useGlyph('inline');
   return (
     <View testID="measure-consent" style={s.block}>
@@ -31,18 +36,18 @@ export function MeasureConsent({ on, onChange, startOpen }: { on: boolean; onCha
       ) : null}
       <View testID="measure-consent-toggle" style={s.row}>
         <Pressable testID="measure-consent-more" accessibilityRole="button" accessibilityState={{ expanded: open }}
-          accessibilityLabel={open ? 'Hide what saving means' : 'What saving means'} onPress={() => { haptic('selection'); setOpen(!open); }}
+          accessibilityLabel={open ? 'Hide what saving means' : 'What saving means'} onPress={() => { haptic('selection'); onOpen(!open); }}
           style={({ pressed }) => [s.words, pressed && s.pressed]}>
           <T role="bodyStrong">Save my measurements</T>
           <View style={s.more}>
-            <T role="meta" tone="action" style={s.shrink}>{open ? 'Hide what this means' : 'See what this means'}</T>
+            <T role="meta" tone="action" style={s.shrink}>{large ? (open ? 'Hide details' : 'What it means') : open ? 'Hide what this means' : 'See what this means'}</T>
             <Icon name={open ? 'chevron-down' : 'chevron-up'} size={glyph} color={t.color.action} />
           </View>
         </Pressable>
         <View style={s.control}>
           <T role="meta" tone={on ? 'ink' : 'secondary'} testID="measure-consent-toggle-state">{on ? 'On' : 'Off'}</T>
           <Switch testID="measure-consent-toggle-switch" accessibilityLabel="Save my measurements" accessibilityHint="Off until you turn it on. You can turn it off again in Settings."
-            value={on} onValueChange={(next) => { haptic('selection'); onChange(next); }}
+            value={on} onValueChange={(next) => { haptic('selection'); if (next && !seen.current) onOpen(true); onChange(next); }}
             trackColor={{ true: t.color.action, false: t.color.controlBorder }} thumbColor={t.color.surface} />
         </View>
       </View>

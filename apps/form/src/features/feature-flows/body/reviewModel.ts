@@ -242,6 +242,7 @@ export const SAMPLE_SET = {
   exercise: 'Back squat',
   set: 2,
   sets: 3,
+  load: '60 kg',
   context: 'Set 2 of 3 · 60 kg · side view',
   reps: [
     { id: 1, verdict: 'steady', headline: 'Smooth and steady', detail: 'The bar stayed over mid-foot and you reached your usual depth.', cue: null,
@@ -259,7 +260,7 @@ export const SAMPLE_SET = {
       cue: 'Think “chest tall” as you push the floor away.',
       seconds: { down: 2.9, pause: 0.8, up: 2.6 }, kneeBend: 130, ankleBend: 36, drift: 7.2 },
     { id: 5, verdict: 'look', headline: 'Stopped a little high', detail: 'This rep ended above the depth you reached on reps 1 to 4.',
-      good: 'The same calm way down on your last rep.', focus: 'depth', mark: { words: 'Sit to rep 1’s depth', at: 'hip' },
+      good: 'The same calm way down on your last rep.', focus: 'depth', mark: { words: 'Sit a bit lower', at: 'hip' },
       cue: 'Sit to the depth you found on rep 1 before you stand.',
       seconds: { down: 2.8, pause: 0.4, up: 2.2 }, kneeBend: 119, ankleBend: 34, drift: 1.6 },
   ] satisfies RepReview[],
@@ -302,7 +303,7 @@ export function setLine(reps: readonly RepReview[]): string {
   const steady = reps.filter(isSteady).map((rep) => rep.id);
   if (steady.length === reps.length) return 'Every rep was smooth. Lovely lifting.';
   const well = steady.length ? `${steady.length > 1 ? 'Reps' : 'Rep'} ${listed(steady)} ${steady.length > 1 ? 'were' : 'was'} smooth.` : `${reps.length} reps done.`;
-  return `${well} One thing to try on rep ${reps[openingIndex(reps)].id}.`;
+  return `${well} One thing to try on rep\u00a0${reps[openingIndex(reps)].id}.`;
 }
 
 /* ---------------- frames, ready to draw ---------------- */
@@ -347,6 +348,13 @@ export function frameAt(rep: RepReview, progress: number): ReviewFrame {
 export function inStep(rep: RepReview, progress: number, other: RepReview): number {
   const moment = repMoment(rep, progress);
   return clamp01(partStart(other, moment.part) + (moment.within * other.seconds[moment.part]) / repSeconds(other));
+}
+
+/** The same second of another rep, counted from the start of the way down or of the way up: what a difference in pace looks like. */
+export function sameSecond(rep: RepReview, progress: number, other: RepReview): number {
+  const from = repMoment(rep, progress).part === 'up' ? 'up' : 'down';
+  const seconds = (progress - partStart(rep, from)) * repSeconds(rep);
+  return clamp01(partStart(other, from) + seconds / repSeconds(other));
 }
 
 /** Where the hip is at each step of time through one part of a rep, from its first instant to its last. */

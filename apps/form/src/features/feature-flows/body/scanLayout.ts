@@ -1,6 +1,6 @@
 // Where the camera room puts everything, from the size of the screen alone: stepping into view, filming and the finish
 // all use the same numbers, so the figure, the floor and the sun stay exactly where they were from step to step.
-import { ANKLE } from './scanModel';
+import { ANKLE, CHEER_X } from './scanModel';
 import { scan } from './scan.tokens';
 import { REVIEW_FLOOR_Y } from './reviewModel';
 
@@ -15,12 +15,12 @@ export type RoomLayout = Readonly<{
   sun: Readonly<{ x: number; startY: number; topY: number; fromR: number; toR: number; doneX: number; doneY: number; doneR: number }>;
 }>;
 
-export function roomLayout(width: number, height: number, insets: { top: number; bottom: number }): RoomLayout {
+export function roomLayout(width: number, height: number, insets: { top: number; bottom: number }, large = false): RoomLayout {
   const tall = height - insets.top - insets.bottom >= R.shortBelow;
   const size = tall ? 'tall' : 'short';
   const feetY = height - insets.bottom - R.floorUp[size];
   const wordsTop = insets.top + R.topInset + R.topRow + R.wordsGap;
-  const k = Math.min(width / R.acrossU, (feetY - insets.top - R.wordsRoom[size]) / R.headU);
+  const k = Math.min(width / R.acrossU, (feetY - insets.top - R.wordsRoom[size] - (large ? R.wordsLarge[size] : 0)) / R.headU);
   const ox = width * R.standAt - ANKLE[0] * k;
   const oy = feetY - REVIEW_FLOOR_Y * k;
   const horizonY = feetY - R.floorBackU * k;
@@ -30,9 +30,9 @@ export function roomLayout(width: number, height: number, insets: { top: number;
     width, height, tall, k, ox, oy, feetY, horizonY, wordsTop, controlsBottom, stripHeight,
     stripTop: height - controlsBottom - R.controls.height - R.strip.gap - stripHeight,
     sun: {
-      x: width * R.sun.at, startY: horizonY - R.sun.from[size] * 0.2, topY: insets.top + R.sun.topY[size],
+      x: width * R.sun.at, startY: horizonY - 40 * k, topY: insets.top + R.sun.topY[size],
       fromR: R.sun.from[size], toR: R.sun.to[size],
-      doneX: ox + (ANKLE[0] + 4) * k, doneY: oy + 92 * k, doneR: R.sun.done[size],
+      doneX: ox + (CHEER_X + 6) * k, doneY: feetY - R.sun.doneU * k, doneR: R.sun.done[size],
     },
   };
 }

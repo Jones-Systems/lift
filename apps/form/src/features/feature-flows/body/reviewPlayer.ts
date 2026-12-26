@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { review } from './review.tokens';
-import { frameAt, inStep, mixFrames, openingProgress, partStart, repSeconds, reviewFrame, type RepReview, type ReviewFrame } from './reviewModel';
+import { frameAt, inStep, mixFrames, openingProgress, partStart, repSeconds, reviewFrame, sameSecond, type RepReview, type ReviewFrame } from './reviewModel';
 
 const TIME = review.time;
 
@@ -144,9 +144,11 @@ export function createPlayer(reps: readonly RepReview[], start: { index: number;
       if (ghostAt !== null) wake();
     },
     stop() { if (raf !== null) cancelAnimationFrame(raf); raf = null; fold = null; },
-    ghostFrame(): ReviewFrame | null {
+    /** The rep behind, at the same point of the lift, or at the same second when it is the pace that is compared. */
+    ghostFrame(bySecond: boolean): ReviewFrame | null {
       if (state.ghost === null || state.ghost === state.index) return null;
-      const target = frameAt(reps[state.ghost], inStep(rep(), state.progress, reps[state.ghost]));
+      const other = reps[state.ghost];
+      const target = frameAt(other, (bySecond ? sameSecond : inStep)(rep(), state.progress, other));
       return mixFrames(state.frame, target, state.ghostOut);
     },
   };

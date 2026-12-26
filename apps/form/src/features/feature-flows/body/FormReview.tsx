@@ -16,14 +16,14 @@ import { EmptyReview } from './ReviewEmpty';
 import { LensRow } from './ReviewLenses';
 import { Opens, RepDetail, ScopeNote, SetWaves, setWords } from './ReviewMore';
 import { RepMarks } from './ReviewReps';
-import { AngleList, LensNote, RepTitle, ReviewStage } from './ReviewStage';
+import { AngleList, GhostKey, LensNote, RepTitle, ReviewStage } from './ReviewStage';
 import { ReviewTransport } from './ReviewTransport';
 import { CoachWords } from './ReviewWords';
 
 const REPS = SAMPLE_SET.reps as readonly RepReview[];
 const OPENS_ON = openingIndex(REPS);
 const STEADIEST = steadiestRep(REPS);
-const NEXT_SET = SAMPLE_SET.set < SAMPLE_SET.sets ? SAMPLE_SET.set + 1 : null;
+
 
 export function FormReview({ empty, fresh, tabs, onFilm }: { tabs: ReactNode; empty?: boolean; fresh?: boolean; onFilm: () => void }) {
   const scroll = useRef<ScrollView>(null);
@@ -35,9 +35,11 @@ export function FormReview({ empty, fresh, tabs, onFilm }: { tabs: ReactNode; em
 }
 
 function Review({ fresh, onTop }: { fresh: boolean; onTop: (animated: boolean) => void }) {
-  const { width, gutter, large } = useFlowEnv();
+  const { width, gutter, large, compact } = useFlowEnv();
   const reduce = useReduceMotion();
   const inner = width - gutter * 2;
+  // Straight from filming, this is the set after the one that was open before.
+  const set = Math.min(SAMPLE_SET.sets, SAMPLE_SET.set + (fresh ? 1 : 0));
   const player = useReviewPlayer(REPS, { index: OPENS_ON, landed: reduce });
   const index = usePlayer(player, (state) => state.index);
   const comparing = usePlayer(player, (state) => state.ghost !== null);
@@ -68,7 +70,8 @@ function Review({ fresh, onTop }: { fresh: boolean; onTop: (animated: boolean) =
       <Gutter gap="none">
         <View style={s.heading}>
           <T role="sectionTitle" accessibilityRole="header">{SAMPLE_SET.exercise}</T>
-          <T role="meta" tone="secondary">{SAMPLE_SET.context}</T>
+          {/* On a small phone the set stays on the title's own line; the scope note below says where the view is from. */}
+          <T role="meta" tone="secondary">{`Set ${set} of ${SAMPLE_SET.sets} · ${SAMPLE_SET.load}${compact ? '' : ' · side view'}`}</T>
         </View>
         <SetLine fresh={fresh} />
         {large ? <RepTitle player={player} /> : null}
@@ -79,13 +82,14 @@ function Review({ fresh, onTop }: { fresh: boolean; onTop: (animated: boolean) =
         <LensRow rep={rep} lens={lens} onLens={setLens} />
       </View>
       <Gutter gap="tight">
-        {large ? <LensNote player={player} lens={lens} /> : null}
+        {large ? <LensNote lens={lens} /> : null}
+        {large ? <GhostKey player={player} lens={lens} /> : null}
         {large && lens === 'angles' ? <AngleList player={player} /> : null}
         <ReviewTransport player={player} width={inner} onTouch={touched} />
         <View style={s.words}>
           <RepMarks player={player} fresh={fresh} onPick={pick} />
           <CoachWords rep={rep} index={index} count={REPS.length} width={inner} steadiest={STEADIEST} comparing={comparing} onCompare={compare}
-            kept={kept === rep.id} onKeep={(keep) => setKept(keep ? rep.id : null)} nextSet={NEXT_SET} />
+            kept={kept === rep.id} keptOther={kept !== null && kept !== rep.id} onKeep={(keep) => setKept(keep ? rep.id : null)} nextSet={set < SAMPLE_SET.sets ? set + 1 : null} />
         </View>
         <Opens title={`More about rep ${rep.id}`} open={more} onToggle={() => setMore((value) => !value)} testID="review-more"><RepDetail rep={rep} /></Opens>
       </Gutter>
@@ -98,6 +102,7 @@ function Review({ fresh, onTop }: { fresh: boolean; onTop: (animated: boolean) =
               <T role="meta" tone="secondary">{setWords(REPS)}</T>
             </Gutter>
             <SetWaves reps={REPS} selected={index} seen={seen} onPick={(next) => { pick(next); onTop(!reduce); }} />
+            <Gutter gap="none"><T role="caption" tone="secondary">How low your hips went, second by second. Dashed line: your knee height.</T></Gutter>
           </>
         )}
       </WhenSeen>

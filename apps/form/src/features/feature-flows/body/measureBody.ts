@@ -15,20 +15,23 @@ export const routeIndex = (kind: MeasureKind) => ROUTE.indexOf(kind);
 const FEET: readonly [number, number] = [0, 92];
 const pose = (angles: Parameters<typeof poseFrom>[0]) => solveRig(clampAngles(poseFrom(angles)), 'nearAnkle', FEET);
 
+/** The far leg a little behind, both feet flat on the floor (an ankle takes up what the hip and knee have turned). */
+const STANCE = { hipFar: -5, kneeFar: 3, ankleFar: 8 } as const;
+
 /** One standing pose per part: the arms lift out of the tape's way. */
 export const PART_POSE: Record<MeasureKind, readonly number[]> = {
-  waist: pose({ neck: 13, shoulderNear: 40, elbowNear: 74, shoulderFar: 30, elbowFar: 86, hipFar: -5, kneeFar: 3 }),
-  hips: pose({ neck: 17, shoulderNear: 34, elbowNear: 44, shoulderFar: 26, elbowFar: 52, hipFar: -3, kneeFar: 2 }),
-  chest: pose({ neck: 6, shoulderNear: 92, elbowNear: 62, shoulderFar: 82, elbowFar: 74, hipFar: -5, kneeFar: 3 }),
-  thigh: pose({ neck: 22, shoulderNear: -16, elbowNear: 20, shoulderFar: 14, elbowFar: 24, hipNear: 15, kneeNear: 12, hipFar: -7, kneeFar: 3 }),
-  upper_arm: pose({ neck: 14, shoulderNear: 46, elbowNear: 12, shoulderFar: -8, elbowFar: 8, hipFar: -5, kneeFar: 3 }),
+  waist: pose({ ...STANCE, neck: 13, shoulderNear: 40, elbowNear: 74, shoulderFar: 30, elbowFar: 86 }),
+  hips: pose({ ...STANCE, hipFar: -3, kneeFar: 2, ankleFar: 5, neck: 17, shoulderNear: 34, elbowNear: 44, shoulderFar: 26, elbowFar: 52 }),
+  chest: pose({ ...STANCE, neck: 6, shoulderNear: 68, elbowNear: 92, shoulderFar: 58, elbowFar: 100 }),
+  thigh: pose({ hipNear: 10, kneeNear: 6, ankleNear: -4, hipFar: -8, kneeFar: 4, ankleFar: 12, neck: 22, shoulderNear: -26, elbowNear: 14, shoulderFar: -6, elbowFar: 16 }),
+  upper_arm: pose({ ...STANCE, neck: 14, shoulderNear: 33, elbowNear: 9, shoulderFar: -8, elbowFar: 8 }),
 };
 
 /** The card each part belongs to, the point on it (relative to its pivot) and half the body's width there. */
 const PLACE: Record<MeasureKind, { part: number; at: readonly [number, number]; half: number }> = {
   waist: { part: 1, at: [0, -9], half: 12.4 },
   hips: { part: 0, at: [-0.4, 3], half: 13.4 },
-  chest: { part: 1, at: [0.2, -36], half: 13.6 },
+  chest: { part: 1, at: [0.2, -31], half: 13.4 },
   thigh: { part: 9, at: [0, 15], half: 9.4 },
   upper_arm: { part: 3, at: [0.2, 18], half: 6.3 },
 };
@@ -88,23 +91,38 @@ export function bandShape(half: number): BandShape {
   return { front: ring(1), back: ring(-1), ticks, shine: `M ${n(-half)} ${n(-h)} ${arc(-h, 1, false)}` };
 }
 
+/** A line of stitches across a part, following the same dip as the tape. */
+export function stitchPath(half: number): string {
+  const dip = half * S.bandTilt;
+  return `M ${n(-half)} ${n(-dip / 2)} Q 0 ${n(dip * 1.5)} ${n(half)} ${n(-dip / 2)}`;
+}
+
 /* ---------------- the loose end ---------------- */
 
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
 
+export type TapeEnd = Readonly<{ at: Pt; way: Pt; width: number }>;
+export type TailShape = Readonly<{
+  fill: string;
+  /** Its two long edges, open at both ends so that the joins do not show. */
+  edges: string;
+  /** The line its ticks are drawn along, just inside the ticked edge. */
+  ticks: string;
+}>;
+
 /**
- * The tape's loose end: it leaves the back of the body, swings out and comes round to be the big tape in front. It
- * widens as it nears you. `from` and `to` are its ends with the direction it travels in (unit vectors).
+ * The tape's loose end: it leaves the back of the body, swings out towards the edge of the screen and comes round to be
+ * the big tape in front, widening as it nears you. Each end has a middle, the way the tape runs there, and its width.
  */
-export function tailShape(from: { at: Pt; way: Pt; width: number }, to: { at: Pt; way: Pt; width: number }): { edge: string; ticks: string } {
-  const reach = Math.hypot(to.at[0] - from.at[0], to.at[1] - from.at[1]);
-  const c1: Pt = [from.at[0] + from.way[0] * reach * 0.5, from.at[1] + from.way[1] * reach * 0.5];
-  const c2: Pt = [to.at[0] - to.way[0] * reach * 0.62, to.at[1] - to.way[1] * reach * 0.62];
-  const left: Pt[] = [];
-  const right: Pt[] = [];
-  let ticks = '';
-  let run = 0;
-  let last: Pt | null = null;
+export function tailShape(from: TapeEnd, to: TapeEnd): TailShape {
+  // How far each end keeps going its own way before it turns: enough to swing out close to the screen's edge.
+  const out = Math.max(S.tailPull * 2, from.at[0] - S.tailPull);
+  const back = Math.max(S.tailPull * 2, to.at[0] + S.tailPull);
+  const c1: Pt = [from.at[0] + from.way[0] * out, from.at[1] + from.way[1] * out];
+  const c2: Pt = [to.at[0] - to.way[0] * back, to.at[1] - to.way[1] * back];
+  const inner: Pt[] = [];
+  const outer: Pt[] = [];
+  const ticks: Pt[] = [];
   for (let i = 0; i <= S.tailSamples; i += 1) {
     const u = i / S.tailSamples;
     const v = 1 - u;
@@ -114,18 +132,13 @@ export function tailShape(from: { at: Pt; way: Pt; width: number }, to: { at: Pt
     const dy = 3 * v * v * (c1[1] - from.at[1]) + 6 * v * u * (c2[1] - c1[1]) + 3 * u * u * (to.at[1] - c2[1]);
     const len = Math.hypot(dx, dy) || 1;
     const w = lerp(from.width, to.width, u * u * (3 - 2 * u)) / 2;
-    // `inner` is the ticked edge: it becomes the big tape's top edge.
     const nx = dy / len;
     const ny = -dx / len;
-    left.push([x + nx * w, y + ny * w]);
-    right.push([x - nx * w, y - ny * w]);
-    if (last) run += Math.hypot(x - last[0], y - last[1]);
-    last = [x, y];
-    if (run > S.tailTick * (0.6 + u) && u < 0.97) {
-      run = 0;
-      ticks += `M ${n(x + nx * w)} ${n(y + ny * w)} L ${n(x + nx * w * 0.25)} ${n(y + ny * w * 0.25)} `;
-    }
+    inner.push([x + nx * w, y + ny * w]);
+    outer.push([x - nx * w, y - ny * w]);
+    const inset = w - S.tailInset - S.tailTick / 2;
+    ticks.push([x + nx * inset, y + ny * inset]);
   }
   const trace = (points: readonly Pt[]) => points.map(([x, y]) => `${n(x)} ${n(y)}`).join(' L ');
-  return { edge: `M ${trace(left)} L ${trace([...right].reverse())} Z`, ticks };
+  return { fill: `M ${trace(inner)} L ${trace([...outer].reverse())} Z`, edges: `M ${trace(inner)} M ${trace(outer)}`, ticks: `M ${trace(ticks)}` };
 }

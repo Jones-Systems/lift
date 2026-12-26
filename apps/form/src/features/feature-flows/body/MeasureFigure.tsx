@@ -1,13 +1,14 @@
 // The paper figure with the tape round the part you chose. Choosing another part sends the tape along the body: it
 // opens, passes the parts in between, and is drawn snug again at the new place while the arms fold out of its way.
 // The figure is a flat side view. Tapping it picks the nearest part; the row of parts above does the same with labels.
-import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
-import Svg, { Circle, Defs, Ellipse, G, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Reanimated, { useAnimatedProps, type SharedValue } from 'react-native-reanimated';
+import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
 import { RIG_PARTS, type PaperTone } from '../../shared/figure/rig';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { t } from '../tokens';
-import { bandAlong, bandAt, bandShape, looseness, PART_POSE, routeIndex, tailShape, type Band } from './measureBody';
+import { bandAlong, bandAt, bandShape, looseness, PART_POSE, routeIndex, stitchPath, tailShape, type TapeEnd } from './measureBody';
 import { MEASURE_KINDS, type MeasureKind } from './measureModel';
 import { measure } from './measure.tokens';
 import type { Pt } from './motion';
@@ -15,7 +16,7 @@ import { mixSolved } from './PaperLifter';
 
 const S = measure.scene;
 const C = measure.color;
-const TONE: Record<PaperTone, string> = { skin: t.color.art.skin, shirt: t.color.art.shirt, trousers: t.color.art.trousers, shoe: t.color.art.shoe };
+const TONE: Record<PaperTone, string> = { skin: t.color.art.skin, shirt: measure.color.shirt, trousers: t.color.art.trousers, shoe: t.color.art.shoe };
 const CUT_EDGE = 1.6;
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
 const n = (value: number) => Math.round(value * 100) / 100;
@@ -37,6 +38,8 @@ function Cards({ of, solved }: { of: readonly number[]; solved: readonly number[
     );
   });
 }
+
+const STITCH = { fill: 'none', stroke: C.stitch, strokeWidth: S.stitch, strokeDasharray: S.stitchDash, strokeLinecap: 'round', opacity: S.stitchOpacity } as const;
 
 type Frame = { pose: readonly number[]; along: number; loose: number };
 const settle = (u: number) => 1 - (1 - u) ** 3;
@@ -69,20 +72,26 @@ function useTravel(kind: MeasureKind): Frame {
   return reduce ? rest : frame;
 }
 
-export type TailTarget = Readonly<{ at: Pt; way: Pt; width: number }>;
+const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 
-export const MeasureFigure = memo(function MeasureFigure({ kind, width, height, centreX, top, figureHeight, tail, onPick, testID }: {
+/** The ticks on the loose end run with the big tape, so that the two are plainly one piece. */
+function TailTicks({ d, at }: { d: string; at: SharedValue<number> }) {
+  const step = measure.tape.step;
+  const slide = useAnimatedProps(() => ({ strokeDashoffset: at.value * step }));
+  return <AnimatedPath d={d} fill="none" stroke={C.tapeInk} strokeWidth={S.tailTick} strokeDasharray={[S.tailTickWidth, step - S.tailTickWidth]} animatedProps={slide} />;
+}
+
+export const MeasureFigure = memo(function MeasureFigure({ kind, width, height, centreX, top, figureHeight, tail, at, onPick, testID }: {
   kind: MeasureKind; width: number; height: number;
   /** Where the figure stands: its middle across, the top of its head and its full height, in points. */
   centreX: number; top: number; figureHeight: number;
   /** Where the loose end becomes the big tape. Left out on a screen without one. */
-  tail?: TailTarget; onPick?: (kind: MeasureKind) => void; testID?: string;
+  tail?: TapeEnd; at?: SharedValue<number>; onPick?: (kind: MeasureKind) => void; testID?: string;
 }) {
-  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const { pose, along, loose } = useTravel(kind);
   const scale = figureHeight / S.figureU;
   const originY = top + S.headU * scale;
-  const band: Band = along % 1 === 0 ? bandAlong(along, pose) : bandAlong(along, pose);
+  const band = bandAlong(along, pose);
   const half = band.half * (1 + S.loosen * loose);
   const shape = useMemo(() => bandShape(half), [half]);
   const onArm = along < 0.5;
@@ -90,7 +99,7 @@ export const MeasureFigure = memo(function MeasureFigure({ kind, width, height, 
   const place = `translate(${n(band.x)} ${n(band.y - half * S.bandTilt * 0.5)}) rotate(${n(band.turn)})`;
   const radians = (band.turn * Math.PI) / 180;
 
-  let ribbon: { edge: string; ticks: string } | null = null;
+  let ribbon: ReturnType<typeof tailShape> | null = null;
   if (tail) {
     // The loose end starts at the back of the band, going the way the tape is already going.
     const way: Pt = [-Math.cos(radians), -Math.sin(radians)];
@@ -100,6 +109,14 @@ export const MeasureFigure = memo(function MeasureFigure({ kind, width, height, 
     ];
     ribbon = tailShape({ at: start, way, width: S.bandU * scale }, tail);
   }
+
+  // Every other part shows a line of stitches where the tape can go.
+  const others = MEASURE_KINDS.filter((item) => item.value !== kind).map((item) => {
+    const spot = bandAt(item.value, pose);
+    return { kind: item.value, place: `translate(${n(spot.x)} ${n(spot.y)}) rotate(${n(spot.turn)})`, d: stitchPath(spot.half - S.bandClearU * 2) };
+  });
+  const stitches = others.filter((item) => item.kind !== 'upper_arm');
+  const armStitch = others.find((item) => item.kind === 'upper_arm');
 
   const back = <G transform={place}><Path d={shape.back} fill={C.tapeBack} opacity={S.backOpacity} /></G>;
   const front = (
@@ -120,18 +137,13 @@ export const MeasureFigure = memo(function MeasureFigure({ kind, width, height, 
       const away = Math.hypot(at.x - x, at.y - y);
       if (away < near) { near = away; best = item.value; }
     }
-    if (best) onPick?.(best);
+    if (best && near * scale <= S.tapReach) onPick?.(best);
   };
 
   return (
     <View testID={testID} style={[s.scene, { width, height }]} {...hidden}>
       <Svg width={width} height={height}>
-        <Defs>
-          <RadialGradient id={`${id}-dawn`} cx="0.5" cy="0.5" rx="0.5" ry="0.5" fx="0.5" fy="0.5">
-            {measure.gradient.dawn.map(([offset, color, opacity]) => <Stop key={offset} offset={offset} stopColor={color} stopOpacity={opacity} />)}
-          </RadialGradient>
-        </Defs>
-        <Rect x={centreX - figureHeight * 0.62} y={top - figureHeight * 0.1} width={figureHeight * 1.24} height={figureHeight * 1.16} fill={`url(#${id}-dawn)`} />
+        <Circle cx={centreX} cy={top + figureHeight * 0.46} r={figureHeight * S.discR} fill={C.wash} opacity={S.discOpacity} />
         <Ellipse cx={centreX + 6 * scale} cy={top + figureHeight - S.poolRy * 0.2} rx={figureHeight * S.poolRx} ry={S.poolRy} fill={C.pool} />
         <G transform={`translate(${n(centreX)} ${n(originY)}) scale(${n(scale * 1000) / 1000})`}>
           <Cards of={BEHIND} solved={pose} />
@@ -139,22 +151,18 @@ export const MeasureFigure = memo(function MeasureFigure({ kind, width, height, 
           <Cards of={TRUNK} solved={pose} />
           {onLeg ? back : null}
           <Cards of={LEG} solved={pose} />
+          {onPick ? stitches.map((item) => <Path key={item.kind} transform={item.place} d={item.d} {...STITCH} />) : null}
           {onArm ? <>{back}<Cards of={ARM} solved={pose} />{front}</> : <>{front}<Cards of={ARM} solved={pose} /></>}
+          {onPick && armStitch ? <Path transform={armStitch.place} d={armStitch.d} {...STITCH} /> : null}
         </G>
         {ribbon ? (
           <>
-            <Path d={ribbon.edge} fill={C.tape} stroke={C.cutEdge} strokeWidth={S.bandEdge * 1.5} strokeLinejoin="round" />
-            <Path d={ribbon.ticks} stroke={C.tapeInk} strokeWidth={S.tailTickWidth} strokeLinecap="round" fill="none" />
+            <Path d={ribbon.fill} fill={C.tape} />
+            <Path d={ribbon.edges} fill="none" stroke={C.cutEdge} strokeWidth={measure.tape.edgeWidth} strokeLinejoin="round" />
           </>
         ) : null}
-        {onPick ? MEASURE_KINDS.filter((item) => item.value !== kind).map((item) => {
-          const at = bandAt(item.value, pose);
-          return (
-            <Circle key={item.value} cx={centreX + at.x * scale} cy={originY + at.y * scale} r={S.spot} fill={C.spot} opacity={S.spotOpacity}
-              stroke={C.spotEdge} strokeWidth={S.spotEdge} />
-          );
-        }) : null}
       </Svg>
+      {ribbon && at ? <View style={s.over}><Svg width={width} height={height}><TailTicks d={ribbon.ticks} at={at} /></Svg></View> : null}
       {onPick ? (
         <View testID={testID ? `${testID}-touch` : undefined} onStartShouldSetResponder={() => true} onResponderRelease={pick}
           style={[s.touch, { width: centreX * 2, height: top + figureHeight }]} />
@@ -165,5 +173,6 @@ export const MeasureFigure = memo(function MeasureFigure({ kind, width, height, 
 
 const s = StyleSheet.create({
   scene: { overflow: 'visible' },
+  over: { position: 'absolute', left: 0, top: 0 },
   touch: { position: 'absolute', left: 0, top: 0, cursor: 'pointer' },
 });

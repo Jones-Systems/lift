@@ -1,30 +1,30 @@
 // What the coach says about the rep on the stage. It hangs from that rep's own mark like a leaf from a stem: what the
-// rep was, what went well in it, and at most one thing to try. "Keep for set 3" tucks the cue into a slip that will be
-// there next set; it is a note to yourself, and the plan stays exactly as it was.
+// rep was, what went well in it, and at most one thing to try. "Keep for set 3" puts the cue on a slip of paper that
+// will be there next set; it is a note to yourself, and the plan stays exactly as it was.
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
-import { Icon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { T, useFlowEnv } from '../kit';
+import { T } from '../kit';
 import { t } from '../tokens';
-import { Land } from './motion';
 import { review } from './review.tokens';
 import type { RepReview } from './reviewModel';
 
 const R = review.words;
 const M = review.reps;
 
-export function CoachWords({ rep, index, count, width, steadiest, comparing, onCompare, kept, onKeep, nextSet }: {
+export function CoachWords({ rep, index, count, width, steadiest, comparing, onCompare, kept, keptOther, onKeep, nextSet }: {
   rep: RepReview; index: number; count: number; width: number; steadiest: RepReview | null; comparing: boolean; onCompare: () => void;
-  kept: boolean; onKeep: (keep: boolean) => void;
-  /** The number of the set that comes next, or null after the last one. */
+  /** This rep's cue is the one being kept, or another rep's is. One at a time: one thing to try is plenty. */
+  kept: boolean; keptOther: boolean; onKeep: (keep: boolean) => void;
+  /** The number of the set that comes next, or null after the last one: the cue then waits for next time. */
   nextSet: number | null;
 }) {
   const steady = rep.verdict === 'steady';
   const fill = steady ? review.color.sunSoft : review.color.leaf;
+  const next = nextSet ? `set ${nextSet}` : 'next time';
   const canCompare = steadiest !== null && steadiest.id !== rep.id;
   return (
     <View>
@@ -34,7 +34,10 @@ export function CoachWords({ rep, index, count, width, steadiest, comparing, onC
         <T role="meta" tone="secondary">{rep.good}</T>
         {rep.cue ? (
           <View style={s.cue} testID="review-cue">
-            <T role="caption" tone="action">Try next set</T>
+            {kept ? <Slip key={rep.id} /> : null}
+            <T role="caption" tone="action" testID={kept ? 'review-kept' : undefined}>
+              {kept ? `Here ${nextSet ? `when set ${nextSet} starts` : 'next time you squat'}. Your plan stays the same.` : nextSet ? 'Try next set' : 'Try next time'}
+            </T>
             <T role="bodyStrong">{rep.cue}</T>
           </View>
         ) : null}
@@ -42,11 +45,11 @@ export function CoachWords({ rep, index, count, width, steadiest, comparing, onC
           {canCompare ? (
             <WordButton testID="review-compare" label={`Beside rep ${steadiest.id}`} spoken={`See it beside rep ${steadiest.id}`} on={comparing} onPress={onCompare} toggle />
           ) : null}
-          {rep.cue && nextSet !== null && !kept ? (
-            <WordButton testID="review-keep" label={`Keep for set ${nextSet}`} onPress={() => onKeep(true)} />
+          {rep.cue ? (kept
+            ? <WordButton testID="review-keep-undo" label="Undo" spoken={`Don’t keep this for ${next}`} onPress={() => onKeep(false)} />
+            : <WordButton testID="review-keep" label={keptOther ? 'Keep this one instead' : `Keep for ${next}`} onPress={() => onKeep(true)} />
           ) : null}
         </View>
-        {rep.mark && nextSet !== null && kept ? <KeptSlip words={rep.mark.words} nextSet={nextSet} onUndo={() => onKeep(false)} /> : null}
       </View>
     </View>
   );
@@ -81,33 +84,18 @@ function WordButton({ label, spoken, onPress, on, toggle, testID }: { label: str
   );
 }
 
-/** The cue on its own slip of paper, tucked in at a slight angle. It drops in from where the cue was read. */
-function KeptSlip({ words, nextSet, onUndo }: { words: string; nextSet: number; onUndo: () => void }) {
+/** The slip of paper a kept cue is written on. It lands under the words that were read, so the cue itself is what is kept. */
+function Slip() {
   const reduce = useReduceMotion();
-  const { large } = useFlowEnv();
-  const drop = useSharedValue(reduce ? 1 : 0);
+  const land = useSharedValue(reduce ? 1 : 0);
   useEffect(() => {
-    drop.value = reduce ? 1 : withSpring(1, review.reps.settle);
-    return () => cancelAnimation(drop);
-  }, [reduce, drop]);
+    land.value = reduce ? 1 : withSpring(1, review.reps.settle);
+    return () => cancelAnimation(land);
+  }, [reduce, land]);
   const motion = useAnimatedStyle(() => ({
-    transform: [{ translateY: R.slipFrom * (1 - drop.value) }, { rotate: `${R.slipTilt * (3 - 2 * drop.value)}deg` }],
+    transform: [{ scale: R.slip.from + (1 - R.slip.from) * land.value }, { rotate: `${R.slip.tilt * land.value}deg` }],
   }));
-  return (
-    <View style={[s.kept, large && s.keptStacked]} testID="review-kept" accessibilityLiveRegion="polite">
-      <Reanimated.View style={[s.slip, motion]}>
-        <Land style={s.slipCheck}><Icon name="check" size="inline" color={review.color.thread} /></Land>
-        <T role="bodyStrong" style={s.buttonLabel}>{words}</T>
-      </Reanimated.View>
-      <View style={s.keptText}>
-        <T role="caption" tone="secondary">{`Here when set ${nextSet} starts. Your plan stays the same.`}</T>
-      </View>
-      <Pressable testID="review-keep-undo" accessibilityRole="button" accessibilityLabel={`Undo. Don’t keep “${words}” for set ${nextSet}`} onPress={() => { haptic('selection'); onUndo(); }}
-        style={({ pressed }) => [s.undo, pressed && s.buttonPressed]}>
-        <T role="bodyStrong" tone="action">Undo</T>
-      </Pressable>
-    </View>
-  );
+  return <Reanimated.View style={[s.slip, motion]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
 }
 
 const s = StyleSheet.create({
@@ -126,13 +114,8 @@ const s = StyleSheet.create({
   buttonPressed: { backgroundColor: review.color.leafPressed },
   buttonLabel: { flexShrink: 1 },
   buttonText: { fontFamily: review.font.strong },
-  kept: { flexDirection: 'row', alignItems: 'center', gap: R.actionGap },
-  keptStacked: { flexDirection: 'column', alignItems: 'flex-start' },
-  keptText: { flex: 1, minWidth: 0 },
   slip: {
-    flexDirection: 'row', alignItems: 'center', gap: R.gap, paddingHorizontal: R.slipPadX, paddingVertical: R.slipPadY, borderRadius: R.slipRadius,
+    position: 'absolute', top: R.slip.y, bottom: R.slip.y, left: R.slip.x, right: R.slip.x, borderRadius: R.slip.radius, borderCurve: 'continuous',
     backgroundColor: review.color.sunGlow, boxShadow: review.shadow.chip,
   },
-  slipCheck: { flexShrink: 0 },
-  undo: { minHeight: R.action, justifyContent: 'center', paddingHorizontal: R.slipPadX, borderRadius: R.action / 2 },
 });

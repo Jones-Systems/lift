@@ -14,14 +14,14 @@ import {
 import type { RoomLayout } from './scanLayout';
 import { partStart } from './reviewModel';
 import { ScanHelp, type HelpView } from './ScanHelp';
-import { Bump, LifterLayer, Plate, Room, Sun } from './ScanStage';
+import { BarEnd, Bump, LifterLayer, Plate, Room, Sun } from './ScanStage';
 import { Pill, SampleNote, TopRow, useClock, useStepName, Words } from './ScanParts';
 import { scan } from './scan.tokens';
 
 export function ScanLive({ layout, lastPose, onDone, onClose, onGuide }: {
   layout: RoomLayout; lastPose: RefObject<LiftFrame | null>; onDone: (reps: number) => void; onClose: () => void; onGuide: () => void;
 }) {
-  const { gutter, large } = useFlowEnv();
+  const { gutter, compact, large } = useFlowEnv();
   const [done, setDone] = useState(0);
   const [seconds, setSeconds] = useState(0);
   const [help, setHelp] = useState<HelpView | null>(null);
@@ -59,19 +59,18 @@ export function ScanLive({ layout, lastPose, onDone, onClose, onGuide }: {
           <View style={styles.fill}>
             <View style={styles.timer} accessible accessibilityLabel={`Filming, ${seconds} seconds`} testID="scan-timer">
               <View style={[styles.timerDot, help ? styles.timerDotPaused : null]} />
-              <T fixed role="bodyStrong" style={styles.tabular}>{`${help ? 'Paused' : 'Filming'} ${clock(seconds * 1000)}`}</T>
+              <Words size={scan.control.timer.size} line={scan.control.timer.line} cap={compact ? 1 : scan.control.timer.cap} role="bodyStrong" style={styles.tabular}>{`${help ? 'Paused' : 'Filming'} ${clock(seconds * 1000)}`}</Words>
             </View>
           </View>
-          {layout.width >= scan.control.sampleFrom ? <SampleNote /> : null}
+          <SampleNote />
         </TopRow>
       </View>
       <View style={[styles.words, { top: layout.wordsTop, paddingHorizontal: gutter }]}>
         <Words size={head.size} line={head.line} role="sectionTitle" accessibilityRole="header" testID="scan-cue">{FILM.cue}</Words>
-        <Words size={check.size} line={check.line} role="body" tone="secondary" accessibilityLiveRegion="polite" testID="scan-words" style={tall ? null : styles.clearOfSun}>
+        <Words size={check.size} line={check.line} role="body" tone="secondary" accessibilityLiveRegion="polite" testID="scan-words" >
           {done > 0 ? REP_WORDS[done - 1] : `${FILM.exercise}, set ${FILM.set}`}
         </Words>
       </View>
-      {layout.width < scan.control.sampleFrom ? <View style={[styles.sampleLow, { bottom: layout.height - layout.stripTop + scan.gap.tight, right: gutter }]}><SampleNote /></View> : null}
 
       <View style={[styles.controls, { bottom: layout.controlsBottom, paddingHorizontal: gutter }]}>
         <Pill kind="quiet" label="Pause" icon={large ? undefined : 'pause'} onPress={() => setHelp('menu')} testID="scan-pause" style={styles.pause} />
@@ -121,13 +120,12 @@ function LiveScene({ layout, gutter, running, done, onRep, onSecond, lastPose }:
   return (
     <>
       <LifterLayer layout={layout} solved={frame.solved} label={`The paper figure squats with the bar at its real speed. ${moment.done} of ${REPS.length} reps done.`}
+        behind={<Plate at={frame.bar} />}
         front={(
           <>
-            {moment.rep > 0 ? <Path d={cachedRep(moment.rep - 1).trace.at(-1)} fill="none" stroke={scan.color.threadQuiet} strokeWidth={scan.line.guide} strokeLinecap="round" strokeDasharray="1 4" /> : null}
-            <Plate at={frame.bar} />
             {moment.progress > 0 ? <Path d={frame.trace} fill="none" stroke={scan.color.cut} strokeWidth={scan.line.thread + 2.4} strokeLinecap="round" strokeLinejoin="round" /> : null}
             {moment.progress > 0 ? <Path d={frame.trace} fill="none" stroke={scan.color.thread} strokeWidth={scan.line.thread} strokeLinecap="round" strokeLinejoin="round" /> : null}
-            <Circle cx={frame.bar[0]} cy={frame.bar[1]} r={3.6} fill={scan.color.thread} stroke={scan.color.cut} strokeWidth={scan.line.cut} />
+            <BarEnd at={frame.bar} />
           </>
         )} />
       <View style={[styles.strip, { top: layout.stripTop, height: layout.stripHeight, left: gutter, right: gutter }]} testID="scan-strip"
@@ -202,7 +200,6 @@ const styles = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
   top: { position: 'absolute', left: 0, right: 0 },
   words: { position: 'absolute', left: 0, right: 0, gap: scan.gap.hair, pointerEvents: 'none' },
-  clearOfSun: { marginTop: 0 },
   count: { textAlign: 'center' },
   tabular: { fontVariant: ['tabular-nums'] },
   timer: {
@@ -211,9 +208,8 @@ const styles = StyleSheet.create({
   },
   timerDot: { width: scan.control.timerDot, height: scan.control.timerDot, borderRadius: scan.control.radius, backgroundColor: scan.color.danger },
   timerDotPaused: { backgroundColor: scan.color.control },
-  sampleLow: { position: 'absolute' },
   strip: { position: 'absolute', flexDirection: 'row' },
-  bowlNumber: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  bowlNumber: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', paddingBottom: scan.strip.numberLift },
   pen: { position: 'absolute', top: 0, pointerEvents: 'none' },
   controls: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', gap: scan.room.controls.gap },
   pause: { flexShrink: 0 },

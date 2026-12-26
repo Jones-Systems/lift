@@ -61,7 +61,7 @@ const s = StyleSheet.create({
   row: { paddingVertical: R.shadowRoom },
   group: { flexDirection: 'row', gap: R.gap },
   chip: {
-    minHeight: R.minHeight, maxWidth: R.maxWidth, justifyContent: 'center', paddingHorizontal: R.padX, paddingVertical: R.padY, borderRadius: R.radius,
+    minHeight: R.minHeight, justifyContent: 'center', paddingHorizontal: R.padX, paddingVertical: R.padY, borderRadius: R.radius,
     backgroundColor: review.color.paper, boxShadow: review.shadow.chip,
   },
   chipOn: { backgroundColor: review.color.thread, boxShadow: review.shadow.disc },

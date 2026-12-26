@@ -16,11 +16,11 @@ export const kindLabel = (kind: MeasureKind) => MEASURE_KINDS.find((item) => ite
 
 /** Where the tape goes for each part, in one plain line, and how to hold it there. */
 export const PART_GUIDE: Record<MeasureKind, { place: string; hold: string }> = {
-  waist: { place: 'Level with your belly button', hold: 'Snug, not tight.' },
-  hips: { place: 'Around the widest part', hold: 'Feet together, tape level.' },
-  chest: { place: 'High up, under your arms', hold: 'Tape level, breathing easy.' },
-  thigh: { place: 'Around the widest part', hold: 'Stand on both feet.' },
-  upper_arm: { place: 'Halfway, shoulder to elbow', hold: 'Let your arm relax.' },
+  waist: { place: 'At your belly button', hold: 'Level and snug, not tight.' },
+  hips: { place: 'At the widest part', hold: 'Feet together, tape level.' },
+  chest: { place: 'Up under your arms', hold: 'Level, breathing easily.' },
+  thigh: { place: 'At the widest part', hold: 'Weight on both feet.' },
+  upper_arm: { place: 'Halfway to your elbow', hold: 'Let your arm relax.' },
 };
 
 export const UNITS: readonly { value: LengthUnit; label: string; name: string }[] = [

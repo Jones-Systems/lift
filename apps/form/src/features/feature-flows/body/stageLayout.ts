@@ -29,8 +29,6 @@ export type StageOptions = Readonly<{
   lens?: Lens;
   /** Reading size in points, when a larger stage can carry a larger one. */
   textPt?: number;
-  /** Stage areas the screen has put its own words over. */
-  keepClear?: readonly Box[];
 }>;
 
 /** One reading on the stage: its words, its pill, and the text size (stage units) that the pill was cut for. */
@@ -108,7 +106,7 @@ export function jointArc(joint: Point, a: Point, b: Point): { d: string; outward
  * (its viewBox width over its measured width); 1 stands in until the stage has been measured.
  */
 export function stageOverlays(rep: RepReview, frame: ReviewFrame, progress: number, unitsPerPt: number, options: StageOptions = {}): StageOverlays {
-  const { view = WHOLE_BOX, lens, textPt = S.calloutPt, keepClear = [] } = options;
+  const { view = WHOLE_BOX, lens, textPt = S.calloutPt } = options;
   const [left, top, right, bottom] = [view.x, view.y, view.x + view.width, view.y + view.height];
   const calloutSize = textPt * unitsPerPt;
   const hudSize = S.hudPt * unitsPerPt;
@@ -140,7 +138,7 @@ export function stageOverlays(rep: RepReview, frame: ReviewFrame, progress: numb
   // The bar's plate is an obstacle too: no reading covers the weight it is measuring.
   const [barX, barY] = shift(frame.bar);
   const plate: Box = { x: barX - S.plateRadius, y: barY - S.plateRadius, w: S.plateRadius * 2, h: S.plateRadius * 2 };
-  const placed: Box[] = lens ? [...keepClear, plate] : [phase.box, depth.box, plate, ...keepClear];
+  const placed: Box[] = lens ? [plate] : [phase.box, depth.box, plate];
   const below = lens ? inset : inset + hudHeight + gap;
 
   /** A callout beside `joint`, a fixed gap clear of its arc, nudged off whatever is already placed. */
@@ -183,7 +181,8 @@ export function stageOverlays(rep: RepReview, frame: ReviewFrame, progress: numb
     const centred: Box = { ...box, x: (lineX + barX) / 2 - box.w / 2, y: y - S.dimTick - box.h };
     const fits = (candidate: Box) => candidate.x >= left + inset && candidate.x + candidate.w <= right - inset && candidate.y >= top + inset
       && placed.every((other) => !overlaps(candidate, other, gap / 2));
-    const spot = [beside(ahead), beside(-ahead), centred].find(fits) ?? fit(centred);
+    // With the stage to itself it always stays on the bar's side, so it never jumps while a rep plays.
+    const spot = lens ? fit(beside(ahead)) : [beside(ahead), beside(-ahead), centred].find(fits) ?? fit(centred);
     placed.push(spot);
     drift = { x1: lineX, x2: barX, y, witness: { x: barX, y1: barY - S.plateRadius, y2: y }, pill: { text, size: calloutSize, box: spot } };
   }
@@ -205,12 +204,12 @@ export type JointTag = Readonly<{ key: 'knee' | 'hip' | 'back' | 'bar'; side: 'l
  * The four live readings of the angles lens, each beside the part of the body it measures. The figure faces right, so
  * the hip and the back read on the left and the knee and the bar on the right; two tags on one side keep `spacePt` apart.
  */
-export function jointTags(frame: ReviewFrame, view: StageView, unitsPerPt: number, spacePt: number): JointTag[] {
+export function jointTags(frame: ReviewFrame, view: StageView, unitsPerPt: number, spacePt: number, plateRadius: number = S.plateRadius): JointTag[] {
   const pt = ([x, y]: Point): Point => [(x + S.rigShift - view.x) / unitsPerPt, (y - view.y) / unitsPerPt];
   const [kneeX, kneeY] = pt([frame.knee[0] + S.arcRadius, frame.knee[1]]);
   const [hipX, hipY] = pt([frame.hip[0] - S.arcRadius, frame.hip[1]]);
   const [backX, backY] = pt([(frame.shoulder[0] * 2 + frame.hip[0]) / 3 - S.arcRadius, (frame.shoulder[1] * 2 + frame.hip[1]) / 3]);
-  const [barX, barY] = pt([frame.bar[0] + S.plateRadius, frame.bar[1]]);
+  const [barX, barY] = pt([frame.bar[0] + plateRadius, frame.bar[1]]);
   return [
     { key: 'knee', side: 'right', x: kneeX, y: Math.max(kneeY, barY + spacePt) },
     { key: 'hip', side: 'left', x: hipX, y: hipY },

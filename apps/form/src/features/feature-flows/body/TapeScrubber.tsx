@@ -5,7 +5,7 @@
 // Only the tape's own turn is animated: ticks are drawn once per whole number and carried round, so sliding stays light.
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { PanResponder, StyleSheet, View, type ViewStyle } from 'react-native';
-import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, useAnimatedStyle, withSpring, type SharedValue } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
@@ -35,22 +35,26 @@ export function tapeShape(width: number, compact: boolean) {
   const height = Math.ceil(top + thickness);
   const middle = top - P.radius;
   const mid = P.radius + thickness / 2;
-  const reach = width / 2 + thickness * 0.3;
-  const angle = Math.asin(reach / mid);
+  // The part that slides stops where the tape bends up into its loose end.
+  const join = compact ? P.joinCompact : P.join;
+  const angle = Math.asin((width / 2 - join) / mid);
   return {
     thickness, rise, height,
     /** The tick edge under the needle. */
     top,
     /** Centre of the circle the tape hangs on. */
     centre: [width / 2, middle] as Pt,
-    /** Just off the left of the screen: the middle of the tape, and the way it runs from there. */
+    /** The angle of that bend, how far it cuts in from the left, and the tape's middle and direction there. */
+    angle, cut: join + Math.sin(angle) * thickness * 0.5,
     left: { at: [width / 2 - Math.sin(angle) * mid, middle + Math.cos(angle) * mid] as Pt, way: [Math.cos(angle), Math.sin(angle)] as Pt, width: thickness },
   };
 }
 
 export type TapeHandle = { nudge: (steps: number, quiet?: boolean) => void };
 
-export function TapeScrubber({ dial, label, unit, prior, width, compact, handle, rollKey, testID }: {
+export function TapeScrubber({ at, dial, label, unit, prior, width, compact, handle, rollKey, testID }: {
+  /** The tape's position in steps. Whole numbers are ticks. The loose end on the figure slides with it. */
+  at: SharedValue<number>;
   dial: Dial; label: string; unit: LengthUnit; prior: number | null; width: number; compact: boolean;
   /** Filled with the control's own stepper, for the minus and plus buttons beside it. */
   handle: { current: TapeHandle | null };
@@ -60,8 +64,6 @@ export function TapeScrubber({ dial, label, unit, prior, width, compact, handle,
   const reduce = useReduceMotion();
   const value = useDialValue(dial);
   const [low, high] = UNIT_RANGE[unit];
-  /** The tape's position in steps. Whole numbers are ticks. */
-  const at = useSharedValue(tenths(dial.value()));
   const [near, setNear] = useState(() => Math.round(dial.value()));
   const place = useRef(tenths(dial.value()));
   const frame = useRef(0);
@@ -182,7 +184,7 @@ export function TapeScrubber({ dial, label, unit, prior, width, compact, handle,
 /** The tape itself: one curved piece of yellow paper. It never moves; the ticks on it do. */
 const Strip = memo(function Strip({ width, compact }: { width: number; compact: boolean }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const { centre: [cx, cy], thickness, height } = tapeShape(width, compact);
+  const { centre: [cx, cy], thickness, height, angle } = tapeShape(width, compact);
   const edge = P.edgeWidth;
   const arc = (r: number, sweep: 0 | 1) => {
     const x = width / 2 + thickness;
@@ -191,15 +193,18 @@ const Strip = memo(function Strip({ width, compact }: { width: number; compact: 
   };
   const top = arc(P.radius, 1);
   const bottom = arc(P.radius + thickness, 0);
-  const sector = `M ${n(top.from)} ${n(top.y)} A ${top.r} ${top.r} 0 0 0 ${n(top.to)} ${n(top.y)} L ${n(bottom.from)} ${n(bottom.y)} `
-    + `A ${bottom.r} ${bottom.r} 0 0 1 ${n(bottom.to)} ${n(bottom.y)} Z`;
+  // It starts square across the tape at the bend, a hair under the loose end that is drawn up to the same line.
+  const start = angle + P.overlap / P.radius;
+  const from = (r: number) => `${n(cx - Math.sin(start) * r)} ${n(cy + Math.cos(start) * r)}`;
+  const upper = `M ${from(top.r)} A ${top.r} ${top.r} 0 0 0 ${n(top.to)} ${n(top.y)}`;
+  const lower = `A ${bottom.r} ${bottom.r} 0 0 1 ${from(bottom.r)}`;
+  const sector = `${upper} L ${n(bottom.from)} ${n(bottom.y)} ${lower} Z`;
+  const edges = `${upper} M ${n(bottom.from)} ${n(bottom.y)} ${lower}`;
   return (
     <View style={s.layer} {...hidden}>
       <Svg width={width} height={height + edge}>
         <Defs>
           <LinearGradient id={`${id}-shade`} x1="0" y1="0" x2="1" y2="0">
-            <Stop offset={0} stopColor={C.shade} stopOpacity={P.shadeEdge} />
-            <Stop offset={0.26} stopColor={C.shade} stopOpacity={0} />
             <Stop offset={0.74} stopColor={C.shade} stopOpacity={0} />
             <Stop offset={1} stopColor={C.shade} stopOpacity={P.shadeEdge} />
           </LinearGradient>
@@ -208,7 +213,8 @@ const Strip = memo(function Strip({ width, compact }: { width: number; compact: 
             <Stop offset={1} stopColor={C.lens} stopOpacity={0} />
           </RadialGradient>
         </Defs>
-        <Path d={sector} fill={C.tape} stroke={C.cutEdge} strokeWidth={edge} />
+        <Path d={sector} fill={C.tape} />
+        <Path d={edges} fill="none" stroke={C.cutEdge} strokeWidth={edge} />
         <Path d={sector} fill={`url(#${id}-shade)`} />
         <Rect x={0} y={0} width={width} height={height} fill={`url(#${id}-lens)`} />
       </Svg>
@@ -220,23 +226,29 @@ const Strip = memo(function Strip({ width, compact }: { width: number; compact: 
 const Wheel = memo(function Wheel({ at, near, low, high, prior, width, compact, testID }: {
   at: SharedValue<number>; near: number; low: number; high: number; prior: number | null; width: number; compact: boolean; testID: string;
 }) {
-  const { centre: [cx, cy] } = tapeShape(width, compact);
+  const { centre: [cx, cy], cut, height } = tapeShape(width, compact);
   const turn = useAnimatedStyle(() => ({ transform: [{ rotate: `${at.value * DEGREES}deg` }] }));
   const units: number[] = [];
   for (let unit = near - P.ahead; unit <= near + P.ahead; unit += 1) if (unit >= low && unit <= high) units.push(unit);
   const priorNear = prior !== null && Math.abs(prior - near) <= P.ahead;
   return (
-    <Reanimated.View style={[s.hub, web.turn, { left: cx, top: cy }, turn]} {...hidden}>
-      {units.map((unit) => <Printed key={unit} unit={unit} first={unit === low} last={unit === high} at={at} compact={compact} />)}
-      {priorNear && prior !== null ? <LastMark step={tenths(prior)} testID={`${testID}-prior`} /> : null}
-    </Reanimated.View>
+    <View style={[s.window, { left: cut, width: width - cut, height }]} {...hidden}>
+      <Reanimated.View style={[s.hub, web.turn, { left: cx - cut, top: cy }, turn]}>
+        {units.map((unit) => <Printed key={unit} unit={unit} first={unit === low} last={unit === high} at={at} compact={compact} bend={(cx - cut) / P.step} />)}
+        {priorNear && prior !== null ? <LastMark step={tenths(prior)} testID={`${testID}-prior`} /> : null}
+      </Reanimated.View>
+    </View>
   );
 });
 
 const HALF_WIDTH = P.step * (PER_UNIT / 2 + 1);
 
 /** One whole number and the ticks around it, drawn once at its own place on the circle. */
-const Printed = memo(function Printed({ unit, first, last, at, compact }: { unit: number; first: boolean; last: boolean; at: SharedValue<number>; compact: boolean }) {
+const Printed = memo(function Printed({ unit, first, last, at, compact, bend }: {
+  unit: number; first: boolean; last: boolean; at: SharedValue<number>; compact: boolean;
+  /** How many steps left of the needle the tape bends away. */
+  bend: number;
+}) {
   const paths = useMemo(() => {
     let minor = '';
     let major = '';
@@ -253,7 +265,9 @@ const Printed = memo(function Printed({ unit, first, last, at, compact }: { unit
   const step = unit * PER_UNIT;
   const grow = useAnimatedStyle(() => {
     const u = Math.max(0, 1 - Math.abs(at.value - step) / P.numberReach);
-    return { transform: [{ scale: 1 + (P.numberNear - 1) * u * u * (3 - 2 * u) }] };
+    // A number fades out just before the bend instead of being cut in half by it.
+    const room = (step - at.value + bend - 1.5) / P.numberFade;
+    return { opacity: Math.min(1, Math.max(0, room)), transform: [{ scale: 1 + (P.numberNear - 1) * u * u * (3 - 2 * u) }] };
   });
   return (
     <View style={[s.hub, { transform: [{ rotate: `${-step * DEGREES}deg` }] }]}>
@@ -287,14 +301,14 @@ const Needle = memo(function Needle({ width, compact }: { width: number; compact
   const head = P.needleHead;
   const x = head + P.needleEdge;
   const boxTop = top - P.needleTop;
-  const neck = P.needleTop + P.needleLength;
-  // A drop with its point on the tick being read.
-  const drop = `M ${x} ${neck} L ${x - P.needleWidth / 2} ${head + 6} C ${x - head * 0.6} ${head + 3} ${x - head} ${head + 1} ${x - head} ${head} `
-    + `A ${head} ${head} 0 1 1 ${x + head} ${head} C ${x + head} ${head + 1} ${x + head * 0.6} ${head + 3} ${x + P.needleWidth / 2} ${head + 6} Z`;
+  const tip = P.needleTop + P.needleLength;
+  // A long drop with its point on the tick being read.
+  const drop = `M ${x} ${tip} C ${x - head * 0.34} ${tip * 0.62} ${x - head} ${tip * 0.42} ${x - head} ${head + P.needleEdge} `
+    + `A ${head} ${head} 0 1 1 ${x + head} ${head + P.needleEdge} C ${x + head} ${tip * 0.42} ${x + head * 0.34} ${tip * 0.62} ${x} ${tip} Z`;
   return (
     <View style={[s.needle, { left: width / 2 - x, top: boxTop }]} {...hidden}>
-      <Svg width={x * 2} height={neck + P.needleEdge}>
-        <Path d={drop} transform={`translate(0 ${P.needleEdge * 0.5})`} fill={C.needle} stroke={C.needleEdge} strokeWidth={P.needleEdge} strokeLinejoin="round" />
+      <Svg width={x * 2} height={tip + P.needleEdge * 2}>
+        <Path d={drop} fill={C.needle} stroke={C.needleEdge} strokeWidth={P.needleEdge} strokeLinejoin="round" />
       </Svg>
     </View>
   );
@@ -303,6 +317,7 @@ const Needle = memo(function Needle({ width, compact }: { width: number; compact
 const s = StyleSheet.create({
   tape: { overflow: 'hidden', cursor: 'pointer', userSelect: 'none' },
   layer: { position: 'absolute', left: 0, top: 0, pointerEvents: 'none' },
+  window: { position: 'absolute', top: 0, overflow: 'hidden', pointerEvents: 'none' },
   hub: { position: 'absolute', width: 0, height: 0, pointerEvents: 'none' },
   ticks: { position: 'absolute', left: -HALF_WIDTH, top: P.radius - 4 },
   number: { position: 'absolute', left: -P.numberBox / 2, width: P.numberBox, top: P.radius + P.numberTop, alignItems: 'center' },

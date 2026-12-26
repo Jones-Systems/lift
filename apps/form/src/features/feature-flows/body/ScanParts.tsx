@@ -32,13 +32,14 @@ export function useStepName(name: string) {
 }
 
 /** A large pill on the picture. `main` is the luminous action; `quiet` is paper; `bare` is words with a full target. */
-export function Pill({ label, onPress, kind = 'main', icon, danger, testID, style, accessibilityLabel }: {
-  label: string; onPress: () => void; kind?: 'main' | 'quiet' | 'bare'; icon?: IconName; danger?: boolean; testID?: string;
+export function Pill({ label, onPress, kind = 'main', icon, calm, testID, style, accessibilityLabel }: {
+  label: string; onPress: () => void; kind?: 'main' | 'quiet' | 'bare'; icon?: IconName; calm?: boolean; testID?: string;
   style?: StyleProp<ViewStyle>; accessibilityLabel?: string;
 }) {
-  const scale = useControlScale();
+  const grown = useControlScale();
+  const scale = kind === 'bare' ? Math.min(grown, scan.words.bareCap) : grown;
   const glyph = useGlyph('standard');
-  const ink = kind === 'main' ? scan.color.onAction : danger ? scan.color.danger : scan.color.ink;
+  const ink = kind === 'main' ? scan.color.onAction : calm ? scan.color.secondary : scan.color.ink;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
       onPress={() => { haptic(kind === 'main' ? 'light' : 'selection'); onPress(); }}
@@ -66,9 +67,9 @@ export function Round({ icon, label, onPress, testID }: { icon: IconName; label:
 
 /** The top of every filming screen: the way out, then whatever the step puts beside it. */
 export function TopRow({ onClose, children, closeLabel = 'Close filming' }: { onClose: () => void; children?: ReactNode; closeLabel?: string }) {
-  const { gutter } = useFlowEnv();
+  const { gutter, compact } = useFlowEnv();
   return (
-    <View style={[s.topRow, { paddingHorizontal: gutter }]}>
+    <View style={[s.topRow, compact && s.topRowTight, { paddingHorizontal: gutter }]}>
       <Round icon="x" label={closeLabel} onPress={onClose} testID="scan-close" />
       {children}
     </View>
@@ -157,8 +158,9 @@ const s = StyleSheet.create({
     boxShadow: scan.shadow.chip,
   },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: scan.gap.block, minHeight: scan.room.topRow },
+  topRowTight: { gap: scan.gap.tight },
   sample: {
-    minHeight: C.chipHeight, justifyContent: 'center', paddingHorizontal: C.chipPadX, borderRadius: C.radius, backgroundColor: scan.color.chip,
+    minHeight: C.chipHeight, justifyContent: 'center', paddingHorizontal: C.chipPadX, borderRadius: C.radius, backgroundColor: scan.color.glass, boxShadow: scan.shadow.chip,
   },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: scan.color.scrim, justifyContent: 'flex-end', overflow: 'hidden' },
   scrimTouch: { ...StyleSheet.absoluteFill },

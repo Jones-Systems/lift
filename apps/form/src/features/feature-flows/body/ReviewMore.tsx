@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, G, Line, Path, Rect } from 'react-native-svg';
 import { Icon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
+import { typeStyles } from '../../../variants/a/theme';
 import { T, useFlowEnv, useGlyph } from '../kit';
 import { Land, Thread, threadLength, threadPath, usePen, type Pt } from './motion';
 import { review } from './review.tokens';
@@ -60,12 +61,12 @@ export function RepDetail({ rep }: { rep: RepReview }) {
 }
 
 /** A tiny drawing of what a lens looks at, drawn by the same pen as the stage. */
-function LensGlyph({ lens, order }: { lens: Lens; order: number }) {
+export function LensGlyph({ lens, order, size = M.glyph }: { lens: Lens; order: number; size?: number }) {
   const drawn = usePen({ playKey: lens, durationMs: review.time.foldMs, delayMs: order * W.gapMs });
   const line: Pt[] = lens === 'path' ? [[20, 7], [17, 14], [17, 22], [20, 29]] : lens === 'depth' ? [[8, 12], [12, 21], [18, 24], [24, 21], [28, 12]] : [[8, 10], [28, 26]];
   return (
-    <View style={s.glyph} {...hidden}>
-      <Svg width={M.glyph} height={M.glyph} viewBox="0 0 36 36">
+    <View style={[s.glyph, { width: size, height: size }]} {...hidden}>
+      <Svg width={size} height={size} viewBox="0 0 36 36">
         <Circle cx={18} cy={18} r={18} fill={review.color.leaf} />
         {lens === 'path' ? <Line x1={18} x2={18} y1={6} y2={30} stroke={review.color.quiet} strokeWidth={1.4} strokeDasharray="2 3" strokeLinecap="round" /> : null}
         {lens === 'depth' ? <Line x1={6} x2={30} y1={21} y2={21} stroke={review.color.quiet} strokeWidth={1.4} strokeDasharray="2 3" strokeLinecap="round" /> : null}
@@ -83,7 +84,8 @@ function LensGlyph({ lens, order }: { lens: Lens; order: number }) {
 export function setWords(reps: readonly RepReview[]): string {
   const base = steadiestRep(reps);
   if (!base) return 'Your hip through every rep, against the height of your knee.';
-  const hip = (rep: RepReview) => frameAt(rep, partStart(rep, 'pause') + 0.0001).hip[1];
+  // How far the hip is below the knee at the bottom, in stage units: the same reading the depth lens gives.
+  const hip = (rep: RepReview) => { const bottom = frameAt(rep, partStart(rep, 'pause') + 0.0001); return bottom.hip[1] - bottom.knee[1]; };
   const parts: string[] = [];
   const quick = reps.find((rep) => rep.seconds.down < base.seconds.down * 0.75);
   if (quick) parts.push(`Rep ${quick.id} went down in ${oneDecimal(quick.seconds.down)} s; rep ${base.id} took ${oneDecimal(base.seconds.down)} s.`);
@@ -94,7 +96,10 @@ export function setWords(reps: readonly RepReview[]): string {
 
 /** The five reps side by side on one time scale and one knee line: how fast each went down, and how far. */
 export function SetWaves({ reps, selected, seen, onPick }: { reps: readonly RepReview[]; selected: number; seen: boolean; onPick: (index: number) => void }) {
-  const { width, gutter } = useFlowEnv();
+  const { width, gutter, large, fontScale } = useFlowEnv();
+  // The marks under the reps can only grow as far as the narrowest rep is wide; each one is also a labelled button.
+  const k = Math.min(fontScale, W.labelMaxScale);
+  const label = { fontSize: (typeStyles.caption.fontSize ?? 0) * k, lineHeight: (typeStyles.caption.lineHeight ?? 0) * k };
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const scene = useMemo(() => {
     const total = reps.reduce((sum, rep) => sum + repSeconds(rep), 0) + W.pause * (reps.length - 1);
@@ -117,37 +122,37 @@ export function SetWaves({ reps, selected, seen, onPick }: { reps: readonly RepR
   }, [reps, width, gutter]);
 
   return (
-    <View testID="review-waves" style={{ width }}>
+    <View testID="review-waves" style={{ width, height: W.height + W.labelHeight * k }}>
       <View {...hidden}>
         <Svg width={width} height={W.height}>
           <Defs><ClipPath id={`${id}-under`}><Rect x={0} y={scene.knee} width={width} height={W.height - scene.knee} /></ClipPath></Defs>
           <Path d={`M 0 ${scene.knee} H ${width}`} stroke={review.color.quiet} strokeWidth={W.guide} strokeDasharray={W.guideDash} strokeLinecap="round" />
           {scene.waves.map((wave, index) => (
-            <Wave key={wave.rep.id} points={wave.points} spot={wave.rep.verdict === 'look' ? wave.spot : null} on={index === selected} seen={seen} order={index} clip={`${id}-under`} />
+            <Wave key={wave.rep.id} points={wave.points} spot={wave.spot} look={wave.rep.verdict === 'look'} on={index === selected} seen={seen} order={index} clip={`${id}-under`} />
           ))}
         </Svg>
       </View>
-      <View style={s.waveLabel}><T role="caption" tone="secondary">Knee height</T></View>
       {scene.waves.map((wave, index) => (
         <Pressable key={wave.rep.id} testID={`review-wave-${wave.rep.id}`} accessibilityRole="button" accessibilityState={{ selected: index === selected }}
           accessibilityLabel={`Rep ${wave.rep.id}: ${oneDecimal(repSeconds(wave.rep))} seconds, ${oneDecimal(wave.rep.seconds.down)} down. ${DEPTH_WORDS[repReadout(wave.rep).depth]} Show it on the figure.`}
           onPress={() => { haptic('selection'); onPick(index); }} style={({ pressed }) => [s.wavePress, { left: wave.from, width: wave.wide }, pressed && s.headPressed]}>
-          <T role="caption" tone={index === selected ? 'action' : 'ink'} numberOfLines={1} maxFontSizeMultiplier={1} fixed>{`Rep ${wave.rep.id}`}</T>
-          <T role="caption" tone="secondary" style={s.tabular} numberOfLines={1} maxFontSizeMultiplier={1} fixed>{`${oneDecimal(repSeconds(wave.rep))} s`}</T>
+          <T role="caption" tone={index === selected ? 'action' : 'ink'} fixed style={label}>{large ? String(wave.rep.id) : `Rep ${wave.rep.id}`}</T>
+          <T role="caption" tone="secondary" fixed style={[s.tabular, label]}>{`${oneDecimal(repSeconds(wave.rep))} s`}</T>
         </Pressable>
       ))}
     </View>
   );
 }
 
-function Wave({ points, spot, on, seen, order, clip }: { points: readonly Pt[]; spot: Pt | null; on: boolean; seen: boolean; order: number; clip: string }) {
+function Wave({ points, spot, look, on, seen, order, clip }: { points: readonly Pt[]; spot: Pt; look: boolean; on: boolean; seen: boolean; order: number; clip: string }) {
   const drawn = usePen({ play: seen, durationMs: W.penMs, delayMs: order * W.gapMs });
   const d = threadPath(points);
   return (
     <G>
+      <Path d={`${d} Z`} fill={look ? review.color.leaf : review.color.sunGlow} fillOpacity={W.valleyOpacity} />
       <Path d={`${d} Z`} fill={review.color.sun} clipPath={`url(#${clip})`} />
       <Thread d={d} length={threadLength(points)} drawn={drawn} stroke={on ? review.color.thread : review.color.quiet} strokeWidth={on ? W.lineOn : W.line} />
-      {spot ? <Circle cx={spot[0]} cy={spot[1]} r={W.dot} fill={review.color.clay} stroke={review.color.paper} strokeWidth={W.dotRing} /> : null}
+      {look ? <Circle cx={spot[0]} cy={spot[1]} r={W.dot} fill={review.color.clay} stroke={review.color.paper} strokeWidth={W.dotRing} /> : null}
     </G>
   );
 }
@@ -190,8 +195,7 @@ const s = StyleSheet.create({
   chevron: { width: M.glyph, height: M.glyph, borderRadius: M.glyph, alignItems: 'center', justifyContent: 'center', backgroundColor: review.color.leaf },
   detail: { gap: M.gap, paddingBottom: M.gap },
   detailRow: { flexDirection: 'row', alignItems: 'center', gap: M.rowGap },
-  glyph: { width: M.glyph, height: M.glyph, flexShrink: 0 },
-  waveLabel: { position: 'absolute', right: 0, top: 0 },
+  glyph: { flexShrink: 0 },
   wavePress: { position: 'absolute', top: 0, bottom: 0, alignItems: 'center', justifyContent: 'flex-end', borderRadius: M.glyph / 2 },
   scopeRow: { flexDirection: 'row', alignItems: 'flex-start', gap: M.rowGap },
   scopeDot: { width: M.bullet, height: M.bullet, borderRadius: M.bullet, marginTop: M.bulletTop, backgroundColor: review.color.sun },

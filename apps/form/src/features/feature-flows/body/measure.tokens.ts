@@ -1,21 +1,26 @@
 // Measurements token module: the figure scene, the hanging tape, the trend thread and the entry list. Shared values
 // come from the Body module and `../tokens`; colours resolve to existing Open Mat and light-layer roles.
-import { flow, light, t, type GradientStops } from '../tokens';
+import { flow, light, t } from '../tokens';
 import { body } from './tokens';
 
 export const measure = {
   color: {
     tape: body.color.sun,
     /** The far side of the tape, where it passes behind the body. */
-    tapeBack: t.color.warning,
+    tapeBack: body.color.sunDeep,
+    /** Paper ground the scenes stand on. */
+    ground: body.color.sand,
+    wash: body.color.sunwash,
+    /** For measuring, the figure wears sage, so that the yellow on it is always the tape. */
+    shirt: body.color.hill,
     tapeInk: t.color.ink,
     cutEdge: t.color.surface,
     needle: t.color.action,
     needleEdge: t.color.surface,
     glow: body.color.sunSoft,
-    pool: body.color.sky,
-    spot: t.color.surface,
-    spotEdge: t.color.ink,
+    pool: body.color.water,
+    /** Quiet stitches where the tape can go. */
+    stitch: t.color.surface,
     thread: body.color.thread,
     threadQuiet: t.color.controlBorder,
     bead: t.color.ink,
@@ -35,10 +40,12 @@ export const measure = {
     parts: 48,
     dock: 84,
     /** The dock while the person has not yet chosen whether to save. */
-    dockChoice: 164,
+    dockChoice: 170,
+    /** ... and with its four sentences open. */
+    dockChoiceOpen: 384,
     privacy: 60,
-    heroMin: 176,
-    heroMax: 348,
+    heroMin: 150,
+    heroMax: 412,
     heroMinLarge: 236,
     /** At large text the how-to moves out of the scene, so the figure and the number share it. */
     heroMaxLarge: 260,
@@ -52,13 +59,18 @@ export const measure = {
     figureU: 186,
     headU: 84,
     /** Where the figure stands across the scene. */
-    centre: 0.265,
-    centreCompact: 0.215,
+    centre: 0.325,
+    /** ... and in a short scene, where the arms are level with the number. */
+    centreShort: 0.27,
+    centreCompact: 0.235,
     /** Right column: starts this far across, and sits under the figure's hands. */
-    column: 0.44,
+    column: 0.455,
+    columnLarge: 0.49,
     columnCompact: 0.4,
-    columnTop: 0.31,
-    columnTopCompact: 0.24,
+    columnTop: 0.3,
+    tallScene: 280,
+    /** Room for the saved-entries button at the top of the column when the scene is short. */
+    columnUnderChip: 46,
     chipTop: 0,
     bandU: 7,
     bandClearU: 1.3,
@@ -68,14 +80,21 @@ export const measure = {
     tickU: 2.6,
     tickWidthU: 0.7,
     backOpacity: 0.75,
-    spot: 4,
-    spotEdge: 1.5,
-    spotOpacity: 0.9,
-    tailSamples: 28,
-    tailTick: 9,
-    tailTickWidth: 1.2,
-    poolRx: 0.3,
-    poolRy: 9,
+    stitch: 1.3,
+    stitchDash: '2.6 2.8',
+    stitchOpacity: 0.9,
+    /** How near a tap has to be to a part to choose it, in points. */
+    tapReach: 48,
+    tailSamples: 34,
+    /** Ticks on the loose end keep the big tape's spacing and slide with it. */
+    tailTick: 7,
+    tailInset: 0.6,
+    tailTickWidth: 1.3,
+    tailPull: 14,
+    poolRx: 0.27,
+    poolRy: 8,
+    discR: 0.47,
+    discOpacity: 0.75,
     /** Travelling between two parts: a base time plus a little for every part passed. */
     travelMs: 420,
     travelPartMs: 130,
@@ -83,7 +102,8 @@ export const measure = {
     loosen: 0.46,
   },
 
-  number: { size: 60, line: 62, sizeCompact: 48, lineCompact: 50, large: 1.15, letterSpacing: -1.4 },
+  /** The big number. Three-digit numbers step down a size, so there is room to spare in a wider typeface too. */
+  number: { size: 60, line: 64, long: 46, sizeCompact: 48, lineCompact: 52, longCompact: 38, letterSpacing: -1.4 },
 
   part: { padX: 10, padXCompact: 7, gap: 2, markHeight: 14, markDrop: 9, markInset: 4, radius: 7 },
   unit: { width: 48, height: flow.frame.target, pad: 0, radius: t.radius.capsule },
@@ -108,35 +128,47 @@ export const measure = {
     numberNear: 1.42,
     /** Steps over which a number grows as it nears the needle. */
     numberReach: 7,
+    /** Steps over which a number fades before it reaches the bend. */
+    numberFade: 3,
     /** The "last" tag on the tape's edge. */
     lastBox: 36,
     lastHeight: 18,
     lastLift: 4,
     lastText: 12,
     edgeWidth: 1.6,
-    needleTop: 15,
-    needleLength: 30,
-    needleWidth: 3.2,
-    needleHead: 7.5,
+    needleTop: 17,
+    needleLength: 26,
+    needleHead: 8.5,
     needleEdge: 2,
     lens: 46,
+    /** Where the big tape bends up into its loose end, from the left edge. */
+    join: 86,
+    joinCompact: 60,
+    overlap: 1.5,
     /** Units of tape kept ready on each side of the needle. */
     ahead: 4,
     shadeEdge: 0.16,
     lensOpacity: 0.42,
   },
-  steps: { button: 48, tuck: 10, gap: t.space.s8, repeatDelay: 380, repeatEvery: 95, hapticRepeats: 3 },
+  steps: { button: 48, tuck: 6, gap: t.space.s8, repeatDelay: 380, repeatEvery: 95, hapticRepeats: 3 },
   /** Momentum after a flick, and how fast the tape rolls to another part's number. */
-  roll: { decayMs: 230, flickFrom: 0.02, glideMs: 620, restSteps: 0.02 },
+  roll: { decayMs: 230, flickFrom: 0.02, glideMs: 620, restSteps: 0.02, waitMs: 80 },
 
   chart: {
     height: 272,
     heightMin: 214,
-    heightMax: 330,
+    heightMax: 340,
+    /** A low, quiet sun behind the chart. It marks nothing. */
+    disc: [0.62, 0.52, 0.4],
+    discOpacity: 0.6,
     /** Everything between the row of parts and the dock except the chart itself: the reading and the sentence. */
-    around: 236,
+    around: 208,
     guideOpacity: 0.28,
-    threadOpacity: 0.35,
+    trail: 0.45,
+    trailWidth: 3,
+    snipRadius: 14,
+    snipPad: 14,
+    snipEdge: 2,
     padTop: 34,
     padBottom: 34,
     tapeWidth: 40,
@@ -144,10 +176,10 @@ export const measure = {
     tapeOver: 9,
     coil: 13,
     left: 74,
-    right: 32,
+    right: 44,
     leftCompact: 66,
-    rightCompact: 26,
-    line: 3.4,
+    rightCompact: 38,
+    line: 4.4,
     quiet: 1.4,
     quietDash: '1 6',
     dot: 5,
@@ -155,9 +187,17 @@ export const measure = {
     bead: 9.5,
     beadCore: 4,
     beadEdge: 2.5,
-    labelLift: 27,
-    labelBox: 64,
-    labelGap: 6,
+    /** Clear space between a point and its value, and how far a value steps aside from the thread. */
+    labelGap: 8,
+    labelGapOn: 13,
+    labelAside: 13,
+    labelBox: 72,
+    labelLine: 18,
+    labelLineOn: 24,
+    labelMaxScale: 1.6,
+    /** Up to this text size a value fits beside the thread. */
+    labelRoomy: 1.25,
+    unitInset: 6,
     guideDash: '2 5',
     guide: 1.4,
     grid: 1,
@@ -193,13 +233,10 @@ export const measure = {
   consent: { icon: 34, rowGap: t.space.s12, gap: t.space.s12, maxHeight: 0.62, thread: 2.4 },
   strip: { minHeight: flow.frame.target, gap: t.space.s8 },
   reading: { gap: t.space.s2, block: t.space.s12 },
-  empty: { height: 236, gap: t.space.s8 },
+  /** An empty trend: the figure takes what the words and the button leave. */
+  empty: { heightMin: 196, heightMax: 380, around: 176 },
   space: { hair: t.space.s2, tight: t.space.s4, small: t.space.s8, normal: t.space.s12, wide: t.space.s16, loose: t.space.s24 },
   radius: { pill: t.radius.capsule, soft: body.radius.leaf },
   shadow: { knob: flow.shadow.card, needle: light.elevation.e1 },
   pressed: flow.opacity.pressed,
-  gradient: {
-    /** Soft light behind the figure. */
-    dawn: [[0, body.color.sunSoft, 1], [0.7, body.color.sunSoft, 0.55], [1, body.color.sunSoft, 0]] as GradientStops,
-  },
 } as const;

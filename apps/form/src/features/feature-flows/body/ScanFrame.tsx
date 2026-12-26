@@ -3,17 +3,17 @@
 // hands-free count gives them time to walk back; the figure takes the bar while it counts.
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Path } from 'react-native-svg';
+import { G, Path } from 'react-native-svg';
 import { Icon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { T, useFlowEnv } from '../kit';
 import { Land } from './motion';
 import {
-  ANKLE, CHECKS, clamp01, easeOut, foldRig, HOLDING, RACKED_BAR, standAt, STEP_LENGTH, takeBar, through, walkPose,
+  ANKLE, CHECKS, clamp01, easeInOut, easeOut, foldRig, HOLDING, RACKED_BAR, standAt, STEP_LENGTH, takeBar, through, walkPose,
 } from './scanModel';
 import type { RoomLayout } from './scanLayout';
-import { Bump, framePath, LifterLayer, Plate, Room, Sun } from './ScanStage';
+import { BarEnd, Bump, framePath, LifterLayer, Plate, Room, Sun } from './ScanStage';
 import { Pill, SampleNote, TopRow, useClock, useStepName, Words } from './ScanParts';
 import { scan } from './scan.tokens';
 
@@ -23,7 +23,9 @@ const WALK_MS = (STRIDES + 1) * M.stepMs;
 /** When each check becomes true: both feet in place, the body settled side-on, then the bar. */
 const CHECK_AT = [WALK_MS + 80, WALK_MS + 80 + M.checkGapMs, WALK_MS + 80 + M.checkGapMs * 2] as const;
 const CLEAR_AT = CHECK_AT[2] + M.checkGapMs * 0.8;
-const OUTLINE = framePath(109, 132, 74, 108);
+const OUTLINE_X = 107;
+const OUTLINE_Y = 135;
+const OUTLINE = framePath(0, 0, 60, 104);
 
 type Phase = 'checking' | 'clear' | 'back' | 'counting';
 
@@ -48,7 +50,7 @@ export function ScanFrame({ layout, onStart, onClose }: { layout: RoomLayout; on
 
   const counting = phase === 'back' || phase === 'counting';
   const { tall } = layout;
-  const head = tall ? scan.words.head : scan.words.headShort;
+  const head = tall ? scan.words.frame : scan.words.frameShort;
   const check = tall ? scan.words.check : scan.words.checkShort;
   // A small screen with large text shows the check that landed last, so the lifter always keeps their place in view.
   const oneAtATime = large && !tall;
@@ -132,9 +134,9 @@ function FrameScene({ layout, phase, left, onCheck, onClear }: {
   const reduce = useReduceMotion();
   const counting = phase === 'counting';
   const arriving = phase === 'checking';
-  const ms = useClock(!reduce && arriving);
+  const ms = useClock(!reduce && (arriving || phase === 'clear'));
   const takeMs = useClock(!reduce && counting);
-  const at = reduce || !arriving ? CLEAR_AT + M.drawMs : ms;
+  const at = reduce || counting || phase === 'back' ? CLEAR_AT + M.drawMs : ms;
 
   const landed = useRef(reduce ? CHECKS.length : 0);
   useEffect(() => {
@@ -159,22 +161,23 @@ function FrameScene({ layout, phase, left, onCheck, onClear }: {
   const label = counting ? 'The paper figure takes the bar from the stand.' : 'The paper figure stands side-on under the bar, with head and feet inside the outline.';
   return (
     <LifterLayer layout={layout} solved={figure.solved} label={label}
-      behind={<Outline drawn={drawn} clear={phase !== 'checking'} />}
-      front={<Plate at={figure.bar} glow={spark} />} />
+      behind={<><Outline closing={easeInOut(through(at, WALK_MS * 0.4, WALK_MS * 0.6))} drawn={drawn} clear={clamp01((at - CLEAR_AT) / 380)} /><Plate at={figure.bar} glow={spark} /></>}
+      front={at >= WALK_MS ? <BarEnd at={figure.bar} /> : null} />
   );
 }
 
-/** The framing outline: a quiet dashed mount first, then one thread drawn round the lifter as they arrive. */
-function Outline({ drawn, clear }: { drawn: number; clear: boolean }) {
+/** The framing outline: a quiet dashed mount closes in as the lifter arrives, then one thread is drawn round them. */
+function Outline({ closing, drawn, clear }: { closing: number; drawn: number; clear: number }) {
+  const wide = 1.14 - 0.14 * closing;
   return (
-    <>
-      {clear ? <Path d={OUTLINE.d} fill={scan.color.cone} fillOpacity={scan.opacity.mount} /> : null}
+    <G transform={`translate(${OUTLINE_X} ${OUTLINE_Y}) scale(${wide} 1)`}>
+      {clear > 0 ? <Path d={OUTLINE.d} fill="none" stroke={scan.color.sun} strokeOpacity={scan.opacity.sunUnder} strokeWidth={scan.line.outline + scan.line.underline * clear} /> : null}
       <Path d={OUTLINE.d} fill="none" stroke={scan.color.rackDeep} strokeWidth={scan.line.guide} strokeDasharray="1 5" strokeLinecap="round" />
       {drawn > 0 ? (
         <Path d={OUTLINE.d} fill="none" stroke={scan.color.thread} strokeWidth={scan.line.outline} strokeLinecap="round"
           strokeDasharray={`${OUTLINE.length} ${OUTLINE.length}`} strokeDashoffset={OUTLINE.length * (1 - drawn)} />
       ) : null}
-    </>
+    </G>
   );
 }
 

@@ -2,10 +2,10 @@
 // is the scale. There is no target, no fill and no colour for direction. Values stand above their points; the bead
 // marks the chosen one and runs along the thread when you tap or slide a finger across. Straight after a save the
 // number itself travels in and the thread grows to meet it.
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PanResponder, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, {
-  cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue,
+  cancelAnimation, Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { haptic } from '../../shared/motion';
@@ -33,6 +33,20 @@ type Plot = Readonly<{
   stops: readonly number[];
   scale: ChartScale; y: (value: number) => number;
 }>;
+
+/** The side of a point that the thread leaves free, so that a value never sits on the line. */
+function labelSpot(points: readonly Pt[], index: number, big: boolean): { under: boolean; aside: -1 | 0 | 1 } {
+  const y = points[index][1];
+  const before = points[index - 1]?.[1];
+  const after = points[index + 1]?.[1];
+  if (before === undefined) return { under: after !== undefined && after < y, aside: 0 };
+  // Coming down to the last point, the space above it is the thread's own: the value steps out to the right of it.
+  // Large text has no room out there, so it goes underneath.
+  if (after === undefined) return big && before < y ? { under: true, aside: 0 } : { under: false, aside: before < y ? 1 : -1 };
+  if (before < y && after < y) return { under: true, aside: 0 };
+  if (before >= y && after >= y) return { under: false, aside: 0 };
+  return { under: false, aside: before < y ? 1 : -1 };
+}
 
 /** Points spaced by their dates, at least a little apart. */
 function across(entries: readonly SavedEntry[], left: number, right: number): number[] {
@@ -119,7 +133,7 @@ export function TrendChart({ entries, unit, selectedId, onSelect, width, height,
   }, []);
 
   const selected = entries.findIndex((entry) => entry.id === selectedId);
-  const scaleText = useEffectiveScale('caption');
+  const scaleText = Math.min(useEffectiveScale('caption'), G.labelMaxScale);
   const labels = useMemo(() => {
     // Always the first, the last and the chosen value; the others where there is room for them.
     const wide = 34 * scaleText;
@@ -146,6 +160,7 @@ export function TrendChart({ entries, unit, selectedId, onSelect, width, height,
     <View ref={box} testID={testID} style={[s.chart, web.touch, { width, height }]} {...responder.panHandlers}>
       <View accessible accessibilityRole="image" accessibilityLabel={summary} style={s.fill}>
         <Svg width={width} height={height}>
+          <Circle cx={width * G.disc[0]} cy={height * G.disc[1]} r={Math.min(width, height) * G.disc[2]} fill={C.wash} opacity={G.discOpacity} />
           <Grid scale={scale} y={y} width={width} />
           {thread.length > 1 ? <Path d={threadPath(thread)} fill="none" stroke={C.threadQuiet} strokeWidth={G.quiet} strokeDasharray={G.quietDash} strokeLinecap="round" /> : null}
           {main.length > 1 ? <Thread key={`${key}-${n(mainLength)}`} drawn={settled ? FULL : drawn} length={mainLength} d={threadPath(main)} stroke={C.thread} strokeWidth={G.line} /> : null}
@@ -156,19 +171,20 @@ export function TrendChart({ entries, unit, selectedId, onSelect, width, height,
       {points.map(([x, py], index) => (
         <Dot key={entries[index].id} x={x} y={py} drawn={arriving ? (index === points.length - 1 ? grown : FULL) : drawn} at={arriving && index === points.length - 1 ? 0.92 : fractions[index]} />
       ))}
-      <Bead points={thread} stops={stops} index={selected} floor={floor} still={arriving && selected === points.length - 1 ? G.flightMs : 0} plotKey={`${key}-${width}-${unit}`} />
+      <Bead points={thread} stops={stops} index={selected} floor={floor} still={arriving && selected === points.length - 1 ? G.flightMs : 0} guided={scaleText <= G.labelRoomy} plotKey={`${key}-${width}-${unit}`} />
       {labels.map((index) => {
-        const [x, py] = points[index];
         const on = index === selected;
-        const lift = on ? G.labelLift + 5 : G.labelLift;
-        // A value sits above its point, or under it where the thread comes down from above on both sides.
-        const dip = index > 0 && index < points.length - 1 && points[index - 1][1] < py - 14 && points[index + 1][1] < py - 14;
+        const spot = labelSpot(points, index, scaleText > G.labelRoomy);
+        const wide = G.labelBox * scaleText;
+        const line = (on ? G.labelLineOn : G.labelLine) * scaleText;
+        const gap = on ? G.labelGapOn : G.labelGap;
+        const left = Math.min(width - wide * 0.82, Math.max(G.tapeWidth - wide * 0.1, points[index][0] - wide / 2 + spot.aside * G.labelAside * scaleText));
         return (
-          <View key={entries[index].id} {...hidden} style={[s.label, { left: x - G.labelBox * scaleText / 2, width: G.labelBox * scaleText, top: dip ? py + G.labelGap + 5 : py - lift * scaleText + (scaleText - 1) * 8 }]}>
-            <T role={on ? 'bodyStrong' : 'caption'} tone={on ? 'ink' : 'secondary'} maxFontSizeMultiplier={1.6} style={s.tabular}>
+          <Value key={entries[index].id} waits={arriving && index === points.length - 1 ? grown : null} style={[s.label, { left, width: wide, top: spot.under ? points[index][1] + gap : points[index][1] - gap - line }]}>
+            <T role={on ? 'bodyStrong' : 'caption'} tone={on ? 'ink' : 'secondary'} maxFontSizeMultiplier={G.labelMaxScale} numberOfLines={1} style={s.tabular}>
               {formatValue(fromCm(entries[index].cm, unit))}
             </T>
-          </View>
+          </Value>
         );
       })}
       <Dates entries={entries} points={points} selected={selected} width={width} height={height} />
@@ -245,10 +261,16 @@ const ScaleTape = memo(function ScaleTape({ scale, y, unit, height, playKey }: {
             stroke={C.tapeInk} strokeWidth={1.3} strokeLinecap="round" fill="none" />
         </Svg>
       </Reanimated.View>
-      <View style={[s.scaleUnit, { top: span + G.coil * 0.2 }]}><T role="caption" tone="secondary" fixed>{unit}</T></View>
+      <View style={[s.scaleUnit, { top: G.tapeOver - G.scaleLine }]}><T role="caption" tone="secondary" fixed>{unit}</T></View>
     </View>
   );
 });
+
+/** A value above its point. After a save it is set down when the thread reaches it; the big reading has it all along. */
+function Value({ waits, style, children }: { waits: SharedValue<number> | null; style: StyleProp<ViewStyle>; children: ReactNode }) {
+  const here = useAnimatedStyle(() => ({ opacity: waits === null || waits.value > 0.9 ? 1 : 0 }));
+  return <Reanimated.View {...hidden} style={[style, here]}>{children}</Reanimated.View>;
+}
 
 /** A saved value on the thread. It grows to full size as the pen reaches it. */
 function Dot({ x, y, drawn, at }: { x: number; y: number; drawn: SharedValue<number>; at: number }) {
@@ -267,7 +289,9 @@ function Dot({ x, y, drawn, at }: { x: number; y: number; drawn: SharedValue<num
 }
 
 /** The bead threaded on the line. It runs along the thread to the chosen point and settles there. */
-function Bead({ points, stops, index, floor, still, plotKey }: { points: readonly Pt[]; stops: readonly number[]; index: number; floor: number; still: number; plotKey: string }) {
+function Bead({ points, stops, index, floor, still, guided, plotKey }: {
+  points: readonly Pt[]; stops: readonly number[]; index: number; floor: number; still: number; guided: boolean; plotKey: string;
+}) {
   const reduce = useReduceMotion();
   const goal = index < 0 ? 0 : stops[index];
   const at = useSharedValue(goal);
@@ -305,7 +329,7 @@ function Bead({ points, stops, index, floor, still, plotKey }: { points: readonl
   if (index < 0) return null;
   return (
     <>
-      <Reanimated.View {...hidden} style={[s.guide, drop]} />
+      {guided ? <Reanimated.View {...hidden} style={[s.guide, drop]} /> : null}
       <Reanimated.View {...hidden} style={[s.bead, ride]}>
         <Svg width={radius * 2} height={radius * 2}>
           <Circle cx={radius} cy={radius} r={G.bead} fill={C.bead} stroke={C.beadEdge} strokeWidth={G.beadEdge} />
@@ -347,7 +371,8 @@ function Flight({ arrival, to, text, box, onDone }: { arrival: Arrival; to: Pt; 
   const ring = useSharedValue(0);
   const finish = useRef(onDone);
   finish.current = onDone;
-  useLayoutEffect(() => {
+  // Measured once the chart has its own place on the screen (a parent's ref is not there yet in a layout effect).
+  useEffect(() => {
     const start = arrival.from;
     if (!start || !box.current) return undefined;
     let active = true;
@@ -363,7 +388,7 @@ function Flight({ arrival, to, text, box, onDone }: { arrival: Arrival; to: Pt; 
     return () => clearTimeout(timer);
   }, [go, ring]);
   const start = from ?? to;
-  const end: Pt = [to[0], to[1] - G.labelLift + 8];
+  const end: Pt = [to[0] + G.labelAside, to[1] - G.labelGapOn - G.labelLineOn / 2];
   // It swings out and down before it lands, like something let go of.
   const bend: Pt = [start[0] + (end[0] - start[0]) * 0.2, Math.max(start[1], end[1]) + 46];
   const [x0, y0, xb, yb, x1, y1] = [start[0], start[1], bend[0], bend[1], end[0], end[1]];
@@ -402,16 +427,24 @@ function Flight({ arrival, to, text, box, onDone }: { arrival: Arrival; to: Pt; 
         <>
           <View {...hidden} style={[s.flightThread, { left, top }]}>
             <Svg width={w} height={h}>
-              <Thread drawn={go} length={threadLength(path)} d={threadPath(path.map(([x, y]) => [x - left, y - top] as Pt))} stroke={C.thread} strokeWidth={G.line * 0.6} opacity={G.threadOpacity} />
+              <Trail go={go} length={threadLength(path)} d={threadPath(path.map(([x, y]) => [x - left, y - top] as Pt))} />
             </Svg>
           </View>
-          <Reanimated.View {...hidden} style={[s.flight, fly]}><T role="stat" fixed style={s.flightText}>{text}</T></Reanimated.View>
+          <Reanimated.View {...hidden} style={[s.flight, fly]}><View style={s.snip}><T role="stat" fixed numberOfLines={1} style={s.flightText}>{text}</T></View></Reanimated.View>
         </>
       ) : null}
     </>
   );
 }
-const FLIGHT_BOX = 200;
+const FLIGHT_BOX = 240;
+
+const AnimatedPath = Reanimated.createAnimatedComponent(Path);
+/** The thread the number pulls behind it: it runs out with the number and is gone when the number lands. */
+function Trail({ go, length, d }: { go: SharedValue<number>; length: number; d: string }) {
+  const tail = length * G.trail;
+  const run = useAnimatedProps(() => ({ strokeDashoffset: tail - go.value * (length + tail) }));
+  return <AnimatedPath d={d} fill="none" stroke={C.thread} strokeWidth={G.trailWidth} strokeLinecap="round" strokeDasharray={[tail, length * 3]} animatedProps={run} />;
+}
 
 const s = StyleSheet.create({
   chart: { userSelect: 'none', cursor: 'pointer' },
@@ -423,14 +456,16 @@ const s = StyleSheet.create({
   dot: { position: 'absolute', pointerEvents: 'none' },
   bead: { position: 'absolute', left: 0, top: 0, pointerEvents: 'none' },
   guide: { position: 'absolute', left: 0, top: 0, width: G.guide, backgroundColor: C.bead, opacity: G.guideOpacity, pointerEvents: 'none' },
-  scale: { position: 'absolute', left: 0, width: G.tapeWidth + G.coil, pointerEvents: 'none' },
+  scale: { position: 'absolute', left: 0, width: G.tapeWidth * 2, pointerEvents: 'none' },
   scaleStrip: { width: G.tapeWidth, overflow: 'hidden', borderTopRightRadius: G.tapeRadius },
   scaleNumber: { position: 'absolute', left: G.scaleInset, height: G.scaleLine, justifyContent: 'center' },
   scaleText: { color: C.tapeInk, fontVariant: ['tabular-nums'] },
-  scaleUnit: { position: 'absolute', left: G.tapeWidth + 2 },
+  scaleUnit: { position: 'absolute', left: G.tapeWidth + G.unitInset },
   coil: { position: 'absolute', left: G.tapeWidth - G.coil * 1.55, top: 0 },
   ripple: { position: 'absolute', width: G.ripple * 2, height: G.ripple * 2, borderRadius: G.ripple, borderWidth: G.rippleWidth, borderColor: C.tape, pointerEvents: 'none' },
   flight: { position: 'absolute', left: 0, top: 0, width: FLIGHT_BOX, alignItems: 'center', pointerEvents: 'none' },
   flightText: { fontSize: measure.number.size, lineHeight: measure.number.line, fontVariant: ['tabular-nums'] },
+  /** The number leaves on a snip of the tape it was read from. */
+  snip: { backgroundColor: C.tape, borderRadius: G.snipRadius, paddingHorizontal: G.snipPad, borderWidth: G.snipEdge, borderColor: C.cutEdge, boxShadow: measure.shadow.knob },
   flightThread: { position: 'absolute', pointerEvents: 'none' },
 });
