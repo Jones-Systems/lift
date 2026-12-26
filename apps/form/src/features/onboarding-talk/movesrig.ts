@@ -4,14 +4,14 @@
 // ankle starts at x 0 and the coach faces +x. A rotation is clockwise on screen: 0 hangs a limb down or stands the
 // body up, a positive trunk leans forward, a negative arm reaches forward, a positive foot lifts the heel.
 import type { MoveClip } from './model';
-import { BONE, CHAIR, type PartArt, type Pt } from './movestokens';
+import { BONE, CHAIR, STANDS, type PartArt, type Pt } from './movestokens';
 
 /** Slots in one solved frame, five numbers each: x, y, rotation in degrees, scale across, scale along. */
 export const SLOT = {
   farUpper: 0, farFore: 1, farHand: 2, farThigh: 3, farShin: 4, farFoot: 5, farToe: 6, hips: 7, head: 8,
   nearThigh: 9, nearShin: 10, nearFoot: 11, nearToe: 12, trunk: 13, nearUpper: 14, nearFore: 15, nearHand: 16,
   bell: 17, bandNear: 18, bandFar: 19, markA: 20, markB: 21, markC: 22, lid: 23,
-  smile: 24, facing: 25, nearOpen: 26, farOpen: 27, downNear: 28, downFar: 29,
+  pleased: 24, nearOpen: 25, farOpen: 26, downNear: 27, downFar: 28, facing: 29,
 } as const;
 export type Slot = keyof typeof SLOT;
 export const STRIDE = 5;
@@ -39,17 +39,17 @@ type ClipSet = Readonly<{
 }>;
 
 export const CLIPS: Readonly<Record<MoveClip, ClipSet>> = {
-  sitstand: { view: [104, 187, 1], setting: 'chairBehind', at: -53, still: 0.35, from: 0.98, shade: [-14, 62], weighted: false, way: [[54, -104], [50, -140], 5] },
-  squat: { view: [98, 187, 1], setting: 'floor', at: 0, still: 0.5, from: 0, shade: [2, 46], weighted: false, way: [[-40, -122], [-42, -84], 5] },
-  hinge: { view: [92, 187, 1], setting: 'floor', at: 0, still: 0.5, from: 0, shade: [4, 48], weighted: false, way: [[-37, -84], [-64, -76], 4] },
-  wallpush: { view: [52, 187, 1], setting: 'wall', at: 87, still: 0.48, from: 0, shade: [28, 74], weighted: false, way: [[44, -64], [72, -66], -4] },
-  floorpress: { view: [110, 154, 1.1], setting: 'mat', at: 0, still: 0.7, from: 0, shade: [-6, 84], weighted: true, way: [[4, -56], [-4, -88], 3] },
-  row: { view: [44, 187, 1], setting: 'chairAhead', at: 91, still: 0.46, from: 0, shade: [52, 88], weighted: true, way: [[36, -50], [27, -80], 3] },
-  bandrow: { view: [66, 187, 1], setting: 'post', at: 92, still: 0.46, from: 0, shade: [30, 76], weighted: false, way: [[-33, -106], [-58, -104], 3] },
-  squeeze: { view: [96, 187, 1], setting: 'floor', at: 0, still: 0.5, from: 0, shade: [4, 38], weighted: false, way: [[-36, -106], [-62, -104], 3] },
-  calf: { view: [66, 187, 1], setting: 'chairAhead', at: 50, still: 0.45, from: 0, shade: [40, 74], weighted: false, way: [[-20, -6], [-20, -36], -3] },
-  carry: { view: [97, 187, 1], setting: 'floor', at: 0, still: 0.02, from: 0.52, shade: [4, 44], weighted: true, way: [[38, -58], [66, -58], -3] },
-  march: { view: [59, 187, 1], setting: 'chairAhead', at: 63, still: 0.47, from: 0, shade: [48, 80], weighted: false, way: [[33, -4], [33, -29], 2] },
+  sitstand: { view: [104, 187, 1.06], setting: 'chairBehind', at: -53, still: 0.35, from: 0.98, shade: [-14, 62], weighted: false, way: [[54, -104], [50, -140], 5] },
+  squat: { view: [98, 187, 1.06], setting: 'floor', at: 0, still: 0.5, from: 0, shade: [2, 46], weighted: false, way: [[-40, -122], [-42, -84], 5] },
+  hinge: { view: [92, 187, 1.06], setting: 'floor', at: 0, still: 0.5, from: 0, shade: [4, 48], weighted: false, way: [[-37, -84], [-64, -76], 4] },
+  wallpush: { view: [52, 187, 1.06], setting: 'wall', at: 87, still: 0.48, from: 0, shade: [28, 74], weighted: false, way: [[44, -64], [72, -66], -4] },
+  floorpress: { view: [107, 154, 1.13], setting: 'mat', at: 0, still: 0.7, from: 0, shade: [-6, 84], weighted: true, way: [[4, -56], [-4, -88], 3] },
+  row: { view: [44, 187, 1.06], setting: 'chairAhead', at: 91, still: 0.46, from: 0, shade: [52, 88], weighted: true, way: [[36, -50], [27, -80], 3] },
+  bandrow: { view: [66, 187, 1.06], setting: 'post', at: 92, still: 0.46, from: 0, shade: [30, 76], weighted: false, way: [[-33, -106], [-58, -104], 3] },
+  squeeze: { view: [96, 187, 1.06], setting: 'floor', at: 0, still: 0.5, from: 0, shade: [4, 38], weighted: false, way: [[-36, -106], [-62, -104], 3] },
+  calf: { view: [66, 187, 1.06], setting: 'chairAhead', at: 50, still: 0.45, from: 0, shade: [40, 74], weighted: false, way: [[-20, -6], [-20, -36], -3] },
+  carry: { view: [97, 187, 1.06], setting: 'floor', at: 0, still: 0.02, from: 0.52, shade: [4, 44], weighted: true, way: [[38, -58], [66, -58], -3] },
+  march: { view: [59, 187, 1.06], setting: 'chairAhead', at: 63, still: 0.47, from: 0, shade: [48, 80], weighted: false, way: [[33, -4], [33, -29], 2] },
 };
 
 /** The slow march alternates legs, so its loop is two reps long. */
@@ -65,7 +65,7 @@ export type Card = Readonly<{ slot: number; art: PartArt; far: boolean }>;
 
 /**
  * What to draw for a movement, back to front. `kettle` swaps the dumbbells for one kettlebell; `lively` adds what the
- * coach needs to mark a finished rep: a warmer smile, open hands, and the weights once they are on the floor.
+ * coach needs to mark a finished rep: a look round at you, open hands, and the weights once they are on the floor.
  */
 export function cardsFor(clip: MoveClip, weighted: boolean, kettle = false, lively = false): readonly Card[] {
   const one = weighted && kettle;
@@ -85,7 +85,7 @@ export function cardsFor(clip: MoveClip, weighted: boolean, kettle = false, live
     if (slot === 'bandNear') return 'band';
     if (slot === 'bandFar') return 'bandFar';
     if (slot.startsWith('mark')) return 'mark';
-    if (slot === 'hips' || slot === 'trunk' || slot === 'head' || slot === 'lid' || slot === 'smile' || slot === 'facing') return slot;
+    if (slot === 'hips' || slot === 'trunk' || slot === 'head' || slot === 'lid' || slot === 'pleased' || slot === 'facing') return slot;
     const part = slot.replace('near', '').replace('far', '');
     return ({ Upper: 'upperArm', Fore: 'forearm', Thigh: 'thigh', Shin: 'shin', Foot: 'foot', Toe: 'toe' } as const)[part as 'Upper'];
   };
@@ -95,7 +95,7 @@ export function cardsFor(clip: MoveClip, weighted: boolean, kettle = false, live
     ...(clip === 'carry' ? ['markA', 'markB', 'markC'] as const : []), ...(clip === 'bandrow' ? ['bandFar'] as const : []),
     ...(lively && inHands && farGrip === grip[clip] ? ['downFar'] as const : []),
     'farUpper', 'farFore', 'farHand', ...(lively ? ['farOpen'] as const : []),
-    'farToe', 'farFoot', 'farShin', 'farThigh', 'hips', 'head', ...(lively ? ['smile'] as const : []), 'lid', ...(lively ? ['facing'] as const : []),
+    'farToe', 'farFoot', 'farShin', 'farThigh', 'hips', 'head', ...(lively ? ['pleased'] as const : []), 'lid', ...(lively ? ['facing'] as const : []),
     'nearToe', 'nearFoot', 'nearShin', 'nearThigh', 'trunk',
     ...(held ? ['bell'] as const : []), ...(clip === 'bandrow' ? ['bandNear'] as const : []), ...(lively && inHands ? ['downNear'] as const : []),
     'nearUpper', 'nearFore', 'nearHand', ...(lively ? ['nearOpen'] as const : []),
@@ -175,8 +175,8 @@ function reachArm(out: number[], base: number, sx: number, sy: number, wx: numbe
   put(out, base + 1, k[2], k[3], k[1]);
   put(out, base + 2, k[4], k[5], hand);
 }
-/** The head is drawn a little large and shown at an adult's proportion. */
-const HEAD = 0.9;
+/** The head's size against the body, for an adult a little over seven heads tall. */
+const HEAD = 0.93;
 /** Hips, body and head; returns the near shoulder. `draw` pulls the shoulders back. */
 function body(out: number[], hx: number, hy: number, pelvis: number, trunk: number, head: number, draw = 0): number[] {
   'worklet';
@@ -229,8 +229,8 @@ function walkFoot(q: number): number[] {
   return [x, lift + HEEL_TO_BALL * Math.sin(LAND * RAD) * ease(u), heel, heel > 0 ? heel * Math.min(1, -lift / 5) : heel];
 }
 
-/** Every joint at phase `p` of a rep. `side` 1 lifts the far leg in the march. */
-export function solve(clip: MoveClip, phase: number, weighted: boolean, kettle = false): number[] {
+/** Every joint at phase `p` of a rep. `stand` (0..1) brings the walk to a halt with the feet together. */
+export function solve(clip: MoveClip, phase: number, weighted: boolean, kettle = false, stand = 0): number[] {
   'worklet';
   const out: number[] = new Array(SLOTS * 5).fill(0);
   const side = Math.floor(phase + 1e-6) % 2;
@@ -345,15 +345,15 @@ export function solve(clip: MoveClip, phase: number, weighted: boolean, kettle =
     reachArm(out, SLOT.nearUpper, s[0], s[1], 50 - 15, -CHAIR.rail - 3.5, -74);
     reachArm(out, SLOT.farUpper, s[0] + FAR_ARM_X, s[1] + FAR_ARM_Y, 50 - 9.5, -CHAIR.rail - 6, -74);
   } else if (clip === 'carry') {
-    const other = (p + 0.5) % 1;
+    const other = (p + 0.5) % 1; const go = 1 - stand;
     const bob = Math.cos(4 * Math.PI * (p - 0.3));
-    const hx = 2; const hy = -80.9 - 0.8 * bob;
-    const s = body(out, hx, hy, 0.5, 2, 1);
+    const hx = 2; const hy = lerp(-80.9 - 0.8 * bob, -81.7, stand);
+    const s = body(out, hx, hy, 0.5, lerp(2, 0.5, stand), 1);
     const a = walkFoot(p); const b = walkFoot(other);
-    plantLeg(out, SLOT.nearThigh, hx, hy, hx + BONE.ball - 1 + a[0], BALL_Y + a[1], a[2], a[3]);
-    plantLeg(out, SLOT.farThigh, hx + FAR_HIP_X, hy + FAR_HIP_Y, hx + BONE.ball + 3 + b[0], BALL_Y + FAR_FOOT_Y + b[1], b[2], b[3]);
+    plantLeg(out, SLOT.nearThigh, hx, hy, hx + BONE.ball - 1 + a[0] * go, BALL_Y + a[1] * go, a[2] * go, a[3] * go);
+    plantLeg(out, SLOT.farThigh, hx + FAR_HIP_X, hy + FAR_HIP_Y, hx + BONE.ball + 3 + b[0] * go, BALL_Y + FAR_FOOT_Y + b[1] * go, b[2] * go, b[3] * go);
     // Weights hang heavy: the arms barely swing, opposite to the legs.
-    const swing = 3.4 * Math.cos(2 * Math.PI * (p - 0.02)); const free = weighted && !kettle ? 1 : 3.4;
+    const swing = 3.4 * go * Math.cos(2 * Math.PI * (p - 0.02)); const free = weighted && !kettle ? 1 : 3.4;
     freeArm(out, SLOT.nearUpper, s[0], s[1], 3 + swing, -3 + swing, 0);
     freeArm(out, SLOT.farUpper, s[0] + FAR_ARM_X, s[1] + FAR_ARM_Y, 1 - swing * free, -6 - swing * free, 0);
     // Marks on the floor pass at the speed of the planted foot.
@@ -402,44 +402,44 @@ export function restSeconds(clip: MoveClip, weighted: boolean): number {
   return holds(clip, weighted) ? 3.5 : 2.2;
 }
 
-/** A warm look and a small nod on top of any side-on pose: `joy` shows the smile, `nod` runs 0..1. */
-export function greet(out: number[], joy: number, nod: number): number[] {
+/** A small nod on top of any pose, `nod` running 0..1, and the eased mouth that ends a set. */
+export function greet(out: number[], pleased: boolean, nod: number): number[] {
   'worklet';
-  const h = SLOT.head * 5; const lift = 5 * Math.sin(Math.PI * nod);
-  out[h + 2] += lift; out[SLOT.lid * 5 + 2] += lift;
-  const seen = joy > 0.35 && out[h + 3] > 0 ? HEAD : 0;
-  put(out, SLOT.smile, out[h], out[h + 1], out[h + 2], seen, seen);
+  const h = SLOT.head * 5; const dip = 4.5 * Math.sin(Math.PI * ease(Math.min(1, Math.max(0, nod))));
+  out[h + 2] += dip; out[SLOT.lid * 5 + 2] += dip;
+  const seen = pleased && out[h + 3] > 0 ? HEAD : 0;
+  put(out, SLOT.pleased, out[h], out[h + 1], out[h + 2], seen, seen);
   return out;
 }
 
 /**
  * After the last rep, `t` seconds on from its end. The coach sets down whatever is in hand with bent knees, stands tall,
- * breathes in and lets the breath and the shoulders go, looks round to you with a smile, nods once and stands at ease.
+ * breathes in, lets the breath and the shoulders go, looks round to you, nods once and stands at ease.
  * At the wall and on the floor the pose stays where the movement ends.
  */
 export function rest(clip: MoveClip, t: number, weighted: boolean, kettle: boolean): number[] {
   'worklet';
-  const b = solve(clip, FINISH[clip], weighted, kettle);
+  const b = solve(clip, FINISH[clip], weighted, kettle, 1);
   const loaded = holds(clip, weighted); const t0 = loaded ? 1.35 : 0;
   const air = track(t - t0, [0.1, 0, 0.75, 1, 0.85, 1, 1.45, -0.35, 1.9, 0]);
   if (stays(clip)) {
     b[SLOT.trunk * 5 + 3] = 1.01 + 0.03 * air;
-    return greet(b, t > 0.9 ? 1 : 0, Math.min(1, Math.max(0, (t - 1.3) / 0.6)));
+    return greet(b, t > 1.1, (t - 1.3) / 0.7);
   }
   const out: number[] = new Array(SLOTS * 5).fill(0);
   const v = (slot: number, k: number) => b[slot * 5 + k];
   const step = ease(Math.min(1, Math.max(0, t / 0.5)));
-  // Feet: both flat; after the walk the far foot steps up beside the near one.
-  const nx = v(SLOT.nearToe, 0); const fx0 = v(SLOT.farToe, 0); const fx = clip === 'carry' ? nx + FAR_FOOT_X : fx0;
+  // Both feet stay where the movement left them, flat on the floor.
+  const nx = v(SLOT.nearToe, 0); const fx = v(SLOT.farToe, 0);
   const tallX = (nx + fx) / 2 - 14.5;
   const wide = Math.max(Math.abs(tallX - nx + BONE.ball), Math.abs(tallX + FAR_HIP_X - fx + BONE.ball));
   const tallY = -BONE.ankle - Math.sqrt(72.75 * 72.75 - wide * wide);
 
   // The lowest point: how far down depends on what has to reach the floor.
   const inBell = bellSlot(clip, weighted, kettle);
-  const reach = clip === 'squat' ? (kettle ? -31 : -28.6) : kettle ? -30.5 : clip === 'hinge' ? -14 : -12.6;
-  const k = Math.min(1, Math.max(0, (reach + 12.6) / -17.9));
-  const lowX = tallX - lerp(23, 21, k); const lowY = lerp(-42, -52, k); const lowLean = lerp(57, 45, k);
+  const reach = -(clip === 'squat' ? 12 + (kettle ? STANDS.gobletKettle : STANDS.goblet) : kettle ? STANDS.kettle : clip === 'hinge' ? STANDS.bellEnd : STANDS.bell);
+  const k = Math.min(1, Math.max(0, (reach + STANDS.bell) / -17.9));
+  const lowX = tallX - lerp(23, 21, k); const lowY = lerp(-38.9, -50, k); const lowLean = lerp(57, 45, k);
   const down = loaded ? track(t, [0, 0, 0.75, 1, 0.92, 1, 1.75, 0]) : 0;
   const after = loaded && t > 0.84;
   const up = loaded ? (after ? 1 : 0) : ease(Math.min(1, t / 0.7));
@@ -450,13 +450,12 @@ export function rest(clip: MoveClip, t: number, weighted: boolean, kettle: boole
   const hx = mixed(v(SLOT.hips, 0), tallX, lowX); const hy = mixed(v(SLOT.hips, 1), tallY, lowY);
   const lean = mixed(v(SLOT.trunk, 2), 0.5 - 1.6 * Math.max(0, air), lowLean);
   const pelvis = mixed(v(SLOT.hips, 2), 0, lowLean * 0.8);
-  const look = track(t - t0, [0.95, 0, 1.3, 1]); const nod = Math.sin(Math.PI * Math.min(1, Math.max(0, (t - t0 - 1.5) / 0.55)));
   // Where the shoulders sat at the end of the rep, against where the trunk alone would put them; that eases away.
   const s0 = body(out, v(SLOT.hips, 0), v(SLOT.hips, 1), v(SLOT.hips, 2), v(SLOT.trunk, 2), 0);
   const s = body(out, hx, hy, pelvis, lean, mixed(v(SLOT.head, 2), 0, 24));
   out[SLOT.trunk * 5 + 3] = 1.01 + 0.03 * air;
   plantLeg(out, SLOT.nearThigh, hx, hy, nx, lerp(v(SLOT.nearToe, 1), BALL_Y, step), lerp(v(SLOT.nearFoot, 2), 0, step), lerp(v(SLOT.nearToe, 2), 0, step));
-  plantLeg(out, SLOT.farThigh, hx + FAR_HIP_X, hy + FAR_HIP_Y, lerp(fx0, fx, step), lerp(v(SLOT.farToe, 1), BALL_Y + FAR_FOOT_Y, step) - (fx === fx0 ? 0 : 3.4 * Math.sin(Math.PI * step)),
+  plantLeg(out, SLOT.farThigh, hx + FAR_HIP_X, hy + FAR_HIP_Y, fx, lerp(v(SLOT.farToe, 1), BALL_Y + FAR_FOOT_Y, step),
     lerp(v(SLOT.farFoot, 2), 0, step), lerp(v(SLOT.farToe, 2), 0, step));
 
   // Arms: down to the floor with the weight, then loose at the sides as the shoulders drop.
@@ -502,9 +501,10 @@ export function rest(clip: MoveClip, t: number, weighted: boolean, kettle: boole
     }
   }
 
-  // Looking round: the side view narrows as it turns, and the face you have been talking to takes over.
-  const h = SLOT.head * 5; const facingYou = look > 0.5; const thin = 1 - 0.16 * (1 - Math.abs(2 * look - 1));
-  put(out, SLOT.facing, out[h], out[h + 1] + 1.5 * nod, 1.5 * look, facingYou ? HEAD * thin : 0, facingYou ? HEAD * (1 - 0.035 * nod) : 0);
-  if (facingYou) { out[h + 3] = 0; out[h + 4] = 0; } else out[h + 3] = HEAD * thin;
-  return greet(out, look > 0.1 ? 1 : 0, 0);
+  // Looking round: the side view narrows as it turns, and the head that faces you takes over.
+  const look = track(t - t0, [0.95, 0, 1.35, 1]); const nod = Math.sin(Math.PI * ease(Math.min(1, Math.max(0, (t - t0 - 1.5) / 0.6))));
+  const h = SLOT.head * 5; const round = look > 0.5; const thin = HEAD * (1 - 0.14 * (1 - Math.abs(2 * look - 1)));
+  put(out, SLOT.facing, out[h], out[h + 1] + 0.9 * nod, 1.2 * nod, round ? thin : 0, round ? HEAD * (1 - 0.035 * nod) : 0);
+  if (round) { out[h + 3] = 0; out[h + 4] = 0; } else out[h + 3] = thin;
+  return out;
 }

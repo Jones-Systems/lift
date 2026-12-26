@@ -43,7 +43,7 @@ export function RecapScreen({ answers, onWord, onPlan, setAnswers, wordRef }: { 
   const segments = useMemo(() => sentence(answers, null), [answers]);
   const [naming, setNaming] = useState(false);
   return (
-    <Page testID="talk-recap" footer={<Btn label="That’s right. Make my plan" onPress={onPlan} testID="talk-make-plan" />}>
+    <Page testID="talk-recap" footer={<Btn label="Yes, make my plan" onPress={onPlan} testID="talk-make-plan" />}>
       <Spoken text="Here is what I heard." header />
       <Sentence segments={segments} active={null} onWord={onWord} wordRef={wordRef} landing={[]} role="title" />
       <T role="small" color={c.soft}>Tap any marked words to change them.</T>

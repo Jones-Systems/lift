@@ -8,16 +8,16 @@ export type Pt = readonly [number, number];
 /* ---------------- colour ---------------- */
 
 const near = {
-  skin: '#A8643D', skinLight: '#C4824F', skinShade: '#8A4B31', skinDeep: '#6B3527', line: '#4E241D', blush: '#C65A43', teeth: '#FFFAF2',
-  hair: '#C4C7D1', hairLight: '#EEF0F2', hairShade: '#989DAF', hairDeep: '#6F7389', brow: '#6B6672', gold: '#F6BB3F',
-  shirt: '#1F6F66', shirtLight: '#3D9182', shirtShade: '#185C54', shirtDeep: '#0F443E', sleeve: '#2A7F74', sleeveLight: '#4BA08F',
-  denim: '#315977', denimLight: '#4D7892', denimShade: '#24465B', denimDeep: '#1B3648',
-  shoe: '#FFF8E8', shoeShade: '#E9D6B4', shoeLine: '#B09468', sole: '#2F6F62', sock: '#F4A270',
-  iron: '#1F4A44', ironLight: '#4F7D73', ironDeep: '#122F2B', steel: '#C3D0C9',
-  wood: '#DBA456', woodLight: '#F3CB88', woodShade: '#B9803A', woodDeep: '#8F6230',
-  band: '#E57F36', bandLight: '#F9B582', bandShade: '#BB5C1E',
-  wall: '#FFD9A0', wallLight: '#FFEBC8', wallShade: '#EDB66C', trim: '#FFFEFA', trimShade: '#E6D3AE',
-  mat: '#8CC8B8', matShade: '#559789', mark: '#C08F4C',
+  skin: '#9E6444', skinLight: '#B67C58', skinShade: '#834C34', skinDeep: '#5F3527', line: '#3F231C', lip: '#8C4C3C',
+  hair: '#B4B7BC', hairLight: '#D3D5D7', hairShade: '#878C95', brow: '#77767C', gold: '#C9A052',
+  shirt: '#1F5F5B', shirtLight: '#3E7F78', shirtShade: '#174A48', shirtDeep: '#103836', sleeve: '#256863',
+  denim: '#2C475C', denimLight: '#4A677C', denimShade: '#1D3344',
+  shoe: '#EFE9DC', shoeShade: '#D3CAB7', shoeLine: '#A79C86', sole: '#B9AE99', sock: '#C9C2B4',
+  iron: '#39474A', ironLight: '#5A696B', ironDeep: '#253133', steel: '#B7BFBE', steelShade: '#87918F',
+  wood: '#B78A5B', woodLight: '#D1AA7C', woodShade: '#94693F', woodDeep: '#75522F',
+  band: '#B4683F', bandLight: '#CC8B66', bandShade: '#8C4C2B',
+  wall: '#E6DAC3', wallLight: '#F1E8D7', wallShade: '#C9B897', trim: '#F7F3EA', trimShade: '#D6CBB4',
+  mat: '#87A9A0', matShade: '#64867E', mark: '#8F7B5C',
 } as const;
 export type Tone = keyof typeof near;
 export const moveInk: Readonly<Record<Tone, string>> = near;
@@ -29,13 +29,19 @@ export const moveInkFar = Object.fromEntries((Object.keys(near) as Tone[]).map((
 
 export const moveLook = {
   /** The other end of the movement, drawn behind a still figure when motion is reduced. */
-  ghost: '#B98B4C', ghostOpacity: 0.34,
-  arrow: '#C4621F', arrowWidth: 3.6,
-  shadow: '#8A5A20', shadowOpacity: [0.08, 0.1, 0.12],
+  ghost: '#8C7A5E', ghostOpacity: 0.3,
+  arrow: '#A5532A', arrowWidth: 2.6,
+  shadow: '#4F4230', shadowOpacity: [0.05, 0.07, 0.1],
   /** When the demonstration stops, the coach takes the shorter way to the still pose at this share of the normal time. */
   settle: 0.65,
-  /** A counted rep: this long to finish it (less when it is within `finishReach` of a rep from done), then a moment for the smile and nod. */
-  finish: 450, finishReach: 0.12, moment: 520, warm: 180, nod: 460,
+  /** A counted rep is answered at once: the rise takes `finish`, up to `far` longer from right down at the bottom. */
+  finish: 450, finishReach: 0.12, far: 230,
+  /** Tapped at the top, the coach dips this much of a rep further on and comes up again. */
+  dip: 0.27, dipDown: 400, dipUp: 480, step: 760,
+  /** Then a moment tall, with a nod, before going on. */
+  moment: 480, nod: 520,
+  /** When somebody is going to count, the coach waits at the start for this long, then shows the movement more slowly. */
+  ready: 2000, slowly: 1.25,
 } as const;
 
 /** Only for the development sheet at `lab-moves`. */
@@ -83,19 +89,6 @@ function limb(stations: readonly Station[], r0: number, len: number, r1: number)
     [0, len + r1], [-r1 * q, len + r1 * q], [-r1, len], ...[...stations].reverse().map(([y, b]): Pt => [-b, y]), [-r0, 0], [-r0 * q, -r0 * q],
   ]);
 }
-/** Shade along the back of a limb, thinning to nothing before each joint so a bend shows no step in tone. */
-function back(stations: readonly Station[], r0: number, len: number, r1: number, depth: number): string {
-  const edge: Pt[] = [[-r0, 0], ...stations.map(([y, b]): Pt => [-b, y]), [-r1, len]];
-  const inner = edge.map(([x, y], i): Pt => [x + depth * Math.sin((Math.PI * i) / (edge.length - 1)) ** 0.8, y]).slice(1, -1).reverse();
-  return curve([...edge, ...inner]);
-}
-/** Light along the front of a limb. */
-function lit(stations: readonly Station[], depth: number): string {
-  const edge = stations.map(([y, , f]): Pt => [f - 0.9, y]);
-  const inner = stations.map(([y, , f], i): Pt => [f - 0.9 - depth * Math.sin((Math.PI * (i + 0.5)) / stations.length), y]).reverse();
-  return curve([...edge, ...inner]);
-}
-
 /** A brush mark: full in the middle, thin at both ends. */
 function brush(pts: readonly Pt[], w: number): string {
   const sides = [1, -1].map((s) => pts.map(([x, y], i): Pt => {
@@ -107,253 +100,231 @@ function brush(pts: readonly Pt[], w: number): string {
   return curve([...sides[0], ...sides[1].reverse()]);
 }
 
+/** Soft shade (or light) along an edge: three thin veils over each other, fading out before both ends so a bent joint shows no step in tone. */
+function veil(edge: readonly Pt[], depth: number, tone: Tone, o = 0.3): Shape[] {
+  return [1, 0.64, 0.34].map((share): Shape => {
+    const inner = edge.map(([x, y], i): Pt => [x + depth * share * Math.sin((Math.PI * i) / (edge.length - 1)) ** 0.7, y]).slice(1, -1).reverse();
+    return { d: curve([...edge, ...inner]), fill: tone, o };
+  });
+}
+/** Shade down the back of a limb and a little light down its front. */
+function turned(stations: readonly Station[], r0: number, len: number, r1: number, deep: number, dark: Tone, light: Tone): Shape[] {
+  const rear: Pt[] = [[-r0 * 0.96, 1], ...stations.map(([y, b]): Pt => [-b, y]), [-r1 * 0.96, len - 1]];
+  const front: Pt[] = [[r0 * 0.94, 1], ...stations.map(([y, , f]): Pt => [f - 0.5, y]), [r1 * 0.94, len - 1]];
+  return [...veil(rear, deep, dark), ...veil(front, -deep * 0.42, light, 0.15)];
+}
+
 /* ---------------- the coach ---------------- */
 
-/** Lengths between joints. Standing, the coach is about 168 units tall. */
+/** Lengths between joints. Standing, the coach is about 160 units tall, a little over seven heads. */
 export const BONE = {
   thigh: 37, shin: 36, ankle: 9, ball: 13, toe: 8.5, waist: 10, upperArm: 29, forearm: 26, palm: 6,
 } as const;
 
-const THIGH: readonly Station[] = [[9, 11.9, 12.1], [19, 10.6, 11.2], [28, 8.8, 9.6]];
-const SHIN: readonly Station[] = [[8, 8.4, 7.3], [17, 7.9, 6.6], [26, 6.5, 6]];
-const SLEEVE: readonly Station[] = [[8, 7.3, 7.4], [17, 6.6, 6.9], [24, 6.2, 6.4]];
+const THIGH: readonly Station[] = [[8, 9.9, 9.3], [18, 8.5, 8.8], [28, 6.9, 7.5]];
+const SLEEVE: readonly Station[] = [[6, 5.5, 5.5], [14, 4.9, 5.2], [22, 4.4, 4.7]];
 
 const thigh: Shape[] = [
-  { d: limb(THIGH, 11.8, 37, 7.8), fill: 'denim' },
-  { d: back(THIGH, 11.8, 37, 7.8, 6.5), fill: 'denimShade' },
-  { d: lit(THIGH, 3.2), fill: 'denimLight', o: 0.75 },
+  { d: limb(THIGH, 9.4, 37, 6.4), fill: 'denim' }, ...turned(THIGH, 9.4, 37, 6.4, 7, 'denimShade', 'denimLight'),
 ];
 const shin: Shape[] = [
-  // Sock and ankle, then the trouser leg over them.
-  { d: bar(-3.7, 25, 7.2, 12.6, 3), fill: 'sock' },
-  { d: curve([[0, -7.7], [5.4, -5.4], [7.7, 0], [7.4, 8], [6.7, 17], [6.3, 26], [6.4, 31.4], [3, 32.6], [-3, 32.6], [-6.4, 31.4], [-6.7, 26], [-7.9, 17], [-8.4, 8], [-7.7, 0], [-5.4, -5.4]]), fill: 'denim' },
-  { d: curve([[-7.7, 0], [-8.4, 8], [-7.9, 17], [-6.7, 26], [-6.4, 31.4], [-3, 32.6], [-1.6, 32.7], [-2.4, 26], [-3.2, 17], [-4.2, 8]]), fill: 'denimShade' },
-  { d: lit(SHIN, 2.4), fill: 'denimLight', o: 0.7 },
+  // Ankle, then the trouser leg over it, a little fuller at the calf and falling straight to the hem.
+  { d: curve([[-3.2, 27], [-3, 33], [-3.4, 38], [3.2, 38], [2.9, 33], [3, 27]], true, 0.8), fill: 'sock' },
+  { d: curve([[0, -6.3], [4.4, -4.5], [6.3, 0], [6, 6], [5.4, 14], [5, 23], [5.1, 31.6], [4.6, 32.6], [0, 33.1], [-4.6, 32.7], [-5.2, 31.6], [-5.5, 23], [-6.9, 13], [-6.9, 6], [-6.3, 0], [-4.4, -4.5]], true, 0.95), fill: 'denim' },
+  ...veil([[-6, 1], [-6.8, 7], [-6.8, 13], [-5.5, 23], [-5, 32]], 5.6, 'denimShade'), ...veil([[5.9, 1], [5.6, 6], [5, 14], [4.6, 23], [4.6, 31.6]], -2.6, 'denimLight', 0.15),
+  { d: curve([[-5.1, 31.1], [0, 31.9], [5, 31.1]], false), line: 'denimShade', w: 0.5 },
 ];
+/** A plain low trainer. It bends at the ball of the foot, so the toes stay flat when the heel lifts. */
 const foot: Shape[] = [
-  { d: curve([[-8.4, 5.6], [-8.3, 1], [-6.8, -3], [-5.6, -5], [-3, -4], [1.6, -3.8], [4.6, -4.8], [6.8, -1.6], [10, 0.6], [13.4, 1.4], [15.6, 4.6], [13, 7], [0, 7], [-7.6, 7]], true, 0.9), fill: 'shoe' },
-  { d: curve([[-8.4, 5.6], [-8.3, 1], [-6.8, -3], [-5.6, -5], [-4, -4.2], [-4.4, -0.6], [-2.6, 2.8], [3, 4.2], [9, 4.8], [9, 6.6], [0, 7], [-7.6, 7]], true, 0.9), fill: 'shoeShade' },
-  { d: curve([[2.4, 5], [4.2, 1.4], [6.4, -1]], false), line: 'shoeLine', w: 1 },
-  { d: curve([[5.8, 5.2], [7.4, 2.4], [9, 0.8]], false), line: 'shoeLine', w: 1 },
-  { d: curve([[-6.6, -3.2], [-5.6, -5], [-3, -4], [1.6, -3.8], [4.6, -4.8]], false), line: 'shoeLine', w: 1.1 },
-  { d: curve([[-8.9, 5.4], [-4, 5.6], [4, 5.9], [11, 5.6], [14.6, 6.4], [14.6, 8.6], [11.6, 9], [0, 9], [-6.4, 9], [-8.6, 8.2]], true, 0.7), fill: 'sole' },
+  { d: curve([[-6.5, 7.6], [-6.6, 4.4], [-5.9, 1.2], [-5.3, -1], [-3.4, -0.2], [0.4, 0.8], [3.6, -0.4], [5.4, 0.2], [8.4, 2.4], [11.6, 3.7], [13.4, 4.4], [13.4, 7.2]], true, 0.85), fill: 'shoe' },
+  { d: curve([[-6.5, 7.6], [-6.6, 4.4], [-5.9, 1.2], [-5.3, -1], [-3.9, -0.3], [-3.6, 3], [-1.6, 5.2], [4, 6.2], [12, 6.6], [12, 7.6]], true, 0.85), fill: 'shoeShade', o: 0.7 },
+  { d: curve([[3.4, 3.8], [5.2, 2.6], [6.6, 1.3]], false), line: 'shoeLine', w: 0.5 }, { d: curve([[5.6, 4.6], [7.4, 3.6], [8.8, 2.6]], false), line: 'shoeLine', w: 0.5 },
+  { d: curve([[-6.9, 7], [0, 7.2], [8, 7], [14.6, 6.9], [14.6, 9], [0, 9], [-6.2, 9], [-7, 8.3]], true, 0.5), fill: 'sole' },
 ];
-/** Bends at the ball of the foot so the toes stay flat when the heel lifts. */
 const toe: Shape[] = [
-  { d: curve([[-2.8, 0], [-2.6, -4.8], [0.6, -5.8], [4.6, -5.1], [8, -3], [9.8, 0], [6, 1], [0, 1]], true, 0.95), fill: 'shoe' },
-  { d: curve([[-1, 0.6], [3, -1], [6.6, -2.2], [8.8, -1.8], [9.8, 0.2], [6, 1]], true, 0.9), fill: 'shoeShade' },
-  { d: curve([[-2.8, -0.8], [2, -0.7], [7, -0.9], [10, -0.7], [10.5, 0.9], [9, 2], [3, 2], [-2, 2]], true, 0.7), fill: 'sole' },
+  { d: curve([[-2.2, 0.8], [-2.2, -2.8], [0.6, -2.9], [3.8, -2.2], [6.4, -0.9], [7.4, 0.8]], true, 0.85), fill: 'shoe' },
+  { d: curve([[-2, 0.2], [3, -0.5], [6.6, -0.4], [7.4, 0.8], [2, 1]], true, 0.85), fill: 'shoeShade', o: 0.7 },
+  { d: curve([[-2.2, -0.1], [3, -0.1], [7.2, 0.1], [7.9, 0.8], [7.2, 1.9], [3, 2], [-2, 2]], true, 0.5), fill: 'sole' },
 ];
 
 const upperArm: Shape[] = [
-  { d: limb(SLEEVE, 7.6, 29, 6.2), fill: 'sleeve' },
-  { d: back(SLEEVE, 7.6, 29, 6.2, 5), fill: 'shirtShade' },
-  { d: lit(SLEEVE, 2.6), fill: 'sleeveLight', o: 0.85 },
+  { d: limb(SLEEVE, 5.6, 29, 4.3), fill: 'sleeve' }, ...turned(SLEEVE, 5.6, 29, 4.3, 5, 'shirtShade', 'shirtLight'),
 ];
 const forearm: Shape[] = [
-  { d: curve([[-4.6, 2], [-5, 10], [-4.3, 17], [-3.2, 24], [-3, 26], [-2.1, 28.1], [0, 29], [2.1, 28.1], [3, 26], [3.2, 23], [4.4, 15], [4.9, 9], [4.6, 2]]), fill: 'skin' },
-  { d: curve([[-4.9, 8], [-4.3, 17], [-3.2, 24], [-2.4, 25], [-1.4, 20], [-1.6, 12]]), fill: 'skinShade' },
-  { d: curve([[4.2, 11], [3.7, 16], [2.9, 22], [2.2, 17]]), fill: 'skinLight' },
-  { d: curve([[0, -6.2], [4.4, -4.4], [6.2, 0], [6.2, 5], [5.6, 8], [-5.6, 8], [-6.2, 5], [-6.2, 0], [-4.4, -4.4]]), fill: 'sleeve' },
-  // The rolled cuff.
-  { d: bar(-6.4, 4.6, 12.8, 6, 2.6), fill: 'sleeveLight' },
-  { d: curve([[-6.4, 6.4], [-5.8, 10.2], [-2.4, 10.6], [-3.2, 7.6], [-3.4, 4.8], [-5.6, 4.8]]), fill: 'sleeve' },
-  { d: curve([[-5.6, 7.9], [0, 8.6], [5.6, 7.9]], false), line: 'sleeve', w: 0.9 },
+  { d: curve([[-3.9, 5], [-4, 10], [-3.3, 17], [-2.5, 23], [-2.4, 26], [-1.7, 27.8], [0, 28.4], [1.7, 27.8], [2.4, 26], [2.6, 22], [3.5, 15], [4.1, 9], [3.9, 5]]), fill: 'skin' },
+  ...veil([[-3.8, 8], [-3.9, 11], [-3.3, 17], [-2.5, 23], [-2.3, 26.6]], 3.4, 'skinShade'),
+  // The sleeve ends below the elbow.
+  { d: curve([[0, -4.3], [3.1, -3.1], [4.4, 0], [4.6, 5], [4.6, 10], [4.2, 10.9], [0, 11.3], [-4.1, 10.9], [-4.5, 10], [-4.5, 5], [-4.4, 0], [-3.1, -3.1]]), fill: 'sleeve' },
+  ...veil([[-4.2, 0], [-4.4, 5], [-4.4, 10.4]], 4, 'shirtShade'), { d: curve([[-4.6, 9.4], [0, 10], [4.6, 9.4]], false), line: 'shirtShade', w: 0.5 },
 ];
 /** Hands: loose at the side, closed round a handle, or flat with the palm on -x. */
 const handLoose: Shape[] = [
-  { d: curve([[-2.9, -1], [-3.4, 3], [-3.6, 7], [-2.4, 11], [-0.2, 12.6], [2, 11.6], [3.6, 8], [4, 4], [3, 0], [0, -2.9]]), fill: 'skin' },
-  { d: curve([[2.6, 1.6], [4.8, 4], [5.2, 7.4], [4, 9], [2.8, 7], [2, 4]]), fill: 'skinLight' },
-  { d: curve([[-2.9, 1], [-3.6, 7], [-2.4, 11], [-0.6, 12.3], [-1.6, 8], [-1.6, 3]]), fill: 'skinShade' },
+  { d: curve([[2, 1], [4.2, 4], [5.2, 7.4], [5, 10.4], [4, 10.6], [2.8, 7.6], [1.4, 4.6]]), fill: 'skinShade' },
+  { d: curve([[-2.3, -0.6], [-3.2, 3.6], [-3.7, 7.8], [-3.2, 11.8], [-1.8, 15], [0.4, 15.8], [2.1, 14.4], [2.9, 11.4], [3.4, 8], [3.1, 4], [2.3, -0.6], [0, -2.3]]), fill: 'skin' },
+  { d: curve([[-1.1, 9.2], [-0.8, 14.2]], false), line: 'skinShade', w: 0.5 }, { d: curve([[1, 9], [0.8, 14.4]], false), line: 'skinShade', w: 0.5 },
 ];
 const handGrip: Shape[] = [
-  { d: curve([[-2.9, -1], [-4.6, 2.4], [-5, 6], [-3.8, 9.4], [0, 10.6], [3.8, 9.6], [5.2, 6.4], [4.6, 2.4], [2.9, -1], [0, -2.9]]), fill: 'skin' },
-  { d: curve([[-4.9, 5], [-3.8, 9.4], [0, 10.6], [3.8, 9.6], [4.4, 8.6], [0, 8.8], [-3, 7.4]]), fill: 'skinShade' },
-  { d: curve([[-2, 6], [-2.1, 9.8]], false), line: 'skinDeep', w: 0.8 }, { d: curve([[0.5, 6], [0.5, 10.2]], false), line: 'skinDeep', w: 0.8 }, { d: curve([[2.9, 6], [2.9, 9.6]], false), line: 'skinDeep', w: 0.8 },
-  { d: curve([[2.8, 1.4], [4.6, 3], [3, 5], [-1, 5.4], [-1.4, 3.6]]), fill: 'skinLight' },
+  { d: curve([[-2.3, -0.8], [-3.5, 2.4], [-3.9, 5.6], [-3.1, 8.3], [0, 9.2], [3.1, 8.5], [4, 5.8], [3.5, 2.4], [2.3, -0.8], [0, -2.3]]), fill: 'skin' },
+  { d: curve([[-3.8, 5], [-3.1, 8.3], [0, 9.2], [3.1, 8.5], [3.6, 7.2], [0, 7.8], [-2.6, 6.8]]), fill: 'skinShade', o: 0.7 },
+  ...[-1.7, 0.4, 2.3].map((x): Shape => ({ d: curve([[x, 5.4], [x, 8.6]], false), line: 'skinDeep', w: 0.45, o: 0.7 })),
+  { d: curve([[2.3, 1.2], [3.6, 2.8], [2.6, 4.3], [-0.6, 4.7], [-0.9, 3.4]]), fill: 'skinLight', o: 0.7 },
 ];
 const handFlat: Shape[] = [
-  { d: curve([[-2.8, -0.6], [-3.4, 3], [-3.4, 7], [-3.2, 11.4], [-1.8, 13], [-0.2, 12], [1.4, 8], [2.6, 3.6], [2.8, -0.6], [0, -2.9]]), fill: 'skin' },
-  { d: curve([[1, 1], [2.6, 3.4], [1.4, 8], [-0.2, 11.6], [0, 7], [0.2, 3]]), fill: 'skinLight' },
-  { d: curve([[-1.8, 2.4], [-3.5, 4.6], [-3.4, 7.4], [-2.2, 8], [-1, 5]]), fill: 'skinShade' },
-];
-/** A dumbbell seen from its side, held level in a closed hand. */
-const dumbbell = (y: number): Shape[] => [
-  { d: bar(-10, y - 1.7, 20, 3.4, 1), fill: 'steel' },
-  ...([-1, 1] as const).flatMap((s): Shape[] => [
-    { d: bar(s < 0 ? -11.4 : 7.6, y - 5.8, 3.8, 11.6, 1.6), fill: 'ironDeep' },
-    { d: bar(s < 0 ? -18 : 10.4, y - 7.6, 7.6, 15.2, 3), fill: 'iron' },
-    { d: bar(s < 0 ? -16.8 : 11.6, y - 6.6, 5.2, 3.4, 1.6), fill: 'ironLight' },
-  ]),
-];
-/** A dumbbell whose handle points at you, so one round end is nearest and hides most of the hand. */
-const dumbbellEnd = (y: number): Shape[] => [
-  { d: curve([[-2.4, y - 9.4], [4.6, y - 10], [9.2, y - 5.4], [8.8, y + 1.4], [4, y + 5], [-3, y + 4]]), fill: 'ironDeep' },
-];
-const dumbbellFace = (y: number): Shape[] => [
-  { d: curve([[-6, y - 5.6], [-0.6, y - 8], [5, y - 5.6], [7, y], [5, y + 5.6], [-0.6, y + 8], [-6, y + 5.6], [-8, y]]), fill: 'iron' },
-  { d: curve([[-5, y - 4.6], [-0.6, y - 6.6], [4, y - 4.8], [0, y - 4.2]]), fill: 'ironLight' },
-  { d: oval(-0.5, y, 2.6), fill: 'ironDeep' }, { d: oval(-0.7, y - 0.3, 1.3), fill: 'steel' },
+  { d: curve([[0.4, 2.6], [1.9, 5], [1, 8.4], [-0.4, 9.4], [-0.6, 6]]), fill: 'skinShade' },
+  { d: curve([[-2.3, -0.6], [-3.2, 2.8], [-3.3, 7], [-3.2, 12.4], [-2.6, 15], [-1.6, 14.8], [-0.9, 11.4], [0.6, 7], [1.9, 3.2], [2.3, -0.6], [0, -2.3]]), fill: 'skin' },
+  { d: curve([[-3.2, 5], [-3.2, 12.4], [-2.6, 15], [-2.1, 12], [-2, 7]]), fill: 'skinShade', o: 0.6 },
 ];
 
 const hips: Shape[] = [
-  { d: curve([[-11.4, -13], [-13.6, -7], [-14.6, 0], [-13.4, 6.4], [-9, 11], [-2, 12], [5, 11], [10.4, 6.6], [12, 0], [11.8, -7], [11, -13], [0, -15]]), fill: 'denim' },
-  { d: curve([[-11.4, -13], [-13.6, -7], [-14.6, 0], [-13.4, 6.4], [-9, 11], [-2, 12], [-5.6, 7], [-8.4, 0], [-7.6, -8]]), fill: 'denimShade' },
+  { d: curve([[-9.7, -13], [-11, -7], [-11.8, -1], [-11, 5], [-9.8, 9.6], [-7, 13], [-1, 13], [5, 10], [9, 5], [9.7, -1], [9.6, -7], [9.4, -13], [0, -14.5]]), fill: 'denim' },
+  ...veil([[-9.9, -12], [-11, -7], [-11.7, -1], [-10.9, 5], [-9.6, 9.6], [-7, 12.8]], 7, 'denimShade'),
 ];
 const trunk: Shape[] = [
-  { d: curve([[-13, 7.4], [-13.6, 1], [-12.9, -7], [-13.4, -15], [-14.6, -23], [-13.8, -31], [-10.4, -38], [-4.6, -42.4], [2, -42.6], [7.4, -40.6], [11.4, -35.4], [13.6, -28], [13.8, -20], [12.9, -11], [12.6, -3], [13, 7], [7, 8.8], [-6, 9]], true, 0.95), fill: 'shirt' },
-  { d: curve([[-13, 7.4], [-13.6, 1], [-12.9, -7], [-13.4, -15], [-14.6, -23], [-13.8, -31], [-10.4, -38], [-5.4, -41.8], [-7.8, -34], [-8.6, -24], [-6.6, -12], [-4, -2], [-5, 8.9]], true, 0.95), fill: 'shirtShade' },
-  { d: curve([[8.6, -37.6], [11.6, -33.4], [12.9, -27], [12.9, -19], [11.9, -11], [9.8, -18], [9.8, -28]]), fill: 'shirtLight', o: 0.8 },
-  { d: curve([[-13.5, 3.2], [-6, 4.6], [6, 4.6], [12.8, 3], [13, 7], [7, 8.8], [-6, 9], [-13, 7.4]], true, 0.8), fill: 'shirtDeep', o: 0.55 },
-  { d: curve([[10.8, -4], [7, -1.6], [2, -1.4]], false), line: 'shirtShade', w: 1.1 }, { d: curve([[11.4, 0.6], [8, 1.8], [5, 1.6]], false), line: 'shirtShade', w: 1.1 },
-  // The collar, wide enough for the neck to lean in.
-  { d: curve([[-6.4, -40], [-5.6, -44.4], [0, -45.4], [6.6, -43.8], [9.4, -39.8], [5, -38.6], [-1, -38]], true, 0.9), fill: 'shirtLight' },
-  { d: curve([[-6.4, -40], [-5.6, -44.4], [-2.4, -45], [-3.4, -41.4], [-2.4, -38.3]], true, 0.9), fill: 'shirt' },
+  { d: curve([[-12.4, 7.4], [-11.4, 1.6], [-10, -5], [-10.1, -13], [-11.4, -21], [-11.6, -28], [-9.8, -34.4], [-6.4, -39.4], [-4.6, -42.4], [0, -42], [5.6, -38.8], [8.6, -33.6], [10.8, -27], [11.6, -20.6], [10.6, -13], [10.1, -5], [10.4, 2], [10.7, 7.4], [6, 8.4], [-6, 8.6]], true, 0.95), fill: 'shirt' },
+  ...veil([[-12.1, 7], [-11.2, 1.6], [-9.9, -5], [-10, -13], [-11.3, -21], [-11.5, -28], [-9.8, -34], [-7.4, -37.6]], 9, 'shirtShade'),
+  ...veil([[7.4, -35.6], [9.8, -29], [11.1, -21], [10.2, -14], [9.7, -5]], -3.4, 'shirtLight', 0.18),
+  // Where the cloth gathers: under the bust, at the waist, and a turned hem.
+  { d: brush([[10.4, -14.6], [7.4, -12.4], [3.6, -11.6]], 0.9), fill: 'shirtShade', o: 0.7 }, { d: brush([[-9.4, -3.4], [-6, -1.6], [-1.6, -1.2]], 0.9), fill: 'shirtDeep', o: 0.45 }, { d: brush([[9.9, -3.4], [6.6, -1.4], [3.4, -1]], 0.8), fill: 'shirtShade', o: 0.7 },
+  { d: curve([[-12, 5.8], [0, 6.9], [10.4, 5.8]], false), line: 'shirtShade', w: 0.55 },
+  // A plain neckband.
+  { d: brush([[-5.2, -41.4], [-2.6, -39.6], [1.8, -38], [6.2, -38]], 2), fill: 'shirtShade' }, { d: brush([[-5, -42.1], [-2.4, -40.4], [1.9, -38.8], [6, -38.7]], 0.6), fill: 'shirtLight', o: 0.7 },
 ];
 
-const curls: readonly (readonly [number, number, number])[] = [
-  [-6.2, -13.6, 3.3], [-10.6, -16.6, 4.3], [-13, -22, 5], [-13.4, -28.4, 5.4], [-11, -34.6, 5.8], [-5.8, -38.8, 5.8], [0.6, -40.4, 5.9], [6.6, -38.4, 5.2], [10.4, -34.8, 3.9],
-];
+/** The head and neck, turning about the base of the neck. Close grey hair, a small stud, a composed face. */
 const head: Shape[] = [
-  { d: curve([[-6, 5], [-6, -4], [-7, -12], [-8, -20], [-7, -29], [0, -35], [7.5, -34.8], [11.6, -31.2], [12.9, -27], [12.7, -24.4], [14.1, -21.6], [15.9, -19.2], [15.2, -17.7], [13.5, -17.2], [14, -15.8], [13.7, -14.6], [13.8, -13], [12.7, -11.7], [12.6, -9.7], [10.6, -7.6], [6.8, -7.2], [5, -5.4], [4.8, -1], [6.2, 5]], true, 0.95), fill: 'skin' },
-  { d: curve([[-6, 5], [-6, -4], [-6.8, -11], [-1, -11.6], [3.4, -8.6], [6.8, -7.1], [5, -5.4], [4.8, -1], [6.2, 5]], true, 0.9), fill: 'skinShade' },
-  { d: curve([[2, -8.6], [4.4, -5.6], [4.2, -1], [5, 5], [2.4, 5], [1.8, -2]], true, 0.9), fill: 'skin', o: 0.6 },
-  { d: curve([[9.4, -32.4], [11.4, -30.6], [12.6, -26.8], [12.3, -24.2], [13.8, -21.4], [15.3, -19.2], [13.6, -18.7], [11.6, -20.2], [10.2, -24], [9.2, -28]]), fill: 'skinLight' },
-  { d: oval(7.2, -17, 2.9, 2.3, -14), fill: 'blush', o: 0.4 },
-  // Eye, brow and an easy smile.
-  { d: curve([[7.7, -21.8], [9, -23.2], [10.9, -23.2], [12, -22.1], [10.8, -21.4], [9.2, -21.4]], true, 0.9), fill: 'teeth' }, { d: oval(10.3, -22.2, 1.25, 1.15), fill: 'line' },
-  { d: brush([[6.6, -21.4], [7.8, -23.1], [9.7, -23.9], [11.4, -23.5], [12.4, -22.4]], 1.5), fill: 'line' }, { d: brush([[7.5, -20.9], [9.2, -20.3], [11.2, -20.7]], 0.9), fill: 'skinDeep', o: 0.8 },
-  { d: brush([[7, -27.2], [8.6, -28.3], [10.4, -28.3], [12, -27.3]], 1.6), fill: 'brow' },
-  { d: brush([[8, -15.1], [9.4, -13.9], [11.4, -13.6], [13.8, -14.7]], 1.35), fill: 'line' }, { d: brush([[9.8, -11.9], [11.2, -11.5], [12.6, -11.9]], 0.8), fill: 'skinShade' },
-  { d: brush([[7.4, -16.2], [7.2, -15.2], [7.8, -14.3]], 0.8), fill: 'skinDeep', o: 0.8 },
-  // Loose silver curls.
-  { d: curve([[-6, -13], [-11, -17], [-12.6, -26], [-9, -35], [0, -39], [8, -37.6], [11.4, -34], [7.6, -31.6], [4.2, -29], [2.4, -25], [0.6, -24.6], [-1.8, -21], [-2.6, -15]]), fill: 'hair' },
-  ...curls.map(([x, y, r], i): Shape => ({ d: oval(x, y, r, r * 0.95), fill: i < 3 ? 'hairShade' : 'hair' })),
-  { d: oval(8, -33.6, 3.3), fill: 'hair' }, { d: oval(4.4, -31.2, 3.5), fill: 'hair' }, { d: oval(2.3, -27.4, 2.9), fill: 'hair' }, { d: oval(-4, -20.4, 4.4), fill: 'hairShade' }, { d: oval(-4.6, -27.4, 5), fill: 'hair' },
-  { d: oval(9.2, -36.2, 2.4, 1.7, 34), fill: 'hairLight' }, { d: oval(5.4, -40.4, 3.1, 1.9, 22), fill: 'hairLight' }, { d: oval(-1.4, -42.6, 3.3, 1.8, -6), fill: 'hairLight' }, { d: oval(-7.8, -40.4, 3, 1.8, -30), fill: 'hairLight' }, { d: oval(3, -35.4, 2.7, 1.7, 24), fill: 'hairLight' }, { d: oval(-13.6, -31.2, 2.2, 1.5, -58), fill: 'hairLight' },
-  { d: brush([[-2.4, -30.6], [-4.2, -34], [-7.6, -34.4], [-9.8, -31.8], [-8.6, -28.8], [-6.4, -29]], 1.5), fill: 'hairShade' }, { d: brush([[4.6, -36.6], [2.2, -38.4], [-0.8, -37.6], [-1.4, -35.2]], 1.3), fill: 'hairShade' },
-  { d: brush([[8.8, -34.6], [6.4, -34.8], [5, -32.8], [5.8, -30.8]], 1.3), fill: 'hairShade' }, { d: brush([[-15.2, -23.4], [-14, -26], [-11.2, -26], [-10, -23.4], [-11.4, -21.6]], 1.4), fill: 'hairDeep' }, { d: brush([[-8, -18.6], [-7.6, -16], [-9.6, -14.6]], 1.2), fill: 'hairDeep' },
-  // Ear and a small gold hoop.
-  { d: oval(-0.2, -20.4, 2.5, 3.7, 8), fill: 'skin' }, { d: brush([[1, -22.6], [-0.8, -22.8], [-1.5, -21], [-0.7, -19.2]], 1.1), fill: 'skinDeep' }, { d: oval(0.1, -14.9, 1.35, 1.6), line: 'gold', w: 0.95 },
+  { d: curve([[-5, 5], [-4.6, -1], [-4.9, -6], [-5.4, -11], [-3, -14.6], [0.4, -14], [4, -9], [4.5, -5.6], [3.6, -2], [4.4, 5]], true, 0.95), fill: 'skinShade' },
+  { d: curve([[-1.4, -8], [2.6, -6.6], [3.1, -2], [3.6, 4], [0.2, 4], [-0.8, -1]], true, 0.95), fill: 'skin', o: 0.5 },
+  { d: curve([[-0.4, -11], [2, -8.1], [4.8, -6.1], [7.8, -5], [9.7, -5.5], [10.5, -6.9], [10.2, -8.2], [10.8, -9], [10.4, -9.5], [10.9, -10.2], [10.5, -11.1], [11.3, -11.6], [11.8, -12.4], [11.1, -13.9], [10, -15.7], [9.6, -17], [9.9, -18.8], [9.5, -21], [8, -24], [4, -25.6], [-1, -24.6], [-4, -18]], true, 0.85), fill: 'skin' },
+  ...veil([[-0.4, -11], [2, -8.1], [4.8, -6.1], [7.8, -5.1]], 2.6, 'skinShade', 0.2),
+  { d: curve([[8.7, -22], [9.5, -20.4], [9.6, -18.6], [9.4, -16.8], [10.8, -13.9], [11.4, -12.6], [10.2, -12.7], [9, -14.8], [8.5, -18]]), fill: 'skinLight', o: 0.45 },
+  // Brow, eye, nostril and a closed mouth.
+  { d: brush([[6.3, -18.1], [7.7, -18.7], [9.2, -18.2]], 0.75), fill: 'brow' },
+  { d: oval(8.35, -15.75, 0.62, 0.58), fill: 'line' }, { d: brush([[6.8, -15.5], [7.9, -16.35], [9.2, -15.9]], 0.55), fill: 'line' }, { d: brush([[7.1, -17.1], [8.1, -17.5], [9, -17.2]], 0.35), fill: 'skinShade' },
+  { d: brush([[10, -11.5], [10.4, -11.95], [10.9, -11.8]], 0.4), fill: 'skinDeep' }, { d: curve([[10.7, -10.1], [10.4, -9.5], [10.7, -9], [10.2, -8.6], [9.2, -9.3], [10, -10.1]], true, 0.8), fill: 'lip', o: 0.7 }, { d: brush([[8.6, -9.55], [9.5, -9.5], [10.6, -9.55]], 0.45), fill: 'skinDeep' },
+  // Hair, cut close, with an edge that is left a little uneven.
+  { d: curve([[8.8, -21.7], [9.3, -23.4], [8.5, -25.2], [7.1, -26.1], [5.8, -27.4], [3.9, -27.7], [2.2, -28.7], [0, -28.3], [-2, -28.6], [-3.9, -27.3], [-5.7, -26.7], [-6.8, -24.9], [-8.3, -23.5], [-8.6, -21.3], [-9.4, -19.4], [-8.9, -17.3], [-9, -15.2], [-7.9, -13.5], [-7.4, -11.6], [-6, -10.4], [-4.7, -10.1], [-3.6, -11.2], [-2.4, -12.8], [-1.4, -15.3], [0.4, -17], [2.3, -16.6], [2.8, -14.5], [3.5, -14.6], [4.1, -16.8], [5, -19.2], [6.6, -20.5]]), fill: 'hair' },
+  { d: curve([[-4.7, -10.2], [-6, -10.5], [-7.4, -11.7], [-7.9, -13.5], [-9, -15.2], [-8.8, -17.3], [-9.3, -19.4], [-8.5, -21.3], [-8, -23.2], [-6.2, -20.6], [-5.8, -16.6], [-4.4, -12.6]]), fill: 'hairShade', o: 0.45 },
+  { d: curve([[7.6, -24.8], [5.6, -26.7], [2.2, -27.9], [-2, -27.8], [-5.4, -25.9], [-3, -25], [1.4, -25.8], [5, -24.6]]), fill: 'hairLight', o: 0.6 },
+  ...([[[7.7, -23.2], [6.4, -24.6], [4.4, -24.4]], [[3, -25.8], [1, -26.4], [-0.8, -25]], [[-2.4, -24.8], [-4.6, -24.4], [-5.5, -22.4]], [[4.6, -22.2], [2.8, -23], [1.2, -21.6]], [[0, -21.6], [-2, -21.8], [-3, -19.8]], [[-4.6, -19.4], [-6.2, -18], [-6.1, -16]], [[-1.8, -17.6], [-3.4, -16.8], [-3.8, -14.8]]] as const).map((c): Shape => ({ d: brush(c, 0.5), fill: 'hairShade', o: 0.8 })),
+  { d: oval(0.9, -13.7, 1.6, 2.5, 10), fill: 'skin' }, { d: brush([[1.9, -15.2], [0.5, -15.4], [0, -13.8], [0.8, -12.5]], 0.55), fill: 'skinShade' }, { d: oval(0.7, -10.9, 0.45), fill: 'gold' },
 ];
-
-/** A warmer smile, drawn over the resting one when a rep is finished. */
-const smile: Shape[] = [
-  { d: curve([[7.2, -16.4], [10.4, -16.6], [13.2, -15.8], [13.3, -13], [11.6, -11], [8.4, -11.4], [6.8, -14]], true, 0.9), fill: 'skin' }, { d: oval(7, -17.4, 2.9, 2.2, -14), fill: 'blush', o: 0.4 },
-  { d: curve([[7.8, -15.5], [10.4, -14.5], [13.8, -14.9], [13.3, -13.6], [11.6, -13], [9.4, -13.7]], true, 0.8), fill: 'line' },
-  { d: curve([[9.8, -14.4], [11.4, -14.1], [13.3, -14.4], [12.8, -13.9], [11.4, -13.7]], true, 0.8), fill: 'teeth' },
-  { d: brush([[7.2, -16.8], [6.9, -15.6], [7.7, -14.4]], 1), fill: 'skinDeep' }, { d: brush([[6.2, -22.9], [5, -23.4]], 0.7), fill: 'skinDeep' }, { d: brush([[6.2, -21.6], [5, -21.4]], 0.7), fill: 'skinDeep' },
+/** The corner of the mouth eased up, still closed, where the set ends without looking round. */
+const pleased: Shape[] = [
+  { d: curve([[8, -10.4], [9.4, -10.2], [9.6, -9.4], [9.3, -8.9], [8, -8.8]]), fill: 'skin' },
+  { d: brush([[7.8, -10.3], [8.6, -9.6], [9.6, -9.4], [10.6, -9.6]], 0.5), fill: 'skinDeep' }, { d: brush([[7.7, -11.9], [7, -10.7], [7.2, -9.4]], 0.4), fill: 'skinShade' },
 ];
-
-/** The head turned to look at you, for the moment after the last rep. */
+/** The head turned to look at you once the set is done: composed, with the same closed mouth. */
 const facing: Shape[] = [
-  ...([[-9.4, -17, 4], [-11.4, -22.6, 4.8], [-12, -29, 5.4], [-9.6, -35, 5.8], [-4.4, -39.2, 5.9], [2, -40.8, 5.9], [8, -39, 5.5], [12.6, -34.8, 4.9], [14.6, -29.2, 4.2], [14.4, -24, 3.2]] as const).map(([x, y, r], i): Shape => ({ d: oval(x, y, r, r * 0.95), fill: i < 3 ? 'hairShade' : 'hair' })),
-  { d: curve([[-6, 5], [-5.8, -4], [-6, -12], [2, -12], [7.4, -9], [6.4, -4], [6.2, 5]], true, 0.9), fill: 'skinShade' },
-  { d: oval(-7.6, -20.4, 2.3, 3.7, -8), fill: 'skinShade' },
-  { d: curve([[-7.2, -28], [-7.4, -20.5], [-5.8, -13.6], [-1.6, -8.4], [3.6, -6.3], [8.2, -8], [11.8, -13], [13.2, -19.6], [13.1, -26.4], [10.8, -32], [3, -35.4], [-4.6, -33]], true, 0.95), fill: 'skin' },
-  { d: curve([[-7.2, -28], [-7.4, -20.5], [-5.8, -13.6], [-1.6, -8.4], [2.6, -6.5], [-1.6, -11.6], [-4, -18], [-4.6, -26]], true, 0.9), fill: 'skinShade', o: 0.75 },
-  { d: curve([[7, -31.4], [10.4, -30], [12.4, -25.6], [12.5, -20], [10.8, -16.6], [9.4, -21], [8.6, -26.4]], true, 0.9), fill: 'skinLight', o: 0.8 },
-  { d: oval(-1.4, -16.4, 2.7, 2, -8), fill: 'blush', o: 0.34 }, { d: oval(10, -16.5, 2, 1.9, 8), fill: 'blush', o: 0.34 },
-  // Eyes, brows, nose and a closed-lipped warmth that just shows the teeth.
-  ...([[0, 1], [8.7, 0.86]] as const).flatMap(([x, k]): Shape[] => {
-    const at = (u: number, v: number): Pt => [x + u * k, -21.6 + v];
+  { d: curve([[-4.2, -9.6], [-6.4, -12.4], [-7.4, -16.6], [-7.3, -21], [-5.6, -25], [-1, -27.6], [6, -27.4], [9.8, -24.4], [11, -20], [10.2, -15.6], [6, -12], [0, -10]]), fill: 'hairShade' },
+  { d: curve([[-5, 5], [-4.6, -1], [-4.8, -7], [-2, -11], [6, -9.6], [4.9, -4.6], [4, -1.6], [4.5, 5]], true, 0.95), fill: 'skinShade' },
+  { d: curve([[0.4, -6.4], [3, -5], [3.5, -1.6], [3.8, 4], [1, 4], [0.4, -1]], true, 0.95), fill: 'skin', o: 0.45 },
+  { d: oval(-3.3, -14.2, 1.3, 2.3, -8), fill: 'skinShade' }, { d: oval(-3.2, -11.5, 0.45), fill: 'gold' },
+  { d: curve([[-2.7, -20.8], [-3, -16], [-2.3, -11.6], [-0.2, -7.9], [3.9, -5.2], [6.9, -6.3], [9.2, -9.8], [10.1, -14.6], [10, -19.6], [8, -23.6], [3, -24.6], [-1.2, -23.6]], true, 0.95), fill: 'skin' },
+  ...veil([[-2.6, -21], [-2.9, -16], [-2.2, -11.6], [-0.1, -8], [3.4, -5.6]], 3.8, 'skinShade', 0.22),
+  { d: curve([[7, -21.6], [9.2, -19], [9.5, -14.8], [8.4, -12.6], [7.4, -15.4], [6.4, -19]]), fill: 'skinLight', o: 0.3 },
+  ...([[1.3, 1], [7.1, 0.86]] as const).flatMap(([x, k]): Shape[] => {
+    const at = (u: number, v: number): Pt => [x + u * k, -15.9 + v];
     return [
-      { d: curve([at(-2.6, 0.3), at(-1, -0.9), at(1, -0.9), at(2.6, 0.3), at(1, 0.6), at(-1, 0.6)], true, 0.9), fill: 'teeth' }, { d: oval(x + 0.2, -21.75, 1.05 * k, 0.86), fill: 'line' },
-      { d: brush([at(-3.1, 0.6), at(-1.4, -0.9), at(0.4, -1.3), at(2, -0.8), at(3.1, 0.5)], 1.25), fill: 'line' }, { d: brush([at(-2, 2), at(0, 2.4), at(2, 1.9)], 0.7), fill: 'skinDeep', o: 0.7 },
-      { d: brush([at(-3.4, -3.8), at(-1.2, -5), at(1.2, -5), at(3.2, -3.9)], 1.5), fill: 'brow' },
+      { d: oval(x + 0.1, -15.75, 0.66 * k, 0.6), fill: 'line' }, { d: brush([at(-1.6, 0.35), at(-0.5, -0.5), at(0.6, -0.5), at(1.6, 0.3)], 0.55), fill: 'line' },
+      { d: brush([at(-1.2, 0.9), at(0, 1.15), at(1.2, 0.85)], 0.3), fill: 'skinShade' }, { d: brush([at(-1.9, -2.2), at(-0.4, -2.9), at(1.8, -2.4)], 0.75), fill: 'brow' },
     ];
   }),
-  { d: brush([[5.7, -22], [6.9, -18.6], [6.5, -17], [4.8, -16.7]], 1.1), fill: 'skinShade' }, { d: brush([[3.4, -17.4], [3.6, -16.7], [4.6, -16.5]], 0.8), fill: 'skinDeep' },
-  { d: curve([[0.7, -14.1], [2.8, -13.4], [5, -13.1], [7.4, -13.4], [9.1, -14.2], [7.6, -12.4], [5, -11.8], [2.5, -12.3]], true, 0.85), fill: 'line' },
-  { d: curve([[2.6, -13.2], [3.6, -12.9], [5, -12.7], [6.7, -12.9], [7.6, -13.2], [6.6, -12.6], [5, -12.3], [3.5, -12.6]], true, 0.85), fill: 'teeth' },
-  { d: brush([[-0.6, -16.4], [-1.2, -14.8], [-0.5, -13.4]], 0.9), fill: 'skinDeep', o: 0.8 }, { d: brush([[10.4, -16], [10.8, -14.8], [10.3, -13.5]], 0.8), fill: 'skinDeep', o: 0.8 },
-  { d: brush([[3.4, -8.9], [5, -8.4], [6.4, -9]], 0.8), fill: 'skinShade' },
-  // Curls over the forehead.
-  { d: curve([[-9, -24], [-9.6, -32], [-4, -38], [4, -38.6], [11, -35], [13.8, -28.6], [12.2, -29], [8.6, -31.6], [3, -32.4], [-2.6, -31], [-5.8, -27.4], [-6.8, -23]]), fill: 'hair' },
-  ...([[-7.6, -26.4, 3.2], [-5, -30, 3.5], [-0.8, -32.6, 3.5], [3.6, -33.4, 3.4], [7.8, -32.6, 3.2], [11, -30.2, 2.7]] as const).map(([x, y, r]): Shape => ({ d: oval(x, y, r), fill: 'hair' })),
-  ...([[-7.8, -38, 3, 1.8, -32], [-2, -42.2, 3.2, 1.8, -10], [4.6, -42.2, 3, 1.8, 14], [10, -38.6, 2.6, 1.6, 34], [1.6, -36.6, 2.8, 1.6, 4], [-11.8, -31.6, 2, 1.4, -62]] as const).map(([x, y, a, b, g]): Shape => ({ d: oval(x, y, a, b, g), fill: 'hairLight' })),
-  { d: brush([[-1.6, -34.4], [-4, -36.4], [-7, -35], [-7.4, -32.2], [-5.6, -30.8]], 1.4), fill: 'hairShade' }, { d: brush([[7.4, -36], [5, -37.6], [2.2, -36.4], [2, -34]], 1.3), fill: 'hairShade' }, { d: brush([[12.6, -33], [10.2, -34], [8.4, -32.6]], 1.2), fill: 'hairShade' },
-  { d: brush([[-13, -24.6], [-12, -27], [-9.6, -26.8], [-8.8, -24.4]], 1.3), fill: 'hairDeep' }, { d: oval(-7.8, -14.8, 1.35, 1.6), line: 'gold', w: 0.95 },
+  { d: brush([[4.6, -16.6], [4.2, -14], [3.6, -12.2], [4.4, -11.6]], 0.6), fill: 'skinShade', o: 0.8 }, { d: brush([[3.8, -11.9], [4.9, -11.5], [6, -11.9]], 0.4), fill: 'skinDeep', o: 0.8 },
+  { d: curve([[2.7, -9.2], [4.8, -9.6], [6.7, -9.3], [5.8, -8.2], [4.7, -8], [3.6, -8.3]], true, 0.9), fill: 'lip', o: 0.6 }, { d: brush([[2.1, -9.5], [3.4, -8.95], [4.8, -8.85], [6.1, -9], [7.2, -9.6]], 0.45), fill: 'skinDeep' },
+  { d: brush([[1.4, -11.4], [0.9, -10.2], [1.3, -9]], 0.35), fill: 'skinShade' }, { d: brush([[8.1, -11.4], [8.5, -10.3], [8.1, -9.2]], 0.35), fill: 'skinShade' },
+  { d: curve([[-3.6, -15.6], [-2.6, -19], [-1.3, -21.6], [1, -22.4], [3.4, -23.2], [6.2, -22.8], [8.4, -21.4], [10, -18.6], [10.6, -17.4], [11.3, -20], [10.8, -22.4], [9.8, -24.7], [8.2, -26], [6.8, -27.5], [4.4, -28], [2.4, -28.8], [-0.2, -28.2], [-2.6, -27.8], [-4.6, -26.2], [-6.4, -24.6], [-6.9, -22.2], [-7.6, -19.8], [-7, -17], [-6.4, -14.6], [-5, -13.6]]), fill: 'hair' },
+  { d: curve([[8.6, -24.6], [6.4, -26.6], [2.4, -27.9], [-1.8, -27], [-4.4, -25], [-1.6, -24.8], [2.4, -25.6], [6, -24.2]]), fill: 'hairLight', o: 0.6 },
+  ...([[[8.6, -22.9], [7, -24.4], [5, -24]], [[4, -25.6], [2, -26.2], [0.4, -24.8]], [[-1, -24.6], [-3.4, -24.4], [-4.2, -22.2]], [[-4.2, -20.4], [-5.6, -19.4], [-5.5, -17.2]]] as const).map((c): Shape => ({ d: brush(c, 0.5), fill: 'hairShade', o: 0.8 })),
 ];
-
 /** Drawn over the open eye for a blink; turns with the head. */
-const lid: Shape[] = [
-  { d: oval(9.7, -22.8, 3.2, 2.5), fill: 'skin' }, { d: brush([[7.2, -21.9], [8.4, -21], [10, -20.7], [11.4, -21.1], [12.3, -22]], 1.5), fill: 'line' },
-];
+const lid: Shape[] = [{ d: oval(8, -16, 1.5, 0.95), fill: 'skin' }, { d: brush([[6.8, -15.5], [8, -15.1], [9.2, -15.6]], 0.5), fill: 'line' }];
 
 /* ---------------- things to hold and lean on ---------------- */
 
 /** One side of a band, 40 units long at rest; stretching it is a scale along its length. */
-const band: Shape[] = [{ d: bar(-1.7, 0, 3.4, 40, 1.5), fill: 'band' }, { d: bar(-0.9, 1, 1.1, 38, 0.5), fill: 'bandLight' }];
-const bandFar: Shape[] = [{ d: bar(-1.6, 0, 3.2, 40, 1.5), fill: 'bandShade' }];
-/** Held upright at the chest, the top end cupped in both hands. */
+const band: Shape[] = [{ d: bar(-1.5, 0, 3, 40, 0.8), fill: 'band' }, { d: bar(0.2, 0.6, 0.8, 38.8, 0.3), fill: 'bandLight' }];
+const bandFar: Shape[] = [{ d: bar(-1.1, 0, 2.2, 40, 0.8), fill: 'bandShade' }];
+
+/** Half the height of a dumbbell's heads, and where a kettlebell stands, below the top of its handle. */
+const HEX = 5.4;
+const KETTLE = 21;
+/** How far below the wrist each held weight touches the floor once it is set down. */
+export const STANDS = { bell: 5 + HEX, bellEnd: 5 + HEX, kettle: 5 + KETTLE, goblet: 11.6, gobletKettle: KETTLE - 6 } as const;
+
+/** One six-sided head from its side: centre `x`, `y` and `w` wide. */
+const hex = (x: number, y: number, w: number): Shape[] => [
+  { d: bar(x - w / 2, y - HEX, w, HEX * 2, 1.3), fill: 'iron' }, { d: bar(x - w / 2 + 0.5, y - HEX + 0.4, w - 1, HEX * 0.6, 0.9), fill: 'ironLight', o: 0.7 }, { d: bar(x - w / 2 + 0.3, y + HEX * 0.5, w - 0.6, HEX * 0.46, 0.9), fill: 'ironDeep', o: 0.6 },
+];
+/** A dumbbell seen from its side, held level in a closed hand. */
+const dumbbell = (y: number): Shape[] => [{ d: bar(-7, y - 1.3, 14, 2.6, 0.5), fill: 'steel' }, { d: bar(-7, y + 0.2, 14, 1.1, 0.4), fill: 'steelShade' }, ...hex(-9.1, y, 5.4), ...hex(9.1, y, 5.4)];
+/** A dumbbell whose handle points at you, so one end is nearest and hides most of the hand. */
+const dumbbellFace = (y: number): Shape[] => {
+  const six = (r: number, x = 0): Pt[] => [30, 90, 150, 210, 270, 330].map((g): Pt => [x + r * Math.cos((g * Math.PI) / 180), y + r * Math.sin((g * Math.PI) / 180)]);
+  return [{ d: curve(six(HEX, 0), true, 0.35), fill: 'iron' }, { d: curve([six(HEX)[3], six(HEX)[4], six(HEX)[5], six(HEX * 0.72)[5], six(HEX * 0.72)[4], six(HEX * 0.72)[3]], true, 0.2), fill: 'ironLight' }, { d: oval(0, y, 1.4), fill: 'steelShade' }];
+};
+/** Held upright at the chest, the top end resting in both hands. */
 const goblet: Shape[] = [
-  { d: bar(-1.9, -8, 3.8, 17, 1), fill: 'steel' },
-  { d: bar(-6, 6, 12, 3.6, 1.5), fill: 'ironDeep' }, { d: bar(-7.6, 8.6, 15.2, 8, 3), fill: 'iron' }, { d: bar(0.6, 10, 5.4, 4.4, 1.8), fill: 'ironLight' },
-  { d: bar(-6, -8.6, 12, 3.6, 1.5), fill: 'ironDeep' }, { d: bar(-7.6, -15.4, 15.2, 8, 3), fill: 'iron' }, { d: bar(-6, -14.2, 12, 2.4, 1.2), fill: 'ironLight' },
+  { d: bar(-1.3, -7, 2.6, 14, 0.5), fill: 'steel' }, { d: bar(-1.3, -7, 1, 14, 0.4), fill: 'steelShade' },
+  ...[-11.6, 6.2].flatMap((y): Shape[] => [{ d: bar(-HEX, y, HEX * 2, 5.4, 1), fill: 'iron' }, { d: bar(1.4, y + 0.4, HEX - 1.9, 4.6, 0.9), fill: 'ironLight', o: 0.7 }, { d: bar(-HEX + 0.3, y + 0.3, 2.6, 4.8, 0.9), fill: 'ironDeep', o: 0.6 }]),
 ];
-
-/** A kettlebell from its handle, held at (0, 5) in a closed hand; it stands on a flat base. */
+/** A kettlebell from the top of its handle, held at (0, 5) in a closed hand; it stands on a flat base. */
 const kettle = (top: number): Shape[] => [
-  { d: curve([[-6.2, top + 10], [-7, top + 3], [-4.6, top - 1], [0, top - 2], [4.6, top - 1], [7, top + 3], [6.2, top + 10]], false), line: 'iron', w: 3.6 },
-  { d: curve([[-6.8, top + 3], [-4.6, top - 1.6], [0, top - 2.6], [3, top - 2.2]], false), line: 'ironLight', w: 1 },
-  { d: curve([[-10.4, top + 16], [-8.6, top + 9.6], [-3.6, top + 6.8], [3.6, top + 6.8], [8.6, top + 9.6], [10.4, top + 16], [8.8, top + 22], [5.6, top + 25.4], [-5.6, top + 25.4], [-8.8, top + 22]], true, 0.95), fill: 'iron' },
-  { d: curve([[-10.4, top + 16], [-8.8, top + 22], [-5.6, top + 25.4], [5.6, top + 25.4], [8, top + 23], [0, top + 22.4], [-6.4, top + 18.4]], true, 0.9), fill: 'ironDeep' },
-  { d: oval(3.4, top + 11.4, 3.6, 2, 24), fill: 'ironLight' },
+  { d: curve([[-4.9, top + 8.4], [-5.8, top + 3], [-3.9, top], [0, top - 0.6], [3.9, top], [5.8, top + 3], [4.9, top + 8.4]], false), line: 'iron', w: 2.5 },
+  { d: curve([[-5.4, top + 2.4], [-3.8, top - 0.4], [0, top - 1.1], [3.4, top - 0.6]], false), line: 'ironLight', w: 0.6 },
+  { d: curve([[-8.6, top + 13.4], [-7.1, top + 8.4], [-3.4, top + 6], [3.4, top + 6], [7.1, top + 8.4], [8.6, top + 13.4], [7.2, top + 18.4], [4.8, top + KETTLE], [-4.8, top + KETTLE], [-7.2, top + 18.4]], true, 0.95), fill: 'iron' },
+  { d: curve([[-8.6, top + 13.4], [-7.2, top + 18.4], [-4.8, top + KETTLE], [4.8, top + KETTLE], [6.8, top + 18.8], [0, top + 18.4], [-5.6, top + 15.2], [-6.8, top + 9.4]], true, 0.9), fill: 'ironDeep', o: 0.75 },
+  { d: curve([[1, top + 7.6], [4.6, top + 8.2], [6.6, top + 11.4], [5.6, top + 12.2], [3.6, top + 9.8]], true, 0.9), fill: 'ironLight', o: 0.9 },
 ];
 
-/** A wooden chair in side view, from the floor under its near back leg; the seat runs to +x. */
+/** A plain oak dining chair in side view, from the floor under its near back leg; the seat runs to +x. */
 export const CHAIR = { seat: 44, rail: 95, depth: 42, far: [6, -3.4] } as const;
 const [fx, fy] = CHAIR.far;
-const post = (x: number, y: number): string => curve([[x - 2.3, y], [x - 2.6, y - 22], [x - 2.4, y - 44], [x - 4.6, y - 66], [x - 7.4, y - 88], [x - 5.4, y - 90.4], [x - 3, y - 88.6], [x, y - 66], [x + 2.6, y - 44], [x + 2.4, y - 22], [x + 2, y]], true, 0.8);
-const leg = (x: number, y: number): string => curve([[x - 2.6, y - 42], [x - 1.8, y - 20], [x - 0.6, y], [x + 3, y], [x + 3.2, y - 20], [x + 3, y - 42]], true, 0.7);
+const post = (x: number, y: number): string => curve([[x - 1.2, y], [x - 1.8, y - 22], [x - 1.8, y - 44], [x - 4.1, y - 68], [x - 7, y - 90], [x - 4.4, y - 90.4], [x - 1.4, y - 68], [x + 1.4, y - 44], [x + 1.6, y - 22], [x + 1.4, y]], true, 0.7);
+const leg = (x: number, y: number): string => curve([[x - 1.8, y - 42], [x - 0.9, y - 20], [x + 0.2, y], [x + 2.4, y], [x + 2.3, y - 20], [x + 2, y - 42]], true, 0.6);
+const slat = (y: number, h: number): string => { const x = -(y - 44) * 0.135; return curve([[x - 1, -y + h], [x - 1, -y - h], [fx + x - 0.6, fy - y - h], [fx + x - 0.6, fy - y + h]], true, 0.2); };
 export const chair: readonly Shape[] = [
-  { d: post(fx, fy), fill: 'woodDeep' }, { d: leg(CHAIR.depth - 4 + fx, fy), fill: 'woodDeep' },
-  { d: bar(fx, fy - 18, CHAIR.depth - 4, 3, 1.4), fill: 'woodDeep' },
-  // Slats run between the two back posts, so in this view they are short.
-  ...[60, 71, 82].map((y): Shape => ({ d: curve([[-1.4 - (y - 44) * 0.13, -y + 3], [-1.4 - (y - 44) * 0.13, -y - 3], [fx - (y - 44) * 0.13, fy - y - 3], [fx + 0.6 - (y - 44) * 0.13, fy - y + 3]], true, 0.4), fill: 'woodShade' })),
-  { d: curve([[-3.6, -43], [0, -46], [8, -48.6], [26, -48.6], [42, -48.2], [47.4, -47], [45, -43.6], [41, -41.6], [20, -41], [2, -41]], true, 0.8), fill: 'woodLight' },
-  { d: curve([[-3.6, -43], [2, -43.6], [20, -43.2], [38, -43.4], [45.6, -45.6], [45, -42], [41, -39], [20, -38], [0, -38.4]], true, 0.8), fill: 'wood' },
-  { d: leg(CHAIR.depth - 6, 0), fill: 'wood' }, { d: curve([[CHAIR.depth - 8.4, -39], [CHAIR.depth - 7.6, -20], [CHAIR.depth - 6.4, -1], [CHAIR.depth - 5.2, -1], [CHAIR.depth - 6, -20], [CHAIR.depth - 6.4, -39]], true, 0.7), fill: 'woodShade' },
-  { d: bar(1, -17, CHAIR.depth - 6, 3.4, 1.6), fill: 'wood' }, { d: bar(2, -14.6, CHAIR.depth - 9, 1.2, 0.6), fill: 'woodShade' },
-  { d: post(0, 0), fill: 'wood' },
-  { d: curve([[-2.2, -1], [-2.5, -22], [-2.3, -44], [-4.5, -66], [-7.2, -88], [-6, -88.6], [-3, -66], [-0.8, -44], [-0.8, -22], [-0.8, -1]], true, 0.8), fill: 'woodShade' },
-  // Top rail: rounded and wide enough for two hands.
-  { d: curve([[-9.6, -88], [-8.6, -92], [-2, -95.4], [2, -95], [1.6, -91], [-4, -86.6], [-8, -86]], true, 0.85), fill: 'woodLight' },
-  { d: curve([[-9.6, -88], [-8, -86], [-4, -86.6], [1.6, -91], [1.4, -88.8], [-3.6, -83.8], [-8.4, -83.8]], true, 0.85), fill: 'wood' },
+  { d: post(fx, fy), fill: 'woodDeep' }, { d: leg(CHAIR.depth - 4 + fx, fy), fill: 'woodDeep' }, { d: slat(66, 2.4), fill: 'woodShade' }, { d: slat(79, 2.4), fill: 'woodShade' },
+  // The seat: its top in light, then its front edge and the rail under it.
+  { d: curve([[-2.6, -43.4], [1.4, -46], [8, -47.6], [26, -47.7], [43, -47.4], [46.6, -46.8], [44, -43.6], [40, -42.8], [20, -42.6], [2, -42.6]], true, 0.6), fill: 'woodLight' },
+  { d: curve([[-2.6, -43.4], [2, -43], [20, -42.9], [40, -43.1], [46.6, -46.4], [46.2, -44.6], [41.4, -41], [20, -40.8], [0, -40.9]], true, 0.5), fill: 'wood' },
+  { d: bar(0.6, -41, CHAIR.depth - 4, 3.2, 0.5), fill: 'woodShade' },
+  { d: leg(CHAIR.depth - 6, 0), fill: 'wood' }, { d: curve([[CHAIR.depth - 7.8, -38], [CHAIR.depth - 6.9, -20], [CHAIR.depth - 5.8, 0], [CHAIR.depth - 5, 0], [CHAIR.depth - 5.7, -20], [CHAIR.depth - 6.6, -38]], true, 0.6), fill: 'woodShade', o: 0.8 },
+  { d: post(0, 0), fill: 'wood' }, { d: curve([[-1.2, 0], [-1.8, -22], [-1.8, -44], [-4.1, -68], [-7, -90], [-6.2, -90.2], [-3.1, -68], [-0.7, -44], [-0.6, -22], [-0.2, 0]], true, 0.7), fill: 'woodShade', o: 0.8 },
+  // Top rail, softened along its upper edge: a good place for two hands.
+  { d: curve([[-8.6, -88.4], [-8.2, -92.2], [-2, -95.2], [0.4, -94.8], [0.2, -90.6], [-4.6, -86.4], [-7.6, -86.2]], true, 0.6), fill: 'wood' },
+  { d: curve([[-8.6, -91.6], [-8, -92.4], [-2, -95.3], [0.4, -94.8], [0.3, -93.6], [-2, -93.8], [-7.6, -90.8]], true, 0.6), fill: 'woodLight' },
 ];
 
 /** A piece of wall seen along its face: the near edge is at x = 0 and it runs away from you, up and to the right. */
 export const wall: readonly Shape[] = [
-  { d: curve([[0, 0], [0, -4], [0, -146], [0.6, -150], [4, -153], [22, -163], [27, -165], [28, -161], [28, -20], [27.4, -15.6], [3, -1.4]], true, 0.3), fill: 'wall' },
-  // Morning light falling across it.
-  { d: curve([[3, -92], [3, -134], [28, -112], [28, -70]], true, 0.05), fill: 'wallLight', o: 0.8 }, { d: curve([[3, -142], [3, -147], [28, -125], [28, -120]], true, 0.05), fill: 'wallLight', o: 0.8 },
-  { d: curve([[0, 0], [0, -4], [0, -146], [0.6, -150], [2.6, -152], [2.6, -100], [2.6, -2]], true, 0.3), fill: 'wallShade' },
-  { d: curve([[-1.6, 0], [-1.6, -11], [0, -12.6], [26, -28], [28.6, -28.4], [28.6, -17], [27.4, -15.6], [1, 0.6]], true, 0.2), fill: 'trim' },
-  { d: curve([[-1.6, 0], [-1.6, -11], [0, -12.6], [1.8, -13.6], [1.8, 0]], true, 0.2), fill: 'trimShade' },
+  { d: curve([[0, 0], [0, -146], [25, -160], [25, -14.6]], true, 0.02), fill: 'wall' },
+  { d: curve([[2, -100], [2, -138], [25, -116], [25, -80]], true, 0.02), fill: 'wallLight', o: 0.55 },
+  { d: curve([[0, 0], [0, -146], [1.6, -146.9], [1.6, -0.9]], true, 0.02), fill: 'wallShade' },
+  { d: curve([[-0.9, 0.2], [-0.9, -8.4], [25, -22.6], [25, -14.4]], true, 0.02), fill: 'trim' }, { d: curve([[-0.9, 0.2], [-0.9, -8.4], [1.2, -9.6], [1.2, -1]], true, 0.02), fill: 'trimShade' }, { d: curve([[1.2, -7.9], [25, -21]], false), line: 'trimShade', w: 0.5 },
 ];
-/** Something solid for the band to go round. */
+/** Something solid for the band to go round: a square timber post on a steel foot. */
 export const bandPost: readonly Shape[] = [
-  { d: curve([[-13, 0], [-12, -4], [0, -6.4], [13, -4], [15, 0], [8, 2], [-7, 2]], true, 0.8), fill: 'woodShade' },
-  { d: bar(-4.4, -136, 9.6, 133, 3), fill: 'wood' }, { d: bar(-4, -134, 3, 130, 1.4), fill: 'woodShade' }, { d: bar(2.4, -132, 1.8, 126, 0.9), fill: 'woodLight' },
-  { d: oval(0.4, -139, 7.6, 6.6), fill: 'wood' }, { d: oval(2.4, -141.2, 3.4, 2.4, -20), fill: 'woodLight' }, { d: bar(-6, -132.6, 12.8, 3.6, 1.6), fill: 'woodShade' },
+  { d: curve([[-11, 0.8], [-7, -3], [14, -3], [11, 0.8]], true, 0.1), fill: 'steelShade' }, { d: curve([[-11, 0.8], [11, 0.8], [14, -3], [14, -1.8], [11, 2], [-11, 2]], true, 0.05), fill: 'ironDeep' },
+  { d: bar(-4, -134, 7.4, 133.4, 0.6), fill: 'wood' }, { d: curve([[3.4, -0.8], [3.4, -133.6], [5.8, -135.4], [5.8, -2.4]], true, 0.05), fill: 'woodShade' }, { d: curve([[-4, -134], [-1.4, -135.8], [5.8, -135.8], [3.4, -133.8]], true, 0.1), fill: 'woodLight' },
+  ...[-1.9, 0.8].map((x): Shape => ({ d: curve([[x, -130], [x + 0.3, -70], [x, -8]], false), line: 'woodShade', w: 0.4, o: 0.6 })),
 ];
-export const bandLoop: readonly Shape[] = [{ d: bar(-5.4, -2.2, 11.6, 4.4, 1.8), fill: 'band' }, { d: bar(-4, -1.3, 8, 1.2, 0.6), fill: 'bandLight' }];
+export const bandLoop: readonly Shape[] = [{ d: bar(-4.6, -1.8, 10.8, 3.6, 0.9), fill: 'band' }, { d: bar(-4.2, -1.3, 7.4, 0.9, 0.4), fill: 'bandLight' }];
+/** An exercise mat, with a folded towel where the head rests. */
 export const mat: readonly Shape[] = [
-  { d: curve([[-88, 1.6], [-80, -4.4], [0, -5.4], [74, -4.4], [68, 2.4], [0, 3.6]], true, 0.4), fill: 'mat' },
-  { d: curve([[-88, 1.6], [0, 1.4], [68, 0.4], [72, -2.6], [73, 0], [68, 3.4], [0, 5], [-86, 4]], true, 0.4), fill: 'matShade' },
+  { d: curve([[-88, 1.6], [-82, -4], [74, -4], [69, 1.6]], true, 0.06), fill: 'mat' }, { d: curve([[-88, 1.6], [69, 1.6], [74, -4], [74, -2.8], [69, 3.2], [-88, 3.2]], true, 0.05), fill: 'matShade' },
+  { d: curve([[-81, -0.6], [-80.4, -5], [-76, -6.4], [-62, -6.2], [-57, -4], [-56, -0.6], [-60, 0.2], [-78, 0.2]], true, 0.7), fill: 'trim' }, { d: curve([[-80.6, -2.4], [-70, -2.2], [-56.4, -2]], false), line: 'trimShade', w: 0.7 }, { d: curve([[-81, -0.6], [-78, -1.2], [-60, -1], [-56, -0.6], [-60, 0.2], [-78, 0.2]], true, 0.7), fill: 'trimShade' },
 ];
 /** A small mark on the floor that passes underfoot while the coach walks. */
-const mark: Shape[] = [{ d: bar(-6.5, -0.6, 13, 1.2, 0.6), fill: 'mark', o: 0.55 }];
+const mark: Shape[] = [{ d: bar(-6, -0.4, 12, 0.8, 0.4), fill: 'mark', o: 0.45 }];
 
 export type PartArt = 'foot' | 'toe' | 'shin' | 'thigh' | 'hips' | 'trunk' | 'head' | 'upperArm' | 'forearm'
   | 'handLoose' | 'handGrip' | 'handFlat' | 'handBell' | 'handBellEnd' | 'goblet' | 'band' | 'bandFar' | 'mark' | 'lid'
-  | 'smile' | 'facing' | 'handKettle' | 'kettle' | 'gobletKettle' | 'bell' | 'bellEnd';
+  | 'pleased' | 'facing' | 'handKettle' | 'kettle' | 'gobletKettle' | 'bell' | 'bellEnd';
 export const partArt: Readonly<Record<PartArt, readonly Shape[]>> = {
   foot, toe, shin, thigh, hips, trunk, head, upperArm, forearm, handLoose, handGrip, handFlat,
-  handBell: [...dumbbell(5), ...handGrip], handBellEnd: [...dumbbellEnd(5), ...handGrip.slice(0, 2), ...dumbbellFace(6)],
-  goblet, band, bandFar, mark, lid, smile, facing,
-  handKettle: [...kettle(5), ...handGrip], kettle: kettle(5), gobletKettle: kettle(-6), bell: dumbbell(5), bellEnd: [...dumbbellEnd(5), ...dumbbellFace(6)],
+  handBell: [...dumbbell(5), ...handGrip], handBellEnd: [...handGrip.slice(0, 2), ...dumbbellFace(5)],
+  goblet, band, bandFar, mark, lid, pleased, facing,
+  handKettle: [...kettle(5), ...handGrip], kettle: kettle(5), gobletKettle: kettle(-6), bell: dumbbell(5), bellEnd: dumbbellFace(5),
 };
 
 /** An arrow for a still that has to say which way the body goes, as one line: a shaft bowed by `bow`, then its head. */

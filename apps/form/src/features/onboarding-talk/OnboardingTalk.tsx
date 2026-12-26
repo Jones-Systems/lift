@@ -335,7 +335,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
     if (at < 0) return;
     const before = all[at - 1];
     const pair = before && before.height + all[at].height <= storyRoom;
-    setStoryTall(Math.min(storyRoom, all[at].height + (pair ? before.height : 0)));
+    setStoryTall(all[at].height + (pair ? before.height : 0)); // never cuts the part being asked about
     storyTop.current = pair ? before.y : all[at].y;
     story.current?.scrollTo?.({ y: storyTop.current, animated: false });
   };
@@ -616,14 +616,14 @@ function TurnOptions({ turn, step, answers: a, fixing, look, onLook, onAnswer, o
         <>
           <View style={s.answers}>
             <Answer index={0} label="Nothing right now" on={a.care.state === 'none'} tint={topicColor.care} testID="talk-care-none" onPress={(from) => setCare({ state: 'none', areas: [], worsening: null }, ['care'], from)} />
+            <Answer index={1} label="A health condition" on={!!a.care.condition} multi tint={topicColor.care} testID="talk-care-condition"
+              onPress={(from) => setCare({ ...a.care, state: a.care.areas.length || !a.care.condition ? 'some' : 'unasked', condition: a.care.condition ? null : A_CONDITION, cleared: null }, a.care.condition ? [] : ['care'], from, true)} />
             {CARE_AREAS.map((o, i) => {
               const on = a.care.areas.includes(o.id);
               const areas = toggle(a.care.areas, o.id);
-              return <Answer key={o.id} index={i + 1} label={o.say} on={on} multi tint={topicColor.care} testID={`talk-care-${o.id}`}
+              return <Answer key={o.id} index={i + 2} label={o.say} on={on} multi tint={topicColor.care} testID={`talk-care-${o.id}`}
                 onPress={(from) => setCare({ ...a.care, state: areas.length || a.care.condition ? 'some' : 'unasked', areas, worsening: null }, on ? [] : ['care'], from, true)} />;
             })}
-            <Answer index={10} label="A health condition" on={!!a.care.condition} multi tint={topicColor.care} testID="talk-care-condition"
-              onPress={(from) => setCare({ ...a.care, state: a.care.areas.length || !a.care.condition ? 'some' : 'unasked', condition: a.care.condition ? null : A_CONDITION, cleared: null }, a.care.condition ? [] : ['care'], from, true)} />
             <Answer index={11} plain label="I’d rather not say" on={a.care.state === 'skipped'} tint={topicColor.care} testID="talk-skip" onPress={onSkip} />
           </View>
           <T role="small" color={c.soft}>Not a diagnosis. It only helps me choose which movements suit you.</T>

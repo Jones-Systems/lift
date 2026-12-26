@@ -3,14 +3,14 @@
   "new": true,
   "title": "Onboarding: A talk with the coach",
   "state": "draft",
-  "summary": "You sit across a table from the coach, answer out loud, by typing or with one tap, and watch your own words build your first plan.",
+  "summary": "You sit across a table from the coach, answer out loud, by typing or with one tap, and see your own words become your first plan.",
   "changes": [
     "The coach asks one thing at a time, and one tap answers it and moves on.",
-    "Your words fly into a sentence that stays on screen, and you can tap any of them to change it.",
+    "Your words go into a sentence that stays on screen, and you can tap any of them to change it.",
     "One spoken or typed answer can cover several questions, so the coach skips what you already said.",
-    "Anything sore that is new or getting worse pauses those moves until you have had it checked.",
-    "The first plan shows which of your own words chose each move, and every move opens to show how it is done.",
-    "The coach gets up from the table to do one slow move with you. The full workout always asks first."
+    "A health condition is kept in your own words, and nothing can be started until your doctor or nurse has agreed.",
+    "The first plan shows which of your words chose a movement, and each one opens to show how it is done, every set and a swap.",
+    "The coach gets up from the table to do one slow movement with you. The full workout always asks first."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
   "screens": [
@@ -61,6 +61,10 @@
     {
       "title": "Get it checked first",
       "path": "?gallery=1&page=onboarding-talk&chrome=0&state=care-pause"
+    },
+    {
+      "title": "A health condition",
+      "path": "?gallery=1&page=onboarding-talk&chrome=0&state=care-condition"
     },
     {
       "title": "Your age, only if you like",
