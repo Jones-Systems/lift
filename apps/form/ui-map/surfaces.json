@@ -247,7 +247,8 @@
         "context-confirmation": "plans.context-review",
         "feature-requests": "feature-board.lane",
         "baseline": "onboarding.baseline",
-        "calendar": "shell.calendar"
+        "calendar": "shell.calendar",
+        "week": "week.main"
       },
       "excluded": []
     },
@@ -329,7 +330,8 @@
         "figure": "gallery.figure-page",
         "cues": "gallery.cues-page",
         "trends": "gallery.trends-page",
-        "baseline": "gallery.baseline-page"
+        "baseline": "gallery.baseline-page",
+        "your-week": "gallery.your-week"
       },
       "excluded": []
     },
@@ -467,7 +469,9 @@
         "apps/form/src/features/progress/TrendsScreen.tsx": "progress.trends",
         "apps/form/src/health/HealthScreen.tsx": "health.screen",
         "apps/form/src/features/baseline/BaselineFlow.tsx": "onboarding.baseline",
-        "apps/form/src/features/baseline/BaselineGallery.tsx": "gallery.baseline-page"
+        "apps/form/src/features/baseline/BaselineGallery.tsx": "gallery.baseline-page",
+        "apps/form/src/features/schedule/YourWeekScreen.tsx": "week.main",
+        "apps/form/src/features/schedule/YourWeekGallery.tsx": "gallery.your-week"
       },
       "excluded": []
     },
@@ -718,6 +722,15 @@
         ],
         "apps/form/src/features/training/Schedule.tsx": [
           "shell.calendar"
+        ],
+        "apps/form/src/features/schedule/YourWeekScreen.tsx": [
+          "week.main",
+          "week.session",
+          "week.session",
+          "week.session",
+          "week.add",
+          "week.range",
+          "week.weekly"
         ]
       },
       "excluded": []
@@ -5528,6 +5541,10 @@
           "file": "apps/form/src/settings/SettingsScreen.tsx"
         },
         {
+          "testID": "a-row-week",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
           "testID": "a-row-schedule",
           "file": "apps/form/src/settings/SettingsScreen.tsx"
         },
@@ -6515,6 +6532,396 @@
       "variants": {
         "appMode": "n/a",
         "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md",
+      "screen": true
+    },
+    {
+      "id": "week.main",
+      "kind": "surface",
+      "title": "Your week",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/schedule/YourWeekScreen.tsx",
+          "symbol": "function YourWeekScreen"
+        },
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "case 'week':"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-your-week",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-title",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-row-*",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-later",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-add",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-range",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-unavailable",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-newer",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-newer-plans",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-result",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-undo",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-unknown",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-retry",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-error",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-reload",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-failed",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Settings > Training > Your week"
+      ],
+      "states": [
+        "loading",
+        "this week and next",
+        "six weeks",
+        "unavailable",
+        "update needed",
+        "last loaded week",
+        "retry",
+        "undo latest change"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "supported",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md",
+      "screen": true,
+      "notes": "The week and its plans load together. Only a session that is still open can be edited. A retry repeats the unconfirmed request with the same key."
+    },
+    {
+      "id": "week.session",
+      "kind": "surface",
+      "title": "Reschedule a session",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/schedule/YourWeekScreen.tsx",
+          "symbol": "function SessionSheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-week-session-sheet",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-session-close",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-move-day",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-time",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-hour",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-minute",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-period",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-move",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-skip",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-put-back",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-remove",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-conflict-swap",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-conflict-shift",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-conflict-save",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-conflict-back",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Your week > a session today or later"
+      ],
+      "states": [
+        "move",
+        "change time",
+        "swap days or push back",
+        "skip",
+        "put back",
+        "remove an extra session"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "supported",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md",
+      "screen": true
+    },
+    {
+      "id": "week.add",
+      "kind": "surface",
+      "title": "Add a session",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/schedule/YourWeekScreen.tsx",
+          "symbol": "function AddSheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-week-add-sheet",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-add-close",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-add-day",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-add-plan-*",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-add-occupied",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-add-save",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Your week > Add a session"
+      ],
+      "states": [
+        "choose a day and plan",
+        "occupied day",
+        "no available plans"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "supported",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md",
+      "screen": true
+    },
+    {
+      "id": "week.range",
+      "kind": "surface",
+      "title": "Move sessions in a date range",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/schedule/YourWeekScreen.tsx",
+          "symbol": "function RangeSheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-week-range-sheet",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-range-close",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-range-from",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-range-until",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-range-days",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-range-save",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-range-overflow",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-range-all",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Your week > Move sessions in a date range"
+      ],
+      "states": [
+        "choose dates and number of days",
+        "no sessions",
+        "sessions would overflow",
+        "move every later session"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "supported",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md",
+      "screen": true
+    },
+    {
+      "id": "week.weekly",
+      "kind": "surface",
+      "title": "Weekly schedule",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/schedule/YourWeekScreen.tsx",
+          "symbol": "function WeeklySheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-week-weekly-sheet",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly-close",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly-day-*",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly-plan-*",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly-start-*",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly-date",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly-changed",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly-review",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly-save",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Your week > Weekly schedule"
+      ],
+      "states": [
+        "choose days and plans",
+        "start today, next week or on a date",
+        "archived plans",
+        "review a newer week"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "supported",
         "dynamicType": "system"
       },
       "mounted": "yes",
@@ -8558,6 +8965,39 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/gallery.md",
       "screen": true
+    },
+    {
+      "id": "gallery.your-week",
+      "kind": "surface",
+      "title": "Your week gallery page",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/schedule/YourWeekGallery.tsx",
+          "symbol": "export function YourWeekGallery"
+        },
+        {
+          "path": "apps/form/src/gallery/registry.tsx",
+          "symbol": "id: 'your-week'"
+        }
+      ],
+      "selectors": [],
+      "entryPoints": [
+        "Web `?gallery=1&page=your-week`"
+      ],
+      "states": [
+        "sample week with timed, moved, added and skipped sessions"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "supported",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/gallery.md",
+      "screen": true,
+      "notes": "Changes are not stored. Reopen the page to start again with the same sample week."
     },
     {
       "id": "gallery.toast",
