@@ -11,15 +11,17 @@ test('putting a template creates the document from the derived state, keeps chan
   const put = (expectedRevision: number, template: Parameters<typeof f.service.putTemplate>[1]['template'], zone = 'Europe/Berlin') =>
     f.within(() => f.service.putTemplate(f.one.accountId, { expectedRevision, zone, template }));
   const first = put(0, [{ weekday: 4, planId: lower.id, time: { kind: 'exact', at: '18:30' } }, { weekday: 2, planId: upper.id, time: { kind: 'morning' } }]);
-  assert.deepEqual(first, { revision: 1, zone: 'Europe/Berlin', template: [
+  assert.deepEqual(first, { revision: 1, zone: 'Europe/Berlin', effectiveFrom: '2027-03-03', template: [
     { weekday: 2, planId: upper.id, time: { kind: 'morning' } }, { weekday: 4, planId: lower.id, time: { kind: 'exact', at: '18:30' } }] });
   f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 1, kind: 'skip', fromDate: '2027-03-04' }));
   put(2, [{ weekday: 4, planId: lower.id }]);
   const view = f.service.read(f.one.accountId, week);
   assert.equal(view.revision, 3); assert.equal(view.derived, false); assert.equal(view.changes.length, 1);
-  assert.deepEqual(view.days.map(day => `${day.date} ${day.status}`), ['2027-03-04 skipped']);
+  // A weekly plan governs from the day it is saved; Monday 1 March keeps the suggestion it was shown with.
+  assert.deepEqual(view.days.map(day => `${day.date} ${day.status}`), ['2027-03-01 planned', '2027-03-04 skipped']);
+  assert.equal(view.effectiveFrom, '2027-03-03');
   put(3, []);
-  assert.deepEqual(f.service.read(f.one.accountId, week).days, []);
+  assert.deepEqual(f.service.read(f.one.accountId, week).days.map(day => day.date), ['2027-03-01']);
   assert.deepEqual(f.scheduleRows(), { documents: 1, revisions: 4 });
 });
 
@@ -49,4 +51,39 @@ test('the template schema allows one session per weekday and the time contract o
   assert.equal(ok([{ weekday: 1, planId: 'a', time: { kind: 'exact' } }]), false);
   assert.equal(ok([{ weekday: 1, planId: 'a', time: { kind: 'noon' } }]), false);
   assert.equal(ok([{ weekday: 1, planId: 'a', extra: true }]), false);
+});
+
+test('effectiveFrom starts a new template on a later date and earlier days keep theirs', t => {
+  const f = scheduleFixture(t);
+  const upper = f.createPlan('Upper'), lower = f.createPlan('Lower');
+  const fortnight = { from: '2027-03-02', to: '2027-03-14' };
+  const put = (input: Omit<Parameters<typeof f.service.putTemplate>[1], 'zone'>) => f.within(() => f.service.putTemplate(f.one.accountId, { zone: 'UTC', ...input }));
+  const brief = () => f.service.read(f.one.accountId, fortnight).days.map(day => `${day.date} ${day.planName}`);
+  put({ expectedRevision: 0, template: [1, 3, 5].map(weekday => ({ weekday: weekday as 1, planId: upper.id })) });
+  rejects(() => put({ expectedRevision: 1, template: [], effectiveFrom: '2027-03-02' }), 422, 'schedule_date_in_past');
+  rejects(() => put({ expectedRevision: 1, template: [], effectiveFrom: '2028-03-04' }), 422, 'schedule_effective_too_far');
+  // "From next week" passes next Monday.
+  const nextWeek = put({ expectedRevision: 1, template: [{ weekday: 2, planId: lower.id }, { weekday: 4, planId: lower.id }], effectiveFrom: '2027-03-08' });
+  assert.deepEqual(nextWeek.effectiveFrom, '2027-03-08');
+  assert.deepEqual(brief(), ['2027-03-03 Upper', '2027-03-05 Upper', '2027-03-09 Lower', '2027-03-11 Lower']);
+  assert.equal(f.service.read(f.one.accountId, fortnight).effectiveFrom, '2027-03-08');
+  // Changes still apply on top: a skip this week stays.
+  f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 2, kind: 'skip', fromDate: '2027-03-05' }));
+  // Today's session has been played, so a template saved today without a date starts tomorrow and
+  // replaces the one waiting for next week.
+  f.start(upper.id, '2027-03-03T07:00:00.000Z');
+  const today = put({ expectedRevision: 3, template: [{ weekday: 6, planId: lower.id }] });
+  assert.equal(today.effectiveFrom, '2027-03-04');
+  assert.deepEqual(brief(), ['2027-03-03 Upper', '2027-03-06 Lower', '2027-03-13 Lower']);
+  assert.deepEqual(f.scheduleRows(), { documents: 1, revisions: 4 });
+});
+
+test('the first saved template leaves earlier days as the derived schedule showed them', t => {
+  const f = scheduleFixture(t);
+  const upper = f.createPlan('Upper');
+  const put = f.within(() => f.service.putTemplate(f.one.accountId, { expectedRevision: 0, zone: 'UTC',
+    template: [{ weekday: 7, planId: upper.id }], effectiveFrom: '2027-03-08' }));
+  assert.equal(put.effectiveFrom, '2027-03-08');
+  const days = f.service.read(f.one.accountId, { from: '2027-03-01', to: '2027-03-14' }).days.map(day => day.date);
+  assert.deepEqual(days, ['2027-03-01', '2027-03-03', '2027-03-05', '2027-03-14'], 'this week keeps the derived Monday, Wednesday, Friday');
 });
