@@ -4,8 +4,8 @@ import { liftedKg, makePlan, sampleHistory } from '../demoStore';
 
 /** What one set asks for. Sets of the same exercise can differ. */
 export type Target = { reps: number; kg: number };
-export type PaceMove = Move & { targets: Target[]; area: Area };
-export type PacePlan = Omit<Plan, 'moves'> & { moves: PaceMove[] };
+export type PaceMove = Move & { targets: Target[]; area: Area; /** Its lane colour, kept through every edit. */ tone: number };
+export type PacePlan = Omit<Plan, 'moves'> & { moves: PaceMove[]; /** Minutes for each second of `workSeconds`, set by the length the person asked for. */ rate?: number };
 /** A saved workout, or a short exercise snack taken on its own. */
 export type PaceSession = Session & { savedAt: number; snack?: boolean };
 export type Area = 'legs' | 'push' | 'pull' | 'middle';
@@ -30,7 +30,10 @@ export const library: Record<string, Drill> = {
   core: { name: 'Dead bug', movement: 'deadbug', area: 'middle', cues: ['Move your opposite arm and leg slowly.', 'Keep your lower back heavy on the floor.', 'Breathe out as you reach.'] },
   plank: { name: 'Forearm plank', movement: 'plank', area: 'middle', cues: ['Make one long line from head to heels.', 'Keep breathing, slow and easy.', 'Lower your knees whenever you like.'] },
 };
-export const areaNames: Record<Area, string> = { legs: 'Legs', push: 'Push', pull: 'Pull', middle: 'Middle' };
+export const areaNames: Record<Area, string> = { legs: 'Legs', push: 'Arms', pull: 'Back', middle: 'Core' };
+/** Each exercise has one lane colour on every screen. */
+const tones: Readonly<Record<string, number>> = { squat: 0, goblet: 0, calf: 3, split: 4, push: 3, press: 4, floor: 3, overhead: 4, row: 1, curl: 1, hinge: 2, bridge: 2, core: 4, plank: 3 };
+export const toneOf = (move: { id: string; tone?: number }) => move.tone ?? tones[move.id] ?? 0;
 
 /* ---------- words ---------- */
 
@@ -61,15 +64,23 @@ export function longMinutes(minutes: number) {
 
 /* ---------- plans ---------- */
 
-/** Real rest and work time, so the minutes on Today follow every edit. */
-export function minutesFor(moves: readonly PaceMove[]) {
-  const seconds = moves.reduce((sum, move) => sum + move.targets.reduce((t, set) => t + set.reps * 4.5 + 100, 30), 0);
-  return Math.max(3, Math.round(seconds / 60));
+/** Work and rest time, so the minutes on Today follow every edit. */
+const workSeconds = (moves: readonly PaceMove[]) => moves.reduce((sum, move) => sum + move.targets.reduce((t, set) => t + set.reps * 4.5 + 100, 30), 0);
+export const minutesFor = (moves: readonly PaceMove[], rate = 1 / 60) => Math.max(3, Math.round(workSeconds(moves) * rate));
+
+/** Keeps every exercise's colour. A new one takes its own, or a free one when its own is already in this workout. */
+function toned(moves: readonly PaceMove[]) {
+  const used = new Set<number>();
+  return moves.map(move => {
+    const tone = !used.has(move.tone) ? move.tone : [0, 1, 2, 3, 4].find(one => !used.has(one) && !moves.some(other => other.tone === one)) ?? move.tone;
+    used.add(tone);
+    return tone === move.tone ? move : { ...move, tone };
+  });
 }
 
 function finish(plan: PacePlan, moves: PaceMove[]): PacePlan {
-  const next = moves.map(move => ({ ...move, sets: move.targets.length, reps: move.targets[0]?.reps ?? move.reps, kg: move.targets[0]?.kg ?? 0 }));
-  return { ...plan, moves: next, total: next.reduce((n, move) => n + move.sets, 0), minutes: next.length ? minutesFor(next) : 0 };
+  const next = toned(moves).map(move => ({ ...move, sets: move.targets.length, reps: move.targets[0]?.reps ?? move.reps, kg: move.targets[0]?.kg ?? 0 }));
+  return { ...plan, moves: next, total: next.reduce((n, move) => n + move.sets, 0), minutes: next.length ? minutesFor(next, plan.rate) : 0 };
 }
 
 export function buildMove(id: string, sets: number, reps: number, unit: Unit): PaceMove {
@@ -82,15 +93,14 @@ export function buildMove(id: string, sets: number, reps: number, unit: Unit): P
     const last = i === sets - 1 && sets > 1;
     return { reps: load ? reps - (last ? 2 : 0) : reps + (last ? 2 : 0), kg: last ? up : kg };
   });
-  return { id, name: drill.name, movement: drill.movement, area: drill.area, cue: drill.cues[0], cues: drill.cues, weighted: !!load, sets, reps, kg, targets };
+  return { id, name: drill.name, movement: drill.movement, area: drill.area, tone: tones[id] ?? 0, cue: drill.cues[0], cues: drill.cues, weighted: !!load, sets, reps, kg, targets };
 }
 
 export function planFor(profile: Profile): PacePlan {
   const base = makePlan(profile);
   const moves = base.moves.map(move => buildMove(library[move.id] ? move.id : 'squat', move.sets, move.reps, profile.unit));
-  const plan = finish({ ...base, moves }, moves);
-  // Keep the length the person asked for while the plan is untouched.
-  return { ...plan, minutes: base.minutes };
+  // The length the person asked for sets the pace, and every edit is timed the same way.
+  return finish({ ...base, moves, rate: moves.length ? base.minutes / workSeconds(moves) : undefined }, moves);
 }
 
 /** Other exercises for the same part of the body, then anything else that is not already in the plan. */
@@ -172,7 +182,7 @@ export type Upcoming = { at: number; plan: PacePlan };
 const others: [string, [string, number][]][] = [
   ['Legs and balance', [['calf', 3], ['split', 2], ['bridge', 2]]],
   ['Push and pull', [['push', 3], ['curl', 2], ['core', 2]]],
-  ['Easy all-over', [['bridge', 2], ['push', 2], ['calf', 2]]],
+  ['Easy full body', [['bridge', 2], ['push', 2], ['calf', 2]]],
 ];
 /** The next planned workouts after today, on the person's own days. */
 export function upcoming(profile: Profile, now: number, count = 4): Upcoming[] {

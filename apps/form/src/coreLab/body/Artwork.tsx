@@ -17,9 +17,9 @@ function Setting({ theme }: { theme: Theme }) {
   const { mat, light, sun } = inks[theme.id];
   if (theme.id === 'pace') return (
     <G>
-      <Path fill={mat} d="M28 198L157 22H287L159 198Z" />
-      <Path fill={light} d="M185 210L286 72H318L217 210Z" />
-      <Path fill={sun} d="M45 125L119 24H131L57 125ZM65 125L139 24H145L71 125Z" />
+      <Circle fill={light} cx={176} cy={112} r={98} />
+      <Circle fill={sun} cx={250} cy={52} r={24} />
+      <Path fill={mat} d="M22 186Q22 172 36 172H308Q322 172 322 186T308 200H36Q22 200 22 186Z" />
     </G>
   );
   if (theme.id === 'grove') return (

@@ -40,6 +40,8 @@ export const p = {
     hero: [44, 48, -0.8], display: [32, 37, -0.5], title: [25, 30, -0.3], lead: [21, 26, -0.2],
     body: [18, 25, 0], strong: [18, 24, 0], button: [19, 25, 0], detail: [16, 22, 0], small: [15, 20, 0],
   },
+  /** The model's licence line. It is a credit, not something anyone needs to read to train. */
+  credit: { fontSize: 11, lineHeight: 14 },
   space: { xxs: 2, xs: 4, s: 8, sm: 10, m: 12, ml: 16, l: 20, xl: 24, xxl: 32, huge: 44 },
   size: { hair: 1, touch: 48, chip: 44, button: 58, big: 64, icon: 24, iconS: 20, iconL: 30, dot: 10, bead: 16, avatar: 40, ring: 2, tabMark: 34 },
   radius: { s: 12, m: 18, l: 24, xl: 32, pill: 999 },

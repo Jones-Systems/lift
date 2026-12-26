@@ -6,7 +6,7 @@ import { Entrance, PressFeedback } from '../../features/shared/motionPrimitives'
 import type { Theme } from '../contract';
 import { Action, Type } from '../kit';
 import { addPost, checkIns, goal, notes, replies, visiblePosts, type PeerPost, type Room } from './model';
-import { audience, Caption, Confirmation, Heading, Link, Note, Page, RadioList, ReplyChoices, s } from './ui';
+import { audience, Caption, Confirmation, Heading, Link, Note, Page, RadioList, ReplyChoices, s, softCard } from './ui';
 
 type Props = { theme: Theme; room: Room; change(room: Room): void };
 
@@ -111,7 +111,7 @@ export function Activity({ theme, room, sharedWinId, change, compose, invite, sa
         <Action theme={theme} label="Check in" onPress={compose} testID="groups-compose" />
       </View>
       {feed.map(post => (
-        <View key={post.id} style={[styles.post, { borderBottomColor: theme.line, borderBottomWidth: v3.stroke.line }]}>
+        <View key={post.id} style={[styles.post, { borderBottomColor: theme.line, borderBottomWidth: v3.stroke.line }, softCard(theme)]}>
           {post === shared && <Caption theme={theme} icon="circle-check">Your shared win</Caption>}
           {post.author === 'me' ? (
             <Note theme={theme} who={room.alias} text={post.text} own extra={

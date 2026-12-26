@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, typ
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Icon, type IconName } from '../../features/shared/icons';
 import { LapScroll, run, settle, Tap, useStill } from './motion';
+import { toneOf } from './model';
 import { p } from './pace.tokens';
 import { previewText, useTextScale } from './textSize';
 
@@ -16,6 +17,9 @@ export function laneOf(index: number) {
   const tone = tones[((index % tones.length) + tones.length) % tones.length];
   return { tone, fill: p.color[tone], bed: p.color[`${tone}Bed`], deep: p.color[`${tone}Deep`] };
 }
+
+/** The colours of one exercise, the same on every screen. */
+export const laneFor = (move: { id: string; tone?: number }) => laneOf(toneOf(move));
 
 /** Text is larger than standard. Side-by-side pieces should stack. */
 export const useLarge = () => useTextScale() > 1.2;

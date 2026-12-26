@@ -11,7 +11,7 @@ import { Face, Print } from './art';
 import { choiceProps } from './choices';
 import { Manage, Safety } from './Manage';
 import { addPost, goal, listedAliases, sampleGuest, visibleCheckIns, type PeerPost, type Room } from './model';
-import { Caption, Confirmation, Heading, Link, Page, s } from './ui';
+import { Caption, Confirmation, Heading, Link, Page, s, softCard } from './ui';
 
 const tabs = ['Activity', 'Together', 'Members'] as const;
 type Tab = typeof tabs[number];
@@ -24,7 +24,7 @@ function Tabs({ theme, tab, select, panel }: { theme: Theme; tab: Tab; select(ta
   return (
     <View accessibilityRole="tablist" accessibilityLabel="Group sections"
       {...(Platform.OS === 'web' && { 'aria-orientation': large ? 'vertical' : 'horizontal' })}
-      style={[styles.tabs, large && s.stacked, { borderColor: theme.line }]}>
+      style={[styles.tabs, large && s.stacked, { borderColor: theme.line }, theme.id === 'pace' && styles.tabsOpen]}>
       {tabs.map(label => {
         const selected = tab === label;
         return (
@@ -90,7 +90,7 @@ function Members({ theme, room, manage, invite }: { theme: Theme; room: Room; ma
       <Type theme={theme} role="title">Members who opted in</Type>
       <Caption theme={theme}>Everyone here is a fictional adult.</Caption>
       {shown.length ? shown.map(name => (
-        <View key={name} style={[s.row, styles.member, { borderColor: theme.line }]}>
+        <View key={name} style={[s.row, styles.member, { borderColor: theme.line }, softCard(theme)]}>
           <Face who={name} />
           <Type theme={theme} role="strong" style={s.fill}>{name}{name === room.alias ? ' (you)' : ''}</Type>
         </View>
@@ -171,6 +171,7 @@ export function GroupRoom({ design, reduced, room, change, back, leave, backLabe
 
 const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', borderBottomWidth: v3.stroke.line },
+  tabsOpen: { borderBottomWidth: 0 },
   tab: { minHeight: v3.size.pt46, alignItems: 'center', justifyContent: 'center', paddingVertical: v3.space.s8, borderBottomWidth: v3.stroke.heavy },
   tabLabel: { fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt22, textAlign: 'center' },
   panel: { gap: v3.space.s20 },

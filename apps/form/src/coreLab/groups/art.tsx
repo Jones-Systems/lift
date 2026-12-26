@@ -15,7 +15,6 @@ function MorningTrail({ theme }: { theme: Theme }) {
       <Path d="M22 110Q60 87 132 82Q215 76 160 69Q243 76 165 85Q103 93 94 110Z" fill="#FA7953" />
       <Path d="M22 110Q60 87 132 82Q215 76 160 69Q243 76 165 85Q103 93 94 110M58 110Q83 89 148 83Q222 76 160 69"
         stroke="#FFF4D8" strokeWidth={1.5} fill="none" />
-      <Path d="M254 112L293 65M270 112L309 65" fill="none" stroke="#FFF4D8" strokeWidth={5} />
     </G>
   );
   return (

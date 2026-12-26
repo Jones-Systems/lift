@@ -9,7 +9,7 @@ import { PlannedGrip } from '../athlete/PlannedGrip';
 import { Face } from '../groups/art';
 import type { Identity } from '../groups/model';
 import type { Crew } from './app';
-import { laneOf, p, Txt, useTextScale } from './kit';
+import { laneFor, p, Txt, useTextScale } from './kit';
 import { bars, dayName, dayStart, type PaceMove, type PaceSession } from './model';
 import { Lane, run, stride, Tap, useSeen, useStill } from './motion';
 import { t } from './today.tokens';
@@ -35,8 +35,8 @@ export function LapStage({ height, move, moves = [], doneOf, picked = 0, celebra
     phase.value = withDelay(350, withTiming(2, run(figureCycleMs(kind) * 2, Easing.linear)));
     return () => cancelAnimation(phase);
   }, [demo, kind, phase]);
-  const list: Colour[] = lanes ?? moves.map((item, i) => {
-    const lane = laneOf(i);
+  const list: Colour[] = lanes ?? moves.map(item => {
+    const lane = laneFor(item);
     return { color: lane.fill, bed: lane.bed, share: doneOf ? Math.min(1, doneOf(item.id) / item.sets) : 1 };
   });
   const wide = Math.min(15, 52 / Math.max(1, list.length));
@@ -117,8 +117,8 @@ function Runner({ name, you, done, i, x, y, play }: { name: string; you?: boolea
     else if (play) back.value = withDelay(i * 90, withSpring(0, stride));
     return () => cancelAnimation(back);
   }, [back, i, play, still]);
-  // Runners jog in along the lane from the left, the leader first.
-  const jog = useAnimatedStyle(() => ({ transform: [{ translateX: -12 * back.value }, { translateY: -Math.abs(Math.sin(back.value * Math.PI * 2)) * 5 }] }));
+  // Everyone moves up along the lane from the left, the leader first.
+  const jog = useAnimatedStyle(() => ({ transform: [{ translateX: -12 * back.value }] }));
   return (
     <Animated.View style={[s.runner, { left: x, top: y }, jog]}>
       {faces[name] ? <Face who={faces[name]} size={t.face} /> : (
@@ -167,7 +167,7 @@ export function WeekBars({ now, history }: { now: number; history: readonly Pace
           return (
             <G key={i}>
               <Circle cx={x} cy={floor} r={t.bar / 2} fill={p.theme.line} />
-              {minutes > 0 && <Lane d={`M${x} ${floor}V${floor - tall}`} length={tall} width={t.bar} color={day.current ? p.color.coral : i % 2 ? p.color.sky : p.color.mint} play={seen} delay={i * 60} duration={600} />}
+              {minutes > 0 && <Lane d={`M${x} ${floor}V${floor - tall}`} length={tall} width={t.bar} color={day.current ? p.theme.action : p.color.mint} play={seen} delay={i * 60} duration={600} />}
             </G>
           );
         })}

@@ -121,7 +121,7 @@ export function Entry({ group, theme, onPress, detail, label }: {
   const large = useStudioFontScale() > 1.3;
   return (
     <PressFeedback kind="row" accessibilityLabel={`${label} ${group.title}. ${detail}`} onPress={onPress}
-      style={[s.section, s.entry, { borderColor: theme.line }]}>
+      style={[s.section, s.entry, { borderColor: theme.line }, softCard(theme)]}>
       <View style={s.row}>
         <Print theme={theme} art={group.art} size={large ? 48 : 60} />
         <View style={[s.fill, s.close]}>
@@ -188,6 +188,10 @@ export function Note({ theme, who, text, own, extra }: {
     </View>
   );
 }
+
+/** Pace sets entries on soft cards of their own. The other designs rule a line between them. */
+export const softCard = (theme: Theme) => theme.id === 'pace'
+  && { borderBottomWidth: 0, backgroundColor: theme.card, borderRadius: theme.radius, paddingHorizontal: v3.space.s16, paddingVertical: v3.space.s14, marginTop: v3.space.s8 };
 
 export const s = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },

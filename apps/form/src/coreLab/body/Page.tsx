@@ -113,7 +113,8 @@ export function LinkRow({ theme, id, icon, label, detail, onPress }: {
   return (
     <Pressable testID={`body-${id}`} accessibilityRole="button" accessibilityLabel={label}
       accessibilityHint={detail} onPress={onPress}
-      style={({ pressed }) => [s.link, { borderColor: theme.line }, pressed && { backgroundColor: theme.soft }]}>
+      style={({ pressed }) => [s.link, { borderColor: theme.line },
+        theme.id === 'pace' && { borderTopWidth: 0, backgroundColor: theme.card, borderRadius: theme.radius, paddingHorizontal: v3.space.s16, marginBottom: v3.space.s8 }, pressed && { backgroundColor: theme.soft }]}>
       {!large && <Icon name={icon} color={theme.action} size={24} />}
       <View style={s.fill}>
         <Type role="strong" theme={theme}>{label}</Type>

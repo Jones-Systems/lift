@@ -71,7 +71,7 @@ function Session({ design: { theme }, back, done, cleared }: BodyProps & { clear
       detail="This step is optional. Your workout stays the same either way."
       actions={null}>
       {cleared && <Type theme={theme} role="strong">Your previous session was cleared.</Type>}
-      <View style={[s.choices, { borderColor: theme.line }]}>
+      <View style={[s.choices, { borderColor: theme.line }, theme.id === 'pace' && s.open]}>
         <LinkRow theme={theme} id="manual" icon="ruler" label="Enter measurements"
           detail="Compare height and reach, or two arm lengths." onPress={() => choose('manual')} />
         <LinkRow theme={theme} id="photo" icon="person-standing" label="Try the photo demo"
@@ -133,6 +133,7 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   hidden: { display: 'none' },
   choices: { borderBottomWidth: v3.stroke.line },
+  open: { borderBottomWidth: 0 },
   center: { textAlign: 'center' },
   stack: { gap: v3.space.s12 },
   continue: { minHeight: v3.size.pt55, justifyContent: 'center', alignItems: 'center', paddingHorizontal: v3.space.s16, paddingVertical: v3.space.s11 },

@@ -32,7 +32,9 @@ export type PaceApp = {
   /** Carries on with a partly finished workout saved today. */
   resumeSaved?: () => void;
   /** Returns false when nothing was written. */
-  save(session: Session): boolean | void;
+  save(session: Session, how?: 'unwell'): boolean | void;
+  /** The workout was just saved because the person felt unwell. The recap stays quiet: no cheering and no nudges. */
+  unwell: boolean;
   /** `history` can open on one workout, and `coach` on one topic. */
   go(to: Route, focus?: string): void; back(): void;
   focus?: string;

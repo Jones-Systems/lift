@@ -9,24 +9,25 @@ import { Counter, LapScroll, Stride, Tap, useStill } from './motion';
 import { CrewLane, LapStage, WeekBars, WeekPath } from './TodayArt';
 import { ExerciseRail } from './TodayRail';
 import { t } from './today.tokens';
+import { warm } from './TurnFigure';
 
 type Fact = { value: string; word: string };
 
 /**
  * The spot beside the athlete. It turns from one small fact to the next every few seconds and on tap.
- * With Reduce Motion, or once someone taps it, it waits to be asked.
+ * During a workout the set number stays put. With Reduce Motion, or once someone taps, it also waits to be asked.
  */
-function Facts({ facts }: { facts: Fact[] }) {
+function Facts({ facts, turning }: { facts: Fact[]; turning: boolean }) {
   const still = useStill();
   const awake = useAppActive();
   const [at, setAt] = useState(0);
   const [held, hold] = useState(false);
   const index = at % facts.length;
   useEffect(() => {
-    if (still || held || !awake || facts.length < 2) return;
+    if (!turning || still || held || !awake || facts.length < 2) return;
     const timer = setInterval(() => setAt(old => old + 1), 5200);
     return () => clearInterval(timer);
-  }, [awake, facts.length, held, still]);
+  }, [awake, facts.length, held, still, turning]);
   const { value, word } = facts[index];
   // Longer facts, such as a time of day, use slightly smaller figures so the art keeps its place.
   const size = value.length > 4 ? t.fact * 0.68 : value.length > 3 ? t.fact * 0.82 : t.fact;
@@ -75,10 +76,10 @@ function Workout({ short, crew }: { short: boolean; crew: ReactNode }) {
   const facts: Fact[] = active ? [
     { value: `${Math.min(done + 1, total)}`, word: `of ${plural(total, 'set')}` },
     { value: `${left}`, word: left === 1 ? 'minute to go' : 'minutes to go' },
-    { value: `${reps}`, word: 'reps so far' },
+    { value: `${reps}`, word: reps === 1 ? 'rep so far' : 'reps so far' },
     { value: clock(active.seconds), word: 'on the clock' },
   ] : saved ? [
-    { value: `${minutesOf(latest!.seconds)}`, word: 'minutes done' },
+    { value: `${minutesOf(latest!.seconds)}`, word: minutesOf(latest!.seconds) === 1 ? 'minute done' : 'minutes done' },
     { value: `${done}`, word: done === 1 ? 'set done' : 'sets done' },
     { value: `${reps}`, word: 'reps in all' },
   ] : [
@@ -106,24 +107,27 @@ function Workout({ short, crew }: { short: boolean; crew: ReactNode }) {
       </Txt>
     </View>
   );
+  const begin = <Button label={start.label} onPress={start.go} trail="arrow-right" testID="pace-workout" />;
   return (
     <>
       <View style={s.title}>
-        <Txt role="display">{plan.name}</Txt>
-        {(!short || active || saved || app.moved) && <Txt role="detail" color={p.theme.muted}>{status}</Txt>}
+        <Txt role={large ? 'title' : 'display'}>{plan.name}</Txt>
+        {(large ? active || app.moved : !short || active || saved || app.moved) && <Txt role="detail" color={p.theme.muted}>{status}</Txt>}
       </View>
       <View style={s.spread}>
         <View style={s.side}>
-          <Facts key={active ? 'open' : saved ? 'saved' : 'plan'} facts={facts} />
+          <Facts key={active ? 'open' : saved ? 'saved' : 'plan'} facts={facts} turning={!active && !saved} />
           {!large && words}
         </View>
         <View style={s.fill}>
-          <LapStage height={large ? t.artLarge : short ? t.artSmall : t.art} move={move} celebrate={saved && done >= total} moves={moves} doneOf={session ? doneOf : undefined} picked={index} />
+          <LapStage height={large ? t.artLarge : short ? t.artSmall : t.art} move={move} moves={moves} doneOf={session ? doneOf : undefined} picked={index} />
         </View>
       </View>
+      {/* With larger text the button comes first, so it stays on the first screen. */}
+      {large && begin}
       {large && words}
       <ExerciseRail moves={moves} doneOf={doneOf} picked={index} pick={i => pick(moves[i].id)} current={active ? current : -1} />
-      <Button label={start.label} onPress={start.go} trail="arrow-right" testID="pace-workout" />
+      {!large && begin}
       {short && crew}
       <View style={s.quiet}>
         {quiet.map(([label, press, id]) => <Button key={id} kind="plain" compact label={label} onPress={press} testID={id} style={s.link} />)}
@@ -141,6 +145,9 @@ export function Today() {
   const hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const name = app.profile.name.trim();
   const short = height < 740;
+  const next = (app.active?.plan as PacePlan | undefined)?.moves ?? app.plan.moves;
+  // The turnable athlete loads while nothing else happens, so the workout opens with it ready.
+  useEffect(() => { warm(next); }, [next]);
   const week = app.history.filter(item => !item.snack);
   const crew = (
     <Stride from="right">
@@ -158,7 +165,7 @@ export function Today() {
       <View style={s.top}>
         <View style={s.brand}>
           <Txt role="title" header>form</Txt>
-          <Txt role="detail" color={p.theme.muted} style={s.hello}>{name && !large ? `${hello}, ${name}` : hello}</Txt>
+          {!large && <Txt role="detail" color={p.theme.muted} style={s.hello}>{name ? `${hello}, ${name}` : hello}</Txt>}
         </View>
         <Round icon="user-round" label="Profile" onPress={() => app.go('profile')} testID="pace-profile" />
       </View>

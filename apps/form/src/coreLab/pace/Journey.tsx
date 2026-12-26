@@ -61,6 +61,9 @@ function entry({ at, view }: Launch) {
   return { fresh, profile, plan, history, active, path, stage, recap: at === 'recap' || at === 'partial' ? `example-${now}` : undefined };
 }
 
+/** Sharing a win counts as checking in with the crew. */
+const checkedIn = (crew: Crew): Crew => ({ ...crew, note: 'Everyone has checked in', members: crew.members.map(member => ({ ...member, done: true })) });
+
 const tabFor: Partial<Record<Route, Tab>> = { today: 'today', plan: 'plan', ready: 'workout', coach: 'coach', progress: 'progress', history: 'progress' };
 
 /** Pace's own walkthrough. Nothing here contacts a service, and reloading starts over. */
@@ -75,6 +78,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
   const [focus, setFocus] = useState<string>();
   const [recap, setRecap] = useState(initial.recap);
   const [justFinished, setJustFinished] = useState(!!initial.recap);
+  const [unwell, setUnwell] = useState(false);
   const [stage, setStage] = useState<Stage>(initial.stage ?? 'set');
   const [intake, begin] = useState<IntakeProps['initialStep']>(launch.at === 'quick' ? 'review' : 'practice');
   const [fresh, setFresh] = useState(initial.fresh);
@@ -119,7 +123,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
     if (!path.includes('workout')) setStage('set');
     navigate(['today', 'workout']);
   };
-  const save = (session: Session) => {
+  const save = (session: Session, how?: 'unwell') => {
     if (session.id !== active?.id || saved.current === session.id) return;
     if (failing.current) { failing.current = false; return false; }
     const snacks = history.filter(item => item.snack);
@@ -131,6 +135,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
     setActive(null);
     setRecap(session.id);
     setJustFinished(true);
+    setUnwell(how === 'unwell');
     navigate(['today', 'recap']);
     haptic('success');
   };
@@ -145,12 +150,13 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
     });
     haptic('success');
   };
+  const shared = group[1] === 'Your win is in Activity';
   const app: PaceApp = {
     now, profile, update, plan, setPlan, active, change: setActive, history, latest, week: weeklyTotal(history.filter(item => !item.snack), now), upcoming,
-    crew: fresh ? null : morningCrew, groupTitle: group[0], groupNote: group[1],
+    crew: fresh ? null : shared ? checkedIn(morningCrew) : morningCrew, groupTitle: group[0], groupNote: shared && !fresh ? checkedIn(morningCrew).note : group[1],
     moved: schedule.day !== 0 || schedule.period !== 'any' ? scheduleLabel(schedule, now) : undefined,
     reschedule: plan.total > 0 && profile.avoid !== 'pause' && !(latest && !active) ? () => setRescheduling(true) : undefined,
-    start: () => start(), save, focus, back,
+    start: () => start(), save, unwell, focus, back,
     resumeSaved: !active && latest && canResume(latest, profile) ? () => start(latest) : undefined,
     go: (to, on) => {
       if (to === 'intake') { setup('profile'); return; }
@@ -161,7 +167,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
       if (to === 'history') { setFocus(on); navigate(['today', 'progress', 'history']); return; }
       push(to, on);
     },
-    record, justFinished, openRecap: id => { setRecap(id); setJustFinished(false); push('recap'); },
+    record, justFinished, openRecap: id => { setRecap(id); setJustFinished(false); setUnwell(false); push('recap'); },
     resumeRecord: record && canResume(record, profile) && sameDay(record.savedAt, now) ? () => start(record) : undefined,
     share: id => { setSharing(id); setGroupsOpened(true); push('groups'); },
     cues, pickCue: (id, cue) => setCues(old => ({ ...old, [id]: cue })),
@@ -179,7 +185,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
       haptic('selection');
     },
   };
-  const shared = { design, reduced, back };
+  const common = { design, reduced, back };
   const tab = tabFor[route];
   const fromWorkout = route === 'coach' && path.includes('workout');
   useScreenName(route === 'workout' ? { set: 'workout', rest: 'rest', paused: 'paused', review: 'review' }[stage]
@@ -195,7 +201,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
         )}
         {route === 'welcome' && <Welcome reduced={reduced} onSignIn={() => push('account')} onStart={() => setup('practice')} onQuick={() => setup('review')} />}
         {path.includes('intake') && <Layer visible={route === 'intake'}>
-          <Intake {...shared} profile={profile} update={update} plan={plan} initialStep={intake}
+          <Intake {...common} profile={profile} update={update} plan={plan} initialStep={intake}
             openBody={() => push('body')} openAccount={() => push('account')} finish={train => train ? start() : navigate(['today'])} />
         </Layer>}
         {route === 'today' && <Today />}
@@ -208,12 +214,12 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
         {route === 'history' && <History />}
         {route === 'coach' && <Coach />}
         {groupsOpened && <Layer visible={route === 'groups'}>
-          <Groups {...shared} fresh={fresh} reduced={reduced || route !== 'groups'} shareId={sharing}
+          <Groups {...common} fresh={fresh} reduced={reduced || route !== 'groups'} shareId={sharing}
             onSummary={(name, note) => setGroup([name, note])} back={() => { setSharing(undefined); back(); }} />
         </Layer>}
         {route === 'profile' && <ProfilePage />}
-        {route === 'body' && <Body {...shared} done={back} />}
-        {route === 'account' && <Account {...shared} signIn={leave} visit={path.includes('welcome') && !path.includes('intake') ? () => {
+        {route === 'body' && <Body {...common} done={back} />}
+        {route === 'account' && <Account {...common} signIn={leave} visit={path.includes('welcome') && !path.includes('intake') ? () => {
           setProfile({ ...starter, name: 'Alex' });
           setHistory(paceHistory(Date.now()));
           setFresh(false);
