@@ -1,10 +1,10 @@
 // The stage: the movement for the set in hand, shown on a piece of cut paper with its one cue beside it. The
-// picture never leaves. When the movement changes, the figure hops and lands in the new one; when a rest begins,
-// the small sun rolls in behind it, opens, and breathes while the light around it runs down. Only the words turn
+// picture never leaves. When the movement changes, the figure stands up and goes into the new one; when a rest
+// begins, the small sun moves in behind it, opens, and breathes while the light around it runs down. Only the words turn
 // over. Pausing holds everything still, in place.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Icon, type IconName } from '../../../shared/icons';
 import { PaperFigure, type FigureMovement } from '../../../shared/illustration';
@@ -42,14 +42,20 @@ const kindOf = (movement: FigureMovement) => (movement === 'hinge' || movement =
 
 /**
  * The one figure on the stage. It keeps its own time through each rep, so a pause holds the very pose it is in.
- * A new movement is taken in the air: it hops, and comes down as the new one. Nothing fades and nothing is empty.
+ * For a new movement it first stands up, which is where every standing movement starts, and then goes into the new
+ * one. To or from the floor there is no shared pose, so the two pictures cross. The stage is never empty.
  */
 function Performer({ movement, still, size, label }: { movement: FigureMovement; still: boolean; size: number; label: string }) {
   const reduce = useReduceMotion();
+  const k = w.stage;
   const [shown, setShown] = useState(movement);
-  const jump = useSharedValue(0);
+  /** On its way out while the next one comes in. */
+  const [leaving, setLeaving] = useState<FigureMovement | null>(null);
   const phase = useSharedValue(reduce ? heldPose(movement) : 0);
-  const cycle = kindOf(shown) === 'stand' ? 0 : w.stage.cycle[kindOf(shown) as 'squat' | 'hinge' | 'push'];
+  const parting = useSharedValue(0);
+  const cross = useSharedValue(1);
+  const kind = kindOf(shown);
+  const cycle = kind === 'stand' ? 0 : k.cycle[kind];
   const running = !still && !reduce && cycle > 0;
   useEffect(() => {
     if (!running) return undefined;
@@ -62,28 +68,48 @@ function Performer({ movement, still, size, label }: { movement: FigureMovement;
   }, [running, cycle, shown, phase]);
   useLayoutEffect(() => {
     if (shown === movement) return undefined;
-    // Held still, the new movement shows its telling moment; otherwise it lands ready to go.
-    const land = () => { phase.value = still || reduce ? heldPose(movement) : w.stage.start; setShown(movement); };
-    if (reduce) { land(); return undefined; }
-    jump.value = withSequence(withTiming(1, timingConfig(w.stage.hopUp, false)), withSpring(0, w.motion.hop));
-    const id = setTimeout(land, w.stage.hopUp);
+    if (reduce) { phase.value = heldPose(movement); setShown(movement); return undefined; }
+    const floor = kindOf(shown) === 'push' || kindOf(movement) === 'push';
+    const up = kindOf(shown) === 'push' ? 0 : k.rise;
+    cancelAnimation(phase);
+    if (up) phase.value = withTiming(phase.value > 0.5 ? 1 : 0, timingConfig(up, false, motionEasing.inOut));
+    const id = setTimeout(() => {
+      if (floor) {
+        parting.value = phase.value;
+        setLeaving(shown);
+        cross.value = 0;
+        cross.value = withTiming(1, timingConfig(k.cross, false));
+      }
+      phase.value = k.start;
+      // Held still, the figure goes on into the telling moment of the new movement and stays there.
+      if (still) phase.value = withTiming(heldPose(movement), timingConfig(k.settle, false, motionEasing.inOut));
+      setShown(movement);
+    }, up);
     return () => clearTimeout(id);
     // `still` is read at the moment of the change only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [movement, shown, reduce]);
-  useEffect(() => { if (reduce) phase.value = heldPose(shown); }, [reduce, shown, phase]);
-  const hop = useAnimatedStyle(() => ({
-    transformOrigin: 'bottom',
-    transform: [{ translateY: -Math.abs(jump.value) * w.stage.hopHeight }, { scaleY: 1 - Math.max(0, -jump.value) * w.stage.hopSquash }],
-  }));
-  const tall = size * w.stage.figure[kindOf(shown)];
-  return (
-    <Animated.View style={[s.figure, { left: (size - tall) / 2 }, hop]}>
-      {/* The time comes from `phase`, which stands still under Reduce Motion, so the figure may follow it there too. */}
+  useEffect(() => {
+    if (!leaving) return undefined;
+    const id = setTimeout(() => setLeaving(null), k.cross);
+    return () => clearTimeout(id);
+  }, [leaving, k.cross]);
+  const coming = useAnimatedStyle(() => ({ opacity: cross.value }));
+  const going = useAnimatedStyle(() => ({ opacity: 1 - cross.value }));
+  const draw = (which: FigureMovement, at: SharedValue<number>, name: string | null) => {
+    const tall = size * k.figure[kindOf(which)];
+    // The time comes from `at`, which stands still under Reduce Motion, so the figure may follow it there too.
+    return (
       <MotionProvider reduceMotion={false}>
-        <PaperFigure testID="voice-stage-figure" movement={shown} state="demo" progress={phase} size={tall} label={label} />
+        <PaperFigure testID={name ? 'voice-stage-figure' : undefined} movement={which} state="demo" progress={at} size={tall} label={name ?? undefined} decorative={!name} style={{ marginLeft: (size - tall) / 2 }} />
       </MotionProvider>
-    </Animated.View>
+    );
+  };
+  return (
+    <>
+      {leaving ? <Animated.View {...hidden} style={[s.figure, going]}>{draw(leaving, parting, null)}</Animated.View> : null}
+      <Animated.View style={[s.figure, coming]}>{draw(shown, phase, label)}</Animated.View>
+    </>
   );
 }
 
@@ -122,29 +148,20 @@ function Light({ rest, heldAt, over, gone, size }: { rest: Rest; heldAt: number 
   );
 }
 
-/** A sun cut from paper: a round with soft points, as one path. */
-const RAYS = (() => {
-  const { box, points, pointDepth } = w.rest;
-  const middle = box / 2;
-  const reach = middle / (1 + pointDepth);
-  const edge = Array.from({ length: points * 14 }, (_unused, index) => {
-    const angle = (index / (points * 14)) * Math.PI * 2;
-    const far = reach * (1 + pointDepth * Math.cos(angle * points));
-    return `${index ? 'L' : 'M'}${(middle + Math.sin(angle) * far).toFixed(1)} ${(middle - Math.cos(angle) * far).toFixed(1)}`;
-  });
-  return `${edge.join(' ')} Z`;
-})();
-
-/** True once this rest's time is up. */
+/** True once this rest's time is up. It watches the clock itself, so time spent away from the app counts too. */
 function useOver(rest: Rest | null, heldAt: number | null) {
   const [over, setOver] = useState(false);
   useEffect(() => {
-    if (!rest) { setOver(false); return undefined; }
-    const left = restLeft(rest, heldAt, Date.now());
-    setOver(left <= 0);
-    if (heldAt !== null || left <= 0) return undefined;
-    const id = setTimeout(() => { setOver(true); haptic('success'); }, left);
-    return () => clearTimeout(id);
+    const up = () => rest !== null && restLeft(rest, heldAt, Date.now()) <= 0;
+    setOver(up());
+    if (!rest || heldAt !== null || up()) return undefined;
+    const id = setInterval(() => {
+      if (!up()) return;
+      clearInterval(id);
+      setOver(true);
+      haptic('success');
+    }, w.rest.tick);
+    return () => clearInterval(id);
   }, [rest, heldAt]);
   return over;
 }
@@ -168,9 +185,9 @@ function Picture({ art, movement, label, rest, heldAt }: { art: number; movement
   const trail = useSharedValue(0);
   const calm = useSharedValue(paused ? 1 : 0);
   const cheer = useSharedValue(0);
-  useEffect(() => { day.value = reduce ? (resting ? 1 : 0) : withSpring(resting ? 1 : 0, w.motion.soft); }, [resting, reduce, day]);
+  useEffect(() => { day.value = reduce ? (resting ? 1 : 0) : withSpring(resting ? 1 : 0, w.motion.glide); }, [resting, reduce, day]);
   useEffect(() => { calm.value = withTiming(paused && !resting ? 1 : 0, fadeTiming(reduce)); }, [paused, resting, reduce, calm]);
-  useEffect(() => { if (over && !reduce) cheer.value = withSequence(withTiming(1, timingConfig(160, false)), withSpring(0, w.motion.hop)); }, [over, reduce, cheer]);
+  useEffect(() => { if (over && !reduce) cheer.value = withSequence(withTiming(1, timingConfig(240, false)), withSpring(0, w.motion.glide)); }, [over, reduce, cheer]);
   useEffect(() => {
     if (!resting || paused || reduce) {
       const to = withTiming(resting ? 0.5 : 0, timingConfig(400, reduce));
@@ -189,16 +206,16 @@ function Picture({ art, movement, label, rest, heldAt }: { art: number; movement
   const dx = art * (k.sun.x - 0.5) + (large ? 0 : art * 0.02);
   const dy = art * (k.sun.y - 0.5);
   const small = k.sun.size / r.sun;
-  const tucked = (k.sun.size * r.raysTucked) / r.rays;
+  const tucked = (k.sun.size * r.glowTucked) / r.glow;
   const sun = useAnimatedStyle(() => {
     const d = day.value;
-    const open = r.sunRest + breath.value * r.sunGrow + cheer.value * 0.06;
+    const open = r.sunRest + breath.value * r.sunGrow + cheer.value * 0.03;
     return { transform: [{ translateX: dx * (1 - d) }, { translateY: dy * (1 - d) }, { scale: Math.max(0, small + (open - small) * d) }] };
   });
-  const rays = useAnimatedStyle(() => {
+  const glow = useAnimatedStyle(() => {
     const d = day.value;
-    const open = r.raysRest + trail.value * r.raysGrow + cheer.value * 0.08;
-    return { transform: [{ translateX: dx * (1 - d) }, { translateY: dy * (1 - d) }, { scale: Math.max(0, tucked + (open - tucked) * d) }, { rotate: `${k.sun.roll * (1 - d) + trail.value * r.raysTurn}deg` }] };
+    const open = r.glowRest + trail.value * r.glowGrow + cheer.value * 0.05;
+    return { transform: [{ translateX: dx * (1 - d) }, { translateY: dy * (1 - d) }, { scale: Math.max(0, tucked + (open - tucked) * d) }] };
   });
   const ring = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, (day.value - r.ringFrom) / (1 - r.ringFrom))), transform: [{ scale: 0.7 + day.value * 0.3 }] }));
   // Behind it the figure stands a little further back, and breathes with the sun.
@@ -220,9 +237,7 @@ function Picture({ art, movement, label, rest, heldAt }: { art: number; movement
         {blob(w.color.blob)}
         <Animated.View style={[StyleSheet.absoluteFill, quiet]}>{blob(w.color.blobCalm)}</Animated.View>
       </View>
-      <Animated.View {...hidden} style={[s.disc, disc(r.rays), rays]}>
-        <Svg width="100%" height="100%" viewBox={`0 0 ${r.box} ${r.box}`}><Path d={RAYS} fill={w.color.sunCore} /></Svg>
-      </Animated.View>
+      <Animated.View {...hidden} style={[s.disc, s.glow, disc(r.glow), glow]} />
       <Animated.View {...hidden} style={[s.disc, s.sun, disc(r.sun), sun]} />
       {kept.current ? (
         <Animated.View {...hidden} style={[s.disc, disc(r.ringShare), ring]}>
@@ -289,7 +304,7 @@ export function Stage({ moveId, block, set, setIndex, peek, heldAt, rest, doneNu
     </View>,
     <View key="side" style={[s.pills, short && s.pillsRow]}>
       <Pill testID="voice-rest-add" label="+30 sec" full="Add 30 seconds of rest" icon="timer" plain={short || large} onPress={() => changeRest(w.rest.add)} />
-      <Pill testID="voice-rest-undo" label={compact ? 'Undo' : `Undo set ${doneNumber}`} full={`Undo set ${doneNumber}`} icon="undo-2" plain={short || large} onPress={onUndo} />
+      <Pill testID="voice-rest-undo" label={compact || large ? 'Undo' : `Undo set ${doneNumber}`} full={`Undo set ${doneNumber}`} icon="undo-2" plain={short || large} onPress={onUndo} />
     </View>,
   ] : paused ? [
     <View key="head" style={s.lines}>
@@ -332,10 +347,11 @@ const s = StyleSheet.create({
   words: { flex: 1 },
   lines: { gap: w.gap.hair },
   paper: { position: 'absolute', top: 0 },
-  figure: { position: 'absolute', bottom: 0 },
+  figure: { position: 'absolute', bottom: 0, left: 0 },
   cue: { marginTop: w.gap.hair },
   disc: { position: 'absolute', borderRadius: w.capsule },
   sun: { backgroundColor: w.color.sun },
+  glow: { backgroundColor: w.color.sunSoft },
   ring: { transform: [{ rotate: '-90deg' }] },
   count: { fontVariant: ['tabular-nums'] },
   pills: { gap: w.gap.hair, marginTop: w.gap.hair },

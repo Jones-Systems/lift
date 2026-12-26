@@ -238,7 +238,7 @@ export const INTENTS: readonly Intent[] = [
   },
   {
     id: 'sore', page: null, opener: 'Something hurts', say: 'My knee is a bit sore.', match: /hurt|pain|sore|ache|aching|twinge/i,
-    reply: (app) => answer('Let’s be kind to that today.', 'Leave out anything that hurts. If it’s sharp, swollen or still there tomorrow, ask a doctor.', 'I’m with you',
+    reply: (app) => answer('Let’s go easy on that today.', 'Leave out anything that hurts. If it’s sharp, swollen or still there tomorrow, ask a doctor.', 'I’m with you',
       { calm: true, ...(app.workout.status === 'active' ? { offers: ['swap-sets', 'longer-rest', 'stop-here'] } : null) }),
   },
   {

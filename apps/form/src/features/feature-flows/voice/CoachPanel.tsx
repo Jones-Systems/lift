@@ -278,7 +278,7 @@ export function actionsFor(coach: Coach): readonly Action[] {
     case 'doing': return [{ id: 'undo', label: 'Stop and undo', short: 'Undo', icon: 'undo-2', run: coach.undo }];
     case 'done': return [
       { id: 'undo', label: 'Undo', icon: 'undo-2', run: coach.undo },
-      { id: 'keep', label: 'Keep it', icon: 'check', strong: true, run: coach.close },
+      { id: 'keep', label: 'Keep it', short: 'Keep', icon: 'check', strong: true, run: coach.close },
     ];
     case 'offline': return [{ id: 'retry', label: 'Try again', icon: 'rotate-cw', strong: true, run: coach.retry }, { id: 'keep', label: 'Later', run: coach.close }];
     default: return [];

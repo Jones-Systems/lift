@@ -159,14 +159,6 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
     return () => clearTimeout(id);
   }, [watched, bubbleHeight, reveal]);
 
-  /* When the coach closes, the page goes back to where the person had it, unless they have moved it since. */
-  useEffect(() => {
-    if (isOpen) return;
-    if (home.current !== null) scroller.current?.scrollTo({ y: home.current, animated: !reduce });
-    home.current = null;
-  }, [isOpen, reduce]);
-  useEffect(() => { home.current = null; }, [app.page]);
-
   /* Seeds: one per change, thrown from the coach to the target. A held "doing" screen keeps throwing, slowly. */
   const [flight, setFlight] = useState<Flight | null>(null);
   const thrown = useRef(0);
@@ -195,10 +187,20 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
 
   const { undoable } = coach;
   const changed = useMemo(() => (undoable?.reply.mark && !isOpen && undoable.page === app.page ? { mark: undoable.reply.mark, page: undoable.page } : null), [undoable, isOpen, app.page]);
-  const stage = useMemo<StageApi>(() => ({ register, looking, working, changed, undo: coach.undo, reveal }), [register, looking, working, changed, coach.undo, reveal]);
-
   // The finish page has its own way back, so the note stays off it.
   const note = coach.noteHidden || (app.page === 'workout' && app.workout.status === 'finished') ? null : changed;
+  /* When the coach closes, the page goes back to where the person had it, unless they have moved it since. */
+  useEffect(() => {
+    if (isOpen) return;
+    // On a short screen the note would cover what has just changed, so there the change stays in view instead.
+    if (home.current !== null && !(short && note)) scroller.current?.scrollTo({ y: home.current, animated: !reduce });
+    home.current = null;
+    // Only closing the coach moves the page back; hiding the note later does not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, reduce]);
+  useEffect(() => { home.current = null; }, [app.page]);
+
+  const stage = useMemo<StageApi>(() => ({ register, looking, working, changed, undo: coach.undo, reveal }), [register, looking, working, changed, coach.undo, reveal]);
 
   const { Page, Seat } = PAGES[app.page];
   const actions = actionsFor(coach);

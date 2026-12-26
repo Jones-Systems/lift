@@ -33,14 +33,14 @@ const RunClock = ({ held }: { held: boolean }) => {
 };
 
 function TopLine({ title, held, onPause }: { title: string; held: boolean; onPause: () => void }) {
-  const { large, compact } = useFlowEnv();
+  const { large, compact, fontScale } = useFlowEnv();
+  const tight = (large && compact) || fontScale > w.top.titleUntil;
   return (
     <Target id={targets.finish}>
       <View style={s.top}>
         <View style={large ? s.nameLarge : s.name}>
           <RunClock held={held} />
-          {/* On a small screen with large text, the room goes to the movement and its sets instead. */}
-          {large && compact && !held ? null : <T role="meta" tone="secondary" style={s.title}>{held ? 'Paused' : title}</T>}
+          {tight && !held ? null : <T role="meta" tone="secondary" style={s.title}>{held ? 'Paused' : title}</T>}
         </View>
         <PressFeedback testID="voice-pause" accessibilityLabel={held ? 'Resume workout' : 'Pause workout'} onPress={held ? carryOn : onPause} haptic="selection" style={[s.round, held && s.roundHeld]}>
           <Icon name={held ? 'play' : 'pause'} />
@@ -50,11 +50,11 @@ function TopLine({ title, held, onPause }: { title: string; held: boolean; onPau
   );
 }
 
-/** Springs out from the pill's label when it opens. */
+/** The two buttons settle into place when the pill opens. */
 function Sprout({ children }: { children: ReactNode }) {
   const reduce = useReduceMotion();
   const size = useSharedValue(reduce ? 1 : w.extras.sprout);
-  useEffect(() => { size.value = reduce ? 1 : withSpring(1, w.motion.hop); }, [reduce, size]);
+  useEffect(() => { size.value = reduce ? 1 : withSpring(1, w.motion.settle); }, [reduce, size]);
   const grown = useAnimatedStyle(() => ({ transform: [{ scale: size.value }] }));
   return <Animated.View style={grown}>{children}</Animated.View>;
 }
@@ -90,7 +90,7 @@ function RestLength({ seconds, open, onOpen, onChange }: { seconds: number; open
 }
 
 export function ActiveWorkout({ app, update, askCoach }: PageProps) {
-  const { width: column, gutter, compact, large } = useFlowEnv();
+  const { width: column, height: tall, gutter, compact, large } = useFlowEnv();
   const run = useRun();
   const { looking } = useStage();
   const [choosing, setChoosing] = useState(false);
@@ -130,7 +130,7 @@ export function ActiveWorkout({ app, update, askCoach }: PageProps) {
   const pause = () => { hold(); askCoach('Taking a breather? I’m here if something’s not right.', PAUSE_OPENERS); };
   const shown = viewed ? viewed.sets.find((set) => !set.done) ?? viewed.sets[0] : now.set;
   return (
-    <View style={{ gap: compact ? w.gap.pageCompact : w.gap.page }}>
+    <View style={{ gap: compact ? w.gap.pageCompact : tall >= w.roomyFrom && !large ? w.gap.pageRoomy : w.gap.page }}>
       <TopLine title={app.workout.title} held={held} onPause={pause} />
       <Journey blocks={blocks} currentId={now.block.id} currentSetId={now.set.id} viewing={viewed?.id ?? null} width={width} onLook={look} />
       <Stage moveId={shown.move} block={block} set={shown} setIndex={viewed ? 0 : now.setIndex} heldAt={run.heldAt} width={width}
@@ -152,7 +152,7 @@ export function ActiveWorkout({ app, update, askCoach }: PageProps) {
               <T role="bodyStrong">{MOVES[next.move].name}</T>
             </View>
           </View>
-        ) : <T role="meta" tone="secondary" style={large ? null : s.fill}>This is your last exercise. Nearly there.</T>}
+        ) : <T role="meta" tone="secondary" style={large ? null : s.fill}>This is your last exercise. The end is in sight.</T>}
       </View>
     </View>
   );
@@ -177,6 +177,5 @@ const s = StyleSheet.create({
   after: { flexDirection: 'row', alignItems: 'center', gap: w.gap.tight },
   fill: { flex: 1 },
   afterWords: { flexShrink: 1 },
-  nextStone: { width: w.extras.stone, height: w.extras.stone, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: w.color.stoneGreen,
-    borderTopLeftRadius: w.extras.cut[0], borderTopRightRadius: w.extras.cut[1], borderBottomRightRadius: w.extras.cut[2], borderBottomLeftRadius: w.extras.cut[3] },
+  nextStone: { width: w.extras.stone, height: w.extras.stone, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: w.capsule, backgroundColor: w.color.stoneGreen },
 });

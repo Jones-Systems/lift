@@ -1,5 +1,5 @@
-// This exercise's sets as hand-cut paper tickets, side by side. The next one to do stands forward under a strip
-// of tape; a finished one gets a stamp; one the coach has changed turns over onto warm paper with a badge: a new
+// This exercise's sets as paper cards, side by side. The next one to do stands forward, its number on gold like its
+// step on the journey line; a finished one gets a tick; one the coach has changed turns over onto warm paper with a badge: a new
 // movement is drawn on it, a new weight or number of reps stands under the old one, crossed out.
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -35,7 +35,7 @@ function lay(sets: readonly SetItem[], currentId: string | null, width: number, 
   return { widths, lefts, total: widths.reduce((sum, value) => sum + value, gaps), scrolls, grow };
 }
 
-/** Glides a ticket to its new place when its neighbours change size, and hops the one whose turn it is. */
+/** Glides a card to its new place when its neighbours change size, and brings forward the one whose turn it is. */
 function Place({ left, now, children, width }: { left: number; now: boolean; width: number; children: ReactNode }) {
   const reduce = useReduceMotion();
   const was = useRef({ left, now });
@@ -46,38 +46,38 @@ function Place({ left, now, children, width }: { left: number; now: boolean; wid
     const before = was.current;
     was.current = { left, now };
     if (reduce) { lift.value = now ? c.lift : 0; return; }
-    if (before.left !== left) { shift.value = before.left - left; shift.value = withSpring(0, w.motion.turn); }
+    if (before.left !== left) { shift.value = before.left - left; shift.value = withSpring(0, w.motion.glide); }
     if (before.now === now) return;
-    lift.value = withSpring(now ? c.lift : 0, w.motion.hop);
-    if (now) { size.value = w.motion.hopIn; size.value = withSpring(1, w.motion.hop); }
+    lift.value = withSpring(now ? c.lift : 0, w.motion.settle);
+    if (now) { size.value = w.motion.nowIn; size.value = withSpring(1, w.motion.settle); }
   }, [left, now, reduce, shift, size, lift]);
   const placed = useAnimatedStyle(() => ({ transform: [{ translateX: shift.value }, { translateY: lift.value }, { scale: size.value }] }));
   return <Animated.View style={[{ width }, now && s.front, placed]}>{children}</Animated.View>;
 }
 
-/** The mark a logged set gets: it comes down hard, then sits a little crooked. */
+/** The tick a logged set gets. */
 function Stamp({ fresh }: { fresh: boolean }) {
   const reduce = useReduceMotion();
   const p = useSharedValue(fresh && !reduce ? 0 : 1);
   useEffect(() => {
-    if (fresh && !reduce) p.value = withSpring(1, w.motion.hop);
+    if (fresh && !reduce) p.value = withSpring(1, w.motion.settle);
     // Plays once, when the set is logged.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const down = useAnimatedStyle(() => ({ opacity: Math.min(1, p.value * 4), transform: [{ scale: c.stampFrom + (1 - c.stampFrom) * p.value }, { rotate: `${c.stampTurn * p.value}deg` }] }));
+  const down = useAnimatedStyle(() => ({ opacity: Math.min(1, p.value * 4), transform: [{ scale: c.stampFrom + (1 - c.stampFrom) * p.value }] }));
   return <Animated.View style={[s.stamp, down]}><Icon name="check" color={w.color.onStamp} /></Animated.View>;
 }
 
-/** Presses the ticket down for a moment as its stamp lands. */
+/** The card gives a little as its tick lands. */
 function Press({ on, children }: { on: boolean; children: ReactNode }) {
   const reduce = useReduceMotion();
   const was = useRef(on);
   const dip = useSharedValue(0);
   useEffect(() => {
-    if (on && !was.current && !reduce) dip.value = withDelay(60, withSequence(withTiming(1, timingConfig(80, false)), withSpring(0, w.motion.hop)));
+    if (on && !was.current && !reduce) dip.value = withDelay(60, withSequence(withTiming(1, timingConfig(100, false)), withSpring(0, w.motion.settle)));
     was.current = on;
   }, [on, reduce, dip]);
-  const pressed = useAnimatedStyle(() => ({ transform: [{ scale: 1 - dip.value * 0.1 }, { rotate: `${dip.value * -3}deg` }] }));
+  const pressed = useAnimatedStyle(() => ({ transform: [{ scale: 1 - dip.value * c.press }] }));
   return <Animated.View style={pressed}>{children}</Animated.View>;
 }
 
@@ -94,26 +94,23 @@ function changeOf(set: SetItem, block: Block): Change {
 
 const Was = ({ children }: { children: string }) => <T role="meta" tone="secondary" style={s.was}>{children}</T>;
 
-function Ticket({ set, number, now, change, fresh, height, cut, grow }: {
-  set: SetItem; number: number; now: boolean; change: Change; fresh: boolean; height: number; cut: number; grow: number;
+function Ticket({ set, number, now, change, fresh, height, grow, roomy }: {
+  set: SetItem; number: number; now: boolean; change: Change; fresh: boolean; height: number; grow: number; roomy: boolean;
 }) {
   const { swapped, kg: oldKg, reps: oldReps } = change;
   const changed = swapped || oldKg !== null || oldReps !== null;
   const move = MOVES[set.move];
-  const [topLeft, topRight, bottomRight, bottomLeft] = c.cuts[cut % c.cuts.length];
   const label = `Set ${number}, ${move.name}${swapped ? ', swapped by your coach' : ''}, ${set.reps} reps${oldReps !== null ? ` instead of ${oldReps}` : ''}, ${loadWords(set.kg)}${oldKg !== null ? ` instead of ${oldKg}` : ''}, ${set.done ? 'done' : now ? 'next to do' : 'to do'}`;
   return (
-    <View accessible accessibilityLabel={label} style={[s.ticket, now ? s.now : set.done ? s.done : s.next, changed && s.changed, now && changed && s.nowChanged, {
-      minHeight: height, borderTopLeftRadius: topLeft, borderTopRightRadius: topRight, borderBottomRightRadius: bottomRight, borderBottomLeftRadius: bottomLeft,
-    }]}>
-      <T role={now ? 'bodyStrong' : 'meta'} tone={now ? 'ink' : 'secondary'} style={s.centre}>Set {number}</T>
+    <View accessible accessibilityLabel={label} style={[s.ticket, now ? s.now : set.done ? s.done : s.next, changed && s.changed, now && changed && s.nowChanged, { minHeight: height }]}>
+      <View style={now ? s.label : null}><T role={now ? 'bodyStrong' : 'meta'} tone={now ? 'ink' : 'secondary'} style={s.centre}>Set {number}</T></View>
       {set.done ? <Stamp fresh={fresh} /> : swapped ? <HeldFigure movement={move.movement} size={c.figure * grow} style={s.drawn} /> : null}
       {swapped ? <T role="meta" style={[s.centre, s.strong]}>{move.name}</T> : null}
       {set.done || swapped ? <T role="meta" style={s.centre}>{set.reps} reps</T> : (
         <View style={s.reps}>
           {oldReps !== null ? <Was>{`${oldReps}`}</Was> : null}
-          <T role={now ? 'exerciseTitle' : 'sectionTitle'} style={s.centre}>{set.reps}</T>
-          <T role="meta" style={s.centre}>reps</T>
+          <T role={!now ? 'sectionTitle' : roomy ? 'pageTitle' : 'exerciseTitle'} style={s.centre}>{set.reps}</T>
+          <T role={now && roomy ? 'body' : 'meta'} style={s.centre}>reps</T>
         </View>
       )}
       {set.done && swapped ? null : oldKg !== null ? (
@@ -121,13 +118,14 @@ function Ticket({ set, number, now, change, fresh, height, cut, grow }: {
           <Was>{oldKg}</Was>
           <T role={set.done ? 'meta' : 'bodyStrong'} style={s.centre}>{loadWords(set.kg)}</T>
         </View>
-      ) : <T role="meta" style={[s.centre, now && !swapped && s.strong]}>{loadWords(set.kg)}</T>}
+      ) : <T role={now && roomy && !swapped ? 'bodyStrong' : 'meta'} style={[s.centre, now && !swapped && s.strong]}>{loadWords(set.kg)}</T>}
     </View>
   );
 }
 
 export function SetRow({ block, currentId, freshId, width }: { block: Block; currentId: string | null; freshId: string | null; width: number }) {
-  const { fontScale, gutter } = useFlowEnv();
+  const { fontScale, gutter, height: tall, compact, large } = useFlowEnv();
+  const roomy = tall >= w.roomyFrom && !compact && !large;
   const scroller = useRef<ScrollView>(null);
   const reduce = useReduceMotion();
   const plan = lay(block.sets, currentId, width, fontScale);
@@ -157,21 +155,18 @@ export function SetRow({ block, currentId, freshId, width }: { block: Block; cur
       {block.sets.map((set, index) => {
         const now = set.id === currentId;
         const change = changeOf(set, block);
-        const height = (now ? c.heightNow : set.done ? c.heightDone : c.heightNext) * grow;
+        const height = (now ? c.heightNow : set.done ? c.heightDone : c.heightNext) * grow * (roomy ? c.roomy : 1);
         return (
           <Deal key={set.id} index={index}>
             <Place left={plan.lefts[index]} width={plan.widths[index]} now={now}>
-              <View style={{ transform: [{ rotate: now ? '0deg' : c.tilt[index % c.tilt.length] }] }}>
-                <Target id={targets.set(set.id)} radius={c.cuts[0][0]}>
-                  <Press on={set.done}>
+              <Target id={targets.set(set.id)} radius={c.radius}>
+                <Press on={set.done}>
                     <Turn face={`${set.move}|${set.reps}|${set.kg}`}>
-                      <Ticket set={set} number={index + 1} now={now} change={change} fresh={set.id === freshId} height={height} cut={index} grow={grow} />
+                      <Ticket set={set} number={index + 1} now={now} change={change} fresh={set.id === freshId} height={height} grow={grow} roomy={roomy} />
                       {change === PLAIN ? null : <View style={s.badge} {...hidden}><Icon name={change.badge} size="inline" color={w.color.onBadge} /></View>}
-                      {now ? <View style={s.tape} {...hidden} /> : null}
                     </Turn>
                   </Press>
-                </Target>
-              </View>
+              </Target>
             </Place>
           </Deal>
         );
@@ -192,7 +187,8 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: c.gap },
   strip: { paddingTop: c.roomTop, paddingBottom: c.roomBottom },
   front: { zIndex: 1 },
-  ticket: { alignItems: 'center', justifyContent: 'center', gap: w.gap.tiny, paddingHorizontal: c.padX, paddingVertical: c.padY },
+  ticket: { alignItems: 'center', justifyContent: 'center', gap: w.gap.tiny, paddingHorizontal: c.padX, paddingVertical: c.padY, borderRadius: c.radius, borderCurve: 'continuous' },
+  label: { minHeight: c.label, justifyContent: 'center', paddingHorizontal: c.labelX, borderRadius: w.capsule, backgroundColor: w.color.now },
   done: { backgroundColor: w.color.cardDone },
   next: { backgroundColor: w.color.cardNext, boxShadow: w.shadow.card },
   now: { backgroundColor: w.color.cardNow, boxShadow: w.shadow.now },
@@ -204,6 +200,5 @@ const s = StyleSheet.create({
   reps: { alignItems: 'center' },
   stamp: { width: c.stamp, height: c.stamp, borderRadius: w.capsule, alignItems: 'center', justifyContent: 'center', backgroundColor: w.color.stamp },
   drawn: { marginTop: c.figureTop, marginBottom: c.figureBottom },
-  tape: { position: 'absolute', top: c.tapeTop, alignSelf: 'center', width: c.tapeW, height: c.tapeH, backgroundColor: w.color.tape, transform: [{ rotate: c.tapeTurn }] },
-  badge: { position: 'absolute', top: c.badgeTop, right: c.badgeRight, width: c.badge, height: c.badge, borderRadius: w.capsule, alignItems: 'center', justifyContent: 'center', backgroundColor: w.color.badge },
+  badge: { position: 'absolute', top: c.badgeTop, right: c.badgeRight, width: c.badge, height: c.badge, borderRadius: w.capsule, alignItems: 'center', justifyContent: 'center', backgroundColor: w.color.badge, borderWidth: w.journey.edge, borderColor: w.color.badgeEdge },
 });
