@@ -100,14 +100,37 @@ function angles(frame: PoseFrame, side: Side, radius: number) {
   };
 }
 
-function estimate<M extends string>(metric: M, readings: (Reading | null)[], take: (values: number[]) => number): Angle<M> {
-  const valid = readings.filter((p): p is Reading => !!p && Number.isFinite(p.value) && Number.isFinite(p.error));
-  if (valid.length < R.minSamples || valid.length < REP_FRAME_COVERAGE_GATE * readings.length) return withheld('joints_not_seen');
+function usable(p: Reading | null): p is Reading {
+  return !!p && Number.isFinite(p.value) && Number.isFinite(p.error);
+}
+
+function bounded<M extends string>(metric: M, valid: Reading[], take: (values: number[]) => number): Angle<M> {
   const value = take(valid.map(p => p.value));
   const signed = metric === 'thighAboveLevelDeg';
   const low = Math.max(signed ? -90 : 0, take(valid.map(p => p.value - p.error)));
   const high = Math.min(signed ? 90 : 180, take(valid.map(p => p.value + p.error)));
   return { status: 'experimental', metric, sensitivity: { degrees: value, low, high } };
+}
+
+function estimate<M extends string>(metric: M, readings: (Reading | null)[], take: (values: number[]) => number): Angle<M> {
+  const valid = readings.filter(usable);
+  if (valid.length < R.minSamples || valid.length < REP_FRAME_COVERAGE_GATE * readings.length) return withheld('joints_not_seen');
+  return bounded(metric, valid, take);
+}
+
+// A squat needs direct evidence around the turn. Gaps elsewhere needn't
+// veto it. Take the extremum over short runs throughout this rep, so the
+// peak can precede the turn but a single bad frame cannot set it.
+function squatPeak<M extends string>(
+  metric: M, frames: readonly PoseFrame[], readings: (Reading | null)[], turnT: number, take: typeof Math.min,
+): Angle<M> {
+  const samples = readings.flatMap((p, i) => usable(p) ? [{ ...p, t: frames[i]!.t }] : []);
+  const centers: number[] = [];
+  for (let i = 1; i < samples.length - 1; i++) {
+    if (samples[i + 1]!.t - samples[i - 1]!.t <= R.smoothingS) centers.push(i);
+  }
+  if (!centers.some(i => Math.abs(samples[i]!.t - turnT) <= R.smoothingS / 2)) return withheld('joints_not_seen');
+  return bounded(metric, samples, xs => take(...centers.map(i => median([xs[i - 1]!, xs[i]!, xs[i + 1]!]))));
 }
 
 // A pull starts at maximum bend. Include the setup up to departure, but
@@ -151,12 +174,6 @@ function observeRep(input: ReachInput, side: Side, rep: Rep, previous?: Rep): Re
     return point && Number.isFinite(point.error) ? bottom.map(row => row[key]) : [];
   };
   const aligned = squat && input.levelCamera === true;
-  // A long hole over the turn loses the extremum, even on an otherwise
-  // well tracked rep. A brief swap during a visible pause need not.
-  const peak = (key: 'knee' | 'bend') => {
-    if (squat && !bottom.some(row => Number.isFinite(row[key]?.error))) return [];
-    return rows.map(p => p[key]);
-  };
   const noVertical = withheld(squat ? 'camera_angle' : 'unsupported');
   const visible = frames.length > 0 && frames.every(f => seen(f, `${side}Heel`) && seen(f, `${side}Toe`));
   // Even complete foot landmarks cannot establish support, toe contact or
@@ -164,9 +181,10 @@ function observeRep(input: ReachInput, side: Side, rep: Rep, previous?: Rep): Re
   const contact = withheld(!visible ? 'joints_not_seen' : input.protocol?.heels === 'raised' ? 'unsupported' : 'uncertain_contact');
   return {
     rep: rep.index, side,
-    knee: squat ? estimate('kneeInteriorDeg', peak('knee'), xs => Math.min(...xs)) : withheld('unsupported'),
+    knee: squat ? squatPeak('kneeInteriorDeg', frames, rows.map(p => p.knee), rep.turnT, Math.min) : withheld('unsupported'),
     trunkThigh: pull ? pullBend(frames, rows)
-      : squat || hinge ? estimate('trunkThighBendDeg', peak('bend'), xs => Math.max(...xs)) : withheld('unsupported'),
+      : squat ? squatPeak('trunkThighBendDeg', frames, rows.map(p => p.bend), rep.turnT, Math.max)
+      : hinge ? estimate('trunkThighBendDeg', rows.map(p => p.bend), xs => Math.max(...xs)) : withheld('unsupported'),
     trunkLean: aligned ? estimate('trunkLeanDeg', atBottom('lean'), median) : noVertical,
     thigh: aligned ? estimate('thighAboveLevelDeg', atBottom('thigh'), median) : noVertical,
     heel: contact, flatFootShin: contact, midfoot: withheld(!visible ? 'joints_not_seen' : 'not_calibrated'),

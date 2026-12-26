@@ -161,6 +161,46 @@ test('the deepest flat bend survives a pause, a mirror image and a few joint swa
   noFoot(result.reps[0]!);
 });
 
+test('a single misplaced knee cannot set either squat peak', () => {
+  const clip = squat();
+  const frames = clip.frames.map((f, i) => {
+    if (i !== 78) return f;
+    const knee = { ...f.joints.rightKnee!, y: f.joints.rightKnee!.y - 0.1 };
+    return { ...f, joints: { ...f.joints, rightKnee: knee } };
+  });
+  const rep = read({ ...clip, frames }).reps[0]!;
+  expect(value(rep.knee)).toBeCloseTo(60);
+  expect(value(rep.trunkThigh)).toBeCloseTo(120);
+});
+
+test('direct observations near the turn count even when the knee disappears elsewhere', () => {
+  const clip = squat();
+  const frames = clip.frames.map(f => {
+    const joints = { ...f.joints };
+    if (f.t % 5 < 2 || f.t % 5 > 3.3) delete joints.rightKnee;
+    return { ...f, joints };
+  });
+  const reps = read({ ...clip, frames }).reps;
+  expect(reps).toHaveLength(2);
+  for (const rep of reps) {
+    expect(value(rep.knee)).toBeCloseTo(60);
+    expect(value(rep.trunkThigh)).toBeCloseTo(120);
+  }
+});
+
+test('a lone observed knee in a long gap across the turn cannot establish a peak', () => {
+  const clip = squat();
+  const frames = clip.frames.map((f, i) => {
+    const joints = { ...f.joints };
+    if (f.t > 2 && f.t < 3.3 && i !== 78) delete joints.rightKnee;
+    return { ...f, joints };
+  });
+  const rep = read({ ...clip, frames }).reps[0]!;
+  expect(rep.knee).toEqual({ status: 'withheld', reason: 'joints_not_seen' });
+  expect(rep.trunkThigh).toEqual(rep.knee);
+  expect(value(rep.trunkLean)).toBeCloseTo(30, 0);
+});
+
 test('compare depth in leg lengths across framing changes, only for the same lift', () => {
   const high = squat({ bend: 23 });
   expect(compareWays(high, squat({ scale: 0.8 })).deeper).toBe('yes');
