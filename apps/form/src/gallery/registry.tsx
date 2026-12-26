@@ -4,6 +4,7 @@
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
 import { OnboardingV4 } from '../features/onboarding-v4/OnboardingV4';
+import { OnboardingTogether } from '../features/onboarding-together/OnboardingTogether';
 import { WorkoutControlsGallery } from '../features/shared/controls/WorkoutControlsGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
@@ -20,10 +21,16 @@ export type GalleryPage = Readonly<{
   Component: ComponentType<GalleryPageProps>;
   /** True when the page restyles for the review bar's Direction control. */
   skinnable?: boolean;
+  /** True when `&chrome=0` opens the page alone, without the review bar and notes. */
+  chromeless?: boolean;
 }>;
 
 function OnboardingV4Page({ state }: GalleryPageProps) {
   return <OnboardingV4 initialBeat={state} />;
+}
+
+function OnboardingTogetherPage({ state }: GalleryPageProps) {
+  return <OnboardingTogether state={state} />;
 }
 
 export const galleryPages: readonly GalleryPage[] = [
@@ -44,6 +51,13 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Onboarding V4',
     description: 'Twelve beats for ages 30–75: live week builder, movement stage, adapted first workout, a practice set, account last.',
     Component: OnboardingV4Page,
+  },
+  {
+    id: 'onboarding-together',
+    title: 'Onboarding: Better together',
+    description: 'A first run that starts with someone, a small group or your own good company, with a private plan at its heart.',
+    Component: OnboardingTogetherPage,
+    chromeless: true,
   },
   {
     id: 'workout-controls',

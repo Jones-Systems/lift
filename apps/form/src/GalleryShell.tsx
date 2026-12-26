@@ -259,6 +259,14 @@ function GalleryShellContent() {
     const page = findGalleryPage(route.page);
     const onOpen = (id: string) => open({ ...HUB, page: id, preview: route.preview });
     if (!page) return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={onOpen} />;
+    // `&chrome=0` shows a page that supports it on its own, for review pages that frame the preview.
+    if (page.chromeless && IS_WEB && new URLSearchParams(window.location.search).get('chrome') === '0') {
+      return (
+        <PreviewEnvironmentProvider value={preview}>
+          <MotionProvider reduceMotion={motionOverride}><GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={onOpen} state={route.state} /></MotionProvider>
+        </PreviewEnvironmentProvider>
+      );
+    }
     const direction = page.skinnable ? route.direction ?? 'a' : null;
     return frame(
       <GalleryPageView key={`${route.page}:${direction ?? ''}:${mount}`} id={route.page} onOpen={onOpen} direction={direction ?? 'a'} state={route.state} />,
