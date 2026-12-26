@@ -106,8 +106,8 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 127 in all. 76 are in 
 | --- | --- | --- | --- |
 | Progress (stats) | Tab Progress | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
 | Trends and records | Progress > Trends and records | [features/progress/TrendsScreen.tsx](../src/features/progress/TrendsScreen.tsx) | Shipped |
-| History | Progress > See all workouts | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
-| Session detail (read-only) | History > a workout; Progress > a recent workout; After finishing a workout; Trends > a record | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
+| History | Progress > See all workouts; Today > Recent workouts > See all workouts in a saved layout | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
+| Session detail (read-only) | History > a workout; Progress > a recent workout; Today > a recent workout in a saved layout; After finishing a workout; Trends > a record | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
 
 ## [Form Check (movement review)](form-check.md)
 
@@ -132,7 +132,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 127 in all. 76 are in 
 | Body assessment: results | Enter a measurement > see results | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
 | Body assessment: what it can’t do | Overview > limits link | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
 | Body data choices (read-only) | Settings > Privacy & data > About these choices | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
-| Body Scan: consent | Body assessment overview > Body Scan | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: consent | Body assessment overview > Body Scan; Today > Before your first workout > Start Body Scan | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
 | Body Scan: camera permission | Consent > Continue, when camera access is not yet granted | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
 | Body Scan: working and releasing photos | Shown between steps | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
 | Body Scan: live camera and spoken steps | After consent and permission; Check your photo > Retake photo | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
