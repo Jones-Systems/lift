@@ -1,175 +1,194 @@
-import { tokens as v3 } from '../../features/shared/editions.tokens';
-import { PlannedGrip } from '../athlete/PlannedGrip';
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Icon, type IconName } from '../../features/shared/icons';
-import { loadLabel, plural } from '../../features/training/model';
-import type { TodayProps } from '../contract';
-import { unbroken } from '../kit';
-import { useStudioFontScale } from '../typeScale';
-import { Link, Masthead, Page, Primary, figures, gutter, print, theme, useColumn } from './print';
-import { Scene } from './Scene';
+import { useEffect, useState } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Icon } from '../../features/shared/icons';
+import { useAppActive } from '../../features/training/useAppActive';
+import { usePace } from './app';
+import { Button, p, Round, Txt, useLarge } from './kit';
+import { clock, minutesOf, moveWords, plural, type PacePlan } from './model';
+import { Counter, LapScroll, Stride, Tap, useStill } from './motion';
+import { CrewLane, LapStage, WeekBars, WeekPath } from './TodayArt';
+import { ExerciseRail } from './TodayRail';
+import { t } from './today.tokens';
 
-function Step({ forward, onPress }: { forward?: boolean; onPress(): void }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={forward ? 'Next exercise' : 'Previous exercise'}
-      onPress={onPress} style={({ pressed }) => [s.step, pressed && print.pressed]}>
-      <Icon name={forward ? 'chevron-right' : 'chevron-left'} size={24} color={theme.ink} />
-    </Pressable>
-  );
-}
+type Fact = { value: string; word: string };
 
-function Destination({ icon, title, detail, onPress, testID }: {
-  icon: IconName; title: string; detail: string; onPress(): void; testID: string;
-}) {
+/**
+ * The spot beside the athlete. It turns from one small fact to the next every few seconds and on tap.
+ * With Reduce Motion, or once someone taps it, it waits to be asked.
+ */
+function Facts({ facts }: { facts: Fact[] }) {
+  const still = useStill();
+  const awake = useAppActive();
+  const [at, setAt] = useState(0);
+  const [held, hold] = useState(false);
+  const index = at % facts.length;
+  useEffect(() => {
+    if (still || held || !awake || facts.length < 2) return;
+    const timer = setInterval(() => setAt(old => old + 1), 5200);
+    return () => clearInterval(timer);
+  }, [awake, facts.length, held, still]);
+  const { value, word } = facts[index];
+  // Longer facts, such as a time of day, use slightly smaller figures so the art keeps its place.
+  const size = value.length > 4 ? t.fact * 0.68 : value.length > 3 ? t.fact * 0.82 : t.fact;
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} testID={testID} accessibilityLabel={detail ? `${title}. ${detail}` : title}
-      style={({ pressed }) => [s.destination, print.row, print.rule, pressed && print.pressed]}>
-      <Icon name={icon} color={theme.ink} />
-      <View style={s.fill}>
-        <Text style={print.strong}>{title}</Text>
-        {!!detail && <Text style={print.detail}>{unbroken(detail)}</Text>}
+    <Tap label={`${value} ${word}`} hint="Shows another fact about this workout" testID="today-facts" onPress={() => { hold(true); setAt(index + 1); }}
+      style={s.facts}>
+      <View style={s.factValue}><Counter value={value} size={size} fresh /></View>
+      <Txt role="strong" color={p.theme.muted}>{word}</Txt>
+      <View style={s.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {facts.map((_, i) => <View key={i} style={[s.dot, i === index && s.dotOn]} />)}
       </View>
-      <Icon name="chevron-right" size={20} color={theme.muted} />
-    </Pressable>
+    </Tap>
   );
 }
 
-export function Today(props: TodayProps) {
-  const { active, latest, profile, reduced, week } = props;
-  const { width, height, onLayout } = useColumn();
-  const large = useStudioFontScale() > 1.2;
+function Rested() {
+  const { go, profile } = usePace();
+  return (
+    <View style={s.rested}>
+      <LapStage height={t.art} lanes={[{ color: p.color.mint, bed: p.color.mintBed, share: 1 }, { color: p.color.sun, bed: p.color.sunBed, share: 1 }]} />
+      <Txt role="display" center>{profile.avoid === 'pause' ? 'Taking a break' : 'Nothing planned yet'}</Txt>
+      <Txt center color={p.theme.muted}>Come back whenever you feel ready. Your plan will be here.</Txt>
+      <Button label="Look at my plan" onPress={() => go('intake')} testID="pace-edit" />
+    </View>
+  );
+}
+
+function Workout({ short }: { short: boolean }) {
+  const app = usePace();
+  const { active, latest, now, profile } = app;
+  const large = useLarge();
   const session = active ?? latest;
-  const canStart = profile.avoid !== 'pause' && props.plan.total > 0 && props.plan.moves.length > 0;
-  const needsReview = !session && !canStart;
-  return (
-    <Page onLayout={onLayout}>
-      <View style={print.masthead}>
-        <Masthead title="Today" />
-        <Link label="Profile" icon="user-round" onPress={props.onProfile} testID="pace-profile" />
-      </View>
-      {needsReview ? (
-        <View style={[s.workout, print.inset]}>
-          <Text accessibilityRole="header" style={print.title}>
-            {profile.avoid === 'pause' ? 'Training is paused' : 'No workout yet'}
-          </Text>
-          <Scene kind="plan" height={180} reduced={reduced} />
-          <Text style={print.body}>Review your choices when you’re ready to train.</Text>
-          <Primary label="Review my plan" onPress={props.onChange} testID="pace-edit" />
-        </View>
-      ) : (
-        <Workout key={`${session?.id ?? 'plan'}-${session?.entries.length ?? 0}`}
-          {...props} large={large} width={width} compact={height < 550 || large} canStart={canStart} />
-      )}
-      <View style={print.inset}>
-        <Destination icon="users-round" title={props.groupTitle || 'Groups'} detail={props.groupUpdate}
-          onPress={props.onGroups} testID="pace-groups" />
-        <Destination icon="chart-no-axes-combined" title="Progress"
-          detail={`${plural(week, 'workout', 'workouts')} saved this week`} onPress={props.onProgress} testID="pace-progress" />
-      </View>
-    </Page>
-  );
-}
-
-function Workout(props: TodayProps & { width: number; large: boolean; compact: boolean; canStart: boolean }) {
-  const { active, latest, profile, reduced, large, width, canStart } = props;
-  const session = active ?? latest;
-  const plan = session?.plan ?? props.plan;
+  const plan = (session?.plan ?? app.plan) as PacePlan;
   const { moves, total } = plan;
-  const done = session?.entries.length ?? 0;
-  const saved = !active && !!latest;
-  const resumeSaved = saved && done < total ? props.onResumeSaved : undefined;
-  const compact = props.compact && !!(active || resumeSaved);
-  const firstOpen = active ? moves.findIndex(m => active.entries.filter(e => e.moveId === m.id).length < m.sets) : 0;
-  const [selectedId, select] = useState<string>();
-  const index = Math.max(0, selectedId ? moves.findIndex(m => m.id === selectedId) : firstOpen);
+  const entries = session?.entries ?? [];
+  const done = entries.length;
+  const doneOf = (id: string) => entries.filter(entry => entry.moveId === id).length;
+  const current = Math.max(0, moves.findIndex(move => doneOf(move.id) < move.sets));
+  const [picked, pick] = useState<string>();
+  const index = Math.max(0, picked ? moves.findIndex(move => move.id === picked) : session && done >= total ? 0 : current);
   const move = moves[index];
-  const step = (offset: number) => select(moves[(index + offset + moves.length) % moves.length].id);
-  const preview = !saved && !!move && done < total;
-  const progress = session ? `of ${plural(total, 'set', 'sets')}` : 'minutes';
-  const label = active ? (done < total ? 'Resume workout' : 'Finish workout')
-    : resumeSaved ? 'Resume workout' : saved ? 'View recap' : 'Start workout';
-  const status = active ? 'In progress' : saved ? (done < total ? 'Partial workout saved' : 'Workout saved') :
-    `${plural(moves.length, 'exercise', 'exercises')}, ${plural(total, 'set', 'sets')}`;
-  const onWorkout = saved ? resumeSaved ?? props.onRecap : props.onStart;
-  const action = <Primary label={label} onPress={onWorkout} testID="pace-workout" />;
-  const links = (
-    <View style={[s.links, large && s.stacked]}>
-      {resumeSaved && <Link label="View recap" onPress={props.onRecap} />}
-      {saved && canStart ? <Link label="Start another" onPress={props.onStart} /> : !active && (
-        <Link label="Edit workout" onPress={props.onChange} testID="pace-edit" />
-      )}
-      <Link label="View plan" onPress={props.onPlan} />
-      {props.onReschedule && <Link label="Reschedule" onPress={props.onReschedule} testID="pace-reschedule" />}
+  const saved = !active && !!latest;
+  const left = Math.max(1, Math.round(plan.minutes * (total - done) / Math.max(1, total)));
+  const until = new Date(now + left * 60000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M/, '');
+  const reps = entries.reduce((sum, entry) => sum + entry.reps, 0);
+  const facts: Fact[] = active ? [
+    { value: `${Math.min(done + 1, total)}`, word: `of ${plural(total, 'set')}` },
+    { value: `${left}`, word: left === 1 ? 'minute to go' : 'minutes to go' },
+    { value: `${reps}`, word: 'reps so far' },
+    { value: clock(active.seconds), word: 'on the clock' },
+  ] : saved ? [
+    { value: `${minutesOf(latest!.seconds)}`, word: 'minutes done' },
+    { value: `${done}`, word: done === 1 ? 'set done' : 'sets done' },
+    { value: `${reps}`, word: 'reps in all' },
+  ] : [
+    { value: `${plan.minutes}`, word: 'minutes' },
+    { value: `${total}`, word: total === 1 ? 'set' : 'sets' },
+    { value: `${moves.length}`, word: moves.length === 1 ? 'exercise' : 'exercises' },
+    { value: until, word: 'done by, if you start now' },
+  ];
+  const setNow = Math.min(doneOf(move.id) + 1, move.sets);
+  const status = active ? (done < total ? `You’re on set ${Math.min(done + 1, total)} of ${total}` : 'Every set is done')
+    : saved ? (done < total ? 'A good start is saved' : 'Done for today, lovely work') : app.moved ? `Moved to ${app.moved}` : 'Ready when you are';
+  const start = active ? { label: done < total ? 'Keep going' : 'Finish up', go: app.start }
+    : app.resumeSaved ? { label: 'Do a little more', go: app.resumeSaved }
+      : saved ? { label: 'See how it went', go: () => app.openRecap(latest!.id) } : { label: 'Start workout', go: app.start };
+  const quiet: [string, () => void, string][] = [
+    ...(saved ? [['Do another', app.start, 'today-again'] as [string, () => void, string]] : !active ? [['Edit workout', () => app.go('edit'), 'pace-edit'] as [string, () => void, string]] : []),
+    ...(app.resumeSaved ? [['See how it went', () => app.openRecap(latest!.id), 'today-recap'] as [string, () => void, string]] : [['See plan', () => app.go('plan'), 'today-plan'] as [string, () => void, string]]),
+    ...(app.reschedule ? [['Move it', app.reschedule, 'pace-reschedule'] as [string, () => void, string]] : []),
+  ];
+  const words = (
+    <View accessibilityLiveRegion="polite">
+      <Txt role="strong">{move.name}</Txt>
+      <Txt role="detail" color={p.theme.muted}>
+        {active && doneOf(move.id) < move.sets ? `Set ${setNow} of ${move.sets} is next` : moveWords(move, profile.unit)}
+      </Txt>
     </View>
   );
   return (
-    <View style={[s.workout, compact && s.compact]}>
-      <View style={print.inset}>
-        <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={[print.title, compact && s.compactTitle]}>{plan.name}</Text>
-        <Text style={[print.detail, s.meta]}>{status}</Text>
-        {!!props.schedule && <Text style={[print.detail, s.meta]}>{`Moved to ${props.schedule}`}</Text>}
+    <>
+      <View style={s.title}>
+        <Txt role="display">{plan.name}</Txt>
+        <Txt role="detail" color={p.theme.muted}>{status}</Txt>
       </View>
-      {compact && large && <View style={print.inset}>{action}{resumeSaved && links}</View>}
-      <View style={[s.spread, large && s.stacked]}>
-        <View accessible style={[s.stat, large && s.statWide]}>
-          <Text maxFontSizeMultiplier={1.25} style={[s.number, {
-            fontSize: Math.min(116, width * 0.28), lineHeight: Math.min(124, width * 0.3),
-          }]}>{session ? done : plan.minutes}</Text>
-          <Text style={print.strong}>{progress}</Text>
+      <View style={s.spread}>
+        <View style={s.side}>
+          <Facts key={active ? 'open' : saved ? 'saved' : 'plan'} facts={facts} />
+          {!large && words}
         </View>
-        <View style={!large && s.fill}>
-          <PlannedGrip move={move}>
-            <Scene kind={preview ? 'today' : 'recap'} movement={move?.movement} reduced={reduced}
-              count={done} total={total} height={compact || large ? 144 : Math.min(228, Math.round(width * 0.54))} />
-          </PlannedGrip>
+        <View style={s.fill}>
+          <LapStage height={large ? t.artLarge : short ? t.artSmall : t.art} move={move} celebrate={saved && done >= total} moves={moves} doneOf={session ? doneOf : undefined} picked={index} />
         </View>
       </View>
-      <View style={print.inset}>
-        {compact && !large && action}
-        {preview && (
-          <View style={[s.preview, compact && s.compactPreview, large && s.stacked]}>
-            <View style={s.previewInfo} accessible accessibilityLiveRegion="polite">
-              <Text style={print.detail}>Preview {index + 1} of {moves.length}</Text>
-              <Text style={print.strong}>{move.name}</Text>
-              <Text style={print.detail}>
-                {plural(move.sets, 'set', 'sets')} of {plural(move.reps, 'rep', 'reps')}
-                {move.weighted && move.kg > 0 ? ` at ${loadLabel(move.kg, profile.unit)}` : ''}
-              </Text>
-            </View>
-            {moves.length > 1 && (
-              <View style={print.row}>
-                <Step onPress={() => step(-1)} />
-                <Step forward onPress={() => step(1)} />
-              </View>
-            )}
+      {large && words}
+      <ExerciseRail moves={moves} doneOf={doneOf} picked={index} pick={i => pick(moves[i].id)} current={active ? current : -1} />
+      <Button label={start.label} onPress={start.go} trail="arrow-right" testID="pace-workout" />
+      <View style={s.quiet}>
+        {quiet.map(([label, press, id]) => <Button key={id} kind="plain" compact label={label} onPress={press} testID={id} style={s.link} />)}
+      </View>
+    </>
+  );
+}
+
+export function Today() {
+  const app = usePace();
+  const { height, width } = useWindowDimensions();
+  const large = useLarge();
+  const hour = new Date(app.now).getHours();
+  const hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const name = app.profile.name.trim();
+  const short = height < 740;
+  const week = app.history.filter(item => !item.snack);
+  return (
+    <LapScroll testID="today" style={s.page} contentContainerStyle={[s.content, short && s.contentShort]}>
+      <View style={s.top}>
+        <Txt role="title" header>{name && !large ? `${hello}, ${name}` : hello}</Txt>
+        <Round icon="user-round" label="Profile" onPress={() => app.go('profile')} testID="pace-profile" />
+      </View>
+      <WeekPath now={app.now} days={app.profile.days} saved={week} width={Math.min(width, 402) - p.space.l * 2} onPress={() => app.go('plan')} />
+      {app.plan.total === 0 && !app.active && !app.latest ? <Rested /> : <Workout short={short} />}
+      <Stride from="right">
+        <Tap label={`${app.groupTitle}. ${app.groupNote}`} onPress={() => app.go('groups')} testID="pace-groups" give={0.98} style={[s.crew, large && s.stack]}>
+          <View style={s.words}>
+            <View style={s.inline}><Txt role="strong">{app.groupTitle}</Txt><Icon name="chevron-right" size={18} color={p.theme.muted} /></View>
+            <Txt role="detail" color={p.theme.muted}>{app.groupNote}</Txt>
           </View>
-        )}
-        {!compact && action}
-        {!(large && resumeSaved) && links}
-      </View>
-    </View>
+          {app.crew && <CrewLane crew={app.crew} />}
+        </Tap>
+      </Stride>
+      <Stride>
+        <Tap label={`Progress. ${plural(app.week, 'workout')} this week`} onPress={() => app.go('progress')} testID="pace-progress" give={0.98} style={[s.crew, large && s.stack]}>
+          <WeekBars now={app.now} history={app.history} />
+          <View style={s.words}>
+            <View style={s.inline}><Txt role="strong">{plural(app.week, 'workout')} this week</Txt><Icon name="chevron-right" size={18} color={p.theme.muted} /></View>
+            <Txt role="detail" color={p.theme.muted}>See your progress</Txt>
+          </View>
+        </Tap>
+      </Stride>
+    </LapScroll>
   );
 }
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
-  workout: { paddingTop: v3.space.s16, paddingBottom: v3.space.s12, gap: v3.space.s12 },
-  compact: { paddingTop: v3.space.s8, gap: v3.space.s8 },
-  compactTitle: { fontSize: v3.typeSize.pt28, lineHeight: v3.leading.pt33 },
-  meta: { marginTop: v3.space.s4 },
-  spread: { flexDirection: 'row', alignItems: 'center' },
-  stacked: { flexDirection: 'column', alignItems: 'stretch' },
-  stat: { width: `${v3.percent.p37}%` as const, paddingLeft: gutter },
-  statWide: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: v3.space.s12, alignItems: 'baseline', paddingRight: gutter },
-  number: { fontFamily: figures, color: theme.ink, letterSpacing: v3.tracking.tight300, fontVariant: ['tabular-nums'] },
-  preview: { flexDirection: 'row', gap: v3.space.s12, justifyContent: 'space-between', alignItems: 'center', paddingBottom: v3.space.s16 },
-  compactPreview: { paddingTop: v3.space.s12, paddingBottom: 0 },
-  previewInfo: { flexShrink: 1, gap: v3.space.s2 },
-  step: {
-    width: v3.size.pt48, height: v3.size.pt48, alignItems: 'center', justifyContent: 'center',
-    borderWidth: v3.stroke.outline, borderColor: theme.ink, borderRadius: v3.radius.r24,
-  },
-  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', columnGap: v3.space.s16, marginTop: v3.space.s4 },
-  destination: { paddingVertical: v3.space.s14, minHeight: v3.size.pt68 },
+  page: { flex: 1, backgroundColor: p.theme.paper },
+  content: { paddingHorizontal: p.space.l, paddingTop: p.space.xs, paddingBottom: p.space.ml, gap: p.space.s },
+  contentShort: { gap: p.space.xs },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: p.space.s, minHeight: p.size.touch },
+  title: { gap: p.space.xxs },
+  spread: { flexDirection: 'row', alignItems: 'center', marginRight: -p.space.l },
+  stack: { flexDirection: 'column', alignItems: 'stretch', marginRight: 0 },
+  side: { width: `${t.percent.side}%` as const, gap: p.space.m },
+  facts: { alignItems: 'flex-start', minHeight: p.size.touch, gap: p.space.xxs },
+  factValue: { justifyContent: 'flex-end' },
+  dots: { flexDirection: 'row', gap: p.space.xs + p.space.xxs, paddingTop: p.space.xs },
+  dot: { width: t.factDot, height: t.factDot, borderRadius: t.factDot, backgroundColor: p.theme.line },
+  dotOn: { backgroundColor: p.theme.action, width: t.factDot * 2.4 },
+  quiet: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: p.space.xs },
+  link: { paddingHorizontal: p.space.m },
+  crew: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, minHeight: p.size.big },
+  words: { flex: 1, flexBasis: 'auto' },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs },
+  rested: { gap: p.space.m, paddingVertical: p.space.l },
 });

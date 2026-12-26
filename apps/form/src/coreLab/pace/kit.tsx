@@ -1,0 +1,167 @@
+import { useEffect, type ReactNode } from 'react';
+import { ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { Icon, type IconName } from '../../features/shared/icons';
+import { LapScroll, run, settle, Tap, useStill } from './motion';
+import { p } from './pace.tokens';
+import { previewText, useTextScale } from './textSize';
+
+export { p } from './pace.tokens';
+export { useTextScale } from './textSize';
+export type LaneTone = 'sun' | 'coral' | 'sky' | 'mint' | 'lilac';
+const tones: LaneTone[] = ['sun', 'coral', 'sky', 'mint', 'lilac'];
+
+/** Each exercise keeps one lane colour everywhere: the plan, the workout, the finish and the charts. */
+export function laneOf(index: number) {
+  const tone = tones[((index % tones.length) + tones.length) % tones.length];
+  return { tone, fill: p.color[tone], bed: p.color[`${tone}Bed`], deep: p.color[`${tone}Deep`] };
+}
+
+/** Text is larger than standard. Side-by-side pieces should stack. */
+export const useLarge = () => useTextScale() > 1.2;
+
+type Role = keyof typeof p.type;
+export function Txt({ children, role = 'body', color = p.theme.ink, center, style, lines, header, live }: {
+  children: ReactNode; role?: Role; color?: string; center?: boolean; style?: StyleProp<TextStyle>; lines?: number; header?: boolean; live?: boolean;
+}) {
+  const heading = role === 'hero' || role === 'display' || role === 'title' || role === 'lead';
+  const [fontSize, lineHeight] = p.type[role].map(size => size * previewText);
+  return (
+    <Text accessibilityRole={header ?? (role === 'display' || role === 'title') ? 'header' : undefined} numberOfLines={lines}
+      accessibilityLiveRegion={live ? 'polite' : undefined}
+      style={[{ fontSize, lineHeight, color, fontFamily: heading ? p.theme.display : role === 'strong' ? p.theme.bold : p.theme.body },
+        center && s.centerText, s.shrink, style]}>
+      {children}
+    </Text>
+  );
+}
+
+type ButtonKind = 'primary' | 'soft' | 'plain' | 'sun';
+const fills: Record<ButtonKind, [string, string]> = {
+  primary: [p.theme.action, p.theme.onAction], soft: [p.theme.soft, p.theme.ink],
+  plain: [p.color.clear, p.theme.accent], sun: [p.color.sun, p.theme.ink],
+};
+
+/** A rounded button. `label` is what is read aloud; `text` can be shorter. */
+export function Button({ label, text, onPress, kind = 'primary', icon, trail, disabled, grow, compact, testID, hint, style }: {
+  label: string; text?: string; onPress(): void; kind?: ButtonKind; icon?: IconName; trail?: IconName; disabled?: boolean;
+  grow?: boolean; compact?: boolean; testID?: string; hint?: string; style?: StyleProp<ViewStyle>;
+}) {
+  const [fill, ink] = fills[kind];
+  return (
+    <Tap label={label} hint={hint} onPress={onPress} disabled={disabled} testID={testID}
+      style={[s.button, (compact || kind === 'plain') && s.compact, { backgroundColor: fill }, disabled && s.off, grow && s.grow, style]}>
+      {icon && <Icon name={icon} size={p.size.iconS + 2} color={ink} />}
+      <Txt role={compact ? 'strong' : 'lead'} color={ink} center>{text ?? label}</Txt>
+      {trail && <Icon name={trail} size={p.size.iconS + 2} color={ink} />}
+    </Tap>
+  );
+}
+
+/** A round control with only an icon. `label` is required because nothing is printed. */
+export function Round({ icon, label, onPress, fill = p.theme.soft, ink = p.theme.ink, size = p.size.touch, disabled, testID, hint }: {
+  icon: IconName; label: string; onPress(): void; fill?: string; ink?: string; size?: number; disabled?: boolean; testID?: string; hint?: string;
+}) {
+  return (
+    <Tap label={label} hint={hint} onPress={onPress} disabled={disabled} testID={testID} give={0.9}
+      style={[s.round, { width: size, height: size, borderRadius: size / 2, backgroundColor: fill }, disabled && s.off]}>
+      <Icon name={icon} size={Math.round(size * 0.46)} color={ink} />
+    </Tap>
+  );
+}
+
+/** One option in a row of choices. */
+export function Choice({ label, text, selected, onPress, tone, role = 'radio', grow, testID }: {
+  label: string; text?: string; selected: boolean; onPress(): void; tone?: string; role?: 'radio' | 'button' | 'tab'; grow?: boolean; testID?: string;
+}) {
+  return (
+    <Tap label={label} role={role} state={role === 'radio' ? { checked: selected } : { selected }} feel="selection" onPress={onPress} testID={testID}
+      style={[s.choice, grow && s.grow, { backgroundColor: selected ? tone ?? p.theme.ink : p.theme.card }]}>
+      <Txt role="strong" color={selected && !tone ? p.theme.paper : p.theme.ink} center>{text ?? label}</Txt>
+    </Tap>
+  );
+}
+
+/** Top of a page: a title or a way back, with room for one or two controls. */
+export function Head({ title, back, backLabel = 'Back', children }: { title?: string; back?(): void; backLabel?: string; children?: ReactNode }) {
+  return (
+    <View style={s.head}>
+      <View style={s.lead}>
+        {back && <Round icon="chevron-left" label={backLabel} onPress={back} />}
+        {!!title && <Txt role="display">{title}</Txt>}
+      </View>
+      {children && <View style={s.tools}>{children}</View>}
+    </View>
+  );
+}
+
+/** A scrolling page with Pace's side margins. Marks inside wake up as they are reached. */
+export function Page({ children, testID, foot, style }: { children: ReactNode; testID?: string; foot?: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={s.page}>
+      <LapScroll testID={testID} style={s.page} contentContainerStyle={[s.content, style]}>{children}</LapScroll>
+      {foot && <View style={s.foot}>{foot}</View>}
+    </View>
+  );
+}
+
+/** A sheet that rises from the bottom of the phone. Tapping outside closes it, and so does its close button. */
+export function Sheet({ title, detail, children, footer, onClose, testID }: {
+  title: string; detail?: string; children: ReactNode; footer?: ReactNode; onClose(): void; testID?: string;
+}) {
+  const still = useStill();
+  const up = useSharedValue(still ? 1 : 0);
+  useEffect(() => { up.value = still ? withTiming(1, run(120)) : withSpring(1, settle); }, [still, up]);
+  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 220 }] }));
+  const dim = useAnimatedStyle(() => ({ opacity: Math.min(1, up.value) }));
+  return (
+    <View style={[StyleSheet.absoluteFill, s.layer]} testID={testID} accessibilityViewIsModal onAccessibilityEscape={onClose}>
+      <Animated.View style={[StyleSheet.absoluteFill, dim]}>
+        <Tap role="none" give={1} onPress={onClose} style={[StyleSheet.absoluteFill, s.scrim]}><View /></Tap>
+      </Animated.View>
+      <Animated.View style={[s.sheet, rise]}>
+        <View style={s.head}>
+          <View style={s.titles}>
+            <Txt role="title">{title}</Txt>
+            {!!detail && <Txt role="detail" color={p.theme.muted}>{detail}</Txt>}
+          </View>
+          <Round icon="x" label="Close" onPress={onClose} />
+        </View>
+        <ScrollView style={s.sheetBody} contentContainerStyle={s.sheetContent} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+        {footer && <View style={s.sheetFoot}>{footer}</View>}
+      </Animated.View>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  shrink: { flexShrink: 1 },
+  centerText: { textAlign: 'center' },
+  grow: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  off: { opacity: p.alpha.rest },
+  button: {
+    minHeight: p.size.button, borderRadius: p.radius.xl, paddingHorizontal: p.space.xl, paddingVertical: p.space.sm,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: p.space.s,
+  },
+  compact: { minHeight: p.size.touch, paddingHorizontal: p.space.ml, paddingVertical: p.space.s },
+  round: { alignItems: 'center', justifyContent: 'center' },
+  choice: { minHeight: p.size.touch, minWidth: p.size.touch, paddingHorizontal: p.space.ml, paddingVertical: p.space.s, borderRadius: p.radius.xl, alignItems: 'center', justifyContent: 'center' },
+  head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: p.space.s, minHeight: p.size.touch },
+  lead: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, flexShrink: 1 },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: p.space.s },
+  page: { flex: 1, minHeight: 0, backgroundColor: p.theme.paper },
+  content: { paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.xl, gap: p.space.ml },
+  foot: { paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.m, backgroundColor: p.theme.paper },
+  layer: { justifyContent: 'flex-end', zIndex: p.layer.sheet },
+  scrim: { backgroundColor: p.color.scrim },
+  sheet: {
+    maxHeight: `${p.percent.sheet}%` as const, backgroundColor: p.theme.paper, borderTopLeftRadius: p.radius.xl, borderTopRightRadius: p.radius.xl,
+    paddingTop: p.space.l, paddingHorizontal: p.space.l, gap: p.space.s,
+    // The spring can carry the sheet a little past its rest. Paper continues below it.
+    marginBottom: -p.space.xxl, paddingBottom: p.space.xxl,
+  },
+  titles: { flexShrink: 1 },
+  sheetBody: { flexGrow: 0, flexShrink: 1 },
+  sheetContent: { gap: p.space.m, paddingVertical: p.space.s },
+  sheetFoot: { paddingTop: p.space.s, paddingBottom: p.space.ml, gap: p.space.s },
+});

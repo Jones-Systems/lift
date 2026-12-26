@@ -8,6 +8,8 @@ export type Launch = {
   mode?: 'basic' | 'advanced';
   /** Rehearses one failed save so its recovery can be reviewed. The walkthrough never contacts a service. */
   fault?: 'save';
+  /** Pace only: opens one part of a screen, such as the rest between sets. */
+  view?: string;
 };
 
 // Authenticated editions are build choices. A studio URL can open sample
@@ -26,5 +28,6 @@ export function launchOptions(query: URLSearchParams | null): Launch | null {
     edition, at, still: query?.get('motion') === 'reduce',
     mode: query?.get('mode') === 'advanced' ? 'advanced' : 'basic',
     ...(query?.get('fault') === 'save' ? { fault: 'save' as const } : {}),
+    ...(edition === 'pace' && query?.get('view') ? { view: query.get('view')! } : {}),
   };
 }

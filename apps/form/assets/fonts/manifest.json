@@ -238,5 +238,20 @@
     "pre_native_identity_sha256": "d3c38e55c78f5b0f28009fddba4834ec503278936a5986032424c9bd2d23aa46",
     "native_postscript_name": "Form2IBMPlexMono600SemiBold",
     "native_identity_transform": "Unique Form2 family/full/PostScript names; all glyph, metrics, hinting, and layout tables byte-unchanged."
+  },
+  {
+    "alias": "Fredoka500",
+    "file": "Fredoka500.ttf",
+    "source": "https://registry.npmjs.org/@expo-google-fonts/fredoka/-/fredoka-0.4.1.tgz#package/500Medium/Fredoka_500Medium.ttf",
+    "axes": {
+      "wght": 500,
+      "wdth": 100
+    },
+    "source_sha256": "8143bd54f5b1e04f4554b326a5e5fb70414add9b0a44210837fdfba2304ae6fa",
+    "sha256": "e31aadf403e35cb1fb54372e378edc4b13dd9d37fb7ddba3b8edc00db942eee9",
+    "license": "fredoka-OFL.txt",
+    "pre_native_identity_sha256": "8143bd54f5b1e04f4554b326a5e5fb70414add9b0a44210837fdfba2304ae6fa",
+    "native_postscript_name": "Form2Fredoka500",
+    "native_identity_transform": "Unique Form2 family/full/PostScript names; all glyph, metrics, hinting, and layout tables byte-unchanged."
   }
 ]

@@ -19,6 +19,7 @@ const fonts = {
   IBMPlexMono_400Regular: require('../assets/fonts/IBMPlexMono_400Regular.ttf'),
   IBMPlexMono_500Medium: require('../assets/fonts/IBMPlexMono_500Medium.ttf'),
   IBMPlexMono_600SemiBold: require('../assets/fonts/IBMPlexMono_600SemiBold.ttf'),
+  Fredoka500: require('../assets/fonts/Fredoka500.ttf'),
 };
 
 export function useFormFonts(): boolean {

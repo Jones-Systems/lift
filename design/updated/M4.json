@@ -1,0 +1,29 @@
+{
+  "code": "M4",
+  "title": "Pace",
+  "state": "draft",
+  "summary": "Pace as a light, friendly morning lap: rounded lanes, softer words and a home screen that still fits everything at a glance.",
+  "changes": [
+    "The heavy black lettering and hard edges are gone, replaced by a rounded typeface, soft lane colors and friendlier words.",
+    "The number on Today is smaller and turns gently between minutes, sets, exercises and finishing time, or when you tap it.",
+    "The week now sits at the top of Today, with your crew and your progress still on the first screen."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && EXPO_NO_DOTENV=1 node node_modules/expo/bin/cli export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?studio=pace&at=today"
+    },
+    {
+      "title": "Today, workout in progress",
+      "path": "?studio=pace&at=today&view=active"
+    },
+    {
+      "title": "Groups",
+      "path": "?studio=pace&at=groups"
+    }
+  ]
+}
