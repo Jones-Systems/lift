@@ -10,12 +10,6 @@ import { Button, theme, Txt, useGutter, useLarge } from '../ui';
 import { Celebration } from '../workout/Celebration';
 import { d, light, w } from '../workout/tokens';
 
-// Everyday things and roughly what they weigh in kilograms, lightest first.
-const weighs: readonly [kg: number, name: string][] = [
-  [10, 'a car tire'], [40, 'a baby hippo'], [100, 'a giant panda'], [190, 'a lion'], [320, 'a grand piano'], [500, 'a horse'], [1000, 'a small car'],
-];
-const heavierThan = (kg: number) => [...weighs].reverse().find(([weight]) => kg >= weight)?.[1];
-
 function Stat({ value, label, spoken }: { value: string; label: string; spoken: string }) {
   return (
     <View accessible accessibilityLabel={spoken} style={useLarge() && s.statLarge}>
@@ -43,7 +37,6 @@ export function Finish() {
   const name = profile.name.trim();
   const short = height < 700;
   const minutes = Math.max(1, Math.round(seconds / 60));
-  const like = heavierThan(kg);
   // Insights name the movement first, then say what improved.
   const [about, better] = insightFor(session, history, profile).split(' · ');
   const art = Math.round(Math.max(w.finish.least, Math.min(w.finish.tallest, height * (short ? 0.35 : partial ? 0.43 : 0.5))));
@@ -73,7 +66,6 @@ export function Finish() {
               <View style={s.words}>
                 {better && <Txt role="small" tone="muted">{about}</Txt>}
                 <Txt role="strong">{better ?? about}</Txt>
-                {like && !(short && partial) && <Txt role="small">{`All told, you lifted more than ${like}.`}</Txt>}
               </View>
             </View>
           </Rise>

@@ -65,7 +65,7 @@ export function SnackBreak() {
   const week = snacks.filter(item => item.at >= monday);
   const top = step === 'pick' ? (
     <>
-      <Head title="Movement snack" back={go.back} />
+      <Head title="Exercise snack" back={go.back} />
       <ScrollView style={s.pick} showsVerticalScrollIndicator={false}>
         <Txt tone="muted" style={s.inset}>It all counts toward your minutes.</Txt>
         <SnackWindows chosen={id} open={pick} />
@@ -91,7 +91,7 @@ export function SnackBreak() {
     <View style={[s.inset, s.well]} accessibilityLiveRegion="polite">
       <Txt role="huge" header center>Lovely.</Txt>
       <Txt role="lead" center>{`${duration(moved)} added to your minutes.`}</Txt>
-      <View accessible accessibilityLabel={`${countOf(week.length, 'movement snack')} this week`} style={s.tally}>
+      <View accessible accessibilityLabel={`${countOf(week.length, 'exercise snack')} this week`} style={s.tally}>
         {week.slice(1, 7).map(item => <Sun key={item.id} size={d.snack.seed} level={1} />)}
         <Rise index={5} distance={d.snack.seed * 2} tilt={40}><Sun size={d.snack.seed} level={1} /></Rise>
         <Txt>{`${countOf(week.length, 'snack')} this week`}</Txt>

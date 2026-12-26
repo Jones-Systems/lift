@@ -12,7 +12,7 @@ import { Hop, Leaf, OneRep, Revealed, Slab, Unfold } from '../plan/paper';
 import { Resting } from '../plan/Resting';
 import { Hills, SetSun, sunHeight } from '../plan/SetSun';
 import { useDawn } from '../state';
-import { Button, d, Glow, light, Segments, theme, Txt, useGutter, useLarge } from '../ui';
+import { Button, d, Glow, Segments, theme, Txt, useGutter, useLarge } from '../ui';
 
 const lengths = ([10, 20, 35] as const).map(value => ({ value, label: `${value} min` }));
 
@@ -65,7 +65,7 @@ export function Plan() {
           <View style={[inset, s.today, !large && s.beside]}>
             <Hop on={plan.minutes}><Txt role="strong" tone="accent">{`${when} · ${plan.minutes} min`}</Txt></Hop>
             <Txt role={narrow ? 'title' : 'big'} header>{plan.name}</Txt>
-            <Hop on={plan.total}><Txt tone="muted">{`${countOf(plan.moves.length, 'movement')} · ${countOf(plan.total, 'set')}`}</Txt></Hop>
+            <Hop on={plan.total}><Txt tone="muted">{`${countOf(plan.moves.length, 'exercise')} · ${countOf(plan.total, 'set')}`}</Txt></Hop>
           </View>
         </View>
 

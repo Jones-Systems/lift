@@ -208,18 +208,6 @@ export function kindWords(week: WeekTotal, last: WeekTotal, left: number, first:
 }
 
 export type News = { kind: 'set' | 'week' | 'total' | 'snacks'; big: string; words: string; mover?: Mover; days?: DayTotal[] };
-// Everyday things people can picture, in kg, heaviest first.
-const things: readonly [kg: number, one: string, many: string][] = [
-  [11000, 'a school bus', 'school buses'], [4000, 'an elephant', 'elephants'], [1300, 'a small car', 'small cars'],
-  [400, 'a grand piano', 'grand pianos'], [120, 'a baby elephant', 'baby elephants'], [30, 'a golden retriever', 'golden retrievers'], [4.5, 'a house cat', 'house cats'],
-];
-function pictured(kg: number) {
-  const thing = things.find(([weight]) => kg >= weight);
-  if (!thing) return 'Every set counts from here.';
-  const times = Math.floor(kg / thing[0]);
-  return times === 1 ? `Lifted so far. About as much as ${thing[1]}.` : `Lifted so far. About as much as ${times} ${thing[2]}.`;
-}
-
 export function goodNews(workouts: readonly Saved[], snacks: readonly Snack[], all: readonly Mover[], unit: Unit, now: number): News[] {
   const news: News[] = [];
   const top = workouts.reduce<{ set: Entry; at: number } | undefined>((best, item) => {
@@ -237,7 +225,7 @@ export function goodNews(workouts: readonly Saved[], snacks: readonly Snack[], a
     });
   }
   const kg = amountOf('kg', null, workouts, []).main;
-  if (kg) news.push({ kind: 'total', big: `${formatNumber(totalOf(kg, unit))} ${unit}`, words: pictured(kg) });
+  if (kg) news.push({ kind: 'total', big: `${formatNumber(totalOf(kg, unit))} ${unit}`, words: `Lifted so far, over ${countOf(workouts.length, 'workout')}.` });
   const bites = snacks.reduce((sum, item) => sum + item.seconds, 0);
   if (bites) news.push({ kind: 'snacks', big: minutesText(bites), words: `Gained from ${countOf(snacks.length, 'snack')}, a little at a time.` });
   return news;

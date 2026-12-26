@@ -20,7 +20,7 @@ export function DayCard({ ahead: { date, plan }, index, open, press }: { ahead: 
   const large = useLarge();
   const when = dayTitle(date);
   return (
-    <Tap accessibilityLabel={`${when}. ${plan.name}. ${plan.minutes} min, ${countOf(plan.moves.length, 'movement')}`}
+    <Tap accessibilityLabel={`${when}. ${plan.name}. ${plan.minutes} min, ${countOf(plan.moves.length, 'exercise')}`}
       accessibilityHint={open ? 'Folds this workout away' : 'Shows what is in this workout'}
       accessibilityState={{ expanded: open }} {...webChoice('button', { expanded: open })} onPress={press}>
       <Card cut={(['a', 'b', 'c'] as const)[index % 3]} color={skies[index % skies.length]} style={[s.card, large && s.large, open && s.open]}>

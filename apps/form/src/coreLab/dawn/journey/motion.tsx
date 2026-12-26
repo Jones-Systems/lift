@@ -11,8 +11,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 
-export const settle = { stiffness: 150, damping: 15, mass: 0.9 };
-export const hop = { stiffness: 260, damping: 17, mass: 0.8 };
+export const settle = { stiffness: 150, damping: 19, mass: 0.9 };
+export const hop = { stiffness: 260, damping: 22, mass: 0.8 };
 export const lift = Easing.bezier(0.16, 1, 0.3, 1);
 
 type Sky = { watch(look: () => void): () => void; bottom(): number; top(): number; reveal(view: View | null): void };

@@ -48,7 +48,7 @@ export function Progress() {
     return (
       <DawnScroll contentContainerStyle={s.page}>
         {title}
-        <Waiting start={go.ready} title="Your first ray is waiting" words="Finish a workout or a short snack and it rises here." />
+        <Waiting start={go.ready} title="Your progress starts here" words="Finish a workout or a short snack and it shows up here." />
       </DawnScroll>
     );
   }
@@ -116,7 +116,7 @@ export function Progress() {
       )}
       {news.length > 0 && (
         <View style={s.section}>
-          <Txt role="title" header style={{ paddingHorizontal: gutter }}>Worth a smile</Txt>
+          <Txt role="title" header style={{ paddingHorizontal: gutter }}>Highlights</Txt>
           <GoodNews news={news} />
         </View>
       )}

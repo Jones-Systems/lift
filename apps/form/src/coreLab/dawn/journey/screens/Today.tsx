@@ -86,13 +86,13 @@ export function Today() {
           ) : (
             <>
               <Fact icon="clock" text={`${plan.minutes} min`} />
-              <Fact icon="dumbbell" text={countOf(plan.moves.length, 'move')} />
+              <Fact icon="dumbbell" text={countOf(plan.moves.length, 'exercise')} />
               <Fact icon="list-checks" text={countOf(plan.total, 'set')} />
             </>
           )}
         </View>
       )}
-      {saved && !partial && <Txt role="lead">{visits > 1 ? `Lovely. ${visits} workouts this week.` : 'Lovely. Your week has begun.'}</Txt>}
+      {saved && !partial && <Txt role="lead">{visits > 1 ? `Lovely. ${visits} workouts this week.` : 'A good start to your week.'}</Txt>}
     </View>
   );
   const actions = (
@@ -147,7 +147,7 @@ export function Today() {
           <Section title="Coming up" gutter={gutter}><ComingUp open={item => show({ ahead: item })} /></Section>
         )}
         {!paused && (
-          <Section title="Got two minutes?" detail="Little breaks count toward your minutes." gutter={gutter}>
+          <Section title="Got two minutes?" detail="Short breaks count toward your minutes." gutter={gutter}>
             <SnackWindows open={id => { snackChoice.id = id; go.snack(); }} />
           </Section>
         )}

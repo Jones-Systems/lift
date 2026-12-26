@@ -47,7 +47,7 @@ export function Edit() {
             <Txt role={width < 360 ? 'title' : 'big'} header>{plan.name}</Txt>
             <Hop on={`${plan.moves.length}/${plan.total}`}>
               {large && <Txt role="strong">{`${plan.minutes} min`}</Txt>}
-              <Txt>{`${countOf(plan.moves.length, 'movement')} · ${countOf(plan.total, 'set')}`}</Txt>
+              <Txt>{`${countOf(plan.moves.length, 'exercise')} · ${countOf(plan.total, 'set')}`}</Txt>
             </Hop>
           </View>
           {!large && <View accessible accessibilityLabel={`About ${plan.minutes} min`} style={[s.sun, { height: sunHeight(d.plan.sunNarrow) + d.plan.shore }]}>

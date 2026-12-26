@@ -24,7 +24,7 @@ export const openersDuring = [say.hard, say.unwell, say.show, say.change] as con
 const gear = { bodyweight: 'Bodyweight only', dumbbells: 'Dumbbells', gym: 'Full gym' };
 const joints = ['knees', 'back', 'shoulders'] as const;
 
-const size = (plan: Plan) => `${countOf(plan.moves.length, 'movement')}, ${countOf(plan.total, 'set')}`;
+const size = (plan: Plan) => `${countOf(plan.moves.length, 'exercise')}, ${countOf(plan.total, 'set')}`;
 const option = (profile: Profile, change: Partial<Profile>, label: string): Choice => {
   const next = { ...profile, ...change };
   return { label, detail: size(planFor('a', next)), profile: next };
@@ -91,7 +91,7 @@ export function answer(text: string, { profile, plan, active }: Facts): Answer {
   }
   if (text === say.lighter || heard(text, /\b(heavy|light\w*|too much|hard\w*|difficult|tough|struggl\w*|weights?)\b/)) {
     return plan.moves.some(move => move.weighted && move.kg > 0)
-      ? { text: 'Let’s take a little off each weight. The movements stay the same.', offer: { kind: 'lighter' } }
+      ? { text: 'Let’s take a little off each weight. The exercises stay the same.', offer: { kind: 'lighter' } }
       : { text: 'You’re already at bodyweight, so let’s take two reps off each set.', offer: { kind: 'lighter' } };
   }
   const move = named(text, plan);

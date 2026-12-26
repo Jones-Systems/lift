@@ -14,7 +14,7 @@ const disc = 'M21 4.5C31 4 37.6 11.6 37.5 21C37.4 31 30 37.6 21 37.5C11 37.4 4.4
 
 /** What a day holds, in words. */
 export function dayWords({ done, planned, snack, today }: DayMark) {
-  const parts = [done ? 'workout done' : planned && (today ? 'workout today' : 'workout planned'), snack && 'movement snack'];
+  const parts = [done ? 'workout done' : planned && (today ? 'workout today' : 'workout planned'), snack && 'exercise snack'];
   return parts.filter(Boolean).join(', ') || 'rest day';
 }
 export const longDate = (date: Date) => date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
@@ -95,5 +95,5 @@ const s = StyleSheet.create({
   wide: { flexGrow: 0 },
   todayWord: { fontFamily: theme.bold, minWidth: d.touch },
   badge: { position: 'absolute', width: d.today.badge, height: d.today.badge, borderRadius: d.round.full, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.action, borderWidth: v3.stroke.outline, borderColor: theme.paper },
-  snack: { position: 'absolute', bottom: -d.gap.hair, width: d.today.snack, height: d.today.snack, borderRadius: d.round.full, backgroundColor: light.coral, borderWidth: v3.stroke.outline, borderColor: theme.paper },
+  snack: { position: 'absolute', bottom: -d.gap.hair, width: d.today.snack, height: d.today.snack, borderRadius: d.round.full, backgroundColor: light.matDeep, borderWidth: v3.stroke.outline, borderColor: theme.paper },
 });

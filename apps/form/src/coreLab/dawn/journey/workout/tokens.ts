@@ -36,6 +36,6 @@ export const sea = {
 export const petals = [
   [light.ember, light.emberDeep], [light.gold, light.goldDeep], [light.sun, light.sunDeep], [light.horizon, light.emberDeep], [light.gold, light.horizon],
 ] as const;
-export const flecks = [light.ember, light.gold, light.mat, light.sun, light.coral, light.water] as const;
+export const flecks = [light.gold, light.sun, light.horizon, light.ember] as const;
 
 export { d, light };

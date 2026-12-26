@@ -241,8 +241,7 @@ export const Shore = memo(function Shore({ width, height, horizon, clock, time, 
       {glints.map(([across, down, long], i) => (
         <Glint key={i} clock={clock} up={up} index={i} x={width * across} top={horizon + water * down} width={radius * long} />
       ))}
-      {arriving && ray !== undefined && <Petals x={tip.x} y={tip.y} count={9} reach={Math.max(64, radius * 1.1)} delay={230} seed={landing} lean={-ray * 0.35} spread={170} size={14} duration={1600} />}
-      {status === 'finished' && !reduced && <Petals x={width / 2} y={high} count={12} reach={radius * 2.6} spread={190} seed={3} />}
+      {arriving && ray !== undefined && <Petals x={tip.x} y={tip.y} count={5} reach={Math.max(64, radius * 1.1)} delay={230} seed={landing} lean={-ray * 0.35} spread={170} size={9} duration={1600} />}
       <Pressable accessible={false} importantForAccessibility="no" style={StyleSheet.absoluteFill}
         onPress={({ nativeEvent }) => touch(nativeEvent.pageX, nativeEvent.pageY)} />
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>

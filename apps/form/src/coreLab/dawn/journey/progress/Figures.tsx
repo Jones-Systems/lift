@@ -70,9 +70,9 @@ export function MoverStrip({ movers, only, choose }: { movers: readonly Mover[];
   const gutter = useGutter();
   const pick = (id: string | null) => { if (id !== only) { haptic('selection'); choose(id); } };
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="radiogroup" accessibilityLabel="Movements to show"
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="radiogroup" accessibilityLabel="Exercises to show"
       contentContainerStyle={[s.strip, { paddingHorizontal: gutter }]}>
-      <Tap accessibilityRole="radio" accessibilityLabel="All movements" accessibilityState={{ checked: !only }} {...webChoice('radio', { checked: !only })}
+      <Tap accessibilityRole="radio" accessibilityLabel="All exercises" accessibilityState={{ checked: !only }} {...webChoice('radio', { checked: !only })}
         onPress={() => pick(null)} style={[s.pill, s.all, !only && s.on]}>
         <Txt role={only ? 'body' : 'strong'}>All</Txt>
       </Tap>

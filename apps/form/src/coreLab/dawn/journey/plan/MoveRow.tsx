@@ -42,7 +42,7 @@ export function MoveRow({ move, unit, index, open, toggle, change, swap, editing
   const detail = (
     <PageTurn on={turned}>
       <Slab style={[s.top, open && s.topOpen]}>
-        <Tap accessibilityLabel={`${move.name}. ${label}`} accessibilityHint={open ? 'Folds this movement away' : 'Shows how to do it and every set'}
+        <Tap accessibilityLabel={`${move.name}. ${label}`} accessibilityHint={open ? 'Folds this exercise away' : 'Shows how to do it and every set'}
           accessibilityState={{ expanded: open }} {...webChoice('button', { expanded: open })}
           onPress={() => { haptic('selection'); toggle(); }} style={s.row}>
           {!open && <Spot move={move} size={d.plan.spot} patch={index} />}

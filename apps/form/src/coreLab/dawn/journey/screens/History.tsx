@@ -113,7 +113,7 @@ export function History() {
         {months.length > 1 && <IconButton icon="calendar-days" label="Jump to a month" onPress={() => setJumping(true)} />}
       </Head>
       {empty ? (
-        <DawnScroll contentContainerStyle={s.page}><Waiting start={go.ready} title="Your story starts here" words="Every workout and snack you save finds its place on this page." /></DawnScroll>
+        <DawnScroll contentContainerStyle={s.page}><Waiting start={go.ready} title="Your history starts here" words="Every workout and snack you save finds its place on this page." /></DawnScroll>
       ) : (
         <View ref={frame} collapsable={false} style={s.fill}>
           <DawnScroll ref={scroll} onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; }} contentContainerStyle={[s.page, { paddingHorizontal: gutter }]}>
@@ -121,7 +121,7 @@ export function History() {
             {!weeks.length && (
               <View style={s.none}>
                 <Txt role="title" center>{kind === 'snacks' ? 'No snacks yet' : 'No workouts yet'}</Txt>
-                <Txt center tone="muted">{kind === 'snacks' ? 'One easy minute is all it takes to add the first.' : 'Your first one will rise right here.'}</Txt>
+                <Txt center tone="muted">{kind === 'snacks' ? 'One easy minute is all it takes to add the first.' : 'Your first one will appear here.'}</Txt>
               </View>
             )}
             {weeks.slice(0, shown).map(week => (

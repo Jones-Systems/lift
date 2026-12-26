@@ -37,7 +37,7 @@ export function Review({ state, session, landing, short }: { state: State; sessi
             <SunFan unit={unit} entries={entries} total={plan.total} landing={landing} still={reduced} delay={120} />
           </View>
           <View style={[s.ground, { height: height * 0.3 }]}><Landscape width={width} height={height * 0.3} /></View>
-          {complete && landing !== undefined && !reduced && <Petals x={width / 2} y={centre - 60 * unit} count={16} reach={height * 0.85} spread={170} delay={260} />}
+          {complete && landing !== undefined && !reduced && <Petals x={width / 2} y={centre - 60 * unit} count={7} size={10} reach={height * 0.85} spread={170} delay={260} />}
         </View>
         <View style={[s.body, { paddingHorizontal: gutter }]}>
           <View>

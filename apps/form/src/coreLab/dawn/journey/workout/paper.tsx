@@ -39,7 +39,7 @@ export function Petals({ x, y, count, reach, seed = 0, delay = 0, spread = 150, 
     const loose = (n: number) => Math.abs(Math.sin((i + 1) * n + seed * 7.3) * 43.7) % 1;
     return {
       angle: (lean - 90 - spread / 2 + spread * (i + 0.2 + loose(3.1) * 0.6) / count) * Math.PI / 180,
-      reach: reach * (0.55 + loose(5.7) * 0.45), fall: reach * (0.45 + loose(2.3) * 0.7), spin: (loose(9.1) - 0.5) * 900,
+      reach: reach * (0.55 + loose(5.7) * 0.45), fall: reach * (0.45 + loose(2.3) * 0.7), spin: (loose(9.1) - 0.5) * 320,
       size: size * (0.7 + loose(4.9) * 0.6), shape: shapes[i % shapes.length], color: flecks[(i + seed) % flecks.length], wait: loose(6.7) * 0.12,
     };
   }), [count, lean, reach, seed, size, spread]);

@@ -91,7 +91,7 @@ export function DaySheet({ day, close }: { day: DayMark; close(): void }) {
           </View>
           <View style={s.words}>
             <Txt role="strong">{item.name}</Txt>
-            <Txt role="small" tone="muted">{`Movement snack · ${duration(item.seconds)}`}</Txt>
+            <Txt role="small" tone="muted">{`Exercise snack · ${duration(item.seconds)}`}</Txt>
           </View>
         </View>
       ))}

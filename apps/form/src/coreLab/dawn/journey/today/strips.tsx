@@ -65,7 +65,7 @@ export function ComingUp({ open, action = 'Shows what is in it' }: { open(item: 
               <View style={s.cardWords}>
                 <Txt role="small" tone="action" style={s.chipName}>{shortDate(item.date)}</Txt>
                 <Txt role="strong">{item.plan.name}</Txt>
-                <Txt role="small" tone="muted">{`${item.plan.minutes} min · ${countOf(item.plan.moves.length, 'move')}`}</Txt>
+                <Txt role="small" tone="muted">{`${item.plan.minutes} min · ${countOf(item.plan.moves.length, 'exercise')}`}</Txt>
               </View>
             </Tap>
           </Rise>

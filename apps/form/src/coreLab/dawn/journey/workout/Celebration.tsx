@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, {
   cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue,
@@ -38,7 +38,7 @@ function Leaving({ clock, out, index, from, to, size }: {
   return <Animated.View style={[s.at, motion]}><Bird clock={clock} size={size} phase={index * 0.8} /></Animated.View>;
 }
 
-/** The finish: a full sunrise, one ray for each set, and the athlete with her arms open. A tap on the sun throws more petals. */
+/** The finish: a full sunrise, one ray for each set, and the athlete with her arms open. A tap on the sun makes it swell. */
 export function Celebration({ session, height }: { session: Session; height: number }) {
   const window = useWindowDimensions();
   const [width, setWidth] = useState(window.width);
@@ -66,17 +66,13 @@ export function Celebration({ session, height }: { session: Session; height: num
     return () => { clearTimeout(rise); clearTimeout(land); [up, leap, out].forEach(value => cancelAnimation(value)); };
   }, [leap, out, reduced, up]);
 
-  const [bursts, setBursts] = useState<number[]>([]);
-  const thrown = useRef(1);
   const more = () => {
     haptic('light');
     if (reduced) return;
-    const seed = thrown.current++;
-    setBursts(old => [...old.slice(-3), seed]);
     bump.value = withSequence(withTiming(1.06, { duration: 110 }), withSpring(1, hop));
   };
   const rising = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * height * 0.62 }, { scale: bump.value }] }));
-  const leaping = useAnimatedStyle(() => ({ transform: [{ translateY: -24 * unit * leap.value }] }));
+  const leaping = useAnimatedStyle(() => ({ transform: [{ translateY: -8 * unit * leap.value }] }));
   const band = 106 * unit + w.finish.overlap;
   return (
     <View style={{ height }} onLayout={({ nativeEvent }) => { if (nativeEvent.layout.width) setWidth(nativeEvent.layout.width); }}
@@ -98,8 +94,7 @@ export function Celebration({ session, height }: { session: Session; height: num
         <Svg width="100%" height="100%" viewBox="0 0 400 312" style={StyleSheet.absoluteFill}><Mat /></Svg>
         <Animated.View style={[StyleSheet.absoluteFill, leaping]}><Athlete width={fan.width * unit} finish={finished} reduced={reduced} /></Animated.View>
       </View>
-      {!reduced && <Petals x={sun.x} y={sun.y - 30 * unit} count={22} reach={Math.min(width * 0.56, height * 0.62)} spread={210} delay={petalsAt} duration={2500} size={17} />}
-      {bursts.map(seed => <Petals key={seed} x={sun.x} y={sun.y - 60 * unit} count={11} reach={height * 0.5} spread={170} seed={seed} size={16} />)}
+      {!reduced && <Petals x={sun.x} y={sun.y - 30 * unit} count={12} reach={Math.min(width * 0.56, height * 0.62)} spread={210} delay={petalsAt} duration={2500} size={11} />}
       <Pressable accessible={false} importantForAccessibility="no" onPress={more} style={StyleSheet.absoluteFill} />
     </View>
   );

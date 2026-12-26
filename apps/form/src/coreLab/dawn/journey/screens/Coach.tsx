@@ -8,7 +8,7 @@ import { haptic } from '../../../../features/shared/motion';
 import type { Move, Profile } from '../../../contract';
 import { PlannedGrip } from '../../../athlete/PlannedGrip';
 import { OnTheBench } from '../../../coach/OnTheBench';
-import { answer, lighter, openers, openersDuring, say, stopNow, type Answer, type Offer, type Way } from '../coach/answers';
+import { answer, lighter, openers, openersDuring, say, stopNow, type Answer, type Way } from '../coach/answers';
 import { settle, Tap } from '../motion';
 import { useDawn } from '../state';
 import { Button, d, Head, IconButton, light, theme, Txt, useGutter, useLarge } from '../ui';

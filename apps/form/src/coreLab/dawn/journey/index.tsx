@@ -14,7 +14,7 @@ import type { Launch } from '../../launch';
 import { Account } from '../../Profile';
 import { Reschedule, scheduleLabel, unmoved, type Schedule as Moved } from '../../Reschedule';
 import type { Tab } from '../../Tabs';
-import { ahead, planFor, sampleSnacks, weekMarks, type Slot, type Snack } from './model';
+import { ahead, planFor, sampleSnacks, weekMarks, type Slot } from './model';
 import { PageRise } from './motion';
 import { Liftoff } from './plan/Liftoff';
 import { Coach } from './screens/Coach';

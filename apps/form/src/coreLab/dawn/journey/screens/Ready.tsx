@@ -18,7 +18,7 @@ const list = (words: string[]) => words.length < 2 ? words.join('') : `${words.s
 /** What to fetch before starting, down to the weights this workout uses. */
 function atHand(plan: Plan, unit: Profile['unit']) {
   const loads = [...new Set(plan.moves.flatMap(targetsOf).map(set => displayLoad(set.kg, unit)))].filter(Boolean).sort((a, b) => a - b);
-  return loads.length ? `Have your ${list(loads.map(formatNumber))} ${unit} dumbbells at hand` : 'Nothing to fetch, just a bit of floor';
+  return loads.length ? `Have your ${list(loads.map(formatNumber))} ${unit} dumbbells at hand` : 'No equipment, just some floor space';
 }
 
 /** Names today's workout and lists it. A workout begins only from the button that says so. */
@@ -42,7 +42,7 @@ export function Ready() {
   // The picture gives its height to the list, so everything stays on the first screen.
   const room = height - d.tabs.height - d.plan.dock - (d.plan.listFigure + d.gap.sm) * rows - d.touch * (saved || active ? 4.8 : 3.6);
   const art = large ? d.plan.readyShort : Math.round(Math.max(d.plan.readyShort, Math.min(d.plan.ready, room)));
-  const title = active ? `${shown.name} is still open` : partial ? `Pick ${shown.name} back up?` : saved ? 'You’ve moved today. Lovely.' : `Ready for ${shown.name}?`;
+  const title = active ? `${shown.name} is still open` : partial ? `Pick ${shown.name} back up?` : saved ? 'You’ve trained today. Well done.' : `Ready for ${shown.name}?`;
   const detail = open ? `${open.entries.length} of ${countOf(shown.total, 'set')} in. Everything is where you left it.`
     : saved ? `${saved.plan.name} is saved. If you’d like to go again, it’s all here.` : undefined;
   const raise = () => { aim(); if (!reduced) lift.value = withSpring(1, hop); };
