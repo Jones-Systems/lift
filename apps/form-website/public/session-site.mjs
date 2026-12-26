@@ -34,10 +34,10 @@ function arrive(element, index) {
 // Set off at the very first pixel, so nothing is seen in place and then moved away.
 $$('.sx-asks,.sx-says,.sx-shelf').forEach(group => whenSeen(group, () => $$('[data-arrive]', group).forEach(arrive), '0px'));
 
-/** Plays a short demonstration once, only while it is on screen. The first touch or key ends it for good. */
-function showOnce(area, steps, {every, wait = 1500, touch = area, finish}) {
+/** Plays a short demonstration once, only while it is on screen. Using any control takes over; scrolling past does not. */
+function showOnce(area, steps, {every, wait = 1500, touch = area, seen = .35, finish}) {
   if (calm.matches || !('IntersectionObserver' in window)) return;
-  let timer = 0, at = 0, ended = false;
+  let timer = 0, at = 0, ended = false, visible = false;
   const end = event => {
     if (ended) return;
     ended = true; clearTimeout(timer); observer.disconnect(); finish?.(Boolean(event));
@@ -47,13 +47,17 @@ function showOnce(area, steps, {every, wait = 1500, touch = area, finish}) {
     if (at >= steps.length) return end();
     steps[at++](); timer = setTimeout(next, every);
   };
+  const resume = () => { clearTimeout(timer); if (visible && !ended) timer = setTimeout(next, at ? every : wait); };
   const observer = new IntersectionObserver(entries => {
-    clearTimeout(timer);
-    if (entries.at(-1).isIntersecting) timer = setTimeout(next, at ? every : wait);
-    else if (at) end();
-  }, {threshold: .35});
+    visible = entries.at(-1).isIntersecting;
+    if (visible) resume(); else { clearTimeout(timer); if (at) end(); }
+  }, {threshold: seen});
   observer.observe(area);
-  for (const type of ['pointerdown', 'keydown', 'focusin']) touch.addEventListener(type, end, {capture: true, once: true});
+  const control = 'a,button,input,select,[role=spinbutton]';
+  for (const type of ['click', 'keydown', 'change']) touch.addEventListener(type, event => { if (event.isTrusted && event.target.closest(control)) end(event); }, {capture: true});
+  // Hold still while a finger is down, so nothing changes underneath it.
+  touch.addEventListener('pointerdown', () => clearTimeout(timer), {capture: true, passive: true});
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, resume, {passive: true});
 }
 
 // Hero: pick any plate, or any line of the workout, and the person and the app screen change with it.
@@ -83,7 +87,13 @@ const summary = $('[data-summary]'), untouched = [...summary.childNodes].map(nod
 let logged = [], counted = false;
 const wheels = mountWheel(wheel);
 whenSeen(wheel, () => wheels.roll(), '0px 0px -25% 0px');
-logButton.addEventListener('click', () => {
+// The button turns into “Clear” after the third set; a quick extra tap should not wipe what was just logged.
+let lastLog = 0;
+wheel.addEventListener('click', event => {
+  if (logged.length === 3 && event.target.closest('[data-wheel-add]') && event.timeStamp - lastLog < 700) event.stopImmediatePropagation();
+}, {capture: true});
+logButton.addEventListener('click', event => {
+  lastLog = event.timeStamp;
   // The shared wheel has already handled this tap, so its list says what happened.
   if (!logList.children.length) {
     logged = []; sets.clear();
@@ -135,36 +145,55 @@ new MutationObserver(() => {
 }).observe(scope, {attributeFilter: ['data-minutes', 'data-equipment']});
 $$('.k-seg,.demo-tabs').forEach(slideChoice);
 keepFocus($('[data-view=minute-options]', scope));
-whenSeen($('.sx-cool-weeks [data-pegs]'), () => history.load());
+whenSeen($('.sx-cool-weeks [data-pegs]'), () => history.load(), '0px');
 
 // The situations play through once, so the plan is seen changing before anyone has to try it.
 const begin = $('.sx-say-begin'), planStatus = $('[data-status]', scope), firstStatus = planStatus.textContent;
 begin.setAttribute('aria-pressed', 'false');
-begin.addEventListener('click', () => {
-  begin.setAttribute('aria-pressed', 'true');
+scope.addEventListener('click', event => {
+  // Only choosing this line marks it: “Undo” and “Back to 35 minutes” end up at the same plan.
+  const chosen = Boolean(event.target.closest('.sx-say-begin'));
+  begin.setAttribute('aria-pressed', String(chosen));
+  if (!chosen) return;
   planStatus.textContent = 'The whole sample session: 35 minutes, in order.';
-  planBar.load();
+  if (calm.matches) return;
+  // Walks the session line by line: each row steps forward as its plate knocks.
+  const rows = $$('.sx-plan-app [data-view=blocks] li');
+  buildSession().blocks.forEach((item, index) => setTimeout(() => {
+    if (!rows[index].isConnected) return;
+    planBar.knock(item.id);
+    rows[index].animate([{transform: 'none', background: 'transparent'}, {transform: 'translateX(10px)', background: '#ecece6', offset: .3}, {transform: 'translateX(10px)', background: '#ecece6', offset: .7}, {transform: 'none', background: 'transparent'}], {duration: 520, easing: 'ease-out'});
+  }, index * 260));
 });
 let playing = false;
-showOnce($('.sx-adapt-stage'), [
+showOnce($('.sx-adapt-bar'), [
   () => { playing = true; planStatus.setAttribute('aria-live', 'off'); $('.sx-say-less').click(); },
   () => $('.sx-say-home').click()
-], {every: 3000, touch: scope, finish(taken) {
+], {every: 3000, wait: 900, touch: scope, seen: .8, finish(taken) {
   if (!playing) return;
   // A visitor who joins in carries on from what they see: resetting now would pull the button from under their tap.
   if (!taken) { $('[data-reset]', scope).click(); begin.setAttribute('aria-pressed', 'false'); planStatus.textContent = firstStatus; }
   planStatus.setAttribute('aria-live', 'polite');
 }});
 
-// The clock shows itself while you scroll, then drops out of the way of the words.
+// The sample workspace turns its own pages once: plan, workout, progress and back to today.
+const look = $('.sx-look'), looker = mountFigure($('[data-look-person] .fig'));
+whenSeen($('[data-look-person]'), () => looker.rep({ms: 1300, count: 3}));
+for (const day of $$('[data-demo-day]', look)) day.addEventListener('click', () => looker.rep({ms: 900}));
+showOnce(look, ['plan', 'workout', 'progress', 'today'].map(name => () => {
+  const tab = $(`[data-demo-tab=${name}]`, look);
+  tab.click();
+  $(`#sample-${name}`).animate([{transform: 'translateX(26px)'}, {transform: 'translateX(-3px)', offset: .6}, {transform: 'none'}], {duration: 340, easing: 'ease-out'});
+}), {every: 2600, wait: 1600, seen: .5});
+
+// The clock comes up when a new movement starts, then drops out of the way of the words.
 const clockPill = $('.sx-clock'), clockName = $('[data-clock-name]'), clockMinutes = $('[data-clock-minutes]'), walk = $('.sx-walk');
 const pressable = $$('[data-wheel-add],.k-wheel-cols,.sx-says,.sx-adapt-tools');
-let clockTimer = 0, scrolling = false;
-clockPill.classList.add('is-aside');
-addEventListener('scroll', () => {
-  scrolling = true; clearTimeout(clockTimer);
-  clockTimer = setTimeout(() => { scrolling = false; clockPill.classList.add('is-aside'); }, 900);
-}, {passive: true});
+let clockTimer = 0, ringing = false, rungFor = '';
+function ring(id) {
+  rungFor = id; ringing = true; clearTimeout(clockTimer);
+  clockTimer = setTimeout(() => { ringing = false; clockPill.classList.add('is-aside'); }, 1900);
+}
 
 // People move with the visitor's own scroll, and only while they are on screen.
 const scrubbed = $$('[data-scrub]').map(element => ({element, figure: mountFigure($('.fig', element)), reps: element.dataset.scrub === 'hinge' ? 2 : 2.5}));
@@ -175,11 +204,12 @@ function follow() {
   queued = false;
   const height = innerHeight, middle = height * .55;
   let now = parts[0];
-  for (const part of parts) if (part.element.getBoundingClientRect().top <= middle) now = part;
+  for (const part of parts) if (part.to > part.from && part.element.getBoundingClientRect().top <= middle) now = part;
   const box = now.element.getBoundingClientRect(), minute = now.from + (now.to - now.from) * clamp((middle - box.top) / box.height);
   clockBar.progress(minute);
   const under = height - 72, stretch = walk.getBoundingClientRect();
-  clockPill.classList.toggle('is-aside', !scrolling || stretch.top > height * .5 || stretch.bottom < height || pressable.some(element => { const rect = element.getBoundingClientRect(); return rect.bottom > under && rect.top < height; }));
+  if (now.id !== rungFor && stretch.top < height * .5 && stretch.bottom > height) ring(now.id);
+  clockPill.classList.toggle('is-aside', !ringing || stretch.top > height * .5 || stretch.bottom < height || pressable.some(element => { const rect = element.getBoundingClientRect(); return rect.bottom > under && rect.top < height; }));
   const shown = `${now.name}${Math.round(minute)}`;
   if (shown !== clockShown) { clockShown = shown; clockName.textContent = now.name; clockMinutes.textContent = String(Math.round(minute)); }
   if (calm.matches) return;
@@ -192,7 +222,8 @@ function follow() {
   const rect = lane.getBoundingClientRect();
   if (rect.bottom > 0 && rect.top < height) {
     const travel = clamp((height - rect.top) / (height + rect.height)), width = lane.clientWidth, person = walker.clientWidth;
-    const x = -person * .4 + travel * (width - person * .2);
+    // On wide screens the words stand on the left, so the walk starts beside them.
+    const start = innerWidth > 1000 ? width * .42 : -person * .4, x = start + travel * (width - start - person * .6);
     walker.style.transform = `translateX(${x}px)`;
     walking.pose(x / (person * STRIDE));
     if (!friday.hidden) {

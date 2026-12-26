@@ -34,7 +34,7 @@ export function renderVariant({ demo, articles = [] }) {
   return `<div class="sx">
     <section class="sx-hero" aria-labelledby="session-title">
       <h1 id="session-title">Make room for <br>your kind of strong.</h1>
-      <div class="sx-hero-copy"><p>Form is a strength and movement app we’re still building. Here’s one sample workout: a Wednesday, ${session.minutes} minutes, some dumbbells.</p><div class="sx-actions"><a class="v-button" href="#session-start">Start the session</a><a class="sx-link" href="/app/sample/">Open the full sample workspace</a></div></div>
+      <div class="sx-hero-copy"><p>Form is a strength and movement app we’re still building. This is one sample workout: ${session.minutes} minutes, some dumbbells.</p><div class="sx-actions"><a class="v-button" href="#session-start">Start the session</a><a class="sx-link" href="/app/sample/">Open the full sample workspace</a></div></div>
       <div class="sx-hero-show">
         <div class="sx-hero-person">${session.blocks.map(item => `<div data-person="${item.id}" style="--w:${VIEW[move[item.id]][0]}"${item.id === first ? '' : ' hidden'}>${figure(move[item.id], { t: 0 })}</div>`).join('')}</div>
         <div class="sx-app sx-hero-app" role="group" aria-label="Today’s workout in the app">
@@ -49,9 +49,9 @@ export function renderVariant({ demo, articles = [] }) {
 
     <div class="sx-walk" id="session-start">
       <section class="sx-warm" ${span.warmup} aria-labelledby="session-warm-title">
-        <div class="sx-warm-copy">${minutes('warmup')}<h2 id="session-warm-title">Start with your everyday.</h2><p>A plan should begin with you, not with a workout. These are the things Form would like to know first.</p></div>
+        <div class="sx-warm-copy">${minutes('warmup')}<h2 id="session-warm-title">Start with your everyday.</h2><p>A plan should begin with you, not with a workout. These are the things Form would like to know first, with this sample’s answers.</p></div>
         <div class="sx-warm-person" data-scrub="hinge">${figure('hinge', { t: 0 })}</div>
-        <ul class="sx-asks"><li data-arrive="left">What you’re working toward</li><li data-arrive="left">What your week looks like</li><li data-arrive="left">What you have to train with</li></ul>
+        <dl class="sx-asks"><div data-arrive="left"><dt>What you’re working toward</dt><dd>${session.title}</dd></div><div data-arrive="left"><dt>What your week looks like</dt><dd>${session.day}, ${session.minutes} minutes</dd></div><div data-arrive="left"><dt>What you have to train with</dt><dd>Dumbbells</dd></div></dl>
       </section>
 
       <section class="sx-log" id="session-wheel" ${span.squat} aria-labelledby="session-wheel-title">
@@ -94,7 +94,7 @@ export function renderVariant({ demo, articles = [] }) {
 
     <section class="sx-look" id="demo" aria-labelledby="session-look-title">
       <div class="sx-look-copy"><h2 id="session-look-title">Now have a look around.</h2><p>This is a different, shorter sample week. Pick a day, change the plan and mark some sets. It shows the experience we’re building.</p><a class="sx-link" href="/app/sample/">Open the full sample workspace</a></div>
-      ${demo}
+      ${demo.replace('<div class="demo-session">', () => `<div class="sx-look-person" data-look-person>${figure('press', { t: 0 })}</div><div class="demo-session">`)}
     </section>
 
     <section class="sx-read" id="session-journal" aria-labelledby="session-journal-title">

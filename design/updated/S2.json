@@ -1,15 +1,15 @@
 {
   "code": "S2",
   "title": "Your Session",
-  "state": "draft",
+  "state": "ready",
   "summary": "The whole page is now one workout: you scroll through a 35-minute session drawn as a loaded barbell, with app screens and people doing each movement beside it.",
   "changes": [
     "The first screen shows how the app works: today's workout on an app screen, the same session as plates on a bar, and a person who does each movement in turn.",
     "Each movement says which part of the body it is for. People hinge, row, press and walk as you scroll, and squat when you log a set.",
-    "Logging a set puts a plate on the bar with a puff of chalk, and the dumbbell grows with the weight you choose.",
+    "Logging a set puts a plate on the bar, and the dumbbell grows with the weight you choose. Log three and this week gets its first plate.",
     "The plan changes by itself once as you arrive: less time, then no equipment. The plates and the app screen change together, and you can take over at any moment.",
-    "The grey dashboard, numbered lists and ruled rows are gone. Each part of the page has its own colour, shape and pace.",
-    "The inner pages match: how it works, use cases, the journal, account and privacy."
+    "Use cases now asks you to pick the one that sounds like you, and the app screen changes in place. How it works walks through today, plan, workout, coach and progress.",
+    "Calm, grown-up colours, larger text and bigger buttons. The grey dashboard, numbered lists and ruled rows are gone on every page."
   ],
   "build": "cd apps/form-website && node build.mjs build/s2 (output folder: apps/form-website/build/s2)",
   "screens": [

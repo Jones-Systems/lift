@@ -123,13 +123,13 @@ function spring(value, stiffness, bounce) {
   };
 }
 
-const pop = (element, {size = 1.22, ms = 340} = {}) => element?.animate([
-  {transform: 'translateY(40%) scale(.4)', opacity: 0},
+const pop = (element, {size = 1.1, ms = 320} = {}) => element?.animate([
+  {transform: 'translateY(30%) scale(.75)', opacity: 0},
   {transform: `translateY(-10%) scale(${size})`, opacity: 1, offset: .5, easing: 'ease-out'},
   {transform: 'none', opacity: 1}
 ], {duration: ms, easing: 'cubic-bezier(.2,.8,.3,1)'});
 
-const bump = element => element?.animate([{transform: 'none'}, {transform: 'translateY(-8%) scale(1.16)', offset: .4}, {transform: 'none'}], {duration: 300, easing: 'ease-out'});
+const bump = element => element?.animate([{transform: 'none'}, {transform: 'translateY(-5%) scale(1.07)', offset: .4}, {transform: 'none'}], {duration: 300, easing: 'ease-out'});
 
 /** One plate on a bar: where it is, how thick it is, and how it is travelling. */
 function body(element) {
@@ -244,11 +244,11 @@ function rig(root) {
     },
     hop(plate, power = 1) {
       if (plate.trip || plate.gone || plate.parked) return;
-      plate.rise = -380 * power;
+      plate.rise = -250 * power;
       if (plate.y === 0) plate.y = -.01;
       for (const other of bodies) if (other !== plate && !other.gone && !other.trip) {
         const away = other.x.rest - plate.x.rest, near = Math.abs(away) / Math.max(1, plate.m.rest);
-        other.give.speed += Math.sign(away) * 130 * power / (1 + near * near * .5);
+        other.give.speed += Math.sign(away) * 90 * power / (1 + near * near * .5);
       }
     },
     still() {
@@ -661,7 +661,7 @@ export function mountPegs(root) {
     columns.forEach((column, across) => {
       const {figure, plates} = parts(column), final = Number(column.dataset.count);
       if (!plates.length) return;
-      const leave = 150, rise = plates[0].offsetHeight * plates.length + 30;
+      const leave = 150, rise = 20;
       figure.textContent = 0;
       plates.forEach((plate, index) => {
         const up = across * 40 + (plates.length - 1 - index) * 25, down = across * 80 + leave + 120 + index * 125, total = down + 400;

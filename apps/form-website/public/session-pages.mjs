@@ -30,18 +30,31 @@ function whileMoving(element, frame) {
 // A small push from a neighbour, added on top of whatever the plate is already doing.
 const knock = (element, x, delay = 0) => element?.animate([{transform: 'none'}, {transform: `translateX(${x}px)`, offset: .26}, {transform: `translateX(${-x * .3}px)`, offset: .62}, {transform: 'none'}], {duration: calm.matches ? 0 : 340, delay, easing: 'ease-out', composite: 'add'});
 
+/** Changes what an app screen shows. The others keep their place, so the screen never changes size. */
+function screenOf(root) {
+  const views = all('[data-screen]', root);
+  return id => {
+    for (const view of views) {
+      const on = view.dataset.screen === id;
+      if (on && view.classList.contains('is-off')) { view.classList.remove('is-in'); void view.offsetWidth; view.classList.add('is-in'); }
+      view.classList.toggle('is-off', !on);
+    }
+  };
+}
+
 optional('./session-figure.mjs').then(({mountFigure, STRIDE = .54}) => {
   if (!mountFigure) return;
   people(mountFigure, STRIDE);
   walk(mountFigure, STRIDE);
 });
 
-// Someone carrying a weight walks in from the left; the legs follow the distance the CSS has covered.
+// Someone carrying a weight arrives with the field behind them; the legs follow the distance they cover.
 function walkIn(holder, rig, stride) {
-  const arriving = holder.getAnimations?.()[0];
+  const mover = holder.closest('.sp-mv') ?? holder, arriving = mover.getAnimations?.()[0];
   if (!arriving || calm.matches) return false;
+  const rest = mover.offsetParent.getBoundingClientRect().left + mover.offsetLeft;
   const step = () => {
-    rig.pose(new DOMMatrix(getComputedStyle(holder).transform).m41 / (holder.offsetWidth * stride) + .15);
+    rig.pose((mover.getBoundingClientRect().left - rest) / (holder.offsetWidth * stride) + .15);
     if (arriving.playState === 'running') requestAnimationFrame(step);
   };
   step();
@@ -61,6 +74,7 @@ function people(mountFigure, stride) {
     if (!walking) holder.addEventListener('greet', () => setTimeout(go, 420 + (index % 3) * 180), {once: true});
     reps.observe(holder);
     const home = holder.closest('a, article, .sp-use-top, section');
+    holder.addEventListener('rep', go);
     home?.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') go(); });
     home?.addEventListener('focusin', go);
   });
@@ -69,40 +83,68 @@ function people(mountFigure, stride) {
 function walk(mountFigure, stride) {
   const section = document.querySelector('[data-walk]');
   if (!section) return;
-  const stage = section.querySelector('.sp-walk-stage'), walker = section.querySelector('[data-walker]');
-  const plates = all('[data-plate-for]', section), links = all('.sp-stop', section);
+  const pin = section.querySelector('.sp-walk-pin'), stage = section.querySelector('.sp-walk-stage'), walker = section.querySelector('[data-walker]');
+  const plates = all('[data-plate-for]', section), buttons = all('[data-stop]', section);
+  const more = section.querySelector('[data-walk-more]'), name = section.querySelector('[data-walk-name]'), show = screenOf(section);
   const rig = mountFigure(walker.querySelector('svg'));
-  let x = null, last = 0, wanted = null, passed = -1;
+  let x = null, last = 0, wanted = null, left = 0, passed = 0;
   const room = () => stage.clientWidth - walker.offsetWidth * .8;
   const beside = index => plates[index].offsetLeft + plates[index].parentElement.offsetLeft + plates[index].firstElementChild.offsetWidth - walker.offsetWidth * .28;
+  // While the bar is held on screen he walks for as long as it stays; otherwise for as long as it can be seen well.
+  const stretch = () => {
+    if (getComputedStyle(pin).position === 'sticky') return [0, section.getBoundingClientRect().bottom + scrollY - pin.offsetHeight - 16];
+    const box = stage.getBoundingClientRect(), top = box.top + scrollY, from = Math.max(0, top - innerHeight * .5);
+    return [from, Math.max(from + 200, top - 12)];
+  };
+  const tell = index => {
+    show(buttons[index].dataset.stop);
+    buttons.forEach((button, at) => button.setAttribute('aria-pressed', String(at === index)));
+    more.dataset.demoJump = buttons[index].dataset.stop;
+    name.textContent = buttons[index].querySelector('strong').textContent;
+  };
   const ask = whileMoving(section, time => {
-    const box = stage.getBoundingClientRect(), top = box.top + scrollY, screen = innerHeight;
-    const from = Math.max(0, top - screen * .72), to = Math.max(from + 260, top + box.height - screen * .34);
-    const home = beside(0);
-    const goal = wanted ?? home + (Math.min(beside(4), room()) - home) * clamp((scrollY - from) / (to - from), 0, 1);
+    const [from, to] = stretch(), home = beside(0);
+    const goal = wanted === null ? home + (Math.min(beside(4), room()) - home) * clamp((scrollY - from) / (to - from), 0, 1) : Math.min(beside(wanted), room());
     if (x === null) x = calm.matches ? goal : new DOMMatrix(getComputedStyle(walker).transform).m41;
     const gone = Math.min(48, time - last || 16); last = time;
-    const away = goal - x, speed = Math.max(90, stage.clientWidth * .55) * gone / 1000;
+    const away = goal - x, speed = Math.max(150, stage.clientWidth * .8) * gone / 1000;
     x = calm.matches ? goal : x + clamp(away * .14, -speed, speed);
     if (Math.abs(goal - x) < .4) x = goal;
     walker.style.transform = `translateX(${x}px)`;
     rig.pose(x / (walker.offsetWidth * stride) + .15);
-    const now = plates.reduce((found, plate, index) => x + walker.offsetWidth * .5 > plate.offsetLeft + plate.parentElement.offsetLeft ? index : found, -1);
+    const now = Math.max(0, plates.reduce((found, plate, index) => x + walker.offsetWidth * .5 > plate.offsetLeft + plate.parentElement.offsetLeft ? index : found, 0));
     if (now !== passed) {
       // While the plates are still sliding on, passing one must not disturb it.
       if (!calm.matches && time > 1500) hop(plates[Math.max(now, passed)]);
       passed = now;
+      if (wanted === null) tell(now);
     }
     return x !== goal;
   });
-  const hop = plate => plate?.firstElementChild.animate([{transform: 'none'}, {transform: 'translateY(-14px) rotate(-2deg)', offset: .32, easing: 'ease-in'}, {transform: 'translateY(0)', offset: .62}, {transform: 'translateY(-3px)', offset: .78}, {transform: 'none'}], {duration: 460, easing: 'ease-out'});
-  addEventListener('scroll', () => { wanted = null; }, {passive: true});
-  plates.forEach((plate, index) => plate.addEventListener('click', () => { hop(plate); links[index].click(); }));
-  links.forEach((link, index) => {
-    const visit = () => { wanted = beside(index); hop(plates[index]); ask(); };
-    link.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') visit(); });
-    link.addEventListener('focus', visit);
+  const hop = plate => plate?.firstElementChild.animate([{transform: 'none'}, {transform: 'translateY(-14px) rotate(-2deg)', offset: .32, easing: 'ease-in'}, {transform: 'translateY(0)', offset: .62}, {transform: 'translateY(-3px)', offset: .78}, {transform: 'none'}], {duration: calm.matches ? 0 : 460, easing: 'ease-out'});
+  // A chosen stop answers at once and stays until the visitor really scrolls on.
+  const visit = index => { wanted = index; left = scrollY; tell(index); hop(plates[index]); ask(); };
+  addEventListener('scroll', () => { if (wanted !== null && Math.abs(scrollY - left) > 90) { wanted = null; tell(passed); } }, {passive: true});
+  plates.forEach((plate, index) => plate.addEventListener('click', () => visit(index)));
+  buttons.forEach((button, index) => {
+    button.addEventListener('click', () => visit(index));
+    button.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') visit(index); });
   });
+}
+
+// Three starting points and one app screen: choosing changes the screen where it is and the person answers.
+const pick = document.querySelector('[data-pick]');
+if (pick) {
+  const show = screenOf(pick), buttons = all('[data-choose]', pick);
+  // The whole coloured field answers, not only the words on it.
+  buttons.forEach(button => button.parentElement.addEventListener('click', () => {
+    buttons.forEach(other => {
+      other.setAttribute('aria-pressed', String(other === button));
+      other.closest('article').classList.toggle('is-picked', other === button);
+    });
+    show(button.dataset.choose);
+    button.closest('article').querySelector('[data-person]').dispatchEvent(new CustomEvent('rep'));
+  }));
 }
 
 const lengths = document.querySelector('[data-lengths]');
@@ -112,9 +154,9 @@ if (lengths) optional('./session-bar.mjs').then(({mountBar}) => {
   buttons.forEach(button => button.addEventListener('click', () => {
     const session = buildSession({mode: 'strength', equipment: 'dumbbells', minutes: Number(button.dataset.length)});
     buttons.forEach(other => other.setAttribute('aria-pressed', String(other === button)));
-    const label = document.createElement('strong');
-    label.textContent = `${session.label}:`;
-    change.replaceChildren(label, ` ${session.trimmed.join('. ')}`);
+    const label = document.createElement('strong'), full = session.minutes === 35;
+    label.textContent = full ? 'Full session:' : `${session.label}:`;
+    change.replaceChildren(label, full ? ' nothing left out.' : ` ${session.trimmed.join('. ')}.`);
     why.textContent = session.why[0];
     bar?.update(session);
   }));
@@ -166,13 +208,13 @@ if (progress) {
   const article = document.querySelector('.sp-article-body'), parts = all('section', article).slice(0, progress.querySelectorAll('.sp-plate').length);
   const plates = all('.sp-plate', progress), contents = all('nav a', article), seated = plates.map(() => false);
   whileMoving(article, () => {
-    const line = innerHeight * .72, width = progress.clientWidth;
+    const line = innerHeight * .72, width = progress.clientWidth, step = plates[0].offsetWidth + 4;
     progress.classList.toggle('is-on', article.getBoundingClientRect().top < innerHeight * .4 && article.getBoundingClientRect().bottom > innerHeight * .3);
     let current = 0;
     parts.forEach((part, index) => {
       const box = part.getBoundingClientRect(), read = clamp((line - box.top) / box.height, 0, 1);
-      if (box.top < innerHeight * .45) current = index;
-      const slot = 26 + index * 19;
+      if (box.top < innerHeight * .25) current = index;
+      const slot = 10 + index * step;
       plates[index].style.translate = `${slot + (width - slot) * (1 - read)}px 0`;
       if (read === 1 && !seated[index]) { knock(plates[index], 3); knock(plates[index - 1], -4); }
       seated[index] = read === 1;
@@ -193,7 +235,7 @@ if (week && !calm.matches) {
     flying = moving.animate([{transform: at(from, 0)}, {transform: at(from, -104), offset: .34, easing: 'ease-in-out'}, {transform: at(to, -104), offset: .6, easing: 'cubic-bezier(.6,0,1,.7)'}, {transform: at(to, 0), offset: .84, easing: 'ease-out'}, {transform: at(to, -7), offset: .92, easing: 'ease-in'}, {transform: at(to, 0)}], {duration: 1100, easing: 'ease-out', fill: 'forwards'});
   };
   new IntersectionObserver((entries, watch) => { if (entries.some(entry => entry.isIntersecting)) { watch.disconnect(); setTimeout(hop, 700); } }, {threshold: .7}).observe(week);
-  week.closest('article').addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') hop(); });
+  week.closest('.sp-lead, .sp-article-head').addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') hop(); });
 }
 
 const forget = document.querySelector('[data-forget]');
