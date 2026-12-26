@@ -237,7 +237,7 @@ export function start() {
     for (const piece of [...pieces.values()]) {
       const force = felt(now, (piece.left ?? 0) / line.offsetWidth * 420);
       piece.force = force;
-      [piece.lean, piece.leanV] = pull(piece.lean, piece.leanV, force * (mode === 'p' ? .6 : .84) - clamp(piece.xv / 1500, -.5, .35), SPRING.lean, dt);
+      [piece.lean, piece.leanV] = pull(piece.lean, piece.leanV, force * (mode === 'p' ? .4 : .52) - clamp(piece.xv / 1500, -.5, .35), SPRING.lean, dt);
       if (piece.leaving) {
         piece.leaving += dt; piece.xv += 1500 * dt; piece.yv -= 130 * dt; piece.x += piece.xv * dt; piece.y += piece.yv * dt; busy = true;
         if (piece.leaving > 1.3) { piece.el.remove(); pieces.delete(piece.id); }

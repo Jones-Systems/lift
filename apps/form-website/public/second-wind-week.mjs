@@ -115,7 +115,7 @@ function evening(section) {
     cord.setAttribute('d', stringPath(force));
     days.forEach(({id, x}, index) => {
       spot[id].style.transform = force ? `translateY(${(hang(x, force) - hang(x)).toFixed(1)}px)` : '';
-      hook[id].style.transform = force ? `rotate(${(-force * (11 + 5 * Math.sin(time * 4.6 - index * .8))).toFixed(2)}deg)` : '';
+      hook[id].style.transform = force ? `rotate(${(-force * (6 + 2.5 * Math.sin(time * 4.6 - index * .8))).toFixed(2)}deg)` : '';
     });
   });
   if (calm()) return;

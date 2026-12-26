@@ -63,7 +63,7 @@
 .variant-second-wind .v-footer .v-eyebrow{margin:10px 0 6px;color:var(--sw-honey-soft)}
 .variant-second-wind .v-availability p{margin-bottom:12px}
 .variant-second-wind .v-availability button{padding:9px 16px;border:1.5px dashed rgb(251 245 234/.45);color:#d5e3da;font-size:15px}
-.variant-second-wind .v-footer-bottom{margin-top:26px;padding:14px 0 20px;border-top:0;font-size:14px;color:#d5e3da}
+.variant-second-wind .v-footer-bottom{margin-top:26px;padding:14px 0 20px;border-top:0;font-size:15px;color:#d5e3da}
 
 /* Inner pages: the shared opening */
 .sw-inner{position:relative;overflow-x:clip}

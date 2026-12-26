@@ -23,8 +23,8 @@ const PARTS = [
 const JOINTS = ['pelvis', 'spine', 'neck', 'shoulderNear', 'elbowNear', 'wristNear', 'shoulderFar', 'elbowFar', 'wristFar', 'hipNear', 'kneeNear', 'ankleNear', 'hipFar', 'kneeFar', 'ankleFar'];
 const PAINT = [6, 7, 8, 12, 13, 14, 1, 2, 0, 9, 10, 11, 3, 4, 5];
 const JOINT_OF = PARTS.map(part => JOINTS.indexOf(part[2]));
-const TONES = {skin: '#c98d63', shirt: '#7a4069', trousers: '#3f6256', shoe: '#3a1731'};
-const FAR_TONES = {skin: '#ad7550', shirt: '#5b2a4e', trousers: '#2f5547', shoe: '#2b1e2b'};
+const TONES = {trousers: '#3f6256', shoe: '#3a1731'};
+const FAR_TONES = {trousers: '#2f5547', shoe: '#2b1e2b'};
 
 // Each movement: two key poses in the joint order above, the part that stays planted, and what the hands hold.
 const FOOT = {part: 11, offset: [0, 0]};
@@ -70,7 +70,17 @@ function place(name, part) {
   return solved.map(([x, y, angle], index) => `translate(${round(x)} ${round(y)}) rotate(${round(angle)}) translate(${-PARTS[index][4]} ${-PARTS[index][5]})`);
 }
 
-const HAIR = '<path d="M-8 -60C-17 -78 -7 -89 3 -87 12 -86 15 -78 12 -73 5 -78 -1 -74 -2 -66-3 -62-5 -60-8 -60Z" fill="#3a1731"/><circle cx="-10" cy="-84" r="6.5" fill="#3a1731"/>';
+// Four people, one for each movement, so the session is not all one body. Tones: near, then far.
+const TIED = 'M-8 -60C-17 -78 -7 -89 3 -87 12 -86 15 -78 12 -73 5 -78 -1 -74 -2 -66-3 -62-5 -60-8 -60ZM-10 -90.5A6.5 6.5 0 1 0 -10 -77.5 6.5 6.5 0 1 0 -10 -90.5Z';
+const SHORT = 'M-8.5 -63C-16 -78 -7 -88 3 -86.5 11 -86 14.5 -80 12.5 -75.5 6 -79 1 -76 -.5 -70-2.5 -66-5 -63-8.5 -63Z';
+const BOB = 'M-11 -54C-19 -72 -9 -90 3 -88 13 -87 15 -78 12 -73 5 -78 0 -74 -1 -66 0 -58-4 -53-11 -54Z';
+const PEOPLE = {
+  squat: {hair: TIED, tint: '#b9b0b8', skin: ['#cf9a74', '#b37f5b'], shirt: ['#7a4069', '#5b2a4e']},
+  row: {hair: SHORT, tint: '#4a3a40', skin: ['#8a5a3c', '#734830'], shirt: ['#a8789a', '#8a5c7d']},
+  press: {hair: SHORT, tint: '#c9c2c4', skin: ['#d9a883', '#bd8c69'], shirt: ['#5b2a4e', '#47203d']},
+  carry: {hair: BOB, tint: '#7d4a2c', skin: ['#c98d63', '#ad7550'], shirt: ['#7a4069', '#5b2a4e']}
+};
+PEOPLE.stand = PEOPLE.squat;
 const bell = (x, y, size) => `<g><rect x="${x - size}" y="${y - 3}" width="${size * 2}" height="6" rx="3" fill="#3f1c36"/><rect x="${x - size}" y="${y - 9}" width="9" height="18" rx="4" fill="#e0a33b"/><rect x="${x + size - 9}" y="${y - 9}" width="9" height="18" rx="4" fill="#e0a33b"/></g>`;
 const held = {
   goblet: {5: `<rect x="-9" y="12" width="18" height="12" rx="5" fill="#e0a33b"/><rect x="-4" y="22" width="8" height="10" rx="3" fill="#3f1c36"/><rect x="-9" y="30" width="18" height="12" rx="5" fill="#e0a33b"/>`},
@@ -80,11 +90,11 @@ const held = {
 
 /** A figure as SVG, standing in the first pose of its movement. Decorative unless a title is given. */
 export function figure(name, {title = '', ground = true, box = MOVES[name].box ?? '10 34 220 204'} = {}) {
-  const spots = place(name, 0), props = held[MOVES[name].hold] ?? {};
+  const who = PEOPLE[name], spots = place(name, 0), props = held[MOVES[name].hold] ?? {};
   const cards = PAINT.map(index => {
     const [, , , , , , tone, side, outline] = PARTS[index];
     const patches = PLACES[name].filter(([card]) => card === index).map(([, x, y, rx, ry]) => `<ellipse class="sw-felt" cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#f0b84f"/>`).join('');
-    return `<g data-card="${index}" transform="${spots[index]}">${side === 'far' ? props[index] ?? '' : ''}<path d="${outline}" fill="${(side === 'far' ? FAR_TONES : TONES)[tone]}"/>${index === 2 ? HAIR : ''}${patches}${side === 'far' ? '' : props[index] ?? ''}</g>`;
+    return `<g data-card="${index}" transform="${spots[index]}">${side === 'far' ? props[index] ?? '' : ''}<path d="${outline}" fill="${who[tone]?.[side === 'far' ? 1 : 0] ?? (side === 'far' ? FAR_TONES : TONES)[tone]}"/>${index === 2 ? `<path d="${who.hair}" fill="${who.tint}"/>` : ''}${patches}${side === 'far' ? '' : props[index] ?? ''}</g>`;
   }).join('');
   const mat = ground ? '<path d="M22 224c40-5 150-6 196-1 8 1 8 9 0 10-50 4-150 4-196 0-8-1-8-8 0-9Z" fill="#86a394"/>' : '';
   return `<svg class="sw-figure" data-figure="${name}" viewBox="${box}" ${title ? `role="img" aria-label="${title}"` : 'aria-hidden="true" focusable="false"'}>${mat}${cards}</svg>`;
