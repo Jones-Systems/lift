@@ -35,7 +35,7 @@ const figure = `<svg class="st-figure" viewBox="0 -44 360 548" aria-hidden="true
 
 /** What a week can look after, body part by body part. Every part is readable before anything is tapped. */
 export const bodySection = () => `<section class="st-body" aria-labelledby="st-body-title"><div class="v-container st-body-grid" data-body data-show="spine">
-      <header class="st-body-head"><h2 id="st-body-title">All of you gets a turn.</h2><p>Strength days build. Quieter days loosen. Tap a part and watch it move.</p></header>
+      <header class="st-body-head"><h2 id="st-body-title">The whole body, part by part.</h2><p>Strength days build. Quieter days loosen. Choose a part to see how it moves.</p></header>
       ${side('strength', 'On a strength day', strength)}
       <div class="st-body-figure">${figure}</div>
       ${side('quiet', 'On a quieter day', quiet)}

@@ -1,11 +1,11 @@
 /* Body part by body part: a figure of petals takes the pose, the part it names glows. */
 .st-body{position:relative;padding-block:72px 96px;background:radial-gradient(56% 58% at 50% 56%,var(--st-glow) 0,rgb(255 253 244 / .75) 34%,rgb(255 253 244 / 0) 72%),linear-gradient(var(--st-fog),var(--st-mist))}
 .st-body-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,440px) minmax(0,1fr);gap:0 28px;align-items:center}
-.st-body-head{grid-column:1/-1;margin-bottom:8px;text-align:center}
+.st-body-head{grid-column:1/-1;text-wrap:balance;margin-bottom:8px;text-align:center}
 .st-body-head h2{margin:0 0 14px;font-size:clamp(46px,6.2vw,92px);line-height:.98}
-.st-body-head p{margin:0 auto;max-width:32em;font-size:19px;color:var(--st-muted)}
+.st-body-head p{margin:0 auto;max-width:32em;font-size:20px;color:var(--st-muted)}
 .st-body>.st-body-grid>.st-fine{grid-column:1/-1;margin:14px auto 0;text-align:center}
-.st-body-side h3{margin:0 0 10px;padding-inline:22px;font-family:var(--v-body);font-size:15px;font-weight:600;letter-spacing:0;color:var(--st-moss)}
+.st-body-side h3{margin:0 0 10px;padding-inline:22px;font-family:var(--v-body);font-size:17px;font-weight:600;letter-spacing:0;color:var(--st-moss)}
 .st-body-side ul{display:grid;gap:10px;margin:0;padding:0;list-style:none}
 .st-body-strength{text-align:right}.st-body-strength .st-bodypart{margin-left:auto}
 /* The six parts lean around the figure instead of standing in two columns. */
@@ -13,7 +13,7 @@
 .st-bodypart{position:relative;display:block;width:fit-content;max-width:100%;min-height:76px;padding:14px 24px 15px;border:0;border-radius:40px;background:transparent;text-align:inherit;color:var(--st-ink);transition:background-color .3s ease-out}
 .st-bodypart :is(strong,span){display:block}
 .st-bodypart strong{font-family:var(--st-display);font-size:38px;font-weight:400;line-height:1.02}
-.st-bodypart span{font-size:16px;line-height:1.35;color:var(--st-muted)}
+.st-bodypart span{font-size:18px;line-height:1.35;color:var(--st-muted)}
 .st-bodypart i{position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--tint);opacity:0;transform:scale(.86);transition:opacity .35s ease-out,transform .6s var(--st-swell)}
 .st-bodypart{z-index:0;--tint:var(--st-water-soft)}
 .st-bodypart:is([data-bodypart=legs],[data-bodypart=hips]){--tint:var(--st-apricot-soft)}.st-bodypart:is([data-bodypart=back],[data-bodypart=shoulders]){--tint:var(--st-gold-soft)}.st-bodypart[data-bodypart=chest]{--tint:var(--st-rose-soft)}
@@ -66,7 +66,8 @@
   .st-body-strength,.st-body-quiet{text-align:left}.st-body-strength .st-bodypart{margin-left:0}
   .st-body-side ul{gap:4px}.st-body-side li:nth-child(2){margin-inline:0}
   .st-body-side h3{padding-inline:14px;margin-bottom:4px}
-  .st-bodypart{width:100%;min-height:86px;padding:11px 14px 12px;border-radius:26px}
-  .st-bodypart strong{font-size:27px}.st-bodypart span{font-size:15px}
+  .st-bodypart{display:flex;flex-direction:column;width:100%;min-height:86px;padding:11px 14px 12px;border-radius:26px}
+  .st-bodypart strong{font-size:27px}.st-bodypart span{font-size:16px}
+  .st-body-side h3{font-size:16px}
 }
 @media(forced-colors:active){.st-bodypart[aria-pressed=true]{outline:2px solid Highlight}}
