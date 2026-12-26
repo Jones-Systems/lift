@@ -14,18 +14,29 @@ export function corners([tl, tr, br, bl]: readonly number[]): ViewStyle {
 }
 
 /** Opens from where it is attached, like a leaf from its stem. Readable and tappable from the first frame. */
-export function Unfold({ children, from = 'left top', turn = -5, delay = 0, style }: { children: ReactNode; from?: string; turn?: number; delay?: number; style?: StyleProp<ViewStyle> }) {
+export function Unfold({ children, from = 'left top', turn = 0, delay = 0, style }: { children: ReactNode; from?: string; turn?: number; delay?: number; style?: StyleProp<ViewStyle> }) {
   const { reduceMotion } = useGardenUi();
   const at = useSharedValue(reduceMotion ? 1 : 0);
   useEffect(() => {
     at.value = reduceMotion ? 1 : withDelay(delay, withSpring(1, { ...M.unfold, reduceMotion: ReduceMotion.Never }));
   }, [at, delay, reduceMotion]);
-  const moved = useAnimatedStyle(() => ({ transform: [{ rotate: `${(1 - at.value) * turn}deg` }, { scaleX: 0.8 + 0.2 * at.value }, { scaleY: 0.62 + 0.38 * at.value }] }));
+  const moved = useAnimatedStyle(() => ({ transform: [{ rotate: `${(1 - at.value) * turn}deg` }, { scaleX: 0.92 + 0.08 * at.value }, { scaleY: 0.7 + 0.3 * at.value }] }));
   return <Reanimated.View style={[{ transformOrigin: from }, style, moved]}>{children}</Reanimated.View>;
 }
 
-/** Slips below a leaf that has just opened are pushed along the vine, one after another, and settle. */
-export function Pushed({ by, order, children, style }: { by: number; order: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+/** Comes up out of the ground once the view has stopped moving, so nothing planted in it hangs in the air on the way. */
+export function Planted({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const { reduceMotion } = useGardenUi();
+  const at = useSharedValue(reduceMotion ? 1 : 0);
+  useEffect(() => {
+    at.value = reduceMotion ? 1 : withDelay(motion.camera - M.planted.early, withTiming(1, { duration: M.planted.rise, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never }));
+  }, [at, reduceMotion]);
+  const moved = useAnimatedStyle(() => ({ opacity: at.value, transform: [{ translateY: (1 - at.value) * M.planted.depth }] }));
+  return <Reanimated.View pointerEvents="box-none" style={[style, moved]}>{children}</Reanimated.View>;
+}
+
+/** What lies below something that has just opened is pushed along, one after another, and settles. `folding` settles upwards. */
+export function Pushed({ by, order, folding, children, style }: { by: number; order: number; folding?: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { reduceMotion } = useGardenUi();
   const y = useSharedValue(0);
   const seen = useRef(by);
@@ -33,9 +44,9 @@ export function Pushed({ by, order, children, style }: { by: number; order: numb
     if (seen.current === by) return;
     seen.current = by;
     if (reduceMotion || order <= 0) { y.value = 0; return; }
-    y.value = P.row.push;
+    y.value = folding ? -P.row.push : P.row.push;
     y.value = withDelay(order * P.row.pushStep, withSpring(0, { ...M.push, reduceMotion: ReduceMotion.Never }));
-  }, [by, order, reduceMotion, y]);
+  }, [by, folding, order, reduceMotion, y]);
   const moved = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   return <Reanimated.View style={[style, moved]}>{children}</Reanimated.View>;
 }
@@ -62,7 +73,7 @@ function SetLeaf({ set, index, load }: { set: PlannedSet; index: number; load: b
   useEffect(() => {
     at.value = reduceMotion ? 1 : withDelay(index * P.set.step, withSpring(1, { ...M.sprout, reduceMotion: ReduceMotion.Never }));
   }, [at, index, reduceMotion]);
-  const moved = useAnimatedStyle(() => ({ transform: [{ scale: 0.7 + 0.3 * at.value }, { rotate: `${(1 - at.value) * -9}deg` }] }));
+  const moved = useAnimatedStyle(() => ({ transform: [{ scale: 0.84 + 0.16 * at.value }, { rotate: `${(1 - at.value) * -3}deg` }] }));
   const flip = index % 2 === 1;
   const [, number, unit] = /^(\d+)\s*(.*)$/.exec(set.reps) ?? ['', set.reps, ''];
   return (

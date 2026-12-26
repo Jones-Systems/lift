@@ -32,23 +32,23 @@ export type FlowerKind = 'sunflower' | 'bellflower' | 'poppy' | 'dahlia' | 'tuli
 
 const flower: GardenPalette['flower'] = {
   // main petal, deep petal, heart
-  sunflower: ['#FFC153', '#F09A2E', '#5A4423'],
-  bellflower: ['#6C9DBD', '#345E78', '#FFECBC'],
-  poppy: ['#F2643F', '#C8432A', '#193D38'],
-  dahlia: ['#FBB097', '#E2795B', '#FFECBC'],
-  tulip: ['#B4553A', '#86382A', '#F5A83C'],
+  sunflower: ['#E8B04E', '#C9862C', '#4F3F28'],
+  bellflower: ['#7C9DB4', '#3F5F78', '#F3E6C4'],
+  poppy: ['#D4694C', '#A9442F', '#2B3F3A'],
+  dahlia: ['#E9B5A0', '#C67F66', '#F3E6C4'],
+  tulip: ['#9C4F3B', '#703629', '#D9A053'],
 };
 
 const standard: GardenPalette = {
   ink: '#193D38', inkSoft: '#3F5D55',
   onEarth: '#193D38', onEarthSoft: '#2B4A43',
-  dawn: ['#FFD9C2', '#FFE8C4', '#FFF5DA'], day: ['#B8DFE2', '#DDF3F0', '#FFF8E2'],
-  sun: '#FFCE5B', sunHalo: '#FFECBC', cloud: '#FFFEFA',
-  hillFar: '#D3E8CD', hillMid: '#ABD0A6', hillNear: '#7FB98A',
-  grass: '#478740', grassDeep: '#2A7251', grassLight: '#AFCC61',
-  stem: '#1F6147', leaf: '#3B8A55', leafLight: '#94BF55', leafVein: '#DCEBB4',
-  earth: '#F6E2B8', earthDeep: '#EFD19B', earthLight: '#F9EBCB', root: '#D9B478', pebble: '#DFC08B',
-  seed: '#FFFEFA', seedPressed: '#F1F3E6', seedEdge: '#DCC290', chosen: '#DDEFD3', chosenEdge: '#0B6957',
+  dawn: ['#F3DFCF', '#F7EBD6', '#FBF6E9'], day: ['#CBDFE0', '#E2ECE6', '#F8F4E6'],
+  sun: '#F3D28A', sunHalo: '#FAEFD2', cloud: '#FFFEFA',
+  hillFar: '#D5E0D2', hillMid: '#B5CAB5', hillNear: '#8FAF97',
+  grass: '#567B5B', grassDeep: '#2F5F4B', grassLight: '#A5B885',
+  stem: '#28574A', leaf: '#4C7F62', leafLight: '#93AE7C', leafVein: '#DDE6C9',
+  earth: '#F1E5CC', earthDeep: '#E9DABC', earthLight: '#F7F0DF', root: '#CFB98F', pebble: '#D9C8A5',
+  seed: '#FFFEFA', seedPressed: '#F1F3E6', seedEdge: '#D3C5A6', chosen: '#E0ECE0', chosenEdge: '#0B6957',
   act: '#0B6957', actPressed: '#084F42', onAct: '#FFFFFF',
   paper: '#FFFEFA', paperDeep: '#F3F1E2', paperEdge: '#D9D6C3',
   why: '#0B6957', onWhy: '#FFFFFF',
@@ -104,9 +104,9 @@ export const layout = {
   target: 48,
   /** Height of the growing window between the question and the earth. */
   window: { tall: 236, medium: 190, short: 124, tallFrom: 780, mediumFrom: 690, /** Share of the screen the welcome flowers always keep. */ bed: 0.33, bedLarge: 0.42 },
-  seed: { minHeight: 60, shortHeight: 52, shortGlyph: 28, gap: 10, stagger: 14, glyph: 34, edge: 1.5, chosenEdge: 2.5, padX: 14, padY: 9 },
+  seed: { minHeight: 60, shortHeight: 52, shortGlyph: 28, gap: 10, glyph: 30, edge: 1.5, chosenEdge: 2.5, padX: 14, padY: 9 },
   act: { minHeight: 58, padX: 24, radius: 29 },
-  why: { size: 26, hit: 10 },
+  why: { size: 26 },
   progress: { height: 22, dot: 9 },
   sheet: { radius: 30, handleW: 44, handleH: 5, maxShare: 0.86 },
   footer: { top: 10, bottom: 14, gap: 10 },
@@ -118,9 +118,9 @@ export const layout = {
   settle: { drop: -14, tilt: 0 },
 } as const;
 
-/** Uneven corners, like a handful of seeds: no two neighbours share a shape. [topLeft, topRight, bottomRight, bottomLeft] */
+/** One soft corner for every answer. [topLeft, topRight, bottomRight, bottomLeft] */
 export const seedCorners: readonly (readonly [number, number, number, number])[] = [
-  [34, 24, 32, 20], [22, 34, 22, 32], [30, 20, 34, 26], [20, 32, 26, 34], [34, 28, 20, 30], [26, 34, 30, 20],
+  [24, 24, 24, 24],
 ];
 
 /** Growth and breeze. Nothing here delays a tap: every value drives an effect that starts on the tap itself. */
@@ -129,8 +129,8 @@ export const motion = {
   stem: 760,
   /** Gap between one leaf unfolding and the next, up the stem. */
   leafStep: 70,
-  leaf: { damping: 11, stiffness: 150, mass: 0.7 },
-  petal: { damping: 13, stiffness: 120, mass: 0.8 },
+  leaf: { damping: 20, stiffness: 140, mass: 0.7 },
+  petal: { damping: 19, stiffness: 105, mass: 0.8 },
   /** Seeds settling into the earth when a question arrives. */
   settle: { damping: 24, stiffness: 200, mass: 0.7 },
   settleStep: 34,

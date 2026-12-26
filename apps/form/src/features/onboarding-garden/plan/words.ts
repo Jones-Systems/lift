@@ -1,5 +1,5 @@
 // Plain words for sets, days and people's own answers, worked out from the plan.
-import { buildWeek, dayCount, DAY_NAMES, GOALS, planReason, type Answers, type Move, type Workout } from '../model';
+import { buildWeek, DAY_NAMES, GOALS, planReason, trialMove, type Answers, type Move, type Workout } from '../model';
 import type { FlowerKind } from '../tokens';
 
 const range = (values: readonly string[]): string => {
@@ -24,7 +24,7 @@ export function setsLine(move: Move): string {
 }
 
 /** "3 sets of 8 to 10 reps", for places where the load has its own line. */
-export const setsOf = (move: Move): string => `${move.sets.length} ${move.sets.length === 1 ? 'set' : 'sets'} of ${range(move.sets.map((set) => set.reps))}`;
+export const setsOf = (move: Move): string => `${move.sets.length} ${move.sets.length === 1 ? 'set' : 'sets'} of ${together(range(move.sets.map((set) => set.reps)))}`;
 export const loadOf = (move: Move): string => range(move.sets.map((set) => set.load));
 
 export const isLoaded = (move: Move): boolean => move.sets.some((set) => set.load !== 'Bodyweight' && set.load !== 'Light band');
@@ -35,7 +35,7 @@ export function shortReason(answers: Answers, sentences: number): string {
 }
 
 export function movements(count: number): string {
-  return `${count} ${count === 1 ? 'movement' : 'movements'}`;
+  return `${count}\u00A0${count === 1 ? 'movement' : 'movements'}`;
 }
 
 /** The flower standing in each workout's spot: plants take turns through the person's goals. */
@@ -55,16 +55,31 @@ export function firstWithMoves(answers: Answers): FirstOne | null {
 
 /** What the look-ahead says at each stop. Only counts workouts; it never promises how a body will change. */
 export function aheadWords(answers: Answers, week: number): string {
-  const done = dayCount(answers) * week;
+  const done = buildWeek(answers).filter((workout) => workout.moves.length > 0).length * week;
   const after = `After ${done} ${done === 1 ? 'workout' : 'workouts'}:`;
-  if (week === 0) return 'Roll the sun along to see it grow.';
+  if (week === 0) return 'See the next four weeks';
   if (week === 1) return `${after} the first flowers open.`;
-  if (week === 2) return `${after} wider blooms, new buds.`;
-  if (week === 3) return `${after} the ground fills in.`;
-  return `${after} a full bed in bloom.`;
+  if (week === 2) return `${after} wider blooms and new buds.`;
+  if (week === 3) return `${after} growth between the stems.`;
+  return `${after} the full bed in bloom.`;
 }
 
 export const dayOf = (workout: Workout): string => DAY_NAMES[workout.day];
+
+/** "4 movements", or "4 to 5 movements" when the workouts differ. Always counted from what was built. */
+export function builtMoves(week: readonly Workout[]): string {
+  const counts = week.map((workout) => workout.moves.length).filter((count) => count > 0);
+  if (!counts.length) return 'No movements yet';
+  const low = Math.min(...counts);
+  const high = Math.max(...counts);
+  return low === high ? movements(low) : `${low} to ${movements(high)}`;
+}
+
+/** The practice set: the first movement in its bodyweight form, because nobody has warmed up yet. */
+export function trialFor(answers: Answers): (FirstOne & Readonly<{ move: Move }>) | null {
+  const first = firstWithMoves(answers);
+  return first ? { ...first, move: trialMove(first.workout.moves[0].id, answers) } : null;
+}
 
 export type EasySet = Readonly<{ total: number; act: string; unit: string; lead: string }>;
 /** The guided first set: one easy set of the first movement, never more than eight taps. */

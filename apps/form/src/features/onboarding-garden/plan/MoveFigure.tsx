@@ -1,28 +1,28 @@
-// The moving figure on its own small patch of garden. The shared paper rig draws the body; this stage adds the ground,
-// the chair, counter, wall or band the movement needs, and any weight, which follows the hand frame by frame.
+// The moving figure on its own small patch of garden. The shared movement rig works out the body; this stage adds the ground,
+// the chair, counter, bench, wall or band the movement needs, and any weight, which follows the hand frame by frame.
 import { useEffect, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Reanimated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useDerivedValue, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
 import { sampleClip } from '../../shared/figure/clip';
-import { PaperRigSvg } from '../../shared/figure/PaperRigSvg';
 import { clampAngles, contactAt, contactPoint, RIG_BOX, solveRig } from '../../shared/figure/rig';
 import { Txt, useGardenUi } from '../ui';
 import { space } from '../tokens';
+import { Adult, type Tones } from './Adult';
 import { phaseOf, type GardenFigure, type Prop, type Tool } from './figures';
 import { scenery } from './plantokens';
 
-type Tones = Readonly<Record<keyof typeof scenery.standard, string>>;
 const HAND_NEAR = 5;
 const HAND_FAR = 8;
+const NEAR_HAND = [HAND_NEAR, HAND_NEAR] as const;
+const FAR_HAND = [HAND_FAR, HAND_FAR] as const;
+const BOTH_HANDS = [HAND_NEAR, HAND_FAR] as const;
 const FEET = ['nearToe', 'nearHeel', 'farToe', 'farHeel'] as const;
-/** Everything the rig draws for a stepping figure sits above its mat, so the mat can be left out. */
-const ABOVE_MAT = 216.6;
 const CENTRE = 112;
+/** The middle of a closed hand, from its wrist. */
+const GRIP = [0, 8] as const;
 /** Where the band is tied, in rig units. */
 const TIE = [214, 84] as const;
-
-type Pose = Readonly<{ tx: number; ty: number; near: readonly [number, number, number]; far: readonly [number, number, number] }>;
 
 /** One figure. `playing` loops it; otherwise it holds the `start` or `finish` pose. */
 export function MoveFigure({ figure, size, playing, hold = 'start', label, bare }: { figure: GardenFigure; size: number; playing: boolean; hold?: 'start' | 'finish'; label: string; bare?: boolean }) {
@@ -38,36 +38,28 @@ export function MoveFigure({ figure, size, playing, hold = 'start', label, bare 
     phase.value = withRepeat(withTiming(1, { duration: clip.cycleMs, easing: Easing.linear, reduceMotion: ReduceMotion.Never }), -1, false);
     return () => cancelAnimation(phase);
   }, [clip, phase, playing, still]);
-  const pose = useDerivedValue<Pose>(() => {
-    const solved = solveRig(clampAngles(sampleClip(clip, phase.value)), clip.anchor, clip.at);
-    let tx = 0;
-    let ty = 0;
-    if (steps) {
-      let low = 0;
-      for (const name of FEET) low = Math.max(low, contactAt(solved, name)[1]);
-      tx = CENTRE - solved[0];
-      ty = RIG_BOX.ground - low;
-    }
-    const near = contactPoint(solved, HAND_NEAR, [0, 8]);
-    const far = contactPoint(solved, HAND_FAR, [0, 8]);
-    return { tx, ty, near: [near[0] + tx, near[1] + ty, solved[HAND_NEAR * 3 + 2]], far: [far[0] + tx, far[1] + ty, solved[HAND_FAR * 3 + 2]] };
+  // The whole body in rig units. A stepping figure is kept in the middle with its lower foot on the ground.
+  const solved = useDerivedValue(() => {
+    const frame = solveRig(clampAngles(sampleClip(clip, phase.value)), clip.anchor, clip.at);
+    if (!steps) return frame;
+    let low = 0;
+    for (const name of FEET) low = Math.max(low, contactAt(frame, name)[1]);
+    const tx = CENTRE - frame[0];
+    const ty = RIG_BOX.ground - low;
+    return frame.map((value, i) => (i % 3 === 0 ? value + tx : i % 3 === 1 ? value + ty : value));
   });
   const scale = size / RIG_BOX.width;
-  const body = useAnimatedStyle(() => ({ transform: [{ translateX: pose.value.tx * scale }, { translateY: pose.value.ty * scale }] }));
   const held = figure.held;
   const both = held === 'both';
+  const inHand = held === 'shared' ? BOTH_HANDS : both || held === 'side' || held === 'chest' ? NEAR_HAND : null;
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={label} style={{ width: size, height: size }}>
-      {bare ? null : <Backdrop size={size} tones={tones} />}
+      {bare ? <Shade size={size} fill={figure.outside ? tones.groundDeep : tones.floorDeep} /> : <Backdrop size={size} tones={tones} outside={figure.outside} />}
       <Scene prop={figure.prop} size={size} tones={tones} />
-      {both ? <Weight pose={pose} hand="far" tool={figure.tool} scale={scale} tones={tones} upright={false} /> : null}
-      {steps ? (
-        <Reanimated.View style={[s.over, { width: size, height: ABOVE_MAT * scale, overflow: 'hidden' }, body]}>
-          <PaperRigSvg clip={clip} state="demo" progress={phase} size={size} />
-        </Reanimated.View>
-      ) : <View style={s.over}><PaperRigSvg clip={clip} state="demo" progress={phase} size={size} /></View>}
-      {both || held === 'side' || held === 'chest' ? <Weight pose={pose} hand="near" tool={figure.tool} scale={scale} tones={tones} upright={held === 'chest'} /> : null}
-      {held === 'band' ? <Band pose={pose} scale={scale} tones={tones} /> : null}
+      <Adult solved={solved} size={size} tones={tones}
+        behind={both ? <Weight solved={solved} hands={FAR_HAND} tool={figure.tool} scale={scale} tones={tones} upright={false} /> : null}
+        held={inHand ? <Weight solved={solved} hands={inHand} tool={figure.tool} scale={scale} tones={tones} upright={held === 'chest'} />
+          : held === 'band' ? <Band solved={solved} scale={scale} tones={tones} /> : null} />
     </View>
   );
 }
@@ -90,12 +82,19 @@ function Layer({ size, children }: { size: number; children: ReactNode }) {
   return <Svg width={size} height={size} viewBox={`0 0 ${RIG_BOX.width} ${RIG_BOX.height}`} style={s.over}>{children}</Svg>;
 }
 
-function Backdrop({ size, tones }: { size: number; tones: Tones }) {
+/** The soft shade under someone standing where the screen has already drawn the ground. */
+function Shade({ size, fill }: { size: number; fill: string }) {
+  return <Layer size={size}><Path d="M34 227 C50 221 194 221 212 227 C200 233 48 233 34 227 Z" fill={fill} /></Layer>;
+}
+
+/** A patch of garden outdoors; a wall, a skirting board and a floor everywhere else. */
+function Backdrop({ size, tones, outside }: { size: number; tones: Tones; outside: boolean }) {
   return (
     <Layer size={size}>
       <Path d="M120 12 C176 10 226 48 230 112 C233 160 224 196 200 214 L36 214 C14 194 6 154 12 108 C20 50 64 14 120 12 Z" fill={tones.sky} />
-      <Path d="M2 214 C24 196 70 200 112 198 C160 196 214 194 236 212 C244 226 206 238 128 239 C58 240 -6 234 2 214 Z" fill={tones.ground} />
-      <Path d="M20 216 q3 -10 6 0 q2 -14 7 -1 q4 -8 6 2 Z M206 214 q3 -11 6 0 q3 -13 7 0 q4 -7 5 2 Z" fill={tones.groundDeep} />
+      {outside ? null : <Path d="M20 184 L221 184 C217 196 210 206 200 214 L36 214 C28 204 23 194 20 184 Z" fill={tones.skirting} />}
+      <Path d="M2 214 C24 196 70 200 112 198 C160 196 214 194 236 212 C244 226 206 238 128 239 C58 240 -6 234 2 214 Z" fill={outside ? tones.ground : tones.floor} />
+      {outside ? <Path d="M20 216 q3 -10 6 0 q2 -14 7 -1 q4 -8 6 2 Z M206 214 q3 -11 6 0 q3 -13 7 0 q4 -7 5 2 Z" fill={tones.groundDeep} /> : null}
     </Layer>
   );
 }
@@ -131,6 +130,40 @@ function Scene({ prop, size, tones }: { prop: Prop; size: number; tones: Tones }
           <Path d="M142 104 C160 101 200 101 217 104 C221 108 220 114 215 115 L145 115 C139 114 138 107 142 104 Z" fill={tones.wood} />
         </>
       ) : null}
+      {prop === 'low-bench' ? (
+        <>
+          <Path d="M166 184 L161 229 M222 184 L228 229 M164 210 L226 210" stroke={tones.woodDeep} strokeWidth={6} strokeLinecap="round" />
+          <Path d="M149 172 C170 169 218 169 237 172 C241 176 240 184 235 185 L151 185 C146 183 145 176 149 172 Z" fill={tones.wood} />
+        </>
+      ) : null}
+      {prop === 'park-bench' ? (
+        <>
+          <Path d="M164 184 L160 229 M216 184 L222 229 M220 180 C225 160 229 142 232 124" stroke={tones.iron} strokeWidth={5} strokeLinecap="round" fill="none" />
+          <Path d="M226 122 C228 118 235 119 237 122 L234 138 C232 141 226 140 224 137 Z M222 144 C224 140 231 141 233 144 L230 160 C228 163 222 162 220 159 Z" fill={tones.wood} />
+          <Path d="M149 172 C168 169 206 169 223 172 C227 176 226 183 221 184 L151 184 C146 182 145 176 149 172 Z" fill={tones.wood} />
+          <Path d="M168 170.4 L168 184 M186 170 L186 184 M204 170.4 L204 184" stroke={tones.woodDeep} strokeWidth={1.6} />
+        </>
+      ) : null}
+      {prop === 'park-seat' ? (
+        <>
+          <Path d="M66 184 L60 229 M106 184 L112 229 M64 180 C60 160 55 138 51 118" stroke={tones.iron} strokeWidth={5} strokeLinecap="round" fill="none" />
+          <Path d="M46 114 C48 110 55 109 58 112 L61 128 C60 131 53 132 50 130 Z M51 135 C53 131 60 131 62 134 L66 149 C64 152 57 153 54 150 Z" fill={tones.wood} />
+          <Path d="M56 175 C70 172 100 172 115 175 C119 178 118 184 113 185 L60 185 C54 184 53 178 56 175 Z" fill={tones.wood} />
+          <Path d="M72 173.4 L72 185 M88 172.8 L88 185 M102 173.2 L102 185" stroke={tones.woodDeep} strokeWidth={1.6} />
+        </>
+      ) : null}
+      {prop === 'tree' ? (
+        <>
+          <Path d="M160 10 C168 6 184 6 192 12 C188 80 190 150 200 229 L150 229 C158 190 160 90 160 10 Z" fill={tones.bark} />
+          <Path d="M172 30 C174 70 171 110 170 150 M182 60 C183 110 184 160 188 206 M165 176 C164 196 161 210 158 222" stroke={tones.barkDeep} strokeWidth={2.4} strokeLinecap="round" fill="none" />
+        </>
+      ) : null}
+      {prop === 'fence' ? (
+        <>
+          <Path d="M152 98 L164 98 L164 229 L152 229 Z M214 98 L226 98 L226 229 L214 229 Z" fill={tones.woodDeep} />
+          <Path d="M141 104 C166 101 210 101 238 104 L238 115 C210 117 166 117 142 115 Z M141 146 C166 144 210 144 238 146 L238 156 C210 158 166 158 142 156 Z M141 186 C166 184 210 184 238 186 L238 196 C210 198 166 198 142 196 Z" fill={tones.wood} />
+        </>
+      ) : null}
       {prop === 'post' ? (
         <>
           <Path d="M210 34 C214 30 222 31 224 36 L226 229 L210 229 Z" fill={tones.wood} />
@@ -141,11 +174,14 @@ function Scene({ prop, size, tones }: { prop: Prop; size: number; tones: Tones }
   );
 }
 
-/** A dumbbell or kettlebell in the hand it belongs to. The gap in the middle is where the hand holds it. */
-function Weight({ pose, hand, tool, scale, tones, upright }: { pose: SharedValue<Pose>; hand: 'near' | 'far'; tool: Tool; scale: number; tones: Tones; upright: boolean }) {
+/** A dumbbell or kettlebell in the hand, or between the two hands, it belongs to. The gap in the middle is where the hand holds it. */
+function Weight({ solved, hands, tool, scale, tones, upright }: { solved: SharedValue<number[]>; hands: readonly [number, number]; tool: Tool; scale: number; tones: Tones; upright: boolean }) {
   const box = 52 * scale;
   const moved = useAnimatedStyle(() => {
-    const [x, y] = pose.value[hand];
+    const [ax, ay] = contactPoint(solved.value, hands[0], GRIP);
+    const [bx, by] = contactPoint(solved.value, hands[1], GRIP);
+    const x = (ax + bx) / 2;
+    const y = (ay + by) / 2;
     return { transform: [{ translateX: x * scale - box / 2 }, { translateY: y * scale - box / 2 }] };
   });
   return (
@@ -175,11 +211,11 @@ function Weight({ pose, hand, tool, scale, tones, upright }: { pose: SharedValue
   );
 }
 
-function Band({ pose, scale, tones }: { pose: SharedValue<Pose>; scale: number; tones: Tones }) {
+function Band({ solved, scale, tones }: { solved: SharedValue<number[]>; scale: number; tones: Tones }) {
   const length = 100 * scale;
   const strip = 4 * scale;
   const pull = useAnimatedStyle(() => {
-    const [x, y] = pose.value.near;
+    const [x, y] = contactPoint(solved.value, HAND_NEAR, GRIP);
     const dx = x - TIE[0];
     const dy = y - TIE[1];
     const far = Math.sqrt(dx * dx + dy * dy) * scale;

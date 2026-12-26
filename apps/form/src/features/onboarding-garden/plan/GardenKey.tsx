@@ -1,43 +1,60 @@
-// What's what: every part of the picture, what it means in the plan, and a way back to the answer that grew it.
+// What each part means: every part of the picture, what it means in the plan, and a way back to the answer that grew it.
 import { Pressable, StyleSheet, View } from 'react-native';
 import { FlowerMark, PartMark, type Part } from '../garden/FlowerMark';
-import { careList, dayCount, daysSentence, EXPERIENCES, GOALS, KITS, movesPerSession, needsCheck, PLACES, warmUpMinutes, type Answers, type Step } from '../model';
+import { buildWeek, careList, daysSentence, EXPERIENCES, GOALS, leavesFor, needsCheck, PLACES, type Answers, type Move, type Step } from '../model';
 import { layout as L, space, type FlowerKind } from '../tokens';
 import { Sheet, Txt, useGardenUi } from '../ui';
+import { toolFor } from './figures';
 import { plan as P } from './plantokens';
-import { movements } from './words';
+import { builtMoves, isLoaded } from './words';
 
 type Entry = Readonly<{ id: string; mark: Part | FlowerKind; flower?: boolean; title: string; detail: string; step: Step }>;
 
 const PLACE_MARK = { home: 'home', gym: 'glasshouse', outdoors: 'trees' } as const;
+
+/** What the built plan really asks for: never a guess from the answer alone. */
+function kitWords(moves: readonly Move[], answers: Answers): string {
+  if (!moves.length) return 'Nothing to set up while your plan is on hold.';
+  const kit = [
+    ...(moves.some(isLoaded) ? [answers.place === 'gym' ? 'the weights there' : toolFor(answers) === 'dumbbell' ? 'your dumbbells' : 'your kettlebell'] : []),
+    ...(moves.some((move) => move.sets.some((set) => set.load === 'Light band')) ? ['a light band'] : []),
+  ];
+  return kit.length ? `Your plan uses ${kit.join(' and ')}.` : 'Every movement uses your own bodyweight for now.';
+}
+
+function careWords(moves: readonly Move[], answers: Answers): string {
+  if (!answers.care.length) return 'Nothing to go easy on right now.';
+  if (needsCheck(answers)) return 'Movements that load this area are on hold until it has been checked.';
+  return moves.some((move) => move.eased) ? 'We changed the movements that ask a lot of it.' : 'Nothing in this week’s plan needed changing for it.';
+}
 
 export function gardenKey(answers: Answers): Entry[] {
   const goals = answers.goals.flatMap((id, i) => {
     const goal = GOALS.find((option) => option.id === id);
     return goal ? [{ id: `goal-${id}`, mark: goal.flower, flower: true, title: `${goal.flowerName}: ${goal.title.toLowerCase()}`, detail: i === 0 ? 'Your main goal. It leads the plan.' : 'It grows alongside your main goal.', step: 'goals' as const }] : [];
   });
-  const count = dayCount(answers);
-  const moves = movesPerSession(answers.minutes);
+  const week = buildWeek(answers);
+  const count = week.length;
+  const moves = week.flatMap((workout) => workout.moves);
+  const leaves = leavesFor(answers);
   const place = PLACES.find((option) => option.id === answers.place);
-  const kit = KITS.filter((option) => answers.kit.includes(option.id) && option.id !== 'body').map((option) => option.title.toLowerCase());
   const used = answers.experience ? EXPERIENCES.find((option) => option.id === answers.experience) : undefined;
   return [
     ...goals,
     { id: 'days', mark: 'clover', title: `${count} ${count === 1 ? 'flower' : 'flowers'}: ${count === 1 ? 'one workout' : `${count} workouts`} a week`, detail: `${daysSentence(answers)}. Clover grows on your rest days.`, step: 'week' },
-    { id: 'leaves', mark: 'leaf', title: `${moves} leaves on a stem`, detail: `${movements(moves)} each time, in about ${answers.minutes} minutes.`, step: 'week' },
+    { id: 'leaves', mark: 'leaf', title: leaves ? `${leaves} ${leaves === 1 ? 'leaf' : 'leaves'} on a stem` : 'No leaves yet', detail: leaves ? `${builtMoves(week)} in a workout, in about ${week[0].minutes} minutes.` : 'Every movement is on hold until checked.', step: 'week' },
     { id: 'roots', mark: 'roots', title: 'Stems and roots', detail: used ? `${used.title}. ${used.grew}` : 'How much strength work you’ve done before.', step: 'experience' },
-    ...(place ? [{ id: 'place', mark: PLACE_MARK[place.id], title: place.title, detail: kit.length ? `With ${kit.join(' and ')}.` : 'No kit needed.', step: 'place' as const }] : []),
-    { id: 'cane', mark: 'cane', title: answers.care.length ? `${answers.care.length === 1 ? 'A cane' : 'Canes'} for your ${careList(answers)}` : 'No canes',
-      detail: needsCheck(answers) ? 'Movements that load it are resting until it’s been checked.' : answers.care.length ? 'We changed the movements that ask a lot of it.' : 'Nothing to go easy on right now.', step: 'care' },
-    { id: 'rain', mark: 'rain', title: 'Rain', detail: `A ${warmUpMinutes(answers)} minute warm-up before every workout.`, step: 'body' },
+    ...(place ? [{ id: 'place', mark: PLACE_MARK[place.id], title: place.title, detail: kitWords(moves, answers), step: 'place' as const }] : []),
+    { id: 'cane', mark: 'cane', title: answers.care.length ? `${answers.care.length === 1 ? 'A cane' : 'Canes'} for your ${careList(answers)}` : 'No canes', detail: careWords(moves, answers), step: 'care' },
+    { id: 'rain', mark: 'rain', title: 'Rain', detail: `A ${week[0]?.warmUp ?? 5} minute warm-up before every workout.`, step: 'body' },
   ];
 }
 
 export function GardenKey({ visible, onClose, answers, go }: { visible: boolean; onClose: () => void; answers: Answers; go: (step: Step) => void }) {
   const { clear, color, large } = useGardenUi();
   return (
-    <Sheet visible={visible} title="What’s what in your garden" onClose={onClose} testID="garden-key">
-      <Txt tone="soft">Everything here came from an answer. Change any of them and the rest stays.</Txt>
+    <Sheet visible={visible} title="What each part means" onClose={onClose} testID="garden-key">
+      <Txt tone="soft">Everything here comes from your answers. Change one and the others stay.</Txt>
       {gardenKey(answers).map((entry) => (
         <View key={entry.id} style={[s.row, large && s.stacked]}>
           <View style={s.main}>

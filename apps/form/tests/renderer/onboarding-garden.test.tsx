@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { OnboardingGarden } from '../../src/features/onboarding-garden/OnboardingGarden';
 import {
-  buildWeek, DEMO, gardenFor, GOALS, INITIAL, lookAhead, nextStep, planReason, questionNumber, stepReady, STEPS, toggleGoal, toggleKit,
-  WHY, type Answers,
+  buildWeek, DEMO, gardenFor, GOALS, INITIAL, leavesFor, lookAhead, nextStep, planReason, questionNumber, stepReady, STEPS, toggleGoal, toggleKit,
+  trialMove, WHY, type Answers,
 } from '../../src/features/onboarding-garden/model';
 import { contrastRatio } from '../../src/features/shared/contrast';
 import { palettes } from '../../src/features/onboarding-garden/tokens';
@@ -58,7 +58,11 @@ describe('garden onboarding rules', () => {
     const pounds = buildWeek(answers({ unit: 'lb' })).flatMap((workout) => workout.moves.flatMap((move) => move.sets.map((set) => set.load)));
     expect(pounds.some((load) => load.endsWith('lb'))).toBe(true);
     expect(pounds.some((load) => load.endsWith('kg'))).toBe(false);
-    expect(buildWeek(answers({ swaps: { push: 1 } }))[0].moves.find((move) => move.id === 'push')?.name).toBe('Standing press');
+    const push = (a: Answers) => buildWeek(a)[0].moves.find((move) => move.id === 'push');
+    expect(push(answers({}))?.name).toBe('Bench push-up');
+    expect(push(answers({ kit: ['dumbbells'] }))?.name).toBe('Counter push-up');
+    const press = push(answers({}))?.options.indexOf('Standing press') ?? -1;
+    expect(push(answers({ swaps: { push: press } }))?.name).toBe('Standing press');
     expect(planReason(answers({}))).toContain('Monday, Wednesday and Friday');
   });
 
@@ -71,6 +75,33 @@ describe('garden onboarding rules', () => {
     }
     const all = buildWeek(answers({ care: ['knees', 'back', 'hips', 'shoulders', 'neck', 'wrists', 'ankles', 'balance'], worse: 'yes' }))[0];
     expect(all.moves).toHaveLength(0);
+  });
+
+  test('a swap never brings back what a sore area ruled out, and each line belongs to the version shown', () => {
+    const heavy = /Goblet|Romanian|Bent-over|Suitcase|with a weight/;
+    for (const place of ['home', 'gym', 'outdoors'] as const) for (const swap of [0, 1, 2, 3]) {
+      const swaps = { squat: swap, hinge: swap, push: swap, row: swap, carry: swap };
+      const back = buildWeek(answers({ care: ['back'], worse: 'no', place, minutes: 45, experience: 'regular', swaps }))[0];
+      for (const move of back.moves) expect(move.name).not.toMatch(heavy);
+      const wrists = buildWeek(answers({ care: ['wrists'], worse: 'no', place, minutes: 45, swaps }))[0].moves.find((move) => move.id === 'push');
+      if (wrists?.eased?.includes('no leaning')) expect(wrists.name).toBe('Standing press');
+    }
+  });
+
+  test('goals change the order, and the reason and the leaves describe the real workout', () => {
+    const first = (goal: Answers['goals'][number]) => buildWeek(answers({ goals: [goal] }))[0].moves.map((move) => move.id).join();
+    expect(new Set((['everyday', 'joints', 'people', 'muscle', 'restart'] as const).map(first)).size).toBe(5);
+    expect(planReason(answers({ minutes: 20, experience: 'regular' }))).toContain('Two sets');
+    const held = answers({ care: ['shoulders'], worse: 'unsure', minutes: 45 });
+    expect(gardenFor(held, 'plan').leaves).toBe(buildWeek(held)[0].moves.length);
+    expect(leavesFor(held)).toBeLessThan(7);
+    expect(planReason(answers({ goals: ['people'], kit: ['body'] }))).not.toContain('carrying');
+  });
+
+  test('the practice set needs no weight, whatever the plan holds', () => {
+    for (const id of ['squat', 'hinge', 'push', 'row', 'calf', 'march', 'carry'] as const) {
+      expect(trialMove(id, answers({ place: 'gym', experience: 'regular' })).sets).toEqual([expect.objectContaining({ load: 'Bodyweight' })]);
+    }
   });
 
   test('says what is missing, and health statements carry the repository’s source', () => {
@@ -127,6 +158,13 @@ describe('garden onboarding flow', () => {
     expect(screen.getByTestId('garden-step-body')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('garden-back'));
     expect(screen.getByTestId('garden-care-knees').props.accessibilityState).toMatchObject({ checked: false });
+  });
+
+  test('skipping the pain check keeps the sore area and treats it as unsure', async () => {
+    await render(<OnboardingGarden initialState="care-check" />);
+    await fireEvent.press(screen.getByTestId('garden-skip'));
+    expect(screen.getByTestId('garden-step-care-pause')).toBeTruthy();
+    expect(screen.getByText(/skip movements that load your knees/)).toBeTruthy();
   });
 
   test('worsening pain gets the clinician wording and the urgent care list', async () => {

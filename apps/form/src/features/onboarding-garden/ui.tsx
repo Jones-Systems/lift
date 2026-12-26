@@ -92,7 +92,7 @@ export function Seed({ title, detail, mark, chosen, onPress, index = 0, testID, 
     if (first.current) { first.current = false; pop.value = chosen ? 1 : 0; return; }
     pop.value = reduceMotion ? (chosen ? 1 : 0) : withSpring(chosen ? 1 : 0, { ...motion.leaf, reduceMotion: ReduceMotion.Never });
   }, [chosen, pop, reduceMotion]);
-  const markStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 + pop.value * 0.16 }, { rotate: `${pop.value * -8}deg` }] }));
+  const markStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 + pop.value * 0.06 }] }));
   const [tl, tr, br, bl] = seedCorners[index % seedCorners.length];
   return (
     <Settle index={index} style={style}>
@@ -116,13 +116,13 @@ export function Seed({ title, detail, mark, chosen, onPress, index = 0, testID, 
   );
 }
 
-/** A leaf-shaped tick, so "chosen" never depends on colour alone. */
+/** A filled tick, so "chosen" never depends on colour alone. */
 export function Tick({ size = 22 }: { size?: number }) {
   const { color } = useGardenUi();
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Path d="M3 13 C3 5 10 1.5 21.5 2.5 C22.5 14 19 21.5 11 21.5 C6.5 21.5 3 18 3 13 Z" fill={color.stem} />
-      <Path d="M7.8 12.6 L11.2 16 L17 8.4" stroke="#FFFFFF" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <Circle cx={12} cy={12} r={11} fill={color.act} />
+      <Path d="M7.2 12.4 L10.7 15.8 L16.8 8.8" stroke="#FFFFFF" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" fill="none" />
     </Svg>
   );
 }
@@ -168,7 +168,7 @@ export function WhyButton({ label, onPress, on = 'sky', testID }: { label: strin
   const size = clear ? L.why.size + space.s6 : L.why.size;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Opens a short explanation" onPress={onPress}
-      hitSlop={L.why.hit} style={({ pressed }) => [s.whyHit, { transform: pressed ? [{ scale: 0.9 }] : [] }]}>
+      style={({ pressed }) => [s.whyHit, { margin: (size - L.target) / 2, transform: pressed ? [{ scale: 0.9 }] : [] }]}>
       <Svg width={size} height={size} viewBox="0 0 26 26">
         <Circle cx={13} cy={13} r={13} fill={on === 'sky' ? color.why : color.onEarth} />
         <Path d="M9.2 10 C9.2 7.6 10.9 6.2 13.1 6.2 C15.4 6.2 17 7.6 17 9.7 C17 12.6 13.2 12.7 13.2 15.6" stroke={on === 'sky' ? color.onWhy : color.earth} strokeWidth={2.5} strokeLinecap="round" fill="none" />
@@ -192,9 +192,9 @@ export function RoundButton({ label, onPress, children, testID }: { label: strin
 /* ---------------- progress ---------------- */
 
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
-const VINE = 'M4 12 C20 2 32 2 46 11 S74 21 88 12 S116 2 130 11 S158 21 172 12 S190 4 196 8';
-const VINE_LENGTH = 224;
-const NODES: readonly (readonly [number, number, 1 | -1])[] = [[14, 7, -1], [42, 9, 1], [70, 17, 1], [98, 7, -1], [126, 9, 1], [154, 17, 1], [184, 6, -1]];
+const VINE = 'M2 13 C50 8.5 78 15.5 108 13 S168 9.5 198 12';
+const VINE_LENGTH = 200;
+const NODES: readonly (readonly [number, number, 1 | -1])[] = [[24, 11.6, 1], [52, 11.5, -1], [80, 13, 1], [108, 13, -1], [136, 11.8, 1], [164, 11, -1], [190, 11.6, 1]];
 
 /** The vine: one leaf per question. It draws itself forward, and back again if you go back. */
 export function VineProgress({ step, total, label }: { step: number; total: number; label: string }) {
@@ -207,14 +207,14 @@ export function VineProgress({ step, total, label }: { step: number; total: numb
   return (
     <View accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: total, now: step }} style={s.vine}>
       <Svg width="100%" height={L.progress.height} viewBox="0 0 200 24">
-        <Path d={VINE} stroke={color.ink} strokeOpacity={0.22} strokeWidth={2.4} strokeLinecap="round" fill="none" />
-        <AnimatedPath d={VINE} stroke={color.stem} strokeWidth={3.4} strokeLinecap="round" fill="none" strokeDasharray={VINE_LENGTH} animatedProps={props} />
+        <Path d={VINE} stroke={color.ink} strokeOpacity={0.25} strokeWidth={1.6} strokeLinecap="round" fill="none" />
+        <AnimatedPath d={VINE} stroke={color.stem} strokeWidth={2.4} strokeLinecap="round" fill="none" strokeDasharray={VINE_LENGTH} animatedProps={props} />
         {NODES.slice(0, total).map(([x, y, side], i) => {
           const done = i < step;
-          const d = `M${x} ${y} q${2 * side} ${-7 * side} ${10} ${-7 * side} q${1} ${7 * side} ${-10} ${7 * side} Z`;
+          const d = `M${x - 8} ${y} q${3} ${-6.5 * side} ${13} ${-7.5 * side} q${-2} ${6.5 * side} ${-13} ${7.5 * side} Z`;
           return done
-            ? <Path key={x} d={d} fill={i === step - 1 ? color.sun : color.leaf} stroke={color.stem} strokeWidth={i === step - 1 ? 1.4 : 0} />
-            : <Circle key={x} cx={x} cy={y} r={2.8} fill={color.ink} fillOpacity={0.35} />;
+            ? <Path key={x} d={d} fill={i === step - 1 ? color.act : color.leaf} />
+            : <Circle key={x} cx={x} cy={y} r={2} fill={color.ink} fillOpacity={0.4} />;
         })}
       </Svg>
     </View>
@@ -305,7 +305,7 @@ const s = StyleSheet.create({
   seedTextCentered: { alignItems: 'center' },
   act: { minHeight: L.act.minHeight, borderRadius: L.act.radius, paddingHorizontal: L.act.padX, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s8, flexGrow: 1, flexShrink: 1 },
   quiet: { minHeight: L.target, borderRadius: L.act.radius, paddingHorizontal: space.s16, paddingVertical: space.s8, borderWidth: L.seed.edge, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s8 },
-  whyHit: { alignItems: 'center', justifyContent: 'center' },
+  whyHit: { width: L.target, height: L.target, alignItems: 'center', justifyContent: 'center' },
   round: { width: L.target, height: L.target, borderRadius: L.target / 2, alignItems: 'center', justifyContent: 'center' },
   vine: { flex: 1, justifyContent: 'center' },
   sheetRoot: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, justifyContent: 'flex-end' },

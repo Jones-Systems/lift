@@ -1,33 +1,45 @@
-// The three settings, standing on y = 0 with their middle at x = 0. All about 100 wide and 90 tall.
-import { Circle, G, Path, Rect } from 'react-native-svg';
+// The three settings, seen small and far off across the garden, softened by the air between. Each stands on y = 0 with
+// its middle at x = 0, about 100 wide.
+import { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import type { GardenPalette } from '../tokens';
-import { blob, str } from './geom';
+import { crown, str } from './geom';
 import { tones } from './scenetokens';
 
-/** Home: a cottage with a lit window and pots by the door. */
-export const CottageArt = ({ palette, fine }: { palette: GardenPalette; fine: boolean }) => <>
-  <Path d="M22 -84L34 -84L34 -58L22 -58Z" fill={tones.chimney} /><Path d="M20 -88L36 -88L36 -82L20 -82Z" fill={tones.roofDeep} />
-  <Path d="M-36 -48L36 -48L36 2L-36 2Z" fill={tones.wall} /><Path d="M12 -48L36 -48L36 2L12 2Z" fill={tones.wallShade} />
-  <Path d="M-46 -44L-26 -78Q-25 -80 -22 -80L25 -80Q28 -80 29 -78L47 -44Q48 -41 44 -41L-43 -41Q-47 -41 -46 -44Z" fill={tones.roof} />
-  {fine ? <Path d="M-37 -53Q-30 -48 -23 -53Q-16 -48 -9 -53Q-2 -48 5 -53Q12 -48 19 -53Q26 -48 33 -53M-28 -66Q-21 -61 -14 -66Q-7 -61 0 -66Q7 -61 14 -66Q21 -61 27 -66" stroke={tones.roofDeep} strokeWidth={2.6} strokeLinecap="round" fill="none" /> : null}
-  <Path d="M-27 -32Q-27 -36 -23 -36L-7 -36Q-3 -36 -3 -32L-3 -14L-27 -14Z" fill={tones.frame} /><Path d="M-24 -31Q-24 -33 -22 -33L-16.4 -33L-16.4 -17L-24 -17Z" fill={tones.lit} /><Path d="M-13.6 -33L-8 -33Q-6 -33 -6 -31L-6 -17L-13.6 -17Z" fill={tones.lit} />{fine ? <Path d="M-24 -25L-6 -25" stroke={tones.frame} strokeWidth={1.8} /> : null}
-  <Path d="M11 2L11 -24Q11 -34 20 -34Q29 -34 29 -24L29 2Z" fill={tones.door} /><Circle cx={25} cy={-13} r={1.6} fill={tones.lit} />
-  <Path d="M-31 2L-33 -8L-21 -8L-23 2Z" fill={tones.roof} /><Path d={str(blob(-27, -13, 7.5, 6.5))} fill={palette.leaf} /><Circle cx={-30} cy={-15} r={2.4} fill={tones.phlox} /><Circle cx={-25} cy={-17} r={2.4} fill={tones.daisy} />
-  <Path d="M35 2L33.6 -7L44.4 -7L43 2Z" fill={tones.roofDeep} /><Path d={str(blob(39, -12, 6.6, 6))} fill={palette.leaf} /><Circle cx={37} cy={-14.5} r={2.2} fill={palette.sun} /><Circle cx={41.6} cy={-13} r={2.2} fill={palette.sun} />
+type Look = { palette?: GardenPalette; fine: boolean };
+/** One tree mass with its lit and shaded sides. */
+const Crown = ({ x, y, rx, ry, seed, fine }: { x: number; y: number; rx: number; ry: number; seed: number; fine: boolean }) => <>
+  <Path d={str(crown(x, y, rx, ry, seed))} fill={tones.crown} />
+  {fine ? <><Path d={str(crown(x + rx * 0.2, y + ry * 0.36, rx * 0.72, ry * 0.52, seed + 3, 13))} fill={tones.crownDeep} opacity={0.55} /><Path d={str(crown(x - rx * 0.26, y - ry * 0.34, rx * 0.56, ry * 0.48, seed + 7, 13), crown(x + rx * 0.34, y - ry * 0.16, rx * 0.34, ry * 0.3, seed + 9, 11))} fill={tones.crownLit} opacity={0.8} /></> : null}
 </>;
 
-/** Gym: a glasshouse with plants inside. */
-export const GlasshouseArt = ({ palette, fine }: { palette: GardenPalette; fine: boolean }) => <>
-  <Path d="M-50 2L-50 -44Q-46 -74 0 -88Q46 -74 50 -44L50 2Z" fill={tones.glass} /><Path d="M0 -88Q46 -74 50 -44L50 2L0 2Z" fill={tones.glassShade} opacity={0.7} />
-  <Path d={str(blob(-33, -10, 12, 13), blob(33, -12, 12, 15), blob(22, -5, 10, 9))} fill={palette.leaf} opacity={0.8} />{fine ? <><Circle cx={-36} cy={-16} r={3.6} fill={palette.flower.dahlia[0]} /><Circle cx={-28} cy={-9} r={3.2} fill={palette.flower.sunflower[0]} /><Circle cx={32} cy={-20} r={3.6} fill={palette.flower.poppy[0]} /></> : null}
-  <Path d="M-50 2L-50 -44Q-46 -74 0 -88Q46 -74 50 -44L50 2M-50 -44L50 -44M-25 -78L-25 -44L-25 2M25 -78L25 2M0 -88L0 -44" stroke={tones.glassFrame} strokeWidth={3.4} strokeLinejoin="round" fill="none" />
-  <Path d="M-13 2L-13 -28Q-13 -36 0 -36Q13 -36 13 -28L13 2Z" fill={tones.glassLine} opacity={0.75} /><Path d="M-13 2L-13 -28Q-13 -36 0 -36Q13 -36 13 -28L13 2M0 -36L0 2" stroke={tones.glassFrame} strokeWidth={3} fill="none" />
-  <Rect x={-54} y={-5} width={41} height={8} fill={tones.roof} /><Rect x={13} y={-5} width={41} height={8} fill={tones.roof} /><Circle cx={0} cy={-91} r={3.6} fill={tones.glassFrame} />
+/** Home: a low garden house with a clay roof, warm windows and trees behind it. */
+export const CottageArt = ({ fine }: Look) => <>
+  <Path d="M-40 2L-40 -26M46 2L45 -20" stroke={tones.trunk} strokeWidth={2.4} /><Crown x={-40} y={-42} rx={17} ry={24} seed={4} fine={fine} /><Crown x={46} y={-28} rx={13} ry={17} seed={11} fine={fine} />
+  <Path d="M3 -44L3 -57L11 -57L11 -44Z" fill={tones.wallShade} /><Path d="M1.6 -58.6L12.4 -58.6L12.4 -55.6L1.6 -55.6Z" fill={tones.brick} />
+  <Path d="M-33 -27L15 -27L15 2L-33 2Z" fill={tones.wall} /><Path d="M15 2L15 -28L25.4 -47L36 -27L36 0Z" fill={tones.wallShade} />
+  <Path d="M-38 -24.4L-26 -47.6L25.4 -47.6L14.6 -24.4Z" fill={tones.roof} /><Path d="M25.4 -47.6L38.4 -24.6L36 -23.4L25.2 -43.6L15 -23.2L13 -24.4Z" fill={tones.roofShade} />
+  {fine ? <Path d="M-34.8 -30L17 -30M-31.8 -36L20 -36M-29 -42L22.8 -42" stroke={tones.roofShade} strokeWidth={0.9} opacity={0.5} /> : null}
+  <Path d="M-27 -19L-19 -19L-19 -6L-27 -6ZM-12 -19L-4 -19L-4 -6L-12 -6Z" fill={tones.paneWarm} /><Path d="M3 -20L11 -20L11 2L3 2ZM21.6 -20L29 -20L29 -8L21.6 -8Z" fill={tones.pane} />
+  <Path d="M-27 -19H-19V-6H-27ZM-23 -19V-6M-27 -12.6H-19M-12 -19H-4V-6H-12ZM-8 -19V-6M-12 -12.6H-4M3 2V-20H11V2M7 -20V2M3 -9H11M21.6 -20H29V-8H21.6ZM25.3 -20V-8" stroke={tones.wall} strokeWidth={1.3} fill="none" />
+  <Path d={str(crown(-30, 0, 9, 5.4, 6, 11), crown(-9, 1, 8, 4, 16, 11), crown(20, 1, 9, 4.6, 26, 11))} fill={tones.crownDeep} />
 </>;
 
-/** Outdoors: a small stand of trees. */
-export const TreesArt = ({ fine }: { fine: boolean }) => <>
-  <Path d="M-30 2L-30 -34M4 2L4 -46M36 2L36 -30M4 -26L14 -38M-30 -20L-38 -30" stroke={tones.trunk} strokeWidth={5.4} strokeLinecap="round" fill="none" />
-  <Path d={str(blob(-30, -48, 20, 25))} fill={tones.treeB} /><Path d={str(blob(36, -44, 18, 23))} fill={tones.treeC} /><Path d="M4 -100C24 -80 30 -56 22 -42C14 -34 -6 -34 -14 -42C-22 -56 -16 -80 4 -100Z" fill={tones.treeA} />
-  {fine ? <G stroke={tones.treeDab} strokeWidth={3} strokeLinecap="round"><Path d="M-38 -56L-34 -52M-28 -62L-24 -58M-32 -42L-28 -38M-2 -72L2 -68M8 -82L11 -78M6 -58L10 -54M-7 -54L-3 -50M32 -52L36 -48M40 -42L44 -38" /></G> : null}
+/** Gym: a glasshouse on a low brick wall. */
+export const GlasshouseArt = ({ fine }: Look) => <>
+  <Path d="M45 2L45 -22" stroke={tones.trunk} strokeWidth={2.4} /><Crown x={46} y={-34} rx={15} ry={21} seed={8} fine={fine} /><Crown x={-46} y={-20} rx={12} ry={15} seed={19} fine={fine} />
+  <Defs><LinearGradient id="glass-roof" x1="-40" y1="-50" x2="34" y2="-20" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={tones.glass} /><Stop offset="0.5" stopColor={tones.glassWarm} /><Stop offset="1" stopColor={tones.glassShade} /></LinearGradient></Defs>
+  <Path d="M-40 -27L-28 -49L28 -49L40 -27Z" fill="url(#glass-roof)" /><Path d="M-40 -27H40V-4H-40Z" fill={tones.glass} />
+  <Path d={str(crown(-26, -9, 10, 8, 3, 11), crown(-12, -7, 7, 6, 9, 11), crown(18, -8, 8, 7, 14, 11), crown(31, -10, 7, 9, 22, 11))} fill={tones.crown} opacity={0.72} />
+  <Path d="M-40 -4H40V2H-40Z" fill={tones.brick} />
+  <Path d="M-40 2V-27L-28 -49H28L40 -27V2M-40 -27H40" stroke={tones.glassBar} strokeWidth={2} strokeLinejoin="round" fill="none" />
+  <Path d={fine ? 'M-30 -4V-27L-21 -49M-20 -4V-27L-14 -49M-10 -4V-27L-7 -49M0 -27V-49M10 -4V-27L7 -49M20 -4V-27L14 -49M30 -4V-27L21 -49M-34 -38H34M-40 -16H40' : 'M-20 -4V-27L-14 -49M20 -4V-27L14 -49M0 -27V-49'} stroke={tones.glassBar} strokeWidth={fine ? 0.9 : 1.6} fill="none" opacity={fine ? 0.8 : 1} />
+  <Path d="M-7 2V-22Q0 -27 7 -22V2Z" fill={tones.glassWarm} /><Path d="M-7 2V-22Q0 -27 7 -22V2M0 -24V2M-7 -10H7" stroke={tones.glassBar} strokeWidth={1.4} fill="none" /><Path d="M-28 -49V-53M28 -49V-53M-30 -50.4H30" stroke={tones.glassBar} strokeWidth={1.6} strokeLinecap="round" />
+</>;
+
+/** Outdoors: one broad old tree with two slimmer ones beside it. */
+export const TreesArt = ({ fine }: Look) => <>
+  <Path d="M-37 2C-36 -8 -37 -18 -37 -26M38 2C38 -8 37 -18 38 -28" stroke={tones.trunk} strokeWidth={2.6} strokeLinecap="round" fill="none" />
+  <Crown x={-37} y={-37} rx={13} ry={25} seed={5} fine={fine} /><Crown x={38} y={-36} rx={12} ry={22} seed={17} fine={fine} />
+  <Path d="M-2.6 2C-1.6 -8 -2 -16 -3 -26L-14 -38M2.6 2C1.8 -8 2.2 -16 4 -26L16 -40M0 -20L1 -44" stroke={tones.trunk} strokeWidth={3.4} strokeLinecap="round" fill="none" />
+  <Crown x={1} y={-50} rx={29} ry={25} seed={2} fine={fine} />
 </>;

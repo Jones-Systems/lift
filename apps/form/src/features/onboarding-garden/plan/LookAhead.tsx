@@ -1,10 +1,10 @@
-// "See it grow": roll the sun along the ground, a week at a time, and the garden above opens as it would if the workouts
+// The weeks ahead: slide the marker along the stem, a week at a time, and the garden above opens as it would if the workouts
 // were done. It answers while you drag, and every stop can also be tapped or stepped through with a screen reader.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import Reanimated, { ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
-import { FlowerMark, PartMark } from '../garden/FlowerMark';
+import { FlowerMark } from '../garden/FlowerMark';
 import type { StepProps } from '../steps/types';
 import { space } from '../tokens';
 import { Txt, useGardenUi } from '../ui';
@@ -17,7 +17,7 @@ type Week = (typeof WEEKS)[number];
 const LABELS = ['Today', 'Week 1', 'Week 2', 'Week 3', 'Week 4'] as const;
 /** How open the little flower at each stop is. */
 const OPEN = [0.08, 0.5, 0.68, 0.86, 1] as const;
-/** Lets a finger scroll the page up and down while a sideways drag moves the sun. */
+/** Lets a finger scroll the page up and down while a sideways drag moves the marker. */
 const sideways = (Platform.OS === 'web' ? { touchAction: 'pan-y' } : {}) as ViewStyle;
 
 export function LookAhead({ answers, session, updateSession, breeze }: StepProps) {
@@ -25,7 +25,7 @@ export function LookAhead({ answers, session, updateSession, breeze }: StepProps
   const [width, setWidth] = useState(0);
   const week = session.week;
   const at = useSharedValue<number>(week);
-  const edge = P.ahead.sun / 2 + space.s4;
+  const edge = P.ahead.marker / 2 + space.s4;
   const cell = width > 0 ? (width - edge * 2) / (WEEKS.length - 1) : 0;
 
   const live = useRef({ week, cell, start: 0, dragging: false });
@@ -39,7 +39,7 @@ export function LookAhead({ answers, session, updateSession, breeze }: StepProps
   act.current = { settle, choose };
   useEffect(() => { if (!live.current.dragging) act.current.settle(week); }, [week]);
 
-  // One small rock of the sun, so it looks like something you can move. A touch always wins over it.
+  // One small move of the marker, so it looks like something you can move. A touch always wins over it.
   useEffect(() => {
     if (reduceMotion || live.current.week !== 0) return;
     at.value = withDelay(M.hint.wait, withSequence(withTiming(M.hint.reach, { duration: M.hint.out, reduceMotion: ReduceMotion.Never }), withSpring(0, { ...M.nod, reduceMotion: ReduceMotion.Never })));
@@ -65,12 +65,12 @@ export function LookAhead({ answers, session, updateSession, breeze }: StepProps
 
   const line = useMemo(() => stem(edge, cell), [edge, cell]);
   const grown = useAnimatedProps(() => ({ strokeDashoffset: line.length * (1 - at.value / (WEEKS.length - 1)) }), [line]);
-  const rolling = useAnimatedStyle(() => ({ transform: [{ translateX: edge + at.value * cell - P.ahead.sun / 2 }, { rotate: `${at.value * 115}deg` }] }), [cell, edge]);
+  const sliding = useAnimatedStyle(() => ({ transform: [{ translateX: edge + at.value * cell - P.ahead.marker / 2 }] }), [cell, edge]);
   return (
     <View style={s.root}>
       <Txt role="small" tone="earth" align="center" accessibilityLiveRegion="polite" testID="garden-ahead-words">{aheadWords(answers, week)}</Txt>
       <View {...pan.panHandlers} style={sideways} testID="garden-ahead" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-        accessible={Platform.OS !== 'web'} accessibilityRole="adjustable" accessibilityLabel="See it grow" accessibilityValue={{ text: `${LABELS[week]}. ${aheadWords(answers, week)}` }}
+        accessible={Platform.OS !== 'web'} accessibilityRole="adjustable" accessibilityLabel="See the weeks ahead" accessibilityValue={{ text: `${LABELS[week]}. ${aheadWords(answers, week)}` }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(event) => { const next = week + (event.nativeEvent.actionName === 'increment' ? 1 : -1); if (next >= 0 && next <= 4) choose(next as Week); }}>
         <View style={s.track} pointerEvents="none">
@@ -85,7 +85,7 @@ export function LookAhead({ answers, session, updateSession, breeze }: StepProps
               <FlowerMark kind={flowerOf(answers, stop)} size={P.ahead.stops[stop]} open={OPEN[stop]} clear={clear} />
             </View>
           )) : null}
-          {width ? <Reanimated.View style={[s.over, rolling]}><PartMark part="sun" size={P.ahead.sun} clear={clear} /></Reanimated.View> : null}
+          {width ? <Reanimated.View style={[s.marker, { backgroundColor: color.paper, borderColor: color.act }, sliding]} /> : null}
         </View>
         <View style={s.columns}>
           {WEEKS.map((stop) => (
@@ -118,6 +118,7 @@ function stem(edge: number, cell: number): { d: string; length: number } {
 const s = StyleSheet.create({
   root: { gap: space.s2 },
   over: { position: 'absolute', left: 0, top: 0 },
+  marker: { position: 'absolute', left: 0, top: (P.ahead.row - P.ahead.marker) / 2, width: P.ahead.marker, height: P.ahead.marker, borderRadius: P.ahead.marker, borderWidth: P.ahead.ring },
   track: { height: P.ahead.row },
   // The columns reach up over the track, so each stop is one tall target.
   columns: { flexDirection: 'row', marginTop: -P.ahead.row, marginHorizontal: -space.s6 },

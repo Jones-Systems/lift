@@ -8,7 +8,7 @@ function Sky({ why }: StepProps) {
   return (
     <View style={s.sky}>
       <Txt role="hero" accessibilityRole="header">Grow stronger, at your own pace.</Txt>
-      <Txt>Seven short questions shape your first plan. The garden grows with every answer.</Txt>
+      <Txt>Seven short questions shape your first plan, with sessions from 20 minutes. No account needed to begin.</Txt>
       <Pressable testID="garden-why-movement-open" accessibilityRole="button" accessibilityHint="Opens a short explanation" onPress={() => why('movement')} style={s.why}>
         <View pointerEvents="none"><WhyButton label="Why movement matters" onPress={() => why('movement')} /></View>
         <Txt role="label">Why movement matters</Txt>

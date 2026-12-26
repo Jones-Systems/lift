@@ -5,7 +5,7 @@ import { Icon } from '../../shared/icons';
 import { FlowerMark, PartMark, type Part } from '../garden/FlowerMark';
 import { plotX, type Kit, type Place } from '../garden/types';
 import {
-  AGES, CARE_AREAS, careList, DAY_NAMES, DAY_SHORT, EXPERIENCES, GOALS, KITS, MINUTES, movesPerSession, PLACES, toggle, toggleGoal, toggleKit,
+  AGES, CARE_AREAS, careList, DAY_NAMES, DAY_SHORT, EXPERIENCES, GOALS, KITS, MINUTES, leavesFor, PLACES, toggle, toggleGoal, toggleKit,
   URGENT_SIGNS, warmUpMinutes, weekWords, type Goal,
 } from '../model';
 import { layout as L, palettes, seedCorners, space, type Look } from '../tokens';
@@ -35,7 +35,7 @@ function LookSeed({ look: own, title, detail, chosen, onPress, index }: { look: 
   const { color, large } = useGardenUi();
   const p = palettes[own];
   const clear = own === 'clear';
-  const [tl, tr, br, bl] = seedCorners[index];
+  const [tl, tr, br, bl] = seedCorners[index % seedCorners.length];
   return (
     <Settle index={index} style={s.fill}>
       <Pressable testID={`garden-look-${own}`} accessibilityRole="radio" accessibilityState={{ checked: chosen }} accessibilityLabel={`${title}. ${detail}`} onPress={onPress}
@@ -80,7 +80,7 @@ function GoalsEarth({ answers, update }: StepProps) {
       </Grew>
       <View style={s.columns}>
         {columns.map((column, c) => (
-          <View key={column[0].id} style={[s.column, c === 1 && s.columnLow]}>
+          <View key={column[0].id} style={[s.column]}>
             {column.map((goal, i) => {
               const order = answers.goals.indexOf(goal.id);
               return (
@@ -108,7 +108,7 @@ export const experience: StepView = {
         <Stack tight radio>
           {EXPERIENCES.map((option, i) => (
             <Seed key={option.id} index={i} title={option.title} detail={option.detail} chosen={answers.experience === option.id} testID={`garden-experience-${option.id}`}
-              style={i === 1 ? s.nudgeRight : s.nudgeLeft} mark={<SproutMark step={i} />} onPress={() => update({ experience: option.id })} />
+              mark={<SproutMark step={i} />} onPress={() => update({ experience: option.id })} />
           ))}
         </Stack>
       </Stack>
@@ -154,7 +154,7 @@ export const week: StepView = {
             testID={`garden-minutes-${option.minutes}`} onPress={() => update({ minutes: option.minutes })} />
         ))}
       </View>
-      <Marked part="leaf">{`${movesPerSession(answers.minutes)} leaves on each stem: one for every movement.`}</Marked>
+      <Marked part="leaf">{`${leavesFor(answers)} leaves on each stem: one for every movement.`}</Marked>
     </Stack>
   ),
 };
@@ -256,7 +256,7 @@ export const careCheck: StepView = {
     <Stack tight radio>
       {WORSE.map((option, i) => (
         <Seed key={option.id} index={i} title={option.title} chosen={answers.worse === option.id} testID={`garden-worse-${option.id}`}
-          style={i === 1 ? s.nudgeRight : s.nudgeLeft} onPress={() => update({ worse: option.id })} />
+          onPress={() => update({ worse: option.id })} />
       ))}
     </Stack>
   ),
@@ -324,10 +324,7 @@ const s = StyleSheet.create({
   pair: { flexDirection: 'row', gap: L.seed.gap },
   columns: { flexDirection: 'row', gap: L.seed.gap },
   column: { flex: 1, gap: L.seed.gap },
-  columnLow: { paddingTop: L.seed.stagger },
   scatter: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
-  nudgeRight: { marginLeft: space.s28 },
-  nudgeLeft: { marginRight: space.s28 },
   look: { overflow: 'hidden', padding: space.s6, gap: space.s8 },
   lookPreview: { alignItems: 'flex-start', justifyContent: 'flex-start', overflow: 'hidden', paddingHorizontal: space.s14, paddingTop: space.s8, paddingBottom: space.s28 },
   lookFlower: { position: 'absolute', right: space.s14, bottom: space.s14 },

@@ -32,7 +32,7 @@ export function MovePanel({ move, answers, playing, width, onSwap }: { move: Mov
         </View>
       </View>
       <SetSteps key={move.name} sets={move.sets} />
-      {isLoaded(move) ? <Txt role="small" tone="soft">{`Weights are a light starting guess${figure.held === 'both' ? ', one in each hand' : ''}. You can change them before every set.`}</Txt> : null}
+      {isLoaded(move) ? <Txt role="small" tone="soft">{`Weights are a light starting guess${figure.held === 'both' ? ', one in each hand' : figure.held === 'shared' ? ', one weight held in both hands' : ''}. You can change them before every set.`}</Txt> : null}
       <View style={s.why}>
         <PartMark part={move.eased ? 'cane' : 'sprout'} size={P.mark.mid} clear={clear} />
         <View style={s.fill}>

@@ -58,6 +58,7 @@ function Flow({ start, answers, setAnswers }: {
   const [breeze, setBreeze] = useState<{ id: number; direction: 1 | -1 }>({ id: 0, direction: 1 });
   const [burst, setBurst] = useState({ id: 0, plot: 2 });
   const [sizes, setSizes] = useState<Partial<Record<string, number>>>({});
+  const [fromPlan, setFromPlan] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const scroll = useRef<ScrollView | null>(null);
 
@@ -80,9 +81,19 @@ function Flow({ start, answers, setAnswers }: {
       const seen = current.indexOf(next);
       return seen === -1 ? [...current, next] : current.slice(0, seen + 1);
     });
+    if (next === 'plan') setFromPlan(false);
+    else if (step === 'plan' && questionNumber(next)) setFromPlan(true);
     arrive(next, 1);
-  }, [arrive]);
-  const next = useCallback(() => go(nextStep(step, answers)), [go, step, answers]);
+  }, [arrive, step]);
+  /** A question opened from the plan leads straight back to it, unless the answer still needs the pain check. */
+  const following = nextStep(step, answers);
+  const backToPlan = fromPlan && !['care-check', 'care-pause'].includes(following);
+  const next = useCallback(() => {
+    if (!backToPlan) { go(following); return; }
+    setFromPlan(false);
+    setPath(pathTo('plan', answers));
+    arrive('plan', 1);
+  }, [answers, arrive, backToPlan, following, go]);
   const back = useCallback(() => {
     if (path.length < 2) return;
     setPath(path.slice(0, -1));
@@ -91,6 +102,7 @@ function Flow({ start, answers, setAnswers }: {
   const startOver = useCallback(() => {
     setAnswers((current) => ({ ...INITIAL, look: current.look }));
     setSession(FRESH_SESSION);
+    setFromPlan(false);
     setPath(['welcome']);
     arrive('welcome', -1);
   }, [arrive, setAnswers]);
@@ -137,7 +149,7 @@ function Flow({ start, answers, setAnswers }: {
   const garden = useMemo(() => {
     const ahead = step === 'plan' ? lookAhead(answers, session.week) : null;
     const today = answers.days.indexOf(true);
-    const bloomed = session.bloomed ? answers.days.map((on, i) => (i === today ? 1 : on ? ahead?.bloomed[i] ?? 0.4 : 0)) : ahead?.bloomed;
+    const bloomed = session.bloomed ? answers.days.map((on, i) => (i === today ? OPENING : on ? ahead?.bloomed[i] ?? 0.4 : 0)) : ahead?.bloomed;
     return gardenFor(answers, step, { bloomed, fullness: ahead?.fullness });
   }, [answers, session.week, session.bloomed, step]);
 
@@ -151,8 +163,8 @@ function Flow({ start, answers, setAnswers }: {
   const ready = stepReady(step, answers);
   const footer = view.Footer === null ? null : view.Footer ? <view.Footer {...props} /> : (
     <View style={s.footRow}>
-      {view.skippable ? <QuietButton label="Skip" onPress={() => { skip(step, update); go(step === 'body' ? 'plan' : 'body'); }} testID="garden-skip" /> : null}
-      <ActButton label={ready.ready ? (step === 'body' ? 'See my plan' : 'Continue') : ready.reason ?? 'Continue'} icon="arrow-right"
+      {view.skippable ? <QuietButton label="Skip" onPress={() => { skip(step, update); go(step === 'care-check' ? 'care-pause' : step === 'body' || fromPlan ? 'plan' : 'body'); }} testID="garden-skip" /> : null}
+      <ActButton label={ready.ready ? (backToPlan && questionNumber(step) ? 'Back to my plan' : step === 'body' ? 'See my plan' : 'Continue') : ready.reason ?? 'Continue'} icon="arrow-right"
         disabled={!ready.ready} reason={ready.reason} onPress={next} testID="garden-continue" />
     </View>
   );
@@ -193,9 +205,13 @@ function Flow({ start, answers, setAnswers }: {
   );
 }
 
-/** Skipping clears the answer, so nothing half-chosen changes the plan. */
+/** One practice set opens the first flower partway. The whole workout opens it fully. */
+const OPENING = 0.7;
+
+/** Skipping an optional answer clears it. Skipping the pain check never counts as "no": the sore area stays, treated as unsure. */
 function skip(step: Step, update: (patch: Partial<Answers>) => void) {
-  if (step === 'care' || step === 'care-check') update({ care: [], careNone: false, worse: null });
+  if (step === 'care') update({ care: [], careNone: false, worse: null });
+  if (step === 'care-check') update({ worse: 'unsure' });
   if (step === 'body') update({ age: null });
 }
 

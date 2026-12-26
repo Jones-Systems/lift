@@ -3,11 +3,11 @@ import { memo, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg from 'react-native-svg';
-import { motion, palettes, type FlowerKind } from '../tokens';
+import { palettes, type FlowerKind } from '../tokens';
 import { CloverArt } from './foliage';
 import { Plant, type PlantLook } from './Plant';
 import { box, point, zoomOf } from './parts';
-import { scene } from './scenetokens';
+import { scene, springs } from './scenetokens';
 
 type Living = Readonly<{ id: number; kind: FlowerKind; alive: boolean; wait: number }>;
 
@@ -34,15 +34,15 @@ export const Plot = memo(function Plot({ x, kind, clover, ...look }: Omit<PlantL
   </View>;
 });
 
-/** Something that springs up from the ground, and slides if its spot changes. */
+/** Something that rises from the ground and stays put, and slides if its spot changes. */
 export const Pop = memo(function Pop({ x, y = 0, win, size = 1, shown = true, delay = 0, from = 0, reduceMotion, children }: { x: number; /** Give the window to let the object follow its size. */ win?: SharedValue<number>; size?: number; y?: number; shown?: boolean; delay?: number; from?: number; reduceMotion: boolean; children: React.ReactNode }) {
   const v = useSharedValue(reduceMotion && shown ? 1 : from);
   useEffect(() => {
-    v.value = reduceMotion ? (shown ? 1 : 0) : shown ? withDelay(delay, withSpring(1, { ...motion.leaf, reduceMotion: ReduceMotion.Never })) : withTiming(0, { duration: scene.tuck * 0.6, reduceMotion: ReduceMotion.Never });
+    v.value = reduceMotion ? (shown ? 1 : 0) : shown ? withDelay(delay, withSpring(1, { ...springs.grow, reduceMotion: ReduceMotion.Never })) : withTiming(0, { duration: scene.tuck * 0.6, reduceMotion: ReduceMotion.Never });
   }, [shown, delay, reduceMotion, v]);
   const across = useSharedValue(x);
-  useEffect(() => { across.value = reduceMotion ? x : withSpring(x, { ...motion.settle, reduceMotion: ReduceMotion.Never }); }, [x, reduceMotion, across]);
-  const style = useAnimatedStyle(() => { const z = win ? zoomOf(win.value) * size : size; return { transform: [{ translateX: across.value }, { scaleX: Math.max(0.001, z * (0.5 + 0.5 * v.value)) }, { scaleY: Math.max(0.001, z * v.value) }], opacity: v.value < 0.02 ? 0 : 1 }; }, [v, across, win, size]);
+  useEffect(() => { across.value = reduceMotion ? x : withSpring(x, { ...springs.move, reduceMotion: ReduceMotion.Never }); }, [x, reduceMotion, across]);
+  const style = useAnimatedStyle(() => { const z = win ? zoomOf(win.value) * size : size; return { transform: [{ translateX: across.value }, { scaleX: Math.max(0.001, z * (0.82 + 0.18 * v.value)) }, { scaleY: Math.max(0.001, z * (0.4 + 0.6 * v.value)) }], opacity: Math.min(1, Math.max(0, v.value * 2.4 - 0.1)) }; }, [v, across, win, size]);
   return <Animated.View style={[point(0, y), style]}>{children}</Animated.View>;
 });
 

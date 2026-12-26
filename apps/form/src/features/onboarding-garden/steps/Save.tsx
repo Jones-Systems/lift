@@ -8,7 +8,11 @@ import { ActButton, QuietButton, Seed, Txt, useGardenUi } from '../ui';
 import { EarthLabel, Question, Stack } from './shared';
 import type { StepProps, StepView } from './types';
 
-function Sky({ why, session }: StepProps) {
+/** Someone who came straight here from "I already have an account": nothing has been answered yet. */
+const returning = (answers: StepProps['answers']) => answers.goals.length === 0;
+
+function Sky({ why, session, answers }: StepProps) {
+  if (returning(answers)) return <Question title="Welcome back" lead="Sign in to open your plan and history." />;
   return (
     <Question title={session.bloomed ? 'A good first set. Save your plan?' : 'Save your plan'} lead="Until you save, your answers stay on this phone." whyLabel="What saving does" onWhy={() => why('save')} />
   );
@@ -17,6 +21,7 @@ function Sky({ why, session }: StepProps) {
 function Earth({ answers, update }: StepProps) {
   const { clear } = useGardenUi();
   const [keep, setKeep] = useState(false);
+  if (returning(answers)) return null;
   return (
     <Stack>
       <EarthLabel>A quiet reminder on training days?</EarthLabel>
@@ -35,7 +40,8 @@ function Earth({ answers, update }: StepProps) {
   );
 }
 
-function Footer({ startOver }: StepProps) {
+function Footer({ startOver, answers, back }: StepProps) {
+  const known = returning(answers);
   const [said, setSaid] = useState<string | null>(null);
   return (
     <View style={s.foot}>
@@ -43,9 +49,9 @@ function Footer({ startOver }: StepProps) {
       <ActButton label="Continue with Apple" icon="lock-keyhole" onPress={() => setSaid('Sign in with Apple would open here.')} testID="garden-apple" />
       <View style={s.row}>
         <QuietButton label="Use email" icon="mail" style={s.fill} onPress={() => setSaid('Email sign-up would open here.')} testID="garden-email" />
-        <QuietButton label="Not now" style={s.fill} onPress={() => setSaid('Your plan would be waiting on Today. You can save it from Settings.')} testID="garden-later" />
+        <QuietButton label={known ? 'I’m new here' : 'Not now'} style={s.fill} onPress={known ? back : () => setSaid('Your plan would be waiting on Today. You can save it from Settings.')} testID="garden-later" />
       </View>
-      {said ? <QuietButton plain label="Start again" onPress={startOver} testID="garden-start-over" /> : null}
+      {said && !known ? <QuietButton plain label="Start again" onPress={startOver} testID="garden-start-over" /> : null}
     </View>
   );
 }

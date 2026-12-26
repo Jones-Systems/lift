@@ -7,7 +7,7 @@ import { JOINTS, type Joint, type RigAnchor } from '../../shared/figure/rig';
 import type { Answers, Move } from '../model';
 
 const SOURCE = 'Hand-authored by Form for this onboarding from each movement\'s coaching cues. Angles were worked out with two-link geometry '
-  + 'so feet, seat and hands meet the chair, counter or wall drawn with them, then checked against the rig\'s joint limits and floor contacts. '
+  + 'so feet, seat and hands meet the chair, counter, bench or wall drawn with them, then checked against the rig\'s joint limits and floor contacts. '
   + 'No motion capture, video or third-party animation data.';
 const FEET: PlantedContact[] = ['nearToe', 'nearHeel', 'farToe', 'farHeel'];
 const TOES: PlantedContact[] = ['nearToe', 'farToe'];
@@ -59,6 +59,14 @@ export const gardenClipFiles = {
     ['low', 250, 400, 'in', [52.5, 0, -8, 41.7, 137.8, -45, 41.7, 137.8, -45, 0, 0, 0, 0, 0, 0]],
     ['press', 0, 400, 'linear', [47, 0, -8, 47.2, 107.6, -25.8, 47.2, 107.6, -25.8, 0, 0, 0, 0, 0, 0]],
     ['near', 0, 450, 'out', [41, 0, -8, 61.3, 65.8, -4.1, 61.3, 65.8, -4.1, 0, 0, 0, 0, 0, 0]],
+  ]),
+  'bench-push-up': clip('bench-push-up', 'push', 'Bench push-up', 'nearToe', [22,226], TOES, [
+    ['top', 350, 450, 'in', [51.5, 0, -8, 70.8, 23.4, 39.4, 70.8, 23.4, 39.4, 0, 0, 0, 0, 0, 0]],
+    ['going', 0, 450, 'linear', [54.5, 0, -8, 53.9, 61.4, 21.2, 53.9, 61.4, 21.2, 0, 0, 0, 0, 0, 0]],
+    ['lower', 0, 450, 'out', [58.5, 0, -8, 41.1, 91.1, 8.2, 41.1, 91.1, 8.2, 0, 0, 0, 0, 0, 0]],
+    ['low', 250, 400, 'in', [63, 0, -8, 29.8, 117.4, -2.2, 29.8, 117.4, -2.2, 0, 0, 0, 0, 0, 0]],
+    ['press', 0, 400, 'linear', [58.5, 0, -8, 41.1, 91.1, 8.2, 41.1, 91.1, 8.2, 0, 0, 0, 0, 0, 0]],
+    ['near', 0, 450, 'out', [54, 0, -8, 55.9, 56.8, 23.3, 55.9, 56.8, 23.3, 0, 0, 0, 0, 0, 0]],
   ]),
   'press': clip('press', 'press', 'Standing press', 'nearAnkle', [118,220], FEET, [
     ['shoulders', 450, 500, 'in', [0, 0, 0, 48, 136, 0, 42, 138, 0, 8.1, 12.7, 4.6, 2.5, 11.6, 9.1]],
@@ -126,8 +134,11 @@ function own(id: OwnClip): CompiledClip {
 }
 
 /** What is drawn with the figure, always lined up with where its hands, feet or seat really are. */
-export type Prop = 'none' | 'chair' | 'counter' | 'wall' | 'worktop' | 'post';
-export type Held = 'none' | 'chest' | 'both' | 'side' | 'band';
+export type Prop = 'none' | 'chair' | 'counter' | 'low-bench' | 'wall' | 'worktop' | 'post' | 'park-seat' | 'park-bench' | 'tree' | 'fence';
+/** Outdoors the same support is something you would really find there, at the same height. */
+const OUTSIDE: Partial<Record<Prop, Prop>> = { chair: 'park-seat', 'low-bench': 'park-bench', wall: 'tree', worktop: 'fence' };
+/** `both`: one weight in each hand. `shared`: a single weight in both hands. */
+export type Held = 'none' | 'chest' | 'both' | 'shared' | 'side' | 'band';
 export type Tool = 'dumbbell' | 'kettlebell';
 
 export type GardenFigure = Readonly<{
@@ -135,6 +146,8 @@ export type GardenFigure = Readonly<{
   prop: Prop;
   held: Held;
   tool: Tool;
+  /** Drawn on grass rather than on a floor. */
+  outside: boolean;
   /** Steps on the spot: the figure is moved so its lower foot stays on the ground. */
   steps: boolean;
   /** Key poses that show the start and the finish, for people who prefer no motion. */
@@ -142,19 +155,25 @@ export type GardenFigure = Readonly<{
   finish: number;
 }>;
 
+/** Dumbbells come in pairs; someone with only a kettlebell has one. */
+export const toolFor = (answers: Answers): Tool => (answers.place === 'gym' || answers.kit.includes('dumbbells') ? 'dumbbell' : 'kettlebell');
+
 export function figureFor(move: Move, answers: Answers): GardenFigure {
   const load = move.sets[0]?.load ?? 'Bodyweight';
   const loaded = load !== 'Bodyweight';
-  const tool: Tool = answers.place === 'gym' || answers.kit.includes('dumbbells') ? 'dumbbell' : 'kettlebell';
-  const show = (id: CompiledClip, prop: Prop = 'none', held: Held = 'none', finish = 1, steps = false): GardenFigure => ({ clip: id, prop, held, tool, steps, start: 0, finish });
+  const tool = toolFor(answers);
+  const hands: Held = tool === 'dumbbell' ? 'both' : 'shared';
+  const outside = answers.place === 'outdoors';
+  const show = (id: CompiledClip, prop: Prop = 'none', held: Held = 'none', finish = 1, steps = false): GardenFigure => ({ clip: id, prop: (outside && OUTSIDE[prop]) || prop, held, tool, outside, steps, start: 0, finish });
   switch (move.figure) {
     case 'sit-to-stand': return loaded ? show(own('sit-to-stand-held'), 'chair', 'chest', 3) : show(own('sit-to-stand'), 'chair', 'none', 3);
     case 'squat': return loaded ? show(own('squat-held'), 'none', 'chest', 2) : show(exerciseClips.squat, 'none', 'none', 2);
-    case 'hinge': return loaded ? show(exerciseClips['romanian-deadlift'], 'none', 'both', 2) : show(own('hinge-hands'), 'none', 'none', 2);
+    case 'hinge': return loaded ? show(exerciseClips['romanian-deadlift'], 'none', hands, 2) : show(own('hinge-hands'), 'none', 'none', 2);
     case 'counter-push-up': return show(own('counter-push-up'), 'counter', 'none', 3);
+    case 'bench-push-up': return show(own('bench-push-up'), 'low-bench', 'none', 3);
     case 'push-up': return show(exerciseClips['push-up'], 'none', 'none', 3);
-    case 'press': return show(own('press'), 'none', 'both', 2);
-    case 'row': return show(own('row'), 'none', 'both', 1);
+    case 'press': return show(own('press'), 'none', hands, 2);
+    case 'row': return show(own('row'), 'none', hands, 1);
     case 'band-row': return show(own('band-row'), 'post', 'band', 1);
     case 'squeeze': return show(own('squeeze'), 'none', 'none', 1);
     case 'calf-raise': return show(own(move.eased ? 'calf-raise-both' : 'calf-raise'), 'wall', 'none', 2);

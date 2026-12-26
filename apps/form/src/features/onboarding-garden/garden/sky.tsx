@@ -1,7 +1,7 @@
-// Sky: a dawn and a day laid over each other, a big low sun, and a few paper clouds that hardly move.
+// Sky: a dawn and a day laid over each other, low light that spreads from behind the hills, and thin bands of haze.
 import { memo, useEffect } from 'react';
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { palettes } from '../tokens';
 import { area, box, point } from './parts';
 import { scene, tones } from './scenetokens';
@@ -27,38 +27,49 @@ export const Sky = memo(function Sky({ width, height, light, night, clear }: { w
   </>;
 });
 
-const R = 58;
+const R = 230;
 /**
- * Low and large behind the hills at first light, higher by day, and always inside the free window: the top of the disc
- * never reaches the words above it.
+ * The sun is light rather than an object: a wide warm glow low behind the hills, with a small pale disc in the haze. It
+ * climbs and whitens through the questions, and the disc stays inside the free window, below the words.
  */
 export const Sun = memo(function Sun({ width, light, night, ground, win, middle, clear }: { width: number; light: SharedValue<number>; night: SharedValue<number>; ground: SharedValue<number>; win: SharedValue<number>; middle: SharedValue<number>; clear: boolean }) {
-  const p = palettes[clear ? 'clear' : 'standard'], reach = clear ? R + 6 : R * 2.5;
   const climb = useAnimatedStyle(() => {
-    const l = Math.min(1, Math.max(0, light.value)) * (1 - 0.85 * night.value), r = Math.min(R, Math.max(30, win.value * 0.235)) * (1.04 - 0.2 * l), m = middle.value;
-    const top = ground.value - win.value + scene.sunGap + r, low = Math.max(top, ground.value - win.value * 0.46), y = low + (top - low) * l;
-    return { transform: [{ translateX: width * (0.72 + 0.1 * l) * (1 - m) + width * 0.5 * m }, { translateY: y }, { scale: r / R }] };
+    const l = Math.min(1, Math.max(0, light.value)) * (1 - 0.8 * night.value), m = middle.value, k = Math.min(1.12, Math.max(0.72, win.value / scene.fullWindow));
+    return { transform: [{ translateX: width * ((0.7 + 0.08 * l) * (1 - m) + 0.52 * m) }, { translateY: ground.value - win.value * ((0.42 + 0.3 * l) * (1 - m) + 0.6 * m) }, { scale: k }] };
   }, [width, light, night, ground, win, middle]);
-  return <Animated.View style={[point(0, 0), climb]}><Svg style={box(-reach, -reach)} width={reach * 2} height={reach * 2} viewBox={`${-reach} ${-reach} ${reach * 2} ${reach * 2}`}>
-    {clear ? null : <><Circle r={R * 2.4} fill={p.sunHalo} opacity={0.3} /><Circle r={R * 1.88} fill={p.sunHalo} opacity={0.5} /><Circle r={R * 1.4} fill={p.sunHalo} /></>}
-    <Circle r={R} fill={p.sun} />
-  </Svg></Animated.View>;
+  const warm = useAnimatedStyle(() => ({ opacity: 1 - 0.55 * Math.min(1, Math.max(0, light.value)) * (1 - night.value) }), [light, night]);
+  const small = clear ? 21 : 19;
+  return <Animated.View style={[point(0, 0), climb]}>
+    <Animated.View style={[point(0, 0), warm]}><Svg style={box(-R, -R * 0.8)} width={R * 2} height={R * 1.6} viewBox={`${-R} ${-R} ${R * 2} ${R * 2}`} preserveAspectRatio="none">
+      <Defs><RadialGradient id={clear ? 'glow-warm-clear' : 'glow-warm'} cx="0" cy="0" r={R} fx="0" fy="0" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={tones.glowWarm} stopOpacity={clear ? 0.7 : 0.95} /><Stop offset="0.34" stopColor={tones.glowWarm} stopOpacity={clear ? 0.35 : 0.52} /><Stop offset="0.68" stopColor={tones.glowWarm} stopOpacity={0.14} /><Stop offset="1" stopColor={tones.glowWarm} stopOpacity={0} /></RadialGradient></Defs>
+      <Circle r={R} fill={`url(#${clear ? 'glow-warm-clear' : 'glow-warm'})`} />
+    </Svg></Animated.View>
+    <Svg style={box(-R * 0.5, -R * 0.5)} width={R} height={R} viewBox={`${-R / 2} ${-R / 2} ${R} ${R}`}>
+      <Defs>
+        <RadialGradient id="glow-core" cx="0" cy="0" r={R / 2} fx="0" fy="0" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={tones.disc} stopOpacity={0.95} /><Stop offset="0.2" stopColor={tones.glow} stopOpacity={0.78} /><Stop offset="0.55" stopColor={tones.glow} stopOpacity={0.26} /><Stop offset="1" stopColor={tones.glow} stopOpacity={0} /></RadialGradient>
+        <RadialGradient id={clear ? 'disc-clear' : 'disc'} cx="0" cy="0" r={small} fx="0" fy="0" gradientUnits="userSpaceOnUse"><Stop offset={clear ? '0.8' : '0.35'} stopColor={clear ? tones.discClear : tones.disc} stopOpacity={1} /><Stop offset="1" stopColor={clear ? tones.discClear : tones.disc} stopOpacity={0} /></RadialGradient>
+      </Defs>
+      {clear ? null : <Circle r={R / 2} fill="url(#glow-core)" />}<Circle r={small} fill={`url(#${clear ? 'disc-clear' : 'disc'})`} />
+    </Svg>
+  </Animated.View>;
 });
 
-const shapes = [
-  { w: 132, h: 46, back: 'M10 44C-4 44 -2 26 14 26C16 8 42 2 54 14C66 4 88 8 92 22C112 18 126 32 120 44Z', front: 'M20 46C8 46 10 32 24 32C28 20 46 18 56 27C68 18 84 22 88 32C102 30 110 38 106 46Z' },
-  { w: 92, h: 34, back: 'M6 32C-4 32 0 18 12 19C16 6 36 4 44 14C56 8 70 14 70 22C84 22 88 32 80 32Z', front: 'M18 34C10 34 12 24 22 25C28 16 42 18 46 25C56 20 66 26 66 34Z' },
-] as const;
-export const Clouds = memo(function Clouds({ width, ground, win, still }: { width: number; ground: SharedValue<number>; win: SharedValue<number>; still: boolean }) {
+/** Thin bands of haze: share across, share of the window up, length, thickness, direction of drift, strength. */
+const veils = [[0.16, 0.7, 330, 13, 1, 0.8], [0.72, 0.84, 260, 9, -1, 0.7], [0.4, 0.96, 210, 6, 1, 0.55]] as const;
+export const Veils = memo(function Veils({ width, ground, win, still }: { width: number; ground: SharedValue<number>; win: SharedValue<number>; still: boolean }) {
   const drift = useSharedValue(0);
   useEffect(() => {
     if (still) { drift.value = 0; return; }
-    drift.value = withRepeat(withTiming(1, { duration: scene.cloudTime, easing: Easing.inOut(Easing.sin), reduceMotion: ReduceMotion.Never }), -1, true, undefined, ReduceMotion.Never);
+    drift.value = withRepeat(withTiming(1, { duration: scene.veilTime, easing: Easing.inOut(Easing.sin), reduceMotion: ReduceMotion.Never }), -1, true, undefined, ReduceMotion.Never);
   }, [still, drift]);
-  return <>{([[0.02, 0.84, 0, 1], [0.6, 0.985, 1, 1]] as const).map(([x, up, k, way], i) => <Cloud key={i} x={x * width} up={up} shape={k} way={way} drift={drift} ground={ground} win={win} />)}</>;
+  return <>{veils.map(([x, up, long, thick, way, strength], i) => <Veil key={i} x={x * width} up={up} long={(long * width) / 390} thick={thick} way={way} strength={strength} drift={drift} ground={ground} win={win} />)}</>;
 });
-const Cloud = memo(function Cloud({ x, up, shape, way, drift, ground, win }: { x: number; up: number; shape: 0 | 1; way: number; drift: SharedValue<number>; ground: SharedValue<number>; win: SharedValue<number> }) {
-  const { w, h, back, front } = shapes[shape];
-  const move = useAnimatedStyle(() => ({ transform: [{ translateX: x + way * drift.value * scene.cloudDrift }, { translateY: ground.value - win.value * up }] }), [x, way, up, drift, ground, win]);
-  return <Animated.View style={[point(0, 0), move]}><Svg style={box(0, 0)} width={w} height={h} viewBox={`0 0 ${w} ${h}`}><Path d={back} fill={tones.cloudShade} opacity={0.7} /><Path d={front} fill={palettes.standard.cloud} opacity={0.95} /></Svg></Animated.View>;
+const Veil = memo(function Veil({ x, up, long, thick, way, strength, drift, ground, win }: { x: number; up: number; long: number; thick: number; way: number; strength: number; drift: SharedValue<number>; ground: SharedValue<number>; win: SharedValue<number> }) {
+  const move = useAnimatedStyle(() => ({ transform: [{ translateX: x + way * drift.value * scene.veilDrift }, { translateY: ground.value - win.value * up }] }), [x, way, up, drift, ground, win]);
+  return <Animated.View style={[point(0, 0), move]}><Mist long={long} thick={thick} color={tones.veil} strength={strength} name="veil" /></Animated.View>;
 });
+/** A soft lens of mist that fades out on every side, centred on the origin. */
+export const Mist = ({ long, thick, color, strength, name }: { long: number; thick: number; color: string; strength: number; name: string }) => <Svg style={box(-long / 2, -thick)} width={long} height={thick * 2} viewBox="-50 -50 100 100" preserveAspectRatio="none">
+  <Defs><RadialGradient id={name} cx="0" cy="0" r="50" fx="0" fy="0" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={color} stopOpacity={1} /><Stop offset="0.45" stopColor={color} stopOpacity={0.62} /><Stop offset="1" stopColor={color} stopOpacity={0} /></RadialGradient></Defs>
+  <Ellipse rx={50} ry={50} fill={`url(#${name})`} opacity={strength} />
+</Svg>;

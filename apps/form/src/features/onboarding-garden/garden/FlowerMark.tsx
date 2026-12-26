@@ -1,51 +1,53 @@
 // Small still marks for answers, plan slips and labels: a flower head with a hint of stem, and the garden's other parts.
-import Svg, { Circle, G, Path } from 'react-native-svg';
+import Svg, { Defs, G, Path, RadialGradient, Stop } from 'react-native-svg';
 import { palettes, type FlowerKind, type GardenPalette } from '../tokens';
 import { CloverArt, LeafArt, MoundArt, RootArt, SproutArt } from './foliage';
-import { blob, petal, place, ring, str } from './geom';
-import { HeadArt } from './heads';
+import { blob, dots, petal, place, ring, str } from './geom';
+import { HeadArt, type Aim } from './heads';
 import { ButterflyArt, CanArt, BenchArt, RobinArt, StonesArt, TieArt, VineArt } from './things';
 import { CottageArt, GlasshouseArt, TreesArt } from './places';
-import { tones } from './scenetokens';
+import { petals, tones } from './scenetokens';
 
 const look = (clear?: boolean) => palettes[clear ? 'clear' : 'standard'];
 /** Where each open head sits in a 100 by 100 mark: x, y of the stem tip and scale. */
 const seat: Readonly<Record<FlowerKind, readonly [number, number, number]>> = {
-  sunflower: [50, 49, 0.78], bellflower: [50, 82, 0.76], poppy: [50, 68, 0.84], dahlia: [50, 53, 0.76], tulip: [50, 76, 0.94],
+  sunflower: [50, 48, 0.8], bellflower: [50, 84, 0.78], poppy: [50, 70, 0.8], dahlia: [50, 55, 0.78], tulip: [50, 80, 0.98],
 };
+const straight: Aim = { flip: 1, toward: -20, seen: 0.96 };
 
 export function FlowerMark({ kind, size, open = 1, clear }: { kind: FlowerKind; size: number; open?: number; clear?: boolean }) {
-  const palette = look(clear), [x, y, k] = seat[kind];
+  const palette = look(clear), [x, y, k] = seat[kind], shut = open < 0.3, grown = shut ? 1.35 : open < 0.6 ? 1.12 : 1;
   return <Svg width={size} height={size} viewBox="0 0 100 100" accessible={false} focusable={false}>
-    <Path d={`M50 100L${x} ${y}`} stroke={palette.stem} strokeWidth={6.5} strokeLinecap="round" />
-    <G transform={`translate(${x} ${y}) scale(${k})`}><HeadArt kind={kind} open={open} palette={palette} fine={!clear && size >= 44} /></G>
+    <Path d={`M${x - 1} 100C${x + 2} ${(100 + y) / 2} ${x} ${y + 6} ${x} ${y}`} stroke={clear ? palette.stem : tones.stem} strokeWidth={size < 44 ? 5 : 3.8} strokeLinecap="round" fill="none" />
+    <G transform={`translate(${x} ${y}) scale(${k * grown})`}><HeadArt kind={kind} open={open} palette={palette} fine={!clear} aim={straight} /></G>
   </Svg>;
 }
 
 export type Part = 'leaf' | 'roots' | 'stones' | 'can' | 'vine' | 'bench' | 'butterfly' | 'home' | 'glasshouse' | 'trees' | 'cane' | 'rain'
   | 'robin' | 'fireflies' | 'sun' | 'seed' | 'sprout' | 'clover';
 
-const rays = str(...ring(petal(17, 11, 0.4, 0.3, 0.6), 10, { r0: 27 }));
+const rays = str(...ring(petal(13, 4.6, 0.4, 0.2, 0.7), 14, { r0: 29 })), glints = dots([[36, 40], [63, 30], [58, 62], [30, 67], [74, 50]]);
 function drawPart(part: Part, palette: GardenPalette, fine: boolean) {
+  const green = fine ? tones.stem : palette.stem, leaf = (at: string) => <G transform={at}><LeafArt kind="sunflower" palette={palette} fine={fine} /></G>;
   switch (part) {
-    case 'leaf': return <G transform="translate(12 78) rotate(-38) scale(0.92)"><LeafArt kind="sunflower" palette={palette} fine={fine} /></G>;
-    case 'roots': return <><Path d="M6 34C28 24 72 24 94 34L94 42L6 42Z" fill={palette.grass} /><G transform="translate(50 42) scale(1.45 2.2)">{([0, 1] as const).map(set => <RootArt key={set} set={set} palette={{ ...palette, root: tones.seedCoat }} weight={1.1} />)}</G><Path d="M50 36L50 8" stroke={palette.stem} strokeWidth={6} strokeLinecap="round" /><G transform="translate(50 20) scale(0.34) rotate(-28)"><LeafArt kind="sunflower" palette={palette} fine={false} /></G></>;
-    case 'stones': return <G transform="translate(50 82) scale(1.7)"><StonesArt /></G>;
-    case 'can': return <G transform="translate(46 86) scale(1.45)"><CanArt fine={fine} /></G>;
-    case 'vine': return <G transform="translate(50 96) scale(0.92)"><VineArt palette={palette} fine={fine} /></G>;
-    case 'bench': return <G transform="translate(50 84) scale(1.02)"><BenchArt fine={fine} /></G>;
-    case 'butterfly': return <G transform="translate(50 54) scale(2.5)"><ButterflyArt sort={0} /></G>;
-    case 'home': return <G transform="translate(50 92) scale(0.86)"><CottageArt palette={palette} fine={fine} /></G>;
-    case 'glasshouse': return <G transform="translate(50 90) scale(0.8)"><GlasshouseArt palette={palette} fine={fine} /></G>;
-    case 'trees': return <G transform="translate(50 94) scale(0.8)"><TreesArt fine={fine} /></G>;
-    case 'cane': return <><Path d="M34 98C40 68 34 40 40 14" stroke={palette.leaf} strokeWidth={7} strokeLinecap="round" fill="none" /><Path d="M66 98L62 6" stroke={tones.caneDeep} strokeWidth={9} strokeLinecap="round" /><Path d="M66 98L62 6" stroke={tones.cane} strokeWidth={5.4} strokeLinecap="round" /><G transform="translate(52 50) scale(2.2)"><TieArt half={6.4} /></G></>;
-    case 'rain': return <><Path d="M22 48C10 48 8 32 21 30C22 14 44 10 51 22C60 14 76 20 75 32C90 32 91 48 78 48Z" fill={tones.rain} opacity={0.5} /><Path d="M26 48C16 48 14 36 25 34C28 22 46 20 52 30C61 24 72 28 72 36C84 37 84 48 76 48Z" fill={tones.dew} />{([[28, 62], [50, 58], [72, 62], [39, 80], [61, 80]] as const).map(([x, y], i) => <Path key={i} d={str(place(petal(17, 11, 0.4, 0.05, 0.7), { x, y: y + 9 }))} fill={tones.rain} />)}</>;
-    case 'robin': return <G transform="translate(48 82) scale(1.9)"><RobinArt /></G>;
-    case 'fireflies': return <><Path d={str(blob(50, 50, 42, 42))} fill={tones.dusk} />{([[34, 40, 9], [62, 32, 6.5], [56, 64, 10], [30, 66, 5.5], [73, 53, 5]] as const).map(([x, y, r], i) => <G key={i}><Circle cx={x} cy={y} r={r * 1.7} fill={tones.glowHalo} opacity={0.35} /><Circle cx={x} cy={y} r={r * 0.8} fill={tones.glow} /></G>)}</>;
-    case 'sun': return <><G transform="translate(50 50)"><Path d={rays} fill={palette.flower.sunflower[1]} /></G><Circle cx={50} cy={50} r={24} fill={palette.sun} /></>;
-    case 'seed': return <><Path d={str(place(petal(74, 50, 0.4, 0.05, 0.5), { x: 34, y: 86, rot: 24 }))} fill={tones.seedCoat} /><Path d={str(place(petal(56, 15, 0.45, 0.05, 0.4), { x: 36, y: 78, rot: 20 }))} fill={tones.seedLight} /></>;
-    case 'sprout': return <><G transform="translate(50 88) scale(1.35)"><MoundArt palette={palette} /></G><G transform="translate(50 79) scale(1.72)"><SproutArt palette={palette} /></G></>;
-    case 'clover': return <G transform="translate(50 82) scale(1.68)"><CloverArt seed={2} palette={palette} fine={fine} /></G>;
+    case 'leaf': return leaf('translate(12 74) rotate(-38) scale(0.92)');
+    case 'roots': return <><Path d="M6 36C28 30 72 30 94 36L94 42L6 42Z" fill={fine ? tones.meadow : palette.grass} /><G transform="translate(50 42) scale(1.45 2.2)">{([0, 1] as const).map(set => <RootArt key={set} set={set} palette={{ ...palette, root: tones.seedCoat }} weight={0.95} />)}</G><Path d="M50 38C49 26 51 18 50 10" stroke={green} strokeWidth={4} strokeLinecap="round" fill="none" />{leaf('translate(50 26) rotate(-34) scale(0.34)')}{leaf('translate(50 32) scale(-1 1) rotate(-30) scale(0.3)')}</>;
+    case 'stones': return <G transform="translate(50 74) scale(1.86)"><StonesArt /></G>;
+    case 'can': return <G transform="translate(45 80) scale(1.36)"><CanArt fine={fine} /></G>;
+    case 'vine': return <G transform="translate(50 97) scale(0.95)"><VineArt palette={palette} fine={fine} /></G>;
+    case 'bench': return <G transform="translate(50 82) scale(1.06)"><BenchArt fine={fine} /></G>;
+    case 'butterfly': return <G transform="translate(46 80) scale(3.6)"><ButterflyArt sort={0} /></G>;
+    case 'home': return <G transform="translate(47 88) scale(0.88)"><CottageArt fine={fine} /></G>;
+    case 'glasshouse': return <G transform="translate(50 84) scale(0.84)"><GlasshouseArt fine={fine} /></G>;
+    case 'trees': return <G transform="translate(50 92) scale(0.94)"><TreesArt fine={fine} /></G>;
+    case 'cane': return <><Path d="M36 98C41 68 35 40 41 12" stroke={green} strokeWidth={5} strokeLinecap="round" fill="none" />{leaf('translate(38 74) scale(-1 1) rotate(-34) scale(0.3)')}{leaf('translate(40 30) scale(-1 1) rotate(-30) scale(0.26)')}<Path d="M65 98L61 6" stroke={tones.caneDeep} strokeWidth={6.6} strokeLinecap="round" /><Path d="M64.4 98L60.4 7" stroke={tones.cane} strokeWidth={4} strokeLinecap="round" /><G transform="translate(51 52) scale(2.1)"><TieArt half={5.4} /></G></>;
+    case 'rain': return <>{([[26, 40, 1], [50, 30, 1.16], [74, 42, 1], [38, 74, 0.86], [63, 76, 0.9]] as const).map(([x, y, k], i) => <G key={i} transform={`translate(${x} ${y}) scale(${k})`}><Path d={str(place(petal(27, 14, 0.36, 0, 0.8), { y: 13 }))} fill={i % 2 ? tones.rain : tones.dewShade} /><Path d="M-3.4 6C-3.6 2 -2.6 -1 -1 -4" stroke={tones.dew} strokeWidth={1.8} strokeLinecap="round" fill="none" /></G>)}</>;
+    case 'robin': return <G transform="translate(46 80) scale(2.2)"><RobinArt /></G>;
+    case 'fireflies': return <><Path d={str(blob(50, 50, 42, 42))} fill={tones.dusk} /><Path d="M10 62C24 52 40 60 56 56C70 52 82 58 90.4 62A42 42 0 0 1 9.6 62Z" fill={tones.muscariDeep} opacity={0.7} /><Path d={glints} stroke={tones.fireflyHalo} strokeWidth={12} strokeLinecap="round" opacity={0.36} /><Path d={glints} stroke={tones.firefly} strokeWidth={5} strokeLinecap="round" /></>;
+    case 'sun': return <><Defs><RadialGradient id="mark-sun" cx="44" cy="42" r="28" fx="44" fy="42" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={tones.glow} /><Stop offset="1" stopColor={petals.sunflower.mid} /></RadialGradient></Defs><G transform="translate(50 50)"><Path d={rays} fill={petals.sunflower.low} /></G><Path d={str(blob(50, 50, 23, 23))} fill="url(#mark-sun)" /></>;
+    case 'seed': return <><Path d={str(place(petal(74, 46, 0.4, 0.03, 0.5), { x: 34, y: 86, rot: 24 }))} fill={tones.seedCoat} /><Path d={str(place(petal(60, 15, 0.42, 0.03, 0.4), { x: 34, y: 79, rot: 18 }))} fill={tones.seedSheen} /><Path d="M45 76C52 60 58 44 61 28" stroke={tones.soilLit} strokeWidth={1.6} strokeLinecap="round" fill="none" opacity={0.8} /></>;
+    case 'sprout': return <><G transform="translate(50 88) scale(1.35)"><MoundArt palette={palette} fine={fine} /></G><G transform="translate(50 82) scale(1.7)"><SproutArt palette={palette} fine={fine} /></G></>;
+    case 'clover': return <G transform="translate(50 76) scale(1.78)"><CloverArt seed={6} palette={palette} fine={fine} /></G>;
   }
 }
 

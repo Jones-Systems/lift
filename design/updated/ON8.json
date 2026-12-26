@@ -3,31 +3,76 @@
   "new": true,
   "title": "Onboarding: A garden that grows",
   "state": "draft",
-  "summary": "The whole phone is one garden, and every answer plants something in it that stands for a real part of your first plan.",
+  "summary": "The whole phone is one garden, drawn like a botanical print. Every answer adds something to it that stands for a real part of the first plan.",
   "changes": [
-    "The picture fills the screen: questions sit in the sky, and answers are seeds in the earth that you tap to plant.",
-    "Goals choose the flowers, training days choose where they stand, and each leaf is one movement in a session.",
-    "Areas to go easy on add canes for support, and new or worsening pain rests the movements that load them.",
+    "The picture fills the screen, with each question in the sky and its answers in the ground below.",
+    "Goals choose the flowers and which movements come first, days choose where they stand, and each leaf is one movement.",
+    "Sore areas change the movements, new or worsening pain puts them on hold, and a skipped pain check counts as not sure.",
     "An easier-to-see look is offered first and stays one tap away on every screen.",
-    "The plan shows your garden with a clear reason, a look ahead week by week, and every movement opened on demand.",
-    "The first workout is named and listed first; you can try one easy set, and each rep opens a petal."
+    "The plan gives its reason, a look at the next four weeks, and every movement with its sets and swaps.",
+    "The first workout is named and listed before anything starts, and one easy set without weights opens the first flower."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web (output folder: apps/form/dist)",
   "screens": [
-    { "title": "Welcome", "path": "?gallery=1&page=onboarding-garden&chrome=0&state=welcome" },
-    { "title": "Choose the look", "path": "?gallery=1&page=onboarding-garden&chrome=0&state=look" },
-    { "title": "What you want to grow", "path": "?gallery=1&page=onboarding-garden&chrome=0&state=goals" },
-    { "title": "Experience", "path": "?gallery=1&page=onboarding-garden&chrome=0&state=experience" },
-    { "title": "Days and minutes", "path": "?gallery=1&page=onboarding-garden&chrome=0&state=week" },
-    { "title": "Place and equipment", "path": "?gallery=1&page=onboarding-garden&chrome=0&state=place" },
-    { "title": "Anything to go easy on", "path": "?gallery=1&page=onboarding-garden&chrome=0&state=care" },
-    { "title": "Is it new or getting worse?", "path": "?gallery=1&page=onboarding-garden&chrome=0&state=care-check" },
-    { "title": "Get it checked first", "path": "?gallery=1&page=onboarding-garden&chrome=0&state=care-pause" },
-    { "title": "A little about you", "path": "?gallery=1&page=onboarding-garden&chrome=0&state=body" },
-    { "title": "Your garden and plan", "path": "?gallery=1&page=onboarding-garden&chrome=0&state=plan" },
-    { "title": "Your first workout", "path": "?gallery=1&page=onboarding-garden&chrome=0&state=first-workout" },
-    { "title": "One easy set", "path": "?gallery=1&page=onboarding-garden&chrome=0&state=first-set" },
-    { "title": "Keep your garden", "path": "?gallery=1&page=onboarding-garden&chrome=0&state=save" },
-    { "title": "Your plan, easier to see", "path": "?gallery=1&page=onboarding-garden&chrome=0&state=plan-clear" }
+    {
+      "title": "Welcome",
+      "path": "?gallery=1&page=onboarding-garden&chrome=0&state=welcome"
+    },
+    {
+      "title": "Choose the look",
+      "path": "?gallery=1&page=onboarding-garden&chrome=0&state=look"
+    },
+    {
+      "title": "What matters most to you",
+      "path": "?gallery=1&page=onboarding-garden&chrome=0&state=goals"
+    },
+    {
+      "title": "Experience",
+      "path": "?gallery=1&page=onboarding-garden&chrome=0&state=experience"
+    },
+    {
+      "title": "Days and minutes",
+      "path": "?gallery=1&page=onboarding-garden&chrome=0&state=week"
+    },
+    {
+      "title": "Place and equipment",
+      "path": "?gallery=1&page=onboarding-garden&chrome=0&state=place"
+    },
+    {
+      "title": "Anything to go easy on",
+      "path": "?gallery=1&page=onboarding-garden&chrome=0&state=care"
+    },
+    {
+      "title": "Is it new, severe or getting worse?",
+      "path": "?gallery=1&page=onboarding-garden&chrome=0&state=care-check"
+    },
+    {
+      "title": "Get it checked first",
+      "path": "?gallery=1&page=onboarding-garden&chrome=0&state=care-pause"
+    },
+    {
+      "title": "A little about you",
+      "path": "?gallery=1&page=onboarding-garden&chrome=0&state=body"
+    },
+    {
+      "title": "Your plan",
+      "path": "?gallery=1&page=onboarding-garden&chrome=0&state=plan"
+    },
+    {
+      "title": "Your first workout",
+      "path": "?gallery=1&page=onboarding-garden&chrome=0&state=first-workout"
+    },
+    {
+      "title": "One easy set",
+      "path": "?gallery=1&page=onboarding-garden&chrome=0&state=first-set"
+    },
+    {
+      "title": "Save your plan",
+      "path": "?gallery=1&page=onboarding-garden&chrome=0&state=save"
+    },
+    {
+      "title": "Your plan, easier to see",
+      "path": "?gallery=1&page=onboarding-garden&chrome=0&state=plan-clear"
+    }
   ]
 }
