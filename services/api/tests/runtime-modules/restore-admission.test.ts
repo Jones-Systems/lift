@@ -143,9 +143,9 @@ test('full real-derived Community admission holds unknown-owner, excluded-pair, 
   const db=new Database(d.path,{fileMustExist:true});
   try{
    db.pragma('foreign_keys=ON');
-   if(kind==='unknown-owner')db.prepare('INSERT INTO community_blocks VALUES(?,?,?,1,1,?)').run(randomUUID(),'unmapped-owner',b.actor.accountId,new Date().toISOString());
+   if(kind==='unknown-owner')db.prepare('INSERT INTO community_blocks(id,owner_account_id,subject_account_id,revision,active,created_at) VALUES(?,?,?,1,1,?)').run(randomUUID(),'unmapped-owner',b.actor.accountId,new Date().toISOString());
    if(kind==='excluded-pair')db.prepare('UPDATE community_match_runs SET snapshot=? WHERE id=?').run(JSON.stringify({intent:'accountability',language:'en',candidates:[],exclusionsKnown:true,exclusionGeneration:1,excludedPairs:[['unmapped-owner',a.actor.accountId]]}),populated.run);
-   if(kind==='subjects')for(let i=0;i<1001;i++)db.prepare('INSERT INTO community_blocks VALUES(?,?,?,1,1,?)').run(randomUUID(),`unmapped-${i}`,b.actor.accountId,new Date().toISOString());
+   if(kind==='subjects')for(let i=0;i<1001;i++)db.prepare('INSERT INTO community_blocks(id,owner_account_id,subject_account_id,revision,active,created_at) VALUES(?,?,?,1,1,?)').run(randomUUID(),`unmapped-${i}`,b.actor.accountId,new Date().toISOString());
    if(kind==='runs'||kind==='snapshot-bytes') {const row=db.prepare('SELECT * FROM community_match_runs WHERE id=?').get(populated.run) as Record<string,unknown>;
     for(let i=0;i<(kind==='runs'?201:6);i++)db.prepare('INSERT INTO community_match_runs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(randomUUID(),row.policy_version,row.zone,`synthetic-${i}`,row.intent,row.language,row.policy,row.input_digest,kind==='runs'?row.snapshot:JSON.stringify({payload:'x'.repeat(400000)}),row.state,randomUUID(),row.created_at,null);
    }

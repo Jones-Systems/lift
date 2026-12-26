@@ -215,6 +215,7 @@ const communityUse: Row[] = [
   { route: 'POST /v1/community/groups/:groupId/posts/:postId/hide', path: group('/posts/:postId/hide'), body: () => ({ expectedRevision: 1 }), owner: 200, last: true },
   { route: 'POST /v1/community/groups/:groupId/motions', path: matched('/motions'), body: () => ({ kind: 'growth', places: 1, expectedRevision: 1 }), owner: 201, member: 201, save: (w, v) => { w.motionId = v.id; w.motion = v; } },
   { route: 'GET /v1/community/groups/:groupId/motions', path: matched('/motions'), owner: 200, member: 200 },
+  { route: 'GET /v1/community/groups/:groupId/removal-targets', path: matched('/removal-targets'), owner: 200, member: 200 },
   { route: 'POST /v1/community/groups/:groupId/motions/:motionId/ballot', path: matched('/motions/:motionId/ballot'), body: () => ({ choice: 'yes', expectedRevision: 0 }), owner: 200, member: 200 },
   { route: 'POST /v1/community/groups/:groupId/motions/:motionId/finalize', path: matched('/motions/:motionId/finalize'), body: () => ({}), owner: 409, member: 409 },
   { route: 'GET /v1/community/groups/:groupId/me/friend-reservations', path: matched('/me/friend-reservations'), owner: 200, member: 200 },
@@ -554,7 +555,7 @@ test('nobody else reaches one account through any route, not even in the same gr
   db.prepare("INSERT INTO community_motions VALUES(?,?,1,?,1,'friend',NULL,NULL,1,1,3,3,'passed',?,?,NULL)").run(passed, w.matchedId, crowd.owner.accountId, at(-10), at(1));
   db.prepare("INSERT INTO community_seat_reservations VALUES(?,?,?,1,?,1,1,0,'available',?,NULL,NULL)").run(w.reservationId, passed, w.matchedId, crowd.owner.accountId, at(1));
   db.prepare("INSERT INTO community_safety_notices VALUES(?,?,?,?,'rule',1,'active',?,?,?,'synthetic-binding')").run(w.noticeId, crowd.owner.accountId, w.groupId, own, w.now, at(1), at(1));
-  db.prepare('INSERT INTO community_blocks VALUES(?,?,?,1,1,?)').run(w.blockId, crowd.owner.accountId, crowd.ended.accountId, w.now);
+  db.prepare('INSERT INTO community_blocks(id,owner_account_id,subject_account_id,revision,active,created_at) VALUES(?,?,?,1,1,?)').run(w.blockId, crowd.owner.accountId, crowd.ended.accountId, w.now);
 
   await owner(rows.filter(row => !row.last && !community.includes(row)));
   assert.deepEqual(await shown(f, rows, crowd.stranger), empty, 'the owner changes nothing for a stranger');

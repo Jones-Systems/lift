@@ -121,18 +121,25 @@ function readEligibility(db: Sqlite, accountId: string): AdultEligibility {
   return { policy: 'self_reported_adult_v1', status, profileRevision: row?.revision ?? null };
 }
 
+// Community resolves the subject from membership. An unknown age is never proof of a live account.
+function activeSubject(db: Sqlite, subjectAccountId: string): boolean {
+  if (!hasLifecycleSchema(db)) return false;
+  suppressionAuthority(db);
+  const subject = prepareCached(db, 'SELECT f.auth_user_id FROM form_accounts f JOIN "user" u ON u.id=f.auth_user_id WHERE f.id=?')
+    .get(subjectAccountId) as { auth_user_id: string } | undefined;
+  if (!subject) return false;
+  try { assertAccountActive(db, subjectAccountId); assertPrincipalActive(db, subject.auth_user_id); }
+  catch (error) { if (error instanceof DomainError && error.code === 'account_disabled') return false; throw error; }
+  return true;
+}
+export function subjectAccountActive(db: Sqlite, actor: AccountContext, subjectAccountId: string): boolean {
+  if (!db.inTransaction) throw new DomainError(503, 'subject_authorization_transaction_required');
+  return withActiveWrite(db, actor, () => activeSubject(db, subjectAccountId));
+}
 // Internal module callback: Community must resolve and authorize the subject before invoking it.
 export function subjectEligibility(db: Sqlite, actor: AccountContext, subjectAccountId: string): AdultEligibility {
   if (!db.inTransaction) throw new DomainError(503, 'subject_authorization_transaction_required');
-  return withActiveWrite(db, actor, () => {
-    const unknown: AdultEligibility = { policy: 'self_reported_adult_v1', status: 'unknown', profileRevision: null };
-    if (!hasLifecycleSchema(db)) return unknown;
-    suppressionAuthority(db);
-    const subject = prepareCached(db, 'SELECT f.auth_user_id FROM form_accounts f JOIN "user" u ON u.id=f.auth_user_id WHERE f.id=?')
-      .get(subjectAccountId) as { auth_user_id: string } | undefined;
-    if (!subject) return unknown;
-    try { assertAccountActive(db, subjectAccountId); assertPrincipalActive(db, subject.auth_user_id); }
-    catch (error) { if (error instanceof DomainError && error.code === 'account_disabled') return unknown; throw error; }
-    return readEligibility(db, subjectAccountId);
-  });
+  return withActiveWrite(db, actor, (): AdultEligibility => activeSubject(db, subjectAccountId)
+    ? readEligibility(db, subjectAccountId)
+    : { policy: 'self_reported_adult_v1', status: 'unknown', profileRevision: null });
 }

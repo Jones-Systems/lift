@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { migrations, openStorage, hash, type Sqlite } from '../../src/storage.js';
+import { migrations, openStorage, hash, schemaAfter, schemaOf, type Sqlite } from '../../src/storage.js';
 import { composeAccountMigrations } from '../../src/lifecycle/composition.js';
 import { activityMigration } from '../../src/activity/migration.js';
 import { communityMigration } from '../../src/community/migration.js';
@@ -11,6 +11,7 @@ import { communityExtensionMigration } from '../../src/community/extension-migra
 import { featureBoardMigrationVersion, featureBoardMigrationSql } from '../../src/community/board/migration.js';
 import { featureBoardCorrectionMigrationSql } from '../../src/community/board/correction-migration.js';
 import { selectAccountModuleMigrations } from '../../src/integration/account-modules/migrations.js';
+import { install } from './account-modules/fixture.js';
 
 import { lifecycleMigration } from '../../src/lifecycle/migration.js';
 import { mascotPreferencesMigration } from '../../src/lifecycle/preferences-migration.js';
@@ -139,4 +140,86 @@ test('selected storage upgrades19 to exact20 once and rejects reopening with an 
     assert.deepEqual(reopened.migrationBackups, []); assert.deepEqual(db.prepare('SELECT * FROM form_migrations ORDER BY version').all(), history);
     assert.deepEqual(db.pragma('foreign_key_check'), []); assert.equal(db.pragma('integrity_check', { simple: true }), 'ok');
   } finally { process.off('SIGINT', interrupt); process.off('SIGTERM', terminate); cleanup(); }
+});
+
+test('block history prevents a legacy server from opening retained content after unblock', async t => {
+  const parent = resolve('.scratch'); mkdirSync(parent, { recursive: true });
+  const root = mkdtempSync(join(parent, 'community-downgrade-'));
+  const path = join(root, 'synthetic.sqlite');
+  const selected = composeAccountMigrations(activityMigration, communityMigration, additions);
+  let db: Sqlite | undefined;
+  t.after(() => { if (db?.open) db.close(); rmSync(root, { recursive: true, force: true }); });
+  db = (await openStorage(path, selected)).db;
+  db.prepare("INSERT INTO community_blocks VALUES('pair','a','b',2,0,?,?)")
+    .run('2026-10-01T00:00:00.000Z', '2026-10-02T00:00:00.000Z');
+  db.close();
+  db = (await openStorage(path, selected)).db;
+  // The legacy startup guard requires every SQL1–16 object and column, but accepts extra columns.
+  const installed = new Map(schemaOf(db).map(part => [part.name, part.columns]));
+  const missing = schemaAfter(selected).filter(({ name, columns }) =>
+    !installed.has(name) || columns.some(column => !installed.get(name)!.includes(column)));
+  assert.deepEqual(missing.map(part => part.name), ['community_blocks_subject']);
+  assert.equal(db.pragma('user_version', { simple: true }), 1);
+  assert.equal(db.prepare('SELECT unblocked_at FROM community_blocks').pluck().get(), '2026-10-02T00:00:00.000Z');
+  db.pragma('user_version = 2'); db.close();
+  await assert.rejects(openStorage(path, selected), /community_blocks is missing or changed/);
+});
+
+test('the earlier column-only build acquires the downgrade barrier once and retains its cutoff', async t => {
+  const parent = resolve('.scratch'); mkdirSync(parent, { recursive: true });
+  const root = mkdtempSync(join(parent, 'community-block-upgrade-'));
+  const path = join(root, 'synthetic.sqlite');
+  const selected = composeAccountMigrations(activityMigration, communityMigration, additions);
+  let db: Sqlite = new Database(path);
+  t.after(() => { if (db.open) db.close(); rmSync(root, { recursive: true, force: true }); });
+  install(db, selected);
+  db.exec('ALTER TABLE community_blocks ADD COLUMN unblocked_at TEXT');
+  const cutoff = '2026-10-03T00:00:00.000Z';
+  db.prepare("INSERT INTO community_blocks VALUES('pair','a','b',2,0,?,?)").run('2026-10-01T00:00:00.000Z', cutoff);
+  db.close();
+  const upgrade = await openStorage(path, selected); db = upgrade.db;
+  assert.equal(upgrade.migrationBackups.length, 1);
+  assert.equal(db.pragma('user_version', { simple: true }), 1);
+  db.close();
+  const next = await openStorage(path, selected); db = next.db;
+  assert.deepEqual(next.migrationBackups, []);
+  assert.equal(db.prepare('SELECT unblocked_at FROM community_blocks').pluck().get(), cutoff);
+  db.exec('CREATE INDEX community_blocks_subject ON community_blocks(subject_account_id,active)');
+  db.close();
+  await assert.rejects(openStorage(path, selected), /community_blocks is missing or changed/);
+});
+
+test('existing Community storage gains a nullable unblock time once without rewriting SQL12, block revisions or history', async t => {
+  const parent = resolve('.scratch'); mkdirSync(parent, { recursive: true });
+  const root = mkdtempSync(join(parent, 'community-blocks-'));
+  const path = join(root, 'synthetic.sqlite');
+  const selected = composeAccountMigrations(activityMigration, communityMigration, additions);
+  let db: Sqlite = new Database(path);
+  t.after(() => { if (db.open) db.close(); rmSync(root, { recursive: true, force: true }); });
+  db.exec('CREATE TABLE form_migrations(version INTEGER PRIMARY KEY, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)');
+  for (const migration of selected) {
+    db.exec(migration.sql);
+    db.prepare('INSERT INTO form_migrations VALUES(?,?,?)').run(migration.version, hash(migration.sql), '2026-10-01T00:00:00.000Z');
+  }
+  const history = db.prepare('SELECT * FROM form_migrations ORDER BY version').all();
+  const at = '2026-10-02T00:00:00.000Z';
+  db.prepare("INSERT INTO community_blocks VALUES('old','a','b',2,0,?),('current','b','a',1,1,?)").run(at, at);
+  db.close();
+  const upgraded = await openStorage(path, selected); db = upgraded.db;
+  assert.equal(upgraded.migrationBackups.length, 1);
+  const backup = new Database(upgraded.migrationBackups[0]!, { readonly: true });
+  try {
+    assert.deepEqual(backup.prepare('SELECT * FROM form_migrations ORDER BY version').all(), history);
+    assert.equal(backup.prepare("SELECT count(*) FROM pragma_table_info('community_blocks') WHERE name='unblocked_at'").pluck().get(), 0);
+    assert.equal(backup.prepare('SELECT count(*) FROM community_blocks').pluck().get(), 2);
+  } finally { backup.close(); }
+  assert.deepEqual(db.prepare('SELECT * FROM form_migrations ORDER BY version').all(), history);
+  assert.deepEqual(db.prepare('SELECT id,revision,active,unblocked_at FROM community_blocks ORDER BY id').all(),
+    [{ id: 'current', revision: 1, active: 1, unblocked_at: null }, { id: 'old', revision: 2, active: 0, unblocked_at: null }]);
+  db.prepare("UPDATE community_blocks SET unblocked_at=? WHERE id='old'").run(at); db.close();
+  const reopened = await openStorage(path, selected); db = reopened.db;
+  assert.deepEqual(reopened.migrationBackups, []);
+  assert.equal(db.prepare("SELECT unblocked_at FROM community_blocks WHERE id='old'").pluck().get(), at);
+  db.exec('ALTER TABLE community_blocks ADD COLUMN unexpected TEXT'); db.close();
+  await assert.rejects(openStorage(path, selected), /community_blocks is missing or changed/);
 });

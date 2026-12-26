@@ -474,7 +474,7 @@ export class ActivityService {
     }, id);
   }
   // Internal projection is account-scoped; Community obtains it only through its trusted context factory.
-  projection(accountId: string, from: string, to: string) {
+  projection(accountId: string, from: string, to: string, replaySince?: string | null) {
     dateRange(from, to);
     const calendar = this.requireCalendar(accountId), asOf = this.now(), today = localDate(asOf, calendar.timeZone);
     const schedules = this.scheduleRevisions(accountId);
@@ -482,7 +482,13 @@ export class ActivityService {
       .map(row => parseRow<PlanDaySnapshot>(row));
     const dayMap = new Map(storedDays.map(x => [x.localDate, x]));
     const starts = [...schedules.map(x => x.effectiveFrom), ...storedDays.map(x => x.localDate)].filter(x => x <= today).sort();
-    const coverageStart = starts[0] ?? null;
+    let coverageStart: string | null = starts[0] ?? null;
+    if (coverageStart && replaySince) {
+      // Restart both the streak and its protected-miss allowance on the first complete local day.
+      const date = localDate(replaySince, calendar.timeZone);
+      const first = dayBoundaries(date, calendar.timeZone).dayStartAt === replaySince ? date : addCalendarDays(date, 1);
+      if (first > coverageStart) coverageStart = first > today ? null : first;
+    }
     const queryFrom = [from, coverageStart ?? from].sort()[0]!;
     const entries = (this.deps.db.prepare("SELECT data FROM activity_entries WHERE account_id=? AND status='recorded' AND local_date>=? AND local_date<=?")
       .all(accountId, queryFrom, today) as Row[]).map(x => parseRow<ActivityEntry>(x));

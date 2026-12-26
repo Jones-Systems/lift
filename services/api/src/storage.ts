@@ -9,6 +9,8 @@ import { DomainError, errorBody } from './errors.js';
 import { assertBackupFolder, assertDatabasePath } from './runtime-path.js';
 import { SettingError, StartupError } from './startup-settings.js';
 import { inPrivateFolder, publish } from './runtime-modules/files.js';
+import { communityExtensionMigration } from './community/extension-migration.js';
+import { communityBlockBarrierSql, communityBlockColumnSql, communityBlockHistorySql } from './community/block-history.js';
 import { phoneMigrationSql } from './phone/migration.js';
 import { applePurchaseMigrationSql } from './purchases/migration.js';
 
@@ -192,28 +194,46 @@ export function schemaOf(db: Sqlite): readonly SchemaPart[] {
   return (db.prepare('SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL').all() as { type: string; name: string; sql: string }[])
     .map(({ type, name, sql }) => ({ name, sql: sql.replace(/\s+/g, ' '), columns: type === 'table' ? columns.all(name) as string[] : [] }));
 }
+type BlockSchema = 'absent' | 'original' | 'unversioned' | 'upgraded';
 /** What a new database holds after these migrations. */
-export function schemaAfter(applied: readonly Migration[]): readonly SchemaPart[] {
-  const key = applied.map(migration => migrationHash(migration)).join(), known = schemasAfter.get(key);
+export function schemaAfter(applied: readonly Migration[], blocks: BlockSchema = 'original'): readonly SchemaPart[] {
+  const key = applied.map(migration => migrationHash(migration)).join() + ':' + blocks, known = schemasAfter.get(key);
   if (known) return known;
   const db = new Database(':memory:');
   try {
     for (const { sql } of applied) db.exec(sql);
+    if (blocks === 'unversioned') db.exec(communityBlockColumnSql);
+    if (blocks === 'upgraded') db.exec(communityBlockHistorySql);
     const schema = schemaOf(db); schemasAfter.set(key, schema); return schema;
   } finally { db.close(); }
 }
 const schemasAfter = new Map<string, readonly SchemaPart[]>();
+// The earlier column-only build must acquire the barrier without losing existing cutoffs.
+export function communityBlockSchema(db: Sqlite, applied: readonly Migration[]): BlockSchema {
+  if (!applied.some(m => m.version === communityExtensionMigration.version && m.sql === communityExtensionMigration.sql)) return 'absent';
+  const version = db.pragma('user_version', { simple: true });
+  const actual = new Map((db.prepare(`SELECT name,sql FROM sqlite_master
+    WHERE name IN ('community_blocks','community_blocks_subject','community_blocks_subject_history')`).all() as { name: string; sql: string }[])
+    .map(row => [row.name, row.sql.replace(/\s+/g, ' ')]));
+  const matches = (state: BlockSchema) => actual.size === 2 && schemaAfter([communityExtensionMigration], state)
+    .filter(part => part.name === 'community_blocks' || part.name.startsWith('community_blocks_subject'))
+    .every(part => actual.get(part.name) === part.sql);
+  if (version === 1 && matches('upgraded')) return 'upgraded';
+  if (version === 0 && matches('original')) return 'original';
+  if (version === 0 && matches('unversioned')) return 'unversioned';
+  throw new StartupError('This database is not complete: community_blocks is missing or changed. Restore a backup.');
+}
 /** The server would start without some of these and then fail while somebody uses it. */
-function assertNothingMissing(db: Sqlite, applied: readonly Migration[]): void {
+function assertNothingMissing(db: Sqlite, applied: readonly Migration[], blocks: BlockSchema): void {
   if (!applied.length) return;
   const actual = new Map(schemaOf(db).map(part => [part.name, part.columns]));
-  for (const { name, columns } of schemaAfter(applied)) {
+  for (const { name, columns } of schemaAfter(applied, blocks)) {
     const present = actual.get(name), column = present && columns.find(each => !present.includes(each));
     if (!present || column) throw new StartupError(`This database is not complete: ${name} ${present ? `has no ${column}` : 'is missing'}. Restore a backup.`);
   }
 }
 /** What was applied to this database, which must be exactly what this server knows. Nothing it made may be missing. */
-async function appliedMigrations(db: Sqlite, selected: readonly Migration[]): Promise<{ version: number; checksum: string }[]> {
+async function appliedMigrations(db: Sqlite, selected: readonly Migration[]) {
   const existing = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='form_migrations'").get();
   if (!existing && holdsTables(db)) throw new StartupError('This is not a Form database.');
   const applied = existing ? db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all() as { version: number; checksum: string }[] : [];
@@ -230,8 +250,10 @@ async function appliedMigrations(db: Sqlite, selected: readonly Migration[]): Pr
     }
     throw new StartupError('Unknown or modified migration history');
   }
-  assertNothingMissing(db, selected.filter(x => applied.some(y => y.version === x.version)));
-  return applied;
+  const history = selected.filter(x => applied.some(y => y.version === x.version));
+  const blocks = communityBlockSchema(db, history);
+  assertNothingMissing(db, history, blocks);
+  return { applied, blocks };
 }
 const holdsTables = (db: Sqlite) => !!prepareCached(db, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1").get();
 export async function migrate(db: Sqlite, dbPath: string, selected: readonly Migration[] = migrations,
@@ -282,7 +304,7 @@ export async function migrate(db: Sqlite, dbPath: string, selected: readonly Mig
   if (sourceReportedLoad) sourceValidation!.assertSourceReportedLoadSelection(historicalSelection);
   else if (!sourceManualRetention && selected.some((entry, index) => entry.version !== index + 1))
     throw new Error('Migration sequence must be contiguous');
-  const applied = await appliedMigrations(db, selected);
+  const { applied, blocks } = await appliedMigrations(db, selected);
   if (sourceSubscriptionStatus) statusValidation.assertSourceSubscriptionStatusHistory(applied);
   else if (sourceActionReauthentication) actionValidation.assertSourceActionReauthenticationHistory(applied);
   else if (providerValidation) providerValidation.assertSourceProviderRevocationHistory(applied);
@@ -328,6 +350,24 @@ export async function migrate(db: Sqlite, dbPath: string, selected: readonly Mig
     }).immediate();
     hasTables = true;
   }
+  const currentBlocks = pending.length ? communityBlockSchema(db, selected) : blocks;
+  // Source-only evidence cohorts (24–27) seal the complete schema and do not mount Community.
+  // Changing sqlite_master on reopen would invalidate existing lifecycle and subscription evidence.
+  if (!sourceLifecycleEvidence && (currentBlocks === 'original' || currentBlocks === 'unversioned')) {
+    // A numbered upgrade already saved a verified pre-upgrade copy on this open.
+    if (!backups.length) {
+      assertBackupFolder(dbPath);
+      const path = join(dirname(dbPath), 'backups', `before-community-block-history-${randomUUID()}.sqlite`);
+      await backupAndVerify(db, path); backups.push(path);
+    }
+    db.transaction(() => {
+      const state = communityBlockSchema(db, selected);
+      if (state === 'original') db.exec(communityBlockHistorySql);
+      if (state === 'unversioned') db.exec(communityBlockBarrierSql);
+      if (communityBlockSchema(db, selected) !== 'upgraded') throw new StartupError('Community block history upgrade failed.');
+      integrity(db);
+    }).immediate();
+  }
   const finalHistory = prepareCached(db, 'SELECT version,checksum FROM form_migrations ORDER BY version').all() as { version: number; checksum: string }[];
   if (evidenceValidation) {
     if (providerValidation) {
@@ -363,7 +403,8 @@ export function openToRead(path: string): Sqlite {
 export async function checkDatabase(dbPath: string, selected: readonly Migration[], also: (db: Sqlite) => void): Promise<void> {
   const db = openToRead(dbPath);
   try {
-    if ((await appliedMigrations(db, selected)).length < selected.length) assertBackupFolder(dbPath);
+    const { applied, blocks } = await appliedMigrations(db, selected);
+    if (applied.length < selected.length || blocks === 'original' || blocks === 'unversioned') assertBackupFolder(dbPath);
     integrity(db); also(db);
   } finally { db.close(); }
 }
