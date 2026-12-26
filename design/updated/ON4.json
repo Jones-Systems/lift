@@ -1,0 +1,32 @@
+{
+  "code": "ON4",
+  "new": true,
+  "title": "Onboarding: Move first, ask later",
+  "state": "draft",
+  "summary": "A friendly one-minute movement comes first, and the bright stripe it makes becomes your answers and then your plan.",
+  "changes": [
+    "The first screen asks for one minute, shows the movement, and offers an easier seated choice and a clear skip.",
+    "A guided minute follows, with a pause, an easier option and a kind way to stop at any point.",
+    "Seven short questions come after the win, and each answer reshapes the coloured stripe behind the screen.",
+    "Sensitive questions can be skipped, say why they are asked, and only change the parts of the plan they name.",
+    "The first plan gives its reasons, and the first workout never starts without a clear yes."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    { "title": "Hello: got one minute?", "path": "?gallery=1&page=onboarding-on4&chrome=0" },
+    { "title": "Your guided minute", "path": "?gallery=1&page=onboarding-on4&chrome=0&state=minute" },
+    { "title": "You did it", "path": "?gallery=1&page=onboarding-on4&chrome=0&state=done" },
+    { "title": "What you want", "path": "?gallery=1&page=onboarding-on4&chrome=0&state=want" },
+    { "title": "Experience", "path": "?gallery=1&page=onboarding-on4&chrome=0&state=before" },
+    { "title": "Your week", "path": "?gallery=1&page=onboarding-on4&chrome=0&state=week" },
+    { "title": "Place and equipment", "path": "?gallery=1&page=onboarding-on4&chrome=0&state=kit" },
+    { "title": "Anything to be gentle with", "path": "?gallery=1&page=onboarding-on4&chrome=0&state=care" },
+    { "title": "A quick safety check", "path": "?gallery=1&page=onboarding-on4&chrome=0&state=care-check" },
+    { "title": "Get it checked first", "path": "?gallery=1&page=onboarding-on4&chrome=0&state=care-pause" },
+    { "title": "Age and weight, if you like", "path": "?gallery=1&page=onboarding-on4&chrome=0&state=body" },
+    { "title": "Lively or easier to see", "path": "?gallery=1&page=onboarding-on4&chrome=0&state=look" },
+    { "title": "Your first plan", "path": "?gallery=1&page=onboarding-on4&chrome=0&state=plan" },
+    { "title": "Keep it", "path": "?gallery=1&page=onboarding-on4&chrome=0&state=save" },
+    { "title": "Into the first workout", "path": "?gallery=1&page=onboarding-on4&chrome=0&state=first" }
+  ]
+}

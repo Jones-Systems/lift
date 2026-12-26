@@ -3,6 +3,7 @@
 // of showing a blank screen. Development surface only: never reachable in a release native build.
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
+import { OnboardingOn4 } from '../features/onboarding-on4/OnboardingOn4';
 import { OnboardingV4 } from '../features/onboarding-v4/OnboardingV4';
 import { WorkoutControlsGallery } from '../features/shared/controls/WorkoutControlsGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
@@ -20,10 +21,16 @@ export type GalleryPage = Readonly<{
   Component: ComponentType<GalleryPageProps>;
   /** True when the page restyles for the review bar's Direction control. */
   skinnable?: boolean;
+  /** True when `&chrome=0` shows this page alone, without the review bar. */
+  bare?: boolean;
 }>;
 
 function OnboardingV4Page({ state }: GalleryPageProps) {
   return <OnboardingV4 initialBeat={state} />;
+}
+
+function OnboardingOn4Page({ state }: GalleryPageProps) {
+  return <OnboardingOn4 initialStep={state} />;
 }
 
 export const galleryPages: readonly GalleryPage[] = [
@@ -44,6 +51,13 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Onboarding V4',
     description: 'Twelve beats for ages 30–75: live week builder, movement stage, adapted first workout, a practice set, account last.',
     Component: OnboardingV4Page,
+  },
+  {
+    id: 'onboarding-on4',
+    title: 'Onboarding ON4 · Move first, ask later',
+    description: 'One guided minute with an easier choice comes first; seven short questions reshape the stripe it made into a first plan.',
+    Component: OnboardingOn4Page,
+    bare: true,
   },
   {
     id: 'workout-controls',

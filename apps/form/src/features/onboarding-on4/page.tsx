@@ -1,0 +1,109 @@
+// The frame every ON4 screen shares: a slim header, a picture area where the stripe lives, the content and one
+// clear button. The stripe itself is drawn once, behind everything, by the flow.
+import type { ReactNode } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import Reanimated, { useAnimatedScrollHandler, type SharedValue } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon } from '../shared/icons';
+import { QUESTIONS, questionNumber, STEP_NAMES, type Answers, type Step } from './model';
+import { edge, size, sp, state, white } from './tokens';
+import { Button, Tap, Txt, useUi, type Ui } from './ui';
+import { goalColors } from './bandShapes';
+import { stripe } from './tokens';
+
+export type ScreenProps = {
+  step: Step; answers: Answers; set: (patch: Partial<Answers>) => void; next: (patch?: Partial<Answers>) => void; back: () => void; go: (step: Step) => void;
+  /** How far the person has moved, 0–1. The stripe follows it. */
+  drive: SharedValue<number>;
+  /** Repetitions finished, so the stripe can gain bands. */
+  setReps: (reps: number) => void;
+  scrollY: SharedValue<number>;
+  restart: () => void;
+};
+
+/** Height of the picture area. Shorter on small phones and with large words, so the question stays in view. */
+export function heroHeight(step: Step, ui: Ui): number {
+  const base: Partial<Record<Step, number>> = { want: 150, before: 210, week: 230, kit: 180, care: 250, 'care-check': 150, 'care-pause': 150, body: 230, look: 120, plan: 230, save: 220 };
+  const h = base[step] ?? 0;
+  return Math.round(h * (ui.large ? 0.72 : 1) * (ui.short ? 0.66 : 1));
+}
+export const FULL_BLEED: readonly Step[] = ['hello', 'minute', 'done', 'first'];
+
+export function Header({ step, answers, onBack, onLook, back = true }: { step: Step; answers: Answers; onBack: () => void; onLook: () => void; back?: boolean }) {
+  const ui = useUi();
+  const n = questionNumber(step);
+  return (
+    <View style={s.header}>
+      {back ? <Tap label="Back" onPress={onBack} testID="on4-back" style={s.round}><Icon name="arrow-left" color={ui.ink} /></Tap> : <View style={s.round} />}
+      <View style={s.middle} accessible={n > 0} accessibilityRole={n > 0 ? 'progressbar' : undefined}
+        accessibilityLabel={n > 0 ? `Question ${n} of ${QUESTIONS.length}, ${STEP_NAMES[step]}` : undefined} accessibilityValue={n > 0 ? { min: 0, max: QUESTIONS.length, now: n } : undefined}>
+        {n > 0 ? <Beads n={n} answers={answers} /> : null}
+      </View>
+      <Tap role="switch" on={ui.easier} label="Easier to see" hint="Larger words and stronger edges" onPress={onLook} testID="on4-easier"
+        style={[s.easier, { backgroundColor: ui.easier ? ui.ink : state.veil }]}>
+        <Txt role="strong" tone={ui.easier ? 'white' : 'ink'}>{ui.large && !ui.easier ? 'Aa' : 'Aa+'}</Txt>
+      </Tap>
+    </View>
+  );
+}
+
+/** Progress as beads threaded on a short piece of the person's own stripe. */
+function Beads({ n, answers }: { n: number; answers: Answers }) {
+  const ui = useUi();
+  const colors = goalColors(answers);
+  return (
+    <View style={s.beads}>
+      {QUESTIONS.map((q, i) => (
+        <View key={q} style={[s.bead, i + 1 === n && s.beadNow, { backgroundColor: i + 1 === n ? ui.ink : i + 1 < n ? stripe[colors[i % colors.length]] : white, borderColor: ui.ink }]} />
+      ))}
+      <Txt role="meta" style={s.count}>{`${n} of ${QUESTIONS.length}`}</Txt>
+    </View>
+  );
+}
+
+export function Page({ hero, heroH, children, footer, scrollY, testID }: { hero?: ReactNode; heroH: number; children: ReactNode; footer?: ReactNode; scrollY: SharedValue<number>; testID?: string }) {
+  const ui = useUi();
+  const insets = useSafeAreaInsets();
+  const onScroll = useAnimatedScrollHandler((e) => { scrollY.value = e.contentOffset.y; });
+  // With very large words on a short phone the button joins the page, so the question keeps the screen.
+  const inline = ui.large && ui.short;
+  const foot = footer ? <View style={[s.footer, { paddingBottom: insets.bottom + sp.s16 }, inline && s.footerInline]}>{footer}</View> : null;
+  return (
+    <View style={s.fill} testID={testID}>
+      <Reanimated.ScrollView onScroll={onScroll} scrollEventThrottle={16} style={s.fill} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <View style={{ height: heroH }}>{hero}</View>
+        <View style={s.content}>{children}</View>
+        {inline ? foot : null}
+      </Reanimated.ScrollView>
+      {inline ? null : foot}
+    </View>
+  );
+}
+
+export function NextBar({ label = 'Next', note, onNext, skip, onSkip }: { label?: string; note?: string | null; onNext: () => void; skip?: string; onSkip?: () => void }) {
+  return (
+    <View style={s.next}>
+      {note ? <Txt role="meta" align="center" accessibilityLiveRegion="polite" testID="on4-note">{note}</Txt> : null}
+      {note ? null : <Button label={label} icon="arrow-right" onPress={onNext} testID="on4-next" />}
+      {skip && onSkip ? <Button kind="quiet" label={skip} onPress={onSkip} testID="on4-skip" /> : null}
+    </View>
+  );
+}
+export { ScrollView };
+
+const s = StyleSheet.create({
+  fill: { flex: 1 },
+  header: { minHeight: size.header, paddingHorizontal: sp.s12, flexDirection: 'row', alignItems: 'center', gap: sp.s8 },
+  round: { width: size.small, height: size.small, alignItems: 'center', justifyContent: 'center' },
+  middle: { flex: 1, alignItems: 'center' },
+  easier: { minWidth: size.small, height: size.small, borderRadius: size.small / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.s10 },
+  beads: { flexDirection: 'row', alignItems: 'center', gap: sp.s4 },
+  bead: { width: size.bead, height: size.bead, borderRadius: size.bead / 2, borderWidth: edge.thin },
+  beadNow: { width: size.bead * 2 },
+  count: { marginLeft: sp.s6 },
+  scroll: { flexGrow: 1 },
+  content: { paddingHorizontal: size.gutter, paddingBottom: sp.s20, gap: sp.s16, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },
+  footer: { paddingHorizontal: size.gutter, paddingTop: sp.s8, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },
+  footerInline: { paddingTop: sp.s4 },
+  next: { gap: sp.s4 },
+});
