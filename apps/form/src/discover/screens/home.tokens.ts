@@ -55,7 +55,7 @@ export const h = StyleSheet.create({
   areaCount: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
   /* history */
   past: { minHeight: 82, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  date: { width: 58, height: 60, alignItems: 'center', justifyContent: 'center' },
+  date: { width: 58, minHeight: 60, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
   pastArts: { flexDirection: 'row' }, pastArt: { width: 34, height: 34, marginLeft: -8 },
   snack: { borderRadius: 12, paddingHorizontal: 9, paddingVertical: 2 },
 });

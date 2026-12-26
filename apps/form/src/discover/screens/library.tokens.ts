@@ -73,9 +73,10 @@ export const l = StyleSheet.create({
   /* point to a muscle */
   point: { position: 'absolute', top: 0, right: 0, left: 0, bottom: 0, zIndex: 20 },
   pointHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingLeft: size.edge + 4, paddingRight: size.edge - 4, minHeight: 56 },
-  pointShape: { top: '9%', bottom: '3%', left: '20%', right: '20%' },
+  pointShape: { top: '16%', bottom: '5%', left: '9%', right: '9%' },
   pointName: { position: 'absolute', zIndex: 2 },
-  pointEnd: { paddingHorizontal: size.edge + 4, paddingTop: 4, gap: 6 },
+  /* Leaves the corner to the coach button. */
+  pointEnd: { paddingLeft: size.edge + 4, paddingRight: space.coach + 28, paddingTop: 4, gap: 6 },
   pointLine: { minHeight: 28, justifyContent: 'center' },
 });
 

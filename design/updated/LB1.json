@@ -5,10 +5,12 @@
   "state": "draft",
   "summary": "A bright cut-paper home for every movement and article, opened from a new More button.",
   "changes": [
-    "Every movement is shown by a moving person standing on a piece of coloured paper.",
-    "Three dots in the bottom bar open the library, learning center, history and settings.",
-    "Small filled question marks explain a word and lead to the matching article or movement.",
-    "The colours and lettering follow the family shared by Open Mat, Harbor, Dawn and Grove."
+    "Thirty-six movements are each shown by a moving person on coloured paper, with cues, muscles, equipment, and easier and harder steps.",
+    "Search, filters, favourites and a tap-the-body picture find a movement quickly, and any of them can go straight into a workout.",
+    "The learning center shows the website's own articles with drawn covers, larger text, ticking checklists and a place saved for later.",
+    "Three dots in the bottom bar open the library, learning center, favourites, history, settings and coach. Today, Workout and Progress stay in the bar.",
+    "Small filled question marks explain a word in a sentence or two and lead to the matching article or movement.",
+    "One checked script feeds the same articles to the website and the app."
   ],
   "build": "cd apps/form && npm ci && EXPO_NO_DOTENV=1 EXPO_NO_BUNDLE_SPLITTING=1 npm run web -- --max-workers 2 --output-dir dist/lb1 (output folder: apps/form/dist/lb1)",
   "screens": [
@@ -17,12 +19,32 @@
       "path": "?design=lb1&screen=library"
     },
     {
-      "title": "More menu",
-      "path": "?design=lb1&screen=more"
+      "title": "One movement",
+      "path": "?design=lb1&screen=movement&id=goblet-squat"
     },
     {
-      "title": "Settings",
-      "path": "?design=lb1&screen=settings"
+      "title": "Add a movement to a workout",
+      "path": "?design=lb1&screen=add&id=goblet-squat"
+    },
+    {
+      "title": "Favourites",
+      "path": "?design=lb1&screen=favourites"
+    },
+    {
+      "title": "Learning center",
+      "path": "?design=lb1&screen=learn"
+    },
+    {
+      "title": "An article",
+      "path": "?design=lb1&screen=article&id=a-movement-week-that-fits"
+    },
+    {
+      "title": "Why movement matters",
+      "path": "?design=lb1&screen=learn&id=quick"
+    },
+    {
+      "title": "More menu",
+      "path": "?design=lb1&screen=more"
     },
     {
       "title": "Today, with question marks",
@@ -49,8 +71,24 @@
       "path": "?design=lb1&screen=history"
     },
     {
+      "title": "Settings",
+      "path": "?design=lb1&screen=settings"
+    },
+    {
       "title": "Ask the coach",
       "path": "?design=lb1&screen=coach"
+    },
+    {
+      "title": "With Harbor's lettering",
+      "path": "?design=lb1&screen=library&skin=harbor"
+    },
+    {
+      "title": "Largest text",
+      "path": "?design=lb1&screen=today&text=2"
+    },
+    {
+      "title": "The calm version",
+      "path": "?design=lb1&screen=library&calm=1"
     }
   ]
 }

@@ -2,7 +2,7 @@ import { StyleSheet } from 'react-native';
 
 /** Numbers the page works out its first screen from. */
 export const size = {
-  edge: 18, top: 10,
+  edge: 18, top: 10, bar: 70, slide: 44,
   /** The person takes this much of the phone, a little less when they are on the floor. */
   stand: 0.46, low: 0.36, least: 226, most: 430, trim: 34,
   short: 720,
@@ -17,12 +17,14 @@ export const m = StyleSheet.create({
   scroll: { paddingBottom: size.foot + 24 },
   lost: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, paddingHorizontal: 30 },
   /* the person */
-  hero: { zIndex: 1 },
+  hero: { zIndex: 1 }, over: { zIndex: 8 },
   stage: { position: 'absolute', top: 0, right: 0, left: 0, transformOrigin: 'top left' },
   shape: { top: '13%', bottom: '3%', left: '14%', right: '14%' },
   shapeLow: { top: '20%', bottom: '8%', left: '6%', right: '6%' },
   pan: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, touchAction: 'pan-y' } as object,
-  bar: { position: 'absolute', left: size.edge - 6, right: size.edge - 6, flexDirection: 'row', justifyContent: 'space-between', zIndex: 4 },
+  bar: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: size.edge - 6, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 5, zIndex: 7 },
+  barPaper: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+  barShade: { top: 4, right: 0, bottom: -4, left: 0 },
   round: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   side: { position: 'absolute', right: size.edge - 6, zIndex: 4 },
   tools: { position: 'absolute', left: size.edge - 8, right: size.edge - 8, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 6, zIndex: 4 },
@@ -44,7 +46,6 @@ export const m = StyleSheet.create({
   about: { paddingHorizontal: size.edge + 2, paddingTop: 14, gap: 2 },
   level: { flexDirection: 'row', alignItems: 'center' },
   levelTag: { minHeight: 38, justifyContent: 'center', paddingHorizontal: 13, paddingVertical: 6 },
-  barStart: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 16, rowGap: 6, paddingTop: 6 },
   fact: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 28 },
   /* the two neighbours */
@@ -81,5 +82,5 @@ export const m = StyleSheet.create({
   read: { minHeight: 64, paddingHorizontal: 20, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
   /* the one big action */
   foot: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: size.edge, paddingTop: 18, zIndex: 6 },
-  footPaper: { position: 'absolute', left: -6, right: -6, top: 0, bottom: -10 },
+  footPaper: { left: -6, right: -6, top: 0, bottom: -10 },
 });

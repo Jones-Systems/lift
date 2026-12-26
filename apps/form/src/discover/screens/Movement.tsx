@@ -1,6 +1,5 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import { Animated, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ask } from '../ask/Ask';
 import type { MovementItem } from '../contract';
@@ -12,8 +11,9 @@ import { useNav } from '../nav';
 import { Button, Round, TextLink } from '../paper/controls';
 import { Cutout } from '../paper/Cutout';
 import { Icon } from '../paper/Icon';
-import { Pinned, Tap } from '../paper/motion';
+import { native, Pinned, Tap } from '../paper/motion';
 import { familyShape } from '../paper/shapes';
+import { Torn } from '../paper/Torn';
 import { useCalm, useSkin, useTextScale, Words } from '../theme';
 import { Heart } from './libraryHeart';
 import { isLow, levelName, needIcon, needs } from './libraryLayout';
@@ -68,6 +68,15 @@ function Page({ item }: { item: MovementItem }) {
 
   const short = box.h < size.short;
   const heroH = Math.round(Math.max(size.least, Math.min(size.most, box.h * (isLow(item) ? size.low : size.stand) - (short ? size.trim : 0))));
+  // Once the person has scrolled away, a strip of paper slides down behind the way back and carries the name.
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const [past, setPast] = useState(false);
+  const [barH, setBarH] = useState<number>(size.bar);
+  const edge = Math.max(1, heroH - barH - size.tuck);
+  const onScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+    useNativeDriver: native,
+    listener: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => setPast(nativeEvent.contentOffset.y > edge),
+  }), [scrollY, edge]);
   const go: Step = useCallback((next, from) => {
     const leave = (rect: Rect) => {
       leaveFrom({ id: next.id, from: rect, left: item.id });
@@ -87,7 +96,7 @@ function Page({ item }: { item: MovementItem }) {
   // Three pictures for three steps: ready, at the far end, and on the way back.
   const pictures = [0, stillPhase[item.id] ?? 0.5, 0.75];
   return <View ref={root} collapsable={false} style={[m.fill, { backgroundColor: skin.page }]} onLayout={({ nativeEvent: { layout } }) => { if (layout.width && (layout.width !== box.w || layout.height !== box.h)) { Object.assign(page, { w: layout.width, h: layout.height }); setBox({ ...page }); } }}>
-    {box.w > 0 && <ScrollView ref={scroller} showsVerticalScrollIndicator={false} contentContainerStyle={m.scroll}>
+    {box.w > 0 && <Animated.ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} contentContainerStyle={m.scroll}>
       <Hero item={item} w={box.w} h={heroH} top={top} arrive={arrive} playing={live && moving} setPlaying={setMoving} warm={warm} setWarm={setWarm} phase={phase} setPhase={setPhase} />
       <CueNote item={item} muscles={warm} />
       <View style={m.about}>
@@ -135,17 +144,18 @@ function Page({ item }: { item: MovementItem }) {
         </Tap></Pinned>)}</View>
         <TextLink label="See all movements" icon="library" onPress={() => nav.go({ screen: 'library' })} />
       </View>
-    </ScrollView>}
-    <View pointerEvents="box-none" style={[m.bar, { top }]}>
-      <View style={m.barStart}>
-        <Round label="Back" icon="back" color={skin.page} onPress={nav.back} />
-        {!large && level}
-      </View>
+    </Animated.ScrollView>}
+    <View pointerEvents={past ? 'auto' : 'box-none'} style={[m.bar, { paddingTop: top }]} onLayout={({ nativeEvent: { layout } }) => setBarH(layout.height)}>
+      <Animated.View pointerEvents="none" style={[m.barPaper, { transform: [{ translateY: scrollY.interpolate({ inputRange: [edge - size.slide, edge], outputRange: [-barH - size.slide, 0], extrapolate: 'clamp' }) }] }]}>
+        <Torn edge="hem" color={skin.shade} style={m.barShade} />
+        <Torn edge="hem" color={skin.page} style={m.fit} />
+      </Animated.View>
+      <Round label="Back" icon="back" color={past ? skin.quiet : skin.page} onPress={nav.back} />
+      {past ? <Words as="label" bold center style={m.fill}>{item.name}</Words> : <View pointerEvents="box-none" style={m.fill}>{!large && level}</View>}
       <Heart item={item} />
     </View>
     <View pointerEvents="box-none" style={[m.foot, { paddingBottom: Math.max(insets.bottom, 14) }]}>
-      <Svg pointerEvents="none" style={m.footPaper} width="100%" height="100%" viewBox="0 0 400 100" preserveAspectRatio="none">
-        <Path d="M0 9 C50 3 90 12 150 7 S250 3 300 9 S370 10 400 5 V100 H0Z" fill={skin.page} /></Svg>
+      <Torn edge="crest" color={skin.page} style={m.footPaper} />
       <Button label="Add to a workout" icon="plus" onPress={() => nav.open({ kind: 'add', id: item.id })} testID="add" />
     </View>
   </View>;

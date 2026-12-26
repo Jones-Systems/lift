@@ -18,10 +18,10 @@ import { useTurn } from './movementTurn';
 /** One person standing easily per muscle group. The paint is kept with the figure's id, so each group needs its own. */
 const standing = Object.fromEntries(groupNames.map(group => {
   let id = 'point-' + group;
-  // The id also picks who stands there. Keep it the same person whichever name is tapped.
+  // A green shirt, so warm paint shows. The id also picks who stands there. Keep it the same person whichever name is tapped.
   for (let n = 0; personFor(id) !== 2; n++) id = `point-${group}-${n}`;
   clips[id] = clips['calf-raise'];
-  const item: MovementItem = { ...movementById['calf-raise'], id, family: 'back', main: [...groups[group].muscles], also: [] };
+  const item: MovementItem = { ...movementById['calf-raise'], id, family: 'legs', main: [...groups[group].muscles], also: [] };
   return [group, item];
 })) as Record<Group, MovementItem>;
 
@@ -49,7 +49,7 @@ export function PointToMuscle({ start, see, close }: { start: Group | null; see(
       <Round label="Close" icon="close" color={skin.page} size={21} onPress={() => setOpen(false)} />
     </View>
     <View style={l.fill}>
-      <Cutout shape="drop" color={skin.papers.back.sheet} style={l.pointShape} />
+      <Cutout shape="pebble" color={skin.papers.back.sheet} style={l.pointShape} />
       <View {...handlers} style={l.cover}>
         <Mover hero item={standing[group ?? 'Shoulders']} playing={false} phase={0} turn={turn} warm={group ? warm : 0}
           label={group ? `A person with the ${group.toLowerCase()} lit up` : 'A person standing. Drag to turn them.'} />
@@ -62,7 +62,7 @@ export function PointToMuscle({ start, see, close }: { start: Group | null; see(
       </View>)}
     </View>
     <View style={l.pointEnd}>
-      <View style={l.pointLine}><Words center live>{group ? `${count === 1 ? 'One movement works' : `${count} movements work`} your ${group.toLowerCase()} most.` : 'Tap a name, or drag to turn.'}</Words></View>
+      <View style={l.pointLine}><Words live>{group ? `${count === 1 ? 'One movement works' : `${count} movements work`} your ${group.toLowerCase()} most.` : 'Tap a name, or drag to turn.'}</Words></View>
       <Button label={group ? count === 1 ? 'See it' : `See all ${count}` : 'Pick a muscle first'} disabled={!group} onPress={() => { if (group) { see(group); setOpen(false); } }} testID="muscle-see" />
     </View>
   </Animated.View>;

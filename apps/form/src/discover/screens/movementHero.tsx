@@ -41,6 +41,8 @@ export function Hero({ item, w, h, top, arrive, playing, setPlaying, warm, setWa
   const learnt = () => { if (!knowsTurning) { knowsTurning = true; setHint(false); } };
   const { turn, handlers, nudge } = useTurn(0, learnt);
   const grow = useRef(new Animated.Value(arrive && !calm ? 1 : 0)).current;
+  // While arriving, the person passes in front of everything on the page.
+  const [rising, setRising] = useState(false);
   const low = isLow(item);
   const sheet = useMemo(() => cutSheet(w, h), [w, h]);
   // 1 is the place it was tapped, 0 is home.
@@ -48,17 +50,20 @@ export function Hero({ item, w, h, top, arrive, playing, setPlaying, warm, setWa
     if (!arrive || calm) { grow.setValue(0); return; }
     grow.setValue(1);
     const settle = Animated.spring(grow, { toValue: 0, stiffness: 170, damping: 19, mass: 0.9, useNativeDriver: native, isInteraction: false });
-    settle.start();
+    setRising(true);
+    settle.start(({ finished }) => { if (finished) setRising(false); });
     return () => settle.stop();
   }, [arrive, calm, grow]);
+
   // Shown for a few seconds on the first movement someone opens, then never again.
   useEffect(() => { if (!hint) return; const wait = setTimeout(learnt, 7000); return () => { knowsTurning = true; clearTimeout(wait); }; }, [hint]);
   const from = arrive?.from ?? { x: 0, y: 0, w, h };
   // The feet stay clear of the note that overlaps the bottom edge.
   const small = from.w / w, tall = h - size.tuck / 2;
   const to = (value: number) => grow.interpolate({ inputRange: [0, 1], outputRange: [0, value] });
-  return <View style={[m.hero, { height: h }]}>
+  return <>
     <Svg pointerEvents="none" style={m.cover} width={w} height={h}><Path d={sheet} fill={paper.pale} /></Svg>
+    <View style={[m.hero, rising && m.over, { height: h }]}>
     <Animated.View style={[m.stage, { height: tall, transform: [{ translateX: to(from.x) }, { translateY: to(from.y + from.h - tall * small) },
       { scale: grow.interpolate({ inputRange: [0, 1], outputRange: [1, small] }) }] }]}>
       <Cutout shape={familyShape[item.family]} color={paper.sheet} beat={beat} flex={0.8} style={low ? m.shapeLow : m.shape} />
@@ -84,5 +89,5 @@ export function Hero({ item, w, h, top, arrive, playing, setPlaying, warm, setWa
       </View> : <ToolStrip label={playing ? 'Pause' : 'Play'} icon={playing ? 'pause' : 'play'} onPress={() => setPlaying(!playing)} testID="play" />}
       <ToolStrip label="Muscles" icon="body" on={warm} flip onPress={() => setWarm(!warm)} hint="Shows what is working" testID="muscles" />
     </View>
-  </View>;
+  </View></>;
 }
