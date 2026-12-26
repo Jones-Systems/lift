@@ -4,7 +4,7 @@ import { BELL, GROUND, describe, label, landscape, list, ridge, stand } from '..
 const number = value => Number(value.toFixed(2));
 
 // One hill: its own colour, light from the upper left and, on the large land, a fine line under the ridge as on a walking map.
-const light = '<defs><linearGradient id="guided-start-light" x1=".25" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".36"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#14262e" stop-opacity=".08"/></linearGradient><linearGradient id="guided-start-line" x1="0" y1="0" x2="0" y2="1"><stop offset=".1" stop-color="#fff" stop-opacity=".62"/><stop offset=".85" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>';
+const light = '<defs><linearGradient id="guided-start-light" x1=".25" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".36"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#14262e" stop-opacity=".08"/></linearGradient><linearGradient id="guided-start-line" x1=".05" y1=".5" x2=".95" y2=".6"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".3" stop-color="#fff" stop-opacity=".75"/><stop offset=".85" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>';
 const hills = (land, line = '') => land.hills.map((hill, i) => `<g class="guided-start-rise" style="--i:${i}"><g class="guided-start-hill" transform="${stand(hill)}"><path d="${BELL}"/><path fill="url(#guided-start-light)" d="${BELL}"/>${line}</g></g>`).join('');
 
 const contour = '<path class="guided-start-contour" stroke="url(#guided-start-line)" d="M-.585 0C-.413 0-.43-.87 0-.87S.413 0 .585 0"/>';
@@ -12,7 +12,7 @@ const contour = '<path class="guided-start-contour" stroke="url(#guided-start-li
 // Each choice shows its own session in small, at one shared scale, so the three can be compared at a glance.
 const small = session => {
   const land = landscape(session);
-  return `<span class="guided-mini" style="--end:${number(land.end)}"><svg viewBox="0 0 1000 264" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="guided-start-meadow" d="M0 230H1000V264H0z"/><g transform="translate(0 -110)">${hills(land)}</g></svg><b><i>${land.total}<small> min</small></i></b></span>`;
+  return `<span class="guided-mini" style="--end:${number(land.end)}"><svg viewBox="0 0 1000 264" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="guided-start-meadow" d="M-2000 230H1000V264H-2000z"/><g transform="translate(0 -110)">${hills(land)}</g></svg><b><i>${land.total}<small> min</small></i></b></span>`;
 };
 const choice = ({id, state, title, text}) => `<button type="button" class="guided-day guided-day-${id}" ${kit.preset(state)} aria-pressed="false">${small(kit.session(state))}<span class="guided-day-words"><strong>${title}</strong> <span>${text}</span></span><svg class="guided-start-tick" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 12.5 3.5 3.5 6.5-7.5"/></svg></button>`;
 
@@ -44,14 +44,14 @@ export function startSection({ session, days }) {
     <svg class="guided-start-hills" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true" focusable="false">${light}<path class="guided-start-meadow" d="M-10 400V340H1010V400z"/>${hills(land, contour)}</svg>
     <i class="guided-start-shade"></i>
     ${land.hills.map((hill, i) => `<div class="guided-start-part" style="--i:${i};--x:${number(hill.x)};--w:${number(hill.w)};--h:${number(hill.h)};--s:${hill.m ? 1 : 0};--lift:0;--need:${number(hill.need)}"><b>${hill.m}</b><span class="guided-start-name"><span>${label(hill.name)}</span></span></div>`).join('')}
-    ${grass(62, 44)}${grass(65.5, 30, 1)}${grass(88, 34, 1)}${grass(94, 48)}
+    ${grass(59.5, 44)}${grass(63, 30, 1)}${grass(88, 34, 1)}${grass(94, 48)}
     <svg class="guided-start-ripples" viewBox="0 0 300 26" aria-hidden="true" focusable="false"><path d="M4 9c7-5 13-5 20 0s13 5 20 0 13-5 20 0M112 19c6-4 11-4 17 0s11 4 17 0M196 8c7-5 13-5 20 0s13 5 20 0M262 20c6-4 11-4 17 0s11 4 17 0"/></svg>
     <p class="guided-start-free">15 minutes free</p>
-    <div class="guided-start-sign"><p><span>Suitcase carry</span><span>moved to Friday</span></p></div>
+    <div class="guided-start-sign"><p><span>Suitcase carry</span> <span>moved to Friday</span></p></div>
     <div class="guided-start-flag" style="--end:${number(land.end)}"><p><b>${land.total}</b> min</p></div>
     <svg class="guided-start-front" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 80V34C150 12 290 14 452 30s300 22 470 4 340-24 518-2v48z"/></svg>
   </div>
-  <p class="guided-start-list" aria-hidden="true">${list(land)}.</p>
+  <p class="guided-start-list" aria-hidden="true">${label(list(land))}.</p>
   <div class="guided-start-onward"><a class="guided-start-go" href="#guided-walk"><span class="guided-start-go-usual">Walk through a usual day</span><span class="guided-start-go-picked">Walk through it</span><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 3.5v12m-5-5 5 5 5-5"/></svg></a><button type="button" class="guided-start-home" data-reset><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M7.5 4.5 3.5 8.5l4 4M4 8.5h7.5a4.5 4.5 0 0 1 0 9H8"/></svg>Usual day</button></div>
 </section>`;
 }

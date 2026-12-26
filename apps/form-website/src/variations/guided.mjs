@@ -1,6 +1,7 @@
 import { kit } from '../variation-kit.mjs';
 import { startSection } from './guided/start.mjs';
 import { walkSection } from './guided/walk.mjs';
+import { bodySection } from './guided/body.mjs';
 import { wayForward } from './guided/way.mjs';
 
 // The page opens on the usual day with nothing chosen. Picking a day reshapes the same session.
@@ -15,6 +16,7 @@ export function renderVariant({ demo, articles }) {
   const session = kit.session(usual);
   return `<div class="guided-page" data-day="usual">
 <div class="guided-flow" ${kit.scope(usual)}>${startSection({session, days})}${walkSection({session})}</div>
+${bodySection()}
 ${wayForward({demo, articles})}
-</div>${['start', 'walk', 'way'].map(name => `<script type="module" src="/assets/variant-guided-${name}.mjs"></script>`).join('')}`;
+</div>${['start', 'walk', 'body', 'way'].map(name => `<script type="module" src="/assets/variant-guided-${name}.mjs"></script>`).join('')}`;
 }

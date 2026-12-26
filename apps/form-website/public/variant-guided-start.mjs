@@ -22,7 +22,7 @@ export function landscape(session) {
     const block = session.blocks.find(item => ids.includes(item.id)), m = block?.minutes ?? 0;
     const name = m ? (soft ? block.role : block.name) : '', words = name.split(' ');
     // A name needs its longest line, over two lines at most, to fit inside its own hill.
-    const need = Math.min(...words.map((_, i) => Math.max(words.slice(0, i).join(' ').length, words.slice(i).join(' ').length))) * .57;
+    const need = Math.min(...words.map((_, i) => Math.max(words.slice(0, i).join(' ').length, words.slice(i).join(' ').length))) * .6;
     return {m, name, need, w: m / scale * SPAN, h: m ? (soft ? 9 + m * 2.5 : m * 7.1) : 0, k: soft ? 1.3 : 1};
   }));
   return {...land, total: session.minutes, soft, scale, free: soft ? 0 : Math.max(0, room), sign: moved ? [moved.name, 'moved to Friday'] : soft && room > 9 ? ['Strength', 'moved to Thursday'] : null};
@@ -85,7 +85,7 @@ function start(page) {
       // Numbers rise to let the ball pass under them.
       const crest = box.h * (1 - (GROUND + hill.h) / 100), aside = Math.abs(hill.x / 100 * box.w - you.x);
       const near = you.away ? clamp(1 - (aside - box.r) / (box.r * 2.4)) * clamp((you.y - crest + box.r * 5) / (box.r * 3)) : 0;
-      const pose = {x: hill.x, w: hill.w, h: hill.h, s: clamp(hill.h / 7), lift: near * near * (3 - 2 * near) * (box.r * 2 + 3)};
+      const pose = {x: hill.x, w: hill.w, h: hill.h, s: clamp(hill.h / 6 - 1), lift: near * near * (3 - 2 * near) * (box.r * 2 + 3)};
       for (const key in pose) parts[i].style.setProperty(`--${key}`, pose[key].toFixed(2));
       count(nums[i], i * 4 + 3);
     });
@@ -156,7 +156,7 @@ function start(page) {
       text.textContent = label(hill.name); parts[i].style.setProperty('--need', hill.need.toFixed(2));
       if (visible && !still()) text.animate?.({transform: ['perspective(300px) rotateX(80deg)', 'none']}, {duration: 420, delay: i * 34, easing: 'cubic-bezier(.2,.75,.25,1)', fill: 'backwards'});
     });
-    if (line) line.textContent = `${list(goal)}.`;
+    if (line) line.textContent = `${label(list(goal))}.`;
   }
   function change() {
     const session = buildSession(read()), key = JSON.stringify([session.mode, session.minutes, session.equipment]);
@@ -167,10 +167,9 @@ function start(page) {
     Object.assign(scene.dataset, {free: goal.free, sign: Boolean(goal.sign), scale: goal.scale});
     if (goal.free) free.textContent = `${goal.free} minutes free`;
     goal.sign?.forEach((words, i) => { sign[i].textContent = words; });
-    tint(); rename();
-    if (!visible || still()) return settle();
+    rename();
+    if (!visible || still()) { settle(); return tint(); }
     wait.forEach((_, i) => { wait[i] = Math.floor(i / 4) * .024; });
-    measure();
     const away = you.away;
     if (!away) Object.assign(you, box.home, {size: box.small});
     you.away = away || !usual();
@@ -178,18 +177,24 @@ function start(page) {
     if (!usual()) you.plan = [hop(first, clamp(.55 + Math.abs(first().x - you.x) / 3600, .6, .95), lift), roll(1.6)];
     else if (away) you.plan = [hop(() => box.home, .85, lift, true)];
     if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    // Reading the new sky colour waits for the next frame, so the tap itself never waits for the page.
+    requestAnimationFrame(tint);
   }
 
   measure(); tint(); change();
+  // Colours may ease from now on. Before this they would fade in from nothing while the page loads.
+  requestAnimationFrame(() => requestAnimationFrame(() => page.classList.add('guided-start-ready')));
   new MutationObserver(change).observe(scope, {attributes: true, attributeFilter: ['data-mode', 'data-minutes', 'data-equipment']});
   new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; if (!visible && raf) settle(); }).observe(scene.closest('.guided-start'));
-  let size = '';
-  new ResizeObserver(() => { const fresh = `${scene.clientWidth} ${scene.clientHeight}`; if (size && size !== fresh) settle(); size = fresh; }).observe(scene);
+  // Places are measured once, and again only when the headline, the choices or the land change size.
+  const open = page.querySelector('.guided-start-open'), extent = () => [scene.clientWidth, scene.clientHeight, open.offsetHeight].join(), resized = new ResizeObserver(() => { const fresh = extent(); if (size !== fresh) settle(); size = fresh; });
+  let size = extent();
+  resized.observe(scene); resized.observe(open);
   onCalmChange(() => { if (raf) settle(); });
   // The way back disappears once it is used, so the keyboard moves on to the link beside it.
   page.querySelector('.guided-start-home')?.addEventListener('click', event => { if (!event.detail) page.querySelector('.guided-start-go').focus({preventScroll: true}); });
   addEventListener('beforeprint', settle);
-  document.fonts?.ready.then(() => { if (you.away && !raf) settle(); });
+  document.fonts?.ready.then(() => { if (!raf) settle(); });
 }
 
 const page = globalThis.document?.querySelector('.guided-page');

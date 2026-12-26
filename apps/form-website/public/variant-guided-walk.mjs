@@ -3,9 +3,11 @@
 import {buildSession} from './session-model.mjs';
 import {calm, onCalmChange, clamp, mix, tween, onArrive, follow, slideChoice, keepFocus} from './variant-guided-motion.mjs';
 
-const tags = {shortened: 'Shorter', swapped: 'Swapped', added: 'Added', moved: 'Moved'};
+const tags = {shortened: 'Shorter', swapped: 'Swapped', added: 'Added'};
 // "3 sets of 8" is three stones, "3 lengths" is three, anything else is one. A part that moved has none.
 const sets = ({detail, minutes}) => { const [, count = 1, kind] = /^(\d+) (set|length)s/.exec(detail) ?? []; return {count: minutes ? Number(count) : 0, kind}; };
+/** What the finish says before anything is marked. */
+export const span = ({minutes}) => `${minutes} minutes, start to finish`;
 export const stones = session => session.blocks.reduce((sum, block) => sum + sets(block).count, 0);
 
 /** The answer in one line, for small screens: what stays and what moves, straight from the session. */
@@ -19,11 +21,18 @@ export function dayLine({mode, minutes, equipment, blocks}) {
 
 /** What the scene says around the app screen. The screen already names every lift, so the words need not. */
 const whole = line => line.replace(/\w+-[\w-]+/g, '<span>$&</span>');
-export const told = ({kept, trimmed, why, equipment, mode, label}) => ({
-  kept: kept.map(line => whole(line.replace(/^(All three main lifts):.*/, '$1'))), trimmed: trimmed.map(whole),
-  why: mode === 'strength' && equipment !== 'dumbbells' ? [why[0], why.at(-1)] : why.slice(0, 2),
-  label: label === 'Added' ? label : 'Changes'
-});
+export function told({changed, kept, trimmed, why, equipment, mode, label}) {
+  // Nothing changes on the usual day, so it looks ahead to what twenty minutes would do.
+  if (!changed) {
+    const [set, carry] = buildSession({mode, equipment, minutes: 20}).trimmed;
+    trimmed = [carry.replace(', moved', ' would move'), set.replace(',', ' would go,')]; label = 'If you only had 20 minutes';
+  } else if (label !== 'Added') label = 'Changes';
+  return {
+    kept: kept.map(line => whole(line.replace(/^(All three main lifts):.*/, '$1'))), trimmed: trimmed.map(whole),
+    why: mode === 'strength' && equipment !== 'dumbbells' ? [why[0], why.at(-1)] : why.slice(0, 2),
+    label
+  };
+}
 
 const bell = '<svg viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 60C18 58 18 0 50 0S82 58 100 60Z"/></svg>';
 // On the trail a hill also carries two fine contour lines, as on a walking map.
@@ -31,19 +40,21 @@ const mapped = bell.replace('</svg>', '<path class="guided-w-contour" d="M17 60C
 /** Today's session as the app screen lists it. A part that moved to another day is not in it. */
 export const rows = session => session.blocks.map((block, index) => block.minutes ? `<li data-tone="${index + 1}" style="--m:${block.minutes};--i:${index}">${bell}<span>${block.name}</span><b>${block.minutes} min</b></li>` : '').join('');
 
-export const stops = session => session.blocks.map((block, index) => {
+export const stops = session => { const most = Math.max(...session.blocks.map(block => block.minutes)); return session.blocks.map((block, index) => {
   const {count, kind} = sets(block), {name, minutes} = block;
-  const list = Array.from({length: count}, (_, set) => `<button type="button" disabled aria-pressed="false" data-mark data-stone="${block.id}${set}" aria-label="${name}, ${kind ? `${kind} ${set + 1} of ${count}` : 'done'}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5.5 12.8 4.3 4.2 8.7-9.6"/></svg><span aria-hidden="true">${kind ? set + 1 : ''}</span></button>`).join('');
+  const list = Array.from({length: count}, (_, set) => `<button type="button" disabled aria-pressed="false" data-mark data-stone="${block.id}${set}" data-set="${name} ${set + 1}" aria-label="${name}, ${kind ? `${kind} ${set + 1} of ${count}` : 'done'}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5.5 12.8 4.3 4.2 8.7-9.6"/></svg><span aria-hidden="true">${kind ? set + 1 : ''}</span></button>`).join('');
   const hill = count ? `<div class="guided-w-mound"><p><b aria-hidden="true"></b><span>${minutes} min</span></p><div class="guided-w-hill">${mapped}</div></div>` : '';
-  return `<li class="guided-w-stop" data-tone="${index + 1}" style="--m:${minutes};--k:0"><div class="guided-w-stop-text"><strong>${name.replace(/\S+-\S+/g, '<span>$&</span>')}</strong><p>${name.includes(block.role) ? '' : `<b>${block.role}</b> `}${block.detail}</p>${tags[block.change] ? `<em>${tags[block.change]}</em>` : ''}</div><div class="guided-w-spot">${hill}<div class="guided-w-stones">${list || '<i data-mark></i>'}</div></div></li>`;
-}).join('');
+  return `<li class="guided-w-stop" data-tone="${index + 1}" style="--m:${minutes};--most:${most};--k:0"><div class="guided-w-stop-text"><strong>${name.replace(/\S+-\S+/g, '<span>$&</span>')}</strong><p>${name.toLowerCase().includes(block.role.toLowerCase()) ? '' : `<b>${block.role}</b> `}${block.detail}</p>${tags[block.change] ? `<em>${tags[block.change]}</em>` : ''}</div><div class="guided-w-spot">${hill}<div class="guided-w-stones">${list || '<i data-mark></i>'}</div></div></li>`;
+}).join(''); };
 
 const curve = (a, b, c, d, t) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * d;
+// How far out a bend reaches, to whichever side it swings.
+const bend = (a, b, c, d) => { const seen = [.2, .3, .4, .5, .6, .7].map(t => curve(a, b, c, d, t)); return b > a ? Math.max(...seen) : Math.min(...seen); };
 const seat = ({x, y}, lift) => `translate(${x.toFixed(1)}px,${(y - lift).toFixed(1)}px)`;
 
 function start(section) {
   const scope = section.closest('[data-session-scope]');
-  const [field, list, ball, path, total, clear, finish, day] = ['field', 'stops', 'ball', 'path', 'total', 'clear', 'finish', 'day'].map(name => section.querySelector(`[data-walk-${name}]`));
+  const [field, list, ball, path, total, note, clear, finish, day] = ['field', 'stops', 'ball', 'path', 'total', 'note', 'clear', 'finish', 'day'].map(name => section.querySelector(`[data-walk-${name}]`));
   if (!scope || !list) return;
   const session = () => buildSession({...scope.dataset});
   const all = () => [...list.querySelectorAll('button')];
@@ -65,16 +76,19 @@ function start(section) {
     }
     const last = points.at(-1).way;
     finish.dataset.from = last > 0 ? 'right' : 'left';
-    points.push({x: finish.offsetLeft + finish.offsetWidth / 2 + last * 28, y: finish.offsetTop + 4});
+    points.push({x: finish.offsetLeft + finish.offsetWidth / 2 + last * 28, y: finish.offsetTop + 8});
     let a = {x: -field.offsetLeft - 40, y: points[0].y + 34}, d = `M${a.x} ${a.y}`, s = 0;
     route = [{...a, s}]; marks = [];
     for (const b of points) {
       let ax = (a.x + b.x) / 2, bx = ax;
       if (a.stop && b.stop !== a.stop && b.y - a.y > 90) {
         // A new row: swing round the outside and come back the other way.
-        const reach = Math.max(60, (b.y - a.y) * (b.stop ? .55 : 1.1));
-        ax = a.way > 0 ? Math.min(Math.max(a.x, b.x) + reach, field.clientWidth + edge * 1.25) : Math.max(Math.min(a.x, b.x) - reach, -edge * 1.25);
-        bx = b.stop ? ax : mix(ax, b.x, .55);
+        const far = a.way > 0 ? field.clientWidth + edge * .55 : -edge * .55;
+        const pull = b.stop ? 0 : .55;
+        ax = far;
+        // Three small corrections bring the bend just inside the edge.
+        for (let go = 0; go < 3; go += 1) ax += (far - bend(a.x, ax, mix(ax, b.x, pull), b.x)) / .6;
+        bx = mix(ax, b.x, pull);
       }
       d += `C${ax} ${a.y} ${bx} ${b.y} ${b.x} ${b.y}`;
       for (let step = 1; step <= 18; step += 1) {
@@ -93,6 +107,7 @@ function start(section) {
 
   // One ball, and it is you. It rolls along the trail and up over the stones, and rests on the last
   // one touched, or just before the first.
+  const marked = new Set();
   let last = null, spot = 0, stopRolling = null;
   const smooth = amount => amount * amount * (3 - 2 * amount);
   const lift = s => marks.reduce((high, {from, to, top}) => Math.max(high, 8 + (top - 8) * smooth(clamp(Math.min(s - from, to - s) / 26))), 8);
@@ -116,22 +131,22 @@ function start(section) {
     setTimeout(() => wave.remove(), 900);
   }
 
-  const [count, note] = total.children, quiet = note.textContent;
   function tally() {
     const done = ready().length, whole = over();
     field.dataset.over = String(whole); clear.setAttribute('aria-disabled', String(!done));
-    count.textContent = whole ? `All ${done} done.` : `${done} of ${all().length} done.`;
-    note.textContent = whole ? 'This was only an example, so nothing was saved.' : done ? 'Tap a stone again to take it back.' : quiet;
+    total.firstElementChild.textContent = whole ? `All ${done} done` : done ? `${done} of ${all().length} done` : span(session());
+    note.textContent = whole ? `${session().minutes} minutes, start to finish.` : done ? 'Tap a set again to take it back.' : '';
   }
   /** One step up for every set, with the count above the hill. */
   function grow(stop) {
     const sum = stop.querySelectorAll('button').length, done = stop.querySelectorAll('[aria-pressed=true]').length;
     if (!sum) return;
     stop.style.setProperty('--k', String(done / sum));
-    stop.querySelector('b').textContent = !done ? '' : done < sum ? `${done} of ${sum}` : sum > 1 ? `All ${sum}` : 'Done';
+    stop.querySelector('.guided-w-mound b').textContent = !done ? '' : done < sum ? `${done} of ${sum}` : sum > 1 ? `All ${sum}` : 'Done';
   }
   clear.addEventListener('click', () => {
     if (!ready().length) return;
+    marked.clear();
     for (const stone of ready()) stone.setAttribute('aria-pressed', 'false');
     [...list.children].forEach(grow);
     last = null; tally(); roll(home());
@@ -140,7 +155,7 @@ function start(section) {
     const stone = event.target.closest('button');
     if (!stone) return;
     const on = stone.getAttribute('aria-pressed') !== 'true';
-    stone.setAttribute('aria-pressed', String(on));
+    stone.setAttribute('aria-pressed', String(on)); marked[on ? 'add' : 'delete'](stone.dataset.set);
     grow(stone.closest('li')); tally();
     last = on ? stone : ready().at(-1);
     if (on) ring(marks.find(({element}) => element === stone));
@@ -154,7 +169,10 @@ function start(section) {
   };
   const wake = () => all().forEach(stone => { stone.disabled = false; });
   function rebuild() {
-    stopRolling?.(); stopRolling = null; last = null; list.innerHTML = stops(session());
+    stopRolling?.(); stopRolling = null; list.innerHTML = stops(session());
+    // A set that is still in the session keeps its mark, and Undo brings back the ones that left.
+    for (const stone of all()) if (marked.has(stone.dataset.set)) stone.setAttribute('aria-pressed', 'true');
+    last = ready().at(-1) ?? null; [...list.children].forEach(grow);
     wake(); tally(); measure();
     const fresh = [...list.children];
     fresh.forEach((stop, index) => { stop.style.setProperty('--i', index); if (!calm()) wait(stop); });
@@ -163,13 +181,13 @@ function start(section) {
 
   // The app screen answers a choice first: new rows settle in, and what leaves today lifts over to its new day.
   const read = () => JSON.stringify([scope.dataset.mode, scope.dataset.minutes, scope.dataset.equipment]);
-  const part = name => section.querySelector(`[data-walk-part=${name}]`), shapes = ['kept', 'trimmed', 'why'].map(part);
+  const week = section.querySelector('.guided-w-week'), part = name => section.querySelector(`[data-walk-part=${name}]`), shapes = ['kept', 'trimmed', 'why'].map(part);
   const carryOver = (name, high) => { if (!calm()) part(name).animate([{transform: 'none', easing: 'ease-out'}, {transform: `translateY(${-high}px)`, easing: 'ease-in'}, {transform: 'none'}], {duration: 620}); };
   const where = ({mode, minutes}) => ({calm: mode === 'calm', short: mode !== 'calm' && minutes === 20});
   let shown = read(), was = where(session());
   function react(now) {
     const after = where(now), app = part('rows'), before = [...app.children].map(row => row.textContent);
-    app.innerHTML = rows(now);
+    app.innerHTML = rows(now); week.style.setProperty('--today', now.minutes);
     for (const row of app.children) row.classList.toggle('is-new', !before.includes(row.textContent));
     if (after.calm !== was.calm) carryOver('strength', 20);
     if (after.short !== was.short) carryOver('carry', 30);
@@ -182,14 +200,18 @@ function start(section) {
       const lines = words[shape.dataset.walkPart].map(line => `<li>${line}</li>`).join(''), before = shape.dataset.said;
       shape.querySelector('ul').innerHTML = lines; shape.dataset.said = lines;
       shape.classList.remove('is-popping');
-      if (changed && before !== lines) { void shape.offsetWidth; shape.classList.add('is-popping'); }
+      if (changed && before !== lines) requestAnimationFrame(() => shape.classList.add('is-popping'));
     }
     shapes[1].querySelector('h3').textContent = words.label;
   }
+  let later = 0;
   new MutationObserver(() => {
     const next = read(), now = session(), changed = next !== shown;
     tell(now, changed);
-    if (changed) { shown = next; react(now); rebuild(); }
+    if (!changed) return;
+    // The words change at once. The pictures follow one frame later, so a tap never waits for them.
+    shown = next; cancelAnimationFrame(later);
+    later = requestAnimationFrame(() => { react(session()); rebuild(); });
   }).observe(scope, {attributes: true, attributeFilter: ['data-mode', 'data-minutes', 'data-equipment']});
   tell(session());
 
