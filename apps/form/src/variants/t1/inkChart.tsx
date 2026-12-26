@@ -1,5 +1,5 @@
-// Progress, drawn by hand. Weight is one ink line over a watercolour wash with a small flower at every point. Minutes are
-// stems whose berries are the exercise snacks. Lifetime is a hillside, with you standing on the highest place so far.
+// Progress, drawn in ink. Weight is one line over a watercolour wash. Minutes are brush strokes, with the part that came
+// from exercise snacks in clay. Lifetime is a hillside, with you standing on the highest place so far.
 import { useEffect, useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -100,13 +100,13 @@ export function InkChart({ points, range, metric, selected, onSelect }: { points
         </Svg>
       ) : null}
       {points.map((p, i) => (metric === 'min' && !life
-        ? <Stem key={`${range}${metric}${p.key}`} x={spots[i].x} top={spots[i].y} fork={spots[i].stem} ground={ground} order={i} on={i === selected} shown={shown} berries={p.snack > 0} />
+        ? <Stroke key={`${range}${metric}${p.key}`} x={spots[i].x} top={spots[i].y} fork={spots[i].stem} ground={ground} width={Math.min(chart.barWidth, step * 0.62)} order={i} on={i === selected} shown={shown} />
         : life && i === points.length - 1 ? null
-          : <Bloom key={`${range}${metric}${p.key}`} x={spots[i].x} y={spots[i].y} order={i} count={points.length} on={i === selected} now={p.current} shown={shown} small={life} />))}
-      {life && last ? <View pointerEvents="none" style={[progress.climber, { left: last.x - chart.climber * 0.56, top: last.y - chart.climber * 0.93 }]}><Figure move="calf" size={chart.climber} mode="celebrate" /></View> : null}
+          : <Dot key={`${range}${metric}${p.key}`} x={spots[i].x} y={spots[i].y} order={i} count={points.length} on={i === selected} now={p.current} shown={shown} small={life} />))}
+      {life && last ? <View pointerEvents="none" style={[progress.climber, { left: last.x - chart.climber * 0.56, top: last.y - chart.climber * 0.93 }]}><Figure move="calf" size={chart.climber} mode="still" /></View> : null}
       {points.map((p, i) => {
         const on = i === selected;
-        const lift = life ? 36 : metric === 'min' ? 34 : on ? 44 : 38;
+        const lift = life ? 36 : metric === 'min' ? 26 : on ? 38 : 32;
         return (
           <View key={`n${p.key}`} pointerEvents="none">
             {numbered(i) ? <View style={[progress.label, { width: labelWidth, left: Math.min(width - labelWidth - 2, Math.max(2, spots[i].x - labelWidth / 2)), top: Math.max(-6, spots[i].y - lift) }]}><Txt kind={on ? 'smallStrong' : 'small'} tone={on ? c.ink : c.soft} maxFontSizeMultiplier={1.5} numberOfLines={1}>{text(p.value)}</Txt></View> : null}
@@ -127,50 +127,39 @@ export function InkChart({ points, range, metric, selected, onSelect }: { points
   );
 }
 
-const PETALS = [0, 72, 144, 216, 288] as const;
-/** Opens from its middle as the ink reaches it. */
-function Bloom({ x, y, order, count, on, now, shown, small }: { x: number; y: number; order: number; count: number; on: boolean; now: boolean; shown: boolean; small: boolean }) {
+/** Each reading is set down as the ink reaches it: an open ring, or a full clay one where you are looking. */
+function Dot({ x, y, order, count, on, now, shown, small }: { x: number; y: number; order: number; count: number; on: boolean; now: boolean; shown: boolean; small: boolean }) {
   const { reduceMotion } = useApp();
   const p = useSharedValue(reduceMotion ? 1 : 0);
-  useEffect(() => { if (shown) p.value = reduceMotion ? 1 : withDelay(120 + (order / count) * move.grow * 0.8, withTiming(1, glide(520))); }, [shown, reduceMotion, order, count, p]);
-  const size = on ? chart.bloomOn : small ? chart.bloom * 0.62 : chart.bloom;
-  const open = useAnimatedStyle(() => ({ transform: [{ scale: p.value }, { rotate: `${(1 - p.value) * -70}deg` }] }));
-  const petal = now || on ? chart.petalNow : chart.petal;
+  useEffect(() => { if (shown) p.value = reduceMotion ? 1 : withDelay(120 + (order / count) * move.grow * 0.8, withTiming(1, glide(420))); }, [shown, reduceMotion, order, count, p]);
+  const size = on ? chart.dotOn : small ? chart.dotSmall : chart.dot;
+  const set = useAnimatedStyle(() => ({ transform: [{ scale: p.value }] }));
   return (
-    <Reanimated.View pointerEvents="none" aria-hidden style={[progress.mark, { left: x - size / 2, top: y - size / 2 }, open]}>
-      <Svg width={size} height={size} viewBox="-20 -20 40 40">
-        {PETALS.map((turn) => <Path key={turn} d="M0 0C-9 -6 -7 -18 0 -19C7 -18 9 -6 0 0Z" fill={petal} stroke={c.paper} strokeWidth={1.4} transform={`rotate(${turn})`} />)}
-        <Circle r={5} fill={chart.heart} />
+    <Reanimated.View pointerEvents="none" aria-hidden style={[progress.mark, { left: x - size / 2, top: y - size / 2 }, set]}>
+      <Svg width={size} height={size} viewBox="-10 -10 20 20">
+        {on ? <><Circle r={9} fill={c.paper} stroke={c.clay} strokeWidth={2} /><Circle r={5} fill={c.clay} /></> : <Circle r={8} fill={c.paper} stroke={now ? c.clay : chart.green} strokeWidth={3} />}
       </Svg>
     </Reanimated.View>
   );
 }
 
-/** A stem as tall as the minutes. The berries at its top are the part that came from snacks. */
-function Stem({ x, top, fork, ground, order, on, shown, berries }: { x: number; top: number; fork: number; ground: number; order: number; on: boolean; shown: boolean; berries: boolean }) {
+/** One brush stroke upward, slightly fuller at the foot, with the snack part laid on last. */
+function Stroke({ x, top, fork, ground, width: w, order, on, shown }: { x: number; top: number; fork: number; ground: number; width: number; order: number; on: boolean; shown: boolean }) {
   const { reduceMotion } = useApp();
   const p = useSharedValue(reduceMotion ? 1 : 0);
-  useEffect(() => { if (shown) p.value = reduceMotion ? 1 : withDelay(order * 60, withTiming(1, glide(move.grow * 0.8))); }, [shown, reduceMotion, order, p]);
-  const tall = Math.max(4, ground - top);
+  useEffect(() => { if (shown) p.value = reduceMotion ? 1 : withDelay(order * 55, withTiming(1, glide(move.grow * 0.8))); }, [shown, reduceMotion, order, p]);
+  const tall = Math.max(6, ground - top);
   const grow = useAnimatedStyle(() => ({ transform: [{ translateY: (tall / 2) * (1 - p.value) }, { scaleY: p.value }] }));
-  const pop = useAnimatedStyle(() => ({ transform: [{ scale: Math.max(0, p.value * 3 - 2) }] }));
-  const w = 34;
-  const body = Math.max(4, ground - fork);
-  const leaf = tall * 0.45;
-  const color = on ? chart.green : chart.petal;
+  const snack = Math.max(0, fork - top);
+  const from = snack > 0 ? Math.max(snack, 5) + chart.snackGap : 0;
+  const r = w * 0.36;
+  const body = `M${w * 0.06} ${tall}C${w * 0.02} ${tall * 0.7} ${w * 0.12} ${from + (tall - from) * 0.4} ${w * 0.1} ${from + r}Q${w * 0.12} ${from} ${w * 0.5} ${from}Q${w * 0.9} ${from} ${w * 0.92} ${from + r}C${w * 0.9} ${from + (tall - from) * 0.4} ${w * 1.0} ${tall * 0.7} ${w * 0.97} ${tall}Z`;
   return (
-    <>
-      <Reanimated.View pointerEvents="none" aria-hidden style={[progress.mark, { left: x - w / 2, top }, grow]}>
-        <Svg width={w} height={tall}>
-          <Path d={`M${w / 2} ${tall}L${w / 2} ${tall - body + 5}`} stroke={color} strokeWidth={chart.stem} strokeLinecap="round" />
-          {tall > 40 ? <><Path d={`M${w / 2} ${tall - leaf}q-15 -2 -15 -17q14 2 15 17Z`} fill={color} /><Path d={`M${w / 2} ${tall - leaf - 14}q15 -2 15 -17q-14 2 -15 17Z`} fill={chart.wash} /></> : null}
-        </Svg>
-      </Reanimated.View>
-      {berries ? (
-        <Reanimated.View pointerEvents="none" aria-hidden style={[progress.mark, { left: x - 12, top: top - 5 }, pop]}>
-          <Svg width={24} height={18}><Circle cx={6.500} cy={11} r={5.500} fill={chart.berry} /><Circle cx={17.500} cy={11} r={5.500} fill={chart.berry} /><Circle cx={12} cy={6} r={5.500} fill={chart.berry} stroke={c.paper} strokeWidth={1} /></Svg>
-        </Reanimated.View>
-      ) : null}
-    </>
+    <Reanimated.View pointerEvents="none" aria-hidden style={[progress.mark, { left: x - w / 2, top }, grow]}>
+      <Svg width={w} height={tall}>
+        <Path d={body} fill={on ? chart.green : chart.bar} />
+        {snack > 0 ? <Path d={`M${w * 0.1} ${Math.max(snack, 5)}Q${w * 0.1} 0 ${w * 0.5} 0Q${w * 0.92} 0 ${w * 0.92} ${Math.max(snack, 5)}Z`} fill={chart.berry} /> : null}
+      </Svg>
+    </Reanimated.View>
   );
 }

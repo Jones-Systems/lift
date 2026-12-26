@@ -30,5 +30,4 @@ export const coach = StyleSheet.create({
 export const inputType = { fontSize: 18, lineHeight: 24 } as const;
 export const ink = { placeholder: c.soft } as const;
 export const cup = { steam: c.sageDeep, table: c.sage, cup: c.page, tea: c.clay, saucer: c.butter, sun: c.butter, note: c.page, line: c.leafLight, leaf: c.leaf } as const;
-export const slipTint = [c.blush, c.sage, c.butter, c.sky] as const;
-export const slipTilt = ['-1.1deg', '0.9deg', '-0.6deg', '1.2deg'] as const;
+export const slipTint = [c.sage, c.wash, c.sage, c.wash] as const;

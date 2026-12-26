@@ -3,7 +3,7 @@ import { FULL_BODY, MOVEMENTS, replyFor, SNACKS, UPCOMING } from '../../src/vari
 import {
   elapsedSeconds, initialState, isLogged, itemSummary, loggedCount, positions, reducer, restLeft, setCount, weightText, type Action, type State,
 } from '../../src/variants/lab/model';
-import { byMonth, gains, HISTORY, inWords, series, snackEntry, totalsOf, workoutEntry } from '../../src/variants/lab/progress';
+import { byMonth, gains, HISTORY, series, snackEntry, totalsOf, usual, workoutEntry } from '../../src/variants/lab/progress';
 import { themeApp } from '../../src/variants/lab/themeApp';
 import { movementClips } from '../../src/features/shared/figure/exercises';
 
@@ -186,11 +186,10 @@ describe('progress', () => {
     expect(months.reduce((n, m) => n + m.entries.length, 0)).toBe(HISTORY.length);
   });
 
-  test('comparisons stay true to the number', () => {
-    expect(inWords(1472)).toBe('about seven pianos');
-    expect(inWords(2400)).toBe('about two small cars');
-    expect(inWords(19_128)).toBe('about four elephants');
-    expect(inWords(10)).toBe('about a bicycle');
+  test('the usual week leaves out the one still going', () => {
+    const p = (value: number, current: boolean) => ({ key: `${value}`, label: '', long: '', value, snack: 0, current });
+    expect(usual([p(100, false), p(200, false), p(10, true)])).toBe(150);
+    expect(usual([p(10, true)])).toBe(0);
   });
 
   test('getting stronger only claims weights that really went up', () => {

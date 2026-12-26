@@ -1,5 +1,5 @@
-// History, kept the way a gardener keeps a year: each month is a bed with a flower for every workout and a berry for every
-// snack, planted on its day. Below it, workouts are slips of paper you can open and snacks are a light line between them.
+// History, kept like a field notebook: each month opens with a strip of pressed stems, one for every workout and as tall as
+// the time it took, set on its day. Below it, workouts are slips you can open and snacks are a light line between them.
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
@@ -9,7 +9,7 @@ import { useApp } from '../lab/app';
 import { movement, type SetSpec } from '../lab/data';
 import { useDevice } from '../lab/device';
 import { setText } from '../lab/model';
-import { byMonth, dayLabel, dayOfMonth, hoursText, inWords, weekdayOf, whole, type Entry } from '../lab/progress';
+import { byMonth, dayLabel, dayOfMonth, hoursText, weekdayOf, whole, type Entry } from '../lab/progress';
 import { RevealScroll, useReveal } from '../lab/reveal';
 import { Unfold } from './art';
 import { Figure } from './figure';
@@ -58,7 +58,7 @@ export function History() {
       <View style={history.more}>
         {all.length === 0 ? (
           <>
-            <Txt center>Nothing here yet. Your first workout will be the first flower.</Txt>
+            <Txt center>Nothing here yet. Your first workout will start this page.</Txt>
             <Primary label="Look at today’s workout" onPress={() => act({ type: 'go', to: 'workout' })} />
           </>
         ) : all.length > months
@@ -105,7 +105,7 @@ function Inside({ entry }: { entry: Entry }) {
   const { large } = useDevice();
   return (
     <View style={history.inside}>
-      <Txt kind="aside" tone={c.greenDeep} style={history.sentence}>{entry.kg > 0 ? `${count(entry.sets, 'set')}, and altogether ${inWords(entry.kg)}.` : `${count(entry.sets, 'set')}, all with your own weight.`}</Txt>
+      <Txt kind="aside" tone={c.greenDeep} style={history.sentence}>{`${count(entry.sets, 'set')} across ${count(entry.moves.length, 'movement')}${entry.kg > 0 ? '' : ', all with your own weight'}.`}</Txt>
       {entry.moves.map((m, i) => (
         <View key={`${m.move}${i}`} style={[history.move, large && history.moveLarge]}>
           <Figure move={m.move} size={74} mode="still" weight={m.sets.some((s) => s.kg > 0)} />
@@ -124,15 +124,11 @@ function Snack({ entry }: { entry: Entry }) {
   const day = entry.ago === 0 ? 'Today' : `${weekdayOf(entry.ago)} ${dayOfMonth(entry.ago)}`;
   return (
     <View style={history.snack} accessible accessibilityLabel={`${dayLabel(entry.ago)}. Snack: ${entry.title}, ${entry.minutes} minutes`}>
-      <View style={[history.snackMark, large && history.dateLarge]}><Berries /></View>
+      <View style={[history.snackMark, large && history.dateLarge]}><View style={history.snackDot} /></View>
       <View style={history.words}><Txt>{entry.title} <Txt tone={c.soft}>{`${day}, ${entry.minutes} min`}</Txt></Txt></View>
     </View>
   );
 }
-function Berries() {
-  return <Svg width={26} height={24} aria-hidden><Path d="M13 10C13 5 16 2 20 2" stroke={bed.stem} strokeWidth={2} strokeLinecap="round" fill="none" /><Circle cx={8} cy={15} r={6} fill={bed.berry} /><Circle cx={18} cy={16} r={6} fill={bed.berry} /></Svg>;
-}
-
 /** A month seen in one glance. The entries underneath carry the same facts in words, so this is hidden from screen readers. */
 function Bed({ entries }: { entries: readonly Entry[] }) {
   const { reduceMotion } = useApp();
@@ -149,6 +145,7 @@ function Bed({ entries }: { entries: readonly Entry[] }) {
     </View>
   );
 }
+const LEAVES = [0, 1, 2, 3, 4] as const;
 function Plant({ x, tall, snack, today, order, shown, still }: { x: number; tall: number; snack: boolean; today: boolean; order: number; shown: boolean; still: boolean }) {
   const p = useSharedValue(still ? 1 : 0);
   useEffect(() => { if (shown) p.value = still ? 1 : withDelay(order * 26, withTiming(1, glide(move.rise))); }, [shown, still, order, p]);
@@ -157,13 +154,10 @@ function Plant({ x, tall, snack, today, order, shown, still }: { x: number; tall
   return (
     <Reanimated.View style={[history.plant, { left: x - 11, top: bed.ground - h + 1 }, grow]}>
       <Svg width={22} height={h}>
-        <Path d={`M11 ${h}V11`} stroke={bed.stem} strokeWidth={2.2} strokeLinecap="round" />
-        {snack ? <Circle cx={11} cy={10} r={4.5} fill={bed.berry} /> : (
-          <>
-            {[0, 72, 144, 216, 288].map((turn) => <Path key={turn} d="M0 0C-5 -3 -4 -9 0 -10C4 -9 5 -3 0 0Z" fill={today ? bed.petalNow : bed.petal} transform={`translate(11 11) rotate(${turn})`} />)}
-            <Circle cx={11} cy={11} r={2.8} fill={bed.heart} />
-          </>
-        )}
+        <Path d={`M11 ${h}C10.5 ${h * 0.6} 11.5 ${h * 0.4} 11 ${snack ? 10 : 6}`} stroke={bed.stem} strokeWidth={1.8} strokeLinecap="round" fill="none" />
+        {snack ? <Circle cx={11} cy={9} r={3} fill={bed.berry} /> : LEAVES.filter((at) => at * 8 + 6 < h - 6).map((at) => (
+          <Path key={at} d="M0 0C2.5 -4 6 -6.5 9.5 -7C8.5 -3 5 0 0 0Z" fill={today ? bed.now : at % 2 ? bed.leaf : bed.leafDeep} transform={`translate(11 ${at * 8 + 8}) scale(${at % 2 ? -1 : 1} 1)`} />
+        ))}
       </Svg>
     </Reanimated.View>
   );

@@ -2,7 +2,7 @@
 // Shapes are cut by hand: arches, plates and leaves, never bordered boxes and never ruled lines.
 export const c = {
   paper: '#FBF7EE', page: '#FFFDF7', sheet: '#FFFCF4', wash: '#F3EDDF',
-  sage: '#DCE6D3', sageDeep: '#C3D3B9', butter: '#F6DFA9', sun: '#F0C063', blush: '#F6DDCB', sky: '#E3ECEA',
+  sage: '#DCE6D3', sageDeep: '#C3D3B9', butter: '#EEDDB3', sun: '#DDAF5C', blush: '#EED9C9', sky: '#DDE6E3',
   ink: '#22302A', soft: '#55625A', green: '#27584B', greenDeep: '#1B4237', leaf: '#5F8C6C', leafLight: '#94B58F',
   clay: '#C4694A', clayInk: '#94452B', onGreen: '#FFFDF7', scrim: '#22302A73', shadow: '#22302A',
   skin: '#A87558', hair: '#33413A',
@@ -24,8 +24,8 @@ export const type = {
   body: { fontFamily: font.body, fontSize: 17, lineHeight: 24, letterSpacing: 0, cap: 0 },
   strong: { fontFamily: font.strong, fontSize: 17, lineHeight: 24, letterSpacing: 0, cap: 0 },
   button: { fontFamily: font.bold, fontSize: 18, lineHeight: 24, letterSpacing: 0, cap: 1.7 },
-  small: { fontFamily: font.body, fontSize: 15, lineHeight: 20, letterSpacing: 0, cap: 0 },
-  smallStrong: { fontFamily: font.strong, fontSize: 15, lineHeight: 20, letterSpacing: 0, cap: 0 },
+  small: { fontFamily: font.body, fontSize: 16, lineHeight: 21, letterSpacing: 0, cap: 0 },
+  smallStrong: { fontFamily: font.strong, fontSize: 16, lineHeight: 21, letterSpacing: 0, cap: 0 },
   tab: { fontFamily: font.strong, fontSize: 13, lineHeight: 17, letterSpacing: 0, cap: 1.15 },
 } as const;
 export type Kind = keyof typeof type;

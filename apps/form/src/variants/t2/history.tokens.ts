@@ -22,7 +22,7 @@ export const history = StyleSheet.create({
   snackDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: c.peach },
   shrink: { flexShrink: 1 },
   inside: { gap: 12, paddingHorizontal: 18, paddingTop: 6, paddingBottom: 24 },
-  move: { width: 176, gap: 8 },
+  move: { width: 194, gap: 8 },
   moveLarge: { width: 270 },
   stage: { height: 118, borderRadius: 34, backgroundColor: c.night, alignItems: 'center', justifyContent: 'center' },
   sets: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },

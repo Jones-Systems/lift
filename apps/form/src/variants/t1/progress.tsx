@@ -2,10 +2,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import Reanimated, { useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { useApp } from '../lab/app';
 import { useDevice } from '../lab/device';
-import { FILTERS, hoursText, inWords, RANGES, series, totalsOf, whole, type Metric } from '../lab/progress';
+import { FILTERS, hoursText, RANGES, series, totalsOf, usual, whole, type Metric } from '../lab/progress';
 import { RevealScroll, useReveal } from '../lab/reveal';
 import { Figure } from './figure';
 import { InkChart } from './inkChart';
@@ -36,7 +36,7 @@ export function Progress() {
       </View>
       <View style={progress.lead} accessible accessibilityRole="header" accessibilityLabel={`${metric === 'kg' ? `${whole(total)} kilograms` : hoursText(total)} ${OVER[range]}`}>
         <SetLine key={`${metric}${range}${shownFilter}`}><Txt kind="figure">{metric === 'kg' ? `${whole(total)} kg` : hoursText(total)}</Txt></SetLine>
-        <Txt kind="aside" tone={c.clayInk}>{metric === 'kg' && total > 0 ? `${OVER[range]}. That’s ${inWords(total)}.` : `${OVER[range]}.`}</Txt>
+        <Txt kind="aside" tone={c.clayInk}>{range === 'life' ? OVER.life : `${OVER[range]}, usually ${metric === 'kg' ? `${whole(usual(points))} kg` : hoursText(usual(points))} a ${range}`}</Txt>
       </View>
       <InkChart points={points} range={range} metric={metric} selected={selected} onSelect={setSelected} />
       <View style={[progress.caption, large && progress.captionLarge]} accessibilityLiveRegion="polite">
@@ -55,8 +55,8 @@ export function Progress() {
         </ScrollView>
       ) : (
         <View style={progress.legend}>
-          <View style={progress.legendItem}><Svg width={12} height={22}><Path d="M6 19V6" stroke={chart.petal} strokeWidth={8} strokeLinecap="round" /></Svg><Txt kind="small">Workouts, {hoursText(total - snack)}</Txt></View>
-          <View style={progress.legendItem}><Svg width={16} height={16}><Circle cx={8} cy={8} r={6} fill={chart.berry} /></Svg><Txt kind="small">Snacks, {hoursText(snack)}</Txt></View>
+          <View style={progress.legendItem}><Svg width={12} height={22}><Path d="M6 18V5" stroke={chart.bar} strokeWidth={9} strokeLinecap="round" /></Svg><Txt kind="small">Workouts, {hoursText(total - snack)}</Txt></View>
+          <View style={progress.legendItem}><Svg width={12} height={22}><Path d="M6 14V9" stroke={chart.berry} strokeWidth={9} strokeLinecap="round" /></Svg><Txt kind="small">Snacks, {hoursText(snack)}</Txt></View>
         </View>
       )}
       <Lay tilt={-1.4} style={[progress.garden, short && progress.gardenPad]}>

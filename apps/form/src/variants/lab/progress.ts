@@ -166,18 +166,10 @@ export function hoursText(minutes: number): string {
   return h === 0 ? `${m} min` : m === 0 ? `${h} hr` : `${h} hr ${m} min`;
 }
 
-const THINGS: readonly { from: number; kg: number; one: string; many: string }[] = [
-  { from: 9000, kg: 5000, one: 'an elephant', many: 'elephants' },
-  { from: 1800, kg: 1200, one: 'a small car', many: 'small cars' },
-  { from: 350, kg: 220, one: 'a piano', many: 'pianos' },
-  { from: 0, kg: 15, one: 'a bicycle', many: 'bicycles' },
-];
-const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'] as const;
-/** A true comparison that makes a big number easy to picture: 2,400 kg is "about two small cars". */
-export function inWords(kg: number): string {
-  const thing = THINGS.find((x) => kg >= x.from) ?? THINGS[THINGS.length - 1];
-  const n = Math.max(1, Math.round(kg / thing.kg));
-  return n === 1 ? `about ${thing.one}` : `about ${NUMBERS[n] ?? n} ${thing.many}`;
+/** The usual full week or month in a series. The one still going is left out, so it never drags the number down. */
+export function usual(points: readonly Point[]): number {
+  const full = points.filter((p) => !p.current);
+  return full.length === 0 ? 0 : full.reduce((n, p) => n + p.value, 0) / full.length;
 }
 
 /** Movements whose heaviest set has gone up since the first time they were recorded, biggest step first. */

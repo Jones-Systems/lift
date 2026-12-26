@@ -9,7 +9,7 @@ import { MESSAGE_LIMIT, OPENERS } from '../lab/data';
 import { useDevice } from '../lab/device';
 import type { ChatEntry } from '../lab/model';
 import { RevealScroll } from '../lab/reveal';
-import { coach, cup, ink, inputType, slipTilt, slipTint } from './coach.tokens';
+import { coach, cup, ink, inputType, slipTint } from './coach.tokens';
 import { drawEase, glide, Lay, Quiet, RoundBtn, SetLine, Txt } from './kit';
 import { c, move } from './tokens';
 
@@ -66,7 +66,7 @@ export function Coach() {
 /** An opening line on a slip of paper. The four slips have their own tint and sit a little askew, as if just put down. */
 function Opener({ id, label, index }: { id: string; label: string; index?: number }) {
   const { state, act } = useApp();
-  const slip = index === undefined ? null : [coach.slipPaper, { backgroundColor: slipTint[index % slipTint.length], transform: [{ rotate: slipTilt[index % slipTilt.length] }] }];
+  const slip = index === undefined ? null : [coach.slipPaper, { backgroundColor: slipTint[index % slipTint.length] }];
   return (
     <Pressable testID={`t1-coach-${id}`} accessibilityRole="button" accessibilityLabel={label} disabled={state.asking !== null}
       onPress={() => act({ type: 'ask', text: label })} style={({ pressed }) => [coach.opener, slip, pressed && coach.openerPressed]}>

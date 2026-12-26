@@ -28,7 +28,7 @@ export const progress = StyleSheet.create({
 });
 /** Chart geometry in points. `numbers` is the room kept above the highest point for its number. */
 export const chart = {
-  height: 214, heightShort: 158, side: 34, numbers: 40, axis: 30, bloom: 26, bloomOn: 38, labelWidth: 64, labelWidthLarge: 118, stem: 9, line: 2.6,
-  green: c.green, wash: c.leafLight, washDeep: c.leaf, petal: c.leaf, petalNow: c.clay, heart: c.butter, berry: c.clay, soil: c.sageDeep,
-  hillFar: c.sky, hillMid: c.sageDeep, hillNear: c.leafLight, sun: c.sun, climber: 92,
+  height: 214, heightShort: 158, side: 34, numbers: 40, axis: 30, dot: 12, dotOn: 20, dotSmall: 8, bar: '#7F9F80', barWidth: 20, snackGap: 3, labelWidth: 64, labelWidthLarge: 118, line: 2.6,
+  green: c.green, wash: c.leafLight, washDeep: c.leaf, berry: c.clay, soil: c.sageDeep,
+  hillFar: c.sky, hillMid: c.sageDeep, hillNear: c.leafLight, sun: c.sun, climber: 84,
 } as const;

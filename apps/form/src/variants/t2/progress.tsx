@@ -129,7 +129,7 @@ function Stronger({ large }: { large: boolean }) {
   if (list.length === 0) return null;
   return (
     <View style={progress.stronger}>
-      <Swing from="left" style={progress.strongerHead}><Txt kind="title" accessibilityRole="header">You got stronger</Txt></Swing>
+      <Swing from="left" style={progress.strongerHead}><Txt kind="title" accessibilityRole="header">Stronger than before</Txt></Swing>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={progress.lane2}>
         {list.map((g, i) => (
           <Swing key={g.move} order={i} style={[progress.gain, large && progress.gainLarge]}>

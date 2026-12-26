@@ -19,12 +19,12 @@ export const type = {
   body: { fontFamily: font.regular, fontSize: 16, lineHeight: 24, letterSpacing: 0, cap: 0 },
   strong: { fontFamily: font.medium, fontSize: 16, lineHeight: 23, letterSpacing: 0, cap: 0 },
   button: { fontFamily: font.semi, fontSize: 18, lineHeight: 24, letterSpacing: -0.1, cap: 1.7 },
-  small: { fontFamily: font.regular, fontSize: 14, lineHeight: 20, letterSpacing: 0, cap: 0 },
-  smallStrong: { fontFamily: font.medium, fontSize: 14, lineHeight: 20, letterSpacing: 0, cap: 0 },
+  small: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, letterSpacing: 0, cap: 0 },
+  smallStrong: { fontFamily: font.medium, fontSize: 15, lineHeight: 21, letterSpacing: 0, cap: 0 },
   choice: { fontFamily: font.medium, fontSize: 16, lineHeight: 23, letterSpacing: 0, cap: 1.35 },
-  axis: { fontFamily: font.regular, fontSize: 14, lineHeight: 20, letterSpacing: 0, cap: 1.5 },
-  axisOn: { fontFamily: font.medium, fontSize: 14, lineHeight: 20, letterSpacing: 0, cap: 1.5 },
-  tab: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, letterSpacing: 0, cap: 1.15 },
+  axis: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, letterSpacing: 0, cap: 1.5 },
+  axisOn: { fontFamily: font.medium, fontSize: 15, lineHeight: 21, letterSpacing: 0, cap: 1.5 },
+  tab: { fontFamily: font.medium, fontSize: 13, lineHeight: 16, letterSpacing: 0, cap: 1.15 },
 } as const;
 export type Kind = keyof typeof type;
 
