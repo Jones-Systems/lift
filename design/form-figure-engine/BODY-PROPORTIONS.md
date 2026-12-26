@@ -49,7 +49,7 @@ How sure we are is marked like this. **A**: measured in a controlled study. **B*
 6. Real objects never change size: bar, plates, bench and dumbbells.
 7. One rule owns squat lean. The figure, recorded review and live camera analysis all read it.
 8. The app never says a proportion is long, short, unusual, good or bad, and never gives a rank.
-9. Nobody is told to change a lift for a limit that was not measured.
+9. Nobody is told to change a lift for a limit that was not measured. An answer alone can suggest something to try, marked “if”.
 10. Ankle movement is stored apart from proportions, and for the session only unless the person chooses otherwise.
 <!-- codex-section:end id="spec.form-figure-body-proportions#req.requirements.001" -->
 
@@ -134,7 +134,7 @@ No sliders and no tape measure (owner's decision). The body scan gives the lengt
 | Height | The profile | 1.5 to 3 cm |
 | Hip to ankle | [Body Scan](../../apps/form/src/body/scan/) `lengths` | The scan's own error, about 1.2% |
 | Arm span | Not used yet. Body Scan reads it, but on 15 real people it said little more than their height did | — |
-| How far the ankle bends | Not from a still scan. See below | About 5° |
+| How far the ankle and hip bend | The assessment, logged lifts and optional side views | Each reading carries its own error |
 
 - **A reading is never taken at its word.** It moves the average for that height as far as its own error allows, and it moves the
   parts that go with it: a longer reach also makes longer legs a little more likely. When the scan gets better, the figure follows by itself.
@@ -146,20 +146,28 @@ No sliders and no tape measure (owner's decision). The body scan gives the lengt
   longer, give or take 0.9.
 - **The leg's range is 1.2 times wider than its error says.** The scan's pose model also pulls a leg toward the average build. `personFrom` takes
   the scan's own factor for that, and leaves the arm span out.
-- **Ankles: a phone against the shin.** Push the knee forward over a flat foot until the heel is about to lift, and hold the phone to the shin. Two
-  experienced testers [agreed closely with an iPhone](https://doi.org/10.1186/s13047-019-0347-9) and [moderately with an Android app](https://doi.org/10.7717/peerj.11977). We assume 3° of error; we found no study of people doing it
-  alone.
-- **An ordinary reading changes nothing.** [Lifters read 42°, give or take 5.7](https://doi.org/10.1519/JSC.0000000000001872), and are fitted like anyone who was never measured. Each degree short of that lowers the
-  limit by 0.78°, the share of a phone reading that can be believed. In a loaded squat the same lifters used 11.4° less than they read. We do not take that off as a flat amount, as the first version did: from the study's own
-  spreads, a lifter who reads 10° less uses only 5.6° less, so stiffer lifters hold less back. The limit stays above what they used and meets it at a reading of 25°.
+- **Ankles and hips.** The assessment can ask what happened, including whether the heels wanted to lift. A spoken answer
+  can offer help to try. It gives no angle. A side view can add degrees. A bend shown with the heel down proves at least that
+  much. Ending the rep there proves no limit. If the heels rise on the way down, keep the last bend clearly seen with
+  the feet flat. That describes this rep. Habit or balance can also change when the heels rise. A slowdown on the way
+  up tells us where the load slowed. It does not identify a joint or a weak muscle.
+- **Compare the same angles.** The ankle is the shin forward from upright over a flat foot. Do not use a range measured
+  against another part of the foot. The hip is the thigh against the pelvis in `readStill`. A camera sees the
+  thigh against the trunk. The caller must account for that offset and its error or leave the hip out.
+  There is no assumed conversion here.
+- **Existing unloaded readings only.** `ankleFrom` still accepts an earlier shin reading. [Lifters read 42°, give or take
+  5.7](https://doi.org/10.1519/JSC.0000000000001872). At 42° or above the figure keeps its usual 35° ceiling. Each degree
+  below 42° lowers it by 0.78°. The estimate allows 3° for the reading and 4.4° for how much lifters hold back under load,
+  about 5° together. Testers used [an iPhone](https://doi.org/10.1186/s13047-019-0347-9) and
+  [an Android app](https://doi.org/10.7717/peerj.11977). The 3° for someone alone is a guess. The lifters used 11.4° less
+  on average under a bar, but each degree lower in the test went with only 0.56° less under load. The estimate stays above
+  what they used and meets it near 25°. A deeper bend already shown can raise that estimate.
 - **Women who train.** In the weight-bearing lunge, [44 collegiate women averaged 43.2° ± 6.0°, 104 men 41.1° ± 6.9°](https://nata.kglmeridian.com/downloadpdf/view/journals/attr/54/6s/article-pS-1.pdf#page=343)
   (phone inclinometer, conference abstract, p = 0.078). [28 national squad gymnasts averaged 45.0° ± 6.8°, 27 men 45.6° ± 5.4°](https://pubmed.ncbi.nlm.nih.gov/31884244/)
   (digital inclinometer, p > 0.05). [124 professional women volleyball players averaged 43.1° ± 6.0°](https://doi.org/10.3389/fspor.2026.1879769)
   (digital goniometer, both legs averaged after warm-up). The differences go both ways. None establishes a different
   42° reference or a rule for how much bend women use under a loaded bar.
-- **One reading leaves about 5° of doubt.** Help is certain only if ankles 5° freer would need it too. If ankles 5° stiffer would need it, it is offered as "if your heels
-  lift or you tip back, try this". The deepest bend seen in a filmed squat with the heels down can only raise the limit.
-- **Storage.** Height stays in the profile. Lengths live with the saved scan. The ankle reading stays on the phone, with one tap to clear.
+- **Storage.** The figure reads numbers for one fit. It does not ask the questions, read video or save an assessment.
 <!-- codex-section:end id="spec.form-figure-body-proportions#ctx.inputs.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.shape.001" -->
@@ -265,6 +273,9 @@ about one in twenty has 23° or less. **18° is rare.**
 | Deadlift at 18°: back above level at the start | 25° | 16° | 14° | 4°, so try the plates 2.5 cm up |
 | Lunge step, free ankles, then 23° | 80, 81 cm | 86, 89 cm | 99, 100 cm | 105, 108 cm |
 
+These examples use the guide’s default 3° of doubt for a supplied ankle limit. “Needs no help from” means the
+setup can go. The reference movement can still ask for more ankle bend.
+
 - **Ankles matter most, and thighs decide what they do.** On their own, 23° ankles add 6° of lean and these thighs add or take 1.5°. Together they add nearly 3° more, or take
   over 2° away. That is why one rule for each would be wrong.
 - **Height hardly changes the angles, but it changes the help.** The same 2 cm under a longer foot is a gentler slope, so a tall person gets less from it.
@@ -366,7 +377,7 @@ The first failing height is specific to the build and the audit. It is not a min
 
 - **Real people differ more than bones explain.** See the first look at real squats below. The words say "about" and "give or take".
 - **Bones alone change little.** Without the ankle reading, most people see their own size and reach and nearly the usual angles.
-- **An ankle reading is only good to about 5°,** which is worth 3 or 4° of lean. The guidance carries that as a range.
+- **The earlier unloaded test leaves about 5° of doubt,** worth 3 or 4° of lean. Direct readings have their own errors.
 - **Fresh builds.** Men still had one squat jolt and two rows with an elbow jolt. Women on the female
   figure had one row with an elbow jolt and three squats outside arm or wrist limits. One wrist bent
   20° sideways. On the original figure the same women had three pull-ups with a snapping thumb, one
@@ -439,12 +450,37 @@ people far from average.
 <!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.claims.001" -->
 ## What we say
 
-Each lift gives facts, one thing to do now, something to work on, and the point at which the help can go. `guide.ts` writes these from the solved lift.
+Start from the reference lifts checked against [46 clips of skilled lifters](match/README.md). Fit the movement to the
+person’s lengths with the usual equipment and no personal limits. It is one way to do the lift. It does not tell us that
+everyone must bend that far or that the people in the clips had the greatest possible range.
 
-- **Now:** the simplest change of setup that gets this person all the way down, with what it gives them.
-- **Meanwhile:** calf stretching, honestly. Trials found [2 to 3° more ankle bend](https://pmc.ncbi.nlm.nih.gov/articles/PMC2465055), and trials of loaded calf work disagree. If a person lacks more than 4°, we say to keep the help.
-- **Later:** the ankle bend at which their own lift needs no help.
-- **Show doubt:** draw the lean as a soft band, not a line, and say when the ankles were not measured.
+- **What the lift asks.** For each standing lift, keep ankle and hip bend at the 13 positions the fitter already checks.
+  Use the front leg for the lunge. Report the peak and its place from start (0) to the far end (1). A deadlift can ask
+  most at the start. A squat can ask most of the ankle before the bottom. The other three lifts give no comparison.
+- **How sure.** Estimate angular doubt from how uncertain the proportions are. Use the change in the angle
+  `atan(thigh / shin)` for the ankle and `atan(thigh / trunk)` for the hip, allowing the two lengths to vary together.
+  This is a rough scale in degrees. It has not been calibrated against people. Peaks between the 13 samples may be higher.
+  Show the lean as a band and say when the ankles have not been measured.
+- **What they showed.** A bend below the reference is “not seen yet”. Neither that bend nor the bend just before the
+  heels rose sets a limit. Both can raise an earlier estimate. If a person has already shown more bend with flat feet,
+  keep both observations and withhold the ankle explanation.
+- **Which came first.** Compare the bend at heel rise with the reference peak. A separate hip limit can also be
+  supplied for comparison. Never get one from a filmed hip bend. Find the first crossing on the reference rep by
+  interpolating between samples. Combine reading and length errors in quadrature. Say “cannot tell” if the gap
+  falls within that doubt, the crossing ranges overlap or two gaps differ by less than their combined doubt.
+  Withhold the answer too if a wider squat changes which joint comes first or removes the gap.
+- **How far to go with a claim.** A clear gap at heel rise gives “maybe”. Only a squat that also went clearly deeper
+  with the heels raised gives “likely”. No gain on that comparison gives “cannot tell”. Going deeper while holding on
+  can reflect balance, confidence or load. It adds no evidence for the ankle. These rules are tentative.
+- **Now.** Show a trial with the heels down at the observed bend on that lift alone, within the fitter’s range.
+  Try the setups solved on this person, including a wider stance if that changes the answer. A spoken answer alone
+  can suggest a trial without assigning a bend. Only the Romanian deadlift can change depth for a supplied hip limit.
+  Other lifts say when the figure cannot make that adjustment.
+- **Meanwhile.** After a heel rise, try keeping the foot flat and notice when the heel starts to lift. With a separate
+  ankle limit, the earlier suggestion draws on [calf stretching trials](https://pmc.ncbi.nlm.nih.gov/articles/PMC2465055)
+  that found 2 to 3° more bend. Above a 4° gap the words suggest keeping the help. The hinge suggests practising the fold.
+- **Later.** Check again or film a side view. The bend at which help can go can be below the peak. A squat can still reach
+  depth within 5° of the reference lean by leaning a little more. Keep that threshold separate from the peak.
 - **Never say:** ideal, optimal, correct, safe, injury, long, short, "your thigh bone is X cm", or that a photo measured bone.
 <!-- codex-section:end id="spec.form-figure-body-proportions#ctx.claims.001" -->
 
@@ -486,11 +522,32 @@ declare function factorsOf(build: Build, group?: Group): Factors;
 declare function shapeBody(header: AnatomyHeader, factors: Factors): { body: Body; stretch: number[][] };
 /** fit/fit.ts. `gave` lists what had to give, in order. Never throws. With `failed` set, `exercise` is the file untouched and belongs on the scanned figure. */
 declare function fitExercise(file: Exercise, was: Body, body: Body, limits?: { ankle?: number; hinge?: number }, setup?: { wedge?: number; stance?: number; toeOut?: number; blocks?: number }): { exercise: Exercise; gave: Gave[]; failed?: string };
+/** fit/needs.ts. Angles in degrees. Supply comparable joint angles only. */
+type Joint = 'ankle' | 'hip';
+type Shown = { atLeast?: number; heelsRoseAt?: number; error: number };
+type Have = { ankle?: Shown; hip?: Omit<Shown, 'heelsRoseAt'> };
+type Ways = { deeper: 'yes' | 'no' | 'cannot tell'; by?: number };
+type Comparisons = { raisedHeels?: Ways; holdingOn?: Ways };
+type Stuck = { joint?: Joint; short?: number; sure: 'likely' | 'maybe' | 'cannot tell' };
+type Bends = Record<Joint, { degrees: number; at: number; error: number; course: readonly number[] }>;
+type Needs = Partial<Bends> & { lift?: string; wider?: Bends };
+type Evidence = { have?: Have; limits?: Limits; ankleError?: number; hingeError?: number };
+type Lifter = Evidence & Comparisons & { person: Person; heelsLift?: boolean; observedLift?: string };
+declare function needsOf(file: Exercise, header: AnatomyHeader, lifter: Lifter): Needs;
+declare function haveFrom(have: Have, prior?: Omit<Evidence, 'have'>): Evidence;
+declare function sticksAt(needs: Needs, have: Have, context?: Comparisons & Pick<Evidence, 'limits' | 'hingeError'>): Stuck;
 /** fit/guide.ts. `body` says which body to draw the lift on. A step marked `maybe` is offered in case, and starts with "If". */
 declare function ankleFrom(reading: { shin?: number; seen?: number }): { limits?: Limits; ankleError?: number };
-declare function guideFor(file: Exercise, header: AnatomyHeader, lifter: { person: Person; limits?: Limits; ankleError?: number }): Guide;
+declare function guideFor(file: Exercise, header: AnatomyHeader, lifter: Lifter): Guide;
 declare function planFor(files: Exercise[], header: AnatomyHeader, lifter: Lifter): { guides: Guide[]; helped: string[]; free?: number };
 ```
+
+Pass `{person, have}` to `guideFor`. On a standing lift, `guide.reach` holds the needs, the readings used, the comparison
+and its wording. `stuck.short` is the gap to the peak in degrees. `tryWider` marks a change of answer with a wider
+stance. A failed fit gives no comparison. Pass each depth comparison separately, with any change in hip height as a
+share of leg length. For several lifts, give `planFor` the
+`observedLift` id so the heel rise, comparisons and spoken answer apply only to that lift. If omitted, only the
+demonstrated bends and separate fit estimates carry over.
 
 Exercise files gained two optional numbers: `feet.wedge`, metres under the heels, and `hands.stands`, metres the plates stand on.
 
@@ -504,6 +561,9 @@ body only. The renderer swaps body, skin and track together, so no frame can mix
 <!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.test-plan.001" -->
 ## Test Plan
 
+- `tests/fit-needs.test.cjs` checks the peaks against a denser rep, crossing order, doubt, conflicting readings, spoken
+  answers, hip limits and how the same ankle or heel lift changes two squats. It also checks a heel rise alone,
+  the two depth comparisons, a change of stance and keeping the heel rise with the filmed lift.
 - `tests/fit-bodies.test.cjs`: whole reps of every lift on nine bodies, and of squat, lunge and deadlift with stiff ankles.
 - `tests/fit-uneven.test.cjs`: 12 extreme builds, full reps for contact and grip problems, a lunge with a lower swing and a 3° limit per centimetre of body change.
 - `tests/fit.test.cjs`: the same person on two headers within 1 mm, group averages, spread, balance, how readings are weighed, what gives in what order, that size, thighs and ankles are weighed together, that suggested help works
@@ -517,7 +577,7 @@ body only. The renderer swaps body, skin and track together, so no frame can mix
 
 1. **Male body, all 12 lifts, guidance.** Done here.
 2. **Read the scan.** Take the height and `hipToAnkle` from Body Scan's `lengths`, with its error; it can be missing. That work is in `build/lift`.
-3. **The ankle check in the app.** Needs the owner's choice below.
+3. **Assessment and filmed lifts.** Supply what the person has shown. Questions, storage and screens are separate work.
 4. **One squat rule.** Run the new lean beside the two old ones first, then remove both.
 5. **Compare with real lifters,** at least 30% of them kept out of all tuning.
 6. **Female body.** Baked for study. The owner will judge the male figure first. Selecting a skin in the app remains separate.
@@ -531,11 +591,7 @@ Answered on 25 December 2026:
 1. **Build it so that everything combines:** size, femur length, ankles, and how they meet in one person, with guidance and a pathway.
 2. **Female body: yes, after the male body is right.**
 3. **No sliders, and no tape measure.** The body scan gives the numbers.
-
-Open:
-
-4. **How do we learn a person's ankles?** The still scan cannot see them, and they matter most. Recommended: a ten-second check with the phone against
-   the shin, offered before the first squat, and filmed squats used to raise the limit later.
+4. **Use the assessment and filmed lifts to learn ankle movement.** A camera is optional. Base expectations on people who move very well.
 <!-- codex-section:end id="spec.form-figure-body-proportions#dec.owner-choices.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.research-decision-basis.001" -->
@@ -548,7 +604,8 @@ Four independent model reviews read the same evidence without seeing each other'
 - **The lean effect of bones alone may be too small to matter.** Thighs far longer than average move it under 2° with free ankles. With stiff ankles they move it 5° or more, and cost depth.
 - **Balance is not settled.** With the bar over mid-foot, body and bar together sit 3.8 cm behind it.
 - **A misplaced elbow could hide inside a correct arm span.**
-- **People may hold a phone to their own shin less well than testers do.** Test 10 to 15 people, twice each, before trusting the 5°.
+- **The interpretation of a heel rise still needs checking.** Include people who lift their heels by habit and
+  people who chose to stop early.
 - **The figures share skin weights.** Both pass the motion and muscle growth checks. New lifts or larger changes in shape need those checks again.
 
 Other sources: [knee-to-wall repeatability](https://pmc.ncbi.nlm.nih.gov/articles/PMC3362988/) ·
