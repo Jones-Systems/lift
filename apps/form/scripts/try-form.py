@@ -221,7 +221,8 @@ def health(origin):
 def server_lock(home):
     fd = os.open(home / 'server.lock', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        with allow_sigterm():
+            fcntl.flock(fd, fcntl.LOCK_EX)
         yield
     finally:
         os.close(fd)

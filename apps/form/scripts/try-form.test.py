@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import select
 import shlex
 import shutil
 import socket
@@ -447,6 +448,54 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(list(self.home.glob('api-build-*')), [])
         self.assertEqual(previous.read_text(), 'previous install\n')
         self.assertIs(form.signal.getsignal(form.signal.SIGTERM), prior_handler)
+
+    def test_sigterm_while_waiting_for_server_lock_cleans_staging(self):
+        self.home.mkdir()
+        worker = """
+import fcntl
+from pathlib import Path
+import runpy
+import sys
+from unittest import mock
+
+tests = runpy.run_path(sys.argv[1])
+form = tests['form']
+fixture = tests['ServerTest']()
+fixture.repo = form.ROOT = Path.cwd()
+form.HOME = Path(sys.argv[2])
+form.run = fixture.fake_command
+form._stop_server = mock.Mock(side_effect=AssertionError('startup passed the held lock'))
+flock = fcntl.flock
+
+def wait_for_lock(fd, operation):
+    print('waiting for server.lock', flush=True)
+    flock(fd, operation)
+
+fcntl.flock = wait_for_lock
+form.start_server('sim')
+"""
+        command = [sys.executable, '-B', '-c', worker, str(Path(__file__).resolve()), str(form.HOME)]
+        with (self.home / 'server.lock').open('wb') as holder:
+            fcntl.flock(holder, fcntl.LOCK_EX)
+            with subprocess.Popen(command, cwd=self.repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  text=True) as child:
+                try:
+                    ready, _, _ = select.select([child.stdout], [], [], 5)
+                    self.assertTrue(ready, 'startup did not reach server.lock')
+                    self.assertEqual(child.stdout.readline(), 'waiting for server.lock\n')
+                    self.assertEqual(len(list(self.home.glob('api-build-*'))), 1)
+                    with self.assertRaises(subprocess.TimeoutExpired):
+                        child.wait(timeout=0.1)
+                    child.terminate()
+                    try:
+                        _, stderr = child.communicate(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        self.fail('startup stayed blocked with server.lock held after SIGTERM')
+                    self.assertEqual((child.returncode, stderr), (1, 'Interrupted by SIGTERM\n'))
+                    self.assertEqual(list(self.home.glob('api-build-*')), [])
+                finally:
+                    if child.poll() is None:
+                        child.kill()
 
     def test_sigterm_while_handling_a_missing_pid_interrupts_startup(self):
         signal = form.signal
