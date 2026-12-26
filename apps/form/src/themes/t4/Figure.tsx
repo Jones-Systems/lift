@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
 import { useDemo } from '../t3t4-core/app';
 import { limb, RigFigure, type DrawPart } from '../t3t4-core/figure';
+import type { CompiledClip } from '../../features/shared/figure/clip';
 import type { Exercise } from '../t3t4-core/model';
 import { c } from './tokens';
 
@@ -27,13 +28,13 @@ const draw: DrawPart = (part, holding) => {
 const Bar = () => <><Rect x={-14} y={14.5} width={28} height={5} rx={2.5} fill={c.night} /><Rect x={-18} y={8} width={8} height={18} rx={2.5} fill={c.night} /><Rect x={10} y={8} width={8} height={18} rx={2.5} fill={c.night} /></>;
 const Kettle = () => <><Rect x={-3} y={0} width={6} height={30} rx={3} fill={c.night} /><Rect x={-10} y={-3} width={20} height={9} rx={2.5} fill={c.night} /><Rect x={-10} y={26} width={20} height={9} rx={2.5} fill={c.night} /></>;
 
-/** The rig's floor is at 226 of 240 units; `shadow` lies along it, away from a low sun. */
-export function TrailFigure({ exercise, state = 'demo', size, shadow = c.shade }: { exercise?: Exercise; state?: 'demo' | 'still' | 'celebrate'; size: number; shadow?: string }) {
+/** The rig's floor is at 226 of 240 units; `shadow` lies along it, away from a low sun. `clip` plays a movement that is not an exercise. */
+export function TrailFigure({ exercise, clip, state = 'demo', size, shadow = c.shade }: { exercise?: Exercise; clip?: CompiledClip; state?: 'demo' | 'still' | 'celebrate'; size: number; shadow?: string }) {
   const { reduceMotion } = useDemo();
   return (
     <View pointerEvents="none" style={{ width: size, height: size }}>
       <Svg width={size} height={size} viewBox="0 0 240 240" style={{ position: 'absolute' }}><Ellipse cx={104} cy={226} rx={86} ry={7} fill={shadow} /></Svg>
-      <RigFigure exercise={exercise} state={state} size={size} draw={draw} reduceMotion={reduceMotion} />
+      <RigFigure exercise={exercise} clip={clip} state={state} size={size} draw={draw} reduceMotion={reduceMotion} />
     </View>
   );
 }

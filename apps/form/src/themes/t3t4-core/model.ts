@@ -356,7 +356,19 @@ export function reducer(state: State, action: Action): State {
     case 'remove-set': return settle(editItem(state, action.workoutId, action.uid, (row) => (row.sets.length <= 1 ? row : { ...row, sets: row.sets.slice(0, -1) })));
     case 'swap': {
       const to = exerciseOf(action.to);
-      return settle(editItem(state, action.workoutId, action.uid, (row) => ({ uid: `${row.uid}~${serial += 1}`, exerciseId: to.id, sets: row.sets.map(() => ({ reps: to.reps, kg: to.kg })) })));
+      const uid = `${action.uid}~${serial += 1}`;
+      const fresh = (count: number): PlanItem => ({ uid, exerciseId: to.id, sets: Array.from({ length: count }, () => ({ reps: to.reps, kg: to.kg })) });
+      const row = workoutOf(state, action.workoutId)?.items.find((candidate) => candidate.uid === action.uid);
+      const live = session && session.phase !== 'finished' && session.workoutId === action.workoutId ? session : null;
+      const logged = row && live ? row.sets.flatMap((_, i) => live.done[setKey(row, i)] ?? []) : [];
+      if (!row || !live || !logged.length) return settle(editItem(state, action.workoutId, action.uid, (was) => fresh(was.sets.length)));
+      // Sets already logged stay with the exercise they were done with; the new one takes the sets that are left.
+      const kept: PlanItem = { ...row, sets: logged.map((set) => ({ ...set })) };
+      const added = fresh(Math.max(1, row.sets.length - logged.length));
+      const done = Object.fromEntries([...Object.entries(live.done).filter(([key]) => !row.sets.some((_, i) => setKey(row, i) === key)), ...logged.map((set, i) => [setKey(kept, i), set] as const)]);
+      const swapped = editWorkout(state, action.workoutId, (workout) => ({ ...workout, items: workout.items.flatMap((item_) => (item_.uid === row.uid ? [kept, added] : [item_])) }));
+      const at = swapped.workouts.find((workout) => workout.id === action.workoutId)!.items.findIndex((item_) => item_.uid === uid);
+      return settle({ ...swapped, session: { ...live, done, ...(live.item === at - 1 ? { item: at, set: 0 } : live.item >= at ? { item: live.item + 1 } : {}) } });
     }
     case 'move-item': return editWorkout(state, action.workoutId, (workout) => {
       const from = workout.items.findIndex((row) => row.uid === action.uid);

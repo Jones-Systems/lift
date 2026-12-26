@@ -1,9 +1,10 @@
 // The trail app's page, sheet and tab bar. Screens import `Page` and `useSheet`; App.tsx mounts the rest.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Path } from 'react-native-svg';
-import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Reanimated, { interpolateColor, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useDemo, useNow, useRoom } from '../t3t4-core/app';
 import { clock, elapsedSeconds, exerciseOf, restLeft, sessionWorkout, type Screen } from '../t3t4-core/model';
 import { RevealArea, useRevealHub } from '../t3t4-core/reveal';
@@ -13,14 +14,33 @@ import { c, motion, size, sp } from './tokens';
 
 /* ---------------- page ---------------- */
 
-/** One scrolling screen. `sky` is full-bleed scenery at the top that scrolls at half speed; `footer` stays above the tabs. */
-export function Page({ id, children, sky, color = c.day, footer, flush }: { id: string; children: ReactNode; sky?: ReactNode; color?: string; footer?: ReactNode; flush?: boolean }) {
+/** Space above every screen for the clock and signal icons. */
+export function useTopInset(): number {
+  const { tall } = useRoom();
+  const insets = useSafeAreaInsets();
+  return Platform.OS === 'web' ? (tall ? size.topTall : size.topShort) : insets.top;
+}
+/** Paints that space so scenery reaches the top edge. A screen without `Page` mounts it first, with its sky's top colour. */
+export function StatusBand({ color }: { color: string }) {
+  const top = useTopInset();
+  return <View pointerEvents="none" style={[s.band, { top: -top, height: top + 1, backgroundColor: color }]} />;
+}
+
+/**
+ * One scrolling screen. `sky` is full-bleed scenery at the top that scrolls at half speed, and
+ * `skyTop` its top colour, carried up behind the status bar until the ground scrolls over it; `footer` stays above the tabs.
+ */
+export function Page({ id, children, sky, skyTop = c.dawn, color = c.day, footer, flush }: { id: string; children: ReactNode; sky?: ReactNode; skyTop?: string; color?: string; footer?: ReactNode; flush?: boolean }) {
   const hub = useRevealHub();
   const { reduceMotion } = useDemo();
   const y = useSharedValue(0);
   const slow = useAnimatedStyle(() => ({ transform: [{ translateY: reduceMotion ? 0 : y.value * 0.4 }] }), [reduceMotion]);
+  const top = useTopInset();
+  const above = sky ? skyTop : color;
+  const band = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(y.value, [90, 220], [above, color]) }), [above, color]);
   return (
     <View testID={`t4-${id}`} style={[s.fill, { backgroundColor: color }]}>
+      <Reanimated.View pointerEvents="none" style={[s.band, { top: -top, height: top + 1 }, band]} />
       <RevealArea hub={hub}>
         <ScrollView style={s.fill} contentContainerStyle={[s.page, !flush && s.gutter]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={16}
           onScroll={(event) => { y.value = Math.max(0, event.nativeEvent.contentOffset.y); hub.notify(); }}>
@@ -145,7 +165,7 @@ export function TabRidge({ bottom }: { bottom: number }) {
 export function LiveSign() {
   const { state, go } = useDemo();
   const { session } = state;
-  const live = !!session && session.phase !== 'finished' && state.screen !== 'workout';
+  const live = !!session && session.phase !== 'finished' && state.screen !== 'workout' && state.screen !== 'today';
   const now = useNow(live && session?.pausedAt === null, 1000);
   if (!live || !session) return null;
   const workout = sessionWorkout(state);
@@ -165,6 +185,7 @@ export function LiveSign() {
 const s = StyleSheet.create({
   fill: { flex: 1 },
   page: { paddingBottom: sp[48], minHeight: '100%' }, gutter: { paddingHorizontal: size.gutter },
+  band: { position: 'absolute', left: 0, right: 0, zIndex: 2 },
   sky: { position: 'absolute', left: 0, right: 0, top: 0 },
   footer: { paddingHorizontal: size.gutter, paddingBottom: sp[18] },
   scrim: { backgroundColor: c.scrim },

@@ -58,7 +58,7 @@ export function Hill({ color = c.mist, seed = 1, crest = size.crest, flush, line
   }, [box, seed, crest, flush, lines]);
   return (
     <View testID={testID} onLayout={measure} style={[s.hill, !land && { backgroundColor: color }, style]}>
-      {land ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width={box.w} height={box.h}><Path d={land.d} fill={color} />{land.rings.map((d, i) => <Path key={i} d={d} stroke={lines} strokeWidth={1.4} fill="none" />)}</Svg></View> : null}
+      {land ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.under]}><Svg width={box.w} height={box.h}><Path d={land.d} fill={color} />{land.rings.map((d, i) => <Path key={i} d={d} stroke={lines} strokeWidth={1.4} fill="none" />)}</Svg></View> : null}
       {children}
     </View>
   );
@@ -108,7 +108,7 @@ export function SignButton({ label, onPress, tone = 'main', icon, point = true, 
   return (
     <Press onPress={onPress} label={label} hint={hint} disabled={disabled} testID={testID} style={[style, disabled && s.off]}>
       <View onLayout={(event) => setBox({ w: event.nativeEvent.layout.width, h: event.nativeEvent.layout.height })} style={[small ? s.signSmall : s.sign, !box.w && { backgroundColor: fill }]}>
-        {box.w ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width={box.w} height={box.h + 5} style={s.visible}><Path d={d} fill={under} transform="translate(0 4)" /><Path d={d} fill={fill} /></Svg></View> : null}
+        {box.w ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.under]}><Svg width={box.w} height={box.h + 5} style={s.visible}><Path d={d} fill={under} transform="translate(0 4)" /><Path d={d} fill={fill} /></Svg></View> : null}
         {icon ? <Icon name={icon} size={22} color={ink} /> : null}
         <Txt role={small ? 'noteStrong' : 'button'} color={ink} center style={s.shrink}>{label}</Txt>
       </View>
@@ -132,6 +132,8 @@ export function Choice({ label, selected, onPress, ink = c.ink, blaze = c.clay, 
 }
 
 const s = StyleSheet.create({
+  /** Behind bare SVG siblings too: on web an absolute layer would otherwise paint over them. */
+  under: { zIndex: -1 },
   center: { textAlign: 'center' }, shrink: { flexShrink: 1 }, visible: { overflow: 'visible' }, off: { opacity: size.dim },
   hill: { overflow: 'hidden' },
   sign: { minHeight: size.button, paddingLeft: sp[24], paddingRight: sp[32], paddingVertical: sp[12], flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp[10] },

@@ -9,7 +9,7 @@ import { Coach } from './Coach';
 import { History } from './History';
 import { Plan } from './Plan';
 import { Progress } from './Progress';
-import { LiveSign, SheetHost, TabRidge } from './stage';
+import { LiveSign, SheetHost, TabRidge, useTopInset } from './stage';
 import { Today } from './Today';
 import { c, font, size } from './tokens';
 import { Workout } from './Workout';
@@ -30,7 +30,7 @@ function Shell() {
   const { tall } = useRoom();
   const insets = useSafeAreaInsets();
   const web = Platform.OS === 'web';
-  const top = web ? (tall ? size.topTall : size.topShort) : insets.top;
+  const top = useTopInset();
   const bottom = web ? (tall ? size.bottomTall : size.bottomShort) : insets.bottom;
   const Screen = SCREENS[state.screen];
   return (

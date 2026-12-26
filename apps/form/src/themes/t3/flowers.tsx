@@ -5,11 +5,12 @@ import Svg, { Circle, G, Path } from 'react-native-svg';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import { useDemo } from '../t3t4-core/app';
 import { smooth } from '../t3t4-core/draw';
-import { doneSetsOf, type PlanItem, type Session } from '../t3t4-core/model';
-import { c, gouache, motion } from './tokens';
+import { doneSetsOf, exerciseOf, type PlanItem, type Session } from '../t3t4-core/model';
+import { Paper, Txt } from './kit';
+import { c, gouache, motion, sp } from './tokens';
 
 /** Petals in a 100 × 100 box, pointing up from the middle. Each exercise position keeps its own cut. */
-const PETALS = [
+export const PETALS = [
   'M50 50 C36 42 31 24 41 10 C47 2 57 3 61 11 C69 25 63 42 50 50 Z',
   'M50 50 C44 38 39 22 50 4 C62 21 57 38 50 50 Z',
   'M50 50 C38 45 29 32 33 17 C37 5 47 12 51 13 C56 9 66 6 68 18 C70 33 61 45 50 50 Z',
@@ -60,9 +61,10 @@ function Petals({ done, index, angles, size, color }: { done: boolean; index: nu
 
 /** Where each stem ends, as shares of the picture, for one to eight flowers. Uneven on purpose, like a real bunch. */
 const SPOTS = [[0.5, 0.2, 1], [0.2, 0.33, 0.9], [0.79, 0.3, 0.94], [0.35, 0.5, 0.7], [0.66, 0.54, 0.72], [0.08, 0.56, 0.6], [0.93, 0.55, 0.6], [0.5, 0.42, 0.5]] as const;
-type BouquetProps = { items: readonly PlanItem[]; session: Session | null; width: number; height: number; /** Shows every set as logged, for a finished or past workout. */ full?: boolean; currentItem?: number | null; vase?: string };
+type BouquetProps = { items: readonly PlanItem[]; session: Session | null; width: number; height: number; /** Shows every set as logged, for a finished or past workout. */ full?: boolean; currentItem?: number | null; vase?: string;
+  /** Hangs a paper name tag under each flower. */ tags?: boolean };
 /** A whole workout as a bunch of flowers in a vase. Stems grow in first, then each head lands. */
-export function Bouquet({ items, session, width, height, full, currentItem = null, vase = c.blue }: BouquetProps) {
+export function Bouquet({ items, session, width, height, full, currentItem = null, vase = c.blue, tags }: BouquetProps) {
   const head = Math.min(width * 0.36, height * 0.44);
   const mouth = { x: width / 2, y: height * 0.74 };
   const stems = items.slice(0, SPOTS.length).map((row, i) => ({ row, x: SPOTS[i][0] * width, y: SPOTS[i][1] * height, dim: head * SPOTS[i][2] }));
@@ -88,9 +90,15 @@ export function Bouquet({ items, session, width, height, full, currentItem = nul
         <Path d={smooth([[l + v.w * 0.16, top], [r - v.w * 0.14, top + 2], [r - v.w * 0.2, top + v.h * 0.2], [r + 2, top + v.h * 0.5], [r - v.w * 0.12, foot], [l + v.w * 0.14, foot + 1], [l - 1, top + v.h * 0.52], [l + v.w * 0.2, top + v.h * 0.2]], true, 0.9)} fill={vase} />
         <Path d={`M${l + v.w * 0.12} ${top + v.h * 0.5} q${v.w * 0.19} ${-v.h * 0.12} ${v.w * 0.38} 0 t${v.w * 0.38} 0`} stroke={c.paper} strokeWidth={4} strokeLinecap="round" fill="none" opacity={0.85} />
       </Svg>
+      {tags ? stems.map(({ row, x, y, dim }, i) => (
+        <View key={row.uid} style={{ position: 'absolute', left: x - width / 2, top: y + dim * 0.3, width, alignItems: 'center' }}>
+          <Paper seed={i + 2} r={12} wander={1} style={tagStyle.tag}><Txt role="tab">{exerciseOf(row.exerciseId).short}</Txt></Paper>
+        </View>
+      )) : null}
     </View>
   );
 }
+const tagStyle = StyleSheet.create({ tag: { paddingHorizontal: sp[8], paddingVertical: sp[2] } });
 function Land({ order, style, children }: { order: number; style: object; children: React.ReactNode }) {
   const { reduceMotion } = useDemo();
   const down = useSharedValue(reduceMotion ? 1 : 0);

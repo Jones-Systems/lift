@@ -1,6 +1,7 @@
 // The studio's model: a figure cut from painted paper, moved a pose at a time like stop-motion.
 import { Circle, Path, Rect } from 'react-native-svg';
 import { useDemo } from '../t3t4-core/app';
+import type { CompiledClip } from '../../features/shared/figure/clip';
 import { limb, RigFigure, type DrawPart } from '../t3t4-core/figure';
 import type { Exercise } from '../t3t4-core/model';
 import { c, motion } from './tokens';
@@ -29,7 +30,8 @@ function Weight({ upright }: { upright?: boolean }) {
     : <><Rect x={-15} y={15} width={30} height={5} rx={2.5} fill={c.ink} /><Rect x={-19} y={9} width={8} height={17} rx={4} fill={c.blue} /><Rect x={11} y={9} width={8} height={17} rx={4} fill={c.blue} /></>;
 }
 
-export function StudioFigure({ exercise, state = 'demo', size }: { exercise?: Exercise; state?: 'demo' | 'still' | 'celebrate'; size: number }) {
+/** `clip` replaces the exercise's own movement, for moments that are not an exercise (a stretch between sets). */
+export function StudioFigure({ exercise, clip, state = 'demo', size }: { exercise?: Exercise; clip?: CompiledClip; state?: 'demo' | 'still' | 'celebrate'; size: number }) {
   const { reduceMotion } = useDemo();
-  return <RigFigure exercise={exercise} state={state} size={size} draw={draw} reduceMotion={reduceMotion} stepsPerSecond={motion.stepsPerSecond} />;
+  return <RigFigure exercise={exercise} clip={clip} state={state} size={size} draw={draw} reduceMotion={reduceMotion} stepsPerSecond={motion.stepsPerSecond} />;
 }

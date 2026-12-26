@@ -28,7 +28,7 @@ export { Icon, type IconName };
 export function cutPath(w: number, h: number, seed = 1, r = 26, wander = 3): string {
   const next = rng(seed);
   const jig = () => (next() - 0.5) * 2 * wander;
-  const radius = Math.min(r, w * 0.42, h * 0.42);
+  const radius = Math.min(r, w * 0.35, h * 0.35);
   const points: P[] = [];
   const corner = (cx: number, cy: number, from: number) => {
     const rr = radius * (0.82 + next() * 0.36);
@@ -66,7 +66,7 @@ export function Paper({ color = c.paper, seed = 1, r = 28, wander = 3, lift = tr
   return (
     <View testID={testID} onLayout={measure} style={[!box.w && { backgroundColor: color, borderRadius: r }, style]}>
       {box.w ? (
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.under]}>
           <Svg width={box.w} height={box.h + sp[12]} style={s.sheet}>
             {lift ? <Path d={d} fill={c.shadeSoft} transform="translate(1 7)" /> : null}
             {lift ? <Path d={d} fill={c.shade} transform="translate(0 2)" /> : null}
@@ -149,6 +149,8 @@ export function Choice({ label, selected, onPress, seed = 2, color = c.leaf, rol
 }
 
 const s = StyleSheet.create({
+  /** Behind bare SVG siblings too: on web an absolute layer would otherwise paint over them. */
+  under: { zIndex: -1 },
   center: { textAlign: 'center' },
   sheet: { overflow: 'visible' },
   pressed: { minHeight: 0 },

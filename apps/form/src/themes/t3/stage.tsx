@@ -127,7 +127,7 @@ export function TabStrip({ bottom }: { bottom: number }) {
 export function LiveStrip() {
   const { state, go } = useDemo();
   const { session } = state;
-  const live = !!session && session.phase !== 'finished' && state.screen !== 'workout';
+  const live = !!session && session.phase !== 'finished' && state.screen !== 'workout' && state.screen !== 'today';
   const now = useNow(live && session?.pausedAt === null, 1000);
   if (!live || !session) return null;
   const workout = sessionWorkout(state);
