@@ -2,7 +2,7 @@
 // together, and keeping it. The first workout is always confirmed by name and never starts by itself.
 import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
 import { STAND_DROP } from './Coach';
@@ -43,10 +43,10 @@ export function RecapScreen({ answers, onWord, onPlan, setAnswers, wordRef }: { 
   const segments = useMemo(() => sentence(answers, null), [answers]);
   const [naming, setNaming] = useState(false);
   return (
-    <Page testID="talk-recap" footer={<Btn label="That’s me. Make my plan" onPress={onPlan} testID="talk-make-plan" />}>
-      <Spoken text="So here’s what I heard." header />
+    <Page testID="talk-recap" footer={<Btn label="That’s right. Make my plan" onPress={onPlan} testID="talk-make-plan" />}>
+      <Spoken text="Here is what I heard." header />
       <Sentence segments={segments} active={null} onWord={onWord} wordRef={wordRef} landing={[]} role="title" />
-      <T role="small" color={c.soft}>Not quite? Tap any colored words to change them.</T>
+      <T role="small" color={c.soft}>Tap any marked words to change them.</T>
       {naming || answers.name ? (
         <View style={s.nameRow}>
           <T role="strong">And I’m</T>
@@ -54,7 +54,7 @@ export function RecapScreen({ answers, onWord, onPlan, setAnswers, wordRef }: { 
             accessibilityLabel="What should I call you? Optional" autoFocus={naming && !answers.name} allowFontScaling={!forced}
             style={[s.name, { color: c.ink, borderColor: c.chipLine, backgroundColor: c.paper, fontFamily: talkType.strong.fontFamily, fontSize: talkType.strong.fontSize * Math.min(scale, 1.5) }]} />
         </View>
-      ) : <Btn kind="quiet" icon="plus" label="Add my name, if I like" onPress={() => setNaming(true)} testID="talk-add-name" style={s.start} />}
+      ) : <Btn kind="quiet" icon="plus" label="Add my name (optional)" onPress={() => setNaming(true)} testID="talk-add-name" style={s.start} />}
     </Page>
   );
 }
@@ -82,7 +82,7 @@ export function PlanScreen({ answers, onWord, onOn, onSwap, width, markRef, smal
   if (plan.onHold) {
     return (
       <Page testID="talk-plan" footer={<Btn label="Carry on" onPress={onOn} testID="talk-plan-on" />}>
-        <Spoken text="Your workout can wait a little." header />
+        <Spoken text="Let’s hold your workout for now." header />
         <T>{`You told me something is new, severe or getting worse, so I haven’t given you movements that load ${sore(answers.care.areas)}.`}</T>
         <T>Once a clinician has had a look, come back and tell me. Everything else you said is still here.</T>
         <Btn kind="second" label="Change what I said" onPress={() => onWord('care')} testID="talk-plan-care" />
@@ -90,7 +90,7 @@ export function PlanScreen({ answers, onWord, onOn, onSwap, width, markRef, smal
     );
   }
   return (
-    <Page testID="talk-plan" scroller={page} footer={<Btn label="I like it" onPress={onOn} testID="talk-plan-on" />}>
+    <Page testID="talk-plan" scroller={page} footer={<Btn label="Use this plan" onPress={onOn} testID="talk-plan-on" />}>
       <View style={s.tight}>
         <T role="strong" color={c.action}>{name ? `${name}, this is your first plan` : 'Your first plan'}</T>
         <Spoken text={plan.title} role="hero" header />
@@ -98,7 +98,7 @@ export function PlanScreen({ answers, onWord, onOn, onSwap, width, markRef, smal
       </View>
       {small ? null : <Sessions answers={answers} markRef={markRef} />}
       <View style={s.tight}>
-        <T role="title" accessibilityRole="header">{`${moves.length} moves, in this order`}</T>
+        <T role="title" accessibilityRole="header">{`${moves.length} movements, in this order`}</T>
         <T role="small" color={c.soft}>{`Starts with a ${plan.warmup}-minute warm-up. Rest about ${plan.restSeconds} seconds between sets.`}</T>
       </View>
       <View style={s.moves} onLayout={(e) => { tops.current.list = e.nativeEvent.layout.y; }}>
@@ -110,7 +110,7 @@ export function PlanScreen({ answers, onWord, onOn, onSwap, width, markRef, smal
       {small ? <Sessions answers={answers} markRef={markRef} /> : null}
       {plan.leftOut.length ? (
         <View style={[s.left, { backgroundColor: c.carefulFill }]}>
-          <T role="strong" color={c.carefulInk}>Waiting for now</T>
+          <T role="strong" color={c.carefulInk}>On hold for now</T>
           <T color={c.carefulInk}>{`${upper(list(plan.leftOut.map((l) => l.name.toLowerCase())))}. ${plan.leftOut[0].why}`}</T>
         </View>
       ) : null}
@@ -118,7 +118,7 @@ export function PlanScreen({ answers, onWord, onOn, onSwap, width, markRef, smal
   );
 }
 
-const STAGES = ['First workout', 'Same moves, smoother', 'One small step up', 'Your favorites again', 'Steady practice', 'Easy version', 'Easy version'] as const;
+const STAGES = ['First workout', 'Same movements', 'One step up', 'Repeat and refine', 'Steady practice', 'Easy version', 'Easy version'] as const;
 function Sessions({ answers, markRef }: { answers: Answers; markRef?: MarkRef }) {
   const { c } = useTalk();
   const days = DAY_KEYS.filter((d) => answers.days.includes(d));
@@ -137,12 +137,12 @@ function Sessions({ answers, markRef }: { answers: Answers; markRef?: MarkRef })
   );
 }
 
-/** Arrives like something set down on a table: a small drop and a settle. */
+/** Comes up a little and settles, in reading order. */
 function Bob({ index, children, style }: { index: number; children: ReactNode; style?: object }) {
   const { reduceMotion } = useTalk();
   const drop = useSharedValue(reduceMotion ? 1 : 0);
   useEffect(() => { drop.value = reduceMotion ? 1 : withDelay(80 + index * 60, withSpring(1, M.land)); }, [drop, index, reduceMotion]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - drop.value) * -M.drop }, { rotate: `${(1 - drop.value) * (index % 2 ? -3 : 3)}deg` }] }));
+  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - drop.value) * M.drop }] }));
   return <Reanimated.View style={[style, motion]}>{children}</Reanimated.View>;
 }
 
@@ -162,7 +162,7 @@ function MoveRow({ move, index, open, onToggle, onSwap, onWord, answers, width, 
       <View style={[s.move, open && { backgroundColor: c.paper }]} testID={`talk-move-${move.pattern}`}>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} accessibilityLabel={`${move.name}. ${setsLine(move)}. ${move.weighted ? move.load : 'Bodyweight'}`} accessibilityHint={open ? 'Closes the details' : 'Shows how to do it, every set and the reason'}
           onPress={onToggle} testID={`talk-move-${move.pattern}-open`} style={(state) => [s.moveHead, large && s.moveHeadLarge, state.pressed && { backgroundColor: c.tableDeep }, (state as { focused?: boolean }).focused && focusRing(c)]}>
-          <View style={[s.thumb, { backgroundColor: topicColor[move.because[0] ?? 'goal'] }]}><CoachMove clip={move.clip} size={76} playing={false} reduceMotion={false} weighted={move.weighted} prop={prop} /></View>
+          <View style={[s.thumb, { backgroundColor: c.tableDeep }]}><CoachMove clip={move.clip} size={76} playing={false} reduceMotion={false} weighted={move.weighted} prop={prop} /></View>
           <View style={s.moveText}>
             <T role="strong">{move.name}</T>
             <T role="small" color={c.soft}>{setsLine(move)}</T>
@@ -212,20 +212,20 @@ export function StartScreen({ answers, practised, setPractised, onOn, onFull, no
   return (
     <>
       <Page testID="talk-begin">
-        <Spoken text={first ? 'No rush. How would you like to begin?' : 'No rush at all.'} header />
+        <Spoken text={first ? 'How would you like to begin?' : 'There is no hurry.'} header />
         {first ? (
           <Bob index={0}>
-            <Pressable testID="talk-try" accessibilityRole="button" accessibilityLabel={`Try one move together: ${first.name}. About a minute.`} onPress={onMove}
-              style={(state) => [s.invite, { backgroundColor: state.pressed ? topicColor.goal : c.tableDeep }, (state as { focused?: boolean }).focused && focusRing(c)]}>
-              <View style={s.inviteText}><T role="title">Try one move with me</T><T>{`${first.name}, three slow ones. About a minute.`}</T></View>
+            <Pressable testID="talk-try" accessibilityRole="button" accessibilityLabel={`Try one movement together: ${first.name}. About a minute.`} onPress={onMove}
+              style={(state) => [s.invite, { backgroundColor: state.pressed ? c.chipPressed : c.tableDeep }, (state as { focused?: boolean }).focused && focusRing(c)]}>
+              <View style={s.inviteText}><T role="title">Try one movement with me</T><T>{`${first.name}, three slow repetitions. About a minute.`}</T></View>
               <CoachMove clip={first.clip} size={112} playing={false} reduceMotion={false} weighted={first.weighted} prop={heldBy(answers)} />
             </Pressable>
           </Bob>
         ) : null}
         {day ? (
           <View style={s.tight}>
-            <T role="strong">{`Or meet me on ${DAY_NAME[day]}`}</T>
-            <T role="small" color={c.soft}>One quiet reminder on workout days. Rest days stay quiet.</T>
+            <T role="strong">{`Or start on ${DAY_NAME[day]}`}</T>
+            <T role="small" color={c.soft}>One reminder on workout days, none on rest days.</T>
             <View style={s.pair}>
               {['Morning', 'Evening', 'No reminder'].map((label) => (
                 <Pressable key={label} testID={`talk-nudge-${label.split(' ')[0].toLowerCase()}`} accessibilityRole="radio" accessibilityState={{ checked: nudge === label }} aria-checked={nudge === label} onPress={() => setNudge(label)}
@@ -236,7 +236,7 @@ export function StartScreen({ answers, practised, setPractised, onOn, onFull, no
         ) : null}
         {note ? <T role="strong" color={c.action} accessibilityLiveRegion="polite" testID="talk-start-note">{note}</T> : null}
         <View style={s.fill} />
-        <Btn label={nudge && day ? `See you ${DAY_NAME[day]}` : 'Keep it for later'} onPress={onOn} testID="talk-later" />
+        <Btn label={nudge && day ? `Start on ${DAY_NAME[day]}` : 'Save it for later'} onPress={onOn} testID="talk-later" />
         {first ? <Btn kind="quiet" label="Start the whole workout now" onPress={onFull} testID="talk-full" /> : null}
       </Page>
     </>
@@ -256,7 +256,7 @@ export function ConfirmPanel({ answers, onStart, onClose }: { answers: Answers; 
   );
 }
 
-const TOGETHER = ['Ready when you are.', 'Lovely. Slow is good.', 'Two. Keep breathing.', 'That’s it. You’ve started.'] as const;
+const TOGETHER = ['Start when you’re ready.', 'Good. Keep it slow.', 'Two. Keep breathing.', 'Three. Well done.'] as const;
 /** The coach gets up from the table and does it with you: three reps at your own pace. Tap after each one; stop whenever you like. */
 function Together({ brief, move, prop, practised, setPractised, onOn, stage }: { /** Little room: one cue for each rep instead of all of them at once. */ brief: boolean; move: Move; prop: Held; practised: number; setPractised: (n: number) => void; onOn: () => void; stage: number }) {
   const { reduceMotion, large } = useTalk();
@@ -272,10 +272,10 @@ function Together({ brief, move, prop, practised, setPractised, onOn, stage }: {
     </View>
   );
   return (
-    <Page testID="talk-together" top={figure} footer={done ? <Btn label="Carry on" onPress={onOn} testID="talk-together-on" /> : <><Btn label={`That’s ${COUNT_WORDS[practised + 1]}`} onPress={() => setPractised(practised + 1)} testID="talk-rep" /><Btn kind="quiet" label="That’s enough for now" onPress={onOn} testID="talk-enough" /></>}>
+    <Page testID="talk-together" top={figure} footer={done ? <Btn label="Carry on" onPress={onOn} testID="talk-together-on" /> : <><Btn label={`${upper(COUNT_WORDS[practised + 1])} done`} onPress={() => setPractised(practised + 1)} testID="talk-rep" /><Btn kind="quiet" label="That’s enough for now" onPress={onOn} testID="talk-enough" /></>}>
       <Spoken text={TOGETHER[Math.min(practised, 3)]} header center={!large} />
       <View style={s.beats} accessible accessibilityLabel={`${practised} of 3 done`}>{[1, 2, 3].map((n) => <Beat key={n} on={practised >= n} word={COUNT_WORDS[n]} />)}</View>
-      {done ? <T center>{`${move.name}: three slow ones, done. Your first workout begins just like this.`}</T>
+      {done ? <T center>{`${move.name}: three slow repetitions done. Your first workout begins the same way.`}</T>
         : <View style={s.cues}>{(brief ? move.cues.slice(practised, practised + 1) : move.cues).map((cue) => <T key={cue} center>{cue}</T>)}</View>}
     </Page>
   );
@@ -296,13 +296,13 @@ export function SaveScreen({ answers, onOn }: { answers: Answers; onOn: () => vo
   const name = answers.name.trim();
   return (
     <Page testID="talk-save">
-      <Spoken text={name ? `Shall I remember this, ${name}?` : 'Shall I remember this for you?'} header />
-      <T>Saving creates your account so your plan and history follow you. Until then, your answers stay on this phone.</T>
+      <Spoken text={name ? `Shall I save your plan, ${name}?` : 'Shall I save your plan?'} header />
+      <T>Saving creates your account, so your plan and history are kept. Until then, your answers stay on this phone.</T>
       <View style={s.fill} />
       {note ? <T role="strong" color={c.action} accessibilityLiveRegion="polite" testID="talk-save-note">{note}</T> : null}
       <Btn label="Continue with Apple" icon="lock-keyhole" onPress={() => setNote('Sign in with Apple would open here. This preview creates nothing.')} testID="talk-apple" />
       <Btn kind="second" label="Continue with email" icon="mail" onPress={() => setNote('Email sign-up would open here. This preview creates nothing.')} testID="talk-email" />
-      <Btn kind="quiet" label="Not now, take me in" onPress={onOn} testID="talk-not-now" />
+      <Btn kind="quiet" label="Not now" onPress={onOn} testID="talk-not-now" />
     </Page>
   );
 }
@@ -313,8 +313,8 @@ export function SignInScreen({ onNew }: { onNew: () => void }) {
   const [note, setNote] = useState('');
   return (
     <Page testID="talk-signin">
-      <Spoken text="Welcome back. Good to see you." header />
-      <T>Sign in and your plan and history will be where you left them.</T>
+      <Spoken text="Welcome back." header />
+      <T>Sign in and your plan and history will be as you left them.</T>
       <View style={s.fill} />
       {note ? <T role="strong" color={c.action} accessibilityLiveRegion="polite">{note}</T> : null}
       <Btn label="Sign in with Apple" icon="lock-keyhole" onPress={() => setNote('Sign in with Apple would open here. This preview signs nobody in.')} testID="talk-signin-apple" />
@@ -324,41 +324,32 @@ export function SignInScreen({ onNew }: { onNew: () => void }) {
   );
 }
 
-/** The goodbye: the words you said today lift past the coach and settle on the table between you. Tap one to lift it again. */
+/** The close: what you said today is laid on the table between you, word by word. */
 const KEPT: readonly SlotId[] = ['goal', 'days', 'minutes', 'place', 'gear'];
-function TossedWords({ answers, few }: { answers: Answers; few: boolean }) {
+function KeptWords({ answers, few }: { answers: Answers; few: boolean }) {
   const words = (few ? KEPT.slice(0, 2) : KEPT).flatMap((slot) => { const text = slotPhrase(slot, answers); return text ? [{ slot, text }] : []; });
   return (
-    <View style={s.tossed} testID="talk-tossed" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-      {words.map((w, i) => <Tossed key={w.slot} slot={w.slot} text={w.text} i={i} />)}
+    <View style={s.kept} testID="talk-kept" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+      {words.map((w, i) => <KeptWord key={w.slot} slot={w.slot} text={w.text} i={i} />)}
     </View>
   );
 }
-function Tossed({ slot, text, i }: { slot: SlotId; text: string; i: number }) {
+function KeptWord({ slot, text, i }: { slot: SlotId; text: string; i: number }) {
   const { reduceMotion } = useTalk();
   const p = useSharedValue(reduceMotion ? 1 : 0);
-  const tilt = [-1.2, 0.8, -0.8, 1.2, -1][i % 5];
-  const far = useSharedValue<number>(M.toss.from);
-  useEffect(() => { p.value = reduceMotion ? 1 : withDelay(M.toss.wait + i * M.toss.step, withTiming(1, { duration: M.toss.time })); }, [p, i, reduceMotion]);
-  const style = useAnimatedStyle(() => {
-    const up = Math.sin(p.value * Math.PI);
-    return { transform: [{ translateY: (1 - p.value) * -far.value - up * M.toss.height }, { rotate: `${tilt + (1 - p.value) * (i % 2 ? 5 : -5)}deg` }, { scale: 1 + up * 0.05 }] };
-  });
-  const again = () => { if (reduceMotion) return; far.value = 0; p.value = withSequence(withTiming(0, { duration: 0 }), withTiming(1, { duration: M.toss.time })); };
-  return (
-    <Reanimated.View style={[s.tossedWord, { backgroundColor: topicColor[slot] }, style]}>
-      <Pressable onPress={again} accessible={false} tabIndex={-1} style={s.tossedPress}><T role="strong">{text}</T></Pressable>
-    </Reanimated.View>
-  );
+  useEffect(() => { p.value = reduceMotion ? 1 : withDelay(M.settle.wait + i * M.settle.step, withTiming(1, { duration: M.settle.time, easing: Easing.out(Easing.cubic) })); }, [p, i, reduceMotion]);
+  // They are laid down on the table one after another, in the order they were said.
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - p.value) * -M.settle.from }], opacity: Math.min(1, p.value * 2) }));
+  return <Reanimated.View style={[s.keptWord, { backgroundColor: topicColor[slot] }, style]}><T role="strong">{text}</T></Reanimated.View>;
 }
 
 export function DoneScreen({ answers, practised, onAgain, onPlan, few }: { few: boolean; answers: Answers; practised: number; onAgain: () => void; onPlan: () => void }) {
   const day = DAY_KEYS.find((d) => answers.days.includes(d));
   const plan = useMemo(() => firstPlan(answers), [answers]);
   return (
-    <Page testID="talk-finished" top={<TossedWords answers={answers} few={few} />} footer={<><Btn label="Look at my plan again" onPress={onPlan} testID="talk-plan-again" /><Btn kind="quiet" label="Start the talk over" onPress={onAgain} testID="talk-over" /></>}>
-      <Spoken text={day ? `Good talk. See you ${DAY_NAME[day]}.` : 'Good talk. See you soon.'} role="hero" header />
-      <T>{plan.onHold ? 'Your answers are ready for when you’ve been seen.' : `“${plan.title}” is waiting on Today. It starts only when you say so.`}{practised ? ` And your first ${practised === 1 ? 'rep is' : `${COUNT_WORDS[Math.min(practised, 3)]} reps are`} already done.` : ''}</T>
+    <Page testID="talk-finished" top={<KeptWords answers={answers} few={few} />} footer={<><Btn label="See my plan" onPress={onPlan} testID="talk-plan-again" /><Btn kind="quiet" label="Start again" onPress={onAgain} testID="talk-over" /></>}>
+      <Spoken text={day ? `Your first workout is set for ${DAY_NAME[day]}.` : 'Your plan is saved for later.'} role="hero" header />
+      <T>{plan.onHold ? 'Your answers are ready for when you’ve been seen.' : `You’ll find “${plan.title}” on Today. It starts only when you choose to start it.`}{practised ? ` You’ve already done your first ${practised === 1 ? 'repetition' : `${COUNT_WORDS[Math.min(practised, 3)]} repetitions`}.` : ''}</T>
     </Page>
   );
 }
@@ -402,7 +393,6 @@ const s = StyleSheet.create({
   stand: { position: 'absolute', alignSelf: 'center' },
   beats: { flexDirection: 'row', justifyContent: 'center', gap: sp.sm },
   beat: { minWidth: L.target * 1.6, minHeight: L.target - sp.sm, borderRadius: L.radius.chip, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.md },
-  tossed: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.sm, paddingHorizontal: L.gutter, paddingTop: sp.xl },
-  tossedWord: { borderRadius: L.radius.word, maxWidth: L.full },
-  tossedPress: { paddingHorizontal: sp.md, paddingVertical: sp.xs + 2 },
+  kept: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.sm, paddingHorizontal: L.gutter, paddingTop: sp.xl },
+  keptWord: { borderRadius: L.radius.word, maxWidth: L.full, paddingHorizontal: sp.md, paddingVertical: sp.xs + 2 },
 });

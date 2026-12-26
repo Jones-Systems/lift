@@ -26,7 +26,7 @@ describe('what the plan claims', () => {
     expect(plan.moves.every((m) => m.clip !== 'sitstand' && !m.weighted)).toBe(true);
   });
   test('the sentence stays natural with nothing, skipped and just me', () => {
-    expect(spoken({ ...EMPTY, place: 'home', gear: ['none'] })).toBe('I’ll train at home, just me. ');
+    expect(spoken({ ...EMPTY, place: 'home', gear: ['none'] })).toBe('I’ll train at home, bodyweight only. ');
     expect(spoken({ ...EMPTY, care: { state: 'skipped', areas: [], worsening: null } })).toBe('I’d rather not say if anything needs care. ');
   });
 });
@@ -193,7 +193,7 @@ describe('the talk', () => {
     await tap('talk-plan-on');
     expect(screen.queryByTestId('talk-confirm')).toBeNull();
     await tap('talk-full');
-    expect(screen.getByText('Start “Ready for anything”?')).toBeTruthy();
+    expect(screen.getByText('Start “Strength for family life”?')).toBeTruthy();
     expect(screen.getAllByText('Sit to stand').length).toBeGreaterThan(0);
     await tap('talk-confirm-no');
     await tap('talk-later');

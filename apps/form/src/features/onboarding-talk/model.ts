@@ -82,7 +82,7 @@ export const GEAR: readonly Option<Gear>[] = [
   { id: 'bands', say: 'Bands', phrase: 'bands' },
   { id: 'kettlebell', say: 'A kettlebell', phrase: 'a kettlebell' },
   { id: 'bench', say: 'A bench', phrase: 'a bench' },
-  { id: 'none', say: 'Just me', phrase: 'just me' },
+  { id: 'none', say: 'No equipment', phrase: 'bodyweight only' },
 ];
 export const CARE_AREAS: readonly Option<CareArea>[] = [
   { id: 'knees', say: 'Knees', phrase: 'my knees' },
@@ -143,7 +143,7 @@ export function slotPhrase(slot: SlotId, a: Answers): string | null {
 }
 
 /** The person's words said back to them: "my knees" becomes "your knees". */
-export function yours(phrase: string): string { return phrase.replace(/\bmy\b/g, 'your').replace(/\bI’d\b/g, 'you’d').replace(/\bjust me\b/g, 'just you'); }
+export function yours(phrase: string): string { return phrase.replace(/\bmy\b/g, 'your').replace(/\bI’d\b/g, 'you’d'); }
 
 /** The sentence, one clause per topic: words before the blank, the slot, words after. */
 export const CLAUSES: readonly Readonly<{ slot: SlotId; turn: TurnId; before: string; after: string }>[] = [
@@ -194,7 +194,7 @@ export function turnAnswered(turn: TurnId, a: Answers, look: string | null): boo
   }
 }
 
-/** "Just me" clears the gear; choosing gear clears "Just me". */
+/** "No equipment" clears the gear; choosing gear clears "No equipment". */
 export function toggleGear(gear: readonly Gear[], id: Gear): Gear[] {
   if (id === 'none') return gear.includes('none') ? [] : ['none'];
   const rest = gear.filter((g) => g !== 'none');
@@ -349,8 +349,8 @@ const ORDER: Readonly<Record<Goal, readonly Pattern[]>> = {
   sore: ['sit', 'pull', 'hinge', 'push', 'calf', 'carry'],
 };
 const TITLE: Readonly<Record<Goal, string>> = {
-  family: 'Ready for anything', daily: 'Stairs and shopping', steady: 'Steady on your feet',
-  stronger: 'First strong steps', muscle: 'Building blocks', sore: 'Easy does it',
+  family: 'Strength for family life', daily: 'Everyday strength', steady: 'Steady on your feet',
+  stronger: 'Strength foundations', muscle: 'Muscle foundations', sore: 'A gentle start',
 };
 const COUNT: Readonly<Record<Minutes, number>> = { 15: 3, 20: 4, 30: 5, 45: 6 };
 

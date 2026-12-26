@@ -13,7 +13,7 @@ import {
   AGES, CARE_AREAS, CLAUSES, DAY_KEYS, DAY_SHORT, EMPTY, EXPERIENCES, GEAR, GOALS, MAX_GOALS, MINUTE_CHOICES, NO_CARE, PLACES, TURNS,
   sentence, slotPhrase, sore, toggle, toggleGear, turnAnswered, type Answers, type Care, type DayKey, type SlotId, type TurnId,
 } from './model';
-import { Answer, AskWhy, Btn, Fade, Panel, RoundButton, T, TalkProvider, focusRing, useTalk, usingKeyboard, wash } from './parts';
+import { Answer, AskWhy, Btn, Fade, Panel, RoundButton, T, TalkProvider, focusRing, useTalk, usingKeyboard } from './parts';
 import { WHY, ask, missed, placeholder, reply, replyLook } from './replies';
 import { Flights, Sentence, Spoken, speakTime, useSentenceLine, type Flight } from './Sentence';
 import { talkLayout as L, talkMotion as M, talkSpace as sp, talkStroke as stroke, talkType, topicColor, type Look } from './tokens';
@@ -442,14 +442,14 @@ function stepLine(turn: TurnId, step: Step, a: Answers): string {
 }
 function fixLine(slot: SlotId): string {
   switch (slot) {
-    case 'goal': return 'Of course. What do you want strength for?';
-    case 'experience': return 'Sure. How much have you done lately?';
-    case 'days': return 'No problem. Which days suit you?';
-    case 'minutes': return 'Easily changed. How long is comfortable?';
-    case 'place': return 'Sure. Where will you train?';
+    case 'goal': return 'What do you want strength for?';
+    case 'experience': return 'How much have you done lately?';
+    case 'days': return 'Which days suit you?';
+    case 'minutes': return 'How long is comfortable?';
+    case 'place': return 'Where will you train?';
     case 'gear': return 'What have you got to work with?';
-    case 'care': return 'Glad you said. What should we be careful with?';
-    case 'age': return 'Sure. What age should I plan for?';
+    case 'care': return 'What should we be careful with?';
+    case 'age': return 'What age should I plan for?';
   }
 }
 
@@ -480,12 +480,12 @@ function Welcome({ onStart, onAccount, onWho }: { onStart: () => void; onAccount
   return (
     <ScrollView style={s.fill} contentContainerStyle={s.welcome} showsVerticalScrollIndicator={false} testID="talk-welcome">
       <View style={s.askRow}>
-        <View style={s.fill}><Spoken text="Hello. Let’s talk." role="hero" header /></View>
+        <View style={s.fill}><Spoken text="Let’s talk about what you need." role="hero" header /></View>
         <AskWhy label="Who are you talking to?" onPress={onWho} testID="talk-who-open" />
       </View>
-      <T>I’m your form coach. Tell me a little about you, and your first plan is ready before the tea goes cold.</T>
+      <T>I’m your form coach. I’ll ask a few questions, then build your first plan from your answers.</T>
       <View style={s.fill} />
-      <Btn label="Pull up a chair" onPress={onStart} testID="talk-start" />
+      <Btn label="Begin" onPress={onStart} testID="talk-start" />
       <Btn kind="quiet" label="I already have an account" onPress={onAccount} testID="talk-account" />
     </ScrollView>
   );
@@ -505,7 +505,7 @@ function TurnOptions({ turn, step, answers: a, fixing, look, onLook, onAnswer, o
   const doneRef = useRef<View>(null);
   const done = (label: string, ready: boolean, testID = 'talk-done') => ready ? <View ref={doneRef} collapsable={false}><Btn label={label} onPress={() => onOn(doneRef.current)} testID={testID} /></View> : null;
   // An answer given earlier and reached again with Back: one button carries on without choosing twice.
-  const keep = (ready: boolean) => (ready && !fixing ? done('Keep that', true, 'talk-keep') : null);
+  const keep = (ready: boolean) => (ready && !fixing ? done('Keep this answer', true, 'talk-keep') : null);
   switch (turn) {
     case 'goal':
       return (
@@ -529,7 +529,7 @@ function TurnOptions({ turn, step, answers: a, fixing, look, onLook, onAnswer, o
           {keep(a.experience !== null)}
         </>
       );
-    case 'days': return <DayAnswers a={a} onAnswer={onAnswer} done={done('That suits me', a.days.length > 0)} />;
+    case 'days': return <DayAnswers a={a} onAnswer={onAnswer} done={done('Continue', a.days.length > 0)} />;
     case 'minutes':
       return (
         <>
@@ -547,7 +547,7 @@ function TurnOptions({ turn, step, answers: a, fixing, look, onLook, onAnswer, o
               return <Answer key={g.id} index={i} label={g.say} on={on} multi={g.id !== 'none'} tint={topicColor.gear} testID={`talk-gear-${g.id}`} onPress={(from) => onAnswer(next, on ? [] : ['gear'], from, g.id !== 'none' || on)} />;
             })}
           </View>
-          {done('That’s everything', a.gear.length > 0)}
+          {done('Continue', a.gear.length > 0)}
         </>
       ) : (
         <>
@@ -593,7 +593,7 @@ function TurnOptions({ turn, step, answers: a, fixing, look, onLook, onAnswer, o
             })}
             <Answer index={10} plain label="I’d rather not say" on={a.care.state === 'skipped'} tint={topicColor.care} testID="talk-skip" onPress={onSkip} />
           </View>
-          {done('That’s it', a.care.state === 'some')}
+          {done('Continue', a.care.state === 'some')}
           <T role="small" color={c.soft}>Not a diagnosis. It only helps me choose which movements suit you.</T>
         </>
       );
@@ -612,8 +612,8 @@ function TurnOptions({ turn, step, answers: a, fixing, look, onLook, onAnswer, o
 }
 
 const DAY_SETS: readonly { label: string; days: readonly DayKey[]; id: string }[] = [
-  { id: 'three', label: 'You pick three', days: ['mon', 'wed', 'fri'] },
-  { id: 'two', label: 'Just two to start', days: ['tue', 'fri'] },
+  { id: 'three', label: 'Choose three for me', days: ['mon', 'wed', 'fri'] },
+  { id: 'two', label: 'Two to start', days: ['tue', 'fri'] },
 ];
 function DayAnswers({ a, onAnswer, done }: { a: Answers; onAnswer: OptionsProps['onAnswer']; done: React.ReactNode }) {
   const { scale } = useTalk();
@@ -661,7 +661,7 @@ function LookCardFace({ id, on, title, body, onLook }: { id: Look; on: boolean; 
   const ref = useRef<View>(null);
   return (
     <Pressable ref={ref} testID={`talk-look-${id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`${title}. ${body}`} onPress={() => onLook(id, ref.current)}
-      style={(state) => [s.look, { backgroundColor: on || state.pressed ? topicColor.days : wash(topicColor.days), borderColor: on ? c.ink : topicColor.days, borderWidth: stroke.strong }, (state as { focused?: boolean }).focused && focusRing(c)]}>
+      style={(state) => [s.look, { backgroundColor: on || state.pressed ? topicColor.days : c.paper, borderColor: on ? c.ink : c.chipLine, borderWidth: stroke.strong }, (state as { focused?: boolean }).focused && focusRing(c)]}>
       <View style={s.lookText}><T role="title">{title}</T><T>{body}</T></View>
       <View style={[s.lookMark, { backgroundColor: topicColor.goal }, id === 'clear' && { borderBottomColor: c.ink, borderBottomWidth: stroke.strong }]}><T role="strong">your words</T></View>
     </Pressable>

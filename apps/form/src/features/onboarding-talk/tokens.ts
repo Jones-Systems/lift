@@ -1,7 +1,7 @@
 // "A talk with the coach": colour, type and geometry for this onboarding only. Colours stay in the
 // family Open Mat, Harbor, Dawn and Grove share (cream paper, pine ink, emerald actions, honey light, aqua and denim),
-// used here as morning light on a honey wall with a cream table between you and the coach. Each topic has one
-// highlighter, so a word keeps its colour from the moment it is heard to the reason it gives in the plan.
+// used here quietly, as morning light on a pale wall with a cream table between you and the coach. Each kind of
+// answer has one quiet tone, so a word keeps its colour from the moment it is heard to the reason it gives in the plan.
 import type { SlotId } from './model';
 
 export type Look = 'standard' | 'clear';
@@ -14,25 +14,28 @@ export type TalkPalette = Readonly<{
 }>;
 
 const standard: TalkPalette = {
-  wallTop: '#FFF3D6', wallLow: '#FFD79A', table: '#FFFEFA', tableDeep: '#F7EED9', tableEdge: '#E3BE84',
+  wallTop: '#F8F1E2', wallLow: '#F0DDBB', table: '#FFFEFA', tableDeep: '#F6F0E2', tableEdge: '#CDB690',
   ink: '#193D38', soft: '#49665E', action: '#0B6957', actionPressed: '#084F42', onAction: '#FFFFFF',
-  chip: '#FFFFFF', chipPressed: '#E6F2ED', chipLine: '#A9C2B8', line: '#D9E3DD', paper: '#FFFFFF', blank: '#E39A4B',
+  chip: '#FFFFFF', chipPressed: '#E6F2ED', chipLine: '#7A988D', line: '#D9E3DD', paper: '#FFFFFF', blank: '#0B6957',
   help: '#0B6957', onHelp: '#FFFFFF', carefulFill: '#FFF0E4', carefulInk: '#7F3A16', scrim: 'rgba(25,61,56,0.42)', focus: '#315977',
 };
 
 const clear: TalkPalette = {
   ...standard,
-  wallTop: '#FFF8E8', wallLow: '#FFE7BF', table: '#FFFFFF', tableDeep: '#FBF4E4', tableEdge: '#7A5A2C',
+  wallTop: '#FBF7EC', wallLow: '#F4E8D0', table: '#FFFFFF', tableDeep: '#FBF4E4', tableEdge: '#7A5A2C',
   ink: '#0C2622', soft: '#24433D', action: '#064838', actionPressed: '#03301F',
   chipLine: '#3F6359', line: '#70867E', blank: '#064838', help: '#064838', carefulInk: '#5C2508', scrim: 'rgba(12,38,34,0.6)',
 };
 
 export const talkPalette: Readonly<Record<Look, TalkPalette>> = { standard, clear };
 
-/** Highlighter per topic: always behind ink text, never the only carrier of meaning. */
+/**
+ * Behind the words you said: five quiet tones, grouped by what they are about (why, you, when, where, care). Always
+ * behind ink text, never the only carrier of meaning.
+ */
+const tone = { why: '#F2DDAE', you: '#D5E4DA', when: '#D3E3E8', where: '#EBE2C9', care: '#F1D6C6' } as const;
 export const topicColor: Readonly<Record<SlotId, string>> = {
-  goal: '#FFD66E', experience: '#BCE3D1', days: '#BDE6EC', minutes: '#C7DBEE',
-  place: '#FFCDA0', gear: '#F1E39B', care: '#FBC8B4', age: '#D6E7AE',
+  goal: tone.why, experience: tone.you, age: tone.you, days: tone.when, minutes: tone.when, place: tone.where, gear: tone.where, care: tone.care,
 };
 
 export const talkFont = { display: 'Bricolage700', body: 'AtkinsonNext400', strong: 'AtkinsonNext600', bold: 'AtkinsonNext700' } as const;
@@ -42,9 +45,9 @@ export const talkFont = { display: 'Bricolage700', body: 'AtkinsonNext400', stro
  * Mat's here, or a more formal pair) means changing `talkFont` only: lines wrap and boxes grow with whatever is set.
  */
 export const talkType = {
-  hero: { fontFamily: talkFont.display, fontSize: 38, lineHeight: 42, letterSpacing: -0.6, cap: 1.35 },
-  ask: { fontFamily: talkFont.display, fontSize: 27, lineHeight: 32, letterSpacing: -0.3, cap: 1.45 },
-  title: { fontFamily: talkFont.display, fontSize: 22, lineHeight: 27, letterSpacing: -0.2, cap: 1.5 },
+  hero: { fontFamily: talkFont.display, fontSize: 34, lineHeight: 39, letterSpacing: -0.5, cap: 1.35 },
+  ask: { fontFamily: talkFont.display, fontSize: 25, lineHeight: 31, letterSpacing: -0.3, cap: 1.45 },
+  title: { fontFamily: talkFont.display, fontSize: 20, lineHeight: 26, letterSpacing: -0.2, cap: 1.5 },
   said: { fontFamily: talkFont.strong, fontSize: 19, lineHeight: 30, letterSpacing: 0, cap: 2 },
   body: { fontFamily: talkFont.body, fontSize: 17, lineHeight: 24, letterSpacing: 0, cap: 2 },
   strong: { fontFamily: talkFont.strong, fontSize: 17, lineHeight: 24, letterSpacing: 0, cap: 2 },
@@ -59,13 +62,13 @@ export const CLEAR_SCALE = 1.18;
 
 export const talkSpace = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 28 } as const;
 
-export const talkStroke = { hair: 1.5, strong: 2 } as const;
+export const talkStroke = { hair: 1, strong: 1.5 } as const;
 
 export const talkLayout = {
   gutter: 20, maxWidth: 560, target: 48, chipHeight: 50, mic: 60, buttonHeight: 58, helpDot: 28, thumb: 84, sheetMax: '88%',
   /** Widths as shares of the row, and the row seven day names need at the usual text size. */
   full: '100%', quarter: '23%', dayRoom: 345, letter: 9.4, feet: { standing: 0.935, lying: 0.77 }, stage: 280, headroom: 24, fade: 28, frame: 390,
-  radius: { look: 34, chip: 26, button: 29, sheet: 32, word: 9, tile: 22 },
+  radius: { look: 24, chip: 25, button: 29, sheet: 26, word: 5, tile: 18 },
   /** Share of the screen height that belongs to the coach (the table edge), by framing. */
   horizon: { welcome: 0.6, talk: 0.3, listen: 0.36, near: 0.17, small: 0.21, floor: 0.46, floorShort: 0.3, floorLarge: 0.34, short: 0.24, plan: 0.2 },
   /** How close the camera sits for each question on a tall phone: few answers, closer coach. */
@@ -76,8 +79,9 @@ export const talkLayout = {
 export const talkMotion = {
   /** Per-word step when the coach speaks, and the longest any line may take to finish arriving. */
   wordStep: 34, lineMax: 420, wordIn: 180,
-  flight: 420, planStep: 110, drop: 18, underline: 320, chipIn: 220, chipStep: 26, camera: { stiffness: 150, damping: 23, mass: 1 },
+  flight: 420, planStep: 110, drop: 10, underline: 320, chipIn: 220, chipStep: 26, camera: { stiffness: 150, damping: 23, mass: 1 },
   arrive: { wait: 420, time: 220, from: 18 },
-  toss: { wait: 260, step: 110, time: 620, from: 70, height: 26 },
-  land: { stiffness: 420, damping: 22, mass: 1 }, calm: 120,
+  settle: { wait: 260, step: 120, time: 520, from: 26 },
+  /** Things come to rest without a bounce. */
+  land: { stiffness: 260, damping: 32, mass: 1 }, calm: 120,
 } as const;

@@ -95,12 +95,12 @@ export function Answer({ label, onPress, on, tint, index = 0, testID, multi, rou
   label: string; onPress: (origin: View | null) => void; on?: boolean; tint: string; index?: number; testID?: string; multi?: boolean; round?: boolean; spoken?: string; fill?: boolean; /** A quieter choice, such as keeping something private. */ plain?: boolean;
 }) {
   const { c, reduceMotion, look } = useTalk();
-  const press = usePress(0.94);
+  const press = usePress(0.98);
   const ref = useRef<View>(null);
   const arrive = useSharedValue(reduceMotion ? 1 : 0);
   useEffect(() => { arrive.value = reduceMotion ? 1 : withDelay(index * M.chipStep, withSpring(1, M.land)); }, [arrive, index, reduceMotion]);
   const style = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - arrive.value) * 16 }, { rotate: `${(1 - arrive.value) * (index % 2 ? 2 : -2)}deg` }],
+    transform: [{ translateY: (1 - arrive.value) * 10 }],
   }));
   return (
     <Reanimated.View style={[style, s.within, fill && s.fill]}>
@@ -109,8 +109,8 @@ export function Answer({ label, onPress, on, tint, index = 0, testID, multi, rou
           accessibilityState={multi ? { checked: !!on } : { selected: !!on }} aria-checked={multi ? !!on : undefined}
           onPress={() => onPress(ref.current)} onPressIn={press.onPressIn} onPressOut={press.onPressOut}
           style={(state) => [s.answer, round && s.round, {
-            backgroundColor: on || state.pressed ? tint : plain ? c.table : wash(tint),
-            borderColor: on || look === 'clear' ? c.ink : plain ? c.chipLine : tint, borderWidth: s.strong.borderWidth,
+            backgroundColor: on || state.pressed ? tint : plain ? c.table : c.paper,
+            borderColor: on || look === 'clear' ? c.ink : c.chipLine, borderWidth: s.strong.borderWidth,
           }, (state as WebState).focused && focusRing(c)]}>
           {multi && on && !round ? <Icon name="check" size={sp.lg + 2} color={c.ink} /> : null}
           <T role="strong" center style={s.shrink}>{label}</T>
@@ -119,9 +119,6 @@ export function Answer({ label, onPress, on, tint, index = 0, testID, multi, rou
     </Reanimated.View>
   );
 }
-
-/** An answer waits in a wash of its topic's colour, the same colour its words will wear. */
-export function wash(tint: string): string { return `${tint}5C`; }
 
 export function RoundButton({ icon, label, onPress, testID, text }: { icon?: IconName; text?: string; label: string; onPress: () => void; testID?: string }) {
   const { c } = useTalk();

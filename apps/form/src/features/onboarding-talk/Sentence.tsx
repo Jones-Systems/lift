@@ -153,13 +153,12 @@ function FlyingWords({ flight, onDone }: { flight: Flight; onDone: (id: number) 
   const { from, to } = flight;
   const style = useAnimatedStyle(() => {
     const p = at.value;
-    // A shallow arc: words are tossed across, not slid along a rail.
-    const lift = Math.sin(p * Math.PI) * -26;
+    // The slightest arc, so words are carried across, not slid along a rail.
+    const lift = Math.sin(p * Math.PI) * -12;
     return {
       opacity: p > 0.86 ? Math.max(0, 1 - (p - 0.86) / 0.14) : 1,
       transform: [
         { translateX: from.x + (to.x - from.x) * p }, { translateY: from.y + (to.y - from.y) * p + lift },
-        { rotate: `${Math.sin(p * Math.PI) * -3}deg` }, { scale: 1 + Math.sin(p * Math.PI) * 0.08 },
       ],
     };
   });

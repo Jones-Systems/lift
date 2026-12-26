@@ -40,7 +40,7 @@ export function HeardWords({ heard, answers }: { heard: Heard; answers: Answers 
   if (!words.length && !heard.worse && !heard.note) return null;
   return (
     <View style={s.words} testID="talk-heard" accessibilityLiveRegion="polite">
-      <T role="small">I hear</T>
+      <T role="small">I heard</T>
       {words.map((w) => <Mark key={w.slot} slot={w.slot} text={w.text} />)}
       {heard.worse ? <Mark slot="care" text="new or getting worse" /> : null}
       {heard.note ? <T role="small">{heard.note}</T> : null}
@@ -71,7 +71,7 @@ export function Listening({ turn, answers, onUse, onType, onAgain }: {
       <T role="smallStrong" color={c.soft}>{done ? 'Did I get that right?' : 'Listening…'}</T>
       <View style={{ minHeight: room }}>{text ? <LitText text={text} heard={heard} testID="talk-transcript" /> : <T role="title" color={c.soft}>Go ahead, I’m listening.</T>}</View>
       <Ribbon level={done ? 0 : 1} beat={count} />
-      <Btn label={done ? 'That’s right' : 'Use what you have'} disabled={!count} onPress={() => onUse(text)} testID="talk-use" />
+      <Btn label={done ? 'That’s right' : 'Use what I’ve said'} disabled={!count} onPress={() => onUse(text)} testID="talk-use" />
       <View style={s.pair}>
         <Btn kind="quiet" label="Say it again" onPress={() => { setRun((n) => n + 1); onAgain?.(); }} testID="talk-again" />
         <Btn kind="quiet" label="Fix it by typing" onPress={() => onType(text)} testID="talk-fix" />
@@ -86,12 +86,12 @@ const BANDS: readonly { slot: SlotId; ms: number; tall: number; back?: boolean }
   { slot: 'care', ms: 2600, tall: 1 }, { slot: 'goal', ms: 3400, tall: 0.7, back: true }, { slot: 'days', ms: 2100, tall: 0.5 },
 ];
 
-/** Your voice as three soft ribbons that swell with each word and lie flat when you stop. */
+/** Your voice as three fine lines that swell with each word and lie flat when you stop. */
 export function Ribbon({ level, beat }: { level: number; beat: number }) {
   return <View style={s.ribbon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>{BANDS.map((b) => <Band key={b.slot} {...b} level={level} beat={beat} />)}</View>;
 }
 function Band({ slot, ms, tall, back, level, beat }: { slot: SlotId; ms: number; tall: number; back?: boolean; level: number; beat: number }) {
-  const { reduceMotion, look, c } = useTalk();
+  const { reduceMotion, c } = useTalk();
   const travel = useSharedValue(0);
   const swell = useSharedValue(0.12);
   useEffect(() => {
@@ -109,7 +109,7 @@ function Band({ slot, ms, tall, back, level, beat }: { slot: SlotId; ms: number;
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: (back ? travel.value - 1 : -travel.value) * 120 }, { scaleY: swell.value }] }));
   return (
     <Reanimated.View style={[s.band, style]}>
-      <Svg width={840} height={60} viewBox="0 0 840 60"><Path d={WAVE} fill="none" stroke={look === 'clear' ? c.action : topicColor[slot]} strokeWidth={look === 'clear' ? 5 : 11} strokeLinecap="round" /></Svg>
+      <Svg width={840} height={60} viewBox="0 0 840 60"><Path d={WAVE} fill="none" stroke={slot === 'care' ? c.action : c.chipLine} strokeWidth={slot === 'care' ? 3 : 1.5} strokeLinecap="round" /></Svg>
     </Reanimated.View>
   );
 }
