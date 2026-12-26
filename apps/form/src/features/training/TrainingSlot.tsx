@@ -26,7 +26,7 @@ import { TC } from './copy';
 import { useShortSession } from './shortSession';
 import { useWorkout, useSourceWorkout, type WorkoutNotice } from './useWorkout';
 import { monotonicRestTiming, type RestTiming } from './source-rest';
-import { WorkoutScreen } from './WorkoutScreen';
+import { FinishSheet, WorkoutScreen } from './WorkoutScreen';
 import { KeptSets, RefusedSets } from './keptSets';
 import { useLeaving, useWaiting, type Waiting } from './leaving';
 import { guardTrainingFeedback, useTrainingFeedback, type TrainingFeedbackControls } from './useTrainingFeedback';
@@ -131,6 +131,7 @@ function TrainingHome(ctx: TrainingProps) {
   const [progress, setProgress] = useState<ProgressRoute[]>([{ name: 'stats' }]);
   const [openSession, setOpenSession] = useState<StoredWorkoutSession | null>(null);
   const activeOwner = useRef<StoredWorkoutSession | null>(null);
+  const returnSnoozes = useRef(new Map<string, number>()).current;
   /** Workouts that the person left, or that a restart found, with something still to save. Each keeps its queue, without a page. */
   const [held, setHeld] = useState<readonly StoredWorkoutSession[]>([]);
   const hold = useCallback((session: StoredWorkoutSession) => { setHeld((all) => (all.some((x) => x.id === session.id) ? all : [...all, session])); }, []);
@@ -587,6 +588,7 @@ function TrainingHome(ctx: TrainingProps) {
   /** Closing the page can precede the final delete. Its queue still owns the device copy until then. */
   const completed = (done: StoredWorkoutSession | WorkoutSession, elsewhere: boolean, said: string | null, saving: boolean) => {
     if (!isCurrent()) return;
+    returnSnoozes.delete(done.id);
     const open = activeOwner.current?.id === done.id ? activeOwner.current : null;
     if (open) { if (saving) hold(open); close(); setSelectedPlan(null); }
     if (!saving) letGo(done.id);
@@ -594,7 +596,7 @@ function TrainingHome(ctx: TrainingProps) {
     else { learn(done); if (elsewhere) finishedElsewhere(done, said); else if (said) setClosed(said); } // the person stays on their page
     refreshAll();
   };
-  const queueProps = ({ id }: StoredWorkoutSession) => ({ open: openSession?.id === id, shown: workoutShown && openSession?.id === id, exercises, loadUnit, unresolved, isCurrent,
+  const queueProps = ({ id }: StoredWorkoutSession) => ({ open: openSession?.id === id, shown: workoutShown && openSession?.id === id, exercises, loadUnit, unresolved, isCurrent, returnSnoozes,
     onUnauthenticated: unauthenticated, onChanged: setsChanged, onLeave: leave, onCompleted: completed, onElsewhere: finishedElsewhere,
     onWaiting: (value: Waiting | null) => waits(id, value), onDone: () => letGo(id) });
   // Queue identity excludes tab, route and renderer: hidden or absent presentation cannot discard command keys.
@@ -652,12 +654,13 @@ function useWatched(shown: boolean) {
 type QueueProps<S> = {
   /** Whether this is the workout whose page is open. A held one has no page, only its queue. */
   open: boolean; shown: boolean; exercises: Record<string, Exercise>; loadUnit: 'kg' | 'lb'; unresolved: RefObject<boolean>; isCurrent: () => boolean;
+  returnSnoozes: Map<string, number>;
   onUnauthenticated: () => void; onChanged: (session: S) => void; onLeave: (keep: boolean) => void;
   onCompleted: (session: S, elsewhere: boolean, said: string | null, saving: boolean) => void; onElsewhere: (session: S) => void;
   onWaiting: (waiting: Waiting | null) => void; onDone: () => void;
 };
 
-function ActiveSourceWorkout({ ctx, resources, initial, known, feedback, open, shown, exercises, loadUnit, unresolved, isCurrent, onUnauthenticated, onChanged, onLeave, onCompleted, onElsewhere, onWaiting, onDone }: {
+function ActiveSourceWorkout({ ctx, resources, initial, known, feedback, open, shown, exercises, loadUnit, unresolved, isCurrent, returnSnoozes, onUnauthenticated, onChanged, onLeave, onCompleted, onElsewhere, onWaiting, onDone }: {
   ctx: HomeSlotContext; resources: SourceTrainingResources; initial: SourceWorkoutSession; known: SourceWorkoutSession | undefined;
   feedback: TrainingFeedbackControls;
 } & QueueProps<SourceWorkoutSession>) {
@@ -687,6 +690,10 @@ function ActiveSourceWorkout({ ctx, resources, initial, known, feedback, open, s
     retryCommand: key => { if (canPresent()) { unresolved.current = true; workout.retryCommand(key); } },
     reconcile: async () => { if (canPresent()) await workout.reconcile(); },
     finish: async () => { if (canPresent()) { unresolved.current = true; await workout.finish(); } },
+    finishFromReturn: revision => {
+      if (!canPresent() || !workout.finishFromReturn(revision)) return false;
+      unresolved.current = true; return true;
+    },
     resetFinish: () => { if (canPresent()) workout.resetFinish(); },
     dismissNotice: () => { if (canPresent()) workout.dismissNotice(); },
     startRest: id => canPresent() ? workout.startRest(id) : false,
@@ -699,10 +706,10 @@ function ActiveSourceWorkout({ ctx, resources, initial, known, feedback, open, s
   return ctx.renderSourceTraining ? <>{ctx.renderSourceTraining({ kind: 'workout', workout: guarded,
     feedback: guardTrainingFeedback(feedback, canPresent),
     onLeave: () => { if (canPresent()) leaving.onBack(); },
-  })}{refused}{leaving.sheet}</> : <Notice kind="info" text="Source training display is unavailable." />;
+  })}<FinishSheet workout={guarded} returnSnoozes={returnSnoozes} />{refused}{leaving.sheet}</> : <Notice kind="info" text="Source training display is unavailable." />;
 }
 
-function ActiveWorkout({ ctx, initial, known, stats, history, movement, open, shown, exercises, loadUnit, unresolved, isCurrent, onUnauthenticated, onChanged, onLeave, onCompleted, onElsewhere, onWaiting, onDone }: {
+function ActiveWorkout({ ctx, initial, known, stats, history, movement, open, shown, exercises, loadUnit, unresolved, isCurrent, returnSnoozes, onUnauthenticated, onChanged, onLeave, onCompleted, onElsewhere, onWaiting, onDone }: {
   ctx: HomeSlotContext; initial: WorkoutSession; known: WorkoutSession | undefined;
   stats: Stats | null; history: History | null;
   movement: MovementPorts;
@@ -721,7 +728,7 @@ function ActiveWorkout({ ctx, initial, known, stats, history, movement, open, sh
   return <><WorkoutScreen resources={ctx.resources} appMode={ctx.appMode} workout={workout} exercises={exercises} loadUnit={loadUnit}
     exerciseCatalogFailed={ctx.exerciseCatalogFailed}
     stats={stats} history={history} onLeave={leaving.onBack} onOpenCues={(exerciseId) => ctx.openCues(exerciseId, 'Workout')} cueEdits={ctx.cueEdits}
-    movement={movement} />{refused}{leaving.sheet}</>;
+    movement={movement} returnSnoozes={returnSnoozes} />{refused}{leaving.sheet}</>;
 }
 
 const s = StyleSheet.create({ fill: { flex: 1, backgroundColor: t.color.canvas }, hidden: { display: 'none' }, covered: { opacity: 0 },

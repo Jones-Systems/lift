@@ -153,6 +153,10 @@ export function useSourceWorkout(options: WorkoutOptions<SourceWorkoutSession, S
     resumeRest: () => canRest() ? timer.resume() : false,
     dismissRest: () => current() ? timer.dismiss() : false,
     finish: async () => { if (current()) { completionHold.current = true; timer.dismiss(); await workout.finish(); } },
+    finishFromReturn: (revision: number) => {
+      if (!current() || !workout.finishFromReturn(revision)) return false;
+      completionHold.current = true; timer.dismiss(); return true;
+    },
     askAgain: async () => { if (current()) await workout.askAgain(); },
     storeAgain: () => { if (current()) workout.storeAgain(); },
     leaveBehind: async () => current() && await workout.leaveBehind(),
@@ -385,7 +389,9 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       // The answer is about one set. If the workout moved further than that, something else changed too: until it is read,
       // the phone keeps the revision it has seen in full, so the server refuses a finish for a workout nobody saw.
       const { revision } = session.current, more = result.sessionRevision > revision + 1;
-      absorb({ ...session.current, revision: more ? revision : result.sessionRevision, sets: [result.set] });
+      const changed = { ...session.current, revision: more ? revision : result.sessionRevision, sets: [result.set] };
+      delete changed.durationMinutes; // A set receipt has no duration for the new set list.
+      absorb(changed);
       if (more) void reload().then(conclude);
       cb.current.onChanged(session.current);
     } catch (reason) {
@@ -654,6 +660,13 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   };
   /** Anything this queue still has to send, to store, to remove from the phone, or to read from it first. */
   const unfinished = () => loaded.current !== 'ready' || storagePending() || finishing() || journal.current.entries.some((e) => !isRefused(e) || !isStored(e));
+  const returnReady = () => !unfinished() && !journal.current.unreadable.length && !leaveSelection.current.length
+    && reading.current.state === 'idle' && !complete.current;
+  const finishFromReturn = (revision: number) => {
+    if (!isCurrent() || !watched() || session.current.status !== 'active' || session.current.revision !== revision || !returnReady()) return false;
+    void finish();
+    return true;
+  };
   /** Whether this queue has to stay: nobody else shows what an open workout still has here, or what only the app holds. */
   const needed = () => unfinished() || (session.current.status === 'active' && journal.current.entries.length + journal.current.unreadable.length > 0);
   /** Freeze the choice the sheet offers before a retry can store these sets. No dispatch until the decision is final. */
@@ -777,7 +790,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     left, elsewhere: session.current.status === 'completed' && !finishedHere.current,
     notice: notice(),
     refresh: reading.current,
-    logSet, editSet, voidSet, retryCommand, addToWorkout, discard, redo, reconcile, finish: () => finish(), resetFinish,
+    logSet, editSet, voidSet, retryCommand, addToWorkout, discard, redo, reconcile, finish: () => finish(), resetFinish, finishFromReturn, returnReady,
     dismissNotice: () => say(null),
     /** What this phone kept for the workout: read, being read, or not readable yet. */
     kept: loaded.current, storing: !!writing.current,

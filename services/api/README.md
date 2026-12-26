@@ -243,6 +243,28 @@ It prints `{"action":"prepare-admission","prepared":true,"listener":false}`. The
 
 If the command refuses, the server stays locked. Look at the reason, then run the whole block again, because it reads everything anew. `Unknown lock content retained` names a file in the lock that the server did not make. Nothing in the lock is removed until you have looked at that file and moved it away.
 
+### Workout duration compatibility
+
+`GET /v1/history?duration=1` and `GET /v1/workout-sessions/:id?duration=1` include
+`durationMinutes` on completed workouts. The estimate uses the corrected set time
+from offline logging when available and the receipt time for legacy sets. It adds
+the time from start to the first confirmed set and between successive confirmed sets,
+skips gaps over 60 minutes, then adds two minutes for the final set and rounds to
+whole minutes. A workout without a timed confirmed set returns `null`.
+Workout start and completion dates still record when those actions happened.
+
+Add `setTiming=1` to history, session detail, or the active-workout read to get
+corrected set times. The two query options are independent. Reads without these
+options and all write receipts keep their previous shapes.
+
+Completion and later set changes save duration with the workout revision in an
+account document. Reads compute it from the sets when an older workout has no
+saved duration or a previous server changed its revision after rollback. The
+database needs no migration or backfill. Earlier servers can keep reading and
+writing the same workouts and report unfamiliar duration documents as omitted in
+account export. The current exporter includes the documents and their revisions,
+and account deletion removes them with the other workout data.
+
 ### Schedule documents
 
 A schedule is one revisioned `documents` row. Passed days, and sessions whose workout has started, are written into it as records before each change; the dated changes and weekly saves decide only later days. Schedules written by the previous server open unchanged. **The previous server cannot open a schedule this one has written** (`503 stored_schedule_invalid`). Deploy the API before the app, and read [Schedule rollout and rollback](../../BUILD.md#schedule-rollout-and-rollback) before rolling back.

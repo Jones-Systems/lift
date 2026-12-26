@@ -116,7 +116,7 @@ export class FormResources {
     this.request<Plan>(`/v1/plans/${resource(current.id)}/archive`, 'POST', { expectedRevision: current.revision }, key);
   startWorkout = (plan: Plan, key: string) => this.request<WorkoutSession>('/v1/workout-sessions', 'POST',
     { planId: plan.id, expectedPlanRevision: plan.revision }, key);
-  workout = (id: string) => this.request<WorkoutSession>(`/v1/workout-sessions/${resource(id)}`);
+  workout = (id: string) => this.request<WorkoutSession>(`/v1/workout-sessions/${resource(id)}?setTiming=1&duration=1`);
   /** With `next` the server numbers the set and the key is also its ID. An older server answers that with 422 and saves nothing. */
   addSet = (session: WorkoutSession, { setNumber, ...set }: Pick<PerformedSet, 'occurrenceId' | 'setNumber' | 'reps' | 'weightKg'> & { status: 'draft' | 'confirmed' },
     key: string, next = false, options?: SetCreateOptions) =>

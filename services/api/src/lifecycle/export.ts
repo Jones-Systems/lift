@@ -8,6 +8,7 @@ import { isCustomId, retainedExerciseId } from '../custom-exercises/resolution.j
 import { coachEditReceipt } from '../coach/contracts.js';
 import { DomainError } from '../errors.js';
 import { performedInstant, timingJoin, timingPrefix } from '../set-timing.js';
+import { workoutDurationPrefix, workoutDurationRecord } from '../workout-duration.js';
 import { plusPreviewKind, plusPreviewOperation, previewReceipt, previewRecord } from '../plus-preview.js';
 import { firstPlanOperation, firstPlanReceiptSchema } from '../integration/first-plan/contracts.js';
 import type { Sqlite } from '../storage.js';
@@ -246,6 +247,11 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
               : typeof kind === 'string' && kind.startsWith('cues:') ? cues : undefined;
             if (kind === UI_CUSTOMIZATION_DOCUMENT_KIND) projectDocument = projectUiCustomizationDocument;
             else if (kind === plusPreviewKind) projectDocument = previewRecord;
+            else if (typeof kind === 'string' && kind.startsWith(workoutDurationPrefix)) projectDocument = raw => {
+              const value = workoutDurationRecord.safeParse(raw);
+              if (!value.success) throw new DomainError(503, 'account_export_invalid_data');
+              return value.data;
+            };
             else if (typeof kind === 'string' && isCustomDocument(kind)) projectDocument = raw => projectCustomExerciseDocument(kind, raw);
             if (!shape && !projectDocument && kind !== confirmedCaptureKind) {
               entry.status = 'pending'; entry.reason = 'document_kind_requires_safe_projection';

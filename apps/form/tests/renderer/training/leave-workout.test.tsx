@@ -27,6 +27,7 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: async (key: string) => { if (mockItem.test(key)) await mockDelete?.(); if (mockFull) throw new Error('Synthetic storage failure'); mockDevice.delete(key); },
 }));
 const listeners = new Set<(state: AppStateStatus) => void>();
+const initialAppState = AppState.currentState;
 beforeEach(() => {
   jest.useFakeTimers({ doNotFake: ['setImmediate', 'clearImmediate', 'nextTick', 'queueMicrotask', 'Date', 'performance'] });
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_, listener) => {
@@ -34,7 +35,7 @@ beforeEach(() => {
     return { remove: () => { listeners.delete(change); } } as ReturnType<typeof AppState.addEventListener>;
   });
 });
-afterEach(async () => { await cleanup(); jest.useRealTimers(); jest.restoreAllMocks(); listeners.clear(); mockDevice.clear(); mockFull = false; mockSlowRead = mockSlowWrite = mockDelete = mockRead = mockWrite = null; });
+afterEach(async () => { await cleanup(); AppState.currentState = initialAppState; jest.useRealTimers(); jest.restoreAllMocks(); listeners.clear(); mockDevice.clear(); mockFull = false; mockSlowRead = mockSlowWrite = mockDelete = mockRead = mockWrite = null; });
 
 const ONE = '1 set waiting to save', TWO = '2 sets waiting to save', NOT_SAVED = 'This set isn’t saved yet.', FINISH = 'Finish not confirmed yet';
 const BACK = 'Back to Workout', offline = () => true, online = () => false;
@@ -60,6 +61,77 @@ async function logOffline(backend: ReturnType<typeof recorded>, sets = 1) {
   await openApp(backend); await press('Resume workout'); backend.failing = offline;
   for (let i = 0; i < sets; i++) await press(TC.confirm);
 }
+
+/* ---------------- returning to an active workout ---------------- */
+
+const THREE_HOURS = 3 * 60 * 60_000;
+
+test('the return question waits for a visit at three hours since the last set and Keep going survives reopening', async () => {
+  AppState.currentState = 'active';
+  const backend = recorded(), start = Date.parse(backend.open.startedAt);
+  const last = start + 10 * 60_000;
+  backend.other({ sets: [savedSet(1, { performedAt: new Date(last).toISOString(), createdAt: new Date(last + 60_000).toISOString() })] });
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(last + THREE_HOURS - 1);
+  const app = await openApp(backend); await press('Resume workout');
+  expect(shown(TC.returnToWorkout)).toBe(0);
+  clock.mockReturnValue(last + THREE_HOURS);
+  await app.cover(false); expect(shown(TC.returnToWorkout)).toBe(0);
+  await act(async () => { AppState.currentState = 'background'; for (const change of [...listeners]) change('background'); });
+  AppState.currentState = 'active'; await toFront();
+  expect(shown(TC.returnToWorkout)).toBe(1);
+  expect(screen.getByRole('button', { name: 'Finish at last set' })).toBeTruthy();
+  await press('Keep going');
+  expect(shown(TC.returnToWorkout)).toBe(0);
+  await press(BACK); await tap('a-resume');
+  expect(shown(TC.returnToWorkout)).toBe(0);
+  expect(backend.sent).toEqual([]); expect(backend.open.status).toBe('active');
+  clock.mockReturnValue(last + 2 * THREE_HOURS);
+  await app.cover(true); await app.cover(false);
+  expect(shown(TC.returnToWorkout)).toBe(1);
+});
+
+test.each([true, false])('the return finish uses the ordinary completion command (confirmed set: %s)', async (hasSet) => {
+  AppState.currentState = 'active';
+  const backend = recorded();
+  if (!hasSet) backend.other({ sets: [] });
+  const revision = backend.open.revision;
+  jest.spyOn(Date, 'now').mockReturnValue(Date.parse(backend.open.startedAt) + THREE_HOURS);
+  await openApp(backend); await press('Resume workout');
+  expect(shown(TC.returnToWorkout)).toBe(1); expect(backend.sent).toEqual([]);
+  await press(hasSet ? 'Finish at last set' : 'Finish workout');
+  expect(backend.sent.map(({ route, body }) => ({ route, body }))).toEqual([
+    { route: 'POST /v1/workout-sessions/open/complete', body: { expectedRevision: revision } },
+  ]);
+  expect(backend.open.status).toBe('completed');
+  expect(shown(TC.returnToWorkout)).toBe(0);
+  expect(screen.getByTestId('screen-session')).toBeTruthy();
+  expect(screen.queryByText(/\b2 min\b/) !== null).toBe(hasSet);
+});
+
+test('a saved-set write in flight holds the question, and a stale revision cannot finish a changed workout', async () => {
+  AppState.currentState = 'active';
+  const backend = recorded(), start = Date.parse(backend.open.startedAt);
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(start);
+  const app = await openApp(backend); await press('Resume workout');
+  const release = backend.hold('POST /v1/workout-sessions/open/sets');
+  try {
+    await press(TC.confirm);
+    clock.mockReturnValue(start + THREE_HOURS);
+    await app.cover(true); await app.cover(false);
+    expect(shown(TC.returnToWorkout)).toBe(0);
+    expect(backend.sent.map(call => call.route)).toEqual(['POST /v1/workout-sessions/open/sets']);
+  } finally { release(); }
+  await settle();
+  expect(shown(TC.returnToWorkout)).toBe(1);
+  backend.other({ sets: [...backend.open.sets, savedSet(3, { createdAt: new Date(start + THREE_HOURS).toISOString() })] });
+  await press('Finish at last set');
+  expect(backend.open.status).toBe('active');
+  expect(backend.open.sets).toHaveLength(3);
+  expect(backend.sent.filter(call => call.route.endsWith('/complete'))).toHaveLength(1);
+  await press('Keep going');
+  await app.cover(true); await app.cover(false);
+  expect(shown(TC.returnToWorkout)).toBe(0);
+});
 
 /* ---------------- a set this phone stored ---------------- */
 

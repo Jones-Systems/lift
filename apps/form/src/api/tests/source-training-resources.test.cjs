@@ -79,14 +79,26 @@ test('additive facade preserves full source plans, start, session, history and n
   assert.equal(f.calls[1].headers['Idempotency-Key'], 'original-key');
 });
 
-test('history requests corrected times on every page without admitting them in write replies', async () => {
+test('workout reads opt in to corrected times and duration without loosening write receipts', async () => {
   const timed = saved(draft(8), { performedAt: date, createdAt: '2026-10-11T12:01:00.000Z' });
-  const answer = { items: [session({ sets: [timed] })], nextBefore: 'older' };
-  const f = await fixture(call => call.method === 'POST' ? { set: timed, sessionRevision: 5 } : answer);
+  const done = session({ sets: [timed], status: 'completed', completedAt: '2026-10-12T12:05:00.000Z', durationMinutes: 2 });
+  const answer = { items: [done], nextBefore: 'older' };
+  const f = await fixture(call => call.url.includes('/history') ? answer : call.url.includes('/active') ? { session: session({ sets: [timed] }) }
+    : call.url.endsWith('/sets') ? { set: timed, sessionRevision: 5 } : done);
   assert.deepEqual(await f.source.history(), answer);
   assert.deepEqual(await f.source.history('older'), answer);
-  assert.deepEqual(f.calls.map(call => new URL(call.url).search), ['?setTiming=1', '?setTiming=1&before=older']);
+  assert.deepEqual(await f.source.workout(done.id), done);
+  assert.deepEqual(await f.source.activeWorkout(), session({ sets: [timed] }));
+  assert.deepEqual(f.calls.map(call => new URL(call.url).search),
+    ['?setTiming=1&duration=1', '?setTiming=1&duration=1&before=older', '?setTiming=1&duration=1', '?setTiming=1']);
   await assert.rejects(f.source.addSet(session(), draft(8), 'key-1'), invalidWrite);
+  done.sets = [];
+  await assert.rejects(f.source.completeWorkout({ id: done.id, revision: 3 }, 'finish-key'), invalidWrite);
+  done.durationMinutes = '2';
+  await assert.rejects(f.source.workout(done.id), error => error.code === 'training_response_invalid' && !error.effectUnknown);
+  done.durationMinutes = null;
+  assert.deepEqual(await f.source.workout(done.id), done);
+  done.sets = [timed];
   timed.performedAt = 'Sunday';
   await assert.rejects(f.source.history(), error => error.code === 'training_response_invalid' && !error.effectUnknown);
 });
@@ -195,7 +207,7 @@ test('read corruption is unavailable readback and completion verifies original i
 });
 
 test('a newer server’s extra fields are left out of what is read, while the replies that confirm training writes stay exact', async () => {
-  const f = await fixture(call => newerReply(call.url.endsWith('/plans') ? { items: [plan()] } : call.url.endsWith('/active') ? { session: session() }
+  const f = await fixture(call => newerReply(call.url.endsWith('/plans') ? { items: [plan()] } : new URL(call.url).pathname.endsWith('/active') ? { session: session() }
     : call.url.includes('/history') ? { items: [session()], nextBefore: null } : call.url.endsWith('/stats') ? stats() : session()));
   const { items: [read] } = await f.source.plans(); assert.deepEqual(read, plan());
   assert.deepEqual(await f.source.workout('session_1'), session()); assert.deepEqual(await f.source.stats(), stats());

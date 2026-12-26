@@ -313,13 +313,27 @@ export function sessionDate(iso: string): string {
     ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 }
 
-export function sessionMinutes(session: WorkoutSession): number | null;
-export function sessionMinutes(session: StoredWorkoutSession): number | null;
-export function sessionMinutes(session: TrainingSession): number | null;
+const confirmedTimes = (session: TrainingSession) => session.sets.flatMap(set =>
+  set.status === 'confirmed' ? [Date.parse(set.performedAt ?? set.createdAt)] : []);
+
+export function lastWorkoutActivity(session: TrainingSession): number {
+  return confirmedTimes(session).reduce((latest, at) => at > latest ? at : latest, Date.parse(session.startedAt));
+}
+
 export function sessionMinutes(session: TrainingSession): number | null {
-  if (!session.completedAt) return null;
-  const ms = Date.parse(session.completedAt) - Date.parse(session.startedAt);
-  return Number.isFinite(ms) && ms >= 0 ? Math.max(1, Math.round(ms / 60000)) : null;
+  if (session.status !== 'completed') return null;
+  if (session.durationMinutes !== undefined) return session.durationMinutes;
+  // A finish receipt or an older API has no duration field. Use the same rule as the opted-in read.
+  const start = Date.parse(session.startedAt);
+  const times = confirmedTimes(session).filter(at => at >= start).sort((a, b) => a - b);
+  if (!times.length) return null;
+  let previous = start, active = 2 * 60_000;
+  for (const at of times) {
+    const gap = at - previous;
+    if (gap <= 60 * 60_000) active += gap;
+    previous = at;
+  }
+  return Math.round(active / 60_000);
 }
 
 export function startedTime(iso: string): string {

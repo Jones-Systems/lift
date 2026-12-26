@@ -1,8 +1,8 @@
 // workout (settings-training v2 DESIGN #training, #remove-set; contracts.md#mode-matrix). Logs one active server session.
 // Both modes log sets as confirmed. Required-constraint cues and unknown/conflict notices look the same in both modes.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import type { AppMode, Cue, CuePreferences, Exercise, History, PerformedSet, Preferences, Stats, WorkoutSession } from '../../api/domain';
+import { AppState, StyleSheet, View } from 'react-native';
+import type { AppMode, Cue, CuePreferences, Exercise, History, PerformedSet, Preferences, Stats, StoredWorkoutSession, WorkoutSession } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import { SetChips, type ChipState } from '../../variants/a/components';
 import { useTextScale, usePrefs } from '../../variants/a/theme';
@@ -13,6 +13,7 @@ import { useSessionAssessments } from '../movement/useSessionAssessments';
 import { useAnnounce } from '../shared/announce';
 import { movementWord } from '../shared/copy';
 import { Icon } from '../shared/icons';
+import { useScreenHidden } from '../shared/screenFocus';
 import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
 import {
@@ -20,7 +21,7 @@ import {
 } from '../shared/ui';
 import { TC, trainingErrorCopy } from './copy';
 import {
-  displayLoad, formatNumber, kgFromDisplay, keptCues, loadLabel, loadStep, nextSetNumber, orderedOccurrences, plannedSets, plural,
+  displayLoad, formatNumber, kgFromDisplay, keptCues, lastWorkoutActivity, loadLabel, loadStep, nextSetNumber, orderedOccurrences, plannedSets, plural,
   repsRange, sessionTotals, setsOf, starredCues, toServerError, type Remote,
 } from './model';
 import { loadKind, startGuide, targetLoad } from '../shared/copy';
@@ -33,7 +34,7 @@ type Workout = ReturnType<typeof useWorkout>;
 type LoadUnit = Preferences['loadUnit'];
 type Draft = { occurrenceId: string; reps: number; weightKg: number };
 
-export function WorkoutScreen({ resources, appMode, workout, exercises, exerciseCatalogFailed, loadUnit, stats, history = null, onLeave, onOpenCues, cueEdits = 0, movement = null }: {
+export function WorkoutScreen({ resources, appMode, workout, exercises, exerciseCatalogFailed, loadUnit, stats, history = null, onLeave, onOpenCues, cueEdits = 0, movement = null, returnSnoozes }: {
   resources: FormResources;
   appMode: AppMode;
   workout: Workout;
@@ -49,6 +50,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
   cueEdits?: number;
   /** Form Check seams; absent means no Check form entry is shown. */
   movement?: MovementPorts | null;
+  returnSnoozes?: Map<string, number>;
 }) {
   const { session, commands, notice, complete } = workout;
   const advanced = appMode === 'advanced';
@@ -344,8 +346,8 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
         onSave={workout.editSet} onRemove={workout.voidSet} />
 
       {/* Finished elsewhere meanwhile: there is nothing left to finish, and the screen says what was not saved. */}
-      <FinishSheet visible={finishOpen && active} session={session} commands={commands} complete={complete} notice={notice} onRetry={workout.retryCommand}
-        onClose={() => { setFinishOpen(false); workout.resetFinish(); }} onFinish={() => void workout.finish()} />
+      <FinishSheet open={finishOpen} workout={workout} returnSnoozes={returnSnoozes} canOfferReturn={!listOpen && !editing}
+        onClose={() => setFinishOpen(false)} />
     </>
   );
 }
@@ -459,32 +461,71 @@ function EditSetSheet({ set, unit, voidAvailable, onClose, onSave, onRemove }: {
 /* ---------------- finish sheet ---------------- */
 
 const WAITING = 'Waiting for your sets to save first.';
+const RETURN_AFTER_MS = 3 * 60 * 60_000;
 
-function FinishSheet({ visible, session, commands, complete, notice, onRetry, onClose, onFinish }: {
-  visible: boolean; session: WorkoutSession; commands: readonly SetCommand[]; complete: Workout['complete'];
-  /** What became of the sets this sheet waits for: the screen says it too, but behind the sheet. */
-  notice: Workout['notice']; onRetry: (key: string) => void;
-  onClose: () => void; onFinish: () => void;
+export function FinishSheet({ workout, open = false, onClose, returnSnoozes, canOfferReturn = true }: {
+  workout: Pick<Workout, 'complete' | 'notice' | 'resetFinish' | 'finish' | 'finishFromReturn' | 'returnReady'> & {
+    session: WorkoutSession | StoredWorkoutSession; commands: readonly unknown[];
+    retryCommand(key: string): void;
+  };
+  open?: boolean; onClose?: () => void;
+  returnSnoozes?: Map<string, number>; canOfferReturn?: boolean;
 }) {
+  const { session, commands, complete, notice } = workout;
+  const hidden = useScreenHidden(), active = session.status === 'active';
+  const [visit, setVisit] = useState<{ id: string; at: number } | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+  const watchReturn = !hidden && active && !!returnSnoozes;
+  useEffect(() => {
+    if (!watchReturn) { setVisit(null); setSubmitted(false); return; }
+    // Sample on arrival. Time passing while the screen is open does not put up a sheet.
+    let foreground = false;
+    const arrived = (state: typeof AppState.currentState) => {
+      const shown = state === 'active';
+      if (shown === foreground) return;
+      foreground = shown;
+      setVisit(shown ? { id: session.id, at: Date.now() } : null);
+    };
+    arrived(AppState.currentState);
+    const listener = AppState.addEventListener('change', arrived);
+    return () => listener.remove();
+  }, [watchReturn, session.id]);
+
+  const offered = watchReturn && canOfferReturn && !open && !submitted && visit?.id === session.id && workout.returnReady()
+    && visit.at - Math.max(lastWorkoutActivity(session), returnSnoozes?.get(session.id) ?? 0) >= RETURN_AFTER_MS;
+  const visible = !hidden && active && (open || submitted || offered);
+  const latestOffer = useRef<{ visit: typeof visit; revision: number } | null>(null);
+  latestOffer.current = offered ? { visit, revision: session.revision } : null;
+  const currentOffer = () => latestOffer.current?.visit === visit && latestOffer.current.revision === session.revision;
+  const dismissOffer = () => { latestOffer.current = null; returnSnoozes?.set(session.id, Date.now()); setVisit(null); };
+  const close = () => {
+    if (offered) { if (!currentOffer()) return; dismissOffer(); }
+    setSubmitted(false); onClose?.(); workout.resetFinish();
+  };
+  const finish = () => {
+    if (!offered) { void workout.finish(); return; }
+    if (!currentOffer() || !workout.finishFromReturn(session.revision)) return;
+    dismissOffer(); setSubmitted(true);
+  };
   const done = session.sets.filter((x) => x.status === 'confirmed').length;
   const settling = commands.length > 0;
   const state = complete?.state;
   useAnnounce(visible && settling ? WAITING : null);
   return (
-    <Sheet visible={visible} title={TC.finishTitle} onClose={onClose} testID="a-finish-sheet"
+    <Sheet visible={visible} title={TC.finishTitle} onClose={close} testID="a-finish-sheet"
       actions={(
         <>
           <Settled page={visible}>
-            <PrimaryAction label="Finish workout" captureId="a-finish-confirm" disabled={settling}
-              loading={state?.status === 'pending'} onPress={onFinish} />
+            <PrimaryAction label={offered && done ? 'Finish at last set' : 'Finish workout'} captureId="a-finish-confirm" disabled={settling}
+              loading={state?.status === 'pending'} onPress={finish} />
           </Settled>
-          <PlainAction label={TC.keepGoing} chevron={null} placement="centered" onPress={onClose} />
+          <PlainAction label={TC.keepGoing} chevron={null} placement="centered" onPress={close} />
         </>
       )}>
-      <Txt role="body">{TC.finishBody(done, plannedSets(session))}</Txt>
+      <Txt role="body">{offered ? TC.returnToWorkout : TC.finishBody(done, plannedSets(session))}</Txt>
       {notice && !state ? (
         <Notice kind={notice.kind} text={notice.text} captureId="a-finish-notice"
-          action={notice.retryKey ? { label: TC.tryAgain, onPress: () => onRetry(notice.retryKey!) } : null} />
+          action={notice.retryKey ? { label: TC.tryAgain, onPress: () => workout.retryCommand(notice.retryKey!) } : null} />
       ) : null}
       {settling ? (
         <View style={s.row}><Spinner /><Txt role="meta" tone="secondary" style={s.flex}>{WAITING}</Txt></View>

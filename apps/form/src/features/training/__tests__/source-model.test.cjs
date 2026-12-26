@@ -196,19 +196,24 @@ test('mixed active selection preserves loaded order without preferring format or
   assert.equal(m.activeFrom(null), null);
 });
 
-test('elapsed source and legacy duration uses only actual timestamps and never the prescription estimate', () => {
+test('source and legacy duration omit inactive gaps, prefer corrected times and hide untimed history', () => {
   for (const value of [sourceWire(), legacyWire()]) {
-    assert.equal(m.sessionMinutes(codec.decodeWorkoutSession(value)), null);
-    for (const [end, expected] of [['2026-10-11T00:11:00Z', 11], ['2026-10-11T00:00:00Z', 1],
-      ['2026-10-11T00:01:31Z', 2], ['2026-10-10T23:59:59Z', null]]) {
-      const decoded = codec.decodeWorkoutSession(completed(value, value.startedAt, end));
-      assert.equal(m.sessionMinutes(decoded), expected);
-    }
-    assert.equal(m.sessionMinutes({ ...value, completedAt: 'not-an-instant' }), null);
+    const src = Date.parse(value.startedAt), time = ms => new Date(src + ms).toISOString();
+    const minute = 60_000, overnight = time(1445 * minute);
+    const one = { ...value.sets.find(set => set.status === 'confirmed'), createdAt: time(10 * minute) };
+    const two = { ...one, id: 'another', setNumber: 10, createdAt: time(90 * minute), performedAt: time(70 * minute) };
+    const three = { ...one, id: 'after-gap', setNumber: 11, createdAt: time(130 * minute + 1) };
+    const done = { ...completed(value, value.startedAt, overnight), sets: [three, one, two] };
+    assert.equal(m.sessionMinutes(value), null);
+    assert.equal(m.sessionMinutes(done), 72);
+    assert.equal(m.sessionMinutes({ ...done, durationMinutes: 17 }), 17);
+    assert.equal(m.sessionMinutes({ ...done, durationMinutes: null }), null);
+    assert.equal(m.sessionMinutes({ ...done, sets: [{ ...three, status: 'voided' }, { ...one, status: 'draft' }] }), null);
+    assert.equal(m.sessionMinutes({ ...done, sets: [] }), null);
+    assert.equal(m.sessionMinutes({ ...done, sets: [{ ...one, createdAt: undefined }] }), null);
+    assert.equal(m.lastWorkoutActivity({ ...value, sets: [two] }), Date.parse(two.performedAt));
+    assert.equal(m.lastWorkoutActivity({ ...value, sets: [] }), src);
   }
-  const source = codec.decodeWorkoutSession(completed(sourceWire(), '2026-10-11T00:00:00Z', '2026-10-11T00:11:00Z'));
-  source.planSnapshot.duration = { kind: 'estimated-range', minMinutes: 60, maxMinutes: 90 };
-  assert.equal(m.sessionMinutes(source), 11);
 });
 
 test('closed history decoding rejects mixed targets, missing provenance and invented practice quantities before derivation', () => {

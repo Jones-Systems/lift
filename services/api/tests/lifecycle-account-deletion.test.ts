@@ -159,6 +159,9 @@ test('with the setting on, an account deletes itself completely and leaves every
   assert.deepEqual(tables(f.db), beforeReview, 'the previous API refuses all account deletions if it finds any new table');
   assert.equal(f.db.prepare("SELECT json_extract(review_json, '$.aspectRatio') FROM movement_assessments WHERE id=?").pluck().get(filmed.id), 1.7778);
   for (const { token } of [one, two]) {
+    const { session } = await f.ok(f.request('/v1/workout-sessions/active', token));
+    await f.ok(f.request(`/v1/workout-sessions/${session.id}/complete`, token, 'POST', { expectedRevision: session.revision }, 'finish'));
+    assert.equal((await f.ok(f.request(`/v1/workout-sessions/${session.id}?duration=1`, token))).durationMinutes, 2);
     const { items: [plan] } = await f.ok(f.request('/v1/plans', token));
     const { proposal } = await f.ok(f.request('/v1/coach/turn', token, 'POST', { planId: plan.id, message: 'Shorten today to 20 minutes' }));
     await f.ok(f.request(`/v1/plans/${plan.id}/edits`, token, 'POST', {
@@ -179,6 +182,8 @@ test('with the setting on, an account deletes itself completely and leaves every
   for (const table of ['plans', 'workout_sessions', 'performed_sets', 'coach_turns', 'coach_plan_edits', 'body_scan_results',
     'movement_assessments', 'transcription_attempts', 'session', 'user'])
     assert.ok(mentions(f.db, one.accountId, one.authUserId)[table], `seeded ${table}`);
+  for (const table of ['documents', 'document_revisions'])
+    assert.ok(f.db.prepare(`SELECT 1 FROM ${table} WHERE account_id=? AND kind GLOB 'workout-duration:*'`).get(one.accountId));
 
   const others = () => mentions(f.db, two.accountId, two.authUserId, second.email);
   const before = others(), ledgerless = Object.keys(before).length;

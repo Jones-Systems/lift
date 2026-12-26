@@ -40,6 +40,7 @@ export const TC = {
   setUnknown: (n: number, movement?: number) => `${setName(n, movement)} may not have saved. Try again. It won’t be counted twice.`,
   setExists: 'This set was already logged on another device. We’ve loaded it.',
   finishTitle: 'Finish workout?',
+  returnToWorkout: 'You started this workout a while ago. Do you want to finish it or keep going?',
   finishBody: (done: number, planned: number) => `You confirmed ${done} of ${planned} planned sets. Sets you didn’t log stay unlogged.`,
   keepGoing: 'Keep going',
   finishPending: 'Finishing your workout…',

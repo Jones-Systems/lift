@@ -38,7 +38,7 @@ export type Plan = Revision & {
 export type PerformedSet = Revision & {
   id: string; occurrenceId: string; setNumber: number; reps: number; weightKg: number;
   status: 'draft' | 'confirmed' | 'voided'; createdAt: string; updatedAt: string;
-  /** Only opted-in history supplies a corrected time. Write replies always omit it. */
+  /** Only opted-in reads supply a corrected time. Write replies always omit it. */
   performedAt?: string;
 };
 export type WorkoutSession = Revision & {
@@ -46,6 +46,8 @@ export type WorkoutSession = Revision & {
   planSnapshot: Pick<Plan, 'name' | 'minutes' | 'items'>;
   occurrences: { id: string; itemId: string; exerciseId: string; position: number; target: PlanItem }[];
   sets: PerformedSet[]; startedAt: string; completedAt: string | null;
+  /** Present on opted-in completed reads. Null means there is no confirmed set time. */
+  durationMinutes?: number | null;
 };
 export type CuePreferences = Revision & {
   kept: string[]; rejected: string[]; order: string[]; replacementRequested: string[];

@@ -57,11 +57,12 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Finish sheet
 
 - Map id: `workout.finish-sheet`
-- How you get there: Active workout > Finish; Finish workout after the last movement
+- How you get there: Active workout > Finish; Finish workout after the last movement; Reopen an active workout at least three hours after the last confirmed set or start
 - Reachable: Shipped
 - Source: [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx)
-- States: ready; waiting for saves; pending; unknown; failed; a set did not save
+- States: ready; waiting for saves; pending; unknown; failed; a set did not save; return prompt with confirmed sets; return prompt without confirmed sets
 - Test ids: `a-finish-sheet` `a-finish-confirm` `a-finish-notice`
+- Note: Use a synthetic active workout with a confirmed set at least three hours old, then resume. Finish at last set opens the completed session. With zero confirmed sets, the action is Finish workout. Keep going or Close leaves the workout open and dismisses the question. Sets that are still saving hold the question.
 
 ## Leave workout sheet
 
