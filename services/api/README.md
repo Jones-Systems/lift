@@ -95,6 +95,19 @@ The parent owns `/path/to/Form`, the state directory, restricted environment-fil
 
 ## Native API contract
 
+**Facebook Limited Login.** A Facebook entry in `FORM_SOCIAL_PROVIDERS` enables browser redirects by default.
+To also accept Limited Login, set `facebook.limitedLogin` to `true` with the numeric Meta app ID as the
+`clientId` string and keep `clientSecret` on the server. Check for `authentication.facebook.nativeChallenge`
+equal to `"nonce-v1"` in `GET /v1/capabilities` before starting. The status remains `configured_unverified`.
+
+Send `{}` to `POST /api/auth/facebook/challenge`. Pass the returned `nonce` unchanged to Limited Login and
+request email permission. Send `{"provider":"facebook","idToken":{"token":"<authentication JWT>","nonce":"<same nonce>"}}`
+to `POST /api/auth/sign-in/social` on the same server instance. A nonce expires after five minutes and is
+spent on the first verification attempt. Start again with a new nonce after failure or a server restart.
+Use the signed `set-auth-token` header for the Form session. The server rejects Graph access tokens on
+this route and stores no Facebook tokens. New accounts require an invitation and sign-up must be enabled.
+Returning members sign in by Facebook subject. Matching email alone never links accounts.
+
 `POST /api/auth/sign-up/email` accepts `{name,email,password,callbackURL?,rememberMe?}` and `sign-in/email` accepts `{email,password,callbackURL?,rememberMe?}`. Passwords are 12–128 characters. Registration is independently gated in the route and auth user-creation hook. Read the signed `set-auth-token` response header and keep it in native SecureStore. Supply `Authorization: Bearer <signed-token>` on domain requests. The JSON body’s raw `token` is deliberately rejected by `bearer({requireSignature:true})`. `POST /api/auth/sign-out` revokes that session. Neither an email claim nor a client account ID creates a Form identity; the verified auth user maps to one immutable Form account.
 
 Domain JSON resources are returned directly. Lists use `{items}`. Failures use `{error:{code,message,details?}}`. Missing/cross-account private resources return the same `404 not_found`. Strict schemas reject ownership, privilege, verification, payment and unknown fields. JSON requests are at most 64 KiB. Numeric canonical units are centimetres and kilograms; display-unit preferences never reinterpret stored kilograms.

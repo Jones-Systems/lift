@@ -134,6 +134,7 @@ async function fixture() {
       AppState: { addEventListener(_name, listener) { listeners.add(listener); return { remove: () => listeners.delete(listener) }; } } },
     'expo-crypto': {}, 'api/client.ts': client, 'native/runtime.ts': nativeRuntime,
     'api/phoneSignIn.ts': {}, 'api/appleSignIn.ts': {}, 'api/googleSignIn.ts': {}, 'native/googleSignIn.ts': { googleSignInAvailable: () => false }, 'body/index.ts': { BodyFlow: 'UnusedBody', bodyPrivacySummary: () => ({}) },
+    './api/facebookSignIn': {}, './native/facebookSignIn': { facebookSignInAvailable: () => false },
     'account-lifecycle/AccountLifecycleScreen.tsx': names, 'features/account/AccountScreens.tsx': names, 'features/auth/AuthFlow.tsx': names,
     'features/cues/CuesScreen.tsx': names, 'features/baseline/BaselineFlow.tsx': names, 'features/onboarding/OnboardingFlow.tsx': names,
     'features/plans/PlansScreens.tsx': names, 'features/shared/ui.tsx': names,
