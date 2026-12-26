@@ -6,7 +6,7 @@ import { bindLedger, ledgerBindingTable } from './lifecycle/account-deletion.js'
 import { openLedger, readWitness, writeWitness, type LedgerRecord } from './lifecycle/deletion-composition.js';
 import { inPrivateFolder, publish, syncDirectory } from './runtime-modules/files.js';
 import { migrationDigests, runtimeMigrations } from './runtime-modules/migrations.js';
-import { backupAndVerify, integrity, migrations, openStorage, openToRead, schemaAfter, schemaOf, type Sqlite } from './storage.js';
+import { backupAndVerify, communityBlockSchema, integrity, migrations, openStorage, openToRead, schemaAfter, schemaOf, type Sqlite } from './storage.js';
 
 // The operator's check, backup and restore. A database counts as good only if the server would start with it and find everything it
 // needs: the exact migration history, every table, index and trigger those migrations make, and, once account deletion has
@@ -18,7 +18,9 @@ function assertComplete(db: Sqlite): void {
   // Only account deletion takes an ordinary database past its own last version.
   if (applied.some(row => row.version > (actual.has(ledgerBindingTable) ? runtimeMigrations : migrations).length)) throw new Error('Module storage requires exclusive runtime-storage custody. If this is a before-9 to before-16 copy, it is from the middle of an upgrade: use the before-8 copy made with it.');
   if (!applied.length || applied.some((row, index) => row.version !== index + 1 || row.checksum !== migrationDigests[index])) throw new Error('Unknown or modified migration history');
-  for (const { name, sql } of schemaAfter(runtimeMigrations.slice(0, applied.length))) if (actual.get(name) !== sql) throw new Error(`This database is not complete: ${name} is missing or changed.`);
+  const history = runtimeMigrations.slice(0, applied.length);
+  const blockHistory = communityBlockSchema(db, history);
+  for (const { name, sql } of schemaAfter(history, blockHistory)) if (actual.get(name) !== sql) throw new Error(`This database is not complete: ${name} is missing or changed.`);
   integrity(db);
 }
 

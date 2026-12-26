@@ -5,8 +5,10 @@ exactly, runs Apple's pose reader on them, hands the points to the app's own est
 truth. The numbers are in [RESULTS.md](RESULTS.md).
 
 ```sh
-./run.sh <work folder>          # everything on made-up people
-./run.sh <work folder> --real   # the same, and recordings of real people
+./run.sh <work folder>                       # original sets, camera only
+./run.sh <work folder> --real                # also score recordings of real people
+./run.sh <work folder> fresh-rounds          # depth follow-up on 500 other drawn people
+./run.sh <work folder> --real fresh-rounds   # also simulate depth for the recordings
 ```
 
 Use a work folder outside the repository. The first run downloads about 400 MB, draws about 3,300 photos and then takes about
@@ -14,6 +16,10 @@ Use a work folder outside the repository. The first run downloads about 400 MB, 
 runs reuse the photos and only score again, in a few seconds. It needs macOS, Xcode, Node 24 or newer and Python 3 with numpy;
 `--real` also needs ffmpeg. Apple can change the pose reader in any macOS release, so small differences from RESULTS.md on
 another version are expected.
+
+Use a checkout with history. The original comparison reads the estimator at `8fd5de2c` and the depth follow-up
+also reads `5a32d031`. The follow-up draws 1,000 front photos and samples depth before discarding the meshes.
+Each noise test repeats the estimates on the same photos. Keep the work folder private and remove the data after use.
 
 | File | Does |
 |---|---|
@@ -24,6 +30,8 @@ another version are expected.
 | `vision.swift` | Draws the photo and reads it with Vision, cropped the way the app crops it |
 | `estimate.mjs` | Runs `apps/form/src/body/scan/bodyScan.ts` on what Vision found |
 | `score.py`, `real.py` | Compare with the truth and print the tables |
+| `surface.py` | Projects the visible surface of a drawn person at the points Vision found |
+| `followup.py` | Compares the previous and current estimators on matched people, with and without simulated depth |
 
 ## People
 
@@ -32,7 +40,10 @@ another version are expected.
   joint. The three arm lengths are scaled so that the body's fingertip-to-fingertip length is that person's measured span.
 - **Bodies** are the [MHR](https://github.com/facebookresearch/MHR) model (Apache 2.0), stretched to those lengths and
   widened to that person's breadths and depths.
-- **Held-out people** are chosen by a hash of the survey number, fixed before anything was tuned. Nothing was tuned on them.
+- **Survey split.** A hash of sex and survey number separates the original development pool from the pool for new tests.
+  The original `held*` sets became development data after the first study. For `fresh-rounds`, `scans.choose` excluded
+  every person used in those sets, including repeat visits and wall poses, then drew 250 men and 250 women without
+  replacement (seed 262512). That test has now been opened too.
 - **Real people** are 17 adults from [COMFI](https://zenodo.org/records/18163808) (CC BY 4.0), filmed with motion-capture
   markers. One was left out because the recording holds two camera calibrations that disagree.
 
@@ -53,11 +64,13 @@ No photo, body, survey row or recording is in this repository. Do not add any.
 
 ## Rules for changing the estimator
 
-1. Change one thing, and run the `dev` sets only: `./run.sh <work> dev dev-more dev-rounds dev-days dev-wall`.
-2. Compare *Variance explained*. It is the share of the difference between people of one height that the scan accounts for.
+1. Reserve new people before tuning. Exclude every previously used survey ID, including `fresh-rounds`, and choose
+   a new seed. Changing only a seed can select the same people again.
+2. Change one thing at a time on development data. For example, run `./run.sh <work> dev dev-more dev-rounds dev-days dev-wall`.
+3. Compare *Variance explained*. It is the share of the difference between people of one height that the scan accounts for.
    At 0% the scan says no more than the height does.
-3. Keep the change only if it also makes sense on real people. A constant that fits one drawn body is not evidence.
-4. Run the `held` sets once, at the end. After that they are no longer unseen: change the seeds in `scans.py` before tuning again.
+4. Keep the change only if it also makes sense on real people. A constant that fits one drawn body is not evidence.
+5. Freeze the estimator and score the reserved people once. Keep failures in the report.
 
 ## Data that was not used
 

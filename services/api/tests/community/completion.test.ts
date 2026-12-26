@@ -84,7 +84,7 @@ test('friend sponsor issues once, reserved join atomically consumes seat, and re
 test('friend expiry, sponsor revocation, denied join rollback and mismatched issue intent', t => {
   const f = integrated(); t.after(() => f.db.close()); const reservation = passFriend(f);
   const issued = f.module.community.issueFriendInvitation(reservation.sponsor, f.group.id, reservation.id, {}, 'issue'); assert.ok(issued.tokenAvailable);
-  const friend = actor(f.db); f.db.prepare('INSERT INTO community_blocks VALUES(?,?,?,1,1,?)').run(randomUUID(), f.a.accountId, friend.accountId, f.clock.value);
+  const friend = actor(f.db); f.db.prepare('INSERT INTO community_blocks(id,owner_account_id,subject_account_id,revision,active,created_at) VALUES(?,?,?,1,1,?)').run(randomUUID(), f.a.accountId, friend.accountId, f.clock.value);
   assert.throws(() => f.module.community.joinInvitation(friend, { token: issued.token, alias: 'Friend', membershipDisclosureAccepted: true }, 'join'));
   assert.equal((f.db.prepare('SELECT consumed FROM community_seat_reservations WHERE id=?').get(reservation.id) as { consumed: number }).consumed, 0);
   assert.equal(f.db.prepare('SELECT 1 FROM community_members WHERE account_id=?').get(friend.accountId), undefined);
@@ -312,7 +312,7 @@ test('friend invitation metadata conceals redeemed targets after block eligibili
   assert.equal(f.module.extension.readFriendInvitation(reservation.sponsor, f.group.id, reservation.id).state, 'redeemed');
   const rollback = new Error('synthetic rollback');
   for (const effect of [
-    () => f.db.prepare('INSERT INTO community_blocks VALUES(?,?,?,1,1,?)').run(randomUUID(), friend.accountId, reservation.sponsor.accountId, f.clock.value),
+    () => f.db.prepare('INSERT INTO community_blocks(id,owner_account_id,subject_account_id,revision,active,created_at) VALUES(?,?,?,1,1,?)').run(randomUUID(), friend.accountId, reservation.sponsor.accountId, f.clock.value),
     () => f.db.prepare('UPDATE synthetic_accounts SET age=NULL WHERE id=?').run(friend.accountId),
     () => f.db.prepare("UPDATE community_members SET state='left',alias='',ended_at=? WHERE account_id=?").run(f.clock.value, friend.accountId),
     () => f.db.prepare('UPDATE synthetic_accounts SET age=NULL WHERE id=?').run(reservation.sponsor.accountId),
@@ -321,3 +321,21 @@ test('friend invitation metadata conceals redeemed targets after block eligibili
   })(), error => error === rollback);
 });
 
+test('blocking a friend sponsor preserves their pending invitation and reserved seat for a third person', t => {
+  const f = integrated(); t.after(() => f.db.close());
+  const reservation = passFriend(f);
+  const issued = f.module.community.issueFriendInvitation(reservation.sponsor, f.group.id, reservation.id, {}, 'issue');
+  assert.ok(issued.tokenAvailable);
+  const snapshot = () => [
+    f.db.prepare('SELECT * FROM community_invitations WHERE id=?').get(issued.id),
+    f.db.prepare('SELECT * FROM community_seat_reservations WHERE id=?').get(reservation.id),
+  ];
+  const before = snapshot();
+  f.extension.blockMember(reservation.sponsor, f.group.id, f.group.memberId, {}, 'block');
+  assert.deepEqual(snapshot(), before);
+  const friend = actor(f.db);
+  const joined = f.module.community.joinInvitation(friend, { token: issued.token, alias: 'Friend', membershipDisclosureAccepted: true }, 'friend');
+  assert.equal(joined.groupId, f.group.id);
+  assert.deepEqual(f.db.prepare('SELECT consumed,state FROM community_seat_reservations WHERE id=?').get(reservation.id),
+    { consumed: 1, state: 'consumed' });
+});

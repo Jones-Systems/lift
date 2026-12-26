@@ -230,6 +230,10 @@ It prints `{"action":"prepare-admission","prepared":true,"listener":false}`. The
 
 If the command refuses, the server stays locked. Look at the reason, then run the whole block again, because it reads everything anew. `Unknown lock content retained` names a file in the lock that the server did not make. Nothing in the lock is removed until you have looked at that file and moved it away.
 
+### Schedule documents
+
+A schedule is one revisioned `documents` row. Passed days, and sessions whose workout has started, are written into it as records before each change; the dated changes and weekly saves decide only later days. Schedules written by the previous server open unchanged. **The previous server cannot open a schedule this one has written** (`503 stored_schedule_invalid`). Deploy the API before the app, and read [Schedule rollout and rollback](../../BUILD.md#schedule-rollout-and-rollback) before rolling back.
+
 ## First-user cohort report
 
 After compiling, one command shows how far each sign-up week got. Give it the absolute path of the server's database:
