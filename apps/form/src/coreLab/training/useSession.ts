@@ -143,7 +143,11 @@ export function useSession({ session, history, profile, setUnit: saveUnit, chang
   };
   const canSave = isSavable(session);
   const finish = () => {
-    if (screen !== 'review' || exited.current || !canSave || count.current !== entries.length) return;
+    // Grove saves straight from its celebration, once every set is logged.
+    const complete = screen === 'workout' && !next;
+    if ((screen !== 'review' && !complete) || exited.current || !canSave || count.current !== entries.length) return;
+    // Save takes the place of Confirm there, so the tap that logged the last set must not save as well.
+    if (complete && !takePress()) return;
     exited.current = true;
     rest.skip();
     const { pending: _pending, ...record } = session;

@@ -149,7 +149,12 @@ export function SetEditor({
   return (
     <View>
       {row('reps')}
-      {weighted && row('kg')}
+      {weighted ? row('kg') : theme.id === 'grove' && (
+        <View style={[s.bodyWeight, { borderColor: theme.line }]} accessible accessibilityLabel="Weight, body weight">
+          <Type theme={theme} role="strong">Weight</Type>
+          <Type theme={theme} role="strong" color={theme.muted}>Body weight</Type>
+        </View>
+      )}
     </View>
   );
 }
@@ -159,6 +164,8 @@ const s = StyleSheet.create({
   fieldLabel: { flexDirection: 'row', flexWrap: 'wrap', columnGap: v3.space.s8, alignItems: 'center', justifyContent: 'space-between' },
   input: { minHeight: v3.size.pt60, padding: v3.space.s8, borderWidth: v3.stroke.focus },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: v3.size.pt60, columnGap: v3.space.s4, justifyContent: 'space-between' },
+  bodyWeight: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'space-between', columnGap: v3.space.s8,
+    minHeight: v3.size.touchMinimum, borderTopWidth: v3.stroke.line },
   rowCompact: { minHeight: v3.size.pt48 },
   stack: { paddingVertical: v3.space.s8, gap: v3.space.s4 },
   wrapRow: { flexWrap: 'wrap', paddingVertical: v3.space.s4, rowGap: v3.space.s2 },

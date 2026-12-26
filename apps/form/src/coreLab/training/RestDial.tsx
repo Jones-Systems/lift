@@ -7,6 +7,7 @@ import { motionEasing, timingConfig } from '../../features/shared/motion';
 import { ProgressRing } from '../../features/shared/motionPrimitives';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import type { Theme } from '../contract';
+import { RingRider, Wreath } from '../pieces/Wreath';
 
 /** The rest clock as the ring sees it: the share left when `epoch` began and how long that share lasts. */
 export type Drain = { remaining: number; running: boolean; epoch: number; durationMs: number };
@@ -14,10 +15,8 @@ export type DialFrame = { width: number; height: number; stroke: number; inner: 
 type Sets = { count: number; total: number };
 
 const dawn = v3.dawnArt;
-const grove = v3.groveArt;
 const pace = v3.paceArt;
 const petals = [[dawn.ember, dawn.emberDeep], [dawn.gold, dawn.horizon], [dawn.sun, dawn.goldDeep], [dawn.horizon, dawn.emberDeep], [dawn.gold, dawn.goldDeep]];
-const foliage = [grove.canopy, grove.leaf, grove.fern];
 // The ring sits inside the band that carries one mark for each planned set.
 const ringShare = (theme: Theme) => theme.id === 'dawn' ? 0.72 : 0.76;
 
@@ -29,7 +28,8 @@ export function dialFrame(theme: Theme, viewport: { width: number; height: numbe
     const stroke = short ? 13 : 18;
     return { width, height: Math.round(width * (short ? 0.52 : 0.58)), stroke, inner: width - 2 * stroke - (short ? 44 : 64), short };
   }
-  const size = Math.min(viewport.width - 46, short ? 168 : 268);
+  // Grove keeps room below the dial for the athlete.
+  const size = Math.min(viewport.width - 46, short ? 168 : theme.id === 'grove' ? Math.min(268, Math.round(viewport.height * 0.28)) : 268);
   return { width: size, height: size, stroke: short ? 7 : 9, inner: Math.round(size * ringShare(theme)) - (short ? 24 : 40), short };
 }
 
@@ -66,43 +66,6 @@ function Rays({ size, share, count, total }: Sets & { size: number; share: numbe
         fill="none" stroke={dawn.water} strokeWidth={3} strokeLinecap="round" />
       <Path d={`M${size * 0.04} ${sea + 9}H${size * 0.2}M${size * 0.8} ${sea + 9}H${size * 0.96}`}
         fill="none" stroke={dawn.mist} strokeWidth={3} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
-/** A laurel of overlapping leaves. Each logged set opens one blossom. */
-function Wreath({ size, share, count, total }: Sets & { size: number; share: number }) {
-  const leaves = 30;
-  const slots = Math.min(16, Math.max(1, total));
-  const open = total > slots ? Math.floor(count / total * slots) : count;
-  const radius = size * (share / 2 + 0.045);
-  const long = size * 0.135;
-  const wide = size * 0.042;
-  const leaf = `M0 0Q${long * 0.42} ${-wide} ${long} 0Q${long * 0.42} ${wide} 0 0Z`;
-  const bloom = size * 0.03;
-  return (
-    <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={StyleSheet.absoluteFill}>
-      <Circle cx={size / 2} cy={size / 2} r={size * share / 2 + 1} fill={v3.studio.grove.card} />
-      {Array.from({ length: leaves }, (_, i) => (
-        <G key={i} transform={`translate(${size / 2} ${size / 2}) rotate(${i * 360 / leaves}) translate(0 ${-radius}) rotate(${i % 2 ? 24 : -32})`}>
-          <Path d={leaf} fill={foliage[i % foliage.length]} />
-          <Path d={`M${long * 0.1} 0L${long * 0.88} 0`} stroke={grove.sprout} strokeWidth={1} opacity={0.75} />
-        </G>
-      ))}
-      {Array.from({ length: slots }, (_, i) => {
-        const angle = (i + 0.5) * 2 * Math.PI / slots;
-        const x = size / 2 + Math.sin(angle) * (radius + size * 0.012);
-        const y = size / 2 - Math.cos(angle) * (radius + size * 0.012);
-        return i < open ? (
-          <G key={i}>
-            {[0, 72, 144, 216, 288].map(turn => (
-              <Circle key={turn} cx={x + Math.sin(turn * Math.PI / 180) * bloom * 0.82} cy={y - Math.cos(turn * Math.PI / 180) * bloom * 0.82}
-                r={bloom * 0.62} fill={grove.blossom} stroke={grove.barkLight} strokeWidth={0.5} />
-            ))}
-            <Circle cx={x} cy={y} r={bloom * 0.5} fill={grove.berry} />
-          </G>
-        ) : <Circle key={i} cx={x} cy={y} r={bloom * 0.42} fill={grove.sprout} stroke={grove.canopy} strokeWidth={1} />;
-      })}
     </Svg>
   );
 }
@@ -169,15 +132,23 @@ export function RestDial({ theme, frame, drain, sets, compact }: {
   const ring = compact ? width : Math.round(width * share);
   return (
     <View style={[s.center, { width, height }]}>
-      {!compact && (isDawn ? <Rays size={width} share={share} {...sets} /> : <Wreath size={width} share={share} {...sets} />)}
+      {!compact && (isDawn ? <Rays size={width} share={share} {...sets} /> : (
+        <>
+          <View style={[s.card, { width: ring + 2, height: ring + 2, borderRadius: ring, backgroundColor: theme.card }]} />
+          <Wreath size={width} radius={width * (share / 2 + 0.045)} {...sets} alive={drain.running} />
+        </>
+      ))}
       <ProgressRing size={ring} strokeWidth={stroke} color={isDawn ? dawn.emberDeep : theme.action}
         trackColor={isDawn ? dawn.glow : theme.soft}
         progress={drain.running ? 0 : drain.remaining} restartKey={drain.epoch} restartFrom={drain.remaining}
         transition={{ durationMs: drain.running ? drain.durationMs : 0, easing: 'linear' }} />
+      {!compact && !isDawn && <RingRider size={width} ring={(ring - stroke) / 2} bird={frame.short ? 26 : 38}
+        share={drain.remaining} running={drain.running} epoch={drain.epoch} durationMs={drain.durationMs} />}
     </View>
   );
 }
 
 const s = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
+  card: { position: 'absolute' },
 });

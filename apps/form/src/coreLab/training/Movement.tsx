@@ -12,7 +12,7 @@ import { useAppActive } from '../../features/training/useAppActive';
 import { AthleteGrip, workoutGrip } from '../athlete/grip';
 import { moveFor } from '../athlete3d/moves';
 import { BODY_CREDIT, FIGURE_FLOOR, FIGURE_METRE, type StageHandle } from '../athlete3d/stage';
-import { Turntable } from '../athlete3d/Turntable';
+import { athleteLoaded, Turntable } from '../athlete3d/Turntable';
 import type { Move, Theme } from '../contract';
 import { Type } from '../kit';
 import { Backdrop, type Sets } from './Backdrop';
@@ -60,8 +60,11 @@ export function Movement({ move, loadKg = move.kg, theme, reduced, visible, shor
   const turns = hasDemo ? moveFor(move.movement, grip === 'goblet') : null;
   const turnable = turns !== null && live === true;
   const running = size > 0 && animated && visible && playing && active && !turnable;
-  const flat = useSharedValue(1);
-  useEffect(() => { flat.value = withTiming(turnable ? 0 : 1, fadeTiming(reduced || reduceMotion)); }, [flat, reduced, reduceMotion, turnable]);
+  const flat = useSharedValue(turns && athleteLoaded() ? 0 : 1);
+  useEffect(() => {
+    if (turns && athleteLoaded() && live === null) return;
+    flat.value = withTiming(turnable ? 0 : 1, fadeTiming(reduced || reduceMotion));
+  }, [flat, live, reduced, reduceMotion, turnable, turns]);
   const flatStyle = useAnimatedStyle(() => ({ opacity: flat.value }));
   useEffect(() => {
     if (!running) return;

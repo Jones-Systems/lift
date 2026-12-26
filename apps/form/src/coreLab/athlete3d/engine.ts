@@ -99,14 +99,16 @@ export class AthleteEngine {
   }
 }
 
-let made: Promise<AthleteEngine> | null = null;
+let made: Promise<AthleteEngine> | null = null, loaded = false;
+/** True once the figure has loaded: the next stage draws it at once, so no flat athlete needs to stand in first. */
+export const athleteLoaded = () => loaded;
 /** The shared athlete, made on first use. A failure is not kept, so the next stage may try again. */
 export function athleteEngine(url: string): Promise<AthleteEngine> {
   made ??= (async () => {
     // Ask before downloading two megabytes for a browser that cannot draw them.
     if (!document.createElement('canvas').getContext('webgl2')) throw new Error('This browser cannot draw 3D');
     const res = await fetch(url); if (!res.ok) throw new Error('The figure did not download');
-    const engine = new AthleteEngine(readFigure(header as unknown as FigureHeader, await res.arrayBuffer())); (window as unknown as { formAthlete?: AthleteEngine }).formAthlete = engine; return engine;
+    const engine = new AthleteEngine(readFigure(header as unknown as FigureHeader, await res.arrayBuffer())); (window as unknown as { formAthlete?: AthleteEngine }).formAthlete = engine; loaded = true; return engine;
   })();
   made.catch(() => { made = null; });
   return made;

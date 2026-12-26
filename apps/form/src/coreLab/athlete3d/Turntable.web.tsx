@@ -3,13 +3,15 @@
 import { Asset } from 'expo-asset';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { athleteEngine, type AthleteEngine, type Host } from './engine';
+import { athleteEngine, athleteLoaded, type AthleteEngine, type Host } from './engine';
 import type { MoveId } from './moves';
 import type { StageProps } from './stage';
 
 const FIGURE = Asset.fromModule(require('../../../assets/figure/figure.bin')).uri;
 /** `3d=0` shows the preview as a browser without WebGL sees it. */
 const refused = () => { try { return new URLSearchParams(window.location.search).get('3d') === '0'; } catch { return false; } };
+
+export { athleteLoaded };
 
 export function Turntable(props: StageProps) {
   const box = useRef<View | null>(null), host = useRef<Host | null>(null), engine = useRef<AthleteEngine | null>(null);

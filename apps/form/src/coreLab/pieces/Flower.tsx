@@ -27,7 +27,8 @@ const PETALS = [0, 60, 120, 180, 240, 300];
 /** The delay before flower number `order` starts to grow. Later ones do not keep adding to the wait. */
 export const sowing = (order: number) => STEP * Math.min(order, 8);
 
-const Head = memo(function Head({ size, look, bud }: { size: number; look: FlowerLook; bud: boolean }) {
+/** The head of a flower by itself, or a closed bud. */
+export const Head = memo(function Head({ size, look, bud }: { size: number; look: FlowerLook; bud: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="-22 -22 44 44">
       {bud ? (
