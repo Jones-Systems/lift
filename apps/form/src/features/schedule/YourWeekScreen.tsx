@@ -65,6 +65,12 @@ export function YourWeekScreen({ store, loadPlans, backLabel, onBack, onUnauthen
       const [next, plans] = await Promise.all([store.read(from, to, deviceZone()), loadPlans()]);
       if (alive.current && mine === reads.current) {
         setData({ view: next, plans: plans.items, newer: plans.newer?.length ?? 0 }); setLoadError(null);
+        // Follow a moved session, but require a fresh selection if a new plan inherited its skip.
+        setOpen(current => {
+          if (current?.sheet !== 'session') return current;
+          const day = next.days.find(entry => entry.sessionId === current.day.sessionId);
+          return day ? { sheet: 'session', day } : null;
+        });
       }
     } catch (error) {
       if (!alive.current || mine !== reads.current) return;
@@ -85,15 +91,16 @@ export function YourWeekScreen({ store, loadPlans, backLabel, onBack, onUnauthen
   }, [load]);
 
   const perform = useCallback(async (write: Write) => {
-    if (writing.current) return;
+    if (writing.current || (held.current && held.current !== write)) return;
     writing.current = true; held.current = write;
     setState({ status: 'saving' });
     try {
       const done = await write.send();
       if (!alive.current) return;
       held.current = null;
-      setState({ status: 'idle' }); setOpen(null); setBanner(done);
+      setOpen(null); setBanner(done);
       await load();
+      if (alive.current) setState({ status: 'idle' });
     } catch (error) {
       if (!alive.current) return;
       if (error instanceof ApiError && error.status === 401) { leave.current(); return; }
@@ -129,11 +136,14 @@ export function YourWeekScreen({ store, loadPlans, backLabel, onBack, onUnauthen
   };
   const retry = () => { if (held.current) void perform(held.current); };
   const edit = useCallback(() => setState(current => current.status === 'failed' ? { status: 'idle' } : current), []);
-  const show = (next: Open) => { if (!writing.current) { setState({ status: 'idle' }); held.current = null; setBanner(null); setOpen(next); } };
+  const show = (next: Open) => {
+    if (writing.current || held.current) return;
+    setState({ status: 'idle' }); setBanner(null); setOpen(next);
+  };
   const close = () => {
-    // A write already sent finishes on its own; an unconfirmed one may have landed, so the week is read again.
-    if (state.status === 'unknown') { held.current = null; setState({ status: 'idle' }); void load(); }
     setOpen(null);
+    // A refresh can show a change that landed, but only a same-key retry can confirm it.
+    if (state.status === 'unknown') void load();
   };
 
   const plans = data?.plans.filter(plan => !plan.archived) ?? [];
@@ -177,7 +187,7 @@ export function YourWeekScreen({ store, loadPlans, backLabel, onBack, onUnauthen
           </View>
         </Section>
       </> : null}
-      {sheet && open?.sheet === 'session' ? <SessionSheet {...sheet} opened={open.day} onChange={(input, text) => change(sheet.view, input, text)} /> : null}
+      {sheet && open?.sheet === 'session' ? <SessionSheet {...sheet} day={open.day} onChange={(input, text) => change(sheet.view, input, text)} /> : null}
       {sheet && open?.sheet === 'add' ? <AddSheet {...sheet} plans={plans} newer={data!.newer} onChange={(input, text) => change(sheet.view, input, text)} /> : null}
       {sheet && open?.sheet === 'range' ? <RangeSheet {...sheet} onChange={(input, text) => change(sheet.view, input, text)} /> : null}
       {sheet && open?.sheet === 'weekly' ? <WeeklySheet {...sheet} plans={data!.plans} newer={data!.newer} onSave={saveWeekly} /> : null}
@@ -244,9 +254,7 @@ function SessionTime({ time, disabled, onChange }: { time: ScheduleTime; disable
   );
 }
 
-function SessionSheet({ view, opened, state, onClose, onRetry, onEdit, onChange }: SheetProps & { opened: ScheduleDay; onChange: Change }) {
-  // After a refusal the week was read again, so follow the session to where it is now.
-  const day = view.days.find(entry => entry.sessionId === opened.sessionId) ?? opened;
+function SessionSheet({ view, day, state, onClose, onRetry, onEdit, onChange }: SheetProps & { day: ScheduleDay; onChange: Change }) {
   const [date, setDate] = useState<CivilDate>(day.date);
   const [editedTime, setTime] = useState<ScheduleTime | null>(null);
   const time = editedTime ?? day.time ?? { kind: 'any' };

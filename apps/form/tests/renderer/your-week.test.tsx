@@ -53,7 +53,8 @@ async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, ho
   await render(<YourWeekScreen store={store} loadPlans={async () => { await hold; return { items: plans, newer }; }}
     backLabel="Settings" onBack={() => {}} onUnauthenticated={() => {}} />);
   if (!hold) await screen.findByTestId('a-week-row-2027-03-03');
-  return { week, writes, replies, reads: () => reads, failReads: (error: ApiError | null) => { readFails = error; }, resume: () => act(async () => { resume('active'); }) };
+  return { week, writes, replies, reads: () => reads, failReads: (error: ApiError | null) => { readFails = error; },
+    holdPlans: (until: Promise<void>) => { hold = until; }, resume: () => act(async () => { resume('active'); }) };
 }
 const press = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); };
 const step = async (label: string, times = 1) => { for (let i = 0; i < times; i++) await fireEvent.press(screen.getByLabelText(`Increase ${label}`)); };
@@ -139,6 +140,29 @@ test('a skipped session is put back, an added one removed, and a moved one retur
     { kind: 'move', fromDate: '2027-03-11', toDate: '2027-03-09', sessionId: 't:2027-03-09:lower' }]);
 });
 
+test('replacing a skipped session closes its sheet even when the same skip applies to the new plan', async () => {
+  const date = '2027-03-03', skipped = { status: 'skipped', changeId: 'skip-1' } as const;
+  const f = await open(week => {
+    week.changes = [change('skip-1', { kind: 'skip', fromDate: date })];
+    week.days[1] = session(date, 'upper', skipped);
+  });
+  await press('a-week-row-2027-03-03');
+  expect(screen.getByTestId('a-week-session-sheet')).toHaveTextContent('Upper', { exact: false });
+  expect(screen.getByTestId('a-week-put-back')).toBeEnabled();
+  f.week.revision++;
+  f.week.template[0].planId = 'lower';
+  f.week.days[1] = session(date, 'lower', skipped);
+  await f.resume();
+  expect(screen.queryByTestId('a-week-session-sheet')).toBeNull();
+  expect(screen.queryByTestId('a-week-put-back')).toBeNull();
+  expect(f.writes).toEqual([]);
+  await press('a-week-row-2027-03-03');
+  expect(screen.getByTestId('a-week-session-sheet')).toHaveTextContent('Lower', { exact: false });
+  await press('a-week-put-back');
+  await result('Lower is back on your week.');
+  expect(f.writes.map(write => write.body)).toMatchObject([{ kind: 'putBack', changeId: 'skip-1', expectedRevision: 5 }]);
+});
+
 test('moving onto a day that has a session asks first, and only the picked session of a shared day moves', async () => {
   const f = await open(week => { week.days.push(session('2027-03-03', 'lower', { sessionId: 'a:add-1', added: true })); });
   await press('a-week-row-2027-03-03-2');
@@ -197,6 +221,38 @@ test('an unconfirmed change is retried with the same request, and a lost reply i
   expect(f.writes).toHaveLength(2);
   expect(f.writes[1]).toEqual(f.writes[0]);
   expect(f.week.revision).toBe(5);
+});
+
+test('closing Add after a lost reply keeps the same retry on Your week and guards editing through refresh', async () => {
+  const f = await open();
+  f.replies.push('lose-reply');
+  await press('a-week-add'); await press('a-week-add-plan-lower'); await press('a-week-add-save');
+  await screen.findByTestId('a-week-unknown');
+  let release!: () => void;
+  f.holdPlans(new Promise(resolve => { release = resolve; }));
+  await press('a-week-add-close');
+  expect(screen.queryByTestId('a-week-add-sheet')).toBeNull();
+  const editingLocked = () => {
+    for (const id of ['a-week-row-2027-03-03', 'a-week-add', 'a-week-range', 'a-week-weekly']) {
+      expect(screen.getByTestId(id).props.accessibilityRole).not.toBe('button');
+    }
+  };
+  editingLocked();
+  expect(screen.getByTestId('a-week-retry')).toBeEnabled();
+  await act(async () => { release(); });
+  editingLocked();
+  expect(f.writes).toHaveLength(1);
+  f.holdPlans(new Promise(resolve => { release = resolve; }));
+  await press('a-week-retry');
+  expect(f.writes).toHaveLength(2);
+  expect(f.writes[1]).toEqual(f.writes[0]);
+  expect(f.week.revision).toBe(5);
+  editingLocked();
+  await act(async () => { release(); });
+  await result('Lower added to Wed, Mar 3.');
+  expect(screen.queryByTestId('a-week-retry')).toBeNull();
+  await press('a-week-add');
+  expect(screen.getByTestId('a-week-add-sheet')).toBeTruthy();
 });
 
 test('a change made on another device is loaded before the person tries again', async () => {
