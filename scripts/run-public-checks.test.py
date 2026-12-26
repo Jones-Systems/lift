@@ -53,6 +53,7 @@ class PublicChecksTests(unittest.TestCase):
                "tests/library/routes.test.ts"]
         live = ["tests/live-auth.test.mjs", "tests/live-build.test.mjs", "tests/live-coach.test.mjs",
                 "tests/live-studio.test.mjs", "tests/live-workouts.test.mjs", "tests/voice/pcm-capture.test.mjs",
+                "tests/reporting/oracle.test.mjs", "tests/reporting/views.test.mjs",
                 "tests/integration/live-journey.test.mjs"]
         hook = "services/api/scripts/integration/source-hook.mjs"
         resolver = "services/api/scripts/integration/source-resolution.mjs"

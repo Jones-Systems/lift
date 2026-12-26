@@ -1,0 +1,220 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { mountHistoryView, mountScreenView, renderBlocks } from '../../live/browser/training/index.mjs'
+import { home, todayPanel, todayState } from '../../live/browser/training/home.mjs'
+import { detailMarkup, historyList, historyView, matches } from '../../live/browser/training/history.mjs'
+import { reports, metric, trendsPath } from '../../live/browser/training/reports.mjs'
+import { screenView } from '../../live/browser/training/screen.mjs'
+import { buildSvgBarChart, chartInteractions } from '../../live/browser/training/charts.mjs'
+import { contrast, resolveUiTheme, themePresets } from '../../live/browser/studio/theme.mjs'
+
+function element() {
+  const nodes = new Map()
+  return {
+    dataset:{}, children:[], classList:{add() {},toggle() {}}, addEventListener() {},
+    querySelector(selector) {
+      if (!nodes.has(selector)) nodes.set(selector,element())
+      return nodes.get(selector)
+    },
+    querySelectorAll() { return [] },
+    replaceChildren(child) { this.children = [child] },
+    append(child) { this.children.push(child) },
+    insertAdjacentHTML(_,html) { this.innerHTML += html },
+    focus() {}
+  }
+}
+
+function context(t) {
+  globalThis.document = {createElement:element}
+  t.after(() => { delete globalThis.document })
+  return {signal:new AbortController().signal,zone:'UTC',unit:'kg',preferences:{},load:(_,task) => task()}
+}
+
+const plan = { id:'p1',name:'Upper body',minutes:35,items:[{exerciseId:'press',setTarget:3}] }
+const workout = { id:'log',planId:plan.id,planSnapshot:plan,startedAt:'2026-01-06T11:00:00Z',completedAt:'2026-01-06T11:30:00Z',
+  occurrences:[{id:'o',exerciseId:'press',target:plan.items[0]}],
+  sets:[10,10,8].map((reps,i) => ({id:String(i),occurrenceId:'o',setNumber:i+1,reps,weightKg:20,status:'confirmed',revision:1})) }
+
+test('Today resolves the six states and only offers a quiet workout link on rest days',() => {
+  const input = {today:'2026-01-06',zone:'UTC',plans:[plan],recent:[],days:[{date:'2026-01-06',status:'planned',planId:plan.id}]}
+  const active = {...workout,completedAt:null,sets:workout.sets.slice(0,1)}
+  const cases = [
+    [{},'training',/Upper body.*See workout/s],
+    [{days:[{date:'2026-01-07',status:'planned',planName:'Core'}]},'rest',/Rest day\. Next: Core, Wednesday.*Choose a workout/s],
+    [{session:active,recent:[workout]},'active',/Set 2 of 3, Press.*Continue/s],
+    [{recent:[workout]},'finished',/3 sets.*28 reps.*See this workout/s],
+    [{plans:[]},'new',/Your first plan takes about 3 minutes.*\/app\/welcome\/.*Build my plan/s],
+    [{recent:[{...workout,completedAt:'2025-12-09T12:00:00Z'}]},'returning',/Good to see you\. Pick up where you left off, or start lighter\..*See workout/s]
+  ]
+  for (const [patch,kind,pattern] of cases) {
+    const state = todayState({...input,...patch})
+    assert.equal(state.kind,kind)
+    const output = todayPanel(state,new Map([['press','Press']]))
+    assert.match(output,pattern)
+    assert.doesNotMatch(output,/Start workout/)
+    if (kind === 'rest') assert.doesNotMatch(output,/tr-primary/)
+  }
+})
+
+test('Today cycles plan facts and See workout previews before the explicit start',async t => {
+  const root = element(), calls = []
+  const ctx = {...context(t),plans:[plan],exercises:[],config:{home:{blocks:[]}},get:async path => {
+    if (path.startsWith('/v1/schedule?')) return {days:[{status:'planned',planId:plan.id,date:new Date().toISOString().slice(0,10)}]}
+    if (path.startsWith('/v1/history?')) return {items:[]}
+    assert.equal(path,'/v1/workout-sessions/active')
+    return {session:null}
+  }}
+  await home(root,ctx,(...args) => calls.push(args))
+  const hero = root.querySelector('[data-today]')
+  assert.match(hero.innerHTML,/report-title.*today-week/s)
+  const fact = hero.querySelector('[data-fact]')
+  assert.equal(fact.textContent,'35 min')
+  fact.onclick()
+  assert.equal(fact.textContent,'3 sets')
+  hero.querySelector('[data-ready]').onclick()
+  assert.deepEqual(calls,[])
+  assert.match(root.innerHTML,/Workout ready.*Start workout/s)
+  root.querySelector('button').onclick()
+  assert.deepEqual(calls,[[plan,false]])
+})
+
+test('Progress and custom screens preserve visible block order and sizes across saved layouts',async t => {
+  assert.equal(typeof mountHistoryView,'function')
+  assert.equal(typeof mountScreenView,'function')
+  const blocks = ['chart','compact','cards'].map((viewMode,i) => ({id:'m'+i,type:'report',settings:{
+    viewMode,range:'weekly',reportTypes:['workouts_completed']}}))
+  blocks.splice(1,0,{type:'recent_workouts',hidden:true},{id:'checks',type:'form_checks'})
+  const ctx = {...context(t),get:async path => {
+    assert.equal(path,'/v1/movement-assessments')
+    return {items:[{exerciseLabel:'<squat>',summary:{repCount:7},critique:{strengths:['<stable>'],issues:[{title:'Tempo',cue:'Slow down'}]},createdAt:'2026-01-06T01:00:00Z'}]}
+  }}
+  const progress = element(), custom = element()
+  await reports(progress,{...ctx,config:{reports:{blocks}}})
+  assert.match(progress.innerHTML,/href="\/app\/history\/"/)
+  assert.doesNotMatch(progress.innerHTML,/data-ring|data-calendar|data-history/)
+  await screenView(custom,{...ctx,uiConfig:{screens:[{id:'s_1',title:'<Weekly>',blocks}]},screenId:'s_1'})
+  assert.match(custom.innerHTML,/&lt;Weekly&gt;/)
+  for (const target of [progress.querySelector('[data-reports]'),custom.querySelector('div')]) {
+    const slots = target.children[0].children
+    assert.deepEqual(slots.map(x => x.dataset.blockId),['m0','checks','m1','m2'])
+    assert.deepEqual(slots.map(x => x.dataset.size),['chart','cards','compact','cards'])
+    assert.match(slots[1].innerHTML,/&lt;squat&gt;.*Jan 6, 2026.*7 reps.*&lt;stable&gt;.*Tempo.*Slow down/)
+  }
+  await reports(progress,{...ctx,config:{reports:{blocks:[]}}})
+  assert.equal(progress.querySelector('[data-reports]').children[0].children.length,0)
+  await screenView(custom,{...ctx,config:{screens:[]},screenId:'s_missing'})
+  assert.match(custom.innerHTML,/Screen not found/)
+  assert.match(custom.querySelector('div').innerHTML,/href="\/studio\/"/)
+})
+
+test('empty and native-only form checks stay visible and distinct',async t => {
+  const ctx = context(t)
+  for (const status of [200,501]) {
+    const target = element()
+    await renderBlocks(target,[{type:'form_checks'}],{...ctx,get:async () => {
+      if (status === 501) throw Object.assign(new Error(),{status})
+      return {items:[]}
+    }})
+    assert.match(target.children[0].children[0].innerHTML,status === 501 ? /unavailable/ : /No form checks yet/)
+  }
+})
+
+test('History intersects month, exercise and plan and shows human dates, revisions and every set',() => {
+  const filters = {month:'2026-01',exercise:'press',plan:'p1'}
+  assert.ok(matches(workout,filters,'UTC'))
+  for (const field of Object.keys(filters)) assert.equal(matches(workout,{...filters,[field]:'other'},'UTC'),false)
+  const list = historyList([workout,{...workout,id:'log2'}],'UTC','log')
+  assert.equal(list.match(/January 2026/g).length,1)
+  assert.match(list,/Tue, Jan 6.*Upper body.*30 min.*10 · 10 · 8/s)
+  assert.doesNotMatch(list,/2026-01-06/)
+  const sets = workout.sets.map((set,i) => ({...set,status:['draft','confirmed','voided'][i],revision:2,updatedAt:workout.completedAt}))
+  const html = detailMarkup({...workout,sets},{unit:'kg',zone:'UTC'})
+  assert.match(html,/Draft.*Edited.*Revision 2.*Confirmed.*Removed/s)
+  assert.equal(html.match(/data-edit=/g).length,2)
+  assert.doesNotMatch(html,/2026-01-06/)
+})
+
+test('chart windows, gaps, contrast, totals for sparse data and accessible table',() => {
+  for (const preset of Object.keys(themePresets)) {
+    const theme = resolveUiTheme({preset})
+    assert.ok(contrast(theme.chart,theme.surface) >= 3)
+    assert.ok(contrast(theme.chartSelected,theme.surface) >= 3)
+    assert.ok(contrast(theme.ink,theme.surface) >= 4.5)
+  }
+  const css = readFileSync(new URL('../../live/browser/styles/app-look.css',import.meta.url),'utf8')
+  const surface = resolveUiTheme().surface
+  for (const experience of ['muted','clinical']) {
+    const rule = css.split('[data-experience="'+experience+'"] {')[1].split('}')[0]
+    const token = name => rule.split('--form-'+name+': ')[1].split(';')[0]
+    assert.ok(contrast(token('chart'),surface) >= 3)
+    assert.ok(contrast(token('chart-selected'),surface) >= 3)
+    assert.ok(contrast(token('ink'),surface) >= 4.5)
+  }
+  assert.match(trendsPath('UTC','year'),/bucket=month&count=12/)
+  assert.match(trendsPath('UTC','all'),/bucket=year/)
+  const items = Array.from({length:12},(_,i) => ({start:`2026-${String(i+1).padStart(2,'0')}-01`,
+    completedSessions:i === 9 ? 0 : 1,confirmedSets:i === 9 ? 0 : 4}))
+  const draw = (width,finishedWeeks) => metric({series:{items},finishedWeeks},'confirmed_sets',
+    {range:'year',viewMode:'chart'},{unit:'kg'},width)
+  for (const [width,count] of [[320,4],[720,12]]) {
+    const html = draw(width,10)
+    assert.equal(html.match(/data-point tabindex/g).length,count)
+    assert.equal(html.match(/<tr>/g).length,12)
+    assert.match(html,/No activity/)
+    assert.match(html,/class="pill">Show table/)
+    assert.doesNotMatch(html,/#[a-f0-9]{6}/i)
+  }
+  for (const weeks of [0,1]) {
+    assert.match(draw(320,weeks),/>44<\/strong>/)
+    assert.doesNotMatch(draw(320,weeks),/<svg/)
+  }
+  assert.match(buildSvgBarChart([]),/No data yet/)
+})
+
+test('hover, tap and keyboard update the shared callout and keyboard target',() => {
+  const events = {},output = {}
+  const figure = {querySelectorAll:() => points,querySelector:() => output}
+  const points = ['A','B','C'].map(label => ({dataset:{},getAttribute:() => label,focus() { this.focused = true },
+    closest(selector) { return selector === 'figure' ? figure : this }}))
+  chartInteractions({addEventListener(name,fn) { events[name] = fn }},new AbortController().signal)
+  events.pointerover({target:points[2]})
+  assert.equal(output.textContent,'C')
+  events.click({target:points[0]})
+  assert.equal(output.textContent,'A')
+  events.keydown({type:'keydown',target:points[0],key:'ArrowRight',preventDefault() {}})
+  assert.equal(output.textContent,'B')
+  assert.equal(points[1].tabIndex,0)
+  assert.ok(points[1].focused)
+})
+
+test('History indexes older pages, reveals eight rows and restores the list after clearing filters',async t => {
+  const root = element(),ctx = context(t)
+  const entries = Array.from({length:21},(_,i) => ({...workout,id:'log'+i,planId:i === 20 ? 'older' : 'recent'}))
+  const requests = []
+  const previous = globalThis.FormData
+  globalThis.FormData = class extends Map {
+    constructor(form) { super([['plan',form.plan]]) }
+  }
+  t.after(() => { globalThis.FormData = previous })
+  await historyView(root,{...ctx,exercises:[],get:async path => {
+    requests.push(path)
+    return requests.length === 1 ? {items:entries.slice(0,20),nextBefore:'older+'} : {items:entries.slice(20)}
+  }})
+  assert.deepEqual(requests,['/v1/history?limit=20','/v1/history?limit=20&before=older%2B'])
+  const list = root.querySelector('.history-list')
+  const count = () => list.innerHTML.match(/data-session=/g).length
+  assert.equal(count(),8)
+  root.querySelector('[data-more]').onclick()
+  assert.equal(count(),16)
+  const form = root.querySelector('form')
+  form.plan = 'older'
+  form.onchange()
+  assert.equal(count(),1)
+  assert.match(list.innerHTML,/data-session="log20"/)
+  assert.equal(root.querySelector('[role=status]').textContent,'1 workout')
+  assert.equal(root.querySelector('[data-more]').hidden,true)
+  form.onreset()
+  assert.equal(count(),8)
+  assert.equal(root.querySelector('[role=status]').textContent,'21 workouts')
+})
