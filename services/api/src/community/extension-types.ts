@@ -33,7 +33,8 @@ export type GroupProfileShare = Readonly<{ revision: number; flags: Readonly<{ a
  sexDescription: string | null; region: EnrollmentPreferences['region']; avatar: 'leaf' | 'sun' | 'mountain' | null }>;
 export type GroupPostView = Readonly<{ id: string; revision: number; kind: 'check_in' | 'win'; state: 'pending' | 'published' | 'hidden' | 'rejected';
  createdAt: string; expiresAt: string; text?: string; template?: 'checking_in' | 'at_my_pace'; memberId?: string; alias?: string }>;
-export type MotionView = Readonly<{ id: string; kind: 'growth' | 'friend' | 'removal'; places: number | null; subjectMemberId: string | null; revision: number; state: string;
+export type MotionView = Readonly<{ id: string; kind: 'growth' | 'friend' | 'removal'; places: number | null; subjectMemberId: string | null;
+ subjectAlias?: string; removalReason?: 'Group membership review'; revision: number; state: string;
  expiresAt: string; electorateSize: number; requiredYes: number; ownBallot: 'yes' | 'no' | 'abstain' | null; ballotRevision: number }>;
 export type FriendReservationView = Readonly<{ id: string; motionId: string; state: 'available' | 'cancelled' | 'consumed';
  expiresAt: string; invitationId: string | null }>;

@@ -47,7 +47,12 @@ export function createCommunityRoutes(deps: CommunityRouteDependencies): Hono<Co
   routes.get('/me/removed-memberships', c => { if (new URL(c.req.url).searchParams.size) throw new DomainError(422, 'community_invalid_input'); return c.json(request(c).service.listRemovedMemberships(request(c).actor)); });
   routes.get('/groups', c => c.json(request(c).service.listGroups(request(c).actor)));
   routes.post('/groups', async c => { const actor = request(c).actor; const input = await body(c); return c.json(request(c).service.createGroup(actor, input, key(c)), 201); });
-  routes.get('/groups/:groupId', c => c.json(request(c).service.readGroup(request(c).actor, c.req.param('groupId'))));
+  routes.get('/groups/:groupId', c => {
+    const group = request(c).service.readGroup(request(c).actor, c.req.param('groupId'));
+    // Existing clients reject unknown fields on member rows.
+    return c.json(c.req.query('presentation') === '1' ? group :
+      { ...group, members: group.members.map(({ sharingLabel: _, ...member }) => member) });
+  });
   routes.patch('/groups/:groupId', async c => { const actor = request(c).actor; return c.json(request(c).service.renameGroup(actor, c.req.param('groupId'), await body(c), key(c))); });
   routes.get('/groups/:groupId/invitations', c => c.json(request(c).service.listInvitations(request(c).actor, c.req.param('groupId'))));
   routes.post('/groups/:groupId/invitations', async c => { const actor = request(c).actor; return c.json(request(c).service.issueInvitation(actor, c.req.param('groupId'), await body(c), key(c)), 201); });

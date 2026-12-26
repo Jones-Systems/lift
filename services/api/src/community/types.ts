@@ -30,7 +30,9 @@ export type ActivityCommunityReader = {
     { status: 'available'; days: readonly ActivityCommunityDay[] } | { status: 'unavailable' };
 };
 export type CommunityParentHooks = Readonly<{
-  assertPairVisible: (actor: AccountContext, groupId: string, subjectAccountId: string) => void;
+  /** Returns the latest unblock in either direction, or throws if the pair cannot share. */
+  assertPairVisible: (actor: AccountContext, groupId: string, subjectAccountId: string) => string | null;
+  hasSharedProfileOrPost: (actor: AccountContext, groupId: string, memberId: string) => boolean;
   guardLegacy: (actor: AccountContext, groupId: string,
     action: 'issue_invitation' | 'join' | 'remove' | 'role' | 'reinvite' | 'rename' | 'read', targetAccountId?: string) => void;
   authorizeGroupText: (actor: AccountContext, purpose: 'alias' | 'profile', text: string) => void;
@@ -56,7 +58,7 @@ export type CommunityDependencies = {
   aroundRead?: <T>(read: () => T) => T;
 };
 export type GroupView = { id: string; name: string; revision: number; role: 'owner' | 'admin' | 'member'; memberId: string };
-export type MemberView = { memberId: string; alias: string; role: 'owner' | 'admin' | 'member'; revision: number };
+export type MemberView = { memberId: string; alias: string; role: 'owner' | 'admin' | 'member'; revision: number; sharingLabel?: 'Nothing shared with you' };
 export type InvitationView = {
   id: string; groupId: string; revision: number; createdAt: string; expiresAt: string;
   state: 'pending' | 'redeemed' | 'revoked' | 'expired'; tokenAvailable: false;

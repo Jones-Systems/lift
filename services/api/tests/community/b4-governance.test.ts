@@ -3,6 +3,7 @@ import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { DAY_MS, requiredYes, reserveCapacity } from '../../src/community/governance.js';
 import { createCommunityExtension } from '../../src/community/extension-service.js';
+import { createCommunityExtensionRoutes } from '../../src/community/extension-routes.js';
 import { actor } from './fixture.js';
 import { b4Fixture } from './b4-fixture.js';
 test('fixed electorate, expiry-only finalization and minimum three yes', () => { const f = b4Fixture(); try {
@@ -76,19 +77,73 @@ test('removal linkage does not follow a subject through leave and rejoin or disc
  assert.throws(() => f.extension.listMotions(f.a, f.group.id), { code: 'community_not_found' });
 });
 
-test('blocked removal subjects retain list concealment alongside growth motions and membership access', t => {
+test('blocking preserves open motions, frozen electors and ballots and allows a protected vote through review', t => {
  const f = removalLinkFixture(); t.after(() => f.db.close());
- const growth = f.extension.createMotion(f.b, f.group.id, { kind: 'growth', places: 2, expectedRevision: 1 }, 'growth');
- f.extension.blockMember(f.c, f.group.id, f.memberId, {}, 'block');
- const visible = f.extension.listMotions(f.c, f.group.id);
- assert.deepEqual(visible.map(value => value.id), [growth.id]);
- assert.equal(visible[0]!.places, 2);
- const value = f.extension.finalizeMotionCommand(f.c, f.group.id, f.motion.id, {}, 'finalize');
- assert.equal(value.state, 'cancelled'); assert.equal(value.subjectMemberId, null);
- assert.equal(f.extension.finalizeMotionCommand(f.c, f.group.id, f.motion.id, {}, 'finalize').subjectMemberId, null);
- assert.equal(f.extension.listMotions(f.a, f.group.id).find(item => item.id === f.motion.id)!.subjectMemberId, f.memberId);
- f.community.leave(f.c, f.group.id, {}, 'leave');
- assert.throws(() => f.extension.listMotions(f.c, f.group.id), { code: 'community_not_found' });
+ const { extension, group, motion } = f;
+ const growth = extension.createMotion(f.b, group.id, { kind: 'growth', places: 2, expectedRevision: 1 }, 'growth');
+ const vote = (person: typeof f.a, choice = 'yes', expectedRevision = 0) =>
+  extension.setBallot(person, group.id, motion.id, { choice, expectedRevision }, randomUUID());
+ vote(f.a); vote(f.c, 'no');
+ const snapshot = () => ['community_motions', 'community_motion_electorate', 'community_ballots'].map(table =>
+  f.db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all());
+ const before = snapshot();
+ extension.blockMember(f.c, group.id, f.memberId, {}, 'block');
+ extension.blockMember(f.b, group.id, group.memberId, {}, 'block-sponsor');
+ assert.deepEqual(snapshot(), before);
+ const visible = extension.listMotions(f.c, group.id);
+ assert.equal(visible.find(value => value.id === growth.id)?.places, 2);
+ assert.equal(visible.find(value => value.id === motion.id)?.ownBallot, 'no');
+ assert.equal(extension.listMotions(f.a, group.id).find(value => value.id === motion.id)?.ownBallot, 'yes');
+ assert.equal(extension.listMotions(f.outsider, group.id).find(value => value.id === motion.id)?.subjectMemberId, f.memberId);
+ assert.equal(motion.electorateSize, 5); assert.equal(motion.requiredYes, 4);
+ assert.equal(Date.parse(motion.expiresAt) - Date.parse(f.clock.value), 3 * DAY_MS);
+ assert.throws(() => vote(f.b), { code: 'community_not_found' });
+ assert.equal(vote(f.c, 'yes', 1).ownBallot, 'yes'); vote(f.outsider); vote(f.people[4]!);
+ assert.throws(() => extension.finalizeMotion(f.c, group.id, motion.id), { code: 'community_motion_not_due' });
+ f.clock.value = motion.expiresAt;
+ assert.throws(() => vote(f.c, 'no', 2), { code: 'community_motion_expired' });
+ const value = extension.finalizeMotionCommand(f.c, group.id, motion.id, {}, 'finalize');
+ assert.equal(value.state, 'review_pending'); assert.equal(value.subjectMemberId, null);
+ assert.deepEqual(extension.finalizeMotionCommand(f.c, group.id, motion.id, {}, 'finalize'), value);
+ assert.equal(f.community.listGroups(f.b).length, 1);
+ extension.reviewRemoval(motion.id, value.revision, { rule: 'Synthetic rule', reason: 'Private review detail',
+  restrictionExpiresAt: '2026-10-14T12:00:00.000Z', reviewBinding: 'review' });
+ assert.equal(f.community.listGroups(f.b).length, 0);
+ const reviewed = extension.listMotions(f.c, group.id).find(row => row.id === motion.id)!;
+ assert.equal(reviewed.state, 'passed'); assert.equal(reviewed.subjectAlias, undefined);
+ assert.ok(!JSON.stringify(reviewed).includes('Private review detail'));
+ f.community.leave(f.c, group.id, {}, 'leave');
+ assert.throws(() => extension.listMotions(f.c, group.id), { code: 'community_not_found' });
+});
+
+test('a blocked sponsor can propose removal, with only an alias and fixed reason for the subject', async t => {
+ const f = b4Fixture(); t.after(() => f.db.close());
+ const memberId = f.community.listGroups(f.b)[0]!.memberId;
+ f.extension.blockMember(f.b, f.group.id, f.group.memberId, {}, 'block');
+ f.clock.value = '2026-10-10T12:00:00.000Z';
+ const input = { kind: 'removal', memberId, expectedRevision: 1 };
+ assert.throws(() => f.extension.createMotion(f.a, f.group.id, { ...input, reason: 'Unscreened text' }, 'invalid'), { code: 'community_invalid_input' });
+ assert.throws(() => f.community.removeMember(f.a, f.group.id, memberId, { expectedRevision: 1 }, 'direct'), { code: 'community_governed_action_required' });
+ const motion = f.extension.createMotion(f.a, f.group.id, input, 'propose');
+ assert.deepEqual(motion, { id: motion.id, kind: 'removal', places: null, subjectMemberId: null,
+  subjectAlias: 'Synthetic member', removalReason: 'Group membership review', state: 'open', revision: 1,
+  expiresAt: '2026-10-13T12:00:00.000Z', electorateSize: 5, requiredYes: 4, ownBallot: null, ballotRevision: 0 });
+ assert.deepEqual(f.extension.createMotion(f.a, f.group.id, input, 'propose'), motion);
+ assert.deepEqual(f.extension.listMotions(f.a, f.group.id), [motion]);
+ assert.deepEqual(f.extension.setBallot(f.a, f.group.id, motion.id, { choice: 'yes', expectedRevision: 0 }, 'vote'),
+  { ...motion, ownBallot: 'yes', ballotRevision: 1 });
+ assert.equal(f.community.readGroup(f.a, f.group.id).members.some(m => m.memberId === memberId), false);
+ assert.equal(f.extension.rosterProfiles(f.a, f.group.id).some(m => m.memberId === memberId), false);
+ const routes = createCommunityExtensionRoutes({ context: () => f.a, serviceFor: () => f.extension });
+ const path = `/groups/${f.group.id}/motions`;
+ const legacy = await (await routes.request(path)).json() as Record<string, unknown>[];
+ assert.deepEqual(Object.keys(legacy[0]!).sort(), ['id', 'kind', 'places', 'subjectMemberId', 'revision', 'state', 'expiresAt', 'electorateSize', 'requiredYes', 'ownBallot', 'ballotRevision'].sort());
+ assert.equal(legacy[0]!.subjectMemberId, null);
+ assert.deepEqual(await (await routes.request(path + '?presentation=1')).json(), f.extension.listMotions(f.a, f.group.id));
+ f.db.prepare('UPDATE community_motion_electorate SET active=0 WHERE account_id=?').run(f.a.accountId);
+ assert.deepEqual(f.extension.listMotions(f.a, f.group.id), []);
+ assert.throws(() => f.extension.setBallot(f.a, f.group.id, motion.id, { choice: 'yes', expectedRevision: 0 }, 'vote'), { code: 'community_not_found' });
+ assert.throws(() => f.extension.finalizeMotion(f.a, f.group.id, motion.id), { code: 'community_not_found' });
 });
 
 test('removal linkage rechecks eligibility and generations on replay without changing stored motion history', t => {

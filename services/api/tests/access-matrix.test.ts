@@ -554,7 +554,7 @@ test('nobody else reaches one account through any route, not even in the same gr
   db.prepare("INSERT INTO community_motions VALUES(?,?,1,?,1,'friend',NULL,NULL,1,1,3,3,'passed',?,?,NULL)").run(passed, w.matchedId, crowd.owner.accountId, at(-10), at(1));
   db.prepare("INSERT INTO community_seat_reservations VALUES(?,?,?,1,?,1,1,0,'available',?,NULL,NULL)").run(w.reservationId, passed, w.matchedId, crowd.owner.accountId, at(1));
   db.prepare("INSERT INTO community_safety_notices VALUES(?,?,?,?,'rule',1,'active',?,?,?,'synthetic-binding')").run(w.noticeId, crowd.owner.accountId, w.groupId, own, w.now, at(1), at(1));
-  db.prepare('INSERT INTO community_blocks VALUES(?,?,?,1,1,?)').run(w.blockId, crowd.owner.accountId, crowd.ended.accountId, w.now);
+  db.prepare('INSERT INTO community_blocks(id,owner_account_id,subject_account_id,revision,active,created_at) VALUES(?,?,?,1,1,?)').run(w.blockId, crowd.owner.accountId, crowd.ended.accountId, w.now);
 
   await owner(rows.filter(row => !row.last && !community.includes(row)));
   assert.deepEqual(await shown(f, rows, crowd.stranger), empty, 'the owner changes nothing for a stranger');
