@@ -10,24 +10,14 @@ import { haptic } from '../../../shared/motion';
 import { GradientFill, OverFill, T, useFlowEnv } from '../../kit';
 import type { PlanDay } from '../model';
 import { t, voice } from '../tokens';
+import { Turn } from '../turn';
 import { today } from './today.tokens';
 
 export const decor = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
 
-/** A paper seal: a circle cut with small round bumps. */
-export function sealPath(size: number, bumps: number): string {
-  const centre = size / 2;
-  const reach = centre * 0.93;
-  const at = (index: number) => {
-    const angle = (index / bumps) * Math.PI * 2 - Math.PI / 2;
-    return `${(centre + Math.cos(angle) * reach).toFixed(2)} ${(centre + Math.sin(angle) * reach).toFixed(2)}`;
-  };
-  const r = (reach * Math.sin(Math.PI / bumps) * 1.12).toFixed(2);
-  return `M${at(0)}${Array.from({ length: bumps }, (_unused, index) => ` A${r} ${r} 0 0 1 ${at(index + 1)}`).join('')} Z`;
-}
-
-export function Seal({ size, color, bumps = today.week.bumps }: { size: number; color: string; bumps?: number }) {
-  return <View style={StyleSheet.absoluteFill} {...decor}><Svg width={size} height={size}><Path d={sealPath(size, bumps)} fill={color} /></Svg></View>;
+/** A plain round behind a mark. */
+export function Seal({ size, color }: { size: number; color: string }) {
+  return <View style={[StyleSheet.absoluteFill, { width: size, height: size, borderRadius: size / 2, backgroundColor: color }]} {...decor} />;
 }
 
 /** The state of a day in a word, for labels. */
@@ -93,8 +83,13 @@ export function SeatAction({ label, full = label, hint, icon, quiet, onPress, te
       {({ pressed }) => (
         <>
           {quiet ? null : <GradientFill stops={pressed ? today.seat.press : today.seat.fill} radius={today.seat.radius} />}
-          {icon && !(large && compact) ? <OverFill><Icon name={icon} size={today.seat.glyph} color={quiet ? t.color.action : today.week.doneInk} /></OverFill> : null}
-          <View style={s.seatLabel}><CappedText role="button" max={today.seat.textMax} tone={quiet ? 'action' : 'onAction'} center>{label}</CappedText></View>
+          {/* The button never leaves: only what it says turns over. */}
+          <Turn face={label} style={s.seatLabel}>
+            <View style={s.seatRow}>
+              {icon && !(large && compact) ? <OverFill><Icon name={icon} size={today.seat.glyph} color={quiet ? t.color.action : today.week.doneInk} /></OverFill> : null}
+              <View style={s.seatLabel}><CappedText role="button" max={today.seat.textMax} tone={quiet ? 'action' : 'onAction'} center>{label}</CappedText></View>
+            </View>
+          </Turn>
         </>
       )}
     </Pressable>
@@ -125,5 +120,6 @@ const s = StyleSheet.create({
   },
   seatQuiet: { backgroundColor: voice.color.surface, boxShadow: voice.shadow.raised },
   seatQuietPressed: { backgroundColor: t.color.selection },
+  seatRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: today.seat.gap },
   seatLabel: { flexShrink: 1 },
 });

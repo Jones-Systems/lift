@@ -53,7 +53,7 @@ export function OpenDay({ app, day, done, minutes, width, onLayout, update }: {
           return (
             <PressFeedback key={item.id} haptic="selection" accessibilityRole="tab" accessibilityLabel={`${move.name}, ${index + 1} of ${list.length}`} accessibilityState={{ selected: on }}
               testID={`plan-exercise-${index}`} onPress={() => showExercise(index)} style={[s.tab, { width: tab, height: tab }]}>
-              {on ? <Seal size={tab} color={o.tabOn} bumps={12} /> : <View style={s.tabDisc} />}
+              {on ? <Seal size={tab} color={o.tabOn} /> : <View style={s.tabDisc} />}
               <Turn face={item.move}><Posed movement={move.movement} size={o.tabFigure} /></Turn>
             </PressFeedback>
           );

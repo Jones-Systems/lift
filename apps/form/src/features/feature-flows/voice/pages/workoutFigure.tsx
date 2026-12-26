@@ -7,10 +7,12 @@ import { PaperFigure, type FigureMovement } from '../../../shared/illustration';
 import { MotionProvider } from '../../../shared/motionProvider';
 import { workout as w } from './workout.tokens';
 
+export const heldAt = (movement: FigureMovement): number => (movement === 'push' ? w.held.push : movement === 'hinge' ? w.held.hinge : w.held.squat);
+
 type HeldProps = { movement: FigureMovement; size: number; style?: ViewStyle; label?: string };
 
 function Held({ movement, size, style, label }: HeldProps) {
-  const at = useSharedValue<number>(movement === 'push' ? w.held.push : movement === 'hinge' ? w.held.hinge : w.held.squat);
+  const at = useSharedValue(heldAt(movement));
   return (
     <MotionProvider reduceMotion={false}>
       <PaperFigure decorative={!label} label={label} movement={movement} state="demo" progress={at} size={size} style={style} />

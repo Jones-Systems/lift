@@ -1,5 +1,5 @@
-// The person's group, without names or ranks: five paper people behind a hill. The ones who have moved today
-// climb up into the light when the hill comes into view; the others are still just peeking over it.
+// The person's group, without names or ranks: five paper people on a rise. The ones who have moved today
+// step up when it comes into view; the others are quiet outlines a little lower.
 import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
@@ -30,7 +30,7 @@ function Person({ index, moved, seen, size, x, y }: { index: number; moved: bool
     const to = moved && (seen || reduce) ? 1 : 0;
     up.value = reduce ? to : withDelay(index * today.motion.rise, withSpring(to, today.motion.hop));
   }, [moved, seen, reduce, index, up]);
-  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * (size - g.peek) }, { rotate: `${(1 - up.value) * (index % 2 ? 9 : -9)}deg` }] }));
+  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * g.peek }] }));
   return (
     <Animated.View style={[s.person, { left: x, top: y }, rise]}>
       <Svg width={size} height={size} viewBox="0 0 60 60">
@@ -40,7 +40,6 @@ function Person({ index, moved, seen, size, x, y }: { index: number; moved: bool
             <Path d="M24 32 L36 32 L36 41 Q30 46 24 41 Z" fill={t.color.art.skin} />
             <Circle cx={30} cy={23} r={13} fill={t.color.art.skin} />
             <Path d={HAIR[index]} fill={g.hair[index]} />
-            <Path d="M25.5 26.5 Q30 31 34.5 26.5" stroke={t.color.ink} strokeWidth={t.stroke.icon} strokeLinecap="round" fill="none" />
           </>
         ) : (
           <>

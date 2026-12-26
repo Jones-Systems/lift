@@ -2,7 +2,7 @@
 // Tap it and talk, or type; the page itself changes in front of you, and Undo stays within reach. There is no
 // conversation screen, so the thing being changed is always in view. `placement="bar"` is the alternative: the
 // same coach standing in the middle of the tab bar.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,14 +12,15 @@ import { useReduceMotion } from '../../shared/motionProvider';
 import { GradientFill, useFlowEnv } from '../kit';
 import { AppBar } from './AppBar';
 import { CoachButton } from './CoachButton';
-import { actionsFor, Bubble, ChangeNote, Chip, Openers, takesOpeners, TalkField } from './CoachPanel';
+import { actionsFor, type Action, Bubble, ChangeNote, Chip, Openers, takesOpeners, TalkField } from './CoachPanel';
 import { StageContext, type PageProps, type StageApi } from './contract';
-import { PAUSE_OPENERS, sampleApp, type AppState, type PageId, type TargetId } from './model';
+import { PAUSE_LINE, PAUSE_OPENERS, sampleApp, type AppState, type PageId, type TargetId } from './model';
 import { PlanPage, PlanSeat } from './pages/PlanPage';
 import { useHistoryOpen } from './pages/progressModel';
 import { ProgressPage, ProgressSeat } from './pages/ProgressPage';
 import { TodayPage, TodaySeat } from './pages/TodayPage';
 import { WorkoutPage, WorkoutSeat } from './pages/WorkoutPage';
+import { hold } from './pages/workoutRest';
 import { Places } from './Places';
 import { Seeds, type Flight, type Spot } from './Seeds';
 import { voice } from './tokens';
@@ -45,7 +46,7 @@ export const VOICE_STATES = [
 export type VoiceState = (typeof VOICE_STATES)[number]['id'];
 export type Placement = 'corner' | 'bar';
 
-type Scene = Readonly<{ page: PageId; active: boolean; opening: Opening; placement?: Placement }>;
+type Scene = Readonly<{ page: PageId; active: boolean; opening: Opening; placement?: Placement; paused?: boolean }>;
 const atRest: Opening = { phase: 'rest' };
 const scene = (page: PageId, opening: Opening = atRest, active = page === 'workout', placement: Placement = 'corner'): Scene => ({ page, active, opening, placement });
 const SCENES: Readonly<Record<Exclude<VoiceState, 'places'>, Scene>> = {
@@ -58,7 +59,7 @@ const SCENES: Readonly<Record<Exclude<VoiceState, 'places'>, Scene>> = {
   today: scene('today'),
   plan: scene('plan'),
   progress: scene('progress'),
-  pause: scene('workout', { phase: 'ready', line: 'Taking a breather? What’s up?', openers: PAUSE_OPENERS }),
+  pause: { ...scene('workout', { phase: 'ready', line: PAUSE_LINE, openers: PAUSE_OPENERS }), paused: true },
   typed: scene('today', { phase: 'ready', draft: 'I only have 20 minutes' }),
   denied: scene('workout', { phase: 'ready', mic: 'off' }),
   offline: scene('workout', { phase: 'offline', intent: 'swap-sets' }),
@@ -94,7 +95,7 @@ export function VoiceCoach({ state }: { state: VoiceState }) {
 }
 
 /** The app with the coach on it. `still` draws it as a picture: no reports and no openings of its own. */
-export function CoachedApp({ scene: { page, active, opening, placement = 'corner' }, report }: { scene: Scene; report?: boolean }) {
+export function CoachedApp({ scene: { page, active, opening, placement = 'corner', paused }, report }: { scene: Scene; report?: boolean }) {
   const [app, setApp] = useState<AppState>(() => sampleApp(page, active));
   const { gutter, height, compact } = useFlowEnv();
   const insets = useSafeAreaInsets();
@@ -107,7 +108,7 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   useScreenReport(report ? PHASE_SCREEN[phase] ?? (history ? 'History' : PAGE_SCREEN[app.page]) : null);
 
   const update = useCallback((edit: (now: AppState) => AppState) => setApp(edit), []);
-  const go = useCallback((next: PageId) => { coach.close(); setApp((now) => ({ ...now, page: next })); }, [coach]);
+  const go = useCallback((next: PageId) => { coach.close('stay'); setApp((now) => ({ ...now, page: next })); }, [coach]);
   const props: PageProps = { app, update, go, askCoach: coach.open };
 
   /* Where things are, so the page can be brought into view and a seed can be thrown at it. */
@@ -124,6 +125,10 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [history]);
 
   const reply = coach.reply;
+  /* Pausing, or saying that something is wrong, stops the workout's clock until the person carries on. */
+  const running = app.page === 'workout' && app.workout.status === 'active';
+  const wait = paused || (!!reply?.calm && running);
+  useLayoutEffect(() => { if (wait) hold(); }, [wait]);
   const looking = useMemo<readonly TargetId[]>(() => (phase === 'thinking' && reply ? reply.looking : []), [phase, reply]);
   const working = phase === 'doing' && reply && coach.step >= 0 ? reply.steps[coach.step].target : null;
   // Once it is done, the last thing it changed stays in view above the bubble.
@@ -131,6 +136,7 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   const watched = working ?? looking[0] ?? landed;
 
   /** Scrolls the page so a target sits in the part the conversation, when open, leaves free. */
+  const home = useRef<number | null>(null);
   const reveal = useCallback((target: TargetId) => {
     const node = nodes.current.get(target);
     const frame = root.current;
@@ -139,9 +145,12 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
       const seat = voice.seat.height + voice.bar.height + insets.bottom + voice.bubble.gapToSeat;
       const free = fh - seat - (isOpen ? bubble.current : 0) - voice.frame.gap;
       const top = y - fy;
-      const fits = top >= insets.top + voice.frame.tight && top + h <= free;
-      if (fits || !(h > 0)) return;
-      scroller.current?.scrollTo({ y: Math.max(0, offset.current + top - Math.max(insets.top + voice.frame.gap, (free - h) / 2)), animated: !reduce });
+      // Moves only as far as it must, so the clock and the movement stay put whenever they can.
+      const head = insets.top + voice.frame.gap;
+      const by = top < head ? top - head : Math.min(Math.max(0, top + h - free), top - head);
+      if (!(h > 0) || Math.abs(by) < 1 || (top < head && offset.current + by < 0 && offset.current <= 0)) return;
+      if (isOpen && home.current === null) home.current = offset.current;
+      scroller.current?.scrollTo({ y: Math.max(0, offset.current + by), animated: !reduce });
     }));
   }, [insets.bottom, insets.top, isOpen, reduce]);
   useEffect(() => {
@@ -149,6 +158,14 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
     const id = setTimeout(() => reveal(watched), 60);
     return () => clearTimeout(id);
   }, [watched, bubbleHeight, reveal]);
+
+  /* When the coach closes, the page goes back to where the person had it, unless they have moved it since. */
+  useEffect(() => {
+    if (isOpen) return;
+    if (home.current !== null) scroller.current?.scrollTo({ y: home.current, animated: !reduce });
+    home.current = null;
+  }, [isOpen, reduce]);
+  useEffect(() => { home.current = null; }, [app.page]);
 
   /* Seeds: one per change, thrown from the coach to the target. A held "doing" screen keeps throwing, slowly. */
   const [flight, setFlight] = useState<Flight | null>(null);
@@ -180,15 +197,19 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   const changed = useMemo(() => (undoable?.reply.mark && !isOpen && undoable.page === app.page ? { mark: undoable.reply.mark, page: undoable.page } : null), [undoable, isOpen, app.page]);
   const stage = useMemo<StageApi>(() => ({ register, looking, working, changed, undo: coach.undo, reveal }), [register, looking, working, changed, coach.undo, reveal]);
 
+  // The finish page has its own way back, so the note stays off it.
+  const note = coach.noteHidden || (app.page === 'workout' && app.workout.status === 'finished') ? null : changed;
+
   const { Page, Seat } = PAGES[app.page];
   const actions = actionsFor(coach);
   const openers = isOpen && takesOpeners(coach);
   const seatBottom = voice.bar.height + insets.bottom;
-  const seatHeight = voice.seat.height + (bar ? voice.centre.rise : 0);
+  const [extra, setExtra] = useState(0);
+  const seatHeight = voice.seat.height + extra + (bar ? voice.centre.rise : 0);
 
   const button$ = (
     <View ref={button} collapsable={false}>
-      <CoachButton phase={phase} mic={coach.mic} beat={coach.phase === 'listening' ? coach.heard : 0} toss={tosses} sending={isOpen && !!coach.draft.trim()}
+      <CoachButton phase={phase} mic={coach.mic} beat={coach.phase === 'listening' ? coach.heard : 0} toss={tosses} nudge={coach.nudge} calm={!!reply?.calm} sending={isOpen && !!coach.draft.trim()}
         busy={phase === 'thinking' || phase === 'doing'} onPress={coach.tap} {...wordsFor(coach)} />
     </View>
   );
@@ -199,8 +220,8 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
         <View ref={root} collapsable={false} testID="voice" style={s.screen}>
           <LightBackdrop />
           <ScrollView key={app.page} ref={scroller} testID="voice-scroll" style={s.fill} keyboardShouldPersistTaps="handled" scrollEventThrottle={16}
-            onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.y; }}
-            contentContainerStyle={[s.content, { paddingHorizontal: gutter, paddingTop: voice.frame.top + insets.top, paddingBottom: isOpen ? bubbleHeight + voice.fade.rise : changed ? voice.note.minHeight + voice.frame.gap * 2 : voice.frame.gap }]}>
+            onTouchMove={() => { home.current = null; }} onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.y; }}
+            contentContainerStyle={[s.content, { paddingHorizontal: gutter, paddingTop: voice.frame.top + insets.top, paddingBottom: isOpen ? bubbleHeight + voice.fade.rise : note ? voice.note.minHeight + voice.frame.gap * 2 : voice.frame.gap }]}>
             <Page {...props} />
           </ScrollView>
 
@@ -210,15 +231,15 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
 
           <View testID="voice-dock" style={{ paddingBottom: insets.bottom }}>
             <View style={[s.seat, { height: seatHeight, paddingLeft: gutter }, bar ? { paddingRight: gutter, paddingBottom: voice.centre.rise } : null]}>
-              <View style={s.seatMain}>{isOpen ? <TalkField coach={coach} /> : <Seat {...props} />}</View>
+              <View style={s.seatMain}>{isOpen ? <TalkField coach={coach} onGrow={setExtra} /> : <Seat {...props} />}</View>
               {bar ? null : button$}
             </View>
             <View style={s.bar}>
               {!isOpen ? <AppBar page={app.page} onGo={go} gap={bar} /> : bar ? (
                 <View style={[s.sides, { paddingHorizontal: compact ? voice.frame.tight : gutter }]}>
-                  <View style={s.side}>{actions[0] ? <Chip action={actions[0]} grow /> : null}</View>
+                  <View style={s.side}>{actions[0] ? <Chip action={brief(actions[0])} grow /> : null}</View>
                   <View style={s.centre} />
-                  <View style={s.side}>{actions[1] ? <Chip action={actions[1]} grow /> : null}</View>
+                  <View style={s.side}>{actions[1] ? <Chip action={brief(actions[1])} grow /> : null}</View>
                 </View>
               ) : openers ? <Openers key={`${phase}:${coach.openers.join()}`} coach={coach} inset={gutter} /> : (
                 <View style={[s.actions, { paddingHorizontal: gutter }]}>{actions.map((action) => <Chip key={action.id} action={action} grow={actions.length > 1} />)}</View>
@@ -232,9 +253,9 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
               <Bubble coach={coach} short={short} tail={bar ? 'centre' : 'right'} extra={bar && openers ? <Openers coach={coach} inset={0} /> : undefined}
                 onLayout={(event) => { const next = event.nativeEvent.layout.height; bubble.current = next; setBubbleHeight(next); }} />
             </View>
-          ) : changed ? (
+          ) : note ? (
             <View pointerEvents="box-none" style={[s.bubble, { bottom: seatHeight + seatBottom + voice.frame.tight, left: gutter, right: gutter }]}>
-              <ChangeNote mark={changed.mark} onUndo={coach.undo} onClose={coach.forgetChange} />
+              <ChangeNote mark={note.mark} onUndo={coach.undo} onClose={coach.hideNote} />
             </View>
           ) : null}
 
@@ -244,6 +265,8 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
     </StageContext.Provider>
   );
 }
+
+const brief = (action: Action): Action => ({ ...action, label: action.short ?? action.label });
 
 /** What the button is called, and the short word under it: always what a tap does next. */
 function wordsFor(coach: Coach): { label: string; caption: string } {
@@ -274,8 +297,8 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   content: { flexGrow: 1 },
   fade: { position: 'absolute', left: 0, right: 0 },
-  seat: { flexDirection: 'row', alignItems: 'center', paddingRight: voice.seat.right, gap: voice.seat.gap },
-  seatMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' },
+  seat: { flexDirection: 'row', alignItems: 'flex-end', paddingRight: voice.seat.right, gap: voice.seat.gap },
+  seatMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', paddingBottom: (voice.seat.height - voice.seat.button) / 2 },
   bar: { height: voice.bar.height, justifyContent: 'center' },
   actions: { flexDirection: 'row', gap: voice.chip.gap },
   sides: { flexDirection: 'row', alignItems: 'center', gap: voice.chip.gap },

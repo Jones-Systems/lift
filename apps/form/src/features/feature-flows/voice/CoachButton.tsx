@@ -1,49 +1,51 @@
-// The coach itself: a small paper character that never leaves its spot. It is warm yellow, and turns green only
-// while the microphone is live. It blinks now and then at rest, leans in on every word it hears, sends seeds
-// round itself while it thinks, looks up at the page while it works and hops when it is finished. Under Reduce
-// Motion the colour and the face still change; nothing travels.
-import { useEffect, useLayoutEffect } from 'react';
+// The coach's button, which never leaves its spot: a round of warm paper carrying a small voice, five soft bars.
+// It is yellow, and turns green only while the microphone is live. The bars reach up on every word it hears, roll
+// while it thinks, climb while it works and settle into a tick when it has finished. Under Reduce Motion the
+// colour and the bars still change; nothing travels.
+import { useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
-  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue,
+  cancelAnimation, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { Icon } from '../../shared/icons';
 import { fadeTiming, motionEasing, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { T } from '../kit';
+import { useSaidStyle } from './CoachPanel';
 import { flow, t, voice } from './tokens';
 import type { Mic, Phase } from './useCoach';
 
 /** Two hand-cut rounds, slightly uneven on purpose, in a 100-unit box. */
 const CUT_FRONT = 'M49 3 C71 1 91 15 96 39 C100 63 86 91 60 96 C34 101 9 86 4 59 C0 33 22 5 49 3 Z';
 const CUT_BACK = 'M54 2 C78 4 98 24 97 50 C96 76 74 99 47 97 C21 95 1 73 3 47 C5 21 29 0 54 2 Z';
-const HAPPY_EYES = 'M2 9 C3 2 9 2 10 9 M22 9 C23 2 29 2 30 9';
-const SMILE = 'M3 2 C6 9 14 9 17 2';
-const GRIN = 'M2 1 C4 12 18 12 20 1 Z';
-const HUM = 'M5 5 C8 6 12 6 15 5';
-
-type Face = 'awake' | 'hearing' | 'musing' | 'working' | 'happy' | 'resting';
-const FACE: Record<Phase, Face> = {
-  rest: 'awake', ready: 'awake', listening: 'hearing', thinking: 'musing', doing: 'working', done: 'happy', answer: 'awake', undone: 'happy', offline: 'resting',
+type Mood = 'ready' | 'listening' | 'thinking' | 'working' | 'caring' | 'asleep';
+const MOOD: Record<Phase, Mood> = {
+  rest: 'ready', ready: 'ready', listening: 'listening', thinking: 'thinking', doing: 'working', done: 'ready', answer: 'ready', undone: 'ready', offline: 'asleep',
 };
-const LOOK: Record<Face, readonly [number, number]> = { awake: [0, 0], hearing: [-1, -1], musing: [2, -4], working: [-3, -5], happy: [0, 0], resting: [0, 1] };
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, pointerEvents: 'none' as const };
 
-export function CoachButton({ phase, mic, beat, toss, sending, label, caption, busy, onPress }: {
+export function CoachButton({ phase, mic, beat, toss, nudge, calm, sending, label, caption, busy, onPress }: {
   phase: Phase; mic: Mic;
   /** Goes up with every word heard. */
   beat: number;
   /** Goes up with every seed tossed. */
   toss: number;
-  /** There is typed text to send, so the face steps aside for the send arrow. */
+  /** Goes up when a tap finds the coach busy: it dips to say it noticed. */
+  nudge: number;
+  /** Someone is unwell or sore: a low, quiet voice and no tick. */
+  calm: boolean;
+  /** There is typed text to send, so the voice steps aside for the send arrow. */
   sending: boolean;
   label: string; caption: string; busy: boolean; onPress: () => void;
 }) {
   const reduce = useReduceMotion();
+  const captionSize = useSaidStyle('caption', voice.coach.label.cap);
   const live = phase === 'listening';
-  const face: Face = mic === 'off' && (phase === 'rest' || phase === 'ready') ? 'resting' : FACE[phase];
+  const mood: Mood = mic === 'off' && (phase === 'rest' || phase === 'ready') ? 'asleep' : calm && phase !== 'listening' ? 'caring' : MOOD[phase];
+  const word = useSharedValue(0);
+  const reachUp = useSharedValue(0);
   const green = useSharedValue(live ? 1 : 0);
   const size = useSharedValue(1);
   const hop = useSharedValue(0);
@@ -67,16 +69,21 @@ export function CoachButton({ phase, mic, beat, toss, sending, label, caption, b
   }, [live, reduce, size]);
   useEffect(() => {
     if (reduce || !beat) return;
-    squash.value = withSequence(withTiming(1, timingConfig(70, false)), withSpring(0, voice.motion.hop));
-  }, [beat, reduce, squash]);
+    squash.value = withSequence(withTiming(1, timingConfig(70, false)), withSpring(0, voice.motion.soft));
+    word.value = withSequence(withTiming(1, timingConfig(80, false)), withSpring(0, voice.motion.soft));
+  }, [beat, reduce, squash, word]);
   useEffect(() => {
     if (reduce || !toss) return;
-    squash.value = withSequence(withTiming(-1, timingConfig(80, false)), withSpring(0, voice.motion.hop));
-    hop.value = withSequence(withTiming(0.55, timingConfig(110, false)), withSpring(0, voice.motion.hop));
-  }, [toss, reduce, squash, hop]);
+    reachUp.value = withSequence(withTiming(1, timingConfig(110, false)), withSpring(0, voice.motion.soft));
+    hop.value = withSequence(withTiming(0.6, timingConfig(110, false)), withSpring(0, voice.motion.soft));
+  }, [toss, reduce, reachUp, hop]);
+  useEffect(() => {
+    if (reduce || !nudge) return;
+    squash.value = withSequence(withTiming(-1, timingConfig(90, false)), withSpring(0, voice.motion.hop));
+  }, [nudge, reduce, squash]);
   useEffect(() => {
     if (reduce || (phase !== 'done' && phase !== 'undone')) return;
-    hop.value = withSequence(withTiming(1, timingConfig(170, false)), withSpring(0, voice.motion.hop));
+    hop.value = withSequence(withTiming(1, timingConfig(170, false)), withSpring(0, voice.motion.soft));
   }, [phase, reduce, hop]);
   // The back cut turns slowly while the coach is busy, so its edge is alive; at rest it holds still.
   const moving = !reduce && (live || thinking);
@@ -114,7 +121,9 @@ export function CoachButton({ phase, mic, beat, toss, sending, label, caption, b
             <Animated.View testID={live ? 'voice-disc-glow' : undefined} style={[s.layer, lit]}><Cut path={CUT_FRONT} color={voice.color.live} /></Animated.View>
             {sending
               ? <View style={[s.layer, s.centre]}><Icon name="send" color={voice.color.coachInk} /></View>
-              : <FaceParts face={face} beat={squash} />}
+              : phase === 'done' && !calm
+                ? <Settled><Icon name="check" size={voice.coach.check} color={voice.color.coachInk} /></Settled>
+                : <Voice mood={mood} word={word} toss={reachUp} />}
           </Animated.View>
           {thinking ? (
             <Animated.View testID="voice-orbit" style={[s.layer, s.orbit, ring]} {...hidden}>
@@ -127,7 +136,7 @@ export function CoachButton({ phase, mic, beat, toss, sending, label, caption, b
           ) : null}
           {mic === 'off' && !sending ? <View style={s.badge} {...hidden}><Icon name="mic-off" size="inline" color={t.color.ink} /></View> : null}
           <View style={s.captionSpot} {...hidden}>
-            <T role="caption" fixed numberOfLines={1} testID="voice-disc-caption" style={[s.caption, live ? s.captionLive : null]}>{caption}</T>
+            <T role="caption" fixed numberOfLines={1} testID="voice-disc-caption" style={[captionSize, s.caption, live ? s.captionLive : null]}>{caption}</T>
           </View>
         </>
       )}
@@ -143,56 +152,70 @@ function Cut({ path, color, soft }: { path: string; color: string; soft?: boolea
   );
 }
 
-/** Two eyes and a mouth. Eyes look where the coach is looking and blink now and then; the mouth opens on each word. */
-function FaceParts({ face, beat }: { face: Face; beat: SharedValue<number> }) {
+/**
+ * The coach's voice, as five soft bars. At rest a ripple passes through them now and then; they reach up on every
+ * word heard, draw in to a rolling row of dots while the coach thinks, and climb while it works.
+ */
+function Voice({ mood, word, toss }: { mood: Mood; word: SharedValue<number>; toss: SharedValue<number> }) {
   const reduce = useReduceMotion();
-  const [lookX, lookY] = LOOK[face];
-  const x = useSharedValue(lookX);
-  const y = useSharedValue(lookY);
-  const lid = useSharedValue(1);
+  const roll = useSharedValue(0);
+  const ripple = useSharedValue(0);
   useEffect(() => {
-    const go = reduce ? timingConfig(0, true) : timingConfig(200, false);
-    x.value = withTiming(lookX, go);
-    y.value = withTiming(lookY, go);
-  }, [lookX, lookY, reduce, x, y]);
+    if (mood !== 'thinking' || reduce) { cancelAnimation(roll); roll.value = 0; return undefined; }
+    roll.value = withRepeat(withTiming(1, timingConfig(voice.motion.roll, false, motionEasing.linear)), -1, false);
+    return () => cancelAnimation(roll);
+  }, [mood, reduce, roll]);
   useEffect(() => {
-    if (reduce || face === 'happy' || face === 'resting') { lid.value = 1; return undefined; }
+    if (reduce || mood !== 'ready') { ripple.value = 0; return undefined; }
     let id: ReturnType<typeof setTimeout>;
     const next = (wait: number) => {
       id = setTimeout(() => {
-        lid.value = withSequence(withTiming(0.12, timingConfig(70, false)), withDelay(30, withTiming(1, timingConfig(120, false))));
-        next(voice.motion.blinkEvery * (0.7 + Math.random() * 0.8));
+        ripple.value = 0;
+        ripple.value = withTiming(1, timingConfig(voice.motion.ripple, false, motionEasing.linear));
+        next(voice.motion.rippleEvery * (0.8 + Math.random() * 0.5));
       }, wait);
     };
-    next(voice.motion.blinkEvery * 0.4);
+    next(voice.motion.rippleEvery * 0.4);
     return () => clearTimeout(id);
-  }, [face, reduce, lid]);
-  const eyes = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value }, { scaleY: lid.value }] }));
-  const mouth = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * 0.7 }, { translateY: y.value * 0.6 }, { scaleY: 1 + Math.max(0, beat.value) * 0.9 }] }));
-  const ink = face === 'hearing' ? voice.color.liveInk : voice.color.coachInk;
+  }, [mood, reduce, ripple]);
   return (
-    <>
-      <Animated.View style={[s.eyes, eyes]}>
-        {face === 'happy' ? (
-          <Svg width={voice.coach.eyeW * 2 + voice.coach.eyeGap + 4} height={voice.coach.eyeH} viewBox="0 0 32 11">
-            <Path d={HAPPY_EYES} stroke={ink} strokeWidth={3.4} strokeLinecap="round" fill="none" />
-          </Svg>
-        ) : (
-          <>
-            <View style={[s.eye, { backgroundColor: ink }, face === 'resting' ? s.eyeShut : null]} />
-            <View style={[s.eye, { backgroundColor: ink }, face === 'resting' ? s.eyeShut : null]} />
-          </>
-        )}
-      </Animated.View>
-      <Animated.View style={[s.mouth, mouth]}>
-        <Svg width={voice.coach.mouthW} height={voice.coach.mouthH} viewBox="0 0 21 12">
-          {face === 'happy' || face === 'hearing'
-            ? <Path d={GRIN} fill={ink} />
-            : <Path d={face === 'awake' || face === 'working' ? SMILE : HUM} stroke={ink} strokeWidth={3} strokeLinecap="round" fill="none" />}
-        </Svg>
-      </Animated.View>
-    </>
+    <View style={s.voice}>
+      {[0, 1, 2, 3, 4].map((index) => <Bar key={index} index={index} mood={mood} word={word} toss={toss} roll={roll} ripple={ripple} />)}
+    </View>
   );
+}
+
+function Bar({ index, mood, word, toss, roll, ripple }: { index: number; mood: Mood; word: SharedValue<number>; toss: SharedValue<number>; roll: SharedValue<number>; ripple: SharedValue<number> }) {
+  const reduce = useReduceMotion();
+  const b = voice.coach.bars;
+  const tall = useSharedValue<number>(b.shapes[mood][index]);
+  useEffect(() => { tall.value = reduce ? withTiming(b.shapes[mood][index], fadeTiming(true)) : withDelay(index * voice.motion.barStep, withSpring(b.shapes[mood][index], voice.motion.soft)); }, [mood, index, reduce, tall, b]);
+  // Two caps slide apart to make the bar longer, so its round ends never stretch.
+  const reach = useDerivedValue(() => {
+    const passing = Math.max(0, 1 - Math.abs(ripple.value * 7 - 1 - index) / 1.4);
+    return Math.min(b.most, tall.value + word.value * b.word[index] + toss.value * b.toss + (ripple.value > 0 && ripple.value < 1 ? passing * b.ripple : 0));
+  });
+  const lift = useDerivedValue(() => (roll.value > 0 ? -Math.max(0, Math.sin((roll.value - index * 0.12) * Math.PI * 2)) * b.roll : 0));
+  const top = useAnimatedStyle(() => ({ transform: [{ translateY: lift.value - (reach.value - b.width) / 2 }] }));
+  const bottom = useAnimatedStyle(() => ({ transform: [{ translateY: lift.value + (reach.value - b.width) / 2 }] }));
+  const middle = useAnimatedStyle(() => ({ transform: [{ translateY: lift.value }, { scaleY: Math.max(0, reach.value - b.width) }] }));
+  const ink = { backgroundColor: mood === 'listening' ? voice.color.liveInk : voice.color.coachInk };
+  return (
+    <View style={s.bar}>
+      <Animated.View style={[s.cap, ink, top]} />
+      <Animated.View style={[s.stem, ink, middle]} />
+      <Animated.View style={[s.cap, ink, bottom]} />
+    </View>
+  );
+}
+
+/** The finished tick, set down once. */
+function Settled({ children }: { children: ReactNode }) {
+  const reduce = useReduceMotion();
+  const size = useSharedValue(reduce ? 1 : 0.4);
+  useEffect(() => { size.value = reduce ? 1 : withSpring(1, voice.motion.hop); }, [reduce, size]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: size.value }] }));
+  return <Animated.View style={[s.layer, s.centre, s.settled, style]}>{children}</Animated.View>;
 }
 
 /** Rings of sound: each word heard sends one out from the coach. Under Reduce Motion one ring simply stays. */
@@ -223,13 +246,14 @@ const s = StyleSheet.create({
   centre: { alignItems: 'center', justifyContent: 'center' },
   lift: { borderRadius: voice.coach.size, boxShadow: voice.shadow.coach, margin: voice.frame.hair },
   liftLive: { boxShadow: voice.shadow.live },
-  eyes: { position: 'absolute', left: 0, right: 0, top: voice.coach.eyeTop, height: voice.coach.eyeH, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: voice.coach.eyeGap },
-  eye: { width: voice.coach.eyeW, height: voice.coach.eyeH, borderRadius: voice.coach.eyeW },
-  eyeShut: { height: voice.coach.eyeShut, width: voice.coach.eyeH },
-  mouth: { position: 'absolute', left: 0, right: 0, top: voice.coach.mouthTop, alignItems: 'center' },
+  settled: { bottom: voice.coach.bars.low },
+  voice: { position: 'absolute', left: 0, right: 0, top: 0, bottom: voice.coach.bars.low, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: voice.coach.bars.gap },
+  bar: { width: voice.coach.bars.width, height: voice.coach.bars.width },
+  cap: { ...StyleSheet.absoluteFill, borderRadius: voice.coach.bars.width },
+  stem: { position: 'absolute', left: 0, right: 0, top: (voice.coach.bars.width - voice.coach.bars.unit) / 2, height: voice.coach.bars.unit },
   orbit: { margin: -voice.coach.orbitOut },
   orbitArm: { ...StyleSheet.absoluteFill, alignItems: 'center' },
-  orbitSeed: { width: voice.coach.orbitSeed, height: voice.coach.orbitSeed, borderRadius: voice.coach.orbitSeed, backgroundColor: voice.color.cheek },
+  orbitSeed: { width: voice.coach.orbitSeed, height: voice.coach.orbitSeed, borderRadius: voice.coach.orbitSeed, backgroundColor: voice.color.seedAlt },
   orbitSeedAlt: { backgroundColor: voice.color.coach },
   ripples: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   ripple: { position: 'absolute', width: voice.coach.ring, height: voice.coach.ring, borderRadius: voice.coach.ring, backgroundColor: voice.color.liveSoft },

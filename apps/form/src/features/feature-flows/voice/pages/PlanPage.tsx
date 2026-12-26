@@ -218,7 +218,6 @@ function Trail({ week, slots, width, height }: { week: readonly PlanDay[]; slots
     <Animated.View pointerEvents="none" style={[s.trail, fade]} {...decor}>
       <Svg width={width} height={height}>
         <Path d={d} stroke={p.color} strokeWidth={p.width} strokeLinecap="round" fill="none" />
-        <Path d={d} stroke={p.dash} strokeWidth={p.dashWidth} strokeDasharray={p.dashes} strokeLinecap="round" fill="none" />
       </Svg>
     </Animated.View>
   );

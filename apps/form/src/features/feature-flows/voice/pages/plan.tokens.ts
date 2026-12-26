@@ -10,7 +10,7 @@ export const plan = {
   week: {
     stone: 86, stoneCompact: 74, gap: t.space.s8, gapCompact: t.space.s8, stagger: 5,
     done: 92, planned: 104, today: 138, walk: 126, listFree: 60, openGuess: 396,
-    path: { width: 20, color: t.color.atmosphere, dash: t.color.controlBorder, dashWidth: 2, dashes: '1 9', bend: 0.5 },
+    path: { width: 20, color: t.color.atmosphere, bend: 0.5 },
   },
   ticket: {
     radius: 30, stoneRadius: 60, padding: t.space.s16, paddingCompact: t.space.s12, gap: t.space.s2, rowGap: t.space.s4,
@@ -32,9 +32,9 @@ export const plan = {
     fill: light.color.surface, shadow: light.elevation.e3,
   },
 
-  next: { width: 158, minHeight: 96, gap: t.space.s12, radius: 26, padding: t.space.s14, tilt: 1.3, largeWidth: 250, fills: [light.color.surface, light.color.glowSun, light.color.surfaceTint], bleed: t.space.s8, shadow: light.elevation.e1 },
+  next: { width: 158, minHeight: 96, gap: t.space.s12, radius: 26, padding: t.space.s14, tilt: 0, largeWidth: 250, fills: [light.color.surface, light.color.glowSun, light.color.surfaceTint], bleed: t.space.s8, shadow: light.elevation.e1 },
 
-  hop: { width: 176, height: 68, radius: 24, figure: 60, padX: t.space.s12, time: 430, fade: 140, lift: 54, tilt: 13, turnAfter: 250 },
+  hop: { width: 176, height: 68, radius: 24, figure: 60, padX: t.space.s12, time: 430, fade: 140, lift: 40, tilt: 5, turnAfter: 250 },
 
   motion: { slot: voice.motion.turn, unfold: -58, foldBack: -40 },
 } as const;

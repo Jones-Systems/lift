@@ -283,6 +283,56 @@ describe('Voice coaching v3', () => {
     expect(screen.queryByTestId('voice-note')).toBeNull();
   });
 
+  const ask = async (words: string) => {
+    await fireEvent.changeText(screen.getByTestId('voice-input'), words);
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+  };
+
+  test('asking for something else part-way finishes the first change, and each one can still be undone', async () => {
+    await render(inColumn(<VoiceCoach state="workout" />));
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    await ask('swap');
+    await settle(voice.pace.think);
+    expect(screen.getByTestId('voice-doing')).toBeTruthy();
+    await ask('longer rest');
+    expect(screen.getByLabelText(/^Set 3, Hip hinge/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Set 4, Hip hinge/)).toBeTruthy();
+    await settleChange(1);
+    await fireEvent.press(screen.getByTestId('voice-undo'));
+    expect(screen.getByLabelText(/^Set 4, Hip hinge/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('voice-close'));
+    await fireEvent.press(screen.getByTestId('voice-note-undo'));
+    expect(screen.getByLabelText(/^Set 3, Goblet squat/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Set 4, Goblet squat/)).toBeTruthy();
+  });
+
+  test('the cross part-way through a change stops it and puts everything back', async () => {
+    await render(inColumn(<VoiceCoach state="doing" />));
+    expect(screen.getByLabelText(/^Set 3, Hip hinge/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('voice-close'));
+    expect(screen.queryByTestId('voice-close')).toBeNull();
+    expect(screen.getByLabelText(/^Set 3, Goblet squat/)).toBeTruthy();
+    expect(screen.queryByTestId('voice-note')).toBeNull();
+  });
+
+  test('a misheard request goes back into the text box, and what it changed goes back too', async () => {
+    await render(inColumn(<VoiceCoach state="done" />));
+    await fireEvent.press(screen.getByTestId('voice-question'));
+    expect(screen.getByTestId('voice-input').props.value).toMatch(/last two sets/);
+    expect(screen.getByLabelText(/^Set 4, Goblet squat/)).toBeTruthy();
+  });
+
+  test('a running workout is still there after asking about another page', async () => {
+    await render(inColumn(<VoiceCoach state="workout" />));
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    await ask('Move Friday to Saturday');
+    await settleChange(1);
+    expect(screen.queryByTestId('voice-seat-log')).toBeNull();
+    await fireEvent.press(screen.getByTestId('voice-keep'));
+    expect(screen.getByTestId('voice-seat-log')).toBeTruthy();
+    expect(screen.getByTestId('voice-note')).toBeTruthy();
+  });
+
   test('with the microphone off, typing still reaches the coach', async () => {
     await render(inColumn(<VoiceCoach state="denied" />));
     expect(screen.getByTestId('voice-denied')).toBeTruthy();
@@ -330,6 +380,8 @@ describe('Voice coaching v3', () => {
     expect(readRequest('I’m not feeling well, swap this', 'workout').id).toBe('unwell');
     expect(readRequest('I don’t really feel up to doing these last two sets', 'workout').id).toBe('swap-sets');
     expect(readRequest('should I go heavier?', 'workout').id).toBe('add-weight');
+    expect(readRequest('my knee hurts, can we swap this', 'workout').id).toBe('sore');
+    expect(readRequest('my chest hurts', 'workout').id).toBe('unwell');
     expect(readRequest('only 20 minutes today', 'today').id).toBe('shorter');
     expect(readRequest('sing me a song', 'plan').id).toBe('unknown');
   });

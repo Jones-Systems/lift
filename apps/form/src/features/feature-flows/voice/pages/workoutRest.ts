@@ -2,7 +2,7 @@
 // time spent, a pause, the rest between sets and a peek at another exercise. What was lifted lives in the app;
 // this only keeps time. One workout runs at a time, so one small store is enough.
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { AppState, Block } from '../model';
+import type { AppState, Block, SetItem } from '../model';
 
 export type Rest = Readonly<{
   /** The set this rest follows, so stepping back knows what to undo. */
@@ -35,11 +35,25 @@ const read = () => run;
 
 export const useRun = () => useSyncExternalStore(subscribe, read, read);
 
+/** Each set as this page first showed it, so a ticket the coach has changed can say what it was. */
+type Plan = Pick<SetItem, 'move' | 'reps' | 'kg'>;
+let first = new Map<string, Plan>();
+export const firstSeen = (item: SetItem): Plan => first.get(item.id) ?? item;
+const alike = (a: Plan, b: Plan) => a.move === b.move && a.reps === b.reps && a.kg === b.kg;
+
 /** Coming back to the same workout keeps its time; a different one starts its own clock. */
 export function openRun(app: AppState) {
-  const same = app.workout.blocks.some((block) => known.includes(block));
-  if (!same) set(fresh(app.workout.status === 'active' ? SAMPLE_ELAPSED : 0));
-  known = app.workout.blocks;
+  const { blocks, status } = app.workout;
+  const same = blocks.some((block) => known.includes(block));
+  const before = new Map(known.flatMap((block) => block.sets).map((item) => [item.id, item]));
+  if (!same || status === 'ready') first = new Map();
+  // What someone edited on another page is the new plan, not a change to point out here.
+  blocks.flatMap((block) => block.sets).forEach((item) => {
+    const was = before.get(item.id);
+    if (!first.has(item.id) || !was || !alike(was, item)) first.set(item.id, item);
+  });
+  known = blocks;
+  if (!same) set(fresh(status === 'active' ? SAMPLE_ELAPSED : 0));
 }
 export const rememberRun = (app: AppState) => { known = app.workout.blocks; };
 

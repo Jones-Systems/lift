@@ -26,7 +26,7 @@ export const progress = {
   plate: { widthShare: 0.76, widthMax: 50, thick: 20, pitchMax: 21, gap: 2, radius: 9, edge: 3, lean: [0, 2.5, -1.5, 1.5, -2.5, 0.5, -1, 2], drop: 34, toss: 16, turn: 15, fallThick: 0.7, outline: 1.5 },
   lift: { figure: 54, figureTop: -4, pose: 0.42, mini: 26, miniH: 6, miniGap: 2, plateW: 42, plateH: 8, radius: 26, paddingTop: t.space.s4, paddingBottom: t.space.s4, gap: t.space.s2 },
 
-  jar: { max: 44, clear: 8, inset: 2, fillScale: 1.5, seedMin: 9, seedMax: 14, seedFloor: 5, full: 60, ring: 2, drop: 40, slosh: 14, bleed: 6, seenShare: 0.35 },
+  jar: { max: 44, clear: 8, inset: 2, fillScale: 1.5, seedMin: 9, seedMax: 14, seedFloor: 5, full: 60, ring: 2, drop: 40, slosh: 5, bleed: 6, seenShare: 0.35 },
 
   history: {
     leadShare: 1.4,

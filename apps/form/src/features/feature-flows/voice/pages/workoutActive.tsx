@@ -1,9 +1,11 @@
 // The running workout, top to bottom: time and pause, the path through the exercises, the movement on its stage,
 // this exercise's sets, and the length of a rest. Everything the coach can change sits on a `Target`.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Icon } from '../../../shared/icons';
 import { PressFeedback } from '../../../shared/motionPrimitives';
+import { useReduceMotion } from '../../../shared/motionProvider';
 import { T, useFlowEnv, useGlyph } from '../../kit';
 import { Target, useStage, type PageProps } from '../contract';
 import { clock, currentSet, MOVES, PAUSE_OPENERS, targets, type AppState } from '../model';
@@ -11,7 +13,7 @@ import { Turn } from '../turn';
 import { HeldFigure } from './workoutFigure';
 import { Journey } from './workoutJourney';
 import { carryOn, changeRest, elapsedMs, endRest, hold, look, useNow, useRun } from './workoutRest';
-import { MoveStage, RestStage } from './workoutStage';
+import { Stage } from './workoutStage';
 import { SetRow } from './workoutSets';
 import { workout as w } from './workout.tokens';
 
@@ -48,11 +50,50 @@ function TopLine({ title, held, onPause }: { title: string; held: boolean; onPau
   );
 }
 
+/** Springs out from the pill's label when it opens. */
+function Sprout({ children }: { children: ReactNode }) {
+  const reduce = useReduceMotion();
+  const size = useSharedValue(reduce ? 1 : w.extras.sprout);
+  useEffect(() => { size.value = reduce ? 1 : withSpring(1, w.motion.hop); }, [reduce, size]);
+  const grown = useAnimatedStyle(() => ({ transform: [{ scale: size.value }] }));
+  return <Animated.View style={grown}>{children}</Animated.View>;
+}
+
+/** The length of every rest. A tap opens a little less and a little more, right where it is; another tap closes it. */
+function RestLength({ seconds, open, onOpen, onChange }: { seconds: number; open: boolean; onOpen: (open: boolean) => void; onChange: (seconds: number) => void }) {
+  const glyph = useGlyph('inline');
+  const e = w.extras;
+  const step = (by: number, name: 'minus' | 'plus', label: string) => {
+    const to = Math.min(e.most, Math.max(e.least, seconds + by));
+    const end = to === seconds;
+    return (
+      <Sprout>
+        <PressFeedback testID={`voice-rest-${name}`} accessibilityLabel={label} accessibilityState={{ disabled: end }} disabled={end} haptic="selection" onPress={() => onChange(to)} style={[s.step, end && s.stepEnd]}>
+          <Icon name={name} />
+        </PressFeedback>
+      </Sprout>
+    );
+  };
+  return (
+    <Target id={targets.rest} radius={e.minHeight / 2}>
+      <View style={s.rest}>
+        {open ? step(-e.step, 'minus', `${e.step} seconds less rest`) : null}
+        <PressFeedback testID="voice-rest-length" accessibilityLabel={`Rest between sets, ${clock(seconds)}`} accessibilityHint={open ? 'Closes the choices' : 'Lets you make it shorter or longer'}
+          accessibilityState={{ expanded: open }} haptic="selection" onPress={() => onOpen(!open)} style={[s.restLabel, open && s.restLabelOpen]}>
+          {open ? null : <Icon name="timer" size={glyph} />}
+          <Turn face={seconds}><T role="bodyStrong" style={s.clock}>Rest {clock(seconds)}</T></Turn>
+        </PressFeedback>
+        {open ? step(e.step, 'plus', `${e.step} seconds more rest`) : null}
+      </View>
+    </Target>
+  );
+}
+
 export function ActiveWorkout({ app, update, askCoach }: PageProps) {
   const { width: column, gutter, compact, large } = useFlowEnv();
   const run = useRun();
   const { looking } = useStage();
-  const glyph = useGlyph('inline');
+  const [choosing, setChoosing] = useState(false);
   const width = column - gutter * 2;
   const held = run.heldAt !== null;
   const now = currentSet(app);
@@ -66,6 +107,8 @@ export function ActiveWorkout({ app, update, askCoach }: PageProps) {
   }, [restSeconds]);
   // The coach works on the current exercise, so a peek at another one closes when it starts looking.
   useEffect(() => { if (looking.length) look(null); }, [looking]);
+  // Logging a set is the end of choosing how long to rest.
+  useEffect(() => { if (run.rest) setChoosing(false); }, [run.rest]);
   // After an exercise's last set, its tickets stay long enough to see the stamp land; then the next ones are dealt.
   const here = now?.block.id ?? null;
   const [dealt, setDealt] = useState(here);
@@ -90,27 +133,18 @@ export function ActiveWorkout({ app, update, askCoach }: PageProps) {
     <View style={{ gap: compact ? w.gap.pageCompact : w.gap.page }}>
       <TopLine title={app.workout.title} held={held} onPause={pause} />
       <Journey blocks={blocks} currentId={now.block.id} currentSetId={now.set.id} viewing={viewed?.id ?? null} width={width} onLook={look} />
-      <Turn face={resting && from ? `rest|${resting.after}` : 'move'}>
-        {resting && from ? (
-          <RestStage rest={resting} heldAt={run.heldAt} doneNumber={from.index + 1} width={width}
-            next={{ move: now.set.move, number: now.setIndex + 1, sameMove: now.set.move === from.set.move }}
-            onUndo={() => { update((state) => unlogSet(state, resting.after)); endRest(); }} />
-        ) : (
-          <MoveStage moveId={shown.move} block={block} set={shown} setIndex={viewed ? 0 : now.setIndex} paused={held} width={width}
-            peek={viewed ? (blockIndex < now.blockIndex ? 'earlier' : 'later') : null} />
-        )}
-      </Turn>
+      <Stage moveId={shown.move} block={block} set={shown} setIndex={viewed ? 0 : now.setIndex} heldAt={run.heldAt} width={width}
+        peek={viewed ? (blockIndex < now.blockIndex ? 'earlier' : 'later') : null}
+        rest={from ? resting : null} doneNumber={(from?.index ?? 0) + 1} next={{ move: now.set.move, number: now.setIndex + 1, sameMove: now.set.move === from?.set.move }}
+        onUndo={() => { if (resting) update((state) => unlogSet(state, resting.after)); endRest(); }} />
       <SetRow key={row.id} block={row} currentId={viewed ? null : now.set.id} freshId={run.lastLogged} width={width} />
       <View style={large ? s.extrasLarge : s.extras}>
-        <Target id={targets.rest} radius={w.extras.minHeight / 2}>
-          <Turn face={restSeconds}>
-            <View style={s.rest} accessible accessibilityLabel={`Rest between sets, ${clock(restSeconds)}`}>
-              <Icon name="timer" size={glyph} />
-              <T role="bodyStrong">Rest {clock(restSeconds)}</T>
-            </View>
-          </Turn>
-        </Target>
-        {next ? (
+        {resting ? null : (
+          <RestLength seconds={restSeconds} open={choosing} onOpen={setChoosing}
+            onChange={(seconds) => update((state) => ({ ...state, workout: { ...state.workout, restSeconds: seconds } }))} />
+        )}
+        {/* On a narrow screen the open choices take the whole row for a moment. */}
+        {choosing && !resting && compact && !large ? null : next ? (
           <View style={[s.after, !large && s.fill]} accessible accessibilityLabel={`After this, ${MOVES[next.move].name}, ${next.sets.length} sets of ${next.sets[0].reps}`}>
             <View style={s.nextStone}><HeldFigure movement={MOVES[next.move].movement} size={w.extras.stone * w.extras.figure} /></View>
             <View style={s.afterWords}>
@@ -135,7 +169,11 @@ const s = StyleSheet.create({
   roundHeld: { backgroundColor: w.color.markNow },
   extras: { flexDirection: 'row', alignItems: 'center', gap: w.gap.page },
   extrasLarge: { alignItems: 'flex-start', gap: w.gap.tight },
-  rest: { flexDirection: 'row', alignItems: 'center', gap: w.gap.tight, minHeight: w.extras.minHeight, paddingHorizontal: w.extras.padX, borderRadius: w.capsule, backgroundColor: w.color.pill },
+  rest: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', borderRadius: w.capsule, backgroundColor: w.color.pill },
+  restLabel: { flexDirection: 'row', alignItems: 'center', gap: w.gap.tight, minHeight: w.extras.minHeight, paddingHorizontal: w.extras.padX, borderRadius: w.capsule },
+  restLabelOpen: { paddingHorizontal: w.gap.tight },
+  step: { width: w.extras.button, height: w.extras.button, borderRadius: w.capsule, alignItems: 'center', justifyContent: 'center', backgroundColor: w.color.round, boxShadow: w.shadow.round },
+  stepEnd: { opacity: w.extras.endFade },
   after: { flexDirection: 'row', alignItems: 'center', gap: w.gap.tight },
   fill: { flex: 1 },
   afterWords: { flexShrink: 1 },

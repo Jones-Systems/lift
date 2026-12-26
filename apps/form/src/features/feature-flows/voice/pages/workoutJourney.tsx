@@ -23,7 +23,7 @@ type Trail = Readonly<{ centers: readonly Point[]; stones: readonly Stone[]; pat
 const line = (points: readonly Point[]) => points.map(([x, y], index) => `${index ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
 
 /** Lays the marks out by how many sets follow each, then walks the curve between them to place the stones. */
-function layTrail(blocks: readonly Block[], width: number, mark: number, height: number, arc: number): Trail {
+function layTrail(blocks: readonly Block[], width: number, mark: number, height: number, arc: number, clear: number, least: number): Trail {
   const j = w.journey;
   const total = blocks.reduce((sum, block) => sum + block.sets.length, 0);
   const pitch = Math.max(0, width - blocks.length * mark) / Math.max(1, total);
@@ -52,13 +52,13 @@ function layTrail(blocks: readonly Block[], width: number, mark: number, height:
       const q = 1 - p;
       return [0, 1].map((axis) => q * q * q * from[axis] + 3 * q * q * p * a[axis] + 3 * q * p * p * b[axis] + p * p * p * to[axis]) as unknown as Point;
     });
-    const far = (point: Point, center: Point) => Math.hypot(point[0] - center[0], point[1] - center[1]) > mark / 2 + j.clear;
+    const far = (point: Point, center: Point) => Math.hypot(point[0] - center[0], point[1] - center[1]) > mark / 2 + clear;
     const open = curve.filter((point) => far(point, from) && (last || far(point, to)));
     const lengths = [0];
     for (let step = 1; step < open.length; step += 1) lengths.push(lengths[step - 1] + Math.hypot(open[step][0] - open[step - 1][0], open[step][1] - open[step - 1][1]));
     const long = lengths[lengths.length - 1] ?? 0;
     const spacing = long / block.sets.length;
-    const size = Math.max(j.stepMin, Math.min(j.step, spacing - j.stepGap));
+    const size = Math.max(least, Math.min(j.step, spacing - j.stepGap));
     block.sets.forEach((set, step) => {
       const at = lengths.findIndex((length) => length >= (step + 0.5) * spacing);
       const point = open[at < 0 ? open.length - 1 : at] ?? to;
@@ -107,14 +107,18 @@ function Mark({ block, number, now, seen, size, onPress }: { block: Block; numbe
 export function Journey({ blocks, currentId, currentSetId, viewing, width, onLook }: {
   blocks: readonly Block[]; currentId: string; currentSetId: string; viewing: string | null; width: number; onLook: (id: string | null) => void;
 }) {
-  const { compact } = useFlowEnv();
+  const { compact, large, height: tall } = useFlowEnv();
   const j = w.journey;
+  const short = tall < w.shortBelow;
   const mark = compact ? j.markCompact : j.mark;
-  const height = compact ? j.heightCompact : j.height;
+  const height = short ? j.heightShort : compact || large ? j.heightCompact : j.height;
+  const arc = short ? j.arcShort : compact || large ? j.arcCompact : j.arc;
+  const clear = compact ? j.clearCompact : j.clear;
+  const least = compact ? j.stepMinCompact : j.stepMin;
   const shape = blocks.map((block) => `${block.id}:${block.sets.length}`).join();
   // The layout depends only on which exercises there are and how many sets each has.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const trail = useMemo(() => layTrail(blocks, width, mark, height, compact ? j.arcCompact : j.arc), [shape, width, mark, height]);
+  const trail = useMemo(() => layTrail(blocks, width, mark, height, arc, clear, least), [shape, width, mark, height, arc, clear, least]);
   const all = blocks.flatMap((block) => block.sets.map((set) => ({ set, block })));
   const done = all.filter(({ set }) => set.done).length;
   return (

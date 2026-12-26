@@ -39,9 +39,7 @@ export function ProgressSeat(_props: PageProps) {
   const { large } = useFlowEnv();
   const label = open ? 'Back to charts' : 'See history';
   return (
-    <Turn face={label} style={s.seat}>
-      <SeatAction testID="progress-seat" quiet icon={open ? 'trending-up' : 'calendar-days'} label={large ? (open ? 'Charts' : 'History') : label} full={label} onPress={open ? hideHistory : showHistory} />
-    </Turn>
+    <SeatAction testID="progress-seat" quiet icon={open ? 'trending-up' : 'calendar-days'} label={large ? (open ? 'Charts' : 'History') : label} full={label} onPress={open ? hideHistory : showHistory} />
   );
 }
 
@@ -174,7 +172,7 @@ function LiftChoice({ item, on, onPress }: { item: (typeof LIFTS)[number]; on: b
   }, [on, reduce, hop]);
   // Off, the figure rests half-way through its move, so a squat and a hinge can be told apart at a glance.
   const middle = useSharedValue<number>(p.lift.pose);
-  const hopping = useAnimatedStyle(() => ({ transform: [{ translateY: hop.value * -voice.coach.bob }] }));
+  const hopping = useAnimatedStyle(() => ({ transform: [{ translateY: hop.value * -voice.coach.lean }] }));
   return (
     <Pressable testID={`progress-lift-${item.id}`} accessibilityRole="radio" accessibilityLabel={item.label} accessibilityState={{ checked: on }} onPress={onPress}
       style={({ pressed }) => [s.lift, large && s.liftLarge, on && s.liftOn, pressed && !on && s.liftPressed]}>
@@ -465,7 +463,6 @@ const s = StyleSheet.create({
   strong: lettering.strong,
   oneLine: { textAlign: 'center', flexShrink: 0 },
 
-  seat: { flex: 1, minWidth: 0 },
 
   sheet: {
     position: 'absolute', top: -p.sheet.out, bottom: -p.sheet.out, left: -p.sheet.out, right: -p.sheet.out, borderRadius: voice.target.radius + p.sheet.out,

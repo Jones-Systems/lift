@@ -2,12 +2,10 @@
 // keeps the movement, the sets and the time on one screen, turns over into a living rest between sets, and ends
 // with a small celebration. The seat holds the one thing to do next.
 import { useEffect, useLayoutEffect } from 'react';
-import { StyleSheet } from 'react-native';
 import { haptic } from '../../../shared/motion';
 import { useFlowEnv } from '../../kit';
 import type { PageProps } from '../contract';
 import { currentSet, logSet, setTotals } from '../model';
-import { Turn } from '../turn';
 import { showHistory } from './progressModel';
 import { SeatAction } from './todayParts';
 import { ActiveWorkout } from './workoutActive';
@@ -62,10 +60,6 @@ export function WorkoutSeat({ app, update, go }: PageProps) {
     };
   })();
   return (
-    <Turn face={seat.id} style={s.seat}>
-      <SeatAction testID={`voice-seat-${seat.id}`} label={seat.label} full={seat.full} onPress={seat.press} />
-    </Turn>
+    <SeatAction testID={`voice-seat-${seat.id}`} label={seat.label} full={seat.full} onPress={seat.press} />
   );
 }
-
-const s = StyleSheet.create({ seat: { flex: 1, minWidth: 0 } });

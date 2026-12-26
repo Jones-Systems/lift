@@ -1,10 +1,10 @@
 // This exercise's sets as hand-cut paper tickets, side by side. The next one to do stands forward under a strip
-// of tape; a finished one gets a stamp; one the coach has swapped turns over onto warm paper with its new
-// movement drawn on it.
+// of tape; a finished one gets a stamp; one the coach has changed turns over onto warm paper with a badge: a new
+// movement is drawn on it, a new weight or number of reps stands under the old one, crossed out.
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import { Icon } from '../../../shared/icons';
+import { Icon, type IconName } from '../../../shared/icons';
 import { timingConfig } from '../../../shared/motion';
 import { useReduceMotion } from '../../../shared/motionProvider';
 import { T, useFlowEnv } from '../../kit';
@@ -13,6 +13,7 @@ import { loadWords, MOVES, targets, type Block, type SetItem } from '../model';
 import { lettering } from '../tokens';
 import { Deal, Turn } from '../turn';
 import { HeldFigure } from './workoutFigure';
+import { firstSeen } from './workoutRest';
 import { workout as w } from './workout.tokens';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, pointerEvents: 'none' as const };
@@ -20,8 +21,12 @@ const c = w.sets;
 
 type Lay = Readonly<{ widths: readonly number[]; lefts: readonly number[]; total: number; scrolls: boolean; grow: number }>;
 
-function lay(sets: readonly SetItem[], currentId: string | null, width: number, grow: number): Lay {
-  const natural = sets.map((set) => (set.done ? (set.kg === null ? c.doneWords : c.done) : set.id === currentId ? c.now : set.kg === null ? c.nextWords : c.next) * grow);
+/** Tickets widen with the text: the narrow ones nearly as much, the wide ones less, so two still stand side by side. */
+function lay(sets: readonly SetItem[], currentId: string | null, width: number, fontScale: number): Lay {
+  const extra = Math.max(0, fontScale - 1);
+  const grow = 1 + extra * c.growWithText;
+  const wide = 1 + extra * c.growWide;
+  const natural = sets.map((set) => (set.id === currentId ? c.now * wide : set.kg === null ? (set.done ? c.doneWords : c.nextWords) * wide : (set.done ? c.done : c.next) * grow));
   const gaps = c.gap * (sets.length - 1);
   const fit = (width - gaps) / natural.reduce((sum, value) => sum + value, 0);
   const scrolls = fit < c.minFit;
@@ -76,14 +81,29 @@ function Press({ on, children }: { on: boolean; children: ReactNode }) {
   return <Animated.View style={pressed}>{children}</Animated.View>;
 }
 
-function Ticket({ set, number, now, swapped, fresh, height, cut, grow }: {
-  set: SetItem; number: number; now: boolean; swapped: boolean; fresh: boolean; height: number; cut: number; grow: number;
+/** What the coach changed about a set, against how this page first showed it. */
+type Change = Readonly<{ swapped: boolean; kg: string | null; reps: number | null; badge: IconName }>;
+const PLAIN: Change = { swapped: false, kg: null, reps: null, badge: 'repeat' };
+function changeOf(set: SetItem, block: Block): Change {
+  const was = firstSeen(set);
+  if (set.move !== block.move || was.move !== set.move) return { ...PLAIN, swapped: true };
+  if (was.kg === set.kg && was.reps === set.reps) return PLAIN;
+  const less = was.kg === set.kg ? set.reps < was.reps : (set.kg ?? 0) < (was.kg ?? 0);
+  return { swapped: false, badge: less ? 'chevrons-down' : 'chevrons-up', kg: was.kg === set.kg ? null : loadWords(was.kg), reps: was.reps === set.reps ? null : was.reps };
+}
+
+const Was = ({ children }: { children: string }) => <T role="meta" tone="secondary" style={s.was}>{children}</T>;
+
+function Ticket({ set, number, now, change, fresh, height, cut, grow }: {
+  set: SetItem; number: number; now: boolean; change: Change; fresh: boolean; height: number; cut: number; grow: number;
 }) {
+  const { swapped, kg: oldKg, reps: oldReps } = change;
+  const changed = swapped || oldKg !== null || oldReps !== null;
   const move = MOVES[set.move];
   const [topLeft, topRight, bottomRight, bottomLeft] = c.cuts[cut % c.cuts.length];
-  const label = `Set ${number}, ${move.name}${swapped ? ', swapped by your coach' : ''}, ${set.reps} reps, ${loadWords(set.kg)}, ${set.done ? 'done' : now ? 'next to do' : 'to do'}`;
+  const label = `Set ${number}, ${move.name}${swapped ? ', swapped by your coach' : ''}, ${set.reps} reps${oldReps !== null ? ` instead of ${oldReps}` : ''}, ${loadWords(set.kg)}${oldKg !== null ? ` instead of ${oldKg}` : ''}, ${set.done ? 'done' : now ? 'next to do' : 'to do'}`;
   return (
-    <View accessible accessibilityLabel={label} style={[s.ticket, now ? s.now : set.done ? s.done : s.next, swapped && s.swapped, now && swapped && s.nowSwapped, {
+    <View accessible accessibilityLabel={label} style={[s.ticket, now ? s.now : set.done ? s.done : s.next, changed && s.changed, now && changed && s.nowChanged, {
       minHeight: height, borderTopLeftRadius: topLeft, borderTopRightRadius: topRight, borderBottomRightRadius: bottomRight, borderBottomLeftRadius: bottomLeft,
     }]}>
       <T role={now ? 'bodyStrong' : 'meta'} tone={now ? 'ink' : 'secondary'} style={s.centre}>Set {number}</T>
@@ -91,11 +111,17 @@ function Ticket({ set, number, now, swapped, fresh, height, cut, grow }: {
       {swapped ? <T role="meta" style={[s.centre, s.strong]}>{move.name}</T> : null}
       {set.done || swapped ? <T role="meta" style={s.centre}>{set.reps} reps</T> : (
         <View style={s.reps}>
+          {oldReps !== null ? <Was>{`${oldReps}`}</Was> : null}
           <T role={now ? 'exerciseTitle' : 'sectionTitle'} style={s.centre}>{set.reps}</T>
           <T role="meta" style={s.centre}>reps</T>
         </View>
       )}
-      {set.done && swapped ? null : <T role="meta" style={[s.centre, now && !swapped && s.strong]}>{loadWords(set.kg)}</T>}
+      {set.done && swapped ? null : oldKg !== null ? (
+        <View style={s.reps}>
+          <Was>{oldKg}</Was>
+          <T role={set.done ? 'meta' : 'bodyStrong'} style={s.centre}>{loadWords(set.kg)}</T>
+        </View>
+      ) : <T role="meta" style={[s.centre, now && !swapped && s.strong]}>{loadWords(set.kg)}</T>}
     </View>
   );
 }
@@ -104,25 +130,33 @@ export function SetRow({ block, currentId, freshId, width }: { block: Block; cur
   const { fontScale, gutter } = useFlowEnv();
   const scroller = useRef<ScrollView>(null);
   const reduce = useReduceMotion();
-  const grow = 1 + Math.max(0, fontScale - 1) * c.growWithText;
-  const plan = lay(block.sets, currentId, width, grow);
+  const plan = lay(block.sets, currentId, width, fontScale);
+  const { grow } = plan;
   const at = Math.max(0, block.sets.findIndex((set) => set.id === currentId));
   const { scrolls } = plan;
   // Shows as many of the coming sets as it can while the current one stays whole.
   const end = Math.max(0, plan.total - width);
-  const { working } = useStage();
-  // While the coach changes a set, that one comes into view, and it stays there afterwards.
+  const { working, looking } = useStage();
+  // The sets the coach is looking at come into view while it thinks, so the row is already still when its first
+  // change arrives. They stay there until they are put back or the next set is up.
+  const held = useRef<{ from: number; to: number; at: number } | null>(null);
+  const watched = block.sets.flatMap((set, index) => (looking.includes(targets.set(set.id)) ? [index] : []));
   const changing = block.sets.findIndex((set) => targets.set(set.id) === working);
-  const seen = useRef(-1);
-  if (changing >= 0) seen.current = changing; else if (seen.current >= 0 && block.sets[seen.current]?.move === block.move) seen.current = -1;
-  const lead = seen.current >= 0 ? seen.current : at;
-  const start = end <= plan.lefts[lead] ? end : Math.max(0, plan.lefts[lead] - c.peek);
+  if (watched.length) held.current = { from: watched[0], to: watched[watched.length - 1], at };
+  const group = held.current;
+  const right = (index: number) => plan.lefts[index] + plan.widths[index];
+  const fits = (span: { from: number; to: number }) => right(span.to) - width <= plan.lefts[span.from] + gutter - c.gap;
+  if (changing >= 0 && !(group && fits(group) && changing >= group.from && changing <= group.to)) held.current = { from: changing, to: changing, at };
+  else if (group && !watched.length && changing < 0 && (group.at !== at || block.sets.slice(group.from, group.to + 1).every((set) => changeOf(set, block) === PLAIN))) held.current = null;
+  const lead = held.current ?? { from: at, to: at };
+  const left = plan.lefts[lead.from];
+  const start = end <= left ? end : Math.max(0, left - c.peek, fits(lead) ? right(lead.to) - width : 0);
   useEffect(() => { if (scrolls) scroller.current?.scrollTo({ x: start, animated: !reduce }); }, [scrolls, start, reduce]);
   const row = (
     <View style={s.row}>
       {block.sets.map((set, index) => {
         const now = set.id === currentId;
-        const swapped = set.move !== block.move;
+        const change = changeOf(set, block);
         const height = (now ? c.heightNow : set.done ? c.heightDone : c.heightNext) * grow;
         return (
           <Deal key={set.id} index={index}>
@@ -131,8 +165,8 @@ export function SetRow({ block, currentId, freshId, width }: { block: Block; cur
                 <Target id={targets.set(set.id)} radius={c.cuts[0][0]}>
                   <Press on={set.done}>
                     <Turn face={`${set.move}|${set.reps}|${set.kg}`}>
-                      <Ticket set={set} number={index + 1} now={now} swapped={swapped} fresh={set.id === freshId} height={height} cut={index} grow={grow} />
-                      {swapped ? <View style={s.badge} {...hidden}><Icon name="repeat" size="inline" color={w.color.onBadge} /></View> : null}
+                      <Ticket set={set} number={index + 1} now={now} change={change} fresh={set.id === freshId} height={height} cut={index} grow={grow} />
+                      {change === PLAIN ? null : <View style={s.badge} {...hidden}><Icon name={change.badge} size="inline" color={w.color.onBadge} /></View>}
                       {now ? <View style={s.tape} {...hidden} /> : null}
                     </Turn>
                   </Press>
@@ -146,7 +180,7 @@ export function SetRow({ block, currentId, freshId, width }: { block: Block; cur
   );
   if (!scrolls) return row;
   return (
-    <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -gutter, marginVertical: -c.room }}
+    <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -gutter, marginTop: -c.roomTop, marginBottom: -c.roomBottom }}
       contentContainerStyle={[s.strip, { paddingHorizontal: gutter }]}>
       {row}
     </ScrollView>
@@ -156,16 +190,17 @@ export function SetRow({ block, currentId, freshId, width }: { block: Block; cur
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: c.gap },
-  strip: { paddingVertical: c.room },
+  strip: { paddingTop: c.roomTop, paddingBottom: c.roomBottom },
   front: { zIndex: 1 },
   ticket: { alignItems: 'center', justifyContent: 'center', gap: w.gap.tiny, paddingHorizontal: c.padX, paddingVertical: c.padY },
   done: { backgroundColor: w.color.cardDone },
   next: { backgroundColor: w.color.cardNext, boxShadow: w.shadow.card },
   now: { backgroundColor: w.color.cardNow, boxShadow: w.shadow.now },
-  swapped: { backgroundColor: w.color.cardSwapped },
-  nowSwapped: { boxShadow: `${w.shadow.warm}, ${w.shadow.now}` },
+  changed: { backgroundColor: w.color.cardChanged, boxShadow: w.shadow.card },
+  nowChanged: { boxShadow: `${w.shadow.warm}, ${w.shadow.now}` },
   centre: { textAlign: 'center' },
   strong: lettering.strong,
+  was: { textAlign: 'center', textDecorationLine: 'line-through' },
   reps: { alignItems: 'center' },
   stamp: { width: c.stamp, height: c.stamp, borderRadius: w.capsule, alignItems: 'center', justifyContent: 'center', backgroundColor: w.color.stamp },
   drawn: { marginTop: c.figureTop, marginBottom: c.figureBottom },

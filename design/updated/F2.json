@@ -2,13 +2,13 @@
   "code": "F2",
   "title": "Voice coaching",
   "state": "draft",
-  "summary": "A small, friendly coach sits in the same corner of every page, and what you ask for happens on the page while you watch.",
+  "summary": "Your coach sits in the same corner of every page, and what you ask for happens on the page while you watch.",
   "changes": [
-    "The coach is now a little character that floats in one spot on every page, instead of a page of its own.",
+    "The coach is now one button that stays in the same spot on every page, instead of a page of its own.",
     "Ask to swap your last two sets and the set cards turn over in front of you, one at a time, with Undo right there.",
-    "It turns green only while the microphone is on, and has a different face for listening, thinking, working and done.",
-    "A text box and suggested openers are there every time you open it, even with the microphone off.",
-    "It works on Today, Plan, Workout and Progress, and changes something real on each one.",
+    "Its small voice mark is alive: it rises with your words, rolls while it thinks and settles into a tick, and it is green only while it listens.",
+    "You can always type or pick a suggestion, and if it mishears you, tap your words to put them right.",
+    "Say you feel unwell or something hurts and the workout clock waits while the coach offers gentler choices.",
     "Our pick is the bottom right corner, and you can try the other place, in the middle of the tab bar."
   ],
   "build": {

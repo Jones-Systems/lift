@@ -1,7 +1,7 @@
 // Today: the week high up as a row of paper marks, today's workout as a warm tray with a hand of exercise cards,
 // and the person's group. Nothing starts from here; the action opens the workout, which lists itself first.
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Icon } from '../../../shared/icons';
 import { PaperFigure } from '../../../shared/illustration';
@@ -40,23 +40,21 @@ export function TodayPage({ app, go }: PageProps) {
 /* ---------------- the week ---------------- */
 
 function Week({ week, finished, onOpen }: { week: readonly PlanDay[]; finished: boolean; onOpen: () => void }) {
-  const { large, gutter } = useFlowEnv();
+  const { large } = useFlowEnv();
   const w = today.week;
-  const scale = large ? w.largeScale : 1;
-  const row = (
+  return (
     <Pressable testID="today-week" accessibilityRole="button" accessibilityLabel={`Your week. ${week.map(dayWords).join('. ')}`} accessibilityHint="Opens your plan" onPress={onOpen} style={s.week}>
       {week.map((day, index) => (
-        <Deal key={day.id} index={index} style={large ? s.dayLarge : s.day}>
-          <T role="meta" tone={day.today ? 'ink' : 'secondary'} style={day.today ? lettering.bold : null}>{day.label}</T>
-          <View style={[s.markBox, { height: w.today * scale, transform: [{ translateY: Math.sin(index * 1.25) * w.rise }] }]}>
-            <Turn face={`${day.item?.id ?? 'free'}|${day.done || (day.today && finished)}`}><DayMark day={day} done={day.done || (day.today && finished)} scale={scale} /></Turn>
+        <Deal key={day.id} index={index} style={s.day}>
+          {/* Large words: one letter a day, so the whole week still fits side by side. */}
+          <T role="meta" tone={day.today ? 'ink' : 'secondary'} style={day.today ? lettering.bold : null}>{large ? day.label.charAt(0) : day.label}</T>
+          <View style={[s.markBox, { height: w.today, transform: [{ translateY: Math.sin(index * 1.25) * w.rise }] }]}>
+            <Turn face={`${day.item?.id ?? 'free'}|${day.done || (day.today && finished)}`}><DayMark day={day} done={day.done || (day.today && finished)} scale={1} /></Turn>
           </View>
         </Deal>
       ))}
     </Pressable>
   );
-  if (!large) return row;
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[s.weekScroll, { marginHorizontal: -gutter }]} contentContainerStyle={[s.weekContent, { paddingHorizontal: gutter }]}>{row}</ScrollView>;
 }
 
 /* ---------------- today's workout ---------------- */
@@ -159,10 +157,7 @@ const s = StyleSheet.create({
   head: { gap: today.headGap },
   first: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: today.gapCompact },
   week: { flexDirection: 'row' },
-  weekScroll: { flexGrow: 0 },
-  weekContent: { paddingVertical: today.week.paddingY },
   day: { flex: 1, alignItems: 'center', gap: today.week.gap },
-  dayLarge: { width: today.week.column, alignItems: 'center', gap: today.week.gap },
   markBox: { alignItems: 'center', justifyContent: 'center' },
 
   tray: { minHeight: today.tray.minHeight, borderRadius: today.tray.radius, borderCurve: 'continuous', padding: today.tray.padding, gap: today.tray.textGap, boxShadow: today.tray.shadow },

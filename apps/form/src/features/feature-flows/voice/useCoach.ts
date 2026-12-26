@@ -1,6 +1,8 @@
 // The coach's conversation, kept apart from how it looks: rest → listening → thinking → doing → done (or an
 // answer in words), with undo. Speech is a scripted sample here, so words arrive on a clock; typing and the
-// suggested openers go through exactly the same path. Every state accepts a tap, and closing always works.
+// suggested openers go through exactly the same path. Every state accepts a tap. Stopping
+// part-way puts things back; asking for something else part-way finishes the first change, so the page is never
+// left half done and Undo always reaches the last whole state.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { haptic } from '../../shared/motion';
 import {
@@ -21,45 +23,78 @@ type Talk = Readonly<{
   reply: Reply | null;
   /** The step being worked on; the change itself lands a moment after its seed is tossed. */
   step: number;
+  /** Steps that are on the page already. */
+  landed: number;
   line: string | null;
   openers: readonly IntentId[] | null;
 }>;
 
-const REST: Talk = { phase: 'rest', heard: 0, intent: null, asked: '', byVoice: true, reply: null, step: -1, line: null, openers: null };
+const REST: Talk = { phase: 'rest', heard: 0, intent: null, asked: '', byVoice: true, reply: null, step: -1, landed: 0, line: null, openers: null };
 
 export type Undoable = Readonly<{ reply: Reply; before: AppState; page: PageId }>;
 export type Coach = ReturnType<typeof useCoach>;
 /** The state a deep link opens on. It holds there, alive, until the person taps on. */
-export type Opening = Readonly<{ phase: Phase; intent?: IntentId; mic?: Mic; draft?: string; line?: string; openers?: readonly IntentId[]; /** Plays the page's sample request by itself, once. */ plays?: boolean }>;
+export type Opening = Readonly<{
+  phase: Phase; intent?: IntentId; mic?: Mic; draft?: string; line?: string; openers?: readonly IntentId[];
+  /** Plays the page's sample request by itself, once. */
+  plays?: boolean;
+}>;
+
+const wordsIn = (intent: Intent) => intent.say.split(' ').length;
 
 export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppState) => void, opening: Opening) {
   const latest = useRef(app);
   latest.current = app;
-  const [mic] = useState<Mic>(opening.mic ?? 'on');
+  const [mic, setMic] = useState<Mic>(opening.mic ?? 'on');
+  const [sound, setSound] = useState(true);
   const [draft, setDraft] = useState(opening.draft ?? '');
-  const [undoable, setUndoable] = useState<Undoable | null>(null);
+  /** Changes that can still be put back, newest last. */
+  const [changes, setChanges] = useState<readonly Undoable[]>([]);
+  const [noteHidden, setNoteHidden] = useState(false);
+  /** Goes up when the text box should take the cursor, and when a tap finds the coach busy. */
+  const [focus, setFocus] = useState(0);
+  const [nudge, setNudge] = useState(0);
   const [talk, setTalk] = useState<Talk>(() => {
     if (opening.phase === 'rest') return REST;
     const intent = opening.intent ? intentById(opening.intent) : null;
     const reply = intent && opening.phase !== 'listening' ? intent.reply(app) : null;
     return { ...REST, phase: opening.phase, intent, asked: intent?.say ?? '', reply, line: opening.line ?? null, openers: opening.openers ?? null };
   });
+  const live = useRef(talk);
+  live.current = talk;
+  const undoable = changes[changes.length - 1] ?? null;
   const held = useRef(opening.phase === 'listening' || opening.phase === 'thinking' || opening.phase === 'doing');
+  /** The running workout someone left to ask about another page. Closing the coach takes them back to it. */
+  const home = useRef<PageId | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const clear = useCallback(() => { timers.current.forEach(clearTimeout); timers.current = []; }, []);
+  const clear = useCallback(() => { timers.current.forEach(clearTimeout); timers.current = []; held.current = false; }, []);
   const after = useCallback((ms: number, run: () => void) => { timers.current.push(setTimeout(run, ms)); }, []);
   useEffect(() => clear, [clear]);
+
+  const edit = useCallback((change: (app: AppState) => AppState) => { latest.current = change(latest.current); setApp(change); }, [setApp]);
+  /** Lands whatever is left of a change at once. */
+  const finish = useCallback(() => {
+    const { phase, reply, landed } = live.current;
+    if (phase === 'doing' && reply) edit((now) => reply.steps.slice(landed).reduce((next, step) => step.apply(next), now));
+  }, [edit]);
+  /** Puts the newest change back, however far it got. */
+  const putBack = useCallback(() => {
+    if (!undoable) return;
+    edit((now) => undoable.reply.undo?.(now, undoable.before) ?? now);
+    setChanges((all) => all.slice(0, -1));
+  }, [edit, undoable]);
 
   /** Tosses each change onto the page in turn, then says what is different and offers Undo. */
   const work = useCallback((reply: Reply) => {
     clear();
     if (!reply.steps.length) { setTalk((now) => ({ ...now, phase: 'answer', reply })); return; }
     const before = latest.current;
-    setUndoable({ reply, before, page: before.page });
+    setChanges((all) => [...all, { reply, before, page: home.current ?? before.page }]);
+    setNoteHidden(false);
     reply.steps.forEach((step, index) => {
       const begin = () => setTalk((now) => ({ ...now, phase: 'doing', reply, step: index }));
       if (index === 0) begin(); else after(index * voice.pace.step, begin);
-      after(index * voice.pace.step + voice.pace.land, () => { haptic('light'); setApp(step.apply); });
+      after(index * voice.pace.step + voice.pace.land, () => { haptic('light'); setApp(step.apply); setTalk((now) => ({ ...now, landed: index + 1 })); });
     });
     after((reply.steps.length - 1) * voice.pace.step + voice.pace.land + voice.pace.finish, () => { haptic('success'); setTalk((now) => ({ ...now, phase: 'done' })); });
   }, [after, clear, setApp]);
@@ -67,80 +102,85 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
   /** Thinks about a request, going to the page it belongs to first. */
   const think = useCallback((intent: Intent, asked: string, byVoice: boolean) => {
     clear();
-    held.current = false;
-    if (intent.page && intent.page !== latest.current.page) {
-      const page = intent.page;
-      latest.current = { ...latest.current, page };
-      setApp((now) => ({ ...now, page }));
+    finish();
+    const { page: here, workout } = latest.current;
+    if (intent.page && intent.page !== here) {
+      const { page } = intent;
+      if (here === 'workout' && workout.status === 'active') home.current = here;
+      edit((now) => ({ ...now, page }));
     }
     const reply = intent.reply(latest.current);
     setDraft('');
     setTalk({ ...REST, phase: 'thinking', intent, asked, byVoice, reply });
     after(voice.pace.think, () => work(intent.reply(latest.current)));
-  }, [after, clear, setApp, work]);
+  }, [after, clear, edit, finish, work]);
 
-  const listen = useCallback(() => {
+  /** The sample sentence arrives word by word, after a pause long enough to pick a suggestion instead. */
+  const hear = useCallback((intent: Intent, from: number) => {
+    const total = wordsIn(intent);
+    for (let word = 1; word <= total; word += 1) after(from + word * voice.pace.word, () => setTalk((now) => ({ ...now, heard: word })));
+    return from + total * voice.pace.word;
+  }, [after]);
+  const listen = useCallback((soon?: 'soon') => {
     clear();
-    held.current = false;
-    if (mic === 'off') { setTalk({ ...REST, phase: 'ready' }); return; }
+    if (mic === 'off') { setTalk({ ...REST, phase: 'ready' }); setFocus((n) => n + 1); return; }
     const intent = intentById(OPENERS[latest.current.page][0]);
-    const total = intent.say.split(' ').length;
     setTalk({ ...REST, phase: 'listening', intent });
-    for (let word = 1; word <= total; word += 1) after(voice.pace.firstWord + word * voice.pace.word, () => setTalk((now) => ({ ...now, heard: word })));
-    after(voice.pace.firstWord + total * voice.pace.word + voice.pace.settle, () => think(intent, intent.say, true));
-  }, [after, clear, mic, think]);
+    after(hear(intent, soon ? voice.pace.heldWord : voice.pace.firstWord) + voice.pace.settle, () => think(intent, intent.say, true));
+  }, [after, clear, hear, mic, think]);
 
+  /* Deep links open on a state that is already under way. */
   useEffect(() => {
-    if (opening.plays) after(voice.pace.curtain, listen);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  /** A listening deep link hears its sentence, then waits for a tap instead of sending. */
-  useEffect(() => {
-    if (opening.phase !== 'listening' || !opening.intent) return;
-    const total = intentById(opening.intent).say.split(' ').length;
-    for (let word = 1; word <= total; word += 1) after(voice.pace.firstWord + word * voice.pace.word, () => setTalk((now) => ({ ...now, heard: word })));
+    if (opening.plays) after(voice.pace.curtain, () => listen('soon'));
+    // A listening link hears its sentence, then waits for a tap instead of sending.
+    if (opening.phase === 'listening' && opening.intent) hear(intentById(opening.intent), voice.pace.heldWord);
+    const { reply } = talk;
+    if (!reply?.steps.length || (opening.phase !== 'doing' && opening.phase !== 'done')) return;
+    // A doing link has made its first change and is about to make the next.
+    const made = opening.phase === 'done' ? reply.steps.length : reply.steps.length - 1;
+    setChanges([{ reply, before: latest.current, page: latest.current.page }]);
+    edit((now) => reply.steps.slice(0, made).reduce((state, step) => step.apply(state), now));
+    setTalk((now) => ({ ...now, step: Math.min(made, reply.steps.length - 1), landed: made }));
     // Opening state only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  /** A doing deep link has made its first change and is about to make the next. */
-  useEffect(() => {
-    if (opening.phase !== 'doing' || !talk.reply) return;
-    const { reply } = talk;
-    setUndoable({ reply, before: latest.current, page: latest.current.page });
-    if (reply.steps.length > 1) setApp(reply.steps[0].apply);
-    setTalk((now) => ({ ...now, step: reply.steps.length > 1 ? 1 : 0 }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  useEffect(() => {
-    if (opening.phase !== 'done' || !talk.reply) return;
-    const { reply } = talk;
-    setUndoable({ reply, before: latest.current, page: latest.current.page });
-    setApp((now) => reply.steps.reduce((state, step) => step.apply(state), now));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
-  const close = useCallback(() => {
+  /** Closes and keeps what was asked for. `stay` is for someone who has just chosen another page themselves. */
+  const close = useCallback((stay?: 'stay') => {
     clear();
-    held.current = false;
-    // Closing part-way through a change finishes it at once, so the page is never left half done.
-    setTalk((now) => {
-      if (now.phase === 'doing' && now.reply) {
-        const { steps } = now.reply;
-        setApp((state) => steps.slice(Math.max(0, now.step)).reduce((next, step) => step.apply(next), state));
-      }
-      return REST;
-    });
-  }, [clear, setApp]);
+    finish();
+    const back = home.current;
+    home.current = null;
+    if (back && stay !== 'stay') edit((now) => ({ ...now, page: back }));
+    setDraft('');
+    setTalk(REST);
+  }, [clear, edit, finish]);
+  /** The cross. Part-way through a change it means stop, so the change goes back. */
+  const dismiss = useCallback(() => {
+    if (live.current.phase !== 'doing') { close(); return; }
+    clear();
+    putBack();
+    live.current = REST;
+    close();
+  }, [clear, close, putBack]);
 
   const undo = useCallback(() => {
     if (!undoable) return;
     clear();
     haptic('medium');
-    const { reply, before } = undoable;
-    setApp((now) => reply.undo?.(now, before) ?? now);
-    setUndoable(null);
+    const { reply } = undoable;
+    putBack();
     setTalk((now) => ({ ...REST, phase: 'undone', intent: now.intent, asked: now.asked, reply }));
-  }, [clear, setApp, undoable]);
+  }, [clear, putBack, undoable]);
+  /** "Not what I said": anything changed goes back, and the words go into the text box to be put right. */
+  const correct = useCallback(() => {
+    clear();
+    const { phase, asked } = live.current;
+    if (phase === 'doing' || phase === 'done') putBack();
+    setTalk({ ...REST, phase: 'ready', line: 'What should it say?' });
+    setDraft(asked);
+    setFocus((n) => n + 1);
+  }, [clear, putBack]);
 
   const send = useCallback((text: string) => {
     const words = text.trim();
@@ -151,25 +191,26 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
   const choose = useCallback((id: IntentId) => { const intent = intentById(id); think(intent, intent.say, false); }, [think]);
   const open = useCallback((line?: string, openers?: readonly IntentId[]) => {
     clear();
-    held.current = false;
+    finish();
     setTalk({ ...REST, phase: 'ready', line: line ?? null, openers: openers ?? null });
-  }, [clear]);
+  }, [clear, finish]);
+  /** Back from Settings with the microphone allowed. */
+  const allowMic = useCallback(() => { setMic('on'); open('That’s better. Now I can hear you.'); }, [open]);
 
   /** The coach button. One tap talks; a tap while listening sends; at any other time it starts listening again. */
   const tap = useCallback(() => {
     haptic('medium');
-    if (draft.trim() && talk.phase !== 'rest') { send(draft); return; }
-    if (talk.phase === 'listening' && talk.intent) { think(talk.intent, talk.intent.say, true); return; }
-    if (talk.phase === 'thinking') { if (held.current && talk.reply) { held.current = false; work(talk.reply); } return; }
-    if (talk.phase === 'doing') {
-      if (!held.current || !talk.reply) return;
+    const { phase, intent, reply, step } = talk;
+    if (draft.trim() && phase !== 'rest') { send(draft); return; }
+    if (phase === 'listening' && intent) { think(intent, intent.say, true); return; }
+    if (phase === 'thinking' && held.current && reply) { held.current = false; work(reply); return; }
+    if (phase === 'doing' && held.current && reply) {
       held.current = false;
-      const { reply, step } = talk;
       setApp(reply.steps[step].apply);
-      setTalk((now) => ({ ...now, phase: 'done' }));
+      setTalk((now) => ({ ...now, phase: 'done', landed: reply.steps.length }));
       return;
     }
-    if (talk.phase === 'offline') return;
+    if (phase === 'thinking' || phase === 'doing' || phase === 'offline') { setNudge((n) => n + 1); return; }
     listen();
   }, [draft, listen, send, setApp, talk, think, work]);
   const retry = useCallback(() => { if (talk.intent) think(talk.intent, talk.asked, talk.byVoice); }, [talk, think]);
@@ -177,8 +218,9 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
   const words = useMemo(() => (talk.intent ? talk.intent.say.split(' ').slice(0, talk.heard) : []), [talk.intent, talk.heard]);
   const openers = talk.reply?.offers ?? talk.openers ?? OPENERS[app.page];
   return {
-    ...talk, mic, draft, setDraft, words, openers, undoable, isOpen: talk.phase !== 'rest', isHeld: held.current,
-    greeting: talk.line ?? GREETING[app.page], tap, close, undo, send, choose, open, retry,
-    forgetChange: useCallback(() => setUndoable(null), []),
+    ...talk, mic, sound, draft, setDraft, words, openers, undoable, isOpen: talk.phase !== 'rest', isHeld: held.current, focus, nudge, noteHidden,
+    greeting: talk.line ?? GREETING[app.page], tap, close, dismiss, undo, correct, send, choose, open, retry, allowMic,
+    toggleSound: useCallback(() => setSound((on) => !on), []),
+    hideNote: useCallback(() => setNoteHidden(true), []),
   };
 }

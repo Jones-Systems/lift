@@ -20,6 +20,7 @@ export function Turn({ face, children, delay = 0, style }: { face: string | numb
   const angle = useSharedValue(0);
   const fold = useSharedValue(0);
   const fade = useSharedValue(1);
+  const tall = useSharedValue(0);
   const changed = last.current.face !== face;
   const previous = last.current.children;
   useEffect(() => { last.current = { face, children }; });
@@ -37,19 +38,21 @@ export function Turn({ face, children, delay = 0, style }: { face: string | numb
     fold.value = 0;
     fold.value = withDelay(delay, withTiming(1, timingConfig(voice.motion.turnOut, false, motionEasing.standard)));
     angle.value = -1;
-    angle.value = withDelay(delay + voice.motion.turnOut, withSpring(0, voice.motion.turn));
+    // The new face starts down before the old one has quite gone, so the paper is never missing.
+    angle.value = withDelay(delay + voice.motion.turnIn, withSpring(0, voice.motion.turn));
     const id = setTimeout(() => setOld(null), delay + voice.motion.turnOut);
     return () => clearTimeout(id);
     // Runs only when the face itself changes; the old children are captured at that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [face]);
-  const incoming = useAnimatedStyle(() => ({
-    opacity: angle.value <= -1 ? 0 : fade.value, transformOrigin: 'top', transform: [{ perspective: DEPTH }, { rotateX: `${angle.value * DEG}deg` }],
-  }));
+  const incoming = useAnimatedStyle(() => {
+    const past = angle.value > 0 && tall.value > voice.motion.turnReach ? angle.value * (voice.motion.turnReach / tall.value) : angle.value;
+    return { opacity: angle.value <= -1 ? 0 : fade.value, transformOrigin: 'top', transform: [{ perspective: DEPTH }, { rotateX: `${past * DEG}deg` }] };
+  });
   const outgoing = useAnimatedStyle(() => ({ opacity: reduce ? 1 - fade.value : 1, transformOrigin: 'bottom', transform: [{ perspective: DEPTH }, { rotateX: `${fold.value * DEG}deg` }] }));
   return (
     <View style={style}>
-      <Animated.View style={incoming}>{children}</Animated.View>
+      <Animated.View onLayout={(event) => { tall.value = event.nativeEvent.layout.height; }} style={incoming}>{children}</Animated.View>
       {old ? (
         <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.old, outgoing]}>{old}</Animated.View>
       ) : null}

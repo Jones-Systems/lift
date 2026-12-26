@@ -134,12 +134,14 @@ export type Reply = Readonly<{
   undo?: (now: AppState, before: AppState) => AppState;
   /** Follow-up requests offered as buttons under the answer. */
   offers?: readonly IntentId[];
+  /** Someone may be unwell or in pain: the coach stops smiling, the advice is set larger, and a running clock waits. */
+  calm?: boolean;
   /** A short sign on the page once the coach has closed. */
   mark?: string;
 }>;
 
 export type IntentId =
-  | 'swap-sets' | 'lighter' | 'longer-rest' | 'add-weight' | 'unwell' | 'not-working' | 'stop-here'
+  | 'swap-sets' | 'lighter' | 'longer-rest' | 'add-weight' | 'unwell' | 'sore' | 'not-working' | 'stop-here'
   | 'shorter' | 'why-today' | 'move-day' | 'add-walk' | 'just-squats' | 'my-month' | 'unknown';
 
 export type Intent = Readonly<{
@@ -230,9 +232,14 @@ export const INTENTS: readonly Intent[] = [
     },
   },
   {
-    id: 'unwell', page: null, opener: 'I’m not feeling well', say: 'I’m not feeling very well.', match: /not feeling|unwell|sick|ill\b|dizzy|faint|pain|hurt|chest/i,
+    id: 'unwell', page: null, opener: 'I’m not feeling well', say: 'I’m not feeling very well.', match: /not feeling|unwell|sick|\bill\b|dizzy|faint|chest|(catch|short of) (my )?breath|can.?t breathe/i,
     reply: (app) => answer('Let’s stop and look after you.', 'Sit down and sip some water. If you have chest pain, feel faint or can’t catch your breath, get medical help now.', 'I’m with you',
-      app.workout.status === 'active' ? { offers: ['stop-here', 'longer-rest'] } : undefined),
+      { calm: true, ...(app.workout.status === 'active' ? { offers: ['stop-here', 'longer-rest'] } : null) }),
+  },
+  {
+    id: 'sore', page: null, opener: 'Something hurts', say: 'My knee is a bit sore.', match: /hurt|pain|sore|ache|aching|twinge/i,
+    reply: (app) => answer('Let’s be kind to that today.', 'Leave out anything that hurts. If it’s sharp, swollen or still there tomorrow, ask a doctor.', 'I’m with you',
+      { calm: true, ...(app.workout.status === 'active' ? { offers: ['swap-sets', 'longer-rest', 'stop-here'] } : null) }),
   },
   {
     id: 'not-working', page: 'workout', opener: 'This isn’t working for me', say: 'This isn’t working for me.', match: /isn.?t working|not working|don.?t like|boring/i,
@@ -245,7 +252,7 @@ export const INTENTS: readonly Intent[] = [
       return {
         looking: [targets.finish], lookingSay: 'Saving what you’ve done',
         steps: [{ target: targets.finish, say: 'Wrapping up your workout', apply: (now) => ({ ...now, workout: { ...now.workout, status: 'finished' } }) }],
-        headline: 'Good call. That’s today done.', why: done > 0 ? `You finished ${count(done)} ${setsWord(done)}, and they’re saved. Rest up.` : 'Nothing lost. Your workout will be here when you’re ready.',
+        headline: 'Good call. That’s today done.', why: done > 0 ? 'What you did is saved.' : 'Nothing lost. Your workout will be here when you’re ready.',
         undoneSay: 'You’re back in your workout.', mark: 'Coach finished your workout',
         undo: (now, before) => ({ ...now, workout: { ...now.workout, status: before.workout.status } }),
       };
@@ -339,7 +346,8 @@ export const OPENERS: Readonly<Record<PageId, readonly IntentId[]>> = {
   progress: ['just-squats', 'my-month'],
 };
 /** Offered when the person pauses a workout. */
-export const PAUSE_OPENERS: readonly IntentId[] = ['unwell', 'not-working', 'longer-rest', 'stop-here'];
+export const PAUSE_OPENERS: readonly IntentId[] = ['unwell', 'not-working', 'sore', 'longer-rest', 'stop-here'];
+export const PAUSE_LINE = 'Taking a breather? I’m here if something’s not right.';
 
 export const GREETING: Readonly<Record<PageId, string>> = {
   workout: 'How are these sets feeling?',
@@ -350,13 +358,15 @@ export const GREETING: Readonly<Record<PageId, string>> = {
 
 export const intentById = (id: IntentId): Intent => INTENTS.find((item) => item.id === id) ?? UNKNOWN;
 
-/** Reads a request in the person's own words. Feeling unwell always comes first, then this page, then the others. */
+/** Reads a request in the person's own words. Feeling unwell or sore always comes first, then this page, then the others. */
 export function readRequest(text: string, page: PageId): Intent {
   const words = text.trim();
   const exact = INTENTS.find((item) => item.say === words || item.opener === words);
   if (exact) return exact;
   const unwell = intentById('unwell');
   if (unwell.match.test(words) && !/feel up to/i.test(words)) return unwell;
+  const sore = intentById('sore');
+  if (sore.match.test(words)) return sore;
   const heavier = intentById('add-weight');
   if (page === 'workout' && heavier.match.test(words)) return heavier;
   const matches = INTENTS.filter((item) => item.match.test(words));

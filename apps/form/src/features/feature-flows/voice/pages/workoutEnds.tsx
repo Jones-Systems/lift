@@ -1,5 +1,7 @@
 // Either end of the workout. Before: what is in it, on a winding path of stones, and nothing starts by itself.
 // After: the paper figure cheers, paper pieces fly up and settle round its feet, and the numbers grow in place.
+// Stopping early is met more quietly, since it may follow a hard moment: the figure stands at ease while the sun
+// comes up slowly behind it.
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -98,6 +100,34 @@ export function ReadyWorkout({ app }: PageProps) {
 
 /* ---------------- finished ---------------- */
 
+/** The quiet ending: a sun rising behind a paper hill, and the figure at ease in front of it. */
+function Dawn({ height, figure }: { height: number; figure: number }) {
+  const reduce = useReduceMotion();
+  const d = w.finish.dawn;
+  const up = useSharedValue(reduce ? 1 : 0);
+  useEffect(() => { up.value = reduce ? 1 : withTiming(1, timingConfig(d.rise, false, motionEasing.inOut)); }, [reduce, up, d.rise]);
+  const sun = height * d.sun;
+  const glow = height * d.glow;
+  const low = height * d.low;
+  const risen = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * low }] }));
+  const lit = useAnimatedStyle(() => ({ opacity: up.value, transform: [{ translateY: (1 - up.value) * low }, { scale: d.from + (1 - d.from) * up.value }] }));
+  const ground = height * d.horizon;
+  return (
+    <View style={{ width: height * d.wide, height }}>
+      <View {...hidden} style={[s.sky, { height: ground }]}>
+        <Animated.View style={[s.disc, s.discSoft, { width: glow, height: glow, top: (height * d.middle) - glow / 2 }, lit]} />
+        <Animated.View style={[s.disc, s.discWarm, { width: sun, height: sun, top: (height * d.middle) - sun / 2 }, risen]} />
+      </View>
+      <Svg {...hidden} width="100%" height={height * d.hill} viewBox={`0 0 ${d.box[0]} ${d.box[1]}`} preserveAspectRatio="none" style={[s.hill, { top: ground - height * d.hill * d.crest }]}>
+        <Path d={d.ground} fill={w.color.stoneGreen} />
+      </Svg>
+      <View style={[s.atEase, { bottom: height - ground - height * d.sink }]}>
+        <PaperFigure movement="stand" state="still" size={figure} label="The paper figure stands at ease as the sun comes up" />
+      </View>
+    </View>
+  );
+}
+
 /** Fixed scatter, so the pieces always land in the same friendly heap (and stay put under Reduce Motion). */
 const SCATTER = Array.from({ length: w.finish.pieces }, (_unused, index) => {
   // Each piece gets a slot across the floor and is nudged off it, so the heap is even but never in rows.
@@ -162,7 +192,7 @@ export function FinishedWorkout({ app, update }: PageProps) {
   const reduce = useReduceMotion();
   const run = useRun();
   const { changed, undo } = useStage();
-  const { compact, large, width: column, gutter } = useFlowEnv();
+  const { compact, large, width: column, height: tall, gutter } = useFlowEnv();
   const small = compact || large;
   const f = w.finish;
   const { done } = setTotals(app);
@@ -172,8 +202,8 @@ export function FinishedWorkout({ app, update }: PageProps) {
   const p = useSharedValue(reduce ? 1 : 0);
   const sun = useSharedValue(reduce ? 1 : 0);
   useEffect(() => {
-    haptic('success');
-    if (reduce) { p.value = 1; sun.value = 1; return; }
+    haptic(early ? 'light' : 'success');
+    if (reduce || early) { p.value = 1; sun.value = 1; return; }
     p.value = withTiming(1, timingConfig(f.flight, false, motionEasing.linear));
     sun.value = withSpring(1, w.motion.hop);
     // The celebration plays once.
@@ -182,6 +212,7 @@ export function FinishedWorkout({ app, update }: PageProps) {
   const risen = useAnimatedStyle(() => ({ transform: [{ scale: 0.5 + sun.value * 0.5 }] }));
   const sunSize = small ? f.sunCompact : f.sun;
   const stage = small ? f.stageCompact : f.stage;
+  const calm = tall < w.shortBelow ? f.dawn.shareShort : f.dawn.share;
   const stones = compact ? f.stonesCompact : f.stones;
   const upcoming = app.week.slice(app.week.findIndex((day) => day.today) + 1).find((day) => day.item);
   const count = words[done] ?? String(done);
@@ -199,12 +230,12 @@ export function FinishedWorkout({ app, update }: PageProps) {
     <View testID="voice-finished" style={{ gap: compact ? w.gap.page : w.gap.wide }}>
       <Target id={targets.finish}>
         <View style={{ gap: compact ? w.gap.tight : w.gap.page }}>
-          <View style={[s.party, { height: stage }]}>
+          {early ? <View style={s.party}><Dawn height={stage * calm} figure={(small ? f.figureCompact : f.figure) * calm} /></View> : <View style={[s.party, { height: stage }]}>
             <Animated.View {...hidden} style={[s.partySun, { width: sunSize, height: sunSize }, risen]} />
             <View {...hidden} style={s.burst}>{pieces.filter((_piece, index) => index % 2)}</View>
             <PaperFigure movement="stand" state="celebrate" size={small ? f.figureCompact : f.figure} label="The paper figure cheers with both arms up" />
             <View {...hidden} style={s.burst}>{pieces.filter((_piece, index) => !(index % 2))}</View>
-          </View>
+          </View>}
           <View style={s.finishWords}>
             <T role={compact ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" style={s.middle}>{title}</T>
             <T style={s.middle}>{line}</T>
@@ -217,7 +248,6 @@ export function FinishedWorkout({ app, update }: PageProps) {
         </View>
       </Target>
       <View style={s.finishWords}>
-        {upcoming?.item ? <T role="meta" tone="secondary" style={s.middle}>Next up: {upcoming.item.title}, {upcoming.long}</T> : null}
         {early || lastLogged ? (
           <LinkAction testID="voice-finish-back" label={early ? 'Go back to my workout' : 'Undo that last set'} icon="undo-2" tone="secondary" style={s.middleLink}
             onPress={() => {
@@ -227,6 +257,7 @@ export function FinishedWorkout({ app, update }: PageProps) {
               carryOn();
             }} />
         ) : null}
+        {upcoming?.item ? <T role="meta" tone="secondary" style={s.middle}>Next up: {upcoming.item.title}, {upcoming.long}</T> : null}
       </View>
     </View>
   );
@@ -242,6 +273,12 @@ const s = StyleSheet.create({
   stoneAqua: { backgroundColor: w.color.blob },
   party: { alignItems: 'center', justifyContent: 'center' },
   partySun: { position: 'absolute', borderRadius: w.capsule, backgroundColor: w.color.sun },
+  sky: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center', overflow: 'hidden' },
+  disc: { position: 'absolute', borderRadius: w.capsule },
+  discSoft: { backgroundColor: w.color.sunSoft },
+  discWarm: { backgroundColor: w.color.sun },
+  hill: { position: 'absolute', left: 0 },
+  atEase: { position: 'absolute', alignSelf: 'center' },
   burst: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   piece: { position: 'absolute', width: w.finish.piece, height: w.finish.piece, borderRadius: w.gap.tiny },
   pieceRound: { borderRadius: w.capsule },
