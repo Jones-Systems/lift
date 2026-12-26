@@ -5,19 +5,18 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import Reanimated, { useAnimatedProps, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
-import { RIG_PARTS, type PaperTone } from '../../shared/figure/rig';
+import { RIG_PARTS } from '../../shared/figure/rig';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { t } from '../tokens';
 import { bandAlong, bandAt, bandShape, looseness, PART_POSE, routeIndex, stitchPath, tailShape, type TapeEnd } from './measureBody';
 import { MEASURE_KINDS, type MeasureKind } from './measureModel';
 import { measure } from './measure.tokens';
 import type { Pt } from './motion';
-import { mixSolved } from './PaperLifter';
+import { mixSolved, PaperCard } from './PaperLifter';
 
 const S = measure.scene;
 const C = measure.color;
-const TONE: Record<PaperTone, string> = { skin: t.color.art.skin, shirt: measure.color.shirt, trousers: t.color.art.trousers, shoe: t.color.art.shoe };
-const CUT_EDGE = 1.6;
+/** The same person as on every Body screen. A card's drawing never changes, only where it is, so it is kept while the figure moves. */
+const Card = memo(PaperCard);
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
 const n = (value: number) => Math.round(value * 100) / 100;
 
@@ -33,7 +32,7 @@ function Cards({ of, solved }: { of: readonly number[]; solved: readonly number[
     const [px, py] = card.pivot;
     return (
       <G key={card.id} transform={`translate(${n(solved[index * 3] - px)} ${n(solved[index * 3 + 1] - py)}) rotate(${n(solved[index * 3 + 2])} ${px} ${py})`}>
-        <Path d={card.path} fill={TONE[card.tone]} stroke={t.color.surface} strokeWidth={CUT_EDGE} strokeLinejoin="round" />
+        <Card index={index} />
       </G>
     );
   });
@@ -158,6 +157,7 @@ export const MeasureFigure = memo(function MeasureFigure({ kind, width, height, 
         {ribbon ? (
           <>
             <Path d={ribbon.fill} fill={C.tape} />
+            <Path d={ribbon.rule} fill="none" stroke={C.tapeInk} strokeWidth={measure.tape.ruleWidth} opacity={measure.tape.ruleOpacity} />
             <Path d={ribbon.edges} fill="none" stroke={C.cutEdge} strokeWidth={measure.tape.edgeWidth} strokeLinejoin="round" />
           </>
         ) : null}

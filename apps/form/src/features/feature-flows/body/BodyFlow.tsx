@@ -7,6 +7,7 @@ import { BodyTabs, type BodyTab } from './BodyPage';
 import { FormReview } from './FormReview';
 import { MeasurementsScreen, type MeasureStart } from './Measurements';
 import { usePreviewScreen } from './preview';
+import type { KeptCue } from './reviewModel';
 import { ScanFlow, type ScanStep } from './ScanFlow';
 
 export const BODY_STATES = [
@@ -30,24 +31,29 @@ const SCAN_STATES: Record<ScanStep, BodyState> = { guide: 'scan', frame: 'scan-f
 
 export function BodyFlow({ state }: { state: BodyState }) {
   const [screen, setScreen] = useState<BodyState>(state);
-  // Set when the review opens straight from filming: the five reps draw themselves in, once.
+  // How many reps of the next set have been filmed here; null until one is. `fresh` is the first look at them, when
+  // the reps draw themselves in once.
+  const [filmed, setFilmed] = useState<number | null>(null);
   const [fresh, setFresh] = useState(false);
+  // The one cue the person chose to carry into the next set. It lives here so every screen of the flow remembers it.
+  const [kept, setKept] = useState<KeptCue | null>(null);
   usePreviewScreen(LABELS[screen]);
 
   const go = useCallback((next: BodyState) => { setFresh(false); setScreen(next); }, []);
-  const onTab = useCallback((tab: BodyTab) => go(tab === 'review' ? (state === 'review-empty' ? 'review-empty' : 'review') : 'measure'), [go, state]);
+  const home: BodyState = state === 'review-empty' && filmed === null ? 'review-empty' : 'review';
+  const onTab = useCallback((tab: BodyTab) => go(tab === 'review' ? home : 'measure'), [go, home]);
   const film = useCallback(() => go('scan'), [go]);
 
   const step = SCAN_STEPS[screen];
   if (step) {
     return (
-      <ScanFlow step={step} onStep={(next) => go(SCAN_STATES[next])} onClose={() => go(state === 'review-empty' ? 'review-empty' : 'review')}
-        onReview={() => { setFresh(true); setScreen('review'); }} />
+      <ScanFlow step={step} onStep={(next) => go(SCAN_STATES[next])} onClose={() => go(home)} kept={kept}
+        onReview={(reps) => { setFilmed(reps); setFresh(true); setScreen('review'); }} />
     );
   }
   if (screen === 'review' || screen === 'review-empty') {
     const tabs = <BodyTabs value="review" onChange={onTab} onFilm={film} />;
-    return <FormReview tabs={tabs} empty={screen === 'review-empty'} fresh={fresh} onFilm={film} />;
+    return <FormReview tabs={tabs} empty={screen === 'review-empty'} filmed={filmed} fresh={fresh} kept={kept} onKeep={setKept} onFilm={film} />;
   }
   const tabs = <BodyTabs value="measure" onChange={onTab} />;
   // Measurements moves between its own entry and trend views and reports them, so the screen name stays true.

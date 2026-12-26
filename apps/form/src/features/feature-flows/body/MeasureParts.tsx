@@ -27,8 +27,8 @@ export const PartRow = memo(function PartRow({ kind, onChange, testID }: { kind:
   const place = (animate: boolean) => {
     const spot = spots.current[kind];
     if (!spot) return;
-    x.value = animate && !reduce ? withSpring(spot.x, body.motion.notch) : spot.x;
-    w.value = animate && !reduce ? withSpring(spot.width, body.motion.notch) : spot.width;
+    x.value = animate && !reduce ? withSpring(spot.x, measure.settle) : spot.x;
+    w.value = animate && !reduce ? withSpring(spot.width, measure.settle) : spot.width;
     if (large) scroller.current?.scrollTo({ x: Math.max(0, spot.x - (width - spot.width) / 2), animated: animate && !reduce });
   };
   useEffect(() => { place(ready); }, [kind, reduce]);

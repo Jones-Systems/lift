@@ -18,13 +18,13 @@ const pose = (angles: Parameters<typeof poseFrom>[0]) => solveRig(clampAngles(po
 /** The far leg a little behind, both feet flat on the floor (an ankle takes up what the hip and knee have turned). */
 const STANCE = { hipFar: -5, kneeFar: 3, ankleFar: 8 } as const;
 
-/** One standing pose per part: the arms lift out of the tape's way. */
+/** One quiet standing pose per part. The arms lift only as far as the tape needs; for the chest they hang over it. */
 export const PART_POSE: Record<MeasureKind, readonly number[]> = {
-  waist: pose({ ...STANCE, neck: 13, shoulderNear: 40, elbowNear: 74, shoulderFar: 30, elbowFar: 86 }),
-  hips: pose({ ...STANCE, hipFar: -3, kneeFar: 2, ankleFar: 5, neck: 17, shoulderNear: 34, elbowNear: 44, shoulderFar: 26, elbowFar: 52 }),
-  chest: pose({ ...STANCE, neck: 6, shoulderNear: 68, elbowNear: 92, shoulderFar: 58, elbowFar: 100 }),
-  thigh: pose({ hipNear: 10, kneeNear: 6, ankleNear: -4, hipFar: -8, kneeFar: 4, ankleFar: 12, neck: 22, shoulderNear: -26, elbowNear: 14, shoulderFar: -6, elbowFar: 16 }),
-  upper_arm: pose({ ...STANCE, neck: 14, shoulderNear: 33, elbowNear: 9, shoulderFar: -8, elbowFar: 8 }),
+  waist: pose({ ...STANCE, neck: 13, shoulderNear: 34, elbowNear: 74, shoulderFar: 29, elbowFar: 76 }),
+  hips: pose({ ...STANCE, hipFar: -3, kneeFar: 2, ankleFar: 5, neck: 15, shoulderNear: 32, elbowNear: 58, shoulderFar: 27, elbowFar: 60 }),
+  chest: pose({ ...STANCE, neck: 6, shoulderNear: -12, elbowNear: 8, shoulderFar: -4, elbowFar: 8 }),
+  thigh: pose({ hipNear: 10, kneeNear: 6, ankleNear: -4, hipFar: -8, kneeFar: 4, ankleFar: 12, neck: 16, shoulderNear: -22, elbowNear: 12, shoulderFar: -4, elbowFar: 10 }),
+  upper_arm: pose({ ...STANCE, neck: 14, shoulderNear: 8, elbowNear: 4, shoulderFar: -8, elbowFar: 8 }),
 };
 
 /** The card each part belongs to, the point on it (relative to its pivot) and half the body's width there. */
@@ -55,13 +55,13 @@ export function bandAlong(along: number, solved: readonly number[]): Band {
   return { x: mix(a.x, b.x), y: mix(a.y, b.y), turn: mix(a.turn, b.turn), half: mix(a.half, b.half) };
 }
 
-/** Opens as it sets off and draws snug on arrival, with one small squeeze. */
+/** Opens as it sets off and draws snug on arrival. */
 export function looseness(u: number): number {
   if (u <= 0 || u >= 1) return 0;
   if (u < 0.22) return Math.sin((u / 0.22) * (Math.PI / 2));
   if (u < 0.62) return 1;
   const v = (u - 0.62) / 0.38;
-  return Math.cos(v * Math.PI * 0.62) * (1 - v) - 0.16 * Math.sin(v * Math.PI) * v;
+  return (1 - v) ** 2 * (1 + 2 * v);
 }
 
 const n = (value: number) => Math.round(value * 100) / 100;
@@ -108,6 +108,8 @@ export type TailShape = Readonly<{
   edges: string;
   /** The line its ticks are drawn along, just inside the ticked edge. */
   ticks: string;
+  /** The fine line printed along its plain edge. */
+  rule: string;
 }>;
 
 /**
@@ -117,12 +119,13 @@ export type TailShape = Readonly<{
 export function tailShape(from: TapeEnd, to: TapeEnd): TailShape {
   // How far each end keeps going its own way before it turns: enough to swing out close to the screen's edge.
   const out = Math.max(S.tailPull * 2, from.at[0] - S.tailPull);
-  const back = Math.max(S.tailPull * 2, to.at[0] + S.tailPull);
+  const back = Math.max(S.tailPull, to.at[0] - S.tailFoot);
   const c1: Pt = [from.at[0] + from.way[0] * out, from.at[1] + from.way[1] * out];
   const c2: Pt = [to.at[0] - to.way[0] * back, to.at[1] - to.way[1] * back];
   const inner: Pt[] = [];
   const outer: Pt[] = [];
   const ticks: Pt[] = [];
+  const rule: Pt[] = [];
   for (let i = 0; i <= S.tailSamples; i += 1) {
     const u = i / S.tailSamples;
     const v = 1 - u;
@@ -136,9 +139,11 @@ export function tailShape(from: TapeEnd, to: TapeEnd): TailShape {
     const ny = -dx / len;
     inner.push([x + nx * w, y + ny * w]);
     outer.push([x - nx * w, y - ny * w]);
+    const plain = w * (1 - 2 * measure.tape.ruleInset);
+    rule.push([x - nx * plain, y - ny * plain]);
     const inset = w - S.tailInset - S.tailTick / 2;
     ticks.push([x + nx * inset, y + ny * inset]);
   }
   const trace = (points: readonly Pt[]) => points.map(([x, y]) => `${n(x)} ${n(y)}`).join(' L ');
-  return { fill: `M ${trace(inner)} L ${trace([...outer].reverse())} Z`, edges: `M ${trace(inner)} M ${trace(outer)}`, ticks: `M ${trace(ticks)}` };
+  return { fill: `M ${trace(inner)} L ${trace([...outer].reverse())} Z`, edges: `M ${trace(inner)} M ${trace(outer)}`, ticks: `M ${trace(ticks)}`, rule: `M ${trace(rule)}` };
 }

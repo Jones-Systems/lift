@@ -52,6 +52,11 @@ export const body = {
     /** The camera view: the same room, a little dimmer, so the framing marks read. */
     room: [[0, art.sand, 1], [0.7, art.sunwash, 1], [1, art.mist, 1]] as GradientStops,
   },
+  /**
+   * Tailoring that makes the paper figure a grown-up: short silver hair, an ear and quiet seams. The sage shirt
+   * stands clear of the warm sky and is the same on every screen.
+   */
+  figure: { shirt: art.hill, hair: '#8fa49b', ear: '#c9806b', seam: t.color.ink, seamOpacity: 0.2, seamWidth: 0.9, far: t.color.ink, farOpacity: 0.12 },
   /** Faces for numbers drawn inside a picture. They follow the text roles, so they change when the roles do. */
   font: { numeral: typeStyles.bodyStrong.fontFamily, headline: typeStyles.sectionTitle.fontFamily },
   radius: { stage: 36, blob: 32, leaf: 28, pill: t.radius.capsule },

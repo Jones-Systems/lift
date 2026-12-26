@@ -14,7 +14,6 @@ import { useDialValue, type Dial } from './measureDial';
 import { formatValue, stepBy, unitName, UNIT_RANGE, type LengthUnit } from './measureModel';
 import { measure } from './measure.tokens';
 import type { Pt } from './motion';
-import { body } from './tokens';
 
 const P = measure.tape;
 const C = measure.color;
@@ -92,7 +91,7 @@ export function TapeScrubber({ at, dial, label, unit, prior, width, compact, han
     const carry = still || Math.abs(speed) < measure.roll.flickFrom ? 0 : speed * measure.roll.decayMs;
     const target = Math.min(most, Math.max(least, Math.round(from + carry)));
     if (still || Math.abs(target - from) < 1) {
-      at.value = still ? target : withSpring(target, body.motion.notch);
+      at.value = still ? target : withSpring(target, measure.settle);
       show(target);
       return;
     }
@@ -140,7 +139,7 @@ export function TapeScrubber({ at, dial, label, unit, prior, width, compact, han
     if (!quiet) haptic('selection');
     dial.set(next);
     const to = tenths(next);
-    at.value = live.current.reduce ? to : withSpring(to, body.motion.notch);
+    at.value = live.current.reduce ? to : withSpring(to, measure.settle);
     show(to);
   }, [at, dial, show, stop, unit]);
   handle.current = { nudge };
@@ -181,7 +180,7 @@ export function TapeScrubber({ at, dial, label, unit, prior, width, compact, han
   );
 }
 
-/** The tape itself: one curved piece of yellow paper. It never moves; the ticks on it do. */
+/** The tape itself: one curved length of yellow, with a fine line along its plain edge. It never moves; what is printed on it does. */
 const Strip = memo(function Strip({ width, compact }: { width: number; compact: boolean }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const { centre: [cx, cy], thickness, height, angle } = tapeShape(width, compact);
@@ -200,6 +199,8 @@ const Strip = memo(function Strip({ width, compact }: { width: number; compact: 
   const lower = `A ${bottom.r} ${bottom.r} 0 0 1 ${from(bottom.r)}`;
   const sector = `${upper} L ${n(bottom.from)} ${n(bottom.y)} ${lower} Z`;
   const edges = `${upper} M ${n(bottom.from)} ${n(bottom.y)} ${lower}`;
+  const plain = arc(P.radius + thickness * (1 - P.ruleInset), 0);
+  const rule = `M ${n(plain.from)} ${n(plain.y)} A ${plain.r} ${plain.r} 0 0 1 ${from(plain.r)}`;
   return (
     <View style={s.layer} {...hidden}>
       <Svg width={width} height={height + edge}>
@@ -214,6 +215,7 @@ const Strip = memo(function Strip({ width, compact }: { width: number; compact: 
           </RadialGradient>
         </Defs>
         <Path d={sector} fill={C.tape} />
+        <Path d={rule} fill="none" stroke={C.tapeInk} strokeWidth={P.ruleWidth} opacity={P.ruleOpacity} />
         <Path d={edges} fill="none" stroke={C.cutEdge} strokeWidth={edge} />
         <Path d={sector} fill={`url(#${id}-shade)`} />
         <Rect x={0} y={0} width={width} height={height} fill={`url(#${id}-lens)`} />
@@ -302,13 +304,13 @@ const Needle = memo(function Needle({ width, compact }: { width: number; compact
   const x = head + P.needleEdge;
   const boxTop = top - P.needleTop;
   const tip = P.needleTop + P.needleLength;
-  // A long drop with its point on the tick being read.
-  const drop = `M ${x} ${tip} C ${x - head * 0.34} ${tip * 0.62} ${x - head} ${tip * 0.42} ${x - head} ${head + P.needleEdge} `
+  // A slim index pin with its point on the tick being read.
+  const pin = `M ${x} ${tip} C ${x - head * 0.34} ${tip * 0.62} ${x - head} ${tip * 0.42} ${x - head} ${head + P.needleEdge} `
     + `A ${head} ${head} 0 1 1 ${x + head} ${head + P.needleEdge} C ${x + head} ${tip * 0.42} ${x + head * 0.34} ${tip * 0.62} ${x} ${tip} Z`;
   return (
     <View style={[s.needle, { left: width / 2 - x, top: boxTop }]} {...hidden}>
       <Svg width={x * 2} height={tip + P.needleEdge * 2}>
-        <Path d={drop} fill={C.needle} stroke={C.needleEdge} strokeWidth={P.needleEdge} strokeLinejoin="round" />
+        <Path d={pin} fill={C.needle} stroke={C.needleEdge} strokeWidth={P.needleEdge} strokeLinejoin="round" />
       </Svg>
     </View>
   );

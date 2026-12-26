@@ -11,8 +11,6 @@ export const measure = {
     /** Paper ground the scenes stand on. */
     ground: body.color.sand,
     wash: body.color.sunwash,
-    /** For measuring, the figure wears sage, so that the yellow on it is always the tape. */
-    shirt: body.color.hill,
     tapeInk: t.color.ink,
     cutEdge: t.color.surface,
     needle: t.color.action,
@@ -30,6 +28,7 @@ export const measure = {
     highlight: body.color.sun,
     shade: t.color.ink,
     lens: t.color.surface,
+    metal: t.color.controlBorder,
     clear: t.color.transparent,
   },
 
@@ -38,6 +37,7 @@ export const measure = {
     tabs: body.page.top + body.tabs.height + body.tabs.pad * 2,
     gap: body.page.gapTight,
     parts: 48,
+    partsLarge: 60,
     dock: 84,
     /** The dock while the person has not yet chosen whether to save. */
     dockChoice: 170,
@@ -47,7 +47,7 @@ export const measure = {
     privacy: 60,
     heroMin: 150,
     heroMax: 412,
-    heroMinLarge: 236,
+    heroMinLarge: 196,
     heroMinLargeChoice: 150,
     /** At large text the how-to moves out of the scene, so the figure and the number share it. */
     heroMaxLarge: 260,
@@ -74,13 +74,13 @@ export const measure = {
     /** Room for the saved-entries button at the top of the column when the scene is short. */
     columnUnderChip: 46,
     chipTop: 0,
-    bandU: 7,
+    bandU: 6,
     bandClearU: 1.3,
     /** How far the tape's front dips and its back rises: the scene is seen from a little above. */
     bandTilt: 0.3,
     bandEdge: 1,
-    tickU: 2.6,
-    tickWidthU: 0.7,
+    tickU: 2,
+    tickWidthU: 0.5,
     backOpacity: 0.75,
     stitch: 1.3,
     stitchDash: '2.6 2.8',
@@ -89,19 +89,21 @@ export const measure = {
     tapReach: 48,
     tailSamples: 34,
     /** Ticks on the loose end keep the big tape's spacing and slide with it. */
-    tailTick: 7,
+    tailTick: 5,
     tailInset: 0.6,
-    tailTickWidth: 1.3,
-    tailPull: 14,
+    tailTickWidth: 1,
+    /** How close to the screen's edge the loose end swings, as it leaves the body and as it comes round: a flat, easy fall. */
+    tailPull: 26,
+    tailFoot: 2,
     poolRx: 0.27,
     poolRy: 8,
     discR: 0.47,
-    discOpacity: 0.75,
+    discOpacity: 0.65,
     /** Travelling between two parts: a base time plus a little for every part passed. */
     travelMs: 420,
     travelPartMs: 130,
     /** How much the band opens while it travels, before it is drawn snug again. */
-    loosen: 0.46,
+    loosen: 0.3,
   },
 
   /** The big number. Three-digit numbers step down a size, so there is room to spare in a wider typeface too. */
@@ -114,20 +116,24 @@ export const measure = {
   /** The hanging tape. It is an arc of a large circle whose middle is the lowest point, under the needle. */
   tape: {
     radius: 640,
-    thickness: 66,
-    thicknessCompact: 58,
+    thickness: 54,
+    thicknessCompact: 48,
+    /** The fine line printed along the tape's plain edge, in from that edge as a share of its width. */
+    ruleInset: 0.085,
+    ruleWidth: 0.8,
+    ruleOpacity: 0.55,
     /** One 0.1 step along the tick edge. */
     step: 10,
-    minor: 11,
-    half: 18,
-    major: 27,
-    tickWidth: 1.4,
-    majorWidth: 2.4,
+    minor: 8,
+    half: 13,
+    major: 20,
+    tickWidth: 1,
+    majorWidth: 1.6,
     tickInset: 0,
-    numberTop: 29,
-    numberTopCompact: 26,
+    numberTop: 24,
+    numberTopCompact: 20,
     numberBox: 60,
-    numberNear: 1.42,
+    numberNear: 1.18,
     /** Steps over which a number grows as it nears the needle. */
     numberReach: 7,
     /** Steps over which a number fades before it reaches the bend. */
@@ -138,10 +144,10 @@ export const measure = {
     lastLift: 4,
     lastText: 12,
     edgeWidth: 1.6,
-    needleTop: 17,
-    needleLength: 26,
-    needleHead: 8.5,
-    needleEdge: 2,
+    needleTop: 15,
+    needleLength: 21,
+    needleHead: 5.5,
+    needleEdge: 1.6,
     lens: 46,
     /** Where the big tape bends up into its loose end, from the left edge. */
     join: 86,
@@ -150,33 +156,34 @@ export const measure = {
     /** Units of tape kept ready on each side of the needle. */
     ahead: 4,
     shadeEdge: 0.16,
-    lensOpacity: 0.42,
+    lensOpacity: 0.32,
   },
   steps: { button: 48, tuck: 6, gap: t.space.s8, repeatDelay: 380, repeatEvery: 95, hapticRepeats: 3 },
   /** Momentum after a flick, and how fast the tape rolls to another part's number. */
   roll: { decayMs: 230, flickFrom: 0.02, glideMs: 620, restSteps: 0.02, waitMs: 80 },
+  /** Everything here comes to rest without overshooting, the way a tape does when you stop pulling it. */
+  settle: { stiffness: 420, damping: 42, mass: 1 },
 
   chart: {
     height: 272,
     heightMin: 214,
     heightMax: 340,
-    /** A low, quiet sun behind the chart. It marks nothing. */
-    disc: [0.62, 0.52, 0.4],
-    discOpacity: 0.6,
     /** Everything between the row of parts and the dock except the chart itself: the reading and the sentence. */
     around: 208,
     guideOpacity: 0.28,
     trail: 0.45,
-    trailWidth: 3,
-    snipRadius: 14,
-    snipPad: 14,
-    snipEdge: 2,
+    trailWidth: 2.4,
+    snipRadius: 4,
+    snipPad: 12,
+    /** How far the saved number's path bows on its way down. */
+    flightBow: 16,
     padTop: 34,
     padBottom: 34,
     tapeWidth: 40,
-    tapeRadius: 9,
+    tapeRadius: 3,
     tapeOver: 9,
-    coil: 13,
+    /** The metal tip at the end of the scale. */
+    tip: 7,
     left: 74,
     right: 44,
     leftCompact: 66,
@@ -195,6 +202,9 @@ export const measure = {
     labelAside: 13,
     labelBox: 72,
     labelEdge: 8,
+    /** A digit's width as a share of its size, with room to spare for a wider typeface, and the least gap between two values. */
+    labelEm: 0.62,
+    labelApart: 6,
     labelLine: 18,
     labelLineOn: 24,
     labelMaxScale: 1.6,
@@ -213,8 +223,9 @@ export const measure = {
     scaleLine: 18,
     curve: 12,
     dateBox: 72,
-    ripple: 34,
-    rippleWidth: 2.4,
+    ripple: 26,
+    rippleWidth: 1.6,
+    rippleOpacity: 0.7,
     dotFrom: 0.5,
     /** The saved number's journey from the tape to its place on the thread. */
     flightMs: 720,
@@ -233,7 +244,7 @@ export const measure = {
     bin: flow.frame.target,
   },
 
-  consent: { icon: 34, rowGap: t.space.s12, gap: t.space.s12, maxHeight: 0.62, maxHeightLarge: 0.42, thread: 2.4 },
+  consent: { icon: 34, rowGap: t.space.s12, gap: t.space.s12, maxHeight: 0.62, maxHeightLarge: 0.38, thread: 2.4 },
   strip: { minHeight: flow.frame.target, gap: t.space.s8 },
   reading: { gap: t.space.s2, block: t.space.s12 },
   /** An empty trend: the figure takes what the words and the button leave. */

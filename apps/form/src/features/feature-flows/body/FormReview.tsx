@@ -10,7 +10,7 @@ import { T, useFlowEnv } from '../kit';
 import { BodyPage, Gutter } from './BodyPage';
 import { WhenSeen } from './motion';
 import { review } from './review.tokens';
-import { openingIndex, SAMPLE_SET, setLine, steadiestRep, type Lens, type RepReview } from './reviewModel';
+import { openingIndex, SAMPLE_SET, setLine, steadiestRep, type KeptCue, type Lens, type RepReview } from './reviewModel';
 import { useReviewPlayer, usePlayer } from './reviewPlayer';
 import { EmptyReview } from './ReviewEmpty';
 import { LensRow } from './ReviewLenses';
@@ -25,7 +25,11 @@ const OPENS_ON = openingIndex(REPS);
 const STEADIEST = steadiestRep(REPS);
 
 
-export function FormReview({ empty, fresh, tabs, onFilm }: { tabs: ReactNode; empty?: boolean; fresh?: boolean; onFilm: () => void }) {
+export function FormReview({ empty, fresh, tabs, onFilm }: {
+  tabs: ReactNode; empty?: boolean; fresh?: boolean; onFilm: () => void;
+  /** Reps filmed in the next set, or null while the set on show is the one before it. */
+  filmed: number | null; kept: KeptCue | null; onKeep: (cue: KeptCue | null) => void;
+}) {
   const scroll = useRef<ScrollView>(null);
   return (
     <BodyPage testID="body-review" top={tabs} scrollRef={scroll}>

@@ -266,6 +266,9 @@ export const SAMPLE_SET = {
   ] satisfies RepReview[],
 } as const;
 
+/** A cue the person chose to carry into the next set: which rep it came from, and its short words. */
+export type KeptCue = { rep: number; words: string };
+
 /** The moment a rep is opened at: the one that shows what its headline is about. */
 export function openingProgress(rep: RepReview): number {
   if (rep.verdict === 'look' && rep.focus === 'path') return partStart(rep, 'up') + (1 - partStart(rep, 'up')) * 0.5;

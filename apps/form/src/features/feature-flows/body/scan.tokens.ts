@@ -37,7 +37,6 @@ export const scan = {
     cone: body.color.sunGlow,
     coneEdge: body.color.sunDeep,
     thread: body.color.thread,
-    threadQuiet: body.color.threadQuiet,
     glass: light.color.glassStrong,
     chip: light.color.glass,
     sheet: light.color.surfaceRaised,
@@ -45,7 +44,6 @@ export const scan = {
     selectionPressed: t.color.line,
     control: t.color.controlBorder,
     mine: t.color.action,
-    onMine: t.color.onAction,
     theirs: t.color.selection,
     scrim: t.color.scrim,
     clear: t.color.transparent,
@@ -137,7 +135,7 @@ export const scan = {
   guide: {
     /** Rig units across the scene, from the lifter's far side to the phone's. */
     acrossU: 372,
-    minScale: 0.86, maxScale: 1.24,
+    maxScale: 1.24,
     aboveU: 48,
     /** Extra sky on a screen with room for it. */
     roomyU: 34,
@@ -196,7 +194,6 @@ export const scan = {
     timerTight: { size: 15, line: 21, cap: 1.1 },
     chipPadXTight: t.space.s8,
     chipPadX: t.space.s12,
-    chipPadY: t.space.s4,
     chipHeight: 32,
     edge: t.stroke.control,
     pressed: flow.opacity.pressed,

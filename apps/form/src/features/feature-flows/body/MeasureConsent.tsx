@@ -8,7 +8,7 @@ import { haptic } from '../../shared/motion';
 import { T, useFlowEnv, useGlyph } from '../kit';
 import { t } from '../tokens';
 import { measure } from './measure.tokens';
-import { Land, Thread, usePen } from './motion';
+import { Thread, usePen } from './motion';
 import { body } from './tokens';
 
 const CONSENT_POINTS: readonly { icon: 'ruler' | 'lock-keyhole' | 'trash-2' | 'users-round'; text: string }[] = [
@@ -72,9 +72,9 @@ function Points() {
           </Svg>
         </View>
       ) : null}
-      {CONSENT_POINTS.map((point, index) => (
+      {CONSENT_POINTS.map((point) => (
         <View key={point.text} style={s.point}>
-          <Land delayMs={index * body.motion.penGapMs} style={s.icon}><Icon name={point.icon} size={glyph} color={t.color.ink} /></Land>
+          <View style={s.icon}><Icon name={point.icon} size={glyph} color={t.color.ink} /></View>
           <T role="meta" style={s.flex}>{point.text}</T>
         </View>
       ))}

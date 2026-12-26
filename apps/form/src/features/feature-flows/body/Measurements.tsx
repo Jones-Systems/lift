@@ -3,7 +3,7 @@
 // travels in along a thread and becomes the newest point, with Undo beside the confirmation. Trend: the saved values as
 // one thread on a plainly labelled scale, and every entry on demand, each with its own delete that always asks first.
 // Copy describes numbers only: no targets, no judgement, no colour for direction.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type ScrollView } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 import { Icon } from '../../shared/icons';
@@ -151,7 +151,7 @@ function useSceneLayout(choice: 'none' | 'closed' | 'open') {
   return useMemo(() => {
     const { screen, scene, steps } = measure;
     const tape = tapeShape(width, compact);
-    const fixed = screen.tabs + screen.gap + screen.parts + tape.height + steps.button - steps.tuck + steps.gap + (choice === 'none' ? screen.dock : choice === 'open' ? screen.dockChoiceOpen : large ? screen.dockChoiceLarge : screen.dockChoice);
+    const fixed = screen.tabs + screen.gap + (large ? screen.partsLarge : screen.parts) + tape.height + steps.button - steps.tuck + steps.gap + (choice === 'none' ? screen.dock : choice === 'open' ? screen.dockChoiceOpen : large ? screen.dockChoiceLarge : screen.dockChoice);
     const room = height - fixed - (height >= screen.tallFrom && choice === 'none' ? screen.privacy : 0);
     const chip = choice === 'none' ? scene.columnUnderChip : 0;
     // While the choice is in the dock, large text leaves a short screen less: the figure gives way so the tape stays in view.
@@ -317,6 +317,9 @@ function Trend({ testID, tabs, overlay, kind, onKind, unit, onUnit, entries, sel
   const name = kindLabel(kind);
   const selected = entries.find((entry) => entry.id === selectedId) ?? entries[entries.length - 1] ?? null;
   const show = useCallback((id: string) => { onSelect(id); scroller.current?.scrollTo({ y: 0, animated: !reduce }); }, [onSelect, reduce]);
+  // Large text on a short screen: start just past the tabs, so that a newly saved point and its date clear the dock.
+  const makeRoom = large && height < measure.screen.tallFrom && notice?.kind === 'saved';
+  useLayoutEffect(() => { if (makeRoom) scroller.current?.scrollTo({ y: measure.screen.tabs, animated: false }); }, [makeRoom]);
   const toggle = () => {
     haptic('selection');
     setListOpen(!listOpen);
@@ -333,7 +336,7 @@ function Trend({ testID, tabs, overlay, kind, onKind, unit, onUnit, entries, sel
       dock={(
         <View style={s.dock}>
           {notice ? <Strip notice={notice} onUndo={onUndo} /> : null}
-          <ActionButton label={entries.length ? 'Add a measurement' : `Measure your ${name.toLowerCase()}`} icon="plus" testID="measure-add" onPress={onAdd} />
+          <ActionButton label={large ? 'Add a number' : entries.length ? 'Add a measurement' : `Measure your ${name.toLowerCase()}`} icon="plus" testID="measure-add" onPress={onAdd} />
         </View>
       )}>
       <PartRow kind={kind} onChange={onKind} testID="measure-kinds" />
@@ -365,7 +368,7 @@ function Trend({ testID, tabs, overlay, kind, onKind, unit, onUnit, entries, sel
           <MeasureFigure kind={kind} width={width} height={emptyHeight + measure.scene.padBottom * 2} centreX={width / 2} top={measure.scene.padTop} figureHeight={emptyHeight} />
           <Gutter gap="tight">
             <T role="sectionTitle" accessibilityRole="header" style={s.centre}>{`Nothing saved for your ${name.toLowerCase()}`}</T>
-            <T tone="secondary" style={s.centre}>Your first number becomes the first point on your thread.</T>
+            <T tone="secondary" style={s.centre}>Your first number starts the line on this chart.</T>
           </Gutter>
         </View>
       )}

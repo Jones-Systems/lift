@@ -9,9 +9,38 @@ import { t } from '../tokens';
 import { body } from './tokens';
 
 const TONE: Record<PaperTone, string> = {
-  skin: t.color.art.skin, shirt: t.color.art.shirt, trousers: t.color.art.trousers, shoe: t.color.art.shoe,
+  skin: t.color.art.skin, shirt: body.figure.shirt, trousers: t.color.art.trousers, shoe: t.color.art.shoe,
 };
 const CUT_EDGE = 1.6;
+
+type Detail = { d: string; fill?: string; stroke?: string; width?: number; opacity?: number };
+const seam = (d: string): Detail => ({ d, stroke: body.figure.seam, width: body.figure.seamWidth, opacity: body.figure.seamOpacity });
+/** Drawn on top of a card, in the card's own rest position, so every detail folds with its card. */
+const DETAILS: Readonly<Record<string, readonly Detail[]>> = {
+  head: [
+    { d: 'M11.6 -75 C8.5 -76.8 5 -76.4 3.4 -73.8 C2.6 -71.6 1.6 -70 -0.6 -69.8 C-2.4 -69.6 -2.8 -66.8 -2.6 -64.6 C-3.4 -62 -4 -60 -5.6 -59.4 C-14.6 -61.6 -13.6 -82.4 0.5 -82 C7.4 -81.8 11.2 -79 11.6 -75 Z', fill: body.figure.hair },
+    { d: 'M-1.6 -69.4 C0.8 -70 1.9 -68 1.2 -66.2 C0.6 -64.8 -1 -64.6 -1.6 -65.8 C-2 -67 -2 -68.4 -1.6 -69.4 Z', fill: body.figure.ear },
+  ],
+  torso: [seam('M-4.6 -58.6 C-2 -55.6 3 -55.4 6.6 -58.2')],
+  upperArmNear: [seam('M-5.2 -19.8 L5.5 -19.8')],
+  thighNear: [seam('M1.5 4 L1 38')],
+  shinNear: [seam('M-0.5 48 L-0.5 78')],
+};
+
+/** One card with its tailoring. Limbs on the far side sit in a little shade, so near and far never read as one. */
+export function PaperCard({ index, tone }: { index: number; tone?: Partial<Record<PaperTone, string>> }) {
+  const card = RIG_PARTS[index];
+  return (
+    <>
+      <Path d={card.path} fill={tone?.[card.tone] ?? TONE[card.tone]} />
+      {card.side === 'far' ? <Path d={card.path} fill={body.figure.far} opacity={body.figure.farOpacity} /> : null}
+      <Path d={card.path} fill="none" stroke={t.color.surface} strokeWidth={CUT_EDGE} strokeLinejoin="round" />
+      {DETAILS[card.id]?.map((detail) => (
+        <Path key={detail.d} d={detail.d} fill={detail.fill ?? 'none'} stroke={detail.stroke} strokeWidth={detail.width} opacity={detail.opacity} strokeLinecap="round" />
+      ))}
+    </>
+  );
+}
 const round = (value: number) => Math.round(value * 100) / 100;
 
 /**
@@ -26,7 +55,7 @@ export function PaperLifter({ solved, ghost, opacity }: { solved: readonly numbe
         const [px, py] = card.pivot;
         return (
           <G key={card.id} transform={`translate(${round(solved[index * 3] - px)} ${round(solved[index * 3 + 1] - py)}) rotate(${round(solved[index * 3 + 2])} ${px} ${py})`}>
-            <Path d={card.path} fill={ghost ?? TONE[card.tone]} stroke={ghost ? ghost : t.color.surface} strokeWidth={CUT_EDGE} strokeLinejoin="round" />
+            {ghost ? <Path d={card.path} fill={ghost} stroke={ghost} strokeWidth={CUT_EDGE} strokeLinejoin="round" /> : <PaperCard index={index} />}
           </G>
         );
       })}

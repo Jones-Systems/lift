@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LightBackdrop } from '../../shared/light';
 import { useFlowEnv } from '../kit';
+import type { KeptCue } from './reviewModel';
 import { ScanDone } from './ScanDone';
 import { ScanFrame } from './ScanFrame';
 import { ScanGuide } from './ScanGuide';
@@ -16,7 +17,9 @@ import { scan } from './scan.tokens';
 export type ScanStep = 'guide' | 'frame' | 'live' | 'done';
 
 export function ScanFlow({ step, onStep, onClose, onReview }: {
-  step: ScanStep; onStep: (step: ScanStep) => void; onClose: () => void; onReview: () => void;
+  step: ScanStep; onStep: (step: ScanStep) => void; onClose: () => void; onReview: (reps: number) => void;
+  /** The cue kept from the last set, if any. */
+  kept: KeptCue | null;
 }) {
   const { width, height, large } = useFlowEnv();
   const { top, bottom } = useSafeAreaInsets();
@@ -36,7 +39,7 @@ export function ScanFlow({ step, onStep, onClose, onReview }: {
       {step === 'guide' ? <><LightBackdrop /><ScanGuide insetTop={top} insetBottom={bottom} onOpen={toFrame} onClose={onClose} /></> : null}
       {step === 'frame' ? <ScanFrame layout={layout} onStart={toLive} onClose={onClose} /> : null}
       {step === 'live' ? <ScanLive layout={layout} lastPose={lastPose} onDone={toDone} onClose={onClose} onGuide={toGuide} /> : null}
-      {step === 'done' ? <ScanDone layout={layout} reps={reps} lastPose={lastPose} onReview={onReview} onAgain={toFrame} onClose={onClose} /> : null}
+      {step === 'done' ? <ScanDone layout={layout} reps={reps} lastPose={lastPose} onReview={() => onReview(reps)} onAgain={toFrame} onClose={onClose} /> : null}
     </View>
   );
 }
