@@ -388,16 +388,17 @@ export function solveHelpers(body: Body, bones: Bones): Bones {
 export function centreOfMass(body: Body, bones: Bones, load: readonly { at: Vec; share: number }[] = []): Vec {
   let sum: Vec = [0, 0, 0], total = 0;
   const put = (p: Vec, m: number) => { sum = add(sum, scale(p, m)); total += m; };
-  const { mass: m, size } = body.grown;
+  const { mass: m, centres: c, size } = body.grown;
+  // The skull offset and heel-to-toe-joint fraction belong to the rig. The table uses the crown and the tip of the toe.
   put(add(bones.head.p, rotate(bones.head.r, [0, 0.055 * size, 0.02 * size])), m.head);
   const hips = scale(add(bones.femL.p, bones.femR.p), 0.5);
-  put(mix(at(body, bones, 'thorax', scale(add(body.rest.clavL, body.rest.clavR), 0.5)), hips, 0.4486), m.trunk);
+  put(mix(at(body, bones, 'thorax', scale(add(body.rest.clavL, body.rest.clavR), 0.5)), hips, c.trunk), m.trunk);
   for (const S of SIDES) {
-    put(mix(bones['hum' + S].p, bones['ulna' + S].p, 0.5772), m.upperArm);
-    put(mix(bones['ulna' + S].p, bones['hand' + S].p, 0.4574), m.forearm);
-    put(mix(bones['hand' + S].p, at(body, bones, 'hand' + S, body.rest['m1' + S]), 0.79), m.hand);
-    put(mix(bones['fem' + S].p, bones['tib' + S].p, 0.4095), m.thigh);
-    put(mix(bones['tib' + S].p, bones['foot' + S].p, 0.4395), m.shank);
+    put(mix(bones['hum' + S].p, bones['ulna' + S].p, c.upperArm), m.upperArm);
+    put(mix(bones['ulna' + S].p, bones['hand' + S].p, c.forearm), m.forearm);
+    put(mix(bones['hand' + S].p, at(body, bones, 'hand' + S, body.rest['m1' + S]), c.hand), m.hand);
+    put(mix(bones['fem' + S].p, bones['tib' + S].p, c.thigh), m.thigh);
+    put(mix(bones['tib' + S].p, bones['foot' + S].p, c.shank), m.shank);
     put(mix(at(body, bones, 'foot' + S, body.leg[S].heel), bones['toe' + S].p, 0.6), m.foot);
   }
   for (const l of load) put(l.at, l.share);

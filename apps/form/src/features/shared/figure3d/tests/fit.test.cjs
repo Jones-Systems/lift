@@ -4,15 +4,99 @@ const { part } = require('./load-engine.cjs');
 const { bodies, bodyOf, files, header, ids, judge, PEOPLE, person, run, was } = require('./fit-people.cjs');
 
 const { audit } = part('audit');
-const { createBody } = part('body');
+const { createBody, DISTRIBUTION } = part('body');
 const { parseExercise } = part('exercise');
 const { LEAN_LIMIT, readStill, USUAL_ANKLE } = part('fit/fit');
 const { ankleFrom, guideFor, planFor } = part('fit/guide');
 const { buildOf, PARTS, personFrom, usualFor, vary } = part('fit/person');
-const { FIGURE_HEIGHT } = part('fit/shape');
-const { createStills } = part('motion');
+const { factorsOf, FIGURE_HEIGHT, shapeBody } = part('fit/shape');
+const { carried, createStills } = part('motion');
+const { centreOfMass } = part('solve');
 
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a.toFixed(3)}, wanted ${b.toFixed(3)}`);
+
+test('a leg reading carries the spread of the chosen group, with equal weight when none was given', () => {
+  const at = group => buildOf({ heightCm: 170, group });
+  const men = at('men'), women = at('women'), both = at();
+  for (const p of PARTS) near(both.parts[p].cm, (men.parts[p].cm + women.parts[p].cm) / 2, 1e-12, p);
+  near(women.parts.hips.sd, Math.sqrt(6.05), 1e-12, 'hip spread');
+  near(both.parts.hips.sd, Math.sqrt(5.51), 1e-12, 'pooled hip spread');
+  for (const [group, hip, leg] of [['women', -0.60, 4.17], ['men', -1.06, 4.30], ['everyone', -1.06, 4.30]]) {
+    const p = personFrom({ heightCm: 170, hipToAnkle: { cm: usualFor('hipToAnkle', 170, group) + 3, errorCm: 1.1 } }, group);
+    const { hips } = buildOf(p).parts;
+    near(hips.cm - hips.usual, 3 * hip / (leg + 1.1 ** 2), 1e-12, group);
+  }
+});
+
+test('one ruler for both groups keeps the original man and gives a woman her own proportions', () => {
+  const f = group => factorsOf(buildOf({ heightCm: FIGURE_HEIGHT, group }));
+  const m = f('men'), w = f('women'), both = f();
+  for (const p of PARTS) {
+    near(m[p], p === 'foot' ? usualFor(p, FIGURE_HEIGHT, 'men') / 24.1 : 1, 1e-12, p);
+    near(both[p], (m[p] + w[p]) / 2, 1e-12, p);
+  }
+  const man = shapeBody(header, m).body, woman = shapeBody(header, w).body;
+  near(woman.leg.L.thigh - man.leg.L.thigh, 0.0092, 0.0001, 'thigh');
+  near(woman.leg.L.shank - man.leg.L.shank, 0.0122, 0.0001, 'same ankle height, different knee height');
+  near(woman.biacromial - man.biacromial, -0.0263, 0.0001, 'shoulders');
+  near(woman.hipWidth - man.hipWidth, 0.0138, 0.0001, 'hips');
+  // Preserve a measured fit from before the model header, including the pull on the other parts.
+  const scan = personFrom({ heightCm: 170, hipToAnkle: { cm: usualFor('hipToAnkle', 170, 'men') + 3, errorCm: 1.1 } }, 'men');
+  const fitted = shapeBody(header, factorsOf(buildOf(scan))).body;
+  near(fitted.leg.L.thigh, 0.4210051824, 1e-9, 'thigh');
+  near(fitted.leg.L.shank, 0.3980085501, 1e-9, 'shin');
+  near(fitted.grown.mass.trunk, 0.4196856858, 1e-9, 'trunk share');
+});
+
+test('a second model gives the same woman the same joint lengths to a millimetre', () => {
+  // A smaller model with a different ankle height, knee and elbow. A uniform resize alone would miss the changed lengths.
+  const other = structuredClone(header), s = 0.91;
+  const scale = ([x, y, z]) => [x * s, y * s - 0.01, z * s];
+  for (const j of other.joints) {
+    j.c = scale(j.c);
+    if (/^tib[LR]$/.test(j.n)) j.c[1] += 0.016;
+    if (/^(ulna|rad)[LR]$/.test(j.n)) j.c[1] -= 0.014;
+    if (/^toe[LR]$/.test(j.n)) j.c[1] += 0.01;
+  }
+  for (const [name, v] of Object.entries(other.landmarks)) if (!/Ax[LR]$/.test(name)) other.landmarks[name] = name.startsWith('ulna') ? scale(v) : v.map(x => x * s);
+  other.outline = other.outline.map(([y, a, b]) => [y * s - 0.01, a * s, b * s]);
+  const dimensions = b => ({ thigh: b.leg.L.thigh, shin: b.leg.L.shank, upper: b.arm.L.upper, fore: Math.hypot(...b.arm.L.elbow.map((x, i) => x - b.arm.L.wrist[i])) });
+  const measured = dimensions(createBody(other));
+  const parts = { trunk: 47.6 * s, head: 28.7 * s, hand: 18.3 * s, foot: 24.1 * s, shoulders: 40.6 * s, hips: 33.8 * s };
+  for (const [name, length] of Object.entries(measured)) parts[name] = length * 100;
+  other.figure = { group: 'women', height: FIGURE_HEIGHT * s - 1, crown: 1.69 * s - 0.01, parts };
+  const factors = factorsOf(buildOf(person(165, { thigh: 1.5, fore: -1 }, 'women')));
+  const original = shapeBody(header, factors).body, second = shapeBody(other, factors).body;
+  for (const [p, length] of Object.entries(dimensions(original))) near(dimensions(second)[p], length, 0.001, p);
+  const trunk = b => b.rest.humL[1] - b.rest.femL[1];
+  near(trunk(second), trunk(original), 0.001, 'trunk');
+  near(second.biacromial, original.biacromial, 0.001, 'shoulders');
+  near(second.hipWidth, original.hipWidth, 0.001, 'hips');
+  near(second.grown.skin(1.69, 0)[0], original.grown.skin(1.69, 0)[0], 0.001, 'crown');
+  near(second.grown.size, original.grown.size, 1e-12, 'equipment scale');
+  assert.equal(createBody(other).grown.mass.thigh, 0.1478);
+  assert.equal(shapeBody(other, factorsOf(buildOf({ heightCm: 165 }))).body.grown.centres.thigh, (0.3612 + 0.4095) / 2);
+  parts.shin = 0;
+  assert.throws(() => shapeBody(other, factors), /figure measurements/);
+});
+
+test('mass follows the lifter and shifts balance on the same pose without changing the load', () => {
+  const { men, women, everyone } = DISTRIBUTION;
+  assert.deepEqual(women.mass, { head: 0.0668, trunk: 0.4257, upperArm: 0.0255, forearm: 0.0138, hand: 0.0056, thigh: 0.1478, shank: 0.0481, foot: 0.0129 });
+  assert.deepEqual(women.centres, { trunk: 0.4151, upperArm: 0.5754, forearm: 0.4559, hand: 0.7474, thigh: 0.3612, shank: 0.4352 });
+  const factors = factorsOf(buildOf(person(170, {}, 'women'))), body = shapeBody(header, factors).body;
+  const sameBones = group => shapeBody(header, { ...factors, group }).body;
+  for (const table of ['mass', 'centres']) for (const key of Object.keys(men[table])) {
+    near(everyone[table][key], (men[table][key] + women[table][key]) / 2, 1e-12, key);
+  }
+  for (const group of ['men', 'women', 'everyone']) {
+    const { mass } = sameBones(group).grown;
+    near(Object.entries(mass).reduce((sum, [k, v]) => sum + (k === 'head' || k === 'trunk' ? v : 2 * v), 0), 1, 1e-12, group);
+  }
+  const e = run('deadlift', body, {}).exercise, start = createStills(body, e, true)(0);
+  const balance = b => centreOfMass(b, start.bones, carried(e, start.props))[2];
+  near(balance(body) - balance(sameBones('men')), -0.001022, 0.00001, 'loaded deadlift, metres');
+});
 
 test('a person is the average for their height, moved by what was read off them', () => {
   const plain = buildOf({ heightCm: 180, group: 'men' });
