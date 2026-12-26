@@ -8,7 +8,7 @@ import { count } from '../progress/records';
 import { Icon } from './Icon';
 import { Pop, Squeeze } from './motion';
 import { planMotion, planStyle as p, step, tiles } from './plan.tokens';
-import { Exchange, Glide, Unroll } from './PlanMotion';
+import { Choice, Exchange, Glide, Unroll } from './PlanMotion';
 import { Picker, Tile } from './PlanPicture';
 import { color, s, spring } from './tokens';
 import { Action, T, useLayout } from './ui';
@@ -20,12 +20,12 @@ export function Lengths({ now, choose }: { now: Setup['minutes'] | number; choos
   return <View style={[p.lengths, large && p.lengthsLarge]} accessibilityRole="radiogroup" accessibilityLabel="How long today">
     {minutes.map(value => {
       const on = value === now;
-      return <Squeeze key={value} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} aria-checked={on} accessibilityLabel={value + ' minutes'}
+      return <Choice key={value} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} aria-checked={on} accessibilityLabel={value + ' minutes'}
         onPress={() => { if (!on) choose(value); }} style={p.length}>
         <View style={[p.chipBack, on && p.chipOn]} />
         <Pop mark={on}><T kind="action" style={[s.centered, on && s.white]}>{value}</T></Pop>
         <T kind="caption" style={on ? s.white : s.muted}>min</T>
-      </Squeeze>;
+      </Choice>;
     })}
   </View>;
 }

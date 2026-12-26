@@ -154,7 +154,6 @@ function Band({ rest, over }: { rest: Rest; over: number | null }) {
     </Animated.View>
     {ended ? <Arrive key="over" from="below" style={w.inside}>
       <T kind="page" style={[w.time, !small && words.clockShort]}>Set {over}</T>
-      <T kind="label" style={w.breath}>Ready when you are</T>
     </Arrive> : <Animated.View style={[w.inside, !quiet && pop]}>
       <T kind="giant" style={[s.tabular, w.time, face]} testID="clock" accessibilityRole="timer" maxFontSizeMultiplier={1.2}>
         {minutes}<T kind="giant" style={[s.colon, w.time, face]}>:</T>{seconds}</T>
@@ -205,7 +204,7 @@ export function RestView({ j, run, rest, up, over, skip, back, ahead }: {
   const before = setsOf(run.session, rest.move);
   const place = before.findIndex(set => set.id === rest.entry.id) + 1;
   const short = useShort();
-  const talk = over ? move.name : encouragement(j, rest, before.length >= rest.move.sets);
+  const talk = over ? 'Ready when you are.' : encouragement(j, rest, before.length >= rest.move.sets);
   // The cards pass under the finger as the field rises, so they wait too.
   const guard = useGuard(rest.entry.id);
   const go = useRef({ back, ahead });
@@ -231,12 +230,12 @@ export function RestView({ j, run, rest, up, over, skip, back, ahead }: {
       </View>
       <Band rest={rest} over={over ? up.number : null} />
       <View style={w.talk}>
-        {over ? <View style={w.roundSpace} /> : <Squeeze accessibilityRole="button" accessibilityLabel={rest.paused ? 'Resume rest' : 'Pause rest'}
+        {!over && <Squeeze accessibilityRole="button" accessibilityLabel={rest.paused ? 'Resume rest' : 'Pause rest'}
           onPress={() => { if (!reason) rest.toggle(); }} accessibilityState={{ disabled: !!reason }} aria-disabled={!!reason} style={w.roundKey}>
           <Icon name={rest.paused ? 'play' : 'pause'} tint={color.surface} /></Squeeze>}
         <Arrive key={talk} from="below" style={w.talkText}><T kind={short ? 'label' : 'sub'} style={[s.centered, w.onField]} accessibilityLiveRegion={over ? 'polite' : 'none'}
           accessibilityLabel={over ? `Rest is over. ${move.name}, set ${up.number}. Ready when you are.` : undefined}>{talk}</T></Arrive>
-        {over ? <View style={w.roundSpace} /> : <Squeeze accessibilityRole="button" accessibilityLabel="+15s" accessibilityHint="Rest a little longer."
+        {!over && <Squeeze accessibilityRole="button" accessibilityLabel="+15s" accessibilityHint="Rest a little longer."
           onPress={() => { if (!reason) rest.extend(); }} accessibilityState={{ disabled: !!reason }} aria-disabled={!!reason} style={w.roundKey}>
           <T kind="label" style={w.onField}>+15s</T></Squeeze>}
       </View>

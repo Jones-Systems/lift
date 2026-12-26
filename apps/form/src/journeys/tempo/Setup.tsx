@@ -11,6 +11,7 @@ import { shownLoad } from '../weight';
 import { Squeeze } from './motion';
 import { Fields, Stage } from './Movement';
 import { tiles } from './plan.tokens';
+import { Choice } from './PlanMotion';
 import { Tile } from './PlanPicture';
 import { setupLook as look, shortScreen } from './setup.tokens';
 import { color, motion, s, setupStyle as t } from './tokens';
@@ -48,10 +49,10 @@ function Picker<V extends string | number>({ title, options, current, choose, wo
     <View style={wrap ? t.choicesWrap : t.choices} testID={id} accessibilityRole="radiogroup" accessibilityLabel={title}>
       {options.map(value => {
         const selected = value === current;
-        return <Squeeze key={value} accessibilityRole="radio" accessibilityState={{ checked: selected, selected }} aria-checked={selected}
+        return <Choice key={value} accessibilityRole="radio" accessibilityState={{ checked: selected, selected }} aria-checked={selected}
           onPress={() => choose(value)} style={[wrap ? t.chip : t.choice, selected && look.picked]}>
           <T kind="label" style={[s.centered, selected && s.white]}>{words(value)}</T>
-        </Squeeze>;
+        </Choice>;
       })}
     </View>
   </View>;
@@ -83,12 +84,12 @@ function Schedule({ j }: { j: Journey }) {
       <View testID="days" style={wrap ? t.choicesWrap : t.choices}>
         {names.map((name, i) => {
           const selected = days.includes(i + 1);
-          return <Squeeze key={name} accessibilityRole="checkbox" accessibilityLabel={name}
+          return <Choice key={name} accessibilityRole="checkbox" accessibilityLabel={name}
             accessibilityValue={{ text: selected ? setup.minutes + ' minutes' : 'Rest day' }}
             accessibilityState={{ checked: selected }} aria-checked={selected} onPress={() => toggle(i + 1)}
             style={[wrap ? t.chip : t.choice, !wrap && t.weekday, selected && look.picked]}>
             <T kind={wrap ? 'label' : 'small'} style={selected && s.white}>{name.slice(0, 3)}</T>
-          </Squeeze>;
+          </Choice>;
         })}
       </View>
       {/* Each training day's session length, aligned under its day; the checkboxes already announce it. */}

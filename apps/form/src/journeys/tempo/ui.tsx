@@ -7,7 +7,7 @@ import type { Journey, Tab } from '../model';
 import type { JourneyPort } from '../port';
 import { Fade } from '../shared/Fade';
 import { Icon, type SymbolName } from './Icon';
-import { ScrollTicks, Squeeze, useScrollTicks } from './motion';
+import { ScrollTicks, spaceBar, Squeeze, useScrollTicks } from './motion';
 import { color, kit, measures, ramp, s, spring, type } from './tokens';
 
 export const Layout = createContext({ width: measures.phone, large: false, scale: 1 });
@@ -118,7 +118,7 @@ export function Tabs({ j }: { j: Journey }) {
       {tabs.map(([tab, label]) => {
         const active = j.tab === tab;
         return <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: active }} aria-selected={active}
-          onPress={() => j.select(tab)} style={({ pressed }) => [s.navTab, active && !bar && s.tint, pressed && s.pressed]}>
+          onPress={() => j.select(tab)} {...spaceBar({ accessibilityRole: 'tab', onPress: () => j.select(tab) })} style={({ pressed }) => [s.navTab, active && !bar && s.tint, pressed && s.pressed]}>
           <Icon name={tab} size={24} tint={active ? color.action : color.muted} />
           <T kind="tab" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[s.centered, active ? s.accent : s.muted]}>{label}</T>
         </Pressable>;

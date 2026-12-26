@@ -279,7 +279,9 @@ for (const variant of ['harbor', 'tempo'] as const) {
     await render(local(variant));
     if (!harbor) expect(await screen.findByText('Set 2 of 2 · 8 reps · 50 lb')).toBeTruthy();
     await press('Resume workout');
-    await press(harbor ? 'Review & finish' : 'Finish');
+    // Tempo ends a workout from Pause, so the exercise screen has no button that could be read as "finish this exercise".
+    if (harbor) await press('Review & finish');
+    else { await press('Pause workout'); await press('End workout'); }
     await press('Finish workout');
     expect(await screen.findByLabelText('View workout')).toBeTruthy();
     expect(screen.getByLabelText('This week')).toBeTruthy();
@@ -403,7 +405,8 @@ test('tempo names a personal record and pace only against earlier saved workouts
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   await press('Log set 1');
   await press('Skip rest');
-  await press('Finish');
+  await press('Pause workout');
+  await press('End workout');
   await press('Finish workout');
   expect(await screen.findByLabelText('Personal record, Goblet squat, 50 lb × 8')).toBeTruthy();
   expect(screen.getByText(/^Pace · .+ per set, rests included$/)).toBeTruthy();

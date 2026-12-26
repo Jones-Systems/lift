@@ -156,7 +156,6 @@ export const w = StyleSheet.create({
   inside: { ...center },
   time: { color: color.surface },
   over: { ...all, zIndex: 6 },
-  roundSpace: { minWidth: 54 },
   breath: { color: color.done },
   talk: { ...row, gap: 12, minHeight: 60 },
   talkText: { flex: 1, minWidth: 0 },

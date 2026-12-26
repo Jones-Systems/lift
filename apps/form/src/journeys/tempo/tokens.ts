@@ -158,7 +158,7 @@ export const todayStyle = StyleSheet.create({
   wideTitle: { marginTop: 20, marginBottom: 32 },
   details: { ...row, flexWrap: 'wrap', columnGap: 20, rowGap: 4 },
   shorter: { minHeight: 52, justifyContent: 'center' },
-  first: { ...row, gap: 14, marginTop: 12, paddingVertical: 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.rule },
+  first: { ...row, gap: 14, marginTop: 12, paddingVertical: 16 },
   intro: { paddingTop: 12, paddingBottom: 8, gap: 4 },
 });
 

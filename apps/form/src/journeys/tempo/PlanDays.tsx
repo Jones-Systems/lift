@@ -5,9 +5,8 @@ import { civil, dayText, shift, timeText } from '../dates';
 import type { Journey } from '../model';
 import { routineFor } from '../sample/routine';
 import { Icon } from './Icon';
-import { Squeeze } from './motion';
 import { planMotion, planStyle as p, ring, upcoming } from './plan.tokens';
-import { Pulled, Toss } from './PlanMotion';
+import { Choice, Pulled, Toss } from './PlanMotion';
 import { band, color, pigments, s } from './tokens';
 import { T, useLayout } from './ui';
 
@@ -73,7 +72,7 @@ export function PlanDays({ days, chosen, choose }: { days: PlanDay[]; chosen: st
         {index > 0 && <View aria-hidden style={[p.between, large && p.betweenLarge]}>
           {Array.from({ length: Math.min(rests, 4) }, (_, i) => <View key={i} style={p.restMark} />)}
         </View>}
-        <Squeeze accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} onPress={() => choose(day.date)}
+        <Choice accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} onPress={() => choose(day.date)}
           accessibilityLabel={`${day.today ? 'Today, ' : ''}${dayText(day.date)}. ${spoken(day)}`}
           style={[p.day, large && p.dayLarge]}>
           <View style={[p.ring, large && p.ringLarge]}>
@@ -86,7 +85,7 @@ export function PlanDays({ days, chosen, choose }: { days: PlanDay[]; chosen: st
               : <T kind="small" numberOfLines={1}>{state(day)}</T>}
             <T kind="small" style={s.muted}>{length(day)}</T>
           </View>
-        </Squeeze>
+        </Choice>
       </Toss>;
     })}
   </ScrollView>;

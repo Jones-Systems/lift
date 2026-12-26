@@ -72,13 +72,23 @@ export function Pull({ children, direction, style }: { children: ReactNode; dire
 
 const Touch = Animated.createAnimatedComponent(Pressable);
 /** A press squeezes at once and springs back. The tap itself is never delayed. */
+/** Browsers give only buttons the space bar; radios, checkboxes and tabs get it here. */
+export function spaceBar({ accessibilityRole, onPress }: { accessibilityRole?: string; onPress?: unknown }) {
+  if (Platform.OS !== 'web' || typeof onPress !== 'function' || !accessibilityRole || !['radio', 'checkbox', 'tab'].includes(accessibilityRole)) return null;
+  return { onKeyDown: (event: { key: string; repeat?: boolean; preventDefault(): void }) => {
+    if (event.key !== ' ') return;
+    event.preventDefault();
+    if (!event.repeat) onPress(event);
+  } };
+}
+
 export function Squeeze({ style, children, ...props }: Omit<PressableProps, 'style' | 'children'> & { style?: StyleProp<ViewStyle>; children?: ReactNode }) {
   const quiet = useReduceMotion();
   const at = useSharedValue(0);
   const moving = useAnimatedStyle(() => ({ transform: [
     { scaleX: interpolate(at.value, [0, 1], [1, pull.spread]) }, { scaleY: interpolate(at.value, [0, 1], [1, pull.squeeze]) }] }));
   const to = (value: number) => { if (!quiet) at.value = withSpring(value, spring.press); };
-  return <Touch {...props} onPressIn={event => { to(1); props.onPressIn?.(event); }} onPressOut={event => { to(0); props.onPressOut?.(event); }}
+  return <Touch {...spaceBar(props as { accessibilityRole?: string; onPress?: unknown })} {...props} onPressIn={event => { to(1); props.onPressIn?.(event); }} onPressOut={event => { to(0); props.onPressOut?.(event); }}
     style={[style, !quiet && moving]}>{children}</Touch>;
 }
 

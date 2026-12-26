@@ -1,9 +1,20 @@
-import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { useReduceMotion } from '../../features/shared/motionProvider';
+import { Squeeze } from './motion';
 import { planMotion } from './plan.tokens';
 import { pull, spring } from './tokens';
+
+/** One of a set of choices. The web only gives buttons the space bar, so radios, checkboxes and tabs get it here. */
+export function Choice({ onPress, ...props }: Omit<ComponentProps<typeof Squeeze>, 'onPress'> & { onPress(): void }) {
+  const key = (event: { key: string; repeat?: boolean; preventDefault(): void }) => {
+    if (event.key !== ' ') return;
+    event.preventDefault();
+    if (!event.repeat) onPress();
+  };
+  return <Squeeze {...props} onPress={onPress} {...(Platform.OS === 'web' ? { onKeyDown: key } : {})} />;
+}
 
 /** Keeps an item where the eye left it, then lets it spring to its new place in the list. */
 export function Glide({ children, style, still }: { children: ReactNode; style?: StyleProp<ViewStyle>; still?: boolean }) {

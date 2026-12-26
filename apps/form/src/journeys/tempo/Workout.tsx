@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../../features/shared/motion';
@@ -228,7 +228,8 @@ export function Workout({ j }: { j: Journey }) {
   const [drops, drop] = useState(0);
   const resting = rest ?? over;
   const showing = !!resting && look.at === 'rest';
-  useEffect(() => {
+  // Before the next paint, so the page under the field never flashes.
+  useLayoutEffect(() => {
     if (wasResting.current && !resting && !quiet) drop(n => n + 1);
     wasResting.current = showing;
   }, [quiet, resting, showing]);
