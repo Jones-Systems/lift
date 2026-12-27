@@ -21,15 +21,12 @@ export function plain(value: unknown): value is object {
     Reflect.ownKeys(value).length === Object.keys(value).length;
 }
 
-function record(required: Fields, optional: Fields = {}, binding?: symbol): Check {
+function record(required: Fields, optional: Fields = {}): Check {
   return value => {
     if (!value || typeof value !== 'object' || Array.isArray(value) ||
         (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) return false;
     for (const key of Reflect.ownKeys(value)) {
-      if (typeof key === 'symbol') {
-        if (key !== binding) return false;
-        continue;
-      }
+      if (typeof key === 'symbol') return false;
       if (!Object.hasOwn(required, key) && !Object.hasOwn(optional, key)) return false;
       const field = Object.getOwnPropertyDescriptor(value, key);
       if (!field?.enumerable || !('value' in field)) return false;
@@ -120,13 +117,10 @@ const context = record({
     permitted: list(permission) }),
 });
 const check = record({ protocolId: text, instructions: text, keepConstant: strings, supports: text, weakens: text, stopRuleId: text });
-const issued = record({ ...capture, signature: text, issuedAtMs: number });
+const possible = record({ status: one('possible'), observation: finding, questionToCheck: text, confidence,
+  alternatives: strings, followUp: check, evidenceIds: strings });
 
-export function validInputs(current: unknown, evidence: readonly unknown[], binding?: symbol): boolean {
+export function validInputs(current: unknown, evidence: readonly unknown[], followUp = false): boolean {
   if (!context(current)) return false;
-  if (!binding) return Array.isArray(evidence) && list(finding)(evidence);
-  const [limit, trial] = evidence;
-  const possible = record({ status: one('possible'), observation: finding, questionToCheck: text, confidence,
-    alternatives: strings, followUp: check, evidenceIds: strings }, {}, binding);
-  return possible(limit) && issued(Reflect.get(limit as object, binding)) && finding(trial);
+  return followUp ? possible(evidence[0]) && finding(evidence[1]) : list(finding)(evidence);
 }

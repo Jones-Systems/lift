@@ -1,6 +1,7 @@
 import { expect, test } from '@jest/globals';
 import type { AdaptiveHold, AdaptiveRequest, Symptom } from '../../../../../services/api/src/planning/adaptive/contracts';
 import { localStop, type Warning } from '../../../src/features/adaptive/safety';
+import { guidanceStop, strongestStop } from '../../../src/features/movement/guidance/safety';
 import { emptyBaseline, emptyResult } from '../../../src/features/baseline/model';
 import {
   GUIDANCE_PREREQUISITES, GUIDANCE_RETEST, GUIDANCE_RULES, GUIDANCE_RULE_VERSION, type GuidanceRule,
@@ -572,7 +573,11 @@ test.each(['emergency', 'urgent', 'same_day', 'clinical_review'] as const)('pass
   expect(engine.consider([original], current)).toMatchObject({ stop: hold });
   expect(engine.suggest(limit, trial, current)).toMatchObject({ stop: hold });
   const result = engine.suggest(limit, trial, current);
-  expect(result.status === 'withheld' && result.stop).toBe(hold);
+  if (result.status !== 'withheld') throw new Error('Missing interruption');
+  expect(result.stop).toEqual(hold);
+  expect(result.stop).not.toBe(hold);
+  expect(Object.isFrozen(result.stop)).toBe(true);
+  expect(Object.isFrozen(hold)).toBe(false);
 });
 
 test('a later denial cannot retract a warning, and the highest existing route supplies the only message', () => {
@@ -839,6 +844,80 @@ test('filming evidence belongs to its review, capture, side and view at all thre
   expect(engine.suggest(limit, borrowed, context).status).toBe('withheld');
 });
 
+test('a damaged wrapper preserves an intact hold or explicit baseline step stop', () => {
+  const hold: AdaptiveHold = { status: 'clarify', applied: false, field: 'symptoms', message: 'Existing message',
+    evidenceIds: ['fixture'], question: 'Existing question' };
+  const saved = { status: 'withheld', reason: 'safety_hold', confidence: 'low', stpo: hold } as const;
+  for (const api of [engine, { consider, suggest }]) {
+    expect(api.suggest(limit, saved, context)).toMatchObject({ stop: hold });
+    expect(api.suggest(saved, trial, null!)).toMatchObject({ stop: hold });
+    for (const [pain, stop, expected] of [
+      ['new', 'pain', 'stopped'], ['familiar', 'pain', 'stopped'], ['none', 'unsteady', 'stopped'],
+      ['none', 'interrupted', 'interrupted'],
+    ] as const) {
+      const step = { ...emptyResult('free'), pain, stop };
+      const baseline = { ...emptyBaseline(), steps: { 'squat-side': step } };
+      const current = { ...context, safetyInput: { ...safetyInput, baselineStepp: step } };
+      const shared = { ...context, safetyInput: { ...safetyInput, baseline, baselineStep: step } };
+      expect(api.consider([original], shared)).toMatchObject({ stop: expected });
+      expect(api.consider([original], current)).toMatchObject({ stop: expected });
+      expect(api.suggest(limit, trial, current)).toMatchObject({ stop: expected });
+    }
+  }
+});
+
+test('only indexed data can supply warnings and answers, regardless of input iterators', () => {
+  let calls = 0;
+  class Hidden<T> extends Array<T> {
+    override [Symbol.iterator]() { calls++; return super.slice(1).values(); }
+  }
+  const warnings = new Hidden<Warning>('chest_pain_or_pressure');
+  const input = { ...safetyInput, baseline: { ...emptyBaseline(), warnings } };
+  const emergency = { status: 'withheld', stop: { route: 'emergency' } };
+  expect(guidanceStop(context.safety, input)).toMatchObject(emergency);
+  const first = checkIn('uncertain').turns[0]!;
+  const facts = new Hidden(first.facts[0]!, { id: 'b', kind: 'symptoms', value: 'none' } as const);
+  const masked = { ...safetyInput, checkIn: { ...checkIn(), turns: [{ ...first, facts }] } };
+  for (const api of [engine, { consider, suggest }]) {
+    expect(api.consider([original], { ...context, safetyInput: input })).toMatchObject(emergency);
+    expect(api.suggest(limit, trial, { ...context, safetyInput: input })).toMatchObject(emergency);
+    expect(api.consider([original], { ...context, safetyInput: masked }).status).toBe('withheld');
+    expect(api.suggest(limit, trial, { ...context, safetyInput: masked }).status).toBe('withheld');
+  }
+  expect(calls).toBe(0);
+});
+
+test('accessors and inherited data never clear a decision or obscure a separate emergency', () => {
+  let calls = 0;
+  const broken = () => { calls++; throw new Error('unreadable'); };
+  const emergency = engine.consider([original], { ...context,
+    safetyInput: { ...safetyInput, checkIn: checkIn('chest_pain_or_pressure') } });
+  const unsafe = Object.defineProperty({ ...eligibility }, 'other', { get: broken });
+  const unreadable = Object.defineProperty({ ...trial }, 'other', { get: broken });
+  const request = checkIn();
+  Object.defineProperty(request.turns[0]!.facts[0]!, 'value', { get: () => ++calls === 1 ? 'uncertain' : 'none' });
+  const inherited = Object.setPrototypeOf([], Object.create(Array.prototype, { route: { value: 'emergency' } }));
+  let failures = 0;
+  const bad = new Proxy({}, { ownKeys() { failures++; throw new Error('unreadable keys'); } });
+  const current = { ...context, eligibility: unsafe };
+  for (const api of [engine, { consider, suggest }]) {
+    for (const input of [current, { ...context, eligibility: { ...eligibility, exclusions: inherited } },
+      { ...context, safetyInput: { ...safetyInput, checkIn: request } }]) {
+      expect(api.consider([original], input).status).toBe('withheld');
+      expect(api.suggest(limit, trial, input).status).toBe('withheld');
+    }
+    expect(api.suggest(limit, unreadable, context).status).toBe('withheld');
+    expect(api.suggest(emergency, unreadable, context)).toEqual(emergency);
+    expect(api.suggest(limit, Object.create({ ...trial }), context).status).toBe('withheld');
+    expect(api.consider([original], { ...current, safetyInput: { ...safetyInput,
+      checkIn: checkIn('chest_pain_or_pressure') } })).toEqual(emergency);
+    expect(api.suggest(emergency, trial, { ...context, eligibility: bad as typeof eligibility })).toEqual(emergency);
+  }
+  expect(strongestStop(unreadable, emergency)).toEqual(emergency);
+  expect(failures).toBe(2);
+  expect(calls).toBe(0);
+});
+
 test('equivalent evidence survives key reordering but changed values and clip identities do not', () => {
   const reverse = <T extends object,>(record: T) => Object.fromEntries(Object.entries(record).reverse()) as T;
   const observation = original.finding.observation;
@@ -849,7 +928,10 @@ test('equivalent evidence survives key reordering but changed values and clip id
   expect(issued.status).toBe('possible');
   if (limit.status !== 'possible') throw new Error('Missing control');
   const reordered = { ...review, confirmation: reverse(confirmation), comparisons: [reverse(comparison)] };
-  expect(engine.suggest({ ...limit, observation: copy }, trial, { ...context, review: reordered }).status).toBe('suggestion');
+  expect(engine.suggest(issued, trial, { ...context, review: reordered }).status).toBe('suggestion');
+  expect(engine.suggest({ ...limit }, trial, context).status).toBe('withheld');
+  expect(engine.suggest({ ...limit, observation: copy }, trial, { ...context, review: reordered }).status).toBe('withheld');
+  expect(createMovementGuidance([rule]).suggest(issued, trial, context).status).toBe('withheld');
   expect(engine.suggest({ ...limit, observation: film(observation) }, trial, context).status).toBe('withheld');
   expect(engine.suggest(limit, trial, { ...context, review: { ...reordered, confirmation: { ...confirmation, confirmedAtMs: 106 } } })
     .status).toBe('withheld');
@@ -950,6 +1032,15 @@ test('matched pairs use three distinct clips across both sides and both signal p
     const sessionAsClip = { ...next, clipToken: reviewToken, filming: { ...next.filming, clipToken: reviewToken } };
     expect(logic.suggest(proposed, sessionAsClip, current).status).toBe('withheld');
     const sameClip = (from: GuidanceFinding) => ({ filming: from.filming, clipToken: from.clipToken });
+    const priorToken = Symbol();
+    const earlier = { ...start, observedAtMs: 95, clipToken: priorToken, filming: { ...start.filming, clipToken: priorToken } };
+    for (const originals of [[earlier, start], [start, earlier]]) {
+      const issued = logic.consider(originals, { ...considerContext, exercise, review: settings });
+      expect(logic.suggest(issued, next, current).status).toBe('suggestion');
+      expect(logic.suggest(issued, { ...next, ...sameClip(earlier) }, current).status).toBe('withheld');
+      const reused = { ...settings.retest, result: { ...result, ...sameClip(earlier) } };
+      expect(logic.suggest(issued, next, { ...current, review: { ...settings, retest: reused } }).status).toBe('withheld');
+    }
     expect(logic.suggest(proposed, { ...next, ...sameClip(start) }, current).status).toBe('withheld');
     for (const from of [start, next]) {
       const reused = { ...settings.retest, result: { ...result, ...sameClip(from) } };
@@ -991,15 +1082,21 @@ test('mutating any decision record fails closed while an explicit emergency stil
   const step = { ...emptyResult('to-chair'), pain: 'none' as const, stop: 'limit' as const };
   const input = { ...safetyInput, baseline: { ...emptyBaseline(), steps: { 'sit-stand': step } }, baselineStep: step };
   const current = { ...context, safetyInput: input };
-  const issued = engine.consider([original], { ...considerContext, safetyInput: { ...input, checkedAtMs: 110 } });
+  const issue = () => engine.consider([original], { ...considerContext, safetyInput: { ...input, checkedAtMs: 110 } });
+  const issued = issue();
   expect(engine.suggest(issued, trial, current).status).toBe('suggestion');
   const failures: string[] = [];
-  let count = 0, links = 0;
+  let count = 0;
   for (const [name, item] of Object.entries({ current, issued, trial })) {
     for (const change of corrupt(item, name)) {
-      if (change.path.includes('[link]')) links++;
-      else count++;
-      const result = engine.suggest(name === 'issued' ? change.value as typeof issued : issued,
+      count++;
+      // Keep the genuine object identity so a copy rejection cannot mask bad fields.
+      const candidate = name === 'issued' ? issue() : issued;
+      if (name === 'issued') {
+        for (const key of Object.keys(candidate)) Reflect.deleteProperty(candidate, key);
+        Object.assign(candidate, change.value);
+      }
+      const result = engine.suggest(candidate,
         name === 'trial' ? change.value as typeof trial : trial, name === 'current' ? change.value as typeof current : current);
       if (result.status !== 'withheld' || (change.emergency &&
           (!result.stop || typeof result.stop === 'string' || !('route' in result.stop) || result.stop.route !== 'emergency'))) {
@@ -1008,7 +1105,7 @@ test('mutating any decision record fails closed while an explicit emergency stil
     }
   }
   expect(count).toBe(1406);
-  expect(links).toBe(22);
+  expect(Object.getOwnPropertySymbols(issued)).toHaveLength(0);
   expect(failures).toEqual([]);
 });
 
