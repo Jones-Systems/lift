@@ -242,6 +242,27 @@ test('isCalibrated requires the explicit flag, a positive scale and a confirmed 
   assert.equal(bridge.isCalibrated({ ...calibrated, calibrated: 'true' }), false);
 });
 
+// Linux exercises the bridge. The generated movies also exercise AVFoundation and Vision on macOS.
+if (process.platform === 'darwin') test('plate taps follow the preview orientation and live recording time', () => {
+  const { spawnSync } = require('node:child_process');
+  const { mkdtempSync, rmSync } = require('node:fs');
+  const { tmpdir } = require('node:os');
+  const root = join(__dirname, '../../../modules/form-movement-vision');
+  const scratch = mkdtempSync(join(tmpdir(), 'tap-replay-'));
+  try {
+    const binary = join(scratch, 'checks');
+    const sources = ['MovementTypes', 'MovementPose', 'PlateTracker', 'LiveKinematicsEngine', 'PosePreviewMailbox',
+      'ClipAnalysisEngine', 'LiveMovementEngine'].map(name => join(root, 'ios', name + '.swift'));
+    const build = spawnSync('xcrun', ['swiftc', '-parse-as-library', '-j1', '-num-threads', '1', '-o', binary,
+      ...sources, join(root, 'tests/TapReplay.swift')], { encoding: 'utf8', timeout: 120_000 });
+    assert.equal(build.status, 0, build.stderr);
+    const run = spawnSync(binary, [], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, TMPDIR: scratch } });
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
 test('picker, preview and disposal validate payloads and clip ids', async () => {
   const s = fakeNative();
   const picked = await s.api.pickVideoFromLibrary();
