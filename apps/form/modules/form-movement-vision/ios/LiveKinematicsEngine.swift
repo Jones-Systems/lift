@@ -227,6 +227,7 @@ final class LiveKinematicsEngine {
   private(set) var phase = MovementPhase.noPose
   private(set) var framesEvaluated = 0
   private(set) var framesWithPose = 0
+  private var frameIntervals: [Double] = []
   private var firstTimestamp: Double?
   private var lastTimestamp = 0.0
 
@@ -278,6 +279,9 @@ final class LiveKinematicsEngine {
   @discardableResult
   func evaluate(_ frame: MovementPoseFrame, bar: BarTrackPoint?, uprightSize: CGSize,
     onRep: ((MovementRepSummary) -> Void)? = nil) -> (summary: MovementFrameSummary, overlay: MovementOverlay) {
+    if framesEvaluated > 0 && framesEvaluated < Self.frameLimit && frame.timestampSec > lastTimestamp {
+      frameIntervals.append(frame.timestampSec - lastTimestamp)
+    }
     framesEvaluated += 1
     if firstTimestamp == nil { firstTimestamp = frame.timestampSec }
     lastTimestamp = frame.timestampSec
@@ -518,30 +522,67 @@ final class LiveKinematicsEngine {
     return 2 * (high - low)
   }
 
-  // Use only actual sightings, even if a tracker filled in the gap. A
-  // full cycle needs two phases. A shorter gap can still hide the return
-  // between cycles if travel reverses without reaching the rest band.
-  private func hasHiddenCycle(from start: Double, to end: Double) -> Bool {
+  // Compare alternating visits to the two ends of travel with and without
+  // a possible hidden turn. Match liftReview.hasHiddenCycle.
+  private func hasHiddenCycle(from start: Double, to end: Double, intervals: [Double]) -> Bool {
     let t = sightings.times, y = sightings.positions
-    let cycle = 2 * Self.minimumPhaseSec - 1e-6
-    guard let first = t.first, let last = t.last else { return true }
-    if first - start >= cycle || end - last >= cycle { return true }
+    let periods = intervals.sorted()
+    guard !periods.isEmpty, !t.isEmpty else { return true }
+    let step = (periods[(periods.count - 1) / 2] + periods[periods.count / 2]) / 2
+    let clean = 1.5 * step
     let travel = sightings.high - sightings.low
     let rest = direction > 0 ? sightings.low : sightings.high
-    let band = travel * Self.completionBand
-    func distance(_ i: Int) -> Double { direction * (y[i] - rest) }
+    let span = travel * (1 - Self.completionBand - Self.plateauShare)
+    guard span > 0 else { return true }
+
+    // Use only runs of at least three consecutive sightings. A 0.4 s
+    // cycle can traverse 5 ranges/s unseen among 1.1 s cosine phases
+    // sampled at a peak of 1.38 ranges/s. Round that ratio up to 3.75.
+    var peak = 0.0, previous = -1.0
     for i in 1..<t.count {
-      let gap = t[i] - t[i - 1]
-      let a = distance(i - 1), b = distance(i)
-      // A cycle returns to its starting height. Preserve ordinary
-      // losses during a continuous phase with a clear change in height.
-      if gap >= cycle, max(a, b) <= travel * Self.edgeShare || abs(a - b) <= band { return true }
-      guard i >= 2, i + 1 < t.count, min(a, b) > band, min(a, b) < travel - band else { continue }
-      let cadence = max(t[i - 1] - t[i - 2], t[i + 1] - t[i])
-      if (gap > Self.minimumPhaseSec || gap > 1.5 * cadence),
-         distance(i - 2) > a, distance(i + 1) > b { return true }
+      let dt = t[i] - t[i - 1]
+      let speed = dt > 0 && dt <= clean ? abs(y[i] - y[i - 1]) / dt : -1
+      if speed >= 0 && previous >= 0 { peak = max(peak, previous, speed) }
+      previous = speed
     }
-    return false
+    let speed = 3.75 * peak
+    func leg(_ a: Double, _ b: Double) -> Double {
+      max(abs(a - b) / speed, abs(a - b) == span ? Self.minimumPhaseSec : 0)
+    }
+    // Virtual rest at the clip bounds covers hidden first and last cycles.
+    var path: [(t: Double, x: Double)] = [(start, 0)]
+    for i in t.indices {
+      let away = direction * (y[i] - rest) - travel * Self.completionBand
+      path.append((t[i], min(span, max(0, away))))
+    }
+    path.append((end, 0))
+    func gap(_ i: Int) -> Bool {
+      path[i].t - path[i - 1].t > (i == 1 || i == path.count - 1 ? step / 2 : clean)
+    }
+    func next(_ visits: Int) -> Double { visits.isMultiple(of: 2) ? span : 0 }
+    var observed = 0, possible = 0, i = 1
+    while i < path.count {
+      let first = i
+      if gap(i) {
+        guard speed > 0 else { return true }
+        // A single sighting between holes cannot establish either phase.
+        while i + 1 < path.count && gap(i + 1) { i += 1 }
+        let left = path[first - 1], right = path[i]
+        var x = left.x, budget = right.t - left.t + 1e-6
+        // Visit the next end as early as possible while reserving enough
+        // time to reach the next actual sighting.
+        while leg(x, next(possible)) + leg(next(possible), right.x) <= budget {
+          budget -= leg(x, next(possible))
+          x = next(possible)
+          possible += 1
+        }
+      }
+      for j in first...i where path[j].x == next(observed) { observed += 1 }
+      if path[i].x == next(possible) { possible += 1 }
+      possible = max(observed, possible)
+      i += 1
+    }
+    return possible > observed
   }
 
   // Check the complete observed path even if just one event survived.
@@ -583,7 +624,7 @@ final class LiveKinematicsEngine {
     }
     guard let start = firstTimestamp else { return withheld(.empty) }
     func accepted(_ engine: LiveKinematicsEngine, source: String, reason: String) -> [String: Any] {
-      if engine.hasHiddenCycle(from: start, to: lastTimestamp) { return withheld(.hidden) }
+      if engine.hasHiddenCycle(from: start, to: lastTimestamp, intervals: frameIntervals) { return withheld(.hidden) }
       guard engine.confirmsRepeatedTravel() else { return withheld(.incomplete) }
       return ["count": engine.reps.count, "wholeSetSeen": "yes", "confidence": reason == "agreement" ? "high" : "medium",
        "source": source, "reason": reason, "turnaroundsSec": engine.reps.map { movementRound($0.turnaroundSec) },

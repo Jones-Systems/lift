@@ -644,28 +644,64 @@ function restVariation(points: readonly { t: number; y: number }[]): number {
   return 2 * (Math.max(...rest) - Math.min(...rest));
 }
 
-// Match LiveKinematicsEngine.hasHiddenCycle on raw sightings. Two phases
-// can fit in a long gap. Even a shorter one can hide the return between
-// cycles if travel reverses without reaching the rest band.
+// A missed turn matters only if it changes the number of alternating
+// visits to the two ends of the travel. Match LiveKinematicsEngine.
 function hasHiddenCycle(points: readonly { t: number; y: number }[], frames: readonly PoseFrame[], start: RepStart): boolean {
-  const cycle = 2 * REP_MIN_PHASE_S - 1e-6;
-  if (!points.length || points[0]!.t - frames[0]!.t >= cycle
-    || frames[frames.length - 1]!.t - points[points.length - 1]!.t >= cycle) return true;
+  if (!points.length) return true;
+  const periods = frames.slice(1).map((f, i) => f.t - frames[i]!.t).filter(dt => dt > 0);
+  const step = median(periods);
+  if (!(step > 0)) return true;
+  const clean = 1.5 * step;
   const y = points.map(p => p.y);
   const low = Math.min(...y); const high = Math.max(...y);
-  const travel = high - low; const band = travel * REP_COMPLETION_BAND;
-  const distance = (i: number) => start === 'top' ? y[i]! - low : high - y[i]!;
+  const travel = high - low;
+  const span = travel * (1 - REP_COMPLETION_BAND - REP_PLATEAU_SHARE);
+  if (!(span > 0)) return true;
+
+  // Use only runs of at least three consecutive sightings. A 0.4 s
+  // cycle can traverse 5 ranges/s unseen among 1.1 s cosine phases
+  // sampled at a peak of 1.38 ranges/s. Round that ratio up to 3.75.
+  let peak = 0; let previous = -1;
   for (let i = 1; i < points.length; i += 1) {
-    const gap = points[i]!.t - points[i - 1]!.t;
-    const a = distance(i - 1); const b = distance(i);
-    // Preserve continuous travel across the gap. A hidden cycle would
-    // return to rest or to roughly the same height.
-    if (gap >= cycle && (Math.max(a, b) <= travel * REP_UP_SHARE || Math.abs(a - b) <= band)) return true;
-    if (i < 2 || i + 1 >= points.length || Math.min(a, b) <= band || Math.min(a, b) >= travel - band) continue;
-    const cadence = Math.max(points[i - 1]!.t - points[i - 2]!.t, points[i + 1]!.t - points[i]!.t);
-    if ((gap > REP_MIN_PHASE_S || gap > 1.5 * cadence) && distance(i - 2) > a && distance(i + 1) > b) return true;
+    const dt = points[i]!.t - points[i - 1]!.t;
+    const speed = dt > 0 && dt <= clean ? Math.abs(y[i]! - y[i - 1]!) / dt : -1;
+    if (speed >= 0 && previous >= 0) peak = Math.max(peak, previous, speed);
+    previous = speed;
   }
-  return false;
+  const speed = 3.75 * peak;
+  const leg = (a: number, b: number) => Math.max(Math.abs(b - a) / speed,
+    Math.abs(b - a) === span ? REP_MIN_PHASE_S : 0);
+  // Virtual rest at both clip bounds makes an unseen first or last cycle
+  // subject to the same reachability test as a middle cycle.
+  const path = [{ t: frames[0]!.t, x: 0 }, ...points.map(p => ({
+    t: p.t, x: Math.min(span, Math.max(0, (start === 'top' ? p.y - low : high - p.y) - travel * REP_COMPLETION_BAND)),
+  })), { t: frames[frames.length - 1]!.t, x: 0 }];
+  const gap = (i: number) => path[i]!.t - path[i - 1]!.t > (i === 1 || i === path.length - 1 ? step / 2 : clean);
+  const next = (visits: number) => visits % 2 === 0 ? span : 0;
+  let observed = 0; let possible = 0;
+  for (let i = 1; i < path.length; i += 1) {
+    const first = i;
+    if (gap(i)) {
+      if (!(speed > 0)) return true;
+      // A single sighting between holes cannot establish either phase.
+      while (i + 1 < path.length && gap(i + 1)) i += 1;
+      const left = path[first - 1]!; const right = path[i]!;
+      let x = left.x; let budget = right.t - left.t + 1e-6;
+      // Greedily visit the next end as early as possible while reserving
+      // enough time to reach the next actual sighting.
+      while (leg(x, next(possible)) + leg(next(possible), right.x) <= budget) {
+        budget -= leg(x, next(possible));
+        x = next(possible);
+        possible += 1;
+      }
+    }
+    for (let j = first; j <= i; j += 1) {
+      if (path[j]!.x === next(observed)) observed += 1;
+    }
+    if (path[i]!.x === next(possible)) possible += 1;
+    possible = Math.max(observed, possible);
+  }
+  return possible > observed;
 }
 
 // Check the complete observed path even if just one event survived.
