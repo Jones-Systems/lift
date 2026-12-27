@@ -21,7 +21,7 @@ import {
   MIN_TRACKED_FRAME_SHARE, NOSE_TO_ANKLE_SHARE_OF_HEIGHT, PHASE_MOTION_SPEED_SHARE, PRESS_DEPTH_MAX_SHARE_OF_ARM,
   PROPORTION_FEMUR_TO_TIBIA_RANGE, PROPORTION_TORSO_TO_LEG_RANGE, REFERENCE_FEMUR_TO_TIBIA, REFERENCE_TORSO_TO_LEG,
   REP_DOWN_SHARE, REP_FRAME_COVERAGE_GATE, REP_MIN_TRAVEL_SHARE_OF_TORSO, REP_PLATEAU_SHARE, REP_SMOOTHING_FRAMES, REP_START_END_SHARE,
-  REP_START_WINDOW_S, REP_TURN_TOLERANCE_S, REP_UP_SHARE, SIDE_MAX_SHOULDER_TO_TORSO, TEMPO_CONSISTENCY_MAX_CV, TEMPO_CONSISTENCY_MIN_REPS,
+  REP_START_WINDOW_S, REP_TIMING_GAP_S, REP_TURN_TOLERANCE_S, REP_UP_SHARE, SIDE_MAX_SHOULDER_TO_TORSO, TEMPO_CONSISTENCY_MAX_CV, TEMPO_CONSISTENCY_MIN_REPS,
   TEMPO_ISSUE_SHARE_OF_MIN, TEMPO_TARGETS, TORSO_LEAN_ISSUE_EXTRA_DEG, TORSO_LEAN_TOLERANCE_DEG, VELOCITY_LOSS_ISSUE_PCT,
   VELOCITY_LOSS_WARN_PCT,
 } from './thresholds';
@@ -29,7 +29,7 @@ import type {
   BarSource, BarTrackPoint, BodyProportionsInput, CameraView, CaptureProtocol, CheckId, CheckStatus, ExerciseKind, Joint, Landmark,
   LiftSetAnalysis, PlateCalibration, PoseFrame, PreSetBodyPart, PreSetDecision, PreSetFrame, PreSetIssue, PreSetMeasurement,
   PreSetSetup, PreSetSetupOptions, PreSetUncertainty,
-  ProportionSource, Rep, RepAnalysis, RepCheck, RepCountAssessment, RepMeasures, RepStart,
+  ProportionSource, Rep, RepAnalysis, RepCheck, RepCountAssessment, RepMeasures, RepStart, RepTimeRange, RepTiming,
   SetCheck, SetupIssue, SmoothedBarPoint, TempoTarget, WithheldReason,
 } from './types';
 
@@ -524,6 +524,79 @@ export function findReps(
   return segmentLift(frames, exercise, chain, options.bar).reps;
 }
 
+type Edge = { time: number; error: number; entry: number; near: number };
+
+/** Locate the observed plateau independently of the count filter. Each search
+ * spans only the rests either side of one provisional turn. Never bridge an
+ * unseen transition with predicted, interpolated or out-of-order samples. */
+function repTiming(points: readonly { t: number; y: number }[], reps: Rep[]): (RepTiming | null)[] {
+  const t = points.map(p => p.t);
+  const y = points.map(p => reps[0]?.start === 'top' ? p.y : -p.y);
+  if (t.some((v, i) => !Number.isFinite(v) || !Number.isFinite(y[i]) || v < 0 || (i && v <= t[i - 1]!))) {
+    return reps.map(() => null);
+  }
+  let cursor = 0;
+  const pivots = reps.map(rep => {
+    while (cursor < t.length && t[cursor]! < rep.turnT) cursor += 1;
+    return cursor;
+  });
+  return pivots.map((pivot, index) => {
+    if (pivot >= t.length) return null;
+    let left = pivot; let right = pivot;
+    for (let j = pivot - 1; j > (pivots[index - 1] ?? -1); j -= 1) if (y[j]! < y[left]!) left = j;
+    for (let j = pivot + 1; j < (pivots[index + 1] ?? t.length); j += 1) if (y[j]! < y[right]!) right = j;
+    let peak = left;
+    for (let j = left; j <= right; j += 1) if (y[j]! > y[peak]!) peak = j;
+    const travel = y[peak]! - Math.max(y[left]!, y[right]!);
+    if (!(travel > 0) || pivot <= left || pivot >= right || y[pivot]! < y[peak]! - (1 - REP_DOWN_SHARE) * travel) return null;
+    const band = REP_PLATEAU_SHARE * travel;
+
+    // For a phase boundary, bracket the inner crossing with its two actual
+    // frames. Allow another band transit for deceleration near rest.
+    function edge(from: number, to: number): Edge {
+      const step = Math.sign(to - from);
+      let entry = from;
+      while (Math.abs(y[entry]! - y[to]!) > band) entry += step;
+      let near = entry;
+      while (Math.abs(y[near]! - y[to]!) > band / 4) near += step;
+      const before = t[near - step]!;
+      const spread = Math.abs(t[near]! - t[entry]!);
+      return { entry, near, time: (t[near]! + before + step * spread) / 2, error: (Math.abs(t[near]! - before) + spread) / 2 };
+    }
+    const arrival = edge(left, peak); const departure = edge(right, peak);
+    if (arrival.time > departure.time) arrival.time = departure.time = (arrival.time + departure.time) / 2;
+
+    // A prolonged hold can drift. Only refine the first settled arrival
+    // locally, even if a slightly higher sample occurs much later.
+    let at = arrival.entry;
+    while (at < peak && (t[at + 1]! - t[at]! > REP_TIMING_GAP_S || y[at + 1]! < y[peak]! - band)) at += 1;
+    if (t[at]! - t[at - 1]! > REP_TURN_TOLERANCE_S) return null;
+    let near = at;
+    while (near < peak && y[near]! < y[peak]! - band / 2 && t[near + 1]! - t[at]! <= REP_TIMING_GAP_S) near += 1;
+    const turn = timeRange(t[near]!, REP_TURN_TOLERANCE_S);
+    const start = edge(peak, left); const end = edge(peak, right);
+    if (!start.near || end.near === t.length - 1 || y[start.near - 1]! > y[left]! + band ||
+      y[end.near + 1]! > y[right]! + band || Math.abs(y[left]! - y[right]!) > band ||
+      Math.abs(turn.estimate - arrival.time) > REP_TURN_TOLERANCE_S) return { turn };
+    for (let j = start.near + 1; j <= end.near; j += 1) {
+      if (t[j]! - t[j - 1]! > REP_TIMING_GAP_S || (j <= peak ? 1 : -1) * (y[j - 1]! - y[j]!) > band) return { turn };
+    }
+    const away = duration(start, arrival); const back = duration(departure, end); const pause = duration(arrival, departure);
+    if (!away || !back || !pause) return { turn };
+    return reps[index]!.start === 'top' ? { turn, pause, lifting: back, lowering: away } : { turn, pause, lifting: away, lowering: back };
+  });
+}
+
+function timeRange(estimate: number, error: number): RepTimeRange {
+  return { estimate, lower: Math.max(0, estimate - error), upper: estimate + error };
+}
+
+function duration(start: Edge, end: Edge): RepTimeRange | null {
+  const error = Math.max(REP_TURN_TOLERANCE_S / 2, start.error + end.error);
+  return error > REP_TURN_TOLERANCE_S + 1e-6 ? null
+    : timeRange(Math.max(0, end.time - start.time), Math.min(error, REP_TURN_TOLERANCE_S));
+}
+
 type CountFailure = Extract<RepCountAssessment, { count: null }>['reason'];
 
 function uncertainCount(reason: CountFailure): RepCountAssessment {
@@ -575,11 +648,17 @@ export function assessRepCount(
   if (!barFailure) {
     const agree = !bodyFailure && barReps.every((r, i) => Math.abs(r.turnT - bodyReps[i]!.turnT) <= REP_TURN_TOLERANCE_S);
     return { count: barReps.length, source: 'bar', wholeSetSeen: 'yes', reason: agree ? 'agreement' : 'bar_only',
-      confidence: agree ? 'high' : 'medium', turnaroundsSec: barReps.map(r => r.turnT) };
+      confidence: agree ? 'high' : 'medium', turnaroundsSec: barReps.map(r => r.turnT),
+      timing: repTiming(track!.filter(p => p.status === 'measured' && !p.interpolated), barReps) };
   }
   if (!bodyFailure && (!bar || barGap || barFailure === 'no_reps')) {
+    const observed = frames.flatMap(frame => {
+      const point = seen(frame, joint); const source = frame.joints[joint]?.source;
+      return point && (!source || source === 'observed') ? [{ t: frame.t, y: point.y }] : [];
+    });
     return { count: bodyReps.length, source: 'body', wholeSetSeen: 'yes', confidence: 'medium',
-      reason: !track?.length ? 'body_only' : barGap || !bar ? 'bar_lost' : 'bar_still', turnaroundsSec: bodyReps.map(r => r.turnT) };
+      reason: !track?.length ? 'body_only' : barGap || !bar ? 'bar_lost' : 'bar_still', turnaroundsSec: bodyReps.map(r => r.turnT),
+      timing: repTiming(observed, bodyReps) };
   }
   return uncertainCount(track?.length ? barFailure : bodyFailure ?? 'no_reps');
 }

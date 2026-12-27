@@ -337,9 +337,21 @@ final class LiveKinematicsEngine {
     var hidden = false
     var low = Double.infinity
     var high = -Double.infinity
+    // Bound the auxiliary history to ten minutes at 60 Hz. Overflow
+    // withholds timing without changing the streaming count decision.
+    var times: [Double] = []
+    var positions: [Double] = []
+    var validTiming = true
 
     mutating func observe(_ y: Double?, at t: Double) {
       guard let y else { return }
+      if !t.isFinite || t < 0 || !y.isFinite || times.count >= 36_000 || (times.last.map { t <= $0 } ?? false) {
+        validTiming = false
+      }
+      if validTiming {
+        times.append(t)
+        positions.append(y)
+      }
       if let last, t - last.time > PlateTracker.maximumGapSec + 1e-6 { hidden = true }
       if first == nil { first = (t, y) }
       last = (t, y)
@@ -379,21 +391,109 @@ final class LiveKinematicsEngine {
     return nil
   }
 
+  // Refine only the selected timeline when the set closes. Keep the live
+  // callback, count and agreement independent of these experimental ranges.
+  private struct Edge {
+    let entry: Int
+    let near: Int
+    var time: Double
+    let error: Double
+  }
+
+  private static let timingGap = 0.15
+
+  private static func timeRange(_ estimate: Double, _ error: Double) -> [String: Double] {
+    ["estimate": estimate, "lower": max(0, estimate - error), "upper": estimate + error]
+  }
+
+  private static func duration(_ start: Edge, _ end: Edge) -> [String: Double]? {
+    let error = max(turnToleranceSec / 2, start.error + end.error)
+    guard error <= turnToleranceSec + 1e-6 else { return nil }
+    return timeRange(max(0, end.time - start.time), min(error, turnToleranceSec))
+  }
+
+  // Same boundary convention as liftReview.repTiming. Neighbouring event
+  // timestamps bound each search, so the total work is linear in set length.
+  private func repTiming() -> [Any] {
+    guard sightings.validTiming else { return reps.map { _ in NSNull() } }
+    let t = sightings.times
+    let y = sightings.positions.map { direction * $0 }
+    var cursor = 0
+    let pivots = reps.map { cycle in
+      while cursor < t.count && t[cursor] < movementRound(cycle.turnaroundSec) { cursor += 1 }
+      return cursor
+    }
+    return pivots.enumerated().map { index, pivot -> Any in
+      guard pivot < t.count else { return NSNull() }
+      var left = pivot, right = pivot
+      let lower = index > 0 ? pivots[index - 1] : -1
+      let upper = index + 1 < pivots.count ? pivots[index + 1] : t.count
+      for j in stride(from: pivot - 1, to: lower, by: -1) where y[j] < y[left] { left = j }
+      for j in stride(from: pivot + 1, to: upper, by: 1) where y[j] < y[right] { right = j }
+      var peak = left
+      for j in left...right where y[j] > y[peak] { peak = j }
+      let travel = y[peak] - max(y[left], y[right])
+      guard travel > 0, left < pivot, pivot < right, y[pivot] >= y[peak] - travel / 4 else { return NSNull() }
+      let band = Self.plateauShare * travel
+
+      // Bracket the inner crossing and allow another band transit for
+      // deceleration, using actual sample gaps on both sides of the hold.
+      func edge(_ from: Int, _ to: Int) -> Edge {
+        let step = to > from ? 1 : -1
+        var entry = from
+        while abs(y[entry] - y[to]) > band { entry += step }
+        var near = entry
+        while abs(y[near] - y[to]) > band / 4 { near += step }
+        let before = t[near - step]
+        let spread = abs(t[near] - t[entry])
+        return Edge(entry: entry, near: near, time: (t[near] + before + Double(step) * spread) / 2,
+          error: (abs(t[near] - before) + spread) / 2)
+      }
+      var arrival = edge(left, peak), departure = edge(right, peak)
+      if arrival.time > departure.time {
+        arrival.time = (arrival.time + departure.time) / 2
+        departure.time = arrival.time
+      }
+      // Do not chase a drifting plateau to the end of a pause.
+      var at = arrival.entry
+      while at < peak && (t[at + 1] - t[at] > Self.timingGap || y[at + 1] < y[peak] - band) { at += 1 }
+      guard t[at] - t[at - 1] <= Self.turnToleranceSec else { return NSNull() }
+      var near = at
+      while near < peak && y[near] < y[peak] - band / 2 && t[near + 1] - t[at] <= Self.timingGap { near += 1 }
+      let turn = ["turn": Self.timeRange(t[near], Self.turnToleranceSec)]
+      let start = edge(peak, left), end = edge(peak, right)
+      guard start.near > 0, end.near < t.count - 1, y[start.near - 1] <= y[left] + band,
+        y[end.near + 1] <= y[right] + band, abs(y[left] - y[right]) <= band,
+        abs(t[near] - arrival.time) <= Self.turnToleranceSec else { return turn }
+      for j in (start.near + 1)...end.near {
+        if t[j] - t[j - 1] > Self.timingGap || (j <= peak ? 1.0 : -1.0) * (y[j - 1] - y[j]) > band { return turn }
+      }
+      guard let away = Self.duration(start, arrival), let back = Self.duration(departure, end),
+        let pause = Self.duration(arrival, departure) else { return turn }
+      var result = turn
+      result["pause"] = pause
+      result["lifting"] = kind.startsWithEccentric ? back : away
+      result["lowering"] = kind.startsWithEccentric ? away : back
+      return result
+    }
+  }
+
   private func countAssessment() -> [String: Any] {
     func withheld(_ failure: Failure) -> [String: Any] {
       ["count": NSNull(), "wholeSetSeen": failure.coverage, "confidence": "low", "source": NSNull(),
        "reason": failure.rawValue, "turnaroundsSec": [Double]()]
     }
-    func accepted(_ cycles: [MovementRepSummary], source: String, reason: String) -> [String: Any] {
-      ["count": cycles.count, "wholeSetSeen": "yes", "confidence": reason == "agreement" ? "high" : "medium",
-       "source": source, "reason": reason, "turnaroundsSec": cycles.map { movementRound($0.turnaroundSec) }]
+    func accepted(_ engine: LiveKinematicsEngine, source: String, reason: String) -> [String: Any] {
+      ["count": engine.reps.count, "wholeSetSeen": "yes", "confidence": reason == "agreement" ? "high" : "medium",
+       "source": source, "reason": reason, "turnaroundsSec": engine.reps.map { movementRound($0.turnaroundSec) },
+       "timing": engine.repTiming()]
     }
     guard let start = firstTimestamp else { return withheld(.empty) }
     if changedSource { return withheld(.changed) }
     let primaryFailure = countFailure(from: start, to: lastTimestamp)
     guard let body = bodyCounter else {
       if let primaryFailure { return withheld(primaryFailure) }
-      return accepted(reps, source: "body", reason: "body_only")
+      return accepted(self, source: "body", reason: "body_only")
     }
     let bodyFailure = body.countFailure(from: start, to: lastTimestamp)
     if let primaryFailure {
@@ -402,7 +502,7 @@ final class LiveKinematicsEngine {
         lastTimestamp - (sightings.last?.time ?? lastTimestamp) > PlateTracker.maximumGapSec
       let still = sightings.high - sightings.low < (bodyScale ?? 0) * Self.minimumJointRange
       if bodyFailure == nil && (lost || still) {
-        return accepted(body.reps, source: "body", reason: lost ? "bar_lost" : "bar_still")
+        return accepted(body, source: "body", reason: lost ? "bar_lost" : "bar_still")
       }
       return withheld(primaryFailure)
     }
@@ -410,7 +510,7 @@ final class LiveKinematicsEngine {
     let agree = bodyFailure == nil && zip(reps, body.reps).allSatisfy {
       abs($0.turnaroundSec - $1.turnaroundSec) <= Self.turnToleranceSec
     }
-    return accepted(reps, source: "bar", reason: agree ? "agreement" : "bar_only")
+    return accepted(self, source: "bar", reason: agree ? "agreement" : "bar_only")
   }
 
   /// The legacy list contains observed cycles. Only countAssessment answers

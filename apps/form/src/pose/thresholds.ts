@@ -60,6 +60,8 @@ export const REP_UP_SHARE = 0.15;
 /** Treat the first arrival near the extreme as the turn during a pause. */
 export const REP_PLATEAU_SHARE = 0.02;
 export const REP_TURN_TOLERANCE_S = 0.2;
+/** Longest local search for settling and longest gap within a timed phase. */
+export const REP_TIMING_GAP_S = 0.15;
 /** The first stretch of the clip used to tell whether the lift starts at the top or the bottom. */
 export const REP_START_WINDOW_S = 0.5;
 /** A start level within this share of the travel from one end decides the starting position. */
