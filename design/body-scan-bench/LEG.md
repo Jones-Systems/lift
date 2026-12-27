@@ -228,3 +228,41 @@ supplies dimensions. Landmarks approximate joint centres. [MHR](https://github.c
 is Apache 2.0. The second surface uses [Anny's CC0 MPFB2 assets](https://github.com/naver/anny/blob/main/src/anny/data/mpfb2/LICENSE.md).
 Neither the survey nor the stress grid establishes accuracy for older adults, limb differences, home clothing
 or real iPhone captures. Hip-to-ankle requires independent joint-centre references. A tape alone cannot verify it.
+
+## Can one calibration correct both errors?
+
+**No. This route is finished.** All three fits cleared the required 0.20 cm improvement for short legs on the grid.
+All three increased error for middle leg proportions on the grid and MHR, and for heights of 185–205 cm on the grid.
+Neither weight-based fit protected long legs on larger bodies. Refusals stayed identical. Keep the current estimate
+with or without weight. No reserved data were opened.
+
+Before scoring, we chose three regressions of true length on rounded raw length and height, adding BMI,
+its square root, or neither. The square root approximates a change in width at fixed height and density, motivated
+by the slower hip rise at larger sizes on [both surfaces](SECOND-MODEL.md). Only the regenerated natural drawings
+set coefficients, using the folds and paired intervals above. After accounting for height and BMI, raw slope was
+0.763, true spread 2.28 cm and residual noise 1.60 cm. That gives a gain of 0.710. At the same raw reading and
+height, the fit subtracts 0.086 cm per BMI point. BMI 46 exceeds the natural draw's maximum of 41.34.
+
+Height and current are RMS misses in cm. The last three columns give change from current [95% interval].
+No prespecified natural group had a clear increase. Both COMFI poses were inconclusive. Even on short grid
+legs, the 90th percentile miss rose from 4.64 cm to 5.15, 5.22 and 5.37 cm respectively.
+
+| Group | Returned | Height | Current | BMI | √BMI | No weight |
+|---|---:|---:|---:|---:|---:|---:|
+| Grid | 644/648 | 4.02 | 2.74 | +0.168 [+0.013, +0.310] | +0.157 [+0.002, +0.300] | +0.075 [-0.069, +0.203] |
+| Grid short | 213/216 | 4.78 | 3.76 | -0.443 [-0.682, -0.220] | -0.400 [-0.639, -0.178] | -0.231 [-0.448, -0.025] |
+| Grid middle | 215/216 | 1.74 | 1.42 | +0.668 [+0.500, +0.833] | +0.653 [+0.485, +0.816] | +0.578 [+0.420, +0.743] |
+| Grid long | 216/216 | 4.76 | 2.55 | +0.626 [+0.345, +0.898] | +0.561 [+0.282, +0.828] | +0.177 [-0.060, +0.394] |
+| Grid long, BMI 45–49 | 54/54 | 4.78 | 2.22 | +1.667 [+1.237, +2.068] | +1.489 [+1.065, +1.882] | +0.253 [-0.082, +0.554] |
+| Natural | 514/580 | 2.34 | 1.72 | -0.150 [-0.223, -0.079] | -0.151 [-0.222, -0.079] | -0.115 [-0.187, -0.047] |
+| MHR middle | 35/40 | 0.00 | 0.88 | +0.626 [+0.226, +0.963] | +0.548 [+0.155, +0.882] | +0.355 [+0.115, +0.583] |
+| MHR long, BMI 46 | 15/20 | 4.75 | 2.69 | +1.537 [+1.169, +1.877] | +1.351 [+0.982, +1.689] | -0.087 [-0.430, +0.214] |
+| Anny long, BMI 46 | 17/20 | 4.75 | 2.35 | +1.448 [+1.155, +1.703] | +1.268 [+0.976, +1.520] | -0.070 [-0.313, +0.139] |
+| COMFI still | 17/17 | 2.07 | 1.63 | -0.014 [-0.444, +0.284] | -0.013 [-0.444, +0.290] | +0.071 [-0.290, +0.365] |
+| COMFI arms out | 15/15 | 2.02 | 1.46 | +0.109 [-0.301, +0.443] | +0.111 [-0.300, +0.453] | +0.107 [-0.231, +0.385] |
+
+The height term also failed to transfer. For a fixed departure of the reading from the height mean, the BMI fit
+lowers the predicted departure by 0.71 cm for every 10 cm decrease in height at fixed BMI.
+Among 18 long-legged drawings at 140–155 cm and BMI 45–49, RMS rose from 2.22 to 5.45 cm and coverage fell
+from 50% to zero. The largest increase across all grid intersections was 3.63 cm in the three male templates
+with middle span in that group. These small groups were selected after scoring. They cannot establish real error rates.
