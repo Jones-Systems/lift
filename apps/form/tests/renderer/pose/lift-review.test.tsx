@@ -552,6 +552,7 @@ describe('rep counting', () => {
     expect(decide(bar)).toMatchObject({ count: 3, confidence: 'high', reason: 'agreement', wholeSetSeen: 'yes' });
     const still = bar.map(p => ({ ...p, y: bar[0]!.y }));
     const body = assessRepCount(frames, 'deadlift');
+    expect(body).toMatchObject({ count: 3, source: 'body', timing: [null, null, null] });
     expect(decide(still)).toEqual({ ...body, reason: 'bar_still' });
     expect(decide(bar.slice(0, 12))).toEqual({ ...body, reason: 'bar_lost' });
     const mid = truth.reps[1]!;
@@ -825,5 +826,47 @@ describe('complete attempts and final approaches', () => {
         expect(challenge(exercise, fps, 'short', position, h).count).toBeNull();
       }
     }
+  });
+});
+
+describe('gaps that can hide cycles', () => {
+  function presses(fps: number, missing = 0, fast?: number, shortReturn = 0) {
+    const frames: PoseFrame[] = [];
+    const bar: { t: number; x: number; y: number; confidence: number }[] = [];
+    const joint = (y: number) => ({ x: 0.5, y, confidence: 1 });
+    let frame = 0; let centre = -1;
+    function move(seconds: number, from: number, to: number) {
+      const n = Math.round(seconds * fps);
+      for (let i = 1; i <= n; i += 1) {
+        const t = frame++ / fps;
+        if (Math.abs(t - centre) < missing / 2) continue;
+        const u = from + (to - from) * (1 - Math.cos(Math.PI * i / n)) / 2;
+        const wrist = joint(0.25 + 0.32 * u);
+        frames.push({ t, aspectRatio: 1, joints: { leftHip: joint(0.4), leftShoulder: joint(0.2),
+          leftElbow: joint(0.4), leftWrist: wrist } });
+        bar.push({ t, ...wrist });
+      }
+    }
+    move(0.7, 0, 0);
+    for (let i = 0; i < (fast === undefined ? 2 : 3); i += 1) {
+      if (fast === i) centre = (frame - 1) / fps + 0.2;
+      if (fast === undefined && !i) centre = (frame - 1) / fps + 1;
+      const seconds = fast === i ? 0.2 : fast === undefined ? 0.4 : 1.1;
+      move(seconds, i === 1 ? shortReturn : 0, 1);
+      if (fast !== i) move(0.2, 1, 1);
+      move(seconds, 1, !i ? shortReturn : 0);
+      if (fast !== undefined) move(0.45, 0, 0);
+      if (shortReturn && !i) move(0.45, shortReturn, shortReturn);
+    }
+    move(0.75, 0, 0);
+    return assessRepCount(frames, 'bench_press', { bar: smoothBarTrack(bar, { aspectRatio: 1 }) });
+  }
+
+  test.each([15, 30])('checks a hidden return and a missing fast cycle at %i fps', fps => {
+    expect(presses(fps).count).toBe(2);
+    expect(presses(fps, 0, undefined, 0.09).count).toBe(2);
+    // At 30 fps the 0.23 s mask drops exactly frames 47 through 53.
+    expect(presses(fps, 0.23)).toMatchObject({ count: null, reason: 'hidden_interval', wholeSetSeen: 'no' });
+    for (const i of [0, 1, 2]) expect(presses(fps, 0.37, i).count).toBeNull();
   });
 });

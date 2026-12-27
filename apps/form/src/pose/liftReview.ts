@@ -644,6 +644,30 @@ function restVariation(points: readonly { t: number; y: number }[]): number {
   return 2 * (Math.max(...rest) - Math.min(...rest));
 }
 
+// Match LiveKinematicsEngine.hasHiddenCycle on raw sightings. Two phases
+// can fit in a long gap. Even a shorter one can hide the return between
+// cycles if travel reverses without reaching the rest band.
+function hasHiddenCycle(points: readonly { t: number; y: number }[], frames: readonly PoseFrame[], start: RepStart): boolean {
+  const cycle = 2 * REP_MIN_PHASE_S - 1e-6;
+  if (!points.length || points[0]!.t - frames[0]!.t >= cycle
+    || frames[frames.length - 1]!.t - points[points.length - 1]!.t >= cycle) return true;
+  const y = points.map(p => p.y);
+  const low = Math.min(...y); const high = Math.max(...y);
+  const travel = high - low; const band = travel * REP_COMPLETION_BAND;
+  const distance = (i: number) => start === 'top' ? y[i]! - low : high - y[i]!;
+  for (let i = 1; i < points.length; i += 1) {
+    const gap = points[i]!.t - points[i - 1]!.t;
+    const a = distance(i - 1); const b = distance(i);
+    // Preserve continuous travel across the gap. A hidden cycle would
+    // return to rest or to roughly the same height.
+    if (gap >= cycle && (Math.max(a, b) <= travel * REP_UP_SHARE || Math.abs(a - b) <= band)) return true;
+    if (i < 2 || i + 1 >= points.length || Math.min(a, b) <= band || Math.min(a, b) >= travel - band) continue;
+    const cadence = Math.max(points[i - 1]!.t - points[i - 2]!.t, points[i + 1]!.t - points[i]!.t);
+    if ((gap > REP_MIN_PHASE_S || gap > 1.5 * cadence) && distance(i - 2) > a && distance(i + 1) > b) return true;
+  }
+  return false;
+}
+
 // Check the complete observed path even if just one event survived.
 // Size alone cannot certify a second attempt. Require the same endpoint
 // within observed rest variation, capped at the plateau band.
@@ -673,7 +697,9 @@ function confirmsRepeatedTravel(points: readonly { t: number; y: number }[], rep
 }
 
 /** Decide a whole-set count independently of the provisional cycles used for
- * replay. Choose one entire timeline. Never patch a gap with a different joint. */
+ * replay. These are observed movement cycles, not judgments of quality or
+ * completion. A return up to 10% short of rest can separate two cycles.
+ * Choose one entire timeline. Never patch a gap with a different joint. */
 export function assessRepCount(
   frames: readonly PoseFrame[], exercise: ExerciseKind, options: { bar?: readonly SmoothedBarPoint[] | null } = {},
 ): RepCountAssessment {
@@ -694,6 +720,7 @@ export function assessRepCount(
   if (!barFailure && !bodyFailure && barReps.length !== bodyReps.length) return uncertainCount('disagreement');
   if (!barFailure) {
     const measured = track!.filter(p => p.status === 'measured' && !p.interpolated).map(p => p.observation ?? p);
+    if (hasHiddenCycle(measured, frames, barReps[0]!.start)) return uncertainCount('hidden_interval');
     if (!confirmsRepeatedTravel(measured, barReps)) return uncertainCount('incomplete_cycles');
     const agree = !bodyFailure && barReps.every((r, i) => Math.abs(r.turnT - bodyReps[i]!.turnT) <= REP_TURN_TOLERANCE_S);
     return { count: barReps.length, source: 'bar', wholeSetSeen: 'yes', reason: agree ? 'agreement' : 'bar_only',
@@ -705,10 +732,12 @@ export function assessRepCount(
       const point = seen(frame, joint); const source = frame.joints[joint]?.source;
       return point && (!source || source === 'observed') ? [{ t: frame.t, y: point.y }] : [];
     });
+    if (hasHiddenCycle(observed, frames, bodyReps[0]!.start)) return uncertainCount('hidden_interval');
     if (!confirmsRepeatedTravel(observed, bodyReps)) return uncertainCount('incomplete_cycles');
     return { count: bodyReps.length, source: 'body', wholeSetSeen: 'yes', confidence: 'medium',
       reason: !track?.length ? 'body_only' : barGap || !bar ? 'bar_lost' : 'bar_still', turnaroundsSec: bodyReps.map(r => r.turnT),
-      timing: repTiming(observed, bodyReps) };
+      // Shoulder event markers can support counting, but do not date a bar turn.
+      timing: spec.signal === 'shoulder' ? bodyReps.map(() => null) : repTiming(observed, bodyReps) };
   }
   return uncertainCount(track?.length ? barFailure : bodyFailure ?? 'no_reps');
 }

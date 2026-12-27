@@ -400,6 +400,71 @@ for fps in [15, 30] {
     }
   }
 }
+// Two presses with no intervening pause. At 30 Hz, removing frames
+// 47...53 erases the return but leaves both far-end arrivals visible.
+func pressSet(_ fps: Int, missing: Double = 0, fast: Int? = nil, shortReturn: Double = 0) -> [String: Any] {
+  let engine = LiveKinematicsEngine(kind: .benchPress, proportions: nil)
+  var frame = 0, centre = -1.0
+  func move(_ seconds: Double, _ from: Double, _ to: Double) {
+    let n = Int((seconds * Double(fps)).rounded())
+    for i in 0..<n {
+      let t = Double(frame) / Double(fps)
+      frame += 1
+      if abs(t - centre) < missing / 2 { continue }
+      let u = from + (to - from) * (1 - cos(.pi * Double(i + 1) / Double(n))) / 2
+      let y = 0.25 + 0.32 * u
+      func joint(_ y: Double) -> MovementJoint { MovementJoint(x: 0.5, y: y, confidence: 1) }
+      let pose = MovementPoseFrame(timestampSec: t, joints: [
+        "leftHip": joint(0.4), "leftShoulder": joint(0.2), "leftElbow": joint(0.4), "leftWrist": joint(y)
+      ], confidence: 1)
+      let bar = BarTrackPoint(timestampSec: t, x: 0.5, y: y, confidence: 1, source: .tracked)
+      engine.evaluate(pose, bar: bar, uprightSize: CGSize(width: 1, height: 1))
+    }
+  }
+  move(0.7, 0, 0)
+  for i in 0..<(fast == nil ? 2 : 3) {
+    if fast == i { centre = Double(frame - 1) / Double(fps) + 0.2 }
+    if fast == nil && i == 0 { centre = Double(frame - 1) / Double(fps) + 1 }
+    let seconds = fast == i ? 0.2 : fast == nil ? 0.4 : 1.1
+    move(seconds, i == 1 ? shortReturn : 0, 1)
+    if fast != i { move(0.2, 1, 1) }
+    move(seconds, 1, i == 0 ? shortReturn : 0)
+    if fast != nil { move(0.45, 0, 0) }
+    if shortReturn > 0 && i == 0 { move(0.45, shortReturn, shortReturn) }
+  }
+  move(0.75, 0, 0)
+  return engine.finalSummary()["countAssessment"] as! [String: Any]
+}
+
+for fps in [15, 30] {
+  check(pressSet(fps)["count"] as? Int == 2, "lost two visible presses")
+  check(pressSet(fps, missing: 0.23)["reason"] as? String == "hidden_interval", "joined presses across a gap")
+  check(pressSet(fps, shortReturn: 0.09)["count"] as? Int == 2, "lost a visible cycle with a short return")
+  for i in 0..<3 {
+    check(pressSet(fps, missing: 0.37, fast: i)["count"] is NSNull, "missed hidden fast cycle")
+  }
+}
+
+// Keep callbacks, in-memory history and the serialized payload bounded.
+let capped = LiveKinematicsEngine(kind: .deadlift, proportions: nil)
+var events = 0
+for i in 0..<72_000 {
+  let t = Double(i) / 30, step = Double(i % 90)
+  let u = step < 10 || step > 80 ? 0 : (1 - cos((step - 10) * .pi / 35)) / 2
+  func joint(_ y: Double) -> MovementJoint { MovementJoint(x: 0.5, y: y, confidence: 1) }
+  let y = 0.75 - 0.32 * u
+  let pose = MovementPoseFrame(timestampSec: t, joints: ["leftHip": joint(0.56 - 0.1 * u),
+    "leftKnee": joint(0.68), "leftShoulder": joint(0.43 - 0.23 * u), "leftWrist": joint(y)], confidence: 1)
+  capped.evaluate(pose, bar: BarTrackPoint(timestampSec: t, x: 0.5, y: y, confidence: 1, source: .tracked),
+    uprightSize: CGSize(width: 1, height: 1)) { _ in events += 1 }
+  if i == 35_999 || i == 36_000 || i == 71_999 {
+    let summary = capped.finalSummary()
+    let decision = summary["countAssessment"] as! [String: Any]
+    check(events == 400 && capped.reps.count == 400 && (summary["reps"] as? [Any])?.count == 400, "unbounded events")
+    check(i == 35_999 ? decision["count"] as? Int == 400 : decision["count"] is NSNull, "frame limit")
+  }
+}
+
 let exactTime = 283.0 / 30
 check(BarTrackPoint.occluded(exactTime).dictionary["timestampSec"] as? Double == exactTime &&
   MovementPoseFrame.empty(exactTime).dictionary["timestampSec"] as? Double == exactTime, "rounded frame time")
