@@ -1,6 +1,7 @@
 import { expect, test } from '@jest/globals';
 import type { AdaptiveHold, AdaptiveRequest, Symptom } from '../../../../../services/api/src/planning/adaptive/contracts';
 import { localStop, type Warning } from '../../../src/features/adaptive/safety';
+import { snapshot } from '../../../src/features/movement/guidance/snapshot';
 import { guidanceStop, strongestStop } from '../../../src/features/movement/guidance/safety';
 import { emptyBaseline, emptyResult, readBaseline, WARNING_CHOICES } from '../../../src/features/baseline/model';
 import {
@@ -757,6 +758,137 @@ test('the strongest existing stop wins across current, limit and follow-up, incl
 });
 
 const generic = { status: 'withheld', reason: 'safety_hold', confidence: 'low' } as const;
+
+test('live holes in every safety list keep the full competing decision, including its evidence', () => {
+  const server: AdaptiveHold = { status: 'interrupt', route: 'emergency', message: 'Original API message',
+    references: ['original-source'], evidenceIds: ['original-id'], applied: false };
+  const clarification: AdaptiveHold = { status: 'clarify', field: 'symptoms', message: 'Original clarification',
+    question: 'Original question', evidenceIds: ['original-id'], applied: false };
+  const strings = () => ['a', 'b', 'c'];
+  const warning = 'chest_pain_or_pressure';
+  let lists = 0;
+  function gaps(list: unknown[], run: () => void) {
+    expect(list).toHaveLength(3);
+    for (const index of [0, 1, 2]) {
+      const item = list[index];
+      // Serializing would turn a hole into an explicit null.
+      delete list[index];
+      const copy = snapshot(list);
+      expect(copy.valid).toBe(false);
+      expect(copy.data).toHaveLength(3);
+      expect(Object.hasOwn(copy.data, index)).toBe(false);
+      run();
+      list[index] = item;
+    }
+    lists++;
+  }
+  function current(list: unknown[], record: object) {
+    const input = { ...safetyInput, ...record, hold: server };
+    const review = { ...context, safetyInput: input };
+    const expected = { ...generic, stop: server };
+    gaps(list, () => {
+      expect(guidanceStop(context.safety, input)).toStrictEqual(expected);
+      expect(consider([original], review)).toStrictEqual(expected);
+      expect(engine.suggest(limit, trial, review)).toStrictEqual(expected);
+    });
+  }
+  const step = { ...emptyResult('to-chair'), pain: 'new', stop: 'pain', sensation: ['muscles', 'stretch', 'shaky'],
+    effortAt: ['front_thighs', 'back_thighs', 'buttocks'], painAreas: ['neck', 'shoulder', 'hip'] };
+  const baseline = { ...emptyBaseline(), warnings: [warning, warning, warning], steps: { 'sit-stand': step } };
+  current(baseline.warnings, { baseline });
+  for (const list of [step.sensation, step.effortAt, step.painAreas]) {
+    current(list, { baseline });
+    gaps(list, () => {
+      const review = { ...context, safetyInput: { ...safetyInput, baselineStep: step } as typeof safetyInput };
+      const prior = { ...generic, stop: 'unwell' } as const;
+      expect(engine.suggest(prior, trial, review)).toStrictEqual(prior);
+      expect(engine.suggest({ ...generic, stop: server }, trial, review)).toStrictEqual({ ...generic, stop: server });
+    });
+  }
+  const turns = strings().map(id => ({ ...checkIn(warning).turns[0], id, facts: [{ kind: 'symptoms', id, value: warning }] }));
+  current(turns, { checkIn: { ...checkIn(), turns } });
+  const facts = turns.map(turn => turn.facts[0]);
+  current(facts, { checkIn: { ...checkIn(), turns: [{ ...turns[0], facts }] } });
+  for (const kind of ['equipment', 'avoidExercises']) {
+    const value = strings();
+    current(value, { checkIn: { ...checkIn(), turns: [{ ...turns[0], facts: [facts[0], { id: 'extra', kind, value }] }] } });
+  }
+  function competing(hold: AdaptiveHold, list: unknown[], proper: AdaptiveHold) {
+    const prior = { ...generic, stop: proper };
+    const other = { ...generic, stop: hold };
+    const review = { ...context, safetyInput: { ...safetyInput, hold } };
+    expect(engine.suggest(prior, trial, review)).toStrictEqual(other);
+    gaps(list, () => {
+      expect(engine.suggest(prior, trial, review)).toStrictEqual(prior);
+      expect(engine.suggest(other, prior, context)).toStrictEqual(prior);
+      expect(engine.suggest(prior, other, context)).toStrictEqual(prior);
+    });
+  }
+  const interrupt = { ...server, evidenceIds: strings(), references: strings(), message: 'Other interrupt' };
+  competing(interrupt, interrupt.references, server);
+  competing(interrupt, interrupt.evidenceIds, server);
+  const question = { ...clarification, evidenceIds: strings(), message: 'Other clarification' };
+  competing(question, question.evidenceIds, clarification);
+  for (const status of ['infeasible', 'unavailable'] as const) {
+    const excluded = strings().map(optionId => ({ optionId, codes: strings() }));
+    const hold = { status, excluded, applied: false as const, message: 'Other hold', evidenceIds: strings(), codes: strings() };
+    for (const list of [hold.evidenceIds, hold.codes, excluded, excluded[0]!.codes]) competing(hold, list, clarification);
+  }
+  expect(lists).toBe(22);
+});
+
+test('snapshot damage follows every parent and cycle but leaves intact siblings usable', () => {
+  let calls = 0;
+  const fail = (): never => { throw new Error('Unreadable'); };
+  const noKeys = new Proxy([1, 2, 3], { ownKeys: fail });
+  const revoked = Proxy.revocable({}, {});
+  revoked.revoke();
+  for (const bad of [
+    { f: () => 0 }, Object.create({ inherited: true }), new Proxy({}, { getPrototypeOf: fail }), revoked.proxy,
+    noKeys, new Proxy({ a: true }, { getOwnPropertyDescriptor: fail }),
+    new Proxy({ a: true }, { getOwnPropertyDescriptor: () => undefined }),
+    Object.defineProperty({}, 'extra', { get() { calls++; return fail(); } }),
+    Object.defineProperty({}, 'extra', { value: 1 }), { [Symbol()]: true }, Object.assign([], { extra: true }),
+    new Proxy([], { getOwnPropertyDescriptor: fail }), Array(3),
+  ]) {
+    const shared = { bad };
+    const cycle: { shared: typeof shared; self?: object } = { shared };
+    cycle.self = cycle;
+    const { data, valid, damaged } = snapshot({ shared, cycle, other: { shared }, intact: { ids: ['a'] } });
+    expect(valid).toBe(false);
+    for (const node of [data, data.shared, data.shared.bad, data.cycle, data.other]) expect(damaged.has(node)).toBe(true);
+    expect(data.cycle.self).toBe(data.cycle);
+    expect(data.other.shared).toBe(data.shared);
+    expect(damaged.has(data.intact)).toBe(false);
+    expect(damaged.has(data.intact.ids)).toBe(false);
+    expect(Object.isFrozen(data.shared.bad)).toBe(true);
+    if (bad === noKeys) expect(data.shared.bad).toHaveLength(3);
+  }
+  expect(calls).toBe(0);
+});
+
+test('a copy that looks complete after dropping a field cannot win an ordinary tie', () => {
+  const server: AdaptiveHold = { status: 'interrupt', route: 'emergency', applied: false,
+    message: 'Existing API message', references: ['reference'], evidenceIds: ['server'] };
+  const proper = { ...generic, stop: server };
+  let calls = 0;
+  const unreadable = { get() { calls++; return 'unreadable'; } };
+  for (const other of [
+    Object.defineProperty({ ...server, message: 'Other' }, 'question', unreadable),
+    { ...server, message: 'Other', references: Object.defineProperty(['x'], '0', { enumerable: false }) },
+    Object.setPrototypeOf({ ...server, message: 'Other' }, { inherited: true }),
+  ]) {
+    const current = { ...context, safetyInput: { ...safetyInput, hold: other } };
+    expect(engine.suggest(proper, trial, current)).toStrictEqual(proper);
+    expect(engine.suggest({ ...generic, stop: other }, proper, context)).toStrictEqual(proper);
+  }
+  const baseline = { ...emptyBaseline(), warnings: ['chest_pain_or_pressure' as const] };
+  Object.defineProperty(baseline.steps, 'lost', unreadable);
+  const current = { ...context, safetyInput: { ...safetyInput, baseline, hold: server } };
+  expect(engine.consider([original], current)).toStrictEqual(proper);
+  expect(engine.suggest(limit, trial, current)).toStrictEqual(proper);
+  expect(calls).toBe(0);
+});
 
 test('only reported codes count and a recovery never wins a tie with a validated stop', () => {
   const code = 'chest_pain_or_pressure';
