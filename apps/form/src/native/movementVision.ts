@@ -203,6 +203,7 @@ export interface FormMovementVisionNative {
   disposeClip(clipId: string): boolean;
   startLiveSession(options: Record<string, unknown>): Promise<unknown>;
   stopLiveSession(sessionId: string): Promise<unknown>;
+  discardLiveRecording?(sessionId: string): void;
   newPosePreviewId?(): unknown;
   startPosePreview?(sessionId: string, options: PreviewOptions): Promise<unknown>;
   stopPosePreview?(sessionId: string): Promise<void>;
@@ -775,6 +776,13 @@ export class LiveMovementSession {
   setPlateAnchor(anchor: PlateAnchorInput | null): void {
     if (this.ended) throw new FormNativeError('session_ended', 'The live session has ended.');
     this.native.setLivePlateAnchor(this.sessionId, anchor === null ? null : normalizePlateAnchor(anchor));
+  }
+
+  /** Relinquish the recording even if stop is already pending or its listener is gone. */
+  discard(): void {
+    try { this.native.discardLiveRecording?.(this.sessionId); }
+    catch { /* A bridge failure must still allow capture to stop. */ }
+    if (this.active) void this.stop().catch(() => undefined);
   }
 
   /** Stops capture and resolves with the final set summary. Repeated calls share one result. */

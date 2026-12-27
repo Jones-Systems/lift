@@ -206,3 +206,61 @@ test('live mode on hardware without live tracking says so and keeps post-clip av
   await press('movement-mode-post_clip');
   expect(screen.getByTestId('movement-choose-video')).toBeTruthy();
 });
+
+test.each(['reject first', 'event first'])('closing during an interrupted stop discards without waiting for callbacks (%s)', async order => {
+  const { fake } = await openLive(true);
+  await press('movement-live-start');
+  await press('movement-live-stop');
+  const pending = fake.stop.pending!;
+  await cleanup();
+  expect(fake.named('stopLiveSession')).toHaveLength(1);
+  expect(fake.named('discardLiveRecording').map(call => call.args)).toEqual([['live-1']]);
+  const reject = () => act(async () => { pending.reject(Object.assign(new Error('Already stopped'), { code: 'session_not_found' })); });
+  const finish = () => act(async () => {
+    fake.emit('onLiveSessionFinished', { sessionId: 'live-1', reason: 'interrupted',
+      summary: emptySummary('squat', calibrationFor(null, false), [liveRep(0)]),
+      recordedClip: { clipId: REPLAY_CLIP, uri: 'file:///synthetic/replay.mov', truncated: false } });
+  });
+  if (order === 'reject first') {
+    await reject();
+    expect(fake.listeners.get('onLiveSessionFinished')?.size).toBe(0);
+    await finish();
+  } else {
+    await finish();
+    await reject();
+  }
+  expect(fake.named('discardLiveRecording')).toHaveLength(1);
+  expect(fake.named('analyzeClip')).toHaveLength(0);
+});
+
+test('an old stop cannot discard the next recording when the screen reopens', async () => {
+  const { fake, camera } = await openLive(true);
+  await press('movement-live-start');
+  await cleanup();
+  const pending = fake.stop.pending!;
+  fake.native.startLiveSession = async () => ({ sessionId: 'live-2' });
+  await render(<FormCheck target={{ exerciseKind: 'squat' }} ports={ports({ fake, cameraView: camera.Camera })} onClose={() => {}} />);
+  await press('movement-mode-live');
+  await press('movement-open-live');
+  await press('movement-live-start');
+  const summary = emptySummary('squat', calibrationFor(null, false), [liveRep(0)]);
+  await act(async () => { pending.resolve({ sessionId: 'live-1', reason: 'backgrounded', summary, recordedClip: null }); });
+  expect(screen.getByTestId('movement-live-stop')).toBeTruthy();
+  await act(async () => {
+    fake.emit('onLiveSessionFinished', { sessionId: 'live-2', reason: 'stopped', summary,
+      recordedClip: { clipId: REPLAY_CLIP, uri: 'file:///synthetic/new.mov', truncated: false } });
+  });
+  expect(fake.named('discardLiveRecording').map(call => call.args)).toEqual([['live-1']]);
+  expect(fake.named('disposeClip')).toHaveLength(0);
+  expect(fake.named('analyzeClip').map(call => call.args[0])).toEqual([REPLAY_CLIP]);
+});
+
+test('closing still stops the camera if the native discard call throws', async () => {
+  const { fake } = await openLive(true);
+  fake.native.discardLiveRecording = () => { throw new Error('Discard unavailable'); };
+  await press('movement-live-start');
+  await cleanup();
+  expect(fake.named('stopLiveSession').map(call => call.args)).toEqual([['live-1']]);
+  await act(async () => { fake.stop.pending!.reject(new Error('Session ended')); });
+  expect(fake.listeners.get('onLiveSessionFinished')?.size).toBe(0);
+});
