@@ -1,7 +1,7 @@
 import type { AdaptiveFact, AdaptiveHold, Symptom } from '../../../../../../services/api/src/planning/adaptive/contracts';
 import { efforts, lastEfforts, symptoms, validId } from '../../adaptive/updates';
 import { STARTING_CHECK } from '../../baseline/protocol';
-import { isWarning, safeCheckIn, stopGuidance, type Warning } from '../../adaptive/safety';
+import { isInterruptRoute, isWarning, safeCheckIn, stopGuidance, type Warning } from '../../adaptive/safety';
 import { emptyBaseline, endsCheck, mayRepeat, readBaseline, type Baseline, type StepResult } from '../../baseline/model';
 import { dense, plain } from './input';
 import { snapshot } from './snapshot';
@@ -41,9 +41,9 @@ function priority(stop: unknown): number {
       case 'urgent': return 5;
       case 'same_day': return 4;
       case 'clinical_review': return 3;
-      default: return 0;
     }
   }
+  // A padded or unknown route cannot erase an independent hold status.
   return 'status' in stop && (stop.status === 'clarify' || stop.status === 'infeasible' || stop.status === 'unavailable') ? 1 : 0;
 }
 
@@ -57,6 +57,24 @@ function intact(stop: unknown): boolean {
 export function strongestStop(...inputs: readonly unknown[]): GuidanceWithheld | undefined {
   const { data, valid } = snapshot(inputs);
   return collect(...data) ?? (valid ? undefined : withStop());
+}
+
+// Copies can add array layers or turn an array into a numeric-keyed object.
+// Only an explicit warnings field gives every descendant warning semantics.
+// Other coded fields accept indexed wrappers, never text in unrelated fields.
+function* codes(input: unknown, warningContainers?: Set<object>): Generator<unknown> {
+  if (!input || typeof input !== 'object') { yield input; return; }
+  const seen = warningContainers ?? new Set<object>();
+  const pending: unknown[] = [input];
+  while (pending.length) {
+    const value = pending.pop();
+    if (!value || typeof value !== 'object') { yield value; continue; }
+    if (seen.has(value)) continue;
+    seen.add(value);
+    for (const key of Reflect.ownKeys(value).reverse()) {
+      if (warningContainers || (typeof key === 'string' && /^\d+$/.test(key))) pending.push(Reflect.get(value, key));
+    }
+  }
 }
 
 function collect(...inputs: readonly unknown[]): GuidanceWithheld | undefined {
@@ -73,6 +91,7 @@ function collect(...inputs: readonly unknown[]): GuidanceWithheld | undefined {
   type Entry = { value: unknown; role: keyof typeof seen };
   for (const input of inputs) {
     const reports = new Set<Warning>();
+    const warningContainers = new Set<object>();
     const decisions: unknown[] = [];
     const pending: Entry[] = [{ value: input, role: 'current' }];
     while (pending.length) {
@@ -82,17 +101,21 @@ function collect(...inputs: readonly unknown[]): GuidanceWithheld | undefined {
       // A route remains readable even if the enclosing key or status was lost.
       if (Object.hasOwn(value, 'route') || (priority(value) === 1 && intact(value))) decisions.push(value);
       if ('reason' in value && value.reason === 'safety_hold') found = true;
-      if ('attempt' in value && priority(value.attempt) === 2) decisions.push(value.attempt);
-      if ('kind' in value && value.kind === 'symptoms' && 'value' in value && knownWarning(value.value)) {
-        reports.add(value.value);
+      if ('route' in value && typeof value.route === 'object') {
+        for (const route of codes(value.route)) if (isInterruptRoute(route)) decisions.push({ ...value, route });
+      }
+      if ('attempt' in value) {
+        for (const code of codes(value.attempt)) if (priority(code) === 2) decisions.push(code);
+      }
+      if ('kind' in value && value.kind === 'symptoms' && 'value' in value) {
+        for (const code of codes(value.value)) if (knownWarning(code)) reports.add(code);
       }
       if ('warnings' in value) {
-        const warnings = value.warnings;
-        for (const warning of Array.isArray(warnings) ? Object.values(warnings) : [warnings]) {
-          if (knownWarning(warning)) reports.add(warning);
-        }
+        for (const code of codes(value.warnings, warningContainers)) if (knownWarning(code)) reports.add(code);
       }
-      if ('help' in value && value.help === 'get_help_now') decisions.push(value.help);
+      if ('help' in value) {
+        for (const code of codes(value.help)) if (code === 'get_help_now') decisions.push(code);
+      }
       if ('hold' in value && value.hold != null) decisions.push(value.hold);
       // Only whole-check stops apply to saved history. An explicit step
       // outside that history remains readable even under a damaged key.
@@ -100,10 +123,16 @@ function collect(...inputs: readonly unknown[]): GuidanceWithheld | undefined {
           (priority(value.stop) && value.stop !== 'interrupted'))) decisions.push(value.stop);
       if ('pain' in value || 'stop' in value || 'interrupted' in value) {
         const step = value as StepResult;
-        if (endsCheck(step) || (role !== 'saved' && (step.stop === 'unsteady' || step.pain === 'familiar'))) {
+        const pain = new Set(codes(step.pain));
+        const stops = new Set(codes(step.stop));
+        if (endsCheck(step) || pain.has('new') || pain.has('unsure') || (stops.has('pain') && !pain.has('familiar')) ||
+            (role !== 'saved' && (stops.has('unsteady') || pain.has('familiar')))) {
           decisions.push('stopped');
-        } else if (role !== 'saved' && (step.interrupted === true || step.stop === 'interrupted')) {
+        } else if (role !== 'saved' && (stops.has('interrupted') || Array.from(codes(step.interrupted)).includes(true))) {
           decisions.push('interrupted');
+        }
+        for (const code of stops) {
+          if (priority(code) && !(role === 'saved' && code === 'interrupted')) decisions.push(code);
         }
       }
       for (const key of Reflect.ownKeys(value).reverse()) {

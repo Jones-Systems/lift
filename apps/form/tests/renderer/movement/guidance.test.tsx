@@ -756,6 +756,101 @@ test('the strongest existing stop wins across current, limit and follow-up, incl
   expect(cases).toBe(18 ** 3 - 2 ** 3);
 });
 
+test('a copied warning stays in scope at any depth, including shared or cyclic containers', () => {
+  const code = 'chest_pain_or_pressure';
+  const shared = { text: { value: code } };
+  const cyclic = { copy: shared, self: {} };
+  cyclic.self = cyclic;
+  const lower = { ...safetyInput, checkIn: checkIn('new_or_unusual') };
+  for (const list of [{ ...[code] }, [[code]], { data: [{ copy: shared }] }, cyclic]) {
+    const input = { ...lower, metadata: shared, baseline: { ...emptyBaseline(), warnings: list } };
+    const current = { ...context, safetyInput: input as unknown as typeof safetyInput };
+    expect(engine.consider([original], current)).toMatchObject({ stop: { route: 'emergency' } });
+    expect(engine.suggest(limit, trial, current)).toMatchObject({ stop: { route: 'emergency' } });
+  }
+  expect(strongestStop({ metadata: shared, message: code, kind: 'goal', value: code })).toBeUndefined();
+  const hold = { status: 'clarify', field: 'symptoms', applied: false, evidenceIds: ['a'],
+    message: 'Existing message', question: 'Existing question' } as const;
+  for (const route of [null, undefined, '', 'unknown']) {
+    const padded = { ...hold, route };
+    expect(strongestStop({ hold: padded })).toMatchObject({ stop: hold });
+    expect(strongestStop({ hold: padded }, { stop: { route: 'urgent' } })).toMatchObject({ stop: { route: 'urgent' } });
+  }
+});
+
+test('ordinary copy errors, alone and in pairs, retain every identifiable stop and block suggestions', () => {
+  type Row = Record<string, unknown>;
+  const failures: string[] = [];
+  let count = 0;
+  function probe(row: Row, key: string, neighbor: string, expected: string | Row, wrap: (item: Row) => Row) {
+    // Corrupt containers and adjacent fields, keeping the identifying code and supplied wording.
+    const edits = ['spread', 'wrap', 'unwrap', 'rename', 'delete', 'empty', 'null', 'duplicate', 'json'];
+    for (const first of edits) for (const second of ['', ...edits]) {
+      let item = { ...row }, outer = true;
+      for (const edit of [first, second]) {
+        const value = item[key];
+        switch (edit) {
+          case 'spread': item[key] = { ...(Array.isArray(value) ? value : [value]) }; break;
+          case 'wrap': item[key] = [value]; break;
+          case 'unwrap':
+            if (Array.isArray(value) && value.length) item[key] = value[0];
+            else outer = false;
+            break;
+          case 'rename': item[neighbor + '_'] = item[neighbor]; delete item[neighbor]; break;
+          case 'delete': delete item[neighbor]; break;
+          case 'empty': item[neighbor] = ''; break;
+          case 'null': item[neighbor] = null; break;
+          case 'duplicate': item[key] = [value, value]; break;
+          case 'json': item = JSON.parse(JSON.stringify(item)); break;
+        }
+      }
+      const current = { ...context, safetyInput: { ...safetyInput, ...(outer ? wrap(item) : item) } };
+      const result = engine.suggest(limit, trial, current);
+      const stop = result.status === 'withheld' && result.reason === 'safety_hold' && result.stop;
+      const preserved = typeof expected === 'string' ? stop === expected :
+        stop && typeof stop === 'object' && Object.entries(expected).every(([k, v]) => Reflect.get(stop, k) === v);
+      if (!preserved) failures.push([key, neighbor, first, second, JSON.stringify(expected)].join('/'));
+      count++;
+    }
+  }
+  const same = (row: Row) => row;
+  const carried = (stop: Row) => ({ stop });
+  for (const code of warnings) {
+    const decision = { status: 'local', ...localStop(new Set([code])) };
+    probe({ ...emptyBaseline(), warnings: [code] }, 'warnings', 'version', decision, baseline => ({ baseline }));
+    probe({ kind: 'symptoms', id: 'a', value: code }, 'value', 'id', decision, fact => ({
+      checkIn: { ...checkIn(), turns: [{ ...checkIn().turns[0], facts: [fact] }] },
+    }));
+    probe(decision, 'route', 'status', { route: decision.route, message: decision.message }, carried);
+  }
+  const metadata = { applied: false, evidenceIds: ['a'], message: 'Existing message' };
+  for (const route of ['emergency', 'urgent', 'same_day', 'clinical_review']) {
+    const decision = { status: 'interrupt', route, message: metadata.message };
+    probe({ ...metadata, ...decision, references: [] }, 'route', 'applied', decision, hold => ({ hold }));
+  }
+  for (const field of ['symptoms', 'context', 'correction', 'goal', 'equipment', 'minutes', 'avoidExercises', 'effort', 'lastEffort']) {
+    const decision = { status: 'clarify', field, question: 'Existing question', message: metadata.message };
+    probe({ ...metadata, ...decision }, 'evidenceIds', 'route', decision, hold => ({ hold }));
+  }
+  for (const status of ['infeasible', 'unavailable']) {
+    probe({ ...metadata, status, codes: ['a'], excluded: [] }, 'codes', 'route', { status, message: metadata.message }, carried);
+  }
+  for (const code of ['stopped', 'interrupted', 'skipped', 'unwell', 'get_help_now']) {
+    for (const key of ['stop', code === 'get_help_now' ? 'help' : 'attempt']) {
+      probe({ [key]: code, changedAtMs: 20 }, key, 'changedAtMs', code, same);
+    }
+  }
+  for (const [key, value, expected] of [
+    ['pain', 'new', 'stopped'], ['pain', 'unsure', 'stopped'], ['pain', 'familiar', 'stopped'],
+    ['stop', 'unsteady', 'stopped'], ['stop', 'interrupted', 'interrupted'], ['interrupted', true, 'interrupted'],
+  ] as const) {
+    probe({ ...emptyResult('free'), pain: 'none', stop: 'limit', [key]: value }, key, 'way', expected,
+      baselineStep => ({ baselineStep }));
+  }
+  expect(count).toBe(91 * 90);
+  expect(failures).toEqual([]);
+}, 30000);
+
 test('unknown fact kinds block clearance without inventing symptoms or hiding a readable warning', () => {
   const valid = checkIn().turns[0]!;
   for (const warning of warnings) {
