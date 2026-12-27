@@ -1031,12 +1031,12 @@ test('a readable emergency survives damage to any part of the stop, in either po
 });
 
 // Real reader results, plus a hypothetical calibrated output created only in this test.
-function generatedHinge(at: 'original' | 'trial' | 'retest' = 'original', reps = 1) {
+function generatedHinge(at: 'original' | 'trial' | 'retest' = 'original', reps = 1, clipToken = Symbol()) {
   const isTrial = at === 'trial';
   const exercise = 'rdl';
   const metric = 'trunkThighBendDeg';
   const capture = {
-    reviewToken, clipToken: Symbol(), readerVersion: review.release.readerVersion, basis: review.release.basis,
+    reviewToken, clipToken, readerVersion: review.release.readerVersion, basis: review.release.basis,
     observedAtMs: at === 'retest' ? 130 : isTrial ? 120 : 100, expiresAtMs: 1000,
     applicability: {
       exercise, variantId: rule.variantId, setupId: isTrial ? 'trial' : 'original',
@@ -1078,16 +1078,16 @@ test('the real readers withhold even directly supported angles and continuous pl
   expect(filmFindings({ bar })).toMatchObject({ status: 'withheld', reason: 'identity_uncertain', detail: bar.withholdReason });
 });
 
-test('only a complete generated comparison reaches a suggestion with test-only permissions', () => {
-  const first = filmFindings(generatedHinge().complete);
-  const next = filmFindings(generatedHinge('trial').complete);
-  const repeated = filmFindings(generatedHinge('retest').complete);
+function generatedComparison(originalClip: symbol, trialClip: symbol, retestClip: symbol) {
+  const first = filmFindings(generatedHinge('original', 1, originalClip).complete);
+  const next = filmFindings(generatedHinge('trial', 1, trialClip).complete);
+  const repeated = filmFindings(generatedHinge('retest', 1, retestClip).complete);
   if (first.status !== 'observed' || next.status !== 'observed' || repeated.status !== 'observed') {
-    throw Error('Expected three independent generated readings');
+    throw Error('Expected three individually complete generated readings');
   }
   const item = first.findings[0]!;
   const clips = [item, next.findings[0]!, repeated.findings[0]!];
-  expect(new Set(clips.map(c => c.clipToken)).size).toBe(3);
+  expect(clips.map(c => c.clipToken)).toEqual([originalClip, trialClip, retestClip]);
   for (const c of clips) expect(c.filming.clipToken).toBe(c.clipToken);
   expect(item.finding).toMatchObject({ rep: 0, side: 'right', view: 'side', confidence: 'medium',
     observation: { metric: 'trunkThighBendDeg', estimate: { value: 95, low: 93, high: 97 } } });
@@ -1113,6 +1113,12 @@ test('only a complete generated comparison reaches a suggestion with test-only p
   const before = { ...considerContext, exercise, review: { ...current, followUp: undefined, retest: undefined } } as const;
   const after = { ...context, exercise, review: current } as const;
   const originalLimit = numeric.consider(first.findings, before);
+  expect(originalLimit.status).toBe('possible');
+  return { numeric, originalLimit, first, next, before, after, current };
+}
+
+test('only a complete generated comparison reaches a suggestion with test-only permissions', () => {
+  const { numeric, originalLimit, first, next, before, after, current } = generatedComparison(Symbol(), Symbol(), Symbol());
   expect(numeric.suggest(originalLimit, next.findings[0]!, after).status).toBe('suggestion');
   expect(consider(first.findings, before).status).toBe('withheld');
   for (const patch of [
@@ -1125,6 +1131,18 @@ test('only a complete generated comparison reaches a suggestion with test-only p
       .toBe('withheld');
   }
 });
+
+test.each(['original and trial', 'original and retest', 'trial and retest'])(
+  'guidance withholds when the generated %s share a clip through the adapter', pair => {
+    // Reuse the identity at the producer, so the outer and nested filming tokens still match.
+    const originalClip = Symbol();
+    const trialClip = pair === 'original and trial' ? originalClip : Symbol();
+    const retestClip = pair === 'original and retest' ? originalClip : pair === 'trial and retest' ? trialClip : Symbol();
+    const { numeric, originalLimit, next, after } = generatedComparison(originalClip, trialClip, retestClip);
+    expect(numeric.suggest(originalLimit, next.findings[0]!, after))
+      .toMatchObject({ status: 'withheld', reason: 'not_comparable' });
+  },
+);
 
 test('each required piece of the generated clip fails closed on its own', () => {
   const { complete } = generatedHinge();
@@ -1163,6 +1181,7 @@ test('each required piece of the generated clip fails closed on its own', () => 
     }
   }
   expect(filmFindings(complete).status).toBe('observed');
+  expect(requirements.reduce((count, [, keys]) => count + keys.length, 0)).toBe(73);
   for (const [object, keys] of requirements) for (const key of keys) reject(object, key);
   for (const [obj, key, value] of [
     [capture, 'clipToken', reviewToken], [capture, 'basis', 'unknown'], [capture, 'expiresAtMs', 100],
