@@ -52,6 +52,9 @@ export const PRE_SET = Object.freeze({
   minChainFrameHeight: Object.freeze({ squat: 0.3, hinge: 0.3, press: 0.12 }),
 });
 
+/** A single opening sample window for the deadlift tracking diagnostic. */
+export const DEADLIFT_SIGNAL_WINDOW_S = 2;
+
 /** Rep finding on the smoothed signal, as shares of its full travel. */
 export const REP_SMOOTHING_FRAMES = 3;
 export const REP_MIN_TRAVEL_SHARE_OF_TORSO = 0.25;

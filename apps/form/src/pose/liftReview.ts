@@ -190,7 +190,7 @@ const rawLandmark = (value: Landmark | undefined): value is Landmark =>
   value !== undefined && (value.source === undefined || value.source === 'observed');
 
 /** Weak detector readings leave the location unknown. A substituted landmark supplies no sighting. */
-function preSetJoint(frame: PoseFrame, joint: Joint): Visibility {
+export function preSetJoint(frame: PoseFrame, joint: Joint): Visibility {
   const value = frame.joints[joint];
   if (!rawLandmark(value)) return 'unseen';
   if (!seen(frame, joint) || !Number.isFinite(value.confidence)) return 'unknown';
@@ -218,7 +218,7 @@ function observedPoint(frame: PoseFrame, joint: Joint): Point | null {
 }
 
 /** Use the shoulders for the side vote so a missing hip, knee or foot can't switch the chain. */
-function sideVote(frame: PoseFrame): Side | null {
+export function sideVote(frame: PoseFrame): Side | null {
   const left = frame.joints.leftShoulder; const right = frame.joints.rightShoulder;
   if (!rawLandmark(left) || !rawLandmark(right)) return null;
   if (![left.x, left.y, right.x, right.y, left.confidence, right.confidence].every(Number.isFinite)) return null;
@@ -243,6 +243,14 @@ function viewEvidence(frame: PoseFrame, needed: CameraView, family: Family): 'al
   }
   // The middle band can be yaw or body proportions. It can't verify a three-quarter view.
   return 'unknown';
+}
+
+/** In a long gap the unobserved time earns no vote, even if both endpoint samples agree. */
+export function filmingSampleWeight(previous: number | undefined, t: number, next: number | undefined, start: number): number {
+  const half = PRE_SET.maxSampleSpanS / 2;
+  const from = previous === undefined ? t : (previous + t) / 2;
+  const to = next === undefined ? t : (t + next) / 2;
+  return Math.max(0, Math.min(to, t + half) - Math.max(start, from, t - half));
 }
 
 function checkPreSet(frames: readonly PreSetFrame[], exercise: ExerciseKind, { view = 'side', footPoints = false }: PreSetSetupOptions): PreSetSetup {
@@ -281,11 +289,7 @@ function checkPreSet(frames: readonly PreSetFrame[], exercise: ExerciseKind, { v
   const anchors = SIDES.flatMap(side => coreParts.flatMap(part => setupPartJoints(side, part)));
   const samples = recent.map((sample, i) => {
     const { frame, bar } = sample;
-    // In a long gap the unobserved time earns no vote, even if both endpoint samples agree.
-    const half = PRE_SET.maxSampleSpanS / 2;
-    const from = i > 0 ? (recent[i - 1]!.frame.t + frame.t) / 2 : frame.t;
-    const to = i + 1 < recent.length ? (frame.t + recent[i + 1]!.frame.t) / 2 : frame.t;
-    const weight = Math.max(0, Math.min(to, frame.t + half) - Math.max(start, from, frame.t - half));
+    const weight = filmingSampleWeight(recent[i - 1]?.frame.t, frame.t, recent[i + 1]?.frame.t, start);
     const hasPose = anchors.filter(joint => observedPoint(frame, joint)).length >= PRE_SET.minObservedJoints;
     const small = (side: Side) => {
       const chainPoints = sideJoints(exercise, chainOf(side)).map(joint => observedPoint(frame, joint));
