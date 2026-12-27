@@ -22,8 +22,13 @@ type Capture = Pick<GuidanceFinding, 'reviewToken' | 'clipToken' | 'applicabilit
     Pick<AngleEvidence, 'frame' | 'rawReviewDeg'> & { metric: Metric })[];
 };
 
-// Activation requires a trusted owner to bind person, recording, origin and review lifetime at capture.
-// Shared object identity alone cannot detect old evidence relabeled with a fresh clip token.
+// Before enabling guidance, all six conditions must hold:
+// 1. Trusted capture binds person, recording, origin and review lifetime.
+// 2. An independent reader confirms the whole set, including both edges and gaps.
+// 3. A reviewed calibration step issues each result directly via issueFilmCalibration.
+// 4. Safety records come directly from the app's validated readers.
+// 5. A clinician has reviewed all six guidance rules.
+// 6. Film tests have passed on new people.
 type Bound<T> = T & { readonly capture: Capture | null };
 type Angles = ReturnType<typeof analyzeAngleEvidence>;
 type Rep = Angles['reps'][number];
@@ -48,6 +53,8 @@ type Issued = {
   samples: Samples; angles: Angles; camera: Capture['camera']; expectedReps: Capture['expectedReps'];
 };
 const issued = new WeakMap<object, Issued>();
+// The frozen angle is unique to this read of these samples, side, rep, metric and frame.
+const originalAngle = new WeakMap<AngleEvidence, AngleEvidence>();
 const coverageOf = new WeakMap<object, { samples: Samples; decision: NonNullable<Capture['countAssessment']> }>();
 
 // Compare exact, ordered values across separate reads. The common case shares
@@ -128,7 +135,7 @@ export function readFilmSamples(input: LiftSetInput, camera: Required<AngleCaptu
     const record = { samples, camera: settings, ...frozen.data };
     issued.set(angles.reps, record);
     issued.set(expectedReps, record);
-    for (const rep of angles.reps) issued.set(rep[metric], record);
+    for (const [i, rep] of angles.reps.entries()) originalAngle.set(rep[metric], record.angles.reps[i]![metric]);
     for (const cycle of expectedReps) issued.set(cycle, record);
     return { angles, expectedReps, countAssessment };
   } catch {
@@ -143,6 +150,37 @@ type Delivered = {
   valueDeg: number; intervalDeg: Pick<Estimate, 'low' | 'high'>;
   confidence: Confidence; capture: Capture; rep: number; metric: Metric;
 };
+
+type Calibration = Omit<Delivered, 'reading' | 'capture'>;
+const calibrationOf = new WeakMap<Delivered, {
+  reading: AngleEvidence; angle: AngleEvidence; capture: Capture;
+  reviewToken: symbol; clipToken: symbol; result: Calibration;
+}>();
+
+// The calibration producer must call this when it computes the result. A plausible
+// error already present then (e.g. a one-degree narrower bound) is undetectable.
+export function issueFilmCalibration(reading: AngleEvidence, capture: Capture, result: Calibration): Delivered {
+  const delivery = { ...result, reading, capture };
+  const angle = originalAngle.get(reading);
+  const copy = snapshot(result);
+  if (angle && capture && copy.valid && validCalibration(copy.data, angle.rawReviewDeg) && unchanged(reading, angle)) {
+    calibrationOf.set(delivery, { reading, angle, capture, reviewToken: capture.reviewToken,
+      clipToken: capture.clipToken, result: copy.data });
+  }
+  return delivery;
+}
+
+function validCalibration(result: Calibration, raw: number | null): boolean {
+  if (!exact(result, ['rep', 'metric', 'status', 'calibrationReason', 'confidence', 'valueDeg', 'intervalDeg']) ||
+      !Number.isSafeInteger(result.rep) || typeof result.metric !== 'string' ||
+      result.status !== 'observed' || result.calibrationReason !== null || !confident(result.confidence)) return false;
+  const { valueDeg, intervalDeg } = result;
+  if (raw === null || !Number.isFinite(raw) || !Number.isFinite(valueDeg) || !exact(intervalDeg, ['low', 'high'])) return false;
+  const { low, high } = intervalDeg;
+  // Until a correction model is reviewed, the interval must also cover the raw reading.
+  return Number.isFinite(low) && Number.isFinite(high) && low >= 0 && high <= 180 &&
+    low <= valueDeg && valueDeg <= high && low <= raw && raw <= high && Math.max(valueDeg - low, high - valueDeg) <= 5;
+}
 
 const confident = (v: unknown) => v === 'high' || v === 'medium';
 const named = (s: string) => typeof s === 'string' && !!s.trim() && s.trim() !== 'unknown';
@@ -226,18 +264,24 @@ export function filmFindings(clip: ClipEvidence): Result {
       !sameSamples(coverage.samples, measured.samples) ||
       (measured !== reference && !sameSamples(coverage.samples, reference.samples))) return hold('not_comparable');
 
+  const verified: Calibration[] = [];
   for (const [i, rep] of angles.reps.entries()) {
     const angle = rep[metric];
     const delivery = deliveries[i]!;
     if (!exact(delivery, ['reading', 'capture', 'rep', 'metric', 'status', 'calibrationReason', 'confidence',
-        'valueDeg', 'intervalDeg']) || delivery.reading !== supplied.reps[i]![metric] ||
-        issued.get(delivery.reading) !== measured || issued.get(expectedReps[i]!) !== reference ||
-        delivery.capture !== source || delivery.rep !== i || delivery.metric !== metric) return hold('not_comparable');
-    if (delivery.status !== 'observed' || delivery.calibrationReason !== null || !confident(delivery.confidence) ||
-        angle.directEvidence !== true || angle.evidenceReason !== null || angle.sideAtFrame !== angles.side ||
+        'valueDeg', 'intervalDeg'])) return hold('not_comparable');
+    const bound = calibrationOf.get(delivery);
+    const { reading, capture, ...current } = delivery;
+    if (!bound || bound.angle !== angle || bound.reading !== reading || reading !== supplied.reps[i]![metric] ||
+        issued.get(expectedReps[i]!) !== reference || bound.capture !== capture || capture !== source ||
+        bound.clipToken !== source.clipToken || bound.reviewToken !== source.reviewToken ||
+        !unchanged(current, bound.result) || bound.result.rep !== i || bound.result.metric !== metric) {
+      return hold('not_comparable');
+    }
+    const result = bound.result;
+    if (angle.directEvidence !== true || angle.evidenceReason !== null || angle.sideAtFrame !== angles.side ||
         angle.measuredView !== 'side') return hold('insufficient_evidence');
     const { frame, joints } = angle;
-    const { valueDeg, intervalDeg } = delivery;
     const cycle = reference.expectedReps[i]!;
     const previous = angles.reps[i - 1];
     const priorFrame = previous?.[metric].frame;
@@ -251,12 +295,7 @@ export function filmFindings(clip: ClipEvidence): Result {
     const parts = metric === 'elbowInteriorDeg' ? arm : metric === 'kneeInteriorDeg' ? leg.slice(1) : leg;
     if (joints.length !== parts.length || !parts.every(part =>
       joints.some(j => j.joint === angles.side + part && j.source === 'observed'))) return hold('joints_not_seen');
-    if (angle.rawReviewDeg === null || !Number.isFinite(angle.rawReviewDeg) ||
-        angle.rawReviewDeg < 0 || angle.rawReviewDeg > 180 || !Number.isFinite(valueDeg) ||
-        !exact(intervalDeg, ['low', 'high']) ||
-        !Number.isFinite(intervalDeg.low) || !Number.isFinite(intervalDeg.high) ||
-        intervalDeg.low < 0 || intervalDeg.low > valueDeg || intervalDeg.high < valueDeg || intervalDeg.high > 180 ||
-        Math.max(valueDeg - intervalDeg.low, intervalDeg.high - valueDeg) > 5) return hold('insufficient_evidence');
+    verified.push(result);
   }
 
   if (!source || !exact(source, ['reviewToken', 'clipToken', 'readerVersion', 'basis', 'observedAtMs',
@@ -286,7 +325,7 @@ export function filmFindings(clip: ClipEvidence): Result {
   if (!exact(target, ['status', 'target', 'confidence']) || !confident(target.confidence)) return hold('invalid_input');
 
   const { view, side, exercise, variantId, setupId, purposeId, reviewGeneration } = a;
-  return { status: 'observed', findings: deliveries.map(({ rep, valueDeg, intervalDeg, confidence }): GuidanceFinding => ({
+  return { status: 'observed', findings: verified.map(({ rep, valueDeg, intervalDeg, confidence }): GuidanceFinding => ({
     kind: 'film_finding', version: 1, reviewToken, clipToken, readerVersion, observedAtMs, expiresAtMs,
     applicability: { exercise, variantId, setupId, purposeId, reviewGeneration, view, side },
     filming: { reviewToken, clipToken, view, side, status: 'ready', confidence: filming.confidence,

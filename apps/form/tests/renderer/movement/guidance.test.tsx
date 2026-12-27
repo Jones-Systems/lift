@@ -11,7 +11,7 @@ import {
   consider, createMovementGuidance, suggest, type GuidanceFinding, type MovementGuidanceContext, type MovementGuidanceReview,
 } from '../../../src/features/movement/guidance/guidance';
 import { MovementVisionBridge } from '../../../src/native/movementVision';
-import { filmFindings, readFilmSamples } from '../../../src/features/movement/guidance/filmFindings';
+import { filmFindings, issueFilmCalibration, readFilmSamples } from '../../../src/features/movement/guidance/filmFindings';
 import { analyzeAngleEvidence } from '../../../src/pose/angleEvidence';
 import { readRepBarEvidence } from '../../../src/pose/barEvidence';
 import { collectStrings, findProhibitedClaims } from '../../../src/pose/copy';
@@ -1435,12 +1435,15 @@ function generatedReadings(exercise: ExerciseKind, movement: Movement, metric: F
 }
 
 // Only the test supplies a hypothetical calibrated delivery.
-function calibrated(raw: ReturnType<typeof generatedReadings>['raw'], metric: FilmMetric, valueDeg: number) {
+function calibrated(raw: ReturnType<typeof generatedReadings>['raw'], metric: FilmMetric, estimate?: number) {
   const { capture, reps } = raw.angles;
-  const deliveries = reps.map((rep, index) => ({
-    reading: rep[metric], status: 'observed', valueDeg, intervalDeg: { low: valueDeg - 2, high: valueDeg + 2 },
-    confidence: 'medium', calibrationReason: null, metric, capture, rep: index,
-  } as const));
+  const deliveries = reps.map((rep, index) => {
+    const valueDeg = estimate ?? Math.round(rep[metric].rawReviewDeg!);
+    return issueFilmCalibration(rep[metric], capture, {
+      status: 'observed', valueDeg, intervalDeg: { low: valueDeg - 2, high: valueDeg + 2 },
+      confidence: 'medium', calibrationReason: null, metric, rep: index,
+    });
+  });
   return { ...raw, deliveries };
 }
 
@@ -1602,6 +1605,73 @@ test.each(stages)('each required piece of the generated %s fails closed on its o
     [evidence.targets.trunkThighBendDeg!, 'directChain', false],
   ] as const) reject(obj, key, value);
   for (const obj of [delivery, target, filming]) reject(obj, 'confidence', 'low');
+  expect(filmFindings(complete).status).toBe('observed');
+});
+
+test('a one-degree edit after calibration cannot turn a ten-degree gap into a suggestion', () => {
+  const token = Symbol();
+  const { numeric, originalLimit, after } = generatedComparison(Symbol(), token, Symbol());
+  const metric = 'trunkThighBendDeg';
+  const { raw } = generatedReadings('rdl', hingeMovement({ bottom: { s: 10, phi: 15, tau: 66 } }),
+    metric, 'trial', 1, token, () => true, 17);
+  const clip = calibrated(raw, metric);
+  const delivery = clip.deliveries[0]!;
+  expect(delivery).toMatchObject({ valueDeg: 81, intervalDeg: { low: 79, high: 83 } });
+  const intact = filmFindings(clip);
+  if (intact.status !== 'observed') throw Error(intact.reason);
+  expect(numeric.suggest(originalLimit, intact.findings[0]!, after).status).toBe('withheld');
+  for (const trial of [clip, calibrated(raw, metric)]) {
+    trial.deliveries[0]!.intervalDeg.high = 82;
+    const damaged = filmFindings(trial);
+    if (damaged.status !== 'withheld') throw Error('Changed bound was accepted');
+    expect(numeric.suggest(originalLimit, damaged, after).status).toBe('withheld');
+  }
+  expect(intact.findings[0]!.finding.observation).toMatchObject({ estimate: { high: 83 } });
+  // An 82-degree bound supplied by the producer itself would still be plausible.
+  // Only a reviewed calibration step can establish the correct initial bound.
+});
+
+test('unchanged motion cannot borrow the calibrated angle and limits of another trial', () => {
+  const token = Symbol();
+  const { numeric, originalLimit, after } = generatedComparison(Symbol(), token, Symbol());
+  const metric = 'trunkThighBendDeg';
+  const { raw } = generatedReadings('rdl', MOVEMENTS.hinge, metric, 'trial', 1, token, () => true, 18);
+  const clip = calibrated(raw, metric);
+  const intact = filmFindings(clip);
+  if (intact.status !== 'observed') throw Error(intact.reason);
+  expect(intact.findings[0]!.finding.observation).toMatchObject({ estimate: { value: 96, low: 94, high: 98 } });
+  expect(numeric.suggest(originalLimit, intact.findings[0]!, after).status).toBe('withheld');
+  const { valueDeg, intervalDeg } = generatedHinge('trial').complete.deliveries[0]!;
+  expect({ valueDeg, intervalDeg }).toEqual({ valueDeg: 70, intervalDeg: { low: 68, high: 72 } });
+  Object.assign(clip.deliveries[0]!, { valueDeg, intervalDeg });
+  for (const trial of [clip, calibrated(raw, metric, valueDeg)]) {
+    const damaged = filmFindings(trial);
+    if (damaged.status !== 'withheld') throw Error('Unrelated calibration was accepted');
+    expect(numeric.suggest(originalLimit, damaged, after).status).toBe('withheld');
+  }
+});
+
+test('only the issued calibration with its original clip and intact values can pass', () => {
+  const { complete } = generatedHinge();
+  const delivery = complete.deliveries[0]!;
+  const { reading, capture, ...result } = delivery;
+  expect(filmFindings({ ...complete, deliveries: [{ ...delivery }] }).status).toBe('withheld');
+  for (const [valueDeg, low, high] of [
+    [95, 96, 94], [92, 93, 97], [98, 93, 97], [95, -1, 97], [95, 93, 181],
+    [95, 89, 97], [95, 93, 101], [NaN, 93, 97], [95, NaN, 97], [95, 93, Infinity],
+  ] as const) {
+    const invalid = issueFilmCalibration(reading, capture, { ...result, valueDeg, intervalDeg: { low, high } });
+    expect(filmFindings({ ...complete, deliveries: [invalid] }).status).toBe('withheld');
+  }
+  for (const [target, key, next] of [
+    [capture, 'clipToken', Symbol()], [capture, 'reviewToken', Symbol()], [delivery, 'confidence', 'high'],
+    [delivery, 'valueDeg', 96], [delivery.intervalDeg, 'low', 94],
+  ] as const) {
+    const initial = Reflect.get(target, key);
+    Reflect.set(target, key, next);
+    expect(filmFindings(complete).status).toBe('withheld');
+    Reflect.set(target, key, initial);
+  }
   expect(filmFindings(complete).status).toBe('observed');
 });
 
@@ -1830,7 +1900,7 @@ test.each([
 ] satisfies [ExerciseKind, Movement, FilmMetric][])('accepts the filming and angle reader joint chains for %s', (exercise, movement, metric) => {
   const { raw } = generatedReadings(exercise, movement, metric, 'original', 1, Symbol(), () => true);
   expect(filmFindings(raw).status).toBe('withheld');
-  expect(filmFindings(calibrated(raw, metric, 95)).status).toBe('observed');
+  expect(filmFindings(calibrated(raw, metric)).status).toBe('observed');
 });
 
 test('a lost turnaround cannot make unchanged motion look like an improvement', () => {
