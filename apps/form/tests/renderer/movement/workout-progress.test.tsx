@@ -299,12 +299,12 @@ test.each(['Progress', 'Workout'])('%s cannot delete a different check using a r
   const prior = { ...savedFor('b', 'set-1'), workoutSessionId: progress ? 'session-1' : 'session-2' };
   const refresh = deferred<unknown>(), deleted: string[] = [];
   let reads = 0, saves = 0;
-  const store = createMovementAssessmentStore(async (path, method, body) => {
+  const store = createMovementAssessmentStore(async (path, method, body, key) => {
     if (path.includes('/capabilities')) return historyResponse;
     if (method === 'DELETE') { deleted.push(path); return { id: 'b', deleted: true }; }
     if (method === 'POST') {
       saves++;
-      return { ...body as object, id: 'b', accountId: prior.accountId, createdAt: at };
+      return { saveKey: key, record: { ...body as object, id: 'b', accountId: prior.accountId, createdAt: at } };
     }
     if (path.includes('workoutSessionId=session-1')) return { items: [] };
     if (++reads === 1) return { items: [progress ? { ...prior, schemaVersion: 3 } : prior] };
@@ -350,7 +350,7 @@ test.each(['Progress', 'Workout'])('%s cannot delete a different check using a r
   } else expect(screen.queryByTestId('a-form-check-badge-b')).toBeNull();
 });
 
-test('Progress cannot adopt or delete an identical older v2 check after an uncertain save and retry', async () => {
+test('Progress rejects a previously known v2 check even when its receipt names the current save', async () => {
   const fake = fakeNative(), clip = clipResult(CLIP, 'squat', true);
   const input = reviewFromInput(toLiftSetInput(clip as never, null), { captureMode: 'post_clip' }).saveInput!;
   const prior = record('b', input);
@@ -362,7 +362,7 @@ test('Progress cannot adopt or delete an identical older v2 check after an uncer
     if (method === 'POST') {
       posts.push({ path, body, key });
       if (posts.length === 1) throw new ApiError(502, 'unconfirmed', 'Lost response', true);
-      return prior;
+      return { saveKey: key, record: prior };
     }
     return { items: [prior] };
   }, () => true, prior.accountId);
@@ -388,6 +388,69 @@ test('Progress cannot adopt or delete an identical older v2 check after an uncer
   expect(screen.queryByTestId('movement-saved')).toBeNull();
   expect(screen.queryByTestId('movement-delete')).toBeNull();
   expect(within(screen.getByTestId('movement-review')).getByText(MC.checkConflict)).toBeTruthy();
+});
+
+test.each([200, 201, 202])('Progress verifies the retry receipt with %i previously saved checks', async count => {
+  const fake = fakeNative(), clip = clipResult(CLIP, 'squat', true);
+  const review = reviewFromInput(toLiftSetInput(clip as never, null), { captureMode: 'post_clip' });
+  const input = { ...review.saveInput!, confirmedRepCount: 5 };
+  const older = record('oldest', input);
+  const fresh = record('fresh', input, '2026-12-16T10:00:00.000Z');
+  let rows = Array.from({ length: count - 1 }, (_, i) => record(`row-${i}`, input,
+    new Date(Date.parse(older.createdAt) + (count - i) * 1000).toISOString())).concat(older);
+  const posts: { body: unknown; key?: string }[] = [], deleted: string[] = [];
+  const store = createMovementAssessmentStore(async (path, method, body, key) => {
+    if (path.includes('/capabilities')) return { ...historyResponse, window: { limit: 500, assessmentCount: rows.length, truncated: false },
+      exercises: [{ exerciseKind: 'squat', assessmentCount: rows.length, latestAt: rows[0]!.createdAt, protocolChanged: false }] };
+    if (method === 'POST') {
+      posts.push({ body, key });
+      if (posts.length === 1) {
+        rows = [fresh, ...rows];
+        throw new ApiError(502, 'unconfirmed', 'Lost response', true);
+      }
+      return count === 202 ? { saveKey: key, record: fresh } : { saveKey: 'earlier-save', record: older };
+    }
+    if (method === 'DELETE') {
+      const id = path.split('/').at(-1)!.split('?')[0]!;
+      deleted.push(id);
+      rows = rows.filter(row => row.id !== id);
+      return { id, deleted: true };
+    }
+    const limit = Number(new URL(path, 'https://synthetic.invalid').searchParams.get('limit'));
+    return { items: rows.slice(0, limit) };
+  }, () => true, older.accountId);
+  await render(<MovementCapabilitiesSection ports={ports({ fake, assessments: store })} />);
+  await act(async () => {});
+  expect(store.identities.snapshot().has(older.id)).toBe(count === 200);
+  if (count === 200) {
+    await press('movement-show-older-squat');
+    expect(screen.getByTestId('movement-recent-oldest')).toBeTruthy();
+  }
+  await press('movement-capabilities-start');
+  await press('movement-exercise-squat');
+  await press('movement-choose-video');
+  await press('movement-analyze');
+  await act(async () => { fake.analysis.pending!.resolve(clip); });
+  await press('movement-confirm-reps');
+  await press('movement-save');
+  expect(screen.getByTestId('movement-save-unknown')).toBeTruthy();
+  await press('movement-save');
+  expect(posts).toHaveLength(2);
+  expect(posts[0]).toEqual({ body: input, key: expect.any(String) });
+  expect(posts[1]).toEqual(posts[0]);
+  if (count === 202) {
+    expect(screen.getByTestId('movement-saved')).toBeTruthy();
+    await press('movement-delete');
+    await press('movement-delete-confirm-action');
+    expect(deleted).toEqual([fresh.id]);
+  } else {
+    expect(screen.getByTestId('movement-save-unknown')).toBeTruthy();
+    expect(screen.queryByTestId('movement-saved')).toBeNull();
+    expect(screen.queryByTestId('movement-delete')).toBeNull();
+    expect(deleted).toEqual([]);
+  }
+  expect(rows).toContain(older);
+  expect(rows.includes(fresh)).toBe(count !== 202);
 });
 
 test.each(['capabilities failure', 'malformed sibling', 'duplicate sibling'])('a %s cannot leave a newly unreadable cached check deletable', async failure => {

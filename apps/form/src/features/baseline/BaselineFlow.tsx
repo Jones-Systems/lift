@@ -79,6 +79,7 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
   const [count, setCount] = useState(0);
   const [asking, setAsking] = useState(false);
   const [filming, setFilming] = useState(false);
+  const liveAttempt = useRef<'closed' | 'open' | 'stopping'>('closed');
   const alive = useRef(true);
   const current = () => alive.current && isCurrent();
   const open = page.name === 'do' ? stepOf(protocol, page.step) : null;
@@ -165,7 +166,7 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
   /* ---------------- moving between pages ---------------- */
 
   /** Ends speech, the timer and the camera together. Nothing starts again until the person asks. */
-  const quiet = () => { reader?.stop(); setFilming(false); setAsking(false); };
+  const quiet = () => { reader?.stop(); liveAttempt.current = 'closed'; setFilming(false); setAsking(false); };
   const show = (next: Page) => { quiet(); setMessage(null); setPage(next); };
   const home = () => show({ name: hasResults(baseline) ? 'review' : 'start' });
   const setup = (id: StepId) => { if (barred || ended) { home(); return; } timer.reset(); setCount(0); show({ name: 'setup', step: id }); say(setupLines(stepOf(protocol, id), wayFor(id))); };
@@ -214,18 +215,25 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
     const answer = await camera!.vision.requestCameraPermission().catch(() => 'failed');
     if (!current()) return;
     setAsking(false);
-    if (answer === 'granted') { reader?.stop(); setFilming(true); }
+    if (answer === 'granted') { reader?.stop(); liveAttempt.current = 'open'; setFilming(true); }
     else setMessage('The camera isn’t allowed, so count this set yourself. Everything else works the same.');
   };
-  const reviewed = (id: StepId, review: MovementReview | null) => {
-    if (review?.sample) return;
+  const reviewed = (id: StepId, review?: MovementReview | null) => {
+    if (liveAttempt.current === 'closed' || review?.sample) return;
+    liveAttempt.current = 'closed';
     setFilming(false);
     if (!current() || barred || ended) return;
     // The native live count is internal. The starting check asks the person for a count after the attempt.
     show({ name: 'after', step: id, result: emptyResult(wayFor(id)), camera: true });
-    if (!review || review.exercise !== 'squat' || review.captureMode !== 'live' || review.source !== 'live_summary') {
+    // Closing after Stop can reach this page before there is a result to check.
+    if (review !== undefined && (!review || review.exercise !== 'squat' || review.captureMode !== 'live' || review.source !== 'live_summary')) {
       setMessage('I couldn’t use that set. You can enter your reps yourself.');
     }
+  };
+  const closeFilm = (id: StepId) => {
+    if (liveAttempt.current === 'stopping') { reviewed(id); return; }
+    liveAttempt.current = 'closed';
+    setFilming(false);
   };
 
   const input = planInput(baseline, background, injury);
@@ -614,7 +622,8 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
       </Settled>
       {camera && filming && page.name === 'setup' ? (
         <MovementCaptureFlow visible target={{ exerciseKind: 'squat', exerciseLabel: 'Squats, side-on' }} ports={camera}
-          onLiveCountReview={(review) => reviewed(page.step, review)} onClose={() => setFilming(false)} />
+          onLiveCountReview={(review) => reviewed(page.step, review)} onClose={() => closeFilm(page.step)}
+          onLiveStopRequested={() => { liveAttempt.current = 'stopping'; }} />
       ) : null}
     </>
   );

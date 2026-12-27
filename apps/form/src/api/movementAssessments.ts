@@ -1,6 +1,5 @@
-// Account-scoped derived Movement Assessments and longitudinal Movement Capabilities. Only numbers, short coaching
-// text and a downsampled normalized bar path cross this boundary. Video, photos, frames and pose landmarks never do:
-// the request is refused on the device before dispatch, and every response is checked against the same contract.
+// Account-scoped movement reviews and history. New saves keep unscored review fields. The legacy formats still
+// carry earlier measurements, coaching and bar paths. Video, photos, frames and pose landmarks never cross this boundary.
 import { isNewerThanApp, isReplyWord, newerThanApp, replyFields, replyItems, sentField } from './replyFields';
 import { ApiError } from './transport';
 import { movementClaimApproved } from '../pose/approvedClaims';
@@ -689,7 +688,10 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
           attempt.beforePost ??= identities.snapshot();
           let saved: MovementAssessmentRecord;
           try {
-            saved = readOne(await call(withReview(movementPath, 'unscored'), 'POST', JSON.parse(submitted), key));
+            const reply = await call(withReview(movementPath, 'unscored'), 'POST', JSON.parse(submitted), key);
+            // Identical checks can predate this save and be outside the history the client has seen.
+            const receipt = fields(reply, ['saveKey', 'record'], { asked: { saveKey: key } });
+            saved = readOne(receipt.record);
           } catch (error) {
             if (error instanceof ApiError && error.code === 'invalid_response') {
               throw new ApiError(502, 'invalid_response', error.message, true);

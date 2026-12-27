@@ -2314,7 +2314,7 @@
         "follow-up pending before a first plan",
         "notes",
         "camera asked or refused",
-        "symptom questions and manual count after the live attempt ends, with a message if it cannot be used",
+        "symptom questions and manual count after the live attempt ends or the sheet closes after Stop, with a message if the camera result cannot be used",
         "notes not saved"
       ],
       "variants": {

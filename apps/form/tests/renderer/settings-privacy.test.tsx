@@ -27,7 +27,7 @@ test('Form Check says when it saves and how to delete, using the names on its ow
   await openPrivacy(false);
   const formCheck = within(screen.getByTestId('a-form-check-privacy'));
   const save = formCheck.getByText(new RegExp(`Nothing, unless you tap ${MC.save}\\.`));
-  expect(save.props.children).toMatch(/lift you chose, the date, any links to a workout or set, and your rep count if you confirmed one/);
+  expect(save.props.children).toMatch(/lift category, the date, whether you filmed the set live or chose a video, any links to a workout or set, and your rep count if you confirmed one/);
   expect(save.props.children).toMatch(/Older checks may still contain earlier measurements, scores and coaching notes/);
   expect(formCheck.getByText(new RegExp(`Open it from Progress or from its workout, then tap ${MC.delete}\\.`))).toBeTruthy();
 });

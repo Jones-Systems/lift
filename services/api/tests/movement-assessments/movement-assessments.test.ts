@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import test from 'node:test';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -7,7 +8,9 @@ import { createServer, type FormServer, type ServerConfig } from '../../src/serv
 import { migrations } from '../../src/storage.js';
 import type { SuppressionLedger } from '../../src/lifecycle/types.js';
 import { lifecycleMigration } from '../../src/lifecycle/migration.js';
-import { movementAssessmentInputSchema, MOVEMENT_ASSESSMENT_SCHEMA_VERSION } from '../../src/movement-assessments/schemas.js';
+import {
+  movementAssessmentInputSchema, MOVEMENT_ASSESSMENT_SCHEMA_VERSION, type UnscoredReviewRecord, type UnscoredReviewV2,
+} from '../../src/movement-assessments/schemas.js';
 import { buildMovementCapabilities, trendOf, type RollupRow } from '../../src/movement-assessments/capabilities.js';
 import { containsMedia } from '../../src/movement-assessments/media-guard.js';
 import { buildAccountExport } from '../../src/lifecycle/export.js';
@@ -631,7 +634,7 @@ test('the rollup is empty-safe and orders the exercise with the newest assessmen
   assert.equal(mixed.window.truncated, true);
 });
 
-const unscored = (confirmedRepCount: number | null = null) =>
+const unscored = (confirmedRepCount: number | null = null): UnscoredReviewV2 =>
   ({ schemaVersion: 2, kind: 'unscored', exerciseKind: 'squat', captureMode: 'live', confirmedRepCount });
 
 test('negotiated unscored saves are exact and idempotent, with an optional confirmed count', () => fixture(async f => {
@@ -642,12 +645,15 @@ test('negotiated unscored saves are exact and idempotent, with an optional confi
     const args = { method: 'POST', token, key: `unscored-${count}`, body: input };
     const saved = await f.request(target, args);
     assert.equal(saved.status, 201);
-    const { id, accountId, createdAt, ...result } = saved.body;
+    const { id, accountId, createdAt, ...result } = saved.body.record;
     assert.deepEqual(result, input);
     assert.ok(id && accountId && createdAt);
+    assert.deepEqual(saved.body, { saveKey: args.key, record: { ...input, id, accountId, createdAt } });
+    assert.deepEqual(f.backend.db.prepare('SELECT assessment_id FROM movement_assessment_receipts WHERE account_id=? AND key=?')
+      .get(accountId, saved.body.saveKey), { assessment_id: id });
     assert.deepEqual(await f.request(target, args), saved);
     assert.equal((await f.request(target, { ...args, body: unscored(6) })).status, 409);
-    assert.deepEqual((await f.request(`${path}/${id}?include=unscored`, { token })).body, saved.body);
+    assert.deepEqual((await f.request(`${path}/${id}?include=unscored`, { token })).body, saved.body.record);
     assert.equal((await f.request(`${path}/${id}`, { token })).status, 404);
     assert.equal((await f.request(`${path}/${id}?include=review`, { token })).status, 404);
     assert.equal((await f.request(`${path}/${id}`, { token, method: 'DELETE', key: 'legacy-delete' })).status, 404);
@@ -668,31 +674,32 @@ test('unscored documents stay out of installed and rolled-back reads before pagi
   const legacy = await save(f, token, assessment());
   assert.equal(legacy.status, 201);
   const before = f.backend.db.prepare('SELECT assessment FROM movement_assessments WHERE id=?').get(legacy.body.id);
-  const added = await f.request(`${path}?include=unscored`, { method: 'POST', token, key: 'new', body: unscored(4) });
-  assert.equal(added.status, 201);
+  const saved = await f.request(`${path}?include=unscored`, { method: 'POST', token, key: 'new', body: unscored(4) });
+  assert.equal(saved.status, 201);
+  const added = saved.body.record;
   for (const suffix of ['', '&include=review']) {
     const page = await f.request(`${path}?limit=1${suffix}`, { token });
     assert.deepEqual(page.body.items, [legacy.body]);
     assert.deepEqual(decodeInstalled(page.body.items[0]), legacy.body);
   }
-  const db = f.backend.db, account = added.body.accountId;
+  const db = f.backend.db, account = added.accountId;
   // The pre-v2 binary queries the assessment table without a format predicate.
   assert.deepEqual(db.prepare('SELECT id FROM movement_assessments WHERE account_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1')
     .get(account), { id: legacy.body.id });
-  assert.deepEqual((await f.request(`${path}?include=unscored&limit=1`, { token })).body.items, [added.body]);
-  assert.deepEqual((await f.request(`${path}?include=unscored&limit=2`, { token })).body.items, [added.body, legacy.body]);
+  assert.deepEqual((await f.request(`${path}?include=unscored&limit=1`, { token })).body.items, [added]);
+  assert.deepEqual((await f.request(`${path}?include=unscored&limit=2`, { token })).body.items, [added, legacy.body]);
   assert.deepEqual((await f.request(`${path}?include=unscored`, { token: other })).body.items, []);
   const legacyCapabilities = await f.request(`${path}/capabilities`, { token });
   assert.equal(legacyCapabilities.body.window.assessmentCount, 1);
   assert.equal(legacyCapabilities.body.exercises[0].cohorts[0].metrics.overallScore.latest, null);
   const history = await f.request(`${path}/capabilities?include=unscored`, { token });
-  assert.deepEqual(history.body.exercises, [{ exerciseKind: 'squat', assessmentCount: 2, latestAt: added.body.createdAt, protocolChanged: false }]);
+  assert.deepEqual(history.body.exercises, [{ exerciseKind: 'squat', assessmentCount: 2, latestAt: added.createdAt, protocolChanged: false }]);
   const owner = db.prepare('SELECT id AS accountId,auth_user_id AS authUserId FROM form_accounts WHERE id=?').get(account) as
     { accountId: string; authUserId: string };
   const exportCheck = () => JSON.parse(buildAccountExport(db, { ...owner, sessionId: 'synthetic', epoch: 0 }, () => {}).json)
     .records.filter((row: { category: string; value: { kind?: string } }) => row.category === 'documents' && row.value.kind?.startsWith('movement-review/v2/'));
-  assert.deepEqual(exportCheck(), [{ category: 'documents', value: { kind: `movement-review/v2/${added.body.id}`, revision: 1, data: added.body } }]);
-  const detail = `${path}/${added.body.id}?include=unscored`;
+  assert.deepEqual(exportCheck(), [{ category: 'documents', value: { kind: `movement-review/v2/${added.id}`, revision: 1, data: added } }]);
+  const detail = `${path}/${added.id}?include=unscored`;
   const remove = { method: 'DELETE', token, key: 'remove' };
   assert.equal((await f.request(detail, { ...remove, token: other })).status, 404);
   assert.equal((await f.request(detail, remove)).status, 200);
@@ -729,8 +736,74 @@ test('unscored saves validate linked workouts and set revisions without logging 
   }
   const kept = await post(target, 'linked', input);
   assert.equal(kept.status, 201);
-  assert.deepEqual((await f.request(`${target}&workoutSessionId=${session.id}`, { token })).body.items, [kept.body]);
-  assert.equal(kept.body.setRevision, set.revision);
-  assert.equal(kept.body.confirmedRepCount, 6);
+  assert.deepEqual((await f.request(`${target}&workoutSessionId=${session.id}`, { token })).body.items, [kept.body.record]);
+  assert.equal(kept.body.record.setRevision, set.revision);
+  assert.equal(kept.body.record.confirmedRepCount, 6);
   assert.equal((await f.request(workout, { token })).body.sets[0].reps, 9);
 }));
+
+type AppRequest = (target: string, method?: 'GET' | 'POST' | 'DELETE', body?: unknown, key?: string) => Promise<unknown>;
+type UnscoredClient = {
+  listMovementAssessments(filters: { limit: number; exerciseKind?: 'squat' }, resolution: 'afterMerge'): Promise<{ items: UnscoredReviewRecord[] }>;
+  saveMovementAssessment(input: UnscoredReviewV2, key: string): Promise<UnscoredReviewRecord>;
+  deleteMovementAssessment(id: string, key: string, expected: UnscoredReviewRecord): Promise<void>;
+};
+
+for (const count of [200, 201, 202]) {
+  test(`the app and API bind a lost-reply retry to its save with ${count} older checks`, () => fixture(async f => {
+    const require = createRequire(import.meta.url);
+    const { loader } = require(resolve('../../apps/form/src/integration/tests/fixtures/authenticated-runtime.cjs'));
+    const load = loader();
+    const { ApiError } = load('api/transport.ts');
+    const { createMovementAssessmentStore } = load('api/movementAssessments.ts') as {
+      createMovementAssessmentStore(request: AppRequest, isCurrent: () => boolean, accountId: string): UnscoredClient;
+    };
+    const token = await f.signup(emails[0]!);
+    const target = `${path}?include=unscored`, input = { ...unscored(5), captureMode: 'post_clip' } as const;
+    const older = await f.request(target, { method: 'POST', token, key: 'older-save', body: input });
+    assert.equal(older.status, 201);
+    for (let i = 1; i < count; i++) {
+      const row = await f.request(target, { method: 'POST', token, key: `history-${i}`, body: input });
+      assert.equal(row.status, 201);
+    }
+
+    const posts: Request[] = [], deleted: string[] = [];
+    const committed: { saveKey: string; record: UnscoredReviewRecord }[] = [];
+    const store = createMovementAssessmentStore(async (target, method = 'GET', body, key) => {
+      const request: Request = { method, token, body, ...(key ? { key } : {}) };
+      const reply = await f.request(target, request);
+      assert.equal(reply.status, method === 'POST' ? 201 : 200);
+      if (method === 'DELETE') deleted.push(target);
+      if (method !== 'POST') return reply.body;
+      posts.push(request);
+      committed.push(reply.body);
+      if (posts.length === 1) throw new ApiError(502, 'unconfirmed', 'Lost response', true);
+      return count === 202 ? reply.body : older.body;
+    }, () => true, older.body.record.accountId);
+
+    const newest = await store.listMovementAssessments({ limit: 50 }, 'afterMerge');
+    assert.equal(newest.items.length, 50);
+    const lift = await store.listMovementAssessments({ limit: 200, exerciseKind: 'squat' }, 'afterMerge');
+    assert.equal(lift.items.length, 200);
+    assert.equal(lift.items.some(item => item.id === older.body.record.id), count === 200);
+    await assert.rejects(store.saveMovementAssessment(input, 'current-save'), { effectUnknown: true });
+    if (count === 202) {
+      const kept = await store.saveMovementAssessment(input, 'current-save');
+      assert.deepEqual(kept, committed[0]!.record);
+      await store.deleteMovementAssessment(kept.id, 'delete-current', kept);
+    } else {
+      await assert.rejects(store.saveMovementAssessment(input, 'current-save'), { code: 'invalid_response', effectUnknown: true });
+    }
+    assert.equal(posts.length, 2);
+    assert.deepEqual(posts[0], posts[1]);
+    assert.deepEqual(committed[0], committed[1]);
+    const fresh = committed[0]!;
+    assert.equal(fresh.saveKey, 'current-save');
+    assert.notEqual(fresh.record.id, older.body.record.id);
+    const freshPath = `${path}/${fresh.record.id}?include=unscored`;
+    assert.deepEqual(deleted, count === 202 ? [freshPath] : []);
+    assert.equal((await f.request(freshPath, { token })).status, count === 202 ? 404 : 200);
+    assert.deepEqual(await f.request(`${path}/${older.body.record.id}?include=unscored`, { token }),
+      { status: 200, body: older.body.record });
+  }));
+}

@@ -314,7 +314,7 @@ type PrivacyFact = Readonly<{ label: string; detail: string }>;
 const PRIVACY = {
   voice: 'When you answer by voice, Apple’s speech recognition on this iPhone turns it into text. Form doesn’t record an audio file or upload your voice. The text is saved to your account as part of your answer.',
   formCheck: [
-    { label: 'What’s saved', detail: `Nothing, unless you tap ${MC.save}. Your account keeps the lift you chose, the date, any links to a workout or set, and your rep count if you confirmed one. Older checks may still contain earlier measurements, scores and coaching notes.` },
+    { label: 'What’s saved', detail: `Nothing, unless you tap ${MC.save}. Your account keeps the lift category, the date, whether you filmed the set live or chose a video, any links to a workout or set, and your rep count if you confirmed one. Older checks may still contain earlier measurements, scores and coaching notes.` },
     { label: 'Your video', detail: 'Form reviews it on this iPhone and doesn’t upload it. Form deletes its own copy after the review. A video you chose from Photos stays in Photos.' },
     { label: 'Delete a saved check', detail: 'Open it from Progress or from its workout, then tap Delete.' },
   ],

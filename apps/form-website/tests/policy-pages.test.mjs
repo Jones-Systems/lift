@@ -77,7 +77,7 @@ test('the privacy policy distinguishes unscored saves from older form checks',()
  const [privacy]=policyPages(readOwnerFacts()).map(page=>page.html);
  const checks=privacy.match(/<dt>Form checks you save<\/dt><dd>([^<]+)<\/dd>/)?.[1];
  assert.ok(checks);
- assert.match(checks,/lift you chose, the date, any links to a workout or set, and your rep count if you confirmed one/);
+ assert.match(checks,/lift category, the date, whether you filmed the set live or chose a video, any links to a workout or set, and your rep count if you confirmed one/);
  assert.match(checks,/Older checks may still contain earlier measurements, scores and coaching notes/);
  assert.match(checks,/never saves the video to your account/);
  assert.doesNotMatch(checks,/joint angles|tempo|path of the bar/);

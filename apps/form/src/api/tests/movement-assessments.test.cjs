@@ -571,9 +571,9 @@ const v2History = { schema: 'form.movement-history/v2', unscoredSave: true, wind
   exercises: [{ exerciseKind: 'squat', assessmentCount: 1, latestAt: saved().createdAt, protocolChanged: false }] };
 
 test('new client negotiates the scoreless write, opens both formats and deletes v2 with opt-in', async () => {
-  const f = fixture(async (url, method, body) => {
+  const f = fixture(async (url, method, body, key) => {
     if (url.endsWith('/capabilities?include=unscored')) return v2History;
-    if (method === 'POST') return { ...version2Record, ...body };
+    if (method === 'POST') return { saveKey: key, record: { ...version2Record, ...body } };
     if (method === 'DELETE') return { deleted: true, id };
     if (url.endsWith('/' + id + '?include=unscored')) return version2Record;
     return { items: [version2Record, saved({ id: 'old' })] };
@@ -611,7 +611,7 @@ test('new client reconciles a lost unscored reply with the same payload and key,
     if (method === 'POST') {
       posts.push({ url, body, key });
       if (posts.length === 1) throw new ApiError(502, 'unconfirmed', 'Lost response', true);
-      return { ...version2Record, confirmedRepCount: 4 };
+      return { saveKey: key, record: { ...version2Record, confirmedRepCount: 4 } };
     }
     return { items: [{ ...version2Record, confirmedRepCount: 4 }] };
   });
@@ -629,15 +629,34 @@ test('new client reconciles a lost unscored reply with the same payload and key,
   assert.equal(posts.length, 2);
 });
 
+for (const reply of [{ record: version2Record }, { saveKey: 'older-save', record: version2Record }]) {
+  test(`an unscored reply with ${reply.saveKey ? 'the wrong key' : 'no key'} leaves the original save pending`, async () => {
+    const posts = [];
+    const kept = { ...version2Record, id: 'new-check' };
+    const f = fixture(async (url, method, body, key) => {
+      if (url.endsWith('/capabilities?include=unscored')) return v2History;
+      assert.equal(method, 'POST');
+      posts.push({ url, body, key });
+      return posts.length === 1 ? reply : { saveKey: key, record: kept };
+    });
+    await assert.rejects(f.store.saveMovementAssessment(version2, 'retry-me'), { code: 'invalid_response', effectUnknown: true });
+    assert.equal(f.store.identities.snapshot().has(id), false);
+    assert.deepEqual(await f.store.saveMovementAssessment(version2, 'retry-me'), kept);
+    assert.equal(posts.length, 2);
+    assert.deepEqual(posts[0], posts[1]);
+    assert.equal(matchesAssessment(f.store.identities.snapshot(), kept), true);
+  });
+}
+
 test('an ID learned during save preflight still predates the first unscored POST', async () => {
   let passPreflight;
   const preflight = new Promise(resolve => { passPreflight = resolve; });
   let posts = 0;
-  const f = fixture(async (url, method) => {
+  const f = fixture(async (url, method, _body, key) => {
     if (url.endsWith('/capabilities?include=unscored')) return preflight;
     if (method === 'POST') {
       if (++posts === 1) throw new ApiError(502, 'unconfirmed', 'Lost response', true);
-      return version2Record;
+      return { saveKey: key, record: version2Record };
     }
     assert.equal(method, 'GET');
     return { items: [version2Record] };
@@ -656,10 +675,10 @@ test('an ID learned during save preflight still predates the first unscored POST
 test('concurrent saves with the same key share a single first POST and verified receipt', async () => {
   let passPreflight;
   const preflight = new Promise(resolve => { passPreflight = resolve; });
-  const f = fixture(async (url, method) => {
+  const f = fixture(async (url, method, _body, key) => {
     if (url.endsWith('/capabilities?include=unscored')) return preflight;
     assert.equal(method, 'POST');
-    return version2Record;
+    return { saveKey: key, record: version2Record };
   });
   const first = f.store.saveMovementAssessment(version2, 'shared-save');
   const same = f.store.saveMovementAssessment(version2, 'shared-save');

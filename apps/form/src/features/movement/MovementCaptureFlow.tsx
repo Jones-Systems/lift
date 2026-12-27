@@ -131,18 +131,19 @@ export type MovementCaptureFlowProps = {
   onDeleted?: (id: string) => void;
   /** The starting check opens manual entry after a live set stops. */
   onLiveCountReview?: (review: MovementReview | null) => void;
+  onLiveStopRequested?: () => void;
 };
 
 /** Full-screen Form Check. Content mounts only while visible, so closing always runs the clip cleanup. */
-export function MovementCaptureFlow({ visible, target, ports, onClose, onSaved, onDeleted, onLiveCountReview }: MovementCaptureFlowProps) {
+export function MovementCaptureFlow({ visible, ...props }: MovementCaptureFlowProps) {
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      {visible ? <FormCheck target={target} ports={ports} onClose={onClose} onSaved={onSaved} onDeleted={onDeleted} onLiveCountReview={onLiveCountReview} /> : null}
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={props.onClose}>
+      {visible ? <FormCheck {...props} /> : null}
     </Modal>
   );
 }
 
-export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCountReview }: Omit<MovementCaptureFlowProps, 'visible'>) {
+export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCountReview, onLiveStopRequested }: Omit<MovementCaptureFlowProps, 'visible'>) {
   const insets = useSafeAreaInsets();
   const { vision } = ports;
   const caps = useMemo(() => vision.getCapabilities(), [vision]);
@@ -350,6 +351,7 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
   const stopLive = async () => {
     const live = session.current;
     if (!live) return;
+    onLiveStopRequested?.();
     try { await live.stop(); }
     catch (error) {
       if (session.current !== live) return;

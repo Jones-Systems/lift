@@ -287,6 +287,48 @@ test.each(['wrong lift', 'recorded clip'] as const)('the live starting check exp
   expect(fake.named('analyzeClip')).toHaveLength(0);
 });
 
+test.each(['late finish', 'rejection', 'no reply'] as const)('closing after Stop asks about symptoms with %s', async outcome => {
+  mockUseRealCamera = true;
+  const fake = fakeNative({ live: true });
+  const { writes } = await mount({ saved: notes, camera: ports({ fake, cameraView: fakeCamera().Camera }) });
+  await press('a-note-squat-side'); await openFilm(); await press('movement-live-start'); await press('movement-live-stop');
+  expect(fake.named('stopLiveSession')).toHaveLength(1);
+  if (outcome === 'rejection') {
+    const sheets = screen.container.queryAll(node => typeof node.props.onRequestClose === 'function');
+    expect(sheets).toHaveLength(1);
+    await fireEvent(sheets[0]!, 'requestClose');
+  } else await press('movement-close');
+
+  expect(has('screen-baseline-after')).toBe(true);
+  if (outcome === 'late finish') {
+    const summary = emptySummary('squat', calibrationFor(null, false), [liveRep(0)]);
+    await act(async () => { fake.stop.pending!.resolve({ sessionId: 'live-1', reason: 'stopped', summary, recordedClip: null }); });
+  } else if (outcome === 'rejection') {
+    await act(async () => { fake.stop.pending!.reject(new Error('Synthetic late stop failure')); });
+  }
+  expect(screen.getByText('Any pain?')).toBeTruthy();
+  expect(screen.getByText('Why did you stop?')).toBeTruthy();
+  expect(has('a-unwell')).toBe(true);
+  expect(has('movement-live-start')).toBe(false);
+  expect(screen.queryByText(unusableFilm)).toBeNull();
+  expect(amount()).toBe('How many reps did you complete?, —');
+  expect(writes).toEqual([]);
+  expect(fake.named('startLiveSession')).toHaveLength(1);
+  expect(fake.named('stopLiveSession')).toHaveLength(1);
+});
+
+test('closing the starting camera before an attempt leaves setup available', async () => {
+  mockUseRealCamera = true;
+  const fake = fakeNative({ live: true });
+  await mount({ saved: notes, camera: ports({ fake, cameraView: fakeCamera().Camera }) });
+  await press('a-note-squat-side'); await openFilm(); await press('movement-close');
+  expect(has('screen-baseline-setup')).toBe(true);
+  expect(has('screen-baseline-after')).toBe(false);
+  expect(has('a-unwell')).toBe(true);
+  expect(fake.named('startLiveSession')).toHaveLength(0);
+  expect(fake.named('stopLiveSession')).toHaveLength(0);
+});
+
 test('a saved review sent to the starting check gets the same manual fallback', async () => {
   await mount({ saved: notes, camera: cameraPorts('granted') });
   await press('a-note-squat-side'); await openFilm(); await film(seen(['pass'], { source: 'saved' }));

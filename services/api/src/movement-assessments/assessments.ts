@@ -148,22 +148,22 @@ export function createMovementAssessments(db: Sqlite, now: () => Date = () => ne
     return { sql, values: [...values, filters.limit ?? limit] };
   };
   const receipt = <T>(actor: AccountContext, rawKey: unknown, operation: 'save' | 'delete', intent: unknown,
-    effect: () => { assessmentId: string; result: T }, replay: (assessmentId: string) => T): T => {
+    effect: () => { assessmentId: string; result: T }, replay: (assessmentId: string) => T): { key: string; result: T } => {
     const commandKey = key(rawKey);
     const hash = createHash('sha256').update(JSON.stringify({ operation, intent })).digest('hex');
     // Another server may have closed the account since the route checked it, so the check and the write share a transaction.
     return withActiveWrite(db, actor, () => {
       if (operation === 'save' && !present()) db.exec(movementAssessmentSchemaSql);
-      const prior = db.prepare('SELECT intent_hash, assessment_id FROM movement_assessment_receipts WHERE account_id=? AND key=?')
-        .get(actor.accountId, commandKey) as { intent_hash: string; assessment_id: string } | undefined;
+      const prior = db.prepare('SELECT key, intent_hash, assessment_id FROM movement_assessment_receipts WHERE account_id=? AND key=?')
+        .get(actor.accountId, commandKey) as { key: string; intent_hash: string; assessment_id: string } | undefined;
       if (prior) {
         if (prior.intent_hash !== hash) throw new DomainError(409, 'idempotency_conflict');
-        return replay(prior.assessment_id);
+        return { key: prior.key, result: replay(prior.assessment_id) };
       }
       const value = effect();
       db.prepare('INSERT INTO movement_assessment_receipts VALUES(?,?,?,?,?,?)')
         .run(actor.accountId, commandKey, hash, operation, value.assessmentId, now().toISOString());
-      return value.result;
+      return { key: commandKey, result: value.result };
     });
   };
 
@@ -198,14 +198,14 @@ export function createMovementAssessments(db: Sqlite, now: () => Date = () => ne
         const saved = read(actor.accountId, id, detailed);
         if (!saved) throw new DomainError(404, 'movement_assessment_not_found');
         return saved;
-      });
+      }).result;
     },
-    saveUnscored(actor: AccountContext, raw: unknown, rawKey: unknown): UnscoredReviewRecord {
+    saveUnscored(actor: AccountContext, raw: unknown, rawKey: unknown): { saveKey: string; record: UnscoredReviewRecord } {
       if (!movementClaimApproved('unscoredSave')) throw new DomainError(501, 'unscored_review_unavailable');
       if (containsMedia(raw)) throw new DomainError(422, 'movement_assessment_media_forbidden');
       if (claimsIdentity(raw)) throw new DomainError(422, 'movement_assessment_owner_identity_forbidden');
       const input = query(unscoredReviewSchema, raw);
-      return receipt(actor, rawKey, 'save', input, () => {
+      const saved = receipt(actor, rawKey, 'save', input, () => {
         checkCapacity(actor.accountId);
         validateUnscoredLinks(db, actor.accountId, input);
         const id = randomUUID();
@@ -217,6 +217,7 @@ export function createMovementAssessments(db: Sqlite, now: () => Date = () => ne
         if (!saved) throw new DomainError(404, 'movement_assessment_not_found');
         return saved;
       });
+      return { saveKey: saved.key, record: saved.result };
     },
     listHistory(actor: AccountContext, rawQuery: unknown): { items: (MovementAssessmentRecord | UnscoredReviewRecord)[] } {
       const { sql, values } = historyQuery(actor.accountId, rawQuery, MOVEMENT_LIST_DEFAULT);
@@ -302,7 +303,7 @@ export function createMovementAssessments(db: Sqlite, now: () => Date = () => ne
           throw new DomainError(404, 'movement_assessment_not_found');
         }
         return { assessmentId: id, result: { deleted: true as const, id } };
-      }, () => ({ deleted: true as const, id }));
+      }, () => ({ deleted: true as const, id })).result;
     },
     /** Account erasure for compositions that own deletion. Removes every derived assessment and receipt. */
     erase(accountId: string): number {

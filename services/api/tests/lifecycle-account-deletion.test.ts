@@ -222,8 +222,10 @@ test('staged export includes an unscored review, withholds a legacy review and k
   const one = await f.join(first), two = await f.join(second);
   const review = await f.ok(f.request('/v1/movement-assessments?include=review', one.token, 'POST',
     { ...formCheck, exerciseKind: 'bench_press', reps: [{ ...rep(1), bottomElbowAngleDeg: 95 }, rep(2)] }, 'press'));
-  const unscored = await f.ok(f.request('/v1/movement-assessments?include=unscored', one.token, 'POST',
+  const saved = await f.ok(f.request('/v1/movement-assessments?include=unscored', one.token, 'POST',
     { schemaVersion: 2, kind: 'unscored', exerciseKind: 'bench_press', captureMode: 'post_clip', confirmedRepCount: 5 }, 'unscored-press'));
+  assert.equal(saved.saveKey, 'unscored-press');
+  const unscored = saved.record;
   const documentKind = `movement-review/v2/${unscored.id}`;
   const { grant } = await f.ok(f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_export', password }));
   const file = await f.ok(f.request('/v1/me/account-export', one.token, 'POST', { grant }));
