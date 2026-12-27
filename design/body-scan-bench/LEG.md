@@ -74,6 +74,31 @@ A short **true** leg needs much more room than an ordinary one. The app only see
 average can hide a large miss, especially on the grid. Widening only far-from-average readings would miss those
 people. A universal ±4.35 would overcover ordinary drawings. These are diagnostics for range calibration.
 
+## Does the slope survive a change of body model?
+
+Yes, on a shared skeleton. In the full ordinary draw the fixed-height slope was 0.751 [0.691, 0.809].
+On the grid it was 0.622 [0.605, 0.639]. On the matched drawings below we can change just the leg and
+compensate at the torso. For each pair with both legs returned, divide the difference in raw readings by the
+9.5 cm difference in target length. Resample the paired skeletons for the interval.
+
+| Surface | Simulated BMI | Paired skeletons | Mean slope [95% interval] |
+|---|---:|---:|---:|
+| MHR | 25 | 18/20 | 0.691 [0.658, 0.722] |
+| MHR | 46 | 15/20 | 0.674 [0.640, 0.712] |
+| Anny | 25 | 16/20 | 0.640 [0.605, 0.678] |
+| Anny | 46 | 17/20 | 0.707 [0.659, 0.758] |
+
+Both models agree about the cost of raising the gain. It improved the short and long groups but increased RMS
+at the exact mean by 0.080 on MHR and 0.123 on Anny. The weight adjustment added 0.407 and 0.396 respectively
+on long legs. A shift of the hip landmark alone cannot tell us how much to change the final estimate.
+
+We repeated the [second-model recipe](SECOND-MODEL.md) with its first 20 development skeletons and just the
+25 and 46 volume targets. Before fitting, set thigh plus shin to the height mean plus −4.75, 0 or +4.75,
+preserving their ratio. Subtract the change from torso length. Reuse the original person's seed, camera, clothes
+and pose draws across all six variants. Two stands per variant on each surface give 480 front images.
+Use the existing two-stand estimate with shadow rescue. The short, middle and long variants represent 20 people
+repeated at two sizes per surface. Height alone is exact for the middle variant by construction. Anny changes the
+surface, while joint targets, pose engine, volume assumptions, renderer and reader remain shared.
 ## Reading the tables
 
 Every cell in a method column gives **signed bias / RMS / median absolute miss / p90 absolute miss / coverage %**.
@@ -143,3 +168,34 @@ Coverage uses the unchanged app half-width centred on each estimate. These trial
 | BMI <25 | 190/214 (11.2%) | 2.45 | +0.06/1.84/1.13/3.10/78.9 | +0.10/1.85/1.20/3.07/78.4 +0.007 [-0.014,+0.028] | +0.06/1.84/1.13/3.10/78.9 +0.000 [+0.000,+0.000] | -0.01/1.84/1.16/3.04/78.4 -0.002 [-0.015,+0.010] |
 | 25–<30 | 232/264 (12.1%) | 2.26 | +0.38/1.60/1.17/2.67/84.1 | +0.38/1.59/1.17/2.63/85.3 -0.008 [-0.033,+0.016] | +0.26/1.58/1.13/2.57/84.1 -0.023 [-0.040,-0.006] | +0.30/1.59/1.15/2.66/83.6 -0.015 [-0.026,-0.004] |
 | BMI ≥30 | 92/102 (9.8%) | 2.33 | +0.81/1.75/1.22/2.84/78.3 | +0.80/1.72/1.16/2.79/78.3 -0.032 [-0.057,-0.008] | +0.47/1.63/1.12/2.50/85.9 -0.117 [-0.180,-0.049] | +0.74/1.72/1.23/2.74/79.3 -0.032 [-0.045,-0.018] |
+
+### Matched surfaces
+
+| Group | Returned (none) | Height RMS | Current | Gain | Weight | Breadth |
+|---|---|---|---|---|---|---|
+| mhr all | 105/120 (12.5%) | 3.88 | +0.10/2.56/2.31/3.91/49.5 | +0.08/2.46/2.18/3.78/57.1 -0.101 [-0.128,-0.078] | -0.36/2.53/2.30/3.83/50.5 -0.029 [-0.107,+0.045] | -0.02/2.55/2.30/3.86/51.4 -0.003 [-0.019,+0.012] |
+| mhr short | 37/40 (7.5%) | 4.75 | +2.93/3.05/2.82/4.03/24.3 | +2.75/2.91/2.66/3.96/45.9 -0.144 [-0.193,-0.102] | +2.45/2.57/2.40/3.49/40.5 -0.488 [-0.521,-0.438] | +2.81/2.94/2.74/3.91/35.1 -0.112 [-0.122,-0.102] |
+| mhr mid | 35/40 (12.5%) | 0.00 | -0.00/0.88/0.65/1.41/100.0 | -0.01/0.96/0.68/1.60/100.0 +0.080 [+0.059,+0.101] | -0.45/0.84/0.65/1.22/100.0 -0.039 [-0.243,+0.131] | -0.12/0.88/0.56/1.38/100.0 +0.000 [-0.040,+0.040] |
+| mhr long | 33/40 (17.5%) | 4.75 | -2.97/3.09/2.95/3.94/24.2 | -2.81/2.95/2.80/3.85/24.2 -0.134 [-0.172,-0.103] | -3.41/3.49/3.41/4.43/9.1 +0.407 [+0.351,+0.446] | -3.09/3.20/3.10/4.05/18.2 +0.111 [+0.102,+0.120] |
+| mhr 25 | 56/60 (6.7%) | 3.86 | -0.38/2.50/2.30/3.78/50.0 | -0.43/2.39/2.14/3.66/60.7 -0.106 [-0.134,-0.081] | -0.38/2.50/2.30/3.78/50.0 +0.000 [+0.000,+0.000] | -0.48/2.52/2.23/3.80/55.4 +0.020 [+0.005,+0.033] |
+| mhr 46 | 49/60 (18.3%) | 3.90 | +0.64/2.62/2.39/3.97/49.0 | +0.66/2.53/2.27/3.90/53.1 -0.096 [-0.130,-0.065] | -0.33/2.56/2.30/3.86/51.0 -0.061 [-0.234,+0.089] | +0.51/2.59/2.40/4.01/46.9 -0.028 [-0.048,-0.009] |
+| anny all | 102/120 (15.0%) | 3.88 | +0.44/2.80/2.23/4.59/52.0 | +0.45/2.76/2.06/4.57/55.9 -0.043 [-0.073,-0.013] | -0.05/2.74/2.05/4.52/53.9 -0.064 [-0.166,+0.040] | +0.34/2.79/2.27/4.53/52.9 -0.009 [-0.030,+0.014] |
+| anny short | 35/40 (12.5%) | 4.75 | +3.32/3.57/3.28/5.00/22.9 | +3.17/3.49/3.18/5.01/34.3 -0.080 [-0.137,-0.039] | +2.84/3.12/2.64/4.52/37.1 -0.452 [-0.489,-0.401] | +3.22/3.48/3.18/4.91/28.6 -0.086 [-0.094,-0.079] |
+| anny mid | 34/40 (15.0%) | 0.00 | +0.39/1.45/1.08/2.37/88.2 | +0.40/1.57/1.17/2.60/85.3 +0.123 [+0.090,+0.155] | -0.10/1.32/1.19/1.93/97.1 -0.128 [-0.329,+0.088] | +0.29/1.43/1.07/2.36/88.2 -0.017 [-0.054,+0.029] |
+| anny long | 33/40 (17.5%) | 4.75 | -2.56/2.93/2.57/4.58/45.5 | -2.40/2.84/2.48/4.57/48.5 -0.090 [-0.124,-0.063] | -3.07/3.33/3.07/4.72/27.3 +0.396 [+0.364,+0.427] | -2.66/3.03/2.63/4.70/42.4 +0.090 [+0.076,+0.104] |
+| anny 25 | 51/60 (15.0%) | 3.88 | +0.05/2.85/2.21/4.62/51.0 | +0.01/2.81/2.22/4.61/54.9 -0.041 [-0.072,-0.011] | +0.05/2.85/2.21/4.62/51.0 +0.000 [+0.000,+0.000] | -0.03/2.86/2.32/4.74/51.0 +0.009 [-0.010,+0.028] |
+| anny 46 | 51/60 (15.0%) | 3.88 | +0.83/2.75/2.24/4.53/52.9 | +0.88/2.71/2.01/4.51/56.9 -0.046 [-0.091,-0.003] | -0.15/2.62/2.00/4.14/56.9 -0.131 [-0.333,+0.080] | +0.71/2.73/2.26/4.41/54.9 -0.027 [-0.050,-0.001] |
+
+## Sources and limits
+
+Use the [bench inputs](README.md) and the primary development grid. These are separate analyses of the
+estimator outputs. The default bench command does not print the experimental columns. The ordinary front
+renders were generated in batches of 20 in survey draw order. The repeat renders used the original
+two-worker recipe including the side photos in generation, then excluded those photos from analysis.
+These are development results. No simulated result can establish an error rate in a population.
+
+The [US Army ANSUR II public release](https://www.army.mil/article/188601/for_good_measure_natick_releases_raw_data_from_army_wide_anthropometric_survey)
+supplies dimensions. Landmarks approximate joint centres. [MHR](https://github.com/facebookresearch/MHR)
+is Apache 2.0. The second surface uses [Anny's CC0 MPFB2 assets](https://github.com/naver/anny/blob/main/src/anny/data/mpfb2/LICENSE.md).
+Neither the survey nor the stress grid establishes accuracy for older adults, limb differences, home clothing
+or real iPhone captures. Hip-to-ankle requires independent joint-centre references. A tape alone cannot verify it.
