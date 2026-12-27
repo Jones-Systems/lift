@@ -12,7 +12,7 @@ export {
 export { checkStill, estimateProportions, rangeHalfShare } from './proportions';
 export { SUGGESTION_RULES, suggestVariations } from './suggestions';
 export {
-  LIFT_CHECKS, analyzeLiftSet, barTrackFromPose, checkClipSetup, expectedSquatLeanDeg, findReps, resolveProportions, segmentReps,
+  LIFT_CHECKS, analyzeLiftSet, assessRepCount, barTrackFromPose, checkClipSetup, expectedSquatLeanDeg, findReps, resolveProportions, segmentReps,
   type LiftSetInput, type ResolvedProportions,
 } from './liftReview';
 export {

@@ -6,7 +6,7 @@ import type { LiftSetInput } from '../pose/liftReview';
 import type { BarSample, PreviewPort, PreviewPoseEvent } from '../pose/movementAssessment';
 import { PLATE_DIAMETER_MM_RANGE } from '../pose/thresholds';
 import { FOOT_JOINTS, JOINTS } from '../pose/types';
-import type { BarTrackPoint, BodyProportionsInput, CameraView, Joint, PlateCalibration, PoseFrame } from '../pose/types';
+import type { BarTrackPoint, BodyProportionsInput, CameraView, Joint, PlateCalibration, PoseFrame, RepCountAssessment } from '../pose/types';
 import { FormNativeError } from './runtime';
 import type { NativeBinding, NativeSubscription, NativeUnavailableReason } from './runtime';
 
@@ -63,6 +63,8 @@ export type MovementRep = {
 };
 
 export type MovementSetSummary = {
+  /** Whole-set decision. Older binaries only supply the observed rep list. */
+  countAssessment?: RepCountAssessment;
   exerciseKind: MovementExerciseKind;
   repCount: number;
   reps: readonly MovementRep[];
@@ -362,8 +364,25 @@ function isBarPoint(value: unknown): value is MovementBarPoint {
   return isFiniteNumber(value.x) && isFiniteNumber(value.y) && value.x >= 0 && value.x <= 1 && value.y >= 0 && value.y <= 1;
 }
 
+function isCountAssessment(value: unknown): value is RepCountAssessment {
+  if (!isRecord(value) || !Array.isArray(value.turnaroundsSec)) return false;
+  const { count, wholeSetSeen, source, confidence, reason, turnaroundsSec } = value;
+  if (typeof reason !== 'string') return false;
+  if (count === null) {
+    if (source !== null || confidence !== 'low' || turnaroundsSec.length) return false;
+    return wholeSetSeen === 'no' ? ['hidden_interval', 'start_cut', 'end_cut'].includes(reason)
+      : wholeSetSeen === 'not_sure' && ['first_partial', 'disagreement', 'no_reps', 'source_changed', 'setup'].includes(reason);
+  }
+  if (!Number.isSafeInteger(count) || count !== turnaroundsSec.length || !count || wholeSetSeen !== 'yes') return false;
+  if (!turnaroundsSec.every((t, i) => isFiniteNumber(t) && t >= 0 && (!i || t > turnaroundsSec[i - 1]))) return false;
+  if (confidence === 'high') return source === 'bar' && reason === 'agreement';
+  return confidence === 'medium' && (source === 'bar' ? reason === 'bar_only'
+    : source === 'body' && ['body_only', 'bar_lost', 'bar_still'].includes(reason));
+}
+
 function isSummary(value: unknown): value is MovementSetSummary {
   return isRecord(value) && isExerciseKind(value.exerciseKind) && Number.isInteger(value.repCount)
+    && (value.countAssessment === undefined || isCountAssessment(value.countAssessment))
     && Array.isArray(value.reps) && value.reps.length === value.repCount && isRecord(value.calibration);
 }
 

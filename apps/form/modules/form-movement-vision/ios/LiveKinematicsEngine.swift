@@ -196,6 +196,8 @@ final class LiveKinematicsEngine {
   static let turnaroundRetreat = 0.04
   static let minimumRange = 0.12
   static let minimumJointRange = 0.3
+  static let edgeShare = 0.15
+  static let turnToleranceSec = 0.2
   static let plateauShare = 0.02
   static let minimumRepeatShare = 0.8
   static let minimumPhaseSec = 0.15
@@ -232,6 +234,9 @@ final class LiveKinematicsEngine {
   private var rep: RepAccumulator?
   private var barStartX: Double?
   private var lastRange: Double?
+  private var sightings = Sightings()
+  private var changedSource = false
+  private var bodyCounter: LiveKinematicsEngine?
 
   /// Lower-first lifts move down (larger y) away from rest; lift-first lifts move up.
   private var direction: Double { kind.startsWithEccentric ? 1 : -1 }
@@ -247,6 +252,11 @@ final class LiveKinematicsEngine {
   /// Drops any rep in progress and the rest reference. Call when the load source changes (a plate is anchored
   /// or cleared mid-session) so a jump between joint and plate positions is never read as movement.
   func resetLoadSignal() {
+    if framesEvaluated > 0 { changedSource = true }
+    clearAttempt()
+  }
+
+  private func clearAttempt() {
     smoothedSignal = nil
     lastSignalTime = nil
     restSignal = nil
@@ -286,7 +296,25 @@ final class LiveKinematicsEngine {
     overlay.bar = bar?.location
 
     updateScale(joints)
+    // Share geometry, never the rest position, smoothing or rep state. The
+    // second counter receives no bar or callback, so cannot emit duplicate events.
+    if bar != nil {
+      if bodyCounter == nil {
+        if framesEvaluated > 1 { changedSource = true }
+        bodyCounter = LiveKinematicsEngine(kind: kind, proportions: expectations.proportions)
+      }
+      if let body = bodyCounter {
+        body.bodyScale = bodyScale
+        let joint = loadSignal(joints, bar: nil)
+        body.sightings.observe(joint, at: frame.timestampSec)
+        body.advance(signal: joint, timestampSec: frame.timestampSec, angles: angles, inZone: inZone, bar: nil,
+          poseConfidence: frame.confidence, hasPose: !usable.isEmpty, onRep: nil)
+      }
+    } else if bodyCounter != nil {
+      changedSource = true
+    }
     let signal = loadSignal(joints, bar: bar)
+    sightings.observe(bar?.source == .interpolated ? nil : signal, at: frame.timestampSec)
     advance(signal: signal, timestampSec: frame.timestampSec, angles: angles, inZone: inZone, bar: bar,
       poseConfidence: frame.confidence, hasPose: !usable.isEmpty, onRep: onRep)
     overlay.phase = phase
@@ -301,7 +329,92 @@ final class LiveKinematicsEngine {
     return (summary, overlay)
   }
 
-  /// Set-level summary of every completed rep.
+  // The frame events describe observed cycles. The set decision is separate:
+  // two partial histories cannot be concatenated into a trusted total.
+  private struct Sightings {
+    var first: (time: Double, y: Double)?
+    var last: (time: Double, y: Double)?
+    var hidden = false
+    var low = Double.infinity
+    var high = -Double.infinity
+
+    mutating func observe(_ y: Double?, at t: Double) {
+      guard let y else { return }
+      if let last, t - last.time > PlateTracker.maximumGapSec + 1e-6 { hidden = true }
+      if first == nil { first = (t, y) }
+      last = (t, y)
+      low = min(low, y)
+      high = max(high, y)
+    }
+  }
+
+  private enum Failure: String {
+    case hidden = "hidden_interval", start = "start_cut", end = "end_cut"
+    case partial = "first_partial", disagreement, empty = "no_reps", changed = "source_changed"
+
+    var coverage: String {
+      switch self {
+      case .hidden, .start, .end: return "no"
+      default: return "not_sure"
+      }
+    }
+  }
+
+  private func countFailure(from start: Double, to end: Double) -> Failure? {
+    guard let first = sightings.first, let last = sightings.last else { return .hidden }
+    if first.time - start > PlateTracker.maximumGapSec { return .start }
+    if end - last.time > PlateTracker.maximumGapSec { return .end }
+    if sightings.hidden { return .hidden }
+    let travel = sightings.high - sightings.low
+    if let scale = bodyScale, travel >= scale * Self.minimumRange {
+      let rest = direction > 0 ? sightings.low : sightings.high
+      if direction * (first.y - rest) > travel * Self.edgeShare { return .start }
+      if direction * (last.y - rest) > travel * Self.edgeShare { return .end }
+    }
+    guard let firstRep = reps.first else { return .empty }
+    if firstRep.rangeOfMotionScaled < Self.minimumJointRange ||
+        reps.contains(where: { firstRep.rangeOfMotionScaled < $0.rangeOfMotionScaled * Self.minimumRepeatShare }) {
+      return .partial
+    }
+    return nil
+  }
+
+  private func countAssessment() -> [String: Any] {
+    func withheld(_ failure: Failure) -> [String: Any] {
+      ["count": NSNull(), "wholeSetSeen": failure.coverage, "confidence": "low", "source": NSNull(),
+       "reason": failure.rawValue, "turnaroundsSec": [Double]()]
+    }
+    func accepted(_ cycles: [MovementRepSummary], source: String, reason: String) -> [String: Any] {
+      ["count": cycles.count, "wholeSetSeen": "yes", "confidence": reason == "agreement" ? "high" : "medium",
+       "source": source, "reason": reason, "turnaroundsSec": cycles.map { movementRound($0.turnaroundSec) }]
+    }
+    guard let start = firstTimestamp else { return withheld(.empty) }
+    if changedSource { return withheld(.changed) }
+    let primaryFailure = countFailure(from: start, to: lastTimestamp)
+    guard let body = bodyCounter else {
+      if let primaryFailure { return withheld(primaryFailure) }
+      return accepted(reps, source: "body", reason: "body_only")
+    }
+    let bodyFailure = body.countFailure(from: start, to: lastTimestamp)
+    if let primaryFailure {
+      let lost = sightings.hidden || sightings.first == nil ||
+        (sightings.first?.time ?? start) - start > PlateTracker.maximumGapSec ||
+        lastTimestamp - (sightings.last?.time ?? lastTimestamp) > PlateTracker.maximumGapSec
+      let still = sightings.high - sightings.low < (bodyScale ?? 0) * Self.minimumJointRange
+      if bodyFailure == nil && (lost || still) {
+        return accepted(body.reps, source: "body", reason: lost ? "bar_lost" : "bar_still")
+      }
+      return withheld(primaryFailure)
+    }
+    if bodyFailure == nil && reps.count != body.reps.count { return withheld(.disagreement) }
+    let agree = bodyFailure == nil && zip(reps, body.reps).allSatisfy {
+      abs($0.turnaroundSec - $1.turnaroundSec) <= Self.turnToleranceSec
+    }
+    return accepted(reps, source: "bar", reason: agree ? "agreement" : "bar_only")
+  }
+
+  /// The legacy list contains observed cycles. Only countAssessment answers
+  /// how many complete reps were seen across the entire set.
   func finalSummary() -> [String: Any] {
     let eccentric = reps.map(\.eccentricSec)
     let concentric = reps.map(\.concentricSec)
@@ -314,6 +427,7 @@ final class LiveKinematicsEngine {
     }
     return [
       "exerciseKind": kind.rawValue,
+      "countAssessment": countAssessment(),
       "repCount": reps.count,
       "reps": reps.map(\.dictionary),
       "repsInTargetZone": reps.filter(\.reachedTargetZone).count,
@@ -479,7 +593,7 @@ final class LiveKinematicsEngine {
       // Drop the open rep and stale smoothing. Keep only the resting height so
       // a return partway through a lift cannot start a new rep until we see rest.
       let rest = restSignal
-      resetLoadSignal()
+      clearAttempt()
       restSignal = rest
     }
     if let raw {
