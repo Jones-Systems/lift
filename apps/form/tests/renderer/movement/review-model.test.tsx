@@ -276,3 +276,42 @@ test('native whole-set decisions survive conversion and either counter can withh
   expect(reviewFromLiveSummary({ ...summary, framesWithPose: 0 }, { exercise: 'squat' }).estimatedRepCount).toBeNull();
   expect(reviewFromLiveSummary({ ...summary, countAssessment: withheld }, { exercise: 'squat' }).estimatedRepCount).toBeNull();
 });
+
+test('two presses separated by an unseen return stay manual even with a legacy native estimate', async () => {
+  const frames = [];
+  const bar = [];
+  const joint = (y: number) => ({ x: 0.5, y, confidence: 1 });
+  for (let i = 0; i < 104; i += 1) {
+    // Two 30-frame cycles after a 21-frame lead-in, then a final rest.
+    const step = i < 21 || i >= 81 ? 0 : (i - 21) % 30 + 1;
+    const phase = Math.min(step, 12, 30 - step) / 12;
+    const wrist = joint(0.25 + 0.16 * (1 - Math.cos(Math.PI * phase)));
+    const t = i / 30;
+    frames.push({ t, aspectRatio: 1, joints: { leftWrist: wrist, leftHip: joint(0.4),
+      leftElbow: joint(0.4), leftShoulder: joint(0.2), leftKnee: joint(0.65) } });
+    bar.push({ t, ...wrist });
+  }
+  const input = { exercise: 'bench_press' as const, frames, bar };
+  const clear = reviewFromInput(input, options);
+  expect(clear.estimatedRepCount).toBe(2);
+  const { store } = fakeStore();
+  const view = await render(<MovementReviewView review={clear} store={store} />);
+  expect(screen.getByText(MC.estimatedReps(2))).toBeTruthy();
+  expect(screen.queryByText(/(?:full|good|complete|successful) reps/i)).toBeNull();
+  await view.unmount();
+
+  const keep = (_: unknown, i: number) => i < 47 || i > 53;
+  const masked = { ...input, frames: frames.filter(keep), bar: bar.filter(keep) };
+  expect(analyzeLiftSet(masked).countAssessment).toMatchObject({ count: null, reason: 'hidden_interval' });
+  const review = reviewFromInput({ ...masked, nativeCountAssessment: {
+    count: 1, source: 'bar', confidence: 'high', reason: 'agreement', wholeSetSeen: 'yes', turnaroundsSec: [1.1],
+  } }, options);
+  await render(<MovementReviewView review={review} store={store} />);
+  for (const id of ['movement-estimated-reps', 'movement-confirm-reps', 'movement-rep-list', 'movement-scores']) {
+    expect(screen.queryByTestId(id)).toBeNull();
+  }
+  expect(screen.getByLabelText(MC.countPrompt).props.value).toBe('');
+  await fireEvent.changeText(screen.getByTestId('movement-rep-count-input'), '2');
+  expect(screen.getByText(MC.confirmedReps(2))).toBeTruthy();
+  expect(screen.queryByTestId('movement-rep-list')).toBeNull();
+});

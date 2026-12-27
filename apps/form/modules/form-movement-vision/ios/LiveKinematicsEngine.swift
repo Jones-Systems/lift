@@ -205,6 +205,7 @@ final class LiveKinematicsEngine {
   static let minimumRepeatShare = 0.8
   static let completionBand = 0.1
   static let minimumPhaseSec = 0.15
+  private static let frameLimit = 36_000
   static let startWindowSec = 0.5
   static let restBand = 0.02
   static let abandonAfterSec = 12.0
@@ -302,34 +303,38 @@ final class LiveKinematicsEngine {
     overlay.plumbX = expectations.plumbX(joints)
     overlay.bar = bar?.location
 
-    updateScale(joints)
-    // Share geometry, never the rest position, smoothing or rep state. The
-    // second counter receives no bar or callback, so cannot emit duplicate events.
-    if let bar {
-      wrist.observe(usable[side + "Wrist"], aspect, frame.timestampSec)
-      shoulder.observe(usable[side + "Shoulder"], aspect, frame.timestampSec)
-      hip.observe(usable[side + "Hip"], aspect, frame.timestampSec)
-      if bar.source == .tracked, let x = bar.x, let y = bar.y {
-        plate.observe(MovementJoint(x: x, y: y, confidence: bar.confidence), aspect, frame.timestampSec)
+    // Freeze both streams and their provisional events at ten minutes
+    // of 60 Hz input. Geometry and the camera overlay can still update.
+    if framesEvaluated <= Self.frameLimit {
+      updateScale(joints)
+      // Share geometry, never the rest position, smoothing or rep state. The
+      // second counter receives no bar or callback, so cannot emit duplicate events.
+      if let bar {
+        wrist.observe(usable[side + "Wrist"], aspect, frame.timestampSec)
+        shoulder.observe(usable[side + "Shoulder"], aspect, frame.timestampSec)
+        hip.observe(usable[side + "Hip"], aspect, frame.timestampSec)
+        if bar.source == .tracked, let x = bar.x, let y = bar.y {
+          plate.observe(MovementJoint(x: x, y: y, confidence: bar.confidence), aspect, frame.timestampSec)
+        }
+        if bodyCounter == nil {
+          if framesEvaluated > 1 { changedSource = true }
+          bodyCounter = LiveKinematicsEngine(kind: kind, proportions: expectations.proportions)
+        }
+        if let body = bodyCounter {
+          body.bodyScale = bodyScale
+          let joint = loadSignal(joints, bar: nil)
+          body.sightings.observe(joint, at: frame.timestampSec)
+          body.advance(signal: joint, timestampSec: frame.timestampSec, angles: angles, inZone: inZone, bar: nil,
+            poseConfidence: frame.confidence, hasPose: !usable.isEmpty, onRep: nil)
+        }
+      } else if bodyCounter != nil {
+        changedSource = true
       }
-      if bodyCounter == nil {
-        if framesEvaluated > 1 { changedSource = true }
-        bodyCounter = LiveKinematicsEngine(kind: kind, proportions: expectations.proportions)
-      }
-      if let body = bodyCounter {
-        body.bodyScale = bodyScale
-        let joint = loadSignal(joints, bar: nil)
-        body.sightings.observe(joint, at: frame.timestampSec)
-        body.advance(signal: joint, timestampSec: frame.timestampSec, angles: angles, inZone: inZone, bar: nil,
-          poseConfidence: frame.confidence, hasPose: !usable.isEmpty, onRep: nil)
-      }
-    } else if bodyCounter != nil {
-      changedSource = true
+      let signal = loadSignal(joints, bar: bar)
+      sightings.observe(bar?.source == .interpolated ? nil : signal, at: frame.timestampSec)
+      advance(signal: signal, timestampSec: frame.timestampSec, angles: angles, inZone: inZone, bar: bar,
+        poseConfidence: frame.confidence, hasPose: !usable.isEmpty, onRep: onRep)
     }
-    let signal = loadSignal(joints, bar: bar)
-    sightings.observe(bar?.source == .interpolated ? nil : signal, at: frame.timestampSec)
-    advance(signal: signal, timestampSec: frame.timestampSec, angles: angles, inZone: inZone, bar: bar,
-      poseConfidence: frame.confidence, hasPose: !usable.isEmpty, onRep: onRep)
     overlay.phase = phase
 
     var driftNorm: Double?
@@ -378,8 +383,6 @@ final class LiveKinematicsEngine {
     var hidden = false
     var low = Double.infinity
     var high = -Double.infinity
-    // Bound the auxiliary history to ten minutes at 60 Hz. Overflow
-    // withholds timing and multi-rep confirmation, never frame callbacks.
     var times: [Double] = []
     var positions: [Double] = []
     var completeHistory = true
@@ -388,7 +391,7 @@ final class LiveKinematicsEngine {
     mutating func observe(_ y: Double?, at t: Double) {
       guard let y else { return }
       // Duplicate timestamps invalidate durations, not the observed path.
-      if !y.isFinite || times.count >= 36_000 { completeHistory = false }
+      if !y.isFinite { completeHistory = false }
       if !completeHistory || !t.isFinite || t < 0 || (times.last.map { t <= $0 } ?? false) {
         validTiming = false
       }
@@ -550,6 +553,32 @@ final class LiveKinematicsEngine {
     return 2 * (high - low)
   }
 
+  // Use only actual sightings, even if a tracker filled in the gap. A
+  // full cycle needs two phases. A shorter gap can still hide the return
+  // between cycles if travel reverses without reaching the rest band.
+  private func hasHiddenCycle(from start: Double, to end: Double) -> Bool {
+    let t = sightings.times, y = sightings.positions
+    let cycle = 2 * Self.minimumPhaseSec - 1e-6
+    guard let first = t.first, let last = t.last else { return true }
+    if first - start >= cycle || end - last >= cycle { return true }
+    let travel = sightings.high - sightings.low
+    let rest = direction > 0 ? sightings.low : sightings.high
+    let band = travel * Self.completionBand
+    func distance(_ i: Int) -> Double { direction * (y[i] - rest) }
+    for i in 1..<t.count {
+      let gap = t[i] - t[i - 1]
+      let a = distance(i - 1), b = distance(i)
+      // A cycle returns to its starting height. Preserve ordinary
+      // losses during a continuous phase with a clear change in height.
+      if gap >= cycle, max(a, b) <= travel * Self.edgeShare || abs(a - b) <= band { return true }
+      guard i >= 2, i + 1 < t.count, min(a, b) > band, min(a, b) < travel - band else { continue }
+      let cadence = max(t[i - 1] - t[i - 2], t[i + 1] - t[i])
+      if (gap > Self.minimumPhaseSec || gap > 1.5 * cadence),
+         distance(i - 2) > a, distance(i + 1) > b { return true }
+    }
+    return false
+  }
+
   // Check the complete observed path even if just one event survived.
   // A second attempt must reach the same endpoint within observed rest
   // variation. Crossing a fraction of another rep is not proof of completion.
@@ -587,13 +616,15 @@ final class LiveKinematicsEngine {
       ["count": NSNull(), "wholeSetSeen": failure.coverage, "confidence": "low", "source": NSNull(),
        "reason": failure.rawValue, "turnaroundsSec": [Double]()]
     }
+    guard let start = firstTimestamp else { return withheld(.empty) }
     func accepted(_ engine: LiveKinematicsEngine, source: String, reason: String) -> [String: Any] {
+      if engine.hasHiddenCycle(from: start, to: lastTimestamp) { return withheld(.hidden) }
       guard engine.confirmsRepeatedTravel() else { return withheld(.incomplete) }
       return ["count": engine.reps.count, "wholeSetSeen": "yes", "confidence": reason == "agreement" ? "high" : "medium",
        "source": source, "reason": reason, "turnaroundsSec": engine.reps.map { movementRound($0.turnaroundSec) },
        "timing": engine.repTiming()]
     }
-    guard let start = firstTimestamp else { return withheld(.empty) }
+    if framesEvaluated > Self.frameLimit { return withheld(.hidden) }
     if changedSource { return withheld(.changed) }
     let primaryFailure = countFailure(from: start, to: lastTimestamp)
     guard let body = bodyCounter else {
@@ -623,8 +654,9 @@ final class LiveKinematicsEngine {
     return accepted(self, source: "bar", reason: agree ? "agreement" : "bar_only")
   }
 
-  /// The legacy list contains observed cycles. Only countAssessment answers
-  /// how many complete reps were seen across the entire set.
+  /// Count observed movement cycles, not quality or physical completion.
+  /// A return up to 10% short of rest can separate two cycles. Only
+  /// countAssessment answers whether the entire set was observed.
   func finalSummary() -> [String: Any] {
     let eccentric = reps.map(\.eccentricSec)
     let concentric = reps.map(\.concentricSec)
