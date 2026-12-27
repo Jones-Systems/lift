@@ -3,4 +3,5 @@ apps/form/tests/renderer/pose/claims.test.tsx
 apps/form/tests/renderer/pose/critique-and-capabilities.test.tsx
 apps/form/tests/renderer/pose/lift-review.test.tsx
 apps/form/tests/renderer/pose/proportions.test.tsx
+apps/form/tests/renderer/pose/recognition.test.tsx
 apps/form/tests/renderer/pose/thresholds.test.tsx

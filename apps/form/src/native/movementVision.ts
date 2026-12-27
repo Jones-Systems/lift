@@ -1,10 +1,12 @@
 import { isRunningInExpoGo, requireNativeView, requireOptionalNativeModule } from 'expo';
 import type { ComponentType } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import type { ViewProps } from 'react-native';
 import type { LiftSetInput } from '../pose/liftReview';
+import type { BarSample, PreviewPort, PreviewPoseEvent } from '../pose/movementAssessment';
 import { PLATE_DIAMETER_MM_RANGE } from '../pose/thresholds';
-import type { BarTrackPoint, BodyProportionsInput, Joint, PlateCalibration, PoseFrame } from '../pose/types';
+import { FOOT_JOINTS, JOINTS } from '../pose/types';
+import type { BarTrackPoint, BodyProportionsInput, CameraView, Joint, PlateCalibration, PoseFrame } from '../pose/types';
 import { FormNativeError } from './runtime';
 import type { NativeBinding, NativeSubscription, NativeUnavailableReason } from './runtime';
 
@@ -86,6 +88,8 @@ export type MovementCapabilities = {
   videoPicker: boolean;
   liveTracking: boolean;
   liveUnavailableReason: string | null;
+  /** Absent in capability payloads from older binaries. */
+  posePreview?: boolean;
   simulator: boolean;
   cameraPermission: 'granted' | 'denied' | 'restricted' | 'undetermined' | null;
   thermalState: 'nominal' | 'fair' | 'serious' | 'critical' | 'unknown' | null;
@@ -154,6 +158,13 @@ export type LiveSessionFinished = {
 };
 export type LivePlateAnchored = { sessionId: string; calibration: MovementPlateCalibration };
 
+export type { BarSample as PreviewBarSample, PreviewPort, PreviewPoseEvent, PreviewSignals } from '../pose/movementAssessment';
+type PreviewOptions = Parameters<PreviewPort['startPosePreview']>[0];
+type ScopedPreviewPort = PreviewPort & {
+  /** Recent consecutive observations, oldest first. An expired or closed session returns no evidence. */
+  recentPreviewPoses(sessionId: string): readonly PreviewPoseEvent[];
+};
+
 export type LiveSessionOptions = {
   exerciseKind: MovementExerciseKind;
   proportions?: BodyProportionsHint | null;
@@ -177,6 +188,8 @@ type MovementEvents = {
   onLiveRepCompleted: LiveRepEvent;
   onLiveSessionFinished: LiveSessionFinished;
   onLivePlateAnchored: LivePlateAnchored;
+  onPreviewPose: { sessionId: string };
+  onPosePreviewEnded: { sessionId: string };
 };
 type NativePlateAnchor = { x: number; y: number; diameterMm?: number; diameterConfirmed: boolean; frameTimeSec?: number };
 
@@ -190,6 +203,10 @@ export interface FormMovementVisionNative {
   disposeClip(clipId: string): boolean;
   startLiveSession(options: Record<string, unknown>): Promise<unknown>;
   stopLiveSession(sessionId: string): Promise<unknown>;
+  newPosePreviewId?(): unknown;
+  startPosePreview?(sessionId: string, options: PreviewOptions): Promise<unknown>;
+  stopPosePreview?(sessionId: string): Promise<void>;
+  takePosePreview?(sessionId: string): unknown;
   setLivePlateAnchor(sessionId: string, anchor: NativePlateAnchor | null): void;
   addListener<E extends keyof MovementEvents>(event: E, listener: (payload: MovementEvents[E]) => void): NativeSubscription;
 }
@@ -207,7 +224,7 @@ export type LiveMovementCameraViewProps = ViewProps & {
 /** The pose core owns the accepted plate range; the native module enforces the same bounds. */
 export const PLATE_DIAMETER_MM = Object.freeze({ min: PLATE_DIAMETER_MM_RANGE[0], max: PLATE_DIAMETER_MM_RANGE[1], standard: 450 });
 export const PROPORTION_RANGES = Object.freeze({ torsoToLeg: [0.3, 1.2], femurToTibia: [0.6, 1.6] } as const);
-const CLIP_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const MOVEMENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // MARK: - Binding
 
@@ -246,7 +263,7 @@ export function isExerciseKind(value: unknown): value is MovementExerciseKind {
 }
 
 export function assertClipId(clipId: unknown): string {
-  if (typeof clipId !== 'string' || !CLIP_ID.test(clipId)) throw invalid('clipId must be a clip returned by this module.');
+  if (typeof clipId !== 'string' || !MOVEMENT_ID.test(clipId)) throw invalid('clipId must be a clip returned by this module.');
   return clipId;
 }
 
@@ -359,6 +376,53 @@ export function parseFrameSummary(value: unknown, sessionId: string): LiveFrameS
   return summary.calibrated === true ? summary : { ...summary, barDriftM: null };
 }
 
+const PREVIEW_JOINTS = [...JOINTS, ...FOOT_JOINTS];
+const FRESH_MS = 500;
+const WINDOW_MS = 2000;
+const MAX_PREVIEW_POSES = 10;
+const unitInterval = (value: unknown): value is number => isFiniteNumber(value) && value >= 0 && value <= 1;
+const isCameraView = (value: unknown): value is CameraView => value === 'side' || value === 'front' || value === 'oblique';
+const matchingSession = (value: unknown, id: string) => isRecord(value) && value.sessionId === id;
+
+function parsePreviewBar(value: unknown, t: number): BarSample | null | undefined {
+  if (value === null) return null;
+  if (!isRecord(value)) return undefined;
+  if (value.source === 'occluded' && value.t === t) return Object.freeze({ source: value.source, t });
+  if ((value.source !== 'tracked' && value.source !== 'interpolated') || !isRecord(value.point)) return undefined;
+  const { x, y, confidence } = value.point;
+  if (value.point.t !== t || !unitInterval(x) || !unitInterval(y) || !unitInterval(confidence)) return undefined;
+  return Object.freeze({ source: value.source, point: Object.freeze({ t, x, y, confidence }) });
+}
+
+function parsePreviewPose(value: unknown, sessionId: string): PreviewPoseEvent | null {
+  if (!isRecord(value) || value.schema !== 'movement.preview-pose/v1' || value.sessionId !== sessionId) return null;
+  const { frame, sequence, actualFps, view, singleSubject, signals } = value;
+  if (typeof sequence !== 'number' || !Number.isSafeInteger(sequence) || sequence < 1
+    || !isFiniteNumber(actualFps) || actualFps <= 0 || (view !== 'unknown' && !isCameraView(view))
+    || (singleSubject !== null && typeof singleSubject !== 'boolean')) return null;
+  if (!isRecord(signals) || typeof signals.footPoints !== 'boolean' || typeof signals.supportPlane !== 'boolean'
+    || typeof signals.plateTracker !== 'boolean') return null;
+  if (!isRecord(frame) || !isFiniteNumber(frame.t) || frame.t < 0 || !isFiniteNumber(frame.aspectRatio)
+    || frame.aspectRatio <= 0 || !isRecord(frame.joints)) return null;
+  const joints: PoseFrame['joints'] = {};
+  for (const name of PREVIEW_JOINTS) {
+    if (!Object.hasOwn(frame.joints, name)) continue;
+    const joint = frame.joints[name];
+    if (!isRecord(joint) || !unitInterval(joint.x) || !unitInterval(joint.y) || !unitInterval(joint.confidence)
+      || (joint.source !== undefined && joint.source !== 'observed')) return null;
+    joints[name] = Object.freeze({ x: joint.x, y: joint.y, confidence: joint.confidence });
+  }
+  if (!signals.footPoints && FOOT_JOINTS.some(name => joints[name])) return null;
+  const bar = parsePreviewBar(value.bar, frame.t);
+  if (bar === undefined || (bar !== null && !signals.plateTracker)) return null;
+  return Object.freeze({
+    // The subject observation applies only to this frame.
+    schema: value.schema, sessionId, sequence, actualFps, view, singleSubject, bar,
+    signals: Object.freeze({ footPoints: signals.footPoints, supportPlane: signals.supportPlane, plateTracker: signals.plateTracker }),
+    frame: Object.freeze({ t: frame.t, aspectRatio: frame.aspectRatio, joints: Object.freeze(joints) }),
+  });
+}
+
 export function parseClipResult(value: unknown, clipId: string): ClipAnalysisResult {
   if (!isRecord(value) || value.clipId !== clipId || !isSummary(value.summary) || !Array.isArray(value.barPath)
     || !value.barPath.every(isBarPoint) || !isRecord(value.calibration)) {
@@ -418,22 +482,37 @@ function unavailable(reason: NativeUnavailableReason): FormNativeError {
   return new FormNativeError(reason, 'On-device movement analysis is unavailable.');
 }
 
+type PosePreviewNative = FormMovementVisionNative & Required<Pick<FormMovementVisionNative,
+  'newPosePreviewId' | 'startPosePreview' | 'stopPosePreview' | 'takePosePreview'>>;
+
+function supportsPreview(native: FormMovementVisionNative): native is PosePreviewNative {
+  return typeof native.newPosePreviewId === 'function'
+    && typeof native.startPosePreview === 'function' && typeof native.stopPosePreview === 'function'
+    && typeof native.takePosePreview === 'function';
+}
+
+const previewEnded = () => new FormNativeError('session_ended', 'The pose preview has ended.');
+
 /** Bridge bound to one native binding. Production code uses the default instance; tests inject a fake. */
 export class MovementVisionBridge {
+  private preview: PosePreviewSession | null = null;
+
   constructor(private readonly binding: NativeBinding<FormMovementVisionNative> = bindMovementVision()) {}
 
   /** Never throws: an unavailable module reports why. */
   getCapabilities(): MovementCapabilities {
     const none = (reason: NativeUnavailableReason): MovementCapabilities => ({
       available: false, reason, clipAnalysis: false, videoPicker: false, liveTracking: false,
-      liveUnavailableReason: reason, simulator: false, cameraPermission: null, thermalState: null,
+      liveUnavailableReason: reason, posePreview: false, simulator: false, cameraPermission: null, thermalState: null,
       exerciseKinds: [], maxClipDurationSec: null,
     });
     if (!this.binding.module) return none(this.binding.reason);
     try {
-      const native = this.binding.module.getCapabilities();
+      const module = this.binding.module;
+      const native = module.getCapabilities();
       return {
         ...native, available: true, reason: 'available',
+        posePreview: native.posePreview === true && !native.simulator && supportsPreview(module),
         exerciseKinds: (native.exerciseKinds ?? []).filter(isExerciseKind),
       };
     } catch {
@@ -448,7 +527,7 @@ export class MovementVisionBridge {
   async pickVideoFromLibrary(): Promise<PickedClip> {
     const picked = await this.native().pickVideoFromLibrary();
     if (isRecord(picked) && picked.status === 'cancelled') return { status: 'cancelled' };
-    if (!isRecord(picked) || picked.status !== 'picked' || typeof picked.clipId !== 'string' || !CLIP_ID.test(picked.clipId)
+    if (!isRecord(picked) || picked.status !== 'picked' || typeof picked.clipId !== 'string' || !MOVEMENT_ID.test(picked.clipId)
       || !isFiniteNumber(picked.durationSec)) {
       throw new FormNativeError('protocol_violation', 'The native picker result was malformed.');
     }
@@ -493,6 +572,8 @@ export class MovementVisionBridge {
   async startLiveSession(options: LiveSessionOptions, handlers: LiveSessionHandlers = {}): Promise<LiveMovementSession> {
     const nativeOptions = nativeLiveOptions(options);
     const native = this.native();
+    // Fence callbacks now. Native serializes the camera handoff even if the preview stop fails.
+    this.preview?.stopQuietly();
     const started = await native.startLiveSession(nativeOptions);
     if (!isRecord(started) || typeof started.sessionId !== 'string' || !started.sessionId) {
       throw new FormNativeError('protocol_violation', 'The native live session result was malformed.');
@@ -500,9 +581,166 @@ export class MovementVisionBridge {
     return new LiveMovementSession(native, started.sessionId, handlers);
   }
 
+  /** Bind the optional camera preview to a mounted account lifetime. Abort on account change or unmount. */
+  getPosePreviewPort(lifetime: AbortSignal): ScopedPreviewPort | null {
+    const native = this.binding.module;
+    if (!native || !supportsPreview(native) || this.getCapabilities().posePreview !== true) return null;
+    let owned: PosePreviewSession | null = null;
+    return {
+      startPosePreview: async (options, onPreviewPose) => {
+        if (lifetime.aborted) throw previewEnded();
+        if (!isRecord(options) || !isExerciseKind(options.exerciseKind) || !isCameraView(options.requiredView)
+          || typeof onPreviewPose !== 'function') throw invalid('Preview needs an exercise, camera view and pose callback.');
+        if (this.preview) throw new FormNativeError('busy', 'A pose preview is already running.');
+        const id = native.newPosePreviewId();
+        if (typeof id !== 'string' || !MOVEMENT_ID.test(id)) {
+          throw new FormNativeError('protocol_violation', 'The native pose preview returned an invalid session ID.');
+        }
+        const session = new PosePreviewSession(id, native, lifetime, onPreviewPose, () => {
+          if (this.preview === session) this.preview = null;
+          if (owned === session) owned = null;
+        });
+        this.preview = owned = session;
+        return session.start({ exerciseKind: options.exerciseKind, requiredView: options.requiredView });
+      },
+      stopPosePreview: async id => { if (owned?.id === id) await owned.stop(); },
+      recentPreviewPoses: id => owned?.id === id ? owned.recent() : [],
+    };
+  }
+
   private native(): FormMovementVisionNative {
     if (!this.binding.module) throw unavailable(this.binding.reason);
     return this.binding.module;
+  }
+}
+
+class PosePreviewSession {
+  private readonly subscriptions: NativeSubscription[] = [];
+  private closed = false;
+  private ready = false;
+  private wakeDuringStart = false;
+  private stopping: Promise<void> | null = null;
+  private expiry: ReturnType<typeof setTimeout> | undefined;
+  private window: { pose: PreviewPoseEvent; capturedAt: number }[] = [];
+  private last: { sequence: number; t: number } | null = null;
+
+  constructor(readonly id: string, private readonly native: PosePreviewNative, private readonly lifetime: AbortSignal,
+    private readonly onPose: (pose: PreviewPoseEvent) => void, private readonly onClosed: () => void) {}
+
+  async start(options: PreviewOptions): Promise<{ sessionId: string }> {
+    try {
+      this.subscriptions.push(this.native.addListener('onPreviewPose', wake => {
+        if (this.closed || !matchingSession(wake, this.id)) return;
+        if (!this.ready) { this.wakeDuringStart = true; return; }
+        this.receive();
+      }));
+      this.subscriptions.push(this.native.addListener('onPosePreviewEnded', event => {
+        if (matchingSession(event, this.id)) this.close();
+      }));
+      this.subscriptions.push(AppState.addEventListener('change', state => {
+        if (state === 'background') this.stopQuietly();
+      }));
+      this.lifetime.addEventListener('abort', this.stopQuietly, { once: true });
+      if (this.lifetime.aborted || this.closed) throw previewEnded();
+      const started = await this.native.startPosePreview(this.id, options);
+      if (this.closed) throw previewEnded();
+      if (!matchingSession(started, this.id)) {
+        throw new FormNativeError('protocol_violation', 'The native pose preview returned the wrong session.');
+      }
+      this.ready = true;
+      if (this.wakeDuringStart) this.receive();
+      if (this.closed) throw previewEnded();
+      return { sessionId: this.id };
+    } catch (error) {
+      this.stopQuietly();
+      throw error;
+    }
+  }
+
+  recent(): readonly PreviewPoseEvent[] {
+    this.expireWindow(performance.now());
+    return this.window.map(({ pose }) => pose);
+  }
+
+  stop(): Promise<void> {
+    if (this.closed) return this.stopping ?? Promise.resolve();
+    this.close();
+    this.stopping = this.requestStop();
+    return this.stopping;
+  }
+
+  stopQuietly = () => { void this.stop().catch(() => undefined); };
+
+  private async requestStop() {
+    await this.native.stopPosePreview(this.id);
+  }
+
+  private receive() {
+    let delivery: unknown;
+    try { delivery = this.native.takePosePreview(this.id); }
+    catch { this.stopQuietly(); return; }
+    if (this.closed) return;
+    if (!isRecord(delivery) || !isFiniteNumber(delivery.ageSec) || delivery.ageSec < 0 || delivery.ageSec * 1000 >= FRESH_MS) {
+      this.clearWindow();
+      return;
+    }
+    const pose = parsePreviewPose(delivery.event, this.id);
+    const last = this.last;
+    if (!pose || (last && (pose.sequence <= last.sequence || pose.frame.t <= last.t))) {
+      this.clearWindow();
+      return;
+    }
+    this.last = { sequence: pose.sequence, t: pose.frame.t };
+    const now = performance.now();
+    const capturedAt = now - delivery.ageSec * 1000;
+    const prior = this.window.at(-1);
+    if (prior) {
+      const before = prior.pose;
+      if (pose.sequence !== before.sequence + 1 || pose.frame.t - before.frame.t >= FRESH_MS / 1000
+        || now - prior.capturedAt >= FRESH_MS || pose.frame.aspectRatio !== before.frame.aspectRatio
+        || pose.singleSubject !== true || before.singleSubject !== true || pose.view !== before.view
+        || pose.signals.footPoints !== before.signals.footPoints || pose.signals.plateTracker !== before.signals.plateTracker
+        || pose.signals.supportPlane !== before.signals.supportPlane) this.clearWindow();
+    }
+    this.window = this.window.filter(entry => now - entry.capturedAt < WINDOW_MS
+      && pose.frame.t - entry.pose.frame.t < WINDOW_MS / 1000).slice(-(MAX_PREVIEW_POSES - 1));
+    this.window.push({ pose, capturedAt });
+    this.scheduleExpiry(now);
+    this.onPose(pose);
+  }
+
+  private expireWindow(now: number) {
+    const latest = this.window.at(-1);
+    if (latest && now - latest.capturedAt >= FRESH_MS) this.clearWindow();
+    else this.window = this.window.filter(entry => now - entry.capturedAt < WINDOW_MS);
+  }
+
+  private scheduleExpiry(now: number) {
+    clearTimeout(this.expiry);
+    const latest = this.window.at(-1);
+    if (!latest) return;
+    const next = Math.min(latest.capturedAt + FRESH_MS, ...this.window.map(entry => entry.capturedAt + WINDOW_MS));
+    this.expiry = setTimeout(() => {
+      const time = performance.now();
+      this.expireWindow(time);
+      this.scheduleExpiry(time);
+    }, Math.ceil(next - now));
+  }
+
+  private clearWindow() {
+    clearTimeout(this.expiry);
+    this.expiry = undefined;
+    this.window = [];
+  }
+
+  private close() {
+    if (this.closed) return;
+    this.closed = true;
+    this.clearWindow();
+    this.last = null;
+    this.lifetime.removeEventListener('abort', this.stopQuietly);
+    this.subscriptions.splice(0).forEach(subscription => subscription.remove());
+    this.onClosed();
   }
 }
 
