@@ -29,7 +29,10 @@ def visit(factory, wardrobe, person, folder, seed, scene, j, cell, condition):
     if condition == 'waist':
         y = factory.plain[:, 1]
         increase = np.interp(y, [90, 106, 127], [0, .09, 0])[:, None]
-        person['gain'] = (1 + person['gain'])*(1 + increase) - 1
+        # The model's resting arms pass through these heights. A height-only
+        # mask would move the hands while leaving the joint coordinates fixed.
+        increase[~wardrobe.trunk] = 0
+        person['gain'] = person['gain'] + (1 + person['gain'])*increase
     jobs, photos = [], []
     for k in range(2):
         frames, info = scan(factory, wardrobe, person, f'{name}-r{k}', options,
