@@ -1,4 +1,5 @@
 import type { AdaptiveFact, AdaptiveHold, Symptom } from '../../../../../../services/api/src/planning/adaptive/contracts';
+import { readChangeHold } from '../../adaptive/replies';
 import { efforts, lastEfforts, symptoms, validId } from '../../adaptive/updates';
 import { STARTING_CHECK } from '../../baseline/protocol';
 import { isInterruptRoute, isWarning, safeCheckIn, stopGuidance, type Warning } from '../../adaptive/safety';
@@ -29,124 +30,109 @@ const withStop = (stop?: Stop): GuidanceWithheld => ({
   status: 'withheld', confidence: 'low', reason: 'safety_hold', ...(stop === undefined ? {} : { stop }),
 });
 
-// The current check already resolves combinations of symptoms through stopGuidance.
-// Compare its decision with prior decisions without synthesizing a new message.
-function priority(stop: unknown): number {
-  if (stop === 'get_help_now') return 6;
-  if (typeof stop === 'string') return ['stopped', 'interrupted', 'unwell', 'skipped'].includes(stop) ? 2 : 0;
-  if (!stop || typeof stop !== 'object') return 0;
-  if ('route' in stop) {
-    switch (stop.route) {
-      case 'emergency': return 7;
-      case 'urgent': return 5;
-      case 'same_day': return 4;
-      case 'clinical_review': return 3;
-    }
+const routes = { emergency: 7, urgent: 5, same_day: 4, clinical_review: 3 };
+function priority(stop?: Stop): number {
+  if (!stop) return 0;
+  if (typeof stop === 'string') return stop === 'get_help_now' ? 6 : 2;
+  return 'route' in stop ? routes[stop.route] : 1;
+}
+
+const text = (value: unknown) => typeof value === 'string' && !!value.trim();
+const strings = (value: unknown) => dense(value) && value.every(text);
+
+// The app handles safety holds. Other replies include non-symptom questions.
+function decision(value: unknown): Stop | undefined {
+  if (value === 'get_help_now' || value === 'stopped' || value === 'interrupted' ||
+      value === 'unwell' || value === 'skipped') return value;
+  if (!plain(value) || !('status' in value)) return;
+  const stop = value as Exclude<Stop, string>;
+  if (!text(stop.message)) return;
+  if (stop.status === 'local') return Object.keys(stop).length === 3 && isInterruptRoute(stop.route) ? stop : undefined;
+  if (stop.applied !== false || !strings(stop.evidenceIds)) return;
+  if (stop.status === 'interrupt' || (stop.status === 'clarify' && stop.field === 'symptoms')) {
+    if (stop.status === 'interrupt' && !dense(stop.references)) return;
+    try { return readChangeHold(stop) ?? undefined; } catch { return; }
   }
-  // A padded or unknown route cannot erase an independent hold status.
-  return 'status' in stop && (stop.status === 'clarify' || stop.status === 'infeasible' || stop.status === 'unavailable') ? 1 : 0;
+  if (Object.keys(stop).length !== 6) return;
+  if (stop.status === 'clarify' && text(stop.question) && ['context', 'correction', 'goal',
+    'equipment', 'minutes', 'avoidExercises', 'effort', 'lastEffort'].includes(stop.field)) return stop;
+  if ((stop.status === 'infeasible' || stop.status === 'unavailable') && strings(stop.codes) &&
+      dense(stop.excluded) && stop.excluded.length <= 32 && stop.excluded.every(item => plain(item) &&
+        Object.keys(item).length === 2 && validId(item.optionId) && strings(item.codes))) return stop;
 }
 
-function intact(stop: unknown): boolean {
-  return typeof stop === 'string' || (!!stop && typeof stop === 'object' && 'message' in stop &&
-    typeof stop.message === 'string' && !!stop.message.trim());
+// A copied list can have numeric keys or one extra array. Never descend into
+// options or infer a selection from a key, identifier or label.
+function warningList(value: unknown): Warning[] {
+  const list = dense(value) && value.length === 1 && typeof value[0] === 'object' ? value[0] : value;
+  const entries = dense(list) ? list : plain(list) && Object.keys(list).every(k => /^(0|[1-9]\d*)$/.test(k))
+    ? Object.values(list) : [];
+  return entries.filter(knownWarning);
 }
 
-// A damaged wrapper cannot erase a readable decision. Only inspect explicit stop
-// fields, never infer symptoms from unrelated strings. Preserve one message verbatim.
 export function strongestStop(...inputs: readonly unknown[]): GuidanceWithheld | undefined {
   const { data, valid } = snapshot(inputs);
-  return collect(...data) ?? (valid ? undefined : withStop());
+  return collect(undefined, data) ?? (valid ? undefined : withStop());
 }
 
-// Copies can add array layers or turn an array into a numeric-keyed object.
-// Only an explicit warnings field gives every descendant warning semantics.
-// Other coded fields accept indexed wrappers, never text in unrelated fields.
-function* codes(input: unknown, warningContainers?: Set<object>): Generator<unknown> {
-  if (!input || typeof input !== 'object') { yield input; return; }
-  const seen = warningContainers ?? new Set<object>();
-  const pending: unknown[] = [input];
+function collect(input?: GuidanceSafetyInput, evidence: unknown = [], current: unknown = input): GuidanceWithheld | undefined {
+  let best: Stop | undefined;
+  let held = false;
+  function offer(stop?: Stop) {
+    if (priority(stop) > priority(best)) best = stop;
+  }
+  // Compare ordinary records first, preserving stopGuidance's local tie break.
+  const reports = new Set<Warning>();
+  const { baseline, checkIn, baselineStep: step, attempt, help, hold } = input ?? {};
+  if (baseline && completeBaseline(baseline)) for (const code of baseline.warnings) reports.add(code);
+  const answers = validAnswers(checkIn ?? null) ? reports : new Set<Warning>();
+  if (checkIn && dense(checkIn.turns)) for (const turn of checkIn.turns) {
+    if (dense(turn?.facts)) for (const fact of turn.facts) {
+      if (fact?.kind === 'symptoms' && validFact(fact) && knownWarning(fact.value)) answers.add(fact.value);
+    }
+  }
+  offer(stopGuidance(reports, null) ?? undefined);
+  if (plain(hold)) offer(decision(hold));
+  if (help === 'get_help_now') offer(help);
+  if (attempt === 'stopped' || attempt === 'unwell' || attempt === 'skipped' || attempt === 'interrupted') offer(attempt);
+  if (step && completeStep(step)) offer(stepStop(step));
+  const history = new Set(baseline && plain(baseline.steps) ? Object.values(baseline.steps) : []);
+  for (const saved of history) {
+    if (saved && saved !== 'skipped' && completeStep(saved) && endsCheck(saved)) offer('stopped');
+  }
+  if (dense(evidence)) for (const prior of evidence) {
+    if (plain(prior) && 'reason' in prior && prior.reason === 'safety_hold' && 'stop' in prior &&
+        'status' in prior && prior.status === 'withheld' && 'confidence' in prior && prior.confidence === 'low' &&
+        Object.keys(prior).length === 4) offer(decision(prior.stop));
+  }
+
+  // Only a stronger recovered decision can replace a validated one.
+  if (answers !== reports) offer(stopGuidance(answers, null) ?? undefined);
+  const pending: [unknown, boolean][] = [[evidence, true], [current, true]];
+  const seen = new Set<object>();
   while (pending.length) {
-    const value = pending.pop();
-    if (!value || typeof value !== 'object') { yield value; continue; }
-    if (seen.has(value)) continue;
+    const [value, reportsAllowed] = pending.pop()!;
+    if (!value || typeof value !== 'object' || seen.has(value)) continue;
     seen.add(value);
+    if (('reason' in value && value.reason === 'safety_hold') || ('hold' in value && value.hold !== null) ||
+        ('stop' in value && !('way' in value))) held = true;
+    if ('status' in value) offer(decision(value));
+    if (reportsAllowed && 'warnings' in value) offer(stopGuidance(new Set(warningList(value.warnings)), null) ?? undefined);
+    if (reportsAllowed && 'way' in value && !history.has(value as StepResult) && completeStep(value as StepResult)) {
+      offer(stepStop(value as StepResult));
+    }
     for (const key of Reflect.ownKeys(value).reverse()) {
-      if (warningContainers || (typeof key === 'string' && /^\d+$/.test(key))) pending.push(Reflect.get(value, key));
+      const child = Reflect.get(value, key);
+      if (child && typeof child === 'object') pending.push([child, reportsAllowed &&
+        !['warnings', 'options', 'key', 'label', 'id'].includes(String(key))]);
     }
   }
+  return best || held ? withStop(best) : undefined;
 }
 
-function collect(...inputs: readonly unknown[]): GuidanceWithheld | undefined {
-  let best: unknown;
-  let found = false;
-  function offer(child: unknown) {
-    found = true;
-    const rank = priority(child);
-    if (rank > priority(best) || (rank === priority(best) && rank > 0 && intact(child) && !intact(best))) best = child;
-  }
-  // A step can be supplied both in saved history and as the current answer.
-  // Keep those roles separate even when they share the same object.
-  const seen = { current: new Set<object>(), steps: new Set<object>(), saved: new Set<object>() };
-  type Entry = { value: unknown; role: keyof typeof seen };
-  for (const input of inputs) {
-    const reports = new Set<Warning>();
-    const warningContainers = new Set<object>();
-    const decisions: unknown[] = [];
-    const pending: Entry[] = [{ value: input, role: 'current' }];
-    while (pending.length) {
-      const { value, role } = pending.pop()!;
-      if (!value || typeof value !== 'object' || seen[role].has(value)) continue;
-      seen[role].add(value);
-      // A route remains readable even if the enclosing key or status was lost.
-      if (Object.hasOwn(value, 'route') || (priority(value) === 1 && intact(value))) decisions.push(value);
-      if ('reason' in value && value.reason === 'safety_hold') found = true;
-      if ('route' in value && typeof value.route === 'object') {
-        for (const route of codes(value.route)) if (isInterruptRoute(route)) decisions.push({ ...value, route });
-      }
-      if ('attempt' in value) {
-        for (const code of codes(value.attempt)) if (priority(code) === 2) decisions.push(code);
-      }
-      if ('kind' in value && value.kind === 'symptoms' && 'value' in value) {
-        for (const code of codes(value.value)) if (knownWarning(code)) reports.add(code);
-      }
-      if ('warnings' in value) {
-        for (const code of codes(value.warnings, warningContainers)) if (knownWarning(code)) reports.add(code);
-      }
-      if ('help' in value) {
-        for (const code of codes(value.help)) if (code === 'get_help_now') decisions.push(code);
-      }
-      if ('hold' in value && value.hold != null) decisions.push(value.hold);
-      // Only whole-check stops apply to saved history. An explicit step
-      // outside that history remains readable even under a damaged key.
-      if ('stop' in value && (!('pain' in value) || (value.stop && typeof value.stop === 'object') ||
-          (priority(value.stop) && value.stop !== 'interrupted'))) decisions.push(value.stop);
-      if ('pain' in value || 'stop' in value || 'interrupted' in value) {
-        const step = value as StepResult;
-        const pain = new Set(codes(step.pain));
-        const stops = new Set(codes(step.stop));
-        if (endsCheck(step) || pain.has('new') || pain.has('unsure') || (stops.has('pain') && !pain.has('familiar')) ||
-            (role !== 'saved' && (stops.has('unsteady') || pain.has('familiar')))) {
-          decisions.push('stopped');
-        } else if (role !== 'saved' && (stops.has('interrupted') || Array.from(codes(step.interrupted)).includes(true))) {
-          decisions.push('interrupted');
-        }
-        for (const code of stops) {
-          if (priority(code) && !(role === 'saved' && code === 'interrupted')) decisions.push(code);
-        }
-      }
-      for (const key of Reflect.ownKeys(value).reverse()) {
-        const child = Reflect.get(value, key);
-        if (child && typeof child === 'object') {
-          pending.push({ value: child, role: key === 'steps' ? 'steps' : role === 'steps' ? 'saved' : 'current' });
-        }
-      }
-    }
-    // As in stopGuidance, a local warning wins a tie with an interrupt in this check.
-    if (reports.size) offer(stopGuidance(reports, null));
-    for (const decision of decisions) offer(decision);
-  }
-  return found ? withStop(best as Stop | undefined) : undefined;
+function stepStop(step: StepResult) {
+  if (endsCheck(step) || !mayRepeat(step)) return 'stopped';
+  if (step.interrupted || step.stop === 'interrupted') return 'interrupted';
 }
 
 const knownWarning = (value: unknown): value is Warning =>
@@ -204,7 +190,8 @@ function completeBaseline(baseline: Baseline): boolean {
 
 function completeStep(step: StepResult): boolean {
   const baseline = emptyBaseline(STARTING_CHECK, new Date(0));
-  return STARTING_CHECK.steps.some(({ id }) => completeBaseline({ ...baseline, steps: { [id]: step } }));
+  return plain(step) && STARTING_CHECK.steps.some(({ id }) =>
+    unchanged(step, readBaseline({ ...baseline, steps: { [id]: step } })?.steps[id]));
 }
 
 export function guidanceStop(
@@ -219,18 +206,19 @@ export function readReview<C extends { safety: GuidanceContext['safety']; safety
   current: C, evidence: E,
 ) {
   const { data, valid } = snapshot({ current, evidence });
-  const stop = collect(data.current, data.evidence) ??
+  const stop = collect(data.current?.safetyInput, data.evidence, data.current) ??
     (valid ? clearance(data.current?.safety, data.current?.safetyInput) : withStop());
   return { ...data, stop };
 }
 
 function clearance(safety: GuidanceContext['safety'], input?: GuidanceSafetyInput): GuidanceWithheld | null {
-  if (!input) return withStop();
+  if (!plain(input) || !input || input.hold !== null || Object.keys(input).some(key => ![
+    'reviewToken', 'reviewGeneration', 'changedAtMs', 'checkedAtMs', 'attempt', 'help', 'checkIn', 'hold', 'baseline', 'baselineStep',
+  ].includes(key))) return withStop();
   const { baseline, checkIn, attempt, baselineStep: step } = input;
   if (!validAnswers(checkIn) || (baseline !== undefined && !completeBaseline(baseline)) ||
-      (step !== undefined && (!step || !completeStep(step) || !mayRepeat(step) || step.pain !== 'none'))) return withStop();
-  // The review clock is monotonic, not wall time. Check the episode as of its
-  // final turn. A fresh server decision remains separately required at use.
+      (step !== undefined && (!step || !completeStep(step) || !mayRepeat(step) || step.stop === null || step.pain !== 'none'))) return withStop();
+  // Use the final turn's wall clock. A fresh server decision is still required at use.
   const last = checkIn?.turns.at(-1);
   return safety === 'eligible_for_review' && attempt === 'complete' && input.help === 'clear' &&
     checkIn && last && safeCheckIn(checkIn) && resolvedCheckIn(checkIn, Date.parse(last.at)) ? null : withStop();
