@@ -8,7 +8,7 @@ import {
 } from './barPath';
 import {
   allSeen, angleAboveLevel, angleAt, angleFromVertical, coefficientOfVariation, coverage, distance, fillGaps, median,
-  midpoint, seen, smooth, weakest,
+  midpoint, rawLandmark, seen, smooth, weakest,
 } from './geometry';
 import {
   BAR_COVERAGE_GATE, BAR_MIDFOOT_ISSUE_SHARE_OF_HEIGHT, BAR_MIDFOOT_WARN_SHARE_OF_HEIGHT, BENCH_TOWARD_FEET_MAX_SHARE_OF_TRAVEL,
@@ -286,6 +286,7 @@ export function expectedSquatLeanDeg(props: ResolvedProportions, thighFromVertic
 type Ctx = {
   exercise: ExerciseKind;
   frames: readonly PoseFrame[];
+  heelFrames: readonly PoseFrame[];
   chain: Chain;
   props: ResolvedProportions;
   tempo: TempoTarget;
@@ -368,8 +369,11 @@ function measureRep(ctx: Ctx, rep: Rep): RepMeasures & { bottomShinDeg: number |
     out.hingeHipBendDeg = best.hip; out.hingeKneeBendDeg = best.knee;
     out.hingeKneeToHipRatio = best.hip > 0 ? best.knee / best.hip : null;
   }
-  if (family === 'squat' && coverage(frames, checkJoints('heelLift', exercise, c)) >= REP_FRAME_COVERAGE_GATE) {
-    out.heelRiseShareOfShin = heelRise(ctx.frames, frames, rep, c);
+  if (family === 'squat') {
+    const heelSpan = inSpan(ctx.heelFrames, rep.startT, rep.endT);
+    if (coverage(heelSpan, checkJoints('heelLift', exercise, c)) >= REP_FRAME_COVERAGE_GATE) {
+      out.heelRiseShareOfShin = heelRise(ctx.heelFrames, heelSpan, rep, c);
+    }
   }
   return out;
 }
@@ -474,7 +478,8 @@ const STATUS_ORDER: Record<CheckStatus, number> = { pass: 0, warn: 1, issue: 2, 
 function checkConfidence(id: CheckId, ctx: Ctx, reps: readonly RepAnalysis[]): 'high' | 'medium' {
   const joints = checkJoints(id, ctx.exercise, ctx.chain);
   const required = joints.length ? joints : sideJoints(ctx.exercise, ctx.chain);
-  const spans = reps.map(rep => inSpan(ctx.frames, rep.startT, rep.endT));
+  const frames = id === 'heelLift' ? ctx.heelFrames : ctx.frames;
+  const spans = reps.map(rep => inSpan(frames, rep.startT, rep.endT));
   const minCoverage = Math.min(...spans.map(frames => coverage(frames, required)));
   const strength = median(spans.flatMap(frames => frames.map(frame => weakest(frame, required))));
   return minCoverage >= HIGH_CONFIDENCE_COVERAGE && strength >= HIGH_CONFIDENCE_JOINT ? 'high' : 'medium';
@@ -612,7 +617,13 @@ export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
   if (reps === null) return emptyAnalysis(base, 'joints_not_seen');
   if (reps.length === 0) return emptyAnalysis(base, 'no_reps');
 
-  const ctx: Ctx = { exercise, frames, chain, props, tempo };
+  // Treat substituted heels as gaps for heel rise, including its coverage and confidence.
+  const heelFrames = spec.family === 'squat' ? frames.map(frame => {
+    const heel = frame.joints[chain.heel];
+    return heel && !rawLandmark(heel)
+      ? { ...frame, joints: { ...frame.joints, [chain.heel]: undefined } } : frame;
+  }) : frames;
+  const ctx: Ctx = { exercise, frames, heelFrames, chain, props, tempo };
   const stature = statureOf(frames, exercise, chain);
   const midfoot = midfootOf(frames, exercise, chain, facing, stature);
   const barCtx: RepBarContext = {
@@ -634,7 +645,7 @@ export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
     const inputs: RepInputs = { rep, measures, bar };
     const checks: RepCheck[] = perRepChecks.map(id => {
       const joints = checkJoints(id, exercise, chain);
-      if (joints.length && coverage(repFrames, joints) < REP_FRAME_COVERAGE_GATE) {
+      if (id !== 'heelLift' && joints.length && coverage(repFrames, joints) < REP_FRAME_COVERAGE_GATE) {
         return { id, status: 'withheld', value: null, reason: 'joints_not_seen' };
       }
       const result = evaluate(id, ctx, inputs);

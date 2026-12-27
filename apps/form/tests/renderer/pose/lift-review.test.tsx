@@ -1,7 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 import {
   FIXTURE_CLIPS, LIFT_CHECKS, analyzeLiftSet, checkClipSetup, createLiveLiftSession, findReps, type ExerciseKind,
-  type FixtureClipId, type LiftSetAnalysis, type PoseFrame, type ReviewLift,
+  type FixtureClipId, type Landmark, type LiftSetAnalysis, type PoseFrame, type ReviewLift,
 } from '../../../src/pose';
 import {
   MOVEMENTS, generateClip, hackSquatMovement, overheadPressMovement, squatMovement, type GeneratedClip,
@@ -10,6 +10,9 @@ import {
 const statuses = (review: LiftSetAnalysis) => Object.fromEntries(review.checks.map(c => [c.id, c.status]));
 const analyse = (exercise: ExerciseKind, clip: GeneratedClip, extra: object = {}) =>
   analyzeLiftSet({ exercise, frames: clip.frames, bar: clip.bar, ...extra });
+const mapHeels = (frame: PoseFrame, adjust: (heel: Landmark) => Landmark | undefined): PoseFrame => ({
+  ...frame, joints: { ...frame.joints, leftHeel: adjust(frame.joints.leftHeel!), rightHeel: adjust(frame.joints.rightHeel!) },
+});
 /** Every check passes except the named ones (velocity loss is withheld without a confirmed plate). */
 const onlyFlagged = (review: LiftSetAnalysis, flagged: Record<string, string>) => {
   const expected = Object.fromEntries(review.checks.map(c => [c.id, flagged[c.id] ?? (c.id === 'velocityLoss' ? 'withheld' : 'pass')]));
@@ -130,6 +133,41 @@ describe('each faulty clip raises exactly its check', () => {
   test('heels rising raises heels only; standing short of lockout raises lockout only', () => {
     onlyFlagged(analyse('squat', generateClip(squatMovement({ thighAboveLevel: -10, bottomLean: 40, heelRise: 0.04 }), { fps: 30 })), { heelLift: 'issue' });
     onlyFlagged(analyse('squat', generateClip(squatMovement({ thighAboveLevel: -10, bottomLean: 40, topThigh: 30 }), { fps: 30 })), { lockout: 'issue' });
+  });
+
+  test.each(['observed', 'inferred', 'interpolated', 'missing'] as const)('heel rise requires direct observations when the heels are %s', source => {
+    const clip = FIXTURE_CLIPS.squat();
+    const frames = clip.frames.map(frame => mapHeels(frame, heel => source === 'missing' ? undefined : { ...heel, source }));
+    const review = analyse('squat', { ...clip, frames });
+    expect(review.reps).toHaveLength(5);
+    if (source === 'observed') {
+      expect(statuses(review).heelLift).toBe('pass');
+      expect(review.reps.every(rep => rep.measures.heelRiseShareOfShin !== null)).toBe(true);
+    } else {
+      expect(review.checks.find(check => check.id === 'heelLift')).toMatchObject({ status: 'withheld', reason: 'joints_not_seen' });
+      expect(review.reps.every(rep => rep.measures.heelRiseShareOfShin === null)).toBe(true);
+    }
+  });
+
+  test('substituted peaks contribute neither heel rise nor confidence', () => {
+    const clip = FIXTURE_CLIPS.squat();
+    const frames = clip.frames.map((frame, i) => i % 5 === 0
+      ? mapHeels(frame, heel => ({ ...heel, y: 0.1, source: 'interpolated' })) : frame);
+    const gaps = clip.frames.map((frame, i) => i % 5 === 0 ? mapHeels(frame, () => undefined) : frame);
+    const review = analyse('squat', { ...clip, frames });
+    expect(review.checks.find(check => check.id === 'heelLift')).toMatchObject({ status: 'pass', confidence: 'medium' });
+    expect(review.reps.map(rep => rep.measures.heelRiseShareOfShin)).toEqual(
+      analyse('squat', { ...clip, frames: gaps }).reps.map(rep => rep.measures.heelRiseShareOfShin));
+  });
+
+  test('a substituted starting heel withholds the measurement even when the rep is observed', () => {
+    const clip = FIXTURE_CLIPS.squat();
+    const first = analyse('squat', clip).reps[0]!;
+    const frames = clip.frames.map(frame => frame.t <= first.startT
+      ? mapHeels(frame, heel => ({ ...heel, source: 'inferred' })) : frame);
+    const review = analyse('squat', { ...clip, frames });
+    expect(review.reps[0]!.measures.heelRiseShareOfShin).toBeNull();
+    expect(review.reps[1]!.measures.heelRiseShareOfShin).not.toBeNull();
   });
 
   test('a knee-heavy hinge raises hips back for a Romanian deadlift but not a deadlift', () => {

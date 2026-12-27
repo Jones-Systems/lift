@@ -17,7 +17,11 @@ export const JOINTS: readonly Joint[] = Object.freeze([
 export const FOOT_JOINTS: readonly Joint[] = Object.freeze(['leftHeel', 'rightHeel', 'leftToe', 'rightToe']);
 
 /** x and y are 0..1 of the image width and height, origin top left. confidence is 0..1. */
-export type Landmark = { x: number; y: number; confidence: number };
+export type Landmark = {
+  x: number; y: number; confidence: number;
+  /** Omitted for raw detector output. Mark any point filled in by the caller. */
+  source?: 'observed' | 'inferred' | 'interpolated';
+};
 
 /**
  * One analysed image or video frame. t is seconds from the clip start (0 for a still).
