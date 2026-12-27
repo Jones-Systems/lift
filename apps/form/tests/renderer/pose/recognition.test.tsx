@@ -1,5 +1,5 @@
 import { describe, expect, test } from '@jest/globals';
-import { MOVEMENTS, generateClip, type Movement } from '../../../src/pose/fixtures';
+import { MOVEMENTS, generateClip, hingeMovement, squatMovement, type Movement } from '../../../src/pose/fixtures';
 import type { Film } from '../../../src/pose/movementAssessment';
 import type { PoseFrame } from '../../../src/pose/types';
 import { currentGuess, movementRecognition, movementRecognitionEnabled, recognize } from '../../../src/pose/recognition';
@@ -140,6 +140,64 @@ describe('whole-film movement recognition', () => {
     for (const rightKnee of [mark(1.2, 0), mark(NaN, 0), { ...mark(0.4, 0.5), confidence: 0.05 },
       { ...mark(0.4, 0.5), source: 'inferred' as const }]) {
       broken({ frames: f.frames.map(s => ({ ...s, joints: { ...s.joints, rightKnee } })) });
+    }
+  });
+
+  test.each<[string, string, Movement]>([
+    ['squat', 'squat', squatMovement({ thighAboveLevel: 49, bottomLean: 20 })],
+    ['rdl', 'hinge', hingeMovement({ bottom: { s: 9, phi: 19, tau: 41 } })],
+  ])('a short complete %s path still needs a real load for an exact name', (exercise, pattern, movement) => {
+    for (const fps of [15, 30]) {
+      const f = lift(movement, fps, fps === 30, 2);
+      expect(recognize(f)).toMatchObject({ status: 'identified', exercise, pattern });
+      expect(recognize(film(f.frames))).toMatchObject({ status: 'pattern_only', pattern });
+      const still = f.bar.map(b => b.source === 'tracked' ? { ...b, point: { ...b.point, y: 0.45 } } : b);
+      expect(recognize(film(f.frames, still))).toMatchObject({ status: 'pattern_only', pattern });
+      expect(recognize(film(f.frames.slice(0, Math.floor(fps * 2)))).status).toBe('not_sure');
+    }
+  });
+
+  test.each<[string, Movement]>([['bench_press', MOVEMENTS.bench], ['overhead_press', MOVEMENTS.overheadPress]])(
+    '%s can match a wrist path with intermittent elbow evidence', (exercise, movement) => {
+      const f = lift(movement, 30, true, 2);
+      const frames = f.frames.map(frame => {
+        const joints = { ...frame.joints };
+        if (frame.t > 1 && frame.t < 1.8) delete joints.rightElbow;
+        return { ...frame, joints };
+      });
+      expect(recognize(film(frames, f.bar))).toMatchObject({ status: 'identified', exercise });
+      expect(recognize(film(frames.map(frame => {
+        const joints = { ...frame.joints };
+        delete joints.rightElbow;
+        return { ...frame, joints };
+      }))).status).toBe('not_sure');
+    });
+
+  test('a press midway between flat and upright stays uncertain even with a tracked load', () => {
+    const f = lift(MOVEMENTS.bench, 30, false, 2);
+    const frames = f.frames.map(frame => {
+      const { rightShoulder: shoulder, rightHip: hip } = frame.joints;
+      const aspect = frame.aspectRatio;
+      const offset = Math.hypot((shoulder!.x - hip!.x) * aspect, shoulder!.y - hip!.y) / Math.SQRT2;
+      const joints = { ...frame.joints, rightHip: mark(shoulder!.x - offset / aspect, shoulder!.y + offset) };
+      if (frame.t > 1 && frame.t < 1.8) delete joints.rightElbow;
+      return { ...frame, joints };
+    });
+    expect(recognize(film(frames, f.bar)).status).toBe('not_sure');
+  });
+
+  test('walking, setting up and an empty field give no guess', () => {
+    const f = lift(MOVEMENTS.squat);
+    const still = f.frames[0].joints;
+    const walk = f.frames.map(({ t, aspectRatio }) => ({
+      t, aspectRatio, joints: Object.fromEntries(Object.entries(still).map(([key, p]) => [key, {
+        ...p, x: p.x + 0.04 * t - 0.1 + (key.endsWith('Ankle') ? 0.08 * Math.sin(t * 7) : 0),
+        y: p.y + 0.015 * Math.sin(t * 7),
+      }])),
+    }));
+    const setup = lift(MOVEMENTS.hinge).frames.filter(s => s.t < 1.2);
+    for (const frames of [walk, setup, f.frames.map(s => ({ ...s, joints: {} }))]) {
+      expect(recognize(film(frames)).status).toBe('not_sure');
     }
   });
 
