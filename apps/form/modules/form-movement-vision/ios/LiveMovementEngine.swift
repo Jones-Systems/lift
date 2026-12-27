@@ -67,6 +67,8 @@ final class LiveClipRecorder: @unchecked Sendable {
   private static let limit = CMTime(seconds: maximumDurationSec, preferredTimescale: 600)
   private static let tick = CMTime(value: 1, timescale: limit.timescale)
 
+  // The shared engine can be rebound to a new module while the old recording finishes.
+  let store: MovementClipStore
   let clip: MovementClipStore.Clip
   private var writer: AVAssetWriter?
   private var input: AVAssetWriterInput?
@@ -75,8 +77,9 @@ final class LiveClipRecorder: @unchecked Sendable {
   private var sessionEnd: CMTime?
   private(set) var truncated = false
 
-  init(clip: MovementClipStore.Clip) {
-    self.clip = clip
+  init(store: MovementClipStore) throws {
+    self.store = store
+    clip = try store.makeClip(fileExtension: "mov")
   }
 
   /// A QuickTime session starts at movie time zero, even when the first input is not ready.
@@ -136,7 +139,7 @@ final class LiveClipRecorder: @unchecked Sendable {
     return saved
   }
 
-  /// Finishes the file. Completion is true only when a playable file was written.
+  /// Report writer completion. The reader validates the movie when it opens it.
   func finish(_ completion: @escaping (Bool) -> Void) {
     guard let writer, let input, writer.status == .writing else {
       completion(false)
@@ -144,45 +147,7 @@ final class LiveClipRecorder: @unchecked Sendable {
     }
     if let sessionEnd { writer.endSession(atSourceTime: sessionEnd) }
     input.markAsFinished()
-    writer.finishWriting { [self] in
-      let completed = self.writer?.status == .completed
-      guard completed, writtenTimes != nil else { completion(completed); return }
-      Task {
-        do { completion(try await Self.checkDuration(of: clip.video)) }
-        catch { completion(false) }
-      }
-    }
-  }
-
-  /// Check the same video track range as the reader. Only rewrite an actual overrun, keeping
-  /// movie time zero and the original compressed samples. Verify the copy before replacing the file.
-  static func checkDuration(of url: URL) async throws -> Bool {
-    func duration(_ asset: AVURLAsset) async throws -> CMTime {
-      guard let track = try await asset.loadTracks(withMediaType: .video).first else { return .invalid }
-      return try await track.load(.timeRange).duration
-    }
-    let asset = AVURLAsset(url: url)
-    let length = try await duration(asset)
-    guard length.isNumeric, length > .zero else { return false }
-    if length <= limit { return true }
-
-    guard let trim = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough),
-      trim.supportedFileTypes.contains(.mov) else { return false }
-    let output = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".mov")
-    defer { try? FileManager.default.removeItem(at: output) }
-    trim.timeRange = CMTimeRange(start: .zero, duration: limit - tick)
-    if #available(iOS 18, macOS 15, *) {
-      try await trim.export(to: output, as: .mov)
-    } else {
-      trim.outputURL = output
-      trim.outputFileType = .mov
-      await trim.export()
-      guard trim.status == .completed else { return false }
-    }
-    let shortened = try await duration(AVURLAsset(url: output))
-    guard shortened.isNumeric, shortened > .zero, shortened <= limit else { return false }
-    _ = try FileManager.default.replaceItemAt(url, withItemAt: output)
-    return true
+    writer.finishWriting { [self] in completion(self.writer?.status == .completed) }
   }
 }
 
@@ -355,7 +320,7 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
         try self.configureIfNeeded()
         var recorder: LiveClipRecorder?
         if options.record, let store = self.clipStore {
-          recorder = LiveClipRecorder(clip: try store.makeClip(fileExtension: "mov"))
+          recorder = try LiveClipRecorder(store: store)
         }
         let session = ActiveSession(id: UUID().uuidString.lowercased(), options: options, recorder: recorder)
         self.lock.lock()
@@ -484,7 +449,7 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
   }
 
   private func finishRecording(_ session: ActiveSession, completion: @escaping ([String: Any]?) -> Void) {
-    guard let recorder = session.recorder, let store = clipStore else {
+    guard let recorder = session.recorder else {
       completion(nil)
       return
     }
@@ -494,7 +459,10 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
         completion(nil)
         return
       }
-      store.register(recorder.recordedClip(tap: session.tap.recorded))
+      guard recorder.store.register(recorder.recordedClip(tap: session.tap.recorded)) else {
+        completion(nil)
+        return
+      }
       completion(["clipId": recorder.clip.id, "uri": recorder.clip.video.absoluteString, "truncated": recorder.truncated])
     }
   }

@@ -115,7 +115,7 @@ enum TapReplay {
     try await boundary(engine, last: 10_799, finalTicks: 2)
     try await boundary(engine, last: 10_799, finalTicks: nil)
     try await roundingCases(engine)
-    try await repairOverrun(engine)
+    try await recordingLifetime(engine)
     print("Eight imports and live replay passed")
   }
 
@@ -146,8 +146,7 @@ enum TapReplay {
   }
 
   static func replay(_ engine: ClipAnalysisEngine, skipped: Int, tapped: Int) async throws {
-    var clip = try engine.store.makeClip(fileExtension: "mov")
-    let recorder = LiveClipRecorder(clip: clip)
+    let recorder = try LiveClipRecorder(store: engine.store)
     let anchor = PlateAnchor(x: 0.70001, y: 0.25, diameterMm: 450)
     var tap = LivePlateTap()
     // Nonzero camera clock. Test the first frame and a tap between scheduled 30 Hz samples.
@@ -168,7 +167,7 @@ enum TapReplay {
     precondition(recorder.truncated && dropped == nil)
     let written = await withCheckedContinuation { reply in recorder.finish { reply.resume(returning: $0) } }
     precondition(written && tap.recorded?.frameTimeSec == expectedTime)
-    clip = recorder.recordedClip(tap: tap.recorded)
+    var clip = recorder.recordedClip(tap: tap.recorded)
     engine.store.register(clip)
     // Same rounded coordinates and absent timestamp as the existing JS replay request.
     let options = try ClipAnalysisOptions(["exerciseKind": "squat", "plateAnchor": ["x": 0.7, "y": 0.25]])
@@ -210,8 +209,7 @@ enum TapReplay {
   }
 
   static func boundary(_ engine: ClipAnalysisEngine, last: Int64, finalTicks: Int64? = 1) async throws {
-    var clip = try engine.store.makeClip(fileExtension: "mov")
-    let recorder = LiveClipRecorder(clip: clip)
+    let recorder = try LiveClipRecorder(store: engine.store)
     var tap = LivePlateTap()
     tap.set(PlateAnchor(x: 0.7, y: 0.25, diameterMm: nil))
     // Sparse recording with an early tap and a final sample ending one tick before, at or after 180 s.
@@ -226,10 +224,10 @@ enum TapReplay {
     let end = last + (finalTicks ?? 1)
     let crossesLimit = end > 10_800
     precondition(written && recorder.truncated == crossesLimit)
+    let clip = recorder.recordedClip(tap: tap.recorded)
     let track = try await AVURLAsset(url: clip.video).loadTracks(withMediaType: .video)[0]
     let range = try await track.load(.timeRange)
     precondition(range.duration == CMTime(value: crossesLimit ? last : end, timescale: 60))
-    clip = recorder.recordedClip(tap: tap.recorded)
     engine.store.register(clip)
     let options = try ClipAnalysisOptions(["exerciseKind": "squat", "plateAnchor": ["x": 0.7, "y": 0.25]])
     let result = try await engine.analyze(clipId: clip.id, options: options)
@@ -240,7 +238,7 @@ enum TapReplay {
     // The last PTS and duration can each round up by half a movie tick (50/60000 s).
     let limit: Int64 = 10_800_000
     func run(origin: Int64, duration: Int64, shift: Int64 = 0, extra: Bool = false) async throws {
-      let recorder = LiveClipRecorder(clip: try engine.store.makeClip(fileExtension: "mov"))
+      let recorder = try LiveClipRecorder(store: engine.store)
       let last = limit - duration + shift
       let times: [Int64] = [0, 1000, 2000, limit - 5000, limit - 3000, last] + (extra ? [limit] : [])
       let lengths: [Int64] = [1000, 1000, 1000, 2000, 3000 - duration + shift, duration, 1000]
@@ -277,21 +275,39 @@ enum TapReplay {
     }
   }
 
-  static func repairOverrun(_ engine: ClipAnalysisEngine) async throws {
-    // Bypass the recorder's end bound to force the post-write repair path.
-    var clip = try engine.store.makeClip(fileExtension: "mov")
-    try await write(clip.video, transform: .identity, frames: [0, 1, 2, 5399, 5400])
-    let original = try await AVURLAsset(url: clip.video).loadTracks(withMediaType: .video)[0]
-    let length = try await original.load(.timeRange).duration.seconds
-    precondition(length > 180)
-    let repaired = try await LiveClipRecorder.checkDuration(of: clip.video)
-    precondition(repaired)
-    clip.origin = .recording(PlateAnchor(x: 0.25, y: 0.3, diameterMm: nil, frameTimeSec: 1.0 / 30))
-    clip.writtenTimes = 0...179.99
-    engine.store.register(clip)
-    let options = try ClipAnalysisOptions(["exerciseKind": "squat", "plateAnchor": ["x": 0.25, "y": 0.3]])
-    let result = try await engine.analyze(clipId: clip.id, options: options)
-    check(result, at: 1.0 / 30, point: CGPoint(x: 80, y: 72))
-    precondition((result["durationSec"] as! Double) > 179.9)
+  static func recordingLifetime(_ engine: ClipAnalysisEngine) async throws {
+    let files = FileManager.default
+    let recorder = try LiveClipRecorder(store: engine.store)
+    for index in 0..<6 {
+      precondition(recorder.append(sample(Int64(index))) != nil)
+      try await Task.sleep(nanoseconds: 17_000_000)
+    }
+    // The writer has its file open. Denying a new read must not turn a completed write into a failure.
+    let clip = recorder.recordedClip(tap: nil)
+    try files.setAttributes([.posixPermissions: 0o000], ofItemAtPath: clip.video.path)
+    let written = await withCheckedContinuation { reply in recorder.finish { reply.resume(returning: $0) } }
+    try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: clip.video.path)
+    precondition(written && engine.store.register(clip))
+    let options = try ClipAnalysisOptions(["exerciseKind": "squat"])
+    _ = try await engine.analyze(clipId: clip.id, options: options)
+
+    // A long movie is refused by the reader and stays owned until disposal.
+    let long = try engine.store.makeClip(fileExtension: "mov")
+    try await write(long.video, transform: .identity, frames: [0, 1, 2, 5399, 5400])
+    engine.store.register(long)
+    do {
+      _ = try await engine.analyze(clipId: long.id, options: options)
+      preconditionFailure("Expected the reader to reject a recording over three minutes")
+    } catch let error as MovementVisionFailure {
+      precondition(error.code == "clip_too_long")
+    }
+    precondition(files.fileExists(atPath: long.video.path))
+
+    let late = try LiveClipRecorder(store: engine.store)
+    try await write(late.clip.video, transform: .identity)
+    engine.disposeAll()
+    precondition(!files.fileExists(atPath: long.directory.path))
+    precondition(!late.store.register(late.recordedClip(tap: nil)))
+    precondition((try? late.store.clip(late.clip.id)) == nil && !files.fileExists(atPath: late.clip.directory.path))
   }
 }

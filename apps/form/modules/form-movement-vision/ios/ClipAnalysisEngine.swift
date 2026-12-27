@@ -47,6 +47,7 @@ final class MovementClipStore: @unchecked Sendable {
   let root: URL
   private let lock = NSLock()
   private var clips: [String: Clip] = [:]
+  private var closed = false
 
   init(root: URL = FileManager.default.temporaryDirectory.appendingPathComponent("FormMovementVision", isDirectory: true)) {
     self.root = root
@@ -64,9 +65,18 @@ final class MovementClipStore: @unchecked Sendable {
     return Clip(id: id, directory: directory, video: directory.appendingPathComponent("clip.\(ext)"))
   }
 
-  func register(_ clip: Clip) {
-    lock.lock(); defer { lock.unlock() }
+  /// Module teardown can race a writer or file provider finishing on a background queue.
+  @discardableResult
+  func register(_ clip: Clip) -> Bool {
+    lock.lock()
+    guard !closed else {
+      lock.unlock()
+      try? FileManager.default.removeItem(at: clip.directory)
+      return false
+    }
     clips[clip.id] = clip
+    lock.unlock()
+    return true
   }
 
   func clip(_ id: String) throws -> Clip {
@@ -87,6 +97,7 @@ final class MovementClipStore: @unchecked Sendable {
 
   func disposeAll() {
     lock.lock()
+    closed = true
     let all = Array(clips.values)
     clips.removeAll()
     lock.unlock()
@@ -196,7 +207,10 @@ extension MovementClipStore {
       do {
         clip = try store.makeClip(fileExtension: url.pathExtension)
         try FileManager.default.copyItem(at: url, to: clip.video)
-        store.register(clip)
+        guard store.register(clip) else {
+          completion(.success(["status": "cancelled"]))
+          return
+        }
       } catch {
         completion(.failure(MovementVisionFailure("copy_failed", "The video could not be copied for analysis.")))
         return
