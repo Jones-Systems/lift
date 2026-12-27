@@ -18,7 +18,7 @@ function rail(points, body) {
   }
 }
 
-function path(body, fitted, {end=1, rise, hold=false}={}) {
+export function path(body, fitted, {end=1, rise, hold=false}={}) {
   if (fitted.failed) throw Error(fitted.failed);
   const e = fitted.exercise, still = E.createStills(body,e,true);
   return Array.from({length:steps+1},(_,i) => {
@@ -69,7 +69,7 @@ function pacing(u, exercise) {
   return {dip,hard,failed,mixed,grind,reps,pause:u()<.25};
 }
 
-function* play(u, sequence, fps, {dip,hard,failed,mixed,grind,reps,pause}) {
+export function* play(u, sequence, fps, {dip,hard,failed,mixed,grind,reps,pause}) {
   const startsLow = sequence[0].load[1] < sequence.at(-1).load[1];
   const poses = startsLow ? sequence : [...sequence].reverse();
   const min = poses[0].load[1], travel = poses.at(-1).load[1]-min;
