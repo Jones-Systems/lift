@@ -13,21 +13,20 @@ export function detachedResult<T>(value: T): T {
 
 function copyGraph<T>(input: T, freeze: boolean) {
   const copies = new Map<object, object>();
-  let valid = true;
+  const damaged = new Set<object>();
 
-  function copy(value: unknown): unknown {
-    if (value === null || typeof value !== 'object') {
-      if (typeof value === 'function') { valid = false; return undefined; }
-      return value;
-    }
+  function copy(value: unknown, owner?: object): unknown {
+    if (typeof value === 'function') { damaged.add(owner ?? value); return undefined; }
+    if (value === null || typeof value !== 'object') return value;
     if (copies.has(value)) return copies.get(value);
-    let array = false;
+    let target: object = {};
     try {
-      array = Array.isArray(value);
+      if (Array.isArray(value)) target = [];
       const proto = Object.getPrototypeOf(value);
-      if (array ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) valid = false;
-    } catch { valid = false; }
-    const target = array ? [] : {};
+      if (Array.isArray(target) ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) {
+        damaged.add(target);
+      }
+    } catch { damaged.add(target); }
     copies.set(value, target);
     return target;
   }
@@ -35,23 +34,42 @@ function copyGraph<T>(input: T, freeze: boolean) {
   const data = copy(input) as T;
   // Map iteration includes the children appended while copying the parent.
   for (const [source, target] of copies) {
-    let keys: PropertyKey[];
-    try { keys = Reflect.ownKeys(source); } catch { valid = false; continue; }
-    let length = 0, indices = 0;
-    for (const key of keys) {
-      let field: PropertyDescriptor | undefined;
-      try { field = Object.getOwnPropertyDescriptor(source, key); } catch { valid = false; continue; }
-      if (!field || !('value' in field)) { valid = false; continue; }
-      if (Array.isArray(target)) {
-        if (key === 'length') { length = field.value; continue; }
-        if (typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key) && Number(key) < 0xffffffff) indices++;
-        else valid = false;
-      }
-      if (!field.enumerable || typeof key === 'symbol') valid = false;
-      Object.defineProperty(target, key, { value: copy(field.value), enumerable: true, configurable: !freeze, writable: !freeze });
+    // A missing last index must remain a hole, even when no keys can be read.
+    if (Array.isArray(target)) {
+      try { target.length = Object.getOwnPropertyDescriptor(source, 'length')!.value; }
+      catch { damaged.add(target); }
     }
-    if (length !== indices) valid = false;
+    let keys: PropertyKey[] = [];
+    try { keys = Reflect.ownKeys(source); } catch { damaged.add(target); }
+    let indices = 0;
+    for (const key of keys) {
+      if (Array.isArray(target) && key === 'length') continue;
+      let field: PropertyDescriptor | undefined;
+      try { field = Object.getOwnPropertyDescriptor(source, key); } catch { damaged.add(target); continue; }
+      if (!field || !('value' in field)) { damaged.add(target); continue; }
+      if (Array.isArray(target)) {
+        if (typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key) && Number(key) < target.length) indices++;
+        else damaged.add(target);
+      }
+      if (!field.enumerable || typeof key === 'symbol') damaged.add(target);
+      Object.defineProperty(target, key, { value: copy(field.value, target), enumerable: true, configurable: !freeze, writable: !freeze });
+    }
+    if (Array.isArray(target) && target.length !== indices) damaged.add(target);
     if (freeze) Object.freeze(target);
   }
-  return { data, valid };
+
+  // Walk copied edges backwards only on loss. Set iteration visits each newly
+  // marked owner once, including all aliases and cycles, without marking siblings.
+  if (damaged.size) {
+    const parents = new Map<object, object[]>();
+    for (const parent of copies.values()) for (const key of Reflect.ownKeys(parent)) {
+      const child = Reflect.get(parent, key);
+      if (!child || typeof child !== 'object') continue;
+      const owners = parents.get(child);
+      if (owners) owners.push(parent);
+      else parents.set(child, [parent]);
+    }
+    for (const child of damaged) for (const parent of parents.get(child) ?? []) damaged.add(parent);
+  }
+  return { data, valid: damaged.size === 0, damaged };
 }
