@@ -54,7 +54,6 @@ class Anny:
         self.plain = (self.base[:self.count]-[0,self.base[:self.count,1].min(),0])*172.6/np.ptp(self.base[:self.count,1])
         self.bone = np.array(['trunk','uparm','lowarm','upleg','lowleg','foot'])[self.weights.argmax(1)%6]
         self.bone[self.plain[:,1] > 149] = 'head'
-        self.model = self
 
     def shape(self, row, age, bmi):
         def delta(name):
@@ -142,13 +141,13 @@ def match_hands(p, joints, row):
     return p
 
 
+class Outfit(scans.Wardrobe):
+    def dress(self, skin, normal, wear):
+        wear.update(top='tshirt', bottom='leggings')
+        return super().dress(skin, normal, wear)
+
+
 def draw(work, data, start, stop):
-    original = scans.outfit
-    def clothes(sex, rng):
-        wear = original(sex, rng)
-        wear.update(top='tshirt',bottom='leggings')
-        return wear
-    scans.outfit = clothes
     m, a = Factory(data), Anny(work/'anny.whl')
     rows = scans.choose(survey(data),'dev')
     for i in range(start,stop):
@@ -170,17 +169,21 @@ def draw(work, data, start, stop):
                     for label,model in [('mhr',m),('anny',a)]:
                         folder = Path(tmp)/label
                         folder.mkdir(exist_ok=True)
-                        model.model.faces.astype('<u4').tofile(folder/'faces.bin')
+                        mesh = m.model if model is m else a
+                        mesh.faces.astype('<u4').tofile(folder/'faces.bin')
                         def pose(person,*args,**kwargs):
                             if model is m: reference["pose"] = m.pose(person,*args,**kwargs)
                             skin,joints = reference["pose"]
                             p = skin if model is m else a.fit(joints,row['stature'])
-                            return resize(match_hands(p.copy(),joints,row),model.model.faces,joints,row,bmi),joints
-                        proxy = SimpleNamespace(model=model.model,pose=pose)
-                        photos,visit = scans.scan(proxy,scans.Wardrobe(model),person,f'{label}r{stand}',
+                            return resize(match_hands(p.copy(),joints,row),mesh.faces,joints,row,bmi),joints
+                        proxy = SimpleNamespace(model=mesh,pose=pose)
+                        photos,visit = scans.scan(proxy,Outfit(model),person,f'{label}r{stand}',
                             dict(views=['front'],shots=1),np.random.default_rng([7213,i]),np.random.default_rng([7213,i,1,stand]),folder)
                         jobs.append(photos[0][0])
                         visits.append(dict(visit,age=age,gap=gap))
+                    assert jobs[-1]['camera'] == jobs[-2]['camera'] and jobs[-1]['room'] == jobs[-2]['room']
+                    assert jobs[-1]['light'] == jobs[-2]['light'] and visits[-1]['wear'] == visits[-2]['wear']
+                    assert visits[-1]['photos'][0]['truth'] == visits[-2]['photos'][0]['truth']
                 def write(path,rows): path.write_text(''.join(json.dumps(r)+'\n' for r in rows))
                 write(Path(tmp)/'jobs',jobs)
                 write(dest/'scans.jsonl',visits)
