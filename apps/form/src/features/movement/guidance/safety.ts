@@ -28,10 +28,21 @@ export function guidanceStop(
   safety: GuidanceContext['safety'], input?: GuidanceSafetyInput,
 ): GuidanceWithheld | null {
   if (!input) return withStop();
-  const reports = new Set<Warning>(input.baseline?.warnings);
-  for (const turn of input.checkIn?.turns ?? []) {
+  // Scan all available warnings before rejecting a broken neighboring answer.
+  const { baseline, checkIn } = input;
+  const reports = new Set<Warning>();
+  const validBaseline = baseline === undefined || (baseline?.version === 1 && Array.isArray(baseline.warnings) &&
+    !!baseline.steps && typeof baseline.steps === 'object' && !Array.isArray(baseline.steps));
+  if (Array.isArray(baseline?.warnings)) for (const warning of baseline.warnings) reports.add(warning);
+  let complete = Array.isArray(checkIn?.turns);
+  for (const turn of Array.isArray(checkIn?.turns) ? checkIn.turns : []) {
+    if (!Array.isArray(turn?.facts) || !turn.facts.length) {
+      complete = false;
+      continue;
+    }
     for (const fact of turn.facts) {
-      if (fact.kind === 'symptoms' && isWarning(fact.value)) reports.add(fact.value);
+      if (!fact?.kind) complete = false;
+      else if (fact.kind === 'symptoms' && isWarning(fact.value)) reports.add(fact.value);
     }
   }
   const routed = stopGuidance(reports, input.hold?.status === 'interrupt' ? input.hold : null);
@@ -39,12 +50,13 @@ export function guidanceStop(
   if (input.help === 'get_help_now') return withStop(input.help);
   if (routed) return withStop(routed);
   if (input.attempt !== 'complete' && input.attempt !== 'unknown') return withStop(input.attempt);
-  if (input.baseline && mustStop(input.baseline)) return withStop('stopped');
+  if (validBaseline && baseline && mustStop(baseline)) return withStop('stopped');
   const step = input.baselineStep;
   if (step && (endsCheck(step) || !mayRepeat(step))) return withStop('stopped');
   if (step?.interrupted === true || step?.stop === 'interrupted') return withStop('interrupted');
   if (input.hold) return withStop(input.hold);
 
+  if (!complete || !validBaseline) return withStop();
   const finished = input.attempt === 'complete' && input.help === 'clear' && (!step || step.pain === 'none');
-  return safety === 'eligible_for_review' && finished && input.checkIn && safeCheckIn(input.checkIn) ? null : withStop();
+  return safety === 'eligible_for_review' && finished && checkIn && safeCheckIn(checkIn) ? null : withStop();
 }
