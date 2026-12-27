@@ -21,7 +21,7 @@ import {
   MIN_TRACKED_FRAME_SHARE, NOSE_TO_ANKLE_SHARE_OF_HEIGHT, PHASE_MOTION_SPEED_SHARE, PRESS_DEPTH_MAX_SHARE_OF_ARM,
   PROPORTION_FEMUR_TO_TIBIA_RANGE, PROPORTION_TORSO_TO_LEG_RANGE, REFERENCE_FEMUR_TO_TIBIA, REFERENCE_TORSO_TO_LEG,
   REP_DOWN_SHARE, REP_FRAME_COVERAGE_GATE, REP_MIN_TRAVEL_SHARE_OF_TORSO, REP_PLATEAU_SHARE, REP_SMOOTHING_FRAMES, REP_START_END_SHARE,
-  REP_START_WINDOW_S, REP_UP_SHARE, SIDE_MAX_SHOULDER_TO_TORSO, TEMPO_CONSISTENCY_MAX_CV, TEMPO_CONSISTENCY_MIN_REPS,
+  REP_START_WINDOW_S, REP_TURN_TOLERANCE_S, REP_UP_SHARE, SIDE_MAX_SHOULDER_TO_TORSO, TEMPO_CONSISTENCY_MAX_CV, TEMPO_CONSISTENCY_MIN_REPS,
   TEMPO_ISSUE_SHARE_OF_MIN, TEMPO_TARGETS, TORSO_LEAN_ISSUE_EXTRA_DEG, TORSO_LEAN_TOLERANCE_DEG, VELOCITY_LOSS_ISSUE_PCT,
   VELOCITY_LOSS_WARN_PCT,
 } from './thresholds';
@@ -29,7 +29,7 @@ import type {
   BarSource, BarTrackPoint, BodyProportionsInput, CameraView, CaptureProtocol, CheckId, CheckStatus, ExerciseKind, Joint, Landmark,
   LiftSetAnalysis, PlateCalibration, PoseFrame, PreSetBodyPart, PreSetDecision, PreSetFrame, PreSetIssue, PreSetMeasurement,
   PreSetSetup, PreSetSetupOptions, PreSetUncertainty,
-  ProportionSource, Rep, RepAnalysis, RepCheck, RepMeasures, RepStart,
+  ProportionSource, Rep, RepAnalysis, RepCheck, RepCountAssessment, RepMeasures, RepStart,
   SetCheck, SetupIssue, SmoothedBarPoint, TempoTarget, WithheldReason,
 } from './types';
 
@@ -524,6 +524,66 @@ export function findReps(
   return segmentLift(frames, exercise, chain, options.bar).reps;
 }
 
+type CountFailure = Extract<RepCountAssessment, { count: null }>['reason'];
+
+function uncertainCount(reason: CountFailure): RepCountAssessment {
+  const cut = reason === 'start_cut' || reason === 'end_cut' || reason === 'hidden_interval';
+  return { count: null, source: null, wholeSetSeen: cut ? 'no' : 'not_sure', reason, confidence: 'low', turnaroundsSec: [] };
+}
+
+// Check sightings before smoothing or filling holes. An interpolated position
+// cannot show whether a whole cycle happened while the camera lost the load.
+function coverageLoss(times: readonly number[], frames: readonly PoseFrame[]): CountFailure | null {
+  if (!times.length || !frames.length) return 'hidden_interval';
+  if (times[0]! - frames[0]!.t > BAR_REP_MAX_GAP_S) return 'start_cut';
+  if (frames[frames.length - 1]!.t - times[times.length - 1]! > BAR_REP_MAX_GAP_S) return 'end_cut';
+  return times.some((t, i) => i > 0 && t - times[i - 1]! > BAR_REP_MAX_GAP_S + 1e-6) ? 'hidden_interval' : null;
+}
+
+function cycleFailure(signal: Signal | null, reps: Rep[], start: RepStart, minTravel: number): CountFailure | null {
+  if (!signal || !signal.y.length) return 'no_reps';
+  const { y } = signal;
+  const top = Math.min(...y); const bottom = Math.max(...y);
+  const travel = bottom - top;
+  if (!(travel >= minTravel)) return 'no_reps';
+  const away = (v: number) => start === 'top' ? v - top : bottom - v;
+  if (away(y[0]!) > REP_UP_SHARE * travel) return 'start_cut';
+  if (away(y[y.length - 1]!) > REP_UP_SHARE * travel) return 'end_cut';
+  return reps.length ? null : 'no_reps';
+}
+
+/** Decide a whole-set count independently of the provisional cycles used for
+ * replay. Choose one entire timeline. Never patch a gap with a different joint. */
+export function assessRepCount(
+  frames: readonly PoseFrame[], exercise: ExerciseKind, options: { bar?: readonly SmoothedBarPoint[] | null } = {},
+): RepCountAssessment {
+  const spec = SPECS[exercise];
+  const chain = chainOf(nearSideOfClip(frames, exercise));
+  const joint = chain[spec.signal];
+  const minTravel = REP_MIN_TRAVEL_SHARE_OF_TORSO * torsoLength(frames, chain);
+  const track = options.bar;
+  const bar = track?.length ? barSignal(track) : null;
+  const body = landmarkSignal(frames, joint);
+  const bodyGap = coverageLoss(frames.filter(f => seen(f, joint)).map(f => f.t), frames);
+  const barGap = coverageLoss(track?.filter(p => p.status === 'measured').map(p => p.t) ?? [], frames);
+  const from = (signal: Signal | null) => signal ? segmentReps(signal, spec.start, minTravel) : [];
+  const barReps = from(bar); const bodyReps = from(body);
+  const barFailure = barGap ?? cycleFailure(bar, barReps, spec.start, minTravel);
+  const bodyFailure = bodyGap ?? cycleFailure(body, bodyReps, spec.start, minTravel);
+
+  if (!barFailure && !bodyFailure && barReps.length !== bodyReps.length) return uncertainCount('disagreement');
+  if (!barFailure) {
+    const agree = !bodyFailure && barReps.every((r, i) => Math.abs(r.turnT - bodyReps[i]!.turnT) <= REP_TURN_TOLERANCE_S);
+    return { count: barReps.length, source: 'bar', wholeSetSeen: 'yes', reason: agree ? 'agreement' : 'bar_only',
+      confidence: agree ? 'high' : 'medium', turnaroundsSec: barReps.map(r => r.turnT) };
+  }
+  if (!bodyFailure && (!bar || barGap || barFailure === 'no_reps')) {
+    return { count: bodyReps.length, source: 'body', wholeSetSeen: 'yes', confidence: 'medium',
+      reason: !track?.length ? 'body_only' : barGap || !bar ? 'bar_lost' : 'bar_still', turnaroundsSec: bodyReps.map(r => r.turnT) };
+  }
+  return uncertainCount(track?.length ? barFailure : bodyFailure ?? 'no_reps');
+}
+
 // Body proportions ---------------------------------------------------------------------------
 
 export type ResolvedProportions = { source: ProportionSource; torsoToLeg: number; femurToTibia: number };
@@ -870,6 +930,7 @@ export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
   const facing = frames.length ? facingOf(frames, exercise, chain) : 1;
   const base = {
     schema: 'lift.pose-analysis/v2' as const, exercise, protocol, side, facing, setup,
+    countAssessment: uncertainCount('setup'),
     coverage: coverage(frames, sideJoints(exercise, chain)),
     calibration: { calibrated: metres !== null, metresPerFrameHeight: metres },
     proportions: { ...props },
@@ -885,6 +946,7 @@ export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
   const rawBar = tracked ?? (barSource ? barTrackFromPose(frames, exercise) : []);
   const track = rawBar.length ? smoothBarTrack(rawBar, { aspectRatio }) : [];
   const trackCoverage = barCoverage(track);
+  base.countAssessment = assessRepCount(frames, exercise, { bar: tracked ? track : null });
   const { reps, tracked: countedFromBar } = segmentLift(frames, exercise, chain, tracked ? track : null);
   const barUsable = barSource === 'tracker' ? countedFromBar : track.length > 0 && trackCoverage >= BAR_COVERAGE_GATE;
 

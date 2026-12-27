@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
 import {
-  FIXTURE_CLIPS, LIFT_CHECKS, analyzeLiftSet, checkClipSetup, checkFilming, createLiveLiftSession, findReps, segmentReps, type ExerciseKind,
+  FIXTURE_CLIPS, LIFT_CHECKS, analyzeLiftSet, assessRepCount, smoothBarTrack, checkClipSetup, checkFilming, createLiveLiftSession, findReps, segmentReps, type ExerciseKind,
   preSetIssueText, type Film, type FixtureClipId, type Joint, type Landmark, type LiftSetAnalysis, type PoseFrame, type PreSetFrame, type PreviewPoseEvent, type ReviewLift,
 } from '../../../src/pose';
 import {
@@ -470,6 +470,38 @@ describe('rep counting', () => {
     const hinge = generateClip(MOVEMENTS.hinge, { fps: 30, reps: 3 });
     const bar = hinge.bar!.map(p => ({ ...p, y: hinge.bar![0]!.y }));
     expect(analyse('deadlift', hinge, { bar }).reps).toEqual([]);
+  });
+
+  test('the whole-set count chooses one timeline and withholds a disagreement', () => {
+    const clip = generateClip(MOVEMENTS.deadlift, { reps: 3, fps: 30 });
+    const { frames, truth } = clip;
+    const bar = clip.bar!;
+    const decide = (points: typeof bar, poses = frames) => assessRepCount(poses, 'deadlift', {
+      bar: smoothBarTrack(points, { aspectRatio: truth.aspectRatio }),
+    });
+    expect(decide(bar)).toMatchObject({ count: 3, confidence: 'high', reason: 'agreement', wholeSetSeen: 'yes' });
+    const still = bar.map(p => ({ ...p, y: bar[0]!.y }));
+    const body = assessRepCount(frames, 'deadlift');
+    expect(decide(still)).toEqual({ ...body, reason: 'bar_still' });
+    expect(decide(bar.slice(0, 12))).toEqual({ ...body, reason: 'bar_lost' });
+    const mid = truth.reps[1]!;
+    const hide = (p: { t: number }) => p.t < mid.startT || p.t > mid.endT;
+    expect(decide(bar.filter(hide))).toEqual({ ...body, reason: 'bar_lost' });
+    expect(decide(bar.filter(hide), frames.filter(hide))).toEqual({
+      count: null, source: null, turnaroundsSec: [], wholeSetSeen: 'no', confidence: 'low', reason: 'hidden_interval',
+    });
+    const two = bar.map(p => hide(p) ? p : { ...p, y: bar[0]!.y });
+    expect(decide(two)).toMatchObject({ count: null, reason: 'disagreement', confidence: 'low', wholeSetSeen: 'not_sure' });
+    expect(analyse('deadlift', clip, { bar: two }).countAssessment).toEqual(decide(two));
+  });
+
+  test('a cut edge makes the count uncertain even with complete cycles elsewhere', () => {
+    const clip = generateClip(MOVEMENTS.squat, { reps: 3, fps: 30 });
+    const { frames, truth } = clip;
+    expect(assessRepCount(frames.filter(f => f.t >= truth.reps[0]!.turnT), 'squat'))
+      .toMatchObject({ count: null, reason: 'start_cut', wholeSetSeen: 'no' });
+    expect(assessRepCount(frames.filter(f => f.t <= truth.reps[2]!.turnT), 'squat'))
+      .toMatchObject({ count: null, reason: 'end_cut', wholeSetSeen: 'no' });
   });
 
   test('standing still gives no reps and withholds every check', () => {

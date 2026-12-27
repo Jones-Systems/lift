@@ -328,7 +328,26 @@ export type SetCheck =
 
 export type ProportionSource = 'body_scan' | 'reference';
 
+/** The count decision covers the entire set. A withheld count has no turns,
+ * even when some individual cycles are available for replay. */
+export type RepCountAssessment = {
+  count: number;
+  source: 'body' | 'bar';
+  confidence: 'high' | 'medium';
+  wholeSetSeen: 'yes';
+  reason: 'agreement' | 'body_only' | 'bar_only' | 'bar_lost' | 'bar_still';
+  turnaroundsSec: readonly number[];
+} | {
+  count: null;
+  source: null;
+  confidence: 'low';
+  wholeSetSeen: 'no' | 'not_sure';
+  reason: 'hidden_interval' | 'start_cut' | 'end_cut' | 'first_partial' | 'disagreement' | 'no_reps' | 'setup' | 'source_changed';
+  turnaroundsSec: readonly [];
+};
+
 export type LiftSetAnalysis = {
+  countAssessment: RepCountAssessment;
   schema: 'lift.pose-analysis/v2';
   exercise: ExerciseKind;
   protocol: CaptureProtocol;

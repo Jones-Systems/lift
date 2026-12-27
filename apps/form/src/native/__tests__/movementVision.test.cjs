@@ -212,6 +212,20 @@ test('clip analysis validates before crossing the bridge, filters progress and s
   assert.equal(result.summary.reps[0].barDriftMaxNorm, 0.02);
 });
 
+test('whole-set decisions are independent of provisional counts and reject contradictory payloads', () => {
+  const decision = { count: 2, source: 'body', confidence: 'medium', reason: 'bar_lost', wholeSetSeen: 'yes', turnaroundsSec: [1, 3] };
+  const read = countAssessment => bridge.parseClipResult({
+    clipId: CLIP, summary: { ...summary(uncalibrated), countAssessment }, calibration: uncalibrated, barPath: [],
+  }, CLIP).summary;
+  assert.deepEqual(read(decision).countAssessment, decision);
+  const withheld = { count: null, source: null, confidence: 'low', reason: 'disagreement', wholeSetSeen: 'not_sure', turnaroundsSec: [] };
+  assert.deepEqual(read(withheld).countAssessment, withheld);
+  for (const invalid of [{ ...decision, count: 1 }, { ...decision, confidence: 'low' }, { ...decision, confidence: 'high' },
+    { ...decision, turnaroundsSec: [2, 2] }, { ...withheld, count: 1 }, { ...withheld, wholeSetSeen: 'yes' }]) {
+    assert.throws(() => read(invalid), { code: 'protocol_violation' });
+  }
+});
+
 test('calibrated results keep metric values and malformed results are protocol violations', async () => {
   const good = fakeNative({ analyzeClip: async clipId => ({ ...(await fakeNative().native.analyzeClip(clipId, {})),
     calibration: calibrated, summary: summary(calibrated) }) });

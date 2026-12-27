@@ -207,6 +207,47 @@ for fps in [15, 30] {
     check(engine.reps.count == turns.count, "counted an incomplete return")
   }
 }
+// Keep the provisional event stream separate from the whole-set answer.
+func countDecision(_ mode: String) -> [String: Any] {
+  let engine = LiveKinematicsEngine(kind: .deadlift, proportions: nil)
+  var events = 0
+  for i in 0..<396 {
+    let cycle = i / 132, phase = i % 132
+    if mode == "start" && i < 60 || mode == "end" && i > 330 { continue }
+    if mode == "retap" && i == 132 { engine.resetLoadSignal() }
+    let progress = min(max(min(phase - 24, 114 - phase), 0), 36)
+    let height = mode == "partial" && cycle == 0 ? 0.6 : 1.0
+    let y = 0.8 - height * 0.2 * (1 - cos(.pi * Double(progress) / 36))
+    let t = Double(i) / 30
+    let lost = mode == "terminal" && cycle == 2 || (mode == "both" || mode == "plate") && cycle == 1
+    func joint(_ y: Double) -> MovementJoint { MovementJoint(x: 0.5, y: y, confidence: 1) }
+    let pose = lost && mode == "both" ? MovementPoseFrame.empty(t) : MovementPoseFrame(timestampSec: t, joints: [
+      "leftShoulder": joint(0.2), "leftHip": joint(0.4), "leftKnee": joint(0.6), "leftWrist": joint(y)
+    ], confidence: 1)
+    let still = mode == "still" || mode == "disagree" && cycle == 1
+    let point = BarTrackPoint(timestampSec: t, x: 0.5, y: still ? 0.8 : y, confidence: 1, source: .tracked)
+    engine.evaluate(pose, bar: lost ? .occluded(t) : point, uprightSize: CGSize(width: 320, height: 480)) { _ in events += 1 }
+  }
+  let summary = engine.finalSummary()
+  check(events == engine.reps.count, "body fallback duplicated live events")
+  return summary["countAssessment"] as! [String: Any]
+}
+
+let agreement = countDecision("clear")
+check(agreement["confidence"] as? String == "high" && agreement["count"] as? Int == 3, "whole-set agreement")
+for mode in ["plate", "terminal", "still"] {
+  let result = countDecision(mode)
+  check(result["source"] as? String == "body" && result["confidence"] as? String == "medium"
+    && result["wholeSetSeen"] as? String == "yes" && result["count"] as? Int == 3
+    && (result["turnaroundsSec"] as? [Double]) == (agreement["turnaroundsSec"] as? [Double]), "body fallback: \(mode)")
+}
+for (mode, reason, visibility) in [("both", "hidden_interval", "no"), ("disagree", "disagreement", "not_sure"),
+  ("partial", "first_partial", "not_sure"), ("start", "start_cut", "no"), ("end", "end_cut", "no"),
+  ("retap", "source_changed", "not_sure")] {
+  let result = countDecision(mode)
+  check(result["count"] is NSNull && result["confidence"] as? String == "low"
+    && result["wholeSetSeen"] as? String == visibility && result["reason"] as? String == reason, "uncertain count: \(mode)")
+}
 
 if !failures.isEmpty {
   print(Set(failures).sorted().joined(separator: "\n"))
