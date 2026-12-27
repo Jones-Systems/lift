@@ -11,7 +11,7 @@ import type { MovementCaptureFlowProps } from '../../../src/features/movement/Mo
 import type { MovementPorts } from '../../../src/features/movement/ports';
 import type { MovementReview } from '../../../src/features/movement/review';
 import { EMPTY_INJURY } from '../../../src/features/onboarding/model';
-import { calibrationFor, emptySummary, fakeCamera, fakeNative, liveRep, ports, REPLAY_CLIP } from '../movement/harness';
+import { calibrationFor, deferred, emptySummary, fakeCamera, fakeNative, liveRep, ports, REPLAY_CLIP } from '../movement/harness';
 
 let mockCamera: MovementCaptureFlowProps | null = null;
 let mockUseRealCamera = false;
@@ -315,6 +315,89 @@ test.each(['late finish', 'rejection', 'no reply'] as const)('closing after Stop
   expect(writes).toEqual([]);
   expect(fake.named('startLiveSession')).toHaveLength(1);
   expect(fake.named('stopLiveSession')).toHaveLength(1);
+});
+
+test.each(['before the first grant', 'after Stop'] as const)(
+  'a second tap cannot skip the symptom questions if its grant would arrive %s', async order => {
+    mockUseRealCamera = true;
+    const fake = fakeNative({ live: true });
+    const first = deferred<string>();
+    const second = deferred<string>();
+    const request = jest.spyOn(fake.native, 'requestCameraPermission')
+      .mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    await mount({ saved: notes, camera: ports({ fake, cameraView: fakeCamera().Camera }) });
+    await press('a-note-squat-side'); await press('a-camera');
+    await act(async () => {
+      const allow = screen.getByTestId('a-camera-allow');
+      await fireEvent.press(allow);
+      await fireEvent.press(allow);
+    });
+
+    if (order === 'before the first grant') {
+      await act(async () => { second.resolve('granted'); });
+      expect(has('movement-live-start')).toBe(false);
+    }
+    await act(async () => { first.resolve('granted'); });
+    await press('movement-live-start'); await press('movement-live-stop');
+    if (order === 'after Stop') {
+      const sheets = screen.container.queryAll(node => typeof node.props.onRequestClose === 'function');
+      expect(sheets).toHaveLength(1);
+      await act(async () => { second.resolve('granted'); });
+      await fireEvent(sheets[0]!, 'requestClose');
+    } else await press('movement-close');
+
+    expect(screen.getByText('Any pain?')).toBeTruthy();
+    expect(screen.getByText('Why did you stop?')).toBeTruthy();
+    expect(amount()).toBe('How many reps did you complete?, —');
+    expect(has('movement-live-start')).toBe(false);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(fake.named('startLiveSession')).toHaveLength(1);
+    expect(fake.named('stopLiveSession')).toHaveLength(1);
+  });
+
+test.each(['denied', 'rejected'] as const)('the starting camera can be tried again after a %s request', async outcome => {
+  mockUseRealCamera = true;
+  const fake = fakeNative({ live: true });
+  const first = deferred<string>();
+  const request = jest.spyOn(fake.native, 'requestCameraPermission')
+    .mockReturnValueOnce(first.promise).mockResolvedValueOnce('granted');
+  await mount({ saved: notes, camera: ports({ fake, cameraView: fakeCamera().Camera }) });
+  await press('a-note-squat-side'); await press('a-camera'); await press('a-camera-allow');
+  expect(screen.getByTestId('a-camera-allow').props.accessibilityState.disabled).toBe(true);
+  await act(async () => {
+    if (outcome === 'denied') first.resolve('denied');
+    else first.reject(new Error('Synthetic permission failure'));
+  });
+  expect(screen.getByText(/The camera isn’t allowed, so count this set yourself/)).toBeTruthy();
+  expect(has('movement-live-start')).toBe(false);
+
+  await openFilm();
+  expect(has('movement-live-start')).toBe(true);
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+test.each(['a-camera-decline', 'a-begin'] as const)('a pending grant is ignored after %s', async action => {
+  mockUseRealCamera = true;
+  const fake = fakeNative({ live: true });
+  const answer = deferred<string>();
+  const request = jest.spyOn(fake.native, 'requestCameraPermission').mockReturnValueOnce(answer.promise);
+  await mount({ saved: notes, camera: ports({ fake, cameraView: fakeCamera().Camera }) });
+  await press('a-note-squat-side'); await press('a-camera'); await press('a-camera-allow');
+  await press(action);
+  if (action === 'a-camera-decline') {
+    await press('a-camera');
+    expect(screen.getByTestId('a-camera-allow').props.accessibilityState.disabled).toBe(true);
+  }
+  await act(async () => { answer.resolve('granted'); });
+
+  expect(has('movement-live-start')).toBe(false);
+  expect(request).toHaveBeenCalledTimes(1);
+  if (action === 'a-camera-decline') {
+    expect(screen.getByTestId('a-camera-allow').props.accessibilityState.disabled).toBe(false);
+    await press('a-camera-allow');
+    expect(has('movement-live-start')).toBe(true);
+    expect(request).toHaveBeenCalledTimes(2);
+  } else expect(has('screen-baseline-do')).toBe(true);
 });
 
 test('closing the starting camera before an attempt leaves setup available', async () => {

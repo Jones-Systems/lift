@@ -2313,7 +2313,7 @@
         "ended for today with or without notes",
         "follow-up pending before a first plan",
         "notes",
-        "camera asked or refused",
+        "camera prompt offered, waiting for permission or refused",
         "symptom questions and manual count after the live attempt ends or the sheet closes after Stop, with a message if the camera result cannot be used",
         "notes not saved"
       ],

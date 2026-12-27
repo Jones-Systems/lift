@@ -78,6 +78,8 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
   const [getReady, setGetReady] = useState<number>(protocol.getReady[1] ?? 10);
   const [count, setCount] = useState(0);
   const [asking, setAsking] = useState(false);
+  const [requestingCamera, setRequestingCamera] = useState(false);
+  const permissionRequest = useRef<{ dismissed: boolean } | null>(null);
   const [filming, setFilming] = useState(false);
   const liveAttempt = useRef<'closed' | 'open' | 'stopping'>('closed');
   const alive = useRef(true);
@@ -165,8 +167,12 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
 
   /* ---------------- moving between pages ---------------- */
 
+  const dismissCameraPrompt = () => {
+    if (permissionRequest.current) permissionRequest.current.dismissed = true;
+    setAsking(false);
+  };
   /** Ends speech, the timer and the camera together. Nothing starts again until the person asks. */
-  const quiet = () => { reader?.stop(); liveAttempt.current = 'closed'; setFilming(false); setAsking(false); };
+  const quiet = () => { reader?.stop(); liveAttempt.current = 'closed'; setFilming(false); dismissCameraPrompt(); };
   const show = (next: Page) => { quiet(); setMessage(null); setPage(next); };
   const home = () => show({ name: hasResults(baseline) ? 'review' : 'start' });
   const setup = (id: StepId) => { if (barred || ended) { home(); return; } timer.reset(); setCount(0); show({ name: 'setup', step: id }); say(setupLines(stepOf(protocol, id), wayFor(id))); };
@@ -212,10 +218,20 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
   const caps = useMemo(() => { try { return camera?.vision.getCapabilities() ?? null; } catch { return null; } }, [camera]);
   const cameraWorks = !!caps?.available && !!camera?.cameraView && caps.liveTracking && caps.exerciseKinds.includes('squat');
   const allowCamera = async () => {
-    const answer = await camera!.vision.requestCameraPermission().catch(() => 'failed');
+    if (!camera || !asking || permissionRequest.current || liveAttempt.current !== 'closed' || !current()) return;
+    const request = { dismissed: false };
+    permissionRequest.current = request;
+    setRequestingCamera(true);
+    let granted = false;
+    try { granted = (await camera.vision.requestCameraPermission()) === 'granted'; }
+    catch { /* Keep manual counting available after a failed permission request. */ }
+    // A dismissed prompt still holds the native request until it settles.
+    permissionRequest.current = null;
     if (!current()) return;
+    setRequestingCamera(false);
+    if (request.dismissed || liveAttempt.current !== 'closed') return;
     setAsking(false);
-    if (answer === 'granted') { reader?.stop(); liveAttempt.current = 'open'; setFilming(true); }
+    if (granted) { reader?.stop(); liveAttempt.current = 'open'; setFilming(true); }
     else setMessage('The camera isn’t allowed, so count this set yourself. Everything else works the same.');
   };
   const reviewed = (id: StepId, review?: MovementReview | null) => {
@@ -384,8 +400,8 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
               <Panel testID="a-camera-ask" style={s.lines}>
                 <Txt role="bodyStrong">Use the camera for this set?</Txt>
                 <Txt role="body">Film from the side. You’ll enter your reps after you stop. Form doesn’t save or send a video.</Txt>
-                <OutlineAction label="Use the camera" testID="a-camera-allow" onPress={() => void allowCamera()} />
-                <PlainAction label="Count myself" captureId="a-camera-decline" chevron={null} onPress={() => setAsking(false)} />
+                <OutlineAction label="Use the camera" testID="a-camera-allow" disabled={requestingCamera} onPress={() => void allowCamera()} />
+                <PlainAction label="Count myself" captureId="a-camera-decline" chevron={null} onPress={dismissCameraPrompt} />
               </Panel>
             ) : <PlainAction label="Use the camera instead" captureId="a-camera" onPress={() => { setMessage(null); setAsking(true); }} />) : null}
             {notWell}
