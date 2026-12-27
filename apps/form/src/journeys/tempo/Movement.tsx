@@ -9,7 +9,7 @@ import { camera, project } from '../athlete/render/space';
 import type { Movement } from '../athlete/contract';
 import type { Journey } from '../model';
 import type { Guide, Move, Unit } from '../port';
-import { useDemo } from '../shared/demo';
+import { useDemo, type Demo } from '../shared/demo';
 import { setFieldLabels } from '../weight';
 import { displayNumber, parseEntry, quickStep, rangeFor, wheelRows, type WheelHandle } from '../wheel/model';
 import { wheel } from '../wheel/tokens';
@@ -91,7 +91,7 @@ export function Ring({ tone, left = 1, part, ghost, ...shape }: Wall & {
 }
 
 /** Where a loop lies so the athlete stands or lies inside it, in points of the stage. */
-function floorOf(movement: Movement, width: number, height: number) {
+export function floorOf(movement: Movement, width: number, height: number) {
   const clip = clips[movement], view = camera(clip, width / height);
   const spots = [0, 0.5].flatMap(phase => {
     const pose = clip.pose(phase);
@@ -145,17 +145,35 @@ export function HowTo({ j, move, style }: { j: Journey; move: Guide; style?: Sty
   </View>;
 }
 
-/** The figure people can turn, standing inside one loop for every set already done. A tap holds it still. */
-export function FigureStage({ j, move, loops = 0, howTo = false, after = 0, style }: {
-  j: Journey; move: Guide; loops?: number; /** Adds the How to key, for pages without a heading to hold it. */ howTo?: boolean;
+/** Told once how to turn the figure; after that the note stays away. */
+export function useTurnNote() {
+  const [note, setNote] = useState(!turned);
+  return [note, () => { if (note) { turned = true; setNote(false); } }] as const;
+}
+export function TurnNote({ style }: { style?: StyleProp<ViewStyle> }) {
+  return <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[w.corner, style]}>
+    <View style={w.hint}><Icon name="turn" size={18} tint={color.action} /><T kind="small">Drag to turn</T></View>
+  </View>;
+}
+export const noteAcross = (movement: Movement) => movement === 'floor-press' ? w.hintAcross : w.hintTop;
+
+/** Holds the figure still, or steps through its key poses when motion is reduced. */
+export function PlayKey({ demo, onStep }: { demo: Demo; onStep?(): void }) {
+  const [label, text, act] = demo.quiet ? ['Next key pose', 'Next pose', () => { demo.step(); onStep?.(); }] as const
+    : demo.held ? ['Play movement', 'Play', demo.toggle] as const : ['Pause movement', 'Pause', demo.toggle] as const;
+  return <View style={[w.corner, w.bottomRight]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={demo.quiet ? { text: demo.poseText } : undefined}
+      onPress={act} style={({ pressed }) => [w.key, w.keyWide, pressed && s.pressed]}><T kind="small" style={s.accent}>{text}</T></Pressable>
+  </View>;
+}
+
+/** The figure standing inside one loop for every set already done. A tap holds it still; a sideways drag turns it. */
+export function Standing({ movement, name, demo, loops, top = 0, after = 0, onTurn, style, children, ...figure }: {
+  movement: Movement; name: string; demo: Demo; loops: number; /** Room kept free above a wide exercise. */ top?: number;
   /** Milliseconds to let a transition finish first, so building the figure never makes it stutter. */
-  after?: number; style?: StyleProp<ViewStyle>;
-}) {
-  const quiet = useReduceMotion();
-  const short = useShort();
-  const { large } = useLayout();
-  const demo = useDemo(quiet);
-  const [hint, setHint] = useState(!turned);
+  after?: number; onTurn(): void; style?: StyleProp<ViewStyle>; children?: ReactNode;
+} & Pick<React.ComponentProps<typeof Figure>, 'playing' | 'speed' | 'enter' | 'onLap' | 'onFail'>) {
+  const { quiet } = demo;
   const [box, measure] = useState({ width: 0, height: 0 });
   const from = useRef({ x: 0, y: 0 });
   const [ready, setReady] = useState(quiet || !after);
@@ -170,10 +188,7 @@ export function FigureStage({ j, move, loops = 0, howTo = false, after = 0, styl
     at.value = 0;
     at.value = withSpring(1, spring.stretch);
   }, [at, loops, quiet]);
-  const { movement } = move;
-  // Wide exercises reach the corners, so they start below the button there.
-  const top = howTo && movement && wide.has(movement) ? sizes.floor.clear : 0;
-  const floor = useMemo(() => movement && box.width > 0 && box.height > 0 ? floorOf(movement, box.width, box.height - sizes.floor.below - top) : null,
+  const floor = useMemo(() => box.width > 0 && box.height > 0 ? floorOf(movement, box.width, box.height - sizes.floor.below - top) : null,
     [movement, box.width, box.height, top]);
   const travelled = ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => Math.max(Math.abs(pageX - from.current.x), Math.abs(pageY - from.current.y));
   const begin = ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => { from.current = { x: pageX, y: pageY }; };
@@ -182,38 +197,43 @@ export function FigureStage({ j, move, loops = 0, howTo = false, after = 0, styl
     if (quiet) demo.step(); else demo.toggle();
   };
   const watch = (event: GestureResponderEvent) => {
-    if (hint && Math.abs(event.nativeEvent.pageX - from.current.x) > sizes.swipe) { turned = true; setHint(false); }
+    if (Math.abs(event.nativeEvent.pageX - from.current.x) > sizes.swipe) onTurn();
     return false;
   };
   // Touches are only watched, never claimed, so dragging to turn and scrolling keep working.
   const touch = Platform.OS === 'web' ? { onPointerDown: begin, onClick: end } as object : { onTouchStart: begin, onTouchEnd: end };
+  return <View testID="stage" style={style} onLayout={({ nativeEvent: { layout } }) => measure({ width: layout.width, height: layout.height })}
+    onMoveShouldSetResponderCapture={watch}>
+    {floor && <Loops part="back" at={at} count={loops} floor={floor} top={top} />}
+    <View style={[w.athlete, { top }]} {...touch}>
+      {ready && <Figure movement={movement} name={name} playing={demo.playing} phase={demo.phase} {...figure} />}
+    </View>
+    {floor && <Loops part="front" at={at} count={loops} floor={floor} top={top} />}
+    {children}
+  </View>;
+}
+
+/** The figure people can turn, as large as its page allows. */
+export function FigureStage({ j, move, loops = 0, howTo = false, after, style }: {
+  j: Journey; move: Guide; loops?: number; /** Adds the How to key, for pages without a heading to hold it. */ howTo?: boolean;
+  after?: number; style?: StyleProp<ViewStyle>;
+}) {
+  const short = useShort();
+  const { large } = useLayout();
+  const demo = useDemo(useReduceMotion());
+  const [note, seen] = useTurnNote();
+  const { movement } = move;
   if (!movement) return <View style={s.gap8}>
     <Steps steps={move.steps} />
     <Action kind="chip" label={'Full guide for ' + move.name} style={s.start} onPress={() => j.go('guide', { guide: move })} />
   </View>;
   return <View style={w.stageBox}>
-    <View testID="stage" style={[w.stage, short && w.stageShort, large && (short ? w.stageLeast : w.stageLarge), style]}
-      onLayout={({ nativeEvent: { layout } }) => measure({ width: layout.width, height: layout.height })}
-      onMoveShouldSetResponderCapture={watch}>
-      {floor && <Loops part="back" at={at} count={loops} floor={floor} top={top} />}
-      <View style={[w.athlete, { top }]} {...touch}>
-        {ready && <Figure movement={movement} name={move.name} playing={demo.playing} phase={demo.phase} />}
-      </View>
-      {floor && <Loops part="front" at={at} count={loops} floor={floor} top={top} />}
-      <View style={[w.corner, w.bottomRight]}>
-        {quiet ? <Pressable accessibilityRole="button" accessibilityLabel="Next key pose" accessibilityValue={{ text: demo.poseText }}
-          onPress={demo.step} style={({ pressed }) => [w.key, w.keyWide, pressed && s.pressed]}>
-          <T kind="small" style={s.accent}>Next pose</T>
-        </Pressable> : <Pressable accessibilityRole="button" accessibilityLabel={demo.held ? 'Play movement' : 'Pause movement'}
-          onPress={demo.toggle} style={({ pressed }) => [w.key, w.keyWide, pressed && s.pressed]}>
-          <T kind="small" style={s.accent}>{demo.held ? 'Play' : 'Pause'}</T>
-        </Pressable>}
-      </View>
-      {hint && !short && <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-        style={[w.corner, movement === 'floor-press' ? w.hintAcross : howTo ? w.hintSide : w.hintTop]}>
-        <View style={w.hint}><Icon name="turn" size={18} tint={color.action} /><T kind="small">Drag to turn</T></View>
-      </View>}
-    </View>
+    {/* Wide exercises reach the corners, so they start below the button there. */}
+    <Standing movement={movement} name={move.name} demo={demo} loops={loops} after={after} top={howTo && wide.has(movement) ? sizes.floor.clear : 0} onTurn={seen}
+      style={[w.stage, short && w.stageShort, large && (short ? w.stageLeast : w.stageLarge), style]}>
+      <PlayKey demo={demo} />
+      {note && !short && <TurnNote style={howTo && movement !== 'floor-press' ? w.hintSide : noteAcross(movement)} />}
+    </Standing>
     {howTo && <HowTo j={j} move={move} style={[w.corner, w.topLeft]} />}
   </View>;
 }

@@ -12,6 +12,7 @@ import { SourceFields } from '../shared/SourceFields';
 import { nextDraft } from '../training/progress';
 import { shownLoad } from '../weight';
 import { Bands } from './Bands';
+import { CueStage } from './CueStage';
 import { Icon } from './Icon';
 import { Constraints, Cue, Fields, FigureStage, HowTo, useGuard, useShort } from './Movement';
 import { Arrive, Squeeze } from './motion';
@@ -95,8 +96,8 @@ function Heading({ j, move, children }: { j: Journey; move: Move; children?: Rea
 }
 
 /** Everything one set needs, in one view: how to do it, the numbers and the button. */
-function LogSet({ j, run, numbers, after, swapped }: {
-  j: Journey; run: Training; numbers: Draft; after?: number; /** Another main button was pressed in this spot a moment ago. */ swapped: boolean;
+function LogSet({ j, run, numbers, after, held, swapped }: {
+  j: Journey; run: Training; numbers: Draft; after?: number; held: boolean; /** Another main button was pressed in this spot a moment ago. */ swapped: boolean;
 }) {
   const { move, editing, draft } = run;
   const reason = pending(j.data);
@@ -115,8 +116,10 @@ function LogSet({ j, run, numbers, after, swapped }: {
     <BlockReminder j={j} />
     <Arrive key={move.key} style={s.grow}>
       <Heading j={j} move={move}>{short && cancel}</Heading>
-      {!!run.cue && <Cue j={j} move={move} cue={run.cue} />}
-      <FigureStage j={j} move={move} loops={done} after={after} />
+      {move.movement && run.cue ? <CueStage j={j} run={run} movement={move.movement} after={after} held={held} /> : <>
+        {!!run.cue && <Cue j={j} move={move} cue={run.cue} />}
+        <FigureStage j={j} move={move} loops={done} after={after} />
+      </>}
       <Constraints j={j} move={move} snug />
     </Arrive>
     <SetChips j={j} run={run} numbers={numbers} />
@@ -279,13 +282,13 @@ export function Workout({ j }: { j: Journey }) {
       <Track run={run} index={moves.indexOf(rest && behindMove ? behindMove : up.move)} landed={seen.current.landed} onPick={turnTo} />
     </View>
     <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}><View style={w.below}>
-      {editing ? <LogSet key="log" j={j} run={run} numbers={up.numbers} swapped={false} />
+      {editing ? <LogSet key="log" j={j} run={run} numbers={up.numbers} held={pausing} swapped={false} />
         : behind && behindMove ? <LookBack key={behind.id} j={j} run={run} entry={behind} move={behindMove} close={close} />
           : turning ? null : !needsSet ? <Done j={j} run={run} />
             : rest && look.at === 'ahead' ? <LookAhead j={j} run={run} rest={rest} up={up} skip={skip} close={close} />
               : resting ? <RestView key={resting.entry.id} j={j} run={run} rest={resting} up={up} over={!rest} skip={skip}
                   back={() => setLook({ at: 'back', id: resting.entry.id })} ahead={() => setLook({ at: 'ahead' })} />
-                : <LogSet key="log" j={j} run={run} numbers={up.numbers} after={wasResting.current ? beat.retreat : 0} swapped={swapped.current || kept} />}
+                : <LogSet key="log" j={j} run={run} numbers={up.numbers} after={wasResting.current ? beat.retreat : 0} held={pausing} swapped={swapped.current || kept} />}
       {drops > 0 && !resting && <Retreat key={drops} />}
     </View></SafeAreaInsetsContext.Provider>
     <PauseSheet j={j} run={run} move={up.move} open={pausing} onClose={carryOn} ease={change => ease(up, change)}

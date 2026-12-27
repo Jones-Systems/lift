@@ -24,6 +24,9 @@ export function synchronize(clock: Clock, props: AthleteProps, reduced: boolean,
   return active && props.playing && !reduced && Number.isFinite(speed) && speed > 0 ? speed : 0;
 }
 
+/** Moves the clock on and reports whether a full movement was completed on the way. */
 export function advance(clock: Clock, elapsedMs: number, speed: number, durationMs: number) {
-  clock.phase = (clock.phase + Math.max(0,elapsedMs) * speed / durationMs) % 1;
+  const phase = clock.phase + Math.max(0,elapsedMs) * speed / durationMs;
+  clock.phase = phase % 1;
+  return phase >= 1;
 }

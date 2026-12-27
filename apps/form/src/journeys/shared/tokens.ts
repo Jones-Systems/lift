@@ -101,6 +101,8 @@ export const s = StyleSheet.create({
   thumb: { width: 52, height: 58, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
   mark: { width: 8, height: 8, borderRadius: 8 },
   tabular: { fontVariant: ['tabular-nums'] },
+  /** Heard, never seen. */
+  spoken: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 },
   journalDay: { flex: 1, minHeight: 62, paddingVertical: 7, borderRadius: 22, gap: 3, alignItems: 'center', justifyContent: 'space-between' },
   days: { flexDirection: 'row', justifyContent: 'space-between', gap: 3 },
   sectionTitle: { marginTop: 5, marginBottom: 3 },

@@ -1,0 +1,23 @@
+{
+  "code": "EX1",
+  "new": true,
+  "title": "Exercise first, then cues",
+  "state": "ready",
+  "summary": "In a workout the exercise plays twice in full size, then shrinks into the corner and its cues take the center.",
+  "changes": [
+    "A new exercise opens large, plays the full movement twice, then travels to the top right corner by itself.",
+    "The cues fill the center: one large to read from a distance, up to two more below. Tap another cue to make it the main one.",
+    "Tap the small figure to make it large again. It stays until you choose Show cues.",
+    "In the large view the main cue stays in sight. Tap it to go straight to the cues.",
+    "Later sets of the same exercise open on the cues.",
+    "The set, weight, reps and log buttons stay where they are and keep your numbers the whole time."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    { "title": "Exercise large, plays twice, then cues", "path": "?journey=tempo&sample=week&screen=workout" },
+    { "title": "Cues in the center", "path": "?journey=tempo&sample=week&screen=workout-cues" },
+    { "title": "Exercise opened again by hand", "path": "?journey=tempo&sample=week&screen=workout-figure" },
+    { "title": "A later set", "path": "?journey=tempo&sample=week&screen=workout-later" },
+    { "title": "Reduce Motion", "path": "?journey=tempo&sample=week&screen=workout-still" }
+  ]
+}

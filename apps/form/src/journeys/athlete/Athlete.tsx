@@ -42,7 +42,9 @@ function Stage({ props, clockRef, wheel, w, h }: Size & {
   const [failed, setFailed] = useState<Clock | null>(null);
   const renderer = useRef<ReturnType<typeof createRenderer> | null>(null);
   const lastFrame = useRef<number | undefined>(undefined);
-  const fail = useCallback(() => setFailed({ ...clockRef.current }), [clockRef]);
+  const tell = useRef(props);
+  tell.current = props;
+  const fail = useCallback(() => { setFailed({ ...clockRef.current }); tell.current.onFail?.(); }, [clockRef]);
 
   useEffect(() => {
     const listener = AppState.addEventListener('change', state => setForeground(state === 'active'));
@@ -79,7 +81,7 @@ function Stage({ props, clockRef, wheel, w, h }: Size & {
       let turning = turn.held || turn.angle !== turn.goal;
       if (time !== undefined) {
         const passed = time-(lastFrame.current ?? time);
-        advance(clock,passed,rate,clip.durationMs);
+        if (advance(clock,passed,rate,clip.durationMs)) tell.current.onLap?.();
         turning = reduced ? turn.held : stepTurn(turn,passed,variant);
         lastFrame.current = time;
       }

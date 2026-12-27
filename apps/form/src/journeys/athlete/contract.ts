@@ -42,4 +42,8 @@ export type AthleteProps = {
   variant: 'harbor' | 'tempo';
   /** Screen-reader description of the movement. */
   label: string;
+  /** One full movement has just played. Time spent paused, covered or in the background never counts. */
+  onLap?: () => void;
+  /** The moving figure cannot be drawn, so a still picture has taken its place. */
+  onFail?: () => void;
 };
