@@ -2,6 +2,7 @@
 // General fitness defaults, not individual load assessment or clinical advice. It is not connected to any route:
 // the planner in this folder asks for reviewed options, and these are not reviewed.
 import { starterWeek, type WeekAnswers } from '../../integration/first-plan/weekly.js';
+import { noWorkAround } from '../../integration/first-plan/work-around.js';
 import type { PlanFields, PlanItem } from '../../schemas.js';
 import type { AdaptiveFact, Effort } from './contracts.js';
 
@@ -79,12 +80,7 @@ function starterPrefix(plan: PlanFields, person: StarterPerson): string | null {
 
 // Continue with nothing to work around. Skipped, unreadable or filled-in answers all need a person to look.
 function nothingToWorkAround({ injuryHistory, trainingContext }: StarterPerson): boolean {
-  if (trainingContext) return false;
-  try {
-    const value = JSON.parse(injuryHistory) as Record<string, unknown>;
-    return JSON.stringify(value) === injuryHistory && Object.keys(value).sort().join() === 'areas,format,note,worsening' && value.format === 'form.injury.v1' &&
-      Array.isArray(value.areas) && !value.areas.length && value.worsening === null && value.note === '';
-  } catch { return false; }
+  return !trainingContext && noWorkAround(injuryHistory, { requireCanonical: true });
 }
 
 export function starterChange(plan: PlanFields, person: StarterPerson, today: TodayAnswers): StarterChange {

@@ -117,6 +117,20 @@ test('an empty injury answer advances directly to coach after saving', async () 
   expect(screen.getByTestId('screen-onboarding-coach')).toBeTruthy();
 });
 
+test.each(['no', 'yes', 'unsure'] as const)('clearing the only note after Back drops only a leftover no (%s)', async worsening => {
+  const f = await mountInjury();
+  await fireEvent.changeText(screen.getByTestId('a-injury-note-input'), 'Sample note');
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  await f.acknowledge();
+  await fireEvent.press(screen.getByTestId(`a-check-${worsening}`));
+  await fireEvent.press(screen.getByTestId('a-back'));
+  await fireEvent.changeText(screen.getByTestId('a-injury-note-input'), '');
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  expect(f.requests[1].body.answers?.injuryHistory).toBe(history([], worsening === 'no' ? null : worsening));
+  await f.acknowledge(1);
+  expect(screen.getByTestId('screen-onboarding-coach')).toBeTruthy();
+});
+
 test.each(['no', 'yes', 'unsure'] as const)('injury acknowledgement %s saves before following its existing route', async worsening => {
   const f = await mountInjury();
   await submitKnee();

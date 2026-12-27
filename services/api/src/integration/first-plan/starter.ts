@@ -11,6 +11,7 @@ import { freeze, key } from '../../planning/first-plan/normalization.js';
 import { strictJson } from '../../runtime-modules/configuration.js';
 import { confirmedCaptureKind } from './confirmed-capture.js';
 import type { FirstPlanPreparationPort, PreparedFirstPlan } from './contracts.js';
+import { noWorkAround } from './work-around.js';
 import { starterWeek } from './weekly.js';
 
 const template: SourceReference = freeze({
@@ -28,13 +29,6 @@ type StarterEquipment = 'dumbbells' | 'machines' | 'barbell' | 'bands' | 'bodywe
 const starterKits: readonly StarterEquipment[] = ['dumbbells', 'machines', 'barbell', 'bands', 'bodyweight'];
 const generalGoals = new Set(['stronger', 'build-muscle', 'keep-up-family', 'independent']);
 const equipmentKeys = new Set(['dumbbells', 'bodyweight', 'barbell', 'bands', 'machines']);
-
-// V3 serializes Continue with no work-around separately from Skip (an empty string).
-function noWorkAround(history: string): boolean {
-  try {
-    return isDeepStrictEqual(strictJson(history), { format: 'form.injury.v1', areas: [], worsening: null, note: '' });
-  } catch { return false; }
-}
 
 /** One candidate per workout. Item ids carry the workout's place, so the app can take turns even after an edit. */
 function starterCandidates({ profile, preferences }: PlanningContext, equipment: StarterEquipment, rotation: boolean): PlanCandidate[] {

@@ -4,6 +4,7 @@ import { exerciseSeed } from '../../src/catalog.js';
 import { Domain } from '../../src/domain.js';
 import { createCanonicalAccountWriter } from '../../src/integration/account-modules/canonical-writer.js';
 import { createFirstPlanHost } from '../../src/integration/first-plan/index.js';
+import { blockedReason } from '../../src/integration/first-plan/blocked-reason.js';
 import { createStarterPreparation } from '../../src/integration/first-plan/starter.js';
 import { selectFirstPlan } from '../../src/planning/first-plan/index.js';
 import { installedAppView } from '../../src/schedule/installed-app.js';
@@ -166,6 +167,25 @@ test('one unusable workout stops the whole week, and an older app still gets a s
   assert.equal(week.plan.name, 'Upper body A');
 });
 
+test('an older empty injury answer with no still qualifies and does not explain an unrelated refusal', async t => {
+  const { domain, actor, host } = fixture(t);
+  const history = JSON.stringify({ format: 'form.injury.v1', areas: [], worsening: 'no', note: '' });
+  const profile = domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: 1, injuryHistory: history });
+  const saved = await host.create(actor, { ...confirmation, profileRevision: profile.revision }, 'empty');
+  assert.deepEqual(domain.plans(actor.accountId), [saved.plan]);
+  const changed = domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: profile.revision, trainingContext: 'Sample' });
+  await assert.rejects(host.create(actor, { ...confirmation, profileRevision: changed.revision }, 'training'), {
+    code: 'first_plan_blocked', message: 'You added a note about your training, and starter plans can’t take notes into account yet.',
+  });
+});
+
+test('the equipment fallback describes a mismatch without narrowing the supported choices', () => {
+  const message = blockedReason(['equipment_missing'], { accountId: 'synthetic',
+    profile: { revision: 1, goals: ['stronger'], trainingBackground: 'regular', injuryHistory },
+    preferences: { revision: 1, equipment: ['bands'], trainingDaysPerWeek: 3, sessionMinutes: 35 } });
+  assert.equal(message, 'This starter plan needs equipment you didn’t select.');
+});
+
 test('a skipped, ambiguous or out-of-scope answer never authorizes a generic plan or leaks private text', async t => {
   const { db, domain, actor, host } = fixture(t);
   let revision = 1;
@@ -176,6 +196,7 @@ test('a skipped, ambiguous or out-of-scope answer never authorizes a generic pla
     [{ injuryHistory: '{"format":"form.injury.v1","areas":["knee"],"areas":[],"worsening":null,"note":""}' }, noted],
     [{ injuryHistory: JSON.stringify({ format: 'form.injury.v1', areas: ['knee'], worsening: 'no', note: '' }) }, noted],
     [{ injuryHistory: JSON.stringify({ format: 'form.injury.v1', areas: [], worsening: 'unsure', note: '' }) }, noted],
+    [{ injuryHistory: JSON.stringify({ format: 'form.injury.v1', areas: [], worsening: 'yes', note: '' }) }, noted],
     [{ injuryHistory, trainingContext: 'private note' },
       'You added a note about your training, and starter plans can’t take notes into account yet.'],
   ] as const) {
@@ -185,7 +206,7 @@ test('a skipped, ambiguous or out-of-scope answer never authorizes a generic pla
     });
   }
   assert.deepEqual(domain.plans(actor.accountId), []);
-  assert.deepEqual(statuses(db), Array(6).fill(422));
+  assert.deepEqual(statuses(db), Array(7).fill(422));
   assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM command_receipts').all()), /knee|unsure|private|skipped|work around|note/);
   // A saved refusal is explained again only while the answers are still the ones it was about.
   const again = (profileRevision: number) => host.create(actor, { ...confirmation, profileRevision }, `blocked-${profileRevision}`);
@@ -303,6 +324,11 @@ test('every equipment answer gets a plan that uses only that equipment, fits the
   };
   const ids = (value: { items: readonly { exerciseId: string }[] }) => value.items.map(item => item.exerciseId);
   const sets = (value: { items: readonly { setTarget: number }[] }) => value.items.map(item => item.setTarget);
+
+  const kits = ['dumbbells', 'machines', 'barbell', 'bands', 'bodyweight'];
+  for (let mask = 1; mask < 2 ** kits.length; mask++) {
+    await plan(kits.filter((_, index) => mask & (1 << index)), ['stronger'], 'new');
+  }
 
   assert.deepEqual(ids(await plan(['bands'], ['stronger'], 'new')),
     ['starter-band-squat', 'starter-band-press', 'starter-band-row', 'starter-band-hinge', 'starter-dead-bug']);
