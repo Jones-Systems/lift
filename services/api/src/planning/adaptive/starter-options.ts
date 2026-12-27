@@ -61,10 +61,11 @@ function essentials(items: readonly PlanItem[]): readonly (readonly Pattern[])[]
   return [...legs.filter(part => has(part)).map(part => [part]), ...balance];
 }
 
-/** The workout must be exactly what the app would write for this person today. An edited, older or personal one is left alone. A new name does not count as an edit. */
+/** Match the exact current or pre-cap starter workout. Edited and personal workouts are left alone. A new name does not count as an edit. */
 function starterPrefix(plan: PlanFields, person: StarterPerson): string | null {
-  for (const rotation of [true, false]) {
-    const week = starterWeek(rotation ? person : { ...person, days: Math.min(person.days, 3) });
+  for (const version of ['current', 'before-set-cap'] as const) for (const rotation of [true, false]) {
+    if (version === 'before-set-cap' && person.background !== 'returning') continue;
+    const week = starterWeek(rotation ? person : { ...person, days: Math.min(person.days, 3) }, version);
     for (const [place, workout] of (rotation ? week : week.slice(0, 1)).entries()) {
       const prefix = rotation ? `starter-w${place + 1}of${week.length}-` : 'starter-';
       if (plan.minutes === workout.minutes && plan.items.length === workout.items.length && workout.items.every((item, i) => {
