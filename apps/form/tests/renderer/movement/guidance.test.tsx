@@ -1,12 +1,14 @@
 import { expect, test } from '@jest/globals';
 import type { AdaptiveHold, AdaptiveRequest, Symptom } from '../../../../../services/api/src/planning/adaptive/contracts';
 import { localStop, type Warning } from '../../../src/features/adaptive/safety';
-import { emptyBaseline, emptyResult } from '../../../src/features/baseline/model';
+import { snapshot } from '../../../src/features/movement/guidance/snapshot';
+import { guidanceStop, strongestStop } from '../../../src/features/movement/guidance/safety';
+import { emptyBaseline, emptyResult, readBaseline, WARNING_CHOICES } from '../../../src/features/baseline/model';
 import {
   GUIDANCE_PREREQUISITES, GUIDANCE_RETEST, GUIDANCE_RULES, GUIDANCE_RULE_VERSION, type GuidanceRule,
 } from '../../../src/features/movement/guidance/catalogue';
 import {
-  consider, createMovementGuidance, suggest, type MovementGuidanceContext, type MovementGuidanceReview,
+  consider, createMovementGuidance, suggest, type GuidanceFinding, type MovementGuidanceContext, type MovementGuidanceReview,
 } from '../../../src/features/movement/guidance/guidance';
 import { MovementVisionBridge } from '../../../src/native/movementVision';
 import { collectStrings, findProhibitedClaims } from '../../../src/pose/copy';
@@ -42,8 +44,9 @@ const checkIn = (value: Symptom = 'none'): AdaptiveRequest => ({
   ],
 });
 
+const reviewToken = Symbol();
 const comparison: MovementGuidanceReview['comparisons'][number] = {
-  protocolId: rule.check.protocolId, factor: 'raised_heels', registeredAtMs: 110,
+  reviewToken, protocolId: rule.check.protocolId, factor: 'raised_heels', registeredAtMs: 110,
   original: { id: 'original', fixedConditionsId: 'fixed', changedFactorValue: 'flat' },
   trial: { id: 'trial', fixedConditionsId: 'fixed', changedFactorValue: 'raised' },
   start: { observedAtMs: 100, applicability: 'applicable' },
@@ -51,18 +54,18 @@ const comparison: MovementGuidanceReview['comparisons'][number] = {
 };
 
 const confirmation = {
-  status: 'confirmed', source: 'person', exercise: 'squat', variantId: rule.variantId, reviewGeneration: 1, confirmedAtMs: 105,
+  reviewToken, status: 'confirmed', source: 'person', exercise: 'squat', variantId: rule.variantId, reviewGeneration: 1, confirmedAtMs: 105,
 } as const satisfies MovementGuidanceReview['confirmation'];
 
 const retestResult = (outcome: RetestOutcome) => ({ ...film({ kind: 'retest', outcome }), observedAtMs: 130 });
 const retest: NonNullable<MovementGuidanceReview['retest']> = {
-  protocolId: GUIDANCE_RETEST.protocolId, comparisonProtocolId: rule.check.protocolId, fixedConditionsId: 'fixed',
+  reviewToken, protocolId: GUIDANCE_RETEST.protocolId, comparisonProtocolId: rule.check.protocolId, fixedConditionsId: 'fixed',
   originalAtMs: 100, trialAtMs: 120, rested: true, result: retestResult('supports_comparison'),
 };
 const review: MovementGuidanceReview = {
-  generation: 1, openedAtMs: 10, purposeId: 'fixture-purpose', variantId: rule.variantId,
+  reviewToken, generation: 1, openedAtMs: 10, purposeId: 'fixture-purpose', variantId: rule.variantId,
   side: 'left', view: 'side', confirmedHeelAtMs: 100,
-  recognition: { status: 'identified', exercise: 'squat', pattern: 'squat', confidence: 'high', patternConfidence: 'high' },
+  recognition: { reviewToken, status: 'identified', exercise: 'squat', pattern: 'squat', confidence: 'high', patternConfidence: 'high' },
   confirmation,
   release: {
     ruleVersion: GUIDANCE_RULE_VERSION, expiresAtMs: 2_000_000, readerVersion: 'fixture-reader', basis: 'fixture-reference',
@@ -70,12 +73,12 @@ const review: MovementGuidanceReview = {
   },
   comparisons: [comparison],
   followUp: {
-    protocolId: rule.check.protocolId, originalAtMs: 100, trialAtMs: 120, rested: true, independentlyReviewedDepth: true,
+    reviewToken, protocolId: rule.check.protocolId, originalAtMs: 100, trialAtMs: 120, rested: true, independentlyReviewedDepth: true,
   },
   retest,
 };
 const eligibility: NonNullable<MovementGuidanceContext['eligibility']> = {
-  status: 'eligible', goalId: 'goal', checkedAtMs: 135, changedAtMs: 20, reviewGeneration: 1,
+  reviewToken, status: 'eligible', goalId: 'goal', checkedAtMs: 135, changedAtMs: 20, reviewGeneration: 1,
   equipmentIds: ['bar', 'wedge', 'bench'], exclusions: [],
   permitted: [
     { exerciseId: rule.variantId, setupId: 'original', goalId: 'goal', equipmentIds: ['bar'] },
@@ -84,7 +87,7 @@ const eligibility: NonNullable<MovementGuidanceContext['eligibility']> = {
   ],
 };
 const safetyInput: NonNullable<MovementGuidanceContext['safetyInput']> = {
-  help: 'clear', attempt: 'complete', hold: null, checkIn: checkIn(), changedAtMs: 20,
+  reviewToken, help: 'clear', attempt: 'complete', hold: null, checkIn: checkIn(), changedAtMs: 20,
   checkedAtMs: 135, reviewGeneration: 1,
 };
 const context: MovementGuidanceContext = {
@@ -93,8 +96,17 @@ const context: MovementGuidanceContext = {
   safety: 'eligible_for_review', safetyInput, eligibility, review, movementRecognitionEnabled: true, movementGuidanceEnabled: true,
 };
 
-function film<T extends Observation>(observation: T, isTrial = false): FilmFinding<T> {
+function film<T extends Observation>(observation: T, isTrial = false): GuidanceFinding<T> {
+  const clipToken = Symbol();
   return {
+    reviewToken, clipToken,
+    filming: {
+      reviewToken, clipToken, side: 'left', view: 'side',
+      status: 'ready', confidence: 'high', measurements: [
+        { target: 'heel', status: 'framed', confidence: 'high' },
+        { target: 'trunkThighBendDeg', status: 'framed', confidence: 'high' },
+      ],
+    },
     kind: 'film_finding', version: 1, readerVersion: 'fixture-reader', observedAtMs: isTrial ? 120 : 100, expiresAtMs: 1000,
     applicability: {
       exercise: 'squat', variantId: rule.variantId, view: 'side', side: 'left', purposeId: 'fixture-purpose',
@@ -164,7 +176,7 @@ test('fresh safety and eligibility checks are each required at the decision time
   expectBothWithheld({ ...next, eligibility: { ...eligibility, checkedAtMs: 136 } }, 'stale_review');
   expectBothWithheld({ ...next, safetyInput: { ...safetyInput, checkedAtMs: 136 } }, 'stale_review');
   expectBothWithheld({ safetyInput: { ...safetyInput, checkedAtMs: NaN } }, 'safety_unverified');
-  expectBothWithheld({ safetyInput: { ...safetyInput, hold: undefined } as unknown as typeof safetyInput }, 'safety_unverified');
+  expectBothWithheld({ safetyInput: { ...safetyInput, hold: undefined } as unknown as typeof safetyInput }, 'safety_hold');
   expectBothWithheld({ safetyInput: { ...safetyInput, reviewGeneration: 0 } }, 'not_comparable');
   expectBothWithheld({ safetyInput: { ...safetyInput, checkedAtMs: 136 } }, 'stale_review');
   expectBothWithheld({ eligibility: undefined }, 'eligibility_unknown');
@@ -347,6 +359,8 @@ test('missing, malformed, stale and mismatched switch qualifications default off
   expectBothWithheld({ review: undefined }, 'disabled');
   expectBothWithheld({ review: { ...review, release: { ...review.release, expiresAtMs: context.nowMs } } }, 'disabled');
   expectBothWithheld({ ruleVersion: 'unrecognized' }, 'disabled');
+  const ruleVersion = 'movement-guidance/v2';
+  expectBothWithheld({ ruleVersion, review: { ...review, release: { ...review.release, ruleVersion } } }, 'disabled');
   expectBothWithheld({ movementGuidanceEnabled: 'true' } as unknown as Partial<MovementGuidanceContext>, 'disabled');
 });
 
@@ -363,6 +377,8 @@ test('every real candidate stays inactive and carries only public source IDs and
   expect(suggest(limit, trial, context)).toMatchObject({ status: 'withheld' });
   const wording = collectStrings([GUIDANCE_RULES, engine.suggest(limit, trial, context)]);
   expect(wording.flatMap(findProhibitedClaims)).toEqual([]);
+  const overclaim = /\b(diagnos\w*|injur\w*|tear|sprain|strain|fracture|tendinitis|cure\w*|guarantee\w*|will (fix|improve|prevent|heal)|caused by)\b/i;
+  expect(wording.filter(line => overclaim.test(line))).toEqual([]);
   expect(wording.filter(line => /\bpain\b|\bweakness\b/i.test(line))).toEqual([]);
 });
 
@@ -496,8 +512,24 @@ test('a numeric follow-up has to clear the uncertainty and the registered change
   const bend = (value: number, isTrial: boolean) => film({
     kind: 'number', metric: 'trunkThighBendDeg', estimate: { low: value - 2, value, high: value + 2 },
   }, isTrial);
-  const numericLimit = numeric.consider([bend(50, false)], numericContext);
+  const numericLimit = numeric.consider([bend(50, false)], {
+    ...considerContext, review: { ...considerContext.review, comparisons: [numericComparison] },
+  });
   expect(numeric.suggest(numericLimit, bend(35, true), numericContext).status).toBe('suggestion');
+  const rightFilm = { ...bend(50, false).filming, side: 'right' as const, reviewToken: Symbol() };
+  const borrowed = { ...bend(50, false), filming: rightFilm };
+  expect(numeric.consider([borrowed], numericContext).status).toBe('withheld');
+  const borrowedTrial = { ...bend(35, true), filming: rightFilm };
+  expect(numeric.suggest(numericLimit, borrowedTrial, numericContext).status).toBe('withheld');
+  const result = { ...retest.result, filming: rightFilm };
+  const changed = { ...numericContext, review: { ...numericContext.review!, retest: { ...retest, result } } };
+  expect(numeric.suggest(numericLimit, bend(35, true), changed).status).toBe('withheld');
+  for (const view of ['front', 'oblique'] as const) {
+    const reading = bend(50, false);
+    const wrongView = { ...reading, applicability: { ...reading.applicability, view },
+      finding: { ...reading.finding, view }, filming: { ...reading.filming, view } };
+    expect(numeric.consider([wrongView], { ...numericContext, review: { ...numericContext.review!, view } }).status).toBe('withheld');
+  }
   for (const value of [36, 49, 70, NaN]) {
     expect(numeric.suggest(numericLimit, bend(value, true), numericContext).status).toBe('withheld');
   }
@@ -536,7 +568,11 @@ test.each(['emergency', 'urgent', 'same_day', 'clinical_review'] as const)('pass
   expect(engine.consider([original], current)).toMatchObject({ stop: hold });
   expect(engine.suggest(limit, trial, current)).toMatchObject({ stop: hold });
   const result = engine.suggest(limit, trial, current);
-  expect(result.status === 'withheld' && result.stop).toBe(hold);
+  if (result.status !== 'withheld') throw new Error('Missing interruption');
+  expect(result.stop).toEqual(hold);
+  expect(result.stop).not.toBe(hold);
+  expect(Object.isFrozen(result.stop)).toBe(true);
+  expect(Object.isFrozen(hold)).toBe(false);
 });
 
 test('a later denial cannot retract a warning, and the highest existing route supplies the only message', () => {
@@ -572,4 +608,789 @@ test('get-help, stopped and unknown paths withhold before any guidance', () => {
   expect(engine.suggest(limit, trial, { ...context, safetyInput: { ...safetyInput, hold } })).toMatchObject({ stop: hold });
   expect(engine.suggest(limit, trial, { ...context, safetyInput: { ...safetyInput, help: 'get_help_now' } }))
     .toMatchObject({ stop: 'get_help_now' });
+});
+
+test('a missing input or stray status field cannot supply a decision', () => {
+  expect(engine.consider(null!, context).status).toBe('withheld');
+  expect(engine.consider([null!], context).status).toBe('withheld');
+  expect(engine.suggest(null!, trial, context).status).toBe('withheld');
+  expect(engine.suggest(limit, null!, context).status).toBe('withheld');
+  expect(engine.consider([original], null!).status).toBe('withheld');
+  const extra = { status: 'possible' };
+  expect(engine.consider([], { ...context, ...extra }).status).toBe('withheld');
+  const comparisons = [{ ...comparison, ...extra }];
+  expect(engine.consider([], { ...context, review: { ...review, comparisons } }).status).toBe('withheld');
+});
+
+test('even matching unknown references cannot establish provenance', () => {
+  const release = { ...review.release, basis: 'unknown' };
+  const finding = { ...original.finding, basis: 'unknown' };
+  expect(engine.consider([{ ...original, finding }], { ...context, review: { ...review, release } }).status).toBe('withheld');
+});
+
+test('two reviews with identical generation, clock and setup still require independent linkage', () => {
+  const token = Symbol();
+  const other = <T extends object,>(item: T) => ({ ...item, reviewToken: token });
+  expect(engine.consider([other(original)], considerContext).status).toBe('withheld');
+  expect(engine.suggest(limit, other(trial), context).status).toBe('withheld');
+  for (const patch of [
+    { recognition: other(review.recognition) }, { confirmation: other(confirmation) },
+    { comparisons: [other(comparison)] }, { followUp: other(review.followUp!) },
+    { retest: other(retest) }, { retest: { ...retest, result: other(retest.result) } },
+  ]) expect(engine.suggest(limit, trial, { ...context, review: { ...review, ...patch } }).status).toBe('withheld');
+  expectBothWithheld({ eligibility: other(eligibility) });
+  expectBothWithheld({ safetyInput: other(safetyInput) });
+  if (limit.status !== 'possible') throw new Error('Missing positive control');
+  const next = {
+    ...context, safetyInput: other(safetyInput), eligibility: other(eligibility),
+    review: {
+      ...other(review), recognition: other(review.recognition), confirmation: other(confirmation),
+      comparisons: [other(comparison)], followUp: other(review.followUp!),
+      retest: { ...other(retest), result: other(retest.result) },
+    },
+  };
+  expect(engine.suggest({ ...limit, observation: other(original) }, other(trial), next).status).toBe('withheld');
+});
+
+test('each attempt needs its own filming pass and the measured target must be framed', () => {
+  const failed = { ...original.filming, status: 'not_ready', confidence: 'high', measurements: [] } as const;
+  const unframed = { ...original.filming, measurements: [] };
+  for (const filming of [failed, unframed, undefined]) {
+    const before = { ...original, filming };
+    expect(engine.consider([before], considerContext).status).toBe('withheld');
+  }
+  const changedTrial = { ...trial, filming: failed };
+  expect(engine.suggest(limit, changedTrial, context).status).toBe('withheld');
+  for (const filming of [failed, unframed]) {
+    const result = { ...retest.result, filming };
+    expect(engine.suggest(limit, trial, { ...context, review: { ...review, retest: { ...retest, result } } }).status)
+      .toBe('withheld');
+  }
+});
+
+test('a good reading cannot mask an invalid or conflicting reading in either order', () => {
+  for (const other of [
+    { ...original, expiresAtMs: 101 },
+    { ...original, observedAtMs: 111 },
+    { ...original, reviewToken: Symbol() },
+    { ...original, finding: { ...original.finding, confidence: 'low' } } as unknown as FilmFinding,
+    film({ kind: 'heel', lifted: true, onsetDeg: null! }),
+    { ...film({ kind: 'heel', lifted: true, onsetDeg: { low: 30, value: 31, high: 32 } }), observedAtMs: 90 },
+  ]) {
+    for (const pair of [[other, original], [original, other]]) expect(engine.consider(pair, context).status).toBe('withheld');
+  }
+  expect(engine.consider([original, ...Array<FilmFinding>(1)], context).status).toBe('withheld');
+});
+
+test('the comparison must be offered before the trial', () => {
+  const late = engine.consider([original], context);
+  expect(engine.suggest(late, trial, context)).toMatchObject({ status: 'withheld', reason: 'stale_review' });
+});
+
+test('a missing answer cannot hide a warning or turn into clearance', () => {
+  const broken = { ...checkIn().turns[0]!, facts: [null!] };
+  const turns = [broken, ...checkIn().turns];
+  expectBothWithheld({ safetyInput: { ...safetyInput, checkIn: { ...checkIn(), turns } } }, 'safety_hold');
+  const baseline = { ...emptyBaseline(), steps: null! };
+  expectBothWithheld({ safetyInput: { ...safetyInput, baseline: { ...emptyBaseline(), version: null! } } }, 'safety_hold');
+  expectBothWithheld({ safetyInput: { ...safetyInput, baseline } }, 'safety_hold');
+  for (const warning of warnings) {
+    const [answer] = checkIn(warning).turns;
+    const stop = { status: 'local', ...localStop(new Set([warning])) };
+    for (const neighbor of [broken, null!, checkIn().turns[0]!]) {
+      for (const pair of [[neighbor, answer], [answer, neighbor]]) {
+        const input = { ...safetyInput, checkIn: { ...checkIn(), turns: pair } };
+        const current = { ...context, safetyInput: input };
+        expect(engine.consider([original], current)).toMatchObject({ status: 'withheld', stop });
+        expect(engine.suggest(limit, trial, current)).toMatchObject({ status: 'withheld', stop });
+      }
+    }
+  }
+});
+
+test('a prior stop survives either input of the next decision', () => {
+  for (const change of [{ help: 'get_help_now' }, { checkIn: checkIn('severe_breathlessness') }] as const) {
+    const safety = { ...considerContext.safetyInput, ...change };
+    const stopped = engine.consider([original], { ...considerContext, safetyInput: safety });
+    if (stopped.status !== 'withheld' || !stopped.stop) throw new Error('Missing stop');
+    expect(engine.suggest(stopped, trial, context)).toEqual(stopped);
+    expect(engine.suggest(limit, stopped, context)).toEqual(stopped);
+  }
+});
+
+test('the strongest existing stop wins across current, limit and follow-up, including missing inputs', () => {
+  const clarify: AdaptiveHold = {
+    status: 'clarify', field: 'symptoms', applied: false, evidenceIds: [], question: 'Existing question', message: 'Existing message',
+  };
+  const states: { rank: number; patch: Partial<typeof safetyInput>; missing?: boolean }[] = [
+    { rank: 0, patch: {} }, { rank: 0, patch: {}, missing: true }, { rank: 1, patch: { hold: clarify } },
+    { rank: 2, patch: { attempt: 'stopped' } }, { rank: 2, patch: { attempt: 'unwell' } },
+    { rank: 2, patch: { attempt: 'interrupted' } }, { rank: 2, patch: { attempt: 'skipped' } },
+    { rank: 6, patch: { help: 'get_help_now' } },
+  ];
+  for (const status of ['infeasible', 'unavailable'] as const) {
+    states.push({ rank: 1, patch: { hold: {
+      status, applied: false, codes: [], evidenceIds: [], excluded: [], message: 'Existing message',
+    } } });
+  }
+  for (const [rank, route, warning] of [
+    [3, 'clinical_review', 'new_or_unusual'], [4, 'same_day', 'hot_swollen_joint'],
+    [5, 'urgent', 'near_fainting_now'], [7, 'emergency', 'chest_pain_or_pressure'],
+  ] as const) {
+    states.push({ rank, patch: { checkIn: checkIn(warning) } }, { rank, patch: { hold: {
+      status: 'interrupt', route, applied: false, evidenceIds: [], references: [], message: 'Existing message',
+    } } });
+  }
+  const inputs = states.map(({ rank, patch, missing }) => {
+    const current = missing ? null! : { ...context, safetyInput: { ...safetyInput, ...patch } };
+    const result = engine.consider([original], current);
+    if (rank && (result.status !== 'withheld' || !result.stop)) throw new Error('Missing single stop');
+    const stopped = result.status === 'withheld' && result.stop ? result : undefined;
+    return { rank, current, stopped, left: missing ? null! : stopped ?? limit, right: missing ? null! : stopped ?? trial };
+  });
+  let cases = 0;
+  for (const a of inputs) for (const b of inputs) for (const c of inputs) {
+    const winner = [a, b, c].reduce((best, next) => next.rank > best.rank ? next : best);
+    if (!winner.rank) continue;
+    cases++;
+    expect(engine.suggest(b.left, c.right, a.current)).toEqual(winner.stopped);
+  }
+  expect(cases).toBe(18 ** 3 - 2 ** 3);
+});
+
+const generic = { status: 'withheld', reason: 'safety_hold', confidence: 'low' } as const;
+
+test('live holes in every safety list keep the full competing decision, including its evidence', () => {
+  const server: AdaptiveHold = { status: 'interrupt', route: 'emergency', message: 'Original API message',
+    references: ['original-source'], evidenceIds: ['original-id'], applied: false };
+  const clarification: AdaptiveHold = { status: 'clarify', field: 'symptoms', message: 'Original clarification',
+    question: 'Original question', evidenceIds: ['original-id'], applied: false };
+  const strings = () => ['a', 'b', 'c'];
+  const warning = 'chest_pain_or_pressure';
+  let lists = 0;
+  function gaps(list: unknown[], run: () => void) {
+    expect(list).toHaveLength(3);
+    for (const index of [0, 1, 2]) {
+      const item = list[index];
+      // Serializing would turn a hole into an explicit null.
+      delete list[index];
+      const copy = snapshot(list);
+      expect(copy.valid).toBe(false);
+      expect(copy.data).toHaveLength(3);
+      expect(Object.hasOwn(copy.data, index)).toBe(false);
+      run();
+      list[index] = item;
+    }
+    lists++;
+  }
+  function current(list: unknown[], record: object) {
+    const input = { ...safetyInput, ...record, hold: server };
+    const review = { ...context, safetyInput: input };
+    const expected = { ...generic, stop: server };
+    gaps(list, () => {
+      expect(guidanceStop(context.safety, input)).toStrictEqual(expected);
+      expect(consider([original], review)).toStrictEqual(expected);
+      expect(engine.suggest(limit, trial, review)).toStrictEqual(expected);
+    });
+  }
+  const step = { ...emptyResult('to-chair'), pain: 'new', stop: 'pain', sensation: ['muscles', 'stretch', 'shaky'],
+    effortAt: ['front_thighs', 'back_thighs', 'buttocks'], painAreas: ['neck', 'shoulder', 'hip'] };
+  const baseline = { ...emptyBaseline(), warnings: [warning, warning, warning], steps: { 'sit-stand': step } };
+  current(baseline.warnings, { baseline });
+  for (const list of [step.sensation, step.effortAt, step.painAreas]) {
+    current(list, { baseline });
+    gaps(list, () => {
+      const review = { ...context, safetyInput: { ...safetyInput, baselineStep: step } as typeof safetyInput };
+      const prior = { ...generic, stop: 'unwell' } as const;
+      expect(engine.suggest(prior, trial, review)).toStrictEqual(prior);
+      expect(engine.suggest({ ...generic, stop: server }, trial, review)).toStrictEqual({ ...generic, stop: server });
+    });
+  }
+  const turns = strings().map(id => ({ ...checkIn(warning).turns[0], id, facts: [{ kind: 'symptoms', id, value: warning }] }));
+  current(turns, { checkIn: { ...checkIn(), turns } });
+  const facts = turns.map(turn => turn.facts[0]);
+  current(facts, { checkIn: { ...checkIn(), turns: [{ ...turns[0], facts }] } });
+  for (const kind of ['equipment', 'avoidExercises']) {
+    const value = strings();
+    current(value, { checkIn: { ...checkIn(), turns: [{ ...turns[0], facts: [facts[0], { id: 'extra', kind, value }] }] } });
+  }
+  function competing(hold: AdaptiveHold, list: unknown[], proper: AdaptiveHold) {
+    const prior = { ...generic, stop: proper };
+    const other = { ...generic, stop: hold };
+    const review = { ...context, safetyInput: { ...safetyInput, hold } };
+    expect(engine.suggest(prior, trial, review)).toStrictEqual(other);
+    gaps(list, () => {
+      expect(engine.suggest(prior, trial, review)).toStrictEqual(prior);
+      expect(engine.suggest(other, prior, context)).toStrictEqual(prior);
+      expect(engine.suggest(prior, other, context)).toStrictEqual(prior);
+    });
+  }
+  const interrupt = { ...server, evidenceIds: strings(), references: strings(), message: 'Other interrupt' };
+  competing(interrupt, interrupt.references, server);
+  competing(interrupt, interrupt.evidenceIds, server);
+  const question = { ...clarification, evidenceIds: strings(), message: 'Other clarification' };
+  competing(question, question.evidenceIds, clarification);
+  for (const status of ['infeasible', 'unavailable'] as const) {
+    const excluded = strings().map(optionId => ({ optionId, codes: strings() }));
+    const hold = { status, excluded, applied: false as const, message: 'Other hold', evidenceIds: strings(), codes: strings() };
+    for (const list of [hold.evidenceIds, hold.codes, excluded, excluded[0]!.codes]) competing(hold, list, clarification);
+  }
+  expect(lists).toBe(22);
+});
+
+test('snapshot damage follows every parent and cycle but leaves intact siblings usable', () => {
+  let calls = 0;
+  const fail = (): never => { throw new Error('Unreadable'); };
+  const noKeys = new Proxy([1, 2, 3], { ownKeys: fail });
+  const revoked = Proxy.revocable({}, {});
+  revoked.revoke();
+  for (const bad of [
+    { f: () => 0 }, Object.create({ inherited: true }), new Proxy({}, { getPrototypeOf: fail }), revoked.proxy,
+    noKeys, new Proxy({ a: true }, { getOwnPropertyDescriptor: fail }),
+    new Proxy({ a: true }, { getOwnPropertyDescriptor: () => undefined }),
+    Object.defineProperty({}, 'extra', { get() { calls++; return fail(); } }),
+    Object.defineProperty({}, 'extra', { value: 1 }), { [Symbol()]: true }, Object.assign([], { extra: true }),
+    new Proxy([], { getOwnPropertyDescriptor: fail }), Array(3),
+  ]) {
+    const shared = { bad };
+    const cycle: { shared: typeof shared; self?: object } = { shared };
+    cycle.self = cycle;
+    const { data, valid, damaged } = snapshot({ shared, cycle, other: { shared }, intact: { ids: ['a'] } });
+    expect(valid).toBe(false);
+    for (const node of [data, data.shared, data.shared.bad, data.cycle, data.other]) expect(damaged.has(node)).toBe(true);
+    expect(data.cycle.self).toBe(data.cycle);
+    expect(data.other.shared).toBe(data.shared);
+    expect(damaged.has(data.intact)).toBe(false);
+    expect(damaged.has(data.intact.ids)).toBe(false);
+    expect(Object.isFrozen(data.shared.bad)).toBe(true);
+    if (bad === noKeys) expect(data.shared.bad).toHaveLength(3);
+  }
+  expect(calls).toBe(0);
+});
+
+test('a copy that looks complete after dropping a field cannot win an ordinary tie', () => {
+  const server: AdaptiveHold = { status: 'interrupt', route: 'emergency', applied: false,
+    message: 'Existing API message', references: ['reference'], evidenceIds: ['server'] };
+  const proper = { ...generic, stop: server };
+  let calls = 0;
+  const unreadable = { get() { calls++; return 'unreadable'; } };
+  for (const other of [
+    Object.defineProperty({ ...server, message: 'Other' }, 'question', unreadable),
+    { ...server, message: 'Other', references: Object.defineProperty(['x'], '0', { enumerable: false }) },
+    Object.setPrototypeOf({ ...server, message: 'Other' }, { inherited: true }),
+  ]) {
+    const current = { ...context, safetyInput: { ...safetyInput, hold: other } };
+    expect(engine.suggest(proper, trial, current)).toStrictEqual(proper);
+    expect(engine.suggest({ ...generic, stop: other }, proper, context)).toStrictEqual(proper);
+  }
+  const baseline = { ...emptyBaseline(), warnings: ['chest_pain_or_pressure' as const] };
+  Object.defineProperty(baseline.steps, 'lost', unreadable);
+  const current = { ...context, safetyInput: { ...safetyInput, baseline, hold: server } };
+  expect(engine.consider([original], current)).toStrictEqual(proper);
+  expect(engine.suggest(limit, trial, current)).toStrictEqual(proper);
+  expect(calls).toBe(0);
+});
+
+test('only reported codes count and a recovery never wins a tie with a validated stop', () => {
+  const code = 'chest_pain_or_pressure';
+  const options = WARNING_CHOICES.map(option => ({ ...option, selected: false }));
+  const local = { status: 'local', ...localStop(new Set([code])) };
+  const mild = { status: 'local', ...localStop(new Set(['new_or_unusual'])) };
+  const metadata = { applied: false, evidenceIds: ['answer'], message: 'Existing message' } as const;
+  const emergency = { ...metadata, status: 'interrupt', route: 'emergency', references: ['source'] };
+  const pause = { ...metadata, status: 'clarify', field: 'symptoms', question: 'Existing question' };
+  const lower = { ...emergency, route: 'clinical_review', question: 'Existing question' };
+  function check(list: unknown, hold: unknown, expected: unknown) {
+    const input = { ...safetyInput, hold, baseline: { ...emptyBaseline(), warnings: list } };
+    const current = { ...context, safetyInput: input as typeof safetyInput };
+    const result = expected ? { ...generic, stop: expected } : generic;
+    for (const api of [engine, { consider, suggest }]) {
+      expect(api.consider([original], current)).toStrictEqual(result);
+      expect(api.suggest(limit, trial, current)).toStrictEqual(result);
+    }
+  }
+  for (const list of [options, [options], { ...options }, [{ key: code, selected: false }], [{ id: code }],
+    [{ label: code }], [{ warnings: [code] }], { [code]: true }, { value: code }, [[[code]]], code]) {
+    for (const hold of [null, emergency, pause, lower]) check(list, hold, hold);
+  }
+  check(['new_or_unusual', ...options], null, mild);
+  for (const list of [{ 0: code }, [[code]], [{ 0: code }]]) {
+    check(list, null, local);
+    check(list, lower, local);
+    check(list, emergency, emergency);
+    const input = { ...safetyInput, baseline: { ...emptyBaseline(), warnings: list } };
+    const carried = { ...generic, stop: emergency };
+    expect(engine.suggest(carried as typeof limit, trial, { ...context, safetyInput: input as unknown as typeof safetyInput }))
+      .toStrictEqual(carried);
+  }
+  expect(strongestStop({ metadata: options, message: code, kind: 'goal', value: code })).toBeUndefined();
+  for (const patch of [
+    { hold: { ...pause, status: ['clarify'] } }, { hold: { ...emergency, route: ['emergency'] } },
+    { hold: 'get_help_now' }, { hold: { ...pause, route: null } }, { hold: { ...emergency, evidenceIds: null } },
+    { checkIn: { ...checkIn(), turns: [{ ...checkIn().turns[0], facts: [{ kind: ['symptoms'], id: 'a', value: code }] }] } },
+  ]) {
+    const current = { ...context, safetyInput: { ...safetyInput, ...patch } as unknown as typeof safetyInput };
+    expect(engine.consider([original], current)).toStrictEqual(generic);
+    expect(engine.suggest(limit, trial, current)).toStrictEqual(generic);
+  }
+  expect(strongestStop({ copy: [emergency] }, { ...generic, stop: local })).toStrictEqual({ ...generic, stop: local });
+  expect(strongestStop({ copy: [lower] })).toStrictEqual({ ...generic, stop: lower });
+  const damaged = { ...checkIn(code), turns: [null!, ...checkIn(code).turns] };
+  const input = { ...safetyInput, checkIn: damaged, hold: emergency as unknown as AdaptiveHold };
+  expect(engine.suggest(limit, trial, { ...context, safetyInput: input })).toStrictEqual({ ...generic, stop: emergency });
+});
+
+test('single and paired copy errors preserve only complete decisions and directly reported warnings', () => {
+  type Row = Record<string, unknown>;
+  let count = 0;
+  let preserved = 0;
+  // Some baseline readers retain a stopped step with a missing variation.
+  const stepId = 'squat-side';
+  const retained = readBaseline({ ...emptyBaseline(), steps: {
+    [stepId]: { ...emptyResult('free'), way: null, pain: 'new', stop: 'limit' },
+  } })?.steps[stepId];
+  const acceptsMissingWay = retained && retained !== 'skipped' && retained.way === null;
+  function probe(row: Row, key: string, neighbor: string, expected: string | Row, wrap: (item: Row) => Row) {
+    // The fixtures have a single warning and fixed object fields. Enumerate permitted copies independently.
+    const edits = ['spread', 'wrap', 'unwrap', 'rename', 'delete', 'empty', 'null', 'duplicate', 'json'];
+    for (const first of edits) for (const second of ['', ...edits]) {
+      let item = { ...row }, outer = true;
+      for (const edit of [first, second]) {
+        const value = item[key];
+        switch (edit) {
+          case 'spread': item[key] = { ...(Array.isArray(value) ? value : [value]) }; break;
+          case 'wrap': item[key] = [value]; break;
+          case 'unwrap':
+            if (Array.isArray(value) && value.length) item[key] = value[0];
+            else outer = false;
+            break;
+          case 'rename': item[neighbor + '_'] = item[neighbor]; delete item[neighbor]; break;
+          case 'delete': delete item[neighbor]; break;
+          case 'empty': item[neighbor] = ''; break;
+          case 'null': item[neighbor] = null; break;
+          case 'duplicate': item[key] = [value, value]; break;
+          case 'json': item = JSON.parse(JSON.stringify(item)); break;
+        }
+      }
+      const current = { ...context, safetyInput: { ...safetyInput, ...(outer ? wrap(item) : item) } };
+      const scalar = typeof expected === 'string' && item[key] === expected;
+      const carried = neighbor === 'confidence';
+      const result = carried ? engine.suggest(limit, item as typeof generic, context) : engine.suggest(limit, trial, current);
+      const intact = Object.keys(item).length === Object.keys(row).length && JSON.stringify(item) === JSON.stringify(row);
+      let keep = outer && intact;
+      if (key === 'warnings') {
+        const [code] = row.warnings as string[];
+        keep = [[code], [code, code], { 0: code }, { 0: code, 1: code }, [[code]], [[code, code]], [{ 0: code }]]
+          .some(allowed => JSON.stringify(allowed) === JSON.stringify(item.warnings));
+      } else if (neighbor === 'way' && outer && acceptsMissingWay && expected === 'stopped' && item.way === null) {
+        keep = item[key] === row[key] && !Object.hasOwn(item, 'way_');
+      } else if (carried) keep = intact;
+      else if (key === 'attempt' || key === 'help') keep = scalar;
+      // Unwrapping then duplicating a string makes a valid two-entry evidence or code list.
+      const repeated = (key === 'evidenceIds' || key === 'codes') && first === 'unwrap' && second === 'duplicate';
+      if (keep || repeated) preserved++;
+      expect(result).toStrictEqual(repeated ? { ...generic, stop: item } : keep ? { ...generic, stop: expected } : generic);
+      count++;
+    }
+  }
+  const same = (row: Row) => row;
+  const carried = (stop: Row) => ({ stop });
+  for (const code of warnings) {
+    const decision = { status: 'local', ...localStop(new Set([code])) };
+    probe({ ...emptyBaseline(), warnings: [code] }, 'warnings', 'version', decision, baseline => ({ baseline }));
+    probe({ kind: 'symptoms', id: 'a', value: code }, 'value', 'id', decision, fact => ({
+      checkIn: { ...checkIn(), turns: [{ ...checkIn().turns[0], facts: [fact] }] },
+    }));
+    probe(decision, 'route', 'status', decision, carried);
+  }
+  const metadata = { applied: false, evidenceIds: ['a'], message: 'Existing message' };
+  for (const route of ['emergency', 'urgent', 'same_day', 'clinical_review']) {
+    const decision = { ...metadata, status: 'interrupt', route, references: ['source'] };
+    probe(decision, 'route', 'applied', decision, hold => ({ hold }));
+  }
+  for (const field of ['symptoms', 'context', 'correction', 'goal', 'equipment', 'minutes', 'avoidExercises', 'effort', 'lastEffort']) {
+    const decision = { ...metadata, status: 'clarify', field, question: 'Existing question' };
+    probe(decision, 'evidenceIds', 'route', decision, hold => ({ hold }));
+  }
+  for (const status of ['infeasible', 'unavailable']) {
+    const decision = { ...metadata, status, codes: ['a'], excluded: [{ optionId: 'fixture', codes: ['other'] }] };
+    probe(decision, 'codes', 'route', decision, carried);
+  }
+  for (const code of ['stopped', 'interrupted', 'skipped', 'unwell', 'get_help_now']) {
+    probe({ ...generic, stop: code }, 'stop', 'confidence', code, same);
+    const key = code === 'get_help_now' ? 'help' : 'attempt';
+    probe({ [key]: code, changedAtMs: 20 }, key, 'changedAtMs', code, same);
+  }
+  for (const [key, value, expected] of [
+    ['pain', 'new', 'stopped'], ['pain', 'unsure', 'stopped'], ['pain', 'familiar', 'stopped'],
+    ['stop', 'unsteady', 'stopped'], ['stop', 'interrupted', 'interrupted'], ['interrupted', true, 'interrupted'],
+  ] as const) {
+    probe({ ...emptyResult('free'), pain: 'none', stop: 'limit', [key]: value }, key, 'way', expected,
+      baselineStep => ({ baselineStep }));
+  }
+  expect(count).toBe(91 * 90);
+  // Four stops each have six edits that only set the variation to null.
+  expect(preserved).toBe(1783 + (acceptsMissingWay ? 4 * 6 : 0));
+}, 30000);
+
+test('unknown fact kinds block clearance without inventing symptoms or hiding a readable warning', () => {
+  const valid = checkIn().turns[0]!;
+  for (const warning of warnings) {
+    const bad = { id: 'other', kind: 'symptom', value: warning } as unknown as typeof valid.facts[number];
+    for (const answer of ['none', warning] as const) {
+      const [fact] = checkIn(answer).turns[0]!.facts;
+      for (const facts of [[bad, fact], [fact, bad]]) {
+        const input = { ...safetyInput, checkIn: { ...checkIn(), turns: [{ ...valid, facts }] } };
+        const stop = answer === 'none' ? {} : { stop: { status: 'local', ...localStop(new Set([warning])) } };
+        const expected = { status: 'withheld', confidence: 'low', reason: 'safety_hold', ...stop };
+        expect(engine.suggest(limit, trial, { ...context, safetyInput: input })).toEqual(expected);
+      }
+    }
+  }
+  for (const [kind, value] of [
+    ['symptoms', 'unrecognized'], ['minutes', 181], ['goal', ''], ['equipment', ['bar', 'bar']],
+    ['avoidExercises', [null]], ['effort', ''], ['lastEffort', true],
+  ]) {
+    const bad = { id: 'other', kind, value } as unknown as typeof valid.facts[number];
+    const turns = [{ ...valid, facts: [...valid.facts, bad] }];
+    expectBothWithheld({ safetyInput: { ...safetyInput, checkIn: { ...checkIn(), turns } } }, 'safety_hold');
+  }
+  const facts = [...valid.facts, { id: 'other', kind: 'goal' as const, value: 'chest_pain_or_pressure' }];
+  const current = { ...context, safetyInput: { ...safetyInput, checkIn: { ...checkIn(), turns: [{ ...valid, facts }] } } };
+  const issued = engine.consider([original], { ...considerContext, safetyInput: { ...current.safetyInput, checkedAtMs: 110 } });
+  expect(engine.suggest(issued, trial, current).status).toBe('suggestion');
+});
+
+test('damaged safety fields cannot clear a review or suppress a readable stop', () => {
+  const baseline = emptyBaseline();
+  const step = { ...emptyResult('to-chair'), pain: 'none' as const, stop: 'limit' as const };
+  const turn = checkIn().turns[0]!;
+  const complete = { ...safetyInput, baselineStep: step, baseline: { ...baseline, steps: { 'sit-stand': step } } };
+  const issued = engine.consider([original], { ...considerContext, safetyInput: { ...complete, checkedAtMs: 110 } });
+  expect(engine.suggest(issued, trial, { ...context, safetyInput: complete }).status).toBe('suggestion');
+  const withoutEachField = <T extends object,>(record: T) => Object.keys(record).map(key => {
+    const copy = { ...record };
+    Reflect.deleteProperty(copy, key);
+    return copy;
+  });
+  for (const patch of [
+    ...withoutEachField(baseline).map(value => ({ baseline: value })),
+    ...withoutEachField(step).flatMap(value => [{ baselineStep: value }, { baseline: { ...baseline, steps: { 'sit-stand': value } } }]),
+    ...withoutEachField(checkIn()).map(value => ({ checkIn: value })),
+    ...withoutEachField(turn).map(value => ({ checkIn: { ...checkIn(), turns: [value] } })),
+    ...withoutEachField(turn.facts[0]!).map(value => ({ checkIn: { ...checkIn(), turns: [{ ...turn, facts: [value] }] } })),
+    { baselineStep: { ...step, amount: NaN } }, { baselineStep: { ...step, interrupted: null } },
+    { baselineStep: { ...step, stop: null } }, { baselineStep: { ...step, painAreas: [null] } },
+    { baselineStep: { pain: 'none' } }, { baselineStep: null }, { baseline: { ...baseline, warnings: [null] } },
+    { baseline: { ...baseline, steps: { 'sit-stand': null } } },
+  ]) expectBothWithheld({ safetyInput: { ...safetyInput, ...patch } as typeof safetyInput }, 'safety_hold');
+
+  const hold: AdaptiveHold = {
+    status: 'clarify', field: 'symptoms', applied: false, evidenceIds: [], question: 'Existing question', message: 'Existing message',
+  };
+  for (const [patch, stop] of [
+    [{ baselineStep: { ...emptyResult('free'), stop: 'unsteady' } }, 'stopped'],
+    [{ baselineStep: { ...emptyResult('free'), interrupted: true } }, 'interrupted'],
+    [{ hold }, hold],
+    [{ baseline: { ...baseline, warnings: null, steps: { 'sit-stand': { ...emptyResult('to-chair'), pain: 'new' } } } }, 'stopped'],
+  ] as const) {
+    const input = { ...safetyInput, attempt: undefined, ...patch } as unknown as typeof safetyInput;
+    expect(engine.suggest(limit, trial, { ...context, safetyInput: input })).toMatchObject({ status: 'withheld', stop });
+  }
+});
+
+test('filming evidence belongs to its review, capture, side and view at all three stages', () => {
+  for (const patch of [
+    { clipToken: Symbol() }, { clipToken: undefined }, { reviewToken: Symbol() }, { side: 'right' }, { view: 'front' },
+  ] as const) {
+    const borrow = <T extends Observation,>(item: GuidanceFinding<T>) =>
+      ({ ...item, filming: { ...item.filming, ...patch } }) as GuidanceFinding<T>;
+    expect(engine.consider([borrow(original)], considerContext).status).toBe('withheld');
+    expect(engine.suggest(limit, borrow(trial), context).status).toBe('withheld');
+    expect(engine.suggest(limit, trial, { ...context, review: { ...review, retest: { ...retest, result: borrow(retest.result) } } })
+      .status).toBe('withheld');
+  }
+  const borrowed = { ...trial, filming: original.filming };
+  expect(engine.suggest(limit, borrowed, context).status).toBe('withheld');
+});
+
+test('a damaged wrapper preserves an intact hold or explicit baseline step stop', () => {
+  const hold: AdaptiveHold = { status: 'clarify', applied: false, field: 'symptoms', message: 'Existing message',
+    evidenceIds: ['fixture'], question: 'Existing question' };
+  const saved = { status: 'withheld', reason: 'safety_hold', confidence: 'low', stpo: hold } as const;
+  for (const api of [engine, { consider, suggest }]) {
+    expect(api.suggest(limit, saved, context)).toMatchObject({ stop: hold });
+    expect(api.suggest(saved, trial, null!)).toMatchObject({ stop: hold });
+    for (const [pain, stop, expected] of [
+      ['new', 'pain', 'stopped'], ['familiar', 'pain', 'stopped'], ['none', 'unsteady', 'stopped'],
+      ['none', 'interrupted', 'interrupted'],
+    ] as const) {
+      const step = { ...emptyResult('free'), pain, stop };
+      const baseline = { ...emptyBaseline(), steps: { 'squat-side': step } };
+      const current = { ...context, safetyInput: { ...safetyInput, baselineStepp: step } };
+      const shared = { ...context, safetyInput: { ...safetyInput, baseline, baselineStep: step } };
+      expect(api.consider([original], shared)).toMatchObject({ stop: expected });
+      expect(api.consider([original], current)).toMatchObject({ stop: expected });
+      expect(api.suggest(limit, trial, current)).toMatchObject({ stop: expected });
+    }
+  }
+});
+
+test('only indexed data can supply warnings and answers, regardless of input iterators', () => {
+  let calls = 0;
+  class Hidden<T> extends Array<T> {
+    override [Symbol.iterator]() { calls++; return super.slice(1).values(); }
+  }
+  const warnings = new Hidden<Warning>('chest_pain_or_pressure');
+  const input = { ...safetyInput, baseline: { ...emptyBaseline(), warnings } };
+  const emergency = { status: 'withheld', stop: { route: 'emergency' } };
+  expect(guidanceStop(context.safety, input)).toMatchObject(emergency);
+  const first = checkIn('uncertain').turns[0]!;
+  const facts = new Hidden(first.facts[0]!, { id: 'b', kind: 'symptoms', value: 'none' } as const);
+  const masked = { ...safetyInput, checkIn: { ...checkIn(), turns: [{ ...first, facts }] } };
+  for (const api of [engine, { consider, suggest }]) {
+    expect(api.consider([original], { ...context, safetyInput: input })).toMatchObject(emergency);
+    expect(api.suggest(limit, trial, { ...context, safetyInput: input })).toMatchObject(emergency);
+    expect(api.consider([original], { ...context, safetyInput: masked }).status).toBe('withheld');
+    expect(api.suggest(limit, trial, { ...context, safetyInput: masked }).status).toBe('withheld');
+  }
+  expect(calls).toBe(0);
+});
+
+test('accessors and inherited data never clear a decision or obscure a separate emergency', () => {
+  let calls = 0;
+  const broken = () => { calls++; throw new Error('unreadable'); };
+  const emergency = engine.consider([original], { ...context,
+    safetyInput: { ...safetyInput, checkIn: checkIn('chest_pain_or_pressure') } });
+  const unsafe = Object.defineProperty({ ...eligibility }, 'other', { get: broken });
+  const unreadable = Object.defineProperty({ ...trial }, 'other', { get: broken });
+  const request = checkIn();
+  Object.defineProperty(request.turns[0]!.facts[0]!, 'value', { get: () => ++calls === 1 ? 'uncertain' : 'none' });
+  const inherited = Object.setPrototypeOf([], Object.create(Array.prototype, { route: { value: 'emergency' } }));
+  let failures = 0;
+  const bad = new Proxy({}, { ownKeys() { failures++; throw new Error('unreadable keys'); } });
+  const current = { ...context, eligibility: unsafe };
+  for (const api of [engine, { consider, suggest }]) {
+    for (const input of [current, { ...context, eligibility: { ...eligibility, exclusions: inherited } },
+      { ...context, safetyInput: { ...safetyInput, checkIn: request } }]) {
+      expect(api.consider([original], input).status).toBe('withheld');
+      expect(api.suggest(limit, trial, input).status).toBe('withheld');
+    }
+    expect(api.suggest(limit, unreadable, context).status).toBe('withheld');
+    expect(api.suggest(emergency, unreadable, context)).toEqual(emergency);
+    expect(api.suggest(limit, Object.create({ ...trial }), context).status).toBe('withheld');
+    expect(api.consider([original], { ...current, safetyInput: { ...safetyInput,
+      checkIn: checkIn('chest_pain_or_pressure') } })).toEqual(emergency);
+    expect(api.suggest(emergency, trial, { ...context, eligibility: bad as typeof eligibility })).toEqual(emergency);
+  }
+  expect(strongestStop(unreadable, emergency)).toEqual(emergency);
+  expect(failures).toBe(2);
+  expect(calls).toBe(0);
+});
+
+test('equivalent evidence survives key reordering but changed values and clip identities do not', () => {
+  const reverse = <T extends object,>(record: T) => Object.fromEntries(Object.entries(record).reverse()) as T;
+  const observation = original.finding.observation;
+  const copy = reverse({ ...original, finding: { ...original.finding, observation: reverse({
+    ...observation, onsetDeg: reverse(observation.onsetDeg),
+  }) } });
+  const issued = engine.consider([original, copy], considerContext);
+  expect(issued.status).toBe('possible');
+  if (limit.status !== 'possible') throw new Error('Missing control');
+  const reordered = { ...review, confirmation: reverse(confirmation), comparisons: [reverse(comparison)] };
+  expect(engine.suggest(issued, trial, { ...context, review: reordered }).status).toBe('suggestion');
+  expect(engine.suggest({ ...limit }, trial, context).status).toBe('withheld');
+  expect(engine.suggest({ ...limit, observation: copy }, trial, { ...context, review: reordered }).status).toBe('withheld');
+  expect(createMovementGuidance([rule]).suggest(issued, trial, context).status).toBe('withheld');
+  expect(engine.suggest({ ...limit, observation: film(observation) }, trial, context).status).toBe('withheld');
+  expect(engine.suggest(limit, trial, { ...context, review: { ...reordered, confirmation: { ...confirmation, confirmedAtMs: 106 } } })
+    .status).toBe('withheld');
+});
+
+test('resolution needs an active, consistent user answer after valid corrections', () => {
+  const a = { kind: 'symptoms', id: 'a', value: 'uncertain' } as const;
+  const b = { kind: 'symptoms', id: 'b', value: 'none' } as const;
+  const first = { ...checkIn().turns[0]!, facts: [a] };
+  const second = { ...first, id: 'later', at: '2026-01-01T12:01:00.000Z', facts: [{ ...b, corrects: 'a' }] };
+  const reviewWith = (turns: AdaptiveRequest['turns']) =>
+    ({ ...context, safetyInput: { ...safetyInput, checkIn: { ...checkIn(), turns } } });
+  for (const turns of [
+    [{ ...first, facts: [a, b] }], [{ ...first, facts: [b, b] }], [second],
+    [{ ...first, facts: [a, ...second.facts] }], [first, { ...second, id: first.id }],
+    [first, { ...second, at: '2026-01-01T11:59:00.000Z' }],
+    [{ ...first, facts: [b], at: '2026-02-31T00:00:00Z' }],
+  ]) {
+    expect(engine.consider([original], reviewWith(turns))).toMatchObject({ status: 'withheld', reason: 'safety_hold' });
+    expect(engine.suggest(limit, trial, reviewWith(turns))).toMatchObject({ status: 'withheld', reason: 'safety_hold' });
+  }
+  expect(engine.consider([original], reviewWith([first, second])).status).toBe('possible');
+});
+
+test('incomplete decisions and scalar warnings cannot displace complete stops', () => {
+  const low = engine.consider([original], { ...context, safetyInput: { ...safetyInput, checkIn: checkIn('new_or_unusual') } });
+  for (const warning of warnings) {
+    const input = { ...safetyInput, baseline: { ...emptyBaseline(), warnings: warning } } as unknown as typeof safetyInput;
+    expect(engine.suggest(limit, trial, { ...context, safetyInput: input })).toStrictEqual(generic);
+  }
+  const emergency = { status: 'local', ...localStop(new Set(['chest_pain_or_pressure'])) } as const;
+  for (const extra of [{ baseline_: { warnings: 'chest_pain_or_pressure' } }, { checkIn_: checkIn('chest_pain_or_pressure') }]) {
+    const current = { ...context, safetyInput: { ...safetyInput, ...extra } };
+    expect(engine.consider([original], current)).toStrictEqual(generic);
+    expect(engine.suggest(low, trial, current)).toStrictEqual(low);
+  }
+  const incomplete = { status: 'withheld', stop: emergency } as unknown as typeof limit;
+  expect(engine.suggest(incomplete, trial, null!)).toMatchObject({ stop: emergency });
+  const high = { status: 'withheld', confidence: 'low', reason: 'safety_hold', stop: emergency } as const;
+  const damaged = { ...high, stop: { ...emergency, message: '' } };
+  const brokenHold = { status: 'interrupt', route: 'emergency' } as AdaptiveHold;
+  expect(engine.suggest(low, high, { ...context, safetyInput: { ...safetyInput, hold: brokenHold } })).toEqual(high);
+  expect(engine.suggest(damaged, high, context)).toEqual(high);
+  expect(engine.suggest(high, damaged, context)).toEqual(high);
+  const unknown = { ...high, stop: { ...emergency, route: 'other' } } as unknown as typeof high;
+  expect(engine.suggest(limit, unknown, context)).toEqual({ status: 'withheld', reason: 'safety_hold', confidence: 'low' });
+  expect(engine.suggest(limit, { status: 'withheld', confidence: 'low', reason: 'safety_hold' }, context))
+    .toEqual({ status: 'withheld', reason: 'safety_hold', confidence: 'low' });
+  const typo = { ...safetyInput, baselineStepp: { stop: 'unsteady' } };
+  expect(engine.suggest(limit, trial, { ...context, safetyInput: typo })).toMatchObject({ status: 'withheld' });
+});
+
+test('matched pairs use three distinct clips across both sides and both signal protocols', () => {
+  const reverse = <T extends object,>(value: T) => Object.fromEntries(Object.entries(value).reverse()) as T;
+  for (const side of ['left', 'right'] as const) for (const exercise of ['squat', 'rdl'] as const) {
+    const angle = exercise === 'rdl';
+    const pattern = angle ? 'hinge' : 'squat';
+    const candidate: GuidanceRule = angle ? {
+      ...rule, exercise, pattern, signals: [{ key: 'trunkThighBendDeg', rows: ['Q2'] }],
+      probe: { factor: 'range', result: 'angle', direction: 'down', settingDirection: 'down', signal: 'trunkThighBendDeg' },
+    } : rule;
+    const setting = (value: number) => ({ unit: 'cm', estimate: { value, low: value - 1, high: value + 1 } });
+    const pair: typeof comparison = angle ? {
+      ...comparison, factor: 'range', minimumChange: 5, rows: [...GUIDANCE_PREREQUISITES, 'Q2', 'G'],
+      original: { ...comparison.original, changedFactorValue: setting(40) },
+      trial: { ...comparison.trial, changedFactorValue: setting(25) },
+    } : comparison;
+    const adapt = <T extends Observation,>(item: GuidanceFinding<T>) => ({
+      ...item, applicability: { ...item.applicability, exercise, side },
+      finding: { ...item.finding, side }, filming: { ...item.filming, side },
+    });
+    const bend = (value: number, next: boolean) =>
+      film({ kind: 'number', metric: 'trunkThighBendDeg', estimate: setting(value).estimate }, next);
+    const start = adapt<Observation>(angle ? bend(50, false) : original);
+    const next = adapt<Observation>(angle ? bend(30, true) : trial);
+    const result = adapt(retest.result);
+    const settings = { ...review, side, confirmation: { ...confirmation, exercise }, comparisons: [pair],
+      recognition: { ...review.recognition, status: 'identified', confidence: 'high', patternConfidence: 'high', exercise, pattern } as const,
+      retest: { ...retest, result } };
+    const current = { ...context, exercise, review: settings };
+    const logic = createMovementGuidance([candidate]);
+    const issue = (input: typeof start) => logic.consider([input], { ...considerContext, exercise, review: settings });
+    const proposed = issue(start);
+    for (const confidence of ['high', 'medium'] as const) for (const rep of [null, 0]) {
+      const changed = { ...start, finding: { ...start.finding, confidence, rep } };
+      expect(logic.suggest(issue(changed), next, current).status).toBe('suggestion');
+    }
+    expect(logic.suggest(proposed, next, current).status).toBe('suggestion');
+    for (const patch of [
+      reverse(settings), { ...settings, recognition: reverse(settings.recognition) },
+      { ...settings, confirmation: reverse(settings.confirmation) }, { ...settings, comparisons: [reverse(pair)] },
+      { ...settings, followUp: reverse(settings.followUp!) }, { ...settings, retest: reverse(settings.retest) },
+    ]) expect(logic.suggest(proposed, next, { ...current, review: patch }).status).toBe('suggestion');
+    const sessionAsClip = { ...next, clipToken: reviewToken, filming: { ...next.filming, clipToken: reviewToken } };
+    expect(logic.suggest(proposed, sessionAsClip, current).status).toBe('withheld');
+    const sameClip = (from: GuidanceFinding) => ({ filming: from.filming, clipToken: from.clipToken });
+    const priorToken = Symbol();
+    const earlier = { ...start, observedAtMs: 95, clipToken: priorToken, filming: { ...start.filming, clipToken: priorToken } };
+    for (const originals of [[earlier, start], [start, earlier]]) {
+      const issued = logic.consider(originals, { ...considerContext, exercise, review: settings });
+      expect(logic.suggest(issued, next, current).status).toBe('suggestion');
+      expect(logic.suggest(issued, { ...next, ...sameClip(earlier) }, current).status).toBe('withheld');
+      const reused = { ...settings.retest, result: { ...result, ...sameClip(earlier) } };
+      expect(logic.suggest(issued, next, { ...current, review: { ...settings, retest: reused } }).status).toBe('withheld');
+    }
+    expect(logic.suggest(proposed, { ...next, ...sameClip(start) }, current).status).toBe('withheld');
+    for (const from of [start, next]) {
+      const reused = { ...settings.retest, result: { ...result, ...sameClip(from) } };
+      expect(logic.suggest(proposed, next, { ...current, review: { ...settings, retest: reused } }).status).toBe('withheld');
+    }
+  }
+});
+
+type Edit = { path: string; value: unknown; emergency: boolean };
+function* corrupt(value: unknown, path: string): Generator<Edit> {
+  if (!value || typeof value !== 'object') return;
+  const keys = Reflect.ownKeys(value).filter(key => key !== 'length');
+  const copy = () => Array.isArray(value) ? [...value] : { ...value };
+  const add = (key: PropertyKey, extra: unknown) => {
+    const changed = copy();
+    Reflect.set(changed, key, extra);
+    return changed;
+  };
+  yield { path: path + '.extra', value: add('unexpected', true), emergency: false };
+  const stop = { status: 'local', ...localStop(new Set(['chest_pain_or_pressure'])) };
+  yield { path: path + '.stop', value: add('stop', stop), emergency: true };
+  for (const key of keys) {
+    const child = Reflect.get(value, key);
+    const field = typeof key === 'symbol' ? '[link]' : key;
+    const label = path + '.' + field;
+    const deleted = copy();
+    Reflect.deleteProperty(deleted, key);
+    yield { path: label + ' deleted', value: deleted, emergency: false };
+    const renamed = Array.isArray(deleted) ? [...deleted] : { ...deleted };
+    Reflect.set(renamed, field + '_', child);
+    yield { path: label + ' renamed', value: renamed, emergency: false };
+    yield { path: label + ' duplicated', value: add(Array.isArray(value) ? String(value.length) : field + '_', child), emergency: false };
+    yield { path: label + ' retyped', value: add(key, key === 'rep' ? 'missing' : child === null ? true : null), emergency: false };
+    for (const change of corrupt(child, label)) yield { ...change, value: add(key, change.value) };
+  }
+}
+
+test('mutating any decision record fails closed while an explicit emergency still wins', () => {
+  const step = { ...emptyResult('to-chair'), pain: 'none' as const, stop: 'limit' as const };
+  const input = { ...safetyInput, baseline: { ...emptyBaseline(), steps: { 'sit-stand': step } }, baselineStep: step };
+  const current = { ...context, safetyInput: input };
+  const issue = () => engine.consider([original], { ...considerContext, safetyInput: { ...input, checkedAtMs: 110 } });
+  const issued = issue();
+  expect(engine.suggest(issued, trial, current).status).toBe('suggestion');
+  const failures: string[] = [];
+  let count = 0;
+  for (const [name, item] of Object.entries({ current, issued, trial })) {
+    for (const change of corrupt(item, name)) {
+      count++;
+      // Keep the genuine object identity so a copy rejection cannot mask bad fields.
+      const candidate = name === 'issued' ? issue() : issued;
+      if (name === 'issued') {
+        for (const key of Object.keys(candidate)) Reflect.deleteProperty(candidate, key);
+        Object.assign(candidate, change.value);
+      }
+      const result = engine.suggest(candidate,
+        name === 'trial' ? change.value as typeof trial : trial, name === 'current' ? change.value as typeof current : current);
+      if (result.status !== 'withheld' || (change.emergency &&
+          (!result.stop || typeof result.stop === 'string' || !('route' in result.stop) || result.stop.route !== 'emergency'))) {
+        failures.push(change.path);
+      }
+    }
+  }
+  expect(count).toBe(1406);
+  expect(Object.getOwnPropertySymbols(issued)).toHaveLength(0);
+  expect(failures).toEqual([]);
+});
+
+test('an intact emergency survives damage to its wrapper in either position', () => {
+  const low = engine.consider([original], { ...context, safetyInput: { ...safetyInput, checkIn: checkIn('new_or_unusual') } });
+  if (low.status !== 'withheld') throw new Error('Missing stop control');
+  const stop = { status: 'local', ...localStop(new Set(['chest_pain_or_pressure'])) };
+  const emergency = { status: 'withheld', confidence: 'low', reason: 'safety_hold', stop };
+  let cases = 0;
+  for (const { value, emergency: inserted } of corrupt(emergency, 'decision')) {
+    const record = value as Record<string, unknown>;
+    const expected = inserted || Object.values(record).includes(stop) ? emergency : low;
+    cases++;
+    const damaged = value as typeof low;
+    for (const current of [context, null!]) {
+      for (const result of [engine.suggest(low, damaged, current), engine.suggest(damaged, low, current)]) {
+        expect(result).toStrictEqual(expected);
+      }
+    }
+  }
+  expect(cases).toBe(32);
 });

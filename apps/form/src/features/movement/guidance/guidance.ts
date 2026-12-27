@@ -1,14 +1,34 @@
 import type {
-  Estimate, ExerciseGuidance, FilmFinding, GuidanceContext, MovementAssessmentLogic, Observation, Option, PossibleLimit,
-  Reason, RecognitionResult, Seen, Withheld,
+  Estimate, ExerciseGuidance, FilmFinding, FilmingCheckResult, FramingTarget, GuidanceContext, MovementAssessmentLogic,
+  Observation, Option, PossibleLimit, Reason, RecognitionResult, Seen, Withheld,
 } from '../../../pose/movementAssessment';
 import {
   GUIDANCE_PREREQUISITES, GUIDANCE_RETEST, GUIDANCE_RULES, GUIDANCE_RULE_VERSION,
   type GuidanceRow, type GuidanceRule, type Practice, type Signal,
 } from './catalogue';
-import { guidanceStop, type GuidanceSafetyInput, type GuidanceWithheld } from './safety';
+import { detachedResult, snapshot } from './snapshot';
+import { validInputs } from './input';
+import { readReview, type GuidanceSafetyInput, type GuidanceWithheld } from './safety';
+
+// Snapshot JSON fields independent of insertion order. Arrays retain their order.
+// Review and capture symbols are checked separately by identity.
+function recordKey(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+    return Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+  });
+}
 
 const MAX_FINDING_AGE_MS = 30 * 60 * 1000;
+
+// Mint once per person and review session. Do not persist or reconstruct from a generation number.
+type ReviewBound = { readonly reviewToken: symbol };
+// Capture and filming check receive the same token when the clip is recorded.
+type Capture = ReviewBound & { readonly clipToken: symbol };
+export type GuidanceFinding<T extends Observation = Observation> = FilmFinding<T> & Capture & {
+  readonly filming: Pick<FilmingCheckResult, 'status' | 'confidence' | 'measurements'> & Capture &
+    Readonly<Pick<Seen, 'side' | 'view'>>;
+};
 
 type FactorValue = 'flat' | 'raised' | 'unsupported' | 'supported' | 'unknown'
   | Readonly<{ unit: string; estimate: Estimate }>;
@@ -20,7 +40,7 @@ type CheckSetup = Readonly<{
   changedFactorValue: FactorValue;
 }>;
 
-type Comparison = Readonly<{
+type Comparison = ReviewBound & Readonly<{
   protocolId: string;
   factor: GuidanceRule['probe']['factor'];
   registeredAtMs: number;
@@ -36,7 +56,7 @@ type Comparison = Readonly<{
   rows: readonly GuidanceRow[];
 }>;
 
-type MovementConfirmation = Readonly<{
+type MovementConfirmation = ReviewBound & Readonly<{
   status: 'confirmed';
   source: 'person';
   exercise: GuidanceContext['exercise'];
@@ -45,7 +65,7 @@ type MovementConfirmation = Readonly<{
   confirmedAtMs: number;
 }> | Readonly<{ status: 'unconfirmed' | 'unknown' }>;
 
-type DecisionCheck = Readonly<{
+type DecisionCheck = ReviewBound & Readonly<{
   // Read the current decision inputs at the same monotone tick as this call.
   checkedAtMs: number;
   changedAtMs: number;
@@ -66,22 +86,22 @@ type Eligibility = DecisionCheck & Readonly<{
   }>[];
 }>;
 
-type Retest = Readonly<{
+type Retest = ReviewBound & Readonly<{
   protocolId: string;
   comparisonProtocolId: string;
   originalAtMs: number;
   trialAtMs: number;
   fixedConditionsId: string;
   rested: boolean | null;
-  result: FilmFinding<Extract<Observation, { kind: 'retest' }>>;
+  result: GuidanceFinding<Extract<Observation, { kind: 'retest' }>>;
 }>;
 
-export type MovementGuidanceReview = Readonly<{
+export type MovementGuidanceReview = ReviewBound & Readonly<{
   // Advance the generation on correction, interruption, lost linkage or a change of account or switches.
   generation: number;
   openedAtMs: number;
   variantId: string;
-  recognition: RecognitionResult;
+  recognition: RecognitionResult & Partial<ReviewBound>;
   confirmation: MovementConfirmation;
   view: Seen['view'];
   side: Seen['side'];
@@ -96,7 +116,7 @@ export type MovementGuidanceReview = Readonly<{
     retestProtocolIds: readonly string[];
   }>;
   comparisons: readonly Comparison[];
-  followUp?: Readonly<{
+  followUp?: ReviewBound & Readonly<{
     protocolId: string;
     originalAtMs: number;
     trialAtMs: number;
@@ -117,7 +137,7 @@ export type MovementGuidanceContext = GuidanceContext & {
 
 type Possible = Extract<PossibleLimit, { status: 'possible' }>;
 type Suggestion = Extract<ExerciseGuidance, { status: 'suggestion' }>;
-type Matched = { rule: GuidanceRule; comparison: Comparison; finding: FilmFinding };
+type Matched = { rule: GuidanceRule; comparison: Comparison; finding: GuidanceFinding };
 type ActiveReview = MovementGuidanceContext & {
   review: MovementGuidanceReview;
   safetyInput: GuidanceSafetyInput & DecisionCheck;
@@ -125,7 +145,7 @@ type ActiveReview = MovementGuidanceContext & {
 };
 
 const withheld = (reason: Reason): Withheld => ({ status: 'withheld', confidence: 'low', reason });
-const id = (value: string | undefined) => typeof value === 'string' && value.trim().length > 0;
+const id = (value: string | undefined) => typeof value === 'string' && value.trim().length > 0 && value.trim() !== 'unknown';
 const time = (value: number) => Number.isFinite(value) && value >= 0;
 
 function estimate(value: Estimate | undefined, max: number, tolerance: number): value is Estimate {
@@ -136,31 +156,34 @@ function estimate(value: Estimate | undefined, max: number, tolerance: number): 
 
 function decisionBlock(check: DecisionCheck, context: MovementGuidanceContext, missingReason: Reason): Reason | undefined {
   if (!time(check.checkedAtMs) || !time(check.changedAtMs) || !Number.isSafeInteger(check.reviewGeneration)) return missingReason;
-  if (check.reviewGeneration !== context.reviewGeneration) return 'not_comparable';
+  if (check.reviewToken !== context.review?.reviewToken || check.reviewGeneration !== context.reviewGeneration) return 'not_comparable';
   if (check.checkedAtMs !== context.nowMs || check.changedAtMs > check.checkedAtMs) return 'stale_review';
 }
 
-function admitted(context: MovementGuidanceContext): ActiveReview | GuidanceWithheld {
-  const stop = guidanceStop(context.safety, context.safetyInput);
-  if (stop) return stop;
+function admitted(context: MovementGuidanceContext, evidence: readonly unknown[], followUp = false): ActiveReview | GuidanceWithheld {
+  if (!context || typeof context !== 'object') return withheld('invalid_input');
+  if ('status' in context) return withheld('invalid_input');
   if (context.movementRecognitionEnabled !== true || context.movementGuidanceEnabled !== true) return withheld('disabled');
   const { review, nowMs, ruleVersion, safetyInput, eligibility, demand } = context;
   if (!review?.release || !safetyInput || ruleVersion !== GUIDANCE_RULE_VERSION || review.release.ruleVersion !== ruleVersion ||
       !time(nowMs) || !time(review.release.expiresAtMs) || nowMs >= review.release.expiresAtMs) return withheld('disabled');
-  if (!time(review.openedAtMs) || review.openedAtMs > nowMs || !Number.isSafeInteger(review.generation) || review.generation < 0 ||
-      review.generation !== context.reviewGeneration || !id(review.purposeId) || !id(review.release.readerVersion) ||
+  if (typeof review.reviewToken !== 'symbol' || !time(review.openedAtMs) || review.openedAtMs > nowMs ||
+      !Number.isSafeInteger(review.generation) || review.generation < 0 || review.generation !== context.reviewGeneration ||
+      !id(review.purposeId) || !id(review.release.readerVersion) ||
       !id(review.release.basis) || !id(context.goalId) || !id(context.setupId)) return withheld('not_comparable');
   const safetyBlock = decisionBlock(safetyInput, context, 'safety_unverified');
   if (safetyBlock) return withheld(safetyBlock);
   if (safetyInput.hold !== null) return withheld('safety_unverified');
   const { recognition, confirmation } = review;
-  if (recognition?.status !== 'identified' || recognition.exercise !== context.exercise ||
+  if (recognition?.status !== 'identified' || recognition.reviewToken !== review.reviewToken ||
+      recognition.exercise !== context.exercise ||
       (recognition.confidence !== 'high' && recognition.confidence !== 'medium') ||
       (recognition.patternConfidence !== 'high' && recognition.patternConfidence !== 'medium') ||
       !id(review.variantId) || review.variantId !== context.variantId) return withheld('insufficient_evidence');
   if (confirmation?.status !== 'confirmed' || confirmation.source !== 'person' || !time(confirmation.confirmedAtMs)) {
     return withheld('movement_unconfirmed');
   }
+  if (confirmation.reviewToken !== review.reviewToken) return withheld('not_comparable');
   if (confirmation.reviewGeneration !== review.generation || confirmation.confirmedAtMs < review.openedAtMs ||
       confirmation.confirmedAtMs > nowMs) return withheld('stale_review');
   if (confirmation.exercise !== recognition.exercise || confirmation.variantId !== review.variantId) return withheld('not_comparable');
@@ -178,6 +201,21 @@ function admitted(context: MovementGuidanceContext): ActiveReview | GuidanceWith
       !id(review.release.fitVersion) || demand.fitVersion !== review.release.fitVersion ||
       [demand.flatFootShinDeg, demand.pelvisThighFlexionDeg, demand.independentHingeLimitDeg]
         .some(value => value !== undefined && !estimate(value, 180, 180)))) return withheld('not_comparable');
+  if (!validInputs(context, evidence, followUp)) {
+    // Preserve specific refusal reasons for incomplete protocols.
+    if (review.retest && !review.retest.result) return withheld('retest_missing');
+    if (review.retest?.result?.finding?.observation?.kind === 'retest' &&
+        !review.retest.result.finding.observation.outcome) return withheld('retest_unknown');
+    if (Array.isArray(review.comparisons)) {
+      for (const check of review.comparisons) {
+        if (!check?.start) return withheld('insufficient_evidence');
+        if (!check.original?.changedFactorValue || !check.trial?.changedFactorValue) return withheld('comparison_direction_unknown');
+      }
+    }
+    return withheld('not_comparable');
+  }
+  const permissions = eligibility.permitted.map(option => recordKey([option.exerciseId, option.setupId, option.goalId]));
+  if (new Set(permissions).size !== permissions.length) return withheld('ambiguous');
   return { ...context, review, safetyInput, eligibility };
 }
 
@@ -188,17 +226,40 @@ function currentFinding(finding: FilmFinding, context: ActiveReview): boolean {
     expiresAtMs - observedAtMs <= MAX_FINDING_AGE_MS;
 }
 
-function applies(finding: FilmFinding, context: ActiveReview, setupId: string): boolean {
+function targetFor(observation: Observation): FramingTarget | undefined {
+  if (observation.kind === 'number') return observation.metric;
+  if (observation.kind !== 'comparison' && observation.kind !== 'retest') return observation.kind;
+}
+
+function framed(finding: Partial<GuidanceFinding>, target?: FramingTarget): boolean {
+  const { filming } = finding;
+  if (typeof finding.clipToken !== 'symbol' || finding.clipToken === finding.reviewToken || filming?.clipToken !== finding.clipToken ||
+      filming.reviewToken !== finding.reviewToken || filming.side !== finding.finding?.side ||
+      filming.view !== finding.finding?.view) return false;
+  if (filming.status !== 'ready' || (filming.confidence !== 'high' && filming.confidence !== 'medium') ||
+      !Array.isArray(filming.measurements)) return false;
+  if (!target) return true; // Paired depth uses its own independent review.
+  const matches = filming.measurements.filter(item => item?.target === target);
+  const [match] = matches;
+  return matches.length === 1 && match.status === 'framed' &&
+    (match.confidence === 'high' || match.confidence === 'medium');
+}
+
+function applies(finding: FilmFinding & Partial<ReviewBound>, context: ActiveReview, setupId: string,
+  target?: FramingTarget,
+): finding is GuidanceFinding {
   const { review } = context;
+  if (!finding || finding.reviewToken !== review.reviewToken) return false;
   const a = finding.applicability, seen = finding.finding;
   return finding.kind === 'film_finding' && finding.version === 1 && !!a && seen?.status === 'observed' && !!seen.observation &&
+    framed(finding, target ?? targetFor(seen.observation)) &&
     finding.readerVersion === review.release.readerVersion && seen.basis === review.release.basis &&
     (seen.confidence === 'medium' || seen.confidence === 'high') &&
     (seen.rep === null || (Number.isSafeInteger(seen.rep) && seen.rep >= 0)) &&
     a.exercise === context.exercise && a.variantId === review.variantId && a.setupId === setupId &&
     a.purposeId === review.purposeId && a.reviewGeneration === review.generation &&
-    (review.view === 'side' || review.view === 'front' || review.view === 'oblique') &&
-    (review.side === 'left' || review.side === 'right' || review.side === 'both') &&
+    // All current guidance signals (heel and joint angles) require the visible side view.
+    review.view === 'side' && (review.side === 'left' || review.side === 'right') &&
     seen.view === review.view && a.view === review.view && seen.side === review.side && a.side === review.side &&
     currentFinding(finding, context);
 }
@@ -243,6 +304,7 @@ function comparisonFor(rule: GuidanceRule, context: ActiveReview): Comparison | 
   const checks = Array.isArray(comparisons) ? comparisons.filter(item => item?.protocolId === rule.check.protocolId) : [];
   if (checks.length !== 1) return withheld(checks.length ? 'ambiguous' : 'insufficient_evidence');
   const [check] = checks;
+  if ('status' in check || check.reviewToken !== context.review.reviewToken) return withheld('not_comparable');
   const { original, trial } = check;
   if (!time(check.registeredAtMs) || check.registeredAtMs < context.review.openedAtMs ||
       check.registeredAtMs > context.nowMs) return withheld('stale_review');
@@ -270,30 +332,35 @@ function read(signal: Signal, observation: Observation): Estimate | boolean | un
 }
 
 function matchFinding(
-  rule: GuidanceRule, comparison: Comparison, findings: readonly FilmFinding[], confirmedHeelAtMs: number | undefined,
-): FilmFinding | 'ambiguous' | undefined {
-  let selected: FilmFinding | undefined;
+  rule: GuidanceRule, comparison: Comparison, findings: readonly GuidanceFinding[], confirmedHeelAtMs: number | undefined,
+): GuidanceFinding | 'ambiguous' | undefined {
+  let selected: GuidanceFinding | undefined;
   for (const signal of rule.signals) {
     if (!signal.rows.every(row => comparison.rows.includes(row))) continue;
     let min = -Infinity, max = Infinity;
     let heel: boolean | undefined;
-    let latest: FilmFinding | undefined;
+    let latest: GuidanceFinding | undefined;
     for (const finding of findings) {
-      const value = read(signal.key, finding.finding.observation);
-      if (value === undefined) continue;
+      const { observation } = finding.finding;
+      const key = observation.kind === 'number' ? observation.metric : observation.kind;
+      if (key !== signal.key) continue;
+      const value = read(signal.key, observation);
+      if (value === undefined) return 'ambiguous';
       if (typeof value === 'boolean') {
         if (heel !== undefined && heel !== value) return 'ambiguous';
         heel = value;
-      } else {
-        min = Math.max(min, value.low);
-        max = Math.min(max, value.high);
+      }
+      const bounds = observation.kind === 'heel' && observation.lifted ? observation.onsetDeg : value;
+      if (typeof bounds !== 'boolean') {
+        min = Math.max(min, bounds.low);
+        max = Math.min(max, bounds.high);
         if (min > max) return 'ambiguous';
       }
       if (heel === true && finding.observedAtMs !== confirmedHeelAtMs) continue;
       if (heel !== false && (!latest || finding.observedAtMs > latest.observedAtMs)) latest = finding;
       else if (latest && finding.observedAtMs === latest.observedAtMs &&
           (finding.finding.rep !== latest.finding.rep ||
-            JSON.stringify(finding.finding.observation) !== JSON.stringify(latest.finding.observation))) return 'ambiguous';
+            recordKey(finding.finding.observation) !== recordKey(latest.finding.observation))) return 'ambiguous';
     }
     selected ??= latest;
   }
@@ -305,7 +372,12 @@ function matchedRule(
 ): Matched | Withheld {
   const originalPermission = permissionBlock(context, context.variantId, context.setupId);
   if (originalPermission) return withheld(originalPermission);
-  const candidates = findings.filter(item => applies(item, context, context.setupId));
+  // A rejected reading must not disappear behind a usable one, in either order.
+  if (!Array.isArray(findings)) return withheld('invalid_input');
+  const originals = Array.from(findings); // Materialize sparse slots so every entry is checked.
+  if (!originals.every((item): item is GuidanceFinding => applies(item, context, context.setupId))) {
+    return withheld('insufficient_evidence');
+  }
   let matched: Matched | undefined;
   let blocked: Withheld | undefined;
   for (const rule of rules) {
@@ -324,8 +396,8 @@ function matchedRule(
       blocked ??= withheld(trialPermission);
       continue;
     }
-    const earlierFindings = candidates.filter(item => item.observedAtMs <= comparison.registeredAtMs);
-    const finding = matchFinding(rule, comparison, earlierFindings, context.review.confirmedHeelAtMs);
+    if (originals.some(item => item.observedAtMs > comparison.registeredAtMs)) return withheld('stale_review');
+    const finding = matchFinding(rule, comparison, originals, context.review.confirmedHeelAtMs);
     if (finding === 'ambiguous') return withheld('ambiguous');
     if (!finding) continue;
     const start = comparison.start;
@@ -359,14 +431,16 @@ function supports({ rule, comparison, finding }: Matched, followUp: FilmFinding)
   return gap > (comparison.minimumChange ?? Infinity);
 }
 
-function retestBlock(context: ActiveReview, { comparison, finding }: Matched, followUp: FilmFinding): Reason | undefined {
+function retestBlock(context: ActiveReview, { comparison, finding }: Matched, followUp: GuidanceFinding): Reason | undefined {
   const retest = context.review.retest;
   if (!retest?.result) return 'retest_missing';
   if (!currentFinding(retest.result, context)) return 'stale_review';
-  if (retest.protocolId !== GUIDANCE_RETEST.protocolId || retest.comparisonProtocolId !== comparison.protocolId ||
+  if (retest.reviewToken !== context.review.reviewToken ||
+      retest.protocolId !== GUIDANCE_RETEST.protocolId || retest.comparisonProtocolId !== comparison.protocolId ||
       retest.originalAtMs !== finding.observedAtMs || retest.trialAtMs !== followUp.observedAtMs ||
+      retest.result.clipToken === finding.clipToken || retest.result.clipToken === followUp.clipToken ||
       retest.result.observedAtMs <= followUp.observedAtMs || retest.fixedConditionsId !== comparison.original.fixedConditionsId ||
-      !applies(retest.result, context, comparison.original.id)) return 'not_comparable';
+      !applies(retest.result, context, comparison.original.id, targetFor(finding.finding.observation))) return 'not_comparable';
   const observation = retest.result.finding.observation;
   if (retest.rested !== true || observation?.kind !== 'retest') return 'retest_unknown';
   switch (observation.outcome) {
@@ -383,50 +457,73 @@ const option = ({ exerciseId, setup, cue }: Practice): Option => ({ exerciseId, 
 
 // A possible limit belongs to this in-memory review and a particular registered comparison.
 // The association stays in memory and is omitted by serialization.
-export function createMovementGuidance(rules: readonly GuidanceRule[]) {
-  const binding = Symbol('movement guidance review');
-  type LinkedLimit = Possible & { readonly [binding]: Readonly<{ signature: string; issuedAtMs: number }> };
-  function possible({ rule, finding, comparison }: Matched, context: ActiveReview): LinkedLimit {
-    const { generation, openedAtMs, purposeId, confirmation } = context.review;
+export function createMovementGuidance(catalogue: readonly GuidanceRule[]) {
+  const checked = snapshot(catalogue);
+  const rules = checked.valid && Array.isArray(checked.data) ? checked.data : [];
+  // Resolve the identity of the exact issued object before snapshotting. Never
+  // read a binding supplied by the caller or persist it on the result. A copy,
+  // even one containing every public field and symbol, is not an issued limit.
+  type Issuance = Capture & { signature: string; issuedAtMs: number; originals: ReadonlySet<symbol> };
+  const issuedLimits = new WeakMap<object, Issuance>();
+
+  function signature({ finding, comparison }: Matched, context: ActiveReview): string {
+    const { generation, openedAtMs, purposeId, confirmation, release } = context.review;
+    return recordKey([generation, openedAtMs, purposeId, context.goalId, release,
+      { ...context.safetyInput, checkedAtMs: undefined }, { ...context.eligibility, checkedAtMs: undefined },
+      confirmation, comparison, finding]);
+  }
+
+  function possible({ rule, finding }: Matched): Possible {
     return {
       status: 'possible', observation: finding, questionToCheck: rule.question,
       alternatives: rule.alternatives, followUp: rule.check,
       confidence: finding.finding.confidence, evidenceIds: rule.evidenceIds,
-      [binding]: {
-        signature: JSON.stringify([generation, openedAtMs, purposeId, context.goalId, context.safetyInput.changedAtMs,
-          context.eligibility.changedAtMs, confirmation, comparison, finding]),
-        issuedAtMs: context.nowMs,
-      },
     };
   }
 
-  function consider(findings: readonly FilmFinding[], context: MovementGuidanceContext): Possible | GuidanceWithheld {
-    const current = admitted(context);
+  function consider(inputs: readonly FilmFinding[], context: MovementGuidanceContext): Possible | GuidanceWithheld {
+    const { current: review, evidence: findings, stop } = readReview(context, inputs);
+    if (stop) return stop;
+    const current = admitted(review, findings);
     if ('status' in current) return current;
     const match = matchedRule(rules, findings, current);
-    return 'status' in match ? match : possible(match, current);
+    if ('status' in match) return match;
+    const limit = detachedResult(possible(match));
+    // Matching checks every original for conflicts, even if a later one wins.
+    issuedLimits.set(limit, {
+      reviewToken: current.review.reviewToken, clipToken: match.finding.clipToken,
+      signature: signature(match, current), issuedAtMs: current.nowMs,
+      originals: new Set((findings as readonly GuidanceFinding[]).map(item => item.clipToken)),
+    });
+    return limit;
   }
 
   function suggest(
-    limit: PossibleLimit, followUp: FilmFinding | Withheld, context: MovementGuidanceContext,
+    proposed: Possible | GuidanceWithheld, trial: FilmFinding | GuidanceWithheld, context: MovementGuidanceContext,
   ): Suggestion | GuidanceWithheld {
-    const current = admitted(context);
+    const issued = issuedLimits.get(proposed);
+    const { current: review, evidence: [limit, followUp], stop } = readReview(context, [proposed, trial] as const);
+    if (stop) return stop;
+    const current = admitted(review, [limit, followUp], true);
     if ('status' in current) return current;
-    if (limit.status === 'withheld') return withheld(limit.reason);
+    if (limit.status !== 'possible' || !issued) return withheld('not_comparable');
     const match = matchedRule(rules, [limit.observation], current);
     if ('status' in match) return match;
-    const basis = possible(match, current);
-    const issued = (limit as Partial<LinkedLimit>)[binding];
-    if (!issued || issued.signature !== basis[binding].signature) return withheld('not_comparable');
+    const basis = possible(match);
+    if (issued.reviewToken !== current.review.reviewToken || issued.clipToken !== match.finding.clipToken ||
+        issued.signature !== signature(match, current) || recordKey(limit) !== recordKey(basis)) return withheld('not_comparable');
     if (issued.issuedAtMs > current.nowMs) return withheld('stale_review');
     if ('status' in followUp) return withheld(followUp.reason);
+    if (issued.issuedAtMs >= followUp.observedAtMs) return withheld('stale_review');
     const { rule, comparison, finding } = match;
     const link = current.review.followUp;
     const retestProtocols = current.review.release.retestProtocolIds;
     if (!comparison.rows.includes('G') || !Array.isArray(retestProtocols) || !retestProtocols.includes(GUIDANCE_RETEST.protocolId) ||
-        !link || link.rested !== true || link.protocolId !== comparison.protocolId ||
+        !link || link.reviewToken !== current.review.reviewToken || link.rested !== true || link.protocolId !== comparison.protocolId ||
         link.originalAtMs !== finding.observedAtMs || link.trialAtMs !== followUp.observedAtMs ||
         link.trialAtMs <= comparison.registeredAtMs || !applies(followUp, current, comparison.trial.id)) return withheld('not_comparable');
+    if (issued.originals.has(followUp.clipToken) ||
+        (current.review.retest && issued.originals.has(current.review.retest.result.clipToken))) return withheld('not_comparable');
     if (rule.probe.result === 'depth' && link.independentlyReviewedDepth !== true) return withheld('insufficient_evidence');
     if (!supports(match, followUp)) return withheld('insufficient_evidence');
     const { easier } = rule;

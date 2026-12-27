@@ -1,7 +1,7 @@
 import type { Check, Metric, Option, Pattern } from '../../../pose/movementAssessment';
 import type { ExerciseKind } from '../../../pose/types';
 
-export const GUIDANCE_RULE_VERSION = 'movement-guidance/v2';
+export const GUIDANCE_RULE_VERSION = 'movement-guidance/v3';
 
 export const GUIDANCE_PREREQUISITES = ['F', 'U', 'M', 'P', 'R', 'L'] as const;
 export type GuidanceRow = typeof GUIDANCE_PREREQUISITES[number] | 'G' | 'D' | 'H+' | 'H−'
