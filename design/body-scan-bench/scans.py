@@ -108,7 +108,8 @@ def room_and_light(rng):
 def scan(factory, wardrobe, person, name, options, rng, again, folder):
     """One visit to the camera. `again` draws what changes when the same person steps away and comes back."""
     row, normal = person['row'], lambda generator, spread: float(generator.normal(0, spread))
-    wear = outfit(row['sex'], rng)
+    wear = outfit(options.get('outfit_sex', row['sex']), rng)
+    wear.update(options.get('wear', {}))
     if 'hip' not in person:
         person['hip'] = factory.pose(person, dict(l=(0, 0, 0), r=(0, 0, 0)), dict(l=8, r=8))[1]['leftHip'][1]/100
     lens = float(rng.choice([24, 26]))
@@ -118,6 +119,11 @@ def scan(factory, wardrobe, person, name, options, rng, again, folder):
     pitch, roll, aim, across = normal(rng, 1.3), normal(rng, 1.0), normal(rng, 2.0), normal(rng, .05)
     facing = 1 if rng.random() < .5 else -1
     room, light = room_and_light(rng)
+    if 'camera' in options:
+        distance, camera_height, pitch = options['camera']
+        roll, aim, across = 0., 0., 0.
+        focal = 24/43.267*np.hypot(WIDTH, HEIGHT)
+        light['ev'] += options.get('exposure', 0)
     if again is not None:
         rng = again
         distance += normal(rng, .08)
