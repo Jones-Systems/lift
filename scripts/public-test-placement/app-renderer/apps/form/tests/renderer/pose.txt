@@ -1,3 +1,4 @@
+apps/form/tests/renderer/pose/bar-evidence.test.tsx
 apps/form/tests/renderer/pose/bar-path.test.tsx
 apps/form/tests/renderer/pose/claims.test.tsx
 apps/form/tests/renderer/pose/critique-and-capabilities.test.tsx
