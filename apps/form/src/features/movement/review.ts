@@ -103,8 +103,8 @@ export function reviewFromLiveSummary(summary: MovementSetSummary, options: Omit
   const aligned = summary.exerciseKind === options.exercise;
   const poseSeen = aligned && summary.framesEvaluated > 0
     && summary.framesWithPose / summary.framesEvaluated >= MIN_TRACKED_FRAME_SHARE;
-  const estimate = poseSeen && !options.sample ? wholeSetCount(summary.countAssessment) : null;
-  return freshReview(options.exercise, { ...options, captureMode: 'live' }, 'live_summary', estimate, poseSeen ? null : MC.reviewViewUnknown);
+  // Without a replay there is no independent clip decision. Keep manual entry.
+  return freshReview(options.exercise, { ...options, captureMode: 'live' }, 'live_summary', null, poseSeen ? null : MC.reviewViewUnknown);
 }
 
 export function reviewFromRecord(record: MovementAssessmentRecord): MovementReview {

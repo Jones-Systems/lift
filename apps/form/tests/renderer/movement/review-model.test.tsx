@@ -271,7 +271,7 @@ test('native whole-set decisions survive conversion and either counter can withh
   expect(estimate({ ...accepted, count: 1, turnaroundsSec: [1] })).toBeNull();
   expect(estimate(withheld)).toBeNull();
   const summary = { ...live('squat', [liveRep(0)]), countAssessment: accepted };
-  expect(reviewFromLiveSummary(summary, { exercise: 'squat' }).estimatedRepCount).toBe(5);
+  expect(reviewFromLiveSummary(summary, { exercise: 'squat' }).estimatedRepCount).toBeNull();
   expect(reviewFromLiveSummary(summary, { exercise: 'deadlift' }).estimatedRepCount).toBeNull();
   expect(reviewFromLiveSummary({ ...summary, framesWithPose: 0 }, { exercise: 'squat' }).estimatedRepCount).toBeNull();
   expect(reviewFromLiveSummary({ ...summary, countAssessment: withheld }, { exercise: 'squat' }).estimatedRepCount).toBeNull();
