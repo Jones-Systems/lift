@@ -1,18 +1,18 @@
 # Hip-to-ankle length across body types
 
-**Keep the current estimate.** A stronger reading reduced the short-leg RMS miss from 3.76 to 3.68 cm on the stress grid.
+**Keep the current estimate.** Giving the scan more weight reduced the short-leg RMS miss from 3.76 to 3.68 cm on the stress grid.
 It also increased error for ordinary leg proportions and shorter adults. Correcting for size helped the larger
-survey-based drawings but made long legs even shorter. Refusals were identical throughout. No candidate went to a
+survey-based drawings but increased the underestimate for long legs. Refusals were identical throughout. No candidate went to a
 reserved set. The app, saved correction versions and range rules stay unchanged.
 
 ## Why a bigger correction can hurt
 
-At fixed height, a centimetre of real difference in the drawing produced just **0.62 cm** in the raw scan on the grid
+At fixed height, a centimetre of target difference in the drawing produced just **0.62 cm** in the raw scan on the grid
 and **0.75 cm** on the ordinary survey draw. The app then retained about 57% of that reading's departure from average.
-But dividing by the slope alone also amplifies noise. A leg only looks short in some photographs because Vision
-put the hip too low. Moving all such estimates down makes some ordinary legs worse.
+But dividing by the slope alone also amplifies noise. An ordinary leg can look short when Vision puts the hip too low.
+Moving all such estimates down increases some errors.
 
-Three separate experiments used exactly the same accepted legs from `9edf8f4c`. All lengths below are cm.
+Three separate experiments used exactly the same accepted legs from `9edf8f4c`. Lengths are in cm.
 The target is the sum of thigh and shin, never an inseam measurement.
 
 1. **Gain.** Subtract the app's height mean `0.4705 × height + 1.13` from both target and rounded raw reading
@@ -25,10 +25,10 @@ The target is the sum of thigh and shin, never an inseam measurement.
 2. **Weight.** Both [matched surfaces](SECOND-MODEL.md) showed about 2 cm of hip rise from simulated BMI 25 to 46.
    As an isolated test subtract `0.850 × 2 × (BMI − 25) / 21` from the saved raw reading, round to tenths and
    blend as usual. Zero adjustment outside 25–46 inclusive, or without usable weight and height. This tests a linear
-   interpolation, not a proven response or a shipping rule. The grid provides a nominal BMI band and a value sampled
+   interpolation between two simulated endpoints. The grid provides a nominal BMI band and a value sampled
    inside it. Girth targets drive its shape, so the sampled value is only a proxy. Ordinary drawings use survey weight.
    The scan already requests the account for height. `readSavedHeight` discards the available profile weight and
-   `GuidedPhoto` passes only height into analysis. No new question, profile read or saved field was needed for this study.
+   `GuidedPhoto` passes only height into analysis. The study used no accounts and changed no capture code.
 3. **Shoulder breadth.** Replace BMI in that test with a prediction using only the distance between the shoulders
    divided by nose-to-ankle height after lens and level correction. Use the median in each stand and mean over stands.
    The ordinary fit was `20.81 + 24.70 × share`. Correlation with BMI was only 0.13 there, against 0.56
@@ -55,7 +55,7 @@ from both target and cue by linear regression, these were the remaining correlat
 
 The grid constrains head and foot allowance and shortens the torso as the leg grows. Its stronger torso relationship
 does not transfer. Knee height was weak once the scan was known. We did not fit new corrections from these results,
-repeat the segment split or change either raw ratio. See the [earlier rejected tests](RESULTS.md).
+repeat the segment split or change any raw ratio. See the [earlier rejected tests](RESULTS.md).
 
 ## What would an 80% range need to cover?
 
@@ -79,7 +79,7 @@ people. A universal ±4.35 would overcover ordinary drawings. These are diagnost
 Yes, on a shared skeleton. In the full ordinary draw the fixed-height slope was 0.751 [0.691, 0.809].
 On the grid it was 0.622 [0.605, 0.639]. On the matched drawings below we can change just the leg and
 compensate at the torso. For each pair with both legs returned, divide the difference in raw readings by the
-9.5 cm difference in target length. Resample the paired skeletons for the interval.
+9.5 cm difference in target length. Resample the paired skeletons for the interval (5,000 draws, seed 917).
 
 | Surface | Simulated BMI | Paired skeletons | Mean slope [95% interval] |
 |---|---:|---:|---:|
@@ -93,12 +93,30 @@ at the exact mean by 0.080 on MHR and 0.123 on Anny. The weight adjustment added
 on long legs. A shift of the hip landmark alone cannot tell us how much to change the final estimate.
 
 We repeated the [second-model recipe](SECOND-MODEL.md) with its first 20 development skeletons and just the
-25 and 46 volume targets. Before fitting, set thigh plus shin to the height mean plus −4.75, 0 or +4.75,
+25 and 46 volume targets. Before fitting, set thigh plus shin to the height mean with an offset of −4.75, 0 or +4.75,
 preserving their ratio. Subtract the change from torso length. Reuse the original person's seed, camera, clothes
 and pose draws across all six variants. Two stands per variant on each surface give 480 front images.
 Use the existing two-stand estimate with shadow rescue. The short, middle and long variants represent 20 people
 repeated at two sizes per surface. Height alone is exact for the middle variant by construction. Anny changes the
 surface, while joint targets, pose engine, volume assumptions, renderer and reader remain shared.
+
+## What the public recordings say
+
+The raw slope at fixed height was **0.68 [0.21, 1.10]** standing still and **0.71 [0.04, 1.04]** with arms out.
+Both intervals include 1. The gain changed RMS by −0.026 [−0.104, +0.030] and −0.014 [−0.124, +0.089].
+The direction agrees with the drawings, but the evidence is too weak to establish that the gain helps people.
+The median miss with arms out went up from 1.05 to 1.15. Weight changed only three still estimates and two arms-out
+estimates, too few to judge larger bodies. No adjustment was fitted on the recordings.
+
+We reran the real-data steps of the [bench](README.md) with [COMFI v5](https://zenodo.org/records/18163808)
+(Chalabi et al., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). There were 316 frames from
+17 adults with unambiguous camera calibration, including 15 with usable arms-out poses. These groups overlap.
+Use the ordinary crop from `real.py` with no mirror or shadow retry. Reference lengths use the static marker
+centres. The bench reprojects points using known joint depths and straightens the arms for the still comparison.
+This is a favourable camera setup. The current leg RMS reproduced the published 1.63 and 1.46.
+The standing height-only result here is 2.07 with the frozen app height line. The older bench reports
+2.06 using a line recalculated from the development survey.
+
 ## Reading the tables
 
 Every cell in a method column gives **signed bias / RMS / median absolute miss / p90 absolute miss / coverage %**.
@@ -107,21 +125,25 @@ Negative change helps. Height RMS uses only the same returned legs. None include
 Every comparison is after acceptance, so the paired change in none is exactly 0 percentage points [0, 0].
 Coverage uses the unchanged app half-width centred on each estimate. These trials isolate point error.
 
-- Stress tests use all 648 primary `types-dev` visits, two front stands and the usual shadow rescue. Groups overlap.
-  Short and long are 3.5–6 cm from the height mean. Sizes are simulated. Grid frequencies say nothing about prevalence.
+- Stress tests use all 648 primary [`types-dev` visits](BODY-TYPES.md), two front stands and the usual shadow rescue. Groups overlap.
+  Height bands are cm and the four groups starting at 18, 22, 30 and 45 are nominal BMI bands.
+  Short and long legs are 3.5–6 cm from the height mean. Sizes are simulated. Grid frequencies say nothing about prevalence.
 - “Natural” pools the original front-view `dev` (three frames), `dev-more` (one) and first two stands of
   `dev-rounds` (one each), with the same rescue. There are 580 visits from 561 survey IDs, 514 returned from 499 IDs.
   Subgroups below use those visits. The three repeat renders are separate checks, excluded from fitting and totals.
-  Five returned estimates differed between renders of `dev-more`. Days has six visits per person, and the older
+  Five returned estimates differed between renders of `dev-more`. The days set has six visits per person, and the older
   wall pose is a separate check only. The ordinary targets still come from simulated joint centres.
 - For those survey sets use five folds by person. Sort distinct sex-prefixed development IDs from all five sets,
   take index modulo five, and omit that fold's IDs when fitting the gain and shoulder proxy on the three primary sets.
   Use the full ordinary fit elsewhere. No row from a reserved test contributes to either fit.
 - Percentile intervals use 5,000 paired draws with replacement of whole represented scenes on the grid and
   people otherwise, retaining repeated successful readings together (NumPy seed 77513, restarted per group).
-  Fits stay fixed in these draws. Slope intervals use the same units with seed 917 and refit the regression.
+  Fits stay fixed in these draws. Regression slope intervals use the same units with seed 917 and refit the regression.
   These exploratory intervals describe sampling variation within each source. They do not cover differences
   between renderers, populations or devices, or adjust for multiple comparisons.
+- Resampling individual returned people on the grid gave the same decisions. For the gain, the short-leg
+  RMS change interval was [−0.101, −0.065] and the middle interval was [+0.005, +0.051]. For weight and
+  breadth the long-leg intervals were [+0.136, +0.211] and [+0.059, +0.066].
 
 ### Stress grid
 
@@ -173,18 +195,25 @@ Coverage uses the unchanged app half-width centred on each estimate. These trial
 
 | Group | Returned (none) | Height RMS | Current | Gain | Weight | Breadth |
 |---|---|---|---|---|---|---|
-| mhr all | 105/120 (12.5%) | 3.88 | +0.10/2.56/2.31/3.91/49.5 | +0.08/2.46/2.18/3.78/57.1 -0.101 [-0.128,-0.078] | -0.36/2.53/2.30/3.83/50.5 -0.029 [-0.107,+0.045] | -0.02/2.55/2.30/3.86/51.4 -0.003 [-0.019,+0.012] |
-| mhr short | 37/40 (7.5%) | 4.75 | +2.93/3.05/2.82/4.03/24.3 | +2.75/2.91/2.66/3.96/45.9 -0.144 [-0.193,-0.102] | +2.45/2.57/2.40/3.49/40.5 -0.488 [-0.521,-0.438] | +2.81/2.94/2.74/3.91/35.1 -0.112 [-0.122,-0.102] |
-| mhr mid | 35/40 (12.5%) | 0.00 | -0.00/0.88/0.65/1.41/100.0 | -0.01/0.96/0.68/1.60/100.0 +0.080 [+0.059,+0.101] | -0.45/0.84/0.65/1.22/100.0 -0.039 [-0.243,+0.131] | -0.12/0.88/0.56/1.38/100.0 +0.000 [-0.040,+0.040] |
-| mhr long | 33/40 (17.5%) | 4.75 | -2.97/3.09/2.95/3.94/24.2 | -2.81/2.95/2.80/3.85/24.2 -0.134 [-0.172,-0.103] | -3.41/3.49/3.41/4.43/9.1 +0.407 [+0.351,+0.446] | -3.09/3.20/3.10/4.05/18.2 +0.111 [+0.102,+0.120] |
-| mhr 25 | 56/60 (6.7%) | 3.86 | -0.38/2.50/2.30/3.78/50.0 | -0.43/2.39/2.14/3.66/60.7 -0.106 [-0.134,-0.081] | -0.38/2.50/2.30/3.78/50.0 +0.000 [+0.000,+0.000] | -0.48/2.52/2.23/3.80/55.4 +0.020 [+0.005,+0.033] |
-| mhr 46 | 49/60 (18.3%) | 3.90 | +0.64/2.62/2.39/3.97/49.0 | +0.66/2.53/2.27/3.90/53.1 -0.096 [-0.130,-0.065] | -0.33/2.56/2.30/3.86/51.0 -0.061 [-0.234,+0.089] | +0.51/2.59/2.40/4.01/46.9 -0.028 [-0.048,-0.009] |
-| anny all | 102/120 (15.0%) | 3.88 | +0.44/2.80/2.23/4.59/52.0 | +0.45/2.76/2.06/4.57/55.9 -0.043 [-0.073,-0.013] | -0.05/2.74/2.05/4.52/53.9 -0.064 [-0.166,+0.040] | +0.34/2.79/2.27/4.53/52.9 -0.009 [-0.030,+0.014] |
-| anny short | 35/40 (12.5%) | 4.75 | +3.32/3.57/3.28/5.00/22.9 | +3.17/3.49/3.18/5.01/34.3 -0.080 [-0.137,-0.039] | +2.84/3.12/2.64/4.52/37.1 -0.452 [-0.489,-0.401] | +3.22/3.48/3.18/4.91/28.6 -0.086 [-0.094,-0.079] |
-| anny mid | 34/40 (15.0%) | 0.00 | +0.39/1.45/1.08/2.37/88.2 | +0.40/1.57/1.17/2.60/85.3 +0.123 [+0.090,+0.155] | -0.10/1.32/1.19/1.93/97.1 -0.128 [-0.329,+0.088] | +0.29/1.43/1.07/2.36/88.2 -0.017 [-0.054,+0.029] |
-| anny long | 33/40 (17.5%) | 4.75 | -2.56/2.93/2.57/4.58/45.5 | -2.40/2.84/2.48/4.57/48.5 -0.090 [-0.124,-0.063] | -3.07/3.33/3.07/4.72/27.3 +0.396 [+0.364,+0.427] | -2.66/3.03/2.63/4.70/42.4 +0.090 [+0.076,+0.104] |
-| anny 25 | 51/60 (15.0%) | 3.88 | +0.05/2.85/2.21/4.62/51.0 | +0.01/2.81/2.22/4.61/54.9 -0.041 [-0.072,-0.011] | +0.05/2.85/2.21/4.62/51.0 +0.000 [+0.000,+0.000] | -0.03/2.86/2.32/4.74/51.0 +0.009 [-0.010,+0.028] |
-| anny 46 | 51/60 (15.0%) | 3.88 | +0.83/2.75/2.24/4.53/52.9 | +0.88/2.71/2.01/4.51/56.9 -0.046 [-0.091,-0.003] | -0.15/2.62/2.00/4.14/56.9 -0.131 [-0.333,+0.080] | +0.71/2.73/2.26/4.41/54.9 -0.027 [-0.050,-0.001] |
+| MHR all | 105/120 (12.5%) | 3.88 | +0.10/2.56/2.31/3.91/49.5 | +0.08/2.46/2.18/3.78/57.1 -0.101 [-0.128,-0.078] | -0.36/2.53/2.30/3.83/50.5 -0.029 [-0.107,+0.045] | -0.02/2.55/2.30/3.86/51.4 -0.003 [-0.019,+0.012] |
+| MHR short | 37/40 (7.5%) | 4.75 | +2.93/3.05/2.82/4.03/24.3 | +2.75/2.91/2.66/3.96/45.9 -0.144 [-0.193,-0.102] | +2.45/2.57/2.40/3.49/40.5 -0.488 [-0.521,-0.438] | +2.81/2.94/2.74/3.91/35.1 -0.112 [-0.122,-0.102] |
+| MHR mid | 35/40 (12.5%) | 0.00 | -0.00/0.88/0.65/1.41/100.0 | -0.01/0.96/0.68/1.60/100.0 +0.080 [+0.059,+0.101] | -0.45/0.84/0.65/1.22/100.0 -0.039 [-0.243,+0.131] | -0.12/0.88/0.56/1.38/100.0 +0.000 [-0.040,+0.040] |
+| MHR long | 33/40 (17.5%) | 4.75 | -2.97/3.09/2.95/3.94/24.2 | -2.81/2.95/2.80/3.85/24.2 -0.134 [-0.172,-0.103] | -3.41/3.49/3.41/4.43/9.1 +0.407 [+0.351,+0.446] | -3.09/3.20/3.10/4.05/18.2 +0.111 [+0.102,+0.120] |
+| MHR 25 | 56/60 (6.7%) | 3.86 | -0.38/2.50/2.30/3.78/50.0 | -0.43/2.39/2.14/3.66/60.7 -0.106 [-0.134,-0.081] | -0.38/2.50/2.30/3.78/50.0 +0.000 [+0.000,+0.000] | -0.48/2.52/2.23/3.80/55.4 +0.020 [+0.005,+0.033] |
+| MHR 46 | 49/60 (18.3%) | 3.90 | +0.64/2.62/2.39/3.97/49.0 | +0.66/2.53/2.27/3.90/53.1 -0.096 [-0.130,-0.065] | -0.33/2.56/2.30/3.86/51.0 -0.061 [-0.234,+0.089] | +0.51/2.59/2.40/4.01/46.9 -0.028 [-0.048,-0.009] |
+| Anny all | 102/120 (15.0%) | 3.88 | +0.44/2.80/2.23/4.59/52.0 | +0.45/2.76/2.06/4.57/55.9 -0.043 [-0.073,-0.013] | -0.05/2.74/2.05/4.52/53.9 -0.064 [-0.166,+0.040] | +0.34/2.79/2.27/4.53/52.9 -0.009 [-0.030,+0.014] |
+| Anny short | 35/40 (12.5%) | 4.75 | +3.32/3.57/3.28/5.00/22.9 | +3.17/3.49/3.18/5.01/34.3 -0.080 [-0.137,-0.039] | +2.84/3.12/2.64/4.52/37.1 -0.452 [-0.489,-0.401] | +3.22/3.48/3.18/4.91/28.6 -0.086 [-0.094,-0.079] |
+| Anny mid | 34/40 (15.0%) | 0.00 | +0.39/1.45/1.08/2.37/88.2 | +0.40/1.57/1.17/2.60/85.3 +0.123 [+0.090,+0.155] | -0.10/1.32/1.19/1.93/97.1 -0.128 [-0.329,+0.088] | +0.29/1.43/1.07/2.36/88.2 -0.017 [-0.054,+0.029] |
+| Anny long | 33/40 (17.5%) | 4.75 | -2.56/2.93/2.57/4.58/45.5 | -2.40/2.84/2.48/4.57/48.5 -0.090 [-0.124,-0.063] | -3.07/3.33/3.07/4.72/27.3 +0.396 [+0.364,+0.427] | -2.66/3.03/2.63/4.70/42.4 +0.090 [+0.076,+0.104] |
+| Anny 25 | 51/60 (15.0%) | 3.88 | +0.05/2.85/2.21/4.62/51.0 | +0.01/2.81/2.22/4.61/54.9 -0.041 [-0.072,-0.011] | +0.05/2.85/2.21/4.62/51.0 +0.000 [+0.000,+0.000] | -0.03/2.86/2.32/4.74/51.0 +0.009 [-0.010,+0.028] |
+| Anny 46 | 51/60 (15.0%) | 3.88 | +0.83/2.75/2.24/4.53/52.9 | +0.88/2.71/2.01/4.51/56.9 -0.046 [-0.091,-0.003] | -0.15/2.62/2.00/4.14/56.9 -0.131 [-0.333,+0.080] | +0.71/2.73/2.26/4.41/54.9 -0.027 [-0.050,-0.001] |
+
+### Public recordings
+
+| Group | Returned (none) | Height RMS | Current | Gain | Weight | Breadth |
+|---|---|---|---|---|---|---|
+| Still | 17/17 (0.0%) | 2.07 | -0.62/1.63/0.99/3.06/82.4 | -0.63/1.60/0.94/3.08/82.4 -0.026 [-0.104,+0.030] | -0.64/1.63/0.99/3.06/82.4 +0.004 [-0.007,+0.017] | -0.67/1.65/0.98/3.07/82.4 +0.023 [-0.002,+0.042] |
+| Arms out | 15/15 (0.0%) | 2.02 | -0.27/1.46/1.05/2.43/80.0 | -0.18/1.45/1.15/2.54/80.0 -0.014 [-0.124,+0.089] | -0.28/1.46/1.05/2.43/80.0 -0.009 [-0.035,+0.006] | -0.32/1.48/1.11/2.42/80.0 +0.011 [-0.017,+0.035] |
 
 ## Sources and limits
 
