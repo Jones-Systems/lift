@@ -641,10 +641,11 @@ for (const reply of [{ record: version2Record }, { saveKey: 'older-save', record
     });
     await assert.rejects(f.store.saveMovementAssessment(version2, 'retry-me'), { code: 'invalid_response', effectUnknown: true });
     assert.equal(f.store.identities.snapshot().has(id), false);
-    assert.deepEqual(await f.store.saveMovementAssessment(version2, 'retry-me'), kept);
+    const receipt = await f.store.saveMovementAssessment(version2, 'retry-me');
+    assert.deepEqual(receipt, kept);
     assert.equal(posts.length, 2);
     assert.deepEqual(posts[0], posts[1]);
-    assert.equal(matchesAssessment(f.store.identities.snapshot(), kept), true);
+    assert.equal(matchesAssessment(f.store.identities.snapshot(), receipt), true);
   });
 }
 
