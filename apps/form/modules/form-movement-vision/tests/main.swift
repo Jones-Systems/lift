@@ -76,6 +76,59 @@ for rotated in [false, true] {
   check(follows(next(360), 360), "a stable return to the tap should start a fresh track")
   tracker.finish()
 }
+
+// A tap just beyond the rim lands on the static background. A partial ring can
+// guide the search, but it cannot establish scale even with a known diameter.
+for rotated in [false, true] {
+  let orientation: CGImagePropertyOrientation = rotated ? .right : .up
+  let tracker = PlateTracker(anchor: PlateAnchor(x: 186.0 / 320, y: 0.75, diameterMm: 450), trackingLevel: .accurate)
+  let first = tracker.start(frame(360, rotated: rotated), orientation: orientation, timestampSec: 0)
+  check(abs((first.x ?? 0) * 320 - 160) < 4 && abs((first.y ?? 0) * 480 - 360) < 4, "off-rim tap")
+  check(!tracker.calibration.calibrated && tracker.calibration.pixelsPerMeter == nil, "estimated rim cannot set scale")
+  for i in 1...10 {
+    let y = 360 - 6 * i
+    let point = tracker.track(frame(y, rotated: rotated), orientation: orientation, timestampSec: Double(i) / 30)
+    check(abs((point.y ?? 0) * 480 - Double(y)) < 4, "follow corrected tap at frame \(i)")
+  }
+}
+
+// The wrist signal is opt-in. A long floor pause, an interrupted observation
+// and a low-confidence excursion cannot disqualify a stationary plate.
+do {
+  let tracker = PlateTracker(anchor: PlateAnchor(x: 0.5, y: 0.75, diameterMm: nil), trackingLevel: .accurate)
+  let pixels = frame(360)
+  _ = tracker.start(pixels, orientation: .up, timestampSec: 0)
+  var index = 0
+  func sample(_ y: Double, confidence: Double = 1, lag: Double = 0) -> BarTrackPoint {
+    index += 1
+    let time = Double(index) / 30
+    let wrist = MovementJoint(x: 0.4, y: y, confidence: confidence)
+    let pose = MovementPoseFrame(timestampSec: time - lag, joints: ["leftWrist": wrist], confidence: 1)
+    return tracker.track(pixels, orientation: .up, timestampSec: time, pose: pose)
+  }
+  for _ in 1...60 { check(sample(0.72).source == .tracked, "wrist pause") }
+  for _ in 1...4 { check(sample(0.52, confidence: 0.3).source == .tracked, "weak wrist") }
+  for _ in 1...4 { check(sample(0.72).source == .tracked, "wrist visible") }
+  for _ in 1...4 { check(sample(0.52, lag: 0.1).source == .tracked, "stale wrist") }
+  for _ in 1...4 { check(sample(0.72).source == .tracked, "wrist before rise") }
+  for _ in 1...2 { check(sample(0.63).source == .tracked, "unconfirmed wrist rise") }
+  check(sample(0.61).source == .occluded && tracker.rejectedByWrist, "stationary lock despite wrist rise")
+  check(sample(0.72).source == .occluded, "rejected lock cannot resume")
+
+  index = 0
+  _ = tracker.start(pixels, orientation: .up, timestampSec: 0)
+  check(!tracker.rejectedByWrist, "a fresh tap clears the wrist rejection")
+  for _ in 1...4 { check(sample(0.72).source == .tracked, "pause after a fresh tap") }
+  for i in 1...12 {
+    index += 1
+    let time = Double(index) / 30
+    let wrist = MovementJoint(x: 0.4, y: 0.72 - Double(i) / 80, confidence: 1)
+    let pose = MovementPoseFrame(timestampSec: time, joints: ["leftWrist": wrist], confidence: 1)
+    let point = tracker.track(frame(360 - i * 6), orientation: .up, timestampSec: time, pose: pose)
+    check(point.source == .tracked && !tracker.rejectedByWrist, "wrist and plate rise together")
+  }
+}
+
 // A plate near the floor can be partially outside the frame. Keep the visible part of the seed.
 let cropped = PlateTracker(anchor: PlateAnchor(x: 0.5, y: 472.0 / 480, diameterMm: nil), trackingLevel: .accurate)
 _ = cropped.start(frame(472, rack: false), orientation: .up, timestampSec: 0)

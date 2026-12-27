@@ -92,19 +92,20 @@ struct BarKalmanFilter {
   }
 }
 
-/// Initial plate estimate around the user's tap: the most circular closed contour that contains the tap,
-/// else a fixed box. Only a contour measurement can calibrate scale.
+/// Prefer a closed contour containing the tap. A partial rim may guide the
+/// fallback box, but only a contour measurement can calibrate scale.
 enum PlateLocator {
   struct Estimate {
     let center: CGPoint
     let radius: CGFloat
     let method: PlateDetectionMethod
+    let patchLimit: CGFloat?
   }
 
   static func locate(_ pixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, imageSize: CGSize,
     tap: CGPoint) -> Estimate {
     let minDimension = min(imageSize.width, imageSize.height)
-    let fallback = Estimate(center: tap, radius: minDimension * 0.09, method: .roiFallback)
+    let fallback = Estimate(center: tap, radius: minDimension * 0.09, method: .roiFallback, patchLimit: nil)
     guard minDimension >= 32 else { return fallback }
     // A square search window keeps contour normalization isotropic. Shift rather than clip it at the edges.
     let side = (minDimension * 0.6).rounded()
@@ -124,9 +125,64 @@ enum PlateLocator {
       guard let circle = bestCircle(in: crop, containing: localTap, darkOnLight: darkOnLight,
         radius: minRadius...0.5) else { continue }
       let center = CGPoint(x: window.minX + circle.center.x * side, y: window.minY + (1 - circle.center.y) * side)
-      return Estimate(center: center, radius: circle.radius * side, method: .contour)
+      return Estimate(center: center, radius: circle.radius * side, method: .contour,
+        patchLimit: circle.radius * side)
+    }
+    if let rim = PlateLuma.read(pixelBuffer, orientation, { nearbyRim($0, near: tap) }),
+      hypot(rim.center.x - tap.x, rim.center.y - tap.y) > fallback.radius / 2 {
+      // On a small target the usual patch may follow more rack than sleeve.
+      // Keep the box uncalibrated even if the tap was corrected.
+      return Estimate(center: rim.center, radius: fallback.radius, method: .roiFallback,
+        patchLimit: rim.radius < fallback.radius ? fallback.radius : nil)
     }
     return fallback
+  }
+
+  // A rim may be interrupted or cropped. Look for an intensity step of the same
+  // polarity around a circle, capping each ray so one hard edge can't dominate.
+  private static func nearbyRim(_ image: PlateLuma, near tap: CGPoint) -> (center: CGPoint, radius: CGFloat)? {
+    let scale = Double(min(image.width, image.height))
+    let contrastCap = 36
+    let rayCount = 32
+    let directions = (0..<rayCount).map { i in
+      let angle = Double(i) * .pi / Double(rayCount / 2)
+      return (cos(angle), sin(angle))
+    }
+    var best = 0.0
+    var rim: (center: CGPoint, radius: CGFloat)?
+    var radius = scale * 0.05
+    while radius <= scale * 0.31 {
+      let rays = directions.map { u, v in
+        (Int((u * radius * 0.88).rounded()), Int((v * radius * 0.88).rounded()),
+          Int((u * radius * 1.12).rounded()), Int((v * radius * 1.12).rounded()))
+      }
+      // A sixth of a radius per step, out to 1 2/3 radii from the tap.
+      for j in -10...10 {
+        let y = Int((tap.y + Double(j) * radius / 6).rounded())
+        guard (0..<image.height).contains(y) else { continue }
+        for i in -10...10 where i * i + j * j <= 100 {
+          let x = Int((tap.x + Double(i) * radius / 6).rounded())
+          guard (0..<image.width).contains(x) else { continue }
+          var sum = 0
+          for (a, b, c, d) in rays {
+            guard (0..<image.width).contains(x + c), (0..<image.height).contains(y + d) else { continue }
+            // Both inner coordinates lie between the checked centre and outer sample.
+            let inner = image.pixels[(x + a) * image.dx + (y + b) * image.dy]
+            let outer = image.pixels[(x + c) * image.dx + (y + d) * image.dy]
+            sum += min(contrastCap, max(-contrastCap, Int(outer) - Int(inner)))
+          }
+          // Prefer closer rings by up to a tenth of the normalized contrast.
+          let strength = Double(abs(sum)) / Double(contrastCap * rays.count)
+          let score = strength - 0.001 * Double(i * i + j * j)
+          if score > best {
+            best = score
+            rim = (CGPoint(x: x, y: y), radius)
+          }
+        }
+      }
+      radius *= 1.12
+    }
+    return best >= 0.46 ? rim : nil
   }
 
   private static func bestCircle(in image: CIImage, containing tap: CGPoint, darkOnLight: Bool,
@@ -296,9 +352,47 @@ private struct PlatePatch {
     // Refresh only a well-matched changing view. Never learn a marginal match or overwrite the seed.
     if recovering || (0.75..<0.9).contains(best) {
       let p = image.pixels + bx * image.dx + by * image.dy
-      if let patch = Self.normalized(offsets.map({ Double(p[$0]) })) { recent = patch }
+      if let patch = Self.normalized(offsets.map({ Double(p[$0]) })) {
+        // Keep a small contribution from the original view. A chain of individually
+        // plausible updates can otherwise walk away from the sleeve.
+        let blend = patch.indices.map { 0.8 * patch[$0] + 0.2 * seed[$0] }
+        let norm = sqrt(blend.reduce(0) { $0 + $1 * $1 })
+        recent = blend.map { $0 / norm }
+      }
     }
     return (CGPoint(x: bx, y: by), min(1, best))
+  }
+}
+
+/// Optional check for lifts that begin with the hands on the bar. Follow the
+/// same wrist across a short run of reliable observations. No clock alone can
+/// distinguish a stationary rack from a pause on the floor.
+private struct WristRise {
+  private var baseline: MovementJoint?
+  private var resting = 0
+  private var raised = 0
+
+  mutating func observe(_ joint: MovementJoint?) -> Bool {
+    guard let joint, joint.confidence >= 0.6,
+      (0...1).contains(joint.x), (0...1).contains(joint.y) else {
+      self = WristRise()
+      return false
+    }
+    guard let baseline, abs(joint.x - baseline.x) <= 0.1 else {
+      self = WristRise(baseline: joint, resting: 1)
+      return false
+    }
+    let rise = baseline.y - joint.y
+    if resting < 3 {
+      if abs(rise) <= 0.02 {
+        resting += 1
+      } else {
+        self = WristRise(baseline: joint, resting: 1)
+      }
+    } else {
+      raised = rise >= 0.05 ? raised + 1 : 0
+    }
+    return raised >= 3
   }
 }
 
@@ -311,6 +405,11 @@ final class PlateTracker {
   private(set) var started = false
   var trackingLevel: VNRequestTrackingLevel
   private var patch: PlatePatch?
+  private var leftWrist = WristRise()
+  private var rightWrist = WristRise()
+  private var hasMovedFromStart = false
+  /// A contradictory wrist rise invalidates this lock until a new start.
+  private(set) var rejectedByWrist = false
   private var filter: BarKalmanFilter?
   private var imageSize = CGSize.zero
   private var lastTimestamp = 0.0
@@ -335,10 +434,14 @@ final class PlateTracker {
     let normalizedBox = CGRect(x: box.minX / imageSize.width, y: box.minY / imageSize.height,
       width: box.width / imageSize.width, height: box.height / imageSize.height)
     patch = PlateLuma.read(pixelBuffer, orientation) {
-      PlatePatch($0, center: estimate.center, rim: estimate.method == .contour ? estimate.radius : nil)
+      PlatePatch($0, center: estimate.center, rim: estimate.patchLimit)
     }
     recovering = false
     pendingReturn = nil
+    leftWrist = WristRise()
+    rightWrist = WristRise()
+    hasMovedFromStart = false
+    rejectedByWrist = false
     filter = BarKalmanFilter(center: estimate.center, scale: Double(max(imageSize.width, imageSize.height)))
     let measured = estimate.method == .contour
     let pixelsPerMeter = anchor.diameterMm.flatMap { measured ? Double(side) / ($0 / 1000) : nil }
@@ -352,7 +455,9 @@ final class PlateTracker {
       y: Double(estimate.center.y / imageSize.height), confidence: measured ? 1 : 0.5, source: .tracked)
   }
 
-  func track(_ pixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, timestampSec: Double) -> BarTrackPoint {
+  /// Supply a synchronized pose only for lifts that start with a grip on the bar.
+  func track(_ pixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, timestampSec: Double,
+    pose: MovementPoseFrame? = nil) -> BarTrackPoint {
     guard started, var filter, timestampSec.isFinite, timestampSec > lastTimestamp else {
       recovering = true
       pendingReturn = nil
@@ -398,6 +503,28 @@ final class PlateTracker {
         return .occluded(timestampSec)
       }
       filter.update(match.point, measurementVariance: variance)
+    }
+    // Compare each wrist only during the initial stationary lock. Once
+    // the plate moves, later pauses and returns cannot disqualify it.
+    if !hasMovedFromStart {
+      hasMovedFromStart = hypot(match.point.x - candidate.origin.x, match.point.y - candidate.origin.y)
+        > min(imageSize.width, imageSize.height) * 0.025
+      if recovering {
+        leftWrist = WristRise()
+        rightWrist = WristRise()
+      }
+      if !hasMovedFromStart, let pose, abs(pose.timestampSec - timestampSec) < 0.001 {
+        let left = leftWrist.observe(pose.joints["leftWrist"])
+        let right = rightWrist.observe(pose.joints["rightWrist"])
+        if left || right {
+          rejectedByWrist = true
+          patch = nil
+          return .occluded(timestampSec)
+        }
+      } else {
+        leftWrist = WristRise()
+        rightWrist = WristRise()
+      }
     }
     patch = candidate
     recovering = false
