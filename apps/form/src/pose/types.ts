@@ -5,7 +5,7 @@
 import type { BarSample } from './movementAssessment';
 
 export type {
-  BarSample, Confidence, Film, FilmingCheckResult, Fix, FramingTarget, MeasurementFraming, Metric,
+  BarSample, Confidence, Film, FilmingCheckResult, FilmingEvidence, Fix, FramingTarget, MeasurementFraming, Metric,
   PreviewPoseEvent, PreviewSignals, Reason, UnavailableFraming, UnknownResult,
 } from './movementAssessment';
 
@@ -196,8 +196,30 @@ export type PreSetMeasurement =
   | 'shin_angle' | 'thigh_angle' | 'hip_height'
   | 'bar_path' | 'heel_lift' | 'midfoot_alignment';
 
+/** The same capped time weights used for the verdict. A null signal was not checked. */
+export type PreSetWindow = {
+  spanS: number;
+  sampledS: number;
+  side: 'left' | 'right' | 'both';
+  joints: readonly Joint[];
+  alignedS: number;
+  measuredView: CameraView | 'unknown';
+  chainS: number;
+  sustainedChain: boolean;
+  simultaneousS: number;
+};
+
+export type PreSetEvidence = {
+  window: PreSetWindow;
+  directChains: Partial<Record<PreSetMeasurement, boolean>>;
+  heel: boolean | null;
+  toe: boolean | null;
+  plate: boolean | null;
+};
+
 /** Overall readiness covers the core body view. A measurement's result covers its own inputs. */
 export type PreSetSetup = PreSetDecision & {
+  evidence: PreSetEvidence | null;
   measurements: Readonly<Partial<Record<PreSetMeasurement, PreSetDecision>>>;
 };
 

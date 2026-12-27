@@ -1,7 +1,7 @@
 // On-device assessment contracts. Pattern is distinct from the Body Scan suggestion taxonomy.
 import type {
   BarTrackPoint, CameraView, CaptureProtocol, ConfidenceLevel, ExerciseKind,
-  Joint, LiftSetAnalysis, PlateCalibration, PoseFrame, SetupIssue, WithheldReason
+  Joint, LiftSetAnalysis, PlateCalibration, PoseFrame, PreSetWindow, SetupIssue, WithheldReason
 } from './types';
 
 export type Pattern = 'squat' | 'hinge' | 'lunge_single_leg' | 'push' | 'pull' | 'overhead'
@@ -54,16 +54,32 @@ export type Fix = {
   message: string
 }
 export type FramingTarget = Metric | 'reps' | 'ascent' | 'heel' | 'speed'
+type FramingObservation = 'sustainedChain' | 'visiblePlate' | 'directHeel' | 'directToe' | 'directPlane'
+  | 'directChain' | 'knownRoll' | 'flatSupport' | 'unloaded' | 'inPlane' | 'calibratedScale'
+  | 'independentScale' | 'stablePlane' | 'frontal' | 'knownSide' | 'pelvisFrame' | 'simultaneousBilateral'
+  | 'clock' | 'plumb' | 'plateCalibrated' | 'standingHeight'
+// Only true supports a claim. False means checked but not sustained, null means unchecked.
+// Omitted keys do not apply to the target.
+export type TargetEvidence = Readonly<Partial<Record<FramingObservation, boolean | null>>>
+export type FilmingEvidence = {
+  singleSubject: Film['singleSubject']
+  subjectCoveredS: number | null // sampled time covered by the clip assertion, not an identity track
+  protocolView: Film['protocol']['view']
+  window: PreSetWindow | null
+  targets: Readonly<Partial<Record<FramingTarget, TargetEvidence>>>
+}
 export type UnavailableFraming =
-  | { target: FramingTarget, status: 'unavailable', reason: Reason, fix?: Fix }
+  | { target: FramingTarget, status: 'unavailable', reason: Reason, fix: Fix, confidence: Confidence }
+  | { target: FramingTarget, status: 'unavailable', reason: Reason, fix?: never, confidence?: never }
   | { target: FramingTarget, status: 'not_sure', reason: Reason }
 export type MeasurementFraming = UnavailableFraming
   | { target: FramingTarget, status: 'framed', confidence: Confidence }
-export type FilmingCheckResult =
+export type FilmingCheckResult = { evidence: FilmingEvidence } & (
   | (UnknownResult & { measurements: readonly UnavailableFraming[] })
   | { status: 'ready', confidence: Confidence, measurements: readonly MeasurementFraming[] }
   | { status: 'not_ready', fixes: readonly [Fix, ...Fix[]], confidence: Confidence,
       measurements: readonly UnavailableFraming[] }
+)
 export type RecognitionResult = UnknownResult
   | { status: 'pattern_only', pattern: Pattern, confidence: Confidence, reason: Reason }
   | { status: 'identified', exercise: ExerciseKind, pattern: Pattern,

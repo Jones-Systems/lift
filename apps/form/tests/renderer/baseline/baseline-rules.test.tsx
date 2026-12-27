@@ -324,6 +324,43 @@ describe('notes on this phone', () => {
       sensation: SENSATIONS.map((option) => option.key), effortAt: EFFORT_PLACES.map((place) => place.key), effort: longest(EFFORTS), pain: longest(PAINS), painAreas: AREAS.map((area) => area.key), stop: longest(STOPS) }, DAY);
     expect(new TextEncoder().encode(writeText(full)).length).toBeLessThanOrEqual(BASELINE_MAX_BYTES);
   });
+  test('valid notes keep the same bytes and older notes without warnings still open', async () => {
+    const { items, port } = memory(), store = createBaselineStore(port), key = await baselineKey('account-a');
+    const valid = withWarning(did({ amount: 4, source: 'counted', pain: 'new', painAreas: ['knee'] }), 'worsening', DAY);
+    await store.save('account-a', valid);
+    const text = items.get(key);
+    expect(writeText((await store.load('account-a'))!.notes!)).toBe(text);
+    expect(items.get(key)).toBe(text);
+    expect(readBaseline({ version: 1, updatedAt: DAY.toISOString() })).toEqual(emptyBaseline(undefined, DAY));
+  });
+  test('missing or invalid variations cannot discard a stop or invent one', () => {
+    const recover = (fields: object) => readBaseline({ ...emptyBaseline(), steps: { 'push-up': { amount: 4, source: 'timer', ...fields } } })!;
+    for (const fields of [{ stop: 'pain' }, { way: 'unknown', pain: 'unsure' }, { way: null, pain: 'new' }]) {
+      const saved = recover(fields);
+      expect(mustStop(saved)).toBe(true);
+      expect(planInput(saved, 'regular', EMPTY_INJURY).askInjury).toBe(true);
+      expect(saved.steps['push-up']).toMatchObject({ amount: null, source: null, way: null });
+    }
+    const familiar = recover({ pain: 'familiar', painAreas: ['knee'] });
+    expect(planInput(familiar, 'regular', EMPTY_INJURY)).toMatchObject({ askInjury: true, painToAdd: ['knee'] });
+    expect(recover({ pain: 'unknown', painAreas: ['knee'] }).steps).toEqual({});
+  });
+  test('unreadable warnings do not clear the check or overwrite the saved item', async () => {
+    const { items, port } = memory(), store = createBaselineStore(port), key = await baselineKey('account-a');
+    for (const warnings of [null, {}, 'unknown', ['unknown'], [false]]) {
+      const text = JSON.stringify({ ...emptyBaseline(), warnings });
+      items.set(key, text);
+      await expect(store.load('account-a')).rejects.toThrow('baseline_unreadable');
+      expect(items.get(key)).toBe(text);
+    }
+    for (const warnings of ['worsening', ['unknown', 'worsening']]) {
+      items.set(key, JSON.stringify({ ...emptyBaseline(), warnings }));
+      const saved = (await store.load('account-a'))!.notes!;
+      expect(saved.warnings).toEqual(['worsening']);
+      expect(mustStop(saved)).toBe(true);
+      expect(planInput(saved, 'regular', EMPTY_INJURY).askInjury).toBe(true);
+    }
+  });
   test('an unreadable item is distinct from no notes, and damaged fields never invent an answer', async () => {
     const { items, port } = memory(), store = createBaselineStore(port), key = await baselineKey('account-a');
     expect(await store.load('account-a')).toBeNull();

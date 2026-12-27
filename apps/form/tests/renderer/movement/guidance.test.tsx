@@ -314,6 +314,7 @@ test('a generated preview with an unknown view stays uncertain through filming a
   };
   const unknown = { status: 'not_sure', confidence: 'low', reason: 'unknown_view' } as const;
   expect(checkFilming(input, 'squat', 'side', ['reps'])).toEqual({
+    evidence: { singleSubject: true, subjectCoveredS: null, protocolView: 'unknown', window: null, targets: { reps: { sustainedChain: null } } },
     ...unknown, measurements: [{ target: 'reps', status: 'not_sure', reason: 'unknown_view' }],
   });
   const recognition = recognize(input);

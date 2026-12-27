@@ -27,7 +27,7 @@ import {
 } from './thresholds';
 import type {
   BarSource, BarTrackPoint, BodyProportionsInput, CameraView, CaptureProtocol, CheckId, CheckStatus, ExerciseKind, Joint, Landmark,
-  LiftSetAnalysis, PlateCalibration, PoseFrame, PreSetBodyPart, PreSetDecision, PreSetFrame, PreSetIssue, PreSetMeasurement,
+  LiftSetAnalysis, PlateCalibration, PoseFrame, PreSetBodyPart, PreSetDecision, PreSetEvidence, PreSetFrame, PreSetIssue, PreSetMeasurement,
   PreSetSetup, PreSetSetupOptions, PreSetUncertainty,
   ProportionSource, Rep, RepAnalysis, RepCheck, RepMeasures, RepStart,
   SetCheck, SetupIssue, SmoothedBarPoint, TempoTarget, WithheldReason,
@@ -271,13 +271,14 @@ export function filmingSampleWeight(previous: number | undefined, t: number, nex
 
 function checkPreSet(frames: readonly PreSetFrame[], exercise: ExerciseKind, { view = 'side', footPoints = false }: PreSetSetupOptions): PreSetSetup {
   const measures = measuredInSetup(exercise);
-  const withMeasures = (core: PreSetDecision, measure: (needs: SetupNeeds, id: string) => PreSetDecision): PreSetSetup => ({
-    ...core,
-    measurements: Object.fromEntries(Object.entries(measures).map(([id, needs]) => [id, measure(needs, id)])),
+  const withMeasures = (core: PreSetDecision, observations: PreSetEvidence | null,
+    measure: (needs: SetupNeeds, id: PreSetMeasurement) => PreSetDecision): PreSetSetup => ({
+    ...core, evidence: observations,
+    measurements: Object.fromEntries(Object.entries(measures).map(([id, needs]) => [id, measure(needs, id as PreSetMeasurement)])),
   });
   const unavailable = (reason: PreSetUncertainty): PreSetSetup => {
     const decision = { status: 'cant_tell', reasons: [reason] } as const;
-    return withMeasures(decision, () => decision);
+    return withMeasures(decision, null, () => decision);
   };
   const last = frames.at(-1)?.frame;
   if (!last || !Number.isFinite(last.t)) return unavailable({ code: 'window_too_short' });
@@ -315,15 +316,31 @@ function checkPreSet(frames: readonly PreSetFrame[], exercise: ExerciseKind, { v
     return { frame, bar, weight, hasPose, small, side: sideVote(frame), plate: preSetBar(sample), view: viewEvidence(frame, view, family) };
   });
 
-  function sustained(votes: readonly boolean[], share: number = PRE_SET.issueTimeShare): boolean {
-    const seconds = votes.reduce((sum, vote, i) => vote ? sum + samples[i]!.weight : sum, 0);
-    return seconds >= span * share;
-  }
+  const seconds = (votes: readonly boolean[]) => votes.reduce((sum, vote, i) => vote ? sum + samples[i]!.weight : sum, 0);
+  const sustained = (votes: readonly boolean[], share: number = PRE_SET.issueTimeShare) => seconds(votes) >= span * share;
   const nearSide = view === 'side' ? SIDES.find(side => sustained(samples.map(s => s.side === side))) : undefined;
   const sides = nearSide ? [nearSide] : SIDES;
   const barAvailable = recent.some(({ bar }) => bar !== null);
 
-  function decide(needs: SetupNeeds, checkView: boolean): PreSetDecision {
+  const aligned = samples.map(s => s.view === 'aligned');
+  const footSeen = (part: 'heel' | 'toe') => {
+    const joints = sides.map(side => chainOf(side)[part]);
+    if (!footPoints && !samples.some(s => joints.some(j => s.frame.joints[j]))) return null;
+    return sustained(samples.map(s => joints.every(j => preSetJoint(s.frame, j) === 'seen')), MIN_TRACKED_FRAME_SHARE);
+  };
+  const observations: PreSetEvidence = {
+    window: {
+      spanS: span, sampledS: samples.reduce((sum, s) => sum + s.weight, 0), side: nearSide ?? 'both',
+      alignedS: seconds(aligned), measuredView: sustained(aligned, MIN_TRACKED_FRAME_SHARE) ? view : 'unknown',
+      joints: [], chainS: 0, sustainedChain: false, simultaneousS: 0,
+    },
+    directChains: {},
+    heel: footSeen('heel'), toe: footSeen('toe'),
+    plate: barAvailable ? sustained(samples.map(s => s.plate === 'seen'), MIN_TRACKED_FRAME_SHARE) : null,
+  };
+
+  function decide(needs: SetupNeeds, id?: PreSetMeasurement): PreSetDecision {
+    const checkView = id !== 'rep_count';
     if (needs.bar && !barAvailable) return { status: 'cant_tell', reasons: [{ code: 'bar_unavailable' }] };
     const required = sides.flatMap(side => needs.parts.map(part => ({ part, side, joints: setupPartJoints(side, part) })));
     const evidence = samples.map(s => {
@@ -352,12 +369,21 @@ function checkPreSet(frames: readonly PreSetFrame[], exercise: ExerciseKind, { v
     reportPart('unseen', 'joint_not_seen');
     if (needs.bar && sustained(evidence.map(s => s.plate === 'cut_off'))) issues.push({ code: 'bar_cut_off' });
     if (needs.bar && sustained(evidence.map(s => s.plate === 'unseen'))) issues.push({ code: 'bar_not_seen' });
-    const [issue, ...others] = issues;
-    if (issue) return { status: 'not_ready', reasons: [issue, ...others] };
-
     const jointsReady = evidence.map(s => s.visibility.every(v => v === 'seen'));
     const ready = evidence.map((s, i) => (!checkView || s.view === 'aligned') && (!needs.bar || s.plate === 'seen')
       && !s.tooClose && !s.tooFar && jointsReady[i]);
+    if (!id) {
+      observations.window.joints = required.flatMap(r => r.joints);
+      observations.window.chainS = seconds(jointsReady);
+      observations.window.sustainedChain = sustained(jointsReady, MIN_TRACKED_FRAME_SHARE);
+      observations.window.simultaneousS = seconds(ready);
+    } else if (needs.parts.some(part => part !== 'foot')) {
+      // Foot landmarks are reported independently from the anatomical chain.
+      observations.directChains[id] = sustained(evidence.map(s =>
+        required.every(({ part }, i) => part === 'foot' || s.visibility[i] === 'seen')), MIN_TRACKED_FRAME_SHARE);
+    }
+    const [issue, ...others] = issues;
+    if (issue) return { status: 'not_ready', reasons: [issue, ...others] };
     if (sustained(ready, MIN_TRACKED_FRAME_SHARE)) return { status: 'ready', reasons: [] };
 
     const reasons: PreSetUncertainty[] = [];
@@ -373,7 +399,7 @@ function checkPreSet(frames: readonly PreSetFrame[], exercise: ExerciseKind, { v
     return { status: 'cant_tell', reasons: [reason ?? { code: 'visibility_changes' }, ...rest] };
   }
 
-  return withMeasures(decide({ parts: coreParts }, true), (needs, id) => decide(needs, id !== 'rep_count'));
+  return withMeasures(decide({ parts: coreParts }), observations, decide);
 }
 
 // Rep segmentation ---------------------------------------------------------------------------

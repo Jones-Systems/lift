@@ -36,7 +36,8 @@ export const isAdult = (age: number | null | undefined): boolean => typeof age =
 export type AmountSource = 'timer' | 'counted' | 'camera' | 'typed';
 
 export type StepResult = {
-  way: Way;
+  /** A recovered answer can lack a readable variation. It has no measurement. */
+  way: Way | null;
   /** Whole seconds held, or squats counted. */
   amount: number | null;
   source: AmountSource | null;
@@ -103,7 +104,7 @@ export const mustStop = (baseline: Baseline): boolean => baseline.warnings.lengt
 /** A part that hurt or felt unsteady is not offered again until that answer changes. */
 export const mayRepeat = (step: StepResult): boolean => !isPainful(step) && step.stop !== 'unsteady';
 /** The person said this standing part was fine: done, no pain, and stopped by choice or at the limit. No answer is not a yes. */
-const saidFine = (step: StepResult): boolean => step.way !== 'seated' && step.amount !== null && step.pain === 'none'
+const saidFine = (step: StepResult): boolean => step.way !== null && step.way !== 'seated' && step.amount !== null && step.pain === 'none'
   && (step.stop === 'chose' || step.stop === 'limit') && step.effort !== 'too_hard';
 /** The squat views are done standing. They are offered only after the whole check, while every standing part so far was said to be fine. */
 export function extrasOffered(baseline: Baseline, protocol: Protocol): boolean {
@@ -204,18 +205,18 @@ const SOURCES: readonly AmountSource[] = ['timer', 'counted', 'camera', 'typed']
 function readResult(step: Step, value: unknown): StepResult | 'skipped' | null {
   if (value === 'skipped') return 'skipped';
   if (!plain(value)) return null;
-  const way = step.ways.find((option) => option.way === value.way)?.way;
-  if (!way) return null;
-  const amount = Number.isSafeInteger(value.amount) && (value.amount as number) > 0 && (value.amount as number) <= step.most
+  const way = step.ways.find((option) => option.way === value.way)?.way ?? null;
+  const amount = way && Number.isSafeInteger(value.amount) && (value.amount as number) > 0 && (value.amount as number) <= step.most
     ? value.amount as number : null;
-  return {
+  const result: StepResult = {
     way, amount, source: amount === null ? null : SOURCES.find((source) => source === value.source) ?? 'typed', interrupted: value.interrupted === true,
-    sensation: settled(manyOf(SENSATIONS, value.sensation)), effortAt: settled(manyOf(placesFor(step), value.effortAt)), effort: oneOf(EFFORTS, value.effort), pain: oneOf(PAINS, value.pain),
-    painAreas: manyOf(AREAS, value.painAreas), stop: oneOf(STOPS, value.stop),
+    sensation: settled(manyOf(SENSATIONS, value.sensation)), effortAt: settled(manyOf(placesFor(step), value.effortAt)), effort: oneOf(EFFORTS, value.effort),
+    pain: oneOf(PAINS, value.pain), painAreas: manyOf(AREAS, value.painAreas), stop: oneOf(STOPS, value.stop),
   };
+  return way || !mayRepeat(result) ? result : null;
 }
 
-/** Keeps what it can read. A damaged part becomes "not done"; a damaged file becomes no check at all. */
+/** Keep readable stops even if the variation was lost. Unreadable warnings require the store's recovery path. */
 export function readBaseline(value: unknown, protocol: Protocol = STARTING_CHECK): Baseline | null {
   if (!plain(value) || value.version !== 1 || typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt))) return null;
   const saved = plain(value.steps) ? value.steps : {};
@@ -224,8 +225,9 @@ export function readBaseline(value: unknown, protocol: Protocol = STARTING_CHECK
     const result = readResult(step, saved[step.id]);
     if (result) steps[step.id] = result;
   }
-  const warnings = Array.isArray(value.warnings)
-    ? value.warnings.filter((item): item is Warning => typeof item === 'string' && Object.hasOwn(symptoms, item) && isWarning(item as Warning)) : [];
+  const reports = !Object.hasOwn(value, 'warnings') ? [] : Array.isArray(value.warnings) ? value.warnings : [value.warnings];
+  const warnings = reports.filter((item): item is Warning => typeof item === 'string' && Object.hasOwn(symptoms, item) && isWarning(item as Warning));
+  if (reports.length && !warnings.length) return null;
   return { version: 1, protocol: typeof value.protocol === 'number' ? value.protocol : protocol.version, updatedAt: value.updatedAt, steps, warnings,
     easier: value.easier === true && value.easierFrom === 'regular', easierFrom: value.easierFrom === 'regular' ? 'regular' : null, injuryReviewed: value.injuryReviewed === true };
 }
