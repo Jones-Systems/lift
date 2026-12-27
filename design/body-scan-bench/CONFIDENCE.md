@@ -2,7 +2,8 @@
 
 **Keep the app unchanged.** On 648 simulated bodies the proposed arm rule
 reduced overall RMS error from 3.83 to 3.32 cm, yet made estimates worse for
-the middle-span group. The leg rule covered only 16% of short legs. A second rule that simply widened each length's range reached
+the middle-span group. The leg rule covered only 16% of short legs.
+A second rule that simply widened each length's range reached
 80% overall and still missed over half of short legs. Neither passed.
 The app still uses the same errors by stand count and keeps confidence at
 `medium`. Landmark scores above 0.40 did not enter any rule.
@@ -95,6 +96,9 @@ height or which readings pass the original plausibility check.
    asymmetry or 4% leg asymmetry respectively. Recheck the weighted value
    against the original plausibility limit. Round raw length and error to
    tenths as in the app. This experiment covers at most two stands.
+   For mixed-depth bursts the prototype flags a stand for depth when at
+   least half its usable frames have a valid scale. Only those frames
+   get the correction. In the new grid each stand has one frame.
 
 ### Original development visits
 
@@ -139,23 +143,23 @@ someone with a limb difference.
 
 ## Two stands across body types
 
-I stopped tuning after the two rules failed and left the held set closed. The calculations in a temporary estimator
-and a separate analysis agreed for every returned length, interval and
-refusal on the camera and simulated-depth grid.
+I stopped tuning after the two rules failed and left the held set closed.
+A temporary estimator and a separate analysis agreed on every returned
+length, interval and refusal in the camera and simulated-depth runs.
 
 The comparison uses all 648 simulated bodies in the development grid, with
 two front frames per person, one per stand. I checked the original estimator's
 lengths and refusals against the shared baseline for every visit. The
 `types-dev` recipe (seed 9214703) crosses two template sexes, three heights,
-three spans, three leg lengths
-and four nominal size bands, with three bodies per cell. The span bands
+three spans, three leg lengths and four nominal size bands, with three
+bodies per cell. The span bands
 are −13 to −7, −6 to +6 and +7 to +13 cm from the height mean. Leg bands
 are −6 to −3.5, −3 to +3 and +3.5 to +6 cm. The size bands use waist and hip
 measurements from [NHANES 2021–23](https://www.cdc.gov/nchs/data/series/sr_03/sr03-050.pdf)
 as anchors, with the largest band extrapolated. BMI labels describe the
 intended stress conditions. They do not represent measured weights or
-population frequencies. The groups overlap. Three bodies per combination cannot support intersectional
-claims.
+population frequencies. The groups overlap. Three bodies per combination
+are too few to assess combinations of characteristics.
 
 Arrows compare **current → rule**, in cm except percentages. Neither length
 gained or lost any camera results. The paired RMS intervals below resample
@@ -257,6 +261,9 @@ With simulated depth (same grid, one noise draw at 2 cm SD, seed 849832),
 arm RMS went from 3.78 to 3.22 cm and refusals from 4 to 5 of 648. Coverage
 fell from 70.2% to 66.3%. The same middle-span regression remained,
 +0.570 cm [+0.419, +0.732]. Leg results do not use wrist depth.
+The extra refusal was an arm span. When the arm is absent from a saved
+result, depth provenance would have to stay consistent with the surviving
+length. No depth record was saved by this experiment.
 
 <details>
 <summary>Simulated depth by group</summary>
@@ -286,6 +293,62 @@ Height RMS uses the rule’s returns. RMS changes use common returns.
 
 </details>
 
+For a final check I kept the rule fixed on 108 of the same bodies, one
+per scene, each under 12 changes to the original visit. These are 1,296
+visits, still only 108 bodies. Near and far set distance to 2.05 and 3.2 m
+before stand jitter. Tilt sets 2.5°, dim lowers exposure by 1.5 stops,
+shirt swaps the fitted top for a T-shirt, and waist changes the rendered
+surface. The tone numbers are synthetic colours (control 4). They do not
+identify ancestry or establish performance across real skin tones. The
+comparison within each row uses the same images for both methods.
+
+The first waist variation also moved the hands. I used only its corrected
+trunk-only replacement. Under dim lighting arm RMS fell from 4.16 to 3.56
+cm, but refusals rose from 3 to 4 of 108 and coverage reached only 66.3%.
+For synthetic tone 7, both methods withheld 18 arm and 17 leg results
+out of 108. None of the 12 repeat conditions reached 75% leg coverage.
+Height RMS in these comparisons uses the rule's returns. No further
+adjustment was made.
+
+<details>
+<summary>Individual repeat conditions</summary>
+
+#### Arm span on repeated visits
+
+| Group | Returned | No result % | Height RMS | RMS | Paired change [95%] | Bias | Median | P90 | Coverage % |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| near | 105/108 | 2.8 | 8.88 | 4.05 → 3.56 | -0.489 [-0.662, -0.286] | 0.38 → 0.49 | 3.28 → 2.15 | 6.50 → 5.88 | 66.7 → 70.5 |
+| far | 108 → 107/108 | 0.0 → 0.9 | 8.90 | 3.70 → 2.82 | -0.890 [-1.107, -0.661] | 0.57 → 0.91 | 3.09 → 2.12 | 5.52 → 4.54 | 68.5 → 76.6 |
+| tilt | 106/108 | 1.9 | 8.93 | 3.98 → 3.27 | -0.711 [-0.964, -0.457] | 0.71 → 1.05 | 2.99 → 2.02 | 6.27 → 5.28 | 67.0 → 73.6 |
+| dim | 105 → 104/108 | 2.8 → 3.7 | 8.79 | 4.16 → 3.56 | -0.569 [-0.801, -0.336] | 1.19 → 1.73 | 3.22 → 2.72 | 6.51 → 5.91 | 64.8 → 66.3 |
+| shirt | 108/108 | 0.0 | 8.91 | 3.98 → 3.28 | -0.694 [-0.957, -0.429] | 0.67 → 1.11 | 3.15 → 2.22 | 5.82 → 5.07 | 67.6 → 70.4 |
+| waist | 107/108 | 0.9 | 8.94 | 3.94 → 3.19 | -0.746 [-1.010, -0.475] | 0.56 → 0.94 | 3.16 → 1.92 | 5.78 → 4.95 | 70.1 → 74.8 |
+| tone1 | 107/108 | 0.9 | 8.87 | 4.10 → 3.49 | -0.613 [-0.872, -0.340] | 0.78 → 1.21 | 3.26 → 2.23 | 6.21 → 5.49 | 65.4 → 69.2 |
+| tone2 | 108/108 | 0.0 | 8.91 | 3.92 → 3.19 | -0.730 [-0.987, -0.471] | 0.64 → 1.04 | 3.02 → 2.05 | 5.95 → 4.77 | 66.7 → 70.4 |
+| tone3 | 108/108 | 0.0 | 8.91 | 3.91 → 3.11 | -0.798 [-1.066, -0.529] | 0.49 → 0.82 | 3.15 → 2.08 | 5.68 → 4.84 | 65.7 → 73.1 |
+| tone5 | 107/108 | 0.9 | 8.94 | 4.05 → 3.43 | -0.620 [-0.843, -0.386] | 0.85 → 1.30 | 3.18 → 2.30 | 6.26 → 5.40 | 65.4 → 67.3 |
+| tone6 | 101/108 | 6.5 | 8.95 | 4.00 → 3.37 | -0.630 [-0.843, -0.403] | 0.73 → 1.12 | 3.14 → 2.40 | 6.32 → 5.62 | 69.3 → 72.3 |
+| tone7 | 90/108 | 16.7 | 8.95 | 4.00 → 3.38 | -0.614 [-0.872, -0.370] | 0.39 → 0.74 | 3.13 → 2.19 | 6.18 → 5.22 | 71.1 → 74.4 |
+
+#### Hip to ankle on repeated visits
+
+| Group | Returned | No result % | Height RMS | RMS | Paired change [95%] | Bias | Median | P90 | Coverage % |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| near | 105/108 | 2.8 | 3.82 | 2.63 → 2.64 | +0.001 [-0.002, +0.004] | 0.81 → 0.81 | 2.17 → 2.17 | 4.08 → 4.08 | 52.4 → 70.5 |
+| far | 108/108 | 0.0 | 3.82 | 2.53 → 2.53 | +0.001 [-0.000, +0.003] | 0.35 → 0.36 | 2.20 → 2.20 | 3.73 → 3.73 | 52.8 → 64.8 |
+| tilt | 106/108 | 1.9 | 3.84 | 2.54 → 2.54 | -0.001 [-0.006, +0.004] | 0.40 → 0.40 | 2.28 → 2.28 | 3.91 → 3.86 | 51.9 → 65.1 |
+| dim | 107/108 | 0.9 | 3.83 | 2.81 → 2.80 | -0.002 [-0.005, +0.001] | 0.86 → 0.86 | 2.59 → 2.60 | 4.45 → 4.42 | 45.8 → 57.0 |
+| shirt | 108/108 | 0.0 | 3.82 | 2.60 → 2.60 | -0.002 [-0.007, +0.002] | -0.45 → -0.45 | 2.02 → 2.02 | 4.16 → 4.16 | 54.6 → 63.9 |
+| waist | 107/108 | 0.9 | 3.81 | 2.69 → 2.69 | +0.000 [-0.004, +0.005] | 0.75 → 0.75 | 2.27 → 2.27 | 4.06 → 4.06 | 51.4 → 62.6 |
+| tone1 | 108/108 | 0.0 | 3.82 | 2.50 → 2.50 | -0.001 [-0.003, +0.001] | 0.32 → 0.32 | 2.34 → 2.33 | 3.67 → 3.67 | 51.9 → 63.0 |
+| tone2 | 108/108 | 0.0 | 3.82 | 2.51 → 2.51 | +0.002 [-0.000, +0.004] | 0.30 → 0.31 | 2.27 → 2.27 | 3.70 → 3.73 | 52.8 → 65.7 |
+| tone3 | 108/108 | 0.0 | 3.82 | 2.52 → 2.52 | +0.001 [+0.000, +0.004] | 0.40 → 0.40 | 2.36 → 2.36 | 3.82 → 3.82 | 52.8 → 65.7 |
+| tone5 | 107/108 | 0.9 | 3.80 | 2.57 → 2.57 | -0.001 [-0.005, +0.002] | 0.68 → 0.68 | 2.19 → 2.19 | 3.99 → 3.99 | 55.1 → 66.4 |
+| tone6 | 101/108 | 6.5 | 3.81 | 2.65 → 2.65 | -0.001 [-0.003, +0.002] | 0.73 → 0.74 | 2.16 → 2.15 | 3.99 → 3.99 | 52.5 → 64.4 |
+| tone7 | 91/108 | 15.7 | 3.79 | 2.66 → 2.65 | -0.002 [-0.007, +0.003] | 0.54 → 0.54 | 2.22 → 2.22 | 4.16 → 4.16 | 53.8 → 67.0 |
+
+</details>
+
 ## What the current checks can miss
 
 I ran the estimator at `9edf8f4c` on projected joints from the
@@ -296,7 +359,8 @@ pose reader invents a joint, or how a particular person can stand.
 - Two front stands at 175 cm with arm chains of 0.86 and 1.03 times the nose-to-ankle
   span and unchanged legs pass together. The raw spans differ by about 33 cm.
   The result is 180.8 cm with a 176.6–185.1 cm interval. The agreement check looks
-  only at torso divided by leg. Conversely, changing the fixture's `leg` from 0.86
+  only at torso divided by leg. The proposed difference check would withhold
+  the arm span and keep the leg here. Conversely, changing the fixture's `leg` from 0.86
   to 1.02 across stands loses **both** lengths with `views_disagree`.
 - At 175 cm the raw estimate can differ from the height average by up to
   `4 × hypot(population SD, unrounded reading error)`. That is 28.54 cm for one
