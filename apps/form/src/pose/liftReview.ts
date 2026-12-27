@@ -230,13 +230,29 @@ export function sideVote(frame: PoseFrame): Side | null {
 
 function viewEvidence(frame: PoseFrame, needed: CameraView, family: Family): 'aligned' | 'wrong' | 'unknown' {
   const joint = (name: Joint) => observedPoint(frame, name);
-  const width = median(SIDES.map(side => widthToTorso(joint, chainOf(side), SHOULDERS)));
   if (needed === 'side') {
-    // For leg measurements the pelvis can corroborate a profile while the shoulders turn.
-    const hips = family === 'press' ? Number.NaN : median(SIDES.map(side => widthToTorso(joint, chainOf(side), HIPS)));
-    if (width <= SIDE_MAX_SHOULDER_TO_TORSO || hips <= SIDE_MAX_SHOULDER_TO_TORSO) return 'aligned';
-    return Number.isFinite(width) ? 'wrong' : 'unknown';
+    const scale = median(SIDES.map(side => {
+      const chain = chainOf(side);
+      const shoulder = joint(chain.shoulder); const hip = joint(chain.hip);
+      return shoulder && hip ? 1 / distance(shoulder, hip) : Number.NaN;
+    }));
+    if (!Number.isFinite(scale)) return 'unknown';
+    const pair = ([left, right]: readonly [Joint, Joint]) => {
+      const a = joint(left); const b = joint(right);
+      return a && b ? { width: distance(a, b) * scale, offset: Math.abs(a.x - b.x) * scale } : null;
+    };
+    const shoulders = pair(SHOULDERS); const hips = pair(HIPS);
+    // A narrow pelvis can support a leg view when the far shoulder is weak. Neither pair
+    // can overrule contradictory horizontal separation in the other.
+    const profile = (shoulders && shoulders.width <= SIDE_MAX_SHOULDER_TO_TORSO)
+      || (family !== 'press' && hips && hips.width <= SIDE_MAX_SHOULDER_TO_TORSO);
+    if (profile && (!shoulders || shoulders.offset <= PRE_SET.maxSideShoulderOffset)
+      && (!hips || hips.offset <= PRE_SET.maxSideHipOffset)) return 'aligned';
+    // A close camera can separate the shoulders vertically even in a true profile.
+    if (!profile && shoulders && shoulders.offset > SIDE_MAX_SHOULDER_TO_TORSO) return 'wrong';
+    return 'unknown';
   }
+  const width = median(SIDES.map(side => widthToTorso(joint, chainOf(side), SHOULDERS)));
   if (width <= SIDE_MAX_SHOULDER_TO_TORSO) return 'wrong';
   if (width >= FRONT_MIN_SHOULDER_TO_TORSO) {
     if (observedPoint(frame, 'nose')) return needed === 'front' ? 'aligned' : 'wrong';
