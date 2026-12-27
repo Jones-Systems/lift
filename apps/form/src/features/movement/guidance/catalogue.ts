@@ -1,19 +1,19 @@
-import type { Check, Metric, Observation, Option, Pattern } from '../../../pose/movementAssessment';
+import type { Check, Metric, Option, Pattern } from '../../../pose/movementAssessment';
 import type { ExerciseKind } from '../../../pose/types';
 
-export const GUIDANCE_RULE_VERSION = 'movement-guidance/v1';
+export const GUIDANCE_RULE_VERSION = 'movement-guidance/v2';
 
 export const GUIDANCE_PREREQUISITES = ['F', 'U', 'M', 'P', 'R', 'L'] as const;
 export type GuidanceRow = typeof GUIDANCE_PREREQUISITES[number] | 'G' | 'D' | 'H+' | 'H−'
   | 'Q1' | 'Q2' | 'Q6' | 'Q7';
 type SourceId = `doi:10.${string}` | `pmid:${number}`;
-type ComparisonChange = Extract<Observation, { kind: 'comparison' }>['change'];
 type Angle = Extract<Metric, 'kneeInteriorDeg' | 'trunkThighBendDeg' | 'elbowInteriorDeg' | 'armElevationDeg'>;
 export type Signal = 'heel' | Angle;
 type Probe =
-  | { factor: ComparisonChange; result: 'depth' }
+  | { factor: 'raised_heels'; result: 'depth'; from: 'flat'; to: 'raised' }
+  | { factor: 'holding_on'; result: 'depth'; from: 'unsupported'; to: 'supported' }
   | { factor: 'range' | 'step_length' | 'hand_height' | 'assistance' | 'torso_position';
-      result: 'angle'; signal: Angle; direction: 'up' | 'down' };
+      result: 'angle'; settingDirection: 'up' | 'down'; signal: Angle; direction: 'up' | 'down' };
 
 export type Practice = Omit<Option, 'doseId'> & { equipment: readonly string[] };
 export type GuidanceRule = {
@@ -29,7 +29,7 @@ export type GuidanceRule = {
   alternatives: readonly [string, string, ...string[]];
   check: Check;
   practice: Practice;
-  easier: Practice & { setupId: string };
+  easier: Practice & { setupId: string; demand: 'lower' | 'needs_clinician_decision' };
 };
 
 const existingStop = 'existing-movement-stop';
@@ -46,7 +46,7 @@ export const GUIDANCE_RULES: readonly GuidanceRule[] = [
     exercise: 'squat', variantId: 'back-squat', pattern: 'squat', status: 'inactive',
     evidenceIds: ['pmid:41612762'],
     signals: [{ key: 'heel', rows: ['H+', 'H−'] }],
-    probe: { factor: 'raised_heels', result: 'depth' },
+    probe: { factor: 'raised_heels', result: 'depth', from: 'flat', to: 'raised' },
     question: 'Does a heel wedge change where your squat bottoms out?',
     alternatives: ['The foot angle may change how you move.', 'Your balance or choice of depth may change.', 'Depth can vary between attempts.'],
     check: check('squat-heel-wedge/v1', 'Compare the squat with a firm heel wedge.',
@@ -58,6 +58,7 @@ export const GUIDANCE_RULES: readonly GuidanceRule[] = [
     },
     easier: {
       exerciseId: 'back-squat', setupId: 'squat-wedge-shorter-range', setup: 'Shorter range with the wedge',
+      demand: 'needs_clinician_decision',
       cue: 'Keep the wedge and use your permitted shorter range.', equipment: ['barbell', 'heel-wedge'],
     },
   },
@@ -65,7 +66,7 @@ export const GUIDANCE_RULES: readonly GuidanceRule[] = [
     exercise: 'rdl', variantId: 'romanian-deadlift', pattern: 'hinge', status: 'inactive',
     evidenceIds: ['pmid:30662500'],
     signals: [{ key: 'trunkThighBendDeg', rows: ['Q2'] }],
-    probe: { factor: 'range', result: 'angle', signal: 'trunkThighBendDeg', direction: 'down' },
+    probe: { factor: 'range', result: 'angle', settingDirection: 'down', signal: 'trunkThighBendDeg', direction: 'down' },
     question: 'Would an earlier turnaround change the bend in your Romanian deadlift?',
     alternatives: ['You may have chosen the end point.', 'This version of the lift may ask for a different bend.'],
     check: check('rdl-turnaround/v1', 'Compare the same lift with an earlier turnaround.',
@@ -77,6 +78,7 @@ export const GUIDANCE_RULES: readonly GuidanceRule[] = [
     },
     easier: {
       exerciseId: 'romanian-deadlift', setupId: 'rdl-lighter', setup: 'Lighter implement',
+      demand: 'needs_clinician_decision',
       cue: 'Use the lighter option already available for this lift.', equipment: ['barbell'],
     },
   },
@@ -84,7 +86,7 @@ export const GUIDANCE_RULES: readonly GuidanceRule[] = [
     exercise: null, variantId: 'split-squat', pattern: 'lunge_single_leg', status: 'inactive',
     evidenceIds: ['doi:10.3389/fbioe.2023.1277493'],
     signals: [{ key: 'kneeInteriorDeg', rows: ['Q1'] }],
-    probe: { factor: 'step_length', result: 'angle', signal: 'kneeInteriorDeg', direction: 'up' },
+    probe: { factor: 'step_length', result: 'angle', settingDirection: 'up', signal: 'kneeInteriorDeg', direction: 'up' },
     question: 'Does a longer split stance change the bend of your front knee?',
     alternatives: ['Your step length may change how you distribute effort.', 'You may have shifted how much weight each leg carries.'],
     check: check('split-squat-step/v1', 'Compare with a longer step and the same depth target.',
@@ -93,6 +95,7 @@ export const GUIDANCE_RULES: readonly GuidanceRule[] = [
     practice: { exerciseId: 'split-squat', setup: 'Longer step', cue: 'Use the step you compared.', equipment: [] },
     easier: {
       exerciseId: 'split-squat', setupId: 'split-squat-shorter-range', setup: 'Shorter range',
+      demand: 'needs_clinician_decision',
       cue: 'Use your permitted shorter range.', equipment: [],
     },
   },
@@ -100,7 +103,7 @@ export const GUIDANCE_RULES: readonly GuidanceRule[] = [
     exercise: null, variantId: 'push-up', pattern: 'push', status: 'inactive',
     evidenceIds: ['pmid:21873902'],
     signals: [{ key: 'elbowInteriorDeg', rows: ['Q7'] }],
-    probe: { factor: 'hand_height', result: 'angle', signal: 'elbowInteriorDeg', direction: 'down' },
+    probe: { factor: 'hand_height', result: 'angle', settingDirection: 'up', signal: 'elbowInteriorDeg', direction: 'down' },
     question: 'Does a higher hand position change your push-up range?',
     alternatives: ['The floor version may ask for more effort.', 'Pace or your intended depth may have differed.'],
     check: check('push-up-hand-height/v1', 'Compare with hands on a higher, steady support.',
@@ -112,6 +115,7 @@ export const GUIDANCE_RULES: readonly GuidanceRule[] = [
     },
     easier: {
       exerciseId: 'push-up', setupId: 'push-up-higher-support', setup: 'Hands on a higher support',
+      demand: 'needs_clinician_decision',
       cue: 'Use the permitted higher support.', equipment: ['higher-push-up-support'],
     },
   },
@@ -120,7 +124,7 @@ export const GUIDANCE_RULES: readonly GuidanceRule[] = [
     evidenceIds: ['doi:10.1002/ejsc.12243'],
     // The press elbow-angle protocol does not qualify a pull-up measurement.
     signals: [],
-    probe: { factor: 'assistance', result: 'angle', signal: 'elbowInteriorDeg', direction: 'down' },
+    probe: { factor: 'assistance', result: 'angle', settingDirection: 'up', signal: 'elbowInteriorDeg', direction: 'down' },
     question: 'Does added assistance change your pull-up range?',
     alternatives: ['The load may change the range you use.', 'Grip or timing may change where you finish.'],
     check: check('pull-up-assistance/v1', 'Compare with the permitted assistance.',
@@ -132,6 +136,7 @@ export const GUIDANCE_RULES: readonly GuidanceRule[] = [
     },
     easier: {
       exerciseId: 'lat-pulldown', setupId: 'pulldown-lighter', setup: 'Lighter pulldown',
+      demand: 'needs_clinician_decision',
       cue: 'Use the permitted lower load.', equipment: ['pulldown-station'],
     },
   },
@@ -139,7 +144,8 @@ export const GUIDANCE_RULES: readonly GuidanceRule[] = [
     exercise: null, variantId: 'unloaded-overhead-reach', pattern: 'overhead', status: 'inactive',
     evidenceIds: ['pmid:27475532'],
     signals: [{ key: 'armElevationDeg', rows: ['Q6'] }],
-    probe: { factor: 'torso_position', result: 'angle', signal: 'armElevationDeg', direction: 'up' },
+    // The torso setting measures inclination from vertical.
+    probe: { factor: 'torso_position', result: 'angle', settingDirection: 'down', signal: 'armElevationDeg', direction: 'up' },
     question: 'Does your arm reach farther when you stand more upright?',
     alternatives: ['Torso position may change the reach.', 'The direction you reach or the effort you use may differ.'],
     check: check('unloaded-reach-torso/v1', 'Compare the same unloaded reach while standing more upright.',
@@ -150,6 +156,7 @@ export const GUIDANCE_RULES: readonly GuidanceRule[] = [
     },
     easier: {
       exerciseId: 'unloaded-overhead-reach', setupId: 'overhead-reach-shorter-range', setup: 'Shorter reach',
+      demand: 'needs_clinician_decision',
       cue: 'Use your permitted shorter reach.', equipment: [],
     },
   },
