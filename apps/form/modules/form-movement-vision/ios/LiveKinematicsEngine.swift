@@ -205,6 +205,7 @@ final class LiveKinematicsEngine {
   static let minimumRepeatShare = 0.8
   static let completionBand = 0.1
   static let minimumPhaseSec = 0.15
+  static let startWindowSec = 0.5
   static let restBand = 0.02
   static let abandonAfterSec = 12.0
 
@@ -239,6 +240,7 @@ final class LiveKinematicsEngine {
   private var barStartX: Double?
   private var lastTravelInFrameHeights: Double?
   private var sightings = Sightings()
+  private var abandonedAttempt = false
   private var changedSource = false
   private var bodyCounter: LiveKinematicsEngine?
 
@@ -425,6 +427,7 @@ final class LiveKinematicsEngine {
   private func repTiming() -> [Any] {
     guard sightings.validTiming else { return reps.map { _ in NSNull() } }
     let t = sightings.times
+    let variation = restVariation()
     let y = sightings.positions.map { direction * $0 }
     var cursor = 0
     let pivots = reps.map { cycle in
@@ -462,12 +465,25 @@ final class LiveKinematicsEngine {
         arrival.time = (arrival.time + departure.time) / 2
         departure.time = arrival.time
       }
-      // Do not chase a drifting plateau to the end of a pause.
-      var at = arrival.entry
-      while at < peak && (t[at + 1] - t[at] > Self.timingGap || y[at + 1] < y[peak] - band) { at += 1 }
-      guard t[at] - t[at - 1] <= Self.turnToleranceSec else { return NSNull() }
-      var near = at
-      while near < peak && y[near] < y[peak] - band / 2 && t[near + 1] - t[at] <= Self.timingGap { near += 1 }
+      // A near peak followed by a dip, stall or renewed effort is not a
+      // bounded arrival. Require the first observed endpoint in the interval.
+      var approach = arrival.entry
+      var high = y[left]
+      for j in (left + 1)...peak {
+        high = max(high, y[j])
+        if high < y[peak] - travel * Self.completionBand { continue }
+        approach = min(approach, j)
+        if high - y[j] > band || t[j] - t[j - 1] > Self.timingGap { return NSNull() }
+      }
+      guard t[arrival.entry] - t[approach] <= 2 * Self.turnToleranceSec,
+        t[arrival.near] - t[arrival.entry] <= Self.turnToleranceSec else { return NSNull() }
+      var near = arrival.entry
+      while near < peak && y[near] < y[peak] - band / 2 { near += 1 }
+      // A later sample during a hold may be higher only by sensor jitter.
+      // With no observed jitter the actual maximum must be in the bracket.
+      var endpoint = arrival.near
+      while endpoint < peak && y[peak] - y[endpoint] > variation { endpoint += 1 }
+      guard t[endpoint] <= t[near] + Self.turnToleranceSec else { return NSNull() }
       let turn = ["turn": Self.timeRange(t[near], Self.turnToleranceSec)]
       let start = edge(peak, left), end = edge(peak, right)
       guard start.near > 0, end.near < t.count - 1, y[start.near - 1] <= y[left] + band,
@@ -486,25 +502,49 @@ final class LiveKinematicsEngine {
     }
   }
 
-  // A marginal last attempt can clear the streaming trigger. Check that
-  // the chosen track also traversed the set's full range once per cycle.
+  // Both endpoints can move by the observed rest spread. The completion
+  // and timing checks independently cap that allowance at their own bands.
+  private func restVariation() -> Double {
+    guard let start = sightings.first else { return 0 }
+    var low = start.y, high = start.y
+    for (time, y) in zip(sightings.times, sightings.positions) {
+      if time - start.time > Self.startWindowSec { break }
+      low = min(low, y)
+      high = max(high, y)
+    }
+    return 2 * (high - low)
+  }
+
+  // Check the complete observed path even if just one event survived.
+  // A second attempt must reach the same endpoint within observed rest
+  // variation. Crossing a fraction of another rep is not proof of completion.
   private func confirmsRepeatedTravel() -> Bool {
-    guard reps.count > 1 else { return true }
-    guard sightings.completeHistory else { return false }
+    guard !abandonedAttempt, sightings.completeHistory else { return false }
     let travel = sightings.high - sightings.low
     let rest = direction > 0 ? sightings.low : sightings.high
-    var armed = false, away = false, complete = 0
-    for y in sightings.positions {
+    let uncertainty = min(restVariation(), travel * Self.plateauShare)
+    // A single can start or end inside the edge allowance. Repeats must
+    // still return to the narrower rest band between attempts.
+    let single = reps.count == 1
+    let restBand = travel * (single ? Self.edgeShare : Self.completionBand)
+    var lastRest: Double?, peak = 0.0, complete = 0
+    for (time, y) in zip(sightings.times, sightings.positions) {
       let distance = direction * (y - rest)
-      if distance <= travel * Self.completionBand {
-        if away { complete += 1 }
-        armed = true
-        away = false
-      } else if armed && distance >= travel * (1 - Self.completionBand) {
-        away = true
+      if distance <= restBand {
+        if let lastRest, peak > travel / 2 + uncertainty {
+          // A one-frame joint jump cannot be two observable phases.
+          if !single || time - lastRest >= 2 * Self.minimumPhaseSec {
+            guard single || travel - peak <= uncertainty else { return false }
+            complete += 1
+          }
+        }
+        lastRest = time
+        peak = 0
+      } else if lastRest != nil {
+        peak = max(peak, distance)
       }
     }
-    return !away && complete == reps.count
+    return peak <= travel / 2 + uncertainty && complete == reps.count
   }
 
   private func countAssessment() -> [String: Any] {
@@ -780,7 +820,9 @@ final class LiveKinematicsEngine {
       current.lastHoldSample = nil
     }
     if t - current.startSec - current.observedHold > Self.abandonAfterSec {
-      // An abandoned or misread attempt is dropped rather than counted.
+      // Keep the active state bounded without forgetting an unresolved
+      // cycle when a later event becomes the only one in the list.
+      abandonedAttempt = true
       rep = nil
       restSignal = signal
       lastRestTime = t
