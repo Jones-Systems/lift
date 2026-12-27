@@ -10,7 +10,6 @@ import {
   consider, createMovementGuidance, suggest, type GuidanceFinding, type MovementGuidanceContext, type MovementGuidanceReview,
 } from '../../../src/features/movement/guidance/guidance';
 import { MovementVisionBridge } from '../../../src/native/movementVision';
-import { guidanceStop } from '../../../src/features/movement/guidance/safety';
 import { analyzeLiftSet } from '../../../src/pose/liftReview';
 import { filmFindings } from '../../../src/features/movement/guidance/filmFindings';
 import { analyzeAngleEvidence } from '../../../src/pose/angleEvidence';
