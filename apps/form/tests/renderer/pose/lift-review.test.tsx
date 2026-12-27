@@ -1,4 +1,5 @@
 import { describe, expect, test } from '@jest/globals';
+import { checkDeadliftTracking } from '../../../src/pose/filming';
 import {
   FIXTURE_CLIPS, LIFT_CHECKS, analyzeLiftSet, checkClipSetup, checkFilming, createLiveLiftSession, findReps, type ExerciseKind,
   preSetIssueText, type Film, type FixtureClipId, type Joint, type Landmark, type LiftSetAnalysis, type PoseFrame, type PreSetFrame, type PreviewPoseEvent, type ReviewLift,
@@ -49,6 +50,59 @@ describe('pre-set clip setup', () => {
     previewSignals: { footPoints: true, supportPlane: true, plateTracker: true },
     support: 'flat', calibration: { calibrated: false }, singleSubject: true,
     ...extra,
+  });
+
+  describe('opening deadlift tracking signal', () => {
+    const still = preSetFrames()[0]!;
+    const opening = Array.from({ length: 11 }, (_, i) => atTime(still, 10 + i / 5));
+    const weak = opening.map(sample => edit(sample, 'rightKnee', { confidence: 0.4 }));
+    const inspect = (samples: PreSetFrame[], extra?: Partial<Film>) => checkDeadliftTracking(film(samples, extra));
+    const knee = { status: 'weak_tracking', side: 'right', part: 'knee' };
+    const uncertain = { status: 'not_sure' };
+
+    test('reports unreliable tracking without changing setup or promising success on clear observations', () => {
+      expect(inspect(weak)).toEqual(knee);
+      expect(checkFilming(film(weak), 'deadlift', 'side', ['reps'])).toMatchObject(uncertain);
+      expect(inspect(opening)).toMatchObject(uncertain);
+      expect(inspect(weak.map(sample => edit(sample, 'rightHip')))).toEqual({ ...knee, part: 'hip' });
+      expect(inspect(opening.map(sample => edit(sample, 'rightKnee', { confidence: 0.5 })))).toMatchObject(uncertain);
+      for (const source of ['inferred', 'interpolated'] as const) {
+        expect(inspect(weak.map(sample => edit(sample, 'rightKnee', { source })))).toMatchObject(uncertain);
+      }
+    });
+
+    test('needs a direct shoulder anchor and a consistent side, or loss on both chains', () => {
+      expect(inspect(weak.map(sample => edit(sample, 'rightShoulder')))).toMatchObject(uncertain);
+      // The profile fixture weakens the entire far chain. Isolate loss to the right knee.
+      const oneWeak = weak.map(sample => edit(edit(sample, 'leftHip', { confidence: 0.9 }), 'leftKnee', { confidence: 0.9 }));
+      const tied = oneWeak.map(sample => edit(sample, 'leftShoulder', { confidence: sample.frame.joints.rightShoulder!.confidence }));
+      expect(inspect(tied)).toMatchObject(uncertain);
+      expect(inspect(tied.map(sample => edit(sample, 'leftKnee')))).toEqual({ ...knee, side: 'both' });
+      const left = oneWeak.map(sample => edit(edit(sample, 'leftShoulder', { confidence: 1 }), 'rightShoulder', { confidence: 0.6 }));
+      expect(inspect(left)).toMatchObject(uncertain);
+      expect(inspect(left.map(sample => edit(sample, 'leftHip')))).toEqual({ ...knee, side: 'left', part: 'hip' });
+    });
+
+    test('weights elapsed time, caps gaps and never borrows later evidence', () => {
+      expect(inspect(weak.slice(0, -1))).toMatchObject(uncertain);
+      expect(inspect(weak.filter((_, i) => i % 2 === 0))).toMatchObject(uncertain);
+      expect(inspect(weak.filter((_, i) => i !== 4 && i !== 5))).toMatchObject(uncertain);
+      const burst = Array.from({ length: 30 }, (_, i) => atTime(weak[0]!, 10.01 + i / 200));
+      expect(inspect([opening[0]!, ...burst, ...opening.slice(1)])).toMatchObject(uncertain);
+      const later = weak.map(({ frame }) => atTime({ frame, bar: null }, frame.t + 2.2));
+      expect(inspect([...opening, ...later])).toMatchObject(uncertain);
+      expect(inspect([...weak, ...later])).toEqual(knee);
+    });
+
+    test('withholds on ambiguous capture, unsupported view and malformed evidence', () => {
+      expect(inspect(weak, { singleSubject: null })).toMatchObject({ ...uncertain, reason: 'identity_uncertain' });
+      for (const view of ['unknown', 'oblique', 'front'] as const) {
+        expect(inspect(weak, { protocol: { ...film(weak).protocol, view } })).toMatchObject({ ...uncertain, reason: 'unknown_view' });
+      }
+      expect(inspect([weak[0]!, ...weak])).toMatchObject({ ...uncertain, reason: 'invalid_input' });
+      expect(inspect([edit(weak[0]!, 'rightKnee', { confidence: -1 }), ...weak.slice(1)]))
+        .toMatchObject({ ...uncertain, reason: 'invalid_input' });
+    });
   });
 
   test.each(Object.keys(movements) as ExerciseKind[])('%s can be ready from a stable view of its own required points', exercise => {

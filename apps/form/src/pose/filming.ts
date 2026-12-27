@@ -1,8 +1,9 @@
 import { metresPerFrameHeight } from './barPath';
 import { preSetIssueText } from './copy';
-import { checkClipSetup } from './liftReview';
+import { checkClipSetup, filmingSampleWeight, preSetJoint, sideVote } from './liftReview';
+import { DEADLIFT_SIGNAL_WINDOW_S, JOINT_CONFIDENCE_GATE, MIN_TRACKED_FRAME_SHARE, PRE_SET } from './thresholds';
 import type {
-  BarSample, Confidence, Film, FilmingCheckResult, Fix, FramingTarget, Reason, UnavailableFraming,
+  BarSample, Confidence, Film, FilmingCheckResult, Fix, FramingTarget, Reason, Side, UnavailableFraming, UnknownResult,
 } from './movementAssessment';
 import { EXERCISE_KINDS } from './types';
 import type {
@@ -55,6 +56,58 @@ function validFrames({ frames, protocol }: Film): boolean {
     && frames.every(({ t, aspectRatio, joints }, i) => Number.isFinite(t) && t >= 0 && (i === 0 || t > frames[i - 1]!.t)
       && Number.isFinite(aspectRatio) && aspectRatio > 0 && aspectRatio === frames[0]!.aspectRatio
       && Object.values(joints).every(joint => normalized(joint.x) && normalized(joint.y) && normalized(joint.confidence)));
+}
+
+/**
+ * Inspect the opening of one continuous side-view deadlift recording once the window has elapsed.
+ * Weak detections describe tracker reliability only. They cannot establish physical occlusion,
+ * a camera correction, or whether the rest of the lift will be measurable.
+ */
+export function checkDeadliftTracking(film: Film): UnknownResult | {
+  status: 'weak_tracking'; side: Side | 'both'; part: 'hip' | 'knee';
+} {
+  const unknown = (reason: Reason): UnknownResult => ({ status: 'not_sure', confidence: 'low', reason });
+  if (film.singleSubject !== true) return unknown('identity_uncertain');
+  if (film.protocol.view !== 'side') return unknown('unknown_view');
+  const start = film.frames[0]?.t;
+  if (start === undefined) return unknown('insufficient_evidence');
+  if (!Number.isFinite(start) || start < 0) return unknown('invalid_input');
+  const end = start + DEADLIFT_SIGNAL_WINDOW_S;
+  const boundary = film.frames.findIndex(frame => frame.t >= end);
+  if (boundary < 0) return unknown('insufficient_evidence');
+  const clock = film.frames[boundary]!.t;
+  if (!Number.isFinite(clock)) return unknown('invalid_input');
+  const frames = film.frames.slice(0, clock === end ? boundary + 1 : boundary);
+  if (!validFrames({ ...film, frames })) return unknown('invalid_input');
+  const last = frames.at(-1)!.t;
+  if (last <= start || end - last >= PRE_SET.maxGapS || frames.some((f, i) => i > 0 && f.t - frames[i - 1]!.t >= PRE_SET.maxGapS)) {
+    return unknown('insufficient_evidence');
+  }
+
+  const samples = frames.map((frame, i) => ({
+    frame, side: sideVote(frame),
+    weight: filmingSampleWeight(frames[i - 1]?.t, frame.t, frames[i + 1]?.t, start),
+  }));
+  const span = last - start;
+  const sides = ['left', 'right'] as const;
+  const near = sides.find(side => samples.reduce((sum, s) => sum + (s.side === side ? s.weight : 0), 0)
+    >= span * PRE_SET.issueTimeShare);
+  const required = near ? [near] : sides;
+  for (const part of ['Hip', 'Knee'] as const) {
+    const weak = required.every(side => {
+      let seconds = 0;
+      for (const { frame, weight } of samples) {
+        if (preSetJoint(frame, `${side}Shoulder`) !== 'seen') continue;
+        const joint = frame.joints[`${side}${part}`];
+        if (!joint || ((joint.source === undefined || joint.source === 'observed') && joint.confidence < JOINT_CONFIDENCE_GATE)) {
+          seconds += weight;
+        }
+      }
+      return seconds >= span * MIN_TRACKED_FRAME_SHARE;
+    });
+    if (weak) return { status: 'weak_tracking', side: near ?? 'both', part: part === 'Hip' ? 'hip' : 'knee' };
+  }
+  return unknown('insufficient_evidence');
 }
 
 /** Preview observations share a timestamp with their pose; absent or mistimed samples never fill a gap. */
