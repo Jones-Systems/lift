@@ -66,6 +66,7 @@ export function measuredBarPoint(point: SmoothedBarPoint): boolean {
 function withSource(out: SmoothedBarPoint, point: BarTrackPoint): SmoothedBarPoint {
   if (point.source) out.source = point.source;
   if (filled(point)) out.interpolated = true;
+  if (measuredBarPoint(out)) out.observation = point;
   return out;
 }
 

@@ -21,7 +21,7 @@ import {
   MIN_TRACKED_FRAME_SHARE, NOSE_TO_ANKLE_SHARE_OF_HEIGHT, PHASE_MOTION_SPEED_SHARE, PRESS_DEPTH_MAX_SHARE_OF_ARM,
   PROPORTION_FEMUR_TO_TIBIA_RANGE, PROPORTION_TORSO_TO_LEG_RANGE, REFERENCE_FEMUR_TO_TIBIA, REFERENCE_TORSO_TO_LEG,
   REP_COMPLETION_BAND, REP_DOWN_SHARE, REP_FRAME_COVERAGE_GATE, REP_MIN_TRAVEL_SHARE_OF_TORSO, REP_PLATEAU_SHARE, REP_SMOOTHING_FRAMES, REP_START_END_SHARE,
-  REP_START_WINDOW_S, REP_TIMING_GAP_S, REP_TURN_TOLERANCE_S, REP_UP_SHARE, SIDE_MAX_SHOULDER_TO_TORSO, TEMPO_CONSISTENCY_MAX_CV, TEMPO_CONSISTENCY_MIN_REPS,
+  REP_START_WINDOW_S, REP_STILL_SPAN, REP_TIMING_GAP_S, REP_TURN_TOLERANCE_S, REP_UP_SHARE, SIDE_MAX_SHOULDER_TO_TORSO, TEMPO_CONSISTENCY_MAX_CV, TEMPO_CONSISTENCY_MIN_REPS,
   TEMPO_ISSUE_SHARE_OF_MIN, TEMPO_TARGETS, TORSO_LEAN_ISSUE_EXTRA_DEG, TORSO_LEAN_TOLERANCE_DEG, VELOCITY_LOSS_ISSUE_PCT,
   VELOCITY_LOSS_WARN_PCT,
 } from './thresholds';
@@ -643,6 +643,23 @@ function confirmsRepeatedTravel(signal: Signal, reps: Rep[]): boolean {
   return !away && complete === reps.length;
 }
 
+// A missing or inferred position cannot establish that a joint stood still.
+function stationary(frames: readonly PoseFrame[], points: readonly (Point & { t: number })[]): boolean {
+  if (points.length < frames.length * HIGH_CONFIDENCE_COVERAGE || coverageLoss(points.map(p => p.t), frames)) return false;
+  const span = (axis: 'x' | 'y') => {
+    const values = points.map(p => p[axis]);
+    return Math.max(...values) - Math.min(...values);
+  };
+  return span('x') <= REP_STILL_SPAN && span('y') <= REP_STILL_SPAN;
+}
+
+function stationaryJoint(frames: readonly PoseFrame[], joint: Joint): boolean {
+  return stationary(frames, frames.flatMap(frame => {
+    const p = rawLandmark(frame.joints[joint]) && seen(frame, joint, HIGH_CONFIDENCE_JOINT);
+    return p ? [{ ...p, t: frame.t }] : [];
+  }));
+}
+
 /** Decide a whole-set count independently of the provisional cycles used for
  * replay. Choose one entire timeline. Never patch a gap with a different joint. */
 export function assessRepCount(
@@ -664,6 +681,8 @@ export function assessRepCount(
 
   if (!barFailure && !bodyFailure && barReps.length !== bodyReps.length) return uncertainCount('disagreement');
   if (!barFailure) {
+    if (stationaryJoint(frames, chain.wrist) && stationaryJoint(frames, chain.shoulder)
+      && stationaryJoint(frames, chain.hip)) return uncertainCount('disagreement');
     if (!confirmsRepeatedTravel(bar!, barReps)) return uncertainCount('incomplete_cycles');
     const agree = !bodyFailure && barReps.every((r, i) => Math.abs(r.turnT - bodyReps[i]!.turnT) <= REP_TURN_TOLERANCE_S);
     return { count: barReps.length, source: 'bar', wholeSetSeen: 'yes', reason: agree ? 'agreement' : 'bar_only',
@@ -671,6 +690,14 @@ export function assessRepCount(
       timing: repTiming(track!.filter(measuredBarPoint), barReps) };
   }
   if (!bodyFailure && (!bar || barGap || barFailure === 'no_reps')) {
+    if (track?.length && stationaryJoint(frames, chain.wrist)) {
+      const observations = track.flatMap(p => {
+        const raw = p.observation;
+        return measuredBarPoint(p) && raw && raw.confidence >= HIGH_CONFIDENCE_JOINT
+          ? [{ t: p.t, x: raw.x * frames[0]!.aspectRatio, y: raw.y }] : [];
+      });
+      if (stationary(frames, observations)) return uncertainCount('disagreement');
+    }
     if (!confirmsRepeatedTravel(body!, bodyReps)) return uncertainCount('incomplete_cycles');
     const observed = frames.flatMap(frame => {
       const point = seen(frame, joint); const source = frame.joints[joint]?.source;

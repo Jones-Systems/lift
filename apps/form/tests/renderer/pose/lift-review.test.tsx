@@ -796,3 +796,24 @@ describe('live sessions', () => {
     expect(session.push(clip.frames[2]!)).toEqual({ bar: null, reps: 0 });
   });
 });
+
+test.each(['deadlift', 'squat'] as const)('only direct evidence of stillness contradicts a moving %s signal', exercise => {
+  const clip = generateClip(MOVEMENTS[exercise], { reps: 3, fps: 30 });
+  const initial = clip.frames[0]!.joints;
+  const still = clip.bar!.map(({ t }) => ({ ...clip.bar![0]!, t }));
+  const frozen = clip.frames.map(f => ({ ...f, joints: initial }));
+  const wrist = (hand?: Landmark) => clip.frames.map(f => ({
+    ...f, joints: { ...f.joints, leftWrist: undefined, rightWrist: hand },
+  }));
+  const fixed = initial.rightWrist!;
+  const decide = (frames: PoseFrame[], bar = still) => analyse(exercise, clip, { frames, bar }).countAssessment;
+  expect(decide(frozen, [...clip.bar!])).toMatchObject({ count: null, reason: 'disagreement' });
+  expect(decide(wrist(fixed))).toMatchObject({ count: null, reason: 'disagreement' });
+  for (const hand of [undefined, { ...fixed, confidence: 0.5 }, { ...fixed, source: 'inferred' as const }]) {
+    expect(decide(wrist(hand))).toMatchObject({ count: 3, reason: 'bar_still' });
+  }
+  const interrupted = wrist(fixed).map((f, i) => i < 60 || i > 80 ? f : { ...f, joints: { ...f.joints, rightWrist: undefined } });
+  expect(interrupted.filter(f => f.joints.rightWrist).length).toBeGreaterThan(0.9 * clip.frames.length);
+  expect(decide(interrupted).count).toBe(3);
+  expect(decide(wrist(fixed), still.map(p => ({ ...p, confidence: 0.6 }))).count).toBe(3);
+});

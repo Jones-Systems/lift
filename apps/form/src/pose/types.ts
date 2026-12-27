@@ -398,7 +398,11 @@ export type SmoothedBarStatus = 'measured' | 'predicted' | 'rejected' | 'gap';
  * A filtered bar position. x and y are normalised image coordinates (drawable over the clip); vx and
  * vy are frame heights per second (vy positive is downward on screen).
  */
-export type SmoothedBarPoint = BarObservation & { t: number; x: number; y: number; vx: number; vy: number; status: SmoothedBarStatus };
+export type SmoothedBarPoint = BarObservation & {
+  /** Original measurement before smoothing, absent for gaps and predictions. */
+  observation?: Readonly<BarTrackPoint>;
+  t: number; x: number; y: number; vx: number; vy: number; status: SmoothedBarStatus;
+};
 
 export type ReplayPhase = 'eccentric' | 'bottom' | 'concentric' | 'lockout';
 

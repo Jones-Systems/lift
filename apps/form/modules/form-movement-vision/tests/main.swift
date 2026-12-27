@@ -209,7 +209,8 @@ for fps in [15, 30] {
 }
 // Keep the provisional event stream separate from the whole-set answer.
 func countDecision(_ mode: String) -> [String: Any] {
-  let engine = LiveKinematicsEngine(kind: .deadlift, proportions: nil)
+  let squat = mode == "fixedLoad" || mode == "hiddenHands"
+  let engine = LiveKinematicsEngine(kind: squat ? .squat : .deadlift, proportions: nil)
   var events = 0
   for i in 0..<396 {
     let cycle = i / 132, phase = i % 132
@@ -221,10 +222,13 @@ func countDecision(_ mode: String) -> [String: Any] {
     let t = Double(mode == "duplicate" && i == 18 ? i - 1 : i) / 30
     let lost = mode == "terminal" && cycle == 2 || (mode == "both" || mode == "plate") && cycle == 1
     func joint(_ y: Double) -> MovementJoint { MovementJoint(x: 0.5, y: y, confidence: 1) }
-    let pose = lost && mode == "both" ? MovementPoseFrame.empty(t) : MovementPoseFrame(timestampSec: t, joints: [
-      "leftShoulder": joint(0.2), "leftHip": joint(0.4), "leftKnee": joint(0.6), "leftWrist": joint(y)
-    ], confidence: 1)
-    let still = mode == "still" || mode == "disagree" && cycle == 1
+    let shift = squat ? 0.8 - y : 0
+    var joints = ["leftShoulder": joint(0.2 + shift), "leftHip": joint(0.4 + shift), "leftKnee": joint(0.6)]
+    if mode != "hiddenHands" && mode != "missingWrist" {
+      joints["leftWrist"] = joint(squat || mode == "fixedBody" ? 0.8 : y)
+    }
+    let pose = lost && mode == "both" ? MovementPoseFrame.empty(t) : MovementPoseFrame(timestampSec: t, joints: joints, confidence: 1)
+    let still = squat || mode == "still" || mode == "disagree" && cycle == 1
     let point = BarTrackPoint(timestampSec: t, x: 0.5, y: still ? 0.8 : y, confidence: 1,
       source: mode == "gap" && (31...39).contains(i) ? .interpolated : .tracked)
     engine.evaluate(pose, bar: lost ? .occluded(t) : point, uprightSize: CGSize(width: 320, height: 480)) { _ in events += 1 }
@@ -234,6 +238,13 @@ func countDecision(_ mode: String) -> [String: Any] {
   return summary["countAssessment"] as! [String: Any]
 }
 
+for mode in ["fixedBody", "fixedLoad"] {
+  let result = countDecision(mode)
+  check(result["count"] is NSNull && result["reason"] as? String == "disagreement", "stationary evidence: \(mode)")
+}
+for mode in ["missingWrist", "hiddenHands"] {
+  check(countDecision(mode)["count"] as? Int == 3, "mistook hidden hands for still hands: \(mode)")
+}
 let agreement = countDecision("clear")
 check(agreement["confidence"] as? String == "high" && agreement["count"] as? Int == 3, "whole-set agreement")
 typealias Ranges = [String: [String: Double]]
