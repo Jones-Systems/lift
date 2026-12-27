@@ -445,7 +445,7 @@ export function StatsScreen({ appMode, stats, trends, history, active, exercises
             <WeekBars weeks={weeks} />
           </Section>
         ) : null;
-      case 'form_checks': return movement ? <Section><MovementCapabilitiesSection ports={movement} /></Section> : null;
+      case 'form_checks': return movement ? <Section><MovementCapabilitiesSection ports={movement} exercises={exercises} /></Section> : null;
       case 'recent_workouts': return <RecentWorkouts appMode={appMode} history={history} loadUnit={loadUnit}
         count={block.settings.count} onRefresh={onRefresh} onOpenSession={onOpenSession} onOpenHistory={onOpenHistory} />;
     }

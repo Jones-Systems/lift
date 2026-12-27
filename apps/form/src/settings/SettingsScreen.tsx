@@ -3,6 +3,7 @@ import { AppState, StyleSheet, View } from 'react-native';
 import { signInMethodLabel } from '../api/settings';
 import type { SettingsSlotContext } from '../features/contract';
 import { activeGrant, sourceLabel } from '../features/account/AccountScreens';
+import { MC } from '../features/movement/copy';
 import { EQUIPMENT, EXPERIENCE, GOALS, MAX_GOALS, areasList, coachStyleOf, heightLabel, parseInjury, weightLabel } from '../features/onboarding/model';
 import { shortDate } from '../features/shared/copy';
 import { BuildInfo } from '../features/shared/BuildInfo';
@@ -313,12 +314,12 @@ type PrivacyFact = Readonly<{ label: string; detail: string }>;
 const PRIVACY = {
   voice: 'When you answer by voice, Apple’s speech recognition on this iPhone turns it into text. Form doesn’t record an audio file or upload your voice. The text is saved to your account as part of your answer.',
   formCheck: [
-    { label: 'What’s saved', detail: 'Nothing, unless you tap Save to Progress. Then your account keeps the lift, the numbers for each rep, the bar path, scores and tips, and the workout set if you started from one.' },
+    { label: 'What’s saved', detail: `Nothing, unless you tap ${MC.save}. Your account keeps the lift category, the date, whether you filmed the set live or chose a video, any links to a workout or set, and your rep count if you confirmed one. Older checks may still contain earlier measurements, scores and coaching notes.` },
     { label: 'Your video', detail: 'Form reviews it on this iPhone and doesn’t upload it. Form deletes its own copy after the review. A video you chose from Photos stays in Photos.' },
-    { label: 'Delete a saved check', detail: 'Open it from Progress or from its workout, then tap Delete. Progress shows the newest three for each lift.' },
+    { label: 'Delete a saved check', detail: 'Open it from Progress or from its workout, then tap Delete.' },
   ],
   bodyScan: [
-    { label: 'What’s saved', detail: 'Nothing, unless you tap Save to profile. Then your account keeps the proportion results and details about the capture, such as camera tilt. Form Check can use a saved scan to adjust what it expects.' },
+    { label: 'What’s saved', detail: 'Nothing, unless you tap Save to profile. Then your account keeps the proportion results and details about the capture, such as camera tilt.' },
     { label: 'Your photos', detail: 'Form measures them on this iPhone and doesn’t save or upload them.' },
     { label: 'Delete a saved scan', detail: 'Open Body assessment in Settings, then tap Delete saved scan. It shows your newest scan first.' },
   ],

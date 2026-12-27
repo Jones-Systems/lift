@@ -41,9 +41,17 @@ export function loadSection(node, task, signal) {
 }
 
 async function checks(node, ctx) {
+  const path = '/v1/movement-assessments';
+  const read = async () => {
+    try { return await ctx.get(`${path}?include=unscored`); }
+    catch (error) {
+      if (error.status !== 422 || error.code !== 'movement_assessment_invalid_input') throw error;
+      return ctx.get(path);
+    }
+  };
   let text;
   try {
-    const { items } = await ctx.get('/v1/movement-assessments');
+    const { items } = await read();
     if (!Array.isArray(items)) throw new Error('Invalid assessments');
     text = items.length ? 'Recent form checks · ' + items.length : 'No form checks yet.';
   } catch (error) {

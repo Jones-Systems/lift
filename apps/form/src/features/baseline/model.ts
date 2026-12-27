@@ -32,7 +32,7 @@ export function pick<T extends string>(list: readonly T[] | null, item: T): T[] 
 }
 /** The rule the plan service uses: a stated age from 18 to 120. A younger age, or none, is not a yes. */
 export const isAdult = (age: number | null | undefined): boolean => typeof age === 'number' && Number.isInteger(age) && age >= 18 && age <= 120;
-/** Where a number came from. `camera` is a count the person checked; the app never saves one they have not seen. */
+/** Where a number came from. Older notes can contain `camera` without an explicit count confirmation. */
 export type AmountSource = 'timer' | 'counted' | 'camera' | 'typed';
 
 export type StepResult = {
@@ -103,7 +103,7 @@ export const mustStop = (baseline: Baseline): boolean => baseline.warnings.lengt
 /** A part that hurt or felt unsteady is not offered again until that answer changes. */
 export const mayRepeat = (step: StepResult): boolean => !isPainful(step) && step.stop !== 'unsteady';
 /** The person said this standing part was fine: done, no pain, and stopped by choice or at the limit. No answer is not a yes. */
-const saidFine = (step: StepResult): boolean => step.way !== 'seated' && step.amount !== null && step.pain === 'none'
+const saidFine = (step: StepResult): boolean => step.way !== 'seated' && step.amount !== null && step.source !== 'camera' && step.pain === 'none'
   && (step.stop === 'chose' || step.stop === 'limit') && step.effort !== 'too_hard';
 /** The squat views are done standing. They are offered only after the whole check, while every standing part so far was said to be fine. */
 export function extrasOffered(baseline: Baseline, protocol: Protocol): boolean {
@@ -130,6 +130,7 @@ const labelOf = (options: readonly { key: string; label: string }[], key: string
 export function resultLine(step: Step, saved: StepResult | 'skipped' | undefined): string {
   if (!saved) return 'Not done';
   if (saved === 'skipped') return 'Skipped';
+  if (saved.source === 'camera') return 'No confirmed count';
   return saved.amount === null ? 'No number saved' : `${amountText(step.kind, saved.amount)}${saved.interrupted ? ', interrupted' : ''}`;
 }
 /** Each answer on its own line, under its own name. An unanswered one is left out, never filled in. */

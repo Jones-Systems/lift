@@ -217,6 +217,7 @@ export type LiveMovementCameraViewProps = ViewProps & {
   anchorOnTap?: boolean;
   showSkeleton?: boolean;
   showGuides?: boolean;
+  showTargetZone?: boolean;
   showBarPath?: boolean;
   plateDiameterMm?: number;
   plateDiameterConfirmed?: boolean;

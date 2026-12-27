@@ -38,11 +38,10 @@ final class MovementHUDView: UIView {
   static let concentricColor = UIColor(red: 251 / 255, green: 191 / 255, blue: 36 / 255, alpha: 0.95)
   static let ribbonSeconds = 3.0
 
-  var showSkeleton = true { didSet { skeleton.isHidden = !showSkeleton; joints.isHidden = !showSkeleton } }
-  var showGuides = true { didSet { targetLine.isHidden = !showGuides; plumbLine.isHidden = !showGuides } }
-  var showBarPath = true {
-    didSet { [eccentricRibbon, concentricRibbon, barDot].forEach { $0.isHidden = !showBarPath } }
-  }
+  var showSkeleton = false { didSet { if oldValue != showSkeleton { reset() } } }
+  var showGuides = false { didSet { if oldValue != showGuides { reset() } } }
+  var showBarPath = false { didSet { if oldValue != showBarPath { reset() } } }
+  var showTargetZone = false { didSet { if oldValue != showTargetZone { reset() } } }
 
   private let skeleton = CAShapeLayer()
   private let joints = CAShapeLayer()
@@ -103,7 +102,14 @@ final class MovementHUDView: UIView {
     }
   }
 
-  func update(_ overlay: MovementOverlay, frameSize: CGSize, interval: Double) {
+  func update(_ observed: MovementOverlay, frameSize: CGSize, interval: Double) {
+    // Only commands allowed by the app's capture-mode claim policy enter the HUD.
+    guard showSkeleton || showGuides || showBarPath else { return }
+    var overlay = observed
+    if !showSkeleton { overlay.bones = []; overlay.joints = [] }
+    if !showTargetZone { overlay.inTargetZone = false }
+    if !showGuides { overlay.targetLineY = nil; overlay.plumbX = nil }
+    if !showBarPath { overlay.bar = nil }
     previous = current
     current = overlay
     receivedAt = CACurrentMediaTime()

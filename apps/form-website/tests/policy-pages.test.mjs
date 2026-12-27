@@ -73,6 +73,16 @@ test('the privacy policy covers each promised topic, and its deletion link resol
  for(const topic of [/<strong>Your whole account:<\/strong> open Settings and choose Delete account, if it’s there/,/If it isn’t, write to/,/purchase records/,/invite list/,/network address/])assert.match(privacy,topic);
 });
 
+test('the privacy policy distinguishes unscored saves from older form checks',()=>{
+ const [privacy]=policyPages(readOwnerFacts()).map(page=>page.html);
+ const checks=privacy.match(/<dt>Form checks you save<\/dt><dd>([^<]+)<\/dd>/)?.[1];
+ assert.ok(checks);
+ assert.match(checks,/lift category, the date, whether you filmed the set live or chose a video, any links to a workout or set, and your rep count if you confirmed one/);
+ assert.match(checks,/Older checks may still contain earlier measurements, scores and coaching notes/);
+ assert.match(checks,/never saves the video to your account/);
+ assert.doesNotMatch(checks,/joint angles|tempo|path of the bar/);
+});
+
 test('the privacy policy names who delivers emailed codes and what they receive, only when that is offered and used',()=>{
  const [privacy]=policyPages(readOwnerFacts()).map(page=>page.html);
  const section=privacy.slice(privacy.indexOf('Who else receives your information'),privacy.indexOf('How long Form keeps it'));

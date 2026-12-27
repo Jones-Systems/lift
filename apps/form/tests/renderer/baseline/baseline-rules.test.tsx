@@ -60,6 +60,8 @@ describe('what the check asks for', () => {
       .reduce((all, step) => withStep(all, step.id, 'skipped'), stood ? withStep(emptyBaseline(), 'sit-stand', stood) : emptyBaseline());
     const stood = { ...emptyResult('to-chair'), amount: 5, source: 'counted' as const, pain: 'none' as const, stop: 'chose' as const };
     expect(extrasOffered(finish(stood), STARTING_CHECK)).toBe(true); expect(extrasOffered(finish({ ...stood, stop: 'limit' }), STARTING_CHECK)).toBe(true);
+    expect(extrasOffered(finish({ ...stood, source: 'camera' }), STARTING_CHECK)).toBe(false);
+    expect(extrasOffered(finish({ ...stood, source: 'typed' }), STARTING_CHECK)).toBe(true);
     // An unanswered question is not a yes.
     for (const no of ['skipped', null, { ...stood, pain: null }, { ...stood, stop: null }, { ...stood, way: 'seated' }, { ...stood, amount: null, source: null }, { ...stood, effort: 'too_hard' },
       ...(['unsteady', 'pain', 'tired', 'interrupted'] as const).map((stop) => ({ ...stood, stop })), ...(['familiar', 'new', 'unsure'] as const).map((pain) => ({ ...stood, pain }))] as const)
@@ -67,6 +69,8 @@ describe('what the check asks for', () => {
     // The second view needs the first one to have gone well too, and correcting that answer offers it again.
     const first = (change: Partial<StepResult>) => withStep(finish(stood), 'squat-front', { ...stood, way: 'counter', ...change });
     expect(extrasOffered(first({}), STARTING_CHECK)).toBe(true);
+    expect(extrasOffered(first({ source: 'camera' }), STARTING_CHECK)).toBe(false);
+    expect(extrasOffered(first({ source: 'typed' }), STARTING_CHECK)).toBe(true);
     for (const no of [{ stop: 'unsteady' }, { pain: null }, { pain: 'familiar' }, { stop: null }] as const) expect(extrasOffered(first(no), STARTING_CHECK)).toBe(false);
     expect(extrasOffered(withStep(finish(stood), 'side-hold-left', { ...emptyResult('wall'), amount: 9, stop: 'unsteady' }), STARTING_CHECK)).toBe(false);
     expect(extrasOffered(withStep(emptyBaseline(), 'sit-stand', stood), STARTING_CHECK)).toBe(false);

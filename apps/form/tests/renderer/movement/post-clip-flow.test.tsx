@@ -1,6 +1,6 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { Dimensions, StyleSheet } from 'react-native';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { MC } from '../../../src/features/movement/copy';
 import { FormCheck, MovementCaptureFlow } from '../../../src/features/movement/MovementCaptureFlow';
 import type { FormCheckTarget } from '../../../src/features/movement/ports';
@@ -24,14 +24,14 @@ async function openAnchorStep(withScan = true) {
   const { store } = fakeStore();
   const scans = bodyScans(withScan ? SAVED_PROPORTIONS : null);
   const view = await render(<FormCheck target={target} ports={ports({ fake, assessments: store, bodyScans: scans })} onClose={() => {}} />);
-  expect(screen.getByTestId('movement-bodyscan-status').props.children).toBe(withScan ? MC.bodyScan.found : MC.bodyScan.none);
+  expect(scans.latestProportions).not.toHaveBeenCalled();
   expect(screen.getByTestId('movement-exercise-squat').props.accessibilityState).toMatchObject({ checked: true });
   await press('movement-choose-video');
   expect(screen.getByTestId('movement-anchor')).toBeTruthy();
   return { fake, store, scans, view };
 }
 
-test('post-clip: preview → tap the plate → progress → critique with bar path → save derived data → clip disposed', async () => {
+test('post-clip: preview, plate tap, progress, tentative rep confirmation, save and clip disposal', async () => {
   const { fake, store } = await openAnchorStep();
   expect(fake.named('extractClipPreviewFrame')[0]!.args).toEqual([CLIP, 0]);
   expect(screen.getByTestId('movement-anchor-status').props.children).toBe(MC.anchorMissing);
@@ -46,7 +46,6 @@ test('post-clip: preview → tap the plate → progress → critique with bar pa
   expect(options).toMatchObject({
     exerciseKind: 'squat', sampleFps: 30, includePoseFrames: true,
     plateAnchor: { x: 0.5, y: 0.5, diameterMm: 450, diameterConfirmed: true, frameTimeSec: 0 },
-    proportions: { torsoToLeg: 0.55, femurToTibia: 1.15 },
   });
   await act(async () => { fake.emit('onAnalysisProgress', { clipId: CLIP, progress: 0.5, framesAnalyzed: 150 }); });
   expect(screen.getByTestId('movement-progress-text').props.children).toBe('50%');
@@ -58,44 +57,21 @@ test('post-clip: preview → tap the plate → progress → critique with bar pa
   await act(async () => { fake.analysis.pending!.resolve(clipResult(CLIP, 'squat', true)); });
   expect(screen.getByTestId('movement-review')).toBeTruthy();
   expect(fake.named('disposeClip').map(c => c.args[0])).toEqual([CLIP]);
-  expect(screen.getByText(MC.postClipBadge)).toBeTruthy();
-  expect(screen.getByText(MC.calibrated(450))).toBeTruthy();
-  expect(screen.getByTestId('movement-badge-bodyscan')).toBeTruthy();
+  expect(screen.getByText(MC.unscored)).toBeTruthy();
   expect(screen.getByTestId('movement-review-title').props.children).toBe('Back squat');
-
-  // The SVG replay: both phases of rep 1, the plumb line, the depth line and the stick figure.
-  expect(screen.getByTestId('movement-overlay-path-r1-eccentric')).toBeTruthy();
-  expect(screen.getByTestId('movement-overlay-path-r1-concentric')).toBeTruthy();
-  expect(screen.getByTestId('movement-overlay-plumb')).toBeTruthy();
-  expect(screen.getByTestId('movement-overlay-depth')).toBeTruthy();
-  expect(screen.getAllByTestId('movement-overlay-bone').length).toBeGreaterThan(2);
-  // Rep pills jump to that rep's bottom: rep 3 is selected and its bottom frame is in the target zone.
-  await press('movement-overlay-rep-3');
-  expect(screen.getByTestId('movement-overlay-rep-3').props.accessibilityState).toMatchObject({ selected: true });
-  expect(String(screen.getByTestId('movement-overlay-frame').props.children)).toContain(MC.inZone);
-  // Layer toggles remove what they control.
-  await press('movement-overlay-toggle-skeleton');
-  expect(screen.queryAllByTestId('movement-overlay-bone')).toHaveLength(0);
-  await press('movement-overlay-toggle-guides');
-  expect(screen.queryByTestId('movement-overlay-plumb')).toBeNull();
-  await press('movement-overlay-toggle-bar');
-  expect(screen.queryByTestId('movement-overlay-path-r1-eccentric')).toBeNull();
-
-  // Per-rep table with calibrated speed and pass / watch / issue pills, and the capability strip.
-  expect(screen.getByTestId('movement-row-1-speed').props.children).toMatch(/^\d\.\d\d m\/s$/);
-  expect(within(screen.getByTestId('movement-row-1-status')).getByText(/^(Pass|Watch|Issue)$/)).toBeTruthy();
-  expect(screen.getByTestId('movement-scores-overall')).toBeTruthy();
-  expect(screen.getByText(MC.wentWell)).toBeTruthy();
-
+  expect(screen.getByText(MC.estimatedReps(5))).toBeTruthy();
+  for (const id of ['movement-overlay', 'movement-badge-bodyscan', 'movement-critique', 'movement-scores-overall', 'movement-row-1-speed']) {
+    expect(screen.queryByTestId(id)).toBeNull();
+  }
+  expect(screen.queryByLabelText(/m\/s|depth|lockout/i)).toBeNull();
+  await press('movement-confirm-reps');
   await press('movement-save');
   expect(store.saveMovementAssessment).toHaveBeenCalledTimes(1);
   const [input, key] = store.saveMovementAssessment.mock.calls[0]!;
   expect(typeof key).toBe('string');
-  expect(input).toMatchObject({
-    exerciseKind: 'squat', exerciseLabel: 'Back squat', captureMode: 'post_clip', workoutSessionId: 'session-1',
-    exerciseOccurrenceId: 'occ-1', setId: 'set-3', setRevision: 4, bodyScanId: 'scan-1',
-    captureProtocol: { plateCalibrated: true, plateDiameterMm: 450, trackerMode: 'pose_and_plate', cameraView: 'side' },
-    critique: { proportionAdjusted: true },
+  expect(input).toEqual({
+    schemaVersion: 2, kind: 'unscored', exerciseKind: 'squat', captureMode: 'post_clip', workoutSessionId: 'session-1',
+    exerciseOccurrenceId: 'occ-1', setId: 'set-3', setRevision: 4, confirmedRepCount: 5,
   });
   expect(JSON.stringify(input)).not.toMatch(/file:|joints|poseFrames|uri/);
   expect(screen.getByTestId('movement-saved')).toBeTruthy();
@@ -108,10 +84,10 @@ test('post-clip: the plate sizes wrap at normal text size, because all four are 
   try {
     await openAnchorStep();
     expect(StyleSheet.flatten(screen.getByTestId('movement-plate').props.style)).toMatchObject({ flexWrap: 'wrap', flexShrink: 1 });
-  } finally { Dimensions.set({ window, screen: device }); }
+  } finally { await act(async () => { Dimensions.set({ window, screen: device }); }); }
 });
 
-test('post-clip: Path only sends an unconfirmed anchor and the review withholds speed', async () => {
+test('post-clip: an unconfirmed anchor leaves the review scoreless', async () => {
   const { fake } = await openAnchorStep(false);
   await press('movement-plate-none');
   await press('movement-anchor-target', { nativeEvent: { locationX: 54, locationY: 96 } });
@@ -120,10 +96,9 @@ test('post-clip: Path only sends an unconfirmed anchor and the review withholds 
   expect(options.plateAnchor).toEqual({ x: 0.25, y: 0.25, diameterConfirmed: false, frameTimeSec: 0 });
   expect(options.proportions).toBeNull();
   await act(async () => { fake.analysis.pending!.resolve(clipResult(CLIP, 'squat', false)); });
-  expect(within(screen.getByTestId('movement-badge-calibration')).getByText(MC.uncalibrated)).toBeTruthy();
-  expect(screen.queryByTestId('movement-badge-bodyscan')).toBeNull();
-  expect(screen.getByTestId('movement-row-1-speed').props.children).toBe(MC.uncalibrated);
-  expect(screen.getByTestId('movement-readout-speed').props.children).toBe(MC.uncalibrated);
+  expect(screen.getByText(MC.unscored)).toBeTruthy();
+  expect(screen.queryByText(/speed|uncalibrated|m\/s/i)).toBeNull();
+  expect(screen.queryByLabelText(/speed|uncalibrated|m\/s/i)).toBeNull();
 });
 
 test('post-clip: Cancel stops the analysis, deletes the clip and ignores a late result', async () => {
@@ -144,6 +119,16 @@ test('post-clip: a failed analysis explains itself and still deletes the clip', 
   await act(async () => { fake.analysis.pending!.reject(new Error('synthetic failure')); });
   expect(screen.getByText(MC.analysisFailed)).toBeTruthy();
   expect(fake.named('disposeClip').map(c => c.args[0])).toEqual([CLIP]);
+});
+
+test('a clip reply for another lift cannot replace the selected lift or supply an estimate', async () => {
+  const { fake } = await openAnchorStep();
+  await press('movement-analyze');
+  await act(async () => { fake.analysis.pending!.resolve(clipResult(CLIP, 'deadlift', false)); });
+  expect(screen.getByTestId('movement-review-title')).toHaveTextContent(/squat/i);
+  expect(screen.queryByTestId('movement-estimated-reps')).toBeNull();
+  expect(screen.getByLabelText(MC.countPrompt).props.value).toBe('');
+  expect(fake.named('disposeClip').map(call => call.args[0])).toEqual([CLIP]);
 });
 
 test('closing the flow mid-analysis cancels it and deletes the clip', async () => {
