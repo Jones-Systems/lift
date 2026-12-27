@@ -49,7 +49,7 @@ def cell(folder, model):
 
 def describe(errors):
     valid = errors[np.isfinite(errors[:,0])]
-    if not len(valid): return '0 | — | — | —'
+    if not len(valid): return '0 | — | — | — | —'
     raw,used,height,covered = valid.T
     rms = lambda x: np.sqrt(np.mean(x*x))
     stats = [raw.mean(),rms(raw),used.mean(),rms(used),*np.percentile(abs(used),[50,90]),100*covered.mean(),rms(height)]
