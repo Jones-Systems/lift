@@ -629,7 +629,11 @@ test('clip results map to the pose core input with calibration as a share of fra
   assert.deepEqual(input.frames[0], { t: 0, aspectRatio: 720 / 1280, joints: { leftHip: { x: 0.4, y: 0.5, confidence: 0.9 } } });
   assert.deepEqual(input.frames[1].joints, {});
   // Occluded points are gaps for the core, never zero positions.
-  assert.deepEqual(input.bar, [{ t: 0, x: 0.5, y: 0.4, confidence: 1 }]);
+  assert.deepEqual(input.bar, [{ t: 0, x: 0.5, y: 0.4, confidence: 1, source: 'tracked' }]);
+  const filled = { ...result.barPath[0], source: 'interpolated' };
+  assert.deepEqual(bridge.toLiftSetInput({ ...result, barPath: [filled] }).bar,
+    [{ t: 0, x: 0.5, y: 0.4, confidence: 1, source: 'interpolated', interpolated: true }]);
+  assert.throws(() => bridge.parseClipResult({ ...result, exerciseKind: 'deadlift' }, CLIP), { code: 'protocol_violation' });
   assert.equal(input.calibration.calibrated, true);
   assert.equal(input.calibration.plateDiameterMm, 450);
   assert.ok(Math.abs(input.calibration.plateDiameterFrameHeight - (0.45 * 410.5) / 1280) < 1e-12);

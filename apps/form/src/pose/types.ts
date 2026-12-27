@@ -42,7 +42,8 @@ export type PoseFrame = { t: number; aspectRatio: number; joints: Partial<Record
  * One position of the bar (or the centre of the plate) from a bar tracker, in the same normalised
  * image coordinates as landmarks. confidence is the tracker's own 0..1 score; low points are gaps.
  */
-export type BarTrackPoint = { interpolated?: boolean; t: number; x: number; y: number; confidence: number };
+type BarObservation = { source?: 'tracked' | 'interpolated'; interpolated?: boolean };
+export type BarTrackPoint = BarObservation & { t: number; x: number; y: number; confidence: number };
 
 export type PoseProviderKind = 'vision' | 'fixture' | 'unavailable';
 
@@ -397,7 +398,7 @@ export type SmoothedBarStatus = 'measured' | 'predicted' | 'rejected' | 'gap';
  * A filtered bar position. x and y are normalised image coordinates (drawable over the clip); vx and
  * vy are frame heights per second (vy positive is downward on screen).
  */
-export type SmoothedBarPoint = { interpolated?: boolean; t: number; x: number; y: number; vx: number; vy: number; status: SmoothedBarStatus };
+export type SmoothedBarPoint = BarObservation & { t: number; x: number; y: number; vx: number; vy: number; status: SmoothedBarStatus };
 
 export type ReplayPhase = 'eccentric' | 'bottom' | 'concentric' | 'lockout';
 

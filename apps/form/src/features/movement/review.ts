@@ -23,6 +23,7 @@ export type MovementReview = {
   captureMode: MovementCaptureMode;
   sample: boolean;
   estimatedRepCount: number | null;
+  canListReps?: boolean;
   visibility: string | null;
   saveInput: UnscoredReviewV2 | null;
   savedRecord?: MovementAssessmentRecord;
@@ -74,6 +75,11 @@ function visibilityLimit(analysis: LiftSetAnalysis, frames: readonly PoseFrame[]
   return null;
 }
 
+function wholeSetCount(decision: MovementSetSummary['countAssessment']): number | null {
+  return decision?.wholeSetSeen === 'yes' && Number.isSafeInteger(decision.count) && decision.count > 0
+    ? decision.count : null;
+}
+
 export function reviewFromInput(input: LiftSetInput, options: AnalysisOptions): MovementReview {
   if (options.sample) return freshReview(input.exercise, options, 'analysis', null, null);
   if (input.frames.some((frame, index, frames) => !Number.isFinite(frame.t) || (index > 0 && frame.t <= frames[index - 1]!.t))) {
@@ -81,9 +87,14 @@ export function reviewFromInput(input: LiftSetInput, options: AnalysisOptions): 
   }
   const checks = LIFT_CHECKS[input.exercise].filter(movementClaimApproved);
   const analysis = analyzeLiftSet(input, checks);
-  const estimate = !analysis.abstained && analysis.reps.length > 0 && analysis.reps.every(rep => rep.coverage >= MIN_TRACKED_FRAME_SHARE)
-    ? analysis.reps.length : null;
-  return freshReview(input.exercise, options, 'analysis', estimate, visibilityLimit(analysis, input.frames));
+  // Provisional rows can describe only the visible part of a set. When both
+  // engines assessed the clip, either can withhold the estimate.
+  const count = wholeSetCount(analysis.countAssessment);
+  const estimate = input.nativeCountAssessment && wholeSetCount(input.nativeCountAssessment) !== count ? null : count;
+  return {
+    ...freshReview(input.exercise, options, 'analysis', estimate, visibilityLimit(analysis, input.frames)),
+    canListReps: estimate === analysis.reps.length && analysis.reps.every(rep => rep.coverage >= MIN_TRACKED_FRAME_SHARE),
+  };
 }
 
 export function reviewFromLiveSummary(summary: MovementSetSummary, options: Omit<AnalysisOptions, 'captureMode'> & {
@@ -92,7 +103,8 @@ export function reviewFromLiveSummary(summary: MovementSetSummary, options: Omit
   const aligned = summary.exerciseKind === options.exercise;
   const poseSeen = aligned && summary.framesEvaluated > 0
     && summary.framesWithPose / summary.framesEvaluated >= MIN_TRACKED_FRAME_SHARE;
-  return freshReview(options.exercise, { ...options, captureMode: 'live' }, 'live_summary', null, poseSeen ? null : MC.reviewViewUnknown);
+  const estimate = poseSeen && !options.sample ? wholeSetCount(summary.countAssessment) : null;
+  return freshReview(options.exercise, { ...options, captureMode: 'live' }, 'live_summary', estimate, poseSeen ? null : MC.reviewViewUnknown);
 }
 
 export function reviewFromRecord(record: MovementAssessmentRecord): MovementReview {

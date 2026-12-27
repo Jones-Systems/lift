@@ -248,3 +248,16 @@ describe('rep boundaries when the plate disappears', () => {
     expect(findReps(clip.frames.filter(f => Math.abs(f.t - turnT) > 0.35), 'deadlift')).toHaveLength(5);
   });
 });
+
+test('high-confidence fills stay unmeasured in the forward filter and backward smoother', () => {
+  const { points } = line({ noise: 0 });
+  points[1] = { ...points[1]!, source: 'interpolated', confidence: 1 };
+  points[2] = { ...points[2]!, interpolated: true, confidence: 1 };
+  const tracker = createBarTracker({ aspectRatio: ASPECT });
+  points.forEach(p => tracker.push(p));
+  for (const track of [tracker.points(), smoothBarTrack(points, { aspectRatio: ASPECT })]) {
+    expect(track[1]).toMatchObject({ source: 'interpolated', interpolated: true, status: 'predicted' });
+    expect(track[2]?.status).toBe('predicted');
+    expect(barCoverage(track)).toBe((points.length - 2) / points.length);
+  }
+});

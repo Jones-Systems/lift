@@ -50,7 +50,8 @@ export function MovementReviewView({ review, exerciseLabel, titleInHeader, store
     ? review.estimatedRepCount : null;
   const invalidDraft = editable && draft.length > 0 && confirmedRepCount(draft) === null;
   const count = saved?.schemaVersion === 2 ? saved.confirmedRepCount : editable ? confirmed : null;
-  const listCount = review.source === 'analysis' && !review.sample && !edited && confirmed === review.estimatedRepCount ? confirmed : null;
+  const listCount = review.source === 'analysis' && review.canListReps && !review.sample && !edited
+    && confirmed === review.estimatedRepCount ? confirmed : null;
   const blocked = !store ? MC.saveUnavailable
     : !movementClaimApproved('unscoredSave') || !review.saveInput ? MC.saveUnsupported : null;
 

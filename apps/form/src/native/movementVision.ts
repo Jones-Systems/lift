@@ -461,7 +461,8 @@ function parsePreviewPose(value: unknown, sessionId: string): PreviewPoseEvent |
 }
 
 export function parseClipResult(value: unknown, clipId: string): ClipAnalysisResult {
-  if (!isRecord(value) || value.clipId !== clipId || !isSummary(value.summary) || !Array.isArray(value.barPath)
+  if (!isRecord(value) || value.clipId !== clipId || !isSummary(value.summary)
+    || value.summary.exerciseKind !== value.exerciseKind || !Array.isArray(value.barPath)
     || !value.barPath.every(isBarPoint) || !isRecord(value.calibration)) {
     throw new FormNativeError('protocol_violation', 'The native analysis result was malformed.');
   }
@@ -488,7 +489,7 @@ export function toCoreCalibration(calibration: MovementPlateCalibration): PlateC
 
 /**
  * Maps an on-device clip result to the pose core's input so `analyzeLiftSet` can review it. Occluded bar
- * points are dropped (the core treats missing points as gaps) and interpolated ones keep their lower confidence.
+ * points are dropped (the core treats missing points as gaps) and filled positions retain their source regardless of confidence.
  * Pass the saved Body Scan proportions in the core's own shape.
  */
 export function toLiftSetInput(result: ClipAnalysisResult, proportions: BodyProportionsInput | null = null): LiftSetInput {
@@ -503,12 +504,14 @@ export function toLiftSetInput(result: ClipAnalysisResult, proportions: BodyProp
   });
   const bar: BarTrackPoint[] = [];
   for (const point of result.barPath) {
-    if (point.x !== null && point.y !== null) bar.push({
+    if (point.source !== 'occluded' && point.x !== null && point.y !== null) bar.push({
+      source: point.source,
       t: point.timestampSec, x: point.x, y: point.y, confidence: point.confidence,
       ...(point.source === 'interpolated' ? { interpolated: true } : {}),
     });
   }
   return {
+    ...(result.summary.countAssessment && { nativeCountAssessment: result.summary.countAssessment }),
     exercise: result.exerciseKind, frames, bar: bar.length ? bar : null,
     protocol: { mode: 'offline', nominalFps: result.sampleFps },
     calibration: toCoreCalibration(result.calibration),

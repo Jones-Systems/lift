@@ -221,3 +221,58 @@ test('Form Check copy and rendered reviews make no prohibited claims', async () 
     }
   }
 });
+
+test('cuts, hidden intervals and extra bar cycles never suggest the provisional total', async () => {
+  const input = sampleInput('squat');
+  const bar = input.bar!;
+  const visible = (_: unknown, i: number) => i < 132 || i > 248;
+  const cases = [
+    { ...input, frames: input.frames.slice(0, 201), bar: bar.slice(0, 201) },
+    { ...input, frames: input.frames.filter(visible), bar: bar.filter(visible) },
+    { ...input, bar: bar.map((p, i) => ({ ...bar[2 * i % bar.length]!, t: p.t })) },
+  ];
+  expect(cases.map(c => analyzeLiftSet(c, []).reps.length)).toEqual([1, 4, 10]);
+  for (const clip of cases) expect(reviewFromInput(clip, options).estimatedRepCount).toBeNull();
+  const { store } = fakeStore();
+  await render(<MovementReviewView review={reviewFromInput(cases[1]!, options)} store={store} />);
+  expect(screen.queryByTestId('movement-estimated-reps')).toBeNull();
+  expect(screen.queryByTestId('movement-confirm-reps')).toBeNull();
+  const field = screen.getByLabelText(MC.countPrompt);
+  expect(field.props.value).toBe('');
+  await fireEvent.changeText(field, '5');
+  expect(screen.queryByTestId('movement-rep-list')).toBeNull();
+  await fireEvent.press(screen.getByTestId('movement-save'));
+  expect(store.saveMovementAssessment.mock.calls[0]?.[0]).toMatchObject({ confirmedRepCount: 5 });
+});
+
+test('a complete body count without corresponding bar rows can be confirmed without making up a list', async () => {
+  const input = sampleInput('squat');
+  const clip = { ...input, bar: input.bar!.map(({ t }) => ({ ...input.bar![0]!, t })) };
+  expect(analyzeLiftSet(clip, []).reps).toHaveLength(0);
+  const review = reviewFromInput(clip, options);
+  expect(review.estimatedRepCount).toBe(5);
+  await render(<MovementReviewView review={review} store={null} />);
+  await fireEvent.press(screen.getByTestId('movement-confirm-reps'));
+  expect(screen.getByText(MC.confirmedReps(5))).toBeTruthy();
+  expect(screen.queryByTestId('movement-rep-list')).toBeNull();
+});
+
+test('native whole-set decisions survive conversion and either counter can withhold a clip estimate', () => {
+  const clip = clipResult(CLIP, 'squat', false);
+  const accepted = { count: 5, wholeSetSeen: 'yes', confidence: 'medium', source: 'body', reason: 'body_only',
+    turnaroundsSec: [1, 4, 7, 10, 13] } as const;
+  const withheld = { count: null, wholeSetSeen: 'no', confidence: 'low', source: null, reason: 'end_cut', turnaroundsSec: [] } as const;
+  const estimate = (countAssessment: MovementSetSummary['countAssessment']) => {
+    const result = parseClipResult({ ...clip, summary: { ...clip.summary, countAssessment } }, CLIP);
+    return reviewFromInput(toLiftSetInput(result), options).estimatedRepCount;
+  };
+  expect(estimate(undefined)).toBe(5);
+  expect(estimate(accepted)).toBe(5);
+  expect(estimate({ ...accepted, count: 1, turnaroundsSec: [1] })).toBeNull();
+  expect(estimate(withheld)).toBeNull();
+  const summary = { ...live('squat', [liveRep(0)]), countAssessment: accepted };
+  expect(reviewFromLiveSummary(summary, { exercise: 'squat' }).estimatedRepCount).toBe(5);
+  expect(reviewFromLiveSummary(summary, { exercise: 'deadlift' }).estimatedRepCount).toBeNull();
+  expect(reviewFromLiveSummary({ ...summary, framesWithPose: 0 }, { exercise: 'squat' }).estimatedRepCount).toBeNull();
+  expect(reviewFromLiveSummary({ ...summary, countAssessment: withheld }, { exercise: 'squat' }).estimatedRepCount).toBeNull();
+});

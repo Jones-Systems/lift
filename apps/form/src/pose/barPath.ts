@@ -55,9 +55,23 @@ function start(z: { x: number; y: number }, r: number): Estimate {
   return { x: axis(z.x), y: axis(z.y) };
 }
 
+function filled(point: BarTrackPoint | SmoothedBarPoint): boolean {
+  return point.interpolated === true || point.source === 'interpolated';
+}
+
+export function measuredBarPoint(point: SmoothedBarPoint): boolean {
+  return point.status === 'measured' && !filled(point);
+}
+
+function withSource(out: SmoothedBarPoint, point: BarTrackPoint): SmoothedBarPoint {
+  if (point.source) out.source = point.source;
+  if (filled(point)) out.interpolated = true;
+  return out;
+}
+
 /** A usable measurement in frame-height units, or null for a gap. */
 function measurement(point: BarTrackPoint, aspectRatio: number): { x: number; y: number; r: number } | null {
-  if (!Number.isFinite(point.x) || !Number.isFinite(point.y) || !(point.confidence >= BAR_CONFIDENCE_GATE)) return null;
+  if (filled(point) || !Number.isFinite(point.x) || !Number.isFinite(point.y) || !(point.confidence >= BAR_CONFIDENCE_GATE)) return null;
   return { x: point.x * aspectRatio, y: point.y, r: measurementVariance(point.confidence) };
 }
 
@@ -120,7 +134,7 @@ export function createBarTracker(options: { aspectRatio: number }) {
       const record = step(state, point, options.aspectRatio);
       if (!record.filtered) return null;
       const out = toPoint(record.t, record.filtered, options.aspectRatio, record.status);
-      if (point.interpolated) out.interpolated = true;
+      withSource(out, point);
       history.push(out);
       return out;
     },
@@ -181,20 +195,20 @@ export function smoothBarTrack(
   }
   // Interpolate gap positions between the nearest kept points so ribbons stay drawable.
   const kept = out.map((p, i) => (p && p.status !== 'gap' ? i : -1)).filter(i => i >= 0);
-  if (kept.length === 0) return ordered.map(p => ({ t: p.t, x: Number.NaN, y: Number.NaN, vx: 0, vy: 0, status: 'gap' as const }));
+  if (kept.length === 0) return ordered.map(p => withSource({ t: p.t, x: Number.NaN, y: Number.NaN, vx: 0, vy: 0, status: 'gap' }, p));
   const times = kept.map(i => out[i]!.t);
   const field = (key: 'x' | 'y') => kept.map(i => out[i]![key]);
   const xs = field('x'); const ys = field('y');
   return ordered.map((point, i) => {
     const current = out[i];
-    if (current && current.status !== 'gap') return point.interpolated ? { ...current, interpolated: true } : current;
-    return { t: point.t, x: valueAt(times, xs, point.t), y: valueAt(times, ys, point.t), vx: 0, vy: 0, status: 'gap' as const };
+    if (current && current.status !== 'gap') return withSource(current, point);
+    return withSource({ t: point.t, x: valueAt(times, xs, point.t), y: valueAt(times, ys, point.t), vx: 0, vy: 0, status: 'gap' }, point);
   });
 }
 
 /** Share of points the tracker actually measured (not predicted, rejected or in a gap). */
 export function barCoverage(track: readonly SmoothedBarPoint[]): number {
-  return track.length ? track.filter(p => p.status === 'measured').length / track.length : 0;
+  return track.length ? track.filter(measuredBarPoint).length / track.length : 0;
 }
 
 /** Metres per frame height from a confirmed plate, or null when there is no usable confirmation. */

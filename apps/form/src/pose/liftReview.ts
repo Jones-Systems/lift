@@ -4,7 +4,7 @@
 // inferred by a model. Anything that cannot be measured honestly is withheld with its reason.
 // Side view only: back rounding, knees from the front and left–right differences are not assessed.
 import {
-  barCoverage, measureRepBar, measureRepVelocity, metresPerFrameHeight, smoothBarTrack, splitBarPath, type RepBarContext,
+  barCoverage, measuredBarPoint, measureRepBar, measureRepVelocity, metresPerFrameHeight, smoothBarTrack, splitBarPath, type RepBarContext,
 } from './barPath';
 import {
   allSeen, angleAboveLevel, angleAt, angleFromVertical, coefficientOfVariation, coverage, distance, fillGaps, median,
@@ -374,11 +374,11 @@ function barSignal(track: readonly SmoothedBarPoint[]): Signal | null {
     const previous = kept[measuredCount - 1];
     if (previous && point.t - previous.t > BAR_REP_MAX_GAP_S + 1e-6) {
       kept.length = measuredCount;
-      if (point.status !== 'measured') continue;
+      if (!measuredBarPoint(point)) continue;
       breaks.push(measuredCount);
     }
     if (point.status !== 'gap') kept.push(point);
-    if (point.status === 'measured') measuredCount = kept.length;
+    if (measuredBarPoint(point)) measuredCount = kept.length;
   }
   return { t: kept.map(p => p.t), y: kept.map(p => p.y), breaks };
 }
@@ -656,7 +656,7 @@ export function assessRepCount(
   const bar = track?.length ? barSignal(track) : null;
   const body = landmarkSignal(frames, joint);
   const bodyGap = coverageLoss(frames.filter(f => seen(f, joint)).map(f => f.t), frames);
-  const barGap = coverageLoss(track?.filter(p => p.status === 'measured').map(p => p.t) ?? [], frames);
+  const barGap = coverageLoss(track?.filter(measuredBarPoint).map(p => p.t) ?? [], frames);
   const from = (signal: Signal | null) => signal ? segmentReps(signal, spec.start, minTravel) : [];
   const barReps = from(bar); const bodyReps = from(body);
   const barFailure = barGap ?? cycleFailure(bar, barReps, spec.start, minTravel);
@@ -668,7 +668,7 @@ export function assessRepCount(
     const agree = !bodyFailure && barReps.every((r, i) => Math.abs(r.turnT - bodyReps[i]!.turnT) <= REP_TURN_TOLERANCE_S);
     return { count: barReps.length, source: 'bar', wholeSetSeen: 'yes', reason: agree ? 'agreement' : 'bar_only',
       confidence: agree ? 'high' : 'medium', turnaroundsSec: barReps.map(r => r.turnT),
-      timing: repTiming(track!.filter(p => p.status === 'measured' && !p.interpolated), barReps) };
+      timing: repTiming(track!.filter(measuredBarPoint), barReps) };
   }
   if (!bodyFailure && (!bar || barGap || barFailure === 'no_reps')) {
     if (!confirmsRepeatedTravel(body!, bodyReps)) return uncertainCount('incomplete_cycles');
@@ -945,6 +945,8 @@ function aggregate(id: CheckId, ctx: Ctx, reps: readonly RepAnalysis[], adapted:
 // Set analysis -------------------------------------------------------------------------------
 
 export type LiftSetInput = {
+  /** Absent on older native modules. A withheld decision must survive clip conversion. */
+  nativeCountAssessment?: RepCountAssessment;
   exercise: ExerciseKind;
   frames: readonly PoseFrame[];
   /** Bar tracker points; when absent a landmark stands in for the bar where the lift has one. */
