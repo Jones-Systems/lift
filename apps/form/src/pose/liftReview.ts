@@ -20,7 +20,7 @@ import {
   MIDFOOT_AHEAD_OF_ANKLE_SHARE_OF_HEIGHT, MIDFOOT_AHEAD_OF_ANKLE_SHARE_OF_LEG, MIN_BODY_SHARE_OF_FRAME, MIN_CLIP_SECONDS,
   MIN_TRACKED_FRAME_SHARE, NOSE_TO_ANKLE_SHARE_OF_HEIGHT, PHASE_MOTION_SPEED_SHARE, PRESS_DEPTH_MAX_SHARE_OF_ARM,
   PROPORTION_FEMUR_TO_TIBIA_RANGE, PROPORTION_TORSO_TO_LEG_RANGE, REFERENCE_FEMUR_TO_TIBIA, REFERENCE_TORSO_TO_LEG,
-  REP_COMPLETION_BAND, REP_DOWN_SHARE, REP_FRAME_COVERAGE_GATE, REP_MIN_TRAVEL_SHARE_OF_TORSO, REP_PLATEAU_SHARE, REP_SMOOTHING_FRAMES, REP_START_END_SHARE,
+  REP_COMPLETION_BAND, REP_DOWN_SHARE, REP_FRAME_COVERAGE_GATE, REP_MIN_PHASE_S, REP_MIN_TRAVEL_SHARE_OF_TORSO, REP_PLATEAU_SHARE, REP_SMOOTHING_FRAMES, REP_START_END_SHARE,
   REP_START_WINDOW_S, REP_STILL_SPAN, REP_TIMING_GAP_S, REP_TURN_TOLERANCE_S, REP_UP_SHARE, SIDE_MAX_SHOULDER_TO_TORSO, TEMPO_CONSISTENCY_MAX_CV, TEMPO_CONSISTENCY_MIN_REPS,
   TEMPO_ISSUE_SHARE_OF_MIN, TEMPO_TARGETS, TORSO_LEAN_ISSUE_EXTRA_DEG, TORSO_LEAN_TOLERANCE_DEG, VELOCITY_LOSS_ISSUE_PCT,
   VELOCITY_LOSS_WARN_PCT,
@@ -528,6 +528,7 @@ type Edge = { time: number; error: number; entry: number; near: number };
  * unseen transition with predicted, interpolated or out-of-order samples. */
 function repTiming(points: readonly { t: number; y: number }[], reps: Rep[]): (RepTiming | null)[] {
   const t = points.map(p => p.t);
+  const variation = restVariation(points);
   const y = points.map(p => reps[0]?.start === 'top' ? p.y : -p.y);
   if (t.some((v, i) => !Number.isFinite(v) || !Number.isFinite(y[i]) || v < 0 || (i && v <= t[i - 1]!))) {
     return reps.map(() => null);
@@ -563,13 +564,23 @@ function repTiming(points: readonly { t: number; y: number }[], reps: Rep[]): (R
     const arrival = edge(left, peak); const departure = edge(right, peak);
     if (arrival.time > departure.time) arrival.time = departure.time = (arrival.time + departure.time) / 2;
 
-    // A prolonged hold can drift. Only refine the first settled arrival
-    // locally, even if a slightly higher sample occurs much later.
-    let at = arrival.entry;
-    while (at < peak && (t[at + 1]! - t[at]! > REP_TIMING_GAP_S || y[at + 1]! < y[peak]! - band)) at += 1;
-    if (t[at]! - t[at - 1]! > REP_TURN_TOLERANCE_S) return null;
-    let near = at;
-    while (near < peak && y[near]! < y[peak]! - band / 2 && t[near + 1]! - t[at]! <= REP_TIMING_GAP_S) near += 1;
+    // Reject competing approaches before reporting a narrow turn interval.
+    // Require the first observed endpoint in the interval.
+    let approach = arrival.entry; let high = y[left]!;
+    for (let j = left + 1; j <= peak; j += 1) {
+      high = Math.max(high, y[j]!);
+      if (high < y[peak]! - travel * REP_COMPLETION_BAND) continue;
+      approach = Math.min(approach, j);
+      if (high - y[j]! > band || t[j]! - t[j - 1]! > REP_TIMING_GAP_S) return null;
+    }
+    if (t[arrival.entry]! - t[approach]! > 2 * REP_TURN_TOLERANCE_S ||
+      t[arrival.near]! - t[arrival.entry]! > REP_TURN_TOLERANCE_S) return null;
+    let near = arrival.entry;
+    while (near < peak && y[near]! < y[peak]! - band / 2) near += 1;
+    // Ignore later fluctuations no bigger than observed sensor jitter.
+    let endpoint = arrival.near;
+    while (endpoint < peak && y[peak]! - y[endpoint]! > variation) endpoint += 1;
+    if (t[endpoint]! > t[near]! + REP_TURN_TOLERANCE_S) return null;
     const turn = timeRange(t[near]!, REP_TURN_TOLERANCE_S);
     const start = edge(peak, left); const end = edge(peak, right);
     if (!start.near || end.near === t.length - 1 || y[start.near - 1]! > y[left]! + band ||
@@ -622,25 +633,40 @@ function cycleFailure(signal: Signal | null, reps: Rep[], start: RepStart, minTr
   return reps.length ? null : 'no_reps';
 }
 
-// Match the live decision. The broad replay thresholds can include a failed
-// attempt, so confirm repeated full travel on the selected track alone.
-function confirmsRepeatedTravel(signal: Signal, reps: Rep[]): boolean {
-  if (reps.length < 2) return true;
-  const low = Math.min(...signal.y); const high = Math.max(...signal.y);
+// Each endpoint can vary by the observed spread during the initial rest.
+function restVariation(points: readonly { t: number; y: number }[]): number {
+  if (!points.length) return 0;
+  const start = points[0]!.t;
+  const rest = points.filter(p => p.t - start <= REP_START_WINDOW_S).map(p => p.y);
+  return 2 * (Math.max(...rest) - Math.min(...rest));
+}
+
+// Check the complete observed path even if just one event survived.
+// Size alone cannot certify a second attempt. Require the same endpoint
+// within observed rest variation, capped at the plateau band.
+function confirmsRepeatedTravel(points: readonly { t: number; y: number }[], reps: Rep[]): boolean {
+  if (!points.length || !reps.length) return false;
+  const values = points.map(p => p.y);
+  const low = Math.min(...values); const high = Math.max(...values);
   const travel = high - low;
+  const uncertainty = Math.min(restVariation(points), travel * REP_PLATEAU_SHARE);
   const top = reps[0]!.start === 'top';
-  let armed = false; let away = false; let complete = 0;
-  for (const y of signal.y) {
+  const single = reps.length === 1;
+  const restBand = travel * (single ? REP_UP_SHARE : REP_COMPLETION_BAND);
+  let lastRest: number | null = null; let peak = 0; let complete = 0;
+  for (const { t, y } of points) {
     const distance = top ? y - low : high - y;
-    if (distance <= travel * REP_COMPLETION_BAND) {
-      if (away) complete += 1;
-      armed = true;
-      away = false;
-    } else if (armed && distance >= travel * (1 - REP_COMPLETION_BAND)) {
-      away = true;
-    }
+    if (distance <= restBand) {
+      // A one-frame joint jump cannot be two observable phases.
+      if (lastRest !== null && peak > travel / 2 + uncertainty && (!single || t - lastRest >= 2 * REP_MIN_PHASE_S)) {
+        if (!single && travel - peak > uncertainty) return false;
+        complete += 1;
+      }
+      lastRest = t;
+      peak = 0;
+    } else if (lastRest !== null) peak = Math.max(peak, distance);
   }
-  return !away && complete === reps.length;
+  return peak <= travel / 2 + uncertainty && complete === reps.length;
 }
 
 // A missing or inferred position cannot establish that a joint stood still.
@@ -683,11 +709,12 @@ export function assessRepCount(
   if (!barFailure) {
     if (stationaryJoint(frames, chain.wrist) && stationaryJoint(frames, chain.shoulder)
       && stationaryJoint(frames, chain.hip)) return uncertainCount('disagreement');
-    if (!confirmsRepeatedTravel(bar!, barReps)) return uncertainCount('incomplete_cycles');
+    const measured = track!.filter(measuredBarPoint).map(p => p.observation ?? p);
+    if (!confirmsRepeatedTravel(measured, barReps)) return uncertainCount('incomplete_cycles');
     const agree = !bodyFailure && barReps.every((r, i) => Math.abs(r.turnT - bodyReps[i]!.turnT) <= REP_TURN_TOLERANCE_S);
     return { count: barReps.length, source: 'bar', wholeSetSeen: 'yes', reason: agree ? 'agreement' : 'bar_only',
       confidence: agree ? 'high' : 'medium', turnaroundsSec: barReps.map(r => r.turnT),
-      timing: repTiming(track!.filter(measuredBarPoint), barReps) };
+      timing: repTiming(measured, barReps) };
   }
   if (!bodyFailure && (!bar || barGap || barFailure === 'no_reps')) {
     if (track?.length && stationaryJoint(frames, chain.wrist)) {
@@ -698,11 +725,11 @@ export function assessRepCount(
       });
       if (stationary(frames, observations)) return uncertainCount('disagreement');
     }
-    if (!confirmsRepeatedTravel(body!, bodyReps)) return uncertainCount('incomplete_cycles');
     const observed = frames.flatMap(frame => {
       const point = seen(frame, joint); const source = frame.joints[joint]?.source;
       return point && (!source || source === 'observed') ? [{ t: frame.t, y: point.y }] : [];
     });
+    if (!confirmsRepeatedTravel(observed, bodyReps)) return uncertainCount('incomplete_cycles');
     return { count: bodyReps.length, source: 'body', wholeSetSeen: 'yes', confidence: 'medium',
       reason: !track?.length ? 'body_only' : barGap || !bar ? 'bar_lost' : 'bar_still', turnaroundsSec: bodyReps.map(r => r.turnT),
       timing: repTiming(observed, bodyReps) };

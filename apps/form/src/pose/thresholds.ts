@@ -63,6 +63,8 @@ export const REP_COMPLETION_BAND = 0.1;
 export const REP_PLATEAU_SHARE = 0.02;
 /** Maximum span along either axis for direct evidence of stillness, in frame heights. */
 export const REP_STILL_SPAN = 0.02;
+/** Minimum time for one direction of a second observed attempt, matching live. */
+export const REP_MIN_PHASE_S = 0.15;
 export const REP_TURN_TOLERANCE_S = 0.2;
 /** Longest local search for settling and longest gap within a timed phase. */
 export const REP_TIMING_GAP_S = 0.15;
