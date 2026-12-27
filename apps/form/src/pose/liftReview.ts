@@ -678,14 +678,13 @@ function hasHiddenCycle(points: readonly { t: number; y: number }[], frames: rea
   })), { t: frames[frames.length - 1]!.t, x: 0 }];
   const gap = (i: number) => path[i]!.t - path[i - 1]!.t > (i === 1 || i === path.length - 1 ? step / 2 : clean);
   const next = (visits: number) => visits % 2 === 0 ? span : 0;
+  // Carry visits across gaps, but each sighting fixes the position
+  // and time between them. Unused travel time cannot carry over.
   let observed = 0; let possible = 0;
   for (let i = 1; i < path.length; i += 1) {
-    const first = i;
     if (gap(i)) {
       if (!(speed > 0)) return true;
-      // A single sighting between holes cannot establish either phase.
-      while (i + 1 < path.length && gap(i + 1)) i += 1;
-      const left = path[first - 1]!; const right = path[i]!;
+      const left = path[i - 1]!; const right = path[i]!;
       let x = left.x; let budget = right.t - left.t + 1e-6;
       // Greedily visit the next end as early as possible while reserving
       // enough time to reach the next actual sighting.
@@ -695,9 +694,7 @@ function hasHiddenCycle(points: readonly { t: number; y: number }[], frames: rea
         possible += 1;
       }
     }
-    for (let j = first; j <= i; j += 1) {
-      if (path[j]!.x === next(observed)) observed += 1;
-    }
+    if (path[i]!.x === next(observed)) observed += 1;
     if (path[i]!.x === next(possible)) possible += 1;
     possible = Math.max(observed, possible);
   }

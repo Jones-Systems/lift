@@ -560,14 +560,13 @@ final class LiveKinematicsEngine {
       path[i].t - path[i - 1].t > (i == 1 || i == path.count - 1 ? step / 2 : clean)
     }
     func next(_ visits: Int) -> Double { visits.isMultiple(of: 2) ? span : 0 }
-    var observed = 0, possible = 0, i = 1
-    while i < path.count {
-      let first = i
+    // Carry visits across gaps, but each sighting fixes the position
+    // and time between them. Unused travel time cannot carry over.
+    var observed = 0, possible = 0
+    for i in 1..<path.count {
       if gap(i) {
         guard speed > 0 else { return true }
-        // A single sighting between holes cannot establish either phase.
-        while i + 1 < path.count && gap(i + 1) { i += 1 }
-        let left = path[first - 1], right = path[i]
+        let left = path[i - 1], right = path[i]
         var x = left.x, budget = right.t - left.t + 1e-6
         // Visit the next end as early as possible while reserving enough
         // time to reach the next actual sighting.
@@ -577,10 +576,9 @@ final class LiveKinematicsEngine {
           possible += 1
         }
       }
-      for j in first...i where path[j].x == next(observed) { observed += 1 }
+      if path[i].x == next(observed) { observed += 1 }
       if path[i].x == next(possible) { possible += 1 }
       possible = max(observed, possible)
-      i += 1
     }
     return possible > observed
   }
