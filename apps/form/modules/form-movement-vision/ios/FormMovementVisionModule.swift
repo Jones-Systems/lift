@@ -17,8 +17,7 @@ public final class FormMovementVisionModule: Module {
     OnCreate {
       let emit = self.makeEmitter()
       self.clips.emit = emit
-      self.live.emit = emit
-      self.live.clipStore = self.clips.store
+      self.live.bind(self.clips.store)
     }
 
     Function("getCapabilities") { () -> [String: Any] in
@@ -94,7 +93,7 @@ public final class FormMovementVisionModule: Module {
         guard MainActor.assumeIsolated({ UIApplication.shared.applicationState == .active }) else {
           throw MovementVisionFailure("session_ended", "Camera preview requires an active app.")
         }
-        self.live.startPosePreview(sessionId: sessionId, emit: self.makeEmitter()) { Self.settle(promise, $0) }
+        self.live.startPosePreview(sessionId: sessionId, owner: self.clips.store, emit: self.makeEmitter()) { Self.settle(promise, $0) }
       } catch {
         promise.reject(Self.exception(error))
       }
@@ -111,7 +110,7 @@ public final class FormMovementVisionModule: Module {
 
     AsyncFunction("startLiveSession") { (options: [String: Any], promise: Promise) in
       do {
-        self.live.start(try LiveSessionOptions(options)) { Self.settle(promise, $0) }
+        self.live.start(try LiveSessionOptions(options), owner: self.clips.store, emit: self.makeEmitter()) { Self.settle(promise, $0) }
       } catch {
         promise.reject(Self.exception(error))
       }
@@ -147,9 +146,10 @@ public final class FormMovementVisionModule: Module {
       }
     }
 
-    OnAppEntersBackground { self.live.stopIfActive(reason: "backgrounded") }
+    OnAppEntersForeground { self.live.foreground(self.clips.store) }
+    OnAppEntersBackground { self.live.stopIfActive(owner: self.clips.store, reason: "backgrounded") }
     OnDestroy {
-      self.live.stopIfActive(reason: "destroyed")
+      self.live.stopIfActive(owner: self.clips.store, reason: "destroyed")
       self.clips.disposeAll()
     }
   }

@@ -780,7 +780,8 @@ export class LiveMovementSession {
 
   /** Relinquish the recording even if stop is already pending or its listener is gone. */
   discard(): void {
-    this.native.discardLiveRecording?.(this.sessionId);
+    try { this.native.discardLiveRecording?.(this.sessionId); }
+    catch { /* A bridge failure must still allow capture to stop. */ }
     if (this.active) void this.stop().catch(() => undefined);
   }
 

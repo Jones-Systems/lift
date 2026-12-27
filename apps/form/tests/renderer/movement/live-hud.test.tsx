@@ -254,3 +254,13 @@ test('an old stop cannot discard the next recording when the screen reopens', as
   expect(fake.named('disposeClip')).toHaveLength(0);
   expect(fake.named('analyzeClip').map(call => call.args[0])).toEqual([REPLAY_CLIP]);
 });
+
+test('closing still stops the camera if the native discard call throws', async () => {
+  const { fake } = await openLive(true);
+  fake.native.discardLiveRecording = () => { throw new Error('Discard unavailable'); };
+  await press('movement-live-start');
+  await cleanup();
+  expect(fake.named('stopLiveSession').map(call => call.args)).toEqual([['live-1']]);
+  await act(async () => { fake.stop.pending!.reject(new Error('Session ended')); });
+  expect(fake.listeners.get('onLiveSessionFinished')?.size).toBe(0);
+});

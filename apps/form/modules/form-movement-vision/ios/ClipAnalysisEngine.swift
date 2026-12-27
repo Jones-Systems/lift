@@ -23,6 +23,8 @@ final class MovementClipStore: @unchecked Sendable {
     var result: [String: Any]?
   }
   private var recordings: [String: Recording] = [:]
+  private let cleanupLock = NSLock()
+  private var pendingDeletion: Set<URL> = []
 
   let root: URL
   private let lock = NSLock()
@@ -82,7 +84,7 @@ final class MovementClipStore: @unchecked Sendable {
     lock.lock()
     let recording = recordings.removeValue(forKey: sessionId)
     lock.unlock()
-    if let recording { dispose(recording.clipId) }
+    if let recording { dispose(recording.clipId) } else { removeDirectory(nil) }
   }
 
   @discardableResult
@@ -91,9 +93,8 @@ final class MovementClipStore: @unchecked Sendable {
     let clip = clips.removeValue(forKey: id)
     recordings = recordings.filter { $0.value.clipId != id }
     lock.unlock()
-    guard let clip else { return false }
-    try? FileManager.default.removeItem(at: clip.directory)
-    return true
+    removeDirectory(clip?.directory)
+    return clip != nil
   }
 
   func disposeAll() {
@@ -102,7 +103,27 @@ final class MovementClipStore: @unchecked Sendable {
     clips.removeAll()
     recordings.removeAll()
     lock.unlock()
-    for clip in all { try? FileManager.default.removeItem(at: clip.directory) }
+    cleanUp(all.map(\.directory))
+  }
+
+  func removeDirectory(_ directory: URL?) {
+    cleanUp(directory.map { [$0] } ?? [])
+  }
+
+  /// Retain only failed paths, never playable clips. Serialize retries independently of lookup.
+  private func cleanUp(_ directories: [URL]) {
+    cleanupLock.lock(); defer { cleanupLock.unlock() }
+    pendingDeletion.formUnion(directories)
+    for directory in pendingDeletion {
+      do {
+        try FileManager.default.removeItem(at: directory)
+      } catch let error as CocoaError where error.code == .fileNoSuchFile {
+        // Already gone.
+      } catch {
+        continue
+      }
+      pendingDeletion.remove(directory)
+    }
   }
 
   /// Clip ids are lowercase UUIDs created here; anything else is refused before touching the file system.
