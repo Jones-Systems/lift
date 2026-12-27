@@ -24,14 +24,23 @@ final class MovementClipStore: @unchecked Sendable {
       case recording(PlateAnchor?)
     }
     var origin: Origin = .imported
+    /// First and last accepted movie PTS. Only the live recorder supplies this evidence.
+    var writtenTimes: ClosedRange<Double>?
+    static let movieTick = 1.0 / 600
 
     // The camera view sends rounded coordinates to JS before the tap has a recording time.
     // Pair only that same tap with the frame that actually consumed it. Keep diameter consent from the request.
-    func resolve(_ request: PlateAnchor?) -> PlateAnchor? {
+    func resolve(_ request: PlateAnchor?, trackStart: Double, duration: Double) -> PlateAnchor? {
       guard case let .recording(tap) = origin else { return request }
       guard let request, let tap, movementRound(tap.x, 4) == movementRound(request.x, 4),
         movementRound(tap.y, 4) == movementRound(request.y, 4) else { return nil }
-      return PlateAnchor(x: tap.x, y: tap.y, diameterMm: request.diameterMm, frameTimeSec: tap.frameTimeSec)
+      // The live writer records movie time. The reader reports times relative to this track.
+      let time = tap.frameTimeSec - trackStart
+      guard let writtenTimes, writtenTimes.contains(tap.frameTimeSec),
+        trackStart.isFinite, trackStart >= 0, duration.isFinite, time >= 0, time < duration,
+        trackStart <= writtenTimes.lowerBound + Self.movieTick,
+        trackStart + duration + Self.movieTick >= writtenTimes.upperBound else { return nil }
+      return PlateAnchor(x: tap.x, y: tap.y, diameterMm: request.diameterMm, frameTimeSec: time)
     }
   }
 
@@ -352,7 +361,7 @@ final class ClipAnalysisEngine: @unchecked Sendable {
     defer { if reader.status == .reading { reader.cancelReading() } }
 
     let detector = MovementPoseDetector()
-    let anchor = clip.resolve(options.anchor)
+    let anchor = clip.resolve(options.anchor, trackStart: startSec, duration: durationSec)
     let replayTime: Double?
     if case .recording = clip.origin { replayTime = anchor?.frameTimeSec } else { replayTime = nil }
     let tracker = anchor.map { PlateTracker(anchor: $0, trackingLevel: .accurate) }
@@ -370,7 +379,7 @@ final class ClipAnalysisEngine: @unchecked Sendable {
       let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds - (startSec.isFinite ? startSec : 0)
       // Preserve the recorded tap even between samples. Allow movie timestamp quantization, never
       // substitute the next available frame for a missing one.
-      let tappedFrame = replayTime.map { abs(time - $0) <= 1.0 / 600 } ?? false
+      let tappedFrame = replayTime.map { abs(time - $0) <= MovementClipStore.Clip.movieTick } ?? false
       guard time.isFinite, tappedFrame || time - lastKept >= interval - slack,
         let pixels = CMSampleBufferGetImageBuffer(sample) else {
         continue

@@ -69,48 +69,64 @@ final class LiveClipRecorder: @unchecked Sendable {
   private var writer: AVAssetWriter?
   private var input: AVAssetWriterInput?
   private var firstTime: CMTime?
-  private var firstWrittenTime: CMTime?
+  private var writtenTimes: ClosedRange<Double>?
+  private var fallbackEnd: CMTime?
   private(set) var truncated = false
 
   init(clip: MovementClipStore.Clip) {
     self.clip = clip
   }
 
-  /// Appends one camera frame. Called on the capture queue only.
-  /// Returns the time relative to the first written sample, matching the clip reader's track origin.
-  func append(_ sample: CMSampleBuffer) -> Double? {
+  /// A QuickTime session starts at movie time zero, even when the first input is not ready.
+  func startSession(with sample: CMSampleBuffer) {
     let time = CMSampleBufferGetPresentationTimeStamp(sample)
-    guard time.seconds.isFinite else { return nil }
-    if writer == nil {
-      guard let pixels = CMSampleBufferGetImageBuffer(sample), let created = try? AVAssetWriter(url: clip.video, fileType: .mov)
-      else { return nil }
-      let settings: [String: Any] = [
-        AVVideoCodecKey: AVVideoCodecType.h264,
-        AVVideoWidthKey: CVPixelBufferGetWidth(pixels),
-        AVVideoHeightKey: CVPixelBufferGetHeight(pixels),
-      ]
-      let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
-      videoInput.expectsMediaDataInRealTime = true
-      // Back-camera buffers are landscape; the transform plays them back upright in portrait.
-      videoInput.transform = CGAffineTransform(rotationAngle: .pi / 2)
-      guard created.canAdd(videoInput) else { return nil }
-      created.add(videoInput)
-      guard created.startWriting() else { return nil }
-      created.startSession(atSourceTime: time)
-      writer = created
-      input = videoInput
-      firstTime = time
-    }
+    guard writer == nil, time.seconds.isFinite else { return }
+    guard let pixels = CMSampleBufferGetImageBuffer(sample), let created = try? AVAssetWriter(url: clip.video, fileType: .mov)
+    else { return }
+    let settings: [String: Any] = [
+      AVVideoCodecKey: AVVideoCodecType.h264,
+      AVVideoWidthKey: CVPixelBufferGetWidth(pixels),
+      AVVideoHeightKey: CVPixelBufferGetHeight(pixels),
+    ]
+    let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+    videoInput.expectsMediaDataInRealTime = true
+    // Back-camera buffers are landscape; the transform plays them back upright in portrait.
+    videoInput.transform = CGAffineTransform(rotationAngle: .pi / 2)
+    guard created.canAdd(videoInput) else { return }
+    created.add(videoInput)
+    guard created.startWriting() else { return }
+    created.startSession(atSourceTime: time)
+    writer = created
+    input = videoInput
+    firstTime = time
+  }
+
+  /// The tap belongs to the written sample's movie PTS, including any empty opening edit.
+  func append(_ sample: CMSampleBuffer) -> Double? {
+    if writer == nil { startSession(with: sample) }
     guard let input, let firstTime, !truncated else { return nil }
-    if (time - firstTime).seconds > Self.maximumDurationSec {
+    let elapsed = CMSampleBufferGetPresentationTimeStamp(sample) - firstTime
+    guard elapsed.isNumeric, elapsed.seconds >= (writtenTimes?.upperBound ?? 0) else { return nil }
+    let duration = CMSampleBufferGetDuration(sample)
+    let hasDuration = duration.isNumeric && duration > .zero
+    let limit = CMTime(seconds: Self.maximumDurationSec, preferredTimescale: 600)
+    guard elapsed < limit, !hasDuration || elapsed + duration <= limit else {
       truncated = true
       return nil
     }
     guard input.isReadyForMoreMediaData, input.append(sample) else { return nil }
-    let start = firstWrittenTime ?? time
-    firstWrittenTime = start
-    let elapsed = (time - start).seconds
-    return elapsed.isFinite && elapsed >= 0 ? elapsed : nil
+    // If the final sample has no declared duration, bound its display to one 30 Hz capture
+    // interval or the time remaining. This never changes the sample PTS or pads a short clip to 180 s.
+    fallbackEnd = hasDuration ? nil : firstTime + min(elapsed + CMTime(value: 1, timescale: 30), limit)
+    writtenTimes = (writtenTimes?.lowerBound ?? elapsed.seconds)...elapsed.seconds
+    return elapsed.seconds
+  }
+
+  func recordedClip(tap: PlateAnchor?) -> MovementClipStore.Clip {
+    var saved = clip
+    saved.origin = .recording(tap)
+    saved.writtenTimes = writtenTimes
+    return saved
   }
 
   /// Finishes the file. Completion is true only when a playable file was written.
@@ -119,6 +135,7 @@ final class LiveClipRecorder: @unchecked Sendable {
       completion(false)
       return
     }
+    if let fallbackEnd { writer.endSession(atSourceTime: fallbackEnd) }
     input.markAsFinished()
     writer.finishWriting { [self] in completion(self.writer?.status == .completed) }
   }
@@ -137,7 +154,7 @@ struct LivePlateTap {
   mutating func take(recordedTime: Double?) -> PlateAnchor? {
     guard let anchor = pending else { return nil }
     pending = nil
-    if let recordedTime {
+    if let recordedTime, recordedTime.isFinite, recordedTime >= 0 {
       recorded = PlateAnchor(x: anchor.x, y: anchor.y, diameterMm: anchor.diameterMm, frameTimeSec: recordedTime)
     }
     return anchor
@@ -432,9 +449,7 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
         completion(nil)
         return
       }
-      var clip = recorder.clip
-      clip.origin = .recording(session.tap.recorded)
-      store.register(clip)
+      store.register(recorder.recordedClip(tap: session.tap.recorded))
       completion(["clipId": recorder.clip.id, "uri": recorder.clip.video.absoluteString, "truncated": recorder.truncated])
     }
   }
