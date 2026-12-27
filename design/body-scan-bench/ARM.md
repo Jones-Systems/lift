@@ -3,11 +3,16 @@
 **Keep the current estimator.** The worst group on the simulated grid was people with short spans.
 Changing how we account for hands increased their RMS miss from 5.05 to 5.42 cm.
 Recalculating how much to trust the photo cut it to 4.26 cm, but increased the miss for middle spans
-from 2.50 to 2.78 cm. That trade also appeared in the ordinary survey draw. Both changes fail the rule
-that the worst group must clearly improve without clear harm to another group.
+from 2.50 to 2.78 cm. That trade also appeared in the ordinary survey draw. Neither change clearly helped the worst
+group without hurting another group.
+
+For the 201 short spans with both stands accepted, the perfect-point bias was +0.78 cm.
+Vision moved the reading by −0.69 cm. Blending then added **+4.41 cm**. Reducing how far the
+raw reading can move from average, as the hand correction does, compounds this pull.
 
 These are development experiments against `9edf8f4c`. Nothing was put forward for a held test.
-The app, depth correction, saved versions and [accuracy targets](../body-scan/SPEC.md) stay as they were.
+The [accuracy targets](../body-scan/SPEC.md) and app stay as they were. Both saved correction versions,
+`bench-2026-12-25` and `bench-2026-12-25-depth1`, still fit the [API schema](../../services/api/src/body/schemas.ts).
 
 ## What the hand measurements say
 
@@ -15,12 +20,12 @@ Let H be stature, S fingertip span and L right hand length in centimetres. I use
 [ANSUR II](https://www.openlab.psu.edu/datasets/ansur2/) and checked the direction in
 [ANSUR I](https://www.openlab.psu.edu/datasets/ansur/) from the US Army via Penn State.
 Only [individual numerical facts](https://www.copyright.gov/register/tx-databases.html) enter the calculation.
-The second survey is another military sample. Neither establishes how Vision places wrists on a phone.
+Both surveys sampled military personnel. Neither establishes how Vision places wrists on a phone.
 
 The grid changes the question. In `people.py` the neutral shoulder and arm chain C is S − 2L + 7.3.
 The 7.3 cm allowance is an assumption. `bodies.py` fits segment lengths and stature. For the stress grid,
 `type_grid.py` scales the template by height, then puts **all** additional span into the upper arms and
-forearms. It adjusts the hand mesh to complete the neutral span before `draw_types.py` poses the body.
+forearms. It adjusts the hand mesh to complete the neutral span before drawing the posed body.
 So increasing span at fixed height adds nothing to the nominal hand contribution in that grid.
 In the surveys, regressing 2L on S, H and an intercept gives **1.79 and 1.99 cm more for both hands**
 per 10 cm extra span at fixed height (II and I respectively).
@@ -44,8 +49,8 @@ validate the camera.
 ## How much to trust the photo
 
 **B. Recalculate the blend independently.** Let M = 1.118 H − 15.55, x = S − M and y = R − M,
-using the app's saved, rounded reading here. Fit y/H on x/H through zero, with no new offset.
-Call its slope g and the RMS of (y − gx)/H for each usable stand count q. With the current
+using the app’s saved, rounded reading here. Fit y/H on x/H through zero, with no new offset.
+Call the slope g. For each number of usable stands, let q be the RMS of (y − gx)/H. With the current
 population spread p = 4.83 cm, the linear estimate is
 
 ```text
@@ -70,7 +75,7 @@ with counts of readings in parentheses.
 
 One-stand residual RMS grew from 3.92 through 4.59 to 4.89 cm across these bins. Scaling by height
 looks reasonable there. The mean residual also changed from +1.86 to −1.85 cm, so these are not
-pure random errors. Too few repeat stands support a separate curve by height. Smaller fitted errors
+pure random errors. There are too few repeat stands to fit a separate curve by height. Smaller fitted errors
 put more weight on photos even for ordinary spans, where a noisy departure can be misleading.
 
 ## Why tall bodies read long even with perfect points
@@ -89,7 +94,7 @@ apart from rounding. The split depends on the order of substitution.
 | Long span | 178 | +9.98 | −0.78 | −1.86 | −0.38 | −1.30 | +5.66 |
 
 1. Start at S and replace it with the neutral chain times 1.097 / 0.87. This includes the app's
-   calibration for pose and Vision as well as the missing hands. It is **not** an isolated hand error.
+   calibration for pose and Vision as well as the missing hands. The hand error alone is unknown.
 2. Reconstruct 3D joint positions from the known projected centres, focal length and true camera depths.
    Substitute the posed 3D chain. Then drop the depth axis in the app's levelled coordinates.
    That loses length from forward or backward sweep, elbow bend and body rotation.
@@ -103,7 +108,7 @@ steps together offset some of that difference. There is no evidence here for sub
 from tall people's readings. In particular, Vision shifts the tall mean by another −1.19 cm and the
 blend by −1.22 cm on this subset.
 
-In the separate distance repeats the same 38 tall people returned 37, 38 and 38 arm readings at
+In the separate distance repeats, 38 tall people returned 37, 38 and 38 arm readings at
 nominal distances 2.05, 2.60 and 3.20 m. On the 37 common successes, raw Vision bias was
 +1.63, +3.08 and +2.79 cm. Used RMS fell from 4.76 through 4.45 to 4.15 cm
 (far minus near −0.61, paired 95% interval −1.18 to −0.02). Across all heights the counts were
@@ -113,7 +118,7 @@ Standing farther back helped in these repeats without eliminating the offset.
 ## How wide a range would cover eight in ten?
 
 At the current estimate, the 80th percentile of absolute miss is the required symmetric **half-width**.
-People whose true span was far from average needed about **±6.5 to 7 cm** in the natural draw.
+People whose true span was far from average needed about **6.5 to 7 cm on either side** in the natural draw.
 The app does not know that true departure. A rule that looks for an extreme raw reading would miss
 people whose photo looks ordinary.
 
@@ -134,18 +139,18 @@ cover far more than eight in ten middle spans. The data do not identify a reliab
 
 ## Paired results
 
-All camera results use front photos with the current shadow retry. The stress grid has 648 drawings
+The simulated camera results use front photos with the current shadow retry. The stress grid has 648 drawings
 with two stands each, balanced across 216 combinations. It deliberately overrepresents extremes.
-The natural draw uses unmodified ANSUR II proportions, still on **simulated** bodies.
-Short and long mean at least 7 cm below and above the current height average. Middle is within 6 cm.
+The natural draw uses ANSUR II dimensions without the stress adjustments, still on **simulated** bodies.
+Short and long spans are at least 7 cm below and above the height average. Middle is within 6 cm.
 Intermediate cases count in the natural totals. Groups overlap. BMI labels are simulation targets.
 
 Each result cell gives **signed bias / RMS / median absolute miss / 90th percentile miss / coverage %**
 for the estimate used, in cm. Coverage uses the current nominal 80% half-width centred on each estimate.
 Height RMS uses M on exactly the same people. None includes refusals and missing arm lengths.
 Every comparison kept the same successes, so all changes in missing rates were zero [0, 0] points.
-Δ is candidate minus current RMS with a paired 95% percentile interval. Resample 108 whole scenes
-on the grid or whole people elsewhere, keeping all their visits together (2,000 draws, NumPy seed
+Δ is candidate minus current RMS with a paired 95% percentile interval. Resample whole scenes represented
+in each grid group (108 scenes overall) or whole people elsewhere, keeping all their visits together (2,000 draws, NumPy seed
 183794). Predictions stay fixed. The intervals omit fit uncertainty and are not adjusted for multiple groups.
 
 ### Stress grid
@@ -194,7 +199,7 @@ of these same visits changed eight used values. Its overall Δ was +0.035 [+0.01
 | Repeat days | 126/144 | 12.5 | 4.21 | -0.54 / 3.49 / 2.52 / 5.92 / 77.0 | -0.55 / 3.49 / 2.55 / 5.68 / 77.8 | +0.001 [-0.087, +0.082] | -0.52 / 3.53 / 2.51 / 5.96 / 78.6 | +0.040 [-0.074, +0.157] |
 | Wall | 190/200 | 5.0 | 4.76 | -1.58 / 3.25 / 2.17 / 5.46 / 84.7 | -1.39 / 3.25 / 2.13 / 5.46 / 84.2 | +0.001 [-0.043, +0.042] | -1.83 / 3.31 / 2.42 / 5.54 / 83.7 | +0.059 [+0.006, +0.116] |
 
-The last three rows are separate checks outside the 580. They use the same 60 people from the rounds draw,
+The last three rows are separate checks outside the 580. They use the 60 people from the rounds draw,
 six visits for each of 24 people, and 200 wall poses respectively. The very small groups are descriptive.
 
 ### Simulated depth
@@ -220,7 +225,7 @@ I used the method from [the second-model study](https://github.com/Jones-Systems
 20 development skeletons. For each surface and person there were six visits, crossing simulated BMI 25
 and 46 with hip-to-ankle length at the height mean and 4.75 cm either side. The torso absorbed the opposite
 change. Each visit retained the original arm targets and two front stands. This tests the response to a
-different surface on shared bones. It is a small, dependent sample. B excluded the matching person from
+different surface on shared bones. It is a small sample with repeated observations. B excluded the matching person from
 calibration. Its harm is particularly clear on Anny.
 
 | Surface | Returned | None % | Height RMS | Current | A | Δ A | B | Δ B |
@@ -240,3 +245,36 @@ scaled exactly at that plane. The projected chain was 2.90 cm shorter on average
 (3.92 cm RMS, median difference per person before pooling). This is a wrist-chain comparison.
 It excludes Vision, height estimation and hand conversion. It illustrates why a correction inferred from
 posed drawings alone is risky.
+
+Next I used Vision on the arms-out recordings, reprojected as in `real.py`. The marker-based reference
+scales each person's median arm chain so the group matches the survey's height-based predictions.
+The cameras and markers underpin both the reference and the simulated frontal view. Both RMS
+intervals include zero. A reduced RMS slightly but increased median miss. B did the reverse.
+
+| Recording | Returned | None % | Height RMS | Current | A | Δ A | B | Δ B |
+|---|---|---|---|---|---|---|---|---|
+| Arms out | 15/15 | 0.0 | 4.92 | +0.28 / 4.62 / 2.87 / 7.04 / 73.3 | +0.22 / 4.55 / 3.23 / 7.01 / 73.3 | -0.068 [-0.204, +0.078] | +0.34 / 4.75 / 2.40 / 7.11 / 66.7 | +0.136 [-0.069, +0.319] |
+
+## Reproduction notes
+
+These were one-off replays. The [bench](README.md) still runs the unchanged estimator.
+Use the [body type grid](https://github.com/Jones-Systems/lift/pull/480) development controls and
+the 108 matched repeat subjects, with the published seeds. The grid scorer reproduced both
+experiments' RMS changes in all 16 groups with and without simulated depth. For example, resampling
+people individually instead of matched scenes gave +0.378 [+0.338, +0.416] cm for A on short spans.
+B gave −0.785 [−0.868, −0.703] on short and +0.282 [+0.204, +0.363] on middle spans.
+
+- Use the measured millimetre columns `stature`, `span`, `handlength` in II and `STATURE`, `SPAN`,
+  `HAND_LNTH` in I, divided by 10. Use the five development selections in `scans.choose` for II.
+  A uses these same development dimensions. Its natural results include the people used to fit it.
+- For the natural draw use `scans.py` with front frames only. Combine the first two round stands
+  before scoring. Keep the three-stand check separate. For depth, add independent Gaussian noise
+  (SD 0.02 m) to the visible surface at each chosen point. Use NumPy `default_rng(8549)` in sorted
+  photo ID then joint name order for the natural draw, and the grid scorer's depth mode for the grid.
+- For A, apply the conversion after both arm plausibility checks, immediately before saving the rounded
+  centimetres in the bench. For B, change only the weight multiplying the departure in `usedLength`.
+  The full-fit q values are 0.02673186, 0.02049792 and 0.01996281. Keep the original width around
+  the new centre to test location alone. No version of either experiment was saved in the app.
+
+A real test still needs independent tape spans and repeated visits with phones. Neither the drawings nor
+the recordings can establish how often a person at home will get a result or how wide their range should be.
