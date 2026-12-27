@@ -404,6 +404,9 @@ describe('pre-set clip setup', () => {
   });
 });
 
+const mapHeels = (frame: PoseFrame, adjust: (heel: Landmark) => Landmark | undefined): PoseFrame => ({
+  ...frame, joints: { ...frame.joints, leftHeel: adjust(frame.joints.leftHeel!), rightHeel: adjust(frame.joints.rightHeel!) },
+});
 /** Every check passes except the named ones (velocity loss is withheld without a confirmed plate). */
 const onlyFlagged = (review: LiftSetAnalysis, flagged: Record<string, string>) => {
   const expected = Object.fromEntries(review.checks.map(c => [c.id, flagged[c.id] ?? (c.id === 'velocityLoss' ? 'withheld' : 'pass')]));
@@ -672,6 +675,41 @@ describe('each faulty clip raises exactly its check', () => {
     onlyFlagged(analyse('squat', generateClip(squatMovement({ thighAboveLevel: -10, bottomLean: 40, topThigh: 30 }), { fps: 30 })), { lockout: 'issue' });
   });
 
+  test.each(['observed', 'inferred', 'interpolated', 'missing'] as const)('heel rise requires direct observations when the heels are %s', source => {
+    const clip = FIXTURE_CLIPS.squat();
+    const frames = clip.frames.map(frame => mapHeels(frame, heel => source === 'missing' ? undefined : { ...heel, source }));
+    const review = analyse('squat', { ...clip, frames });
+    expect(review.reps).toHaveLength(5);
+    if (source === 'observed') {
+      expect(statuses(review).heelLift).toBe('pass');
+      expect(review.reps.every(rep => rep.measures.heelRiseShareOfShin !== null)).toBe(true);
+    } else {
+      expect(review.checks.find(check => check.id === 'heelLift')).toMatchObject({ status: 'withheld', reason: 'joints_not_seen' });
+      expect(review.reps.every(rep => rep.measures.heelRiseShareOfShin === null)).toBe(true);
+    }
+  });
+
+  test('substituted peaks contribute neither heel rise nor confidence', () => {
+    const clip = FIXTURE_CLIPS.squat();
+    const frames = clip.frames.map((frame, i) => i % 5 === 0
+      ? mapHeels(frame, heel => ({ ...heel, y: 0.1, source: 'interpolated' })) : frame);
+    const gaps = clip.frames.map((frame, i) => i % 5 === 0 ? mapHeels(frame, () => undefined) : frame);
+    const review = analyse('squat', { ...clip, frames });
+    expect(review.checks.find(check => check.id === 'heelLift')).toMatchObject({ status: 'pass', confidence: 'medium' });
+    expect(review.reps.map(rep => rep.measures.heelRiseShareOfShin)).toEqual(
+      analyse('squat', { ...clip, frames: gaps }).reps.map(rep => rep.measures.heelRiseShareOfShin));
+  });
+
+  test('a substituted starting heel withholds the measurement even when the rep is observed', () => {
+    const clip = FIXTURE_CLIPS.squat();
+    const first = analyse('squat', clip).reps[0]!;
+    const frames = clip.frames.map(frame => frame.t <= first.startT
+      ? mapHeels(frame, heel => ({ ...heel, source: 'inferred' })) : frame);
+    const review = analyse('squat', { ...clip, frames });
+    expect(review.reps[0]!.measures.heelRiseShareOfShin).toBeNull();
+    expect(review.reps[1]!.measures.heelRiseShareOfShin).not.toBeNull();
+  });
+
   test('a knee-heavy hinge raises hips back for a Romanian deadlift but not a deadlift', () => {
     const clip = generateClip(MOVEMENTS.kneeHeavyHinge, { fps: 30 });
     onlyFlagged(analyse('rdl', clip), { hingeKnees: 'issue' });
@@ -758,6 +796,27 @@ describe('live sessions', () => {
     session.push(clip.frames[3]!);
     expect(session.push(clip.frames[2]!)).toEqual({ bar: null, reps: 0 });
   });
+});
+
+test.each(['deadlift', 'squat'] as const)('only direct evidence of stillness contradicts a moving %s signal', exercise => {
+  const clip = generateClip(MOVEMENTS[exercise], { reps: 3, fps: 30 });
+  const initial = clip.frames[0]!.joints;
+  const still = clip.bar!.map(({ t }) => ({ ...clip.bar![0]!, t }));
+  const frozen = clip.frames.map(f => ({ ...f, joints: initial }));
+  const wrist = (hand?: Landmark) => clip.frames.map(f => ({
+    ...f, joints: { ...f.joints, leftWrist: undefined, rightWrist: hand },
+  }));
+  const fixed = initial.rightWrist!;
+  const decide = (frames: PoseFrame[], bar = still) => analyse(exercise, clip, { frames, bar }).countAssessment;
+  expect(decide(frozen, [...clip.bar!])).toMatchObject({ count: null, reason: 'disagreement' });
+  expect(decide(wrist(fixed))).toMatchObject({ count: null, reason: 'disagreement' });
+  for (const hand of [undefined, { ...fixed, confidence: 0.5 }, { ...fixed, source: 'inferred' as const }]) {
+    expect(decide(wrist(hand))).toMatchObject({ count: 3, reason: 'bar_still' });
+  }
+  const interrupted = wrist(fixed).map((f, i) => i < 60 || i > 80 ? f : { ...f, joints: { ...f.joints, rightWrist: undefined } });
+  expect(interrupted.filter(f => f.joints.rightWrist).length).toBeGreaterThan(0.9 * clip.frames.length);
+  expect(decide(interrupted).count).toBe(3);
+  expect(decide(wrist(fixed), still.map(p => ({ ...p, confidence: 0.6 }))).count).toBe(3);
 });
 
 describe('complete attempts and final approaches', () => {

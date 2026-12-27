@@ -269,7 +269,8 @@ export function recognize(film: Film): RecognitionResult {
   const tracked = new Map<number, Landmark>();
   for (const sample of film.bar) {
     if (sample.source === 'tracked' && sample.point.confidence >= BAR_CONFIDENCE_GATE) {
-      tracked.set(sample.point.t, sample.point);
+      const { t, x, y, confidence } = sample.point;
+      tracked.set(t, { x, y, confidence });
     }
   }
   const results = (['left', 'right'] as const).map(side => {

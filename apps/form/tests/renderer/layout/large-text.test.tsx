@@ -102,20 +102,13 @@ describe('the progress chart', () => {
   });
 });
 
-test('the rep table gives each rep its own lines at large text, and keeps its columns otherwise', async () => {
+test.each([1, 2])('unscored review keeps the editable count and wrapping copy at text scale %s', async scale => {
   const review = reviewFromInput(sampleInput('squat', 450, null), { captureMode: 'post_clip', exerciseLabel: 'Back squat' });
-  const table = () => render(<MovementReviewView review={review} store={null} />);
-  const speed = () => screen.getByTestId('movement-row-1-speed').props.children;
-  await textSize(1); await table();
-  expect(styleOf('movement-row-1')).toMatchObject({ flexDirection: 'row', alignItems: 'center' });
-  expect(screen.getByTestId('movement-row-1').children).toHaveLength(6);
-  expect(styleOf('movement-row-1-speed')).toMatchObject({ flex: 1, minWidth: 0 });
-  const shown = speed();
-  await cleanup(); await textSize(2); await table();
-  expect(styleOf('movement-row-1')).toMatchObject({ flexDirection: 'column' });
-  // A column would give each number less than a fifth of the page, too little for one large word.
-  expect(styleOf('movement-row-1-speed').flex).toBeUndefined();
-  expect(speed()).toBe(shown);
-  await fireEvent.press(screen.getByTestId('movement-row-2'));
-  expect(screen.getByTestId('movement-row-2').props.accessibilityState.selected).toBe(true);
+  await textSize(scale);
+  await render(<MovementReviewView review={review} store={null} />);
+  expect(screen.getByText('Form check · Unscored').props.numberOfLines).toBeUndefined();
+  expect(screen.getByText(/Estimated reps/).props.numberOfLines).toBeUndefined();
+  expect(screen.queryByTestId('movement-table')).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText('Reps'), '2');
+  expect(screen.getByText('Confirmed reps — 2')).toBeTruthy();
 });

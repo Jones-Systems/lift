@@ -1,18 +1,15 @@
-// Form Check capture: Post-clip (pick a side-view video, mark the plate, analyse on device) or Live HUD (track the
-// set with the camera), both ending in the same programmatic review. The latest saved Body Scan adapts what the
-// engine expects. Clips are ephemeral local copies: every exit path (finish, cancel, close, unmount) disposes them.
-// Where the hardware can't run the analysis, the built-in sample set shows a full review that can never be saved.
+// Form Check runs on-device and releases temporary video on finish, cancellation and close.
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType } from 'react';
-import { AccessibilityInfo, Image, Modal, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { AccessibilityInfo, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line } from 'react-native-svg';
 import type { MovementAssessmentRecord } from '../../api/movementAssessments';
-import type { SavedBodyProportions } from '../../body/scan/proportions';
 import {
   PLATE_DIAMETER_MM, toLiftSetInput, type ClipPreviewFrame, type LiveFrameSummary, type LiveMovementCameraViewProps,
-  type LiveMovementSession, type LiveRepEvent, type LiveSessionFinished, type MovementCapabilities, type PlateAnchorInput,
+  type LiveMovementSession, type LiveSessionFinished, type MovementCapabilities, type PlateAnchorInput,
 } from '../../native/movementVision';
 import type { ExerciseKind } from '../../pose';
+import { movementClaimApproved } from '../../pose/approvedClaims';
 import { useAnnounce } from '../shared/announce';
 import { Icon } from '../shared/icons';
 import { ScreenTitleFocus, useScreenTitle } from '../shared/screenFocus';
@@ -25,7 +22,7 @@ import { EXERCISE_KIND_OPTIONS, exerciseKindLabel } from './exerciseMapping';
 import { MovementReviewView } from './MovementReviewView';
 import type { FormCheckTarget, MovementPorts } from './ports';
 import {
-  coreProportions, nativeProportions, reviewFromInput, reviewFromLiveSummary, reviewFromRecord, sampleInput, type MovementReview,
+  reviewFromInput, reviewFromLiveSummary, reviewFromRecord, type MovementReview,
 } from './review';
 
 type Mode = 'post_clip' | 'live';
@@ -36,7 +33,6 @@ type Step =
   | { name: 'analyzing'; clipId: string; progress: number }
   | { name: 'live' }
   | { name: 'review'; review: MovementReview };
-type BodyScanState = { status: 'loading' | 'found' | 'none' | 'failed'; proportions: SavedBodyProportions | null };
 
 const MAX_PREVIEW_HEIGHT = t.space.s64 * 6;
 const LIVE_HEIGHT = t.space.s64 * 7;
@@ -49,25 +45,11 @@ function unavailableText(caps: MovementCapabilities): string {
   return caps.simulator || caps.reason === 'platform_unsupported' ? MC.unavailable.simulator : MC.unavailable.module;
 }
 
-/** Latest saved Body Scan, read once per open. Missing or failing scans fall back to reference proportions. */
-function useBodyScan(ports: MovementPorts): BodyScanState {
-  const [state, setState] = useState<BodyScanState>({ status: ports.bodyScans ? 'loading' : 'none', proportions: null });
-  useEffect(() => {
-    if (!ports.bodyScans) return;
-    let alive = true;
-    ports.bodyScans.latestProportions()
-      .then(proportions => { if (alive) setState({ status: proportions ? 'found' : 'none', proportions }); })
-      .catch(() => { if (alive) setState({ status: 'failed', proportions: null }); });
-    return () => { alive = false; };
-  }, [ports.bodyScans]);
-  return state;
-}
-
-function Header({ title, arrival, onClose }: { title: string; arrival?: boolean; onClose: () => void }) {
+function Header({ title, arrival, testID, onClose }: { title: string; arrival?: boolean; testID?: string; onClose: () => void }) {
   const titleRef = useScreenTitle();
   return (
     <View style={s.header}>
-      <Txt ref={arrival ? titleRef : undefined} role="sectionTitle" accessibilityRole="header" style={s.flex}>{title}</Txt>
+      <Txt ref={arrival ? titleRef : undefined} role="sectionTitle" accessibilityRole="header" testID={testID} style={s.flex}>{title}</Txt>
       <Pressable testID="movement-close" accessibilityRole="button" accessibilityLabel={MC.close} onPress={onClose} style={s.close}>
         <Icon name="x" size={L.icon.standard} color={t.color.ink} />
       </Pressable>
@@ -126,22 +108,15 @@ function HudItem({ label, value, testID }: { label: string; value: string; testI
   );
 }
 
-/** Live telemetry banner from the native summaries: reps, depth, tempo, device heat and processing rate. */
-function LiveHud({ frame, lastRep, repCount }: { frame: LiveFrameSummary | null; lastRep: LiveRepEvent | null; repCount: number }) {
-  const phase = frame ? MC.hud.phases[frame.phase] : MC.liveWaiting;
-  const depth = !frame || frame.phase === 'no_pose' ? '—'
-    : `${frame.inTargetZone ? MC.hud.inZone : MC.hud.notInZone}${frame.kneeDeg !== null ? ` · ${Math.round(frame.kneeDeg)}°` : ''}`;
-  const tempo = lastRep ? `${lastRep.eccentricSec.toFixed(1)} / ${lastRep.concentricSec.toFixed(1)} s` : '—';
+function LiveHud({ frame, running }: { frame: LiveFrameSummary | null; running: boolean }) {
+  if (!running) return movementClaimApproved('visibilityLimits') ? <Txt role="meta" tone="secondary">{MC.viewUnknown}</Txt> : null;
   return (
-    <View style={s.hud} testID="movement-hud" accessibilityLiveRegion="polite">
-      <Txt role="bodyStrong" testID="movement-hud-phase">{phase}</Txt>
-      <View style={s.hudRow}>
-        <HudItem label={MC.hud.reps} value={String(Math.max(repCount, frame?.repCount ?? 0))} testID="movement-hud-reps" />
-        <HudItem label={MC.hud.depth} value={depth} testID="movement-hud-depth" />
-        <HudItem label={MC.hud.tempo} value={tempo} testID="movement-hud-tempo" />
-        <HudItem label={MC.hud.thermal} value={frame?.thermalState ?? '—'} testID="movement-hud-thermal" />
-        <HudItem label={MC.hud.fps} value={frame?.processingFps != null ? String(Math.round(frame.processingFps)) : '—'} testID="movement-hud-fps" />
-      </View>
+    <View style={s.hud} testID="movement-hud">
+      <Txt role="bodyStrong" testID="movement-hud-phase">{MC.hud.recording}</Txt>
+      {frame ? <View style={s.hudRow}>
+        <HudItem label={MC.hud.thermal} value={frame.thermalState} testID="movement-hud-thermal" />
+        {frame.processingFps != null ? <HudItem label={MC.hud.fps} value={String(Math.round(frame.processingFps))} testID="movement-hud-fps" /> : null}
+      </View> : null}
     </View>
   );
 }
@@ -154,24 +129,24 @@ export type MovementCaptureFlowProps = {
   /** A null receipt means the server returned a disputed ID. Refresh without adding a badge. */
   onSaved?: (record: MovementAssessmentRecord | null) => void;
   onDeleted?: (id: string) => void;
-  /** The starting check only counts the requested live set. No library, recording or saved review. */
-  onLiveCountReview?: (review: MovementReview) => void;
+  /** The starting check opens manual entry after a live set stops. */
+  onLiveCountReview?: (review: MovementReview | null) => void;
+  onLiveStopRequested?: () => void;
 };
 
 /** Full-screen Form Check. Content mounts only while visible, so closing always runs the clip cleanup. */
-export function MovementCaptureFlow({ visible, target, ports, onClose, onSaved, onDeleted, onLiveCountReview }: MovementCaptureFlowProps) {
+export function MovementCaptureFlow({ visible, ...props }: MovementCaptureFlowProps) {
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      {visible ? <FormCheck target={target} ports={ports} onClose={onClose} onSaved={onSaved} onDeleted={onDeleted} onLiveCountReview={onLiveCountReview} /> : null}
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={props.onClose}>
+      {visible ? <FormCheck {...props} /> : null}
     </Modal>
   );
 }
 
-export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCountReview }: Omit<MovementCaptureFlowProps, 'visible'>) {
+export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCountReview, onLiveStopRequested }: Omit<MovementCaptureFlowProps, 'visible'>) {
   const insets = useSafeAreaInsets();
   const { vision } = ports;
   const caps = useMemo(() => vision.getCapabilities(), [vision]);
-  const body = useBodyScan(ports);
   const [mode, setMode] = useState<Mode>('post_clip');
   const [exercise, setExercise] = useState<ExerciseKind | null>(target.exerciseKind);
   const [plate, setPlate] = useState<PlateChoice>('standard');
@@ -181,7 +156,6 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
   const [notice, setNotice] = useState<{ kind: 'info' | 'error' | 'warning'; text: string } | null>(null);
   // Live session state.
   const [liveFrame, setLiveFrame] = useState<LiveFrameSummary | null>(null);
-  const [liveReps, setLiveReps] = useState<LiveRepEvent[]>([]);
   const [liveRunning, setLiveRunning] = useState(false);
   const [liveAnchor, setLiveAnchor] = useState<Anchor | null>(null);
 
@@ -196,7 +170,6 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
 
   const plateMm = plate === 'none' ? null : plate === 'custom' ? customMm : PLATE_MM[plate];
   const label = target.exerciseLabel && exercise === target.exerciseKind ? target.exerciseLabel : exercise ? exerciseKindLabel(exercise) : MC.title;
-  const proportions = body.proportions;
   // Checking another lift than the one being logged keeps the workout but not the set, which belongs to the logged lift.
   const otherLift = target.exerciseKind !== null && exercise !== target.exerciseKind;
   const link = otherLift ? { workoutSessionId: target.workoutSessionId } : { workoutSessionId: target.workoutSessionId,
@@ -229,7 +202,8 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
     if (live?.active) void live.stop().catch(() => undefined);
   }, [cancelAnalysis, release]);
 
-  const runAnalysis = async (clipId: string, anchor: Anchor | null, captureMode: Mode, frameTimeSec?: number) => {
+  const runAnalysis = async (clipId: string, anchor: Anchor | null, captureMode: Mode,
+    { frameTimeSec, fallback }: { frameTimeSec?: number; fallback?: MovementReview } = {}) => {
     if (!exercise) return;
     const gen = generation.current;
     analyzing.current = clipId;
@@ -240,12 +214,14 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
       : null;
     try {
       const result = await vision.analyzeClip(clipId, {
-        exerciseKind: exercise, sampleFps: 30, plateAnchor, proportions: nativeProportions(proportions), includePoseFrames: true,
+        exerciseKind: exercise, sampleFps: 30, plateAnchor, includePoseFrames: true,
       }, progress => { if (gen === generation.current) setStep(st => (st.name === 'analyzing' ? { ...st, progress: progress.progress } : st)); });
       if (gen !== generation.current) return;
       analyzing.current = null;
-      const input = toLiftSetInput(result, coreProportions(proportions));
-      const review = reviewFromInput(input, { captureMode, exerciseLabel: label, link, bodyScanId: proportions?.scanId ?? null });
+      // The exercise is the person's selection. A reply about another exercise supplies no estimate.
+      const input = result.exerciseKind === exercise && result.poseFrames?.length === result.framesAnalyzed
+        ? toLiftSetInput(result) : { exercise, frames: [] };
+      const review = reviewFromInput(input, { captureMode, exerciseLabel: label, link });
       release();
       setNotice(null);
       setStep({ name: 'review', review });
@@ -254,6 +230,11 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
       analyzing.current = null;
       release();
       if (__DEV__) console.warn('Form Check analysis failed', error);
+      if (fallback) {
+        setNotice(null);
+        setStep({ name: 'review', review: fallback });
+        return;
+      }
       setNotice({ kind: 'error', text: MC.analysisFailed });
       setStep({ name: 'setup' });
     }
@@ -293,7 +274,7 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
   const trySample = () => {
     if (!exercise) return;
     moveOn();
-    const review = reviewFromInput(sampleInput(exercise, plateMm, coreProportions(proportions)),
+    const review = reviewFromInput({ exercise, frames: [] },
       { captureMode: mode, sample: true, exerciseLabel: label });
     setNotice(null);
     setStep({ name: 'review', review });
@@ -314,33 +295,37 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
         return;
       }
     }
-    setLiveFrame(null); setLiveReps([]); setLiveAnchor(null); liveAnchorRef.current = null;
+    setLiveFrame(null); setLiveAnchor(null); liveAnchorRef.current = null;
     setStep({ name: 'live' });
   };
 
   const finishLive = (finished: LiveSessionFinished, gen: number) => {
-    setLiveRunning(false);
-    session.current = null;
     if (gen !== generation.current) {
       // The flow closed first: the replay is no longer wanted.
       if (finished.recordedClip) dispose(finished.recordedClip.clipId);
       return;
     }
+    setLiveRunning(false);
+    session.current = null;
     if (onLiveCountReview) {
       if (finished.recordedClip) dispose(finished.recordedClip.clipId);
-      onLiveCountReview(reviewFromLiveSummary(finished.summary, { exerciseLabel: label, proportionAdjusted: false }));
+      onLiveCountReview(exercise && finished.summary.exerciseKind === exercise && !finished.recordedClip
+        ? reviewFromLiveSummary(finished.summary, { exercise, exerciseLabel: label, link }) : null);
       return;
     }
-    if (finished.recordedClip && finished.summary.repCount > 0) {
+    if (!exercise || finished.reason !== 'stopped') {
+      if (finished.recordedClip) dispose(finished.recordedClip.clipId);
+      setNotice({ kind: 'warning', text: MC.liveFailed });
+      return;
+    }
+    const summary = reviewFromLiveSummary(finished.summary, { exercise, exerciseLabel: label, link });
+    if (finished.recordedClip && !finished.recordedClip.truncated) {
       clip.current = finished.recordedClip.clipId;
-      void runAnalysis(finished.recordedClip.clipId, liveAnchorRef.current, 'live');
+      void runAnalysis(finished.recordedClip.clipId, liveAnchorRef.current, 'live', { fallback: summary });
       return;
     }
-    if (finished.recordedClip) { clip.current = finished.recordedClip.clipId; release(); }
-    // No replay to analyse: the live count alone is reviewed (and saved) from the tracker's own per-rep measurements.
-    setStep({ name: 'review', review: reviewFromLiveSummary(finished.summary, {
-      exerciseLabel: label, proportionAdjusted: !!nativeProportions(proportions), link, bodyScanId: proportions?.scanId ?? null,
-    }) });
+    if (finished.recordedClip) dispose(finished.recordedClip.clipId);
+    setStep({ name: 'review', review: summary });
   };
 
   const startLive = async () => {
@@ -348,11 +333,10 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
     if (!exercise || session.current || starting.current) return;
     starting.current = true;
     const gen = generation.current;
-    setNotice(null); setLiveReps([]); setLiveFrame(null);
+    setNotice(null); setLiveFrame(null);
     try {
-      const live = await vision.startLiveSession({ exerciseKind: exercise, proportions: nativeProportions(proportions), record: !onLiveCountReview && record, summaryHz: 5 }, {
+      const live = await vision.startLiveSession({ exerciseKind: exercise, record: !onLiveCountReview && record, summaryHz: 5 }, {
         onFrame: frame => { if (gen === generation.current) setLiveFrame(frame); },
-        onRep: rep => { if (gen === generation.current) setLiveReps(reps => [...reps, rep]); },
         onFinished: finished => finishLive(finished, gen),
       });
       if (gen !== generation.current) { void live.stop().catch(() => undefined); return; }
@@ -367,10 +351,13 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
   const stopLive = async () => {
     const live = session.current;
     if (!live) return;
+    onLiveStopRequested?.();
     try { await live.stop(); }
     catch (error) {
+      if (session.current !== live) return;
       if (__DEV__) console.warn('Form Check live stop failed', error);
       session.current = null; setLiveRunning(false);
+      if (onLiveCountReview) { onLiveCountReview(null); return; }
       setNotice({ kind: 'error', text: MC.liveFailed });
       setStep({ name: 'setup' });
     }
@@ -384,10 +371,8 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
     setStep({ name: 'setup' });
   };
 
-  // Said aloud because these arrive while the person is filming or waiting, not looking at the screen.
   useAnnounce(step.name === 'analyzing' ? MC.analyzing
-    : step.name === 'live' && liveReps.length ? MC.rep(liveReps.length)
-      : step.name !== 'review' ? null : step.review.status === 'abstained' ? step.review.summary : MC.reviewReady);
+    : step.name === 'review' && !step.review.sample ? step.review.visibility ?? MC.reviewReps : null);
   const plateMarked = () => AccessibilityInfo.announceForAccessibility(MC.anchorSet);
 
   const CameraView = ports.cameraView as ComponentType<LiveMovementCameraViewProps> | null;
@@ -398,7 +383,7 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
   let content;
   if (step.name === 'review') {
     content = (
-      <MovementReviewView review={step.review} store={ports.assessments} onRetake={retake}
+      <MovementReviewView review={step.review} store={ports.assessments} onRetake={retake} titleInHeader
         onSaved={onSaved} onConflict={() => onSaved?.(null)} onDeleted={onDeleted} />
     );
   } else if (step.name === 'analyzing') {
@@ -421,7 +406,7 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
         <Txt role="meta" tone="secondary" testID="movement-anchor-status">{step.anchor ? MC.anchorSet : MC.anchorMissing}</Txt>
         <PlateChoiceField plate={plate} customMm={customMm} onPlate={setPlate} onCustom={setCustomMm} />
         <PrimaryAction label={MC.analyze} captureId="movement-analyze"
-          onPress={() => void runAnalysis(step.clipId, step.anchor, 'post_clip', step.preview?.timeSec)} />
+          onPress={() => void runAnalysis(step.clipId, step.anchor, 'post_clip', { frameTimeSec: step.preview?.timeSec })} />
         <PlainAction label={MC.cancel} chevron={null} tone="ink" onPress={retake} />
       </View>
     );
@@ -429,17 +414,18 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
     content = (
       <View style={s.block} testID="movement-live">
         <View style={[s.camera, { height: LIVE_HEIGHT }]}>
-          <CameraView testID="movement-camera" style={StyleSheet.absoluteFill} anchorOnTap={!onLiveCountReview} showSkeleton showGuides showBarPath={!onLiveCountReview}
+          <CameraView testID="movement-camera" style={StyleSheet.absoluteFill} anchorOnTap={!onLiveCountReview} showSkeleton={movementClaimApproved('livePoseOverlay')}
+            showGuides={movementClaimApproved('liveAlignmentGuides')}
+            showTargetZone={movementClaimApproved('liveTargetZone')}
+            showBarPath={movementClaimApproved('liveBarPath')}
             plateDiameterMm={onLiveCountReview ? undefined : plateMm ?? undefined} plateDiameterConfirmed={!onLiveCountReview && plateMm !== null}
             onPlateAnchored={event => {
               const anchor = { x: event.nativeEvent.x, y: event.nativeEvent.y };
               liveAnchorRef.current = anchor; setLiveAnchor(anchor); plateMarked();
             }} />
         </View>
-        {onLiveCountReview ? <HudItem label={MC.hud.reps} value={String(Math.max(liveReps.length, liveFrame?.repCount ?? 0))} testID="movement-hud-reps" /> : <>
-          <LiveHud frame={liveFrame} lastRep={liveReps.at(-1) ?? null} repCount={liveReps.length} />
-          <StepText role="meta" tone="secondary" testID="movement-live-anchor">{liveAnchor ? MC.anchorSet : MC.liveAnchor}</StepText>
-        </>}
+        {liveRunning || !notice ? <LiveHud frame={liveFrame} running={liveRunning} /> : null}
+        {!onLiveCountReview ? <StepText role="meta" tone="secondary" testID="movement-live-anchor">{liveAnchor ? MC.anchorSet : MC.liveAnchor}</StepText> : null}
         {liveRunning ? (
           <PrimaryAction label={MC.liveStop} captureId="movement-live-stop" onPress={() => void stopLive()} />
         ) : (
@@ -463,7 +449,7 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
         <Txt role="body" tone="secondary">{MC.modeHelp[mode]}</Txt>
         <View style={s.block}>
           <Txt role="bodyStrong">{MC.exercise}</Txt>
-          <Txt role="meta" tone="secondary">{exercise ? MC.exerciseHelp : MC.exercisePick}</Txt>
+          <Txt role="meta" tone="secondary">{exercise ? MC.filmSide : MC.exercisePick}</Txt>
           <ChipSet>
             {EXERCISE_KIND_OPTIONS.map(option => (
               <ChipChoice key={option.value} label={option.label} selected={exercise === option.value}
@@ -472,10 +458,6 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
           </ChipSet>
         </View>
         <PlateChoiceField plate={plate} customMm={customMm} onPlate={setPlate} onCustom={setCustomMm} />
-        <Txt role="meta" tone="secondary" testID="movement-bodyscan-status">
-          {body.status === 'loading' ? MC.bodyScan.loading : body.status === 'found' ? MC.bodyScan.found
-            : body.status === 'failed' ? MC.bodyScan.failed : MC.bodyScan.none}
-        </Txt>
         {!caps.available ? (
           <View style={s.block} testID="movement-unavailable">
             <Notice kind="info" text={`${MC.unavailableTitle}. ${unavailableText(caps)}`} captureId="movement-unavailable-notice" />
@@ -506,17 +488,17 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
   }
 
   return (
-    <ScreenTitleFocus page={step.name} enabled={step !== opened.current && !notice}>
-      <View style={[s.root, { paddingTop: t.space.s16 }]} testID="movement-flow">
+    <ScreenTitleFocus page={step.name} enabled={step !== opened.current && !notice && !(step.name === 'review' && step.review.sample)}>
+      <KeyboardAvoidingView style={[s.root, { paddingTop: t.space.s16 }]} testID="movement-flow" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Header title={step.name === 'review' ? step.review.exerciseLabel : label === MC.title ? MC.title : `${MC.title} · ${label}`}
-          arrival={step.name === 'setup'} onClose={onClose} />
+          arrival={step.name === 'setup' || step.name === 'review'} testID={step.name === 'review' ? 'movement-review-title' : undefined} onClose={onClose} />
         <ScrollView testID="movement-scroll" contentContainerStyle={[s.page, { paddingBottom: insets.bottom + t.space.s32 }]}
           keyboardShouldPersistTaps="handled">
           {notice ? <Notice kind={notice.kind} text={notice.text} captureId="movement-notice" announce style={s.notice} /> : null}
           {content}
           <Footnote text={MC.privacy} />
         </ScrollView>
-      </View>
+      </KeyboardAvoidingView>
     </ScreenTitleFocus>
   );
 }
@@ -532,14 +514,14 @@ function PlateChoiceField({ plate, customMm, onPlate, onCustom }: {
         <StepperField label={MC.customPlate} value={String(customMm)} testID="movement-plate-custom"
           onStep={d => onCustom(Math.min(PLATE_DIAMETER_MM.max, Math.max(PLATE_DIAMETER_MM.min, customMm + d * PLATE_STEP_MM)))} />
       ) : null}
-      <Txt role="meta" tone="secondary">{MC.plateHelp}</Txt>
     </View>
   );
 }
 
 /** A saved assessment opened from Progress or a Workout badge, with Delete. */
-export function SavedAssessmentModal({ record, ports, onClose, onDeleted }: {
-  record: MovementAssessmentRecord | null; ports: Pick<MovementPorts, 'assessments'>; onClose: () => void; onDeleted?: (id: string) => void;
+export function SavedAssessmentModal({ record, exerciseLabel, ports, onClose, onDeleted }: {
+  record: MovementAssessmentRecord | null; exerciseLabel?: string;
+  ports: Pick<MovementPorts, 'assessments'>; onClose: () => void; onDeleted?: (id: string) => void;
 }) {
   const insets = useSafeAreaInsets();
   const review = useMemo(() => (record ? reviewFromRecord(record) : null), [record]);
@@ -549,7 +531,7 @@ export function SavedAssessmentModal({ record, ports, onClose, onDeleted }: {
         <View style={[s.root, { paddingTop: t.space.s16 }]} testID="movement-saved-review">
           <Header title={MC.title} onClose={onClose} />
           <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + t.space.s32 }]}>
-            <MovementReviewView review={review} store={ports.assessments} onDeleted={id => { onDeleted?.(id); onClose(); }} />
+            <MovementReviewView review={review} exerciseLabel={exerciseLabel} store={ports.assessments} onDeleted={id => { onDeleted?.(id); onClose(); }} />
             <Footnote text={MC.privacy} />
           </ScrollView>
         </View>

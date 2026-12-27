@@ -241,6 +241,7 @@ final class LiveKinematicsEngine {
   private var barStartX: Double?
   private var lastTravelInFrameHeights: Double?
   private var sightings = Sightings()
+  private var wrist = Stillness(), shoulder = Stillness(), hip = Stillness(), plate = Stillness()
   private var abandonedAttempt = false
   private var changedSource = false
   private var bodyCounter: LiveKinematicsEngine?
@@ -308,7 +309,13 @@ final class LiveKinematicsEngine {
       updateScale(joints)
       // Share geometry, never the rest position, smoothing or rep state. The
       // second counter receives no bar or callback, so cannot emit duplicate events.
-      if bar != nil {
+      if let bar {
+        wrist.observe(usable[side + "Wrist"], aspect, frame.timestampSec)
+        shoulder.observe(usable[side + "Shoulder"], aspect, frame.timestampSec)
+        hip.observe(usable[side + "Hip"], aspect, frame.timestampSec)
+        if bar.source == .tracked, let x = bar.x, let y = bar.y {
+          plate.observe(MovementJoint(x: x, y: y, confidence: bar.confidence), aspect, frame.timestampSec)
+        }
         if bodyCounter == nil {
           if framesEvaluated > 1 { changedSource = true }
           bodyCounter = LiveKinematicsEngine(kind: kind, proportions: expectations.proportions)
@@ -342,6 +349,34 @@ final class LiveKinematicsEngine {
 
   // The frame events describe observed cycles. The set decision is separate:
   // two partial histories cannot be concatenated into a trusted total.
+  /// Only sustained direct observations can contradict another source.
+  /// Keep bounds in frame heights, without retaining a second pose history.
+  private struct Stillness {
+    var count = 0
+    var first = Double.infinity, last = -Double.infinity
+    var minX = Double.infinity, minY = Double.infinity
+    var maxX = -Double.infinity, maxY = -Double.infinity
+    var interrupted = false
+
+    mutating func observe(_ point: MovementJoint?, _ aspect: Double, _ t: Double) {
+      guard let point, point.confidence >= 0.8, point.x.isFinite, point.y.isFinite else { return }
+      if count > 0 && t - last > PlateTracker.maximumGapSec + 1e-6 { interrupted = true }
+      count += 1
+      first = min(first, t)
+      last = t
+      minX = min(minX, point.x * aspect)
+      maxX = max(maxX, point.x * aspect)
+      minY = min(minY, point.y)
+      maxY = max(maxY, point.y)
+    }
+
+    func visibleAndStill(_ frames: Int, from start: Double, to end: Double) -> Bool {
+      !interrupted && Double(count) >= Double(frames) * 0.9 &&
+        first - start <= PlateTracker.maximumGapSec && end - last <= PlateTracker.maximumGapSec &&
+        maxX - minX <= 0.02 && maxY - minY <= 0.02
+    }
+  }
+
   private struct Sightings {
     var first: (time: Double, y: Double)?
     var last: (time: Double, y: Double)?
@@ -596,6 +631,9 @@ final class LiveKinematicsEngine {
       if let primaryFailure { return withheld(primaryFailure) }
       return accepted(self, source: "body", reason: "body_only")
     }
+    func stationary(_ evidence: Stillness) -> Bool {
+      evidence.visibleAndStill(framesEvaluated, from: start, to: lastTimestamp)
+    }
     let bodyFailure = body.countFailure(from: start, to: lastTimestamp)
     if let primaryFailure {
       let lost = sightings.hidden || sightings.first == nil ||
@@ -603,10 +641,12 @@ final class LiveKinematicsEngine {
         lastTimestamp - (sightings.last?.time ?? lastTimestamp) > PlateTracker.maximumGapSec
       let still = sightings.high - sightings.low < (bodyScale ?? 0) * Self.minimumJointRange
       if bodyFailure == nil && (lost || still) {
+        if stationary(wrist) && stationary(plate) { return withheld(.disagreement) }
         return accepted(body, source: "body", reason: lost ? "bar_lost" : "bar_still")
       }
       return withheld(primaryFailure)
     }
+    if stationary(wrist) && stationary(shoulder) && stationary(hip) { return withheld(.disagreement) }
     if bodyFailure == nil && reps.count != body.reps.count { return withheld(.disagreement) }
     let agree = bodyFailure == nil && zip(reps, body.reps).allSatisfy {
       abs($0.turnaroundSec - $1.turnaroundSec) <= Self.turnToleranceSec

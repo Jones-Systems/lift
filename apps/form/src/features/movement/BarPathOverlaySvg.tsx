@@ -8,8 +8,26 @@ import type { Joint, PoseFrame } from '../../pose';
 import { Icon } from '../shared/icons';
 import { L, light, t } from '../shared/tokens';
 import { ChipChoice, ChipSet, Txt } from '../shared/ui';
-import { MC } from './copy';
-import type { Replay, ReplayPath } from './review';
+type ReplayPath = { rep: number; phase: 'eccentric' | 'concentric'; points: readonly { x: number; y: number; t?: number }[] };
+type ReplayRep = { rep: number; startT: number; turnT: number; holdEndT: number; endT: number; depthPass: boolean; bottomFrame: number | null };
+type Replay = {
+  aspectRatio: number;
+  family: 'squat' | 'hinge' | 'press';
+  side: 'left' | 'right';
+  paths: readonly ReplayPath[];
+  frames: readonly PoseFrame[];
+  reps: readonly ReplayRep[];
+};
+
+const replayCopy = {
+  toggles: { bar: 'Bar path', skeleton: 'Skeleton', guides: 'Plumb & depth' },
+  rep: (n: number) => `Rep ${n}`,
+  frame: (n: number, total: number) => `Frame ${n} of ${total}`,
+  previousFrame: 'Previous frame',
+  nextFrame: 'Next frame',
+  scrubber: 'Replay position',
+  inZone: 'In target zone',
+};
 
 export type OverlayLayers = { bar: boolean; skeleton: boolean; guides: boolean };
 
@@ -137,16 +155,16 @@ export function BarPathOverlaySvg({ replay, selectedRep, onSelectRep, testID = '
   return (
     <View testID={testID} style={s.wrap} onLayout={(e: LayoutChangeEvent) => setWidth(Math.max(1, e.nativeEvent.layout.width))}>
       <ChipSet>
-        <ChipChoice label={MC.toggles.bar} selected={layers.bar} testID={`${testID}-toggle-bar`} onPress={() => setLayers(l => ({ ...l, bar: !l.bar }))} />
+        <ChipChoice label={replayCopy.toggles.bar} selected={layers.bar} testID={`${testID}-toggle-bar`} onPress={() => setLayers(l => ({ ...l, bar: !l.bar }))} />
         {hasFrames ? (
-          <ChipChoice label={MC.toggles.skeleton} selected={layers.skeleton} testID={`${testID}-toggle-skeleton`}
+          <ChipChoice label={replayCopy.toggles.skeleton} selected={layers.skeleton} testID={`${testID}-toggle-skeleton`}
             onPress={() => setLayers(l => ({ ...l, skeleton: !l.skeleton }))} />
         ) : null}
-        <ChipChoice label={MC.toggles.guides} selected={layers.guides} testID={`${testID}-toggle-guides`}
+        <ChipChoice label={replayCopy.toggles.guides} selected={layers.guides} testID={`${testID}-toggle-guides`}
           onPress={() => setLayers(l => ({ ...l, guides: !l.guides }))} />
       </ChipSet>
       <View style={s.canvas} accessible accessibilityRole="image"
-        accessibilityLabel={`Bar path replay${selectedRep ? `, rep ${selectedRep}` : ''}${zone ? `, ${MC.inZone.toLowerCase()}` : ''}`}>
+        accessibilityLabel={`Bar path replay${selectedRep ? `, rep ${selectedRep}` : ''}${zone ? `, ${replayCopy.inZone.toLowerCase()}` : ''}`}>
         <Svg width={w} height={h} testID={`${testID}-svg`}>
           <Rect x={0} y={0} width={w} height={h} rx={t.radius.small} fill={light.color.surfaceSunken} />
           {layers.guides && plumbStart ? (
@@ -187,7 +205,7 @@ export function BarPathOverlaySvg({ replay, selectedRep, onSelectRep, testID = '
         <View style={s.legendItem}><View style={[s.swatch, { backgroundColor: PHASE_COLOR.eccentric }]} /><Txt role="caption" tone="secondary">Lowering</Txt></View>
         <View style={s.legendItem}><View style={[s.swatch, { backgroundColor: PHASE_COLOR.concentric }]} /><Txt role="caption" tone="secondary">Lifting</Txt></View>
         {hasFrames ? (
-          <View style={s.legendItem}><View style={[s.swatch, { backgroundColor: t.color.success }]} /><Txt role="caption" tone="secondary">{MC.inZone}</Txt></View>
+          <View style={s.legendItem}><View style={[s.swatch, { backgroundColor: t.color.success }]} /><Txt role="caption" tone="secondary">{replayCopy.inZone}</Txt></View>
         ) : null}
       </View>
       {repNumbers.length ? (
@@ -196,8 +214,8 @@ export function BarPathOverlaySvg({ replay, selectedRep, onSelectRep, testID = '
             const on = rep === selectedRep;
             return (
               <Pressable key={rep} testID={`${testID}-rep-${rep}`} accessibilityRole="tab" accessibilityState={{ selected: on }}
-                accessibilityLabel={MC.rep(rep)} onPress={() => jumpToRep(rep)} style={({ pressed }) => [s.pill, on && s.pillOn, pressed && s.pillPressed]}>
-                <Txt role="caption" tone={on ? 'ink' : 'secondary'}>{MC.rep(rep)}</Txt>
+                accessibilityLabel={replayCopy.rep(rep)} onPress={() => jumpToRep(rep)} style={({ pressed }) => [s.pill, on && s.pillOn, pressed && s.pillPressed]}>
+                <Txt role="caption" tone={on ? 'ink' : 'secondary'}>{replayCopy.rep(rep)}</Txt>
               </Pressable>
             );
           })}
@@ -205,12 +223,12 @@ export function BarPathOverlaySvg({ replay, selectedRep, onSelectRep, testID = '
       ) : null}
       {hasFrames ? (
         <View style={s.scrub}>
-          <Pressable testID={`${testID}-prev`} accessibilityRole="button" accessibilityLabel={MC.previousFrame} disabled={frame <= 0}
+          <Pressable testID={`${testID}-prev`} accessibilityRole="button" accessibilityLabel={replayCopy.previousFrame} disabled={frame <= 0}
             onPress={() => goTo(frame - 1)} style={s.step}>
             <Icon name="chevron-left" size={L.icon.standard} color={frame <= 0 ? t.color.line : t.color.action} />
           </Pressable>
-          <Pressable testID={`${testID}-track`} accessibilityRole="adjustable" accessibilityLabel={MC.scrubber}
-            accessibilityValue={{ min: 1, max: lastFrame + 1, now: frame + 1, text: MC.frame(frame + 1, lastFrame + 1) }}
+          <Pressable testID={`${testID}-track`} accessibilityRole="adjustable" accessibilityLabel={replayCopy.scrubber}
+            accessibilityValue={{ min: 1, max: lastFrame + 1, now: frame + 1, text: replayCopy.frame(frame + 1, lastFrame + 1) }}
             accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
             onAccessibilityAction={e => goTo(frame + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
             onLayout={e => setTrackWidth(e.nativeEvent.layout.width)}
@@ -220,7 +238,7 @@ export function BarPathOverlaySvg({ replay, selectedRep, onSelectRep, testID = '
               <View style={[s.fillBar, { width: `${lastFrame ? (frame / lastFrame) * 100 : 0}%` }]} />
             </View>
           </Pressable>
-          <Pressable testID={`${testID}-next`} accessibilityRole="button" accessibilityLabel={MC.nextFrame} disabled={frame >= lastFrame}
+          <Pressable testID={`${testID}-next`} accessibilityRole="button" accessibilityLabel={replayCopy.nextFrame} disabled={frame >= lastFrame}
             onPress={() => goTo(frame + 1)} style={s.step}>
             <Icon name="chevron-right" size={L.icon.standard} color={frame >= lastFrame ? t.color.line : t.color.action} />
           </Pressable>
@@ -228,7 +246,7 @@ export function BarPathOverlaySvg({ replay, selectedRep, onSelectRep, testID = '
       ) : null}
       {hasFrames ? (
         <Txt role="caption" tone="secondary" testID={`${testID}-frame`}>
-          {`${MC.frame(frame + 1, lastFrame + 1)}${zone ? ` · ${MC.inZone}` : ''}`}
+          {`${replayCopy.frame(frame + 1, lastFrame + 1)}${zone ? ` · ${replayCopy.inZone}` : ''}`}
         </Txt>
       ) : null}
     </View>

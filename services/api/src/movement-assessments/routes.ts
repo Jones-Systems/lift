@@ -32,32 +32,43 @@ export function createMovementAssessmentRoutes(deps: { context(c: Context): Acco
   };
   const reviewQuery = (c: Context, list = false) => {
     const { include, ...filters } = params(c);
-    if ((include !== undefined && include !== 'review') || (!list && Object.keys(filters).length)) {
+    if ((include !== undefined && include !== 'review' && include !== 'unscored') || (!list && Object.keys(filters).length)) {
       throw new DomainError(422, 'movement_assessment_invalid_input');
     }
-    return { filters, detailed: include === 'review' };
+    return { filters, detailed: include === 'review', unscored: include === 'unscored' };
   };
-  const noQuery = (c: Context) => { if (new URL(c.req.url).search) throw new DomainError(422, 'movement_assessment_invalid_input'); };
   routes.get('/', c => {
     const { actor, service } = binding(c);
-    const { filters, detailed } = reviewQuery(c, true);
-    return c.json(service.list(actor, filters, detailed));
+    const { filters, detailed, unscored } = reviewQuery(c, true);
+    return c.json(unscored ? service.listHistory(actor, filters) : service.list(actor, filters, detailed));
   });
   // Registered before the identifier route so "capabilities" is never read as an assessment id.
-  routes.get('/capabilities', c => { const { actor, service } = binding(c); return c.json(service.capabilities(actor, params(c))); });
+  routes.get('/capabilities', c => {
+    const { actor, service } = binding(c);
+    const filters = params(c);
+    if (filters.include !== 'unscored') return c.json(service.capabilities(actor, filters));
+    delete filters.include;
+    return c.json(service.history(actor, filters));
+  });
   // Read the upload first: the account must still be active at the moment of the save, not when the upload began.
   routes.post('/', async c => {
-    const { detailed } = reviewQuery(c);
+    const { detailed, unscored } = reviewQuery(c);
     const input = await json(c);
     const { actor, service } = binding(c);
-    return c.json(service.save(actor, input, c.req.header('idempotency-key'), detailed), 201);
+    const key = c.req.header('idempotency-key');
+    return c.json(unscored ? service.saveUnscored(actor, input, key) : service.save(actor, input, key, detailed), 201);
   });
   routes.get('/:id', c => {
     const { actor, service } = binding(c);
-    const { detailed } = reviewQuery(c);
-    return c.json(service.get(actor, c.req.param('id'), detailed));
+    const { detailed, unscored } = reviewQuery(c);
+    const id = c.req.param('id');
+    return c.json(unscored ? service.getHistoryRecord(actor, id) : service.get(actor, id, detailed));
   });
-  routes.delete('/:id', c => { const { actor, service } = binding(c); noQuery(c);
-    return c.json(service.delete(actor, c.req.param('id'), c.req.header('idempotency-key'))); });
+  routes.delete('/:id', c => {
+    const { actor, service } = binding(c);
+    const { detailed, unscored } = reviewQuery(c);
+    if (detailed) throw new DomainError(422, 'movement_assessment_invalid_input');
+    return c.json(service.delete(actor, c.req.param('id'), c.req.header('idempotency-key'), unscored));
+  });
   return routes;
 }

@@ -4,11 +4,11 @@
 // inferred by a model. Anything that cannot be measured honestly is withheld with its reason.
 // Side view only: back rounding, knees from the front and left–right differences are not assessed.
 import {
-  barCoverage, measureRepBar, measureRepVelocity, metresPerFrameHeight, smoothBarTrack, splitBarPath, type RepBarContext,
+  barCoverage, measuredBarPoint, measureRepBar, measureRepVelocity, metresPerFrameHeight, smoothBarTrack, splitBarPath, type RepBarContext,
 } from './barPath';
 import {
   allSeen, angleAboveLevel, angleAt, angleFromVertical, coefficientOfVariation, coverage, distance, fillGaps, median,
-  midpoint, point, seen, smooth, weakest, type Point,
+  midpoint, point, rawLandmark, seen, smooth, weakest, type Point,
 } from './geometry';
 import {
   BAR_CONFIDENCE_GATE, BAR_REP_MAX_GAP_S, FRONT_MIN_SHOULDER_TO_TORSO, PRE_SET,
@@ -21,12 +21,12 @@ import {
   MIN_TRACKED_FRAME_SHARE, NOSE_TO_ANKLE_SHARE_OF_HEIGHT, PHASE_MOTION_SPEED_SHARE, PRESS_DEPTH_MAX_SHARE_OF_ARM,
   PROPORTION_FEMUR_TO_TIBIA_RANGE, PROPORTION_TORSO_TO_LEG_RANGE, REFERENCE_FEMUR_TO_TIBIA, REFERENCE_TORSO_TO_LEG,
   REP_COMPLETION_BAND, REP_DOWN_SHARE, REP_FRAME_COVERAGE_GATE, REP_MIN_PHASE_S, REP_MIN_TRAVEL_SHARE_OF_TORSO, REP_PLATEAU_SHARE, REP_SMOOTHING_FRAMES, REP_START_END_SHARE,
-  REP_START_WINDOW_S, REP_TIMING_GAP_S, REP_TURN_TOLERANCE_S, REP_UP_SHARE, SIDE_MAX_SHOULDER_TO_TORSO, TEMPO_CONSISTENCY_MAX_CV, TEMPO_CONSISTENCY_MIN_REPS,
+  REP_START_WINDOW_S, REP_STILL_SPAN, REP_TIMING_GAP_S, REP_TURN_TOLERANCE_S, REP_UP_SHARE, SIDE_MAX_SHOULDER_TO_TORSO, TEMPO_CONSISTENCY_MAX_CV, TEMPO_CONSISTENCY_MIN_REPS,
   TEMPO_ISSUE_SHARE_OF_MIN, TEMPO_TARGETS, TORSO_LEAN_ISSUE_EXTRA_DEG, TORSO_LEAN_TOLERANCE_DEG, VELOCITY_LOSS_ISSUE_PCT,
   VELOCITY_LOSS_WARN_PCT,
 } from './thresholds';
 import type {
-  BarSource, BarTrackPoint, BodyProportionsInput, CameraView, CaptureProtocol, CheckId, CheckStatus, ExerciseKind, Joint, Landmark,
+  BarSource, BarTrackPoint, BodyProportionsInput, CameraView, CaptureProtocol, CheckId, CheckStatus, ExerciseKind, Joint,
   LiftSetAnalysis, PlateCalibration, PoseFrame, PreSetBodyPart, PreSetDecision, PreSetFrame, PreSetIssue, PreSetMeasurement,
   PreSetSetup, PreSetSetupOptions, PreSetUncertainty,
   ProportionSource, Rep, RepAnalysis, RepCheck, RepCountAssessment, RepMeasures, RepStart, RepTimeRange, RepTiming,
@@ -94,7 +94,7 @@ function checkJoints(id: CheckId, exercise: ExerciseKind, c: Chain): Joint[] {
     case 'depth': return [c.hip, c.knee, c.ankle];
     case 'torsoLean': case 'hingeKnees': return legJoints(c);
     case 'hipsFirst': return [c.shoulder, c.hip];
-    case 'heelLift': return [c.ankle];
+    case 'heelLift': return [c.heel, c.knee, c.ankle];
     case 'lockout': return SPECS[exercise].family === 'press' ? armJoints(c) : SPECS[exercise].family === 'hinge' ? legJoints(c) : [c.hip, c.knee, c.ankle];
     case 'pressDepth': return armJoints(c);
     default: return [];
@@ -185,9 +185,6 @@ function measuredInSetup(exercise: ExerciseKind): Partial<Record<PreSetMeasureme
   }
   return measures;
 }
-
-const rawLandmark = (value: Landmark | undefined): value is Landmark =>
-  value !== undefined && (value.source === undefined || value.source === 'observed');
 
 /** Weak detector readings leave the location unknown. A substituted landmark supplies no sighting. */
 function preSetJoint(frame: PoseFrame, joint: Joint): Visibility {
@@ -377,11 +374,11 @@ function barSignal(track: readonly SmoothedBarPoint[]): Signal | null {
     const previous = kept[measuredCount - 1];
     if (previous && point.t - previous.t > BAR_REP_MAX_GAP_S + 1e-6) {
       kept.length = measuredCount;
-      if (point.status !== 'measured') continue;
+      if (!measuredBarPoint(point)) continue;
       breaks.push(measuredCount);
     }
     if (point.status !== 'gap') kept.push(point);
-    if (point.status === 'measured') measuredCount = kept.length;
+    if (measuredBarPoint(point)) measuredCount = kept.length;
   }
   return { t: kept.map(p => p.t), y: kept.map(p => p.y), breaks };
 }
@@ -696,6 +693,23 @@ function confirmsRepeatedTravel(points: readonly { t: number; y: number }[], rep
   return peak <= travel / 2 + uncertainty && complete === reps.length;
 }
 
+// A missing or inferred position cannot establish that a joint stood still.
+function stationary(frames: readonly PoseFrame[], points: readonly (Point & { t: number })[]): boolean {
+  if (points.length < frames.length * HIGH_CONFIDENCE_COVERAGE || coverageLoss(points.map(p => p.t), frames)) return false;
+  const span = (axis: 'x' | 'y') => {
+    const values = points.map(p => p[axis]);
+    return Math.max(...values) - Math.min(...values);
+  };
+  return span('x') <= REP_STILL_SPAN && span('y') <= REP_STILL_SPAN;
+}
+
+function stationaryJoint(frames: readonly PoseFrame[], joint: Joint): boolean {
+  return stationary(frames, frames.flatMap(frame => {
+    const p = rawLandmark(frame.joints[joint]) && seen(frame, joint, HIGH_CONFIDENCE_JOINT);
+    return p ? [{ ...p, t: frame.t }] : [];
+  }));
+}
+
 /** Decide a whole-set count independently of the provisional cycles used for
  * replay. These are observed movement cycles, not judgments of quality or
  * completion. A return up to 10% short of rest can separate two cycles.
@@ -711,7 +725,7 @@ export function assessRepCount(
   const bar = track?.length ? barSignal(track) : null;
   const body = landmarkSignal(frames, joint);
   const bodyGap = coverageLoss(frames.filter(f => seen(f, joint)).map(f => f.t), frames);
-  const barGap = coverageLoss(track?.filter(p => p.status === 'measured').map(p => p.t) ?? [], frames);
+  const barGap = coverageLoss(track?.filter(measuredBarPoint).map(p => p.t) ?? [], frames);
   const from = (signal: Signal | null) => signal ? segmentReps(signal, spec.start, minTravel) : [];
   const barReps = from(bar); const bodyReps = from(body);
   const barFailure = barGap ?? cycleFailure(bar, barReps, spec.start, minTravel);
@@ -719,7 +733,9 @@ export function assessRepCount(
 
   if (!barFailure && !bodyFailure && barReps.length !== bodyReps.length) return uncertainCount('disagreement');
   if (!barFailure) {
-    const measured = track!.filter(p => p.status === 'measured' && !p.interpolated).map(p => p.observation ?? p);
+    if (stationaryJoint(frames, chain.wrist) && stationaryJoint(frames, chain.shoulder)
+      && stationaryJoint(frames, chain.hip)) return uncertainCount('disagreement');
+    const measured = track!.filter(measuredBarPoint).map(p => p.observation ?? p);
     if (hasHiddenCycle(measured, frames, barReps[0]!.start)) return uncertainCount('hidden_interval');
     if (!confirmsRepeatedTravel(measured, barReps)) return uncertainCount('incomplete_cycles');
     const agree = !bodyFailure && barReps.every((r, i) => Math.abs(r.turnT - bodyReps[i]!.turnT) <= REP_TURN_TOLERANCE_S);
@@ -728,6 +744,14 @@ export function assessRepCount(
       timing: repTiming(measured, barReps) };
   }
   if (!bodyFailure && (!bar || barGap || barFailure === 'no_reps')) {
+    if (track?.length && stationaryJoint(frames, chain.wrist)) {
+      const observations = track.flatMap(p => {
+        const raw = p.observation;
+        return measuredBarPoint(p) && raw && raw.confidence >= HIGH_CONFIDENCE_JOINT
+          ? [{ t: p.t, x: raw.x * frames[0]!.aspectRatio, y: raw.y }] : [];
+      });
+      if (stationary(frames, observations)) return uncertainCount('disagreement');
+    }
     const observed = frames.flatMap(frame => {
       const point = seen(frame, joint); const source = frame.joints[joint]?.source;
       return point && (!source || source === 'observed') ? [{ t: frame.t, y: point.y }] : [];
@@ -783,6 +807,7 @@ export function expectedSquatLeanDeg(props: ResolvedProportions, thighFromVertic
 type Ctx = {
   exercise: ExerciseKind;
   frames: readonly PoseFrame[];
+  heelFrames: readonly PoseFrame[];
   chain: Chain;
   props: ResolvedProportions;
   tempo: TempoTarget;
@@ -865,21 +890,24 @@ function measureRep(ctx: Ctx, rep: Rep): RepMeasures & { bottomShinDeg: number |
     out.hingeHipBendDeg = best.hip; out.hingeKneeBendDeg = best.knee;
     out.hingeKneeToHipRatio = best.hip > 0 ? best.knee / best.hip : null;
   }
-  if (family === 'squat') out.heelRiseShareOfShin = heelRise(ctx.frames, frames, rep, c);
+  if (family === 'squat') {
+    const heelSpan = inSpan(ctx.heelFrames, rep.startT, rep.endT);
+    if (coverage(heelSpan, checkJoints('heelLift', exercise, c)) >= REP_FRAME_COVERAGE_GATE) {
+      out.heelRiseShareOfShin = heelRise(ctx.heelFrames, heelSpan, rep, c);
+    }
+  }
   return out;
 }
 
-/** Highest rise of the heel (ankle when heels are not seen) over the rep, as a share of shin length. */
+/** Highest observed heel rise over the rep relative to its starting height, as a share of shin length. */
 function heelRise(all: readonly PoseFrame[], frames: readonly PoseFrame[], rep: Rep, c: Chain): number | null {
-  const heelSeen = coverage(frames, [c.heel]) >= REP_FRAME_COVERAGE_GATE;
-  const joint = heelSeen ? c.heel : c.ankle;
-  const before = inSpan(all, rep.startT - LOCKOUT_WINDOW_S, rep.startT).map(f => seen(f, joint)?.y ?? Number.NaN);
-  const base = median(before.length ? before : [seen(frames[0]!, joint)?.y ?? Number.NaN]);
+  const before = inSpan(all, rep.startT - LOCKOUT_WINDOW_S, rep.startT).map(f => seen(f, c.heel)?.y ?? Number.NaN);
+  const base = median(before.length ? before : [seen(frames[0]!, c.heel)?.y ?? Number.NaN]);
   const shin = median(frames.map(f => {
     const k = seen(f, c.knee); const a = seen(f, c.ankle);
     return k && a ? distance(k, a) : Number.NaN;
   }));
-  const highest = minOf(frames.map(f => seen(f, joint)?.y ?? Number.NaN).filter(Number.isFinite));
+  const highest = minOf(frames.map(f => seen(f, c.heel)?.y ?? Number.NaN).filter(Number.isFinite));
   if (!Number.isFinite(base) || !Number.isFinite(shin) || shin <= 0 || highest === null) return null;
   return Math.max(0, (base - highest) / shin);
 }
@@ -971,7 +999,8 @@ const STATUS_ORDER: Record<CheckStatus, number> = { pass: 0, warn: 1, issue: 2, 
 function checkConfidence(id: CheckId, ctx: Ctx, reps: readonly RepAnalysis[]): 'high' | 'medium' {
   const joints = checkJoints(id, ctx.exercise, ctx.chain);
   const required = joints.length ? joints : sideJoints(ctx.exercise, ctx.chain);
-  const spans = reps.map(rep => inSpan(ctx.frames, rep.startT, rep.endT));
+  const frames = id === 'heelLift' ? ctx.heelFrames : ctx.frames;
+  const spans = reps.map(rep => inSpan(frames, rep.startT, rep.endT));
   const minCoverage = Math.min(...spans.map(frames => coverage(frames, required)));
   const strength = median(spans.flatMap(frames => frames.map(frame => weakest(frame, required))));
   return minCoverage >= HIGH_CONFIDENCE_COVERAGE && strength >= HIGH_CONFIDENCE_JOINT ? 'high' : 'medium';
@@ -999,6 +1028,8 @@ function aggregate(id: CheckId, ctx: Ctx, reps: readonly RepAnalysis[], adapted:
 // Set analysis -------------------------------------------------------------------------------
 
 export type LiftSetInput = {
+  /** Absent on older native modules. A withheld decision must survive clip conversion. */
+  nativeCountAssessment?: RepCountAssessment;
   exercise: ExerciseKind;
   frames: readonly PoseFrame[];
   /** Bar tracker points; when absent a landmark stands in for the bar where the lift has one. */
@@ -1037,14 +1068,16 @@ function statureOf(frames: readonly PoseFrame[], exercise: ExerciseKind, c: Chai
   return reach.length ? Math.max(...reach) : null;
 }
 
-/** Mid-foot x in frame heights: between heel and toe when seen, else ahead of the ankle; null if unseen. */
-function midfootOf(frames: readonly PoseFrame[], exercise: ExerciseKind, c: Chain, facing: 1 | -1, stature: number | null): number | null {
+/** Mid-foot x in frame heights. Only the offline reference analysis may use the old ankle estimate. */
+function midfootOf(frames: readonly PoseFrame[], exercise: ExerciseKind, c: Chain, facing: 1 | -1, stature: number | null,
+  allowAnkleEstimate: boolean): number | null {
   if (exercise === 'bench_press') return null;
   const feet = frames.map(f => {
     const heel = seen(f, c.heel); const toe = seen(f, c.toe);
     return heel && toe ? midpoint(heel, toe).x : Number.NaN;
   });
   if (coverage(frames, [c.heel, c.toe]) >= MIN_TRACKED_FRAME_SHARE) return median(feet);
+  if (!allowAnkleEstimate) return null;
   const ankle = median(frames.map(f => seen(f, c.ankle)?.x ?? Number.NaN));
   if (!Number.isFinite(ankle) || stature === null) return null;
   return ankle + facing * MIDFOOT_AHEAD_OF_ANKLE_SHARE_OF_HEIGHT * stature;
@@ -1072,7 +1105,8 @@ function emptyAnalysis(base: Omit<LiftSetAnalysis, 'reps' | 'checks' | 'abstaine
 }
 
 /** Analyse one set. Frames (and bar points) must be in time order. */
-export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
+export function analyzeLiftSet(input: LiftSetInput, approvedChecks?: readonly CheckId[]): LiftSetAnalysis {
+  const mayGrade = (id: CheckId) => approvedChecks === undefined || approvedChecks.includes(id);
   const { exercise, frames } = input;
   const spec = SPECS[exercise];
   const protocol: CaptureProtocol = {
@@ -1111,15 +1145,21 @@ export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
   if (reps === null) return emptyAnalysis(base, 'joints_not_seen');
   if (reps.length === 0) return emptyAnalysis(base, 'no_reps');
 
-  const ctx: Ctx = { exercise, frames, chain, props, tempo };
+  // Treat substituted heels as gaps for heel rise, including its coverage and confidence.
+  const heelFrames = spec.family === 'squat' ? frames.map(frame => {
+    const heel = frame.joints[chain.heel];
+    return heel && !rawLandmark(heel)
+      ? { ...frame, joints: { ...frame.joints, [chain.heel]: undefined } } : frame;
+  }) : frames;
+  const ctx: Ctx = { exercise, frames, heelFrames, chain, props, tempo };
   const stature = statureOf(frames, exercise, chain);
-  const midfoot = midfootOf(frames, exercise, chain, facing, stature);
+  const midfoot = midfootOf(frames, exercise, chain, facing, stature, approvedChecks === undefined);
   const barCtx: RepBarContext = {
     aspectRatio, source: barSource ?? 'pose_proxy', stature, midfootX: midfoot === null ? null : () => midfoot,
     forward: facing, metresPerFrameHeight: metres,
   };
   const reference: ResolvedProportions = resolveProportions(null);
-  const perRepChecks = spec.checks.filter(id => id !== 'eccentricTempo' || tempo !== null);
+  const perRepChecks = spec.checks.filter(id => mayGrade(id) && (id !== 'eccentricTempo' || tempo !== null));
   let adaptedLean = false;
   const shins: number[] = [];
 
@@ -1133,7 +1173,7 @@ export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
     const inputs: RepInputs = { rep, measures, bar };
     const checks: RepCheck[] = perRepChecks.map(id => {
       const joints = checkJoints(id, exercise, chain);
-      if (joints.length && coverage(repFrames, joints) < REP_FRAME_COVERAGE_GATE) {
+      if (id !== 'heelLift' && joints.length && coverage(repFrames, joints) < REP_FRAME_COVERAGE_GATE) {
         return { id, status: 'withheld', value: null, reason: 'joints_not_seen' };
       }
       const result = evaluate(id, ctx, inputs);
@@ -1164,22 +1204,26 @@ export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
   }
 
   const checks: SetCheck[] = perRepChecks.map(id => aggregate(id, ctx, analysed, id === 'torsoLean' && adaptedLean));
-  // Lowering-time consistency across the set.
-  if (analysed.length < TEMPO_CONSISTENCY_MIN_REPS) checks.push(withheldCheck('tempoConsistency', 'too_few_reps'));
-  else {
-    const cv = coefficientOfVariation(analysed.map(r => r.eccentricS));
-    const graded = grade(cv, TEMPO_CONSISTENCY_MAX_CV, 2 * TEMPO_CONSISTENCY_MAX_CV);
-    checks.push({ id: 'tempoConsistency', status: graded.status, confidence: checkConfidence('tempoConsistency', ctx, analysed),
-      reps: analysed.map(r => r.index), min: cv, max: cv, reason: null, adaptedByProportions: false });
+  if (mayGrade('tempoConsistency')) {
+    // Lowering-time consistency across the set.
+    if (analysed.length < TEMPO_CONSISTENCY_MIN_REPS) checks.push(withheldCheck('tempoConsistency', 'too_few_reps'));
+    else {
+      const cv = coefficientOfVariation(analysed.map(r => r.eccentricS));
+      const graded = grade(cv, TEMPO_CONSISTENCY_MAX_CV, 2 * TEMPO_CONSISTENCY_MAX_CV);
+      checks.push({ id: 'tempoConsistency', status: graded.status, confidence: checkConfidence('tempoConsistency', ctx, analysed),
+        reps: analysed.map(r => r.index), min: cv, max: cv, reason: null, adaptedByProportions: false });
+    }
   }
-  if (velocity.status === 'withheld' || analysed.length < 2) {
-    checks.push(withheldCheck('velocityLoss', velocity.status === 'withheld' ? velocity.reason : 'too_few_reps'));
-  } else {
-    const graded = grade(velocity.lossPct, VELOCITY_LOSS_WARN_PCT, VELOCITY_LOSS_ISSUE_PCT);
-    const slow = analysed.filter(r => (r.velocity.lossVsBestPct ?? 0) > VELOCITY_LOSS_WARN_PCT).map(r => r.index);
-    checks.push({ id: 'velocityLoss', status: graded.status, confidence: checkConfidence('velocityLoss', ctx, analysed),
-      reps: graded.status === 'pass' ? analysed.map(r => r.index) : slow, min: velocity.lossPct, max: velocity.lossPct, reason: null,
-      adaptedByProportions: false });
+  if (mayGrade('velocityLoss')) {
+    if (velocity.status === 'withheld' || analysed.length < 2) {
+      checks.push(withheldCheck('velocityLoss', velocity.status === 'withheld' ? velocity.reason : 'too_few_reps'));
+    } else {
+      const graded = grade(velocity.lossPct, VELOCITY_LOSS_WARN_PCT, VELOCITY_LOSS_ISSUE_PCT);
+      const slow = analysed.filter(r => (r.velocity.lossVsBestPct ?? 0) > VELOCITY_LOSS_WARN_PCT).map(r => r.index);
+      checks.push({ id: 'velocityLoss', status: graded.status, confidence: checkConfidence('velocityLoss', ctx, analysed),
+        reps: graded.status === 'pass' ? analysed.map(r => r.index) : slow, min: velocity.lossPct, max: velocity.lossPct, reason: null,
+        adaptedByProportions: false });
+    }
   }
 
   let leanEnvelope: LiftSetAnalysis['leanEnvelope'] = null;
