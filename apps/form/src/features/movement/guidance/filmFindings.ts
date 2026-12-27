@@ -1,4 +1,4 @@
-import type { analyzeAngleEvidence, AngleEvidence } from '../../../pose/angleEvidence';
+import type { analyzeAngleEvidence, AngleCapture, AngleEvidence } from '../../../pose/angleEvidence';
 import type { readRepBarEvidence } from '../../../pose/barEvidence';
 import type { checkFilming } from '../../../pose/filming';
 import type { Confidence, Estimate, Reason } from '../../../pose/movementAssessment';
@@ -11,8 +11,13 @@ import { strongestStop, type GuidanceWithheld } from './safety';
 type Capture = Pick<GuidanceFinding, 'reviewToken' | 'clipToken' | 'applicability' | 'readerVersion' |
   'observedAtMs' | 'expiresAtMs'> & {
   readonly basis: string;
+  readonly camera: Readonly<Required<AngleCapture>>;
+  // An independent decision covering the start, end and intervening gaps. The
+  // provisional cycle list can miss partial attempts at either edge of the film.
+  readonly countAssessment: { wholeSetSeen: 'yes' | 'no' | 'not_sure'; count: number | null } | null;
   // From the original lift reader, before the deliveries are assembled. Never derive from the batch under test.
-  readonly expectedReps: readonly Pick<ReaderRep, 'index' | 'startT' | 'endT'>[];
+  readonly expectedReps: readonly (Pick<ReaderRep, 'index' | 'startT' | 'endT'> &
+    Pick<AngleEvidence, 'frame' | 'rawReviewDeg'> & { metric: Metric })[];
 };
 
 // Activation requires a trusted owner to bind person, recording, origin and review lifetime at capture.
@@ -80,7 +85,7 @@ const angleKeys = ['rawReviewDeg', 'frame', 'joints', 'side', 'sideAtFrame', 'co
 const metrics = ['kneeInteriorDeg', 'trunkThighBendDeg', 'trunkLeanDeg', 'elbowInteriorDeg', 'thighAboveLevelDeg'] as const;
 
 // A reader record also contains diagnostics for other angles. They must stay withheld.
-function repShape(rep: ReadingRep, metric: Metric): boolean {
+function repShape(rep: ReadingRep, metric: Metric, camera: Capture['camera']): boolean {
   if (!exact(rep, ['index', 'startT', 'endT', ...metrics])) return false;
   return metrics.every(key => {
     const a = rep[key];
@@ -88,17 +93,18 @@ function repShape(rep: ReadingRep, metric: Metric): boolean {
       key === 'trunkLeanDeg' ? [...angleKeys, 'facing', 'signedLeanDeg'] : angleKeys;
     if (!exact(a, keys) || !dense(a.joints) || !a.joints.every(j => exact(j, ['joint', 'source']) &&
         typeof j.joint === 'string' && typeof j.source === 'string')) return false;
+    // All angle extrema share the capture. Their local view and visible joints may differ.
+    if (a.side !== camera.nearSide || a.confirmedSide !== camera.nearSide || a.rollDeg !== camera.rollDeg) return false;
     if (a.frame !== null && (!exact(a.frame, ['index', 't']) || !Number.isSafeInteger(a.frame.index) ||
         a.frame.index < 0 || !time(a.frame.t))) return false;
     if (key === metric) return true;
     const lean = rep.trunkLeanDeg;
     return a.status === 'withheld' && a.valueDeg === null && a.confidence === null && a.intervalDeg === null &&
       typeof a.calibrationReason === 'string' && (a.evidenceReason === null || typeof a.evidenceReason === 'string') &&
-      (a.rawReviewDeg === null || Number.isFinite(a.rawReviewDeg)) && (a.rollDeg === null || Number.isFinite(a.rollDeg)) &&
-      (a.side === 'left' || a.side === 'right') && (a.sideAtFrame === null || typeof a.sideAtFrame === 'string') &&
-      (a.confirmedSide === null || typeof a.confirmedSide === 'string') && typeof a.measuredView === 'string' &&
+      (a.rawReviewDeg === null || Number.isFinite(a.rawReviewDeg)) &&
+      (a.sideAtFrame === null || typeof a.sideAtFrame === 'string') && typeof a.measuredView === 'string' &&
       typeof a.directEvidence === 'boolean' && (key !== 'trunkLeanDeg' ||
-        ((lean.facing === null || lean.facing === 1 || lean.facing === -1) &&
+        (lean.facing === camera.facing &&
          (lean.signedLeanDeg === null || Number.isFinite(lean.signedLeanDeg))));
   });
 }
@@ -119,8 +125,16 @@ export function filmFindings(clip: ClipEvidence): Result {
   const readings: Delivered[] = [];
   const reps: readonly ReadingRep[] = angles.reps;
   const source = angles.capture;
-  const expected = source?.expectedReps;
-  if (expected !== undefined && (!dense(expected) || expected.length !== reps.length)) return hold('missing_reference');
+  if (source) {
+    const { countAssessment, expectedReps, camera } = source;
+    if (!countAssessment || !exact(countAssessment, ['wholeSetSeen', 'count']) ||
+        countAssessment.wholeSetSeen !== 'yes' || countAssessment.count !== reps.length ||
+        !dense(expectedReps) || expectedReps.length !== reps.length) return hold('missing_reference');
+    if (!exact(camera, ['nearSide', 'rollDeg', 'facing']) || camera.nearSide !== angles.side ||
+        camera.rollDeg !== 0 || (camera.facing !== null && camera.facing !== 1 && camera.facing !== -1)) {
+      return hold('not_comparable');
+    }
+  }
   for (const [i, rep] of reps.entries()) {
     const angle = rep?.[metric];
     if (!angle || rep.index !== i) return hold('invalid_input');
@@ -131,21 +145,23 @@ export function filmFindings(clip: ClipEvidence): Result {
       if (angle.confirmedSide === null) return { ...refusal, evidenceReason: 'identity_uncertain' };
       return refusal;
     }
-    if (!repShape(rep, metric)) return hold('invalid_input');
+    if (!source) return hold('missing_reference');
+    if (!repShape(rep, metric, source.camera)) return hold('invalid_input');
     if (angle.status !== 'observed' || angle.calibrationReason !== null || angle.evidenceReason !== null ||
         angle.directEvidence !== true || !confident(angle.confidence)) return hold('insufficient_evidence');
-    if (!source || angle.capture !== source || angle.rep !== i || angle.metric !== metric ||
-        angle.side !== angles.side || angle.confirmedSide !== angles.side || angle.sideAtFrame !== angles.side ||
-        angle.measuredView !== 'side' || angle.rollDeg !== 0) return hold('not_comparable');
+    if (angle.capture !== source || angle.rep !== i || angle.metric !== metric ||
+        angle.sideAtFrame !== angles.side || angle.measuredView !== 'side') return hold('not_comparable');
     const { frame, joints, valueDeg, intervalDeg } = angle;
-    if (!expected) return hold('missing_reference');
-    const cycle = expected[i];
+    const cycle = source.expectedReps[i];
     const previous = reps[i - 1];
     const priorFrame = readings[i - 1]?.frame;
-    if (!cycle || !exact(cycle, ['index', 'startT', 'endT']) || cycle.index !== i ||
+    if (!cycle || !exact(cycle, ['index', 'startT', 'endT', 'metric', 'frame', 'rawReviewDeg']) || cycle.index !== i ||
+        cycle.metric !== metric || cycle.rawReviewDeg !== angle.rawReviewDeg ||
+        !cycle.frame || !exact(cycle.frame, ['index', 't']) || !frame || cycle.frame === frame ||
+        frame.index !== cycle.frame.index || frame.t !== cycle.frame.t ||
         cycle.startT !== rep.startT || cycle.endT !== rep.endT || !time(rep.startT) || !time(rep.endT) ||
         rep.endT <= rep.startT || (previous && rep.startT < previous.endT) ||
-        !frame || frame.t < rep.startT || frame.t > rep.endT ||
+        frame.t < rep.startT || frame.t > rep.endT ||
         (priorFrame && (frame.index <= priorFrame.index || frame.t <= priorFrame.t))) return hold('invalid_input');
     const parts = metric === 'elbowInteriorDeg' ? arm : metric === 'kneeInteriorDeg' ? leg.slice(1) : leg;
     if (joints.length !== parts.length || !parts.every(part =>
@@ -160,7 +176,8 @@ export function filmFindings(clip: ClipEvidence): Result {
   }
 
   if (!source || !exact(source, ['reviewToken', 'clipToken', 'readerVersion', 'basis', 'observedAtMs',
-      'expiresAtMs', 'applicability', 'expectedReps']) || !filming || filming.capture !== source || typeof source.reviewToken !== 'symbol' ||
+      'expiresAtMs', 'applicability', 'expectedReps', 'countAssessment', 'camera']) ||
+      !filming || filming.capture !== source || typeof source.reviewToken !== 'symbol' ||
       typeof source.clipToken !== 'symbol' || source.reviewToken === source.clipToken) return hold('not_comparable');
   const { applicability: a, readerVersion, basis, reviewToken, clipToken, observedAtMs, expiresAtMs } = source;
   if (!exact(a, ['exercise', 'variantId', 'setupId', 'purposeId', 'reviewGeneration', 'view', 'side']) ||

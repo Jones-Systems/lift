@@ -16,9 +16,10 @@ import { analyzeAngleEvidence } from '../../../src/pose/angleEvidence';
 import { readRepBarEvidence } from '../../../src/pose/barEvidence';
 import { collectStrings, findProhibitedClaims } from '../../../src/pose/copy';
 import { checkFilming } from '../../../src/pose/filming';
-import { generateClip, hingeMovement, MOVEMENTS } from '../../../src/pose/fixtures';
+import { generateClip, hingeMovement, MOVEMENTS, type Movement } from '../../../src/pose/fixtures';
 import type { Film, FilmFinding, Observation, PreviewPoseEvent, Reason, RetestOutcome } from '../../../src/pose/movementAssessment';
 import { movementRecognitionEnabled, recognize } from '../../../src/pose/recognition';
+import type { ExerciseKind } from '../../../src/pose/types';
 import { MIN_TRACKED_FRAME_SHARE } from '../../../src/pose/thresholds';
 import { CLIP, fakeNative } from './harness';
 
@@ -1129,20 +1130,30 @@ test('a readable emergency survives damage to any part of the stop, in either po
   expect(readable).toBeGreaterThan(20);
 });
 
-// Real reader results, plus a hypothetical calibrated output created only in this test.
-function generatedHinge(at: 'original' | 'trial' | 'retest' = 'original', reps = 1, clipToken = Symbol()) {
+type Stage = 'original' | 'trial' | 'retest';
+type FilmMetric = 'trunkThighBendDeg' | 'kneeInteriorDeg' | 'elbowInteriorDeg';
+
+function generatedReadings(exercise: ExerciseKind, movement: Movement, metric: FilmMetric,
+  at: Stage, reps: number, clipToken: symbol, keep: (t: number) => boolean) {
   const isTrial = at === 'trial';
-  const exercise = 'rdl';
-  const metric = 'trunkThighBendDeg';
-  const movement = isTrial ? hingeMovement({ bottom: { s: 10, phi: 15, tau: 55 } }) : MOVEMENTS.hinge;
-  const { frames, bar } = generateClip(movement, { reps, seed: at === 'retest' ? 37 : 17 });
-  const input = { exercise, bar, protocol: { view: 'side', nominalFps: 15, mode: 'offline' },
+  const clip = generateClip(movement, { reps, seed: at === 'retest' ? 37 : 17 });
+  const frames = clip.frames.filter(f => keep(f.t));
+  const input = { exercise, bar: clip.bar?.filter(p => keep(p.t)), protocol: { view: 'side', nominalFps: 15, mode: 'offline' },
     frames: frames.map(f => ({ ...f, joints: { ...f.joints, leftShoulder: { ...f.joints.rightShoulder!, confidence: 0.6 } } })),
   } as const;
-  // Preserve the reader's cycle boundaries before attaching any angle deliveries.
-  const expectedReps = analyzeLiftSet(input).reps.map(({ index, startT, endT }) => ({ index, startT, endT }));
+  // Only the generator knows the full attempt interval. Neither segmentation nor the delivery list proves coverage.
+  const truth = clip.truth.reps;
+  const whole = clip.frames.every(f => f.t < truth[0]!.startT || f.t > truth.at(-1)!.endT || keep(f.t));
+  const countAssessment = whole ? { wholeSetSeen: 'yes', count: truth.length } as const :
+    { wholeSetSeen: 'no', count: null } as const;
+  const camera = { nearSide: 'right', rollDeg: 0, facing: null } as const;
+  const reviewAngles = analyzeAngleEvidence(input, camera);
+  const expectedReps = analyzeLiftSet(input).reps.map(({ index, startT, endT }) => {
+    const { frame, rawReviewDeg } = reviewAngles.reps[index]![metric];
+    return { index, startT, endT, metric, rawReviewDeg, frame: frame && { ...frame } };
+  });
   const capture = {
-    reviewToken, clipToken, expectedReps, readerVersion: review.release.readerVersion, basis: review.release.basis,
+    reviewToken, clipToken, expectedReps, countAssessment, camera, readerVersion: review.release.readerVersion, basis: review.release.basis,
     observedAtMs: at === 'retest' ? 130 : isTrial ? 120 : 100, expiresAtMs: 1000,
     applicability: {
       exercise, variantId: rule.variantId, setupId: isTrial ? 'trial' : 'original',
@@ -1151,9 +1162,17 @@ function generatedHinge(at: 'original' | 'trial' | 'retest' = 'original', reps =
   } as const;
   const check = checkFilming({ ...input, frames: input.frames.slice(0, 15), bar: [],
     singleSubject: true, support: 'unknown', calibration: { calibrated: false } }, exercise, 'side', [metric]);
-  const reviewAngles = analyzeAngleEvidence(input, { nearSide: 'right', rollDeg: 0 });
-  const filming = { ...check, capture };
-  const raw = { filming, angles: { ...reviewAngles, capture } };
+  return { input, raw: { filming: { ...check, capture }, angles: { ...reviewAngles, capture } } };
+}
+
+// Only the test supplies a hypothetical calibrated delivery.
+function generatedHinge(at: Stage = 'original', reps = 1, clipToken = Symbol(), keep = (_t: number) => true) {
+  const isTrial = at === 'trial';
+  const metric = 'trunkThighBendDeg';
+  const movement = isTrial ? hingeMovement({ bottom: { s: 10, phi: 15, tau: 55 } }) : MOVEMENTS.hinge;
+  const { input, raw } = generatedReadings('rdl', movement, metric, at, reps, clipToken, keep);
+  const { angles: reviewAngles, filming } = raw;
+  const { capture } = reviewAngles;
   const angles = { ...reviewAngles, capture, reps: reviewAngles.reps.map(rep => {
     const valueDeg = isTrial ? 70 : 95;
     return { ...rep, [metric]: {
@@ -1161,7 +1180,7 @@ function generatedHinge(at: 'original' | 'trial' | 'retest' = 'original', reps =
       confidence: 'medium' as const, calibrationReason: null, metric, capture, rep: rep.index,
     } as const };
   }) };
-  return { raw, complete: { angles, filming } };
+  return { input, raw, complete: { angles, filming } };
 }
 
 test('the real readers withhold even directly supported angles and continuous plate tracks', () => {
@@ -1268,7 +1287,10 @@ test.each(stages)('each required piece of the generated %s fails closed on its o
   const requirements: [object, string[]][] = [
     [complete, ['filming', 'angles']],
     [capture, ['reviewToken', 'clipToken', 'applicability', 'readerVersion', 'basis', 'observedAtMs', 'expiresAtMs', 'expectedReps']],
-    [capture.expectedReps[0]!, ['index', 'startT', 'endT']],
+    [capture, ['camera', 'countAssessment']], [capture.camera, ['nearSide', 'rollDeg', 'facing']],
+    [capture.countAssessment, ['wholeSetSeen', 'count']],
+    [capture.expectedReps[0]!, ['index', 'startT', 'endT', 'metric', 'frame', 'rawReviewDeg']],
+    [capture.expectedReps[0]!.frame!, ['index', 't']],
     [capture.applicability, ['exercise', 'variantId', 'setupId', 'purposeId', 'side', 'view', 'reviewGeneration']],
     [angles, ['exercise', 'side', 'abstained', 'capture', 'reps']],
     [rep, ['index', 'startT', 'endT', 'trunkThighBendDeg']],
@@ -1293,7 +1315,7 @@ test.each(stages)('each required piece of the generated %s fails closed on its o
     }
   }
   expect(filmFindings(complete).status).toBe('observed');
-  expect(requirements.reduce((count, [, keys]) => count + keys.length, 0)).toBe(82);
+  expect(requirements.reduce((count, [, keys]) => count + keys.length, 0)).toBe(94);
   for (const [object, keys] of requirements) for (const key of keys) reject(object, key);
   for (const [obj, key, value] of [
     [capture, 'clipToken', reviewToken], [capture, 'basis', 'unknown'], [capture, 'expiresAtMs', 100],
@@ -1421,4 +1443,124 @@ test.each(stages)('refuses duplicate, overlapping, reversed, inconsistent or tru
   Object.assign(angles.capture.expectedReps[1]!, { startT });
   Object.assign(last!, { startT });
   expect(filmFindings(complete).status).toBe('withheld');
+});
+
+test.each(stages)('cuts before reading cannot make a partial %s set usable', at => {
+  let cuts = 0;
+  function cut(keep: (t: number) => boolean) {
+    const { complete } = generatedHinge(at, 2, Symbol(), keep);
+    const { capture, reps } = complete.angles;
+    expect(capture.countAssessment.wholeSetSeen).toBe('no');
+    expect(filmFindings(complete).status).toBe('withheld');
+    cuts++;
+    return reps.length;
+  }
+  // At the second turnaround both readers still return the same single completed cycle.
+  for (let i = 4; i <= 40; i++) {
+    const t = i / 5;
+    const prefix = cut(x => x <= t);
+    const suffix = cut(x => x >= t);
+    if ([5.6, 6.8, 7.2, 7.6].includes(t)) expect(prefix).toBe(1);
+    if (t === 2.8) expect(suffix).toBe(1);
+    cut(x => Math.abs(x - t) > 0.15);
+    if (i <= 20) cut(x => x >= t && x <= 8.8 - t);
+  }
+  expect(cuts).toBe(128);
+});
+
+test.each(stages)('requires an independent affirmative whole-set decision on the %s', at => {
+  const { complete } = generatedHinge(at);
+  const { capture } = complete.angles;
+  expect(filmFindings(complete).status).toBe('observed');
+  for (const answer of [null, { wholeSetSeen: 'not_sure', count: null }, { wholeSetSeen: 'no', count: 1 },
+    { wholeSetSeen: 'not_sure', count: 1 }, { wholeSetSeen: 'yes', count: 2 }]) {
+    Object.assign(capture, { countAssessment: answer });
+    expect(filmFindings(complete).status).toBe('withheld');
+  }
+  const two = generatedHinge(at, 2).complete;
+  two.angles.reps.pop();
+  two.angles.capture.expectedReps.pop();
+  expect(filmFindings(two).status).toBe('withheld');
+});
+
+test.each(stages)('matches each %s measurement to the reader-selected instant', at => {
+  const { complete } = generatedHinge(at);
+  const { capture, reps } = complete.angles;
+  const reference = capture.expectedReps[0]!;
+  const angle = reps[0]!.trunkThighBendDeg;
+  expect(angle.frame).not.toBe(reference.frame);
+  expect(filmFindings(complete).status).toBe('observed');
+  for (const [obj, key, changed] of [
+    [reference, 'frame', angle.frame],
+    [angle.frame!, 'index', 0], [angle.frame!, 't', angle.frame!.t + 0.01],
+    [reference.frame!, 'index', 0], [reference.frame!, 't', reference.frame!.t + 0.01],
+    [reference, 'metric', 'kneeInteriorDeg'], [reference, 'rawReviewDeg', angle.rawReviewDeg! + 1],
+    [angle, 'rawReviewDeg', angle.rawReviewDeg! + 1],
+  ] as const) {
+    const prior = Reflect.get(obj, key);
+    Reflect.set(obj, key, changed);
+    expect(filmFindings(complete).status).toBe('withheld');
+    Reflect.set(obj, key, prior);
+  }
+  expect(filmFindings(complete).status).toBe('observed');
+});
+
+test.each(stages)('checks single and paired clip-wide camera swaps on the %s for agreement', at => {
+  const { input, complete } = generatedHinge(at);
+  const { angles } = complete;
+  const rep = angles.reps[0]!;
+  const otherCamera = { nearSide: 'left', rollDeg: 4, facing: -1 } as const;
+  const other = analyzeAngleEvidence(input, otherCamera).reps[0]!;
+  const fields: [object, string, unknown][] = [[rep.trunkLeanDeg, 'facing', other.trunkLeanDeg.facing]];
+  for (const key of ['nearSide', 'rollDeg', 'facing'] as const) fields.push([angles.capture.camera, key, otherCamera[key]]);
+  for (const metric of ['kneeInteriorDeg', 'trunkThighBendDeg', 'trunkLeanDeg', 'elbowInteriorDeg', 'thighAboveLevelDeg'] as const) {
+    for (const key of ['confirmedSide', 'rollDeg'] as const) fields.push([rep[metric], key, other[metric][key]]);
+  }
+  function swap([obj, key, value]: typeof fields[number]) {
+    const prior = Reflect.get(obj, key);
+    expect(prior).not.toBe(value);
+    Reflect.set(obj, key, value);
+    return () => Reflect.set(obj, key, prior);
+  }
+  expect(fields).toHaveLength(14);
+  let conflicts = 0;
+  for (const [i, field] of fields.entries()) {
+    const restore = swap(field);
+    expect(filmFindings(complete).status).toBe('withheld');
+    for (const next of fields.slice(i + 1)) {
+      const undo = swap(next);
+      // Facing occurs only on lean and the capture. Replacing both keeps a single rep consistent.
+      const consistent = field[1] === 'facing' && next[1] === 'facing';
+      expect(filmFindings(complete).status).toBe(consistent ? 'observed' : 'withheld');
+      if (!consistent) conflicts++;
+      undo();
+    }
+    restore();
+  }
+  expect(conflicts).toBe(90);
+  const two = generatedHinge(at, 2).complete;
+  Object.assign(two.angles.capture.camera, { facing: otherCamera.facing });
+  Object.assign(two.angles.reps[0]!.trunkLeanDeg, { facing: other.trunkLeanDeg.facing });
+  expect(filmFindings(two).status).toBe('withheld');
+  expect(filmFindings(complete).status).toBe('observed');
+  for (const camera of [{ nearSide: 'left', rollDeg: 0 }, { nearSide: 'right', rollDeg: 4 },
+    { nearSide: null, rollDeg: null }] as const) {
+    const alt = analyzeAngleEvidence(input, camera).reps[0]!;
+    const mixed = { ...alt, trunkThighBendDeg: rep.trunkThighBendDeg };
+    expect(filmFindings({ ...complete, angles: { ...angles, reps: [mixed] } }).status).toBe('withheld');
+  }
+});
+
+// The producer's joint chains are private. Exercise each through both real readers so drift fails here.
+test.each([
+  ['squat', MOVEMENTS.squat, 'kneeInteriorDeg'], ['hack_squat', MOVEMENTS.hackSquat, 'kneeInteriorDeg'],
+  ['rdl', MOVEMENTS.hinge, 'trunkThighBendDeg'], ['deadlift', MOVEMENTS.deadlift, 'trunkThighBendDeg'],
+  ['bench_press', MOVEMENTS.bench, 'elbowInteriorDeg'], ['overhead_press', MOVEMENTS.overheadPress, 'elbowInteriorDeg'],
+] satisfies [ExerciseKind, Movement, FilmMetric][])('accepts the filming and angle reader joint chains for %s', (exercise, movement, metric) => {
+  const { raw } = generatedReadings(exercise, movement, metric, 'original', 1, Symbol(), () => true);
+  expect(filmFindings(raw).status).toBe('withheld');
+  const { capture, reps } = raw.angles;
+  Object.assign(reps[0]![metric], { status: 'observed', metric, capture, rep: 0, confidence: 'medium',
+    valueDeg: 95, intervalDeg: { low: 93, high: 97 }, calibrationReason: null });
+  expect(filmFindings(raw).status).toBe('observed');
 });
