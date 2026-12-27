@@ -95,9 +95,11 @@ const context: MovementGuidanceContext = {
 };
 
 function film<T extends Observation>(observation: T, isTrial = false): GuidanceFinding<T> {
+  const clipToken = Symbol();
   return {
-    reviewToken,
+    reviewToken, clipToken,
     filming: {
+      reviewToken, clipToken, side: 'left', view: 'side',
       status: 'ready', confidence: 'high', measurements: [
         { target: 'heel', status: 'framed', confidence: 'high' },
         { target: 'trunkThighBendDeg', status: 'framed', confidence: 'high' },
@@ -511,6 +513,20 @@ test('a numeric follow-up has to clear the uncertainty and the registered change
     ...considerContext, review: { ...considerContext.review, comparisons: [numericComparison] },
   });
   expect(numeric.suggest(numericLimit, bend(35, true), numericContext).status).toBe('suggestion');
+  const rightFilm = { ...bend(50, false).filming, side: 'right' as const, reviewToken: Symbol() };
+  const borrowed = { ...bend(50, false), filming: rightFilm };
+  expect(numeric.consider([borrowed], numericContext).status).toBe('withheld');
+  const borrowedTrial = { ...bend(35, true), filming: rightFilm };
+  expect(numeric.suggest(numericLimit, borrowedTrial, numericContext).status).toBe('withheld');
+  const result = { ...retest.result, filming: rightFilm };
+  const changed = { ...numericContext, review: { ...numericContext.review!, retest: { ...retest, result } } };
+  expect(numeric.suggest(numericLimit, bend(35, true), changed).status).toBe('withheld');
+  for (const view of ['front', 'oblique'] as const) {
+    const reading = bend(50, false);
+    const wrongView = { ...reading, applicability: { ...reading.applicability, view },
+      finding: { ...reading.finding, view }, filming: { ...reading.filming, view } };
+    expect(numeric.consider([wrongView], { ...numericContext, review: { ...numericContext.review!, view } }).status).toBe('withheld');
+  }
   for (const value of [36, 49, 70, NaN]) {
     expect(numeric.suggest(numericLimit, bend(value, true), numericContext).status).toBe('withheld');
   }
@@ -630,7 +646,7 @@ test('two reviews with identical generation, clock and setup still require indep
 });
 
 test('each attempt needs its own filming pass and the measured target must be framed', () => {
-  const failed = { status: 'not_ready', confidence: 'high', measurements: [] } as const;
+  const failed = { ...original.filming, status: 'not_ready', confidence: 'high', measurements: [] } as const;
   const unframed = { ...original.filming, measurements: [] };
   for (const filming of [failed, unframed, undefined]) {
     const before = { ...original, filming };
@@ -693,4 +709,139 @@ test('a prior stop survives either input of the next decision', () => {
     expect(engine.suggest(stopped, trial, context)).toEqual(stopped);
     expect(engine.suggest(limit, stopped, context)).toEqual(stopped);
   }
+});
+
+test('the strongest existing stop wins across current, limit and follow-up, including missing inputs', () => {
+  const clarify: AdaptiveHold = {
+    status: 'clarify', field: 'symptoms', applied: false, evidenceIds: [], question: 'Existing question', message: 'Existing message',
+  };
+  const states: { rank: number; patch: Partial<typeof safetyInput>; missing?: boolean }[] = [
+    { rank: 0, patch: {} }, { rank: 0, patch: {}, missing: true }, { rank: 1, patch: { hold: clarify } },
+    { rank: 2, patch: { attempt: 'stopped' } }, { rank: 2, patch: { attempt: 'unwell' } },
+    { rank: 2, patch: { attempt: 'interrupted' } }, { rank: 2, patch: { attempt: 'skipped' } },
+    { rank: 6, patch: { help: 'get_help_now' } },
+  ];
+  for (const status of ['infeasible', 'unavailable'] as const) {
+    states.push({ rank: 1, patch: { hold: {
+      status, applied: false, codes: [], evidenceIds: [], excluded: [], message: 'Existing message',
+    } } });
+  }
+  for (const [rank, route, warning] of [
+    [3, 'clinical_review', 'new_or_unusual'], [4, 'same_day', 'hot_swollen_joint'],
+    [5, 'urgent', 'near_fainting_now'], [7, 'emergency', 'chest_pain_or_pressure'],
+  ] as const) {
+    states.push({ rank, patch: { checkIn: checkIn(warning) } }, { rank, patch: { hold: {
+      status: 'interrupt', route, applied: false, evidenceIds: [], references: [], message: 'Existing message',
+    } } });
+  }
+  const inputs = states.map(({ rank, patch, missing }) => {
+    const current = missing ? null! : { ...context, safetyInput: { ...safetyInput, ...patch } };
+    const result = engine.consider([original], current);
+    if (rank && (result.status !== 'withheld' || !result.stop)) throw new Error('Missing single stop');
+    const stopped = result.status === 'withheld' && result.stop ? result : undefined;
+    return { rank, current, stopped, left: missing ? null! : stopped ?? limit, right: missing ? null! : stopped ?? trial };
+  });
+  let cases = 0;
+  for (const a of inputs) for (const b of inputs) for (const c of inputs) {
+    const winner = [a, b, c].reduce((best, next) => next.rank > best.rank ? next : best);
+    if (!winner.rank) continue;
+    cases++;
+    expect(engine.suggest(b.left, c.right, a.current)).toEqual(winner.stopped);
+  }
+  expect(cases).toBe(18 ** 3 - 2 ** 3);
+});
+
+test('unknown fact kinds block clearance without inventing symptoms or hiding a readable warning', () => {
+  const valid = checkIn().turns[0]!;
+  for (const warning of warnings) {
+    const bad = { id: 'other', kind: 'symptom', value: warning } as unknown as typeof valid.facts[number];
+    for (const answer of ['none', warning] as const) {
+      const [fact] = checkIn(answer).turns[0]!.facts;
+      for (const facts of [[bad, fact], [fact, bad]]) {
+        const input = { ...safetyInput, checkIn: { ...checkIn(), turns: [{ ...valid, facts }] } };
+        const stop = answer === 'none' ? {} : { stop: { status: 'local', ...localStop(new Set([warning])) } };
+        const expected = { status: 'withheld', confidence: 'low', reason: 'safety_hold', ...stop };
+        expect(engine.suggest(limit, trial, { ...context, safetyInput: input })).toEqual(expected);
+      }
+    }
+  }
+  for (const [kind, value] of [
+    ['symptoms', 'unrecognized'], ['minutes', 181], ['goal', ''], ['equipment', ['bar', 'bar']],
+    ['avoidExercises', [null]], ['effort', ''], ['lastEffort', true],
+  ]) {
+    const bad = { id: 'other', kind, value } as unknown as typeof valid.facts[number];
+    const turns = [{ ...valid, facts: [...valid.facts, bad] }];
+    expectBothWithheld({ safetyInput: { ...safetyInput, checkIn: { ...checkIn(), turns } } }, 'safety_hold');
+  }
+  const facts = [...valid.facts, { id: 'other', kind: 'goal' as const, value: 'chest_pain_or_pressure' }];
+  const current = { ...context, safetyInput: { ...safetyInput, checkIn: { ...checkIn(), turns: [{ ...valid, facts }] } } };
+  expect(engine.suggest(limit, trial, current).status).toBe('suggestion');
+});
+
+test('damaged safety fields cannot clear a review or suppress a readable stop', () => {
+  const baseline = emptyBaseline();
+  const step = { ...emptyResult('to-chair'), pain: 'none' as const, stop: 'limit' as const };
+  const turn = checkIn().turns[0]!;
+  const complete = { ...safetyInput, baselineStep: step, baseline: { ...baseline, steps: { 'sit-stand': step } } };
+  expect(engine.suggest(limit, trial, { ...context, safetyInput: complete }).status).toBe('suggestion');
+  const withoutEachField = <T extends object,>(record: T) => Object.keys(record).map(key => {
+    const copy = { ...record };
+    Reflect.deleteProperty(copy, key);
+    return copy;
+  });
+  for (const patch of [
+    ...withoutEachField(baseline).map(value => ({ baseline: value })),
+    ...withoutEachField(step).flatMap(value => [{ baselineStep: value }, { baseline: { ...baseline, steps: { 'sit-stand': value } } }]),
+    ...withoutEachField(checkIn()).map(value => ({ checkIn: value })),
+    ...withoutEachField(turn).map(value => ({ checkIn: { ...checkIn(), turns: [value] } })),
+    ...withoutEachField(turn.facts[0]!).map(value => ({ checkIn: { ...checkIn(), turns: [{ ...turn, facts: [value] }] } })),
+    { baselineStep: { ...step, amount: NaN } }, { baselineStep: { ...step, interrupted: null } },
+    { baselineStep: { ...step, stop: null } }, { baselineStep: { ...step, painAreas: [null] } },
+    { baselineStep: { pain: 'none' } }, { baselineStep: null }, { baseline: { ...baseline, warnings: [null] } },
+    { baseline: { ...baseline, steps: { 'sit-stand': null } } },
+  ]) expectBothWithheld({ safetyInput: { ...safetyInput, ...patch } as typeof safetyInput }, 'safety_hold');
+
+  const hold: AdaptiveHold = {
+    status: 'clarify', field: 'symptoms', applied: false, evidenceIds: [], question: 'Existing question', message: 'Existing message',
+  };
+  for (const [patch, stop] of [
+    [{ baselineStep: { stop: 'unsteady' } }, 'stopped'],
+    [{ baselineStep: { interrupted: true } }, 'interrupted'],
+    [{ hold }, hold],
+    [{ baseline: { ...baseline, warnings: null, steps: { 'sit-stand': { pain: 'new' } } } }, 'stopped'],
+  ] as const) {
+    const input = { ...safetyInput, attempt: undefined, ...patch } as unknown as typeof safetyInput;
+    expect(engine.suggest(limit, trial, { ...context, safetyInput: input })).toMatchObject({ status: 'withheld', stop });
+  }
+});
+
+test('filming evidence belongs to its review, capture, side and view at all three stages', () => {
+  for (const patch of [
+    { clipToken: Symbol() }, { clipToken: undefined }, { reviewToken: Symbol() }, { side: 'right' }, { view: 'front' },
+  ] as const) {
+    const borrow = <T extends Observation,>(item: GuidanceFinding<T>) =>
+      ({ ...item, filming: { ...item.filming, ...patch } }) as GuidanceFinding<T>;
+    expect(engine.consider([borrow(original)], considerContext).status).toBe('withheld');
+    expect(engine.suggest(limit, borrow(trial), context).status).toBe('withheld');
+    expect(engine.suggest(limit, trial, { ...context, review: { ...review, retest: { ...retest, result: borrow(retest.result) } } })
+      .status).toBe('withheld');
+  }
+  const borrowed = { ...trial, filming: original.filming };
+  expect(engine.suggest(limit, borrowed, context).status).toBe('withheld');
+});
+
+test('equivalent evidence survives key reordering but changed values and clip identities do not', () => {
+  const reverse = <T extends object,>(record: T) => Object.fromEntries(Object.entries(record).reverse()) as T;
+  const observation = original.finding.observation;
+  const copy = reverse({ ...original, finding: { ...original.finding, observation: reverse({
+    ...observation, onsetDeg: reverse(observation.onsetDeg),
+  }) } });
+  const issued = engine.consider([original, copy], considerContext);
+  expect(issued.status).toBe('possible');
+  if (limit.status !== 'possible') throw new Error('Missing control');
+  const reordered = { ...review, confirmation: reverse(confirmation), comparisons: [reverse(comparison)] };
+  expect(engine.suggest({ ...limit, observation: copy }, trial, { ...context, review: reordered }).status).toBe('suggestion');
+  expect(engine.suggest({ ...limit, observation: film(observation) }, trial, context).status).toBe('withheld');
+  expect(engine.suggest(limit, trial, { ...context, review: { ...reordered, confirmation: { ...confirmation, confirmedAtMs: 106 } } })
+    .status).toBe('withheld');
 });
