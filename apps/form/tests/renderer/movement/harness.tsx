@@ -102,6 +102,7 @@ export function fakeNative(options: { live?: boolean; exercise?: ExerciseKind; c
       calls.push({ name: 'startLiveSession', args: [nativeOptions] });
       return { sessionId: 'live-1' };
     },
+    discardLiveRecording: (sessionId: string) => { calls.push({ name: 'discardLiveRecording', args: [sessionId] }); },
     stopLiveSession: (sessionId: string) => {
       calls.push({ name: 'stopLiveSession', args: [sessionId] });
       stop.pending = deferred<unknown>();

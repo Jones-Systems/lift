@@ -66,14 +66,17 @@ enum LiveFrameGovernor {
 final class LiveClipRecorder: @unchecked Sendable {
   static let maximumDurationSec = ClipAnalysisOptions.maximumDurationSec
 
+  // The shared engine can be rebound to a new module while the old recording finishes.
+  let store: MovementClipStore
   let clip: MovementClipStore.Clip
   private var writer: AVAssetWriter?
   private var input: AVAssetWriterInput?
   private var firstTime: CMTime?
   private(set) var truncated = false
 
-  init(clip: MovementClipStore.Clip) {
-    self.clip = clip
+  init(store: MovementClipStore) throws {
+    self.store = store
+    clip = try store.makeClip(fileExtension: "mov")
   }
 
   /// Appends one camera frame. Called on the capture queue only.
@@ -143,6 +146,8 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
   var clipStore: MovementClipStore?
 
   private let lock = NSLock()
+  // Only sessionQueue touches the waiters, including when a writer finishes on another queue.
+  private var stopping: [String: [(Result<[String: Any], Error>) -> Void]] = [:]
   private var active: ActiveSession?
   private var preview: PreviewSession?
   private var configured = false
@@ -176,6 +181,7 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
       kinematics = LiveKinematicsEngine(kind: options.kind, proportions: options.proportions)
       pendingAnchor = options.anchor
       self.recorder = recorder
+      if let recorder { recorder.store.beginRecording(id, clipId: recorder.clip.id) }
     }
   }
 
@@ -267,12 +273,13 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
         try self.configureIfNeeded()
         var recorder: LiveClipRecorder?
         if options.record, let store = self.clipStore {
-          recorder = LiveClipRecorder(clip: try store.makeClip(fileExtension: "mov"))
+          recorder = try LiveClipRecorder(store: store)
         }
         let session = ActiveSession(id: UUID().uuidString.lowercased(), options: options, recorder: recorder)
         self.lock.lock()
         if self.active != nil {
           self.lock.unlock()
+          recorder?.store.discardRecording(session.id)
           if let clip = recorder?.clip { try? FileManager.default.removeItem(at: clip.directory) }
           throw MovementVisionFailure("busy", "A live session is already running.")
         }
@@ -369,15 +376,24 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     if wake { session.emit("onPreviewPose", ["sessionId": session.id]) }
   }
 
-  /// Stops capture and returns the final summary. `sessionId` nil stops whatever is running.
-  func stop(sessionId: String?, reason: String, completion: @escaping (Result<[String: Any], Error>) -> Void) {
+  /// An interruption, backgrounding and the screen can all stop the same capture.
+  func stop(sessionId: String, reason: String, completion: @escaping (Result<[String: Any], Error>) -> Void) {
     sessionQueue.async {
+      if self.stopping[sessionId] != nil {
+        self.stopping[sessionId]?.append(completion)
+        return
+      }
+      if let result = self.clipStore?.recordingResult(sessionId) {
+        completion(.success(result))
+        return
+      }
       self.lock.lock()
-      guard let session = self.active, sessionId == nil || sessionId == session.id else {
+      guard let session = self.active, session.id == sessionId else {
         self.lock.unlock()
         completion(.failure(MovementVisionFailure("session_not_found", "No matching live session is running.")))
         return
       }
+      self.stopping[sessionId] = [completion]
       self.active = nil
       self.lock.unlock()
       if self.captureSession.isRunning { self.captureSession.stopRunning() }
@@ -387,21 +403,33 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
       let summary = self.analysisQueue.sync { session.kinematics.finalSummary() }
       DispatchQueue.main.async { self.surface?.resetHUD() }
       self.finishRecording(session) { recording in
-        var payload: [String: Any] = ["sessionId": session.id, "reason": reason, "summary": summary]
-        payload["recordedClip"] = recording ?? NSNull()
-        self.emit?("onLiveSessionFinished", payload)
-        completion(.success(payload))
+        self.sessionQueue.async {
+          var payload: [String: Any] = ["sessionId": session.id, "reason": reason, "summary": summary]
+          payload["recordedClip"] = recording ?? NSNull()
+          if let recorder = session.recorder {
+            if recording == nil {
+              recorder.store.discardRecording(sessionId)
+            } else if !recorder.store.finishRecording(sessionId, result: payload) {
+              recorder.store.dispose(recorder.clip.id)
+              payload["recordedClip"] = NSNull()
+            }
+          }
+          let waiters = self.stopping.removeValue(forKey: sessionId) ?? []
+          self.emit?("onLiveSessionFinished", payload)
+          for resolve in waiters { resolve(.success(payload)) }
+        }
       }
     }
   }
 
   private func finishRecording(_ session: ActiveSession, completion: @escaping ([String: Any]?) -> Void) {
-    guard let recorder = session.recorder, let store = clipStore else {
+    guard let recorder = session.recorder else {
       completion(nil)
       return
     }
+    let store = recorder.store
     recorder.finish { written in
-      guard written else {
+      guard written, store.wantsRecording(session.id) else {
         try? FileManager.default.removeItem(at: recorder.clip.directory)
         completion(nil)
         return
@@ -479,8 +507,8 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
   /// Queue preview teardown even when backgrounding races a start that hasn't acquired the camera yet.
   func stopIfActive(reason: String) {
     sessionQueue.async { self.endPreview(reason: reason) }
-    guard activeSessionId != nil else { return }
-    stop(sessionId: nil, reason: reason) { _ in }
+    guard let sessionId = activeSessionId else { return }
+    stop(sessionId: sessionId, reason: reason) { _ in }
   }
 
   // MARK: - Frames

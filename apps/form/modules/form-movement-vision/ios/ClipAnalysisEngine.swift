@@ -17,6 +17,13 @@ final class MovementClipStore: @unchecked Sendable {
     let video: URL
   }
 
+  // A session owns its movie until the screen discards it or review disposes the clip.
+  private struct Recording {
+    let clipId: String
+    var result: [String: Any]?
+  }
+  private var recordings: [String: Recording] = [:]
+
   let root: URL
   private let lock = NSLock()
   private var clips: [String: Clip] = [:]
@@ -48,10 +55,41 @@ final class MovementClipStore: @unchecked Sendable {
     return clip
   }
 
+  func beginRecording(_ sessionId: String, clipId: String) {
+    lock.lock(); defer { lock.unlock() }
+    recordings[sessionId] = Recording(clipId: clipId)
+  }
+
+  func wantsRecording(_ sessionId: String) -> Bool {
+    lock.lock(); defer { lock.unlock() }
+    return recordings[sessionId] != nil
+  }
+
+  func recordingResult(_ sessionId: String) -> [String: Any]? {
+    lock.lock(); defer { lock.unlock() }
+    return recordings[sessionId]?.result
+  }
+
+  /// Publish only if dismissal didn't win the race with registration.
+  func finishRecording(_ sessionId: String, result: [String: Any]) -> Bool {
+    lock.lock(); defer { lock.unlock() }
+    guard let recording = recordings[sessionId], clips[recording.clipId] != nil else { return false }
+    recordings[sessionId]?.result = result
+    return true
+  }
+
+  func discardRecording(_ sessionId: String) {
+    lock.lock()
+    let recording = recordings.removeValue(forKey: sessionId)
+    lock.unlock()
+    if let recording { dispose(recording.clipId) }
+  }
+
   @discardableResult
   func dispose(_ id: String) -> Bool {
     lock.lock()
     let clip = clips.removeValue(forKey: id)
+    recordings = recordings.filter { $0.value.clipId != id }
     lock.unlock()
     guard let clip else { return false }
     try? FileManager.default.removeItem(at: clip.directory)
@@ -62,6 +100,7 @@ final class MovementClipStore: @unchecked Sendable {
     lock.lock()
     let all = Array(clips.values)
     clips.removeAll()
+    recordings.removeAll()
     lock.unlock()
     for clip in all { try? FileManager.default.removeItem(at: clip.directory) }
   }

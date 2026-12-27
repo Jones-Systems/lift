@@ -121,6 +121,10 @@ public final class FormMovementVisionModule: Module {
       self.live.stop(sessionId: sessionId, reason: "stopped") { Self.settle(promise, $0) }
     }
 
+    Function("discardLiveRecording") { (sessionId: String) in
+      self.clips.store.discardRecording(sessionId)
+    }
+
     Function("setLivePlateAnchor") { (sessionId: String, anchor: [String: Any]?) in
       do {
         try self.live.setPlateAnchor(sessionId: sessionId, try anchor.map { try PlateAnchor($0) })
