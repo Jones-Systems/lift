@@ -20,7 +20,7 @@ import {
   MIDFOOT_AHEAD_OF_ANKLE_SHARE_OF_HEIGHT, MIDFOOT_AHEAD_OF_ANKLE_SHARE_OF_LEG, MIN_BODY_SHARE_OF_FRAME, MIN_CLIP_SECONDS,
   MIN_TRACKED_FRAME_SHARE, NOSE_TO_ANKLE_SHARE_OF_HEIGHT, PHASE_MOTION_SPEED_SHARE, PRESS_DEPTH_MAX_SHARE_OF_ARM,
   PROPORTION_FEMUR_TO_TIBIA_RANGE, PROPORTION_TORSO_TO_LEG_RANGE, REFERENCE_FEMUR_TO_TIBIA, REFERENCE_TORSO_TO_LEG,
-  REP_DOWN_SHARE, REP_FRAME_COVERAGE_GATE, REP_MIN_TRAVEL_SHARE_OF_TORSO, REP_SMOOTHING_FRAMES, REP_START_END_SHARE,
+  REP_DOWN_SHARE, REP_FRAME_COVERAGE_GATE, REP_MIN_TRAVEL_SHARE_OF_TORSO, REP_PLATEAU_SHARE, REP_SMOOTHING_FRAMES, REP_START_END_SHARE,
   REP_START_WINDOW_S, REP_UP_SHARE, SIDE_MAX_SHOULDER_TO_TORSO, TEMPO_CONSISTENCY_MAX_CV, TEMPO_CONSISTENCY_MIN_REPS,
   TEMPO_ISSUE_SHARE_OF_MIN, TEMPO_TARGETS, TORSO_LEAN_ISSUE_EXTRA_DEG, TORSO_LEAN_TOLERANCE_DEG, VELOCITY_LOSS_ISSUE_PCT,
   VELOCITY_LOSS_WARN_PCT,
@@ -429,7 +429,6 @@ export function segmentReps(signal: Signal, preferred: RepStart, minTravel: numb
   const reps: Rep[] = [];
   let from = 0;
   for (const end of [...signal.breaks, t.length]) {
-    if (from > 0) while (from < end && excursion[from]! > REP_UP_SHARE) from += 1;
     for (const rep of segmentRun(t.slice(from, end), excursion.slice(from, end), start)) {
       reps.push({ ...rep, index: reps.length });
     }
@@ -445,11 +444,11 @@ function segmentRun(t: number[], excursion: number[], start: RepStart): Rep[] {
     return b > a ? (excursion[b]! - excursion[a]!) / (t[b]! - t[a]!) : 0;
   });
   const raw: { from: number; turn: number; to: number }[] = [];
-  let out = false; let lastRest = 0; let from = 0; let turn = 0;
+  let out = false; let lastRest = -1; let from = 0; let turn = 0;
   excursion.forEach((e, i) => {
     if (!out) {
       if (e <= REP_UP_SHARE) lastRest = i;
-      else if (e >= REP_DOWN_SHARE) { out = true; from = lastRest; turn = i; }
+      else if (lastRest >= 0 && e >= REP_DOWN_SHARE) { out = true; from = lastRest; turn = i; }
     } else {
       if (e > excursion[turn]!) turn = i;
       if (e <= REP_UP_SHARE) { raw.push({ from, turn, to: i }); out = false; lastRest = i; }
@@ -463,7 +462,10 @@ function segmentRun(t: number[], excursion: number[], start: RepStart): Rep[] {
     const upper = index < raw.length - 1 ? raw[index + 1]!.turn : t.length - 1;
     const outward = motionBounds(t, away, lower, r.turn);
     const inward = motionBounds(t, back, r.turn, upper);
-    const turnT = t[r.turn]!;
+    // Use the beginning of a hold, not a later sample at the same height.
+    let arrival = r.turn;
+    while (arrival > r.from && excursion[arrival - 1]! >= excursion[r.turn]! * (1 - REP_PLATEAU_SHARE)) arrival -= 1;
+    const turnT = Math.min(t[r.turn]!, Math.max(t[arrival]!, outward.endT));
     const outEnd = Math.min(outward.endT, inward.startT);
     const inStart = Math.max(inward.startT, outEnd);
     const leaving = { startT: outward.startT, endT: outEnd };
@@ -486,6 +488,30 @@ function torsoLength(frames: readonly PoseFrame[], chain: Chain): number {
   }));
 }
 
+// A deadlift tap can follow a stationary object. Only use the shoulder
+// instead if we observed the bar throughout the clip. A short fragment
+// before or after a loss cannot establish that the bar stayed still.
+function stationaryDeadlift(signal: Signal, frames: readonly PoseFrame[], minTravel: number): boolean {
+  if (!signal.t.length || !frames.length || signal.breaks?.length) return false;
+  const last = signal.t.length - 1;
+  return signal.t[0]! - frames[0]!.t <= BAR_REP_MAX_GAP_S
+    && frames[frames.length - 1]!.t - signal.t[last]! <= BAR_REP_MAX_GAP_S
+    && Math.max(...signal.y) - Math.min(...signal.y) < minTravel;
+}
+
+function segmentLift(frames: readonly PoseFrame[], exercise: ExerciseKind, chain: Chain, track?: readonly SmoothedBarPoint[] | null) {
+  const spec = SPECS[exercise];
+  const minTravel = REP_MIN_TRAVEL_SHARE_OF_TORSO * torsoLength(frames, chain);
+  const bar = track && barSignal(track);
+  const stationary = exercise === 'deadlift' && bar && stationaryDeadlift(bar, frames, minTravel);
+  const tracked = !!bar && !stationary;
+  const signal = tracked ? bar : landmarkSignal(frames, chain[spec.signal]);
+  const reps = signal ? segmentReps(signal, spec.start, minTravel) : null;
+  // A top-first hinge with an unmoving plate is not evidence of a pull from the floor.
+  if (stationary && reps?.[0]?.start === 'top') return { tracked, reps: [] };
+  return { tracked, reps };
+}
+
 /**
  * Reps for a lift. Uses the bar track when it is given and seen well enough, otherwise the lift's
  * landmark (hips for squats, shoulders for hinges, wrists for presses). Returns null when that cannot
@@ -494,13 +520,8 @@ function torsoLength(frames: readonly PoseFrame[], chain: Chain): number {
 export function findReps(
   frames: readonly PoseFrame[], exercise: ExerciseKind, options: { bar?: readonly SmoothedBarPoint[] | null } = {},
 ): Rep[] | null {
-  const spec = SPECS[exercise];
   const chain = chainOf(nearSideOfClip(frames, exercise));
-  const signal = (options.bar && barSignal(options.bar)) || landmarkSignal(frames, chain[spec.signal]);
-  if (!signal) return null;
-  const torso = torsoLength(frames, chain);
-  if (!Number.isFinite(torso)) return [];
-  return segmentReps(signal, spec.start, REP_MIN_TRAVEL_SHARE_OF_TORSO * torso);
+  return segmentLift(frames, exercise, chain, options.bar).reps;
 }
 
 // Body proportions ---------------------------------------------------------------------------
@@ -864,9 +885,9 @@ export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
   const rawBar = tracked ?? (barSource ? barTrackFromPose(frames, exercise) : []);
   const track = rawBar.length ? smoothBarTrack(rawBar, { aspectRatio }) : [];
   const trackCoverage = barCoverage(track);
-  const barUsable = track.length > 0 && trackCoverage >= BAR_COVERAGE_GATE;
+  const { reps, tracked: countedFromBar } = segmentLift(frames, exercise, chain, tracked ? track : null);
+  const barUsable = barSource === 'tracker' ? countedFromBar : track.length > 0 && trackCoverage >= BAR_COVERAGE_GATE;
 
-  const reps = findReps(frames, exercise, { bar: barSource === 'tracker' && barUsable ? track : null });
   if (reps === null) return emptyAnalysis(base, 'joints_not_seen');
   if (reps.length === 0) return emptyAnalysis(base, 'no_reps');
 

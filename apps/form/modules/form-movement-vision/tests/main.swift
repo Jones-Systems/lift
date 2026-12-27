@@ -161,6 +161,53 @@ for dropped in [false, true] {
   }
 }
 
+// A pause starts on arrival at the turn. A small bounce and a shorter
+// attempt between full cycles must not advance the counter.
+for fps in [15, 30] {
+  for kind in [MovementExerciseKind.squat, .benchPress, .deadlift, .overheadPress] {
+    let engine = LiveKinematicsEngine(kind: kind, proportions: nil)
+    var frame = 0
+    var turns = [Double]()
+    func move(_ from: Double, _ to: Double, seconds: Double) {
+      let count = Int((seconds * Double(fps)).rounded())
+      for i in 1...count {
+        frame += 1
+        if frame.isMultiple(of: 7) { continue }
+        let time = Double(frame) / Double(fps)
+        let progress = from + (to - from) * (1 - cos(.pi * Double(i) / Double(count))) / 2
+        let y = kind.startsWithEccentric ? 0.3 + progress * 0.32 : 0.7 - progress * 0.32
+        func joint(_ y: Double) -> MovementJoint { MovementJoint(x: 0.5, y: y, confidence: 1) }
+        let pose = MovementPoseFrame(timestampSec: time, joints: [
+          "leftShoulder": joint(0.2), "leftHip": joint(0.4), "leftKnee": joint(0.6),
+          "leftElbow": joint(0.4), "leftWrist": joint(y)
+        ], confidence: 1)
+        let bar = BarTrackPoint(timestampSec: time, x: 0.5, y: y, confidence: 1, source: .tracked)
+        engine.evaluate(pose, bar: bar, uprightSize: CGSize(width: 320, height: 480))
+      }
+    }
+    move(0, 0, seconds: 0.5)
+    for i in 0..<7 {
+      move(0, 1, seconds: i.isMultiple(of: 2) ? 1.2 : 0.8)
+      turns.append(Double(frame) / Double(fps))
+      move(1, 1, seconds: 0.8)
+      move(1, 0, seconds: 1)
+      move(0, 0, seconds: 0.4)
+      for height in [0.2, 0.7] {
+        move(0, height, seconds: 0.6)
+        move(height, 0, seconds: 0.6)
+        move(0, 0, seconds: 0.4)
+      }
+      check(engine.reps.count == i + 1, "partial or missing cycle")
+    }
+    for (rep, turn) in zip(engine.reps, turns) {
+      check(abs(rep.turnaroundSec - turn) <= 0.2, "late turn during a pause")
+    }
+    move(0, 1, seconds: 1)
+    move(1, 0.25, seconds: 1)
+    check(engine.reps.count == turns.count, "counted an incomplete return")
+  }
+}
+
 if !failures.isEmpty {
   print(Set(failures).sorted().joined(separator: "\n"))
   exit(1)

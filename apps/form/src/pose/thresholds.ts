@@ -54,9 +54,11 @@ export const PRE_SET = Object.freeze({
 
 /** Rep finding on the smoothed signal, as shares of its full travel. */
 export const REP_SMOOTHING_FRAMES = 3;
-export const REP_MIN_TRAVEL_SHARE_OF_TORSO = 0.25;
-export const REP_DOWN_SHARE = 0.6;
-export const REP_UP_SHARE = 0.3;
+export const REP_MIN_TRAVEL_SHARE_OF_TORSO = 0.35;
+export const REP_DOWN_SHARE = 0.75;
+export const REP_UP_SHARE = 0.15;
+/** Treat the first arrival near the extreme as the turn during a pause. */
+export const REP_PLATEAU_SHARE = 0.02;
 /** The first stretch of the clip used to tell whether the lift starts at the top or the bottom. */
 export const REP_START_WINDOW_S = 0.5;
 /** A start level within this share of the travel from one end decides the starting position. */
