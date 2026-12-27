@@ -26,6 +26,7 @@ const paths = {
   bolt: 'M13 2 5 14h6l-1 8 8-12h-6Z', send: 'M4 12h15m-6-7 7 7-7 7', turn: 'M3 12c0-3 4-5 9-5s9 2 9 5-4 5-9 5m3-3-3 3 3 3',
   history: 'M4 5v5h5M4.5 10a8.5 8.5 0 1 1-.5 4M12 8v5l3 2', edit: 'm4 20 1-5L16 4l4 4L9 19Z', star: 'm12 3 2.7 5.8 6.3.8-4.6 4.3 1.2 6.2-5.6-3.1-5.6 3.1 1.2-6.2L3 9.6l6.3-.8Z',
   replay: 'M20 4v5h-5M20 9a8.5 8.5 0 1 0 .5 5',
+  larger: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
 };
 
 export type SymbolName = keyof typeof paths;

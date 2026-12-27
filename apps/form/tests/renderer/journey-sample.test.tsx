@@ -12,6 +12,7 @@ import { Journeys } from '../../src/journeys';
 import { resolveLaunch } from '../../src/journeys/launch';
 import { timeText } from '../../src/journeys/dates';
 import { calendar } from '../../src/journeys/sample/calendar';
+import { cueSwap } from '../../src/journeys/shared/cueSwapState';
 import { createJournal, decode, encode, journalKey, type Scenario } from '../../src/journeys/sample/journal';
 import { initialSetup, routineFor, shorter } from '../../src/journeys/sample/routine';
 import type { Direction } from '../../src/journeys/port';
@@ -388,9 +389,18 @@ test('tempo keeps the turning figure in view, pauses it, has no speed control, a
   await press('Pause movement');
   expect(await screen.findByLabelText('Play movement')).toBeTruthy();
   await press('Cue · 1 of 3. Sit back as if you’re finding a chair.');
+  // The cues take the centre without leaving the workout, and one tap makes another cue lead.
+  expect(await screen.findByLabelText('Goblet squat, cues view')).toBeTruthy();
+  expect(screen.queryByLabelText('Play movement')).toBeNull();
+  await act(async () => { await new Promise(done => setTimeout(done, cueSwap.settle)); });
   await fireEvent.press(await screen.findByText('Keep your heels on the floor.'));
-  await press('Back to workout');
   expect(await screen.findByLabelText('Your cue · 2 of 3. Keep your heels on the floor.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Sit back as if you’re finding a chair.' })).toBeTruthy();
+  expect(screen.getByLabelText('Log set 1')).toBeTruthy();
+  // The small figure brings the large one back, moving again, with the way to the cues beside it.
+  await press('Show Goblet squat larger');
+  expect(await screen.findByLabelText('Pause movement')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Show cues' })).toBeTruthy();
 });
 
 test('tempo names a personal record and pace only against earlier saved workouts', async () => {

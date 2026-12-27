@@ -30,7 +30,15 @@ export const sizes = {
   swipe: 16, travel: 44, still: 6, lean: 5, reach: { top: 6, bottom: 6, left: 3, right: 3 },
 };
 /** Two sizes between the shared steps: a cue that usually fits one line, and a rest clock that fits inside the band. */
-export const words = { cue: { fontSize: 19, lineHeight: 25 }, clock: { fontSize: 68, lineHeight: 74 }, clockShort: { fontSize: 50, lineHeight: 56 } };
+export const words = { cue: { fontSize: 19, lineHeight: 25 }, clock: { fontSize: 68, lineHeight: 74 }, clockShort: { fontSize: 50, lineHeight: 56 },
+  /** Cues read from arm's length: the one that leads, on small phones (and with larger text there), and when there are only one or two. */
+  lead: { fontSize: 34, lineHeight: 39 }, leadShort: { fontSize: 25, lineHeight: 29 }, leadLeast: { fontSize: 27, lineHeight: 30 }, leadAlone: { fontSize: 40, lineHeight: 45 },
+  follow: { fontSize: 20, lineHeight: 26 } };
+/** The cue view: the small figure in its corner and the row above the large one. */
+export const corner = { full: { width: 128, height: 130, top: 10 }, short: { width: 88, height: 88, top: 4 }, gap: 12, bleed: 22, top: 54, topShort: 46, topLarge: 66,
+  /** Breathing room beside the small figure, cues shown under the leading one (fewer with larger text on small phones),
+   * and how far a phone's own text size may grow the leading one, which is already large. */
+  air: 1.14, others: 2, othersLeast: 1, grow: 1.12 };
 export const beat = { inhale: 4000, exhale: 5200, quarter: 250, line: 13, last: 10, second: 1000, retreat: 280,
   /** How long a new main button ignores a leftover tap, and how long the end of a rest is shown. */
   guard: 700, ready: 2200 };
@@ -81,6 +89,25 @@ export const w = StyleSheet.create({
   practice: { flexBasis: 228, minHeight: 228, maxHeight: 380 },
   athlete: { ...all, bottom: 18 },
   loopBox: { position: 'absolute' },
+  // The same room as the cue and figure had, so everything below stays where it was.
+  swap: { flexGrow: 1, minHeight: 240, maxHeight: 460, marginBottom: 2 },
+  swapShort: { minHeight: 190 },
+  swapLarge: { minHeight: 226 },
+  swapLeast: { minHeight: 164 },
+  glimpse: { flex: 1, ...row, gap: 8, paddingRight: 124 },
+  glimpseLarge: { paddingRight: 142 },
+  showCues: { backgroundColor: color.tint, boxShadow: 'none' },
+  cues: { flexGrow: 1, justifyContent: 'center', gap: 18, paddingTop: 10, paddingBottom: 8 },
+  cuesShort: { justifyContent: 'flex-start', gap: 2, paddingTop: 4, paddingBottom: 0 },
+  cuesLarge: { gap: 10, paddingTop: 6, paddingBottom: 2 },
+  cuesLeast: { gap: 2, paddingTop: 10 },
+  leadBox: { justifyContent: 'center' },
+  follow: { ...row, gap: 12, minHeight: 48, paddingVertical: 4 },
+  followLarge: { paddingVertical: 2 },
+  followMark: { width: 8, height: 20, borderRadius: 3, transform: [{ skewX: '-13deg' }], backgroundColor: color.plan },
+  standing: { flex: 1, ...soft, borderRadius: 28, backgroundColor: color.tint, transform: [{ skewX: '-5deg' }] },
+  larger: { position: 'absolute', right: -4, bottom: -6, width: 34, height: 34, ...round, ...center, backgroundColor: color.surface,
+    boxShadow: '0 2px 8px 0 #0F3D332B' },
   corner: { position: 'absolute', zIndex: 4 },
   topLeft: { top: 4, left: 0 },
   bottomRight: { bottom: 4, right: 22 },
