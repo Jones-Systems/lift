@@ -201,6 +201,46 @@ describe('whole-film movement recognition', () => {
     }
   });
 
+  test.each([false, true])('a low pull behind a plate supports only a pattern (mirror %s)', mirror => {
+    function obscured(movement: Movement) {
+      const f = lift(movement, 15, mirror);
+      const frames = f.frames.map(frame => {
+        const joints = { ...frame.joints };
+        delete joints.leftHip;
+        delete joints.rightHip;
+        delete joints.leftKnee;
+        delete joints.rightKnee;
+        delete joints.root;
+        return { ...frame, joints };
+      });
+      return film(frames, f.bar);
+    }
+    const f = obscured(hingeMovement({ start: 'bottom', bottom: { s: 24, phi: 70, tau: 67 } }));
+    expect(recognize(f)).toMatchObject({ status: 'pattern_only', pattern: 'hinge' });
+    const refuse = (input: Film) => expect(recognize(input).status).toBe('not_sure');
+    refuse({ ...f, singleSubject: false });
+    refuse({ ...f, protocol: { ...f.protocol, view: 'oblique' } });
+    refuse(film(f.frames));
+    refuse(film(f.frames, f.bar.slice(1)));
+    for (const source of ['occluded', 'interpolated', 'untrusted']) {
+      refuse(film(f.frames, f.bar.map((b, i) => {
+        if (i !== 10 || b.source !== 'tracked') return b;
+        if (source === 'occluded') return { source, t: b.point.t };
+        if (source === 'interpolated') return { source, point: b.point };
+        return { source: 'tracked', point: { ...b.point, confidence: 0.1 } };
+      })));
+    }
+    // A track can drift gradually while keeping the correct vertical motion.
+    const drift = f.bar.map((b, i) => b.source !== 'tracked' ? b : {
+      ...b, point: { ...b.point, x: b.point.x + 0.19 * Math.sin(Math.PI * i / (f.bar.length - 1)) },
+    });
+    refuse(film(f.frames, drift));
+    for (const movement of [MOVEMENTS.squat, MOVEMENTS.hinge, MOVEMENTS.overheadPress, MOVEMENTS.bench,
+      hingeMovement({ start: 'bottom', bottom: { s: 20, phi: 58, tau: 62 } })]) {
+      refuse(obscured(movement));
+    }
+  });
+
   test('a correction invalidates the old guess without conditioning a new one', () => {
     const f = lift(MOVEMENTS.squat), guess = recognize(f);
     expect(currentGuess(guess, 7, 7)).toEqual(guess);

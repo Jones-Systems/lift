@@ -373,6 +373,71 @@ function matchMotion(rows: Sample[], frames: readonly PoseFrame[]): RecognitionR
   return identify(lift);
 }
 
+// A plate can obscure the hips and knees. A low start, long rise and return
+// with hanging hands can support a hinge, but cannot prove floor contact,
+// knee strategy or the difference between a deadlift and a Romanian deadlift.
+function loadedHinge(film: Film, tracked: Map<number, Landmark>): boolean {
+  const { frames } = film;
+  // The validated bar timestamps are a unique subset of the frame times.
+  // Do not bridge even one missing or interpolated observation on this path.
+  if (film.protocol.view !== 'side' || tracked.size !== frames.length ||
+      [...tracked.values()].some(p => p.confidence < 0.5)) return false;
+  const path = frames.map(f => point(f, tracked.get(f.t)!));
+  const heights = path.map(p => p.y).sort((a, b) => a - b);
+  const trim = Math.floor(0.05 * heights.length);
+  const top = heights[trim], bottom = heights[heights.length - 1 - trim];
+  const travel = bottom - top;
+  if (!(travel > 0)) return false;
+  const progress = path.map(p => (bottom - p.y) / travel);
+  if (progress[0] > 0.15 || progress[progress.length - 1] > 0.15 ||
+      path.some((p, i) => i && distance(p, path[i - 1]) > 0.25 * travel)) return false;
+
+  return (['left', 'right'] as const).some(side => {
+    const pairs = frames.flatMap((frame, i) => {
+      const wrist = seen(frame, `${side}Wrist`), shoulder = seen(frame, `${side}Shoulder`);
+      if (!wrist || !shoulder) return [];
+      const ankle = seen(frame, `${side}Ankle`), elbow = seen(frame, `${side}Elbow`);
+      return [{ t: frame.t, wrist, shoulder, ankle, bar: path[i], rise: progress[i],
+        angle: elbow ? angleAt(shoulder, elbow, wrist) : NaN }];
+    });
+    if (pairs.length < 12 || pairs.length < MIN_TRACKED_FRAME_SHARE * frames.length ||
+        pairs[0].t - frames[0].t > 0.35 || frames[frames.length - 1].t - pairs[pairs.length - 1].t > 0.35 ||
+        pairs.some((p, i) => i && p.t - pairs[i - 1].t > 0.5)) return false;
+    const arm = median(pairs.map(p => distance(p.shoulder, p.wrist)));
+    if (!(arm > 0.06 && travel > 0.8 * arm && travel < 1.7 * arm)) return false;
+    const high = pairs.filter(p => p.rise > 0.85);
+    if (high.length < 3) return false;
+    const first = pairs.filter(p => p.rise < 0.15 && p.t < high[0].t - 0.25);
+    const last = pairs.filter(p => p.rise < 0.15 && p.t > high[high.length - 1].t + 0.25);
+    const middle = pairs.filter(p => p.rise > 0.25 && p.rise < 0.75);
+    if (!middle.some(p => p.t < high[0].t) || !middle.some(p => p.t > high[high.length - 1].t)) return false;
+
+    // Perspective can separate the plate and hand. Allow an offset only if
+    // it stays consistent while both rise and fall above a planted foot.
+    const offsetX = median(pairs.map(p => p.wrist.x - p.bar.x));
+    const offsetY = median(pairs.map(p => p.wrist.y - p.bar.y));
+    const left = path.reduce((x, p) => Math.min(x, p.x), Infinity);
+    if (path.some(p => p.x - left > 0.35 * arm)) return false;
+    const foot = pairs.find(p => p.ankle)?.ankle;
+    if (!foot || Math.abs(offsetY) > 0.75 * arm ||
+        pairs.some(p => p.wrist.y - p.shoulder.y < 0.65 * arm ||
+          Math.abs(p.wrist.x - p.bar.x) > 0.55 * arm ||
+          Math.abs(p.wrist.x - p.bar.x - offsetX) > 0.2 * arm ||
+          Math.abs(p.wrist.y - p.bar.y - offsetY) > 0.25 * arm ||
+          (p.ankle && distance(p.ankle, foot) > 0.2 * arm))) return false;
+    for (const group of [first, high, last]) {
+      const angles = group.map(p => p.angle).filter(Number.isFinite);
+      if (group.length < 3 || group[group.length - 1].t - group[0].t < 0.1 ||
+          angles.length < 2 || median(angles) <= 145) return false;
+      const gaps = group.flatMap(p => p.ankle ? [(p.ankle.y - p.wrist.y) / arm] : []);
+      const gap = median(gaps);
+      if (gaps.length < 3 || (group === high ? gap < 1 : gap < -0.1 || gap > 0.5)) return false;
+    }
+    const peak = median(high.map(p => p.shoulder.y));
+    return [first, last].every(group => median(group.map(p => p.shoulder.y)) - peak > 0.65 * arm);
+  });
+}
+
 /** Pure pre-confirmation guess. No review state is read, cached or written. */
 export function recognize(film: Film): RecognitionResult {
   const reason = validate(film);
@@ -412,6 +477,9 @@ export function recognize(film: Film): RecognitionResult {
   }
   const [a, b] = results;
   if (a.status === 'not_sure' && b.status === 'not_sure') {
+    if (a.reason === 'joints_not_seen' && b.reason === 'joints_not_seen' && loadedHinge(film, tracked)) {
+      return patternOnly('hinge');
+    }
     return a.reason === 'joints_not_seen' ? b : a;
   }
   if (a.status === 'not_sure') return b;
