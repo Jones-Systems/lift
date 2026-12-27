@@ -97,6 +97,8 @@ function toFix(issue: PreSetIssue): Fix {
   }
 }
 
+export { attachBar, TARGETS as filmingTargets, toFix as filmingFix, validFrames };
+
 function unknownReason(reasons: readonly PreSetUncertainty[]): Reason {
   const first = reasons[0]?.code;
   if (first === 'angle_uncertain') return 'unknown_view';

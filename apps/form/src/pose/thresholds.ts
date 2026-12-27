@@ -52,6 +52,14 @@ export const PRE_SET = Object.freeze({
   minChainFrameHeight: Object.freeze({ squat: 0.3, hinge: 0.3, press: 0.12 }),
 });
 
+/** Provisional visibility windows and minimum continuous loss after a completed rep. */
+export const FIRST_REP_VISIBILITY = Object.freeze({
+  endWindowS: 0.3,
+  endWindowShareOfLeg: 1 / 3,
+  minLossS: 0.3,
+  phaseMinLossShare: 1 / 3, // A few milliseconds of spill into a neighboring phase do not localize the loss there.
+});
+
 /** Rep finding on the smoothed signal, as shares of its full travel. */
 export const REP_SMOOTHING_FRAMES = 3;
 export const REP_MIN_TRAVEL_SHARE_OF_TORSO = 0.25;

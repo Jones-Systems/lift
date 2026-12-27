@@ -155,6 +155,11 @@ type Visibility = 'seen' | 'cut_off' | 'unseen' | 'unknown';
 type SetupNeeds = { parts: readonly PreSetBodyPart[]; bar?: true };
 const SIDES = ['left', 'right'] as const;
 const TORSO = ['shoulder', 'hip'] as const;
+const PRESS_SETUP_CHAIN = [...ARM_CHAIN, 'hip'] as const;
+
+function setupCoreParts(exercise: ExerciseKind): readonly PreSetBodyPart[] {
+  return SPECS[exercise].family === 'press' ? PRESS_SETUP_CHAIN : LEG_CHAIN;
+}
 
 function setupPartJoints(side: Side, part: PreSetBodyPart): Joint[] {
   const chain = chainOf(side);
@@ -228,6 +233,8 @@ function sideVote(frame: PoseFrame): Side | null {
   return Math.abs(gap) >= PRE_SET.nearShoulderConfidenceGap && observedPoint(frame, chainOf(side).shoulder) ? side : null;
 }
 
+export { measuredInSetup, preSetBar, preSetJoint, setupCoreParts, setupPartJoints, sideVote };
+
 function viewEvidence(frame: PoseFrame, needed: CameraView, family: Family): 'aligned' | 'wrong' | 'unknown' {
   const joint = (name: Joint) => observedPoint(frame, name);
   const width = median(SIDES.map(side => widthToTorso(joint, chainOf(side), SHOULDERS)));
@@ -277,7 +284,7 @@ function checkPreSet(frames: readonly PreSetFrame[], exercise: ExerciseKind, { v
   if (span < PRE_SET.minSpanS) return unavailable({ code: 'window_too_short' });
 
   const { family } = SPECS[exercise];
-  const coreParts = family === 'press' ? [...ARM_CHAIN, 'hip'] as const : LEG_CHAIN;
+  const coreParts = setupCoreParts(exercise);
   const anchors = SIDES.flatMap(side => coreParts.flatMap(part => setupPartJoints(side, part)));
   const samples = recent.map((sample, i) => {
     const { frame, bar } = sample;
