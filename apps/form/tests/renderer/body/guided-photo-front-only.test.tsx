@@ -150,3 +150,26 @@ test('at the largest text size Start follows the instructions, and a prompt fits
   // "Walk back" in one or two whole lines, never cut off.
   expect(size() * 1.06).toBeLessThanOrEqual(70);
 });
+
+test('the timer reaches a leg-only result without requiring an arm pose or offering to save', async () => {
+  const f = await open({ vision: true, seen: (value, _, decision) => {
+    const photo = scan.observation('front', { capture: { intrinsics: { fx: 2250, fy: 2250, cx: 600, cy: 800 } } });
+    delete (photo.joints as Record<string, unknown>).leftWrist;
+    return { ...value, front: { view: 'front', frameId: decision.frontFrameId, frames: [photo, { ...photo, stand: 2 }] } };
+  } });
+  f.camera.instant();
+  await consent();
+  await press('a-footer-secondary');
+  await untilReview();
+  expect(views(f.camera.calls)).toEqual(['front', 'extend front']);
+  await next();
+  expect(screen.getByTestId('scan-length-armSpan')).toHaveTextContent(/^Arm spanNot measured$/);
+  expect(screen.getByTestId('scan-length-hipToAnkle')).toHaveTextContent(/about \d+ cm \(/);
+  expect(screen.queryByTestId('scan-save')).toBeNull();
+  expect(screen.queryByTestId('scan-range-armSpanToHeight')).toBeNull();
+  expect(screen.getByText(/these results stay on this screen only/)).toBeTruthy();
+  expect(f.released).toEqual(f.leases);
+  await press('scan-done');
+  expect(screen.queryByTestId('body-saved-scan')).toBeNull();
+  expect(f.saved).toEqual([]);
+});

@@ -1,6 +1,6 @@
 // Derived Body Scan record (the only Body Scan data that may leave the device) and the normalized proportions
 // shape that programmatic form critique consumes. No photo, landmark, pixel or device identifier is included.
-import type { ScanCaptureSummary, ScanEstimate, ScanRatioId } from './bodyScan';
+import type { LegOnlyEstimate, ScanCaptureSummary, ScanEstimate, ScanRatioId } from './bodyScan';
 
 export const BODY_SCAN_SCHEMA = 'form.body-scan/v1' as const;
 export const BODY_SCAN_METHOD = 'projected_2d_v1' as const;
@@ -64,7 +64,7 @@ export function savedRanges(estimate: ScanEstimate): Readonly<Record<ScanRatioId
 }
 
 /** Only a personal on-device estimate can be saved. Sample results and abstentions never cross this boundary. */
-export function bodyScanSaveInput(estimate: ScanEstimate, consentedAt: Date): BodyScanSaveInput | null {
+export function bodyScanSaveInput(estimate: ScanEstimate | LegOnlyEstimate, consentedAt: Date): BodyScanSaveInput | null {
   if (estimate.status !== 'estimated' || estimate.source !== 'vision' || !Number.isFinite(consentedAt.getTime())) return null;
   const ranges = savedRanges(estimate);
   return Object.freeze({

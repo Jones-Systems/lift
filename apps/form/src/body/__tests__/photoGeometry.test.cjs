@@ -353,8 +353,11 @@ test('a refused frame is left out, and a view with none left gives its most comm
   blurred.joints.leftKnee = { ...blurred.joints.leftKnee, confidence: 0.1 };
   bent.joints.leftWrist = { ...bent.joints.leftWrist, y: bent.joints.leftWrist.y + 0.2 };
   assert.deepEqual(scan([blurred, good, bent]), scan([good]));
-  withheld(scan([bent, blurred, blurred]), 'front', 'low_confidence');
-  withheld(scan([bent, bent, blurred]), 'front', 'arms_position');
+  // No height means only the full pose can produce ratios. With height the bent-arm frame still gives legs.
+  withheld(scan([bent, blurred, blurred], {}), 'front', 'low_confidence');
+  withheld(scan([bent, bent, blurred], {}), 'front', 'arms_position');
+  assert.deepEqual(scan([bent, blurred, blurred]), scan([bent]));
+  assert.deepEqual(scan([bent, bent, blurred]), scan([bent, bent]));
   withheld(scan([]), 'front', 'no_person');
 });
 
@@ -412,4 +415,66 @@ test('saved proportions carry only displayed ranges and never label a build', ()
     confidence: 'medium',
   });
   assert.ok(Object.isFrozen(proportions));
+});
+
+test('only an otherwise usable front can give a screen-only leg estimate without arms', () => {
+  const expected = scan([standing()]).lengths;
+  for (const side of ['left', 'right']) {
+    for (const change of [
+      joints => { delete joints[side + 'Wrist']; },
+      joints => { delete joints[side + 'Elbow']; delete joints[side + 'Wrist']; },
+      joints => { joints[side + 'Elbow'].confidence = 0.39; },
+      joints => { joints[side + 'Wrist'].y += 0.2; },
+      joints => { joints[side + 'Elbow'].y += 0.1; },
+    ]) {
+      const frame = swept(0.08);
+      change(frame.joints);
+      const result = scan([frame]);
+      const { armSpan, ...leg } = expected;
+      assert.deepEqual(result, { status: 'leg_only', source: 'vision', lengths: leg });
+      assert.ok(Object.isFrozen(result) && Object.isFrozen(result.lengths));
+      assert.equal(bodyScanSaveInput(result, new Date()), null);
+      const full = swept(-0.08, 2);
+      assert.deepEqual(scan([frame, full]), scan([full]));
+    }
+    for (const part of ['Hip', 'Knee', 'Ankle']) {
+      for (const bad of ['missing', 'weak', 'edge']) {
+        const frame = standing(), name = side + part;
+        delete frame.joints.leftElbow;
+        if (bad === 'missing') delete frame.joints[name];
+        if (bad === 'weak') frame.joints[name].confidence = 0.39;
+        if (bad === 'edge') frame.joints[name].x = 0.009;
+        assert.equal(scan([frame]).status, 'unable_to_assess', side + part + bad);
+      }
+    }
+  }
+});
+
+test('a leg alone still needs scale, posture, person, camera, agreement and plausibility', () => {
+  const partial = options => { const f = standing(options); delete f.joints.rightWrist; return f; };
+  for (const change of [
+    f => { f.poseCount = 2; }, f => { f.personCount = 0; }, f => { f.personAligned = false; },
+    f => { f.capture.pitchDeg = 3.1; }, f => { f.capture.lensType = 'other'; },
+    f => { f.capture.motion = 'unavailable'; }, f => { f.capture.opticalCenter.y = 0; },
+    f => { f.joints.leftKnee.x += 0.06; }, f => { f.joints.leftShoulder.x = f.joints.rightShoulder.x; },
+    f => { f.joints.leftShoulder.x += 0.1; f.joints.rightShoulder.x += 0.1; },
+  ]) {
+    const frame = partial(); change(frame);
+    assert.equal(scan([frame]).status, 'unable_to_assess', change.toString());
+  }
+  for (const heightCm of [undefined, 134.9, 215.1, NaN]) withheld(scan([partial()], { heightCm }), 'front', 'missing_landmarks');
+  for (const options of [{ lens: false }, { leg: 0.7 }]) withheld(scan([partial(options)]), 'front', 'missing_landmarks');
+  const apart = [0.86, 1.02].map((leg, i) => partial({ leg, stand: i + 1 }));
+  withheld(scan(apart), 'pair', 'views_disagree');
+  const other = partial(); other.capture.visionRevision++;
+  withheld(scan([partial(), other]), 'pair', 'capture_geometry');
+  const side = { ...observation('side'), view: 'side' };
+  delete side.joints.nose;
+  withheld(estimateBodyScanFromFrames([partial()], [side], 'vision', { heightCm: 175 }), 'side', 'missing_landmarks');
+  const full = [standing({ leg: 0.86, stand: 1 }), standing({ leg: 1.02, stand: 2 })];
+  withheld(scan([...full, partial()]), 'pair', 'views_disagree');
+  const both = [partial({ leg: 0.94, stand: 1 }), partial({ leg: 0.97, stand: 2 })];
+  const result = scan([...Array(9).fill(both[0]), both[1]]);
+  assert.deepEqual(result.lengths.hipToAnkle, scan([standing({ leg: 0.94, stand: 1 }), standing({ leg: 0.97, stand: 2 })]).lengths.hipToAnkle);
+  assert.deepEqual([result.lengths.rounds, result.lengths.shotsPerView], [2, 9]);
 });
