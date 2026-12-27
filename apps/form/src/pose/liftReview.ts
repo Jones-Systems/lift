@@ -8,7 +8,7 @@ import {
 } from './barPath';
 import {
   allSeen, angleAboveLevel, angleAt, angleFromVertical, coefficientOfVariation, coverage, distance, fillGaps, median,
-  midpoint, point, seen, smooth, weakest, type Point,
+  midpoint, point, rawLandmark, seen, smooth, weakest, type Point,
 } from './geometry';
 import {
   BAR_CONFIDENCE_GATE, FRONT_MIN_SHOULDER_TO_TORSO, PRE_SET,
@@ -26,7 +26,7 @@ import {
   VELOCITY_LOSS_WARN_PCT,
 } from './thresholds';
 import type {
-  BarSource, BarTrackPoint, BodyProportionsInput, CameraView, CaptureProtocol, CheckId, CheckStatus, ExerciseKind, Joint, Landmark,
+  BarSource, BarTrackPoint, BodyProportionsInput, CameraView, CaptureProtocol, CheckId, CheckStatus, ExerciseKind, Joint,
   LiftSetAnalysis, PlateCalibration, PoseFrame, PreSetBodyPart, PreSetDecision, PreSetFrame, PreSetIssue, PreSetMeasurement,
   PreSetSetup, PreSetSetupOptions, PreSetUncertainty,
   ProportionSource, Rep, RepAnalysis, RepCheck, RepMeasures, RepStart,
@@ -185,9 +185,6 @@ function measuredInSetup(exercise: ExerciseKind): Partial<Record<PreSetMeasureme
   }
   return measures;
 }
-
-const rawLandmark = (value: Landmark | undefined): value is Landmark =>
-  value !== undefined && (value.source === undefined || value.source === 'observed');
 
 /** Weak detector readings leave the location unknown. A substituted landmark supplies no sighting. */
 function preSetJoint(frame: PoseFrame, joint: Joint): Visibility {
@@ -513,6 +510,7 @@ export function expectedSquatLeanDeg(props: ResolvedProportions, thighFromVertic
 type Ctx = {
   exercise: ExerciseKind;
   frames: readonly PoseFrame[];
+  heelFrames: readonly PoseFrame[];
   chain: Chain;
   props: ResolvedProportions;
   tempo: TempoTarget;
@@ -595,8 +593,11 @@ function measureRep(ctx: Ctx, rep: Rep): RepMeasures & { bottomShinDeg: number |
     out.hingeHipBendDeg = best.hip; out.hingeKneeBendDeg = best.knee;
     out.hingeKneeToHipRatio = best.hip > 0 ? best.knee / best.hip : null;
   }
-  if (family === 'squat' && coverage(frames, checkJoints('heelLift', exercise, c)) >= REP_FRAME_COVERAGE_GATE) {
-    out.heelRiseShareOfShin = heelRise(ctx.frames, frames, rep, c);
+  if (family === 'squat') {
+    const heelSpan = inSpan(ctx.heelFrames, rep.startT, rep.endT);
+    if (coverage(heelSpan, checkJoints('heelLift', exercise, c)) >= REP_FRAME_COVERAGE_GATE) {
+      out.heelRiseShareOfShin = heelRise(ctx.heelFrames, heelSpan, rep, c);
+    }
   }
   return out;
 }
@@ -701,7 +702,8 @@ const STATUS_ORDER: Record<CheckStatus, number> = { pass: 0, warn: 1, issue: 2, 
 function checkConfidence(id: CheckId, ctx: Ctx, reps: readonly RepAnalysis[]): 'high' | 'medium' {
   const joints = checkJoints(id, ctx.exercise, ctx.chain);
   const required = joints.length ? joints : sideJoints(ctx.exercise, ctx.chain);
-  const spans = reps.map(rep => inSpan(ctx.frames, rep.startT, rep.endT));
+  const frames = id === 'heelLift' ? ctx.heelFrames : ctx.frames;
+  const spans = reps.map(rep => inSpan(frames, rep.startT, rep.endT));
   const minCoverage = Math.min(...spans.map(frames => coverage(frames, required)));
   const strength = median(spans.flatMap(frames => frames.map(frame => weakest(frame, required))));
   return minCoverage >= HIGH_CONFIDENCE_COVERAGE && strength >= HIGH_CONFIDENCE_JOINT ? 'high' : 'medium';
@@ -842,7 +844,13 @@ export function analyzeLiftSet(input: LiftSetInput, approvedChecks?: readonly Ch
   if (reps === null) return emptyAnalysis(base, 'joints_not_seen');
   if (reps.length === 0) return emptyAnalysis(base, 'no_reps');
 
-  const ctx: Ctx = { exercise, frames, chain, props, tempo };
+  // Treat substituted heels as gaps for heel rise, including its coverage and confidence.
+  const heelFrames = spec.family === 'squat' ? frames.map(frame => {
+    const heel = frame.joints[chain.heel];
+    return heel && !rawLandmark(heel)
+      ? { ...frame, joints: { ...frame.joints, [chain.heel]: undefined } } : frame;
+  }) : frames;
+  const ctx: Ctx = { exercise, frames, heelFrames, chain, props, tempo };
   const stature = statureOf(frames, exercise, chain);
   const midfoot = midfootOf(frames, exercise, chain, facing, stature, approvedChecks === undefined);
   const barCtx: RepBarContext = {
@@ -864,7 +872,7 @@ export function analyzeLiftSet(input: LiftSetInput, approvedChecks?: readonly Ch
     const inputs: RepInputs = { rep, measures, bar };
     const checks: RepCheck[] = perRepChecks.map(id => {
       const joints = checkJoints(id, exercise, chain);
-      if (joints.length && coverage(repFrames, joints) < REP_FRAME_COVERAGE_GATE) {
+      if (id !== 'heelLift' && joints.length && coverage(repFrames, joints) < REP_FRAME_COVERAGE_GATE) {
         return { id, status: 'withheld', value: null, reason: 'joints_not_seen' };
       }
       const result = evaluate(id, ctx, inputs);
