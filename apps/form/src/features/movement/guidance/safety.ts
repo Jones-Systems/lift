@@ -4,6 +4,7 @@ import { STARTING_CHECK } from '../../baseline/protocol';
 import { isWarning, safeCheckIn, stopGuidance, type Warning } from '../../adaptive/safety';
 import { emptyBaseline, endsCheck, mayRepeat, readBaseline, type Baseline, type StepResult } from '../../baseline/model';
 import { dense, plain } from './input';
+import { snapshot } from './snapshot';
 import { resolvedCheckIn } from './resolution';
 import type { GuidanceContext, Withheld } from '../../../pose/movementAssessment';
 
@@ -54,6 +55,11 @@ function intact(stop: unknown): boolean {
 // A damaged wrapper cannot erase a readable decision. Only inspect explicit stop
 // fields, never infer symptoms from unrelated strings. Preserve one message verbatim.
 export function strongestStop(...inputs: readonly unknown[]): GuidanceWithheld | undefined {
+  const { data, valid } = snapshot(inputs);
+  return collect(...data) ?? (valid ? undefined : withStop());
+}
+
+function collect(...inputs: readonly unknown[]): GuidanceWithheld | undefined {
   let best: unknown;
   let found = false;
   function offer(child: unknown) {
@@ -61,17 +67,20 @@ export function strongestStop(...inputs: readonly unknown[]): GuidanceWithheld |
     const rank = priority(child);
     if (rank > priority(best) || (rank === priority(best) && rank > 0 && intact(child) && !intact(best))) best = child;
   }
-  const seen = new Set<object>();
+  // A step can be supplied both in saved history and as the current answer.
+  // Keep those roles separate even when they share the same object.
+  const seen = { current: new Set<object>(), steps: new Set<object>(), saved: new Set<object>() };
+  type Entry = { value: unknown; role: keyof typeof seen };
   for (const input of inputs) {
     const reports = new Set<Warning>();
     const decisions: unknown[] = [];
-    const pending = [input];
+    const pending: Entry[] = [{ value: input, role: 'current' }];
     while (pending.length) {
-      const value = pending.pop();
-      if (!value || typeof value !== 'object' || seen.has(value)) continue;
-      seen.add(value);
+      const { value, role } = pending.pop()!;
+      if (!value || typeof value !== 'object' || seen[role].has(value)) continue;
+      seen[role].add(value);
       // A route remains readable even if the enclosing key or status was lost.
-      if (Object.hasOwn(value, 'route')) decisions.push(value);
+      if (Object.hasOwn(value, 'route') || (priority(value) === 1 && intact(value))) decisions.push(value);
       if ('reason' in value && value.reason === 'safety_hold') found = true;
       if ('attempt' in value && priority(value.attempt) === 2) decisions.push(value.attempt);
       if ('kind' in value && value.kind === 'symptoms' && 'value' in value && knownWarning(value.value)) {
@@ -79,19 +88,29 @@ export function strongestStop(...inputs: readonly unknown[]): GuidanceWithheld |
       }
       if ('warnings' in value) {
         const warnings = value.warnings;
-        for (const warning of Array.isArray(warnings) ? warnings : [warnings]) {
+        for (const warning of Array.isArray(warnings) ? Object.values(warnings) : [warnings]) {
           if (knownWarning(warning)) reports.add(warning);
         }
       }
       if ('help' in value && value.help === 'get_help_now') decisions.push(value.help);
       if ('hold' in value && value.hold != null) decisions.push(value.hold);
-      // The baseline model distinguishes a step reason from a whole-check stop.
-      if ('stop' in value && !('pain' in value && (value.stop === null || typeof value.stop === 'string'))) {
-        decisions.push(value.stop);
+      // Only whole-check stops apply to saved history. An explicit step
+      // outside that history remains readable even under a damaged key.
+      if ('stop' in value && (!('pain' in value) || (value.stop && typeof value.stop === 'object') ||
+          (priority(value.stop) && value.stop !== 'interrupted'))) decisions.push(value.stop);
+      if ('pain' in value || 'stop' in value || 'interrupted' in value) {
+        const step = value as StepResult;
+        if (endsCheck(step) || (role !== 'saved' && (step.stop === 'unsteady' || step.pain === 'familiar'))) {
+          decisions.push('stopped');
+        } else if (role !== 'saved' && (step.interrupted === true || step.stop === 'interrupted')) {
+          decisions.push('interrupted');
+        }
       }
       for (const key of Reflect.ownKeys(value).reverse()) {
         const child = Reflect.get(value, key);
-        if (child && typeof child === 'object') pending.push(child);
+        if (child && typeof child === 'object') {
+          pending.push({ value: child, role: key === 'steps' ? 'steps' : role === 'steps' ? 'saved' : 'current' });
+        }
       }
     }
     // As in stopGuidance, a local warning wins a tie with an interrupt in this check.
@@ -162,19 +181,23 @@ function completeStep(step: StepResult): boolean {
 export function guidanceStop(
   safety: GuidanceContext['safety'], input?: GuidanceSafetyInput,
 ): GuidanceWithheld | null {
+  const { data, valid } = snapshot(input);
+  return collect(data) ?? (valid ? clearance(safety, data) : withStop());
+}
+
+// The two decision paths share one snapshot across safety, evidence and matching.
+export function readReview<C extends { safety: GuidanceContext['safety']; safetyInput?: GuidanceSafetyInput }, E>(
+  current: C, evidence: E,
+) {
+  const { data, valid } = snapshot({ current, evidence });
+  const stop = collect(data.current, data.evidence) ??
+    (valid ? clearance(data.current?.safety, data.current?.safetyInput) : withStop());
+  return { ...data, stop };
+}
+
+function clearance(safety: GuidanceContext['safety'], input?: GuidanceSafetyInput): GuidanceWithheld | null {
   if (!input) return withStop();
   const { baseline, checkIn, attempt, baselineStep: step } = input;
-  const direct = strongestStop(input);
-  if (direct?.stop && priority(direct.stop) >= 3) return direct;
-  if (attempt === 'stopped' || attempt === 'unwell' || attempt === 'interrupted' || attempt === 'skipped') return withStop(attempt);
-
-  // Read explicit stops even when another field (including warnings or attempt) was lost.
-  if (baseline?.steps && Object.values(baseline.steps).some(saved =>
-    saved && saved !== 'skipped' && endsCheck(saved))) return withStop('stopped');
-  if (step && (endsCheck(step) || step.stop === 'unsteady' || step.pain === 'familiar')) return withStop('stopped');
-  if (step?.interrupted === true || step?.stop === 'interrupted') return withStop('interrupted');
-  if (direct) return direct;
-
   if (!validAnswers(checkIn) || (baseline !== undefined && !completeBaseline(baseline)) ||
       (step !== undefined && (!step || !completeStep(step) || !mayRepeat(step) || step.pain !== 'none'))) return withStop();
   // The review clock is monotonic, not wall time. Check the episode as of its
