@@ -9,6 +9,9 @@ export type Side = LiftSetAnalysis['side']
 export type Reason = WithheldReason | 'unknown_view' | 'ambiguous' | 'unsupported'
   | 'invalid_input' | 'identity_uncertain' | 'missing_reference' | 'uncertain_contact'
   | 'not_comparable' | 'insufficient_evidence' | 'disabled' | 'safety_hold'
+  | 'movement_unconfirmed' | 'stale_review' | 'safety_unverified' | 'eligibility_unknown' | 'ineligible'
+  | 'comparison_direction_unknown' | 'comparison_wrong_direction' | 'needs_clinician_decision'
+  | 'retest_missing' | 'retest_unknown' | 'retest_unchanged' | 'retest_worse' | 'retest_unclear'
 export type Confidence = Exclude<ConfidenceLevel, 'low'>
 export type UnknownResult = { status: 'not_sure', confidence: 'low', reason: Reason }
 export type Withheld = { status: 'withheld', confidence: 'low', reason: Reason }
@@ -71,6 +74,7 @@ export type Metric = 'kneeInteriorDeg' | 'trunkThighBendDeg' | 'pelvisThighFlexi
   | 'eccentricS' | 'pauseS' | 'concentricS' | 'driftShare' | 'meanConcentricMps'
   | 'midfootTurnShareHeight' | 'midfootMaxShareHeight'
 export type Estimate = { value: number, low: number, high: number }
+export type RetestOutcome = 'supports_comparison' | 'unchanged' | 'worse' | 'unclear' | 'unknown' | 'needs_clinician_decision'
 export type Observation =
   | { kind: 'number', metric: Metric, estimate: Estimate }
   | { kind: 'reps', count: number }
@@ -80,14 +84,15 @@ export type Observation =
   | { kind: 'speed', result: 'dip', travelFraction: Estimate }
   | { kind: 'speed', result: 'smooth' }
   | { kind: 'comparison', change: 'raised_heels' | 'holding_on', deeper: boolean }
+  | { kind: 'retest', outcome: RetestOutcome }
 export type Finding = (Withheld & { requested: Metric | Observation['kind'] })
   | { status: 'observed', observation: Observation, rep: number | null,
       view: CameraView, side: Side | 'both', confidence: Confidence, basis: string }
 export type Seen = Extract<Finding, { status: 'observed' }>
-export type FilmFinding = Readonly<{
+export type FilmFinding<T extends Observation = Observation> = Readonly<{
   kind: 'film_finding'
   version: 1
-  finding: Seen
+  finding: Seen & { observation: T }
   readerVersion: string
   applicability: {
     exercise: ExerciseKind, variantId: string, setupId: string, view: CameraView,
@@ -125,8 +130,6 @@ export type GuidanceContext = {
   }
   goalId: string
   setupId: string
-  equipmentIds: readonly string[]
-  exclusions: readonly string[]
   ruleVersion: string
 }
 export type MovementAssessmentLogic = {

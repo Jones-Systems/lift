@@ -12,14 +12,14 @@ import { MovementVisionBridge } from '../../../src/native/movementVision';
 import { collectStrings, findProhibitedClaims } from '../../../src/pose/copy';
 import { checkFilming } from '../../../src/pose/filming';
 import { generateClip, MOVEMENTS } from '../../../src/pose/fixtures';
-import type { Film, FilmFinding, Observation, PreviewPoseEvent } from '../../../src/pose/movementAssessment';
+import type { Film, FilmFinding, Observation, PreviewPoseEvent, Reason, RetestOutcome } from '../../../src/pose/movementAssessment';
 import { movementRecognitionEnabled, recognize } from '../../../src/pose/recognition';
 import { CLIP, fakeNative } from './harness';
 
 // Invented reviewed rule. No production rule is made eligible by these fixtures.
 const rule: GuidanceRule = {
   exercise: 'squat', pattern: 'squat', variantId: 'fixture-squat', status: 'reviewed',
-  signals: [{ key: 'heel', rows: ['H+', 'H−'] }], probe: { factor: 'raised_heels', result: 'depth' },
+  signals: [{ key: 'heel', rows: ['H+', 'H−'] }], probe: { factor: 'raised_heels', result: 'depth', from: 'flat', to: 'raised' },
   evidenceIds: ['doi:10.0000/fictional-test-only'],
   question: 'Does a different foot support change the movement?',
   alternatives: ['You might shift your balance.', 'You might choose a different depth.'],
@@ -31,6 +31,7 @@ const rule: GuidanceRule = {
   practice: { exerciseId: 'fixture-squat', setup: 'Raised support', cue: 'Repeat the comparison setup.', equipment: ['wedge'] },
   easier: {
     exerciseId: 'fixture-easier', setupId: 'easier', setup: 'Shorter range', cue: 'Use the shorter range.', equipment: ['bench'],
+    demand: 'lower',
   },
 };
 
@@ -45,12 +46,24 @@ const comparison: MovementGuidanceReview['comparisons'][number] = {
   protocolId: rule.check.protocolId, factor: 'raised_heels', registeredAtMs: 110,
   original: { id: 'original', fixedConditionsId: 'fixed', changedFactorValue: 'flat' },
   trial: { id: 'trial', fixedConditionsId: 'fixed', changedFactorValue: 'raised' },
+  start: { observedAtMs: 100, applicability: 'applicable' },
   rows: [...GUIDANCE_PREREQUISITES, 'H+', 'H−', 'D', 'G'],
+};
+
+const confirmation = {
+  status: 'confirmed', source: 'person', exercise: 'squat', variantId: rule.variantId, reviewGeneration: 1, confirmedAtMs: 105,
+} as const satisfies MovementGuidanceReview['confirmation'];
+
+const retestResult = (outcome: RetestOutcome) => ({ ...film({ kind: 'retest', outcome }), observedAtMs: 130 });
+const retest: NonNullable<MovementGuidanceReview['retest']> = {
+  protocolId: GUIDANCE_RETEST.protocolId, comparisonProtocolId: rule.check.protocolId, fixedConditionsId: 'fixed',
+  originalAtMs: 100, trialAtMs: 120, rested: true, result: retestResult('supports_comparison'),
 };
 const review: MovementGuidanceReview = {
   generation: 1, openedAtMs: 10, purposeId: 'fixture-purpose', variantId: rule.variantId,
   side: 'left', view: 'side', confirmedHeelAtMs: 100,
   recognition: { status: 'identified', exercise: 'squat', pattern: 'squat', confidence: 'high', patternConfidence: 'high' },
+  confirmation,
   release: {
     ruleVersion: GUIDANCE_RULE_VERSION, expiresAtMs: 2_000_000, readerVersion: 'fixture-reader', basis: 'fixture-reference',
     fitVersion: 'fixture-fit', retestProtocolIds: [GUIDANCE_RETEST.protocolId],
@@ -59,6 +72,11 @@ const review: MovementGuidanceReview = {
   followUp: {
     protocolId: rule.check.protocolId, originalAtMs: 100, trialAtMs: 120, rested: true, independentlyReviewedDepth: true,
   },
+  retest,
+};
+const eligibility: NonNullable<MovementGuidanceContext['eligibility']> = {
+  status: 'eligible', goalId: 'goal', checkedAtMs: 135, changedAtMs: 20, reviewGeneration: 1,
+  equipmentIds: ['bar', 'wedge', 'bench'], exclusions: [],
   permitted: [
     { exerciseId: rule.variantId, setupId: 'original', goalId: 'goal', equipmentIds: ['bar'] },
     { exerciseId: rule.variantId, setupId: 'trial', goalId: 'goal', equipmentIds: ['bar', 'wedge'] },
@@ -67,18 +85,19 @@ const review: MovementGuidanceReview = {
 };
 const safetyInput: NonNullable<MovementGuidanceContext['safetyInput']> = {
   help: 'clear', attempt: 'complete', hold: null, checkIn: checkIn(), changedAtMs: 20,
+  checkedAtMs: 135, reviewGeneration: 1,
 };
 const context: MovementGuidanceContext = {
-  exercise: 'squat', variantId: rule.variantId, setupId: 'original', nowMs: 125, reviewGeneration: 1,
-  goalId: 'goal', equipmentIds: ['bar', 'wedge', 'bench'], exclusions: [], ruleVersion: GUIDANCE_RULE_VERSION, demand: null,
-  safety: 'eligible_for_review', safetyInput, review, movementRecognitionEnabled: true, movementGuidanceEnabled: true,
+  exercise: 'squat', variantId: rule.variantId, setupId: 'original', nowMs: 135, reviewGeneration: 1,
+  goalId: 'goal', ruleVersion: GUIDANCE_RULE_VERSION, demand: null,
+  safety: 'eligible_for_review', safetyInput, eligibility, review, movementRecognitionEnabled: true, movementGuidanceEnabled: true,
 };
 
-function film(observation: Observation, isTrial = false): FilmFinding {
+function film<T extends Observation>(observation: T, isTrial = false): FilmFinding<T> {
   return {
     kind: 'film_finding', version: 1, readerVersion: 'fixture-reader', observedAtMs: isTrial ? 120 : 100, expiresAtMs: 1000,
     applicability: {
-      exercise: 'squat', variantId: rule.variantId, view: 'side', side: 'left', purposeId: review.purposeId,
+      exercise: 'squat', variantId: rule.variantId, view: 'side', side: 'left', purposeId: 'fixture-purpose',
       reviewGeneration: 1, setupId: isTrial ? 'trial' : 'original',
     },
     finding: { status: 'observed', observation, rep: 0, basis: 'fixture-reference', confidence: 'high', view: 'side', side: 'left' },
@@ -88,7 +107,162 @@ function film(observation: Observation, isTrial = false): FilmFinding {
 const original = film({ kind: 'heel', lifted: true, onsetDeg: { low: 19, value: 20, high: 21 } });
 const trial = film({ kind: 'comparison', change: 'raised_heels', deeper: true }, true);
 const engine = createMovementGuidance([rule]);
-const limit = engine.consider([original], context);
+const considerContext = {
+  ...context, nowMs: 110, safetyInput: { ...safetyInput, checkedAtMs: 110 }, eligibility: { ...eligibility, checkedAtMs: 110 },
+  review: { ...review, followUp: undefined, retest: undefined },
+};
+const limit = engine.consider([original], considerContext);
+
+test('refuses an unproved gate when person confirmation is missing', () => {
+  const missing = { ...review, confirmation: undefined } as unknown as MovementGuidanceReview;
+  expectBothWithheld({ review: missing }, 'movement_unconfirmed');
+});
+
+test('refuses an unproved gate when the support is changed in reverse', () => {
+  const reversed: typeof comparison = {
+    ...comparison,
+    original: { ...comparison.original, changedFactorValue: 'raised' },
+    trial: { ...comparison.trial, changedFactorValue: 'flat' },
+  };
+  expectBothWithheld({ review: { ...review, comparisons: [reversed] } }, 'comparison_wrong_direction');
+});
+
+test('refuses an unproved gate when the retest outcome is missing', () => {
+  expect(engine.suggest(limit, trial, { ...context, review: { ...review, retest: undefined } }))
+    .toMatchObject({ status: 'withheld', reason: 'retest_missing' });
+});
+
+test('refuses an unproved gate when safety and eligibility are carried into a later decision', () => {
+  expectBothWithheld({ nowMs: context.nowMs + 1 }, 'stale_review');
+});
+
+test.each<[string, MovementGuidanceReview['confirmation'], Reason]>([
+  ['unknown', { status: 'unknown' }, 'movement_unconfirmed'],
+  ['unconfirmed', { status: 'unconfirmed' }, 'movement_unconfirmed'],
+  ['untimed', { ...confirmation, confirmedAtMs: NaN }, 'movement_unconfirmed'],
+  ['expired', { ...confirmation, confirmedAtMs: 9 }, 'stale_review'],
+  ['future', { ...confirmation, confirmedAtMs: 136 }, 'stale_review'],
+  ['prior generation', { ...confirmation, reviewGeneration: 0 }, 'stale_review'],
+  ['different exercise', { ...confirmation, exercise: 'hack_squat' }, 'not_comparable'],
+  ['different variant', { ...confirmation, variantId: 'other-variant' }, 'not_comparable'],
+])('withholds both calls for %s confirmation', (_label, value, reason) => {
+  expectBothWithheld({ review: { ...review, confirmation: value } }, reason);
+});
+
+test('a person-confirmed label cannot replace recognition', () => {
+  for (const recognition of [
+    { status: 'not_sure', confidence: 'low', reason: 'ambiguous' },
+    { status: 'pattern_only', confidence: 'high', pattern: 'squat', reason: 'ambiguous' },
+    { ...review.recognition, status: 'identified', exercise: 'hack_squat', confidence: 'high',
+      pattern: 'squat', patternConfidence: 'high' },
+  ] as const) expectBothWithheld({ review: { ...review, recognition } }, 'insufficient_evidence');
+  expectBothWithheld({ movementRecognitionEnabled: false }, 'disabled');
+});
+
+test('fresh safety and eligibility checks are each required at the decision time', () => {
+  const next = { nowMs: 136 };
+  expectBothWithheld({ ...next, eligibility: { ...eligibility, checkedAtMs: 136 } }, 'stale_review');
+  expectBothWithheld({ ...next, safetyInput: { ...safetyInput, checkedAtMs: 136 } }, 'stale_review');
+  expectBothWithheld({ safetyInput: { ...safetyInput, checkedAtMs: NaN } }, 'safety_unverified');
+  expectBothWithheld({ safetyInput: { ...safetyInput, hold: undefined } as unknown as typeof safetyInput }, 'safety_unverified');
+  expectBothWithheld({ safetyInput: { ...safetyInput, reviewGeneration: 0 } }, 'not_comparable');
+  expectBothWithheld({ safetyInput: { ...safetyInput, checkedAtMs: 136 } }, 'stale_review');
+  expectBothWithheld({ eligibility: undefined }, 'eligibility_unknown');
+  expectBothWithheld({ eligibility: { ...eligibility, status: 'unknown' } }, 'eligibility_unknown');
+  expectBothWithheld({ eligibility: { ...eligibility, status: 'ineligible' } }, 'ineligible');
+  expectBothWithheld({ eligibility: { ...eligibility, status: 'needs_clinician_decision' } }, 'needs_clinician_decision');
+  expectBothWithheld({ eligibility: { ...eligibility, reviewGeneration: 0 } }, 'not_comparable');
+  expectBothWithheld({ eligibility: { ...eligibility, goalId: 'conflicting-goal' } }, 'not_comparable');
+  expectBothWithheld({ eligibility: { ...eligibility, permitted: [...eligibility.permitted, eligibility.permitted[0]!] } }, 'ambiguous');
+});
+
+test('later safety or eligibility changes invalidate a previously offered comparison', () => {
+  const updatedSafety = { ...safetyInput, changedAtMs: 115 };
+  expect(engine.suggest(limit, trial, { ...context, safetyInput: updatedSafety })).toMatchObject({ status: 'withheld' });
+  expect(engine.suggest(limit, trial, { ...context, eligibility: { ...eligibility, changedAtMs: 115 } }))
+    .toMatchObject({ status: 'withheld', reason: 'not_comparable' });
+  const laterLimit = engine.consider([original], context);
+  const earlierDecision = { ...context, nowMs: 131, safetyInput: { ...safetyInput, checkedAtMs: 131 },
+    eligibility: { ...eligibility, checkedAtMs: 131 } };
+  expect(engine.suggest(laterLimit, trial, earlierDecision)).toMatchObject({ status: 'withheld', reason: 'stale_review' });
+});
+
+test('an existing emergency wins even when both decision checks are stale', () => {
+  const current = { ...context, nowMs: 136, safetyInput: { ...safetyInput, checkIn: checkIn('chest_pain_or_pressure') } };
+  const outcome = { status: 'withheld', reason: 'safety_hold', stop: { status: 'local', ...localStop(new Set(['chest_pain_or_pressure'])) } };
+  expect(engine.consider([original], current)).toMatchObject(outcome);
+  expect(engine.suggest(limit, trial, current)).toMatchObject(outcome);
+});
+
+test.each<[string, typeof comparison, Reason]>([
+  ['absent setting', { ...comparison, trial: { id: 'trial', fixedConditionsId: 'fixed' } as typeof comparison.trial }, 'comparison_direction_unknown'],
+  ['unknown setting', { ...comparison, trial: { ...comparison.trial, changedFactorValue: 'unknown' } }, 'comparison_direction_unknown'],
+  ['same setting', { ...comparison, trial: { ...comparison.trial, changedFactorValue: 'flat' } }, 'comparison_wrong_direction'],
+  ['prior registration', { ...comparison, registeredAtMs: 9 }, 'stale_review'],
+  ['conflicting factor', { ...comparison, factor: 'holding_on' }, 'not_comparable'],
+  ['absent start assessment', { ...comparison, start: undefined } as unknown as typeof comparison, 'insufficient_evidence'],
+  ['unknown start applicability', { ...comparison, start: { ...comparison.start, applicability: 'unknown' } }, 'insufficient_evidence'],
+  ['start awaiting clinician input', { ...comparison, start: { ...comparison.start, applicability: 'needs_clinician_decision' } }, 'needs_clinician_decision'],
+  ['different starting observation', { ...comparison, start: { ...comparison.start, observedAtMs: 90 } }, 'not_comparable'],
+])('withholds a comparison with %s', (_label, value, reason) => {
+  expectBothWithheld({ review: { ...review, comparisons: [value] } }, reason);
+});
+
+test('the easier demand needs rule approval and fresh permission for the exact relationship', () => {
+  const pending = createMovementGuidance([{ ...rule, easier: { ...rule.easier, demand: 'needs_clinician_decision' } }]);
+  const pendingLimit = pending.consider([original], considerContext);
+  expect(pendingLimit.status).toBe('possible');
+  expect(pending.suggest(pendingLimit, trial, context)).toMatchObject({ status: 'withheld', reason: 'needs_clinician_decision' });
+
+  const missing = createMovementGuidance([{ ...rule, easier: { ...rule.easier, demand: undefined } as unknown as GuidanceRule['easier'] }]);
+  const missingLimit = missing.consider([original], considerContext);
+  expect(missingLimit.status).toBe('possible');
+  expect(missing.suggest(missingLimit, trial, context)).toMatchObject({ status: 'withheld', reason: 'insufficient_evidence' });
+
+  const sameSetup = createMovementGuidance([{ ...rule, easier: { ...rule.easier, setupId: comparison.trial.id } }]);
+  const sameSetupLimit = sameSetup.consider([original], considerContext);
+  expect(sameSetupLimit.status).toBe('possible');
+  expect(sameSetup.suggest(sameSetupLimit, trial, context)).toMatchObject({ status: 'withheld', reason: 'not_comparable' });
+
+  const options = eligibility.permitted.map(option => option.setupId === rule.easier.setupId
+    ? { ...option, easierThanSetupId: 'something-else' } : option);
+  expect(engine.suggest(limit, trial, { ...context, eligibility: { ...eligibility, permitted: options } }))
+    .toMatchObject({ status: 'withheld', reason: 'not_comparable' });
+});
+
+test.each<[RetestOutcome, Reason]>([
+  ['unchanged', 'retest_unchanged'], ['worse', 'retest_worse'], ['unclear', 'retest_unclear'],
+  ['unknown', 'retest_unknown'], ['needs_clinician_decision', 'needs_clinician_decision'],
+])('a retest classified as %s withholds with its own reason', (outcome, reason) => {
+  const current = { ...context, review: { ...review, retest: { ...retest, result: retestResult(outcome) } } };
+  expect(engine.suggest(limit, trial, current)).toMatchObject({ status: 'withheld', reason });
+});
+
+test('the recorded retest must match the reviewed pair, original setup and current evidence', () => {
+  const apply = (patch: Partial<typeof retest>, reason: Reason) => {
+    const current = { ...context, review: { ...review, retest: { ...retest, ...patch } } };
+    expect(engine.suggest(limit, trial, current)).toMatchObject({ status: 'withheld', reason });
+  };
+  apply({ result: undefined }, 'retest_missing');
+  apply({ rested: null }, 'retest_unknown');
+  apply({ rested: false }, 'retest_unknown');
+  apply({ protocolId: 'another-retest' }, 'not_comparable');
+  apply({ comparisonProtocolId: 'another-pair' }, 'not_comparable');
+  apply({ fixedConditionsId: 'different-load' }, 'not_comparable');
+  apply({ originalAtMs: 99 }, 'not_comparable');
+  apply({ trialAtMs: 121 }, 'not_comparable');
+  apply({ result: { ...retest.result, expiresAtMs: 135 } }, 'stale_review');
+  apply({ result: { ...retest.result, observedAtMs: 136 } }, 'stale_review');
+  apply({ result: { ...retest.result, observedAtMs: 120 } }, 'not_comparable');
+  for (const patch of [{ setupId: 'trial' }, { side: 'right' }, { purposeId: 'another-purpose' }, { reviewGeneration: 0 }] as const) {
+    apply({ result: { ...retest.result, applicability: { ...retest.result.applicability, ...patch } } }, 'not_comparable');
+  }
+  const missingOutcome = { ...retest.result, finding: { ...retest.result.finding, observation: { kind: 'retest' } } };
+  apply({ result: missingOutcome as typeof retest.result }, 'retest_unknown');
+  const malformedRelease = { ...review.release, retestProtocolIds: GUIDANCE_RETEST.protocolId } as unknown as typeof review.release;
+  expect(engine.suggest(limit, trial, { ...context, review: { ...review, release: malformedRelease } }))
+    .toMatchObject({ status: 'withheld', reason: 'not_comparable' });
+});
 
 test('a generated preview with an unknown view stays uncertain through filming and recognition, with guidance disabled', async () => {
   const clip = generateClip(MOVEMENTS.squat, { fps: 5, reps: 1 });
@@ -139,7 +313,7 @@ test('a generated preview with an unknown view stays uncertain through filming a
   })).toEqual({ status: 'withheld', confidence: 'low', reason: 'disabled' });
 });
 
-function expectBothWithheld(contextPatch: Partial<MovementGuidanceContext>, reason?: string) {
+function expectBothWithheld(contextPatch: Partial<MovementGuidanceContext>, reason?: Reason) {
   const current = { ...context, ...contextPatch };
   const result = reason === undefined ? { status: 'withheld' } : { status: 'withheld', reason };
   expect(engine.consider([original], current)).toMatchObject(result);
@@ -179,6 +353,7 @@ test('every real candidate stays inactive and carries only public source IDs and
   expect(GUIDANCE_RULES).toHaveLength(6);
   for (const candidate of GUIDANCE_RULES) {
     expect(candidate.status).toBe('inactive');
+    expect(candidate.easier.demand).toBe('needs_clinician_decision');
     expect(candidate.evidenceIds).toEqual(candidate.evidenceIds.filter(id => /^(doi:10\.\d+\/\S+|pmid:\d+)$/.test(id)));
     expect(candidate.evidenceIds.length).toBeGreaterThan(0);
     expect(new Set(candidate.alternatives).size).toBeGreaterThanOrEqual(2);
@@ -190,6 +365,20 @@ test('every real candidate stays inactive and carries only public source IDs and
   expect(wording.filter(line => /\bpain\b|\bweakness\b/i.test(line))).toEqual([]);
 });
 
+test('the shipped back-squat candidate withholds even when its comparison inputs match', () => {
+  const candidate = GUIDANCE_RULES.find(item => item.variantId === 'back-squat')!;
+  const variantId = candidate.variantId;
+  const matchedFinding = { ...original, applicability: { ...original.applicability, variantId } };
+  const approved = { ...context, variantId,
+    eligibility: { ...eligibility, equipmentIds: ['bar', 'barbell', 'wedge', 'heel-wedge', 'bench'],
+      permitted: eligibility.permitted.map(option => option.exerciseId === rule.variantId
+      ? { ...option, exerciseId: variantId } : option) },
+    review: { ...review, variantId, confirmation: { ...confirmation, variantId },
+      comparisons: [{ ...comparison, protocolId: candidate.check.protocolId }] } };
+  expect(createMovementGuidance([{ ...candidate, status: 'reviewed' }]).consider([matchedFinding], approved).status).toBe('possible');
+  expect(consider([matchedFinding], approved)).toMatchObject({ status: 'withheld', reason: 'insufficient_evidence' });
+});
+
 test('missing, expired, overlong, future or unproven findings do not become observations', () => {
   expect(engine.consider([], context)).toMatchObject({ status: 'withheld', reason: 'insufficient_evidence' });
   for (const patched of [
@@ -197,7 +386,8 @@ test('missing, expired, overlong, future or unproven findings do not become obse
     { observedAtMs: context.nowMs + 1 }, { observedAtMs: NaN }, { readerVersion: 'other' },
     { finding: { ...original.finding, basis: 'unknown' } },
   ]) expect(engine.consider([{ ...original, ...patched }], context).status).toBe('withheld');
-  expectBothWithheld({ nowMs: original.expiresAtMs });
+  expectBothWithheld({ nowMs: original.expiresAtMs, safetyInput: { ...safetyInput, checkedAtMs: original.expiresAtMs },
+    eligibility: { ...eligibility, checkedAtMs: original.expiresAtMs } }, 'insufficient_evidence');
   expect(engine.suggest(limit, { ...trial, expiresAtMs: context.nowMs }, context).status).toBe('withheld');
 });
 
@@ -243,13 +433,16 @@ test('conflicting observations and equally eligible rules withhold in either ord
 });
 
 test('comparison, options and retest each require their own applicable permission', () => {
-  expectBothWithheld({ equipmentIds: ['wedge', 'bench'] });
-  expectBothWithheld({ equipmentIds: ['bar', 'bench'] });
-  expectBothWithheld({ exclusions: ['trial'] });
-  expectBothWithheld({ exclusions: [rule.variantId] });
+  for (const patch of [{ equipmentIds: ['wedge', 'bench'] }, { equipmentIds: ['bar', 'bench'] },
+    { exclusions: ['trial'] }, { exclusions: [rule.variantId] }]) {
+    expectBothWithheld({ eligibility: { ...eligibility, ...patch } }, 'ineligible');
+  }
   expectBothWithheld({ goalId: 'a-different-goal' });
-  for (const patch of [{ equipmentIds: ['bar', 'wedge'] }, { exclusions: [rule.easier.exerciseId] },
-    { exclusions: [rule.easier.setupId] }, { review: { ...review, permitted: review.permitted.slice(0, 2) } },
+  for (const patch of [
+    { eligibility: { ...eligibility, equipmentIds: ['bar', 'wedge'] } },
+    { eligibility: { ...eligibility, exclusions: [rule.easier.exerciseId] } },
+    { eligibility: { ...eligibility, exclusions: [rule.easier.setupId] } },
+    { eligibility: { ...eligibility, permitted: eligibility.permitted.slice(0, 2) } },
     { review: { ...review, release: { ...review.release, retestProtocolIds: [] } } },
     { review: { ...review, comparisons: [{ ...comparison, rows: comparison.rows.filter(row => row !== 'G') }] } },
   ]) {
@@ -290,11 +483,14 @@ test('app-estimated depth, path and counts supply no guidance trigger or confirm
 test('a numeric follow-up has to clear the uncertainty and the registered change in the intended direction', () => {
   const numericRule: GuidanceRule = {
     ...rule, signals: [{ key: 'trunkThighBendDeg', rows: ['Q2'] }],
-    probe: { factor: 'range', result: 'angle', signal: 'trunkThighBendDeg', direction: 'down' },
+    probe: { factor: 'range', result: 'angle', settingDirection: 'down', signal: 'trunkThighBendDeg', direction: 'down' },
   };
-  const numericContext: MovementGuidanceContext = { ...context, review: { ...review, comparisons: [{
+  const numericComparison: typeof comparison = {
     ...comparison, factor: 'range', rows: [...GUIDANCE_PREREQUISITES, 'Q2', 'G'], minimumChange: 10,
-  }] } };
+    original: { ...comparison.original, changedFactorValue: { unit: 'cm', estimate: { value: 40, low: 38, high: 42 } } },
+    trial: { ...comparison.trial, changedFactorValue: { unit: 'cm', estimate: { value: 25, low: 23, high: 27 } } },
+  };
+  const numericContext: MovementGuidanceContext = { ...context, review: { ...review, comparisons: [numericComparison] } };
   const numeric = createMovementGuidance([numericRule]);
   const bend = (value: number, isTrial: boolean) => film({
     kind: 'number', metric: 'trunkThighBendDeg', estimate: { low: value - 2, value, high: value + 2 },
@@ -303,6 +499,18 @@ test('a numeric follow-up has to clear the uncertainty and the registered change
   expect(numeric.suggest(numericLimit, bend(35, true), numericContext).status).toBe('suggestion');
   for (const value of [36, 49, 70, NaN]) {
     expect(numeric.suggest(numericLimit, bend(value, true), numericContext).status).toBe('withheld');
+  }
+  for (const [setting, reason] of [
+    [{ unit: 'cm', estimate: { value: 46, low: 45, high: 47 } }, 'comparison_wrong_direction'],
+    [{ unit: 'cm', estimate: { value: 37, low: 35, high: 39 } }, 'comparison_direction_unknown'],
+    [{ unit: 'cm', estimate: { value: 25, low: 27, high: 29 } }, 'comparison_direction_unknown'],
+    [{ unit: 'in', estimate: { value: 10, low: 9, high: 11 } }, 'not_comparable'],
+    ['unknown', 'comparison_direction_unknown'],
+  ] as const) {
+    const changed = { ...numericComparison, trial: { ...numericComparison.trial, changedFactorValue: setting } };
+    const current = { ...numericContext, review: { ...review, comparisons: [changed] } };
+    expect(numeric.consider([bend(50, false)], current)).toMatchObject({ status: 'withheld', reason });
+    expect(numeric.suggest(numericLimit, bend(35, true), current)).toMatchObject({ status: 'withheld', reason });
   }
 });
 
