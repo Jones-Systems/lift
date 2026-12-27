@@ -61,6 +61,15 @@ test('time, missing equipment and left-out movements are respected and the main 
   assert.equal(starterChange(due(person), person, { ...fine, minutes: 9 }).reason, 'too_short');
 });
 
+test('only no or null with no injury details allows a starter change', () => {
+  const person = someone(), plan = due(person);
+  for (const worsening of [null, 'no', 'yes', 'unsure', false]) {
+    const injuryHistory = JSON.stringify({ format: 'form.injury.v1', areas: [], worsening, note: '' });
+    const result = starterChange(plan, { ...person, injuryHistory }, { ...fine, effort: 'lighter' });
+    assert.equal(result.reason, worsening === null || worsening === 'no' ? 'changed' : 'needs_review');
+  }
+});
+
 test('nothing is offered on a hold, an unclear answer or any workout the app did not write for this person', () => {
   const person = someone(), plan = due(person), lighter: TodayAnswers = { ...fine, effort: 'lighter' };
   const reason = (who: StarterPerson, today: TodayAnswers, from = plan) => { const result = starterChange(from, who, today); assert.equal(result.option, null); return result.reason; };

@@ -108,7 +108,8 @@ export const EMPTY_INJURY: InjuryAnswer = { areas: [], worsening: null, note: ''
 
 export function serializeInjury(answer: InjuryAnswer): string {
   if (answer.skipped) return '';
-  return JSON.stringify({ format: 'form.injury.v1', areas: answer.areas, worsening: answer.worsening, note: answer.note.trim() });
+  const worsening = answer.worsening === 'no' && !hasInjuryDetail(answer) ? null : answer.worsening;
+  return JSON.stringify({ format: 'form.injury.v1', areas: answer.areas, worsening, note: answer.note.trim() });
 }
 
 /** Reads the serialized answer; legacy free text is kept as the note, never interpreted. */
