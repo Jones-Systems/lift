@@ -29,6 +29,17 @@ bias. Perfect points still pass through camera geometry and constants calibrated
 Simulated surface depth with 2 cm Gaussian noise changed arm RMS by −0.056 cm
 (95% interval −0.094 to −0.019). Leg readings were unchanged.
 
+Among 108 matched development bodies, moving from 2.6 to 3.2 m changed arm RMS by
+−0.259 cm (−0.463 to −0.061). Darkening the photo by 1.5 EV changed leg RMS by
++0.291 cm (+0.183 to +0.396). The darkest rendered tone lost 18 arm and 17 leg
+readings against zero losses at tone 4. Synthetic lighting and faces could affect
+this gap. No real-world disparity can be estimated here.
+
+On 432 separately reserved bodies, camera-only arm RMS was 3.78 cm (427 returned,
+70.7% coverage) and leg RMS was 2.83 cm (429 returned, 44.5% coverage). Height alone
+missed by 8.56 and 4.05 cm respectively. Simulated depth gave 3.73 and 2.83 cm.
+Group results stay sealed.
+
 ## What was drawn
 
 * Each grid crosses sex of the [ANSUR II template](https://ph.health.mil/topics/workplacehealth/ergo/Pages/Anthropometric-Database.aspx)
@@ -59,6 +70,10 @@ Simulated surface depth with 2 cm Gaussian noise changed arm RMS by −0.056 cm
   a 9% wider and deeper waist. Each changes one factor. The last approximates the
   scale of the waist contrast between ages 20–29 and 60–69 in table 12. It tests
   shape only. Skin colours are the bench palette.
+  An initial waist-only run also moved the hands, since the resting arms pass
+  through the same heights. We rejected it, restricted the change to trunk
+  vertices and checked both stands of a probe for movement outside the trunk.
+  After redrawing those 216 photos the arm RMS change was −0.016 cm (−0.054 to +0.021).
 * The scorer resamples whole scenes 2,000 times to keep shared poses together and
   also gives paired body intervals. It compares RMS on common successes and refusals
   on everyone. Approximate detectable arm RMS differences (2.80 times bootstrap SD,
