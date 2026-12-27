@@ -3,6 +3,7 @@
 Measures how well Body Scan reads a person's build. It takes photos of made-up people whose joints and lengths are known
 exactly, runs Apple's pose reader on them, hands the points to the app's own estimator, and compares the answer with the
 truth. The numbers are in [RESULTS.md](RESULTS.md).
+See [Body types](BODY-TYPES.md) for a balanced stress test and paired candidate scoring.
 
 ```sh
 ./run.sh <work folder>                       # original sets, camera only

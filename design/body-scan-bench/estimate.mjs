@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 const { positionals: [folder, out], values: options } = parseArgs({ allowPositionals: true, options: {
   source: { type: 'string', default: fileURLToPath(new URL('../../apps/form/src/body/scan/bodyScan.ts', import.meta.url)) },
   reading: { type: 'string', multiple: true, default: ['crop'] }, first: { type: 'boolean' }, rescue: { type: 'boolean' },
-  'no-lens': { type: 'boolean' }, depth: { type: 'string' } } });
+  perfect: { type: 'boolean' }, 'no-lens': { type: 'boolean' }, depth: { type: 'string' } } });
 const app = await import(pathToFileURL(resolve(options.source)));
 // Only the follow-up supplies simulated surface depths. Never pass the synthetic body's true joint centres.
 const depth = options.depth && JSON.parse(readFileSync(options.depth, 'utf8'));
@@ -28,7 +28,10 @@ function observation(photo, reading) {
   if (!found) return null;
   const [x, y, width] = found.box, [widthPx, heightPx] = found.size, scale = widthPx / width;
   const intrinsics = { fx: photo.f * scale, fy: photo.f * scale, cx: (row.photo[0] / 2 - x) * scale, cy: (row.photo[1] / 2 - y) * scale };
-  const joints = Object.fromEntries(Object.entries(found.joints ?? {}).map(([name, [px, py, score]]) =>
+  // In the same crop, substitute projected joint centres for Vision's points.
+  const points = options.perfect ? Object.fromEntries(Object.entries(photo.truth).map(([name, [u, v]]) =>
+    [name, [(u * row.photo[0] - x) / width, (v * row.photo[1] - y) / found.box[3], 1]])) : found.joints;
+  const joints = Object.fromEntries(Object.entries(points ?? {}).map(([name, [px, py, score]]) =>
     [name, { x: px, y: py, confidence: score }]));
   return { view: photo.view, stand: photo.stand ?? 1, personCount: found.personCount, poseCount: found.poseCount,
     ...(depth?.[photo.id] ? { jointDepthM: depth[photo.id] } : {}),

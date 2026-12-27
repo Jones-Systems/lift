@@ -239,7 +239,9 @@ for line in try! String(contentsOfFile: args[1], encoding: .utf8).split(separato
     if let box = framing(whole, full), let part = full.cropping(to: box) {
       let crop = scaled(part)
       seen["crop"] = read(crop, box: box)
-      seen["mirror"] = unmirrored(read(mirrored(crop), box: box))
+      if job["skipMirror"] as? Bool != true {
+        seen["mirror"] = unmirrored(read(mirrored(crop), box: box))
+      }
     }
     if let box = framing(whole, full) ?? framing(read(lifted(small), box: everything), full), let part = full.cropping(to: box) {
       seen["lift"] = read(lifted(scaled(part)), box: box)
