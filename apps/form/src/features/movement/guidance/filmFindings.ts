@@ -4,7 +4,7 @@ import type { checkFilming } from '../../../pose/filming';
 import { analyzeLiftSet, type LiftSetInput } from '../../../pose/liftReview';
 import type { Confidence, Estimate, Reason } from '../../../pose/movementAssessment';
 import { MIN_TRACKED_FRAME_SHARE, PRE_SET } from '../../../pose/thresholds';
-import type { ExerciseKind, Joint, PreSetWindow, Rep as ReaderRep } from '../../../pose/types';
+import { JOINTS, FOOT_JOINTS, type ExerciseKind, type Joint, type PreSetWindow, type Rep as ReaderRep } from '../../../pose/types';
 import type { GuidanceFinding } from './guidance';
 import { dense, plain } from './input';
 import { strongestStop, type GuidanceWithheld } from './safety';
@@ -27,10 +27,10 @@ type Capture = Pick<GuidanceFinding, 'reviewToken' | 'clipToken' | 'applicabilit
 type Bound<T> = T & { readonly capture: Capture | null };
 type Angles = ReturnType<typeof analyzeAngleEvidence>;
 type Rep = Angles['reps'][number];
-type ReadingRep = { [K in keyof Rep]: K extends typeof metricFor[ExerciseKind] ? Rep[K] | Delivered : Rep[K] };
 type ClipEvidence = {
   filming: Bound<ReturnType<typeof checkFilming>>;
-  angles: Bound<Omit<Angles, 'reps'> & { reps: readonly ReadingRep[] }>;
+  angles: Bound<Angles>;
+  deliveries?: readonly Delivered[];
 } | { bar: ReturnType<typeof readRepBarEvidence> };
 
 type Result = { status: 'observed'; findings: readonly GuidanceFinding[] }
@@ -44,7 +44,10 @@ const metricFor = {
 // Bind the original objects privately. Copies, including serialized round trips,
 // lose the binding. No sample identity or coordinates go into the finding.
 type Samples = Pick<LiftSetInput, 'frames' | 'bar'>;
-const samplesOf = new WeakMap<object, Samples>();
+type Issued = {
+  samples: Samples; angles: Angles; camera: Capture['camera']; expectedReps: Capture['expectedReps'];
+};
+const issued = new WeakMap<object, Issued>();
 const coverageOf = new WeakMap<object, { samples: Samples; decision: NonNullable<Capture['countAssessment']> }>();
 
 // Compare exact, ordered values across separate reads. The common case shares
@@ -70,36 +73,75 @@ function sameSamples(a: Samples, b: Samples | undefined): boolean {
   });
 }
 
-/** All three decisions must use the final samples. Only a trusted independent
- * assessor may provide coverage. Neither existing reader makes that decision. */
-export function readFilmSamples(input: LiftSetInput, camera: Required<AngleCapture>,
-  assess?: (finalInput: LiftSetInput) => Capture['countAssessment']) {
-  const { data, valid } = snapshot(input);
-  if (!valid) return null;
-  const samples = { frames: data.frames, bar: data.bar };
-  const countAssessment = assess?.(data) ?? null;
-  // Returning a cached decision cannot give it the identity of a later read.
-  if (countAssessment && !coverageOf.has(countAssessment)) {
-    coverageOf.set(countAssessment, { samples, decision: { ...countAssessment } });
-  }
-  const angles = analyzeAngleEvidence(data, camera);
-  const metric = metricFor[data.exercise];
-  const expectedReps = analyzeLiftSet(data).reps.map(({ index, startT, endT }) => {
-    const angle = angles.reps[index]![metric];
-    const { frame, rawReviewDeg } = angle;
-    const reference = { index, startT, endT, metric, rawReviewDeg, frame: frame && { ...frame } };
-    samplesOf.set(reference, samples);
-    samplesOf.set(angle, samples);
-    return reference;
-  });
-  return { angles, expectedReps, countAssessment };
+const joints = new Set<string>([...JOINTS, ...FOOT_JOINTS]);
+const coordinate = (n: number) => Number.isFinite(n) && n >= 0 && n <= 1;
+
+// Inspect the detached data before invoking either reader or the assessor.
+// A missing landmark is legal. A present key must have a complete point.
+function validSamples(input: LiftSetInput): boolean {
+  if (!plain(input) || typeof input.exercise !== 'string' || !Object.hasOwn(metricFor, input.exercise)) return false;
+  const { frames, bar } = input;
+  if (!dense(frames) || !frames.length || !frames.every((frame, i) =>
+    exact(frame, ['t', 'aspectRatio', 'joints']) && time(frame.t) && (!i || frame.t > frames[i - 1]!.t) &&
+    Number.isFinite(frame.aspectRatio) && frame.aspectRatio > 0 && plain(frame.joints) &&
+    Object.entries(frame.joints).every(([name, point]) => joints.has(name) && plain(point) &&
+      coordinate(point.x) && coordinate(point.y) && coordinate(point.confidence) &&
+      Object.keys(point).every(k => ['x', 'y', 'confidence', 'source'].includes(k)) &&
+      (point.source === undefined || ['observed', 'inferred', 'interpolated'].includes(point.source))))) return false;
+  return bar == null || (dense(bar) && bar.length > 0 && bar.every((point, i) =>
+    exact(point, ['t', 'x', 'y', 'confidence']) && time(point.t) && (!i || point.t > bar[i - 1]!.t) &&
+    coordinate(point.x) && coordinate(point.y) && coordinate(point.confidence)));
 }
 
-// Only the withheld branch exists in the reader today. A future delivery must be explicit,
-// bound to the same capture and rep, and independent of the diagnostic raw number.
-type Delivered = Omit<AngleEvidence, 'status' | 'calibrationReason' | 'valueDeg' | 'confidence' | 'intervalDeg'> & {
-  status: 'observed'; calibrationReason: null; valueDeg: number; intervalDeg: Pick<Estimate, 'low' | 'high'>;
-  confidence: Confidence; capture: Capture; rep: number; metric: typeof metricFor[ExerciseKind];
+function validCamera(camera: Capture['camera']): boolean {
+  return exact(camera, ['nearSide', 'rollDeg', 'facing']) &&
+    (camera.nearSide === null || camera.nearSide === 'left' || camera.nearSide === 'right') &&
+    (camera.rollDeg === null || (Number.isFinite(camera.rollDeg) && Math.abs(camera.rollDeg) <= 180)) &&
+    (camera.facing === null || camera.facing === 1 || camera.facing === -1);
+}
+
+/** Only a trusted assessor computing on the supplied snapshot can provide coverage.
+ * A fresh object claiming a cached decision cannot be distinguished from a fresh assessment. */
+export function readFilmSamples(input: LiftSetInput, camera: Required<AngleCapture>,
+  assess?: (finalInput: LiftSetInput) => Capture['countAssessment']) {
+  try {
+    const copy = snapshot({ input, camera });
+    const { input: data, camera: settings } = copy.data;
+    if (!copy.valid || !validSamples(data) || !validCamera(settings)) return null;
+    const samples = { frames: data.frames, bar: data.bar };
+    const countAssessment = assess ? assess(data) : null;
+    if (countAssessment !== null) {
+      const { data: decision, valid } = snapshot(countAssessment);
+      if (!valid || !exact(decision, ['wholeSetSeen', 'count']) ||
+          (decision.wholeSetSeen === 'yes' ? !Number.isSafeInteger(decision.count) || !decision.count || decision.count < 1 :
+            !['no', 'not_sure'].includes(decision.wholeSetSeen) || decision.count !== null)) return null;
+      if (!coverageOf.has(countAssessment)) coverageOf.set(countAssessment, { samples, decision });
+    }
+    const angles = analyzeAngleEvidence(data, settings);
+    const metric = metricFor[data.exercise];
+    const expectedReps = analyzeLiftSet(data).reps.map(({ index, startT, endT }) => {
+      const { frame, rawReviewDeg } = angles.reps[index]![metric];
+      return { index, startT, endT, metric, rawReviewDeg, frame: frame && { ...frame } };
+    });
+    const frozen = snapshot({ angles, expectedReps });
+    if (!frozen.valid) return null;
+    const record = { samples, camera: settings, ...frozen.data };
+    issued.set(angles.reps, record);
+    issued.set(expectedReps, record);
+    for (const rep of angles.reps) issued.set(rep[metric], record);
+    for (const cycle of expectedReps) issued.set(cycle, record);
+    return { angles, expectedReps, countAssessment };
+  } catch {
+    // No partial result on malformed input or a failed assessment.
+    return null;
+  }
+}
+
+// Calibration belongs to a separate delivery. It cannot overwrite the reader.
+type Delivered = {
+  reading: AngleEvidence; status: 'observed'; calibrationReason: null;
+  valueDeg: number; intervalDeg: Pick<Estimate, 'low' | 'high'>;
+  confidence: Confidence; capture: Capture; rep: number; metric: Metric;
 };
 
 const confident = (v: unknown) => v === 'high' || v === 'medium';
@@ -136,33 +178,15 @@ function supportedWindow(window: PreSetWindow | null, side: Angles['side'], metr
     simultaneousS >= spanS * MIN_TRACKED_FRAME_SHARE;
 }
 
-const angleKeys = ['rawReviewDeg', 'frame', 'joints', 'side', 'sideAtFrame', 'confirmedSide', 'measuredView',
-  'rollDeg', 'directEvidence', 'evidenceReason', 'status', 'valueDeg', 'confidence', 'intervalDeg', 'calibrationReason'];
-const metrics = ['kneeInteriorDeg', 'trunkThighBendDeg', 'trunkLeanDeg', 'elbowInteriorDeg', 'thighAboveLevelDeg'] as const;
-
-// A reader record also contains diagnostics for other angles. They must stay withheld.
-function repShape(rep: ReadingRep, metric: Metric, camera: Capture['camera']): boolean {
-  if (!exact(rep, ['index', 'startT', 'endT', ...metrics])) return false;
-  return metrics.every(key => {
-    const a = rep[key];
-    const keys = key === metric ? [...angleKeys, 'capture', 'rep', 'metric'] :
-      key === 'trunkLeanDeg' ? [...angleKeys, 'facing', 'signedLeanDeg'] : angleKeys;
-    if (!exact(a, keys) || !dense(a.joints) || !a.joints.every(j => exact(j, ['joint', 'source']) &&
-        typeof j.joint === 'string' && typeof j.source === 'string')) return false;
-    // All angle extrema share the capture. Their local view and visible joints may differ.
-    if (a.side !== camera.nearSide || a.confirmedSide !== camera.nearSide || a.rollDeg !== camera.rollDeg) return false;
-    if (a.frame !== null && (!exact(a.frame, ['index', 't']) || !Number.isSafeInteger(a.frame.index) ||
-        a.frame.index < 0 || !time(a.frame.t))) return false;
-    if (key === metric) return true;
-    const lean = rep.trunkLeanDeg;
-    return a.status === 'withheld' && a.valueDeg === null && a.confidence === null && a.intervalDeg === null &&
-      typeof a.calibrationReason === 'string' && (a.evidenceReason === null || typeof a.evidenceReason === 'string') &&
-      (a.rawReviewDeg === null || Number.isFinite(a.rawReviewDeg)) &&
-      (a.sideAtFrame === null || typeof a.sideAtFrame === 'string') && typeof a.measuredView === 'string' &&
-      typeof a.directEvidence === 'boolean' && (key !== 'trunkLeanDeg' ||
-        (lean.facing === camera.facing &&
-         (lean.signedLeanDeg === null || Number.isFinite(lean.signedLeanDeg))));
-  });
+// Compare against an acyclic, bounded reader record. Only the private frozen
+// copy is used for evidence. Reject edits, missing fields and unexpected keys.
+function unchanged(current: unknown, original: unknown): boolean {
+  if (Object.is(current, original)) return true;
+  if (Array.isArray(original)) return dense(current) && current.length === original.length &&
+    original.every((value, i) => unchanged(current[i], value));
+  if (!plain(original) || !plain(current)) return false;
+  const keys = Object.keys(original);
+  return exact(current, keys) && keys.every(k => unchanged(Reflect.get(current, k), Reflect.get(original, k)));
 }
 
 /** Translate one complete clip with a filming check requested for its single guidance metric.
@@ -172,52 +196,53 @@ export function filmFindings(clip: ClipEvidence): Result {
   if (stop) return stop;
   if (!clip || typeof clip !== 'object') return hold('invalid_input');
   if ('bar' in clip) return hold('identity_uncertain');
-  const { angles, filming } = clip;
-  if (!exact(clip, ['angles', 'filming']) || !exact(angles, ['exercise', 'side', 'abstained', 'reps', 'capture']) ||
-      typeof angles.exercise !== 'string' || !Object.hasOwn(metricFor, angles.exercise)) return hold('invalid_input');
-  if (angles.abstained !== null) return hold(readerReasons.includes(angles.abstained) ? angles.abstained : 'invalid_input');
-  if (!dense(angles.reps) || !angles.reps.length) return hold('no_reps');
-  const metric = metricFor[angles.exercise];
-  const readings: Delivered[] = [];
-  const reps: readonly ReadingRep[] = angles.reps;
-  const source = angles.capture;
-  const coverage = source?.countAssessment && coverageOf.get(source.countAssessment);
-  if (source) {
-    const { countAssessment, expectedReps, camera } = source;
-    if (!coverage || !countAssessment || !exact(countAssessment, ['wholeSetSeen', 'count']) ||
-        coverage.decision.wholeSetSeen !== countAssessment.wholeSetSeen || coverage.decision.count !== countAssessment.count ||
-        countAssessment.wholeSetSeen !== 'yes' || countAssessment.count !== reps.length ||
-        !dense(expectedReps) || expectedReps.length !== reps.length) return hold('missing_reference');
-    if (!exact(camera, ['nearSide', 'rollDeg', 'facing']) || camera.nearSide !== angles.side ||
-        camera.rollDeg !== 0 || (camera.facing !== null && camera.facing !== 1 && camera.facing !== -1)) {
-      return hold('not_comparable');
-    }
+  const { angles: supplied, filming, deliveries } = clip;
+  const keys = deliveries === undefined ? ['angles', 'filming'] : ['angles', 'filming', 'deliveries'];
+  if (!exact(clip, keys) || !exact(supplied, ['exercise', 'side', 'abstained', 'reps', 'capture']) ||
+      typeof supplied.exercise !== 'string' || !Object.hasOwn(metricFor, supplied.exercise)) return hold('invalid_input');
+  if (supplied.abstained !== null) return hold(readerReasons.includes(supplied.abstained) ? supplied.abstained : 'invalid_input');
+  if (!dense(supplied.reps) || !supplied.reps.length) return hold('no_reps');
+  const metric = metricFor[supplied.exercise];
+  if (deliveries === undefined) {
+    const angle = supplied.reps[0]?.[metric];
+    const refusal = hold('not_calibrated');
+    if (angle?.rawReviewDeg === null) return { ...refusal, evidenceReason: 'joints_not_seen' };
+    if (angle?.confirmedSide === null) return { ...refusal, evidenceReason: 'identity_uncertain' };
+    return refusal;
   }
-  for (const [i, rep] of reps.entries()) {
-    const angle = rep?.[metric];
-    if (!angle || rep.index !== i) return hold('invalid_input');
-    if (angle.status === 'withheld') {
-      // Never echo producer messages or arbitrary diagnostic payloads.
-      const refusal = hold('not_calibrated');
-      if (angle.rawReviewDeg === null) return { ...refusal, evidenceReason: 'joints_not_seen' };
-      if (angle.confirmedSide === null) return { ...refusal, evidenceReason: 'identity_uncertain' };
-      return refusal;
-    }
-    if (!source) return hold('missing_reference');
-    if (!repShape(rep, metric, source.camera)) return hold('invalid_input');
-    if (angle.status !== 'observed' || angle.calibrationReason !== null || angle.evidenceReason !== null ||
-        angle.directEvidence !== true || !confident(angle.confidence)) return hold('insufficient_evidence');
-    if (angle.capture !== source || angle.rep !== i || angle.metric !== metric ||
-        angle.sideAtFrame !== angles.side || angle.measuredView !== 'side') return hold('not_comparable');
-    const { frame, joints, valueDeg, intervalDeg } = angle;
-    const cycle = source.expectedReps[i];
-    if (!cycle || !coverage || !sameSamples(coverage.samples, samplesOf.get(cycle)) ||
-        !sameSamples(coverage.samples, samplesOf.get(angle))) return hold('not_comparable');
-    const previous = reps[i - 1];
-    const priorFrame = readings[i - 1]?.frame;
-    if (!exact(cycle, ['index', 'startT', 'endT', 'metric', 'frame', 'rawReviewDeg']) || cycle.index !== i ||
-        cycle.metric !== metric || cycle.rawReviewDeg !== angle.rawReviewDeg ||
-        !cycle.frame || !exact(cycle.frame, ['index', 't']) || !frame || cycle.frame === frame ||
+  const source = supplied.capture;
+  if (!source || !dense(deliveries) || deliveries.length !== supplied.reps.length) return hold('missing_reference');
+  const { countAssessment, expectedReps, camera } = source;
+  const coverage = countAssessment && coverageOf.get(countAssessment);
+  const measured = issued.get(supplied.reps);
+  const reference = issued.get(expectedReps);
+  if (!coverage || !measured || !reference || !unchanged(countAssessment, coverage.decision) ||
+      coverage.decision.wholeSetSeen !== 'yes' || coverage.decision.count !== deliveries.length ||
+      !unchanged(expectedReps, reference.expectedReps) || reference.expectedReps.length !== deliveries.length ||
+      !unchanged(supplied.reps, measured.angles.reps)) return hold('missing_reference');
+  const { angles } = measured;
+  if (angles.abstained !== null || supplied.exercise !== angles.exercise || supplied.side !== angles.side ||
+      !unchanged(camera, measured.camera) || measured.camera.nearSide !== angles.side || measured.camera.rollDeg !== 0 ||
+      !sameSamples(coverage.samples, measured.samples) ||
+      (measured !== reference && !sameSamples(coverage.samples, reference.samples))) return hold('not_comparable');
+
+  for (const [i, rep] of angles.reps.entries()) {
+    const angle = rep[metric];
+    const delivery = deliveries[i]!;
+    if (!exact(delivery, ['reading', 'capture', 'rep', 'metric', 'status', 'calibrationReason', 'confidence',
+        'valueDeg', 'intervalDeg']) || delivery.reading !== supplied.reps[i]![metric] ||
+        issued.get(delivery.reading) !== measured || issued.get(expectedReps[i]!) !== reference ||
+        delivery.capture !== source || delivery.rep !== i || delivery.metric !== metric) return hold('not_comparable');
+    if (delivery.status !== 'observed' || delivery.calibrationReason !== null || !confident(delivery.confidence) ||
+        angle.directEvidence !== true || angle.evidenceReason !== null || angle.sideAtFrame !== angles.side ||
+        angle.measuredView !== 'side') return hold('insufficient_evidence');
+    const { frame, joints } = angle;
+    const { valueDeg, intervalDeg } = delivery;
+    const cycle = reference.expectedReps[i]!;
+    const previous = angles.reps[i - 1];
+    const priorFrame = previous?.[metric].frame;
+    if (cycle.index !== i || rep.index !== i || cycle.metric !== metric || cycle.rawReviewDeg !== angle.rawReviewDeg ||
+        !cycle.frame || !frame || expectedReps[i]!.frame === delivery.reading.frame ||
         frame.index !== cycle.frame.index || frame.t !== cycle.frame.t ||
         cycle.startT !== rep.startT || cycle.endT !== rep.endT || !time(rep.startT) || !time(rep.endT) ||
         rep.endT <= rep.startT || (previous && rep.startT < previous.endT) ||
@@ -232,7 +257,6 @@ export function filmFindings(clip: ClipEvidence): Result {
         !Number.isFinite(intervalDeg.low) || !Number.isFinite(intervalDeg.high) ||
         intervalDeg.low < 0 || intervalDeg.low > valueDeg || intervalDeg.high < valueDeg || intervalDeg.high > 180 ||
         Math.max(valueDeg - intervalDeg.low, intervalDeg.high - valueDeg) > 5) return hold('insufficient_evidence');
-    readings.push(angle);
   }
 
   if (!source || !exact(source, ['reviewToken', 'clipToken', 'readerVersion', 'basis', 'observedAtMs',
@@ -262,7 +286,7 @@ export function filmFindings(clip: ClipEvidence): Result {
   if (!exact(target, ['status', 'target', 'confidence']) || !confident(target.confidence)) return hold('invalid_input');
 
   const { view, side, exercise, variantId, setupId, purposeId, reviewGeneration } = a;
-  return { status: 'observed', findings: readings.map(({ rep, valueDeg, intervalDeg, confidence }): GuidanceFinding => ({
+  return { status: 'observed', findings: deliveries.map(({ rep, valueDeg, intervalDeg, confidence }): GuidanceFinding => ({
     kind: 'film_finding', version: 1, reviewToken, clipToken, readerVersion, observedAtMs, expiresAtMs,
     applicability: { exercise, variantId, setupId, purposeId, reviewGeneration, view, side },
     filming: { reviewToken, clipToken, view, side, status: 'ready', confidence: filming.confidence,

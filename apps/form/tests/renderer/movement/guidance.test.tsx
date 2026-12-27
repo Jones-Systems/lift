@@ -1303,23 +1303,21 @@ function generatedReadings(exercise: ExerciseKind, movement: Movement, metric: F
 }
 
 // Only the test supplies a hypothetical calibrated delivery.
+function calibrated(raw: ReturnType<typeof generatedReadings>['raw'], metric: FilmMetric, valueDeg: number) {
+  const { capture, reps } = raw.angles;
+  const deliveries = reps.map((rep, index) => ({
+    reading: rep[metric], status: 'observed', valueDeg, intervalDeg: { low: valueDeg - 2, high: valueDeg + 2 },
+    confidence: 'medium', calibrationReason: null, metric, capture, rep: index,
+  } as const));
+  return { ...raw, deliveries };
+}
+
 function generatedHinge(at: Stage = 'original', reps = 1, clipToken = Symbol(), keep = (_t: number) => true) {
   const isTrial = at === 'trial';
   const metric = 'trunkThighBendDeg';
   const movement = isTrial ? hingeMovement({ bottom: { s: 10, phi: 15, tau: 55 } }) : MOVEMENTS.hinge;
   const { input, raw } = generatedReadings('rdl', movement, metric, at, reps, clipToken, keep);
-  const { angles: reviewAngles, filming } = raw;
-  const { capture } = reviewAngles;
-  const angles = { ...reviewAngles, capture, reps: reviewAngles.reps.map(rep => {
-    const valueDeg = isTrial ? 70 : 95;
-    const delivery = { ...rep[metric], status: 'observed' as const, valueDeg,
-      intervalDeg: { low: valueDeg - 2, high: valueDeg + 2 }, confidence: 'medium' as const,
-      calibrationReason: null, metric, capture, rep: rep.index,
-    } as const;
-    // Preserve the issued reading's identity when simulating a future calibrated result.
-    return { ...rep, [metric]: Object.assign(rep[metric] as object, delivery) };
-  }) };
-  return { input, complete: { angles, filming } };
+  return { input, complete: calibrated(raw, metric, isTrial ? 70 : 95) };
 }
 
 test('the real readers withhold even directly supported angles and continuous plate tracks', () => {
@@ -1420,11 +1418,12 @@ test.each(stages)('each required piece of the generated %s fails closed on its o
   const { capture } = angles;
   const rep = angles.reps[0]!;
   const angle = rep.trunkThighBendDeg;
+  const delivery = complete.deliveries[0]!;
   const { evidence, measurements } = filming;
   const window = evidence.window!;
   const target = measurements[0]!;
   const requirements: [object, string[]][] = [
-    [complete, ['filming', 'angles']],
+    [complete, ['filming', 'angles', 'deliveries']],
     [capture, ['reviewToken', 'clipToken', 'applicability', 'readerVersion', 'basis', 'observedAtMs', 'expiresAtMs', 'expectedReps']],
     [capture, ['camera', 'countAssessment']], [capture.camera, ['nearSide', 'rollDeg', 'facing']],
     [capture.countAssessment, ['wholeSetSeen', 'count']],
@@ -1433,10 +1432,11 @@ test.each(stages)('each required piece of the generated %s fails closed on its o
     [capture.applicability, ['exercise', 'variantId', 'setupId', 'purposeId', 'side', 'view', 'reviewGeneration']],
     [angles, ['exercise', 'side', 'abstained', 'capture', 'reps']],
     [rep, ['index', 'startT', 'endT', 'trunkThighBendDeg']],
-    [angle, ['capture', 'rep', 'metric', 'status', 'confidence', 'rawReviewDeg', 'valueDeg', 'intervalDeg',
+    [delivery, ['capture', 'rep', 'metric', 'status', 'confidence', 'valueDeg', 'intervalDeg', 'reading', 'calibrationReason']],
+    [angle, ['rawReviewDeg',
       'directEvidence', 'calibrationReason', 'evidenceReason', 'frame', 'joints', 'side', 'confirmedSide',
       'sideAtFrame', 'measuredView', 'rollDeg']],
-    [angle.intervalDeg, ['low', 'high']], [angle.frame!, ['index', 't']],
+    [delivery.intervalDeg, ['low', 'high']], [angle.frame!, ['index', 't']],
     [filming, ['capture', 'status', 'confidence', 'measurements', 'evidence']],
     [evidence, ['singleSubject', 'subjectCoveredS', 'protocolView', 'window', 'targets']],
     [window, ['sampledS', 'sustainedChain', 'measuredView', 'side', 'spanS', 'joints', 'alignedS', 'chainS', 'simultaneousS']],
@@ -1454,22 +1454,22 @@ test.each(stages)('each required piece of the generated %s fails closed on its o
     }
   }
   expect(filmFindings(complete).status).toBe('observed');
-  expect(requirements.reduce((count, [, keys]) => count + keys.length, 0)).toBe(94);
+  expect(requirements.reduce((count, [, keys]) => count + keys.length, 0)).toBe(97);
   for (const [object, keys] of requirements) for (const key of keys) reject(object, key);
   for (const [obj, key, value] of [
     [capture, 'clipToken', reviewToken], [capture, 'basis', 'unknown'], [capture, 'expiresAtMs', 100],
     [capture.applicability, 'exercise', 'squat'], [capture.applicability, 'side', 'both'],
     [capture.applicability, 'view', 'front'], [angles, 'abstained', 'setup'], [angles, 'reps', Array(1)],
-    [angle, 'valueDeg', null], [angle, 'valueDeg', NaN], [angle, 'intervalDeg', { low: 89, high: 99 }],
-    [angle, 'status', 'withheld'], [angle, 'status', 'unknown'], [angle, 'evidenceReason', 'missing'],
-    [angle, 'calibrationReason', 'missing'], [angle, 'directEvidence', false], [angle, 'rollDeg', 1],
+    [delivery, 'valueDeg', null], [delivery, 'valueDeg', NaN], [delivery, 'intervalDeg', { low: 89, high: 99 }],
+    [delivery, 'status', 'withheld'], [delivery, 'status', 'unknown'], [angle, 'evidenceReason', 'missing'],
+    [delivery, 'calibrationReason', 'missing'], [angle, 'directEvidence', false], [angle, 'rollDeg', 1],
     [angle, 'confirmedSide', 'left'], [angle, 'sideAtFrame', 'left'], [angle, 'measuredView', 'unknown'],
     [angle, 'joints', []], [angle.joints[0]!, 'source', 'interpolated'], [angle.frame!, 't', rep.endT + 1],
     [filming, 'measurements', [target, target]], [filming, 'status', 'not_sure'], [target, 'status', 'unavailable'],
     [window, 'side', 'both'], [window, 'measuredView', 'front'], [evidence, 'singleSubject', null],
     [evidence.targets.trunkThighBendDeg!, 'directChain', false],
   ] as const) reject(obj, key, value);
-  for (const obj of [angle, target, filming]) reject(obj, 'confidence', 'low');
+  for (const obj of [delivery, target, filming]) reject(obj, 'confidence', 'low');
   expect(filmFindings(complete).status).toBe('observed');
 });
 
@@ -1547,7 +1547,7 @@ test.each(stages)('does not discard unexpected fields on %s evidence', at => {
   const rep = angles.reps[0]!;
   const angle = rep.trunkThighBendDeg;
   for (const entry of [complete, angles, angles.capture, angles.capture.applicability, angles.capture.expectedReps[0]!,
-    angles.reps, rep, angle, angle.frame!, angle.joints[0]!, angle.intervalDeg, rep.kneeInteriorDeg,
+    angles.reps, rep, angle, angle.frame!, angle.joints[0]!, complete.deliveries[0]!.intervalDeg, rep.kneeInteriorDeg,
     filming, filming.evidence, filming.evidence.window!, filming.measurements[0]!, filming.evidence.targets.trunkThighBendDeg!]) {
     Object.assign(entry, { unexpected: true });
     expect(filmFindings(complete).status).toBe('withheld');
@@ -1663,21 +1663,20 @@ test.each(stages)('checks single and paired clip-wide camera swaps on the %s for
     return () => Reflect.set(obj, key, prior);
   }
   expect(fields).toHaveLength(14);
-  let conflicts = 0;
+  let pairs = 0;
   for (const [i, field] of fields.entries()) {
     const restore = swap(field);
     expect(filmFindings(complete).status).toBe('withheld');
     for (const next of fields.slice(i + 1)) {
       const undo = swap(next);
-      // Facing occurs only on lean and the capture. Replacing both keeps a single rep consistent.
-      const consistent = field[1] === 'facing' && next[1] === 'facing';
-      expect(filmFindings(complete).status).toBe(consistent ? 'observed' : 'withheld');
-      if (!consistent) conflicts++;
+      // Even consistent replacement of both facing fields changes issued evidence.
+      expect(filmFindings(complete).status).toBe('withheld');
+      pairs++;
       undo();
     }
     restore();
   }
-  expect(conflicts).toBe(90);
+  expect(pairs).toBe(91);
   const two = generatedHinge(at, 2).complete;
   Object.assign(two.angles.capture.camera, { facing: otherCamera.facing });
   Object.assign(two.angles.reps[0]!.trunkLeanDeg, { facing: other.trunkLeanDeg.facing });
@@ -1699,10 +1698,7 @@ test.each([
 ] satisfies [ExerciseKind, Movement, FilmMetric][])('accepts the filming and angle reader joint chains for %s', (exercise, movement, metric) => {
   const { raw } = generatedReadings(exercise, movement, metric, 'original', 1, Symbol(), () => true);
   expect(filmFindings(raw).status).toBe('withheld');
-  const { capture, reps } = raw.angles;
-  Object.assign(reps[0]![metric], { status: 'observed', metric, capture, rep: 0, confidence: 'medium',
-    valueDeg: 95, intervalDeg: { low: 93, high: 97 }, calibrationReason: null });
-  expect(filmFindings(raw).status).toBe('observed');
+  expect(filmFindings(calibrated(raw, metric, 95)).status).toBe('observed');
 });
 
 test('a lost turnaround cannot make unchanged motion look like an improvement', () => {
@@ -1721,9 +1717,7 @@ test('a lost turnaround cannot make unchanged motion look like an improvement', 
     expect(angle.directEvidence).toBe(true);
     const valueDeg = Math.round(angle.rawReviewDeg!);
     expect(valueDeg).toBe(gap ? 80 : at === 'original' ? 95 : 96);
-    Object.assign(angle, { status: 'observed', metric: 'trunkThighBendDeg', capture, rep: 0, confidence: 'medium',
-      valueDeg, intervalDeg: { low: valueDeg - 2, high: valueDeg + 2 }, calibrationReason: null });
-    return raw;
+    return calibrated(raw, 'trunkThighBendDeg', valueDeg);
   }
   const first = filmFindings(read('original'));
   const repeated = filmFindings(read('retest'));
@@ -1746,6 +1740,15 @@ test('a lost turnaround cannot make unchanged motion look like an improvement', 
     if (stopped.status !== 'withheld') throw Error('A partial trial supplied a finding');
     expect(numeric.suggest(limit, stopped, context).status).toBe('withheld');
   }
+  // Overwrite both intact objects and the surrounding cycle in place, keeping the old identities.
+  const target = intact.angles.reps[0]!;
+  const partial = damaged.angles.reps[0]!;
+  Object.assign(intact.angles.capture.expectedReps[0]!, damaged.angles.capture.expectedReps[0]!);
+  Object.assign(target.trunkThighBendDeg, partial.trunkThighBendDeg);
+  Object.assign(target, { startT: partial.startT, endT: partial.endT });
+  const edited = filmFindings(calibrated(intact, 'trunkThighBendDeg', 80));
+  if (edited.status !== 'withheld') throw Error('An in-place refresh hid a gap');
+  expect(numeric.suggest(limit, edited, context).status).toBe('withheld');
 });
 
 test.each(stages)('rejects intact coverage after dropping blocks from the %s before both readers', at => {
@@ -1848,15 +1851,148 @@ test('each reader must independently agree with the final samples even when the 
   const otherAngle = other.angles.reps[0]!.trunkThighBendDeg;
   expect(otherAngle.rawReviewDeg).toBe(delivery.rawReviewDeg);
   expect(otherAngle.directEvidence).toBe(true);
-  Object.assign(otherAngle, { status: 'observed', valueDeg: delivery.valueDeg, intervalDeg: delivery.intervalDeg,
-    confidence: delivery.confidence, calibrationReason: null, metric: delivery.metric, capture, rep: delivery.rep });
   expect(filmFindings(complete).status).toBe('observed');
   capture.expectedReps[0] = other.expectedReps[0]!;
   expect(filmFindings(complete).status).toBe('withheld');
   Object.assign(rep, { trunkThighBendDeg: otherAngle });
+  Object.assign(complete.deliveries[0]!, { reading: otherAngle });
   expect(filmFindings(complete).status).toBe('withheld');
   capture.expectedReps[0] = reference;
   expect(filmFindings(complete).status).toBe('withheld');
+  Object.assign(complete.deliveries[0]!, { reading: delivery });
   Object.assign(rep, { trunkThighBendDeg: delivery });
+  expect(filmFindings(complete).status).toBe('observed');
+});
+
+test('rejects damaged body, bar, camera and assessment shapes before binding results', () => {
+  const { input, complete } = generatedHinge();
+  const { camera } = complete.angles.capture;
+  const bad = [null, undefined, [], 'wrong', 42, true, {}];
+  let calls = 0;
+  const assess = () => { calls++; return { wholeSetSeen: 'yes' as const, count: 1 }; };
+  function invalid(data: unknown, settings: unknown) {
+    expect(readFilmSamples(data as typeof input, settings as typeof camera, assess)).toBeNull();
+  }
+  const frames = input.frames.slice(0, 3);
+  const bar = input.bar!.slice(0, 3);
+  const short = { ...input, frames, bar };
+  invalid({ ...input, frames: input.bar, bar: input.frames }, camera);
+  for (const value of bad) {
+    invalid(value, camera);
+    invalid(short, value);
+    invalid({ ...short, frames: value }, camera);
+    if (value != null) invalid({ ...short, bar: value }, camera);
+    for (const i of [0, 1, 2]) {
+      const changed = (row: unknown) => frames.map((f, j) => i === j ? row : f);
+      invalid({ ...short, frames: changed(value) }, camera);
+      invalid({ ...short, bar: bar.map((p, j) => i === j ? value : p) }, camera);
+      invalid({ ...short, frames: changed({ ...frames[i], joints: { ...frames[i]!.joints, rightAnkle: value } }) }, camera);
+    }
+  }
+  for (const i of [0, 1, 2]) {
+    invalid({ ...short, frames: frames.map((f, j) => i === j ? bar[j] : f),
+      bar: bar.map((b, j) => i === j ? frames[j] : b) }, camera);
+    for (const patch of [{ joints: null }, { joints: [] }, { t: NaN }, { aspectRatio: 0 },
+      { joints: { rightAnkle: { x: null, y: 0, confidence: 1 } } }]) {
+      invalid({ ...short, frames: frames.map((f, j) => i === j ? { ...f, ...patch } : f) }, camera);
+    }
+    for (const patch of [{ x: null }, { y: undefined }, { confidence: NaN }, { t: Infinity }]) {
+      invalid({ ...short, bar: bar.map((p, j) => i === j ? { ...p, ...patch } : p) }, camera);
+    }
+  }
+  expect(calls).toBe(0);
+  for (const answer of [...bad, { wholeSetSeen: 'yes', count: -1 }, { wholeSetSeen: 'no', count: 1 }]) {
+    expect(readFilmSamples(input, camera, () => answer as never)?.countAssessment ?? null).toBeNull();
+  }
+  expect(readFilmSamples(input, camera, () => { throw Error('Failed assessment'); })).toBeNull();
+});
+
+test('damaged clip arguments and array entries withhold without losing an emergency', () => {
+  const { input, complete } = generatedHinge('trial', 3);
+  const emergency = guidanceStop('eligible_for_review', { ...safetyInput, checkIn: checkIn('chest_pain_or_pressure') });
+  expect(emergency?.stop).toMatchObject({ route: 'emergency' });
+  const { angles, deliveries, filming } = complete;
+  const { capture } = angles;
+  expect(filmFindings(complete).status).toBe('observed');
+  function check(candidate: unknown) {
+    expect(filmFindings(candidate as never).status).toBe('withheld');
+    expect(filmFindings(Object.assign({}, candidate, { stop: emergency!.stop }) as never)).toEqual(emergency);
+  }
+  function corrupt(obj: object, key: PropertyKey, value: unknown) {
+    const previous = Reflect.get(obj, key);
+    Reflect.set(obj, key, value);
+    try { check(complete); } finally { Reflect.set(obj, key, previous); }
+  }
+  for (const value of [null, undefined, [], 42, true, 'wrong', {}, input.frames, input.bar]) {
+    check(value);
+    check({ bar: value });
+    for (const key of ['angles', 'filming', 'deliveries']) corrupt(complete, key, value);
+    for (const key of ['countAssessment', 'expectedReps', 'camera', 'applicability']) corrupt(capture, key, value);
+    for (const key of ['reps', 'capture']) corrupt(angles, key, value);
+    for (const key of ['measurements', 'evidence', 'capture']) corrupt(filming, key, value);
+    for (const array of [angles.reps, deliveries, capture.expectedReps, angles.reps[0]!.trunkThighBendDeg.joints,
+      filming.evidence.window!.joints]) {
+      for (const i of [0, Math.floor(array.length / 2), array.length - 1]) corrupt(array, i, value);
+    }
+  }
+  expect(filmFindings(complete).status).toBe('observed');
+});
+
+
+test('a direct ankle reading cannot replace an inferred ankle in place', () => {
+  const token = Symbol();
+  const { numeric, originalLimit, after } = generatedComparison(Symbol(), token, Symbol());
+  const { input, complete } = generatedHinge('trial', 1, token);
+  const direct = complete.angles.reps[0]!.trunkThighBendDeg;
+  const { camera } = complete.angles.capture;
+  const ankle = input.frames[direct.frame!.index]!.joints.rightAnkle!;
+  Object.assign(ankle, { source: 'inferred' });
+  const read = readFilmSamples(input, camera, () => ({ wholeSetSeen: 'yes', count: 1 }))!;
+  const capture = { ...complete.angles.capture, expectedReps: read.expectedReps, countAssessment: read.countAssessment! };
+  const clip = calibrated({ filming: { ...complete.filming, capture }, angles: { ...read.angles, capture } },
+    'trunkThighBendDeg', 70);
+  const selected = read.angles.reps[0]!.trunkThighBendDeg;
+  expect(selected.directEvidence).toBe(false);
+  expect(direct.directEvidence).toBe(true);
+  expect(selected.frame).toEqual(direct.frame);
+  expect(selected.rawReviewDeg).toBe(direct.rawReviewDeg);
+  expect(filmFindings(clip).status).toBe('withheld');
+  Object.assign(selected, direct);
+  const blocked = filmFindings(clip);
+  if (blocked.status !== 'withheld') throw Error('An inferred ankle was upgraded');
+  expect(numeric.suggest(originalLimit, blocked, after).status).toBe('withheld');
+});
+
+test('no in-place edit of any reader field or assessment can reach a suggestion', () => {
+  const token = Symbol();
+  const { numeric, originalLimit, after } = generatedComparison(Symbol(), token, Symbol());
+  const { complete } = generatedHinge('trial', 1, token);
+  const { angles } = complete;
+  const { capture } = angles;
+  const control = filmFindings(complete);
+  if (control.status !== 'observed') throw Error(control.reason);
+  expect(numeric.suggest(originalLimit, control.findings[0]!, after).status).toBe('suggestion');
+  let checked = 0;
+  function visit(record: object) {
+    for (const [key, value] of Object.entries(record)) {
+      if (key === 'capture') continue;
+      if (value && typeof value === 'object') visit(value);
+      const replacement = typeof value === 'boolean' ? !value : typeof value === 'number' ? value + 0.01 :
+        value === null ? 'changed' : null;
+      Reflect.set(record, key, replacement);
+      try {
+        const result = filmFindings(complete);
+        if (result.status !== 'withheld') throw Error('Changed reader field accepted: ' + key);
+        expect(numeric.suggest(originalLimit, result, after).status).toBe('withheld');
+        checked++;
+      } finally {
+        Reflect.set(record, key, value);
+      }
+    }
+  }
+  visit(angles);
+  visit(capture.expectedReps);
+  visit(capture.countAssessment);
+  expect(checked).toBeGreaterThan(100);
   expect(filmFindings(complete).status).toBe('observed');
 });
