@@ -8,7 +8,8 @@ import { angles, read, range, tolerance } from './read.mjs';
 import { summarize } from './score.mjs';
 
 const faults = JSON.parse(readFileSync(new URL('../form-figure-engine/film/faults.json', import.meta.url)));
-const models = { tracker: faults };
+const models = { tracker: faults, noSwaps: structuredClone(faults) };
+for (const p of Object.values(models.noSwaps)) if (p.offset) p.swap = 0;
 for (const name of ['perfect', 'precise', 'bias', 'jitter', 'both']) {
   const model = models[name] = structuredClone(faults);
   for (const p of Object.values(model)) {
@@ -34,18 +35,21 @@ function path(body, exercise, depth) {
     const leg = body.leg.L;
     points.leftToe = toeL.p;
     points.leftHeel = E.add(toeL.p, E.rotate(footL.r, E.sub(leg.heel, leg.toe)));
-    const sagittal = Object.fromEntries(names.map(k => {
-      const [, y, z] = points['left' + k];
-      return [k, [z, y]];
-    }));
     const spatial = E.readStill(body, pose);
     const a = E.sub(points.leftShoulder, points.leftHip);
     const b = E.sub(points.leftHip, points.leftKnee);
-    return { points, side: angles(sagittal), spatial: {
-      knee: 180 - spatial.knee, bend: E.angle(a, b), lean: spatial.lean,
+    return { points, side: sideAngles(points), spatial: {
+      knee: 180 - spatial.knee, bend: E.angle(a, b), lean: E.angle(a, [0, 1, 0]),
       thigh: spatial.thigh, shin: spatial.ankle, pelvis: spatial.hip,
     } };
   });
+}
+
+function sideAngles(points) {
+  return angles(Object.fromEntries(names.map(k => {
+    const [, y, z] = points['left' + k];
+    return [k, [z, y]];
+  })));
 }
 
 function reference(poses, plane) {
@@ -54,7 +58,7 @@ function reference(poses, plane) {
   return {
     knee: Math.min(...all.map(p => p.knee)), bend: Math.max(...all.map(p => p.bend)),
     lean, thigh, dropCm: 100 * (poses[0].side.height - poses.at(-1).side.height),
-    shin: Math.max(...poses.map(p => p.spatial.shin)),
+    shin: Math.max(...all.map(p => p.shin)),
   };
 }
 
@@ -100,6 +104,10 @@ function check(frames, camera, turn) {
     assert.equal(result.knee, baseline.knee);
   }
   assert.deepEqual(read(frames, { ...camera, roll: undefined }, { turn }), {});
+  const filled = structuredClone(frames);
+  filled[turn].joints.leftHeel.direct = false;
+  assert.ok(Number.isNaN(read(filled, camera, { turn }).shin));
+  assert.equal(range(10, 'knee', null), null);
   assert.equal(range(10, 'knee', 2.51), null);
   assert.deepEqual(range(10, 'knee', 2.5), [7.5, 12.5]);
 }
@@ -108,19 +116,28 @@ const cells = new Map();
 function trial(body, id, stance, exercise, take) {
   const seed = 879954 + 2 * id + take;
   const poses = path(body, exercise, take ? 1 : 0.76);
-  const truth = reference(poses, 'side');
-  function record(name, reading) {
+  const side = reference(poses, 'side');
+  const spatial = reference(poses, 'spatial');
+  // Only the shin uses the foot's forward axis as ground truth.
+  const truth = { ...side, shin: spatial.shin };
+  function record(name, reading, target = truth) {
     const key = stance + '/' + name;
     if (!cells.has(key)) cells.set(key, []);
-    cells.get(key).push({ id, truth, reading });
+    cells.get(key).push({ id, truth: target, reading });
   }
-  const spatial = reference(poses, 'spatial');
-  record('spatial', spatial);
+  record('spatial', spatial, side);
   record('pelvis', { bend: Math.max(...poses.map(p => p.spatial.pelvis)) });
   const scene = fps => sample(poses, fps, take ? 0.41 : -0.24);
   const normal = scene(30);
   const base = { level: 0.95, side: 1, pitch: 0, roll: 0, aspectRatio: 1, yaw: 0, fps: 30, distance: 3, focal: 1.1 };
   const known = { turn: normal.turn };
+  const sampled = normal.frames.map(f => sideAngles(f.points));
+  const atTurn = sampled[normal.turn];
+  record('sampleOnly', {
+    knee: Math.min(...sampled.map(p => p.knee)), bend: Math.max(...sampled.map(p => p.bend)),
+    lean: atTurn.lean, thigh: atTurn.thigh, dropCm: 100 * (sampled[0].height - atTurn.height),
+    shin: Math.max(...sampled.map(p => p.shin)),
+  });
   function shoot(changes = {}, model = 'perfect', world = normal) {
     const camera = { ...base, ...changes };
     const frames = observe(world, camera, model, seed);
@@ -131,14 +148,19 @@ function trial(body, id, stance, exercise, take) {
   for (const level of [0.45, 1.45]) record('height' + level, shoot({ level, focal: 0.85 }));
   for (const focal of [0.65, 1.3]) record('lens' + focal, shoot({ focal }));
   for (const distance of [2, 4.5]) record('distance' + distance, shoot({ distance, focal: distance / 2.7 }));
-  record('yaw', shoot({ yaw: take ? -15 : 15 }));
-  for (const model of ['bias', 'jitter', 'both', 'tracker']) record(model, shoot({}, model));
+  record('yaw', shoot({ yaw: (id + take) % 2 ? -15 : 15 }));
+  for (const model of ['bias', 'jitter', 'both', 'noSwaps', 'tracker']) record(model, shoot({}, model));
+  const direct = observe(normal, base, 'noSwaps', seed);
+  for (const frame of direct) for (const p of Object.values(frame.joints)) p.confidence = 1;
+  record('drops', read(direct, base, known));
   const hidden = observe(normal, base, 'perfect', seed);
   if (id === 0 && !take) check(hidden, base, known.turn);
   for (const row of hidden) {
     if (Math.abs(row.t - known.turn / base.fps) < 0.2) delete row.joints.leftKnee;
   }
-  record('hiddenKnee', read(hidden, base, known));
+  const occluded = read(hidden, base, known);
+  assert.ok(!Number.isFinite(occluded.knee));
+  record('hiddenKnee', occluded);
   for (const model of ['precise', 'tracker']) {
     for (const distance of [2, 3, 4.5]) {
       for (const angle of [0, 5, 10, 15, 20, 25]) {
@@ -168,4 +190,16 @@ for (let id = 0; id < 128; id++) {
     for (const take of [0, 1]) trial(body, id, stance, fit.exercise, take);
   }
 }
-console.log(JSON.stringify(Object.fromEntries([...cells].map(([k, rows]) => [k, summarize(rows)]))));
+const results = {};
+for (const [key, rows] of cells) {
+  assert.equal(rows.length, 256);
+  results[key] = summarize(rows);
+  // These comparisons are between two definitions, not readings from film.
+  if (key.endsWith('/spatial') || key.endsWith('/pelvis')) {
+    for (const result of Object.values(results[key])) {
+      result.pass = false;
+      result.reportable = 0;
+    }
+  }
+}
+console.log(JSON.stringify(results));

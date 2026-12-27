@@ -14,6 +14,18 @@ function rates(rows, limit) {
 }
 
 const mean = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
+// One-sided exact test of the 5% overstatement cap, first take per body.
+function overstatement(groups) {
+  const first = [...groups.values()].map(group => group[0]).filter(r => Number.isFinite(r.error));
+  const n = first.length, wrong = first.filter(r => r.error > 3).length;
+  let term = 0.95 ** n, probability = term;
+  for (let k = 1; k <= wrong; k++) {
+    term *= (n + 1 - k) / k * 0.05 / 0.95;
+    probability += term;
+  }
+  return { n, wrong, clears: n >= 60 && probability <= 0.05 };
+}
+
 function counts(rows, limit) {
   const groups = new Map();
   for (const row of rows) {
@@ -31,7 +43,7 @@ function counts(rows, limit) {
     abstainMet: all.filter(r => r.abstain <= 0.2).length,
     joint: all.filter(r => r.yield >= 0.8 && r.accuracy >= 0.9 && r.abstain <= 0.2).length,
   };
-  return { ...rates(rows, limit), people };
+  return { ...rates(rows, limit), people, first: overstatement(groups) };
 }
 
 function evaluate(rows, key) {
@@ -57,8 +69,11 @@ function evaluate(rows, key) {
   const met = r => r.yield >= 0.8 && r.accuracy >= 0.9 && r.abstain <= 0.2;
   const pass = met(band) && met(band.people) && band.people.joint >= 0.8 * band.people.n
     && covered >= 0.9 * band.answers && (key !== 'shin' ||
-      (band.median <= 3 && band.people.median <= 3 && band.over3 <= 0.05 * band.answers));
-  return { raw, band, covered, radius: valid.length ? [Math.min(...valid), Math.max(...valid)] : null, pass };
+      (band.median <= 3 && band.people.median <= 3 && band.over3 <= 0.05 * band.answers && band.first.clears));
+  // Do not release the subset that happened to fit the width budget if its
+  // held-out coverage failed. Keep failed diagnostics visible for the audit.
+  const radius = valid.length ? [Math.min(...valid), Math.max(...valid)] : null;
+  return { raw, band, covered, radius, pass, reportable: pass ? band.answers : 0 };
 }
 
 export function summarize(rows) {

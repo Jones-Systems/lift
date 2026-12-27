@@ -95,6 +95,6 @@ export function read(frames, camera, { turn, rectify = false, offsets } = {}) {
 // Calibration residuals must be from OTHER bodies under this exact protocol.
 // Use total width (stricter than a half-width cap). No fallback to a point.
 export function range(value, key, radius) {
-  if (!Number.isFinite(value) || !(radius >= 0 && 2 * radius <= tolerance[key])) return null;
+  if (!Number.isFinite(value) || !Number.isFinite(radius) || radius < 0 || !(2 * radius <= tolerance[key])) return null;
   return [value - radius, value + radius];
 }
