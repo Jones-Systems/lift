@@ -218,6 +218,12 @@ test('whole-set decisions are independent of provisional counts and reject contr
     clipId: CLIP, summary: { ...summary(uncalibrated), countAssessment }, calibration: uncalibrated, barPath: [],
   }, CLIP).summary;
   assert.deepEqual(read(decision).countAssessment, decision);
+  const turn = { lower: 0.8, estimate: 1, upper: 1.2 };
+  const timed = { ...decision, timing: [{ turn, lifting: turn, lowering: turn, pause: turn }, null] };
+  assert.deepEqual(read(timed).countAssessment, timed);
+  for (const timing of [[{ turn }], [{ turn, pause: turn }, null], [{ turn: { ...turn, upper: 1.3 } }, null]]) {
+    assert.throws(() => read({ ...decision, timing }), { code: 'protocol_violation' });
+  }
   const withheld = { count: null, source: null, confidence: 'low', reason: 'disagreement', wholeSetSeen: 'not_sure', turnaroundsSec: [] };
   assert.deepEqual(read(withheld).countAssessment, withheld);
   for (const invalid of [{ ...decision, count: 1 }, { ...decision, confidence: 'low' }, { ...decision, confidence: 'high' },

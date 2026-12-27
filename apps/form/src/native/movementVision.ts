@@ -4,7 +4,7 @@ import { AppState, Platform } from 'react-native';
 import type { ViewProps } from 'react-native';
 import type { LiftSetInput } from '../pose/liftReview';
 import type { BarSample, PreviewPort, PreviewPoseEvent } from '../pose/movementAssessment';
-import { PLATE_DIAMETER_MM_RANGE } from '../pose/thresholds';
+import { PLATE_DIAMETER_MM_RANGE, REP_TURN_TOLERANCE_S } from '../pose/thresholds';
 import { FOOT_JOINTS, JOINTS } from '../pose/types';
 import type { BarTrackPoint, BodyProportionsInput, CameraView, Joint, PlateCalibration, PoseFrame, RepCountAssessment } from '../pose/types';
 import { FormNativeError } from './runtime';
@@ -364,16 +364,33 @@ function isBarPoint(value: unknown): value is MovementBarPoint {
   return isFiniteNumber(value.x) && isFiniteNumber(value.y) && value.x >= 0 && value.x <= 1 && value.y >= 0 && value.y <= 1;
 }
 
+function isTimeRange(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const { lower, estimate, upper } = value;
+  return isFiniteNumber(lower) && isFiniteNumber(estimate) && isFiniteNumber(upper)
+    && lower >= 0 && lower <= estimate && estimate <= upper
+    && Math.max(upper - estimate, estimate - lower) <= REP_TURN_TOLERANCE_S + 1e-6;
+}
+
+function isRepTiming(value: unknown): boolean {
+  if (value === null) return true;
+  if (!isRecord(value) || !isTimeRange(value.turn)) return false;
+  const phases = [value.lowering, value.pause, value.lifting];
+  return phases.every(p => p === undefined) || phases.every(isTimeRange);
+}
+
 function isCountAssessment(value: unknown): value is RepCountAssessment {
   if (!isRecord(value) || !Array.isArray(value.turnaroundsSec)) return false;
   const { count, wholeSetSeen, source, confidence, reason, turnaroundsSec } = value;
   if (typeof reason !== 'string') return false;
   if (count === null) {
-    if (source !== null || confidence !== 'low' || turnaroundsSec.length) return false;
+    if (source !== null || confidence !== 'low' || turnaroundsSec.length || value.timing !== undefined) return false;
     return wholeSetSeen === 'no' ? ['hidden_interval', 'start_cut', 'end_cut'].includes(reason)
       : wholeSetSeen === 'not_sure' && ['first_partial', 'disagreement', 'no_reps', 'source_changed', 'setup'].includes(reason);
   }
   if (!Number.isSafeInteger(count) || count !== turnaroundsSec.length || !count || wholeSetSeen !== 'yes') return false;
+  if (value.timing !== undefined && (!Array.isArray(value.timing) || value.timing.length !== count
+    || !value.timing.every(isRepTiming))) return false;
   if (!turnaroundsSec.every((t, i) => isFiniteNumber(t) && t >= 0 && (!i || t > turnaroundsSec[i - 1]))) return false;
   if (confidence === 'high') return source === 'bar' && reason === 'agreement';
   return confidence === 'medium' && (source === 'bar' ? reason === 'bar_only'
@@ -485,7 +502,10 @@ export function toLiftSetInput(result: ClipAnalysisResult, proportions: BodyProp
   });
   const bar: BarTrackPoint[] = [];
   for (const point of result.barPath) {
-    if (point.x !== null && point.y !== null) bar.push({ t: point.timestampSec, x: point.x, y: point.y, confidence: point.confidence });
+    if (point.x !== null && point.y !== null) bar.push({
+      t: point.timestampSec, x: point.x, y: point.y, confidence: point.confidence,
+      ...(point.source === 'interpolated' ? { interpolated: true } : {}),
+    });
   }
   return {
     exercise: result.exerciseKind, frames, bar: bar.length ? bar : null,

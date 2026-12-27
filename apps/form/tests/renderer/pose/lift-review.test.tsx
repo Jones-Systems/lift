@@ -472,6 +472,44 @@ describe('rep counting', () => {
     expect(analyse('deadlift', hinge, { bar }).reps).toEqual([]);
   });
 
+  test('brackets a slow grind, a hold and a touch-and-go using the observed frame times', () => {
+    for (const fps of [15, 30]) for (const exercise of ['squat', 'bench_press', 'deadlift', 'overhead_press'] as const) {
+      const top = exercise === 'squat' || exercise === 'bench_press';
+      const frames: PoseFrame[] = [];
+      const bar = [];
+      for (let i = 0; i <= 9 * fps; i += 1) {
+        if (i % 7 === 3) continue;
+        const t = i / fps;
+        const u = t < 1 ? 0 : t < 4 ? (t - 1) / 3 : t < 5 ? 1 : t < 6 ? 6 - t : t < 7 ? 0 : t < 8 ? t - 7 : 9 - t;
+        const y = (top ? 0.3 : 0.7) + (top ? 1 : -1) * 0.16 * (1 - Math.cos(u * Math.PI));
+        const joint = (v: number) => ({ x: 0.5, y: v, confidence: 1 });
+        frames.push({ t, aspectRatio: 1, joints: { leftHip: joint(0.4), leftShoulder: joint(0.2), leftKnee: joint(0.6) } });
+        bar.push({ t, x: 0.5, y, vx: 0, vy: 0, status: 'measured' as const });
+      }
+      const decision = assessRepCount(frames, exercise, { bar });
+      expect(decision.count).toBe(2);
+      if (decision.count === null) throw Error('missing count');
+      const [held, touch] = decision.timing!;
+      // At 15 Hz the combined boundary uncertainty on the grind exceeds
+      // the duration budget. The independently bracketed turns survive.
+      if (fps === 15) expect(held).toEqual({ turn: expect.any(Object) });
+      const phases = [[held?.pause, 1], [held?.lifting, top ? 1 : 3], [held?.lowering, top ? 3 : 1]] as const;
+      for (const [range, expected] of [[held?.turn, 4], [touch?.turn, 8], ...(fps === 30 ? phases : [])] as const) {
+        expect(range).toBeDefined();
+        expect(Math.abs(range!.estimate - expected)).toBeLessThanOrEqual(0.200001);
+        expect(range!.upper - range!.lower).toBeLessThanOrEqual(0.400001);
+      }
+      // No observed return to rest after the second turn.
+      expect(touch?.pause).toBeUndefined();
+      const gap = bar.map(p => ({ ...p, interpolated: p.t > 2 && p.t < 2.3 }));
+      const blocked = assessRepCount(frames, exercise, { bar: gap });
+      expect(blocked.count).toBe(2);
+      if (blocked.count !== null) expect(blocked.timing?.[0]?.lifting).toBeUndefined();
+      const duplicate = assessRepCount(frames, exercise, { bar: [bar[0]!, ...bar] });
+      expect(duplicate).toMatchObject({ count: 2, timing: [null, null] });
+    }
+  });
+
   test('the whole-set count chooses one timeline and withholds a disagreement', () => {
     const clip = generateClip(MOVEMENTS.deadlift, { reps: 3, fps: 30 });
     const { frames, truth } = clip;

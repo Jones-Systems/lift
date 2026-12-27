@@ -218,14 +218,15 @@ func countDecision(_ mode: String) -> [String: Any] {
     let progress = min(max(min(phase - 24, 114 - phase), 0), 36)
     let height = mode == "partial" && cycle == 0 ? 0.6 : 1.0
     let y = 0.8 - height * 0.2 * (1 - cos(.pi * Double(progress) / 36))
-    let t = Double(i) / 30
+    let t = Double(mode == "duplicate" && i == 18 ? i - 1 : i) / 30
     let lost = mode == "terminal" && cycle == 2 || (mode == "both" || mode == "plate") && cycle == 1
     func joint(_ y: Double) -> MovementJoint { MovementJoint(x: 0.5, y: y, confidence: 1) }
     let pose = lost && mode == "both" ? MovementPoseFrame.empty(t) : MovementPoseFrame(timestampSec: t, joints: [
       "leftShoulder": joint(0.2), "leftHip": joint(0.4), "leftKnee": joint(0.6), "leftWrist": joint(y)
     ], confidence: 1)
     let still = mode == "still" || mode == "disagree" && cycle == 1
-    let point = BarTrackPoint(timestampSec: t, x: 0.5, y: still ? 0.8 : y, confidence: 1, source: .tracked)
+    let point = BarTrackPoint(timestampSec: t, x: 0.5, y: still ? 0.8 : y, confidence: 1,
+      source: mode == "gap" && (31...39).contains(i) ? .interpolated : .tracked)
     engine.evaluate(pose, bar: lost ? .occluded(t) : point, uprightSize: CGSize(width: 320, height: 480)) { _ in events += 1 }
   }
   let summary = engine.finalSummary()
@@ -235,6 +236,20 @@ func countDecision(_ mode: String) -> [String: Any] {
 
 let agreement = countDecision("clear")
 check(agreement["confidence"] as? String == "high" && agreement["count"] as? Int == 3, "whole-set agreement")
+typealias Ranges = [String: [String: Double]]
+if let timing = agreement["timing"] as? [Ranges], timing.count == 3 {
+  for (i, cycle) in timing.enumerated() {
+    for (key, target) in [("turn", 2.0 + 4.4 * Double(i)), ("lifting", 1.2), ("lowering", 1.2), ("pause", 0.6)] {
+      let range = cycle[key] ?? [:]
+      check(abs((range["estimate"] ?? -1) - target) <= 0.2, "incorrect timed phase: \(key)")
+      check((range["upper"] ?? 1) - (range["lower"] ?? 0) <= 0.400001, "wide timing: \(key)")
+    }
+  }
+} else { check(false, "missing bounded timing") }
+let interrupted = countDecision("gap")
+check(interrupted["count"] as? Int == 3, "timing gap changed count")
+check((interrupted["timing"] as? [Ranges])?.first?["lifting"] == nil, "timed an interpolated phase")
+check((countDecision("duplicate")["timing"] as? [NSNull])?.count == 3, "duplicate timestamps gave a time")
 for mode in ["plate", "terminal", "still"] {
   let result = countDecision(mode)
   check(result["source"] as? String == "body" && result["confidence"] as? String == "medium"

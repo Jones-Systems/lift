@@ -42,7 +42,7 @@ export type PoseFrame = { t: number; aspectRatio: number; joints: Partial<Record
  * One position of the bar (or the centre of the plate) from a bar tracker, in the same normalised
  * image coordinates as landmarks. confidence is the tracker's own 0..1 score; low points are gaps.
  */
-export type BarTrackPoint = { t: number; x: number; y: number; confidence: number };
+export type BarTrackPoint = { interpolated?: boolean; t: number; x: number; y: number; confidence: number };
 
 export type PoseProviderKind = 'vision' | 'fixture' | 'unavailable';
 
@@ -328,6 +328,14 @@ export type SetCheck =
 
 export type ProportionSource = 'body_scan' | 'reference';
 
+/** Experimental seconds for offline inspection. These ranges describe
+ * sampling and boundary sensitivity. They are not calibrated for display. */
+export type RepTimeRange = { estimate: number; lower: number; upper: number };
+export type RepTiming = { turn: RepTimeRange } & (
+  | { lifting: RepTimeRange; lowering: RepTimeRange; pause: RepTimeRange }
+  | { lifting?: never; lowering?: never; pause?: never }
+);
+
 /** The count decision covers the entire set. A withheld count has no turns,
  * even when some individual cycles are available for replay. */
 export type RepCountAssessment = {
@@ -336,7 +344,11 @@ export type RepCountAssessment = {
   confidence: 'high' | 'medium';
   wholeSetSeen: 'yes';
   reason: 'agreement' | 'body_only' | 'bar_only' | 'bar_lost' | 'bar_still';
+  /** Provisional event timestamps retained for count agreement and replay. */
   turnaroundsSec: readonly number[];
+  /** One entry per accepted cycle. Null withholds the turn, missing phases
+   * withhold tempo. Older native modules omit this field. */
+  timing?: readonly (RepTiming | null)[];
 } | {
   count: null;
   source: null;
@@ -385,7 +397,7 @@ export type SmoothedBarStatus = 'measured' | 'predicted' | 'rejected' | 'gap';
  * A filtered bar position. x and y are normalised image coordinates (drawable over the clip); vx and
  * vy are frame heights per second (vy positive is downward on screen).
  */
-export type SmoothedBarPoint = { t: number; x: number; y: number; vx: number; vy: number; status: SmoothedBarStatus };
+export type SmoothedBarPoint = { interpolated?: boolean; t: number; x: number; y: number; vx: number; vy: number; status: SmoothedBarStatus };
 
 export type ReplayPhase = 'eccentric' | 'bottom' | 'concentric' | 'lockout';
 
