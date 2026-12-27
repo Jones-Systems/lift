@@ -298,6 +298,39 @@ test('live sessions only see their own events, drop uncalibrated metric drift an
   assert.throws(() => session.setPlateAnchor({ x: 0.5, y: 0.5 }), { code: 'session_ended' });
 });
 
+// Exercise the real session queue and store on a Mac without opening a camera.
+if (process.platform === 'darwin') test('camera starts cannot outlive their owner or stop a replacement', () => {
+  const { spawnSync } = require('node:child_process');
+  const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+  const root = join(__dirname, '../../../modules/form-movement-vision');
+  const scratch = mkdtempSync(join(require('node:os').tmpdir(), 'recording-lifetime-'));
+  const source = name => readFileSync(join(root, 'ios', name + '.swift'), 'utf8');
+  try {
+    // Only the store and options precede the iOS video picker.
+    const store = source('ClipAnalysisEngine').split('/// The system video picker.')[0]
+      .replace(/^import (UIKit|PhotosUI)$/gm, '').trimEnd().replace(/#if canImport\(UIKit\)$/, '');
+    writeFileSync(join(scratch, 'Store.swift'), store);
+    const engine = source('LiveMovementEngine').replace(/^import UIKit$/m, '')
+      .replace('let availability = Self.liveAvailability()', 'let availability = (available: true, reason: "")')
+      .replace('guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized', 'guard true')
+      .replaceAll('try self.configureIfNeeded()', '()')
+      .replaceAll('self.captureSession.startRunning()', '()');
+    assert.ok(!engine.includes('.startRunning()'));
+    const fixture = readFileSync(join(root, 'tests/RecordingLifetime.swift'), 'utf8');
+    writeFileSync(join(scratch, 'Engine.swift'), engine + fixture);
+    const binary = join(scratch, 'checks');
+    const sources = ['MovementTypes', 'MovementPose', 'PlateTracker', 'LiveKinematicsEngine', 'PosePreviewMailbox']
+      .map(name => join(root, 'ios', name + '.swift'));
+    const build = spawnSync('xcrun', ['swiftc', '-parse-as-library', '-j1', '-num-threads', '1', '-o', binary,
+      ...sources, join(scratch, 'Store.swift'), join(scratch, 'Engine.swift')], { encoding: 'utf8', timeout: 120_000 });
+    assert.equal(build.status, 0, build.stderr);
+    const run = spawnSync(binary, [], { encoding: 'utf8', timeout: 30_000 });
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
 test('a native-initiated finish (backgrounding) ends the session without a stop call', async () => {
   const s = fakeNative();
   const finished = [];
