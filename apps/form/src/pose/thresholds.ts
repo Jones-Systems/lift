@@ -47,6 +47,9 @@ export const PRE_SET = Object.freeze({
   maxSampleSpanS: 0.25, // Bound how much time each observation can represent near 5 Hz.
   issueTimeShare: 0.65,
   nearShoulderConfidenceGap: 0.08,
+  // Horizontal separation in torso lengths. These are conservative profile cues, not yaw estimates.
+  maxSideShoulderOffset: 0.08,
+  maxSideHipOffset: 0.055,
   minObservedJoints: 3,
   maxFrameSpan: 0.88,
   minChainFrameHeight: Object.freeze({ squat: 0.3, hinge: 0.3, press: 0.12 }),

@@ -183,6 +183,35 @@ describe('pre-set clip setup', () => {
     });
   });
 
+  test('borderline shoulder separation withholds side framing across trunk lengths', () => {
+    for (const torso of [0.26, 0.28, 0.34]) {
+      const frames = preSetFrames('overhead_press', { ...SAMPLE_FIGURE, torso }).map(sample =>
+        edit(sample, 'leftShoulder', { x: sample.frame.joints.rightShoulder!.x + 0.08 }));
+      expect(checkFilming(film(frames), 'overhead_press', 'side', ['reps', 'elbowInteriorDeg'])).toMatchObject({
+        status: 'not_sure', reason: 'unknown_view',
+        measurements: [{ status: 'not_sure' }, { status: 'not_sure' }],
+      });
+    }
+  });
+
+  test('one narrow pair cannot cancel horizontal separation in the other', () => {
+    const frames = preSetFrames('squat').map(sample => edit(sample, 'leftHip', { confidence: 0.8 }));
+    expect(check(frames, 'squat')).toMatchObject(ready);
+    for (const part of ['Shoulder', 'Hip'] as const) {
+      const turned = frames.map(sample => edit(sample, `left${part}`, {
+        x: sample.frame.joints[`right${part}`]!.x + 0.06,
+      }));
+      expect(check(turned, 'squat')).toMatchObject({ ...unknown, reasons: [{ code: 'angle_uncertain' }] });
+    }
+  });
+
+  test('vertical shoulder separation alone does not justify telling someone to turn the camera', () => {
+    const frames = preSetFrames('squat').map(sample => edit(sample, 'leftShoulder', {
+      y: sample.frame.joints.rightShoulder!.y + 0.1,
+    }));
+    expect(check(frames, 'squat')).toMatchObject({ ...unknown, reasons: [{ code: 'angle_uncertain' }] });
+  });
+
   test('points at the edge are reported ahead of occlusion, with the part and side', () => {
     const frames = preSetFrames().map(frame => ({
       ...edit(edit(edit(frame, 'rightKnee'), 'rightHeel', { y: 0.999 }), 'rightAnkle', { y: 0.999 }),
