@@ -80,7 +80,7 @@ final class MovementClipStore: @unchecked Sendable {
     lock.lock()
     guard !closed else {
       lock.unlock()
-      try? FileManager.default.removeItem(at: clip.directory)
+      removeDirectory(clip.directory)
       return false
     }
     clips[clip.id] = clip
