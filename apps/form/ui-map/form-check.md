@@ -21,8 +21,8 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Tab Progress, below the stats
 - Reachable: Shipped
 - Source: [features/movement/MovementCapabilitiesSection.tsx](../src/features/movement/MovementCapabilitiesSection.tsx)
-- States: dated checks and count for each lift; recorded setup changed; stale after a failed refresh; a lift or check newer than this app; conflicting checks hidden until a clean refresh, with Try again; newly unreadable checks hidden and Delete confirmation closed even when another check is malformed or duplicated, or history fails to refresh
-- Test ids: `movement-capabilities` `movement-capabilities-start` `movement-capabilities-empty` `movement-capabilities-error` `movement-recent-*` `movement-capabilities-stale` `movement-capabilities-newer`
+- States: three dated checks and count for each lift, with Show older checks when more are loaded; recorded setup changed; stale after a failed refresh; a lift or check newer than this app; conflicting checks hidden until a clean refresh, with Try again; newly unreadable checks hidden and Delete confirmation closed even when another check is malformed or duplicated, or history fails to refresh
+- Test ids: `movement-capabilities` `movement-capabilities-start` `movement-capabilities-empty` `movement-capabilities-error` `movement-recent-*` `movement-show-older-*` `movement-capabilities-stale` `movement-capabilities-newer`
 - Note: Not shown while Progress itself is loading or has failed.
 
 ## Check form: setup
@@ -67,17 +67,17 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Map id: `movement.review`
 - How you get there: After analyzing an imported or recorded live clip, after a summary-only live check or from the sample set
 - Reachable: Shipped
-- Source: [features/movement/MovementReviewView.tsx](../src/features/movement/MovementReviewView.tsx)
-- States: unscored; editable estimate from a clip, or manual count prompt; confirmed count; a specific visibility limit when observed; saving; a reused ID or a different result in the save reply shows a warning and no Delete action, even if another check with that ID loads; saved without a score; save failed, uncertain, or unavailable; deleted
-- Test ids: `movement-review` `movement-review-title` `movement-badge-sample` `movement-review-summary` `movement-visibility` `movement-estimated-reps` `movement-confirmed-reps` `movement-rep-count` `movement-confirm-reps` `movement-save-prompt` `movement-save-unsupported` `movement-saved` `movement-save-blocked` `movement-save` `movement-save-unknown` `movement-save-failed` `movement-retake` `movement-deleted`
+- Source: [features/movement/MovementReviewView.tsx](../src/features/movement/MovementReviewView.tsx), [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx)
+- States: unscored, with one lift title; built-in sample with a save restriction and no count field; editable estimate from a clip, or manual count when no estimate is available or a live replay fails; confirmed count, with numbered rows after confirming a clip estimate unchanged; a specific visibility limit when observed; saving; a reused ID or a different result in the save reply shows a warning and no Delete action, even if another check with that ID loads; saved without a score; save failed, uncertain, or unavailable; deleted
+- Test ids: `movement-review` `movement-review-title` `movement-badge-sample` `movement-review-summary` `movement-visibility` `movement-estimated-reps` `movement-confirmed-reps` `movement-rep-count` `movement-confirm-reps` `movement-rep-list` `movement-save-prompt` `movement-save-unsupported` `movement-saved` `movement-save-blocked` `movement-save` `movement-save-unknown` `movement-save-failed` `movement-retake` `movement-deleted`
 
 ## Saved form check
 
 - Map id: `movement.saved-review`
-- How you get there: A saved-check badge on a workout or session movement; Progress > Movement capabilities > a recent check
+- How you get there: A saved-check badge on a workout or session movement; Progress > Movement capabilities > a recent or revealed older check
 - Reachable: Shipped
 - Source: [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx)
-- States: selected lift and date; confirmed count on a versioned unscored check when provided; delete action
+- States: lift and date, with the linked workout exercise name when available; confirmed count on a versioned unscored check when provided; delete action
 - Test ids: `movement-saved-review` `movement-close`
 
 ## Delete saved check confirmation

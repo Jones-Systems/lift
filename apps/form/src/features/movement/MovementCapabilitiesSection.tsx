@@ -2,8 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ApiError } from '../../api/client';
+import type { Exercise, WorkoutSession } from '../../api/domain';
 import {
-  AssessmentConflict, checkAssessmentIds, matchesAssessment, type MovementAssessmentList, type MovementAssessmentRecord,
+  AssessmentConflict, checkAssessmentIds, matchesAssessment, MOVEMENT_LIMITS, type MovementAssessmentList, type MovementAssessmentRecord,
   type MovementHistory,
 } from '../../api/movementAssessments';
 import { EmptyBlock } from '../../variants/a/components';
@@ -13,7 +14,7 @@ import { Notice, Panel, PlainAction, Spinner, Txt } from '../shared/ui';
 import { sessionDate } from '../training/model';
 import { MC } from './copy';
 import { useCheckIdentities } from './useSessionAssessments';
-import { exerciseKindLabel } from './exerciseMapping';
+import { exerciseKindLabel, mapExerciseKind } from './exerciseMapping';
 import { MovementCaptureFlow, SavedAssessmentModal } from './MovementCaptureFlow';
 import type { MovementPorts } from './ports';
 import { badgeText } from './review';
@@ -26,11 +27,11 @@ const RECENT_PER_LIFT = 3;
 
 const READ_CHECKS = 50;
 
-/** The newest checks can all be of other lifts, so a lift they leave short is read on its own. */
+/** The newest checks can all be of other lifts. Read a lift on its own when its history was cut short. */
 async function recentChecks(store: NonNullable<MovementPorts['assessments']>, history: MovementHistory, { items: recent, newer = [] }: MovementAssessmentList) {
   const short = recent.length + newer.length < READ_CHECKS ? [] : history.exercises.filter(exercise =>
-    recent.filter(r => r.exerciseKind === exercise.exerciseKind).length < Math.min(RECENT_PER_LIFT, exercise.assessmentCount));
-  const own = await Promise.all(short.map(exercise => store.listMovementAssessments({ exerciseKind: exercise.exerciseKind, limit: READ_CHECKS }, 'afterMerge')));
+    recent.filter(r => r.exerciseKind === exercise.exerciseKind).length < Math.min(MOVEMENT_LIMITS.listMax, exercise.assessmentCount));
+  const own = await Promise.all(short.map(exercise => store.listMovementAssessments({ exerciseKind: exercise.exerciseKind, limit: MOVEMENT_LIMITS.listMax }, 'afterMerge')));
   const kinds = new Set(short.map(exercise => exercise.exerciseKind));
   const visible = [...recent.filter(r => !kinds.has(r.exerciseKind)), ...own.flatMap(list => list.items)];
   const hidden = new Set([...newer, ...own.flatMap(list => list.newer ?? [])].map(check => check.id));
@@ -50,6 +51,8 @@ function CapabilityCard({ exercise, recent, onOpen }: {
   exercise: MovementHistory['exercises'][number]; recent: readonly MovementAssessmentRecord[]; onOpen: (record: MovementAssessmentRecord) => void;
 }) {
   const id = `movement-capability-${exercise.exerciseKind}`;
+  const [expanded, setExpanded] = useState(false);
+  const rows = expanded ? recent : recent.slice(0, RECENT_PER_LIFT);
   return (
     <Panel testID={id} style={s.card}>
       <View style={s.cardHead}>
@@ -62,7 +65,7 @@ function CapabilityCard({ exercise, recent, onOpen }: {
       {recent.length ? (
         <View style={s.faults}>
           <Txt role="caption" tone="secondary">{MC.recent}</Txt>
-          {recent.slice(0, RECENT_PER_LIFT).map(record => (
+          {rows.map(record => (
             <Pressable key={record.id} testID={`movement-recent-${record.id}`} accessibilityRole="button"
               accessibilityLabel={`${sessionDate(record.createdAt)}, ${badgeText()}`} onPress={() => onOpen(record)}
               style={({ pressed }) => [s.recent, pressed && s.pressed]}>
@@ -70,17 +73,39 @@ function CapabilityCard({ exercise, recent, onOpen }: {
               <Txt role="meta" tone="action">{badgeText()}</Txt>
             </Pressable>
           ))}
+          {recent.length > RECENT_PER_LIFT ? <PlainAction label={expanded ? 'Show fewer checks' : 'Show older checks'}
+            captureId={`movement-show-older-${exercise.exerciseKind}`} chevron={null} onPress={() => setExpanded(value => !value)} /> : null}
         </View>
       ) : null}
     </Panel>
   );
 }
 
-export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts }) {
+function linkedExerciseName(record: MovementAssessmentRecord, workout: WorkoutSession, exercises: Readonly<Record<string, Exercise>>) {
+  if (workout.id !== record.workoutSessionId || !Array.isArray(workout.sets) || !Array.isArray(workout.occurrences)) return;
+  const setOccurrence = workout.sets.find(set => set.id === record.setId)?.occurrenceId;
+  if (record.exerciseOccurrenceId && setOccurrence && record.exerciseOccurrenceId !== setOccurrence) return;
+  const occurrence = workout.occurrences.find(item => item.id === (record.exerciseOccurrenceId ?? setOccurrence));
+  const exercise = occurrence && exercises[occurrence.exerciseId];
+  if (exercise && mapExerciseKind(exercise.name, exercise.id) === record.exerciseKind) return exercise.name;
+}
+
+export function MovementCapabilitiesSection({ ports, exercises }: { ports: MovementPorts; exercises?: Readonly<Record<string, Exercise>> }) {
   const store = ports.assessments;
   const identities = useCheckIdentities(store);
   const [state, setState] = useState<State>({ status: 'loading' });
   const [open, setOpen] = useState<MovementAssessmentRecord | null>(null);
+  const [linked, setLinked] = useState<{ record: MovementAssessmentRecord; workout: WorkoutSession } | null>(null);
+  const opened = open && identities && matchesAssessment(identities, open) ? open : null;
+  useEffect(() => {
+    setLinked(null);
+    if (!ports.workout || !opened?.workoutSessionId || (!opened.exerciseOccurrenceId && !opened.setId)) return;
+    let current = true;
+    void ports.workout(opened.workoutSessionId).then(workout => {
+      if (current) setLinked({ record: opened, workout });
+    }).catch(() => { /* The review still opens with the lift category when the workout is unavailable. */ });
+    return () => { current = false; };
+  }, [opened, ports.workout]);
   const [checking, setChecking] = useState(false);
   const version = useRef(0);
   const load = useCallback(() => {
@@ -153,7 +178,8 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
     <View style={s.section} testID="movement-capabilities">
       <Txt role="sectionTitle" accessibilityRole="header">{MC.capabilitiesTitle}</Txt>
       {body}
-      <SavedAssessmentModal record={open && identities && matchesAssessment(identities, open) ? open : null} ports={ports} onClose={() => setOpen(null)} onDeleted={deleted} />
+      <SavedAssessmentModal record={opened} exerciseLabel={opened && linked?.record === opened && exercises
+        ? linkedExerciseName(opened, linked.workout, exercises) : undefined} ports={ports} onClose={() => setOpen(null)} onDeleted={deleted} />
       <MovementCaptureFlow visible={checking} target={{ exerciseKind: null }} ports={ports}
         onClose={() => { setChecking(false); load(); }} onSaved={load} onDeleted={deleted} />
     </View>

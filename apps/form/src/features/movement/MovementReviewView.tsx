@@ -15,8 +15,10 @@ import { badgeText, confirmedRepCount, type MovementReview } from './review';
 type SaveState = 'idle' | 'saving' | 'saved' | 'conflict' | 'unknown' | 'failed' | 'unsupported';
 type DeleteState = 'idle' | 'confirm' | 'deleting' | 'deleted' | 'failed';
 
-export function MovementReviewView({ review, store, onSaved, onConflict, onDeleted, onRetake }: {
+export function MovementReviewView({ review, exerciseLabel, titleInHeader, store, onSaved, onConflict, onDeleted, onRetake }: {
   review: MovementReview;
+  exerciseLabel?: string;
+  titleInHeader?: boolean;
   store: MovementAssessmentStore | null;
   onSaved?: (record: MovementAssessmentRecord) => void;
   onConflict?: () => void;
@@ -42,17 +44,18 @@ export function MovementReviewView({ review, store, onSaved, onConflict, onDelet
   }, [review, saveKey.settle, deleteKey.settle]);
   useAnnounce(remove === 'confirm' ? MC.deleteConfirm : remove === 'deleting' ? MC.deleting : save === 'saving' ? MC.saving : null);
 
-  const editable = !saved;
+  const editable = !saved && !review.sample;
   const locked = busy || save === 'unknown' || !!conflict;
   const estimate = editable && !locked && !edited && confirmed === null && movementClaimApproved('editableRepCount')
     ? review.estimatedRepCount : null;
   const invalidDraft = editable && draft.length > 0 && confirmedRepCount(draft) === null;
   const count = saved?.schemaVersion === 2 ? saved.confirmedRepCount : editable ? confirmed : null;
-  const blocked = review.sample ? MC.saveSampleBlocked : !store ? MC.saveUnavailable
+  const listCount = review.source === 'analysis' && !review.sample && !edited && confirmed === review.estimatedRepCount ? confirmed : null;
+  const blocked = !store ? MC.saveUnavailable
     : !movementClaimApproved('unscoredSave') || !review.saveInput ? MC.saveUnsupported : null;
 
   const doSave = () => run(async () => {
-    if (!store || !review.saveInput || blocked || conflict || invalidDraft || saved) return;
+    if (!store || !review.saveInput || review.sample || blocked || conflict || invalidDraft || saved) return;
     const input = { ...review.saveInput, confirmedRepCount: count };
     const key = saveKey.keyFor(input);
     const wasUnknown = save === 'unknown';
@@ -93,14 +96,14 @@ export function MovementReviewView({ review, store, onSaved, onConflict, onDelet
   return (
     <View style={s.root} testID="movement-review">
       <View style={s.block}>
-        <Txt role="sectionTitle" accessibilityRole="header" testID="movement-review-title">{review.exerciseLabel}</Txt>
+        {!titleInHeader ? <Txt role="sectionTitle" accessibilityRole="header" testID="movement-review-title">{exerciseLabel ?? review.exerciseLabel}</Txt> : null}
         <Txt role="meta" tone="secondary">{review.source === 'saved' ? badgeText() : MC.unscored}</Txt>
         <Txt role="meta" tone="secondary">{sessionDate(saved?.createdAt ?? review.createdAt)}</Txt>
         {review.sample ? <Txt role="meta" tone="secondary" testID="movement-badge-sample">{MC.sampleNote}</Txt> : null}
       </View>
 
       <View style={s.block}>
-        {review.source !== 'saved' ? <Txt role="body" testID="movement-review-summary">{MC.reviewReps}</Txt> : null}
+        {review.source !== 'saved' && !review.sample ? <Txt role="body" testID="movement-review-summary">{MC.reviewReps}</Txt> : null}
         {review.visibility && movementClaimApproved('visibilityLimits') ? (
           <Txt role="meta" tone="secondary" testID="movement-visibility">{review.visibility}</Txt>
         ) : null}
@@ -114,6 +117,9 @@ export function MovementReviewView({ review, store, onSaved, onConflict, onDelet
           {estimate !== null ? <PlainAction label={MC.confirmReps} captureId="movement-confirm-reps" chevron={null}
             onPress={() => { setConfirmed(estimate); setDraft(String(estimate)); }} /> : null}
         </> : editable && estimate === null && count === null ? <Txt role="body">{MC.countPrompt}</Txt> : null}
+        {listCount !== null ? <View style={s.block} testID="movement-rep-list">
+          {Array.from({ length: listCount }, (_, index) => <Txt key={index} role="body">{`Rep ${index + 1}`}</Txt>)}
+        </View> : null}
         {movementClaimApproved('heelUnavailable') && (review.exercise === 'squat' || review.exercise === 'hack_squat')
           ? <Txt role="meta" tone="secondary">{MC.heelUnavailable}</Txt> : null}
         {movementClaimApproved('timingUnavailable') ? <Txt role="meta" tone="secondary">{MC.timingUnavailable}</Txt> : null}
@@ -122,7 +128,7 @@ export function MovementReviewView({ review, store, onSaved, onConflict, onDelet
       <View style={s.actions}>
         {conflict ? <Notice kind="warning" text={MC.checkConflict} announce /> : save === 'saved' ? (
           <Notice kind="success" text={MC.saved} captureId="movement-saved" announce />
-        ) : saved ? null : blocked ? (
+        ) : saved || review.sample ? null : blocked ? (
           <Txt role="meta" tone="secondary" testID="movement-save-blocked">{blocked}</Txt>
         ) : (
           <>

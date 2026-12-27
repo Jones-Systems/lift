@@ -39,7 +39,7 @@ export function policyPages(facts, { render = page, preview = true } = {}) {
 <dt>Coach conversation history</dt><dd>Form saves messages you send, replies, proposed plan changes and a record of changes you apply or undo.</dd>
 <dt>Web transcription</dt><dd>When you use server transcription, Form keeps the attempt outcome and any returned text, even if you don’t send it to Coach. Form doesn’t save the recording.</dd>
 <dt>Your training</dt><dd>Your plans and workouts: each set, its reps and weight, and when you did it.</dd>
-<dt>Form checks you save</dt><dd>Numbers such as joint angles, tempo and the path of the bar, plus the coaching notes. Never the video.</dd>
+<dt>Form checks you save</dt><dd>The lift you chose, the date, any links to a workout or set, and your rep count if you confirmed one. Older checks may still contain earlier measurements, scores and coaching notes. Form never saves the video to your account.</dd>
 <dt>Form Plus</dt><dd>Form uses purchase and promo records, subscription status and access dates to check your membership and prevent duplicate purchases.</dd>
 </dl>
 <p>When you change your profile, a plan or a set, Form keeps the earlier version too. A set you remove no longer counts in your totals, but its record stays on the server.</p>

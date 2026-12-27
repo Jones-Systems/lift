@@ -173,6 +173,27 @@ test('live HUD: Stop with a local replay analyses the recording, uses the clip c
   expect(store.saveMovementAssessment.mock.calls[0]![0]).toMatchObject({ captureMode: 'live', workoutSessionId: 'session-1', confirmedRepCount: null });
 });
 
+test.each([0, 1])('a failed replay with native total %s removes the copy and still offers manual Save', async total => {
+  const warning = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  try {
+    const { fake, store } = await openLive(true);
+    await press('movement-live-start'); await press('movement-live-stop');
+    const summary = emptySummary('squat', calibrationFor(null, false), total === 1 ? [liveRep(0)] : []);
+    await act(async () => { fake.stop.pending!.resolve({ sessionId: 'live-1', reason: 'stopped', summary,
+      recordedClip: { clipId: REPLAY_CLIP, uri: 'file:///synthetic.mov', truncated: false } }); });
+    expect(screen.getByTestId('movement-analyzing')).toBeTruthy();
+    await act(async () => { fake.analysis.pending!.reject(new Error('Synthetic replay failure')); });
+    expect(fake.named('disposeClip').map(call => call.args[0])).toEqual([REPLAY_CLIP]);
+    expect(screen.getByLabelText(MC.countPrompt).props.value).toBe('');
+    expect(screen.queryByTestId('movement-estimated-reps')).toBeNull();
+    expect(screen.queryByTestId('movement-confirmed-reps')).toBeNull();
+    expect(screen.queryByTestId('movement-rep-list')).toBeNull();
+    if (total === 1) await fireEvent.changeText(screen.getByLabelText(MC.countPrompt), '3');
+    await press('movement-save');
+    expect(store.saveMovementAssessment.mock.calls[0]![0]).toMatchObject({ captureMode: 'live', confirmedRepCount: total === 1 ? 3 : null });
+  } finally { warning.mockRestore(); }
+});
+
 test('live HUD: denied camera access explains itself and never opens the camera', async () => {
   const fake = fakeNative({ live: true, permission: 'undetermined' });
   fake.native.requestCameraPermission = async () => 'denied';

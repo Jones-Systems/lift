@@ -10,7 +10,7 @@ const press = (id: string) => fireEvent.press(screen.getByTestId(id));
 
 test('unavailable hardware explains the limit and the sample set shows a full review that cannot be saved', async () => {
   const { store } = fakeStore();
-  await render(<FormCheck target={{ exerciseKind: 'squat', workoutSessionId: 'session-1' }}
+  await render(<FormCheck target={{ exerciseKind: 'squat', exerciseLabel: 'Front squat', workoutSessionId: 'session-1' }}
     ports={ports({ fake: null, assessments: store, bodyScans: bodyScans(null) })} onClose={() => {}} />);
   expect(screen.getByTestId('movement-unavailable')).toBeTruthy();
   expect(screen.getByText(`${MC.unavailableTitle}. ${MC.unavailable.module}`)).toBeTruthy();
@@ -18,14 +18,19 @@ test('unavailable hardware explains the limit and the sample set shows a full re
 
   await press('movement-sample');
   expect(screen.getByTestId('movement-review')).toBeTruthy();
+  expect(screen.getByRole('header', { name: 'Front squat' })).toBeTruthy();
+  expect(screen.getAllByText('Front squat')).toHaveLength(1);
   expect(screen.getByTestId('movement-badge-sample')).toBeTruthy();
-  expect(screen.getByText(MC.sampleNote)).toBeTruthy();
+  expect(screen.getAllByText(/Samples can’t be saved to Progress\./)).toHaveLength(1);
   expect(screen.getByText(MC.unscored)).toBeTruthy();
+  expect(screen.queryByText(MC.reviewReps)).toBeNull();
+  expect(screen.queryByLabelText(MC.countPrompt)).toBeNull();
+  expect(screen.queryByTestId('movement-rep-count')).toBeNull();
   expect(screen.queryByTestId('movement-estimated-reps')).toBeNull();
   expect(screen.queryByTestId('movement-overlay')).toBeNull();
   expect(screen.queryByTestId('movement-critique')).toBeNull();
   expect(screen.queryByTestId('movement-save')).toBeNull();
-  expect(screen.getByTestId('movement-save-blocked').props.children).toBe(MC.saveSampleBlocked);
+  expect(screen.queryByTestId('movement-save-blocked')).toBeNull();
   expect(store.saveMovementAssessment).not.toHaveBeenCalled();
   expect(screen.queryByTestId('movement-badge-bodyscan')).toBeNull();
   expect(screen.queryByText(/m\/s|uncalibrated/i)).toBeNull();

@@ -173,6 +173,11 @@ export class AssessmentConflict extends ApiError {
 type AssessmentIdentity = { state: 'newer' | 'conflict' }
   | { state: 'readable'; fingerprint: string };
 type IdentitySnapshot = ReadonlyMap<string, AssessmentIdentity>;
+type UnscoredSaveAttempt = {
+  submitted: string;
+  beforePost?: IdentitySnapshot;
+  inFlight?: Promise<MovementAssessmentRecord>;
+};
 
 // The decoder constructs frozen records in a fixed field order, independent of wire order.
 const fingerprint = (record: MovementAssessmentRecord) => JSON.stringify(record);
@@ -215,10 +220,11 @@ export class AssessmentIdentities {
   accept(before: IdentitySnapshot, list: MovementAssessmentList) {
     this.observe(list, before);
   }
-  receipt(record: MovementAssessmentRecord, reconciling = false) {
-    if (reconciling && matchesAssessment(this.known, record)) return;
+  receipt(record: MovementAssessmentRecord, beforePost?: IdentitySnapshot) {
+    const preexisting = beforePost?.has(record.id);
+    if (beforePost && !preexisting && matchesAssessment(this.known, record)) return;
     // A clean read can verify an existing record for deletion, but a new save cannot claim its ID.
-    if (this.known.has(record.id)) {
+    if (preexisting || this.known.has(record.id)) {
       this.quarantine([record.id]);
       throw new AssessmentConflict([record.id]);
     }
@@ -604,7 +610,7 @@ function omitNullAngles(input: MovementAssessmentInput): MovementAssessmentInput
  */
 export function createMovementAssessmentStore(request: MovementAssessmentRequest, isCurrent: () => boolean, accountId: string): MovementAssessmentStore {
   const identities = new AssessmentIdentities();
-  const attempted = new Map<string, string>();
+  const attempted = new Map<string, UnscoredSaveAttempt>();
   // No reply about a saved assessment says it was deleted.
   const asked = Object.freeze({ accountId, deleted: false });
   const changed = (write: boolean) => new ApiError(409, 'session_changed',
@@ -667,32 +673,48 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
         const body = readUnscoredFields(input, unscoredFields);
         const submitted = JSON.stringify(body);
         if (!movementClaimApproved('unscoredSave')) throw noUnscoredSave();
-        const prior = attempted.get(key);
-        if (prior !== undefined && prior !== submitted) throw new ApiError(409, 'idempotency_conflict', 'The form check changed.');
-        try {
-          if (!(await history()).unscoredSave) throw noUnscoredSave();
-        } catch (error) {
-          if (error instanceof ApiError && error.status === 501) throw noUnscoredSave();
-          throw error;
-        }
-        attempted.set(key, submitted);
-        let saved: MovementAssessmentRecord;
-        try {
-          saved = readOne(await call(withReview(movementPath, 'unscored'), 'POST', JSON.parse(submitted), key));
-        } catch (error) {
-          if (error instanceof ApiError && error.code === 'invalid_response') {
-            throw new ApiError(502, 'invalid_response', error.message, true);
+        const attempt: UnscoredSaveAttempt = attempted.get(key) ?? { submitted };
+        if (attempt.submitted !== submitted) throw new ApiError(409, 'idempotency_conflict', 'The form check changed.');
+        if (attempt.inFlight) return attempt.inFlight;
+
+        const post = async () => {
+          try {
+            if (!(await history()).unscoredSave) throw noUnscoredSave();
+          } catch (error) {
+            if (error instanceof ApiError && error.status === 501) throw noUnscoredSave();
+            throw error;
           }
-          throw error;
+          // A retry can reconcile a matching check first observed after the original POST.
+          const beforePost = attempt.beforePost;
+          attempt.beforePost ??= identities.snapshot();
+          let saved: MovementAssessmentRecord;
+          try {
+            saved = readOne(await call(withReview(movementPath, 'unscored'), 'POST', JSON.parse(submitted), key));
+          } catch (error) {
+            if (error instanceof ApiError && error.code === 'invalid_response') {
+              throw new ApiError(502, 'invalid_response', error.message, true);
+            }
+            throw error;
+          }
+          const sent = decodeMovementAssessment({ ...JSON.parse(submitted), id: saved.id, accountId, createdAt: saved.createdAt });
+          if (fingerprint(saved) !== fingerprint(sent)) {
+            identities.quarantine([saved.id]);
+            throw new AssessmentConflict([saved.id]);
+          }
+          identities.receipt(saved, beforePost);
+          return saved;
+        };
+
+        attempted.set(key, attempt);
+        attempt.inFlight = post();
+        try {
+          const saved = await attempt.inFlight;
+          attempted.delete(key);
+          return saved;
+        } finally {
+          attempt.inFlight = undefined;
+          if (!attempt.beforePost) attempted.delete(key);
         }
-        const sent = decodeMovementAssessment({ ...JSON.parse(submitted), id: saved.id, accountId, createdAt: saved.createdAt });
-        if (fingerprint(saved) !== fingerprint(sent)) {
-          identities.quarantine([saved.id]);
-          throw new AssessmentConflict([saved.id]);
-        }
-        identities.receipt(saved, prior !== undefined);
-        attempted.delete(key);
-        return saved;
       }
       const save = async (body: MovementAssessmentInput) => {
         // Snapshot the submitted payload before dispatch. The decoder orders every field and trims coaching text.

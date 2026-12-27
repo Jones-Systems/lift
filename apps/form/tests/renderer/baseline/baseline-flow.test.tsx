@@ -7,21 +7,31 @@ import { emptyBaseline, emptyResult, withStep, withWarning, type Baseline } from
 import { DRAFT_LIMITS, STARTING_CHECK, startingCheck } from '../../../src/features/baseline/protocol';
 import type { BaselineStore, CheckStatus } from '../../../src/features/baseline/store';
 import type { GuideVoice, Spoken } from '../../../src/features/baseline/voice';
+import type { MovementCaptureFlowProps } from '../../../src/features/movement/MovementCaptureFlow';
 import type { MovementPorts } from '../../../src/features/movement/ports';
 import type { MovementReview } from '../../../src/features/movement/review';
 import { EMPTY_INJURY } from '../../../src/features/onboarding/model';
+import { calibrationFor, emptySummary, fakeCamera, fakeNative, liveRep, ports, REPLAY_CLIP } from '../movement/harness';
 
-type CameraScreen = { ports: MovementPorts; onLiveCountReview: (review: MovementReview) => void; onClose: () => void };
-let mockCamera: CameraScreen | null = null;
+let mockCamera: MovementCaptureFlowProps | null = null;
+let mockUseRealCamera = false;
 jest.mock('../../../src/features/movement/MovementCaptureFlow', () => ({
-  MovementCaptureFlow: (props: CameraScreen) => { mockCamera = props; return null; },
+  MovementCaptureFlow: (props: MovementCaptureFlowProps) => {
+    if (mockUseRealCamera) {
+      const { MovementCaptureFlow } = jest.requireActual<typeof import('../../../src/features/movement/MovementCaptureFlow')>(
+        '../../../src/features/movement/MovementCaptureFlow');
+      return <MovementCaptureFlow {...props} />;
+    }
+    mockCamera = props;
+    return null;
+  },
 }));
 
 const DAY = new Date('2026-01-05T09:00:00.000Z');
 let clock = 0;
 const appListeners = new Set<(state: string) => void>();
 beforeEach(() => {
-  jest.useFakeTimers(); clock = 0; mockCamera = null; appListeners.clear();
+  jest.useFakeTimers(); clock = 0; mockCamera = null; mockUseRealCamera = false; appListeners.clear();
   jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, listener: (state: string) => void) => {
     appListeners.add(listener); return { remove: () => { appListeners.delete(listener); } };
   }) as never);
@@ -199,7 +209,9 @@ const cameraPorts = (permission: 'granted' | 'denied', liveTracking = true): Mov
   cameraView: () => null, assessments: { saveMovementAssessment: async () => { throw new Error('nothing may be saved'); } } as never, bodyScans: {} as never,
 });
 const seen = (reps: readonly string[], change: Partial<MovementReview> = {}) => ({ source: 'live_summary', exercise: 'squat', captureMode: 'live', sample: false, status: 'reviewed', reps: reps.map((status, i) => ({ rep: i + 1, status })), ...change }) as unknown as MovementReview;
-const film = async (review: MovementReview | null) => { await act(async () => { if (review) mockCamera!.onLiveCountReview(review); else mockCamera!.onClose(); }); };
+const film = async (review: MovementReview | null) => { await act(async () => { if (review) mockCamera!.onLiveCountReview!(review); else mockCamera!.onClose(); }); };
+const openFilm = async () => { await press('a-camera'); await press('a-camera-allow'); await act(async () => undefined); };
+const unusableFilm = 'I couldn’t use that set. You can enter your reps yourself.';
 
 test('the camera is asked for only on side-on squats, and refusing it leaves counting by hand', async () => {
   await mount({ saved: notes, camera: cameraPorts('denied') }); await press('a-note-squat-front'); expect(has('a-camera')).toBe(false);
@@ -213,12 +225,9 @@ test('the camera is asked for only on side-on squats, and refusing it leaves cou
 
 test('the starting check asks for a manual count after Stop and never credits the native count', async () => {
   const { writes } = await mount({ saved: notes, camera: cameraPorts('granted') }); await press('a-note-squat-side');
-  const open = async () => { mockCamera = null; await press('a-camera'); await press('a-camera-allow'); await act(async () => undefined); expect(mockCamera!.ports).toMatchObject({ assessments: null, bodyScans: null }); };
+  const open = async () => { mockCamera = null; await openFilm(); expect(mockCamera!.ports).toMatchObject({ assessments: null, bodyScans: null }); };
   await open(); await film(null); expect(has('screen-baseline-setup')).toBe(true);
-  await open(); await film(seen(['pass'], { sample: true })); expect(has('screen-baseline-setup')).toBe(true); expect(screen.queryByText(/The camera/)).toBeNull(); await film(null);
-  for (const invalid of [seen(['pass'], { captureMode: 'post_clip' }), seen(['pass'], { exercise: 'deadlift' }), seen(['pass'], { source: 'saved' })]) {
-    await open(); await film(invalid); expect(has('screen-baseline-setup')).toBe(true);
-  }
+  await open(); await film(seen(['pass'], { sample: true })); expect(has('screen-baseline-setup')).toBe(true); expect(screen.queryByText(unusableFilm)).toBeNull(); await film(null);
   await open(); await film(seen([]));
   expect(amount()).toBe('How many reps did you complete?, —');
   await press('a-continue');
@@ -229,7 +238,62 @@ test('the starting check asks for a manual count after Stop and never credits th
   expect(amount()).toBe('How many reps did you complete?, —');
   expect(screen.queryByText(/camera counted/)).toBeNull();
   await fireEvent.press(within(screen.getByTestId('a-amount')).getByRole('button', { name: /Increase/ }));
+  expect(amount()).toBe('How many reps did you complete?, 1');
   await press('a-continue'); expect(edited.writes.at(-1)!.steps['squat-side']).toMatchObject({ amount: 1, source: 'typed', sensation: null, effort: null, pain: null });
+});
+
+test.each(['stopped', 'interrupted', 'backgrounded', 'runtime_error', 'destroyed'] as const)(
+  'the live starting check finish %s returns to the symptom questions before another attempt', async reason => {
+    mockUseRealCamera = true;
+    const fake = fakeNative({ live: true });
+    const { writes } = await mount({ saved: notes, camera: ports({ fake, cameraView: fakeCamera().Camera }) });
+    await press('a-note-squat-side'); await openFilm(); await press('movement-live-start');
+    const finished = { sessionId: 'live-1', reason, recordedClip: null, summary: emptySummary('squat', calibrationFor(null, false), [liveRep(0)]) };
+    if (reason === 'stopped') {
+      await press('movement-live-stop');
+      await act(async () => { fake.stop.pending!.resolve(finished); });
+    } else {
+      if (reason === 'backgrounded') await leaveApp();
+      await act(async () => { fake.emit('onLiveSessionFinished', finished); });
+    }
+    expect(has('movement-live')).toBe(false);
+    expect(has('movement-live-start')).toBe(false);
+    expect(has('screen-baseline-after')).toBe(true);
+    expect(screen.getByText('Any pain?')).toBeTruthy();
+    expect(screen.getByText('Why did you stop?')).toBeTruthy();
+    expect(amount()).toBe('How many reps did you complete?, —');
+    await press('a-stop-unsteady');
+    expect(amount()).toBe('How many reps did you complete?, —');
+    expect(writes.at(-1)!.steps['squat-side']).toMatchObject({ amount: null, source: null, stop: 'unsteady' });
+    await press('a-unwell');
+    expect(screen.getByTestId('a-unwell-notice')).toBeTruthy();
+    expect(fake.named('startLiveSession')).toHaveLength(1);
+  });
+
+test.each(['wrong lift', 'recorded clip'] as const)('the live starting check explains an unusable finish with %s', async problem => {
+  mockUseRealCamera = true;
+  const fake = fakeNative({ live: true });
+  await mount({ saved: notes, camera: ports({ fake, cameraView: fakeCamera().Camera }) });
+  await press('a-note-squat-side'); await openFilm(); await press('movement-live-start'); await press('movement-live-stop');
+  const recordedClip = problem === 'recorded clip' ? { clipId: REPLAY_CLIP, uri: 'file:///synthetic.mov', truncated: false } : null;
+  const summary = emptySummary(problem === 'wrong lift' ? 'deadlift' : 'squat', calibrationFor(null, false), [liveRep(0)]);
+  await act(async () => { fake.stop.pending!.resolve({ sessionId: 'live-1', reason: 'stopped', summary, recordedClip }); });
+  expect(has('movement-live')).toBe(false);
+  expect(screen.getByText(unusableFilm)).toBeTruthy();
+  expect(screen.getByText('Any pain?')).toBeTruthy();
+  expect(has('a-unwell')).toBe(true);
+  expect(amount()).toBe('How many reps did you complete?, —');
+  expect(fake.named('disposeClip').map(call => call.args[0])).toEqual(recordedClip ? [REPLAY_CLIP] : []);
+  expect(fake.named('analyzeClip')).toHaveLength(0);
+});
+
+test('a saved review sent to the starting check gets the same manual fallback', async () => {
+  await mount({ saved: notes, camera: cameraPorts('granted') });
+  await press('a-note-squat-side'); await openFilm(); await film(seen(['pass'], { source: 'saved' }));
+  expect(screen.getByText(unusableFilm)).toBeTruthy();
+  expect(has('screen-baseline-after')).toBe(true);
+  expect(has('a-unwell')).toBe(true);
+  expect(amount()).toBe('How many reps did you complete?, —');
 });
 
 test('older starting notes with a camera count open without repeating its unconfirmed amount', async () => {

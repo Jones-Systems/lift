@@ -18,7 +18,7 @@ function load(relative) {
   }, module, module.exports);
   return module.exports;
 }
-const { createMovementAssessmentStore, decodeMovementAssessment, decodeMovementCapabilities, matchesAssessment } = load('api/movementAssessments.ts');
+const { AssessmentConflict, createMovementAssessmentStore, decodeMovementAssessment, decodeMovementCapabilities, matchesAssessment } = load('api/movementAssessments.ts');
 const { ApiError } = load('api/transport.ts');
 
 test('the packaged app has the same approved movement claims as the API', () => {
@@ -617,6 +617,9 @@ test('new client reconciles a lost unscored reply with the same payload and key,
   });
   const input = { ...version2, confirmedRepCount: 4 };
   await assert.rejects(f.store.saveMovementAssessment(input, 'recover'), { effectUnknown: true });
+  const calls = f.calls.length;
+  await assert.rejects(f.store.saveMovementAssessment({ ...input, confirmedRepCount: 5 }, 'recover'), { code: 'idempotency_conflict' });
+  assert.equal(f.calls.length, calls);
   const [seen] = (await f.store.listMovementAssessments()).items;
   assert.deepEqual(await f.store.saveMovementAssessment(input, 'recover'), seen);
   assert.equal(posts.length, 2);
@@ -624,4 +627,47 @@ test('new client reconciles a lost unscored reply with the same payload and key,
   assert.throws(() => decodeMovementAssessment({ ...version2Record, capability: saved().capability }), { code: 'invalid_response' });
   await assert.rejects(f.store.saveMovementAssessment({ ...input, overallScore: 75 }, 'unsupported-score'), { code: 'invalid_response' });
   assert.equal(posts.length, 2);
+});
+
+test('an ID learned during save preflight still predates the first unscored POST', async () => {
+  let passPreflight;
+  const preflight = new Promise(resolve => { passPreflight = resolve; });
+  let posts = 0;
+  const f = fixture(async (url, method) => {
+    if (url.endsWith('/capabilities?include=unscored')) return preflight;
+    if (method === 'POST') {
+      if (++posts === 1) throw new ApiError(502, 'unconfirmed', 'Lost response', true);
+      return version2Record;
+    }
+    assert.equal(method, 'GET');
+    return { items: [version2Record] };
+  });
+  const saving = f.store.saveMovementAssessment(version2, 'new-review');
+  const [prior] = (await f.store.listMovementAssessments()).items;
+  assert.equal(posts, 0);
+  passPreflight(v2History);
+  await assert.rejects(saving, { effectUnknown: true });
+  await assert.rejects(f.store.saveMovementAssessment(version2, 'new-review'), AssessmentConflict);
+  await assert.rejects(f.store.deleteMovementAssessment(prior.id, 'wrong-delete', prior), AssessmentConflict);
+  assert.equal(posts, 2);
+  assert.ok(f.calls.every(([, method]) => method !== 'DELETE'));
+});
+
+test('concurrent saves with the same key share a single first POST and verified receipt', async () => {
+  let passPreflight;
+  const preflight = new Promise(resolve => { passPreflight = resolve; });
+  const f = fixture(async (url, method) => {
+    if (url.endsWith('/capabilities?include=unscored')) return preflight;
+    assert.equal(method, 'POST');
+    return version2Record;
+  });
+  const first = f.store.saveMovementAssessment(version2, 'shared-save');
+  const same = f.store.saveMovementAssessment(version2, 'shared-save');
+  await assert.rejects(f.store.saveMovementAssessment({ ...version2, confirmedRepCount: 3 }, 'shared-save'), { code: 'idempotency_conflict' });
+  passPreflight(v2History);
+  const [receipt, joined] = await Promise.all([first, same]);
+  assert.deepEqual(receipt, version2Record);
+  assert.equal(receipt, joined);
+  assert.deepEqual(f.calls.map(([, method]) => method), ['GET', 'POST']);
+  assert.equal(matchesAssessment(f.store.identities.snapshot(), receipt), true);
 });

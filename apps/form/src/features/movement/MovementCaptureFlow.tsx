@@ -1,6 +1,6 @@
 // Form Check runs on-device and releases temporary video on finish, cancellation and close.
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType } from 'react';
-import { AccessibilityInfo, Image, Modal, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { AccessibilityInfo, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line } from 'react-native-svg';
 import type { MovementAssessmentRecord } from '../../api/movementAssessments';
@@ -45,11 +45,11 @@ function unavailableText(caps: MovementCapabilities): string {
   return caps.simulator || caps.reason === 'platform_unsupported' ? MC.unavailable.simulator : MC.unavailable.module;
 }
 
-function Header({ title, arrival, onClose }: { title: string; arrival?: boolean; onClose: () => void }) {
+function Header({ title, arrival, testID, onClose }: { title: string; arrival?: boolean; testID?: string; onClose: () => void }) {
   const titleRef = useScreenTitle();
   return (
     <View style={s.header}>
-      <Txt ref={arrival ? titleRef : undefined} role="sectionTitle" accessibilityRole="header" style={s.flex}>{title}</Txt>
+      <Txt ref={arrival ? titleRef : undefined} role="sectionTitle" accessibilityRole="header" testID={testID} style={s.flex}>{title}</Txt>
       <Pressable testID="movement-close" accessibilityRole="button" accessibilityLabel={MC.close} onPress={onClose} style={s.close}>
         <Icon name="x" size={L.icon.standard} color={t.color.ink} />
       </Pressable>
@@ -130,7 +130,7 @@ export type MovementCaptureFlowProps = {
   onSaved?: (record: MovementAssessmentRecord | null) => void;
   onDeleted?: (id: string) => void;
   /** The starting check opens manual entry after a live set stops. */
-  onLiveCountReview?: (review: MovementReview) => void;
+  onLiveCountReview?: (review: MovementReview | null) => void;
 };
 
 /** Full-screen Form Check. Content mounts only while visible, so closing always runs the clip cleanup. */
@@ -201,7 +201,8 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
     if (live?.active) void live.stop().catch(() => undefined);
   }, [cancelAnalysis, release]);
 
-  const runAnalysis = async (clipId: string, anchor: Anchor | null, captureMode: Mode, frameTimeSec?: number) => {
+  const runAnalysis = async (clipId: string, anchor: Anchor | null, captureMode: Mode,
+    { frameTimeSec, fallback }: { frameTimeSec?: number; fallback?: MovementReview } = {}) => {
     if (!exercise) return;
     const gen = generation.current;
     analyzing.current = clipId;
@@ -228,6 +229,11 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
       analyzing.current = null;
       release();
       if (__DEV__) console.warn('Form Check analysis failed', error);
+      if (fallback) {
+        setNotice(null);
+        setStep({ name: 'review', review: fallback });
+        return;
+      }
       setNotice({ kind: 'error', text: MC.analysisFailed });
       setStep({ name: 'setup' });
     }
@@ -300,24 +306,25 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
     }
     setLiveRunning(false);
     session.current = null;
+    if (onLiveCountReview) {
+      if (finished.recordedClip) dispose(finished.recordedClip.clipId);
+      onLiveCountReview(exercise && finished.summary.exerciseKind === exercise && !finished.recordedClip
+        ? reviewFromLiveSummary(finished.summary, { exercise, exerciseLabel: label, link }) : null);
+      return;
+    }
     if (!exercise || finished.reason !== 'stopped') {
       if (finished.recordedClip) dispose(finished.recordedClip.clipId);
       setNotice({ kind: 'warning', text: MC.liveFailed });
       return;
     }
-    const summary = () => reviewFromLiveSummary(finished.summary, { exercise, exerciseLabel: label, link });
-    if (onLiveCountReview) {
-      if (finished.recordedClip) dispose(finished.recordedClip.clipId);
-      onLiveCountReview(summary());
-      return;
-    }
+    const summary = reviewFromLiveSummary(finished.summary, { exercise, exerciseLabel: label, link });
     if (finished.recordedClip && !finished.recordedClip.truncated) {
       clip.current = finished.recordedClip.clipId;
-      void runAnalysis(finished.recordedClip.clipId, liveAnchorRef.current, 'live');
+      void runAnalysis(finished.recordedClip.clipId, liveAnchorRef.current, 'live', { fallback: summary });
       return;
     }
     if (finished.recordedClip) dispose(finished.recordedClip.clipId);
-    setStep({ name: 'review', review: summary() });
+    setStep({ name: 'review', review: summary });
   };
 
   const startLive = async () => {
@@ -345,8 +352,10 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
     if (!live) return;
     try { await live.stop(); }
     catch (error) {
+      if (session.current !== live) return;
       if (__DEV__) console.warn('Form Check live stop failed', error);
       session.current = null; setLiveRunning(false);
+      if (onLiveCountReview) { onLiveCountReview(null); return; }
       setNotice({ kind: 'error', text: MC.liveFailed });
       setStep({ name: 'setup' });
     }
@@ -360,7 +369,8 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
     setStep({ name: 'setup' });
   };
 
-  useAnnounce(step.name === 'analyzing' ? MC.analyzing : step.name === 'review' ? step.review.visibility ?? MC.reviewReps : null);
+  useAnnounce(step.name === 'analyzing' ? MC.analyzing
+    : step.name === 'review' && !step.review.sample ? step.review.visibility ?? MC.reviewReps : null);
   const plateMarked = () => AccessibilityInfo.announceForAccessibility(MC.anchorSet);
 
   const CameraView = ports.cameraView as ComponentType<LiveMovementCameraViewProps> | null;
@@ -371,7 +381,7 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
   let content;
   if (step.name === 'review') {
     content = (
-      <MovementReviewView review={step.review} store={ports.assessments} onRetake={retake}
+      <MovementReviewView review={step.review} store={ports.assessments} onRetake={retake} titleInHeader
         onSaved={onSaved} onConflict={() => onSaved?.(null)} onDeleted={onDeleted} />
     );
   } else if (step.name === 'analyzing') {
@@ -394,7 +404,7 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
         <Txt role="meta" tone="secondary" testID="movement-anchor-status">{step.anchor ? MC.anchorSet : MC.anchorMissing}</Txt>
         <PlateChoiceField plate={plate} customMm={customMm} onPlate={setPlate} onCustom={setCustomMm} />
         <PrimaryAction label={MC.analyze} captureId="movement-analyze"
-          onPress={() => void runAnalysis(step.clipId, step.anchor, 'post_clip', step.preview?.timeSec)} />
+          onPress={() => void runAnalysis(step.clipId, step.anchor, 'post_clip', { frameTimeSec: step.preview?.timeSec })} />
         <PlainAction label={MC.cancel} chevron={null} tone="ink" onPress={retake} />
       </View>
     );
@@ -476,17 +486,17 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
   }
 
   return (
-    <ScreenTitleFocus page={step.name} enabled={step !== opened.current && !notice}>
-      <View style={[s.root, { paddingTop: t.space.s16 }]} testID="movement-flow">
+    <ScreenTitleFocus page={step.name} enabled={step !== opened.current && !notice && !(step.name === 'review' && step.review.sample)}>
+      <KeyboardAvoidingView style={[s.root, { paddingTop: t.space.s16 }]} testID="movement-flow" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Header title={step.name === 'review' ? step.review.exerciseLabel : label === MC.title ? MC.title : `${MC.title} · ${label}`}
-          arrival={step.name === 'setup'} onClose={onClose} />
+          arrival={step.name === 'setup' || step.name === 'review'} testID={step.name === 'review' ? 'movement-review-title' : undefined} onClose={onClose} />
         <ScrollView testID="movement-scroll" contentContainerStyle={[s.page, { paddingBottom: insets.bottom + t.space.s32 }]}
           keyboardShouldPersistTaps="handled">
           {notice ? <Notice kind={notice.kind} text={notice.text} captureId="movement-notice" announce style={s.notice} /> : null}
           {content}
           <Footnote text={MC.privacy} />
         </ScrollView>
-      </View>
+      </KeyboardAvoidingView>
     </ScreenTitleFocus>
   );
 }
@@ -507,8 +517,9 @@ function PlateChoiceField({ plate, customMm, onPlate, onCustom }: {
 }
 
 /** A saved assessment opened from Progress or a Workout badge, with Delete. */
-export function SavedAssessmentModal({ record, ports, onClose, onDeleted }: {
-  record: MovementAssessmentRecord | null; ports: Pick<MovementPorts, 'assessments'>; onClose: () => void; onDeleted?: (id: string) => void;
+export function SavedAssessmentModal({ record, exerciseLabel, ports, onClose, onDeleted }: {
+  record: MovementAssessmentRecord | null; exerciseLabel?: string;
+  ports: Pick<MovementPorts, 'assessments'>; onClose: () => void; onDeleted?: (id: string) => void;
 }) {
   const insets = useSafeAreaInsets();
   const review = useMemo(() => (record ? reviewFromRecord(record) : null), [record]);
@@ -518,7 +529,7 @@ export function SavedAssessmentModal({ record, ports, onClose, onDeleted }: {
         <View style={[s.root, { paddingTop: t.space.s16 }]} testID="movement-saved-review">
           <Header title={MC.title} onClose={onClose} />
           <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + t.space.s32 }]}>
-            <MovementReviewView review={review} store={ports.assessments} onDeleted={id => { onDeleted?.(id); onClose(); }} />
+            <MovementReviewView review={review} exerciseLabel={exerciseLabel} store={ports.assessments} onDeleted={id => { onDeleted?.(id); onClose(); }} />
             <Footnote text={MC.privacy} />
           </ScrollView>
         </View>

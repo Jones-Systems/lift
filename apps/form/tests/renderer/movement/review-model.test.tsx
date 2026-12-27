@@ -1,12 +1,13 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { ApiError } from '../../../src/api/transport';
 import { MC } from '../../../src/features/movement/copy';
 import { MovementReviewView } from '../../../src/features/movement/MovementReviewView';
 import { badgeText, reviewFromInput, reviewFromLiveSummary, reviewFromRecord, sampleInput } from '../../../src/features/movement/review';
 import { parseClipResult, toLiftSetInput, type MovementSetSummary } from '../../../src/native/movementVision';
-import { analyzeLiftSet, computeMovementCapability, type ExerciseKind } from '../../../src/pose';
+import { analyzeLiftSet, computeMovementCapability, EXERCISE_KINDS, findProhibitedClaims, type ExerciseKind } from '../../../src/pose';
 import { movementClaimApproved } from '../../../src/pose/approvedClaims';
+import { collectStrings } from '../../../src/pose/copy';
 import { generateClip, MOVEMENTS, squatMovement } from '../../../src/pose/fixtures';
 import { CLIP, calibrationFor, clipResult, emptySummary, fakeStore, legacyInput, liveRep, record } from './harness';
 
@@ -122,13 +123,13 @@ test('view guidance names only an observed missing required joint, requests a si
   expect(reviewFromInput(input, options).visibility).toBeNull();
   expect(reviewFromInput(missing, options).visibility).toBe('I couldn’t see your knee. Keep it in view or enter reps yourself.');
   expect(reviewFromInput({ ...input, protocol: { mode: 'offline', view: 'oblique', nominalFps: 30 } }, options).visibility).toBe('Film from the side.');
-  expect(reviewFromInput({ ...input, frames: [] }, options).visibility).toBe('I couldn’t check the view. You can still record.');
+  expect(reviewFromInput({ ...input, frames: [] }, options).visibility).toBe('I couldn’t check the view.');
   expect(reviewFromInput({ ...input, frames: input.frames.map((frame, index) => index === 1 ? { ...frame, t: NaN } : frame) }, options))
-    .toMatchObject({ estimatedRepCount: null, visibility: MC.viewUnknown });
+    .toMatchObject({ estimatedRepCount: null, visibility: MC.reviewViewUnknown });
   expect(reviewFromRecord(record('old', legacyInput())).visibility).toBeNull();
 });
 
-test.each(['confirmed', 'corrected', 'unconfirmed', 'unavailable'] as const)('a %s count saves only the person’s positive integer or null', async kind => {
+test.each(['confirmed', 'retyped estimate', 'corrected', 'unconfirmed', 'unavailable'] as const)('a %s count saves only the person’s positive integer or null', async kind => {
   const { store } = fakeStore();
   const review = kind === 'unavailable' ? reviewFromLiveSummary(live('squat', [liveRep(0), liveRep(1)]), { exercise: 'squat' })
     : reviewFromInput(sampleInput('squat'), options);
@@ -140,15 +141,21 @@ test.each(['confirmed', 'corrected', 'unconfirmed', 'unavailable'] as const)('a 
     expect(screen.getByText('Estimated reps — 5. Check or edit before saving.')).toBeTruthy();
     expect(screen.queryByTestId('movement-confirmed-reps')).toBeNull();
   }
-  if (kind === 'corrected') {
+  expect(screen.queryByTestId('movement-rep-list')).toBeNull();
+  if (kind === 'corrected' || kind === 'retyped estimate') {
     const field = screen.getByTestId('movement-rep-count-input');
     await fireEvent.changeText(field, '2.5');
     expect(screen.getByText(MC.wholeReps)).toBeTruthy();
     expect(screen.getByTestId('movement-save').props.accessibilityState.disabled).toBe(true);
-    await fireEvent.changeText(field, '4');
+    await fireEvent.changeText(field, kind === 'corrected' ? '4' : '5');
   }
   if (kind === 'confirmed') await fireEvent.press(screen.getByTestId('movement-confirm-reps'));
-  const count = kind === 'confirmed' ? 5 : kind === 'corrected' ? 4 : null;
+  const count = kind === 'confirmed' || kind === 'retyped estimate' ? 5 : kind === 'corrected' ? 4 : null;
+  if (kind === 'confirmed') {
+    const list = within(screen.getByTestId('movement-rep-list'));
+    expect(list.getAllByText(/^Rep \d+$/).map(row => row.props.children)).toEqual(['Rep 1', 'Rep 2', 'Rep 3', 'Rep 4', 'Rep 5']);
+    expect(list.queryByText(/speed|timing|unavailable|—/i)).toBeNull();
+  } else expect(screen.queryByTestId('movement-rep-list')).toBeNull();
   expect(screen.getByText('Save this check without a score? Form won’t save a video with it.')).toBeTruthy();
   await fireEvent.press(screen.getByTestId('movement-save'));
   expect(store.saveMovementAssessment.mock.calls[0]?.[0]).toEqual({ ...review.saveInput, confirmedRepCount: count });
@@ -191,9 +198,26 @@ test('history retains the date, delete and confirmed count only on its versioned
     expect(screen.getByText(MC.savedCheck)).toBeTruthy();
     expect(screen.getByText(/Dec 15/)).toBeTruthy();
     expect(screen.queryByText('Old coaching praise')).toBeNull();
+    expect(screen.queryByTestId('movement-rep-list')).toBeNull();
     expect(screen.getByTestId('movement-delete')).toBeTruthy();
     if (item.schemaVersion === 2) expect(screen.getByText('Confirmed reps — 7')).toBeTruthy();
     else expect(screen.queryByTestId('movement-confirmed-reps')).toBeNull();
     await view.unmount();
+  }
+});
+
+test('Form Check copy and rendered reviews make no prohibited claims', async () => {
+  const copy = [...collectStrings(MC), MC.jointMissing('knee'), MC.estimatedReps(3), MC.confirmedReps(3), MC.checksCount(1), MC.checksCount(3)];
+  for (const line of copy) expect([line, findProhibitedClaims(line)]).toEqual([line, []]);
+  for (const exercise of EXERCISE_KINDS) {
+    const input = sampleInput(exercise, 450);
+    const rendered = [reviewFromInput(input, options), reviewFromInput(input, { ...options, sample: true }),
+      reviewFromLiveSummary(live(exercise, [liveRep(0)]), { exercise }), reviewFromRecord(record('legacy', legacyInput(exercise)))];
+    for (const review of rendered) {
+      const view = await render(<MovementReviewView review={review} store={null} />);
+      const visible = JSON.stringify(screen.toJSON(), (key, value) => key === 'style' || key === 'testID' ? undefined : value);
+      expect(findProhibitedClaims(visible)).toEqual([]);
+      await view.unmount();
+    }
   }
 });

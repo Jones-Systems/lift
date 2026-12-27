@@ -2314,7 +2314,7 @@
         "follow-up pending before a first plan",
         "notes",
         "camera asked or refused",
-        "manual count after stopping the camera",
+        "symptom questions and manual count after the live attempt ends, with a message if it cannot be used",
         "notes not saved"
       ],
       "variants": {
@@ -10337,6 +10337,10 @@
           "file": "apps/form/src/features/movement/MovementCapabilitiesSection.tsx"
         },
         {
+          "testID": "movement-show-older-*",
+          "file": "apps/form/src/features/movement/MovementCapabilitiesSection.tsx"
+        },
+        {
           "testID": "movement-capabilities-stale",
           "file": "apps/form/src/features/movement/MovementCapabilitiesSection.tsx"
         },
@@ -10349,7 +10353,7 @@
         "Tab Progress, below the stats"
       ],
       "states": [
-        "dated checks and count for each lift",
+        "three dated checks and count for each lift, with Show older checks when more are loaded",
         "recorded setup changed",
         "stale after a failed refresh",
         "a lift or check newer than this app",
@@ -10639,6 +10643,10 @@
         {
           "path": "apps/form/src/features/movement/MovementReviewView.tsx",
           "symbol": "export function MovementReviewView"
+        },
+        {
+          "path": "apps/form/src/features/movement/MovementCaptureFlow.tsx",
+          "symbol": "export function FormCheck"
         }
       ],
       "selectors": [
@@ -10648,7 +10656,7 @@
         },
         {
           "testID": "movement-review-title",
-          "file": "apps/form/src/features/movement/MovementReviewView.tsx"
+          "file": "apps/form/src/features/movement/MovementCaptureFlow.tsx"
         },
         {
           "testID": "movement-badge-sample",
@@ -10676,6 +10684,10 @@
         },
         {
           "testID": "movement-confirm-reps",
+          "file": "apps/form/src/features/movement/MovementReviewView.tsx"
+        },
+        {
+          "testID": "movement-rep-list",
           "file": "apps/form/src/features/movement/MovementReviewView.tsx"
         },
         {
@@ -10719,9 +10731,10 @@
         "After analyzing an imported or recorded live clip, after a summary-only live check or from the sample set"
       ],
       "states": [
-        "unscored",
-        "editable estimate from a clip, or manual count prompt",
-        "confirmed count",
+        "unscored, with one lift title",
+        "built-in sample with a save restriction and no count field",
+        "editable estimate from a clip, or manual count when no estimate is available or a live replay fails",
+        "confirmed count, with numbered rows after confirming a clip estimate unchanged",
         "a specific visibility limit when observed",
         "saving",
         "a reused ID or a different result in the save reply shows a warning and no Delete action, even if another check with that ID loads",
@@ -10762,10 +10775,10 @@
       ],
       "entryPoints": [
         "A saved-check badge on a workout or session movement",
-        "Progress > Movement capabilities > a recent check"
+        "Progress > Movement capabilities > a recent or revealed older check"
       ],
       "states": [
-        "selected lift and date",
+        "lift and date, with the linked workout exercise name when available",
         "confirmed count on a versioned unscored check when provided",
         "delete action"
       ],

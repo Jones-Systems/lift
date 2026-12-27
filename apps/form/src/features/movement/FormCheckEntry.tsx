@@ -71,7 +71,10 @@ export function FormCheckEntry({ ports, target, assessments, sets, testID = 'for
       <MovementCaptureFlow visible={checking} target={target} ports={ports} onClose={() => setChecking(false)}
         onSaved={assessments.added} onDeleted={assessments.removed} />
       <SavedAssessmentModal record={open && ports.assessments && matchesAssessment(ports.assessments.identities.snapshot(), open)
-        && assessments.items.some(item => item.id === open.id) ? open : null} ports={ports} onClose={() => setOpen(null)} onDeleted={assessments.removed} />
+        && assessments.items.some(item => item.id === open.id) ? open : null}
+        exerciseLabel={open && open.exerciseKind === target.exerciseKind && open.workoutSessionId === target.workoutSessionId
+          && (!open.exerciseOccurrenceId || open.exerciseOccurrenceId === target.exerciseOccurrenceId) ? target.exerciseLabel : undefined}
+        ports={ports} onClose={() => setOpen(null)} onDeleted={assessments.removed} />
     </View>
   );
 }

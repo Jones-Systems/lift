@@ -26,6 +26,7 @@ const at = '2026-12-15T09:00:00.000Z';
 const exercises: Record<string, Exercise> = {
   'ex-squat': { id: 'ex-squat', name: 'Back Squat', loadLabel: 'Barbell', retired: false, provenance: {}, requiredConstraints: [], cues: [] },
 };
+const frontSquat = { 'ex-squat': { ...exercises['ex-squat']!, name: 'Front squat' } };
 const set = (id: string, setNumber: number) => ({ id, occurrenceId: 'occ-1', setNumber, reps: 5, weightKg: 100, status: 'confirmed' as const,
   createdAt: at, updatedAt: at, revision: setNumber + 1 });
 function session(status: 'active' | 'completed'): WorkoutSession {
@@ -51,7 +52,7 @@ test('Workout: Check form binds the session, movement and last set; saved checks
   const existing = savedFor('a-1', 'set-1');
   const { store } = fakeStore([existing]);
   const fake = fakeNative();
-  await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(session('active'))} exercises={exercises} loadUnit="kg"
+  await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(session('active'))} exercises={frontSquat} loadUnit="kg"
     stats={null} onLeave={() => {}} onOpenCues={() => {}} movement={ports({ fake, assessments: store })} />);
   await act(async () => {});
   expect(store.listMovementAssessments).toHaveBeenCalledWith({ workoutSessionId: 'session-1', limit: 200 }, 'afterMerge');
@@ -64,16 +65,22 @@ test('Workout: Check form binds the session, movement and last set; saved checks
   await press('movement-choose-video');
   await press('movement-analyze');
   await act(async () => { fake.analysis.pending!.resolve(clipResult(CLIP, 'squat', true)); });
+  const formCheck = within(screen.getByTestId('movement-flow'));
+  expect(formCheck.getByRole('header', { name: 'Front squat' })).toBeTruthy();
+  expect(formCheck.getAllByText('Front squat')).toHaveLength(1);
   await press('movement-save');
   expect(store.saveMovementAssessment.mock.calls[0]![0]).toMatchObject({
     schemaVersion: 2, kind: 'unscored', exerciseKind: 'squat', confirmedRepCount: null, workoutSessionId: 'session-1', exerciseOccurrenceId: 'occ-1', setId: 'set-2', setRevision: 3,
   });
+  expect(store.saveMovementAssessment.mock.calls[0]![0]).not.toHaveProperty('exerciseLabel');
   await press('movement-close');
   expect(screen.getByTestId('a-form-check-badge-saved-1')).toBeTruthy();
 
   // Open the earlier check and delete it.
   await press('a-form-check-badge-a-1');
   expect(screen.getByTestId('movement-saved-review')).toBeTruthy();
+  expect(within(screen.getByTestId('movement-saved-review')).getByRole('header', { name: 'Front squat' })).toBeTruthy();
+  expect(screen.queryByText('Selected lift')).toBeNull();
   expect(screen.queryByTestId('movement-save')).toBeNull();
   await press('movement-delete');
   expect(screen.getByText(MC.deleteConfirm)).toBeTruthy();
@@ -245,6 +252,9 @@ test('Session Detail: completed sessions offer Check form per movement with save
   await act(async () => {});
   expect(screen.getByTestId('a-session-form-check-occ-1-start')).toBeTruthy();
   expect(within(screen.getByTestId('a-session-form-check-occ-1-badge-a-1')).getByText('Set 2 · Saved check')).toBeTruthy();
+  await press('a-session-form-check-occ-1-badge-a-1');
+  expect(screen.getByTestId('movement-review-title').props.children).toBe('Back Squat');
+  await press('movement-close');
   await press('a-session-form-check-occ-1-start');
   expect(screen.getByTestId('movement-flow')).toBeTruthy();
 });
@@ -340,16 +350,20 @@ test.each(['Progress', 'Workout'])('%s cannot delete a different check using a r
   } else expect(screen.queryByTestId('a-form-check-badge-b')).toBeNull();
 });
 
-test('Progress cannot delete an earlier check returned verbatim for a new unscored review', async () => {
+test('Progress cannot adopt or delete an identical older v2 check after an uncertain save and retry', async () => {
   const fake = fakeNative(), clip = clipResult(CLIP, 'squat', true);
   const input = reviewFromInput(toLiftSetInput(clip as never, null), { captureMode: 'post_clip' }).saveInput!;
-  const prior = record('b', legacyInput());
+  const prior = record('b', input);
   const deleted: string[] = [];
-  let submitted: unknown;
-  const store = createMovementAssessmentStore(async (path, method, body) => {
+  const posts: { path: string; body: unknown; key?: string }[] = [];
+  const store = createMovementAssessmentStore(async (path, method, body, key) => {
     if (path.includes('/capabilities')) return historyResponse;
     if (method === 'DELETE') { deleted.push(path); return { id: 'b', deleted: true }; }
-    if (method === 'POST') { submitted = body; return prior; }
+    if (method === 'POST') {
+      posts.push({ path, body, key });
+      if (posts.length === 1) throw new ApiError(502, 'unconfirmed', 'Lost response', true);
+      return prior;
+    }
     return { items: [prior] };
   }, () => true, prior.accountId);
   await render(<MovementCapabilitiesSection ports={ports({ fake, assessments: store })} />);
@@ -361,8 +375,11 @@ test('Progress cannot delete an earlier check returned verbatim for a new unscor
   await press('movement-analyze');
   await act(async () => { fake.analysis.pending!.resolve(clip); });
   await press('movement-save');
-  expect(submitted).toEqual(input);
-  expect(prior.schemaVersion).toBe(1);
+  expect(screen.getByTestId('movement-save-unknown')).toBeTruthy();
+  await press('movement-save');
+  expect(posts).toHaveLength(2);
+  expect(posts[0]).toMatchObject({ body: input, key: expect.any(String) });
+  expect(posts[0]).toEqual(posts[1]);
   if (screen.queryByTestId('movement-delete')) {
     await press('movement-delete');
     await press('movement-delete-confirm-action');
@@ -422,6 +439,60 @@ test('Progress: Movement capabilities withholds old scores and coaching, keeps t
   await press('movement-delete-confirm-action');
   expect(store.deleteMovementAssessment).toHaveBeenCalledWith('a-1', expect.any(String), savedFor('a-1', 'set-1'));
   expect(store.getMovementHistory).toHaveBeenCalledTimes(2);
+});
+
+test('Progress shows older checks recovered past 50 newer checks of another lift and deletes either saved version', async () => {
+  const unscored = { schemaVersion: 2, kind: 'unscored', exerciseKind: 'squat', captureMode: 'post_clip', confirmedRepCount: 6 } as const;
+  const squat = [record('squat-v1', legacyInput(), '2026-12-11T09:00:00.000Z'), record('squat-v2', unscored, '2026-12-12T09:00:00.000Z'),
+    record('squat-v1-newer', legacyInput(), '2026-12-13T09:00:00.000Z'), record('squat-v2-newer', unscored, '2026-12-14T09:00:00.000Z'),
+    record('squat-newest', unscored, '2026-12-15T09:00:00.000Z')];
+  const bench = Array.from({ length: 50 }, (_, i) => record(`bench-${i}`, { ...unscored, exerciseKind: 'bench_press' },
+    `2026-12-16T09:00:${String(i).padStart(2, '0')}.000Z`));
+  const { store } = fakeStore([...squat, ...bench]);
+  const all = store.listMovementAssessments.getMockImplementation()!;
+  store.listMovementAssessments.mockImplementation(async filters => ({ items: [...(await all(filters)).items]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, (filters as { limit?: number } | undefined)?.limit ?? 50) }));
+  await render(<MovementCapabilitiesSection ports={ports({ assessments: store })} />);
+  await act(async () => {});
+  expect(store.listMovementAssessments).toHaveBeenCalledWith({ limit: 50 }, 'afterMerge');
+  expect(store.listMovementAssessments).toHaveBeenCalledWith({ exerciseKind: 'squat', limit: 200 }, 'afterMerge');
+  expect(screen.getByTestId('movement-recent-squat-newest')).toBeTruthy();
+  expect(screen.queryByTestId('movement-recent-squat-v1')).toBeNull();
+  expect(screen.queryByTestId('movement-recent-squat-v2')).toBeNull();
+  const card = within(screen.getByTestId('movement-capability-squat'));
+  await fireEvent.press(card.getByRole('button', { name: 'Show older checks' }));
+  expect(card.getByRole('button', { name: 'Show fewer checks' })).toBeTruthy();
+  for (const check of [squat[0]!, squat[1]!]) {
+    await press(`movement-recent-${check.id}`);
+    expect(screen.queryByText(/Old coaching|overall score/i)).toBeNull();
+    if (check.schemaVersion === 2) expect(screen.getByText(MC.confirmedReps(6))).toBeTruthy();
+    await press('movement-delete'); await press('movement-delete-confirm-action');
+    expect(store.deleteMovementAssessment).toHaveBeenCalledWith(check.id, expect.any(String), check);
+    expect(screen.queryByTestId(`movement-recent-${check.id}`)).toBeNull();
+  }
+});
+
+test.each(['matching', 'unavailable', 'conflicting link'] as const)('Progress resolves the workout exercise name at read time when the lookup is %s', async outcome => {
+  const saved = record('linked', { schemaVersion: 2, kind: 'unscored', exerciseKind: 'squat', captureMode: 'live', confirmedRepCount: 4,
+    workoutSessionId: 'session-1', setId: 'set-2', ...(outcome === 'conflicting link' ? { exerciseOccurrenceId: 'other' } : {}) });
+  const { store } = fakeStore([saved]);
+  const reply = deferred<WorkoutSession>();
+  const readWorkout = jest.fn((_id: string) => reply.promise);
+  await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={frontSquat} loadUnit="kg"
+    onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}}
+    movement={ports({ assessments: store, workout: readWorkout })} />);
+  expect(readWorkout).not.toHaveBeenCalled();
+  await press('movement-recent-linked');
+  expect(readWorkout).toHaveBeenCalledWith('session-1');
+  expect(screen.getByTestId('movement-review-title').props.children).toBe('Barbell squat');
+  await press('movement-delete');
+  await act(async () => {
+    if (outcome === 'unavailable') reply.reject(new Error('Synthetic workout lookup failure'));
+    else reply.resolve(session('completed'));
+  });
+  expect(screen.getByTestId('movement-review-title').props.children).toBe(outcome === 'matching' ? 'Front squat' : 'Barbell squat');
+  expect(screen.getByTestId('movement-delete-confirm-action')).toBeTruthy();
+  expect(screen.getByText(MC.confirmedReps(4))).toBeTruthy();
 });
 
 test('Progress: an empty history offers the existing Form Check entry', async () => {

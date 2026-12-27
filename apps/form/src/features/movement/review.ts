@@ -70,14 +70,14 @@ function visibilityLimit(analysis: LiftSetAnalysis, frames: readonly PoseFrame[]
     const missing = seen.indexOf(false);
     if (seen.includes(true) && missing >= 0) return MC.jointMissing(required[missing]!.toLowerCase());
   }
-  if (analysis.abstained && analysis.abstained !== 'no_reps') return MC.viewUnknown;
+  if (analysis.abstained && analysis.abstained !== 'no_reps') return MC.reviewViewUnknown;
   return null;
 }
 
 export function reviewFromInput(input: LiftSetInput, options: AnalysisOptions): MovementReview {
   if (options.sample) return freshReview(input.exercise, options, 'analysis', null, null);
   if (input.frames.some((frame, index, frames) => !Number.isFinite(frame.t) || (index > 0 && frame.t <= frames[index - 1]!.t))) {
-    return freshReview(input.exercise, options, 'analysis', null, MC.viewUnknown);
+    return freshReview(input.exercise, options, 'analysis', null, MC.reviewViewUnknown);
   }
   const checks = LIFT_CHECKS[input.exercise].filter(movementClaimApproved);
   const analysis = analyzeLiftSet(input, checks);
@@ -92,7 +92,7 @@ export function reviewFromLiveSummary(summary: MovementSetSummary, options: Omit
   const aligned = summary.exerciseKind === options.exercise;
   const poseSeen = aligned && summary.framesEvaluated > 0
     && summary.framesWithPose / summary.framesEvaluated >= MIN_TRACKED_FRAME_SHARE;
-  return freshReview(options.exercise, { ...options, captureMode: 'live' }, 'live_summary', null, poseSeen ? null : MC.viewUnknown);
+  return freshReview(options.exercise, { ...options, captureMode: 'live' }, 'live_summary', null, poseSeen ? null : MC.reviewViewUnknown);
 }
 
 export function reviewFromRecord(record: MovementAssessmentRecord): MovementReview {

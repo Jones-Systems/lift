@@ -9,7 +9,7 @@ import { MovementReviewView } from '../../../src/features/movement/MovementRevie
 import type { FormCheckTarget } from '../../../src/features/movement/ports';
 import { reviewFromInput, sampleInput } from '../../../src/features/movement/review';
 import { useSessionAssessments } from '../../../src/features/movement/useSessionAssessments';
-import { CLIP, calibrationFor, clipResult, emptySummary, fakeCamera, fakeNative, fakeStore, liveRep, ports } from './harness';
+import { CLIP, calibrationFor, clipResult, emptySummary, fakeCamera, fakeNative, fakeStore, liveRep, ports, REPLAY_CLIP } from './harness';
 
 jest.mock('expo-crypto', () => ({
   ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
@@ -21,15 +21,39 @@ let said: string[] = [];
 beforeEach(() => {
   said = [];
   jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(text => { said.push(text); });
+  jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(text => { said.push(text); });
 });
 afterEach(async () => { await cleanup(); jest.restoreAllMocks(); });
 const press = (id: string, event?: Parameters<typeof fireEvent.press>[1]) => fireEvent.press(screen.getByTestId(id), event);
 
-async function openLive() {
+const nativeTotal = 37;
+const nativeReps = Array.from({ length: nativeTotal }, (_, index) => liveRep(index));
+
+function expectNativeCountHidden() {
+  const value = new RegExp(`(?<![0-9])${nativeTotal}(?![0-9])`);
+  const text = screen.queryAllByText(value).map(node => node.props.children);
+  const accessibility: string[] = [];
+  function walk(node: unknown) {
+    if (Array.isArray(node)) { node.forEach(walk); return; }
+    if (!node || typeof node !== 'object') return;
+    const { props = {}, children } = node as { props?: Record<string, unknown>; children?: unknown };
+    for (const [key, prop] of Object.entries(props)) {
+      if (key.startsWith('accessibility') || key.startsWith('aria-') || ['value', 'defaultValue', 'placeholder'].includes(key)) {
+        const rendered = JSON.stringify(prop);
+        if (rendered && value.test(rendered)) accessibility.push(`${key}: ${rendered}`);
+      }
+    }
+    walk(children);
+  }
+  walk(screen.toJSON());
+  expect({ text, accessibility, speech: said.filter(line => value.test(line)) }).toEqual({ text: [], accessibility: [], speech: [] });
+}
+
+async function openLive(onLiveCountReview?: jest.Mock) {
   const fake = fakeNative({ live: true }), camera = fakeCamera();
-  await render(<FormCheck target={target} ports={ports({ fake, cameraView: camera.Camera, assessments: fakeStore().store })} onClose={() => {}} />);
-  await press('movement-mode-live');
-  await press('movement-open-live');
+  await render(<FormCheck target={target} ports={ports({ fake, cameraView: camera.Camera, assessments: fakeStore().store })} onClose={() => {}}
+    onLiveCountReview={onLiveCountReview} />);
+  if (!onLiveCountReview) { await press('movement-mode-live'); await press('movement-open-live'); }
   return { fake, camera };
 }
 
@@ -37,6 +61,7 @@ test('a video check says when the plate is marked, when analysis starts and when
   const fake = fakeNative();
   await render(<FormCheck target={target} ports={ports({ fake, assessments: fakeStore().store })} onClose={() => {}} />);
   await press('movement-choose-video');
+  expectNativeCountHidden();
   expect(said).toEqual([]);
   await press('movement-anchor-target', { nativeEvent: { locationX: 108, locationY: 192 } });
   await press('movement-anchor-target', { nativeEvent: { locationX: 100, locationY: 200 } });
@@ -47,29 +72,66 @@ test('a video check says when the plate is marked, when analysis starts and when
   // Progress is read on the bar itself, not spoken over and over.
   await act(async () => { fake.emit('onAnalysisProgress', { clipId: CLIP, progress: 0.5, framesAnalyzed: 150 }); });
   expect(said).toHaveLength(3);
-  await act(async () => { fake.analysis.pending!.resolve(clipResult(CLIP, 'squat', true)); });
+  const clip = clipResult(CLIP, 'squat', true);
+  await act(async () => { fake.analysis.pending!.resolve({ ...clip, summary: emptySummary('squat', clip.calibration, nativeReps) }); });
+  expectNativeCountHidden();
   expect(said.slice(3)).toEqual([MC.reviewReps]);
+  expect(screen.getByTestId('movement-scroll').props.keyboardShouldPersistTaps).toBe('handled');
 });
 
-test('a live check announces the plate tap and suppresses the native rep count', async () => {
-  const { fake, camera } = await openLive();
-  await act(async () => { camera.last().onPlateAnchored!({ nativeEvent: { x: 0.31, y: 0.62, diameterConfirmed: true } }); });
-  expect(said).toEqual([MC.anchorSet]);
+test.each(['summary', 'replay', 'starting check'] as const)('the native count never reaches live %s text, accessibility or speech', async mode => {
+  const handBack = mode === 'starting check' ? jest.fn() : undefined;
+  const { fake, camera } = await openLive(handBack);
+  expectNativeCountHidden();
+  if (!handBack) {
+    await act(async () => { camera.last().onPlateAnchored!({ nativeEvent: { x: 0.31, y: 0.62, diameterConfirmed: true } }); });
+    expect(said).toEqual([MC.anchorSet]);
+  }
   await press('movement-live-start');
-  await act(async () => { fake.emit('onLiveRepCompleted', { ...liveRep(0), sessionId: 'live-1' }); });
-  await act(async () => { fake.emit('onLiveRepCompleted', { ...liveRep(1), sessionId: 'live-1' }); });
-  expect(said).toEqual([MC.anchorSet]);
+  await act(async () => {
+    fake.emit('onLiveFrameSummary', { phase: 'eccentric', sessionId: 'live-1', timestampSec: 1, repCount: nativeTotal, inTargetZone: true,
+      kneeDeg: 74, barDriftNorm: null, thermalState: 'nominal', processingFps: 59 });
+    fake.emit('onLiveRepCompleted', { ...liveRep(nativeTotal - 1), sessionId: 'live-1' });
+  });
+  expect(screen.getByTestId('movement-hud-fps').props.children).toBe('59');
+  expectNativeCountHidden();
+  expect(said).toEqual(handBack ? [] : [MC.anchorSet]);
+  await press('movement-live-stop');
+  const recordedClip = mode === 'replay' ? { clipId: REPLAY_CLIP, uri: 'file:///synthetic.mov', truncated: false } : null;
+  await act(async () => { fake.stop.pending!.resolve({ sessionId: 'live-1', reason: 'stopped', recordedClip,
+    summary: emptySummary('squat', calibrationFor(null, false), nativeReps) }); });
+  expectNativeCountHidden();
+  if (recordedClip) {
+    expect(screen.getByTestId('movement-analyzing')).toBeTruthy();
+    const clip = clipResult(REPLAY_CLIP, 'squat', true);
+    await act(async () => { fake.analysis.pending!.resolve({ ...clip, summary: emptySummary('squat', clip.calibration, nativeReps) }); });
+    expect(screen.getByText(MC.estimatedReps(5))).toBeTruthy();
+    expectNativeCountHidden();
+  } else if (handBack) {
+    expect(handBack).toHaveBeenCalledWith(expect.objectContaining({ estimatedRepCount: null }));
+  } else {
+    expect(screen.getByLabelText(MC.countPrompt).props.value).toBe('');
+  }
 });
 
 test('an unreadable live set uses the same visibility fallback in speech and text', async () => {
   const { fake } = await openLive();
+  expect(screen.getByText(MC.viewUnknown)).toBeTruthy();
   await press('movement-live-start');
   await press('movement-live-stop');
   await act(async () => { fake.stop.pending!.resolve({ sessionId: 'live-1', reason: 'stopped', recordedClip: null,
     summary: { ...emptySummary('squat', calibrationFor(null, false)), framesWithPose: 0 } }); });
-  expect(said).toEqual([MC.viewUnknown]);
-  expect(screen.getAllByText(MC.viewUnknown)).toHaveLength(1);
+  expect(said).toEqual(['I couldn’t check the view.']);
+  expect(screen.getAllByText('I couldn’t check the view.')).toHaveLength(1);
+  expect(screen.queryByText(MC.viewUnknown)).toBeNull();
   expect(screen.getByLabelText(MC.countPrompt).props.value).toBe('');
+});
+
+test('opening a built-in sample never speaks the rep-review instruction', async () => {
+  await render(<FormCheck target={target} ports={ports()} onClose={() => {}} />);
+  await press('movement-sample');
+  expect(screen.getByText(MC.sampleNote)).toBeTruthy();
+  expect(said).toEqual([]);
 });
 
 test('the live page scrolls, so Start, Stop and Cancel below the camera can be reached', async () => {

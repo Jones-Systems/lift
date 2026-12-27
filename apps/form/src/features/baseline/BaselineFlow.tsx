@@ -217,13 +217,15 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
     if (answer === 'granted') { reader?.stop(); setFilming(true); }
     else setMessage('The camera isn’t allowed, so count this set yourself. Everything else works the same.');
   };
-  const reviewed = (id: StepId, review: MovementReview) => {
-    if (review.sample) return;
+  const reviewed = (id: StepId, review: MovementReview | null) => {
+    if (review?.sample) return;
     setFilming(false);
     if (!current() || barred || ended) return;
-    if (review.exercise !== 'squat' || review.captureMode !== 'live' || review.source === 'saved') return;
-    // The native live count is internal. The starting check asks the person for a count after Stop.
+    // The native live count is internal. The starting check asks the person for a count after the attempt.
     show({ name: 'after', step: id, result: emptyResult(wayFor(id)), camera: true });
+    if (!review || review.exercise !== 'squat' || review.captureMode !== 'live' || review.source !== 'live_summary') {
+      setMessage('I couldn’t use that set. You can enter your reps yourself.');
+    }
   };
 
   const input = planInput(baseline, background, injury);
@@ -437,9 +439,10 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
       const step = stepOf(protocol, page.step);
       const { result } = page;
       const answerAmount = result.source === 'camera' ? null : result.amount;
+      const camera = page.camera || result.source === 'camera';
       const put = (change: Partial<StepResult>) => {
         const next = { ...result, ...change };
-        setPage({ ...page, result: next });
+        setPage({ ...page, camera: camera ? true : undefined, result: next });
         // Pain or feeling unsteady is saved the moment it is picked, in case the app closes. So is correcting it.
         if (!mayRepeat(next) || !mayRepeat(result)) keep(withStep(baseline, step.id, next));
       };
@@ -459,7 +462,7 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
               ? 'You left the app before there was a time to save.' : `You left the app after ${amountText('hold', result.amount)}, so this time may be short.`}
               captureId="a-interrupted" announce action={again ? { label: 'Start again', onPress: () => setup(step.id) } : null} /> : null}
             <Fields>
-              <StepperField full label={step.kind === 'hold' ? 'Seconds held' : (page.camera || result.source === 'camera') && answerAmount === null && clear ? MC.countPrompt : 'How many'}
+              <StepperField full label={step.kind === 'hold' ? 'Seconds held' : camera ? MC.countPrompt : 'How many'}
                 testID="a-amount" value={answerAmount === null ? '—' : String(answerAmount)}
                 onStep={(d) => { const amount = amountFor(step, (answerAmount ?? 0) + d); put({ amount, source: amount === null ? null : 'typed' }); }} />
             </Fields>
