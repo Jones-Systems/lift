@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { AppState, StyleSheet, View } from 'react-native';
 import type { Profile } from '../../api/domain';
 import { MovementCaptureFlow } from '../movement/MovementCaptureFlow';
+import { MC } from '../movement/copy';
 import { movementPortsFor, type MovementPorts } from '../movement/ports';
 import type { MovementReview } from '../movement/review';
 import { AREAS, areasPhrase, needsPause, pauseText, type InjuryAnswer } from '../onboarding/model';
@@ -27,7 +28,7 @@ import { GuideReader, deviceVoice, type GuideVoice, type ReaderState } from './v
 type Page =
   | { name: 'loading' | 'start' | 'unwell' | 'stopped' | 'review' }
   | { name: 'setup' | 'do'; step: StepId }
-  | { name: 'after'; step: StepId; result: StepResult; /** Opened from the notes, so saving goes back there. */ edit?: boolean };
+  | { name: 'after'; step: StepId; result: StepResult; camera?: true; /** Opened from the notes, so saving goes back there. */ edit?: boolean };
 /** What the person decided. `injury` is set when the injury question has to come next. */
 export type BaselineChoice = { injury: InjuryAnswer | null; background: 'regular' | 'returning' | null };
 
@@ -77,7 +78,10 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
   const [getReady, setGetReady] = useState<number>(protocol.getReady[1] ?? 10);
   const [count, setCount] = useState(0);
   const [asking, setAsking] = useState(false);
+  const [requestingCamera, setRequestingCamera] = useState(false);
+  const permissionRequest = useRef<{ dismissed: boolean } | null>(null);
   const [filming, setFilming] = useState(false);
+  const liveAttempt = useRef<'closed' | 'open' | 'stopping'>('closed');
   const alive = useRef(true);
   const current = () => alive.current && isCurrent();
   const open = page.name === 'do' ? stepOf(protocol, page.step) : null;
@@ -163,8 +167,12 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
 
   /* ---------------- moving between pages ---------------- */
 
+  const dismissCameraPrompt = () => {
+    if (permissionRequest.current) permissionRequest.current.dismissed = true;
+    setAsking(false);
+  };
   /** Ends speech, the timer and the camera together. Nothing starts again until the person asks. */
-  const quiet = () => { reader?.stop(); setFilming(false); setAsking(false); };
+  const quiet = () => { reader?.stop(); liveAttempt.current = 'closed'; setFilming(false); dismissCameraPrompt(); };
   const show = (next: Page) => { quiet(); setMessage(null); setPage(next); };
   const home = () => show({ name: hasResults(baseline) ? 'review' : 'start' });
   const setup = (id: StepId) => { if (barred || ended) { home(); return; } timer.reset(); setCount(0); show({ name: 'setup', step: id }); say(setupLines(stepOf(protocol, id), wayFor(id))); };
@@ -210,21 +218,38 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
   const caps = useMemo(() => { try { return camera?.vision.getCapabilities() ?? null; } catch { return null; } }, [camera]);
   const cameraWorks = !!caps?.available && !!camera?.cameraView && caps.liveTracking && caps.exerciseKinds.includes('squat');
   const allowCamera = async () => {
-    const answer = await camera!.vision.requestCameraPermission().catch(() => 'failed');
+    if (!camera || !asking || permissionRequest.current || liveAttempt.current !== 'closed' || !current()) return;
+    const request = { dismissed: false };
+    permissionRequest.current = request;
+    setRequestingCamera(true);
+    let granted = false;
+    try { granted = (await camera.vision.requestCameraPermission()) === 'granted'; }
+    catch { /* Keep manual counting available after a failed permission request. */ }
+    // A dismissed prompt still holds the native request until it settles.
+    permissionRequest.current = null;
     if (!current()) return;
+    setRequestingCamera(false);
+    if (request.dismissed || liveAttempt.current !== 'closed') return;
     setAsking(false);
-    if (answer === 'granted') { reader?.stop(); setFilming(true); }
+    if (granted) { reader?.stop(); liveAttempt.current = 'open'; setFilming(true); }
     else setMessage('The camera isn’t allowed, so count this set yourself. Everything else works the same.');
   };
-  /** Takes only the count, and closes before Form Check can show its scores. A sample set is not this person's. */
-  const reviewed = (id: StepId, review: MovementReview) => {
-    if (review.sample) return;
+  const reviewed = (id: StepId, review?: MovementReview | null) => {
+    if (liveAttempt.current === 'closed' || review?.sample) return;
+    liveAttempt.current = 'closed';
     setFilming(false);
-    if (!current()) return;
-    if (review.exercise === 'squat' && review.captureMode === 'live' && review.source !== 'saved'
-      && review.status === 'reviewed' && review.reps.length > 0 && review.reps.every((rep) => rep.status !== 'withheld'))
-      after(id, { amount: amountFor(stepOf(protocol, id), review.reps.length), source: 'camera' });
-    else setMessage('The camera couldn’t see that set clearly enough to count it. Count it yourself instead.');
+    if (!current() || barred || ended) return;
+    // The native live count is internal. The starting check asks the person for a count after the attempt.
+    show({ name: 'after', step: id, result: emptyResult(wayFor(id)), camera: true });
+    // Closing after Stop can reach this page before there is a result to check.
+    if (review !== undefined && (!review || review.exercise !== 'squat' || review.captureMode !== 'live' || review.source !== 'live_summary')) {
+      setMessage('I couldn’t use that set. You can enter your reps yourself.');
+    }
+  };
+  const closeFilm = (id: StepId) => {
+    if (liveAttempt.current === 'stopping') { reviewed(id); return; }
+    liveAttempt.current = 'closed';
+    setFilming(false);
   };
 
   const input = planInput(baseline, background, injury);
@@ -374,11 +399,11 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
             {step.camera && cameraWorks ? (asking ? (
               <Panel testID="a-camera-ask" style={s.lines}>
                 <Txt role="bodyStrong">Use the camera for this set?</Txt>
-                <Txt role="body">It counts squats from the side. The video is only used on this phone, and Form doesn’t save or send it. You’ll check the count.</Txt>
-                <OutlineAction label="Use the camera" testID="a-camera-allow" onPress={() => void allowCamera()} />
-                <PlainAction label="Count myself" captureId="a-camera-decline" chevron={null} onPress={() => setAsking(false)} />
+                <Txt role="body">Film from the side. You’ll enter your reps after you stop. Form doesn’t save or send a video.</Txt>
+                <OutlineAction label="Use the camera" testID="a-camera-allow" disabled={requestingCamera} onPress={() => void allowCamera()} />
+                <PlainAction label="Count myself" captureId="a-camera-decline" chevron={null} onPress={dismissCameraPrompt} />
               </Panel>
-            ) : <PlainAction label="Count with the camera instead" captureId="a-camera" onPress={() => { setMessage(null); setAsking(true); }} />) : null}
+            ) : <PlainAction label="Use the camera instead" captureId="a-camera" onPress={() => { setMessage(null); setAsking(true); }} />) : null}
             {notWell}
           </Section>
         </>
@@ -437,9 +462,11 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
     case 'after': {
       const step = stepOf(protocol, page.step);
       const { result } = page;
+      const answerAmount = result.source === 'camera' ? null : result.amount;
+      const camera = page.camera || result.source === 'camera';
       const put = (change: Partial<StepResult>) => {
         const next = { ...result, ...change };
-        setPage({ ...page, result: next });
+        setPage({ ...page, camera: camera ? true : undefined, result: next });
         // Pain or feeling unsteady is saved the moment it is picked, in case the app closes. So is correcting it.
         if (!mayRepeat(next) || !mayRepeat(result)) keep(withStep(baseline, step.id, next));
       };
@@ -458,10 +485,10 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
             {result.interrupted ? <Notice kind="info" text={result.amount === null
               ? 'You left the app before there was a time to save.' : `You left the app after ${amountText('hold', result.amount)}, so this time may be short.`}
               captureId="a-interrupted" announce action={again ? { label: 'Start again', onPress: () => setup(step.id) } : null} /> : null}
-            {result.source === 'camera' ? <Notice kind="info" text={`The camera counted ${result.amount}. Change it if that’s not right.`} captureId="a-camera-count" announce /> : null}
             <Fields>
-              <StepperField full label={step.kind === 'hold' ? 'Seconds held' : 'How many'} testID="a-amount" value={result.amount === null ? '—' : String(result.amount)}
-                onStep={(d) => { const amount = amountFor(step, (result.amount ?? 0) + d); put({ amount, source: amount === null ? null : 'typed' }); }} />
+              <StepperField full label={step.kind === 'hold' ? 'Seconds held' : camera ? MC.countPrompt : 'How many'}
+                testID="a-amount" value={answerAmount === null ? '—' : String(answerAmount)}
+                onStep={(d) => { const amount = amountFor(step, (answerAmount ?? 0) + d); put({ amount, source: amount === null ? null : 'typed' }); }} />
             </Fields>
             <View style={s.group}>
               <Txt role="bodyStrong">What did you feel?</Txt>
@@ -611,7 +638,8 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
       </Settled>
       {camera && filming && page.name === 'setup' ? (
         <MovementCaptureFlow visible target={{ exerciseKind: 'squat', exerciseLabel: 'Squats, side-on' }} ports={camera}
-          onLiveCountReview={(review) => reviewed(page.step, review)} onClose={() => setFilming(false)} />
+          onLiveCountReview={(review) => reviewed(page.step, review)} onClose={() => closeFilm(page.step)}
+          onLiveStopRequested={() => { liveAttempt.current = 'stopping'; }} />
       ) : null}
     </>
   );

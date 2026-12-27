@@ -26,7 +26,9 @@ async function openPrivacy(bodyScan: boolean) {
 test('Form Check says when it saves and how to delete, using the names on its own buttons', async () => {
   await openPrivacy(false);
   const formCheck = within(screen.getByTestId('a-form-check-privacy'));
-  expect(formCheck.getByText(new RegExp(`Nothing, unless you tap ${MC.save}\\.`))).toBeTruthy();
+  const save = formCheck.getByText(new RegExp(`Nothing, unless you tap ${MC.save}\\.`));
+  expect(save.props.children).toMatch(/lift category, the date, whether you filmed the set live or chose a video, any links to a workout or set, and your rep count if you confirmed one/);
+  expect(save.props.children).toMatch(/Older checks may still contain earlier measurements, scores and coaching notes/);
   expect(formCheck.getByText(new RegExp(`Open it from Progress or from its workout, then tap ${MC.delete}\\.`))).toBeTruthy();
 });
 
@@ -39,6 +41,7 @@ test('Body Scan saving is described only in a build that offers Body Scan', asyn
   // Button names from body/ScanResult.tsx and body/BodyFlow.tsx.
   expect(scan.getByText(/Nothing, unless you tap Save to profile\./)).toBeTruthy();
   expect(scan.getByText(/tap Delete saved scan\./)).toBeTruthy();
+  expect(scan.queryByText(/Form Check can use|adjust what it expects/i)).toBeNull();
 });
 
 test('the page has no internal notes and never says saved results are unavailable', async () => {

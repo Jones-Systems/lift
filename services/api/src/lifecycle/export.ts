@@ -11,6 +11,7 @@ import { plusPreviewKind, plusPreviewOperation, previewReceipt, previewRecord } 
 import { firstPlanOperation, firstPlanReceiptSchema } from '../integration/first-plan/contracts.js';
 import type { Sqlite } from '../storage.js';
 import type { AccountContext, ExportNext, ExportSnapshot, LifecycleAdapter, SafeExportSection } from './types.js';
+import { isUnscoredReviewDocument, readUnscoredReviewDocument } from '../movement-assessments/unscored.js';
 
 export const ACCOUNT_EXPORT_MAX_BYTES = 16 * 1024 * 1024;
 /** Sections that can be cut stop here, so that each part arrives within a phone's request time. */
@@ -241,6 +242,9 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
             if (kind === UI_CUSTOMIZATION_DOCUMENT_KIND) projectDocument = projectUiCustomizationDocument;
             else if (kind === plusPreviewKind) projectDocument = previewRecord;
             else if (typeof kind === 'string' && isCustomDocument(kind)) projectDocument = raw => projectCustomExerciseDocument(kind, raw);
+            else if (source.category === 'documents' && typeof kind === 'string' && isUnscoredReviewDocument(kind)) {
+              projectDocument = raw => readUnscoredReviewDocument(kind, raw, context.accountId);
+            }
             if (!shape && !projectDocument && kind !== confirmedCaptureKind) {
               entry.status = 'pending'; entry.reason = 'document_kind_requires_safe_projection';
               entry.omittedCount = (entry.omittedCount ?? 0) + 1; continue;

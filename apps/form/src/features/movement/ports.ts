@@ -19,6 +19,7 @@ export type MovementPorts = {
   cameraView: ComponentType<LiveMovementCameraViewProps> | null;
   /** Null when saving isn't available (no signed-in session). */
   assessments: MovementAssessmentStore | null;
+  workout?: FormResources['workout'];
   bodyScans: Pick<BodyScanStore, 'latestProportions'> | null;
 };
 
@@ -37,11 +38,13 @@ export type FormCheckTarget = {
  * here, never at import. Both stores share one captured auth intent: late answers from another sign-in are refused.
  */
 export function movementPortsFor(resources: FormResources | null, accountId: string, isCurrent: () => boolean = () => true): MovementPorts {
-  const session = resources?.boundTo(isCurrent)?.sessionRequest() ?? null;
+  const bound = resources?.boundTo(isCurrent);
+  const session = bound?.sessionRequest() ?? null;
   return {
     vision: movementVision(),
     cameraView: getLiveMovementCameraView(),
     assessments: session ? createMovementAssessmentStore(session.request, session.isCurrent, accountId) : null,
+    workout: session ? bound?.workout : undefined,
     bodyScans: session ? createBodyScanStore(session.request, session.isCurrent, accountId) : null,
   };
 }
