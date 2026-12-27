@@ -262,6 +262,117 @@ function floorPull(rows: Sample[]): RecognitionResult | null {
   return loadMovesWithHands(phases, size) ? identify('deadlift') : patternOnly('hinge');
 }
 
+// Reference paths in torso lengths. Wrist height supplies phase (0 at the high
+// hand, 1 at the low hand), so a pause or a slower return need not match a clock.
+// Shoulder and hip are displacements from the high-hand posture. The hand starts
+// at handY relative to the shoulder. Lean and joint bend are in quarter turns.
+type Motion = {
+  lift: ExerciseKind; shoulder: number; hip: number; handY: number;
+  lean: number; bend: number;
+};
+const paths: Motion[] = [
+  { lift: 'squat', shoulder: 1, hip: 0.85, handY: 0, lean: 0.4, bend: 1.3 },
+  { lift: 'squat', shoulder: 0.45, hip: 0.38, handY: 0, lean: 0.25, bend: 0.8 },
+  { lift: 'squat', shoulder: 1, hip: 0.85, handY: 0.35, lean: 0.4, bend: 1.3 },
+  { lift: 'rdl', shoulder: 0.5, hip: 0.09, handY: 1.05, lean: 0.6, bend: 0.25 },
+  { lift: 'deadlift', shoulder: 1.15, hip: 0.46, handY: 1.05, lean: 0.75, bend: 0.85 },
+  { lift: 'bench_press', shoulder: 0, hip: 0, handY: -1, lean: 1, bend: 1.5 },
+  { lift: 'overhead_press', shoulder: 0.1, hip: 0, handY: -1, lean: 0, bend: 1.5 },
+];
+
+function rankMotions(bands: Sample[][], origin: number, travel: number, size: number) {
+  const high = bands[0];
+  const shoulder = mid(high, s => s.shoulder.y), hip = mid(high, s => s.hip.y);
+  const knee = mid(high, s => s.kneeAngle);
+  // Score the worst of the three phase bands so a long rest cannot outvote
+  // missing or contradictory motion. Never substitute a zero for a missing joint.
+  const observations = bands.map(band => ({
+    d: (mid(band, s => s.wrist!.y) - origin) / travel,
+    shoulder: (mid(band, s => s.shoulder.y) - shoulder) / size,
+    hip: (mid(band, s => s.hip.y) - hip) / size,
+    handY: mid(band, s => (s.wrist!.y - s.shoulder.y) / size),
+    lean: mid(band, s => s.lean) / 90,
+    elbow: (170 - mid(band, s => s.elbowAngle)) / 90,
+    knee: (knee - mid(band, s => s.kneeAngle)) / 90,
+  }));
+  function error(path: Motion, sample: typeof observations[number]) {
+    const press = path.lift === 'bench_press' || path.lift === 'overhead_press', d = sample.d;
+    // Near lockout even a small drop in reach can require substantial elbow flexion.
+    return Math.hypot(
+      sample.shoulder - d * path.shoulder,
+      sample.hip - d * path.hip,
+      sample.handY - path.handY - (press ? 0.85 * d : 0),
+      sample.lean - (press ? path.lean : path.lean * d),
+      press ? sample.elbow - path.bend * Math.sqrt(d) : sample.knee - path.bend * d,
+    );
+  }
+  return paths.map(path => ({
+    lift: path.lift, score: Math.max(...observations.map(sample => error(path, sample))),
+  })).filter(p => Number.isFinite(p.score)).sort((a, b) => a.score - b.score);
+}
+
+function matchMotion(rows: Sample[], frames: readonly PoseFrame[]): RecognitionResult | null {
+  const size = mid(rows, s => s.torso);
+  if (!(size > 0.05) || rows.some((s, i) => i && (s.t - rows[i - 1].t > 0.5 ||
+      distance(s.hip, rows[i - 1].hip) > 0.7 * size))) return null;
+  const hands = rows.filter(s => s.wrist);
+  if (hands.length < 12 || hands[0].t - frames[0].t > 0.35 ||
+      frames[frames.length - 1].t - hands[hands.length - 1].t > 0.35 ||
+      hands.some((s, i) => i && s.t - hands[i - 1].t > 0.5)) return null;
+  const cycle = excursion(hands, s => s.wrist!.y, 0.25 * size);
+  if (!cycle) return null;
+  // Image y increases down. Compare both directions against the same path.
+  const { low: high, high: low, startsLow: startsHigh } = cycle;
+  const origin = mid(high, s => s.wrist!.y);
+  const travel = mid(low, s => s.wrist!.y) - origin;
+  const phase = (s: Sample) => (s.wrist!.y - origin) / travel;
+  const between = hands.filter(s => phase(s) > 0.25 && phase(s) < 0.75);
+  const turn = startsHigh ? low : high;
+  if (Math.min(high.length, low.length) < 3 || !between.some(s => s.t < turn[0].t) ||
+      !between.some(s => s.t > turn[turn.length - 1].t)) return null;
+
+  const bands = [high, between, low];
+  const ranked = rankMotions(bands, origin, travel, size);
+  const best = ranked[0];
+  if (!best || best.score > 0.55) return null;
+  const { lift } = best, pattern = patterns[lift];
+  const close = ranked.filter(p => p.score - best.score < 0.15);
+  if (close.some(p => patterns[p.lift] !== pattern)) return null;
+  const press = pattern === 'push' || pattern === 'overhead';
+  if (startsHigh !== (lift !== 'deadlift' && lift !== 'overhead_press')) return null;
+  const knee = mid(high, s => s.kneeAngle);
+  const kneeBend = knee - mid(low, s => s.kneeAngle);
+  if (press) {
+    if (bands.some(band => band.filter(s => Number.isFinite(s.elbowAngle)).length < 2) ||
+        !(mid(high, s => s.elbowAngle) > 140 && mid(low, s => s.elbowAngle) < 120) ||
+        span(rows, s => s.hip.y) > 0.2 * size) return null;
+  } else {
+    const feet = hands.filter(s => s.ankle);
+    if (!(knee > 145) || bands.some(band => band.filter(s => Number.isFinite(s.kneeAngle)).length < 2) ||
+        span(feet, s => s.ankle!.x) > 0.3 * size || span(feet, s => s.ankle!.y) > 0.2 * size ||
+        span(hands, s => s.wrist!.y - s.shoulder.y) > 0.4 * size ||
+        mid(low, s => s.split) > 0.65 * size || Math.abs(mid(low, s => s.footGap)) > 0.4 * size) return null;
+    if (pattern === 'squat' && !(kneeBend > 45)) return null;
+    if (pattern === 'hinge' && (!(mid(hands, s => s.elbowAngle) > 145) ||
+        (startsHigh && kneeBend > 45))) return null;
+  }
+  const target = pattern === 'squat' ? 'shoulder' : 'wrist';
+  if (close.some(p => p.lift !== lift) || !bands.every(band => follows(band, target, size)) ||
+      !follows(hands, target, size)) return patternOnly(pattern);
+  const loadHeight = (s: Sample) => s.bar?.y ?? NaN;
+  const descent = mid(low, loadHeight) - mid(high, loadHeight);
+  if (!(descent > 0.7 * travel && descent < 1.4 * travel)) return patternOnly(pattern);
+  if (pattern === 'squat' && (mid(high, s => s.lean) > 12 ||
+      Math.abs(mid(low, s => s.shoulder.x) - mid(high, s => s.shoulder.x)) > 0.26 * travel)) return patternOnly(pattern);
+  if (pattern === 'hinge') {
+    const gap = mid(low, s => s.ankle ? (s.ankle.y - s.wrist!.y) / size : NaN);
+    if (startsHigh ? !(gap > 0.82) : !(gap >= -0.1 && gap < 0.82 && kneeBend > 30)) {
+      return patternOnly(pattern);
+    }
+  }
+  return identify(lift);
+}
+
 /** Pure pre-confirmation guess. No review state is read, cached or written. */
 export function recognize(film: Film): RecognitionResult {
   const reason = validate(film);
@@ -272,7 +383,7 @@ export function recognize(film: Film): RecognitionResult {
       tracked.set(sample.point.t, sample.point);
     }
   }
-  const results = (['left', 'right'] as const).map(side => {
+  const sides = (['left', 'right'] as const).map(side => {
     const raw = film.frames.map(f => observe(f, side, tracked.get(f.t))).filter((s): s is Sample => !!s);
     // Drop implausible torso lengths only when shoulder and ankle stay put.
     // A sustained shift of the whole subject still vetoes the recording.
@@ -286,12 +397,20 @@ export function recognize(film: Film): RecognitionResult {
       return !before || !after || after.t - before.t > 0.25 ||
         distance(before.hip, after.hip) > 0.25 * size || distance(s.hip, before.hip) <= 0.7 * size;
     });
+    return rows;
+  });
+  const results = sides.map(rows => {
     const result = classify(rows, film.frames);
     if (result.status === 'identified' || (result.status === 'pattern_only' && result.pattern !== 'hinge')) return result;
     return floorPull(rows) ?? result;
   });
-  const [a, b] = results;
+
   if (results.some(r => r.status === 'not_sure' && r.reason === 'identity_uncertain')) return unsure('identity_uncertain');
+  // Only reconsider two refusals. A disagreement or an identity veto stands.
+  if (film.protocol.view === 'side' && results.every((r): boolean => r.status === 'not_sure')) {
+    for (const [i, rows] of sides.entries()) results[i] = matchMotion(rows, film.frames) ?? results[i];
+  }
+  const [a, b] = results;
   if (a.status === 'not_sure' && b.status === 'not_sure') {
     return a.reason === 'joints_not_seen' ? b : a;
   }
