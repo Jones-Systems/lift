@@ -58,6 +58,9 @@ struct MovementRepSummary {
   let maxElbowDeg: Double?
   /// Range of motion as a fraction of the body-segment scale (scale independent).
   let rangeOfMotionScaled: Double
+  // Compare cycles in the same image coordinates. Projected limb lengths
+  // vary between starts, especially when there is no rest between pulls.
+  let travelInFrameHeights: Double
   let rangeOfMotionM: Double?
   /// Largest horizontal bar departure from its start position, as a fraction of frame width.
   let barDriftMaxNorm: Double?
@@ -200,7 +203,10 @@ final class LiveKinematicsEngine {
   static let turnToleranceSec = 0.2
   static let plateauShare = 0.02
   static let minimumRepeatShare = 0.8
+  static let completionBand = 0.1
   static let minimumPhaseSec = 0.15
+  private static let frameLimit = 36_000
+  static let startWindowSec = 0.5
   static let restBand = 0.02
   static let abandonAfterSec = 12.0
 
@@ -233,8 +239,9 @@ final class LiveKinematicsEngine {
   private var lastRestTime: Double?
   private var rep: RepAccumulator?
   private var barStartX: Double?
-  private var lastRange: Double?
+  private var lastTravelInFrameHeights: Double?
   private var sightings = Sightings()
+  private var abandonedAttempt = false
   private var changedSource = false
   private var bodyCounter: LiveKinematicsEngine?
 
@@ -263,7 +270,7 @@ final class LiveKinematicsEngine {
     lastRestTime = nil
     rep = nil
     barStartX = nil
-    lastRange = nil
+    lastTravelInFrameHeights = nil
     phase = framesWithPose > 0 ? .ready : .noPose
   }
 
@@ -295,28 +302,32 @@ final class LiveKinematicsEngine {
     overlay.plumbX = expectations.plumbX(joints)
     overlay.bar = bar?.location
 
-    updateScale(joints)
-    // Share geometry, never the rest position, smoothing or rep state. The
-    // second counter receives no bar or callback, so cannot emit duplicate events.
-    if bar != nil {
-      if bodyCounter == nil {
-        if framesEvaluated > 1 { changedSource = true }
-        bodyCounter = LiveKinematicsEngine(kind: kind, proportions: expectations.proportions)
+    // Freeze both streams and their provisional events at ten minutes
+    // of 60 Hz input. Geometry and the camera overlay can still update.
+    if framesEvaluated <= Self.frameLimit {
+      updateScale(joints)
+      // Share geometry, never the rest position, smoothing or rep state. The
+      // second counter receives no bar or callback, so cannot emit duplicate events.
+      if bar != nil {
+        if bodyCounter == nil {
+          if framesEvaluated > 1 { changedSource = true }
+          bodyCounter = LiveKinematicsEngine(kind: kind, proportions: expectations.proportions)
+        }
+        if let body = bodyCounter {
+          body.bodyScale = bodyScale
+          let joint = loadSignal(joints, bar: nil)
+          body.sightings.observe(joint, at: frame.timestampSec)
+          body.advance(signal: joint, timestampSec: frame.timestampSec, angles: angles, inZone: inZone, bar: nil,
+            poseConfidence: frame.confidence, hasPose: !usable.isEmpty, onRep: nil)
+        }
+      } else if bodyCounter != nil {
+        changedSource = true
       }
-      if let body = bodyCounter {
-        body.bodyScale = bodyScale
-        let joint = loadSignal(joints, bar: nil)
-        body.sightings.observe(joint, at: frame.timestampSec)
-        body.advance(signal: joint, timestampSec: frame.timestampSec, angles: angles, inZone: inZone, bar: nil,
-          poseConfidence: frame.confidence, hasPose: !usable.isEmpty, onRep: nil)
-      }
-    } else if bodyCounter != nil {
-      changedSource = true
+      let signal = loadSignal(joints, bar: bar)
+      sightings.observe(bar?.source == .interpolated ? nil : signal, at: frame.timestampSec)
+      advance(signal: signal, timestampSec: frame.timestampSec, angles: angles, inZone: inZone, bar: bar,
+        poseConfidence: frame.confidence, hasPose: !usable.isEmpty, onRep: onRep)
     }
-    let signal = loadSignal(joints, bar: bar)
-    sightings.observe(bar?.source == .interpolated ? nil : signal, at: frame.timestampSec)
-    advance(signal: signal, timestampSec: frame.timestampSec, angles: angles, inZone: inZone, bar: bar,
-      poseConfidence: frame.confidence, hasPose: !usable.isEmpty, onRep: onRep)
     overlay.phase = phase
 
     var driftNorm: Double?
@@ -337,18 +348,19 @@ final class LiveKinematicsEngine {
     var hidden = false
     var low = Double.infinity
     var high = -Double.infinity
-    // Bound the auxiliary history to ten minutes at 60 Hz. Overflow
-    // withholds timing without changing the streaming count decision.
     var times: [Double] = []
     var positions: [Double] = []
+    var completeHistory = true
     var validTiming = true
 
     mutating func observe(_ y: Double?, at t: Double) {
       guard let y else { return }
-      if !t.isFinite || t < 0 || !y.isFinite || times.count >= 36_000 || (times.last.map { t <= $0 } ?? false) {
+      // Duplicate timestamps invalidate durations, not the observed path.
+      if !y.isFinite { completeHistory = false }
+      if !completeHistory || !t.isFinite || t < 0 || (times.last.map { t <= $0 } ?? false) {
         validTiming = false
       }
-      if validTiming {
+      if completeHistory {
         times.append(t)
         positions.append(y)
       }
@@ -362,6 +374,7 @@ final class LiveKinematicsEngine {
 
   private enum Failure: String {
     case hidden = "hidden_interval", start = "start_cut", end = "end_cut"
+    case incomplete = "incomplete_cycles"
     case partial = "first_partial", disagreement, empty = "no_reps", changed = "source_changed"
 
     var coverage: String {
@@ -385,7 +398,7 @@ final class LiveKinematicsEngine {
     }
     guard let firstRep = reps.first else { return .empty }
     if firstRep.rangeOfMotionScaled < Self.minimumJointRange ||
-        reps.contains(where: { firstRep.rangeOfMotionScaled < $0.rangeOfMotionScaled * Self.minimumRepeatShare }) {
+        reps.contains(where: { firstRep.travelInFrameHeights < $0.travelInFrameHeights * Self.minimumRepeatShare }) {
       return .partial
     }
     return nil
@@ -417,6 +430,7 @@ final class LiveKinematicsEngine {
   private func repTiming() -> [Any] {
     guard sightings.validTiming else { return reps.map { _ in NSNull() } }
     let t = sightings.times
+    let variation = restVariation()
     let y = sightings.positions.map { direction * $0 }
     var cursor = 0
     let pivots = reps.map { cycle in
@@ -454,12 +468,25 @@ final class LiveKinematicsEngine {
         arrival.time = (arrival.time + departure.time) / 2
         departure.time = arrival.time
       }
-      // Do not chase a drifting plateau to the end of a pause.
-      var at = arrival.entry
-      while at < peak && (t[at + 1] - t[at] > Self.timingGap || y[at + 1] < y[peak] - band) { at += 1 }
-      guard t[at] - t[at - 1] <= Self.turnToleranceSec else { return NSNull() }
-      var near = at
-      while near < peak && y[near] < y[peak] - band / 2 && t[near + 1] - t[at] <= Self.timingGap { near += 1 }
+      // A near peak followed by a dip, stall or renewed effort is not a
+      // bounded arrival. Require the first observed endpoint in the interval.
+      var approach = arrival.entry
+      var high = y[left]
+      for j in (left + 1)...peak {
+        high = max(high, y[j])
+        if high < y[peak] - travel * Self.completionBand { continue }
+        approach = min(approach, j)
+        if high - y[j] > band || t[j] - t[j - 1] > Self.timingGap { return NSNull() }
+      }
+      guard t[arrival.entry] - t[approach] <= 2 * Self.turnToleranceSec,
+        t[arrival.near] - t[arrival.entry] <= Self.turnToleranceSec else { return NSNull() }
+      var near = arrival.entry
+      while near < peak && y[near] < y[peak] - band / 2 { near += 1 }
+      // A later sample during a hold may be higher only by sensor jitter.
+      // With no observed jitter the actual maximum must be in the bracket.
+      var endpoint = arrival.near
+      while endpoint < peak && y[peak] - y[endpoint] > variation { endpoint += 1 }
+      guard t[endpoint] <= t[near] + Self.turnToleranceSec else { return NSNull() }
       let turn = ["turn": Self.timeRange(t[near], Self.turnToleranceSec)]
       let start = edge(peak, left), end = edge(peak, right)
       guard start.near > 0, end.near < t.count - 1, y[start.near - 1] <= y[left] + band,
@@ -478,17 +505,91 @@ final class LiveKinematicsEngine {
     }
   }
 
+  // Both endpoints can move by the observed rest spread. The completion
+  // and timing checks independently cap that allowance at their own bands.
+  private func restVariation() -> Double {
+    guard let start = sightings.first else { return 0 }
+    var low = start.y, high = start.y
+    for (time, y) in zip(sightings.times, sightings.positions) {
+      if time - start.time > Self.startWindowSec { break }
+      low = min(low, y)
+      high = max(high, y)
+    }
+    return 2 * (high - low)
+  }
+
+  // Use only actual sightings, even if a tracker filled in the gap. A
+  // full cycle needs two phases. A shorter gap can still hide the return
+  // between cycles if travel reverses without reaching the rest band.
+  private func hasHiddenCycle(from start: Double, to end: Double) -> Bool {
+    let t = sightings.times, y = sightings.positions
+    let cycle = 2 * Self.minimumPhaseSec - 1e-6
+    guard let first = t.first, let last = t.last else { return true }
+    if first - start >= cycle || end - last >= cycle { return true }
+    let travel = sightings.high - sightings.low
+    let rest = direction > 0 ? sightings.low : sightings.high
+    let band = travel * Self.completionBand
+    func distance(_ i: Int) -> Double { direction * (y[i] - rest) }
+    for i in 1..<t.count {
+      let gap = t[i] - t[i - 1]
+      let a = distance(i - 1), b = distance(i)
+      // A cycle returns to its starting height. Preserve ordinary
+      // losses during a continuous phase with a clear change in height.
+      if gap >= cycle, max(a, b) <= travel * Self.edgeShare || abs(a - b) <= band { return true }
+      guard i >= 2, i + 1 < t.count, min(a, b) > band, min(a, b) < travel - band else { continue }
+      let cadence = max(t[i - 1] - t[i - 2], t[i + 1] - t[i])
+      if (gap > Self.minimumPhaseSec || gap > 1.5 * cadence),
+         distance(i - 2) > a, distance(i + 1) > b { return true }
+    }
+    return false
+  }
+
+  // Check the complete observed path even if just one event survived.
+  // A second attempt must reach the same endpoint within observed rest
+  // variation. Crossing a fraction of another rep is not proof of completion.
+  private func confirmsRepeatedTravel() -> Bool {
+    guard !abandonedAttempt, sightings.completeHistory else { return false }
+    let travel = sightings.high - sightings.low
+    let rest = direction > 0 ? sightings.low : sightings.high
+    let uncertainty = min(restVariation(), travel * Self.plateauShare)
+    // A single can start or end inside the edge allowance. Repeats must
+    // still return to the narrower rest band between attempts.
+    let single = reps.count == 1
+    let restBand = travel * (single ? Self.edgeShare : Self.completionBand)
+    var lastRest: Double?, peak = 0.0, complete = 0
+    for (time, y) in zip(sightings.times, sightings.positions) {
+      let distance = direction * (y - rest)
+      if distance <= restBand {
+        if let lastRest, peak > travel / 2 + uncertainty {
+          // A one-frame joint jump cannot be two observable phases.
+          if !single || time - lastRest >= 2 * Self.minimumPhaseSec {
+            guard single || travel - peak <= uncertainty else { return false }
+            complete += 1
+          }
+        }
+        lastRest = time
+        peak = 0
+      } else if lastRest != nil {
+        peak = max(peak, distance)
+      }
+    }
+    return peak <= travel / 2 + uncertainty && complete == reps.count
+  }
+
   private func countAssessment() -> [String: Any] {
     func withheld(_ failure: Failure) -> [String: Any] {
       ["count": NSNull(), "wholeSetSeen": failure.coverage, "confidence": "low", "source": NSNull(),
        "reason": failure.rawValue, "turnaroundsSec": [Double]()]
     }
+    guard let start = firstTimestamp else { return withheld(.empty) }
     func accepted(_ engine: LiveKinematicsEngine, source: String, reason: String) -> [String: Any] {
-      ["count": engine.reps.count, "wholeSetSeen": "yes", "confidence": reason == "agreement" ? "high" : "medium",
+      if engine.hasHiddenCycle(from: start, to: lastTimestamp) { return withheld(.hidden) }
+      guard engine.confirmsRepeatedTravel() else { return withheld(.incomplete) }
+      return ["count": engine.reps.count, "wholeSetSeen": "yes", "confidence": reason == "agreement" ? "high" : "medium",
        "source": source, "reason": reason, "turnaroundsSec": engine.reps.map { movementRound($0.turnaroundSec) },
        "timing": engine.repTiming()]
     }
-    guard let start = firstTimestamp else { return withheld(.empty) }
+    if framesEvaluated > Self.frameLimit { return withheld(.hidden) }
     if changedSource { return withheld(.changed) }
     let primaryFailure = countFailure(from: start, to: lastTimestamp)
     guard let body = bodyCounter else {
@@ -513,8 +614,9 @@ final class LiveKinematicsEngine {
     return accepted(self, source: "bar", reason: agree ? "agreement" : "bar_only")
   }
 
-  /// The legacy list contains observed cycles. Only countAssessment answers
-  /// how many complete reps were seen across the entire set.
+  /// Count observed movement cycles, not quality or physical completion.
+  /// A return up to 10% short of rest can separate two cycles. Only
+  /// countAssessment answers whether the entire set was observed.
   func finalSummary() -> [String: Any] {
     let eccentric = reps.map(\.eccentricSec)
     let concentric = reps.map(\.concentricSec)
@@ -649,6 +751,8 @@ final class LiveKinematicsEngine {
     var peakSec: Double
     var turnExcursion = 0.0
     var returning = false
+    var lastHoldSample: Double?
+    var observedHold = 0.0
     var reachedZone = false
     var minKnee: Double?, minHip: Double?, maxHip: Double?, minThigh: Double?, maxTorso: Double?
     var minElbow: Double?, maxElbow: Double?
@@ -735,8 +839,22 @@ final class LiveKinematicsEngine {
     let rest = restSignal ?? signal
     let excursion = direction * (signal - rest) / scale
     current.absorb(angles, inZone: inZone, barX: bar?.x, confidence: poseConfidence)
-    if t - current.startSec > Self.abandonAfterSec {
-      // An abandoned or misread attempt is dropped rather than counted.
+    // A visible hold at the far end is part of the attempt. Credit only
+    // adjacent observations, never a prediction or a gap. Keep a hard cap
+    // even when the camera follows something stationary.
+    if let raw, bar?.source != .interpolated, current.peakExcursion >= Self.minimumJointRange,
+       abs(direction * (raw - rest) / scale - current.peakExcursion) <= current.peakExcursion * Self.plateauShare {
+      if let previous = current.lastHoldSample, t > previous, t - previous <= Self.timingGap {
+        current.observedHold = min(Self.abandonAfterSec, current.observedHold + (t - previous))
+      }
+      current.lastHoldSample = t
+    } else {
+      current.lastHoldSample = nil
+    }
+    if t - current.startSec - current.observedHold > Self.abandonAfterSec {
+      // Keep the active state bounded without forgetting an unresolved
+      // cycle when a later event becomes the only one in the list.
+      abandonedAttempt = true
       rep = nil
       restSignal = signal
       lastRestTime = t
@@ -760,7 +878,7 @@ final class LiveKinematicsEngine {
     phase = current.returning ? secondPhase : firstPhase
 
     // A recording can stop immediately at set-down, before smoothing catches up.
-    let returnBand = max(Self.restBand * 2, current.peakExcursion * 0.1)
+    let returnBand = max(Self.restBand * 2, current.peakExcursion * Self.completionBand)
     let atRest = raw.map { direction * ($0 - rest) / scale <= returnBand } ?? false
     let finished = current.returning && (excursion <= returnBand || (atRest && excursion <= 2 * returnBand))
     guard finished else {
@@ -773,15 +891,16 @@ final class LiveKinematicsEngine {
     phase = .ready
     // A short bounce or a partial repeat must not redefine the set's range.
     let minimum = bar == nil ? Self.minimumJointRange : Self.minimumRange
-    guard current.peakExcursion >= max(minimum, (lastRange ?? 0) * Self.minimumRepeatShare) else { return }
+    let romNormalized = current.peakExcursion * scale
+    guard current.peakExcursion >= minimum,
+      romNormalized >= (lastTravelInFrameHeights ?? 0) * Self.minimumRepeatShare else { return }
 
     let away = max(current.peakSec - current.startSec, 0)
     let back = max(t - current.peakSec, 0)
     guard min(away, back) >= Self.minimumPhaseSec else { return }
-    lastRange = current.peakExcursion
+    lastTravelInFrameHeights = romNormalized
     let eccentric = kind.startsWithEccentric ? away : back
     let concentric = kind.startsWithEccentric ? back : away
-    let romNormalized = current.peakExcursion * scale
     let romMeters = bar != nil ? verticalMeters(romNormalized) : nil
     let velocity = romMeters.flatMap { meters in concentric > 0.05 ? meters / concentric : nil }
     let summary = MovementRepSummary(index: reps.count + 1, startSec: current.startSec, turnaroundSec: current.peakSec,
@@ -789,7 +908,7 @@ final class LiveKinematicsEngine {
       minKneeDeg: current.minKnee, minHipDeg: current.minHip, maxHipDeg: current.maxHip, minThighDeg: current.minThigh,
       maxTorsoLeanDeg: current.maxTorso, expectedMaxTorsoLeanDeg: expectations.expectedMaxTorsoLeanDeg,
       minElbowDeg: current.minElbow, maxElbowDeg: current.maxElbow, rangeOfMotionScaled: current.peakExcursion,
-      rangeOfMotionM: romMeters, barDriftMaxNorm: current.maxDrift, barDriftMaxM: current.maxDrift.flatMap { horizontalMeters($0) },
+      travelInFrameHeights: romNormalized, rangeOfMotionM: romMeters, barDriftMaxNorm: current.maxDrift, barDriftMaxM: current.maxDrift.flatMap { horizontalMeters($0) },
       meanConcentricVelocityMps: velocity,
       meanPoseConfidence: current.frames > 0 ? current.confidenceTotal / Double(current.frames) : 0)
     reps.append(summary)

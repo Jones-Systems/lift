@@ -472,6 +472,38 @@ describe('rep counting', () => {
     expect(analyse('deadlift', hinge, { bar }).reps).toEqual([]);
   });
 
+  test('a near miss at either end of a repeat withholds the total and keeps replay available', () => {
+    for (const fps of [15, 30]) for (const exercise of ['squat', 'bench_press', 'deadlift', 'overhead_press'] as const) {
+      const top = exercise === 'squat' || exercise === 'bench_press';
+      const frames: PoseFrame[] = [];
+      const bar: { t: number; x: number; y: number; confidence: number }[] = [];
+      function move(from: number, to: number) {
+        for (let i = 1; i <= fps; i += 1) {
+          const t = frames.length / fps;
+          const u = from + (to - from) * (1 - Math.cos(Math.PI * i / fps)) / 2;
+          const y = top ? 0.25 + 0.32 * u : 0.75 - 0.32 * u;
+          const joint = (v: number) => ({ x: 0.5, y: v, confidence: 1 });
+          frames.push({ t, aspectRatio: 1, joints: { leftShoulder: joint(0.2), leftHip: joint(0.4), leftKnee: joint(0.6) } });
+          bar.push({ t, x: 0.5, y, confidence: 1 });
+        }
+      }
+      const options = () => ({ bar: smoothBarTrack(bar, { aspectRatio: 1 }) });
+      move(0, 0);
+      for (let i = 1; i <= 15; i += 1) {
+        move(0, 1);
+        move(1, 0);
+        if ([2, 5, 6, 15].includes(i)) expect(assessRepCount(frames, exercise, options()).count).toBe(i);
+      }
+      const height = top ? 1 : 0.84;
+      move(0, height);
+      move(height, top ? 0.12 : 0);
+      expect(findReps(frames, exercise, options())).toHaveLength(16);
+      expect(assessRepCount(frames, exercise, options())).toMatchObject({
+        count: null, reason: 'incomplete_cycles', wholeSetSeen: 'not_sure', turnaroundsSec: [],
+      });
+    }
+  });
+
   test('brackets a slow grind, a hold and a touch-and-go using the observed frame times', () => {
     for (const fps of [15, 30]) for (const exercise of ['squat', 'bench_press', 'deadlift', 'overhead_press'] as const) {
       const top = exercise === 'squat' || exercise === 'bench_press';
@@ -520,6 +552,7 @@ describe('rep counting', () => {
     expect(decide(bar)).toMatchObject({ count: 3, confidence: 'high', reason: 'agreement', wholeSetSeen: 'yes' });
     const still = bar.map(p => ({ ...p, y: bar[0]!.y }));
     const body = assessRepCount(frames, 'deadlift');
+    expect(body).toMatchObject({ count: 3, source: 'body', timing: [null, null, null] });
     expect(decide(still)).toEqual({ ...body, reason: 'bar_still' });
     expect(decide(bar.slice(0, 12))).toEqual({ ...body, reason: 'bar_lost' });
     const mid = truth.reps[1]!;
@@ -724,5 +757,116 @@ describe('live sessions', () => {
     const session = createLiveLiftSession({ exercise: 'squat' });
     session.push(clip.frames[3]!);
     expect(session.push(clip.frames[2]!)).toEqual({ bar: null, reps: 0 });
+  });
+});
+
+describe('complete attempts and final approaches', () => {
+  function challenge(exercise: ExerciseKind, fps: number, mode: string, position = 0, height = 1, hold = 0) {
+    const frames: PoseFrame[] = [];
+    const bar: { t: number; x: number; y: number; confidence: number }[] = [];
+    const turns: number[] = [];
+    const top = exercise !== 'deadlift';
+    const quick = mode === 'quickTouch';
+    const joint = (y: number) => ({ x: 0.5, y, confidence: 1 });
+    function move(seconds: number, from: number, to: number) {
+      const count = Math.round(seconds * fps);
+      for (let i = 1; i <= count; i += 1) {
+        const t = frames.length / fps;
+        const u = from + (to - from) * (1 - Math.cos(Math.PI * i / count)) / 2;
+        const y = top ? 0.29 + 0.32 * u : 0.74 - 0.32 * u;
+        const hip = exercise === 'squat' ? 0.45 + 0.27 * u : 0.56 - 0.1 * u;
+        const shoulder = exercise === 'squat' ? hip - 0.2 : 0.43 - 0.23 * u;
+        frames.push({ t, aspectRatio: 1, joints: { leftHip: joint(hip), leftShoulder: joint(shoulder),
+          leftKnee: joint(mode === 'variable' && turns.length === 1 ? 0.83 : 0.68), leftWrist: joint(y), leftElbow: joint(0.44) } });
+        bar.push({ t, ...joint(y) });
+      }
+    }
+    move(0.7, 0, 0);
+    for (let rep = 0; rep < (mode === 'short' ? 3 : 2); rep += 1) {
+      const target = rep === position;
+      const h = target ? height : 1;
+      if (target && mode === 'dip') { move(1, 0, 0.99); move(0.35, 0.99, 0.72); move(0.6, 0.72, 1); }
+      else if (target && (mode === 'stall' || mode === 'creep')) {
+        const stalled = mode === 'stall' ? 0.985 : 0.999;
+        move(1, 0, stalled); move(1.5, stalled, stalled); move(0.5, stalled, 1);
+      }
+      else if (target && mode === 'rise') { move(0.6, 0, 0.5); move(hold, 0.5, 0.5); move(0.6, 0.5, 1); }
+      else move(quick ? 0.38 : mode === 'slow' ? 6 : 1.2, 0, h);
+      if (h === 1) turns.push((frames.length - 1) / fps);
+      if (!quick) move(target && mode === 'peak' ? hold : 0.25, h, h);
+      if (target && mode === 'return') { move(0.5, 1, 0.5); move(hold, 0.5, 0.5); move(0.5, 0.5, 0); }
+      else move(quick ? 0.38 : mode === 'slow' ? 5 : 1, h, 0);
+      if (!quick) move(target && mode === 'rest' ? hold : 0.4, 0, 0);
+    }
+    move(0.7, 0, 0);
+    const decision = assessRepCount(frames, exercise, { bar: smoothBarTrack(bar, { aspectRatio: 1 }) });
+    if (decision.count !== null) {
+      expect(decision.count).toBe(turns.length);
+      decision.timing?.forEach((item, i) => {
+        if (!item) return;
+        expect(item.turn.lower).toBeLessThanOrEqual(turns[i]! + 1e-9);
+        expect(item.turn.upper).toBeGreaterThanOrEqual(turns[i]! - 1e-9);
+      });
+    }
+    return decision;
+  }
+
+  test.each(['deadlift', 'squat', 'rdl', 'bench_press'] as const)('%s checks before, inside and after a repeat', exercise => {
+    for (const fps of [15, 30]) {
+      for (const position of [0, 1]) for (const mode of ['peak', 'rise', 'return', 'rest']) for (const hold of [13, 25]) {
+        expect(challenge(exercise, fps, mode, position, 1, hold).count).toBe(2);
+      }
+      for (const position of [0, 1]) expect(challenge(exercise, fps, 'pair', position, 0.78).count).toBeNull();
+      for (const mode of ['dip', 'stall', 'creep', 'slow', 'variable', 'quickTouch']) {
+        const decision = challenge(exercise, fps, mode);
+        expect(decision.count).toBe(2);
+        if (decision.count !== null && ['dip', 'stall', 'creep'].includes(mode)) expect(decision.timing?.[0]).toBeNull();
+      }
+      for (const position of [0, 1, 2]) for (const h of [0.7, 0.78, 0.84, 0.9, 0.95, 0.99, 0.999]) {
+        expect(challenge(exercise, fps, 'short', position, h).count).toBeNull();
+      }
+    }
+  });
+});
+
+describe('gaps that can hide cycles', () => {
+  function presses(fps: number, missing = 0, fast?: number, shortReturn = 0) {
+    const frames: PoseFrame[] = [];
+    const bar: { t: number; x: number; y: number; confidence: number }[] = [];
+    const joint = (y: number) => ({ x: 0.5, y, confidence: 1 });
+    let frame = 0; let centre = -1;
+    function move(seconds: number, from: number, to: number) {
+      const n = Math.round(seconds * fps);
+      for (let i = 1; i <= n; i += 1) {
+        const t = frame++ / fps;
+        if (Math.abs(t - centre) < missing / 2) continue;
+        const u = from + (to - from) * (1 - Math.cos(Math.PI * i / n)) / 2;
+        const wrist = joint(0.25 + 0.32 * u);
+        frames.push({ t, aspectRatio: 1, joints: { leftHip: joint(0.4), leftShoulder: joint(0.2),
+          leftElbow: joint(0.4), leftWrist: wrist } });
+        bar.push({ t, ...wrist });
+      }
+    }
+    move(0.7, 0, 0);
+    for (let i = 0; i < (fast === undefined ? 2 : 3); i += 1) {
+      if (fast === i) centre = (frame - 1) / fps + 0.2;
+      if (fast === undefined && !i) centre = (frame - 1) / fps + 1;
+      const seconds = fast === i ? 0.2 : fast === undefined ? 0.4 : 1.1;
+      move(seconds, i === 1 ? shortReturn : 0, 1);
+      if (fast !== i) move(0.2, 1, 1);
+      move(seconds, 1, !i ? shortReturn : 0);
+      if (fast !== undefined) move(0.45, 0, 0);
+      if (shortReturn && !i) move(0.45, shortReturn, shortReturn);
+    }
+    move(0.75, 0, 0);
+    return assessRepCount(frames, 'bench_press', { bar: smoothBarTrack(bar, { aspectRatio: 1 }) });
+  }
+
+  test.each([15, 30])('checks a hidden return and a missing fast cycle at %i fps', fps => {
+    expect(presses(fps).count).toBe(2);
+    expect(presses(fps, 0, undefined, 0.09).count).toBe(2);
+    // At 30 fps the 0.23 s mask drops exactly frames 47 through 53.
+    expect(presses(fps, 0.23)).toMatchObject({ count: null, reason: 'hidden_interval', wholeSetSeen: 'no' });
+    for (const i of [0, 1, 2]) expect(presses(fps, 0.37, i).count).toBeNull();
   });
 });

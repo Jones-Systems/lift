@@ -386,7 +386,7 @@ function isCountAssessment(value: unknown): value is RepCountAssessment {
   if (count === null) {
     if (source !== null || confidence !== 'low' || turnaroundsSec.length || value.timing !== undefined) return false;
     return wholeSetSeen === 'no' ? ['hidden_interval', 'start_cut', 'end_cut'].includes(reason)
-      : wholeSetSeen === 'not_sure' && ['first_partial', 'disagreement', 'no_reps', 'source_changed', 'setup'].includes(reason);
+      : wholeSetSeen === 'not_sure' && ['first_partial', 'incomplete_cycles', 'disagreement', 'no_reps', 'source_changed', 'setup'].includes(reason);
   }
   if (!Number.isSafeInteger(count) || count !== turnaroundsSec.length || !count || wholeSetSeen !== 'yes') return false;
   if (value.timing !== undefined && (!Array.isArray(value.timing) || value.timing.length !== count

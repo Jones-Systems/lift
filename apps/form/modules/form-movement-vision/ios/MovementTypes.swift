@@ -100,7 +100,7 @@ struct MovementPoseFrame {
   }
 
   var dictionary: [String: Any] {
-    ["timestampSec": movementRound(timestampSec, 4), "confidence": movementRound(confidence, 3),
+    ["timestampSec": timestampSec, "confidence": movementRound(confidence, 3),
      "joints": joints.mapValues { $0.dictionary }]
   }
 }
@@ -129,7 +129,7 @@ struct BarTrackPoint {
   }
 
   var dictionary: [String: Any] {
-    ["timestampSec": movementRound(timestampSec, 4), "x": movementRounded(x, 4), "y": movementRounded(y, 4),
+    ["timestampSec": timestampSec, "x": movementRounded(x, 4), "y": movementRounded(y, 4),
      "confidence": movementRound(confidence, 3), "source": source.rawValue]
   }
 }

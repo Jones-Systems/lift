@@ -121,6 +121,7 @@ export function createBarTracker(options: { aspectRatio: number }) {
       if (!record.filtered) return null;
       const out = toPoint(record.t, record.filtered, options.aspectRatio, record.status);
       if (point.interpolated) out.interpolated = true;
+      else if (out.status === 'measured') out.observation = point;
       history.push(out);
       return out;
     },
@@ -187,7 +188,11 @@ export function smoothBarTrack(
   const xs = field('x'); const ys = field('y');
   return ordered.map((point, i) => {
     const current = out[i];
-    if (current && current.status !== 'gap') return point.interpolated ? { ...current, interpolated: true } : current;
+    if (current && current.status !== 'gap') {
+      if (point.interpolated) current.interpolated = true;
+      else if (current.status === 'measured') current.observation = point;
+      return current;
+    }
     return { t: point.t, x: valueAt(times, xs, point.t), y: valueAt(times, ys, point.t), vx: 0, vy: 0, status: 'gap' as const };
   });
 }

@@ -264,6 +264,211 @@ for (mode, reason, visibility) in [("both", "hidden_interval", "no"), ("disagree
     && result["wholeSetSeen"] as? String == visibility && result["reason"] as? String == reason, "uncertain count: \(mode)")
 }
 
+// The projected torso changes during a pull. A full return without a rest
+// and an observed pause beyond the active-motion timeout still make a cycle.
+func repeatedPulls(fps: Int, count: Int, hold: Int, failed: Bool = false) -> [String: Any] {
+  let engine = LiveKinematicsEngine(kind: .deadlift, proportions: nil)
+  var frame = 0
+  func move(_ from: Double, _ to: Double, frames: Int) {
+    for i in 0..<frames {
+      let t = Double(frame) / Double(fps)
+      frame += 1
+      let u = from + (to - from) * (1 - cos(.pi * Double(i + 1) / Double(frames))) / 2
+      let y = 0.75 - 0.32 * u
+      func joint(_ v: Double) -> MovementJoint { MovementJoint(x: 0.5, y: v, confidence: 1) }
+      let pose = MovementPoseFrame(timestampSec: t, joints: [
+        "leftShoulder": joint(0.43 - 0.23 * u), "leftHip": joint(0.55 - 0.11 * u),
+        "leftKnee": joint(0.65), "leftWrist": joint(y)
+      ], confidence: 1)
+      let bar = BarTrackPoint(timestampSec: t, x: 0.5, y: y, confidence: 1, source: .tracked)
+      engine.evaluate(pose, bar: bar, uprightSize: CGSize(width: 320, height: 480))
+    }
+  }
+  move(0, 0, frames: fps)
+  for rep in 0..<count {
+    move(0, 1, frames: fps)
+    if rep == count / 2 { move(1, 1, frames: hold * fps) }
+    move(1, 0, frames: fps)
+  }
+  if failed {
+    move(0, 0.84, frames: fps)
+    move(0.84, 0, frames: fps)
+  }
+  move(0, 0, frames: fps)
+  return engine.finalSummary()["countAssessment"] as! [String: Any]
+}
+
+for fps in [15, 30] {
+  for count in [2, 5, 6, 15] {
+    for hold in [0, 13] {
+      let result = repeatedPulls(fps: fps, count: count, hold: hold)
+      check(result["count"] as? Int == count, "lost repeated pull: \(fps)/\(count)/\(hold)")
+    }
+  }
+  let failed = repeatedPulls(fps: fps, count: 5, hold: 0, failed: true)
+  check(failed["count"] is NSNull && failed["reason"] as? String == "incomplete_cycles", "accepted short final pull")
+}
+
+// Exercise both starts, with the timeout before and after a complete rep.
+// The truth clock is the final arrival, including renewed effort after a dip.
+func challenge(_ kind: MovementExerciseKind, _ fps: Int, _ mode: String,
+  position: Int = 0, height: Double = 1, hold: Double = 0) -> [String: Any] {
+  let engine = LiveKinematicsEngine(kind: kind, proportions: nil)
+  var frame = 0
+  var turns: [Double] = []
+  func move(_ seconds: Double, _ from: Double, _ to: Double) {
+    let count = Int((seconds * Double(fps)).rounded())
+    for i in 0..<count {
+      let t = Double(frame) / Double(fps)
+      frame += 1
+      let u = from + (to - from) * (1 - cos(.pi * Double(i + 1) / Double(count))) / 2
+      let y = kind.startsWithEccentric ? 0.29 + 0.32 * u : 0.74 - 0.32 * u
+      func joint(_ y: Double) -> MovementJoint { MovementJoint(x: 0.5, y: y, confidence: 1) }
+      let hip = kind == .squat ? 0.45 + 0.27 * u : 0.56 - 0.1 * u
+      let shoulder = kind == .squat ? hip - 0.2 : 0.43 - 0.23 * u
+      let pose = MovementPoseFrame(timestampSec: t, joints: [
+        "leftHip": joint(hip), "leftShoulder": joint(shoulder), "leftElbow": joint(0.44),
+        "leftKnee": joint(mode == "variable" && turns.count == 1 ? 0.83 : 0.68), "leftWrist": joint(y)
+      ], confidence: 1)
+      let bar = BarTrackPoint(timestampSec: t, x: 0.5, y: y, confidence: 1, source: .tracked)
+      engine.evaluate(pose, bar: bar, uprightSize: CGSize(width: 1, height: 1))
+    }
+  }
+  move(0.7, 0, 0)
+  let quick = mode == "quickTouch"
+  for rep in 0..<(mode == "short" ? 3 : 2) {
+    let test = rep == position
+    let h = test ? height : 1
+    switch test ? mode : "" {
+    case "dip": move(1, 0, 0.99); move(0.35, 0.99, 0.72); move(0.6, 0.72, 1)
+    case "stall", "creep":
+      let stalled = mode == "stall" ? 0.985 : 0.999
+      move(1, 0, stalled); move(1.5, stalled, stalled); move(0.5, stalled, 1)
+    case "rise": move(0.6, 0, 0.5); move(hold, 0.5, 0.5); move(0.6, 0.5, 1)
+    default: move(quick ? 0.38 : mode == "slow" ? 6 : 1.2, 0, h)
+    }
+    if h == 1 { turns.append(Double(frame - 1) / Double(fps)) }
+    if !quick { move(test && mode == "peak" ? hold : 0.25, h, h) }
+    if test && mode == "return" {
+      move(0.5, 1, 0.5); move(hold, 0.5, 0.5); move(0.5, 0.5, 0)
+    } else { move(quick ? 0.38 : mode == "slow" ? 5 : 1, h, 0) }
+    if !quick { move(test && mode == "rest" ? hold : 0.4, 0, 0) }
+  }
+  move(0.7, 0, 0)
+  let result = engine.finalSummary()["countAssessment"] as! [String: Any]
+  let label = "\(kind) \(fps) \(mode) \(position) \(height) \(hold)"
+  if let count = result["count"] as? Int {
+    check(count == turns.count, "incorrect total: " + label)
+    for (item, truth) in zip(result["timing"] as? [Any] ?? [], turns) {
+      if let turn = (item as? Ranges)?["turn"] {
+        check((turn["lower"] ?? .infinity) <= truth + 1e-9 && (turn["upper"] ?? 0) >= truth - 1e-9,
+          "excluded final turn: " + label)
+      }
+    }
+  }
+  return result
+}
+
+for fps in [15, 30] {
+  for kind in [MovementExerciseKind.deadlift, .squat, .rdl, .benchPress] {
+    for position in 0..<2 {
+      let pair = challenge(kind, fps, "pair", position: position, height: 0.78)
+      check(pair["count"] is NSNull, "certified a short attempt next to one completed rep")
+      for mode in ["rise", "peak", "return", "rest"] {
+        for seconds in [13.0, 25.0] {
+          let decision = challenge(kind, fps, mode, position: position, hold: seconds)
+          if mode == "rest" || mode == "peak" && seconds == 13 {
+            check(decision["count"] as? Int == 2, "lost a visible hold or rest")
+          } else if seconds == 25 {
+            check(decision["count"] is NSNull, "certified a timed-out set")
+          }
+        }
+      }
+    }
+    for mode in ["quickTouch", "variable", "dip", "stall", "creep", "slow"] {
+      let result = challenge(kind, fps, mode)
+      check(result["count"] as? Int == 2, "lost count: " + mode)
+      if mode == "dip" || mode == "stall" || mode == "creep" {
+        check((result["timing"] as? [Any])?.first is NSNull, "timed competing arrivals")
+      }
+    }
+    for position in 0...2 {
+      for h in [0.7, 0.78, 0.84, 0.9, 0.95, 0.99, 0.999] {
+        let result = challenge(kind, fps, "short", position: position, height: h)
+        check(result["count"] is NSNull, "certified an unequal attempt")
+      }
+    }
+  }
+}
+// Two presses with no intervening pause. At 30 Hz, removing frames
+// 47...53 erases the return but leaves both far-end arrivals visible.
+func pressSet(_ fps: Int, missing: Double = 0, fast: Int? = nil, shortReturn: Double = 0) -> [String: Any] {
+  let engine = LiveKinematicsEngine(kind: .benchPress, proportions: nil)
+  var frame = 0, centre = -1.0
+  func move(_ seconds: Double, _ from: Double, _ to: Double) {
+    let n = Int((seconds * Double(fps)).rounded())
+    for i in 0..<n {
+      let t = Double(frame) / Double(fps)
+      frame += 1
+      if abs(t - centre) < missing / 2 { continue }
+      let u = from + (to - from) * (1 - cos(.pi * Double(i + 1) / Double(n))) / 2
+      let y = 0.25 + 0.32 * u
+      func joint(_ y: Double) -> MovementJoint { MovementJoint(x: 0.5, y: y, confidence: 1) }
+      let pose = MovementPoseFrame(timestampSec: t, joints: [
+        "leftHip": joint(0.4), "leftShoulder": joint(0.2), "leftElbow": joint(0.4), "leftWrist": joint(y)
+      ], confidence: 1)
+      let bar = BarTrackPoint(timestampSec: t, x: 0.5, y: y, confidence: 1, source: .tracked)
+      engine.evaluate(pose, bar: bar, uprightSize: CGSize(width: 1, height: 1))
+    }
+  }
+  move(0.7, 0, 0)
+  for i in 0..<(fast == nil ? 2 : 3) {
+    if fast == i { centre = Double(frame - 1) / Double(fps) + 0.2 }
+    if fast == nil && i == 0 { centre = Double(frame - 1) / Double(fps) + 1 }
+    let seconds = fast == i ? 0.2 : fast == nil ? 0.4 : 1.1
+    move(seconds, i == 1 ? shortReturn : 0, 1)
+    if fast != i { move(0.2, 1, 1) }
+    move(seconds, 1, i == 0 ? shortReturn : 0)
+    if fast != nil { move(0.45, 0, 0) }
+    if shortReturn > 0 && i == 0 { move(0.45, shortReturn, shortReturn) }
+  }
+  move(0.75, 0, 0)
+  return engine.finalSummary()["countAssessment"] as! [String: Any]
+}
+
+for fps in [15, 30] {
+  check(pressSet(fps)["count"] as? Int == 2, "lost two visible presses")
+  check(pressSet(fps, missing: 0.23)["reason"] as? String == "hidden_interval", "joined presses across a gap")
+  check(pressSet(fps, shortReturn: 0.09)["count"] as? Int == 2, "lost a visible cycle with a short return")
+  for i in 0..<3 {
+    check(pressSet(fps, missing: 0.37, fast: i)["count"] is NSNull, "missed hidden fast cycle")
+  }
+}
+
+// Keep callbacks, in-memory history and the serialized payload bounded.
+let capped = LiveKinematicsEngine(kind: .deadlift, proportions: nil)
+var events = 0
+for i in 0..<72_000 {
+  let t = Double(i) / 30, step = Double(i % 90)
+  let u = step < 10 || step > 80 ? 0 : (1 - cos((step - 10) * .pi / 35)) / 2
+  func joint(_ y: Double) -> MovementJoint { MovementJoint(x: 0.5, y: y, confidence: 1) }
+  let y = 0.75 - 0.32 * u
+  let pose = MovementPoseFrame(timestampSec: t, joints: ["leftHip": joint(0.56 - 0.1 * u),
+    "leftKnee": joint(0.68), "leftShoulder": joint(0.43 - 0.23 * u), "leftWrist": joint(y)], confidence: 1)
+  capped.evaluate(pose, bar: BarTrackPoint(timestampSec: t, x: 0.5, y: y, confidence: 1, source: .tracked),
+    uprightSize: CGSize(width: 1, height: 1)) { _ in events += 1 }
+  if i == 35_999 || i == 36_000 || i == 71_999 {
+    let summary = capped.finalSummary()
+    let decision = summary["countAssessment"] as! [String: Any]
+    check(events == 400 && capped.reps.count == 400 && (summary["reps"] as? [Any])?.count == 400, "unbounded events")
+    check(i == 35_999 ? decision["count"] as? Int == 400 : decision["count"] is NSNull, "frame limit")
+  }
+}
+
+let exactTime = 283.0 / 30
+check(BarTrackPoint.occluded(exactTime).dictionary["timestampSec"] as? Double == exactTime &&
+  MovementPoseFrame.empty(exactTime).dictionary["timestampSec"] as? Double == exactTime, "rounded frame time")
+
 if !failures.isEmpty {
   print(Set(failures).sorted().joined(separator: "\n"))
   exit(1)
