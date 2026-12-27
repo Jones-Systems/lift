@@ -129,3 +129,18 @@ test('the planner accepts every kind of change under its own checks, and still s
     assert.equal(stopped.status, 'interrupt');
   }
 });
+
+test('saved returning workouts match either exact set schedule, including the single-plan format', () => {
+  const person = someone({ goals: ['build-muscle'], background: 'returning', minutes: 20, days: 4 });
+  const current = due(person);
+  assert.equal(current.minutes, 17);
+  assert.equal(starterChange(current, person, fine).reason, 'no_change_needed');
+  const saved = { ...current, minutes: 20, items: current.items.map((item, i) => i === 0 ? { ...item, setTarget: 2 } : item) };
+  assert.equal(starterChange(saved, person, fine).reason, 'no_change_needed');
+  assert.equal(starterChange({ ...saved, minutes: 17 }, person, fine).reason, 'not_the_starter_workout');
+
+  const single = { ...person, minutes: 35 };
+  const full = due({ ...single, days: 3 });
+  const items = full.items.map(item => ({ ...item, id: 'starter-' + item.exerciseId, setTarget: 2 }));
+  assert.equal(starterChange({ ...full, minutes: 35, items }, single, fine).reason, 'no_change_needed');
+});
