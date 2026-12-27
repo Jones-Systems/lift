@@ -215,7 +215,7 @@ test('clip analysis validates before crossing the bridge, filters progress and s
 test('whole-set decisions are independent of provisional counts and reject contradictory payloads', () => {
   const decision = { count: 2, source: 'body', confidence: 'medium', reason: 'bar_lost', wholeSetSeen: 'yes', turnaroundsSec: [1, 3] };
   const read = countAssessment => bridge.parseClipResult({
-    clipId: CLIP, summary: { ...summary(uncalibrated), countAssessment }, calibration: uncalibrated, barPath: [],
+    clipId: CLIP, exerciseKind: 'squat', summary: { ...summary(uncalibrated), countAssessment }, calibration: uncalibrated, barPath: [],
   }, CLIP).summary;
   assert.deepEqual(read(decision).countAssessment, decision);
   const turn = { lower: 0.8, estimate: 1, upper: 1.2 };
