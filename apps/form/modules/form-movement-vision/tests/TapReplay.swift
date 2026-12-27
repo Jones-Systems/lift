@@ -30,6 +30,9 @@ enum TapReplay {
     if disc {
       context.setFillColor(gray: 1, alpha: 1)
       context.fillEllipse(in: CGRect(x: 52, y: 140, width: 56, height: 56))
+      // A distinct hub gives the tracker texture inside the rim.
+      context.setFillColor(gray: 0.2, alpha: 1)
+      context.fillEllipse(in: CGRect(x: 72, y: 160, width: 16, height: 16))
     }
     return pixels
   }
@@ -113,7 +116,7 @@ enum TapReplay {
     // The fallback box echoes the tap even if the tracker saw an empty patch.
     precondition(calibration["detection"] as? String == "contour")
     let path = result["barPath"] as! [[String: Any]]
-    let first = path.first { $0["x"] is Double }!
+    guard let first = path.first(where: { $0["x"] is Double }) else { preconditionFailure("No tracked plate") }
     precondition(abs((first["timestampSec"] as! Double) - time) < 0.001)
     let x = (first["x"] as! Double) * Double(result["frameWidth"] as! Int)
     let y = (first["y"] as! Double) * Double(result["frameHeight"] as! Int)
