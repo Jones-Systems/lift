@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
 import {
-  FIXTURE_CLIPS, LIFT_CHECKS, analyzeLiftSet, checkClipSetup, checkFilming, createLiveLiftSession, findReps, type ExerciseKind,
+  FIXTURE_CLIPS, LIFT_CHECKS, analyzeLiftSet, checkClipSetup, checkFilming, createLiveLiftSession, findReps, segmentReps, type ExerciseKind,
   preSetIssueText, type Film, type FixtureClipId, type Joint, type Landmark, type LiftSetAnalysis, type PoseFrame, type PreSetFrame, type PreviewPoseEvent, type ReviewLift,
 } from '../../../src/pose';
 import {
@@ -427,6 +427,49 @@ describe('rep counting', () => {
   test('counting does not depend on the frame rate', () => {
     for (const fps of [10, 15, 30]) expect(findReps(FIXTURE_CLIPS.squat(fps).frames, 'squat')).toHaveLength(5);
     expect(findReps(generateClip(MOVEMENTS.squat, { reps: 3 }).frames, 'squat')).toHaveLength(3);
+  });
+
+  test.each([15, 30])('times paused turns from arrival at %i fps, including uneven sets and dropped frames', fps => {
+    for (const exercise of ['squat', 'bench_press', 'deadlift', 'overhead_press'] as const) {
+      const movement = { squat: MOVEMENTS.squat, bench_press: MOVEMENTS.bench,
+        deadlift: MOVEMENTS.deadlift, overhead_press: MOVEMENTS.overheadPress }[exercise];
+      for (const count of [1, 3, 7]) {
+        const clip = generateClip(movement, { fps, reps: count, timing: i => ({
+          pauseS: 0.8, eccentricS: i % 2 ? 1.2 : 1.7, concentricS: i % 2 ? 1.5 : 1,
+        }) });
+        const frames = clip.frames.filter((_, i) => i % 6 !== 2);
+        const reps = findReps(frames, exercise)!;
+        expect(reps).toHaveLength(count);
+        reps.forEach((rep, i) => expect(Math.abs(rep.turnT - clip.truth.reps[i]!.turnT)).toBeLessThanOrEqual(0.2));
+      }
+    }
+  });
+
+  test.each(['top', 'bottom'] as const)('requires departure and return at the %s and ignores a shorter attempt', start => {
+    const read = (heights: number[]) => segmentReps({
+      t: heights.map((_, i) => i / 5), y: heights.map(h => start === 'top' ? h : 1 - h),
+    }, start, 0.2);
+    expect(read([0, 0, 0, 0.4, 1, 0.6, 0.25])).toEqual([]);
+    expect(read([0.4, 0.4, 0.4, 0.8, 1, 0.6, 0])).toEqual([]);
+    const reps = read([0, 0, 0, 0.4, 1, 0.6, 0, 0.4, 0.7, 0.4, 0, 0.4, 1, 0.6, 0]);
+    expect(reps.map(r => r.turnT)).toEqual([0.8, 2.4]);
+  });
+
+  test('a stationary deadlift tap cannot supply bar measures for shoulder-based reps', () => {
+    const clip = generateClip(MOVEMENTS.deadlift, { fps: 30, reps: 3 });
+    const bar = clip.bar!.map(p => ({ ...p, y: clip.bar![0]!.y }));
+    const review = analyse('deadlift', clip, { bar });
+    expect(review.reps).toHaveLength(3);
+    expect(review.bar.source).toBeNull();
+    expect(review.reps.every(rep => rep.bar === null && rep.velocity.status === 'withheld')).toBe(true);
+  });
+
+  test('a lost tap or a top-first hinge cannot establish a stationary-bar deadlift', () => {
+    const pull = generateClip(MOVEMENTS.deadlift, { fps: 30, reps: 3 });
+    expect(analyse('deadlift', pull, { bar: pull.bar!.slice(0, 5) }).reps).toEqual([]);
+    const hinge = generateClip(MOVEMENTS.hinge, { fps: 30, reps: 3 });
+    const bar = hinge.bar!.map(p => ({ ...p, y: hinge.bar![0]!.y }));
+    expect(analyse('deadlift', hinge, { bar }).reps).toEqual([]);
   });
 
   test('standing still gives no reps and withholds every check', () => {

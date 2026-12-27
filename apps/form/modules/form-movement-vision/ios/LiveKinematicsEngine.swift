@@ -195,6 +195,10 @@ final class LiveKinematicsEngine {
   static let startExcursion = 0.06
   static let turnaroundRetreat = 0.04
   static let minimumRange = 0.12
+  static let minimumJointRange = 0.3
+  static let plateauShare = 0.02
+  static let minimumRepeatShare = 0.8
+  static let minimumPhaseSec = 0.15
   static let restBand = 0.02
   static let abandonAfterSec = 12.0
 
@@ -227,6 +231,7 @@ final class LiveKinematicsEngine {
   private var lastRestTime: Double?
   private var rep: RepAccumulator?
   private var barStartX: Double?
+  private var lastRange: Double?
 
   /// Lower-first lifts move down (larger y) away from rest; lift-first lifts move up.
   private var direction: Double { kind.startsWithEccentric ? 1 : -1 }
@@ -248,6 +253,7 @@ final class LiveKinematicsEngine {
     lastRestTime = nil
     rep = nil
     barStartX = nil
+    lastRange = nil
     phase = framesWithPose > 0 ? .ready : .noPose
   }
 
@@ -400,8 +406,7 @@ final class LiveKinematicsEngine {
     if let bar { return bar.y }
     switch kind {
     case .squat, .hackSquat: return joints.hip.map { Double($0.y) }
-    case .rdl, .deadlift: return (joints.wrist ?? joints.hip).map { Double($0.y) }
-    case .benchPress, .overheadPress: return joints.wrist.map { Double($0.y) }
+    case .rdl, .deadlift, .benchPress, .overheadPress: return joints.wrist.map { Double($0.y) }
     }
   }
 
@@ -423,9 +428,12 @@ final class LiveKinematicsEngine {
 
   private struct RepAccumulator {
     let startSec: Double
+    // Keep the scale fixed during a cycle. A changing projection of a
+    // limb during a hold must not look like a higher peak.
+    let scale: Double
     var peakExcursion = 0.0
     var peakSec: Double
-    var peakSignal: Double
+    var turnExcursion = 0.0
     var returning = false
     var reachedZone = false
     var minKnee: Double?, minHip: Double?, maxHip: Double?, minThigh: Double?, maxTorso: Double?
@@ -435,10 +443,10 @@ final class LiveKinematicsEngine {
     var confidenceTotal = 0.0
     var frames = 0
 
-    init(startSec: Double, signal: Double) {
+    init(startSec: Double, scale: Double) {
+      self.scale = scale
       self.startSec = startSec
       peakSec = startSec
-      peakSignal = signal
     }
 
     mutating func absorb(_ angles: MovementAngles, inZone: Bool, barX: Double?, confidence: Double) {
@@ -481,7 +489,7 @@ final class LiveKinematicsEngine {
       smoothedSignal = smoothedSignal.map { $0 + (raw - $0) * alpha } ?? raw
       lastSignalTime = t
     }
-    guard let signal = smoothedSignal, let scale = bodyScale else {
+    guard let signal = smoothedSignal, let scale = rep?.scale ?? bodyScale else {
       phase = hasPose ? .ready : .noPose
       return
     }
@@ -500,7 +508,7 @@ final class LiveKinematicsEngine {
         lastRestTime = t
         if let barX = bar?.x { barStartX = barX }
       } else if excursion >= Self.startExcursion, let lastRestTime {
-        var started = RepAccumulator(startSec: lastRestTime, signal: signal)
+        var started = RepAccumulator(startSec: lastRestTime, scale: scale)
         started.barStartX = barStartX
         rep = started
         phase = kind.startsWithEccentric ? .eccentric : .concentric
@@ -521,32 +529,42 @@ final class LiveKinematicsEngine {
       phase = .ready
       return
     }
-    if !current.returning {
-      if excursion > current.peakExcursion {
-        current.peakExcursion = excursion
+    if excursion > current.peakExcursion {
+      // A brief reversal can precede a higher peak. On a pause, keep the
+      // arrival time even as the filter settles closer to the same height.
+      current.returning = false
+      current.peakExcursion = excursion
+      if current.turnExcursion < excursion * (1 - Self.plateauShare) {
+        current.turnExcursion = excursion
         current.peakSec = t
-        current.peakSignal = signal
-      } else if current.peakExcursion - excursion >= Self.turnaroundRetreat {
-        current.returning = true
       }
+    } else if current.peakExcursion - excursion >= Self.turnaroundRetreat {
+      current.returning = true
     }
     let firstPhase: MovementPhase = kind.startsWithEccentric ? .eccentric : .concentric
     let secondPhase: MovementPhase = kind.startsWithEccentric ? .concentric : .eccentric
     phase = current.returning ? secondPhase : firstPhase
 
-    let finished = current.returning && excursion <= max(Self.restBand * 2, current.peakExcursion * 0.1)
+    // A recording can stop immediately at set-down, before smoothing catches up.
+    let returnBand = max(Self.restBand * 2, current.peakExcursion * 0.1)
+    let atRest = raw.map { direction * ($0 - rest) / scale <= returnBand } ?? false
+    let finished = current.returning && (excursion <= returnBand || (atRest && excursion <= 2 * returnBand))
     guard finished else {
       rep = current
       return
     }
     rep = nil
-    restSignal = signal
+    restSignal = raw ?? signal
     lastRestTime = t
     phase = .ready
-    guard current.peakExcursion >= Self.minimumRange else { return }
+    // A short bounce or a partial repeat must not redefine the set's range.
+    let minimum = bar == nil ? Self.minimumJointRange : Self.minimumRange
+    guard current.peakExcursion >= max(minimum, (lastRange ?? 0) * Self.minimumRepeatShare) else { return }
 
     let away = max(current.peakSec - current.startSec, 0)
     let back = max(t - current.peakSec, 0)
+    guard min(away, back) >= Self.minimumPhaseSec else { return }
+    lastRange = current.peakExcursion
     let eccentric = kind.startsWithEccentric ? away : back
     let concentric = kind.startsWithEccentric ? back : away
     let romNormalized = current.peakExcursion * scale
