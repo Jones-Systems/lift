@@ -11,6 +11,10 @@ export function point(frame: PoseFrame, landmark: Landmark): Point {
   return { x: landmark.x * frame.aspectRatio, y: landmark.y };
 }
 
+export function rawLandmark(landmark: Landmark | undefined): landmark is Landmark {
+  return landmark !== undefined && (landmark.source === undefined || landmark.source === 'observed');
+}
+
 /** The joint as a point when it is seen at the gate or more; otherwise null. */
 export function seen(frame: PoseFrame, joint: Joint, gate = JOINT_CONFIDENCE_GATE): Point | null {
   const landmark = frame.joints[joint];

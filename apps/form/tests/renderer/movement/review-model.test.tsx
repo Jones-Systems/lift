@@ -7,10 +7,10 @@ import { angleText, MovementReviewView } from '../../../src/features/movement/Mo
 import {
   assessmentFingerprint, badgeText, coreProportions, nativeProportions, reviewFromInput, reviewFromLiveSummary, reviewFromRecord, sampleClipFor, sampleInput,
 } from '../../../src/features/movement/review';
-import { toLiftSetInput } from '../../../src/native/movementVision';
-import { EXERCISE_KINDS, POSE_COPY, findProhibitedClaims, withheldSentence, type ExerciseKind } from '../../../src/pose';
+import { parseClipResult, toLiftSetInput } from '../../../src/native/movementVision';
+import { EXERCISE_KINDS, POSE_COPY, analyzeLiftSet, computeMovementCapability, findProhibitedClaims, withheldSentence, type ExerciseKind } from '../../../src/pose';
 import { collectStrings } from '../../../src/pose/copy';
-import { generateClip, MOVEMENTS } from '../../../src/pose/fixtures';
+import { generateClip, MOVEMENTS, squatMovement } from '../../../src/pose/fixtures';
 import { CLIP, SAVED_PROPORTIONS, calibrationFor, clipResult, emptySummary, fakeStore, liveRep, ports, record } from './harness';
 
 const FINGERPRINT = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/;
@@ -41,6 +41,40 @@ describe('every reviewed lift, end to end through the pose core', () => {
     expect(saved).toMatchObject(link);
     expect(saved.barPathSummary!.length).toBeLessThanOrEqual(120);
     if (exercise !== 'hack_squat') expect(saved.barPathSummary!.length).toBeGreaterThan(0);
+  });
+});
+
+describe('heel visibility in squat reviews', () => {
+  test.each([
+    { exercise: 'squat', ankles: 'still', movement: MOVEMENTS.squat, seenStatus: 'pass', captureMode: 'post_clip' },
+    { exercise: 'squat', ankles: 'moving', movement: squatMovement({ thighAboveLevel: -10, bottomLean: 40, heelRise: 0.04 }), seenStatus: 'issue', captureMode: 'live' },
+    { exercise: 'hack_squat', ankles: 'still', movement: MOVEMENTS.hackSquat, seenStatus: 'pass', captureMode: 'post_clip' },
+  ] as const)('$exercise with $ankles ankles withholds the heel check when heels are unseen', ({ exercise, movement, seenStatus, captureMode }) => {
+    const clip = generateClip(movement, { fps: 30 });
+    const input = toLiftSetInput(parseClipResult(clipResult(CLIP, exercise, false, clip), CLIP));
+    const analysis = analyzeLiftSet(input);
+    expect(analysis.abstained).toBeNull();
+    expect(analysis.checks.find(check => check.id === 'heelLift')).toMatchObject({ status: 'withheld', reason: 'joints_not_seen', min: null, max: null });
+    for (const rep of analysis.reps) expect(rep.measures.heelRiseShareOfShin).toBeNull();
+    expect(computeMovementCapability(analysis).faultCounts).not.toHaveProperty('heelLift');
+
+    const review = reviewFromInput(input, { captureMode });
+    expect(review.notSeen).toContain(`${POSE_COPY.labels.heelLift}: ${withheldSentence('joints_not_seen')}`);
+    expect(review.strengths).not.toContain('Heels stayed planted.');
+    expect(review.issues.some(issue => issue.code === 'heel_lift' || issue.cue === POSE_COPY.cues.heelLift)).toBe(false);
+    const saved = record('heels-unseen', review.saveInput!);
+    expect(saved.critique.strengths).not.toContain('Heels stayed planted.');
+    expect(saved.critique.issues.some(issue => issue.code === 'heel_lift' || issue.cue === POSE_COPY.cues.heelLift)).toBe(false);
+
+    // The same landmarks plus observed heels leave the mid-foot estimate (which also needs toes) alone.
+    const withHeels = analyzeLiftSet({ ...input, frames: input.frames.map((frame, i) => {
+      const { leftHeel, rightHeel } = clip.frames[i]!.joints;
+      return { ...frame, joints: { ...frame.joints, leftHeel, rightHeel } };
+    }) });
+    expect(withHeels.checks.find(check => check.id === 'heelLift')).toMatchObject({ status: seenStatus });
+    const { overallScore, scores } = computeMovementCapability(withHeels);
+    expect(overallScore).not.toBeNull();
+    expect(saved.capability).toEqual({ ...scores, overallScore });
   });
 });
 
