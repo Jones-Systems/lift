@@ -38,7 +38,7 @@ enum TapReplay {
     return pixels
   }
 
-  static func write(_ file: URL, transform: CGAffineTransform) async throws {
+  static func write(_ file: URL, transform: CGAffineTransform, frames: [Int64] = [0, 1, 2, 3]) async throws {
     let writer = try AVAssetWriter(url: file, fileType: .mov)
     let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
       AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 320, AVVideoHeightKey: 240])
@@ -47,13 +47,13 @@ enum TapReplay {
     writer.add(input)
     precondition(writer.startWriting())
     writer.startSession(atSourceTime: .zero)
-    for index in 0..<4 {
+    for index in frames {
       for _ in 0..<1000 {
         if input.isReadyForMoreMediaData { break }
         try await Task.sleep(nanoseconds: 1_000_000)
       }
       precondition(input.isReadyForMoreMediaData)
-      precondition(adaptor.append(frame(disc: true), withPresentationTime: CMTime(value: Int64(index), timescale: 30)))
+      precondition(adaptor.append(frame(disc: true), withPresentationTime: CMTime(value: index, timescale: 30)))
     }
     input.markAsFinished()
     await writer.finishWriting()
@@ -114,6 +114,8 @@ enum TapReplay {
     for last in Int64(10_798)...10_800 { try await boundary(engine, last: last) }
     try await boundary(engine, last: 10_799, finalTicks: 2)
     try await boundary(engine, last: 10_799, finalTicks: nil)
+    try await roundingCases(engine)
+    try await repairOverrun(engine)
     print("Eight imports and live replay passed")
   }
 
@@ -129,14 +131,14 @@ enum TapReplay {
     precondition(hypot(x - point.x, y - point.y) < 3)
   }
 
-  static func sample(_ index: Int64, offset: CGFloat = 0, ticks: Int64? = 1) -> CMSampleBuffer {
+  static func sample(_ index: Int64, offset: CGFloat = 0, ticks: Int64? = 1, scale: Int32 = 60, origin: Int64 = 7200) -> CMSampleBuffer {
     let pixels = frame(disc: true, offset: offset)
     var format: CMVideoFormatDescription?
     precondition(CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: pixels,
       formatDescriptionOut: &format) == noErr)
-    let duration = ticks.map { CMTime(value: $0, timescale: 60) } ?? .invalid
+    let duration = ticks.map { CMTime(value: $0, timescale: scale) } ?? .invalid
     var timing = CMSampleTimingInfo(duration: duration,
-      presentationTimeStamp: CMTime(value: 7200 + index, timescale: 60), decodeTimeStamp: .invalid)
+      presentationTimeStamp: CMTime(value: origin + index, timescale: scale), decodeTimeStamp: .invalid)
     var result: CMSampleBuffer?
     precondition(CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: pixels,
       formatDescription: format!, sampleTiming: &timing, sampleBufferOut: &result) == noErr)
@@ -232,5 +234,64 @@ enum TapReplay {
     let options = try ClipAnalysisOptions(["exerciseKind": "squat", "plateAnchor": ["x": 0.7, "y": 0.25]])
     let result = try await engine.analyze(clipId: clip.id, options: options)
     check(result, at: 1.0 / 60, point: CGPoint(x: 168, y: 80))
+  }
+
+  static func roundingCases(_ engine: ClipAnalysisEngine) async throws {
+    // The last PTS and duration can each round up by half a movie tick (50/60000 s).
+    let limit: Int64 = 10_800_000
+    func run(origin: Int64, duration: Int64, shift: Int64 = 0, extra: Bool = false) async throws {
+      let recorder = LiveClipRecorder(clip: try engine.store.makeClip(fileExtension: "mov"))
+      let last = limit - duration + shift
+      let times: [Int64] = [0, 1000, 2000, limit - 5000, limit - 3000, last] + (extra ? [limit] : [])
+      let lengths: [Int64] = [1000, 1000, 1000, 2000, 3000 - duration + shift, duration, 1000]
+      var tap = LivePlateTap()
+      for (index, pts) in times.enumerated() {
+        let frame = sample(pts, offset: index == 1 ? 0 : 15, ticks: lengths[index], scale: 60_000, origin: origin)
+        let time = recorder.append(frame)
+        precondition((time != nil) == (pts + lengths[index] <= limit))
+        if index == 1 {
+          tap.set(PlateAnchor(x: 0.7, y: 0.25, diameterMm: nil))
+          _ = tap.take(recordedTime: time)
+        }
+        try await Task.sleep(nanoseconds: 11_000_000)
+      }
+      let written = await withCheckedContinuation { reply in recorder.finish { reply.resume(returning: $0) } }
+      precondition(written && recorder.truncated == (extra || shift > 0))
+      let clip = recorder.recordedClip(tap: tap.recorded)
+      engine.store.register(clip)
+      defer { engine.store.dispose(clip.id) }
+      let track = try await AVURLAsset(url: clip.video).loadTracks(withMediaType: .video)[0]
+      let durationSec = try await track.load(.timeRange).duration.seconds
+      precondition(durationSec > 179.9 && durationSec <= 180)
+      let options = try ClipAnalysisOptions(["exerciseKind": "squat", "plateAnchor": ["x": 0.7, "y": 0.25]])
+      check(try await engine.analyze(clipId: clip.id, options: options), at: 1.0 / 60, point: CGPoint(x: 168, y: 80))
+    }
+    for duration: Int64 in [1049, 1050, 1051, 1950, 2000] {
+      for extra in [false, true] { try await run(origin: 6_000_000, duration: duration, extra: extra) }
+    }
+    // 24, 25, 29.97, 30, 50, 59.94 and 60 fps. Vary the clock phase and the final frame start.
+    for origin: Int64 in [0, 6_000_049, 12_345_651] {
+      for duration: Int64 in [2500, 2400, 2002, 2000, 1200, 1001, 1000] {
+        for shift: Int64 in [-1, 0, 1] { try await run(origin: origin, duration: duration, shift: shift) }
+      }
+    }
+  }
+
+  static func repairOverrun(_ engine: ClipAnalysisEngine) async throws {
+    // Bypass the recorder's end bound to force the post-write repair path.
+    var clip = try engine.store.makeClip(fileExtension: "mov")
+    try await write(clip.video, transform: .identity, frames: [0, 1, 2, 5399, 5400])
+    let original = try await AVURLAsset(url: clip.video).loadTracks(withMediaType: .video)[0]
+    let length = try await original.load(.timeRange).duration.seconds
+    precondition(length > 180)
+    let repaired = try await LiveClipRecorder.checkDuration(of: clip.video)
+    precondition(repaired)
+    clip.origin = .recording(PlateAnchor(x: 0.25, y: 0.3, diameterMm: nil, frameTimeSec: 1.0 / 30))
+    clip.writtenTimes = 0...179.99
+    engine.store.register(clip)
+    let options = try ClipAnalysisOptions(["exerciseKind": "squat", "plateAnchor": ["x": 0.25, "y": 0.3]])
+    let result = try await engine.analyze(clipId: clip.id, options: options)
+    check(result, at: 1.0 / 30, point: CGPoint(x: 80, y: 72))
+    precondition((result["durationSec"] as! Double) > 179.9)
   }
 }

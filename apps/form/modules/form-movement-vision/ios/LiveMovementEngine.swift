@@ -64,13 +64,15 @@ enum LiveFrameGovernor {
 /// Confined to the capture queue until `finish`, after which only the writer's completion touches it.
 final class LiveClipRecorder: @unchecked Sendable {
   static let maximumDurationSec = ClipAnalysisOptions.maximumDurationSec
+  private static let limit = CMTime(seconds: maximumDurationSec, preferredTimescale: 600)
+  private static let tick = CMTime(value: 1, timescale: limit.timescale)
 
   let clip: MovementClipStore.Clip
   private var writer: AVAssetWriter?
   private var input: AVAssetWriterInput?
   private var firstTime: CMTime?
   private var writtenTimes: ClosedRange<Double>?
-  private var fallbackEnd: CMTime?
+  private var sessionEnd: CMTime?
   private(set) var truncated = false
 
   init(clip: MovementClipStore.Clip) {
@@ -109,15 +111,20 @@ final class LiveClipRecorder: @unchecked Sendable {
     guard elapsed.isNumeric, elapsed.seconds >= (writtenTimes?.upperBound ?? 0) else { return nil }
     let duration = CMSampleBufferGetDuration(sample)
     let hasDuration = duration.isNumeric && duration > .zero
-    let limit = CMTime(seconds: Self.maximumDurationSec, preferredTimescale: 600)
+    let limit = Self.limit
     guard elapsed < limit, !hasDuration || elapsed + duration <= limit else {
       truncated = true
       return nil
     }
     guard input.isReadyForMoreMediaData, input.append(sample) else { return nil }
-    // If the final sample has no declared duration, bound its display to one 30 Hz capture
-    // interval or the time remaining. This never changes the sample PTS or pads a short clip to 180 s.
-    fallbackEnd = hasDuration ? nil : firstTime + min(elapsed + CMTime(value: 1, timescale: 30), limit)
+    // QuickTime can round the last PTS and its duration up independently. Within one movie
+    // tick of the cap, set a single end on the movie clock. Never extend a short recording.
+    let end = hasDuration ? elapsed + duration : min(elapsed + CMTime(value: 1, timescale: 30), limit)
+    if end >= limit - Self.tick {
+      sessionEnd = firstTime + end.convertScale(limit.timescale, method: .roundTowardZero)
+    } else {
+      sessionEnd = hasDuration ? nil : firstTime + end
+    }
     writtenTimes = (writtenTimes?.lowerBound ?? elapsed.seconds)...elapsed.seconds
     return elapsed.seconds
   }
@@ -135,9 +142,47 @@ final class LiveClipRecorder: @unchecked Sendable {
       completion(false)
       return
     }
-    if let fallbackEnd { writer.endSession(atSourceTime: fallbackEnd) }
+    if let sessionEnd { writer.endSession(atSourceTime: sessionEnd) }
     input.markAsFinished()
-    writer.finishWriting { [self] in completion(self.writer?.status == .completed) }
+    writer.finishWriting { [self] in
+      let completed = self.writer?.status == .completed
+      guard completed, writtenTimes != nil else { completion(completed); return }
+      Task {
+        do { completion(try await Self.checkDuration(of: clip.video)) }
+        catch { completion(false) }
+      }
+    }
+  }
+
+  /// Check the same video track range as the reader. Only rewrite an actual overrun, keeping
+  /// movie time zero and the original compressed samples. Verify the copy before replacing the file.
+  static func checkDuration(of url: URL) async throws -> Bool {
+    func duration(_ asset: AVURLAsset) async throws -> CMTime {
+      guard let track = try await asset.loadTracks(withMediaType: .video).first else { return .invalid }
+      return try await track.load(.timeRange).duration
+    }
+    let asset = AVURLAsset(url: url)
+    let length = try await duration(asset)
+    guard length.isNumeric, length > .zero else { return false }
+    if length <= limit { return true }
+
+    guard let trim = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough),
+      trim.supportedFileTypes.contains(.mov) else { return false }
+    let output = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".mov")
+    defer { try? FileManager.default.removeItem(at: output) }
+    trim.timeRange = CMTimeRange(start: .zero, duration: limit - tick)
+    if #available(iOS 18, macOS 15, *) {
+      try await trim.export(to: output, as: .mov)
+    } else {
+      trim.outputURL = output
+      trim.outputFileType = .mov
+      await trim.export()
+      guard trim.status == .completed else { return false }
+    }
+    let shortened = try await duration(AVURLAsset(url: output))
+    guard shortened.isNumeric, shortened > .zero, shortened <= limit else { return false }
+    _ = try FileManager.default.replaceItemAt(url, withItemAt: output)
+    return true
   }
 }
 
