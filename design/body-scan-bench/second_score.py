@@ -44,7 +44,7 @@ def cell(folder, model):
             continue
         used = result['used'][key]
         errors.append([result['lengths'][key]['cm']-truth,used['cm']-truth,average-truth,used['low']<=truth<=used['high']])
-    return np.nanmean(points,0),errors,s['gap'],result['status']!='estimated'
+    return np.nanmean(points,0),errors,s['gap'],result['status']=='unable_to_assess'
 
 
 def describe(errors):

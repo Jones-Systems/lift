@@ -5,6 +5,8 @@ from people import averages, group, survey
 from score import estimate, rows, table, truth
 
 BEFORE = '5a32d03163a2b0489a90e58413609edba979110b'
+# Freeze the depth-only comparison. Later camera changes can add leg readings.
+AFTER = 'fce473289b950991cf62748361ac5b9ae238b743'
 DRAWS = 20
 
 
@@ -19,7 +21,7 @@ def compare(work, name, lines):
         if name == 'fresh-rounds' and (len(scans) != 500 or len({s['person'] for s in scans.values()}) != 500):
             raise ValueError('Expected 500 distinct participants')
     before = estimate(work, name, 'before', ['--source', 'WORK/before.ts'])
-    if before != estimate(work, name, 'without-depth', []):
+    if before != estimate(work, name, 'without-depth', ['--source', 'WORK/after.ts']):
         raise ValueError('Camera-only results changed')
     rounds = (1,) if real else (1, 2)
     ids = {n: {i if n == 1 else i[:-2] + 'x2': s for i, s in scans.items()} for n in rounds}
@@ -51,7 +53,7 @@ def compare(work, name, lines):
                       for p, parts in sorted(surface.items())}
             path = folder/'sensor.json'
             path.write_text(json.dumps(sensor))
-            after = estimate(work, name, 'depth', ['--depth', str(path)])
+            after = estimate(work, name, 'depth', ['--source', 'WORK/after.ts', '--depth', str(path)])
             for n in rounds: trials[n].append(measure(after, n))
         for n in rounds:
             output.append(summary(n, f'Arm, +{sd} cm noise', len(scans), trials[n], measure(before, n)))
@@ -76,8 +78,9 @@ def summary(rounds, label, total, trials, before=None):
 
 
 def main(work, real):
-    (work/'before.ts').write_bytes(subprocess.check_output(
-        ['git', 'show', BEFORE + ':apps/form/src/body/scan/bodyScan.ts'], cwd=pathlib.Path(__file__).parent))
+    for filename, revision in (('before.ts', BEFORE), ('after.ts', AFTER)):
+        (work/filename).write_bytes(subprocess.check_output(
+            ['git', 'show', revision + ':apps/form/src/body/scan/bodyScan.ts'], cwd=pathlib.Path(__file__).parent))
     lines = averages([p for p in survey(work/'data') if group(p) == 'dev'])
     compare(work, 'fresh-rounds', lines)
     if real: compare(work, 'real-arms-out', lines)
