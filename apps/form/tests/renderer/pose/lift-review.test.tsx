@@ -112,6 +112,7 @@ describe('pre-set clip setup', () => {
     expect(result.measurements.trunk_angle).toEqual(ready);
     expect(result.measurements.bar_path).toEqual(exercise === 'hack_squat' ? undefined : ready);
     expect(checkFilming(film(preSetFrames(exercise)), exercise, 'side', ['reps'])).toEqual({
+      evidence: expect.any(Object),
       status: 'ready', confidence: 'medium', measurements: [{ target: 'reps', status: 'framed', confidence: 'medium' }],
     });
   });
@@ -156,6 +157,11 @@ describe('pre-set clip setup', () => {
       rightHeel: { ...still.joints.rightAnkle!, y: 0.82 }, rightToe: { ...still.joints.rightAnkle!, y: 0.85 },
     } }, bar }));
     expect(checkClipSetup(front, 'deadlift', { view: 'front' })).toMatchObject(ready);
+    const input = film(front, { protocol: { mode: 'live', view: 'front', nominalFps: 30 } });
+    expect(checkFilming(input, 'deadlift', 'front', ['kneeOffsetShins']).evidence).toMatchObject({
+      window: { side: 'both', measuredView: 'front' },
+      targets: { kneeOffsetShins: { directChain: true, frontal: true, knownSide: null } },
+    });
     expect(checkClipSetup(front.map(frame => edit(frame, 'leftKnee')), 'deadlift', { view: 'front' }))
       .toMatchObject({ status: 'not_ready', reasons: [{ code: 'joint_not_seen', part: 'knee', side: 'left' }] });
     expect(check(front)).toMatchObject({ status: 'not_ready', reasons: [{ code: 'wrong_angle', view: 'side' }] });
@@ -353,11 +359,62 @@ describe('pre-set clip setup', () => {
     } });
   });
 
+  test('filming evidence reports the side and elapsed coverage from the same samples as the verdict', () => {
+    const sample = preSetFrames()[0]!;
+    const frames = [0, 0.2, 0.4, 0.6, 0.8].map(t => atTime(t === 0.4 ? edit(sample, 'rightKnee') : sample, t));
+    const result = checkFilming(film(frames), 'deadlift', 'side', ['reps', 'reps']);
+    expect(result.status).toBe('ready');
+    expect(result.evidence).toEqual({
+      singleSubject: true, subjectCoveredS: 0.8, protocolView: 'side',
+      window: {
+        spanS: 0.8, sampledS: 0.8, side: 'right', measuredView: 'side', alignedS: 0.8,
+        joints: ['rightShoulder', 'rightHip', 'rightKnee', 'rightAnkle'], sustainedChain: true,
+        chainS: expect.closeTo(0.6), simultaneousS: expect.closeTo(0.6),
+      },
+      targets: { reps: { sustainedChain: true } },
+    });
+    // Half a second of votes in 0.8 s cannot select a side. The far leg is weak.
+    const sparse = [0, 0.4, 0.8].map(t => atTime(sample, t));
+    expect(checkFilming(film(sparse), 'deadlift', 'side', ['reps']).evidence).toMatchObject({
+      subjectCoveredS: 0.5, window: { side: 'both', alignedS: 0.5, measuredView: 'unknown', chainS: 0, sustainedChain: false },
+    });
+    expect(checkFilming(film(frames, { singleSubject: null }), 'deadlift', 'side', ['pauseS']).evidence)
+      .toMatchObject({ singleSubject: null, subjectCoveredS: null, window: null, targets: { pauseS: { clock: null } } });
+  });
+
+  test('only direct observations count, and unchecked requirements remain explicit even when framed', () => {
+    const frames = preSetFrames('squat');
+    const input = film(frames, { calibration: { calibrated: true, plateDiameterMm: 450, plateDiameterFrameHeight: 0.3 } });
+    const targets = ['heel', 'flatFootShinDeg', 'trunkLeanDeg', 'hipDropCm', 'meanConcentricMps', 'driftShare',
+      'midfootMaxShareHeight', 'kneeDifferenceDeg', 'pelvisThighFlexionDeg'] as const;
+    const foot = { directHeel: true, directToe: true, directPlane: null };
+    expect(checkFilming(input, 'squat', 'side', targets).evidence.targets).toEqual({
+      heel: foot, flatFootShinDeg: { ...foot, directChain: true, flatSupport: true },
+      trunkLeanDeg: { directChain: true, knownRoll: null },
+      hipDropCm: { directChain: true, calibratedScale: true, independentScale: null, stablePlane: null },
+      meanConcentricMps: { visiblePlate: true, calibratedScale: true, plateCalibrated: true, clock: true },
+      driftShare: { visiblePlate: true, plumb: null },
+      midfootMaxShareHeight: { ...foot, visiblePlate: true, standingHeight: null },
+      kneeDifferenceDeg: { simultaneousBilateral: null }, pelvisThighFlexionDeg: { pelvisFrame: null },
+    });
+    const weak = frames.map(f => edit(edit(f, 'rightHeel', { source: 'inferred' }), 'rightToe', { confidence: 0.1 }));
+    const bar = frames.map(({ frame }) => ({ source: 'occluded' as const, t: frame.t }));
+    expect(checkFilming(film(weak, { bar }), 'squat', 'side', targets).evidence.targets).toMatchObject({
+      heel: { directHeel: false, directToe: false, directPlane: null },
+      flatFootShinDeg: { directChain: true }, meanConcentricMps: { visiblePlate: false, calibratedScale: false },
+    });
+    expect(checkFilming(film(frames, { bar: [] }), 'squat', 'side', ['ascent']).evidence.targets)
+      .toEqual({ ascent: { visiblePlate: null } });
+  });
+
   test('the filming contract deduplicates in order and can frame the core without optional detectors', () => {
     const signals = { footPoints: false, supportPlane: false, plateTracker: false };
     const input = film(preSetFrames('squat'), { previewSignals: signals, bar: [] });
     expect(checkFilming(input, 'squat', 'side', ['reps', 'heel', 'kneeInteriorDeg', 'reps', 'ascent',
       'trunkThighBendDeg', 'flatFootShinDeg', 'midfootTurnShareHeight', 'pelvisThighFlexionDeg'])).toEqual({
+      evidence: expect.objectContaining({ targets: expect.objectContaining({
+        heel: { directHeel: null, directToe: null, directPlane: null }, ascent: { visiblePlate: null },
+      }) }),
       status: 'ready', confidence: 'medium', measurements: [
         { target: 'reps', status: 'framed', confidence: 'medium' },
         { target: 'heel', status: 'unavailable', reason: 'unsupported' },
@@ -399,12 +456,13 @@ describe('pre-set clip setup', () => {
     const frames = preSetFrames('squat').map(frame => edit(frame, 'rightToe'));
     const input = film(frames, { bar: frames.map(({ frame }) => ({ source: 'occluded', t: frame.t })) });
     expect(checkFilming(input, 'squat', 'side', ['reps', 'heel', 'ascent'])).toEqual({
+      evidence: expect.any(Object),
       status: 'ready', confidence: 'medium', measurements: [
         { target: 'reps', status: 'framed', confidence: 'medium' },
-        { target: 'heel', status: 'unavailable', reason: 'joints_not_seen', fix: {
+        { target: 'heel', status: 'unavailable', reason: 'joints_not_seen', confidence: 'medium', fix: {
           code: 'foot_hidden', side: 'right', message: 'Move the camera so it can see your right foot.',
         } },
-        { target: 'ascent', status: 'unavailable', reason: 'bar_not_seen', fix: {
+        { target: 'ascent', status: 'unavailable', reason: 'bar_not_seen', confidence: 'medium', fix: {
           code: 'plate_hidden', message: 'Move the camera so it can see the bar or weight plate.',
         } },
       ],
@@ -415,9 +473,10 @@ describe('pre-set clip setup', () => {
     const frames = preSetFrames('squat').map(frame => edit(frame, 'rightKnee'));
     const kneeFix = { code: 'joint_hidden', side: 'right', joint: 'rightKnee', message: 'Move the camera so it can see your right knee.' };
     expect(checkFilming(film(frames), 'squat', 'side', ['reps', 'kneeInteriorDeg', 'trunkLeanDeg', 'ascent'])).toEqual({
+      evidence: expect.any(Object),
       status: 'not_ready', confidence: 'medium', fixes: [kneeFix], measurements: [
         { target: 'reps', status: 'not_sure', reason: 'setup' },
-        { target: 'kneeInteriorDeg', status: 'unavailable', reason: 'joints_not_seen', fix: kneeFix },
+        { target: 'kneeInteriorDeg', status: 'unavailable', reason: 'joints_not_seen', confidence: 'medium', fix: kneeFix },
         { target: 'trunkLeanDeg', status: 'not_sure', reason: 'setup' },
         { target: 'ascent', status: 'not_sure', reason: 'setup' },
       ],
@@ -428,9 +487,10 @@ describe('pre-set clip setup', () => {
     const frames = preSetFrames();
     const uncertainAngle = frames.map(frame => edit(edit(frame, 'leftShoulder', { confidence: 0.4 }), 'leftHip', { confidence: 0.4 }));
     expect(checkFilming(film(uncertainAngle), 'deadlift', 'side', ['reps']))
-      .toEqual({ status: 'not_sure', confidence: 'low', reason: 'unknown_view', measurements: [
-        { target: 'reps', status: 'not_sure', reason: 'unknown_view' },
-      ] });
+      .toEqual({ evidence: expect.objectContaining({ window: expect.objectContaining({ measuredView: 'unknown' }) }),
+        status: 'not_sure', confidence: 'low', reason: 'unknown_view', measurements: [
+          { target: 'reps', status: 'not_sure', reason: 'unknown_view' },
+        ] });
     for (const singleSubject of [null, false]) {
       expect(checkFilming(film(frames, { singleSubject }), 'deadlift', 'side', ['reps']))
         .toMatchObject({ status: 'not_sure', confidence: 'low', reason: 'identity_uncertain' });
@@ -465,6 +525,7 @@ describe('pre-set clip setup', () => {
     });
     expect(checkFilming(film(frames, { previewSignals: signals, protocol: { ...film(frames).protocol, view: 'unknown' } }),
       'deadlift', 'side', ['reps', 'ascent', 'heel'])).toEqual({
+      evidence: expect.any(Object),
       status: 'not_sure', confidence: 'low', reason: 'unknown_view', measurements: [
         { target: 'reps', status: 'not_sure', reason: 'unknown_view' },
         { target: 'ascent', status: 'unavailable', reason: 'unsupported' },

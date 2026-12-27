@@ -3,7 +3,8 @@ import { preSetIssueText } from './copy';
 import { checkClipSetup, filmingSampleWeight, preSetJoint, sideVote } from './liftReview';
 import { DEADLIFT_SIGNAL_WINDOW_S, JOINT_CONFIDENCE_GATE, MIN_TRACKED_FRAME_SHARE, PRE_SET } from './thresholds';
 import type {
-  BarSample, Confidence, Film, FilmingCheckResult, Fix, FramingTarget, Reason, Side, UnavailableFraming, UnknownResult,
+  BarSample, Confidence, Film, FilmingCheckResult, FilmingEvidence, Fix, FramingTarget, Reason, Side, TargetEvidence,
+  UnavailableFraming, UnknownResult,
 } from './movementAssessment';
 import { EXERCISE_KINDS } from './types';
 import type {
@@ -176,17 +177,64 @@ function framingHold(target: FramingTarget, film: Film, required: CameraView, ba
     const issue = decision.reasons[0];
     const fix = toFix(issue);
     const reason = fix.code === 'plate_hidden' ? 'bar_not_seen' : issue.code === 'joint_not_seen' ? 'joints_not_seen' : 'setup';
-    return { target, status: 'unavailable', reason, fix };
+    return { target, status: 'unavailable', reason, fix, confidence: FRAMING_CONFIDENCE };
   }
   return null;
+}
+
+function filmingEvidence(film: Film, targets: readonly FramingTarget[], observations: PreSetSetup['evidence']): FilmingEvidence {
+  const { directChains, heel, toe, plate, window } = observations ?? {};
+  const foot = {
+    directHeel: film.previewSignals?.footPoints === false ? null : heel ?? null,
+    directToe: film.previewSignals?.footPoints === false ? null : toe ?? null,
+    directPlane: null, // Neither detector capability nor a support label observes a plane.
+  };
+  const visiblePlate = plate ?? null;
+  const calibratedScale = observations ? metresPerFrameHeight(film.calibration) !== null : null;
+  const clock = observations ? true : null; // The window passed the increasing frame time check.
+  function forTarget(target: FramingTarget): TargetEvidence {
+    const needs = TARGETS[target];
+    const directChain = needs ? directChains?.[needs.measurement] ?? null : null;
+    switch (target) {
+      case 'reps': return { sustainedChain: window?.sustainedChain ?? null };
+      case 'heel': return foot;
+      case 'ascent': return { visiblePlate };
+      case 'speed': return { visiblePlate, calibratedScale };
+      case 'kneeInteriorDeg':
+      case 'trunkThighBendDeg':
+      case 'elbowInteriorDeg':
+      case 'thighAboveLevelDeg': return { directChain };
+      case 'pelvisThighFlexionDeg': return { pelvisFrame: null };
+      case 'trunkLeanDeg': return { directChain, knownRoll: null };
+      case 'flatFootShinDeg': return { directChain, ...foot,
+        flatSupport: !observations || film.support === 'unknown' ? null : film.support === 'flat' };
+      case 'armElevationDeg': return { directChain, unloaded: null, inPlane: null };
+      case 'hipDropCm': return { directChain, calibratedScale, independentScale: null, stablePlane: null };
+      case 'kneeOffsetShins': return { directChain, knownSide: null,
+        frontal: observations ? window?.measuredView === 'front' && film.protocol.view === 'front' : null };
+      case 'kneeDifferenceDeg': return { simultaneousBilateral: null };
+      case 'eccentricS':
+      case 'pauseS':
+      case 'concentricS': return { clock };
+      case 'driftShare': return { visiblePlate, plumb: null };
+      case 'meanConcentricMps': return { visiblePlate, plateCalibrated: calibratedScale, calibratedScale, clock };
+      case 'midfootTurnShareHeight':
+      case 'midfootMaxShareHeight': return { visiblePlate, ...foot, standingHeight: null };
+    }
+  }
+  return {
+    singleSubject: film.singleSubject, subjectCoveredS: window?.sampledS ?? null, protocolView: film.protocol.view,
+    window: window ?? null,
+    targets: Object.fromEntries(targets.map(target => [target, forTarget(target)])),
+  };
 }
 
 /** Checks the currently observed setup. Framing alone makes no claim about a later rep. */
 export function checkFilming(film: Film, chosen: ExerciseKind, required: CameraView, requested: readonly FramingTarget[]): FilmingCheckResult {
   const targets = [...new Set(requested)];
-  const unknown = (reason: Reason, measurements: readonly UnavailableFraming[] = targets.map(target =>
+  const unknown = (reason: Reason, evidence = filmingEvidence(film, targets, null), measurements: readonly UnavailableFraming[] = targets.map(target =>
     framingHold(target, film, required, true) ?? { target, status: 'not_sure', reason })): FilmingCheckResult =>
-    ({ status: 'not_sure', confidence: 'low', reason, measurements });
+    ({ status: 'not_sure', confidence: 'low', reason, measurements, evidence });
 
   if (!EXERCISE_KINDS.includes(chosen)) return unknown('unsupported');
   if (!validFrames(film) || !knownView(required)) return unknown('invalid_input');
@@ -195,20 +243,21 @@ export function checkFilming(film: Film, chosen: ExerciseKind, required: CameraV
 
   const { frames, valid } = attachBar(film);
   const setup = checkClipSetup(frames, chosen, { view: required, footPoints: film.previewSignals?.footPoints === true });
+  const evidence = filmingEvidence(film, targets, setup.evidence);
   const hold = (target: FramingTarget) => framingHold(target, film, required, valid, setup);
   const withhold = (reason: Reason): UnavailableFraming[] => targets.map(target => hold(target) ?? { target, status: 'not_sure', reason });
 
   if (setup.status === 'not_ready') {
     const [first, ...other] = setup.reasons;
-    return { status: 'not_ready', confidence: FRAMING_CONFIDENCE, fixes: [toFix(first), ...other.map(toFix)], measurements: withhold('setup') };
+    return { status: 'not_ready', confidence: FRAMING_CONFIDENCE, fixes: [toFix(first), ...other.map(toFix)], measurements: withhold('setup'), evidence };
   }
   if (setup.status === 'cant_tell') {
     const reason = unknownReason(setup.reasons);
-    return unknown(reason, withhold(reason));
+    return unknown(reason, evidence, withhold(reason));
   }
-  if (film.protocol.view !== required) return unknown('unknown_view', withhold('unknown_view'));
+  if (film.protocol.view !== required) return unknown('unknown_view', evidence, withhold('unknown_view'));
   return {
-    status: 'ready', confidence: FRAMING_CONFIDENCE,
+    status: 'ready', confidence: FRAMING_CONFIDENCE, evidence,
     measurements: targets.map(target => hold(target) ?? { target, status: 'framed', confidence: FRAMING_CONFIDENCE }),
   };
 }
