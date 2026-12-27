@@ -264,6 +264,51 @@ for (mode, reason, visibility) in [("both", "hidden_interval", "no"), ("disagree
     && result["wholeSetSeen"] as? String == visibility && result["reason"] as? String == reason, "uncertain count: \(mode)")
 }
 
+// The projected torso changes during a pull. A full return without a rest
+// and an observed pause beyond the active-motion timeout still make a cycle.
+func repeatedPulls(fps: Int, count: Int, hold: Int, failed: Bool = false) -> [String: Any] {
+  let engine = LiveKinematicsEngine(kind: .deadlift, proportions: nil)
+  var frame = 0
+  func move(_ from: Double, _ to: Double, frames: Int) {
+    for i in 0..<frames {
+      let t = Double(frame) / Double(fps)
+      frame += 1
+      let u = from + (to - from) * (1 - cos(.pi * Double(i + 1) / Double(frames))) / 2
+      let y = 0.75 - 0.32 * u
+      func joint(_ v: Double) -> MovementJoint { MovementJoint(x: 0.5, y: v, confidence: 1) }
+      let pose = MovementPoseFrame(timestampSec: t, joints: [
+        "leftShoulder": joint(0.43 - 0.23 * u), "leftHip": joint(0.55 - 0.11 * u),
+        "leftKnee": joint(0.65), "leftWrist": joint(y)
+      ], confidence: 1)
+      let bar = BarTrackPoint(timestampSec: t, x: 0.5, y: y, confidence: 1, source: .tracked)
+      engine.evaluate(pose, bar: bar, uprightSize: CGSize(width: 320, height: 480))
+    }
+  }
+  move(0, 0, frames: fps)
+  for rep in 0..<count {
+    move(0, 1, frames: fps)
+    if rep == count / 2 { move(1, 1, frames: hold * fps) }
+    move(1, 0, frames: fps)
+  }
+  if failed {
+    move(0, 0.84, frames: fps)
+    move(0.84, 0, frames: fps)
+  }
+  move(0, 0, frames: fps)
+  return engine.finalSummary()["countAssessment"] as! [String: Any]
+}
+
+for fps in [15, 30] {
+  for count in [2, 5, 6, 15] {
+    for hold in [0, 13] {
+      let result = repeatedPulls(fps: fps, count: count, hold: hold)
+      check(result["count"] as? Int == count, "lost repeated pull: \(fps)/\(count)/\(hold)")
+    }
+  }
+  let failed = repeatedPulls(fps: fps, count: 5, hold: 0, failed: true)
+  check(failed["count"] is NSNull && failed["reason"] as? String == "incomplete_cycles", "accepted short final pull")
+}
+
 if !failures.isEmpty {
   print(Set(failures).sorted().joined(separator: "\n"))
   exit(1)

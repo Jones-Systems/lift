@@ -354,7 +354,7 @@ export type RepCountAssessment = {
   source: null;
   confidence: 'low';
   wholeSetSeen: 'no' | 'not_sure';
-  reason: 'hidden_interval' | 'start_cut' | 'end_cut' | 'first_partial' | 'disagreement' | 'no_reps' | 'setup' | 'source_changed';
+  reason: 'hidden_interval' | 'start_cut' | 'end_cut' | 'first_partial' | 'incomplete_cycles' | 'disagreement' | 'no_reps' | 'setup' | 'source_changed';
   turnaroundsSec: readonly [];
 };
 

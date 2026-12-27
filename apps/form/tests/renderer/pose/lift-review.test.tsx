@@ -472,6 +472,38 @@ describe('rep counting', () => {
     expect(analyse('deadlift', hinge, { bar }).reps).toEqual([]);
   });
 
+  test('a near miss at either end of a repeat withholds the total and keeps replay available', () => {
+    for (const fps of [15, 30]) for (const exercise of ['squat', 'bench_press', 'deadlift', 'overhead_press'] as const) {
+      const top = exercise === 'squat' || exercise === 'bench_press';
+      const frames: PoseFrame[] = [];
+      const bar: { t: number; x: number; y: number; confidence: number }[] = [];
+      function move(from: number, to: number) {
+        for (let i = 1; i <= fps; i += 1) {
+          const t = frames.length / fps;
+          const u = from + (to - from) * (1 - Math.cos(Math.PI * i / fps)) / 2;
+          const y = top ? 0.25 + 0.32 * u : 0.75 - 0.32 * u;
+          const joint = (v: number) => ({ x: 0.5, y: v, confidence: 1 });
+          frames.push({ t, aspectRatio: 1, joints: { leftShoulder: joint(0.2), leftHip: joint(0.4), leftKnee: joint(0.6) } });
+          bar.push({ t, x: 0.5, y, confidence: 1 });
+        }
+      }
+      const options = () => ({ bar: smoothBarTrack(bar, { aspectRatio: 1 }) });
+      move(0, 0);
+      for (let i = 1; i <= 15; i += 1) {
+        move(0, 1);
+        move(1, 0);
+        if ([2, 5, 6, 15].includes(i)) expect(assessRepCount(frames, exercise, options()).count).toBe(i);
+      }
+      const height = top ? 1 : 0.84;
+      move(0, height);
+      move(height, top ? 0.12 : 0);
+      expect(findReps(frames, exercise, options())).toHaveLength(16);
+      expect(assessRepCount(frames, exercise, options())).toMatchObject({
+        count: null, reason: 'incomplete_cycles', wholeSetSeen: 'not_sure', turnaroundsSec: [],
+      });
+    }
+  });
+
   test('brackets a slow grind, a hold and a touch-and-go using the observed frame times', () => {
     for (const fps of [15, 30]) for (const exercise of ['squat', 'bench_press', 'deadlift', 'overhead_press'] as const) {
       const top = exercise === 'squat' || exercise === 'bench_press';

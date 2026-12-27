@@ -57,6 +57,8 @@ export const REP_SMOOTHING_FRAMES = 3;
 export const REP_MIN_TRAVEL_SHARE_OF_TORSO = 0.35;
 export const REP_DOWN_SHARE = 0.75;
 export const REP_UP_SHARE = 0.15;
+/** Multi-rep totals need a second pass closer to both ends of the set's travel. */
+export const REP_COMPLETION_BAND = 0.1;
 /** Treat the first arrival near the extreme as the turn during a pause. */
 export const REP_PLATEAU_SHARE = 0.02;
 export const REP_TURN_TOLERANCE_S = 0.2;

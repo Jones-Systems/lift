@@ -226,6 +226,8 @@ test('whole-set decisions are independent of provisional counts and reject contr
   }
   const withheld = { count: null, source: null, confidence: 'low', reason: 'disagreement', wholeSetSeen: 'not_sure', turnaroundsSec: [] };
   assert.deepEqual(read(withheld).countAssessment, withheld);
+  const incomplete = { ...withheld, reason: 'incomplete_cycles' };
+  assert.deepEqual(read(incomplete).countAssessment, incomplete);
   for (const invalid of [{ ...decision, count: 1 }, { ...decision, confidence: 'low' }, { ...decision, confidence: 'high' },
     { ...decision, turnaroundsSec: [2, 2] }, { ...withheld, count: 1 }, { ...withheld, wholeSetSeen: 'yes' }]) {
     assert.throws(() => read(invalid), { code: 'protocol_violation' });

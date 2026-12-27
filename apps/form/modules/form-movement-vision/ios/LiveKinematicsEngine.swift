@@ -58,6 +58,9 @@ struct MovementRepSummary {
   let maxElbowDeg: Double?
   /// Range of motion as a fraction of the body-segment scale (scale independent).
   let rangeOfMotionScaled: Double
+  // Compare cycles in the same image coordinates. Projected limb lengths
+  // vary between starts, especially when there is no rest between pulls.
+  let travelInFrameHeights: Double
   let rangeOfMotionM: Double?
   /// Largest horizontal bar departure from its start position, as a fraction of frame width.
   let barDriftMaxNorm: Double?
@@ -200,6 +203,7 @@ final class LiveKinematicsEngine {
   static let turnToleranceSec = 0.2
   static let plateauShare = 0.02
   static let minimumRepeatShare = 0.8
+  static let completionBand = 0.1
   static let minimumPhaseSec = 0.15
   static let restBand = 0.02
   static let abandonAfterSec = 12.0
@@ -233,7 +237,7 @@ final class LiveKinematicsEngine {
   private var lastRestTime: Double?
   private var rep: RepAccumulator?
   private var barStartX: Double?
-  private var lastRange: Double?
+  private var lastTravelInFrameHeights: Double?
   private var sightings = Sightings()
   private var changedSource = false
   private var bodyCounter: LiveKinematicsEngine?
@@ -263,7 +267,7 @@ final class LiveKinematicsEngine {
     lastRestTime = nil
     rep = nil
     barStartX = nil
-    lastRange = nil
+    lastTravelInFrameHeights = nil
     phase = framesWithPose > 0 ? .ready : .noPose
   }
 
@@ -338,17 +342,20 @@ final class LiveKinematicsEngine {
     var low = Double.infinity
     var high = -Double.infinity
     // Bound the auxiliary history to ten minutes at 60 Hz. Overflow
-    // withholds timing without changing the streaming count decision.
+    // withholds timing and multi-rep confirmation, never frame callbacks.
     var times: [Double] = []
     var positions: [Double] = []
+    var completeHistory = true
     var validTiming = true
 
     mutating func observe(_ y: Double?, at t: Double) {
       guard let y else { return }
-      if !t.isFinite || t < 0 || !y.isFinite || times.count >= 36_000 || (times.last.map { t <= $0 } ?? false) {
+      // Duplicate timestamps invalidate durations, not the observed path.
+      if !y.isFinite || times.count >= 36_000 { completeHistory = false }
+      if !completeHistory || !t.isFinite || t < 0 || (times.last.map { t <= $0 } ?? false) {
         validTiming = false
       }
-      if validTiming {
+      if completeHistory {
         times.append(t)
         positions.append(y)
       }
@@ -362,6 +369,7 @@ final class LiveKinematicsEngine {
 
   private enum Failure: String {
     case hidden = "hidden_interval", start = "start_cut", end = "end_cut"
+    case incomplete = "incomplete_cycles"
     case partial = "first_partial", disagreement, empty = "no_reps", changed = "source_changed"
 
     var coverage: String {
@@ -385,7 +393,7 @@ final class LiveKinematicsEngine {
     }
     guard let firstRep = reps.first else { return .empty }
     if firstRep.rangeOfMotionScaled < Self.minimumJointRange ||
-        reps.contains(where: { firstRep.rangeOfMotionScaled < $0.rangeOfMotionScaled * Self.minimumRepeatShare }) {
+        reps.contains(where: { firstRep.travelInFrameHeights < $0.travelInFrameHeights * Self.minimumRepeatShare }) {
       return .partial
     }
     return nil
@@ -478,13 +486,35 @@ final class LiveKinematicsEngine {
     }
   }
 
+  // A marginal last attempt can clear the streaming trigger. Check that
+  // the chosen track also traversed the set's full range once per cycle.
+  private func confirmsRepeatedTravel() -> Bool {
+    guard reps.count > 1 else { return true }
+    guard sightings.completeHistory else { return false }
+    let travel = sightings.high - sightings.low
+    let rest = direction > 0 ? sightings.low : sightings.high
+    var armed = false, away = false, complete = 0
+    for y in sightings.positions {
+      let distance = direction * (y - rest)
+      if distance <= travel * Self.completionBand {
+        if away { complete += 1 }
+        armed = true
+        away = false
+      } else if armed && distance >= travel * (1 - Self.completionBand) {
+        away = true
+      }
+    }
+    return !away && complete == reps.count
+  }
+
   private func countAssessment() -> [String: Any] {
     func withheld(_ failure: Failure) -> [String: Any] {
       ["count": NSNull(), "wholeSetSeen": failure.coverage, "confidence": "low", "source": NSNull(),
        "reason": failure.rawValue, "turnaroundsSec": [Double]()]
     }
     func accepted(_ engine: LiveKinematicsEngine, source: String, reason: String) -> [String: Any] {
-      ["count": engine.reps.count, "wholeSetSeen": "yes", "confidence": reason == "agreement" ? "high" : "medium",
+      guard engine.confirmsRepeatedTravel() else { return withheld(.incomplete) }
+      return ["count": engine.reps.count, "wholeSetSeen": "yes", "confidence": reason == "agreement" ? "high" : "medium",
        "source": source, "reason": reason, "turnaroundsSec": engine.reps.map { movementRound($0.turnaroundSec) },
        "timing": engine.repTiming()]
     }
@@ -649,6 +679,8 @@ final class LiveKinematicsEngine {
     var peakSec: Double
     var turnExcursion = 0.0
     var returning = false
+    var lastHoldSample: Double?
+    var observedHold = 0.0
     var reachedZone = false
     var minKnee: Double?, minHip: Double?, maxHip: Double?, minThigh: Double?, maxTorso: Double?
     var minElbow: Double?, maxElbow: Double?
@@ -735,7 +767,19 @@ final class LiveKinematicsEngine {
     let rest = restSignal ?? signal
     let excursion = direction * (signal - rest) / scale
     current.absorb(angles, inZone: inZone, barX: bar?.x, confidence: poseConfidence)
-    if t - current.startSec > Self.abandonAfterSec {
+    // A visible hold at the far end is part of the attempt. Credit only
+    // adjacent observations, never a prediction or a gap. Keep a hard cap
+    // even when the camera follows something stationary.
+    if let raw, bar?.source != .interpolated, current.peakExcursion >= Self.minimumJointRange,
+       abs(direction * (raw - rest) / scale - current.peakExcursion) <= current.peakExcursion * Self.plateauShare {
+      if let previous = current.lastHoldSample, t > previous, t - previous <= Self.timingGap {
+        current.observedHold = min(Self.abandonAfterSec, current.observedHold + (t - previous))
+      }
+      current.lastHoldSample = t
+    } else {
+      current.lastHoldSample = nil
+    }
+    if t - current.startSec - current.observedHold > Self.abandonAfterSec {
       // An abandoned or misread attempt is dropped rather than counted.
       rep = nil
       restSignal = signal
@@ -760,7 +804,7 @@ final class LiveKinematicsEngine {
     phase = current.returning ? secondPhase : firstPhase
 
     // A recording can stop immediately at set-down, before smoothing catches up.
-    let returnBand = max(Self.restBand * 2, current.peakExcursion * 0.1)
+    let returnBand = max(Self.restBand * 2, current.peakExcursion * Self.completionBand)
     let atRest = raw.map { direction * ($0 - rest) / scale <= returnBand } ?? false
     let finished = current.returning && (excursion <= returnBand || (atRest && excursion <= 2 * returnBand))
     guard finished else {
@@ -773,15 +817,16 @@ final class LiveKinematicsEngine {
     phase = .ready
     // A short bounce or a partial repeat must not redefine the set's range.
     let minimum = bar == nil ? Self.minimumJointRange : Self.minimumRange
-    guard current.peakExcursion >= max(minimum, (lastRange ?? 0) * Self.minimumRepeatShare) else { return }
+    let romNormalized = current.peakExcursion * scale
+    guard current.peakExcursion >= minimum,
+      romNormalized >= (lastTravelInFrameHeights ?? 0) * Self.minimumRepeatShare else { return }
 
     let away = max(current.peakSec - current.startSec, 0)
     let back = max(t - current.peakSec, 0)
     guard min(away, back) >= Self.minimumPhaseSec else { return }
-    lastRange = current.peakExcursion
+    lastTravelInFrameHeights = romNormalized
     let eccentric = kind.startsWithEccentric ? away : back
     let concentric = kind.startsWithEccentric ? back : away
-    let romNormalized = current.peakExcursion * scale
     let romMeters = bar != nil ? verticalMeters(romNormalized) : nil
     let velocity = romMeters.flatMap { meters in concentric > 0.05 ? meters / concentric : nil }
     let summary = MovementRepSummary(index: reps.count + 1, startSec: current.startSec, turnaroundSec: current.peakSec,
@@ -789,7 +834,7 @@ final class LiveKinematicsEngine {
       minKneeDeg: current.minKnee, minHipDeg: current.minHip, maxHipDeg: current.maxHip, minThighDeg: current.minThigh,
       maxTorsoLeanDeg: current.maxTorso, expectedMaxTorsoLeanDeg: expectations.expectedMaxTorsoLeanDeg,
       minElbowDeg: current.minElbow, maxElbowDeg: current.maxElbow, rangeOfMotionScaled: current.peakExcursion,
-      rangeOfMotionM: romMeters, barDriftMaxNorm: current.maxDrift, barDriftMaxM: current.maxDrift.flatMap { horizontalMeters($0) },
+      travelInFrameHeights: romNormalized, rangeOfMotionM: romMeters, barDriftMaxNorm: current.maxDrift, barDriftMaxM: current.maxDrift.flatMap { horizontalMeters($0) },
       meanConcentricVelocityMps: velocity,
       meanPoseConfidence: current.frames > 0 ? current.confidenceTotal / Double(current.frames) : 0)
     reps.append(summary)

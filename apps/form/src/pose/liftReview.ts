@@ -20,7 +20,7 @@ import {
   MIDFOOT_AHEAD_OF_ANKLE_SHARE_OF_HEIGHT, MIDFOOT_AHEAD_OF_ANKLE_SHARE_OF_LEG, MIN_BODY_SHARE_OF_FRAME, MIN_CLIP_SECONDS,
   MIN_TRACKED_FRAME_SHARE, NOSE_TO_ANKLE_SHARE_OF_HEIGHT, PHASE_MOTION_SPEED_SHARE, PRESS_DEPTH_MAX_SHARE_OF_ARM,
   PROPORTION_FEMUR_TO_TIBIA_RANGE, PROPORTION_TORSO_TO_LEG_RANGE, REFERENCE_FEMUR_TO_TIBIA, REFERENCE_TORSO_TO_LEG,
-  REP_DOWN_SHARE, REP_FRAME_COVERAGE_GATE, REP_MIN_TRAVEL_SHARE_OF_TORSO, REP_PLATEAU_SHARE, REP_SMOOTHING_FRAMES, REP_START_END_SHARE,
+  REP_COMPLETION_BAND, REP_DOWN_SHARE, REP_FRAME_COVERAGE_GATE, REP_MIN_TRAVEL_SHARE_OF_TORSO, REP_PLATEAU_SHARE, REP_SMOOTHING_FRAMES, REP_START_END_SHARE,
   REP_START_WINDOW_S, REP_TIMING_GAP_S, REP_TURN_TOLERANCE_S, REP_UP_SHARE, SIDE_MAX_SHOULDER_TO_TORSO, TEMPO_CONSISTENCY_MAX_CV, TEMPO_CONSISTENCY_MIN_REPS,
   TEMPO_ISSUE_SHARE_OF_MIN, TEMPO_TARGETS, TORSO_LEAN_ISSUE_EXTRA_DEG, TORSO_LEAN_TOLERANCE_DEG, VELOCITY_LOSS_ISSUE_PCT,
   VELOCITY_LOSS_WARN_PCT,
@@ -625,6 +625,27 @@ function cycleFailure(signal: Signal | null, reps: Rep[], start: RepStart, minTr
   return reps.length ? null : 'no_reps';
 }
 
+// Match the live decision. The broad replay thresholds can include a failed
+// attempt, so confirm repeated full travel on the selected track alone.
+function confirmsRepeatedTravel(signal: Signal, reps: Rep[]): boolean {
+  if (reps.length < 2) return true;
+  const low = Math.min(...signal.y); const high = Math.max(...signal.y);
+  const travel = high - low;
+  const top = reps[0]!.start === 'top';
+  let armed = false; let away = false; let complete = 0;
+  for (const y of signal.y) {
+    const distance = top ? y - low : high - y;
+    if (distance <= travel * REP_COMPLETION_BAND) {
+      if (away) complete += 1;
+      armed = true;
+      away = false;
+    } else if (armed && distance >= travel * (1 - REP_COMPLETION_BAND)) {
+      away = true;
+    }
+  }
+  return !away && complete === reps.length;
+}
+
 /** Decide a whole-set count independently of the provisional cycles used for
  * replay. Choose one entire timeline. Never patch a gap with a different joint. */
 export function assessRepCount(
@@ -646,12 +667,14 @@ export function assessRepCount(
 
   if (!barFailure && !bodyFailure && barReps.length !== bodyReps.length) return uncertainCount('disagreement');
   if (!barFailure) {
+    if (!confirmsRepeatedTravel(bar!, barReps)) return uncertainCount('incomplete_cycles');
     const agree = !bodyFailure && barReps.every((r, i) => Math.abs(r.turnT - bodyReps[i]!.turnT) <= REP_TURN_TOLERANCE_S);
     return { count: barReps.length, source: 'bar', wholeSetSeen: 'yes', reason: agree ? 'agreement' : 'bar_only',
       confidence: agree ? 'high' : 'medium', turnaroundsSec: barReps.map(r => r.turnT),
       timing: repTiming(track!.filter(p => p.status === 'measured' && !p.interpolated), barReps) };
   }
   if (!bodyFailure && (!bar || barGap || barFailure === 'no_reps')) {
+    if (!confirmsRepeatedTravel(body!, bodyReps)) return uncertainCount('incomplete_cycles');
     const observed = frames.flatMap(frame => {
       const point = seen(frame, joint); const source = frame.joints[joint]?.source;
       return point && (!source || source === 'observed') ? [{ t: frame.t, y: point.y }] : [];
