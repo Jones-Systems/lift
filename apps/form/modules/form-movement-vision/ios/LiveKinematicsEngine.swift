@@ -522,9 +522,42 @@ final class LiveKinematicsEngine {
     return 2 * (high - low)
   }
 
-  // Compare alternating visits to the two ends of travel with and without
-  // a possible hidden turn. Match liftReview.hasHiddenCycle.
+  // A fast cycle may be missing from the speed estimate. Conversely,
+  // unequal heights across a gap do not rule out an extra turn.
   private func hasHiddenCycle(from start: Double, to end: Double, intervals: [Double]) -> Bool {
+    gapShapeCanHideCycle(from: start, to: end) ||
+      speedAllowsExtraCycle(from: start, to: end, intervals: intervals)
+  }
+
+  // Use only actual sightings, even if a tracker filled in the gap. A
+  // full cycle needs two phases. A shorter gap can still hide the return
+  // between cycles if travel reverses without reaching the rest band.
+  private func gapShapeCanHideCycle(from start: Double, to end: Double) -> Bool {
+    let t = sightings.times, y = sightings.positions
+    let cycle = 2 * Self.minimumPhaseSec - 1e-6
+    guard let first = t.first, let last = t.last else { return true }
+    if first - start >= cycle || end - last >= cycle { return true }
+    let travel = sightings.high - sightings.low
+    let rest = direction > 0 ? sightings.low : sightings.high
+    let band = travel * Self.completionBand
+    func distance(_ i: Int) -> Double { direction * (y[i] - rest) }
+    for i in 1..<t.count {
+      let gap = t[i] - t[i - 1]
+      let a = distance(i - 1), b = distance(i)
+      // A cycle returns to its starting height. Preserve ordinary
+      // losses during a continuous phase with a clear change in height.
+      if gap >= cycle, max(a, b) <= travel * Self.edgeShare || abs(a - b) <= band { return true }
+      guard i >= 2, i + 1 < t.count, min(a, b) > band, min(a, b) < travel - band else { continue }
+      let cadence = max(t[i - 1] - t[i - 2], t[i + 1] - t[i])
+      if (gap > Self.minimumPhaseSec || gap > 1.5 * cadence),
+         distance(i - 2) > a, distance(i + 1) > b { return true }
+    }
+    return false
+  }
+
+  // Compare alternating visits to the two ends of travel with and without
+  // a possible hidden turn. Match liftReview.speedAllowsExtraCycle.
+  private func speedAllowsExtraCycle(from start: Double, to end: Double, intervals: [Double]) -> Bool {
     let t = sightings.times, y = sightings.positions
     let periods = intervals.sorted()
     guard !periods.isEmpty, !t.isEmpty else { return true }

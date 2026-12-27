@@ -644,9 +644,39 @@ function restVariation(points: readonly { t: number; y: number }[]): number {
   return 2 * (Math.max(...rest) - Math.min(...rest));
 }
 
+// A fast cycle may be missing from the speed estimate. Conversely,
+// unequal heights across a gap do not rule out an extra turn.
+function hasHiddenCycle(points: readonly { t: number; y: number }[], frames: readonly PoseFrame[], start: RepStart): boolean {
+  return gapShapeCanHideCycle(points, frames, start) || speedAllowsExtraCycle(points, frames, start);
+}
+
+// Match LiveKinematicsEngine.gapShapeCanHideCycle on raw sightings. Two phases
+// can fit in a long gap. Even a shorter one can hide the return between
+// cycles if travel reverses without reaching the rest band.
+function gapShapeCanHideCycle(points: readonly { t: number; y: number }[], frames: readonly PoseFrame[], start: RepStart): boolean {
+  const cycle = 2 * REP_MIN_PHASE_S - 1e-6;
+  if (!points.length || points[0]!.t - frames[0]!.t >= cycle
+    || frames[frames.length - 1]!.t - points[points.length - 1]!.t >= cycle) return true;
+  const y = points.map(p => p.y);
+  const low = Math.min(...y); const high = Math.max(...y);
+  const travel = high - low; const band = travel * REP_COMPLETION_BAND;
+  const distance = (i: number) => start === 'top' ? y[i]! - low : high - y[i]!;
+  for (let i = 1; i < points.length; i += 1) {
+    const gap = points[i]!.t - points[i - 1]!.t;
+    const a = distance(i - 1); const b = distance(i);
+    // Preserve continuous travel across the gap. A hidden cycle would
+    // return to rest or to roughly the same height.
+    if (gap >= cycle && (Math.max(a, b) <= travel * REP_UP_SHARE || Math.abs(a - b) <= band)) return true;
+    if (i < 2 || i + 1 >= points.length || Math.min(a, b) <= band || Math.min(a, b) >= travel - band) continue;
+    const cadence = Math.max(points[i - 1]!.t - points[i - 2]!.t, points[i + 1]!.t - points[i]!.t);
+    if ((gap > REP_MIN_PHASE_S || gap > 1.5 * cadence) && distance(i - 2) > a && distance(i + 1) > b) return true;
+  }
+  return false;
+}
+
 // A missed turn matters only if it changes the number of alternating
 // visits to the two ends of the travel. Match LiveKinematicsEngine.
-function hasHiddenCycle(points: readonly { t: number; y: number }[], frames: readonly PoseFrame[], start: RepStart): boolean {
+function speedAllowsExtraCycle(points: readonly { t: number; y: number }[], frames: readonly PoseFrame[], start: RepStart): boolean {
   if (!points.length) return true;
   const periods = frames.slice(1).map((f, i) => f.t - frames[i]!.t).filter(dt => dt > 0);
   const step = median(periods);

@@ -862,6 +862,51 @@ describe('gaps that can hide cycles', () => {
     return assessRepCount(frames, 'bench_press', { bar: smoothBarTrack(bar, { aspectRatio: 1 }) });
   }
 
+  function benchGap(lastFast: boolean, missing?: [number, number]) {
+    const travel = Array<number>(lastFast ? 8 : 21).fill(0);
+    function ramp(n: number, from: number, to: number) {
+      for (let i = 1; i <= n; i += 1) {
+        travel.push(from + (to - from) * (1 - Math.cos(Math.PI * i / n)) / 2);
+      }
+    }
+    if (lastFast) {
+      for (let i = 0; i < 2; i += 1) {
+        ramp(32, 0, 1); ramp(2, 1, 1); ramp(32, 1, 0); ramp(4, 0, 0);
+      }
+      ramp(3, 0, 1); ramp(3, 1, 0);
+    } else {
+      for (const hold of [6, 0, 6]) {
+        ramp(6, 0, 1); ramp(hold, 1, 1); ramp(6, 1, 0);
+      }
+      ramp(23, 0, 0);
+    }
+    const frames: PoseFrame[] = [];
+    const bar: { t: number; x: number; y: number; confidence: number }[] = [];
+    const joint = (y: number) => ({ x: lastFast ? 0.51 : 0.5, y, confidence: 1 });
+    travel.forEach((u, i) => {
+      if (missing && i >= missing[0] && i <= missing[1]) return;
+      const offset = lastFast && i > 0 && i < travel.length - 1 ? 0.21 * Math.sin(1.93 * i + 0.37) : 0;
+      const t = (i + offset) / (lastFast ? 15 : 30);
+      const wrist = joint((lastFast ? 0.22 : 0.25) + 0.32 * u);
+      frames.push({ t, aspectRatio: 1, joints: {
+        leftHip: joint(lastFast ? 0.49 : 0.4), leftKnee: joint(lastFast ? 0.69 : 0.65),
+        leftShoulder: joint(lastFast ? 0.24 : 0.2), leftElbow: joint(lastFast ? 0.37 : 0.4),
+        leftWrist: wrist, ...(lastFast ? { leftAnkle: joint(0.89) } : {}),
+      } });
+      bar.push({ t, ...wrist });
+    });
+    return assessRepCount(frames, 'bench_press', { bar: smoothBarTrack(bar, { aspectRatio: 1 }) });
+  }
+
+  test('withholds when the last cycle is faster than both visible cycles at uneven 15 fps', () => {
+    expect(benchGap(true).count).toBe(3);
+    expect(benchGap(true, [148, 152])).toMatchObject({ count: null, reason: 'hidden_interval' });
+  });
+
+  test('withholds when a gap starts before the return and hides the middle cycle at 30 fps', () => {
+    expect(benchGap(false, [37, 49])).toMatchObject({ count: null, reason: 'hidden_interval' });
+  });
+
   test.each([15, 30])('checks a hidden return and a missing fast cycle at %i fps', fps => {
     expect(presses(fps).count).toBe(2);
     expect(presses(fps, 0, undefined, 0.09).count).toBe(2);
