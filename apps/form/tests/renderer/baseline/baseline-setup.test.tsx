@@ -124,6 +124,38 @@ test('an easier start is saved only when chosen, goes back when switched off, an
   expect(JSON.stringify(patches)).not.toMatch(/push-up|effort|sensation|trainingContext/);
 });
 
+test('Build reopens unreadable notes without recording a symptom or sending a plan request', async () => {
+  const key = await baselineKey('synthetic-check');
+  const text = JSON.stringify({ ...emptyBaseline(), warnings: {} });
+  mockItems.set(key, text);
+  const { patches } = await mount({}, 'preferences');
+  await press('a-build'); await shows('a-baseline-unreadable');
+  expect(screen.queryByTestId('a-stopped')).toBeNull();
+  expect(mockItems.get(key)).toBe(text);
+  expect(patches).toEqual([]);
+});
+
+test('a lost variation drops the count but keeps pain through review, editing and the plan gate', async () => {
+  const key = await baselineKey('synthetic-check');
+  await store.save('synthetic-check', withStep(emptyBaseline(), 'push-up',
+    { ...emptyResult('wall'), pain: 'new', painAreas: ['shoulder'], amount: 4, source: 'counted' }));
+  const text = mockItems.get(key)!;
+  mockItems.set(key, text.replace('"way":"wall"', '"way":"unknown"'));
+  await mount({}, 'preferences');
+  await shows('a-pain-stop');
+  expect(screen.getByText('No number saved')).toBeTruthy();
+  expect(screen.getByText('Pain: new or worse pain (shoulder)')).toBeTruthy();
+  await press('a-note-push-up');
+  expect(screen.getByTestId('a-amount-value').props.accessibilityState.disabled).toBe(true);
+  expect(screen.queryByTestId('a-again')).toBeNull();
+  await press('a-pain-at-knee'); await press('a-continue');
+  expect((await store.load('synthetic-check'))?.notes?.steps['push-up']).toMatchObject({
+    way: null, amount: null, source: null, pain: 'new', painAreas: ['shoulder', 'knee'],
+  });
+  await press('a-continue'); await shows('screen-onboarding-injury');
+  expect(screen.getByTestId('a-area-knee').props.accessibilityState.checked).toBe(true);
+});
+
 test('pain from the check is asked about before a plan, through the existing pause', async () => {
   await store.save('synthetic-check', withStep(emptyBaseline(), 'push-up', { ...emptyResult('wall'), pain: 'new', painAreas: ['shoulder'] }));
   const { patches } = await mount(); await press('a-continue'); await shows('screen-baseline-review'); const sent = patches.length; await press('a-continue');

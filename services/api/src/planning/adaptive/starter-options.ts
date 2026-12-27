@@ -2,6 +2,7 @@
 // General fitness defaults, not individual load assessment or clinical advice. It is not connected to any route:
 // the planner in this folder asks for reviewed options, and these are not reviewed.
 import { starterWeek, type WeekAnswers } from '../../integration/first-plan/weekly.js';
+import { noWorkAround } from '../../integration/first-plan/work-around.js';
 import type { PlanFields, PlanItem } from '../../schemas.js';
 import type { AdaptiveFact, Effort } from './contracts.js';
 
@@ -61,10 +62,11 @@ function essentials(items: readonly PlanItem[]): readonly (readonly Pattern[])[]
   return [...legs.filter(part => has(part)).map(part => [part]), ...balance];
 }
 
-/** The workout must be exactly what the app would write for this person today. An edited, older or personal one is left alone. A new name does not count as an edit. */
+/** Match the exact current or pre-cap starter workout. Edited and personal workouts are left alone. A new name does not count as an edit. */
 function starterPrefix(plan: PlanFields, person: StarterPerson): string | null {
-  for (const rotation of [true, false]) {
-    const week = starterWeek(rotation ? person : { ...person, days: Math.min(person.days, 3) });
+  for (const version of ['current', 'before-set-cap'] as const) for (const rotation of [true, false]) {
+    if (version === 'before-set-cap' && person.background !== 'returning') continue;
+    const week = starterWeek(rotation ? person : { ...person, days: Math.min(person.days, 3) }, version);
     for (const [place, workout] of (rotation ? week : week.slice(0, 1)).entries()) {
       const prefix = rotation ? `starter-w${place + 1}of${week.length}-` : 'starter-';
       if (plan.minutes === workout.minutes && plan.items.length === workout.items.length && workout.items.every((item, i) => {
@@ -79,12 +81,7 @@ function starterPrefix(plan: PlanFields, person: StarterPerson): string | null {
 
 // Continue with nothing to work around. Skipped, unreadable or filled-in answers all need a person to look.
 function nothingToWorkAround({ injuryHistory, trainingContext }: StarterPerson): boolean {
-  if (trainingContext) return false;
-  try {
-    const value = JSON.parse(injuryHistory) as Record<string, unknown>;
-    return JSON.stringify(value) === injuryHistory && Object.keys(value).sort().join() === 'areas,format,note,worsening' && value.format === 'form.injury.v1' &&
-      Array.isArray(value.areas) && !value.areas.length && value.worsening === null && value.note === '';
-  } catch { return false; }
+  return !trainingContext && noWorkAround(injuryHistory, { requireCanonical: true });
 }
 
 export function starterChange(plan: PlanFields, person: StarterPerson, today: TodayAnswers): StarterChange {

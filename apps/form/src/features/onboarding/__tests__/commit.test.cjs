@@ -202,6 +202,16 @@ test('the patch omits unanswered fields, keeps skipped numbers as null and sends
   assert.deepEqual(patch, { step: 'review', answers: { name: 'Sam', age: null, injuryHistory: '' }, preferences: {} });
 });
 
+test('committing a draft without its memory-only note drops only a leftover no', () => {
+  for (const worsening of ['no', 'yes', 'unsure']) {
+    const draft = { version: 1, updatedAt: INSTANT, screen: 'building',
+      answers: { injury: { areas: [], worsening, skipped: false } }, preferences: {} };
+    const saved = injury => JSON.parse(commitPatch(draft, { injury }).answers.injuryHistory);
+    assert.equal(saved('  ').worsening, worsening === 'no' ? null : worsening);
+    assert.equal(saved('Sample note').worsening, worsening);
+  }
+});
+
 test('a stale revision reloads the account and repeats the stage once', async () => {
   const srv = server();
   const original = srv.resources.account;

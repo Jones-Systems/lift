@@ -19,7 +19,7 @@ runs reuse the photos and only score again, in a few seconds. It needs macOS, Xc
 another version are expected.
 
 Use a checkout with history. The original comparison reads the estimator at `8fd5de2c` and the depth follow-up
-also reads `5a32d031`. The follow-up draws 1,000 front photos and samples depth before discarding the meshes.
+compares `5a32d031` with `fce47328` to isolate the wrist depth change. The follow-up draws 1,000 front photos and samples depth before discarding the meshes.
 Each noise test repeats the estimates on the same photos. Keep the work folder private and remove the data after use.
 
 | File | Does |
@@ -33,6 +33,22 @@ Each noise test repeats the estimates on the same photos. Keep the work folder p
 | `score.py`, `real.py` | Compare with the truth and print the tables |
 | `surface.py` | Projects the visible surface of a drawn person at the points Vision found |
 | `followup.py` | Compares the previous and current estimators on matched people, with and without simulated depth |
+
+## When one arm cannot be read
+
+After preparing the work folder with the data and Vision executable, use a new output directory outside the checkout.
+
+```sh
+python3 draw_arms.py "$work" "$work/arms"
+node estimate.mjs "$work/arms" "$work/arms/results.jsonl" --rescue
+```
+
+The first 40 development bodies each get one front photo per condition with the same clothes, scene and phone.
+The target arm alternates sides every two bodies. It hangs down, bends at the elbow, sits behind a screen or
+has the mesh cut at the elbow. These are stress tests for missing points and invented joints. The cuts are
+artificial and the screen can obscure more than the arm. Score hip to ankle using thigh plus shin. The reference
+skeleton is intact, so never score arm accuracy or substitute perfect joints on these drawings. Check separately
+for any returned arm span or ratios. A leg-only reading counts as a result and supplies no ratios.
 
 ## People
 

@@ -61,6 +61,15 @@ test('time, missing equipment and left-out movements are respected and the main 
   assert.equal(starterChange(due(person), person, { ...fine, minutes: 9 }).reason, 'too_short');
 });
 
+test('only no or null with no injury details allows a starter change', () => {
+  const person = someone(), plan = due(person);
+  for (const worsening of [null, 'no', 'yes', 'unsure', false]) {
+    const injuryHistory = JSON.stringify({ format: 'form.injury.v1', areas: [], worsening, note: '' });
+    const result = starterChange(plan, { ...person, injuryHistory }, { ...fine, effort: 'lighter' });
+    assert.equal(result.reason, worsening === null || worsening === 'no' ? 'changed' : 'needs_review');
+  }
+});
+
 test('nothing is offered on a hold, an unclear answer or any workout the app did not write for this person', () => {
   const person = someone(), plan = due(person), lighter: TodayAnswers = { ...fine, effort: 'lighter' };
   const reason = (who: StarterPerson, today: TodayAnswers, from = plan) => { const result = starterChange(from, who, today); assert.equal(result.option, null); return result.reason; };
@@ -119,4 +128,19 @@ test('the planner accepts every kind of change under its own checks, and still s
     const stopped = proposeAdaptivePlan({ ...request, turns: [{ ...request.turns[0]!, facts: facts({ ...today, symptoms: 'chest_pain_or_pressure' }) }] }, snapshot);
     assert.equal(stopped.status, 'interrupt');
   }
+});
+
+test('saved returning workouts match either exact set schedule, including the single-plan format', () => {
+  const person = someone({ goals: ['build-muscle'], background: 'returning', minutes: 20, days: 4 });
+  const current = due(person);
+  assert.equal(current.minutes, 17);
+  assert.equal(starterChange(current, person, fine).reason, 'no_change_needed');
+  const saved = { ...current, minutes: 20, items: current.items.map((item, i) => i === 0 ? { ...item, setTarget: 2 } : item) };
+  assert.equal(starterChange(saved, person, fine).reason, 'no_change_needed');
+  assert.equal(starterChange({ ...saved, minutes: 17 }, person, fine).reason, 'not_the_starter_workout');
+
+  const single = { ...person, minutes: 35 };
+  const full = due({ ...single, days: 3 });
+  const items = full.items.map(item => ({ ...item, id: 'starter-' + item.exerciseId, setTarget: 2 }));
+  assert.equal(starterChange({ ...full, minutes: 35, items }, single, fine).reason, 'no_change_needed');
 });
