@@ -41,7 +41,7 @@ export const firstRepVisibilityEnabled = false;
 export const firstRepVisibility = firstRepVisibilityEnabled ? assessFirstRepVisibility : undefined;
 
 const SIDES = ['left', 'right'] as const;
-const TIME_EPSILON = 1e-9; // Seconds. Adjacent sample cells can differ by floating-point roundoff.
+const { timeEpsilonS } = FIRST_REP_VISIBILITY;
 
 function phaseWindows({ start, startT, turnT, endT }: FirstRepBoundary): Window[] {
   const { endWindowS, endWindowShareOfLeg } = FIRST_REP_VISIBILITY;
@@ -102,7 +102,7 @@ function collectEvidence(samples: readonly Sample[], read: (sample: Sample) => V
   const losses: (TimeSpan & { kind: Loss })[] = [];
   let run: { startT: number; endT: number; kind: Loss; count: number } | undefined;
   function endRun() {
-    if (run && run.count >= 2 && duration(run) + TIME_EPSILON >= FIRST_REP_VISIBILITY.minLossS) {
+    if (run && run.count >= 2 && duration(run) + timeEpsilonS >= FIRST_REP_VISIBILITY.minLossS) {
       const { startT, endT, kind } = run;
       losses.push({ startT, endT, kind });
     }
@@ -110,7 +110,7 @@ function collectEvidence(samples: readonly Sample[], read: (sample: Sample) => V
   }
   samples.forEach((sample, i) => {
     const vote = votes[i];
-    if (run && (vote !== run.kind || sample.startT - run.endT > TIME_EPSILON)) endRun();
+    if (run && (vote !== run.kind || sample.startT - run.endT > timeEpsilonS)) endRun();
     if (vote !== 'cut_off' && vote !== 'unseen') return;
     run = { startT: run?.startT ?? sample.startT, endT: sample.endT, kind: vote, count: (run?.count ?? 0) + 1 };
   });
@@ -162,7 +162,7 @@ export function assessFirstRepVisibility(
     }),
   };
   if (!validFrames(bounded)) return unsure('invalid_input');
-  if (bounded.frames.length < 2 || duration(rep) + TIME_EPSILON < PRE_SET.minSpanS
+  if (bounded.frames.length < 2 || duration(rep) + timeEpsilonS < PRE_SET.minSpanS
     || bounded.frames[0]!.t - startT > PRE_SET.maxSampleSpanS
     || endT - bounded.frames.at(-1)!.t > PRE_SET.maxSampleSpanS) return unsure('insufficient_evidence');
 
@@ -200,7 +200,7 @@ export function assessFirstRepVisibility(
       const statusOf = (share: number, lost: boolean): Status => lost ? 'not_seen' : share >= REP_FRAME_COVERAGE_GATE ? 'seen' : 'uncertain';
       const localLoss = Math.min(duration(window), FIRST_REP_VISIBILITY.minLossS) * FIRST_REP_VISIBILITY.phaseMinLossShare;
       const overlaps = (i: number, kind?: Loss) => observations[i]!.losses.some(loss =>
-        (!kind || kind === loss.kind) && overlap(loss, window) + TIME_EPSILON >= localLoss);
+        (!kind || kind === loss.kind) && overlap(loss, window) + timeEpsilonS >= localLoss);
       const states = inputs.map((input, i) => {
         const share = directShare(samples, window, j => observations[i]!.votes[j] === 'seen');
         if (required) {

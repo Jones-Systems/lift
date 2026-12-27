@@ -58,6 +58,7 @@ export const FIRST_REP_VISIBILITY = Object.freeze({
   endWindowShareOfLeg: 1 / 3,
   minLossS: 0.3,
   phaseMinLossShare: 1 / 3, // A few milliseconds of spill into a neighboring phase do not localize the loss there.
+  timeEpsilonS: 1e-9, // Adjacent sample cells can differ by floating-point roundoff.
 });
 
 /** Rep finding on the smoothed signal, as shares of its full travel. */
