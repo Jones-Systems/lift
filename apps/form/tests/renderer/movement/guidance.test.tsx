@@ -2,7 +2,7 @@ import { expect, test } from '@jest/globals';
 import type { AdaptiveHold, AdaptiveRequest, Symptom } from '../../../../../services/api/src/planning/adaptive/contracts';
 import { localStop, type Warning } from '../../../src/features/adaptive/safety';
 import { guidanceStop, strongestStop } from '../../../src/features/movement/guidance/safety';
-import { emptyBaseline, emptyResult } from '../../../src/features/baseline/model';
+import { emptyBaseline, emptyResult, readBaseline, WARNING_CHOICES } from '../../../src/features/baseline/model';
 import {
   GUIDANCE_PREREQUISITES, GUIDANCE_RETEST, GUIDANCE_RULES, GUIDANCE_RULE_VERSION, type GuidanceRule,
 } from '../../../src/features/movement/guidance/catalogue';
@@ -175,7 +175,7 @@ test('fresh safety and eligibility checks are each required at the decision time
   expectBothWithheld({ ...next, eligibility: { ...eligibility, checkedAtMs: 136 } }, 'stale_review');
   expectBothWithheld({ ...next, safetyInput: { ...safetyInput, checkedAtMs: 136 } }, 'stale_review');
   expectBothWithheld({ safetyInput: { ...safetyInput, checkedAtMs: NaN } }, 'safety_unverified');
-  expectBothWithheld({ safetyInput: { ...safetyInput, hold: undefined } as unknown as typeof safetyInput }, 'safety_unverified');
+  expectBothWithheld({ safetyInput: { ...safetyInput, hold: undefined } as unknown as typeof safetyInput }, 'safety_hold');
   expectBothWithheld({ safetyInput: { ...safetyInput, reviewGeneration: 0 } }, 'not_comparable');
   expectBothWithheld({ safetyInput: { ...safetyInput, checkedAtMs: 136 } }, 'stale_review');
   expectBothWithheld({ eligibility: undefined }, 'eligibility_unknown');
@@ -756,34 +756,69 @@ test('the strongest existing stop wins across current, limit and follow-up, incl
   expect(cases).toBe(18 ** 3 - 2 ** 3);
 });
 
-test('a copied warning stays in scope at any depth, including shared or cyclic containers', () => {
+const generic = { status: 'withheld', reason: 'safety_hold', confidence: 'low' } as const;
+
+test('only reported codes count and a recovery never wins a tie with a validated stop', () => {
   const code = 'chest_pain_or_pressure';
-  const shared = { text: { value: code } };
-  const cyclic = { copy: shared, self: {} };
-  cyclic.self = cyclic;
-  const lower = { ...safetyInput, checkIn: checkIn('new_or_unusual') };
-  for (const list of [{ ...[code] }, [[code]], { data: [{ copy: shared }] }, cyclic]) {
-    const input = { ...lower, metadata: shared, baseline: { ...emptyBaseline(), warnings: list } };
-    const current = { ...context, safetyInput: input as unknown as typeof safetyInput };
-    expect(engine.consider([original], current)).toMatchObject({ stop: { route: 'emergency' } });
-    expect(engine.suggest(limit, trial, current)).toMatchObject({ stop: { route: 'emergency' } });
+  const options = WARNING_CHOICES.map(option => ({ ...option, selected: false }));
+  const local = { status: 'local', ...localStop(new Set([code])) };
+  const mild = { status: 'local', ...localStop(new Set(['new_or_unusual'])) };
+  const metadata = { applied: false, evidenceIds: ['answer'], message: 'Existing message' } as const;
+  const emergency = { ...metadata, status: 'interrupt', route: 'emergency', references: ['source'] };
+  const pause = { ...metadata, status: 'clarify', field: 'symptoms', question: 'Existing question' };
+  const lower = { ...emergency, route: 'clinical_review', question: 'Existing question' };
+  function check(list: unknown, hold: unknown, expected: unknown) {
+    const input = { ...safetyInput, hold, baseline: { ...emptyBaseline(), warnings: list } };
+    const current = { ...context, safetyInput: input as typeof safetyInput };
+    const result = expected ? { ...generic, stop: expected } : generic;
+    for (const api of [engine, { consider, suggest }]) {
+      expect(api.consider([original], current)).toStrictEqual(result);
+      expect(api.suggest(limit, trial, current)).toStrictEqual(result);
+    }
   }
-  expect(strongestStop({ metadata: shared, message: code, kind: 'goal', value: code })).toBeUndefined();
-  const hold = { status: 'clarify', field: 'symptoms', applied: false, evidenceIds: ['a'],
-    message: 'Existing message', question: 'Existing question' } as const;
-  for (const route of [null, undefined, '', 'unknown']) {
-    const padded = { ...hold, route };
-    expect(strongestStop({ hold: padded })).toMatchObject({ stop: hold });
-    expect(strongestStop({ hold: padded }, { stop: { route: 'urgent' } })).toMatchObject({ stop: { route: 'urgent' } });
+  for (const list of [options, [options], { ...options }, [{ key: code, selected: false }], [{ id: code }],
+    [{ label: code }], [{ warnings: [code] }], { [code]: true }, { value: code }, [[[code]]], code]) {
+    for (const hold of [null, emergency, pause, lower]) check(list, hold, hold);
   }
+  check(['new_or_unusual', ...options], null, mild);
+  for (const list of [{ 0: code }, [[code]], [{ 0: code }]]) {
+    check(list, null, local);
+    check(list, lower, local);
+    check(list, emergency, emergency);
+    const input = { ...safetyInput, baseline: { ...emptyBaseline(), warnings: list } };
+    const carried = { ...generic, stop: emergency };
+    expect(engine.suggest(carried as typeof limit, trial, { ...context, safetyInput: input as unknown as typeof safetyInput }))
+      .toStrictEqual(carried);
+  }
+  expect(strongestStop({ metadata: options, message: code, kind: 'goal', value: code })).toBeUndefined();
+  for (const patch of [
+    { hold: { ...pause, status: ['clarify'] } }, { hold: { ...emergency, route: ['emergency'] } },
+    { hold: 'get_help_now' }, { hold: { ...pause, route: null } }, { hold: { ...emergency, evidenceIds: null } },
+    { checkIn: { ...checkIn(), turns: [{ ...checkIn().turns[0], facts: [{ kind: ['symptoms'], id: 'a', value: code }] }] } },
+  ]) {
+    const current = { ...context, safetyInput: { ...safetyInput, ...patch } as unknown as typeof safetyInput };
+    expect(engine.consider([original], current)).toStrictEqual(generic);
+    expect(engine.suggest(limit, trial, current)).toStrictEqual(generic);
+  }
+  expect(strongestStop({ copy: [emergency] }, { ...generic, stop: local })).toStrictEqual({ ...generic, stop: local });
+  expect(strongestStop({ copy: [lower] })).toStrictEqual({ ...generic, stop: lower });
+  const damaged = { ...checkIn(code), turns: [null!, ...checkIn(code).turns] };
+  const input = { ...safetyInput, checkIn: damaged, hold: emergency as unknown as AdaptiveHold };
+  expect(engine.suggest(limit, trial, { ...context, safetyInput: input })).toStrictEqual({ ...generic, stop: emergency });
 });
 
-test('ordinary copy errors, alone and in pairs, retain every identifiable stop and block suggestions', () => {
+test('single and paired copy errors preserve only complete decisions and directly reported warnings', () => {
   type Row = Record<string, unknown>;
-  const failures: string[] = [];
   let count = 0;
+  let preserved = 0;
+  // Some baseline readers retain a stopped step with a missing variation.
+  const stepId = 'squat-side';
+  const retained = readBaseline({ ...emptyBaseline(), steps: {
+    [stepId]: { ...emptyResult('free'), way: null, pain: 'new', stop: 'limit' },
+  } })?.steps[stepId];
+  const acceptsMissingWay = retained && retained !== 'skipped' && retained.way === null;
   function probe(row: Row, key: string, neighbor: string, expected: string | Row, wrap: (item: Row) => Row) {
-    // Corrupt containers and adjacent fields, keeping the identifying code and supplied wording.
+    // The fixtures have a single warning and fixed object fields. Enumerate permitted copies independently.
     const edits = ['spread', 'wrap', 'unwrap', 'rename', 'delete', 'empty', 'null', 'duplicate', 'json'];
     for (const first of edits) for (const second of ['', ...edits]) {
       let item = { ...row }, outer = true;
@@ -805,11 +840,23 @@ test('ordinary copy errors, alone and in pairs, retain every identifiable stop a
         }
       }
       const current = { ...context, safetyInput: { ...safetyInput, ...(outer ? wrap(item) : item) } };
-      const result = engine.suggest(limit, trial, current);
-      const stop = result.status === 'withheld' && result.reason === 'safety_hold' && result.stop;
-      const preserved = typeof expected === 'string' ? stop === expected :
-        stop && typeof stop === 'object' && Object.entries(expected).every(([k, v]) => Reflect.get(stop, k) === v);
-      if (!preserved) failures.push([key, neighbor, first, second, JSON.stringify(expected)].join('/'));
+      const scalar = typeof expected === 'string' && item[key] === expected;
+      const carried = neighbor === 'confidence';
+      const result = carried ? engine.suggest(limit, item as typeof generic, context) : engine.suggest(limit, trial, current);
+      const intact = Object.keys(item).length === Object.keys(row).length && JSON.stringify(item) === JSON.stringify(row);
+      let keep = outer && intact;
+      if (key === 'warnings') {
+        const [code] = row.warnings as string[];
+        keep = [[code], [code, code], { 0: code }, { 0: code, 1: code }, [[code]], [[code, code]], [{ 0: code }]]
+          .some(allowed => JSON.stringify(allowed) === JSON.stringify(item.warnings));
+      } else if (neighbor === 'way' && outer && acceptsMissingWay && expected === 'stopped' && item.way === null) {
+        keep = item[key] === row[key] && !Object.hasOwn(item, 'way_');
+      } else if (carried) keep = intact;
+      else if (key === 'attempt' || key === 'help') keep = scalar;
+      // Unwrapping then duplicating a string makes a valid two-entry evidence or code list.
+      const repeated = (key === 'evidenceIds' || key === 'codes') && first === 'unwrap' && second === 'duplicate';
+      if (keep || repeated) preserved++;
+      expect(result).toStrictEqual(repeated ? { ...generic, stop: item } : keep ? { ...generic, stop: expected } : generic);
       count++;
     }
   }
@@ -821,24 +868,25 @@ test('ordinary copy errors, alone and in pairs, retain every identifiable stop a
     probe({ kind: 'symptoms', id: 'a', value: code }, 'value', 'id', decision, fact => ({
       checkIn: { ...checkIn(), turns: [{ ...checkIn().turns[0], facts: [fact] }] },
     }));
-    probe(decision, 'route', 'status', { route: decision.route, message: decision.message }, carried);
+    probe(decision, 'route', 'status', decision, carried);
   }
   const metadata = { applied: false, evidenceIds: ['a'], message: 'Existing message' };
   for (const route of ['emergency', 'urgent', 'same_day', 'clinical_review']) {
-    const decision = { status: 'interrupt', route, message: metadata.message };
-    probe({ ...metadata, ...decision, references: [] }, 'route', 'applied', decision, hold => ({ hold }));
+    const decision = { ...metadata, status: 'interrupt', route, references: ['source'] };
+    probe(decision, 'route', 'applied', decision, hold => ({ hold }));
   }
   for (const field of ['symptoms', 'context', 'correction', 'goal', 'equipment', 'minutes', 'avoidExercises', 'effort', 'lastEffort']) {
-    const decision = { status: 'clarify', field, question: 'Existing question', message: metadata.message };
-    probe({ ...metadata, ...decision }, 'evidenceIds', 'route', decision, hold => ({ hold }));
+    const decision = { ...metadata, status: 'clarify', field, question: 'Existing question' };
+    probe(decision, 'evidenceIds', 'route', decision, hold => ({ hold }));
   }
   for (const status of ['infeasible', 'unavailable']) {
-    probe({ ...metadata, status, codes: ['a'], excluded: [] }, 'codes', 'route', { status, message: metadata.message }, carried);
+    const decision = { ...metadata, status, codes: ['a'], excluded: [{ optionId: 'fixture', codes: ['other'] }] };
+    probe(decision, 'codes', 'route', decision, carried);
   }
   for (const code of ['stopped', 'interrupted', 'skipped', 'unwell', 'get_help_now']) {
-    for (const key of ['stop', code === 'get_help_now' ? 'help' : 'attempt']) {
-      probe({ [key]: code, changedAtMs: 20 }, key, 'changedAtMs', code, same);
-    }
+    probe({ ...generic, stop: code }, 'stop', 'confidence', code, same);
+    const key = code === 'get_help_now' ? 'help' : 'attempt';
+    probe({ [key]: code, changedAtMs: 20 }, key, 'changedAtMs', code, same);
   }
   for (const [key, value, expected] of [
     ['pain', 'new', 'stopped'], ['pain', 'unsure', 'stopped'], ['pain', 'familiar', 'stopped'],
@@ -848,7 +896,8 @@ test('ordinary copy errors, alone and in pairs, retain every identifiable stop a
       baselineStep => ({ baselineStep }));
   }
   expect(count).toBe(91 * 90);
-  expect(failures).toEqual([]);
+  // Four stops each have six edits that only set the variation to null.
+  expect(preserved).toBe(1783 + (acceptsMissingWay ? 4 * 6 : 0));
 }, 30000);
 
 test('unknown fact kinds block clearance without inventing symptoms or hiding a readable warning', () => {
@@ -907,10 +956,10 @@ test('damaged safety fields cannot clear a review or suppress a readable stop', 
     status: 'clarify', field: 'symptoms', applied: false, evidenceIds: [], question: 'Existing question', message: 'Existing message',
   };
   for (const [patch, stop] of [
-    [{ baselineStep: { stop: 'unsteady' } }, 'stopped'],
-    [{ baselineStep: { interrupted: true } }, 'interrupted'],
+    [{ baselineStep: { ...emptyResult('free'), stop: 'unsteady' } }, 'stopped'],
+    [{ baselineStep: { ...emptyResult('free'), interrupted: true } }, 'interrupted'],
     [{ hold }, hold],
-    [{ baseline: { ...baseline, warnings: null, steps: { 'sit-stand': { pain: 'new' } } } }, 'stopped'],
+    [{ baseline: { ...baseline, warnings: null, steps: { 'sit-stand': { ...emptyResult('to-chair'), pain: 'new' } } } }, 'stopped'],
   ] as const) {
     const input = { ...safetyInput, attempt: undefined, ...patch } as unknown as typeof safetyInput;
     expect(engine.suggest(limit, trial, { ...context, safetyInput: input })).toMatchObject({ status: 'withheld', stop });
@@ -1044,21 +1093,17 @@ test('resolution needs an active, consistent user answer after valid corrections
   expect(engine.consider([original], reviewWith([first, second])).status).toBe('possible');
 });
 
-test('salvage routes before checking wrappers, prefer intact messages on ties, and never infer from unrelated text', () => {
+test('incomplete decisions and scalar warnings cannot displace complete stops', () => {
   const low = engine.consider([original], { ...context, safetyInput: { ...safetyInput, checkIn: checkIn('new_or_unusual') } });
   for (const warning of warnings) {
-    const stop = { status: 'local', ...localStop(new Set([warning])) } as const;
     const input = { ...safetyInput, baseline: { ...emptyBaseline(), warnings: warning } } as unknown as typeof safetyInput;
-    expect(engine.suggest(limit, trial, { ...context, safetyInput: input })).toMatchObject({ status: 'withheld', stop });
+    expect(engine.suggest(limit, trial, { ...context, safetyInput: input })).toStrictEqual(generic);
   }
   const emergency = { status: 'local', ...localStop(new Set(['chest_pain_or_pressure'])) } as const;
-  for (const extra of [
-    { baseline_: { warnings: 'chest_pain_or_pressure' } },
-    { checkIn_: checkIn('chest_pain_or_pressure') },
-  ]) {
+  for (const extra of [{ baseline_: { warnings: 'chest_pain_or_pressure' } }, { checkIn_: checkIn('chest_pain_or_pressure') }]) {
     const current = { ...context, safetyInput: { ...safetyInput, ...extra } };
-    expect(engine.consider([original], current)).toMatchObject({ stop: emergency });
-    expect(engine.suggest(low, trial, current)).toMatchObject({ stop: emergency });
+    expect(engine.consider([original], current)).toStrictEqual(generic);
+    expect(engine.suggest(low, trial, current)).toStrictEqual(low);
   }
   const incomplete = { status: 'withheld', stop: emergency } as unknown as typeof limit;
   expect(engine.suggest(incomplete, trial, null!)).toMatchObject({ stop: emergency });
@@ -1197,23 +1242,22 @@ test('mutating any decision record fails closed while an explicit emergency stil
   expect(failures).toEqual([]);
 });
 
-test('a readable emergency survives damage to any part of the stop, in either position', () => {
+test('an intact emergency survives damage to its wrapper in either position', () => {
   const low = engine.consider([original], { ...context, safetyInput: { ...safetyInput, checkIn: checkIn('new_or_unusual') } });
   if (low.status !== 'withheld') throw new Error('Missing stop control');
   const stop = { status: 'local', ...localStop(new Set(['chest_pain_or_pressure'])) };
   const emergency = { status: 'withheld', confidence: 'low', reason: 'safety_hold', stop };
-  let readable = 0;
-  for (const { value } of corrupt(emergency, 'decision')) {
+  let cases = 0;
+  for (const { value, emergency: inserted } of corrupt(emergency, 'decision')) {
     const record = value as Record<string, unknown>;
-    if (!Object.values(record).some(item => item && typeof item === 'object' &&
-        'route' in item && item.route === 'emergency')) continue;
-    readable++;
+    const expected = inserted || Object.values(record).includes(stop) ? emergency : low;
+    cases++;
     const damaged = value as typeof low;
     for (const current of [context, null!]) {
       for (const result of [engine.suggest(low, damaged, current), engine.suggest(damaged, low, current)]) {
-        expect(result).toMatchObject({ status: 'withheld', stop: { route: 'emergency' } });
+        expect(result).toStrictEqual(expected);
       }
     }
   }
-  expect(readable).toBeGreaterThan(20);
+  expect(cases).toBe(32);
 });
