@@ -445,6 +445,52 @@ for fps in [15, 30] {
   }
 }
 
+// Same three bench cycles with and without the missing frames. The last
+// cycle can be much faster than either of the two we still see.
+func benchGap(lastFast: Bool, missing: ClosedRange<Int>? = nil) -> [String: Any] {
+  var travel = Array(repeating: 0.0, count: lastFast ? 8 : 21)
+  func ramp(_ frames: Int, _ from: Double, _ to: Double) {
+    for i in 1...frames {
+      travel.append(from + (to - from) * (1 - cos(.pi * Double(i) / Double(frames))) / 2)
+    }
+  }
+  if lastFast {
+    for _ in 0..<2 {
+      ramp(32, 0, 1); ramp(2, 1, 1); ramp(32, 1, 0); ramp(4, 0, 0)
+    }
+    ramp(3, 0, 1); ramp(3, 1, 0)
+  } else {
+    for hold in [6, 0, 6] {
+      ramp(6, 0, 1)
+      if hold > 0 { ramp(hold, 1, 1) }
+      ramp(6, 1, 0)
+    }
+    ramp(23, 0, 0)
+  }
+  let engine = LiveKinematicsEngine(kind: .benchPress, proportions: nil)
+  let x = lastFast ? 0.51 : 0.5
+  func joint(_ y: Double) -> MovementJoint { MovementJoint(x: x, y: y, confidence: 1) }
+  for (i, u) in travel.enumerated() where missing?.contains(i) != true {
+    let offset = lastFast && i > 0 && i < travel.count - 1 ? 0.21 * sin(1.93 * Double(i) + 0.37) : 0
+    let t = (Double(i) + offset) / (lastFast ? 15 : 30)
+    let y = (lastFast ? 0.22 : 0.25) + 0.32 * u
+    var joints = ["leftHip": joint(lastFast ? 0.49 : 0.4), "leftKnee": joint(lastFast ? 0.69 : 0.65),
+      "leftShoulder": joint(lastFast ? 0.24 : 0.2), "leftElbow": joint(lastFast ? 0.37 : 0.4), "leftWrist": joint(y)]
+    if lastFast { joints["leftAnkle"] = joint(0.89) }
+    let pose = MovementPoseFrame(timestampSec: t, joints: joints, confidence: 1)
+    let bar = BarTrackPoint(timestampSec: t, x: x, y: y, confidence: 1, source: .tracked)
+    engine.evaluate(pose, bar: bar, uprightSize: CGSize(width: 1, height: 1))
+  }
+  return engine.finalSummary()["countAssessment"] as! [String: Any]
+}
+
+for (lastFast, gap) in [(true, 148...152), (false, 37...49)] {
+  check(benchGap(lastFast: lastFast)["count"] as? Int == 3, "lost a visible bench cycle")
+  let masked = benchGap(lastFast: lastFast, missing: gap)
+  check(masked["count"] is NSNull && masked["reason"] as? String == "hidden_interval",
+    "accepted two of three bench cycles with frames \(gap) missing")
+}
+
 // Keep callbacks, in-memory history and the serialized payload bounded.
 let capped = LiveKinematicsEngine(kind: .deadlift, proportions: nil)
 var events = 0
