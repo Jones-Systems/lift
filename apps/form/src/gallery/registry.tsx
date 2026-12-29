@@ -4,6 +4,7 @@
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
 import { BodyGalleryPage } from '../body/BodyGalleryPage';
+import { SetSrd } from '../features/sets/srd/GalleryPage';
 import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
@@ -81,6 +82,16 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
+  },
+  {
+    id: 'set-srd',
+    title: 'Reading that fits what you do',
+    description: 'Ten takes on reading in the app: beside the workout, during a rest, by question, with the 3D person, on Sunday and more. `&v=1` to `&v=10`.',
+    Component: framedGalleryPage({
+      id: 'set-srd', title: 'Reading that fits what you do', subtitle: 'Ten different ideas · sample articles and a sample plan',
+      captionLead: 'Reading', Page: SetSrd,
+      limits: 'Sample articles, plan and answers. Nothing is saved or sent.',
+    }),
   },
 ];
 

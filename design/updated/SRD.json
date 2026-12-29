@@ -1,0 +1,35 @@
+{
+  "code": "SRD",
+  "new": true,
+  "title": "Reading that fits what you do: ten takes",
+  "state": "ready",
+  "summary": "Ten different ways to understand what you are doing and why, in a few minutes at the moment it helps, and then do something with it.",
+  "changes": [
+    "1, standard: short notes stand beside today’s movements, open in place, and write what you try into the workout.",
+    "2, standard: one idea is cut into parts that fit your rests; the log never moves and your place is kept.",
+    "3, standard: tap the statement that is true of you, twice, and the page writes itself from your own answers.",
+    "4, standard: each step of a setup moves the 3D person to that moment, then you do five together.",
+    "5, refined: on Sunday you see how your week went, say what you would do next, and then read what speaks for and against it.",
+    "6, refined: one sentence a day that opens as far as you like, and asks for nothing.",
+    "7, refined: after training the phone reads to you, or you read; switching keeps the sentence you were on.",
+    "8, clinical: a short course over three workouts: read a minute, do one thing in a set, see your own numbers.",
+    "9, clinical: tap a weight to read why, change the numbers in the text, and see what the plan would do.",
+    "10, clinical: you keep single lines, not articles, and each comes back above its movement when you train."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    { "title": "1. Standard: notes beside today’s workout", "path": "?gallery=1&page=set-srd&chrome=0&v=1" },
+    { "title": "2. Standard: one idea, read during your rests", "path": "?gallery=1&page=set-srd&chrome=0&v=2" },
+    { "title": "3. Standard: questions that narrow to your answer", "path": "?gallery=1&page=set-srd&chrome=0&v=3" },
+    { "title": "4. Standard: the 3D person follows each step", "path": "?gallery=1&page=set-srd&chrome=0&v=4" },
+    { "title": "5. Refined: one decision about your week, every Sunday", "path": "?gallery=1&page=set-srd&chrome=0&v=5" },
+    { "title": "6. Refined: a sentence that opens as far as you like", "path": "?gallery=1&page=set-srd&chrome=0&v=6" },
+    { "title": "7. Refined: read to you after training", "path": "?gallery=1&page=set-srd&chrome=0&v=7" },
+    { "title": "8. Clinical: a short course in three workouts", "path": "?gallery=1&page=set-srd&chrome=0&v=8" },
+    { "title": "9. Clinical: change the numbers in the text", "path": "?gallery=1&page=set-srd&chrome=0&v=9" },
+    { "title": "10. Clinical: your own handbook", "path": "?gallery=1&page=set-srd&chrome=0&v=10" }
+  ]
+}
