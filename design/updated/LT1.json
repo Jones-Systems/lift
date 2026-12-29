@@ -1,0 +1,32 @@
+{
+  "code": "LT1",
+  "new": true,
+  "title": "Today, clinical: ten versions",
+  "state": "ready",
+  "summary": "Ten working arrangements of Today in one cool, clinical look, over the same sample person and week.",
+  "changes": [
+    "1. Body map: sets this week stand beside each muscle, and today fills the gaps.",
+    "2. Day line: the workout is a block you move between appointments, with its finish time.",
+    "3. Month first: tap a day to open it below, or to move today's workout there.",
+    "4. Set board: every movement and set on one screen, logged in place, with plates for the bar.",
+    "5. Deck: one movement a page, sideways, with its lighter first sets.",
+    "6. Conversation: the plan sits in the coach's message and every change is a reply.",
+    "7. One hand: a ruler of minutes, the week and Start all sit under the thumb.",
+    "8. Body map on one calm steel tone that fills the screen.",
+    "9. Set board on white, led by narrow lettering and large numbers.",
+    "10. Ruler with soft light and frosted layers."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+  "screens": [
+    { "title": "1. Body map, week by muscle", "path": "?gallery=1&page=layouts-lt1&chrome=0&v=1" },
+    { "title": "2. The day as a line", "path": "?gallery=1&page=layouts-lt1&chrome=0&v=2" },
+    { "title": "3. Month first, day below", "path": "?gallery=1&page=layouts-lt1&chrome=0&v=3" },
+    { "title": "4. Every set on one board", "path": "?gallery=1&page=layouts-lt1&chrome=0&v=4" },
+    { "title": "5. One movement a page, sideways", "path": "?gallery=1&page=layouts-lt1&chrome=0&v=5" },
+    { "title": "6. A conversation with the plan in it", "path": "?gallery=1&page=layouts-lt1&chrome=0&v=6" },
+    { "title": "7. One hand, minutes on a ruler", "path": "?gallery=1&page=layouts-lt1&chrome=0&v=7" },
+    { "title": "8. Body map, steel field", "path": "?gallery=1&page=layouts-lt1&chrome=0&v=8" },
+    { "title": "9. Set board, led by lettering", "path": "?gallery=1&page=layouts-lt1&chrome=0&v=9" },
+    { "title": "10. Ruler, light in layers", "path": "?gallery=1&page=layouts-lt1&chrome=0&v=10" }
+  ]
+}
