@@ -1,0 +1,31 @@
+{
+  "code": "WK3",
+  "new": true,
+  "title": "Doing a set: one cue at a time",
+  "state": "draft",
+  "summary": "One very large cue fills the screen for each part of the set, and a tap anywhere brings the next one.",
+  "changes": [
+    "Put the phone on the floor and step back: the cue is as large as the screen allows, and the whole screen changes tone with each step.",
+    "Tap anywhere to go from set up to lower, press and finish. Tap a step's name to go back to it.",
+    "The log button stays in one place with the planned numbers filled in. After logging, Undo stands right beside it.",
+    "Turn on hands-free: one tap gives you ten seconds to get into place, then the cues move on by themselves. Turn on sound to hear them.",
+    "If a cue doesn't help, tap Another cue. Your choice stays for the next sets."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "What is in it", "path": "?gallery=1&page=flow-wk3&chrome=0" },
+    { "title": "Set up", "path": "?gallery=1&page=flow-wk3&chrome=0&state=setup" },
+    { "title": "Lower", "path": "?gallery=1&page=flow-wk3&chrome=0&state=lower" },
+    { "title": "Press", "path": "?gallery=1&page=flow-wk3&chrome=0&state=press" },
+    { "title": "Finish and log", "path": "?gallery=1&page=flow-wk3&chrome=0&state=finish" },
+    { "title": "Hands-free", "path": "?gallery=1&page=flow-wk3&chrome=0&state=hands-free" },
+    { "title": "Change the numbers", "path": "?gallery=1&page=flow-wk3&chrome=0&state=numbers" },
+    { "title": "Rest", "path": "?gallery=1&page=flow-wk3&chrome=0&state=rest" },
+    { "title": "Rest before a new movement", "path": "?gallery=1&page=flow-wk3&chrome=0&state=next-move" },
+    { "title": "Back squat", "path": "?gallery=1&page=flow-wk3&chrome=0&state=squat" },
+    { "title": "Push-up, bodyweight", "path": "?gallery=1&page=flow-wk3&chrome=0&state=push-up" },
+    { "title": "Stop or skip", "path": "?gallery=1&page=flow-wk3&chrome=0&state=stop" },
+    { "title": "Stopped for now", "path": "?gallery=1&page=flow-wk3&chrome=0&state=stopped" },
+    { "title": "Workout finished", "path": "?gallery=1&page=flow-wk3&chrome=0&state=done" }
+  ]
+}
