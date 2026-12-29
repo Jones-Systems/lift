@@ -5,7 +5,6 @@ import { FINGERS, SIDES } from '../../shared/figure3d/body';
 import { parseExercise, read, type Exercise } from '../../shared/figure3d/exercise';
 import bicepsCurl from '../../shared/figure3d/exercises/biceps-curl.json';
 import calfRaise from '../../shared/figure3d/exercises/calf-raise.json';
-import lateralRaise from '../../shared/figure3d/exercises/lateral-raise.json';
 import pushUp from '../../shared/figure3d/exercises/push-up.json';
 import reverseLunge from '../../shared/figure3d/exercises/reverse-lunge.json';
 import { THIGH } from '../../shared/figure3d/audit';
@@ -20,6 +19,7 @@ import dumbbellRdl from './exercises/dumbbell-rdl.json';
 import dumbbellRow from './exercises/dumbbell-row.json';
 import dumbbellSquat from './exercises/dumbbell-squat.json';
 import hipHinge from './exercises/hip-hinge.json';
+import lateralRaise from './exercises/lateral-raise.json';
 
 export type Furniture = { at: number[]; along: number[]; /** Half the length along `along`, half the height, half the depth. */ half: number[]; paint: 'wood' | 'metal' };
 export type Bounds = { y0: number; y1: number; z0: number; z1: number; r: number };
@@ -74,7 +74,7 @@ const CLOTH = 0.016;
 
 const alongLegs = withArms((body, bones, S, d, e) => {
   const k = sideOf(S), g = at(body, bones, 'thorax', body.rest['hum' + S]);
-  hang(body, bones, S, (drop) => { const y = g[1] - drop; return { at: [k * 0.185, y, larger(legFront(bones, y) + 0.012 + CLOTH, g[2] - 0.1, 0.03)], bar: [1, 0, 0], wristExtension: 12, loaded: true }; }, shoulderOf(bones, e, S, d));
+  hang(body, bones, S, (drop) => { const y = g[1] - drop; return { at: [k * 0.185, y, larger(legFront(bones, y) + 0.032 + CLOTH, g[2] - 0.1, 0.03)], bar: [1, 0, 0], wristExtension: 12, loaded: true }; }, shoulderOf(bones, e, S, d));
   return [1, 0, 0];
 });
 /** Arms that hang plumb at the sides with a dumbbell in each hand, clear of the trousers. */

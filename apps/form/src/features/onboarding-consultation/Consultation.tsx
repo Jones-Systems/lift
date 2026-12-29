@@ -136,7 +136,7 @@ function DeepLight() {
 }
 
 function Header() {
-  const { c, reduce, large } = useLook(), f = useFlow(), at = screenOf(f.screen), deep = at.side === 'deep';
+  const { c, reduce, large, width } = useLook(), f = useFlow(), at = screenOf(f.screen), tidy = large || width < 350, deep = at.side === 'deep';
   const order = route(f.a).filter((id) => screenOf(id).part >= 0), done = (order.indexOf(f.screen) + 1) / order.length;
   const fill = useSharedValue(done), tone = useSharedValue(deep ? 1 : 0);
   useEffect(() => { fill.value = withTiming(done, { duration: reduce ? 0 : 520, easing: settle }); tone.value = withTiming(deep ? 1 : 0, { duration: reduce ? 0 : 300 }); }, [deep, done, fill, reduce, tone]);
@@ -149,7 +149,7 @@ function Header() {
       <View style={st.headerRow}>
         <Pressable testID="consult-back" accessibilityRole="button" accessibilityLabel={f.returning ? 'Back to where you were' : 'Back'} onPress={f.back} style={st.headerButton}><Icon name="arrow-left" size="standard" color={ink} /></Pressable>
         <View style={st.fill} accessible accessibilityRole="header">
-          <T role="label" tone={at.part < 0 ? 'soft' : 'ink'} numberOfLines={1} style={st.center} maxFontSizeMultiplier={1.4}>{at.part < 0 ? 'Before we begin' : f.returning ? (large ? 'One answer' : 'Changing one answer') : `Part ${at.part + 1} of 5${large ? '' : ` · ${PARTS[at.part as 0]}`}`}</T>
+          <T role="label" tone={at.part < 0 ? 'soft' : 'ink'} numberOfLines={1} style={st.center} maxFontSizeMultiplier={1.4}>{at.part < 0 ? 'Before we begin' : f.returning ? (tidy ? 'One answer' : 'Changing one answer') : `Part ${at.part + 1} of 5${tidy ? '' : ` · ${PARTS[at.part as 0]}`}`}</T>
         </View>
         <Pressable testID="consult-notes" accessibilityRole="button" accessibilityLabel="Meeting notes" onPress={() => f.open({ title: 'Meeting notes', body: <NotesSheet />, testID: 'consult-notes-sheet' })} style={st.notesButton}><T role="label" tone="green" maxFontSizeMultiplier={1.3} style={st.under}>Notes</T></Pressable>
       </View>
@@ -175,11 +175,10 @@ function LightTurn({ content, onPanel }: { content: ReactNode; onPanel: (height:
     <>
       <ScrollView ref={scroll} onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} testID="consult-scroll" style={st.fill} contentContainerStyle={[st.scroll, tight && { paddingBottom: 12 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <RevealContext.Provider value={reveal}>{content}</RevealContext.Provider>
-        {tight ? <TightNote>{note}</TightNote> : null}
       </ScrollView>
       <OnDeep>
         <View ref={foot} style={[st.panel, { paddingBottom: f.bottom + 14 }]} onLayout={(e) => onPanel(e.nativeEvent.layout.height)} testID="consult-panel">
-          {tight ? null : <View style={st.note} accessibilityLiveRegion="polite">{note}</View>}
+          {tight ? <NoteLine key={spec.note} {...spec} /> : <View style={st.note} accessibilityLiveRegion="polite">{note}</View>}
           <Button testID="consult-continue" label={missing ?? (f.returning ? 'Done' : 'Continue')} disabled={!!missing} onPress={f.next} />
           {skippable && missing ? <Button testID="consult-skip" kind="quiet" label="Skip this question" onPress={() => { f.set(skippable); f.next(); }} /> : null}
         </View>
@@ -187,9 +186,16 @@ function LightTurn({ content, onPanel }: { content: ReactNode; onPanel: (height:
     </>
   );
 }
-function TightNote({ children }: { children: ReactNode }) {
-  const { c } = useLook();
-  return <OnDeep><View style={[st.tightNote, { backgroundColor: c.deep }]} accessibilityLiveRegion="polite">{children}</View></OnDeep>;
+/** Where there is little room the note keeps to one line, always in view, and opens in full. */
+function NoteLine({ kicker, note, why, source, use }: NoteSpec) {
+  const { c } = useLook(), f = useFlow();
+  return (
+    <Pressable testID="consult-note-open" accessibilityRole="button" accessibilityLabel={`${kicker}. ${note} Read in full`} accessibilityLiveRegion="polite" style={st.noteLine}
+      onPress={() => f.open({ title: kicker, testID: 'consult-source', body: <><T role="voice">{note}</T>{why ? <T role="body" tone="soft">{why}</T> : null}{source ? <SourceBody ids={[source]} use={use} /> : null}</> })}>
+      <View style={st.fill}><T role="label" tone="glow">{kicker}</T><T role="note" testID="consult-note" numberOfLines={1}>{note}</T></View>
+      <Icon name="chevron-up" size="standard" color={c.glow} />
+    </Pressable>
+  );
 }
 
 const SKIP: Partial<Record<ScreenId, Partial<Answers>>> = {
@@ -222,5 +228,5 @@ const st = StyleSheet.create({
   track: { height: 4, borderRadius: 2, marginHorizontal: gutter - 10, overflow: 'hidden' }, trackFill: { height: 4, borderRadius: 2 },
   scroll: { paddingTop: 14, paddingBottom: 26 },
   panel: { paddingTop: 18, paddingHorizontal: gutter, gap: 12 }, note: { minHeight: 78 }, noteBody: { gap: 5 }, kicker: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  tightNote: { marginTop: 18, marginHorizontal: gutter - 8, borderRadius: 26, padding: 18 },
+  noteLine: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, marginTop: -6 },
 });

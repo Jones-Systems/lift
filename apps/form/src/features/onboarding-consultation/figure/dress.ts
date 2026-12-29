@@ -252,7 +252,7 @@ export async function dress(raw: Figure, cut: Cut): Promise<Dressed> {
     extra.set([fig.ao[v], at[v].arm, at[v].head, hair], v * 4);
   }
   const under = new Uint8Array(count), kept: number[] = [];
-  for (let v = 0; v < count; v += 1) { const x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2]; under[v] = shirtAt(x, y, z, at[v]) < -0.024 || trousersAt(x, y, z, at[v]) < -0.045 || (at[v].arm < 0.5 && y < IN_SHOE) ? 1 : 0; }
+  for (let v = 0; v < count; v += 1) { const x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2]; under[v] = shirtAt(x, y, z, at[v]) < (at[v].arm > 0.3 && cut.sleeve < 1 ? -0.055 : -0.024) || trousersAt(x, y, z, at[v]) < -0.045 || (at[v].arm < 0.5 && y < IN_SHOE) ? 1 : 0; }
   for (let i = 0; i < indices.length; i += 3) if (!(under[indices[i]] && under[indices[i + 1]] && under[indices[i + 2]])) kept.push(indices[i], indices[i + 1], indices[i + 2]);
   await breathe();
   return { body: { count, pos, nor: normals(pos, indices), base, extra, bones: fig.bones, weights: fig.weights, indices: Uint32Array.from(kept) }, shirt, trousers, shoes: shoes(fig), locks: locks(fig, at, cut) };

@@ -48,7 +48,7 @@ function Said({ to, children, changed }: { to: ScreenId; children: string; chang
 }
 
 export function Summary() {
-  const f = useFlow(), { a, last } = f, { c } = useLook(), today = useMemo(() => new Date(), []);
+  const f = useFlow(), { a, last } = f, { c, text } = useLook(), today = useMemo(() => new Date(), []);
   const was = last?.where === 'summary' ? last.before : null, now = (key: keyof Answers) => !!was && JSON.stringify(was[key]) !== JSON.stringify(a[key]);
   const changed = { want: now('want'), sign: now('sign') || now('want'), experience: now('experience'), week: now('days') || now('minutes'), place: now('place') || now('gear'), careful: now('areas') || now('areasDone'), missed: now('missed') };
   const undo = (on: boolean) => (on ? <TextLink testID="undo-summary" icon="undo-2" label="Changed just now. Undo" onPress={f.undo} /> : null);
@@ -60,7 +60,7 @@ export function Summary() {
         <View style={r.prepared}>
           <T role="detail" tone="soft">{longDate(today)}. Prepared for</T>
           <TextInput testID="summary-name" value={a.name} onChangeText={(name) => f.set({ name })} placeholder="your name" placeholderTextColor={c.soft} accessibilityLabel="Your name, optional" maxLength={40}
-            style={[r.name, { color: c.ink, borderBottomColor: c.green }]} />
+            style={[r.name, text('strong'), { lineHeight: undefined, color: c.ink, borderBottomColor: c.green }]} />
         </View>
       </View>
       <View style={r.letter}>
@@ -277,7 +277,7 @@ export function ConfirmStart() {
 
 const r = StyleSheet.create({
   fill: { flex: 1 }, center: { textAlign: 'center' }, scroll: { paddingTop: 14, paddingBottom: 28, gap: 20 }, footer: { paddingHorizontal: gutter, paddingTop: 10, gap: 6 },
-  title: { paddingHorizontal: gutter, gap: 6 }, ready: { gap: 18, paddingTop: 40 }, prepared: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, name: { flex: 1, minWidth: 110, minHeight: 40, fontFamily: 'AtkinsonNext600', fontSize: 17, borderBottomWidth: 1.5, paddingVertical: 4 },
+  title: { paddingHorizontal: gutter, gap: 6 }, ready: { gap: 18, paddingTop: 40 }, prepared: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, name: { flex: 1, minWidth: 110, minHeight: 40, borderBottomWidth: 1.5, paddingVertical: 4 },
   letter: { paddingHorizontal: gutter, gap: 14 }, said: { textDecorationLine: 'underline', textDecorationStyle: 'solid', ...(Platform.OS === 'web' ? ({ whiteSpace: 'normal', textDecorationThickness: 1.5, textUnderlineOffset: 5 } as object) : null) }, warn: { borderRadius: 20, padding: 16 },
   section: { paddingHorizontal: gutter, gap: 12 }, rule: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   undo: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 18, paddingLeft: 16, paddingRight: 6, marginVertical: 6 }, undoButton: { flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: 46, paddingHorizontal: 12 },

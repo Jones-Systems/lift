@@ -11,7 +11,7 @@ import { compileMove, type Move } from './moves';
 import { PersonRenderer } from './renderer';
 
 export type Options = { move: string; /** The same movement without the dumbbells. */ bodyweight: boolean; look: FigureLook; tone: FigureTone; playing: boolean; still: boolean };
-type Stage = { /** Who is dressed and on screen, or null at first. */ look: FigureLook | null; canvas: HTMLCanvasElement; ink: CanvasRenderingContext2D; options: Options; move: Move | null; row: Float32Array; t: number; yaw: number; spin: number; held: boolean; seen: boolean; fresh: boolean; shown: number; onReady?: () => void };
+type Stage = { /** Who is dressed and on screen, or null at first. */ look: FigureLook | null; canvas: HTMLCanvasElement; ink: CanvasRenderingContext2D; options: Options; move: Move | null; row: Float32Array; t: number; yaw: number; spin: number; held: boolean; seen: boolean; fresh: boolean; shown: number; onReady?: () => void; onFail?: () => void };
 export type Handle = { update: (o: Options) => void; turn: (by: number) => void; remove: () => void };
 
 const TURN_PER_PIXEL = 0.0095, FADE_MS = 260;
@@ -32,9 +32,9 @@ export class FigureEngine {
   }
   private move(id: string, bare: boolean): Move | null { const key = bare ? id + ' bare' : id; let m = this.moves.get(key); if (m === undefined) { m = compileMove(this.body, id, bare); this.moves.set(key, m); } return m; }
 
-  add(canvas: HTMLCanvasElement, options: Options, onReady?: () => void): Handle {
+  add(canvas: HTMLCanvasElement, options: Options, onReady?: () => void, onFail?: () => void): Handle {
     const ink = canvas.getContext('2d'); if (!ink) throw new Error('This browser cannot draw here');
-    const s: Stage = { look: null, canvas, ink, options, move: null, row: new Float32Array(0), t: 0, yaw: 0, spin: 0, held: false, seen: true, fresh: true, shown: 0, onReady };
+    const s: Stage = { look: null, canvas, ink, options, move: null, row: new Float32Array(0), t: 0, yaw: 0, spin: 0, held: false, seen: true, fresh: true, shown: 0, onReady, onFail };
     this.choose(s); this.stages.push(s); this.dress(s); this.watch.observe(canvas); this.sizes.observe(canvas); const release = this.gestures(s); this.wake();
     return {
       update: (o) => { const was = s.options; s.options = o; if (o.move !== was.move || o.bodyweight !== was.bodyweight) this.choose(s); else if (o.still && !was.still && s.move) s.t = s.move.still; if (o.look !== was.look) this.dress(s); s.fresh = true; this.wake(); },
@@ -43,7 +43,9 @@ export class FigureEngine {
     };
   }
   /** The last person stays on until the next one is dressed. */
-  private dress(s: Stage): void { const { look } = s.options; void this.renderer.prepare(look).then(() => { if (s.options.look === look) { s.look = look; s.fresh = true; this.wake(); } }); }
+  private dress(s: Stage): void { const { look } = s.options; void this.renderer.prepare(look).then(() => { if (s.options.look === look) { s.look = look; s.fresh = true; this.wake(); } }).catch(() => this.fail(s)); }
+  /** Something this device cannot do. The screen is told once and that figure is left alone; the page goes on. */
+  private fail(s: Stage): void { s.move = null; const tell = s.onFail; s.onFail = undefined; tell?.(); }
   private choose(s: Stage): void { const m = this.move(s.options.move, s.options.bodyweight); s.move = m; if (!m) return; s.row = new Float32Array(m.track.row); s.t = s.options.still ? m.still : 0; s.yaw = m.view.yaw; s.spin = 0; s.shown = s.options.still ? 1 : 0; s.fresh = true; }
   private wake(all = false): void { if (all) for (const s of this.stages) s.fresh = true; if (!this.raf) { this.last = 0; this.raf = requestAnimationFrame(this.tick); } }
 
@@ -56,7 +58,7 @@ export class FigureEngine {
       if (moving) s.t = (s.t + dt / 1000 / m.track.seconds) % 1;
       if (!s.held && Math.abs(s.spin) > 0.0004) { if (o.still) s.spin = 0; else { s.yaw += s.spin * dt; s.spin *= Math.exp(-dt / GLIDE); s.fresh = true; } }
       if (s.shown < 1) { s.shown = Math.min(1, s.shown + dt / FADE_MS); s.fresh = true; }
-      if (moving || s.fresh) this.paint(s);
+      if (moving || s.fresh) { try { this.paint(s); } catch { this.fail(s); continue; } }
       if (moving || s.shown < 1 || s.held || Math.abs(s.spin) > 0.0004) more = true;
     }
     // Sharpness gives way before smoothness on a phone that cannot keep up.

@@ -11,8 +11,8 @@ export type Item = Readonly<{
 /** `at` is the exercise on the table. While resting it is still the one whose set was just logged. */
 export type Run = Readonly<{ stage: Stage; items: readonly Item[]; at: number }>;
 
-export const FEELS: readonly { id: Feel; title: string }[] = [
-  { id: 'many', title: 'I could do many more' }, { id: 'few', title: 'One or two left' }, { id: 'most', title: 'That was the most I could do' },
+export const FEELS: readonly { id: Feel; title: string; brief: string }[] = [
+  { id: 'many', title: 'I could do many more', brief: 'Many more' }, { id: 'few', title: 'One or two left', brief: 'One or two' }, { id: 'most', title: 'That was the most I could do', brief: 'No more' },
 ];
 
 const fresh = (row: PlanRow): Item => ({ row, sets: row.sets, done: [], feels: [], out: false, later: null });

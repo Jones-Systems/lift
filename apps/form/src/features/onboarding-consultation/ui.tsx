@@ -28,8 +28,8 @@ export function T({ role = 'body', tone = 'ink', style, ...rest }: Omit<TextProp
 export function Spoken({ children, order = 0, style }: { children: ReactNode; order?: number; style?: StyleProp<ViewStyle> }) {
   const { reduce } = useLook();
   const at = useSharedValue(reduce ? 1 : 0);
-  useEffect(() => { at.value = reduce ? 1 : withDelay(120 + order * 170, withTiming(1, { duration: 520, easing: Easing.out(Easing.quad) })); }, [at, order, reduce]);
-  const lit = useAnimatedStyle(() => ({ opacity: 0.42 + at.value * 0.58 }));
+  useEffect(() => { at.value = reduce ? 1 : withDelay(40 + order * 110, withTiming(1, { duration: 420, easing: Easing.out(Easing.quad) })); }, [at, order, reduce]);
+  const lit = useAnimatedStyle(() => ({ opacity: 0.6 + at.value * 0.4 }));
   return <Reanimated.View style={[lit, style]}>{children}</Reanimated.View>;
 }
 

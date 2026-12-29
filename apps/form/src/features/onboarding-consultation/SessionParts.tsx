@@ -164,8 +164,8 @@ function Rolling({ value, children }: { value: number; children: ReactNode }) {
   const moved = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }], opacity: 1 - Math.abs(y.value) / 14 }));
   return <Reanimated.View style={moved}>{children}</Reanimated.View>;
 }
-export function BigStepper({ value, unit, what, onStep, testID }: { value: number; unit: string; what: string; onStep: (by: 1 | -1) => void; testID: string }) {
-  const { c, short } = useLook();
+export function BigStepper({ value, unit, spoken, what, onStep, testID }: { value: number; unit: string; spoken?: string; what: string; onStep: (by: 1 | -1) => void; testID: string }) {
+  const { c, short, large } = useLook();
   const button = (by: 1 | -1) => (
     <Pressable testID={`${testID}-${by > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={`${by > 0 ? 'More' : 'Less'} ${what}`} onPress={() => onStep(by)} hitSlop={4}
       style={({ pressed }) => [p.stepButton, { backgroundColor: c.wash, transform: [{ scale: pressed ? 0.92 : 1 }] }]}><Icon name={by > 0 ? 'plus' : 'minus'} size="standard" color={c.green} /></Pressable>
@@ -173,9 +173,9 @@ export function BigStepper({ value, unit, what, onStep, testID }: { value: numbe
   return (
     <View style={p.bigStepper}>
       {button(-1)}
-      <View style={p.bigValue} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${value} ${unit}`}>
+      <View style={p.bigValue} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${value} ${spoken ?? unit}`}>
         <Rolling value={value}><T role="question" style={[p.center, p.tabular, short && { fontSize: 27, lineHeight: 30 }]} maxFontSizeMultiplier={1.3}>{value}</T></Rolling>
-        <T role="label" tone="soft" style={p.center} maxFontSizeMultiplier={1.4}>{unit}</T>
+        <T role="label" tone="soft" style={[p.center, large && { fontSize: 20, lineHeight: 24 }]} maxFontSizeMultiplier={1.4}>{unit}</T>
       </View>
       {button(1)}
     </View>
@@ -183,15 +183,15 @@ export function BigStepper({ value, unit, what, onStep, testID }: { value: numbe
 }
 
 /** One plain answer on the deep side. The chosen one darkens, so it reads whatever light stands behind it. */
-export function FeelRow({ title, selected, onPress, testID }: { title: string; selected: boolean; onPress: () => void; testID: string }) {
+export function FeelRow({ title, brief: small, selected, onPress, testID }: { title: string; /** A shorter label, for three beside each other. */ brief?: string; selected: boolean; onPress: () => void; testID: string }) {
   const { c, reduce } = useLook(), on = useSharedValue(selected ? 1 : 0);
   useEffect(() => { on.value = withTiming(selected ? 1 : 0, { duration: reduce ? 0 : 240, easing: settle }); }, [on, reduce, selected]);
   const back = useAnimatedStyle(() => ({ opacity: on.value })), dot = useAnimatedStyle(() => ({ transform: [{ scale: on.value }] }));
   return (
-    <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: selected }} accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [p.feelRow, { opacity: pressed ? 0.75 : 1 }]}>
+    <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: selected }} accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [p.feelRow, small ? [p.feelSmall, { borderColor: c.onDeepSoft }] : null, { opacity: pressed ? 0.75 : 1 }]}>
       <Reanimated.View style={[StyleSheet.absoluteFill, p.feelBack, { backgroundColor: c.deep, borderColor: c.deepLine }, back]} />
-      <View style={[p.feelRing, { borderColor: selected ? c.glow : c.onDeepSoft }]}><Reanimated.View style={[p.feelDot, { backgroundColor: c.glow }, dot]} /></View>
-      <T role="answer" style={p.fill}>{title}</T>
+      {small ? null : <View style={[p.feelRing, { borderColor: selected ? c.glow : c.onDeepSoft }]}><Reanimated.View style={[p.feelDot, { backgroundColor: c.glow }, dot]} /></View>}
+      <T role={small ? 'label' : 'answer'} tone={small && selected ? 'glow' : 'ink'} style={small ? p.center : p.fill}>{small ?? title}</T>
     </Pressable>
   );
 }
@@ -219,13 +219,13 @@ export type Act = {
 export type SheetId = 'leave' | 'hurts' | 'unwell' | 'wrong' | 'coach' | 'list' | 'swap';
 export const SHEET_TITLE: Record<SheetId, string> = { leave: 'Leave the session?', hurts: 'Something hurts', unwell: 'Not feeling well', wrong: 'What isn’t working?', coach: 'Ask the coach', list: 'This session', swap: 'Swap this exercise' };
 
-function Choice({ icon, title, detail, onPress, testID, tone }: { icon?: IconName; title: string; detail?: string; onPress: () => void; testID: string; tone?: 'wash' }) {
-  const { c } = useLook();
+export function Choice({ icon, title, detail, onPress, testID, tone }: { icon?: IconName; title: string; detail?: string; onPress: () => void; testID: string; tone?: 'wash' }) {
+  const { c } = useLook(), deep = useDeep();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={detail ? `${title}. ${detail}` : title} onPress={onPress} style={({ pressed }) => [p.choice, tone && { backgroundColor: c.wash, paddingHorizontal: 16, marginHorizontal: 0 }, { opacity: pressed ? 0.65 : 1 }]}>
       {icon ? <Icon name={icon} size="standard" color={c.green} /> : null}
       <View style={p.fill}><T role="answer">{title}</T>{detail ? <T role="detail" tone="soft">{detail}</T> : null}</View>
-      <Icon name="chevron-right" size="inline" color={c.soft} />
+      <Icon name="chevron-right" size="inline" color={deep ? c.glow : c.soft} />
     </Pressable>
   );
 }
@@ -311,7 +311,7 @@ function Held({ act, children }: { act: Act; children: ReactNode }) {
 }
 
 function Coach() {
-  const { c } = useLook(), [text, setText] = useState(''), [asked, setAsked] = useState<{ ask: string; reply: string } | null>(null);
+  const { c } = useLook(), [text, setText] = useState(''), [focus, setFocus] = useState(false), [asked, setAsked] = useState<{ ask: string; reply: string } | null>(null);
   const send = () => {
     const ask = text.trim(); if (!ask) return;
     const found = COACH.find((x) => x.words.test(ask));
@@ -321,8 +321,8 @@ function Coach() {
     <>
       {asked ? <View style={p.reply} accessibilityLiveRegion="polite" testID="coach-reply"><T role="label" tone="green">{asked.ask}</T><T role="voice">{asked.reply}</T></View> : <T role="body" tone="soft">Pick one, or write your own. The clock is waiting.</T>}
       <View style={p.areas}>{COACH.filter((x) => x.ask !== asked?.ask).map((x) => <Pick key={x.id} testID={`coach-${x.id}`} label={x.ask} selected={false} onPress={() => setAsked({ ask: x.ask, reply: x.reply })} />)}</View>
-      <View style={[p.ask, { borderColor: c.soft, backgroundColor: c.raised }]}>
-        <TextInput testID="coach-text" value={text} onChangeText={setText} onSubmitEditing={send} placeholder="Your question" placeholderTextColor={c.soft} accessibilityLabel="Your question for the coach" style={[p.askText, { color: c.ink }]} />
+      <View style={[p.ask, { borderColor: focus ? c.green : c.soft, borderWidth: focus ? 2.5 : 1.5, backgroundColor: c.raised }]}>
+        <TextInput testID="coach-text" value={text} onChangeText={setText}  onSubmitEditing={send} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} placeholder="Your question" placeholderTextColor={c.soft} accessibilityLabel="Your question for the coach" style={[p.askText, { color: c.ink }]} />
         <Pressable testID="coach-send" accessibilityRole="button" accessibilityLabel="Ask" accessibilityState={{ disabled: !text.trim() }} disabled={!text.trim()} onPress={send} style={[p.send, { backgroundColor: text.trim() ? c.green : c.faint }]}><Icon name="arrow-right" size="inline" color={text.trim() ? c.onGreen : c.soft} /></Pressable>
       </View>
       <T role="detail" tone="soft">There’s no person at the other end, and the coach can’t judge pain or symptoms.</T>
@@ -355,7 +355,7 @@ const whole = (steps: readonly WarmStep[]) => startsAt(steps, steps.length);
 const stepAt = (steps: readonly WarmStep[], now: number) => { let i = 0; while (i < steps.length - 1 && now >= startsAt(steps, i + 1)) i += 1; return i; };
 
 export function Warmup({ steps, clock, running, started }: { steps: readonly WarmStep[]; clock: Clock; running: boolean; started: boolean }) {
-  const { c, reduce, height } = useLook(), [, redraw] = useState(0), now = useSeconds(clock, running), at = stepAt(steps, now), total = whole(steps), left = Math.max(0, total - now);
+  const { c, reduce, height, large } = useLook(), [, redraw] = useState(0), now = useSeconds(clock, running), at = stepAt(steps, now), total = whole(steps), left = Math.max(0, total - now);
   useEffect(() => { if (running && left > 0) clock.start(); else clock.stop(); return () => clock.stop(); }, [clock, left, running]);
   return (
     <ScrollView testID="session-scroll" style={p.fill} contentContainerStyle={p.warm} showsVerticalScrollIndicator={false}>
@@ -363,15 +363,15 @@ export function Warmup({ steps, clock, running, started }: { steps: readonly War
         <View style={p.fill}><T role="question" accessibilityRole="header">Warm-up</T><T role="strong" tone="green">{`${total / 60} minutes, before the first exercise`}</T></View>
         <T role="question" testID="warmup-left" style={p.tabular} accessibilityLabel={`${left} seconds of warm-up left`}>{clockWords(left)}</T>
       </View>
-      <View>
+      <View style={[p.warmList, height >= 700 && !large && p.warmRoomy]}>
         {steps.map((x, i) => {
           const from = startsAt(steps, i), share = Math.min(1, Math.max(0, (now - from) / x.seconds)), here = i === at;
           return (
             <Pressable key={x.id} testID={`warmup-${x.id}`} accessibilityRole="button" accessibilityState={{ selected: here }} accessibilityLabel={`${x.name}, ${x.seconds} seconds. ${x.text}`} onPress={() => { clock.set(from); redraw((n) => n + 1); }} style={p.warmRow}>
               <View style={p.warmLine}><T role={here ? 'heading' : 'voice'} tone={here ? 'ink' : 'soft'} style={p.fill}>{x.name}</T>{share >= 1 ? <Icon name="check" size="inline" color={c.green} /> : <T role="label" tone="soft" style={p.tabular}>{clockWords(x.seconds - Math.max(0, Math.min(x.seconds, now - from)))}</T>}</View>
               <View style={[p.track, { backgroundColor: c.faint }]}><Filling share={share} smooth={running && here} /></View>
-              {here ? <T role="body" tone="soft">{x.text}</T> : null}
-              {here && x.figure && hasFigure(x.figure) ? <MovementFigure move={x.figure} height={height < 620 ? 130 : height < 700 ? 170 : 250} tone="light" reduceMotion={reduce || !started} accessibilityLabel={`${x.name}, shown by a person`} /> : null}
+              {here ? <T role={height >= 700 && !large && !x.figure ? 'voice' : 'body'} tone="soft">{x.text}</T> : null}
+              {here && x.figure && hasFigure(x.figure) ? <MovementFigure move={x.figure} height={height < 620 ? 130 : height < 700 ? 170 : 220} tone="light" reduceMotion={reduce || !started} accessibilityLabel={`${x.name}, shown by a person`} /> : null}
             </Pressable>
           );
         })}
@@ -498,11 +498,11 @@ const p = StyleSheet.create({
   flight: { position: 'absolute', left: 0, top: 0 },
   bigStepper: { flexDirection: 'row', alignItems: 'center' }, stepButton: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' }, bigValue: { minWidth: 66, alignItems: 'center' },
   changed: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 22, paddingLeft: 16, paddingRight: 4, paddingVertical: 2, minHeight: 48 }, undo: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12 },
-  feelRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, paddingHorizontal: 14 }, feelBack: { borderRadius: 27, borderWidth: 1 }, feelRing: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, feelDot: { width: 12, height: 12, borderRadius: 6 },
+  feelSmall: { flex: 1, borderWidth: 1, borderRadius: 27, minHeight: 48, justifyContent: 'center', paddingHorizontal: 6 }, feelRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, paddingHorizontal: 14 }, feelBack: { borderRadius: 27, borderWidth: 1 }, feelRing: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, feelDot: { width: 12, height: 12, borderRadius: 6 },
   choice: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, borderRadius: 22 }, here: { borderRadius: 22, marginHorizontal: -14, paddingHorizontal: 14 },
   areas: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, hurts: { gap: 12 }, reply: { gap: 6 },
-  ask: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderRadius: 28, paddingLeft: 18, paddingRight: 5, minHeight: 56 }, askText: { flex: 1, minHeight: 48, fontFamily: 'AtkinsonNext400', fontSize: 18 }, send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  warm: { paddingHorizontal: gutter, paddingTop: 4, paddingBottom: 16, gap: 14 }, warmHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, warmRow: { gap: 8, paddingVertical: 10, minHeight: 60 }, warmLine: { flexDirection: 'row', alignItems: 'center', gap: 12 }, warmNote: { gap: 4, minHeight: 74, paddingTop: 6 },
+  ask: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderRadius: 28, paddingLeft: 18, paddingRight: 5, minHeight: 56 }, askText: { flex: 1, minHeight: 48, fontFamily: 'AtkinsonNext400', fontSize: 18, ...({ outlineStyle: 'none' } as object) }, send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  warmList: { flexGrow: 1 }, warmRoomy: { justifyContent: 'space-evenly', rowGap: 6 }, warm: { flexGrow: 1, paddingHorizontal: gutter, paddingTop: 4, paddingBottom: 16, gap: 14 }, warmHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, warmRow: { gap: 8, paddingVertical: 10, minHeight: 60 }, warmLine: { flexDirection: 'row', alignItems: 'center', gap: 12 }, warmNote: { gap: 4, minHeight: 74, paddingTop: 6 },
   track: { height: 4, borderRadius: 2, overflow: 'hidden' }, trackFill: { height: 4, borderRadius: 2 },
   finish: { paddingHorizontal: gutter, paddingBottom: 18, gap: 18 }, lights: { gap: 6 }, lightRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 26 }, lightName: { width: '44%' }, lightSets: { flex: 1, flexDirection: 'row', gap: 6 }, lightCell: { height: 6, minWidth: 4, borderRadius: 3 }, light: { height: 6, borderRadius: 3 },
   sum: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 10 }, foot: { paddingHorizontal: gutter, paddingTop: 8, gap: 4 },

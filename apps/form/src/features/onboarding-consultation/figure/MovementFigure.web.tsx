@@ -19,7 +19,7 @@ export function MovementFigure({ move, height, bodyweight = false, look = 'a', t
   useEffect(() => {
     if (!known) { tell.current?.(); return undefined; }
     let gone = false; const fail = () => { if (!gone) { setState('none'); tell.current?.(); } };
-    figureEngine(FIGURE).then((engine) => { if (gone || !canvas.current) return; handle.current = engine.add(canvas.current, latest.current, () => { if (!gone) setState('live'); }); }).catch(fail);
+    figureEngine(FIGURE).then((engine) => { if (gone || !canvas.current) return; handle.current = engine.add(canvas.current, latest.current, () => { if (!gone) setState('live'); }, fail); }).catch(fail);
     return () => { gone = true; handle.current?.remove(); handle.current = null; };
   }, [known]);
   useEffect(() => { handle.current?.update(latest.current); }, [move, bodyweight, look, tone, options.playing, reduceMotion]);
@@ -28,7 +28,7 @@ export function MovementFigure({ move, height, bodyweight = false, look = 'a', t
   // The same with a keyboard: arrows turn the person, space pauses.
   const keys = { onKeyDown: (e: { key: string; preventDefault: () => void }) => { const by = e.key === 'ArrowLeft' ? 0.35 : e.key === 'ArrowRight' ? -0.35 : 0; if (by) handle.current?.turn(by); else if (e.key === ' ' || e.key === 'Enter') tap(); else return; e.preventDefault(); } };
   return (
-    <View {...keys} testID={testID} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel} style={{ height, width: '100%' }}>
+    <View {...keys} testID={testID} tabIndex={0} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel} style={{ height, width: '100%' }}>
       {createElement('canvas', {
         ref: canvas, 'aria-hidden': true, style: { width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'grab', userSelect: 'none', WebkitTapHighlightColor: 'transparent' },
         onPointerDown: (e: { clientX: number; clientY: number }) => { from.current = [e.clientX, e.clientY]; },
