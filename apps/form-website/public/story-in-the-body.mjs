@@ -306,7 +306,7 @@ void main(){ vec3 a=vec3(0.),b=vec3(0.); float s=0.;
   for(int i=0;i<6;i++){ float d=(vUv.x-float(i)/5.)*5.; float w=exp(-d*d*.9); a+=uTop[i]*w; b+=uBottom[i]*w; s+=w; }
   vec3 c=mix(a/s,b/s,smoothstep(-.05,1.,vUv.y));
   vec2 g=vec2((vUv.x-uGlow.x)*uAspect,(vUv.y-uGlow.y)*1.15); c=mix(c,uGlowColor,uGlow.z*exp(-dot(g,g)/uGlow.w)*(1.-smoothstep(.72,1.,vUv.y)));
-  float al=1.; if(uVeil.x>=0.) { al=max(uVeil.x*smoothstep(.54,.78,vUv.y),uVeil.y*(1.-smoothstep(uVeil.z-.03,uVeil.z+.035,vUv.y)));
+  float al=1.; if(uVeil.x>=0.) { al=max(uVeil.x*smoothstep(.60,.785,vUv.y),uVeil.y*(1.-smoothstep(uVeil.z-.03,uVeil.z+.035,vUv.y)));
     float ends=max(1.-smoothstep(uCorner.x,uCorner.x*2.,vUv.x),smoothstep(1.-uCorner.y*1.6,1.-uCorner.y,vUv.x)); al=max(al,.8*ends*(1.-smoothstep(.03,.10,vUv.y))); }
   c+=(hash(gl_FragCoord.xy)-.5)/160.; o=vec4(c*al,al); }`;
 
