@@ -58,6 +58,16 @@ export const PAGE_NOTES: Readonly<Record<string, DesignerNote>> = {
     ],
     tryThis: ['Equipment: choose “Just my body” and watch the peek.', 'Time: 20 minutes trims two movements.', 'Step 10: tap three reps.'],
   },
+  'onboarding-questions': {
+    title: 'Onboarding: A few good questions',
+    intent: 'A composed first run for adults: one question on a screen, answers that reply in place, and sources that open.',
+    changed: [
+      'Eight questions set in a serif face over one full-screen tone; the light crosses the screen when the page changes.',
+      'Three deep screens between the questions: what it could look like, how a study becomes a rule, what nobody can know.',
+      'The first plan is a sentence whose underlined words open their reason; movements swap in place with Undo.',
+    ],
+    tryThis: ['Choose “Larger and clearer, please” on the first page.', 'Add a knee under question 6 and look for it in the plan.', 'Tap the underlined words in the plan.'],
+  },
   'workout-controls': {
     title: 'Workout controls',
     intent: 'The shared precision controls, live, in the skin of the selected direction.',

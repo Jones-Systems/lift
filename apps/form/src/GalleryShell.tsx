@@ -46,6 +46,8 @@ export type Route = {
   state?: string;
   page?: string;
   preview?: PreviewEnvironment;
+  /** `chrome=0`: the page alone, with no review bar. Kept through in-gallery navigation. */
+  bare?: true;
 };
 
 const HUB: Route = { direction: null, screen: 'today', showcase: false };
@@ -98,6 +100,11 @@ function previewQuery(preview: PreviewEnvironment | undefined): string {
 // (form2directions://design-preview/a/today, or Expo Go's exp://host/--/design-preview/a/today).
 // An unknown direction opens the hub; an unknown screen falls back to Today.
 export function parseRoute(url: string | null | undefined): Route {
+  const route = readRoute(url);
+  return /[?&]chrome=0(?:&|#|$)/.test(url ?? '') ? { ...route, bare: true } : route;
+}
+
+function readRoute(url: string | null | undefined): Route {
   if (!url) return HUB;
   const [beforeFragment] = url.split('#');
   const queryStart = beforeFragment.indexOf('?');
@@ -135,7 +142,7 @@ export function parseRoute(url: string | null | undefined): Route {
 
 /** The web query for a route. Always keeps `gallery=1`, so in-gallery navigation never drops out of the gallery. */
 export function routeQuery(route: Route): string {
-  const preview = previewQuery(route.preview);
+  const preview = `${previewQuery(route.preview)}${route.bare ? '&chrome=0' : ''}`;
   const state = route.state ? `&state=${encodeURIComponent(route.state)}` : '';
   if (route.page !== undefined) {
     const direction = route.direction ? `&direction=${route.direction}` : '';
@@ -238,6 +245,7 @@ function GalleryShellContent() {
 
   const frame = (content: ReactElement, options: { direction: DirectionId | null; pageTitle?: string; noteKey: string }) => (
     <ReviewFrame
+      bare={route.bare}
       direction={options.direction}
       pageTitle={options.pageTitle}
       preview={preview}

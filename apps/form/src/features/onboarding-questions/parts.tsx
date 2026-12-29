@@ -1,0 +1,312 @@
+// The controls: words you can tap, a button, a question mark that explains, and a sheet. Selection is shown as light
+// falling across the words, plus a filled mark, so it never depends on colour alone.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { Icon, type IconName } from '../shared/icons';
+import { Arrive, LookProvider, Say, Set, useLook } from './look';
+import type { Option, Reply } from './model';
+import { SOURCES, type SourceId } from './sources';
+import { color, g, motion } from './tokens';
+
+export type OpenSource = (id: SourceId) => void;
+
+/* ---------------- buttons and marks ---------------- */
+
+export function Button({ label, onPress, kind = 'main', disabled, testID, icon, style }: {
+  label: string; onPress: () => void; kind?: 'main' | 'quiet' | 'soft'; disabled?: boolean; testID?: string; icon?: IconName; style?: StyleProp<ViewStyle>;
+}) {
+  const look = useLook();
+  const main = kind === 'main';
+  const ink = main ? look.onFill : look.ink;
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
+      style={({ pressed }) => [s.button, main ? s.buttonMain : kind === 'soft' ? s.buttonSoft : s.buttonQuiet,
+        main && { backgroundColor: pressed ? look.fillPressed : look.fill },
+        kind === 'soft' && { backgroundColor: look.wash, borderColor: look.line },
+        disabled && s.off, pressed && !main && s.pressed, style]}>
+      {icon ? <Icon name={icon} size="inline" color={ink} /> : null}
+      <Say role="strong" tone={main ? 'onFill' : 'ink'} style={kind === 'quiet' ? s.quietText : undefined} center>{label}</Say>
+    </Pressable>
+  );
+}
+
+export function TextButton({ label, onPress, testID, icon, tone = 'accent', spoken }: {
+  label: string; onPress: () => void; testID?: string; icon?: IconName; tone?: 'accent' | 'ink'; spoken?: string;
+}) {
+  const look = useLook();
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={spoken ?? label} onPress={onPress} style={({ pressed }) => [s.textButton, pressed && s.pressed]}>
+      {icon ? <Icon name={icon} size="inline" color={look[tone]} /> : null}
+      <Say role="strong" tone={tone} style={s.underlined}>{label}</Say>
+    </Pressable>
+  );
+}
+
+/** The small filled question mark. It always opens a short explanation. */
+export function Help({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
+  const look = useLook();
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={g.s4} style={({ pressed }) => [s.help, pressed && s.pressed]}>
+      <View style={[s.helpMark, { backgroundColor: look.accent }]}>
+        <Say role="small" style={[s.helpText, { color: look.deep ? color.ink : color.paper }]}>?</Say>
+      </View>
+    </Pressable>
+  );
+}
+
+function Mark({ on, square }: { on: boolean; square?: boolean }) {
+  const look = useLook();
+  return (
+    <View style={[square ? s.markSquare : s.mark, { borderColor: on ? look.accent : look.line, backgroundColor: on ? look.accent : undefined }]}>
+      {on ? <Icon name="check" size="inline" color={look.deep ? color.ink : color.paper} /> : null}
+    </View>
+  );
+}
+
+/** Light falling across the words of a chosen answer, from left to right, with a soft far edge. */
+function Fall({ on, id }: { on: boolean; id: string }) {
+  const look = useLook();
+  const t = useSharedValue(on ? 1 : 0);
+  useEffect(() => { t.value = withTiming(on ? 1 : 0, { duration: look.still ? 0 : on ? motion.sweep : motion.reduced, easing: Easing.out(Easing.cubic) }); }, [on, look.still, t]);
+  const style = useAnimatedStyle(() => ({ opacity: Math.min(1, t.value * 3), transform: [{ scaleX: 0.3 + 0.7 * t.value }] }));
+  const glow = look.deep ? color.onDeepAccent : '#ffffff';
+  return (
+    <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.fall, style]}>
+      <Svg width="100%" height="100%" viewBox="0 0 100 10" preserveAspectRatio="none">
+        <Defs>
+          <LinearGradient id={`fall-${id}`} x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0" stopColor={glow} stopOpacity={look.deep ? 0.22 : 0.95} />
+            <Stop offset="0.72" stopColor={glow} stopOpacity={look.deep ? 0.14 : 0.8} />
+            <Stop offset="1" stopColor={glow} stopOpacity={look.deep ? 0.03 : 0.25} />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100" height="10" fill={`url(#fall-${id})`} />
+      </Svg>
+    </Reanimated.View>
+  );
+}
+
+/* ---------------- answers ---------------- */
+
+export function ReplyLine({ reply, onSource, testID }: { reply: Reply; onSource: OpenSource; testID?: string }) {
+  const source = reply.source;
+  return (
+    <View style={s.reply} testID={testID} accessibilityLiveRegion="polite">
+      <Arrive key={reply.text} style={s.fill}><Say role="body">{reply.text}</Say></Arrive>
+      {source ? <View style={s.replyHelp}><Help label={`Where this comes from: ${SOURCES[source].topic}`} onPress={() => onSource(source)} testID={`q-source-${source}`} /></View> : null}
+    </View>
+  );
+}
+
+/** One choice from several, set as lines of type. The chosen line answers back underneath itself. */
+export function Lines<T extends string>({ options, value, onChange, replies, onSource, name, onPlace }: {
+  options: readonly Option<T>[]; value: T | null; onChange: (id: T) => void; replies?: Partial<Record<T, Reply>>; onSource: OpenSource; name: string;
+  /** Reports where the chosen line ends, so the page can keep its reply in view. */
+  onPlace?: (top: number, bottom: number) => void;
+}) {
+  const places = useRef<Partial<Record<T, { y: number; height: number }>>>({});
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={name}>
+      {options.map((option, i) => {
+        const on = option.id === value;
+        const reply = on ? replies?.[option.id] : undefined;
+        return (
+          <Arrive key={option.id} index={i}>
+            <View onLayout={(e) => {
+              const { height } = e.nativeEvent.layout;
+              const was = places.current[option.id]?.height ?? 0;
+              places.current[option.id] = { y: 0, height };
+              if (on && height > was) {
+                let y = 0;
+                for (const o of options) { if (o.id === option.id) break; y += places.current[o.id]?.height ?? 0; }
+                onPlace?.(y, y + height);
+              }
+            }}>
+              <Fall on={on} id={`${name.replace(/\W/g, '')}-${option.id}`} />
+              <Pressable testID={`q-${option.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`${option.title}. ${option.detail}`}
+                onPress={() => onChange(option.id)} style={({ pressed }) => [s.line, !!reply && s.lineOpen, pressed && s.pressed]}>
+                <Mark on={on} />
+                <View style={s.fill}>
+                  <Say role="answer">{option.title}</Say>
+                  {reply ? null : <Say role="small" tone="soft">{option.detail}</Say>}
+                </View>
+              </Pressable>
+              {reply ? <View style={s.lineReply}><ReplyLine reply={reply} onSource={onSource} testID="q-reply" /></View> : null}
+            </View>
+          </Arrive>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Several choices, set as a run of words. */
+export function Words<T extends string>({ options, selected, onToggle, name, single }: {
+  options: readonly { id: T; title: string }[]; selected: readonly T[]; onToggle: (id: T) => void; name: string; single?: boolean;
+}) {
+  const look = useLook();
+  return (
+    <View style={s.words} accessibilityRole={single ? 'radiogroup' : undefined} accessibilityLabel={name}>
+      {options.map((option, i) => {
+        const on = selected.includes(option.id);
+        return (
+          <Arrive key={option.id} index={i}>
+            <Pressable testID={`q-${option.id}`} accessibilityRole={single ? 'radio' : 'checkbox'} accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={option.title}
+              onPress={() => onToggle(option.id)}
+              style={({ pressed }) => [s.word, { backgroundColor: on ? look.fill : look.wash }, pressed && s.pressed]}>
+              {on ? <Icon name="check" size="inline" color={look.onFill} /> : null}
+              <Say role="strong" tone={on ? 'onFill' : 'ink'}>{option.title}</Say>
+            </Pressable>
+          </Arrive>
+        );
+      })}
+    </View>
+  );
+}
+
+/* ---------------- pieces of a page ---------------- */
+
+export function Question({ text, note, help }: { text: string; note?: string; help?: { label: string; onPress: () => void } }) {
+  return (
+    <View style={s.question}>
+      <Set text={text} testID="q-title" />
+      {note || help ? (
+        <Arrive style={s.note}>
+          {note ? <Say role="body" tone="soft" style={s.fill}>{note}</Say> : null}
+          {help ? <View style={s.replyHelp}><Help label={help.label} onPress={help.onPress} testID="q-why" /></View> : null}
+        </Arrive>
+      ) : null}
+    </View>
+  );
+}
+
+/** Undo, right beside what changed. */
+export function Undo({ text, onUndo, onClose }: { text: string; onUndo: () => void; onClose?: () => void }) {
+  const look = useLook();
+  return (
+    <Arrive>
+      <View style={[s.undo, { backgroundColor: look.wash }]} accessibilityLiveRegion="polite" testID="q-undo-line">
+        <Say role="body" style={s.fill}>{text}</Say>
+        <TextButton label="Undo" onPress={onUndo} testID="q-undo" />
+        {onClose ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Keep this change" onPress={onClose} style={s.close}><Icon name="x" size="standard" color={look.ink} /></Pressable>
+        ) : null}
+      </View>
+    </Arrive>
+  );
+}
+
+/* ---------------- sheet ---------------- */
+
+export function Sheet({ title, onClose, children, testID, clear }: { title: string; onClose: () => void; children: ReactNode; testID?: string; clear: boolean }) {
+  return <LookProvider clear={clear} deep={false}><SheetBody title={title} onClose={onClose} testID={testID}>{children}</SheetBody></LookProvider>;
+}
+function SheetBody({ title, onClose, children, testID }: { title: string; onClose: () => void; children: ReactNode; testID?: string }) {
+  const look = useLook();
+  const insets = useSafeAreaInsets();
+  const t = useSharedValue(look.still ? 1 : 0);
+  const [closing, setClosing] = useState(false);
+  useEffect(() => { t.value = withTiming(1, { duration: look.still ? motion.reduced : motion.sheet, easing: Easing.out(Easing.cubic) }); }, [look.still, t]);
+  const close = () => {
+    if (closing) return;
+    setClosing(true);
+    if (look.still) { onClose(); return; }
+    t.value = withTiming(0, { duration: motion.sheet / 2 });
+    setTimeout(onClose, motion.sheet / 2);
+  };
+  const latest = useRef(close);
+  latest.current = close;
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || !window.addEventListener) return undefined;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') latest.current(); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
+  const back = useAnimatedStyle(() => ({ opacity: t.value * g.scrim }));
+  const up = useAnimatedStyle(() => ({ opacity: look.still ? t.value : 1, transform: [{ translateY: look.still ? 0 : (1 - t.value) * 420 }] }));
+  return (
+    <View style={s.sheetRoot} testID={testID}>
+      <Reanimated.View style={[StyleSheet.absoluteFill, { backgroundColor: color.scrim }, back]} />
+      <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close" accessibilityRole="button" onPress={close} />
+      <Reanimated.View style={[s.sheet, up]} accessibilityViewIsModal>
+        <View style={[s.sheetHead, { paddingHorizontal: look.gutter }]}>
+          <Say role="heading" header style={s.fill}>{title}</Say>
+          <Pressable testID="q-sheet-close" accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={({ pressed }) => [s.close, pressed && s.pressed]}>
+            <Icon name="x" size="standard" color={look.ink} />
+          </Pressable>
+        </View>
+        <ScrollView contentContainerStyle={[s.sheetBody, { paddingHorizontal: look.gutter, paddingBottom: insets.bottom + g.s32 }]}>{children}</ScrollView>
+      </Reanimated.View>
+    </View>
+  );
+}
+
+/** One study, from what it found to what it changed in the plan. */
+export function SourceBody({ id }: { id: SourceId }) {
+  const source = SOURCES[id];
+  const part = (label: string, text: string) => (
+    <View style={s.part}><Say role="small" tone="soft">{label}</Say><Say role="body">{text}</Say></View>
+  );
+  return (
+    <View style={s.source}>
+      <Say role="heading">{source.finding}</Say>
+      {part('What kind of study', source.kind)}
+      {part('What it cannot tell you', source.limit)}
+      {part('What we do with it in your plan', source.choice)}
+      <View style={s.cites}>
+        {source.cite.map((c) => <Cite key={c.url} text={c.text} url={c.url} />)}
+      </View>
+      <Say role="small" tone="soft">These figures come from studies. They are not results of Form, and not a promise.</Say>
+    </View>
+  );
+}
+export function Cite({ text, url }: { text: string; url: string }) {
+  const look = useLook();
+  return (
+    <Pressable accessibilityRole="link" accessibilityLabel={`Open the source: ${text}`} onPress={() => { void Linking.openURL(url); }} style={({ pressed }) => [s.cite, pressed && s.pressed]}>
+      <Say role="body" tone="accent" style={[s.fill, s.underlined]}>{text}</Say>
+      <Icon name="arrow-right" size="inline" color={look.accent} />
+    </Pressable>
+  );
+}
+
+export const s = StyleSheet.create({
+  fill: { flex: 1 },
+  off: { opacity: 0.4 },
+  pressed: { opacity: g.dim },
+  underlined: { textDecorationLine: 'underline' },
+  button: { minHeight: g.button, borderRadius: g.radius, paddingHorizontal: g.s24, paddingVertical: g.s12, flexDirection: 'row', gap: g.s8, alignItems: 'center', justifyContent: 'center' },
+  buttonMain: {},
+  buttonSoft: { borderWidth: g.stroke },
+  buttonQuiet: { minHeight: g.target, paddingVertical: g.s8 },
+  quietText: { textDecorationLine: 'underline' },
+  textButton: { minHeight: g.target, flexDirection: 'row', gap: g.s6, alignItems: 'center' },
+  help: { width: g.s40, height: g.target, alignItems: 'center', justifyContent: 'center' },
+  helpMark: { width: g.helpMark, height: g.helpMark, borderRadius: g.s12, alignItems: 'center', justifyContent: 'center' },
+  helpText: { fontFamily: 'AtkinsonNext700', fontSize: g.s16, lineHeight: g.s20 },
+  mark: { width: g.mark, height: g.mark, borderRadius: g.mark / 2, borderWidth: g.stroke, alignItems: 'center', justifyContent: 'center', marginTop: g.s2 },
+  markSquare: { width: g.markSmall, height: g.markSmall, borderRadius: g.s6, borderWidth: g.stroke, alignItems: 'center', justifyContent: 'center' },
+  fall: { borderRadius: g.washRadius, overflow: 'hidden', transformOrigin: 'left center', marginHorizontal: -g.s12 },
+  line: { minHeight: g.s64, flexDirection: 'row', gap: g.s14, alignItems: 'flex-start', paddingVertical: g.s10 },
+  lineOpen: { minHeight: g.target, paddingBottom: g.s2 },
+  lineReply: { paddingLeft: g.s40, paddingBottom: g.s12 },
+  reply: { flexDirection: 'row', alignItems: 'flex-start', gap: g.s4 },
+  replyHelp: { marginTop: -g.s10, marginRight: -g.s8 },
+  words: { flexDirection: 'row', flexWrap: 'wrap', gap: g.s10 },
+  word: { minHeight: g.target, borderRadius: g.s24, paddingHorizontal: g.s16, paddingVertical: g.s10, flexDirection: 'row', gap: g.s6, alignItems: 'center' },
+  question: { gap: g.s8 },
+  note: { flexDirection: 'row', alignItems: 'flex-start', gap: g.s4 },
+  undo: { flexDirection: 'row', alignItems: 'center', gap: g.s8, borderRadius: g.s20, paddingHorizontal: g.s16, paddingVertical: g.s4 },
+  close: { width: g.target, height: g.target, alignItems: 'center', justifyContent: 'center', marginRight: -g.s12 },
+  sheetRoot: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, justifyContent: 'flex-end', alignItems: 'center' },
+  sheet: { width: g.full, maxWidth: g.maxWidth, maxHeight: g.sheetMax, backgroundColor: color.paper, borderTopLeftRadius: g.sheetRadius, borderTopRightRadius: g.sheetRadius, paddingTop: g.s12 },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: g.s8 },
+  sheetBody: { paddingTop: g.s4, gap: g.s16 },
+  source: { gap: g.s16 },
+  part: { gap: g.s2 },
+  cites: { gap: g.s0 },
+  cite: { minHeight: g.target, flexDirection: 'row', gap: g.s8, alignItems: 'center' },
+});

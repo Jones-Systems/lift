@@ -31,6 +31,8 @@ function writeDismissed() {
 }
 
 export type ReviewBarProps = {
+  /** Shows the page alone, with no review bar, notice or way to bring them back (`chrome=0`). */
+  bare?: boolean;
   /** Selected direction, or null on pages that are not skinnable. */
   direction: DirectionId | null;
   /** Page title shown instead of the direction control. */
@@ -44,7 +46,7 @@ export type ReviewBarProps = {
   children: ReactNode;
 };
 
-export function ReviewFrame({ direction, pageTitle, preview, note, inspector, onDirection, onPreview, onHub, children }: ReviewBarProps) {
+export function ReviewFrame({ bare, direction, pageTitle, preview, note, inspector, onDirection, onPreview, onHub, children }: ReviewBarProps) {
   const [drawer, setDrawer] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [noticeDismissed, setNoticeDismissed] = useState(readDismissed);
@@ -53,6 +55,8 @@ export function ReviewFrame({ direction, pageTitle, preview, note, inspector, on
   const narrow = width < L.compactBelow;
   const tiny = width < L.tinyBelow;
   const noticeText = tiny ? 'Preview only · nothing is sent.' : narrow ? 'Preview only · fictional data, nothing sent.' : 'Preview only · fictional data, nothing is saved or sent.';
+
+  if (bare) return <View style={s.fill}>{children}</View>;
 
   if (hidden) {
     return (
