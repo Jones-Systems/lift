@@ -14,7 +14,7 @@ type Draft = { times: readonly number[]; missed: boolean; own: readonly Change[]
 export default function V2({ state }: { state: string | null }) {
   const { look } = useFrame(), big = useBig(), go = useTabs('plan');
   const late = TIMES.map((t, d) => (d === TODAY ? 0 : t)), [saved, setSaved] = useState<{ times: readonly number[]; past: (readonly number[])[] }>(() => (state === 'changed' ? { times: late, past: [TIMES] } : { times: TIMES, past: [] }));
-  const [begin] = useState(() => (state === 'changed' ? apply(PLAN, fitWeek(PLAN, roomFor(PLAN, late), false)) : null)), week = useWeek(begin ?? PLAN, begin ? { text: 'Lower body found room.', ids: [], day: get(begin, 'lower-0').day! } : null, begin ? PLAN : undefined), { plan } = week;
+  const [begin] = useState(() => (state === 'changed' ? apply(PLAN, fitWeek(PLAN, roomFor(PLAN, late), false)) : null)), week = useWeek(begin ?? PLAN, begin ? { text: 'Lower body is now tomorrow. Full body is now on Saturday.', ids: [], day: get(begin, 'lower-0').day! } : null, begin ? PLAN : undefined), { plan } = week;
   const [open, setOpen] = useState<number | null>(state === 'open' || state === 'choose' ? TODAY : null), [every, setEvery] = useState(state === 'every');
   const [draft, setDraft] = useState<Draft | null>(() => (state === 'choose' || state === 'every' ? { times: late, missed: false, own: null } : state === 'missed' ? { times: TIMES, missed: true, own: null } : state === 'squeeze' ? { times: [45, 45, 0, 0, 45, 0, 0], missed: false, own: null }
     : state === 'clash' ? { times: TIMES, missed: false, own: [{ do: 'move', id: 'lower-0', to: 3 }], says: 'Lower body moves to tomorrow.' } : null));
