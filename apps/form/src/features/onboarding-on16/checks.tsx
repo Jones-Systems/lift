@@ -16,6 +16,7 @@ import { Title } from './questions';
 import { gap, size } from './settings';
 import { Track } from './track';
 import { Button, Chips, Help, Opens, Ruler, Stops, Txt, Undo, useEnv } from './ui';
+import { dim } from './tokens';
 
 const LEAD_IN = 5, LENGTH = 30;
 
@@ -33,7 +34,7 @@ export function CheckList() {
           return (
             <View key={c.id} style={[s.item, tall && s.itemTall]}>
               <Pressable testID={`on16-open-${c.id}`} accessibilityRole="button" accessibilityLabel={`${c.name}. ${text ? `${text.value} ${text.unit}. ${text.detail}. Change` : r === 'skipped' ? 'Skipped' : c.takes}`} onPress={() => go({ screen: 'checks', check: c.id, phase: 'ready' })}
-                style={({ pressed }) => [s.itemPress, tall && { flex: undefined, alignSelf: 'stretch' }, pressed && { opacity: 0.7 }]}>
+                style={({ pressed }) => [s.itemPress, tall && { flex: undefined, alignSelf: 'stretch' }, pressed && { opacity: dim.checks.inline.opacity }]}>
                 <View style={[s.itemDot, { borderColor: done ? tone.mark : tone.soft, backgroundColor: done ? tone.mark : 'transparent' }]} />
                 <View style={s.fill}>
                   <Txt role="heading">{c.name}</Txt>
@@ -126,7 +127,7 @@ export function CheckDoing({ id }: { id: CheckId }) {
         <Txt soft align="center">{ready ? ' ' : rise ? 'Go at a pace you could keep.' : 'The check-in ends by itself at 30.'}</Txt>
       </View>
       <View style={[s.time, { backgroundColor: tone.faint }]}><Reanimated.View style={[s.timeRun, { backgroundColor: tone.mark }, line]}><View style={[s.timeMark, { backgroundColor: tone.mark }]} /></Reanimated.View></View>
-      <Pressable testID="on16-stop" accessibilityRole="button" accessibilityLabel={ready ? 'Not yet' : rise ? 'Stop here' : 'My foot is down'} onPress={stop} style={({ pressed }) => [s.stop, height < 620 && { minHeight: 120, marginTop: 0 }, { backgroundColor: pressed ? tone.actionDown : tone.action }]}>
+      <Pressable testID="on16-stop" accessibilityRole="button" accessibilityLabel={ready ? 'Not yet' : rise ? 'Stop here' : 'My foot is down'} onPress={stop} style={({ pressed }) => [s.stop, height < 620 && { minHeight: dim.checks.inline.minHeight, marginTop: 0 }, { backgroundColor: pressed ? tone.actionDown : tone.action }]}>
         <Txt role="title" color={tone.onAction} align="center">{ready ? 'Not yet' : rise ? 'Stop here' : 'My foot is down'}</Txt>
         <Txt role="small" color={tone.onAction} align="center">{ready ? 'Go back and take your time' : rise ? 'Any number is a starting point' : 'Tap anywhere on this panel'}</Txt>
       </Pressable>
@@ -170,9 +171,9 @@ export function CheckMemory({ id }: { id: CheckId }) {
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, list: { borderRadius: size.round, paddingVertical: gap.s8 }, item: { flexDirection: 'row', alignItems: 'center', paddingRight: gap.s4 }, itemTall: { flexDirection: 'column', alignItems: 'flex-end' }, itemPress: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: gap.s12, paddingLeft: gap.s16, paddingRight: gap.s4, paddingVertical: gap.s12, minHeight: 84 }, itemDot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2 },
+  fill: { flex: 1 }, list: { borderRadius: size.round, paddingVertical: gap.s8 }, item: { flexDirection: 'row', alignItems: 'center', paddingRight: gap.s4 }, itemTall: { flexDirection: 'column', alignItems: 'flex-end' }, itemPress: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: gap.s12, paddingLeft: gap.s16, paddingRight: gap.s4, paddingVertical: gap.s12, minHeight: dim.checks.itemPress.minHeight }, itemDot: { width: dim.checks.itemDot.width, height: dim.checks.itemDot.height, borderRadius: dim.checks.itemDot.borderRadius, borderWidth: dim.checks.itemDot.borderWidth },
   note: { borderRadius: size.round, padding: gap.s20, gap: gap.s4 }, head: { flexDirection: 'row', alignItems: 'center', gap: gap.s12 }, page: { paddingHorizontal: size.gutter, paddingTop: gap.s16, paddingBottom: gap.s20, gap: gap.s16, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, dock: { paddingHorizontal: size.gutter, paddingTop: gap.s8, gap: gap.s4, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, safe: { gap: gap.s8 }, safeRow: { flexDirection: 'row', gap: gap.s12, alignItems: 'flex-start' }, actions: { gap: gap.s4 }, pair: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  doing: { flex: 1, gap: gap.s16 }, clock: { flex: 1, justifyContent: 'center', gap: gap.s4, minHeight: 200 }, time: { height: 3, borderRadius: 2, marginHorizontal: -size.gutter }, timeRun: { height: 5, borderRadius: 3, marginTop: -1 }, timeMark: { position: 'absolute', right: -9, top: -7, width: 19, height: 19, borderRadius: 10 },
-  change: { flexDirection: 'row', gap: gap.s16 }, changeLine: { width: 3, borderRadius: 2 },
-  stop: { borderRadius: 36, minHeight: 190, alignItems: 'center', justifyContent: 'center', padding: gap.s24, gap: gap.s4, marginTop: gap.s12 },
+  doing: { flex: 1, gap: gap.s16 }, clock: { flex: 1, justifyContent: 'center', gap: gap.s4, minHeight: dim.checks.clock.minHeight }, time: { height: dim.checks.time.height, borderRadius: dim.checks.time.borderRadius, marginHorizontal: -size.gutter }, timeRun: { height: dim.checks.timeRun.height, borderRadius: dim.checks.timeRun.borderRadius, marginTop: dim.checks.timeRun.marginTop }, timeMark: { position: 'absolute', right: dim.checks.timeMark.right, top: dim.checks.timeMark.top, width: dim.checks.timeMark.width, height: dim.checks.timeMark.height, borderRadius: dim.checks.timeMark.borderRadius },
+  change: { flexDirection: 'row', gap: gap.s16 }, changeLine: { width: dim.checks.changeLine.width, borderRadius: dim.checks.changeLine.borderRadius },
+  stop: { borderRadius: dim.checks.stop.borderRadius, minHeight: dim.checks.stop.minHeight, alignItems: 'center', justifyContent: 'center', padding: gap.s24, gap: gap.s4, marginTop: gap.s12 },
 });

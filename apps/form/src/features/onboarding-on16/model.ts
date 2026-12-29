@@ -287,7 +287,7 @@ export function buildPlan(a: Answers): Move[] {
   });
 
   const lean: Record<'hinge' | 'carry' | 'heel', Draft[]> = {
-    hinge: [hinge, { ...hinge, id: 'hinge2', name: `Hip hinge, holding the ${support}`, easier: true, load: null, from: YOURS, cues: [`One hand on the ${support}`, 'Send your hips back a little way', 'Stand up by pushing the floor away'] }],
+    hinge: [hinge, { ...hinge, id: 'hinge2', name: 'Hip hinge, hands on thighs', load: null, from: YOURS, cues: ['Hands slide down your thighs', 'Send your hips back a little way', 'Stand up by pushing the floor away'] }],
     carry: [carry, { ...carry, id: 'march', name: 'Slow march, a few steps', easier: true, amount: 15, load: null, why: 'The same steady steps, without weight and for half as long.', from: YOURS, cues: [`Stay beside the ${support}`, 'Lift one knee, then the other', 'Stand tall'] }],
     heel: [heel, { ...heel, id: 'heel2', name: 'Heel raise, half height', from: YOURS, cues: [`Both hands on the ${support}`, 'Rise halfway onto your toes', 'Lower slowly'] }],
   };

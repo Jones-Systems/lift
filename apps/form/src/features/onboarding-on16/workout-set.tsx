@@ -12,6 +12,7 @@ import { gap, needle, size } from './settings';
 import { Button, SourceButton, Txt, Undo, useEnv } from './ui';
 import { amountUnit, rowAt, setsDone, stepLoad, weightRule, type Change, type Part, type Session, type SetRow } from './workout-model';
 import { Amount, Arrive, useFrame, type Place } from './workout-parts';
+import { dim } from './tokens';
 
 export function SetView({ glides, session, send, onPlace, onRunning, paused, onBack, onNext }: { /** The person is drawn by the workout itself, behind this page. */ glides: boolean; onPlace: (p: Place) => void; onRunning: (on: boolean) => void; session: Session; send: (c: Change) => void; paused: boolean; onBack: (() => void) | null; onNext: () => void }) {
   const { calm, big } = useEnv(), { height } = useFrame(), insets = useSafeAreaInsets(), part = session.parts[session.at.part], { move } = part, row = rowAt(session), small = height < 640, spot = `${part.key}-${session.at.set}`, [timing, setTiming] = useState<string | null>(null), [timed, setTimed] = useState<string | null>(null), running = timing === spot, hint = !big && !small && !running && !session.note && setsDone(session) === 0 && session.at.part === 0;
@@ -47,7 +48,7 @@ function HowTo({ move, set, small, loaded }: { move: Move; set: number; small: b
   const { tone, openSheet, scale } = useEnv(), n = move.cues.length, cues = small ? [move.cues[set % n]] : [move.cues[set % n], move.cues[(set + 1) % n]], k = Math.min(scale, 1.35) * (small ? 0.84 : 1);
   return (
     <Arrive x={22}>
-      <Pressable testID="on16-how" accessibilityRole="button" accessibilityLabel={`${move.name}. ${cues.join('. ')}. Open the whole how-to`} onPress={() => openSheet({ title: move.name, testID: 'how-sheet', body: <HowBody move={move} loaded={loaded} /> })} style={({ pressed }) => [s.how, pressed && { opacity: 0.7 }]}>
+      <Pressable testID="on16-how" accessibilityRole="button" accessibilityLabel={`${move.name}. ${cues.join('. ')}. Open the whole how-to`} onPress={() => openSheet({ title: move.name, testID: 'how-sheet', body: <HowBody move={move} loaded={loaded} /> })} style={({ pressed }) => [s.how, pressed && { opacity: dim.workoutSet.inline.opacity }]}>
         <View style={s.howHead}><Txt role="title" accessibilityRole="header" style={[s.fill, { fontSize: 27 * k, lineHeight: 32 * k }]}>{move.name}</Txt><Icon name="info" size={24} color={tone.soft} /></View>
         <Txt role="small" soft>{`${cues.join('. ')}.`}</Txt>
       </Pressable>
@@ -148,9 +149,9 @@ function Timer({ move, row, paused, small, onStop, onDone }: { move: Move; row: 
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, column: { paddingHorizontal: size.gutter, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },
-  how: { gap: 2, paddingTop: gap.s4, minHeight: size.target }, howHead: { flexDirection: 'row', alignItems: 'center', gap: gap.s12 }, howPerson: { height: 240, marginHorizontal: -size.gutter }, cue: { flexDirection: 'row', gap: gap.s16, alignItems: 'baseline' }, cueNumber: { minWidth: 16 },
+  how: { gap: dim.workoutSet.how.gap, paddingTop: gap.s4, minHeight: size.target }, howHead: { flexDirection: 'row', alignItems: 'center', gap: gap.s12 }, howPerson: { height: dim.workoutSet.howPerson.height, marginHorizontal: -size.gutter }, cue: { flexDirection: 'row', gap: gap.s16, alignItems: 'baseline' }, cueNumber: { minWidth: dim.workoutSet.cueNumber.minWidth },
   note: { position: 'absolute', left: 0, right: 0, bottom: gap.s4, alignItems: 'center' }, noteLine: { flexDirection: 'row', alignItems: 'center', gap: gap.s8, borderRadius: size.round, paddingLeft: gap.s16, paddingRight: gap.s4, maxWidth: '100%' }, hint: { position: 'absolute', left: 0, right: 0, bottom: 0 }, person: { position: 'absolute', left: -size.gutter, right: -size.gutter, top: 0, bottom: 0 },
-  tabsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }, tabs: { flexDirection: 'row', gap: gap.s24 }, tab: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: size.target, minWidth: size.target }, tabLine: { position: 'absolute', left: 0, bottom: 5, height: 3, borderRadius: 2 },
+  tabsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }, tabs: { flexDirection: 'row', gap: gap.s24 }, tab: { flexDirection: 'row', alignItems: 'center', gap: dim.workoutSet.tab.gap, minHeight: size.target, minWidth: size.target }, tabLine: { position: 'absolute', left: 0, bottom: dim.workoutSet.tabLine.bottom, height: dim.workoutSet.tabLine.height, borderRadius: dim.workoutSet.tabLine.borderRadius },
   noWeight: { paddingVertical: gap.s8 }, actions: { flexDirection: 'row', gap: gap.s12 }, back: { width: size.button, minHeight: size.button, borderRadius: size.button / 2, alignItems: 'center', justifyContent: 'center' }, under: { marginTop: -gap.s4 },
-  timer: { gap: 0 }, timeLine: { height: 3, borderRadius: 2, marginHorizontal: -size.gutter }, timeRun: { height: 5, borderRadius: 3, marginTop: -1 }, timeMark: { position: 'absolute', right: -8, top: -6, width: 17, height: 17, borderRadius: 9 },
+  timer: { gap: 0 }, timeLine: { height: dim.workoutSet.timeLine.height, borderRadius: dim.workoutSet.timeLine.borderRadius, marginHorizontal: -size.gutter }, timeRun: { height: dim.workoutSet.timeRun.height, borderRadius: dim.workoutSet.timeRun.borderRadius, marginTop: dim.workoutSet.timeRun.marginTop }, timeMark: { position: 'absolute', right: dim.workoutSet.timeMark.right, top: dim.workoutSet.timeMark.top, width: dim.workoutSet.timeMark.width, height: dim.workoutSet.timeMark.height, borderRadius: dim.workoutSet.timeMark.borderRadius },
 });

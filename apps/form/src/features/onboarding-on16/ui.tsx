@@ -10,6 +10,7 @@ import { useReduceMotion } from '../shared/motionProvider';
 import { usePreviewTextScale } from '../shared/previewEnvironment';
 import { fact, STUDY_NOTE, type FactId } from './facts';
 import { CAP, cappedRoles, EASY_SCALE, face, gap, ms, needle, settle, size, toneOf, type, type LookId, type Tone, type ToneId, type TypeRole } from './settings';
+import { dim } from './tokens';
 
 /* ---------------- environment ---------------- */
 
@@ -92,7 +93,7 @@ export function Help({ title, children, testID }: { title: string; children: str
   const { tone, openSheet } = useEnv(), lines = typeof children === 'string' ? [children] : children;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`More about: ${title}`} onPress={() => openSheet({ title, body: <View style={{ gap: gap.s12 }}>{lines.map((line) => <Txt key={line}>{line}</Txt>)}</View> })}
-      style={s.helpRoom}>{({ pressed }) => <View style={[s.help, { backgroundColor: pressed ? tone.actionDown : tone.action }]}><Text style={{ fontFamily: face.bodyBold, fontSize: 16, lineHeight: 20, color: tone.onAction }} allowFontScaling={false}>?</Text></View>}</Pressable>
+      style={s.helpRoom}>{({ pressed }) => <View style={[s.help, { backgroundColor: pressed ? tone.actionDown : tone.action }]}><Text style={{ fontFamily: face.bodyBold, fontSize: dim.ui.inline.fontSize, lineHeight: dim.ui.inline.lineHeight, color: tone.onAction }} allowFontScaling={false}>?</Text></View>}</Pressable>
   );
 }
 /** Undo sits beside the thing that changed. */
@@ -183,7 +184,7 @@ export function Ruler({ value, min, max, step = 1, spacing = 14, labelEvery = 5,
       <View {...pan.panHandlers} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={[s.rulerScale, Platform.OS === 'web' && ({ touchAction: 'pan-y', cursor: 'ew-resize', userSelect: 'none' } as unknown as ViewStyle)]}>
         <Reanimated.View style={[s.ticks, { left: width / 2 }, move]}>
           {ticks.map((n) => { const major = n % labelEvery === 0; return (
-            <View key={n} style={[s.tick, { left: n * spacing - 24 }]}><View style={{ width: major ? 2.5 : 1.5, height: major ? 26 : 15, borderRadius: 2, backgroundColor: major ? tone.soft : tone.line }} />{major ? <Text allowFontScaling={false} style={{ fontFamily: face.bodyStrong, fontSize: 15, lineHeight: 22, color: tone.soft }}>{n * step}</Text> : null}</View>
+            <View key={n} style={[s.tick, { left: n * spacing - 24 }]}><View style={{ width: major ? 2.5 : 1.5, height: major ? 26 : 15, borderRadius: dim.ui.inline.borderRadius, backgroundColor: major ? tone.soft : tone.line }} />{major ? <Text allowFontScaling={false} style={{ fontFamily: face.bodyStrong, fontSize: dim.ui.inline.fontSize2, lineHeight: dim.ui.inline.lineHeight2, color: tone.soft }}>{n * step}</Text> : null}</View>
           ); })}
         </Reanimated.View>
         <View pointerEvents="none" style={[s.needle, { left: width / 2 - 2, backgroundColor: tone.mark }]} />
@@ -197,7 +198,7 @@ function Typed({ value, min, max, onChange, label, testID }: { value: number | n
   const { tone, scale } = useEnv(), k = Math.min(scale, CAP), [draft, setDraft] = useState<string | null>(null);
   const end = () => { const n = Number(draft); if (draft !== null && draft !== '' && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, Math.round(n)))); setDraft(null); };
   return <TextInput testID={testID} accessibilityLabel={`${label}. Type a number`} value={draft ?? (value === null ? '' : String(value))} placeholder="–" placeholderTextColor={tone.soft} keyboardType="number-pad" inputMode="numeric" maxLength={3} selectTextOnFocus allowFontScaling={false} onFocus={() => setDraft(value === null ? '' : String(value))} onChangeText={(t) => setDraft(t.replace(/[^0-9]/g, ''))} onBlur={end} onSubmitEditing={end}
-    style={[{ width: 150, height: 68 * k, textAlign: 'center', fontFamily: face.figure, fontSize: 58 * k, color: tone.ink, borderBottomWidth: 2, borderBottomColor: draft === null ? tone.faint : tone.mark, padding: 0 }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as unknown as TextStyle)]} />;
+    style={[{ width: dim.ui.inline.width, height: 68 * k, textAlign: 'center', fontFamily: face.figure, fontSize: 58 * k, color: tone.ink, borderBottomWidth: dim.ui.inline.borderBottomWidth, borderBottomColor: draft === null ? tone.faint : tone.mark, padding: 0 }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as unknown as TextStyle)]} />;
 }
 
 /* ---------------- information ---------------- */
@@ -239,7 +240,7 @@ export function Span({ data }: { data: SpanData }) {
   return (
     <View accessible accessibilityLabel={data.says} style={s.span} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       {data.typical ? <View style={[s.typical, { left: Math.max(0, (data.typical.at / data.scale) * w - 20) }]}><Txt role="smallStrong">{data.typical.text}</Txt></View> : null}
-      <View style={s.spanLine}><View style={[s.reachBase, { height: 1, backgroundColor: tone.line }]} /><Reanimated.View style={[s.spanRun, { backgroundColor: tone.mark }, run]} /><View style={[s.spanEnd, { left: Math.max(0, a * w - 2), backgroundColor: tone.mark }]} /><Reanimated.View style={[s.spanEnd, { left: 0, backgroundColor: tone.mark }, far]} />{data.typical ? <Reanimated.View style={[s.reachMark, { left: (data.typical.at / data.scale) * w - 9, width: 18, height: 18, borderRadius: 9, borderWidth: 4, borderColor: tone.mark, backgroundColor: tone.room }, dot]} /> : null}</View>
+      <View style={s.spanLine}><View style={[s.reachBase, { height: dim.ui.inline.height, backgroundColor: tone.line }]} /><Reanimated.View style={[s.spanRun, { backgroundColor: tone.mark }, run]} /><View style={[s.spanEnd, { left: Math.max(0, a * w - 2), backgroundColor: tone.mark }]} /><Reanimated.View style={[s.spanEnd, { left: 0, backgroundColor: tone.mark }, far]} />{data.typical ? <Reanimated.View style={[s.reachMark, { left: (data.typical.at / data.scale) * w - 9, width: dim.ui.inline.width2, height: dim.ui.inline.height2, borderRadius: dim.ui.inline.borderRadius2, borderWidth: dim.ui.inline.borderWidth, borderColor: tone.mark, backgroundColor: tone.room }, dot]} /> : null}</View>
       <View style={s.spanEnds}><Txt role="smallStrong" style={{ marginLeft: Math.max(0, a * w - 10) }}>{data.low}</Txt><Txt role="smallStrong" style={{ marginRight: Math.max(0, (1 - b) * w - 30) }}>{data.high}</Txt></View>
     </View>
   );
@@ -270,7 +271,7 @@ export function Sheet({ sheet, onClose, look }: { sheet: SheetContent | null; on
   return (
     <EnvContext.Provider value={light}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[StyleSheet.absoluteFill, s.sheetRoom]} accessibilityViewIsModal testID={sheet.testID ?? 'on16-sheet'}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: '#0c241fb0' }]} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: dim.ui.inline.backgroundColor }]} />
         <Reanimated.View style={[s.sheet, { maxHeight: height * 0.88, backgroundColor: light.tone.sheet, paddingBottom: insets.bottom + gap.s16 }, rise]}>
           <View style={s.sheetHead}><Txt role="heading" accessibilityRole="header" style={s.fill}>{sheet.title}</Txt><IconButton icon="x" label="Close" onPress={onClose} testID="on16-sheet-close" /></View>
           <ScrollView style={s.sheetScroll} contentContainerStyle={s.sheetBody} showsVerticalScrollIndicator={false}>{sheet.body}</ScrollView>
@@ -281,24 +282,24 @@ export function Sheet({ sheet, onClose, look }: { sheet: SheetContent | null; on
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, shrink: { flexShrink: 1 }, clip: { overflow: 'hidden' }, wide: { position: 'absolute', left: '-20%', right: '-20%', top: 0, bottom: 0 },
+  fill: { flex: 1 }, shrink: { flexShrink: 1 }, clip: { overflow: 'hidden' }, wide: { position: 'absolute', left: dim.ui.wide.left, right: dim.ui.wide.right, top: 0, bottom: 0 },
   button: { minHeight: size.button, borderRadius: size.button / 2, paddingHorizontal: gap.s24, paddingVertical: gap.s12, flexDirection: 'row', gap: gap.s8, alignItems: 'center', justifyContent: 'center' },
   plain: { minHeight: size.target, paddingHorizontal: gap.s12, paddingVertical: gap.s8 },
   iconButton: { width: size.target, height: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center' },
-  helpRoom: { width: size.target, height: size.target, margin: -10, alignItems: 'center', justifyContent: 'center' }, help: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  undo: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: gap.s8, borderRadius: size.round },
-  stops: { position: 'relative' }, stem: { position: 'absolute', borderRadius: 2 },
-  stop: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: gap.s16, borderRadius: size.round, paddingVertical: gap.s8 },
-  dot: { width: 28, height: 28, borderRadius: 14 }, below: { paddingLeft: 44, paddingBottom: gap.s16 },
-  mark: { position: 'absolute', left: 0, top: 0, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }, pip: { width: 8, height: 8, borderRadius: 4 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: gap.s8 }, chip: { minHeight: size.target, borderRadius: size.target / 2, paddingHorizontal: gap.s16, paddingVertical: gap.s8, justifyContent: 'center', overflow: 'hidden', borderWidth: 1.5 }, chipRow: { flexWrap: 'nowrap', gap: 6 }, chipGrow: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', paddingHorizontal: 4 }, chipFill: { borderRadius: size.target / 2, margin: -2 },
-  ruler: { gap: gap.s12 }, rulerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gap.s12 }, rulerValue: { minWidth: 150, flexShrink: 1 }, stepper: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
-  rulerScale: { height: 64, overflow: 'hidden' }, ticks: { position: 'absolute', top: 10 }, tick: { position: 'absolute', width: 48, alignItems: 'center', gap: 4 }, needle: { position: 'absolute', top: 0, width: 4, height: 42, borderRadius: 2 },
-  paper: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: gap.s12, borderRadius: 18, paddingHorizontal: gap.s16, paddingVertical: gap.s12 },
+  helpRoom: { width: size.target, height: size.target, margin: dim.ui.helpRoom.margin, alignItems: 'center', justifyContent: 'center' }, help: { width: dim.ui.help.width, height: dim.ui.help.height, borderRadius: dim.ui.help.borderRadius, alignItems: 'center', justifyContent: 'center' },
+  undo: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: dim.ui.undo.gap, paddingHorizontal: gap.s8, borderRadius: size.round },
+  stops: { position: 'relative' }, stem: { position: 'absolute', borderRadius: dim.ui.stem.borderRadius },
+  stop: { minHeight: dim.ui.stop.minHeight, flexDirection: 'row', alignItems: 'center', gap: gap.s16, borderRadius: size.round, paddingVertical: gap.s8 },
+  dot: { width: dim.ui.dot.width, height: dim.ui.dot.height, borderRadius: dim.ui.dot.borderRadius }, below: { paddingLeft: dim.ui.below.paddingLeft, paddingBottom: gap.s16 },
+  mark: { position: 'absolute', left: 0, top: 0, width: dim.ui.mark.width, height: dim.ui.mark.height, borderRadius: dim.ui.mark.borderRadius, alignItems: 'center', justifyContent: 'center' }, pip: { width: dim.ui.pip.width, height: dim.ui.pip.height, borderRadius: dim.ui.pip.borderRadius },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: gap.s8 }, chip: { minHeight: size.target, borderRadius: size.target / 2, paddingHorizontal: gap.s16, paddingVertical: gap.s8, justifyContent: 'center', overflow: 'hidden', borderWidth: dim.ui.chip.borderWidth }, chipRow: { flexWrap: 'nowrap', gap: dim.ui.chipRow.gap }, chipGrow: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', paddingHorizontal: gap.s4 }, chipFill: { borderRadius: size.target / 2, margin: dim.ui.chipFill.margin },
+  ruler: { gap: gap.s12 }, rulerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gap.s12 }, rulerValue: { minWidth: dim.ui.rulerValue.minWidth, flexShrink: 1 }, stepper: { width: dim.ui.stepper.width, height: dim.ui.stepper.height, borderRadius: dim.ui.stepper.borderRadius, alignItems: 'center', justifyContent: 'center' },
+  rulerScale: { height: dim.ui.rulerScale.height, overflow: 'hidden' }, ticks: { position: 'absolute', top: dim.ui.ticks.top }, tick: { position: 'absolute', width: dim.ui.tick.width, alignItems: 'center', gap: gap.s4 }, needle: { position: 'absolute', top: 0, width: dim.ui.needle.width, height: dim.ui.needle.height, borderRadius: dim.ui.needle.borderRadius },
+  paper: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: gap.s12, borderRadius: dim.ui.paper.borderRadius, paddingHorizontal: gap.s16, paddingVertical: gap.s12 },
   source: { minHeight: size.target, justifyContent: 'center', alignSelf: 'flex-start', marginVertical: -gap.s8 },
-  span: { gap: 2 }, typical: { marginBottom: 2, position: 'relative', alignSelf: 'flex-start' }, spanLine: { height: 20, justifyContent: 'center' }, spanRun: { position: 'absolute', height: 2 }, spanEnd: { position: 'absolute', width: 4, height: 20, borderRadius: 2 }, spanEnds: { flexDirection: 'row', justifyContent: 'space-between' },
-  tabs: { flexDirection: 'row', justifyContent: 'space-between' }, tab: { minHeight: size.target, justifyContent: 'center' }, tabMark: { position: 'absolute', left: 0, top: 0, height: 4, borderRadius: 2 },
-  reachBase: { position: 'absolute', left: 0, right: 0, borderRadius: 2 }, reachMark: { position: 'absolute', left: 0, width: 14, height: 14, borderRadius: 7 },
+  span: { gap: dim.ui.span.gap }, typical: { marginBottom: dim.ui.typical.marginBottom, position: 'relative', alignSelf: 'flex-start' }, spanLine: { height: dim.ui.spanLine.height, justifyContent: 'center' }, spanRun: { position: 'absolute', height: dim.ui.spanRun.height }, spanEnd: { position: 'absolute', width: dim.ui.spanEnd.width, height: dim.ui.spanEnd.height, borderRadius: dim.ui.spanEnd.borderRadius }, spanEnds: { flexDirection: 'row', justifyContent: 'space-between' },
+  tabs: { flexDirection: 'row', justifyContent: 'space-between' }, tab: { minHeight: size.target, justifyContent: 'center' }, tabMark: { position: 'absolute', left: 0, top: 0, height: dim.ui.tabMark.height, borderRadius: dim.ui.tabMark.borderRadius },
+  reachBase: { position: 'absolute', left: 0, right: 0, borderRadius: dim.ui.reachBase.borderRadius }, reachMark: { position: 'absolute', left: 0, width: dim.ui.reachMark.width, height: dim.ui.reachMark.height, borderRadius: dim.ui.reachMark.borderRadius },
   sheetRoom: { justifyContent: 'flex-end', zIndex: 20 }, sheet: { borderTopLeftRadius: size.sheet, borderTopRightRadius: size.sheet, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },
   sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: size.gutter, paddingRight: gap.s12, paddingTop: gap.s16, gap: gap.s8 }, sheetScroll: { flexGrow: 0 }, sheetBody: { paddingHorizontal: size.gutter, paddingTop: gap.s8, paddingBottom: gap.s16 },
 });

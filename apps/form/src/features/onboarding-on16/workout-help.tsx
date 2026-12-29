@@ -9,6 +9,7 @@ import { UrgentBody } from './questions';
 import { face, gap, size } from './settings';
 import { Button, Chips, Opens, Txt, useEnv } from './ui';
 import { amountText, clockText, easierSet, otherWay, rowAt, rowText, setsDone, setsPlanned, type Session } from './workout-model';
+import { dim } from './tokens';
 
 type Acts = Readonly<{ close: () => void; onSwap: (a: Answers) => void; onEasier: () => void; onSkip: () => void; onEnd: () => void }>;
 type Room = 'menu' | 'unwell' | 'fit' | 'coach';
@@ -20,7 +21,7 @@ export function PauseBody({ session, seconds, onOpen, onClosed, ...acts }: Acts 
   if (room !== 'menu') {
     return (
       <Opens key={room} style={s.room}>
-        <Pressable testID="on16-pause-back" accessibilityRole="button" accessibilityLabel="Back to the pause" onPress={() => setRoom('menu')} style={({ pressed }) => [s.backRow, pressed && { opacity: 0.6 }]}><Icon name="arrow-left" size={20} color={tone.action} /><Txt role="smallStrong" color={tone.action}>Back</Txt></Pressable>
+        <Pressable testID="on16-pause-back" accessibilityRole="button" accessibilityLabel="Back to the pause" onPress={() => setRoom('menu')} style={({ pressed }) => [s.backRow, pressed && { opacity: dim.workoutHelp.inline.opacity }]}><Icon name="arrow-left" size={20} color={tone.action} /><Txt role="smallStrong" color={tone.action}>Back</Txt></Pressable>
         {room === 'unwell' ? <Unwell onEnd={acts.onEnd} /> : room === 'fit' ? <Fit session={session} {...acts} /> : <Coach session={session} move={move} />}
       </Opens>
     );
@@ -103,7 +104,7 @@ export function LeaveBody({ session, onOpen, onClosed, onStay, onLeave, onEnd }:
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, room: { gap: gap.s16 }, rows: { gap: gap.s8 }, ends: { gap: gap.s4 }, endNow: { position: 'absolute', right: 0, top: -gap.s12, minHeight: size.target, paddingHorizontal: gap.s16 }, backRow: { flexDirection: 'row', alignItems: 'center', gap: gap.s8, minHeight: size.target, alignSelf: 'flex-start', marginTop: -gap.s12, marginBottom: -gap.s8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, borderRadius: size.round, paddingHorizontal: gap.s20, paddingVertical: gap.s12, minHeight: 72 },
-  write: { flexDirection: 'row', alignItems: 'flex-end', gap: gap.s8, borderRadius: size.round, padding: gap.s8, paddingLeft: gap.s16 }, input: { flex: 1, minHeight: size.target, maxHeight: 130, paddingVertical: 11, outlineStyle: 'none' } as object, send: { width: size.target, height: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center' },
-  openers: { gap: gap.s8 }, opener: { minHeight: 52, justifyContent: 'flex-start' }, answer: { gap: gap.s8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, borderRadius: size.round, paddingHorizontal: gap.s20, paddingVertical: gap.s12, minHeight: dim.workoutHelp.row.minHeight },
+  write: { flexDirection: 'row', alignItems: 'flex-end', gap: gap.s8, borderRadius: size.round, padding: gap.s8, paddingLeft: gap.s16 }, input: { flex: 1, minHeight: size.target, maxHeight: dim.workoutHelp.input.maxHeight, paddingVertical: dim.workoutHelp.input.paddingVertical, outlineStyle: 'none' } as object, send: { width: size.target, height: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center' },
+  openers: { gap: gap.s8 }, opener: { minHeight: dim.workoutHelp.opener.minHeight, justifyContent: 'flex-start' }, answer: { gap: gap.s8 },
 });

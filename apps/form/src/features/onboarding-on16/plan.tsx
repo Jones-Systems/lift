@@ -11,6 +11,7 @@ import { buildPlan, checkFirst, CHECKS, dateText, DAYS, isReading, list, moveTex
 import { Title } from './questions';
 import { gap, needle, size } from './settings';
 import { Button, Chips, Help, IconButton, Opens, SourceButton, Stops, Txt, Undo, useEnv } from './ui';
+import { dim } from './tokens';
 
 /* ---------------- starting point ---------------- */
 
@@ -33,7 +34,7 @@ export function StartingPoint() {
         {CHECKS.map((c) => {
           const r = answers.checks[c.id], text = isReading(r) ? readingText(c.id, r) : null;
           return (
-            <Pressable key={c.id} testID={`on16-mark-${c.id}`} accessibilityRole="button" accessibilityLabel={`${c.name}. ${text ? `${text.value} ${text.unit}, ${text.detail}. Change` : 'Not done. Add it'}`} onPress={() => go({ screen: 'checks', check: c.id, phase: 'ready' })} style={({ pressed }) => [s.markRow, pressed && { opacity: 0.6 }]}>
+            <Pressable key={c.id} testID={`on16-mark-${c.id}`} accessibilityRole="button" accessibilityLabel={`${c.name}. ${text ? `${text.value} ${text.unit}, ${text.detail}. Change` : 'Not done. Add it'}`} onPress={() => go({ screen: 'checks', check: c.id, phase: 'ready' })} style={({ pressed }) => [s.markRow, pressed && { opacity: dim.plan.inline.opacity }]}>
               <View style={s.markHead}><Txt role="smallStrong" soft style={s.fill}>{c.name}</Txt><Txt role="smallStrong" color={tone.action}>{text ? 'Change' : 'Add'}</Txt></View>
               {text ? <View style={s.value}><Txt role={text.unit ? 'reading' : 'heading'} style={text.unit ? null : s.shrink}>{text.value}</Txt><Txt role="small" soft style={s.fill}>{text.unit ? `${text.unit}\n${text.detail}` : text.detail}</Txt></View> : <Txt role="small" soft>Left out for now</Txt>}
             </Pressable>
@@ -141,17 +142,17 @@ export function ConfirmBody({ onStart, onLater }: { onStart: () => void; onLater
   return (
     <View style={{ gap: gap.s16 }}>
       <Txt soft>{`${moves.length} movements, about ${answers.minutes} minutes. Have ${answers.kit.includes('dumbbells') ? 'your chair and dumbbells' : 'a firm chair'} ready.`}</Txt>
-      <View style={{ gap: gap.s12 }}>{moves.map((m) => <View key={m.id} style={s.cue}><View style={[s.dayDot, { backgroundColor: tone.mark, marginTop: 8 }]} /><View style={s.fill}><Txt role="smallStrong">{m.name}</Txt><Txt role="small" soft>{moveText(m, answers.unit)}</Txt></View></View>)}</View>
+      <View style={{ gap: gap.s12 }}>{moves.map((m) => <View key={m.id} style={s.cue}><View style={[s.dayDot, { backgroundColor: tone.mark, marginTop: gap.s8 }]} /><View style={s.fill}><Txt role="smallStrong">{m.name}</Txt><Txt role="small" soft>{moveText(m, answers.unit)}</Txt></View></View>)}</View>
       <View style={{ gap: gap.s4 }}><Button label="Start this workout" onPress={onStart} testID="on16-start-workout" /><Button kind="plain" label="Not now" onPress={onLater} testID="on16-later" /></View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, group: { gap: gap.s12 }, marks: { gap: gap.s16 }, markRow: { gap: gap.s4, minHeight: 64 }, markHead: { flexDirection: 'row', gap: gap.s12 }, value: { flexDirection: 'row', alignItems: 'center', gap: gap.s12 },
-  coming: { flexDirection: 'row', gap: gap.s8 }, day: { flex: 1, alignItems: 'center', gap: 2 }, dayDot: { width: 10, height: 10, borderRadius: 5, marginBottom: gap.s4 },
-  moves: { gap: gap.s4, marginHorizontal: -gap.s16 }, move: { borderRadius: size.round, paddingHorizontal: gap.s16 }, moveOpen: { paddingBottom: gap.s16 }, moveHead: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, paddingVertical: gap.s12, minHeight: 72 },
-  swapped: { flexDirection: 'row', alignItems: 'center' }, detail: { gap: gap.s16 }, person: { height: 250 }, sets: { flexDirection: 'row', flexWrap: 'wrap', gap: gap.s8 }, set: { borderRadius: 16, paddingHorizontal: gap.s16, paddingVertical: gap.s8, flexGrow: 1, flexBasis: '45%' }, cue: { flexDirection: 'row', gap: gap.s12 }, pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: gap.s16 }, swap: { minHeight: size.target },
-  panel: { borderRadius: size.round, paddingHorizontal: gap.s20, paddingVertical: gap.s8 }, check: { flexDirection: 'row', alignItems: 'center', gap: gap.s16, minHeight: 56, paddingVertical: gap.s4 }, checkBox: { width: 30, height: 30, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  ready: { gap: gap.s16 }, names: { flexDirection: 'row', flexWrap: 'wrap', columnGap: gap.s16, rowGap: gap.s4 }, name: { width: '46%' }, shrink: { flexShrink: 1 }, amount: { flexDirection: 'row', alignItems: 'center' }, amountNumber: { minWidth: 44 },
+  fill: { flex: 1 }, group: { gap: gap.s12 }, marks: { gap: gap.s16 }, markRow: { gap: gap.s4, minHeight: dim.plan.markRow.minHeight }, markHead: { flexDirection: 'row', gap: gap.s12 }, value: { flexDirection: 'row', alignItems: 'center', gap: gap.s12 },
+  coming: { flexDirection: 'row', gap: gap.s8 }, day: { flex: 1, alignItems: 'center', gap: dim.plan.day.gap }, dayDot: { width: dim.plan.dayDot.width, height: dim.plan.dayDot.height, borderRadius: dim.plan.dayDot.borderRadius, marginBottom: gap.s4 },
+  moves: { gap: gap.s4, marginHorizontal: -gap.s16 }, move: { borderRadius: size.round, paddingHorizontal: gap.s16 }, moveOpen: { paddingBottom: gap.s16 }, moveHead: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, paddingVertical: gap.s12, minHeight: dim.plan.moveHead.minHeight },
+  swapped: { flexDirection: 'row', alignItems: 'center' }, detail: { gap: gap.s16 }, person: { height: dim.plan.person.height }, sets: { flexDirection: 'row', flexWrap: 'wrap', gap: gap.s8 }, set: { borderRadius: dim.plan.set.borderRadius, paddingHorizontal: gap.s16, paddingVertical: gap.s8, flexGrow: 1, flexBasis: '45%' }, cue: { flexDirection: 'row', gap: gap.s12 }, pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: gap.s16 }, swap: { minHeight: size.target },
+  panel: { borderRadius: size.round, paddingHorizontal: gap.s20, paddingVertical: gap.s8 }, check: { flexDirection: 'row', alignItems: 'center', gap: gap.s16, minHeight: dim.plan.check.minHeight, paddingVertical: gap.s4 }, checkBox: { width: dim.plan.checkBox.width, height: dim.plan.checkBox.height, borderRadius: dim.plan.checkBox.borderRadius, borderWidth: dim.plan.checkBox.borderWidth, alignItems: 'center', justifyContent: 'center' },
+  ready: { gap: gap.s16 }, names: { flexDirection: 'row', flexWrap: 'wrap', columnGap: gap.s16, rowGap: gap.s4 }, name: { width: dim.plan.name.width }, shrink: { flexShrink: 1 }, amount: { flexDirection: 'row', alignItems: 'center' }, amountNumber: { minWidth: dim.plan.amountNumber.minWidth },
 });

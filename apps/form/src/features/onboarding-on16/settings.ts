@@ -1,5 +1,6 @@
 // One place for the look of "Know your starting point": lettering, tones, sizes and the two reading looks.
 // Swap TYPEFACE to change every title and number at once.
+import { MAX_WIDTH } from './tokens';
 export const TYPEFACES = {
   /** A composed newspaper grotesk for titles and readings (Schibsted Grotesk, OFL). */
   measured: { display: 'SchibstedGrotesk_500Medium', strong: 'SchibstedGrotesk_600SemiBold', figure: 'SchibstedGrotesk_500Medium', track: -0.022 },
@@ -64,7 +65,7 @@ export const cappedRoles: readonly TypeRole[] = ['hero', 'title', 'reading', 'cl
 export const CAP = 1.35, EASY_SCALE = 1.16;
 
 export const gap = { s4: 4, s8: 8, s12: 12, s16: 16, s20: 20, s24: 24, s32: 32, s40: 40 } as const;
-export const size = { gutter: 24, target: 48, header: 56, button: 58, maxWidth: 560, round: 22, sheet: 28 } as const;
+export const size = { gutter: 24, target: 48, header: 56, button: 58, maxWidth: MAX_WIDTH, round: 22, sheet: 28 } as const;
 
 /** Everything settles the way a well-damped needle does: quickly there, one small overshoot, then still. */
 export const needle = { damping: 17, stiffness: 170, mass: 0.9 } as const;

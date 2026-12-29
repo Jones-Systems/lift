@@ -8,6 +8,8 @@ import { STRIDE } from '../../shared/figure3d/track';
 import type { PersonMove } from './contract';
 import { ARMREST, CHAIR, COUNTER, COUNTER_FRONT, COUNTER_SIDE, SEAT, WALL, type FurnitureId } from './furniture';
 import type { Bell, Bounds } from './renderer';
+/** Degrees a relaxed arm hangs away from the body. */
+const HANG = 6;
 
 /** Small shifts of a living body, in metres: sideways and forward. */
 export type Sway = { x: number; z: number };
@@ -47,7 +49,7 @@ export class Rig {
   trunk(hip: Vec, t: Trunk, feet: Bones): Bones { return Object.assign(solveTrunk(this.body, hip, t), feet); }
   legs(b: Bones, out = 8): void { for (const S of SIDES) solveLeg(this.body, b, S, b['foot' + S].p, rotate(turn([0, 1, 0], sideOf(S) * out), [0, 0, 1])); }
   /** An arm by its joint angles. */
-  free(b: Bones, S: Side, a: Partial<ArmAngles>, lift = 0, back = 4): void { solveArmAngles(this.body, b, S, { elevation: 6, plane: 14, rotation: -6, elbow: 13, pronation: 84, wrist: 2, ...a }, { retract: back, elevate: lift }); }
+  free(b: Bones, S: Side, a: Partial<ArmAngles>, lift = 0, back = 4): void { solveArmAngles(this.body, b, S, { elevation: HANG, plane: 14, rotation: -6, elbow: 13, pronation: 84, wrist: 2, ...a }, { retract: back, elevate: lift }); }
   /** A flat hand on something: `p` is the middle of the palm, `flat` points from the knuckles to the wrist. */
   press(b: Bones, S: Side, p: Vec, flat: Vec, pole: Vec, across: Vec = [1, 0, 0], lift = 0): void { solveArm(this.body, b, S, { at: p, bar: unit(across), wristExtension: 0, hold: 'palm', flat: unit(flat) }, { retract: 3, elevate: lift, pole: rotate(b.thorax.r, [sideOf(S) * pole[0], pole[1], pole[2]]) }); }
   /** Only the fingertips on something. */

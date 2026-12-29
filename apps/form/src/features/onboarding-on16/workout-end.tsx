@@ -11,6 +11,7 @@ import { gap, size, toneOf } from './settings';
 import { Button, Help, IconButton, Txt, useEnv } from './ui';
 import { aimLine, amountText, doneIn, setsDone, setsPlanned, totalsOf, type Part, type Session, type Totals } from './workout-model';
 import { Arrive, RAIL_Y, railEach, useCount, useFrame } from './workout-parts';
+import { dim } from './tokens';
 
 export function Finished({ session, seconds, onBack, onDone }: { session: Session; seconds: number; onBack: () => void; onDone: () => void }) {
   const { answers } = useFlow(), { openSheet, big, scale } = useEnv(), { height } = useFrame(), insets = useSafeAreaInsets(), totals = totalsOf(session, seconds, answers), n = setsDone(session), all = n >= setsPlanned(session), today = new Date(), small = height < 640, tight = small || session.parts.filter((p) => doneIn(p) > 0).length > 6, k = Math.min(scale, 1.35) * (small ? 0.84 : 1);
@@ -71,7 +72,7 @@ function Lines({ parts, tight, top }: { parts: readonly Part[]; tight: boolean; 
   const { width: screen } = useFrame(), { big } = useEnv(), [own, setOwn] = useState<number | null>(null), [rows, setRows] = useState<Record<number, { y: number; width: number }>>({}), each = railEach(screen, parts.length), shown = parts.map((part, i) => ({ part, i })).filter((x) => doneIn(x.part) > 0), all = own !== null && shown.every((x) => rows[x.i]), later = parts.length - shown.length;
   return (
     <View style={{ gap: tight ? gap.s4 : gap.s20 }} testID="on16-lines" onLayout={(e) => { const { y } = e.nativeEvent.layout; setOwn((old) => old ?? y); }}>
-      {shown.map(({ part: p, i }, n) => <SetLine key={p.key} part={p} order={shown.length - 1 - n} tight={tight} origin={all && big ? { x: 0, y: 0, width: 24 } : all ? { x: gap.s16 + i * each - size.gutter + 22, y: RAIL_Y - top - (own ?? 0) - rows[i].y, width: each - 30 } : null} onPlace={(y, width) => setRows((old) => (old[i] ? old : { ...old, [i]: { y, width } }))} />)}
+      {shown.map(({ part: p, i }, n) => <SetLine key={p.key} part={p} order={shown.length - 1 - n} tight={tight} origin={all && big ? { x: 0, y: 0, width: dim.workoutEnd.inline.width } : all ? { x: gap.s16 + i * each - size.gutter + 22, y: RAIL_Y - top - (own ?? 0) - rows[i].y, width: each - 30 } : null} onPlace={(y, width) => setRows((old) => (old[i] ? old : { ...old, [i]: { y, width } }))} />)}
       {later ? <Txt role="small" soft>{later === 1 ? 'One movement is there for next time.' : `${later} movements are there for next time.`}</Txt> : null}
     </View>
   );
@@ -99,10 +100,10 @@ function History({ session, totals, today }: { session: Session; totals: Totals;
   const sum = [`${totals.minutes} min`, `${totals.sets} ${totals.sets === 1 ? 'set' : 'sets'}`, totals.reps ? `${totals.reps} reps` : null, totals.lifted ? `${totals.lifted.toLocaleString('en-US')} ${answers.unit}` : null].filter(Boolean).join(' · ');
   return (
     <View style={{ gap: gap.s20 }}>
-      <View style={{ gap: 2 }}><Txt role="small" soft>{`${DAYS[(today.getDay() + 6) % 7].name}, ${dateText(today)}`}</Txt><Txt role="heading">{workoutName}</Txt><Txt role="small">{sum}</Txt></View>
+      <View style={{ gap: dim.workoutEnd.inline.gap }}><Txt role="small" soft>{`${DAYS[(today.getDay() + 6) % 7].name}, ${dateText(today)}`}</Txt><Txt role="heading">{workoutName}</Txt><Txt role="small">{sum}</Txt></View>
       <View style={{ gap: gap.s16 }}>
         {parts.map((p) => (
-          <View key={p.key} style={{ gap: 2 }}>
+          <View key={p.key} style={{ gap: dim.workoutEnd.inline.gap }}>
             <Txt role="smallStrong">{p.move.name}</Txt>
             {p.sets.map((x, i) => (x.done ? <View key={i} style={[s.entry, { borderBottomColor: tone.faint }]}><Txt role="small" soft style={s.entryName}>{`Set ${i + 1}`}</Txt><Txt role="small" style={s.fill}>{amountText(x, p.move)}</Txt><Txt role="small" align="right">{loadText(x.load, answers.unit)}</Txt></View> : null))}
           </View>
@@ -116,9 +117,9 @@ function History({ session, totals, today }: { session: Session; totals: Totals;
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, column: { paddingHorizontal: size.gutter, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center', gap: gap.s20, paddingTop: gap.s4 }, spread: { flexGrow: 1, justifyContent: 'space-between' },
-  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: gap.s12, minHeight: 52, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, helpRoom: { width: size.target, height: size.target, alignItems: 'center', justifyContent: 'center' }, head: { gap: gap.s8 }, actions: { gap: gap.s4 }, pair: { flexDirection: 'row', gap: gap.s12 }, lineHeadBig: { flexDirection: 'column', gap: 0 },
-  lineHead: { flexDirection: 'row', alignItems: 'baseline', gap: gap.s12 }, alone: { flexGrow: 1, justifyContent: 'center' }, line: { height: 16, justifyContent: 'center', marginRight: 6 }, lineBase: { height: 2, borderRadius: 1 }, lineRun: { position: 'absolute', left: 0, height: 4, borderRadius: 2 },
-  markRoom: { position: 'absolute', width: 12, height: 12, marginLeft: -6, alignItems: 'center', justifyContent: 'center' }, markBase: { width: 6, height: 6, borderRadius: 3 }, mark: { position: 'absolute', width: 12, height: 12, borderRadius: 6 },
+  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: gap.s12, minHeight: dim.workoutEnd.top.minHeight, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, helpRoom: { width: size.target, height: size.target, alignItems: 'center', justifyContent: 'center' }, head: { gap: gap.s8 }, actions: { gap: gap.s4 }, pair: { flexDirection: 'row', gap: gap.s12 }, lineHeadBig: { flexDirection: 'column', gap: 0 },
+  lineHead: { flexDirection: 'row', alignItems: 'baseline', gap: gap.s12 }, alone: { flexGrow: 1, justifyContent: 'center' }, line: { height: dim.workoutEnd.line.height, justifyContent: 'center', marginRight: dim.workoutEnd.line.marginRight }, lineBase: { height: dim.workoutEnd.lineBase.height, borderRadius: dim.workoutEnd.lineBase.borderRadius }, lineRun: { position: 'absolute', left: 0, height: dim.workoutEnd.lineRun.height, borderRadius: dim.workoutEnd.lineRun.borderRadius },
+  markRoom: { position: 'absolute', width: dim.workoutEnd.markRoom.width, height: dim.workoutEnd.markRoom.height, marginLeft: dim.workoutEnd.markRoom.marginLeft, alignItems: 'center', justifyContent: 'center' }, markBase: { width: dim.workoutEnd.markBase.width, height: dim.workoutEnd.markBase.height, borderRadius: dim.workoutEnd.markBase.borderRadius }, mark: { position: 'absolute', width: dim.workoutEnd.mark.width, height: dim.workoutEnd.mark.height, borderRadius: dim.workoutEnd.mark.borderRadius },
   numbers: { flexDirection: 'row', flexWrap: 'wrap', rowGap: gap.s4, columnGap: gap.s20 },
-  entry: { flexDirection: 'row', gap: gap.s12, paddingVertical: 6, borderBottomWidth: 1 }, entryName: { minWidth: 48 },
+  entry: { flexDirection: 'row', gap: gap.s12, paddingVertical: dim.workoutEnd.entry.paddingVertical, borderBottomWidth: dim.workoutEnd.entry.borderBottomWidth }, entryName: { minWidth: dim.workoutEnd.entryName.minWidth },
 });

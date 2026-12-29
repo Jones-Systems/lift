@@ -14,6 +14,7 @@ import { Workout } from './workout';
 import { face, gap, needle, settle, size, type LookId } from './settings';
 import { Button, Chips, EnvProvider, IconButton, Room, Sheet, Txt, useEnv, type SheetContent } from './ui';
 import { useReduceMotion } from '../shared/motionProvider';
+import { dim } from './tokens';
 
 export function OnboardingOn16({ initialScreen }: { initialScreen?: string }) {
   const [first] = useState(() => parseRoute(initialScreen));
@@ -172,7 +173,7 @@ function LookButton() {
   const { answers, update } = useFlow(), { tone } = useEnv(), easy = answers.look === 'easy';
   return (
     <Pressable testID="on16-look" accessibilityRole="switch" accessibilityState={{ checked: easy }} accessibilityLabel="Easier to see: larger letters and stronger contrast" onPress={() => update({ look: easy ? 'standard' : 'easy' })}
-      style={({ pressed }) => [s.look, { backgroundColor: easy || pressed ? tone.liftOn : tone.lift }]}><Text allowFontScaling={false} style={{ fontFamily: face.strong, fontSize: 19, lineHeight: 24, color: tone.ink }}>Aa</Text></Pressable>
+      style={({ pressed }) => [s.look, { backgroundColor: easy || pressed ? tone.liftOn : tone.lift }]}><Text allowFontScaling={false} style={{ fontFamily: face.strong, fontSize: dim.shell.inline.fontSize, lineHeight: dim.shell.inline.lineHeight, color: tone.ink }}>Aa</Text></Pressable>
   );
 }
 
@@ -180,7 +181,7 @@ function Welcome() {
   const { answers, update, next } = useFlow(), { tone, calm, big, openSheet } = useEnv(), insets = useSafeAreaInsets(), { height } = useWindowDimensions(), room = big ? 0 : Math.max(0, height - 500);
   return (
     <ScrollView style={s.fill} contentContainerStyle={[s.welcome, { paddingTop: insets.top + gap.s16, paddingBottom: insets.bottom + gap.s12 }]} showsVerticalScrollIndicator={false} testID="on16-welcome">
-      <Txt role="heading" accessibilityLabel="form" style={{ fontFamily: 'Bricolage700', fontSize: 26, lineHeight: 30 }}>form</Txt>
+      <Txt role="heading" accessibilityLabel="form" style={{ fontFamily: dim.shell.inline.fontFamily, fontSize: dim.shell.inline.fontSize2, lineHeight: dim.shell.inline.lineHeight2 }}>form</Txt>
       {room > 90 ? <Person move="stand" mode={calm ? 'still' : 'play'} at={0} tone="deep" person="one" turnable zoom={1} reduceMotion={calm} label="A person standing at ease" style={{ height: Math.min(420, room), marginHorizontal: -size.gutter }} /> : null}
       <View style={s.welcomeText}>
         <Txt role="hero" accessibilityRole="header">Know your starting point</Txt>
@@ -211,6 +212,6 @@ const s = StyleSheet.create({
   footer: { paddingHorizontal: size.gutter, paddingTop: gap.s12, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },
   header: { paddingTop: gap.s8 }, headerRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: gap.s12, minHeight: size.header - 4 },
   look: { width: size.target, height: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center' },
-  progress: { marginTop: gap.s4 }, progressRun: { position: 'absolute', left: 0, top: 0, bottom: 0 }, progressMark: { position: 'absolute', right: -5, top: -4, width: 11, height: 11, borderRadius: 6 },
+  progress: { marginTop: gap.s4 }, progressRun: { position: 'absolute', left: 0, top: 0, bottom: 0 }, progressMark: { position: 'absolute', right: dim.shell.progressMark.right, top: dim.shell.progressMark.top, width: dim.shell.progressMark.width, height: dim.shell.progressMark.height, borderRadius: dim.shell.progressMark.borderRadius },
   welcome: { flexGrow: 1, justifyContent: 'space-between', paddingHorizontal: size.gutter, gap: gap.s12, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, welcomeText: { gap: gap.s8 },
 });

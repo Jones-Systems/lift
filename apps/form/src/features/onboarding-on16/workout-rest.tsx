@@ -11,6 +11,7 @@ import { Button, Txt, Undo, useEnv } from './ui';
 import { rowAt, rowText, type Change, type Session } from './workout-model';
 import { Arrive, Roll, useFrame, useLeft, type Place, type WorkoutClock } from './workout-parts';
 import { HowBody } from './workout-set';
+import { dim } from './tokens';
 
 export function RestView({ session, send, clock, inward, onSkip, onPlace, glides }: { glides: boolean; session: Session; send: (c: Change) => void; clock: WorkoutClock; inward: boolean; onSkip: () => void; onPlace: (p: Place) => void }) {
   const { answers } = useFlow(), { calm, big, scale, tone, openSheet } = useEnv(), { height } = useFrame(), insets = useSafeAreaInsets(), small = height < 640, next = session.parts[session.at.part], row = rowAt(session), done = session.from ? session.parts[session.from.part] : null, same = session.from?.part === session.at.part, body = { width: small ? 82 : 124, height: small ? 92 : 156 };
@@ -26,7 +27,7 @@ export function RestView({ session, send, clock, inward, onSkip, onPlace, glides
     </Arrive>
   );
   const coming = (
-    <Pressable testID="on16-rest-how" accessibilityRole="button" accessibilityLabel={`Next, ${next.move.name}, ${rowText(row, next.move, answers.unit)}. Open the how-to`} onPress={() => openSheet({ title: next.move.name, testID: 'how-sheet', body: <HowBody move={next.move} loaded={row.load !== null} /> })} style={({ pressed }) => [s.next, { minHeight: body.height + gap.s16 }, big && s.nextBig, pressed && { opacity: 0.7 }]}>
+    <Pressable testID="on16-rest-how" accessibilityRole="button" accessibilityLabel={`Next, ${next.move.name}, ${rowText(row, next.move, answers.unit)}. Open the how-to`} onPress={() => openSheet({ title: next.move.name, testID: 'how-sheet', body: <HowBody move={next.move} loaded={row.load !== null} /> })} style={({ pressed }) => [s.next, { minHeight: body.height + gap.s16 }, big && s.nextBig, pressed && { opacity: dim.workoutRest.inline.opacity }]}>
       {!glides ? <Person move={next.move.figure} mode={calm ? 'still' : 'play'} at={1} easier={next.move.easier} load={row.load !== null} tone="deep" person="one" reduceMotion={calm} label={`${next.move.name}, shown by a person`} style={body} /> : <View style={body} />}
       <View style={big ? null : s.fill} testID="on16-rest-next"><Txt role="small">{same ? `Next, set ${session.at.set + 1} of ${next.sets.length}` : 'Next movement'}</Txt><Txt role={small && scale > 1 ? 'strong' : 'heading'}>{next.move.name}</Txt><Txt role="small">{rowText(row, next.move, answers.unit)}</Txt></View>
       {big ? null : <Icon name="info" size={24} color={tone.soft} />}
@@ -63,6 +64,6 @@ function Breath({ inward }: { inward: boolean }) {
 const s = StyleSheet.create({
   fill: { flex: 1 }, column: { paddingHorizontal: size.gutter, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },
   logged: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, minHeight: size.target }, middle: { justifyContent: 'center', gap: gap.s4 },
-  quarter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gap.s16 }, quarterButton: { minWidth: 88, minHeight: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: gap.s12 },
+  quarter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gap.s16 }, quarterButton: { minWidth: dim.workoutRest.quarterButton.minWidth, minHeight: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: gap.s12 },
   nextBig: { flexDirection: 'column', alignItems: 'flex-start' }, next: { flexDirection: 'row', alignItems: 'center', gap: gap.s16, paddingVertical: gap.s8 }, actions: { flexDirection: 'row', gap: gap.s12, paddingTop: gap.s4 },
 });

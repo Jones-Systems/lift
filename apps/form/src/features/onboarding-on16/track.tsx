@@ -4,6 +4,7 @@ import { PanResponder, Platform, Pressable, StyleSheet, View, type ViewStyle } f
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { gap, needle } from './settings';
 import { Txt, useEnv } from './ui';
+import { dim } from './tokens';
 
 export function Track({ labels, value, onChange, testID, label }: { labels: readonly string[]; value: number; onChange: (n: number) => void; testID: string; label: string }) {
   const { tone, calm, big } = useEnv(), [width, setWidth] = useState(0), step = width / labels.length, x = useSharedValue(0), held = useRef(false), from = useRef(0), live = useRef({ step, value, onChange, count: labels.length });
@@ -30,7 +31,7 @@ export function Track({ labels, value, onChange, testID, label }: { labels: read
   );
 }
 const s = StyleSheet.create({
-  track: { minHeight: 92 }, base: { position: 'absolute', top: 21, height: 2, borderRadius: 1 }, run: { position: 'absolute', top: 20, height: 4, borderRadius: 2 },
-  mark: { position: 'absolute', top: 7, width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' }, pip: { width: 9, height: 9, borderRadius: 5 },
-  places: { flexDirection: 'row' }, place: { flex: 1, paddingTop: 44, paddingHorizontal: gap.s4 / 2, minHeight: 88 },
+  track: { minHeight: dim.track.track.minHeight }, base: { position: 'absolute', top: dim.track.base.top, height: dim.track.base.height, borderRadius: dim.track.base.borderRadius }, run: { position: 'absolute', top: dim.track.run.top, height: dim.track.run.height, borderRadius: dim.track.run.borderRadius },
+  mark: { position: 'absolute', top: dim.track.mark.top, width: dim.track.mark.width, height: dim.track.mark.height, borderRadius: dim.track.mark.borderRadius, alignItems: 'center', justifyContent: 'center' }, pip: { width: dim.track.pip.width, height: dim.track.pip.height, borderRadius: dim.track.pip.borderRadius },
+  places: { flexDirection: 'row' }, place: { flex: 1, paddingTop: dim.track.place.paddingTop, paddingHorizontal: gap.s4 / 2, minHeight: dim.track.place.minHeight },
 });

@@ -9,12 +9,13 @@ import { Person } from './body/Person';
 import { CAP, gap, needle, settle, size } from './settings';
 import { Txt, useEnv } from './ui';
 import { clockText, doneIn, type Part, type Session, type Spot } from './workout-model';
+import { dim } from './tokens';
 
 /* ---------------- the frame ---------------- */
 
 export type Frame = Readonly<{ width: number; height: number }>;
 /** The room the workout really has, which on a large screen is less than the window. */
-export const FrameContext = createContext<Frame>({ width: 390, height: 844 });
+export const FrameContext = createContext<Frame>({ width: dim.workoutParts.inline.width, height: dim.workoutParts.inline.height });
 export const useFrame = (): Frame => useContext(FrameContext);
 
 /* ---------------- the clock ---------------- */
@@ -183,11 +184,11 @@ export function useCount(to: number, delay = 0, length = 1300): number {
 }
 
 const s = StyleSheet.create({
-  clip: { overflow: 'hidden' }, breath: { position: 'absolute', left: '-15%', right: '-15%', top: '-30%', bottom: '-4%' },
-  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: gap.s12, minHeight: 52, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, round: { width: size.target, height: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center', marginRight: 52 }, time: { flex: 1 },
-  pause: { minHeight: size.target, minWidth: 100, borderRadius: size.target / 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gap.s8, paddingHorizontal: gap.s16 },
-  railScroll: { flexGrow: 0, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, rail: { paddingHorizontal: gap.s16 }, railPart: { height: size.target, flexDirection: 'row', alignItems: 'center', gap: 5, paddingRight: 5 }, railDense: { gap: 2, paddingRight: 1 }, knobDense: { marginRight: -3 },
-  knobRoom: { width: 20, height: 20 }, knob: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' }, knobPip: { width: 7, height: 7, borderRadius: 4 },
-  step: { flex: 1, height: 20, justifyContent: 'center' }, stepLine: { borderRadius: 3 }, stepRun: { position: 'absolute', left: 0, top: '50%', borderRadius: 3 }, stepEnd: { position: 'absolute', width: 9, height: 9, borderRadius: 5, marginLeft: -8, top: 5.5 }, stepWave: { position: 'absolute', width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, marginLeft: -12.5, top: 1 },
-  amount: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, minHeight: 56 }, amountText: { flex: 1, flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: gap.s8 }, amountUnit: { flexShrink: 1 }, amountButtons: { flexDirection: 'row', gap: gap.s12 }, stepButton: { alignItems: 'center', justifyContent: 'center' },
+  clip: { overflow: 'hidden' }, breath: { position: 'absolute', left: dim.workoutParts.breath.left, right: dim.workoutParts.breath.right, top: dim.workoutParts.breath.top, bottom: dim.workoutParts.breath.bottom },
+  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: gap.s12, minHeight: dim.workoutParts.top.minHeight, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, round: { width: size.target, height: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center', marginRight: dim.workoutParts.round.marginRight }, time: { flex: 1 },
+  pause: { minHeight: size.target, minWidth: dim.workoutParts.pause.minWidth, borderRadius: size.target / 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gap.s8, paddingHorizontal: gap.s16 },
+  railScroll: { flexGrow: 0, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, rail: { paddingHorizontal: gap.s16 }, railPart: { height: size.target, flexDirection: 'row', alignItems: 'center', gap: dim.workoutParts.railPart.gap, paddingRight: dim.workoutParts.railPart.paddingRight }, railDense: { gap: dim.workoutParts.railDense.gap, paddingRight: dim.workoutParts.railDense.paddingRight }, knobDense: { marginRight: dim.workoutParts.knobDense.marginRight },
+  knobRoom: { width: dim.workoutParts.knobRoom.width, height: dim.workoutParts.knobRoom.height }, knob: { width: dim.workoutParts.knob.width, height: dim.workoutParts.knob.height, borderRadius: dim.workoutParts.knob.borderRadius, alignItems: 'center', justifyContent: 'center' }, knobPip: { width: dim.workoutParts.knobPip.width, height: dim.workoutParts.knobPip.height, borderRadius: dim.workoutParts.knobPip.borderRadius },
+  step: { flex: 1, height: dim.workoutParts.step.height, justifyContent: 'center' }, stepLine: { borderRadius: dim.workoutParts.stepLine.borderRadius }, stepRun: { position: 'absolute', left: 0, top: dim.workoutParts.stepRun.top, borderRadius: dim.workoutParts.stepRun.borderRadius }, stepEnd: { position: 'absolute', width: dim.workoutParts.stepEnd.width, height: dim.workoutParts.stepEnd.height, borderRadius: dim.workoutParts.stepEnd.borderRadius, marginLeft: -gap.s8, top: dim.workoutParts.stepEnd.top }, stepWave: { position: 'absolute', width: dim.workoutParts.stepWave.width, height: dim.workoutParts.stepWave.height, borderRadius: dim.workoutParts.stepWave.borderRadius, borderWidth: dim.workoutParts.stepWave.borderWidth, marginLeft: dim.workoutParts.stepWave.marginLeft, top: dim.workoutParts.stepWave.top },
+  amount: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, minHeight: dim.workoutParts.amount.minHeight }, amountText: { flex: 1, flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: gap.s8 }, amountUnit: { flexShrink: 1 }, amountButtons: { flexDirection: 'row', gap: gap.s12 }, stepButton: { alignItems: 'center', justifyContent: 'center' },
 });

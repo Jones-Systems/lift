@@ -14,6 +14,7 @@ import {
 import { gap, needle, size } from './settings';
 import { Button, Chips, Help, Opens, Ruler, SourceButton, Span, Stops, Tabs, Txt, Undo, useEnv } from './ui';
 import { Track } from './track';
+import { dim } from './tokens';
 
 export function Title({ children, lead, help }: { children: string; lead?: string; help?: ReactNode }) {
   return (
@@ -173,7 +174,7 @@ export function Rules() {
       </View>
       <View style={s.pair}>
         <View style={{ paddingVertical: gap.s8 }}><SourceButton id={rule.fact} /></View>
-        <Button kind="plain" label="What Form doesn’t know" testID="on16-unknown" onPress={() => openSheet({ title: 'What Form doesn’t know or do', testID: 'unknown-sheet', body: <View style={{ gap: gap.s16 }}>{NOT_KNOWN.map((line) => <View key={line} style={s.nameRow}><View style={[s.nameDot, { backgroundColor: tone.line, marginTop: 10 }]} /><Txt style={s.fill}>{line}</Txt></View>)}</View> })} />
+        <Button kind="plain" label="What Form doesn’t know" testID="on16-unknown" onPress={() => openSheet({ title: 'What Form doesn’t know or do', testID: 'unknown-sheet', body: <View style={{ gap: gap.s16 }}>{NOT_KNOWN.map((line) => <View key={line} style={s.nameRow}><View style={[s.nameDot, { backgroundColor: tone.line, marginTop: dim.questions.inline.marginTop }]} /><Txt style={s.fill}>{line}</Txt></View>)}</View> })} />
       </View>
     </>
   );
@@ -183,7 +184,7 @@ function Step({ n, id, label, last, children }: { n: number; id: string; label: 
   const { tone } = useEnv();
   return (
     <View style={s.step}>
-      <View style={s.thread}><View style={[s.threadDot, last ? { backgroundColor: tone.mark, width: 16, height: 16, borderRadius: 8 } : { backgroundColor: tone.line }]} />{last ? null : <View style={[s.threadLine, { backgroundColor: tone.line }]} />}</View>
+      <View style={s.thread}><View style={[s.threadDot, last ? { backgroundColor: tone.mark, width: dim.questions.inline.width, height: dim.questions.inline.height, borderRadius: dim.questions.inline.borderRadius } : { backgroundColor: tone.line }]} />{last ? null : <View style={[s.threadLine, { backgroundColor: tone.line }]} />}</View>
       <Opens key={id} delay={n * 90} style={[s.stepBody, last && s.stepLast]}><Txt role="smallStrong" soft>{label}</Txt>{children}</Opens>
     </View>
   );
@@ -202,7 +203,7 @@ export function UrgentBody() {
   return (
     <View style={{ gap: gap.s12 }}>
       <Txt role="strong">Stop exercising and call 911 or go to an emergency department if you have any one of these:</Txt>
-      {RED_FLAGS.map((line) => <View key={line} style={s.nameRow}><View style={[s.nameDot, { backgroundColor: tone.mark, marginTop: 10 }]} /><Txt style={s.fill}>{line}</Txt></View>)}
+      {RED_FLAGS.map((line) => <View key={line} style={s.nameRow}><View style={[s.nameDot, { backgroundColor: tone.mark, marginTop: dim.questions.inline.marginTop }]} /><Txt style={s.fill}>{line}</Txt></View>)}
       <Txt role="small" soft>Form can’t assess symptoms. If you’re unsure, contact a clinician.</Txt>
     </View>
   );
@@ -263,9 +264,9 @@ export function Weight() {
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, title: { gap: gap.s8 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: gap.s12 }, reply: { gap: gap.s8 }, group: { gap: gap.s12 }, left: { alignSelf: 'flex-start', paddingHorizontal: 0 },
-  stage: { gap: gap.s12 }, life: { gap: gap.s4 }, session: { borderRadius: size.round, padding: gap.s20, gap: gap.s8 }, sessionHead: { flexDirection: 'row', alignItems: 'center', gap: gap.s8, minHeight: 32 },
-  names: { gap: gap.s8 }, nameRow: { flexDirection: 'row', alignItems: 'flex-start', gap: gap.s12 }, nameDot: { width: 7, height: 7, borderRadius: 4, marginTop: 8 },
-  groupHead: { flexDirection: 'row', alignItems: 'center', gap: gap.s8, minHeight: 32 }, after: { gap: gap.s4 }, changes: { gap: gap.s4 }, blank: { alignItems: 'center', minHeight: size.target, justifyContent: 'center' },
-  week: { flexDirection: 'row', marginHorizontal: -gap.s8 }, weekThread: { position: 'absolute', left: '7.14%', right: '7.14%', top: 23, height: 2, borderRadius: 1 }, dayStop: { flex: 1, minHeight: 76, alignItems: 'center', paddingTop: 6 }, dayMark: { width: 36, height: 36, borderRadius: 18, borderWidth: 3, alignItems: 'center', justifyContent: 'center', marginBottom: 6 }, pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginRight: -gap.s12 },
-  chain: { marginTop: gap.s4 }, step: { flexDirection: 'row', gap: gap.s16 }, thread: { width: 16, alignItems: 'center', paddingTop: 7 }, threadDot: { width: 9, height: 9, borderRadius: 5 }, threadLine: { width: 2, flex: 1, borderRadius: 1, marginTop: 6, marginBottom: -2 }, stepBody: { flex: 1, gap: gap.s4, paddingBottom: gap.s24 }, stepLast: { paddingBottom: 0 },
+  stage: { gap: gap.s12 }, life: { gap: gap.s4 }, session: { borderRadius: size.round, padding: gap.s20, gap: gap.s8 }, sessionHead: { flexDirection: 'row', alignItems: 'center', gap: gap.s8, minHeight: dim.questions.sessionHead.minHeight },
+  names: { gap: gap.s8 }, nameRow: { flexDirection: 'row', alignItems: 'flex-start', gap: gap.s12 }, nameDot: { width: dim.questions.nameDot.width, height: dim.questions.nameDot.height, borderRadius: dim.questions.nameDot.borderRadius, marginTop: gap.s8 },
+  groupHead: { flexDirection: 'row', alignItems: 'center', gap: gap.s8, minHeight: dim.questions.groupHead.minHeight }, after: { gap: gap.s4 }, changes: { gap: gap.s4 }, blank: { alignItems: 'center', minHeight: size.target, justifyContent: 'center' },
+  week: { flexDirection: 'row', marginHorizontal: -gap.s8 }, weekThread: { position: 'absolute', left: dim.questions.weekThread.left, right: dim.questions.weekThread.right, top: dim.questions.weekThread.top, height: dim.questions.weekThread.height, borderRadius: dim.questions.weekThread.borderRadius }, dayStop: { flex: 1, minHeight: dim.questions.dayStop.minHeight, alignItems: 'center', paddingTop: dim.questions.dayStop.paddingTop }, dayMark: { width: dim.questions.dayMark.width, height: dim.questions.dayMark.height, borderRadius: dim.questions.dayMark.borderRadius, borderWidth: dim.questions.dayMark.borderWidth, alignItems: 'center', justifyContent: 'center', marginBottom: dim.questions.dayMark.marginBottom }, pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginRight: -gap.s12 },
+  chain: { marginTop: gap.s4 }, step: { flexDirection: 'row', gap: gap.s16 }, thread: { width: dim.questions.thread.width, alignItems: 'center', paddingTop: dim.questions.thread.paddingTop }, threadDot: { width: dim.questions.threadDot.width, height: dim.questions.threadDot.height, borderRadius: dim.questions.threadDot.borderRadius }, threadLine: { width: dim.questions.threadLine.width, flex: 1, borderRadius: dim.questions.threadLine.borderRadius, marginTop: dim.questions.threadLine.marginTop, marginBottom: dim.questions.threadLine.marginBottom }, stepBody: { flex: 1, gap: gap.s4, paddingBottom: gap.s24 }, stepLast: { paddingBottom: 0 },
 });

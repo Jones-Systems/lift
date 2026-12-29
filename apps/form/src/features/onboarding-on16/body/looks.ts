@@ -1,5 +1,6 @@
 // How the three adults are dressed, and the quiet light they stand in. Colours only read the pose, so nothing here can
 // change a movement.
+import { cloth } from '../tokens';
 
 /** Everyday clothes and natural colouring for one adult. */
 export type Look = {
@@ -18,15 +19,15 @@ export type Adult = { look: Look; build: Build };
 
 export const ADULTS = {
   one: {
-    look: { skin: '#c08b68', warm: '#a85c48', hair: '#a7a39b', brow: '#574c44', iris: '#4a3a2c', top: '#e6dcc6', trousers: '#3e5a5a', shoe: '#8f8371', sole: '#ded6c6' },
+    look: { skin: '#c08b68', warm: '#a85c48', hair: '#a7a39b', brow: '#574c44', iris: '#4a3a2c', top: cloth.linen, trousers: '#3e5a5a', shoe: '#8f8371', sole: '#ded6c6' },
     build: { narrow: 0.02, waist: 0.012, sleeve: 0.07, hair: 0.014, low: 0, jaw: 0.96, nose: 0.88 },
   },
   two: {
-    look: { skin: '#7a4e36', warm: '#6e3530', hair: '#7e7a75', brow: '#2f2622', iris: '#2b1c14', top: '#7fa39d', trousers: '#4c4a45', shoe: '#c9bda6', sole: '#e6dfd0' },
+    look: { skin: '#7a4e36', warm: '#6e3530', hair: '#7e7a75', brow: '#2f2622', iris: '#2b1c14', top: cloth.sage, trousers: '#4c4a45', shoe: '#c9bda6', sole: '#e6dfd0' },
     build: { narrow: 0.014, waist: 0.02, sleeve: 0.05, hair: 0.009, low: -0.006, jaw: 1.03, nose: 1.02 },
   },
   three: {
-    look: { skin: '#d8a88a', warm: '#bd6f60', hair: '#dcd8cf', brow: '#a39a8e', iris: '#5b6f73', top: '#4d7580', trousers: '#c2b498', shoe: '#5b5348', sole: '#d8d0c0' },
+    look: { skin: '#d8a88a', warm: '#bd6f60', hair: '#dcd8cf', brow: '#a39a8e', iris: '#5b6f73', top: cloth.slate, trousers: '#c2b498', shoe: '#5b5348', sole: '#d8d0c0' },
     build: { narrow: 0.028, waist: 0.016, sleeve: 0.09, hair: 0.02, low: 0.005, jaw: 0.92, nose: 0.78 },
   },
 } as const satisfies Record<string, Adult>;

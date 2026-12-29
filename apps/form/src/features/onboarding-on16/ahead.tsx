@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { settle } from './settings';
 import { Txt, useEnv } from './ui';
+import { dim } from './tokens';
 
 const DOT = 14, RING = 18, LONGEST = 12;
 const spring = { ...settle, stiffness: 64, damping: 13 };
@@ -34,6 +35,6 @@ export function Ahead({ weeks, delay = 0, from, to }: { weeks: number; delay?: n
   );
 }
 const s = StyleSheet.create({
-  row: { height: 20, justifyContent: 'center' }, line: { position: 'absolute', left: DOT / 2, height: 2, borderRadius: 2 }, dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
-  ring: { position: 'absolute', left: 0, width: RING, height: RING, borderRadius: RING / 2, borderWidth: 3 }, words: { minHeight: 24 }, to: { position: 'absolute', left: 0, width: 150 },
+  row: { height: dim.ahead.row.height, justifyContent: 'center' }, line: { position: 'absolute', left: DOT / 2, height: dim.ahead.line.height, borderRadius: dim.ahead.line.borderRadius }, dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
+  ring: { position: 'absolute', left: 0, width: RING, height: RING, borderRadius: RING / 2, borderWidth: dim.ahead.ring.borderWidth }, words: { minHeight: dim.ahead.words.minHeight }, to: { position: 'absolute', left: 0, width: dim.ahead.to.width },
 });
