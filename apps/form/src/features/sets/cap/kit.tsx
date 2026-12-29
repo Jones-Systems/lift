@@ -4,6 +4,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimen
 import { Icon, type IconName } from '../../shared/icons';
 import type { Look } from './model';
 import { faces, shape, skinFor, textScale, type FaceId, type Skin, type StyleId } from './skin';
+import { fades, gaps, radii, sizes } from './tokens';
 
 export type Kit = {
   style: StyleId; skin: Skin; /** Text scale. */ scale: number; /** Side by side becomes one under the other. */ roomy: boolean;
@@ -137,7 +138,7 @@ export function Panel({ children, style, testID }: { children: ReactNode; style?
 /** Choices in one line that goes sideways, so they never push the page out of view. */
 export function Aside({ children }: { children: ReactNode }) {
   const { gutter } = useKit();
-  return <ScrollView {...({ dataSet: { side: '1' } } as object)} horizontal showsHorizontalScrollIndicator={false} style={[st.grow, { marginHorizontal: -gutter }]} contentContainerStyle={{ gap: 8, paddingHorizontal: gutter }}>{children}</ScrollView>;
+  return <ScrollView {...({ dataSet: { side: '1' } } as object)} horizontal showsHorizontalScrollIndicator={false} style={[st.grow, { marginHorizontal: -gutter }]} contentContainerStyle={{ gap: gaps.s8, paddingHorizontal: gutter }}>{children}</ScrollView>;
 }
 export const Row = ({ children, style, gap = 10, wrap }: { children: ReactNode; style?: StyleProp<ViewStyle>; gap?: number; wrap?: boolean }) => <View style={[st.row, /* Words you can press are tall already, so wrapped lines of them need no more room. */ { columnGap: gap, rowGap: wrap && gap > 14 ? 0 : gap }, wrap && st.wrap, style]}>{children}</View>;
 /** Two choices side by side, or one under the other when the words are large. */
@@ -147,11 +148,11 @@ export function Pair({ children, style }: { children: ReactNode[]; style?: Style
 
 export const st = StyleSheet.create({
   center: { textAlign: 'center' }, shrink: { flexShrink: 1 }, fill: { flex: 1, minWidth: 0 }, whole: { width: '100%' }, grow: { flexGrow: 0 },
-  face: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12 },
-  link: { minHeight: 46, minWidth: 46, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' }, pressed: { opacity: 0.6 }, off: { opacity: 0.35 },
+  face: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gaps.s8, paddingHorizontal: gaps.s12 },
+  link: { minHeight: sizes.s46, minWidth: sizes.s46, flexDirection: 'row', alignItems: 'center', gap: gaps.s8, alignSelf: 'flex-start' }, pressed: { opacity: fades.p60 }, off: { opacity: fades.p35 },
   round: { alignItems: 'center', justifyContent: 'center' },
-  chip: { minHeight: 46, minWidth: 46, paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
-  changed: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', borderRadius: 18, paddingLeft: 14, paddingRight: 12, columnGap: 10, paddingVertical: 2 }, undo: { alignSelf: 'center' },
-  panel: { borderTopLeftRadius: 28, borderTopRightRadius: 28, zIndex: 3 }, panelIn: { paddingTop: 18, paddingBottom: 14, gap: 12 },
-  row: { flexDirection: 'row', alignItems: 'center' }, wrap: { flexWrap: 'wrap' }, stack: { flexDirection: 'column' }, pair: { gap: 10, alignItems: 'stretch' },
+  chip: { minHeight: sizes.s46, minWidth: sizes.s46, paddingHorizontal: gaps.s16, paddingVertical: gaps.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gaps.s7 },
+  changed: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', borderRadius: radii.s18, paddingLeft: gaps.s14, paddingRight: gaps.s12, columnGap: gaps.s10, paddingVertical: gaps.s2 }, undo: { alignSelf: 'center' },
+  panel: { borderTopLeftRadius: radii.s28, borderTopRightRadius: radii.s28, zIndex: 3 }, panelIn: { paddingTop: gaps.s18, paddingBottom: gaps.s14, gap: gaps.s12 },
+  row: { flexDirection: 'row', alignItems: 'center' }, wrap: { flexWrap: 'wrap' }, stack: { flexDirection: 'column' }, pair: { gap: gaps.s10, alignItems: 'stretch' },
 });

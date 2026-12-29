@@ -7,6 +7,7 @@ import { Btn, Changed, Link, Pair, Panel, reveal, Rise, Row, st, T, useKit, useR
 import { apply, applyAll, at, count, FULL, NORMAL, type Arrangement, type Op } from './model';
 import { pieceKey, Pieces } from './pieces';
 import { opening, type VersionProps } from './versions';
+import { fades, gaps, radii } from './tokens';
 
 type Verdict = 'keep' | 'smaller' | 'away';
 const RARE = 3;
@@ -59,4 +60,4 @@ export function V7({ state }: VersionProps) {
   );
   return <AppFrame app={{ ...app, arr: shown }} today={page} panel={app.tab === 'today' ? panel : null} start={stage === 'page'} screenKey={stage === 'result' ? 'result' : ''} />;
 }
-const s = StyleSheet.create({ page: { gap: 22 }, bar: { justifyContent: 'space-between' }, last: { marginTop: 4 }, sheet: { borderRadius: 22, padding: 12, margin: -12 }, dim: { opacity: 0.35 }, center: { alignSelf: 'center' }, note: { marginTop: 10 }, drawer: { borderRadius: 22, paddingHorizontal: 18, paddingVertical: 8 }, rows: { gap: 16, paddingBottom: 10, paddingTop: 4 } });
+const s = StyleSheet.create({ page: { gap: gaps.s22 }, bar: { justifyContent: 'space-between' }, last: { marginTop: gaps.s4 }, sheet: { borderRadius: radii.s22, padding: gaps.s12, margin: -gaps.s12 }, dim: { opacity: fades.p35 }, center: { alignSelf: 'center' }, note: { marginTop: gaps.s10 }, drawer: { borderRadius: radii.s22, paddingHorizontal: gaps.s18, paddingVertical: gaps.s8 }, rows: { gap: gaps.s16, paddingBottom: gaps.s10, paddingTop: gaps.s4 } });

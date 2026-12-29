@@ -7,6 +7,7 @@ import { Aside, Btn, Changed, Chip, Link, Pair, Panel, reveal, Rise, Row, st, T,
 import { applyAll, at, FULL, leads, NORMAL, readSentence, say, type Arrangement, type Op, type Reading } from './model';
 import { NumberMark, pieceKey, Pieces } from './pieces';
 import type { VersionProps } from './versions';
+import { gaps } from './tokens';
 
 type Asked = Readonly<{ text: string; when: string; ops: readonly Op[] }>;
 const FIRST = 'Put my shoulder work first and put walking away', EXAMPLES = ['Put my shoulder work first', 'Less on this page'];
@@ -68,4 +69,4 @@ export function V2({ state }: VersionProps) {
   const set = (next: Arrangement) => { setBase(next); setAsked([]); setKept(null); app.set(next); };
   return <AppFrame app={{ ...app, arr, set }} head={app.tab === 'today' ? head : undefined} today={page} panel={app.tab === 'today' ? panel : null} start={!live} tabs={!live || marks.some((op) => op.t === 'tabs')} />;
 }
-const s = StyleSheet.create({ head: { gap: 10, paddingTop: 4, paddingBottom: 12, zIndex: 2 }, ask: { gap: 10 }, page: { gap: 12 }, number: { position: 'absolute', right: -8, top: -12, zIndex: 3 }, under: { gap: 6, marginTop: 6 }, list: { paddingTop: 8 }, asked: { gap: 12 } });
+const s = StyleSheet.create({ head: { gap: gaps.s10, paddingTop: gaps.s4, paddingBottom: gaps.s12, zIndex: 2 }, ask: { gap: gaps.s10 }, page: { gap: gaps.s12 }, number: { position: 'absolute', right: -gaps.s8, top: -gaps.s12, zIndex: 3 }, under: { gap: gaps.s6, marginTop: gaps.s6 }, list: { paddingTop: gaps.s8 }, asked: { gap: gaps.s12 } });

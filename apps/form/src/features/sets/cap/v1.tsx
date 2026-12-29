@@ -8,6 +8,7 @@ import { Changed, Chip, Link, reveal, Rise, Round, Row, st, T, useKit, useReveal
 import { alwaysStays, apply, at, FULL, has, normalPiece, normalScreen, NORMAL, order, rank, same, screenName, step, type Arrangement, type ScreenId } from './model';
 import { pieceKey, Pieces } from './pieces';
 import type { VersionProps } from './versions';
+import { gaps, radii, sizes } from './tokens';
 
 type Note = { id: PieceId; screen: ScreenId; text: string; before: Arrangement; /** Where a piece that was put away used to stand. */ gone?: number; other?: boolean; undo?: string };
 
@@ -67,6 +68,6 @@ export function V1({ state }: VersionProps) {
   return <AppFrame app={app} today={undefined} {...(screen === 'today' ? { today: page } : { progress: page })} />;
 }
 const s = StyleSheet.create({
-  page: { gap: 14 }, hint: { marginTop: 4 }, choices: { padding: 12, gap: 10, marginTop: 10 }, under: { marginTop: 6 }, clash: { borderRadius: 18, padding: 14, paddingBottom: 6, marginTop: 6, gap: 2 },
-  tool: { flex: 1, minHeight: 64, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 4 }, toolRoomy: { flexBasis: '45%' }, foot: { paddingHorizontal: 20, paddingTop: 14, gap: 12 }, tabs: { gap: 6 },
+  page: { gap: gaps.s14 }, hint: { marginTop: gaps.s4 }, choices: { padding: gaps.s12, gap: gaps.s10, marginTop: gaps.s10 }, under: { marginTop: gaps.s6 }, clash: { borderRadius: radii.s18, padding: gaps.s14, paddingBottom: gaps.s6, marginTop: gaps.s6, gap: gaps.s2 },
+  tool: { flex: 1, minHeight: sizes.s64, borderRadius: radii.s16, alignItems: 'center', justifyContent: 'center', gap: gaps.s4 }, toolRoomy: { flexBasis: '45%' }, foot: { paddingHorizontal: gaps.s20, paddingTop: gaps.s14, gap: gaps.s12 }, tabs: { gap: gaps.s6 },
 });

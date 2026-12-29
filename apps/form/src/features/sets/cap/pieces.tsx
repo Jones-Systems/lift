@@ -7,6 +7,7 @@ import { pieces, type Chart, type PieceId } from './data';
 import { Rise, Slide, st, T, useKit } from './kit';
 import { rows, type Arrangement, type Placed, type ScreenId, type Size } from './model';
 import type { Skin } from './skin';
+import { fades, gaps, radii, sizes, strokes } from './tokens';
 
 const person = require('./assets/back-squat.webp');
 export const pieceKey = (screen: ScreenId, id: PieceId) => `cap-${screen}-${id}`;
@@ -55,23 +56,23 @@ function Workout({ size, first, width }: { size: Size; first: boolean; width: nu
   if (size === 'm') return (
     <View style={[s.workoutM, { backgroundColor: skin.calm, borderRadius: kit.radius }]}>
       <View style={[st.fill, s.pad]}><T k="title" s={22}>{title}</T><T s={16} c="soft" style={s.top4}>{line}</T></View>
-      {plain ? null : <View style={[s.crop, { width: 124, height: 96 }]}><Image source={person} style={{ position: 'absolute', width: 190, height: 151, left: -36, top: -50 }} accessible={false} /></View>}
+      {plain ? null : <View style={[s.crop, { width: sizes.s124, height: sizes.s96 }]}><Image source={person} style={{ position: 'absolute', width: sizes.s190, height: sizes.s151, left: -gaps.s36, top: -gaps.s50 }} accessible={false} /></View>}
     </View>
   );
-  const bleed = { marginHorizontal: -gutter, paddingHorizontal: gutter, backgroundColor: skin.calm } as const, edge = first ? { borderBottomLeftRadius: 34, borderBottomRightRadius: 34 } : { borderRadius: 34 };
+  const bleed = { marginHorizontal: -gutter, paddingHorizontal: gutter, backgroundColor: skin.calm } as const, edge = first ? { borderBottomLeftRadius: radii.s34, borderBottomRightRadius: radii.s34 } : { borderRadius: radii.s34 };
   if (style === 'clinical') return (
     <View style={[bleed, edge, s.heroC]}>
       <View style={st.fill}>
         <T k="title" s={23}>{title}</T>
         <View style={s.stats}>{([[empty ? '20' : '40', 'minutes'], [empty ? '4' : '6', 'movements']] as const).map(([n, u]) => <View key={u}><T k="num" s={32}>{n}</T><T s={16} c="soft">{u}</T></View>)}</View>
       </View>
-      {plain ? null : <View style={[s.crop, { width: 158, height: 128 }]}><Image source={person} style={{ position: 'absolute', width: 244, height: 194, left: -44, top: -66 }} accessibilityLabel="Back squat, the first movement" /></View>}
+      {plain ? null : <View style={[s.crop, { width: sizes.s158, height: sizes.s128 }]}><Image source={person} style={{ position: 'absolute', width: sizes.s244, height: sizes.s194, left: -gaps.s44, top: -gaps.s66 }} accessibilityLabel="Back squat, the first movement" /></View>}
     </View>
   );
   if (style === 'refined') return (
     <View style={[bleed, edge, s.heroR]}>
       <T k="title" s={34}>{title}</T>
-      <View style={s.heroRow}><T s={18} c="soft" style={[st.fill, s.heroLine]}>{empty ? '4 movements, about 20 minutes.' : 'Six movements, about 40 minutes.'}</T>{plain ? null : <View style={[s.crop, { width: 176, height: short ? 104 : 124 }]}><Image source={person} style={{ position: 'absolute', width: 236, height: 188, left: -36, top: short ? -70 : -60 }} accessibilityLabel="Back squat, the first movement" /></View>}</View>
+      <View style={s.heroRow}><T s={18} c="soft" style={[st.fill, s.heroLine]}>{empty ? '4 movements, about 20 minutes.' : 'Six movements, about 40 minutes.'}</T>{plain ? null : <View style={[s.crop, { width: sizes.s176, height: short ? 104 : 124 }]}><Image source={person} style={{ position: 'absolute', width: sizes.s236, height: sizes.s188, left: -gaps.s36, top: short ? -70 : -60 }} accessibilityLabel="Back squat, the first movement" /></View>}</View>
     </View>
   );
   if (!kit.person) return <View style={[bleed, edge, s.heroWords, s.heroP]}><T k="title" s={30}>{title}</T><T c="soft">{line}</T></View>;
@@ -152,10 +153,10 @@ export function Pieces({ screen, arr, onPiece, around, under, label, still, grow
 export const NumberMark = ({ n }: { n: number }) => { const { skin } = useKit(); return <Rise style={[s.mark, { backgroundColor: skin.accent }]}><T k="strong" s={16} c="onAccent" most={1}>{String(n)}</T></Rise>; };
 
 const s = StyleSheet.create({
-  pieces: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start' }, pad: { paddingVertical: 8 }, lead: { paddingTop: 8 },
-  ends: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }, week: { flexDirection: 'row', justifyContent: 'space-between' }, day: { alignItems: 'center', gap: 5, flex: 1 }, date: { alignItems: 'center', justifyContent: 'center' },
-  more: { gap: 9, marginTop: 6 }, moreRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 }, gap4: { gap: 4 }, gap6: { gap: 6 }, gap10: { gap: 10 }, top4: { marginTop: 4 }, top8: { marginTop: 8 }, between: { justifyContent: 'space-between', gap: 12 }, start: { alignItems: 'flex-start' },
-  workoutM: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 18, paddingVertical: 8, overflow: 'hidden' }, crop: { overflow: 'hidden' },
-  heroS: { alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden' }, heroWords: { paddingTop: 14, gap: 4 }, heroP: { paddingTop: 6, paddingBottom: 20 }, heroR: { paddingTop: 10, paddingBottom: 6 }, heroRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 }, heroLine: { paddingBottom: 20, paddingTop: 8 }, heroC: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingTop: 6, paddingBottom: 16 }, stats: { flexDirection: 'row', gap: 22, marginTop: 12 },
-  ring: { borderWidth: 2, margin: -7, padding: 5 }, wide: { marginHorizontal: -12, paddingHorizontal: 10 }, press: { minHeight: 46, justifyContent: 'center' }, pressed: { opacity: 0.75 }, lone: { alignItems: 'baseline', columnGap: 8 }, mark: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  pieces: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start' }, pad: { paddingVertical: gaps.s8 }, lead: { paddingTop: gaps.s8 },
+  ends: { flexDirection: 'row', justifyContent: 'space-between', marginTop: gaps.s4 }, week: { flexDirection: 'row', justifyContent: 'space-between' }, day: { alignItems: 'center', gap: gaps.s5, flex: 1 }, date: { alignItems: 'center', justifyContent: 'center' },
+  more: { gap: gaps.s9, marginTop: gaps.s6 }, moreRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: gaps.s12 }, gap4: { gap: gaps.s4 }, gap6: { gap: gaps.s6 }, gap10: { gap: gaps.s10 }, top4: { marginTop: gaps.s4 }, top8: { marginTop: gaps.s8 }, between: { justifyContent: 'space-between', gap: gaps.s12 }, start: { alignItems: 'flex-start' },
+  workoutM: { flexDirection: 'row', alignItems: 'center', gap: gaps.s8, paddingLeft: gaps.s18, paddingVertical: gaps.s8, overflow: 'hidden' }, crop: { overflow: 'hidden' },
+  heroS: { alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden' }, heroWords: { paddingTop: gaps.s14, gap: gaps.s4 }, heroP: { paddingTop: gaps.s6, paddingBottom: gaps.s20 }, heroR: { paddingTop: gaps.s10, paddingBottom: gaps.s6 }, heroRow: { flexDirection: 'row', alignItems: 'flex-end', gap: gaps.s8 }, heroLine: { paddingBottom: gaps.s20, paddingTop: gaps.s8 }, heroC: { flexDirection: 'row', alignItems: 'flex-end', gap: gaps.s6, paddingTop: gaps.s6, paddingBottom: gaps.s16 }, stats: { flexDirection: 'row', gap: gaps.s22, marginTop: gaps.s12 },
+  ring: { borderWidth: strokes.line, margin: -gaps.s7, padding: gaps.s5 }, wide: { marginHorizontal: -gaps.s12, paddingHorizontal: gaps.s10 }, press: { minHeight: sizes.s46, justifyContent: 'center' }, pressed: { opacity: fades.p75 }, lone: { alignItems: 'baseline', columnGap: gaps.s8 }, mark: { width: sizes.s30, height: sizes.s30, borderRadius: radii.s15, alignItems: 'center', justifyContent: 'center' },
 });

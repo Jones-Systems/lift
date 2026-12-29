@@ -7,6 +7,7 @@ import { FULL, has, leads, NORMAL, type Arrangement, type Placed } from './model
 import { Pieces } from './pieces';
 import { Mini } from './preview';
 import { opening, type VersionProps } from './versions';
+import { gaps, radii, sizes, strokes } from './tokens';
 
 /** 1 or 2 for each question so far; 0 when they read the same. */
 type Answers = readonly (0 | 1 | 2)[];
@@ -37,7 +38,7 @@ export function V6({ state }: VersionProps) {
   const undo = () => { if (!note) return; app.set(note.before); setTrial(note.trial); setNote(null); };
 
   const head = answers ? undefined : trial ? (
-    <View style={{ paddingHorizontal: gutter - 10, paddingBottom: 12, backgroundColor: leads(live) ? skin.calm : skin.bg }}><View style={[s.head, { backgroundColor: skin.mark }]}>
+    <View style={{ paddingHorizontal: gutter - 10, paddingBottom: gaps.s12, backgroundColor: leads(live) ? skin.calm : skin.bg }}><View style={[s.head, { backgroundColor: skin.mark }]}>
       {looking ? <Row style={s.between}><T k="strong" style={st.shrink}>This is how it was.</T><Link label="Back to the new one" onPress={() => setLooking(false)} testID="cap-new" /></Row>
         : trial.day === 'sunday' ? <Rise style={s.sunday}><T k="title" s={25}>You’ve had this Today for a week. Keep it?</T><T>{has(arr, 'today', 'squat') ? 'You opened Back squat on 4 days. The week before it was once.' : 'You opened Shoulder work on 5 days. The week before it was twice.'}</T><Pair>{[<Btn key="k" label="Keep it" onPress={() => end(true)} testID="cap-keep" />, <Btn key="g" quiet label="Go back" onPress={() => end(false)} testID="cap-goback" />]}</Pair><T s={16} c="soft">Not sure? Nothing moves until you answer.</T></Rise>
         : other ? <Rise style={s.other}><T k="strong">Your other phone is trying a shorter one.</T><T s={16}>Each phone keeps its own until Sunday, or choose one for both.</T><Row wrap gap={18}><Link label="This one on both" onPress={() => setOther(false)} /><Link label="The shorter one" c="ink" onPress={() => { setOther(false); app.set(fromAnswers(trial.before, elsewhere)); }} /></Row></Rise>
@@ -47,7 +48,7 @@ export function V6({ state }: VersionProps) {
   const previous = () => { if (answers?.length) { setAnswers(answers.slice(0, -1)); setSide(1); } else leave(); }, half = Math.floor((width - gutter * 2 - 14) / 2);
   const cover = answers && round && beside ? (
     <PageShell title={round.ask} back={answers.length ? 'Previous' : 'Not now'} onBack={previous} foot={<><Btn label="This one reads better" onPress={() => answer(side)} testID="cap-better" /><Row style={s.between}><Link label="See it full size" c="ink" onPress={() => setBeside(false)} testID="cap-size" /><Link label="They read the same" c="ink" onPress={() => answer(0)} testID="cap-same" /></Row></>}>
-      <View style={s.pair} accessibilityRole="radiogroup">{([1, 2] as const).map((n) => <Pressable key={n} testID={`cap-side-${n}`} accessibilityRole="radio" accessibilityState={{ checked: side === n }} accessibilityLabel={`${n === 1 ? 'One' : 'Two'}: ${n === 1 ? round.one : round.two}`} onPress={() => setSide(n)} style={({ pressed }) => [{ width: half, gap: 8 }, pressed && st.pressed]}>
+      <View style={s.pair} accessibilityRole="radiogroup">{([1, 2] as const).map((n) => <Pressable key={n} testID={`cap-side-${n}`} accessibilityRole="radio" accessibilityState={{ checked: side === n }} accessibilityLabel={`${n === 1 ? 'One' : 'Two'}: ${n === 1 ? round.one : round.two}`} onPress={() => setSide(n)} style={({ pressed }) => [{ width: half, gap: gaps.s8 }, pressed && st.pressed]}>
         <View style={[s.edge, { borderColor: side === n ? skin.accent : 'transparent' }]}><Mini plain arr={fromAnswers(arr, [...answers, n])} scale={(half - 6) / 402} height={roomy && short ? 176 : Math.max(210, Math.min(430, height - (short ? 400 : 454)))} label="" /></View>
         <T k="title" s={24} center c={side === n ? 'ink' : 'soft'}>{n === 1 ? 'One' : 'Two'}</T>
       </Pressable>)}</View>
@@ -72,4 +73,4 @@ export function V6({ state }: VersionProps) {
   const page = <Pieces screen="today" arr={live} under={(_, i) => (i !== 0 || answers || trial ? null : note ? <Changed text={note.text} onUndo={undo} onClose={() => setNote(null)} style={s.note} /> : <Link label={empty ? 'Which Today reads better? Three quick looks' : 'Could Today read better? Three quick looks'} after="chevron-right" onPress={() => { setAnswers([]); setSide(1); }} style={s.note} testID="cap-week" />)} />;
   return <AppFrame app={{ ...app, arr: live }} head={app.tab === 'today' ? head : undefined} today={page} cover={app.page ? undefined : cover} panel={app.tab === 'today' ? panel : null} start={!answers} tabs={!answers} screenKey={`${answers ? answers.length : ''}${looking}`} />;
 }
-const s = StyleSheet.create({ head: { paddingTop: 12, paddingBottom: 6, paddingHorizontal: 18, borderRadius: 24 }, between: { justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 12 }, sunday: { gap: 12, paddingBottom: 8, paddingTop: 4 }, other: { gap: 4 }, links: { rowGap: 0 }, note: { marginTop: 10 }, sides: { gap: 10 }, pair: { flexDirection: 'row', gap: 14 }, edge: { borderWidth: 3, borderRadius: 29, overflow: 'hidden' }, says: { minHeight: 48 }, side: { minHeight: 54 } });
+const s = StyleSheet.create({ head: { paddingTop: gaps.s12, paddingBottom: gaps.s6, paddingHorizontal: gaps.s18, borderRadius: radii.s24 }, between: { justifyContent: 'space-between', flexWrap: 'wrap', columnGap: gaps.s12 }, sunday: { gap: gaps.s12, paddingBottom: gaps.s8, paddingTop: gaps.s4 }, other: { gap: gaps.s4 }, links: { rowGap: 0 }, note: { marginTop: gaps.s10 }, sides: { gap: gaps.s10 }, pair: { flexDirection: 'row', gap: gaps.s14 }, edge: { borderWidth: strokes.strong, borderRadius: radii.s29, overflow: 'hidden' }, says: { minHeight: sizes.s48 }, side: { minHeight: sizes.s54 } });

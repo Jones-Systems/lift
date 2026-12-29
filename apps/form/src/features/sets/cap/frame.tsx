@@ -7,6 +7,7 @@ import { Btn, Changed, Chip, Link, LookContext, MomentContext, Pair, Rise, Round
 import { apply, leads, NORMAL, normalScreen, same, type Arrangement, type Look } from './model';
 import { Pieces } from './pieces';
 import { faces, toneLabels } from './skin';
+import { gaps, radii, sizes, strokes } from './tokens';
 
 export type PageId = 'settings' | 'safety' | 'workout';
 export type App = {
@@ -88,7 +89,7 @@ export function PageShell({ title, onBack, children, foot, back = 'Back', tone }
     <Rise from={14} style={[st.fill, { backgroundColor: bg }]}>
       <View style={{ paddingTop: safeTop(short), paddingHorizontal: gutter - 6 }}><Link label={back} icon="chevron-left" c="ink" onPress={onBack} testID="cap-back" /></View>
       <ScrollView style={st.fill} contentContainerStyle={[s.page, { paddingHorizontal: gutter }]} keyboardShouldPersistTaps="handled">{title ? <T k="title" s={28} accessibilityRole="header">{title}</T> : null}{children}</ScrollView>
-      {foot ? <View style={{ paddingHorizontal: gutter, paddingTop: 10, paddingBottom: safeBottom(short) + 6, gap: 8, backgroundColor: bg }}>{foot}</View> : null}
+      {foot ? <View style={{ paddingHorizontal: gutter, paddingTop: gaps.s10, paddingBottom: safeBottom(short) + 6, gap: gaps.s8, backgroundColor: bg }}>{foot}</View> : null}
     </Rise>
   );
 }
@@ -148,7 +149,7 @@ function WorkoutPage({ onBack, onHurt }: { onBack: () => void; onHurt: () => voi
 }
 function OpenRows({ rows }: { rows: readonly { a: string; b: string; more: string }[] }) {
   const [open, setOpen] = useState(-1), { gutter } = useKit();
-  return <View style={{ paddingHorizontal: gutter, gap: 6 }}>{rows.map((r, i) => <Pressable key={r.a + r.b} accessibilityRole="button" accessibilityState={{ expanded: open === i }} accessibilityLabel={`${r.a}, ${r.b}`} onPress={() => setOpen(open === i ? -1 : i)} style={({ pressed }) => [s.openRow, pressed && st.pressed]}><Row><View style={st.fill}><T k="strong" s={18}>{r.a}</T><T s={16} c="soft">{r.b}</T></View><Icon name={open === i ? 'chevron-up' : 'chevron-down'} size={20} /></Row>{open === i ? <Rise><T s={17} style={s.openText}>{r.more}</T></Rise> : null}</Pressable>)}</View>;
+  return <View style={{ paddingHorizontal: gutter, gap: gaps.s6 }}>{rows.map((r, i) => <Pressable key={r.a + r.b} accessibilityRole="button" accessibilityState={{ expanded: open === i }} accessibilityLabel={`${r.a}, ${r.b}`} onPress={() => setOpen(open === i ? -1 : i)} style={({ pressed }) => [s.openRow, pressed && st.pressed]}><Row><View style={st.fill}><T k="strong" s={18}>{r.a}</T><T s={16} c="soft">{r.b}</T></View><Icon name={open === i ? 'chevron-up' : 'chevron-down'} size={20} /></Row>{open === i ? <Rise><T s={17} style={s.openText}>{r.more}</T></Rise> : null}</Pressable>)}</View>;
 }
 function PlanTab() {
   const { gutter, empty } = useKit();
@@ -184,11 +185,11 @@ function CoachTab() {
 export function useAfter(ms: number, on: boolean, then: () => void) { const run = useRef(then); run.current = then; useEffect(() => { if (!on) return undefined; const id = setTimeout(() => run.current(), ms); return () => clearTimeout(id); }, [on, ms]); }
 
 export const s = StyleSheet.create({
-  phone: { flex: 1, alignSelf: 'center', overflow: 'hidden' }, scroll: { paddingBottom: 26, flexGrow: 1 }, clear: { paddingTop: 12 },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 8, zIndex: 2 },
-  tabs: { flexDirection: 'row', paddingTop: 6 }, tab: { flex: 1, minHeight: 58, alignItems: 'center', justifyContent: 'center', gap: 2 }, blob: { width: 52, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  start: { flexDirection: 'row', gap: 10, paddingTop: 10, paddingBottom: 4 }, startRoomy: { flexDirection: 'column' },
-  page: { paddingTop: 6, paddingBottom: 30, gap: 18 }, group: { gap: 12, marginTop: 6 }, reset: { minHeight: 56, justifyContent: 'center' }, count: { minWidth: 26 },
-  tabPage: { gap: 14 }, openRow: { paddingVertical: 10, minHeight: 60, justifyContent: 'center' }, openText: { marginTop: 6 },
-  field: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderRadius: 28, paddingLeft: 18, paddingRight: 5, minHeight: 56 }, input: { flex: 1, minWidth: 0, minHeight: 50, outlineWidth: 0 }, mine: { alignSelf: 'flex-end', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10 },
+  phone: { flex: 1, alignSelf: 'center', overflow: 'hidden' }, scroll: { paddingBottom: gaps.s26, flexGrow: 1 }, clear: { paddingTop: gaps.s12 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: gaps.s6, paddingBottom: gaps.s8, zIndex: 2 },
+  tabs: { flexDirection: 'row', paddingTop: gaps.s6 }, tab: { flex: 1, minHeight: sizes.s58, alignItems: 'center', justifyContent: 'center', gap: gaps.s2 }, blob: { width: sizes.s52, height: sizes.s32, borderRadius: radii.s16, alignItems: 'center', justifyContent: 'center' },
+  start: { flexDirection: 'row', gap: gaps.s10, paddingTop: gaps.s10, paddingBottom: gaps.s4 }, startRoomy: { flexDirection: 'column' },
+  page: { paddingTop: gaps.s6, paddingBottom: gaps.s30, gap: gaps.s18 }, group: { gap: gaps.s12, marginTop: gaps.s6 }, reset: { minHeight: sizes.s56, justifyContent: 'center' }, count: { minWidth: sizes.s26 },
+  tabPage: { gap: gaps.s14 }, openRow: { paddingVertical: gaps.s10, minHeight: sizes.s60, justifyContent: 'center' }, openText: { marginTop: gaps.s6 },
+  field: { flexDirection: 'row', alignItems: 'center', borderWidth: strokes.thin, borderRadius: radii.s28, paddingLeft: gaps.s18, paddingRight: gaps.s5, minHeight: sizes.s56 }, input: { flex: 1, minWidth: 0, minHeight: sizes.s50, outlineWidth: 0 }, mine: { alignSelf: 'flex-end', borderRadius: radii.s20, paddingHorizontal: gaps.s16, paddingVertical: gaps.s10 },
 });

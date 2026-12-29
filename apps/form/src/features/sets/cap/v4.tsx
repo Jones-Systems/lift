@@ -6,6 +6,7 @@ import { Btn, Changed, Chip, Link, Pair, reveal, Rise, Row, st, T, useKit, useRe
 import { apply, applyAll, at, FULL, has, NORMAL, type Arrangement, type Op } from './model';
 import { pieceKey, Pieces } from './pieces';
 import type { VersionProps } from './versions';
+import { gaps } from './tokens';
 
 type OfferId = 'history' | 'sleep' | 'tabs' | 'week';
 type Answer = 'yes' | 'no' | 'waiting';
@@ -54,4 +55,4 @@ export function V4({ state }: VersionProps) {
   );
   return <AppFrame app={{ ...app, arr: live }} today={page} settings={settings} />;
 }
-const s = StyleSheet.create({ offer: { padding: 16, paddingBottom: 10, gap: 8 }, group: { gap: 14 } });
+const s = StyleSheet.create({ offer: { padding: gaps.s16, paddingBottom: gaps.s10, gap: gaps.s8 }, group: { gap: gaps.s14 } });

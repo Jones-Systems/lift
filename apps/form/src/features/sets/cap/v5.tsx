@@ -7,6 +7,7 @@ import { Btn, Changed, Chip, Link, Pair, Panel, reveal, Rise, Row, Slide, st, T,
 import { count, FULL, NORMAL, same, type Arrangement, type Placed, type ScreenId } from './model';
 import { pieceKey, Pieces } from './pieces';
 import { opening, type VersionProps } from './versions';
+import { fades, gaps, radii, sizes, strokes } from './tokens';
 
 type Rest = 'below' | 'smaller' | 'away';
 const questions = ['What do you look at first?', 'And then?', 'And after that?', 'Anything else?'];
@@ -55,4 +56,4 @@ export function V5({ state }: VersionProps) {
   );
   return <AppFrame app={{ ...app, arr: draft }} today={page} progress={page} panel={panel} start={stage === 'page'} screenKey={stage} />;
 }
-const s = StyleSheet.create({ page: { gap: 22 }, asks: { gap: 6, marginHorizontal: -10 }, ask: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 10, paddingVertical: 10, borderRadius: 24 }, rank: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' }, ring: { borderWidth: 1.5, opacity: 0.55 }, note: { marginTop: 10, columnGap: 14 }, foot: { gap: 0 } });
+const s = StyleSheet.create({ page: { gap: gaps.s22 }, asks: { gap: gaps.s6, marginHorizontal: -gaps.s10 }, ask: { minHeight: sizes.s68, flexDirection: 'row', alignItems: 'center', gap: gaps.s14, paddingHorizontal: gaps.s10, paddingVertical: gaps.s10, borderRadius: radii.s24 }, rank: { width: sizes.s34, height: sizes.s34, borderRadius: radii.s17, alignItems: 'center', justifyContent: 'center' }, ring: { borderWidth: strokes.thin, opacity: fades.p55 }, note: { marginTop: gaps.s10, columnGap: gaps.s14 }, foot: { gap: 0 } });

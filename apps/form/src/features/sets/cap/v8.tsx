@@ -7,6 +7,7 @@ import { Btn, Panel, reveal, Round, Row, st, T, useKit } from './kit';
 import { apply, combine, FULL, leads, NORMAL, same, swap, type Arrangement, type Op } from './model';
 import { pieceKey, Pieces } from './pieces';
 import { opening, type VersionProps } from './versions';
+import { gaps, radii, sizes, strokes } from './tokens';
 
 type Step = Readonly<{ when: string; text: string; arr: Arrangement; touched: readonly PieceId[] }>;
 const t = (op: Op) => op;
@@ -68,6 +69,6 @@ export function V8({ state }: VersionProps) {
   return <AppFrame app={{ ...app, arr: app.page ? app.arr : live, set: (next, why) => push(next, why ?? 'Changed', []) }} head={app.tab === 'today' ? head : undefined} today={<>{roomy ? strip : null}{page}</>} panel={app.tab === 'today' ? panel : null} start={!panel} />;
 }
 const s = StyleSheet.create({
-  head: { paddingTop: 4, paddingBottom: 12 }, under: { paddingBottom: 10, zIndex: 2 }, strip: { borderRadius: 22, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 6 }, line: { height: 46, justifyContent: 'center' }, rail: { position: 'absolute', height: 3, borderRadius: 2, left: 23 }, stop: { position: 'absolute', width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }, dot: { width: 12, height: 12, borderRadius: 6 }, dotNow: { width: 24, height: 24, borderRadius: 12, borderWidth: 3 },
-  fork: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, minHeight: 60 }, pip: { width: 18, height: 18, borderRadius: 9, borderWidth: 2 },
+  head: { paddingTop: gaps.s4, paddingBottom: gaps.s12 }, under: { paddingBottom: gaps.s10, zIndex: 2 }, strip: { borderRadius: radii.s22, paddingHorizontal: gaps.s12, paddingTop: gaps.s10, paddingBottom: gaps.s12, gap: gaps.s6 }, line: { height: sizes.s46, justifyContent: 'center' }, rail: { position: 'absolute', height: sizes.s3, borderRadius: radii.s2, left: gaps.s23 }, stop: { position: 'absolute', width: sizes.s46, height: sizes.s46, alignItems: 'center', justifyContent: 'center' }, dot: { width: sizes.s12, height: sizes.s12, borderRadius: radii.s6 }, dotNow: { width: sizes.s24, height: sizes.s24, borderRadius: radii.s12, borderWidth: strokes.strong },
+  fork: { flexDirection: 'row', alignItems: 'center', gap: gaps.s12, borderRadius: radii.s16, paddingHorizontal: gaps.s14, paddingVertical: gaps.s10, minHeight: sizes.s60 }, pip: { width: sizes.s18, height: sizes.s18, borderRadius: radii.s9, borderWidth: strokes.line },
 });

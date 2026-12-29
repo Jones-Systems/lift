@@ -7,6 +7,7 @@ import { Aside, Btn, Changed, Chip, Link, Pair, Panel, reveal, Rise, Round, Row,
 import { alwaysStays, apply, at, differences, FULL, has, leads, NORMAL, order, same, step, type Arrangement, type Placed } from './model';
 import { pieceKey, Pieces } from './pieces';
 import type { VersionProps } from './versions';
+import { gaps, radii, sizes, strokes } from './tokens';
 
 const p = (text: string): Placed[] => text.split(' ').map((x) => { const [id, size] = x.split(':'); return { id, size } as Placed; });
 const names = ['Training', 'Rest day', 'Short on time'] as const;
@@ -51,4 +52,4 @@ export function V10({ state }: VersionProps) {
   const page = <View style={s.page}><Pieces screen="today" arr={arr} ring={adjusting && i >= 0 ? [last] : undefined} />{adjusting ? null : <Row wrap style={{ paddingHorizontal: gutter }} gap={20}><Link label="Change this page" icon="settings-2" onPress={() => { setAdjusting(true); setNote(null); setLast(arr.today[Math.min(1, arr.today.length - 1)].id); }} testID="cap-adjust" />{dirty ? <T s={16} c="soft">{`${count} not saved`}</T> : null}</Row>}</View>;
   return <AppFrame app={app} head={app.tab === 'today' ? head : undefined} today={page} panel={app.tab === 'today' ? panel : null} dock={app.tab === 'today' ? dock : null} start={!panel} tabs={!adjusting} />;
 }
-const s = StyleSheet.create({ head: { gap: 8, paddingBottom: 12, zIndex: 2 }, keys: { gap: 8 }, column: { flexDirection: 'column' }, tall: { minHeight: 84, borderRadius: 20 }, key: { minHeight: 52, borderRadius: 16, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }, bar: { flexDirection: 'row', alignItems: 'center', gap: 10 }, ask: { gap: 8, paddingTop: 4 }, dock: { paddingVertical: 10, gap: 8 }, page: { gap: 12 } });
+const s = StyleSheet.create({ head: { gap: gaps.s8, paddingBottom: gaps.s12, zIndex: 2 }, keys: { gap: gaps.s8 }, column: { flexDirection: 'column' }, tall: { minHeight: sizes.s84, borderRadius: radii.s20 }, key: { minHeight: sizes.s52, borderRadius: radii.s16, borderWidth: strokes.thin, alignItems: 'center', justifyContent: 'center', paddingHorizontal: gaps.s6 }, bar: { flexDirection: 'row', alignItems: 'center', gap: gaps.s10 }, ask: { gap: gaps.s8, paddingTop: gaps.s4 }, dock: { paddingVertical: gaps.s10, gap: gaps.s8 }, page: { gap: gaps.s12 } });

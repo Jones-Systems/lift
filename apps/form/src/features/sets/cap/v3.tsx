@@ -9,6 +9,7 @@ import { apply, differences, FULL, list, NORMAL, same, type Arrangement, type Pl
 import { Mini } from './preview';
 import { pieceKey, Pieces } from './pieces';
 import { opening, type VersionProps } from './versions';
+import { gaps, radii, sizes, strokes } from './tokens';
 
 const p = (text: string): Placed[] => text.split(' ').map((x) => { const [id, size] = x.split(':'); return { id, size } as Placed; });
 const finished: readonly { name: string; line: string; arr: Arrangement }[] = [
@@ -37,7 +38,7 @@ export function V3({ state }: VersionProps) {
       <Row style={{ paddingTop: safeTop(short), paddingHorizontal: gutter - 6, justifyContent: 'space-between' }}><Link label="All three" icon="chevron-left" c="ink" onPress={() => { setNear(false); setTaking(false); if (at < 1 || at > 3) setAt(2); }} testID="cap-all" /><Row gap={6}><Chip radio label="Today" on={screen === 'today'} onPress={() => setScreen('today')} /><Chip radio label="Progress" on={screen === 'progress'} onPress={() => setScreen('progress')} /></Row></Row>
       <ScrollView {...({ dataSet: { side: '1' } } as object)} ref={rail} horizontal showsHorizontalScrollIndicator={false} snapToInterval={stepX} decelerationRate="fast" scrollEventThrottle={32} contentOffset={{ x: at * stepX, y: 0 }}
         onLayout={() => rail.current?.scrollTo({ x: at * stepX, animated: false })} onScroll={(e) => { const n = Math.round(e.nativeEvent.contentOffset.x / stepX); if (n !== at && n >= 0 && n < choices.length) setAt(n); }}
-        style={[st.grow, { scrollSnapType: 'x mandatory' } as object]} contentContainerStyle={{ paddingHorizontal: pad, gap: 18, paddingVertical: 12 }}>
+        style={[st.grow, { scrollSnapType: 'x mandatory' } as object]} contentContainerStyle={{ paddingHorizontal: pad, gap: gaps.s18, paddingVertical: gaps.s12 }}>
         {choices.map((c, i) => <View key={c.name} style={[{ scrollSnapAlign: 'center' } as object, { opacity: i === at ? 1 : 0.6 }]}><Mini plain numbers arr={{ ...c.arr, look: app.arr.look }} screen={screen} scale={scale} height={tall} label={`${c.name}: ${c.line}`} onPiece={taking && i === at && i > 0 ? take : undefined} around={taking && i === at && i > 0 ? (_, body) => <View>{body}<View pointerEvents="none" style={[s.plus, { backgroundColor: skin.accent }]}><Icon name="plus" size={26} color={skin.onAccent} /></View></View> : undefined} /></View>)}
       </ScrollView>
       <View style={[s.words, { paddingHorizontal: gutter, paddingBottom: safeBottom(short) + 8, backgroundColor: skin.bg }]}>
@@ -51,10 +52,10 @@ export function V3({ state }: VersionProps) {
   const three = (
     <View style={[st.fill, { backgroundColor: skin.calm }]}>
       <Row style={{ paddingTop: safeTop(short), paddingHorizontal: gutter - 6 }}><Link label="Keep mine" icon="chevron-left" c="ink" onPress={() => setOpen(false)} testID="cap-mine" /></Row>
-      <ScrollView style={st.fill} contentContainerStyle={{ paddingHorizontal: gutter, gap: 16, paddingBottom: 18 }}>
+      <ScrollView style={st.fill} contentContainerStyle={{ paddingHorizontal: gutter, gap: gaps.s16, paddingBottom: gaps.s18 }}>
         <View style={s.title}><T k="title" s={30} most={1.1} accessibilityRole="header">Three finished pages</T>{kit.roomy ? null : <T c="soft">{empty ? 'Sample numbers, until you have your own.' : 'With your own numbers in them.'}</T>}</View>
         <View style={s.three} accessibilityRole="radiogroup">{finished.map((c, i) => { const on = at === i + 1; return (
-          <Pressable key={c.name} testID={`cap-page-${i + 1}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${c.name}: ${c.line}`} onPress={() => setAt(i + 1)} style={({ pressed }) => [{ width: third, gap: 8 }, pressed && st.pressed]}>
+          <Pressable key={c.name} testID={`cap-page-${i + 1}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${c.name}: ${c.line}`} onPress={() => setAt(i + 1)} style={({ pressed }) => [{ width: third, gap: gaps.s8 }, pressed && st.pressed]}>
             <View style={[s.edge, { borderColor: on ? skin.accent : 'transparent' }]}><Mini plain numbers arr={{ ...c.arr, look: app.arr.look }} scale={(third - 6) / 402} height={kit.roomy && short ? 176 : short ? 210 : 320} label="" /></View>
             {kit.roomy ? null : <T k={on ? 'strong' : 'text'} s={16} center>{c.name}</T>}
           </Pressable>
@@ -72,4 +73,4 @@ export function V3({ state }: VersionProps) {
     <Pieces screen={which} arr={app.arr} under={({ id }, i) => <>{note?.id === id && which === app.tab ? <Changed text={note.text} undo={note.undo} onUndo={() => { app.set(note.before); setNote(null); }} style={s.note} /> : null}{i === 0 ? <>{note && !note.id ? <Changed text={note.text} undo={note.undo} onUndo={() => { const was = app.arr; app.set(note.before); setSaved(was); setNote({ text: 'Back to yours.', before: was, undo: 'Undo' }); }} onClose={() => setNote(null)} style={s.note} /> : null}{see}</> : null}</>} /></View>;
   return <AppFrame app={app} cover={open ? (near ? cover : three) : undefined} today={body('today')} progress={body('progress')} />;
 }
-const s = StyleSheet.create({ page: { gap: 12 }, title: { gap: 4 }, three: { flexDirection: 'row', gap: 10 }, edge: { borderWidth: 3, borderRadius: 29, overflow: 'hidden' }, choice: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 18, gap: 10 }, about: { gap: 4 }, words: { flex: 1, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 12, gap: 8, justifyContent: 'space-between' }, plus: { position: 'absolute', top: -6, right: -6, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, line: { minHeight: 46 }, see: { marginTop: 2 }, note: { marginTop: 8 } });
+const s = StyleSheet.create({ page: { gap: gaps.s12 }, title: { gap: gaps.s4 }, three: { flexDirection: 'row', gap: gaps.s10 }, edge: { borderWidth: strokes.strong, borderRadius: radii.s29, overflow: 'hidden' }, choice: { borderTopLeftRadius: radii.s28, borderTopRightRadius: radii.s28, paddingTop: gaps.s18, gap: gaps.s10 }, about: { gap: gaps.s4 }, words: { flex: 1, borderTopLeftRadius: radii.s28, borderTopRightRadius: radii.s28, paddingTop: gaps.s12, gap: gaps.s8, justifyContent: 'space-between' }, plus: { position: 'absolute', top: -gaps.s6, right: -gaps.s6, width: sizes.s44, height: sizes.s44, borderRadius: radii.s22, alignItems: 'center', justifyContent: 'center' }, line: { minHeight: sizes.s46 }, see: { marginTop: gaps.s2 }, note: { marginTop: gaps.s8 } });
