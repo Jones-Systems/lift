@@ -63,7 +63,7 @@ export function V3() {
           <View style={[p.foot, { paddingBottom: f.bottom }]}>
             {counter.running || ready !== null ? <Btn kind="quiet" label="Start this one over" onPress={() => { counter.cancel(); setReady(null); }} style={{ backgroundColor: c.panel }} testID="ly1-over" /> : (
               <>
-                <Press onPress={() => setFree(!free)} accessibilityRole="switch" accessibilityState={{ checked: free }} label="Hands-free" testID="ly1-free" style={[p.free, { backgroundColor: c.panel }]}><Icon name="volume-2" size={22} color={c.main} /><View style={k_.fill}><T w={1}>Hands-free</T>{f.big ? null : <T size={16} color={c.soft}>Counts you in and moves on by itself</T>}</View><View style={[p.track, { backgroundColor: free ? c.main : c.line }, free && p.trackOn]}><View style={p.knob} /></View></Press>
+                <Press onPress={() => setFree(!free)} accessibilityRole="switch" accessibilityState={{ checked: free }} label="Hands-free" testID="ly1-free" style={[p.free, { backgroundColor: c.panel }]}><Icon name="timer" size={22} color={c.main} /><View style={k_.fill}><T w={1}>Hands-free</T>{f.big ? null : <T size={16} color={c.soft}>Counts you in and moves on by itself</T>}</View><View style={[p.track, { backgroundColor: free ? c.main : c.line }, free && p.trackOn]}><View style={p.knob} /></View></Press>
                 <View style={k_.row8}><Btn label={`Start ${sideWord(now.side).toLowerCase()}`} onPress={() => (free ? setReady(READY) : counter.begin(now.id, now.side))} style={k_.fill} testID="ly1-begin" /><Btn kind="quiet" label="Sample" a11y="Use sample counts" onPress={() => act({ type: 'fill' })} testID="ly1-fill" /></View>
               </>
             )}

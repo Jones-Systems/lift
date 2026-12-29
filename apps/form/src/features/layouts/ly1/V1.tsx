@@ -14,7 +14,7 @@ export function V1() {
   const [spot, setSpot] = useState<LookId>(() => nextLook(s) ?? 'shoulders'), [open, setOpen] = useState<MoveId>(s.moves[0]), [again, setAgain] = useState(0), [why, setWhy] = useState(false), [share, setShare] = useState(false);
   useEffect(() => { if (!s.moves.includes(open)) setOpen(s.moves[0]); }, [s.moves, open]);
   const look = lookOf(spot), finding = findingOf(s), next = nextCount(s), now = counter.running ?? next ?? { id: 'stand' as const, side: 'R' as const };
-  const early = s.step === 'look' || s.step === 'count' || s.step === 'noticed' || s.step === 'why', stage = small ? (early ? 262 : 200) : early ? 470 : 340;
+  const early = s.step === 'look' || s.step === 'count' || s.step === 'noticed' || s.step === 'why', stage = small ? (early ? 262 : 182) : early ? 470 : 340;
   const title = s.step === 'look' ? `${looksDone(s)} of ${LOOKS.length} places` : s.step === 'count' ? `${countsDone(s)} of 4 counts` : s.step === 'moves' ? MOVES[open].name : s.step === 'place' ? 'Where they go' : s.step === 'done' ? 'In your plan' : s.round === 2 ? 'Then and now' : 'What you noticed';
   const body = s.step === 'count'
     ? <Body key="count" style={k_.fill} pose={now.id === 'stand' ? 'hipstand' : 'heel'} mirror={now.side === 'L'} side="L" lit={[now.id === 'stand' ? 'hip' : 'calf']} shots={[{ w: 0.5, yaw: 0.12 }, { x: 0.5, w: 0.5, yaw: QUARTER }]} label={`${COUNTS[now.id].name}, from the front and the side`} />
@@ -52,7 +52,7 @@ export function V1() {
         {s.step === 'moves' ? <IconBtn icon="rotate-ccw" label="Show it again" onPress={() => setAgain(again + 1)} bg={c.panel} style={p.replay} testID="ly1-again" /> : null}
       </View>
       <View style={[p.panel, { backgroundColor: c.panel }]}>
-        <ScrollView contentContainerStyle={[p.inner, { paddingBottom: f.bottom + 6 }]}>
+        <ScrollView contentContainerStyle={[p.inner, small && p.close, { paddingBottom: 8 }]}>
           {s.step === 'look' ? (
             <>
               <Rise k={spot} from={6} style={p.ask}><T size={small ? 20 : 22} w={2}>{look.ask}</T><T size={16} color={c.soft}>{look.how}</T></Rise>
@@ -109,6 +109,7 @@ export function V1() {
             </>
           )}
         </ScrollView>
+        <View style={{ height: f.bottom }} />
       </View>
       {share ? <ShareSheet onClose={() => setShare(false)} /> : null}
     </View>
@@ -117,7 +118,7 @@ export function V1() {
 const p = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 22, minHeight: 46 }, backBtn: { marginLeft: -14 }, spot: { position: 'absolute', width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
   mark: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, markOn: { width: 30, height: 30, borderRadius: 15, borderWidth: 3 }, replay: { position: 'absolute', right: 18, bottom: 12 },
-  panel: { flex: 1, borderTopLeftRadius: 32, borderTopRightRadius: 32, overflow: 'hidden' }, inner: { padding: 22, paddingTop: 20, gap: 14, flexGrow: 1, justifyContent: 'space-between' }, ask: { gap: 4 },
+  panel: { flex: 1, borderTopLeftRadius: 32, borderTopRightRadius: 32, overflow: 'hidden' }, inner: { padding: 22, paddingTop: 20, gap: 14, flexGrow: 1, justifyContent: 'space-between' }, close: { paddingTop: 14, gap: 9 }, ask: { gap: 4 },
   answers: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, answer: { flexGrow: 1, minWidth: '46%' }, pair: { flexDirection: 'row', gap: 10 }, half: { flex: 1, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 10 }, redo: { width: 44, height: 44, marginRight: -12, backgroundColor: 'transparent' },
   tab: { flex: 1, paddingHorizontal: 6 }, barRow: { flexDirection: 'row', alignItems: 'center', gap: 12 }, barName: { minWidth: 44 }, barN: { minWidth: 54, textAlign: 'right' }, left: { alignSelf: 'flex-start', paddingHorizontal: 0 }, gapTop: { marginTop: 10 },
 });

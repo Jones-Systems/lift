@@ -31,9 +31,9 @@ export function V5() {
         <Press accessibilityRole="tab" onPress={() => go(4)} label={`My set, ${mine.length} exercises`} accessibilityState={{ selected: at === 4 }} testID="ly1-tab-set" style={p.tab}><View style={[p.badge, { backgroundColor: at === 4 ? c.main : c.tint }]}><T size={16} w={1} num color={at === 4 ? c.onMain : c.ink} most={1.25}>{mine.length}</T></View></Press>
       </View>
       <View style={k_.fill} onLayout={(e) => setHigh(e.nativeEvent.layout.height)}>
-        {page ? <View style={[p.stage, { height: f.small ? 200 : 400 }]}><Closeup m={page} /></View> : null}
+        {page ? <View style={[p.stage, { height: f.small ? 172 : 400 }]}><Closeup m={page} /></View> : null}
         <ScrollView ref={strip} horizontal pagingEnabled showsHorizontalScrollIndicator={false} contentOffset={{ x: at * wide, y: 0 }} contentContainerStyle={{ height: high }} scrollEventThrottle={32} onScroll={(e) => { const i = Math.round(e.nativeEvent.contentOffset.x / wide); if (i !== at && i >= 0 && i < 5) setAt(i); }} style={k_.fill} testID="ly1-strip">
-          {MUSCLE_IDS.map((m) => <View key={m} style={{ width: wide, height: high }}><View style={{ height: f.small ? 200 : 400 }} pointerEvents="none" /><MusclePage m={m} on={has(PAGE[m].move)} flip={() => flip(PAGE[m].move)} next={() => go(MUSCLE_IDS.indexOf(m) + 1)} /></View>)}
+          {MUSCLE_IDS.map((m) => <View key={m} style={{ width: wide, height: high }}><View style={{ height: f.small ? 172 : 400 }} pointerEvents="none" /><MusclePage m={m} on={has(PAGE[m].move)} flip={() => flip(PAGE[m].move)} next={() => go(MUSCLE_IDS.indexOf(m) + 1)} /></View>)}
           <View style={{ width: wide, height: high }}><SetPage mine={mine} flip={flip} go={go} /></View>
         </ScrollView>
       </View>
@@ -55,7 +55,7 @@ function MusclePage({ m, on, flip, next }: { m: MuscleId; on: boolean; flip: () 
   const f = useFlow(), { s, act, small } = f, c = useLook(), counter = useCounter(), g = PAGE[m], x = MUSCLES[m], q = lookOf(g.look), pair = g.count ? s.counts[g.count] : null, short = pair ? lower(pair) : null, [why, setWhy] = useState(false);
   const done = seen(s, m), first = g.count ? lower(s.before[g.count]) ?? 'L' : 'L', open = pair ? [first, other(first)].find((side) => pair[side] === null) : undefined;
   return (
-    <ScrollView style={[k_.fill, p.panel, { backgroundColor: c.panel }]} contentContainerStyle={[p.inner, { paddingBottom: f.bottom + 4 }]}>
+    <View style={[k_.fill, p.panel, { backgroundColor: c.panel, paddingBottom: f.bottom }]}><ScrollView contentContainerStyle={p.inner}>
       <View><T size={small ? 24 : 28} w={2}>{x.name}</T><T size={16} color={c.soft}>{x.job}</T></View>
       {s.looks[g.look] === null ? (
         <View style={k_.gap8}><T w={1}>{q.ask}</T><View style={k_.wrap}>{q.options.map(([a, label]) => <Pick key={a} label={label} on={false} onPress={() => act({ type: 'look', id: g.look, answer: a })} testID={`ly1-answer-${a}`} style={p.grow} />)}</View></View>
@@ -73,7 +73,7 @@ function MusclePage({ m, on, flip, next }: { m: MuscleId; on: boolean; flip: () 
       {why ? <Rise><T size={16} color={c.soft}>{COMMON}</T></Rise> : null}
       {done ? <View style={k_.row8}><Btn kind={on ? 'quiet' : 'main'} icon={on ? 'check' : 'plus'} label={on ? 'In my set' : `Add ${inline(g.move)}`} onPress={flip} style={k_.fill} testID={`ly1-add-${m}`} /><IconBtn icon="arrow-right" label="Next muscle" onPress={next} style={p.next} testID="ly1-next" /></View> : null}
       <View style={k_.between}><SeeLink style={k_.shrink} />{!why && done ? <Btn kind="bare" label="Is that normal?" onPress={() => setWhy(true)} testID="ly1-why" /> : null}</View>
-    </ScrollView>
+    </ScrollView></View>
   );
 }
 function SetPage({ mine, flip, go }: { mine: readonly MoveId[]; flip: (id: MoveId) => void; go: (i: number) => void }) {
@@ -94,6 +94,6 @@ function SetPage({ mine, flip, go }: { mine: readonly MoveId[]; flip: (id: MoveI
 }
 const p = StyleSheet.create({
   tabs: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 }, tab: { minHeight: 48, minWidth: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6 }, under: { height: 3, borderRadius: 2, alignSelf: 'stretch', marginTop: 4 }, badge: { minWidth: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  stage: { position: 'absolute', left: 0, right: 0, top: 0, zIndex: 2, pointerEvents: 'box-none' }, show: { position: 'absolute', right: 16, bottom: 14 }, shut: { position: 'absolute', right: 16, top: 8 }, panel: { borderTopLeftRadius: 32, borderTopRightRadius: 32, flexGrow: 1 }, inner: { padding: 22, paddingTop: 18, gap: 14, flexGrow: 1 }, grow: { flexGrow: 1 },
+  stage: { position: 'absolute', left: 0, right: 0, top: 0, zIndex: 2, pointerEvents: 'box-none' }, show: { position: 'absolute', right: 16, bottom: 14 }, shut: { position: 'absolute', right: 16, top: 8 }, panel: { borderTopLeftRadius: 32, borderTopRightRadius: 32, flexGrow: 1 }, inner: { padding: 22, paddingTop: 18, paddingBottom: 8, gap: 14, flexGrow: 1 }, grow: { flexGrow: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46 }, side: { minWidth: 44 }, n: { minWidth: 32, textAlign: 'right' }, next: { width: 56, height: 56, borderRadius: 28 }, set: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 20, gap: 12 }, item: { borderRadius: 26, paddingLeft: 18, paddingRight: 8, paddingVertical: 8 }, itemName: { minHeight: 48, justifyContent: 'center' }, foot: { paddingHorizontal: 22, paddingTop: 10 },
 });

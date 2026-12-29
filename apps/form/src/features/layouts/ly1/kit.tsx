@@ -20,7 +20,7 @@ export const STEEL: Theme = {
 export const Look = createContext<Theme>(STEEL);
 export const useLook = () => useContext(Look);
 
-export type Flow = Readonly<{ s: State; act: Dispatch<Action>; calm: boolean; scale: number; small: boolean; big: boolean; wide: number; tall: number; top: number; bottom: number; see: () => void }>;
+export type Flow = Readonly<{ s: State; act: Dispatch<Action>; calm: boolean; scale: number; small: boolean; big: boolean; wide: number; tall: number; top: number; /** Kept free at the foot, for the phone's own edge and the credit. */ bottom: number; see: () => void }>;
 const FlowContext = createContext<Flow | null>(null);
 export const FlowProvider = FlowContext.Provider;
 export const useFlow = () => { const f = useContext(FlowContext); if (!f) throw new Error('Outside the flow'); return f; };
@@ -163,7 +163,7 @@ export function Sheet({ children, onClose, title, testID }: { children: ReactNod
       <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: c.scrim }]} />
       <Rise from={60} style={[k_.sheet, { backgroundColor: c.panel, maxHeight: tall * 0.86 }]}>
         <View style={k_.sheetHead}><T size={24} w={2} accessibilityRole="header" style={k_.fill}>{title}</T><IconBtn icon="x" label="Close" onPress={onClose} testID="ly1-close" /></View>
-        <ScrollView contentContainerStyle={[k_.sheetBody, { paddingBottom: bottom + 24 }]}>{children}</ScrollView>
+        <ScrollView contentContainerStyle={k_.sheetBody}>{children}</ScrollView><View style={{ height: bottom }} />
       </Rise>
     </View>
   );
@@ -192,7 +192,7 @@ export const k_ = StyleSheet.create({
   icon: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' }, pick: { minHeight: 48, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 }, value: { minWidth: 60, alignItems: 'center' }, near: { width: 44, height: 44 }, close: { gap: 0 }, valueNear: { minWidth: 54 }, steppers: { gap: 4, flexWrap: 'wrap' },
   undo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44 }, undoBtn: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  cover: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', zIndex: 50 }, sheet: { borderTopLeftRadius: 32, borderTopRightRadius: 32, overflow: 'hidden' }, sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 24, paddingRight: 16, paddingTop: 18, paddingBottom: 8 }, sheetBody: { paddingHorizontal: 24, gap: 16 },
+  cover: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', zIndex: 50 }, sheet: { borderTopLeftRadius: 32, borderTopRightRadius: 32, overflow: 'hidden' }, sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 24, paddingRight: 16, paddingTop: 18, paddingBottom: 8 }, sheetBody: { paddingHorizontal: 24, paddingBottom: 12, gap: 16 },
   dot: { width: 8, height: 8, borderRadius: 4, marginTop: 8 }, now: { borderRadius: 22, padding: 18 }, link: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
 });
 export const steady = Platform.OS === 'web' ? ({ userSelect: 'none' } as ViewStyle) : null;

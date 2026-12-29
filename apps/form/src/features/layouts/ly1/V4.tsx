@@ -66,7 +66,7 @@ export function V4() {
   const check = q || now ? (
     <View style={[p.card, { backgroundColor: c.panel }]}>
       <View style={big ? k_.gap8 : p.beside}>
-        <View style={[p.person, big && p.personBig]}>
+        <View style={big ? p.personBig : p.person}>
           <Body style={k_.fill} pose={q ? 'stand' : now?.id === 'heel' ? 'heel' : 'hipstand'} mirror={q || !now ? true : now.side === 'L'} side={q ? 'both' : 'L'} lean={q ? leanOf(s) : {}} lit={q || !now ? [] : [now.id === 'stand' ? 'hip' : 'calf']} shots={[{ yaw: q?.view === 'side' ? Math.PI / 2 : q ? 0 : 0.2, zoom: big ? 1 : q ? (q.view === 'side' ? 1 : 1.2) : now?.id === 'stand' ? 1.45 : 1.15 }]} label="You, from the side being asked about">
             {([b], box) => q ? q.view === 'side' ? <Plumb p={b} box={box} /> : <Levels p={b} box={box} at={['shoulder', 'hip', 'knee']} reach={12} strong={look === 'shoulders' ? 'shoulder' : look === 'hips' ? 'hip' : look === 'knees' ? 'knee' : null} /> : null}
           </Body>
@@ -99,7 +99,7 @@ export function V4() {
       <View style={[p.card, p.list, { backgroundColor: c.panel }]}>
         {s.moves.map((m) => (
           <View key={m}>
-            <Press onPress={() => setOpen(open === m ? null : m)} label={`${MOVES[m].name}, ${doseWords(s, m)}`} accessibilityState={{ expanded: open === m }} testID={`ly1-move-${m}`} style={p.move}><T size={18} w={1} style={k_.fill}>{MOVES[m].name}</T><T num color={c.soft} size={16}>{doseWords(s, m)}</T><Icon name={open === m ? 'chevron-down' : 'chevron-right'} size={18} color={c.soft} /></Press>
+            <Press onPress={() => setOpen(open === m ? null : m)} label={`${MOVES[m].name}, ${doseWords(s, m)}`} accessibilityState={{ expanded: open === m }} testID={`ly1-move-${m}`} style={p.move}><T size={18} w={1} style={big ? p.line : k_.fill}>{MOVES[m].name}</T><T num color={c.soft} size={16}>{doseWords(s, m)}</T><Icon name={open === m ? 'chevron-down' : 'chevron-right'} size={18} color={c.soft} /></Press>
             {open === m ? <Rise style={p.detail}><View style={p.film}><Body style={k_.fill} pose={m} play lit={[MOVES[m].muscle]} mirror shots={[{ x: 0, w: 0.5, yaw: m === 'chin' ? 0.4 : Math.PI * 0.85 }, { x: 0.5, w: 0.5, yaw: Math.PI / 2 }]} label={`${MOVES[m].name}, shown twice`} /></View><T>{MOVES[m].cues[0]}. {MOVES[m].cues[1]}.</T><Dose id={m} /><View style={k_.wrap}><SwapRow id={m} onSwap={setOpen} /><HurtLink id={m} /></View></Rise> : null}
             <Undo at={`move-${m}`} />
           </View>
@@ -132,7 +132,7 @@ export function V4() {
         ) : null}
         {planning ? plan : null}
       </ScrollView>
-      {q || now ? null : (
+      {q || now ? <View style={{ height: f.bottom }} /> : (
         <View style={[p.foot, { paddingBottom: f.bottom }]}>
           {stage === 'noticed' ? <Btn label={s.added ? 'Back to my plan' : 'Three small exercises until then'} onPress={() => act({ type: 'step', to: s.added ? 'done' : 'place' })} testID="ly1-next" />
             : stage === 'done' ? <View style={k_.row8}><Btn kind="quiet" label="Take out" onPress={() => act({ type: 'remove' })} style={k_.fill} testID="ly1-remove" /><Btn label="Check again" onPress={() => { setWhy(false); setShown(null); setFresh(true); act({ type: 'recheck' }); }} style={k_.fill} testID="ly1-recheck" /></View>
@@ -147,6 +147,6 @@ const p = StyleSheet.create({
   today: { position: 'absolute', top: 4, borderRadius: 27 }, spot: { position: 'absolute', width: 0, height: 0 }, dot: { position: 'absolute', left: -9, top: -9, width: 18, height: 18, borderRadius: 9, borderWidth: 3 }, label: { position: 'absolute', left: -24, width: 48 }, words: { position: 'absolute', left: 34, flexDirection: 'row', alignItems: 'baseline', gap: 5 },
   date: { position: 'absolute', width: 80 }, tick: { position: 'absolute', width: 7, height: 7, borderRadius: 4 }, when: { position: 'absolute', width: 48, minHeight: 48, alignItems: 'center', paddingTop: 13, gap: 7 }, ring: { width: 22, height: 22, borderRadius: 11, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center' }, cover: { position: 'absolute', left: 22, top: 60, minHeight: 48, gap: 2 },
   switch: { position: 'absolute', right: 14, top: 0, flexDirection: 'row' }, half: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, justifyContent: 'center' },
-  card: { borderRadius: 30, padding: 16, gap: 10, flexGrow: 1 }, list: { paddingVertical: 6, gap: 0, flexGrow: 0 }, why: { flexGrow: 0 }, where: { flex: 0.8, minHeight: 170 }, result: { flexDirection: 'row', gap: 12 }, fills: { flexGrow: 1 }, beside: { flexDirection: 'row', gap: 12, flexGrow: 1 }, person: { flex: 0.8, minHeight: 270 }, personBig: { flex: 0, minHeight: 0, height: 210 }, ask: { flex: 1, gap: 12, justifyContent: 'center' }, did: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 44 }, last: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, flexShrink: 1 },
+  card: { borderRadius: 30, padding: 16, gap: 10, flexGrow: 1 }, list: { paddingVertical: 6, gap: 0, flexGrow: 0 }, why: { flexGrow: 0 }, where: { flex: 0.8, minHeight: 170 }, result: { flexDirection: 'row', gap: 12 }, fills: { flexGrow: 1 }, beside: { flexDirection: 'row', gap: 12, flexGrow: 1 }, person: { flex: 0.8, minHeight: 270 }, personBig: { height: 210 }, line: { width: '100%' }, ask: { flex: 1, gap: 12, justifyContent: 'center' }, did: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 44 }, last: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, flexShrink: 1 },
   grow: { flexGrow: 1, paddingHorizontal: 12 }, move: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', minHeight: 56, columnGap: 10 }, detail: { gap: 10, paddingBottom: 10 }, film: { height: 210 }, start: { alignSelf: 'flex-start' }, inset: { paddingHorizontal: 6 }, foot: { paddingHorizontal: 22, paddingTop: 8 },
 });

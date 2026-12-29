@@ -67,9 +67,9 @@ export function V2() {
         ) : (
           <>
             <T size={24} w={2} centre>{s.round === 2 ? compare(s).title : finding.title}</T>
-            {s.step === 'why' ? <Rise style={k_.gap8}><T>{finding.why}</T>{big ? null : <T size={16} color={c.soft}>{COMMON}</T>}</Rise> : <Press onPress={() => act({ type: 'step', to: 'why' })} label="Why" testID="ly1-why" style={p.mid}><T w={1} color={c.main}>Why?</T><Icon name="chevron-down" size={18} color={c.main} /></Press>}
+            {s.step === 'why' ? <Rise style={k_.gap8}><T>{finding.why}</T>{big ? null : <T size={16} color={c.soft}>{COMMON}</T>}</Rise> : <View style={small ? k_.between : null}><Press onPress={() => act({ type: 'step', to: 'why' })} label="Why" testID="ly1-why" style={p.mid}><T w={1} color={c.main}>Why?</T><Icon name="chevron-down" size={18} color={c.main} /></Press>{small ? <SeeLink style={k_.shrink} /> : null}</View>}
             <Btn label={s.added ? 'Back to my plan' : 'What to do about it'} after="arrow-right" onPress={() => act({ type: 'step', to: s.added ? 'done' : 'moves' })} testID="ly1-next" />
-            {s.step === 'why' ? null : <SeeLink style={p.mid} />}
+            {s.step === 'why' || small ? null : <SeeLink style={p.mid} />}
           </>
         )}
       </View>

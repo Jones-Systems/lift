@@ -22,12 +22,12 @@ export function V10() {
   const base = looking ? (look.view === 'side' ? Math.PI / 2 : 0) : s.step === 'count' ? 0.2 : s.step === 'moves' ? (open === 'chin' ? 1.2 : Math.PI * 0.82) : finding.key === 'neck' ? 0.6 : Math.PI * 0.86, yaw = base + turn * (Math.PI / 2);
   useEffect(() => setTurn(0), [spot, s.step, open]);
   // The body stands between the title and the sheet, whatever height the sheet has.
-  const free = Math.max(small ? 250 : 330, tall - low - 60), pose = s.step === 'count' ? (now.id === 'stand' ? 'hipstand' : 'heel') : s.step === 'moves' ? open : 'stand';
+  const free = Math.max(small ? 250 : 330, tall - low - 46 - f.bottom), pose = s.step === 'count' ? (now.id === 'stand' ? 'hipstand' : 'heel') : s.step === 'moves' ? open : 'stand';
   const answer = (a: Parameters<typeof act>[0]) => { act(a); const rest = LOOKS.find((l) => l.id !== spot && s.looks[l.id] === null); if (rest) setTimeout(() => setSpot(rest.id), f.calm ? 0 : 640); };
   const title = looking ? 'How you line up' : s.step === 'count' ? 'One leg at a time' : s.step === 'moves' ? MOVES[open].name : s.step === 'place' ? 'Where they go' : s.step === 'done' ? 'In your plan' : two ? 'Then and now' : 'What stood out';
   return (
     <View style={k_.fill}>
-      <Svg width={wide} height={tall} style={StyleSheet.absoluteFill}><Defs><LinearGradient id="day" x1="0" y1="0" x2="0.35" y2="1"><Stop offset="0" stopColor="#fbfdfe" /><Stop offset="0.55" stopColor="#e4edf4" /><Stop offset="1" stopColor="#cfdee9" /></LinearGradient></Defs><Rect width={wide} height={tall} fill="url(#day)" /></Svg>
+      <Svg width={wide} height={tall} style={StyleSheet.absoluteFill}><Defs><LinearGradient id="day" x1="0" y1="0" x2="0.35" y2="1"><Stop offset="0" stopColor="#f8fbfd" /><Stop offset="0.55" stopColor="#e9f0f5" /><Stop offset="1" stopColor="#dce7ef" /></LinearGradient></Defs><Rect width={wide} height={tall} fill="url(#day)" /></Svg>
       <View style={{ position: 'absolute', left: 0, right: 0, top: f.top + 40, height: free }}>
         <Body style={k_.fill} pose={pose} play={s.step === 'moves'} again={again} mirror={s.step === 'count' ? now.side === 'L' : true} lean={s.step === 'count' ? {} : leanOf(s)} side={s.step === 'count' ? 'L' : s.step === 'moves' ? 'both' : finding.side ?? 'both'}
           lit={looking || (finding.key === 'close' && s.step !== 'moves') ? [] : s.step === 'count' ? [now.id === 'stand' ? 'hip' : 'calf'] : s.step === 'moves' ? [MOVES[open].muscle] : finding.key === 'close' ? [] : [finding.key]} shots={[{ yaw, zoom: 1.03 }]} label="You, turned to the side being looked at">

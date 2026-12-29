@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, ScrollView, StyleSheet, View } from 'react-native';
 import { compare, Dose, PlaceRow } from './blocks';
 import { Body, Btn, Icon, IconBtn, k_, leanOf, Levels, Plumb, Press, Rise, SeeLink, STEEL, T, Undo, unitOf, useCounter, useFlow, useLook, type Theme } from './kit';
-import { againOn, COMMON, COUNT_IDS, COUNTS, countsDone, doseOf, extraMinutes, findingOf, LAST, inline, LOOKS, lookOf, looksDone, MOVES, MUSCLES, nextCount, nextLook, placeWords, sideWord, SIDES, spares, type LookId } from './model';
+import { againOn, COMMON, COUNT_IDS, COUNTS, countsDone, doseOf, doseWords, extraMinutes, findingOf, LAST, inline, LOOKS, lookOf, looksDone, MOVES, MUSCLES, nextCount, nextLook, placeWords, sideWord, SIDES, spares, type LookId } from './model';
 import type { Shot } from './person/types';
 
 /** The one full-screen tone, for the moments someone is moving. Dark words stay readable on it. */
@@ -81,7 +81,7 @@ export function V9() {
         </>
       ) : (
         <>
-          <ScrollView contentContainerStyle={[p.page, { minWidth: wide }]}>{stage === 'place' ? <><T size={36} w={2}>When will you do them?</T><PlaceRow /><Undo at="place" /><Undo at="added" /></> : <><T size={36} w={2}>{`${s.moves.length} exercises are in your plan`}</T><T size={20} color={soft}>{`${placeWords(s)}, ${extraMinutes(s) ? `${extraMinutes(s)} more minutes` : 'no extra time'}.`}</T><View style={[p.note, { backgroundColor: DOING.bg }]}><Icon name="calendar" size={22} color={DOING.ink} /><T w={1} color={DOING.ink} style={k_.shrink}>{`Next check ${againOn(s)}`}</T></View><SeeLink /></>}</ScrollView>
+          <ScrollView contentContainerStyle={[p.page, { minWidth: wide }]}>{stage === 'place' ? <><T size={36} w={2}>When will you do them?</T><PlaceRow /><Undo at="place" /><Undo at="added" /></> : <><T size={36} w={2}>{`${s.moves.length} exercises are in your plan`}</T><T size={20} color={soft}>{`${placeWords(s)}, ${extraMinutes(s) ? `${extraMinutes(s)} more minutes` : 'no extra time'}.`}</T><View style={[p.note, { backgroundColor: DOING.bg }]}><Icon name="calendar" size={22} color={DOING.ink} /><T w={1} color={DOING.ink} style={k_.shrink}>{`Next check ${againOn(s)}`}</T></View><View style={p.lines}>{s.moves.map((id) => <View key={id} style={k_.between}><T size={18} w={1} style={k_.shrink}>{MOVES[id].name}</T><T num color={soft}>{doseWords(s, id)}</T></View>)}</View><SeeLink /></>}</ScrollView>
           <View style={[p.foot, { paddingBottom: f.bottom + 4 }]}>{stage === 'place' ? <Btn label="Add to my plan" onPress={() => act({ type: 'commit' })} style={p.wide} testID="ly1-next" /> : <><Btn kind="quiet" label="Change something" onPress={() => { setAt(0); act({ type: 'step', to: 'moves' }); }} style={[p.wide, plain]} testID="ly1-change" /><Btn label="Check again now" onPress={() => { setWhy(false); act({ type: 'recheck' }); }} style={p.wide} testID="ly1-recheck" /></>}</View>
         </>
       )}
@@ -91,6 +91,6 @@ export function V9() {
 }
 const p = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, zIndex: 3 }, faint: { opacity: 0.25 }, foot: { paddingHorizontal: 22, paddingTop: 10, gap: 12 }, stack: { gap: 8 }, wide: { minHeight: 62, borderRadius: 31 }, tight: { minHeight: 52 }, slim: { paddingHorizontal: 20 }, middle: { alignSelf: 'stretch' },
-  behind: { position: 'absolute', left: 8, right: 8, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, lastly: { position: 'absolute', left: 24, bottom: 8 }, marks: { flexDirection: 'row', paddingHorizontal: 8, paddingTop: 2 }, page: { paddingHorizontal: 24, paddingTop: 24, gap: 16 }, note: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 28, padding: 20 },
+  behind: { position: 'absolute', left: 8, right: 8, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, lastly: { position: 'absolute', left: 24, bottom: 8 }, marks: { flexDirection: 'row', paddingHorizontal: 8, paddingTop: 2 }, page: { paddingHorizontal: 24, paddingTop: 24, gap: 16 }, lines: { gap: 16, paddingVertical: 8 }, note: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 28, padding: 20 },
   anywhere: { position: 'absolute', left: 0, right: 0, top: 70, height: '45%', zIndex: 2 },
 });
