@@ -38,7 +38,7 @@ export function V9({ at, seen }: VersionProps) {
         <View style={[ks.row, ks.between]}><T kind="title" size={22}>Weights</T><T size={16} tone="soft">{tried ? `${tried} of 5 found` : w.now.squat.known === 'guess' ? 'Light starts, not tried' : 'Not known yet'}</T></View>
         <View style={s.lines}>{ORDER.filter((x) => !out.includes(x)).map((x) => { const q = w.now[x], ok = q.known === 'tried'; return (
           <Pressable key={x} testID={`tsw-move-${x}`} accessibilityRole="button" accessibilityLabel={`${move(x).name}, ${ok ? `${q.lb} pounds` : 'not known yet'}`} onPress={() => { setI(ORDER.indexOf(x)); go('ready'); }} style={({ pressed }) => [s.lineRow, pressed && ks.pressed]}>
-            <T size={17} lines={1} style={s.lineName}>{SHORT[x]}</T><View style={ks.fill}><Steps n={steps[x] ?? 0} thin /></View><T kind={ok ? 'title' : 'body'} size={ok ? 26 : 16} tone={ok ? 'ink' : 'soft'} lines={1} style={s.lineLb}>{q.known === 'open' ? 'open' : q.lb}</T>
+            <T size={17} lines={1} style={s.lineName}>{SHORT[x]}</T><View style={ks.fill}><Steps n={steps[x] ?? 0} thin /></View><T kind={ok ? 'title' : 'body'} size={ok ? 26 : 16} tone={ok ? 'ink' : 'soft'} lines={1} style={s.lineLb}>{q.known === 'open' ? 'to find' : q.lb}</T>
           </Pressable>
         ); })}</View>
         <Btn id="tsw-go" kind={first ? 'soft' : 'main'} label={tried === 0 ? 'Find them, about 10 minutes' : tried < 5 ? `Next: ${move(ORDER.find((x) => w.now[x].known !== 'tried' && !out.includes(x)) ?? 'squat').name.toLowerCase()}` : 'Find one again'} onPress={() => { const n = ORDER.findIndex((x) => w.now[x].known !== 'tried' && !out.includes(x)); setI(n < 0 ? 0 : n); go('ready'); }} />
@@ -147,6 +147,6 @@ function Race({ ghost, paused, onBack, onWrong, over, done }: { ghost: number[] 
   );
 }
 const s = StyleSheet.create({
-  date: { marginTop: 10 }, block: { marginTop: 18 }, lines: { marginTop: 6, marginBottom: 10 }, lineRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 12 }, lineName: { width: 84 }, lineLb: { width: 44, textAlign: 'right' }, thin: { marginTop: 0, gap: 4 }, flat: { paddingHorizontal: 0 }, pick: { marginVertical: 6 }, score: { gap: 10, marginTop: 14, marginBottom: 8 },
+  date: { marginTop: 10 }, block: { marginTop: 18 }, lines: { marginTop: 6, marginBottom: 10 }, lineRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 12 }, lineName: { width: 84 }, lineLb: { width: 54, textAlign: 'right' }, thin: { marginTop: 0, gap: 4 }, flat: { paddingHorizontal: 0 }, pick: { marginVertical: 6 }, score: { gap: 10, marginTop: 14, marginBottom: 8 },
   steps: { flexDirection: 'row', gap: 6, marginTop: 8 }, step: { flex: 1, height: 14, borderRadius: 7 }, behind: { minHeight: 76, borderRadius: 38 }, fell: { borderRadius: 28, padding: 18, gap: 14 }, track: { marginVertical: 12, justifyContent: 'center' }, run: { position: 'absolute', left: 0, right: 0, borderRadius: 24 }, tick: { position: 'absolute', width: 9, height: 28, borderRadius: 5 }, legend: { marginBottom: 12 }, tap: { flexGrow: 1, minHeight: 280, borderRadius: 40, alignItems: 'center', justifyContent: 'center' },
 });

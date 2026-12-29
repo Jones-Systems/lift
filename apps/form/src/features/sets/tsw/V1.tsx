@@ -95,11 +95,11 @@ export function V1({ at, seen }: VersionProps) {
       {change ? <Changed text={`${move(change.id).name} ${change.to > change.from ? 'up' : 'down'} from ${change.from} to ${change.to}.${w.changes[1] ? ` ${move(w.changes[1].id).name} moved with it.` : ''}`} onUndo={w.undo} /> : null}
       <Btn id="tsw-save" label="Use these on Thursday" onPress={() => go('home2')} />
     </View>}>
-      <View style={s.keptHead}><T kind="title" size={34} header>{skipped ? 'Starting light' : 'Where you’ll start'}</T><T tone="soft" style={ks.gap}>{skipped ? 'Nothing is known yet, so these sit at the light end. Tap a number beside one to change it.' : 'First weights in pounds, not targets. Rather have the one beside it? Tap it.'}</T></View>
+      <View style={s.keptHead}><T kind="title" size={34} header>{skipped ? 'Starting light' : 'Where you’ll start'}</T><T tone="soft" style={ks.gap}>{skipped ? 'Nothing is known yet, so these are the lightest we’d suggest. Tap a number beside one to change it.' : 'First weights in pounds, not targets. Rather have the one beside it? Tap it.'}</T></View>
       <View style={s.list}>
         {MOVES.filter((x) => !out.includes(x.id)).map((x, n) => { const v = w.now[x.id], less = step(v.lb, -1), more = step(v.lb, 1); return (
           <Arrive key={x.id} delay={n * 40} style={s.keptRow}>
-            <View style={ks.fill}><T kind="title" size={21}>{x.name}</T><T size={16} tone="soft">{x.small && v.known === 'open' ? 'Not tried, a light guess.' : v.known === 'open' ? 'Not known yet. The light end.' : v.why}</T></View>
+            <View style={ks.fill}><T kind="title" size={21}>{x.name}</T><T size={16} tone="soft">{v.known === 'open' ? 'Not tried, a light guess.' : v.why}</T></View>
             <View style={ks.row}>
               <Side lb={less} off={less === v.lb} name={x.name} word="lighter" id={`tsw-${x.id}-less`} onPress={() => w.feel(x.id, 'heavy', 'You asked for lighter.')} />
               <Arrive on={v.lb} from={0} style={[s.chosen, { backgroundColor: skin.wash2 }]}><T kind="title" size={30} center lines={1}>{v.lb}</T></Arrive>

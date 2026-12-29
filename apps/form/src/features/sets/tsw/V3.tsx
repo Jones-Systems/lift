@@ -31,7 +31,7 @@ function guess(picks: Picks): Weights {
       const lb = under(hand * SHARE[how]); if (best && lb <= best.lb) continue;
       best = { lb, known: 'guess', why: `${how === 'easy' ? 'A little less than' : 'About half of'} ${t.say}.` };
     }
-    out[m.id] = best ?? { lb: m.light, known: 'open', why: m.id === 'press' ? 'Nothing at home is quite like pushing up from your chest, so this is the light end.' : 'Nothing you picked is like this one, so this is the light end.' };
+    out[m.id] = best ?? { lb: m.light, known: 'open', why: m.id === 'press' ? 'Nothing at home is quite like pushing up from your chest, so this is the lightest we’d suggest.' : 'Nothing you picked is like this one, so this is the lightest we’d suggest.' };
   }
   return out;
 }
@@ -84,13 +84,13 @@ export function V3({ at, seen }: VersionProps) {
   return (
     <Screen pad={0} top={<Bar onBack={() => go(none ? 'plan' : 'things')} onWrong={() => setWrong(true)} />} over={<Wrong open={wrong} onClose={() => setWrong(false)} onStop={() => { setWrong(false); go('plan'); }} />}
       foot={<View style={s.foot}>{c ? <Changed text={`${move(c.id).name} ${c.to < c.from ? 'down' : 'up'} from ${c.from} to ${c.to}.${w.changes[1] ? ` ${move(w.changes[1].id).name} moved with it.` : ''}`} onUndo={w.undo} /> : null}<Btn id="tsw-save" label="Put these in my plan" onPress={() => { w.quiet(); go('plan2'); }} /></View>}>
-      <View style={s.head}><T kind="title" size={32} header>{none ? 'We don’t know yet' : 'Your first guesses'}</T><T tone="soft" style={s.sub}>{none ? 'So everything starts at the light end.' : 'Taken from what you told us. Try them, then change them.'}</T></View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={296} decelerationRate="fast" contentContainerStyle={s.pages}>
+      <View style={s.head}><T kind="title" size={32} header>{none ? 'We don’t know yet' : 'Your first guesses'}</T><T tone="soft" style={s.sub}>{none ? 'So everything starts at the lightest we’d suggest.' : 'Taken from what you told us. Try them, then change them.'}</T></View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={314} decelerationRate="fast" contentContainerStyle={s.pages}>
         {MOVES.map((m) => { const v = w.now[m.id]; return (
           <View key={m.id} style={[s.page, { minHeight: short ? 300 : 430 }]}>
             <T kind="title" size={24}>{m.name}</T>
-            <View style={[ks.base, s.num]}><T kind="title" size={96}>{v.lb}</T><T tone="soft" style={s.unit}>pounds{m.hold.includes('each hand') ? '\neach hand' : ''}</T></View>
-            <Nudge name={m.name} id={`tsw-${m.id}`} onLess={() => w.feel(m.id, 'heavy', 'You asked for lighter.')} onMore={() => w.feel(m.id, 'light', 'You asked for heavier.')} />
+            <View style={[ks.row, ks.between, s.num]}><T kind="title" size={96} lines={1}>{v.lb}</T><Nudge name={m.name} id={`tsw-${m.id}`} onLess={() => w.feel(m.id, 'heavy', 'You asked for lighter.')} onMore={() => w.feel(m.id, 'light', 'You asked for heavier.')} /></View>
+            <T tone="soft">pounds{m.hold.includes('each hand') ? ', each hand' : ''}</T>
             <T kind="title" size={short ? 22 : 27} lead={1.22} tone={v.known === 'open' ? 'soft' : 'accent'} style={s.why}>{v.why}</T>
             {/^(A little|About)/.test(v.why) ? <T tone="soft">You lift that once. Here it’s eight times.</T> : null}
           </View>
@@ -101,5 +101,5 @@ export function V3({ at, seen }: VersionProps) {
 }
 const s = StyleSheet.create({
   date: { marginTop: 14, marginBottom: 10 }, flat: { paddingHorizontal: 0, marginTop: 6 }, title: { marginTop: 12 }, sub: { marginTop: 6 }, cloud: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 16, marginHorizontal: -12, rowGap: 4 },
-  thing: { borderRadius: 24, paddingHorizontal: 12, paddingVertical: 6, minHeight: 46, justifyContent: 'center' }, head: { paddingHorizontal: 24, paddingTop: 12 }, pages: { paddingHorizontal: 24, paddingTop: 26, gap: 24 }, page: { width: 272 }, num: { gap: 10, marginTop: 8, marginBottom: 12 }, unit: { flexShrink: 1 }, why: { marginTop: 24, marginBottom: 10 }, foot: { gap: 10 },
+  thing: { borderRadius: 24, paddingHorizontal: 12, paddingVertical: 6, minHeight: 46, justifyContent: 'center' }, head: { paddingHorizontal: 24, paddingTop: 12 }, pages: { paddingHorizontal: 24, paddingTop: 26, gap: 24 }, page: { width: 290 }, num: { gap: 10, marginTop: 8 }, why: { marginTop: 24, marginBottom: 10 }, foot: { gap: 10 },
 });

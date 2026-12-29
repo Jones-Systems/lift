@@ -35,7 +35,7 @@ export type Weights = Readonly<Record<MoveId, Weight>>;
 export type Change = Readonly<{ id: MoveId; from: number; to: number; why: string }>;
 export type Feel = 'light' | 'right' | 'heavy';
 
-export const LIGHTEST = 'The light end of the rack, because nothing is known yet.';
+export const LIGHTEST = 'The lightest we’d suggest, because nothing is known yet.';
 export const startLight = (): Weights => Object.fromEntries(MOVES.map((m) => [m.id, { lb: m.light, known: 'open', why: LIGHTEST }])) as Record<MoveId, Weight>;
 
 /**

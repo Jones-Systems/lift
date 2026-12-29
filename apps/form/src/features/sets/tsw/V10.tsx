@@ -60,7 +60,7 @@ export function V10({ at, seen }: VersionProps) {
     <Screen pad={20} on={screen} tabs={<Tabs on={later ? 'progress' : 'plan'} />} foot={<View style={s.foot}>
       {told ? <Changed text={told} onUndo={past ? () => { setAll(past); setPast(null); setTold(null); } : undefined} /> : null}
       {later ? <Btn id="tsw-go" label="Try one again" onPress={() => open('row')} /> : next ? <Btn id="tsw-go" label={known ? `Next: ${next.name.toLowerCase()}` : 'Start with the row, 2 minutes'} onPress={() => open(next.id)} /> : <Btn id="tsw-save" label="Use these in my plan" onPress={() => { setOld(all); setTold(null); setPast(null); go('later'); }} />}
-      {!later && !known ? <Btn kind="plain" id="tsw-skip" label="Skip, both sides start light" onPress={() => { setPast(all); setAll({ row: { l: 5, r: 5 }, raise: { l: 2, r: 2 } }); setTold('Row 5 and side raise 2, both sides. The light end, because nothing is known.'); }} /> : null}
+      {!later && !known ? <Btn kind="plain" id="tsw-skip" label="Skip, both sides start light" onPress={() => { setPast(all); setAll({ row: { l: 5, r: 5 }, raise: { l: 2, r: 2 } }); setTold('Row 5 and side raise 2, both sides. The lightest we’d suggest, because nothing is known.'); }} /> : null}
     </View>}>
       <T kind="title" size={30} header style={s.top}>{later ? 'Left and right, 9 February' : 'Left and right'}</T>
       <T style={s.sub}>{later ? 'The outline is you in December. Try one again when you like and see if the shape has moved.' : known ? 'Both sides always get the same work.' : 'Sides are rarely the same, and that’s ordinary. Try each on its own, then both get the same work.'}</T>
@@ -78,13 +78,13 @@ export function V10({ at, seen }: VersionProps) {
 }
 function read(kind: Kind, v: Side): string { return v === null ? 'not known yet' : kind === 'lb' ? `${v} lb` : kind === 'hold' ? (v >= SIDE_CAP ? `${SIDE_CAP}+ s` : `${v} s`) : v === 1 ? 'Free' : 'Holding on'; }
 function Wing({ kind, max, v, was, left }: { kind: Kind; max: number; v: Side; was: Side; left?: boolean }) {
-  const { skin } = useKit(), full = (x: number) => (kind === 'yes' ? (x === 1 ? 92 : 62) : 34 + (Math.min(x, max) / max) * 62), size = useGlide(v === null ? 34 : full(v)), side = left ? { right: 0 } : { left: 0 };
+  const { skin } = useKit(), full = (x: number) => (kind === 'yes' ? (x === 1 ? 92 : 62) : 44 + (Math.min(x, max) / max) * 52), size = useGlide(v === null ? 44 : full(v)), side = left ? { right: 0 } : { left: 0 };
   const shape = left ? s.wingL : s.wingR;
   return (
     <View style={s.half}>
       <Animated.View style={[s.wing, shape, side, { backgroundColor: v === null ? skin.wash : skin.wash2, width: size.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] }) }]} />
       {was !== null ? <View style={[s.wing, shape, side, { width: `${full(was)}%`, borderWidth: 2, borderColor: skin.wash3 }]} /> : null}
-      <View style={[s.value, left ? { right: 14 } : { left: 14 }]}><T kind={v === null ? 'body' : 'title'} size={v === null ? 16 : kind === 'yes' ? 18 : 24} tone={v === null ? 'soft' : 'ink'} lines={1}>{v === null ? 'open' : read(kind, v)}</T></View>
+      <View style={[s.value, left ? { right: 14 } : { left: 14 }]}><T kind={v === null ? 'body' : 'title'} size={v === null ? 16 : kind === 'yes' ? 18 : 24} tone={v === null ? 'soft' : 'ink'} lines={1}>{v === null ? 'to find' : read(kind, v)}</T></View>
     </View>
   );
 }

@@ -15,7 +15,7 @@ function tuned(all: Weights, by: MoveId, lb: number, sure: readonly MoveId[], ow
   const out: Record<MoveId, Weight> = { ...all }, base = rackAt(lb) - FROM_SQUAT[by];
   for (const m of MOVES) {
     if (m.id === by) out[m.id] = { lb, known: 'guess', why: own };
-    else if (!sure.includes(m.id)) out[m.id] = { lb: RACK[Math.min(LAST, Math.max(0, base + FROM_SQUAT[m.id]))], known: 'guess', why: m.small ? `Well below your ${SHORT[by].toLowerCase()}. Small muscles need far less.` : `By ear, from your ${SHORT[by].toLowerCase()}. Not tried yet.` };
+    else if (!sure.includes(m.id)) out[m.id] = { lb: RACK[Math.min(LAST, Math.max(0, base + FROM_SQUAT[m.id]))], known: 'guess', why: m.small ? `Well below your ${SHORT[by].toLowerCase()}. Small muscles need far less.` : `Guessed from your ${SHORT[by].toLowerCase()}. Not tried yet.` };
   }
   return out;
 }
@@ -60,7 +60,7 @@ export function V4({ at, seen }: VersionProps) {
   );
 
   return (
-    <Screen top={<Bar onBack={() => go(later ? 'plan2' : 'plan')} middle={<T size={16} tone="soft">{sure.length ? `${sure.length} sure, ${6 - sure.length} by ear` : 'All by ear'}</T>} />} foot={<View style={s.foot}>
+    <Screen top={<Bar onBack={() => go(later ? 'plan2' : 'plan')} middle={<T size={16} tone="soft">{sure.length ? `${sure.length} sure, ${6 - sure.length} guessed` : 'All guessed'}</T>} />} foot={<View style={s.foot}>
       {note ? <Changed text={note} onUndo={past.length ? undo : undefined} /> : null}
       {on ? (
         <Arrive on={on} style={[s.panel, { backgroundColor: skin.wash }]}>
@@ -92,7 +92,7 @@ function Lane({ id, lb, was, col, on, sure, pick, put }: { id: MoveId; lb: numbe
     <View style={s.lane} {...pan.panHandlers}>
       {was !== undefined && was !== lb ? <View style={[s.pill, s.ghost, { left: rackAt(was) * col, backgroundColor: skin.wash }]} /> : null}
       <Animated.View style={[s.pill, { left: x, backgroundColor: sure ? skin.accent : on ? skin.wash3 : skin.wash2 }]}>
-        <Pressable testID={`tsw-lane-${id}`} accessibilityRole="adjustable" accessibilityLabel={`${move(id).name}, ${lb} pounds${sure ? ', sure' : ', by ear'}`} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => put(step(lb, e.nativeEvent.actionName === 'increment' ? 1 : -1))} onPress={pick} style={s.pillIn}>
+        <Pressable testID={`tsw-lane-${id}`} accessibilityRole="adjustable" accessibilityLabel={`${move(id).name}, ${lb} pounds${sure ? ', sure' : ', guessed'}`} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => put(step(lb, e.nativeEvent.actionName === 'increment' ? 1 : -1))} onPress={pick} style={s.pillIn}>
           <T kind="title" size={22} tone={sure ? skin.onAccent : 'ink'} lines={1}>{lb}</T><T size={16} kind="strong" tone={sure ? skin.onAccent : 'ink'} lines={1}>{SHORT[id]}</T>
         </Pressable>
       </Animated.View>

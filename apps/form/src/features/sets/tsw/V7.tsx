@@ -36,7 +36,7 @@ export function V7({ at, seen }: VersionProps) {
     return (
       <Screen on={screen} tabs={<Tabs on="today" />} foot={<>
         <Btn id="tsw-go" label={screen === 'home' ? 'Pick my first weights' : screen === 'thursday' ? 'Tell us, six taps' : screen === 'home2' ? 'Look at them again' : 'See where to start'} onPress={() => { setI(0); if (screen === 'home3') { setOld(all); setAll(opened(all)); go('away'); } else go(screen === 'home' ? 'choose' : screen === 'thursday' ? 'after' : 'since'); }} />
-        {screen === 'home' ? <Btn kind="plain" id="tsw-skip" label="Skip, take the light end of each" onPress={() => { setAll(Object.fromEntries(MOVES.map((q) => [q.id, { ...all[q.id], at: all[q.id].lo }])) as All); go('thursday'); }} /> : screen === 'thursday' ? <Btn kind="plain" label="Not now, leave them wide" onPress={() => go('home2')} /> : null}
+        {screen === 'home' ? <Btn kind="plain" id="tsw-skip" label="Skip, take the lightest of each" onPress={() => { setAll(Object.fromEntries(MOVES.map((q) => [q.id, { ...all[q.id], at: all[q.id].lo }])) as All); go('thursday'); }} /> : screen === 'thursday' ? <Btn kind="plain" label="Not now, leave them wide" onPress={() => go('home2')} /> : null}
       </>}>
         <T tone="soft" style={s.date}>{screen === 'home' ? 'Tuesday 29 December' : screen === 'thursday' ? 'Thursday 31 December, after your workout' : screen === 'home2' ? 'Thursday 31 December' : 'Tuesday 11 May'}</T>
         <T kind="title" size={36} header>{copy[0]}</T><T style={ks.gap}>{copy[1]}</T>

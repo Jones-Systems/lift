@@ -51,11 +51,11 @@ export function V8({ at, seen }: VersionProps) {
             <View style={ks.row}><View style={ks.fill}><T kind="title" size={22}>Squat with {w.now.squat.lb}, up to 8</T><T size={16} tone="soft">Stop when it stops being easy.</T></View></View>
             <View style={[ks.row, s.count]}><T kind="title" size={52} tab style={s.countN}>{easy}</T><T style={ks.fill}>easy ones</T><Nudge name="Easy ones" onLess={() => setEasy(Math.max(0, easy - 1))} onMore={() => setEasy(Math.min(8, easy + 1))} back={skin.paper} /></View>
             <Btn id="tsw-count" label="Correct all six from this" onPress={counted} />
-          </Arrive> : on && c ? <Arrive on={on} style={[s.panel, { backgroundColor: skin.wash }]}><View style={ks.row}><View style={ks.fill}><T kind="title" size={22}>{SHORT[on]}, {c.lb}</T><T size={16} tone="soft">{blank ? 'The light end. August isn’t used.' : `It was ${AUGUST[on]} in August.`}</T></View><Nudge name={move(on).name} back={skin.paper} onLess={() => w.set(on, step(c.lb, -1))} onMore={() => w.set(on, step(c.lb, 1))} /></View></Arrive>
+          </Arrive> : on && c ? <Arrive on={on} style={[s.panel, { backgroundColor: skin.wash }]}><View style={ks.row}><View style={ks.fill}><T kind="title" size={22}>{SHORT[on]}, {c.lb}</T><T size={16} tone="soft">{blank ? 'The lightest we’d suggest. August isn’t used.' : `It was ${AUGUST[on]} in August.`}</T></View><Nudge name={move(on).name} back={skin.paper} onLess={() => w.set(on, step(c.lb, -1))} onMore={() => w.set(on, step(c.lb, 1))} /></View></Arrive>
             : <View style={s.shares} accessibilityRole="radiogroup" accessibilityLabel="How much of August to start with">{SHARES.map(([label, n]) => <Chip key={label} id={`tsw-share-${n}`} label={label} on={!blank && share === n} onPress={() => choose(n)} />)}</View>}
           {trying ? null : <Btn id="tsw-next" label={told ? 'Use these today' : 'Check with one squat set'} onPress={() => (told ? go('later') : (setOn(null), setTrying(true)))} />}
         </View>}>
-        <T kind="title" header>{blank ? 'From the light end' : trying || told ? 'August to today' : 'How much of August?'}</T>
+        <T kind="title" header>{blank ? 'Starting light' : trying || told ? 'August to today' : 'How much of August?'}</T>
         <Slope ids={ids} left={blank ? null : AUGUST} right={Object.fromEntries(MOVES.map((m) => [m.id, w.now[m.id].lb])) as Record<MoveId, number>} names={['August', 'Today']} height={tall} on={on} pick={(x) => { if (!trying) { setTold(null); setOn(on === x ? null : x); } }} />
         {out.length ? <Btn kind="plain" left label={`Put back ${out.map((x) => SHORT[x].toLowerCase()).join(', ')}`} onPress={() => setOut([])} style={s.flat} /> : null}
         <T size={16} tone="soft">{blank ? 'Your August records are still there if you want them.' : 'August is where you were, not a target. Tap a line to change one.'}</T>
@@ -84,8 +84,10 @@ export function V8({ at, seen }: VersionProps) {
 /** Two dates and a line for each movement. The names keep a readable distance, so read the numbers, not the exact slope. */
 function Slope({ ids, left, right, names, height, on, pick }: { ids: readonly MoveId[]; left: Record<MoveId, number> | null; right: Record<MoveId, number>; names: readonly [string, string]; height: number; on: MoveId | null; pick: (id: MoveId) => void }) {
   const { skin } = useKit(), { w: wide } = useWide(), W = wide - 40, L = 132, R = 74, top = 34, H = height - top, gap = Math.min(46, H / 6.9), max = Math.max(...ids.map((x) => Math.max(left?.[x] ?? 0, right[x])), 20) * 1.02;
+  // One order for both ends, so no two lines ever cross.
+  const lead = left ?? right, order = [...ids].sort((a, b) => lead[b] - lead[a] || right[b] - right[a] || ids.indexOf(a) - ids.indexOf(b));
   const place = (v: Record<MoveId, number>): Record<MoveId, number> => {
-    const order = [...ids].sort((a, b) => v[b] - v[a] || (left ? left[b] - left[a] : 0) || ids.indexOf(a) - ids.indexOf(b)), y = order.map((x) => (1 - v[x] / max) * (H - gap) + gap / 2);
+    const y = order.map((x) => (1 - v[x] / max) * (H - gap) + gap / 2);
     for (let k = 1; k < y.length; k += 1) y[k] = Math.max(y[k], y[k - 1] + gap);
     const over = y[y.length - 1] - (H - gap / 2); if (over > 0) { y[y.length - 1] -= over; for (let k = y.length - 2; k >= 0; k -= 1) y[k] = Math.min(y[k], y[k + 1] - gap); }
     return Object.fromEntries(order.map((x, k) => [x, y[k]])) as Record<MoveId, number>;
