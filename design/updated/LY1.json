@@ -2,7 +2,7 @@
   "code": "LY1",
   "new": true,
   "title": "Alignment and the small muscles, clinical: ten versions",
-  "state": "draft",
+  "state": "ready",
   "summary": "Ten working versions of one self-check: how you line up, how long each side holds, a few small exercises and a later check.",
   "changes": [
     "1. The body is the menu: tap a place on the front or side view, answer in the panel below",
@@ -13,7 +13,7 @@
     "6. A conversation with Coach, by tapping or writing",
     "7. Inside today’s workout, with the exercises slotted between lifts; adds one cue carried into the lifts",
     "8. Version 2 on plain white, with one line that slides and tilts",
-    "9. Version 3 with a calm full-screen color, the count behind the person and movements as three still moments",
+    "9. Version 3 with a calm full-screen color, the count on both sides of the person, and movements as three still moments",
     "10. Version 1 with one body that turns, labels pinned to it and a clear sheet over it"
   ],
   "build": {

@@ -1,5 +1,5 @@
 // 9. One thing at a time, in version 3's order, told with color and scale. Looking is on cool white; doing fills the screen with
-// one calm steel tone, and the count stands behind the person. A movement is three still moments side by side, not a loop.
+// one calm steel tone, and the count stands large on both sides of the person. A movement is three still moments side by side, not a loop.
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, ScrollView, StyleSheet, View } from 'react-native';
 import { compare, Dose, PlaceRow } from './blocks';
