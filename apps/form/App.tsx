@@ -23,6 +23,8 @@ function JourneyRoot({ launch }: { launch: Launch }) {
   return <Journeys launch={launch} />;
 }
 
+function H1Root() { const { H1 } = require('./src/journeys/h1') as typeof import('./src/journeys/h1'); return <H1 />; }
+
 export default function App() {
   const query = Platform.OS === 'web' && typeof window !== 'undefined'
     ? new URLSearchParams(window.location.search)
@@ -45,7 +47,7 @@ export default function App() {
         transformOrigin: 'left top',
         overflow: 'hidden',
       }]}>
-      {fontsReady ? (gallery ? <GalleryShell /> : launch ? <JourneyRoot launch={launch} /> : <FormRuntime
+      {fontsReady ? (query?.get('journey') === 'h1' ? <H1Root /> : gallery ? <GalleryShell /> : launch ? <JourneyRoot launch={launch} /> : <FormRuntime
         {...(membership ? { renderMembership, wrapMembership } : {})}
         guidedPhotos={Platform.OS === 'ios' && process.env.EXPO_PUBLIC_FORM_GUIDED_PHOTOS === '1'}
         accountClosure={__DEV__ && process.env.EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE === 'source-only' ? 'source-only' : undefined}
