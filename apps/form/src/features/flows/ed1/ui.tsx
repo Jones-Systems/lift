@@ -10,7 +10,7 @@ export const useSkin = () => useContext(Skin);
 /** Family, size, line height, and the most this role grows with larger text. */
 const ROLE = {
   title: [font.title, 32, 36, 1.35], big: [font.strong, 24, 30, 1.6], name: [font.strong, 19, 24, 2.4], cue: [font.strong, 21, 27, 1.9], body: [font.text, 17, 23, 2.4],
-  strong: [font.strong, 17, 22, 2.4], note: [font.text, 16, 22, 2.4], small: [font.text, 15, 19, 2.4],
+  strong: [font.strong, 17, 22, 2.4], note: [font.text, 16, 22, 2.4], tag: [font.text, 16, 21, 1.4], count: [font.strong, 17, 22, 1.4], small: [font.text, 15, 19, 2.4],
 } as const;
 type Words = { role?: keyof typeof ROLE; color?: string; style?: StyleProp<TextStyle>; children: ReactNode; numberOfLines?: number; heading?: boolean; live?: boolean; testID?: string };
 export function Txt({ role = 'body', color, style, children, heading, live, ...rest }: Words) {

@@ -2,7 +2,7 @@
   "code": "ED1",
   "new": true,
   "title": "Swap this exercise",
-  "state": "draft",
+  "state": "ready",
   "summary": "From the exercise, one tap says why it won't work today, the same person shows each replacement, and one more tap swaps it for today or from now on.",
   "changes": [
     "Tap Swap, then The rack is taken: up to three replacements appear at once, and tapping one shows its movement and what changes.",

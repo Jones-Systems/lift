@@ -19,6 +19,7 @@ const param = (name: string): string | null => {
 const TEXT: Record<string, number> = { large: 1.4, ax2: 1.94 };
 /** With larger text the page scrolls, and the person keeps a window of this height. */
 const WINDOW = 210;
+const NONE: readonly Move[] = [];
 
 function useCalm(): boolean {
   const asked = param('motion'), [calm, setCalm] = useState(asked === 'reduced');
@@ -65,7 +66,7 @@ export function SwapFlow({ initial, scale = TEXT[param('text') ?? ''] ?? 1 }: { 
       <View testID="ed1" style={[st.page, { backgroundColor: c.ground }]}>
         <View style={st.phone}>
           <Stage move={seen} against={pick ? now : last ? moveOf(last.move) : null} marked={!!pick} tone={tone} top={head} bottom={roomy ? Math.max(0, height - head - WINDOW) : foot}
-            endFar={!!pick} plays={plays} reduceMotion={calm} onMoving={setMoving} label={`A person doing a ${seen.name.toLowerCase()}`} />
+            endFar={!!pick} soon={s.mode === 'choose' ? optionsNow(s) : NONE} plays={plays} reduceMotion={calm} onMoving={setMoving} label={`A person doing a ${seen.name.toLowerCase()}`} />
           {s.mode === 'list' ? <Whole s={s} send={send} />
             : roomy ? <ScrollView style={StyleSheet.absoluteFill} contentContainerStyle={st.tall}>{top}<View style={st.window} /><View style={{ backgroundColor: c.ground }}>{bottom}</View></ScrollView>
               : <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, st.apart]}>{top}{bottom}</View>}
@@ -120,7 +121,7 @@ function TryingHead({ s, send }: { s: State; send: Send }) {
           <Txt testID="ed1-reason" style={st.shrink}>{reasonText(now, s.reason)}.</Txt>
           <Link testID="ed1-change" label="Change the reason" words="Change" onPress={() => send({ type: 'back' })} />
         </Row>
-      ) : <Txt>What’s in the way?</Txt>}
+      ) : <Row style={st.ask}><Txt>What’s in the way?</Txt></Row>}
     </>
   );
 }
@@ -134,7 +135,7 @@ function Why({ s, send }: { s: State; send: Send }) {
     <View style={st.why}>
       <View style={st.wrap}>
         {now.busy ? pill({ kind: 'taken' }, now.busy, 'taken') : null}
-        {pill({ kind: 'dislike' }, 'I don’t like it', 'dislike')}
+        {pill({ kind: 'dislike' }, 'Don’t like it', 'dislike')}
       </View>
       {now.needs.length ? (
         <View style={st.group}>
@@ -155,7 +156,7 @@ function Why({ s, send }: { s: State; send: Send }) {
 }
 
 function Choose({ s, send, again, replay }: { s: State; send: Send; again: ReactNode; replay: () => void }) {
-  const { c, compact } = useSkin(), slot = slotOf(s), now = moveOf(slot.move), options = optionsNow(s), usual = usualSpan(s.reason), sore = s.reason?.kind === 'sore' ? s.reason.where : null;
+  const { c, compact, scale } = useSkin(), slot = slotOf(s), now = moveOf(slot.move), options = optionsNow(s), usual = usualSpan(s.reason), sore = s.reason?.kind === 'sore' ? s.reason.where : null;
   if (!options.length) {
     return (
       <View style={st.why}>
@@ -178,22 +179,22 @@ function Choose({ s, send, again, replay }: { s: State; send: Send; again: React
           <Link testID="ed1-skip" label="Skip it today" onPress={() => send({ type: 'skip' })} />
         </Row>
       ) : null}
-      <Row style={st.two}>
-        <Main testID="ed1-today" strong={usual === 'today'} label="Just today" sub={`${moveOf(slot.plan).name} on ${compact ? 'Fri' : NEXT}`} style={st.half} onPress={() => send({ type: 'swap', span: 'today' })} />
-        <Main testID="ed1-always" strong={usual === 'always'} label="From now on" sub={compact ? 'Tue and Fri' : DAYS} style={st.half} onPress={() => send({ type: 'swap', span: 'always' })} />
+      <Row style={[st.two, scale > 1.2 && st.over]}>
+        <Main testID="ed1-today" strong={usual === 'today'} label="Just today" sub={`${compact ? moveOf(slot.plan).short : moveOf(slot.plan).name} on ${NEXT}`} style={scale > 1.2 ? null : st.half} onPress={() => send({ type: 'swap', span: 'today' })} />
+        <Main testID="ed1-always" strong={usual === 'always'} label="From now on" sub={compact ? 'Tue and Fri' : DAYS} style={scale > 1.2 ? null : st.half} onPress={() => send({ type: 'swap', span: 'always' })} />
       </Row>
     </View>
   );
 }
 function Option({ m, on, from, s, onPress }: { m: Move; on: boolean; from: Move; s: State; onPress: () => void }) {
-  const { c, compact } = useSkin(), what = changes(from, m, s.reason, setsLeft(slotOf(s)));
+  const { c, compact, scale } = useSkin(), what = changes(from, m, s.reason, setsLeft(slotOf(s)));
   return (
     <Pressable testID={`ed1-option-${m.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={on ? `${m.name}. ${what.muscles} ${what.fit} ${what.sets}` : `${m.name}. ${m.gist}`} onPress={onPress}
       style={({ pressed }) => [st.option, on && [st.optionOn, { backgroundColor: c.quiet }], pressed && st.pressed]}>
       <Txt role="name">{m.name}</Txt>
       {on ? (
         <View style={st.what}>
-          <Row style={st.first}><View style={st.dot} /><Txt role="note" style={st.shrink}>{what.muscles}</Txt></Row>
+          <Row style={st.first}><View style={[st.dot, { marginTop: 6 * scale }]} /><Txt role="note" style={st.shrink}>{what.muscles}</Txt></Row>
           <Txt role="note">{what.fit}</Txt>
           <Txt role="note">{what.sets}</Txt>
         </View>
@@ -218,15 +219,15 @@ function Log({ s, send, again }: { s: State; send: Send; again: ReactNode }) {
             <Pressable key={i} testID={`ed1-set-${i}`} accessibilityRole="button" accessibilityState={{ selected: on }} disabled={slot.skipped || (!x && i !== nextSet(slot))}
               accessibilityLabel={`${mine ? name : `${moveOf(x.move).name}, set ${i + 1}`}. ${x ? `Done, ${x.reps} reps, ${weightText(moveOf(x.move), x.lb)}. Change it` : on ? 'Now' : 'To do'}`}
               onPress={() => { setFixing(!!x); send({ type: 'set', set: i }); }} style={[st.set, on && { backgroundColor: c.fill }]}>
-              <Row style={st.tick}>{x ? <Glyph name="check" points={17} color={c.main} /> : null}<Txt role="note" color={x || on ? c.ink : c.soft} numberOfLines={1} style={st.shrink}>{name}</Txt></Row>
-              <Txt role="strong" color={x || on ? c.ink : c.soft} numberOfLines={1}>{x ? (x.lb === null ? `${x.reps} reps` : `${x.reps} × ${x.lb}`) : on ? 'Now' : 'To do'}</Txt>
+              <Row style={st.tick}>{x ? <Glyph name="check" points={17} color={c.main} /> : null}<Txt role="tag" color={x || on ? c.ink : c.soft} numberOfLines={1} style={st.shrink}>{name}</Txt></Row>
+              <Txt role="count" color={x || on ? c.ink : c.soft} numberOfLines={1}>{x ? (x.lb === null ? `${x.reps} reps` : `${x.reps} × ${x.lb}`) : on ? 'Now' : 'To do'}</Txt>
             </Pressable>
           );
         })}
       </Row>
       <View style={[scale > 1.6 ? st.stack : st.pair, slot.skipped && st.faint]}>
         <Step id="reps" value={String(slot.reps)} unit={(saving && old ? old : m).eachLeg ? 'each leg' : 'reps'} disabled={off} send={send} />
-        {lb === null ? <View style={[st.step, st.half]}><Txt role="name" style={st.mid}>Bodyweight</Txt></View>
+        {lb === null ? <View style={[st.step, scale <= 1.6 && st.half]}><Txt role="name" style={st.mid}>Bodyweight</Txt></View>
           : <Step id="weight" value={String(lb)} unit={(old ?? m).weight?.each ? 'lb each' : 'lb'} disabled={off || !!old} send={send} />}
       </View>
       {!off ? <Main testID="ed1-log" label={saving ? `Save set ${s.set + 1}` : `Log set ${s.set + 1}`} onPress={() => { setFixing(false); send({ type: 'log' }); }} />
@@ -236,9 +237,9 @@ function Log({ s, send, again }: { s: State; send: Send; again: ReactNode }) {
   );
 }
 function Step({ id, value, unit, disabled, send }: { id: 'reps' | 'weight'; value: string; unit: string; disabled: boolean; send: Send }) {
-  const reps = id === 'reps';
+  const reps = id === 'reps', { scale } = useSkin();
   return (
-    <View style={[st.step, st.half]}>
+    <View style={[st.step, scale <= 1.6 && st.half]}>
       <Round testID={`ed1-${id}-less`} tone="fill" icon="minus" label={reps ? 'One rep fewer' : 'Less weight'} disabled={disabled} onPress={() => send({ type: id, by: -1 })} />
       <View accessible accessibilityLabel={`${value} ${unit}`} style={st.mid}><Txt role="big" style={st.center} testID={`ed1-${id}`}>{value}</Txt><Txt role="small" style={st.center}>{unit}</Txt></View>
       <Round testID={`ed1-${id}-more`} tone="fill" icon="plus" label={reps ? 'One rep more' : 'More weight'} disabled={disabled} onPress={() => send({ type: id, by: 1 })} />
@@ -284,12 +285,12 @@ function Whole({ s, send }: { s: State; send: Send }) {
 const st = StyleSheet.create({
   page: { flex: 1, alignItems: 'center' }, phone: { flex: 1, width: '100%', maxWidth: size.most, overflow: 'hidden' }, apart: { justifyContent: 'space-between' }, tall: { flexGrow: 1, justifyContent: 'space-between' }, window: { height: WINDOW },
   head: { paddingHorizontal: size.gutter, gap: 4 }, foot: { paddingHorizontal: size.gutter }, between: { justifyContent: 'space-between' }, start: { alignItems: 'flex-start', marginTop: 4 }, title: { flex: 1, paddingTop: 5 }, trying: { paddingTop: 8 },
-  links: { columnGap: 20, rowGap: 0, flexWrap: 'wrap' }, shrink: { flexShrink: 1 }, center: { textAlign: 'center' }, pressed: { opacity: 0.65 }, faint: { opacity: 0.4 },
+  ask: { minHeight: size.target }, links: { columnGap: 20, rowGap: 0, flexWrap: 'wrap' }, shrink: { flexShrink: 1 }, center: { textAlign: 'center' }, pressed: { opacity: 0.65 }, faint: { opacity: 0.4 },
   why: { gap: 14 }, group: { gap: 6 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: size.gap },
   choose: { gap: 10 }, replay: { position: 'absolute', right: 0, top: -58 }, options: { gap: 2, marginHorizontal: -14 },
   option: { minHeight: size.target, justifyContent: 'center', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7 }, optionOn: { paddingVertical: 11 },
   what: { gap: 3, marginTop: 3 }, first: { alignItems: 'flex-start' }, dot: { width: 11, height: 11, borderRadius: 6, marginTop: 6, backgroundColor: SHARED },
-  two: { alignItems: 'stretch' }, half: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  two: { alignItems: 'stretch' }, over: { flexDirection: 'column' }, half: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   log: { gap: 12 }, logTight: { gap: 8 }, set: { flex: 1, minHeight: 58, borderRadius: 18, paddingHorizontal: 12, justifyContent: 'center' }, tick: { gap: 4 },
   pair: { flexDirection: 'row', gap: 14 }, stack: { gap: 12 }, step: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 56 }, mid: { flex: 1, textAlign: 'center' },
   whole: { padding: size.gutter, paddingTop: 18, gap: 18 }, rows: { gap: 14 }, open: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, later: { gap: 6, paddingTop: 6 },

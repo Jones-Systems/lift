@@ -28,7 +28,7 @@ function plain(renderer: FormRenderer): void {
   r.matAt = () => undefined;
   r.program = (id, vs, fs) => make(id,
     vs.replace(/vec3 at=mix\(aPos,.*?,aExtra\.w\);/, 'vec3 at=aPos;'),
-    fs.replace('vArm<.5||p.y>1.2;', 'vArm<.5||p.y>1.3;').replace(/base=mix\(base,uBlush,\(1\.-smoothstep\(\.3,1\.,cheek\)\)\*\.55\);/, '')
+    fs.replace('dTop=trunk?tankAt(p):1., top=into(dTop)', 'dTop=tankAt(p), top=trunk?into(dTop):0.').replace(/base=mix\(base,uBlush,\(1\.-smoothstep\(\.3,1\.,cheek\)\)\*\.55\);/, '')
       .replace('q/vec2(.0078,.0115)', 'q/vec2(.0062,.0046)').replace(/base=mix\(base,vec3\(1\.\),into\(\(length\(\(vec2\(p\.x.*?\.003\)\);/, '')
       .replace('-.0024,abs(q.x-.001)-.0115)', '-.0013,abs(q.x-.001)-.0115)').replace('into(brow)', 'into(brow)*.7')
       .replace('-.0014,abs(p.x)-.0215', '-.0009,abs(p.x)-.0195').replace('9.*p.x*p.x', '2.*p.x*p.x')
@@ -51,7 +51,7 @@ export class Person {
   private o: Options | null = null; private key = ''; private plays = -1; private raf = 0; private last = 0; private dirty = true; private slow = 0;
   private moveNow: Move | null = null; private moveNext: Move | null = null; private stopAt = 0; private began = 0; private moving = false;
   private from = lookFor('in'); private to = lookFor('in'); private tone: Tone = 'in'; private blend = 1;
-  private top = 0; private bottom = 0; private yaw = 0; private mark = 0; private touch: [number, number] | null = null; private fresh = true;
+  private top = 0; private bottom = 0; private yaw = 0; private mark = 0; private touch: [number, number] | null = null; private fresh = true; private ahead = '';
 
   constructor(bin: ArrayBuffer) {
     const body = createBody(anatomy as unknown as AnatomyHeader), figure = readFigure(figureHeader as unknown as FigureHeader, bin);
@@ -72,12 +72,20 @@ export class Person {
   detach(): void { this.canvas.remove(); this.o = null; }
 
   show(o: Options): void {
-    const first = this.fresh, key = `${o.move.id}|${o.against?.id ?? ''}`; this.o = o;
+    const first = this.fresh, key = `${o.move.id}|${o.against?.id ?? ''}`, far = this.o?.endFar; this.o = o;
     if (key !== this.key) { this.key = key; this.moveNext = o.move; this.player.load(figureFile(o.move, o.against)); this.plays = o.plays; this.play(); if (this.player.chosen === this.player.frame.track) this.arrive(); }
     else if (o.plays !== this.plays) { this.plays = o.plays; this.play(true); }
+    // Put into the workout: the person finishes the rep and stands ready.
+    else if (far && !o.endFar && !this.moving) { if (o.reduceMotion) this.player.seek(this.rest()); else { this.play(); this.began = this.player.frame.rep - REPS + 1; } }
+    this.prepare(o);
     if (o.tone !== this.tone) { this.from = this.blend < 1 ? between(this.from, this.to, ease(this.blend)) : this.to; this.to = lookFor(o.tone); this.tone = o.tone; this.blend = o.reduceMotion || first ? 1 : 0; }
     if (first) { this.top = o.top; this.bottom = o.bottom; this.fresh = false; }
     this.wake();
+  }
+  private prepare(o: Options): void {
+    const key = o.soon.map((m) => m.id).join(); if (key === this.ahead) return; this.ahead = key;
+    const files = o.soon.filter((m) => m !== o.move).map((m) => figureFile(m, o.against)), next = () => { const f = files.shift(); if (!f || this.ahead !== key) return; this.player.preload(f); window.setTimeout(next, 120); };
+    window.setTimeout(next, 250);
   }
   /** Two reps, or a still picture for someone who asked for less motion. */
   private play(asked = false): void { this.began = this.player.frame.rep; this.set(asked || !this.o?.reduceMotion); if (!this.moving) this.player.pause(); else this.player.play(); }
