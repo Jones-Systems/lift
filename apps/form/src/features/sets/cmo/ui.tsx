@@ -28,7 +28,7 @@ export function Rise({ children, order = 0, style, testID }: { children: ReactNo
 type Press = { onPress?: () => void; testID?: string; label?: string; hint?: string; disabled?: boolean; children: ReactNode; style?: StyleProp<ViewStyle>; role?: 'button' | 'radio' | 'switch' | 'tab' | 'checkbox'; on?: boolean; expanded?: boolean; onLongPress?: () => void };
 export function Tap({ onPress, onLongPress, testID, label, hint, disabled, children, style, role = 'button', on, expanded }: Press) {
   return <Pressable testID={testID} onPress={onPress} onLongPress={onLongPress} disabled={disabled} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint}
-    accessibilityState={{ disabled: !!disabled, expanded, ...(role === 'button' ? null : role === 'tab' ? { selected: !!on } : { checked: !!on }) }}
+    aria-disabled={!!disabled} aria-expanded={expanded} aria-selected={role === 'tab' ? !!on : undefined} aria-checked={role === 'button' || role === 'tab' ? undefined : !!on}
     style={({ pressed }) => [style, { opacity: disabled ? 0.45 : pressed ? size.press : 1 }]}>{children}</Pressable>;
 }
 export function Btn({ label, onPress, kind = 'main', icon, disabled, testID, style, hint }: { label: string; onPress?: () => void; kind?: 'main' | 'quiet' | 'line' | 'word'; icon?: IconName; disabled?: boolean; testID?: string; style?: StyleProp<ViewStyle>; hint?: string }) {
