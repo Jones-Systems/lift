@@ -1,0 +1,36 @@
+{
+  "code": "ED3",
+  "new": true,
+  "title": "Say what to change, and watch the workout change",
+  "state": "draft",
+  "summary": "You say or type what should be different in one sentence, and the workout on the screen changes row by row, with each change marked and undoable where it happened.",
+  "changes": [
+    "Tap the microphone, or type something like “dumbbells only, 20 minutes, go easy on my knee”, and watch each exercise change in place.",
+    "Change your mind three ways: Undo on one exercise, tap away one thing you asked for at the top, or Undo all.",
+    "Put an exercise back and the time tells you it is over, with one tap to fit it again.",
+    "Nothing counts until you tap Keep changes, and even that can be undone.",
+    "The same strip works during the workout: say your knee is sore and the exercise you are on changes, while Log set stays where it is."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    { "title": "The workout, ready", "path": "?gallery=1&page=flow-ed3&chrome=0&state=ready" },
+    { "title": "Listening", "path": "?gallery=1&page=flow-ed3&chrome=0&state=listening" },
+    { "title": "Typing", "path": "?gallery=1&page=flow-ed3&chrome=0&state=typing" },
+    { "title": "Thinking", "path": "?gallery=1&page=flow-ed3&chrome=0&state=thinking" },
+    { "title": "Changing the workout", "path": "?gallery=1&page=flow-ed3&chrome=0&state=doing" },
+    { "title": "Changes to check", "path": "?gallery=1&page=flow-ed3&chrome=0&state=done" },
+    { "title": "One exercise, opened", "path": "?gallery=1&page=flow-ed3&chrome=0&state=exercise" },
+    { "title": "One change undone", "path": "?gallery=1&page=flow-ed3&chrome=0&state=undone-one" },
+    { "title": "Over the time", "path": "?gallery=1&page=flow-ed3&chrome=0&state=over-time" },
+    { "title": "All undone", "path": "?gallery=1&page=flow-ed3&chrome=0&state=undone-all" },
+    { "title": "Coach asks back", "path": "?gallery=1&page=flow-ed3&chrome=0&state=question" },
+    { "title": "Not understood", "path": "?gallery=1&page=flow-ed3&chrome=0&state=not-understood" },
+    { "title": "Listening was cut off", "path": "?gallery=1&page=flow-ed3&chrome=0&state=cut-off" },
+    { "title": "A warning sign", "path": "?gallery=1&page=flow-ed3&chrome=0&state=stop" },
+    { "title": "Kept", "path": "?gallery=1&page=flow-ed3&chrome=0&state=kept" },
+    { "title": "During the workout", "path": "?gallery=1&page=flow-ed3&chrome=0&state=workout" }
+  ]
+}
