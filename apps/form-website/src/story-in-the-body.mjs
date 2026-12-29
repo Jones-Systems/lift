@@ -83,7 +83,7 @@ function section(scene, figures) {
   const still = compose(scene, figures), widest = scene.facts ? Math.max(1, ...scene.items.filter(item => figures[item.id]).map(item => reach(item, figures).across)) : 0;
   const portrait = i => { const item = scene.items[i]; if (!figures[item.id]) return ''; const body = reach(item, figures), middle = (body.left - body.right) / 2; return `<span class="itb-portrait" aria-hidden="true">${picture(body, {wide: middle, tall: middle})}</span>`; };
   const facts = scene.facts?.map((fact, i) => `<li class="itb-fact" style="--y:${fact.y}">${portrait(i)}<strong>${fact.age}</strong>${fact.text ? `<p>${esc(fact.text)}</p>${source(fact)}` : ''}</li>`).join('');
-  const named = line => `${esc(line.text)} ${source(line)}`;
+  const named = line => `<span>${esc(line.text)} ${source(line)}</span>`;
   const record = scene.record && `<div class="itb-record"><h3>${scene.record.title}</h3><p class="itb-record-source">${source(scene.record)}</p><p class="itb-record-also">${scene.record.also.map(named).join(' ')}</p><p class="itb-record-note">${esc(scene.record.note)}</p></div>`;
   return `<section class="itb-scene${deep ? ' is-deep' : ''}${still.group ? ' is-group' : ''}" id="scene-${scene.id}" style="${style}" aria-labelledby="scene-title-${scene.id}">
 <div class="${place(copy)}"${copy.y ? ` style="--y:${copy.y}"` : ''}><${level} id="scene-title-${scene.id}">${scene.title}</${level}></div>
@@ -92,7 +92,7 @@ ${scene.more ? `<div class="${place(scene.more.copy)}"><p class="itb-second">${s
 }
 
 export function storyInTheBodyPage({figures = finished} = {}) {
-  const portrait = scenes[8].items[0], figure = figures[portrait.id];
+  const portrait = scenes[8].items[0], figure = figures[portrait.id], portraitBody = figure && reach(portrait, figures);
   const first = scenes[0].items.map(item => figures[item.id]).filter(Boolean);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -113,7 +113,7 @@ ${scenes.map(scene => section(scene, figures)).join('\n')}
 <ul><li>Builds a session around the time and equipment you have.</li><li>Shows each movement, and why it is there.</li><li>Changes when your day does, and keeps undo close by.</li></ul>
 <p><a class="itb-button" href="../daily/#demo">See a sample session</a></p>
 <p class="itb-note">form is in development. It is a fitness app, not medical advice. The people in this story are fictional, and the studies above are not form results.</p></div>
-${figure ? `<figure class="itb-form-figure" role="img" aria-label="The hiker, older now, bending at the hips to lift two small weights.">${picture(reach(portrait, figures))}</figure>` : '<div class="itb-form-figure" aria-hidden="true"></div>'}
+${figure ? `<figure class="itb-form-figure" role="img" aria-label="The hiker, older now, bending at the hips to lift two small weights.">${picture(portraitBody, {tall: (portraitBody.left - portraitBody.right) / 2})}</figure>` : '<div class="itb-form-figure" aria-hidden="true"></div>'}
 </section>
 </main>
 <footer class="itb-footer"><p class="itb-mark-word">form</p><nav aria-label="Footer"><a href="../">All designs</a><a href="../daily/privacy/">Privacy</a><a href="#scene-1">Start of the story</a></nav>

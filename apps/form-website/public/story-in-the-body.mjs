@@ -31,7 +31,7 @@ const returns = (start, at) => { const fade = (q, name) => { const from = start 
 /** Those who run ahead are gone by the time the next scene is here. */
 const away = q => 1 - smooth(q, .72, 1);
 
-const TURN = [['hiker', ['neck', 'hipL', 'hipR']], ['partner', []], ['player', ['knR']], ['dancer', ['back', 'anR']]];
+const TURN = [['hiker', ['neck', 'hipL', 'hipR']], ['partner', []], ['player', ['knL']], ['dancer', ['back', 'anR']]];
 /** Each rise takes two thirds of a screen, and the next begins when the one before is just past half way. */
 const RISING = .219, turnAt = index => .116 + index * .121;
 
@@ -60,25 +60,26 @@ export const scenes = [
     id: 2, len: 1.35, rest: .3, after: .55, tone: {top: '#fff1d0', bottom: '#f6dcaa', sat: 1},
     title: 'Nothing <em>held back.</em>', copy: {x: 1.84, y: .15, tall: 'bottom'},
     alt: 'The same four at full strength: the couple on a summit, her arms wide and his raised in a wave, the player high in a jump shot, the dancer stretched out in a leap. Every light is on.',
+    right: {tall: 6.0},
     // The view follows the ball up and lets his feet go, then comes down for the leap, which has the whole width.
-    wide: [[0, .55, .21, .48, 1.03], [.17, .95, .22, .46, 1.05], [.29, 3.2, .5, .45, 1.0], [.42, 3.42, .5, .445, 1.03], [.50, 3.52, .5, .445, 1.2], [.585, 3.62, .5, .445, 1.55], [.67, 4.2, .5, .45, 1.2], [.83, 5.95, .5, .47, 1.13], [.95, 6.2, .5, .47, 1.13], [1, 6.5, .5, .47, 1.12]],
+    wide: [[0, .55, .21, .48, 1.03], [.17, .95, .22, .46, 1.05], [.29, 3.2, .5, .45, 1.0], [.42, 3.42, .5, .445, 1.09], [.50, 3.52, .5, .445, 1.26], [.555, 3.58, .5, .445, 1.38], [.60, 3.66, .5, .445, 1.38], [.67, 4.2, .5, .45, 1.2], [.83, 5.95, .5, .47, 1.13], [.95, 6.2, .5, .47, 1.13], [1, 6.5, .5, .47, 1.12]],
     tall: [[.04, -.04, .5, .47, .98], [.20, 1.0, .5, .46, 1.0], [.33, 2.2, .5, .262, .735], [.47, 2.26, .5, .25, .735], [.62, 2.32, .5, .25, .735], [.86, 4.72, .5, .25, .72], [.98, 4.9, .5, .26, .72]],
     items: [
       {id: 'partner-young-summit', x: 1.1, tx: .95, near: .94},
       {id: 'hiker-young-summit', x: 0},
       {id: 'player-young-jumpshot', x: 3.7, tx: 2.2, air: 1, play: [.98, .22], framed: {air: 0, play: undefined, hold: .62, whole: true, scrub: q => clamp((q - .26) / .42)}},
-      {id: 'dancer-young-leap', x: 6.15, tx: 4.75, y: -.42, air: 1, play: [1.05, .2], travel: .6, framed: {y: 0, air: 0, play: undefined, hold: .62, scrub: q => clamp((q - .66) / .28)}, alpha: q => 1 - smooth(q, .99, 1.06)},
+      {id: 'dancer-young-leap', x: 6.15, tx: 4.75, y: -.42, air: 1, play: [1.05, .2], travel: .6, framed: {y: 0, air: 0, play: undefined, hold: .62, whole: true, scrub: q => clamp((q - .66) / .28)}, alpha: q => 1 - smooth(q, .99, 1.06)},
     ],
   },
   {
     id: 3, len: 1.4, rest: .3, tone: {top: '#d6e1db', bottom: '#b6c8c0', sat: .9}, apart: true,
     title: 'Then <em>life happens.</em>', copy: {x: 0, y: .30, tall: 'top', tallShow: [.05, .09, .936, .986]},
-    alt: 'Ordinary setbacks. The player sits on the floor with an ice pack on his knee. The dancer makes a quiet phone call beside a stopped car with its hazard lights on. The hiker leans over a laptop at a desk lamp at night. Single lights, at a knee, a back, the hips and a neck, have gone dim.',
+    alt: 'Ordinary setbacks. The player sits on the floor beside his ball, both hands around one leg below the knee, an ice pack strapped to the other ankle. The dancer stands in a long coat on the phone, beside a stopped car with its hazard lights on. The hiker sits at a desk late, her head in her hand in front of a laptop. Single lights, at a knee, a back, the hips and a neck, have gone dim.',
     wide: [[0, 0, .10, .46, .965], [.17, 0, .045, .455, .965], [1, 7.95, .62, .45, .97]],
     tall: [[.05, -.36, .5, .38, .93], [.46, 2.6, .5, .36, .96], [.87, 5.35, .5, .345, .93]],
     items: [
       {id: 'thing-car', behind: 'dancer-mid-call', x: 5.25, tx: 2.75, near: .76, haze: .25},
-      {id: 'player-mid-ice', x: 2.35, tx: 0, hurt: ember(['knR'], .04, .28)},
+      {id: 'player-mid-ice', x: 2.35, tx: 0, hurt: ember(['knL'], .13, .36)},
       {id: 'dancer-mid-call', x: 5.1, tx: 2.6, hurt: ember(['back'], .40, .64)},
       {id: 'hiker-mid-desk', x: 7.6, tx: 5.0, hurt: ember(['hipL', 'hipR', 'neck'], .76, .98)},
     ],
@@ -92,13 +93,13 @@ export const scenes = [
     items: [
       {id: 'court-a', x: q => mix(2.5, 6.4, q), tx: q => mix(2.3, 4.6, q), near: .72, haze: .3, lit: lit(.8), alpha: away},
       {id: 'court-b', x: q => mix(1.7, 5.2, q), tx: q => mix(1.8, 3.9, q), near: .64, haze: .4, lit: lit(.8), alpha: away},
-      {id: 'player-mid-winded', x: 1.6, tx: 1.9, hurt: ember(['knR'], .1, .6, .35)},
+      {id: 'player-mid-winded', x: 1.6, tx: 1.9, hurt: ember(['knL'], .1, .6, .35)},
     ],
   },
   {
     id: 5, len: .95, rest: .35, after: .75, tone: {top: '#efefe9', bottom: '#dadfd7', sat: .74},
     title: 'She stops short. <em>The trail waits.</em>', copy: {x: .85, y: .24, tall: 'top'},
-    alt: 'The dancer begins a turn and stops, one hand at her back. On the trail the hiker rests while her partner waits ahead and looks back to her. The lights at a back, an ankle, the hips and a neck are faint.',
+    alt: 'The dancer reaches forward into a step and stops, one hand at her lower back. On the trail the hiker rests while her partner waits ahead and looks back to her. The lights at a back, an ankle, the hips and a neck are faint.',
     wide: [[0, 0, .20, .44, .95], [1, 4.0, .74, .43, .95]],
     tall: [[.06, .04, .5, .345, .955], [.52, 1.58, .5, .355, .945], [.9, 1.74, .5, .35, .945]],
     items: [
@@ -171,7 +172,7 @@ export const scenes = [
   {
     id: 9, len: .95, rest: .3, tone: {top: '#f4fafa', bottom: '#dcf0f1', sat: 1},
     title: 'Nothing extreme. Move well. <em>Lift something ordinary.</em>', copy: {x: 1.02, y: .22, tall: 'top', long: true},
-    alt: 'The hiker bends at the hips with a small weight, the player walks with a weight in one hand, and the dancer presses two light weights overhead, all of them at ease.',
+    alt: 'The hiker bends at the hips with two small weights, the player walks with a weight in each hand, and the dancer presses two light weights overhead, all of them at ease.',
     left: {wide: -.5, tall: -.32},
     wide: [[0, 0, .24, .46, .97], [.3, 0, .16, .46, .97], [1, 4.4, .70, .42, 1.045]],
     tall: [[.08, 0, .5, .36, .97], [.48, 1.12, .5, .35, .97], [.92, 2.2, .5, .30, .97]],
@@ -187,7 +188,7 @@ export const scenes = [
     alt: 'The four, older now and lit from head to foot, back in what they love. The couple walk the trail, large and close, the hiker in the middle of the picture. Behind them the player takes a set shot and the dancer stands in an easier arabesque.',
     // The view moves in on the couple; the other two stand a little behind them.
     left: {tall: -.75},
-    wide: [[0, -1.35, .5, .40, .96], [.3, -.95, .5, .41, .975], [.80, .03, .5, .505, 1.13], [1, .06, .5, .53, 1.17]],
+    wide: [[0, -1.35, .5, .40, .96], [.3, -.95, .5, .41, .975], [.80, .04, .5, .485, 1.10], [1, .07, .5, .505, 1.13]],
     tall: [[.05, 0, .5, .47, 1.0], [.32, 2.1, .5, .43, 1.0], [.74, 4.17, .5, .40, .975], [.95, 4.2, .5, .425, 1.0]],
     items: [
       {id: 'player-old-shot', x: -1.64, tx: 0, near: .8},
@@ -309,7 +310,7 @@ void main(){
 }`;
 const DOT_V = `${HEAD}
 layout(location=0) in vec3 aDot; uniform float uL[15]; uniform float uW[15]; uniform float uE[15]; uniform float uB[15]; uniform float uSize; out vec2 vD; out float vL; out float vW; out vec2 vE;${WARP}
-void main(){ int i=int(aDot.z); vD=aDot.xy; vL=uL[i]; vec2 off=uJ[i]-uJ[0]; vW=uW[i]*smoothstep(.0145,.028,dot(off,off)); /* never on a face */ vE=vec2(uE[i],uB[i]); vec2 c=warp(uJ[i]); gl_Position=place(c+aDot.xy*uSize*(vW<.01?0.:mix(.62,1.,vW)*(1.+.9*uB[i]))); }`;
+void main(){ int i=int(aDot.z); vD=aDot.xy; vL=uL[i]; vec2 off=uJ[i]-uJ[0]; vW=uW[i]*smoothstep(.0145,.028,dot(off,off)); /* never on a face */ vE=vec2(uE[i],uB[i]); vec2 c=warp(uJ[i]); gl_Position=place(c+aDot.xy*uSize*(vW<.01?0.:mix(.62,1.,vW)*(1.+1.2*uB[i]))); }`;
 const DOT_F = `${HEAD}
 in vec2 vD; in float vL; in float vW; in vec2 vE; out vec4 o; uniform vec4 uGrade; uniform float uDark; uniform float uPale;
 void main(){ float d=dot(vD,vD); if(d>1.||vW<.01) discard; float edge=(1.-d)*(1.-d);
@@ -320,7 +321,7 @@ void main(){ float d=dot(vD,vD); if(d>1.||vW<.01) discard; float edge=(1.-d)*(1.
   float halo=near*mix(.50,.42,uDark)+far*mix(.10,.42,uDark)*live; halo*=1.-.45*uPale; core*=1.-.2*uPale;
   // An ember: larger than the rest, and it cools from gold to a dull grey-green while the scene passes.
   float ember=vE.y, disc=(exp(-d*13.)*.78+exp(-d*34.)*.22)*edge;
-  warm=mix(warm,mix(vec3(1.,.66,.20),vec3(.40,.52,.47),vE.x),ember); hot=mix(hot,mix(vec3(1.,.97,.89),vec3(.66,.75,.70),vE.x),ember);
+  warm=mix(warm,mix(vec3(1.,.66,.20),vec3(.37,.49,.43),vE.x),ember); hot=mix(hot,mix(vec3(1.,.97,.89),vec3(.60,.69,.64),vE.x),ember);
   halo=mix(halo,disc*mix(.95,.90,vE.x),ember); core=mix(core,core*mix(1.,.7,vE.x),ember); on=mix(on,1.,ember);
   vec3 rgb=hot*core+warm*halo*(1.-core); float cover=core+(1.-core)*halo*mix(mix(.92,.35,uDark),.96,ember);
   o=vec4(rgb,cover)*on*smoothstep(0.,.25,vW)*uGrade.w; }`;
@@ -342,6 +343,11 @@ void main(){
 // Joints, the middle of each limb, and what lies past the last joint (hands, toes, crown): enough points to carry one frame onto the next.
 const LIMBS = [[3, 5], [4, 6], [5, 7], [6, 8], [9, 11], [10, 12], [11, 13], [12, 14], [1, 2]], ENDS = [[5, 7, .55], [6, 8, .55], [5, 7, .3], [6, 8, .3], [1, 0, .8], [1, 0, .4]];
 const POINTS = JOINTS.length + LIMBS.length + ENDS.length;
+/** The farthest any joint moves from one frame to the next, in metres, beside the movement of the body as a whole. */
+function stride(a, b) {
+  const core = [2, 3, 4, 9, 10], move = k => core.reduce((sum, i) => sum + b[i][k] - a[i][k], 0) / core.length, dx = move(0), dy = move(1);
+  return Math.max(...a.map((p, i) => Math.hypot(b[i][0] - p[0] - dx, b[i][1] - p[1] - dy)));
+}
 function withLimbs(j, out = new Float32Array(POINTS * 2)) {
   out.set(j); let k = 30;
   for (const [a, b] of LIMBS) { out[k++] = (j[a * 2] + j[b * 2]) / 2; out[k++] = (j[a * 2 + 1] + j[b * 2 + 1]) / 2; }
@@ -394,7 +400,7 @@ function createStage(story, figures) {
     };
     const loose = new Float32Array(16);
     (figure.loose ?? []).slice(0, 4).forEach(([x, y, w, h], i) => loose.set([(x + w / 2 - anchor) * across, (figure.floor - y - h / 2) * down, w * across / 2, h * down / 2], i * 4));
-    return [{...item, pale: item.id.startsWith('dancer'), figure, across, down, anchor, index, frames: frames.map(metres), flat: frames.map(set => withLimbs(set ? metres(set).flat() : new Float32Array(30))), points: new Float32Array(POINTS * 2), loose, body: Boolean(first), phase: (index * 3 + order) * 1.93, texture: null, ready: 0, state: 'idle', j: new Float32Array(30), l: new Float32Array(15), e: new Float32Array(15), b: new Float32Array(15)}];
+    return [{...item, pale: item.id.startsWith('dancer'), figure, across, down, anchor, index, frames: frames.map(metres), far: frames.map((set, k) => frames[k + 1] && first ? stride(metres(set), metres(frames[k + 1])) > .19 : false), flat: frames.map(set => withLimbs(set ? metres(set).flat() : new Float32Array(30))), points: new Float32Array(POINTS * 2), loose, body: Boolean(first), phase: (index * 3 + order) * 1.93, texture: null, ready: 0, state: 'idle', j: new Float32Array(30), l: new Float32Array(15), e: new Float32Array(15), b: new Float32Array(15)}];
   }));
   for (const item of items) item.near ??= 1;
   const weights = new Float32Array(JOINTS.map(name => WEIGHT[name]));
@@ -614,8 +620,8 @@ function createStage(story, figures) {
       const alpha = (item.alpha?.(q) ?? 1) * item.ready * item.ready * (3 - 2 * item.ready);
       if (alpha < .003) continue;
       const flare = item.flare?.(q) ?? 0, bright = scene.bright?.(within(scene, t)) ?? 0;
-      // Between two frames of a movement the lights travel with the body.
-      const looped = Boolean(item.figure.frames?.loop), along = clamp(run) * (count - 1), at = looped ? (run % 1 + 1) % 1 * count : item.whole ? Math.round(along) : mix(along, Math.round(along), still);
+      // Between two frames of a movement the lights travel with the body. Where a hand moves too far between them, the frames change over at once: stretched, an arm would tear.
+      const looped = Boolean(item.figure.frames?.loop), along = clamp(run) * (count - 1), far = item.far?.[Math.min(count - 2, Math.floor(along))], at = looped ? (run % 1 + 1) % 1 * count : item.whole || far ? Math.round(along) : mix(along, Math.round(along), still);
       const f0 = clamp(Math.floor(at), 0, count - 1), f1 = looped ? (f0 + 1) % count : Math.min(count - 1, f0 + 1), fk = at - f0, mixed = smooth(fk, .38, .62);
       if (item.body) for (let i = 0; i < 15; i++) { item.j[i * 2] = mix(item.frames[f0][i][0], item.frames[f1][i][0], fk); item.j[i * 2 + 1] = mix(item.frames[f0][i][1], item.frames[f1][i][1], fk); }
       // Someone with a ball in the hands is shown frame by frame, or the ball would be pulled out of shape; the body as a whole still travels smoothly in between.
