@@ -24,7 +24,7 @@ export type Bounds = { y0: number; y1: number; z0: number; z1: number; r: number
 export type Outline = { cell: number; rows: number; cols: number; reach: Float32Array; near: Float32Array };
 const SHADOW = 2048;
 /** The seat of a chair: how high it is, how far behind the heels its middle stands, and half its size, in metres. */
-export const SEAT = { height: 0.43, back: -0.285, half: [0.24, 0.19] };
+export const SEAT = { rise: 0.43, back: -0.285, half: [0.24, 0.19] };
 
 const vec3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(4))})`;
 /** The light that reaches a point. Depths are compared here and not by the graphics chip: some phones answer "in shadow" for everything. */
@@ -188,7 +188,7 @@ export class FormRenderer {
     floats(0, 3, cast.surface.pos); floats(3, 3, cast.surface.nor); floats(5, 4, cast.surface.extra); floats(4, 1, figure.fibre); bytes(2, figure.weights); cast.shares.forEach((data, i) => bytes(6 + i, data));
     buffer(figure.bones as BufferSource); gl.enableVertexAttribArray(1); gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_BYTE, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, figure.indices as BufferSource, gl.STATIC_DRAW); gl.bindVertexArray(null);
-    this.cyl = this.mesh(cylinder(40)); this.box = this.mesh(cube()); this.block = this.mesh(rounded(SEAT.half[0], SEAT.height / 2, SEAT.half[1], 0.022)); this.quad = this.mesh(plane());
+    this.cyl = this.mesh(cylinder(40)); this.box = this.mesh(cube()); this.block = this.mesh(rounded(SEAT.half[0], SEAT.rise / 2, SEAT.half[1], 0.022)); this.quad = this.mesh(plane());
     this.boneTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.boneTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, this.body.names.length * 4, 1);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     this.shadowTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW, SHADOW);
@@ -370,7 +370,7 @@ export class FormRenderer {
     gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uL'), L); gl.uniform3fv(p.u('uEye'), eye); gl.uniform1i(p.u('uSM'), 1); gl.uniform1f(p.u('uShadow'), depth ? 0 : 1); gl.uniform1f(p.u('uShine'), 0.25); if (look) { gl.uniform3fv(p.u('uDark'), look.dark); gl.uniform3fv(p.u('uBright'), look.bright); }
     const put = (m: Mesh, mat: M4, k = 1, alpha = 1, base = look ? look.colour : [0, 0, 0]) => { gl.uniform3f(p.u('uColor'), base[0] * k, base[1] * k, base[2] * k); gl.uniform1f(p.u('uAlpha'), alpha); gl.uniformMatrix4fv(p.u('uM'), false, mat); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); };
     // The seat stands where it is and only comes up out of the dark, so nothing slides in behind a person who is about to sit.
-    if (seat > (depth ? 0.5 : 0.004)) { if (!depth && seat < 1) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); } gl.uniform1f(p.u('uShine'), 0.03); put(this.block, new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, SEAT.height / 2, SEAT.back, 1]), 1, seat, look?.seat); gl.uniform1f(p.u('uShine'), 0.25); gl.disable(gl.BLEND); }
+    if (seat > (depth ? 0.5 : 0.004)) { if (!depth && seat < 1) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); } gl.uniform1f(p.u('uShine'), 0.03); put(this.block, new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, SEAT.rise / 2, SEAT.back, 1]), 1, seat, look?.seat); gl.uniform1f(p.u('uShine'), 0.25); gl.disable(gl.BLEND); }
     const X = [1, 0, 0], late: (() => void)[] = [];
     if (track.hasBar) {
       const [, y, z] = [0, row[x + 1], row[x + 2]];

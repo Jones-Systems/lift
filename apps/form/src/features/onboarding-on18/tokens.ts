@@ -1,6 +1,6 @@
 // The working body: one place for its colours, lettering, sizes and pace. Two looks share every screen: `gallery`, a
 // deep quiet wall with a lit figure, and `clear`, a paper wall with larger words, stronger edges and bigger targets.
-import type { StageLook } from './figure/stageProps';
+import type { StageLook, StageWall } from './figure/stageProps';
 
 /** Lettering in one setting. Swap `voice` to `composed` (Bricolage) and every heading follows; nothing else changes. */
 export const lettering = {
@@ -25,6 +25,13 @@ export const palette: Record<StageLook, Palette> = {
     wall: '#fcfbf7', wallClear: 'rgba(252,251,247,0)', ink: '#12302b', soft: '#39544e', action: '#0b6957', onAction: '#ffffff', quiet: '#f1efe6', quietOn: '#fff3d6', edge: '#5f7a73',
     lit: '#b4571a', litText: '#8f420f', onLit: '#ffffff', help: '#2c7384', onHelp: '#ffffff', sheet: '#ffffff', sheetSoft: '#f1efe6', veil: 'rgba(18,48,43,0.46)', track: '#c9d3cc', pressed: '#e6e3d6', focus: '#0b6957',
   },
+};
+
+/** The dark look follows the light on the wall: sheets and fills take the tone of the chapter they open in. */
+export const chapter: Record<StageWall, Partial<Palette>> = {
+  green: {},
+  sea: { wall: '#16333d', sheet: '#0e252d', sheetSoft: '#1a3843', veil: 'rgba(6,16,20,0.58)' },
+  dusk: { wall: '#3a2920', sheet: '#271a15', sheetSoft: '#3d2b23', veil: 'rgba(20,12,9,0.58)', soft: '#e3d8c8', quiet: 'rgba(255,243,226,0.09)', edge: 'rgba(255,243,226,0.30)', track: 'rgba(255,243,226,0.22)', pressed: 'rgba(255,243,226,0.16)' },
 };
 
 type Role = Readonly<{ size: number; line: number; font: keyof typeof face; /** Largest growth, so a heading never fills a phone. */ cap: number }>;

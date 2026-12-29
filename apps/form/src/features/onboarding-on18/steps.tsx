@@ -1,6 +1,6 @@
 // The questions, and what the body and the plan answer back. Each one replies where it was asked.
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { InfoId } from './info';
 import {
@@ -10,7 +10,7 @@ import {
 import type { FlowView } from './scene';
 import { sourceOf, type SourceId } from './sources';
 import type { StageLook } from './figure/stageProps';
-import { face, pace, size, space, type } from './tokens';
+import { face, layout, pace, size, space, type } from './tokens';
 import { Act, Button, Chip, Choices, Help, Option, Reply, s, Settle, T, useLook } from './ui';
 
 export type StepProps = Readonly<{
@@ -29,9 +29,9 @@ export function Head({ title, help, onHelp, lead, side }: { title: string; help?
 }
 
 export const WelcomeStep = {
-  Words: () => { const { large } = useLook(); return (
+  Words: () => { const { large } = useLook(), short = useWindowDimensions().height < layout.short; return (
     <View style={q.welcome}>
-      <T role="hero" accessibilityRole="header">See what strength does for your body</T>
+      <T role={short ? 'title' : 'hero'} accessibilityRole="header">See what strength does for your body</T>
       <T role="body" tone="soft">{large ? 'A first plan, built from published research.' : 'A few questions, and a first plan built from published research. The figure shows what each answer means for you.'}</T>
     </View>
   ); },

@@ -15,7 +15,7 @@ import { AboutStep, AheadStep, CarefulStep, CheckStep, DailyStep, ExperienceStep
 import { ConfirmSheet, PlanStep, StartStep } from './plan';
 import type { SourceId } from './sources';
 import { InfoSheet, type InfoId } from './info';
-import { layout, size, space } from './tokens';
+import { chapter, layout, size, space } from './tokens';
 import { Button, lookOf, LookProvider, RoundButton, s, Settle, SourceView, Sheet, T, Travel, useLook } from './ui';
 import { WorkoutScreen } from './Workout';
 
@@ -43,12 +43,14 @@ const WALL: Record<string, StageWall> = { You: 'green', 'Your week': 'sea', 'You
 const OPTIONAL: Partial<Record<StepId, string>> = { about: 'Skip', careful: 'Skip', goal: 'Not sure yet' };
 
 function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) => void }) {
-  const look = useLook(), { p, large, calm } = look, insets = useSafeAreaInsets(), win = useWindowDimensions();
+  const base = useLook(), { large, calm } = base, insets = useSafeAreaInsets(), win = useWindowDimensions();
   const [screen, setScreen] = useState<ScreenId>(first), [heading, setHeading] = useState<1 | -1>(1);
   const [answers, setAnswers] = useState<Answers>(['welcome', 'look', 'goal'].includes(first) ? EMPTY : SAMPLE);
   const [view, setView] = useState<FlowView>(() => startView(answers)), [undo, setUndo] = useState<{ step: ScreenId; before: Answers; text: string } | null>(null);
   const [source, setSource] = useState<{ id: SourceId; applied?: string } | null>(null), [info, setInfo] = useState<InfoId | null>(null), [confirm, setConfirm] = useState(false);
   const [picked, setPicked] = useState<Group | null>(null), [turned, setTurned] = useState(false), [live, setLive] = useState(false), [box, setBox] = useState<Bodyless>({ h: Math.min(win.height, 874), w: Math.min(win.width, 402) });
+  const wall = WALL[STEPS.find((x) => x.id === screen)?.part ?? ''] ?? (view.finished ? 'dusk' : 'green');
+  const look = useMemo(() => (base.id === 'clear' ? base : { ...base, p: { ...base.p, ...chapter[wall] } }), [base, wall]), { p } = look;
   const steps = stepsFor(answers), index = steps.indexOf(screen as StepId), scroll = useRef<ScrollView | null>(null);
 
   useEffect(() => { if (Platform.OS === 'web') window.parent.postMessage({ type: 'form-preview:screen', screen }, '*'); }, [screen]);
@@ -94,8 +96,8 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
   );
 
   return (
-    <View testID="onboarding-on18" style={[s.fill, { backgroundColor: p.wall }]} onLayout={(e) => setBox({ h: e.nativeEvent.layout.height, w: e.nativeEvent.layout.width })}>
-      <BodyStage {...scene} {...frame} wall={WALL[STEPS.find((x) => x.id === screen)?.part ?? ''] ?? (view.finished ? 'dusk' : 'green')} look={look.id} reduceMotion={calm} onPick={pick} onTurn={() => setTurned(true)} onLive={setLive} testID="on18-body" />
+    <LookProvider value={look}><View testID="onboarding-on18" style={[s.fill, { backgroundColor: p.wall }]} onLayout={(e) => setBox({ h: e.nativeEvent.layout.height, w: e.nativeEvent.layout.width })}>
+      <BodyStage {...scene} {...frame} wall={wall} look={look.id} reduceMotion={calm} onPick={pick} onTurn={() => setTurned(true)} onLive={setLive} testID="on18-body" />
       {screen === 'workout' ? <WorkoutScreen {...props} words={words} onLeave={() => go('start', -1)} /> : (
         <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
           <View style={{ height: insets.top }} pointerEvents="none" />
@@ -123,7 +125,7 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
       {info ? <InfoSheet id={info} answers={answers} onClose={() => setInfo(null)} onSource={(id) => { setInfo(null); setSource({ id }); }} /> : null}
       {confirm ? <ConfirmSheet answers={answers} view={view} onClose={() => setConfirm(false)} onBegin={() => { setConfirm(false); look2({ part: 0, set: 0, log: [], rest: null, finished: false, lit: 0 }); go('workout'); }} onSource={(id) => { setConfirm(false); setSource({ id }); }} /> : null}
       <View accessibilityLiveRegion="polite" style={f.spoken}><T role="small" style={{ opacity: 0 }}>{index >= 0 ? `Step ${index + 1} of ${steps.length}: ${label}` : label}</T></View>
-    </View>
+    </View></LookProvider>
   );
 }
 

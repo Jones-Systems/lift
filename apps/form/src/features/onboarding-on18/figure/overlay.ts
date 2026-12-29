@@ -71,7 +71,7 @@ export class Overlay {
           const near = -spot.facing * 34 - (spot.middle ? 30 : 0) - (spot.s === n.now ? 46 : 0);
           for (const way of ['right', 'left'] as const) {
             // The line should leave the body by the short way.
-            const right = way === 'right', side = edge(right, spot.y - 6, spot.y + 2), across = Math.max(0, right ? side - spot.x : spot.x - side), own = near + across * 1.8 + (n.way === way ? 0 : 30), x = right ? east - long : west;
+            const right = way === 'right', side = edge(right, spot.y - 6, spot.y + 2), across = Math.max(0, right ? side - spot.x : spot.x - side), x = right ? east - long : west, /** How far the point lies out past the inner end of the word. A line needs room to come in from the side. */ room = right ? x - 8 - spot.x : spot.x - (x + long + 8), own = near + across * 1.8 + (n.way === way ? 0 : 30) + (room < 16 ? 160 + (16 - room) * 4 : 0);
             for (let step = -12; step <= 12; step += 1) {
               const y = spot.y - 10 + step * 13; if (y < highest || y > lowest || taken(x, x + long, y, null)) continue;
               const by = edge(right, y - SIZE - 4, y + 8), spare = (right ? east - Math.max(by, free.left) : Math.min(by, v.w - free.right) - west) - long - 14;
@@ -89,7 +89,7 @@ export class Overlay {
         if (n.y === null || n.x === null || turned || n.shown < 0.05 || calm) { n.x = best.x; n.y = best.y; } else { const k = 1 - Math.exp(-ms / 130); n.x += (best.x - n.x) * k; n.y += (best.y - n.y) * k; if (Math.abs(best.y - n.y) + Math.abs(best.x - n.x) > 0.4) more = true; }
         const y = over ? n.y + 7 : n.y - SIZE * 0.33, k = n.shown * n.shown * (3 - 2 * n.shown), from = over ? to.x : right ? n.x - 8 : n.x + long + 8;
         // The line grows out of the muscle and the word follows.
-        const kx = over ? to.x : right ? Math.max(to.x + 4, from - Math.max(10, Math.abs(y - to.y) * 0.5)) : Math.min(to.x - 4, from + Math.max(10, Math.abs(y - to.y) * 0.5)), a = Math.hypot(kx - to.x, y - to.y), b = Math.abs(from - kx);
+        const bend = Math.max(10, Math.abs(y - to.y) * 0.5), kx = over ? to.x : right ? Math.min(from, Math.max(to.x + 4, from - bend)) : Math.max(from, Math.min(to.x - 4, from + bend)), a = Math.hypot(kx - to.x, y - to.y), b = Math.abs(from - kx);
         n.line.setAttribute('d', `M${to.x.toFixed(1)} ${to.y.toFixed(1)}L${kx.toFixed(1)} ${y.toFixed(1)}H${from.toFixed(1)}`); n.line.setAttribute('stroke-dasharray', `${((a + b) * k).toFixed(1)} ${(a + b + 9).toFixed(1)}`);
         n.end.setAttribute('cx', to.x.toFixed(1)); n.end.setAttribute('cy', to.y.toFixed(1)); n.word.setAttribute('x', n.x.toFixed(1)); n.word.setAttribute('y', n.y.toFixed(1));
       }

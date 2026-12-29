@@ -33,8 +33,8 @@ export const BUILD: Shape = { definition: 0.55, mass: -1 };
 
 /** The wall far from the body, right behind it, and just round the names. */
 export type Wall = { edge: Hex; core: Hex; quiet: Hex };
-/** The same darkness three times over: a deep green, a deep sea and a deep dusk. In the clear room they are three papers that hardly differ. */
+/** The same darkness three times over: a deep green, a deep sea and a deep clay. In the clear room they are three papers that hardly differ. */
 export const WALLS: Readonly<Record<StageLook, Readonly<Record<StageWall, Wall>>>> = {
-  gallery: { green: { edge: '#132e2a', core: '#2b574f', quiet: '#22483f' }, sea: { edge: '#122d36', core: '#285661', quiet: '#204752' }, dusk: { edge: '#2f291e', core: '#584f39', quiet: '#48412f' } },
+  gallery: { green: { edge: '#132e2a', core: '#2b574f', quiet: '#22483f' }, sea: { edge: '#122d36', core: '#285661', quiet: '#204752' }, dusk: { edge: '#37251f', core: '#66493b', quiet: '#543c32' } },
   clear: { green: { edge: '#f7f2e6', core: '#fffdf8', quiet: '#fcfbf7' }, sea: { edge: '#eff3ef', core: '#fbfefd', quiet: '#f7faf8' }, dusk: { edge: '#f8efdf', core: '#fffaf0', quiet: '#fdf7ec' } },
 };
