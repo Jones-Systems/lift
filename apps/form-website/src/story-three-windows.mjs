@@ -18,11 +18,11 @@ export const scenes = [
  {id: 's3', words: 'Then life happened.', alt: [
   'The hiker works on at an office desk in the evening, lamp lit, dusk in the windows.',
   'The player sits on a changing-room bench after a game, holding an ice pack to his knee.',
-  'The dancer stands beside her stopped car at a quiet roadside, making a phone call.']},
+  'The dancer stands beside her stopped car on a quiet road, on the phone, one arm folded.']},
  {id: 's4', words: 'Everything took a little more.', alt: [
   'The hiker, her hair greying, rests on the ridge path and lifts a hand to ask her partner to wait.',
   'The player, grey at the temples, leans with his hands on his thighs while the game goes on behind him.',
-  'The dancer has stopped before a turn, one hand on the barre and the other on her lower back.']},
+  'The dancer, her hair greying, has stopped at the barre, one hand on it and the other on her lower back.']},
  {id: 's5', words: 'So you put it away.', alt: [
   'A pair of walking boots stands by the front door.',
   'A worn basketball sits on a garage shelf among boxes and tins.',
@@ -47,9 +47,9 @@ export const scenes = [
    {text: 'Natalie Grabow finished the Ironman World Championship at 80.', href: 'https://www.npr.org/2025/10/16/nx-s1-5575128/ironman-oldest-female-finisher-natalie-grabow'},
    {text: 'None of them is pictured here or connected with form.'}]},
  {id: 's9', words: 'Nothing extreme.', more: 'Keep mobile, move well, lift something.', alt: [
-  'The hiker, grey-haired, steps up onto a low wooden bench at home with a small weight in one hand.',
+  'The hiker, grey-haired, steps up onto a low wooden step at home with a small weight in one hand.',
   'The player, grey-haired, squats in his living room holding one dumbbell close to his chest.',
-  'The dancer, silver-haired, stretches slowly on a mat in window light.']},
+  'The dancer, silver-haired, kneels on a mat at home and reaches one arm overhead.']},
  {id: 's10', words: 'Back to what you love, in your own way.', alt: [
   'The hiker and her partner, both grey-haired, walk the same ridge path at their own pace.',
   'The player, grey-haired, takes an unhurried shot on the same outdoor court, feet on the ground.',
