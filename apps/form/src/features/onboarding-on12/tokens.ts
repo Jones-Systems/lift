@@ -102,7 +102,7 @@ export const st = StyleSheet.create({
   notice: { borderRadius: K.radius, padding: sp.n16, gap: sp.n8 },
   figure: { height: K.figure, width: '100%' }, figureLow: { height: K.figureLow, width: '100%' }, figureTall: { height: K.figureTall, width: '100%' },
   progress: { height: K.progressH, borderRadius: K.pill, overflow: 'hidden' }, progressFill: { height: K.progressH, borderRadius: K.pill },
-  value: { minWidth: K.value, textAlign: 'center' },
+  value: { minWidth: K.value, paddingHorizontal: sp.n6, textAlign: 'center' },
   stepBtn: { width: K.target, height: K.target, borderRadius: K.pill, alignItems: 'center', justifyContent: 'center' },
   dot: { width: K.dot, height: K.dot, borderRadius: K.pill },
   setPill: { minHeight: 44, minWidth: 76, paddingVertical: sp.n6, borderRadius: K.radiusSmall, paddingHorizontal: sp.n12, justifyContent: 'center' },
