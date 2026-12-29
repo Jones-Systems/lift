@@ -41,6 +41,6 @@ export const shadow = '0 6px 22px #1c2c3b24';
 export const clear = 'transparent';
 
 /** A trainer's printed card as a photo would show it: plain white paper on a table. */
-export const card = { paper: '#ffffff', ink: '#33403f', faint: '#77827f', table: '#dfe5e4', mono: 'IBMPlexMono_400Regular', monoStrong: 'IBMPlexMono_600SemiBold', shade: '0 8px 26px #1c2c3b2b' } as const;
+export const card = { paper: '#ffffff', ink: '#33403f', faint: '#77827f', table: '#dfe5e4', mono: 'IBMPlexMono_400Regular', monoStrong: 'IBMPlexMono_600SemiBold', shade: '0 8px 26px #1c2c3b2b', print: { fontSize: 16, lineHeight: 22 } } as const;
 
 export const canvasCss = { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', pointerEvents: 'none' } as const;

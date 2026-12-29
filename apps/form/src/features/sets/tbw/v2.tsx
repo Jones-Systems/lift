@@ -104,7 +104,7 @@ export function Take2({ state }: { state: string }) {
   );
 }
 
-const Mono = ({ c, strong, dim, children }: { c?: string; strong?: boolean; dim?: boolean; children: ReactNode }) => <T s="small" lines={1} c={c ?? (dim ? paper.faint : paper.ink)} style={{ fontFamily: strong ? paper.monoStrong : paper.mono }}>{children}</T>;
+const Mono = ({ c, strong, dim, children }: { c?: string; strong?: boolean; dim?: boolean; children: ReactNode }) => <T s="small" lines={1} c={c ?? (dim ? paper.faint : paper.ink)} style={[paper.print, { fontFamily: strong ? paper.monoStrong : paper.mono }]}>{children}</T>;
 /** The one smudge on the card. */
 const Smudge = () => <Box w={22} h={12} r={6} bg={paper.faint} op={0.45} ml={-4} />;
 function CardRow({ c, cut, tick, dim }: { c: CardLine; cut?: boolean; tick?: boolean; dim?: boolean }) {

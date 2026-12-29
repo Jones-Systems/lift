@@ -64,6 +64,8 @@ float shade(){ vec3 q=vShadow.xyz*.5+.5; q.z-=.0014; float s=lit(q); for(int k=0
 void main(){
   vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor), H=normalize(uL+V); float sh=mix(1.,shade(),smoothstep(0.,.3,dot(N,uL)));
   float shorts=edge(HEM,p.y)*(1.-edge(.99,p.y))*step(vArm,.5), top=vHead>.5?0.:into(teeAt(p)), hair=vHead>.5?into(hairAt(p)):0., shoe=1.-edge(SHOE,p.y), sock=(1.-edge(SOCK,p.y))*(1.-shoe);
+  // A shoe is one smooth shape: its shading does not follow the toes under it.
+  N=normalize(mix(N,vec3(0.,1.,0.),shoe*.55));
   vec3 base=uSkin;
   // The sculpt gives the nose and mouth. Eyes and brows are only a soft darkening, so the face reads as a face from afar.
   if(vHead>.5&&p.z>.06){ vec2 q=vec2(abs(p.x),p.y)-EYES; float lid=length(q/vec2(.0115,.0058)); base=mix(base,uFace,(1.-smoothstep(.55,1.25,lid))*.8);
@@ -71,7 +73,7 @@ void main(){
   base=mix(base,uShorts,shorts); base=mix(base,uTop,top); base=mix(base,uSock,sock); base=mix(base,uShoe,shoe); base=mix(base,uSole,shoe*(1.-edge(.02,p.y))); base=mix(base,uHair,hair);
   // Light and shade are two tints of the same colour. The light is even: enough to read the shape, no drama.
   float d=smoothstep(-.7,.85,dot(N,uL))*mix(.55,1.,sh), ao=mix(smoothstep(-.25,.75,vAo),1.,shoe), f=1.-max(dot(N,V),0.);
-  vec3 c=base*mix(uShade,vec3(1.03),d*mix(.62,1.,ao)); c+=uRim*pow(f,3.)*(.16+.14*N.y); c+=pow(max(dot(N,H),0.),14.)*sh*.03;
+  vec3 c=base*mix(uShade,vec3(1.03),d*mix(.62,1.,ao)); c+=uRim*pow(f,3.)*(.16+.14*N.y)*(1.-shoe); c+=pow(max(dot(N,H),0.),14.)*sh*.03;
   col=vec4(c,1.);
 }`.replace('DRESS', () => dressGLSL).replace('HEM', '0.590').replace('SHOE', SHOE_TOP.toFixed(4)).replace('SOCK', SOCK_TOP.toFixed(4)).replace('EYES', `vec2(${EYE.slice(0, 2).map((x) => x.toFixed(4))})`);
 const FS_FLAT = `#version 300 es

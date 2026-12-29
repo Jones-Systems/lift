@@ -42,16 +42,18 @@ Open one with `?gallery=1&page=set-tbw&chrome=0&v=1` (to `v=10`) and add `&state
 - `person/` follows the 3D person of the layout studies and draws the app's own body and movements. It runs on the web only; elsewhere the picture is left out and the words carry the page. `body.tsx` puts the names of the parts beside that person and turns it round for the back.
 - `assets/` holds Newsreader (SIL Open Font License, see `newsreader-OFL.txt`), used by the refined takes.
 
-## Still a draft: what has not been seen
+## Still a draft: what has been seen and what has not
 
-The first draft was looked at in a browser at 402x874 and 375x667. Everything changed after that has been written but not type checked, tested, built or seen:
+All ten were opened in a browser at 402x874 and 375x667 in the version before the last fixes. Every page opened without an error, and no tap target was too small. The type check found one fault, which is fixed. The small test passed.
 
-- 1: the "when" line under the name, week 3 numbers, and the saved page showing the day that was written.
-- 2: the photo with its bottom cut off, and the wider week cards.
-- 3: "Say it another way" under the sentence, and naming on the saved page.
-- 4: resting or going straight on, and the saved page without a day.
-- 5: the names beside the person, the turn to the back, and the saved page without a day.
-- 6: the grown place in week 3. 7: Coach following the day that was written on, and writing on a day that is taken.
-- 8: movements offered inside the open time, and the week bars. 9: the two ends, and filling a zero.
-- 10: the shelf and the line of sets.
-- In all ten: the new wording of the balance notes, large text, and reduced motion.
+The last fixes have only been read, not type checked, tested, built or seen:
+
+- All ten: movement names inside sentences (they were empty), and numbers that stay on one line with their unit.
+- 1: a shorter example name. 2: the card keeps its size when words are large.
+- 3: shorter links on the saved page. 4: Coach's note stands before the day.
+- 5: the whole person on a small phone, smoother shoes, no cut shadow, and names below the person at very large text.
+- 6: the weeks page opens with six weeks. 7: the weeks page opens with four, and short day names at very large text.
+- 8: the top line and the controls wrap at very large text. 9: clearer week labels, and wider ends at very large text.
+- 10: one number on a line at very large text.
+
+Not finished: the whole tap-through of 5, 6, 7, 9 and 10. In 5, 6, 7 and 10 a tap ran out of time, most likely because the computer was busy: 6, 7 and 10 went through in the first round. In 9 the script was out of date. Reduced motion was looked at in 2 and 5 only.

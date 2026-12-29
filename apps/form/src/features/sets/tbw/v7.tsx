@@ -3,7 +3,7 @@
 // there. What is missing is said about the week, never about one workout.
 // Pattern: a trip planner, where a day gets a title long before it gets a schedule. New: a workout can stay a title.
 import { useState } from 'react';
-import { Arrive, Bar, Box, Btn, Changed, Chip, Coach, Ico, IconBtn, Input, Link, Numbers, Page, st, T, Tabs, Tap, useBuild, useItemRows, useLook, useTell } from './kit';
+import { Arrive, Bar, Box, Btn, Changed, Chip, Coach, Ico, IconBtn, Input, Link, Numbers, Page, st, T, Tabs, Tap, useBuild, useItemRows, useLook, useRoom, useTell } from './kit';
 import { about, add, AREAS, Cap, compose, dateIn, DAYS, dayOf, draft, gaps, GAPS, inWords, item, join, joined, list, lower, moveOf, MOVES, plural, remove, say, shift, type Area, type Day, type Draft, type Item } from './model';
 
 type Entry = { title: string; items: readonly Item[]; /** The numbers stay blank until you do it. */ blank: boolean };
@@ -16,7 +16,7 @@ const areasIn = (title: string): Area[] => AREAS.filter((a) => title.toLowerCase
 type At = 'week' | 'day' | 'after';
 
 export function Take7({ state }: { state: string }) {
-  const l = useLook(), filled = ['day', 'inside', 'missing', 'weeks', 'saved', 'later', 'ahead'].includes(state), mine: Entry = { title: 'Arms and hips', items: ['inside', 'saved', 'missing', 'weeks', 'ahead', 'later'].includes(state) ? compose(['arms', 'hips'], 26).map((x, i) => ({ ...x, key: `a${i}` })) : [], blank: true };
+  const l = useLook(), room = useRoom(), filled = ['day', 'inside', 'missing', 'weeks', 'saved', 'later', 'ahead'].includes(state), mine: Entry = { title: 'Arms and hips', items: ['inside', 'saved', 'missing', 'weeks', 'ahead', 'later'].includes(state) ? compose(['arms', 'hips'], 26).map((x, i) => ({ ...x, key: `a${i}` })) : [], blank: true };
   const [pages, setPages] = useState<readonly WeekPage[]>(() => { const one = filled ? { ...BASE, Thu: mine } : BASE; return state === 'saved' || state === 'later' || state === 'ahead' ? [one, one, one, one, one, one] : state === 'weeks' ? [one, one, one, one] : [one]; });
   const [week, setWeek] = useState(state === 'later' ? 2 : state === 'ahead' ? 3 : 0), [at, go] = useState<At>(state === 'day' || state === 'inside' ? 'day' : state === 'weeks' ? 'after' : 'week'), [writing, setWriting] = useState<Day | null>(state === 'write' || state === 'clash' ? (state === 'clash' ? 'Sat' : 'Thu') : null), [words, setWords] = useState(''), [open, setOpen] = useState<Day>('Thu');
   useTell([at, week, writing].join());
@@ -44,7 +44,7 @@ export function Take7({ state }: { state: string }) {
       <Arrive key={week} from={0}>{DAYS.map((d) => { const e = here[d.id], on = writing === d.id, past = week < now, ahead = week > now, thisNote = note?.day === d.id ? note : null, thisAsk = ask?.day === d.id ? ask : null; return (
         <Box key={d.id}>
           <Box row g={10} ai="flex-start" minH={on ? 60 : 64} py={7}>
-            <Box w={84} pt={4}><T face="italic" s="name" c={d.id === 'Tue' && week === 0 ? l.main : l.soft}>{d.name.slice(0, 9)}</T><T s="small" soft>{dateIn(d.id, week + 1).split(' ')[1]}</T></Box>
+            <Box w={84} pt={4}><T face="italic" s="name" c={d.id === 'Tue' && week === 0 ? l.main : l.soft}>{room.big ? d.id : d.name}</T><T s="small" soft>{dateIn(d.id, week + 1).split(' ')[1]}</T></Box>
             {on ? (
               <Box f g={8} pb={6}><Box row bb={2} bc={l.main}><Input testID="tbw-title" autoFocus s="lead" face="title" value={words} onChangeText={setWords} onSubmitEditing={() => write(d.id, words)} placeholder="What is this day for?" accessibilityLabel={`What is ${d.name} for?`} style={st.fill} /><IconBtn name={words.trim() ? 'check' : 'x'} label={words.trim() ? 'Write it down' : 'Close'} onPress={() => (words.trim() ? write(d.id, words) : setWriting(null))} c={l.main} /></Box>
                 {e ? <T s="small" c={l.note}>{`${e.title} is already on this day. Writing here adds to it.`}</T> : null}

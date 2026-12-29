@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, Line } from 'react-native-svg';
-import { Box, Link, st, T, Tap, useLook, useRoom } from './kit';
+import { Box, Chip, Link, st, T, Tap, useLook, useRoom } from './kit';
 import { AREAS, type Area } from './model';
 import { Figure } from './person/Figure';
 import type { Place } from './person/figureProps';
@@ -26,6 +26,14 @@ export function Body({ areas, high, onPick, says }: { areas: readonly Area[]; hi
     raf = requestAnimationFrame(step); return () => cancelAnimationFrame(raf);
   }, [goal, room.still]);
   const pick = (a: Area) => { if (!areas.includes(a)) { if (a === 'back') setBack(true); else if (a === 'chest') setBack(false); } onPick(a); };
+  // Very large words do not fit beside the person, so they stand below.
+  if (room.big) return (
+    <Box g={12}>
+      <Box h={260}><Figure move="calf-raise" at={0} quiet bare person={DAYLIGHT} still camera={{ yaw, pitch: 0.05, zoom: 1.08 }} label={`A person standing, seen from the ${back ? 'back' : 'front'}`} /></Box>
+      <Box row wrap g={8}>{AREAS.map((a) => <Chip key={a.id} testID={`tbw-area-${a.id}`} role="checkbox" label={a.name} on={areas.includes(a.id)} onPress={() => pick(a.id)} />)}</Box>
+      <T s="small" soft live>{says}</T><Box self="flex-start"><Link testID="tbw-turn-round" s="small" label={back ? 'See the front' : 'See the back'} onPress={() => setBack(!back)} /></Box>
+    </Box>
+  );
   const seen = yaw === goal ? NAMES.filter((n) => !n.from || (n.from === 'back') === back) : [];
   return (
     <Box>

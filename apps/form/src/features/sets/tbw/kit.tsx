@@ -100,9 +100,9 @@ export function Chip({ label, on, onPress, testID, role = 'radio', icon, off }: 
 }
 /** One number with less and more beside it. It keeps its place whatever the number is. */
 export function Step({ name, value, less, more, canLess = true, canMore = true, testID, f = true, bg }: { name: string; value: string; less: () => void; more: () => void; canLess?: boolean; canMore?: boolean; testID?: string; f?: boolean; bg?: string }) {
-  const l = useLook();
+  const l = useLook(), room = useRoom();
   return (
-    <Box f={f} minW={148} g={2}>
+    <Box f={f} minW={room.big ? 260 : 148} g={2}>
       <T s="small" soft>{name}</T>
       <Box row bg={bg ?? l.quiet} r={l.small + 4} minH={50} jc="space-between">
         <Tap testID={testID && `${testID}-less`} label={`Less: ${name}`} onPress={less} off={!canLess} w={46} h={50} ai="center" jc="center" r={l.small + 4} down={l.quietDown}><Ico name="minus" s={20} c={l.main} /></Tap>
