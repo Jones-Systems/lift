@@ -9,10 +9,11 @@ import { stillOf } from './still';
 
 const FIGURE = Asset.fromModule(require('../../../../assets/figure/figure.bin')).uri;
 
-export function Person({ move, mode, at, tone, easier, person, turnable, zoom, focusY, shift, reduceMotion, label, load, testID, style }: PersonProps & { /** Whether dumbbells are held. Left out, `row`, `carry` and `curl` show them. */ load?: boolean }) {
+export function Person({ move, mode, at, tone, easier, person, turnable, zoom, focusY, shift, reduceMotion, label, load, scene, testID, style }: PersonProps) {
+  const { seat, support, low } = scene ?? {};
   const box = useRef<View | null>(null), host = useRef<Host | null>(null), owner = useRef<Studio | null>(null);
   const [none, setNone] = useState(false);
-  const want = useMemo<Wanted>(() => ({ move, mode, at, tone, easier, person, turnable, zoom, focusY, shift, reduceMotion, load }), [move, mode, at, tone, easier, person, turnable, zoom, focusY, shift, reduceMotion, load]);
+  const want = useMemo<Wanted>(() => ({ move, mode, at, tone, easier, person, turnable, zoom, focusY, shift, reduceMotion, load, scene: { seat, support, low } }), [move, mode, at, tone, easier, person, turnable, zoom, focusY, shift, reduceMotion, load, seat, support, low]);
   const latest = useRef(want); latest.current = want;
   useEffect(() => {
     let gone = false;
@@ -20,6 +21,6 @@ export function Person({ move, mode, at, tone, easier, person, turnable, zoom, f
     return () => { gone = true; if (host.current) owner.current?.detach(host.current); host.current = null; };
   }, []);
   useEffect(() => { if (host.current) owner.current?.update(host.current, want); }, [want]);
-  return <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={label} style={[styles.box, style]}><View ref={box} style={StyleSheet.absoluteFill} />{none ? <Image source={stillOf(move, easier, mode === 'still' ? at ?? 0 : 1)} resizeMode="contain" style={styles.fill} /> : null}</View>;
+  return <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={label} style={[styles.box, style]}><View ref={box} style={StyleSheet.absoluteFill} />{none ? <Image source={stillOf(move, easier, mode === 'still' ? at ?? 0 : 1, load, scene)} resizeMode="contain" style={styles.fill} /> : null}</View>;
 }
 const styles = StyleSheet.create({ box: { overflow: 'hidden' }, fill: { width: '100%', height: '100%' } });

@@ -30,10 +30,8 @@ export const dim = {
     dayDot: { width: 10, height: 10, borderRadius: 5 },
     moveHead: { minHeight: 72 },
     person: { height: 250 },
-    set: { borderRadius: 16 },
     check: { minHeight: 56 },
     checkBox: { width: 30, height: 30, borderRadius: 10, borderWidth: 2 },
-    name: { width: '46%' },
     amountNumber: { minWidth: 44 },
   },
   questions: {
@@ -88,7 +86,7 @@ export const dim = {
     reachMark: { width: 14, height: 14, borderRadius: 7 },
   },
   workoutEnd: {
-    inline: { width: 24, gap: 2 },
+    inline: { gap: 2 },
     top: { minHeight: 52 },
     line: { height: 16, marginRight: 6 },
     lineBase: { height: 2, borderRadius: 1 },
@@ -98,6 +96,8 @@ export const dim = {
     mark: { width: 12, height: 12, borderRadius: 6 },
     entry: { paddingVertical: 6, borderBottomWidth: 1 },
     entryName: { minWidth: 48 },
+    title: { fontSize: 28, lineHeight: 34 },
+    light: { height: '200%' },
   },
   workoutHelp: {
     inline: { opacity: 0.6 },

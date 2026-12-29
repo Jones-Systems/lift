@@ -14,7 +14,7 @@ import { dim } from './tokens';
 
 /* ---------------- environment ---------------- */
 
-export type SheetContent = Readonly<{ title: string; body: ReactNode; testID?: string }>;
+export type SheetContent = Readonly<{ title: string; body: ReactNode; /** Stays in reach under the scrolling part. */ foot?: ReactNode; testID?: string }>;
 type Env = Readonly<{ tone: Tone; look: LookId; scale: number; forced: boolean; calm: boolean; big: boolean; /** A narrow phone: titles are a little smaller. */ narrow: boolean; openSheet: (sheet: SheetContent | null) => void }>;
 const EnvContext = createContext<Env | null>(null);
 export function useEnv(): Env { const env = useContext(EnvContext); if (!env) throw new Error('ON16 parts need their provider'); return env; }
@@ -28,7 +28,7 @@ export function EnvProvider({ tone, look, openSheet, children }: { tone: ToneId;
 
 export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; color?: string; soft?: boolean; /** Grows only a little: for labels in a bar of fixed height. */ cap?: boolean; align?: TextStyle['textAlign'] };
 export function Txt({ role = 'body', color, soft, align, cap, style, ...rest }: TxtProps) {
-  const { tone, scale, forced, narrow } = useEnv(), spec = type[role], capped = !!cap || cappedRoles.includes(role), k = (capped ? Math.min(scale, CAP) : scale) * (narrow && capped ? 0.87 : 1);
+  const { tone, scale, forced, narrow } = useEnv(), spec = type[role], capped = !!cap || cappedRoles.includes(role), k = (capped ? Math.min(scale, CAP) : scale) * (narrow && capped ? Math.max(0.87, Math.min(1, 14 / spec.size)) : 1);
   const display = spec.face === 'display' || spec.face === 'strong' || spec.face === 'figure';
   return (
     <Text allowFontScaling={!forced} maxFontSizeMultiplier={capped ? CAP : undefined} {...rest}
@@ -275,6 +275,7 @@ export function Sheet({ sheet, onClose, look }: { sheet: SheetContent | null; on
         <Reanimated.View style={[s.sheet, { maxHeight: height * 0.88, backgroundColor: light.tone.sheet, paddingBottom: insets.bottom + gap.s16 }, rise]}>
           <View style={s.sheetHead}><Txt role="heading" accessibilityRole="header" style={s.fill}>{sheet.title}</Txt><IconButton icon="x" label="Close" onPress={onClose} testID="on16-sheet-close" /></View>
           <ScrollView style={s.sheetScroll} contentContainerStyle={s.sheetBody} showsVerticalScrollIndicator={false}>{sheet.body}</ScrollView>
+          {sheet.foot ? <View style={s.sheetFoot}>{sheet.foot}</View> : null}
         </Reanimated.View>
       </KeyboardAvoidingView>
     </EnvContext.Provider>
@@ -301,5 +302,5 @@ const s = StyleSheet.create({
   tabs: { flexDirection: 'row', justifyContent: 'space-between' }, tab: { minHeight: size.target, justifyContent: 'center' }, tabMark: { position: 'absolute', left: 0, top: 0, height: dim.ui.tabMark.height, borderRadius: dim.ui.tabMark.borderRadius },
   reachBase: { position: 'absolute', left: 0, right: 0, borderRadius: dim.ui.reachBase.borderRadius }, reachMark: { position: 'absolute', left: 0, width: dim.ui.reachMark.width, height: dim.ui.reachMark.height, borderRadius: dim.ui.reachMark.borderRadius },
   sheetRoom: { justifyContent: 'flex-end', zIndex: 20 }, sheet: { borderTopLeftRadius: size.sheet, borderTopRightRadius: size.sheet, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: size.gutter, paddingRight: gap.s12, paddingTop: gap.s16, gap: gap.s8 }, sheetScroll: { flexGrow: 0 }, sheetBody: { paddingHorizontal: size.gutter, paddingTop: gap.s8, paddingBottom: gap.s16 },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: size.gutter, paddingRight: gap.s12, paddingTop: gap.s16, gap: gap.s8 }, sheetScroll: { flexGrow: 0, flexShrink: 1 }, sheetFoot: { paddingHorizontal: size.gutter, paddingTop: gap.s8, gap: gap.s4 }, sheetBody: { paddingHorizontal: size.gutter, paddingTop: gap.s8, paddingBottom: gap.s16 },
 });

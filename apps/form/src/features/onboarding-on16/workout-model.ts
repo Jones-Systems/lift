@@ -48,10 +48,17 @@ export function stepLoad(load: number | null, dir: 1 | -1, unit: Answers['unit']
   const to = dir > 0 ? rack.find((x) => x > shown) ?? shown : [...rack].reverse().find((x) => x < shown) ?? 0;
   return to === 0 ? null : unit === 'lb' ? to : to / PER_KG;
 }
+/** The nearest weight that is not heavier, from the dumbbells most racks have. */
+const rackBelow = (load: number, unit: Answers['unit']): number => { const kg = unit === 'kg', shown = kg ? load * PER_KG : load, at = (kg ? [...KG].reverse() : [100, 90, 80, 70, 60, 50, 45, 40, 35, 30, 25, 20, 15, 12, 10, 8, 5, 3, 2, 1]).find((x) => x <= shown + 0.05) ?? 1; return kg ? at / PER_KG : at; };
+/** Two dumbbells are held, so the weight that is shown is the weight of one of them. */
+const isPair = (m: Move): boolean => !!m.pair;
+/** The weight in words: "8 lb", or "8 lb each" with one in either hand. */
+export const heldText = (load: number | null, m: Move, unit: Answers['unit']): string => { const text = loadText(load, unit); return load !== null && isPair(m) ? `${text} each` : text; };
+
 /** Whether a weight can be set for a movement, or the short reason why the plan keeps it without one. Null: weight has no place in it. */
 export function weightRule(m: Move, a: Answers): 'open' | { why: string } | null {
   if (!['rise', 'hinge', 'row', 'curl', 'reach', 'carry'].includes(m.figure)) return null;
-  if (checkFirst(a)) return { why: 'No weight until you’ve asked a clinician.' };
+  if (checkFirst(a)) return { why: 'Ask a clinician before adding weight.' };
   if (a.areas.includes('back') && ['hinge', 'row', 'curl', 'carry'].includes(m.figure)) return { why: 'No added weight, because of your lower back.' };
   if (a.areas.includes('hips') && m.figure === 'hinge') return { why: 'No added weight, because of your hips.' };
   if (a.areas.includes('shoulders') && m.figure === 'reach') return { why: 'No added weight, because of your shoulders.' };
@@ -67,7 +74,7 @@ export function otherWay(m: Move, a: Answers): { move: Move; answers: Answers } 
 
 export type Change =
   | { type: 'amount'; by: number } | { type: 'time'; seconds: number; oneSide: boolean } | { type: 'load'; dir: 1 | -1; unit: Answers['unit'] } | { type: 'log' } | { type: 'unlog' } | { type: 'undo' }
-  | { type: 'go'; to: Spot } | { type: 'back' } | { type: 'on'; resting: boolean } | { type: 'rested' } | { type: 'swap'; answers: Answers } | { type: 'easier' } | { type: 'skip' } | { type: 'finish' } | { type: 'reopen' } | { type: 'reset'; to: Session };
+  | { type: 'go'; to: Spot } | { type: 'back' } | { type: 'on'; resting: boolean } | { type: 'rested' } | { type: 'swap'; answers: Answers } | { type: 'easier'; unit: Answers['unit'] } | { type: 'skip' } | { type: 'finish' } | { type: 'reopen' } | { type: 'reset'; to: Session };
 
 const editRow = (s: Session, at: Spot, edit: (x: SetRow) => SetRow): Session => ({ ...s, parts: s.parts.map((p, i) => (i === at.part ? { ...p, sets: p.sets.map((x, j) => (j === at.set ? edit(x) : x)) } : p)) });
 /** A movement can come back after a swap; its new part then needs a name of its own. */
@@ -104,48 +111,57 @@ export function change(s: Session, c: Change): Session {
       return noted(s, { ...s, parts, at: { part: s.at.part + (kept.length ? 1 : 0), set: 0 }, phase: 'set', from: null }, 'Movement swapped');
     }
     case 'easier': {
-      const next = { ...s, phase: 'set' as const, parts: s.parts.map((p, i) => (i !== s.at.part ? p : { ...p, sets: p.sets.map((x) => (x.done ? x : { ...x, ...easierSet(x) })) })) };
+      const next = { ...s, phase: 'set' as const, parts: s.parts.map((p, i) => (i !== s.at.part ? p : { ...p, sets: p.sets.map((x) => (x.done ? x : { ...x, ...easierSet(x, c.unit) })) })) };
       return noted(s, next, `Now ${amountText(rowAt(next), part.move)}`);
     }
     case 'skip': {
       const next: Session = { ...s, parts: s.parts.map((p, i) => (i === s.at.part ? { ...p, skipped: true } : p)), phase: 'set', from: null }, to = nextOpen(next, s.at);
-      return noted(s, to ? { ...next, at: to } : { ...next, phase: 'finished' }, 'Left out for today');
+      return noted(s, to ? { ...next, at: to } : { ...next, phase: 'finished' }, `${part.move.name.split(',')[0]} left out`);
     }
     case 'finish': return { ...s, phase: 'finished', note: null };
     case 'reopen': { const to = nextOpen(s, s.at); return { ...s, at: to ?? s.at, phase: 'set', from: null, note: null }; }
     case 'reset': return c.to;
   }
 }
-export const easierSet = (x: { amount: number; load: number | null }) => ({ amount: Math.max(1, Math.round(x.amount * 0.6)), load: x.load === null ? null : Math.max(1, Math.round(x.load * 0.7)) });
+export const easierSet = (x: { amount: number; load: number | null }, unit: Answers['unit']) => ({ amount: Math.max(1, Math.round(x.amount * 0.6)), load: x.load === null ? null : rackBelow(x.load * 0.75, unit) });
 
 /* ---------------- words ---------------- */
 
 export const unitText = (n: number, unit: WorkSet['unit']): string => (unit === 'sec' ? (n === 1 ? 'second' : 'seconds') : n === 1 ? 'rep' : 'reps');
 export const amountUnit = (x: Pick<SetRow, 'amount' | 'plan' | 'oneSide'>, m: Move): string => `${unitText(x.amount, x.plan.unit)}${x.oneSide ? ' on one side' : m.each ? ` ${m.each}` : ''}`;
 export const amountText = (x: Pick<SetRow, 'amount' | 'plan' | 'oneSide'>, m: Move): string => `${x.amount} ${amountUnit(x, m)}`;
-export const rowText = (x: SetRow, m: Move, unit: Answers['unit']): string => `${amountText(x, m)} · ${loadText(x.load, unit)}`;
+export const rowText = (x: SetRow, m: Move, unit: Answers['unit']): string => `${amountText(x, m)} · ${heldText(x.load, m, unit)}`;
 export const clockText = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 export type Totals = Readonly<{ sets: number; reps: number; minutes: number; /** Pounds or kilograms, or 0 when every set was bodyweight. */ lifted: number }>;
-/** Repetitions times the weight held. If the person gave their weight, which is kept in pounds, rising from a chair lifts that too. */
+/** Repetitions times the weight held, counting both hands. A carry lifts its weights once. If the person gave their weight, which is kept in pounds, rising from a chair lifts that too. */
 export function totalsOf(s: Session, seconds: number, a: Answers): Totals {
   let sets = 0, reps = 0, lifted = 0;
   for (const p of s.parts) for (const x of p.sets) if (x.done) {
-    sets += 1; if (x.plan.unit === 'sec') continue;
-    const held = x.load === null ? 0 : a.unit === 'lb' ? x.load : Math.max(1, Math.round(x.load * PER_KG)); reps += x.amount; lifted += x.amount * (held + (p.move.figure === 'rise' && a.weight ? a.weight * (a.unit === 'kg' ? PER_KG : 1) : 0));
+    const one = x.load === null ? 0 : a.unit === 'lb' ? x.load : Math.max(1, Math.round(x.load * PER_KG)), held = one * (isPair(p.move) ? 2 : 1);
+    sets += 1; if (x.plan.unit === 'sec') { lifted += held; continue; }
+    reps += x.amount; lifted += x.amount * (held + (p.move.figure === 'rise' && a.weight ? a.weight * (a.unit === 'kg' ? PER_KG : 1) : 0));
   }
   return { sets, reps, minutes: Math.max(1, Math.round(seconds / 60)), lifted: Math.round(lifted) };
 }
+
+/** What to think about in one set: neighbors from the list, always in the order they are done. */
+export function cuesFor(m: Move, set: number, count: number): readonly string[] {
+  const from = m.cues.length > count ? set % (m.cues.length - count + 1) : 0;
+  return m.cues.slice(from, from + count);
+}
+/** When a set is over. A held set ends with its time; the others end with something left. */
+export const endOfSet = (m: Move): string => (m.sets.some((x) => x.unit === 'sec') ? 'Stop when you feel unsteady, or when the time is up.' : 'Stop while you could still do one or two more.');
 
 /** One sentence that ties the work to what the person came for. It describes today and promises nothing. */
 export function aimLine(s: Session, a: Answers): string {
   const did = (figure: string) => s.parts.some((p) => p.move.figure === figure && doneIn(p) > 0), names = s.parts.filter((p) => doneIn(p) > 0).map((p) => p.move.figure);
   if (!names.length) return 'Nothing was logged today, and that is fine. The workout will wait for you.';
   switch (a.aim) {
-    case 'steady': return did('balance') || did('stand') ? 'You wanted to be steadier on your feet. Part of today went to exactly that, beside something solid.' : 'You wanted to be steadier on your feet. Standing on one leg is there again next time.';
-    case 'strong': return 'You wanted to get stronger. Next time starts from these numbers, and they are yours.';
+    case 'steady': return did('balance') || did('stand') ? 'You wanted to be steadier on your feet. Part of today went to exactly that, beside something solid.' : 'You wanted to be steadier on your feet. The balance part is there again next time.';
+    case 'strong': return 'You wanted to get stronger. Next time starts from these numbers.';
     case 'active': return 'You wanted to keep doing what you love. This is the short part of the week that sits beside it.';
     case 'return': return 'You wanted to come back. Next time starts from what you did today, not from what you remember.';
-    default: { const day = [did('rise') && 'rising from a chair', s.parts.some((p) => p.move.figure === 'carry' && p.sets.some((x) => x.done && x.load !== null)) && 'carrying', did('row') && 'lifting a bag', did('hinge') && 'picking things up', did('press') && 'pushing a heavy door', did('balance') && 'standing on one leg'].filter((x): x is string => !!x).slice(0, 3); return day.length ? `You wanted everyday things to take less effort. Today you practiced ${list(day)}.` : 'You wanted everyday things to take less effort. Today was practice for that.'; }
+    default: { const day = [did('rise') && 'rising from a chair', did('carry') && (s.parts.some((p) => p.move.figure === 'carry' && p.sets.some((x) => x.done && x.load !== null)) ? 'carrying' : 'walking'), did('row') && 'lifting a bag', did('hinge') && 'picking things up', did('heel') && 'climbing stairs', did('press') && 'pushing a door'].filter((x): x is string => !!x).slice(0, 3); return day.length ? `You wanted everyday things to take less effort. Today you worked the muscles you use for ${list(day)}.` : 'You wanted everyday things to take less effort. Today was practice for that.'; }
   }
 }

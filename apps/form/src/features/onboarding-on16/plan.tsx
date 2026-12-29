@@ -7,8 +7,9 @@ import { Icon } from '../shared/icons';
 import { Person } from './body/Person';
 import { Ahead } from './ahead';
 import { useFlow } from './flow';
-import { buildPlan, checkFirst, CHECKS, dateText, DAYS, isReading, list, moveText, nextDays, readingText, sameDay, setText, stepAmount, weeksFrom, type Answers, type Move } from './model';
+import { buildPlan, checkFirst, CHECKS, dateText, DAYS, isReading, list, moveText, nextDays, readingPays, readingText, sameDay, setText, stepAmount, thingsFor, weeksFrom, type Answers, type Move } from './model';
 import { Title } from './questions';
+import { keptWorkout } from './workout';
 import { gap, needle, size } from './settings';
 import { Button, Chips, Help, IconButton, Opens, SourceButton, Stops, Txt, Undo, useEnv } from './ui';
 import { dim } from './tokens';
@@ -25,18 +26,19 @@ const LATER: Record<NonNullable<Answers['aim']>, string> = {
 };
 const NAMES: Record<string, string> = { rise: 'rising', balance: 'standing on one leg', reach: 'raising your arms' };
 export function StartingPoint() {
-  const { answers, go, update } = useFlow(), { tone } = useEnv(), today = new Date(), marks = CHECKS.filter((c) => isReading(answers.checks[c.id])), then = answers.compareWeeks ? dateText(weeksFrom(today, answers.compareWeeks)) : undefined;
+  const { answers, go, update } = useFlow(), plan = buildPlan(answers), { tone } = useEnv(), today = new Date(), marks = CHECKS.filter((c) => isReading(answers.checks[c.id])), then = answers.compareWeeks ? dateText(weeksFrom(today, answers.compareWeeks)) : undefined;
   return (
     <>
       <Title lead={marks.length ? `${dateText(today)}. Only you see this.` : 'No marks yet, and that is fine. Your plan begins from careful defaults, and you can add a mark any day.'}
         help={<Help title="What a mark means" testID="on16-help-mark">{['The filled dot is you, today. The open ring is the day you chose to look again. The line between them is time, not a scale.', 'There is no good or bad number here. It exists so that, later, you have something true to compare with.']}</Help>}>Your starting point</Title>
       <View style={s.marks}>
         {CHECKS.map((c) => {
-          const r = answers.checks[c.id], text = isReading(r) ? readingText(c.id, r) : null;
+          const r = answers.checks[c.id], text = isReading(r) ? readingText(c.id, r) : null, pays = text ? readingPays(c.id, plan) : null;
           return (
             <Pressable key={c.id} testID={`on16-mark-${c.id}`} accessibilityRole="button" accessibilityLabel={`${c.name}. ${text ? `${text.value} ${text.unit}, ${text.detail}. Change` : 'Not done. Add it'}`} onPress={() => go({ screen: 'checks', check: c.id, phase: 'ready' })} style={({ pressed }) => [s.markRow, pressed && { opacity: dim.plan.inline.opacity }]}>
               <View style={s.markHead}><Txt role="smallStrong" soft style={s.fill}>{c.name}</Txt><Txt role="smallStrong" color={tone.action}>{text ? 'Change' : 'Add'}</Txt></View>
               {text ? <View style={s.value}><Txt role={text.unit ? 'reading' : 'heading'} style={text.unit ? null : s.shrink}>{text.value}</Txt><Txt role="small" soft style={s.fill}>{text.unit ? `${text.unit}\n${text.detail}` : text.detail}</Txt></View> : <Txt role="small" soft>Left out for now</Txt>}
+              {pays ? <Txt role="small">{pays}</Txt> : null}
             </Pressable>
           );
         })}
@@ -73,23 +75,23 @@ export function Plan() {
   );
 }
 function MoveRow({ move, open, onOpen, onSwap, onAmount, undo }: { move: Move; open: boolean; onOpen: () => void; onSwap: () => void; onAmount: (dir: 1 | -1) => void; undo: (() => void) | null }) {
-  const { answers, bringUp } = useFlow(), row = useRef<View | null>(null), { tone, calm } = useEnv(), turn = useSharedValue(open ? 1 : 0);
+  const { answers, bringUp } = useFlow(), /* The reason is the same for all, and the notice above says it once. */ gentle = checkFirst(answers), row = useRef<View | null>(null), { tone, calm } = useEnv(), turn = useSharedValue(open ? 1 : 0);
   useEffect(() => { turn.value = calm ? (open ? 1 : 0) : withSpring(open ? 1 : 0, needle); }, [open, calm, turn]);
   const arrow = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }));
   return (
     <View ref={row} style={[s.move, { backgroundColor: open ? tone.lift : 'transparent' }, open && s.moveOpen]}>
-      <Pressable testID={`on16-move-${move.id}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${move.name}. ${moveText(move, answers.unit)}. ${move.why}`} onPress={() => { onOpen(); if (!open) bringUp(row.current); }} style={s.moveHead}>
-        <View style={s.fill}><Txt role="heading">{move.name}</Txt><Txt role="small">{moveText(move, answers.unit)}</Txt><Txt role="small" soft>{move.why}</Txt></View>
+      <Pressable testID={`on16-move-${move.id}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${move.name}. ${moveText(move, answers.unit)}. ${move.from}.`} onPress={() => { onOpen(); if (!open) bringUp(row.current); }} style={s.moveHead}>
+        <View style={s.fill}><Txt role="heading">{move.name}</Txt><Txt role="small">{moveText(move, answers.unit)}</Txt><Txt role="small" soft>{gentle ? move.why : `${move.from}.`}</Txt></View>
         <Reanimated.View style={arrow}><Icon name="chevron-down" size={24} color={tone.soft} /></Reanimated.View>
       </Pressable>
       {undo ? <View style={s.swapped}><Txt role="small" soft style={s.fill}>Changed</Txt><Undo onPress={undo} testID="on16-undo-swap" /></View> : null}
       {open ? (
         <Opens style={s.detail}>
-          <Person move={move.figure} mode={calm ? 'still' : 'play'} at={1} tone="paper" easier={move.easier} load={move.sets.some((x) => x.load !== null)} person="two" turnable reduceMotion={calm} label={`${move.name}, shown by a person`} style={s.person} />
-          <View style={s.sets}>{move.sets.map((x, i) => <View key={i} style={[s.set, { backgroundColor: tone.room }]}><Txt role="small" soft>{`Set ${i + 1}`}</Txt><Txt role="smallStrong">{setText(x, answers.unit)}</Txt></View>)}</View>
+          <Person move={move.figure} mode={calm ? 'still' : 'play'} at={1} tone="paper" easier={move.easier} scene={move.scene} load={move.sets.some((x) => x.load !== null)} person="two" turnable reduceMotion={calm} label={`${move.name}, shown by a person`} style={s.person} />
+          {gentle ? null : <Txt role="small" soft>{move.why}</Txt>}
+          <View>{move.sets.map((x, i) => <View key={i} style={s.set}><Txt role="small" soft style={s.setName}>{`Set ${i + 1}`}</Txt><Txt role="smallStrong" style={s.fill}>{setText(x, answers.unit, move.pair)}</Txt></View>)}</View>
           <View style={s.amount}><Txt role="small" soft style={s.fill}>{move.sets[0].unit === 'sec' ? 'Seconds in each set' : 'Repetitions in each set'}</Txt><IconButton icon="minus" label="Fewer" onPress={() => onAmount(-1)} testID={`on16-less-${move.id}`} /><Txt role="heading" align="center" style={s.amountNumber}>{move.sets[0].amount}</Txt><IconButton icon="plus" label="More" onPress={() => onAmount(1)} testID={`on16-more-${move.id}`} /></View>
           <View style={{ gap: gap.s4 }}>{move.cues.map((c, i) => <View key={c} style={s.cue}><Txt role="smallStrong" color={tone.action}>{i + 1}</Txt><Txt role="small" style={s.fill}>{c}</Txt></View>)}</View>
-          <View><Txt role="smallStrong">Why it looks this way</Txt><Txt role="small" soft>{`${move.from}.`}</Txt></View>
           <View style={s.pair}><Button kind="soft" icon="refresh-cw" label="Swap it" onPress={onSwap} testID={`on16-swap-${move.id}`} style={[s.swap, { backgroundColor: tone.room }]} />{move.fact ? <SourceButton id={move.fact} /> : null}</View>
         </Opens>
       ) : null}
@@ -128,31 +130,37 @@ function Check({ on, onPress, text, testID }: { on: boolean; onPress: () => void
 
 export const workoutName = 'First session: whole body';
 export function Ready() {
-  const { answers } = useFlow(), { tone, calm, big } = useEnv(), { height } = useWindowDimensions(), moves = buildPlan(answers), first = nextDays(answers.days, new Date(), 1)[0];
+  const { answers } = useFlow(), { tone, calm, big } = useEnv(), { height } = useWindowDimensions(), moves = buildPlan(answers), first = nextDays(answers.days, new Date(), 1)[0], kept = keptWorkout(answers), ask = checkFirst(answers), things = thingsFor(moves, answers);
+  const when = !first ? 'Any day you like' : sameDay(first.date, new Date()) ? 'Today, if you like' : `${DAYS.find((d) => d.id === first.day)!.name}, ${dateText(first.date)}`, facts = `${moves.length} movements, about ${answers.minutes} minutes. Nothing starts until you say so.`;
   return (
     <View style={s.ready}>
-      <Person move="stand" mode={calm ? 'still' : 'play'} at={0} tone="deep" person="one" turnable reduceMotion={calm} label="A person standing, at ease" style={{ height: big ? 160 : height < 620 ? 150 : height * 0.38, marginHorizontal: -size.gutter }} />
-      <Title lead={`${!first ? 'Any day you like' : sameDay(first.date, new Date()) ? 'Today, if you like' : `${DAYS.find((d) => d.id === first.day)!.name}, ${dateText(first.date)}`}. ${moves.length} movements, about ${answers.minutes} minutes. Nothing starts until you say so.`}>Your first workout is ready</Title>
-      <View style={s.names}>{moves.map((m) => <Txt key={m.id} role="small" style={big ? null : s.name}>{m.name}</Txt>)}</View>
+      <Person move="stand" mode={calm ? 'still' : 'play'} at={0} tone="deep" person="two" turnable reduceMotion={calm} label="A person standing, at ease" style={{ height: big ? 160 : height < 620 ? 150 : height * 0.38, marginHorizontal: -size.gutter }} />
+      {kept ? <Title lead={`${kept.done} of ${kept.planned} sets done. Everything you logged is still there.`}>Your workout is waiting</Title> : <Title lead={ask ? `Talk with a clinician first. It will be here when you have. ${facts}` : `${when}. ${facts}`}>{ask ? 'Your gentle first workout is ready' : 'Your first workout is ready'}</Title>}
+      {kept ? null : <View><Txt role="smallStrong">Have ready</Txt><Txt role="small" soft>{`${things.charAt(0).toUpperCase()}${things.slice(1)}.`}</Txt></View>}
     </View>
   );
 }
-export function ConfirmBody({ onStart, onLater }: { onStart: () => void; onLater: () => void }) {
-  const { answers } = useFlow(), { tone } = useEnv(), moves = buildPlan(answers);
+export function ConfirmBody() {
+  const { answers } = useFlow(), { tone } = useEnv(), moves = buildPlan(answers), ask = checkFirst(answers);
   return (
     <View style={{ gap: gap.s16 }}>
-      <Txt soft>{`${moves.length} movements, about ${answers.minutes} minutes. Have ${answers.kit.includes('dumbbells') ? 'your chair and dumbbells' : 'a firm chair'} ready.`}</Txt>
+      {ask ? <View style={[s.panel, { backgroundColor: tone.notice, paddingVertical: gap.s12 }]}><Txt role="small">Please talk with a clinician before you begin. The plan keeps until then.</Txt></View> : null}
+      <Txt soft>{`${moves.length} movements, about ${answers.minutes} minutes. Have ready: ${thingsFor(moves, answers)}.`}</Txt>
       <View style={{ gap: gap.s12 }}>{moves.map((m) => <View key={m.id} style={s.cue}><View style={[s.dayDot, { backgroundColor: tone.mark, marginTop: gap.s8 }]} /><View style={s.fill}><Txt role="smallStrong">{m.name}</Txt><Txt role="small" soft>{moveText(m, answers.unit)}</Txt></View></View>)}</View>
-      <View style={{ gap: gap.s4 }}><Button label="Start this workout" onPress={onStart} testID="on16-start-workout" /><Button kind="plain" label="Not now" onPress={onLater} testID="on16-later" /></View>
     </View>
   );
+}
+/** Until a clinician has been asked, waiting is offered as plainly as starting. */
+export function ConfirmFoot({ onStart, onLater }: { onStart: () => void; onLater: () => void }) {
+  const { answers } = useFlow(), ask = checkFirst(answers);
+  return <><Button label={ask ? 'I’ve talked with one, start' : keptWorkout(answers) ? 'Carry on' : 'Start this workout'} onPress={onStart} testID="on16-start-workout" /><Button kind={ask ? 'soft' : 'plain'} label="Not now" onPress={onLater} testID="on16-later" /></>;
 }
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, group: { gap: gap.s12 }, marks: { gap: gap.s16 }, markRow: { gap: gap.s4, minHeight: dim.plan.markRow.minHeight }, markHead: { flexDirection: 'row', gap: gap.s12 }, value: { flexDirection: 'row', alignItems: 'center', gap: gap.s12 },
   coming: { flexDirection: 'row', gap: gap.s8 }, day: { flex: 1, alignItems: 'center', gap: dim.plan.day.gap }, dayDot: { width: dim.plan.dayDot.width, height: dim.plan.dayDot.height, borderRadius: dim.plan.dayDot.borderRadius, marginBottom: gap.s4 },
   moves: { gap: gap.s4, marginHorizontal: -gap.s16 }, move: { borderRadius: size.round, paddingHorizontal: gap.s16 }, moveOpen: { paddingBottom: gap.s16 }, moveHead: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, paddingVertical: gap.s12, minHeight: dim.plan.moveHead.minHeight },
-  swapped: { flexDirection: 'row', alignItems: 'center' }, detail: { gap: gap.s16 }, person: { height: dim.plan.person.height }, sets: { flexDirection: 'row', flexWrap: 'wrap', gap: gap.s8 }, set: { borderRadius: dim.plan.set.borderRadius, paddingHorizontal: gap.s16, paddingVertical: gap.s8, flexGrow: 1, flexBasis: '45%' }, cue: { flexDirection: 'row', gap: gap.s12 }, pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: gap.s16 }, swap: { minHeight: size.target },
+  swapped: { flexDirection: 'row', alignItems: 'center' }, detail: { gap: gap.s16 }, person: { height: dim.plan.person.height }, set: { flexDirection: 'row', flexWrap: 'wrap', gap: gap.s12, paddingVertical: gap.s4 }, setName: { minWidth: gap.s40 + gap.s12 }, cue: { flexDirection: 'row', gap: gap.s12 }, pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: gap.s16 }, swap: { minHeight: size.target },
   panel: { borderRadius: size.round, paddingHorizontal: gap.s20, paddingVertical: gap.s8 }, check: { flexDirection: 'row', alignItems: 'center', gap: gap.s16, minHeight: dim.plan.check.minHeight, paddingVertical: gap.s4 }, checkBox: { width: dim.plan.checkBox.width, height: dim.plan.checkBox.height, borderRadius: dim.plan.checkBox.borderRadius, borderWidth: dim.plan.checkBox.borderWidth, alignItems: 'center', justifyContent: 'center' },
-  ready: { gap: gap.s16 }, names: { flexDirection: 'row', flexWrap: 'wrap', columnGap: gap.s16, rowGap: gap.s4 }, name: { width: dim.plan.name.width }, shrink: { flexShrink: 1 }, amount: { flexDirection: 'row', alignItems: 'center' }, amountNumber: { minWidth: dim.plan.amountNumber.minWidth },
+  ready: { gap: gap.s16 }, shrink: { flexShrink: 1 }, amount: { flexDirection: 'row', alignItems: 'center' }, amountNumber: { minWidth: dim.plan.amountNumber.minWidth },
 });

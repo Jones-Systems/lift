@@ -6,11 +6,11 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Person } from './body/Person';
 import { CheckDoing, CheckList, CheckMemory, CheckNote, CheckReady } from './checks';
-import { FlowContext, parseRoute, routeName, useFlow, type FlowValue, type Route } from './flow';
-import { CHECKS, EMPTY, isReading, missing, SAMPLE, SCREENS, SCREEN_IDS, type Answers } from './model';
-import { ConfirmBody, Keep, Plan, Ready, StartingPoint, workoutName } from './plan';
+import { FlowContext, openCheck, parseRoute, routeName, useFlow, type FlowValue, type Route } from './flow';
+import { canTry, CHECKS, EMPTY, isReading, missing, SAMPLE, SCREENS, SCREEN_IDS, type Answers } from './model';
+import { ConfirmBody, ConfirmFoot, Keep, Plan, Ready, StartingPoint, workoutName } from './plan';
 import { Aim, Care, Expect, ExperienceScreen, PlaceScreen, Rules, Week, Weight } from './questions';
-import { Workout } from './workout';
+import { keptWorkout, Workout } from './workout';
 import { face, gap, needle, settle, size, type LookId } from './settings';
 import { Button, Chips, EnvProvider, IconButton, Room, Sheet, Txt, useEnv, type SheetContent } from './ui';
 import { useReduceMotion } from '../shared/motionProvider';
@@ -24,6 +24,7 @@ export function OnboardingOn16({ initialScreen }: { initialScreen?: string }) {
   // The owner's preview frame shows which screen is open.
   useEffect(() => { if (Platform.OS === 'web' && typeof window !== 'undefined') window.parent?.postMessage({ type: 'form-preview:screen', screen: name }, '*'); }, [name]);
 
+  const marked = CHECKS.some((c) => isReading(answers.checks[c.id]));
   const go = useCallback((to: Route) => { setSheet(null); setBefore(null); setWay(1); setRoute(to); }, []);
   const flow = useMemo<FlowValue>(() => ({
     answers, route, before, go, way,
@@ -32,16 +33,17 @@ export function OnboardingOn16({ initialScreen }: { initialScreen?: string }) {
     undo: () => { if (before) { setAnswers(before); setBefore(null); } },
     next: () => {
       if (route.check) { go({ screen: 'checks' }); return; }
-      go({ screen: SCREEN_IDS[Math.min(SCREEN_IDS.length - 1, index + 1)] });
+      // With no mark there is no starting point to show, so that page is passed by in both directions.
+      go({ screen: SCREEN_IDS[Math.min(SCREEN_IDS.length - 1, index + (route.screen === 'checks' && !marked ? 2 : 1))] });
     },
     back: () => {
-      if (route.phase && route.phase !== 'ready') go({ ...route, phase: 'ready' });
+      if (route.check && route.phase && route.phase !== 'ready' && canTry(route.check, answers)) go({ ...route, phase: 'ready' });
       else if (route.check || route.panel) go({ screen: route.screen });
-      else go({ screen: SCREEN_IDS[Math.max(0, index - 1)] });
+      else go({ screen: SCREEN_IDS[Math.max(0, index - (route.screen === 'weight' && !marked ? 2 : 1))] });
       setWay(-1);
     },
     startOver: () => { setAnswers({ ...EMPTY, look: answers.look }); go({ screen: 'welcome' }); },
-  }), [answers, route, before, go, index, way, calm]);
+  }), [answers, route, before, go, index, way, calm, marked]);
 
   return (
     <FlowContext.Provider value={flow}>
@@ -58,7 +60,7 @@ export function OnboardingOn16({ initialScreen }: { initialScreen?: string }) {
 }
 
 function confirmSheet(flow: FlowValue, close: () => void): SheetContent {
-  return { title: workoutName, testID: 'confirm-sheet', body: <ConfirmBody onStart={() => flow.go({ screen: 'ready', panel: 'session' })} onLater={() => { close(); flow.go({ screen: 'ready' }); }} /> };
+  return { title: workoutName, testID: 'confirm-sheet', body: <ConfirmBody />, foot: <ConfirmFoot onStart={() => flow.go({ screen: 'ready', panel: 'session' })} onLater={() => { close(); flow.go({ screen: 'ready' }); }} /> };
 }
 /** Opens the confirmation when a reviewer goes straight to it. */
 function OpenConfirm({ open }: { open: (s: SheetContent | null) => void }) {
@@ -123,15 +125,22 @@ function Footer({ sheetFor }: { sheetFor: (s: SheetContent | null) => void }) {
   const flow = useFlow(), { answers, route, next, go, update } = flow, why = missing(route.screen, answers);
   if (route.screen === 'checks') {
     const left = CHECKS.filter((c) => !answers.checks[c.id]), any = CHECKS.some((c) => isReading(answers.checks[c.id]));
-    if (!left.length) return <Button label="See my starting point" onPress={next} testID="on16-continue" />;
+    if (!left.length) return <Button label={any ? 'See my starting point' : 'Continue'} onPress={next} testID="on16-continue" />;
     return (
       <View style={s.actions}>
-        <Button label={left.length === CHECKS.length ? 'Begin with the first' : `Next: ${left[0].name.toLowerCase()}`} onPress={() => go({ screen: 'checks', check: left[0].id, phase: 'ready' })} testID="on16-continue" />
+        <Button label={left.length === CHECKS.length ? 'Begin with the first' : `Next: ${left[0].name.toLowerCase()}`} onPress={() => go(openCheck(left[0].id, answers))} testID="on16-continue" />
         <Button kind="plain" label={any ? 'That’s enough for today' : 'Continue without them'} onPress={next} testID="on16-skip" />
       </View>
     );
   }
   if (route.screen === 'ready') {
+    const kept = keptWorkout(answers);
+    if (kept) return (
+      <View style={s.actions}>
+        <Button label="Carry on" onPress={() => go({ screen: 'ready', panel: 'session' })} testID="on16-continue" />
+        <Button kind="plain" label="See what is in it" onPress={() => sheetFor(confirmSheet(flow, () => sheetFor(null)))} testID="on16-see" />
+      </View>
+    );
     return (
       <View style={s.actions}>
         <Button label="Look at the first workout" onPress={() => sheetFor(confirmSheet(flow, () => sheetFor(null)))} testID="on16-continue" />
@@ -182,7 +191,7 @@ function Welcome() {
   return (
     <ScrollView style={s.fill} contentContainerStyle={[s.welcome, { paddingTop: insets.top + gap.s16, paddingBottom: insets.bottom + gap.s12 }]} showsVerticalScrollIndicator={false} testID="on16-welcome">
       <Txt role="heading" accessibilityLabel="form" style={{ fontFamily: dim.shell.inline.fontFamily, fontSize: dim.shell.inline.fontSize2, lineHeight: dim.shell.inline.lineHeight2 }}>form</Txt>
-      {room > 90 ? <Person move="stand" mode={calm ? 'still' : 'play'} at={0} tone="deep" person="one" turnable zoom={1} reduceMotion={calm} label="A person standing at ease" style={{ height: Math.min(420, room), marginHorizontal: -size.gutter }} /> : null}
+      {room > 90 ? <Person move="stand" mode={calm ? 'still' : 'play'} at={0} tone="deep" person="three" turnable zoom={1} reduceMotion={calm} label="A person standing at ease" style={{ height: Math.min(420, room), marginHorizontal: -size.gutter }} /> : null}
       <View style={s.welcomeText}>
         <Txt role="hero" accessibilityRole="header">Know your starting point</Txt>
         <Txt soft>A few questions and three short check-ins, if you want them. Then a strength plan with a reason for every part.</Txt>

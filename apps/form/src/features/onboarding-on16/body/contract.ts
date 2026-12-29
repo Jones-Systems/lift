@@ -7,7 +7,16 @@ import type { StyleProp, ViewStyle } from 'react-native';
  */
 export type PersonMove = 'stand' | 'rise' | 'balance' | 'reach' | 'hinge' | 'press' | 'row' | 'heel' | 'carry' | 'curl';
 
+/** What the answers say is there, so the picture never shows something else than the words. */
+export type Scene = Readonly<{
+  /** What the person rises from. Left out: a dining chair. */ seat?: 'cushion' | 'bed' | 'box';
+  /** What is beside or in front of the person. Left out: a kitchen counter. */ support?: 'wall' | 'rail' | 'table';
+  /** Arms stop at shoulder height instead of going overhead. */ low?: boolean;
+}>;
+
 export type PersonProps = Readonly<{
+  scene?: Scene;
+  /** Whether dumbbells are held. Left out, each movement decides. */ load?: boolean;
   move: PersonMove;
   /** `play` repeats the movement slowly; `still` holds `at` (0 start, 1 the far end), gliding there when `at` changes. */
   mode: 'play' | 'still';

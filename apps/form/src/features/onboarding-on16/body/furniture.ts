@@ -1,11 +1,15 @@
-// The few real things a movement needs, in real sizes: a dining chair, a work surface at kitchen height and a dumbbell.
+// The few real things a movement needs, in real sizes: something to sit on, something steady to touch, and a dumbbell.
 // Every edge is round. Built once, in metres, in the place the movement expects it.
 
 /** Eight numbers a point: place, normal, material, openness to the light. */
 export type Solid = { v: number[]; i: number[] };
-export type FurnitureId = 'chair' | 'chairArms' | 'counterSide' | 'counterFront' | 'wall';
+/** Something to sit on. `Arms` has armrests for the hands. */
+export type SeatId = 'chair' | 'chairArms' | 'cushion' | 'cushionArms' | 'bed' | 'box';
+/** Something steady, beside the person on their left or in front of them. */
+export type SupportId = 'counterSide' | 'counterFront' | 'wallSide' | 'wallFront' | 'railSide' | 'railFront' | 'table';
+export type FurnitureId = SeatId | SupportId;
 /** Materials, in the order the renderer lists their colours. */
-const WOOD = 0, LINEN = 1, STONE = 2, FRONT = 3, IRON = 4, GRIP = 5, PLASTER = 6;
+const WOOD = 0, LINEN = 1, STONE = 2, FRONT = 3, IRON = 4, GRIP = 5, PLASTER = 6, CUSHION = 7, PAD = 8, COVER = 9;
 type P = [number, number, number];
 const norm = (a: P): P => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const cross = (a: P, b: P): P => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -79,12 +83,47 @@ function chair(arms: boolean): Solid {
   return join(parts);
 }
 
+/** A firm cushion that fills the seat of the chair, a little lower where someone sits. */
+function cushion(): Solid {
+  const mid = (CHAIR.front + CHAIR.back) / 2 + 0.004, high = 0.042;
+  return block([0, SEAT + high - 0.008, mid], [0.208, high, 0.2], 0.028, CUSHION, (p) => { const x = p[0] / 0.208, z = (p[2] - mid) / 0.2, up = p[1] > SEAT + 0.034; return [p[0], p[1] + (up ? 0.008 * (1 - Math.max(x * x, z * z)) - 0.018 * Math.exp(-(x * x + z * z) * 1.3) : 0), p[2]]; }, (p) => p[1] < SEAT + 0.02 ? 0.55 : 1, 6, 7);
+}
+/** The end of a low bed: a wooden base, a mattress and a plain cover that hangs a little over it. It runs out softly behind. */
+function bed(): Solid {
+  const front = CHAIR.front, mid = front - 0.6, sink = (p: P): P => [p[0], p[1] - (p[1] > 0.4 ? 0.02 * Math.exp(-((p[0] / 0.3) ** 2) - ((p[2] - front + 0.16) / 0.24) ** 2) : 0), p[2]], leg = (x: number): Solid => block([x, 0.075, front - 0.1], [0.028, 0.075, 0.028], 0.008, WOOD);
+  return join([
+    leg(0.4), leg(-0.4), block([0, 0.19, mid], [0.452, 0.045, 0.58], 0.01, WOOD, undefined, () => 0.75, 4, 3),
+    block([0, 0.35, mid], [0.462, 0.125, 0.59], 0.045, LINEN, sink, (p) => 0.55 + 0.45 * Math.min(1, Math.max(0, p[1] - 0.225) / 0.09), 6, 11),
+    block([0, 0.397, mid], [0.474, 0.108, 0.6], 0.055, COVER, sink, (p) => 0.6 + 0.4 * Math.min(1, Math.max(0, p[1] - 0.29) / 0.06), 7, 15),
+  ]);
+}
+/** A plain box with a firm padded top, as in a gym. */
+function box(): Solid {
+  const mid = CHAIR.front - 0.2; return join([
+    block([0, 0.196, mid + 0.004], [0.318, 0.196, 0.182], 0.006, WOOD, undefined, (p) => 0.5 + 0.5 * Math.min(1, p[1] / 0.2), 3, 3),
+    block([0, 0.425, mid], [0.33, 0.036, 0.2], 0.022, PAD, (p) => [p[0], p[1] - (p[1] > 0.44 ? 0.01 * Math.exp(-((p[0] / 0.2) ** 2) - ((p[2] - mid) / 0.16) ** 2) : 0), p[2]], (p) => p[1] < 0.4 ? 0.6 : 1, 5, 7),
+  ]);
+}
+/** Where a body rests on each seat: its height under the person, how far it reaches forward, back and to each side, and where it stands on the floor. */
+export type Seat = { top: number; front: number; back: number; half: number; feet: readonly (readonly [number, number])[] };
+const CHAIR_SEAT: Seat = { top: SEAT, front: CHAIR.front, back: CHAIR.back, half: CHAIR.half, feet: CHAIR_FEET }, CUSHIONED: Seat = { ...CHAIR_SEAT, top: SEAT + 0.066 };
+export const SEATS: Record<SeatId, Seat> = {
+  chair: CHAIR_SEAT, chairArms: CHAIR_SEAT, cushion: CUSHIONED, cushionArms: CUSHIONED,
+  bed: { top: 0.485, front: CHAIR.front, back: -1.1, half: 0.474, feet: [[0.4, CHAIR.front - 0.1], [-0.4, CHAIR.front - 0.1]] },
+  box: { top: 0.453, front: CHAIR.front, back: CHAIR.front - 0.4, half: 0.33, feet: [] },
+};
+export const seatOf = (id: FurnitureId | null): Seat | null => id && id in SEATS ? SEATS[id as SeatId] : null;
+
 /** Height of the work surface. */
 export const COUNTER = 0.9;
 /** Where its near edge runs: beside the person on their left, or in front of them. */
 export const COUNTER_SIDE = 0.4, COUNTER_FRONT = 0.4;
-/** The face of the wall in front of the person. */
-export const WALL = 0.4;
+/** The face of the wall in front of the person, and beside them. */
+export const WALL = 0.4, WALL_SIDE = 0.45;
+/** Top of the rail, half its thickness, and how far beyond the counter's edge its middle runs. */
+export const RAIL = 0.9, RAIL_R = 0.019, RAIL_IN = 0.045;
+/** Top of the table. */
+export const TABLE = 0.74;
 /** An upright block with its corners rounded off by `R` as seen from above, and by `r` along its top and bottom. */
 function pillar(c: [number, number], h: [number, number], R: number, y0: number, y1: number, r: number, mat: number, open: (y: number) => number = () => 1): Solid {
   const ring: [number, number, number, number][] = [], v: number[] = [], i: number[] = [], N = 9;
@@ -110,6 +149,19 @@ function counter(c: [number, number], h: [number, number]): Solid {
   return join(parts);
 }
 
+/** A round wooden bar at hip height on two slim uprights. */
+function rail(): Solid {
+  const z = COUNTER_FRONT + RAIL_IN, y = RAIL - RAIL_R, parts = [rod([[-0.64, y, z], [0.64, y, z]], RAIL_R, RAIL_R, WOOD)];
+  for (const x of [-0.52, 0.52]) parts.push(rod([[x, 0.004, z], [x, y - 0.008, z]], 0.0125, 0.0125, IRON), pillar([x, z], [0.055, 0.055], 0.0545, 0, 0.012, 0.004, IRON));
+  return join(parts);
+}
+/** The near side of a plain, sturdy table. */
+function table(): Solid {
+  const z = COUNTER_FRONT, w = 0.62, parts = [block([0, TABLE - 0.02, z + 0.36], [w, 0.02, 0.36], 0.007, WOOD, undefined, undefined, 4, 7), block([0, TABLE - 0.085, z + 0.36], [w - 0.07, 0.045, 0.29], 0.004, WOOD, undefined, () => 0.62, 2, 5)];
+  for (const x of [-1, 1]) for (const at of [0.085, 0.635]) parts.push(block([x * (w - 0.075), (TABLE - 0.04) / 2, z + at], [0.034, (TABLE - 0.04) / 2, 0.034], 0.007, WOOD, undefined, (p) => 0.9 - 0.3 * Math.max(0, p[1] - 0.5) / 0.2, 3, 3));
+  return join(parts);
+}
+
 /** A shape turned on a lathe along x: how far along, how far out, and which way the surface faces there. */
 function turned(shape: readonly (readonly [number, number, number, number])[], mat: number, round = 30): Solid {
   const v: number[] = [], i: number[] = []; for (const [x, r, nx, nr] of shape) for (let k = 0; k <= round; k += 1) { const a = k / round * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a); v.push(x, c * r, s * r, nx, c * nr, s * nr, mat, 1); }
@@ -122,11 +174,17 @@ function bell(): Solid {
   return join(parts);
 }
 
-export const FURNITURE: Record<FurnitureId | 'bell', () => Solid> = {
-  chair: () => chair(false), chairArms: () => chair(true),
+/** What is built once. Something beside the person is the same thing as in front of them, turned a quarter. */
+export const FURNITURE = {
+  chair: () => chair(false), chairArms: () => chair(true), cushion: () => join([chair(false), cushion()]), cushionArms: () => join([chair(true), cushion()]), bed, box,
   counterSide: () => counter([COUNTER_SIDE + 0.3, 0.12], [0.3, 0.44]),
   counterFront: () => counter([0, COUNTER_FRONT + 0.3], [0.5, 0.3]),
   // Only the part of a wall round the hands; the renderer lets it run out softly.
-  wall: () => block([0, 1.05, WALL + 0.05], [1.1, 1.05, 0.05], 0.004, PLASTER, undefined, (p) => 0.55 + 0.45 * Math.min(1, p[1] / 0.4), 2, 14),
-  bell,
+  wallFront: () => block([0, 1.05, WALL + 0.05], [1.1, 1.05, 0.05], 0.004, PLASTER, undefined, (p) => 0.55 + 0.45 * Math.min(1, p[1] / 0.4), 2, 14),
+  railFront: rail, table, bell,
+} satisfies Record<string, () => Solid>;
+export type SolidId = keyof typeof FURNITURE;
+/** Which built thing stands for a piece of furniture, and how far it is moved after the quarter turn. */
+export const BESIDE: Partial<Record<FurnitureId, { of: SolidId; x: number; z: number }>> = {
+  wallSide: { of: 'wallFront', x: WALL_SIDE - WALL, z: 0.12 }, railSide: { of: 'railFront', x: COUNTER_SIDE - COUNTER_FRONT, z: 0.14 },
 };

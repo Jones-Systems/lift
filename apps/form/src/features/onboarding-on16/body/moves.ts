@@ -5,8 +5,8 @@ import { read, type Channel } from '../../shared/figure3d/exercise';
 import { add, clamp, mix, mul as mulQ, rotate, scale, slerp, sub, turn, unit, type Quat, type Vec } from '../../shared/figure3d/math';
 import { at, centreOfMass, createGrasp, solveArm, solveArmAngles, solveFoot, solveHelpers, solveLeg, solveTrunk, type ArmAngles, type Bones, type Trunk } from '../../shared/figure3d/solve';
 import { STRIDE } from '../../shared/figure3d/track';
-import type { PersonMove } from './contract';
-import { ARMREST, CHAIR, COUNTER, COUNTER_FRONT, COUNTER_SIDE, SEAT, WALL, type FurnitureId } from './furniture';
+import type { PersonMove, Scene } from './contract';
+import { ARMREST, CHAIR, COUNTER, COUNTER_FRONT, COUNTER_SIDE, RAIL, RAIL_IN, RAIL_R, SEAT, SEATS, TABLE, WALL, WALL_SIDE, seatOf, type FurnitureId, type SeatId, type SupportId } from './furniture';
 import type { Bell, Bounds } from './renderer';
 /** Degrees a relaxed arm hangs away from the body. */
 const HANG = 6;
@@ -52,12 +52,12 @@ export class Rig {
   free(b: Bones, S: Side, a: Partial<ArmAngles>, lift = 0, back = 4): void { solveArmAngles(this.body, b, S, { elevation: HANG, plane: 14, rotation: -6, elbow: 13, pronation: 84, wrist: 2, ...a }, { retract: back, elevate: lift }); }
   /** A flat hand on something: `p` is the middle of the palm, `flat` points from the knuckles to the wrist. */
   press(b: Bones, S: Side, p: Vec, flat: Vec, pole: Vec, across: Vec = [1, 0, 0], lift = 0): void { solveArm(this.body, b, S, { at: p, bar: unit(across), wristExtension: 0, hold: 'palm', flat: unit(flat) }, { retract: 3, elevate: lift, pole: rotate(b.thorax.r, [sideOf(S) * pole[0], pole[1], pole[2]]) }); }
-  /** Only the fingertips on something. */
-  tips(b: Bones, S: Side, tip: Vec, pole: Vec): void {
-    const f = unit([sideOf(S) * 0.12, 0.42, -0.9]); let p = add(tip, scale(f, 0.128));
+  /** Only the fingertips on something. `from` runs from them back to the wrist, `face` is the way the surface looks. */
+  tips(b: Bones, S: Side, tip: Vec, pole: Vec, from: Vec = [sideOf(S) * 0.12, 0.42, -0.9], face: Vec = [0, 1, 0], across: Vec = [1, 0, 0]): void {
+    const f = unit(from); let p = add(tip, scale(f, 0.128));
     // The hand is placed, then moved by as much as its middle fingertip missed.
-    for (let i = 0; i < 3; i += 1) { this.press(b, S, p, f, pole); this.fingers(b, S, 'palm'); const last = b['m3' + S].p, end = add(last, scale(unit(sub(last, b['m2' + S].p)), 0.021)); p = add(p, sub(add(tip, [0, 0.0085, 0]), end)); }
-    this.press(b, S, p, f, pole);
+    for (let i = 0; i < 3; i += 1) { this.press(b, S, p, f, pole, across); this.fingers(b, S, 'palm'); const last = b['m3' + S].p, end = add(last, scale(unit(sub(last, b['m2' + S].p)), 0.021)); p = add(p, sub(add(tip, scale(face, 0.0085)), end)); }
+    this.press(b, S, p, f, pole, across);
   }
   /** A dumbbell held at `p`. Its handle runs from front to back. */
   hold(b: Bones, S: Side, p: Vec, pole: Vec, bend = 5, lift = 0): number { return solveArm(this.body, b, S, { at: p, bar: [0, 0, -sideOf(S)], wristExtension: 12, bend }, { retract: 4, elevate: lift, pole: rotate(b.thorax.r, [sideOf(S) * pole[0], pole[1], pole[2]]) }); }
@@ -104,40 +104,56 @@ function standing(rig: Rig, sway: Sway, t: Partial<Trunk> = {}, knee = 5, z = ST
   const b = rig.trunk([hip[0], rig.height(a, 'L', [Math.abs(hip[0]) * -1, hip[1]], knee), hip[1]], { pelvisTilt: 2, lumbar: -1, neck: -1, roll: -sway.x * 40, ...t }, feet); rig.legs(b); return b;
 }
 
-const SIT_Y = SEAT + 0.092, SIT_Z = -0.285;
+/** Hips over the seat, and how far behind the heels. */
+const SIT = 0.092, SIT_Y = SEAT + SIT, SIT_Z = -0.285;
 const RISE = {
   y: [[0, SIT_Y], [0.2, SIT_Y], [0.36, SIT_Y + 0.008], [0.55, 0.655], [0.78, 0.79], [1, 0.858]], z: [[0, SIT_Z], [0.2, SIT_Z + 0.004], [0.36, SIT_Z + 0.03], [0.55, -0.145], [0.78, -0.01], [1, STAND_Z]],
   tilt: [[0, 1], [0.2, 20], [0.36, 37], [0.55, 34], [0.78, 14], [1, 2]], lumbar: [[0, 2], [0.36, 8], [0.78, 3], [1, -1]], neck: [[0, -2], [0.36, -22], [0.55, -20], [0.78, -8], [1, -1]],
 } satisfies Record<string, Channel>;
 /** A hand resting on the thigh. */
 function lap(rig: Rig, b: Bones, S: Side): void { const hip = b['fem' + S].p, knee = b['tib' + S].p, along = unit(sub(knee, hip)), up = unit(sub([0, 1, 0], scale(along, along[1]))); rig.press(b, S, add(add(mix(hip, knee, 0.66), scale(up, 0.088)), [sideOf(S) * -0.012, 0, 0]), add(scale(along, -1), scale(up, 0.12)), [0.55, 0, -1]); }
-function rise(rig: Rig, d: number, sway: Sway, easier: boolean): Posed {
-  const feet: Bones = {}; rig.foot(feet, 'L', FEET + 0.012, 0); rig.foot(feet, 'R', -FEET - 0.012, 0); const free = smooth(0.6, 1, d);
-  const b = rig.trunk([sway.x * free, read(RISE.y, d), read(RISE.z, d) + sway.z * free], { pelvisTilt: read(RISE.tilt, d), lumbar: read(RISE.lumbar, d), neck: read(RISE.neck, d) }, feet); rig.legs(b);
+function rise(rig: Rig, d: number, sway: Sway, easier: boolean, id: SeatId): Posed {
+  const feet: Bones = {}; rig.foot(feet, 'L', FEET + 0.012, 0); rig.foot(feet, 'R', -FEET - 0.012, 0); const free = smooth(0.6, 1, d), seat = SEATS[id], higher = (seat.top - SEAT) * (1 - smooth(0.36, 0.92, d)), armrests = id === 'chairArms' || id === 'cushionArms';
+  const b = rig.trunk([sway.x * free, read(RISE.y, d) + higher, read(RISE.z, d) + sway.z * free], { pelvisTilt: read(RISE.tilt, d), lumbar: read(RISE.lumbar, d), neck: read(RISE.neck, d) }, feet); rig.legs(b);
   let palm = false;
   for (const S of SIDES) {
     const k = sideOf(S);
     const ahead = (q: Bones) => rig.free(q, S, { elevation: read([[0, 40], [0.36, 72], [0.6, 66], [0.8, 40], [1, 24]], d), plane: 86, elbow: read([[0.36, 20], [0.8, 26], [1, 24]], d), pronation: 88, rotation: 0 }), sides = (q: Bones) => rig.free(q, S, {});
-    const arm = (q: Bones) => rig.press(q, S, [k * CHAIR.arm, ARMREST - 0.004, CHAIR.front - 0.085], [k * 0.05, 0.16, -1], [0.45, -0.75, -1]);
-    if (easier) { palm ||= d < 0.7; rig.between(b, S, arm, sides, smooth(0.6, 0.88, d)); }
+    // The hands push on the armrests, or on the front edge of the seat beside the hips.
+    const arm = (q: Bones) => armrests ? rig.press(q, S, [k * CHAIR.arm, ARMREST - 0.004, CHAIR.front - 0.085], [k * 0.05, 0.16, -1], [0.45, -0.75, -1]) : rig.press(q, S, [k * 0.27, seat.top + 0.006, seat.front - 0.05], [k * -0.12, 0.1, -1], [0.5, 0.1, -1], [1, 0, k * -0.12]);
+    if (easier) { const [from, to] = armrests ? [0.6, 0.88] : [0.44, 0.74]; palm ||= d < (from + to) / 2 - 0.04; rig.between(b, S, arm, sides, smooth(from, to, d)); }
     else { palm ||= d < 0.2; rig.between(b, S, (q) => rig.between(q, S, (l) => lap(rig, l, S), ahead, smooth(0.06, 0.36, d)), sides, smooth(0.7, 1, d)); }
   }
   const how: Hand = palm ? easier ? 'edge' : 'palm' : 'rest'; rig.finish(b, { L: how, R: how }); return { bones: b, bells: [] };
 }
 
-function balance(rig: Rig, d: number, sway: Sway, easier: boolean): Posed {
+/** What the left hand rests on when something steady stands beside the person. Returns how the hand holds it. */
+type Support = 'counter' | 'wall' | 'rail' | 'table';
+function steady(rig: Rig, b: Bones, on: Support): Hand {
+  if (on === 'wall') { rig.tips(b, 'L', [WALL_SIDE, 1.2, 0.19], [0.9, -0.9, -0.5], [-0.42, -1, -0.12], [-1, 0, 0], [0, -0.12, -1]); return 'palm'; }
+  if (on === 'rail') { rig.hold(b, 'L', [COUNTER_SIDE + RAIL_IN, RAIL - RAIL_R, 0.16], [0.5, 0, -1], 8); return 'grip'; }
+  rig.tips(b, 'L', [COUNTER_SIDE + 0.045, COUNTER, 0.2], [0.8, 0, -1]); return 'palm';
+}
+
+function balance(rig: Rig, d: number, sway: Sway, easier: boolean, on: Support): Posed {
   const over = smooth(0, 0.45, d), up = smooth(0.25, 1, d), feet: Bones = {}, a = rig.foot(feet, 'L', FEET - 0.012, 0, 6), r = rig.foot({}, 'R', -FEET + 0.012, 0, 6);
   rig.lifted(feet, 'R', add(r, [0.012 * up, 0.17 * up, -0.2 * up]), 52 * up, 6);
   const x = 0.062 * over + sway.x, z = STAND_Z + 0.004 * over + sway.z, y = rig.height(a, 'L', [x, z], 5 + 4 * over);
   const b = rig.trunk([x, y, z], { pelvisTilt: 2 + 3 * up, lumbar: -1, neck: -3, roll: 1.2 * over - sway.x * 60 }, feet); rig.legs(b, 4);
-  for (const S of SIDES) { if (easier && S === 'L') rig.tips(b, S, [COUNTER_SIDE + 0.045, COUNTER, 0.2], [0.8, 0, -1]); else rig.free(b, S, { elevation: 7 + 9 * up, plane: 20 - 12 * up, elbow: 16 + 8 * up }); }
-  rig.finish(b, { L: easier ? 'palm' : 'rest', R: 'rest' }); return { bones: b, bells: [] };
+  let held: Hand = 'rest'; for (const S of SIDES) { if (easier && S === 'L') held = steady(rig, b, on); else rig.free(b, S, { elevation: 7 + 9 * up, plane: 20 - 12 * up, elbow: 16 + 8 * up }); }
+  rig.finish(b, { L: held, R: 'rest' }); return { bones: b, bells: [] };
 }
 
-function reach(rig: Rig, d: number, sway: Sway, seated: boolean, load: boolean): Posed {
+function reach(rig: Rig, d: number, sway: Sway, seat: SeatId | null, load: boolean, low: boolean): Posed {
+  const seated = !!seat, far = low ? 0 : d;
   let b: Bones;
-  if (seated) { const feet: Bones = {}; for (const S of SIDES) rig.foot(feet, S, sideOf(S) * (FEET + 0.012), 0); b = rig.trunk([0, SIT_Y, SIT_Z], { pelvisTilt: -1 + d, lumbar: 2 - 6 * smooth(0.6, 1, d), neck: -1 + 2 * d }, feet); rig.legs(b); }
-  else b = standing(rig, sway, { lumbar: -1 - 5 * smooth(0.6, 1, d), pelvisTilt: 2 + 1.5 * d, neck: -1 + 2 * d });
+  if (seated) { const feet: Bones = {}; for (const S of SIDES) rig.foot(feet, S, sideOf(S) * (FEET + 0.012), 0); b = rig.trunk([0, SEATS[seat!].top + SIT, SIT_Z], { pelvisTilt: -1 + far, lumbar: 2 - 6 * smooth(0.6, 1, far), neck: -1 + 2 * far }, feet); rig.legs(b); }
+  else b = standing(rig, sway, { lumbar: -1 - 5 * smooth(0.6, 1, far), pelvisTilt: 2 + 1.5 * far, neck: -1 + 2 * far });
+  if (low) {
+    // The far end is the height of the shoulders, straight ahead, and never above it.
+    for (const S of SIDES) rig.between(b, S, (q) => seated ? lap(rig, q, S) : rig.free(q, S, {}), (q) => rig.free(q, S, { elevation: (seated ? 26 : 8) + (seated ? 56 : 74) * d, plane: 82, rotation: -4 * (1 - d), elbow: 15 - 8 * smooth(0, 0.7, d), pronation: 86, wrist: load ? 0 : 4 }), smooth(0, seated ? 0.42 : 0.16, d));
+    const how: Hand = load ? 'grip' : seated && d < 0.12 ? 'palm' : 'rest'; rig.finish(b, { L: how, R: how }); return { bones: b, bells: load ? rig.bells(b) : [] };
+  }
   if (load) {
     // With a light weight in each hand the movement runs from the shoulders to overhead.
     for (const S of SIDES) { const k = sideOf(S), g = at(rig.body, b, 'thorax', rig.body.rest['hum' + S]); rig.hold(b, S, add(g, [k * read([[0, 0.055], [0.5, 0.07], [1, 0.035]], d), read([[0, 0.01], [1, 0.6]], d), read([[0, 0.125], [0.4, 0.085], [1, 0.035]], d)]), [0.55, -1, 0.1 - 0.3 * d], 6, 12 * smooth(0.4, 1, d)); }
@@ -158,23 +174,25 @@ function hinge(rig: Rig, d: number, sway: Sway, load: boolean): Posed {
   const z = rig.balanced(load ? 'hinge+' : 'hinge', d, 0.085, (e, q) => build(e, q, { x: 0, z: 0 })), b = build(d, z, sway), how: Hand = load ? 'grip' : 'palm'; rig.finish(b, { L: how, R: how }); return { bones: b, bells: load ? rig.bells(b) : [] };
 }
 
-/** A push-up with the hands on the counter, or more upright against a wall: a straight body that leans from the feet. */
-const PRESS_FEET = -0.74, WALL_FEET = -0.42, WALL_HANDS = 1.27;
-function press(rig: Rig, d: number, wall: boolean): Posed {
-  const stand = wall ? WALL_FEET : PRESS_FEET;
+/** A push-up against something steady: a straight body that leans from the feet, lower on a table and more upright against a wall. */
+const WALL_HANDS = 1.27, PRESS: Record<Support, { feet: number; from: number; to: number; near: number }> = {
+  counter: { feet: -0.74, from: 18, to: 58, near: 0.3 }, rail: { feet: -0.74, from: 18, to: 58, near: 0.3 }, table: { feet: -0.87, from: 26, to: 68, near: 0.31 }, wall: { feet: -0.42, from: 2, to: 34, near: 0.33 },
+};
+function press(rig: Rig, d: number, on: Support): Posed {
+  const { feet: stand, from, to, near } = PRESS[on], hand: Hand = on === 'rail' ? 'edge' : 'palm';
   const build = (lean: number): Bones => {
     const feet: Bones = {}, heel = clamp((lean - 14) * 1.05, 0, 60), a = rig.foot(feet, 'L', FEET, stand, 4, heel), c = Math.cos(lean * Math.PI / 180), s = Math.sin(lean * Math.PI / 180), long = rig.body.leg.L.thigh + rig.body.leg.L.shank - 0.002; rig.foot(feet, 'R', -FEET, stand, 4, heel);
     const b = rig.trunk([0, a[1] + c * long, a[2] + s * long], { pelvisTilt: lean, lumbar: 0, neck: -6 }, feet); rig.legs(b, 4);
     for (const S of SIDES) {
-      if (wall) rig.press(b, S, [sideOf(S) * 0.215, WALL_HANDS, WALL - 0.001], [-sideOf(S) * 0.12, -1, -0.1], [0.75, -0.9, -0.5], [1, -sideOf(S) * 0.12, 0]);
-      else rig.press(b, S, [sideOf(S) * 0.235, COUNTER + 0.001, COUNTER_FRONT + 0.062], [-sideOf(S) * 0.1, 0.12, -1], [0.9, 0.1, -0.9], [1, 0, sideOf(S) * 0.1]);
+      if (on === 'wall') rig.press(b, S, [sideOf(S) * 0.215, WALL_HANDS, WALL - 0.001], [-sideOf(S) * 0.12, -1, -0.1], [0.75, -0.9, -0.5], [1, -sideOf(S) * 0.12, 0]);
+      else rig.press(b, S, [sideOf(S) * 0.235, (on === 'table' ? TABLE : on === 'rail' ? RAIL : COUNTER) + 0.001, COUNTER_FRONT + (on === 'rail' ? RAIL_IN - 0.012 : 0.062)], [-sideOf(S) * 0.1, 0.12, -1], [0.9, 0.1, -0.9], [1, 0, sideOf(S) * 0.1]);
     }
     return b;
   };
   const gap = (lean: number): number => { const b = build(lean), g = b.humL.p, w = b.handL.p; return Math.hypot(g[0] - w[0], g[1] - w[1], g[2] - w[2]); };
   // Straight arms at the start, elbows bent to about a right angle at the end.
-  const lean = (want: number) => { let lo = wall ? 2 : 18, hi = wall ? 34 : 58; for (let i = 0; i < 18; i += 1) { const m = (lo + hi) / 2; if (gap(m) > want) lo = m; else hi = m; } return (lo + hi) / 2; };
-  const [a, z] = ends(rig, wall ? 'wall' : 'press', () => [lean(0.498), lean(wall ? 0.33 : 0.3)]), b = build(a + (z - a) * d); rig.finish(b, { L: 'palm', R: 'palm' }); return { bones: b, bells: [] };
+  const lean = (want: number) => { let lo = from, hi = to; for (let i = 0; i < 18; i += 1) { const m = (lo + hi) / 2; if (gap(m) > want) lo = m; else hi = m; } return (lo + hi) / 2; };
+  const [a, z] = ends(rig, on, () => [lean(0.498), lean(near)]), b = build(a + (z - a) * d); rig.finish(b, { L: hand, R: hand }); return { bones: b, bells: [] };
 }
 const kept = new WeakMap<Rig, Map<string, number[]>>();
 function ends(rig: Rig, id: string, find: () => number[]): number[] { let m = kept.get(rig); if (!m) kept.set(rig, m = new Map()); let v = m.get(id); if (!v) m.set(id, v = find()); return v; }
@@ -188,11 +206,16 @@ function row(rig: Rig, d: number, sway: Sway, load: boolean): Posed {
   const z = rig.balanced('row', d, 0.085, (e, q) => build(e, q, { x: 0, z: 0 })), b = build(d, z, sway); rig.finish(b, { L: 'grip', R: 'grip' }); return { bones: b, bells: load ? rig.bells(b) : [] };
 }
 
-function heel(rig: Rig, d: number, sway: Sway): Posed {
-  const feet: Bones = {}, up = 34 * d, F = 0.07, a = rig.foot(feet, 'L', FEET, F, 6, up); rig.foot(feet, 'R', -FEET, F, 6, up); const z = F + STAND_Z + 0.062 * smooth(0, 0.6, d) + sway.z;
+/** Up on the toes, with both hands on something steady in front. */
+function heel(rig: Rig, d: number, sway: Sway, on: Support): Posed {
+  const feet: Bones = {}, up = 34 * d, F = on === 'wall' ? -0.02 : 0.07, a = rig.foot(feet, 'L', FEET, F, 6, up); rig.foot(feet, 'R', -FEET, F, 6, up); const z = F + STAND_Z + 0.062 * smooth(0, 0.6, d) + sway.z;
   const b = rig.trunk([sway.x, rig.height(a, 'L', [0, z], 4), z], { pelvisTilt: 2, lumbar: -1, neck: -2 }, feet); rig.legs(b, 6);
-  for (const S of SIDES) rig.tips(b, S, [sideOf(S) * 0.2, COUNTER, COUNTER_FRONT + 0.045], [0.7, 0, -1]);
-  rig.finish(b, { L: 'palm', R: 'palm' }); return { bones: b, bells: [] };
+  for (const S of SIDES) {
+    if (on === 'wall') rig.tips(b, S, [sideOf(S) * 0.17, 1.24 + 0.02 * d, WALL], [0.8, -0.9, -0.5], [-sideOf(S) * 0.1, -1, -0.42], [0, 0, -1], [1, -sideOf(S) * 0.1, 0]);
+    else if (on === 'rail') rig.press(b, S, [sideOf(S) * 0.2, RAIL + 0.001, COUNTER_FRONT + RAIL_IN - 0.012], [sideOf(S) * 0.06, 0.3, -1], [0.7, 0, -1]);
+    else rig.tips(b, S, [sideOf(S) * 0.2, COUNTER, COUNTER_FRONT + 0.045], [0.7, 0, -1]);
+  }
+  const hand: Hand = on === 'rail' ? 'edge' : 'palm'; rig.finish(b, { L: hand, R: hand }); return { bones: b, bells: [] };
 }
 
 /** Slow marching on the spot, with a weight at each side or with arms that swing a little. Here `d` goes once round: left knee, then right. */
@@ -211,29 +234,34 @@ function curl(rig: Rig, d: number, sway: Sway, load: boolean): Posed {
   rig.finish(b, { L: 'grip', R: 'grip' }); return { bones: b, bells: load ? rig.bells(b) : [] };
 }
 
-/** Quiet standing. The easier version stands with the feet together and the fingertips on the counter. */
-function stand(rig: Rig, sway: Sway, held: boolean): Posed {
+/** Quiet standing. The easier version stands with the feet together and one hand on something steady. */
+function stand(rig: Rig, sway: Sway, held: boolean, on: Support): Posed {
   if (!held) { const b = standing(rig, sway); for (const S of SIDES) rig.free(b, S, {}); rig.finish(b, REST); return { bones: b, bells: [] }; }
   const feet: Bones = {}, near = 0.05, a = rig.foot(feet, 'L', near, 0, 3), z = STAND_Z + sway.z; rig.foot(feet, 'R', -near, 0, 3);
   const b = rig.trunk([sway.x, rig.height(a, 'L', [-Math.abs(sway.x), z], 4), z], { pelvisTilt: 2, lumbar: -1, neck: -2, roll: -sway.x * 40 }, feet); rig.legs(b, 4);
-  rig.tips(b, 'L', [COUNTER_SIDE + 0.045, COUNTER, 0.2], [0.8, 0, -1]); rig.free(b, 'R', {}); rig.finish(b, { L: 'palm', R: 'rest' }); return { bones: b, bells: [] };
+  const hand = steady(rig, b, on); rig.free(b, 'R', {}); rig.finish(b, { L: hand, R: 'rest' }); return { bones: b, bells: [] };
 }
 
 const deg = Math.PI / 180;
 /** Movements that are shown with dumbbells unless the page says otherwise. */
 export const loaded = (id: PersonMove, load?: boolean): boolean => load ?? (id === 'row' || id === 'carry' || id === 'curl');
-export function moveOf(id: PersonMove, easier: boolean, load: boolean): Move {
+/** A movement as it looks here: its version, and what the answers say is in the room. */
+export function moveOf(id: PersonMove, easier: boolean, load: boolean, scene: Scene = {}): Move {
+  const on: Support = scene.support ?? 'counter', low = !!scene.low, chair: SeatId = scene.seat ?? 'chair', seat: SeatId = !easier ? chair : chair === 'chair' ? 'chairArms' : chair === 'cushion' ? 'cushionArms' : chair;
+  // A table is too low to steady a standing person, so a counter takes its place beside them.
+  const beside: SupportId = on === 'wall' ? 'wallSide' : on === 'rail' ? 'railSide' : 'counterSide', ahead: SupportId = on === 'wall' ? 'wallFront' : on === 'rail' ? 'railFront' : 'counterFront', wall = easier || on === 'wall';
   switch (id) {
-    case 'rise': return { furniture: easier ? 'chairArms' : 'chair', seated: true, tempo: [0.7, 1.7, 0.7, 2], sway: 0.5, view: { yaw: 52 * deg, pitch: 5 * deg }, pose: (r, d, s) => rise(r, d, s, easier) };
-    case 'balance': return { furniture: 'counterSide', tempo: [0.8, 1.2, 4, 1.2], sway: 1.6, view: { yaw: -48 * deg, pitch: 6 * deg }, pose: (r, d, s) => balance(r, d, s, easier) };
-    case 'reach': return { furniture: easier ? 'chair' : null, seated: easier, tempo: [0.6, 1.9, 0.6, 1.9], sway: easier ? 0 : 0.6, view: { yaw: (easier ? 44 : 34) * deg, pitch: (easier ? 5 : 3) * deg }, pose: (r, d, s) => reach(r, d, s, easier, load) };
+    case 'rise': return { furniture: seat, seated: true, tempo: [0.7, 1.7, 0.7, 2], sway: 0.5, view: { yaw: 52 * deg, pitch: 5 * deg }, pose: (r, d, s) => rise(r, d, s, easier, seat) };
+    case 'balance': return { furniture: beside, tempo: [0.8, 1.2, 4, 1.2], sway: 1.6, view: { yaw: -48 * deg, pitch: 6 * deg }, pose: (r, d, s) => balance(r, d, s, easier, on) };
+    case 'reach': return { furniture: easier ? chair : null, seated: easier, tempo: [0.6, 1.9, 0.6, 1.9], sway: easier ? 0 : 0.6, view: { yaw: (low ? 56 : easier ? 44 : 34) * deg, pitch: (easier ? 5 : 3) * deg }, pose: (r, d, s) => reach(r, d, s, easier ? chair : null, load, low) };
     case 'hinge': return { furniture: null, tempo: [0.5, 2, 0.4, 1.7], sway: 0.4, view: { yaw: 62 * deg, pitch: 4 * deg }, pose: (r, d, s) => hinge(r, d, s, load) };
-    case 'press': return { furniture: easier ? 'wall' : 'counterFront', tempo: [0.4, 1.9, 0.3, 1.6], sway: 0, view: { yaw: (easier ? -112 : 76) * deg, pitch: (easier ? 4 : 5) * deg }, pose: (r, d) => press(r, d, easier) };
+    case 'press': return { furniture: wall ? 'wallFront' : on === 'table' ? 'table' : ahead, tempo: [0.4, 1.9, 0.3, 1.6], sway: 0, view: { yaw: (wall ? -112 : 76) * deg, pitch: (wall ? 4 : 5) * deg }, pose: (r, d) => press(r, d, wall ? 'wall' : on) };
     case 'row': return { furniture: null, tempo: [0.5, 1.4, 0.5, 1.9], sway: 0.3, view: { yaw: 54 * deg, pitch: 4 * deg }, pose: (r, d, s) => row(r, d, s, load) };
-    case 'heel': return { furniture: 'counterFront', tempo: [0.5, 1.4, 0.7, 1.8], sway: 0.4, view: { yaw: 104 * deg, pitch: 5 * deg }, pose: heel };
-    case 'carry': return { furniture: null, tempo: [0, 3.4, 0, 0], round: true, sway: 0.3, view: { yaw: 32 * deg, pitch: 3 * deg }, pose: (r, d, s) => carry(r, d, s, load) };
+    case 'heel': return { furniture: ahead, tempo: [0.5, 1.4, 0.7, 1.8], sway: 0.4, view: { yaw: (on === 'wall' ? 118 : 104) * deg, pitch: 5 * deg }, pose: (r, d, s) => heel(r, d, s, on) };
+    // The easier march stays beside something steady.
+    case 'carry': return { furniture: easier ? beside : null, tempo: [0, 3.4, 0, 0], round: true, sway: 0.3, view: { yaw: (easier ? -40 : 32) * deg, pitch: (easier ? 5 : 3) * deg }, pose: (r, d, s) => carry(r, d, s, load) };
     case 'curl': return { furniture: null, tempo: [0.4, 1.7, 0.3, 2], sway: 0.4, view: { yaw: 34 * deg, pitch: 3 * deg }, pose: (r, d, s) => curl(r, d, s, load) };
-    default: return { furniture: easier ? 'counterSide' : null, tempo: [0, 6, 0, 0], round: true, sway: 1, view: { yaw: (easier ? -48 : 26) * deg, pitch: (easier ? 6 : 3) * deg }, pose: (r, _, s) => stand(r, s, easier) };
+    default: return { furniture: easier ? beside : null, tempo: [0, 6, 0, 0], round: true, sway: 1, view: { yaw: (easier ? -48 : 26) * deg, pitch: (easier ? 6 : 3) * deg }, pose: (r, _, s) => stand(r, s, easier, on) };
   }
 }
 export const secondsOf = (m: Move): number => m.tempo[0] + m.tempo[1] + m.tempo[2] + m.tempo[3];
@@ -259,9 +287,9 @@ export function boundsOf(rig: Rig, m: Move): Bounds {
   const b: Bounds = { x0: 9, x1: -9, y0: -0.03, y1: 0, z0: 9, z1: -9 };
   for (let i = 0; i <= 10; i += 1) for (const [n, { p }] of Object.entries(m.pose(rig, i / 10, { x: 0, z: 0 }).bones)) { b.x0 = Math.min(b.x0, p[0]); b.x1 = Math.max(b.x1, p[0]); b.y1 = Math.max(b.y1, p[1] + (n === 'head' ? 0.18 : 0.035)); b.z0 = Math.min(b.z0, p[2]); b.z1 = Math.max(b.z1, p[2]); }
   b.x0 -= 0.06; b.x1 += 0.06; b.z0 -= 0.09; b.z1 += 0.07;
-  if (m.furniture?.startsWith('chair')) { b.x0 = Math.min(b.x0, -0.28); b.x1 = Math.max(b.x1, 0.28); b.z0 = Math.min(b.z0, -0.54); }
-  if (m.furniture === 'counterSide') b.x1 = Math.max(b.x1, COUNTER_SIDE + 0.16);
-  if (m.furniture === 'wall') b.z1 = Math.max(b.z1, WALL + 0.05);
-  if (m.furniture === 'counterFront') b.z1 = Math.max(b.z1, COUNTER_FRONT + 0.26);
+  const seat = seatOf(m.furniture), side = m.furniture?.endsWith('Side'), room: Partial<Record<FurnitureId, number>> = { wallFront: WALL + 0.05, counterFront: COUNTER_FRONT + 0.26, railFront: COUNTER_FRONT + 0.12, table: COUNTER_FRONT + 0.3 };
+  if (seat) { const wide = Math.max(0.28, seat.half + 0.02); b.x0 = Math.min(b.x0, -wide); b.x1 = Math.max(b.x1, wide); b.z0 = Math.min(b.z0, m.furniture === 'bed' ? -0.62 : seat.back - (m.furniture === 'box' ? 0.05 : 0.09)); }
+  if (side) b.x1 = Math.max(b.x1, COUNTER_SIDE + (m.furniture === 'counterSide' ? 0.16 : 0.09));
+  b.z1 = Math.max(b.z1, room[m.furniture ?? 'chair'] ?? -9);
   return b;
 }

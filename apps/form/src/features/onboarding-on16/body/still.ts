@@ -1,5 +1,5 @@
 // Pictures of the same person, drawn by this folder's own renderer, for screens that cannot show live 3D.
-import type { PersonMove } from './contract';
+import type { PersonMove, Scene } from './contract';
 
 const STILLS: Record<string, readonly number[]> = {
   stand: [require('./stills/stand.webp')], 'stand+': [require('./stills/stand-easier.webp')],
@@ -13,6 +13,7 @@ const STILLS: Record<string, readonly number[]> = {
   heel: [require('./stills/heel.webp')], carry: [require('./stills/carry.webp')], curl: [require('./stills/curl.webp')],
 };
 /** The picture closest to what was asked for. A movement that would repeat shows its far end. */
-export function stillOf(move: PersonMove, easier = false, at = 1): number {
+export function stillOf(move: PersonMove, easier = false, at = 1, load?: boolean, scene: Scene = {}): number {
+  void load; void scene;
   const list = STILLS[easier ? `${move}+` : move] ?? STILLS[move]; return list[at < 0.5 ? 0 : list.length - 1];
 }

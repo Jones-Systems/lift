@@ -69,7 +69,7 @@ export function Expect() {
   const [at, setAt] = useState(0), stage = STAGES[at];
   return (
     <>
-      <Title lead="Slide along to see how the first year often goes.">What usually comes first</Title>
+      <Title lead="Slide along to see what comes first and what takes longer.">How a first year often goes</Title>
       <Track labels={STAGES.map((x) => x.when)} value={at} onChange={setAt} testID="on16-stage" label="Time since you started" />
       <Opens key={stage.id} style={s.stage}>
         <Txt role="heading">{stage.title}</Txt>
@@ -107,7 +107,7 @@ export function PlaceScreen() {
   const { answers, update, before, undo } = useFlow(), { height } = useWindowDimensions(), short = height < 720;
   return (
     <>
-      <Title lead="Choose what is there. The session below follows along.">Where will you train?</Title>
+      <Title lead="Choose what you’ll have. Your first session updates below.">Where will you train?</Title>
       <Chips row single label="Place" testID="on16-place" options={PLACES} selected={answers.place ? [answers.place] : []} onToggle={(place) => { if (place !== answers.place) update({ place, kit: usualKit(place) }, true); }} />
       <View style={s.group}>
         <GroupHead undo={short && before ? undo : null}>What do you have there?</GroupHead>
@@ -121,7 +121,7 @@ export function PlaceScreen() {
 const LENGTHS: readonly { id: Minutes; title: string }[] = [{ id: 15, title: '15 min' }, { id: 25, title: '25 min' }, { id: 40, title: '40 min' }];
 export function Week() {
   const { answers, update, before, undo } = useFlow(), today = new Date(), first = nextDays(answers.days, today, 1)[0], n = answers.days.length, count = buildPlan(answers).length;
-  const advice = n === 1 ? 'One day counts. In gym records of 14,690 adults, one short weekly session went with clear gains in the first year.' : n === 0 ? 'Choose at least one day.' : n > 4 ? 'That is a full week. Leave a day between sessions when you can.' : 'Two days a week is also what the World Health Organization recommends for adults.';
+  const advice = n === 1 ? 'One day counts. In gym records of 14,690 adults, one short weekly session went with clear gains in the first year.' : n === 0 ? 'Choose at least one day.' : n > 4 ? 'That is a full week. Leave a day between sessions when you can.' : 'The World Health Organization recommends strength work on at least two days a week for adults.';
   return (
     <>
       <Title lead="Two days is a good place to begin. You can change this any week.">What fits your week?</Title>
@@ -232,7 +232,7 @@ export function Care() {
         {first && answers.condition !== 'no' && answers.condition ? notice : null}
       </View>
       <View style={s.group}>
-        <GroupHead undo={before ? undo : null}>Are any of these sore, stiff or unsure?</GroupHead>
+        <GroupHead undo={before ? undo : null}>Does anything here need care?</GroupHead>
         <Chips label="Areas to be careful with" testID="on16-area" options={[...AREAS.map(({ id, title }) => ({ id: id as string, title })), { id: 'none', title: 'None of these' }]} selected={answers.areasNone ? ['none'] : answers.areas} onToggle={pick} />
         {chosen.length ? <Opens key={chosen.map((a) => a.id).join()} style={s.changes}>{chosen.map((a) => <View key={a.id} style={s.nameRow}><View style={[s.nameDot, { backgroundColor: tone.mark }]} /><Txt role="small" style={s.fill}>{a.change}</Txt></View>)}</Opens> : null}
       </View>

@@ -1,6 +1,6 @@
 // Know your starting point: the questions, the three check-ins and the rules that turn them into a first plan.
 // Pure data and functions. Nothing here is stored or sent, and no reading is ever turned into a score, an age or a pass.
-import type { PersonMove } from './body/contract';
+import type { PersonMove, Scene } from './body/contract';
 import type { FactId } from './facts';
 import type { LookId, ToneId } from './settings';
 
@@ -80,7 +80,7 @@ export type Reply = Readonly<{ /** Why Form suits this answer. */ why: string; /
 export type Choice<T extends string> = Readonly<{ id: T; title: string; reply: Reply }>;
 
 export const AIMS: readonly Choice<Aim>[] = [
-  { id: 'ease', title: 'Everyday things with less effort', reply: { why: 'Rising from a chair opens every session, and from 25 minutes up, carrying joins in. A day asks for both.', life: 'A low sofa, a full shopping bag, a second flight of stairs: things you do without planning for them.', fact: 'overview' } },
+  { id: 'ease', title: 'Everyday things with less effort', reply: { why: 'Rising from a chair opens every session. From 25 minutes up, a carry joins in, or a slow march if you have no weights.', life: 'A low sofa, a full shopping bag, a second flight of stairs: things you do without planning for them.', fact: 'overview' } },
   { id: 'steady', title: 'Steadier on my feet', reply: { why: 'Balance comes first in every session, while your legs are fresh, always beside something solid.', life: 'Putting on a sock while standing, or crossing wet grass without looking for a hand.', fact: 'overview' } },
   { id: 'strong', title: 'Stronger, with more muscle', reply: { why: 'Rising and rowing, the two largest movements, get one more set than the rest.', life: 'The suitcase goes in the overhead locker, and you don’t think about it beforehand.', fact: 'over50' } },
   { id: 'active', title: 'Keep doing what I love', reply: { why: 'From 25 minutes up, heel raises join your session, for the lower legs that walks, courts and gardens rely on.', life: 'The long walk on Sunday, and legs that are ready for Monday.', fact: 'overview' } },
@@ -105,8 +105,8 @@ export const kitsAt = (place: Place | null): readonly { id: Kit; title: string }
 export const AREAS: readonly { id: Area; title: string; change: string }[] = [
   { id: 'knees', title: 'Knees', change: 'Rising starts from a higher seat, so your knees bend less.' },
   { id: 'hips', title: 'Hips', change: 'Rising starts from a higher seat, and any hip hinge stays short.' },
-  { id: 'back', title: 'Lower back', change: 'Rowing, hinging and carrying begin without weight.' },
-  { id: 'shoulders', title: 'Shoulders', change: 'Your arms rise to chest height, with nothing overhead.' },
+  { id: 'back', title: 'Lower back', change: 'Rowing begins without weight, and so does any hinging or carrying.' },
+  { id: 'shoulders', title: 'Shoulders', change: 'Nothing goes overhead. Your arms rise to chest height at most.' },
   { id: 'wrists', title: 'Hands or wrists', change: 'You press against a wall, with less weight on your hands.' },
   { id: 'dizzy', title: 'Dizziness or falls', change: 'You hold on for balance, and the timed balance check-in is left out.' },
 ];
@@ -118,7 +118,7 @@ export const list = (words: readonly string[]): string => (words.length < 2 ? wo
 export type Stage = Readonly<{ id: string; when: string; title: string; feel: string; life: string; fact: FactId; /** A range from the study, drawn to scale. */ span?: { scale: number; from: number; to: number; low: string; high: string; typical?: { at: number; text: string }; says: string; title: string } }>;
 export const STAGES: readonly Stage[] = [
   { id: 'first', when: 'First session', title: 'Lighter than a workout may sound', feel: 'You stop each set with something left. Some soreness over the next days is common, and lighter work is fine meanwhile.', life: 'The stairs may remind you that you did something new.', fact: 'shortOfFailure' },
-  { id: 'weeks', when: 'First weeks', title: 'The movements become yours', feel: 'Form keeps these weeks light and works on skill first: slower, smoother, less to think about. A missed week is fine. You pick up near where you were.', life: 'You set out the chair and already know what comes next.', fact: 'habit',
+  { id: 'weeks', when: 'First weeks', title: 'The movements feel familiar', feel: 'Form keeps these weeks light and works on skill first: slower, smoother, less to think about. A missed week is fine. You pick up near where you were.', life: 'You set out the chair and already know what comes next.', fact: 'habit',
     span: { title: 'Days until a new habit settled', scale: 260, from: 18, to: 254, low: '18', high: '254 days', typical: { at: 60, text: 'often about two months' }, says: 'New habits settled after anywhere from 18 to 254 days, often about two months.' } },
   { id: 'months', when: 'Three months', title: 'Strength you can compare', feel: 'Several studies measure again around now. On the same program some people change a lot and some very little.', life: 'You repeat a check-in and see your own two marks, side by side.', fact: 'range',
     span: { title: 'Strength gained by 585 people on one 12-week program', scale: 250, from: 0, to: 250, low: '0%', high: '250%', says: 'Strength gains ranged from 0% to 250% among 585 people on the same 12-week program.' } },
@@ -197,16 +197,17 @@ export const checkFirst = (a: Answers): boolean => a.condition === 'yes' || a.co
 /** Whether a timed version is offered. A check-in can always be answered from memory or skipped. */
 export const canTry = (id: CheckId, a: Answers): boolean => id === 'reach' || !checkFirst(a) && !(id === 'balance' && a.areas.includes('dizzy'));
 
-/** Two rises or two seconds, or fewer: the plan then begins with something to hold. */
-const needsHands = (r: Reading): boolean => r.easier || r.value <= 2;
+/** Up to four rises or five seconds, counted just now: the plan then begins with something to hold. */
+export const few = (id: CheckId, r: Reading): boolean => r.how === 'now' && r.value <= (id === 'rise' ? 4 : 5);
+const needsHands = (id: CheckId, r: Reading): boolean => r.easier || few(id, r);
 /** A reading in words. It never says whether that is good, and a very small one is shown as the way it begins. */
 export function readingText(id: CheckId, r: Reading): { value: string; unit: string; detail: string } {
   if (id === 'reach') return { value: REACH_LEVELS[r.value].title, unit: '', detail: r.how === 'memory' ? 'From memory' : r.easier ? 'Seated' : 'Standing' };
   const options = id === 'rise' ? RISE_MEMORY : BALANCE_MEMORY;
   if (r.how === 'memory') return { value: options.find((o) => o.value === r.value)?.title ?? '', unit: '', detail: 'From memory' };
-  if (r.value === 0) return { value: id === 'rise' ? 'Beginning with hands to help' : 'Beginning with a hand on the counter', unit: '', detail: '' };
+  if (r.value === 0) return { value: id === 'rise' ? 'Beginning with hands to help' : 'Beginning with something to hold', unit: '', detail: '' };
   if (id === 'rise') return { value: String(r.value), unit: `${r.value === 1 ? 'rise' : 'rises'} in ${r.seconds ?? 30} seconds`, detail: r.easier ? 'Hands on the chair' : 'Arms free' };
-  return { value: String(r.value), unit: r.value === 1 ? 'second on one leg' : 'seconds on one leg', detail: r.easier ? 'Fingertips on the counter' : 'Hand near the counter' };
+  return { value: String(r.value), unit: r.value === 1 ? 'second on one leg' : 'seconds on one leg', detail: r.easier ? 'Holding on' : 'Something solid nearby' };
 }
 
 /** What this reading changes in the plan, in one sentence, read from the plan itself. */
@@ -214,7 +215,7 @@ export function readingChange(id: CheckId, r: Reading, a: Answers = EMPTY): stri
   const plan = buildPlan({ ...a, swaps: {}, amounts: {}, checks: { ...a.checks, [id]: r } });
   if (id === 'rise') {
     const n = plan.find((m) => m.id === 'rise')!.sets[0].amount, first = `Your first set asks for ${n} rises`;
-    if (r.value <= 2) return `${first}, from a cushion, with your hands to help.`;
+    if (few('rise', r)) return `${first}, from a cushion, with your hands to help.`;
     if (r.how === 'memory') return `${first}${r.easier ? ', with your hands to help' : ''}. If that feels like too many or too few, you can change it on the plan.`;
     return `${first}${r.easier ? ', with your hands to help' : ''}. That is well below what you counted, so you finish before you tire.`;
   }
@@ -223,24 +224,34 @@ export function readingChange(id: CheckId, r: Reading, a: Answers = EMPTY): stri
   if (!m) return 'A 15-minute session has no arm raise. This mark is kept for when you choose a longer one.';
   return m.name.includes('chest') ? 'In your plan, your arms rise to chest height and no further for now.' : `Your plan includes ${m.sets[0].load ? 'a light overhead press' : 'an overhead reach, without weight'}.`;
 }
+/** The same, short enough to stand under a mark. */
+export function readingPays(id: CheckId, plan: readonly Move[]): string | null {
+  const m = plan.find((x) => x.id === id); if (!m) return null;
+  return id === 'rise' ? `Your first set: ${m.sets[0].amount} rises` : id === 'balance' ? `Each hold in your plan: ${m.sets[0].amount} seconds` : m.scene.low ? 'In your plan: to chest height' : 'In your plan: overhead, as far as is comfortable';
+}
 /** A mark that felt like hard work sets a gentler beginning. */
 const gentle = (r: Reading): number => (r.feel === 'hard' ? r.value * 0.8 : r.value);
-export const riseReps = (r: Reading): number => (r.value <= 2 ? 3 : Math.min(12, Math.max(2, Math.round(gentle(r) / 2))));
-export const holdSeconds = (r: Reading): number => (r.value <= 2 ? 5 : Math.min(20, Math.max(2, Math.round((gentle(r) * 2) / 3))));
+/** What a remembered answer begins with. A person who holds on can hold for longer, so holding on never means less. */
+const RISE_FROM_MEMORY: Readonly<Record<number, number>> = { 4: 5, 8: 6, 12: 10 }, HOLD_FROM_MEMORY: Readonly<Record<number, number>> = { 3: 10, 8: 6, 20: 15 };
+export const riseReps = (r: Reading): number => (r.how === 'memory' ? RISE_FROM_MEMORY[r.value] ?? 6 : few('rise', r) ? 3 : Math.min(12, Math.max(3, Math.round(gentle(r) / 2))));
+export const holdSeconds = (r: Reading): number => (r.how === 'memory' ? HOLD_FROM_MEMORY[r.value] ?? 8 : few('balance', r) ? 8 : Math.min(20, Math.max(4, Math.round((gentle(r) * 2) / 3))));
 
 /* ---------------- the first plan ---------------- */
 
 export type WorkSet = Readonly<{ amount: number; unit: 'reps' | 'sec'; /** Null means bodyweight. */ load: number | null }>;
 export type Move = Readonly<{
-  id: string; name: string; figure: PersonMove; easier: boolean; sets: readonly WorkSet[]; each?: string;
+  id: string; name: string; figure: PersonMove; easier: boolean; /** What the picture must show to match the words. */ scene: Scene; sets: readonly WorkSet[]; each?: string; /** Two dumbbells are held, one in each hand. */ pair: boolean;
   /** Why it is in the plan, and which answer decided how it looks. */ why: string; from: string; fact: FactId | null; cues: readonly string[]; options: number; /** Which of the two ways it is, so an amount belongs to one of them. */ key?: string;
 }>;
 
-type Draft = Omit<Move, 'options' | 'sets'> & { amount: number; unit?: 'sec'; load?: number | null; more?: boolean };
+type Draft = Omit<Move, 'options' | 'sets' | 'scene' | 'pair'> & { scene?: Scene; amount: number; unit?: 'sec'; load?: number | null; more?: boolean };
+/** Dumbbells as they usually stand on a rack. A first set takes the next one down. */
+const RACK = [3, 5, 8, 10, 12, 15, 20] as const;
+const lighter = (load: number): number => [...RACK].reverse().find((x) => x < load) ?? load;
 const same = (count: number, d: Draft): WorkSet[] => Array.from({ length: count }, (_, i) => ({
   // The first set of a loaded movement is lighter; the last bodyweight set asks for a little less.
   amount: d.unit === 'sec' || d.load ? d.amount : Math.max(1, i === count - 1 && count > 2 ? d.amount - 1 : d.amount),
-  unit: d.unit ?? 'reps', load: d.load ? (i === 0 ? Math.max(Math.min(d.load, 3), d.load - 2) : d.load) : null,
+  unit: d.unit ?? 'reps', load: d.load ? (i === 0 ? lighter(d.load) : d.load) : null,
 }));
 
 const YOURS = 'You chose this one';
@@ -254,36 +265,36 @@ export function buildPlan(a: Answers): Move[] {
   const sets = a.experience === 'regular' && a.minutes > 15 && !ask && !back ? 3 : 2, bells = a.kit.includes('dumbbells') && !ask, bands = a.kit.includes('bands') && !ask;
   const pounds = (a.experience === 'regular' ? 15 : a.experience === 'some' ? 8 : 5) - (back ? (a.experience === 'regular' ? 5 : a.experience === 'some' ? 3 : 2) : 0);
   const rise = a.checks.rise, balance = a.checks.balance, reach = a.checks.reach, free = !has('back');
-  const support = a.kit.includes('counter') ? (gym ? 'rail' : 'counter') : 'wall', edge = support !== 'wall';
-  const reps = isReading(rise) ? riseReps(rise) : 6, hands = isReading(rise) && needsHands(rise), cushion = has('knees') || has('hips') || ask || (isReading(rise) && rise.value <= 2);
-  const hold = isReading(balance) ? holdSeconds(balance) : 8, tips = ask || has('dizzy') || (isReading(balance) && needsHands(balance));
+  const support = a.kit.includes('counter') ? (gym ? 'rail' : 'counter') : 'wall', edge = support !== 'wall', beside: Scene = support === 'counter' ? {} : { support };
+  const reps = isReading(rise) ? riseReps(rise) : 6, hands = isReading(rise) && needsHands('rise', rise), cushion = has('knees') || has('hips') || ask || (isReading(rise) && few('rise', rise));
+  const hold = isReading(balance) ? holdSeconds(balance) : 8, tips = ask || has('dizzy') || (isReading(balance) && needsHands('balance', balance));
   const overhead = !ask && !has('shoulders') && isReading(reach) && reach.value >= 2;
   const care = 'The gentlest version, until you’ve talked with a clinician';
 
-  const seat = a.kit.includes('chair') ? '' : gym ? ' from a box' : ' from your bed';
+  const chair = a.kit.includes('chair'), seat = gym ? (chair ? ' from a bench' : ' from a box') : chair ? '' : ' from your bed', on = gym ? (chair ? 'bench' : 'box') : chair ? 'seat' : 'edge of the bed';
   const standing = (h: boolean, c: boolean, own: boolean): Draft => ({
-    id: own ? 'rise' : 'rise2', name: `Sit to stand${seat}${h && c ? ', cushion and hands' : h ? ', with hands' : c ? ', higher seat' : ''}`, figure: 'rise', easier: h, amount: reps, more: true, fact: 'overview',
+    id: own ? 'rise' : 'rise2', name: `Sit to stand${seat}${h && c ? ', cushion and hands' : h ? ', with hands' : c ? ', higher seat' : ''}`, figure: 'rise', easier: h, amount: reps, more: true, scene: { seat: gym ? 'box' : !chair ? 'bed' : c ? 'cushion' : undefined }, fact: 'overview',
     why: c ? 'It trains the legs for chairs and stairs. A cushion raises the seat, so your knees and hips bend less.' : 'It trains the legs for chairs, stairs and getting out of the car.',
-    from: !own ? YOURS : ask ? care : isReading(rise) ? (rise.how === 'memory' ? 'From what you remember about getting up' : rise.value <= 2 ? 'A cushion and your hands make the first sets steady' : `You counted ${rise.value} rises, and a first set stays well below that`) : 'You skipped this check-in, so it begins with six',
-    cues: ['Feet flat, a little behind your knees', h ? 'Push up with your hands, then stand' : 'Lean forward, then stand', 'Sit down slowly, all the way'],
+    from: !own ? YOURS : ask ? care : isReading(rise) ? (rise.how === 'memory' ? 'From what you remember about getting up' : few('rise', rise) ? 'A cushion and your hands make the first sets steady' : `You counted ${rise.value} rises, and a first set stays well below that`) : 'Six is a careful start without a check-in',
+    cues: [...(c ? [`Put a firm cushion on the ${on}`] : []), 'Feet flat, a little behind your knees', h ? 'Push up with your hands, then stand' : 'Lean forward, then stand', 'Sit down slowly, all the way'],
   });
   const [altHands, altCushion] = !hands && !cushion ? [false, true] : hands && cushion ? [true, false] : [true, true];
-  const wall: Draft = { id: 'wall', name: 'Wall press', figure: 'press', easier: true, amount: 10, fact: 'twice', why: 'It trains the chest and arms, with less weight on your hands.', from: YOURS, cues: ['Stand an arm’s length away', 'Bend your elbows slowly', 'Press until your arms are straight'] };
-  const press: Draft = { id: 'press', name: edge ? (gym ? 'Press at a rail' : 'Counter press') : 'Press at a sturdy table', figure: 'press', easier: false, amount: 8, fact: 'twice', why: 'It trains the chest and arms, without getting down to the floor.', from: edge ? `You have a ${support}` : YOURS, cues: ['Hands under your shoulders', 'Body in one line', 'Chest toward the edge, then press away'] };
+  const wall: Draft = { id: 'wall', name: 'Wall press', figure: 'press', easier: true, amount: 10, scene: { support: 'wall' }, fact: 'twice', why: 'It trains the chest and arms, with less weight on your hands.', from: YOURS, cues: ['Stand an arm’s length away', 'Bend your elbows slowly', 'Press until your arms are straight'] };
+  const press: Draft = { id: 'press', name: edge ? (gym ? 'Press at a rail' : 'Counter press') : 'Press at a sturdy table', figure: 'press', easier: false, amount: 8, scene: edge ? beside : { support: 'table' }, fact: 'twice', why: 'It trains the chest and arms, without getting down to the floor.', from: edge ? (gym ? 'Uses the rail at your gym' : 'Uses your kitchen counter') : YOURS, cues: ['Hands under your shoulders', 'Body in one line', 'Chest toward the edge, then press away'] };
   const onWall = has('wrists') || ask || !edge, rowLoad = bells && free ? pounds : null, banded = !rowLoad && bands && free;
-  const heel: Draft = { id: 'heel', name: `Heel raise at the ${support}`, figure: 'heel', easier: true, amount: 8, fact: 'overview', why: 'It trains the calves, which push you up every stair.', from: a.aim === 'active' ? 'For the things you love doing on your feet' : 'Your session has room for eight movements', cues: [`Fingertips on the ${support}`, 'Rise slowly onto your toes', 'Lower for longer than you rise'] };
+  const heel: Draft = { id: 'heel', name: `Heel raise at the ${support}`, figure: 'heel', easier: true, amount: 8, scene: beside, fact: 'overview', why: 'It trains the calves, which push you up every stair.', from: a.aim === 'active' ? 'For the things you love doing on your feet' : 'Your session has room for eight movements', cues: [`Fingertips on the ${support}`, 'Rise slowly onto your toes', 'Lower for longer than you rise'] };
   const short = has('hips') || has('back') || ask, hinge: Draft = {
     id: 'hinge', name: short ? 'Short hip hinge' : bells ? 'Hip hinge with dumbbells' : 'Hip hinge', figure: 'hinge', easier: false, amount: 8, load: bells && !short ? pounds : null, fact: 'overview', why: 'It is how you pick things up, with your hips doing the work.',
     from: ask ? care : has('back') ? 'No weight, because of your lower back' : has('hips') ? 'A shorter bend, because of your hips' : 'Bending and lifting belong in a whole-body session', cues: ['Soft knees, long back', short ? 'Send your hips back a little way' : 'Send your hips back', 'Stand up by pushing the floor away'],
   };
   const carried = bells && free ? pounds : null, carry: Draft = {
-    id: 'carry', name: carried ? 'Carry two dumbbells' : 'Slow march', figure: 'carry', easier: false, amount: 30, unit: 'sec', load: carried, fact: 'overview', why: carried ? 'It is the shopping, practiced: grip, posture and steady steps.' : 'It trains steady steps and an upright back, without weight.',
+    id: 'carry', name: carried ? 'Carry two dumbbells' : 'Slow march', figure: 'carry', easier: false, amount: 30, unit: 'sec', load: carried, fact: 'overview', why: carried ? 'Like carrying shopping: grip, posture and steady steps.' : 'It trains steady steps and an upright back, without weight.',
     from: ask ? care : has('back') ? 'No weight, because of your lower back' : a.aim === 'ease' ? 'For everyday things with less effort' : 'Your session has room for eight movements', cues: carried ? ['Stand tall between the weights', 'Short, quiet steps', 'Set them down before your grip tires'] : ['Stand tall', 'Lift one knee, then the other', 'Short, quiet steps'],
   };
   const arms = (over: boolean, own: boolean): Draft => ({
-    id: own ? 'reach' : 'reach2', name: over ? (bells ? 'Light overhead press' : 'Overhead reach') : own ? 'Arm raise to chest height' : 'Arm raise to chest height, seated', figure: 'reach', easier: !over && !own, amount: 8, load: over && bells ? Math.max(3, pounds - 5) : null, fact: 'motion',
+    id: own ? 'reach' : 'reach2', name: over ? (bells ? 'Light overhead press' : 'Overhead reach') : own ? 'Arm raise to chest height' : 'Arm raise to chest height, seated', figure: 'reach', easier: !over && !own, amount: 8, scene: { low: !over }, load: over && bells ? Math.max(3, pounds - 5) : null, fact: 'motion',
     why: over ? 'It trains the shoulders for shelves and overhead lockers.' : 'It keeps the shoulders moving in the range that is comfortable now.',
-    from: !own ? YOURS : ask ? care : has('shoulders') ? 'Nothing overhead, because of your shoulders' : isReading(reach) ? `Your arms go ${REACH_LEVELS[reach.value].plain} today` : 'You skipped this check-in, so it stays at chest height', cues: ['Ribs down, legs still', over ? 'Raise only as far as is comfortable' : 'Stop at chest height', 'Lower slowly'],
+    from: !own ? YOURS : ask ? care : has('shoulders') ? 'Nothing overhead, because of your shoulders' : isReading(reach) ? `Your arms go ${REACH_LEVELS[reach.value].plain} today` : 'Chest height is a careful start without a check-in', cues: ['Ribs down, legs still', over ? 'Raise only as far as is comfortable' : 'Stop at chest height', 'Lower slowly'],
   });
 
   const lean: Record<'hinge' | 'carry' | 'heel', Draft[]> = {
@@ -296,12 +307,12 @@ export function buildPlan(a: Answers): Move[] {
     rise: [standing(hands, cushion, true), standing(altHands, altCushion, false)],
     press: onWall ? [{ ...wall, from: ask ? care : has('wrists') ? 'Adjusted for your hands and wrists' : 'A wall is always there' }, press] : [press, wall],
     row: [
-      { id: 'row', name: rowLoad ? 'Dumbbell row' : banded ? 'Band row' : 'Elbows back, no weight', figure: 'row', easier: false, amount: 8, load: rowLoad, more: true, fact: 'twice', why: 'It trains the back: the muscles that lift a bag and hold you upright.', from: ask ? care : !free ? 'No weight, because of your lower back' : rowLoad ? 'You have dumbbells' : banded ? 'You have a band' : 'No equipment needed yet', cues: ['Lean from the hips, back long', 'Draw your elbows toward your back pockets', 'Lower without dropping'] },
+      { id: 'row', name: rowLoad ? 'Dumbbell row' : banded ? 'Band row' : 'Elbows back, no weight', figure: 'row', easier: false, amount: 8, load: rowLoad, more: true, fact: 'twice', why: 'It trains the back: the muscles that lift a bag and hold you upright.', from: ask ? care : !free ? 'No weight, because of your lower back' : rowLoad ? 'Uses your dumbbells' : banded ? 'Uses your band' : 'No equipment needed yet', cues: ['Lean from the hips, back long', 'Draw your elbows toward your back pockets', rowLoad || banded ? 'Lower slowly' : 'Bring your arms forward slowly'] },
       { id: 'curl', name: rowLoad ? 'Dumbbell curl' : 'Curl, no weight', figure: 'curl', easier: false, amount: 10, load: rowLoad, more: true, fact: 'twice', why: 'It trains the arms for lifting and carrying close to you.', from: YOURS, cues: ['Elbows stay by your sides', 'Lift without swinging', 'Lower slowly'] },
     ],
     balance: [
-      { id: 'balance', name: tips ? 'One-leg stand, holding on' : 'One-leg stand', figure: 'balance', easier: tips, amount: hold, unit: 'sec', each: 'each side', fact: 'overview', why: 'It trains balance, a little at a time, always beside something solid.', from: ask ? care : has('dizzy') ? 'Holding on, because of dizziness or falls' : isReading(balance) ? (balance.how === 'memory' ? 'From what you remember' : balance.value <= 2 ? 'Something to hold makes the first sets steady' : `You held ${balance.value} seconds, and holds stay below that`) : 'You skipped this check-in, so holds begin short', cues: [`${support === 'wall' ? 'Wall' : support === 'rail' ? 'Rail' : 'Counter'} within reach`, 'Stand tall, eyes ahead', 'Put your foot down whenever you like'] },
-      { id: 'balance2', name: tips ? 'Feet together, holding on' : 'One-leg stand, holding on', figure: tips ? 'stand' : 'balance', easier: true, amount: hold, unit: 'sec', each: tips ? undefined : 'each side', fact: 'overview', why: tips ? 'Both feet stay down, close together, and your balance still works.' : 'The same stand, with your fingertips on something solid.', from: YOURS, cues: [`Fingertips on the ${support}`, 'Stand tall, eyes ahead', tips ? 'Step apart whenever you like' : 'Put your foot down whenever you like'] },
+      { id: 'balance', name: tips ? 'One-leg stand, holding on' : 'One-leg stand', figure: 'balance', easier: tips, amount: hold, unit: 'sec', scene: beside, each: 'each side', fact: 'overview', why: 'It trains balance, a little at a time, always beside something solid.', from: ask ? care : has('dizzy') ? 'Holding on, because of dizziness or falls' : isReading(balance) ? (balance.how === 'memory' ? 'From what you remember' : few('balance', balance) ? 'Something to hold makes the first sets steady' : `You held ${balance.value} seconds, and holds stay below that`) : 'Eight seconds is a careful start without a check-in', cues: [tips ? `Fingertips on the ${support}` : `Stay within reach of the ${support}`, 'Lift one foot a little behind you', 'Put it down whenever you like'] },
+      { id: 'balance2', name: tips ? 'Feet together, holding on' : 'One-leg stand, holding on', figure: tips ? 'stand' : 'balance', easier: true, amount: hold, unit: 'sec', scene: beside, each: tips ? undefined : 'each side', fact: 'overview', why: tips ? 'Both feet stay down, close together, and your balance still works.' : 'The same stand, with your fingertips on something solid.', from: YOURS, cues: [`Fingertips on the ${support}`, tips ? 'Feet close together, stand tall' : 'Lift one foot a little behind you', tips ? 'Step apart whenever you like' : 'Put it down whenever you like'] },
     ],
     reach: overhead ? [arms(true, true), arms(false, false)] : [arms(false, true), arms(false, false)],
   };
@@ -310,7 +321,7 @@ export function buildPlan(a: Answers): Move[] {
   return session.map((options) => {
     const first = options[0], pick = options[(a.swaps[first.id] ?? 0) % options.length], count = sets + (pick.more && a.aim === 'strong' && !ask ? 1 : 0), amount = a.amounts[pick.id];
     const { amount: _amount, unit: _unit, load: _load, more: _more, ...rest2 } = pick;
-    return { ...rest2, id: first.id, key: pick.id, from: amount === undefined ? pick.from : 'You set this amount', options: options.length, sets: same(count, amount === undefined ? pick : { ...pick, amount }) };
+    return { ...rest2, scene: pick.scene ?? {}, pair: !!pick.load, id: first.id, key: pick.id, from: amount === undefined ? pick.from : 'You set this amount', options: options.length, sets: same(count, amount === undefined ? pick : { ...pick, amount }) };
   });
 }
 /** One step more or less on the plan: a repetition, or five seconds of a long hold. */
@@ -324,14 +335,28 @@ export function loadText(load: number | null, unit: Answers['unit']): string {
   if (load === null) return 'bodyweight';
   return unit === 'lb' ? `${load} lb` : `${Math.max(1, Math.round(load * KG))} kg`;
 }
-export function setText(set: WorkSet, unit: Answers['unit']): string {
-  return `${set.amount} ${set.unit === 'sec' ? 'sec' : set.amount === 1 ? 'rep' : 'reps'} · ${loadText(set.load, unit)}`;
+export function setText(set: WorkSet, unit: Answers['unit'], pair = false): string {
+  return `${set.amount} ${set.unit === 'sec' ? 'sec' : set.amount === 1 ? 'rep' : 'reps'} · ${loadText(set.load, unit)}${pair && set.load !== null ? ' each' : ''}`;
 }
+/** What to have at hand, read from the plan itself. */
+export function thingsFor(plan: readonly Move[], a: Answers): string {
+  const things: string[] = [], rise = plan.find((m) => m.id === 'rise'), loads = [...new Set(plan.flatMap((m) => m.sets.map((x) => x.load)))].filter((x): x is number => x !== null).sort((x, y) => x - y);
+  if (rise && rise.scene.seat !== 'bed') things.push(rise.scene.seat === 'box' ? (a.kit.includes('chair') ? 'a bench' : 'a low box') : 'a firm chair');
+  if (rise?.cues[0].includes('cushion')) things.push('a firm cushion');
+  if (plan.some((m) => m.scene.support === 'table')) things.push('a sturdy table');
+  if (loads.length) things.push(`dumbbells of ${list([...new Set(loads.map((x) => loadText(x, a.unit).split(' ')[0]))])} ${a.unit}`);
+  if (plan.some((m) => m.name.startsWith('Band'))) things.push('a band');
+  return things.length ? list(things) : 'a clear wall';
+}
+/** The check-ins name what this person has beside them. */
+export const nearby = (text: string, a: Answers): string => text.replace(/\bcounter\b/g, a.kit.includes('counter') ? (a.place === 'gym' ? 'rail' : 'counter') : 'wall');
+export const besideOf = (a: Answers): Scene => (a.kit.includes('counter') ? (a.place === 'gym' ? { support: 'rail' } : {}) : { support: 'wall' });
 /** A short line for a closed row: "2 sets · 6 reps · bodyweight". */
 export function moveText(move: Move, unit: Answers['unit']): string {
   const amounts = [...new Set(move.sets.map((s) => s.amount))].sort((x, y) => x - y), last = move.sets[move.sets.length - 1];
   const range = amounts.length > 1 ? `${amounts[0]} to ${amounts[amounts.length - 1]}` : String(amounts[0]);
-  return `${move.sets.length} sets · ${range} ${last.unit === 'sec' ? 'sec' : range === '1' ? 'rep' : 'reps'}${move.each ? ` ${move.each}` : ''} · ${loadText(last.load, unit)}`;
+  const from = loadText(move.sets[0].load, unit), to = loadText(last.load, unit), load = from === to ? to : `${from.split(' ')[0]} to ${to}`;
+  return `${move.sets.length} sets · ${range} ${last.unit === 'sec' ? 'sec' : range === '1' ? 'rep' : 'reps'}${move.each ? ` ${move.each}` : ''} · ${load}${move.pair ? ' each' : ''}`;
 }
 
 /** Whether Continue has what it needs. Sensitive questions never hold anyone back. */

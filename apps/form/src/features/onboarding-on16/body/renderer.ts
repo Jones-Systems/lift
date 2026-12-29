@@ -5,8 +5,8 @@ import type { Body } from '../../shared/figure3d/body';
 import { STRIDE } from '../../shared/figure3d/track';
 import type { Figure } from './asset';
 import { faceGLSL } from './face';
-import { CHAIR, CHAIR_FEET, FURNITURE, SEAT, type FurnitureId, type Solid } from './furniture';
-import { GRIP, IRON, WOOD, type Adult, type Room } from './looks';
+import { BESIDE, FURNITURE, seatOf, type FurnitureId, type Seat, type Solid, type SolidId } from './furniture';
+import { GRIP, IRON, PAD, WOOD, type Adult, type Room } from './looks';
 import { lookAt, mulM, ortho, perspective, placeAlong, type M4 } from './mat';
 import { ARM, buildSurface, dressGLSL, LEG_HEM, narrowed, SWELL, swell, TOP_HEM } from './surface';
 
@@ -107,17 +107,17 @@ const VS_PROP = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aMat; uniform mat4 uVP, uSVP, uM; out vec3 vNor, vPos, vRest; out vec2 vMat; out vec4 vShadow, vClip;
 void main(){ vec4 p=uM*vec4(aPos,1.); vPos=p.xyz; vRest=aPos; vMat=aMat; mat3 m=mat3(uM); vNor=normalize(m*(aNor/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])))); vShadow=uSVP*vec4(vPos+vNor*.005,1.); vClip=uVP*p; gl_Position=vClip; }`;
 const FS_PROP = `#version 300 es
-precision highp float; precision highp sampler2D; in vec3 vNor, vPos, vRest; in vec2 vMat; in vec4 vShadow, vClip; uniform float uFade; uniform vec3 uColors[7]; uniform sampler2D uSM; out vec4 col;
+precision highp float; precision highp sampler2D; in vec3 vNor, vPos, vRest; in vec2 vMat; in vec4 vShadow, vClip; uniform float uFade; uniform vec2 uRun; uniform vec3 uColors[10]; uniform sampler2D uSM; out vec4 col;
 ${LIT}
 ${LIGHT}
 float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
 void main(){ vec3 N=normalize(vNor), V=normalize(uEye-vPos); int k=int(vMat.x+.5); vec3 base=lin(uColors[k]);
   if(k==0){ float g=noise(vec2(vRest.x*90.+vRest.z*90.,vRest.y*7.))*.6+noise(vec2(vRest.x*260.+vRest.z*260.,vRest.y*16.))*.4; base*=.9+.18*g; }
-  if(k==1) base*=.95+.09*noise(vRest.xz*700.+vRest.y*500.);
+  if(k==1||k==7||k==9) base*=.95+.09*noise(vRest.xz*700.+vRest.y*500.);
   if(k==2) base*=.965+.05*noise(vRest.xz*60.)+.02*noise(vRest.zx*400.);
   float sh=mix(1.,shade(vShadow,.0016),k==3||k==2?.42:k==6?.5:.75); vec3 c=lamp(base,N,V,sh,vMat.y,.3,base*.12); vec3 H=normalize(uL+V);
-  c+=(k==2?.1:k==0?.05:k>=4?.12:.0)*pow(max(dot(N,H),0.),k>=4?30.:50.)*sh; float a=uFade>0.?smoothstep(0.,.16,1.-abs(vClip.x/vClip.w)):1.; if(k==6) a*=smoothstep(1.09,.35,abs(vRest.x))*smoothstep(2.02,1.35,vRest.y)*step(vRest.z,.402); col=vec4(shown(c)*a,a); }`;
+  c+=(k==2?.1:k==0?.05:k==4||k==5?.12:k==6?.04:k==8?.05:.0)*pow(max(dot(N,H),0.),k==8?14.:k>=4?30.:50.)*sh; float a=uFade>0.?smoothstep(0.,.16,1.-abs(vClip.x/vClip.w)):1.; if(k==6) a*=smoothstep(1.09,.35,abs(vRest.x))*smoothstep(2.02,1.35,vRest.y)*step(vRest.z,.402); a*=smoothstep(uRun.y,uRun.x,vRest.z); col=vec4(shown(c)*a,a); }`;
 const VS_FLOOR = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uVP, uSVP; uniform vec3 uC; out vec2 vP; out vec4 vShadow, vClip; void main(){ vec3 p=vec3(aPos.x*3.5+uC.x,0.,aPos.z*3.5+uC.z); vP=p.xz; vShadow=uSVP*vec4(p,1.); vClip=uVP*vec4(p,1.); gl_Position=vClip; }`;
 /** What is left on the floor of a person: a soft shadow, and a closer, darker one where something touches it. */
@@ -142,7 +142,7 @@ export class PersonRenderer {
   private forms = new Map<string, Dressed>(); private solids = new Map<string, Mesh>();
   private quad!: Mesh; private boneTex!: WebGLTexture; private shadowTex!: WebGLTexture; private shadowFbo!: WebGLFramebuffer;
   private readonly palette: Float32Array; private readonly fore = new Float32Array(12); private readonly swell = new Float32Array(6);
-  private lost = false; private seated = false; onRestored?: () => void;
+  private lost = false; private seat: Seat | null = null; onRestored?: () => void;
 
   constructor(canvas: HTMLCanvasElement, private readonly figure: Figure, private readonly body: Body) {
     if (figure.joints.join() !== body.names.join()) throw new Error('The figure does not match the skeleton');
@@ -185,7 +185,7 @@ export class PersonRenderer {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(m.i), gl.STATIC_DRAW); gl.bindVertexArray(null);
     return { vao, count: m.i.length };
   }
-  private solid(id: FurnitureId | 'bell'): Mesh { let m = this.solids.get(id); if (!m) { m = this.mesh(FURNITURE[id]()); this.solids.set(id, m); } return m; }
+  private solid(id: SolidId): Mesh { let m = this.solids.get(id); if (!m) { m = this.mesh(FURNITURE[id]()); this.solids.set(id, m); } return m; }
   private program(id: string, vs: string, fs: string): Prog {
     const hit = this.programs.get(id); if (hit) return hit;
     const gl = this.gl, p = gl.createProgram()!;
@@ -229,7 +229,7 @@ export class PersonRenderer {
   render(s: Scene, v: View, fixed?: { yaw: number }): void {
     const gl = this.gl; if (this.lost || v.w < 2 || v.h < 2) return;
     if (this.canvas.width < v.w || this.canvas.height < v.h) { this.canvas.width = Math.max(this.canvas.width, v.w); this.canvas.height = Math.max(this.canvas.height, v.h); }
-    const dressed = this.form(s.adult), { look, build } = s.adult; this.seated = s.seated; this.writePose(s.row, dressed.bind);
+    const dressed = this.form(s.adult), { look, build } = s.adult; this.seat = s.seated ? seatOf(s.furniture) : null; this.writePose(s.row, dressed.bind);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); gl.enable(gl.SCISSOR_TEST);
     // The lamp stands to the left of the camera and goes round with it, as in a studio with the figure on a turntable.
     const yaw = fixed?.yaw ?? v.yaw, cy = Math.cos(yaw), sy = Math.sin(yaw), L = norm3([-0.42 * cy + 0.5 * sy, 1.05, 0.42 * sy + 0.5 * cy]), side = norm3([0.9 * cy + 0.35 * sy, 0.1, -0.9 * sy + 0.35 * cy]), back = norm3([0.55 * cy - 0.6 * sy, 0.75, -0.55 * sy - 0.6 * cy]);
@@ -242,7 +242,7 @@ export class PersonRenderer {
     gl.uniform2f(surf.u('uCut'), ARM.upper + build.sleeve, build.low); gl.uniform1f(surf.u('uBreath'), s.breath);
     this.draw(surf, dressed, vp, svp);
     if (s.furniture || s.bells.length) {
-      const p = this.program('prop', VS_PROP, FS_PROP); gl.useProgram(p.p); lit(p); gl.uniform1f(p.u('uFade'), s.furniture && !s.furniture.startsWith('chair') ? 1 : 0); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform3fv(p.u('uColors'), [WOOD, s.room.linen, s.room.stone, s.room.front, IRON, GRIP, s.room.wall].flatMap(rgb));
+      const p = this.program('prop', VS_PROP, FS_PROP); gl.useProgram(p.p); lit(p); gl.uniform1f(p.u('uFade'), s.furniture && (!seatOf(s.furniture) || s.furniture === 'bed') ? 1 : 0); gl.uniform2fv(p.u('uRun'), s.furniture === 'bed' ? [-0.4, -1.08] : [-8, -9]); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform3fv(p.u('uColors'), [WOOD, s.room.linen, s.room.stone, s.room.front, IRON, GRIP, s.room.wall, s.room.cushion, PAD, s.room.cover].flatMap(rgb));
       // Where a counter runs out softly only its nearest side may show, so depth goes first.
       gl.colorMask(false, false, false, false); this.props(p, s, vp, svp); gl.colorMask(true, true, true, true); this.props(p, s, vp, svp); gl.disable(gl.BLEND);
     }
@@ -251,7 +251,7 @@ export class PersonRenderer {
   private props(p: Prog, s: Scene, vp: M4, svp: M4): void {
     const gl = this.gl; gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp);
     const put = (m: Mesh, at: M4) => { gl.uniformMatrix4fv(p.u('uM'), false, at); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); };
-    if (s.furniture) put(this.solid(s.furniture), new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]));
+    if (s.furniture) { const turned = BESIDE[s.furniture]; if (turned) put(this.solid(turned.of), new Float32Array([0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, turned.x, 0, turned.z, 1])); else put(this.solid(s.furniture as SolidId), new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])); }
     for (const b of s.bells) put(this.solid('bell'), placeAlong([...b.at], [...b.dir], [1, 1, 1]));
   }
   /** Draws the shadow map for the lamp, fitted round everything that can cast a shadow. */
@@ -268,15 +268,15 @@ export class PersonRenderer {
   }
   private draw(p: Prog, body: Dressed, vp: M4, svp: M4): void {
     const gl = this.gl, at = (name: string) => body.bind[this.body.names.indexOf(name)].slice(0, 3);
-    gl.uniform1i(p.u('uBones'), 0); gl.uniform4f(p.u('uSeat'), this.seated ? SEAT : 0, CHAIR.front, CHAIR.back, 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), at('ulnaL')); gl.uniform3fv(p.u('uWrist'), at('handL')); gl.uniform3fv(p.u('uFore'), this.fore); gl.uniform3fv(p.u('uSwell'), this.swell);
+    gl.uniform1i(p.u('uBones'), 0); gl.uniform4f(p.u('uSeat'), this.seat?.top ?? 0, this.seat?.front ?? 0, this.seat?.back ?? 0, 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), at('ulnaL')); gl.uniform3fv(p.u('uWrist'), at('handL')); gl.uniform3fv(p.u('uFore'), this.fore); gl.uniform3fv(p.u('uSwell'), this.swell);
     gl.bindVertexArray(body.vao); gl.drawElements(gl.TRIANGLES, body.count, gl.UNSIGNED_INT, 0);
   }
   private floor(s: Scene, vp: M4, svp: M4): void {
-    const gl = this.gl, p = this.program('floor', VS_FLOOR, FS_FLOOR), b = s.bounds, { row } = s; gl.useProgram(p.p);
-    gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform1i(p.u('uSM'), 1); const [cx, cz, near, far, sx, sz] = s.furniture?.startsWith('chair') ? [0, -0.17, 0.22, 0.72, 1, 0.8] : s.furniture ? [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 0.3, 0.95, 1, 1] : [0, (row[this.body.names.indexOf('footL') * STRIDE + 6] + row[this.body.names.indexOf('footR') * STRIDE + 6]) / 2 + 0.05, 0.12, 0.6, 0.9, 0.9]; gl.uniform3f(p.u('uC'), cx, 0, cz); gl.uniform4f(p.u('uReach'), near, far, sx, sz); gl.uniform3fv(p.u('uInk'), rgb(s.room.shadow)); gl.uniform1f(p.u('uShade'), s.room.shade);
+    const gl = this.gl, p = this.program('floor', VS_FLOOR, FS_FLOOR), b = s.bounds, { row } = s, seat = seatOf(s.furniture); gl.useProgram(p.p);
+    gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform1i(p.u('uSM'), 1); const [cx, cz, near, far, sx, sz] = s.furniture === 'bed' ? [0, -0.3, 0.3, 0.85, 1, 0.8] : seat ? [0, -0.17, 0.22, 0.72, 1, 0.8] : s.furniture ? [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 0.3, 0.95, 1, 1] : [0, (row[this.body.names.indexOf('footL') * STRIDE + 6] + row[this.body.names.indexOf('footR') * STRIDE + 6]) / 2 + 0.05, 0.12, 0.6, 0.9, 0.9]; gl.uniform3f(p.u('uC'), cx, 0, cz); gl.uniform4f(p.u('uReach'), near, far, sx, sz); gl.uniform3fv(p.u('uInk'), rgb(s.room.shadow)); gl.uniform1f(p.u('uShade'), s.room.shade);
     const spots = new Float32Array(32);
     ['footL', 'footR'].forEach((n, i) => { const o = this.body.names.indexOf(n) * STRIDE + 4, t = this.body.names.indexOf(n.replace('foot', 'toe')) * STRIDE + 4, high = Math.max(0, row[t + 1] - 0.018), heel = Math.max(0, row[o + 1] - 0.09); spots.set([row[t], row[t + 2], Math.exp(-high * 22), 260], i * 8); spots.set([row[o], row[o + 2], Math.exp(-(high + heel) * 16), 260], i * 8 + 4); });
-    const legs = s.furniture && s.furniture.startsWith('chair') ? CHAIR_FEET : []; legs.forEach(([x, z], i) => spots.set([x, z, 0.8, 900], 16 + i * 4));
+    (seat?.feet ?? []).forEach(([x, z], i) => spots.set([x, z, 0.8, 900], 16 + i * 4));
     gl.uniform4fv(p.u('uSpots'), spots); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawElements(gl.TRIANGLES, this.quad.count, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); gl.disable(gl.BLEND);
   }
 }

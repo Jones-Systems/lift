@@ -6,7 +6,7 @@ import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, 
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, type IconName } from '../shared/icons';
 import { Person } from './body/Person';
-import { CAP, gap, needle, settle, size } from './settings';
+import { CAP, gap, needle, settle, size, type } from './settings';
 import { Txt, useEnv } from './ui';
 import { clockText, doneIn, type Part, type Session, type Spot } from './workout-model';
 import { dim } from './tokens';
@@ -38,12 +38,12 @@ export const useLeft = (clock: WorkoutClock): number => useWhole(clock, (c) => M
 /* ---------------- top row ---------------- */
 
 export function TopRow({ clock, onLeave, onPause }: { clock: WorkoutClock; onLeave: () => void; onPause: () => void }) {
-  const { tone } = useEnv(), time = useSeconds(clock), [minutes, rest] = clockText(time).split(':');
+  const { tone, scale } = useEnv(), k = Math.min(scale, CAP), time = useSeconds(clock), [minutes, rest] = clockText(time).split(':');
   return (
     <View style={s.top}>
       <Pressable testID="on16-workout-leave" accessibilityRole="button" accessibilityLabel="Leave the workout" onPress={onLeave} style={({ pressed }) => [s.round, { backgroundColor: pressed ? tone.liftOn : 'transparent' }]}><Icon name="x" size={24} color={tone.ink} /></Pressable>
       <View style={s.time} accessible accessibilityRole="timer" accessibilityLabel={`Workout time ${clockText(time)}`}><Txt role="heading" cap align="center" style={{ fontVariant: ['tabular-nums'] }} testID="on16-workout-time">{minutes}<Text style={{ fontVariant: ['proportional-nums'] }}>:</Text>{rest}</Txt></View>
-      <Pressable testID="on16-workout-pause" accessibilityRole="button" accessibilityLabel="Pause" onPress={onPause} style={({ pressed }) => [s.pause, { backgroundColor: pressed ? tone.liftOn : tone.lift }]}><Icon name="pause" size={18} color={tone.ink} /><Txt role="smallStrong" cap>Pause</Txt></Pressable>
+      <Pressable testID="on16-workout-pause" accessibilityRole="button" accessibilityLabel="Pause" onPress={onPause} style={({ pressed }) => [s.pause, { backgroundColor: pressed ? tone.liftOn : tone.lift }]}><Icon name="pause" size={18} color={tone.ink} /><Txt role="smallStrong" cap style={{ fontSize: type.smallStrong.size * k, lineHeight: type.smallStrong.line * k }}>Pause</Txt></Pressable>
     </View>
   );
 }
@@ -52,8 +52,6 @@ export function TopRow({ clock, onLeave, onPause }: { clock: WorkoutClock; onLea
 
 /** The width of one movement on the line: all of them together where the screen allows it, or a line that can be slid. */
 export const railEach = (screen: number, count: number): number => { const share = (Math.min(screen, size.maxWidth) - gap.s16 * 2) / count; return share >= 44 ? share : size.target; };
-/** How far down the line of movements runs, below the safe area. */
-export const RAIL_Y = 80;
 /** One large mark for each movement, and a short step for each of its sets. A step fills when its set is logged. */
 export function Rail({ session, onGo }: { session: Session; onGo: (to: Spot) => void }) {
   const { calm } = useEnv(), { width } = useFrame(), scroll = useRef<ScrollView | null>(null), here = session.phase === 'rest' ? session.from?.part ?? session.at.part : session.at.part;

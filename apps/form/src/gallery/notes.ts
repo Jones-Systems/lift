@@ -64,7 +64,7 @@ export const PAGE_NOTES: Readonly<Record<string, DesignerNote>> = {
     changed: [
       'Check-ins can be done now, answered from memory or skipped, with safety and an easier way first.',
       'Every answer changes the first session where it is given, with Undo beside it.',
-      'What usually comes first, and how a study turns into a choice in the plan.',
+      'How a first year often goes, and how a study turns into a choice in the plan.',
     ],
     tryThis: ['Place: switch dumbbells on, then Undo.', 'Check-ins: start 30 seconds, then slide the scale.', 'Aa: the easier-to-see look.'],
   },

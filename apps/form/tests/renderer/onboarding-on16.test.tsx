@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { FACT_IDS, fact } from '../../src/features/onboarding-on16/facts';
 import { parseRoute, routeName } from '../../src/features/onboarding-on16/flow';
 import {
-  AIMS, AREAS, buildPlan, canTry, checkFirst, CHECKS, EMPTY, missing, moveText, NOT_KNOWN, readingChange, readingText, RULES, SAMPLE, SCREENS, STAGES, toggleDay, usualKit, type Answers,
+  AIMS, AREAS, buildPlan, canTry, checkFirst, CHECKS, EMPTY, missing, moveText, NOT_KNOWN, readingChange, readingText, RULES, SAMPLE, SCREENS, STAGES, thingsFor, toggleDay, usualKit, type Answers,
 } from '../../src/features/onboarding-on16/model';
 import { OnboardingOn16 } from '../../src/features/onboarding-on16/OnboardingOn16';
 
@@ -38,6 +38,18 @@ describe('Know your starting point: rules', () => {
     for (const { id } of AREAS) expect(JSON.stringify(buildPlan({ ...plain, areas: [id] }).map((m) => m.name))).not.toBe(JSON.stringify(buildPlan(plain).map((m) => m.name)));
   });
 
+  test('the picture and the list of things follow the answers', () => {
+    const of = (patch: Partial<Answers>, id: string) => buildPlan({ ...EMPTY, ...patch }).find((m) => m.id === id)!;
+    expect(of({ kit: [] }, 'rise').scene.seat).toBe('bed');
+    expect(of({ areas: ['knees'] }, 'rise').scene.seat).toBe('cushion');
+    expect(of({ areas: ['knees'] }, 'rise').cues[0]).toContain('cushion');
+    expect(of({ kit: ['chair'] }, 'balance').scene.support).toBe('wall');
+    expect(of({ areas: ['shoulders'] }, 'reach').scene.low).toBe(true);
+    expect(thingsFor(buildPlan({ ...EMPTY, kit: [] }), EMPTY)).not.toContain('chair');
+    expect(thingsFor(buildPlan(SAMPLE), SAMPLE)).toMatch(/a firm chair, a firm cushion and dumbbells of [\d, and]+ lb/);
+    for (const m of buildPlan({ ...SAMPLE, minutes: 40, experience: 'regular' })) for (const x of m.sets) if (x.load !== null) expect([3, 5, 8, 10, 12, 15, 20]).toContain(x.load);
+  });
+
   test('no movement appears twice, whatever is swapped', () => {
     for (const aim of [null, 'ease', 'steady', 'strong', 'active', 'return'] as const) for (const kit of [[], ['chair', 'counter'], ['chair', 'counter', 'dumbbells', 'bands']] as const) for (const areas of [[], ['knees'], ['dizzy', 'wrists'], ['shoulders', 'back']] as const) {
       const base: Answers = { ...EMPTY, aim, kit, areas, minutes: 40 }, ids = buildPlan(base).map((m) => m.id);
@@ -63,6 +75,8 @@ describe('Know your starting point: rules', () => {
     expect(buildPlan({ ...EMPTY, checks: { rise: none } })[0]).toMatchObject({ name: 'Sit to stand, cushion and hands', easier: true });
     expect(readingText('rise', none).value).not.toContain('0');
     expect(readingChange('rise', none)).toContain('from a cushion, with your hands');
+    for (const [value, reps] of [[4, 5], [8, 6], [12, 10]] as const) expect(amount({ ...EMPTY, checks: { rise: { ...rise, how: 'memory', value, easier: value === 4 } } }, 'rise')).toBe(reps);
+    for (const [value, seconds] of [[3, 10], [8, 6], [20, 15]] as const) expect(amount({ ...EMPTY, checks: { balance: { ...rise, how: 'memory', value, easier: value === 3 } } }, 'balance')).toBe(seconds);
     const words = [...CHECKS.flatMap((c) => [c.name, c.ask, c.how, c.tells, ...c.safe]), readingChange('rise', rise), readingChange('balance', { ...rise, value: 18 }), readingChange('reach', { ...rise, value: 1 })].join(' ');
     expect(words).not.toMatch(/\b(poor|good|excellent|below average|above average|score of|pass|fail|years old)\b/i);
   });

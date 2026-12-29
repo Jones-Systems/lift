@@ -8,7 +8,7 @@ import type { Answers, Move } from './model';
 import { UrgentBody } from './questions';
 import { face, gap, size } from './settings';
 import { Button, Chips, Opens, Txt, useEnv } from './ui';
-import { amountText, clockText, easierSet, otherWay, rowAt, rowText, setsDone, setsPlanned, type Session } from './workout-model';
+import { amountText, clockText, easierSet, endOfSet, heldText, otherWay, rowAt, rowText, setsDone, setsPlanned, type Session } from './workout-model';
 import { dim } from './tokens';
 
 type Acts = Readonly<{ close: () => void; onSwap: (a: Answers) => void; onEasier: () => void; onSkip: () => void; onEnd: () => void }>;
@@ -52,7 +52,7 @@ function Unwell({ onEnd }: { onEnd: () => void }) {
 }
 
 function Fit({ session, onSwap, onEasier, onSkip }: Acts & { session: Session }) {
-  const { answers } = useFlow(), part = session.parts[session.at.part], { move } = part, row = rowAt(session), other = otherWay(move, answers), easier = { ...row, ...easierSet(row) }, open = part.sets.some((x) => !x.done);
+  const { answers } = useFlow(), part = session.parts[session.at.part], { move } = part, row = rowAt(session), other = otherWay(move, answers), easier = { ...row, ...easierSet(row, answers.unit) }, open = part.sets.some((x) => !x.done);
   return (
     <>
       <Txt role="heading">{move.name}</Txt>
@@ -72,7 +72,7 @@ function Coach({ session, move }: { session: Session; move: Move }) {
   const { tone, scale } = useEnv(), { answers } = useFlow(), [text, setText] = useState(''), [asked, setAsked] = useState<{ q: string; a: string | null } | null>(null), row = rowAt(session);
   const openers = [
     { q: 'What should I think about?', a: `${move.cues.join('. ')}.` },
-    { q: 'How hard should it feel?', a: `End the set while you could still do one or two more. Your plan asks for ${rowText(row, move, answers.unit)}, and you can change that with minus and plus.` },
+    { q: 'How hard should it feel?', a: `${endOfSet(move)} This set is at ${amountText(row, move)}${row.load === null ? '' : ` with ${heldText(row.load, move, answers.unit)}`}, and you can change that with minus and plus.` },
     { q: 'Why this movement?', a: `${move.why}` },
   ];
   const ask = (q: string, a: string | null) => { if (q.trim()) { setAsked({ q: q.trim(), a }); setText(''); } };
@@ -96,7 +96,7 @@ export function LeaveBody({ session, onOpen, onClosed, onStay, onLeave, onEnd }:
   useEffect(() => { onOpen(); return onClosed; }, [onOpen, onClosed]);
   return (
     <View style={s.room}>
-      <Txt soft>{n ? `Your ${n === 1 ? 'one set is' : `${n} sets are`} kept, and so is your place. Open the workout again and it carries on from here.` : 'Nothing is logged yet. The workout will wait for you.'}</Txt>
+      <Txt soft>{n ? `Your ${n === 1 ? 'one set is' : `${n} sets are`} kept, and so is your place. You can carry on from the next page for as long as the app stays open.` : 'Nothing is logged yet. The workout will wait for you.'}</Txt>
       <View style={s.ends}><Button label="Stay" onPress={onStay} testID="on16-leave-stay" /><Button kind="soft" label={n ? 'Leave and keep my place' : 'Leave'} onPress={onLeave} testID="on16-leave" style={{ marginTop: gap.s8 }} />{n ? <Button kind="plain" label="Finish here instead" onPress={onEnd} testID="on16-leave-end" /> : null}</View>
     </View>
   );

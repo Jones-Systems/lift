@@ -1,7 +1,7 @@
 // What the flow hands to every screen, and the names each screen can be opened by.
 import { createContext, useContext } from 'react';
 import type { View } from 'react-native';
-import { CHECKS, SCREEN_IDS, type Answers, type CheckId, type ScreenId } from './model';
+import { canTry, CHECKS, SCREEN_IDS, type Answers, type CheckId, type ScreenId } from './model';
 
 export type CheckPhase = 'ready' | 'doing' | 'note' | 'memory';
 export type Route = Readonly<{ screen: ScreenId; check?: CheckId; phase?: CheckPhase; panel?: 'confirm' | 'session' | 'rest' | 'finished' }>;
@@ -17,6 +17,9 @@ export type FlowValue = Readonly<{
 }>;
 export const FlowContext = createContext<FlowValue | null>(null);
 export function useFlow(): FlowValue { const flow = useContext(FlowContext); if (!flow) throw new Error('ON16 screens need the flow'); return flow; }
+
+/** A check-in opens on its own page, or straight on the memory question when the timed version is left out. */
+export const openCheck = (check: CheckId, a: Answers): Route => ({ screen: 'checks', check, phase: canTry(check, a) ? 'ready' : 'memory' });
 
 export function routeName(r: Route): string {
   if (r.check) return `check-${r.check}${r.phase && r.phase !== 'ready' ? `-${r.phase}` : ''}`;

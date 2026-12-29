@@ -12,7 +12,7 @@ import { boundsOf, loaded, moveOf, placeAt, Rig, secondsOf, timeOf, writeRow, ty
 import { PersonRenderer, type Bounds } from './renderer';
 import { narrowAnatomy } from './surface';
 
-export type Wanted = Pick<PersonProps, 'move' | 'mode' | 'at' | 'tone' | 'easier' | 'person' | 'turnable' | 'zoom' | 'focusY' | 'shift' | 'reduceMotion'> & { /** Whether dumbbells are held. */ load?: boolean };
+export type Wanted = Pick<PersonProps, 'move' | 'mode' | 'at' | 'tone' | 'easier' | 'person' | 'turnable' | 'zoom' | 'focusY' | 'shift' | 'reduceMotion' | 'load' | 'scene'>;
 type Shown = { key: string; move: Move; adult: AdultId; bounds: Bounds };
 /** A person on a page. */
 export type Host = {
@@ -30,7 +30,7 @@ const BREATH = 0.0045;
 function glide(x: number, v: number, to: number, dt: number, w = GLIDE): [number, number] { const o = x - to, k = (v + w * o) * dt, e = Math.exp(-w * dt); return [to + (o + k) * e, (v - w * k) * e]; }
 
 /** Everything that makes it another picture and not the same one further along. */
-const keyOf = (w: Wanted): string => `${w.move}${w.easier ? '+' : ''}${loaded(w.move, w.load) ? '*' : ''}/${w.person ?? 'one'}`;
+const keyOf = (w: Wanted): string => `${w.move}${w.easier ? '+' : ''}${loaded(w.move, w.load) ? '*' : ''}/${w.person ?? 'one'}/${w.scene?.seat ?? ''}/${w.scene?.support ?? ''}/${w.scene?.low ? 'low' : ''}`;
 
 export class Studio {
   readonly renderer: PersonRenderer; /** Frame times, for checks. */ readonly stats = { frames: 0, worst: 0, slow: 0 };
@@ -72,7 +72,7 @@ export class Studio {
 
   /** What this person should be: the movement, its version and the adult. */
   private choose(w: Wanted): Shown {
-    const adult = w.person ?? 'one', key = keyOf(w), move = moveOf(w.move, !!w.easier, loaded(w.move, w.load)); let bounds = this.bounds.get(key);
+    const adult = w.person ?? 'one', key = keyOf(w), move = moveOf(w.move, !!w.easier, loaded(w.move, w.load), w.scene); let bounds = this.bounds.get(key);
     if (!bounds) { bounds = boundsOf(this.rig(adult), move); this.bounds.set(key, bounds); } return { key, move, adult, bounds };
   }
   /** Moves one person on. Returns whether there is more to come. */
@@ -81,12 +81,12 @@ export class Studio {
     if (h.shown?.key !== key) {
       // Two movements are never blended: the first leaves, the next arrives already in place.
       if (h.shown && !calm && h.show > 0) { h.show = Math.max(0, h.show - dt * 1000 / LEAVE_MS); if (h.show > 0) return true; }
-      const was = h.shown?.key.split(/[+*/]/)[0]; h.shown = this.choose(w); if (was !== w.move) { h.yaw = h.shown.move.view.yaw; h.spin = 0; h.d = w.mode === 'still' ? w.at ?? 0 : 0; h.speed = 0; h.clock = 0; } more = true;
+      const was = h.shown?.key.split(/[+*/]/)[0], from = h.shown?.move.view.yaw; h.shown = this.choose(w); if (was === w.move && from !== h.shown.move.view.yaw) { h.yaw = h.shown.move.view.yaw; h.spin = 0; } if (was !== w.move) { h.yaw = h.shown.move.view.yaw; h.spin = 0; h.d = w.mode === 'still' ? w.at ?? 0 : 0; h.speed = 0; h.clock = 0; } more = true;
     }
     if (h.show < 1) { h.show = calm ? 1 : Math.min(1, h.show + dt * 1000 / (h.fresh ? 460 : ARRIVE_MS)); if (h.show < 1) more = true; else h.fresh = false; h.dirty = true; }
     const { move } = h.shown!;
     if (w.mode === 'play' && !calm) { h.clock = (h.clock + dt) % secondsOf(move); h.d = placeAt(move, h.clock); h.speed = 0; more = true; }
-    else { const to = w.at ?? (calm && w.mode === 'play' ? move.furniture?.startsWith('chair') ? 0 : 1 : h.d); if (Math.abs(to - h.d) > 5e-4 || Math.abs(h.speed) > 5e-3) { [h.d, h.speed] = calm ? [to, 0] : glide(h.d, h.speed, to, dt); more = true; } else if (h.d !== to) { h.d = to; h.speed = 0; h.dirty = true; } }
+    else { const to = w.at ?? (calm && w.mode === 'play' ? move.seated ? 0 : 1 : h.d); if (Math.abs(to - h.d) > 5e-4 || Math.abs(h.speed) > 5e-3) { [h.d, h.speed] = calm ? [to, 0] : glide(h.d, h.speed, to, dt); more = true; } else if (h.d !== to) { h.d = to; h.speed = 0; h.dirty = true; } }
     const alive = w.mode === 'play' && !calm ? 1 : 0; if (h.life !== alive) { h.life = Math.abs(alive - h.life) < 0.01 ? alive : h.life + (alive - h.life) * Math.min(1, dt * 3.5); more = true; }
     if (!h.drag && Math.abs(h.spin) > 0.01) { h.yaw += h.spin * dt; h.spin *= Math.exp(-dt / 0.24); more = true; }
     const b = h.shown!.bounds, goal = { zoom: w.zoom ?? 1, focus: w.focusY ?? (b.y0 + b.y1) / 2, shift: w.shift ?? 0 };
