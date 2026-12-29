@@ -1,0 +1,57 @@
+{
+ "id": "dumbbell-hinge",
+ "version": 2,
+ "name": "Dumbbell hip hinge",
+ "group": "Hinge",
+ "root": {
+  "mode": "stand",
+  "over": "balance"
+ },
+ "hands": {
+  "mode": "sides"
+ },
+ "load": {
+  "kind": "dumbbells",
+  "share": 0.25
+ },
+ "tempo": {
+  "first": "lower",
+  "start": 0.6,
+  "out": 2,
+  "end": 0.4,
+  "back": 1.9
+ },
+ "feet": {
+  "width": 1,
+  "toeOut": 7
+ },
+ "pose": {
+  "knee": [[0, 5], [0.35, 21], [1, 26]],
+  "pelvis": [[0, 3], [0.5, 29], [1, 58]],
+  "lumbar": [2, 5],
+  "neck": [-3, -22],
+  "retract": -1
+ },
+ "elbows": [[0.3, 0, -1], [0.3, 0, -1]],
+ "muscles": {
+  "primary": ["hams", "gluteMax"],
+  "secondary": ["erectors", "adductors"],
+  "stabilizer": ["lats", "trapMid", "forearm", "quads", "abs"]
+ },
+ "cues": ["Push the hips back and keep the shins still", "Weights stay close to the legs", "Back keeps one shape from top to bottom"],
+ "targets": {
+  "hip": {
+   "range": [60, 96],
+   "basis": "estimate"
+  },
+  "knee": {
+   "range": [15, 34],
+   "basis": "estimate"
+  },
+  "trunk": {
+   "range": [50, 72],
+   "basis": "estimate"
+  }
+ },
+ "sources": []
+}
