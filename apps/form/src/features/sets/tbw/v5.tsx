@@ -35,7 +35,7 @@ export function Take5({ state }: { state: string }) {
     </Page>
   );
   if (at === 'body') return (
-    <Page g={10} pad head={<Bar back={() => go('plan')} />} foot={<Btn testID="tbw-next" off={!areas.length} label={areas.length ? `Next: ${list(areas.map((a) => AREAS.find((x) => x.id === a)!.name.toLowerCase()))}` : 'Choose one or two'} onPress={() => { setPart(0); setN(0); go('part'); }} />}>
+    <Page g={10} pad head={<Bar back={() => go('plan')} />} foot={<Btn testID="tbw-next" off={!areas.length} label={areas.length ? `Next: ${list(areas.map((a) => AREAS.find((x) => x.id === a)!.name.toLowerCase()))}` : 'Choose a part first'} onPress={() => { setPart(0); setN(0); go('part'); }} />}>
       <T s="title" head>Where would you like to work?</T>
       <Body areas={areas} high={room.low ? 366 : 520} onPick={(a) => setAreas(areas.includes(a) ? areas.filter((x) => x !== a) : [...areas, a].slice(-3))} says={areas.length ? `${AREAS.find((x) => x.id === areas[0])!.name} first. Up to three fit well.` : 'Choose up to three parts.'} />
     </Page>

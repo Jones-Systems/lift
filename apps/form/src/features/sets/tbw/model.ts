@@ -9,8 +9,10 @@ export type Move = {
   /** Counted in seconds. */ hold?: boolean; /** Done once on each side. */ sides?: boolean; load: 'lb' | 'body' | 'band';
   sets: number; amount: number; rest: number; /** What it is, in one plain line. */ about: string; figure?: Figure; aka: readonly string[];
 };
+/** For the middle of a sentence. Proper nouns keep their capital. */
+export const lower = (s: string): string => (s.startsWith('Romanian') ? s : s.toLowerCase());
 const m = (id: string, name: string, kind: Kind, areas: Area[], load: Move['load'], nums: [number, number, number], about: string, aka: string[], more: Partial<Move> = {}): Move =>
-  ({ id, name, kind, areas, load, sets: nums[0], amount: nums[1], rest: nums[2], about, aka, ...more });
+  ({ id, name, low: lower(name), kind, areas, load, sets: nums[0], amount: nums[1], rest: nums[2], about, aka, ...more });
 
 export const MOVES: readonly Move[] = [
   m('romanian-deadlift', 'Romanian deadlift', 'hips', ['hips', 'back'], 'lb', [3, 10, 90], 'Send your hips back with a weight close to your legs.', ['rdl', 'romanian'], { figure: 'romanian-deadlift' }),
@@ -90,8 +92,6 @@ export function short(x: Item): string { const mv = moveOf(x.move); return `${x.
 export const say = (x: Item, open?: string): string => (moveOf(x.move).load === 'lb' ? `${short(x)} · ${weigh(x, open)}` : short(x));
 const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 export const inWords = (n: number): string => NUMBER[n] ?? String(n);
-/** For the middle of a sentence. Proper nouns keep their capital. */
-export const lower = (s: string): string => (s.startsWith('Romanian') ? s : s.toLowerCase());
 export const Cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 export const list = (words: readonly string[]): string => (words.length < 2 ? words[0] ?? '' : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);

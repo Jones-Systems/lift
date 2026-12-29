@@ -19,6 +19,7 @@ test('a line that is not clear asks, and never fills itself in', () => {
   assert.equal(curls.amount, null); assert.ok(curls.ask, 'a missing number is asked about');
   assert.ok(band.ask && band.ask.answers.length >= 2, 'an unclear name offers choices');
   assert.equal(m.read('zorbing 3x10').move, null);
+  assert.ok(m.MOVES.every((x) => x.low && x.low.toLowerCase() === x.name.toLowerCase()), 'every movement has a name for the middle of a sentence');
   const rested = m.read('rdl 3x10 65 rest 2 min');
   assert.deepEqual([rested.load, rested.rest], [65, 120], 'a rest written after a weight does not lose the weight');
   const settled = m.settle(curls, { amount: 12 });
