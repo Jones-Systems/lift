@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DAY, KINDS, NOW, addPoint, addSit, at, average, capital, check, count, day3, emptyDb, livedInDb, longDate, monthDay, needsLine, say, show, shortDate, startOfDay, dateNumber, usual, usualWords, type Arm, type Kind, type OtherKind, type Reading } from './data';
 import { CopyCuff, Handout, Manage, RestOfApp, TwoNumbers, VeryHigh, type VersionProps } from './shared';
 import { look } from './tokens';
-import { Box, Btn, CareLine, Ease, Link, Screen, Sideways, Stepper, Switch, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
+import { Box, Btn, CareLine, Ease, Link, Screen, Sideways, Stepper, Switch, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
 
 type Step = 'plan' | 'build' | 'run' | 'done' | 'book';
 /** Resting numbers before anything that takes effort, whatever order they were chosen in. */
@@ -17,7 +17,7 @@ const DAYS = [at(1, 1, 9, 0, 2027), NEXT, at(1, 3, 9, 0, 2027), at(1, 5, 9, 0, 2
 const SEED = { weight: 81.6, waist: 93, grip: 38, balance: 25, rhr: 63, lab: 112 } as const;
 
 export function V10({ state, onScreen }: VersionProps) {
-  const c = useSkin(), store = useStore(() => (state === 'new' ? emptyDb() : { ...livedInDb([]), kept: state ? ['bp', 'rhr', 'waist', 'grip', 'balance'] : [] })), { db } = store;
+  const c = useSkin(), roomy = useRoomy(), store = useStore(() => (state === 'new' ? emptyDb() : { ...livedInDb([]), kept: state ? ['bp', 'rhr', 'waist', 'grip', 'balance'] : [] })), { db } = store;
   const [tab, setTab] = useState<TabId>('plan'), [step, setStep] = useState<Step>(state === 'balance' || state === 'run' || state === 'high' ? 'run' : state === 'done' ? 'done' : state === 'book' ? 'book' : 'plan'), [day, setDay] = useState(NEXT), [moving, setMoving] = useState(false), [did, setDid] = useState<number | null>(null), [was, setWas] = useState(NEXT);
   const list = ORDER.filter((n) => db.kept.includes(n)), [i, setI] = useState(state === 'balance' ? 4 : 0), today = did ?? NOW, now = step === 'plan' || step === 'build' ? today : day;
   const [got, setGot] = useState<Partial<Record<Kind, string>>>(state === 'done' ? { bp: '128/82', rhr: '62', waist: '93', grip: '38 left, 41 right', balance: '27 left, 29 right' } : {}), [value, setValue] = useState(0), [side, setSide] = useState<Arm>('left'), [one, setOne] = useState(0), [run, setRun] = useState<number | null>(null), [secs, setSecs] = useState(0);
@@ -43,7 +43,7 @@ export function V10({ state, onScreen }: VersionProps) {
 
   if (tab !== 'plan') return <RestOfApp tab={tab} onTab={setTab} go={() => setTab('plan')} goLabel={list.length ? `Check-up on ${shortDate(day)}` : 'Check-up day, in Plan'} />;
   const monday = startOfDay(today) - ((new Date(today).getUTCDay() + 6) % 7) * DAY;
-  const planRow = (i: number, name: string, length: string, extra: string) => <Box key={i} row gap={14} py={6}><T role="strong" tint="soft" style={look.weekDay}>{day3(monday + i * DAY)} {dateNumber(monday + i * DAY)}</T><Box flex><T role="strong">{name}</T>{extra ? <T role="small">{extra}</T> : null}</Box><T role="small" tint="soft">{length}</T></Box>;
+  const planRow = (i: number, name: string, length: string, extra: string) => <Box key={i} row={!roomy} gap={roomy ? c.gap : 14} py={6}><T role="strong" tint="soft" style={roomy ? undefined : look.weekDay}>{day3(monday + i * DAY)} {dateNumber(monday + i * DAY)}</T><Box flex={!roomy}><T role="strong">{name}</T>{extra ? <T role="small">{extra}</T> : null}</Box><T role="small" tint="soft">{length}</T></Box>;
   const steps = <Box row gap={5} py={6}>{list.map((n, j) => <Box key={n} flex h={4} r={2} bg={j < i ? c.accent : j === i ? c.ink : c.line} />)}</Box>;
 
   return (

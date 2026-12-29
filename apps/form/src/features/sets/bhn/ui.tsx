@@ -1,7 +1,7 @@
 // The small pieces every version is built from. They follow the reader's text size and Reduce Motion, and take their look
 // from the skin in tokens.ts. Layouts live in the versions; nothing here decides what a screen shows.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type DimensionValue, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type DimensionValue, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { StatusGlyph } from '../../../variants/a/art';
 import { useTextScale } from '../../../variants/a/theme';
 import { Icon, type IconName } from '../../shared/icons';
@@ -158,9 +158,27 @@ export function useStore(first: () => Db): Store {
   const settle = useCallback(() => setNote(null), []);
   return useMemo(() => ({ db, change, quietly, note, undo, settle }), [db, change, quietly, note, undo, settle]);
 }
+/** Large text can put the end of the advice behind the next reading's controls.
+ * Give it the whole screen first, then leave the full-size text in place. */
+function CareNotice() {
+  const c = useSkin(), { fontScale } = useTextScale(), [closed, setClosed] = useState(false);
+  if (closed || fontScale < k.large) return null;
+  const scale = Math.min(fontScale, k.numberCap), type = c.type.small;
+  const close = () => setClosed(true);
+  return (
+    <Modal visible onRequestClose={close}>
+      <Screen footer={<Btn label="Continue" testID="bhn-care-continue" onPress={close} />}>
+        <Box pt={c.gap}>
+          <T drawn live testID="bhn-care-notice" style={{ fontSize: type.fontSize * scale, lineHeight: type.lineHeight * scale }}>{PREGNANT_LINE}</T>
+        </Box>
+      </Screen>
+    </Modal>
+  );
+}
+
 /** Beside a reading that is severe in pregnancy or soon after a birth: one line, the same in every version. */
 export function CareLine({ r, center }: { r: readonly Reading[]; center?: boolean }) {
-  return needsLine(r) ? <Shown up><T testID="bhn-care" center={center} live>{PREGNANT_LINE}</T></Shown> : null;
+  return needsLine(r) ? <Shown up><CareNotice /><T testID="bhn-care" center={center} live>{PREGNANT_LINE}</T></Shown> : null;
 }
 /** What just changed, in words, with Undo beside it. Shows only where the change happened. */
 export function Undo({ store, at: where, onUndo, style }: { store: Store; at: string; onUndo?: () => void; style?: StyleProp<ViewStyle> }) {
@@ -173,7 +191,10 @@ export function Undo({ store, at: where, onUndo, style }: { store: Store; at: st
           <T role="small" flex={!roomy} live>{store.note.words}</T>
           <Link label="Undo" icon="undo-2" testID={`bhn-undo-${where}`} onPress={() => { store.undo(); onUndo?.(); }} />
         </Box>
-        {care ? <Box pb={10}><T testID="bhn-care" live>{PREGNANT_LINE}</T></Box> : null}
+        {care ? <Box pb={10}>
+          {where === 'new' || !needsLine(store.note.saved.slice(0, 1)) ? <CareNotice /> : null}
+          <T testID="bhn-care" live>{PREGNANT_LINE}</T>
+        </Box> : null}
       </Box>
     </Ease>
   );

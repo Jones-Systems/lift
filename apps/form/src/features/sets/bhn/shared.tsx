@@ -27,7 +27,7 @@ export function VeryHigh({ first, onWrong, onDone, now = NOW }: { first: Reading
   const calling = <Link label="One of those signs has started" icon="triangle-alert" testID="bhn-high-signs-later" center onPress={() => setStep('call')} />;
   const save = () => { const x = check(up, low, null); if (x.kind === 'missing') { setAsk('Both numbers, please: the top one and the bottom one.'); return; } if (x.kind === 'swap' || x.kind === 'odd') { setAsk(x.ask); return; } setAsk(''); setStep(afterSecond(first, second).step); };
   if (step === 'call') return (
-    <Over><Screen now={now} testID="bhn-very-high" footer={<><Btn label="Call 911" testID="bhn-high-call" onPress={() => setOpened(true)} />{opened ? <T role="small" center live>This is a sample, so nothing was called. In the finished app your phone opens with 911 ready.</T> : null}<Link label="Close, my reading is saved" center tint="ink" testID="bhn-high-close" onPress={() => onDone([first])} /></>}>
+    <Over><Screen key={step} now={now} testID="bhn-very-high" footer={<><Btn label="Call 911" testID="bhn-high-call" onPress={() => setOpened(true)} />{opened ? <T role="small" center live>This is a sample, so nothing was called. In the finished app your phone opens with 911 ready.</T> : null}<Link label="Close, my reading is saved" center tint="ink" testID="bhn-high-close" onPress={() => onDone([first])} /></>}>
       <Box gap={c.gap} pt={c.gutter}>
         <T role="title" heading>Call 911 now.</T>
         <T>Don’t wait to see whether it comes down by itself.</T>
@@ -36,18 +36,20 @@ export function VeryHigh({ first, onWrong, onDone, now = NOW }: { first: Reading
     </Screen></Over>
   );
   if (step === 'signs') return (
-    <Over><Screen now={now} testID="bhn-very-high" footer={<><Btn label="Yes, one or more" testID="bhn-high-yes" onPress={() => setStep('call')} /><Btn label="No, none of these" tone="line" testID="bhn-high-no" onPress={() => setStep('wait')} /></>}>
+    <Over><Screen key={step} now={now} testID="bhn-very-high">
       <Box gap={c.gap} pt={c.gutter}>
         <T role={roomy ? 'head' : 'title'} heading>{say(first)} is very high.{roomy ? '' : ' How do you feel?'}</T>
         <T>Do you have any of these right now?</T>
         <Box bg={roomy ? undefined : c.quiet} r={c.radius} p={roomy ? 0 : 20}><T role="strong">{SIGNS[0].toUpperCase() + SIGNS.slice(1)}.</T></Box>
         <T>{PREGNANT_SIGNS}</T>
+        <Btn label="Yes, one or more" testID="bhn-high-yes" onPress={() => setStep('call')} />
+        <Btn label="No, none of these" tone="line" testID="bhn-high-no" onPress={() => setStep('wait')} />
         <Link label="That’s not what the cuff shows" icon="pencil" testID="bhn-high-wrong" onPress={onWrong} />
       </Box>
     </Screen></Over>
   );
   if (step === 'wait') return (
-    <Over><Screen now={now} testID="bhn-very-high" footer={<><Btn label="Enter the second reading" testID="bhn-high-again" onPress={() => setStep('again')} />{calling}</>}>
+    <Over><Screen key={step} now={now} testID="bhn-very-high" footer={<><Btn label="Enter the second reading" testID="bhn-high-again" onPress={() => setStep('again')} />{calling}</>}>
       <Box gap={c.gap} pt={c.gutter}>
         <T role={roomy ? 'head' : 'title'} heading>Sit quietly for a few minutes. Then measure again.</T>
         <T>One very high reading can be a slip of the cuff or a busy moment. The second one tells you more.</T>
@@ -59,7 +61,7 @@ export function VeryHigh({ first, onWrong, onDone, now = NOW }: { first: Reading
     </Screen></Over>
   );
   if (step === 'again') return (
-    <Over><Screen now={now} testID="bhn-very-high" footer={<><Btn label="Save second reading" testID="bhn-high-save" onPress={save} />{calling}</>}>
+    <Over><Screen key={step} now={now} testID="bhn-very-high" footer={<><Btn label="Save second reading" testID="bhn-high-save" onPress={save} />{calling}</>}>
       <Box gap={c.gap} pt={c.gutter}>
         <T role="head" heading>What does the cuff show now?</T>
         <T tint="soft">First: {show(first)}.</T>
@@ -70,7 +72,7 @@ export function VeryHigh({ first, onWrong, onDone, now = NOW }: { first: Reading
   );
   const still = step === 'still';
   return (
-    <Over><Screen now={now} testID="bhn-very-high" footer={<><Btn label="Done" testID="bhn-high-done" onPress={() => onDone(both)} />{calling}</>}>
+    <Over><Screen key={step} now={now} testID="bhn-very-high" footer={<><Btn label="Done" testID="bhn-high-done" onPress={() => onDone(both)} />{calling}</>}>
       <Box gap={c.gap} pt={c.gutter}>
         <T role={roomy ? 'head' : 'title'} heading>{alone ? 'Call your doctor now.' : afterSecond(first, second).title}</T>
         <T>{still ? 'The American Heart Association says to contact a doctor or nurse as soon as possible, even with none of those signs. If one starts, call 911 and don’t wait.' : step === 'high' ? 'Call your doctor’s office today and read both numbers out. Both are kept, and both go on the page for your doctor.' : 'Both readings are kept, and both go on the page for your doctor. Let them know about the first one.'}</T>
