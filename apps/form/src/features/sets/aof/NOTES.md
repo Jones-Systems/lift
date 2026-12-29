@@ -3,6 +3,9 @@
 Web set, delivered through the gallery page `?gallery=1&page=set-aof&chrome=0&v=1` to `v=10`. All people, workouts and
 numbers are invented. No version contacts a server: the signal, the watch and the coach are played by the page.
 
+In version 1 a swapped set is kept and listed under the exercise actually done, and "Just write down sets" opens a plain page
+with no plan, where the person names each exercise.
+
 Two words carry the promise in every version. A set is "on this phone" or "in your account". Nothing is called saved.
 
 | # | Style | Idea | Where it lives |

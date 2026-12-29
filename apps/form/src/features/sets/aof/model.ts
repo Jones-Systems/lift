@@ -75,6 +75,18 @@ export function whereWords(sets: readonly SetRecord[]): string {
 }
 export const setWords = (s: Pick<SetRecord, 'weight' | 'reps'>): string => `${s.weight} lb × ${s.reps}`;
 
+// Version 1. A set as it was really done. `did` is the exercise itself, also after a swap or with no plan at all.
+export type Done = Omit<SetRecord, 'lift'> & Readonly<{ did: string }>;
+export function writeSet(sets: readonly Done[], id: string, n: number, values: { did: string; weight: number; reps: number }): Done[] {
+  const made: Done = { id, n, ...values, at: clockAt(sets.length), device: 'phone', where: 'phone' };
+  return sets.some((s) => s.id === id) ? sets.map((s) => (s.id === id ? { ...made, at: s.at } : s)) : [...sets, made];
+}
+export const sendAll = (sets: readonly Done[]): Done[] => sets.map((s) => ({ ...s, where: 'account' as const }));
+/** Sets under the exercise actually done, in the order the exercises were done. */
+export const byExercise = (sets: readonly Done[]): { did: string; sets: Done[] }[] =>
+  Array.from(new Set(sets.map((s) => s.did))).map((did) => ({ did, sets: sets.filter((s) => s.did === did) }));
+export const doneWords = (s: Done): string => (s.weight ? `${s.weight} lb × ${s.reps}` : `${s.reps} reps, no weight`);
+
 // What someone types themselves. Pain is answered at once on the phone and leads to seeing someone. Anything else gets a
 // question back, because these pages can't know the answer and don't pretend to.
 export const hurts = (text: string): boolean => /\b(hurt|pain|ach(e|ing)|sore|injur|swell|swollen|numb|dizz|faint|chest)/i.test(text);
