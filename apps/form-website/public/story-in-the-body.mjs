@@ -80,7 +80,7 @@ export const scenes = [
     items: [
       {id: 'thing-car', behind: 'dancer-mid-call', x: 5.25, tx: 2.75, near: .76, haze: .25},
       {id: 'player-mid-ice', x: 2.35, tx: 0, mute: ['hipL'], hurt: ember(['anR'], .10, .30)},
-      {id: 'dancer-mid-call', x: 5.1, tx: 2.6, hurt: ember(['neck'], .40, .64, {neck: .85})},
+      {id: 'dancer-mid-call', x: 5.1, tx: 2.6, hurt: ember(['neck'], .40, .64, {neck: 1.25})},
       {id: 'hiker-mid-desk', x: 7.6, tx: 5.0, hurt: ember(['hipL', 'hipR', 'neck'], .76, .98)},
     ],
   },
@@ -128,7 +128,7 @@ export const scenes = [
     alt: 'The four stand close and still in a deep green dark. One after another, from the ground up, the lights in their bodies come back on, and they rise and open their arms. Warm gold light floods the whole screen as they grow past its edges, the couple in the middle.',
     right: {wide: 4.5},
     // While the last one is still rising the view moves in on the couple, and stays there in the gold.
-    wide: [[0, 1.46, .5, .345, .985, 4.95], [.44, 1.48, .5, .345, .985, 4.95], [.61, 1.63, .5, .35, .985, 5.2], [.705, 1.74, .5, .43, 1.08], [.805, .55, .5, .61, 1.45], [1, .76, .5, .64, 1.485]], bright: q => smooth(q, .72, .82),
+    wide: [[0, 1.46, .5, .345, .985, 4.95], [.44, 1.48, .5, .345, .985, 4.95], [.61, 1.63, .5, .35, .985, 5.2], [.705, 1.74, .5, .43, 1.08], [.805, -.60, .06, .61, 1.45], [1, -.27, .06, .64, 1.485]], bright: q => smooth(q, .72, .82),
     // On a phone the camera walks along them the other way round: each one rises as they cross the middle, and the hiker comes last.
     tall: [[.05, .08, .5, .262, .955], [.19, .1, .5, .262, .955], [.25, .24, .5, .27, .955], [.325, 1.12, .5, .302, .965], [.37, 1.32, .5, .302, .965], [.445, 2.10, .5, .29, .965], [.49, 2.30, .5, .29, .965], [.567, 3.26, .5, .30, .965], [.65, 3.36, .5, .315, .965], [.81, 2.95, .5, .405, 1.02], [.985, 3.02, .5, .425, 1.04]],
     items: TURN.flatMap(([who, dark], index) => {
@@ -406,7 +406,10 @@ function createStage(story, figures) {
     const across = figure.w / figure.ppm, down = figure.h / figure.ppm;
     const joints = set => set ? JOINTS.map(name => set[name] ?? [.5, .5]) : null;
     const frames = figure.frames?.joints?.map(joints) ?? [joints(figure.joints)];
-    const first = frames.find(Boolean), anchor = first ? (first[9][0] + first[10][0]) / 2 : .5;
+    const hips = set => (set.hipL[0] + set.hipR[0]) / 2, first = frames.find(Boolean);
+    // A still that takes over from a movement stands where the last frame stands, not where the first one did.
+    const step = moving ? (hips(moving.frames.joints.at(-1)) - hips(moving.frames.joints[0])) * moving.w / moving.ppm / across : 0;
+    const anchor = first ? (first[9][0] + first[10][0]) / 2 - step : .5;
     const metres = set => {
       const at = set?.map(([x, y]) => [(x - anchor) * across, (figure.floor - y) * down]);
       if (at) at[1] = [mix(at[1][0], (at[3][0] + at[4][0]) / 2, .45), mix(at[1][1], (at[3][1] + at[4][1]) / 2, .45)]; // the nape, clear of the jaw

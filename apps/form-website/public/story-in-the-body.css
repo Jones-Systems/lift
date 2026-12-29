@@ -61,7 +61,7 @@ html:has(.itb) { -webkit-text-size-adjust: 100%; }
 .itb-record-also span { display: block; }
 .itb-record-also span + span { margin-top: .35rem; }
 .itb-record-also a { font-size: 1.125rem; white-space: nowrap; }
-.itb-record .itb-record-note { max-width: 38rem; margin-top: 1.4svh; font-size: 1.125rem; color: var(--soft); }
+.itb-record .itb-record-note { max-width: 38rem; margin-top: 1.4svh; font-size: 1.125rem; color: var(--soft); text-wrap: balance; }
 .itb-copy.side-left { max-width: 74svh; }
 .itb-story:not(.is-live) #scene-8 .itb-copy { top: 10svh; width: min(64svh, 46vw); }
 .itb-story:not(.is-live) #scene-8 .itb-copy + .itb-copy { left: auto; right: clamp(1.1rem, 3.4vw, 3.2rem); width: min(44svh, 40vw); }
@@ -109,9 +109,9 @@ html:has(.itb) { -webkit-text-size-adjust: 100%; }
 .itb-form p { margin: 0; }
 .itb-button { display: inline-flex; align-items: center; min-height: 58px; padding: .7rem 2rem; border-radius: 29px; background: var(--green); color: #fff !important; font-size: 1.2rem; font-weight: 600; text-decoration: none; transition: background-color .2s; }
 .itb-button:hover { background: #084f42; }
-.itb-form .itb-note { max-width: 36rem; margin-top: 2rem; font-size: 1.125rem; line-height: 1.4; color: var(--soft); }
+.itb-form .itb-note { max-width: 36rem; margin-top: 2rem; font-size: 1.125rem; line-height: 1.4; color: var(--soft); text-wrap: pretty; }
 .itb-form-figure { --u: min(58svh, 40vw); --foot: 5svh; --x: 0; position: relative; align-self: stretch; margin: 0; }
-.itb-form-figure .itb-person { -webkit-mask-image: linear-gradient(to top, transparent, #000 7%); mask-image: linear-gradient(to top, transparent, #000 7%); }
+.itb-form-figure .itb-person { -webkit-mask-image: linear-gradient(to top, transparent 1%, rgba(0, 0, 0, .3) 5%, #000 11%); mask-image: linear-gradient(to top, transparent 1%, rgba(0, 0, 0, .3) 5%, #000 11%); }
 .itb-footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1rem 2.4rem; padding: 3rem clamp(1.1rem, 6vw, 7rem) 3.5rem; background: var(--deeper); font-size: 1rem; color: var(--second); }
 .itb-footer .itb-mark-word { color: var(--ink); }
 .itb-footer nav { display: flex; flex-wrap: wrap; gap: .4rem 1.6rem; }
