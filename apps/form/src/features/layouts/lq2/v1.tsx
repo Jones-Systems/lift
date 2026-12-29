@@ -26,8 +26,11 @@ export function V1() {
       )}
       {s.choosing ? <Ways style={{ marginTop: room.low ? 14 : 30, flex: 1 }} /> : (
         <>
-          <Arrive id={`${cue.id}${s.at.set}`} style={{ marginTop: room.low ? (work ? 4 : 12) : work ? 14 : 26 }}>
-            <Txt size="small" face="strong" soft>{work ? (rest ? `Next, set ${s.at.set + 1}. You have rested ${rest}.` : `Think of this in set ${s.at.set + 1}`) : `Think of this first`}</Txt>
+          <Arrive id={`${cue.id}${s.at.set}`} style={{ marginTop: room.low ? (work ? 0 : 12) : work ? 6 : 26 }}>
+            <View style={work ? head.over : null}>
+              <Txt size="small" face="strong" soft style={st.shrink}>{work ? (rest ? `Next, set ${s.at.set + 1}. Rested ${rest}` : `Think of this in set ${s.at.set + 1}`) : `Think of this first`}</Txt>
+              {work && !room.big ? <Btn kind="plain" testID="lq2-show" label="Show it again" onPress={show} style={head.show} /> : null}
+            </View>
             <Txt testID="lq2-cue" size="cue" face="serifStrong" style={head.cue}>{cue.lead}</Txt>
             {room.low && !work ? null : <Txt size="body" soft style={head.under}>{work && first && s.restFrom !== null ? m.setup : cue.more}</Txt>}
           </Arrive>
@@ -37,7 +40,6 @@ export function V1() {
       </Upper>
       {work ? (
         <View>
-          {room.big ? null : <View style={head.show}><Btn kind="plain" testID="lq2-show" label="Show it again" onPress={show} style={head.showTap} /></View>}
           <Undo small />
           <Sets style={head.sets} />
           <LogBar />
@@ -47,4 +49,4 @@ export function V1() {
   );
 }
 const BIG = { zoom: 1.22 };
-const head = { row: { flexDirection: 'row', alignItems: 'center', gap: 12 }, under: { marginTop: 6 }, cue: { marginTop: 6 }, sets: { marginBottom: 14, marginTop: 4 }, show: { position: 'absolute', right: -8, top: -46 }, showTap: { minHeight: 44 } } as const;
+const head = { row: { flexDirection: 'row', alignItems: 'center', gap: 12 }, under: { marginTop: 6 }, cue: { marginTop: 6 }, sets: { marginBottom: 14, marginTop: 4 }, over: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }, show: { minHeight: 44, marginRight: -8 } } as const;

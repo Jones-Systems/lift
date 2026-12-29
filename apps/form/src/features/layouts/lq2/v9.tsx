@@ -12,12 +12,12 @@ type Tempo = { start: number; out: number; end: number; back: number };
 function positions(id: MoveId): [number, number, number] { const { start, out, end, back } = (EXERCISE_FILES[id] as { tempo: Tempo }).tempo, whole = start + out + end + back; return [0, (start + out * 0.5) / whole, (start + out + end / 2) / whole]; }
 
 /** Seen from the side three people fit next to each other; a wide movement stands a little further away. */
-const SIDE: Partial<Record<MoveId, Camera>> = { 'back-squat': { yaw: 1.46, zoom: 0.92, pitch: 0.05 }, 'bent-over-row': { yaw: 1.4, zoom: 0.76, pitch: 0.05 }, 'calf-raise': { yaw: 1.3, zoom: 0.94, pitch: 0.05 }, 'reverse-lunge': { yaw: 1.4, zoom: 0.78, pitch: 0.05 }, 'lateral-raise': { yaw: 0.9, zoom: 0.86, pitch: 0.05 }, 'push-up': { zoom: 1.02, pitch: 0.06 } };
+const SIDE: Partial<Record<MoveId, Camera>> = { 'back-squat': { yaw: 1.46, zoom: 0.92, pitch: 0.05 }, 'bent-over-row': { yaw: 1.4, zoom: 0.76, pitch: 0.05 }, 'calf-raise': { yaw: 1.3, zoom: 0.94, pitch: 0.05 }, 'reverse-lunge': { yaw: 1.4, zoom: 0.78, pitch: 0.05 }, 'lateral-raise': { yaw: 0.9, zoom: 0.86, pitch: 0.05 }, 'push-up': { zoom: 1.06, pitch: 0.08 } };
 export function V9() {
   const { s, room } = useFlow(), look = useLook(), rest = useRest(), opening = useOpening();
   if (s.screen === 'done' || s.screen === 'later') return <EndPage />;
   const m = moveOf(s), cue = cueOf(s), work = s.screen === 'work', [a, b, c] = positions(m.id), lying = m.id === 'push-up';
-  const plate = lying ? [{ at: a, x: 0.5, strength: 0.32 }, { at: c, x: 0.5, strength: 1 }] : [{ at: a, x: 0.17, strength: 1 }, { at: b, x: 0.5, strength: 1 }, { at: c, x: 0.83, strength: 1 }];
+  const plate = lying ? [{ at: a, x: 0.5, strength: 0.32 }, { at: c, x: 0.5, strength: 1 }] : [{ at: a, x: 0.19, strength: 1 }, { at: b, x: 0.5, strength: 1 }, { at: c, x: 0.81, strength: 1 }];
   return (
     <View style={[st.fill, { paddingTop: room.top + (room.low ? 4 : 16), paddingBottom: room.bottom, paddingHorizontal: room.side }]}>
       <Upper>

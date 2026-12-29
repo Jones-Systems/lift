@@ -80,7 +80,7 @@ export class FigureEngine {
       this.lastView = view; r.render(f, [view]);
     };
     if (props.plate) {
-      const wide = Math.round(w * 0.62);
+      const wide = props.plate.some((m) => m.x !== 0.5) ? Math.round(w * 0.62) : w;
       for (const m of props.plate) { draw(m.at, wide); ctx.globalAlpha = m.strength; ctx.drawImage(this.gl, Math.round((m.x * w - wide / 2) * r.scale), 0); }
       ctx.globalAlpha = 1;
     } else { draw(h.t, w); ctx.drawImage(this.gl, 0, 0); }
@@ -93,6 +93,8 @@ export class FigureEngine {
     onPlaces(out);
   }
   private middleOf(bones: readonly string[], row: Float32Array): number[] {
+    // With one heel off the floor behind the body, the foot that matters is the one that stands.
+    if (bones === PART.feet) { const high = bones.map((b) => row[this.body.names.indexOf(b) * STRIDE + 5]); if (Math.abs(high[0] - high[1]) > 0.04) return this.middleOf([bones[high[0] < high[1] ? 0 : 1]], row); }
     const sum = [0, 0, 0]; let n = 0;
     for (const b of bones) { const i = this.body.names.indexOf(b); if (i < 0) continue; const o = i * STRIDE + 4; sum[0] += row[o]; sum[1] += row[o + 1]; sum[2] += row[o + 2]; n += 1; }
     return n ? sum.map((x) => x / n) : [0, 0.9, 0];

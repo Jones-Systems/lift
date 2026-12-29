@@ -18,7 +18,7 @@ export function ReadThenLift({ cameraFor, sheet }: { cameraFor?: (cue: Cue) => C
       <>
         <Txt size="small" soft>{opening.time}</Txt>
         <Txt size={room.low ? 'title' : 'display'} header>{opening.title}</Txt>
-        <Txt size="body" soft style={v.near}>{opening.line}</Txt>
+        {s.choosing ? null : <Txt size="body" soft style={v.near}>{opening.line}</Txt>}
         <Undo small />
         {s.choosing ? <Ways style={v.space} /> : s.screen === 'resume' ? <View style={v.space}><Txt size="small" face="strong" soft>Your next cue</Txt><Txt size="heading" face="serifStrong">{cue.lead}</Txt></View> : null}
       </>

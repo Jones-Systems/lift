@@ -58,7 +58,7 @@ export function V6() {
   const main = s.screen === 'resume' ? `Continue with set ${s.at.set + 1}` : work ? `Done: ${s.draft.reps} reps${s.draft.load === null ? '' : ` at ${s.draft.load} lb`}` : 'Yes, let us begin';
   return (
     <View style={[st.fill, { paddingTop: room.top + (room.low ? 2 : 6), paddingBottom: room.bottom }]}>
-      <View style={[v.head, { paddingHorizontal: room.side }]}><Txt size="lead" face="serifStrong" header>Coach</Txt><Txt size="small" soft style={st.fill}>{work ? `Set ${s.at.set + 1} of ${m.sets}` : ''}</Txt>{work ? <Stop /> : null}</View>
+      <View style={[v.head, { paddingHorizontal: room.side }]}><Txt size="lead" face="serifStrong" header>Coach</Txt><Txt size="small" soft style={st.fill}>{work && !room.big ? `Set ${s.at.set + 1} of ${m.sets}` : ''}</Txt>{work ? <Stop /> : null}</View>
       <Body refTo={page} style={[v.talk, { paddingHorizontal: room.side }]}>
         {!work && !room.big && talk.length < 4 ? <Mover quiet at={0} style={v.hello} /> : null}
         {talk.map((l, i) => l.who === 'you' ? (
@@ -91,6 +91,6 @@ export function V6() {
   );
 }
 const v = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }, talk: { justifyContent: 'flex-end', gap: 14, paddingVertical: 12 }, theirs: { gap: 4, paddingRight: 10 }, mine: { alignItems: 'flex-end' }, bubble: { maxWidth: '84%', paddingHorizontal: 16, paddingVertical: 10 }, undo: { minHeight: 44, minWidth: 48, justifyContent: 'center', alignItems: 'flex-end', alignSelf: 'flex-end' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }, talk: { justifyContent: 'flex-end', gap: 14, paddingVertical: 12 }, theirs: { gap: 4, paddingRight: 10 }, mine: { flexDirection: 'row-reverse', alignItems: 'center', gap: 14 }, bubble: { flexShrink: 1, paddingHorizontal: 16, paddingVertical: 10 }, undo: { minHeight: 44, minWidth: 48, justifyContent: 'center', alignItems: 'flex-end', alignSelf: 'flex-end' },
   hello: { flex: 1, minHeight: 120 }, main: { flexDirection: 'row', gap: 8 }, done: { flex: 1, paddingHorizontal: 8 }, sign: { width: 52, paddingHorizontal: 0 }, cue: { marginTop: 4 }, picture: { marginHorizontal: -10 }, ask: { marginTop: 2 }, answers: { gap: 8, paddingTop: 8 }, stack: { gap: 8 }, answer: { minHeight: 48, paddingHorizontal: 10 }, type: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, minHeight: 50 }, input: { flex: 1, minWidth: 0, fontSize: 18, paddingHorizontal: 14, minHeight: 48 }, send: { minHeight: 48, minWidth: 64, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
 });
