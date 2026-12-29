@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { LAST_SESSION, NORMAL, QUESTIONS, R, TAB_NAMES, ask, plotOf, questionFor, reportId, reportOf, tell, type PieceId, type TabId, type VersionProps, type Where } from './shared';
 import { Btn, Chart, Frame, NextUp, OtherTab, Piece, SignedOut, Top, Undo, WeekAhead, WhereLine, useRoomy, useSite, useTrail } from './kit';
+import { gaps } from './tokens';
 
 type Fit = { first: 'next' | 'done'; tone: 'words' | 'charts'; asks: PieceId; shows: 'line' | 'thennow'; amount: 'few' | 'more'; tabs: readonly TabId[] };
 type Kept = { fit: Fit; where: Where };
@@ -96,22 +97,22 @@ export function V6({ state }: VersionProps) {
     <Frame v={6} skin="ref" sheet={SHEET}>
       <Top tabs={fit.tabs} tab={site.tab} onTab={(tab) => { site.go(tab); setRound(null); setEnding(false); }} sample={!empty || round !== null || ending} onOut={site.leave} menu={[{ label: 'Fit this page to me', act: () => { site.go('start'); begin(0, false); } }]} />
       {site.tab !== 'start' ? <OtherTab tab={site.tab} empty={empty} /> : needsQuestion ? (
-        <section className="test arrive"><div className="ask"><div className="stack" style={{ gap: '.5rem' }}><h1 className="title">What do you most want to know?</h1><p className="soft">Pick one. Then you’ll see two ways to answer it.</p></div><Btn kind="bare" onClick={() => setRound(null)}>Stop here</Btn></div>
-          <div className="wonder"><div className="stack" style={{ alignItems: 'flex-start', gap: '.5rem' }}>{QUESTIONS.map((q) => { const a = ask(q); return a.kind === 'report' ? <span key={q} onMouseEnter={() => setPeek(q)} onFocus={() => setPeek(q)}><Btn onClick={() => { draft.change({ ...draft.now, asks: reportId(a.report) }, 'choice', 'Question chosen.'); if (a.report.what === 'sets') advance(); setAsked(true); }}>{q}</Btn></span> : null; })}</div>
+        <section className="test arrive"><div className="ask"><div className="stack" style={{ gap: gaps.s8 }}><h1 className="title">What do you most want to know?</h1><p className="soft">Pick one. Then you’ll see two ways to answer it.</p></div><Btn kind="bare" onClick={() => setRound(null)}>Stop here</Btn></div>
+          <div className="wonder"><div className="stack" style={{ alignItems: 'flex-start', gap: gaps.s8 }}>{QUESTIONS.map((q) => { const a = ask(q); return a.kind === 'report' ? <span key={q} onMouseEnter={() => setPeek(q)} onFocus={() => setPeek(q)}><Btn onClick={() => { draft.change({ ...draft.now, asks: reportId(a.report) }, 'choice', 'Question chosen.'); if (a.report.what === 'sets') advance(); setAsked(true); }}>{q}</Btn></span> : null; })}</div>
           {wide ? (() => { const a = ask(peek); return a.kind === 'report' ? <div className="part arrive" key={peek} aria-hidden="true"><Piece id={reportId(a.report)} tall="13rem" plain /></div> : null; })() : null}</div></section>
       ) : now || ending ? (
         <section className="test arrive" key={ending ? 'end' : now?.id}>
-          <div className="ask"><div className="stack" style={{ gap: '.25rem' }}><p className="soft">{ending ? 'Last one' : `${round! + 1} of ${ROUNDS.length}. Only one thing differs: ${now!.differ.toLowerCase()}.`}</p><h1 className="title">This one, or this one?</h1></div>
+          <div className="ask"><div className="stack" style={{ gap: gaps.s4 }}><p className="soft">{ending ? 'Last one' : `${round! + 1} of ${ROUNDS.length}. Only one thing differs: ${now!.differ.toLowerCase()}.`}</p><h1 className="title">This one, or this one?</h1></div>
             <div className="row"><Undo at="choice" of={{ flash: draft.flash?.say ? draft.flash : null, undo: stepBack }} />{ending ? null : <Btn onClick={advance}>No difference to me</Btn>}<Btn kind="bare" onClick={() => { setRound(null); setEnding(false); }}>Stop here</Btn></div></div>
-          {empty ? <p className="soft" style={{ paddingBottom: '1rem' }}>These show sample numbers, so you can choose before you have your own.</p> : null}
-          {wide ? <div className="pair">{pair}</div> : <><div className="flip" role="group" aria-label="Switch between the two"><Btn on={side === 'a'} onClick={() => setSide('a')}>First</Btn><Btn on={side === 'b'} onClick={() => setSide('b')}>Second</Btn></div><div className="pair" style={{ paddingTop: '1rem' }}>{pair[side === 'a' ? 0 : 1]}</div></>}
-          {now?.id === 'amount' ? <p className="soft" style={{ paddingTop: '1rem' }}>Five things is the most this page ever shows, so it can’t fill up.</p> : wide ? <p className="soft" style={{ paddingTop: '1rem' }}>The left and right arrow keys choose too.</p> : null}
+          {empty ? <p className="soft" style={{ paddingBottom: gaps.s16 }}>These show sample numbers, so you can choose before you have your own.</p> : null}
+          {wide ? <div className="pair">{pair}</div> : <><div className="flip" role="group" aria-label="Switch between the two"><Btn on={side === 'a'} onClick={() => setSide('a')}>First</Btn><Btn on={side === 'b'} onClick={() => setSide('b')}>Second</Btn></div><div className="pair" style={{ paddingTop: gaps.s16 }}>{pair[side === 'a' ? 0 : 1]}</div></>}
+          {now?.id === 'amount' ? <p className="soft" style={{ paddingTop: gaps.s16 }}>Five things is the most this page ever shows, so it can’t fill up.</p> : wide ? <p className="soft" style={{ paddingTop: gaps.s16 }}>The left and right arrow keys choose too.</p> : null}
         </section>
       ) : (
         <div className="home arrive">
-          <div className="row ends" style={{ paddingBottom: '.75rem' }}><Undo at="page" of={page} />{empty ? <Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn> : null}<Btn onClick={() => begin(0, false)}>Fit this page to me</Btn></div>
+          <div className="row ends" style={{ paddingBottom: gaps.s12 }}><Undo at="page" of={page} />{empty ? <Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn> : null}<Btn onClick={() => begin(0, false)}>Fit this page to me</Btn></div>
           <Fitted fit={fit} room={wide} empty={empty} onPlan={() => site.go('coach')} again={(id) => begin(ROUNDS.findIndex((r) => r.id === id), true)} />
-          <div className="stack" style={{ paddingTop: '3rem', alignItems: 'flex-start' }}>
+          <div className="stack" style={{ paddingTop: gaps.s48, alignItems: 'flex-start' }}>
             <WhereLine where={where} onWhere={(next) => page.change({ ...page.now, where: next }, 'where', next === 'both' ? 'Your phone matches now.' : 'Only this website now.')} /><Undo at="where" of={page} />
             <Btn kind="bare" onClick={() => page.change({ fit: START, where }, 'where', 'Back to how Form set it.')}>Back to how Form set it</Btn>
           </div>

@@ -6,6 +6,7 @@ import {
   type Focus, type PieceId, type Report, type Span, type TabId, type VersionProps, type Where,
 } from './shared';
 import { Btn, CareNote, Chart, Frame, IconButton, NextUp, Numbers, OtherTab, SignedOut, Top, Undo, UndoGone, WhereLine, cantSay, useRoomy, useSite, useTrail } from './kit';
+import { gaps } from './tokens';
 
 type Kept = { asked: readonly PieceId[]; tabs: readonly TabId[]; where: Where };
 const SHEET = `
@@ -76,7 +77,7 @@ export function V2({ state }: VersionProps) {
           </div>
           <div className="cols">
             <nav className="list" aria-label="Your questions">
-              <h2 className="h" style={{ paddingBottom: '.5rem' }}>Your questions</h2>
+              <h2 className="h" style={{ paddingBottom: gaps.s8 }}>Your questions</h2>
               <ul>{asked.slice(0, SHOWN).map(row)}</ul>
               {asked.length > SHOWN ? <details className="older"><summary>{asked.length - SHOWN} you haven’t opened in a while</summary><ul>{asked.slice(SHOWN).map((id, i) => row(id, i + SHOWN))}</ul></details> : null}
               <Undo at="list" of={kept} /><UndoGone here={asked} of={kept} />
@@ -94,11 +95,11 @@ export function V2({ state }: VersionProps) {
                   {empty ? null : <div className="row"><span className="soft">Look again at</span>
                     {canFocus(report.what) ? FOCUS_TURNS.filter(([focus]) => focus !== report.focus).map(([focus, name]) => <Btn key={focus} kind="sm" onClick={() => turn({ ...report, focus })}>{name}</Btn>) : null}
                     {report.what === 'strength' ? null : ([4, 12, 26] as Span[]).filter((span) => span !== report.span).map((span) => <Btn key={span} kind="sm" onClick={() => turn({ ...report, span })}>{SPAN_NAMES[span][0].toUpperCase() + SPAN_NAMES[span].slice(1)}</Btn>)}</div>}
-                  {empty ? null : <div className="row" style={{ gap: '0 2rem', alignItems: 'flex-start' }}><Numbers report={report} />{open.kind === 'kept' ? <Btn kind="bare sm" onClick={() => drop(open.id)}>Stop keeping this question</Btn> : null}</div>}
+                  {empty ? null : <div className="row" style={{ gap: `0 ${gaps.s32}`, alignItems: 'flex-start' }}><Numbers report={report} />{open.kind === 'kept' ? <Btn kind="bare sm" onClick={() => drop(open.id)}>Stop keeping this question</Btn> : null}</div>}
                 </>
               ) : open.kind === 'kept' ? <><h1 className="title">What’s my next session?</h1><p className="lede">Tomorrow, Monday, December 28.</p><NextUp empty={empty} long={!empty} onOpen={() => site.go('coach')} /></> : null}
               {open.kind === 'care' ? <><h1 className="title">Please ask a person about that.</h1><CareNote /><div className="row"><Btn onClick={() => site.go('coach')}>Tell Coach what to leave out</Btn><Btn kind="bare" onClick={() => setView(null)}>Back to my questions</Btn></div></> : null}
-              {open.kind === 'unknown' ? <><h1 className="title">I can’t answer that one.</h1><p className="lede">{cantSay(open.about)} You could ask one of these instead.</p><div className="stack" style={{ gap: '.25rem', alignItems: 'flex-start' }}>{QUESTIONS.slice(0, 3).map((q) => <Btn key={q} kind="bare" onClick={() => put(q)}>{q}</Btn>)}</div></> : null}
+              {open.kind === 'unknown' ? <><h1 className="title">I can’t answer that one.</h1><p className="lede">{cantSay(open.about)} You could ask one of these instead.</p><div className="stack" style={{ gap: gaps.s4, alignItems: 'flex-start' }}>{QUESTIONS.slice(0, 3).map((q) => <Btn key={q} kind="bare" onClick={() => put(q)}>{q}</Btn>)}</div></> : null}
               {open.kind === 'tabs' ? (
                 <><h1 className="title">Which tabs do I see?</h1><p className="lede">You see {tabs.length} along the top. Tap one to add it or put it away. Today always stays.</p>
                   <div className="row">{ALL_TABS.map((id) => <Btn key={id} on={tabs.includes(id)} disabled={id === 'start'} onClick={() => kept.change({ ...kept.now, tabs: tabs.includes(id) ? without(tabs, id) : [...tabs, id] }, 'tabs', tabs.includes(id) ? `${TAB_NAMES[id]} is put away.` : `${TAB_NAMES[id]} is at the top.`)}>{TAB_NAMES[id]}</Btn>)}</div>

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ALL_TABS, NORMAL, QUESTIONS, R, TAB_NAMES, WEEKS, ask, moved, nameOf, questionFor, reportId, reportOf, tell, without, type PieceId, type TabId, type VersionProps, type Where } from './shared';
 import { Btn, Chart, Frame, Icon, IconButton, NextUp, OtherTab, SignedOut, Top, Undo, UndoGone, WeekAhead, WhereLine, css, useSite, useTrail } from './kit';
+import { gaps, texts } from './tokens';
 
 type SheetId = 'me' | 'coach' | 'physio';
 type Item = { id: PieceId; small: boolean };
@@ -68,8 +69,8 @@ export function V7({ state }: VersionProps) {
           <div className="table">
             <div className="which" role="group" aria-label="Your sheets">{(Object.keys(SHEETS) as SheetId[]).map((id) => <Btn key={id} kind="sm" on={sheet === id} onClick={() => open(id)}>{SHEETS[id].name}{share[id] ? ', shared' : ''}</Btn>)}</div>
             <article className="paper arrive" key={sheet} aria-label={about.title}>
-              <header className="stack" style={{ gap: '.25rem' }}><h1 className="title">{about.title}</h1><p className="soft">{sheet === 'me' ? 'Sunday, December 27' : 'July to December 2026'}. {empty ? 'Fills in as you train.' : `${SESSIONS} sessions since July.`}{!empty ? ' Sample numbers.' : ''}</p></header>
-              {sheet !== 'me' ? (changing ? <textarea className="own" aria-label="In your own words" value={notes[sheet]} placeholder="Say something in your own words" onChange={(e) => desk.change({ ...desk.now, notes: { ...notes, [sheet]: e.target.value } }, 'quiet', '')} /> : notes[sheet] ? <p style={{ fontSize: '1.25rem' }}>{notes[sheet]}</p> : null) : null}
+              <header className="stack" style={{ gap: gaps.s4 }}><h1 className="title">{about.title}</h1><p className="soft">{sheet === 'me' ? 'Sunday, December 27' : 'July to December 2026'}. {empty ? 'Fills in as you train.' : `${SESSIONS} sessions since July.`}{!empty ? ' Sample numbers.' : ''}</p></header>
+              {sheet !== 'me' ? (changing ? <textarea className="own" aria-label="In your own words" value={notes[sheet]} placeholder="Say something in your own words" onChange={(e) => desk.change({ ...desk.now, notes: { ...notes, [sheet]: e.target.value } }, 'quiet', '')} /> : notes[sheet] ? <p style={{ fontSize: texts.s20 }}>{notes[sheet]}</p> : null) : null}
               {items.map((item, i) => {
                 const report = reportOf(item.id), said = report ? tell(report) : null, name = nameOf(item.id);
                 return (
@@ -91,7 +92,7 @@ export function V7({ state }: VersionProps) {
                 <h2 className="h">Everything they’ll see</h2>
                 <ul className="check">{notes[sheet] ? <li><Icon name="check" />Your own words at the top</li> : null}{items.map((item) => <li key={item.id}><Icon name="check" />{nameOf(item.id)}{item.small ? ', in a sentence' : ''}</li>)}</ul>
                 <p><b>What stays with you:</b> notes about pain, photos, body measurements, food, and every other page. A sheet can’t carry those. Say them yourself if you want to.</p>
-                <div className="stack" style={{ gap: '.5rem' }}><b>A link that ends by itself</b><div className="row">{([1, 14, 30] as const).map((n) => <Btn key={n} kind="sm" on={days === n} onClick={() => setDays(n)}>{n === 1 ? '1 day' : `${n} days`}</Btn>)}</div></div>
+                <div className="stack" style={{ gap: gaps.s8 }}><b>A link that ends by itself</b><div className="row">{([1, 14, 30] as const).map((n) => <Btn key={n} kind="sm" on={days === n} onClick={() => setDays(n)}>{n === 1 ? '1 day' : `${n} days`}</Btn>)}</div></div>
                 <div className="row"><Btn kind="go" disabled={empty} onClick={() => { desk.change({ ...desk.now, share: { ...share, [sheet]: { days } } }, 'share', `The link works until it ends ${ENDS[days]}.`); setHanding(false); }}>Make the link</Btn><Btn onClick={() => window.print()}><Icon name="print" />Print it instead</Btn><Btn kind="bare" onClick={() => setHanding(false)}>Not now</Btn></div>
                 {empty ? <p className="soft">There’s nothing to hand over yet. It’s ready once you have trained a few weeks.</p> : null}
               </>
@@ -110,8 +111,8 @@ export function V7({ state }: VersionProps) {
                 {shared ? <div className="onlink"><p><b>This sheet is shared.</b> Anyone with the link can read it until it ends {ENDS[shared.days]}. Nobody has your other pages.</p><p className="soft">{link}</p><div className="row"><Btn kind="sm" onClick={() => { void navigator.clipboard?.writeText(link).catch(() => undefined); setCopied(true); }}>{copied ? 'Copied' : 'Copy the link'}</Btn><Btn kind="sm" onClick={() => desk.change({ ...desk.now, share: { ...share, [sheet]: null } }, 'share', 'The link no longer opens.')}>Stop sharing</Btn></div></div>
                   : sheet === 'me' ? <p className="say">{state === 'later' || site.back ? 'Your sheet, as you left it.' : 'This is the page that opens first. One sheet, so it stays short.'}</p> : <p className="say">Nobody has seen this. You decide if and when to hand it over.</p>}
                 <Undo at="share" of={desk} />
-                <div className="stack" style={{ alignItems: 'flex-start', gap: '.625rem' }}><Btn onClick={() => { setChanging(true); desk.quiet(); }}>Change this sheet</Btn>{shared ? null : <Btn onClick={() => setHanding(true)}>{sheet === 'me' ? 'Print or share this sheet' : 'Hand it over'}</Btn>}{empty ? <Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn> : null}</div>
-                <div className="stack" style={{ gap: '.625rem', alignItems: 'flex-start' }}><Btn kind="bare" aria-expanded={tabsOpen} onClick={() => setTabsOpen(!tabsOpen)}>Tabs along the top</Btn>
+                <div className="stack" style={{ alignItems: 'flex-start', gap: gaps.s10 }}><Btn onClick={() => { setChanging(true); desk.quiet(); }}>Change this sheet</Btn>{shared ? null : <Btn onClick={() => setHanding(true)}>{sheet === 'me' ? 'Print or share this sheet' : 'Hand it over'}</Btn>}{empty ? <Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn> : null}</div>
+                <div className="stack" style={{ gap: gaps.s10, alignItems: 'flex-start' }}><Btn kind="bare" aria-expanded={tabsOpen} onClick={() => setTabsOpen(!tabsOpen)}>Tabs along the top</Btn>
                   {tabsOpen ? <><div className="row">{ALL_TABS.filter((id) => id !== 'start').map((id) => <Btn key={id} kind="sm" on={tabs.includes(id)} onClick={() => desk.change({ ...desk.now, tabs: tabs.includes(id) ? without(tabs, id) : [...tabs, id] }, 'tabs', tabs.includes(id) ? `${TAB_NAMES[id]} is put away.` : `${TAB_NAMES[id]} is at the top.`)}>{TAB_NAMES[id]}</Btn>)}</div><p className="soft">{where === 'both' ? 'For this website and your phone.' : 'For this website. Your phone keeps its own.'}</p></> : null}<Undo at="tabs" of={desk} /></div>
               </>
             )}

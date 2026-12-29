@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ALL_TABS, CATALOG, NORMAL, QUESTIONS, R, TAB_NAMES, ask, moved, nameOf, placed, reportId, reportOf, tell, without, type PieceId, type TabId, type VersionProps } from './shared';
 import { Btn, CareNote, Chart, Frame, IconButton, OtherTab, Piece, SignedOut, Stacks, Top, Undo, cantSay, useRoomy, useSite, useTrail } from './kit';
+import { gaps } from './tokens';
 
 type Screen = 'web' | 'phone';
 type Both = { web: readonly PieceId[]; phone: readonly PieceId[]; webTabs: readonly TabId[]; phoneTabs: readonly TabId[] };
@@ -90,12 +91,12 @@ export function V8({ state }: VersionProps) {
     );
   };
   const screen = (on: Screen) => (
-    <section key={on} aria-label={NAMES[on]} className="stack" style={{ gap: '.5rem' }}>
+    <section key={on} aria-label={NAMES[on]} className="stack" style={{ gap: gaps.s8 }}>
       {wide ? <p className="row" style={{ justifyContent: 'space-between' }}><b>{NAMES[on]}</b><span className="soft">{now[on].length} of {HOLDS[on]}</span></p> : null}
       <div className={`scr ${on} ${over === on ? 'drop' : ''}`} onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(on); } }} onDragLeave={() => setOver(null)} onDrop={(e) => { e.preventDefault(); drop(on, null); }}>
         <div className="bar">{now[on === 'web' ? 'webTabs' : 'phoneTabs'].map((id) => <button type="button" key={id} className={`t ${id === 'start' ? 'on' : ''}`} onClick={() => { setTabFor(on); setSel(null); }}>{TAB_NAMES[id]}</button>)}</div>
         <p className="fixedgo">The Start button always stays here</p>
-        <div className="holds">{now[on].map((id) => item(id, on))}{now[on].length === 0 ? <p className="soft" style={{ padding: '.75rem' }}>Nothing but Start. {wide ? 'Drag something here.' : 'Choose something below.'}</p> : null}</div>
+        <div className="holds">{now[on].map((id) => item(id, on))}{now[on].length === 0 ? <p className="soft" style={{ padding: gaps.s12 }}>Nothing but Start. {wide ? 'Drag something here.' : 'Choose something below.'}</p> : null}</div>
       </div>
     </section>
   );
@@ -128,9 +129,9 @@ export function V8({ state }: VersionProps) {
             {empty ? <h1 className="title">Numbers start with your first session.</h1> : <><p><span className="big2">14,200</span> lb<br /><span className="soft">this week</span></p><p><span className="big2">118</span> min<br /><span className="soft">in 3 sessions</span></p><p><span className="big2">3</span> days<br /><span className="soft">of alignment work</span></p></>}
             <div className="row act"><Undo at="saved" of={kept} />{empty ? <Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn> : null}</div>
           </div>
-          {merged ? <div className="panel" style={{ marginBottom: '2rem' }}><span className="grow">On Friday you added <b>Minutes</b> on your phone. This website is as you left it.</span><Btn kind="sm" onClick={show}>Look at both</Btn><Btn kind="bare sm" onClick={() => setMerged(false)}>All right</Btn></div> : null}
+          {merged ? <div className="panel" style={{ marginBottom: gaps.s32 }}><span className="grow">On Friday you added <b>Minutes</b> on your phone. This website is as you left it.</span><Btn kind="sm" onClick={show}>Look at both</Btn><Btn kind="bare sm" onClick={() => setMerged(false)}>All right</Btn></div> : null}
           <div className="flow"><Stacks ids={kept.now.web} gap="3rem">{(id) => <section key={id} className="part" aria-label={nameOf(id)}><h2 className="h">{nameOf(id)}</h2><Piece id={id} empty={empty} quiet onPlan={() => site.go('coach')} /></section>}</Stacks>
-            <aside className="stack" style={{ gap: '.75rem' }} aria-label="What your phone shows"><p className="soft">On your phone now</p>
+            <aside className="stack" style={{ gap: gaps.s12 }} aria-label="What your phone shows"><p className="soft">On your phone now</p>
               <div className="scr mini">{kept.now.phone.map((id) => { const report = reportOf(id), said = report ? tell(report) : null; return <p key={id}><b>{nameOf(id)}</b><br />{said && !empty ? <><span className="big">{said.big}</span><br /><span className="soft">{said.bigNote}</span></> : <span className="soft">{empty ? 'Fills in as you train' : 'Upper body tomorrow, about 42 minutes'}</span>}</p>; })}<p className="foot">{kept.now.phoneTabs.slice(0, 3).map((id) => <span key={id}>{TAB_NAMES[id]}</span>)}</p></div>
               <Btn onClick={show}>Change what shows where</Btn></aside></div>
         </div>

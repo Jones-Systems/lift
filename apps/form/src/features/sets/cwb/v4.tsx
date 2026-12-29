@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { COMING, LIFTS, LIFT_NAMES, NORMAL, R, TAB_NAMES, nameOf, reportOf, tell, type Lift, type PieceId, type TabId, type VersionProps, type Where } from './shared';
 import { Btn, Chart, Frame, IconButton, NextUp, OtherTab, Piece, SignedOut, Top, Undo, WeekAhead, WhereLine, useRoomy, useSite, useTrail } from './kit';
+import { gaps, texts } from './tokens';
 
 type FinishedId = 'week' | 'strength' | 'one' | 'all' | 'align';
 type Swap = PieceId;
@@ -62,7 +63,7 @@ function Finished({ id, swap, room, empty, still, onSwap, onPlan }: { id: Finish
     <div className={`fin ${room ? 'big-room' : ''}`}>
       {id === 'week' ? <><h1 className="title">{empty ? 'Your week starts here.' : `${COMING[0].title} tomorrow, then alignment.`}</h1><WeekAhead empty={empty} /><div className="two"><section className="part"><h2 className="h">Tomorrow</h2><NextUp empty={empty} long={!empty} onOpen={onPlan} /></section>{mine()}</div></> : null}
       {id === 'strength' ? <><h1 className="title">{empty ? 'Strength takes a few months to show.' : 'Since July, on five lifts.'}</h1>{empty ? null : <div className="long">{lifts.map((lift) => <p key={lift}><span className="soft">{LIFT_NAMES[lift]}</span><br /><span className="big">{LIFTS[lift].best[5]}</span> <span className="soft">lb, from {LIFTS[lift].best[0]}</span></p>)}</div>}<div className="two"><div className="field">{part(R.strength, '10rem')}</div>{mine()}</div></> : null}
-      {id === 'one' ? <><p className="h">{nameOf(swap)}, {said.bigNote}</p><h1 className="huge">{empty ? 'Soon' : said.big}</h1><p className="say" style={{ fontSize: '1.25rem' }}>{empty ? 'Your first session puts a number here.' : said.say}</p>{empty ? null : <Chart report={reportOf(swap)!} tall="7rem" plain={still} />}{onSwap ? <div><Btn kind="bare sm" onClick={onSwap}>Show another number</Btn></div> : null}</> : null}
+      {id === 'one' ? <><p className="h">{nameOf(swap)}, {said.bigNote}</p><h1 className="huge">{empty ? 'Soon' : said.big}</h1><p className="say" style={{ fontSize: texts.s20 }}>{empty ? 'Your first session puts a number here.' : said.say}</p>{empty ? null : <Chart report={reportOf(swap)!} tall="7rem" plain={still} />}{onSwap ? <div><Btn kind="bare sm" onClick={onSwap}>Show another number</Btn></div> : null}</> : null}
       {id === 'all' ? <><h1 className="title">{empty ? 'Everything fills in as you train.' : '3 sessions, 118 minutes, 14,200 lb.'}</h1><div className="three">{part(R.lifted, '7rem', true)}{part(R.sets, undefined, true)}{part(R.alignment, '5rem', true)}{part(R.strength, '7rem', true)}{mine('7rem', true)}<section className="part"><h2 className="h">Next session</h2><NextUp empty={empty} onOpen={onPlan} /></section></div></> : null}
       {id === 'align' ? <><h1 className="title">{empty ? 'Ten quiet minutes is a start.' : 'Next: ten minutes on Tuesday.'}</h1><div className="field">{part(R.alignment, '7rem')}</div><div className="two even">{mine()}<section className="part"><h2 className="h">Next session</h2><NextUp empty={empty} onOpen={onPlan} /></section></div></> : null}
     </div>
@@ -107,10 +108,10 @@ export function V4({ state }: VersionProps) {
               </article>
             ))}
           </div>
-          <div className="intro" style={{ paddingTop: '.5rem' }}><div className="row"><IconButton name="left" label="Earlier pages" onClick={() => step(-1)} /><IconButton name="right" label="More pages" onClick={() => step(1)} /><span className="soft">{empty ? 'These show sample numbers until you have your own.' : 'Each one holds your own numbers already.'}</span></div></div>
+          <div className="intro" style={{ paddingTop: gaps.s8 }}><div className="row"><IconButton name="toLeft" label="Earlier pages" onClick={() => step(-1)} /><IconButton name="toRight" label="More pages" onClick={() => step(1)} /><span className="soft">{empty ? 'These show sample numbers until you have your own.' : 'Each one holds your own numbers already.'}</span></div></div>
         </section>
       ) : ended && trial ? (
-        <section className="home stack arrive" style={{ gap: '1.5rem' }}>
+        <section className="home stack arrive" style={{ gap: gaps.s24 }}>
           <h1 className="title">Your week with {PAGES[trial].name} is up.</h1><p className="say">Unless you keep it, {PAGES[before].name} comes back tomorrow.</p>
           <div className="versus">
             <div className="show">{pane(trial, `Keep ${PAGES[trial].name}`, keep)}<div className="cap"><h2 className="h">{PAGES[trial].name}</h2><Btn kind="go" onClick={keep}>Keep this one</Btn></div></div>
@@ -126,7 +127,7 @@ export function V4({ state }: VersionProps) {
               </div>
               <WhereLine where={where} onWhere={(next) => home.change({ ...home.now, where: next }, 'tabs', next === 'both' ? 'Trying it on your phone too.' : 'Trying it on this website only.')} />
             </div>
-          ) : <div className="row ends" style={{ marginBottom: '.5rem' }}><Undo at="page" of={home} />{page !== 'strength' || tabs !== NORMAL.tabs ? <Btn kind="bare" onClick={() => home.change({ ...FIRST, kept }, 'page', 'Back to how Form set it.')}>Back to how Form set it</Btn> : null}{empty ? <Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn> : null}<Btn onClick={() => setHall(true)}>Try another page</Btn></div>}
+          ) : <div className="row ends" style={{ marginBottom: gaps.s8 }}><Undo at="page" of={home} />{page !== 'strength' || tabs !== NORMAL.tabs ? <Btn kind="bare" onClick={() => home.change({ ...FIRST, kept }, 'page', 'Back to how Form set it.')}>Back to how Form set it</Btn> : null}{empty ? <Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn> : null}<Btn onClick={() => setHall(true)}>Try another page</Btn></div>}
           {asking ? <div className="trial"><b>What would you rather see in that place?</b><div className="row">{PAGES[page].options.map((id) => <Btn key={id} kind="sm" on={swap[page] === id} onClick={() => (swap[page] === id ? setAsking(false) : swapNext(id))}>{nameOf(id)}</Btn>)}{PAGES[page].options.includes(R.pressing) ? null : <Btn kind="sm" onClick={() => swapNext(R.pressing)}>Am I getting stronger at pressing?</Btn>}</div></div> : null}
           <div><Undo at="swap" of={home} /></div>
           <div className="arrive" key={page}><Finished id={page} swap={swap[page]} room={wide} empty={empty} onSwap={() => { setAsking(true); document.querySelector('.v4')?.scrollTo({ top: 0, behavior: 'smooth' }); }} onPlan={() => site.go('coach')} /></div>

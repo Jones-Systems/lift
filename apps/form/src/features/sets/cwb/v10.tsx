@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ALL_TABS, CROWDED, NORMAL, R, TAB_NAMES, ask, nameOf, reportId, reportOf, tell, without, type PieceId, type TabId, type VersionProps, type Where } from './shared';
 import { Btn, CareNote, Chart, Frame, OtherTab, Piece, SameWeeks, SignedOut, Top, WhereLine, cantSay, useSite } from './kit';
+import { gaps, sizes } from './tokens';
 
 type Op = { do: 'add' | 'remove' | 'first'; piece: PieceId } | { do: 'tab-add'; tab: TabId } | { do: 'tab-remove'; tab: TabId };
 type Idea = { id: string; op: Op; why: string };
@@ -77,7 +78,7 @@ const SHEET = `
 `;
 
 function Note({ say, onUndo }: { say: string; onUndo?: () => void }) {
-  return <p className="undo" role="status">{say}{onUndo ? <button type="button" onClick={onUndo}>Undo</button> : <span style={{ width: '.625rem' }} />}</p>;
+  return <p className="undo" role="status">{say}{onUndo ? <button type="button" onClick={onUndo}>Undo</button> : <span style={{ width: sizes.s10 }} />}</p>;
 }
 export function V10({ state }: VersionProps) {
   const site = useSite(10), many = state === 'many', [empty, setEmpty] = useState(state === 'empty');
@@ -155,16 +156,16 @@ export function V10({ state }: VersionProps) {
                 );
               })}
             <aside className="side" aria-label="Changes to this page">
-              <div className="stack" style={{ gap: '.375rem' }}>
+              <div className="stack" style={{ gap: gaps.s6 }}>
                 <h2 className="h">What changed here</h2>
                 {undone && !undoneAt && !tabBack ? <p role="status" className="row">{undone}{prev ? <Btn kind="sm" onClick={() => { setNow(prev.now); setLog(prev.log); setIdeas(prev.ideas); setPrev(null); setUndoneAt(null); setUndone('Your own page is back.'); }}>Undo</Btn> : null}</p> : null}
                 {log.length ? <ul className="log">{log.map((done) => <li key={done.id} className={recent === done.id ? 'arrive' : ''}><span>{done.say}<br /><span className="soft">{done.when}</span></span><Btn kind="sm" onClick={() => back(done)}>{done.when === 'Just now' ? 'Undo' : 'Put back'}</Btn></li>)}</ul> : <p className="soft">Nothing yet. {empty ? 'After four weeks Form looks at which parts you open and asks before it changes any.' : 'This is the page Form set up.'}</p>}
                 <div><Btn kind="bare sm" onClick={() => { setPrev({ now, log, ideas }); setNow({ pieces: NORMAL.pieces, tabs: NORMAL.tabs }); setLog([]); setIdeas([]); setAhead(false); setUndoneAt(null); setTabBack(false); setBatch([]); setUndone('Back to how Form set it.'); }}>Back to how Form set it</Btn></div>
               </div>
-              <div className="stack" style={{ gap: '.75rem' }}>
+              <div className="stack" style={{ gap: gaps.s12 }}>
                 <h2 className="h">When Form suggests</h2><div className="row" role="group" aria-label="When Form suggests changes"><Btn kind="sm" on={often === 'month'} onClick={() => setOften('month')}>Look once a month</Btn><Btn kind="sm" on={often === 'asked'} onClick={() => setOften('asked')}>Only when I ask</Btn></div>
                 </div>
-              <div className="stack" style={{ gap: '.75rem' }}><h2 className="h">Where it shows</h2><WhereLine where={where} onWhere={setWhere} />
+              <div className="stack" style={{ gap: gaps.s12 }}><h2 className="h">Where it shows</h2><WhereLine where={where} onWhere={setWhere} />
               </div>
             </aside>
           </div></SameWeeks.Provider>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ALL_TABS, LIFTS, NEXT, NORMAL, QUESTIONS, R, TAB_NAMES, WEEKS, ask, fmt, nameOf, questionFor, reportId, reportOf, without, type PieceId, type TabId, type VersionProps, type Where } from './shared';
 import { Btn, CareNote, Frame, Icon, OtherTab, Piece, SignedOut, Top, Undo, UndoGone, WhereLine, cantSay, useEscape, useRoomy, useSite, useTrail } from './kit';
+import { gaps } from './tokens';
 
 type Span = 'week' | 'month' | 'half';
 type LiveKey = `${'sessions' | 'minutes' | 'lifted' | 'alignment'}:${Span}` | 'bench:now' | 'bench:july' | 'next:day';
@@ -168,8 +169,8 @@ export function V5({ state }: VersionProps) {
                 </div>
               );
             })}
-            <div className="row" style={{ paddingTop: '.75rem' }}><Btn kind="sm" onClick={() => { const next = text('text'); put([...blocks, next], 'new', 'New line.'); setFocus(next.id); }}><Icon name="plus" />Write another line</Btn>{empty ? <Btn kind="sm" onClick={() => setEmpty(false)}>See it with sample numbers</Btn> : null}</div>
-            {empty ? <p className="soft" style={{ paddingTop: '1rem' }}>Write it now if you like. The underlined words turn into numbers after your first session.</p> : null}
+            <div className="row" style={{ paddingTop: gaps.s12 }}><Btn kind="sm" onClick={() => { const next = text('text'); put([...blocks, next], 'new', 'New line.'); setFocus(next.id); }}><Icon name="plus" />Write another line</Btn>{empty ? <Btn kind="sm" onClick={() => setEmpty(false)}>See it with sample numbers</Btn> : null}</div>
+            {empty ? <p className="soft" style={{ paddingTop: gaps.s16 }}>Write it now if you like. The underlined words turn into numbers after your first session.</p> : null}
             <p className="settle">I see this page on <button type="button" className="word" onClick={() => setNote({ kind: 'where' })}>{where === 'both' ? 'this website and my phone' : 'this website only'}</button>. Across the top I keep <button type="button" className="word" onClick={() => setNote({ kind: 'tabs' })}>{tabs.map((id) => TAB_NAMES[id]).join(', ')}</button>.<br /><Undo at="settle" of={doc} /></p>
           </article>
           <aside className="margin" aria-label="In the margin">
@@ -186,7 +187,7 @@ export function V5({ state }: VersionProps) {
               <div className="note"><p className="h">Earlier versions</p>{doc.past.length === 0 ? <p className="soft">Nothing has changed since you opened it. The version Form wrote is always here.</p> : doc.past.map((step, i) => <button type="button" key={i} className="ins" onClick={() => doc.undoTo(i)}><span>Before: {step.change.say.replace(/\.$/, '').toLowerCase()}</span><b>Put back</b></button>)}
                 <Btn kind="sm" onClick={() => doc.change(START, 'settle', 'Back to the page Form wrote.')}>The page Form wrote</Btn><Btn kind="bare sm" onClick={() => setNote(null)}>Close</Btn></div>
             ) : (
-              <div className="stack" style={{ gap: '.5rem' }}><p className="h">Put a number in your line</p><div>{INSERTS.map((key) => <button type="button" key={key} className="ins" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(key)}><span>{live(key).name}{key.endsWith(':week') ? ' this week' : ''}</span><b>{empty ? 'later' : live(key).value.replace(/ (sessions?|minutes)$/, '')}</b></button>)}</div>
+              <div className="stack" style={{ gap: gaps.s8 }}><p className="h">Put a number in your line</p><div>{INSERTS.map((key) => <button type="button" key={key} className="ins" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(key)}><span>{live(key).name}{key.endsWith(':week') ? ' this week' : ''}</span><b>{empty ? 'later' : live(key).value.replace(/ (sessions?|minutes)$/, '')}</b></button>)}</div>
                 <p className="soft">{wide ? 'Click any line to write. A line that ends in a question can be answered from your log.' : 'Tap any line to write. End one with a question to have it answered.'}</p><div><Btn kind="bare sm" onClick={() => setNote({ kind: 'past' })}>Earlier versions</Btn></div></div>
             )}
           </aside>

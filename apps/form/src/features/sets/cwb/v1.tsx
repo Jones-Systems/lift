@@ -6,6 +6,7 @@ import {
   type Front, type PieceId, type TabId, type VersionProps, type Where,
 } from './shared';
 import { Btn, CareNote, Frame, Icon, OtherTab, Piece, SignedOut, Top, Undo, WhereLine, cantSay, useSite, useTrail, useWide } from './kit';
+import { gaps } from './tokens';
 
 const SHEET = `
 .v1 .sheet{padding:.75rem 1.25rem 4rem;max-width:92rem;margin:0 auto;display:flex;flex-direction:column;gap:2.5rem}
@@ -127,7 +128,7 @@ export function V1({ state }: VersionProps) {
               </section>)}
             </div>
           </div>
-          <section className="stack" style={{ gap: '.75rem' }} aria-label="Also here">
+          <section className="stack" style={{ gap: gaps.s12 }} aria-label="Also here">
             <h2 className="h">Also here</h2>
             {gone ? <div><Undo at={page.flash!.at} of={page} /></div> : null}
             <div className="also">
@@ -135,7 +136,7 @@ export function V1({ state }: VersionProps) {
                 <div className={`line ${opened ? 'open' : ''}`} key={id} style={slot(id)}>
                   <div className="bar"><button type="button" className="name" aria-expanded={opened} disabled={empty} onClick={() => setOpen(opened ? null : id)}><b>{nameOf(id)}</b> <span className="soft">{fact(id, empty)}</span></button>{size(id, true, false)}</div>
                   {note(id)}
-                  {opened ? <div className="stack arrive" style={{ gap: '.5rem' }}><Piece id={id} onPlan={() => site.go('coach')} /><div><Btn kind="bare sm" onClick={() => change({ ...front, lines: without(front.lines, id), away: [...front.away, id] }, 'away', `${nameOf(id)} is put away.`)}>Put it away</Btn></div></div> : null}
+                  {opened ? <div className="stack arrive" style={{ gap: gaps.s8 }}><Piece id={id} onPlan={() => site.go('coach')} /><div><Btn kind="bare sm" onClick={() => change({ ...front, lines: without(front.lines, id), away: [...front.away, id] }, 'away', `${nameOf(id)} is put away.`)}>Put it away</Btn></div></div> : null}
                 </div>); })}
             </div>
             <div className="row">
@@ -143,20 +144,20 @@ export function V1({ state }: VersionProps) {
               <Undo at="away" of={page} />
               {front.away.length && !empty ? <><span className="soft">Put away:</span>{front.away.map((id) => <Btn key={id} kind="sm" aria-label={`Bring back ${nameOf(id)}`} onClick={() => change({ ...front, away: without(front.away, id), lines: [id, ...front.lines] }, id, 'Back as one line.')}><Icon name="plus" />{nameOf(id)}</Btn>)}</> : null}
             </div>
-            {empty ? null : <form className="stack" style={{ gap: '.5rem', paddingTop: '.75rem' }} onSubmit={(e) => { e.preventDefault(); hear(words); }}>
+            {empty ? null : <form className="stack" style={{ gap: gaps.s8, paddingTop: gaps.s12 }} onSubmit={(e) => { e.preventDefault(); hear(words); }}>
               <label className="h" htmlFor="v1-ask">Ask for a line of your own</label>
               <div className="asking"><input id="v1-ask" className="field" value={words} placeholder={QUESTIONS[0]} onChange={(e) => setWords(e.target.value)} /><Btn type="submit" kind="go" disabled={!words.trim()}>Add</Btn></div>
               {reply === 'care' ? <CareNote /> : reply ? <p role="status">{reply}</p> : null}
-              <div className="row" style={{ gap: '0 1.75rem', paddingLeft: '.75rem' }}>{QUESTIONS.filter((q) => { const said = ask(q); return said.kind === 'report' && !on.includes(reportId(said.report)); }).concat(on.includes('r:lifted:legs:12') ? [] : [questionFor({ what: 'lifted', focus: 'legs', span: 12 }) as (typeof QUESTIONS)[number]]).slice(0, wide ? 3 : 2).map((q) => <Btn key={q} kind="bare sm" onClick={() => hear(q)}>{q}</Btn>)}</div>
+              <div className="row" style={{ gap: `0 ${gaps.s28}`, paddingLeft: gaps.s12 }}>{QUESTIONS.filter((q) => { const said = ask(q); return said.kind === 'report' && !on.includes(reportId(said.report)); }).concat(on.includes('r:lifted:legs:12') ? [] : [questionFor({ what: 'lifted', focus: 'legs', span: 12 }) as (typeof QUESTIONS)[number]]).slice(0, wide ? 3 : 2).map((q) => <Btn key={q} kind="bare sm" onClick={() => hear(q)}>{q}</Btn>)}</div>
             </form>}
           </section>
           <section className="foot" id="v1-foot" aria-label="Tabs and phone">
-            <div className="stack" style={{ gap: '.75rem', alignItems: 'flex-start' }}>
+            <div className="stack" style={{ gap: gaps.s12, alignItems: 'flex-start' }}>
               <h2 className="h">Tabs along the top</h2>
               <div className="row">{ALL_TABS.filter((id) => id !== 'start').map((id) => { const has = front.tabs.includes(id); return <Btn key={id} kind="sm" on={has} onClick={() => change({ ...front, tabs: has ? without(front.tabs, id) : [...front.tabs, id] }, 'foot', has ? `${TAB_NAMES[id]} is off the top.` : `${TAB_NAMES[id]} is at the top.`)}>{TAB_NAMES[id]}</Btn>; })}</div>
               <Undo at="foot" of={page} />
             </div>
-            <div className="stack" style={{ gap: '.75rem', alignItems: 'flex-start' }}>
+            <div className="stack" style={{ gap: gaps.s12, alignItems: 'flex-start' }}>
               <WhereLine where={front.where} onWhere={(where) => change({ ...front, where }, 'foot', where === 'both' ? 'Your phone will match.' : 'Only this website now.')} />
               <Btn kind="bare" onClick={() => slide(() => { change({ ...BASE, lines: [...BASE.lines, ...on.filter((id) => ![BASE.lead, ...BASE.beside, ...BASE.lines].includes(id))] }, 'foot', 'Back to how Form set it. Your own lines are kept.'); setOpen(null); })}>Back to how Form set it</Btn>
             </div>

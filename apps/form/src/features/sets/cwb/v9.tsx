@@ -3,6 +3,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { ALL_TABS, FOCUS_NAMES, NORMAL, R, SPAN_NAMES, TAB_NAMES, WEEKS, WHAT_NAMES, canFocus, fmt, nameOf, plotOf, questionFor, reportId, reportOf, sessionsOf, tell, tidyReport, weekLabel, without, type Focus, type PieceId, type Report, type Span, type TabId, type VersionProps, type What, type Where } from './shared';
 import { Btn, Chart, Frame, IconButton, Numbers, OtherTab, SignedOut, Top, Undo, WhereLine, css, useRoomy, useSite, useTrail } from './kit';
+import { gaps, texts } from './tokens';
 
 type Kept = { views: readonly PieceId[]; first: PieceId; pinned: readonly PieceId[]; tabs: readonly TabId[]; where: Where };
 const FIRST: Kept = { views: [R.lifted, R.strength, R.sets], first: R.lifted, pinned: [], tabs: NORMAL.tabs, where: 'web' };
@@ -72,12 +73,12 @@ export function V9({ state }: VersionProps) {
       {site.tab !== 'start' ? <OtherTab tab={site.tab} empty={empty} /> : (
         <div className="lay">
           <aside className="rail" aria-label="Your views">
-            <div><h2 className="h" style={{ paddingBottom: '.5rem' }}>Your views</h2>
+            <div><h2 className="h" style={{ paddingBottom: gaps.s8 }}>Your views</h2>
               {views.slice(0, QUIET + 2).map((view) => <button type="button" key={view} className={`v ${view === id ? 'on' : ''}`} aria-current={view === id ? 'true' : undefined} onClick={() => open(view)}><b>{nameOf(view)}</b>{reportOf(view)!.what !== 'strength' ? <span className="soft">, {reportOf(view)!.span === 26 ? '6 months' : `${reportOf(view)!.span} weeks`}</span> : null}{view === first ? <><br /><span className="soft small">Opens first</span></> : null}</button>)}</div>
-            {views.length > QUIET ? <div className="stack" style={{ gap: '.5rem', alignItems: 'flex-start' }}><p>Four of these haven’t been opened since October.</p><Btn kind="sm" onClick={() => kept.change({ ...kept.now, views: views.filter((view) => !OLD.includes(view)) }, 'rail', 'Four views are put away.')}>Put those away</Btn></div> : null}
+            {views.length > QUIET ? <div className="stack" style={{ gap: gaps.s8, alignItems: 'flex-start' }}><p>Four of these haven’t been opened since October.</p><Btn kind="sm" onClick={() => kept.change({ ...kept.now, views: views.filter((view) => !OLD.includes(view)) }, 'rail', 'Four views are put away.')}>Put those away</Btn></div> : null}
             <Undo at="rail" of={kept} />
-            <div className="stack" style={{ gap: '.75rem', alignItems: 'flex-start' }}><Btn kind="bare sm" aria-expanded={tools === 'tabs'} onClick={() => setTools(tools ? null : 'tabs')}>Tabs and phone</Btn>
-              {tools ? <><div className="row" style={{ gap: '.375rem' }}>{ALL_TABS.filter((tab) => tab !== 'start').map((tab) => <Btn key={tab} kind="sm" on={tabs.includes(tab)} onClick={() => kept.change({ ...kept.now, tabs: tabs.includes(tab) ? without(tabs, tab) : [...tabs, tab] }, 'rail', tabs.includes(tab) ? `${TAB_NAMES[tab]} is put away.` : `${TAB_NAMES[tab]} is at the top.`)}>{TAB_NAMES[tab]}</Btn>)}</div>
+            <div className="stack" style={{ gap: gaps.s12, alignItems: 'flex-start' }}><Btn kind="bare sm" aria-expanded={tools === 'tabs'} onClick={() => setTools(tools ? null : 'tabs')}>Tabs and phone</Btn>
+              {tools ? <><div className="row" style={{ gap: gaps.s6 }}>{ALL_TABS.filter((tab) => tab !== 'start').map((tab) => <Btn key={tab} kind="sm" on={tabs.includes(tab)} onClick={() => kept.change({ ...kept.now, tabs: tabs.includes(tab) ? without(tabs, tab) : [...tabs, tab] }, 'rail', tabs.includes(tab) ? `${TAB_NAMES[tab]} is put away.` : `${TAB_NAMES[tab]} is at the top.`)}>{TAB_NAMES[tab]}</Btn>)}</div>
                 <WhereLine where={where} onWhere={(next) => kept.change({ ...kept.now, where: next }, 'rail', next === 'both' ? 'Your phone shows these views too.' : 'Only this website now.')} /><Btn kind="bare sm" onClick={() => { kept.change(FIRST, 'rail', 'Back to how Form set it.'); setLook(at(FIRST.first)); }}>Back to how Form set it</Btn></> : null}</div>
           </aside>
           <section className="see">
@@ -85,9 +86,9 @@ export function V9({ state }: VersionProps) {
               <h1 className="sentence"><label><span className="vh">Show</span><select value={report.what} onChange={(e) => set({ what: e.target.value as What })}>{(Object.keys(WHAT_NAMES) as What[]).map((what) => <option key={what} value={what}>{WHAT_NAMES[what]}</option>)}</select></label>
                 {canFocus(report.what) ? <>{' '}for <label><span className="vh">Which movements</span><select value={report.focus} onChange={(e) => set({ focus: e.target.value as Focus })}>{(Object.keys(FOCUS_NAMES) as Focus[]).map((focus) => <option key={focus} value={focus}>{FOCUS_NAMES[focus]}</option>)}</select></label></> : null}
                 {report.what === 'strength' ? ' by month' : <>{' '}over <label><span className="vh">How far back</span><select value={report.span} onChange={(e) => set({ span: Number(e.target.value) as Span })}>{([4, 12, 26] as Span[]).map((span) => <option key={span} value={span}>{SPAN_NAMES[span]}</option>)}</select></label></>}</h1>
-              <IconButton name="left" label="Back one step" disabled={steps.length === 0} onClick={() => { setLook(steps[steps.length - 1]); setSteps(steps.slice(0, -1)); }} />
+              <IconButton name="toLeft" label="Back one step" disabled={steps.length === 0} onClick={() => { setLook(steps[steps.length - 1]); setSteps(steps.slice(0, -1)); }} />
             </div>
-            {empty ? <div className="stack" style={{ alignItems: 'flex-start', padding: '3rem 0' }}><p className="huge">0</p><p className="say">Your first session draws the first bar here, a minute after you save it. You can keep views before then.</p><Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn></div> : bars ? (
+            {empty ? <div className="stack" style={{ alignItems: 'flex-start', padding: `${gaps.s48} 0` }}><p className="huge">0</p><p className="say">Your first session draws the first bar here, a minute after you save it. You can keep views before then.</p><Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn></div> : bars ? (
               <>
                 <div className="top3">
                   <p><span className="huge">{fmt(total)}</span> {unit}<br /><span className="soft">{range ? (from === to ? `week of ${weekLabel(start + from)}` : `${to - from + 1} weeks, ${weekLabel(start + from)} to the week of ${weekLabel(start + to)}`) : `in ${SPAN_NAMES[report.span]}`}</span></p>
@@ -105,7 +106,7 @@ export function V9({ state }: VersionProps) {
                   : sessions.map((s) => <p key={s.id}><b>{s.title}</b><br />{s.day}, {s.date}<br /><span className="soft">{s.minutes} min, {fmt(s.lifted)} lb</span></p>)) : <p className="soft">{wide ? 'Click a week to look inside it. Drag across several to add them up.' : 'Tap a week to look inside it. Slide across to add several up.'}</p>}</div>
                 <div className="row"><Btn kind="sm" on={against} disabled={!canAgainst} onClick={() => go({ ...look, against: !against })}>{canAgainst ? `Against the ${report.span} weeks before` : 'Nothing earlier to compare with'}</Btn></div>
               </>
-            ) : <><p className="say" style={{ fontSize: '1.1875rem' }}>{said.say}</p><Chart report={report} tall={wide ? '16rem' : '10rem'} />{said.care ? <p className="soft">{said.care}</p> : null}<Numbers report={report} /></>}
+            ) : <><p className="say" style={{ fontSize: texts.s19 }}>{said.say}</p><Chart report={report} tall={wide ? '16rem' : '10rem'} />{said.care ? <p className="soft">{said.care}</p> : null}<Numbers report={report} /></>}
             <div className="keepbar">
               {isKept && id === first ? <span className="grow">This is the view that opens first.{pinned.includes(id) ? ' It has its own tab too.' : ''}</span> : <span className="grow" style={{ flexBasis: '14rem' }}>{isKept ? <b>{said.title}</b> : <><b>You’re just looking.</b> Nothing has changed yet.</>}<br /><span className="soft">It answers “{questionFor(report)}”</span></span>}
               {id === first ? null : <Btn kind="go" onClick={() => keep('first')}>Open to this</Btn>}

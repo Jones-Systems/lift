@@ -6,6 +6,7 @@ import {
   type Change, type PieceId, type Plot, type Report, type TabId, type Trail, type Where,
 } from './shared';
 import { BASE_CSS } from './style';
+import { gaps, leading, sizes, texts } from './tokens';
 
 export type Skin = 'std' | 'ref' | 'cli';
 type Frame = Readonly<{ wide: boolean }>;
@@ -56,7 +57,7 @@ export function Undo({ at, of }: { at: string; of: Changes }) {
   if (of.flash?.at !== at) return null;
   return (
     <span className="undo" role="status">
-      {of.flash.say}{of.flash.undone ? <span style={{ width: '.625rem' }} /> : <button type="button" onClick={of.undo}>Undo</button>}
+      {of.flash.say}{of.flash.undone ? <span style={{ width: sizes.s10 }} /> : <button type="button" onClick={of.undo}>Undo</button>}
     </span>
   );
 }
@@ -83,13 +84,13 @@ export function useArrive<T extends HTMLElement>(key: unknown) {
 /* ---------------- icons ---------------- */
 
 const PATHS = {
-  up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', left: 'M19 12H5M11 6l-6 6 6 6', right: 'M5 12h14M13 6l6 6-6 6', close: 'M6 6l12 12M18 6L6 18',
+  up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', toLeft: 'M19 12H5M11 6l-6 6 6 6', toRight: 'M5 12h14M13 6l6 6-6 6', close: 'M6 6l12 12M18 6L6 18',
   plus: 'M12 5v14M5 12h14', check: 'M5 12.5l4.5 4.5L19 7.5', wide: 'M8 7l-5 5 5 5M16 7l5 5-5 5M3 12h18', narrow: 'M3 7l5 5-5 5M21 7l-5 5 5 5M8 12H3M21 12h-5',
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01', print: 'M7 9V4h10v5M7 17H4v-7h16v7h-3M7 14h10v6H7z', open: 'M9 6l6 6-6 6',
 } as const;
 export type IconName = keyof typeof PATHS;
 export const Icon = ({ name }: { name: IconName }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={name === 'grip' ? 3 : 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ width: '1.25rem', height: '1.25rem', flex: 'none' }}><path d={PATHS[name]} /></svg>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={name === 'grip' ? 3 : 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ width: sizes.s20, height: sizes.s20, flex: 'none' }}><path d={PATHS[name]} /></svg>
 );
 export function IconButton({ name, label, onClick, disabled }: { name: IconName; label: string; onClick: () => void; disabled?: boolean }) {
   return <button type="button" className="iconb" aria-label={label} title={label} onClick={onClick} disabled={disabled}><Icon name={name} /></button>;
@@ -150,7 +151,7 @@ function Reading({ plot, label, style, plain }: { plot: Exclude<Plot, { form: 'r
             <i key={i} className={`${i === count - 1 ? 'now' : ''} ${i === at ? 'at' : ''}`}>{value ? Array.from({ length: value }, (_, n) => <u key={n} />) : <u className="none" />}</i>
           ))}</div>
         ) : <Lines plot={plot} at={at} few={few} />}
-        {plot.form === 'lines' ? <div className="axis" aria-hidden="true" style={{ marginInline: '.5rem' }}>{plot.labels.filter((_, i) => !few || i === 0 || i === count - 1).map((month) => <span key={month}>{month}</span>)}</div> : <Axis labels={plot.labels} />}
+        {plot.form === 'lines' ? <div className="axis" aria-hidden="true" style={{ marginInline: gaps.s8 }}>{plot.labels.filter((_, i) => !few || i === 0 || i === count - 1).map((month) => <span key={month}>{month}</span>)}</div> : <Axis labels={plot.labels} />}
       </div>
     </div>
   );
@@ -201,9 +202,9 @@ export function NextUp({ empty, onOpen, long }: { empty?: boolean; onOpen?: () =
   const [asked, setAsked] = useState(false), wide = useWide(), full = long || wide, open = asked || full;
   if (empty) return <div className="stack" style={{ alignItems: 'flex-start' }}><p>No session is planned yet. Coach can suggest a first one of about 20 minutes.</p><Btn kind="go" onClick={onOpen}>Plan a first session</Btn></div>;
   return (
-    <div className="stack" style={{ gap: '.75rem', alignItems: 'flex-start' }}>
+    <div className="stack" style={{ gap: gaps.s12, alignItems: 'flex-start' }}>
       <p><b>{NEXT.title}</b>, about {NEXT.minutes} minutes. {full ? '' : `Starts with ${NEXT.moves[0].toLowerCase()}.`}</p>
-      {open ? <ul className="small soft" style={{ lineHeight: 1.6 }}>{NEXT.moves.map((move, i) => <li key={move}>{move}, {NEXT.sets[i]}</li>)}</ul> : null}
+      {open ? <ul className="small soft" style={{ lineHeight: leading.open }}>{NEXT.moves.map((move, i) => <li key={move}>{move}, {NEXT.sets[i]}</li>)}</ul> : null}
       {full ? null : <Btn kind="sm" onClick={() => setAsked(!asked)} aria-expanded={open}>{open ? 'Close the list' : 'See what is in it'}</Btn>}
     </div>
   );
@@ -225,7 +226,7 @@ export function CoachNote({ empty }: { empty?: boolean }) {
       : asked.kind === 'report' ? tell(asked.report).say : 'I can answer from your training log: weight, minutes, sets, alignment work and strength. Which would help?');
   };
   return (
-    <div className="stack" style={{ gap: '.75rem' }}>
+    <div className="stack" style={{ gap: gaps.s12 }}>
       <p>{empty ? 'Welcome. Do you already train, or are you starting fresh?' : 'Bench press went up 5 lb on Saturday. Stay at 90 lb tomorrow, or go back to 85?'}</p>
       {log.map((line, i) => <p key={i} className={`bubble ${line.mine ? 'mine' : ''}`}>{line.text}</p>)}
       <div className="row">
@@ -247,7 +248,7 @@ export function Piece({ id, empty, tall, brief, plain, quiet, onPlan }: { id: Pi
   const report = reportOf(id)!; if (empty) return <p className="empty">{EMPTY[report.what]}</p>;
   const said = tell(report);
   return (
-    <div className="stack" style={{ gap: '.5rem' }}>
+    <div className="stack" style={{ gap: gaps.s8 }}>
       {quiet ? null : <p><span className="big">{said.big}</span> <span className="soft">{said.bigNote}</span></p>}
       {brief ? null : <p className="say">{said.say}</p>}
       <Chart report={report} tall={tall} plain={plain} />
@@ -329,7 +330,7 @@ export function OtherTab({ tab, empty }: { tab: TabId; empty?: boolean }) {
       {tab === 'progress' ? <div className="twoup"><div className="stack"><h2 className="h">Steady strength</h2><Piece id={R.strength} empty={empty} tall="14rem" /></div><div className="stack"><h2 className="h">Sets by muscle</h2><Piece id={R.sets} empty={empty} /></div></div> : null}
       {tab === 'coach' ? <CoachNote empty={empty} /> : null}
       {tab === 'body' ? <div className="stack"><h2 className="h">Alignment work</h2><Piece id={R.alignment} empty={empty} /></div> : null}
-      {tab === 'learn' ? <div className="twoup"><div className="stack" style={{ gap: '.25rem', alignItems: 'flex-start' }}>{TOPICS.map(([name], i) => <Btn key={name} kind={i === topic ? '' : 'bare'} onClick={() => setTopic(i)}>{name}</Btn>)}</div><p className="say" style={{ fontSize: '1.25rem' }}>{TOPICS[topic][1]}</p></div> : null}
+      {tab === 'learn' ? <div className="twoup"><div className="stack" style={{ gap: gaps.s4, alignItems: 'flex-start' }}>{TOPICS.map(([name], i) => <Btn key={name} kind={i === topic ? '' : 'bare'} onClick={() => setTopic(i)}>{name}</Btn>)}</div><p className="say" style={{ fontSize: texts.s20 }}>{TOPICS[topic][1]}</p></div> : null}
       {tab === 'community' ? <div className="stack" style={{ alignItems: 'flex-start' }}><p className="say">{group ? 'Groups open here once you join one. Your numbers are never shown to a group.' : 'You haven’t joined a group. Nothing about your training is shared until you choose to.'}</p><Btn onClick={() => setGroup(!group)}>{group ? 'Close' : 'What do groups see?'}</Btn></div> : null}
     </section>
   );
@@ -337,7 +338,7 @@ export function OtherTab({ tab, empty }: { tab: TabId; empty?: boolean }) {
 /** Which screens a change reaches, in words, with the choice beside it. */
 export function WhereLine({ where, onWhere, brief }: { where: Where; onWhere: (where: Where) => void; brief?: boolean }) {
   return (
-    <div className="stack" style={{ gap: '.5rem' }}>
+    <div className="stack" style={{ gap: gaps.s8 }}>
       {brief ? null : <p className="small soft">{WHERE_SAYS[where]}</p>}
       <div className="row" role="group" aria-label="Where changes show">
         <Btn kind="sm" on={where === 'web'} onClick={() => onWhere('web')}>This website</Btn><Btn kind="sm" on={where === 'both'} onClick={() => onWhere('both')}>Website and phone</Btn>
