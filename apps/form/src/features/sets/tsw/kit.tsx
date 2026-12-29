@@ -67,7 +67,7 @@ export function Btn({ label, onPress, kind = 'main', icon, hint, disabled, style
     <Pressable testID={id} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [ks.btn, { backgroundColor: back }, kind === 'plain' && ks.plain, left && ks.left, pressed && ks.pressed, disabled && ks.off, style]}>
       {icon ? <Icon name={icon} size={20} color={text} /> : null}
-      <T kind="strong" tone={text} style={ks.shrink}>{label}</T>
+      <T kind="strong" tone={text} center={!left} style={ks.shrink}>{label}</T>
     </Pressable>
   );
 }
@@ -103,9 +103,9 @@ export function Screen({ children, foot, back, on, pad = 24, top, center, id, ta
   return (
     <View testID={id} style={[ks.fill, { backgroundColor: back ?? skin.paper }]}>
       <View style={{ height: gap }} />
-      {top ? <View style={{ paddingHorizontal: Math.min(pad, 16) }}>{top}</View> : null}
+      {top ? <View style={{ paddingHorizontal: 16 }}>{top}</View> : null}
       <ScrollView ref={ref} style={ks.fill} contentContainerStyle={[ks.grow, { paddingHorizontal: pad, paddingBottom: 16 }, center && ks.middle]} showsVerticalScrollIndicator={false}>{children}</ScrollView>
-      {foot ? <View style={{ paddingHorizontal: Math.min(pad, 24), paddingTop: 8, paddingBottom: tabs ? 8 : 20, gap: 4 }}>{foot}</View> : null}
+      {foot ? <View style={{ paddingHorizontal: Math.max(16, Math.min(pad, 24)), paddingTop: 8, paddingBottom: tabs ? 8 : 20, gap: 4 }}>{foot}</View> : null}
       {tabs}{over}
     </View>
   );

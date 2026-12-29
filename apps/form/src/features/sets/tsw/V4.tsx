@@ -65,14 +65,14 @@ export function V4({ at, seen }: VersionProps) {
       {on ? (
         <Arrive on={on} style={[s.panel, { backgroundColor: skin.wash }]}>
           <View style={[ks.row, s.panelTop]}><View style={ks.fill}><T kind="title" size={22}>{SHORT[on]}, {all[on].lb}</T><T size={16} tone="soft">{all[on].why}</T></View><Nudge name={move(on).name} onLess={() => put(on, step(all[on].lb, -1))} onMore={() => put(on, step(all[on].lb, 1))} back={skin.paper} /></View>
-          {ask ? null : <View style={ks.wrap}><Chip id="tsw-sure" radio={false} back={skin.paper} label={sure.includes(on) ? 'Sure, it stays put' : 'I’m sure of this one'} on={sure.includes(on)} onPress={() => { setSure(sure.includes(on) ? sure.filter((x) => x !== on) : [...sure, on]); setNote(null); }} /></View>}
+          {ask || (short && note) ? null : <View style={ks.wrap}><Chip id="tsw-sure" radio={false} back={skin.paper} label={sure.includes(on) ? 'Sure, it stays put' : 'I’m sure of this one'} on={sure.includes(on)} onPress={() => { setSure(sure.includes(on) ? sure.filter((x) => x !== on) : [...sure, on]); setNote(null); }} /></View>}
         </Arrive>
       ) : <Btn kind="soft" id="tsw-none" label="I don’t know any of them" onPress={() => go('set')} />}
       {ask ? <Btn id="tsw-agree" label={`${all[test].lb} is what I’d pick`} onPress={agreed} /> : <Btn id="tsw-save" label="Use these" onPress={() => { setGhost(null); setNote(null); go('plan2'); }} />}
     </View>}>
       <T kind="title" size={short ? 26 : 30} header style={s.title}>{ask ? `Slide ${SHORT[test].toLowerCase()} to what you’d pick next time` : on ? 'Your rack' : 'Slide the one you know'}</T>
       <View style={s.scale}><T size={16} tone="soft">Lighter</T><T size={16} tone="soft">Heavier</T></View>
-      <View style={{ gap: short ? 4 : 12 }}>{MOVES.map((m) => <Lane key={m.id} id={m.id} lb={all[m.id].lb} was={ghost?.[m.id].lb} col={col} on={on === m.id} sure={sure.includes(m.id)} pick={() => { setOn(m.id); setNote(null); }} put={(lb) => { setOn(m.id); put(m.id, lb); }} />)}</View>
+      <View style={{ gap: short ? 0 : 12 }}>{MOVES.map((m) => <Lane key={m.id} id={m.id} lb={all[m.id].lb} was={ghost?.[m.id].lb} col={col} on={on === m.id} sure={sure.includes(m.id)} pick={() => { setOn(m.id); setNote(null); }} put={(lb) => { setOn(m.id); put(m.id, lb); }} />)}</View>
       {ghost ? <T size={16} tone="soft" style={ks.gap}>The pale shapes are December.</T> : null}
     </Screen>
   );

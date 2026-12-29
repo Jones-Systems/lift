@@ -45,22 +45,22 @@ export function V5({ at, seen }: VersionProps) {
     <Screen on={`${screen}${id}${settled}`} top={<Bar icon="x" label="Leave, everything is kept" onBack={() => { const back = !!refit; setRefit(null); setSettled(false); go(back ? 'home2' : 'home'); }} onWrong={() => setWrong(true)} middle={refit ? null : <T size={16} tone="soft">{i + 1} of 5</T>} />}
       over={<Wrong open={wrong} onClose={() => setWrong(false)} onStop={(_, place) => { setWrong(false); if (place) setOut(loadedBy(place)); setRefit(null); w.quiet(); go('kept'); }} />}
       foot={screen === 'try' ? <Btn id="tsw-did" label="I’ve tried it" onPress={() => { setTold(null); setSettled(false); go('sit'); }} /> : settled ? <Btn id="tsw-next" label={refit || i === ORDER.length - 1 ? 'See my fitting' : `On to the ${move(ORDER[i + 1]).name.toLowerCase()}`} onPress={next} /> : null}>
+      <Body motion={id} rep={5} playing={screen === 'try'} back={skin.paper} style={{ height: Math.round(h * (screen === 'try' ? (short ? 0.4 : 0.5) : short ? 0.22 : 0.32)), marginHorizontal: -24 }} />
       {screen === 'try' ? <>
-        <Body motion={id} rep={5} back={skin.paper} style={{ height: Math.round(h * (short ? 0.4 : 0.5)), marginHorizontal: -24 }} />
         <Arrive on={`${id}${v.lb}`}>
           {told ? <T tone="accent" kind="strong" live style={s.told}>{told}</T> : null}
           <T kind="title" size={short ? 31 : 36} header>{m.name}, {v.lb} pounds</T>
           <T style={s.sub}>{m.how} Five slow ones.{m.small ? ' A small muscle, so this is very light.' : ''}</T>
         </Arrive>
       </> : screen === 'sides' ? <Arrive on="sides" style={s.ask}>
-        <T kind="title" size={36} header>Did both sides feel the same?</T>
+        <T kind="title" size={short ? 29 : 34} header>Did both sides feel the same?</T>
         <T style={ks.gap}>Both sides get the same weight and the same number. This only decides which side goes first.</T>
         <View style={s.words}>{([['The same', 'Sat well on both sides'], ['The left was snugger', 'Sat well, left side goes first'], ['The right was snugger', 'Sat well, right side goes first']] as const).map(([label, why], n) => <Btn key={label} id={`tsw-side-${n}`} kind="soft" left tone={skin.ink} label={label} style={s.word} onPress={() => { w.set(id, v.lb, why, 'tried'); next(); }} />)}</View>
       </Arrive> : settled ? <Arrive on="settled" style={s.ask}>
-        <T kind="title" size={36} header>{m.name}, {v.lb} pounds</T><View style={ks.gapBig}><Changed text={told ?? ''} onUndo={() => { w.undo(); setTold(null); setSettled(false); }} /></View>
+        <T kind="title" size={34} header>{m.name}, {v.lb} pounds</T><View style={ks.gapBig}><Changed text={told ?? ''} onUndo={() => { w.undo(); setTold(null); setSettled(false); }} /></View>
         {w.changes[1] ? <T tone="soft" style={ks.gap}>{move(w.changes[1].id).name} comes down with it, to {w.changes[1].to}. It hasn’t been tried yet.</T> : null}
       </Arrive> : <Arrive on={`sit${id}`} style={s.ask}>
-        <T kind="title" size={38} header>How did {v.lb} pounds sit?</T>
+        <T kind="title" size={short ? 29 : 34} header>How did {v.lb} pounds sit?</T>
         <View style={s.words}>{(Object.keys(SITS) as Sits[]).map((k) => <Btn key={k} kind="soft" left id={`tsw-${k}`} tone={skin.ink} label={SITS[k]} onPress={() => sits(k)} style={s.word} />)}
           <Btn kind="plain" left id="tsw-hurt" label="It hurt somewhere" onPress={() => setWrong(true)} /></View>
       </Arrive>}
@@ -87,5 +87,5 @@ export function V5({ at, seen }: VersionProps) {
   );
 }
 const s = StyleSheet.create({
-  told: { marginBottom: 6 }, sub: { marginTop: 8 }, ask: { marginTop: 36 }, words: { marginTop: 28, gap: 12 }, word: { minHeight: 68, borderRadius: 34 }, date: { marginTop: 14, marginBottom: 6 }, list: { marginTop: 18, gap: 14 }, name: { paddingHorizontal: 0, minHeight: 44, paddingVertical: 4 }, sheetRow: { flexDirection: 'row', alignItems: 'center', marginTop: 16 },
+  told: { marginBottom: 6 }, sub: { marginTop: 8 }, ask: { marginTop: 8 }, words: { marginTop: 18, gap: 10 }, word: { minHeight: 62, borderRadius: 31 }, date: { marginTop: 14, marginBottom: 6 }, list: { marginTop: 18, gap: 14 }, name: { paddingHorizontal: 0, minHeight: 44, paddingVertical: 4 }, sheetRow: { flexDirection: 'row', alignItems: 'center', marginTop: 16 },
 });

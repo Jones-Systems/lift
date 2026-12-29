@@ -24,7 +24,7 @@ const FEB: All = { row: { l: 12, r: 12 }, raise: { l: 5, r: 5 }, side: { l: 20, 
 export function V10({ at, seen }: VersionProps) {
   const { skin } = useKit(), { short } = useWide();
   const [screen, go] = useScreen<S>(at === 'weigh' || at === 'unwell' || at === 'down' ? 'weigh' : at === 'hold' ? 'hold' : at === 'later' ? 'later' : 'fold', seen);
-  const [all, setAll] = useState<All>(at === 'result' ? DEC : at === 'later' ? FEB : {}), [past, setPast] = useState<All | null>(null), [told, setTold] = useState<string | null>(at === 'result' ? 'Row 8 on both sides, down from 10. Your left had to push, so both came down.' : null), [on, setOn] = useState<RowId>('row'), [lb, setLb] = useState(10), [wrong, setWrong] = useState(at === 'unwell'), [out, setOut] = useState<readonly RowId[]>([]), [old, setOld] = useState<All | null>(at === 'later' ? DEC : null);
+  const [all, setAll] = useState<All>(at === 'result' ? DEC : at === 'later' ? FEB : {}), [past, setPast] = useState<All | null>(null), [told, setTold] = useState<string | null>(at === 'result' ? 'Row 8 on both sides, down from 10. Your left had to push, so both came down.' : null), [on, setOn] = useState<RowId>(at === 'hold' ? 'side' : 'row'), [lb, setLb] = useState(10), [wrong, setWrong] = useState(at === 'unwell'), [out, setOut] = useState<readonly RowId[]>([]), [old, setOld] = useState<All | null>(at === 'later' ? DEC : null);
   const rows = ROWS.filter((x) => !out.includes(x.id)), next = rows.find((x) => !all[x.id]), row = ROWS.find((x) => x.id === on)!, known = rows.filter((x) => all[x.id]).length;
   const open = (id: RowId) => { const x = ROWS.find((q) => q.id === id)!; setOn(id); setTold(null); setLb(all[id]?.l && x.kind === 'lb' ? all[id]!.l! : x.first); go(x.kind === 'lb' ? 'weigh' : x.kind === 'hold' ? 'hold' : 'stand'); };
   const save = (p: Pair, text: string) => { setPast(all); setAll({ ...all, [on]: p }); setTold(text); go(old ? 'later' : 'fold'); };
@@ -65,7 +65,7 @@ export function V10({ at, seen }: VersionProps) {
       <T kind="title" size={30} header style={s.top}>{later ? 'Left and right, 9 February' : 'Left and right'}</T>
       <T style={s.sub}>{later ? 'The outline is you in December. Try one again when you like and see if the shape has moved.' : known ? 'Both sides always get the same work.' : 'Sides are rarely the same, and that’s ordinary. Try each on its own, then both get the same work.'}</T>
       <View style={[s.words, ks.row, ks.between]}><T kind="strong" tone="soft">Left</T><T kind="strong" tone="soft">Right</T></View>
-      <View style={{ gap: short ? 10 : 20 }}>{rows.map((x, n) => (
+      <View style={{ gap: short ? 6 : 20 }}>{rows.map((x, n) => (
         <Arrive key={x.id} delay={n * 40}><Pressable testID={`tsw-row-${x.id}`} accessibilityRole="button" accessibilityLabel={`${x.name}. Left ${read(x.kind, all[x.id]?.l ?? null)}. Right ${read(x.kind, all[x.id]?.r ?? null)}`} onPress={() => open(x.id)} style={({ pressed }) => pressed && ks.pressed}>
           <T size={17} kind="strong" center>{x.name}</T>
           <View style={s.wings}><Wing kind={x.kind} max={x.max} v={all[x.id]?.l ?? null} was={old?.[x.id]?.l ?? null} left /><View style={[s.seam, { backgroundColor: skin.paper }]} /><Wing kind={x.kind} max={x.max} v={all[x.id]?.r ?? null} was={old?.[x.id]?.r ?? null} /></View>
@@ -105,7 +105,7 @@ function Hold({ how, onBack, onWrong, over, done }: { how: string; onBack: () =>
   );
 }
 const s = StyleSheet.create({
-  top: { marginTop: 12 }, sub: { marginTop: 6 }, foot: { gap: 10 }, answers: { flexDirection: 'row', gap: 8 }, third: { flex: 1, paddingHorizontal: 8 }, big: { minHeight: 76, borderRadius: 38 }, words: { marginTop: 18, marginBottom: 6 }, wings: { flexDirection: 'row', height: 50, marginTop: 4 }, seam: { width: 4 }, half: { flex: 1 }, wing: { position: 'absolute', top: 0, bottom: 0 },
+  top: { marginTop: 12 }, sub: { marginTop: 6 }, foot: { gap: 10 }, answers: { flexDirection: 'row', gap: 8 }, third: { flex: 1, paddingHorizontal: 8 }, big: { minHeight: 76, borderRadius: 38 }, words: { marginTop: 12, marginBottom: 2 }, wings: { flexDirection: 'row', height: 48, marginTop: 2 }, seam: { width: 4 }, half: { flex: 1 }, wing: { position: 'absolute', top: 0, bottom: 0 },
   wingL: { borderTopLeftRadius: 25, borderBottomLeftRadius: 25, borderTopRightRadius: 6, borderBottomRightRadius: 6 }, wingR: { borderTopRightRadius: 25, borderBottomRightRadius: 25, borderTopLeftRadius: 6, borderBottomLeftRadius: 6 }, value: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center' },
   split: { flexDirection: 'row', alignItems: 'center', flexGrow: 1, minHeight: 170 }, fold: { width: 4, height: 120, borderRadius: 2 }, sideWord: { flex: 1 }, nudge: { alignItems: 'center', marginVertical: 12 }, tall: { flexDirection: 'row', gap: 6, flexGrow: 1, minHeight: 260, marginTop: 20 }, tallHalf: { flex: 1, borderRadius: 36, overflow: 'hidden', justifyContent: 'center' }, fillUp: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 });

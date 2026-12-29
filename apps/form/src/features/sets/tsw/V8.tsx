@@ -9,7 +9,7 @@ import { Arrive, Bar, Btn, Changed, Chip, ks, Nudge, Screen, Sheet, T, Tabs, use
 
 type S = 'home' | 'chart' | 'later';
 const AUGUST: Record<MoveId, number> = { squat: 40, hinge: 45, row: 25, press: 20, overhead: 15, raise: 8 };
-const SHARES = [['Half', 0.5], ['Two thirds', 0.67], ['Most of it', 0.8]] as const;
+const SHARES = [['A third', 0.34], ['Half', 0.5], ['Two thirds', 0.67]] as const;
 const SHORT: Record<MoveId, string> = { squat: 'Squat', hinge: 'Hinge', row: 'Row', press: 'Press', overhead: 'Overhead', raise: 'Side raise' };
 const from = (share: number): Weights => Object.fromEntries(MOVES.map((m): [MoveId, Weight] => [m.id, { lb: under(AUGUST[m.id] * share), known: 'guess', why: `From your ${AUGUST[m.id]} in August.` }])) as Weights;
 type Base = 'august' | 'december' | 'today';
@@ -20,7 +20,7 @@ export function V8({ at, seen }: VersionProps) {
   const [screen, go] = useScreen<S>(at === 'chart' || at === 'result' || at === 'try' || at === 'unwell' || at === 'down' ? 'chart' : at === 'later' || at === 'compare' ? 'later' : 'home', seen);
   const [share, setShare] = useState(0.5), [trying, setTrying] = useState(at === 'try' || at === 'unwell' || at === 'down'), [told, setTold] = useState<string | null>(null), [on, setOn] = useState<MoveId | null>(null), [wrong, setWrong] = useState(at === 'unwell'), [out, setOut] = useState<readonly MoveId[]>([]), [blank, setBlank] = useState(false), [easy, setEasy] = useState(at === 'down' ? 4 : 8);
   const [base, setBase] = useState<Record<MoveId, Base>>(() => Object.fromEntries(MOVES.map((m) => [m.id, 'december'])) as Record<MoveId, Base>), [pick, setPick] = useState(at === 'compare'), [scope, setScope] = useState<MoveId | 'all'>('all');
-  const ids = MOVES.map((m) => m.id).filter((x) => !out.includes(x)), tall = Math.round(h * (short ? 0.44 : 0.5));
+  const ids = MOVES.map((m) => m.id).filter((x) => !out.includes(x)), tall = Math.round(h * 0.5);
 
   const choose = (n: number) => { setShare(n); w.replace(from(n)); setTold(null); setOn(null); setBlank(false); };
   /** Only the easy ones count. The number decides, so nobody has to judge how hard it was. */
@@ -75,7 +75,7 @@ export function V8({ at, seen }: VersionProps) {
       </Sheet>}>
       <T tone="soft" style={s.date}>Tuesday 9 February</T>
       <T kind="title" header>{every && base[ids[0]] === 'today' ? 'Starting from today' : 'Six weeks back in'}</T>
-      <Slope ids={ids} left={Object.fromEntries(MOVES.map((m) => [m.id, of(m.id)])) as Record<MoveId, number>} right={now} names={[every ? BASES[base[ids[0]]].name : 'Dates you chose', 'Now']} height={tall + 20} on={null} pick={(x) => { setScope(x); setPick(true); }} />
+      <Slope ids={ids} left={Object.fromEntries(MOVES.map((m) => [m.id, of(m.id)])) as Record<MoveId, number>} right={now} names={[every ? BASES[base[ids[0]]].name : 'Dates you chose', 'Now']} height={tall + (short ? 0 : 20)} on={null} pick={(x) => { setScope(x); setPick(true); }} />
       <T size={16} tone="soft">Only your own weights. Each one is what you use for eight easy ones, not a best.</T>
     </Screen>
   );
@@ -83,9 +83,9 @@ export function V8({ at, seen }: VersionProps) {
 
 /** Two dates and a line for each movement. The names keep a readable distance, so read the numbers, not the exact slope. */
 function Slope({ ids, left, right, names, height, on, pick }: { ids: readonly MoveId[]; left: Record<MoveId, number> | null; right: Record<MoveId, number>; names: readonly [string, string]; height: number; on: MoveId | null; pick: (id: MoveId) => void }) {
-  const { skin } = useKit(), { w: wide } = useWide(), W = wide - 40, L = 132, R = 74, top = 34, H = height - top, gap = Math.min(46, H / 6.2), max = Math.max(...ids.map((x) => Math.max(left?.[x] ?? 0, right[x])), 20) * 1.02;
+  const { skin } = useKit(), { w: wide } = useWide(), W = wide - 40, L = 132, R = 74, top = 34, H = height - top, gap = Math.min(46, H / 6.9), max = Math.max(...ids.map((x) => Math.max(left?.[x] ?? 0, right[x])), 20) * 1.02;
   const place = (v: Record<MoveId, number>): Record<MoveId, number> => {
-    const order = [...ids].sort((a, b) => v[b] - v[a] || ids.indexOf(a) - ids.indexOf(b)), y = order.map((x) => (1 - v[x] / max) * (H - gap) + gap / 2);
+    const order = [...ids].sort((a, b) => v[b] - v[a] || (left ? left[b] - left[a] : 0) || ids.indexOf(a) - ids.indexOf(b)), y = order.map((x) => (1 - v[x] / max) * (H - gap) + gap / 2);
     for (let k = 1; k < y.length; k += 1) y[k] = Math.max(y[k], y[k - 1] + gap);
     const over = y[y.length - 1] - (H - gap / 2); if (over > 0) { y[y.length - 1] -= over; for (let k = y.length - 2; k >= 0; k -= 1) y[k] = Math.min(y[k], y[k + 1] - gap); }
     return Object.fromEntries(order.map((x, k) => [x, y[k]])) as Record<MoveId, number>;

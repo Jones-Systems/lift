@@ -1,17 +1,19 @@
 // 1. Standard: this one or that one. Borrowed from an eye test: nobody is asked for a number, only which of two they would
 // rather carry on with. Two dumbbells, two answers a movement, five movements. Weeks later, the same two again.
 import { useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { MOVES, move, rackAt, RACK, step, type MoveId } from './data';
-import { Arrive, Bar, Btn, Changed, ks, Nudge, Screen, T, Tabs, useGlide, useKit, useScreen, useWeights, useWide, Wrong, type VersionProps } from './kit';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { MOVES, move, rackAt, RACK, startLight, step, type MoveId, type Weights } from './data';
+import { Arrive, Bar, Btn, Changed, ks, Screen, T, Tabs, useGlide, useKit, useScreen, useWeights, useWide, Wrong, type VersionProps } from './kit';
 
 type S = 'home' | 'ready' | 'pair' | 'kept' | 'home2' | 'again';
 const ORDER: readonly MoveId[] = ['squat', 'row', 'press', 'hinge', 'overhead'];
 type Pair = { lo: number; hi: number; round: number; /** Why this second pair, in a few words. */ now?: string };
 const pairFor = (lb: number): Pair => ({ lo: lb, hi: step(lb, 2), round: 1 });
 
+const sample = (): Weights => { const t = (lb: number, why: string) => ({ lb, known: 'tried' as const, why }); return { ...startLight(), squat: t(15, 'You’d rather carry on with 15 than 18.'), row: t(10, '10 felt as good as 8.'), press: t(8, 'You’d rather carry on with 8 than 12.'), hinge: t(18, '18 felt as good as 15.'), overhead: t(5, 'You’d rather carry on with 5 than 8.') }; };
+
 export function V1({ at, seen }: VersionProps) {
-  const { skin } = useKit(), { short } = useWide(), w = useWeights();
+  const { skin } = useKit(), { short } = useWide(), w = useWeights(at === 'result' ? sample : undefined);
   const [screen, go] = useScreen<S>(at === 'pair' || at === 'unwell' ? 'pair' : at === 'result' ? 'kept' : at === 'later' ? 'home2' : at === 'paused' ? 'home' : 'home', seen);
   const [i, setI] = useState(at === 'paused' ? 2 : 0), [pair, setPair] = useState<Pair>(pairFor(at === 'paused' ? 8 : 10)), [picked, setPicked] = useState<'lo' | 'hi' | null>(null), [wrong, setWrong] = useState(at === 'unwell'), [out, setOut] = useState<readonly MoveId[]>([]), [skipped, setSkipped] = useState(false), [said, setSaid] = useState<Partial<Record<MoveId, string>>>({}), [later, setLater] = useState<'lo' | 'hi' | null>(null);
   const id = ORDER[i], m = move(id), begun = i > 0 || pair.round > 1;
@@ -23,7 +25,7 @@ export function V1({ at, seen }: VersionProps) {
     w.replace(next); setSaid({ ...said, [id]: why }); setPicked(side);
   };
   const pick = (what: 'lo' | 'hi' | 'same' | 'heavy') => {
-    if (what === 'heavy') { if (pair.lo <= RACK[0]) { settle('lo'); return; } setPair({ lo: step(pair.lo, -2), hi: pair.lo, round: 2, now: 'Lighter this time. Both were too heavy, and that’s useful to know.' }); return; }
+    if (what === 'heavy') { if (pair.lo <= RACK[0]) { settle('lo'); return; } const hi = step(pair.lo, -1); setPair({ lo: hi === RACK[0] ? hi : step(hi, -1), hi: hi === RACK[0] ? step(hi, 1) : hi, round: 2, now: 'Lighter this time. Both were too heavy, and that’s useful to know.' }); return; }
     if (what === 'lo') settle('lo'); else if (pair.round === 1) setPair({ lo: pair.hi, hi: step(pair.hi, 1), round: 2, now: what === 'same' ? 'No difference, so one step heavier.' : 'You liked the heavier one, so one more step.' }); else settle('hi');
   };
   const onward = () => {
@@ -93,21 +95,27 @@ export function V1({ at, seen }: VersionProps) {
       {change ? <Changed text={`${move(change.id).name} ${change.to > change.from ? 'up' : 'down'} from ${change.from} to ${change.to}.${w.changes[1] ? ` ${move(w.changes[1].id).name} moved with it.` : ''}`} onUndo={w.undo} /> : null}
       <Btn id="tsw-save" label="Use these on Thursday" onPress={() => go('home2')} />
     </View>}>
-      <View style={s.keptHead}><T kind="title" size={34} header>{skipped ? 'Starting light' : 'Where you’ll start'}</T><T tone="soft" style={ks.gap}>{skipped ? 'Nothing is known yet, so these sit at the light end. Change any of them.' : 'First weights, not targets. Swipe across, and change any of them.'}</T></View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.strip}>
-        {MOVES.filter((x) => !out.includes(x.id)).map((x, n) => { const v = w.now[x.id]; return (
-          <View key={x.id} style={[s.pane, { backgroundColor: n % 2 ? skin.wash2 : skin.wash, minHeight: short ? 270 : 380 }]}>
-            <T kind="strong" size={20}>{x.name}</T>
-            <T kind="title" size={84} style={s.big}>{v.lb}</T><T tone="soft">pounds{x.hold.includes('each hand') ? ', each hand' : ''}</T>
-            <T size={16} style={s.why}>{x.small && v.known === 'open' ? 'Not tried. Small muscles don’t follow the big ones, so this is a light guess.' : v.known === 'open' ? 'Not known yet. This is the light end.' : v.why}</T>
-            <Nudge name={x.name} onLess={() => w.feel(x.id, 'heavy', 'You asked for lighter.')} onMore={() => w.feel(x.id, 'light', 'You asked for heavier.')} back={skin.paper} id={`tsw-${x.id}`} />
-          </View>
+      <View style={s.keptHead}><T kind="title" size={34} header>{skipped ? 'Starting light' : 'Where you’ll start'}</T><T tone="soft" style={ks.gap}>{skipped ? 'Nothing is known yet, so these sit at the light end. Tap a number beside one to change it.' : 'First weights in pounds, not targets. Rather have the one beside it? Tap it.'}</T></View>
+      <View style={s.list}>
+        {MOVES.filter((x) => !out.includes(x.id)).map((x, n) => { const v = w.now[x.id], less = step(v.lb, -1), more = step(v.lb, 1); return (
+          <Arrive key={x.id} delay={n * 40} style={s.keptRow}>
+            <View style={ks.fill}><T kind="title" size={21}>{x.name}</T><T size={16} tone="soft">{x.small && v.known === 'open' ? 'Not tried, a light guess.' : v.known === 'open' ? 'Not known yet. The light end.' : v.why}</T></View>
+            <View style={ks.row}>
+              <Side lb={less} off={less === v.lb} name={x.name} word="lighter" id={`tsw-${x.id}-less`} onPress={() => w.feel(x.id, 'heavy', 'You asked for lighter.')} />
+              <Arrive on={v.lb} from={0} style={[s.chosen, { backgroundColor: skin.wash2 }]}><T kind="title" size={30} center lines={1}>{v.lb}</T></Arrive>
+              <Side lb={more} off={more === v.lb} name={x.name} word="heavier" id={`tsw-${x.id}-more`} onPress={() => w.feel(x.id, 'light', 'You asked for heavier.')} />
+            </View>
+          </Arrive>
         ); })}
-      </ScrollView>
+      </View>
     </Screen>
   );
 }
 
+/** The weight next door, quiet until someone would rather have it. */
+function Side({ lb, off, name, word, id, onPress }: { lb: number; off: boolean; name: string; word: string; id: string; onPress: () => void }) {
+  return <Pressable testID={id} accessibilityRole="button" accessibilityLabel={`${name}, one ${word}, ${lb} pounds`} disabled={off} onPress={onPress} style={({ pressed }) => [s.beside, pressed && ks.pressed]}><T kind="title" size={20} tone="soft" center lines={1}>{off ? ' ' : lb}</T></Pressable>;
+}
 function Half({ lb, word, share, tone, onPress, id, done, note }: { lb: number; word: string; share: number; tone: string; onPress: () => void; id: string; done: boolean; note?: string }) {
   const wide = useGlide(share), quiet = share === 0;
   return (
@@ -121,5 +129,5 @@ function Half({ lb, word, share, tone, onPress, id, done, note }: { lb: number; 
 const s = StyleSheet.create({
   homeHead: { paddingHorizontal: 8, paddingTop: 12, paddingBottom: 20, gap: 8 }, taste: { flexGrow: 1, borderRadius: 36, marginHorizontal: 3, alignItems: 'center', justifyContent: 'center' }, under: { flexDirection: 'row', gap: 8 },
   pairHead: { paddingHorizontal: 8, paddingTop: 12, paddingBottom: 16, gap: 4 }, halves: { flexDirection: 'row', flexGrow: 1 }, half: { flexBasis: 0, overflow: 'hidden' }, halfIn: { flex: 1, borderRadius: 36, alignItems: 'center', justifyContent: 'center', paddingVertical: 20 }, note: { marginTop: 18, paddingHorizontal: 28 },
-  keptHead: { paddingHorizontal: 24, paddingTop: 14 }, strip: { paddingHorizontal: 20, paddingTop: 22, gap: 10 }, pane: { width: 236, borderRadius: 36, padding: 24, justifyContent: 'space-between' }, big: { marginTop: 14 }, why: { flexGrow: 1, marginTop: 14, marginBottom: 14 }, foot: { gap: 10 },
+  keptHead: { paddingHorizontal: 24, paddingTop: 14 }, list: { paddingHorizontal: 20, paddingTop: 18, gap: 16 }, keptRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 4 }, chosen: { width: 64, height: 60, borderRadius: 24, justifyContent: 'center' }, beside: { width: 44, height: 60, justifyContent: 'center' }, foot: { gap: 10 },
 });

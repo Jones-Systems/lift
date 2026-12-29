@@ -29,7 +29,7 @@ function guess(picks: Picks): Weights {
     for (const t of THINGS) {
       const how = picks[t.id], hand = t.to[m.id]; if (!how || !hand) continue;
       const lb = under(hand * SHARE[how]); if (best && lb <= best.lb) continue;
-      best = { lb, known: 'guess', why: `${how === 'easy' ? 'A little less than' : 'About half of'} ${t.say}. You lift that once. Here it’s eight times.` };
+      best = { lb, known: 'guess', why: `${how === 'easy' ? 'A little less than' : 'About half of'} ${t.say}.` };
     }
     out[m.id] = best ?? { lb: m.light, known: 'open', why: m.id === 'press' ? 'Nothing at home is quite like pushing up from your chest, so this is the light end.' : 'Nothing you picked is like this one, so this is the light end.' };
   }
@@ -90,8 +90,9 @@ export function V3({ at, seen }: VersionProps) {
           <View key={m.id} style={[s.page, { minHeight: short ? 300 : 430 }]}>
             <T kind="title" size={24}>{m.name}</T>
             <View style={[ks.base, s.num]}><T kind="title" size={96}>{v.lb}</T><T tone="soft" style={s.unit}>pounds{m.hold.includes('each hand') ? '\neach hand' : ''}</T></View>
-            <T size={19} style={s.why}>{v.why}</T>
             <Nudge name={m.name} id={`tsw-${m.id}`} onLess={() => w.feel(m.id, 'heavy', 'You asked for lighter.')} onMore={() => w.feel(m.id, 'light', 'You asked for heavier.')} />
+            <T kind="title" size={short ? 22 : 27} lead={1.22} tone={v.known === 'open' ? 'soft' : 'accent'} style={s.why}>{v.why}</T>
+            {/^(A little|About)/.test(v.why) ? <T tone="soft">You lift that once. Here it’s eight times.</T> : null}
           </View>
         ); })}
       </ScrollView>
@@ -100,5 +101,5 @@ export function V3({ at, seen }: VersionProps) {
 }
 const s = StyleSheet.create({
   date: { marginTop: 14, marginBottom: 10 }, flat: { paddingHorizontal: 0, marginTop: 6 }, title: { marginTop: 12 }, sub: { marginTop: 6 }, cloud: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 16, marginHorizontal: -12, rowGap: 4 },
-  thing: { borderRadius: 24, paddingHorizontal: 12, paddingVertical: 8, minHeight: 46 }, head: { paddingHorizontal: 24, paddingTop: 12 }, pages: { paddingHorizontal: 24, paddingTop: 26, gap: 24 }, page: { width: 272 }, num: { gap: 10, marginTop: 12 }, unit: { flexShrink: 1 }, why: { flexGrow: 1, marginTop: 10, marginBottom: 16 }, foot: { gap: 10 },
+  thing: { borderRadius: 24, paddingHorizontal: 12, paddingVertical: 6, minHeight: 46, justifyContent: 'center' }, head: { paddingHorizontal: 24, paddingTop: 12 }, pages: { paddingHorizontal: 24, paddingTop: 26, gap: 24 }, page: { width: 272 }, num: { gap: 10, marginTop: 8, marginBottom: 12 }, unit: { flexShrink: 1 }, why: { marginTop: 24, marginBottom: 10 }, foot: { gap: 10 },
 });

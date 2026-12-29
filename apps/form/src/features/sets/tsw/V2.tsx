@@ -16,15 +16,16 @@ const line = (c: Change[], id: MoveId): string => { const own = c.find((x) => x.
 export function V2({ at, seen }: VersionProps) {
   const { skin } = useKit(), { short } = useWide(), w = useWeights(at === 'later' || at === 'replay' ? found : undefined), [again, setAgain] = useState(at === 'later' || at === 'replay');
   const [screen, go] = useScreen<S>(at === 'set' || at === 'down' || at === 'unwell' || at === 'replay' ? 'set' : at === 'result' ? 'done' : at === 'later' ? 'home2' : 'home', seen);
-  const [i, setI] = useState(0), [set, setSet] = useState(1), [reps, setReps] = useState(at === 'down' ? 5 : WANT), [asked, setAsked] = useState(false), [told, setTold] = useState<string | null>(null), [wrong, setWrong] = useState(at === 'unwell'), [out, setOut] = useState<readonly MoveId[]>([]), wheel = useRef<ScrollView | null>(null);
+  const [i, setI] = useState(0), [set, setSet] = useState(1), [reps, setReps] = useState(at === 'down' ? 5 : WANT), [asked, setAsked] = useState(false), [told, setTold] = useState<string | null>(null), [wrong, setWrong] = useState(at === 'unwell'), [out, setOut] = useState<readonly MoveId[]>([]), [first, setFirst] = useState<{ lb: number; reps: number } | null>(null), wheel = useRef<ScrollView | null>(null);
   const list = MOVES.filter((m) => !out.includes(m.id)), m = list[Math.min(i, list.length - 1)] ?? MOVES[0], now = w.now[m.id], finding = set === 1;
 
   const log = () => {
     if (!finding) { if (set < 3) { setSet(set + 1); setTold(null); w.quiet(); } else after(); return; }
-    if (reps < WANT - 1) { const c = w.feel(m.id, 'heavy', `You stopped at ${reps} of ${WANT}, so there’s no need to fight for the rest.`); setTold(line(c, m.id)); setSet(2); setReps(WANT); return; }
+    if (reps < WANT - 1) { setFirst({ lb: now.lb, reps }); const c = w.feel(m.id, 'heavy', `You stopped at ${reps} of ${WANT}, so there’s no need to fight for the rest.`); setTold(line(c, m.id)); setSet(2); setReps(WANT); return; }
     setAsked(true);
   };
   const tell = (x: Last) => {
+    setFirst({ lb: now.lb, reps });
     setAsked(false); setSet(2); setReps(WANT);
     if (x === 'slow') { w.feel(m.id, 'right', 'The last two slowed a little. That’s a good place to start.'); setTold(`Stay with ${now.lb}. The last two slowed a little, which is where a first weight should be.`); return; }
     setTold(line(w.feel(m.id, x === 'same' ? 'light' : 'heavy', x === 'same' ? 'The last two looked just like the first.' : 'You had to push, and a first weight shouldn’t ask for that.'), m.id));
@@ -74,7 +75,16 @@ export function V2({ at, seen }: VersionProps) {
             <T size={16} tone="soft">{WANT} reps. Stop sooner if you like, while you still have a few good ones left.</T>
           </Arrive>
         ) : (
-          <Arrive on={`work${set}`} style={s.ask}><T size={20}>{m.cue}</T><T tone="soft" style={ks.gap}>{set === 2 ? 'This one counts as training. Same weight for set three.' : 'Last set of this one.'}{m.sided ? ' Same weight on both sides.' : ''}</T></Arrive>
+          <View style={s.ladder}>
+            {[1, 2, 3].map((n) => { const here = n === set, past = n < set; return (
+              <Arrive key={n} on={`${n}${here}${n === 1 ? first?.lb : now.lb}`} style={[s.rung, { backgroundColor: here ? skin.wash2 : 'transparent', minHeight: here ? (short ? 96 : 132) : short ? 48 : 60 }]}>
+                <T tone="soft" size={16} style={s.rungName}>Set {n}</T>
+                <T kind="title" size={here ? (short ? 60 : 84) : 28} tone={here ? 'ink' : 'soft'} lines={1}>{n === 1 ? first?.lb ?? now.lb : now.lb}</T>
+                <T size={16} tone="soft" style={ks.fill}>{n === 1 ? `pounds, ${first?.reps ?? WANT} reps` : past ? `pounds, ${WANT} reps` : here ? 'pounds' : 'the same'}</T>
+              </Arrive>
+            ); })}
+            <T style={s.cue}>{m.cue}{m.sided ? ' Same weight on both sides.' : ''}</T>
+          </View>
         )}
       </Screen>
       <View style={[s.dock, { backgroundColor: skin.wash }]}>
@@ -95,7 +105,7 @@ function Dial({ label, value, onLess, onMore, id }: { label: string; value: numb
 }
 const s = StyleSheet.create({
   date: { marginTop: 14, marginBottom: 6 }, list: { marginTop: 24, gap: 14 }, item: { gap: 12 }, flat: { paddingHorizontal: 0, marginTop: 10 }, sets: { flexDirection: 'row', gap: 6 }, dot: { height: 14, borderRadius: 7 },
-  head: { marginTop: 8, gap: 4 }, ask: { marginTop: 18 }, then: { marginTop: 4 }, wheel: { marginHorizontal: -24, marginTop: 8, flexGrow: 0 }, wheelIn: { paddingHorizontal: 24, gap: 8, alignItems: 'center', height: 128 }, weight: { width: 68, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  head: { marginTop: 8, gap: 4 }, ask: { marginTop: 18 }, ladder: { marginTop: 14, marginHorizontal: -8, gap: 6 }, rung: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 32, paddingHorizontal: 20 }, rungName: { width: 46 }, cue: { marginTop: 10, paddingHorizontal: 8 }, then: { marginTop: 4 }, wheel: { marginHorizontal: -24, marginTop: 8, flexGrow: 0 }, wheelIn: { paddingHorizontal: 24, gap: 8, alignItems: 'center', height: 128 }, weight: { width: 68, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   dock: { borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 18, gap: 10 }, said: { justifyContent: 'center' }, controls: { flexDirection: 'row', gap: 12 }, dial: { flex: 1, flexDirection: 'row', alignItems: 'center' }, value: { flex: 1 },
   found: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 24 }, bubble: { borderRadius: 28, paddingHorizontal: 20, paddingVertical: 14, minWidth: 108 },
 });
