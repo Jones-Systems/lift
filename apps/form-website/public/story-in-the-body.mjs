@@ -65,9 +65,9 @@ export const scenes = [
     title: 'Then <em>life happens.</em>', copy: {x: 0, y: .30, tall: 'top'},
     alt: 'Ordinary setbacks. The player sits on the floor with an ice pack on his knee. The dancer makes a quiet phone call beside a stopped car with its hazard lights on. The hiker leans over a laptop at a desk lamp at night. Single lights, at a knee, a back, the hips and a neck, have gone dim.',
     wide: [[0, 0, .10, .46, .965], [.17, 0, .045, .455, .965], [1, 7.95, .62, .45, .97]],
-    tall: [[.05, -.36, .5, .38, .93], [.46, 2.6, .5, .37, .945], [.87, 5.35, .5, .345, .93]],
+    tall: [[.05, -.36, .5, .38, .93], [.46, 2.6, .5, .36, .96], [.87, 5.35, .5, .345, .93]],
     items: [
-      {id: 'thing-car', x: 5.25, tx: 2.75, near: .76, haze: .1},
+      {id: 'thing-car', x: 5.25, tx: 2.75, near: .76, haze: .25},
       {id: 'player-mid-ice', x: 2.35, tx: 0, lit: dims(['knR', 'anR'], .1, .3)},
       {id: 'dancer-mid-call', x: 5.1, tx: 2.6, lit: dims(['back'], .42, .62)},
       {id: 'hiker-mid-desk', x: 7.6, tx: 5.0, lit: dims(['hipL', 'hipR', 'neck'], .74, .93)},
@@ -90,10 +90,10 @@ export const scenes = [
     title: 'She stops short. <em>The trail waits.</em>', copy: {x: .85, y: .24, tall: 'top'},
     alt: 'The dancer begins a turn and stops, one hand at her back. On the trail the hiker rests while her partner waits ahead and looks back to her. The lights at a back, an ankle, the hips and a neck are faint.',
     wide: [[0, 0, .20, .44, .95], [1, 4.0, .74, .43, .95]],
-    tall: [[.06, .04, .5, .355, .95], [.52, 1.35, .5, .36, .945], [.9, 1.85, .5, .35, .945]],
+    tall: [[.06, .04, .5, .345, .955], [.52, 1.58, .5, .355, .945], [.9, 1.74, .5, .35, .945]],
     items: [
       {id: 'dancer-mid-stop', x: 0, lit: dims(['anR', 'back'], .05, .28, .05, .55)},
-      {id: 'partner-mid-wait', x: 4.4, tx: 2.1, near: .78, haze: .12, lit: dims(['knL'], -1, 0, .3, .5)},
+      {id: 'partner-mid-wait', x: 4.4, tx: 1.95, near: .78, haze: .12, lit: dims(['knL'], -1, 0, .3, .5)},
       {id: 'hiker-mid-rest', x: 3.15, tx: 1.35, lit: dims(['hipL', 'hipR', 'neck'], -1, 0, .05, .5)},
     ],
   },
@@ -133,13 +133,13 @@ export const scenes = [
     title: 'We were told: older means stiffer, <em>and doing less.</em>', copy: {x: 0, y: .24, tall: 'top', show: [-.02, .03, .17, .21], big: true},
     more: {title: 'That isn’t the <em>whole story.</em>', copy: {fix: 'top', tall: 'top', show: [.22, .26, .60, .64]}},
     alt: 'Three people of 40, 60 and 80, each strong and at ease: one running, one balanced on one leg with arms and leg stretched out, one lifting two small weights overhead.',
-    right: {wide: 11.85, tall: 6.55},
+    right: {wide: 11.85, tall: 7.1},
     wide: [[0, 0, .08, .45, .985], [.13, 0, .045, .445, .985], [.66, 8.3, .60, .43, .985], [.82, 9.7, .13, .43, .985], [1, 9.7, .08, .43, .985]],
-    tall: [[.04, 1.36, .5, .365, .97], [.16, 1.4, .5, .37, .97], [.32, 1.9, .5, .37, .97], [.49, 3.5, .5, .335, .955], [.65, 5.05, .5, .37, .985], [.83, 6.5, .5, .27, .965], [.95, 6.52, .5, .27, .965]],
+    tall: [[.04, 1.36, .5, .365, .97], [.16, 1.4, .5, .37, .97], [.32, 1.9, .5, .37, .97], [.49, 4.0, .5, .335, .955], [.65, 5.6, .5, .37, .985], [.83, 7.05, .5, .27, .965], [.95, 7.07, .5, .27, .965]],
     items: [
       {id: 'person-40', x: 2.95, tx: 1.8},
       {id: 'person-60', x: 5.3, tx: 3.75},
-      {id: 'person-80', x: 7.55, tx: 5.05},
+      {id: 'person-80', x: 7.55, tx: 5.6},
     ],
     facts: [
       {x: 3.40, y: .605, q: .32, age: 40},
@@ -161,7 +161,7 @@ export const scenes = [
     alt: 'The hiker bends at the hips with a small weight, the player walks with a weight in one hand, and the dancer presses two light weights overhead, all of them at ease.',
     left: {wide: -.5, tall: -.32},
     wide: [[0, 0, .24, .46, .97], [.3, 0, .16, .46, .97], [1, 4.4, .72, .47, .98]],
-    tall: [[.08, 0, .5, .36, .97], [.48, 1.12, .5, .35, .97], [.92, 2.2, .5, .33, .97]],
+    tall: [[.08, 0, .5, .36, .97], [.48, 1.12, .5, .35, .97], [.92, 2.2, .5, .30, .97]],
     items: [
       {id: 'hiker-old-hinge', x: 0, tx: 0},
       {id: 'player-old-carry', x: 3.1, tx: 1.12},
@@ -170,7 +170,7 @@ export const scenes = [
   },
   {
     id: 10, len: 1.25, rest: 1, tone: {top: '#fff5dc', bottom: '#f6dcaa', sat: 1},
-    title: 'Back in it, <em>their own way.</em>', copy: {fix: 'top', side: 'left', show: [.62, .82, 2, 3], tall: 'bottom'},
+    title: 'Back in it, <em>their own way.</em>', copy: {fix: 'top', side: 'left', show: [.62, .82, 2, 3], tallShow: [.16, .26, 2, 3], tall: 'bottom'},
     alt: 'The four, older now and lit from head to foot, back in what they love: the couple on the trail, the player taking a set shot, the dancer in an easier arabesque.',
     wide: [[0, .3, .42, .54, 1.06], [.5, 2.3, .54, .50, 1.05], [.92, 1.76, .5, .36, .965, 4.6]],
     tall: [[.08, 0, .5, .50, .99], [.32, .82, .5, .48, .99], [.6, 1.85, .5, .42, 1.02], [.92, 3.05, .5, .44, 1.02]],
@@ -259,8 +259,16 @@ void main(){ vUv=aUv; vec2 p=vec2((aUv.x-uFrame.x)*uFrame.z,(uFrame.y-aUv.y)*uFr
 const BODY_F = `${HEAD}
 in vec2 vUv; in vec2 vP; out vec4 o; uniform sampler2D uTex; uniform vec4 uCellA; uniform vec4 uCellB; uniform float uCellMix;
 uniform vec2 uJ[15]; uniform float uL[15]; uniform float uBody; uniform vec4 uGrade; uniform vec3 uHaze; uniform float uSpread; uniform float uDark;
+uniform vec2 uP[24]; uniform vec2 uPA[24]; uniform vec2 uPB[24]; uniform vec4 uFrame;
+vec4 cell(vec4 box,vec2 uv){ return texture(uTex,box.xy+clamp(uv,.002,.998)*box.zw); }
 void main(){
-  vec2 uv=clamp(vUv,.002,.998); vec4 c=texture(uTex,uCellA.xy+uv*uCellA.zw); if(uCellMix>.001) c=mix(c,texture(uTex,uCellB.xy+uv*uCellB.zw),uCellMix);
+  vec4 c;
+  if(uCellMix>.004&&uCellMix<.996){
+    // Between two frames both pictures are first carried to the joints as they are now, so limbs meet instead of doubling.
+    vec2 da=vec2(0.),db=vec2(0.); float s=.012;
+    for(int i=0;i<24;i++){ vec2 d=vP-uP[i]; float w=exp(-dot(d,d)/.013); da+=w*(uP[i]-uPA[i]); db+=w*(uP[i]-uPB[i]); s+=w; }
+    vec2 toUv=vec2(1./uFrame.z,-1./uFrame.w); c=mix(cell(uCellA,vUv-da/s*toUv),cell(uCellB,vUv-db/s*toUv),uCellMix);
+  } else c=cell(uCellMix<.5?uCellA:uCellB,vUv);
   if(c.a<.004) discard;
   float l=dot(c.rgb,vec3(.3,.59,.11)); c.rgb=mix(vec3(l),c.rgb,uGrade.x);
   if(uBody>.5 && c.a>.02){ float g=0.;
@@ -291,15 +299,23 @@ void main(){ float d=dot(vD,vD); if(d>1.||vW<.01) discard; float edge=(1.-d)*(1.
 const FULL_V = `${HEAD}
 layout(location=0) in vec2 aUv; out vec2 vUv; void main(){ vUv=aUv; gl_Position=vec4(aUv.x*2.-1.,1.-aUv.y*2.,0.,1.); }`;
 const FULL_F = `${HEAD}
-in vec2 vUv; out vec4 o; uniform vec3 uTop[6]; uniform vec3 uBottom[6]; uniform vec4 uGlow; uniform vec3 uGlowColor; uniform vec2 uVeil; uniform vec2 uCorner; uniform float uAspect; uniform float uTime;
+in vec2 vUv; out vec4 o; uniform vec3 uTop[6]; uniform vec3 uBottom[6]; uniform vec4 uGlow; uniform vec3 uGlowColor; uniform vec3 uVeil; uniform vec2 uCorner; uniform float uAspect; uniform float uTime;
 float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 void main(){ vec3 a=vec3(0.),b=vec3(0.); float s=0.;
   for(int i=0;i<6;i++){ float d=(vUv.x-float(i)/5.)*5.; float w=exp(-d*d*.9); a+=uTop[i]*w; b+=uBottom[i]*w; s+=w; }
-  vec3 c=mix(a/s,b/s,smoothstep(-.05,1.05,vUv.y));
-  vec2 g=vec2((vUv.x-uGlow.x)*uAspect,(vUv.y-uGlow.y)*1.15); c=mix(c,uGlowColor,uGlow.z*exp(-dot(g,g)/uGlow.w));
-  float al=1.; if(uVeil.x>=0.) { al=max(uVeil.x*smoothstep(.54,.78,vUv.y),uVeil.y*(1.-smoothstep(.20,.36,vUv.y)));
+  vec3 c=mix(a/s,b/s,smoothstep(-.05,1.,vUv.y));
+  vec2 g=vec2((vUv.x-uGlow.x)*uAspect,(vUv.y-uGlow.y)*1.15); c=mix(c,uGlowColor,uGlow.z*exp(-dot(g,g)/uGlow.w)*(1.-smoothstep(.72,1.,vUv.y)));
+  float al=1.; if(uVeil.x>=0.) { al=max(uVeil.x*smoothstep(.54,.78,vUv.y),uVeil.y*(1.-smoothstep(uVeil.z-.03,uVeil.z+.035,vUv.y)));
     float ends=max(1.-smoothstep(uCorner.x,uCorner.x*2.,vUv.x),smoothstep(1.-uCorner.y*1.6,1.-uCorner.y,vUv.x)); al=max(al,.8*ends*(1.-smoothstep(.03,.10,vUv.y))); }
   c+=(hash(gl_FragCoord.xy)-.5)/160.; o=vec4(c*al,al); }`;
+
+// Joints plus the middle of each limb: enough points to carry one frame of a movement onto the next.
+const LIMBS = [[3, 5], [4, 6], [5, 7], [6, 8], [9, 11], [10, 12], [11, 13], [12, 14], [1, 2]];
+function withLimbs(j, out = new Float32Array(48)) {
+  out.set(j);
+  LIMBS.forEach(([a, b], i) => { out[30 + i * 2] = (j[a * 2] + j[b * 2]) / 2; out[31 + i * 2] = (j[a * 2 + 1] + j[b * 2 + 1]) / 2; });
+  return out;
+}
 
 function program(gl, vertex, fragment) {
   const make = (type, source) => { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); return s; };
@@ -345,7 +361,7 @@ function createStage(story, figures) {
     };
     const loose = new Float32Array(16);
     (figure.loose ?? []).slice(0, 4).forEach(([x, y, w, h], i) => loose.set([(x + w / 2 - anchor) * across, (figure.floor - y - h / 2) * down, w * across / 2, h * down / 2], i * 4));
-    return [{...item, figure, across, down, anchor, index, frames: frames.map(metres), loose, body: Boolean(first), phase: (index * 3 + order) * 1.93, texture: null, ready: 0, state: 'idle', j: new Float32Array(30), l: new Float32Array(15)}];
+    return [{...item, figure, across, down, anchor, index, frames: frames.map(metres), flat: frames.map(set => withLimbs(set ? metres(set).flat() : new Float32Array(30))), points: new Float32Array(48), loose, body: Boolean(first), phase: (index * 3 + order) * 1.93, texture: null, ready: 0, state: 'idle', j: new Float32Array(30), l: new Float32Array(15)}];
   }));
   for (const item of items) item.near ??= 1;
   const weights = new Float32Array(JOINTS.map(name => WEIGHT[name]));
@@ -416,6 +432,7 @@ function createStage(story, figures) {
     W = width; H = height; dpr = Math.min(devicePixelRatio || 1, W < 760 ? 1.5 : 2);
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     route = plan(W / H); story.classList.toggle('is-tall', route.tall);
+    for (const copy of copies) copy.end = (copy.node.offsetTop + copy.node.offsetHeight) / H;
     read(); if (Math.abs(target - t) > 0) t = target;
   }
   const header = document.querySelector('.itb-header');
@@ -434,7 +451,7 @@ function createStage(story, figures) {
       else { opacity = smooth(q, .1, .18) * (1 - smooth(q, 1, 1.07)); dx = (W / 2) + (p.origin + fact.x - x) * zoom * H; }
     } else {
       const edge = 1 / scene.len, first = scene.id === 1, final = scene.id === scenes.length;
-      const s = spec.show ?? [first ? -2 : 0, first ? -1 : edge * .06, 1 - edge * .09, 1 - edge * .02];
+      const s = (route.tall ? spec.tallShow : null) ?? spec.show ?? [first ? -2 : 0, first ? -1 : edge * .06, 1 - edge * .09, 1 - edge * .02];
       const free = !route.tall && !spec.fix;
       if (free && !spec.show) opacity = (first ? 1 : smooth(q, -.12 / scene.len, .12 / scene.len)) * (1 - smooth(q, 1 - .05 / scene.len, 1 + .16 / scene.len));
       else opacity = smooth(q, s[0], s[1]) * (final ? 1 : 1 - smooth(q, s[2], s[3]));
@@ -459,11 +476,11 @@ function createStage(story, figures) {
     stock(now_);
     if (now_ !== current) { current = now_; stage.dataset.scene = scenes[current].id; }
 
-    let veilBottom = 0, veilTop = 0;
+    let veilBottom = 0, veilTop = 0, veilEnd = .24;
     for (const copy of copies) {
       if (Math.abs(copy.index - current) > 1) { if (copy.opacity !== 0) { copy.node.style.opacity = 0; copy.node.style.pointerEvents = 'none'; copy.opacity = 0; } continue; }
       const o = copyAt(copy, t, x, zoom);
-      if (route.tall) { if (copy.fact || copy.spec.tall === 'bottom') veilBottom = Math.max(veilBottom, o); else if (copy.spec.tall === 'top') veilTop = Math.max(veilTop, o * .85); }
+      if (route.tall) { if (copy.last) continue; if (copy.fact || copy.spec.tall === 'bottom') veilBottom = Math.max(veilBottom, o); else if (copy.spec.tall === 'top' && o * .85 > veilTop) { veilTop = o * .85; veilEnd = copy.end; } }
     }
     if (cue) cue.style.opacity = (1 - smooth(t, .08, .3)).toFixed(2);
 
@@ -482,7 +499,7 @@ function createStage(story, figures) {
       const dawn = smooth(turn, .28, .72);
       if (deepNow > .5) { gl.uniform4f(full.at.uGlow, route.tall ? .5 : mix(.12, .82, clamp((turn - .27) / .36)), .62, .12 + .30 * dawn, mix(.35, .9, dawn)); gl.uniform3fv(full.at.uGlowColor, lerp3([.14, .44, .36], [.62, .60, .30], dawn)); }
       else { gl.uniform4f(full.at.uGlow, .30 + .16 * Math.sin(time * .09), .18 + .08 * Math.sin(time * .07 + 1), .42 * warm, 1.1); gl.uniform3fv(full.at.uGlowColor, [1, .985, .93]); }
-      gl.uniform2f(full.at.uVeil, veil ? veilBottom : -1, veil ? veilTop : 0);
+      gl.uniform3f(full.at.uVeil, veil ? veilBottom : -1, veil ? veilTop : 0, veilEnd);
       gl.uniform2f(full.at.uCorner, 92 / W, 150 / W);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     };
@@ -520,6 +537,7 @@ function createStage(story, figures) {
       };
       gl.useProgram(body.p); gl.bindVertexArray(mesh); shared(body.at); gl.uniform1f(body.at.uDark, deepNow);
       const cells = item.figure.frames, cell = k => cells ? [k % cells.cols / cells.cols, Math.floor(k / cells.cols) / cells.rows, 1 / cells.cols, 1 / cells.rows] : [0, 0, 1, 1];
+      if (count > 1 && item.body) { gl.uniform2fv(body.at.uP, withLimbs(item.j, item.points)); gl.uniform2fv(body.at.uPA, item.flat[f0]); gl.uniform2fv(body.at.uPB, item.flat[f1]); }
       gl.uniform4fv(body.at.uCellA, cell(f0)); gl.uniform4fv(body.at.uCellB, cell(f1)); gl.uniform1f(body.at.uCellMix, fk);
       gl.uniform3fv(body.at.uHaze, lerp3(samples[3].top, samples[3].bottom, .4)); gl.uniform1f(body.at.uSpread, flare); gl.uniform1i(body.at.uTex, 0);
       gl.bindTexture(gl.TEXTURE_2D, item.texture); gl.drawElements(gl.TRIANGLES, faces.length, gl.UNSIGNED_SHORT, 0);
