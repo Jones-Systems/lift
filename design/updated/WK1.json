@@ -1,0 +1,27 @@
+{
+  "code": "WK1",
+  "new": true,
+  "title": "Doing a set: cues take over",
+  "state": "ready",
+  "summary": "The movement plays large for two reps, then shrinks into a small live view while its cues take the middle of the screen.",
+  "changes": [
+    "Let it play twice and watch it step aside, or tap the cue or Show cues to skip ahead.",
+    "Tap the small view to make the movement large again. It then stays large until you choose Show cues.",
+    "Tap a cue to open one more line; the small view holds the moment of the rep that shows it.",
+    "Log the set, rest, then start set 2: later sets open on the cues, and a new movement plays first again.",
+    "Sets, reps, weight and the log button never move. Undo a logged set, or tap it later to correct it."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    { "title": "Start: the movement plays twice, then the cues", "path": "?gallery=1&page=flow-wk1&chrome=0" },
+    { "title": "Cues in the middle", "path": "?gallery=1&page=flow-wk1&chrome=0&state=cues" },
+    { "title": "One cue opened", "path": "?gallery=1&page=flow-wk1&chrome=0&state=cue-open" },
+    { "title": "Movement made large again", "path": "?gallery=1&page=flow-wk1&chrome=0&state=large" },
+    { "title": "Rest after a logged set", "path": "?gallery=1&page=flow-wk1&chrome=0&state=rest" },
+    { "title": "A later set opens on the cues", "path": "?gallery=1&page=flow-wk1&chrome=0&state=later-set" },
+    { "title": "The next movement plays first", "path": "?gallery=1&page=flow-wk1&chrome=0&state=next-movement" },
+    { "title": "Correcting a logged set", "path": "?gallery=1&page=flow-wk1&chrome=0&state=fix" },
+    { "title": "Interrupted", "path": "?gallery=1&page=flow-wk1&chrome=0&state=paused" },
+    { "title": "Every set logged", "path": "?gallery=1&page=flow-wk1&chrome=0&state=finished" }
+  ]
+}
