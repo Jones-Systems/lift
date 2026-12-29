@@ -10,7 +10,7 @@ import { launchOptions } from '../launch';
 import { Forearm, Hand, Sleeve } from './Arms';
 import { Calf, Head, Jersey, Shoe, Thigh, Waist } from './Body';
 import { CALF_RAIL } from './calf';
-import { AthleteGrip, type Grip } from './grip';
+import { AthleteGrip, AthleteMat, type Grip } from './grip';
 import { cut, inks } from './inks';
 import { usePose } from './pose';
 
@@ -108,6 +108,7 @@ const Figure = memo(function Figure(props: FigureRendererProps) {
   const { size, testID } = props;
   const edition = useContext(AthleteEdition);
   const grip = useContext(AthleteGrip);
+  const hasMat = useContext(AthleteMat);
   const { solved, base, at, move } = usePose(props, grip === 'goblet');
   const scale = size / RIG_BOX.width;
   const height = RIG_BOX.height * scale;
@@ -126,7 +127,7 @@ const Figure = memo(function Figure(props: FigureRendererProps) {
             <Path fill={inks[edition].seam} d={`M${wall} 228V30l3-1v199Z`} />
           </>
         )}
-        <Path fill={t.color.art.mat} d={mat} />
+        {hasMat && <Path fill={t.color.art.mat} d={mat} />}
         <Path fill={inks[edition].seam} opacity={0.3}
           d={`M${shadow - 20} 226q12-3 44-1l5 2q-37 4-49-1Z`} />
         {move === 'calf' && <BalanceRail edition={edition} testID={testID} />}

@@ -4,9 +4,11 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { Icon, type IconName } from '../../features/shared/icons';
 import { Entrance, PressFeedback } from '../../features/shared/motionPrimitives';
 import type { Theme } from '../contract';
-import { Action, Type } from '../kit';
+import { CheckInBar } from '../pace/groupViews';
+import { roomy, useTypeScale } from '../pace/shared';
 import { addPost, checkIns, goal, notes, replies, visiblePosts, type PeerPost, type Room } from './model';
 import { audience, Caption, Confirmation, Heading, Link, Note, Page, RadioList, ReplyChoices, s } from './ui';
+import { Action, said, Type } from './words';
 
 type Props = { theme: Theme; room: Room; change(room: Room): void };
 
@@ -29,10 +31,10 @@ function Response({ theme, label, hint, icon, onPress, selected, expanded }: {
 }) {
   const symbol = <Icon name={icon} color={theme.action} size={18} />;
   return (
-    <PressFeedback accessibilityLabel={hint} onPress={onPress}
+    <PressFeedback accessibilityLabel={said(theme, hint)} onPress={onPress}
       accessibilityState={{ selected: Platform.OS === 'web' ? undefined : selected, expanded }}
       {...(Platform.OS === 'web' && selected !== undefined && { 'aria-pressed': selected })}
-      style={[styles.response, selected && { backgroundColor: theme.soft, borderRadius: theme.radius }]}>
+      style={[styles.response, roomy(theme), selected && { backgroundColor: theme.soft, borderRadius: theme.radius }]}>
       {selected ? <Entrance distance={5}>{symbol}</Entrance> : symbol}
       {label && <Type theme={theme} role="caption" color={theme.action}
         style={[s.shrink, { fontFamily: theme.bold }]}>{label}</Type>}
@@ -47,30 +49,36 @@ function Conversation({ theme, room, post, update, safety, writing, setWriting }
   const hearts = post.hearts + Number(!!post.cheered);
   const cheerLabel = post.cheered ? 'Undo cheer' : 'Cheer';
   const replyLabel = writing ? 'Cancel' : post.reply ? 'Undo reply' : 'Reply';
+  // Pace takes a reply back right beside it. The other designs do it in the row of responses.
+  const beside = theme.id === 'pace' && !!post.reply;
+  const large = useTypeScale(theme) > 1.3;
   return (
     <View style={s.close}>
       <Note theme={theme} who={post.author} text={post.text} />
-      {post.reply && <View style={[styles.reply, { backgroundColor: theme.soft, borderRadius: theme.radius }]}>
-        <Type theme={theme} role="caption" style={{ fontFamily: theme.bold }}>{room.alias} (you)</Type>
-        <Type theme={theme}>{post.reply}</Type>
+      {post.reply && <View style={[styles.reply, { backgroundColor: theme.soft, borderRadius: theme.radius }, beside && styles.replied, beside && large && styles.under]}>
+        <View style={[s.close, beside && !large && s.fill]}>
+          <Type theme={theme} role="caption" style={{ fontFamily: theme.bold }}>{room.alias} (you)</Type>
+          <Type theme={theme}>{post.reply}</Type>
+        </View>
+        {beside && <Response theme={theme} icon="undo-2" label="Undo" hint={`Undo reply to ${post.author}`} onPress={() => update({ ...post, reply: undefined })} />}
       </View>}
-      <View style={styles.responses}>
+      <View style={[styles.responses, theme.id === 'pace' && styles.beneath]}>
         <Response theme={theme} icon="heart" selected={!!post.cheered}
           label={hearts ? `${cheerLabel} · ${hearts}` : cheerLabel}
           hint={`${cheerLabel} for ${post.author}. ${hearts} ${hearts === 1 ? 'cheer' : 'cheers'}.`}
           onPress={() => update({ ...post, cheered: !post.cheered })} />
-        <Response theme={theme} icon={post.reply ? 'undo-2' : 'message-circle'} label={replyLabel}
+        {!beside && <Response theme={theme} icon={post.reply ? 'undo-2' : 'message-circle'} label={replyLabel}
           expanded={post.reply ? undefined : writing}
           hint={`${writing ? 'Cancel reply' : replyLabel} to ${post.author}`} onPress={() => {
             if (post.reply) update({ ...post, reply: undefined });
             else setWriting(!writing);
-          }} />
+          }} />}
         <Response theme={theme} icon="ellipsis" hint={`Safety options for ${post.author}. Flag or block.`} onPress={safety} />
       </View>
       {writing && (
         <ReplyChoices theme={theme} prompt={`Choose a reply to post to ${post.author}. ${audience(room, 'reply')}`}>
           {replies.map(reply => (
-            <PressFeedback key={reply} accessibilityLabel={`Post reply. ${reply}`}
+            <PressFeedback key={reply} accessibilityLabel={said(theme, `Post reply. ${reply}`)}
               onPress={() => { update({ ...post, reply }); setWriting(false); }}
               style={[styles.quickReply, { backgroundColor: theme.soft, borderRadius: theme.radius }]}>
               <Type theme={theme} color={theme.action} style={s.shrink}>{reply}</Type>
@@ -108,10 +116,10 @@ export function Activity({ theme, room, sharedWinId, change, compose, invite, sa
           ? 'Your hello made five! The group reached its goal.'
           : count < goal ? `Thanks for checking in! Together you’re at ${count} of ${goal}.`
           : 'Thanks for keeping the conversation going!'} />}
-        <Action theme={theme} label="Check in" onPress={compose} testID="groups-compose" />
+        {theme.id === 'pace' ? <CheckInBar room={room} compose={compose} /> : <Action theme={theme} label="Check in" onPress={compose} testID="groups-compose" />}
       </View>
       {feed.map(post => (
-        <View key={post.id} style={[styles.post, { borderBottomColor: theme.line, borderBottomWidth: v3.stroke.line }]}>
+        <View key={post.id} style={[styles.post, { borderBottomColor: theme.line, borderBottomWidth: v3.stroke.line }, theme.id === 'pace' && styles.open]}>
           {post === shared && <Caption theme={theme} icon="circle-check">Your shared win</Caption>}
           {post.author === 'me' ? (
             <Note theme={theme} who={room.alias} text={post.text} own extra={
@@ -136,8 +144,13 @@ export function Activity({ theme, room, sharedWinId, change, compose, invite, sa
 
 const styles = StyleSheet.create({
   post: { paddingTop: v3.space.s20, paddingBottom: v3.space.s12, gap: v3.space.s8 },
+  open: { borderBottomWidth: 0, paddingBottom: 0, gap: v3.space.s4 },
+  // The replies line up with the words they belong to.
+  beneath: { marginTop: 0, marginLeft: v3.size.pt48, justifyContent: 'flex-start', columnGap: v3.space.s8 },
   response: { minHeight: v3.size.touchMinimum, minWidth: v3.size.touchMinimum, maxWidth: '100%', flexDirection: 'row', gap: v3.space.s6,
     alignItems: 'center', justifyContent: 'center', paddingHorizontal: v3.space.s8 },
+  replied: { flexDirection: 'row', alignItems: 'center', marginLeft: v3.size.pt55, paddingVertical: v3.space.s8, paddingRight: v3.space.s4 },
+  under: { flexDirection: 'column', alignItems: 'flex-start', marginLeft: 0 },
   reply: { gap: v3.space.s4, padding: v3.space.s12, marginLeft: v3.space.s32, marginVertical: v3.space.s4 },
   responses: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginTop: v3.space.s4 },
   quickReply: { minHeight: v3.size.pt52, padding: v3.space.s12, gap: v3.space.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

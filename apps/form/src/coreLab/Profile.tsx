@@ -3,6 +3,7 @@ import { Pressable, View, ScrollView, StyleSheet } from 'react-native';
 import { Icon, type IconName } from '../features/shared/icons';
 import { Action, Back, Type } from './kit';
 import type { Direction, Profile, ScreenProps } from './contract';
+import { AccountPage } from './pace/accountPage';
 import { goals } from './demoStore';
 
 function Row({ design: { theme }, icon, label, press }: {
@@ -39,6 +40,7 @@ export function ProfilePage({ design, back, profile, edit, body, groups, account
 export function Account({ design: { theme, Scene }, reduced, back, visit, signIn }: ScreenProps & {
   visit?: () => void; signIn?: () => void;
 }) {
+  if (theme.id === 'pace') return <AccountPage back={back} visit={visit} signIn={signIn} />;
   return <ScrollView contentContainerStyle={s.page}>
     <Back theme={theme} onPress={back} />
     <Scene kind="community" reduced={reduced} height={190} />

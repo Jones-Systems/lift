@@ -156,7 +156,7 @@ describe('Core first run', () => {
 
   test('Pace skips to review, keeps nested week edits in calendar order and allows removing a preview aim', async () => {
     await welcome('pace');
-    expect(screen.getByText('Strength, set by set.')).toBeTruthy();
+    expect(screen.getByText(/^Get stronger at\s+your own pace$/)).toBeTruthy();
     await press('Get started');
     await press('Skip practice');
     await choose('Steady balance');
@@ -184,23 +184,27 @@ describe('Core first run', () => {
     await press(/^Wednesday, .+, 35 min$/);
     await press('Back');
     expect(button('Edit, Schedule, Sat, Wed, Fri')).toBeTruthy();
-    expect(screen.getByText('5 movements and 11 sets')).toBeTruthy();
+    expect(screen.getByText('5 exercises and 11 sets')).toBeTruthy();
 
-    await press('Continue as guest');
+    await press('Looks good');
     expectStep(3, 3);
     expect(screen.getByText('First planned day · Sat, Dec 12')).toBeTruthy();
     await press('Set a weekly aim');
     await choose('Start with one');
     await press('Back');
-    await press('Continue as guest');
+    await press('Looks good');
     await press('Aim for 1 workout in the next seven days.');
     await choose('No aim');
     expect(screen.queryByText(/^Aim for 1 workout/)).toBeNull();
     await press('Go to Today');
     expect(screen.getByText('Steady on your feet')).toBeTruthy();
-    expect(screen.getByText('Calf raise')).toBeTruthy();
-    expect(screen.getByText('5 exercises, 11 sets')).toBeTruthy();
-    expect(screen.getByText('0 workouts saved this week')).toBeTruthy();
+    // Today shows the size of the workout as facts that turn on tap, and one stop for each exercise.
+    expect(screen.getByRole('radio', { name: /^Calf raise\./ })).toBeTruthy();
+    expect(screen.getAllByTestId(/^today-move-/)).toHaveLength(5);
+    await press('35 minutes');
+    await press('11 sets');
+    expect(button('5 exercises')).toBeTruthy();
+    expect(button('Progress. 0 workouts this week')).toBeTruthy();
   });
 
   test('Grove quick demo keeps the unit choice when switching setups and replaces weighted movements through the first set', async () => {

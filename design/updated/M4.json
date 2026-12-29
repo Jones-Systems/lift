@@ -1,0 +1,84 @@
+{
+  "code": "M4",
+  "title": "Pace",
+  "state": "ready",
+  "summary": "Pace restyled for adults: calm morning light, believable people of different ages, and the same quick home screen.",
+  "changes": [
+    "Stripes, tracks, suns and drawn scenes are gone. One quiet light fills the screen: pale while you look around, deep blue in a set, warm dusk at rest.",
+    "Three adults of different ages show the exercises in ordinary clothes. You can turn them with a finger while you log a set.",
+    "Home still shows the plan, the start button, your crew and your minutes at once. The large fact changes when you tap it.",
+    "Whatever you change says so where it happened, with Undo beside it: moved days, swaps, skipped or shorter sets, logged sets.",
+    "Pausing offers help first: not feeling well, this isn't working for me, or ask the coach.",
+    "Progress shows weight by week, month and lifetime with filters, and History lists every workout and short session by week."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && EXPO_NO_DOTENV=1 node node_modules/expo/bin/cli export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?studio=pace&at=today"
+    },
+    {
+      "title": "Today, workout in progress",
+      "path": "?studio=pace&at=today&view=active"
+    },
+    {
+      "title": "Workout tab, before starting",
+      "path": "?studio=pace&at=today&view=ready"
+    },
+    {
+      "title": "Logging a set",
+      "path": "?studio=pace&at=workout"
+    },
+    {
+      "title": "Rest",
+      "path": "?studio=pace&at=workout&view=rest"
+    },
+    {
+      "title": "Paused, with help",
+      "path": "?studio=pace&at=workout&view=paused"
+    },
+    {
+      "title": "Before finishing",
+      "path": "?studio=pace&at=workout&view=review"
+    },
+    {
+      "title": "Finished",
+      "path": "?studio=pace&at=recap"
+    },
+    {
+      "title": "Plan",
+      "path": "?studio=pace&at=plan"
+    },
+    {
+      "title": "Edit workout",
+      "path": "?studio=pace&at=plan&view=edit"
+    },
+    {
+      "title": "Progress",
+      "path": "?studio=pace&at=progress"
+    },
+    {
+      "title": "History",
+      "path": "?studio=pace&at=progress&view=history"
+    },
+    {
+      "title": "Coach",
+      "path": "?studio=pace&at=coach"
+    },
+    {
+      "title": "Groups",
+      "path": "?studio=pace&at=groups"
+    },
+    {
+      "title": "Profile",
+      "path": "?studio=pace&at=profile"
+    },
+    {
+      "title": "Welcome",
+      "path": "?studio=pace&at=welcome"
+    }
+  ]
+}

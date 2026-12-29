@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { AppState, Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import type { BodyProps } from '../contract';
-import { Type } from '../kit';
+import { Type } from '../pace/shared';
+import { useBackStep } from '../pace/web';
 import { Tape } from './Artwork';
 import { Manual } from './Manual';
 import { Check, LinkRow, Page, type Navigation } from './Page';
@@ -22,7 +23,7 @@ function Consent({ theme, back, done, method, accept }: Navigation & { method: M
     <Page theme={theme} back={back} done={done} id={`consent-${method}`} context="Private preview"
       title={photo ? 'Before the photo demo' : 'Before you enter lengths'}
       detail={photo
-        ? 'Two drawings stand in for photos. The demo never opens your camera or photo library.'
+        ? `Two ${theme.id === 'pace' ? 'pictures' : 'drawings'} stand in for photos. The demo never opens your camera or photo library.`
         : 'Use made-up numbers to try this out. Your phone’s keyboard may remember what you type.'}
       actions={
         <>
@@ -30,7 +31,7 @@ function Consent({ theme, back, done, method, accept }: Navigation & { method: M
             accessibilityState={{ disabled: !ready }} accessibilityHint={ready ? undefined : reason}
             onPress={() => { if (ready) accept(); }}
             style={({ pressed }) => [s.continue, {
-              borderRadius: theme.id === 'pace' ? theme.radius : 36,
+              borderRadius: 36,
               backgroundColor: ready ? theme.action : theme.soft,
               opacity: ready && pressed ? 0.75 : 1,
             }]}>
@@ -65,13 +66,15 @@ function Session({ design: { theme }, back, done, cleared }: BodyProps & { clear
     select(next);
   };
 
+  useBackStep(method ? consented ? 2 : 1 : 0, () => { if (consented) setConsented(false); else choose(null); });
+
   if (!method) return (
     <Page theme={theme} id="choices" title="Body proportions" back={back} done={done}
       context="Private preview" art={<Tape theme={theme} />}
       detail="This step is optional. Your workout stays the same either way."
       actions={null}>
       {cleared && <Type theme={theme} role="strong">Your previous session was cleared.</Type>}
-      <View style={[s.choices, { borderColor: theme.line }]}>
+      <View style={[s.choices, { borderColor: theme.line }, theme.id === 'pace' && [s.open, { backgroundColor: theme.soft, borderRadius: theme.radius }]]}>
         <LinkRow theme={theme} id="manual" icon="ruler" label="Enter measurements"
           detail="Compare height and reach, or two arm lengths." onPress={() => choose('manual')} />
         <LinkRow theme={theme} id="photo" icon="person-standing" label="Try the photo demo"
@@ -117,7 +120,7 @@ export function Body(props: BodyProps) {
 
   const hidden = visibility === 'inactive' || visibility === 'background';
   return (
-    <View style={[s.fill, { backgroundColor: props.design.theme.paper }]}>
+    <View style={[s.fill, props.design.theme.id !== 'pace' && { backgroundColor: props.design.theme.paper }]}>
       <View style={[s.fill, hidden && s.hidden]}>
         {visibility !== 'background' && (
           <Session {...props} key={`${props.design.theme.id}-${generation}`} cleared={generation > 0}
@@ -133,6 +136,7 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   hidden: { display: 'none' },
   choices: { borderBottomWidth: v3.stroke.line },
+  open: { borderBottomWidth: 0 },
   center: { textAlign: 'center' },
   stack: { gap: v3.space.s12 },
   continue: { minHeight: v3.size.pt55, justifyContent: 'center', alignItems: 'center', paddingHorizontal: v3.space.s16, paddingVertical: v3.space.s11 },

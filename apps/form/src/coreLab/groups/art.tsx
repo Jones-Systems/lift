@@ -1,23 +1,15 @@
 import { View } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import type { Theme } from '../contract';
+import { Speaker } from '../pace/groupViews';
 import type { Identity, Landscape } from './model';
 
 const skies = {
   dawn:  { sky: '#D1F0F1', sun: '#FFBD43', far: '#F99B6D', near: '#43998D', ink: '#17524F' },
-  pace:  { sky: '#B5E4EB', sun: '#FFCF52', far: '#FA7953', near: '#375878', ink: '#13243D' },
   grove: { sky: '#E2ECCE', sun: '#F6BB56', far: '#C1C576', near: '#649174', ink: '#214B3F' },
 };
 
 function MorningTrail({ theme }: { theme: Theme }) {
-  if (theme.id === 'pace') return (
-    <G>
-      <Path d="M22 110Q60 87 132 82Q215 76 160 69Q243 76 165 85Q103 93 94 110Z" fill="#FA7953" />
-      <Path d="M22 110Q60 87 132 82Q215 76 160 69Q243 76 165 85Q103 93 94 110M58 110Q83 89 148 83Q222 76 160 69"
-        stroke="#FFF4D8" strokeWidth={1.5} fill="none" />
-      <Path d="M254 112L293 65M270 112L309 65" fill="none" stroke="#FFF4D8" strokeWidth={5} />
-    </G>
-  );
   return (
     <G>
       <Path d="M161 70Q220 71 164 84Q130 93 179 108H132Q108 95 158 82Q203 73 161 70" fill="#FFF0BE" />
@@ -35,7 +27,9 @@ function MorningTrail({ theme }: { theme: Theme }) {
 }
 
 // The square directory print is a crop of the same scene that opens the room.
+/** The landscape that belongs to a group. Pace shows no picture. */
 export function Print({ theme, art, size }: { theme: Theme; art: Landscape; size?: number }) {
+  if (theme.id === 'pace') return null;
   const { sky, sun, far, near, ink } = skies[theme.id];
   const night = art === 'moon';
   const sea = art === 'tide';
@@ -106,7 +100,9 @@ const portraits = {
   Pebble:    { skin: '#F1BE94', hair: '#69666C', shirt: '#358578', sky: '#F4E5AC', style: 'glasses' },
 };
 
-export function Face({ who, size = 48 }: { who: Identity; size?: number }) {
+/** Who is speaking. Pace shows an initial in place of a portrait. */
+export function Face({ theme, who, size = 48 }: { theme: Theme; who: Identity; size?: number }) {
+  if (theme.id === 'pace') return <Speaker who={who} size={size} />;
   const { skin, hair, shirt, sky, style } = portraits[who];
   const line = '#30242B';
   return (

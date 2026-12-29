@@ -2,7 +2,7 @@ import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Theme } from '../contract';
-import { Action, Type } from '../kit';
+import { Action, Type } from '../pace/shared';
 import { PoseArt, type Pose } from './Artwork';
 import { Comparison, Exercise } from './Comparison';
 import { Check, Finish, Page, type Navigation } from './Page';
@@ -54,6 +54,7 @@ export function Photo({ theme, back, done, switchToManual }: PhotoProps) {
   const front = pose === 'front';
   const view = front ? 'front' : 'right side';
   const page = { theme, done, context: 'Photo demo' };
+  const picture = theme.id === 'pace' ? 'picture' : 'drawing';
 
   function frame(next: Pose) {
     // Replacing a view invalidates its marker edits and any combined result.
@@ -97,7 +98,7 @@ export function Photo({ theme, back, done, switchToManual }: PhotoProps) {
             </>
           }>
           <Type theme={theme} color={theme.muted}>
-            We’ll leave this drawing out. {front ? 'No lengths were estimated.' : 'Your front view is still ready.'}
+            We’ll leave this {picture} out. {front ? 'No lengths were estimated.' : 'Your front view is still ready.'}
           </Type>
         </Page>
       );
@@ -107,7 +108,7 @@ export function Photo({ theme, back, done, switchToManual }: PhotoProps) {
           title={front ? 'Check the front view' : 'Check the right side'}
           detail={front
             ? 'Look for dots on the right shoulder, elbow and wrist. The figure’s right arm is on your left.'
-            : 'Look for the same three dots on the right shoulder, elbow and wrist in this drawing.'}
+            : `Look for the same three dots on the right shoulder, elbow and wrist in this ${picture}.`}
           art={<PoseArt theme={theme} pose={pose} marks lowerElbow={!front && position === 'lower'} />}
           actions={
             <>

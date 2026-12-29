@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import type { Theme } from '../contract';
-import { Action, Type } from '../kit';
 import { AliasPicker } from './Directory';
 import { reasons, type PeerPost, type Room } from './model';
 import { Caption, Heading, Link, Note, Option, Page, RadioList, s } from './ui';
+import { Action, Type } from './words';
 
 type Props = { theme: Theme; room: Room; change(room: Room): void; back(): void };
 

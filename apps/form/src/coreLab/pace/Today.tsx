@@ -1,175 +1,246 @@
-import { tokens as v3 } from '../../features/shared/editions.tokens';
-import { PlannedGrip } from '../athlete/PlannedGrip';
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Icon, type IconName } from '../../features/shared/icons';
-import { loadLabel, plural } from '../../features/training/model';
-import type { TodayProps } from '../contract';
-import { unbroken } from '../kit';
-import { useStudioFontScale } from '../typeScale';
-import { Link, Masthead, Page, Primary, figures, gutter, print, theme, useColumn } from './print';
-import { Scene } from './Scene';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { StyleSheet, useWindowDimensions, View, type ScrollView } from 'react-native';
+import { Icon } from '../../features/shared/icons';
+import { useAppActive } from '../../features/training/useAppActive';
+import { usePace } from './app';
+import { Button, p, Round, Txt, useLarge } from './kit';
+import { bars, clock, dayName, dayStart, longMinutes, minutesOf, moveWords, plural, type PaceMove, type PacePlan } from './model';
+import { Counter, PaceScroll, Stride, Tap, useStill } from './motion';
+import { CrewLane, WeekBars, WeekPath } from './TodayArt';
+import { movedAhead } from './planWeek';
+import { ExerciseRail } from './TodayRail';
+import { t } from './today.tokens';
+import { FigureCredit, TurnFigure, warm } from './TurnFigure';
 
-function Step({ forward, onPress }: { forward?: boolean; onPress(): void }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={forward ? 'Next exercise' : 'Previous exercise'}
-      onPress={onPress} style={({ pressed }) => [s.step, pressed && print.pressed]}>
-      <Icon name={forward ? 'chevron-right' : 'chevron-left'} size={24} color={theme.ink} />
-    </Pressable>
-  );
-}
+type Fact = { value: string; word: string };
 
-function Destination({ icon, title, detail, onPress, testID }: {
-  icon: IconName; title: string; detail: string; onPress(): void; testID: string;
-}) {
+/**
+ * The spot beside the figure. It turns from one small fact to the next every few seconds and on tap.
+ * During a workout the set number stays put. With Reduce Motion, or once someone taps, it also waits to be asked.
+ */
+function Facts({ facts, turning }: { facts: Fact[]; turning: boolean }) {
+  const still = useStill();
+  const awake = useAppActive();
+  const [at, setAt] = useState(0);
+  const [held, hold] = useState(false);
+  const index = at % facts.length;
+  useEffect(() => {
+    if (!turning || still || held || !awake || facts.length < 2) return;
+    const timer = setInterval(() => setAt(old => old + 1), 5200);
+    return () => clearInterval(timer);
+  }, [awake, facts.length, held, still, turning]);
+  const { value, word } = facts[index];
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} testID={testID} accessibilityLabel={detail ? `${title}. ${detail}` : title}
-      style={({ pressed }) => [s.destination, print.row, print.rule, pressed && print.pressed]}>
-      <Icon name={icon} color={theme.ink} />
-      <View style={s.fill}>
-        <Text style={print.strong}>{title}</Text>
-        {!!detail && <Text style={print.detail}>{unbroken(detail)}</Text>}
-      </View>
-      <Icon name="chevron-right" size={20} color={theme.muted} />
-    </Pressable>
-  );
-}
-
-export function Today(props: TodayProps) {
-  const { active, latest, profile, reduced, week } = props;
-  const { width, height, onLayout } = useColumn();
-  const large = useStudioFontScale() > 1.2;
-  const session = active ?? latest;
-  const canStart = profile.avoid !== 'pause' && props.plan.total > 0 && props.plan.moves.length > 0;
-  const needsReview = !session && !canStart;
-  return (
-    <Page onLayout={onLayout}>
-      <View style={print.masthead}>
-        <Masthead title="Today" />
-        <Link label="Profile" icon="user-round" onPress={props.onProfile} testID="pace-profile" />
-      </View>
-      {needsReview ? (
-        <View style={[s.workout, print.inset]}>
-          <Text accessibilityRole="header" style={print.title}>
-            {profile.avoid === 'pause' ? 'Training is paused' : 'No workout yet'}
-          </Text>
-          <Scene kind="plan" height={180} reduced={reduced} />
-          <Text style={print.body}>Review your choices when you’re ready to train.</Text>
-          <Primary label="Review my plan" onPress={props.onChange} testID="pace-edit" />
+    <Tap label={`${value} ${word}`} hint="Shows another fact about this workout" testID="today-facts" onPress={() => { hold(true); setAt(index + 1); }}
+      style={s.facts}>
+      {/* Each fact counts something else, so it comes in whole. */}
+      <Stride key={index} from="right" far={14} play={at > 0}>
+        <Counter value={value} size={value.length > 4 ? t.fact * 0.78 : t.fact} />
+        <View style={s.inline}>
+          <Txt role="strong" color={p.theme.muted}>{word}</Txt>
+          <Icon name="chevron-right" size={16} color={p.theme.muted} />
         </View>
-      ) : (
-        <Workout key={`${session?.id ?? 'plan'}-${session?.entries.length ?? 0}`}
-          {...props} large={large} width={width} compact={height < 550 || large} canStart={canStart} />
-      )}
-      <View style={print.inset}>
-        <Destination icon="users-round" title={props.groupTitle || 'Groups'} detail={props.groupUpdate}
-          onPress={props.onGroups} testID="pace-groups" />
-        <Destination icon="chart-no-axes-combined" title="Progress"
-          detail={`${plural(week, 'workout', 'workouts')} saved this week`} onPress={props.onProgress} testID="pace-progress" />
-      </View>
-    </Page>
+      </Stride>
+    </Tap>
   );
 }
 
-function Workout(props: TodayProps & { width: number; large: boolean; compact: boolean; canStart: boolean }) {
-  const { active, latest, profile, reduced, large, width, canStart } = props;
+/** The person showing the picked exercise twice, then resting. A finger turns them, and a tap on another exercise starts it. */
+function Show({ move, size }: { move: PaceMove; size: number }) {
+  const awake = useAppActive();
+  const [rested, setRested] = useState<string>();
+  useEffect(() => setRested(undefined), [move.id]);
+  return (
+    <View style={{ height: size, marginTop: -t.reach }}>
+      <View style={s.figure}>
+        <TurnFigure move={move} size={size} playing={rested !== move.id} paused={!awake} rounds={2} onDone={() => setRested(move.id)} label={`${move.name}, shown by a person you can turn`} testID="today-figure" />
+      </View>
+    </View>
+  );
+}
+
+function Rested() {
+  const { go, profile } = usePace();
+  return (
+    <View style={s.rested}>
+      <Txt role="display">{profile.avoid === 'pause' ? 'Taking a break' : 'Nothing planned yet'}</Txt>
+      <Txt color={p.theme.muted}>Come back whenever you feel ready. Your plan will be here.</Txt>
+      <Button label="Look at my plan" onPress={() => go('intake')} testID="pace-edit" />
+    </View>
+  );
+}
+
+function Workout({ short, crew }: { short: boolean; crew: ReactNode }) {
+  const app = usePace();
+  const { active, latest, now, profile } = app;
+  const large = useLarge();
   const session = active ?? latest;
-  const plan = session?.plan ?? props.plan;
+  const plan = (session?.plan ?? app.plan) as PacePlan;
   const { moves, total } = plan;
-  const done = session?.entries.length ?? 0;
-  const saved = !active && !!latest;
-  const resumeSaved = saved && done < total ? props.onResumeSaved : undefined;
-  const compact = props.compact && !!(active || resumeSaved);
-  const firstOpen = active ? moves.findIndex(m => active.entries.filter(e => e.moveId === m.id).length < m.sets) : 0;
-  const [selectedId, select] = useState<string>();
-  const index = Math.max(0, selectedId ? moves.findIndex(m => m.id === selectedId) : firstOpen);
+  const entries = session?.entries ?? [];
+  const done = entries.length;
+  const doneOf = (id: string) => entries.filter(entry => entry.moveId === id).length;
+  const current = Math.max(0, moves.findIndex(move => doneOf(move.id) < move.sets));
+  const [picked, pick] = useState<string>();
+  const index = Math.max(0, picked ? moves.findIndex(move => move.id === picked) : session && done >= total ? 0 : current);
   const move = moves[index];
-  const step = (offset: number) => select(moves[(index + offset + moves.length) % moves.length].id);
-  const preview = !saved && !!move && done < total;
-  const progress = session ? `of ${plural(total, 'set', 'sets')}` : 'minutes';
-  const label = active ? (done < total ? 'Resume workout' : 'Finish workout')
-    : resumeSaved ? 'Resume workout' : saved ? 'View recap' : 'Start workout';
-  const status = active ? 'In progress' : saved ? (done < total ? 'Partial workout saved' : 'Workout saved') :
-    `${plural(moves.length, 'exercise', 'exercises')}, ${plural(total, 'set', 'sets')}`;
-  const onWorkout = saved ? resumeSaved ?? props.onRecap : props.onStart;
-  const action = <Primary label={label} onPress={onWorkout} testID="pace-workout" />;
-  const links = (
-    <View style={[s.links, large && s.stacked]}>
-      {resumeSaved && <Link label="View recap" onPress={props.onRecap} />}
-      {saved && canStart ? <Link label="Start another" onPress={props.onStart} /> : !active && (
-        <Link label="Edit workout" onPress={props.onChange} testID="pace-edit" />
-      )}
-      <Link label="View plan" onPress={props.onPlan} />
-      {props.onReschedule && <Link label="Reschedule" onPress={props.onReschedule} testID="pace-reschedule" />}
+  const saved = !active && !!latest;
+  const left = Math.max(1, Math.round(plan.minutes * (total - done) / Math.max(1, total)));
+  const until = new Date(now + left * 60000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M/, '');
+  const reps = entries.reduce((sum, entry) => sum + entry.reps, 0);
+  const facts: Fact[] = active ? [
+    { value: `${Math.min(done + 1, total)}`, word: `of ${plural(total, 'set')}` },
+    { value: `${left}`, word: left === 1 ? 'minute to go' : 'minutes to go' },
+    { value: `${reps}`, word: reps === 1 ? 'rep so far' : 'reps so far' },
+    { value: clock(active.seconds), word: 'on the clock' },
+  ] : saved ? [
+    { value: `${minutesOf(latest!.seconds)}`, word: minutesOf(latest!.seconds) === 1 ? 'minute done' : 'minutes done' },
+    { value: `${done}`, word: done === 1 ? 'set done' : 'sets done' },
+    { value: `${reps}`, word: 'reps in all' },
+  ] : [
+    { value: `${plan.minutes}`, word: 'minutes' },
+    { value: `${total}`, word: total === 1 ? 'set' : 'sets' },
+    { value: `${moves.length}`, word: moves.length === 1 ? 'exercise' : 'exercises' },
+    { value: until, word: 'finish time' },
+  ];
+  // Someone who has just set up may have picked days that leave today out.
+  const today = (new Date(now).getDay() + 6) % 7;
+  const wait = [1, 2, 3, 4, 5, 6].find(ahead => profile.days.includes((today + ahead) % 7));
+  const early = !app.history.length && !active && !profile.days.includes(today) && !!wait;
+  const firstDay = wait === 1 ? 'tomorrow' : `on ${dayName(dayStart(now, wait ?? 0), 'long')}`;
+  const setNow = Math.min(doneOf(move.id) + 1, move.sets);
+  const status = active ? (done < total ? `You’re on set ${Math.min(done + 1, total)} of ${total}` : 'Every set is done')
+    : saved ? (done < total ? 'A good start is saved' : 'Done for today') : app.moved ? `Moved to ${app.moved}` : early ? `Your first workout is ${firstDay}. You can start today.` : 'Ready when you are';
+  const start = active ? { label: done < total ? 'Keep going' : 'Finish up', go: app.start }
+    : app.resumeSaved ? { label: 'Do a little more', go: app.resumeSaved }
+      : saved ? { label: 'See how it went', go: () => app.openRecap(latest!.id) } : { label: app.moved ? 'Do it today instead' : 'Start workout', go: app.start };
+  const quiet: [string, () => void, string][] = [
+    ...(saved ? [['Start a new one', app.start, 'today-again'] as [string, () => void, string]] : !active ? [['Edit workout', () => app.go('edit'), 'pace-edit'] as [string, () => void, string]] : []),
+    ...(app.resumeSaved ? [['See how it went', () => app.openRecap(latest!.id), 'today-recap'] as [string, () => void, string]] : [['See plan', () => app.go('plan'), 'today-plan'] as [string, () => void, string]]),
+    ...(app.reschedule ? [['Move it', app.reschedule, 'pace-reschedule'] as [string, () => void, string]] : []),
+  ];
+  const words = (
+    <View accessibilityLiveRegion="polite">
+      <Txt role="strong">{move.name}</Txt>
+      <Txt role="detail" color={p.theme.muted}>
+        {active && doneOf(move.id) < move.sets ? `Set ${setNow} of ${move.sets} is next` : moveWords(move, profile.unit).replace(/ · (?=[^·]*$)/, '\n')}
+      </Txt>
     </View>
   );
+  const begin = <Button kind={app.moved && !active && !saved ? 'soft' : 'primary'} label={start.label} onPress={start.go} trail="arrow-right" testID="pace-workout" />;
   return (
-    <View style={[s.workout, compact && s.compact]}>
-      <View style={print.inset}>
-        <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={[print.title, compact && s.compactTitle]}>{plan.name}</Text>
-        <Text style={[print.detail, s.meta]}>{status}</Text>
-        {!!props.schedule && <Text style={[print.detail, s.meta]}>{`Moved to ${props.schedule}`}</Text>}
-      </View>
-      {compact && large && <View style={print.inset}>{action}{resumeSaved && links}</View>}
-      <View style={[s.spread, large && s.stacked]}>
-        <View accessible style={[s.stat, large && s.statWide]}>
-          <Text maxFontSizeMultiplier={1.25} style={[s.number, {
-            fontSize: Math.min(116, width * 0.28), lineHeight: Math.min(124, width * 0.3),
-          }]}>{session ? done : plan.minutes}</Text>
-          <Text style={print.strong}>{progress}</Text>
-        </View>
-        <View style={!large && s.fill}>
-          <PlannedGrip move={move}>
-            <Scene kind={preview ? 'today' : 'recap'} movement={move?.movement} reduced={reduced}
-              count={done} total={total} height={compact || large ? 144 : Math.min(228, Math.round(width * 0.54))} />
-          </PlannedGrip>
-        </View>
-      </View>
-      <View style={print.inset}>
-        {compact && !large && action}
-        {preview && (
-          <View style={[s.preview, compact && s.compactPreview, large && s.stacked]}>
-            <View style={s.previewInfo} accessible accessibilityLiveRegion="polite">
-              <Text style={print.detail}>Preview {index + 1} of {moves.length}</Text>
-              <Text style={print.strong}>{move.name}</Text>
-              <Text style={print.detail}>
-                {plural(move.sets, 'set', 'sets')} of {plural(move.reps, 'rep', 'reps')}
-                {move.weighted && move.kg > 0 ? ` at ${loadLabel(move.kg, profile.unit)}` : ''}
-              </Text>
+    <>
+      <View style={s.title}>
+        <Txt role={large ? 'title' : 'display'}>{plan.name}</Txt>
+        {app.news ? (
+          <View testID="studio-notice" accessibilityLiveRegion="polite">
+            <View style={s.news}>
+              <Txt role="strong" style={s.told}>{app.news.title}</Txt>
+              {app.news.undo && <Button kind="plain" compact label="Undo" onPress={app.news.undo} testID="notice-undo" style={s.link} />}
             </View>
-            {moves.length > 1 && (
-              <View style={print.row}>
-                <Step onPress={() => step(-1)} />
-                <Step forward onPress={() => step(1)} />
-              </View>
-            )}
+            {!!app.news.detail && <Txt role="detail" color={p.theme.muted}>{app.news.detail}</Txt>}
           </View>
-        )}
-        {!compact && action}
-        {!(large && resumeSaved) && links}
+        ) : (large ? active || app.moved || early : !short || active || saved || app.moved || early) && <Txt role="detail" color={p.theme.muted}>{status}</Txt>}
       </View>
-    </View>
+      <View style={s.spread}>
+        <View style={s.side}>
+          <Facts key={active ? 'open' : saved ? 'saved' : 'plan'} facts={facts} turning={!active && !saved} />
+          {!large && words}
+        </View>
+        <View style={s.fill}><Show move={move} size={large ? t.stageLarge : short ? t.stageSmall : t.stage} /></View>
+      </View>
+      {/* With larger text the button comes first, so it stays on the first screen. */}
+      {large && begin}
+      {large && words}
+      <ExerciseRail moves={moves} doneOf={doneOf} picked={index} pick={i => pick(moves[i].id)} current={active ? current : -1} />
+      {!large && begin}
+      {short && crew}
+      <View style={[s.quiet, short && s.quietShort]}>
+        {quiet.map(([label, press, id]) => <Button key={id} kind="plain" compact label={label} onPress={press} testID={id} style={short ? s.linkShort : s.link} />)}
+      </View>
+      {!short && crew}
+    </>
+  );
+}
+
+export function Today() {
+  const app = usePace();
+  const { height } = useWindowDimensions();
+  const large = useLarge();
+  const hour = new Date(app.now).getHours();
+  const hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const name = app.profile.name.trim();
+  const short = height < 740;
+  const next = (app.active?.plan as PacePlan | undefined)?.moves ?? app.plan.moves;
+  // The turnable figure loads while nothing else happens, so the workout opens with it ready.
+  useEffect(() => { warm(next); }, [next]);
+  // A moved workout says so at the top, so the page goes there.
+  const page = useRef<ScrollView>(null);
+  const still = useStill();
+  useEffect(() => { if (app.news) page.current?.scrollTo?.({ y: 0, animated: !still }); }, [app.news, still]);
+  const week = app.history.filter(item => !item.snack);
+  const minutes = bars(app.history, 'week', app.now).reduce((sum, day) => sum + day.minutes + day.snackMinutes, 0);
+  const crew = (
+    <Stride from="right">
+      <Tap label={`${app.groupTitle}. ${app.groupNote}`} onPress={() => app.go('groups')} testID="pace-groups" give={0.98} style={[s.crew, large && s.stack]}>
+        <View style={s.words}>
+          <View style={s.inline}><Txt role="strong">{app.groupTitle}</Txt><Icon name="chevron-right" size={18} color={p.theme.muted} /></View>
+          <Txt role="detail" color={p.theme.muted}>{app.groupNote}</Txt>
+        </View>
+        {app.crew && <CrewLane crew={app.crew} />}
+      </Tap>
+    </Stride>
+  );
+  const resting = app.plan.total === 0 && !app.active && !app.latest;
+  return (
+    <PaceScroll scrollRef={page} testID="today" style={s.page} contentContainerStyle={[s.content, short && s.contentShort]}>
+      <View style={s.top}>
+        <View style={s.brand}>
+          <Txt role="title" header>form</Txt>
+          {!large && <Txt role="detail" color={p.theme.muted} style={s.hello}>{name ? `${hello}, ${name}` : hello}</Txt>}
+        </View>
+        <Round icon="user-round" label="Profile" onPress={() => app.go('profile')} testID="pace-profile" />
+      </View>
+      <WeekPath now={app.now} days={app.profile.days} saved={week} moved={movedAhead(app.moved, app.now)} onPress={() => app.go('plan')} />
+      {resting ? <><Rested />{crew}</> : <Workout short={short} crew={crew} />}
+      <Stride>
+        <Tap label={`Progress. ${plural(app.week, 'workout')} this week`} hint={`${plural(minutes, 'minute')} so far. Opens your progress`} onPress={() => app.go('progress')} testID="pace-progress" give={0.98} style={[s.crew, large && s.stack]}>
+          <View style={s.words}>
+            <View style={s.inline}><Txt role="strong">{longMinutes(minutes)} this week</Txt><Icon name="chevron-right" size={18} color={p.theme.muted} /></View>
+            <Txt role="detail" color={p.theme.muted}>{app.week ? plural(app.week, 'workout') : 'See your progress'}</Txt>
+          </View>
+          <WeekBars now={app.now} history={app.history} />
+        </Tap>
+      </Stride>
+      {!resting && <FigureCredit />}
+    </PaceScroll>
   );
 }
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
-  workout: { paddingTop: v3.space.s16, paddingBottom: v3.space.s12, gap: v3.space.s12 },
-  compact: { paddingTop: v3.space.s8, gap: v3.space.s8 },
-  compactTitle: { fontSize: v3.typeSize.pt28, lineHeight: v3.leading.pt33 },
-  meta: { marginTop: v3.space.s4 },
-  spread: { flexDirection: 'row', alignItems: 'center' },
-  stacked: { flexDirection: 'column', alignItems: 'stretch' },
-  stat: { width: `${v3.percent.p37}%` as const, paddingLeft: gutter },
-  statWide: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: v3.space.s12, alignItems: 'baseline', paddingRight: gutter },
-  number: { fontFamily: figures, color: theme.ink, letterSpacing: v3.tracking.tight300, fontVariant: ['tabular-nums'] },
-  preview: { flexDirection: 'row', gap: v3.space.s12, justifyContent: 'space-between', alignItems: 'center', paddingBottom: v3.space.s16 },
-  compactPreview: { paddingTop: v3.space.s12, paddingBottom: 0 },
-  previewInfo: { flexShrink: 1, gap: v3.space.s2 },
-  step: {
-    width: v3.size.pt48, height: v3.size.pt48, alignItems: 'center', justifyContent: 'center',
-    borderWidth: v3.stroke.outline, borderColor: theme.ink, borderRadius: v3.radius.r24,
-  },
-  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', columnGap: v3.space.s16, marginTop: v3.space.s4 },
-  destination: { paddingVertical: v3.space.s14, minHeight: v3.size.pt68 },
+  page: { flex: 1 },
+  content: { paddingHorizontal: p.space.l, paddingTop: p.space.xs, paddingBottom: p.space.ml, gap: p.space.s },
+  contentShort: { gap: p.space.xs },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: p.space.s, minHeight: p.size.touch },
+  brand: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: p.space.m, flex: 1 },
+  hello: { flexShrink: 1 },
+  // Above the figure, which reaches up behind it.
+  title: { gap: p.space.xxs, zIndex: 1 },
+  spread: { flexDirection: 'row', alignItems: 'center', marginRight: -p.space.l },
+  // The figure keeps its size and reaches a little behind the words, which stay on top.
+  figure: { position: 'absolute', right: -p.space.s, top: 0 },
+  stack: { flexDirection: 'column', alignItems: 'stretch', marginRight: 0 },
+  side: { width: `${t.percent.side}%` as const, gap: p.space.ml, zIndex: 1 },
+  facts: { alignItems: 'flex-start', minHeight: p.size.touch, gap: p.space.xxs },
+  news: { flexDirection: 'row', alignItems: 'center', columnGap: p.space.xs, marginVertical: -p.space.m },
+  told: { flexShrink: 1 },
+  quiet: { flexDirection: 'row', flexWrap: 'wrap', columnGap: p.space.xs, marginLeft: -p.space.m },
+  quietShort: { marginLeft: -p.space.s },
+  link: { paddingHorizontal: p.space.m },
+  linkShort: { paddingHorizontal: p.space.s },
+  crew: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, minHeight: p.size.touch + p.space.xs },
+  words: { flex: 1, flexBasis: 'auto' },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs },
+  rested: { gap: p.space.m, paddingVertical: p.space.huge },
 });

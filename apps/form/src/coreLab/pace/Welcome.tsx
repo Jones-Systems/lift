@@ -1,51 +1,97 @@
-import { tokens as v3 } from '../../features/shared/editions.tokens';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useId, useState } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { FIGURE_FLOOR, FIGURE_METRE } from '../athlete3d/stage';
+import { Turntable } from '../athlete3d/Turntable';
 import type { WelcomeProps } from '../contract';
-import { useStudioFontScale } from '../typeScale';
-import { Link, Masthead, Page, Primary, gutter, print, theme, useColumn } from './print';
-import { Scene } from './Scene';
+import { Button, p, Page, Txt, useLarge } from './kit';
+import { run, useStill } from './motion';
+import { Masthead } from './print';
+import { QUARTER, Standing } from './standing';
+import { previewText } from './textSize';
+import { FigureCredit } from './TurnFigure';
+import { w } from './welcome.tokens';
 
-export function Welcome({ reduced, onStart, onQuick, onSignIn }: WelcomeProps) {
-  const { width, height, onLayout } = useColumn();
-  const fontScale = useStudioFontScale();
-  const large = fontScale > 1.2;
-  const size = Math.floor(Math.min(70, (width - gutter * 2) / Math.max(5.35, 5.2 * fontScale)));
-  const stage = Math.round(Math.min(344, width * 0.8, height * (large ? 0.28 : 0.42)));
-  const paired = width >= 380 && !large;
+/** The hour before: a cooler light over the page that lifts once, so the morning comes up on arrival. */
+function Before({ still }: { still: boolean }) {
+  const id = `before${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  const left = useSharedValue(still ? 0 : 1);
+  useEffect(() => { left.value = still ? 0 : withDelay(200, withTiming(0, run(w.morning, Easing.inOut(Easing.cubic)))); }, [left, still]);
+  const lift = useAnimatedStyle(() => ({ opacity: left.value }));
   return (
-    <Page onLayout={onLayout}>
-      <View style={print.masthead}>
-        <Masthead title="Form" />
-        <Link label="Sign in" onPress={onSignIn} testID="pace-sign-in" />
-      </View>
-      <View style={s.poster}>
-        <Scene kind="welcome" height={stage} reduced={reduced} />
-        <View style={[print.inset, s.copy]}>
-          <Text accessibilityRole="header"
-            style={[s.headline, { fontSize: size, lineHeight: size + 4, letterSpacing: -size * 0.045 }]}>
-            Strength,{'\n'}<Text style={s.emphasis}>set by set.</Text>
-          </Text>
-          <Text style={print.body}>
-            Pick the days you can train. Form builds a plan that fits your week.
-          </Text>
+    <Animated.View pointerEvents="none" style={[s.sky, lift]}>
+      <Svg width="100%" height="100%" preserveAspectRatio="none">
+        <Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          {w.before.map((color, i, all) => <Stop key={color} offset={i / (all.length - 1)} stopColor={color} />)}
+        </LinearGradient></Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </Animated.View>
+  );
+}
+
+/** Stands at ease, breathing, and can be turned with a finger. */
+function Person({ size, still }: { size: number; still: boolean }) {
+  const [live, setLive] = useState(false);
+  return (
+    <View style={{ width: size, height: size }}>
+      {!live && <Standing height={size} style={s.middle} />}
+      {!still && <Turntable move="breathe" person="a" playing calm facing={QUARTER} turnable metre={size * FIGURE_METRE} lift={size * FIGURE_FLOOR}
+        label="A person in a T-shirt, standing at ease. Drag to turn" onLive={setLive} />}
+    </View>
+  );
+}
+
+/** First hello: the morning comes up over one person, a warm line and a way in. */
+export function Welcome({ reduced, onStart, onQuick, onSignIn }: WelcomeProps) {
+  const quiet = useStill();
+  const still = quiet || reduced;
+  const screen = useWindowDimensions();
+  const large = useLarge();
+  const [room, setRoom] = useState(0);
+  const small = screen.height < w.short || screen.width < w.narrow || large;
+  const [fontSize, lineHeight] = (small ? w.type.small : w.type.headline).map(size => size * previewText);
+  // Very large text needs the room. A person cut off at the chest is worse than none.
+  const shown = room > 0 && previewText * screen.fontScale < w.person.leave;
+  const size = Math.min(w.person.most, Math.max(w.person.least, room - w.person.foot));
+  return (
+    <View style={s.fill}>
+      <Before still={still} />
+      <Page style={s.page} foot={(
+        <View style={s.foot}>
+          <Button label="Get started" onPress={onStart} testID="pace-start" />
+          <Button kind="plain" label="Have a look around" onPress={onQuick} testID="pace-quick" />
         </View>
-      </View>
-      <View style={[print.inset, s.actions, paired && s.paired]}>
-        <View style={paired && s.fill}>
-          <Primary label="Get started" onPress={onStart} testID="pace-start" />
+      )}>
+        <View style={s.top}>
+          <Masthead title="Form" />
+          <Button kind="plain" label="Sign in" onPress={onSignIn} testID="pace-sign-in" style={s.sign} />
         </View>
-        <Link label="Quick demo" icon="circle-play" onPress={onQuick} testID="pace-quick" />
-      </View>
-    </Page>
+        <View style={s.words}>
+          <Txt role="hero" header style={{ fontSize, lineHeight }}>{'Get stronger\nat your own pace'}</Txt>
+          <Txt role="detail" color={p.theme.muted}>Short, friendly workouts that fit your week.</Txt>
+        </View>
+        <View style={[s.room, previewText * screen.fontScale < w.person.leave && s.stand]} onLayout={({ nativeEvent: { layout } }) => { if (layout.height) setRoom(Math.floor(layout.height)); }}>
+          {shown && <Person key={still ? 'still' : 'live'} size={size} still={still} />}
+          {shown && <View style={s.credit} pointerEvents="none"><FigureCredit /></View>}
+        </View>
+      </Page>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  poster: { flexGrow: 1, justifyContent: 'space-evenly', gap: v3.space.s16, paddingTop: v3.space.s12, paddingBottom: v3.space.s24 },
-  copy: { gap: v3.space.s16 },
-  headline: { color: theme.ink, fontFamily: theme.display },
-  emphasis: { color: theme.action },
-  actions: { gap: v3.space.s8 },
-  paired: { flexDirection: 'row', gap: v3.space.s20, alignItems: 'center' },
   fill: { flex: 1 },
+  // Reaches past the safe area, so the whole screen changes light together.
+  sky: { position: 'absolute', left: 0, right: 0, top: -p.space.huge * 2, bottom: -p.space.huge * 2 },
+  middle: { position: 'absolute', alignSelf: 'center' },
+  page: { flexGrow: 1, gap: 0, paddingBottom: 0 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: p.size.touch },
+  sign: { marginRight: -p.space.ml },
+  words: { gap: p.space.s, paddingTop: p.space.l },
+  room: { flexGrow: 1, flexShrink: 0, alignItems: 'center', justifyContent: 'flex-end', marginHorizontal: -p.space.l, paddingLeft: w.person.right, paddingBottom: w.person.foot, overflow: 'hidden' },
+  stand: { minHeight: w.person.least + w.person.foot },
+  credit: { position: 'absolute', right: p.space.l, bottom: 0 },
+  foot: { gap: p.space.xxs },
 });

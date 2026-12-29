@@ -2,11 +2,12 @@ import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView,
-  StyleSheet, View, useWindowDimensions,
+  StyleSheet, View,
 } from 'react-native';
 import { Icon, type IconName } from '../../features/shared/icons';
 import type { Theme } from '../contract';
-import { Action, Back, Tick, Type } from '../kit';
+import { Tick } from '../kit';
+import { Action, Back, Type, useTypeScale } from '../pace/shared';
 
 export type Navigation = { theme: Theme; back(): void; done(): void };
 
@@ -24,7 +25,7 @@ type PageProps = Navigation & {
 export function Page({
   theme, id, back, done, title, detail, context, art, children, actions, exitLabel = 'Skip',
 }: PageProps) {
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useTypeScale(theme);
   const [compact, setCompact] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const goBack = useRef(back);
@@ -73,14 +74,14 @@ export function Page({
         {theme.id === 'dawn' && art}
         <View style={s.copy}>
           <Type role="display" theme={theme}
-            style={[pace && s.heavy, center && s.center, (large || narrow) && s.narrow,
-              fontScale > 1.6 && s.accessibleTitle]}>{title}</Type>
+            style={[ center && s.center, !pace && (large || narrow) && s.narrow,
+              !pace && fontScale > 1.6 && s.accessibleTitle]}>{title}</Type>
           {grove && art}
           <Type theme={theme} color={theme.muted} style={center && s.center}>{detail}</Type>
         </View>
         {pace && art}
         {children}
-        <View style={s.actions}>{actions}</View>
+        <View style={[s.actions, theme.id === 'pace' && s.apart]}>{actions}</View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -96,7 +97,7 @@ export function Check({ theme, checked, toggle, label, hint, id }: {
         borderColor: checked ? theme.action : theme.line,
         borderRadius: theme.radius,
         backgroundColor: checked || pressed ? theme.soft : theme.card,
-      }]}>
+      }, theme.id === 'pace' && { borderWidth: 0, backgroundColor: checked ? theme.card : theme.soft }]}>
       <Tick theme={theme} checked={checked} />
       <View style={[s.copy, s.fill]}>
         <Type theme={theme} role="strong">{label}</Type>
@@ -109,11 +110,12 @@ export function Check({ theme, checked, toggle, label, hint, id }: {
 export function LinkRow({ theme, id, icon, label, detail, onPress }: {
   theme: Theme; id: string; icon: IconName; label: string; detail?: string; onPress(): void;
 }) {
-  const large = useWindowDimensions().fontScale > 1.25;
+  const large = useTypeScale(theme) > 1.25;
   return (
     <Pressable testID={`body-${id}`} accessibilityRole="button" accessibilityLabel={label}
       accessibilityHint={detail} onPress={onPress}
-      style={({ pressed }) => [s.link, { borderColor: theme.line }, pressed && { backgroundColor: theme.soft }]}>
+      style={({ pressed }) => [s.link, { borderColor: theme.line },
+        theme.id === 'pace' && { borderTopWidth: 0, paddingHorizontal: v3.space.s16, borderRadius: theme.radius }, pressed && { backgroundColor: theme.soft }]}>
       {!large && <Icon name={icon} color={theme.action} size={24} />}
       <View style={s.fill}>
         <Type role="strong" theme={theme}>{label}</Type>
@@ -143,11 +145,11 @@ const s = StyleSheet.create({
   exit: { minHeight: v3.size.pt48, minWidth: v3.size.pt48, alignItems: 'flex-end', justifyContent: 'center', flexShrink: 1 },
   pressed: { opacity: v3.alpha.a65 },
   copy: { gap: v3.space.s8 },
-  heavy: { fontSize: v3.typeSize.pt39, lineHeight: v3.leading.pt43 },
   center: { textAlign: 'center' },
   narrow: { fontSize: v3.typeSize.pt30, lineHeight: v3.leading.pt35, letterSpacing: v3.tracking.tight80 },
   accessibleTitle: { fontSize: v3.typeSize.pt23, lineHeight: v3.leading.pt28, letterSpacing: v3.tracking.tight40 },
   actions: { marginTop: 'auto', gap: v3.space.s6, paddingTop: v3.space.s4 },
+  apart: { gap: v3.space.s12 },
   check: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s12, borderWidth: v3.stroke.outline, padding: v3.space.s16, minHeight: v3.size.pt60 },
   link: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s16, paddingVertical: v3.space.s16, minHeight: v3.size.pt56, borderTopWidth: v3.stroke.line },
   linkDetail: { marginTop: v3.space.s4 },

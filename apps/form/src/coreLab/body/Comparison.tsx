@@ -6,7 +6,8 @@ import { PaperFigure } from '../../features/shared/illustration';
 import { Entrance } from '../../features/shared/motionPrimitives';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import type { Theme } from '../contract';
-import { Action, Type } from '../kit';
+import { Action, Type } from '../pace/shared';
+import { FigureCredit } from '../pace/TurnFigure';
 import { Page, type Navigation } from './Page';
 
 type Reading = { label: string; from?: number; to: number };
@@ -37,7 +38,7 @@ export function Comparison({ theme, readings }: { theme: Theme; readings: Readin
               <Path d="M5 17H283" stroke={theme.muted} strokeWidth={1} />
               <Path d="M5 17H283" stroke={theme.muted} strokeWidth={7}
                 strokeDasharray={[1.2, 278 / (interval ? max - min : 30) - 1.2]} />
-              <Rect x={start} y={11} width={end - start} height={12} rx={theme.id === 'pace' ? 1 : 6} fill={theme.ink} />
+              <Rect x={start} y={11} width={end - start} height={12} rx={6} fill={theme.ink} />
               {from !== undefined && (
                 <Path d={`M${start} 6V28M${end} 6V28`} stroke={theme.ink} strokeLinecap="round" strokeWidth={4} />
               )}
@@ -64,6 +65,7 @@ export function Exercise({ theme, back, done }: Navigation) {
       art={
         <View style={s.figure}>
           <PaperFigure movement={wall ? 'wallpush' : 'push'} size={240} label={name} />
+          {theme.id === 'pace' && <FigureCredit />}
         </View>
       }
       actions={

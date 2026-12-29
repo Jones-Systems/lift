@@ -147,7 +147,8 @@ test('zero load removes the working hand weight on a row and both weights on a p
   expect(bells()).toHaveLength(0);
 });
 
-// Decorative scenes omit test IDs. Tag their real renderer at the illustration seam.
+// Decorative scenes omit test IDs. Tag their real renderer at the illustration seam. Pace draws its own pictures of the
+// 3D person instead, and each picture's ID says what the person holds.
 const tagged: IllustrationRenderer = {
   ...studioAthlete,
   Figure: props => <studioAthlete.Figure {...props} testID="preview" />,
@@ -163,9 +164,10 @@ function today(design: Direction, card: LiveTodayProps['card'], catalog: LiveTod
 test.each([pace, dawn, grove])('$theme.id previews the planned and active goblet by exercise ID without a catalog name', async design => {
   const day = { date: '2026-01-14', planId: plan.id, planName: plan.name, status: 'planned' } as const;
   const view = await render(today(design, { kind: 'scheduled', day, plan, next: null }, {}));
-  expect(bells().map(bell => bell.props.testID)).toEqual(['preview-handFar-dumbbell']);
+  const held = design === pace ? 'scene-pace-person-dumbbell' : 'preview-handFar-dumbbell';
+  expect(bells().map(bell => bell.props.testID)).toEqual([held]);
   await view.rerender(today(design, { kind: 'active', session: active }, {}));
-  expect(bells().map(bell => bell.props.testID)).toEqual(['preview-handFar-dumbbell']);
+  expect(bells().map(bell => bell.props.testID)).toEqual([held]);
 });
 
 test('Pace starts at the first unfinished occurrence and uses its own load when navigating the session', async () => {
@@ -179,7 +181,7 @@ test('Pace starts at the first unfinished occurrence and uses its own load when 
   expect(bells()).toHaveLength(0);
   await fireEvent.press(screen.getByLabelText('Previous exercise'));
   expect(screen.getByText('Goblet squat')).toBeTruthy();
-  expect(bells().map(bell => bell.props.testID)).toEqual(['preview-handFar-dumbbell']);
+  expect(bells().map(bell => bell.props.testID)).toEqual(['scene-pace-person-dumbbell']);
 });
 
 test('Pace changes the grip with the selected target and describes the support to screen readers', async () => {
@@ -204,8 +206,8 @@ test('Pace changes the grip with the selected target and describes the support t
   expect(bells()).toHaveLength(0);
   await next();
   expect(screen.getByLabelText(/Calf raise.*Both hands rest lightly on a fixed rail/)).toBeTruthy();
-  expect(screen.getByTestId('preview-rail', { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.getByTestId('scene-pace-person-rail', { includeHiddenElements: true })).toBeTruthy();
   await next();
   expect(bells()).toHaveLength(1);
-  expect(screen.queryByTestId('preview-rail', { includeHiddenElements: true })).toBeNull();
+  expect(screen.queryByTestId('scene-pace-person-rail', { includeHiddenElements: true })).toBeNull();
 });

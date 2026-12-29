@@ -8,6 +8,7 @@ import { haptic } from '../features/shared/motion';
 import { AthleteEdition, studioAthlete } from './athlete';
 import { dawn } from './dawn';
 import { pace } from './pace';
+import { PaceJourney } from './pace/Journey';
 import { grove } from './grove';
 import { Intake } from './intake';
 import { Progress } from './progress';
@@ -38,7 +39,8 @@ export function CoreLab({ launch, leave }: { launch: Launch; leave?: () => void 
       <StudioOptions.Provider value={{ mode: launch.mode ?? 'basic' }}>
         <AthleteEdition.Provider value={launch.edition}>
           <IllustrationProvider renderers={renderers}>
-            <Journey key={launch.edition + launch.at} {...launch} leave={leave} />
+            {launch.edition === 'pace' ? <PaceJourney key={launch.at + (launch.view ?? '')} design={pace} launch={launch} leave={leave} />
+              : <Journey key={launch.edition + launch.at} {...launch} leave={leave} />}
           </IllustrationProvider>
         </AthleteEdition.Provider>
       </StudioOptions.Provider>

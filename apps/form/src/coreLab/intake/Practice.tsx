@@ -31,7 +31,7 @@ export function Practice({ theme, reps, confirmed, typing, change, onEditing, un
   );
 
   return (
-    <View style={[s.practice, { borderColor: theme.id === 'pace' ? theme.ink : theme.line }]}>
+    <View style={[s.practice, { borderColor: theme.line }]}>
       {!typing && <View style={s.summary}>
         <Type theme={theme} role="title">Squat</Type>
         <Type theme={theme} color={theme.muted}>Target  {PRACTICE_REPS} reps</Type>
