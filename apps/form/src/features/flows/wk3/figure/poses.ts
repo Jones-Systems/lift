@@ -15,7 +15,7 @@ export function partOf(move: MoveId, step: Step): { from: number; to: number; se
 
 /** Where the camera stands: turn, height, closeness. */
 export const VIEW: Record<MoveId, readonly [yaw: number, pitch: number, zoom: number]> = {
-  'bench-press': [2.2, 0.32, 1.12],
+  'bench-press': [2.2, 0.32, 1.04],
   'back-squat': [0.7, 0.12, 1.06],
   'push-up': [1.2, 0.16, 1.12],
 };

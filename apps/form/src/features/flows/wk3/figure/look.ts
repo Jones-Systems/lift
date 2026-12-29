@@ -9,10 +9,10 @@ export type Look = {
 };
 
 export const CALM: Look = {
-  skin: '#c08d6c', hair: '#57483f', face: '#3a2a24', shirt: '#dfe3df', shorts: '#6f8287', sock: '#c9d0ce', shoe: '#93a1a3', sole: '#e4e7e4',
+  skin: '#c08d6c', hair: '#57483f', face: '#3a2a24', shirt: '#cdd6d2', shorts: '#6f8287', sock: '#c9d0ce', shoe: '#93a1a3', sole: '#e4e7e4',
   shadeTint: '#87817f', rim: '#e4ecee', shadow: '#0c2220', shade: 0.3,
   steel: '#c3cacb', plate: '#71848a', plateInner: '#a5b2b5', bench: '#71848a',
 };
 
 /** The scanned build with its muscles softened, so the pose is what you see. */
-export const PLAIN: Shape = { definition: 0.3, mass: -0.1 };
+export const PLAIN: Shape = { definition: 0.08, mass: -0.1 };

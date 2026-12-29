@@ -87,7 +87,7 @@ precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uVP, uSVP; 
 const FS_FLOOR = `#version 300 es
 precision highp float; precision highp sampler2D; in vec2 vP; in vec4 vShadow; uniform sampler2D uSM; uniform vec3 uInk; uniform float uShade; uniform vec4 uFeet[2]; out vec4 col;${LIT}
 void main(){ float r=length(vP), a=0.;
- { vec3 q=vShadow.xyz*.5+.5; float s=0.; for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++) s+=open1(q.xy+vec2(x,y)*.0026,q.z-.0008); a=max(a,(1.-s/25.)*uShade*(1.-smoothstep(.7,1.5,r))); }
+ { vec3 q=vShadow.xyz*.5+.5; float s=0.; for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++) s+=open1(q.xy+vec2(x,y)*.0026,q.z-.0008); a=max(a,(1.-s/25.)*uShade*(1.-smoothstep(.55,1.25,r))); }
  for(int i=0;i<2;i++){ vec2 d=vP-uFeet[i].xy; float c=exp(-dot(d,d)*uFeet[i].w)*uFeet[i].z; a+=c*uShade*(1.-a); }
  col=vec4(uInk*a,a); }`;
 export const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];

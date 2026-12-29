@@ -56,7 +56,7 @@ export class ReferenceEngine {
   private draw(): void {
     const { player, renderer: r } = this, w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (w < 2 || h < 2) return;
     const [yaw, pitch, zoom] = VIEW[this.shown!.move];
-    r.follow(player.frame); r.render(player.frame, [{ x: 0, y: 0, w, h, yaw, pitch, zoom, shift: z.side }]);
+    r.follow(player.frame); r.render(player.frame, [{ x: 0, y: 0, w, h, yaw, pitch, zoom, shift: z.side, rise: z.rise }]);
   }
 }
 

@@ -2,13 +2,13 @@
   "code": "WK3",
   "new": true,
   "title": "Doing a set: one cue at a time",
-  "state": "draft",
+  "state": "ready",
   "summary": "One very large cue fills the screen for each part of the set, and a tap anywhere brings the next one.",
   "changes": [
     "Put the phone on the floor and step back: the cue is as large as the screen allows, and the whole screen changes tone with each step.",
     "Tap anywhere to go from set up to lower, press and finish. Tap a step's name to go back to it.",
     "The log button stays in one place with the planned numbers filled in. After logging, Undo stands right beside it.",
-    "Turn on hands-free: one tap gives you ten seconds to get into place, then the cues move on by themselves. Turn on sound to hear them.",
+    "Turn on hands-free: one tap starts a large ten-second count to get into place, then the cues move on by themselves. Turn on sound to hear them.",
     "If a cue doesn't help, tap Another cue. Your choice stays for the next sets."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",

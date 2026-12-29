@@ -10,7 +10,7 @@ import {
   after, clock, cueOf, holdFor, loadText, loggedSets, moveOf, MOVES, nextStep, openAt, reduce, REP, GET_READY, restLeft, screenName, setOf, START, STEP_NAME, STEPS, WORKOUT,
   type Action, type Move, type SetEntry, type State,
 } from './model';
-import { Arrive, BigButton, melting, Pill, RoomProvider, Stepper, SwitchRow, Txt, useLarge, useTone } from './parts';
+import { Arrive, BigButton, melting, Pill, RoomProvider, Stepper, SwitchRow, Toggle, Txt, useLarge, useTone } from './parts';
 import { font, move as pace, tone, z, type ToneId } from './tokens';
 import { canSpeak, hush, say, stayAwake } from './voice';
 
@@ -82,9 +82,10 @@ type Pad = { paddingTop: number; paddingBottom: number; paddingHorizontal: numbe
 function Doing({ s, act, tap, left, still, pad, height }: { s: State; act: Act; tap: () => void; left: number; still: boolean; pad: Pad; height: number }) {
   const large = useLarge(), m = moveOf(s), rest = s.screen === 'rest', to = nextStep(s.step), art = Math.max(z.figureLeast, Math.round(height * z.figure));
   const next = rest ? `Start set ${s.at.set + 1}` : s.handsFree && !s.running ? 'Start the cues' : to ? `Next cue: ${STEP_NAME[to]}` : '';
-  const sound = canSpeak() ? <Pill testID="wk3-sound" label={s.sound ? 'Sound on' : 'Sound off'} on={s.sound} hint="Says each cue aloud" onPress={() => act({ type: 'sound' })} /> : null;
-  const handsFree = <Pill testID="wk3-hands-free" label={s.handsFree ? 'Hands-free on' : 'Hands-free off'} on={s.handsFree} hint="Cues move on by themselves after one tap" onPress={() => act({ type: 'handsFree' })} />;
-  const swap = m.cues[s.step].length > 1 ? <Pill testID="wk3-swap" label="Another cue" onPress={() => act({ type: 'swapCue' })} style={st.start} /> : null;
+  const sound = canSpeak() ? <Toggle testID="wk3-sound" label="Sound" on={s.sound} hint="Says each cue aloud" onPress={() => act({ type: 'sound' })} /> : null;
+  const handsFree = <Toggle testID="wk3-hands-free" label="Hands-free" on={s.handsFree} hint="Cues move on by themselves after one tap" onPress={() => act({ type: 'handsFree' })} />;
+  // While someone gets into place the seconds are large enough to read from there. Nothing counts down during the reps.
+  const swap = s.running && s.step === 'setup' ? <View pointerEvents="none"><Txt testID="wk3-count" size="count" face="bold" style={st.count}>{left}</Txt></View> : m.cues[s.step].length > 1 ? <Pill testID="wk3-swap" label="Another cue" onPress={() => act({ type: 'swapCue' })} style={st.start} /> : null;
   return (
     <>
       {/* The whole screen is the button. It lies under everything else, so the other controls keep their own taps. */}
@@ -109,7 +110,7 @@ function Doing({ s, act, tap, left, still, pad, height }: { s: State; act: Act; 
             )}
           </>
         )}
-        {large && s.panel ? <View style={st.pillGap} /> : (
+        {s.panel ? <View style={st.pillGap} /> : (
           <View pointerEvents="box-none" style={large ? st.hintLarge : st.hint}>
             <View pointerEvents="none" style={large ? null : st.fill}><Txt testID="wk3-hint" size="hint" face="strong">{hintOf(s, left)}</Txt></View>
             {large ? <View pointerEvents="box-none" style={st.switches}>{sound}{handsFree}</View> : handsFree}
@@ -123,7 +124,6 @@ function Doing({ s, act, tap, left, still, pad, height }: { s: State; act: Act; 
 }
 
 function hintOf(s: State, left: number): string {
-  if (s.panel) return '';
   if (s.screen === 'rest') return 'Tap anywhere when you’re ready';
   const to = nextStep(s.step);
   if (!to) return 'Then log your set';
@@ -133,14 +133,13 @@ function hintOf(s: State, left: number): string {
 }
 
 function StepRow({ s, act }: { s: State; act: Act }) {
-  const ink = useTone();
   return (
     <View pointerEvents="box-none" style={st.steps} accessibilityRole="tablist" accessibilityLabel="Cues of this set">
       {STEPS.map((step) => {
         const now = step === s.step;
         return (
           <Pressable key={step} testID={`wk3-step-${step}`} accessibilityRole="tab" accessibilityLabel={STEP_NAME[step]} accessibilityState={{ selected: now }} aria-selected={now} onPress={() => act({ type: 'goto', step })}
-            style={({ pressed }) => [st.step, now && { backgroundColor: ink.quiet }, pressed && st.pressed]}>
+            style={({ pressed }) => [st.step, pressed && st.pressed]}>
             <Txt size="step" face={now ? 'bold' : 'text'} soft={!now}>{STEP_NAME[step]}</Txt>
           </Pressable>
         );
@@ -290,11 +289,11 @@ function Ending({ s, act, pad }: { s: State; act: Act; pad: Pad }) {
 const st = StyleSheet.create({
   fill: { flex: 1 }, start: { alignSelf: 'flex-start' }, pressed: { opacity: z.pressed }, centre: { textAlign: 'center' }, under: { marginBottom: z.gap },
   surface: { cursor: 'pointer' } as object,
-  header: { flexDirection: 'row', alignItems: 'center', gap: z.gap, minHeight: z.target },
-  steps: { flexDirection: 'row', justifyContent: 'space-between', marginTop: z.gapBig, marginHorizontal: -z.gap }, step: { minHeight: z.target, borderRadius: z.pill, paddingHorizontal: z.stepPad, justifyContent: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: z.gapBig, minHeight: z.target },
+  steps: { flexDirection: 'row', justifyContent: 'space-between', marginTop: z.gapBig, marginHorizontal: -z.stepPad }, step: { minHeight: z.target, borderRadius: z.pill, paddingHorizontal: z.stepPad, justifyContent: 'center' },
   cue: { flex: 1, marginVertical: z.gapBig }, cueText: { fontFamily: font.cue, letterSpacing: z.tight },
   hint: { flexDirection: 'row', alignItems: 'center', gap: z.gapBig, minHeight: z.target, marginVertical: z.gapBig },
-  pillGap: { height: z.gapBig }, hintLarge: { gap: z.gap, marginVertical: z.gap }, switches: { flexDirection: 'row', gap: z.gap },
+  pillGap: { height: z.gapBig }, hintLarge: { gap: z.gap, marginVertical: z.gap }, switches: { flexDirection: 'row', gap: z.gapHuge }, count: { fontVariant: ['tabular-nums'] },
   bar: { flexDirection: 'row', gap: z.gap, minHeight: z.bar }, change: { width: z.change, paddingHorizontal: z.gapSmall }, receipt: { justifyContent: 'center' },
   credit: { minHeight: z.creditHigh, justifyContent: 'flex-end', alignItems: 'center' },
   rest: { flex: 1, justifyContent: 'space-between', marginTop: z.gapHuge }, clock: { fontFamily: font.cue, fontSize: z.clock, lineHeight: z.clock, fontVariant: ['tabular-nums'], marginBottom: z.gapBig }, clockLarge: { fontSize: z.clockLarge, lineHeight: z.clockLarge, marginBottom: z.gap },
