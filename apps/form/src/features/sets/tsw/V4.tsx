@@ -59,13 +59,16 @@ export function V4({ at, seen }: VersionProps) {
     </Screen>
   );
 
+  /** A small phone has room for the reason or for what just changed, not both. */
+  const tight = short && !!note && !!on && !ask;
+  const surely = on && !ask ? <Chip id="tsw-sure" radio={false} back={skin.paper} label={sure.includes(on) ? (tight ? 'Sure' : 'Sure, it stays put') : tight ? 'I’m sure' : 'I’m sure of this one'} on={sure.includes(on)} onPress={() => { setSure(sure.includes(on) ? sure.filter((x) => x !== on) : [...sure, on]); setNote(null); }} /> : null;
   return (
     <Screen top={<Bar onBack={() => go(later ? 'plan2' : 'plan')} middle={<T size={16} tone="soft">{sure.length ? `${sure.length} sure, ${6 - sure.length} guessed` : 'All guessed'}</T>} />} foot={<View style={s.foot}>
       {note ? <Changed text={note} onUndo={past.length ? undo : undefined} /> : null}
       {on ? (
         <Arrive on={on} style={[s.panel, { backgroundColor: skin.wash }]}>
-          <View style={[ks.row, s.panelTop]}><View style={ks.fill}><T kind="title" size={22}>{SHORT[on]}, {all[on].lb}</T><T size={16} tone="soft">{all[on].why}</T></View><Nudge name={move(on).name} onLess={() => put(on, step(all[on].lb, -1))} onMore={() => put(on, step(all[on].lb, 1))} back={skin.paper} /></View>
-          {ask || (short && note) ? null : <View style={ks.wrap}><Chip id="tsw-sure" radio={false} back={skin.paper} label={sure.includes(on) ? 'Sure, it stays put' : 'I’m sure of this one'} on={sure.includes(on)} onPress={() => { setSure(sure.includes(on) ? sure.filter((x) => x !== on) : [...sure, on]); setNote(null); }} /></View>}
+          <View style={[ks.row, s.panelTop]}><View style={[ks.fill, tight && s.tight]}><T kind="title" size={22}>{SHORT[on]}, {all[on].lb}</T>{tight ? surely : <T size={16} tone="soft">{all[on].why}</T>}</View><Nudge name={move(on).name} onLess={() => put(on, step(all[on].lb, -1))} onMore={() => put(on, step(all[on].lb, 1))} back={skin.paper} /></View>
+          {tight || !surely ? null : <View style={ks.wrap}>{surely}</View>}
         </Arrive>
       ) : <Btn kind="soft" id="tsw-none" label="I don’t know any of them" onPress={() => go('set')} />}
       {ask ? <Btn id="tsw-agree" label={`${all[test].lb} is what I’d pick`} onPress={agreed} /> : <Btn id="tsw-save" label="Use these" onPress={() => { setGhost(null); setNote(null); go('plan2'); }} />}
@@ -79,7 +82,7 @@ export function V4({ at, seen }: VersionProps) {
 }
 
 function Lane({ id, lb, was, col, on, sure, pick, put }: { id: MoveId; lb: number; was?: number; col: number; on: boolean; sure: boolean; pick: () => void; put: (lb: number) => void }) {
-  const { skin } = useKit(), at = rackAt(lb), x = useGlide(at * col), live = useRef({ at, put, col, pick }); live.current = { at, put, col, pick };
+  const { skin } = useKit(), { short } = useWide(), at = rackAt(lb), x = useGlide(at * col), live = useRef({ at, put, col, pick }); live.current = { at, put, col, pick };
   const pan = useMemo(() => {
     let from = 0;
     return PanResponder.create({
@@ -89,9 +92,9 @@ function Lane({ id, lb, was, col, on, sure, pick, put }: { id: MoveId; lb: numbe
     });
   }, []);
   return (
-    <View style={s.lane} {...pan.panHandlers}>
-      {was !== undefined && was !== lb ? <View style={[s.pill, s.ghost, { left: rackAt(was) * col, backgroundColor: skin.wash }]} /> : null}
-      <Animated.View style={[s.pill, { left: x, backgroundColor: sure ? skin.accent : on ? skin.wash3 : skin.wash2 }]}>
+    <View style={[s.lane, short && s.low]} {...pan.panHandlers}>
+      {was !== undefined && was !== lb ? <View style={[s.pill, short && s.pillLow, s.ghost, { left: rackAt(was) * col, backgroundColor: skin.wash }]} /> : null}
+      <Animated.View style={[s.pill, short && s.pillLow, { left: x, backgroundColor: sure ? skin.accent : on ? skin.wash3 : skin.wash2 }]}>
         <Pressable testID={`tsw-lane-${id}`} accessibilityRole="adjustable" accessibilityLabel={`${move(id).name}, ${lb} pounds${sure ? ', sure' : ', guessed'}`} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => put(step(lb, e.nativeEvent.actionName === 'increment' ? 1 : -1))} onPress={pick} style={s.pillIn}>
           <T kind="title" size={22} tone={sure ? skin.onAccent : 'ink'} lines={1}>{lb}</T><T size={16} kind="strong" tone={sure ? skin.onAccent : 'ink'} lines={1}>{SHORT[id]}</T>
         </Pressable>
@@ -101,5 +104,5 @@ function Lane({ id, lb, was, col, on, sure, pick, put }: { id: MoveId; lb: numbe
 }
 const s = StyleSheet.create({
   date: { marginTop: 14, marginBottom: 6 }, preview: { marginTop: 26, gap: 8 }, mini: { alignSelf: 'flex-start', borderRadius: 18, paddingHorizontal: 14, height: 34, justifyContent: 'center' }, flat: { paddingHorizontal: 0, marginTop: 8 }, title: { marginTop: 8 }, one: { gap: 10, marginTop: 10 }, sub: { marginTop: 6 },
-  foot: { gap: 10 }, panel: { borderRadius: 28, padding: 18, paddingTop: 16 }, panelTop: { gap: 12 }, scale: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10, marginBottom: 6 }, lane: { height: 52, justifyContent: 'center' }, pill: { position: 'absolute', height: 50, borderRadius: 25 }, ghost: { width: 104 }, pillIn: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
+  foot: { gap: 10 }, panel: { borderRadius: 28, padding: 18, paddingTop: 16 }, panelTop: { gap: 12 }, tight: { alignItems: 'flex-start', gap: 6 }, scale: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10, marginBottom: 6 }, lane: { height: 52, justifyContent: 'center' }, low: { height: 46 }, pillLow: { height: 44 }, pill: { position: 'absolute', height: 50, borderRadius: 25 }, ghost: { width: 104 }, pillIn: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
 });
