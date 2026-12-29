@@ -27,10 +27,27 @@ export function shortLine(entry: Pick<Entry, 'reps' | 'kg' | 'reported'>, move: 
   if (move.kind.startsWith('source-') || entry.reps === null) return entry.reps === null ? 'Practice' : count(entry.reps, 'rep');
   return move.kind === 'weighted' && entry.kg !== null ? loadText(entry.kg, unit).replace(' ', '\u00a0') + '\u00a0×\u00a0' + entry.reps : count(entry.reps, 'rep');
 }
-/** Exercises left out of a workout in progress. The training cursor keeps its own list; this one lets a screen look ahead. */
-export const passed = new Set<string>();
-export const placeOf = (session: Session, move: Move) => session.id + '/' + move.key;
 export const setsOf = (session: Session, move: Move) => session.sets.filter(set => set.key === move.key).sort((a, b) => a.number - b.number);
+
+// What someone chose to leave out of this workout: whole exercises, and sets off the end of one. The plan itself keeps both.
+const passed = new Set<string>(), shorter = new Map<string, number>();
+const placeOf = (session: Session, move: Move) => session.id + '/' + move.key;
+export const isPassed = (session: Session, move: Move) => passed.has(placeOf(session, move));
+export function pass(session: Session, move: Move, out = true) { if (out) passed.add(placeOf(session, move)); else passed.delete(placeOf(session, move)); }
+export const fewerBy = (session: Session, move: Move) => shorter.get(placeOf(session, move)) ?? 0;
+export function shorten(session: Session, move: Move, by: number) { if (by > 0) shorter.set(placeOf(session, move), by); else shorter.delete(placeOf(session, move)); }
+/** Going back to an exercise brings all of it back. */
+export function restore(session: Session, move: Move) { pass(session, move, false); shorten(session, move, 0); }
+/** How many sets an exercise has today. Every count on screen comes from here, so asking for fewer changes all of them. */
+export const needOf = (session: Session, move: Move) => Math.max(setsOf(session, move).length, move.sets - fewerBy(session, move));
+export const totalOf = (session: Session) => session.routine.moves.reduce((n, move) => n + needOf(session, move), 0);
+/** Nothing is left to do here today. */
+export const isClosed = (session: Session, move: Move) => isPassed(session, move) || setsOf(session, move).length >= needOf(session, move);
+
+/** A change that was just made, said where it happened, with the way to take it back. `look` is the set it was made to. */
+export type Note = { head?: string; text: string; look?: string; undo(): void };
+/** The exercise that was skipped on the page with every set. The workout says so when it comes back. */
+export const handed: { skip?: string } = {};
 
 /** Two-digit minutes keep the workout clock apart from the rest clock, by eye and by ear. */
 export function timerText(seconds: number) {
@@ -91,21 +108,21 @@ export function Track({ run, index, landed, onPick }: {
   const { width } = useLayout();
   const short = useShort();
   const scroll = useRef<ScrollView>(null);
-  const total = moves.reduce((n, move) => n + move.sets, 0);
+  const total = totalOf(session);
   const need = sizes.markNow + (moves.length - 1) * sizes.mark + total * (sizes.step + sizes.gap) + moves.length * sizes.gap;
   const tight = need > width - 44;
-  const start = index * (sizes.markTight + sizes.gapTight) + moves.slice(0, index).reduce((n, move) => n + move.sets, 0) * (sizes.stepTight + sizes.gapTight);
+  const start = index * (sizes.markTight + sizes.gapTight) + moves.slice(0, index).reduce((n, move) => n + needOf(session, move), 0) * (sizes.stepTight + sizes.gapTight);
   useEffect(() => { if (tight) scroll.current?.scrollTo({ x: Math.max(0, start - width / 3), animated: true }); }, [start, tight, width]);
   const side = tight ? sizes.markTight : sizes.mark, sideNow = tight ? sizes.markNowTight : sizes.markNow;
   return <View style={w.track} accessibilityRole="tablist" accessibilityLabel="Exercises in this workout">
     <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} style={s.fit} keyboardShouldPersistTaps="handled"
       contentContainerStyle={[w.trackRow, short && w.trackRowShort, tight && w.trackRowTight]}>
       {moves.map((move, i) => {
-        const sets = setsOf(session, move), now = i === index && (needsSet || !!editing);
-        const done = sets.length >= move.sets;
+        const sets = setsOf(session, move), need = needOf(session, move), now = i === index && (needsSet || !!editing);
+        const done = sets.length >= need;
         const grow = now ? sideNow : side;
         return <Squeeze key={move.key} accessibilityRole="tab" accessibilityState={{ selected: now }} aria-selected={now} hitSlop={sizes.reach}
-          accessibilityLabel={`${move.name}, ${sets.length} of ${count(move.sets, 'set')} done`}
+          accessibilityLabel={`${move.name}, ${sets.length} of ${count(need, 'set')} done`}
           accessibilityHint={done ? 'Opens its last set.' : 'Moves to this exercise.'}
           onPress={() => onPick(i)} style={[w.tile, tight && w.tileTight]}>
           <Pop mark={done + '/' + now}>
@@ -113,7 +130,7 @@ export function Track({ run, index, landed, onPick }: {
               {done ? <Icon name="check" size={now ? 24 : 20} /> : <T kind="digit" maxFontSizeMultiplier={1.2} style={{ color: now ? color.ink : deep.ink }}>{i + 1}</T>}
             </View>
           </Pop>
-          {Array.from({ length: move.sets }, (_, n) => <Step key={n} tight={tight} done={n < sets.length}
+          {Array.from({ length: need }, (_, n) => <Step key={n} tight={tight} done={n < sets.length}
             now={now && !editing && n === sets.length} fresh={!!landed && sets[n]?.id === landed} />)}
         </Squeeze>;
       })}
@@ -135,7 +152,7 @@ export function SetChips({ j, session, move, now, planned, onLogged, onPlanned, 
   const short = useShort();
   const chip = [w.chip, short && w.chipShort];
   const scroll = useRef<ScrollView>(null);
-  const places = Math.max(move.sets, sets.length);
+  const places = needOf(session, move);
   const at = now?.place ?? 0;
   useEffect(() => { if (places > 3) scroll.current?.scrollTo({ x: Math.max(0, at - 1) * (w.chip.minWidth + w.chipRow.gap), animated: true }); }, [at, places]);
   return <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} style={w.chips} contentContainerStyle={w.chipRow} keyboardShouldPersistTaps="handled">
@@ -162,7 +179,7 @@ export function SetChips({ j, session, move, now, planned, onLogged, onPlanned, 
     })}
     {onAll && <Pressable accessibilityRole="button" accessibilityLabel="Sets" accessibilityHint="View and edit all sets." testID="set"
       onPress={onAll} style={({ pressed }) => [chip, w.chipAll, pressed && s.pressed]}>
-      <Icon name="sliders" size={20} tint={color.action} /><T kind="caption" style={s.accent}>Sets</T>
+      <Icon name="list" size={20} tint={color.action} /><T kind="caption" style={s.accent}>Sets</T>
     </Pressable>}
   </ScrollView>;
 }

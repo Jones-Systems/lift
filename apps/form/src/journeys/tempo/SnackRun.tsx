@@ -21,7 +21,7 @@ export type Run = {
   left: number; spent: number; idle: number;
   loads: (number | null)[]; draft: { reps?: number; kg?: number };
   /** What just changed, with the way back. */
-  note: { text: string; before: Kept } | null;
+  note: { text: string; /** The same in a word, for larger text. */ brief?: string; before: Kept } | null;
   /** The last turn ran out by itself, so the snack is over. */
   finished: boolean;
 };
@@ -120,7 +120,7 @@ function step(run: Run, act: Act): Run {
       const prior = markAt(run, spot), kg = loadOf(run), reps = repsNow(run);
       const marks = put(run.marks, { ...spot, reps, kg, seconds: prior?.seconds ?? null });
       const next = { ...now, marks, draft: {}, loads: run.loads.map((load, i) => i === spot.at ? kg : load),
-        note: { text: prior ? `Set ${spot.n} changed.` : `Set ${spot.n} logged.`, before: keep(run) } };
+        note: { text: prior ? `Set ${spot.n} changed.` : `Set ${spot.n} logged.`, brief: prior ? 'Changed.' : 'Logged.', before: keep(run) } };
       const mine = openIn(next, spot.at), after = openAfter(next, true);
       if (mine) return { ...next, spot: mine, phase: 'work', left: work };
       if (!after) return { ...next, phase: 'over', left: 0 };
@@ -129,12 +129,12 @@ function step(run: Run, act: Act): Run {
     }
     case 'add': {
       const next = { ...now, targets: run.targets.map((sets, i) => i === spot.at ? sets + 1 : sets) }, open = openIn(next, spot.at)!;
-      return { ...next, spot: open, phase: 'work', left: work, draft: same(open, spot) ? run.draft : {}, note: { text: 'One more set.', before: keep(run) } };
+      return { ...next, spot: open, phase: 'work', left: work, draft: same(open, spot) ? run.draft : {}, note: { text: 'One more set.', brief: 'Added.', before: keep(run) } };
     }
     case 'remove': {
       // An added set goes away and the later ones close up. A planned one is only cleared, ready to be done.
       const extra = run.targets[spot.at] > run.plan.rounds, others = run.marks.filter(mark => !same(mark, spot));
-      const next: Run = { ...now, draft: {}, note: { text: extra ? `Set ${spot.n} removed.` : `Set ${spot.n} cleared.`, before: keep(run) },
+      const next: Run = { ...now, draft: {}, note: { text: extra ? `Set ${spot.n} removed.` : `Set ${spot.n} cleared.`, brief: extra ? 'Removed.' : 'Cleared.', before: keep(run) },
         targets: extra ? run.targets.map((sets, i) => i === spot.at ? sets - 1 : sets) : run.targets,
         marks: extra ? others.map(mark => mark.at === spot.at && mark.n > spot.n ? { ...mark, n: mark.n - 1 } : mark) : others };
       const open = openIn(next, spot.at);

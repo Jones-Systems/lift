@@ -147,7 +147,7 @@ export function Tempo({ j, opening, temporary = false, children }: PresentationP
               {tabs && !j.data.active && !(own && page === 'plan' && editing) && <Tabs j={j} />}
             </View>
           </Tone.Provider>
-          {top && <Tone.Provider value={above}><Pull key={over.length + top.at} direction={1} style={s.fill}><SnackScreens j={j} view={top} path={path} /></Pull></Tone.Provider>}
+          {top && <Tone.Provider value={above}><Pull key={over.length + top.at} direction={0} style={s.fill}><SnackScreens j={j} view={top} path={path} /></Pull></Tone.Provider>}
           <SnackCredits j={j} />
           <StartSheet j={j} open={starting} onClose={() => setStarting(false)} />
         </View>

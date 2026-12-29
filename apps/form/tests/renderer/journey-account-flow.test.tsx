@@ -213,7 +213,7 @@ test('a restored legacy plan opens the account workout with its editable weight 
   expect(f.starts).toEqual([]);
   await press('Start now');
   expect(await screen.findByTestId('tempo-workout')).toBeTruthy();
-  expect(screen.getByText('form · ' + legacy.name)).toBeTruthy();
+  expect(screen.getByText(legacy.name)).toBeTruthy();
   expect(screen.getByRole('adjustable', { name: /Weight/ }).props.accessibilityValue.text).toBe('12 kg');
   expect(screen.getByRole('adjustable', { name: 'Reps' }).props.accessibilityValue.now).toBe(6);
   await press('Increase Reps');

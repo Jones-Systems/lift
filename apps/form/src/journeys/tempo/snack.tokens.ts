@@ -61,6 +61,7 @@ export const k = StyleSheet.create({
   fields: { paddingHorizontal: 22 },
   note: { ...row, justifyContent: 'space-between', gap: 8, minHeight: 48, paddingLeft: 24, paddingRight: 12 },
   noteKeys: { paddingLeft: 12 },
+  noteChange: { ...row, flexShrink: 1 },
 
   leave: { gap: 8 },
 

@@ -6,10 +6,10 @@
   "changes": [
     "The rubber bands, stickers, slanted chips and bright extra colors are gone. One deep green, one light stone and one honey accent run through the whole app.",
     "A realistic 3D adult in everyday clothes shows each exercise, and you can drag sideways to turn them. Three different adults take turns.",
-    "Today offers a five-minute snack that starts right away. You can follow the time or count reps, record sets and weights, and count it toward today's workout.",
+    "Today offers a five-minute snack that starts right away. You can follow the time or count reps, record sets and weights, and count it toward your planned workout.",
     "Reminders ask \"Do you have 5 minutes?\" only if you turn them on, on the days and hours you choose, and are just as easy to turn off.",
-    "In a workout the person, the cue, the timer and your place in the workout stay in view while you log. Rest lets you change the next set, and Undo sits beside it.",
-    "Plan, Progress, History and Coach are light and easy to read, with real charts by week, month and lifetime."
+    "In a workout the person, the cue, the timer and your place stay in view while you log. When you swap an exercise, move a day or change a set, it shows right there with Undo beside it.",
+    "Plan, Progress, History and Coach are light and easy to read, with real charts by week, month and lifetime. Snacks count in the minutes and the weight lifted."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
   "screens": [

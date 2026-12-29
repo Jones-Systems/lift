@@ -97,8 +97,9 @@ export function SnackDone({ j, id, brief, close, another, reminders }: { j: Jour
   const rows = plan && day ? coverOf(plan, [...others, snack], day === today ? open?.sets : undefined).filter(row => row.snack === snack.id) : [];
   const lines = coverLines(rows), on = !!given, sets = snack.sets ?? [], lifted = snackLifted(snack, unit);
   const week = weekOf(snacks, today), few = week.length < snackShape.few;
-  const facts = [sets.length > 0 && count(sets.length, 'set'), lifted > 0 && `${weightText(lifted)} ${unit} lifted`].filter(Boolean).join(' · ');
-  const place = week.length < 2 ? 'Your first snack this week.' : `Your second snack this week, ${count(week.reduce((sum, row) => sum + row.minutes, 0), 'minute')} in all.`;
+  const bySets = !!brief && sets.length > 2;
+  const facts = [sets.length > 0 && !bySets && count(sets.length, 'set'), lifted > 0 && `${weightText(lifted)} ${unit} lifted`].filter(Boolean).join(' · ');
+  const place = week.length < 2 ? 'Your first snack this week.' : `Your second this week, ${count(week.reduce((sum, row) => sum + row.minutes, 0), 'minute')} in all.`;
   const guessed = sets.some(set => set.reps === null), guess = [...new Set(rows.map(row => row.reps))];
 
   if (taken) return <Page id="tempo-snack-done" footer={<Action testID="primary" label="Done" onPress={close} />}>
@@ -122,7 +123,7 @@ export function SnackDone({ j, id, brief, close, another, reminders }: { j: Jour
   </View>}>
     <Arrive from="below" style={k.top}>
       <T kind="label" style={s.soft}>{snack.name}</T>
-      <T kind="page" testID="heading" accessibilityRole="header">{brief ? sets.length < 3 ? 'Well done. A short one counts too.' : `Well done. That’s ${sets.length} sets.` : `Well done. That’s ${count(snack.minutes, 'minute')} of movement.`}</T>
+      <T kind="page" testID="heading" accessibilityRole="header">{bySets ? `Well done. That’s ${sets.length} sets.` : brief ? 'Well done. A short one counts too.' : `Well done. That’s ${count(snack.minutes, 'minute')} of movement.`}</T>
       {!!facts && <T style={s.soft}>{facts}</T>}
       {few && <T style={s.soft}>{place}</T>}
     </Arrive>

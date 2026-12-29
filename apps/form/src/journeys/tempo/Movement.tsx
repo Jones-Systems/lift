@@ -113,21 +113,25 @@ export function FigureStage({ j, move, howTo = false, still = false, foot, style
   const turnHint = <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={foot ? w.hint : s.inline}>
     <Icon name="turn" size={18} tint={dark ? deep.soft : color.muted} /><T kind="caption" style={dark ? s.soft : s.muted}>Drag to turn</T>
   </View>;
+  // With larger text on a small phone the key stands beside the figure, so the caution keeps a line of its own above the panel.
+  const tight = short && large && !!foot;
+  const key = <Pressable accessibilityRole="button" accessibilityLabel={quiet ? 'Next key pose' : demo.held ? 'Play movement' : 'Pause movement'}
+    accessibilityValue={quiet ? { text: demo.poseText } : undefined} onPress={quiet ? demo.step : demo.toggle}
+    style={({ pressed }) => [w.key, dark && w.keyDeep, tight && w.keyAside, pressed && s.pressed]}>
+    <T kind="small" style={{ color: ink }}>{quiet ? 'Next pose' : demo.held ? 'Play' : 'Pause'}</T>
+  </Pressable>;
   return <View style={w.stageBox}>
     <View testID="stage" style={[w.stage, short && w.stageShort, large && (short ? w.stageLeast : w.stageLarge), style]} onMoveShouldSetResponderCapture={watch}>
       <View style={w.athlete} {...touch}>
         <Figure movement={movement} name={move.name} playing={demo.playing && !still} phase={demo.phase} />
       </View>
       {hint && !!foot && turnHint}
+      {tight && key}
     </View>
-    <View style={w.foot}>
+    {tight ? <View style={w.footTight}>{foot}</View> : <View style={w.foot}>
       <View style={s.fill}>{foot || hint && turnHint}</View>
-      <Pressable accessibilityRole="button" accessibilityLabel={quiet ? 'Next key pose' : demo.held ? 'Play movement' : 'Pause movement'}
-        accessibilityValue={quiet ? { text: demo.poseText } : undefined} onPress={quiet ? demo.step : demo.toggle}
-        style={({ pressed }) => [w.key, dark && w.keyDeep, pressed && s.pressed]}>
-        <T kind="small" style={{ color: ink }}>{quiet ? 'Next pose' : demo.held ? 'Play' : 'Pause'}</T>
-      </Pressable>
-    </View>
+      {key}
+    </View>}
     {howTo && <HowTo j={j} move={move} style={[w.corner, w.topLeft]} />}
   </View>;
 }

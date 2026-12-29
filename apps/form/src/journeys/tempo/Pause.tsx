@@ -12,7 +12,7 @@ import type { Ease } from './Rest';
 import { Sheet } from './Sheet';
 import { useStage } from './stage';
 import { color, s } from './tokens';
-import { setsOf } from './Track';
+import { needOf, setsOf, totalOf } from './Track';
 import { Action, pending, T, useLayout } from './ui';
 import { w } from './workout.tokens';
 
@@ -66,25 +66,25 @@ export function PauseSheet({ j, run, move, number, others, open, onClose, load, 
   }, [j.quiet, stuck]);
   const { unit } = j.data.prefs;
   const reason = pending(j.data);
-  const { sets, routine } = run.session, minutes = Math.floor(elapsed(run.session) / 60);
-  const total = routine.moves.reduce((n, item) => n + item.sets, 0);
+  const { sets } = run.session, minutes = Math.floor(elapsed(run.session) / 60);
+  const total = totalOf(run.session), need = needOf(run.session, move);
   const leave = (then: () => void) => () => { setStuck(false); onClose(); then(); };
   const less = load === null ? 0 : lighter(load, unit);
   const working = run.needsSet && !run.editing;
   const held = load !== null && load > 0;
   const softer = j.data.catalog.find(guide => guide.id === gentler[move.id]);
-  const left = move.sets - setsOf(run.session, move).length;
+  const left = need - setsOf(run.session, move).length;
   const change = (label: string, choice: Help) => <Action kind="chip" style={w.helpKey} label={label} reason={reason} onPress={leave(() => help(choice))} />;
   return <OnLight><Sheet open={open} onClose={leave(() => {})} name="pause" title="Workout paused"
     footer={<Action label="Keep going" icon="play" onPress={leave(() => {})} />}>
     <View style={w.state}>
-      <T>{working ? `${move.name}, set ${number} of ${move.sets}.` : run.editing ? `Changing a set of ${run.move.name}.` : 'Every exercise is done.'}</T>
+      <T>{working ? `${move.name}, set ${number} of ${need}.` : run.editing ? `Changing a set of ${run.move.name}.` : 'Every exercise is done.'}</T>
       <T style={s.muted}>{sets.length ? `${sets.length} of ${count(total, 'set')} saved${minutes ? ', ' + count(minutes, 'minute') + ' in' : ''}.` : 'Nothing logged yet. Your place is kept.'}</T>
     </View>
     <View style={w.choices}>
       <Choice index={0} icon="heart" care label="I’m not feeling well" detail="Stop and sit down first. The coach helps from there."
         onPress={leave(() => stage.coach('unwell'))} />
-      {working && <Choice index={1} icon="swap" label="This isn’t working for me" open={stuck} detail="Lighter, fewer sets, another exercise, or skip it."
+      {working && <Choice index={1} icon="swap" label="This isn’t working for me" open={stuck} detail="Go lighter, do one set fewer, do another exercise first, or skip this one."
         onPress={() => setStuck(value => !value)} />}
       {working && stuck && <View ref={options} style={w.help}>
         {held && change(`Use ${displayNumber(less)} ${unit} for this set`, { kind: 'ease', load: less })}

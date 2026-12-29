@@ -18,7 +18,7 @@ import { HowTo, Stepper, useGuard, usePending, useShort, useSoft } from './Movem
 import { Arrive, Squeeze } from './motion';
 import { pictures } from './pictures';
 import { color, deep, s, spring } from './tokens';
-import { setLine, setsOf } from './Track';
+import { isPassed, needOf, setLine, setsOf, type Note } from './Track';
 import { Action, T, useLayout } from './ui';
 import { beat, glow, sizes, tallHeight, w, words } from './workout.tokens';
 
@@ -86,12 +86,14 @@ function Clock({ rest, over, line, inhale }: { rest: Rest; over: number | null; 
 function standing(j: Journey, run: Training, rest: Rest, up: Up) {
   const { entry, move, seconds, total, paused } = rest;
   const { unit } = j.data.prefs;
-  const { sets, routine } = run.session;
-  const done = setsOf(run.session, move).length, all = routine.moves.reduce((n, item) => n + item.sets, 0);
+  const { session } = run;
+  const done = setsOf(session, move).length, need = needOf(session, move);
   if (paused) return 'Rest is paused';
   if (seconds <= beat.last) return up.move.key === move.key ? `Set ${up.number} is next` : up.move.name + ' is next';
-  const left = all - sets.length;
-  const place = done >= move.sets ? `${move.name} is done` : move.sets - done === 1 ? 'One more set of this' : `Set ${done} of ${move.sets} is done`;
+  const left = session.routine.moves.reduce((n, item) => n + (isPassed(session, item) ? 0 : needOf(session, item) - setsOf(session, item).length), 0);
+  const again = up.move.key === move.key;
+  const place = isPassed(session, move) ? `${move.name} is skipped for now` : done >= need ? `${move.name} is done` : !again ? `${count(need - done, 'set')} of ${move.name} left for later`
+    : need - done === 1 ? 'One more set of this' : `Set ${done} of ${need} is done`;
   const whole = left === 1 ? 'One set left today' : left > 0 ? `${count(left, 'set')} left today` : 'Every set is done';
   const prior = previous(j.data.history, move.id);
   let gain = '';
@@ -116,8 +118,8 @@ export type Up = { move: Move; number: number; numbers: Draft };
 export type Ease = { load?: number; reps?: number };
 
 /** What comes after this rest. The picture opens it; its weight and reps can be changed right here. */
-function Next({ j, up, bare, ease, ahead, hold, reason }: {
-  j: Journey; up: Up; /** The person already stands above. */ bare: boolean; ease(change: Ease): void; ahead(): void; hold(open: boolean): void; reason?: string;
+function Next({ j, run, up, bare, ease, ahead, hold, reason }: {
+  j: Journey; run: Training; up: Up; /** The person already stands above, or the words need the room. */ bare: boolean; ease(change: Ease): void; ahead(): void; hold(open: boolean): void; reason?: string;
 }) {
   const { move, number, numbers } = up;
   const { unit } = j.data.prefs;
@@ -126,15 +128,16 @@ function Next({ j, up, bare, ease, ahead, hold, reason }: {
   const { weightLabel, repLabel } = setFieldLabels(move.loadLabel);
   const load = numbers.kg === null ? 0 : shownLoad(numbers.kg, unit);
   const source = move.kind.startsWith('source-');
+  const need = needOf(run.session, move);
   const tail = `${move.name}, next set`;
   return <View style={w.next}>
     <View style={w.nextTop}>
     <Squeeze accessibilityRole="button" onPress={ahead} style={w.nextHead}
-      accessibilityLabel={`Preview ${move.name} set ${number} of ${move.sets}, ${setLine(numbers, move, unit)}`}
+      accessibilityLabel={`Preview ${move.name} set ${number} of ${need}, ${setLine(numbers, move, unit)}`}
       accessibilityHint="See the exercise while the rest keeps going.">
       {!bare && <Picture move={move} />}
       <View style={s.fill}>
-        <T kind="small" style={soft}>Next, set {number} of {move.sets}</T>
+        <T kind="small" style={soft}>Next, set {number} of {need}</T>
         <T kind="label">{move.name}</T>
       </View>
       <Icon name="next" size={18} tint={deep.soft} />
@@ -153,10 +156,10 @@ function Next({ j, up, bare, ease, ahead, hold, reason }: {
 }
 
 /** Rest takes the whole deep screen: the time, the set just logged with its Undo, and what comes next. */
-export function RestView({ j, run, rest, up, over, skip, back, ahead, ease, hold }: {
-  j: Journey; run: Training; rest: Rest; up: Up;
+export function RestView({ j, run, rest, up, over, skip, back, ahead, ease, hold, note, clear }: {
+  j: Journey; run: Training; rest: Rest; up: Up; /** A change made while resting, with its own Undo. */ note?: Note; clear(): void;
   /** Time has run out by itself. The coming set is announced for a moment, and any tap goes on. */
-  over: boolean; skip(): void; back(): void; ahead(): void; ease(change: Ease): void; hold(open: boolean): void;
+  over: boolean; skip(): void; back(id?: string): void; ahead(): void; ease(change: Ease): void; hold(open: boolean): void;
 }) {
   const insets = useSafeAreaInsets();
   const { unit } = j.data.prefs;
@@ -183,15 +186,25 @@ export function RestView({ j, run, rest, up, over, skip, back, ahead, ease, hold
   const person = move.movement, tall = useWindowDimensions().height >= tallHeight && !large && hasFigure(person);
   return <View style={w.rest}>
     {centre > 0 && <BreathLight at={at} top={centre} />}
-    <ScrollView testID="tempo-workout" style={s.scroll} contentContainerStyle={w.restBody} showsVerticalScrollIndicator={false}
+    <ScrollView testID="tempo-workout" style={s.scroll} contentContainerStyle={[w.restBody, short && w.restBodyShort]} showsVerticalScrollIndicator={false}
       contentInsetAdjustmentBehavior="never" keyboardShouldPersistTaps="handled">
       <View style={[w.breath, short && w.breathShort]} {...swipe.panHandlers} onLayout={({ nativeEvent: { layout } }) => setCentre(layout.y + layout.height / 2)}>
         {tall && <Figure movement={person} name="Resting" breathe turn={false} style={w.person} />}
         <Clock rest={rest} over={over ? up.number : null} line={line} inhale={inhale} />
       </View>
-      <View style={w.logged}>
+      {note ? <Arrive key={(note.head ?? '') + note.text} from="below" style={w.logged}>
+        <Squeeze disabled={!note.look} accessibilityRole={note.look ? 'button' : undefined} accessibilityLabel={`${note.head ?? ''} ${note.text}`.trim()}
+          accessibilityHint={note.look ? 'Look at this set again.' : undefined} onPress={guard(() => back(note.look))} style={w.loggedText}>
+          {!!note.look && <View style={w.tick}><Icon name="check" size={18} /></View>}
+          <View style={s.fill} accessibilityLiveRegion="polite">
+            {!!note.head && <T kind="small" style={s.soft}>{note.head}</T>}
+            <T kind="label">{note.text}</T>
+          </View>
+        </Squeeze>
+        {!over && <Action kind="chip" label="Undo" hint="Takes this change back." onPress={() => { note.undo(); clear(); }} reason={reason} />}
+      </Arrive> : <View style={w.logged}>
         <Squeeze accessibilityRole="button" accessibilityLabel={`Look back at ${rest.move.name} set ${place}, logged ${setLine(rest.entry, rest.move, unit)}`}
-          accessibilityHint="Check or fix it while the rest keeps going." onPress={guard(back)} style={w.loggedText}>
+          accessibilityHint="Check or fix it while the rest keeps going." onPress={guard(() => back())} style={w.loggedText}>
           <View style={w.tick}><Icon name="check" size={18} /></View>
           <View style={s.fill}>
             <T kind="small" style={s.soft}>{rest.move.key === move.key ? `Set ${place} logged` : `${rest.move.name}, set ${place}`}</T>
@@ -199,8 +212,8 @@ export function RestView({ j, run, rest, up, over, skip, back, ahead, ease, hold
           </View>
         </Squeeze>
         {!over && <Action kind="chip" label="Undo" hint="Takes this set back out." onPress={rest.undo} reason={reason} />}
-      </View>
-      <Next j={j} up={up} bare={tall} ease={ease} ahead={guard(ahead)} hold={hold} reason={reason} />
+      </View>}
+      <Next j={j} run={run} up={up} bare={tall || large} ease={ease} ahead={guard(ahead)} hold={hold} reason={reason} />
     </ScrollView>
     <View style={[w.restFoot, { paddingBottom: Math.max(sizes.swipe, insets.bottom) }]}>
       {!over && <Squeeze accessibilityRole="button" accessibilityLabel={rest.paused ? 'Resume rest' : 'Pause rest'}

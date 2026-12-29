@@ -175,19 +175,18 @@ function CountFoot({ j, run, act, names, short, finish, bottom, place }: { j: Jo
       <Fields move={move} unit={unit} weight={kg === null ? null : shownLoad(kg, unit)} reps={repsNow(run)}
         changeLoad={value => act({ type: 'load', value: kgFromDisplay(value, unit) })} changeReps={value => act({ type: 'reps', value })} />
     </View>}
-    <View style={[k.note, !note && editing && k.noteKeys]} accessibilityLiveRegion="polite">
-      {note ? <>
-        <T kind="small" style={s.shrink}>{note.text}</T>
-        <Quiet label="Undo" icon="replay" onPress={() => act({ type: 'undo' })} />
-      </> : <>
-        {editing ? <Quiet label={large ? clear : `${clear} set ${spot.n}`} icon="trash" hint={`Takes set ${spot.n} out of this snack.`} onPress={() => act({ type: 'remove' })} />
-          : <T kind="small" style={[s.shrink, s.muted]}>{over ? 'Every set is done.' : large ? place : 'No hurry between sets.'}</T>}
-        {run.marks.length > 0 && !over && <Quiet label="Finish here" onPress={finish} />}
-      </>}
+    {/* Taking a change back and stopping here are both always in reach. */}
+    <View style={[k.note, !note && editing && k.noteKeys]}>
+      {note ? <View style={k.noteChange} accessibilityLiveRegion="polite">
+        <T kind="small" style={s.shrink}>{large ? note.brief ?? note.text : note.text}</T>
+        <Quiet label="Undo" icon={large ? undefined : 'replay'} onPress={() => act({ type: 'undo' })} />
+      </View> : editing ? <Quiet label={large ? clear : `${clear} set ${spot.n}`} icon="trash" hint={`Takes set ${spot.n} out of this snack.`} onPress={() => act({ type: 'remove' })} />
+        : <T kind="small" style={[s.shrink, s.muted]}>{over ? 'Every set is done.' : large ? place : 'No hurry between sets.'}</T>}
+      {run.marks.length > 0 && !over && <Quiet label="Finish here" onPress={finish} />}
     </View>
     <Keys light act={act} short previous={`Back to ${at(-1)}`} next={`Go to ${at(1)}`}>
       {over ? <Action testID="primary" label="Finish" icon="check" onPress={finish} />
-        : <Action testID="primary" label={!mark ? `Log set ${spot.n}` : mark.reps === null ? 'Save reps' : 'Save change'} icon="check" onPress={() => { haptic('medium'); act({ type: 'log' }); }} />}
+        : <Action testID="primary" label={!mark ? `Log set ${spot.n}` : large ? 'Save' : mark.reps === null ? 'Save reps' : 'Save change'} icon="check" onPress={() => { haptic('medium'); act({ type: 'log' }); }} />}
     </Keys>
   </View></OnLight>;
 }

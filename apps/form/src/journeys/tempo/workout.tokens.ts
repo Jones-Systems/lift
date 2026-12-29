@@ -24,7 +24,9 @@ export const words = { cue: { fontSize: 19, lineHeight: 25 }, clock: { fontSize:
   clockUnit: { fontSize: 60, lineHeight: 66 } };
 export const beat = { inhale: 4000, exhale: 5600, line: 15, last: 10, second: 1000, patience: 600,
   /** The panel goes down a little quicker than it comes up. The figure behind it changes only once it is down. */
-  lower: 340, fade: 170, change: 460,
+  lower: 340, fade: 140, change: 460,
+  /** Two views trade places: how long the new one waits, and how long it takes to come up. */
+  wait: 60, come: 220,
   /** How long a new main button ignores a leftover tap, and how long the end of a rest is shown. */
   guard: 700, ready: 1500 };
 /** One warm light, brightest in the middle and gone at its edge. */
@@ -68,17 +70,19 @@ export const w = StyleSheet.create({
 
   stageBox: { flexGrow: 1 },
   stage: { flexGrow: 1, flexBasis: 200, minHeight: 200, maxHeight: 460, marginHorizontal: -22 },
-  stageShort: { flexBasis: 150, minHeight: 150 },
+  stageShort: { flexBasis: 116, minHeight: 116 },
   stageLarge: { flexBasis: 150, minHeight: 150 },
-  stageLeast: { flexBasis: 108, minHeight: 108 },
+  stageLeast: { flexBasis: 58, minHeight: 58 },
   practice: { flexBasis: 228, minHeight: 228, maxHeight: 380 },
   athlete: { ...all },
   corner: { position: 'absolute', zIndex: 4 },
   topLeft: { top: 4, left: 0 },
   hint: { ...row, gap: 6, position: 'absolute', zIndex: 4, left: 22, bottom: 4 },
   foot: { ...row, gap: 12, minHeight: 48, paddingBottom: 8 },
+  footTight: { paddingBottom: 6 },
   key: { ...row, ...center, ...round, minWidth: 48, minHeight: 48, gap: 6, paddingHorizontal: 14, backgroundColor: color.tint },
   keyDeep: { backgroundColor: deep.card },
+  keyAside: { position: 'absolute', zIndex: 4, right: 22, bottom: 2 },
   steps: { gap: 12, paddingVertical: 10 },
   stepRow: { flexDirection: 'row', gap: 14, alignItems: 'flex-start' },
   stepNumber: { minWidth: 22 },
@@ -129,17 +133,18 @@ export const w = StyleSheet.create({
   entryWrong: { borderColor: color.alert },
   wrong: { color: color.alert },
   bodyweight: { ...center, minHeight: 56, paddingHorizontal: 6 },
-  last: { ...row, justifyContent: 'center', gap: 6, paddingTop: 6, paddingBottom: 2 },
-  lastShort: { paddingTop: 0, paddingBottom: 0 },
-  undo: { textDecorationLine: 'underline' },
+  last: { ...row, justifyContent: 'space-between', gap: 10, minHeight: 48 },
+  lastWords: { justifyContent: 'center' },
+  lastShort: { minHeight: 26 },
   veiled: { opacity: 0 },
 
 
   rest: { ...all, zIndex: 2 },
   restBody: { flexGrow: 1, paddingHorizontal: 22, paddingBottom: 8, gap: 12 },
+  restBodyShort: { gap: 6 },
   restFoot: { ...row, gap: 12, paddingHorizontal: 22, paddingTop: 8 },
   breath: { flexGrow: 1, flexBasis: 220, minHeight: 210, ...center },
-  breathShort: { flexBasis: 170, minHeight: 164 },
+  breathShort: { flexBasis: 146, minHeight: 146 },
   glow: { position: 'absolute', left: '50%', marginLeft: -sizes.glow / 2, marginTop: -sizes.glow / 2 },
   glowDone: { top: '34%' },
   time: { textAlign: 'center' },
@@ -190,7 +195,12 @@ export const w = StyleSheet.create({
   loggedSets: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   loggedSet: { ...row, flexGrow: 1, flexBasis: 150, ...soft, borderRadius: 20, paddingLeft: 16, paddingRight: 2, minHeight: 58, backgroundColor: color.limeSoft },
   loggedSetText: { flex: 1, minHeight: 58, justifyContent: 'center', paddingVertical: 6 },
-  allDone: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 200 },
-  pickUp: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
+  endHead: { gap: 8, paddingTop: 26 },
+  endHeadShort: { gap: 2, paddingTop: 8 },
+  endList: { flexGrow: 1, justifyContent: 'space-evenly', gap: 14, paddingBottom: 14 },
+  endListShort: { gap: 4, paddingBottom: 0 },
+  endRow: { ...row, gap: 12 },
+  endRowOpen: { minHeight: 48 },
+  endText: { flexDirection: 'row', flexWrap: 'wrap', flex: 1, alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12 },
   doneFoot: { paddingHorizontal: 22, paddingTop: 8, gap: 2 },
 });

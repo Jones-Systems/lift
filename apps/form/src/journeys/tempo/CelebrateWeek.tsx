@@ -31,14 +31,14 @@ function DayMark({ day, index, low }: { day: Day; index: number; low: boolean })
 
 /** The week with this workout in it. */
 export function CelebrateWeek({ j }: { j: Journey }) {
-  const { height } = useWindowDimensions();
+  const low = useWindowDimensions().height < show.short;
   const { target, completed, days } = j.week;
-  return <View style={r.week}>
+  return <View style={[r.week, low && r.weekLow]}>
     <View style={r.weekHead}>
       <T kind="label" accessibilityRole="header" accessibilityLabel="This week">This week</T>
       <T kind="label" style={s.soft}>{target && completed <= target ? `${completed} of ${count(target, 'day')} done` : `${count(completed, 'day')} done`}</T>
     </View>
-    <View style={r.days}>{days.map((day, i) => <DayMark key={day.iso} day={day} index={i} low={height < show.short} />)}</View>
+    <View style={r.days}>{days.map((day, i) => <DayMark key={day.iso} day={day} index={i} low={low} />)}</View>
   </View>;
 }
 
