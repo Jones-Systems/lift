@@ -1,0 +1,35 @@
+{
+  "code": "BBS",
+  "new": true,
+  "title": "Body scan and proportions: ten takes",
+  "state": "draft",
+  "summary": "Ways to fit stance, grip, seat and exercise to how someone is built, from two photos, a tape measure or just by feel, shown with sample data.",
+  "changes": [
+    "1. Standard: Nothing asks to scan you; a quiet “Feels wrong?” during a squat set leads to two photos, and the answer changes that same squat.",
+    "2. Standard: No photo and no numbers: try standing this way and that way, say which felt better, and three rounds set up your squat and press.",
+    "3. Standard: Hand the phone to someone; it tells them how to take both photos and never shows them your result.",
+    "4. Standard: Starts from the seat number a leg press asks for, and works it out from two lengths with a tape, one at a time.",
+    "5. Refined: A quarter-hour fitting, like a bike shop’s: Form picks a starting place for feet, hands and seat, and you move each until it feels right.",
+    "6. Refined: One page of plain sentences about you with blanks, filled by photos or tape or left blank, each saying what it would change.",
+    "7. Refined: No result screen: after the photos, one small change arrives each Monday, and on Sunday you say whether it stays.",
+    "8. Clinical: Form puts its points on your photo and you drag them right or leave them out, while every range moves with them.",
+    "9. Clinical: Your own plan with suggested edits on the lines they concern, each used, turned down or undone on its own.",
+    "10. Clinical: One range that tightens as you add a photo, another photo or a tape, and says when it’s narrow enough to stop."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    { "title": "1. Standard: asked at the squat", "path": "?gallery=1&page=set-bbs&chrome=0&v=1" },
+    { "title": "2. Standard: this way or that way, no photo", "path": "?gallery=1&page=set-bbs&chrome=0&v=2" },
+    { "title": "3. Standard: hand someone the phone", "path": "?gallery=1&page=set-bbs&chrome=0&v=3" },
+    { "title": "4. Standard: with a tape, one length at a time", "path": "?gallery=1&page=set-bbs&chrome=0&v=4" },
+    { "title": "5. Refined: a fitting", "path": "?gallery=1&page=set-bbs&chrome=0&v=5" },
+    { "title": "6. Refined: a page with blanks", "path": "?gallery=1&page=set-bbs&chrome=0&v=6" },
+    { "title": "7. Refined: one change a week", "path": "?gallery=1&page=set-bbs&chrome=0&v=7" },
+    { "title": "8. Clinical: you place the points", "path": "?gallery=1&page=set-bbs&chrome=0&v=8" },
+    { "title": "9. Clinical: edits to your plan", "path": "?gallery=1&page=set-bbs&chrome=0&v=9" },
+    { "title": "10. Clinical: a range that tightens", "path": "?gallery=1&page=set-bbs&chrome=0&v=10" }
+  ]
+}
