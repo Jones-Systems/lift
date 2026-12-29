@@ -1,10 +1,17 @@
 // What the versions share about a single part: what it does before it is on, and the way out on its own page.
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Page, useApp } from './app';
-import { blocked, isOn, part, PARTS, saved, type PartId, type State } from './model';
+import { blocked, isOn, part, PARTS, saved, type Levels, type PartId, type State } from './model';
 import { Invite, Needs } from './shared';
 import { Btn, Changed, T, useX } from './ui';
+
+/** Changing every part at once, from the foot of a long page. The page then shows its top, where the change and its Undo are. */
+export function useAll() {
+  const { act } = useApp(), [jump, setJump] = useState(0);
+  const top = () => setJump((n) => n + 1);
+  return { jump: String(jump), top, all: (level: Levels, text: string) => { act({ type: 'all', level, text }); top(); } };
+}
 
 export const keptWords = (id: PartId) => part(id).kept.replace(/^Your/, 'your');
 export const noticeWords = (id: PartId) => { const n = part(id).notices; return n ? `Up to ${n} ${n === 1 ? 'notice' : 'notices'} a week` : 'No notices'; };

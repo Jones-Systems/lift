@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { DAY, Gear, keptLine, LIFT_LINE, LIFT_TITLE, Page, StartButton, useApp, type Version } from '../app';
 import { are, blocked, EVERYTHING, isOn, listed, many, NORMAL, NOTHING, offParts, part, PARTS, start, type Levels, type PartId } from '../model';
-import { About, OwnPage, pieceWords, todayPieces } from '../parts';
+import { About, OwnPage, pieceWords, todayPieces, useAll } from '../parts';
 import { Invite, Needs } from '../shared';
 import { Btn, Changed, Icon, Rise, Seg, T, Tap, useLook, useOpen } from '../ui';
 
@@ -61,7 +61,7 @@ function Week() {
   const last = s.last, one = last?.parts.length === 1 ? last.parts[0] : null, off = offParts(s);
   // What a part takes up all week, whether it sends anything or not.
   const there = PARTS.filter((p) => (past ? lived : s.level)[p.id] !== 'off' && p.place !== 'unseen');
-  const undo = () => act({ type: 'undo' }), all = (level: Levels, text: string) => { set(null); act({ type: 'all', level, text }); };
+  const undo = () => act({ type: 'undo' }), { all: change, jump, top } = useAll(), all = (level: Levels, text: string) => { set(null); change(level, text); };
   const tap = (key: string) => { if (last) act({ type: 'settle' }); toggle(key); };
   const head = (key: string, title: string, line: string, struck = false) => (
     <Tap expanded={open === key} testID={`cmo-line-${key}`} label={`${title}. ${line}${struck ? '. Stopped' : ''}`} onPress={() => tap(key)} style={x('row between gap-12 minh-52')}>
@@ -85,7 +85,7 @@ function Week() {
     );
   };
   return (
-    <Page title={past ? (was.length ? `Form came to you ${times(was.length)} this week.` : 'Form sent you nothing this week.') : will.length ? `Next week, ${times(will.length)} at most.` : 'Next week, nothing.'} tight>
+    <Page title={past ? (was.length ? `Form came to you ${times(was.length)} this week.` : 'Form sent you nothing this week.') : will.length ? `Next week, ${times(will.length)} at most.` : 'Next week, nothing.'} tight scrollKey={`${when}${jump}`}>
       <T c="soft" live testID="cmo-next">{!allowed ? 'Your phone sends no notices from Form.' : !past ? 'This is all it will send.' : !was.length && !will.length ? 'Your workout is here when you open it.' : was.length === will.length ? 'Stop any of it from its own line.' : `Next week: ${will.length ? `${times(will.length)} at most` : 'nothing'}.`}</T>
       <Seg label="Which week" testID="cmo-when" value={when} options={[{ value: 'was', label: 'This week' }, { value: 'will', label: 'Next week' }]} onChange={(v) => { set(null); setWhen(v); }} />
       {last && !(one && open?.startsWith(one)) ? <Changed text={last.text} note={last.parts.some((id) => isOn(s, id)) ? undefined : keptLine(last.parts)} onUndo={undo} /> : null}
@@ -103,8 +103,8 @@ function Week() {
       {off.length ? <View style={x('gap-2 pt-6')}><T k="note" c="soft">Not in your week</T>{off.map((p) => (
         <View key={p.id}>
           {head(`add-${p.id}`, p.name, blocked(s, p.id) ? 'By invitation' : adds(p.id))}
-          {open === `add-${p.id}` ? <Rise style={x('gap-12 bg-quiet r-20 p-16 mb-6')}><About id={p.id} small />{blocked(s, p.id) ? <Invite bare onJoined={() => { act({ type: 'set', part: p.id, level: 'on' }); set(null); }} />
-            : <Btn kind="line" style={x('start')} label="Add it to next week" testID="cmo-put" onPress={() => { act({ type: 'set', part: p.id, level: 'on', text: `${p.name} ${are([p.id])} in next week.` }); set(null); setWhen('will'); }} />}</Rise> : null}
+          {open === `add-${p.id}` ? <Rise style={x('gap-12 bg-quiet r-20 p-16 mb-6')}><About id={p.id} small />{blocked(s, p.id) ? <Invite bare onJoined={() => { act({ type: 'set', part: p.id, level: 'on' }); set(null); top(); }} />
+            : <Btn kind="line" style={x('start')} label="Add it to next week" testID="cmo-put" onPress={() => { act({ type: 'set', part: p.id, level: 'on', text: `${p.name} ${are([p.id])} in next week.` }); set(null); setWhen('will'); top(); }} />}</Rise> : null}
         </View>
       ))}</View> : null}
       <View style={x('row wrap gap-20 pt-4')}><Btn kind="word" label="Only the workout" testID="cmo-nothing" onPress={() => all(NOTHING, 'Only the workout is left.')} /><Btn kind="word" label="Everything" testID="cmo-everything" onPress={() => all(EVERYTHING, blocked(s, 'community') ? 'Everything is in, except Community. It needs an invitation.' : 'Everything is in.')} /><Btn kind="word" label="As Form came" testID="cmo-normal" onPress={() => all(NORMAL, 'Form is as it came.')} /><Btn kind="word" label="What is saved" onPress={() => go('saved')} /></View>

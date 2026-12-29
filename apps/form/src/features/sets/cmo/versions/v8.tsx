@@ -1,6 +1,7 @@
 // 8. Which days: a part belongs to the days you give it, and one switch leaves lifting days to the workout alone.
 // Learned from a weekly timetable. New here: a part can be there on some days and gone on others, and any day of the week
 // can be looked at as it will be before it comes.
+import { useState } from 'react';
 import { View } from 'react-native';
 import { Gear, keptLine, LIFT_LINE, LIFT_TITLE, MOVES, Page, StartButton, useApp, type Extra, type Version } from '../app';
 import { are, blocked, EVERYTHING, isOn, listed, NORMAL, NOTHING, part, PARTS, start, type Levels, type PartId, type State } from '../model';
@@ -61,7 +62,10 @@ function Today() {
   const here = (id: PartId) => daysOf(s, t, id).includes(day), pieces = PARTS.filter((p) => here(p.id) && (p.place === 'today' || (p.id === 'reminders' && s.access.notices === 'no')));
   const elsewhere = PARTS.filter((p) => isOn(s, p.id) && p.id !== 'reminders' && !here(p.id)), others = PARTS.filter((p) => here(p.id) && (p.place === 'tab' || p.place === 'history'));
   return (
-    <Page back={false} right={<Gear />} tight foot={<StartButton />}>
+    <Page back={false} tight foot={<StartButton />}>
+      <View style={x('row between gap-8')}>
+        <Tap testID="cmo-days" label="Choose which days" onPress={() => { put({ was: null }); act({ type: 'settle' }); go('change'); }} style={x('row gap-8 minh-44 shrink')}><Icon name="calendar-days" c="accent" /><T k="note" c="accent" style={x('shrink')}>Choose which days</T></Tap><Gear />
+      </View>
       <Strip day={day} onDay={(d) => put({ day: d })} />
       <Rise key={day} style={x('gap-12')}>
         <View style={x('gap-2')}><T k="small" c="soft">{`${WEEK[day].name} ${WEEK[day].date}${now ? ', today' : ''}`}</T><T k="title" header>{lifting ? LIFT_TITLE : 'Nothing to lift'}</T><T c="soft">{lifting ? LIFT_LINE : day === 0 ? 'Your next workout is Tuesday.' : day < 4 ? 'Your next workout is Friday.' : 'Your next workout is Tuesday 5 January.'}</T></View>
@@ -71,37 +75,34 @@ function Today() {
         {elsewhere.length ? <T k="small" c="soft">{`${now ? 'Not today' : 'Not that day'}: ${listed(elsewhere.map((p) => p.inline))}.`}</T> : null}
       </Rise>
       {was ? <Changed text={was.text} onUndo={undo} /> : null}
-      <Tap testID="cmo-days" label="Choose which days" onPress={() => { put({ was: null }); act({ type: 'settle' }); go('change'); }} style={x('row gap-8 minh-44 start')}><Icon name="calendar-days" s={18} c="accent" /><T k="note" c="accent">Choose which days</T></Tap>
     </Page>
   );
 }
 
 function Timetable() {
   const { s, extra } = useApp(), { x, roomy } = useLook(), { t, was, change, undo, setDays } = useTable(), { open, toggle, set } = useOpen(typeof extra.row === 'string' ? extra.row : null);
-  const all = (level: Levels, text: string) => { set(null); change(text, { days: {}, clear: false }, level); };
-  const marks = (days: Days) => (
-    <View style={x('row gap-4')}>{ALL.map((d) => <View key={d} style={x(`${roomy ? 'fill' : 'w-26'} h-26 r-8 center mid ${days.includes(d) ? 'bg-accent' : 'bg-quiet'}`)} />)}</View>
-  );
+  const [jump, setJump] = useState(0), all = (level: Levels, text: string) => { set(null); change(text, { days: {}, clear: false }, level); setJump((n) => n + 1); };
+  const marks = (days: Days) => <View style={x('row gap-4')}>{ALL.map((d) => <View key={d} style={x(`w-26 h-26 r-8 ${days.includes(d) ? 'bg-accent' : 'bg-quiet'}`)} />)}</View>;
   return (
-    <Page title="Which days" tight>
+    <Page title="Which days" tight scrollKey={String(jump)}>
       <View style={x('row between gap-12 bg-quiet r-18 pl-16 pr-12 py-8')}><View style={x('fill py-4')}><T k="strong">Lifting days: only the workout</T><T k="small" c="soft">Tuesday and Friday hold nothing else</T></View>
         <Switch on={t.clear} label="Lifting days: only the workout" testID="cmo-clear" onChange={(clear) => { set(null); change(clear ? 'Lifting days hold only the workout.' : 'Lifting days are as they were.', { ...t, clear }, s.level); }} /></View>
       {was && !was.part ? <Changed text={was.text} note={was.s.level !== s.level && !PARTS.some((p) => isOn(s, p.id)) ? 'Everything saved is kept.' : undefined} onUndo={undo} /> : null}
       <View>
         {roomy ? null : <View style={x('row end gap-4 pb-6')} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{WEEK.map((d, i) => <View key={d.name} style={x('w-26 center')}><T k="note" c={LIFT.includes(i) ? 'ink' : 'soft'}>{d.letter}</T></View>)}</View>}
         <View style={x(roomy ? 'gap-4 py-6' : 'row between gap-8 minh-48')} accessible accessibilityLabel="Workout, Tuesday and Friday. Always here">
-          <T k="strong">Workout</T><View style={x('row gap-4')}>{ALL.map((d) => <View key={d} style={x(`${roomy ? 'fill' : 'w-26'} h-26 r-8 center mid`)}>{LIFT.includes(d) ? <Icon name="dumbbell" s={18} /> : null}</View>)}</View>
+          <T k="strong">Workout</T>{roomy ? <T k="small" c="soft">Tuesday and Friday</T> : <View style={x('row gap-4')}>{ALL.map((d) => <View key={d} style={x('w-26 h-26 center mid')}>{LIFT.includes(d) ? <Icon name="dumbbell" s={18} /> : null}</View>)}</View>}
         </View>
         {PARTS.map((p) => {
           const days = daysOf(s, t, p.id), own = isOn(s, p.id) ? t.days[p.id] ?? USUAL[p.id] : [], here = open === p.id, shut = blocked(s, p.id), held = t.clear && p.id !== 'reminders';
           return (
             <View key={p.id}>
               <Tap expanded={here} testID={`cmo-row-${p.id}`} label={`${p.name}. ${shut ? 'By invitation' : inWords(p.id, days)}`} onPress={() => toggle(p.id)} style={x(roomy ? 'gap-4 py-8' : 'row between gap-8 minh-48')}>
-                <T k="strong" style={x(roomy ? '' : 'fill')}>{p.id === 'body' ? 'Body, alignment' : p.id === 'snacks' ? 'Snacks' : p.name}</T>{marks(days)}
+                <T k="strong" style={x(roomy ? '' : 'fill')}>{p.id === 'body' ? 'Body, alignment' : p.id === 'snacks' ? 'Snacks' : p.name}</T>{roomy ? <T k="small" c="soft">{shut ? 'By invitation' : inWords(p.id, days)}</T> : marks(days)}
               </Tap>
               {here ? (
                 <Rise style={x('gap-12 bg-quiet r-20 p-14 mt-4 mb-10')} testID="cmo-row-open">
-                  <About id={p.id} small />
+                  {was?.part === p.id ? <Changed text={was.text} note={isOn(s, p.id) ? undefined : keptLine([p.id])} onUndo={undo} style={x('pl-0 pr-0 py-0')} /> : <About id={p.id} small />}
                   {shut ? <Invite bare onJoined={() => setDays(p.id, USUAL[p.id])} /> : (
                     <>
                       {p.id === 'reminders' ? null : <View style={x('row between')} accessibilityLabel={`Days for ${p.name}`}>{WEEK.map((d, i) => {
@@ -122,13 +123,13 @@ function Timetable() {
                   {p.id === 'reminders' && isOn(s, p.id) ? <Needs id="reminders" bare /> : null}
                 </Rise>
               ) : null}
-              {was?.part === p.id ? <Changed text={was.text} note={isOn(s, p.id) ? undefined : keptLine([p.id])} onUndo={undo} style={x('mb-8')} /> : null}
+              {was?.part === p.id && !here ? <Changed text={was.text} note={isOn(s, p.id) ? undefined : keptLine([p.id])} onUndo={undo} style={x('mb-8')} /> : null}
             </View>
           );
         })}
       </View>
       <T k="small" c="soft">A part shows, and sends notices, only on its own days.</T>
-      <View style={x('row wrap gap-8')}><Pill role="button" testID="cmo-nothing" label="Only the workout" onPress={() => all(NOTHING, 'Only the workout, every day.')} /><Pill role="button" testID="cmo-everything" label="Everything" onPress={() => { set(null); change(blocked(s, 'community') ? 'Everything, except Community. It needs an invitation.' : 'Everything is in.', { days: {}, clear: false }, EVERYTHING); }} /><Pill role="button" testID="cmo-normal" label="As Form came" onPress={() => all(NORMAL, 'As Form came.')} /></View>
+      <View style={x('row wrap gap-8')}><Pill role="button" testID="cmo-nothing" label="Only the workout" onPress={() => all(NOTHING, 'Only the workout, every day.')} /><Pill role="button" testID="cmo-everything" label="Everything" onPress={() => all(EVERYTHING, blocked(s, 'community') ? 'Everything, except Community. It needs an invitation.' : 'Everything is in.')} /><Pill role="button" testID="cmo-normal" label="As Form came" onPress={() => all(NORMAL, 'As Form came.')} /></View>
     </Page>
   );
 }

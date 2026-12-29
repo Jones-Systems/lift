@@ -3,7 +3,7 @@
 import { View } from 'react-native';
 import { DAY, Gear, keptLine, LIFT_LINE, LIFT_TITLE, Page, StartButton, useApp, type Version } from '../app';
 import { are, blocked, EVERYTHING, isOn, listed, NORMAL, NOTHING, offParts, part, PARTS, start, type Levels, type PartId } from '../model';
-import { About, OwnPage, pieceWords, todayPieces } from '../parts';
+import { About, OwnPage, pieceWords, todayPieces, useAll } from '../parts';
 import { Invite, Needs } from '../shared';
 import { Btn, Changed, Icon, Person, Rise, Switch, T, Tap, useLook, useOpen } from '../ui';
 
@@ -41,9 +41,9 @@ function Month({ id }: { id: PartId }) {
 function Use() {
   const { s, act, extra, put, go } = useApp(), { x } = useLook(), { keep, toggle: pin } = useKeep(), row = useOpen(), idle = unused(s, keep), auto = extra.auto === true, here = PARTS.filter((p) => isOn(s, p.id)), away = offParts(s);
   const fold = () => { const level = { ...s.level }; for (const p of idle) level[p.id] = 'off'; act({ type: 'all', level, text: `${listed(idle.map((p) => p.name))} ${are(idle.map((p) => p.id))} folded away.` }); };
-  const all = (level: Levels, text: string) => act({ type: 'all', level, text });
+  const { all, jump } = useAll();
   return (
-    <Page tight foot={idle.length ? <Btn label={idle.length === 1 ? `Fold away ${idle[0].name}` : `Fold away these ${idle.length}`} testID="cmo-fold" onPress={fold} /> : undefined}>
+    <Page tight scrollKey={jump} foot={idle.length ? <Btn label={idle.length === 1 ? `Fold away ${idle[0].name}` : `Fold away these ${idle.length}`} testID="cmo-fold" onPress={fold} /> : undefined}>
       <View style={x('row base gap-10')}><T k="big" live>{String(idle.length)}</T><View style={x('fill')}><T k="strong">{idle.length ? 'hardly opened in the last 30 days' : 'parts left unopened'}</T><T k="small" c="soft">Counted on this phone, for you only</T></View></View>
       {s.last ? <Changed text={s.last.text} note={s.last.parts.some((id) => !isOn(s, id)) ? keptLine(s.last.parts) : undefined} onUndo={() => act({ type: 'undo' })} /> : null}
       {[...here].sort((a, b) => Number(idle.includes(b)) - Number(idle.includes(a)) || DAYS[a.id].length - DAYS[b.id].length).map((p, i) => (

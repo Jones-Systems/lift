@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { DAY, Gear, keptLine, LIFT_LINE, LIFT_TITLE, Page, StartButton, useApp, type Version } from '../app';
 import { are, blocked, EVERYTHING, isOn, listed, many, NORMAL, NOTHING, onParts, part, PARTS, start, type Levels, type PartId } from '../model';
-import { About, OwnPage, pieceWords, todayPieces } from '../parts';
+import { About, OwnPage, pieceWords, todayPieces, useAll } from '../parts';
 import { Invite, Needs } from '../shared';
 import { Btn, Changed, Icon, Person, Pill, Rise, Switch, T, Tap, useLook, useOpen } from '../ui';
 
@@ -70,9 +70,9 @@ function Return() {
 }
 
 function Parts() {
-  const { s, act } = useApp(), { x } = useLook(), { open, toggle } = useOpen(), all = (level: Levels, text: string) => act({ type: 'all', level, text });
+  const { s, act } = useApp(), { x } = useLook(), { open, toggle } = useOpen(), { all, jump } = useAll();
   return (
-    <Page title="Part by part" line="For good, or until you change your mind.">
+    <Page scrollKey={jump} title="Part by part" line="For good, or until you change your mind.">
       {s.last && s.last.parts.length > 1 ? <Changed text={s.last.text} onUndo={() => act({ type: 'undo' })} /> : null}
       <View style={x('gap-4')}>{PARTS.map((p) => (
         <View key={p.id} style={x('gap-8')}>

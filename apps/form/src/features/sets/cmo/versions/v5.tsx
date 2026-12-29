@@ -3,7 +3,7 @@
 import { View } from 'react-native';
 import { DAY, Gear, keptLine, LIFT_TITLE, Page, StartButton, useApp, type Version } from '../app';
 import { are, blocked, EVERYTHING, isOn, NORMAL, NOTHING, onParts, part, PART_IDS, PARTS, start, type PartId } from '../model';
-import { About, OwnPage, pieceWords } from '../parts';
+import { About, OwnPage, pieceWords, useAll } from '../parts';
 import { Invite, Needs } from '../shared';
 import { Btn, Changed, Icon, Person, Rise, T, Tap, useLook } from '../ui';
 
@@ -50,10 +50,10 @@ function Question({ id }: { id: PartId }) {
 }
 
 function Shelf() {
-  const { s, act, go } = useApp(), { x } = useLook(), { loans } = useLoans(), out = onParts(s), shelf = PARTS.filter((p) => !isOn(s, p.id)), all = (level: typeof NORMAL, text: string) => act({ type: 'all', level, text });
+  const { s, act, go } = useApp(), { x } = useLook(), { loans } = useLoans(), out = onParts(s), shelf = PARTS.filter((p) => !isOn(s, p.id)), { all, jump } = useAll();
   const row = (id: PartId, line: string) => <Tap key={id} testID={`cmo-row-${id}`} label={`${part(id).name}. ${line}`} onPress={() => { act({ type: 'settle' }); go(`borrow:${id}`); }} style={x('row between gap-12 minh-60')}><View style={x('fill gap-2')}><T k="head">{part(id).name}</T><T k="small" c="soft">{line}</T></View><Icon name="chevron-right" c="soft" /></Tap>;
   return (
-    <Page title="Borrow a part" line="Seven days, then one question. Nothing stays unless you say so.">
+    <Page scrollKey={jump} title="Borrow a part" line="Seven days, then one question. Nothing stays unless you say so.">
       {s.last ? <Changed text={s.last.text} note={s.last.parts.every((id) => !isOn(s, id)) ? 'Everything saved is kept.' : undefined} onUndo={() => act({ type: 'undo' })} /> : null}
       {out.length ? <View style={x('gap-6')}><T k="note" c="soft">With you</T>{out.map((p) => row(p.id, loans[p.id] ? `Until ${loans[p.id]}` : 'Yours'))}</View> : null}
       {shelf.length ? <View style={x('gap-6')}><T k="note" c="soft">On the shelf</T>{shelf.map((p) => row(p.id, p.id === 'community' ? 'By invitation' : p.id === 'food' ? 'You had this last spring. 14 notes are kept' : p.does))}</View> : null}

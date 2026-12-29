@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { DAY, effects, Gear, keptLine, LIFT_LINE, LIFT_TITLE, MOVES, Page, StartButton, useApp, type Version } from '../app';
 import { are, blocked, changed, EVERYTHING, isOn, listed, NORMAL, NOTHING, onParts, part, PARTS, start, tabsOf, type Levels, type PartId } from '../model';
-import { About, OwnPage, pieceWords, todayPieces } from '../parts';
+import { About, OwnPage, pieceWords, todayPieces, useAll } from '../parts';
 import { Invite, Needs } from '../shared';
 import { Btn, Changed, Icon, Rise, Seg, T, Tap, useLook } from '../ui';
 
@@ -80,9 +80,9 @@ function Result({ picked, again }: { picked: Partial<Record<PartId, boolean>>; a
 
 /** Finding one part by name, months later or right away. */
 function Names() {
-  const { s, act, go, put, extra } = useApp(), { x } = useLook(), looking = (extra.name ?? null) as PartId | null, all = (level: Levels, text: string) => act({ type: 'all', level, text });
+  const { s, act, go, put, extra } = useApp(), { x } = useLook(), looking = (extra.name ?? null) as PartId | null, { all, jump } = useAll();
   return (
-    <Page title="Find a part by name" line="Or compare everything from the start.">
+    <Page scrollKey={jump} title="Find a part by name" line="Or compare everything from the start.">
       <Btn kind="quiet" style={x('start')} label="Compare again" testID="cmo-compare" onPress={() => { put({ only: null, at: 0, picked: {} }); go('compare'); }} />
       {s.last ? <Changed text={s.last.text} onUndo={() => act({ type: 'undo' })} /> : null}
       <View style={x('gap-4')}>{PARTS.map((p) => (
