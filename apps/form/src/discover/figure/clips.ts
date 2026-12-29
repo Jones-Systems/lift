@@ -96,6 +96,12 @@ const swaps = new Set(['standing-march', 'suitcase-carry', 'bird-dog']);
 export const effortOf = (id: string, phase: number) =>
   0.5 - 0.5 * Math.cos(phase * Math.PI * (swaps.has(id) ? 4 : 2));
 
+/**
+ * The moment to hold for a chosen phase. Halfway shows a movement at its fullest, but one that changes sides is back where it
+ * began by then, so it shows the first side at its far end instead.
+ */
+export const momentOf = (id: string, phase: number) => phase === 0.5 && swaps.has(id) ? 0.25 : phase;
+
 /** The one frame that says the most about each movement, for still pictures and the calm version. */
 export const stillPhase: Record<string, number> = {
   ...Object.fromEntries(Object.keys(clips).map(id => [id, swaps.has(id) ? 0.25 : 0.5])),

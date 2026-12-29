@@ -37,6 +37,6 @@ export function setsLine(planned: PlannedMove, unit: Prefs['unit'] = 'lb') {
   const count = planned.sets.length;
   const reps = planned.sets.flatMap(s => s.reps ?? []), seconds = planned.sets.flatMap(s => s.seconds ?? []), loads = planned.sets.flatMap(s => s.load ?? []);
   const side = movementById[planned.id]?.perSide ? ' each\u00a0side' : '';
-  return [`${count} ${count === 1 ? 'set' : 'sets'}`, seconds.length ? span(seconds) + ' seconds' : span(reps) + ' reps' + side,
+  return [`${count} ${count === 1 ? 'set' : 'sets'}`, seconds.length ? span(seconds) + ' seconds' + side : span(reps) + ' reps' + side,
     loads.length ? [...new Set([Math.min(...loads), Math.max(...loads)])].map((load, i, all) => i < all.length - 1 ? String(inUnit(load, unit)) : weigh(load, unit)).join(' to ') : 'bodyweight'].join(' · ');
 }

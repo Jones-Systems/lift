@@ -20,7 +20,7 @@ const chair: Reply = { text: 'A chair is plenty. Start with these.', found: peop
 const week: Reply = { text: 'A good week starts with the days you really have. This is a short read about that.', ways: [article('Plan a movement week around your actual calendar', 'a-movement-week-that-fits')] };
 /** Suggestions, answered by hand so none of them depends on a search. */
 export const openers: [text: string, reply: Reply][] = [
-  ['I’m not feeling my best today', unwell], ['This isn’t working for me', notWorking], ['I only have a chair', chair], ['Help me plan my week', week],
+  ['I’m not feeling well', unwell], ['This isn’t working for me', notWorking], ['I only have a chair', chair], ['Help me plan my week', week],
 ];
 
 /** In a workout, "not feeling well" is about stopping, never about another exercise. */
@@ -50,5 +50,5 @@ export function answer(words: string): Reply {
   const asked = text.split(' ').filter(word => word && !small.has(word));
   const found = asked.length > 0 && asked.length <= 3 ? lookup(asked.join(' '), 3) : [];
   return found.length ? { text: 'I found this in the app.', found }
-    : { text: 'I don’t have an answer for that in this preview. In the full app, your coach replies here. These may still be useful.', ways: [all, { label: 'Learning center', icon: 'learn', route: { screen: 'learn' } }] };
+    : { text: 'I don’t have a good answer for that yet. These are good places to look.', ways: [all, { label: 'Learning center', icon: 'learn', route: { screen: 'learn' } }] };
 }

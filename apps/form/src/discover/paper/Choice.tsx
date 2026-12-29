@@ -7,11 +7,11 @@ import { p } from './paper.tokens';
 
 /**
  * A few choices side by side. One light travels from the old choice to the new one, which is how this whole design moves.
- * `fill` shares the width; otherwise each choice is as wide as its words, for a row that scrolls or wraps.
+ * `fill` shares the width, `stack` gives each its own line for large letters; otherwise each choice is as wide as its words, for a row that scrolls or wraps.
  */
-export function Choice<Id extends string | number>({ label, options, value, onChange, fill, style }: {
+export function Choice<Id extends string | number>({ label, options, value, onChange, fill, stack, style }: {
   label: string; options: readonly { id: Id; label: string; /** Read aloud when the short label is not enough. */ say?: string }[]; value: Id; onChange(id: Id): void;
-  fill?: boolean; style?: StyleProp<ViewStyle>;
+  fill?: boolean; stack?: boolean; style?: StyleProp<ViewStyle>;
 }) {
   const skin = useSkin();
   const calm = useCalm();
@@ -29,11 +29,11 @@ export function Choice<Id extends string | number>({ label, options, value, onCh
     all.start();
     return () => all.stop();
   }, [spot?.x, spot?.y, spot?.w, calm, at]);
-  return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[p.choice, fill ? p.choiceFill : p.choiceWrap, { backgroundColor: skin.quiet }, style]}>
+  return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[p.choice, stack ? p.choiceStack : fill ? p.choiceFill : p.choiceWrap, { backgroundColor: skin.quiet }, style]}>
     {spot && <Animated.View pointerEvents="none" style={[p.choiceLight, { backgroundColor: light, height: spot.h, left: at.x, top: at.y, width: at.w }]} />}
     {options.map(option => {
       const on = option.id === value;
-      return <View key={option.id} style={fill ? p.choiceShare : undefined} onLayout={({ nativeEvent: { layout: l } }) =>
+      return <View key={option.id} style={fill && !stack ? p.choiceShare : undefined} onLayout={({ nativeEvent: { layout: l } }) =>
         setSpots(was => ({ ...was, [String(option.id)]: { x: l.x, y: l.y, w: l.width, h: l.height } }))}>
         <Tap label={option.say ?? option.label} role="radio" state={{ checked: on }} lift={0} onPress={() => { if (!on) haptic('selection'); onChange(option.id); }}>
           <View style={[p.choiceItem, fill && p.choiceItemFill, on && !spot && { backgroundColor: light }]}><Words as="label" bold={on} center color={skin.ink}>{option.label}</Words></View>

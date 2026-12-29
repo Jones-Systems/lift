@@ -27,10 +27,11 @@ let shownTurning = false;
  * The big moving person, on the bare ground with one soft light behind them. They come out of the picture that was
  * tapped, wherever on the phone that was, and can be turned by dragging. A finger moving up or down still scrolls.
  */
-export function Hero({ item, w: wide, h, down, rail, crowded, turning, arrive, playing, setPlaying, warm, setWarm, phase, setPhase }: {
+export function Hero({ item, w: wide, h, down, rail, crowded, turning, arrive, glow, playing, setPlaying, warm, setWarm, phase, setPhase }: {
   item: MovementItem; w: number; /** The person's own height, and how far below the top they start. */ h: number; down: number;
   /** On a short phone the tools stand beside the person, as pictures, to leave the height for the words. */ rail: boolean;
   /** Larger letters: some tools keep only their picture. */ crowded: boolean;
+  /** How much light stands behind them. */ glow: Animated.AnimatedInterpolation<number>;
   turning: ReturnType<typeof useTurn>; arrive: { from: Place; n: number } | null;
   playing: boolean; setPlaying(on: boolean): void; warm: boolean; setWarm(on: boolean): void; phase: number; setPhase(phase: number): void;
 }) {
@@ -60,7 +61,7 @@ export function Hero({ item, w: wide, h, down, rail, crowded, turning, arrive, p
   const small = Math.min(1, from.w / w);
   const to = (value: number) => way.interpolate({ inputRange: [0, 1], outputRange: [0, value] });
   return <View style={[m.hero, arriving && m.over, { paddingTop: down }]}>
-    <View pointerEvents="none" style={[m.glow, { top: down - h * 0.1, height: h * 1.3 }]}><Glow /></View>
+    <Animated.View pointerEvents="none" style={[m.glow, { top: down - h * 0.1, height: h * 1.3, opacity: glow }]}><Glow /></Animated.View>
     <Animated.View style={[m.stage, { width: w, height: h, transform: [{ translateX: to(from.x) }, { translateY: to(from.y + from.h - down - h * small) },
       { scale: way.interpolate({ inputRange: [0, 1], outputRange: [1, small] }) }] }]}>
       <View {...handlers} style={m.pan}>

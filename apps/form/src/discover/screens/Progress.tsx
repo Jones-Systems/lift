@@ -9,7 +9,7 @@ import type { Family } from '../contract';
 import { useHost, useNav } from '../nav';
 import { Chip, TextLink } from '../paper/controls';
 import { Choice } from '../paper/Choice';
-import { glide, native, Pinned, Roll, Tap } from '../paper/motion';
+import { glide, Pinned, Roll, Tap } from '../paper/motion';
 import { families, familyName } from '../paper/areas';
 import { useCalm, useSkin, Words } from '../theme';
 import { Page } from './Page';
@@ -44,7 +44,7 @@ function Column({ bar, top, i, on, press, weight }: { weight: boolean; bar: Bar;
   </Tap>;
 }
 
-/** How often one body area was worked. Opens its movements. */
+/** How often one body area was worked: the longer the ground behind its name, the more often. Opens its movements. */
 function Area({ family, count, most, open }: { family: Family; count: number; most: number; open(): void }) {
   const skin = useSkin();
   const calm = useCalm();
@@ -52,16 +52,13 @@ function Area({ family, count, most, open }: { family: Family; count: number; mo
   const grow = useRef(new Animated.Value(share)).current;
   useEffect(() => {
     if (calm) { grow.setValue(share); return; }
-    const move = Animated.timing(grow, { toValue: share, duration: 520, easing: glide, useNativeDriver: native, isInteraction: false });
+    const move = Animated.timing(grow, { toValue: share, duration: 520, easing: glide, useNativeDriver: false, isInteraction: false });
     move.start();
     return () => move.stop();
   }, [calm, grow, share]);
   return <Tap label={`${familyName[family]}: ${count} ${count === 1 ? 'time' : 'times'}. See these movements`} onPress={open} style={h.area} lift={0.4}>
-    <View style={h.areaInner}>
-      <Words style={h.areaName}>{familyName[family]}</Words>
-      <View style={h.areaTrack}><Animated.View style={[h.areaBar, { backgroundColor: skin.bar, transform: [{ scaleX: grow }] }]} /></View>
-      <Words as="label" style={h.figure}>{count || 'Not yet'}</Words>
-    </View>
+    <Animated.View style={[h.areaBar, { backgroundColor: skin.barQuiet, width: grow.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
+    <View style={h.areaInner}><Words as="label">{familyName[family]}</Words><Words>{count === 1 ? 'once' : count === 2 ? 'twice' : `${count} times`}</Words></View>
   </Tap>;
 }
 
@@ -88,13 +85,17 @@ export function ProgressScreen() {
   const most = Math.max(1, ...Object.values(counts));
   if (!chosen) return null;
   const sessions = chosen.rows.length;
+  const worked = families.filter(family => counts[family]).sort((a, b) => counts[b] - counts[a]);
+  const rested = families.filter(family => !counts[family]).map(family => familyName[family].toLowerCase());
+  // Short sessions here were all without weights, so a chart of their weight would only be a row of zeros.
+  const empty = what === 'weight' && list.every(bar => !bar.value);
   return <Page title="Progress">
     <Choice fill label="What to show" value={what} onChange={id => { setWhat(id); }} options={[{ id: 'weight', label: 'Weight lifted' }, { id: 'minutes', label: 'Minutes' }]} />
     <View style={[g.tight, h.apart]}>
       <View style={h.line}><Words soft>{chosen.full}, {sessions} {sessions === 1 ? 'session' : 'sessions'}</Words><Ask topic={what === 'weight' ? 'total' : 'minutes'} /></View>
       <Roll value={chosen.value}><Words as="display" live>{what === 'weight' ? weigh(chosen.value, prefs.unit) : `${chosen.value.toLocaleString('en-US')}\u00a0min`}</Words></Roll>
     </View>
-    <View style={h.chart}>{list.map((bar, i) => <Column weight={what === 'weight'} key={span + what + kind + bar.key} bar={bar} i={i} top={top} on={bar.key === chosen.key} press={() => pick(bar.key)} />)}</View>
+    {empty ? <View style={h.noChart}><Words center>These sessions were bodyweight, so there’s no weight to add up. Their minutes count.</Words><TextLink label="See the minutes" icon="progress" onPress={() => setWhat('minutes')} /></View> : <View style={h.chart}>{list.map((bar, i) => <Column weight={what === 'weight'} key={span + what + kind + bar.key} bar={bar} i={i} top={top} on={bar.key === chosen.key} press={() => pick(bar.key)} />)}</View>}
     {what === 'minutes' && kind === 'all' && <View style={h.legend}>{([['Workouts', skin.bar], ['Short sessions', skin.brief]] as const).map(([label, color]) =>
       <View key={label} style={h.line}><View style={[h.legendMark, { backgroundColor: color }]} /><Words as="small">{label}</Words></View>)}</View>}
     <Choice fill label="How far back" value={span} onChange={id => { setSpan(id); pick(null); }} options={[{ id: 'weeks', label: 'Weeks' }, { id: 'months', label: 'Months' }, { id: 'all', label: 'All time' }]} />
@@ -102,7 +103,7 @@ export function ProgressScreen() {
       {([['full', 'Workouts only'], ['brief', 'Short sessions only']] as const).map(([id, label]) => <Chip key={id} label={label} selected={kind === id} onPress={() => { setKind(kind === id ? 'all' : id); if (id === 'brief') setWhat('minutes'); pick(null); }} />)}
     </View>
     <Pinned style={g.block}><Words as="heading">What you worked</Words>
-      <View style={h.areas}>{families.map(family => <Area key={family} family={family} count={counts[family]} most={most} open={() => nav.go({ screen: 'library', family })} />)}</View>
+      <View style={h.areas}>{worked.map(family => <Area key={family} family={family} count={counts[family]} most={most} open={() => nav.go({ screen: 'library', family })} />)}{rested.length > 0 && <Words soft>{worked.length ? 'Not this time: ' : 'Nothing here yet for '}{rested.join(', ')}.</Words>}</View>
       <TextLink icon="history" label="See every workout" onPress={() => nav.go({ screen: 'history' })} />
     </Pinned>
   </Page>;

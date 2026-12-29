@@ -133,7 +133,7 @@ export function createSolver(body: Body, id: string): Solver {
       }
       if (cups.length === 2 && pose.weights.length) {
         const [bell] = pose.weights, middle = scale(add(cups[0], cups[1]), 0.5);
-        bells.push({ at: [0, middle[1] - (id === 'goblet-squat' ? 0.062 : 0.095), middle[2]], dir: heading(bell.axis) });
+        bells.push({ at: [0, middle[1] + (id === 'goblet-squat' ? -0.032 : -0.095), middle[2]], dir: heading(bell.axis) });
       }
       if (!held || Math.abs(lift) < 0.0012) break;
       const reach = 0.47;
@@ -190,12 +190,12 @@ export function createSolver(body: Body, id: string): Solver {
     if (kind === 'cup' || kind === 'clasp') {
       const pole = bent(shoulder, elbow, grip);
       const over = id === 'overhead-triceps';
-      // Palms face the weight from both sides, tipped so the fingers sit under the rim of the top bell.
-      const palm = unit(kind === 'clasp' ? [-k, 0.12, 0] : over ? [-k * 0.55, 0.8, 0] : [-k * 0.86, 0.5, 0.02]);
-      const spread = kind === 'clasp' ? 0.021 : over ? 0.05 : 0.062;
-      const to: Vec = [k * spread, grip[1] + (kind === 'clasp' ? 0 : over ? 0.0 : -0.026), grip[2]];
+      // Palms come up under the top bell from both sides, and the fingers close round its rim.
+      const palm = unit(kind === 'clasp' ? [-k, 0.12, 0] : over ? [-k * 0.55, 0.8, 0] : [-k * 0.85, 0.5, 0.02]);
+      const spread = kind === 'clasp' ? 0.021 : over ? 0.05 : 0.052;
+      const to: Vec = [k * spread, grip[1] + (kind === 'clasp' ? 0 : over ? 0.0 : -0.03), grip[2] + (kind === 'clasp' || over ? 0 : -0.024)];
       const back = unit(sub(elbow, wrist));
-      const y = kind === 'clasp' ? unit([k * 0.12, -0.62, -0.78]) : over ? unit([k * 0.35, 0.35, 0.9]) : unit([k * 0.15, -0.72, -0.62]);
+      const y = kind === 'clasp' ? unit([k * 0.12, -0.62, -0.78]) : over ? unit([k * 0.35, 0.35, 0.9]) : unit([k * -0.45, -0.85, -0.3]);
       solve({ at: to, bar: barFor(y, palm), hold: 'palm', flat: reject(mix(y, back, 0.15), palm) }, pole);
       if (kind === 'clasp') relax(bones, S, 0.5); else cupped(bones, S);
       return { short: 0, cup: to };
@@ -270,6 +270,6 @@ export function createSolver(body: Body, id: string): Solver {
       parent = digit + S;
     }
   }
-  /** Fingers of a hand that supports a bell from below: gently bowed, thumb round the front. */
-  function cupped(bones: Bones, S: Side) { relax(bones, S, id === 'goblet-squat' ? 1.75 : 0.9); }
+  /** Fingers of a hand that holds a bell from below, closed round it. */
+  function cupped(bones: Bones, S: Side) { relax(bones, S, id === 'goblet-squat' ? 2.4 : 0.9); }
 }

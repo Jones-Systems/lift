@@ -29,13 +29,13 @@ export function QuickReads({ only, site, first = null }: { /** Nothing else is o
   const skin = useSkin();
   const [open, setOpen] = useState<number | null>(first);
   const list = quickReads.map((note, i) => <Note key={note.title} note={note} index={i} open={open === i} press={() => setOpen(now => now === i ? null : i)} />);
-  const care = <Words as="small" soft style={k.care}>{quickCare}</Words>;
+  const care = <Words soft style={k.care}>{quickCare}</Words>;
   if (site) return <View style={[k.siteQuick, { backgroundColor: skin.sunPale }]}>
     <View style={k.siteQuickHead}><Title level={2} size="page">Why movement matters</Title><Words soft>Five short notes and the research behind them.</Words>{care}</View>
     <View style={k.siteQuickList}>{list}</View>
   </View>;
   return <View style={[k.quick, only && k.quickOnly, { backgroundColor: skin.sunPale }]}>
-    <View style={k.quickHead}><Title level={2} size="big">Why movement matters</Title><Words as="small" soft>Five short notes and the research behind them</Words></View>
+    <View style={k.quickHead}><Title level={2} size="big">Why movement matters</Title><Words soft>Five short notes and the research behind them</Words></View>
     {list}{care}
   </View>;
 }

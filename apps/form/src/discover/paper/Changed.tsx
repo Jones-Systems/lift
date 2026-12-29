@@ -5,12 +5,12 @@ import { Pinned, Tap, Tick } from './motion';
 import { p } from './paper.tokens';
 
 export type Change = { text: string; undo?: () => void; n: number };
-/** What just changed, said where it changed, with Undo beside it. It stays for eight seconds. */
+/** What just changed, said where it changed, with Undo beside it. It stays for fifteen seconds. */
 export function useChange() {
   const [change, set] = useState<Change | null>(null);
   useEffect(() => {
     if (!change) return;
-    const timer = setTimeout(() => set(null), 8000);
+    const timer = setTimeout(() => set(null), 15000);
     return () => clearTimeout(timer);
   }, [change]);
   return { change, clear: () => set(null), say: (text: string, undo?: () => void) => set(was => ({ text, undo, n: (was?.n ?? 0) + 1 })) };

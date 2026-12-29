@@ -90,14 +90,18 @@ function Page({ item, swap }: { item: MovementItem; /** The place in a workout t
   const [about, setAbout] = useState(0);
   const words = (about || planned) + (short ? size.cueShort : size.cue + size.tools) + 2 * faces.heading.line * scale;
   const heroH = Math.round(Math.max(size.least, Math.min(size.most, box.h - down - words - size.foot, low ? box.h * size.low : size.most)));
-  // Once the person has scrolled away, the ground closes behind the way back and carries the name.
+  // As soon as the page moves, the ground closes behind Back and the heart, so nothing slides underneath them. The name
+  // joins them there once it has scrolled away itself.
   const scrollY = useRef(new Animated.Value(0)).current;
   const [past, setPast] = useState(false);
   const [told, setTold] = useState(false);
-  const edge = Math.max(1, down + heroH + (short ? 0 : size.tools) - size.bar + 40);
+  const edge = down + heroH + (short ? 0 : size.tools) - size.bar + size.gone;
+  // The light behind the person goes out as they leave, so it is never cut off in a line.
+  const glow = useMemo(() => scrollY.interpolate({ inputRange: [0, size.dim], outputRange: [1, 0], extrapolate: 'clamp' }), [scrollY]);
+  const [covered, setCovered] = useState(false);
   const onScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
     useNativeDriver: native,
-    listener: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => setPast(nativeEvent.contentOffset.y > edge),
+    listener: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => { const { y } = nativeEvent.contentOffset; setPast(y > edge); setCovered(y > size.slide); },
   }), [scrollY, edge]);
   const go: Step = useCallback((next, from) => {
     const leave = (rect: Rect) => { leaveFrom({ id: next.id, from: rect, left: item.id }); nav.go({ screen: 'movement', id: next.id, swap }); };
@@ -111,6 +115,8 @@ function Page({ item, swap }: { item: MovementItem; /** The place in a workout t
   useEffect(() => { if (rest) return; const wait = setTimeout(() => setRest(true), size.settle); return () => clearTimeout(wait); }, [rest]);
 
   const easier = item.easier && movementById[item.easier.id], harder = item.harder && movementById[item.harder.id];
+  // With large text each of the two gets the whole width, so its sentence stays easy to read.
+  const large = scale > 1.1, stacked = !!easier && !!harder && large;
   const live = active && !calm && nav.overlay === null;
   // Choosing something for a place in a workout: the one big action puts it there.
   const plan = swap && host.workouts.find(w => w.id === swap.workoutId), old = plan?.moves.find(move => move.key === swap?.key);
@@ -129,7 +135,7 @@ function Page({ item, swap }: { item: MovementItem; /** The place in a workout t
   const best = useMemo(() => makeTurn(groups[groupNames.find(name => (groups[name].muscles as readonly string[]).includes(item.main[0])) ?? 'Legs'].face), [item]);
   return <View ref={root} collapsable={false} style={m.fill} onLayout={({ nativeEvent: { layout } }) => { if (layout.width && (layout.width !== box.w || layout.height !== box.h)) { Object.assign(page, { w: layout.width, h: layout.height }); setBox({ ...page }); } }}>
     {box.w > 0 && <Animated.ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} contentContainerStyle={m.scroll}>
-      <Hero item={item} w={box.w} h={heroH} down={down} rail={short} crowded={box.w / scale < 350} turning={turning} arrive={arrive} playing={live && moving} setPlaying={setMoving} warm={warm} setWarm={setWarm} phase={phase} setPhase={setPhase} />
+      <Hero item={item} w={box.w} h={heroH} down={down} rail={short} crowded={box.w / scale < 350} turning={turning} arrive={arrive} glow={glow} playing={live && moving} setPlaying={setMoving} warm={warm} setWarm={setWarm} phase={phase} setPhase={setPhase} />
       <View style={[m.about, short && m.aboutShort]} onLayout={({ nativeEvent: { layout } }) => { const off = layout.height - (about || planned); if (off > 4 || off < -16) setAbout(layout.height); }}>
         <Words as={short ? 'title' : 'display'}>{item.name}</Words>
         <Words soft>{item.everyday}</Words>
@@ -152,20 +158,20 @@ function Page({ item, swap }: { item: MovementItem; /** The place in a workout t
 
       <View style={m.block}>
         <Words as="title">What it works</Words>
-        <View style={m.muscles}>
-          <View style={[m.muscleArt, panel, low && { height: size.stepWide + size.tools }]}><Mover item={item} playing={false} turn={low ? undefined : best} warm={1} label={`${item.name}, with the working muscles marked`} /></View>
-          <View style={m.muscleWords}><Working item={item} />
+        <View style={[m.muscles, large && m.musclesLarge]}>
+          <View style={[m.muscleArt, large && m.muscleArtLarge, panel, low && { height: size.stepWide + size.tools }]}><Mover item={item} playing={false} turn={low ? undefined : best} warm={1} label={`${item.name}, with the working muscles marked`} /></View>
+          <View style={[m.muscleWords, large && m.muscleWordsLarge]}><Working item={item} />
             <TextLink label={`More for ${familyName[item.family].toLowerCase()}`} onPress={() => nav.go({ screen: 'library', family: item.family })} /></View>
         </View>
       </View>
 
-      {(easier || harder) && <View style={m.block}>
-        <Words as="title">{easier && harder ? 'Easier and harder' : easier ? 'An easier version' : 'A harder version'}</Words>
-        <View style={m.pair}>
-          {easier && <Neighbour item={easier} way="easier" how={item.easier?.how} alone={!harder} playing={live} go={go} />}
-          {harder && <Neighbour item={harder} way="harder" how={item.harder?.how} alone={!easier} playing={live} go={go} />}
-        </View>
-      </View>}
+      <View style={m.block}>
+        <Words as="title">{!easier === !harder ? 'Easier and harder' : easier ? 'An easier version' : 'A harder version'}</Words>
+        {easier || harder ? <View style={stacked ? m.pairLarge : m.pair}>
+          {easier && <Neighbour item={easier} way="easier" how={item.easier?.how} row={!harder || stacked} fill={!stacked} named={!harder} playing={live} go={go} />}
+          {harder && <Neighbour item={harder} way="harder" how={item.harder?.how} row={!easier || stacked} fill={!stacked} named={!easier} playing={live} go={go} />}
+        </View> : <Words>{item.gear.includes('dumbbells') ? 'Lighter dumbbells make this one easier. Lowering them more slowly makes it harder.' : 'Fewer repeats make this one easier. Going more slowly makes it harder.'}</Words>}
+      </View>
 
       <View style={[m.block, m.tight]}><Words as="heading">Look after yourself</Words><Words>{item.care}</Words></View>
       <View style={m.block}>
@@ -179,8 +185,8 @@ function Page({ item, swap }: { item: MovementItem; /** The place in a workout t
       </View>
       </>}
     </Animated.ScrollView>}
-    <View pointerEvents={past ? 'auto' : 'box-none'} style={[m.bar, { paddingTop: top }]}>
-      <Animated.View pointerEvents="none" style={[m.cover, { opacity: scrollY.interpolate({ inputRange: [edge - size.slide, edge], outputRange: [0, 1], extrapolate: 'clamp' }) }]}><Backing h={box.h} /></Animated.View>
+    <View pointerEvents={covered ? 'auto' : 'box-none'} style={[m.bar, { paddingTop: top }]}>
+      <Animated.View pointerEvents="none" style={[m.cover, { opacity: scrollY.interpolate({ inputRange: [0, size.slide], outputRange: [0, 1], extrapolate: 'clamp' }) }]}><Backing h={box.h} /></Animated.View>
       <Round label="Back" icon="back" onPress={nav.back} />
       <View pointerEvents="none" style={m.barName}>{past && !told && <Pinned from={12}><Words as="label" bold center lines={2}>{whole(item.name)}</Words></Pinned>}</View>
       <View style={m.heart}><Heart item={item} style={m.heartHang} words={m.beside} told={setTold} /></View>

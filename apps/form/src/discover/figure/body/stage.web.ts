@@ -7,7 +7,7 @@ import type { Person } from './cast';
 import { lookAt, mulM, ortho, type M4 } from './mat';
 import { SCALE } from './pose';
 import { dumbbell, furniture, type Shape } from './props';
-import { dress, longHair, measure, SOCK, type Tailor } from './surface';
+import { dress, knot, measure, SOCK, type Tailor } from './surface';
 import { sample, STRIDE, type Track } from './track';
 import { coarse } from './warmth';
 
@@ -57,34 +57,38 @@ vec3 show(vec3 c){ c=c*(1.+c*.16)/(1.+c*.52); return pow(clamp(c,0.,1.),vec3(1./
 const FS = `#version 300 es
 precision highp float; precision highp int;
 in vec3 vPos, vNor, vRest; centroid in vec4 vWear, vExtra; in vec4 vShadow; in float vHeat; out vec4 col;
-uniform vec3 uSkin, uLip, uHair, uBrow, uTop, uLegs, uShoe, uSole, uSock, uHot, uIris; uniform float uGlow, uFine, uAge, uCrop;
+uniform vec3 uSkin, uLip, uHair, uBrow, uTop, uLegs, uShoe, uSole, uSock, uHot, uIris; uniform float uGlow, uFine, uAge, uCrop, uGrey;
 ${LIGHT}
 /** 1 inside an edge, soft over one pixel. Distances grow no faster than the body does, so a jump between limbs is no edge. */
 float into(float d){ float w=min(fwidth(d)*.75,length(fwidth(vRest))*1.1)+.0003; return 1.-smoothstep(-w,w,d); }
+/** The same for a hem: all cloth in front of it, all skin behind it, so no point of the mesh shows through as a dot. */
+float within(float d){ float w=min(min(fwidth(d)*.75,length(fwidth(vRest))*1.1)+.0003,.0055); return 1.-smoothstep(-2.*w,0.,d); }
 float hash(vec3 p){ return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453); }
 float noise(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
 vec3 bump(vec3 N, float h){ vec3 dx=dFdx(vPos), dy=dFdy(vPos), r1=cross(dy,N), r2=cross(N,dx); float k=dot(dx,r1); vec3 g=sign(k)*(dFdx(h)*r1+dFdy(h)*r2); return normalize(mix(N,normalize(abs(k)*N-g),smoothstep(.12,.35,dot(N,uEye)))); }
 void main(){
   vec3 p=vRest, N=normalize(vNor); if(!gl_FrontFacing) N=N;
   float head=smoothstep(.4,.6,vExtra.z), arm=vExtra.y;
-  float top=into(vWear.x-.0112), legs=into(vWear.y-.0112)*(1.-top), shoe=into(vWear.w)*(1.-legs), hair=into(vWear.z+(noise(vec3(p.x*420.,p.y*120.,p.z*420.))-.45)*.006)*head, sock=(1.-smoothstep(SOCK-.002,SOCK+.002,p.y))*(1.-legs)*(1.-shoe)*step(arm,.5);
+  float top=within(vWear.x-.0116), legs=within(vWear.y-.0116)*(1.-top), shoe=into(vWear.w)*(1.-legs), root=noise(vec3(p.x*520.,p.y*90.,p.z*520.)), hair=smoothstep(-.0012-fwidth(vWear.z)*.6,.0045+fwidth(vWear.z)*.6,-vWear.z+(root-.5)*.011)*head, sock=(1.-smoothstep(SOCK-.002,SOCK+.002,p.y))*(1.-legs)*(1.-shoe)*step(arm,.5);
   float ao=smoothstep(-.35,.8,vExtra.x), cloth=max(top,legs);
   vec3 base=lin(uSkin), wrap=vec3(.42,.24,.18); float gloss=.055, sheen=.02;
   // Skin is never one flat colour: a little warmer at cheeks, nose, knuckles and ears.
   if(head>.5){
     vec2 q=vec2(abs(p.x),p.y); float face=smoothstep(.02,.07,p.z);
     float cheek=exp(-dot((q-vec2(.046,1.545))/vec2(.022,.02),(q-vec2(.046,1.545))/vec2(.022,.02)))*face;
-    base*=mix(vec3(1.),vec3(1.06,.86,.82),cheek*.55);
+    base*=mix(vec3(1.),vec3(1.06,.86,.82),cheek*(.55-.25*uAge));
 FACE
   }
+  // Two soft rings round the neck.
+  if(uAge>0.&&vExtra.z>.02&&p.y<1.475&&p.z>0.){ float ring=min(abs(p.y-1.452+.25*(p.z-.05)),abs(p.y-1.437+.25*(p.z-.05))); base*=1.-uAge*.16*exp(-ring*ring/.0000035)*(1.-smoothstep(.035,.055,abs(p.x))); }
   // Hair, combed in fine strands.
-  if(hair>0.){ float turn=atan(p.x,p.z-.035), flat_=smoothstep(1.625,1.665,p.y), s=mix(noise(vec3(turn*46.,p.y*34.,1.)),noise(vec3((p.x*.8+p.z*.5)*420.,p.z*30.-p.x*30.,2.)),flat_); s=mix(s,noise(vec3(turn*17.,p.y*16.,flat_*5.)),.35); s=mix(s,.5,smoothstep(.25,.9,length(fwidth(p.xz))*420.)); vec3 h=lin(uHair)*mix(.74,1.16,s); base=mix(base,h,hair*mix(1.,.82,uCrop*s)); wrap=mix(wrap,vec3(.25),hair); gloss=mix(gloss,.10,hair); if(uFine>0.) N=bump(N,s*.0011*hair); }
+  if(hair>0.){ float turn=atan(p.x,p.z-.035), flat_=smoothstep(1.625,1.665,p.y), s=mix(noise(vec3(turn*46.,p.y*34.,1.)),noise(vec3((p.x*.8+p.z*.5)*420.,p.z*30.-p.x*30.,2.)),flat_); s=mix(s,noise(vec3(turn*17.,p.y*16.,flat_*5.)),.35); s=mix(s,.5,smoothstep(.25,.9,length(fwidth(p.xz))*420.)); vec3 h=lin(uHair)*mix(.70,1.2,s); float side=smoothstep(.05,.074,abs(p.x))*smoothstep(1.655,1.6,p.y); h=mix(h,vec3(.40,.385,.37)*mix(.7,1.15,s),uGrey*clamp(side*.85+smoothstep(.62,.85,s)*.5,0.,1.)); base=mix(base,h,hair*mix(1.,.82,uCrop*s)); wrap=mix(wrap,vec3(.25),hair); gloss=mix(gloss,.10,hair); if(uFine>0.) N=bump(N,s*.0011*hair); }
   if(cloth>0.){
     vec3 c=mix(lin(uTop),lin(uLegs),legs); base=mix(base,c,cloth); wrap=mix(wrap,vec3(.30),cloth); gloss=mix(gloss,0.,cloth); sheen=mix(sheen,.10,cloth);
     // Seams and ribbed edges, a shade deeper than the cloth.
     float rib=step(fwidth(vWear.x),length(fwidth(p))*2.6)*max(into(-vWear.x-.016)*top*step(.5,p.y>1.3?1.:0.)*(1.-smoothstep(.0,.5,arm)),0.); base*=1.-.13*rib;
     base*=1.-(.12+.38*uFine)*cloth*smoothstep(1.,.3,vExtra.w); float span=length(fwidth(p))*2.6, seam=step(fwidth(top>.5?vWear.x:vWear.y),span); float hem=seam*into(abs(-(top>.5?vWear.x:vWear.y)-.014)-.0009)*cloth; base*=1.-.16*hem;
-    if(uFine>0.) N=bump(N,(noise(p*vec3(34.,22.,34.))*.0028+noise(p*vec3(90.,52.,90.))*.0007)*cloth);
+    if(uFine>0.) N=bump(N,(noise(p*vec3(34.,22.,34.))*.0028+noise(p*vec3(90.,52.,90.))*.0007)*cloth*smoothstep(.8,1.,vExtra.w));
   }
   base=mix(base,lin(uSock),sock); base=mix(base,lin(uShoe),shoe); float sole=shoe*(1.-smoothstep(.0205,.0225,p.y)); base=mix(base,lin(uSole),sole);
   float worn=max(shoe,sock); wrap=mix(wrap,vec3(.25),worn); gloss=mix(gloss,.03,worn);
@@ -96,26 +100,30 @@ FACE
 }`.replace('SOCK-', `${SOCK.toFixed(3)}-`).replace('SOCK+', `${SOCK.toFixed(3)}+`);
 /** Quiet, true-sized features on the sculpted face: lids and lashes, eyes, brows and lips. */
 const FACE = `
-    float L=p.y-1.5045-.0013*pow(p.x/.0265,2.), bow=1.-pow(p.x/.0265,2.);
-    float lips=smoothstep(-.0012,.0022,bow*(L>0.?.0082-.0018*exp(-pow(p.x/.0045,2.)):.0088)-abs(L))*step(abs(p.x),.0265)*face;
+    float L=p.y-1.5045-.0019*pow(p.x/.0265,2.), bow=1.-pow(p.x/.0265,2.);
+    float lips=smoothstep(-.0012,.0022,bow*(L>0.?.0082-.0018*exp(-pow(p.x/.0045,2.)):.0088)*(1.-.24*uAge)-abs(L))*step(abs(p.x),.0265)*face;
     base=mix(base,lin(uLip),lips*.62); base*=1.-.55*smoothstep(.0014,.0002,abs(L))*smoothstep(.0,.25,bow)*face;
     // Hollow of the eyes, a shade deeper.
     vec2 e=vec2(q.x-.0342,p.y-1.5735-(q.x-.0342)*.05); float eyes=step(.09,p.z);
     base*=1.-.10*eyes*exp(-dot(e/vec2(.021,.013),e/vec2(.021,.013)));
-    float lid=1.-pow(abs(e.x)/.0153,2.), up=.0043*lid-e.y, low=e.y+.0055*lid, open=min(up,low), w=fwidth(p.y)*.9+.0002;
+    float lid=1.-pow(abs(e.x)/.0153,2.), up=(.0043-.0011*uAge)*lid-e.y-uAge*.0008*smoothstep(.0,.0153,e.x), low=e.y+.0055*lid, open=min(up,low), w=fwidth(p.y)*.9+.0002;
     float seen=smoothstep(-w,w,open)*eyes*step(0.,lid);
     if(seen>0.){ float r=length(e-vec2(p.x>0.?-.0006:.0006,.0008)); vec3 white=vec3(.42,.385,.36)*mix(.62,1.,smoothstep(.0,.0045,up))*mix(.82,1.,lid);
       vec3 eye=mix(white,lin(uIris)*mix(.55,1.35,smoothstep(.0055,.002,r)),smoothstep(.0061+w,.0061-w,r)); eye=mix(eye,vec3(.008),smoothstep(.0026+w,.0026-w,r));
       eye+=vec3(.55)*smoothstep(.0012+w,.0012-w,length(e-vec2(-.0016,.0026))); base=mix(base,eye,seen); gloss=mix(gloss,.02,seen); }
     base*=1.-.20*eyes*smoothstep(-.3,.3,lid)*smoothstep(0.,.0012,-up)*smoothstep(.0135,.009,e.y);
     base=mix(base,lin(uBrow)*.45,eyes*step(0.,lid+.12)*smoothstep(.0014+w,.0002,abs(up))*.80*min(1.,.0022/(.0013+w))); base*=1.-.22*eyes*step(0.,lid)*smoothstep(.0011+w,.0,abs(low));
-    // The years: folds beside the nose and mouth, under the eyes and a few lines on the brow.
-    if(uAge>0.){ vec2 m=q-vec2(.0205,1.533); float fold=abs(m.x-.36*(-m.y)-.0035*sin(clamp(-m.y/.032,0.,1.)*3.14)), run=smoothstep(.004,-.004,m.y)*smoothstep(-.036,-.024,m.y);
-      float bag=exp(-pow((length(e/vec2(1.25,1.))-.0125)/.0018,2.))*step(e.y,-.004); float brow=pow(max(sin((p.y+p.x*p.x*2.)*980.),0.),6.)*smoothstep(1.606,1.614,p.y)*smoothstep(1.636,1.626,p.y)*smoothstep(.042,.02,q.x);
-      base*=1.-uAge*(.26*exp(-fold*fold/.0000085)*run+.17*bag+.13*brow)*face; }
+    // The years: soft folds beside nose and mouth, tired skin below the eyes, a few lines at the brow and the outer eye.
+    if(uAge>0.){ vec2 m=q-vec2(.0205,1.533); float fold=abs(m.x-.30*(-m.y)-.0052*sin(clamp(-m.y/.032,0.,1.)*3.14)), run=smoothstep(.004,-.004,m.y)*smoothstep(-.036,-.022,m.y);
+      vec2 b=(e-vec2(.001,-.0122))/vec2(.0145,.0042); float bag=exp(-dot(b,b)), rim=exp(-pow((length((e-vec2(0.,-.002))/vec2(1.3,1.))-.0135)/.0016,2.))*step(e.y,-.006);
+      float corner=q.x-.0285-.10*(1.4995-p.y), droop=exp(-corner*corner/.0000075)*smoothstep(1.5025,1.4975,p.y)*smoothstep(1.480,1.488,p.y);
+      float brow=pow(max(sin((p.y+p.x*p.x*1.6)*690.+.6*sin(p.x*70.)),0.),5.)*smoothstep(1.606,1.614,p.y)*smoothstep(1.640,1.630,p.y)*smoothstep(.044,.02,q.x);
+      float smile=pow(max(sin((e.y-(q.x-.052)*(e.y*70.))*1250.),0.),4.)*smoothstep(.0515,.055,q.x)*smoothstep(.066,.058,q.x)*smoothstep(.0085,.004,abs(e.y));
+      base*=1.-uAge*face*(.13*exp(-fold*fold/.0000075)*run+.15*exp(-fold*fold/.00006)*run+.18*bag+.13*rim+.13*droop+.17*brow+.16*smile);
+      base*=mix(vec3(1.),vec3(.93,.90,.90),uAge*face*.5); }
     // Brows.
     float bx=(q.x-.0305)/.0185, by=p.y-(1.5928+.0034*(1.-bx*bx)-.0011*bx), hairy=noise(vec3(p.x*900.,p.y*260.,1.));
-    base=mix(base,lin(uBrow),eyes*smoothstep(1.,.72,abs(bx))*smoothstep(.0033-.0011*bx,.0008,abs(by)+hairy*.0014)*.60);
+    base=mix(base,lin(uBrow),eyes*smoothstep(1.,.72,abs(bx))*smoothstep(.0043-.0013*bx,.0012,abs(by)+hairy*(.0015+.0006*uAge))*.68);
 `;
 const FLAT = `#version 300 es
 precision highp float; out vec4 col; void main(){ col=vec4(0.); }`;
@@ -184,7 +192,7 @@ export function createStage(gl: WebGL2RenderingContext, figure: Figure, body: Bo
     put(0, 3, pos); put(3, 3, nor); put(4, 4, wear); put(5, 4, extra);
     gl.bindBuffer(gl.ARRAY_BUFFER, bones); gl.enableVertexAttribArray(1); gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_BYTE, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, weights); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 0, 0);
-    const shell = longHair(who.wear.hair);
+    const shell = knot(who.wear);
     if (shell) {
       const n = shell.pos.length / 3, own = gl.createVertexArray()!; gl.bindVertexArray(own);
       put(0, 3, shell.pos); put(3, 3, shell.nor); put(4, 4, Float32Array.from({ length: n * 4 }, (_, i) => i % 4 === 2 ? -1 : 1)); put(5, 4, Float32Array.from({ length: n * 4 }, (_, i) => i % 4 === 1 || i % 4 === 3 ? 0 : 1));
@@ -274,7 +282,7 @@ export function createStage(gl: WebGL2RenderingContext, figure: Figure, body: Bo
 
       const skin = program('body', VS, FS.replace('FACE', FACE)); shared(skin);
       for (const [name, value] of Object.entries(who.paint)) gl.uniform3fv(skin.u('u' + name), colour(value));
-      gl.uniform3f(skin.u('uHot'), hot[0], hot[1], hot[2]); gl.uniform1f(skin.u('uGlow'), scene.heat ? warm : 0); gl.uniform1f(skin.u('uFine'), small ? 0 : 1); gl.uniform1f(skin.u('uAge'), who.wear.years); gl.uniform1f(skin.u('uCrop'), who.wear.hair === 'cropped' ? 1 : 0);
+      gl.uniform3f(skin.u('uHot'), hot[0], hot[1], hot[2]); gl.uniform1f(skin.u('uGlow'), scene.heat ? warm : 0); gl.uniform1f(skin.u('uFine'), small ? 0 : 1); gl.uniform1f(skin.u('uAge'), who.wear.years); gl.uniform1f(skin.u('uCrop'), who.wear.hair === 'cropped' ? 1 : who.wear.hair === 'thin' ? 0.8 : 0); gl.uniform1f(skin.u('uGrey'), who.grey);
       gl.bindVertexArray(vao);
       if (scene.heat && warm > 0) { let b = heats.get(scene.heat); if (!b) { b = buffer(scene.heat as BufferSource); heats.set(scene.heat, b); } gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 1, gl.FLOAT, false, 0, 0); } else { gl.disableVertexAttribArray(6); gl.vertexAttrib1f(6, 0); }
       drawBody(skin, vao, shell, vp, svp, light ? few : fine);

@@ -3,6 +3,7 @@ import { Animated, ScrollView, View } from 'react-native';
 import type { PlannedMove, PlannedSet, PlannedWorkout } from '../contract';
 import { Ask } from '../ask/Ask';
 import { movementById } from '../data/movements';
+import { usePast } from '../data/record';
 import { setsLine } from '../data/sample';
 import { swapMove } from '../data/swap';
 import { weigh } from '../data/weight';
@@ -15,7 +16,7 @@ import { Ground } from '../paper/Ground';
 import { Icon, type Glyph } from '../paper/Icon';
 import { fold, Pinned, Tap, useUnfold } from '../paper/motion';
 import { Person } from '../paper/Person';
-import { useCalm, useSkin, Words } from '../theme';
+import { useCalm, useSkin, useTextScale, Words } from '../theme';
 import { nextLoad } from './addWeight';
 import { Page } from './Page';
 import { g } from './page.tokens';
@@ -46,6 +47,7 @@ function Opened({ plan, move, say, index }: { plan: PlannedWorkout; move: Planne
   const swap = (id: string) => say(`${movementById[id].name} is in instead`, swapMove(host, plan.id, move.key, id), index + 1);
   const save = (list: PlannedSet[], text: string) => sets.say(text, host.swap(plan.id, move.key, { ...move, sets: list }));
   const change = (patch: Partial<PlannedSet>) => save(move.sets.map((s, i) => i === picked ? { ...s, ...patch } : s), `Set ${(picked ?? 0) + 1} changed`);
+  const side = item.perSide ? ', each side' : '';
   const amount = (s: PlannedSet) => s.seconds ? `${s.seconds} sec` : `${s.reps} reps`;
   const load = (s: PlannedSet) => s.load === null ? 'bodyweight' : weigh(s.load, unit);
   return <Animated.View style={[h.open, fold(value, 'top', 0, 1, 16)]}>
@@ -64,8 +66,8 @@ function Opened({ plan, move, say, index }: { plan: PlannedWorkout; move: Planne
     <Changed {...sets} />
     {set && <View style={[h.open, { paddingBottom: 0 }]}>
       <View style={h.tune}>
-        {set.seconds ? <Tune label="Seconds" value={String(set.seconds)} count={set.seconds} less={set.seconds > 5 ? () => change({ seconds: set.seconds! - 5 }) : undefined} more={() => change({ seconds: set.seconds! + 5 })} />
-          : <Tune label="Reps" value={String(set.reps)} count={set.reps ?? 0} less={(set.reps ?? 0) > 1 ? () => change({ reps: set.reps! - 1 }) : undefined} more={() => change({ reps: (set.reps ?? 0) + 1 })} />}
+        {set.seconds ? <Tune label={'Seconds' + side} value={String(set.seconds)} count={set.seconds} less={set.seconds > 5 ? () => change({ seconds: set.seconds! - 5 }) : undefined} more={() => change({ seconds: set.seconds! + 5 })} />
+          : <Tune label={'Reps' + side} value={String(set.reps)} count={set.reps ?? 0} less={(set.reps ?? 0) > 1 ? () => change({ reps: set.reps! - 1 }) : undefined} more={() => change({ reps: (set.reps ?? 0) + 1 })} />}
         <Tune label="Weight" value={load(set)} count={set.load ?? 0} less={set.load !== null ? () => change({ load: nextLoad(set.load, -1, unit) }) : undefined} more={() => change({ load: nextLoad(set.load, 1, unit) })} />
       </View>
       {move.sets.length > 1 && <TextLink icon="close" label={`Remove set ${picked! + 1}`} onPress={() => { save(move.sets.filter((_, i) => i !== picked), 'Set removed'); pick(null); }} />}
@@ -83,6 +85,7 @@ function Opened({ plan, move, say, index }: { plan: PlannedWorkout; move: Planne
 function Move({ plan, move, open, toggle, editing, index, say }: { say: Say; plan: PlannedWorkout; move: PlannedMove; open: boolean; toggle(): void; editing: boolean; index: number }) {
   const skin = useSkin();
   const host = useHost();
+  const big = useTextScale() > 1.2;
   const item = movementById[move.id];
   const name = item.name.toLowerCase();
   const shiftBy = (way: 1 | -1) => {
@@ -93,7 +96,7 @@ function Move({ plan, move, open, toggle, editing, index, say }: { say: Say; pla
   // While editing, the arrows take the picture's place so the name keeps its room.
   const words = <>{!editing && <Person item={item} style={h.moveArt} />}
     <View style={h.shrink}><Words as="label">{item.name}</Words><Words as="small" soft>{setsLine(move, host.prefs.unit)}</Words></View></>;
-  if (editing) return <View style={h.move}>{words}
+  if (editing) return <View style={[h.move, big && h.moveTall]}>{words}
     <View style={h.editRow}>
       {index > 0 && <Round label={`Move ${name} up`} icon="up" size={20} onPress={() => shiftBy(-1)} />}
       {index < plan.moves.length - 1 && <Round label={`Move ${name} down`} icon="down" size={20} onPress={() => shiftBy(1)} />}
@@ -113,7 +116,10 @@ export function WorkoutScreen() {
   const nav = useNav();
   const { workouts, live } = useHost();
   const skin = useSkin();
-  const [chosen, choose] = useState(workouts[0].id);
+  const past = usePast();
+  const doneOf = (plan: PlannedWorkout) => past.find(row => row.date === plan.date && row.name === plan.name);
+  // What is still ahead opens first.
+  const [chosen, choose] = useState(() => (workouts.find(w => !doneOf(w) && w.moves.length) ?? workouts[0]).id);
   const [open, setOpen] = useState<string | null>(null);
   const [editing, edit] = useState(false);
   const { change, clear, say } = useChange();
@@ -124,7 +130,8 @@ export function WorkoutScreen() {
   return <Page title="Workout" after={<Ask topic="set" />} right={<Round label="Find a movement to add" icon="plus" onPress={() => nav.go({ screen: 'library' })} />}>
     {workouts.map((plan, i) => {
       const on = plan.id === chosen, count = plan.moves.length;
-      const holds = count ? `${count} ${count === 1 ? 'movement' : 'movements'}, ${plan.minutes} min` : 'Nothing in it yet';
+      const done = live?.workoutId === plan.id ? undefined : doneOf(plan);
+      const holds = done ? `Done, ${done.minutes} min` : count ? `${count} ${count === 1 ? 'movement' : 'movements'}, ${plan.minutes} min` : 'Nothing in it yet';
       return <Pinned key={plan.id} delay={i * 60} style={on ? h.plan : h.closed}>
         <Tap label={`${plan.day}, ${plan.name}, ${plan.minutes} minutes, ${count} movements`} state={{ expanded: on }} onPress={() => { choose(on ? '' : plan.id); setOpen(null); edit(false); clear(); }} lift={0.4}>
           <View style={g.between}>
@@ -134,10 +141,12 @@ export function WorkoutScreen() {
         </Tap>
         {on && <>
           <View style={[h.actions, h.upNext, h.near]}>
-            {count ? <Button label={live?.workoutId === plan.id ? 'Carry on' : 'See it and start'} icon="play" style={h.grow} onPress={() => live?.workoutId === plan.id ? nav.go({ screen: 'session', id: plan.id }) : nav.open({ kind: 'start', workoutId: plan.id })} />
+            {done ? <Button label="Open in History" icon="history" style={h.grow} onPress={() => nav.go({ screen: 'history', day: done.date })} />
+              : count ? <Button label={live?.workoutId === plan.id ? 'Carry on' : 'See it and start'} icon="play" style={h.grow} onPress={() => live?.workoutId === plan.id ? nav.go({ screen: 'session', id: plan.id }) : nav.open({ kind: 'start', workoutId: plan.id })} />
               : <Button label="Find a movement" icon="search" style={h.grow} onPress={() => nav.go({ screen: 'library' })} />}
             {count > 0 && <Button quiet label={editing ? 'Done' : 'Edit'} hint="Changes what is in this workout" onPress={() => { edit(!editing); setOpen(null); }} />}
           </View>
+          {done && count > 0 && <TextLink icon="play" label="Do it again" onPress={() => nav.open({ kind: 'start', workoutId: plan.id })} />}
           {note(0)}
           {plan.moves.map((move, at) => <React.Fragment key={move.key}><Move plan={plan} move={move} index={at} say={tell} editing={editing} open={open === move.key} toggle={() => setOpen(open === move.key ? null : move.key)} />{note(at + 1)}</React.Fragment>)}
           {editing && <TextLink icon="plus" label="Add a movement" onPress={() => nav.go({ screen: 'library' })} />}

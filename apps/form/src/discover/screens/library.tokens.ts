@@ -75,6 +75,8 @@ export const l = StyleSheet.create({
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   saved: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, marginTop: 12 },
   sheetEnd: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 16, paddingHorizontal: 22, paddingTop: 10, paddingBottom: 14 },
+  /** Words where a main button will be, once there is something for it to do. */
+  say: { minHeight: 56, justifyContent: 'center', flexShrink: 1 },
   /* tap the body */
   point: { position: 'absolute', top: 0, right: 0, left: 0, bottom: 0, zIndex: 20, overflow: 'hidden' },
   pointHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingLeft: size.edge + 2, paddingRight: size.edge - 4, minHeight: 54 },

@@ -30,5 +30,7 @@ export const a = StyleSheet.create({
   set: { minWidth: 96, minHeight: 62, paddingHorizontal: 15, paddingVertical: 8, borderRadius: 16, justifyContent: 'center' },
   ways: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 },
   foot: { paddingHorizontal: size.edge, paddingTop: 10 },
+  /** Words where the button will be, once there is something for it to do. */
+  say: { minHeight: 56, justifyContent: 'center' },
   done: { minHeight: 56, borderRadius: round.control, paddingHorizontal: 24, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
 });

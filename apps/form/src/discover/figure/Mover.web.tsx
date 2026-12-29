@@ -4,7 +4,7 @@ import { pngUri } from '../../journeys/athlete/render/png';
 import { camera } from '../../journeys/athlete/render/space';
 import { still } from '../../journeys/athlete/render/still';
 import { useSkin } from '../theme';
-import { clipFor, effortOf, stillPhase, turnLimits } from './clips';
+import { clipFor, effortOf, momentOf, stillPhase, turnLimits } from './clips';
 import { figureFor, rgb } from './figure';
 import type { MoverProps } from './mover.contract';
 import { canDraw, take, wake, type Seat } from './studio.web';
@@ -16,7 +16,7 @@ export function Mover(props: MoverProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const seat = useRef<Seat | null>(null);
   const [plain, setPlain] = useState<string | null>(null);
-  const resting = phase ?? stillPhase[item.id] ?? 0.35;
+  const resting = phase === undefined ? stillPhase[item.id] ?? 0.35 : momentOf(item.id, phase);
 
   useLayoutEffect(() => {
     const node = canvas.current;

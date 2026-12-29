@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, BackHandler, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView, type TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Family, MovementItem, Route } from '../contract';
+import { care, mentionsPain } from '../data/care';
 import { movementById, movements, searchMovements } from '../data/movements';
 import { useHost, useNav } from '../nav';
 import { Credit } from '../paper/Credit';
@@ -13,7 +14,7 @@ import { useCalm, useSkin, useTextScale, Words } from '../theme';
 import { l, size } from './library.tokens';
 import { FilterSheet } from './libraryFilter';
 import { Areas, Ideas, SearchField, Tool } from './libraryHeader';
-import { areas, arrange, gearName, levelName, mix, muscleChip, noFilters, onSun, worksGroup, type Area, type Filters, type Placed } from './libraryLayout';
+import { areas, arrange, gearName, levelName, mix, muscleChip, noFilters, onSun, usesOnly, worksGroup, type Area, type Filters, type Placed } from './libraryLayout';
 import { Backing } from './libraryLight';
 import { PointToMuscle } from './libraryMuscles';
 import { useOwnRoute } from './libraryRoute';
@@ -60,11 +61,14 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
   // ---- what to show
   const saved = useMemo(() => host.favourites.map(id => movementById[id]).filter((item): item is MovementItem => !!item), [host.favourites]);
   const find = useCallback(({ area: within, query: text, filters: f }: Asked) => {
-    const pool = (f.saved ? saved : movements).filter(item => item !== old && (!f.muscles.length || f.muscles.some(group => worksGroup(item, group))));
+    // Someone in pain is never answered with an exercise.
+    if (mentionsPain(text)) return [];
+    const pool = (f.saved ? saved : movements).filter(item => item !== old && usesOnly(item, f.gear) && (!f.muscles.length || f.muscles.some(group => worksGroup(item, group))));
     // Search the whole body, then keep one area, so the areas always add up to All.
-    return searchMovements(pool, { query: text, gear: f.gear, level: f.level }).filter(item => within === 'all' || item.family === within);
+    return searchMovements(pool, { query: text, level: f.level }).filter(item => within === 'all' || item.family === within);
   }, [saved, old]);
   const words = query.trim();
+  const hurts = mentionsPain(words);
   const plain = !words && !filters.gear.length && !filters.level && !filters.muscles.length && !filters.saved;
   const counts = useMemo(() => Object.fromEntries(areas.map(a => [a, find({ area: a, query, filters }).length])) as Record<Area, number>, [find, query, filters]);
   const found = useMemo(() => { const items = find({ area, query, filters }); return area === 'all' && plain ? mix(items) : items; }, [find, area, query, filters, plain]);
@@ -80,11 +84,11 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
   const relaxed = useMemo(() => n ? [] : [...extras, ...(area === 'all' ? [] : [{ key: 'area', label: familyName[area], without: { area: 'all' as Area, query, filters } }])]
     .map(way => ({ ...way, items: find(way.without) })).filter(way => way.items.length > 0), [n, extras, area, query, filters, find]);
   const near = useMemo(() => {
-    if (n) return [];
+    if (n || hurts) return [];
     const seen = new Set<string>();
     const close = filters.saved && !saved.length ? [] : [...relaxed.flatMap(way => way.items), ...(words ? find({ area: 'all', query, filters: noFilters }) : [])];
     return (close.length ? close : mix(movements.filter(item => item.level === 1 && item !== old))).filter(item => !seen.has(item.id) && !!seen.add(item.id)).slice(0, 6);
-  }, [n, relaxed, filters.saved, saved.length, words, query, find, old]);
+  }, [n, relaxed, filters.saved, saved.length, words, hurts, query, find, old]);
   const [taller, setTaller] = useState<Record<string, number>>(nobody);
   useEffect(() => setTaller(nobody), [scale, skin, box.w]);
   const tall = Math.round(Math.max(size.rowLeast, Math.min(size.rowMost, box.h * size.row)));
@@ -136,7 +140,7 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
   }, [active, panel]);
   const playing = active && !calm && !still && panel !== 'muscles' && nav.overlay === null;
   const none = filters.saved && !saved.length;
-  const title = none ? 'No favourites yet' : words ? n ? `${n} for “${words}”` : `Nothing for “${words}”`
+  const title = hurts ? 'If something hurts' : none ? 'No favourites yet' : words ? n ? `${n} for “${words}”` : `Nothing for “${words}”`
     : !n ? 'Nothing matches' : filters.saved && extras.length === 1 && area === 'all' ? n === 1 ? '1 favourite' : `${n} favourites` : n === 1 ? '1 movement' : `${n} movements`;
   // Larger letters on a narrow phone: the title needs the whole line.
   const crowded = box.w / scale < size.crowded;
@@ -149,23 +153,30 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
       keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: heights.header, paddingBottom: size.end }}>
       <View style={l.heading}>
         <View style={l.headingWords}><Words as={old ? 'title' : 'heading'} live={!old}>{old ? `Swap ${old.name}` : title}</Words>{old && <Words soft live>{title}</Words>}</View>
-        <Tap label={`Favourites, ${saved.length}`} hint={filters.saved ? 'Shows every movement again' : 'Shows only the ones you kept'} state={{ selected: filters.saved }} testID="pick-favourites"
+        {!hurts && <Tap label={`Favourites, ${saved.length}`} hint={filters.saved ? 'Shows every movement again' : 'Shows only the ones you kept'} state={{ selected: filters.saved }} testID="pick-favourites"
           onPress={() => { setFilters(f => ({ ...f, saved: !f.saved })); goTop(); }}>
           <View style={[l.toggle, { backgroundColor: filters.saved ? skin.sun : skin.quiet }]}>
             <Icon name="heart" fill={filters.saved} color={filters.saved ? onSun(skin) : skin.ink} size={size.small + 2} /><Words as="label" color={filters.saved ? onSun(skin) : skin.ink}>{saved.length}</Words></View>
-        </Tap>
+        </Tap>}
         {n > 0 && !calm && <Tap label={still ? 'Play all' : 'Pause all'} hint={still ? 'Everyone starts moving again' : 'Everyone holds still'} onPress={() => setStill(s => !s)} testID="pause-all">
           <View style={[l.toggle, { backgroundColor: skin.quiet }]}><Icon name={still ? 'play' : 'pause'} color={skin.ink} size={size.small} />{!crowded && <Words as="label">{still ? 'Play all' : 'Pause all'}</Words>}</View>
         </Tap>}
       </View>
-      {(tags.length > 0 || old) && !none && <View style={l.on}>
+      {(hurts ? old : (tags.length > 0 || old) && !none) && <View style={l.on}>
         {old && <Tap label={`Keep ${old.name}`} hint="Leaves your workout as it was" onPress={nav.back} testID="swap-keep">
           <View style={[l.chip, { backgroundColor: skin.action }]}><Icon name="back" color={skin.onAction} size={size.small} /><Words as="label" color={skin.onAction}>Keep {old.name}</Words></View></Tap>}
-        {tags.map(way => <Tap key={way.key} label={`Remove ${way.label}`} onPress={() => ask(way.without)}>
+        {!hurts && tags.map(way => <Tap key={way.key} label={`Remove ${way.label}`} onPress={() => ask(way.without)}>
           <View style={[l.chip, { backgroundColor: skin.sunPale }]}><Words as="label">{way.label}</Words><Icon name="close" color={skin.ink} size={size.small} /></View></Tap>)}
-        {tags.length > 1 && <TextLink label="Clear all" onPress={() => { setFilters(noFilters); goTop(); }} />}
+        {!hurts && tags.length > 1 && <TextLink label="Clear all" onPress={() => { setFilters(noFilters); goTop(); }} />}
       </View>}
-      {!n && <View style={l.none}>
+      {hurts && <View style={l.none}>
+        <Words live>{care(words)}</Words>
+        <View style={l.ways}>
+          <Button label="Ask the coach" icon="coach" onPress={() => nav.open({ kind: 'coach', about: words })} testID="hurts-coach" />
+          <TextLink label="Returning after an injury" icon="learn" onPress={() => nav.go({ screen: 'learn', id: 'quick' })} />
+        </View>
+      </View>}
+      {!n && !hurts && <View style={l.none}>
         <Words soft>{none ? 'Tap the heart on any movement to keep it here.' : relaxed.length ? 'One change brings some back.' : words ? 'Try a shorter word, a muscle, or something from your day.' : 'Clear the filters to see everything again.'}</Words>
         <View style={l.ways}>
           {!none && relaxed.slice(0, 3).map(way => <Button key={way.key} quiet label={way.key === 'area' ? `Look everywhere, ${way.items.length}` : `Without ${way.label.toLowerCase()}, ${way.items.length}`} onPress={() => ask(way.without)} />)}
@@ -184,7 +195,7 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
       <Animated.View style={{ transform: [{ translateY: Animated.multiply(tucked, -1) }] }} onLayout={({ nativeEvent: { layout } }) => { if (layout.height) setHeights(now => ({ ...now, header: layout.height })); }}>
         <Backing h={box.h} shift={tucked} />
         <Animated.View style={{ paddingTop: heights.row, opacity: tucked.interpolate({ inputRange: [0, tuck * 0.7], outputRange: [1, 0], extrapolate: 'clamp' }) }}>
-          {(searching && !words) || (!!words && !n && !relaxed.length) ? <Ideas choose={text => { type(text); field.current?.blur(); }} /> : <Areas chosen={area} counts={counts} choose={choose} />}
+          {hurts ? null : (searching && !words) || (!!words && !n && !relaxed.length) ? <Ideas choose={text => { type(text); field.current?.blur(); }} /> : <Areas chosen={area} counts={counts} choose={choose} />}
         </Animated.View>
       </Animated.View>
       <View style={l.top} onLayout={({ nativeEvent: { layout } }) => { if (layout.height) setHeights(now => ({ ...now, row: layout.height })); }}>
@@ -192,8 +203,8 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
         <View style={[l.tools, { paddingTop: inset }]}>
           {nav.depth > 1 && !searching && <Tool label="Back" icon="back" onPress={nav.back} testID="library-back" />}
           <SearchField field={field} prompt={scale > 1.1 || (nav.depth > 1 && !searching) ? 'Search' : 'Search movements'} value={query} busy={searching || !!query} onChangeText={type} onFocus={() => setSearching(true)} onClear={leaveSearch} />
-          <Tool label="Point to a muscle" icon="body" open={panel === 'muscles'} testID="point" onPress={() => { setSearching(false); field.current?.blur(); setPanel('muscles'); }} />
-          <Tool label={on ? `Filters, ${on} on` : 'Filters'} icon="sliders" open={panel === 'filter'} lit={tags.length > 0} testID="filter" onPress={() => { setSearching(false); field.current?.blur(); setPanel('filter'); }} />
+          {!hurts && <><Tool label="Point to a muscle" icon="body" open={panel === 'muscles'} testID="point" onPress={() => { setSearching(false); field.current?.blur(); setPanel('muscles'); }} />
+          <Tool label={on ? `Filters, ${on} on` : 'Filters'} icon="sliders" open={panel === 'filter'} lit={tags.length > 0} testID="filter" onPress={() => { setSearching(false); field.current?.blur(); setPanel('filter'); }} /></>}
         </View>
       </View>
     </View>

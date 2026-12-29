@@ -46,7 +46,7 @@ export function Cue({ item, muscles, short }: { item: MovementItem; muscles: boo
       <Light spot={spots[at]} style={m.markLight} />
     </View>
     <View style={m.cueRow}>
-      <View {...pan.panHandlers} style={[m.fill, m.clip]}>
+      <View {...pan.panHandlers} style={[m.fill, m.cueClip]}>
         <Tap lift={0} label={`Keep in mind: ${item.cues[at]} ${at + 1} of ${total}`} hint="Shows the next reminder" onPress={() => go(1)} testID="cue">
           <Animated.View style={[m.cueWords, { minHeight: faces.heading.line * scale * 2, transform: [{ translateX: slide }] }]}><Words live style={reading}>{item.cues[at]}</Words></Animated.View>
         </Tap>
@@ -63,6 +63,6 @@ export function Working({ item, brief }: { item: MovementItem; brief?: boolean }
   return <View style={m.tight}>
     {!brief && <Words as="small" soft>Working most</Words>}
     <View style={m.works}><View style={[m.hot, { backgroundColor: skin.heat }]} /><Words as="label" live style={m.shrink}>{capital(main)}</Words></View>
-    {!!also && <Words as="small" soft>Helped by {also}</Words>}
+    {!!also && <Words soft>Helped by {also}</Words>}
   </View>;
 }

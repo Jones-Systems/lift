@@ -6,7 +6,7 @@ import { camera } from '../../journeys/athlete/render/space';
 import { still } from '../../journeys/athlete/render/still';
 import { Surface } from '../../journeys/athlete/render/Surface';
 import { useSkin } from '../theme';
-import { clipFor, effortOf, stillPhase, turnLimits } from './clips';
+import { clipFor, effortOf, momentOf, stillPhase, turnLimits } from './clips';
 import { figureFor, rgb } from './figure';
 import { createStage } from './gl';
 import type { MoverProps } from './mover.contract';
@@ -22,7 +22,7 @@ export function Mover(props: MoverProps) {
   const skin = useSkin();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [failed, fail] = useState(false);
-  const resting = phase ?? stillPhase[item.id] ?? 0.35;
+  const resting = phase === undefined ? stillPhase[item.id] ?? 0.35 : momentOf(item.id, phase);
   const live = hero && !failed && size.w > 0;
   const poster = useMemo(() => {
     if (live) return null;

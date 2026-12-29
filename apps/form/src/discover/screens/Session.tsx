@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clockText } from '../../journeys/dates';
+import { useCuePlayer } from '../../journeys/shared/speech';
 import type { Finished, Live, PlannedSet } from '../contract';
 import { Ask } from '../ask/Ask';
 import { movementById } from '../data/movements';
@@ -15,7 +16,7 @@ import { Button, Round, TextLink } from '../paper/controls';
 import { Icon, type Glyph } from '../paper/Icon';
 import { Roll, Tap } from '../paper/motion';
 import { Person } from '../paper/Person';
-import { useCalm, useSkin, Words } from '../theme';
+import { useCalm, useSkin, useTextScale, Words } from '../theme';
 import { nextLoad } from './addWeight';
 import { h } from './home.tokens';
 import { n } from './session.tokens';
@@ -40,6 +41,7 @@ export function Session({ id }: { id: string }) {
   const host = useHost();
   const skin = useSkin();
   const calm = useCalm();
+  const big = useTextScale() > 1.2;
   const { top, bottom } = useSafeAreaInsets();
   const { unit, rest } = host.prefs;
   const plan = host.workouts.find(w => w.id === id) ?? host.workouts[0];
@@ -54,6 +56,17 @@ export function Session({ id }: { id: string }) {
   const now = useNow(!ended);
   const left = until === null ? 0 : Math.max(0, Math.ceil((until - now) / 1000));
   useEffect(() => { if (until !== null && now >= until) setUntil(null); }, [now, until]);
+
+  const spot = Math.min(live.at, plan.moves.length - 1), current = plan.moves[spot];
+  const logged = current ? live.done[current.key]?.length ?? 0 : 0;
+  // With spoken cues on, each set opens with its number and one reminder. Resting, pausing or leaving is quiet.
+  const { play, stop: hush } = useCuePlayer(0.95, nav.say);
+  const speaks = host.prefs.spoken && !ended && until === null && nav.overlay === null && nav.route.screen === 'session' && !!current && logged < current.sets.length;
+  useEffect(() => {
+    if (!speaks) { hush(); return; }
+    const { name, cues } = movementById[current.id];
+    play([`${name}, set ${logged + 1}.`, cues[logged % cues.length]], 350);
+  }, [speaks, current?.key, current?.id, logged]);
 
   const at = Math.min(live.at, plan.moves.length - 1);
   const move = plan.moves[at];
@@ -77,7 +90,8 @@ export function Session({ id }: { id: string }) {
   const full = done.length >= move.sets.length;
   const set = draft ?? done[done.length - 1] ?? move.sets[0];
   const planned = draft ?? move.sets[Math.min(done.length, move.sets.length - 1)];
-  const amount = (s: PlannedSet) => s.seconds ? `${s.seconds} seconds` : `${s.reps} reps`;
+  const side = item.perSide ? ' each side' : '';
+  const amount = (s: PlannedSet) => (s.seconds ? `${s.seconds} seconds` : `${s.reps} reps`) + side;
   const load = (s: PlannedSet) => s.load === null ? 'bodyweight' : weigh(s.load, unit);
   const finish = (last: Live) => {
     const sets = setsDone(last);
@@ -123,10 +137,15 @@ export function Session({ id }: { id: string }) {
         <View style={n.cue}><View style={n.fill}><Roll value={cue}><Words>{item.cues[cue % item.cues.length]}</Words></Roll></View>{item.cues.length > 1 && <Icon name="next" color={skin.soft} size={20} />}</View>
       </Tap>
     </View>
-    <View style={n.person}><Mover hero item={item} playing={!calm} label={item.name} /></View>
+    <View style={n.between}>
+      <Round label="Previous movement" icon="back" onPress={() => go(at - 1)} disabled={at === 0} />
+      {done.length ? <TextLink label={`Take back set ${done.length}`} onPress={() => { host.setLive({ ...live, done: { ...live.done, [move.key]: done.slice(0, -1) } }); setDraft(null); }} /> : <Words soft>Movement {at + 1} of {plan.moves.length}</Words>}
+      <Round label="Next movement" icon="next" onPress={() => go(at + 1)} disabled={at === plan.moves.length - 1} />
+    </View>
+    <View style={[n.person, big && n.personSmall]}><Mover hero item={item} playing={!calm} label={item.name} /></View>
     {full ? <Words center soft style={n.allDone}>All {move.sets.length} sets done. The last was {amount(set)}, {load(set)}.</Words> : <View style={n.tune}>
-      {planned.seconds ? <Tune label="Seconds" value={String(planned.seconds)} count={planned.seconds} less={planned.seconds > 5 ? () => setDraft({ ...planned, seconds: planned.seconds! - 5 }) : undefined} more={() => setDraft({ ...planned, seconds: planned.seconds! + 5 })} />
-        : <Tune label="Reps" value={String(planned.reps)} count={planned.reps ?? 0} less={(planned.reps ?? 0) > 1 ? () => setDraft({ ...planned, reps: planned.reps! - 1 }) : undefined} more={() => setDraft({ ...planned, reps: (planned.reps ?? 0) + 1 })} />}
+      {planned.seconds ? <Tune label={item.perSide ? 'Seconds, each side' : 'Seconds'} value={String(planned.seconds)} count={planned.seconds} less={planned.seconds > 5 ? () => setDraft({ ...planned, seconds: planned.seconds! - 5 }) : undefined} more={() => setDraft({ ...planned, seconds: planned.seconds! + 5 })} />
+        : <Tune label={item.perSide ? 'Reps, each side' : 'Reps'} value={String(planned.reps)} count={planned.reps ?? 0} less={(planned.reps ?? 0) > 1 ? () => setDraft({ ...planned, reps: planned.reps! - 1 }) : undefined} more={() => setDraft({ ...planned, reps: (planned.reps ?? 0) + 1 })} />}
       <Tune label="Weight" value={load(planned)} count={planned.load ?? 0} less={planned.load !== null ? () => setDraft({ ...planned, load: nextLoad(planned.load, -1, unit) }) : undefined} more={() => setDraft({ ...planned, load: nextLoad(planned.load, 1, unit) })} />
     </View>}
   </>, full ? <Button label="Next movement" icon="next" onPress={() => go(Math.max(0, plan.moves.findIndex(m => (live.done[m.key]?.length ?? 0) < m.sets.length)))} />
@@ -139,11 +158,11 @@ export function PauseSheet() {
   const { stop, saves } = useStop();
   const skin = useSkin();
   const way = (icon: Glyph, label: string, note: string, press: () => void) => <Tap label={label} hint={note} onPress={press} lift={0.4}>
-    <View style={n.way}><Icon name={icon} color={skin.action} /><View style={n.fill}><Words as="label">{label}</Words><Words as="small" soft>{note}</Words></View><Icon name="next" color={skin.soft} size={20} /></View></Tap>;
+    <View style={n.way}><Icon name={icon} color={skin.action} /><View style={n.fill}><Words as="label">{label}</Words><Words soft>{note}</Words></View><Icon name="next" color={skin.soft} size={20} /></View></Tap>;
   return <Sheet title="Paused" foot={<Button label="Keep going" icon="play" onPress={nav.close} />}>
     <Words soft>Take all the time you need. Your sets are kept.</Words>
     <View>
-      {way('heart', 'I’m not feeling well', 'Stop here, or take a longer rest', () => nav.open({ kind: 'coach', about: 'I’m not feeling my best today' }))}
+      {way('heart', 'I’m not feeling well', 'Stop here, or take a longer rest', () => nav.open({ kind: 'coach', about: 'I’m not feeling well' }))}
       {way('turn', 'This isn’t working for me', 'Change the movement or the weight', () => nav.open({ kind: 'coach', about: 'This isn’t working for me' }))}
       {way('coach', 'Ask the coach', 'In your own words', () => nav.open({ kind: 'coach' }))}
       {way('check', 'Finish here', saves, stop)}

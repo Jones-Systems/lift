@@ -21,7 +21,7 @@ type Last = ReturnType<typeof useChange> & { key: Key | null };
 
 /** The line under a setting: what it does now, or what just changed. The room is the same for both, so nothing below moves. */
 function Under({ it, last, children }: { it: Key; last: Last; children: string }) {
-  return <View style={z.under}>{last.key === it && last.change ? <Changed {...last} /> : <Words as="small" soft>{children}</Words>}</View>;
+  return <View style={z.under}>{last.key === it && last.change ? <Changed {...last} /> : <Words soft>{children}</Words>}</View>;
 }
 
 function Toggle({ it, label, value, change, about, last, after }: { it: Key; label: string; value: boolean; change(next: boolean): void; about: string; last: Last; after?: ReactNode }) {
@@ -83,7 +83,7 @@ export function Settings({ reset }: { reset(): void }) {
     <View style={[z.size, { backgroundColor: skin.surface }]}>
       <Words as="heading">Text size</Words>
       <Prose>Sit back as if you’re finding a chair, then press the floor away.</Prose>
-      <Choice label="Text size" fill={roomy} options={sizes} value={prefs.textSize} onChange={textSize => { if (textSize !== prefs.textSize) change('textSize', { textSize }, `${sizes[textSize].label} text everywhere`); }} />
+      <Choice label="Text size" fill stack={!roomy} options={sizes} value={prefs.textSize} onChange={textSize => { if (textSize !== prefs.textSize) change('textSize', { textSize }, `${sizes[textSize].label} text everywhere`); }} />
       <Under it="textSize" last={last}>{`${sizes[prefs.textSize].label} text, everywhere in the app.`}</Under>
     </View>
 
@@ -103,7 +103,7 @@ export function Settings({ reset }: { reset(): void }) {
       </View>
       <View style={z.one}>
         <Words as="label">Weights in</Words>
-        <Choice label="Weights in" fill={roomy} options={units} value={prefs.unit} onChange={unit => { if (unit !== prefs.unit) change('unit', { unit }, `Weights are now in ${unit === 'lb' ? 'pounds' : 'kilograms'}`); }} />
+        <Choice label="Weights in" fill stack={!roomy} options={units} value={prefs.unit} onChange={unit => { if (unit !== prefs.unit) change('unit', { unit }, `Weights are now in ${unit === 'lb' ? 'pounds' : 'kilograms'}`); }} />
         <Under it="unit" last={last}>{`A 20-pound dumbbell shows as ${weigh(20, prefs.unit)}.`}</Under>
       </View>
       <Toggle label="Spoken cues" value={prefs.spoken} it="spoken" last={last} change={spoken => { change('spoken', { spoken }, spoken ? 'Cues will be spoken' : 'Cues are silent'); if (spoken) speak(); else void Speech.stop(); }}

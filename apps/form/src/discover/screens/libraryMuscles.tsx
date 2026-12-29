@@ -99,7 +99,8 @@ export function PointToMuscle({ start, see, close }: { start: Group | null; see(
             <Words live style={l.fill}>{group ? count === 1 ? '1 movement for this' : `${count} movements for this` : 'Tap the body or a name.'}</Words>
             <Choice label="Which side" value={side} onChange={next => face(next === 'front' ? front : behind)} options={[{ id: 'front', label: 'Front' }, { id: 'back', label: 'Back', say: 'The back of the body' }]} />
           </View>
-          <Button label={!group ? 'Choose a muscle' : count === 1 ? 'Show 1 movement' : `Show ${count} movements`} disabled={!group} onPress={() => { if (group) { see(group); setOpen(false); } }} testID="muscle-see" />
+          {group ? <Button label={count === 1 ? 'Show 1 movement' : `Show ${count} movements`} onPress={() => { see(group); setOpen(false); }} testID="muscle-see" />
+            : <View style={l.say}><Words>Then you can see every movement for it.</Words></View>}
         </View>
       </View>
     </Ground>

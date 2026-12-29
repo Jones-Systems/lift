@@ -103,7 +103,9 @@ export type Filters = { gear: Have[]; level: 1 | 2 | 3 | null; muscles: Group[];
 export const noFilters: Filters = { gear: [], level: null, muscles: [], saved: false };
 export const gearName: Record<Have, string> = { none: 'Bodyweight', dumbbells: 'Dumbbells', bench: 'Bench', chair: 'Chair', wall: 'Wall', step: 'Step' };
 export const gearIcon = { dumbbells: 'workout', bench: 'bench', chair: 'chair', wall: 'wall', step: 'step' } as const;
-export const levelName = { 1: 'Gentle', 2: 'Steady', 3: 'Strong' } as const;
+/** Everything it needs is among what someone picked, and it uses at least one of them. Bodyweight is a choice of its own. */
+export const usesOnly = (item: MovementItem, picked: Have[]) => !picked.length || (item.gear.length ? item.gear.every(g => picked.includes(g)) : picked.includes('none'));
+export const levelName = { 1: 'Gentle', 2: 'Steady', 3: 'Challenging' } as const;
 /** "Bodyweight", "Dumbbells" or "Dumbbells and bench". */
 export const needs = (item: MovementItem) => item.gear.length
   ? item.gear.map((g, i) => i ? gearName[g].toLowerCase() : gearName[g]).join(' and ') : 'Bodyweight';

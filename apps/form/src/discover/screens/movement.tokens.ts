@@ -15,12 +15,12 @@ export const size = {
   down: 14, downLow: 40,
   /** A phone shorter than this puts the tools beside the person, as pictures. */
   short: 720, rail: 52,
-  icon: 22, small: 18, back: 15, slide: 30,
+  icon: 22, small: 18, back: 15, slide: 24, dim: 60, /** The name has scrolled away once this much more has gone. */ gone: 40,
   pair: 176, step: 118, stepLow: 92, stepLowWide: 136, stepWide: 112, stepLarge: 88,
 } as const;
 
 export const m = StyleSheet.create({
-  fill: { flex: 1 }, clip: { overflow: 'hidden' }, shrink: { flexShrink: 1 },
+  fill: { flex: 1 }, shrink: { flexShrink: 1 },
   cover: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   scroll: { paddingBottom: size.foot + 30 },
   lost: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, paddingHorizontal: 30 },
@@ -48,6 +48,8 @@ export const m = StyleSheet.create({
   cue: { paddingHorizontal: size.edge, paddingTop: 18, gap: 8 },
   cueShort: { paddingTop: 12, gap: 5 },
   cueRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  /* The next words slide in from under the edge. The bottom of a g or a y needs a little more than its line. */
+  cueClip: { overflow: 'hidden', paddingBottom: 6, marginBottom: -6 },
   cueWords: { flex: 1, justifyContent: 'center' },
   marks: { flexDirection: 'row', gap: 6 },
   mark: { width: 30, height: 4, borderRadius: 2 },
@@ -64,14 +66,15 @@ export const m = StyleSheet.create({
   howArtLarge: { width: size.stepLarge, height: size.stepLarge },
   howWords: { flex: 1, gap: 2 },
   muscles: { flexDirection: 'row', alignItems: 'center', gap: 18 },
+  musclesLarge: { flexDirection: 'column', alignItems: 'stretch' }, muscleArtLarge: { flex: 0 }, muscleWordsLarge: { flex: 0 },
   muscleArt: { flex: 1, height: 216, borderRadius: round.tile, overflow: 'hidden' },
   muscleWords: { flex: 1, gap: 14 },
   /* the easier and the harder one */
-  pair: { flexDirection: 'row', gap: 12 },
+  pair: { flexDirection: 'row', gap: 12 }, pairLarge: { gap: 20 },
   neighbour: { flex: 1 },
   neighbourAlone: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   neighbourArt: { height: size.pair, borderRadius: round.tile, overflow: 'hidden' },
-  neighbourArtAlone: { flex: 1.15 },
+  neighbourArtAlone: { flex: 1.15 }, neighbourArtLarge: { flex: 0, width: 112, height: 132 },
   neighbourWords: { paddingTop: 9, paddingHorizontal: 5, gap: 2 },
   neighbourWordsAlone: { flex: 1, paddingTop: 0, paddingHorizontal: 0 },
   way: { flexDirection: 'row', alignItems: 'center', gap: 5 },

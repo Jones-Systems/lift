@@ -122,8 +122,8 @@ function Sheet({ item }: { item: MovementItem }) {
         </ScrollView>
         <View style={[a.foot, { paddingBottom: Math.max(bottom, 14) }]}>
           {saved ? <View style={[a.done, { backgroundColor: skin.sun }]}><Tick color={skin.ink} on={ticked} /><Words as="label" color={skin.ink} live center>{saved}</Words></View>
-            : <Button label={!plan ? 'Choose a workout' : trading && !leaving ? 'Choose what to swap out' : leaving ? `Swap out ${movementById[leaving.id].name}` : `Add to ${plan.name}`}
-              icon={leaving ? 'turn' : trading ? undefined : 'plus'} disabled={!plan || (trading && !leaving)} onPress={save} testID="add-now" />}
+            : !plan || (trading && !leaving) ? <View style={a.say}><Words center live>{plan ? 'Choose which movement it takes the place of.' : 'Choose a workout first.'}</Words></View>
+            : <Button label={leaving ? `Swap out ${movementById[leaving.id].name}` : `Add to ${plan.name}`} icon={leaving ? 'turn' : 'plus'} onPress={save} testID="add-now" />}
         </View>
       </Animated.View>
     </View>

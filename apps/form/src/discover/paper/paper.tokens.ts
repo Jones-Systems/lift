@@ -8,6 +8,7 @@ export const p = StyleSheet.create({
   roundFill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 24 },
   choice: { flexDirection: 'row', borderRadius: round.control, padding: 4, gap: 2 },
   choiceFill: { alignSelf: 'stretch' }, choiceWrap: { alignSelf: 'flex-start', flexWrap: 'wrap', maxWidth: '100%' },
+  choiceStack: { flexDirection: 'column', alignSelf: 'stretch' },
   choiceShare: { flex: 1 },
   choiceItem: { minHeight: 44, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
   choiceItemFill: { paddingHorizontal: 6 },

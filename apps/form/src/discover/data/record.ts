@@ -20,10 +20,15 @@ export function minutesFor(moves: PlannedMove[], rest: number) {
     all + (set.seconds ?? (set.reps ?? 0) * 4) * (movementById[move.id]?.perSide ? 2 : 1) + rest, 0), 0);
   return Math.round(seconds / 60);
 }
-const lifted = (sets: PlannedSet[]) => sets.reduce((sum, set) => sum + (set.reps ?? 0) * (set.load ?? 0), 0);
+/** Everything held and moved: a weight in each hand counts twice, and so does a movement done on each side. */
+const lifted = (id: string, sets: PlannedSet[]) => {
+  const item = movementById[id];
+  const times = (item?.perSide ? 2 : 1) * (item?.loadLabel.startsWith('Each') ? 2 : 1);
+  return sets.reduce((sum, set) => sum + (set.reps ?? 0) * (set.load ?? 0) * times, 0);
+};
 /** What the finished sets add up to. Minutes are never less than one. */
 export function sumUp(plan: PlannedWorkout, live: Live, now = Date.now()): Finished {
   const minutes = Math.max(1, Math.round((now - live.startedAt) / 60000));
-  return { id: 'live-' + live.startedAt, date: civil(now), name: plan.name, minutes, weight: Math.round(Object.values(live.done).reduce((sum, sets) => sum + lifted(sets), 0)),
+  return { id: 'live-' + live.startedAt, date: civil(now), name: plan.name, minutes, weight: Math.round(plan.moves.reduce((sum, move) => sum + lifted(move.id, live.done[move.key] ?? []), 0)),
     moves: plan.moves.filter(move => live.done[move.key]?.length).map(move => move.id), snack: minutes < 10 };
 }

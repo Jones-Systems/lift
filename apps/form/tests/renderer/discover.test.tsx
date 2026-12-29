@@ -133,6 +133,15 @@ describe('a workout under way', () => {
     await fireEvent.press(screen.getByLabelText('Leave, and carry on later'));
     expect(screen.getByLabelText('Carry on')).toBeTruthy();
   });
+  it('takes back a set after the rest is over, and steps to the next movement', async () => {
+    await open('screen=session&id=w1');
+    await fireEvent.press(screen.getByLabelText('Set 1 of 3 is done'));
+    await fireEvent.press(screen.getByLabelText('Ready for the next set'));
+    await fireEvent.press(screen.getByLabelText('Take back set 1'));
+    expect(screen.getByLabelText('Set 1 of 3 is done')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Next movement'));
+    expect(screen.getByText('Reps, each side')).toBeTruthy();
+  });
   it('saves a finished workout, and Undo opens it again', async () => {
     await open('screen=session&id=w1');
     for (let set = 0; set < 10; set++) {
@@ -140,8 +149,8 @@ describe('a workout under way', () => {
       if (set < 9) await fireEvent.press(screen.getByLabelText('Ready for the next set'));
     }
     expect(screen.getByText('Full body is done')).toBeTruthy();
-    // 10 × 15, 8 × 20 twice, then three rows of 8 × 20.
-    expect(screen.getByText('950')).toBeTruthy();
+    // 10 × 15, 8 × 20 twice, then three rows of 8 × 20 with each arm.
+    expect(screen.getByText('1,430')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Undo'));
     expect(screen.queryByText('Full body is done')).toBeNull();
   });

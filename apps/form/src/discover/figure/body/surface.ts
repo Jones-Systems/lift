@@ -10,7 +10,9 @@ export type Wear = {
   hem: number;
   /** Extra width at the waist, over the muscles, and across the jaw, in metres or as a share. */
   waist: number; bulk: number; jaw: number;
-  hair: 'cropped' | 'short' | 'full' | 'bob' | 'tied';
+  hair: 'cropped' | 'thin' | 'short' | 'full' | 'soft' | 'tied';
+  /** How far the hair has drawn back from the brow and temples, 0 to 1. */
+  back: number;
   /** How much the years show in the face, 0 to 1. */
   years: number;
   /** What makes the face someone's own, in millimetres: length and width of the nose, chin, cheeks and lips. */
@@ -97,9 +99,9 @@ function soften(fig: Figure, nor: Float32Array, where: (v: number) => boolean): 
 
 export const SHOULDER = [0.176, 1.338, -0.005], WRIST = [0.3754, 0.884, 0.0632];
 /** Below 0 inside the hair, on the standing head: down to the nape, over the ears, short sideburns, back at the temples. */
-export function hairline(x: number, y: number, z: number): number {
+export function hairline(x: number, y: number, z: number, back = 0): number {
   const ax = Math.abs(x);
-  const nape = 1.487 + 0.008 * ease(0.02, 0.05, ax), ear = 1.604, burn = 1.568, brow = 1.645 + 0.007 * ease(0.03, 0.052, ax) - 0.004 * ease(0.012, 0, ax);
+  const nape = 1.487 + 0.008 * ease(0.02, 0.05, ax), ear = 1.604, burn = 1.568, brow = 1.645 + 0.007 * ease(0.03, 0.052, ax) - 0.004 * ease(0.012, 0, ax) + back * (0.007 + 0.017 * ease(0.012, 0.038, ax) * ease(0.066, 0.05, ax));
   const line = z < 0.03 ? nape + (ear - nape) * ease(-0.012, 0.014, z) : z < 0.066 ? ear + (burn - ear) * ease(0.05, 0.06, z) : burn + (brow - burn) * ease(0.068, 0.098, z);
   return line - y;
 }
@@ -217,7 +219,7 @@ export function dress(fig: Figure, tailor: Tailor, wear: Wear): Surface {
     const legs = isArm ? 1 : Math.max(wear.hem - y, y - 0.99);
     dist[v * 4] = top;
     dist[v * 4 + 1] = legs;
-    dist[v * 4 + 2] = isArm ? 1 : hairline(x, y, z);
+    dist[v * 4 + 2] = isArm ? 1 : hairline(x, y, z, wear.back);
     dist[v * 4 + 3] = isArm ? 1 : y - SHOE - 0.01 * ease(0.0, -0.09, z) + 0.004 * ease(-0.09, -0.05, z);
   }
 
@@ -237,7 +239,7 @@ export function dress(fig: Figure, tailor: Tailor, wear: Wear): Surface {
       const p = [X(v) * m - SHOULDER[0], Y(v) - SHOULDER[1], Z(v) - SHOULDER[2]], t = p[0] * U[0] + p[1] * U[1] + p[2] * U[2];
       const q = p.map((c, k) => c - U[k] * t);
       return [q[0] * U[1] - q[1] * U[0], q[2]];
-    }, 0.12, sleeveEnd, wear.sleeve > 0.7 ? 0.055 : 0.01, 0.1, t => wear.sleeve > 0.7 ? 0.05 - 0.012 * ease(0.5, 0.95, t) : 0.057), v => ease(0.12, 0.3, along[v]));
+    }, 0.12, sleeveEnd, wear.sleeve > 0.7 ? 0.055 : 0.01, 0.1, t => wear.sleeve > 0.7 ? 0.05 - 0.012 * ease(0.5, 0.95, t) : 0.0515), v => ease(0.12, 0.3, along[v]));
     // The leg runs from hip to ankle, a little outward and back.
     const mid = (y: number): [number, number] => y > 0.457 ? [0.1375 - 0.0515 * (y - 0.457) / 0.405, -0.02 + 0.038 * (y - 0.457) / 0.405] : [0.1743 - 0.0368 * (y - 0.076) / 0.381, -0.05 + 0.03 * (y - 0.076) / 0.381];
     const long = wear.hem < 0.3;
@@ -250,10 +252,12 @@ export function dress(fig: Figure, tailor: Tailor, wear: Wear): Surface {
   for (let v = 0; v < count; v += 1) {
     const x = X(v), y = Y(v), z = Z(v), inTop = cover[v] === 1 ? 1 : 0, inLegs = cover[v] === 2 ? 1 : 0, cloth = Math.max(inTop, inLegs);
     const belly = arm[v] < 0.5 && head[v] < 0.5 ? wear.waist * Math.exp(-(((y - 1.02) / 0.13) ** 2)) * (0.55 + 0.45 * ease(-0.05, 0.1, z)) : 0;
+    // With the years the upper back rounds a little.
+    const round = arm[v] < 0.5 && head[v] < 0.5 ? wear.years * 0.013 * Math.exp(-(((y - 1.35) / 0.075) ** 2)) * ease(-0.01, -0.075, z) : 0;
     // Folds: broad soft creases that lean across the cloth, deepest near the hems, the elbows and the knees.
     const a = Math.atan2(z, x - Math.sign(x) * (y < 0.84 ? 0.13 : 0)), wave = Math.sin(y * 34 + 3.1 * Math.sin(a + y * 5) + x * 9) + 0.6 * Math.sin(y * 57 - a * 4 + Math.sin(y * 21));
     const crease = inLegs * (0.25 + ease(0.36, 0.14, y) + 0.7 * Math.exp(-(((y - 0.47) / 0.07) ** 2))) + inTop * (0.35 + 0.8 * ease(1.08, 0.9, y) + (arm[v] > 0.5 ? 0.6 : 0));
-    lift[v] = height[v] * 0.32 * (1 - cloth * 0.85) + growth[v] * (wear.bulk - 0.35) + belly + inTop * 0.011 + inLegs * 0.006 + wave * crease * 0.0013 + out[v] * Math.max(cloth, 0);
+    lift[v] = height[v] * 0.32 * (1 - cloth * 0.85) + growth[v] * (wear.bulk - 0.35) + belly + round + inTop * 0.011 + inLegs * 0.006 + wave * crease * 0.0013 + out[v] * Math.max(cloth, 0);
   }
   // Cloth is thicker than skin, so its hem is a real edge. The row of points on each side of a hem moves onto it: one row on
   // the cloth, one on the skin behind it, tucked a little way in so the cloth has no visible underside. Everything else is evened out, each cloth on its own.
@@ -273,6 +277,8 @@ export function dress(fig: Figure, tailor: Tailor, wear: Wear): Surface {
     dist[v * 4 + 1] = dLegs < 0 ? (atLegs ? 0 : dLegs) : Math.max(dLegs, EDGE);
     // Trouser legs may not cross the middle.
     if (arm[v] < 0.5 && y < 0.8) pos[v * 3] = m * Math.max(pos[v * 3] * m, ease(0.8, 0.74, y) * 0.004);
+    // The head comes a little forward with that back.
+    if (arm[v] < 0.5) pos[v * 3 + 2] += forward(wear.years) * ease(1.36, 1.5, y);
     if (head[v] > 0.4) {
       const own = ease(0.4, 0.95, head[v]);
       pos[v * 3] *= 1 + wear.jaw * ease(1.565, 1.5, y) * ease(-0.02, 0.06, z) * own;
@@ -281,12 +287,16 @@ export function dress(fig: Figure, tailor: Tailor, wear: Wear): Surface {
         const nose = near(0, 1.539, 0.012, 0.016) * ease(0.1, 0.125, z), cheek = near(0.05, 1.523, 0.022, 0.03), lip = near(0, 1.5045, 0.024, 0.009) * ease(0.09, 0.115, z);
         pos[v * 3] += Math.sign(x) * (wear.face.wide * near(0.013, 1.535, 0.009, 0.01) * ease(0.09, 0.115, z) + wear.face.cheeks * cheek) / 1000;
         pos[v * 3 + 1] -= wear.face.chin * ease(1.494, 1.476, y) * ease(0.03, 0.09, z) * own / 1000;
+        // Softer below the jaw: a little weight beside the chin and under it, and flatter cheeks above.
+        const jowl = near(0.043, 1.49, 0.015, 0.013), under = near(0, 1.472, 0.034, 0.013) * ease(0.02, 0.05, z), hollow = near(0.05, 1.512, 0.013, 0.012);
+        pos[v * 3] += Math.sign(x) * wear.years * (2.6 * jowl - 1.6 * hollow) / 1000;
+        pos[v * 3 + 1] -= wear.years * (3.2 * jowl + 5.5 * under) / 1000;
         pos[v * 3 + 2] += (wear.face.nose * nose + 0.4 * wear.face.cheeks * cheek + wear.face.lips * lip) / 1000;
       }
       const inside = -dist[v * 4 + 2], top = ease(1.6, 1.665, y), ax = Math.abs(x);
-      const [side, crown] = { cropped: [0.003, 0.005], short: [0.006, 0.017], full: [0.012, 0.026], bob: [0.004, 0.014], tied: [0.006, 0.011] }[wear.hair];
+      const [side, crown] = { cropped: [0.003, 0.005], thin: [0.0045, 0.007], short: [0.006, 0.014], full: [0.009, 0.018], soft: [0.013, 0.023], tied: [0.006, 0.011] }[wear.hair];
       // Combed to one side from a soft parting.
-      const comb = wear.hair === 'cropped' ? 0 : 0.0016 * Math.sin((x * 0.8 + z * 0.5) * 210 + 2 * Math.sin(z * 50 + x * 30)), part = wear.hair === 'full' || wear.hair === 'short' ? 0.004 * Math.exp(-(((x - 0.036) / 0.006) ** 2)) * ease(0.02, 0.07, z) * top : 0;
+      const comb = wear.hair === 'cropped' ? 0 : (wear.hair === 'soft' ? 0.0019 * Math.sin((x * 0.5 + z) * 120 + y * 90 + 2.4 * Math.sin(y * 70 + x * 60)) : 0.0016 * Math.sin((x * 0.8 + z * 0.5) * 210 + 2 * Math.sin(z * 50 + x * 30))), part = wear.hair === 'full' || wear.hair === 'short' || wear.hair === 'soft' ? 0.004 * Math.exp(-(((x * (wear.hair === 'soft' ? -1 : 1) - 0.036) / 0.006) ** 2)) * ease(0.02, 0.07, z) * top : 0;
       const ear = ax > 0.0765 && y < 1.602 && z > 0.004 && z < 0.06 ? 0 : 1;
       const grow = own * ear * (ease(0, 0.026, inside) * (side + (crown - side) * top) + ease(0, 0.006, inside) * 0.0015 + ease(0.004, 0.02, inside) * comb - part * ease(0.004, 0.02, inside));
       for (let k = 0; k < 3; k += 1) pos[v * 3 + k] += skin[v * 3 + k] * grow;
@@ -305,25 +315,18 @@ export function dress(fig: Figure, tailor: Tailor, wear: Wear): Surface {
   return { pos, nor, wear: dist, extra, zone: cover.map((c, v) => c * 4 + rim[v]) };
 }
 
-/** Longer hair is a shell of its own round the back of the head, or a small knot at the nape. It moves with the head. */
-export function longHair(kind: Wear['hair']): { pos: Float32Array; nor: Float32Array; index: Uint32Array } | null {
-  if (kind !== 'bob' && kind !== 'tied') return null;
-  const A = 48, B = 26, p: number[] = [], index: number[] = [];
+/** How far forward the head sits, in metres. */
+const forward = (years: number) => years * 0.013;
+/** Hair tied back is a small knot of its own at the nape. It moves with the head. */
+export function knot(wear: Wear): { pos: Float32Array; nor: Float32Array; index: Uint32Array } | null {
+  if (wear.hair !== 'tied') return null;
+  const A = 32, B = 18, p: number[] = [], index: number[] = [], ahead = forward(wear.years);
   for (let i = 0; i <= A; i += 1) for (let j = 0; j <= B; j += 1) {
-    if (kind === 'tied') {
-      const a = i / A * Math.PI * 2, b = j / B * Math.PI, r = 1 + 0.05 * Math.sin(a * 3 + b * 5);
-      p.push(Math.sin(b) * Math.cos(a) * 0.031 * r, 1.566 + Math.cos(b) * 0.027 * r, -0.072 + Math.sin(b) * Math.sin(a) * 0.026 * r);
-      continue;
-    }
-    // From behind, 0, round to both cheeks. Down from the crown, then straight to the jaw with the ends turned in.
-    const s = i / A * 2 - 1, side = Math.abs(s), t = j / B, y = 1.668 - 0.2 * t - 0.012 * t * (1 - s * s), round = s * (1.98 + 0.1 * Math.sin(t * 3));
-    // It leaves the crown under the short hair, falls past the ears and turns in at the ends and beside the cheeks.
-    const R = (0.72 + 0.28 * (1 - (1 - Math.min(t / 0.26, 1)) ** 2)) * (1 - 0.17 * ease(0.4, 0.92, t) - 0.07 * ease(0.86, 1, t)) * (1 - 0.14 * ease(0.78, 1, side)) * (1 + 0.014 * Math.sin(round * 11 + 2.2 * Math.sin(t * 5 + s)) * ease(0.15, 0.5, t));
-    p.push(Math.sin(round) * 0.098 * R, y - 0.0015 * Math.sin(round * 9) * ease(0.9, 1, t), 0.032 - Math.cos(round) * 0.108 * R);
+    const a = i / A * Math.PI * 2, b = j / B * Math.PI, r = 1 + 0.05 * Math.sin(a * 3 + b * 5);
+    p.push(Math.sin(b) * Math.cos(a) * 0.031 * r, 1.566 + Math.cos(b) * 0.027 * r, ahead - 0.072 + Math.sin(b) * Math.sin(a) * 0.026 * r);
   }
   for (let i = 0; i < A; i += 1) for (let j = 0; j < B; j += 1) { const o = i * (B + 1) + j; index.push(o, o + 1, o + B + 1, o + 1, o + B + 2, o + B + 1); }
   const pos = new Float32Array(p), idx = new Uint32Array(index), nor = normals(pos, idx);
-  // Both sides are lit as the outside.
-  for (let v = 0; v < nor.length; v += 3) { const d = nor[v] * pos[v] + nor[v + 2] * (pos[v + 2] - (kind === 'tied' ? -0.072 : 0.03)) + nor[v + 1] * (pos[v + 1] - (kind === 'tied' ? 1.566 : 1.58)); if (d < 0) for (let k = 0; k < 3; k += 1) nor[v + k] *= -1; }
+  for (let v = 0; v < nor.length; v += 3) if (nor[v] * pos[v] + nor[v + 1] * (pos[v + 1] - 1.566) + nor[v + 2] * (pos[v + 2] - ahead + 0.072) < 0) for (let k = 0; k < 3; k += 1) nor[v + k] *= -1;
   return { pos, nor, index: idx };
 }

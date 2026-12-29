@@ -55,7 +55,7 @@ export function DiscoverRoot({ query }: { query: URLSearchParams }) {
   const say = useCallback((text: string, undo?: () => void) => {
     clearTimeout(timer.current);
     setMessage(m => ({ text, undo, n: (m?.n ?? 0) + 1 }));
-    timer.current = setTimeout(() => setMessage(null), undo ? 6000 : 3400);
+    timer.current = setTimeout(() => setMessage(null), undo ? 12000 : 4000);
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
   const now = useLatest(place);
