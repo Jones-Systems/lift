@@ -28,6 +28,7 @@ export const k = StyleSheet.create({
 
   clock: { ...row, justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, paddingHorizontal: 22 },
   clockNote: { flexShrink: 1, alignItems: 'flex-end', paddingBottom: 12 },
+  right: { textAlign: 'right' },
   rail: { flexDirection: 'row', gap: 5, paddingHorizontal: 22, marginTop: 2 },
   railPart: { flexGrow: 1, flexBasis: 0, height: 6, ...round, overflow: 'hidden', backgroundColor: deep.rule },
   railFill: { height: '100%', ...round, backgroundColor: deep.honey },
@@ -76,12 +77,12 @@ export const k = StyleSheet.create({
   top: { paddingTop: 10, gap: 0 },
   total: { ...row, alignItems: 'baseline', gap: 10 },
   done: { marginTop: 8 },
-  doneRow: { ...row, gap: 12, minHeight: 52 },
+  doneRow: { ...row, gap: 12, minHeight: 48 },
   doneText: { flex: 1, minWidth: 0 },
-  credit: { marginTop: 10, paddingHorizontal: 18, paddingVertical: 12, gap: 6 },
+  credit: { marginTop: 10, paddingHorizontal: 18, paddingTop: 4, paddingBottom: 14, gap: 6 },
   creditLine: { ...row, alignItems: 'flex-start', gap: 10 },
   creditMark: { paddingTop: 3 },
-  week: { marginTop: 20, gap: 8 },
+  week: { marginTop: 16, gap: 8 },
   days: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   day: { flexGrow: 1, flexBasis: 0, alignItems: 'center', gap: 6 },
   dayBar: { width: 14, borderRadius: 7 },
@@ -90,7 +91,7 @@ export const k = StyleSheet.create({
   dayNow: { backgroundColor: deep.honey },
   quiet: { ...row, justifyContent: 'space-around', flexWrap: 'wrap', minHeight: 48 },
   link: { ...row, ...round, justifyContent: 'center', minHeight: 48, paddingHorizontal: 12, gap: 8 },
-  ask: { marginTop: 20, gap: 10 },
+  ask: { marginTop: 16, gap: 8 },
   askKeys: { ...row, flexWrap: 'wrap', gap: 10 },
 
   // The invitation on Today.

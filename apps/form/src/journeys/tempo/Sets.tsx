@@ -10,7 +10,7 @@ import { Arrive, Squeeze, useCount } from './motion';
 import { Picture } from './Rest';
 import { planText, targetsFor, useExtras } from './store';
 import { color, s } from './tokens';
-import { setLine, setsOf, shortLine, WorkoutClock } from './Track';
+import { passed, placeOf, setLine, setsOf, shortLine, WorkoutClock } from './Track';
 import { Action, CircleButton, Page, T, useLayout } from './ui';
 import { w } from './workout.tokens';
 
@@ -118,7 +118,7 @@ export function SetsPage({ j }: { j: Journey }) {
         </>;
         return <Arrive key={move.key} index={i} style={s.gap8}>
           {ready ? <Squeeze accessibilityRole="button" accessibilityLabel={`${move.name}, ${rows.length} of ${count(move.sets, 'set')} done`}
-            accessibilityState={{ disabled: data.locked }} aria-disabled={data.locked} onPress={() => act(() => { run.choose(i); close(); })} style={w.reviewRow}>{head}</Squeeze>
+            accessibilityState={{ disabled: data.locked }} aria-disabled={data.locked} onPress={() => act(() => { passed.delete(placeOf(run.session, move)); run.choose(i); close(); })} style={w.reviewRow}>{head}</Squeeze>
             : <View style={w.reviewRow}>{head}</View>}
           {rows.length > 0 && <View style={w.loggedSets}>
             {rows.map((entry, n) => <View key={entry.id} style={w.loggedSet}>
@@ -142,7 +142,7 @@ export function SetsPage({ j }: { j: Journey }) {
         </Arrive>;
       })}
     </View>
-    {run.needsSet && !run.editing && <Action kind="link" label={'Skip ' + run.move.name} onPress={() => act(() => { run.skipMove(); close(); })} />}
+    {run.needsSet && !run.editing && <Action kind="link" label={'Skip ' + run.move.name} onPress={() => act(() => { passed.add(placeOf(run.session, run.move)); run.skipMove(); close(); })} />}
     <Action kind="link" label="Leave and resume later" onPress={() => act(j.leave)} />
   </Page>;
 }

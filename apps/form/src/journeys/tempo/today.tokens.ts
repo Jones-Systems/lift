@@ -6,9 +6,6 @@ const row = { flexDirection: 'row', alignItems: 'center' } as const;
 const center = { alignItems: 'center', justifyContent: 'center' } as const;
 const cover = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const;
 
-/** Greys of the older loop drawing. */
-export const tone = { ghost: '#E4EBE4', ghostWell: '#CFDBD3' };
-
 /** The week as seven days on one line. Marks travel `travel` points along it, one day after another. */
 export const line = { gutter: 10, inset: 2, travel: 16, step: 55, hold: 240, carried: 34, digits: { fontSize: 36, lineHeight: 39 }, minutes: { fontSize: 15, lineHeight: 19 }, grow: 1.12 } as const;
 /** What a day looks like on each tone. State is always a shape first: a check, a ring, a dashed ring or a short dash. */
@@ -20,7 +17,7 @@ export const daySkin = {
     chosen: { backgroundColor: color.surface, boxShadow: '0 1px 3px 0 #17393A1F, 0 6px 16px 0 #17393A12' } },
 } as const;
 
-export const heroShape = { figure: { most: 196, part: 0.51, tight: 156, across: 1 }, patience: 350, head: 0.66, column: 0.58, shortScreen: 720,
+export const heroShape = { figure: { most: 196, part: 0.51, tight: 156 }, patience: 350, column: 0.58, shortScreen: 720,
   name: { most: 50, least: 32, line: 1.04, letter: 0.62, tight: -0.022, short: 0.74 } } as const;
 
 export const todayKit = StyleSheet.create({
@@ -91,6 +88,7 @@ export const todayKit = StyleSheet.create({
   crewHead: { ...row, justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 8, minHeight: 40 },
   // Undo keeps its full height without moving the group down.
   crewSent: { ...row, gap: 2, marginVertical: -4 },
+  crewUndo: { marginRight: -8 },
   crewRow: { flexDirection: 'row', gap: 8 },
   crewWrap: { flexWrap: 'wrap', rowGap: 18 },
   member: { flexGrow: 1, flexShrink: 1, flexBasis: 76, minWidth: 0, gap: 1 },
@@ -106,48 +104,6 @@ export const todayKit = StyleSheet.create({
   empty: { gap: 10, paddingHorizontal: 22, paddingTop: 30 },
   emptyAction: { marginTop: 16 },
 });
-
-export const startKit = StyleSheet.create({
-  list: { marginTop: 10, paddingBottom: 4 },
-  row: { ...row, gap: 14, minHeight: 74 },
-  // The band runs from the middle of one bead to the middle of the next.
-  link: { position: 'absolute', left: 25, top: 37, width: 10, height: 74, borderRadius: 5 },
-  bead: { ...round, ...center, width: 60, height: 60 },
-  picture: { width: 58, height: 64 },
-  words: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 1 },
-  ticks: { ...row, gap: 4 },
-  tick: { width: 9, height: 22, borderRadius: 3, backgroundColor: color.action },
-  quiet: { ...row, justifyContent: 'space-around', flexWrap: 'wrap' },
-});
-
-export const snackKit = StyleSheet.create({
-  stage: { height: 214, marginHorizontal: -22 },
-  stageShort: { height: 160 },
-  stageTight: { height: 124 },
-  stageArt: { ...cover },
-  figure: { position: 'absolute', top: 0, bottom: 6, left: 0, right: 0 },
-  words: { alignItems: 'center', gap: 2, minHeight: 80 },
-  picks: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginTop: 10, flexGrow: 1 },
-  pick: { alignItems: 'center', gap: 4, flexGrow: 1, minWidth: 68 },
-  pickDisc: { ...round, ...center, width: 62, height: 62, backgroundColor: color.neutral },
-  pickOn: { backgroundColor: color.peach },
-  pickPicture: { width: 56, height: 60 },
-  // A quiet choice until it runs; then it becomes a band that slowly lets go.
-  timer: { ...row, ...round, alignSelf: 'center', justifyContent: 'center', marginTop: 10, minHeight: 50, paddingHorizontal: 20, gap: 10, overflow: 'hidden' },
-  timerOn: { alignSelf: 'stretch', backgroundColor: color.peachSoft },
-  timerInk: { color: color.peachInk },
-  timerFill: { ...round, position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: color.peach },
-  party: { alignItems: 'center', gap: 6, paddingTop: 10, paddingBottom: 12 },
-  bankWord: { marginTop: 4 },
-  bank: { ...row, alignItems: 'baseline', gap: 8 },
-  quiet: { ...row, justifyContent: 'space-around', flexWrap: 'wrap' },
-  partyDisc: { width: 104, height: 104 },
-  partyPicture: { width: 92, height: 100 },
-  dot: { ...round, ...center, width: 44, height: 44, backgroundColor: color.peachSoft },
-  dotPicture: { width: 38, height: 42 },
-  weekDots: { ...row, flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: 10 },
-});
-export const snackArt = { width: 400, height: 214, short: 720 } as const;
 
 /** Changing the week, on the light tone. `wait` lets a day be seen where it was before it moves. */
 export const weekMove = { wait: 180 } as const;

@@ -82,9 +82,9 @@ const level = new Set<Movement>(['supported-row', 'floor-press', 'dead-bug', 'gl
 /** The figure stands beside the words with nothing behind it. Its square stage may run under them. */
 function Art({ move, width, small }: { move?: Move; width: number; small?: boolean }) {
   if (!move?.movement) return null;
-  const { most, part, tight, across } = heroShape.figure;
+  const { most, part, tight } = heroShape.figure;
   const flat = level.has(move.movement);
-  const side = small ? tight : Math.min(most, width * part) * (flat ? across : 1);
+  const side = small ? tight : Math.min(most, width * part);
   return <Figure movement={move.movement} name={move.name} style={[t.heroFigure, flat && t.heroFlat, { width: side, height: side }]} />;
 }
 

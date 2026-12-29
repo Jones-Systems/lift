@@ -53,7 +53,7 @@ export function CrewLanes({ j }: { j: Journey }) {
   return <View style={t.crew}>
     <View style={t.crewHead}>
       <T kind="sub" accessibilityRole="header">{crew.name}</T>
-      <View style={t.crewSent}>
+      <View style={[t.crewSent, !!recent && t.crewUndo]}>
         <T kind="detail" style={s.soft} accessibilityLiveRegion="polite">{recent ? `Sent to ${recent}` : `${crew.done} of ${crew.target} workouts done`}</T>
         {recent && <Quiet label="Undo" spoken={`Undo encouragement to ${recent}`} onPress={() => { save(names.filter(name => name !== recent)); show(undefined); }} />}
       </View>

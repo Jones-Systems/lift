@@ -48,7 +48,7 @@ function RailPart({ run, index, still }: { run: Run; index: number; still: boole
   const quiet = useReduceMotion();
   const spot = orderOf(run)[index], now = orderOf(run).findIndex(item => item.at === run.spot.at && item.n === run.spot.n);
   const live = index === now && run.phase === 'work';
-  const whole = index < now || run.phase === 'over' || !!markAt(run, spot);
+  const whole = !!markAt(run, spot);
   const share = live ? 1 - run.left / (pace.work * 1000) : whole ? 1 : 0;
   const at = useSharedValue(share);
   const { left } = run, fresh = left >= pace.work * 1000;
@@ -97,10 +97,10 @@ function TimeFoot({ run, act, names, still, short }: { run: Run; act: SnackAct; 
       <View style={k.clockNote}>
         {changing && before && markAt(run, before) ? <>
           <Land style={s.inline}><Icon name="check" size={16} tint={deep.honey} /><T kind="small" style={s.honey}>Done</T></Land>
-          <T kind="label" numberOfLines={1}>{names[before.at]}</T>
+          <T kind="label" numberOfLines={2} style={k.right}>{names[before.at]}</T>
         </> : <>
           <T kind="small" style={s.soft}>{after ? 'Then' : 'Last one'}</T>
-          <T kind="label" numberOfLines={1}>{after ? names[after.at] : 'Nearly there'}</T>
+          <T kind="label" numberOfLines={2} style={k.right}>{after ? names[after.at] : 'Nearly there'}</T>
         </>}
       </View>
     </View>

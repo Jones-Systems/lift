@@ -135,11 +135,11 @@ export function SnackDone({ j, id, close, another, reminders }: { j: Journey; id
     </Arrive>)}</View>}
 
     {!!day && (lines.length > 0 || on) && <Arrive index={2} from="below" style={[s.deepCard, k.credit]}>
-      {given?.session ? <T kind="action">{`Already in ${workoutName(day, today)}`}</T>
-        : <Switch kind="action" label={`Count this toward ${workoutName(day, today)}`} value={on} onChange={next => credit(snack.id, next ? day : null)} />}
+      {given?.session ? <T kind="label">{`Already in ${workoutName(day, today)}`}</T>
+        : <Switch label={`Count toward ${workoutName(day, today)}`} value={on} onChange={next => credit(snack.id, next ? day : null)} />}
       {lines.map(line => <View key={line.id} style={k.creditLine}>
         <View style={k.creditMark}><Icon name={on ? 'check' : 'next'} size={18} tint={on ? deep.honey : deep.soft} /></View>
-        <T kind="detail" style={[s.shrink, on ? null : s.soft]}>{on ? `${line.from} will count as ${line.part} of ${line.to}.` : `${line.from} can count as ${line.part} of ${line.to}.`}</T>
+        <T kind="detail" style={[s.shrink, on ? null : s.soft]}>{`${line.from} ${on ? 'will' : 'can'} count as ${line.part}${line.to}.`}</T>
       </View>)}
       {on && !given?.session && guessed && <T kind="detail" style={s.soft}>{`We’ll write down about ${[...new Set(rows.map(row => row.reps))].join(' or ')} reps a set. Tap an exercise above to change that.`}</T>}
     </Arrive>}

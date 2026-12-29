@@ -6,7 +6,7 @@ import { haptic } from '../../features/shared/motion';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { kgFromDisplay } from '../../features/training/model';
 import type { Journey, Rest, Training } from '../model';
-import type { Draft, Entry, Move } from '../port';
+import type { Draft, Entry, Move, Session } from '../port';
 import { count } from '../progress/records';
 import { BlockReminder } from '../shared/BlockReminder';
 import { SourceFields } from '../shared/SourceFields';
@@ -23,7 +23,7 @@ import { Tally } from './Sets';
 import { useStage } from './stage';
 import { targetsFor, useExtras } from './store';
 import { s, spring } from './tokens';
-import { setLine, SetChips, setsOf, Track, WorkoutClock } from './Track';
+import { passed, placeOf, setLine, SetChips, setsOf, Track, WorkoutClock } from './Track';
 import { Action, Brand, CircleButton, Page, pending, T, useLayout } from './ui';
 import { beat, sizes, w } from './workout.tokens';
 
@@ -34,6 +34,8 @@ const settled = new Set<string>();
 const asked = new Map<string, Ease>();
 /** Exercises that end early because fewer sets were asked for. */
 const shorter = new Map<string, number>();
+/** Going back to an exercise brings all of it back. */
+const forget = (session: Session, move: Move) => { shorter.delete(placeOf(session, move)); passed.delete(placeOf(session, move)); };
 
 /** A change that was just made, said where it happened, with the way to take it back. */
 type Note = { text: string; undo(): void };
@@ -311,7 +313,7 @@ function Done({ j, run, last, undo }: { j: Journey; run: Training; last?: { entr
         <T style={[s.centered, s.soft]}>{all ? 'Every set is logged. Save the workout to see how it compares.'
           : `${session.sets.length} of ${count(total, 'set')} logged. Save it now, or do one of these first.`}</T>
         {!all && <View style={w.pickUp}>{left.map(({ move, index }) =>
-          <Action key={move.key} kind="chip" label={'Do ' + move.name} onPress={() => { shorter.delete(session.id + '/' + move.key); run.choose(index); }} reason={reason} />)}</View>}
+          <Action key={move.key} kind="chip" label={'Do ' + move.name} onPress={() => { forget(session, move); run.choose(index); }} reason={reason} />)}</View>}
       </View>
       {last && <View style={w.logged}>
         <View style={s.fill}>
@@ -375,7 +377,7 @@ export function Workout({ j }: { j: Journey }) {
   const kept = !!ran && !!run?.session.sets.some(set => set.id === ran.entry.id);
   const over = rest ? null : spent ?? (ran && kept && !cut.current && ran.seconds <= 1 && look.at === 'rest' && run?.needsSet && !run.editing ? ran : null);
   const cutShort = (move: Move) => {
-    const less = shorter.get(run?.session.id + '/' + move.key) ?? 0;
+    const less = run ? shorter.get(placeOf(run.session, move)) ?? 0 : 0;
     return !!run && less > 0 && setsOf(run.session, move).length >= move.sets - less;
   };
   useEffect(() => {
@@ -385,7 +387,7 @@ export function Workout({ j }: { j: Journey }) {
     const { moves } = run.session.routine;
     if (run.needsSet && !run.editing && cutShort(run.move)) {
       // Fewer sets were asked for here, so the next exercise takes over, after the rest if there is one.
-      const open = (move: Move) => setsOf(run.session, move).length < move.sets && !cutShort(move);
+      const open = (move: Move) => setsOf(run.session, move).length < move.sets && !cutShort(move) && !passed.has(placeOf(run.session, move));
       const next = [...moves.slice(run.index + 1), ...moves.slice(0, run.index)].find(open);
       if (rest || over) { if (next) { if (pick === null) setPick(next.key); } else { cut.current = true; goOn(); run.skipMove(); } return; }
       if (pick === null) { run.skipMove(); return; }
@@ -445,12 +447,12 @@ export function Workout({ j }: { j: Journey }) {
     const move = moves[index], sets = setsOf(session, move);
     const last = sets.length >= move.sets ? sets[sets.length - 1] : undefined;
     setNote(undefined);
-    shorter.delete(session.id + '/' + move.key);
+    forget(session, move);
     if (rest) { if (last) setLook({ at: 'back', id: last.id }); else { setPick(move.key); setLook({ at: 'ahead' }); } return; }
     if (over) goOn();
     if (last) run.edit(last); else run.choose(index);
   };
-  const back = (move: Move) => { const to = moves.indexOf(move); shorter.delete(session.id + '/' + move.key); if (to >= 0) now.current?.choose(to); };
+  const back = (move: Move) => { const to = moves.indexOf(move); forget(session, move); if (to >= 0) now.current?.choose(to); };
   /** What Pause can do about an exercise that is not working. Each is said on the panel, with Undo. */
   const help = (choice: Help) => {
     const { move, numbers } = up, sets = setsOf(session, move).length;
@@ -460,12 +462,13 @@ export function Workout({ j }: { j: Journey }) {
       setNote({ text: load === undefined ? `This set is now ${count(reps ?? 0, 'rep')}.` : `This set is now ${load} ${unit}.`,
         undo: () => { ask(move, numbers.number, { ...(load !== undefined && numbers.kg !== null && { load: shownLoad(numbers.kg, unit) }), ...(reps !== undefined && { reps: numbers.reps ?? 1 }) }); } });
     } else if (choice.kind === 'fewer') {
-      shorter.set(session.id + '/' + move.key, (shorter.get(session.id + '/' + move.key) ?? 0) + 1);
+      shorter.set(placeOf(session, move), (shorter.get(placeOf(session, move)) ?? 0) + 1);
       setNote({ text: `${move.name}: one set fewer.`, undo: () => back(move) });
     } else if (choice.kind === 'other') {
       setNote({ text: `${move.name} can wait. ${sets ? 'Its sets are saved.' : ''}`.trim(), undo: () => back(move) });
       run.choose(moves.indexOf(choice.move));
     } else {
+      passed.add(placeOf(session, move));
       setNote({ text: `Skipped ${move.name}.`, undo: () => back(move) });
       run.skipMove();
     }

@@ -191,7 +191,7 @@ export function RestView({ j, run, rest, up, over, skip, back, ahead, ease, hold
           accessibilityHint="Check or fix it while the rest keeps going." onPress={guard(back)} style={w.loggedText}>
           <View style={w.tick}><Icon name="check" size={18} /></View>
           <View style={s.fill}>
-            <T kind="small" style={s.soft}>{rest.move.key === move.key ? `Set ${place} logged` : `${rest.move.name}, set ${place} logged`}</T>
+            <T kind="small" style={s.soft}>{rest.move.key === move.key ? `Set ${place} logged` : `${rest.move.name}, set ${place}`}</T>
             <T kind="label" accessibilityLiveRegion="polite">{setLine(rest.entry, rest.move, unit)}</T>
           </View>
         </Squeeze>

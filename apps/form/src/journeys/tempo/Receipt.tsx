@@ -46,7 +46,7 @@ function Celebration({ j, receipt }: { j: Journey; receipt: Finished }) {
   const facts = [row.lifted > 0 && count(receipt.sets.length, 'set'), time].filter(Boolean).join(' · ');
   const lines: { key: string; text: string; better?: boolean; label?: string }[] = [
     ...records.slice(0, 3).map(mark => ({ key: mark.name + mark.basis, label: `Personal record, ${mark.name}, ${setText(mark)}`, better: true, text: `New best: ${mark.name}, ${setText(mark)}` })),
-    ...(!records.length && biggest ? [{ key: 'biggest', better: true, text: 'The most you have lifted in one workout' }] : []),
+    ...(!records.length && biggest ? [{ key: 'biggest', better: true, text: 'Your most weight in one workout' }] : []),
     ...(more > 0 ? [{ key: 'more', better: true, text: `${weightText(more)} ${unit} more than last time` }] : []),
     ...(!records.length && top ? [{ key: 'top', text: first ? `First saved workout · ${top.name} · ${setText(top)}` : `Best set: ${top.name}, ${setText(top)}` }] : []),
   ].slice(0, 3);

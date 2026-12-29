@@ -13,7 +13,7 @@ export const settingsKit = StyleSheet.create({
   unitOn: { backgroundColor: color.surface, boxShadow: '0 1px 4px 0 #17393A24' },
   section: { marginTop: 30, gap: 4 },
   rest: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  stop: { ...center, ...round, flexGrow: 1, minWidth: 58, minHeight: 54, paddingHorizontal: 8, backgroundColor: color.neutral },
+  stop: { ...center, ...round, flexGrow: 1, flexBasis: 0, minWidth: 58, minHeight: 54, paddingHorizontal: 2, backgroundColor: color.neutral },
   stopOn: { backgroundColor: color.action },
   card: { marginTop: 14, paddingHorizontal: 18, paddingVertical: 8 },
   reminder: { ...row, gap: 14, marginTop: 30, paddingLeft: 20, paddingRight: 14, paddingVertical: 16, minHeight: 84 },

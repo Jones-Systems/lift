@@ -16,7 +16,8 @@ const short = (day: number) => dayText(shift('2024-01-01', day - 1), { weekday: 
 export const dayName = (day: number, weekday: 'short' | 'long' | 'narrow' = 'long') => dayText(shift('2024-01-01', day - 1), { weekday });
 export function daysText(days: number[]) {
   const set = [...days].sort((a, b) => a - b), key = set.join('');
-  return key === '1234567' ? 'every day' : key === '12345' ? 'Monday to Friday' : key === '67' ? 'on weekends' : 'on ' + set.map(short).join(', ');
+  const run = set.length > 2 && set[set.length - 1] - set[0] === set.length - 1;
+  return key === '1234567' ? 'every day' : key === '67' ? 'on weekends' : run ? `${dayName(set[0])} to ${dayName(set[set.length - 1])}` : 'on ' + set.map(short).join(', ');
 }
 export const timesText = (rules: Reminders) => {
   const at = reminderTimes(rules).map(clockOf);

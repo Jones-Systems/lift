@@ -27,6 +27,9 @@ export function shortLine(entry: Pick<Entry, 'reps' | 'kg' | 'reported'>, move: 
   if (move.kind.startsWith('source-') || entry.reps === null) return entry.reps === null ? 'Practice' : count(entry.reps, 'rep');
   return move.kind === 'weighted' && entry.kg !== null ? loadText(entry.kg, unit).replace(' ', '\u00a0') + '\u00a0×\u00a0' + entry.reps : count(entry.reps, 'rep');
 }
+/** Exercises left out of a workout in progress. The training cursor keeps its own list; this one lets a screen look ahead. */
+export const passed = new Set<string>();
+export const placeOf = (session: Session, move: Move) => session.id + '/' + move.key;
 export const setsOf = (session: Session, move: Move) => session.sets.filter(set => set.key === move.key).sort((a, b) => a.number - b.number);
 
 /** Two-digit minutes keep the workout clock apart from the rest clock, by eye and by ear. */

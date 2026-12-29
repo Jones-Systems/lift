@@ -111,7 +111,7 @@ export function coverLines(rows: Cover[]) {
     pairs.set(id, seen ? { ...seen, sets: seen.sets + 1 } : { from: row.from, name: row.name, of: row.of, sets: 1 });
   }
   return [...pairs.values()].map(({ from, name, of, sets }) => ({ id: from + name,
-    from: moveName(from), to: name, part: sets === of ? (of === 1 ? 'the only set' : of === 2 ? 'both sets' : `all ${of} sets`) : `${sets} of ${of} sets` }));
+    from: moveName(from), to: guides[from].name === name ? '' : ` of ${name}`, part: sets === of ? (of === 1 ? 'the only set' : of === 2 ? 'both sets' : `all ${of} sets`) : `${sets} of ${of} sets` }));
 }
 
 /** The workout a credit given today would go to: today's, or the next one on the calendar. */

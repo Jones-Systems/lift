@@ -91,7 +91,7 @@ export const w = StyleSheet.create({
   panelShort: { paddingTop: 10 },
   panelScroll: { flexGrow: 0, flexShrink: 1 },
   panelBody: { paddingHorizontal: 22, paddingBottom: 4 },
-  choose: { ...row, gap: 14 }, chooseTall: { gap: 2 },
+  choose: { ...row, gap: 14 }, chooseTall: { gap: 8 },
   panelFoot: { paddingHorizontal: 22, paddingTop: 8, gap: 2 },
 
   chips: { marginHorizontal: -22, flexGrow: 0 },
@@ -162,7 +162,7 @@ export const w = StyleSheet.create({
   choiceCare: { backgroundColor: color.alertSoft },
   help: { gap: 8, paddingLeft: 38, paddingBottom: 6 },
   helpKey: { alignSelf: 'flex-start' },
-  leaveRow: { paddingTop: 10 },
+  leaveRow: { paddingTop: 16 },
   wider: { flexGrow: 2, flexBasis: 0 },
   headerSpace: { width: 48 },
 
