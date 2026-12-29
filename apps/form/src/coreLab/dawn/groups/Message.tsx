@@ -1,118 +1,160 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { tokens as v3 } from '../../../features/shared/editions.tokens';
-import { Icon, type IconName } from '../../../features/shared/icons';
+import { Icon } from '../../../features/shared/icons';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
+import { haptic } from '../../../features/shared/motion';
 import type { Theme } from '../../contract';
-import { Face } from '../../groups/art';
-import { chat } from './chat.tokens';
-import { crew } from './crew.tokens';
-import { Words } from './lettering';
-import { headOf } from './ChatScroll';
-import { Bubble, Halo, Lifted } from './MessageBubble';
-import { Cheer, Received } from './MessageCheer';
-import { nameOf, visibleReplies, type Message, type Room } from './model';
-import { Rise } from './motion';
-import { ReplyThread } from './ReplyThread';
+import { look, type Tone } from './look.tokens';
+import { cheerNames, nameOf, together, visibleReplies, type Message as Post, type Reply, type Room, type SharedMove } from './model';
+import { Beat, Settle, Warmth } from './motion';
+import { Initial, styles as p, T, TextLink, Undo } from './parts';
 import { WorkoutCard } from './WorkoutCard';
 
-export type MessageActions = {
-  cheer(id: string, replyId?: string): void;
-  reply(id: string): void;
-  safety(id: string, replyId?: string): void;
-  takeBack(id: string, replyId?: string): void;
-  setOpen(id: string, open: boolean): void;
-  register(id: string, node: View | null): void;
-};
+const { s, r, size, color: c } = look;
+/** How many replies show before a person asks for the rest. */
+const first = 2;
 
-function Quiet({ theme, label, text, icon, onPress }: { theme: Theme; label: string; text?: string; icon?: IconName; onPress(): void }) {
+export type MessageActions = {
+  cheer(id: string, replyId?: string): void; reply(id: string): void; safety(id: string, replyId?: string): void;
+  takeBack(id: string, replyId?: string): void; putBack(): void; edit(id: string, replyId?: string): void; logToo(move: SharedMove): void;
+};
+export type Gone = { id: string; replyId?: string; text: string };
+type Shared = { theme: Theme; tone: Tone; room: Room; actions: MessageActions };
+
+function Cheer({ theme, item, who, press, compact }: { theme: Theme; item: Post | Reply; who: string; press(): void; compact?: boolean }) {
+  const count = item.cheers.length + (item.cheered ? 1 : 0);
+  const ink = item.cheered ? c.heart : theme.muted;
   return (
-    <PressFeedback accessibilityLabel={label} onPress={onPress} style={s.action}>
-      {icon && <Icon name={icon} size={19} color={text ? theme.action : theme.muted} />}
-      {text && <Words theme={theme} role="noteStrong" color={theme.action}>{text}</Words>}
+    <PressFeedback accessibilityLabel={`${item.cheered ? 'Take back your cheer for' : 'Cheer'} ${who}${count ? `. ${count} so far` : ''}`} accessibilityState={{ selected: !!item.cheered }}
+      onPress={() => { haptic('selection'); press(); }} style={[styles.act, compact && styles.compact]}>
+      <Beat beat={item.cheered}><Icon name="heart" size={compact ? 18 : 20} color={ink} /></Beat>
+      {!compact && <T theme={theme} role={item.cheered ? 'strong' : 'note'} color={ink} style={styles.actText}>{item.cheered ? 'Cheered' : 'Cheer'}</T>}
+      {count > 0 && <T theme={theme} role="note" color={ink}>{count}</T>}
     </PressFeedback>
   );
 }
 
-/** One person's message with everything that belongs to it: the workout, the cheers and the thread under it. */
-export function MessageItem({ theme, room, message, narrow, columnWidth, settle, brief, answering, canReply, open, workoutOpen, arrived, arrivedReply, actions }: {
-  theme: Theme; room: Room; message: Message; narrow: boolean; columnWidth: number;
-  /** Place in the short wave that plays as the chat opens. */
-  settle: number;
-  /** Hardly any height is left, so what was said has to be seen before who said it. */
-  brief: boolean;
-  answering: boolean; canReply: boolean; open: boolean; workoutOpen: boolean; arrived: boolean; arrivedReply?: string; actions: MessageActions;
-}) {
-  const { id, text, workout } = message;
-  const own = message.author === 'me';
-  const who = nameOf(room, message.author);
-  const replies = visibleReplies(room, message);
-  const head = (node: View | null) => actions.register(headOf(id), node);
-  const said = (
-    <Lifted active={answering} radius={workout ? crew.radius.card : crew.radius.bubble} side={workout ? undefined : own ? 'right' : 'left'}>
-      {text && <View style={workout && (own ? s.ownText : s.text)}><Halo active={arrived} /><Bubble theme={theme} own={own} text={text} /></View>}
-      {workout && <View style={[!!text && s.card, own && s.ownCard]}>
-        <Halo active={arrived} radius={crew.radius.card} />
-        <WorkoutCard theme={theme} workout={workout} own={own} open={workoutOpen} arriving={arrived} />
-      </View>}
-    </Lifted>
-  );
+/** Opens under a message: who cheered, and the things a person does rarely. */
+function More({ theme, room, item, own, id, replyId, actions }: Omit<Shared, 'tone'> & { item: Post | Reply; own: boolean; id: string; replyId?: string }) {
+  const names = cheerNames(room, item);
+  const who = nameOf(room, item.author);
+  const kind = replyId ? 'reply' : 'message';
   return (
-    <View ref={node => actions.register(id, node)} collapsable={false} style={s.message}>
-      <Rise index={settle} distance={arrived ? 72 : 22}>
-        <View style={s.row}>
-          {!own && (
-            <View style={s.gutter}>
-              <Face who={who} size={crew.size.face} />
-              {replies.length > 0 && <View style={s.thread} />}
-            </View>
-          )}
-          <View style={s.column}>
-            <View ref={brief ? undefined : head} collapsable={false}>
-              <View style={[s.byline, own && s.end]}>
-                <Words theme={theme} role="noteStrong">{own ? 'You' : who}</Words>
-                <Words theme={theme} role="note" color={theme.muted}>{message.when}</Words>
-              </View>
-              <View ref={brief ? head : undefined} collapsable={false}>{said}</View>
-            </View>
-            <View style={[s.actions, own && s.ownActions]}>
-              {own ? (
-                <>
-                  <Received theme={theme} room={room} item={message} />
-                  {canReply && replies.length > 0 && <Quiet theme={theme} label="Reply in your thread" text="Reply" icon="message-circle" onPress={() => actions.reply(id)} />}
-                  <Quiet theme={theme} label={workout ? 'Take back your shared workout' : 'Take back your message'} text="Take it back" icon="undo-2" onPress={() => actions.takeBack(id)} />
-                </>
-              ) : (
-                <>
-                  <Cheer theme={theme} room={room} item={message} author={who} wordy={!narrow} toggle={() => actions.cheer(id)} />
-                  {canReply && <Quiet theme={theme} label={`Reply to ${who}`} text="Reply" icon={narrow ? undefined : 'message-circle'} onPress={() => actions.reply(id)} />}
-                  <Quiet theme={theme} label={`Safety options for ${who}. Flag or block.`} icon="ellipsis" onPress={() => actions.safety(id)} />
-                </>
-              )}
-            </View>
-          </View>
-        </View>
-        <ReplyThread theme={theme} room={room} replies={replies} author={own ? 'you' : who} narrow={narrow} open={open} arrived={arrivedReply}
-          setOpen={next => actions.setOpen(id, next)} register={actions.register} columnWidth={columnWidth} cheer={replyId => actions.cheer(id, replyId)}
-          safety={replyId => actions.safety(id, replyId)} takeBack={replyId => actions.takeBack(id, replyId)} />
-      </Rise>
-    </View>
+    <Settle from={6} style={styles.more}>
+      {names.length > 0 && <T theme={theme} role="note" soft>Cheered by {together(names)}</T>}
+      <View style={styles.moreActs}>
+        {own ? <>
+          <TextLink theme={theme} icon="pencil" label={`Edit your ${kind}`} text="Edit" onPress={() => actions.edit(id, replyId)} />
+          <TextLink theme={theme} icon="trash-2" label={`Take back your ${kind}`} text="Take back" onPress={() => actions.takeBack(id, replyId)} />
+        </> : <TextLink theme={theme} icon="flag" label={`Flag or block ${who}`} text="Flag or block" onPress={() => actions.safety(id, replyId)} />}
+      </View>
+    </Settle>
   );
 }
 
-const s = StyleSheet.create({
-  message: { paddingBottom: chat.gap.afterMessage },
-  row: { flexDirection: 'row', gap: chat.gap.faceToBubble },
-  gutter: { width: crew.size.face, alignItems: 'flex-start' },
-  // Starts below the face and carries on into the first reply.
-  thread: { flex: 1, width: chat.thread.width, marginTop: v3.space.s6, marginLeft: chat.thread.axis, backgroundColor: chat.thread.line, borderRadius: chat.thread.width },
-  column: { flex: 1, minWidth: 0 },
-  byline: { flexDirection: 'row', flexWrap: 'wrap', columnGap: v3.space.s8, paddingBottom: v3.space.s5 },
-  end: { justifyContent: 'flex-end', alignItems: 'flex-end' },
-  text: { alignSelf: 'flex-start' },
-  ownText: { alignSelf: 'flex-end', maxWidth: chat.bubble.ownShare },
-  card: { marginTop: v3.space.s8 },
-  ownCard: { marginLeft: chat.bubble.ownInset },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginLeft: -v3.space.s4 },
-  ownActions: { justifyContent: 'flex-end', marginLeft: 0, marginRight: -v3.space.s4 },
-  action: { minHeight: v3.size.touchMinimum, minWidth: v3.size.touchMinimum, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: v3.space.s6, paddingHorizontal: v3.space.s8 },
+/** Every reply has the same shape and the same place, whoever wrote it. Only the color says which one is yours. */
+function ReplyRow({ theme, tone, room, message, reply, actions, warm, index }: Shared & { message: Post; reply: Reply; warm: boolean; index: number }) {
+  const [more, open] = useState(false);
+  const own = reply.author === 'me';
+  const who = nameOf(room, reply.author);
+  const ink = own ? c.ownInk : theme.ink;
+  return (
+    <Settle index={index} from={12} side={own ? s.x16 : 0} play={index > 0 || warm}>
+      <View style={styles.reply}>
+        <Initial theme={theme} name={who} me={own} size={size.faceSmall} />
+        <View style={[styles.replyBubble, { backgroundColor: own ? c.own : tone.pale }]}>
+          <Warmth active={warm && !own} color={c.amber} />
+          <View style={styles.replyHead}>
+            <T theme={theme} role="note" color={ink} style={[p.fill, { fontFamily: theme.bold }]}>{own ? 'You' : who}</T>
+            {!own && <Cheer theme={theme} item={reply} who={who} compact press={() => actions.cheer(message.id, reply.id)} />}
+            <PressFeedback accessibilityLabel={own ? 'More for your reply' : `More for ${who}’s reply`} accessibilityState={{ expanded: more }} onPress={() => open(!more)} style={styles.dots}>
+              <Icon name="ellipsis" size={19} color={own ? c.ownInk : theme.muted} />
+            </PressFeedback>
+          </View>
+          <T theme={theme} color={ink}>{reply.text}</T>
+        </View>
+      </View>
+      {more && <View style={styles.replyMore}><More theme={theme} room={room} item={reply} own={own} id={message.id} replyId={reply.id} actions={actions} /></View>}
+    </Settle>
+  );
+}
+
+export function Message({ theme, tone, room, message, actions, expanded, expand, warm, openWorkout, replying, gone, arrived }: Shared & {
+  message: Post; expanded: boolean; expand(open: boolean): void; warm: boolean; openWorkout?: boolean; replying: boolean; gone?: Gone; arrived?: string;
+}) {
+  const [more, open] = useState(false);
+  const own = message.author === 'me';
+  const who = nameOf(room, message.author);
+  const replies = visibleReplies(room, message);
+  const shown = expanded ? replies : replies.slice(0, first);
+  const rest = replies.length - first;
+  return (
+    <Settle side={own ? s.x20 : 0} play={warm}>
+      <View style={styles.row}>
+        {!own && <Initial theme={theme} name={who} />}
+        <View style={[p.fill, own && styles.own]}>
+          <View style={styles.byline}>
+            <T theme={theme} role="strong">{own ? 'You' : who}</T>
+            <T theme={theme} role="note" soft>{message.when}{message.edited ? ' · edited' : ''}</T>
+          </View>
+          {!!message.text && (
+            <View style={[styles.bubble, own ? styles.ownBubble : { backgroundColor: c.card, boxShadow: look.shadow }, replying && { borderColor: tone.mid }]}>
+              <Warmth active={warm && !own} color={c.amber} />
+              <T theme={theme} color={own ? c.ownInk : theme.ink}>{message.text}</T>
+            </View>
+          )}
+          {message.workout && (
+            <View style={[styles.workout, own && styles.wide]}>
+              <WorkoutCard theme={theme} tone={tone} workout={message.workout} own={own} open={openWorkout} logToo={own || room.quiet ? undefined : actions.logToo} />
+            </View>
+          )}
+          <View style={[styles.acts, own && styles.ownActs]}>
+            {!own ? <Cheer theme={theme} item={message} who={who} press={() => actions.cheer(message.id)} />
+              : message.cheers.length > 0 && <View style={styles.act} accessible accessibilityLabel={`${message.cheers.length} cheers from ${together(message.cheers)}`}><Icon name="heart" size={20} color={c.heart} /><T theme={theme} role="note" color={c.heart}>{message.cheers.length}</T></View>}
+            {!room.quiet && (
+              <PressFeedback accessibilityLabel={own ? 'Reply under your message' : `Reply to ${who}`} onPress={() => actions.reply(message.id)} style={styles.act}>
+                <Icon name="message-circle" size={20} color={theme.muted} /><T theme={theme} role="note" soft style={styles.actText}>Reply</T>
+              </PressFeedback>
+            )}
+            <PressFeedback accessibilityLabel={own ? 'More for your message' : `More for ${who}’s message`} accessibilityState={{ expanded: more }} onPress={() => open(!more)} style={styles.dots}>
+              <Icon name="ellipsis" size={20} color={theme.muted} />
+            </PressFeedback>
+          </View>
+          {more && <More theme={theme} room={room} item={message} own={own} id={message.id} actions={actions} />}
+        </View>
+      </View>
+      {(replies.length > 0 || gone?.replyId) && (
+        <View style={styles.replies}>
+          {shown.map((reply, i) => <ReplyRow key={reply.id} theme={theme} tone={tone} room={room} message={message} reply={reply} actions={actions} index={i < first ? 0 : i - first + 1} warm={arrived === reply.id} />)}
+          {gone?.replyId && <Undo theme={theme} text={gone.text} undo={actions.putBack} />}
+          {rest > 0 && <TextLink theme={theme} style={styles.rest} label={expanded ? 'Show fewer replies' : `Show ${rest} more ${rest === 1 ? 'reply' : 'replies'}`} trail={expanded ? 'chevron-up' : 'chevron-down'} onPress={() => expand(!expanded)} />}
+        </View>
+      )}
+    </Settle>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', gap: s.x10 },
+  own: { alignItems: 'flex-end' },
+  byline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: s.x8, paddingBottom: s.x4 },
+  bubble: { alignSelf: 'flex-start', borderRadius: r.bubble, borderTopLeftRadius: r.tail, borderWidth: s.line, borderColor: c.clear, paddingHorizontal: s.x14, paddingVertical: s.x10, maxWidth: '100%' },
+  ownBubble: { alignSelf: 'flex-end', backgroundColor: c.own, borderTopLeftRadius: r.bubble, borderTopRightRadius: r.tail, maxWidth: size.bubbleMax },
+  workout: { marginTop: s.x8 },
+  wide: { alignSelf: 'stretch', marginLeft: size.face + s.x10 },
+  acts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginLeft: -s.x4, columnGap: s.x6 },
+  ownActs: { justifyContent: 'flex-end', marginLeft: 0, marginRight: -s.x10 },
+  act: { minHeight: size.touch, minWidth: size.touch, flexDirection: 'row', alignItems: 'center', gap: s.x6, paddingHorizontal: s.x6 },
+  actText: { fontSize: look.type.note.fontSize },
+  compact: { justifyContent: 'center', gap: s.x3, paddingHorizontal: s.x2 },
+  dots: { width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center' },
+  more: { gap: s.x2, paddingBottom: s.x8 },
+  moreActs: { flexDirection: 'row', flexWrap: 'wrap', columnGap: s.x20 },
+  replies: { marginLeft: size.face + s.x10, gap: s.x6 },
+  reply: { flexDirection: 'row', alignItems: 'flex-start', gap: s.x8 },
+  replyBubble: { flex: 1, minWidth: 0, borderRadius: r.bubble, borderTopLeftRadius: r.tail, paddingLeft: s.x14, paddingRight: s.x12, paddingBottom: s.x10 },
+  // The full targets reach over the words' padding, so a one-line reply stays low.
+  replyHead: { flexDirection: 'row', alignItems: 'center', marginRight: -s.x10, marginBottom: -s.x10, height: size.touch },
+  replyMore: { marginLeft: size.faceSmall + s.x8 },
+  rest: { alignSelf: 'flex-start', marginLeft: size.faceSmall + s.x8 },
 });

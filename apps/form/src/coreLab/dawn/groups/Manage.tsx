@@ -1,84 +1,113 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { tokens as v3 } from '../../../features/shared/editions.tokens';
-import { Heading, s } from '../../groups/ui';
-import { Action, Type } from '../../kit';
-import { AliasPicker } from './AliasPicker';
-import { door } from './directory.tokens';
-import { Arch } from './DirectoryDoor';
-import { Frame, useRoom } from './DirectoryFrame';
-import { Words } from './lettering';
-import { ManageQuiet } from './ManageQuiet';
-import { ManageSafety } from './ManageSafety';
-import { ManageShared } from './ManageShared';
-import { Switch } from './ManageSwitch';
-import { ManageYou } from './ManageYou';
-import type { RoomProps } from './shared';
+import { Icon } from '../../../features/shared/icons';
+import { PressFeedback } from '../../../features/shared/motionPrimitives';
+import { look } from './look.tokens';
+import { alerts, setCount, type Room } from './model';
+import { Settle } from './motion';
+import { alertWords, Button, Card, Field, Opened, Page, Section, styles as p, Switch, T, TextLink, toneOf, Undo, type RoomProps } from './parts';
 
-type Props = RoomProps & { back(): void; leave(): void };
+const { s, r, size, color: c } = look;
+type Part = 'name' | 'quiet' | 'shared' | 'hidden';
 
-function Leaving({ theme, room, stay, leave }: Pick<Props, 'theme' | 'room' | 'leave'> & { stay(): void }) {
-  const { short } = useRoom();
+/** Every change here counts at once, and says so where it was made. */
+export function Manage({ theme, room, change, back, leave }: RoomProps & { back(): void; leave(): void }) {
+  const tone = toneOf(room);
+  const [name, setName] = useState(room.alias);
+  const [leaving, ask] = useState(false);
+  const [undo, setUndo] = useState<{ part: Part; text: string; before: Room }>();
+  const set = (part: Part, text: string, next: Partial<Room>) => { setUndo({ part, text, before: room }); change({ ...room, ...next }); };
+  const line = (part: Part) => undo?.part === part && <Undo key={undo.text} theme={theme} text={undo.text} undo={() => { change(undo.before); setName(undo.before.alias); setUndo(undefined); }} />;
+  const typed = name.trim();
+  const rename = () => { if (typed && typed !== room.alias) set('name', `You are ${typed} here now, on earlier messages too.`, { alias: typed }); };
+  const mine = room.messages.filter(m => m.author === 'me' && m.workout);
+  const flagged = room.messages.flatMap(m => [
+    ...(m.flagged ? [{ id: m.id, replyId: undefined as string | undefined, who: m.author, text: m.text ?? m.workout?.title ?? '' }] : []),
+    ...m.replies.filter(item => item.flagged).map(item => ({ id: m.id, replyId: item.id as string | undefined, who: item.author, text: item.text })),
+  ]);
   return (
-    <Frame theme={theme} back={stay} testID="groups-leave" dock={<>
-      <Action theme={theme} label="Stay in group" onPress={stay} />
-      <Action theme={theme} label="Leave group" kind="outline" onPress={leave} testID="groups-confirm-leave" />
-    </>}>
-      <Arch theme={theme} art={room.group.art} radius={door.arch.big} height={short ? door.scene.bigShort : door.scene.big} light={0.35} />
-      <Heading theme={theme} title={`Leave ${room.group.title}?`} detail="That’s all right. You can come back whenever you like." />
-      <Type theme={theme}>Your messages, replies, cheers and settings here will be cleared from this demo. Your workouts stay with you.</Type>
-    </Frame>
-  );
-}
-
-/** You first, on the hill. Then how quiet it is, then what is shared, and the calm things last. */
-export function Manage({ theme, room, change, back, leave }: Props) {
-  const { large, short } = useRoom();
-  const [draft, edit] = useState({ alias: room.alias, listed: room.listed, muted: room.muted, quiet: room.quiet });
-  const [step, go] = useState<'edit' | 'asking' | 'leaving'>('edit');
-  const saved = { alias: room.alias, listed: room.listed, muted: room.muted, quiet: room.quiet };
-  const changed = (Object.keys(saved) as (keyof typeof saved)[]).some(key => draft[key] !== saved[key]);
-  const save = () => { change({ ...room, ...draft }); back(); };
-  if (step === 'leaving') return <Leaving theme={theme} room={room} stay={() => go('edit')} leave={leave} />;
-  const asking = step === 'asking' && changed;
-  const height = short ? door.scene.youShort : door.scene.you;
-  return (
-    <Frame theme={theme} back={() => changed && !asking ? go('asking') : back()} testID="groups-manage"
-      header={{ height, art: <ManageYou theme={theme} room={room} alias={draft.alias} height={height} size={short ? door.face.youShort : door.face.you} /> }}
-      dock={changed && <>
-        {asking && <View accessibilityLiveRegion="polite" aria-live="polite">
-          <Type theme={theme} role="strong" style={styles.center}>Save your changes before you go?</Type>
-        </View>}
-        <View style={[styles.pair, large && styles.stacked]}>
-          <Action theme={theme} fill={!large} kind="tonal" label={asking ? 'Don’t save' : 'Undo'}
-            onPress={() => { if (asking) back(); else edit(saved); }} />
-          <Action theme={theme} fill={!large} label="Save changes" onPress={save} />
+    <Page theme={theme} tone={tone} testID="manage" back={back} backLabel={room.group.title} title="Manage group">
+      <View style={styles.close}>
+        <View style={styles.name}>
+          <View style={p.fill}><Field theme={theme} visibleLabel="Your name here" label="Your name here" value={name} change={setName} max={24} submit={rename} /></View>
+          {!!typed && typed !== room.alias && <Button theme={theme} label="Use this name" text="Use" onPress={rename} />}
         </View>
-      </>}>
-      <View>
-        <Words theme={theme} role="headline">Manage group</Words>
-        <Words theme={theme} color={theme.muted}>{room.group.title} · You’re {draft.alias} here</Words>
+        {line('name') || <T theme={theme} role="note" soft>A first name, an initial, or anything you like to be called.</T>}
       </View>
-      <View style={s.close}>
-        <AliasPicker theme={theme} alias={draft.alias} choose={alias => edit({ ...draft, alias })} label="Your name here" />
-        <Words theme={theme} role="note" color={theme.muted}>A new name also shows on your earlier messages and replies here.</Words>
-      </View>
-      <Switch theme={theme} label="Show my name in People" on={draft.listed} change={listed => edit({ ...draft, listed })}
-        detail="Optional. Your messages and replies always carry it." />
-      <View style={styles.quiet}>
-        <Type theme={theme} role="title">As quiet as you like</Type>
-        <ManageQuiet theme={theme} value={draft} change={value => edit({ ...draft, ...value })} />
-      </View>
-      <ManageShared theme={theme} room={room} change={change} />
-      <ManageSafety theme={theme} room={room} change={change} />
-      <Action theme={theme} kind="quiet" icon="log-out" label="Leave group" onPress={() => go('leaving')} />
-    </Frame>
+
+      <Section theme={theme} title="How much you hear">
+        <Card style={styles.rows}>
+          <Switch theme={theme} label="Just reading" detail="Nothing here asks you to write or check in." on={room.quiet} change={quiet => set('quiet', quiet ? 'You’re just reading here now.' : 'You can write here again.', { quiet })} />
+          <Switch theme={theme} label="Show on Today" detail="A quiet line about this group on your Today page." on={!room.muted} change={on => set('quiet', on ? 'This group shows on Today.' : 'This group is off your Today page.', { muted: !on })} />
+          <Switch theme={theme} label="Show my name in People" detail="Your messages carry it either way." on={room.listed} change={listed => set('quiet', listed ? 'Others can find you in People.' : 'You’re not in the People list.', { listed })} />
+          <View style={styles.alerts} accessibilityRole="radiogroup" accessibilityLabel="Tell me about">
+            <T theme={theme} role="strong">Tell me about</T>
+            {alerts.map(item => (
+              <PressFeedback key={item} kind="row" accessibilityRole="radio" accessibilityLabel={alertWords[item]} accessibilityState={{ checked: room.alerts === item }} onPress={() => { if (room.alerts !== item) set('quiet', `Set to: ${alertWords[item].toLowerCase()}.`, { alerts: item }); }} style={styles.alert}>
+                <View style={[styles.ring, { borderColor: room.alerts === item ? theme.action : theme.muted }]}>{room.alerts === item && <View style={[styles.dot, { backgroundColor: theme.action }]} />}</View>
+                <T theme={theme} role={room.alerts === item ? 'strong' : 'body'} style={p.shrink}>{alertWords[item]}</T>
+              </PressFeedback>
+            ))}
+          </View>
+        </Card>
+        {line('quiet')}
+      </Section>
+
+      <Section theme={theme} title="Your workouts here" detail="Each one is private until you choose to share it.">
+        {mine.map(m => (
+          <Card key={m.id} style={styles.item}>
+            <View style={p.fill}><T theme={theme} role="strong">{m.workout!.title}</T><T theme={theme} role="note" soft>{setCount(m.workout!)} sets · {m.when}</T></View>
+            <TextLink theme={theme} label={`Take back ${m.workout!.title}`} text="Take back" onPress={() => set('shared', `${m.workout!.title} is only yours again.`, { messages: room.messages.filter(item => item !== m) })} />
+          </Card>
+        ))}
+        {line('shared')}
+        {!mine.length && undo?.part !== 'shared' && <T theme={theme} soft>You haven’t shared any in this group.</T>}
+      </Section>
+
+      <Section theme={theme} title="Safety" detail="Flag a message from the three dots beside it. Block a person there or in People.">
+        {room.blocked.map(who => (
+          <Card key={who} style={styles.item}>
+            <View style={p.fill}><T theme={theme} role="strong">{who}</T><T theme={theme} role="note" soft>Blocked. You don’t see each other here.</T></View>
+            <TextLink theme={theme} label={`Unblock ${who}`} text="Unblock" onPress={() => set('hidden', `${who} is unblocked.`, { blocked: room.blocked.filter(item => item !== who) })} />
+          </Card>
+        ))}
+        {flagged.map(item => (
+          <Card key={item.replyId ?? item.id} style={styles.item}>
+            <View style={p.fill}><T theme={theme} role="strong">Hidden, from {item.who}</T><T theme={theme} role="note" soft numberOfLines={1}>{item.text}</T></View>
+            <TextLink theme={theme} label={`Show the hidden message from ${item.who}`} text="Show" onPress={() => set('hidden', 'It is back in the chat.', { messages: room.messages.map(m => m.id !== item.id ? m
+              : item.replyId ? { ...m, replies: m.replies.map(rep => rep.id === item.replyId ? { ...rep, flagged: undefined } : rep) } : { ...m, flagged: undefined }) })} />
+          </Card>
+        ))}
+        {line('hidden')}
+        {!room.blocked.length && !flagged.length && undo?.part !== 'hidden' && (
+          <View style={[p.row, styles.clear]}><Icon name="shield-check" size={21} color={theme.action} /><T theme={theme} style={p.shrink}>Nobody blocked, nothing hidden.</T></View>
+        )}
+      </Section>
+
+      {leaving ? (
+        <Opened>
+          <Settle from={10}>
+            <Card>
+              <T theme={theme} role="head">Leave {room.group.title}?</T>
+              <T theme={theme}>Your messages here go with you. Your workouts stay in your own history. You can undo it on the next page.</T>
+              <View style={styles.pair}><Button theme={theme} fill kind="soft" label="Stay" onPress={() => ask(false)} /><Button theme={theme} fill kind="primary" label="Leave" onPress={leave} testID="groups-confirm-leave" /></View>
+            </Card>
+          </Settle>
+        </Opened>
+      ) : <TextLink theme={theme} icon="log-out" label="Leave group" color={c.heart} onPress={() => ask(true)} />}
+    </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  center: { textAlign: 'center' },
-  quiet: { gap: v3.space.s12, paddingTop: v3.space.s8, paddingBottom: v3.space.s6 },
-  pair: { flexDirection: 'row', gap: v3.space.s10 },
-  stacked: { flexDirection: 'column-reverse' },
+  close: { gap: s.x8 },
+  name: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: s.x8 },
+  rows: { gap: s.x4 },
+  alerts: { paddingTop: s.x8 },
+  alert: { flexDirection: 'row', alignItems: 'center', gap: s.x12, minHeight: size.touch, paddingVertical: s.x6 },
+  ring: { width: s.x24, height: s.x24, borderRadius: r.full, borderWidth: s.x2, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: s.x12, height: s.x12, borderRadius: r.full },
+  item: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', paddingVertical: s.x10 },
+  clear: { gap: s.x10 },
+  pair: { flexDirection: 'row', flexWrap: 'wrap', gap: s.x10 },
 });

@@ -1,12 +1,37 @@
 import type { FigureMovement } from '../../../features/shared/illustration';
 import { loadLabel } from '../../../features/training/model';
 import type { Profile, Session } from '../../contract';
-import { discover, type Alias, type Identity, type Landscape, type Listing } from '../../groups/model';
+import type { ToneId } from './look.tokens';
+import type { BodyMove } from './figure';
+import { bodyFor } from './catalog';
 
-export {
-  aliases, discover, invitation, reasons, templates, type Alias, type Identity, type Landscape, type Listing,
-} from '../../groups/model';
-import { invitation, reasons, templates } from '../../groups/model';
+// Everyone here is made up. A name is whatever a person chose to be called in this group.
+export type Alias = string;
+export type Identity = string;
+export type Time = 'Morning' | 'Midday' | 'Evening';
+/** Only what can be shown before joining. */
+export type Listing = {
+  id: string; title: string; about: string; tone: ToneId; access: 'Open' | 'Invite only';
+  time?: Time; people: number; busy?: string; note?: string; from?: Identity;
+};
+
+export const discover: Listing[] = [
+  { id: 'early', title: 'Morning Crew', tone: 'evergreen', access: 'Open', time: 'Morning', people: 6, busy: 'Mostly 6 to 9 am',
+    about: 'A little company while the day gets going. Most of us train at home.' },
+  { id: 'steady', title: 'Starting Again', tone: 'clay', access: 'Open', time: 'Morning', people: 14, busy: 'Mostly 7 to 10 am',
+    about: 'For coming back after time away, an injury or a busy few years.' },
+  { id: 'home', title: 'Dumbbells at Home', tone: 'umber', access: 'Open', time: 'Midday', people: 9, busy: 'Mostly around noon',
+    about: 'Short sessions with whatever weights you have in the house.' },
+  { id: 'knees', title: 'Kind to the Knees', tone: 'olive', access: 'Open', time: 'Evening', people: 11, busy: 'Mostly 5 to 8 pm',
+    about: 'Swapping movements that work around sore or replaced joints.' },
+];
+export const invitation: Listing = {
+  id: 'night', title: 'Evening Strength', tone: 'slate', access: 'Invite only', time: 'Evening', people: 5, busy: 'Mostly after 8 pm', from: 'Marcus',
+  about: 'Five of us who lift after dinner and compare notes.',
+};
+export const reasons = ['Unkind or pushy', 'Private information', 'Unsafe advice', 'Something else'] as const;
+/** Who is made up to arrive when a demo invitation is used. */
+export const sampleGuest: Identity = 'Joan';
 
 export type Unit = Profile['unit'];
 export type Author = 'me' | Identity;
@@ -14,7 +39,9 @@ export type Reason = typeof reasons[number];
 
 /** What a workout looks like once someone has chosen to share it. Weights travel only when they said so. */
 export type SharedSet = { reps: number; kg: number };
-export type SharedMove = { id: string; name: string; movement: FigureMovement; weighted: boolean; sets: SharedSet[] };
+export type SharedMove = { id: string; name: string; movement: FigureMovement; weighted: boolean; sets: SharedSet[];
+  /** The movement the 3D body can show, when it has one. */
+  body?: BodyMove };
 export type SharedWorkout = {
   kind: 'workout' | 'exercise';
   title: string;
@@ -31,15 +58,20 @@ export type Message = {
   id: string; author: Author; text?: string; workout?: SharedWorkout;
   /** Short spoken time such as "7:12 am". */
   when: string;
+  day?: 'Yesterday';
+  edited?: boolean;
   cheers: Identity[]; cheered?: boolean; replies: Reply[]; flagged?: Reason;
   /** Which of the person's own workouts this came from, so it is never offered twice by accident. */
   from?: string;
 };
 
-export const feelings = ['Here today', 'Taking it easy', 'Rest day', 'Could use a cheer'] as const;
+export const feelings = ['Training today', 'Taking it easy', 'Rest day', 'A hard day'] as const;
 export type Feeling = typeof feelings[number];
 export type CheckIn = { id: string; author: Author; feeling: Feeling; note?: string; when: string; cheers: Identity[]; cheered?: boolean };
-export type News = { id: string; icon: 'users-round' | 'sun' | 'sparkles' | 'heart'; text: string; when: string };
+export type News = { id: string; text: string; when: string; messageId?: string };
+/** What reaches the person on their phone. */
+export const alerts = ['Everything', 'Replies to me', 'Nothing'] as const;
+export type Alerts = typeof alerts[number];
 
 export type Room = {
   group: Listing;
@@ -48,6 +80,7 @@ export type Room = {
   listed: boolean;
   /** Keeps this group off Today. */
   muted: boolean;
+  alerts: Alerts;
   /** Just reading: nothing in the room asks for a message or a check-in. */
   quiet: boolean;
   roster: Identity[];
@@ -57,87 +90,100 @@ export type Room = {
   checkIns: CheckIn[];
   news: News[];
   /** How many people dropped in on each of the last six days. Today is counted live. Never split by person. */
-  week: { day: string; count: number }[];
+  week: { day: string; long: string; count: number }[];
+  /** The first message that arrived since the last visit. */
+  newFrom?: string;
+  /** The person's own message that has been answered since then. */
+  answered?: string;
 };
 
-/** How many check-ins lift the drawn sun to its highest. It is only for the art: never show it as a target, or count who is missing. */
-export const fullSun = 5;
 let serial = 0;
 export const newId = (prefix: string) => `${prefix}-${++serial}`;
-const squat: SharedMove = { id: 'squat', name: 'Squat', movement: 'squat', weighted: false, sets: [{ reps: 8, kg: 0 }, { reps: 8, kg: 0 }, { reps: 6, kg: 0 }] };
-const row: SharedMove = { id: 'row', name: 'Supported row', movement: 'row', weighted: true, sets: [{ reps: 8, kg: 0 }, { reps: 8, kg: 0 }] };
-const bridge: SharedMove = { id: 'bridge', name: 'Glute bridge', movement: 'bridge', weighted: false, sets: [{ reps: 10, kg: 0 }, { reps: 10, kg: 0 }] };
+const move = (id: string, name: string, movement: FigureMovement, reps: number[], weighted = false): SharedMove =>
+  ({ id, name, movement, weighted, sets: reps.map(count => ({ reps: count, kg: 0 })), body: bodyFor(name) });
 
-type Seed = Omit<Message, 'id' | 'replies' | 'cheers'> & { cheers?: Identity[]; replies?: [Identity, string, Identity[]?][] };
-const conversations: Record<Landscape, Seed[]> = {
-  sunrise: [
-    { author: 'Acorn', when: '6:40 am', cheers: ['Otter', 'Red Kite'], text: 'Coffee’s on. Saving a spot for anyone starting a little late today.',
+type Seed = Omit<Message, 'id' | 'replies' | 'cheers'> & { cheers?: Identity[]; replies?: [Author, string, Identity[]?][] };
+const conversations: Record<string, Seed[]> = {
+  early: [
+    { author: 'Dana', day: 'Yesterday', when: '7:15 am', cheers: ['Walter'], text: 'Has anyone found a good time of day for the longer sessions? Evenings keep slipping away from me.',
+      replies: [['Walter', 'Straight after breakfast, before I can talk myself out of it.', ['Dana']]] },
+    { author: 'me', day: 'Yesterday', when: '6:20 pm', cheers: ['Ines', 'Marcus'], text: 'Got twenty minutes in before work. The stairs at the station felt easier.',
       replies: [
-        ['Otter', 'Save me the comfy chair.'],
-        ['Red Kite', 'Kettle’s on here too. Morning, all.', ['Acorn']],
-        ['Sunbeam', 'Late is my favorite time to start.', ['Acorn', 'Otter']],
-        ['Acorn', 'Comfy chair is yours, Otter.'],
+        ['Marcus', 'That’s the one I notice too. Good going.'],
+        ['Ines', 'Stairs are my test as well. How long have you been at it?'],
       ] },
-    { author: 'Sunbeam', when: '7:05 am', cheers: ['Acorn'], text: 'First morning back in a while. A hello would be lovely.',
-      replies: [['Acorn', 'So good to see you back.', ['Red Kite']]] },
-    { author: 'Red Kite', when: '7:30 am', cheers: ['Acorn', 'Sunbeam', 'Otter'], text: 'Slow and steady, and the knees said thank you.',
-      workout: { kind: 'workout', title: 'Gentle full body', minutes: 18, moves: [squat, row, bridge], weights: false, unit: 'lb' },
-      replies: [['Otter', 'Those bridges get me every time.'], ['Sunbeam', 'I might try this one tomorrow.']] },
-    { author: 'Otter', when: '8:15 am', cheers: ['Sunbeam'], text: 'Setting tomorrow’s alarm a little later. See you when I see you.' },
+    { author: 'Walter', when: '6:40 am', cheers: ['Dana', 'Ines', 'Marcus'], text: 'Kept the weight where it was and slowed down. My back was happy with that.',
+      workout: { kind: 'workout', title: 'Full-body strength', minutes: 32, weights: false, unit: 'lb',
+        moves: [move('deadlift', 'Deadlift', 'hinge', [8, 8, 6], true), move('row', 'Bent-over row', 'row', [10, 10], true), move('floor', 'Push-up', 'push', [8, 7])] },
+      replies: [
+        ['Dana', 'Slowing down changed everything for me.', ['Walter']],
+        ['Ines', 'How do you keep your back flat on the last few?'],
+        ['Walter', 'I stop two reps before it gets hard to hold.', ['Ines']],
+        ['Marcus', 'Trying this on Thursday.'],
+      ] },
+    { author: 'Ines', when: '7:05 am', cheers: ['Walter'], text: 'First morning back in three weeks. My shoulder is behaving so far.',
+      replies: [['Dana', 'Good to have you back. Go easy on the overhead work.', ['Ines']]] },
+    { author: 'Marcus', when: '8:15 am', cheers: ['Dana'], text: 'I’m starting at eight tomorrow instead of six if anyone wants company.' },
   ],
-  summit: [
-    { author: 'Red Kite', when: '7:20 am', cheers: ['Otter'], text: 'Saving a cheer for whoever needs one today.' },
-    { author: 'Otter', when: '8:02 am', cheers: ['Red Kite', 'Acorn'], text: 'I nearly talked myself out of starting again. Glad I came back.',
-      replies: [['Red Kite', 'Glad you did too.']] },
+  steady: [
+    { author: 'Ruth', when: '7:20 am', cheers: ['Paul'], text: 'Two sessions this week after a year off. Sore in a good way.' },
+    { author: 'Paul', when: '8:02 am', cheers: ['Ruth'], text: 'I nearly talked myself out of it this morning. Glad I went.', replies: [['Ruth', 'So am I.']] },
   ],
-  tide: [
-    { author: 'Otter', when: '9:10 am', cheers: ['Sunbeam'], text: 'Leaving a hello here for the next person to drop in.' },
-    { author: 'Red Kite', when: '9:40 am', cheers: ['Otter'], text: 'A quiet day here. Happy to have company.' },
-    { author: 'Sunbeam', when: '10:05 am', cheers: ['Otter', 'Red Kite'], text: 'Taking things slowly today. Anyone else?' },
+  home: [
+    { author: 'Leon', when: '12:10 pm', cheers: ['Ruth'], text: 'One pair of tens, fifteen minutes, kitchen floor. Done.' },
+    { author: 'Mei', when: '12:40 pm', cheers: ['Leon'], text: 'Does anyone have a way to row without a bench?', replies: [['Leon', 'One hand on a sturdy chair works for me.']] },
   ],
-  moon: [
-    { author: 'Acorn', when: '9:15 pm', cheers: ['Red Kite'], text: 'It’s nice to have this little moment at the end of the day.' },
-    { author: 'Red Kite', when: '9:48 pm', cheers: ['Acorn'], text: 'The house is finally quiet. Hello, night crew.' },
+  knees: [
+    { author: 'Paul', when: '5:30 pm', cheers: ['Mei'], text: 'Box squats to a high chair have been the easiest on mine.' },
   ],
-  forest: [],
+  night: [
+    { author: 'Marcus', when: '9:15 pm', cheers: ['Ruth'], text: 'Bench felt light tonight. Early to bed probably helped.' },
+    { author: 'Ruth', when: '9:48 pm', cheers: ['Marcus'], text: 'Just a stretch for me. See you both on Thursday.' },
+  ],
 };
-const arrivals: Partial<Record<Landscape, [Identity, Feeling, string, string?][]>> = {
-  sunrise: [
-    ['Acorn', 'Here today', '6:38 am', 'Two sugars and a stretch.'], ['Sunbeam', 'Could use a cheer', '7:02 am'],
-    ['Red Kite', 'Taking it easy', '7:28 am', 'Easy on the knees.'], ['Otter', 'Rest day', '8:12 am'],
+const arrivals: Record<string, [Identity, Feeling, string, string?][]> = {
+  early: [
+    ['Walter', 'Training today', '6:38 am', 'Done already, so the afternoon is free.'], ['Ines', 'A hard day', '7:02 am', 'Nervous about the shoulder.'],
+    ['Dana', 'Taking it easy', '7:28 am', 'A walk instead of weights.'], ['Marcus', 'Rest day', '8:12 am'],
   ],
-  summit: [['Red Kite', 'Here today', '7:18 am'], ['Otter', 'Here today', '8:00 am']],
-  tide: [['Otter', 'Taking it easy', '9:08 am'], ['Sunbeam', 'Rest day', '10:01 am']],
-  moon: [['Acorn', 'Here today', '9:12 pm']],
+  steady: [['Ruth', 'Training today', '7:18 am'], ['Paul', 'Training today', '8:00 am']],
+  home: [['Leon', 'Taking it easy', '12:08 pm']], knees: [['Paul', 'Rest day', '5:12 pm']], night: [['Marcus', 'Training today', '9:12 pm']],
 };
-const pasts: Record<Landscape, number[]> = {
-  sunrise: [3, 5, 4, 2, 5, 4], summit: [1, 2, 2, 1, 3, 2], tide: [2, 1, 2, 3, 1, 2], moon: [1, 2, 1, 1, 2, 2], forest: [0, 0, 0, 0, 0, 0],
+const pasts: Record<string, number[]> = { early: [3, 5, 4, 2, 5, 4], steady: [4, 6, 5, 3, 6, 5], home: [2, 3, 2, 4, 3, 2], knees: [2, 2, 3, 1, 2, 3], night: [1, 2, 1, 1, 2, 2] };
+/** A line people wrote about themselves. */
+export const lines: Record<Identity, string> = {
+  Walter: 'Lifting since spring. Careful with my back.', Ines: 'Rebuilding a shoulder, one week at a time.', Dana: 'Teaches in the week, trains around it.',
+  Marcus: 'Trains before the school run.', Joan: 'New here. Looking forward to it.', Ruth: 'Back after a year away.', Paul: 'New knee, new routine.', Leon: 'Kitchen-floor regular.', Mei: 'Short sessions, most days.',
 };
 
-export function join(group: Listing, alias: Alias, options: { listed?: boolean; quiet?: boolean; creating?: boolean } = {}): Room {
-  const { listed = false, quiet = false, creating = false } = options;
-  const seeds = creating ? [] : conversations[group.art];
+export function join(group: Listing, alias: Alias, options: { listed?: boolean; quiet?: boolean; creating?: boolean; known?: boolean } = {}): Room {
+  const { listed = false, quiet = false, creating = false, known = false } = options;
+  // Someone who has only just joined has written nothing yet.
+  const seeds = creating ? [] : (conversations[group.id] ?? []).filter(seed => known || seed.author !== 'me');
   const messages = seeds.map(({ replies = [], cheers = [], ...seed }): Message => ({
     ...seed, id: newId('message'), cheers,
     replies: replies.map(([author, text, liked = []]) => ({ id: newId('reply'), author, text, cheers: liked })),
   }));
-  const checkIns = creating ? [] : (arrivals[group.art] ?? []).map(([author, feeling, when, note]): CheckIn =>
+  const checkIns = creating ? [] : (arrivals[group.id] ?? []).map(([author, feeling, when, note]): CheckIn =>
     ({ id: newId('checkin'), author, feeling, when, note, cheers: [] }));
   const today = new Date();
-  const week = (creating ? pasts.forest : pasts[group.art]).map((count, i) => {
+  const week = (creating ? [0, 0, 0, 0, 0, 0] : pasts[group.id] ?? [0, 0, 0, 0, 0, 0]).map((count, i) => {
     const date = new Date(today);
     date.setDate(date.getDate() - (6 - i));
-    return { day: date.toLocaleDateString('en-US', { weekday: 'short' }), count };
+    return { day: date.toLocaleDateString('en-US', { weekday: 'short' }), long: date.toLocaleDateString('en-US', { weekday: 'long' }), count };
   });
   const roster = [...new Set([...messages.map(m => m.author), ...checkIns.map(c => c.author)])].filter(who => who !== 'me');
-  const news: News[] = creating ? [{ id: newId('news'), icon: 'sparkles', text: `You started ${group.title}.`, when: 'Today' }]
-    : group.art === 'sunrise' ? [
-      { id: newId('news'), icon: 'sun', text: 'All five dropped in. The sun came right up.', when: 'Yesterday' },
-      { id: newId('news'), icon: 'users-round', text: 'Otter joined the crew.', when: 'Monday' },
-    ] : [{ id: newId('news'), icon: 'heart', text: 'Someone new said hello this week.', when: 'This week' }];
-  return { group, alias, listed, muted: false, quiet, roster, blocked: [], messages, checkIns, news, week };
+  const shared = messages.find(m => m.workout);
+  const news: News[] = creating ? [{ id: newId('news'), text: `You started ${group.title}.`, when: 'Today' }] : [
+    ...(shared ? [{ id: newId('news'), text: `${shared.author} shared a workout: ${shared.workout!.title}.`, when: shared.when, messageId: shared.id }] : []),
+    ...(group.id === 'early' ? [{ id: newId('news'), text: 'Marcus joined the group.', when: 'Monday' }] : [{ id: newId('news'), text: 'Someone new joined this week.', when: 'This week' }]),
+  ];
+  return {
+    group, alias, listed, muted: false, alerts: 'Replies to me', quiet, roster, blocked: [], messages, checkIns, news, week,
+    newFrom: known ? messages.find(m => !m.day)?.id : undefined, answered: known ? messages.find(m => m.author === 'me')?.id : undefined,
+  };
 }
-export const sampleRoom = () => join(discover[0], 'Bluebird');
+export const sampleRoom = () => join(discover[0], 'Alex', { known: true });
 
 export const nameOf = (room: Room, who: Author): Identity => who === 'me' ? room.alias : who;
 const allowed = (room: Room, who: Author) => who === 'me' || !room.blocked.includes(who);
@@ -177,13 +223,16 @@ export function summary(room: Room) {
 }
 export function availableGroups(rooms: readonly Room[]) {
   const free = (group: Listing) => !rooms.some(room => room.group.id === group.id);
-  return { open: discover.filter(free), templates: templates.filter(free), invite: free(invitation) };
+  return { open: discover.filter(free), invite: free(invitation) ? invitation : undefined };
 }
+/** "Dana", "Dana and Walter", "Dana, Walter and Ines". */
+export const together = (names: readonly string[]) =>
+  names.length < 2 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 /** Turns a saved workout into what a group could see. */
 export function fromSession(session: Session, unit: Unit): SharedWorkout {
   const moves = session.plan.moves.map((move): SharedMove => ({
-    id: move.id, name: move.name, movement: move.movement, weighted: move.weighted,
+    id: move.id, name: move.name, movement: move.movement, weighted: move.weighted, body: bodyFor(move.name),
     sets: session.entries.filter(e => e.moveId === move.id).map(({ reps, kg }) => ({ reps, kg })),
   })).filter(move => move.sets.length > 0);
   return {

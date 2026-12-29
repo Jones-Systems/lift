@@ -1,104 +1,133 @@
-import { useRef, useState } from 'react';
-import { StyleSheet, View, useWindowDimensions, type ScrollView } from 'react-native';
-import type { SharedValue } from 'react-native-reanimated';
-import { useReduceMotion } from '../../../features/shared/motionProvider';
-import { tokens as v3 } from '../../../features/shared/editions.tokens';
-import { Link } from '../../groups/ui';
-import { useStudioFontScale } from '../../typeScale';
-import { landed } from './HorizonGive';
-import { HorizonScroll } from './HorizonScroll';
-import { horizon, together } from './horizon.tokens';
-import { Words } from './lettering';
-import { checkedIn, fullSun, myCheckIn, undoCheckIn, visibleCheckIns, type CheckIn, type Feeling } from './model';
-import { Rise } from './motion';
-import type { RoomProps } from './shared';
-import { arcSize, TogetherArc } from './TogetherArc';
-import { TogetherCheckIn } from './TogetherCheckIn';
-import { TogetherNews } from './TogetherNews';
-import { TogetherToday } from './TogetherToday';
-import { TogetherWeek } from './TogetherWeek';
+// How everyone is today, and what has changed here. Talking belongs in Chat.
+import { useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Icon } from '../../../features/shared/icons';
+import { haptic } from '../../../features/shared/motion';
+import { PressFeedback } from '../../../features/shared/motionPrimitives';
+import { look } from './look.tokens';
+import { checkIn, feelings, myCheckIn, nameOf, undoCheckIn, visibleCheckIns, visibleMessages, type CheckIn, type Feeling } from './model';
+import { Beat, Grow, Settle } from './motion';
+import { Button, Choice, Field, Initial, Opened, Section, styles as p, T, TextLink, toneOf, useRoomy, type RoomProps } from './parts';
 
-export type TogetherProps = RoomProps & {
-  chat(): void; short: boolean;
-  /** How far the slim header reaches over this page, and the value that gives the header its land back. */
-  under: number; sky: SharedValue<number>;
-};
+const { s, r, size, color: c } = look;
 
-/** What the light says. It never counts who is missing or asks for one more. */
-function words(count: number, mine: boolean, reading: boolean, night: boolean) {
-  if (count >= fullSun) return `A full, bright ${night ? 'evening' : 'morning'}.`;
-  if (mine) return `Good to see you. The ${night ? 'moon' : 'sun'} is a little higher for it.`;
-  return reading ? 'You’re just reading. That’s\u00a0welcome\u00a0here.' : `Every check-in lifts the ${night ? 'moon' : 'sun'} a little.`;
+function Person({ theme, room, item, index, cheer, children }: Omit<RoomProps, 'change'> & { item: CheckIn; index: number; cheer?(): void; children?: React.ReactNode }) {
+  const own = item.author === 'me';
+  const who = nameOf(room, item.author);
+  return (
+    <Settle index={index} from={14} side={own ? s.x16 : 0}>
+      <View style={[styles.person, own && { backgroundColor: c.own }]}>
+        <Initial theme={theme} name={who} me={own} edge={own ? c.ownSoft : undefined} />
+        <View style={p.fill}>
+          <T theme={theme} role="strong">{own ? 'You' : who}</T>
+          <T theme={theme} color={own ? c.ownInk : c.amber}>{item.feeling}</T>
+        </View>
+        {children ?? (
+          <PressFeedback accessibilityLabel={item.cheered ? `Take back your cheer for ${who}` : `Cheer ${who} on`} accessibilityState={{ selected: !!item.cheered }} onPress={cheer} style={[styles.cheer, item.cheered && styles.cheered]}>
+            <Beat beat={item.cheered}><Icon name="heart" size={19} color={item.cheered ? c.heart : c.onDeep} /></Beat>
+            <T theme={theme} role="strong" color={item.cheered ? theme.ink : c.onDeep}>{item.cheered ? 'Cheered' : 'Cheer'}</T>
+          </PressFeedback>
+        )}
+        {!!item.note && <T theme={theme} soft style={styles.note}>{item.note}</T>}
+      </View>
+    </Settle>
+  );
 }
 
-/** Today's check-ins and the crew's news. This is the only page where anyone checks in. */
-export function Together({ theme, room, change, chat, short, under, sky }: TogetherProps) {
-  const reduced = useReduceMotion();
-  const scroll = useRef<ScrollView>(null);
-  const { width } = useWindowDimensions();
-  const large = useStudioFontScale() > 1.3;
-  const night = room.group.art === 'moon';
-  const padding = width < 365 || large ? v3.space.s16 : v3.space.s24;
-  const arrivals = visibleCheckIns(room);
-  const mine = myCheckIn(room);
-  const [feeling, choose] = useState<Feeling>();
-  const [asking, setAsking] = useState(!room.quiet);
-  const [taken, setTaken] = useState<CheckIn>();
-  const before = useRef(mine?.id).current;
-  const count = arrivals.length;
-  const { base, hills } = arcSize(short);
-  // The header takes its own sky back as soon as the page moves, and its hills as this page's hills pass under it.
-  const [soon, gone] = [v3.space.s20, base + hills];
-  const follow = { value: sky, at: [0, soon, base + hills / 2, gone, gone + under - horizon.slim.bar], to: [0, 1, 1, 2, landed] };
-  const top = () => scroll.current?.scrollTo({ y: 0, animated: !reduced });
+function Week({ theme, room }: Omit<RoomProps, 'change'>) {
+  const days = [...room.week, { day: 'Today', long: 'Today', count: visibleCheckIns(room).length }];
+  const [picked, pick] = useState(days.length - 1);
+  const most = Math.max(...days.map(day => day.count), 1);
+  const total = days.reduce((sum, day) => sum + day.count, 0);
+  const { long, count } = days[picked];
   return (
-    <HorizonScroll scroll={scroll} style={styles.page} testID="crew-together" follow={follow} behind={under}>
-      <View>
-        <TogetherArc theme={theme} room={room} arrivals={arrivals} short={short} under={under} open={!mine && asking} preparing={!!feeling} />
-        <View style={styles.words} accessibilityLiveRegion="polite" aria-live="polite">
-          <Words theme={theme} role="title" style={[styles.count, short && !large && styles.countShort]}>{checkedIn(count)}</Words>
-          <Words theme={theme} color={theme.muted} style={styles.centered}>{words(count, !!mine, !asking, night)}</Words>
-          {taken && !mine && <View style={styles.taken}>
-            <Words theme={theme} role="note" color={theme.muted}>Check-in taken back.</Words>
-            <Link theme={theme} label="Put it back" icon="undo-2" onPress={() => { change({ ...room, checkIns: [...room.checkIns, taken] }); setTaken(undefined); }} />
-          </View>}
-          {!mine && !asking && !taken && <Link theme={theme} label="Check in" onPress={() => setAsking(true)} />}
-        </View>
+    <Section theme={theme} title="This week" detail={total ? `${total} check-ins between all of you` : 'It fills up as people check in'}>
+      <View style={styles.week} accessibilityRole="radiogroup" accessibilityLabel="Days">
+        {days.map((day, i) => (
+          <PressFeedback key={i} accessibilityRole="radio" accessibilityLabel={`${day.long}, ${day.count} checked in`} accessibilityState={{ checked: picked === i }} onPress={() => pick(i)} style={styles.day}>
+            <Grow index={i} share={day.count / most} height={size.week} width={size.weekColumn} color={picked === i ? c.amber : c.veilLine}>
+              <T theme={theme} role="strong" style={p.center}>{day.count}</T>
+            </Grow>
+            <T theme={theme} role={picked === i ? 'strong' : 'small'} soft={picked !== i} style={styles.dayName}>{day.day}</T>
+          </PressFeedback>
+        ))}
       </View>
-      {!mine && asking && <View style={{ paddingHorizontal: padding }}>
-        <TogetherCheckIn theme={theme} room={room} change={next => { setTaken(undefined); change(next); top(); }} feeling={feeling} choose={choose} />
-      </View>}
-      {count > 0 && <View style={styles.section}>
-        <View style={{ paddingHorizontal: padding }}><Words theme={theme} role="title">{night ? 'This evening' : 'This morning'}</Words></View>
-        <TogetherToday theme={theme} room={room} change={change} padding={padding} fresh={mine && mine.id !== before ? mine.id : undefined}
-          takeBack={() => { choose(undefined); setTaken(mine); change(undoCheckIn(room)); top(); }} />
-      </View>}
-      <View style={[styles.section, { paddingHorizontal: padding }]}>
-        <Words theme={theme} role="title">This week</Words>
-        <TogetherWeek theme={theme} room={room} />
+      <T theme={theme} soft>{count ? `${long}: ${count} ${count === 1 ? 'person' : 'people'} checked in.` : `${long}: a quiet day.`}</T>
+    </Section>
+  );
+}
+
+export function Together({ theme, room, change, openMessage }: RoomProps & { openMessage(id: string): void }) {
+  const { inset } = useRoomy();
+  const tone = toneOf(room);
+  const mine = myCheckIn(room);
+  const [feeling, feel] = useState<Feeling>();
+  const [note, setNote] = useState('');
+  const [undone, setUndone] = useState<CheckIn>();
+  // Whoever asked for a kind word comes first. Nobody is counted as missing.
+  const others = visibleCheckIns(room).filter(item => item.author !== 'me')
+    .sort((a, b) => Number(b.feeling === feelings[3]) - Number(a.feeling === feelings[3]));
+  const post = () => { if (!feeling) return; haptic('success'); change(checkIn(room, feeling, note)); feel(undefined); setNote(''); setUndone(undefined); };
+  const cheer = (id: string) => { haptic('selection'); change({ ...room, checkIns: room.checkIns.map(item => item.id === id ? { ...item, cheered: !item.cheered } : item) }); };
+  return (
+    <ScrollView style={p.fill} testID="together" keyboardShouldPersistTaps="handled">
+      <View style={[styles.page, { paddingHorizontal: inset }]}>
+        {mine ? (
+          <View style={styles.block}>
+            <T theme={theme} role="title">You’re checked in</T>
+            <Person theme={theme} room={room} item={mine} index={0}>
+              <TextLink theme={theme} icon="undo-2" label="Undo your check-in" text="Undo" onPress={() => { setUndone(mine); change(undoCheckIn(room)); }} />
+            </Person>
+          </View>
+        ) : !room.quiet && (
+          <View style={styles.block}>
+            <T theme={theme} role="title">How is today going?</T>
+            <View style={styles.feelings} accessibilityRole="radiogroup" accessibilityLabel="How is today going?">
+              {feelings.map(word => <Choice key={word} theme={theme} wide label={word} selected={feeling === word} onPress={() => feel(feeling === word ? undefined : word)} />)}
+            </View>
+            {feeling ? (
+              <Opened>
+                <Settle from={10} style={styles.block}>
+                  <Field theme={theme} label="Add a few words, if you like" value={note} change={setNote} placeholder="Add a few words, if you like" max={120} submit={post} />
+                  <Button theme={theme} label="Check in" onPress={post} />
+                </Settle>
+              </Opened>
+            ) : <T theme={theme} role="note" soft>{undone ? 'Your check-in is gone. Nobody was told.' : 'Only if you want to. Nobody is told when you skip a day.'}</T>}
+          </View>
+        )}
+        {others.length > 0 && (
+          <Section theme={theme} title="Everyone else today">
+            <View style={styles.people}>{others.map((item, i) => <Person key={item.id} theme={theme} room={room} item={item} index={i} cheer={() => cheer(item.id)} />)}</View>
+          </Section>
+        )}
+        <Week theme={theme} room={room} />
+        <Section theme={theme} title="Updates">
+          <View>
+            {room.news.map(item => {
+              const link = item.messageId !== undefined && visibleMessages(room).some(m => m.id === item.messageId) ? item.messageId : undefined;
+              const words = <View style={p.fill}><T theme={theme}>{item.text}</T><T theme={theme} role="note" soft>{item.when}</T></View>;
+              return link ? (
+                <PressFeedback key={item.id} kind="row" accessibilityLabel={`${item.text} Open it in Chat`} onPress={() => openMessage(link)} style={styles.news}>{words}<Icon name="chevron-right" size={21} color={tone.soft} /></PressFeedback>
+              ) : <View key={item.id} style={styles.news}>{words}</View>;
+            })}
+          </View>
+        </Section>
       </View>
-      {room.news.length > 0 && <View style={[styles.section, { paddingHorizontal: padding }]}>
-        <Words theme={theme} role="title">Crew news</Words>
-        <TogetherNews theme={theme} news={room.news} />
-      </View>}
-      <Rise style={[styles.chat, { paddingHorizontal: padding }]}>
-        <View style={styles.reading}>
-          <Words theme={theme} role="note" color={theme.muted}>Talking happens in Chat.</Words>
-          <Link theme={theme} label="Go to Chat" icon="message-circle" onPress={chat} />
-        </View>
-      </Rise>
-    </HorizonScroll>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { paddingBottom: v3.space.s44, gap: v3.space.s24 },
-  words: { alignItems: 'center', gap: v3.space.s2, paddingHorizontal: v3.space.s16 },
-  count: { fontSize: together.number.size, lineHeight: together.number.line, letterSpacing: together.number.track, textAlign: 'center' },
-  countShort: { fontSize: together.number.sizeShort },
-  centered: { textAlign: 'center' },
-  taken: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: v3.space.s8 },
-  section: { gap: v3.space.s14 },
-  reading: { alignItems: 'center' },
-  chat: { alignItems: 'center' },
+  page: { paddingTop: s.x10, paddingBottom: s.x40, gap: s.x28 },
+  block: { gap: s.x12 },
+  feelings: { flexDirection: 'row', flexWrap: 'wrap', gap: s.x8 },
+  people: { gap: s.x8 },
+  person: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: s.x12, borderRadius: r.card, backgroundColor: c.veil, paddingLeft: s.x14, paddingRight: s.x10, paddingVertical: s.x12 },
+  note: { width: '100%', paddingLeft: size.face + s.x12, marginTop: -s.x8 },
+  cheer: { minHeight: size.touch, borderRadius: r.full, flexDirection: 'row', alignItems: 'center', gap: s.x6, paddingHorizontal: s.x14, backgroundColor: c.veil },
+  cheered: { backgroundColor: c.onDeep },
+  week: { flexDirection: 'row', alignItems: 'flex-end' },
+  day: { flex: 1, alignItems: 'center', gap: s.x4 },
+  dayName: { textAlign: 'center' },
+  news: { flexDirection: 'row', alignItems: 'center', gap: s.x12, minHeight: s.x56, paddingVertical: s.x8 },
 });

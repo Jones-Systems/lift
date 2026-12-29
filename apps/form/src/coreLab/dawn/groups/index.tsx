@@ -1,38 +1,41 @@
 // The group screens in Dawn's style. Any edition can mount <Crew /> with its own design: every screen takes its
-// colors and type from the theme it is given, and only crew.tokens.ts holds colors of its own.
+// reading colors and type from the theme it is given, and look.tokens.ts holds the colors that belong to groups.
 import { useState } from 'react';
 import { View } from 'react-native';
-import { MotionProvider } from '../../../features/shared/motionProvider';
 import { haptic } from '../../../features/shared/motion';
+import { MotionProvider } from '../../../features/shared/motionProvider';
 import type { GroupsProps } from '../../contract';
 import { sampleHistory } from '../../demoStore';
-import { s } from '../../groups/ui';
-import { Create, Directory, Preview } from './Directory';
+import type { ShareChoice } from './Audience';
+import { Directory } from './Directory';
 import { openingView, useScreenName, type View as Opening } from './entry';
-import { LogExercise } from './LogExercise';
+import { Create, Preview } from './Join';
+import { Log } from './Log';
 import { Manage } from './Manage';
 import {
   answer, checkIn, discover, fromSession, invitation, sampleRoom, say, sessionFrom, summary, trimmed, visibleMessages,
-  type Listing, type Message, type Room, type SharedWorkout,
+  type Listing, type Message, type Room, type SharedMove, type SharedWorkout,
 } from './model';
+import { styles } from './parts';
 import { RoomPage, type Tab } from './Room';
 import { Safety } from './Safety';
+import { Share } from './Share';
 import { TapShield } from './TapShield';
-import { ShareWorkout, type ShareChoice } from './ShareWorkout';
 
-/** What the chat should do as it opens. Used by review links and by the way back from a share. */
-export type ChatStart = { open?: string; replyTo?: string; workout?: string; adding?: boolean; arrived?: string;
+/** What the chat should do as it opens. Used by review links and by the way back from another page. */
+export type ChatStart = { open?: string; replyTo?: string; workout?: string; adding?: boolean; arrived?: string; arrivedIn?: string;
+  /** Words already waiting in the message box. */
+  words?: string;
   /** Something just saved to the person's own history and shown to nobody, such as "Squat". */
   kept?: string;
   /** What Safety just hid, said once with a way to undo it. `before` is the room as it was. */
-  hid?: { did: 'flagged' | 'blocked'; who: string; reply: boolean; before: Room };
+  hid?: { did: 'flagged' | 'blocked'; who: string; reply: boolean; messageId: string; before: Room };
 };
 type Place =
-  | { at: 'directory' } | { at: 'create' }
-  | { at: 'preview'; group: Listing; creating?: boolean }
-  | { at: 'room'; id: string; tab: Tab; start?: ChatStart; justShared?: { rooms: string[]; receipt: string } }
+  | { at: 'directory' } | { at: 'create' } | { at: 'preview'; group: Listing }
+  | { at: 'room'; id: string; tab: Tab; start?: ChatStart }
   | { at: 'manage'; id: string } | { at: 'safety'; id: string; messageId: string; replyId?: string }
-  | { at: 'log'; id?: string } | { at: 'share'; id?: string; sessionId?: string; done?: Sent; taken?: Sent };
+  | { at: 'log'; id?: string; move?: SharedMove } | { at: 'share'; id?: string; sessionId?: string; done?: Sent; taken?: Sent };
 /** One workout in the rooms it went to, kept whole so that taking it back can itself be undone. */
 type Sent = { rooms: string[]; receipt: string; messages?: Record<string, Message> };
 
@@ -54,7 +57,8 @@ function opening(view: Opening | undefined, fresh: boolean): { rooms: Room[]; pl
   if (fresh || view === 'fresh') return { rooms: [], place: { at: 'directory' } };
   const base = sampleRoom();
   const id = base.group.id;
-  const [first, , third] = visibleMessages(base);
+  const today = visibleMessages(base).filter(m => !m.day);
+  const [lifted, back] = today;
   const room = (tab: Tab, start?: ChatStart, value = base) => ({ rooms: [value], place: { at: 'room', id, tab, start } as Place });
   const at = (place: Place) => ({ rooms: [base], place });
   switch (view) {
@@ -62,28 +66,28 @@ function opening(view: Opening | undefined, fresh: boolean): { rooms: Room[]; pl
     case 'invite': return at({ at: 'preview', group: invitation });
     case 'create': return at({ at: 'create' });
     case 'chat': return room('chat');
-    case 'replies': return room('chat', { open: first.id });
-    case 'reply': return room('chat', { replyTo: first.id });
-    case 'workout': return room('chat', { workout: third.id });
+    case 'replies': return room('chat', { open: lifted.id });
+    case 'reply': return room('chat', { replyTo: back.id });
+    case 'workout': return room('chat', { workout: lifted.id });
     case 'add': return room('chat', { adding: true });
     case 'quiet': return room('chat', undefined, { ...base, quiet: true });
     case 'together': return room('together');
-    case 'checked-in': return room('together', undefined, checkIn(base, 'Taking it easy', 'Tea first, then a stretch.'));
+    case 'checked-in': return room('together', undefined, checkIn(base, 'Taking it easy', 'A walk after lunch, nothing heavy.'));
     case 'people': return room('people');
     case 'log': return at({ at: 'log', id });
     case 'share': return at({ at: 'share', id });
     case 'shared': {
       const session = sampleHistory(Date.now())[0];
       const [next, messageId] = say(base, { workout: trimmed(fromSession(session, 'lb'), { weights: false, minutes: true }), text: 'Took it one set at a time.', from: session.id });
-      return room('chat', { arrived: messageId }, answer(next, first.id, 'On my way.'));
+      return room('chat', { arrived: messageId }, answer(next, back.id, 'Glad it is behaving.'));
     }
     case 'manage': return at({ at: 'manage', id });
-    case 'safety': return at({ at: 'safety', id, messageId: first.id });
+    case 'safety': return at({ at: 'safety', id, messageId: back.id });
     default: return at({ at: 'directory' });
   }
 }
 
-function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible = true, history, profile, onLogged }: GroupsProps) {
+function CrewPages({ design, fresh, shareId, back, onSummary, visible = true, history, profile, onLogged }: GroupsProps) {
   const { theme } = design;
   const [initial] = useState(() => opening(openingView(), !!fresh));
   const [rooms, setRooms] = useState(initial.rooms);
@@ -93,6 +97,8 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
   const [visit, setVisit] = useState(0);
   // Counts the taps that posted or joined, so a second tap never reaches the page that follows.
   const [landed, setLanded] = useState(0);
+  const [declined, decline] = useState(false);
+  const [left, setLeft] = useState<Room>();
   const unit = profile?.unit ?? 'lb';
   const [sample] = useState(() => sampleHistory(Date.now()));
   const sessions = history ?? sample;
@@ -112,7 +118,7 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
   const change = (room: Room) => save(rooms.map(old => old.group.id === room.group.id ? room : old));
   const room = 'id' in place && place.id ? rooms.find(item => item.group.id === place.id) : undefined;
   const directory = () => go({ at: 'directory' });
-  const enter = (id: string, tab: Tab = 'chat', start?: ChatStart) => go({ at: 'room', id, tab, start });
+  const enter = (id: string, tab: Tab = 'chat', start?: ChatStart) => { setLeft(undefined); go({ at: 'room', id, tab, start }); };
 
   /** Posts one workout to exactly the chosen rooms. With none chosen, nothing leaves the person's own history. */
   function send(workout: SharedWorkout, choice: ShareChoice, from?: string) {
@@ -131,32 +137,38 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
 
   useScreenName(place.at === 'room' ? tabNames[place.tab] : place.at === 'share' && place.done ? 'Workout shared' : names[place.at], visible);
 
-  const common = { theme, design, reduced };
+  const admit = (joined: Room) => {
+    setLanded(landed + 1);
+    save([joined, ...rooms]);
+    if (shareId) go({ at: 'share', sessionId: shareId }); else enter(joined.group.id);
+  };
+
   let page;
   if (place.at === 'room' && room) page = (
-    <RoomPage key={room.group.id} {...common} room={room} tab={place.tab} start={place.start} change={change}
-      select={tab => go({ ...place, tab, start: undefined })}
+    <RoomPage key={room.group.id} theme={theme} room={room} tab={place.tab} start={place.start} change={change}
+      select={(tab, start) => go({ ...place, tab, start })}
       backLabel={shareId ? 'Recap' : 'Groups'} back={shareId ? back : directory} manage={() => go({ at: 'manage', id: room.group.id })}
       safety={(messageId, replyId) => go({ at: 'safety', id: room.group.id, messageId, replyId })}
-      log={() => go({ at: 'log', id: room.group.id })} share={() => { setVisit(visit + 1); go({ at: 'share', id: room.group.id }); }} />
+      log={() => go({ at: 'log', id: room.group.id })} logToo={move => go({ at: 'log', id: room.group.id, move })}
+      share={() => { setVisit(visit + 1); go({ at: 'share', id: room.group.id }); }} />
   );
   else if (place.at === 'manage' && room) page = (
-    <Manage {...common} room={room} change={change} back={() => enter(room.group.id)}
-      leave={() => { save(rooms.filter(item => item !== room)); directory(); }} />
+    <Manage theme={theme} room={room} change={change} back={() => enter(room.group.id)}
+      leave={() => { setLeft(room); save(rooms.filter(item => item !== room)); directory(); }} />
   );
   else if (place.at === 'safety' && room) page = (
-    <Safety {...common} room={room} messageId={place.messageId} replyId={place.replyId}
+    <Safety theme={theme} room={room} messageId={place.messageId} replyId={place.replyId}
       done={(next, did) => {
         const message = room.messages.find(item => item.id === place.messageId);
         const post = message?.replies.find(item => item.id === place.replyId) ?? message;
         change(next);
         setLanded(landed + 1);
-        enter(room.group.id, 'chat', { ...(place.replyId && did === 'flagged' && { open: place.messageId }), hid: { did, who: post?.author ?? '', reply: !!place.replyId, before: room } });
+        enter(room.group.id, 'chat', { ...(place.replyId && did === 'flagged' && { open: place.messageId }), hid: { did, who: post?.author ?? '', reply: !!place.replyId, messageId: place.messageId, before: room } });
       }}
-      back={() => enter(room.group.id, 'chat', visibleMessages(room).some(item => item.id === place.messageId) ? { open: place.messageId } : undefined)} />
+      back={() => enter(room.group.id, 'chat', { open: place.messageId })} />
   );
   else if (place.at === 'log') page = (
-    <LogExercise {...common} rooms={rooms} from={place.id} unit={unit}
+    <Log theme={theme} rooms={rooms} from={place.id} unit={unit} preset={place.move && { move: place.move }}
       back={() => place.id ? enter(place.id) : directory()}
       save={(workout, choice) => {
         const now = Date.now();
@@ -168,10 +180,11 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
       }} />
   );
   else if (place.at === 'share') page = (
-    <ShareWorkout key={visit} {...common} rooms={rooms} from={place.id} unit={unit} sessions={sessions}
+    <Share key={visit} theme={theme} rooms={rooms} from={place.id} unit={unit} sessions={sessions}
       sessionId={place.sessionId} recap={!!shareId} done={place.done}
       send={(session, choice) => {
         const { receipt, posted } = send(fromSession(session, unit), choice, session.id);
+        setLanded(landed + 1);
         go({ ...place, sessionId: session.id, taken: undefined, done: { rooms: [...posted.keys()], receipt } });
       }}
       taken={place.taken?.rooms}
@@ -195,18 +208,13 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
       discover={directory}
       back={() => { if (shareId) back(); else if (place.id) enter(place.id); else directory(); }} />
   );
-  else if (place.at === 'create') page = <Create {...common} rooms={rooms} back={directory} choose={group => go({ at: 'preview', group, creating: true })} />;
-  else if (place.at === 'preview') page = (
-    <Preview {...common} group={place.group} creating={place.creating} back={() => place.creating ? go({ at: 'create' }) : directory()}
-      admit={joined => {
-        setLanded(landed + 1);
-        save([joined, ...rooms]);
-        if (shareId) go({ at: 'share', sessionId: shareId }); else enter(joined.group.id);
-      }} />
-  );
+  else if (place.at === 'create') page = <Create theme={theme} back={directory} start={admit} />;
+  else if (place.at === 'preview') page = <Preview theme={theme} group={place.group} back={directory} backLabel="Groups" admit={admit} />;
   else page = (
-    <Directory {...common} rooms={rooms} back={shareId ? () => go({ at: 'share', sessionId: shareId }) : back} backLabel={shareId ? 'Back' : 'Today'}
-      open={id => enter(id)} create={() => go({ at: 'create' })} preview={group => go({ at: 'preview', group })} />
+    <Directory theme={theme} rooms={rooms} back={shareId ? () => go({ at: 'share', sessionId: shareId }) : back} backLabel={shareId ? 'Back' : 'Today'}
+      declined={declined} decline={decline} left={left && !rooms.some(item => item.group.id === left.group.id) ? left : undefined}
+      rejoin={() => { if (left) save([left, ...rooms]); setLeft(undefined); }}
+      open={(id, tab) => enter(id, tab)} thread={(id, open) => enter(id, 'chat', { open })} create={() => go({ at: 'create' })} preview={group => go({ at: 'preview', group })} />
   );
-  return <View style={s.fill} testID="crew">{page}{landed > 0 && <TapShield key={landed} />}</View>;
+  return <View style={styles.fill} testID="crew">{page}{landed > 0 && <TapShield key={landed} />}</View>;
 }

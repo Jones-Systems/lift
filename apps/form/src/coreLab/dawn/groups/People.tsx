@@ -1,68 +1,77 @@
-import { useRef, useState } from 'react';
-import { StyleSheet, View, useWindowDimensions, type ScrollView } from 'react-native';
-import type { SharedValue } from 'react-native-reanimated';
-import { haptic } from '../../../features/shared/motion';
-import { tokens as v3 } from '../../../features/shared/editions.tokens';
-import { Caption, Link, s } from '../../groups/ui';
-import { Words } from './lettering';
-import { useStudioFontScale } from '../../typeScale';
-import { HorizonScroll } from './HorizonScroll';
-import { together } from './horizon.tokens';
-import { newId, visibleRoster, type Identity, type Room } from './model';
-import { PeopleCluster } from './PeopleCluster';
-import { BlockedLine, InvitePanel, PersonPanel } from './PeoplePanel';
-import type { RoomProps } from './shared';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Icon } from '../../../features/shared/icons';
+import { PressFeedback } from '../../../features/shared/motionPrimitives';
+import { look } from './look.tokens';
+import { lines, sampleGuest, visibleCheckIns, visibleRoster, type Room } from './model';
+import { Settle } from './motion';
+import { Button, Card, Initial, Section, styles as p, T, TextLink, Undo, useRoomy, type RoomProps } from './parts';
 
-export type PeopleProps = RoomProps & {
-  manage(): void;
-  /** How far the whole landscape reaches over this page, and the value that slims it as the page scrolls. */
-  cover: number; slim: SharedValue<number>;
-};
-const guest: Identity = 'Bumblebee';
+const { s, size, color: c } = look;
 
-const welcome = (room: Room): Room => ({
-  ...room,
-  roster: [...room.roster, guest],
-  news: [{ id: newId('news'), icon: 'users-round', text: `${guest} joined the crew.`, when: 'Just now' }, ...room.news],
-  messages: [...room.messages, { id: newId('message'), author: guest, text: 'Thanks for having me. Happy to be here.', when: 'Just now', cheers: [], replies: [] }],
-});
-
-/** Only the people who chose to be seen here. */
-export function People({ theme, room, change, manage, cover, slim }: PeopleProps) {
-  const { width } = useWindowDimensions();
-  const padding = width < 365 || useStudioFontScale() > 1.3 ? v3.space.s16 : v3.space.s24;
-  const [open, setOpen] = useState<Identity | 'invite'>();
-  const shown: Identity[] = [...visibleRoster(room), ...(room.listed ? [room.alias] : [])];
-  const scroll = useRef<ScrollView>(null);
-  const [blocked, setBlocked] = useState<Identity>();
-  const select = (who?: Identity | 'invite') => { setBlocked(undefined); setOpen(who); };
-  const block = (who: Identity) => { change({ ...room, blocked: [...room.blocked, who] }); setOpen(undefined); setBlocked(who); };
-  const unblock = (who: Identity) => { change({ ...room, blocked: room.blocked.filter(name => name !== who) }); select(who); };
+export function People({ theme, room, change, hello }: RoomProps & { hello(who: string): void }) {
+  const { inset } = useRoomy();
+  const [open, setOpen] = useState<string>();
+  const [asking, ask] = useState(false);
+  const [undo, setUndo] = useState<{ text: string; before: Room }>();
+  const people = visibleRoster(room);
+  const statuses = visibleCheckIns(room);
+  const settle = (next: Room, text: string) => { setUndo({ text, before: room }); change(next); };
   return (
-    <HorizonScroll scroll={scroll} testID="crew-people" follow={cover ? { value: slim, at: [0, cover], to: [0, 1] } : undefined}
-      style={[styles.page, { paddingHorizontal: padding, paddingTop: cover + v3.space.s16 }]}>
-      <View style={styles.intro}>
-        <Words theme={theme} role="title">{shown.length ? 'Who’s here' : 'Room for company'}</Words>
-        <Caption theme={theme}>{shown.length ? '' : 'Nobody is listed yet, and that’s fine. '}Everyone here is a fictional adult.</Caption>
+    <ScrollView style={p.fill} testID="people" keyboardShouldPersistTaps="handled">
+      <View style={[styles.page, { paddingHorizontal: inset }]}>
+        {undo && <Undo theme={theme} text={undo.text} undo={() => { change(undo.before); setUndo(undefined); }} close={() => setUndo(undefined)} />}
+        <Section theme={theme} title="Who’s here" trailing={<TextLink theme={theme} icon={asking ? 'x' : 'user-round'} label={asking ? 'Close' : 'Invite'} onPress={() => ask(!asking)} />}>
+          {asking && (
+            <Settle from={10}>
+              <Card>
+                <T theme={theme}>Whoever you invite can read this chat, including what is already here.</T>
+                {room.roster.includes(sampleGuest) ? <T theme={theme} soft>{sampleGuest} has already joined.</T>
+                  : <Button theme={theme} kind="soft" label="Send a sample invite" onPress={() => { ask(false); settle({ ...room, roster: [...room.roster, sampleGuest] }, `${sampleGuest} joined from your sample invite.`); }} />}
+              </Card>
+            </Settle>
+          )}
+          <Card style={styles.list}>
+            <View style={styles.you}>
+              <Initial theme={theme} name={room.alias} me />
+              <View style={p.fill}><T theme={theme} role="strong">{room.alias} (you)</T><T theme={theme} role="note" soft>{room.listed ? 'Others can find you in this list' : 'Only you see yourself in this list'}</T></View>
+              <TextLink theme={theme} label={room.listed ? 'Take your name off this list' : 'Show your name in this list'} text={room.listed ? 'Hide' : 'Show'} onPress={() => change({ ...room, listed: !room.listed })} />
+            </View>
+            {people.map((who, i) => {
+              const status = statuses.find(item => item.author === who);
+              const shown = open === who;
+              return (
+                <Settle key={who} index={i} from={10}>
+                  <PressFeedback kind="row" accessibilityLabel={`${who}. ${lines[who] ?? ''}`} accessibilityState={{ expanded: shown }} onPress={() => setOpen(shown ? undefined : who)} style={styles.person}>
+                    <Initial theme={theme} name={who} />
+                    <View style={p.fill}><T theme={theme} role="strong">{who}</T><T theme={theme} role="note" soft>{lines[who] ?? 'New here'}</T></View>
+                    <Icon name={shown ? 'chevron-up' : 'chevron-down'} size={20} color={theme.muted} />
+                  </PressFeedback>
+                  {shown && (
+                    <Settle from={6} style={styles.detail}>
+                      {status && <T theme={theme} role="note">Today: {status.feeling.toLowerCase()}</T>}
+                      <View style={styles.acts}>
+                        {!room.quiet && <TextLink theme={theme} icon="message-circle" label={`Write to ${who} in the chat`} text="Write in chat" onPress={() => hello(who)} />}
+                        <TextLink theme={theme} icon="ban" label={`Block ${who}`} text="Block" color={c.heart} onPress={() => { setOpen(undefined); settle({ ...room, blocked: [...room.blocked, who] }, `${who} is blocked here.`); }} />
+                      </View>
+                    </Settle>
+                  )}
+                </Settle>
+              );
+            })}
+          </Card>
+        </Section>
+        <T theme={theme} role="note" soft>Everyone in this demo is fictional. {people.length ? 'To flag something a person wrote, open the three dots beside it in Chat.' : ''}</T>
       </View>
-      <PeopleCluster theme={theme} shown={shown} alias={room.alias} open={open === 'invite' ? undefined : open} select={select}
-        invite={room.roster.includes(guest) ? undefined : () => select('invite')}
-        panel={open === 'invite' ? (
-          <InvitePanel theme={theme} who={guest} close={() => select()} add={() => { haptic('success'); change(welcome(room)); select(guest); }} />
-        ) : open ? <PersonPanel key={open} theme={theme} room={room} who={open} close={() => select()} block={() => block(open)} />
-          : blocked && <BlockedLine theme={theme} who={blocked} undo={() => unblock(blocked)} />} />
-      <View>
-        <Caption theme={theme} icon={room.listed ? 'eye' : 'eye-off'}>
-          {room.listed ? `You’re listed here as ${room.alias}.` : `You’re not listed here. Your messages still say ${room.alias}.`}
-        </Caption>
-        <View style={s.wrap}><Link theme={theme} label={room.listed ? 'Change this in Manage' : 'Choose to be listed'} onPress={manage} /></View>
-        <Caption theme={theme} icon="shield-check">To flag a message, use the menu on it in Chat.</Caption>
-      </View>
-    </HorizonScroll>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { gap: v3.space.s16, paddingBottom: v3.space.s44, alignSelf: 'center', width: '100%', maxWidth: together.max },
-  intro: { gap: v3.space.s2 },
+  page: { paddingTop: s.x16, paddingBottom: s.x40, gap: s.x20 },
+  list: { gap: 0, paddingVertical: s.x8 },
+  you: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: s.x12, minHeight: size.still, paddingVertical: s.x8 },
+  person: { flexDirection: 'row', alignItems: 'center', gap: s.x12, minHeight: size.still, paddingVertical: s.x8 },
+  detail: { paddingLeft: size.face + s.x12, paddingBottom: s.x8 },
+  acts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: s.x20 },
 });
