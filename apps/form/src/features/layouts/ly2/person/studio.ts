@@ -13,10 +13,12 @@ import type { Crop, Guide, Look, PersonProps, Points, Spot } from './types';
 
 /** Middle and height, in metres, of what each crop shows. */
 const CROPS: Record<Crop, readonly [middle: number, tall: number]> = {
-  full: [0.835, 1.84], tall: [0.96, 2.3], upper: [1.24, 0.92], head: [1.43, 0.52], hips: [0.8, 0.95], feet: [0.2, 0.62],
+  full: [0.835, 1.84], tall: [0.96, 2.3], upper: [1.255, 0.97], head: [1.45, 0.58], hips: [0.8, 0.95], feet: [0.2, 0.62],
 };
 /** Where a close-up fades into the page instead of being cut off: at its top, at its foot. */
 const FADES: Record<Crop, readonly [top: number, foot: number]> = { full: [0, 0], tall: [0, 0], upper: [0, 16], head: [0, 16], hips: [16, 16], feet: [20, 0] };
+/** The least width in metres each picture needs, so an arm is never cut off at its side. */
+const wideOf = (w: Wish): number => (w.pose === 'blades' ? (w.crop === 'upper' ? 0.86 : 1.02) : w.crop === 'head' || (w.crop === 'upper' && (w.turn ?? 0) >= 60) ? 0.44 : 0.74);
 const FOV = 0.27, RAD = Math.PI / 180, SHOW: Show = { id: 'plain', name: 'Plain', solid: 1, flat: true }, SHAPE = { definition: 0.62, mass: 0 };
 /** The moment of each movement that shows it best when nothing plays. */
 const STILL: Record<PoseId, number> = { stand: 0, head: 0.45, blades: 0.42, hip: 0.5, heels: 0.42 };
@@ -46,6 +48,9 @@ const SWAPS: readonly (readonly [string, string])[] = [
   ['float d=smoothstep(-.55,.8,dot(N,uL))', 'N=normalize(mix(N,vec3(N.x,abs(N.y)+.5,N.z),shoe*.8)); float d=smoothstep(-.55,.8,dot(N,uL))'],
   ['c+=uRim*pow(f,3.)', 'c+=(1.-shoe)*uRim*pow(f,3.)'],
   ['c+=pow(max(dot(N,H),0.),14.)', 'c+=(1.-shoe)*pow(max(dot(N,H),0.),14.)'],
+  // A marked muscle is a wash over skin or cloth, not a patch of paint. On the neck only the two slim bands from ear to collarbone.
+  ['base=paint(base,(1.-worn)*mix(.97,.86,cloth));', 'float throat=smoothstep(1.35,1.38,p.y)*step(-.03,p.z)*step(abs(p.x),.085)*(1.-cloth), rise=clamp((p.y-1.385)/.1,0.,1.), slim=(1.-smoothstep(.008,.017,abs(abs(p.x)-mix(.014,.05,rise))))*smoothstep(1.375,1.4,p.y)*(1.-smoothstep(1.47,1.5,p.y)); base=paint(base,(1.-worn)*mix(.74,.66,cloth)*mix(1.,slim,throat));'],
+  ['(1.-smoothstep(.0,.12+fwidth(vEdge),vEdge))*.16', '(1.-smoothstep(.0,.12+fwidth(vEdge),vEdge))*.1*(1.-throat)'],
   // A shadow that stays by the feet.
   ['(1.-smoothstep(1.1,2.6,r))', '(1.-smoothstep(.1,.62,r))'],
 ];
@@ -202,8 +207,8 @@ export class Studio {
     r.look = dress(w.look); r.level.fill(-1);
     if (w.marks) this.figure.labels.forEach((l, i) => { if (i && (w.marks!.includes(l.group) || (l.over && w.marks!.includes(l.over))) && (!w.markSide || l.side === (w.markSide === 'left' ? 'L' : 'R'))) r.level[i] = 1; });
     // The person is as tall as the room allows, and never wider than it.
-    const room = Math.max(40, H - cam.top - cam.bottom), middle = cam.top + room / 2, tall = Math.max(cam.tall, Math.min(0.74, cam.tall) * room / W), turn = cam.turn * RAD;
-    const view: Camera = { x: 0, y: 0, w: W, h: H, yaw: turn, pitch: 0.035, zoom: 1, focus: [0, cam.middle, 0.02], distance: tall / 2 / Math.tan(FOV / 2) * H / room, rise: 0.5 - middle / H };
+    const room = Math.max(40, H - cam.top - cam.bottom), middle = cam.top + room / 2, tall = Math.max(cam.tall, wideOf(w) * room / W), turn = cam.turn * RAD;
+    const view: Camera = { x: 0, y: 0, w: W, h: H, yaw: turn, pitch: 0.035, zoom: 1, focus: [0, cam.middle, w.crop === 'head' ? 0.125 : 0.09], distance: tall / 2 / Math.tan(FOV / 2) * H / room, rise: 0.5 - middle / H };
     this.wide = Math.max(this.wide, W); this.high = Math.max(this.high, H);
     const draw = (t: number) => { sampleTrack(this.track(h.pose), t, this.row); this.lean(h.stance); this.frame.version += 1; r.render(this.frame, [view]); };
     const s = this.sharp, pw = Math.round(W * s), ph = Math.round(H * s), c = h.canvas.getContext('2d');

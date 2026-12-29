@@ -3,10 +3,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import {
-  answered, count, doseOf, extraSide, laterOf, LATER, minutesOf, MOVES, moveOf, movesOf, PARTS, placeOf, PLACES, SCENES, stanceOf, TODAY, WHY, wordsOf, EVEN_NOTE, isOff, type MoveId, type PartId,
+  answered, count, doseOf, extraSide, laterOf, LATER, minutesOf, MOVES, moveOf, movesOf, PARTS, placeOf, PLACES, SCENES, stanceOf, TODAY, WHY, WHY_SHORT, wordsOf, EVEN_NOTE, isOff, list, type MoveId, type PartId,
 } from '../model';
 import { Person } from '../person/Person';
-import type { PersonProps } from '../person/types';
+import type { Crop, PersonProps } from '../person/types';
 import { Arrive, H, Main, Press, Quiet, SeeLink, T, Undo, useRoom } from '../ui';
 
 type Place3 = Readonly<{ id: string; label: string; on: boolean; onPress: () => void }>;
@@ -45,6 +45,9 @@ export function Standing({ id, over, title, note, person, ground, foot, big }: {
 
 const GUIDES: Record<PartId, readonly ('shoulders' | 'hips' | 'feet' | 'plumb')[]> = { shoulders: ['shoulders'], hips: ['hips'], feet: ['feet'], balance: ['hips'], head: ['plumb'] };
 
+/** How near the camera comes to each exercise in the close-up dress. */
+const NEAR: Record<MoveId, Crop> = { head: 'head', blades: 'tall', hip: 'hips', heels: 'feet' };
+
 export function V1({ big = false, close = false }: { big?: boolean; close?: boolean }) {
   const { state, act, skin, small } = useRoom(), { step, at, answers } = state, [back, setBack] = useState(false);
   const chosen = movesOf(state), safe = Math.min(at, Math.max(0, chosen.length - 1)), look = useLast(state.asks);
@@ -69,6 +72,16 @@ export function V1({ big = false, close = false }: { big?: boolean; close?: bool
   if (step === 'noticed') {
     const off = PARTS.filter((x) => isOff(answers[x.id])), rest = PARTS.filter((x) => !isOff(answers[x.id]) && answers[x.id]);
     const change = (id: PartId) => { setBack(true); act({ type: 'go', step: 'check', at: PARTS.findIndex((x) => x.id === id) }); };
+    // Close up, what was noticed is read one part at a time, with the camera on that part.
+    if (close && off.length > 1) {
+      const part = off[Math.min(at, off.length - 1)], from = part.view === 'side';
+      return (
+        <Standing id={`n-${part.id}`} big over="What you noticed" title={wordsOf(part.id, answers[part.id]).said} note={<T k="body" color={skin.soft}>{EVEN_NOTE} {WHY_SHORT}</T>}
+          person={{ label: wordsOf(part.id, answers[part.id]).said, stance: from ? { head: stance.head } : { shoulder: stance.shoulder, hips: stance.hips, weight: stance.weight }, turn: from ? 90 : part.id === 'balance' ? 24 : 0, guides: GUIDES[part.id], crop: part.id === 'balance' ? 'hips' : part.crop, pose: part.id === 'balance' ? 'hip' : 'stand', flip: part.id === 'balance' && answers.balance === 'right' }}
+          ground={<Ground label="What you noticed" places={off.map((x, i) => ({ id: x.id, label: x.name, on: x.id === part.id, onPress: () => act({ type: 'go', step: 'noticed', at: i }) }))} />}
+          foot={<><Main label={`See ${count(chosen.length, 'small exercise').toLowerCase()}`} onPress={() => act({ type: 'go', step: 'practice' })} /><View style={g.foot}><Quiet label="Change this" onPress={() => change(part.id)} testID={`ly2-change-${part.id}`} /><SeeLink /></View></>} />
+      );
+    }
     return <Reading title={off.length ? 'What you noticed' : 'All about even'} foot={<Main label={`See ${count(chosen.length, 'small exercise').toLowerCase()}`} onPress={() => act({ type: 'go', step: 'practice' })} />}>
       <View>
         {off.map((x) => <Press key={x.id} onPress={() => change(x.id)} label={`${wordsOf(x.id, answers[x.id]).said} Change`} style={g.line} testID={`ly2-change-${x.id}`}><T k="lead" size={big ? 25 : 23}>{wordsOf(x.id, answers[x.id]).said}</T></Press>)}
@@ -83,7 +96,7 @@ export function V1({ big = false, close = false }: { big?: boolean; close?: bool
     return (
       <Standing id={`p-${m.id}`} big={big && !small} over={`${doseOf(state, m.id)}, about ${m.minutes === 1 ? 'a minute' : `${m.minutes} minutes`}`} title={m.name}
         note={<View><T k="body">{m.how}</T><Undo where="*" /></View>}
-        person={{ label: `${m.name}. ${m.how}`, pose: m.pose, turn: m.turn, crop: m.crop, marks: m.marks, reps: 2, ask: look, flip: m.sided && extraSide(state) === 'right' }}
+        person={{ label: `${m.name}. ${m.how}`, pose: m.pose, turn: m.turn, crop: close ? NEAR[m.id] : m.crop, marks: m.marks, reps: 2, ask: look, flip: m.sided && extraSide(state) === 'right' }}
         ground={<Ground label="Your exercises" places={chosen.map((id, i) => ({ id, label: moveOf(id).name, on: i === safe, onPress: () => act({ type: 'go', step: 'practice', at: i }) }))} />}
         foot={(
           <>
@@ -111,18 +124,16 @@ export function V1({ big = false, close = false }: { big?: boolean; close?: bool
     );
   }
   if (step === 'later') {
-    return <Reading title={`See you on ${laterOf(state.weeks).date.split(', ')[1]}`} foot={<><Main label={`Try them now, ${minutesOf(state)} minutes`} onPress={() => act({ type: 'go', step: 'do' })} /><Quiet center label="Not now" onPress={() => act({ type: 'again' })} testID="ly2-close" /></>}>
-      <T k="lead">{chosen.map((id) => moveOf(id).name).join(', ')}: {placeOf(state.place ?? 'warmup').said.replace('my ', 'your ')}.</T>
-      <T k="body" color={skin.soft}>If one of them hurts, stop and leave it out. The rest of your plan stays as it is.</T>
-      <SeeLink />
-    </Reading>;
+    return <Standing id="later" big over="Saved" title={`See you on ${laterOf(state.weeks).date.split(', ')[1]}`} person={{ label: 'A person standing at ease', stance: {}, turn: -24, marks: chosen.flatMap((id) => moveOf(id).marks) }}
+      note={<><T k="body">{list(chosen.map((id, i) => (i ? moveOf(id).name.toLowerCase() : moveOf(id).name)))}, {placeOf(state.place ?? 'warmup').said.replace('my ', 'your ')}. If one of them hurts, stop and leave it out.</T><SeeLink /></>}
+      foot={<><Main label={`Try them now, ${minutesOf(state)} minutes`} onPress={() => act({ type: 'go', step: 'do' })} /><Quiet center label="Not now" onPress={() => act({ type: 'again' })} testID="ly2-close" /></>} />;
   }
   if (step === 'do' && chosen.length) {
     const m = moveOf(chosen[safe]), last = safe === chosen.length - 1;
     const go = (done: boolean) => { if (done) act({ type: 'done', move: m.id }); act(last ? { type: 'go', step: 'finished' } : { type: 'go', step: 'do', at: safe + 1 }); };
     return (
       <Standing id={`do-${m.id}`} big={big && !small} over={`${safe + 1} of ${chosen.length}. ${doseOf(state, m.id)}`} title={m.name} note={<T k="lead">{m.cues.join('. ')}.</T>}
-        person={{ label: `${m.name}. ${m.how}`, pose: m.pose, turn: m.turn, crop: m.crop, marks: m.marks, reps: 3, ask: look }}
+        person={{ label: `${m.name}. ${m.how}`, pose: m.pose, turn: m.turn, crop: close ? NEAR[m.id] : m.crop, marks: m.marks, reps: 3, ask: look, flip: m.sided && extraSide(state) === 'right' }}
         foot={<><Main label={last ? 'Done, that was the last one' : 'Done, next one'} onPress={() => go(true)} /><View style={g.foot}><Quiet label="Show me again" onPress={() => act({ type: 'ask' })} testID="ly2-again" /><Quiet label="Skip this one" onPress={() => go(false)} testID="ly2-skip" /></View></>} />
     );
   }

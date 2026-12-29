@@ -94,21 +94,23 @@ export function V2() {
     const set = (i: 0 | 1, by: number) => setEach({ ...each, [m.id]: now.map((n, k) => (both || k === i ? Math.min(12, Math.max(1, n + by)) : n)) as unknown as readonly [number, number] });
     const page = (i: 0 | 1) => (
       <View style={[b.count, i ? b.countRight : null]}>
-        <T k="italic" color={skin.link} size={19} most={1.3}>{i ? 'Right' : 'Left'}</T>
+        <T k="italic" color={skin.link} size={19} most={1.3}>{both ? 'Together' : i ? 'Right' : 'Left'}</T>
         <T k="huge" size={bare ? (small ? 66 : 92) : small ? 50 : 62} most={1.15}>{now[i]}</T>
-        <T k="small" color={skin.soft} most={1.4}>{both ? 'together' : now[i] === 1 ? 'hold' : 'holds'}</T>
+        <T k="small" color={skin.soft} most={1.4}>{both ? (now[i] === 1 ? 'repeat' : 'repeats') : now[i] === 1 ? 'hold' : 'holds'}</T>
         <View style={b.steps}>
-          <Press onPress={() => set(i, 1)} label={`One more on the ${i ? 'right' : 'left'}`} testID={`ly2-more-${i ? 'right' : 'left'}`} style={[b.step, bare ? null : { backgroundColor: skin.lift, borderRadius: 24 }]}><T k="head" most={1.2} center>+</T></Press>
-          <Press onPress={() => set(i, -1)} label={`One fewer on the ${i ? 'right' : 'left'}`} testID={`ly2-fewer-${i ? 'right' : 'left'}`} style={[b.step, bare ? null : { backgroundColor: skin.lift, borderRadius: 24 }]}><T k="head" most={1.2} center>−</T></Press>
+          <Press onPress={() => set(i, 1)} label={both ? 'One more' : `One more on the ${i ? 'right' : 'left'}`} testID={`ly2-more-${i ? 'right' : 'left'}`} style={[b.step, bare ? null : { backgroundColor: skin.lift, borderRadius: 24 }]}><T k="head" most={1.2} center>+</T></Press>
+          <Press onPress={() => set(i, -1)} label={both ? 'One fewer' : `One fewer on the ${i ? 'right' : 'left'}`} testID={`ly2-fewer-${i ? 'right' : 'left'}`} style={[b.step, bare ? null : { backgroundColor: skin.lift, borderRadius: 24 }]}><T k="head" most={1.2} center>−</T></Press>
         </View>
       </View>
     );
+    // An exercise both sides do together has one count, so the right page carries what to feel for.
+    const cues = <View style={[b.count, b.cues]}><T k="italic" color={skin.link} size={19} most={1.3}>Feel for</T>{m.cues.map((x) => <T key={x} k="small" most={1.4} style={b.cue}>{x}</T>)}</View>;
     return (
       <Pages>
         {heading(m.name)}
         <View style={[b.fill, { minHeight: 220 }]}>
           <Person look={skin.look} calm={calm} label={`${m.name}. ${m.how}`} pose={m.pose} turn={m.turn} crop={m.crop} marks={m.marks} reps={2} ask={state.asks} flip={m.sided && now[1] > now[0]} style={StyleSheet.absoluteFill} top={6} bottom={4} />
-          <View style={[StyleSheet.absoluteFill, b.row, b.between, { alignItems: 'center' }]} pointerEvents="box-none">{page(0)}{page(1)}</View>
+          <View style={[StyleSheet.absoluteFill, b.row, b.between, { alignItems: 'center' }]} pointerEvents="box-none">{page(0)}{both ? cues : page(1)}</View>
         </View>
         <View style={{ paddingHorizontal: 26, gap: 6 }}><T k="body" center most={small ? 1.5 : 2.4}>{m.how}</T><Undo where="*" style={p2.center} />
           <View style={[b.row, b.between]}><Quiet label="Leave it out" onPress={() => act({ type: 'drop', move: m.id })} testID="ly2-drop" />{spare.length && chosen.length < 3 ? <Quiet label={`Add ${spare[0].name.toLowerCase()}`} onPress={() => act({ type: 'add', move: spare[0].id })} testID="ly2-add" /> : <Quiet label="Show me again" onPress={() => act({ type: 'ask' })} testID="ly2-again" />}</View>
@@ -163,6 +165,6 @@ const b = StyleSheet.create({
   line: { minHeight: 60, width: '34%', justifyContent: 'center' }, lineLarge: { width: '48%' }, pair: { flexDirection: 'row', justifyContent: 'space-between' }, stroke: { borderBottomWidth: 3 }, spine: { position: 'absolute', left: '50%', top: '18%', bottom: '18%', width: 1 }, tag: { paddingVertical: 5, paddingHorizontal: 13, borderRadius: 18 }, bare: { paddingHorizontal: 0 },
   sideCol: { width: '33%', gap: 12 }, sideAnswer: { minHeight: 56, paddingHorizontal: 12, marginHorizontal: -4 },
   half: { flex: 1, paddingLeft: 22, paddingRight: 14, gap: 12 }, halfRight: { paddingLeft: 18, paddingRight: 18 }, said: { minHeight: 48 }, why: { marginHorizontal: 16, padding: 20, gap: 4, marginBottom: 16 },
-  count: { width: 92, alignItems: 'center', gap: 2 }, countRight: {}, steps: { gap: 10, marginTop: 8 }, step: { width: 52, height: 48, alignItems: 'center' }, picks: { gap: 8, marginHorizontal: -12 }, pick: { borderRadius: 18, paddingVertical: 12, paddingHorizontal: 12, minHeight: 72, gap: 2 },
+  count: { width: 92, alignItems: 'center', gap: 2 }, countRight: {}, cues: { alignItems: 'flex-end', gap: 14, width: 96, marginRight: 14 }, cue: { textAlign: 'right' }, steps: { gap: 10, marginTop: 8 }, step: { width: 52, height: 48, alignItems: 'center' }, picks: { gap: 8, marginHorizontal: -12 }, pick: { borderRadius: 18, paddingVertical: 12, paddingHorizontal: 12, minHeight: 72, gap: 2 },
   kept: { paddingHorizontal: 30, gap: 16, justifyContent: 'center' },
 });

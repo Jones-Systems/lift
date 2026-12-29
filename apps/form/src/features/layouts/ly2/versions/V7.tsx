@@ -16,7 +16,7 @@ const spot = (id: PartId, a: Answer | undefined): number => (id === 'head' ? (a 
 const meant = (id: PartId, v: number): Answer => (id === 'head' ? (v < -0.33 ? 'over' : v > 0.33 ? 'far' : 'front') : v < -0.3 ? 'left' : v > 0.3 ? 'right' : 'even');
 
 export function V7() {
-  const { state, act, skin, calm, small, top, bottom, scale } = useRoom(), { answers, step } = state, [part, setPart] = useState<PartId>('shoulders'), [live, setLive] = useState<number | null>(null);
+  const { state, act, skin, calm, small, top, bottom, scale, wide } = useRoom(), { answers, step } = state, [part, setPart] = useState<PartId>('shoulders'), [live, setLive] = useState<number | null>(null);
   const [move, setMove] = useState<MoveId | null>(null), [held, setHeld] = useState(0), [points, setPoints] = useState<Points | null>(null), chosen = movesOf(state), large = scale > 1.35;
   const mode = step === 'practice' ? 'muscles' : step === 'plan' ? 'plan' : step === 'saved' || step === 'later' ? 'date' : 'stand';
   const a = answers[part], at = live ?? spot(part, a), touched = ORDER.filter((id) => answers[id]).length;
@@ -38,7 +38,7 @@ export function V7() {
           guides={mode !== 'stand' ? [] : part === 'head' ? ['plumb'] : part === 'balance' ? [] : [part]} />
         {seeing && !m && points ? labels.map((id, i) => { const [x, y] = POINT[id](points), right = i % 2 === 0, on = chosen.includes(id); return (
           <View key={id} style={[s.tagRow, { top: y - 26 }]} pointerEvents="box-none">
-            <View style={[s.lead, right ? { left: x, right: '34%' } : { right: undefined, left: '34%', width: Math.max(0, x - 135) }, { backgroundColor: on ? skin.deep : skin.hair }]} />
+            <View style={[s.lead, right ? { left: x, right: '37%' } : { right: undefined, left: '35%', width: Math.max(0, x - wide * 0.35) }, { backgroundColor: on ? skin.deep : skin.hair }]} />
             <Press onPress={() => { setHeld(0); setMove(id); }} label={`${moveOf(id).muscles}. ${on ? 'In your set' : 'Not in your set'}`} testID={`ly2-muscle-${id}`} style={[s.tag, right ? { right: 12 } : { left: 12 }]}><T k="label" size={17} most={1.35} color={on ? skin.link : skin.soft} style={{ textAlign: right ? 'left' : 'right' }}>{moveOf(id).muscles}</T></Press>
           </View>
         ); }) : null}
@@ -103,5 +103,5 @@ const s = StyleSheet.create({
   fill: { flex: 1 }, dock: { paddingHorizontal: 22, paddingTop: 10, gap: 8, borderTopLeftRadius: 30, borderTopRightRadius: 30 }, words: { gap: 4, flexGrow: 1, justifyContent: 'space-between' }, word: { minHeight: 46, paddingHorizontal: 7, alignItems: 'center' }, under: { height: 3, width: 22, borderRadius: 2, marginTop: 2 },
   rail: { height: 60, justifyContent: 'center', cursor: 'pointer', touchAction: 'none' } as object, line: { position: 'absolute', left: 10, right: 10, height: 6, borderRadius: 3 }, home: { position: 'absolute', left: '50%', marginLeft: -3, width: 6, height: 20, borderRadius: 3 },
   knobRow: { flexDirection: 'row' }, knob: { width: 60, height: 52, borderRadius: 26, flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center' }, grip: { width: 2, height: 16, borderRadius: 1, opacity: 0.7 }, ends: { flexDirection: 'row', justifyContent: 'space-between' }, end: { minWidth: 80 },
-  two: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, tagRow: { position: 'absolute', left: 0, right: 0, height: 52 }, tag: { position: 'absolute', top: 0, width: '32%', minHeight: 52 }, lead: { position: 'absolute', top: 25, height: 1.5 },
+  two: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, tagRow: { position: 'absolute', left: 0, right: 0, height: 52 }, tag: { position: 'absolute', top: 0, width: '33%', minHeight: 52 }, lead: { position: 'absolute', top: 25, height: 1.5 },
 });

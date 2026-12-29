@@ -3,7 +3,7 @@
 // Something extra: two exercises that do a similar job, so you pick the one you will actually do.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, ScrollView, StyleSheet, View } from 'react-native';
-import { answered, EVEN_NOTE, LATER, laterOf, moveOf, PARTS, placeOf, stanceOf, WHY, wordsOf, type Answer, type MoveId, type PartId, type Place } from '../model';
+import { answered, briefOf, EVEN_NOTE, LATER, laterOf, moveOf, PARTS, placeOf, stanceOf, WHY_SHORT, list, MOVES, wordsOf, type Answer, type MoveId, type PartId, type Place } from '../model';
 import { Person } from '../person/Person';
 import type { PersonProps } from '../person/types';
 import { Arrive, H, Main, Press, Quiet, SeeLink, T, Undo, useRoom } from '../ui';
@@ -35,26 +35,33 @@ export function V5() {
   if (step === 'noticed') {
     return (
       <View style={d.fill}>
-        <ScrollView contentContainerStyle={{ padding: 26, paddingTop: top + (small ? 22 : 44), gap: 20 }}><Arrive id="noticed" style={{ gap: small ? 14 : 22 }}>
-          <H k={small ? 'title' : 'huge'}>This is how you stand</H>
-          <View>{PARTS.map((x) => <Press key={x.id} label={`${wordsOf(x.id, answers[x.id]).said} Change`} onPress={() => act({ type: 'go', step: 'check', at: PARTS.indexOf(x) })} style={d.said} testID={`ly2-change-${x.id}`}><T k="lead">{wordsOf(x.id, answers[x.id]).said}</T></Press>)}</View>
-          <T k="body" color={skin.soft}>{EVEN_NOTE} {WHY}</T><SeeLink />
+        <ScrollView contentContainerStyle={{ paddingBottom: 16, paddingTop: top + (small ? 14 : 28) }}><Arrive id="noticed" style={{ gap: small ? 10 : 16 }}>
+          <View style={{ paddingHorizontal: 26 }}><H size={small ? 28 : 34}>This is how you stand</H><T k="body" color={skin.soft} style={{ marginTop: 4 }}>Tap a line to see its pair again.</T></View>
+          <View style={[d.sides, scale > 1.35 && { flexDirection: 'column' }]}>{(['front', 'side'] as const).map((view) => (
+            <View key={view} style={[d.side, { backgroundColor: view === 'side' ? skin.page2 : skin.page }]}>
+              <Person look={skin.look} calm={calm} label={view === 'side' ? 'You from the side' : 'You from the front'} turn={view === 'side' ? 90 : 0} guides={view === 'side' ? ['plumb'] : ['shoulders', 'hips']} stance={view === 'side' ? { head: stanceOf(answers).head } : { ...stanceOf(answers), head: 0 }} style={{ height: small ? 180 : 280 }} top={6} bottom={4} />
+              {PARTS.filter((x) => (x.view === 'side' || x.id === 'balance') === (view === 'side')).map((x) => <Press key={x.id} label={`${wordsOf(x.id, answers[x.id]).said} Change`} onPress={() => act({ type: 'go', step: 'check', at: PARTS.indexOf(x) })} style={d.said} testID={`ly2-change-${x.id}`}><T k="lead" size={18} most={1.7} center>{briefOf(x.id, answers[x.id])}</T></Press>)}
+            </View>
+          ))}</View>
+          <View style={{ paddingHorizontal: 26, gap: 4 }}><T k="body">{EVEN_NOTE} {WHY_SHORT}</T><SeeLink /></View>
         </Arrive></ScrollView>
         <View style={[d.base, { paddingBottom: bottom + 18 }]}><Main label="Now, which exercises?" onPress={() => act({ type: 'go', step: 'practice' })} /></View>
       </View>
     );
   }
   if (step === 'practice') {
-    const i = Math.min(at, 1), [a, b] = DUOS[i].map(moveOf), now = state.moves ?? [], done = () => act(i ? { type: 'go', step: 'plan' } : { type: 'go', step: 'practice', at: 1 });
+    const i = Math.min(at, 1), [a, b] = DUOS[i].map(moveOf), now = state.moves ?? [], done = (some = true) => act(!i ? { type: 'go', step: 'practice', at: 1 } : some ? { type: 'go', step: 'plan' } : { type: 'go', step: 'saved' });
+    /** Neither is an answer too, and it is kept as one. */
+    const neither = () => { for (const m of MOVES) if (!state.moves || DUOS[i].includes(m.id)) act({ type: 'drop', move: m.id }); done(now.some((m) => !DUOS[i].includes(m))); };
     const half = (m: typeof a): Half => ({ id: m.id, name: m.name, more: `${m.muscles}. ${m.short}`, person: { label: m.how, pose: m.pose, turn: m.turn > 90 ? 148 : m.turn, crop: m.crop === 'upper' ? 'upper' : 'full', marks: m.marks, reps: 2, ask: state.asks, flip: m.id === 'hip' && answers.balance === 'left' } });
     return <Two id={`duo${i}`} pair={{ title: i ? 'For steadier standing' : 'For your neck and shoulders', note: 'Both do a similar job. Touch the one you would rather do.', left: half(a), right: half(b) }} picked={picked} chosen={now.find((m) => DUOS[i].includes(m))}
       onPick={(id) => then(id, () => { const other = DUOS[i].find((m) => m !== id)!, base = state.moves ?? []; if (base.includes(other)) act({ type: 'swap', from: other, to: id as MoveId }); else if (!state.moves) { for (const m of ['head', 'blades', 'hip', 'heels'] as const) if (m !== id) act({ type: 'drop', move: m }); act({ type: 'add', move: id as MoveId }); } else act({ type: 'add', move: id as MoveId }); done(); })}
-      foot={<View style={d.foot}><Quiet label="Back" testID="ly2-back" onPress={() => act(i ? { type: 'go', step: 'practice', at: 0 } : { type: 'go', step: 'noticed' })} /><Quiet label="Show both again" testID="ly2-again" onPress={() => act({ type: 'ask' })} /><Quiet label="Neither" testID="ly2-neither" onPress={done} /></View>} />;
+      foot={<View style={d.foot}><Quiet label="Back" testID="ly2-back" onPress={() => act(i ? { type: 'go', step: 'practice', at: 0 } : { type: 'go', step: 'noticed' })} /><Quiet label="Show both again" testID="ly2-again" onPress={() => act({ type: 'ask' })} /><Quiet label="Neither" testID="ly2-neither" onPress={neither} /></View>} />;
   }
-  const mine = state.moves?.length ? state.moves : (['head', 'hip'] as const);
+  const mine: readonly MoveId[] = state.moves ?? ['head', 'hip'], shown = mine[mine.length - 1] ?? null;
   if (step === 'plan') {
     const put = (id: Place) => then(id, () => { act({ type: 'place', place: id }); act({ type: 'go', step: 'saved' }); });
-    return <Two id="plan" pair={{ title: 'And where in your week?', note: `${mine.map((m) => moveOf(m).name).join(' and ')}, a few minutes together.`,
+    return <Two id="plan" pair={{ title: 'And where in your week?', note: `${list(mine.map((m, i) => (i ? moveOf(m).name.toLowerCase() : moveOf(m).name)))}, a few minutes ${mine.length > 1 ? 'together' : 'at a time'}.`,
       left: { id: 'warmup', name: 'With my workouts', more: 'Tuesdays and Fridays, as the warm-up', person: { label: 'The exercises before a workout', pose: moveOf(mine[0]).pose, turn: moveOf(mine[0]).turn, marks: moveOf(mine[0]).marks } },
       right: { id: 'snack', name: 'On their own', more: 'Weekdays at 3:00, as a snack', person: { label: 'The exercises as a short snack', pose: moveOf(mine[mine.length - 1]).pose, turn: moveOf(mine[mine.length - 1]).turn, marks: moveOf(mine[mine.length - 1]).marks } } }}
       picked={picked} chosen={state.place ?? undefined} onPick={(id) => put(id as Place)}
@@ -64,16 +71,16 @@ export function V5() {
     <View style={d.fill}>
       <View style={[d.pair, { flex: undefined, height: small ? 210 : 330, flexDirection: 'row' }]}>
         <Person look={skin.look} calm={calm} label="How you stand today" stance={{ ...stanceOf(answers), head: 0 }} guides={['shoulders']} style={[d.fill, { backgroundColor: skin.page2 }]} top={top + 20} bottom={10} />
-        <Person look={skin.look} calm={calm} label={moveOf(mine[0]).how} pose={moveOf(mine[mine.length - 1]).pose} turn={moveOf(mine[mine.length - 1]).turn} marks={moveOf(mine[mine.length - 1]).marks} style={d.fill} top={top + 20} bottom={10} />
+        <Person look={skin.look} calm={calm} label={shown ? moveOf(shown).how : 'A person seen from the side'} pose={shown ? moveOf(shown).pose : 'stand'} turn={shown ? moveOf(shown).turn : 90} marks={shown ? moveOf(shown).marks : undefined} style={d.fill} top={top + 20} bottom={10} />
       </View>
       <ScrollView style={d.fill} contentContainerStyle={{ padding: 26, gap: 14 }}>
-        <H>It is in your plan</H>
-        <T k="lead">{mine.map((m) => moveOf(m).name).join(' and ')}, {placeOf(state.place ?? 'warmup').said.replace('my ', 'your ')}.</T>
+        <H>{mine.length ? 'It is in your plan' : 'Nothing to practice for now'}</H>
+        <T k="lead">{mine.length ? `${list(mine.map((m, i) => (i ? moveOf(m).name.toLowerCase() : moveOf(m).name)))}, ${placeOf(state.place ?? 'warmup').said.replace('my ', 'your ')}.` : 'You chose neither of each pair, and that is fine. What you noticed is kept.'}</T>
         <Undo where="*" />
         <T k="body" color={skin.soft}>We look at the same pairs again on {laterOf(state.weeks).date}, and you will see both answers side by side.</T>
         <View style={[d.foot, { justifyContent: 'flex-start', gap: 22, flexWrap: scale > 1.3 ? 'wrap' : 'nowrap' }]}>{LATER.filter((x) => x.weeks !== state.weeks).map((x) => <Quiet key={x.weeks} label={x.name} onPress={() => act({ type: 'weeks', weeks: x.weeks })} testID={`ly2-weeks-${x.weeks}`} />)}</View>
       </ScrollView>
-      <View style={[d.base, d.foot, { paddingBottom: bottom + 18 }]}><Quiet label="Change it" testID="ly2-back" onPress={() => act({ type: 'go', step: 'plan' })} /><Main label="Close" testID="ly2-close" onPress={() => act({ type: 'again' })} style={d.fill} /></View>
+      <View style={[d.base, d.foot, { paddingBottom: bottom + 18 }]}><Quiet label="Change it" testID="ly2-back" onPress={() => act(mine.length ? { type: 'go', step: 'plan' } : { type: 'go', step: 'practice' })} /><Main label="Close" testID="ly2-close" onPress={() => act({ type: 'again' })} style={d.fill} /></View>
     </View>
   );
 }
@@ -116,5 +123,5 @@ function Two({ id, pair, foot, onPick, picked, chosen }: { id: string; pair: Pai
 }
 const d = StyleSheet.create({
   fill: { flex: 1 }, pair: { flex: 1, flexDirection: 'row' }, half: { flex: 1 }, name: { marginHorizontal: 10, marginBottom: 12, paddingVertical: 9, paddingHorizontal: 8, borderRadius: 18, minHeight: 48, justifyContent: 'center' },
-  base: { paddingHorizontal: 22, paddingTop: 10, gap: 4 }, middle: { minHeight: 56, borderRadius: 999, paddingHorizontal: 18 }, foot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 14, minHeight: 48 }, said: { minHeight: 46, paddingVertical: 4 },
+  base: { paddingHorizontal: 22, paddingTop: 10, gap: 4 }, middle: { minHeight: 56, borderRadius: 999, paddingHorizontal: 18 }, foot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 14, minHeight: 48 }, said: { minHeight: 44, paddingVertical: 3, paddingHorizontal: 8 }, sides: { flexDirection: 'row' }, side: { flex: 1, paddingBottom: 10 },
 });

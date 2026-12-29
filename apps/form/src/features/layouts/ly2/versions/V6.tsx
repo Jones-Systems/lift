@@ -3,7 +3,7 @@
 // Something extra: hands-free, and read aloud if you like. The exercises can be led the same way.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { answered, count, doseOf, EVEN_NOTE, extraSide, LATER, laterOf, minutesOf, moveOf, movesOf, PARTS, PLACES, placeOf, WHY, wordsOf, type Answer, type Move } from '../model';
+import { answered, count, doseOf, EVEN_NOTE, extraSide, LATER, laterOf, minutesOf, moveOf, movesOf, PARTS, PLACES, placeOf, stanceOf, WHY_SHORT, wordsOf, type Answer, type Move } from '../model';
 import { Person } from '../person/Person';
 import type { PersonProps } from '../person/types';
 import { paper, type Skin } from '../skin';
@@ -60,8 +60,8 @@ export function V6() {
     </>, <View style={v.two}><Quiet label="Look again" testID="ly2-back" onPress={() => act({ type: 'go', step: 'check' })} /><Main label="Next" disabled={!all} onPress={() => act({ type: 'go', step: 'practice' })} style={v.fill} /></View>);
   }
   if (step === 'practice') {
-    return page(`${count(chosen.length, 'small exercise')} for you`, <>
-      <T k="body" color={skin.soft}>{EVEN_NOTE} {WHY}</T>
+    return page(count(chosen.length, 'small exercise'), <>
+      <T k="body" color={skin.soft}>{EVEN_NOTE} {WHY_SHORT}</T>
       {chosen.map((id) => { const m = moveOf(id); return <View key={id} style={v.item}><Person look={skin.look} calm label={m.how} pose={m.pose} turn={m.turn} crop={m.crop} marks={m.marks} flip={m.sided && extraSide(state) === 'right'} style={v.small} /><View style={v.fill}><T k="head">{m.name}</T><T k="body">{doseOf(state, id)}</T><T k="small" color={skin.soft}>For {m.wakes}</T></View></View>; })}
     </>, <><Main label={`Lead me through, ${minutesOf(state)} minutes`} onPress={() => act({ type: 'go', step: 'do' })} testID="ly2-lead" /><View style={[v.two, { justifyContent: 'space-between' }]}><Quiet label="Back" testID="ly2-back" onPress={() => act({ type: 'go', step: 'write' })} /><Quiet label="Just put them in my plan" testID="ly2-main" onPress={() => act({ type: 'go', step: 'plan' })} /></View></>);
   }
@@ -71,8 +71,9 @@ export function V6() {
     </>, <View style={v.two}><Quiet label="Back" testID="ly2-back" onPress={() => act({ type: 'go', step: 'practice' })} /><Main label="Keep this" disabled={!state.place} onPress={() => act({ type: 'go', step: 'saved' })} style={v.fill} /></View>);
   }
   return page('It is in your plan', <>
-    <T k="lead">{chosen.map((id) => moveOf(id).name).join(', ')}, {placeOf(state.place ?? 'warmup').said.replace('my ', 'your ')}.</T>
-    <T k="lead">We step back and look again on {laterOf(state.weeks).date}.</T>
+    <T k="lead">{chosen.map((id, i) => (i ? moveOf(id).name.toLowerCase() : moveOf(id).name)).join(', ')}, {placeOf(state.place ?? 'warmup').said.replace('my ', 'your ')}.</T>
+    <Person look={skin.look} calm label="How you stood today" stance={{ ...stanceOf(answers), head: 0 }} guides={['shoulders', 'hips']} style={{ height: small ? 200 : 330 }} />
+    <View><T k="body" color={skin.soft}>Step back and look again on</T><T k="huge" size={small ? 38 : 46}>{laterOf(state.weeks).date.split(', ')[1]}</T></View>
     <View style={v.three}>{LATER.map((x) => <Press key={x.weeks} role="radio" on={state.weeks === x.weeks} label={x.name} testID={`ly2-weeks-${x.weeks}`} onPress={() => act({ type: 'weeks', weeks: x.weeks })} style={[v.word, state.weeks === x.weeks && { backgroundColor: skin.deep }]}><T k="label" size={17} most={1.5} center color={state.weeks === x.weeks ? skin.onDeep : skin.link}>{x.weeks} weeks</T></Press>)}</View>
     <SeeLink />
   </>, <View style={v.two}><Quiet label="Change it" testID="ly2-back" onPress={() => act({ type: 'go', step: 'plan' })} /><Main label="Close" testID="ly2-close" onPress={() => act({ type: 'again' })} style={v.fill} /></View>);
@@ -118,5 +119,5 @@ function Across({ lines, from, aloud, toggle, onEnd, last }: { lines: readonly L
 }
 const v = StyleSheet.create({
   fill: { flex: 1 }, base: { paddingHorizontal: 24, paddingTop: 8, gap: 4 }, two: { flexDirection: 'row', alignItems: 'center', gap: 18 }, three: { flexDirection: 'row', gap: 6, marginHorizontal: -10 }, word: { flex: 1, minHeight: 46, borderRadius: 999, paddingHorizontal: 8 },
-  item: { flexDirection: 'row', gap: 16, alignItems: 'center' }, small: { width: 92, height: 124 }, choice: { borderRadius: 22, paddingHorizontal: 20, paddingVertical: 16, gap: 4 }, track: { flexDirection: 'row', gap: 6, paddingTop: 6 }, bit: { height: 4, borderRadius: 2, overflow: 'hidden' },
+  item: { flexDirection: 'row', gap: 14, alignItems: 'center' }, small: { width: 84, height: 116 }, choice: { borderRadius: 22, paddingHorizontal: 20, paddingVertical: 16, gap: 4 }, track: { flexDirection: 'row', gap: 6, paddingTop: 6 }, bit: { height: 4, borderRadius: 2, overflow: 'hidden' },
 });

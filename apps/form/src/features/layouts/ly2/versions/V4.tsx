@@ -31,12 +31,12 @@ export function V4() {
     const p = partOf(id), a = answers[id], mv = MOVE_AT[id], on = mv && chosen.includes(mv);
     if (tab === 'practice' && !mv) return null;
     const head = tab === 'practice' ? moveOf(mv!).name : tab === 'again' ? wordsOf(id, then ? BEFORE[id] : a ?? BEFORE[id]).short : a ? wordsOf(id, a).short : 'Take a look';
-    const over = tab === 'practice' ? (on ? moveOf(mv!).short : 'Not in your set') : p.name;
     const changed = tab === 'again' && a && a !== BEFORE[id];
+    const over = tab === 'practice' ? (on ? moveOf(mv!).short : 'Not in your set') : changed ? `${p.name}, ${then ? 'then' : 'changed'}` : p.name;
     return (
       <Press key={id} onPress={() => setOpen(id)} label={`${p.name}. ${head}`} testID={`ly2-line-${id}`} style={[h.row, large ? null : { position: 'absolute', left: 0, right: 0, top: ys[i] }]}>
         <T k="small" most={1.5} color={skin.soft}>{over}</T>
-        <T k={mint ? 'italic' : 'lead'} size={small ? (mint ? 23 : 21) : mint ? 28 : 23} most={1.4} color={(tab === 'practice' ? on : a || tab === 'again') ? (changed ? skin.link : skin.ink) : skin.link}>{head}{changed && !then ? ', new' : ''}</T>
+        <T k={mint ? 'italic' : 'lead'} size={small ? (mint ? 23 : 21) : mint ? 26 : 23} most={1.4} color={(tab === 'practice' ? on : a || tab === 'again') ? (changed ? skin.link : skin.ink) : skin.link}>{head}</T>
       </Press>
     );
   };
@@ -66,14 +66,14 @@ export function V4() {
   );
 
   function panel(): ReactNode {
-    const back = <Quiet label="All five" onPress={() => setOpen(null)} testID="ly2-back" a11y="Back to all five lines" />;
+    const back = <Quiet label={tab === 'practice' ? 'All four' : 'All five'} onPress={() => setOpen(null)} testID="ly2-back" a11y="Back to all the lines" />;
     if (open === 'why') return <><T k="read">{EVEN_NOTE} {WHY}</T><SeeLink />{back}</>;
     if (open === 'plan') return <><T k="head">When suits you?</T>{PLACES.map((x) => <Option key={x.id} id={x.id} on={state.place === x.id} label={x.name} more={x.when} onPress={() => { act({ type: 'place', place: x.id }); setOpen(null); }} />)}<Quiet label="Not yet" onPress={() => setOpen(null)} testID="ly2-back" /></>;
     if (!part) return null;
     if (m) {
       const on = chosen.includes(m.id);
       return <><T k="head">{m.name}</T><T k="body">{m.how}</T><T k="small" color={skin.soft}>{doseOf(state, m.id)}. It wakes {m.wakes}.</T>
-        <Main label={on ? 'Leave it out' : 'Add this one'} onPress={() => { act({ type: on ? 'drop' : 'add', move: m.id }); setOpen(null); }} testID="ly2-toggle" /><Quiet label="Show me again" onPress={() => act({ type: 'ask' })} testID="ly2-again" />{back}</>;
+        <Main label={on ? 'Keep it' : 'Add this one'} onPress={() => { if (!on) act({ type: 'add', move: m.id }); setOpen(null); }} testID="ly2-toggle" />{on ? <Quiet label="Leave it out" onPress={() => { act({ type: 'drop', move: m.id }); setOpen(null); }} testID="ly2-drop" /> : null}<Quiet label="Show me again" onPress={() => act({ type: 'ask' })} testID="ly2-again" />{back}</>;
     }
     if (tab === 'again') return <><T k="small" color={skin.soft}>{BEFORE_DATE}</T><T k="lead">{wordsOf(part.id, BEFORE[part.id]).said}</T><T k="small" color={skin.soft} style={{ marginTop: 8 }}>Today</T><T k="lead">{answers[part.id] ? wordsOf(part.id, answers[part.id]).said : 'Not looked at yet.'}</T>
       <T k="small" color={skin.soft} style={{ marginTop: 8 }}>Next look</T>{LATER.map((x) => <Option key={x.weeks} id={String(x.weeks)} on={state.weeks === x.weeks} label={x.date.split(', ')[1]} onPress={() => act({ type: 'weeks', weeks: x.weeks })} />)}{back}</>;
@@ -89,6 +89,6 @@ function Option({ id, label, more, on, onPress }: { id: string; label: string; m
 }
 const h = StyleSheet.create({
   fill: { flex: 1 }, head: { paddingHorizontal: 24, gap: 2 }, body: { flex: 1, flexDirection: 'row' }, person: { width: '49%' }, tallPerson: { width: '53%', marginLeft: -10 }, personOpen: { width: '42%', marginLeft: 0 }, lines: { flex: 1, marginRight: 14 }, row: { minHeight: 60, justifyContent: 'center' },
-  panel: { flex: 1 }, panelIn: { paddingRight: 20, paddingVertical: 14, flexGrow: 1, justifyContent: 'center' }, base: { paddingHorizontal: 20, paddingTop: 6, gap: 6 }, two: { flexDirection: 'row', gap: 14, alignItems: 'center' }, when: { flex: 1, borderRadius: 999, minHeight: 54, paddingHorizontal: 12 },
+  panel: { flex: 1 }, panelIn: { paddingLeft: 10, paddingRight: 20, paddingVertical: 14, flexGrow: 1, justifyContent: 'center' }, base: { paddingHorizontal: 20, paddingTop: 6, gap: 6 }, two: { flexDirection: 'row', gap: 14, alignItems: 'center' }, when: { flex: 1, borderRadius: 999, minHeight: 54, paddingHorizontal: 12 },
   tabs: { flexDirection: 'row', justifyContent: 'space-between' }, tab: { minHeight: 48, flex: 1, alignItems: 'center', gap: 3 }, mark: { height: 3, width: 26, borderRadius: 2 }, option: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 10 },
 });

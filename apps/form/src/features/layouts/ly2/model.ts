@@ -96,6 +96,8 @@ export const laterOf = (weeks: number) => LATER.find((l) => l.weeks === weeks) ?
 export const TODAY = 'Tuesday, March 9';
 
 export const WHY = 'Large muscles move you. Small ones quietly hold your head, shoulder blades, hips and feet in place while you move. When they get little practice, other muscles do their share. A few slow repeats, done often, give them their practice back.';
+/** The same explanation in two sentences, where the screen is mostly picture. */
+export const WHY_SHORT = 'Large muscles move you. Small ones quietly hold you in place, and a few slow repeats, done often, keep them in practice.';
 export const EVEN_NOTE = 'Nobody is perfectly even, and you don’t need to be.';
 export const SEE = {
   title: 'When to see someone',
@@ -144,6 +146,15 @@ export function wordsOf(part: PartId, a: Answer | undefined): { short: string; s
   const p = partOf(part), found = p.answers.find((x) => x.id === a);
   if (found) return found;
   return a === 'unsure' ? { short: 'Hard to tell', said: `Your ${p.name.toLowerCase()} ${p.name.endsWith('s') ? 'were' : 'was'} hard to judge today.`, phrase: 'I could not tell' } : { short: '', said: '', phrase: '' };
+}
+/** What was noticed in as few words as make sense alone, for half a screen. */
+export function briefOf(part: PartId, a: Answer | undefined): string {
+  const name = partOf(part).name, side = a === 'left' ? 'left' : 'right', one = a === 'left' || a === 'right';
+  if (!a || a === 'unsure') return `${name}, hard to tell`;
+  if (part === 'head') return a === 'over' ? 'Head rests easily' : a === 'front' ? 'Head a little in front' : 'Head in front';
+  if (part === 'feet') return one ? `More weight on the ${side}` : 'Weight on both feet';
+  if (part === 'balance') return one ? `Steadier on the ${side}` : 'Steady on both legs';
+  return one ? `${side[0].toUpperCase()}${side.slice(1)} ${part === 'hips' ? 'hip' : 'shoulder'} higher` : `${name} about even`;
 }
 /** The person as the answers describe them, a little larger than life so it can be seen. */
 export function stanceOf(answers: State['answers']): Stance {
