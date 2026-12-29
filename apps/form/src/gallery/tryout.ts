@@ -3,6 +3,7 @@ import type { Account, PerformedSet, Plan, Schedule, ScheduleChangeInput, Workou
 import { FormResources } from '../api/resources';
 import { ApiError, FormTransport } from '../api/transport';
 import { validateManualCommandConfirmation } from '../body/manualCommandConfirmation';
+import type { ManualMeasurement } from '../body/manualMeasurements';
 import { validateManualRetentionCommandConfirmation } from '../body/manualRetentionConfirmation';
 import * as retention from '../body/manualRetentionContract';
 import { createCommandCustody } from '../integration/commandCustody';
@@ -78,7 +79,12 @@ export function sampleTraining() {
   let favorites = { revision: 0, order: [] as string[] };
   const manual = { status: 'available', scope: 'manual_only', provenance: 'manual_reported' };
   const statement = retention.MANUAL_RETENTION_STATEMENT_BINDING;
-  const weights = new Map<string, { measuredOn: string; value: number }>();
+  const weights = new Map<string, ManualMeasurement>();
+  for (const [i, value] of [72, 72.4, 72.2].entries()) {
+    const id = '11111111-1111-4111-8111-11111111111' + i;
+    weights.set(id, { id, kind: 'weight', value, unit: 'kg', originalUnit: 'kg', measuredOn: addDays(today, i * 3 - 7),
+      provenance: 'manual_reported', note: null });
+  }
   const api = new FormTransport('https://gallery.invalid', { async load() { return null; }, async save() {}, async clear() {} },
     async (url, init) => {
       const { pathname } = new URL(String(url));
@@ -113,7 +119,7 @@ export function sampleTraining() {
         case '/v1/body/measurements': {
           if (init?.method === 'GET') return json({ items: [...weights.values()].sort((a, b) => a.measuredOn.localeCompare(b.measuredOn)) });
           if (input.replacesWeight) weights.delete(input.replacesWeight);
-          const row = { id: key, kind: 'weight', value: input.value, unit: 'kg', originalUnit: 'kg',
+          const row: ManualMeasurement = { id: key, kind: 'weight', value: input.value, unit: 'kg', originalUnit: 'kg',
             measuredOn: input.measuredOn, provenance: 'manual_reported', note: null };
           weights.set(key, row);
           return json(row);

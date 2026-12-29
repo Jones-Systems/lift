@@ -10,6 +10,7 @@ import { YourWeekSlot } from '../features/schedule/YourWeekScreen';
 import type { WeekTarget } from '../features/schedule/yourWeek';
 import { FoundationProvider } from '../features/shared/foundation';
 import { HiddenScreens } from '../features/shared/screenFocus';
+import { Footnote, Gutter } from '../features/shared/ui';
 import { TrainingSlot } from '../features/training/TrainingSlot';
 import { account, plans, sampleTraining } from './tryout';
 
@@ -70,6 +71,7 @@ export function TryoutGallery() {
   const shared = { account, resources: sample.resources, appMode: account.preferences.appMode, entitlements: null,
     openAccount: nothing, openPlans: nothing, reload: async () => {} };
   return <FoundationProvider>
+    <Gutter><Footnote text="Sample data only · Reload to reset" /></Gutter>
     <View style={{ flex: 1, display: page ? 'none' : 'flex' }}>
       <HiddenScreens hidden={!!page}>
         <TrainingSlot {...shared} {...sample} plans={plans} storedPlans={plans} activePlan={plans[0]!}
