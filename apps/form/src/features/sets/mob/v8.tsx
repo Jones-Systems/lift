@@ -133,7 +133,7 @@ function Today({ f, lines, offers }: { f: Flow<X>; lines: readonly Line[]; offer
     <Box fill={1}>
       <Scroll>
         <Box pt={8} g={2}><T ink="soft">{TODAY}</T><T kind="title" accessibilityRole="header">{f.s.done ? 'Logged.' : own.length ? 'Your workout, day 1' : 'A first short workout'}</T></Box>
-        <Box row g={24} mt={10} mb={8}><Box><T kind="figure" tab>{own.length + taken.length}</T><T kind="small" ink="soft">movements</T></Box><Box><T kind="figure" tab>{sets}</T><T kind="small" ink="soft">sets</T></Box>{taken.length ? <Box><T kind="figure" tab ink="accent">{taken.length}</T><T kind="small" ink="soft">added by Form</T></Box> : null}</Box>
+        <Box row wrap g={24} mt={10} mb={8}><Box><T kind="figure" tab>{own.length + taken.length}</T><T kind="small" ink="soft">{own.length + taken.length === 1 ? 'movement' : 'movements'}</T></Box><Box><T kind="figure" tab>{sets}</T><T kind="small" ink="soft">{sets === 1 ? 'set' : 'sets'}</T></Box>{taken.length ? <Box><T kind="figure" tab ink="accent">{taken.length}</T><T kind="small" ink="soft">added by Form</T></Box> : null}</Box>
         {own.map((l) => <Box key={l.id} row ends g={12} tall={44}><Box shrink fill={1}><T kind="name">{l.name}</T></Box><T tab ink="soft">{sized(l)}</T></Box>)}
         {taken.map((m) => <Box key={m.slot} row ends g={12} tall={44}><Box row g={8} shrink fill={1}><Glyph name="plus" ink="accent" small /><Box shrink><T kind="name">{m.name}</T></Box></Box><T tab ink="soft">{`${m.sets} × ${m.reps}`}</T></Box>)}
         {life.length ? <Box mt={12}><T ink="soft">{`Also this week: ${listed(life.map((l) => l.name.toLowerCase()))}.`}</T></Box> : null}

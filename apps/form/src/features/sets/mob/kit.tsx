@@ -24,7 +24,7 @@ export function Box({ children, testID, label, live, ...box }: BoxProps & { chil
 }
 export function T({ kind, ink, mid, end, tab, strike, under, strong, reach, airy, ...rest }: Omit<TextProps, 'style'> & WordProps) {
   const { name, scale } = useTheme();
-  return <Text {...rest} style={wordStyle({ kind, ink, mid, end, tab, strike, under, strong, reach, airy }, name, scale)} />;
+  return <Text {...rest} style={wordStyle({ kind, ink, mid, end, tab, strike, under, strong, reach, airy }, name, rest.maxFontSizeMultiplier ? Math.min(scale, rest.maxFontSizeMultiplier) : scale)} />;
 }
 export const Glyph = ({ name, ink = 'ink', small, big }: { name: IconName; ink?: Ink; small?: boolean; big?: boolean }) => <Icon name={name} size={big ? icons.big : small ? icons.small : icons.size} color={useTheme().c[ink]} />;
 /** A box to check, outlined so it can be seen on every background. */
@@ -138,12 +138,13 @@ export function Sheet({ children, onClose, title }: { children: ReactNode; onClo
   );
 }
 /** The 3D person in a box of its own. `once` shows one rep as it appears; with reduced motion only the button does. */
-export function Figure({ move, on = 'paper', name, once, at, tall, fill, button = true }: { move: MoveFile; on?: Ink; name: string; once?: boolean; at?: number; tall?: number; fill?: number; button?: boolean }) {
+export function Figure({ move, on = 'paper', name, once, at, tall, fill, demo, button = true }: { move: MoveFile; on?: Ink; name: string; once?: boolean; at?: number; tall?: number; fill?: number; demo?: boolean; button?: boolean }) {
+  const roomy = useRoomy(), stacked = demo && roomy;
   const { c } = useTheme(), still = useReduceMotion(), [asks, setAsks] = useState(0);
   return (
-    <Box tall={tall} fill={fill} clip>
-      <Box cover><Person move={move} back={c[on]} rep={(once && !still ? 1 : 0) + asks} at={at} label={`A person showing: ${name.toLowerCase()}`} /></Box>
-      {button ? <Box cover items="flex-end"><Box fill={1} /><Tap id={`show-${move}`} label={`Show one ${name.toLowerCase()}`} onPress={() => setAsks((n) => n + 1)} row g={6} px={14} mb={8} mr={fill === undefined ? 0 : 16} r={24} bg="card" down="tint"><Glyph name="play" small /><T kind="small" strong>Show me</T></Tap></Box> : null}
+    <Box tall={tall} fill={fill} grow={demo} clip>
+      <Box grow tall={demo ? layout.demo : undefined}><Box cover><Person move={move} back={c[on]} rep={(once && !still ? 1 : 0) + asks} at={at} label={`A person showing: ${name.toLowerCase()}`} /></Box></Box>
+      {button ? <Box cover={!stacked} items="flex-end">{stacked ? null : <Box fill={1} />}<Tap id={`show-${move}`} label={`Show one ${name.toLowerCase()}`} onPress={() => setAsks((n) => n + 1)} row g={6} px={14} mb={8} mr={fill === undefined && !demo ? 0 : 16} r={24} bg="card" down="tint"><Glyph name="play" small /><T kind="small" strong>Show me</T></Tap></Box> : null}
     </Box>
   );
 }

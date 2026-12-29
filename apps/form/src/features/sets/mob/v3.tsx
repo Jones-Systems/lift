@@ -56,11 +56,11 @@ function Day({ f, to }: { f: Flow<X>; to: (n: number) => void }) {
   const { day, sore, moved } = f.s.x, a = settle(f.s.a), done = f.s.done, told = answered(f.s.a), [used, setUsed] = useState(false), place = matters(f.s.a, 'place');
   const title = (t: string, body: string) => <Box g={4} mb={12}><T kind="title" accessibilityRole="header">{t}</T><T>{body}</T></Box>;
   if (day === 1) return (
-    <Box fill={1}>
+    <Scroll px={0}>
       <Box px={20}>{title(done ? 'That was your first.' : 'Ten minutes to begin.', done ? 'Come back tomorrow, or don’t. The week stays open.' : 'Three movements you half know already.')}</Box>
-      <Figure move="chair-stand" name="Chair stand" fill={1} once />
+      <Figure move="chair-stand" name="Chair stand" demo once />
       <Box px={20} g={10} pb={6}><Start f={f} label={done ? 'Do it again' : 'Start the ten minutes'} /><Ask f={f} topic="level" ask="Done this kind of thing before?" /></Box>
-    </Box>
+    </Scroll>
   );
   if (day === 2) return (
     <Scroll>

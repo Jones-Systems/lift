@@ -31,9 +31,11 @@ export function V1({ state }: VersionProps) {
     case 'move': return (
       <Screen bg="calm">
         <Bar onBack={f.canBack ? f.back : undefined} onLater={f.later} />
-        <Box px={20} g={4}><T kind="hero" accessibilityRole="header">{stand ? 'Five times.' : 'Ten times.'}</T><T kind="head">{stand ? 'Lean forward a little, then stand. Sit back down slowly.' : 'Fingers on a counter. Rise, wait a moment, lower.'}</T></Box>
-        <Figure move={stand ? 'chair-stand' : 'heel-raise'} name={stand ? 'Chair stand' : 'Heel raise'} on="calm" fill={1} />
-        <Foot><T kind="small" ink="soft" mid>Put the phone down where you can see it.</T><Button id="did" label={stand ? 'I did all five' : 'I did all ten'} onPress={() => f.go('felt', { x: { felt: null } })} /><Say id="stopped" label="I stopped before the end" mid ink="ink" onPress={() => f.go('felt', { x: { felt: 'hard' }, a: { ...s.a, ...FELT.hard.a } })} /></Foot>
+        <Scroll px={0}>
+          <Box px={20} g={4}><T kind="hero" accessibilityRole="header">{stand ? 'Five times.' : 'Ten times.'}</T><T kind="head">{stand ? 'Lean forward a little, then stand. Sit back down slowly.' : 'Fingers on a counter. Rise, wait a moment, lower.'}</T></Box>
+          <Figure move={stand ? 'chair-stand' : 'heel-raise'} name={stand ? 'Chair stand' : 'Heel raise'} on="calm" demo />
+          <Foot><T kind="small" ink="soft" mid>Put the phone down where you can see it.</T><Button id="did" label={stand ? 'I did all five' : 'I did all ten'} onPress={() => f.go('felt', { x: { felt: null } })} /><Say id="stopped" label="I stopped before the end" mid ink="ink" onPress={() => f.go('felt', { x: { felt: 'hard' }, a: { ...s.a, ...FELT.hard.a } })} /></Foot>
+        </Scroll>
       </Screen>
     );
     case 'felt': return <FeltScreen f={f} />;
@@ -54,11 +56,13 @@ export function V1({ state }: VersionProps) {
     case 'home': return <Home f={f}><Today f={f} /></Home>;
     default: return (
       <Screen bg="calm">
-        <Box px={20} pt={16} g={8}><T kind="hero" accessibilityRole="header">{stand ? 'Start by standing up.' : 'Start on your toes.'}</T><T>{stand ? 'Sit on a chair and stand up five times. How it feels tells Form where your plan should begin.' : 'Hold a counter and rise onto your toes ten times. How it feels tells Form where to begin.'}</T></Box>
-        <Figure key={s.x.move} move={stand ? 'chair-stand' : 'heel-raise'} name={stand ? 'Chair stand' : 'Heel raise'} on="calm" fill={1} once />
-        <Foot><Button id="ready" label={stand ? 'I have a chair' : 'I have something to hold'} onPress={() => f.go(s.health === 'clear' || s.health === 'seen' ? 'move' : 'health')} />
-          <Say id="other" label={stand ? 'I’d rather not use a chair' : 'Use a chair instead'} mid ink="ink" onPress={() => f.put({ x: { move: stand ? 'heels' : 'stand' } })} />
-          <Box row mid g={16} wrap><Say id="skip-move" label="Skip this" plain ink="soft" onPress={() => f.go('plan')} /><HaveAccount f={f} ink="ink" /></Box></Foot>
+        <Scroll px={0}>
+          <Box px={20} pt={16} g={8}><T kind="hero" accessibilityRole="header">{stand ? 'Start by standing up.' : 'Start on your toes.'}</T><T>{stand ? 'Sit on a chair and stand up five times. How it feels tells Form where your plan should begin.' : 'Hold a counter and rise onto your toes ten times. How it feels tells Form where to begin.'}</T></Box>
+          <Figure key={s.x.move} move={stand ? 'chair-stand' : 'heel-raise'} name={stand ? 'Chair stand' : 'Heel raise'} on="calm" demo once />
+          <Foot><Button id="ready" label={stand ? 'I have a chair' : 'I have something to hold'} onPress={() => f.go(s.health === 'clear' || s.health === 'seen' ? 'move' : 'health')} />
+            <Say id="other" label={stand ? 'I’d rather not use a chair' : 'Use a chair instead'} mid ink="ink" onPress={() => f.put({ x: { move: stand ? 'heels' : 'stand' } })} />
+            <Box row mid g={16} wrap><Say id="skip-move" label="Skip this" plain ink="soft" onPress={() => f.go('plan')} /><HaveAccount f={f} ink="ink" /></Box></Foot>
+        </Scroll>
       </Screen>
     );
   }

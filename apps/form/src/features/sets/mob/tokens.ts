@@ -95,15 +95,15 @@ export function wordStyle(w: WordProps, style: StyleName, scale: number): TextSt
 }
 export const fieldStyle = (style: StyleName, scale: number, tall: boolean, grow: boolean, digits = false): TextStyle => {
   const c = colors[style], role = type[style].body, by = Math.min(scale, role.most);
-  return { minHeight: tall ? 148 : 52, borderRadius: round[style].chip, backgroundColor: c.card, borderWidth: 1.5, borderColor: c.line, paddingHorizontal: digits ? 4 : 14, paddingVertical: tall ? 12 : 10, textAlign: digits ? 'center' : 'auto', color: c.ink, fontFamily: digits ? STRONG : role.face, fontSize: role.size * by, lineHeight: role.line * by, textAlignVertical: tall ? 'top' : 'center', flexShrink: grow ? 1 : 0, flexGrow: grow ? 1 : 0 };
+  return { minHeight: tall ? Math.max(148, role.line * by * 4 + 28) : 52, borderRadius: round[style].chip, backgroundColor: c.card, borderWidth: 1.5, borderColor: c.line, paddingHorizontal: digits ? 4 : 14, paddingVertical: tall ? 12 : 10, textAlign: digits ? 'center' : 'auto', color: c.ink, fontFamily: digits ? STRONG : role.face, fontSize: role.size * by, lineHeight: role.line * by, textAlignVertical: tall ? 'top' : 'center', minWidth: 0, flexShrink: grow ? 1 : 0, flexGrow: grow ? 1 : 0 };
 };
-export const layout = { widest: 480, safeTop: 14, safeBottom: 12, target: 48, side: 20, scrim: '#14202a73', short: 720 } as const;
+export const layout = { widest: 480, safeTop: 14, safeBottom: 12, target: 48, side: 20, scrim: '#14202a73', short: 720, demo: 220, choice: 144, timeColumn: 96, planTabScale: 1.6 } as const;
 export const ms = { rise: 260, tone: 480, person: 420, mark: 1400, word: 62 } as const;
 export const riseBy = 10;
 export const icons = { size: 22, small: 18, big: 36, stroke: 2 } as const;
 export const sheetStyle = (bottom: number): ViewStyle => ({ borderTopLeftRadius: 26, borderTopRightRadius: 26, maxHeight: '90%', paddingBottom: bottom });
 /** Pages that go sideways: how much of the next one shows, and the space between. */
-export const pages = { peek: 52, gap: 12, box: { flex: 1, marginTop: 10 } as ViewStyle, row: { paddingHorizontal: 20, gap: 12 } as ViewStyle } as const;
+export const pages = { peek: 52, gap: 12, box: { flexGrow: 1, flexShrink: 0, marginTop: 10 } as ViewStyle, row: { paddingHorizontal: 20, gap: 12 } as ViewStyle } as const;
 
 /* The 3D person: slate and ink clothes, even light, nothing round it. */
 export const REP_SPEED = 0.72;

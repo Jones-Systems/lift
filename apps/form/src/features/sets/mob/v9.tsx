@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { Closed, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, PlanLine, SeeSomeone, StartButton, TermPick, TopicChips, TOPIC_ASK, useSheet } from './common';
 import { lower, movesOf, NOTHING, said, settle, useFlow, type Answers, type Flow, type Minutes, type Place, type Topic } from './flow';
-import { Bar, Box, Button, Changed, Figure, Foot, Glyph, Rise, Say, Screen, Scroll, Side, T, Tap, Tick, useShort, useTheme } from './kit';
+import { Bar, Box, Button, Changed, Figure, Foot, Glyph, Rise, Say, Screen, Scroll, Side, T, Tap, Tick, useRoomy, useShort, useTheme } from './kit';
+import { layout } from './tokens';
 import type { VersionProps } from './SetMob';
 
 /** The sample week starts on Tuesday 29 December 2026, a little after eight in the morning. */
@@ -48,6 +49,7 @@ export function V9({ state }: VersionProps) {
 /** Twelve times on the chosen day. The length moves the end of each, never the choice. */
 function When({ f }: { f: Flow<X> }) {
   const { x } = f.s, { round: r, scale } = useTheme(), short = useShort(), a = settle(f.s.a), first = f.s.done === 0 && f.s.member === 'none', tile = Math.round(66 * Math.min(scale, 1.6)), left = x.day === 0 && !x.week ? NOW : 0;
+  const choice = useRoomy() ? { wide: layout.choice, grow: true } : { fill: 1 };
   const now = () => f.go('home', { a: { ...f.s.a, minutes: a.minutes }, x: { day: 0, week: 0, time: NOW, stage: 'time', did: f.s.done, moved: null } });
   return (
     <Screen>
@@ -55,11 +57,11 @@ function When({ f }: { f: Flow<X> }) {
       <Scroll>
         <T kind="title" accessibilityRole="header">{first ? 'When could you spare twenty minutes?'.replace('twenty', a.minutes === 10 ? 'ten' : a.minutes === 30 ? 'thirty' : a.minutes === 45 ? 'forty-five' : 'twenty') : 'When suits you?'}</T>
         <Box mt={4} mb={12}><T ink="soft">The workout is made to fit it.</T></Box>
-        <Box row g={6} mb={14}>{([10, 20, 30, 45] as Minutes[]).map((n) => <Tap key={n} id={`len-${n}`} role="radio" on={a.minutes === n} label={`${n} minutes`} onPress={() => f.put({ a: { ...f.s.a, minutes: n } })} mid fill={1} r={r.chip} px={4} bg={a.minutes === n ? 'ink' : 'tint'}><T ink={a.minutes === n ? 'paper' : 'ink'} strong={a.minutes === n} maxFontSizeMultiplier={1.3} numberOfLines={1}>{`${n} min`}</T></Tap>)}</Box>
+        <Box row wrap g={6} mb={14}>{([10, 20, 30, 45] as Minutes[]).map((n) => <Tap key={n} id={`len-${n}`} role="radio" on={a.minutes === n} label={`${n} minutes`} onPress={() => f.put({ a: { ...f.s.a, minutes: n } })} mid {...choice} r={r.chip} px={4} bg={a.minutes === n ? 'ink' : 'tint'}><T ink={a.minutes === n ? 'paper' : 'ink'} strong={a.minutes === n} mid>{`${n} min`}</T></Tap>)}</Box>
         <Side g={6} label="Days" to={(x.day - 3) * (tile + 6)}>{DAYS.map(([d, date], i) => <Tap key={d} id={`day-${i}`} role="tab" on={x.day === i} label={`${LONG[d]}, ${x.week ? onDate(i, x.week) : date}`} onPress={() => f.put({ x: { day: i, time: i === 0 && !x.week && x.time !== null && x.time < NOW ? null : x.time } })} mid wide={tile} tall={60} r={r.chip} bg={x.day === i ? 'calm' : undefined}><T kind="small" ink="soft">{i === 0 && !x.week ? 'Today' : d}</T><T kind="head" tab>{(x.week ? onDate(i, x.week) : date).split(' ')[1]}</T></Tap>)}</Side>
         {PARTS.map((p) => (
           <Box key={p.name} mt={short ? 10 : 14} g={short ? 4 : 6}><T kind="small" ink="soft">{p.name}</T>
-            <Box row g={6}>{p.times.map((t) => { const gone = t < left, on = x.time === t && !gone; return <Tap key={t} id={`at-${t}`} role="radio" on={on} off={gone} dim={gone ? 0.35 : undefined} label={`${clock(t)} ${half(t)}${gone ? ', already past' : ''}`} onPress={() => f.put({ x: { time: t } })} mid fill={1} r={r.chip} px={2} ring={on ? 'accent' : 'line'} bg={on ? 'accent' : undefined} tall={short ? 48 : 54}><T strong={on} ink={on ? 'onAccent' : 'ink'} maxFontSizeMultiplier={1.4} numberOfLines={1}>{clock(t)}</T></Tap>; })}</Box></Box>
+            <Box row wrap g={6}>{p.times.map((t) => { const gone = t < left, on = x.time === t && !gone; return <Tap key={t} id={`at-${t}`} role="radio" on={on} off={gone} dim={gone ? 0.35 : undefined} label={`${clock(t)} ${half(t)}${gone ? ', already past' : ''}`} onPress={() => f.put({ x: { time: t } })} mid {...choice} r={r.chip} px={2} ring={on ? 'accent' : 'line'} bg={on ? 'accent' : undefined} tall={short ? 48 : 54}><T strong={on} ink={on ? 'onAccent' : 'ink'} mid>{clock(t)}</T></Tap>; })}</Box></Box>
         ))}
       </Scroll>
       <Foot>

@@ -132,7 +132,7 @@ function Member({ f }: { f: Flow<X> }) {
         <TermPick f={f} />
         <Box mt={12}>{QUESTIONS.map(([q, a], i) => <Box key={q}><Say id={`ask-${i}`} label={q} after={open === i ? 'chevron-up' : 'chevron-down'} onPress={() => setOpen(open === i ? null : i)} />{open === i ? <Rise><Box pb={10}><T>{a}</T></Box></Rise> : null}</Box>)}</Box>
       </Scroll>
-      <OfferDock f={f} onDone={() => f.go('home', { tab: 'today' })} />
+      <OfferDock f={f} no="Keep the free week" onDone={() => f.go('home', { tab: 'today' })} />
     </Screen>
   );
 }

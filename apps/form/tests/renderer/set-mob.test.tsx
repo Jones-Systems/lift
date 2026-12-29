@@ -72,6 +72,22 @@ describe('onboarding into membership', () => {
     expect(screen.getByText('Set 2 of 3')).toBeTruthy();
   });
 
+  test('one imported lift stays singular on the finish screen and Today', async () => {
+    await show(8);
+    await fireEvent.changeText(screen.getByTestId('routine'), 'Bench press 4x6 50 kg');
+    await press('bring-next', 'read-next', 'health-clear', 'not-now', 'start-workout', 'log', 'log', 'log', 'log');
+    expect(screen.getByText(/^1 movement, 4 sets\./)).toBeTruthy();
+    await press('workout-done');
+    expect(screen.getByText('movement')).toBeTruthy();
+  });
+
+  test.each([1, 2])('every day of a short plan has a movement (shorten taps: %i)', async (count) => {
+    await show(10, 'pattern');
+    for (let i = 0; i < count; i++) await press('shorter');
+    await press('pattern-yes');
+    expect(screen.getByText(/^Legs.*?, a little more$/)).toBeTruthy();
+  });
+
   test('words, a routine, minutes and a time are read the way they were meant', () => {
     const words = understand('My knees grumble. Two mornings a week would suit me, at home.');
     expect(answersFrom(words, [])).toMatchObject({ days: 2, place: 'home', care: ['knees'], minutes: null });

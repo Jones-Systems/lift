@@ -137,7 +137,7 @@ function Member({ f }: { f: Flow<X> }) {
         <Box mt={10} g={12}>{(two ? [`One of you pays. The other gets an account of their own.`, 'If one of you stops, the other keeps going. Nothing has to be explained.', 'Without membership you both keep the first week, any single workout and your own logs.'] : ['The plan goes on after the first week, and changes with how your sets went.', 'You can add a second person later for the difference in price.', 'Without membership you keep the first week, any single workout and your log.']).map((t) => <T key={t}>{t}</T>)}
           {two && mode === 'two' ? <Say id="go-one" plain ink="soft" label={`${people[0].name} would rather go alone`} onPress={() => f.put({ x: { mode: 'one' } })} /> : null}</Box>
       </Scroll>
-      <OfferDock f={f} price={two ? (year ? `${PRICE.two} a year for two` : '$19 a month for two') : undefined} onDone={() => f.go('home', { tab: 'today', a: people[0].a, health: people[0].health, x: { mine: null } })} />
+      <OfferDock f={f} no="Keep the free week" price={two ? (year ? `${PRICE.two} a year for two` : '$19 a month for two') : undefined} onDone={() => f.go('home', { tab: 'today', a: people[0].a, health: people[0].health, x: { mine: null } })} />
     </Screen>
   );
 }

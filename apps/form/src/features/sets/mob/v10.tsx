@@ -3,7 +3,8 @@
 import { useMemo, useState } from 'react';
 import { Closed, HaveAccount, HealthAsk, Home, OfferDock, SeeSomeone, StartButton, TermPick, useSheet } from './common';
 import { dose, listed, NOTHING, planOf, SLOT_WORDS, useFlow, type Answers, type Area, type Flow, type Move, type Place } from './flow';
-import { Bar, Box, Button, Changed, Chip, Chips, Figure, Glyph, Marked, Rise, Say, Screen, Scroll, T, Tap, useTheme } from './kit';
+import { Bar, Box, Button, Changed, Chip, Chips, Figure, Glyph, Marked, Rise, Say, Screen, Scroll, T, Tap, useRoomy, useTheme } from './kit';
+import { layout } from './tokens';
 import type { VersionProps } from './SetMob';
 
 type Body = 'fresh' | 'usual' | 'tired';
@@ -24,8 +25,14 @@ export function fit(minutes: number, place: Place, body: Body, area: Area | null
   return { moves, warm, each: moves.map((_, i) => base + (i < over ? 1 : 0)) };
 }
 
+function dayFocus(moves: readonly Move[], day: number) {
+  const start = day % moves.length;
+  const focus = moves.slice(start, start + 2).map((m) => SLOT_WORDS[m.slot].toLowerCase());
+  return listed(focus).replace(/^./, (c) => c.toUpperCase());
+}
+
 export function V10({ state }: VersionProps) {
-  const raw = useFlow<X>(10, 'home', X0, NAMED, state), { x } = raw.s, made = useMemo(() => fit(x.minutes, x.place, x.body, x.area), [x.minutes, x.place, x.body, x.area]);
+  const roomy = useRoomy(), raw = useFlow<X>(10, 'home', X0, NAMED, state), { x } = raw.s, made = useMemo(() => fit(x.minutes, x.place, x.body, x.area), [x.minutes, x.place, x.body, x.area]);
   const f: Flow<X> = { ...raw, s: { ...raw.s, own: made.moves, a: { ...raw.s.a, place: x.place, minutes: x.minutes <= 10 ? 10 : x.minutes <= 20 ? 20 : x.minutes <= 35 ? 30 : 45, days: 3, level: 'some', care: x.area ? [x.area] : [] } } }, { s } = f;
   if (s.closed) return <Closed f={f} />;
   switch (s.at) {
@@ -36,7 +43,7 @@ export function V10({ state }: VersionProps) {
         <Bar onBack={f.canBack ? f.back : undefined} />
         <Scroll>
           <T kind="title" accessibilityRole="header">{x.plan ? 'Your own three days, as a plan.' : 'What membership adds.'}</T>
-          <Box mt={12} g={6}>{DAYS.slice(0, 3).map(([d], i) => <Box key={d} row g={12} tall={40}><Box wide={96}><T strong>{d}</T></Box><Box wide={56}><T tab ink="soft">{clock(0)}</T></Box><Box shrink fill={1}><T>{listed(made.moves.slice(i, i + 2).map((m) => SLOT_WORDS[m.slot].toLowerCase())).replace(/^./, (c) => c.toUpperCase())}{i === 2 ? ', a little more' : ''}</T></Box></Box>)}</Box>
+          <Box mt={12} g={6}>{DAYS.slice(0, 3).map(([d], i) => <Box key={d} row={!roomy} g={roomy ? 2 : 12} tall={40}><Box row g={12}><Box wide={roomy ? undefined : 96}><T strong>{d}</T></Box><Box wide={roomy ? undefined : 56}><T tab ink="soft">{clock(0)}</T></Box></Box><Box shrink fill={roomy ? undefined : 1}><T>{dayFocus(made.moves, i)}{i === 2 ? ', a little more' : ''}</T></Box></Box>)}</Box>
           <Box mt={10} mb={16}><T>Each day picks up where the last one stopped, so you don’t repeat yourself and nothing is left out. Today only stays free, for as long as you like.</T></Box>
           <TermPick f={f} />
         </Scroll>
@@ -85,5 +92,6 @@ function Board({ f, made }: { f: Flow<X>; made: ReturnType<typeof fit> }) {
 }
 /** One stop on the timetable. Its height follows its minutes, so a short day looks short. */
 function Row({ at, name, more, long, strong }: { at: string; name: string; more: string; long: number; strong?: boolean }) {
-  return <Box row g={12} items="stretch" tall={long ? Math.max(38, 26 + long * 4) : 30}><Box wide={52}><T tab strong ink="soft">{at}</T></Box><Box wide={6} r={3} bg={strong ? 'accent' : 'line'} mb={4} /><Box fill={1} shrink row ends g={8} items="flex-start"><Box shrink><T kind={strong ? 'name' : 'body'}>{name}</T></Box><T tab ink="soft">{more}</T></Box></Box>;
+  const roomy = useRoomy();
+  return <Box row g={12} items="stretch" tall={long ? Math.max(38, 26 + long * 4) : 30}><Box wide={roomy ? layout.timeColumn : 52}><T tab strong ink="soft">{at}</T></Box><Box wide={6} r={3} bg={strong ? 'accent' : 'line'} mb={4} /><Box fill={1} shrink row={!roomy} ends g={roomy ? 0 : 8} items="flex-start"><Box shrink><T kind={strong ? 'name' : 'body'}>{name}</T></Box>{more ? <T tab ink="soft">{more}</T> : null}</Box></Box>;
 }
