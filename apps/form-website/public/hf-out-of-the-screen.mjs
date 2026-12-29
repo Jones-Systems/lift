@@ -58,7 +58,11 @@ const SCENES = {
     ]},
   },
 };
-const still = (r, frame, box, k) => ({left: box.left + (r.left - frame.left) / k, top: box.top + (r.top - frame.top) / k, width: r.width / k, height: r.height / k});
+/** Where something in the phone will be once the phone stands at its own size again. */
+function still(r, frame) {
+  const now = frame.getBoundingClientRect(), box = frame.offsetParent.getBoundingClientRect(), k = now.width / frame.offsetWidth || 1;
+  return {left: box.left + frame.offsetLeft + (r.left - now.left) / k, top: box.top + frame.offsetTop + (r.top - now.top) / k, width: r.width / k, height: r.height / k};
+}
 const among = (box, {act, v}) => [...box.querySelectorAll(`[data-act="${act}"]`)].find(b => v === undefined || b.dataset.v === String(v));
 
 /* ---------- One scene: a phone, its large part, and the way between them ---------- */
@@ -94,7 +98,7 @@ function createScene(root) {
 
   /** Where the large part would have to be, and how small, to sit exactly on its place in the phone, once the phone has come forward again. */
   function home() {
-    const box = q('.os-phone').getBoundingClientRect(), frame = q('.hf-phone').getBoundingClientRect(), back = frame.width / box.width || 1, seen = (is.from(app.glass) ?? app.glass).getBoundingClientRect(), r = still(seen, frame, box, back), base = slot.getBoundingClientRect(), a = is.anchor(part); if (!a || !r.width) return 'translate(0px,0px) scale(.6)';
+    const r = still((is.from(app.glass) ?? app.glass).getBoundingClientRect(), q('.hf-phone')), base = slot.getBoundingClientRect(), a = is.anchor(part); if (!a || !r.width) return 'translate(0px,0px) scale(.6)';
     let x = 0, y = 0; for (let n = a; n && n !== part; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
     const w = a.offsetWidth, h = a.offsetHeight, feet = is.fit === 'feet', k = feet ? Math.min(r.width / w, r.height / h) : r.width / w;
     const left = feet ? r.left + r.width / 2 - k * (x + w / 2) : r.left - k * x, top = feet ? r.top + r.height - k * (y + h) : r.top - k * y;

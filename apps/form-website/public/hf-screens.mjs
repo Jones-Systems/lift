@@ -34,7 +34,7 @@ const SECTION = {
 function today(s) {
   const at = s.plan.items[Math.min(s.picked, s.plan.items.length - 1)], going = s.session.on && s.session.phase !== 'done', done = s.session.phase === 'done';
   return `<div class="a-hero" data-key="hero">
-    ${figure({move: at.id, mode: 'play', turnable: false, bare: s.ask.place === 'hotel'}, `A person doing a ${at.name.toLowerCase()}`)}
+    ${figure({move: at.id, mode: 'play', reps: 1, turnable: false, bare: s.ask.place === 'hotel'}, `A person doing a ${at.name.toLowerCase()}`)}
     <h2 data-key="title">${esc(s.plan.title)}</h2>
     <div class="a-say" data-key="say">${Object.keys(SAY).map(k => btn('panel', k, `<span>${esc(SAY[k](s))}</span>${icon.down}`, `aria-expanded="${s.panel === k}" class="${s.change?.kind === k ? 'is-changed' : ''}"`)).join('')}</div>
   </div>

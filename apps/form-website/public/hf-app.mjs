@@ -68,10 +68,14 @@ export function createApp(glass, {state = initial(), onUse, onChange, figure = {
     if (s.typing && !scripted) { clearTimeout(thinking); const text = s.chat.at(-1).text, id = action.act === 'ask' ? action.v : understand(text); thinking = setTimeout(() => dispatch({act: 'answer', v: id}), calm.matches ? 60 : THINKING); }
     return s;
   }
+  // Scrolling the page past the phone is not using it: a wheel turn or the start of a swipe does not count, a tap, a key or a sideways drag does.
+  let down = null;
   const used = e => { if (e.isTrusted) onUse?.(e); };
+  glass.addEventListener('pointerdown', e => { down = e.pointerType === 'mouse' ? null : e.clientX; if (e.pointerType === 'mouse') used(e); });
+  glass.addEventListener('pointermove', e => { if (down !== null && Math.abs(e.clientX - down) > 12) { down = null; if (e.target.closest('.a-fig')) used(e); } });
   glass.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; used(e); dispatch({act: b.dataset.act, v: b.dataset.v}); });
   glass.addEventListener('submit', e => { e.preventDefault(); const input = e.target.elements.say, text = input.value.trim(); if (!text) { input.focus(); return; } used(e); input.value = ''; dispatch({act: 'say', v: text}); });
-  glass.addEventListener('pointerdown', used); glass.addEventListener('wheel', used, {passive: true}); glass.addEventListener('focusin', e => { if (e.target.matches(':focus-visible') && lastKey) used(e); });
+  glass.addEventListener('focusin', e => { if (e.target.matches(':focus-visible') && lastKey) used(e); });
   glass.addEventListener('keydown', e => {
     used(e); const group = e.target.closest('[data-rove]'), step = {ArrowRight: 1, ArrowLeft: -1}[e.key];
     if (group && step) { const all = [...group.querySelectorAll('button')], to = all[all.indexOf(e.target) + step]; if (to) { e.preventDefault(); dispatch({act: to.dataset.act, v: to.dataset.v}); to.focus({preventScroll: true}); } }
@@ -81,7 +85,7 @@ export function createApp(glass, {state = initial(), onUse, onChange, figure = {
   // Counts real time, so a busy or sleeping page never stretches a rest.
   const pulse = () => { clearInterval(beat); if (!live) return; let was = performance.now(); beat = setInterval(() => { const now = performance.now(), gone = (now - was) / 1000; was = now; if (!scripted && s.session.phase === 'rest' && s.session.left > 0) dispatch({act: 'tick', v: gone}); }, BEAT * 1000); };
   const app = {
-    glass, get state() { return s; }, get scripted() { return scripted; }, set scripted(on) { scripted = on; }, dispatch, showPerson,
+    glass, get state() { return s; }, get scripted() { return scripted; }, set scripted(on) { scripted = on; glass.classList.toggle('is-shown', on); }, dispatch, showPerson,
     /** Puts the app in a whole new state at once. Whatever was going on before is over. */
     set(next) { clearTimeout(thinking); s = next; draw(); if (view() && s.screen !== 'coach') view().scrollTop = 0; listeners.forEach(f => f(s, null)); },
     listen(f) { listeners.add(f); return () => listeners.delete(f); },

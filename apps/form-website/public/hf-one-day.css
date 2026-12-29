@@ -32,12 +32,12 @@
 .od-day:not(.is-pinned) .od-set{background:linear-gradient(#fcf1d8,#f4dfb4)}
 .od-day:not(.is-pinned) .od-rest{background:linear-gradient(#f3d3a4,#dca583)}
 .od-day:not(.is-pinned) .od-evening{background:linear-gradient(#17403a,#0f2b28);color:var(--moon)}
-@media(min-width:1100px){.is-calm .od-moment{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:center}.is-calm .od-moment .hf-strip{justify-content:center}.is-calm .od-moment:nth-child(even) .od-words{order:2}.is-calm .od-moment .od-words{padding-bottom:0}}
-@media(max-width:899px){.is-calm .od-bar{overflow-x:auto}}
-@media(min-width:900px){.od-day:not(.is-pinned) .od-pin{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}.od-day:not(.is-pinned) .od-moments,.od-day:not(.is-pinned) .od-bar{grid-column:1/-1}.od-day:not(.is-pinned) .od-bar{order:2}.od-day:not(.is-pinned) .od-moments{order:3}}
+@media(min-width:1100px){.is-calm .od-moment{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:center}.is-calm .od-moment .hf-strip{justify-content:safe center}.is-calm .od-moment:nth-child(even){grid-template-columns:minmax(0,8fr) minmax(0,4fr)}.is-calm .od-moment:nth-child(even) .od-words{order:2}.is-calm .od-moment .od-words{padding-bottom:0}}
+.is-calm .od-bar{order:2}.is-calm .od-moments{order:3}
+@media(min-width:900px){.od-day:not(.is-pinned) .od-pin{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}.od-day:not(.is-pinned) .od-moments,.od-day:not(.is-pinned) .od-bar{grid-column:1/-1}}
 
 /* With the phone pinned */
-.is-pinned{--step:100svh;height:calc(100svh + var(--step)*4.6);color:var(--ink)}
+.is-pinned{--step:88svh;height:calc(100svh + var(--step)*4.6);color:var(--ink)}
 .is-pinned .od-pin{position:sticky;top:0;height:100svh;overflow:clip;background:none;transition:color .5s}
 .is-pinned[data-now="4"] .od-pin{color:var(--moon)}
 .is-pinned .od-light,.is-pinned .od-light i{display:block;position:absolute;inset:0}
@@ -57,6 +57,8 @@
 .is-pinned .hf-strip{display:none}
 .is-pinned .od-bar,.is-pinned .hf-controls{position:absolute;z-index:3}
 .is-pinned .od-phone{position:absolute;z-index:2}
+
+.is-pinned:not(.is-theirs) .od-phone .a-view{overflow:hidden}
 
 /* Phones: words above, the app as large as it can be */
 @media(max-width:699px){
@@ -125,7 +127,8 @@
 /* Large: the phone moves across the middle as the day goes on, and the words take the room it leaves */
 @media(min-width:1100px){
   .is-pinned{--away:18.5vw;--side:calc((100vw - var(--pw))/2 - var(--gut) - clamp(36px,4.6vw,84px));--room:calc((100vw - var(--pw))/2 + var(--away) - var(--gut) - clamp(40px,5vw,96px))}
-  .is-pinned .od-phone{left:50%;margin-left:calc(var(--pw)/-2);transition:transform .9s cubic-bezier(.45,.05,.2,1)}
+  .is-pinned .od-phone{left:50%;margin-left:calc(var(--pw)/-2);transition:transform .8s cubic-bezier(.4,0,.15,1)}
+  .is-pinned .od-moment.is-now{transition:opacity .45s .34s}
   .is-pinned:is([data-now="1"],[data-now="4"]) .od-phone{transform:translateX(var(--away))}
   .is-pinned[data-now="2"] .od-phone{transform:translateX(calc(var(--away)*-1))}
   .is-pinned .od-intro{position:absolute;left:var(--gut);top:17svh;width:var(--side)}
@@ -154,16 +157,16 @@
 .od-later{position:relative;display:grid;gap:clamp(36px,5vw,72px);align-items:end;padding:clamp(72px,11vw,160px) var(--gut) clamp(40px,6vw,90px);background:var(--night);color:var(--moon)}
 .od-later-words{max-width:620px}
 .od-soon{margin:0 0 14px;font-size:18px;font-weight:600;color:#ffe7b3}
-.od-later h2{font-size:clamp(32px,4.4vw,64px);line-height:1.03}
+.od-later h2{font-size:clamp(32px,3.5vw,58px);line-height:1.05}
 .od-later .od-line{font-size:clamp(18px,1.6vw,22px)}
 .od-together{display:flex;align-items:flex-end;justify-content:center;min-height:clamp(250px,64vw,520px)}
-.od-together[hidden]{display:none}
+.od-together[hidden],.hf-one-day:not(.is-awake) .hf-end :is(.hf-lead,.hf-button){display:none}
 .od-together figure{flex:1;min-width:0;max-width:240px;margin:0 -1.5%;text-align:center}
 .od-together canvas{display:block;width:100%;height:auto;animation:od-arrive .9s ease-out both}
 .od-together figcaption{margin-top:12px;font-size:16px;color:#c2d3cc}
 @keyframes od-arrive{from{opacity:0}}
 @media(min-width:900px){.od-later{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:center}.od-together{min-height:clamp(380px,36vw,540px)}}
 /* The ending: the light of the next morning */
-.hf-one-day .hf-end{padding-top:clamp(300px,46vw,560px);background:linear-gradient(#0f2b28,#28453f 70px,#6d817b 180px,#b9c3bd clamp(200px,28vw,330px),#e4e5de clamp(270px,40vw,480px),#f4ece0)}
+.hf-one-day .hf-end{--dawn:clamp(320px,42vw,540px);padding-top:calc(var(--dawn)*1.02);background:linear-gradient(#0f2b28,#17352f calc(var(--dawn)*.1),#33504a calc(var(--dawn)*.25),#6a8079 calc(var(--dawn)*.43),#a3b0a9 calc(var(--dawn)*.6),#cfd3cb calc(var(--dawn)*.77),#e6e5dc calc(var(--dawn)*.94),#f1ebe0 calc(var(--dawn)*1.25),#f4ece0)}
 @media(prefers-reduced-motion:reduce){.od-together canvas{animation:none}}
 .is-pinned[data-now="4"] :is(.od-bar,.hf-controls) :focus-visible{outline-color:#ffe7b3}

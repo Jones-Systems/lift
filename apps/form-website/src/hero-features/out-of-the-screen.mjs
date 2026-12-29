@@ -16,10 +16,10 @@ const scene = ({id, h, title, line, state, part, more, say = ''}) => `<section c
     <div class="os-light" aria-hidden="true"></div>
     <div class="os-stage" data-stage>
       <div class="os-words"><${h} id="os-${id}-title">${title}</${h}><p>${line}</p></div>
+      <div class="os-bar"><button type="button" class="os-lift" data-lift hidden><span class="os-when-out">${icon('back')}Put it back</span><span class="os-when-in">${icon('back')}Lift it out</span></button>${controls(say || ' ')}</div>
       <div class="os-slot" role="group" aria-label="${part}, at full size"><div class="os-part" data-part></div></div>
       ${more ? '<div class="os-more" data-more></div>' : ''}
-      <div class="os-bar"><button type="button" class="os-lift" data-lift hidden><span class="os-when-out">${icon('back')}Put it back</span><span class="os-when-in">${icon('back')}Lift it out</span></button>${controls(say || ' ')}</div>
-      <div class="os-phone" data-phone>${phone(state())}<div class="os-veil" aria-hidden="true"></div></div>
+      <div class="os-phone" data-phone>${phone(state())}</div>
     </div>
     <div class="hf-strip" data-strip hidden></div>
   </section>`;

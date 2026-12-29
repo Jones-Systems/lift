@@ -31,8 +31,9 @@ export const LOOKS = {
   ink: { build: [0.008, 0.004, 0.003], skin: '#7c5a48', lip: '#7a4440', iris: '#24180f', hair: '#4a4542', silver: '#c4c0b9', grey: 0.86, shirt: '#33445c', shorts: '#8f8b80', sock: '#d9d4c8', shoe: '#d8d2c5', sole: '#f0ece2' },
   clay: { build: [0.026, 0, -0.001], skin: '#b48769', lip: '#98584c', iris: '#2c1d13', hair: '#2b211c', silver: '#968e85', grey: 0.24, shirt: '#97705f', shorts: '#26423b', sock: '#38423f', shoe: '#2f3836', sole: '#d9d3c6' },
 };
-const MUSCLE = { main: ['#b5705c', '#a43a26'], help: ['#7394a5', '#28647f'] };
-const DEFAULTS = { move: 'back-squat', mode: 'play', at: 0, speed: 1, look: 'stone', muscles: false, focus: null, yaw: null, turnable: true, tone: 'light', zoom: 1, calm: false, bare: false };
+const MUSCLE = { main: ['#96493a', '#a43a26'], help: ['#4a7288', '#28647f'] };
+const CONTEXT = { alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'high-performance' };
+const DEFAULTS = { move: 'back-squat', mode: 'play', at: 0, speed: 1, look: 'stone', muscles: false, focus: null, yaw: null, turnable: true, tone: 'light', zoom: 1, calm: false, bare: false, reps: null };
 
 // ---- numbers
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -114,11 +115,11 @@ void main(){
       else base*=1.-.35*(1.-smoothstep(.0147,.0162,r))*step(0.,e.z);
     }
     if(vKind.w>.02){ // Hair: combed back, so strands lie in planes through the forehead and the nape. Grey and dark hairs lie side by side.
-      vec3 A=normalize(vec3(-.02,.115,.215)), c=p-vec3(0.,1.495,-.072), u=normalize(cross(vec3(1,0,0),A)), v=cross(A,u); float f=atan(dot(c,v),dot(c,u)), l=dot(c,A); f+=.05*sin(l*38.+f*3.)+.03*noise(vec2(f*9.,l*30.));
-      float s=noise(vec2(f*38.,l*22.)), s2=noise(vec2(f*150.,l*36.)), s3=noise(vec2(f*330.,l*50.)), d=mix(.5,.5*s2+.5*s3,fine), h=smoothstep(.34,.98,vKind.w+(d-.5)*.5+(s-.5)*.1);
+      vec3 A=normalize(vec3(-.02,.115,.215)), c=p-vec3(0.,1.495,-.072), u=normalize(cross(vec3(1,0,0),A)), v=cross(A,u); float f=atan(dot(c,v),dot(c,u)), l=dot(c,A), tidy=smoothstep(.02,.07,length(c-l*A)); f+=.05*sin(l*38.+f*3.)+.03*noise(vec2(f*9.,l*30.));
+      float s=mix(.5,noise(vec2(f*38.,l*22.)),tidy), s2=noise(vec2(f*150.,l*36.)), s3=noise(vec2(f*330.,l*50.)), d=mix(.5,.5*s2+.5*s3,fine*tidy), h=smoothstep(.34,.98,vKind.w+(d-.5)*.5+(s-.5)*.1);
       float g=clamp(uGrey+(d-.5)*.45*(1.-abs(2.*uGrey-1.)*.6)+(s-.5)*.22+.22*smoothstep(1.625,1.575,p.y)*(1.-uGrey),0.,1.); vec3 hc=mix(uHair,uSilver,g)*(.80+.26*d+.14*s);
       base=mix(base,hc,h); skin*=1.-h; gloss=mix(gloss,.05,h); tight=mix(tight,22.,h); fuzz=h*.05; tinted=1.-h; N=bump(N,h*(s*.0013+d*.0007*fine)); ao=mix(ao,1.,h*.5); }
-  } else if(kind<1.5){ base=uShirt; fuzz=.14; gloss=.0; float al=(ax-.1758)*.4284-(p.y-1.3383)*.9036, nk=mix(1.426-1.6*ax*ax,1.367+5.8*ax*ax,smoothstep(-.035,.05,p.z))+45.*pow(max(0.,ax-.07),2.)-p.y;
+  } else if(kind<1.5){ base=uShirt; fuzz=.14; gloss=.0; float al=(ax-.1758)*.4284-(p.y-1.3383)*.9036, nk=mix(1.424+3.*ax*ax,1.367+5.8*ax*ax,smoothstep(-.035,.05,p.z))+45.*pow(max(0.,ax-.07),2.)-p.y;
     float hem=arm>.5?.178-al:p.y-.806, rib=arm>.5?1.:smoothstep(.0,.0015,nk-.0165); base*=1.-.16*exp(-pow((hem-.016)/.0011,2.))*fine; base*=mix(.93,1.,rib); base*=1.-.25*exp(-pow((nk-.0172)/.0012,2.))*(arm>.5?0.:1.);
     base*=.985+.03*noise(p.xy*vec2(420.,300.)+p.z*300.)*fine;
   } else if(kind<2.5){ base=uShorts; fuzz=.1; gloss=.02; base*=1.-.18*exp(-pow((p.y-.5-.02)/.0011,2.))*fine; base*=1.-.2*exp(-pow((abs(p.z-.004)-.0)/.0016,2.))*step(.1,ax)*fine; base*=.985+.03*noise(p.yz*vec2(400.,400.)+p.x*300.)*fine;
@@ -129,8 +130,8 @@ void main(){
     base*=1.-.22*exp(-pow((c.x-.186+3.*c.y*c.y)/.001,2.))*fine; base*=1.-.2*smoothstep(.077,.084,p.y+.09*max(0.,c.x-.07));
   } else { tinted=0.; base=uSole*(1.-.18*exp(-pow((p.y-.0125)/.0011,2.))*fine); gloss=.03; tight=10.; }
   // Muscles: clothes turn paler so the two colours read, and a working muscle deepens as it pushes.
-  float cloth=(kind>.5&&kind<2.5)?1.:0.; base=mix(base,mix(vec3(dot(base,vec3(.3,.6,.1))),vec3(.56,.53,.47),.72),cloth*uShow*.78); if(back){ base*=.72; skin=0.; tinted=0.; }
-  { float sum=max(vTint.x+vTint.y,1e-3), lv=clamp(vTint.z/sum,0.,1.), st=clamp(vTint.w/sum,0.,1.), k=smoothstep(.25,.95,lv), a=mix(.55,.96,k)*st*uShow*tinted;
+  float cloth=(kind>.5&&kind<2.5)?1.:0.; base=mix(base,mix(vec3(dot(base,vec3(.3,.6,.1))),vec3(.50,.52,.505),.8),cloth*uShow*.78); if(back){ base*=.72; skin=0.; tinted=0.; }
+  { float sum=max(vTint.x+vTint.y,1e-3), lv=clamp(vTint.z/sum,0.,1.), st=clamp(vTint.w/sum,0.,1.), k=smoothstep(.25,.95,lv), a=mix(.8,.97,k)*st*uShow*tinted;
     base=mix(base,mix(uHelp[0],uHelp[1],k),a*.82*smoothstep(.22,.8,vTint.y)); base=mix(base,mix(uMain[0],uMain[1],k),a*smoothstep(.2,.74,vTint.x)); skin*=1.-.4*a*step(.5,max(vTint.x,vTint.y)); }
   // Light: one soft lamp that goes round with the camera, light from all round, and a little from behind.
   float nl=dot(N,uL), sh=1.; { vec3 q=vShadow.xyz*.5+.5; q.z-=.0022; float s=lit(q); for(int k=0;k<8;k++){ float a=float(k)*.785+.4; s+=lit(q+vec3(cos(a),sin(a),0.)*(k%2==0?.0042:.0021)); } sh=mix(1.,s/9.,smoothstep(-.05,.25,nl)); }
@@ -156,17 +157,23 @@ void main(){ vec3 q=vShadow.xyz*.5+.5; q.z-=.001; float s=0., n=0.; for(int y=-2
  for(int i=0;i<4;i++){ vec2 d=vP-uFeet[i].xy; float k=dot(d,d); a+=(exp(-k*150.)*.62+exp(-k*22.)*.22)*uFeet[i].z*(1.-a); }
  vec2 g=gl_FragCoord.xy; a*=uDark*smoothstep(0.,uSize.x*.09,min(g.x,uSize.x-g.x))*smoothstep(0.,uSize.y*.03,g.y); col=vec4(uInk*a,a); }`;
 
+// ---- work in small pieces, so a tap is always answered in between
+const rest = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); }));
+/** Runs a job made of steps. A step that answers `true` waits for the graphics chip and is asked again a little later. */
+const inSteps = async (job) => { for (let s = job.next(); !s.done; s = job.next()) if (s.value) await new Promise((r) => { setTimeout(r, 12); }); else await rest(); };
+
 // ---- the data file
 const load8 = (raw, [o, l], n, cols) => { const out = new Uint8Array(l); for (let c = 0; c < cols; c += 1) { let x = 0; for (let i = 0; i < n; i += 1) { x = (x + raw[o + c * n + i]) & 255; out[i * cols + c] = x; } } return out; };
 const load16 = (raw, [o], n, cols, signed) => { const all = n * cols, out = signed ? new Int16Array(all) : new Uint16Array(all); for (let c = 0; c < cols; c += 1) { let x = 0; for (let i = 0; i < n; i += 1) { const z = raw[o + c * n + i] | raw[o + all + c * n + i] << 8; x = (x + ((z >>> 1) ^ -(z & 1))) & 65535; out[i * cols + c] = x; } } return out; };
 async function readData(url) {
-  const answer = await fetch(url); if (!answer.ok) throw new Error('No figure data'); const [, line, text] = (await answer.text()).split('\n'), info = JSON.parse(line), coded = atob(text), bytes = new Uint8Array(coded.length); for (let i = 0; i < coded.length; i += 1) bytes[i] = coded.charCodeAt(i);
+  const answer = await fetch(url); if (!answer.ok) throw new Error('No figure data'); const [, line, text] = (await answer.text()).split('\n'); await rest(); const info = JSON.parse(line); await rest(); const coded = atob(text), bytes = new Uint8Array(coded.length); await rest(); for (let i = 0; i < coded.length; i += 1) bytes[i] = coded.charCodeAt(i); await rest();
   const raw = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()), { points: n, views, names } = info, B = names.length, at = Object.fromEntries(names.map((b, i) => [b, i]));
-  const pos = Float32Array.from(load16(raw, views.pos, n, 3), (x, i) => info.lo[i % 3] + x / 16383 * info.span), nor = Int8Array.from(load8(raw, views.nor, n, 3), (x) => x - 128), ao = load8(raw, views.ao, n, 1), mat = load8(raw, views.mat, n, 1), bone = load8(raw, views.bone, n, 4), weight = load8(raw, views.weight, n, 4), group = load8(raw, views.group, n, 3), share = load8(raw, views.share, n, 3), index = load16(raw, views.idx, info.corners / 3, 3);
+  await rest(); const pos = Float32Array.from(load16(raw, views.pos, n, 3), (x, i) => info.lo[i % 3] + x / 16383 * info.span), nor = Int8Array.from(load8(raw, views.nor, n, 3), (x) => x - 128), ao = load8(raw, views.ao, n, 1), mat = load8(raw, views.mat, n, 1), bone = load8(raw, views.bone, n, 4), weight = load8(raw, views.weight, n, 4), group = load8(raw, views.group, n, 3), share = load8(raw, views.share, n, 3), index = load16(raw, views.idx, info.corners / 3, 3);
+  await rest();
   // Everything about a corner that only the colours need: what it is, contact shade, share of arm, hair.
   const isArm = names.map((b) => /^(hum|ulna|rad|elbH|hand|th[ABC]|[imrl]\d)/.test(b)), kind = new Float32Array(n * 4); for (let i = 0; i < n; i += 1) { let arm = 0; for (let k = 0; k < 4; k += 1) if (isArm[bone[i * 4 + k]]) arm += weight[i * 4 + k]; kind.set([mat[i] > 63 ? mat[i] - 63 : 0, ao[i] / 255, arm / 255, mat[i] > 63 ? 0 : mat[i] / 63], i * 4); }
   const nor4 = new Int8Array(n * 4), group4 = new Uint8Array(n * 4), share4 = new Uint8Array(n * 4); for (let i = 0; i < n; i += 1) for (let k = 0; k < 3; k += 1) { nor4[i * 4 + k] = nor[i * 3 + k]; group4[i * 4 + k] = group[i * 3 + k]; share4[i * 4 + k] = share[i * 3 + k]; }
-  const cols = B * 7 + 24, tracks = Object.fromEntries(info.tracks.map((t, i) => { const whole = load16(raw, views['t' + i], t.n, cols, true), rows = new Float32Array(whole.length); for (let k = 0; k < whole.length; k += 1) { const c = k % cols; rows[k] = whole[k] / (c < B * 7 && c % 7 < 4 ? info.turn : info.place); } const v = views['l' + i]; return [t.id, { ...t, rows, level: v ? raw.subarray(v[0], v[0] + v[1]) : null }]; }));
+  const cols = B * 7 + 24, tracks = {}; for (const [i, t] of info.tracks.entries()) { await rest(); const whole = load16(raw, views['t' + i], t.n, cols, true), rows = new Float32Array(whole.length); for (let k = 0; k < whole.length; k += 1) { const c = k % cols; rows[k] = whole[k] / (c < B * 7 && c % 7 < 4 ? info.turn : info.place); } const v = views['l' + i]; tracks[t.id] = { ...t, rows, level: v ? raw.subarray(v[0], v[0] + v[1]) : null }; }
   return { ...info, B, at, cols, tracks, pos, nor: nor4, kind, bone, weight, group: group4, share: share4, index, hand: names.map((b) => /^(th[ABC]|[imrl]\d)/.test(b)) };
 }
 
@@ -194,15 +201,15 @@ class Figure {
     this.data = data; this.canvas = canvas; this.pose = new Float32Array(data.B * 7 + 24); this.palette = new Float32Array(data.B * 16); this.work = new Float32Array(128); this.fore = new Float32Array(12); this.swell = new Float32Array(6); this.hosts = new WeakMap(); this.boxes = new Map(); this.host = null; this.onTurn = null; this.onRep = null; this.paused = false; this.seen = true; this.lost = false; this.raf = 0; this.last = 0; this.slow = 0; this.sharp = 2;
     Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block' }); canvas.className = 'hf-fig-live'; canvas.setAttribute('aria-hidden', 'true');
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; cancelAnimationFrame(this.raf); this.raf = 0; this.host?.el.classList.remove('is-live'); });
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; try { this.build(); this.paint(); if (this.host) this.arrive(this.host); this.wake(); } catch { this.lost = true; } });
-    this.build(); this.gestures(); this.tick = this.tick.bind(this);
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.ready = false; inSteps(this.build()).then(() => { this.paint(); if (this.host) this.arrive(this.host); this.wake(); }, () => { this.lost = true; }); });
+    this.gestures(); this.tick = this.tick.bind(this);
     this.watch = new IntersectionObserver((list) => { this.seen = list[list.length - 1].isIntersecting; if (this.seen) this.wake(); }); this.watch.observe(canvas);
     this.size = new ResizeObserver(() => { if (this.host) { this.paint(); this.wake(); } }); this.size.observe(canvas); document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); });
   }
 
-  // ---- WebGL
-  build() {
-    const gl = this.gl = this.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'high-performance' }); if (!gl) throw new Error('No WebGL2'); const d = this.data; this.programs = {}; this.off = null;
+  // ---- WebGL. `build` and `draw` are lists of steps; a page may do other things between two of them.
+  * build() {
+    const gl = this.gl = this.canvas.getContext('webgl2', CONTEXT); if (!gl) throw new Error('No WebGL2'); const d = this.data; this.programs = {}; this.ready = false; const later = gl.getExtension('KHR_parallel_shader_compile'); yield;
     const attribute = (at, data, n, type, whole, scaled) => { gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); gl.enableVertexAttribArray(at); if (whole) gl.vertexAttribIPointer(at, n, type, 0, 0); else gl.vertexAttribPointer(at, n, type, !!scaled, 0, 0); };
     this.body = gl.createVertexArray(); gl.bindVertexArray(this.body); attribute(0, d.pos, 3, gl.FLOAT); attribute(1, d.nor, 4, gl.BYTE, false, true); attribute(2, d.bone, 4, gl.UNSIGNED_BYTE, true); attribute(3, d.weight, 4, gl.UNSIGNED_BYTE, false, true); attribute(4, d.kind, 4, gl.FLOAT); attribute(5, d.group, 4, gl.UNSIGNED_BYTE, true); attribute(6, d.share, 4, gl.UNSIGNED_BYTE, false, true);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, d.index, gl.STATIC_DRAW);
@@ -213,13 +220,15 @@ class Figure {
       plate: mesh(lathe([[-0.72, 0], [-0.9, 0.19], [-0.9, 0.29], [-0.5, 0.33], [-0.5, 0.8], [-0.86, 0.84], [-1, 0.88], [-1, 0.94], [-0.75, 0.985], [-0.35, 1], [0.35, 1], [0.75, 0.985], [1, 0.94], [1, 0.88], [0.86, 0.84], [0.5, 0.8], [0.5, 0.33], [0.9, 0.29], [0.9, 0.19], [0.72, 0]], 64)),
       bell: mesh(lathe([[-1, 0], [-1, 0.62], [-0.9, 0.78], [-0.62, 0.96], [-0.45, 1], [0.45, 1], [0.62, 0.96], [0.9, 0.78], [1, 0.62], [1, 0]], 48)), grip: mesh(lathe([[-1, 0.82], [-0.6, 1], [0, 1.08], [0.6, 1], [1, 0.82]], 24)), pad: mesh(pad()), floor: mesh({ v: [-1, 0, -1, 0, 1, 0, 1, 0, -1, 0, 1, 0, 1, 0, 1, 0, 1, 0, -1, 0, 1, 0, 1, 0], f: [0, 1, 2, 0, 2, 3] }),
     };
-    const near = () => { for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); };
+    yield; const near = () => { for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); };
     this.bones = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.bones); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, d.B * 4, 1); near(); this.depth = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.depth); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW, SHADOW); near();
     this.lamp = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.lamp); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.depth, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null);
-    for (const [id, v, f] of [['body', VS, FS], ['cast', VS, FS_NONE], ['part', VS_PART, FS_PART], ['partCast', VS_PART, FS_NONE], ['floor', VS_FLOOR, FS_FLOOR]]) {
-      const p = gl.createProgram(); for (const [type, source] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); gl.attachShader(p, s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(id + ': ' + gl.getShaderInfoLog(s)); }
-      gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(id + ': ' + gl.getProgramInfoLog(p)); const seen = {}; this.programs[id] = { p, u: (n) => (n in seen ? seen[n] : seen[n] = gl.getUniformLocation(p, n)) };
-    }
+    // All shaders are handed over at once and only asked about when they are done; asking earlier would make the page wait.
+    const making = [['body', VS, FS], ['cast', VS, FS_NONE], ['part', VS_PART, FS_PART], ['partCast', VS_PART, FS_NONE], ['floor', VS_FLOOR, FS_FLOOR]].map(([id, v, f]) => { const p = gl.createProgram(), both = [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].map(([type, source]) => { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); gl.attachShader(p, s); return s; }); gl.linkProgram(p); return { id, p, both }; }); gl.flush(); yield;
+    for (const { id, p, both } of making) { for (let n = 0; later && n < 400 && !gl.getProgramParameter(p, later.COMPLETION_STATUS_KHR); n += 1) yield true; if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(id + ': ' + (both.map((s) => gl.getShaderInfoLog(s)).join(' ') || gl.getProgramInfoLog(p))); const seen = {}; this.programs[id] = { p, u: (n) => (n in seen ? seen[n] : seen[n] = gl.getUniformLocation(p, n)) }; yield; }
+    // Two pictures nobody sees. The first use of a shader is the slow one; the second tells how fast this device fills its pixels.
+    if (!this.host) for (const size of [8, 320]) { this.canvas.width = this.canvas.height = size; const from = performance.now(); for (const part of this.draw({ ...DEFAULTS }, this.data.tracks['back-squat'], 0, 0.7, size, size, null)) { void part; const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); yield; for (let n = 0; n < 200 && gl.getSyncParameter(f, gl.SYNC_STATUS) !== gl.SIGNALED; n += 1) yield true; gl.deleteSync(f); } if (size > 8 && performance.now() - from > 150) this.sharp = 1; }
+    this.ready = true;
   }
   track(o) { return this.data.tracks[o.mode === 'rest' || !this.data.tracks[o.move] ? 'standing' : o.move]; }
   view(o) { return o.mode === 'rest' ? STANDING : (MOVES[o.move]?.view ?? STANDING); }
@@ -273,7 +282,7 @@ class Figure {
   }
 
   /** Draws one picture into the bound frame buffer. */
-  draw(o, track, t, yaw, W, H, target, extra = {}) {
+  * draw(o, track, t, yaw, W, H, target, extra = {}) {
     const gl = this.gl, { data, programs } = this, look = LOOKS[o.look] ?? LOOKS.stone, deep = o.tone === 'deep' ? 1 : 0, row = poseAt(data, track, t, o.bare, this.pose, extra.sway ?? 0); this.bonesOf(row); this.muscles(track, o, t);
     const cam = this.camera(o, track, yaw, W, H), sy = Math.sin(yaw), cy = Math.cos(yaw), turn = (x, y, z) => norm([x * cy + z * sy, y, -x * sy + z * cy]), L = turn(-0.5, 0.82, 0.62), back = turn(0.75, 0.35, -0.62);
     // The lamp's view of the scene, fitted round everything that can cast a shadow.
@@ -282,13 +291,14 @@ class Figure {
     const person = (id, vp) => { const p = programs[id]; gl.useProgram(p.p); gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), data.bind[data.at.ulnaL].slice(0, 3)); gl.uniform3fv(p.u('uWrist'), data.bind[data.at.handL].slice(0, 3)); gl.uniform3fv(p.u('uFore'), this.fore); gl.uniform3fv(p.u('uSwell'), this.swell); gl.uniform4fv(p.u('uWork'), this.work); gl.uniform1f(p.u('uBreath'), extra.breath ?? 0); gl.uniform3fv(p.u('uBuild'), look.build); gl.uniform1f(p.u('uSide'), track.side ? (track.side === 'L' ? 1 : -1) : 0); return p; };
     const lights = (p) => { gl.uniform3fv(p.u('uEye'), cam.eye); gl.uniform3fv(p.u('uL'), L); gl.uniform3fv(p.u('uBack'), back); gl.uniform1f(p.u('uDeep'), deep); gl.uniform1i(p.u('uSM'), 1); };
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.lamp); gl.viewport(0, 0, SHADOW, SHADOW); gl.clear(gl.DEPTH_BUFFER_BIT); person('cast', svp); gl.bindVertexArray(this.body); gl.drawElements(gl.TRIANGLES, data.corners, gl.UNSIGNED_SHORT, 0); this.equipment('partCast', track, row, o, svp, svp, null, cam.eye, W);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.lamp); gl.viewport(0, 0, SHADOW, SHADOW); gl.clear(gl.DEPTH_BUFFER_BIT); person('cast', svp); gl.bindVertexArray(this.body); gl.drawElements(gl.TRIANGLES, data.corners, gl.UNSIGNED_SHORT, 0); this.equipment('partCast', track, row, o, svp, svp, null, cam.eye, W); yield;
     gl.bindFramebuffer(gl.FRAMEBUFFER, target); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.depth); gl.activeTexture(gl.TEXTURE0);
     { const p = programs.floor, feet = new Float32Array(16), mid = [0, 0, (box.z0 + box.z1) / 2]; gl.useProgram(p.p); gl.uniformMatrix4fv(p.u('uVP'), false, cam.vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform1i(p.u('uSM'), 1); gl.uniform3fv(p.u('uC'), mid); gl.uniform3fv(p.u('uInk'), deep ? [0.008, 0.035, 0.03] : [0.13, 0.16, 0.15]); gl.uniform1f(p.u('uDark'), deep ? 0.95 : 0.52); gl.uniform1f(p.u('uReach'), Math.max(1.1, (box.z1 - box.z0) / 2 + 0.55)); gl.uniform2f(p.u('uSize'), W, H);
-      ['footL', 'toeL', 'footR', 'toeR'].forEach((n, i) => { const k = data.at[n] * 7 + 4, low = n[0] === 'f' ? 0.076 : 0.018; feet.set([row[k], row[k + 2] - mid[2], clamp(1 - (row[k + 1] - low) * 9), 0], i * 4); }); gl.uniform4fv(p.u('uFeet'), feet); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(this.parts.floor.vao); gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); gl.disable(gl.BLEND); }
-    { const p = person('body', cam.vp); lights(p); for (const n of ['skin', 'lip', 'iris', 'hair', 'silver', 'shirt', 'shorts', 'sock', 'shoe', 'sole']) gl.uniform3fv(p.u('u' + n[0].toUpperCase() + n.slice(1)), linear(look[n])); gl.uniform3fv(p.u('uMain'), MUSCLE.main.flatMap(linear)); gl.uniform3fv(p.u('uHelp'), MUSCLE.help.flatMap(linear)); gl.uniform1f(p.u('uGrey'), look.grey); gl.uniform1f(p.u('uShow'), extra.show ?? (o.muscles ? 1 : 0)); gl.uniform1f(p.u('uPix'), cam.pixel); gl.bindVertexArray(this.body); gl.drawElements(gl.TRIANGLES, data.corners, gl.UNSIGNED_SHORT, 0); }
+      ['footL', 'toeL', 'footR', 'toeR'].forEach((n, i) => { const k = data.at[n] * 7 + 4, low = n[0] === 'f' ? 0.076 : 0.018; feet.set([row[k], row[k + 2] - mid[2], clamp(1 - (row[k + 1] - low) * 9), 0], i * 4); }); gl.uniform4fv(p.u('uFeet'), feet); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(this.parts.floor.vao); gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); gl.disable(gl.BLEND); } yield;
+    { const p = person('body', cam.vp); lights(p); for (const n of ['skin', 'lip', 'iris', 'hair', 'silver', 'shirt', 'shorts', 'sock', 'shoe', 'sole']) gl.uniform3fv(p.u('u' + n[0].toUpperCase() + n.slice(1)), linear(look[n])); gl.uniform3fv(p.u('uMain'), MUSCLE.main.flatMap(linear)); gl.uniform3fv(p.u('uHelp'), MUSCLE.help.flatMap(linear)); gl.uniform1f(p.u('uGrey'), look.grey); gl.uniform1f(p.u('uShow'), extra.show ?? (o.muscles ? 1 : 0)); gl.uniform1f(p.u('uPix'), cam.pixel); gl.bindVertexArray(this.body); gl.drawElements(gl.TRIANGLES, data.corners, gl.UNSIGNED_SHORT, 0); } yield;
     this.equipment('part', track, row, o, cam.vp, svp, lights, cam.eye, W, H); gl.bindVertexArray(null);
   }
+  picture(...a) { for (const part of this.draw(...a)) void part; }
   equipment(id, track, row, o, vp, svp, lights, eye, W, H = 1) {
     if (o.bare || !(track.bar || track.bells || track.bench)) return; const gl = this.gl, p = this.programs[id], x = this.data.B * 7, M = this.parts; gl.useProgram(p.p); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); if (lights) { lights(p); gl.uniform2f(p.u('uSize'), W, H); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
     // Colour, how much of a mirror it is, strength and tightness of its highlight.
@@ -308,13 +318,13 @@ class Figure {
     if (!el) return; if (this.host?.el === el) { this.set(options); return; }
     this.leave(true); let h = this.hosts.get(el); if (!h) { h = { el, o: { ...DEFAULTS }, t: 0, yaw: 0, goal: null, spin: 0, show: 0, air: 0 }; this.hosts.set(el, h); }
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
-    this.host = h; const o = h.o; Object.assign(o, options); h.yaw = o.yaw ?? this.view(o)[0]; h.goal = null; h.spin = 0; h.t = o.mode === 'still' ? o.at ?? 0 : 0; h.show = o.muscles ? 1 : 0; h.clock = 0; h.home = this.scene(o);
+    this.host = h; const o = h.o; Object.assign(o, options); h.yaw = o.yaw ?? this.view(o)[0]; h.goal = null; h.spin = 0; h.t = o.mode === 'still' ? o.at ?? 0 : 0; h.show = o.muscles ? 1 : 0; h.clock = 0; h.count = 0; h.done = false; h.home = this.scene(o);
     const still = el.querySelector(':scope > .hf-fig-still'); el.append(this.canvas); this.hold(o); this.seen = true; this.watch.unobserve(this.canvas); this.watch.observe(this.canvas); h.still = still; h.drawn = false; this.paint(); this.arrive(h); this.wake();
   }
   set(options = {}) {
     const h = this.host; if (!h) return; const o = h.o, was = { ...o }, next = { ...o, ...options }; if (!this.data.tracks[next.move]) next.move = was.move;
     const now = this.scene(next), other = now !== h.home; if (!next.calm && (other || next.look !== was.look || next.bare !== was.bare)) this.fade(); Object.assign(o, next);
-    if (other) { h.home = now; h.t = 0; h.yaw = o.yaw ?? this.view(o)[0]; h.goal = null; h.spin = 0; } else if ('yaw' in options && options.yaw !== was.yaw) h.goal = o.yaw ?? this.view(o)[0];
+    if (other || o.reps !== was.reps || (o.mode === 'play' && was.mode !== 'play')) { h.count = 0; h.done = false; } if (other) { h.home = now; h.t = 0; h.yaw = o.yaw ?? this.view(o)[0]; h.goal = null; h.spin = 0; } else if ('yaw' in options && options.yaw !== was.yaw) h.goal = o.yaw ?? this.view(o)[0];
     if (o.mode === 'still' && ('at' in options || was.mode !== 'still' || other) && o.at !== null && o.at !== undefined) h.t = o.at; if (o.calm) { if (h.goal !== null) { h.yaw = h.goal; h.goal = null; } h.show = o.muscles ? 1 : 0; }
     this.hold(o); this.paint(); this.wake();
   }
@@ -326,7 +336,7 @@ class Figure {
   scene(o) { return o.mode === 'rest' ? 'standing' : o.move; }
   hold(o) { Object.assign(this.canvas.style, { touchAction: o.turnable ? 'pan-y' : '', pointerEvents: o.turnable ? 'auto' : 'none', cursor: o.turnable ? 'grab' : '' }); }
   /** A copy of what the canvas shows now. */
-  copy() { if (this.lost || !this.host || !this.paint()) return null; const c = document.createElement('canvas'); c.width = this.canvas.width; c.height = this.canvas.height; c.getContext('2d')?.drawImage(this.canvas, 0, 0); c.setAttribute('aria-hidden', 'true'); Object.assign(c.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', pointerEvents: 'none' }); return c; }
+  copy() { if (this.lost || !this.host || !this.paint(!this.host.moving)) return null; const c = document.createElement('canvas'); c.width = this.canvas.width; c.height = this.canvas.height; c.getContext('2d')?.drawImage(this.canvas, 0, 0); c.setAttribute('aria-hidden', 'true'); Object.assign(c.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', pointerEvents: 'none' }); return c; }
   /** The old picture fades out over the new one, so a change is soft and two poses are never mixed. */
   fade() { const h = this.host; this.fading?.remove(); this.fading = null; const c = h && !this.paused && this.seen && !document.hidden && this.copy(); if (!c) return; c.className = 'hf-fig-fade'; h.el.append(c); this.fading = c; const end = () => { c.remove(); if (this.fading === c) this.fading = null; }; c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 170, easing: 'ease-out' }).finished.then(end, end); }
   leave(keep) {
@@ -335,26 +345,26 @@ class Figure {
   }
   detach(el) { if (this.host?.el === el) this.leave(false); el?.querySelector?.(':scope > .hf-fig-still')?.remove(); el?.classList?.remove('is-live'); this.hosts.delete(el); }
   turn(by) { const h = this.host; if (!h) return; const to = (h.goal ?? h.yaw) + by; if (h.o.calm) { h.yaw = to; h.goal = null; this.paint(); } else { h.goal = to; h.spin = 0; this.wake(); } }
-  pause() { this.paused = true; }
+  pause() { this.paused = true; if (this.host && !this.crisp) this.paint(true); }
   resume() { this.paused = false; this.wake(); }
 
-  /** Draws the present moment. False when there is nothing to draw on. */
-  paint() {
-    const h = this.host; if (!h || this.lost || this.gl.isContextLost()) return false; const el = this.canvas, w = el.clientWidth, H = el.clientHeight; if (w < 2 || H < 2) return false;
-    const seen = el.getBoundingClientRect().width / w || 1, scale = Math.min(this.sharp, Math.max(2, (window.devicePixelRatio || 1) * clamp(seen, 1, 2))), W = Math.round(w * scale), T = Math.round(H * scale); if (el.width !== W || el.height !== T) { el.width = W; el.height = T; }
-    const track = this.track(h.o); this.draw(h.o, track, h.t, h.yaw, W, T, null, { show: h.show, breath: h.breath, sway: h.sway }); h.drawn = true; return true;
+  /** Draws the present moment, in full sharpness when asked. False when there is nothing to draw on. */
+  paint(full) {
+    const h = this.host; if (!h || this.lost || !this.ready || this.gl.isContextLost()) return false; const el = this.canvas, w = el.clientWidth, H = el.clientHeight; if (w < 2 || H < 2) return false;
+    const seen = el.getBoundingClientRect().width / w || 1, scale = Math.min(full ? 2 : this.sharp, Math.max(2, (window.devicePixelRatio || 1) * clamp(seen, 1, 2))), W = Math.round(w * scale), T = Math.round(H * scale); if (el.width !== W || el.height !== T) { el.width = W; el.height = T; }
+    const track = this.track(h.o); this.picture(h.o, track, h.t, h.yaw, W, T, null, { show: h.show, breath: h.breath, sway: h.sway }); h.drawn = true; this.crisp = full || this.sharp >= 2; return true;
   }
   wake() { if (!this.raf && this.host && !this.lost && !this.paused) { this.last = 0; this.raf = requestAnimationFrame(this.tick); } }
   tick(now) {
     this.raf = 0; const h = this.host; if (!h || this.paused || !this.seen || document.hidden || this.lost) return; const o = h.o, gap = this.last ? now - this.last : 16, dt = Math.min(100, gap) / 1000; this.last = now; let more = false, rep = false;
-    if (o.mode === 'play') { const track = this.track(o); h.t += dt * (o.speed || 1) / track.seconds; if (h.t >= 1) { h.t %= 1; rep = true; } more = true; }
+    if (o.mode === 'play' && !h.done) { const track = this.track(o); h.t += dt * (o.speed || 1) / track.seconds; if (h.t >= 1) { h.count += 1; h.done = o.reps > 0 && h.count >= o.reps; h.t = h.done ? 0 : h.t % 1; rep = true; } more = !h.done; }
     const resting = o.mode === 'rest' && !o.calm; if (resting) { h.clock += dt; more = true; } const x = h.clock / BREATH * 2 * Math.PI, want = resting ? 1 : 0; h.air += (want - h.air) * Math.min(1, dt * 3); if (h.air > 0.01 || resting) { h.breath = h.air * 0.0075 * (0.5 - 0.5 * Math.cos(x)); h.sway = h.air * -0.0022 * (0.5 - 0.5 * Math.cos(x)); if (!resting) more = true; } else { h.breath = 0; h.sway = 0; }
     if (h.goal !== null) { const d = h.goal - h.yaw; if (Math.abs(d) < 0.002 || o.calm) { h.yaw = h.goal; h.goal = null; } else h.yaw += d * (1 - Math.exp(-dt * 8)); more = true; } else if (!this.held && Math.abs(h.spin) > 0.02 && !o.calm) { h.yaw += h.spin * dt; h.spin *= Math.exp(-dt * 4); more = true; }
     const show = o.muscles ? 1 : 0; if (h.show !== show) { h.show = o.calm ? show : clamp(h.show + Math.sign(show - h.show) * dt / 0.28); more = true; }
-    this.paint(); if (rep) this.onRep?.();
+    h.moving = more; this.paint(); if (rep) this.onRep?.();
     // Fewer pixels before fewer frames.
     if (gap > 26 && gap < 400) this.slow += 1; else this.slow = Math.max(0, this.slow - 0.3); if (this.slow > 14 && this.sharp > 1) { this.sharp = Math.max(1, this.sharp - 0.25); this.slow = 0; }
-    if (more && this.host) { if (!this.raf) this.raf = requestAnimationFrame(this.tick); } else this.last = 0;
+    if (more && this.host) { if (!this.raf) this.raf = requestAnimationFrame(this.tick); } else { this.last = 0; if (!this.crisp) this.paint(true); }
   }
   /** One finger sideways turns the body. Up and down still scrolls the page. */
   gestures() {
@@ -375,11 +385,11 @@ class Figure {
   }
   /** One still picture on its own 2D canvas, with a clear background. It does not touch the live figure. */
   snapshot(options = {}, width = 300, height = 600, dpr = 1) {
-    const out = document.createElement('canvas'), W = out.width = Math.max(2, Math.round(width * dpr)), H = out.height = Math.max(2, Math.round(height * dpr)); out.className = 'hf-fig-picture'; const gl = this.gl; if (this.lost || gl.isContextLost()) return out;
+    const out = document.createElement('canvas'), W = out.width = Math.max(2, Math.round(width * dpr)), H = out.height = Math.max(2, Math.round(height * dpr)); out.className = 'hf-fig-picture'; const gl = this.gl; if (this.lost || !this.ready || gl.isContextLost()) return out;
     const o = { ...DEFAULTS, mode: 'still', ...options }, big = Math.max(W, H) <= 1400 ? 2 : 1, w = W * big, h = H * big;
     const fbo = [gl.createFramebuffer(), gl.createFramebuffer()], store = [0, 1, 2].map(() => gl.createRenderbuffer()), samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES)), keep = (i, format, many) => { gl.bindRenderbuffer(gl.RENDERBUFFER, store[i]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, many, format, w, h); };
     keep(0, gl.RGBA8, samples); keep(1, gl.DEPTH_COMPONENT24, samples); keep(2, gl.RGBA8, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo[0]); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, store[0]); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, store[1]); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo[1]); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, store[2]);
-    this.draw(o, this.track(o), o.mode === 'still' ? o.at ?? 0 : 0, o.yaw ?? this.view(o)[0], w, h, fbo[0]); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo[0]); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fbo[1]); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    this.picture(o, this.track(o), o.mode === 'still' ? o.at ?? 0 : 0, o.yaw ?? this.view(o)[0], w, h, fbo[0]); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo[0]); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fbo[1]); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     const px = new Uint8Array(w * h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo[1]); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); fbo.forEach((f) => gl.deleteFramebuffer(f)); store.forEach((r) => gl.deleteRenderbuffer(r));
     // Pixels come upside down and with their colour already multiplied by how solid they are.
     const picture = new ImageData(W, H), P = picture.data, n = big * big; for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) { let r = 0, g = 0, b = 0, a = 0; for (let j = 0; j < big; j += 1) for (let i = 0; i < big; i += 1) { const k = ((h - 1 - y * big - j) * w + x * big + i) * 4; r += px[k]; g += px[k + 1]; b += px[k + 2]; a += px[k + 3]; } const q = (y * W + x) * 4; if (a) { P[q] = r / a * 255; P[q + 1] = g / a * 255; P[q + 2] = b / a * 255; P[q + 3] = a / n; } }
@@ -391,8 +401,9 @@ let made = null;
 /** The shared figure, made on first use. Null when this browser cannot draw it or the data did not arrive; ask again to retry the download. */
 export function loadFigure() {
   made ??= (async () => {
-    const canvas = document.createElement('canvas'); if (typeof DecompressionStream === 'undefined' || !canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'high-performance' })) return null;
-    return new Figure(await readData(new URL('./hf-figure-data.txt', import.meta.url)), canvas);
+    const canvas = document.createElement('canvas'); if (typeof DecompressionStream === 'undefined' || typeof WebGL2RenderingContext === 'undefined') return null;
+    const data = await readData(new URL('./hf-figure-data.txt', import.meta.url)); await rest(); if (!canvas.getContext('webgl2', CONTEXT)) return null; await rest();
+    const figure = new Figure(data, canvas); await inSteps(figure.build()); return figure;
   })().catch((error) => { console.info('The 3D person is not available:', error?.message ?? error); made = null; return null; });
   return made;
 }

@@ -3,7 +3,7 @@ import {heroPage, phone, controls} from './page.mjs';
 
 /** One day, in the order it is lived: what changes in the morning and at noon is what is trained in the afternoon and counted in the evening. */
 export const moments = [
-  ['morning', '6:40', 'AM', 'You wake up in a hotel.', 'Say where you are and how long you have. The list changes, and tells you why.'],
+  ['morning', '6:40', 'AM', 'You wake up in a hotel.', 'Say where you are and how long you have. The list changes and says why.'],
   ['coach', '12:30', 'PM', 'Between meetings, a sore shoulder.', 'Write it the way you would say it. The coach answers with the changed plan.'],
   ['set', '5:40', 'PM', 'Back in the room, the first set.', 'One person to follow, one cue, one button. The muscles at work are a tap away.'],
   ['rest', '5:42', 'PM', 'Rest, and the light comes up.', 'It rises as you recover. Take fifteen seconds more whenever you want them.'],
@@ -26,8 +26,8 @@ export const oneDay = () => heroPage('hero-one-day', {
     </div>
   </section>
   <section class="od-later" id="later" aria-labelledby="od-later-title">
-    <div class="od-later-words"><p class="od-soon">Coming later</p><h2 id="od-later-title">The same hour, each on your own plan.</h2><p class="od-line">Train alongside people you know. Everyone starts together, and everyone keeps the movements that suit them.</p></div>
-    <div class="od-together" data-together aria-hidden="true"></div>
+    <div class="od-later-words"><p class="od-soon">Coming later</p><h2 id="od-later-title">The same hour,<br>each on your own plan.</h2><p class="od-line">Train alongside people you know. Everyone starts together, and everyone keeps the movements that suit them.</p></div>
+    <div class="od-together" data-together hidden aria-hidden="true"></div>
   </section>`,
   ending: `<h2>Tomorrow starts from here.</h2><p class="hf-lead">The phone on this page works. Change the plan, log a set, write to the coach.</p><a class="hf-button" href="#od-title" data-try>Use the phone</a>`,
 });

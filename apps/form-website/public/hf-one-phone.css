@@ -43,7 +43,7 @@
 @media(min-width:960px){.hf-one-phone h1{font-size:clamp(38px,4.1vw,62px)}}
 @media(min-width:960px) and (max-height:760px){.op-stage{--pw:min(27vw,318px);--ph:clamp(var(--pw)*1.64,100svh - 118px,var(--pw)*2.02);padding-top:74px;padding-bottom:8px}.op-phone .hf-controls{margin-top:4px}.op-phone .hf-controls p{display:none}.op-note-1{bottom:26svh}.op-note-2{bottom:3svh}.op-intro p{margin-top:10px}.hf-one-phone h1{font-size:clamp(33px,3.7vw,50px)}.op-note span{font-size:16px}.op-note strong{font-size:20px}}
 @media(max-width:959px){
-  .op-stage{--pw:min(334px,86vw,max(300px,(100svh - 266px)/1.72));--ph:calc(var(--pw)*1.72);display:grid;justify-items:center;padding:56px 0 20px}
+  .op-stage{--pw:min(100vw - 24px,400px);--ph:clamp(var(--pw)*1.5,100svh - 286px,var(--pw)*1.86);display:grid;justify-items:center;padding:56px 0 20px}
   .op-intro{order:1;width:100%;padding:0 var(--gut) 12px}
   .op-intro p{display:none}
   .op-notes{order:3;display:flex;gap:4px;width:100%;margin-top:6px;padding:4px max(20px,calc(50vw - 170px));overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
@@ -74,7 +74,7 @@
 @media(min-width:900px){.op-end{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}.op-say-first{margin-top:.6em}}
 /* Tablets: a larger phone, and all six notes at once in two loose columns. */
 @media(min-width:640px) and (max-width:959px){
-  .op-stage{--pw:clamp(300px,(100svh - 460px)/1.72,400px);align-content:start;padding-top:68px;padding-bottom:36px}
+  .op-stage{--pw:clamp(320px,(100svh - 460px)/1.66,410px);--ph:calc(var(--pw)*1.66);align-content:start;padding-top:68px;padding-bottom:36px}
   .op-notes{display:grid;grid-template-columns:repeat(2,minmax(0,340px));justify-content:center;gap:0 28px;margin-top:14px;padding:0 var(--gut);overflow:visible}
   .op-note{width:auto}.op-note:nth-child(even){translate:0 16px}
   .op-note button{min-height:0;padding:10px 16px 14px}

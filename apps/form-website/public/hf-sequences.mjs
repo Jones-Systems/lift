@@ -19,7 +19,7 @@ export const SEQUENCES = {
     {still: 'Rest starts by itself.', wait: 900}, {pass: 40, over: 2600}, tap('more-rest', 15), {still: 'Need longer? Add fifteen seconds.', wait: 500}, {pass: 65, over: 3600}, {still: 'Full light: ready when you are.', wait: 1100}, tap('next'), wait(1000),
   ]},
   coach: {id: 'coach', start: () => initial({screen: 'coach', clock: '6:41'}), steps: [
-    wait(700), tap('ask', 'knee'), {still: 'Say it in your own words.', wait: 1300}, {act: {act: 'answer', v: 'knee'}}, {still: 'The answer is the changed plan itself.', wait: 2500}, tap('why-card', 1), {still: 'Ask why.', wait: 2300}, tap('undo-card', 1), {still: 'Or put it back.', wait: 1600},
+    wait(700), tap('ask', 'knee'), {still: 'Say it in your own words.', wait: 1300}, {act: {act: 'answer', v: 'knee'}}, {still: 'The answer is the changed plan itself.', wait: 2500}, tap('why-card', 1), {still: 'Ask why, or undo it.', wait: 2300}, tap('go', 'today'), {still: 'Today is already changed.', wait: 2200},
   ]},
   muscles: {id: 'muscles', start: () => initial({screen: 'moves', move: 'back-squat', clock: '6:48'}), steps: [
     {still: 'The working muscles, while they work.', wait: 1700}, tap('turn', 0.7), wait(500), tap('turn', 0.7), {wait: 900}, tap('focus', 'Glutes'), {still: 'Tap a name to see just that one.', wait: 2200}, tap('open-move', 'bent-over-row'), {still: 'Any movement, from any side.', wait: 2400},

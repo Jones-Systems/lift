@@ -40,7 +40,13 @@ const askFor = id => { let ask = HOTEL; for (const k of ORDER.slice(0, ORDER.ind
 const sequence = id => ({id, ...DAY[id](askFor(id))});
 
 /* ---------- The phone ---------- */
-const app = createApp($('[data-app]'), {state: initial(), figure: LOOK, onUse: () => { used = true; tidy(); player.release(); }});
+const app = createApp($('[data-app]'), {state: initial(), figure: LOOK, onUse: e => {
+  // Scrolling the day with the pointer or a thumb on the phone is still scrolling the day. A tap, a click or a key is what takes over.
+  if (!used && (e.type === 'wheel' || (e.type === 'pointerdown' && e.pointerType !== 'mouse'))) return;
+  hold(true); tidy(); player.release();
+}});
+/** Once the phone is the visitor's, its screens scroll by themselves too. Until then every scroll belongs to the page. */
+function hold(on) { used = on; day.classList.toggle('is-theirs', on); }
 const field = () => app.glass.querySelector('[name=say]');
 let typed = '';
 /** Nothing half written by the demonstration is left in the visitor's way. */
@@ -67,14 +73,14 @@ let ticking = 0;
 function runClock(m, from) {
   cancelAnimationFrame(ticking); const digits = m.querySelector('[data-clock]'), half = m.querySelector('[data-half]'), to = minutes(m), show = t => { const h = Math.floor(t / 60); digits.textContent = `${h % 12 || 12}:${String(Math.floor(t % 60)).padStart(2, '0')}`; half.textContent = h < 12 ? 'AM' : 'PM'; };
   if (from === null || from === to) { show(to); return; }
-  const span = Math.min(1100, 420 + Math.abs(to - from) * 2.2), began = performance.now();
+  const span = Math.min(1300, 500 + Math.abs(to - from) * 2.4), began = performance.now();
   const step = t => { const k = Math.min(1, (t - began) / span), e = 1 - (1 - k) ** 3; show(Math.round(from + (to - from) * e)); if (k < 1) ticking = requestAnimationFrame(step); };
   show(from); ticking = requestAnimationFrame(step);
 }
 function mark(id) { for (const b of jumps) b.dataset.jump === id ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'); }
 function show(i, {play = true} = {}) {
   if (i === now) return; const id = ORDER[i], from = now < 0 ? null : minutes(moments[now]);
-  if (used && now >= 0) own[ORDER[now]] = {...app.state.ask}; used = false; delete own[id]; tidy();
+  if (used && now >= 0) own[ORDER[now]] = {...app.state.ask}; hold(false); delete own[id]; tidy();
   now = i; day.dataset.now = i; pin.style.setProperty('--rise', 0);
   moments.forEach((m, k) => m.classList.toggle('is-now', k === i)); lights.forEach((l, k) => l.classList.toggle('is-on', k <= i)); mark(id); tone.content = TONES[i];
   runClock(moments[i], from);
@@ -92,7 +98,7 @@ function glide(at) {
   here.style.setProperty('--x', `${(a[0] + (b[0] - a[0]) * e).toFixed(1)}px`); here.style.setProperty('--w', `${(a[1] + (b[1] - a[1]) * e).toFixed(1)}px`);
 }
 function follow() {
-  const at = (scrollY - top()) / step(), i = Math.min(ORDER.length - 1, Math.max(0, Math.round(at)));
+  const at = (scrollY - top()) / step(), i = now >= 0 && Math.abs(at - now) < 0.54 ? now : Math.min(ORDER.length - 1, Math.max(0, Math.round(at)));
   glide(at);
   if (held !== null) { if (Math.abs(at - held) < 0.06) held = null; else return; }
   show(i); pin.style.setProperty('--drift', Math.max(-0.5, Math.min(0.5, at - i)).toFixed(3));
@@ -102,7 +108,7 @@ let waiting = 0; const soon = () => { waiting ||= requestAnimationFrame(() => { 
 let letGo = 0;
 function jumpTo(id, smooth = !calm.matches) {
   const i = ORDER.indexOf(id), to = i < 0 ? $(`#${id}`).getBoundingClientRect().top + scrollY : top() + i * step();
-  if (i >= 0) { held = i; if (i === now) { used = false; player.play(sequence(id)); } else show(i); pin.style.setProperty('--drift', 0); clearTimeout(letGo); letGo = setTimeout(() => { held = null; }, 1600); }
+  if (i >= 0) { held = i; if (i === now) { hold(false); player.play(sequence(id)); } else show(i); pin.style.setProperty('--drift', 0); clearTimeout(letGo); letGo = setTimeout(() => { held = null; }, 1600); }
   scrollTo({top: to, behavior: smooth ? 'smooth' : 'instant'});
 }
 for (const type of ['wheel', 'touchmove']) addEventListener(type, () => { held = null; }, {passive: true});
@@ -110,20 +116,21 @@ addEventListener('keydown', e => { if (['PageDown', 'PageUp', 'Home', 'End', 'Ar
 
 /* ---------- Setting up ---------- */
 const wanted = new URLSearchParams(location.search).get('show');
-$('[data-bar]').hidden = false;
+document.body.classList.add('is-awake'); $('[data-bar]').hidden = false;
 for (const b of jumps) b.addEventListener('click', () => { if (calm.matches) $(`#${b.dataset.jump}`).scrollIntoView(); else jumpTo(b.dataset.jump); });
 $('.od-index').addEventListener('keydown', e => { const by = {ArrowRight: 1, ArrowLeft: -1}[e.key]; if (by) { e.preventDefault(); jumps[(jumps.indexOf(document.activeElement) + by + jumps.length) % jumps.length].focus(); } });
 bar.addEventListener('click', e => {
   const what = e.target.closest('[data-ctl]')?.dataset.ctl; if (!what) return;
-  if (what === 'toggle' && player.status === 'playing') player.pause(); else if (what === 'toggle' && player.status === 'paused') player.resume(); else { used = false; tidy(); player.play(sequence(ORDER[now])); }
+  if (what === 'toggle' && player.status === 'playing') player.pause(); else if (what === 'toggle' && player.status === 'paused') player.resume(); else { hold(false); tidy(); player.play(sequence(ORDER[now])); }
 });
 $('[data-try]').addEventListener('click', e => {
   e.preventDefault(); if (!calm.matches) { held = 0; show(0, {play: false}); clearTimeout(letGo); letGo = setTimeout(() => { held = null; }, 1600); }
-  used = true; app.set(initial()); scrollTo({top: 0, behavior: calm.matches ? 'instant' : 'smooth'}); app.find({act: 'panel', v: 'minutes'})?.focus({preventScroll: true});
+  hold(true); app.set(initial()); scrollTo({top: 0, behavior: calm.matches ? 'instant' : 'smooth'}); app.find({act: 'panel', v: 'minutes'})?.focus({preventScroll: true});
 });
 new IntersectionObserver(([e]) => { app.live = e.isIntersecting; player.visible = e.isIntersecting; }, {threshold: 0.05}).observe($('[data-phone]'));
 /* Three people, three movements, one hour: still pictures of the same 3D person's three looks. */
-const together = $('[data-together]'), TOGETHER = [['stone', 'biceps-curl', 0.5], ['clay', 'reverse-lunge', 0.5], ['ink', 'calf-raise', 0.5]];
+const together = $('[data-together]'); together.hidden = false;
+const TOGETHER = [['stone', 'biceps-curl', 0.5], ['clay', 'reverse-lunge', 0.5], ['ink', 'calf-raise', 0.5]];
 new IntersectionObserver(([e], me) => {
   if (!e.isIntersecting) return; me.disconnect();
   loadPerson().then(f => { if (!f?.snapshot) { together.hidden = true; return; } for (const [look, move, at] of TOGETHER) { const c = f.snapshot({look, move, at, mode: 'still', tone: 'deep', bare: move !== 'biceps-curl'}, 240, 480, 2), box = document.createElement('figure'), name = document.createElement('figcaption'); name.textContent = MOVE[move].name; box.append(c, name); together.append(box); } });
