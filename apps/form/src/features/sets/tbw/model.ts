@@ -86,8 +86,8 @@ export function step(items: readonly Item[], key: string, field: Field, by: 1 | 
 
 export const unit = (x: Item): string => (moveOf(x.move).hold ? 'sec' : 'reps');
 export const restSay = (s: number): string => (s === 0 ? 'no rest' : s < 60 ? `${s} sec` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60}` : `${s / 60} min`);
-export function weigh(x: Item, open = 'weight on the day'): string { const l = moveOf(x.move).load; return l === 'body' ? 'no weight' : l === 'band' ? 'a light band' : x.load === null ? open : `${x.load} lb`; }
-export function short(x: Item): string { const mv = moveOf(x.move); return `${x.sets} × ${x.amount}${mv.hold ? ' sec' : ''}${mv.sides ? ' each side' : ''}`; }
+export function weigh(x: Item, open = 'weight on the day'): string { const l = moveOf(x.move).load; return l === 'body' ? 'no weight' : l === 'band' ? 'a light band' : x.load === null ? open : `${x.load}\u00a0lb`; }
+export function short(x: Item): string { const mv = moveOf(x.move); return `${x.sets}\u00a0×\u00a0${x.amount}${mv.hold ? ' sec' : ''}${mv.sides ? ' each side' : ''}`; }
 /** "3 × 10 · 65 lb". Says nothing about a weight that does not apply. */
 export const say = (x: Item, open?: string): string => (moveOf(x.move).load === 'lb' ? `${short(x)} · ${weigh(x, open)}` : short(x));
 const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];

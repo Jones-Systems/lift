@@ -17,7 +17,7 @@ type At = 'week' | 'day' | 'after';
 
 export function Take7({ state }: { state: string }) {
   const l = useLook(), filled = ['day', 'inside', 'missing', 'weeks', 'saved', 'later', 'ahead'].includes(state), mine: Entry = { title: 'Arms and hips', items: ['inside', 'saved', 'missing', 'weeks', 'ahead', 'later'].includes(state) ? compose(['arms', 'hips'], 26).map((x, i) => ({ ...x, key: `a${i}` })) : [], blank: true };
-  const [pages, setPages] = useState<readonly WeekPage[]>(() => { const one = filled ? { ...BASE, Thu: mine } : BASE; return state === 'saved' || state === 'later' || state === 'ahead' ? [one, one, one, one, one, one] : [one]; });
+  const [pages, setPages] = useState<readonly WeekPage[]>(() => { const one = filled ? { ...BASE, Thu: mine } : BASE; return state === 'saved' || state === 'later' || state === 'ahead' ? [one, one, one, one, one, one] : state === 'weeks' ? [one, one, one, one] : [one]; });
   const [week, setWeek] = useState(state === 'later' ? 2 : state === 'ahead' ? 3 : 0), [at, go] = useState<At>(state === 'day' || state === 'inside' ? 'day' : state === 'weeks' ? 'after' : 'week'), [writing, setWriting] = useState<Day | null>(state === 'write' || state === 'clash' ? (state === 'clash' ? 'Sat' : 'Thu') : null), [words, setWords] = useState(''), [open, setOpen] = useState<Day>('Thu');
   useTell([at, week, writing].join());
   const [note, setNote] = useState<{ day: Day; text: string; was: readonly WeekPage[] } | null>(null), [ask, setAsk] = useState<{ day: Day; entry: Entry | null } | null>(null), [hush, setHush] = useState(false), here = pages[week] ?? {}, now = state === 'later' ? 2 : 0;
@@ -33,7 +33,7 @@ export function Take7({ state }: { state: string }) {
     <Page g={20} head={<Bar back={() => go('week')} />} foot={<Btn testID="tbw-save" label={pages.length > 1 ? `Keep ${inWords(pages.length)} weeks` : 'Keep just this week'} onPress={() => { setWeek(0); go('week'); }} />}>
       <T s="title" head>Carry on like this?</T><T soft>The weeks ahead are copies you can still change, one day at a time. They count only when you get there.</T>
       <Box row wrap g={8}>{([1, 4, 6, 8] as const).map((n) => <Chip key={n} testID={`tbw-weeks-${n}`} label={n === 1 ? 'Only this week' : `${Cap(inWords(n))} weeks`} on={pages.length === n} onPress={() => setPages(Array.from({ length: n }, () => pages[0]))} />)}</Box>
-      <Box>{pages.map((p, i) => <Box key={i} row g={14} minH={56}><Box w={72}><T s="lead" face="title" soft={i > 0}>{dateIn('Mon', i + 1)}</T></Box><T soft={i > 0} f>{list(DAYS.filter((d) => p[d.id]).map((d) => `${d.name} ${p[d.id]!.title.toLowerCase()}`))}</T></Box>)}</Box>
+      <Box>{pages.map((p, i) => <Box key={i} row g={14} minH={56}><Box w={72}><T s="lead" face="title" soft={i > 0}>{dateIn('Mon', i + 1)}</T></Box><T soft={i > 0} f>{DAYS.filter((d) => p[d.id]).map((d) => `${d.name}, ${lower(p[d.id]!.title)}`).join('. ')}</T></Box>)}</Box>
     </Page>
   );
   if (at === 'day') return <DayPage day={open} week={week} entry={here[open] ?? { title: 'Something', items: [], blank: true }} onBack={() => go('week')} onKeep={(entry) => { go('week'); offer(open, entry, 'Filled in'); }} />;

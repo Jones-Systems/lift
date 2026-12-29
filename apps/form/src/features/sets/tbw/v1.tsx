@@ -23,7 +23,7 @@ export function Take1({ state }: { state: string }) {
   const l = useLook(), room = useRoom(), begin = state === 'pasted' || state === 'writing' ? NOTE.map((w) => line(w)) : ['when', 'missing', 'saved', 'later'].includes(state) ? settled() : [];
   const [at, go] = useState<At>(state === 'later' ? 'later' : state === 'saved' ? 'saved' : state === 'start' || !state ? 'plan' : 'page');
   useTell(at);
-  const [h, setH] = useState<Held>({ lines: begin, was: null, note: null, at: null }), [name, setName] = useState(begin.length ? 'Thursday, legs and arms' : ''), [edit, setEdit] = useState<string | null>(null), [words, setWords] = useState(''), [next, setNext] = useState('');
+  const [h, setH] = useState<Held>({ lines: begin, was: null, note: null, at: null }), [name, setName] = useState(begin.length ? 'Legs and arms' : ''), [edit, setEdit] = useState<string | null>(null), [words, setWords] = useState(''), [next, setNext] = useState('');
   const [when, setWhen] = useState(['when', 'saved', 'later'].includes(state) ? 'thu, 4 weeks, +1 rep' : ''), [whenOpen, setWhenOpen] = useState(state === 'when'), [quiet, setQuiet] = useState(false), [day, setDay] = useState<'Thu' | string>('Thu'), [scope, setScope] = useState<'on' | 'only'>('on');
   const nextRef = useRef<TextInput>(null), base = useRef(begin), later = at === 'later', items = itemsOf(h.lines), open = h.lines.filter((x) => !clear(x)).length, plan = readWhen(when), gap = gaps(items).filter((g) => g !== 'legs')[0];
   const change = (lines: readonly Line[], note?: string, where?: string) => setH((s) => ({ lines, was: s.lines, note: note ?? null, at: where ?? null })), undo = () => setH((s) => (s.was ? { lines: s.was, was: null, note: null, at: null } : s));
@@ -53,7 +53,7 @@ export function Take1({ state }: { state: string }) {
           <Box g={4}>
             <T s="head" head>{on || !done ? `${dayOf(day as 'Thu').name} is ${dayOf(day as 'Thu').has ? 'set' : 'open'}` : dayOf(day as 'Thu').name}</T>
             <Tap testID="tbw-write" label="Write a workout" onPress={() => { go('page'); setTimeout(() => nextRef.current?.focus(), 60); }} row g={12} minH={64} bg={l.raised} r={l.round} px={16} down={l.quiet}><Ico name="pencil" c={l.main} /><T s="lead" soft f>Write what you have in mind</T></Tap>
-            <Box self="flex-start"><Link testID="tbw-paste" icon="clipboard-list" label="Paste from your notes" onPress={() => { change(NOTE.map((w) => line(w))); setName('Thursday, legs and arms'); go('page'); }} /></Box>
+            <Box self="flex-start"><Link testID="tbw-paste" icon="clipboard-list" label="Paste from your notes" onPress={() => { change(NOTE.map((w) => line(w))); setName('Legs and arms'); go('page'); }} /></Box>
           </Box>
         )}
         <Box g={2}><T s="small" soft>Written earlier</T>{SAVED.map((w) => <Tap key={w.id} label={w.name} onPress={() => { change(w.moves.map((id) => line(moveOf(id).name))); setName(`${w.name}, copy`); go('page'); }} row minH={56} jc="space-between" down={l.quiet}><Box f><T s="name">{w.name}</T><T s="small" soft>{`${w.when}, ${w.moves.length} movements`}</T></Box><Ico name="copy" s={19} c={l.soft} /></Tap>)}</Box>
