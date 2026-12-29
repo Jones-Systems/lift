@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { Answers, Plan } from './model';
-import { compareRows, type Edits } from './plan-logic';
+import { compareRows, holding, type Edits } from './plan-logic';
 import { P } from './plan-tokens';
 import { FixedInfo } from './Split';
 import { motion as M, size as Z, space as S } from './tokens';
@@ -40,7 +40,7 @@ export function Compare({ plan, answers, edits }: { plan: Plan; answers: Answers
       )}
       <View style={s.same}>
         <T role="heading">What’s the same</T>
-        <T>Both train the whole body with the same kinds of movements. If your weeks rarely change and nothing aches, an ordinary plan can serve you well.</T>
+        <T>{holding(answers) ? 'Both use the same kinds of movements.' : 'Both train the whole body with the same kinds of movements.'} If your weeks rarely change and nothing aches, an ordinary plan can serve you well.</T>
       </View>
     </View>
   );

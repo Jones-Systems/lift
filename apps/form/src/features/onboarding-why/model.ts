@@ -61,7 +61,7 @@ export function ready(screen: ScreenId, a: Answers): string | null {
 type Side = { fixed: string; form: string; why: string; fact: FactId };
 export const BEFORE: readonly ({ id: BeforeId; label: string } & Side)[] = [
   { id: 'missed', label: 'I missed a week or two', fixed: 'Week 4 follows week 3, whether you were there or not.', form: 'The missed workouts move forward. Your first one back is a little lighter.',
-    why: 'A break costs less than it feels.', fact: 'break' },
+    why: 'Strength lost in a break tends to come back quickly.', fact: 'break' },
   { id: 'hard', label: 'Too hard, too soon', fixed: 'Everyone starts with 3 sets of 10 at the printed weight.', form: 'You start lighter than you could manage. After each set you say how it felt, and Form suggests the next.',
     why: 'Sets can stop before your limit and still do their job.', fact: 'notToFailure' },
   { id: 'hurt', label: 'Something hurt', fixed: 'A printed plan can’t ask, so the same squat is there either way.', form: 'Form asks what to be careful with first, then changes the movements that load it. New or severe pain waits for a clinician.',
@@ -72,7 +72,7 @@ export const BEFORE: readonly ({ id: BeforeId; label: string } & Side)[] = [
     why: 'People keep doing what they enjoy.', fact: 'enjoyment' },
   { id: 'why', label: 'I never knew why I was doing it', fixed: 'It tells you what to do.', form: 'Every part of your plan carries its reason, and the study behind it is one tap away.',
     why: 'Tap the study here to read it yourself.', fact: 'overview' },
-  { id: 'first', label: 'Nothing yet, this is my first', fixed: 'It assumes you know the movements.', form: 'You see each movement before you do it, and the first session stays short and light.',
+  { id: 'first', label: 'Nothing yet, this is my first', fixed: 'It assumes you know the movements.', form: 'You see how each movement is done before you start it, and the first session stays short and light.',
     why: 'Starting small still counts.', fact: 'someCounts' },
 ];
 
@@ -185,26 +185,37 @@ export type Pick = { id: VariantId; eased: CareId | null; /** Left out for now. 
 export const onHold = (a: Answers): boolean => a.care.length > 0 && (a.worsening === 'yes' || a.worsening === 'unsure');
 /** Which parts of a workout load an area. One table, used wherever something has to wait. */
 export const LOADS: Record<CareId, readonly PatternId[]> = {
-  knees: ['legs', 'step'], hips: ['legs', 'hips', 'step'], back: ['legs', 'hips', 'pull', 'shoulders', 'step'],
+  knees: ['legs', 'step'], hips: ['legs', 'hips', 'step'], back: ['legs', 'hips', 'push', 'pull', 'shoulders', 'step'],
   shoulders: ['push', 'pull', 'shoulders'], wrists: ['push', 'pull', 'shoulders'], balance: ['step', 'calves', 'hips'],
 };
+/** Versions that still load a held area although their part of the workout may stay: anything carried, for one. */
+export const HOLD_BLOCKS: Record<CareId, readonly VariantId[]> = {
+  knees: ['goblet-squat', 'back-squat', 'dumbbell-deadlift', 'romanian-deadlift', 'deadlift', 'reverse-lunge'], hips: ['calf-raise', 'dumbbell-row', 'supported-row', 'bent-over-row'], balance: ['calf-raise', 'biceps-curl', 'lateral-raise', 'overhead-press', 'goblet-squat', 'back-squat'],
+  back: ['push-up', 'bench-press', 'calf-raise', 'biceps-curl'], shoulders: ['goblet-squat', 'back-squat', 'dumbbell-deadlift', 'romanian-deadlift', 'deadlift', 'reverse-lunge', 'calf-raise', 'biceps-curl'],
+  wrists: ['goblet-squat', 'back-squat', 'dumbbell-deadlift', 'romanian-deadlift', 'deadlift', 'reverse-lunge', 'calf-raise', 'biceps-curl', 'push-up'],
+};
+/** Whether this version has to wait for a clinician. */
+export const blocked = (id: VariantId, a: Answers): boolean => onHold(a) && a.care.some((c) => HOLD_BLOCKS[c].includes(id));
 /** Rather not say: Form starts as gently as it would for someone new. */
 export const startOf = (a: Answers): StartId | null => (a.careState === 'skipped' ? 'new' : a.start);
 export function pickVariant(pattern: PatternId, a: Answers): Pick {
-  const pick = choose(pattern, a), waits = onHold(a) ? a.care.find((c) => LOADS[c].includes(pattern)) : undefined;
+  const waits = onHold(a) ? a.care.find((c) => LOADS[c].includes(pattern)) : undefined;
+  // What stays in while something else waits is the lightest version there is, so nothing is carried past a sore area.
+  const pick = choose(pattern, a), light = onHold(a) && blocked(pick.id, a) ? SWAPS[pattern].find((id) => !blocked(id, a)) : undefined;
+  if (!waits && light) return { id: light, eased: null };
   return waits ? { ...pick, eased: waits, out: true } : pick;
 }
 function choose(pattern: PatternId, a: Answers): Pick {
   const start = startOf(a), gym = a.place === 'gym', bells = gym || a.gear.includes('dumbbells'), bands = a.gear.includes('bands'), bar = gym && start === 'regular';
   const eased = (id: VariantId, care: CareId) => ({ id, eased: care }), plain = (id: VariantId) => ({ id, eased: null });
-  const has = (id: CareId) => a.care.includes(id), free = !(has('wrists') && onHold(a));
+  const has = (id: CareId) => a.care.includes(id);
   switch (pattern) {
     case 'legs':
       for (const care of ['knees', 'hips', 'back'] as const) if (has(care)) return eased('chair-squat', care);
-      return plain(bar && !has('wrists') ? 'back-squat' : bells && start !== 'new' && free ? 'goblet-squat' : 'chair-squat');
+      return plain(bar && !has('wrists') ? 'back-squat' : bells && start !== 'new' ? 'goblet-squat' : 'chair-squat');
     case 'hips':
       for (const care of ['back', 'hips'] as const) if (has(care)) return eased('hip-hinge', care);
-      return plain(bar && !has('wrists') ? 'romanian-deadlift' : bells && free ? 'dumbbell-deadlift' : 'hip-hinge');
+      return plain(bar && !has('wrists') ? 'romanian-deadlift' : bells ? 'dumbbell-deadlift' : 'hip-hinge');
     case 'push':
       for (const care of ['shoulders', 'wrists'] as const) if (has(care)) return eased('counter-push-up', care);
       return plain(bar ? 'bench-press' : start === 'regular' ? 'push-up' : 'counter-push-up');
@@ -215,14 +226,14 @@ function choose(pattern: PatternId, a: Answers): Pick {
     case 'step':
       if (has('balance')) return eased('one-leg-stand', 'balance');
       for (const care of ['knees', 'hips', 'back'] as const) if (has(care)) return eased('low-step', care);
-      return plain(bells && start !== 'new' && free ? 'reverse-lunge' : 'low-step');
+      return plain(bells && start !== 'new' ? 'reverse-lunge' : 'low-step');
     case 'shoulders':
       if (has('shoulders')) return bells ? eased('biceps-curl', 'shoulders') : { ...eased('band-press', 'shoulders'), out: true };
       for (const care of ['back', 'wrists'] as const) if (has(care) && bells) return eased('lateral-raise', care);
       return plain(bar ? 'overhead-press' : bells ? 'lateral-raise' : 'band-press');
     default:
       if (has('balance')) return eased('held-calf-raise', 'balance');
-      return plain(bells && free ? 'calf-raise' : 'held-calf-raise');
+      return plain(bells ? 'calf-raise' : 'held-calf-raise');
   }
 }
 /** What a movement needs, in the place where it happens. */

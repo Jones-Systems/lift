@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Icon } from '../shared/icons';
 import { FIGURE_CREDIT } from './body';
 import { CARE, figureOf, FIXED_PLAN, gentler, loadOf, setsFor, startOf, toolOf, variant, type Answers, type PatternId, type PlanItem, type PlanSet, type VariantId } from './model';
-import { cautionFor, choicesFor, differenceOf, doseLine, loadUnit, reasonOf, unitOf, type Edit } from './plan-logic';
+import { cautionFor, choicesFor, differenceOf, doseLine, loadUnit, reasonOf, unitOf, whyOf, type Edit } from './plan-logic';
 import { LateFigure } from './plan-figure';
 import { Grow, Stepper } from './plan-parts';
 import { P } from './plan-tokens';
@@ -13,12 +13,12 @@ import { size as Z, space as S } from './tokens';
 import { Button, Changed, checkable, Info, OnPaper, Source, T, useUi } from './ui';
 
 type RowProps = {
-  item: PlanItem; answers: Answers; lead: boolean; open: boolean; /** Some row is open: the small figure of the first one rests. */ anyOpen: boolean; swapped: boolean; hint: boolean; /** The screen has arrived, so the live body may start. */ live: boolean;
-  onToggle: (pattern: PatternId) => void; /** The row has finished opening. */ onSettled: () => void; onEdit: (pattern: PatternId, edit: Edit, say: string, run?: string) => void; changed: string | null; onUndo: () => void;
+  item: PlanItem; answers: Answers; lead: boolean; open: boolean; /** Some row is open: the small figure of the first one rests. */ anyOpen: boolean; swapped: boolean; hint: boolean; /** The screen has arrived and rests, so the live body may start. */ live: boolean; /** Every part of the body is in this workout. */ whole: boolean;
+  onToggle: (pattern: PatternId) => void; /** The row has finished opening. */ onSettled: () => void; onEdit: (pattern: PatternId, edit: Edit, say: string, run?: string) => void; changed: string | null; onUndo: () => void; /** What the last workout changed here, and the way back. */ note: string | null; onNoteUndo: () => void;
 };
 
-export function ExerciseRow({ item, answers, lead, open, anyOpen, swapped, hint, live, onToggle, onSettled, onEdit, changed, onUndo }: RowProps) {
-  const { c, calm, scale } = useUi(), narrow = useWindowDimensions().width < 380, v = variant(item.variant), figure = figureOf(item.variant), dose = doseLine(item), reason = reasonOf(item, answers, swapped);
+export function ExerciseRow({ item, answers, lead, open, anyOpen, swapped, hint, live, whole, onToggle, onSettled, onEdit, changed, onUndo, note, onNoteUndo }: RowProps) {
+  const { c, calm, scale } = useUi(), narrow = useWindowDimensions().width < 380, v = variant(item.variant), figure = figureOf(item.variant), dose = doseLine(item), reason = reasonOf(item, answers, swapped, whole);
   const [settled, setSettled] = useState(open);
   useEffect(() => { if (!open) setSettled(false); }, [open]);
   const small = lead && !open && figure && scale < 1.3;
@@ -41,13 +41,13 @@ export function ExerciseRow({ item, answers, lead, open, anyOpen, swapped, hint,
         {small ? null : <Icon name={open ? 'chevron-up' : 'chevron-down'} size="notice" color={c.onFieldSoft} />}
         {small ? <View pointerEvents="none" style={[s.leadFigure, narrow && s.leadNarrow]}><LateFigure live={live && !anyOpen} move={figure} mode={anyOpen ? 'still' : 'play'} calm={calm} label="" /></View> : null}
       </Pressable>
-      {changed && !open ? <View style={s.pad}><Changed text={changed} onUndo={onUndo} /></View> : null}
-      <Grow open={open} onSettled={() => { setSettled(true); onSettled(); }}><Detail live={settled} item={item} answers={answers} swapped={swapped} hint={hint} onEdit={onEdit} changed={changed} onUndo={onUndo} /></Grow>
+      {(changed ?? note) && !open ? <View style={s.pad}><Changed text={changed ?? note} onUndo={changed ? onUndo : onNoteUndo} /></View> : null}
+      <Grow open={open} onSettled={() => { setSettled(true); onSettled(); }}><Detail live={settled && live} item={item} answers={answers} swapped={swapped} whole={whole} hint={hint} onEdit={onEdit} changed={changed} onUndo={onUndo} note={note} onNoteUndo={onNoteUndo} /></Grow>
     </View>
   );
 }
 
-function Detail({ live, item, answers, swapped, hint, onEdit, changed, onUndo }: Pick<RowProps, 'item' | 'answers' | 'swapped' | 'hint' | 'onEdit' | 'changed' | 'onUndo' | 'live'>) {
+function Detail({ live, item, answers, swapped, whole, hint, onEdit, changed, onUndo, note, onNoteUndo }: Pick<RowProps, 'item' | 'answers' | 'swapped' | 'whole' | 'hint' | 'onEdit' | 'changed' | 'onUndo' | 'note' | 'onNoteUndo' | 'live'>) {
   const { c, calm } = useUi(), short = useWindowDimensions().height < 720, v = variant(item.variant), figure = figureOf(item.variant), [choosing, setChoosing] = useState(false), [last, setLast] = useState<'swap' | 'sets'>('swap');
   const choices = choicesFor(item.pattern, answers);
   const swap = (id: VariantId) => { if (id === item.variant) return; setLast('swap'); onEdit(item.pattern, { variant: id, sets: setsFor(id, item.sets.length, startOf(answers)) }, `${variant(id).name} instead of ${v.name.toLowerCase()}.`); };
@@ -68,7 +68,7 @@ function Detail({ live, item, answers, swapped, hint, onEdit, changed, onUndo }:
       </View>
       <Grow open={choosing}>
         <View accessibilityRole="radiogroup" accessibilityLabel="Exercises that train the same muscles" style={s.choices}>
-          <View style={[s.pad, s.note]}>{changed && last === 'swap' ? <Changed text={changed} onUndo={onUndo} /> : <T role="small" tone="soft">{choices.length > 1 ? 'These train the same muscles with what you have.' : 'This is the only one that fits what you have. Change your equipment to see more.'}</T>}</View>
+          <View style={[s.pad, s.note]}>{changed && last === 'swap' ? <Changed text={changed} onUndo={onUndo} /> : <T role="small" tone="soft">{choices.length > 1 ? 'These train the same muscles with what you have.' : 'The only version that fits your answers for now.'}</T>}</View>
           {choices.map((id) => {
             const on = id === item.variant, x = variant(id), caution = cautionFor(id, answers);
             return (
@@ -83,11 +83,11 @@ function Detail({ live, item, answers, swapped, hint, onEdit, changed, onUndo }:
           })}
         </View>
       </Grow>
-      <Sets item={item} onEdit={(...x) => { setLast('sets'); onEdit(...x); }} changed={last === 'sets' ? changed : null} onUndo={onUndo} />
+      <Sets item={item} onEdit={(...x) => { setLast('sets'); onEdit(...x); }} changed={last === 'sets' && changed ? changed : note} onUndo={last === 'sets' && changed ? onUndo : onNoteUndo} />
       <Beside item={item} answers={answers} />
       <View style={[s.pad, s.why]}>
         <T role="heading">Why it’s here</T>
-        <T>{swapped ? `You chose this one. It trains ${v.trains.toLowerCase()}.${cautionFor(item.variant, answers) ? ` ${cautionFor(item.variant, answers)}, so start light and swap back if it doesn’t feel right.` : ''}` : item.eased ? `You said to be careful with your ${CARE.find((x) => x.id === item.eased)!.noun}. ${gentler(item.variant, item.eased)} It trains ${v.trains.toLowerCase()}.` : `${item.why} It trains ${v.trains.toLowerCase()}.`}</T>
+        <T>{swapped ? `You chose this one. It trains ${v.trains.toLowerCase()}.${cautionFor(item.variant, answers) ? ` ${cautionFor(item.variant, answers)}, so start light and swap back if it doesn’t feel right.` : ''}` : item.eased ? `You said to be careful with your ${CARE.find((x) => x.id === item.eased)!.noun}. ${gentler(item.variant, item.eased)} It trains ${v.trains.toLowerCase()}.` : `${whyOf(item, whole)} It trains ${v.trains.toLowerCase()}.`}</T>
         <Source id={swapped ? 'twoDays' : item.fact} />
       </View>
     </View>
@@ -114,7 +114,7 @@ function Sets({ item, onEdit, changed, onUndo }: Pick<RowProps, 'item' | 'onEdit
       {changed ? <Changed text={changed} onUndo={onUndo} /> : null}
       <View style={s.setActions}>
         <Button kind="plain" label="Add a set" disabled={sets.length >= 5} onPress={() => put([...sets, sets[sets.length - 1]], `${sets.length + 1} sets now. About 2 minutes longer.`)} testID={`why-add-set-${pattern}`} style={s.flush} />
-        {sets.length > 1 ? <Button kind="plain" label="One set less" onPress={() => put(sets.slice(0, -1), `${sets.length - 1 === 1 ? 'One set' : `${sets.length - 1} sets`} now. About 2 minutes shorter.`)} testID={`why-less-set-${pattern}`} style={s.flush} /> : null}
+        {sets.length > 1 ? <Button kind="plain" label="Remove a set" onPress={() => put(sets.slice(0, -1), `${sets.length - 1 === 1 ? 'One set' : `${sets.length - 1} sets`} now. About 2 minutes shorter.`)} testID={`why-less-set-${pattern}`} style={s.flush} /> : null}
       </View>
     </View>
   );

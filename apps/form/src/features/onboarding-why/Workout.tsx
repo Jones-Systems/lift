@@ -1,29 +1,51 @@
 // One workout, from the first set to the entry in the history. The moving figure, the name and one cue stay in view while
 // a set is logged. Nothing moves on by itself: a rest that is over waits.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
 import { FIGURE_CREDIT } from './body';
-import { FEELS, figureOf, variant, type Feel, type PlanItem, type StartId, type VariantId } from './model';
-import { loadUnit, needOf, unitOf } from './plan-logic';
+import { FEELS, figureOf, FIXED_PLAN, variant, type Feel, type PlanItem, type StartId, type VariantId } from './model';
+import { needOf, unitOf } from './plan-logic';
 import { LateFigure, useArrived } from './plan-figure';
-import { Roll, Stepper } from './plan-parts';
+import { Roll } from './plan-parts';
 import { P, TIME, W } from './plan-tokens';
 import { size as Z, space as S } from './tokens';
 import { Button, Changed, Choices, IconButton, Info, T, Title, useUi } from './ui';
 import { Finish, History } from './workout-finish';
 import { Help } from './workout-help';
 import { BreathingLight, useBreath } from './workout-light';
-import { answerSet, begin, beside, clock, doneSets, lighter, loadWords, nextOpen, openIn, sampleWork, setAt, setWords, summarize, swapFrom, type Change, type Spot, type WorkoutSummary } from './workout-logic';
+import { answerSet, begin, beside, clock, doneSets, lighter, loadWords, nextOpen, openIn, restore, sampleWork, setAt, setWords, summarize, swapFrom, type Change, type Spot, type WorkoutSummary } from './workout-logic';
 import { Marks } from './workout-marks';
+import { LookSwitch, SetNumber, weightUnit } from './workout-parts';
+import { K } from './workout-tokens';
 
-export type { DoneItem, DoneSet, WorkoutSummary } from './workout-logic';
-type Phase = 'set' | 'feel' | 'rest' | 'finish' | 'history';
+export type { DoneItem, DoneSet, NextTime, WorkoutSummary } from './workout-logic';
+type Phase = 'set' | 'feel' | 'rest' | 'finish' | 'history' | /** Stopped because they felt unwell. */ 'stopped';
 
-export function WorkoutScreen({ items, name, onLeave, onFinished, initial, fits, start = null }: {
-  items: readonly PlanItem[]; name: string; onLeave: () => void; /** Called once, when the person leaves the finished workout. */ onFinished: (summary: WorkoutSummary) => void; initial?: string; /** Which versions the person has the equipment for. */ fits?: (id: VariantId) => boolean; /** Where the person starts, for the weights of a swap. Without it a swap starts at its lightest. */ start?: StartId | null;
-}) {
+type Props = {
+  items: readonly PlanItem[]; name: string; onLeave: () => void; /** Called once, as soon as a workout with at least one set is over. */ onFinished: (summary: WorkoutSummary) => void; initial?: string;
+  /** Which versions the person has the equipment for. */ fits?: (id: VariantId) => boolean; /** Where the person starts, for the weights of a swap. Without it a swap starts at its lightest. */ start?: StartId | null; /** A workout done before. With `initial` "history" it opens there. */ past?: WorkoutSummary | null;
+};
+export function WorkoutScreen(props: Props) {
+  if (props.initial === 'history' && props.past) return <Over head={<><IconButton icon="arrow-left" label="Back to the plan" onPress={props.onLeave} testID="why-history-back" /><T role="strong">Your history</T></>} button={<Button label="Back to the plan" onPress={props.onLeave} testID="why-workout-done" style={s.fill} />}><History summary={props.past} /></Over>;
+  return props.items.length ? <Session {...props} /> : <Nothing onLeave={props.onLeave} />;
+}
+/** Everything was left out of the plan, so there is no workout to open. */
+function Nothing({ onLeave }: { onLeave: () => void }) { useEffect(() => { onLeave(); }, []); return null; }
+/** A screen after the workout: a head with the look switch, what it shows, and one button. */
+function Over({ head, button, children }: { head?: ReactNode; button: ReactNode; children: ReactNode }) {
+  const insets = useSafeAreaInsets(), { height } = useWindowDimensions();
+  return (
+    <View style={[s.fill, { paddingTop: insets.top }]} testID="why-workout">
+      <View style={s.head}>{head}<View style={s.fill} /><LookSwitch /></View>
+      {children}
+      <View style={[s.foot, s.lone, { paddingBottom: Math.max(insets.bottom, height < 700 ? S.m : S.l) }]}>{button}</View>
+    </View>
+  );
+}
+
+function Session({ items, name, onLeave, onFinished, initial, fits, start = null }: Props) {
   const { c, calm, stacked, openSheet, closeSheet } = useUi(), insets = useSafeAreaInsets(), { height } = useWindowDimensions(), short = height < 700;
   const [opened] = useState(() => (initial === 'rest' ? { ...sampleWork(items, 'rest'), phase: 'rest' as Phase } : initial === 'finish' || initial === 'history' ? { ...sampleWork(items, 'all'), phase: initial as Phase } : { work: begin(items), change: null, seconds: 0, phase: 'set' as Phase }));
   const [work, setWork] = useState(opened.work), [phase, setPhase] = useState<Phase>(opened.phase), [at, setSpot] = useState<Spot>({ i: 0, s: 0 }), [change, setChange] = useState<Change | null>(opened.change);
@@ -33,13 +55,17 @@ export function WorkoutScreen({ items, name, onLeave, onFinished, initial, fits,
   useEffect(() => { if (!running) return undefined; const id = setInterval(() => { setSeconds((n) => n + 1); if (phase === 'rest') setLeft((n) => Math.max(0, n - 1)); }, 1000); return () => clearInterval(id); }, [running, phase]);
   const arrived = useArrived(), resting = phase === 'rest', over = resting && left === 0, inward = useBreath(resting && !paused && !over);
 
-  const next = nextOpen(work, at), shown: Spot = resting && next ? next : at, item = work[shown.i], set = item.sets[shown.s], v = variant(item.variant), figure = figureOf(item.variant), unit = unitOf(item.variant), cue = v.cues[shown.s % v.cues.length];
-  const finish = useCallback((from: typeof work) => { setSummary(summarize(name, from, seconds)); setPhase('finish'); }, [name, seconds]);
-  const goTo = (spot: Spot) => { setSpot(spot); setPhase('set'); setChange(null); };
+  const next = nextOpen(work, at), shown: Spot = resting && next ? next : at, item = work[shown.i], set = item.sets[shown.s], v = variant(set.variant), figure = figureOf(set.variant), unit = unitOf(set.variant), cue = v.cues[shown.s % v.cues.length];
+  // The plan hears about it once, the moment it is over, however the person leaves after that.
+  const told = useRef(false), conclude = (sum: WorkoutSummary) => { setSummary(sum); if (told.current || !sum.sets) return; told.current = true; onFinished(sum); };
+  useEffect(() => { if (summary) conclude(summary); }, []);
+  const [seen, setSeen] = useState(opened.phase === 'history');
+  const finish = (from: typeof work) => { conclude(summarize(name, from, seconds)); setPhase('finish'); };
+  const goTo = (spot: Spot) => { setSpot(spot); setPhase('set'); setChange((x) => (x?.item?.i === spot.i ? x : null)); };
   const log = () => { setWork(setAt(work, at, { done: true })); setChange(null); setPhase('feel'); };
   const after = (from: typeof work) => { if (nextOpen(from, at)) { setLeft(TIME.rest); setPhase('rest'); } else finish(from); };
-  const feel = (f: Feel) => { const told = answerSet(work, at, f); setWork(told.work); setChange(told.change); after(told.work); };
-  const undoChange = () => { if (!change) return; if (change.at && change.before) setWork(setAt(work, change.at, change.before)); else { setWork(setAt(work, at, { feel: null })); setPhase('feel'); } setChange(null); };
+  const feel = (f: Feel) => { const answer = answerSet(work, at, f), follow = item.sets[at.s + 1]; setWork(answer.work); setChange(change?.item && follow && follow.variant !== set.variant ? change : answer.change); after(answer.work); };
+  const undoChange = () => { if (!change) return; if (change.item) setWork(restore(work, change.item)); else if (change.at && change.before) setWork(setAt(work, change.at, change.before)); else { setWork(setAt(work, at, { feel: null })); setPhase('feel'); } setChange(change.prior ?? null); };
   const back = () => { if (phase === 'feel') { setWork(setAt(work, at, { done: false, feel: null })); setPhase('set'); } else if (resting) { setPhase('set'); setChange(null); } else { const to = beside(work, at, -1); if (to) goTo(to); } };
   const forward = () => { if (phase === 'feel') { after(work); return; } if (resting && next) { goTo(next); return; } const to = beside(work, at, 1); if (to) goTo(to); };
 
@@ -51,25 +77,24 @@ export function WorkoutScreen({ items, name, onLeave, onFinished, initial, fits,
     setPaused(true);
     openSheet({ title: 'Paused', testID: 'why-help', body: (
       <Help item={work[shown.i]} done={doneSets(work)} fits={fits ?? ((id) => needOf(id) === null || items.some((x) => needOf(x.variant) === needOf(id)))} onClose={closeSheet} onGone={() => { if (alive.current) setPaused(false); }}
-        onSwap={(id) => { setWork(swapFrom(work, shown.i, id, start)); closeSheet(); }} onLighter={() => { setWork(lighter(work, shown)); closeSheet(); }}
-        onFinish={() => { closeSheet(); finish(work); }} onLeave={() => { closeSheet(); onLeave(); }} />) });
+        onSwap={(id) => { const to = swapFrom(work, shown.i, id, start); setWork(to.work); setChange({ ...to.change, prior: change }); closeSheet(); }} onLighter={() => { const to = lighter(work, shown); setWork(to.work); setChange({ ...to.change, prior: change }); closeSheet(); }}
+        onStop={() => { closeSheet(); if (doneSets(work)) conclude(summarize(name, work, seconds, true)); setPhase('stopped'); }} onFinish={() => { closeSheet(); finish(work); }} onLeave={() => { closeSheet(); onLeave(); }} />) });
   };
   const pad = { paddingTop: insets.top }, foot = { paddingBottom: Math.max(insets.bottom, short ? S.m : S.l) };
 
-  if ((phase === 'finish' || phase === 'history') && summary) {
+  if (phase === 'stopped') {
     return (
-      <View style={[s.fill, pad]} testID="why-workout">
-        <View style={s.head}>{phase === 'history' ? <IconButton icon="arrow-left" label="Back" onPress={() => setPhase('finish')} testID="why-history-back" /> : null}{phase === 'history' ? <T role="strong">Your history</T> : null}</View>
-        {phase === 'finish' ? <Finish summary={summary} /> : <History summary={summary} />}
-        <View style={[s.foot, s.lone, foot]}>
-          {phase === 'finish' ? <><Button label="See it in your history" onPress={() => setPhase('history')} testID="why-see-history" style={s.fill} /></> : <Button label="Back to the plan" onPress={() => { onFinished(summary); onLeave(); }} testID="why-workout-done" style={s.fill} />}
-        </View>
-      </View>
+      <Over button={<Button label="Back to the plan" onPress={onLeave} testID="why-stopped-done" style={s.fill} />}>
+        <View style={[s.fill, s.quiet]} testID="why-stopped"><Title>Stopped for today</Title><T>{`Sit down and take your time. If it doesn’t pass, call someone.${doneSets(work) ? ' What you did is kept.' : ''}`}</T></View>
+      </Over>
     );
   }
+  if (phase === 'finish' && summary) return <Over button={<Button label="See it in your history" onPress={() => { setSeen(true); setPhase('history'); }} testID="why-see-history" style={s.fill} />}><Finish summary={summary} seen={seen} /></Over>;
+  if (phase === 'history' && summary) return <Over head={<><IconButton icon="arrow-left" label="Back" onPress={() => setPhase('finish')} testID="why-history-back" /><T role="strong">Your history</T></>} button={<Button label="Back to the plan" onPress={onLeave} testID="why-workout-done" style={s.fill} />}><History summary={summary} /></Over>;
 
   const isTime = unit === 'seconds', count = item.sets.length, where = count > 1 ? `Set ${shown.s + 1} of ${count}` : 'One set', prior = change?.at && change.before ? change.before : null;
   const was = prior ? (prior.load !== set.load ? `was ${prior.load} lb` : prior.reps !== set.reps ? `was ${prior.reps}` : null) : null;
+  const weight = weightUnit(set.variant), swapped = change?.item?.i === shown.i ? change : null, state = set.done ? `${where}, done. You can still correct it.` : `${where}${stacked || short || isTime || item.sets.some((x) => x.done) ? '' : ', slow and easy'}`;
   return (
     <View style={[s.fill, pad]} testID="why-workout">
       <BreathingLight on={resting} inward={inward} full={over} />
@@ -77,13 +102,14 @@ export function WorkoutScreen({ items, name, onLeave, onFinished, initial, fits,
         <Pressable accessibilityRole="button" accessibilityLabel="Pause and help" onPress={help} testID="why-pause" style={({ pressed }) => [s.pause, pressed && s.pressed]}><Icon name="pause" size="standard" color={c.onField} /><T role="strong">Pause</T></Pressable>
         <View style={s.fill} />
         <T role="strong" tone="soft" accessibilityLabel={`${minutesSpoken(seconds)} so far`} style={s.clock}>{clock(seconds)}</T>
+        <LookSwitch />
       </View>
       <Marks work={work} at={shown} onGo={(i) => goTo({ i, s: openIn(work[i]) })} />
       <ScrollView ref={scroll} style={s.fill} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} testID="why-workout-scroll">
       <View pointerEvents="box-none" style={[s.words, s.over, short && s.wordsShort]}>
         {resting ? (
           <View style={s.restLine}>
-            <View style={s.timer}><Roll value={-left} text={clock(left)} role="figure" /></View>
+            <T role="figure" style={s.timer} testID="why-rest-clock">{clock(left)}</T>
             <T role="heading" tone="light" style={s.fill} accessibilityLiveRegion="polite">{over ? 'Ready when you are' : calm ? 'Breathe slowly' : inward ? 'Breathe in' : 'Breathe out'}</T>
           </View>
         ) : (
@@ -100,7 +126,8 @@ export function WorkoutScreen({ items, name, onLeave, onFinished, initial, fits,
       <View pointerEvents="box-none" style={[s.panel, s.over, { minHeight: P.panel }]}>
         {phase === 'feel' ? (
           <>
-            <View><T role="heading">How did that feel?</T><T tone="soft">{`Set ${at.s + 1}: ${setWords(item.variant, set)}.`}</T></View>
+            <View><T role="heading">How did that feel?</T><T tone="soft">{`Set ${at.s + 1}: ${setWords(set.variant, set)}.`}</T></View>
+            {swapped ? <Changed text={swapped.say} onUndo={undoChange} /> : null}
             <Choices label="How did that feel?" testID="why-feel" options={FEELS} selected={set.feel ? [set.feel] : []} onPick={feel} fill={!stacked} />
           </>
         ) : resting ? (
@@ -108,16 +135,18 @@ export function WorkoutScreen({ items, name, onLeave, onFinished, initial, fits,
             <View>
               <T role="small" tone="soft">{`Next, ${where.toLowerCase()}`}</T>
               <T role="heading">{v.name}</T>
-              <View style={s.dose}><Roll value={set.reps * 1000 + (set.load ?? 0)} text={`${set.reps} ${unit}, ${loadWords(item.variant, set.load)}`} role="strong" tone="light" />{was ? <T role="small" tone="soft">{was}</T> : null}</View>
+              <View style={s.dose}><Roll value={set.reps * 1000 + (set.load ?? 0)} text={`${set.reps} ${unit}, ${loadWords(set.variant, set.load)}`} role="strong" tone="light" />{was ? <T role="small" tone="soft">{was}</T> : null}</View>
             </View>
             {change ? <Changed text={change.say} onUndo={undoChange} /> : <T role="small" tone="soft">{`Remember: ${v.cues[0].replace(/^./, (x) => x.toLowerCase())}.`}</T>}
+            {change?.at ? <T role="small" tone="soft" testID="why-rest-fixed">{`A fixed plan: ${FIXED_PLAN.sets} × ${FIXED_PLAN.reps} again, whatever you said.`}</T> : null}
           </>
         ) : (
           <>
-            <T role="strong" tone="soft">{set.done ? `${where}, done. You can still correct it.` : `${where}${stacked || isTime || item.sets.some((x) => x.done) ? '' : ', slow and easy'}`}</T>
-            <View style={s.steppers}>
-              <Stepper big value={set.reps} step={isTime ? 5 : 1} min={isTime ? 5 : 1} max={isTime ? 90 : 40} unit={unit} label={unit} onChange={(reps) => setWork(setAt(work, at, { reps }))} testID="why-reps" />
-              {set.load ? <Stepper big value={set.load} step={5} min={5} max={400} unit={loadUnit(item.variant)} label="weight" onChange={(load) => setWork(setAt(work, at, { load }))} testID="why-load" /> : <View style={s.body}><T role="heading" tone="soft">{set.load === null ? 'band' : 'bodyweight'}</T></View>}
+            {swapped ? <Changed text={swapped.say} onUndo={undoChange} /> : null}
+            {swapped && short ? null : <T role="strong" tone="soft">{state}</T>}
+            <View style={[s.steppers, stacked && s.wrap, short && s.lifted]}>
+              <SetNumber tight={short} value={set.reps} step={isTime ? 5 : 1} min={isTime ? 5 : 1} max={isTime ? 90 : 40} unit={unit} label={unit} onChange={(reps) => setWork(setAt(work, at, { reps }))} testID="why-reps" />
+              {set.load ? <SetNumber tight={short} value={set.load} step={5} min={5} max={400} unit={weight.short} say={weight.full} label="weight" onChange={(load) => setWork(setAt(work, at, { load }))} testID="why-load" /> : <View style={s.body}><T role="heading" tone="soft">{set.load === null ? 'band' : 'bodyweight'}</T></View>}
             </View>
           </>
         )}
@@ -136,9 +165,9 @@ export function WorkoutScreen({ items, name, onLeave, onFinished, initial, fits,
 const minutesSpoken = (n: number): string => `${Math.floor(n / 60)} minutes ${n % 60} seconds`;
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, shrink: { flexShrink: 1 }, head: { minHeight: Z.header, flexDirection: 'row', alignItems: 'center', paddingHorizontal: S.s }, pause: { minHeight: Z.target, flexDirection: 'row', alignItems: 'center', gap: S.s, paddingHorizontal: S.m }, pressed: { opacity: P.dim }, clock: { paddingRight: Z.gutter - S.s, fontVariant: ['tabular-nums'] },
-  scroll: { flexGrow: 1 }, /** The figure uses the air around these, so they lie over it and stay reachable. */ over: { zIndex: 1 }, words: { paddingHorizontal: Z.gutter, paddingTop: S.s, minHeight: P.words, gap: S.hair }, wordsShort: { paddingTop: 0 }, nameLine: { flexDirection: 'row', alignItems: 'center', gap: S.m }, restLine: { flexDirection: 'row', alignItems: 'center', gap: S.l }, timer: { minWidth: P.timer },
-  stage: { flex: 1 }, figure: { flex: 1, marginTop: -W.stageUp, marginBottom: -W.stageDown }, figureShort: { marginTop: -S.s, marginBottom: -W.stageUp }, figureStacked: { marginTop: 0, marginBottom: 0 }, noFigure: { flex: 1, justifyContent: 'center', gap: S.m, paddingHorizontal: Z.gutter },
-  panel: { paddingHorizontal: Z.gutter, gap: S.s, justifyContent: 'flex-end' }, steppers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -S.m }, body: { flex: 1, alignItems: 'center' }, dose: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: S.s },
+  fill: { flex: 1 }, shrink: { flexShrink: 1 }, head: { minHeight: Z.header, flexDirection: 'row', alignItems: 'center', paddingHorizontal: S.s }, pause: { minHeight: Z.target, flexDirection: 'row', alignItems: 'center', gap: S.s, paddingHorizontal: S.m }, pressed: { opacity: P.dim }, clock: { fontVariant: ['tabular-nums'] }, quiet: { paddingHorizontal: Z.gutter, paddingTop: S.xl, gap: S.l },
+  scroll: { flexGrow: 1 }, /** The figure uses the air around these, so they lie over it and stay reachable. */ over: { zIndex: 1 }, words: { paddingHorizontal: Z.gutter, paddingTop: S.s, minHeight: P.words, gap: S.hair }, wordsShort: { paddingTop: 0 }, nameLine: { flexDirection: 'row', alignItems: 'center', gap: S.m }, restLine: { flexDirection: 'row', alignItems: 'center', gap: S.l }, timer: { minWidth: K.clock, fontVariant: ['tabular-nums'] },
+  stage: { flex: 1 }, figure: { flex: 1, marginTop: -W.stageUp, marginBottom: -W.stageDown }, /** The feet stand above the numbers, not behind them. */ figureShort: { marginTop: -S.s, marginBottom: 0 }, figureStacked: { marginTop: 0, marginBottom: 0 }, noFigure: { flex: 1, justifyContent: 'center', gap: S.m, paddingHorizontal: Z.gutter },
+  panel: { paddingHorizontal: Z.gutter, gap: S.s, justifyContent: 'flex-end' }, wrap: { flexWrap: 'wrap' }, lifted: { paddingBottom: S.s }, steppers: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -S.m }, body: { flex: 1, alignItems: 'center' }, dose: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: S.s },
   foot: { flexDirection: 'row', alignItems: 'center', gap: S.xs, paddingHorizontal: S.s, paddingTop: S.m }, more: { paddingHorizontal: S.m }, lone: { paddingHorizontal: Z.gutter },
 });

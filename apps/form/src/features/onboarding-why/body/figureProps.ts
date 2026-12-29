@@ -7,6 +7,7 @@ export type FigureProps = {
   /** Where in one repetition to hold, 0 to 1. 0 is the start position. See `farOf` for the far end of each movement. */ at?: number | null;
   /** Reduced motion: nothing moves by itself. It holds `at`, or the far end of the movement when `at` is null, and can still be turned by dragging. */ calm: boolean;
   /** What a screen reader says. */ label: string;
+  /** False holds the live body back: the picture of the same position stands there, and nothing is loaded or drawn yet. */ live?: boolean;
   /** Tints the main muscles in one quiet green tone. */ focus?: boolean;
   style?: StyleProp<ViewStyle>;
   /** True when the live body is on screen, false when a picture stands in for it. */ onLive?: (live: boolean) => void;

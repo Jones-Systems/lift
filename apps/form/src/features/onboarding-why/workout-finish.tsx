@@ -1,24 +1,24 @@
 // The end of a workout. The small marks that counted the sets come down from the top of the screen, find their place and
-// grow into the work that was done. Then the same work as an entry in the history.
+// grow into the work that was done. The totals stand there from the start. Then the same work as an entry in the history.
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { FEELS, variant, type Feel } from './model';
 import { dateName, doseLine, unitOf } from './plan-logic';
-import { useCount } from './plan-parts';
 import { TIME, W } from './plan-tokens';
 import { size as Z, space as S } from './tokens';
 import { EASE, T, Title, useUi } from './ui';
 import { BreathingLight } from './workout-light';
-import { loadWords, minutesText, setWords, type DoneItem, type WorkoutSummary } from './workout-logic';
+import { eachHand, goesUp, loadWords, minutesText, setWords, startWords, type DoneItem, type WorkoutSummary } from './workout-logic';
+import { K } from './workout-tokens';
 
 const comma = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
 
 /** One set, a line for every rep. It starts as one of the small marks, travels to its place and rises to its last rep. */
-function SetLines({ reps, said, pitch, thick, order, from, warm }: { reps: number; said: string; pitch: number; thick: number; order: number; warm: boolean; from: { x: number; y: number } }) {
-  const { c, calm } = useUi(), go = useSharedValue(calm ? 1 : 0), up = useSharedValue(calm ? 1 : 0), high = reps * pitch, low = high - pitch;
+function SetLines({ reps, said, pitch, thick, order, from, warm, still }: { still: boolean; reps: number; said: string; pitch: number; thick: number; order: number; warm: boolean; from: { x: number; y: number } }) {
+  const { c } = useUi(), go = useSharedValue(still ? 1 : 0), up = useSharedValue(still ? 1 : 0), high = reps * pitch, low = high - pitch;
   useEffect(() => {
-    if (calm) return;
+    if (still) return;
     go.value = withDelay(order * TIME.columnStep, withTiming(1, { duration: TIME.settle, easing: EASE }));
     up.value = withDelay(order * TIME.columnStep + TIME.settle, withTiming(1, { duration: TIME.column + reps * 30, easing: EASE }));
   }, []);
@@ -34,43 +34,78 @@ function SetLines({ reps, said, pitch, thick, order, from, warm }: { reps: numbe
   );
 }
 
-function Group({ item, start, pitch, width, markX, top }: { item: DoneItem; start: number; pitch: number; width: number; markX: number; /** Where the marks were, measured from the top of the drawing. */ top: number }) {
-  const v = variant(item.variant), { calm } = useUi(), loads = [...new Set(item.sets.map((x) => x.load))], timed = unitOf(item.variant) === 'seconds', [at, setAt] = useState<{ x: number; y: number } | null>(null);
+/** The weights of an exercise in few words: "10, then 15 lb each hand", or "5 to 15 lb each hand" for more than two. */
+function weights(item: DoneItem): string {
+  const loads = [...new Set(item.sets.map((x) => x.load ?? 0))], some = loads.filter((x) => x > 0);
+  if (!some.length) return loadWords(item.variant, item.sets[0].load);
+  return `${loads.length > 2 ? `${Math.min(...loads)} to ${Math.max(...loads)}` : loads.join(', then ')} lb${eachHand(item.variant) ? ' each hand' : ''}`;
+}
+/** One set lying down, for a long workout: a tick for every rep, from left to right. */
+function SetTicks({ reps, most, said, order, from, warm, still }: { reps: number; most: number; said: string; order: number; from: { x: number; y: number }; warm: boolean; still: boolean }) {
+  const { c } = useUi(), go = useSharedValue(still ? 1 : 0);
+  useEffect(() => { if (!still) go.value = withDelay(order * TIME.columnStep, withTiming(1, { duration: TIME.settle, easing: EASE })); }, []);
+  const travel = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - go.value) * from.x }, { translateY: (1 - go.value) * from.y }] }));
   return (
-    <View style={{ width }} onLayout={(e) => { const { x, y } = e.nativeEvent.layout; setAt((old) => old ?? { x, y }); }} accessible accessibilityLabel={`${v.name}: ${item.sets.map((x) => setWords(item.variant, x)).join('; ')}`}>
-      <View style={[s.columns, { minHeight: pitch * 10 + S.xl }]}>
-        {at || calm ? item.sets.map((x, i) => {
-          const n = Math.max(1, timed ? Math.round(x.reps / 2) : x.reps), thick = Math.min(pitch - 2, x.load ? Math.min(W.strokeMost, W.strokeThick + Math.floor(x.load / 15)) : W.strokeThin);
-          return <SetLines key={i} reps={n} said={timed ? `${x.reps} s` : String(x.reps)} pitch={pitch} thick={thick} order={start + i} warm={!!x.load} from={{ x: markX - (at?.x ?? 0), y: top - (at?.y ?? 0) - pitch * n }} />;
-        }) : null}
-      </View>
-      <T role="strong" style={s.name}>{/* A name breaks between its words, not inside “push-up”. */ v.name.replace(/-/g, '\u2011')}</T>
-      <T role="small" tone="soft">{loads.length === 1 && !loads[0] ? loadWords(item.variant, loads[0]) : `${loads.map((x) => x ?? 0).join(', then ')} lb`}</T>
+    <Reanimated.View style={[{ width: most * K.tickPitch }, travel]}>
+      <T role="smallStrong">{said}</T>
+      <View style={[s.ticks, { width: reps * K.tickPitch }]}>{Array.from({ length: reps }, (_, i) => <View key={i} style={{ width: warm ? K.tickWarm : K.tick, height: K.tickHigh, borderRadius: K.tick / 2, backgroundColor: warm ? c.light : c.onFieldSoft }} />)}</View>
+    </Reanimated.View>
+  );
+}
+/** A long workout, or a low screen, reads as a list, so all of it and what changes fit without scrolling. */
+function Line({ item, most, start, index, width, still }: { most: number; item: DoneItem; start: number; index: number; width: number; still: boolean }) {
+  const v = variant(item.variant), timed = unitOf(item.variant) === 'seconds';
+  return (
+    <View style={s.lineRow} accessible accessibilityLabel={`${v.name}: ${item.sets.map((x) => setWords(item.variant, x)).join('; ')}`}>
+      <View style={s.fill}><T role="strong">{v.name.split(',')[0]}</T><T role="small" tone="soft">{weights(item)}</T></View>
+      <View style={s.lineSets}>{item.sets.map((x, i) => <SetTicks key={i} still={still} most={most} reps={Math.max(1, timed ? Math.round(x.reps / 2) : x.reps)} said={timed ? `${x.reps} s` : String(x.reps)} order={start + i} warm={!!x.load} from={{ x: -width / 2, y: -S.huge * 3 - index * Z.button }} />)}</View>
     </View>
   );
 }
 
-export function Finish({ summary }: { summary: WorkoutSummary }) {
-  const { stacked, calm } = useUi(), { width, height } = useWindowDimensions(), inner = Math.min(width, Z.maxText) - Z.gutter * 2, many = summary.items.length, perRow = stacked || many < 3 || many === 4 ? 2 : many > 6 ? 4 : 3;
-  const most = Math.max(10, ...summary.items.flatMap((x) => (unitOf(x.variant) === 'seconds' ? [] : x.sets.map((y) => y.reps)))), pitch = Math.max(W.strokeThin + 2, Math.min(many <= perRow ? W.unitAlone : W.unitMax, Math.max(W.unitMin, (height - 470) / 30)) * 10 / most), [run, setRun] = useState(calm), pounds = useCount(summary.pounds || summary.reps, run), minutes = useCount(Math.max(1, Math.round(summary.seconds / 60)), run), sets = useCount(summary.sets, run);
-  useEffect(() => { const id = setTimeout(() => setRun(true), calm ? 0 : TIME.settle); return () => clearTimeout(id); }, [calm]);
-  const hard = summary.items.some((x) => x.sets.some((y) => y.feel === 'hard')), short = summary.sets < summary.planned;
+function Group({ item, start, pitch, most, width, markX, top, still }: { still: boolean; item: DoneItem; start: number; pitch: number; /** Reps in the tallest column, so all names stand on one line. */ most: number; width: number; markX: number; /** Where the marks were, measured from the top of the drawing. */ top: number }) {
+  const v = variant(item.variant), timed = unitOf(item.variant) === 'seconds', [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  return (
+    <View style={{ width }} onLayout={(e) => { const { x, y } = e.nativeEvent.layout; setAt((old) => old ?? { x, y }); }} accessible accessibilityLabel={`${v.name}: ${item.sets.map((x) => setWords(item.variant, x)).join('; ')}`}>
+      <View style={[s.columns, { minHeight: pitch * most + S.xl }]}>
+        {at || still ? item.sets.map((x, i) => {
+          const n = Math.max(1, timed ? Math.round(x.reps / 2) : x.reps), thick = Math.min(pitch - 2, x.load ? Math.min(W.strokeMost, W.strokeThick + Math.floor(x.load / 15)) : W.strokeThin);
+          return <SetLines key={i} still={still} reps={n} said={timed ? `${x.reps} s` : String(x.reps)} pitch={pitch} thick={thick} order={start + i} warm={!!x.load} from={{ x: markX - (at?.x ?? 0), y: top - (at?.y ?? 0) - pitch * n }} />;
+        }) : null}
+      </View>
+      <T role="strong" style={s.name}>{/* A name breaks between its words, not inside “push-up”. */ v.name.replace(/-/g, '\u2011')}</T>
+      <T role="small" tone="soft">{weights(item)}</T>
+    </View>
+  );
+}
+
+/** What an ordinary plan does with today, beside what yours does. */
+function besideFixed(summary: WorkoutSummary): string {
+  const say = summary.next.map((x) => `${variant(x.variant).name.split(',')[0].toLowerCase()}, ${startWords(x)}`), more = say.length - 2;
+  if (!say.length) return 'A fixed plan goes up next week whatever you felt. Yours stays where it suited you.';
+  return `A fixed plan goes up next week whatever you felt. Yours changes where you said so: ${say.slice(0, 2).join('; ')}${more > 0 ? `; and ${more} more` : ''}.`;
+}
+
+export function Finish({ summary, seen }: { summary: WorkoutSummary; /** It was shown before, so it stands there finished. */ seen: boolean }) {
+  const { stacked, calm } = useUi(), { width, height } = useWindowDimensions(), [still] = useState(calm || seen), inner = Math.min(width, Z.maxText) - Z.gutter * 2, many = summary.items.length, perRow = stacked || many < 3 || many === 4 ? 2 : 3, low = height < 700, list = (many > 6 || (low && many > 4)) && !stacked;
+  const most = Math.max(10, ...summary.items.flatMap((x) => (unitOf(x.variant) === 'seconds' ? [] : x.sets.map((y) => y.reps)))), pitch = Math.max(W.strokeThin + 2, Math.min(many <= perRow ? W.unitAlone : W.unitMax, Math.max(W.unitMin, (height - K.aroundFinish) / K.rowsShare)) * 10 / most), short = summary.sets < summary.planned;
   // The light of the rests rises once more, over the finished work, and settles.
-  const [rising, setRising] = useState(true);
+  const [rising, setRising] = useState(!still);
   useEffect(() => { const id = setTimeout(() => setRising(false), TIME.breathIn); return () => clearTimeout(id); }, []);
   let n = 0;
   return (
-    <><BreathingLight on inward={rising} full={false} /><ScrollView style={s.fill} contentContainerStyle={[s.body, height < 700 && s.tight]} testID="why-finish" showsVerticalScrollIndicator={false}>
+    <><BreathingLight on inward={rising} full={false} /><ScrollView style={s.fill} contentContainerStyle={[s.body, s.under, low && s.tight]} testID="why-finish" showsVerticalScrollIndicator={false}>
       <Title>{short ? 'A shorter one, and it counts' : 'First workout done'}</Title>
       <View accessible accessibilityLabel={`${summary.pounds ? `${comma(summary.pounds)} pounds lifted` : `${summary.reps} reps`}, ${summary.sets} sets, ${minutesText(summary.seconds)}`} style={s.say}>
-        <T role="title"><T role="title" tone="light">{summary.pounds ? `${comma(pounds)} lb` : `${pounds} reps`}</T>{summary.pounds ? ' lifted' : ' done'}</T>
-        <T role="title">in <T role="title" tone="light">{`${minutes} ${summary.seconds < 90 ? 'minute' : 'minutes'}`}</T> and <T role="title" tone="light">{`${sets} ${summary.sets === 1 ? 'set' : 'sets'}`}</T></T>
+        <T role="title"><T role="title" tone="light">{summary.pounds ? `${comma(summary.pounds)} lb` : `${summary.reps} reps`}</T>{summary.pounds ? ' lifted' : ' done'}</T>
+        <T role="title">in <T role="title" tone="light">{minutesText(summary.seconds)}</T> and <T role="title" tone="light">{`${summary.sets} ${summary.sets === 1 ? 'set' : 'sets'}`}</T></T>
       </View>
-      <View style={s.chart}>
-        {summary.items.map((item, i) => { const start = n; n += item.sets.length; return <Group key={item.pattern} item={item} start={start} pitch={pitch} width={(inner - (perRow - 1) * S.l) / perRow} markX={(inner / summary.items.length) * i} top={-S.huge * 3} />; })}
+      <View style={list ? [s.list, low && s.listTight] : s.chart}>
+        {summary.items.map((item, i) => { const start = n; n += item.sets.length; return list ? <Line key={`${item.pattern}-${i}`} still={still} most={most} item={item} start={start} index={i} width={inner} /> : <Group key={`${item.pattern}-${i}`} still={still} item={item} start={start} pitch={pitch} most={most} width={(inner - (perRow - 1) * S.l) / perRow} markX={(inner / summary.items.length) * i} top={-S.huge * 3} />; })}
       </View>
+      {short ? <T>Some of a workout is still a workout. The rest is there next time.</T> : null}
+      <T testID="why-finish-fixed">{besideFixed(summary)}</T>
       <T tone="soft" role="small">{`Each line is one rep.${summary.pounds ? ' Thicker ones carried weight.' : ''}`}</T>
-      <T>{hard ? 'You said when it was hard. That is what makes the next one fit.' : short ? 'Some of a workout is still a workout. The rest is there next time.' : 'The next one starts from how today felt.'}</T>
     </ScrollView></>
   );
 }
@@ -81,15 +116,13 @@ export function History({ summary }: { summary: WorkoutSummary }) {
     <ScrollView style={s.fill} contentContainerStyle={s.body} testID="why-history" showsVerticalScrollIndicator={false}>
       <View><Title>{dateName(summary.date)}</Title><T tone="soft">{summary.name}</T></View>
       <T role="strong" tone="light">{[minutesText(summary.seconds), `${summary.sets} ${summary.sets === 1 ? 'set' : 'sets'}`, summary.pounds ? `${comma(summary.pounds)} lb lifted` : `${summary.reps} reps, bodyweight`].join('   ')}</T>
-      {summary.items.some((x) => variant(x.variant).tool === 'two dumbbells' && x.sets.some((y) => y.load)) ? <T role="small" tone="soft">Weights are for each hand. The total counts both.</T> : null}
       <View style={s.entries}>
-        {summary.items.map((x) => {
-          const feels = [...new Set(x.sets.map((y) => y.feel).filter((f) => f !== null))], last = x.sets[x.sets.length - 1];
-          const next = last.feel === 'easy' ? (last.load ? `Next time ${last.load + 5} lb, if you agree.` : 'Next time a little more, if you agree.') : last.feel === 'hard' ? 'Next time a little less.' : null;
+        {summary.items.map((x, i) => {
+          const feels = [...new Set(x.sets.map((y) => y.feel).filter((f) => f !== null))], next = summary.next.find((y) => y.pattern === x.pattern && y.variant === x.variant);
           return (
-            <View key={x.pattern}>
-              <View style={s.line}><T role="heading">{variant(x.variant).name}</T><T tone="light">{doseLine(x)}</T></View>
-              <T role="small" tone="soft">{[feels.length ? `Felt ${feels.map((f) => felt(f!)).join(', then ')}.` : 'No answer on how it felt.', next].filter(Boolean).join(' ')}</T>
+            <View key={`${x.pattern}-${i}`}>
+              <View style={s.line}><T role="heading">{variant(x.variant).name}</T><T tone="light">{`${doseLine(x)}${eachHand(x.variant) && x.sets.some((y) => y.load) ? ' each hand' : ''}`}</T></View>
+              <T role="small" tone="soft">{[feels.length ? `Felt ${feels.map((f) => felt(f!)).join(', then ')}.` : 'No answer on how it felt.', next ? `Next time from ${startWords(next)}${goesUp(next) ? ', if you agree' : ''}.` : null].filter(Boolean).join(' ')}</T>
             </View>
           );
         })}
@@ -99,8 +132,8 @@ export function History({ summary }: { summary: WorkoutSummary }) {
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, body: { paddingHorizontal: Z.gutter, paddingTop: S.l, paddingBottom: S.xl, gap: S.l }, center: { textAlign: 'center' },
-  say: { gap: 0 }, chart: { flexDirection: 'row', flexWrap: 'wrap', columnGap: S.l, rowGap: S.xl, paddingTop: S.s }, columns: { flexDirection: 'row', alignItems: 'flex-end', gap: S.s },
+  fill: { flex: 1 }, /** The look switch stands above this. */ under: { paddingTop: 0 }, body: { paddingHorizontal: Z.gutter, paddingTop: S.l, paddingBottom: S.xl, gap: S.l }, center: { textAlign: 'center' },
+  say: { gap: 0 }, list: { gap: S.m }, listTight: { gap: S.xs + S.hair }, lineRow: { flexDirection: 'row', alignItems: 'center', gap: S.m }, lineSets: { flexDirection: 'row', gap: S.m }, ticks: { flexDirection: 'row', justifyContent: 'space-between', paddingRight: S.hair }, chart: { flexDirection: 'row', flexWrap: 'wrap', columnGap: S.l, rowGap: S.xl, paddingTop: S.s }, columns: { flexDirection: 'row', alignItems: 'flex-end', gap: S.s },
   tight: { paddingTop: 0, gap: S.m }, column: { flex: 1, maxWidth: W.columnMax, transformOrigin: 'left' }, bar: { overflow: 'hidden' }, lines: { justifyContent: 'space-between', paddingTop: S.hair }, name: { paddingTop: S.s },
   entries: { gap: S.l, paddingTop: S.s }, line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: S.s + S.hair },
 });

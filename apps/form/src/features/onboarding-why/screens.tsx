@@ -247,7 +247,7 @@ type Rule = { id: string; label: string; fixed: string; rule: string; plan: (a: 
 const RULES: readonly Rule[] = [
   { id: 'days', label: 'Days', fixed: 'Monday, Wednesday, Friday. No reason given.', rule: 'Every big muscle group, on two days or more when you can.', plan: (a) => (a.days.length === 1 ? 'You chose one day, so it covers the whole body. A second is offered, not demanded.' : `Whole body on ${a.days.length ? daysPhrase(a.days) : 'each of your days'}, not one part a day.`), fact: 'twoDays' },
   { id: 'effort', label: 'Effort', fixed: '3 sets of 10.', rule: 'Stop with one or two good reps left.', plan: () => 'Form asks how each set felt, and eases off when you say “hard”.', fact: 'notToFailure' },
-  { id: 'range', label: 'Range', fixed: 'The name of the exercise.', rule: 'As full a range as is comfortable.', plan: () => 'Each movement is shown through its whole range before you do it.', fact: 'range' },
+  { id: 'range', label: 'Range', fixed: 'The name of the exercise.', rule: 'As full a range as is comfortable.', plan: () => 'You see how far each movement goes before you start it.', fact: 'range' },
   { id: 'break', label: 'Breaks', fixed: 'The next week, as printed.', rule: 'A break is no reason to begin again.', plan: () => 'Miss a week, and the plan waits. The lighter start back is our own caution, not the study’s.', fact: 'break' },
 ];
 export function Proof({ a }: ScreenProps) {
@@ -294,7 +294,7 @@ export function Care({ a, set, undo, canUndo }: ScreenProps) {
   const { c, openSheet } = useUi(), answered = a.careState !== 'open' || a.care.length > 0, stop = a.worsening === 'yes' || a.worsening === 'unsure', source = useSource();
   const mine = FIXED_PLAN.items.map((x) => ({ x, ...pickVariant(x.pattern, a) })).filter((x) => x.eased), parts = CARE.filter((x) => a.care.includes(x.id) && x.id !== 'balance').map((x) => x.noun), steady = a.care.includes('balance');
   const loads = [parts.length ? `load your ${parts.join(' or ')}` : '', steady ? 'need balance' : ''].filter(Boolean).join(' or ');
-  const urgent = () => openSheet({ title: 'Get help now', testID: 'why-urgent', body: <><T>Stop exercising and call 911 or go to an emergency department if you have any one of these:</T>{RED_FLAGS.map((f) => <View key={f} style={s.bullet}><T>•</T><T style={s.shrink}>{f}</T></View>)}<T tone="soft">Form can’t assess symptoms. If you’re unsure, contact a clinician.</T></> });
+  const urgent = () => openSheet({ title: 'Get help now', testID: 'why-urgent', body: <><T>Stop exercising. Call your local emergency number (911 in the US) or go to an emergency department if you have any one of these:</T>{RED_FLAGS.map((f) => <View key={f} style={s.bullet}><T>•</T><T style={s.shrink}>{f}</T></View>)}<T tone="soft">Form can’t assess symptoms. If you’re unsure, contact a clinician.</T></> });
   return (
     <>
       <Ask title="Anything to go easy on?" lead="Old injuries, sore spots or surgeries." info={<Info title="Why we ask"><T>Only to choose gentler versions of the movements that load that area. This isn’t a diagnosis, and Form can’t assess symptoms.</T><T>If you’d rather not say, that’s fine too. Form then starts as gently as it would for someone new.</T></Info>}>

@@ -1,7 +1,7 @@
 // Editing the workout itself: move, leave out, bring back. Every row travels from where it was to where it now is.
 import { Pressable, StyleSheet, View } from 'react-native';
 import { variant, type PatternId } from './model';
-import type { Edits, orderedItems } from './plan-logic';
+import { unbroken, type Edits, type orderedItems } from './plan-logic';
 import { P } from './plan-tokens';
 import { Travel } from './Split';
 import { size as Z, space as S } from './tokens';
@@ -25,8 +25,8 @@ export function EditWorkout({ items, edits, onEdits, changed, onUndo }: { items:
           const v = variant(x.variant), i = kept.indexOf(x);
           return (
             <Travel key={x.pattern} to={place(x.pattern) * high}>
-              <View style={[stacked ? s.tall : s.row, { height: high }]} testID={`why-edit-${x.pattern}`}>
-                <View style={stacked ? null : s.fill}><T role="strong" numberOfLines={stacked ? 1 : 2} tone={x.out ? 'soft' : 'ink'}>{v.name}</T>{stacked ? null : <T role="small" tone="soft">{x.out ? 'Left out' : `About ${x.minutes} minutes`}</T>}</View>
+              <View style={[stacked ? s.tall : s.row, x.out && s.outRow, { height: high }]} testID={`why-edit-${x.pattern}`}>
+                <View style={stacked ? null : s.fill}><T role="strong" numberOfLines={stacked ? 1 : 2} tone={x.out ? 'soft' : 'ink'}>{unbroken(v.name)}</T>{stacked ? null : <T role="small" tone="soft">{x.out ? 'Left out' : `About ${x.minutes} minutes`}</T>}</View>
                 <View style={s.buttons}>{x.out ? <Button kind="second" label="Bring back" onPress={() => flip(x.pattern, false)} testID={`why-back-${x.pattern}`} /> : (
                   <>
                     <IconButton icon="chevron-up" label={`Move ${v.name} up`} disabled={i === 0} onPress={() => move(x.pattern, -1)} testID={`why-up-${x.pattern}`} />
@@ -43,4 +43,4 @@ export function EditWorkout({ items, edits, onEdits, changed, onUndo }: { items:
     </View>
   );
 }
-const s = StyleSheet.create({ wrap: { gap: S.s }, note: { paddingHorizontal: Z.gutter, justifyContent: 'center' }, row: { flexDirection: 'row', alignItems: 'center', paddingLeft: Z.gutter, paddingRight: S.m }, tall: { paddingLeft: Z.gutter, paddingRight: S.m, justifyContent: 'center' }, buttons: { flexDirection: 'row', alignItems: 'center' }, low: { alignItems: 'flex-end', paddingBottom: S.s }, fill: { flex: 1 }, drop: { minHeight: Z.target, paddingHorizontal: S.s, justifyContent: 'center' }, dim: { opacity: P.faint }, underline: { textDecorationLine: 'underline' } });
+const s = StyleSheet.create({ wrap: { gap: S.s }, note: { paddingHorizontal: Z.gutter, justifyContent: 'center' }, row: { flexDirection: 'row', alignItems: 'center', paddingLeft: Z.gutter, /** The words “Leave out” end on the margin; their target reaches a little past it. */ paddingRight: Z.gutter - S.s }, tall: { paddingLeft: Z.gutter, paddingRight: Z.gutter - S.s, justifyContent: 'center' }, buttons: { flexDirection: 'row', alignItems: 'center' }, outRow: { paddingRight: Z.gutter }, low: { alignItems: 'flex-end', paddingBottom: S.s }, fill: { flex: 1 }, drop: { minHeight: Z.target, paddingHorizontal: S.s, justifyContent: 'center' }, dim: { opacity: P.faint }, underline: { textDecorationLine: 'underline' } });

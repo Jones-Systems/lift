@@ -1,7 +1,7 @@
 // The two plans, side by side. The ordinary fixed plan is on paper and stands there before anything is answered, because no
 // answer changes it. Form's side opens from the right as a deep green field and is the only side that ever moves.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { FIXED_PLAN } from './model';
 import { DISPLAY_CAP, motion as M, size as Z, space as S, type as TYPE } from './tokens';
@@ -70,7 +70,7 @@ export function Split({ open, prompt, fixed, form, undo, onUndo, last = true, sh
   return (
     <View onLayout={place} style={[s.row, last && s.grow]}>
       <View style={[{ width: `${part * 100}%`, backgroundColor: c.paper }, open && last && s.leftOpen]}>{left}</View>
-      <View style={[s.shrink, s.clip]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      <View style={[s.shrink, s.clip, CLIP]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
         <Turn />{last ? null : <Turn flip />}
         {open ? right : null}
         <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.paper }, cover]}>{open ? null : <View style={[s.side, s.right, s.prompt]}><T tone="soft">{prompt}</T></View>}</Reanimated.View>
@@ -117,6 +117,8 @@ export function Bar({ share, color, track, moves }: { share: number; color: stri
   return <View style={[s.track, { backgroundColor: track }]}><Reanimated.View style={[s.bar, { backgroundColor: color }, grow]} /></View>;
 }
 
+/** Clipped, not scrollable: the paper cover parks to the right, and nothing may scroll it back into view. */
+const CLIP = Platform.OS === 'web' ? ({ overflow: 'clip' } as unknown as ViewStyle) : null;
 const s = StyleSheet.create({
   row: { flexDirection: 'row' }, grow: { flexGrow: 1 }, shrink: { flex: 1 },
   side: { gap: S.m, paddingTop: S.l, paddingBottom: S.xl }, left: { paddingLeft: Z.gutter, paddingRight: S.m }, right: { paddingLeft: S.l + S.hair, paddingRight: Z.gutter }, stackedSide: { paddingHorizontal: Z.gutter },

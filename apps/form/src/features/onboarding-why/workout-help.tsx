@@ -9,13 +9,13 @@ import { Button, T, useUi } from './ui';
 import type { WorkItem } from './workout-logic';
 
 type Part = 'unwell' | 'change' | 'coach' | 'leave';
-export type HelpProps = { item: WorkItem; done: number; /** Only versions this person has the equipment for. */ fits: (id: VariantId) => boolean; onSwap: (id: VariantId) => void; onLighter: () => void; onFinish: () => void; onLeave: () => void; onClose: () => void; /** Runs when the sheet goes away, however it was closed. */ onGone: () => void };
+export type HelpProps = { item: WorkItem; done: number; /** Only versions this person has the equipment for. */ fits: (id: VariantId) => boolean; onSwap: (id: VariantId) => void; onLighter: () => void; onFinish: () => void; /** They feel unwell and stop. Nothing is celebrated after this. */ onStop: () => void; onLeave: () => void; onClose: () => void; /** Runs when the sheet goes away, however it was closed. */ onGone: () => void };
 
-export function Help({ item, done, fits, onSwap, onLighter, onFinish, onLeave, onClose, onGone }: HelpProps) {
+export function Help({ item, done, fits, onSwap, onLighter, onFinish, onStop, onLeave, onClose, onGone }: HelpProps) {
   const { c } = useUi(), [part, setPart] = useState<Part | null>(null), v = variant(item.variant);
   useEffect(() => onGone, []);
   const lines: { id: Part; name: string }[] = [{ id: 'unwell', name: 'I’m not feeling well' }, { id: 'change', name: 'This isn’t working for me' }, { id: 'coach', name: 'Ask the coach' }, { id: 'leave', name: 'Stop for today' }];
-  const others = SWAPS[item.pattern].filter((id) => id !== item.variant && fits(id));
+  const left = item.sets.filter((y) => !y.done), others = SWAPS[item.pattern].filter((id) => id !== item.variant && fits(id));
   return (
     <View>
       {lines.map((x) => (
@@ -25,16 +25,16 @@ export function Help({ item, done, fits, onSwap, onLighter, onFinish, onLeave, o
           </Pressable>
           {part !== x.id ? null : x.id === 'unwell' ? (
             <View style={s.part}>
-              <T role="strong">Stop and call your local emergency number if you have chest pain or pressure, severe breathlessness, fainting, or sudden weakness.</T>
+              <T role="strong">Stop and call your local emergency number (911 in the US) if you have chest pain or pressure, severe breathlessness, fainting, or sudden weakness.</T>
               <T>If you feel lightheaded or sick, sit down, breathe slowly and stop here for today. If it doesn’t pass, call someone.</T>
               <T>If something hurts in a sharp new way, leave this exercise.</T>
-              <Button label="Stop here for today" onPress={done ? onFinish : onLeave} testID="why-help-stop" />
+              <Button label="Stop here for today" onPress={onStop} testID="why-help-stop" />
             </View>
           ) : x.id === 'change' ? (
             <View style={s.part}>
-              <T tone="soft">{`${v.name} trains ${v.trains.toLowerCase()}. Change it for the sets that are left.`}</T>
-              <Button kind="second" label={item.sets.some((y) => y.load) ? 'Make it lighter' : 'Make it shorter'} onPress={onLighter} testID="why-help-lighter" />
-              {others.map((id) => <Button key={id} kind="second" label={`Do ${variant(id).name.toLowerCase()} instead`} onPress={() => onSwap(id)} testID={`why-help-swap-${id}`} />)}
+              <T tone="soft">{left.length ? `${v.name} trains ${v.trains.toLowerCase()}. Change it for the sets that are left.` : 'Every set of this one is done, so there is nothing left to change today.'}</T>
+              {left.length ? <Button kind="second" label={left.some((y) => y.load) ? 'Make it lighter' : 'Make it shorter'} onPress={onLighter} testID="why-help-lighter" /> : null}
+              {(left.length ? others : []).map((id) => <Button key={id} kind="second" label={`Do ${variant(id).name.toLowerCase()} instead`} onPress={() => onSwap(id)} testID={`why-help-swap-${id}`} />)}
             </View>
           ) : x.id === 'coach' ? <Coach item={item} /> : (
             <View style={s.part}>
@@ -54,7 +54,7 @@ function Coach({ item }: { item: WorkItem }) {
   const openers = [
     { q: 'How heavy should this be?', a: item.sets.some((x) => x.load) ? 'Light enough that you could do one or two more when you stop. If you couldn’t, take 5 lb off the next set.' : 'Your own weight is enough here. Stop when you could still do one or two more.' },
     { q: 'It feels awkward', a: `That’s common at first. Slow it down and keep to one thing: ${cue}.` },
-    { q: 'I’m short of time', a: 'Do one set of each exercise that’s left. What you came for is already at the front.' },
+    { q: 'I’m short of time', a: 'Do one set of each exercise that’s left.' },
   ];
   const send = () => { const q = text.trim(); if (!q) return; setAsked({ q, a: 'In the app the coach answers what you write, and knows which exercise you are on. This preview only has answers to the three questions above.' }); setText(''); };
   return (

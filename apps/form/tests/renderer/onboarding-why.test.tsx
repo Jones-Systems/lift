@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { FACTS } from '../../src/features/onboarding-why/facts';
 import {
-  buildPlan, CARE, doneBy, EMPTY, FIXED_PLAN, fixedWeeks, formWeeks, LOADS, nextSet, pickVariant, SAMPLE, SCREENS, toggleGear, toggleGoal, variant, type Answers,
+  blocked, buildPlan, CARE, doneBy, EMPTY, FIXED_PLAN, fixedWeeks, formWeeks, LOADS, nextSet, pickVariant, SAMPLE, SCREENS, SWAPS, toggleGear, toggleGoal, variant, type Answers, type PatternId,
 } from '../../src/features/onboarding-why/model';
 import { OnboardingWhy } from '../../src/features/onboarding-why/OnboardingWhy';
+import { choicesFor } from '../../src/features/onboarding-why/plan-logic';
 import { answerSet, begin, setAt } from '../../src/features/onboarding-why/workout-logic';
 
 const a = (patch: Partial<Answers>): Answers => ({ ...SAMPLE, care: [], careState: 'none', worsening: null, ...patch });
@@ -44,7 +45,13 @@ describe('ON19 model', () => {
     const heavy: Record<string, RegExp> = { knees: /barbell squat|goblet|lunge/i, hips: /barbell squat|goblet|deadlift|lunge/i, back: /barbell|deadlift$|overhead|goblet/i, shoulders: /bench|overhead|lateral|^push-up/i, wrists: /barbell|bench|overhead|deadlift$|^push-up/i, balance: /lunge|step-up/i };
     for (const place of ['home', 'gym'] as const) for (const start of ['new', 'returning', 'regular'] as const) for (const gear of ['none', 'dumbbells', 'bands'] as const) for (const { id } of CARE) {
       const base = a({ place, start, gear: [gear], care: [id], careState: 'open', minutes: 60 });
-      for (const worsening of ['yes', 'unsure'] as const) expect(buildPlan({ ...base, worsening }).items.filter((i) => LOADS[id].includes(i.pattern))).toEqual([]);
+      for (const worsening of ['yes', 'unsure'] as const) {
+        const held = { ...base, worsening }, items = buildPlan(held).items;
+        expect(items.filter((i) => LOADS[id].includes(i.pattern) || blocked(i.variant, held))).toEqual([]);
+        for (const p of Object.keys(SWAPS) as PatternId[]) expect(choicesFor(p, held).filter((v) => blocked(v, held))).toEqual([]);
+        // Nothing carried while the back, shoulders or wrists wait.
+        if (id === 'back' || id === 'shoulders' || id === 'wrists') for (const i of items) expect(i.sets.every((x) => !x.load)).toBe(true);
+      }
       for (const name of names({ ...base, worsening: 'no' })) if (!(id === 'wrists' && name === 'Dumbbell deadlift')) expect(name).not.toMatch(heavy[id]);
     }
   });
@@ -95,7 +102,7 @@ describe('ON19 flow', () => {
     await fireEvent.press(screen.getByTestId('why-worse-yes'));
     expect(screen.getByText(/should be checked by a clinician before you train it/)).toBeTruthy();
     await fireEvent.press(screen.getByTestId('why-urgent-open'));
-    expect(screen.getByText(/call 911/)).toBeTruthy();
+    expect(screen.getByText(/911 in the US/)).toBeTruthy();
   });
 
   test('the plan needs consent, and every screen opens directly', async () => {
