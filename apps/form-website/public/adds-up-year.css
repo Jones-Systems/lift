@@ -9,7 +9,7 @@
 .yr-light i{position:absolute;inset:0;opacity:0;will-change:opacity}
 .yr-light i:nth-child(1){background:radial-gradient(130% 100% at 70% 0,#1c6240,#0f432c 78%)}
 .yr-light i:nth-child(2){background:radial-gradient(140% 130% at 46% 0,#1d5f5c,#0f4543 82%)}
-.yr-light i:nth-child(3){background:radial-gradient(130% 100% at 24% 0,#81391a,#571f10 78%)}
+.yr-light i:nth-child(3){background:radial-gradient(130% 100% at 24% 0,#6f4328,#43291c 78%)}
 .yr-light i:nth-child(4){background:radial-gradient(130% 95% at 10% 0,#1c4c60,#112e3d 72%)}
 
 /* The scene is one screen tall plus the heading. It holds still once the heading has gone by. */
@@ -20,7 +20,7 @@
 .yr-open h1{font-size:2.25rem;line-height:1.05;max-width:10em}
 .yr-open p{margin-top:.15rem;font-size:1rem;line-height:1.3;text-wrap:balance}
 .yr-open h1+p{margin-top:.55rem}
-.yr-live span{white-space:nowrap}
+.yr-open .yr-live span{white-space:nowrap}
 .yr-fill{display:none}
 
 /* The plan, said as a sentence. */
@@ -31,26 +31,28 @@
 .yr-say .au-step button{width:3.25rem;height:3.25rem;border:1.5px solid #fcfbf7b3;background:#fcfbf71a;color:var(--paper)}
 @media (hover:hover){.yr-say .au-step button:not([aria-disabled=true]):hover{background:#fcfbf73d}}
 .yr-sum{position:relative;padding-top:.45rem;font-size:1rem;line-height:1.4}
-.yr-result{font-size:1.125rem}
-.yr-result{white-space:nowrap}
-.yr-result strong{font:500 2.15rem/1.1 Bricolage,sans-serif;letter-spacing:-.025em;color:var(--glow)}
+/* The whole amount is one size. One with minutes in it is smaller, in a row of the same height. */
+.yr-result{--big:2.15rem;--long:1.6rem;font-size:1.125rem;white-space:nowrap}
+.yr-result strong{font:500 var(--big)/calc(var(--big)*1.1) Bricolage,sans-serif;letter-spacing:-.025em;color:var(--glow)}
+.yr-result.is-long strong{font-size:var(--long)}
+.yr-brief{display:none}
 .yr-undo .au-change{min-height:0;font-size:1rem}
 .yr-undo .au-undo{position:absolute;right:0;bottom:-.1rem;border-color:#fcfbf7b3;padding:0 1rem 0 .75rem}
 .yr-undo .au-undo:not([hidden]){animation:yr-in .3s var(--ease)}
 /* While a week's own panel offers Undo, this one steps back; with nothing left to undo its words are only spoken. */
 .has-panel-undo .yr-undo .au-undo,.has-week-open [data-week-toggle]{visibility:hidden}
 .yr:not(.has-change) .yr-undo [data-change]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-@media (max-width:71.99rem){.has-change .yr-rest{display:none}}
+@media (max-width:71.99rem){.has-change:not(.is-settled) .yr-rest{display:none}.is-settled .yr-undo [data-change]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@media (max-width:39.99rem),(max-width:71.99rem) and (max-height:34rem){.has-change .yr-full{display:none}}
 
 /* The year. */
-.yr-page{position:relative;display:grid;min-height:0;margin-top:.85rem;--foot:4.8px;--w:clamp(3.4px,.95vw,7px)}
-.yr-lines{display:grid;grid-template-columns:2.4rem minmax(0,1fr) minmax(4.6rem,auto);grid-template-rows:repeat(12,minmax(0,1fr));min-height:0}
+.yr-page{position:relative;display:grid;min-height:0;margin-top:1.1rem;--foot:4.8px;--w:clamp(3.4px,.95vw,7px)}
+.yr-lines{display:grid;grid-template-columns:2.4rem minmax(0,1fr) minmax(5.6rem,auto);grid-template-rows:repeat(12,minmax(0,1fr));min-height:0}
 /* What the figures at the line ends are, just above the first of them. */
-.yr-key{position:absolute;right:0;bottom:calc(100% - 100%/12 + var(--foot) + var(--key,1.15em));font-size:1rem;line-height:1;white-space:nowrap;color:var(--soft)}
+.yr-key{position:absolute;right:0;bottom:calc(100% - 100%/12 + var(--foot) + var(--key,1.4em));font-size:1rem;line-height:1;white-space:nowrap;color:var(--soft)}
 .yr-line{display:grid;grid-template-columns:2.5rem minmax(0,1fr) 5.1rem;min-height:0}
 @supports (grid-template-columns:subgrid){.yr .yr-line{grid-column:1/-1;grid-template-columns:subgrid}}
 .yr-line>button,.yr-total{align-self:stretch;display:flex;align-items:flex-end;padding:0;line-height:1;font-size:1rem;margin-bottom:calc(var(--foot) - .17em);color:var(--soft);transition:color .5s}
-.yr-total i{font-style:normal;white-space:pre}
 .yr-month:focus-visible{outline:none}
 .yr-month:focus-visible span{outline:3px solid var(--au-focus);outline-offset:4px;border-radius:6px}
 .yr-line>button{border:0;background:none;text-align:left}
@@ -125,11 +127,12 @@
 .yr-app .p-done{stroke:var(--green)}
 .yr-app .p-dots{stroke:#193d3840;stroke-width:1.5px}
 .yr-app .p-passed{stroke:#193d3866;stroke-width:1.6px}
-.app-ends,.app-year{display:flex;justify-content:space-between;align-items:baseline}
+.app-ends{display:flex;justify-content:space-between;align-items:baseline}
 .app-ends{color:var(--soft)}
 .app-year{margin-top:1.35rem}
 .app-year h3{font-size:1.25rem}
-.app-year>*{white-space:nowrap}
+.app-year p{margin-top:.1rem}
+.app-year span{white-space:nowrap}
 .app-lines{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(6,auto);grid-auto-flow:column;gap:.1rem .5rem;margin:.4rem -.55rem 0}
 .app-lines button{position:relative;display:flex;justify-content:space-between;align-items:flex-start;width:100%;height:3.45rem;padding:.4rem .55rem;border:0;border-radius:.95rem;background:none;line-height:1;transition:background-color .2s}
 .app-lines button[aria-pressed=true]{background:#ddf3f5}
@@ -146,7 +149,7 @@
   .yr-open h1{max-width:none;font-size:2.9rem}
   .yr-open p{font-size:1.125rem}
   .yr-say{grid-template-columns:auto auto;justify-content:start;column-gap:1.4rem;font-size:1.25rem}
-  .yr-result strong{font-size:3rem}
+  .yr-result{--big:3rem;--long:3rem;width:0}
   .yr-sum{width:max-content;max-width:100%}
   .yr-undo .au-undo{right:auto;left:calc(100% + 1.1rem)}
   .yr-lines{grid-template-columns:6.4rem minmax(0,1fr) minmax(5.6rem,auto)}
@@ -165,13 +168,13 @@
 @media (max-height:43rem) and (max-width:71.99rem){
   .yr-plan{padding-top:.25rem}
   .yr-say{row-gap:0}
-  .yr-result strong{font-size:1.8rem}
+  .yr-result{--big:1.8rem;--long:1.6rem}
   .yr-sum{line-height:1.3}
   .yr-undo .au-undo{bottom:-.3rem}
   .yr-move{padding-top:.4rem}
 }
 @media (min-width:24.21rem){.d-tiny{display:none}}
-@media (max-width:25.99rem){.yr-a-week{display:none}}
+@media (max-width:25.99rem){.yr-a-week{display:none}.yr-brief{display:inline}}
 @media (max-width:24.2rem){
   .yr{--head:10.2rem}
   .yr-taller,.d-wide{display:none}
@@ -183,12 +186,13 @@
   .yr-say{font-size:1rem;column-gap:.1rem}
   .yr-say .au-step{gap:0}
   .yr-say .au-step output{min-width:8rem;font-size:1rem}
-  .yr-page{margin-top:1.3rem;--key:1.55em}
-  .yr-lines{grid-template-columns:2.1rem minmax(0,1fr) minmax(3.6rem,auto)}
-  .yr-line{grid-template-columns:2.1rem minmax(0,1fr) 4.6rem}
-  .yr-total{padding-left:.5rem}
-  .yr-total i{display:none}
-  .yr-result strong{font-size:1.75rem}
+  .yr-page{margin-top:1.4rem;--key:1.55em}
+  .yr-lines{grid-template-columns:2.05rem minmax(0,1fr) minmax(5.2rem,auto)}
+  .yr-line{grid-template-columns:2.05rem minmax(0,1fr) 5rem}
+  .yr-total{padding-left:.4rem;letter-spacing:-.035em;word-spacing:-.06em}
+  .yr-result{--big:1.75rem;--long:1.4rem;font-size:1rem}
+  .yr-rest{letter-spacing:-.02em}
+  .yr-offs span{letter-spacing:-.05em;margin-left:.12rem}
   .yr-undo .au-change{letter-spacing:-.035em}
   .yr-when{font-size:1rem}
   .yr-when [data-date]{font-size:1.25rem}
@@ -213,12 +217,13 @@
   .yr-say>span:nth-of-type(3){margin-left:0}
   .yr-say .au-step output{min-width:8.2rem;font-size:1.0625rem}
   .yr-a-week{display:none}
+  .yr-brief{display:inline}
   .yr-sum{width:auto;padding-top:.2rem}
-  .yr-result strong{font-size:1.9rem}
+  .yr-result{--big:1.9rem;--long:1.6rem;width:auto}
   .yr-undo .au-undo{left:auto;right:0;bottom:-.6rem}
-  .yr-page{grid-column:2;grid-row:2/4;margin-top:.6rem}
-  .yr-key{--key:1.15em}
-  .yr-lines{grid-template-columns:2.4rem minmax(0,1fr) minmax(4.6rem,auto)}
+  .yr-page{grid-column:2;grid-row:2/4;margin-top:.9rem}
+  .yr-key{--key:1.4em}
+  .yr-lines{grid-template-columns:2.4rem minmax(0,1fr) minmax(5.6rem,auto)}
   .yr-line{grid-template-columns:2.4rem minmax(0,1fr) 5.1rem}
   .yr-line>button,.yr-total,.yr-offs span{font-size:1rem}
   .yr-total{padding-left:.6rem}
@@ -237,7 +242,7 @@
   .au-year{--rail:1rem}
   .yr-scene{grid-template-columns:19.2rem minmax(0,1fr);column-gap:1rem}
   .yr-say .au-step output{min-width:7.6rem;font-size:1rem}
-  .yr-lines{grid-template-columns:2.2rem minmax(0,1fr) minmax(4.6rem,auto)}
+  .yr-lines{grid-template-columns:2.2rem minmax(0,1fr) minmax(5.6rem,auto)}
   .yr-offs span{letter-spacing:-.04em}
 }
 @supports (height:100svh){@media (min-width:40rem) and (max-width:71.99rem) and (max-height:34rem){.yr{--tall:max(100svh,19.5rem)}}}
@@ -258,7 +263,8 @@
   .yr-say .au-step output{min-width:9.9rem;font-size:1.25rem}
   .yr-sum{padding-top:clamp(.7rem,2.4vh,1.8rem);font-size:1.125rem;line-height:1.5}
   .yr-result{font:500 1.6rem/1.2 Bricolage,sans-serif;letter-spacing:-.01em;margin-bottom:.5rem}
-  .yr-result strong{display:block;font-size:clamp(3.2rem,9.2vh,5.6rem);line-height:.98;letter-spacing:-.04em;margin-left:-.03em}
+  .yr-result{--big:clamp(3.2rem,9.2vh,5.6rem);--long:2.65rem}
+  .yr-result strong{display:block;line-height:calc(var(--big)*.98);letter-spacing:-.04em;margin-left:-.03em}
   .yr-undo .au-change{min-height:3rem;margin-top:.35rem;font-size:1.125rem}
   .yr-undo .au-undo{position:static}
   .yr-page{grid-column:2;grid-row:1/-1;margin:0;--foot:7.6px}
@@ -301,7 +307,6 @@
 }
 @media (scripting:none){
   .yr-say .au-step button,.yr-slider,.yr-move .yr-quiet,.yr-live{display:none}
-  .yr-phone h2{margin-bottom:1.8rem}
   .yr-say{grid-template-columns:auto minmax(0,1fr)}
   .yr-say .au-step output{min-width:0;text-align:left}
   .yr-days{cursor:default}
