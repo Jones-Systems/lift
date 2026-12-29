@@ -1,0 +1,35 @@
+{
+  "code": "ASI",
+  "new": true,
+  "title": "Sign in, getting back in, and using Form before signing in: ten takes",
+  "state": "ready",
+  "summary": "Ten ways to start without a chore, keep what you did when you do make an account, and never be locked out on a new phone.",
+  "changes": [
+    "1. Standard: no sign-in screen. Form asks for one set, and the finished set asks “Keep this?”",
+    "2. Standard: Form never asks. In Settings you see your phone beside a new one, and tap what should come along.",
+    "3. Standard: the app is open from the start, with one box at the bottom that takes an email or a number and works out the rest.",
+    "4. Standard: your workout is emailed to you like a shop receipt, and any of those emails brings you back in.",
+    "5. Refined: getting back in starts from “What do you still have?” and gives one way at a time.",
+    "6. Refined: old phone to new phone with three matching words, and no account at all.",
+    "7. Refined: a ticket, like at a coat check, brings your training back without a name or an email.",
+    "8. Clinical: practise losing your phone, see which ways in are left, and fix the gap while you still can.",
+    "9. Clinical: this phone’s training and your account’s are joined side by side, with undo, and an empty account is caught first.",
+    "10. Clinical: the phone remembers who trains on it and how each person got in last time."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    { "title": "1. Standard: do one set, then keep it", "path": "?gallery=1&page=set-asi&chrome=0&v=1" },
+    { "title": "2. Standard: one line in Settings", "path": "?gallery=1&page=set-asi&chrome=0&v=2" },
+    { "title": "3. Standard: one box works it out", "path": "?gallery=1&page=set-asi&chrome=0&v=3" },
+    { "title": "4. Standard: your workout by email", "path": "?gallery=1&page=set-asi&chrome=0&v=4" },
+    { "title": "5. Refined: what do you still have?", "path": "?gallery=1&page=set-asi&chrome=0&v=5" },
+    { "title": "6. Refined: phone to phone", "path": "?gallery=1&page=set-asi&chrome=0&v=6" },
+    { "title": "7. Refined: a ticket, no account", "path": "?gallery=1&page=set-asi&chrome=0&v=7" },
+    { "title": "8. Clinical: practise losing your phone", "path": "?gallery=1&page=set-asi&chrome=0&v=8" },
+    { "title": "9. Clinical: two sets of training meet", "path": "?gallery=1&page=set-asi&chrome=0&v=9" },
+    { "title": "10. Clinical: who’s training?", "path": "?gallery=1&page=set-asi&chrome=0&v=10" }
+  ]
+}
