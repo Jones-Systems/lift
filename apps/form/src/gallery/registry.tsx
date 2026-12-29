@@ -48,6 +48,12 @@ export const galleryPages: readonly GalleryPage[] = [
     Component: ShellScheduleGallery,
   },
   {
+    id: 'set-cap',
+    title: 'Making the app yours: ten takes',
+    description: 'Ten ways to choose what is on Today and Progress, in what order and size, with sample numbers. Add v=1 to v=10.',
+    Component: SetCapPage,
+  },
+  {
     id: 'workout-delight',
     title: 'Workout delight',
     description: 'The workout screen, rest timer, paper figure demo, set chips and the finish recap.',
@@ -82,12 +88,6 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
-  },
-  {
-    id: 'set-cap',
-    title: 'Making the app yours: ten takes',
-    description: 'Ten ways to choose what is on Today and Progress, in what order and size, with sample numbers. Add v=1 to v=10.',
-    Component: SetCapPage,
   },
 ];
 

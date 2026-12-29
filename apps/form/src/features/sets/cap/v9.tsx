@@ -62,7 +62,7 @@ export function V9({ state }: VersionProps) {
             </ScrollView>
             <View style={[st.fill, s.side]}>
               {placed ? <Rise key={placed.id} style={s.tools}><T k="strong" s={17} most={1.15}>{pieces[placed.id].name}</T><Tool icon="chevron-up" label="Up" disabled={i === 0} onPress={() => move(-1)} /><Tool icon="chevron-down" label="Down" disabled={i === draft[screen].length - 1} onPress={() => move(1)} /><Tool icon="plus" label="Larger" disabled={n === 2} onPress={() => size(1)} /><Tool icon="minus" label="Smaller" disabled={n === 0} onPress={() => size(-1)} />{alwaysStays(placed.id, screen) ? <T s={16} c="soft" most={1.15}>Always stays, so you can always start.</T> : <Tool icon="x" label="Put away" onPress={() => { act({ t: 'away', screen, id: placed.id }); setSel(null); }} />}</Rise>
-                : <View style={s.tools} accessibilityLiveRegion="polite"><T k="num" s={44} most={1.1}>{`${fit} of ${draft[screen].length}`}</T><T s={16} c="soft" most={1.15}>{`fit above the line, before you scroll${scale > 1 ? ', at your text size' : ''}.`}</T><T s={16} most={1.15} style={s.tip}>Press a piece to pick it up.</T></View>}
+                : <View style={s.tools} accessibilityLiveRegion="polite"><T k="num" s={draft[screen].length > 9 ? 33 : 44} most={1.1}>{`${fit} of ${draft[screen].length}`}</T><T s={16} c="soft" most={1.15}>{`fit above the line, before you scroll${scale > 1 ? ', at your text size' : ''}.`}</T><T s={16} most={1.15} style={s.tip}>Press a piece to pick it up.</T></View>}
             </View>
           </View>
         )}

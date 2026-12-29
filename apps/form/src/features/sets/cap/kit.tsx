@@ -121,7 +121,7 @@ export function Rise({ children, style, from = 10, testID }: { children: ReactNo
 /** Brings a changed piece to where the person can see it. */
 export function reveal(id: string, wait = 60, block: 'center' | 'end' = 'center') {
   if (!WEB) return;
-  setTimeout(() => { const node = document.getElementById(id); if (!node) return; const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; node.scrollIntoView({ block, behavior: calm ? 'auto' : 'smooth' }); }, wait);
+  setTimeout(() => { const node = document.getElementById(id); if (!node) return; const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; /* Taller than the room there is: begin at its top, so its name shows. */ let room: HTMLElement | null = node.parentElement; while (room && !/auto|scroll/.test(getComputedStyle(room).overflowY)) room = room.parentElement; node.scrollIntoView({ block: block === 'center' && room && node.offsetHeight > room.clientHeight ? 'start' : block, behavior: calm ? 'auto' : 'smooth' }); }, wait);
 }
 
 /** The same, once, for a page that opens part way through. */
@@ -139,7 +139,7 @@ export function Aside({ children }: { children: ReactNode }) {
   const { gutter } = useKit();
   return <ScrollView {...({ dataSet: { side: '1' } } as object)} horizontal showsHorizontalScrollIndicator={false} style={[st.grow, { marginHorizontal: -gutter }]} contentContainerStyle={{ gap: 8, paddingHorizontal: gutter }}>{children}</ScrollView>;
 }
-export const Row = ({ children, style, gap = 10, wrap }: { children: ReactNode; style?: StyleProp<ViewStyle>; gap?: number; wrap?: boolean }) => <View style={[st.row, { gap }, wrap && st.wrap, style]}>{children}</View>;
+export const Row = ({ children, style, gap = 10, wrap }: { children: ReactNode; style?: StyleProp<ViewStyle>; gap?: number; wrap?: boolean }) => <View style={[st.row, /* Words you can press are tall already, so wrapped lines of them need no more room. */ { columnGap: gap, rowGap: wrap && gap > 14 ? 0 : gap }, wrap && st.wrap, style]}>{children}</View>;
 /** Two choices side by side, or one under the other when the words are large. */
 export function Pair({ children, style }: { children: ReactNode[]; style?: StyleProp<ViewStyle> }) {
   const { roomy } = useKit(); return <View style={[roomy ? st.stack : st.row, st.pair, style]}>{children.map((child, i) => <View key={i} style={roomy ? null : st.fill}>{child}</View>)}</View>;
