@@ -29,7 +29,7 @@ export function V1Panels({ state, act }: VersionProps) {
       </View>
       <View style={s.foot}>
         <View style={s.status}>
-          {on ? <><RestLine state={state} act={act} /><UndoNote state={state} act={act} about="plan" /></> : state.choosing ? <Words label="Keep it as it is" onPress={() => act({ type: 'choose', open: false })} testID="lq3-keep" />
+          {on ? <><RestLine state={state} act={act} />{x.logged.length ? null : <UndoNote state={state} act={act} about="set" />}</> : state.choosing ? <Words label="Keep it as it is" onPress={() => act({ type: 'choose', open: false })} testID="lq3-keep" />
             : <><Words label={half ? 'Start again' : 'Change it'} onPress={() => act(half ? { type: 'again' } : { type: 'choose', open: true })} testID={half ? 'lq3-again' : 'lq3-change'} /><UndoNote state={state} act={act} about="plan" />{half ? <Words label="Save what I did" onPress={() => act({ type: 'save' })} testID="lq3-save" /> : null}</>}
         </View>
         {on ? <View style={s.steppers}><Stepper state={state} act={act} field="reps" style={k.fill} /><Stepper state={state} act={act} field="weight" style={k.fill} /></View> : <View style={[s.steppers, s.before]}>{state.choosing ? null : <T size={17} color={C.soft} style={k.centre}>{half ? `Next: ${x.name.toLowerCase()}, set ${set + 1} of ${x.sets}` : `First, ${loadWords(state.exs[0]).replace(/^./, (c) => c.toLowerCase())}`}</T>}</View>}

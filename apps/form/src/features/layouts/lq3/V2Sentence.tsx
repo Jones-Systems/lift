@@ -33,7 +33,7 @@ function PlanText({ state, act }: VersionProps) {
   const room = useRoom(), size = room.small ? 28 : 41, last = state.exs.length - 1, upper = state.plan === 'upper';
   return (
     <View style={[k.fill, s.middle]}>
-      <T title size={size} most={1.25} tight={room.small ? 1.5 : 1.42} accessibilityRole="header">
+      <T title size={size} most={room.small ? 1.12 : 1} tight={room.small ? 1.5 : 1.42} accessibilityRole="header">
         <Tap testID="lq3-pick-tomorrow" a11y="Today. Tap to do it tomorrow" onPress={() => act({ type: 'pick', pick: 'tomorrow' })}>Today</Tap>{' it’s '}
         <Tap testID={upper ? 'lq3-pick-full' : 'lq3-pick-upper'} a11y={upper ? 'Upper-body strength. Tap for full body' : 'Full-body strength. Tap for upper body'} onPress={() => act({ type: 'pick', pick: upper ? 'full' : 'upper' })}>{upper ? 'upper-body' : 'full-body'}</Tap>{' strength: '}
         {state.exs.map((e, i) => (
@@ -53,7 +53,7 @@ function HalfText({ state, act }: VersionProps) {
   const room = useRoom(), x = nowOf(state), size = room.small ? 27 : 38;
   return (
     <View style={[k.fill, s.middle]}>
-      <T title size={size} most={1.25} tight={1.42} accessibilityRole="header">{`You’re ${setsDone(state)} sets in, with ${setsLeft(state)} to go. Next is ${x.name.toLowerCase()}, set ${NUMBER[setNow(x)]} of ${NUMBER[x.sets - 1]}: ${cueOf(x).say.replace(/^./, (c) => c.toLowerCase())}.`}</T>
+      <T title size={size} most={1.05} tight={room.small ? 1.25 : 1.35} accessibilityRole="header">{`You’re ${setsDone(state)} sets in, with ${setsLeft(state)} to go. Next is ${x.name.toLowerCase()}, set ${NUMBER[setNow(x)]} of ${NUMBER[x.sets - 1]}: ${cueOf(x).say.replace(/^./, (c) => c.toLowerCase())}.`}</T>
       <T size={18} color={C.soft} style={s.ways}>{`You stopped ${agoWords(state.leftAt, room.now)}.`}</T>
       <View style={[k.row, s.ways]}><Words label="Save what I did" onPress={() => act({ type: 'save' })} testID="lq3-save" /><Words label="Start again" onPress={() => act({ type: 'again' })} testID="lq3-again" /></View>
     </View>

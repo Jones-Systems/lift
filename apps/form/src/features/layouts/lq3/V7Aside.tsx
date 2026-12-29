@@ -60,7 +60,7 @@ function SetView({ state, act, w, h, lying, onTurn }: VersionProps & { w: number
 }
 
 function Before({ state, act }: VersionProps) {
-  const room = useRoom(), half = state.phase === 'half', x = nowOf(state);
+  const room = useRoom(), half = state.phase === 'half', x = nowOf(state), figure = !room.small && room.scale < 1.2;
   return (
     <View style={[k.fill, s.before, { paddingTop: room.top, paddingBottom: room.bottom }]}>
       <View style={[k.between, s.line]}>
@@ -71,11 +71,11 @@ function Before({ state, act }: VersionProps) {
       <T size={18} color={C.soft} style={s.small}>{half ? `${setsDone(state)} sets done, ${setsLeft(state)} to go. Next is ${x.name.toLowerCase()}, set ${setNow(x) + 1}.` : totalWords(state)}</T>
       <UndoNote state={state} act={act} about="plan" />
       <View style={[k.fill, s.middle]}>
-        {state.choosing || room.small ? null : <Watch move={x.id} rest={0} style={s.beside} hide />}
+        {state.choosing || !figure ? null : <Watch move={x.id} rest={0} style={s.beside} hide />}
         {state.choosing ? <Choices state={state} act={act} /> : state.exs.map((e, i) => (
           <View key={e.id} style={i ? s.item : null}>
             <T size={i ? 19 : 25} weight="700" color={e.logged.length >= e.sets ? C.soft : C.ink}>{e.name}</T>
-            <T size={17} color={C.soft} style={room.small ? null : s.narrow}>{e.logged.length ? `${e.logged.length} of ${e.sets} sets done` : room.small ? planWords(e) : `${e.sets} × ${e.reps}${e.weight ? `, ${e.weight} lb` : ''}`}</T>
+            <T size={17} color={C.soft} style={figure ? s.narrow : null}>{e.logged.length ? `${e.logged.length} of ${e.sets} sets done` : !figure ? planWords(e) : `${e.sets} × ${e.reps}${e.weight ? `, ${e.weight} lb` : ''}`}</T>
           </View>
         ))}
       </View>
