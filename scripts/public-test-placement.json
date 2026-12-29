@@ -392,6 +392,7 @@
         "apps/form/tests/renderer/fpl19-club-circuit-craft.test.tsx",
         "apps/form/tests/renderer/fpl19-club-circuit-scroll.test.tsx",
         "apps/form/tests/renderer/fpl19-club-circuit-sheet.test.tsx",
+        "apps/form/tests/renderer/flow-to3.test.tsx",
         "apps/form/tests/renderer/fpl20-margin.test.tsx",
         "apps/form/tests/renderer/gallery-registry.test.tsx",
         "apps/form/tests/renderer/guided-photo.test.tsx",
