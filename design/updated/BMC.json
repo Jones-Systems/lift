@@ -1,0 +1,65 @@
+{
+  "code": "BMC",
+  "new": true,
+  "title": "Movement check by camera: ten takes",
+  "state": "draft",
+  "summary": "Ten ways to prop the phone up, do a few reps and get one useful thing to try next time, shown with sample results.",
+  "changes": [
+    "1. Standard: A 3D person leads three slow reps and you follow, so there’s nothing to start or stop; then you see yourself beside them at one moment.",
+    "2. Standard: You watch your own clip and say what you saw before Form does, and when the light is too low your answer stands.",
+    "3. Standard: Ask Coach a question in your words; it names one thing to look for, films inside the chat, and answers with the moment it means.",
+    "4. Standard: No camera: one plain question your body can answer at the bottom of a squat, then one thing to try.",
+    "5. Refined: Once a month, from the same spot, with last month’s picture faint over the camera; then turn through the months.",
+    "6. Refined: Films during your workout without interrupting; one page waits for the evening, and the tip returns just before the next set.",
+    "7. Refined: Form gives no opinion: pick reps, hide your face, write one question, send it to your trainer yourself, and keep their answer.",
+    "8. Clinical: Drag a line to the depth you want, and the whole screen changes color each time your hips get there.",
+    "9. Clinical: Every rep at its lowest point on one strip with one line through them, and two dates lined up rep under rep.",
+    "10. Clinical: Stand the phone up once; it holds only the last 40 seconds, and you decide after a set whether to keep it."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "1. Standard: three reps together",
+      "path": "?gallery=1&page=set-bmc&chrome=0&v=1"
+    },
+    {
+      "title": "2. Standard: you answer first",
+      "path": "?gallery=1&page=set-bmc&chrome=0&v=2"
+    },
+    {
+      "title": "3. Standard: ask Coach",
+      "path": "?gallery=1&page=set-bmc&chrome=0&v=3"
+    },
+    {
+      "title": "4. Standard: by feel, no camera",
+      "path": "?gallery=1&page=set-bmc&chrome=0&v=4"
+    },
+    {
+      "title": "5. Refined: a monthly look",
+      "path": "?gallery=1&page=set-bmc&chrome=0&v=5"
+    },
+    {
+      "title": "6. Refined: one page this evening",
+      "path": "?gallery=1&page=set-bmc&chrome=0&v=6"
+    },
+    {
+      "title": "7. Refined: for your trainer",
+      "path": "?gallery=1&page=set-bmc&chrome=0&v=7"
+    },
+    {
+      "title": "8. Clinical: a line to reach",
+      "path": "?gallery=1&page=set-bmc&chrome=0&v=8"
+    },
+    {
+      "title": "9. Clinical: every rep side by side",
+      "path": "?gallery=1&page=set-bmc&chrome=0&v=9"
+    },
+    {
+      "title": "10. Clinical: keep that set",
+      "path": "?gallery=1&page=set-bmc&chrome=0&v=10"
+    }
+  ]
+}
