@@ -89,13 +89,14 @@ function Week({ week, finished, picked, onPick }: { week: readonly PlanDay[]; fi
 
 /** Another day of the week, in a line right under it. */
 function OtherDay({ day, onOpen }: { day: PlanDay; onOpen: () => void }) {
+  const { large } = useFlowEnv();
   return (
     <Pressable testID="today-other-day" accessibilityRole="button" accessibilityLabel={dayWords(day)} accessibilityHint="Opens it in your plan" onPress={onOpen} style={({ pressed }) => [s.other, pressed && s.dimmed]}>
       <View style={s.otherWords}>
         <Say role="bodyStrong">{day.item ? day.item.title : 'Nothing planned'}</Say>
         <Say role="meta" tone="soft">{day.item ? `${day.long}, ${day.item.minutes} minutes${day.done ? ', done' : ''}` : `${day.long} is a free day`}</Say>
       </View>
-      <Say role="meta" style={lettering.strong}>{day.item ? 'Open' : 'Plan'}</Say>
+      {large ? null : <Say role="meta" style={lettering.strong}>{day.item ? 'Open' : 'Plan'}</Say>}
       <Glyph name="chevron-right" size="notice" tone="soft" />
     </Pressable>
   );

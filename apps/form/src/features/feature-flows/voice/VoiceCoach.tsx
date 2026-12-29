@@ -206,7 +206,7 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
           {isOpen ? <CoachSheet coach={coach} short={short} foot={seatHeight} bottom={seatBottom} onHeight={measured} /> : null}
 
           {/* A change made on another page has no place here to stand beside, so it waits just above the main action. */}
-          {changed && changed.page !== app.page ? <View style={[s.away, { bottom: seatHeight + seatBottom, paddingHorizontal: gutter }]}><ChangeLine about={() => true} /></View> : null}
+          {changed && changed.page !== app.page ? <View style={[s.away, { bottom: seatHeight + seatBottom, paddingHorizontal: gutter }]}><View style={s.awayNote}><ChangeLine about={() => true} /></View></View> : null}
 
           <View testID="voice-dock" style={{ paddingBottom: insets.bottom }}>
             <View style={[s.seat, { height: seatHeight, paddingHorizontal: gutter }]}>
@@ -244,6 +244,7 @@ const s = StyleSheet.create({
   edge: { position: 'absolute', left: 0, right: 0, height: voice.fade.edge },
   ground: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: voice.color.pageLow },
   away: { position: 'absolute', left: 0, right: 0 },
+  awayNote: { borderRadius: voice.change.radius, borderCurve: 'continuous', backgroundColor: voice.color.lift, boxShadow: voice.shadow.main },
   seat: { flexDirection: 'row', alignItems: 'flex-end', gap: voice.seat.gap, paddingBottom: (voice.seat.height - voice.seat.button) / 2 },
   bar: { height: voice.bar.height },
   standing: { position: 'absolute', left: 0, right: 0, bottom: voice.centre.lift, alignItems: 'center' },

@@ -57,11 +57,12 @@ function Charts({ app, update }: PageProps) {
   const choose = (index: number | null) => setPick(index === null || index === picked || index === last ? null : { range, index });
   const setRange = (next: RangeId) => update((now) => ({ ...now, progress: { ...now.progress, range: next } }));
   const setLift = (next: LiftId) => update((now) => ({ ...now, progress: { ...now.progress, lift: next } }));
-  // At large text the second half of the sentence goes under the chart, so the chart itself stays on the first screen.
-  const { more, ...words } = headlineOf(app, buckets, range, lift, focus);
-  const headline = <Headline {...words} more={large ? '' : more} face={`${range}-${lift}-${focus}`} />;
   // On a short phone the coach's sheet takes half the page, so the coach works on the chart alone.
   const short = height < p.chart.short;
+  // At large text some of the sentence goes under the chart, so the chart itself stays on the first screen.
+  const { fact, more, ...words } = headlineOf(app, buckets, range, lift, focus);
+  const under = !large ? '' : short ? `${fact} ${more}`.trim() : more;
+  const headline = <Headline {...words} fact={large && short ? '' : fact} more={large ? '' : more} face={`${range}-${lift}-${focus}`} />;
   const chart = range === 'lifetime' ? <LineChart buckets={buckets} lift={lift} picked={focus} onPick={choose} /> : <BarChart buckets={buckets} range={range} lift={lift} picked={picked} onPick={choose} />;
   return (
     <View style={s.page} testID="progress-page">
@@ -71,7 +72,7 @@ function Charts({ app, update }: PageProps) {
         {short ? null : headline}
         {chart}
       </Target>
-      {large && more ? <Turn face={more}><Say role="body">{more}</Say></Turn> : null}
+      {under ? <Turn face={under}><Say role="body">{under}</Say></Turn> : null}
       <ChangeLine about={(id) => id === targets.chart} style={s.note} />
       <Lifts value={lift} onChange={setLift} bucket={buckets[focus]} />
       <Minutes key={range} {...stretchesOf(app, range)} />
@@ -99,7 +100,7 @@ function Headline({ title, value, unit, fact, more, face }: { title: string; val
         <Count value={value} role="stat" testID="progress-total" style={[lettering.display, s.figures, total]} />
         <Turn face={unit}><Say role={large ? 'bodyStrong' : 'sectionTitle'} tone="soft">{unit}</Say></Turn>
       </View>
-      <Turn face={face}><Say role="body"><Say role="bodyStrong">{fact}</Say>{more ? ` ${more}` : ''}</Say></Turn>
+      {fact ? <Turn face={face}><Say role="body"><Say role="bodyStrong">{fact}</Say>{more ? ` ${more}` : ''}</Say></Turn> : null}
     </View>
   );
 }
@@ -130,16 +131,18 @@ function Lifts({ value, onChange, bucket }: { value: LiftId; onChange: (lift: Li
 
 function usePlot() {
   const { width, height, gutter, large } = useFlowEnv();
-  const plot = large ? p.chart.plotLarge : Math.min(p.chart.plotMax, Math.max(p.chart.plotMin, height - p.chart.chrome));
+  const plot = large ? (height < p.chart.short ? p.chart.plotLargeShort : p.chart.plotLarge) : Math.min(p.chart.plotMax, Math.max(p.chart.plotMin, height - p.chart.chrome));
   return { plot, across: width - 2 * gutter, head: large ? p.chart.numberLarge : p.chart.number, foot: large ? p.chart.labelLarge : p.chart.label };
 }
 
 function BarChart({ buckets, range, lift, picked, onPick }: { buckets: readonly Bucket[]; range: RangeId; lift: LiftId; picked: number | null; onPick: (index: number) => void }) {
+  const { stacked } = useFlowEnv();
   const { plot, across, head, foot } = usePlot();
   const planned = buckets.map((bucket) => (bucket.planned ? valueOf(bucket.planned, lift) : 0));
   const most = Math.max(1, ...buckets.map((bucket, index) => valueOf(bucket.sum, lift) + planned[index]));
   const column = across / buckets.length;
-  const words = lift === 'push' ? 'Push-ups have no weight, so these are reps.' : range === 'month' ? 'Each bar is four weeks.' : planned.some(Boolean) ? 'The paler part is still planned.' : 'Each bar is a week, from Monday.';
+  const about = range === 'month' ? stacked ? 'Each bar is four weeks.' : 'Each one is four weeks.' : planned.some(Boolean) ? 'The paler part is still planned.' : 'Weeks start on Monday.';
+  const words = lift === 'push' ? 'Push-ups have no weight, so these are reps.' : stacked ? about : `Tap any ${range === 'month' ? 'bar' : 'week'}. ${about}`;
   return (
     <View>
       <View style={{ height: head + plot + foot }}>
@@ -272,7 +275,7 @@ function Slide({ testID, count, from = 0, at, chosen, onPick, label, value }: {
   testID: string; count: number; from?: number; at: (x: number) => number; chosen: number | null; onPick: (index: number | null) => void; label: string; value: string;
 }) {
   const current = useRef(-1);
-  const start = useRef({ x: 0, y: 0, slid: false });
+  const start = useRef({ x: 0, y: 0, slid: false, moved: false });
   const pick = (index: number, again = false) => {
     const next = Math.min(count - 1, Math.max(from, index));
     if (next === current.current) return;
@@ -285,13 +288,14 @@ function Slide({ testID, count, from = 0, at, chosen, onPick, label, value }: {
     <View testID={testID} accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: value }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(event) => pick((chosen ?? count - 1) + (event.nativeEvent.actionName === 'increment' ? 1 : -1))}
       onStartShouldSetResponder={() => true} onResponderTerminationRequest={() => !start.current.slid}
-      onResponderGrant={({ nativeEvent }) => { current.current = -1; start.current = { x: nativeEvent.pageX, y: nativeEvent.pageY, slid: false }; }}
+      onResponderGrant={({ nativeEvent }) => { current.current = -1; start.current = { x: nativeEvent.pageX, y: nativeEvent.pageY, slid: false, moved: false }; }}
       onResponderMove={({ nativeEvent }) => {
         const [x, y] = [Math.abs(nativeEvent.pageX - start.current.x), Math.abs(nativeEvent.pageY - start.current.y)];
+        if (Math.max(x, y) > p.chart.slide) start.current.moved = true;
         if (x > p.chart.slide && x > y) start.current.slid = true;
         if (start.current.slid) pick(at(nativeEvent.locationX));
       }}
-      onResponderRelease={({ nativeEvent }) => { if (!start.current.slid) pick(at(nativeEvent.locationX), true); }} style={StyleSheet.absoluteFill} />
+      onResponderRelease={({ nativeEvent }) => { if (!start.current.moved) pick(at(nativeEvent.locationX), true); }} style={StyleSheet.absoluteFill} />
   );
 }
 
@@ -405,8 +409,10 @@ function Key({ color, words, minutes }: { color: string; words: string; minutes:
   return (
     <View style={s.key}>
       <View {...hidden} style={[s.keyMark, { backgroundColor: color }]} />
-      <Say role="body" tone="soft">{words}</Say>
-      <Count value={minutes} format={hoursWords} role="body" strong />
+      <View style={s.keyWords}>
+        <Say role="body" tone="soft">{words}</Say>
+        <Count value={minutes} format={hoursWords} role="body" strong />
+      </View>
     </View>
   );
 }
@@ -502,7 +508,8 @@ const s = StyleSheet.create({
   minutes: { gap: p.small, marginTop: p.wide },
   minutesHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: p.small },
   keys: { gap: p.hair },
-  key: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: p.small },
+  key: { flexDirection: 'row', alignItems: 'baseline', gap: p.small },
+  keyWords: { flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: p.small },
   keyMark: { width: p.minutes.keyW, height: p.minutes.keyH, borderRadius: p.minutes.keyRadius },
   stems: { flexDirection: 'row', alignItems: 'stretch' },
   stem: { position: 'absolute', width: p.minutes.stem, borderRadius: p.minutes.radius },

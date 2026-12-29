@@ -164,7 +164,7 @@ export function ChangeLine({ about, style }: { about: (target: TargetId) => bool
   return (
     <Arrive style={style}>
       <View style={[s.change, large && s.changeLarge]} testID="voice-note">
-        <Say role="meta" style={s.changeWords}>{changed.mark}</Say>
+        <Say role="meta" style={large ? s.changeLine : s.changeWords}>{changed.mark}</Say>
         <Pressable testID="voice-note-undo" accessibilityRole="button" accessibilityLabel={`Put back. ${changed.mark}`} onPress={() => { haptic('selection'); undo(); }} style={({ pressed }) => [s.changeBack, pressed && s.changeBackPressed]}>
           <Icon name="undo-2" size={glyph} color={voice.color.brassInk} />
           <Say role="bodyStrong" style={s.onBrass}>Put back</Say>
@@ -201,6 +201,7 @@ const s = StyleSheet.create({
   },
   /** Large words take the whole first line; the two buttons follow under them. */
   changeLarge: { flexWrap: 'wrap', paddingTop: voice.frame.top },
+  changeLine: { width: '100%' },
   changeWords: { flexGrow: 1, flexShrink: 1, flexBasis: voice.change.wordsLeast },
   changeBack: { minHeight: voice.change.button, borderRadius: voice.change.radius, paddingHorizontal: voice.change.buttonX, flexDirection: 'row', alignItems: 'center', gap: voice.frame.tight, backgroundColor: voice.color.brass },
   changeBackPressed: { backgroundColor: voice.color.brassPressed },

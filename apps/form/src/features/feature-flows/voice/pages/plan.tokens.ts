@@ -18,7 +18,6 @@ export const plan = {
   stepper: { height: 64, radius: 32, button: 48, pad: t.space.s8, unitTop: -t.space.s4, fill: grounds.deep.raised, press: grounds.deep.pressed },
   swap: { art: 60, minHeight: 72 },
   note: { minHeight: 52, radius: 26, paddingLeft: t.space.s16, paddingRight: t.space.s4 },
-  next: { gap: t.space.s4 },
   /** How far a free day and a workout can be from their place before their words let go for a moment. */
   faint: { free: 12, workout: 90 },
   askSettle: 320,

@@ -1,10 +1,11 @@
 // Pieces Today and Plan share: a page laid out so that everything under a change glides to its new place, one day in
 // words, and the small bars that stand for sets.
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useReduceMotion } from '../../../shared/motionProvider';
-import type { PlanDay, SetItem } from '../model';
+import { useStage } from '../contract';
+import type { PlanDay, SetItem, TargetId } from '../model';
 import { hidden } from '../ui';
 import { today } from './today.tokens';
 
@@ -63,6 +64,30 @@ function Slot({ id, y, before, placed, lift, faint, onMeasure, children }: {
       {children}
     </Animated.View>
   );
+}
+
+/** Brings something that has just opened into view, once it has stopped gliding. */
+export function useRevealOnce(id: TargetId, node: RefObject<View | null>) {
+  const { reveal } = useStage();
+  const show = useRef(reveal);
+  show.current = reveal;
+  useEffect(() => {
+    const { first, every, tries } = today.reveal;
+    let gone = false;
+    let left: number = tries;
+    let last: number | null = null;
+    let timer = setTimeout(look, first);
+    function look() {
+      left -= 1;
+      node.current?.measureInWindow?.((_x, y) => {
+        if (gone) return;
+        if (left <= 0 || (last !== null && Math.abs(y - last) < 1)) { show.current(id); return; }
+        last = y;
+        timer = setTimeout(look, every);
+      });
+    }
+    return () => { gone = true; clearTimeout(timer); };
+  }, [id, node]);
 }
 
 /* ---------------- sets ---------------- */

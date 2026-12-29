@@ -23,7 +23,7 @@ export const progress = {
 
   chart: {
     /** The plot takes the height that is left once the words and controls have theirs. */
-    chrome: 676, plotMin: 116, plotMax: 220, plotLarge: 176, short: 640,
+    chrome: 676, plotMin: 116, plotMax: 220, plotLarge: 176, plotLargeShort: 136, short: 640,
     number: 26, numberLarge: 44, numberGap: 4, label: 28, labelLarge: 46,
     barShare: 0.64, barMax: 36, barRadius: 12, base: 1,
     line: 3, dot: 6, ring: 3, guide: 1.5, slide: 8, side: 8, tagWidth: 120,
@@ -35,7 +35,7 @@ export const progress = {
 
   minutes: {
     plot: 104, plotLarge: 112, number: 24, numberLarge: 42, label: 28, labelLarge: 46, stem: 14, radius: 7, gap: 3, least: 7, rest: 5,
-    keyW: 14, keyH: 14, keyRadius: 7, seenShare: 0.3, most: 7, half: '46%',
+    keyW: 14, keyH: 14, keyRadius: 7, seenShare: 0.62, most: 7, half: '46%',
   },
 
   history: {

@@ -14,7 +14,7 @@ import { voice } from '../tokens';
 import { Arrive, Turn } from '../turn';
 import { Glyph, hidden, Pill, Round, Say } from '../ui';
 import { plan } from './plan.tokens';
-import { Stack } from './todayParts';
+import { Stack, useRevealOnce } from './todayParts';
 import {
   addExercise, addSet, canAdd, changeList, changeSet, keepNote, moveUp, openEntry, openExercise, putBack, removeExercise, removeSet, setEditing, standIns, swapTo, usePlanView,
   type Entry, type Update,
@@ -34,21 +34,14 @@ const setLabel = (one: SetItem) => `${one.reps} reps, ${one.kg === null ? loadWo
 export function OpenEntry({ app, entry, list, update }: { app: AppState; entry: Entry; list: readonly Block[]; update: Update }) {
   const { compact, large } = useFlowEnv();
   const view = usePlanView();
-  const { reveal } = useStage();
-  const show = useRef(reveal);
-  show.current = reveal;
-  const target = view.at ? `plan:${view.at}` : entry.day ? targets.day(entry.day) : `plan:${entry.id}`;
-  // Brings what has just been opened into view once it has settled.
-  useEffect(() => {
-    const id = setTimeout(() => show.current(target), o.settle);
-    return () => clearTimeout(id);
-  }, [target]);
+  const root = useRef<View | null>(null);
+  useRevealOnce(entry.day ? targets.day(entry.day) : `plan:${entry.id}`, root);
   const note = (exercise: string | null) => (view.note?.entry === entry.id && view.note.exercise === exercise
     ? <Arrive key={view.note.words}><NoteLine words={view.note.words} onBack={() => putBack(app, entry, update)} /></Arrive> : null);
   const started = (item: Block) => item.sets.some((one) => one.done);
   return (
     <Target id={`plan:${entry.id}`} radius={o.radius}>
-      <View testID={`plan-open-${entry.day ?? entry.id}`} style={[s.card, compact && s.cardCompact]}>
+      <View ref={root} collapsable={false} testID={`plan-open-${entry.day ?? entry.id}`} style={[s.card, compact && s.cardCompact]}>
         <Pressable accessibilityRole="button" accessibilityLabel={`Close ${entry.when}`} accessibilityState={{ expanded: true }} testID="plan-close" onPress={() => openEntry(null)} style={s.head}>
           <View style={s.fill}>
             <Say role="meta" tone={entry.today ? 'accent' : 'soft'}>{`${entry.today ? 'Today, ' : ''}${entry.when}`}</Say>
@@ -119,6 +112,8 @@ function Detail({ app, entry, item, list, update, note }: { app: AppState; entry
   const { compact, large, fontScale } = useFlowEnv();
   const move = MOVES[item.move];
   const edit = (change: (now: readonly Block[]) => readonly Block[], words?: string) => changeList(app, entry, update, change, words ? { words, exercise: item.id } : undefined);
+  const root = useRef<View | null>(null);
+  useRevealOnce(`plan:${item.id}`, root);
   const [picked, setPicked] = useState<string | null>(null);
   const [swapping, setSwapping] = useState(false);
   const { reveal } = useStage();
@@ -135,7 +130,7 @@ function Detail({ app, entry, item, list, update, note }: { app: AppState; entry
   const choices = standIns(item.move, list);
   const fixed = entry.done;
   return (
-    <View style={s.detail}>
+    <View ref={root} collapsable={false} style={s.detail}>
       <View style={[s.stage, compact && s.stageCompact]}>
         <GradientFill stops={plan.stage.floor} radius={plan.stage.radius} />
         <Person key="figure" move={item.move} mode="play" label={`${move.name}. ${move.cue} Drag to turn the figure.`} testID="plan-figure" top={plan.stage.top} bottom={plan.stage.bottom} />
@@ -254,9 +249,10 @@ function Stepper({ label, value, unit, what, stopLess, stopMore, onStep }: {
 /** What was changed by hand, with the way back beside it. */
 function NoteLine({ words, onBack }: { words: string; onBack: () => void }) {
   const glyph = useGlyph('inline');
+  const { large } = useFlowEnv();
   return (
-    <View style={s.note} testID="plan-note">
-      <Say role="meta" style={s.fill}>{words}</Say>
+    <View style={[s.note, large && s.noteLarge]} testID="plan-note">
+      <Say role="meta" style={large ? s.whole : s.fill}>{words}</Say>
       <Pressable testID="plan-put-back" accessibilityRole="button" accessibilityLabel={`Put back. ${words}`} onPress={() => { haptic('selection'); onBack(); }} style={({ pressed }) => [s.noteBack, pressed && s.pressed]}>
         <Icon name="undo-2" size={glyph} color={voice.color.pine} />
         <Say role="bodyStrong" style={s.onInk}>Put back</Say>
@@ -306,6 +302,9 @@ const s = StyleSheet.create({
   choice: { minHeight: plan.swap.minHeight, flexDirection: 'row', alignItems: 'center', gap: plan.medium, borderRadius: plan.exercise.radius, borderCurve: 'continuous' },
   adding: { gap: plan.tight },
   note: { minHeight: plan.note.minHeight, borderRadius: plan.note.radius, paddingLeft: plan.note.paddingLeft, paddingRight: plan.note.paddingRight, flexDirection: 'row', alignItems: 'center', gap: plan.tight, backgroundColor: plan.stepper.fill },
+  /** Large words take their own line, with the way back under them. */
+  noteLarge: { flexWrap: 'wrap', paddingVertical: plan.small, rowGap: plan.small },
+  whole: { width: '100%' },
   noteBack: { minHeight: voice.change.button, borderRadius: plan.note.radius, paddingHorizontal: plan.wide, flexDirection: 'row', alignItems: 'center', gap: plan.small, backgroundColor: plan.set.on },
   noteClose: { width: voice.change.button, height: plan.note.minHeight, alignItems: 'center', justifyContent: 'center' },
 });

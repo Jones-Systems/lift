@@ -25,10 +25,13 @@ export const today = {
   sets: { height: 6, radius: 3, gap: 3, most: 24, wait: grounds.deep.pressed, done: voice.color.chalk, now: voice.color.brass, top: t.space.s8 },
 
   group: {
-    bar: { height: 12, radius: 6, track: grounds.deep.raisedStrong, fill: grounds.deep.good, tick: 2, tickColor: voice.color.page },
+    bar: { height: 12, radius: 6, track: grounds.deep.raisedStrong, fill: grounds.deep.good },
     row: { minHeight: 64, gap: t.space.s12 }, mark: { width: 16, height: 6, radius: 3, gap: 3 },
     sentHeight: 48,
   },
+
+  /** When to look whether something has stopped gliding, in milliseconds. */
+  reveal: { first: 240, every: 80, tries: 14 },
 
   motion: {
     soft: voice.motion.soft, settle: voice.motion.settle,
