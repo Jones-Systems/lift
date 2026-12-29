@@ -11,7 +11,7 @@ import { dropOne, keepOne, match } from '../../src/features/sets/mob/v2';
 import { answersFrom, understand } from '../../src/features/sets/mob/v5';
 import { additions, readRoutine } from '../../src/features/sets/mob/v8';
 import { span } from '../../src/features/sets/mob/v9';
-import { NOTHING, planOf } from '../../src/features/sets/mob/flow';
+import { NOTHING, planOf, warns } from '../../src/features/sets/mob/flow';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
 
 afterEach(async () => { await cleanup(); });
@@ -53,6 +53,14 @@ describe('onboarding into membership', () => {
     expect(dropOne(later, ['knees'], 'knees')).toEqual({ a: { ...NOTHING, days: 3 }, x: { mine: [] } });
     expect(keepOne(NOTHING, ['look'], 'train').x.mine).toEqual(['train']);
     expect([match('How much is it?'), match('Why does my knee hurt?'), match('Do you like jazz?')]).toEqual(['cost', null, null]);
+  });
+
+  test('a warning sign in someone’s own words comes before anything else in them', async () => {
+    expect(['I get chest pain when I train', 'Dizzy on stairs', 'Out of breath at the gym', 'How heavy should my chest press be?'].map(warns)).toEqual([0, 1, 2, null]);
+    await show(2);
+    await fireEvent.changeText(screen.getByTestId('own-question'), 'I get chest pain when I train');
+    await press('own-send');
+    expect(screen.getByText('Talk to someone first.')).toBeTruthy();
   });
 
   test('words, a routine, minutes and a time are read the way they were meant', () => {

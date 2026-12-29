@@ -2,7 +2,7 @@
 // out, and the plan works on that part until a dated day on which they try the thing again.
 import { useState } from 'react';
 import { Closed, First, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, PlanLine, Resumed, SeeSomeone, StartButton, TermPick, TODAY, TopicChips, TOPIC_ASK } from './common';
-import { dose, NOTHING, planOf, settle, useFlow, type Answers, type Flow, type Move, type Slot, type Topic } from './flow';
+import { dose, NOTHING, planOf, settle, useFlow, type Answers, type Flow, type Move, type Slot, type Topic, warns } from './flow';
 import { Bar, Box, Button, Changed, Chip, Chips, Field, Figure, Foot, Glyph, Rise, Say, Screen, Scroll, T, Tap } from './kit';
 import type { MoveFile } from './person/props';
 import type { VersionProps } from './SetMob';
@@ -61,20 +61,21 @@ export function V4({ state }: VersionProps) {
 function Other({ f }: { f: Flow<X> }) {
   const { typed } = f.s.x, [tried, setTried] = useState(!!typed), hurts = /pain|hurt|ache|sore|dizz|faint|numb/i.test(typed);
   const hit = THINGS.find((t) => new RegExp({ floor: 'floor|knee|kneel|garden|grandch', stairs: 'stair|bag|shop|carry|hill', stand: 'stand|feet|walk|museum|cook', lifts: 'squat|lift|bench|deadlift|plateau' }[t.id]!, 'i').test(typed));
+  const read = () => { const sign = warns(typed); if (sign === null) setTried(true); else f.go('stop', { signs: [sign], health: 'stop' }); };
   const pick = (t: Thing) => f.go('parts', { a: { ...NOTHING, ...t.a }, x: { thing: t.id, part: 0, picked: null } });
   return (
     <Screen>
       <Bar onBack={f.back} onLater={f.later} />
       <Scroll>
         <Box mb={12}><T kind="title" accessibilityRole="header">Say what it is.</T></Box>
-        <Field id="other-text" label="What has become harder" hint="For example, carrying a suitcase" value={typed} onChange={(text) => { setTried(false); f.put({ x: { typed: text } }); }} onDone={() => setTried(true)} />
+        <Field id="other-text" label="What has become harder" hint="For example, carrying a suitcase" value={typed} onChange={(text) => { setTried(false); f.put({ x: { typed: text } }); }} onDone={read} />
         {tried && typed.trim() ? <Rise><Box mt={20} g={10}>
           {hurts ? <><T kind="head">That sounds like something that hurts.</T><T>If it is new, severe or getting worse, have someone look at it first. Form can work around an old ache, but it can’t tell which one this is.</T><Button quiet id="other-stop" label="It is new or getting worse" onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /><Say id="other-old" mid label="It is an old one" onPress={() => pick(THINGS[0])} /></>
             : hit ? <><T kind="head">{`That is close to: ${hit.label.toLowerCase()}.`}</T><T>It uses the same three movements.</T><Button id="other-hit" label="Use that" onPress={() => pick(hit)} /></>
               : <><T kind="head">Form doesn’t have a way to work on that yet.</T><T>It would be a guess, so here is what is closest. Your words are kept in your notes.</T>{THINGS.slice(0, 3).map((t) => <Say key={t.id} id={`close-${t.id}`} label={t.label} after="chevron-right" onPress={() => pick(t)} />)}</>}
         </Box></Rise> : null}
       </Scroll>
-      {!tried ? <Foot><Button id="other-go" label="Continue" off={!typed.trim()} onPress={() => setTried(true)} /></Foot> : null}
+      {!tried ? <Foot><Button id="other-go" label="Continue" off={!typed.trim()} onPress={read} /></Foot> : null}
     </Screen>
   );
 }

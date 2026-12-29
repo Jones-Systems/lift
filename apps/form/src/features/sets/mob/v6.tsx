@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { ScrollView, useWindowDimensions } from 'react-native';
 import { Closed, First, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, Resumed, SeeSomeone, StartButton, TermPick, TODAY } from './common';
-import { dose, listed, others, planOf, PRICE, settle, useFlow, WEEK, type Answers, type Flow, type Move, type Slot } from './flow';
+import { lower, dose, listed, others, planOf, PRICE, settle, useFlow, WEEK, type Answers, type Flow, type Move, type Slot } from './flow';
 import { Bar, Box, Button, Changed, Chip, Chips, Figure, Foot, Glyph, Marked, Rise, Say, Screen, Scroll, T, Tap } from './kit';
 import type { VersionProps } from './SetMob';
 import { layout, pages } from './tokens';
@@ -71,7 +71,7 @@ function Choose({ f }: { f: Flow<X> }) {
 }
 /** The plan opened up. A movement shows itself in place and can be swapped, all before anything is asked. */
 function Inside({ f }: { f: Flow<X> }) {
-  const { look, plan: n, swapping } = f.s.x, plan = kept(f), a = settle(f.s.a), swap = (m: Move, name: string) => f.put({ swap: { ...f.s.swap, [m.slot]: name }, x: { said: `${m.name} is now ${name.toLowerCase()}.`, swapping: false } });
+  const { look, plan: n, swapping } = f.s.x, plan = kept(f), a = settle(f.s.a), swap = (m: Move, name: string) => f.put({ swap: { ...f.s.swap, [m.slot]: name }, x: { said: `${m.name} is now ${lower(name)}.`, swapping: false } });
   return (
     <Screen>
       <Bar onBack={f.canBack ? f.back : undefined} onLater={f.later} />
@@ -112,12 +112,12 @@ function None({ f }: { f: Flow<X> }) {
   );
 }
 function Today({ f }: { f: Flow<X> }) {
-  const plan = kept(f), first = plan.find((m) => m.file) ?? plan[0], a = settle(f.s.a);
+  const plan = kept(f), first = plan[0], a = settle(f.s.a);
   return (
     <Box fill={1}>
       <Box px={20} pt={10} g={2}><T ink="soft">{TODAY}</T><T kind="title" accessibilityRole="header">{f.s.done ? 'Day one, done.' : 'Day one.'}</T><T>{`${PLANS[f.s.x.plan].name}. ${plan.length} movements, about ${a.minutes} minutes.`}</T></Box>
       <First f={f} m={first} />
-      <Box px={20} g={6} pb={6}><T mid ink="soft">{listed(plan.slice(0, 4).map((m, i) => (i ? m.name.toLowerCase() : m.name)))}</T><StartButton f={f} label="Start day one" /><MemberLine f={f} /></Box>
+      <Box px={20} g={6} pb={6}>{first.file ? <T mid ink="soft">{`First, ${lower(first.name)}`}</T> : null}<StartButton f={f} label="Start day one" /><MemberLine f={f} /></Box>
     </Box>
   );
 }

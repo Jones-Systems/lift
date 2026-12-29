@@ -2,7 +2,7 @@
 // demonstration. A question only becomes part of their plan when they say it was about them.
 import { useState, type ReactNode } from 'react';
 import { Closed, FREE_KEEPS, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, PlanLine, SeeSomeone, StartButton, TermPick, Ticks, TODAY, TopicChips, TOPIC_ASK } from './common';
-import { difference, dose, movesOf, NOTHING, planOf, PRICE, said, settle, TRIAL, useFlow, type Answers, type Area, type Flow, type Topic } from './flow';
+import { difference, dose, matters, movesOf, NOTHING, planOf, PRICE, said, settle, TRIAL, useFlow, type Answers, type Area, type Flow, type Topic, warns } from './flow';
 import { Bar, Box, Button, Changed, Chip, Chips, Field, Figure, Foot, Glyph, Rise, Say, Screen, Scroll, Side, T, Tap } from './kit';
 import type { VersionProps } from './SetMob';
 
@@ -67,12 +67,13 @@ function open(f: Flow<X>, id: Id) { f.go('answer', { x: { on: id, asked: f.s.x.a
 /** The questions stand as plain lines. One that was about the person carries what it kept, with Undo on the same line. */
 function Ask({ f }: { f: Flow<X> }) {
   const { asked, mine, typed } = f.s.x, [text, setText] = useState(typed);
-  const send = () => { const t = text.trim(); if (!t) return; const hit = match(t); if (hit) open(f, hit); else f.go('own', { x: { typed: t, own: /hurt|pain|ache|click|numb|sore|dizz|faint|swell|chest|breath/i.test(t) ? 'ache' : 'unknown' } }); };
+  const send = () => { const t = text.trim(), sign = warns(t); if (!t) return; if (sign !== null) { f.go('stop', { signs: [sign], health: 'stop' }); return; } const hit = match(t); if (hit) open(f, hit); else f.go('own', { x: { typed: t, own: ACHE.test(t) ? 'ache' : 'unknown' } }); };
   return (
     <Screen>
       <Scroll>
         {f.s.resumed ? <Box row ends g={12}><T kind="small" ink="soft">You were in the middle of asking.</T><Say id="restart" label="Start over" onPress={f.restart} /></Box> : null}
         <Box pt={f.s.resumed ? 0 : 20} mb={10} g={4}><T kind="hero" accessibilityRole="header">Ask Form first.</T><T>See what it does before it asks anything about you.</T></Box>
+        {f.s.a.care?.length && !mine.includes('knees') ? <Box row ends g={12} bg="tint" r={16} px={14} mb={6}><Box shrink fill={1}><T kind="small">{`Kept: ${said(f.s.a, 'care')!.toLowerCase()}`}</T></Box><Say id="drop-own" label="Undo" icon="undo-2" onPress={() => f.put({ a: { ...f.s.a, care: null } })} /></Box> : null}
         {QUESTIONS.map((q) => {
           const own = mine.includes(q.id), done = asked.includes(q.id);
           return (
@@ -85,16 +86,17 @@ function Ask({ f }: { f: Flow<X> }) {
       </Scroll>
       <Foot>
         <Box row g={8} mb={6}><Field grow id="own-question" label="Ask your own question" hint="Ask your own" value={text} onChange={setText} onDone={send} /><Tap id="own-send" label="Ask" onPress={send} mid wide={52} tall={52} r={26} bg="tint" down="tintDown"><Glyph name="send" /></Tap></Box>
-        {asked.length ? <Button id="to-plan" label={mine.length ? 'See my plan' : 'See a plan'} onPress={() => f.go('plan')} /> : <Box row mid wrap g={16}><Say id="skip-ask" label="Skip to a plan" onPress={() => f.go('plan')} /><HaveAccount f={f} /></Box>}
+        {asked.length || f.s.a.care ? <Button id="to-plan" label={mine.length || f.s.a.care ? 'See my plan' : 'See a plan'} onPress={() => f.go('plan')} /> : <Box row mid wrap g={16}><Say id="skip-ask" label="Skip to a plan" onPress={() => f.go('plan')} /><HaveAccount f={f} /></Box>}
       </Foot>
     </Screen>
   );
 }
 const keptWords = (id: Id) => { const a = find(id).keep!.a; return (Object.keys(a) as Topic[]).map((t) => said({ ...NOTHING, ...a }, t)!.toLowerCase()).join(', '); };
-/** A typed question goes to the closest answer Form has. With none, it says so. */
+const ACHE = /hurt|pain|\bache|aching|click|numb|sore|swell|swollen|injur/i;
+/** A typed question goes to the closest answer Form has. With none, or when something hurts, it says so. */
 export function match(text: string): Id | null {
-  const t = text.toLowerCase(), on: readonly [RegExp, Id][] = [[/how much|price|cost|pay|free|cancel|subscri|money/, 'cost'], [/priva|data|see(s)? what|share|sell/, 'who'], [/miss|holiday|vacation|skip|away|sick/, 'miss'], [/minute|time|busy|long/, 'ten'], [/\bknees?\b(?!.*(why|swell|click))/, 'knees'], [/squat|bench|gym|weight|barbell|plateau|train/, 'train'], [/what would|what do i|look like|show me|beginner|new to/, 'look']];
-  return /\bwhy\b.*(hurt|click|pain|ache)/.test(t) ? null : on.find(([find1]) => find1.test(t))?.[1] ?? null;
+  const t = text.toLowerCase(), on: readonly [RegExp, Id][] = [[/how much|price|cost|pay|free|cancel|subscri|money/, 'cost'], [/priva|data|see(s)? what|share|sell/, 'who'], [/miss|holiday|vacation|skip|away|sick/, 'miss'], [/minute|time|busy|long/, 'ten'], [/\bknees?\b/, 'knees'], [/squat|bench|gym|weight|barbell|plateau|train/, 'train'], [/what would|what do i|look like|show me|beginner|new to/, 'look']];
+  return ACHE.test(t) ? null : on.find(([find1]) => find1.test(t))?.[1] ?? null;
 }
 
 /** One question, answered by showing it. */
@@ -107,7 +109,7 @@ function Answer({ f, q }: { f: Flow<X>; q: Question }) {
     train: <Next />,
     miss: <Missed />,
     cost: <Scroll><Box pt={12}><Ticks lines={FREE_KEEPS} /><Box mt={16} g={6}><T ink="soft">Nothing is charged by itself: you choose, you get a reminder two days before, and you can cancel in your Apple account.</T><T kind="small" ink="soft">Sample prices.</T></Box></Box></Scroll>,
-    who: <Scroll><Box pt={12}><Ticks lines={['Never sold, never used for advertising', 'Nobody sees your body, your pain or your weights', 'Delete one answer, or all of it, at any time']} /></Box></Scroll>,
+    who: <Scroll><Box pt={12}><Ticks lines={['It is never sold', 'Nobody else sees your body, your pain or your weights', 'Delete one answer, or all of it, at any time']} /></Box></Scroll>,
   };
   return (
     <Screen>
@@ -154,7 +156,7 @@ function Missed() {
 }
 /** A question Form has no answer to. It says so, says who might, and shows the part it can do. */
 function Own({ f }: { f: Flow<X> }) {
-  const { typed, own } = f.s.x, ache = own === 'ache', area: Area | null = /knee/i.test(typed) ? 'knees' : /back/i.test(typed) ? 'back' : /shoulder/i.test(typed) ? 'shoulders' : null, now = /chest|faint|dizz|breath/i.test(typed), has = !!area && !!f.s.a.care?.includes(area);
+  const { typed, own } = f.s.x, ache = own === 'ache', area: Area | null = /knee/i.test(typed) ? 'knees' : /back/i.test(typed) ? 'back' : /shoulder/i.test(typed) ? 'shoulders' : null, has = !!area && !!f.s.a.care?.includes(area);
   return (
     <Screen>
       <Bar onBack={f.back} onLater={f.later} />
@@ -164,13 +166,13 @@ function Own({ f }: { f: Flow<X> }) {
           <T>{ache ? 'Someone who can look at you can. If it is new, severe or getting worse, ask before you train.' : 'It would only be guessing. These are the things it can show you.'}</T>
           {ache && area ? <><T>{`What it can do is leave your ${area === 'back' ? 'lower back' : area} alone while you find out.`}</T>{has ? <Changed text="Kept for your plan." onUndo={() => f.put({ a: { ...f.s.a, care: null } })} /> : <Say id="own-area" label="Do that" onPress={() => f.put({ a: { ...f.s.a, care: [area] } })} />}</> : null}</Box>
       </Scroll>
-      <Foot>{ache ? <Button quiet={!now} id="own-stop" label="It is new or getting worse" onPress={() => f.go('stop', { signs: [now ? (/chest/i.test(typed) ? 0 : /breath/i.test(typed) ? 2 : 1) : 4], health: 'stop' })} /> : null}<Button quiet={ache} id="own-back" label="Ask something else" onPress={() => f.go('ask', { x: { typed: '', own: null } })} /></Foot>
+      <Foot>{ache ? <Button quiet id="own-stop" label="It is new or getting worse" onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /> : null}<Button id="own-back" label="Ask something else" onPress={() => f.go('ask', { x: { typed: '', own: null } })} /></Foot>
     </Screen>
   );
 }
 /** Only now does Form ask, one thing at a time, and each can be left. */
 function Plan({ f }: { f: Flow<X> }) {
-  const missing = (['days', 'place', 'level', 'minutes'] as const).filter((t) => f.s.a[t] === null), [turn, setTurn] = useState<Topic | null>(missing[0] ?? null), [open1, setOpen] = useState<string | null>(null), a = settle(f.s.a), more = missing.filter((t) => t !== turn), n = f.s.x.mine.length;
+  const missing = (['days', 'place', 'level', 'minutes'] as const).filter((t) => f.s.a[t] === null && matters(f.s.a, t)), [turn, setTurn] = useState<Topic | null>(missing[0] ?? null), [open1, setOpen] = useState<string | null>(null), a = settle(f.s.a), more = missing.filter((t) => t !== turn), n = f.s.x.mine.length;
   return (
     <Screen>
       <Bar onBack={f.canBack ? f.back : undefined} onLater={f.later} />
@@ -190,7 +192,7 @@ function Today({ f }: { f: Flow<X> }) {
   return (
     <Box fill={1}>
       <Scroll>
-        <Box pt={8} mb={8} g={2}><T ink="soft">{TODAY}</T><T kind="title" accessibilityRole="header">{f.s.done ? 'What now? Rest.' : 'What do I do today?'}</T><T>{f.s.done ? 'The next one is on Friday, or whenever suits you.' : `${plan.length} movements, about ${a.minutes} minutes.`}</T></Box>
+        <Box pt={8} mb={8} g={2}><T ink="soft">{TODAY}</T><T kind="title" accessibilityRole="header">{f.s.health === 'stop' ? 'What do I do now? Wait.' : f.s.done ? 'What now? Rest.' : 'What do I do today?'}</T><T>{f.s.done ? 'The next one is on Friday, or whenever suits you.' : `${plan.length} movements, about ${a.minutes} minutes.`}</T></Box>
         {movesOf(f.s).map((m) => <PlanLine key={m.slot} f={f} m={m} open={open1 === m.slot} onOpen={() => setOpen(open1 === m.slot ? null : m.slot)} />)}
         <Box mt={16} g={8}><T strong>Ask, and it changes</T><Chips label="Ask, and it changes">{LATER.filter((q) => (q.id === 'home' ? a.place === 'gym' : q.id === 'less' ? a.minutes > 10 : a.level !== 'regular')).map((q) => <Chip key={q.id} id={`later-${q.id}`} label={q.ask} on={false} onPress={() => f.answer(q.a(f.s.a))} />)}<Chip id="later-more" label="Ask something else" on={false} onPress={() => f.go('ask')} /></Chips>{f.s.note ? <Changed text={f.s.note} onUndo={f.undo} /> : null}</Box>
       </Scroll>

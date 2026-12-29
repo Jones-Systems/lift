@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { Closed, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, PlanLine, Resumed, SeeSomeone, StartButton, TermPick, TODAY, TopicChips } from './common';
-import { difference, listed, NOTHING, settle, useFlow, WEEK, type Answers, type Area, type Flow, type Topic } from './flow';
+import { lower, difference, listed, NOTHING, settle, useFlow, WEEK, type Answers, type Area, type Flow, type Topic, warns } from './flow';
 import { Bar, Box, Button, Changed, Field, Foot, Glyph, Rise, Say, Screen, Scroll, T, Tap } from './kit';
 import type { VersionProps } from './SetMob';
 import { ms } from './tokens';
@@ -25,7 +25,6 @@ const LISTEN: readonly [RegExp, (m: RegExpExecArray) => Heard][] = [
   [/\b(?:my )?knees? (?:\w+ ){0,1}?(?:grumble|hurt|ache|complain)s?\b|\bbad knees?\b/i, () => ({ topic: 'care', patch: {}, area: 'knees' })], [/\b(?:my )?(?:lower )?back (?:\w+ ){0,2}?(?:tight|hurts?|aches?|stiff)\b|\bbad back\b/i, () => ({ topic: 'care', patch: {}, area: 'back' })],
   [/\b(?:my )?shoulders? (?:\w+ ){0,2}?(?:tight|hurts?|aches?|stiff|pinch(?:es)?)\b/i, () => ({ topic: 'care', patch: {}, area: 'shoulders' })], [/\bunsteady\b|\bbalance\b/i, () => ({ topic: 'care', patch: {}, area: 'balance' })],
 ];
-const WARNING = /chest pain|chest hurts|dizzy|faint|blackout|out of breath/i;
 type Piece = { text: string; heard?: Heard };
 export function understand(text: string): Piece[] {
   const hits = LISTEN.flatMap(([find, make]) => { const m = find.exec(text); return m ? [{ from: m.index, to: m.index + m[0].length, heard: make(m) }] : []; }).sort((a, b) => a.from - b.from);
@@ -79,7 +78,8 @@ export function V5({ state }: VersionProps) {
 }
 /** A warning sign in the words is taken seriously at once, before anything else is read. */
 function read(f: Flow<X>, text: string) {
-  if (WARNING.test(text)) f.go('stop', { signs: [/chest/i.test(text) ? 0 : /breath/i.test(text) ? 2 : 1], health: 'stop', x: { text, dropped: [], look: null } });
+  const sign = warns(text);
+  if (sign !== null) f.go('stop', { signs: [sign], health: 'stop', x: { text, dropped: [], look: null } });
   else f.go('heard', { a: answersFrom(understand(text), []), x: { text, dropped: [], look: null } });
 }
 function Listen({ f }: { f: Flow<X> }) {
@@ -102,7 +102,7 @@ function Understood({ f }: { f: Flow<X> }) {
   const drop = (t: string) => { const next = dropped.includes(t) ? dropped.filter((x) => x !== t) : [...dropped, t]; f.put({ a: answersFrom(pieces, next), x: { dropped: next } }); };
   const without = (p: Piece) => difference(answersFrom(pieces, [...dropped, p.text]), answersFrom(pieces, dropped.filter((x) => x !== p.text)));
   const GUESSED: Partial<Record<Topic, string>> = { minutes: `You didn’t say how long. We took ${a.minutes} minutes.`, place: 'You didn’t say where. We took your living room.', days: `You didn’t say how often. We took ${a.days} days.`, level: 'You didn’t say how used to it you are. We start gently.' };
-  if (editing) return <Screen><Bar onBack={() => setEditing(false)} /><Scroll><T kind="title" accessibilityRole="header">Change your words</T><Box mt={14} g={12}><Field tall id="edit-words" label="Your words" hint="In your own words" value={text} onChange={(t) => f.put({ x: { text: t } })} /><Button id="edit-done" label="Read it again" onPress={() => { setEditing(false); if (WARNING.test(text)) read(f, text); else f.put({ a: answersFrom(understand(text), []), x: { dropped: [], look: null } }); }} /></Box></Scroll></Screen>;
+  if (editing) return <Screen><Bar onBack={() => setEditing(false)} /><Scroll><T kind="title" accessibilityRole="header">Change your words</T><Box mt={14} g={12}><Field tall id="edit-words" label="Your words" hint="In your own words" value={text} onChange={(t) => f.put({ x: { text: t } })} /><Button id="edit-done" label="Read it again" onPress={() => { setEditing(false); if (warns(text) !== null) read(f, text); else f.put({ a: answersFrom(understand(text), []), x: { dropped: [], look: null } }); }} /></Box></Scroll></Screen>;
   return (
     <Screen>
       <Bar onBack={f.canBack ? f.back : undefined} onLater={f.later} />
@@ -114,7 +114,7 @@ function Understood({ f }: { f: Flow<X> }) {
           <Box row wrap g={16}><Say id="edit" label="Change the words" icon="pencil" onPress={() => setEditing(true)} /></Box>
         )}
         {ask ? <Rise key={ask}><Box mt={14} g={10}><T>{GUESSED[ask]}</T><TopicChips f={f} topic={ask} /></Box></Rise> : f.s.note ? <Box mt={8}><Changed text={f.s.note} onUndo={f.undo} /></Box> : null}
-        <Box mt={20} g={4}><T kind="head">So this is your plan</T><T>{`${listed(WEEK[a.days])}, ${a.minutes} minutes each. ${listed(kept(f).map((m, i) => (i ? m.name.toLowerCase() : m.name)))}, ${kept(f)[0].sets} sets of each.`}</T></Box>
+        <Box mt={20} g={4}><T kind="head">So this is your plan</T><T>{`${listed(WEEK[a.days])}, ${a.minutes} minutes each. ${listed(kept(f).map((m, i) => (i ? lower(m.name) : m.name)))}, ${kept(f)[0].sets} sets of each.`}</T></Box>
       </Scroll>
       <Foot><Button id="heard-next" label="That’s right" onPress={() => f.go(f.s.health === 'clear' || f.s.health === 'seen' ? 'member' : 'health')} /></Foot>
     </Screen>
@@ -142,7 +142,7 @@ function Today({ f }: { f: Flow<X> }) {
     <Box fill={1}>
       <Scroll>
         <Box pt={12} g={14}><T ink="soft">{TODAY}</T>
-          <T kind="title" accessibilityRole="header">{f.s.done ? `You did the first one. ${next ? `The next is on ${next}.` : ''}` : `Today is ${plan[0].name.toLowerCase()}, then ${listed(plan.slice(1).map((m) => m.name.toLowerCase()))}.`}</T>
+          <T kind="title" accessibilityRole="header">{f.s.done ? `You did the first one. ${next ? `The next is on ${next}.` : ''}` : `Today is ${lower(plan[0].name)}, then ${listed([...plan.slice(1, plan.length > 4 ? 3 : 4).map((m) => lower(m.name)), ...(plan.length > 4 ? [`${plan.length - 3} more`] : [])])}.`}</T>
           <T>{`About ${a.minutes} minutes. ${plan[0].cue}, and stop two or three before it gets hard.`}</T>
           {f.s.a.care?.length ? <T ink="soft">It still remembers what aches, and works around it.</T> : null}</Box>
         <Box mt={16}>{plan.map((m) => <PlanLine key={m.slot} f={f} m={m} open={open === m.slot} onOpen={() => setOpen(open === m.slot ? null : m.slot)} />)}</Box>

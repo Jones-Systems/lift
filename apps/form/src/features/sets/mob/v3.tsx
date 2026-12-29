@@ -2,7 +2,7 @@
 // question, asked where its answer matters, and membership is asked on day six as an account of what was used.
 import { useState } from 'react';
 import { Closed, HealthAsk, Home, kept, OfferDock, SeeSomeone, StartButton, TermPick, TopicChips } from './common';
-import { dose, listed, NOTHING, settle, useFlow, WEEK, type Answers, type Flow, type Topic } from './flow';
+import { dose, listed, matters, NOTHING, settle, useFlow, WEEK, type Answers, type Flow, type Topic } from './flow';
 import { Box, Button, Changed, Chip, Chips, Figure, Glyph, Rise, Say, Scroll, Side, T, Tap, useTheme } from './kit';
 import type { VersionProps } from './SetMob';
 
@@ -18,7 +18,7 @@ const NAMED = {
 const DAY = ['Tue 29', 'Wed 30', 'Thu 31', 'Fri 1', 'Sat 2', 'Sun 3', 'Mon 4', 'Tue 5'];
 
 export function V3({ state }: VersionProps) {
-  const f = useFlow<X>(3, 'home', X0, NAMED, state), { s } = f;
+  const f = useFlow<X>(3, 'home', X0, NAMED, state, FIRST), { s } = f;
   if (s.closed) return <Closed f={f} />;
   if (s.at === 'health') return <HealthAsk f={f} title="Before the first one" later={false} onClear={() => f.go('home', { working: true })} onStop={() => f.go('stop')} />;
   if (s.at === 'stop') return <SeeSomeone f={f} onSeen={() => f.go('home')} onLook={() => f.go('home')} />;
@@ -50,25 +50,25 @@ function Moves({ f, n = 8 }: { f: Flow<X>; n?: number }) {
   return <Box>{kept(f).slice(0, n).map((m) => <Tap key={m.slot} id={`go-${m.slot}`} onPress={() => f.put({ tab: 'plan' })} row ends g={12}><Box shrink fill={1}><T kind="name">{m.name}</T></Box><T ink="soft" tab>{dose(m)}</T></Tap>)}</Box>;
 }
 function Day({ f, to }: { f: Flow<X>; to: (n: number) => void }) {
-  const { day, sore, moved } = f.s.x, a = settle(f.s.a), done = f.s.done, [used, setUsed] = useState(false);
+  const { day, sore, moved } = f.s.x, a = settle(f.s.a), done = f.s.done, [used, setUsed] = useState(false), place = matters(f.s.a, 'place');
   const title = (t: string, body: string) => <Box g={4} mb={12}><T kind="title" accessibilityRole="header">{t}</T><T>{body}</T></Box>;
   if (day === 1) return (
     <Box fill={1}>
       <Box px={20}>{title(done ? 'That was your first.' : 'Ten minutes to begin.', done ? 'Come back tomorrow, or don’t. The week stays open.' : 'Three movements you half know already. Look around first if you like.')}</Box>
       <Figure move="chair-stand" name="Chair stand" fill={1} once />
-      <Box px={20} g={10} pb={6}><Start f={f} label={done ? 'Do it again' : 'Start the ten minutes'} /><Ask f={f} topic="place" ask="Where are you today?" /></Box>
+      <Box px={20} g={10} pb={6}><Start f={f} label={done ? 'Do it again' : 'Start the ten minutes'} /><Ask f={f} topic="level" ask="Have you done this kind of thing before?" /></Box>
     </Box>
   );
   if (day === 2) return (
     <Scroll>
       {title('A day off.', 'Rest days are part of it. There is nothing to do.')}
       <Box bg="tint" r={22} p={16} g={10}><T strong>How do you feel after yesterday?</T>
-        <Chips label="After yesterday"><Chip id="sore-fine" bare label="Fine" on={sore === 'fine'} onPress={() => { f.answer({ level: 'some' }); f.put({ x: { sore: 'fine' } }); }} /><Chip id="sore-bit" bare label="A bit sore" on={sore === 'bit'} onPress={() => { f.answer({ level: 'new' }); f.put({ x: { sore: 'bit' } }); }} /><Chip id="sore-hurt" bare label="Something hurts" on={false} onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /></Chips>
-        {sore ? <Rise><T>{sore === 'fine' ? 'Then tomorrow asks a little more.' : 'That is usual and fades within a few days. Tomorrow stays as light as today was.'}</T></Rise> : null}{f.s.note && sore === 'fine' ? <Changed text={f.s.note} onUndo={f.undo} /> : null}</Box>
+        <Chips label="After yesterday"><Chip id="sore-fine" bare label="Fine" on={sore === 'fine'} onPress={() => { f.answer({ level: a.level === 'new' ? 'some' : 'regular' }); f.put({ x: { sore: 'fine' } }); }} /><Chip id="sore-bit" bare label="A bit sore" on={sore === 'bit'} onPress={() => { if (sore === 'fine') f.undo(); f.put({ x: { sore: 'bit' }, note: null, before: null }); }} /><Chip id="sore-hurt" bare label="Something hurts" on={false} onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /></Chips>
+        {sore ? <Rise><T>{sore === 'fine' ? 'Then tomorrow asks a little more.' : 'That is common after something new. Tomorrow stays as light as today was.'}</T></Rise> : null}{f.s.note && sore === 'fine' ? <Changed text={f.s.note} onUndo={f.undo} /> : null}</Box>
       <Box mt={16}><T kind="head">Tomorrow</T><Moves f={f} /></Box>
     </Scroll>
   );
-  if (day === 3) return <Scroll>{title('Second time.', 'You know these now. Same order, no rush.')}<Moves f={f} /><Box mt={12} mb={16}><Start f={f} label="Start this workout" /></Box><Ask f={f} topic="minutes" ask="Were ten minutes about right?" /></Scroll>;
+  if (day === 3) return <Scroll>{title('Second time.', 'You know these now. Same order, no rush.')}<Moves f={f} /><Box mt={12} mb={16}><Start f={f} label="Start this workout" /></Box>{place ? <Ask f={f} topic="place" ask="Where are you today?" /> : <Ask f={f} topic="minutes" ask="Were ten minutes about right?" />}</Scroll>;
   if (day === 4) return (
     <Scroll>{f.s.resumed ? <Box mb={8}><T kind="small" ink="soft">Welcome back. You are on day 4 and nothing was lost.</T></Box> : null}{title('Your own rhythm.', 'You have moved twice. Which days could it be from next week?')}<Ask f={f} topic="days" ask="How many days would you keep up?" />
       <Box mt={16} g={4}><T kind="head">{listed(WEEK[a.days])}</T><T ink="soft">Days can be moved at any time in Plan.</T></Box></Scroll>
@@ -88,7 +88,7 @@ function Day({ f, to }: { f: Flow<X>; to: (n: number) => void }) {
       <OfferDock f={f} yes="Go on, 14 more days free" no="Stay with the free part" onDone={() => f.go('home', { x: { day: 8, seen: 8 }, tab: 'today' })} />
     </Box>
   );
-  if (day === 7) return <Scroll>{title('Last open day.', f.s.member === 'none' ? 'Nothing is charged by itself. If you do nothing, the free part stays.' : 'Your choice is made. Nothing else to do today.')}<T kind="head">Next week, from what we learned</T><Box mb={12}><Moves f={f} /></Box>{f.s.member === 'none' ? <Button quiet id="to-member" label="Decide now" onPress={() => to(6)} /> : null}</Scroll>;
+  if (day === 7) return <Scroll>{title('Last open day.', f.s.member === 'none' ? 'Nothing is charged by itself. If you do nothing, the free part stays.' : 'Your choice is made. Nothing else to do today.')}<T kind="head">Next week, from what we learned</T><Box mb={12}><Moves f={f} /></Box>{f.s.a.place === null && place ? <Box mb={12}><Ask f={f} topic="place" ask="Where will next week be?" /></Box> : f.s.a.place !== null ? <Box mb={12}><Ask f={f} topic="minutes" ask="How long could it be?" /></Box> : null}{f.s.member === 'none' ? <Button quiet id="to-member" label="Decide now" onPress={() => to(6)} /> : null}</Scroll>;
   const trial = f.s.member === 'trial';
   return (
     <Scroll>{title(trial ? 'Week two.' : 'Still here for you.', trial ? `${listed(WEEK[a.days])}, built from your five answers.` : 'Your three workouts, your log and any single workout stay free.')}

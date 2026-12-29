@@ -105,9 +105,16 @@ export function difference(before: Answers, after: Answers): string {
   if (gone.length) return `${listed(names(gone).map((n, i) => (i ? lower(n) : n)))} left out.`;
   if (x.days !== y.days) return `${WEEK[y.days].length === 1 ? 'One day' : `${NUMBER[y.days]} days`} now: ${listed(WEEK[y.days])}.`;
   if (b[0].sets !== a[0].sets) return `${b[0].sets} sets of each instead of ${a[0].sets}.`;
-  return 'This fits the plan you have, so nothing moved.';
+  return SAME;
 }
-const lower = (name: string) => name.charAt(0).toLowerCase() + name.slice(1);
+const SAME = 'This fits the plan you have, so nothing moved.';
+/** Whether any answer to this question would change the plan as it stands. If none would, it is not asked. */
+export function matters(a: Answers, topic: Topic): boolean {
+  const options: Partial<Answers>[] = topic === 'place' ? PLACES.map((p) => ({ place: p.id })) : topic === 'level' ? LEVELS.map((l) => ({ level: l.id })) : topic === 'minutes' ? MINUTES.map((minutes) => ({ minutes })) : topic === 'days' ? DAYS.map((days) => ({ days })) : AREAS.map((x) => ({ care: [x.id] }));
+  return options.some((patch) => difference(a, { ...a, ...patch }) !== SAME);
+}
+/** A movement's name inside a sentence. */
+export const lower = (name: string) => (name.startsWith('Romanian') ? name : name.charAt(0).toLowerCase() + name.slice(1));
 export const NUMBER = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
 /** The sample starts on Tuesday 29 December 2026. */
 export const TODAY = 'Tuesday, December 29';
@@ -117,6 +124,12 @@ export const WEEK: Record<Days, readonly string[]> = { 1: ['Tuesday'], 2: ['Tues
 export const SIGNS = ['Chest pain or pressure when I exert myself', 'Fainting or dizzy spells', 'Getting out of breath in a way that is new', 'A heart condition, stroke or surgery in the last year', 'A pain that is new, severe or getting worse', 'A doctor has asked me not to exercise'] as const;
 /** The same sign inside a sentence that starts with "You told us about". */
 export const SIGN_WORDS = ['chest pain or pressure', 'fainting or dizzy spells', 'new breathlessness', 'a heart condition, stroke or surgery', 'a pain that is new, severe or getting worse', 'a doctor asking you not to exercise'] as const;
+/** A warning sign inside someone's own words: which of the signs it is, or null. It is looked for before anything else in the text. */
+export function warns(text: string): number | null {
+  if (/chest (?:\w+ )?(?:pain|hurt|tight|pressure)|(?:pain|pressure|tight\w*) (?:in|on|across) (?:my|the) chest/i.test(text)) return 0;
+  if (/\bfaint|dizz|\bblack\w* ?out|\bpass(?:ed|ing)? out/i.test(text)) return 1;
+  return /(?:out of|short of|catch my|lose my) breath|breathless/i.test(text) ? 2 : null;
+}
 export type Health = 'unasked' | 'clear' | 'stop' | 'seen';
 
 /* ---------------- membership: placeholders ---------------- */
@@ -151,8 +164,8 @@ function kept<X>(v: number): (Core & { x: X }) | null { if (!web) return null; t
 function keep(v: number, s: unknown | null) { if (!web) return; try { if (s) window.localStorage.setItem(keyOf(v), JSON.stringify(s)); else window.localStorage.removeItem(keyOf(v)); } catch (error) { console.info('This browser keeps nothing', error); } }
 
 /** One start, kept on the phone after every step, so closing Form half way loses nothing. A named state is a sample and is not kept. */
-export function useFlow<X>(v: number, first: string, x: X, named: Readonly<Record<string, Partial<Core> & { x?: Partial<X> }>>, state?: string | null): Flow<X> {
-  const start = useMemo(() => ({ ...BLANK, at: first, x }), [first, x]);
+export function useFlow<X>(v: number, first: string, x: X, named: Readonly<Record<string, Partial<Core> & { x?: Partial<X> }>>, state?: string | null, /** What a version settles by itself before anyone answers. */ a: Answers = NOTHING): Flow<X> {
+  const start = useMemo(() => ({ ...BLANK, at: first, x, a }), [first, x, a]);
   const sample = state && named[state] ? named[state] : null;
   const [s, setS] = useState<Core & { x: X }>(() => {
     if (sample) return { ...start, ...sample, x: { ...x, ...sample.x } };

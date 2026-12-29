@@ -2,7 +2,7 @@
 // to fit it, and everything else can wait until just before. Membership is asked after the first time was kept: a standing time.
 import { useEffect, useState } from 'react';
 import { Closed, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, PlanLine, SeeSomeone, StartButton, TermPick, TopicChips, TOPIC_ASK, useSheet } from './common';
-import { movesOf, NOTHING, said, settle, useFlow, type Answers, type Flow, type Minutes, type Place, type Topic } from './flow';
+import { lower, movesOf, NOTHING, said, settle, useFlow, type Answers, type Flow, type Minutes, type Place, type Topic } from './flow';
 import { Bar, Box, Button, Changed, Figure, Foot, Glyph, Rise, Say, Screen, Scroll, Side, T, Tap, useTheme } from './kit';
 import type { VersionProps } from './SetMob';
 
@@ -73,7 +73,7 @@ function When({ f }: { f: Flow<X> }) {
 const THINGS: Record<Place, string> = { home: 'A chair and a clear bit of wall', weights: 'Your dumbbells and a chair', gym: 'Shoes and a water bottle' };
 /** The time is held. What is left to say can be said now or just before, and each answer changes what to have ready. */
 function Held({ f }: { f: Flow<X> }) {
-  const { x } = f.s, { round: r } = useTheme(), sheet = useSheet(), a = settle(f.s.a), [topic, setTopic] = useState<Topic | null>(null), plan = kept(f), first = plan.find((m) => m.file) ?? plan[0];
+  const { x } = f.s, { round: r } = useTheme(), sheet = useSheet(), a = settle(f.s.a), [topic, setTopic] = useState<Topic | null>(null), plan = kept(f), first = plan[0];
   const cancel = () => f.go('when', { x: { time: null } });
   const row = (id: string, label: string, value: string, done: boolean, onPress: () => void, isOpen?: boolean) => <Tap id={id} open={isOpen} onPress={onPress} row ends g={12} tall={50}><Box row g={10} shrink><Glyph name={done ? 'check' : 'chevron-right'} ink={done ? 'accent' : 'soft'} small /><Box shrink><T kind="name">{label}</T></Box></Box><T ink="soft">{value}</T></Tap>;
   return (
@@ -86,7 +86,7 @@ function Held({ f }: { f: Flow<X> }) {
         <Box mt={16} mb={2}><T ink="soft">Now, or just before you start</T></Box>
         {(['place', 'level'] as const).map((t) => <Box key={t}>{row(`tell-${t}`, t === 'place' ? 'Where you’ll be' : 'How used to it you are', said(f.s.a, t) ?? '', f.s.a[t] !== null, () => setTopic(topic === t ? null : t), topic === t)}{topic === t ? <Rise><Box pb={10} g={8}><TopicChips f={f} topic={t} />{f.s.note ? <Changed text={f.s.note} onUndo={f.undo} /> : <T kind="small" ink="soft">{TOPIC_ASK[t]}</T>}</Box></Rise> : null}</Box>)}
         {row('tell-health', 'One health question', f.s.health === 'clear' || f.s.health === 'seen' ? 'Answered' : '', f.s.health === 'clear' || f.s.health === 'seen', () => f.go('health'))}
-        <Box mt={8} g={2}><T ink="soft">{`You’ll start with ${first.name.toLowerCase()}`}</T>{first.file ? <Figure key={first.file} move={first.file} name={first.name} tall={210} /> : null}</Box>
+        <Box mt={8} g={2}><T ink="soft">{`You’ll start with ${lower(first.name)}`}</T>{first.file ? <Figure key={first.file} move={first.file} name={first.name} tall={210} /> : null}</Box>
       </Scroll>
       <Foot>
         <Tap id="remind" role="checkbox" on={x.remind} label="Remind me ten minutes before" onPress={() => f.put({ x: { remind: !x.remind } })} row g={12}><Box mid wide={28} tall={28} r={9} bg={x.remind ? 'accent' : 'tint'}>{x.remind ? <Glyph name="check" ink="onAccent" small /> : null}</Box><Box shrink fill={1}><T>Remind me ten minutes before</T></Box></Tap>

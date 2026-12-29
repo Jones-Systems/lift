@@ -3,6 +3,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { IconName } from '../../shared/icons';
 import {
+  lower,
   AREAS, DAYS, dose, FREE_KEEPS, LEVELS, listed, MINUTES, movesOf, movesToDo, others, PLACES, PRICE, priceOf, renews, said, settle, SIGN_WORDS, SIGNS, SLOT_WORDS, TODAY, TRIAL, WEEK,
   type Answers, type Area, type Flow, type Member, type Move, type Tab, type Term, type Topic,
 } from './flow';
@@ -70,7 +71,7 @@ export function SeeSomeone({ f, onSeen, onLook }: { f: Any; onSeen: () => void; 
         </Box>
         <Box mt={16}>
           <Say id="doctor-note" label="What to show them" after={note ? 'chevron-up' : 'chevron-down'} onPress={() => setNote(!note)} />
-          {note ? <Rise><Box bg="card" r={18} p={16} g={6}><T kind="small">I would like to start short strength workouts {settle(f.s.a).place === 'gym' ? 'at a gym' : 'at home'}, {WEEK[settle(f.s.a).days].length === 1 ? 'once' : `${WEEK[settle(f.s.a).days].length} times`} a week, about {settle(f.s.a).minutes} minutes:</T><T kind="small" strong>{listed(plan.map((m, i) => (i ? m.name.toLowerCase() : m.name)))}.</T><T kind="small">Is there anything I should leave out, or watch for?</T></Box></Rise> : null}
+          {note ? <Rise><Box bg="card" r={18} p={16} g={6}><T kind="small">I would like to start short strength workouts {settle(f.s.a).place === 'gym' ? 'at a gym' : 'at home'}, {['once', 'twice', 'three times', 'four times'][settle(f.s.a).days - 1]} a week, about {settle(f.s.a).minutes} minutes:</T><T kind="small" strong>{listed(plan.map((m, i) => (i ? lower(m.name) : m.name)))}.</T><T kind="small">Is there anything I should leave out, or watch for?</T></Box></Rise> : null}
         </Box>
       </Scroll>
       <Foot>
@@ -225,7 +226,7 @@ export function PlanLine({ f, m, open, onOpen, bare }: { f: Any; m: Move; open: 
 function reply(q: string, f: Any): string {
   const t = q.toLowerCase(), s = settle(f.s.a);
   if (/hurt|pain|dizz|chest|faint/.test(t)) return 'If it is new, severe or getting worse, or you feel faint or have chest pain, stop and see someone before you train again. For an old ache, open the movement in Plan and leave it out.';
-  if (/time|minute|short|busy/.test(t)) return `Do the first two: ${listed(kept(f).slice(0, 2).map((m, i) => (i ? m.name.toLowerCase() : m.name)))}. That is about ten minutes, and the rest keeps until next time.`;
+  if (/time|minute|short|busy/.test(t)) return `Do the first two: ${listed(kept(f).slice(0, 2).map((m, i) => (i ? lower(m.name) : m.name)))}. That is about ten minutes, and the rest keeps until next time.`;
   if (/why/.test(t)) return `${kept(f)[0].name} comes first because it helps with getting up, stairs and lifting. The rest follows from ${s.minutes} minutes and where you train.`;
   if (/heavy|weight|start/.test(t)) return 'Start with something you could lift about twelve times and do eight. If the last two feel easy, go up a little next time.';
   if (/cost|price|member|free|cancel/.test(t)) return `The first week and single workouts are free. Membership is ${priceOf('year')} or ${priceOf('month')} after ${TRIAL.days} free days. Sample prices.`;
@@ -269,7 +270,7 @@ function Workout({ f, turns }: { f: Any; turns?: readonly Turn[] }) {
     <Screen bg={m.file ? 'calm' : 'paper'}>
       <Bar onBack={() => leave(at > 0)} middle={`${i + 1} of ${people[0].moves.length}`} />
       <Box px={20} g={2}>{who ? <T strong ink="accent">{`${who}’s turn`}</T> : null}<T kind="title" accessibilityRole="header">{m.name}</T><T kind="head">{m.cue}.</T></Box>
-      {m.file ? <Figure key={m.file} move={m.file} name={m.name} on="calm" fill={1} /> : <Box fill={1} px={20} pt={12}><T ink="soft">{m.why}</T></Box>}
+      {m.file ? <Figure key={m.file} move={m.file} name={m.name} on="calm" fill={1} /> : <Box fill={1} px={20} pt={12}>{turns ? null : <T ink="soft">{m.why}</T>}</Box>}
       <Foot>
         <Box row ends mb={8}><Box row g={8}>{Array.from({ length: m.sets }, (_, n) => <Box key={n} mid wide={44} tall={44} r={14} bg={n + 1 < set ? 'accent' : m.file ? 'card' : 'tint'} ring={n + 1 === set ? 'accent' : m.file ? 'card' : 'tint'}>{n + 1 < set ? <Glyph name="check" ink="onAccent" small /> : <T strong tab>{n + 1}</T>}</Box>)}</Box>
           <Box row g={6}><Tap id="less" label="Fewer" onPress={() => count(Math.max(1, now - 1))} mid wide={48} r={24} bg={m.file ? 'card' : 'tint'}><Glyph name="minus" /></Tap><Box wide={76} items="center" label={`${now} ${m.unit ?? 'reps'}`}><T kind="head" tab>{now}</T><T kind="small" ink="soft">{m.unit ?? 'reps'}</T></Box><Tap id="more" label="More" onPress={() => count(now + 1)} mid wide={48} r={24} bg={m.file ? 'card' : 'tint'}><Glyph name="plus" /></Tap></Box></Box>

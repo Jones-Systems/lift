@@ -2,7 +2,7 @@
 // and the order of the workout are shared. What one person says about their body is never told to the other.
 import { useState } from 'react';
 import { Closed, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, PlanLine, Resumed, SeeSomeone, StartButton, TODAY, TopicChips, useSheet } from './common';
-import { difference, listed, movesOf, NOTHING, ORDER, planOf, PRICE, settle, SLOT_WORDS, useFlow, WEEK, type Answers, type Core, type Flow, type Health, type Level, type Patch } from './flow';
+import { lower, difference, listed, movesOf, NOTHING, ORDER, planOf, PRICE, settle, SLOT_WORDS, useFlow, WEEK, type Answers, type Core, type Flow, type Health, type Level, type Patch } from './flow';
 import { Bar, Box, Button, Field, Foot, Glyph, Rise, Say, Screen, Scroll, T, Tap } from './kit';
 import type { VersionProps } from './SetMob';
 
@@ -90,7 +90,7 @@ function Turn({ f }: { f: Flow<X> }) {
       <Bar onBack={q ? () => f.put({ x: { q: 0 } }) : f.back} onLater={f.later} middle={mode === 'two' ? `${me.name}, just you` : undefined} />
       <Scroll keyed={`${turn}${q}`}>
         {q === 0 ? <Rise key="a"><T kind="title" accessibilityRole="header">Can you stand up from a chair without your hands?</T><Box mt={16} g={2} out={10}>{RISE.map(([id, label, sets]) => <Tap key={id} id={`rise-${id}`} role="radio" on={me.a.level === id} label={label} onPress={() => set({ level: id })} px={14} py={12} r={16} bg={me.a.level === id ? 'calm' : undefined} tall={58} g={2}><T kind="head">{label}</T>{me.a.level === id ? <Rise><T>{sets}</T></Rise> : null}</Tap>)}</Box></Rise>
-          : <Rise key="b"><T kind="title" accessibilityRole="header">Does anything need care?</T><Box mt={6} mb={16}><T ink="soft">{mode === 'two' ? `Only you see this. ${people[turn ? 0 : 1].name} just sees a workout.` : 'Your plan works around it.'}</T></Box><TopicChips f={mine} topic="care" />{me.a.care?.length ? <Rise key={me.a.care.join()}><Box mt={18}><T>{`You get ${listed(planOf(me.a).filter((m) => m.from === 'care').map((m) => m.name.toLowerCase())) || 'the same movements, a little easier'} instead.`}</T></Box></Rise> : null}</Rise>}
+          : <Rise key="b"><T kind="title" accessibilityRole="header">Does anything need care?</T><Box mt={6} mb={16}><T ink="soft">{mode === 'two' ? `Only you see this. ${people[turn ? 0 : 1].name} just sees a workout.` : 'Your plan works around it.'}</T></Box><TopicChips f={mine} topic="care" />{me.a.care?.length ? <Rise key={me.a.care.join()}><Box mt={18}><T>{`You get ${listed(planOf(me.a).filter((m) => m.from === 'care').map((m) => lower(m.name))) || 'the same movements, a little easier'} instead.`}</T></Box></Rise> : null}</Rise>}
       </Scroll>
       <Foot><Button id="turn-next" quiet={q === 0 ? !chosen : me.a.care === null} label={(q === 0 ? !chosen : me.a.care === null) ? 'Skip this' : 'Next'} onPress={() => (q === 0 ? f.put({ x: { q: 1 } }) : f.go('health', { signs: [] }))} /></Foot>
     </Screen>
