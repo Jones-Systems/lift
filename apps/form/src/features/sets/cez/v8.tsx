@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { clock, midWork, MOVES, totalSets, weightWords, WORKOUT, type MoveId, type Work, USUAL } from './model';
 import { App, Head, useNav } from './screens';
 import { k, sp } from './tokens';
-import { Aa, Btn, Choice, fill, Note, Person, Round, Sheet, Sight, Title, useInsets, useSight, useSize, Words } from './ui';
+import { Aa, Btn, Choice, fill, Note, Person, Round, Settle, Sheet, Sight, Title, useInsets, useSight, useSize, Words } from './ui';
 
 type Field = Readonly<{ id: string; name: string; value: string; /** Shown beside the value when it has the room. */ unit?: string; say?: string }>;
 type When = 'today' | 'work' | 'rest';
@@ -58,7 +58,7 @@ function Board({ fields, now, move, onPick, crowded }: { move: MoveId; fields: r
       {number ? null : <Person key={move} move={move} least={110} live pair={calm} />}
       <View style={[s.big, !number && s.bigWords]} testID={`v8-big-${now.id}`} accessible accessibilityLabel={now.say ?? `${now.name}: ${now.value} ${now.unit ?? ''}`}>
         <Words bold size={18} grow="control" color={skin.accent}>{now.name}</Words>
-        <View style={s.value}><Words title grow="fixed" size={px} lead={number ? 1 : 1.08} testID="v8-value">{now.value}</Words>{now.unit ? <Words bold size={24} grow="fixed" soft>{now.unit}</Words> : null}</View>
+        <Settle on={now.id} style={s.value}><Words title grow="fixed" size={px} lead={number ? 1 : 1.08} testID="v8-value">{now.value}</Words>{now.unit ? <Words bold size={24} grow="fixed" soft>{now.unit}</Words> : null}</Settle>
       </View>
       <View style={s.small}>{shown.map((f) => (
         <Pressable key={f.id} accessibilityRole="button" accessibilityLabel={`${f.name}: ${f.value} ${f.unit ?? ''}. Give it the room`} onPress={() => onPick(f.id)} testID={`v8-${f.id}`} style={({ pressed }) => [s.field, tight && s.wide, { backgroundColor: pressed ? skin.picked : skin.mist, borderRadius: skin.radius }]}>

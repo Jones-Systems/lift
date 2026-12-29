@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { clock, midWork, MOVES, type Look, type Work, USUAL } from './model';
 import { App, useNav } from './screens';
 import { k, sp } from './tokens';
-import { Btn, fill, Note, Round, Sheet, Sight, Title, useSight, Words } from './ui';
+import { Btn, fill, Note, Round, Settle, Sheet, Sight, Title, useSight, Words } from './ui';
 
 const FLOOR: Look = { size: 3, dark: true, big: true, still: true, things: 'one' };
 type Face = 'cue' | 'reps' | 'load';
@@ -40,11 +40,11 @@ function Far({ w, face, onFace }: { w: Work; face: Face; onFace: (f: Face) => vo
   if (w.phase === 'rest') return <View style={s.far} testID="v4-far"><Words bold size={26} grow="fixed">{w.rest ? 'Rest' : 'Rest is over'}</Words><Words title grow="fixed" size={w.rest ? room / 2.55 : room / 3.1} lead={1} color={skin.accent} style={s.tabular} accessibilityLabel={`${w.rest} seconds left`}>{w.rest ? clock(w.rest) : 'Ready'}</Words><Words bold size={26} grow="fixed">{`Then set ${w.set} of ${m.sets}`}</Words></View>;
   const big = face === 'cue' ? m.cues[0] : face === 'reps' ? String(m.reps) : w.weight ? `${w.weight}` : 'Body', under = face === 'cue' ? `${m.name}, set ${w.set} of ${m.sets}` : face === 'reps' ? 'reps this set' : w.weight ? 'kg on the bar' : 'weight only';
   return (
-    <View style={s.far} testID="v4-far">
+    <Settle on={face} style={s.far} testID="v4-far">
       <Words title grow="fixed" size={face === 'cue' ? (short ? 54 : 62) : short ? 150 : 210} lead={face === 'cue' ? 1.06 : 0.95} color={skin.accent} style={s.tabular} testID="v4-face">{big}</Words>
       <Words bold size={26} grow="fixed" lead={1.2}>{under}</Words>
       <View style={s.faces} accessibilityRole="radiogroup">{FACES.map((f) => <Pressable key={f} accessibilityRole="radio" accessibilityLabel={f === 'cue' ? 'Show the cue' : f === 'reps' ? 'Show the reps' : 'Show the weight'} accessibilityState={{ checked: f === face }} onPress={() => onFace(f)} testID={`v4-face-${f}`} style={[s.face, { borderRadius: skin.button, backgroundColor: f === face ? skin.picked : k.clear, borderColor: f === face ? skin.accent : skin.line }]}><Words bold={f === face} size={19} grow="fixed">{f === 'cue' ? 'Cue' : f === 'reps' ? 'Reps' : 'Weight'}</Words></Pressable>)}</View>
-    </View>
+    </Settle>
   );
 }
 /** With little battery the screen rests between sets. It says so and wakes at a touch anywhere. */

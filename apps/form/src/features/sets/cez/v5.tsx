@@ -72,10 +72,10 @@ function Two({ ask, a, b, part, names, same: sameLabel, onPick, onLeave }: { ask
 }
 /** A real piece of Form at its true size, chosen for what is being compared. */
 function Crop({ part }: { part: Part }) {
-  const { skin, look, height, scale } = useSight(), m = MOVES[0], lines = Math.floor((height / 2 - 170) / (34 * scale));
+  const { skin, look, height, scale, short } = useSight(), m = MOVES[0], lines = Math.floor((height / 2 - 170) / (34 * scale));
   if (part === 'pictures') return <View style={s.cropFill}><Person move={m.id} pair={look.still} live least={60} /><Words size={17} soft>{look.still ? 'Two pictures that hold still' : 'One picture that moves, twice'}</Words></View>;
-  if (part === 'buttons') return <View style={s.cropFill}><Words bold size={19} grow="control">6 reps</Words><Row style={s.big}><Btn label="Less" onPress={() => undefined} style={look.big && s.bigBtn} /><Btn label="More" onPress={() => undefined} style={look.big && s.bigBtn} /></Row><Btn label="Log set 2" tone="main" tall={look.big ? k.log : k.touch} onPress={() => undefined} /></View>;
-  return <View style={s.cropFill}><Title size={part === 'ink' ? 28 : 31}>{part === 'ink' ? m.name : WORKOUT.name}</Title><Words size={18} soft>{part === 'ink' ? `${m.cues[1]}. Rest for 90 seconds.` : m.name}</Words>{part === 'ink' ? null : <Words bold size={17} color={skin.accent}>4 sets of 6</Words>}{lines > 3 ? <><Words size={18}>{m.cues[0]}</Words><Words size={17} soft>{`Last time ${m.last}`}</Words></> : null}</View>;
+  if (part === 'buttons') return <View style={[s.cropFill, !short && s.cropMid]}><Words bold size={19} grow="control">6 reps</Words><Row style={s.big}><Btn label="Less" onPress={() => undefined} style={look.big && s.bigBtn} /><Btn label="More" onPress={() => undefined} style={look.big && s.bigBtn} /></Row><Btn label="Log set 2" tone="main" tall={look.big ? k.log : k.touch} onPress={() => undefined} /></View>;
+  return <View style={[s.cropFill, !short && s.cropMid]}><Title size={part === 'ink' ? 28 : 31}>{part === 'ink' ? m.name : WORKOUT.name}</Title><Words size={18} soft>{part === 'ink' ? `${m.cues[1]}. Rest for 90 seconds.` : m.name}</Words>{part === 'ink' ? null : <Words bold size={17} color={skin.accent}>4 sets of 6</Words>}{lines > 3 ? <><Words size={18}>{m.cues[0]}</Words><Words size={17} soft>{`Last time ${m.last}`}</Words></> : null}</View>;
 }
 /** What was chosen, in words, each with its own way back. */
 function Mine({ look, onChange, onPairs, onBefore, onClose }: { look: Look; onChange: (l: Look) => void; onPairs: () => void; onBefore: () => void; onClose: () => void }) {
@@ -97,6 +97,6 @@ function Mine({ look, onChange, onPairs, onBefore, onClose }: { look: Look; onCh
 }
 const s = StyleSheet.create({
   hello: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: k.gutter, paddingVertical: sp[20], gap: sp[20] }, foot: { paddingHorizontal: k.gutter, paddingTop: sp[8], gap: sp[4] },
-  half: { flex: 1, minHeight: 0, paddingHorizontal: k.gutter, paddingTop: sp[14] }, between: { paddingHorizontal: k.gutter }, crop: { flex: 1, minHeight: 0, overflow: 'hidden' }, cropFill: { flex: 1, gap: sp[6] }, this: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: sp[4], minHeight: k.row - sp[20] },
+  half: { flex: 1, minHeight: 0, paddingHorizontal: k.gutter, paddingTop: sp[14] }, between: { paddingHorizontal: k.gutter }, crop: { flex: 1, minHeight: 0, overflow: 'hidden' }, cropFill: { flex: 1, gap: sp[6] }, cropMid: { justifyContent: 'center' }, this: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: sp[4], minHeight: k.row - sp[20] },
   big: { flexWrap: 'nowrap' }, bigBtn: { flex: 1 }, grow: { flexGrow: 1, flexShrink: 1, flexBasis: 160 }, mineList: { flexGrow: 1, paddingHorizontal: k.gutter, paddingTop: sp[8], paddingBottom: sp[16], gap: sp[16] }, mine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp[8] },
 });

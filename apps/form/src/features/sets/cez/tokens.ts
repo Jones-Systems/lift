@@ -39,7 +39,8 @@ export const k = {
   chip: 48, meter: 6, field: 96, note: 44,
 } as const;
 
-export const motion = { quick: 160, change: 280, rep: 2600 } as const;
+/** How long a change takes to settle, how faint it starts and how far it travels. */
+export const motion = { change: 280, settle: 240, faint: 0.25, travel: 28 } as const;
 export const layer = { over: 5, top: 9 } as const;
 export const cast = { boxShadow: '0 -6px 24px #193d3814' } as const;
 export const lift = { boxShadow: '0 4px 18px #193d381f' } as const;

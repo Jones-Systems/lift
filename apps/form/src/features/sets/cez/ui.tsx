@@ -99,6 +99,13 @@ export function Choice({ label, detail, picked, onPress, testID, glyph }: { labe
   );
 }
 
+/** Settles in whenever `on` changes, so the eye can follow what changed. With less movement it is simply there. */
+export function Settle({ on, across, style, children, testID }: { on: string; /** Which side it comes from, for things that go sideways. */ across?: number; style?: StyleProp<ViewStyle>; children: ReactNode; testID?: string }) {
+  const { calm } = useSight(), at = useRef(new Animated.Value(1)).current, was = useRef(on);
+  useEffect(() => { if (was.current === on) return; was.current = on; if (calm) { at.setValue(1); return; } at.setValue(0); Animated.timing(at, { toValue: 1, duration: motion.settle, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(); }, [on, at, calm]);
+  return <Animated.View testID={testID} style={[style, { opacity: at.interpolate({ inputRange: [0, 1], outputRange: [motion.faint, 1] }), transform: across ? [{ translateX: at.interpolate({ inputRange: [0, 1], outputRange: [across * motion.travel, 0] }) }] : [] }]}>{children}</Animated.View>;
+}
+
 /* ---------------- the person ---------------- */
 const ART: Record<MoveId, readonly [number, number]> = {
   'back-squat': [require('./assets/back-squat-start.webp'), require('./assets/back-squat-low.webp')],
@@ -109,7 +116,7 @@ const ART: Record<MoveId, readonly [number, number]> = {
 export function Person({ move, pair, live, least = k.leastPicture, style, testID }: { move: MoveId; pair?: boolean; live?: boolean; least?: number; style?: StyleProp<ViewStyle>; testID?: string }) {
   const { skin } = useSight(), [high, setHigh] = useState<number | null>(null), [moving, setMoving] = useState(false), [run, setRun] = useState(0), show = high !== null && high >= least, plays = !!live && !pair;
   return (
-    <Pressable disabled={!plays || !moving} onPress={() => setRun((n) => n + 1)} accessibilityRole={plays ? 'button' : 'image'} accessibilityLabel={plays ? 'Show the movement again' : 'The movement'} testID={testID} onLayout={(e) => setHigh(e.nativeEvent.layout.height)} style={[s.person, style]}>
+    <Pressable disabled={!plays || !moving} onPress={() => setRun((n) => n + 1)} accessibilityRole={!show ? undefined : plays ? 'button' : 'image'} accessibilityLabel={!show ? undefined : plays ? 'Show the movement again' : 'The movement'} testID={testID} onLayout={(e) => setHigh(e.nativeEvent.layout.height)} style={[s.person, style]}>
       {show && !(plays && moving) ? (pair ? ART[move] : [ART[move][plays ? 0 : 1]]).map((art, i) => <Image key={i} source={art} resizeMode="contain" style={[s.art, pair && s.artHalf]} accessible={false} />) : null}
       {show && plays ? <Live move={move} paper={skin.paper} run={run} onLive={setMoving} /> : null}
     </Pressable>

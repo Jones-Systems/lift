@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { midWork, MOVES, planWords, stepForPhone, WORKOUT, type Look, type MoveId, type Work, USUAL } from './model';
 import { App, Clock, Head, useNav, type Place } from './screens';
 import { k, sp } from './tokens';
-import { Btn, fill, Glyph, Note, Person, Round, Sight, Title, useInsets, useSight, Words } from './ui';
+import { Btn, fill, Glyph, Note, Person, Round, Settle, Sight, Title, useInsets, useSight, Words } from './ui';
 
 type Many = Look['things'];
 const LOOKS: Record<Many, Look> = { all: USUAL, few: { size: 2, dark: false, big: true, still: false, things: 'few' }, one: { size: 4, dark: true, big: true, still: true, things: 'one' } };
@@ -59,15 +59,15 @@ function TodayOne({ bar, notice, onStart, going, onOut }: { bar: ReactNode; noti
 }
 /** One thing at a time, sideways. The arrows never move, whatever stands between them. */
 function Slides({ slides, onAll }: { slides: readonly Slide[]; onAll?: () => void }) {
-  const [at, setAt] = useState(0), { width, skin, short } = useSight(), it = slides[Math.min(at, slides.length - 1)], room = width - 2 * k.gutter, longest = Math.max(...it.big.split(' ').map((x) => x.length)), from = useRef<number | null>(null);
-  const px = Math.min(short ? 56 : 68, room / (longest * 0.6)), go = (by: number) => setAt(Math.min(slides.length - 1, Math.max(0, at + by)));
+  const [at, setAt] = useState(0), [side, setSide] = useState(1), { width, skin, short } = useSight(), it = slides[Math.min(at, slides.length - 1)], room = width - 2 * k.gutter, longest = Math.max(...it.big.split(' ').map((x) => x.length)), from = useRef<number | null>(null);
+  const px = Math.min(short ? 56 : 68, room / (longest * 0.6)), go = (by: number) => { setSide(by); setAt(Math.min(slides.length - 1, Math.max(0, at + by))); };
   useEffect(() => { if (at >= slides.length) setAt(0); }, [at, slides.length]);
   return (
     <View style={s.slides} testID="v9-slides" onTouchStart={(e) => { from.current = e.nativeEvent.pageX; }} onTouchEnd={(e) => { const x = from.current; from.current = null; if (x === null) return; const far = e.nativeEvent.pageX - x; if (Math.abs(far) > 48) go(far < 0 ? 1 : -1); }}>
-      <ScrollView style={fill.fill} contentContainerStyle={s.slide} showsVerticalScrollIndicator={false}>
+      <Settle on={it.id} across={side} style={fill.fill}><ScrollView style={fill.fill} contentContainerStyle={s.slide} showsVerticalScrollIndicator={false}>
         {it.move ? <Person key={it.move} move={it.move} pair least={130} /> : null}
         <Words bold size={23} grow="fixed" color={skin.accent}>{it.over}</Words><Title grow="fixed" size={px} lead={1.05} testID="v9-big">{it.big}</Title>{it.under ? <Words size={26} grow="fixed" lead={1.25}>{it.under}</Words> : null}
-      </ScrollView>
+      </ScrollView></Settle>
       <View style={s.arrows}><Round glyph="back" spoken="Before" disabled={at === 0} onPress={() => go(-1)} testID="v9-back" style={s.arrow} /><Pressable accessibilityRole="button" accessibilityLabel={onAll ? `${at + 1} of ${slides.length}. See the whole list` : `${at + 1} of ${slides.length}`} disabled={!onAll} onPress={onAll} testID="v9-at" style={s.at}><Words bold size={20} grow="fixed" style={s.tabular}>{`${at + 1} of ${slides.length}`}</Words>{onAll ? <Glyph name="down" size={18} /> : null}</Pressable><Round glyph="on" spoken="Next" disabled={at === slides.length - 1} onPress={() => go(1)} testID="v9-next" style={s.arrow} /></View>
     </View>
   );

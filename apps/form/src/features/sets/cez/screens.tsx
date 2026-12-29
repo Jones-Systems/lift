@@ -2,11 +2,12 @@
 // They are never drawn small. What someone looks at while choosing is the screen itself.
 import { createContext, useContext, useEffect, useReducer, useState, type Dispatch, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import figure from '../../../../assets/figure/figure.json';
 import { Icon } from '../../shared/icons';
 import { TABS } from '../../../variants/a/frame';
 import { clock, freshWork, MOVES, planWords, sinceStart, totalSets, weightWords, work, WORKOUT, type Look, type Work, type WorkAct } from './model';
 import { cast, k, sp } from './tokens';
-import { BandContext, Btn, Glyph, Person, Row, Sight, Title, useEverySecond, useInsets, useSight, useSize, Words, fill } from './ui';
+import { BandContext, Btn, Glyph, Person, Settle, Row, Sight, Title, useEverySecond, useInsets, useSight, useSize, Words, fill } from './ui';
 
 export type Place = 'today' | 'plan' | 'workout' | 'coach' | 'progress';
 
@@ -160,6 +161,7 @@ export function OtherTab({ at, corner, notice, onEasier }: { at: 'plan' | 'coach
       <ScrollView style={fill.fill} contentContainerStyle={s.page} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <Title>{at === 'plan' ? 'Plan' : at === 'coach' ? 'Coach' : 'Progress'}</Title>
         {(at === 'plan' ? WEEK : at === 'progress' ? FACTS : []).map(([a, b]) => <View key={a} style={s.move}><Words bold size={18}>{a}</Words><Words size={17} soft>{b}</Words></View>)}
+        {at === 'progress' ? <Words size={16} grow="control" soft>{`3D person: ${figure.body}. Muscle shapes: ${figure.attribution}, adapted.`}</Words> : null}
         {at === 'coach' ? (
           <>
             {asked === null ? <Words size={18}>What would help right now?</Words> : <><Words size={17} soft>{`You: ${asked}`}</Words><Words size={18}>{about ? 'I can change how Form looks while you watch. Nothing is kept until you say so.' : 'I can answer that properly once this sample is connected. For now I can change how Form looks.'}</Words></>}
@@ -178,22 +180,23 @@ export function useNav(place: Place = 'today', start: Work | null = null): Nav {
   const [at, go] = useState<Place>(place), [w, act] = useReducer(work, start ?? freshWork()), [going, setGoing] = useState(start !== null || place === 'workout');
   return { place: at, go, w, act, going, begin: () => { if (w.phase === 'over' && !going) act({ type: 'again' }); setGoing(true); go('workout'); } };
 }
-type AppProps = { nav: Nav; corner?: ReactNode; /** Shown under the top line of whatever is on screen. */ notice?: ReactNode; today?: Partial<TodayProps>; /** Replaces Today altogether. */ todayView?: ReactNode; set?: Partial<SetProps>; onEasier: () => void; /** Stands between the page and the tabs. */ dock?: ReactNode; children?: ReactNode };
+type AppProps = { nav: Nav; corner?: ReactNode; /** Shown under the top line of whatever is on screen. */ notice?: ReactNode; today?: Partial<TodayProps>; /** Replaces Today altogether. */ todayView?: ReactNode; set?: Partial<SetProps>; onEasier: () => void; /** Stands between the page and the tabs. */ dock?: ReactNode; /** False while a hand is changing the size. */ settle?: boolean; children?: ReactNode };
 /** The whole small app: five tabs and a workout, with places for a version to put its own controls. */
 /** Told whenever another screen shows. */
 export const ScreenContext = createContext<() => void>(() => undefined);
-export function App({ nav, corner, notice, today, todayView, set, onEasier, dock, children }: AppProps) {
+export function App({ nav, corner, notice, today, todayView, set, onEasier, dock, settle = true, children }: AppProps) {
   const { place, go, w, act, going, begin } = nav, inWorkout = place === 'workout';
   // The Workout tab opens the set if one is under way; otherwise it shows what is ready, and only the button starts it.
   const running = inWorkout && going, over = w.phase === 'over', told = useContext(ScreenContext);
   useEffect(() => { told(); }, [told, place, running]);
+  const { look } = useSight();
   return (
     <View style={fill.fill}>
-      <View style={fill.fill}>
+      <Settle on={settle ? `${look.size}${look.dark}${look.things}` : ''} style={fill.fill}>
         {running ? <SetScreen w={w} act={act} corner={corner} notice={notice} onDone={() => go('today')} {...set} />
           : place === 'today' && todayView && !over ? todayView : place === 'today' || place === 'workout' ? <Today corner={corner} notice={notice} done={over ? w : null} onStart={begin} startLabel={going && !over ? 'Go on with your set' : undefined} {...today} />
           : <OtherTab key={place} at={place} corner={corner} notice={notice} onEasier={onEasier} />}
-      </View>
+      </Settle>
       {running ? null : <>{dock}<Tabs at={place} onPick={go} /></>}
       {children}
     </View>

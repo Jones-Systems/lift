@@ -46,7 +46,7 @@ export function V2({ state }: { state: string | null }) {
         onTouchMove={(e) => { const d = span(e); if (d && pinch.current) move(Math.log(d / pinch.current) / Math.log(SPREAD)); }}
         onTouchEnd={() => { if (pinch.current) { pinch.current = null; end(); } }}
         {...(Platform.OS === 'web' ? { onWheel: (e: { ctrlKey?: boolean; nativeEvent?: { ctrlKey?: boolean; deltaY?: number } }) => { const n = e.nativeEvent; if (!n?.ctrlKey || !n.deltaY) return; begin(); move(n.deltaY < 0 ? 1 : -1); setTimeout(end, 0); } } : null)}>
-        <App nav={nav} notice={list ? null : notice} onEasier={() => { nav.go('today'); setTold('hint'); }} corner={<Pull size={look.size} onTap={() => setList(true)} onBegin={begin} onMove={(dy) => move(dy / PULL)} onEnd={end} />}>
+        <App nav={nav} settle={false} notice={list ? null : notice} onEasier={() => { nav.go('today'); setTold('hint'); }} corner={<Pull size={look.size} onTap={() => setList(true)} onBegin={begin} onMove={(dy) => move(dy / PULL)} onEnd={end} />}>
           {list ? <List looks={looks} here={place} onChange={(p, by) => { setBefore(looks); setLooks({ ...looks, [p]: at(looks[p], looks[p].size + by) }); }} onNormal={() => { change(all(USUAL), null); }} onClose={() => { setList(false); setTold(null); }} /> : null}
         </App>
       </View>
