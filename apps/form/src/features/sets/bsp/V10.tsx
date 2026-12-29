@@ -65,7 +65,7 @@ export function V10({ start, show }: VersionProps) {
   if (tab !== 'workout') return <Elsewhere tab={tab} onTab={setTab} link={last ? `Squat: marked at ${last.at}%` : 'Show where it hurts in a lift'} onLink={() => setTab('workout')} />;
   const fine = !press && all.length > 1 && all.slice(-2).every((m) => m.feel === 'nothing') && limit !== null, felt = last && last.feel !== 'nothing', before = all.slice(0, -1).reverse().find((m) => m.feel !== 'nothing'), sooner = !!felt && !!before && !picked && drag === null && last.at < before.at, shown = picked ?? (drag === null ? last : null);
   const when = (m: Moment) => (m.day === TODAY ? 'today' : `on ${dateOf(m.day).short}`);
-  const short = Math.max(STEP, (last?.at ?? 0) - SHORT), room = height <= 760 && (fine || sooner) ? sp(11) : 0;
+  const short = Math.max(STEP, (last?.at ?? 0) - SHORT), room = height <= 760 && (fine || sooner || offer) ? sp(11) : 0;
   const line = drag !== null ? (moving && picked ? `${lift.way}. Move ${dateOf(picked.day).short} to here?` : `of the way ${lift.way}. Do you feel it here?`) : shown ? (shown.feel === 'nothing' ? `of the way ${lift.way}, and nothing felt ${when(shown)}.` : `of the way ${lift.way}. You felt it here ${when(shown)}.`) : press && limit !== null ? 'of the way up. Your own limit since 2014.' : `of the way ${lift.way}. Slide to where you feel it.`;
   const under = drag !== null || press ? null : picked ? null : first && last && first !== last ? (first.at < last.at ? `It was ${first.at}% ${when(first)}. Slide the person, or the line, to mark today.` : first.at > last.at ? `It was ${first.at}% ${when(first)}.` : `The same as ${when(first)}.`) : null;
   // With large text the person comes first, so sliding never happens out of sight.

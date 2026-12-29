@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Rect } from 'react-native-svg';
-import { countLevels, dateOf, EVENTS, FOLLOW, NOT_A_CAUSE, sameDaysLine, TODAY, WORKOUTS, type EventId, type Level, type Spot } from './model';
+import { countLevels, dateOf, EVENTS, FOLLOW, NOT_A_CAUSE, sameDays, sameDaysLine, TODAY, WORKOUTS, type EventId, type Level, type Spot } from './model';
 import { DaySheet, Elsewhere, Kept, OnePage, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
 import { size, sp } from './tokens';
 import { Btn, Choices, Gap, Go, IconBtn, Rise, Row, Screen, Scrub, Sheet, Txt, useEnv, useStore, type Tab } from './ui';
@@ -49,7 +49,7 @@ export function V8({ start, show }: VersionProps) {
       <Strip spot={knee} over={over} at={at} high={scale > 1.3 || low ? 96 : 132} /><Scrub testID="v8-scrub" label="Choose a day" value={at} max={TODAY} name={(x) => dateOf(x).long} onChange={setAt} />
       <Row><View style={s.fill}><Txt kind="strong">{at === TODAY ? 'Today' : dateOf(at).long}</Txt><Txt numberOfLines={2}>{d.level === null ? 'No note yet' : SAID[d.level]}.{WORKOUTS[at - 1] ? ` The day before: ${WORKOUTS[at - 1].toLowerCase()}.` : ''}</Txt></View><Btn tone="quiet" label={d.level === null ? 'Add' : 'Change'} onPress={() => (at === TODAY ? setLog(d.level === null ? 'signs' : 'level') : setDay(at))} testID="v8-day" style={s.small} /></Row><Kept store={store} at="strip" /><Gap h={low ? 3 : 5} />
       <Txt kind="strong">Lay over it</Txt><Gap h={2} /><Choices testID="v8-over" options={OVERS} value={over} onPick={(x) => setOver(over === x ? 'none' : (x as Over))} /><Gap h={3} />
-      <Rise key={over}><Txt>{overLine(knee, over)}</Txt>{over === 'none' ? null : <Txt tone="soft">{NOT_A_CAUSE}</Txt>}</Rise><Gap h={2} />
+      <Rise key={over}><Txt>{overLine(knee, over)}</Txt>{over === 'none' || (over !== 'stairs' && !sameDays(knee.days, over).enough) ? null : <Txt tone="soft">{NOT_A_CAUSE}</Txt>}</Rise><Gap h={2} />
       <Row wrap gap={5}><Go label="One page for an appointment" onPress={() => nav.go('page')} testID="v8-page" /></Row>{over === 'stairs' ? <Txt kind="small" tone="soft">{FOLLOW.stairs.title}: tinted days are the ones you avoided.</Txt> : null}
     </Screen>
   );
