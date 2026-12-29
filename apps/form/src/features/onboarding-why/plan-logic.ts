@@ -71,7 +71,7 @@ export const holding = (a: Answers): boolean => onHold(a) && (Object.keys(SWAPS)
 export const titleOf = (plan: Plan, a: Answers): string => (holding(a) && plan.items.length ? 'A shorter plan for now' : plan.name);
 /** The movements that wait, and why. One calm line on the plan. */
 export function waitingLine(a: Answers): string | null {
-  const names = (Object.keys(SWAPS) as PatternId[]).map((p) => pickVariant(p, a)).filter((x) => x.out).map((x) => variant(x.id).name.toLowerCase());
+  const names = (Object.keys(SWAPS) as PatternId[]).map((p) => pickVariant(p, a)).filter((x) => x.out).map((x) => variant(x.id).name.toLowerCase().replace(', with ', ' with '));
   if (!names.length) return null;
   return onHold(a) ? `Left out until a clinician has had a look: ${listed(names)}.` : `Left out for now, because of your ${listed(a.care.map((x) => CARE.find((y) => y.id === x)!.noun))}: ${listed(names)}.`;
 }

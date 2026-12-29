@@ -24,7 +24,8 @@ export { applyEdits, applyNext, fitsFor, titleOf, type Edit, type Edits } from '
 
 type Change = { say: string; before: Edits; /** The row it happened in, or the list while editing. */ at: PatternId | 'list'; /** Taps on the same number undo together. */ run?: string };
 
-export function PlanScreen({ answers, edits: given, setEdits, onGo, onBegin, onSave, onHistory, saved, done, initial }: {
+export function PlanScreen({ count = 1, answers, edits: given, setEdits, onGo, onBegin, onSave, onHistory, saved, done, initial }: {
+  /** How many workouts have been finished here. */ count?: number;
   answers: Answers; edits: Edits; setEdits: (next: Edits) => void; onGo: (screen: ScreenId) => void; onBegin: () => void; onSave: () => void; /** Opens what was done. */ onHistory: () => void; saved: boolean; /** The workout that was just finished, if any. */ done: WorkoutSummary | null; initial?: string;
 }) {
   const { c, calm, scale, openSheet, closeSheet } = useUi(), insets = useSafeAreaInsets(), { height } = useWindowDimensions(), scroll = useRef<ScrollView | null>(null);
@@ -103,7 +104,7 @@ export function PlanScreen({ answers, edits: given, setEdits, onGo, onBegin, onS
               {over >= 5 ? <T role="small" tone="light">{`About ${over} minutes over the ${answers.minutes} you chose.`}</T> : null}
               {next ? (
                 <View style={s.done}>
-                  <T role="strong" tone="light" accessibilityLiveRegion="polite">{`Your first workout is done. The next is ${dayName(next.date)}.`}</T>
+                  <T role="strong" tone="light" accessibilityLiveRegion="polite">{`${count > 1 ? 'Another workout' : 'Your first workout'} is done. The next is ${dayName(next.date)}.`}</T>
                   <Link label="Your history" onPress={onHistory} testID="why-plan-history" />
                 </View>
               ) : null}

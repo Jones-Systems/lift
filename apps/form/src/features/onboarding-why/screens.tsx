@@ -293,7 +293,7 @@ const RED_FLAGS = [
 export function Care({ a, set, undo, canUndo }: ScreenProps) {
   const { c, openSheet } = useUi(), answered = a.careState !== 'open' || a.care.length > 0, stop = a.worsening === 'yes' || a.worsening === 'unsure', source = useSource();
   const mine = FIXED_PLAN.items.map((x) => ({ x, ...pickVariant(x.pattern, a) })).filter((x) => x.eased), parts = CARE.filter((x) => a.care.includes(x.id) && x.id !== 'balance').map((x) => x.noun), steady = a.care.includes('balance');
-  const loads = [parts.length ? `load your ${parts.join(' or ')}` : '', steady ? 'need balance' : ''].filter(Boolean).join(' or ');
+  const loads = [parts.length ? `load your ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} or ${parts[parts.length - 1]}` : parts[0]}` : '', steady ? 'need balance' : ''].filter(Boolean).join(' or ');
   const urgent = () => openSheet({ title: 'Get help now', testID: 'why-urgent', body: <><T>Stop exercising. Call your local emergency number (911 in the US) or go to an emergency department if you have any one of these:</T>{RED_FLAGS.map((f) => <View key={f} style={s.bullet}><T>•</T><T style={s.shrink}>{f}</T></View>)}<T tone="soft">Form can’t assess symptoms. If you’re unsure, contact a clinician.</T></> });
   return (
     <>

@@ -51,7 +51,7 @@ export function Stepper({ value, onChange, step, min, max, unit, label, testID, 
 export function Grow({ open, children, onSettled }: { open: boolean; children: ReactNode; onSettled?: () => void }) {
   const { calm } = useUi(), [shown, setShown] = useState(open), [free, setFree] = useState(open), high = useRef(0), at = useSharedValue(open ? 1 : 0), full = useSharedValue(0), settled = useRef(onSettled);
   settled.current = onSettled;
-  const done = (wasOpen: boolean) => { if (wasOpen) { setFree(true); settled.current?.(); } else setShown(false); };
+  const done = (wasOpen: boolean) => { if (wasOpen) { setFree(true); settled.current?.(); } else { /* Measured afresh when it opens again. */ high.current = 0; setShown(false); } };
   const go = (to: 0 | 1) => { at.value = withTiming(to, { duration: calm ? M.reduced : TIME.grow, easing: EASE }, (ok) => { if (ok) scheduleOnRN(done, to === 1); }); };
   const first = useRef(true);
   useEffect(() => {

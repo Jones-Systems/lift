@@ -221,7 +221,7 @@ const s = StyleSheet.create({
   /** The mark is 24, the target 48. The margins give the space back. */ infoTarget: { width: Z.target, height: Z.target, margin: (Z.mark - Z.target) / 2, alignItems: 'center', justifyContent: 'center' },
   info: { width: Z.mark, height: Z.mark, borderRadius: Z.mark / 2, alignItems: 'center', justifyContent: 'center' }, infoMark: { fontFamily: type.strong.fontFamily, fontSize: type.smallStrong.fontSize, lineHeight: type.smallStrong.lineHeight },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s }, choice: { minHeight: Z.target, maxWidth: '100%', borderRadius: Z.radius, paddingHorizontal: S.l, paddingVertical: S.s + S.hair, justifyContent: 'center' }, choiceFill: { flex: 1, paddingHorizontal: S.xs, alignItems: 'center' }, choiceWide: { flexGrow: 1, alignItems: 'center' },
-  changed: { flexDirection: 'row', alignItems: 'center', gap: S.m }, undo: { minHeight: Z.target, minWidth: Z.target, justifyContent: 'center' },
+  changed: { flexDirection: 'row', alignItems: 'center', gap: S.m }, undo: { minHeight: Z.target, minWidth: Z.target, alignItems: 'flex-end', justifyContent: 'center' },
   stack: { gap: S.l }, tight: { gap: S.xs }, link: { minHeight: Z.target, borderRadius: Z.radius, padding: S.m, flexDirection: 'row', alignItems: 'center', gap: S.m, marginTop: S.xs },
   source: { gap: S.hair, paddingVertical: S.xs },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: Z.sheetMost, borderTopLeftRadius: Z.sheetTop, borderTopRightRadius: Z.sheetTop, paddingTop: S.m },

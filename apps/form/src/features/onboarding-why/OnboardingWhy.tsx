@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Figure } from './body';
 import { buildPlan, EMPTY, isScreen, ready, SAMPLE, SCREENS, startOf, type Answers, type ScreenId } from './model';
 import { Field, Reveal } from './Split';
-import { applyEdits, applyNext, fitsFor, PlanScreen, type Edits } from './Plan';
+import { applyEdits, applyNext, fitsFor, PlanScreen, titleOf, type Edits } from './Plan';
 import { Before, Care, Expect, Honest, Look, Place, Proof, Start, Want, Week, Welcome, type ScreenProps } from './screens';
 import { motion as M, size as Z, space as S } from './tokens';
 import { Button, EASE, IconButton, OnField, T, UiProvider, useUi } from './ui';
@@ -36,7 +36,7 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
   const { c, calm, openSheet } = useUi(), insets = useSafeAreaInsets(), { height } = useWindowDimensions();
   const [at, setAt] = useState<ScreenId | 'workout'>(start.screen), fresh = start.screen === 'welcome' || start.detail === 'empty';
   const [answers, setAnswers] = useState<Answers>(() => (fresh ? EMPTY : SAMPLE)), [past, setPast] = useState<readonly Answers[]>([]);
-  const [edits, setEdits] = useState<Edits>({}), [saved, setSaved] = useState(false), /** The workout that was finished here, if any. */ [done, setDone] = useState<WorkoutSummary | null>(null), [detail, setDetail] = useState(start.detail);
+  const [edits, setEdits] = useState<Edits>({}), [saved, setSaved] = useState(false), /** The workout that was finished here, if any. */ [done, setDone] = useState<WorkoutSummary | null>(null), [count, setCount] = useState(0), [detail, setDetail] = useState(start.detail);
   const scroll = useRef<ScrollView | null>(null), index = at === 'workout' ? SCREENS.length : SCREENS.indexOf(at);
   const arrived = useRef(false), page = useRef<View | null>(null);
   useEffect(() => {
@@ -67,7 +67,7 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
 
   if (at === 'workout') {
     const plan = applyEdits(buildPlan(answers), edits);
-    return <View ref={page} testID="onboarding-why" style={s.fill}><Field /><OnField><WorkoutScreen past={detail === 'history' ? done : null} fits={fitsFor(answers)} start={startOf(answers)} items={plan.items} name={plan.name} initial={detail} onLeave={() => go('plan')} onFinished={(summary) => { setDone(summary); setEdits(applyNext(edits, summary.next)); }} /></OnField></View>;
+    return <View ref={page} testID="onboarding-why" style={s.fill}><Field /><OnField><WorkoutScreen past={detail === 'history' ? done : null} fits={fitsFor(answers)} start={startOf(answers)} items={plan.items} name={titleOf(plan, answers)} initial={detail} onLeave={() => go('plan')} onFinished={(summary) => { setDone(summary); setCount((n) => n + 1); setEdits(applyNext(edits, summary.next)); }} /></OnField></View>;
   }
   if (at === 'plan' && !buildPlan(answers).items.length) {
     return (
@@ -78,12 +78,12 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
       </OnField></View>
     );
   }
-  const header = <Header at={at} index={index} onBack={() => go(SCREENS[index - 1])} />;
+  const header = <Header at={at} index={index} title={done ? 'Your plan' : undefined} onBack={() => go(SCREENS[index - 1])} />;
   if (at === 'plan') {
     return (
       <View ref={page} testID="onboarding-why" style={s.fill}>
         <Field />
-        <OnField>{header}<PlanScreen answers={answers} edits={edits} setEdits={setEdits} onGo={go} onBegin={() => go('workout')} saved={saved} done={done} onHistory={() => go('workout', 'history')} initial={detail}
+        <OnField>{header}<PlanScreen answers={answers} edits={edits} setEdits={setEdits} onGo={go} onBegin={() => go('workout')} saved={saved} done={done} count={count} onHistory={() => go('workout', 'history')} initial={detail}
           onSave={() => openSheet({ title: 'Keep this plan', testID: 'why-save', body: <><T>An account keeps your plan and answers when you change phones. Until then, everything stays on this one.</T><T tone="soft">This is a preview, so no account is made and nothing is sent.</T></>, foot: <SaveChoices onSave={() => setSaved(true)} /> })} /></OnField>
         <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.paper, borderBottomRightRadius: Z.turn }, sweep]} />
       </View>
@@ -119,12 +119,12 @@ function SaveChoices({ onSave }: { onSave: () => void }) {
   return <><Button label="Continue with Apple" onPress={done} testID="why-save-apple" /><Button kind="second" label="Use email" onPress={done} testID="why-save-email" /><Button kind="plain" label="Not now" onPress={closeSheet} testID="why-save-later" /></>;
 }
 
-function Header({ at, index, onBack }: { at: ScreenId; index: number; onBack: () => void }) {
+function Header({ at, index, onBack, title = 'Your first plan' }: { at: ScreenId; index: number; onBack: () => void; title?: string }) {
   const { c, look, setLook, openSheet } = useUi(), insets = useSafeAreaInsets(), deep = at === 'plan', steps = SCREENS.length - 2, step = Math.min(index, steps);
   return (
     <View style={[s.header, { paddingTop: insets.top }]}>
       {at === 'welcome' ? <T role="title" style={s.word}>form</T> : <IconButton icon="arrow-left" label="Back" onPress={onBack} testID="why-back" />}
-      {at === 'welcome' ? <View style={s.fill} /> : deep ? <T role="strong" style={s.fill}>Your first plan</T> : (
+      {at === 'welcome' ? <View style={s.fill} /> : deep ? <T role="strong" style={s.fill}>{title}</T> : (
         <View style={s.progress} accessible accessibilityRole="progressbar" accessibilityLabel={`Step ${step} of ${steps}`} accessibilityValue={{ min: 1, max: steps, now: step }}>
           <View style={[s.track, { backgroundColor: c.track }]}><View style={[s.track, { backgroundColor: c.green, width: `${(step / steps) * 100}%` }]} /></View>
           <T role="small" tone="soft">{`${step} of ${steps}`}</T>

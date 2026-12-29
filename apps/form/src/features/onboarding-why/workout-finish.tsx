@@ -1,4 +1,4 @@
-// The end of a workout. The small marks that counted the sets come down from the top of the screen, find their place and
+// The end of a workout. The small marks that counted the sets start in a row, find their place and
 // grow into the work that was done. The totals stand there from the start. Then the same work as an entry in the history.
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -40,25 +40,25 @@ function weights(item: DoneItem): string {
   if (!some.length) return loadWords(item.variant, item.sets[0].load);
   return `${loads.length > 2 ? `${Math.min(...loads)} to ${Math.max(...loads)}` : loads.join(', then ')} lb${eachHand(item.variant) ? ' each hand' : ''}`;
 }
-/** One set lying down, for a long workout: a tick for every rep, from left to right. */
-function SetTicks({ reps, most, said, order, from, warm, still }: { reps: number; most: number; said: string; order: number; from: { x: number; y: number }; warm: boolean; still: boolean }) {
+/** One set lying down, for a long workout: a tick for every rep. It starts as one small mark and spreads to its last rep. */
+function SetTicks({ reps, most, said, order, warm, still }: { reps: number; most: number; said: string; order: number; warm: boolean; still: boolean }) {
   const { c } = useUi(), go = useSharedValue(still ? 1 : 0);
   useEffect(() => { if (!still) go.value = withDelay(order * TIME.columnStep, withTiming(1, { duration: TIME.settle, easing: EASE })); }, []);
-  const travel = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - go.value) * from.x }, { translateY: (1 - go.value) * from.y }] }));
+  const spread = useAnimatedStyle(() => ({ transform: [{ scaleX: 1 / reps + go.value * (1 - 1 / reps) }] }));
   return (
-    <Reanimated.View style={[{ width: most * K.tickPitch }, travel]}>
+    <View style={{ width: most * K.tickPitch }}>
       <T role="smallStrong">{said}</T>
-      <View style={[s.ticks, { width: reps * K.tickPitch }]}>{Array.from({ length: reps }, (_, i) => <View key={i} style={{ width: warm ? K.tickWarm : K.tick, height: K.tickHigh, borderRadius: K.tick / 2, backgroundColor: warm ? c.light : c.onFieldSoft }} />)}</View>
-    </Reanimated.View>
+      <Reanimated.View style={[s.ticks, { width: reps * K.tickPitch }, spread]}>{Array.from({ length: reps }, (_, i) => <View key={i} style={{ width: warm ? K.tickWarm : K.tick, height: K.tickHigh, borderRadius: K.tick / 2, backgroundColor: warm ? c.light : c.onFieldSoft }} />)}</Reanimated.View>
+    </View>
   );
 }
 /** A long workout, or a low screen, reads as a list, so all of it and what changes fit without scrolling. */
-function Line({ item, most, start, index, width, still }: { most: number; item: DoneItem; start: number; index: number; width: number; still: boolean }) {
+function Line({ item, most, start, still }: { most: number; item: DoneItem; start: number; still: boolean }) {
   const v = variant(item.variant), timed = unitOf(item.variant) === 'seconds';
   return (
     <View style={s.lineRow} accessible accessibilityLabel={`${v.name}: ${item.sets.map((x) => setWords(item.variant, x)).join('; ')}`}>
       <View style={s.fill}><T role="strong">{v.name.split(',')[0]}</T><T role="small" tone="soft">{weights(item)}</T></View>
-      <View style={s.lineSets}>{item.sets.map((x, i) => <SetTicks key={i} still={still} most={most} reps={Math.max(1, timed ? Math.round(x.reps / 2) : x.reps)} said={timed ? `${x.reps} s` : String(x.reps)} order={start + i} warm={!!x.load} from={{ x: -width / 2, y: -S.huge * 3 - index * Z.button }} />)}</View>
+      <View style={s.lineSets}>{item.sets.map((x, i) => <SetTicks key={i} still={still} most={most} reps={Math.max(1, timed ? Math.round(x.reps / 2) : x.reps)} said={timed ? `${x.reps} s` : String(x.reps)} order={start + i} warm={!!x.load} />)}</View>
     </View>
   );
 }
@@ -101,7 +101,7 @@ export function Finish({ summary, seen }: { summary: WorkoutSummary; /** It was 
         <T role="title">in <T role="title" tone="light">{minutesText(summary.seconds)}</T> and <T role="title" tone="light">{`${summary.sets} ${summary.sets === 1 ? 'set' : 'sets'}`}</T></T>
       </View>
       <View style={list ? [s.list, low && s.listTight] : s.chart}>
-        {summary.items.map((item, i) => { const start = n; n += item.sets.length; return list ? <Line key={`${item.pattern}-${i}`} still={still} most={most} item={item} start={start} index={i} width={inner} /> : <Group key={`${item.pattern}-${i}`} still={still} item={item} start={start} pitch={pitch} most={most} width={(inner - (perRow - 1) * S.l) / perRow} markX={(inner / summary.items.length) * i} top={-S.huge * 3} />; })}
+        {summary.items.map((item, i) => { const start = n; n += item.sets.length; return list ? <Line key={`${item.pattern}-${i}`} still={still} most={most} item={item} start={start} /> : <Group key={`${item.pattern}-${i}`} still={still} item={item} start={start} pitch={pitch} most={most} width={(inner - (perRow - 1) * S.l) / perRow} markX={(inner / summary.items.length) * i} top={-S.xl} />; })}
       </View>
       {short ? <T>Some of a workout is still a workout. The rest is there next time.</T> : null}
       <T testID="why-finish-fixed">{besideFixed(summary)}</T>
@@ -132,8 +132,8 @@ export function History({ summary }: { summary: WorkoutSummary }) {
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, /** The look switch stands above this. */ under: { paddingTop: 0 }, body: { paddingHorizontal: Z.gutter, paddingTop: S.l, paddingBottom: S.xl, gap: S.l }, center: { textAlign: 'center' },
-  say: { gap: 0 }, list: { gap: S.m }, listTight: { gap: S.xs + S.hair }, lineRow: { flexDirection: 'row', alignItems: 'center', gap: S.m }, lineSets: { flexDirection: 'row', gap: S.m }, ticks: { flexDirection: 'row', justifyContent: 'space-between', paddingRight: S.hair }, chart: { flexDirection: 'row', flexWrap: 'wrap', columnGap: S.l, rowGap: S.xl, paddingTop: S.s }, columns: { flexDirection: 'row', alignItems: 'flex-end', gap: S.s },
+  fill: { flex: 1 }, /** The look switch stands above this. */ under: { paddingTop: 0 }, body: { paddingHorizontal: Z.gutter, paddingTop: S.l, paddingBottom: S.xl, gap: S.l },
+  say: { gap: 0 }, list: { gap: S.m }, listTight: { gap: S.xs + S.hair }, lineRow: { flexDirection: 'row', alignItems: 'center', gap: S.m }, lineSets: { flexDirection: 'row', gap: S.m }, ticks: { transformOrigin: 'left', flexDirection: 'row', justifyContent: 'space-between', paddingRight: S.hair }, chart: { flexDirection: 'row', flexWrap: 'wrap', columnGap: S.l, rowGap: S.xl, paddingTop: S.s }, columns: { flexDirection: 'row', alignItems: 'flex-end', gap: S.s },
   tight: { paddingTop: 0, gap: S.m }, column: { flex: 1, maxWidth: W.columnMax, transformOrigin: 'left' }, bar: { overflow: 'hidden' }, lines: { justifyContent: 'space-between', paddingTop: S.hair }, name: { paddingTop: S.s },
   entries: { gap: S.l, paddingTop: S.s }, line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: S.s + S.hair },
 });

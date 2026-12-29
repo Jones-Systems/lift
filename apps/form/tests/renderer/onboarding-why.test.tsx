@@ -6,7 +6,9 @@ import {
 } from '../../src/features/onboarding-why/model';
 import { OnboardingWhy } from '../../src/features/onboarding-why/OnboardingWhy';
 import { choicesFor } from '../../src/features/onboarding-why/plan-logic';
-import { answerSet, begin, setAt } from '../../src/features/onboarding-why/workout-logic';
+import { OnField, UiProvider } from '../../src/features/onboarding-why/ui';
+import { WorkoutScreen, type WorkoutSummary } from '../../src/features/onboarding-why/Workout';
+import { answerSet, begin, setAt, summarize, swapFrom } from '../../src/features/onboarding-why/workout-logic';
 
 const a = (patch: Partial<Answers>): Answers => ({ ...SAMPLE, care: [], careState: 'none', worsening: null, ...patch });
 const names = (x: Answers) => buildPlan(x).items.map((i) => variant(i.variant).name);
@@ -129,5 +131,47 @@ describe('ON19 workout', () => {
   test('a set the person corrected counts from what they did', () => {
     expect(second(setAt(row([10, 15]), at, { load: 5 }), 'right')).toEqual({ reps: 10, load: 10 });
     expect(second(setAt(row([15, 15]), at, { reps: 6 }), 'right')).toEqual({ reps: 6, load: 15 });
+  });
+});
+
+describe('ON19 workout screen', () => {
+  const show = async (props: Partial<Parameters<typeof WorkoutScreen>[0]> = {}) => {
+    const onLeave = jest.fn(), onFinished = jest.fn<(summary: WorkoutSummary) => void>();
+    await render(<UiProvider><OnField><WorkoutScreen items={buildPlan(SAMPLE).items} name="Whole body" onLeave={onLeave} onFinished={onFinished} {...props} /></OnField></UiProvider>);
+    return { onLeave, onFinished };
+  };
+  const tap = (id: string) => fireEvent.press(screen.getByTestId(id));
+
+  test('a workout with nothing in it goes back to the plan', async () => {
+    const x = await show({ items: [] });
+    expect(x.onLeave).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('why-workout')).toBeNull();
+  });
+
+  test('a workout stopped early is reported once, when it ends', async () => {
+    const x = await show();
+    for (const id of ['why-log', 'why-feel-hard', 'why-pause', 'why-help-leave']) await tap(id);
+    expect(x.onFinished).not.toHaveBeenCalled();
+    await tap('why-help-finish');
+    expect(x.onFinished).toHaveBeenCalledTimes(1);
+    expect(x.onFinished.mock.calls[0][0]).toMatchObject({ sets: 1, next: [{ pattern: 'legs' }] });
+    for (const id of ['why-see-history', 'why-history-back', 'why-see-history', 'why-workout-done']) await tap(id);
+    expect(x.onFinished).toHaveBeenCalledTimes(1);
+    expect(x.onLeave).toHaveBeenCalledTimes(1);
+  });
+
+  test('stopping because of feeling unwell is quiet, and nothing goes up next time', async () => {
+    const x = await show();
+    for (const id of ['why-log', 'why-feel-easy', 'why-pause', 'why-help-unwell', 'why-help-stop']) await tap(id);
+    expect(screen.getByTestId('why-stopped')).toBeTruthy();
+    expect(screen.queryByTestId('why-finish')).toBeNull();
+    expect(x.onFinished.mock.calls[0][0].next).toEqual([]);
+  });
+
+  test('a swap leaves what was already done as it was', () => {
+    const rows = begin([{ pattern: 'pull', variant: 'dumbbell-row', sets: [{ reps: 10, load: 10 }, { reps: 10, load: 15 }], minutes: 5, why: '', fact: 'overview', eased: null }]);
+    const swapped = swapFrom(setAt(rows, { i: 0, s: 0 }, { done: true }), 0, 'towel-row', 'returning'), sum = summarize('Whole body', Array.isArray(swapped) ? swapped : (swapped as { work: typeof rows }).work, 60);
+    expect(sum.items.map((i) => [i.variant, i.sets.length])).toEqual([['dumbbell-row', 1]]);
+    expect(sum.pounds).toBe(200);
   });
 });

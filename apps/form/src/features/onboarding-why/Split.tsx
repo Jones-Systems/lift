@@ -97,6 +97,9 @@ function Moved({ still, children, order, style }: { still: boolean; children: Re
   return <Reanimated.View style={[style, move]}>{children}</Reanimated.View>;
 }
 
+/** Out of reach for readers too, in the words each platform understands. */
+const hidden = (on: boolean): object => (Platform.OS === 'web' ? { 'aria-hidden': on } : { accessibilityElementsHidden: on, importantForAccessibility: on ? 'no-hide-descendants' : 'auto' });
+
 /** A row that travels to its new place. `gone` rows leave to the right, `tall` ones grow, and `quiet` ones dim while they pass. */
 export function Travel({ to, children, style, gone = false, tall, quiet }: { to: number; children: ReactNode; style?: StyleProp<ViewStyle>; gone?: boolean; tall?: number; quiet?: boolean }) {
   const { calm } = useUi(), y = useSharedValue(to), x = useSharedValue(gone ? 1 : 0), h = useSharedValue(tall ?? 0), dim = useSharedValue(1), was = useRef(to);
@@ -106,7 +109,7 @@ export function Travel({ to, children, style, gone = false, tall, quiet }: { to:
     was.current = to; y.value = withTiming(to, go); x.value = withTiming(gone ? 1 : 0, go); h.value = withTiming(tall ?? 0, go);
   }, [to, gone, tall, quiet, y, x, h, dim, calm]);
   const move = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }, { translateX: x.value * M.away }], opacity: dim.value, ...(tall === undefined ? null : { height: h.value }) }));
-  return <Reanimated.View pointerEvents={gone ? 'none' : 'auto'} aria-hidden={gone} accessibilityElementsHidden={gone} importantForAccessibility={gone ? 'no-hide-descendants' : 'auto'} style={[s.travel, style, move]}>{children}</Reanimated.View>;
+  return <Reanimated.View pointerEvents={gone ? 'none' : 'auto'} {...hidden(gone)} style={[s.travel, style, move]}>{children}</Reanimated.View>;
 }
 
 /** A bar whose length is a number. Form's grow and shrink; the printed ones are simply there. */
