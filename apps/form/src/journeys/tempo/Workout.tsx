@@ -224,6 +224,8 @@ function LogPanel({ j, run, up, on, shown, swapped, planned, ask, note, setNote 
   /** Another main button was pressed in this spot a moment ago. */ swapped: boolean;
   planned: ReturnType<typeof usePlanned>['planned']; ask: ReturnType<typeof usePlanned>['ask']; note?: Note; setNote(note?: Note): void;
 }) {
+  // With larger text on a small phone the person needs this line's room more.
+  const { large } = useLayout(), roomy = !useShort() || !large;
   const { move, editing, draft, session } = run;
   const { unit } = j.data.prefs;
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -276,7 +278,7 @@ function LogPanel({ j, run, up, on, shown, swapped, planned, ask, note, setNote 
         changeLoad={load => setPlan({ ...ahead, load })} changeReps={reps => setPlan({ ...ahead, reps })} />
         : <Fields key={'fields-' + move.key} move={move} unit={unit} reason={reason} weight={draft.kg == null ? null : shownLoad(draft.kg, unit)} reps={run.reps}
           changeLoad={run.changeLoad} changeReps={run.changeReps} />}
-    {!editing && !ahead && <Line note={note} last={lastTime(j, run)} clear={() => setNote(undefined)} />}
+    {!editing && !ahead && <Line note={note} last={roomy ? lastTime(j, run) : null} clear={() => setNote(undefined)} />}
   </Inside>;
 }
 

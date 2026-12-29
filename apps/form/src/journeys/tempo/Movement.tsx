@@ -113,11 +113,11 @@ export function FigureStage({ j, move, howTo = false, still = false, foot, style
     <Action kind="chip" label={'Full guide for ' + move.name} style={s.start} onPress={() => j.go('guide', { guide: move })} />
   </View>;
   const ink = dark ? deep.ink : color.action;
-  const turnHint = <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={foot ? w.hint : s.inline}>
-    <Icon name="turn" size={18} tint={dark ? deep.soft : color.muted} /><T kind="caption" style={dark ? s.soft : s.muted}>Drag to turn</T>
-  </View>;
   // With larger text on a small phone the key stands beside the figure, so the caution keeps a line of its own above the panel.
   const tight = short && large && !!foot;
+  const turnHint = <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={foot ? w.hint : s.inline}>
+    <Icon name="turn" size={18} tint={dark ? deep.soft : color.muted} />{!tight && <T kind="caption" style={dark ? s.soft : s.muted}>Drag to turn</T>}
+  </View>;
   const key = <Pressable accessibilityRole="button" accessibilityLabel={quiet ? 'Next key pose' : demo.held ? 'Play movement' : 'Pause movement'}
     accessibilityValue={quiet ? { text: demo.poseText } : undefined} onPress={quiet ? demo.step : demo.toggle}
     style={({ pressed }) => [w.key, dark && w.keyDeep, tight && w.keyAside, pressed && s.pressed]}>
