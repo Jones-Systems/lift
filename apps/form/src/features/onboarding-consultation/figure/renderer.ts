@@ -15,6 +15,8 @@ export type Picture = { move: Move; row: Float32Array; look: FigureLook; tone: F
 /** A long lens: proportions stay true and the near side does not loom. */
 const FOV = 0.25;
 const SHADOW = 1024, UNDER = 512;
+/** Half the width of a shadow's soft edge, as a share of the shadow picture. */
+const WIDE = 0.02;
 /** How far round the figure, and how high above the floor, the soft shadow under it looks, in metres. */
 const REACH = 1.7, HIGH = 0.9;
 /** The upper trapezius between neck and shoulder swells when the shoulder rises: where, how wide, by what share, and from what rise on. */
@@ -45,23 +47,22 @@ void main(){
       vec3 c=E+A*clamp(t,0.,1.); int s=aBase.x>0.?0:2; vPos=mix(vPos,mix(uFore[s],uFore[s+1],clamp(t,0.,1.))+rot(q,at-c),k); vNor=normalize(mix(vNor,rot(q,aNor),k)); } }
   // Averaging turns that disagree shrinks the matrix, so its size tells how sharply the body bends here.
   float whole=(dot(m[0].xyz,m[0].xyz)+dot(m[1].xyz,m[1].xyz)+dot(m[2].xyz,m[2].xyz))/3.;
-  vBent=1.-whole; vRest=aBase; vExtra=aExtra; vShadow=uSVP*vec4(vPos+vNor*.008,1.); gl_Position=uVP*vec4(vPos,1.);
+  vBent=1.-whole; vRest=aBase; vExtra=aExtra; vShadow=uSVP*vec4(vPos+vNor*.014,1.); gl_Position=uVP*vec4(vPos,1.);
 }`.replaceAll('SWELL_AT', vec3(SWELL.at)).replaceAll('SWELL_SIZE', vec3(SWELL.size));
 const PROP = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; uniform mat4 uVP, uSVP, uM; out vec3 vPos, vNor; out vec4 vShadow; out vec3 vRest;
 void main(){ vec4 p=uM*vec4(aPos,1.); vPos=p.xyz; mat3 m=mat3(uM); vNor=normalize(m*(aNor/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])))); vRest=aPos*vec3(length(m[0]),length(m[1]),length(m[2])); vShadow=uSVP*vec4(vPos+vNor*.006,1.); gl_Position=uVP*p; }`;
 /** Soft daylight from one large window, the room's light from above, and what the floor throws back. */
 const LIGHT = `
-${RAMP}uniform vec3 uEye, uL, uSky, uGround; uniform sampler2D uSM;
-float open1(vec2 u, float z){ return step(z,texture(uSM,u).r); }
-float lit(vec3 q){ vec2 p=q.xy*SIDE-.5, f=fract(p), a=(floor(p)+.5)/SIDE; float e=1./SIDE; return mix(mix(open1(a,q.z),open1(a+vec2(e,0),q.z),f.x),mix(open1(a+vec2(0,e),q.z),open1(a+e,q.z),f.x),f.y); }
-float shade(vec4 at){ vec3 q=at.xyz*.5+.5; q.z-=.0016; float s=lit(q)*2.; for(int k=0;k<8;k++){ float a=float(k)*.7854+.3; s+=lit(q+vec3(vec2(cos(a),sin(a))*(k%2==0?.003:.0075),0)); } return s/10.; }
+${RAMP}uniform vec3 uEye, uL, uSky, uGround; uniform highp sampler2DShadow uSM;
+/** A large window throws no hard edge: the shadow is read over a disc, wider the further the light is from square on. */
+float shade(vec4 at){ vec3 q=at.xyz*.5+.5; q.z-=.0034; float s=0.; for(int k=0;k<20;k++){ float a=float(k)*2.39996, d=sqrt((float(k)+.5)/20.)*WIDE; s+=texture(uSM,q+vec3(cos(a)*d,sin(a)*d,-d*.35)); } return s/20.; }
 vec3 lin(vec3 c){ return pow(c,vec3(2.2)); }
 vec3 film(vec3 c){ c=max(c,0.); c=c/(1.+c*.16)*1.06; return pow(c,vec3(1./2.2)); }
 const vec3 DAY=vec3(.98,.945,.89); const float AIR=.46;
 float hash(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float noise(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
-`.replaceAll('SIDE', SHADOW.toFixed(1));
+`.replaceAll('WIDE', WIDE.toFixed(4));
 const FS_BODY = `#version 300 es
 precision highp float; precision highp sampler2D;
 in vec3 vPos, vNor, vRest; in vec4 vExtra, vShadow; in float vBent; out vec4 col;
@@ -81,7 +82,7 @@ void main(){
   float spec=.28, rough=22.; vec3 base=skin;
   if(face>.5&&p.z>.06){
     // Years: folds beside the nose and mouth, under the eyes, at their corners, and across the forehead.
-    float lines=.9*crease(f,vec2(.0185,1.546),vec2(.0325,1.507),.003,.0022)+.55*crease(q,vec2(-.012,-.0125),vec2(.012,-.0118),-.004,.0018)+.4*(crease(q,vec2(.016,.001),vec2(.027,.006),0.,.0009)+crease(q,vec2(.0165,-.002),vec2(.028,-.003),0.,.0009));
+    float lines=.55*crease(f,vec2(.0185,1.546),vec2(.0315,1.5165),.0035,.0032)+.55*crease(q,vec2(-.012,-.0125),vec2(.012,-.0118),-.004,.0018)+.4*(crease(q,vec2(.016,.001),vec2(.027,.006),0.,.0009)+crease(q,vec2(.0165,-.002),vec2(.028,-.003),0.,.0009));
     for(int i=0;i<3;i++){ float y=1.612+float(i)*.0105+.0025*sin(p.x*70.+float(i)*2.); lines+=.38*exp(-pow((p.y-y)/.0011,2.))*ramp(.045,.02,abs(p.x)); }
     base*=1.-.34*uAge*min(lines,1.)*vec3(.85,1.,1.)*ramp(.088,.102,p.z);
     // An eye in the shade of its lid: off-white, iris, pupil, and the dark of the lashes above.
@@ -89,14 +90,14 @@ void main(){
     float gaze=length((q-vec2(-.0004,.0006))); vec3 eye=mix(lin(vec3(.70,.665,.63)),lin(uIris)*mix(.7,1.25,ramp(.002,.0055,gaze)),into(gaze-.0061)); eye=mix(eye,vec3(.004),into(gaze-.0026)); eye*=mix(.35,1.,ramp(.0052,.0005,q.y)); eye+=.35*into(length(q-vec2(sign(p.x)*-.0018,.0022))-.0007);
     base=mix(base,eye,lid); base*=1.-.78*exp(-pow((up-.0004)/.0011,2.))*step(abs(q.x),.0155); base*=1.-.3*exp(-pow((low-.0006)/.0009,2.))*step(abs(q.x),.0145); base*=1.-.22*exp(-pow((q.y-.0095+14.*q.x*q.x)/.0013,2.))*step(abs(q.x),.015);
     float arch=q.y-.0205+7.*(q.x-.004)*(q.x-.004), brow=ramp(.0044,.0008,abs(arch)*(1.+18.*max(q.x,0.)))*ramp(-.0195,-.009,q.x)*ramp(.0215,.010,q.x); base=mix(base,lin(uBrow),brow*mix(.35,.8,noise(p*vec3(1100.,380.,300.))));
-    float mouth=length(vec2(p.x/.0235,(p.y-1.5052)/.0085)); base=mix(base,lin(uLips),ramp(1.1,.4,mouth)*.5); float part=abs(p.y-1.5052-1.5*p.x*p.x); base*=1.-.28*ramp(.0016,.0002,part)*ramp(.0225,.012,abs(p.x));
+    float mouth=length(vec2(p.x/.0235,(p.y-1.5052)/.0085)); base=mix(base,lin(uLips),ramp(1.1,.4,mouth)*.62); float part=abs(p.y-1.5050-2.*p.x*p.x); base*=1.-.26*ramp(.0017,.0002,part)*ramp(.0225,.009,abs(p.x));
   }
   if(hair>0.){ float strand=noise(p*vec3(430.,80.,190.)); vec3 h=mix(lin(uHair),lin(uFleck),ramp(.25,.85,noise(p*vec3(260.,50.,130.)+3.)*.6+uFlecks*.55+.22*ramp(.05,.075,abs(p.x))-.12)); h*=.62+.62*strand; base=mix(base,h,hair*.96);
     vec3 lean=vec3(noise(p*vec3(360.,60.,170.)),noise(p*vec3(340.,60.,180.)+7.),noise(p*vec3(350.,70.,160.)+13.))-.5; N=normalize(mix(N,normalize(N+lean*.8),hair)); spec=mix(spec,.10,hair); rough=mix(rough,12.,hair); }
   float sock=(1.-ramp(.165,.1655,p.y))*step(vExtra.y,.5); base=mix(base,lin(uSock)*(.92+.12*noise(p*vec3(700.,90.,700.))),sock); spec*=1.-sock;
   float ao=mix(vExtra.x,1.,ramp(.0,.35,vBent)), isSkin=1.-max(sock,hair), nl=dot(N,uL), sh=shade(vShadow), wrap=mix(.15,.34,isSkin);
   float key=max((nl+wrap)/(1.+wrap),0.)*mix(1.,sh,ramp(-.1,.25,nl)); ao=mix(.32,1.,ao);
-  if(face>.5) ao=mix(ao,1.,.75*ramp(.0085,.002,abs(p.y-1.5052))*ramp(.03,.02,abs(p.x))*step(.1,p.z));
+  if(face>.5) ao=mix(ao,1.,.9*ramp(.0115,.003,abs(p.y-1.5052))*ramp(.04,.03,abs(p.x))*step(.08,p.z));
   // Light that enters skin comes out a little redder at the edge of a shadow.
   vec3 glow=mix(vec3(key),pow(vec3(key),vec3(.84,1.02,1.08)),isSkin), sky=mix(lin(uGround)*.6,lin(uSky),N.y*.5+.5);
   vec3 c=base*(glow*DAY*mix(.55,1.,ao)+sky*ao*AIR); vec3 H=normalize(uL+V); float rim=pow(1.-max(dot(N,V),0.),4.);
@@ -131,17 +132,17 @@ void main(){
 const FS_LOCKS = `#version 300 es
 precision highp float; precision highp sampler2D;
 in vec3 vPos, vNor, vRest; in vec4 vExtra, vShadow; in float vBent; out vec4 col;
-uniform vec3 uHair, uFleck; uniform float uFlecks;
+uniform vec3 uHair, uFleck; uniform float uFlecks, uSoft;
 ${LIGHT}
 void main(){
-  float across=vRest.x, along=vRest.y, tip=vExtra.z, wave=.0035*sin(along*34.+across*50.), fine=noise(vec3((across+wave)*1500.,along*22.,1.)), band=noise(vec3((across+wave)*330.,along*9.,4.)), wide=noise(vec3((across+wave)*110.,along*7.,8.));
-  // Loose ends, so the lower edge is not cut with scissors and a ruler.
-  if(tip<mix(.002,.006,vExtra.w)*noise(vec3((across+wave)*900.,2.,3.))+.0012*fine) discard;
+  float along=vRest.y, across=vRest.x+.35*along*(1.-vExtra.w), tip=vExtra.z, wave=.0035*sin(along*34.+across*50.), fine=noise(vec3((across+wave)*1500.,along*22.,1.)), band=noise(vec3((across+wave)*330.,along*9.,4.)), wide=noise(vec3((across+wave)*110.,along*7.,8.));
+  // The ends thin out over a centimetre, a little uneven, so the edge lies softly on the skin.
+  float a=ramp(0.,mix(.011,.007,vExtra.w),tip-.003*noise(vec3((across+wave)*420.,2.,3.))-.0015*fine); if(a<mix(.6,.02,uSoft)) discard; a=mix(1.,a,uSoft);
   vec3 N=normalize(vNor), V=normalize(uEye-vPos); if(!gl_FrontFacing) N=-N; vec3 T=normalize(vec3(0.,-1.,0.)-N*dot(vec3(0.,-1.,0.),N)), B=cross(N,T); N=normalize(N+B*((fine-.5)*.55+(band-.5)*.7));
   vec3 h=mix(lin(uHair),lin(uFleck),ramp(.2,1.,band*.35+wide*.4+uFlecks*.4-.05)); h*=.7+.36*fine+.2*band;
   float nl=dot(N,uL), sh=shade(vShadow), key=max((nl+.25)/1.25,0.)*mix(1.,sh,ramp(-.1,.25,nl)), ao=vExtra.x*mix(.55,1.,ramp(0.,.03,along+.012)); vec3 sky=mix(lin(uGround)*.6,lin(uSky),N.y*.5+.5), H=normalize(uL+V);
-  float th=dot(T,H), gleam=pow(max(0.,sqrt(max(0.,1.-th*th))),46.)*max(nl,0.)*sh; vec3 c=h*(key*DAY+sky*ao*AIR)+lin(uSky)*gleam*.055*(.5+fine); if(!gl_FrontFacing) c*=.6;
-  col=vec4(film(c),1.);
+  float th=dot(T,H), gleam=pow(max(0.,sqrt(max(0.,1.-th*th))),46.)*max(nl,0.)*sh; vec3 c=h*(key*DAY+sky*ao*AIR)+lin(uSky)*gleam*.055*(.5+fine); if(!gl_FrontFacing) c*=.8;
+  col=vec4(film(c)*a,a);
 }`;
 const FS_PROP = `#version 300 es
 precision highp float; precision highp sampler2D;
@@ -195,11 +196,12 @@ export class PersonRenderer {
     this.shapes = { rod: this.solid(rodMesh()), bell: this.solid(bellMesh()), box: this.solid(boxMesh()), floor: this.solid({ v: [-1, 0, -1, 0, 1, 0, 1, 0, -1, 0, 1, 0, 1, 0, 1, 0, 1, 0, -1, 0, 1, 0, 1, 0], i: [0, 1, 2, 0, 2, 3] }) };
     this.boneTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.boneTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, this.body.names.length * 4, 1);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    this.shadow = this.depthMap(SHADOW); this.under = this.depthMap(UNDER); gl.bindVertexArray(null);
+    this.shadow = this.depthMap(SHADOW, true); this.under = this.depthMap(UNDER); gl.bindVertexArray(null);
   }
-  private depthMap(size: number): { tex: WebGLTexture; fbo: WebGLFramebuffer } {
+  private depthMap(size: number, compared = false): { tex: WebGLTexture; fbo: WebGLFramebuffer } {
     const gl = this.gl, tex = gl.createTexture()!, fbo = gl.createFramebuffer()!; gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    if (compared) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return { tex, fbo };
   }
   private solid(m: Shape): Mesh {
@@ -291,7 +293,10 @@ export class PersonRenderer {
     gl.uniform1f(skin.u('uFlecks'), paint.flecks); gl.uniform1f(skin.u('uAge'), paint.age); gl.uniform1f(skin.u('uLine'), CUTS[p.look].hair.line); this.draw(skin, on.body, vp, svp);
     const cloth = this.program('cloth', SKIN, FS_CLOTH); gl.useProgram(cloth.p); this.lights(cloth, eye, L, room); gl.uniform3fv(cloth.u('uSole'), rgb(paint.sole));
     for (const [m, c, kind] of [[on.trousers, paint.trousers, 0], [on.shirt, paint.shirt, 1], [on.shoes, paint.shoe, 2]] as const) { gl.uniform3fv(cloth.u('uCloth'), rgb(c)); gl.uniform1f(cloth.u('uKind'), kind); this.draw(cloth, m, vp, svp); }
-    if (on.locks) { const locks = this.program('locks', SKIN, FS_LOCKS); gl.useProgram(locks.p); this.lights(locks, eye, L, room); gl.uniform3fv(locks.u('uHair'), rgb(paint.hair)); gl.uniform3fv(locks.u('uFleck'), rgb(paint.fleck)); gl.uniform1f(locks.u('uFlecks'), paint.flecks); this.draw(locks, on.locks, vp, svp); }
+    if (on.locks) { const locks = this.program('locks', SKIN, FS_LOCKS); gl.useProgram(locks.p); this.lights(locks, eye, L, room); gl.uniform3fv(locks.u('uHair'), rgb(paint.hair)); gl.uniform3fv(locks.u('uFleck'), rgb(paint.fleck)); gl.uniform1f(locks.u('uFlecks'), paint.flecks); 
+      // First the body of the hair, then its thin ends over whatever is behind them.
+      gl.uniform1f(locks.u('uSoft'), 0); this.draw(locks, on.locks, vp, svp); gl.enable(gl.BLEND); gl.depthMask(false); gl.uniform1f(locks.u('uSoft'), 1); this.draw(locks, on.locks, vp, svp); gl.depthMask(true); gl.disable(gl.BLEND);
+    }
     this.props(p, vp, svp, L, eye, room); gl.bindVertexArray(null); gl.disable(gl.SCISSOR_TEST); return true;
   }
   private lights(p: Prog, eye: number[], L: number[], room: Room): void { const gl = this.gl; gl.uniform3fv(p.u('uEye'), eye); gl.uniform3fv(p.u('uL'), L); gl.uniform3fv(p.u('uSky'), rgb(room.sky)); gl.uniform3fv(p.u('uGround'), rgb(room.ground)); gl.uniform1i(p.u('uSM'), 1); }

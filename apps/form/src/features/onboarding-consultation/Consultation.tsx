@@ -9,7 +9,7 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming, ty
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Icon } from '../shared/icons';
-import { FlowContext, useFlow, type Change, type Flow } from './flow';
+import { FlowContext, useFlow, type Change, type Flow, type Left } from './flow';
 import { buildSession, FIRST_ANSWERS, isScreen, listOf, PARTS, ready, route, SAMPLE_ANSWERS, screenOf, type Answers, type ScreenId, type Side } from './model';
 import { NotesSheet } from './Notes';
 import { QUESTION } from './Questions';
@@ -53,19 +53,23 @@ function Meeting({ first, variant, answers, setAnswers }: { first: ScreenId; var
   const [screen, setScreen] = useState<ScreenId>(first), [returns, setReturns] = useState<readonly Return[]>([]);
   const [overlay, setOverlay] = useState<Overlay>(null), [last, setLast] = useState<Change>(null);
   const [frame, setFrame] = useState(0), [panel, setPanel] = useState(0);
+  const [left, setLeft] = useState<Left | null>(null), [kept, setKept] = useState<Flow['kept']>(null);
+  /** The question just answered, kept in view until the deep side has covered it. */
+  const [under, setUnder] = useState<ScreenId | null>(null), { reduce } = useLook();
   const at = screenOf(screen), side = at.side;
 
   useEffect(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined' && window.parent) window.parent.postMessage({ type: 'form-preview:screen', screen }, '*');
   }, [screen]);
 
-  const go = useCallback((id: ScreenId) => { setOverlay(null); setLast(null); setScreen(id); }, []);
+  const go = useCallback((id: ScreenId) => { setOverlay(null); setLast(null); setUnder(!reduce && QUESTION[screen] && TRAINER[id] ? screen : null); setScreen(id); }, [reduce, screen]);
+  useEffect(() => { if (!under) return undefined; const id = setTimeout(() => setUnder(null), 520); return () => clearTimeout(id); }, [under]);
   const close = useCallback(() => setOverlay(null), []);
   const flow = useMemo<Flow>(() => {
     const order = route(answers), here = order.indexOf(screen), back = returns[returns.length - 1];
     const set = (patch: Partial<Answers>) => setAnswers((a) => ({ ...a, ...patch }));
     return {
-      a: answers, screen, set, last, go, close, returning: back?.to ?? null, bottom: insets.bottom, top: insets.top,
+      a: answers, screen, set, last, go, close, returning: back?.to ?? null, left, kept, keep: setKept, bottom: insets.bottom, top: insets.top,
       change: (where, text, patch) => {
         const more = last?.where === where;
         setLast({ where, text, undo: { ...pick(answers, Object.keys(patch)), ...(more ? last.undo : null) }, times: more ? last.times + 1 : 1 }); set(patch);
@@ -90,21 +94,22 @@ function Meeting({ first, variant, answers, setAnswers }: { first: ScreenId; var
       revisit: (id) => { setReturns([...returns, { to: screen, start: id, before: answers }]); go(id); },
       open: setOverlay,
       cite: (ids: readonly SourceId[], use) => setOverlay({ title: ids.length > 1 ? 'Where these come from' : 'Where this comes from', body: <SourceBody ids={ids} use={use} />, testID: 'consult-source' }),
-      restart: () => { setAnswers((a) => ({ ...FIRST_ANSWERS, easier: a.easier })); setReturns([]); go('welcome'); },
+      restart: () => { setAnswers((a) => ({ ...FIRST_ANSWERS, easier: a.easier })); setReturns([]); setLeft(null); setKept(null); go('welcome'); },
     };
-  }, [answers, close, go, insets.bottom, insets.top, last, returns, screen, setAnswers]);
+  }, [answers, close, go, insets.bottom, insets.top, kept, last, left, returns, screen, setAnswers]);
 
   const onFrame = (e: LayoutChangeEvent) => setFrame(e.nativeEvent.layout.height);
   const y = useDeepSide(side, frame, panel);
-  const Question = QUESTION[screen], Trainer = TRAINER[screen], plate = <Plate y={y} frame={frame} />;
+  const light = QUESTION[screen] ? screen : under, Question = light ? QUESTION[light] : undefined, Trainer = TRAINER[screen], plate = <Plate y={y} frame={frame} />;
   return (
     <FlowContext.Provider value={flow}>
       <View testID="consultation" style={[st.root, { backgroundColor: side === 'paper' ? c.paper : c.wall }]} onLayout={onFrame}>
         <Daylight part={Math.max(0, at.part)} />
         <View style={st.fill} testID={`consult-${screen}`}>
-          {screen === 'session' ? <Session initial={first === 'session' ? (variant as never) : undefined} />
-            : Trainer ? <Rising y={y} frame={frame} plate={plate}><OnDeep><Header /><Trainer key={screen} /></OnDeep></Rising>
-              : Question ? <LightTurn key={screen} content={<Question />} onPanel={setPanel} plate={plate} />
+          {Question && light ? <LightTurn key={light} covered={light !== screen} content={<Question />} onPanel={setPanel} plate={plate} /> : null}
+          {screen === 'session' ? <Session initial={first === 'session' ? (variant as never) : undefined} onLeave={setLeft} />
+            : Trainer ? <Rising key="deep" y={y} frame={frame} plate={plate}><OnDeep><Header /><Trainer key={screen} /></OnDeep></Rising>
+              : Question ? null
                 : <><Header />{screen === 'summary' ? <Summary /> : screen === 'plan' ? <Plan openFirst={variant === 'open' && first === 'plan'} /> : <Keep />}{plate}</>}
         </View>
         <Sheet overlay={overlay} onClose={close} bottom={insets.bottom} />
@@ -165,8 +170,9 @@ function DeepLight() {
   );
 }
 
-function Header() {
-  const { c, reduce, large, width } = useLook(), f = useFlow(), at = screenOf(f.screen), tidy = large || width < 350, deep = at.side === 'deep';
+/** `still` draws the header of a page that is being covered: no longer to be pressed or read out. */
+function Header({ still }: { still?: boolean }) {
+  const { c, reduce, large, width } = useLook(), f = useFlow(), at = screenOf(f.screen), tidy = large || width < 350, deep = at.side === 'deep' && !still;
   const order = route(f.a).filter((id) => screenOf(id).part >= 0), done = (order.indexOf(f.screen) + 1) / order.length;
   const step = 1 / order.length, fill = useSharedValue(reduce ? done : Math.max(0, done - step));
   useEffect(() => { fill.value = withTiming(done, { duration: reduce ? 0 : 520, easing: rise }); }, [done, fill, reduce]);
@@ -176,11 +182,11 @@ function Header() {
   return (
     <View style={[st.header, { paddingTop: f.top + 8 }]}>
       <View style={st.headerRow}>
-        <Pressable testID="consult-back" accessibilityRole="button" accessibilityLabel={f.returning ? 'Back to where you were' : 'Back'} onPress={f.back} style={st.headerButton}><Icon name="arrow-left" size="standard" color={ink} /></Pressable>
+        <Pressable testID={still ? undefined : 'consult-back'} accessibilityRole="button" accessibilityLabel={f.returning ? 'Back to where you were' : 'Back'} onPress={f.back} style={st.headerButton}><Icon name="arrow-left" size="standard" color={ink} /></Pressable>
         <View style={st.fill} accessible accessibilityRole="header">
-          <T role="label" tone={at.part < 0 ? 'soft' : 'ink'} numberOfLines={1} style={st.center} maxFontSizeMultiplier={1.4}>{at.part < 0 ? 'Before we begin' : f.returning ? (tidy ? 'One answer' : 'Changing one answer') : `Part ${at.part + 1} of 5${tidy ? '' : ` · ${PARTS[at.part as 0]}`}`}</T>
+          <T role="label" tone={at.part < 0 ? 'soft' : 'ink'} numberOfLines={1} style={st.center} maxFontSizeMultiplier={1.4}>{at.part < 0 ? 'Before we begin' : f.returning ? (tidy ? 'One answer' : 'Changing one answer') : `Part ${at.part + 1} of 5${tidy ? '' : ` · ${f.screen === 'plan' || f.screen === 'keep' ? 'Your plan' : PARTS[at.part as 0]}`}`}</T>
         </View>
-        <Pressable testID="consult-notes" accessibilityRole="button" accessibilityLabel="Meeting notes" onPress={() => f.open({ title: 'Meeting notes', body: <NotesSheet />, testID: 'consult-notes-sheet' })} style={st.notesButton}><T role="label" tone="green" maxFontSizeMultiplier={1.3} style={st.under}>Notes</T></Pressable>
+        <Pressable testID={still ? undefined : 'consult-notes'} accessibilityRole="button" accessibilityLabel="Meeting notes" onPress={() => f.open({ title: 'Meeting notes', body: <NotesSheet />, testID: 'consult-notes-sheet' })} style={st.notesButton}><T role="label" tone="green" maxFontSizeMultiplier={1.3} style={st.under}>Notes</T></Pressable>
       </View>
       <View style={[st.track, { backgroundColor: deep ? c.deepLine : c.faint }]} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(done * 100) }}><Reanimated.View style={[st.trackFill, { backgroundColor: deep ? c.glow : c.green }, bar]} /></View>
     </View>
@@ -188,10 +194,10 @@ function Header() {
 }
 
 /** The person's turn: a question on the light side, the trainer's note and Continue at the foot. */
-function LightTurn({ content, onPanel, plate }: { content: ReactNode; onPanel: (height: number) => void; plate: ReactNode }) {
-  const { large, height, reduce } = useLook(), f = useFlow();
-  const spec = NOTES_OF(f), missing = ready(f.screen, f.a), tight = large || height < 740;
-  const skippable = SKIP[f.screen];
+function LightTurn({ content, covered, onPanel, plate }: { content: ReactNode; covered: boolean; onPanel: (height: number) => void; plate: ReactNode }) {
+  const { large, height, reduce, easier } = useLook(), f = useFlow(), tall = useRef(0);
+  const spec = NOTES_OF(f), missing = ready(f.screen, f.a), tight = large || easier || height < 740;
+  const skippable = SKIP[f.screen], short = tight && !!missing && !!skippable, only = short && f.screen === 'health';
   const scroll = useRef<ScrollView | null>(null), offset = useRef(0), foot = useRef<View | null>(null);
   const reveal = useCallback((view: View | null) => {
     setTimeout(() => view?.measureInWindow((_x, top, _w, tall) => foot.current?.measureInWindow((_fx, limit) => {
@@ -201,18 +207,18 @@ function LightTurn({ content, onPanel, plate }: { content: ReactNode; onPanel: (
   }, [reduce]);
   return (
     <>
-      <Header />
-      <ScrollView ref={scroll} onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} testID="consult-scroll" style={st.fill} contentContainerStyle={st.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <Header still={covered} />
+      <ScrollView ref={scroll} pointerEvents={covered ? 'none' : 'auto'} aria-hidden={covered} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'} onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} testID={covered ? undefined : 'consult-scroll'} style={st.fill} contentContainerStyle={st.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <RevealContext.Provider value={reveal}>{content}</RevealContext.Provider>
       </ScrollView>
-      {plate}
-      <OnDeep>
-        <View ref={foot} style={[st.panel, { paddingBottom: f.bottom + 14 }]} onLayout={(e) => onPanel(e.nativeEvent.layout.height)} testID="consult-panel">
-          {tight ? <NoteLine key={spec.note} {...spec} lines={large || height < 620 ? 1 : 2} /> : <View style={st.note} accessibilityLiveRegion="polite"><Note key={spec.note} {...spec} /></View>}
-          <Button testID="consult-continue" label={missing ?? (f.returning ? 'Done' : 'Continue')} disabled={!!missing} onPress={f.next} />
+      {covered ? <View style={{ height: tall.current }} /> : plate}
+      {covered ? null : <OnDeep>
+        <View ref={foot} style={[st.panel, { paddingBottom: f.bottom + 14 }]} onLayout={(e) => { tall.current = e.nativeEvent.layout.height; onPanel(tall.current); }} testID="consult-panel">
+          {only ? null : tight ? <NoteLine key={spec.note} {...spec} lines={large || height < 620 ? 1 : 2} /> : <View style={st.note} accessibilityLiveRegion="polite"><Note key={spec.note} {...spec} /></View>}
+          {short ? null : <Button testID="consult-continue" label={missing ?? (f.returning ? 'Done' : 'Continue')} disabled={!!missing} onPress={f.next} />}
           {skippable && missing ? <Button testID="consult-skip" kind="quiet" label="Skip this question" onPress={() => { f.set(skippable); f.next(); }} /> : null}
         </View>
-      </OnDeep>
+      </OnDeep>}
     </>
   );
 }

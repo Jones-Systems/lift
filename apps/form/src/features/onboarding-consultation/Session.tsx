@@ -6,14 +6,14 @@ import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { Icon } from '../shared/icons';
 import { hasFigure, MovementFigure } from './figure';
-import { useFlow } from './flow';
-import { personFor, stepWeight, type SetPlan } from './model';
+import { useFlow, type Left } from './flow';
+import { personFor, stepWeight, type Answers, type SetPlan } from './model';
 import {
   BigStepper, Changed, Choice, createClock, FeelRow, Finish, Flight, HEAD, History, LampLight, LightLevel, Rail, RAIL, railPlan, SHEET_TITLE, SheetBody, useSeconds, Warmup, WarmupPanel,
   type Act, type Clock, type Rect4, type SheetId,
 } from './SessionParts';
 import {
-  addSet, applyFeel, brief, clockWords, editSet, FEELS, isDone, logSet, lowerName, nextAt, planned, restFor, restWords, sampleRun, sampleSeconds, setPlanned, shiftAll, shorten, startRun, swapTo, warmSteps, withItem,
+  addSet, applyFeel, brief, clockWords, editSet, feelsFor, isDone, logSet, lowerName, nextAt, planned, restFor, restWords, sampleRun, sampleSeconds, setPlanned, shiftAll, shorten, startRun, swapTo, warmSteps, withItem,
   type Feel, type Item, type Run, type Stage,
 } from './sessionModel';
 import { gutter, useLook } from './theme';
@@ -22,16 +22,20 @@ import { Button, OnDeep, rise, Spoken, T, useDeep } from './ui';
 const CORNER = 34;
 type Note = { where: 'set' | 'rest'; text: string; before: Run | null } | null;
 /** A session that was paused and left, so it can be taken up again from the plan. Memory only. */
-let parked: { who: string; run: Run; seconds: number; started: boolean } | null = null;
+let parked: { who: string; run: Run; seconds: number; warm: number } | null = null;
+/** The answers a session is built from. With other answers it would be another session. */
+const whoOf = (a: Answers) => JSON.stringify([a.want, a.place, a.gear, a.lift, a.unit, a.minutes, a.areas, a.experience, a.swaps, a.sets]);
+/** Whether a session was left part way and can be taken up again with these answers. */
+export const isWaiting = (a: Answers): boolean => parked?.who === whoOf(a);
 
 const STAGES: readonly Stage[] = ['warmup', 'set', 'rest', 'finish', 'history'];
-export function Session({ initial: asked }: { initial?: Stage }) {
+export function Session({ initial: asked, onLeave }: { initial?: Stage; /** Told just before every way back to the plan, unless nothing was logged. */ onLeave?: (left: Left) => void }) {
   const initial = asked && STAGES.includes(asked) ? asked : undefined;
   const f = useFlow(), { a } = f, look = useLook(), { c, reduce, large } = look;
-  const who = JSON.stringify([a.want, a.place, a.gear, a.lift, a.unit, a.minutes, a.areas, a.experience, a.swaps, a.sets]);
+  const who = whoOf(a);
   const waiting = useRef(initial === undefined && parked?.who === who ? parked : null).current;
   const [run, setRun] = useState<Run>(() => waiting?.run ?? (initial ? sampleRun(initial, a) : startRun(a)));
-  const [started, setStarted] = useState(waiting?.started ?? (initial !== undefined && initial !== 'warmup')), [paused, setPaused] = useState(!!waiting), [holds, setHolds] = useState(0);
+  const [started, setStarted] = useState(waiting !== null || (initial !== undefined && initial !== 'warmup')), [paused, setPaused] = useState(!!waiting), [holds, setHolds] = useState(0);
   const [note, setNote] = useState<Note>(() => {
     if (initial !== 'rest') return null;
     const item = run.items[run.at], k = item.done.length - 1;
@@ -42,7 +46,7 @@ export function Session({ initial: asked }: { initial?: Stage }) {
   const [flight, setFlight] = useState<{ id: number; from: Rect4; to: Rect4 } | null>(null), [fresh, setFresh] = useState<string | null>(null);
   const steps = useMemo(() => warmSteps(a.age === '65s' || a.age === '75s' ? 6 : 4), [a.age]);
   const clock = useRef<Clock>(null as unknown as Clock), restClock = useRef<Clock>(null as unknown as Clock), warmClock = useRef<Clock>(null as unknown as Clock);
-  if (!clock.current) { clock.current = createClock(waiting?.seconds ?? (initial === 'set' || initial === 'rest' ? 580 : initial === 'finish' || initial === 'history' ? sampleSeconds(a) : 0)); restClock.current = createClock(); warmClock.current = createClock(); }
+  if (!clock.current) { clock.current = createClock(waiting?.seconds ?? (initial === 'set' || initial === 'rest' ? 580 : initial === 'finish' || initial === 'history' ? sampleSeconds(a) : 0)); restClock.current = createClock(); warmClock.current = createClock(waiting?.warm); }
 
   const { stage } = run, ended = stage === 'finish' || stage === 'history';
   const running = started && !paused && holds === 0 && !ended;
@@ -103,7 +107,7 @@ export function Session({ initial: asked }: { initial?: Stage }) {
   const toSet = (i = next) => { setFresh(null); setNote(null); setEditing(null); if (i < 0) setRun({ ...run, stage: 'finish' }); else setRun({ ...run, stage: 'set', at: i }); };
   const log = (value: SetPlan) => {
     const k = item.done.length, after = logSet(run, value), key = `${item.row.key}-${k}`;
-    if (!reduce && box.w) {
+    if (!reduce && box.w && after.stage === 'rest') {
       const spot = railPlan(after, run.at, box.w)[run.at].steps[k];
       setFlight({ id: Date.now(), from: { x: gutter, y: box.h - panel + buttonY, w: box.w - gutter * 2, h: 56 }, to: { x: spot.x, y: f.top + BAR_TOP + RAIL / 2 - 3, w: spot.w, h: 6 } });
     }
@@ -121,7 +125,12 @@ export function Session({ initial: asked }: { initial?: Stage }) {
     if (i < 0) { setRun({ ...after, stage: 'finish' }); return; }
     setRun({ ...after, stage: 'set', at: i }); tell('set', text);
   };
-  const leaveForPlan = () => { parked = ended ? null : { who, run, seconds: clock.current.read(), started }; f.go('plan'); };
+  const leaveForPlan = () => {
+    const sets = run.items.reduce((n, x) => n + x.done.length, 0), seconds = clock.current.read();
+    parked = ended || !started ? null : { who, run, seconds, warm: warmClock.current.read() };
+    if (sets) onLeave?.({ state: ended ? 'done' : 'paused', move: lowerName(run.items[at].row.move), sets, minutes: Math.max(1, Math.round(seconds / 60)) });
+    f.go('plan');
+  };
   const end = () => { f.close(); setPaused(false); setEditing(null); setNote(null); if (run.items.some((x) => x.done.length)) setRun({ ...run, stage: 'finish' }); else { parked = null; f.go('plan'); } };
   const act: Act = {
     hold: useCallback(() => { setHolds((n) => n + 1); return () => setHolds((n) => n - 1); }, []),
@@ -154,7 +163,7 @@ export function Session({ initial: asked }: { initial?: Stage }) {
   return (
     <View testID="session" style={st.root} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setBox({ w, h }); }}>
       <View style={st.fill} {...hidden(kind !== null)}>
-        {stage === 'history' ? <History run={run} seconds={clock.current.read()} top={f.top} onBack={() => setRun({ ...run, stage: 'finish' })} onPlan={leaveForPlan} onFeel={(i, feel) => setRun({ ...applyFeel({ ...run, at: i }, feel, a.unit).run, at: run.at })} /> : (
+        {stage === 'history' ? <History run={run} seconds={clock.current.read()} top={f.top} onBack={() => setRun({ ...run, stage: 'finish' })} onPlan={leaveForPlan} onFeel={(i, feel) => setRun({ ...applyFeel({ ...run, at: i }, feel, a.unit, true).run, at: run.at })} /> : (
           <>
             {header(false)}
             <View style={[st.fill, { marginBottom: Math.max(0, panel - 2) }]}>
@@ -170,7 +179,8 @@ export function Session({ initial: asked }: { initial?: Stage }) {
       <Reanimated.View pointerEvents="box-none" style={[st.plate, { backgroundColor: c.deep, height: box.h + CORNER * 2 }, plate]}>
         <OnDeep>
           <View pointerEvents="none" style={StyleSheet.absoluteFill}><LampLight id="session-lamp" /></View>
-          <Reanimated.View pointerEvents="none" style={[st.whole, { height: box.h + CORNER }, still]}>{showing === 'rest' || showing === 'finish' ? <Fading away={kind === null} slow><LightLevel level={level} height={box.h} low={panel || 200} breathe={showing === 'rest' && restRuns} /></Fading> : null}</Reanimated.View>
+          <Reanimated.View pointerEvents="none" style={[st.whole, { height: box.h + CORNER }, still]}>{showing === 'rest' || showing === 'finish' ? <Fading away={kind === null} slow><LightLevel level={level} height={box.h} low={panel || 200} breathe={showing === 'rest' && restRuns} /></Fading> : null}
+            {flight ? <Flight key={flight.id} from={flight.from} to={flight.to} onDone={() => setFlight(null)} /> : null}</Reanimated.View>
           <Reanimated.View style={[st.whole, { height: box.h }, still]} {...hidden(kind === null)}>
             {showing && showing !== 'finish' ? header(true) : null}
             <Fading away={kind === null}>
@@ -203,7 +213,6 @@ export function Session({ initial: asked }: { initial?: Stage }) {
           </Panel>
         </OnDeep>
       </Reanimated.View>
-      {flight ? <Flight key={flight.id} from={flight.from} to={flight.to} onDone={() => setFlight(null)} /> : null}
     </View>
   );
 }
@@ -222,10 +231,10 @@ function Elapsed({ clock, running, started, paused, live, onPress }: { clock: Cl
   );
 }
 
-/** What the trainer said leaves quickly, so the cue and the button have the deep side to themselves. */
+/** The trainer's words are there almost at once and leave quickly, so the cue and the button have the deep side to themselves. */
 function Fading({ children, away, slow }: { children: ReactNode; away: boolean; slow?: boolean }) {
-  const { reduce } = useLook(), on = useSharedValue(reduce || slow ? 1 : 0);
-  useEffect(() => { on.value = reduce ? (away ? 0 : 1) : away ? withTiming(0, { duration: slow ? 480 : 170 }) : withDelay(slow ? 0 : 70, withTiming(1, { duration: slow ? 0 : 200 })); }, [away, on, reduce, slow]);
+  const { reduce } = useLook(), on = useSharedValue(reduce || slow ? 1 : 0.2);
+  useEffect(() => { on.value = reduce ? (away ? 0 : 1) : away ? withTiming(0, { duration: slow ? 480 : 170 }) : withTiming(1, { duration: slow ? 0 : 110 }); }, [away, on, reduce, slow]);
   const lit = useAnimatedStyle(() => ({ opacity: on.value }));
   return <Reanimated.View style={[st.fill, lit]}>{children}</Reanimated.View>;
 }
@@ -322,7 +331,7 @@ function Working({ item, k, set, count, whole, editing, covered, room, onChange,
         {beside ? <View style={st.beside}><View style={st.besideFigure}>{picture}</View><View style={st.besideWords}>{done}{swap}{hurts}</View></View> : picture}
         {note ? <View style={figure ? st.note : st.noteBelow}>{note}</View> : null}
       </View>
-      {beside ? null : <View style={[st.links, large && st.wrap]}>{large ? done : null}{swap}{figure && !large ? <T role="detail" tone="soft">{stopped ? 'Paused' : 'Drag to turn'}</T> : null}{hurts}</View>}
+      {beside ? null : <View style={[st.links, large && st.wrap]}>{large ? done : null}{swap}{figure && !large ? <T role="detail" tone="soft">{stopped ? 'Figure paused' : 'Drag to turn'}</T> : null}{hurts}</View>}
       {large ? null : steppers}
     </ScrollView>
   );
@@ -372,9 +381,9 @@ function Rest({ item, then, clock, total, runs, level, bottom, unit, note, onUnd
         </View>
         {large || tight ? null : told}
         <View style={st.feel}>
-          <T role="label" tone="glow" style={st.feelHead}>{row ? 'Could you have done more?' : 'How was that?'}</T>
+          <T role="label" tone="glow" style={st.feelHead}>{item.row.move.unit === 'seconds' ? 'Could you have gone longer?' : row ? 'Could you have done more?' : 'How was that?'}</T>
           <View accessibilityRole="radiogroup" style={row ? st.feelRow : undefined}>
-            {FEELS.map((x) => <FeelRow key={x.id} brief={row ? x.brief : undefined} testID={`rest-feel-${x.id}`} title={x.title} selected={feel === x.id} onPress={() => setSaid(onFeel(x.id, base))} />)}
+            {feelsFor(item.row.move).map((x) => <FeelRow key={x.id} brief={row ? x.brief : undefined} testID={`rest-feel-${x.id}`} title={x.title} selected={feel === x.id} onPress={() => setSaid(onFeel(x.id, base))} />)}
           </View>
           {said && feel ? <View style={st.said}><Changed testID="rest-changed" text={said.text} onUndo={() => { setRun(base); setSaid(null); }} /></View> : null}
         </View>

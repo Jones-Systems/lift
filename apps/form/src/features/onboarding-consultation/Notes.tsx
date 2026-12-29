@@ -16,7 +16,7 @@ export function NotesSheet() {
     { id: 'week', label: 'Your week', text: a.days.length ? `${daysPhrase(a.days)}, ${a.minutes} minutes` : null },
     { id: 'missed', label: 'After a missed week', text: a.missed ? upper(MISSED.find((m) => m.id === a.missed)?.phrase ?? '') : null },
     { id: 'careful', label: 'Careful with', text: a.areasDone === 'none' ? 'Nothing at the moment' : a.areasDone === 'skipped' ? 'Skipped' : a.areas.length ? upper(areaNouns(a)) : null },
-    { id: 'health', label: 'Health', text: a.health === 'no' ? 'Nothing that needs a doctor first' : a.health === 'yes' ? 'See a doctor before the first session' : a.health === 'skipped' ? 'Skipped' : null },
+    { id: 'health', label: 'Health', text: a.health === 'no' ? 'No to both questions' : a.health === 'yes' ? 'See a doctor before the first session' : a.health === 'skipped' ? 'Skipped' : null },
     { id: 'age', label: 'Age group', text: a.age === 'skipped' ? 'Skipped' : upper(AGES.find((g) => g.id === a.age)?.phrase ?? '') || null },
   ];
   const said = lines.filter((l) => l.text);

@@ -14,6 +14,21 @@ export type Run = Readonly<{ stage: Stage; items: readonly Item[]; at: number }>
 export const FEELS: readonly { id: Feel; title: string; brief: string }[] = [
   { id: 'many', title: 'I could do many more', brief: 'Many more' }, { id: 'few', title: 'One or two left', brief: 'One or two' }, { id: 'most', title: 'That was the most I could do', brief: 'No more' },
 ];
+const TIMED: typeof FEELS = [
+  { id: 'many', title: 'Much longer', brief: 'Much longer' }, { id: 'few', title: 'A little longer', brief: 'A little longer' }, { id: 'most', title: 'As long as I could', brief: 'As long as I could' },
+];
+/** A hold or a carry is asked about in time, everything else in repetitions. */
+export const feelsFor = (move: Move) => (move.unit === 'seconds' ? TIMED : FEELS);
+const FELT: Record<'reps' | 'seconds', Record<Feel, string>> = {
+  reps: { many: 'You could have done many more.', few: 'One or two left at the end. Just right.', most: 'That was the most you could do.' },
+  seconds: { many: 'You could have gone much longer.', few: 'You could have gone a little longer. Just right.', most: 'That was as long as you could.' },
+};
+/** How an exercise ended, for the history: what it means for next time, how it felt, or the question still open. */
+export function endWords(item: Item): string {
+  const last = item.feels[item.feels.length - 1], kind = item.row.move.unit === 'seconds' ? 'seconds' : 'reps';
+  if (!last) return kind === 'seconds' ? 'Could you have gone longer on the last set?' : 'Could you have done more on the last set?';
+  return item.later ?? FELT[kind][last];
+}
 
 const fresh = (row: PlanRow): Item => ({ row, sets: row.sets, done: [], feels: [], out: false, later: null });
 export const startRun = (a: Answers): Run => ({ stage: 'warmup', items: buildSession('A', a).rows.map(fresh), at: 0 });
@@ -30,8 +45,8 @@ export function sampleRun(stage: Stage, a: Answers): Run {
   return {
     stage, at,
     items: run.items.map((item, i) => {
-      const n = all || i < at ? item.sets.length : i === at ? 1 : 0, done = item.sets.slice(0, n);
-      return { ...item, done, feels: done.map((_, k): Feel | null => (stage === 'rest' && i === at ? null : (i + k) % 3 === 1 ? 'many' : 'few')) };
+      const n = all || i < at ? item.sets.length : i === at ? 1 : 0, done = item.sets.slice(0, n), feels = done.map((_, k): Feel | null => (stage === 'rest' && i === at ? null : (i + k) % 3 === 1 ? 'many' : 'few'));
+      return { ...item, done, feels, later: feels[n - 1] === 'many' ? nextTime(done[n - 1], item.row.move, a.unit, 1) : null };
     }),
   };
 }
@@ -72,23 +87,29 @@ export const amount = (set: SetPlan, move: Move) => (move.unit === 'seconds' ? `
 /** "10 at 8 lb", "10 reps", "20 seconds". */
 export function brief(set: SetPlan, move: Move, unit: Unit): string {
   if (move.unit === 'seconds') return `${set.reps}\u00a0sec${set.weight === null ? '' : `, ${set.weight}\u00a0${unit}`}`;
-  return set.weight === null ? `${set.reps}\u00a0reps` : `${set.reps}\u00a0×\u00a0${set.weight}\u00a0${unit}`;
+  return set.weight === null ? `${set.reps}\u00a0reps` : `${set.reps}\u00a0at\u00a0${set.weight}\u00a0${unit}`;
 }
 export const inFull = (set: SetPlan, move: Move, unit: Unit) => `${amount(set, move)}, ${weightWords(set.weight, move, unit)}`;
 const changeWords = (was: SetPlan, now: SetPlan, move: Move, unit: Unit) => (now.weight !== was.weight ? `${now.weight} ${unit}${move.tool === 'dumbbells' ? ' each hand' : ''}` : amount(now, move));
 
-/** How the last set felt decides the next one. Says what changed, or that nothing did. */
-export function applyFeel(run: Run, feel: Feel, unit: Unit): { run: Run; text: string; changed: boolean } {
+const nextTime = (set: SetPlan, move: Move, unit: Unit, by: 1 | -1) => `Next time starts at ${changeWords(set, nudge(set, move, unit, by), move, unit)}.`;
+
+/**
+ * What the last answer changes. A first session should feel almost too easy, so effort to spare never adds to today: it
+ * decides where the next session starts. A set that took everything makes the next one lighter straight away.
+ * `over`: asked after the session, when no set follows any more.
+ */
+export function applyFeel(run: Run, feel: Feel, unit: Unit, over = false): { run: Run; text: string; changed: boolean } {
   const i = run.at, item = run.items[i], k = item.done.length - 1, move = item.row.move;
-  const feels = item.feels.map((x, j) => (j === k ? feel : x)), left = item.sets.length - item.done.length;
-  if (feel === 'few') return { run: withItem(run, i, { feels }), text: left > 0 ? `That’s the effort to aim for. Set ${k + 2} stays as it is.` : 'That’s the effort to aim for. We’ll begin there next time.', changed: false };
-  const was = left > 0 ? item.sets[k + 1] : item.done[k], now = nudge(was, move, unit, feel === 'many' ? 1 : -1), words = changeWords(was, now, move, unit);
-  if (left > 0) return {
-    run: withItem(run, i, { feels, sets: item.sets.map((s, j) => (j > k ? now : s)) }), changed: true,
-    text: `${feel === 'many' ? 'Room to spare' : 'Thank you, that helps'}. Set ${k + 2} is now ${words}.`,
-  };
-  const later = `Next time starts at ${words}.`;
-  return { run: withItem(run, i, { feels, later }), text: feel === 'many' ? `Room to spare. ${later}` : `Thank you, that helps. ${later}`, changed: true };
+  const feels = item.feels.map((x, j) => (j === k ? feel : x)), left = over ? 0 : item.sets.length - item.done.length;
+  if (feel === 'few') return { run: withItem(run, i, { feels, later: null }), text: left > 0 ? `That’s plenty for a first day. Set ${k + 2} stays as it is.` : 'That’s plenty for a first day. Next time starts here.', changed: false };
+  if (feel === 'many') { const later = nextTime(item.done[k], move, unit, 1); return { run: withItem(run, i, { feels, later }), text: `That’s how today should feel. ${later}`, changed: true }; }
+  if (left > 0) {
+    const was = item.sets[k + 1], now = nudge(was, move, unit, -1);
+    return { run: withItem(run, i, { feels, later: null, sets: item.sets.map((s, j) => (j > k ? now : s)) }), changed: true, text: `Thank you, that helps. Set ${k + 2} is now ${changeWords(was, now, move, unit)}.` };
+  }
+  const later = nextTime(item.done[k], move, unit, -1);
+  return { run: withItem(run, i, { feels, later }), text: `Thank you, that helps. ${later}`, changed: true };
 }
 
 /** Every set still to come, one step lighter or heavier. */
@@ -159,7 +180,7 @@ export type WarmStep = { id: string; name: string; text: string; seconds: number
 export function warmSteps(minutes: number): readonly WarmStep[] {
   const long = minutes >= 6;
   return [
-    { id: 'march', name: 'Marching on the spot', text: 'Lift your feet as high as is comfortable and let your arms swing. Hold a counter if you like.', seconds: long ? 120 : 90 },
+    { id: 'march', name: 'Marching on the spot', text: 'Lift your feet as high as is comfortable and let your arms swing. Hold a counter if you like.', seconds: long ? 120 : 90, figure: 'march' },
     { id: 'stand', name: 'Sit to stand, without hurry', text: 'From a sturdy chair. Use your hands if you want to, and pause each time you’re up.', seconds: long ? 120 : 90, figure: 'chair-squat' },
     { id: 'circles', name: 'Shoulder circles', text: 'Arms relaxed at your sides. Slow circles backward, then forward.', seconds: long ? 120 : 60 },
   ];
@@ -167,7 +188,7 @@ export function warmSteps(minutes: number): readonly WarmStep[] {
 
 /** Prepared answers. Anything typed that does not match one is told so plainly. */
 export const COACH: readonly { id: string; ask: string; reply: string; words: RegExp }[] = [
-  { id: 'hard', ask: 'How hard should this feel?', reply: 'Finish the set feeling you could have done one or two more in good shape. If you had five left, add a little. If you had none, take a little off.', words: /hard|heavy|weight|effort|light|easy|tired/i },
+  { id: 'hard', ask: 'How hard should this feel?', reply: 'Today, almost too easy. If you finish a set sure you could do many more, that’s right: the weight stays, and next time starts a little higher. If you had nothing left, tell us, and the next set gets lighter.', words: /hard|heavy|weight|effort|light|easy|tired/i },
   { id: 'breathe', ask: 'How should I breathe?', reply: 'Breathe out as you stand, press or pull, and in on the way back. If that feels like too much to think about, just don’t hold your breath.', words: /breath/i },
   { id: 'deep', ask: 'Am I going far enough?', reply: 'Go as far as you control without discomfort, and no further today. The distance usually grows by itself as the movement becomes familiar.', words: /far|deep|low|range|enough/i },
   { id: 'hold', ask: 'Can I hold on to something?', reply: 'Yes, whenever you like. A counter or a wall is better than a chair that can slide. Use less of the hand as it gets easier.', words: /hold|balance|steady|wobbl|fall/i },

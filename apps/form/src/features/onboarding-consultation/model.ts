@@ -153,7 +153,7 @@ export const LIFTS: readonly { id: Lift; title: string; detail: string; phrase: 
 
 export const MISSED: readonly (Understood & { id: Missed; title: string; detail: string; phrase: string })[] = [
   { id: 'carry', title: 'Carry on where I left off', detail: 'The next session stays as it was planned.', phrase: 'we carry on where you left off', note: 'Then a missed week changes nothing. The next session waits as it was.', why: 'Missing one day didn’t set people back in a study of new habits.', source: 'habit' },
-  { id: 'ease', title: 'Ease me back in', detail: 'The first session back drops one set of each movement.', phrase: 'we ease you back in with one set fewer', note: 'Then your first session back is one set lighter, and the plan carries on from there.', why: 'After a 10-week break, people in one trial finished level with those who never stopped. A week is small beside that.', source: 'break' },
+  { id: 'ease', title: 'Ease me back in', detail: 'The first session back drops one set of each movement.', phrase: 'we ease you back in with one set fewer', note: 'Then your first session back is shorter, and the plan carries on from there.', why: 'After a 10-week break, people in one trial finished level with those who never stopped. A week is small beside that.', source: 'break' },
 ];
 
 export const AREAS: readonly { id: Area; label: string; noun: string; change: string }[] = [
@@ -355,7 +355,7 @@ function slotsFor(id: 'A' | 'B', a: Answers): Slot[] {
 function familyFor(slot: Slot, id: 'A' | 'B', a: Answers): readonly string[] {
   const machines = a.place === 'gym' && a.gear.includes('machines'), guided = machines && (a.experience !== 'regular' || id === 'B');
   const lead: Partial<Record<Slot, string | false>> = {
-    legs: machines && a.experience !== 'regular' ? 'leg-press' : a.experience === 'new' && 'chair-squat', push: guided && 'chest-press', pull: guided && 'cable-row', second: a.want === 'keepup' && id === 'A' && 'step-up',
+    legs: machines && a.experience !== 'regular' ? 'leg-press' : a.experience === 'new' && 'chair-squat', push: guided && 'chest-press', pull: guided ? 'cable-row' : older(a) && !a.gear.some((g) => g === 'dumbbells' || g === 'bands' || g === 'machines') && 'blade-squeeze', second: a.want === 'keepup' && id === 'A' && 'step-up',
   };
   const first = lead[slot];
   return first ? [first, ...FAMILY[slot].filter((m) => m !== first)] : FAMILY[slot];
@@ -385,10 +385,10 @@ const LEAD: Record<Want, string> = {
   joint: 'Legs come first, while you’re fresh.', return: 'A familiar movement to begin with, while you’re fresh.',
 };
 function reasonFor(slot: Slot, move: Move, a: Answers): Why {
-  const own = (reason: string): Why => ({ reason, basis: 'judgment', source: null }), you = (reason: string): Why => ({ reason, basis: 'you', source: null });
+  const own = (reason: string): Why => ({ reason: `${reason} Our own judgment.`, basis: 'judgment', source: null }), you = (reason: string): Why => ({ reason, basis: 'you', source: null });
   for (const x of AREAS) { const care = a.areas.includes(x.id) ? careFor(x.id, move) : null; if (care) return you(`You mentioned your ${x.noun}. ${care}`); }
   switch (slot) {
-    case 'balance': return a.want === 'steady' ? you('You want to stay steady, so balance comes early, before you tire.') : own(older(a) ? 'Added because of the age you gave us. This is our own judgment.' : 'A short balance exercise. This is our own judgment.');
+    case 'balance': return a.want === 'steady' ? you('You want to stay steady, so balance comes early, before you tire.') : own(older(a) ? 'Added because of the age you gave us.' : 'A short balance exercise, because you mentioned balance.');
     case 'legs': return you(LEAD[a.want ?? 'return']);
     case 'hinge': return own('Teaches you to lift from the floor with your hips.');
     case 'pull': return move.tool === 'none' ? own('The best we can offer your back without equipment. A band would do more.') : { reason: 'Your back’s share of the week. Guidelines ask for every major muscle group.', basis: 'research', source: 'who' };
@@ -438,6 +438,9 @@ export function joined(a: Answers): string {
 
 /** One line for a session: what a person would want to know before agreeing to it. */
 export const sessionLine = (session: Session, a: Answers) => `About ${minutesFor(session)} minutes, with a ${session.warmup}‑minute warm-up${minutesFor(session) + 5 < a.minutes ? '. That leaves room to add sets later' : ''}`;
+
+/** What easing back in means for this plan, in its own numbers. */
+export const easedNote = (a: Answers) => (mainSets(a) === 2 ? 'Then your first session back has one set of each movement instead of two, and the plan carries on from there.' : 'Then your first session back has one set fewer of each movement, and the plan carries on from there.');
 
 export type Upcoming = Readonly<{ key: string; date: Date; session: 'A' | 'B'; label: string; day: string }>;
 /** The next six sessions on the chosen days, starting tomorrow at the earliest so nothing is due today. */

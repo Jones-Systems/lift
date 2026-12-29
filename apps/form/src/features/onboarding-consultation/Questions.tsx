@@ -3,7 +3,7 @@ import { useEffect, type ComponentType, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useFlow } from './flow';
-import { AGES, AREAS, buildSession, DAY_LONG, DAY_MID, EXPERIENCES, GEAR, LIFTS, MISSED, realWeight, soreNouns, WANTS, type Answers, type Gear, type Minutes, type Place, type ScreenId, type Unit } from './model';
+import { AGES, AREAS, buildSession, DAY_LONG, DAY_MID, EXPERIENCES, GEAR, LIFTS, mainSets, MISSED, realWeight, soreNouns, WANTS, type Answers, type Gear, type Minutes, type Place, type ScreenId, type Unit } from './model';
 import { gutter, useLook } from './theme';
 import { Answer, Help, Laid, Pick, rise, T, TextLink } from './ui';
 
@@ -186,14 +186,14 @@ function WeekQ() {
       <Ask title="Which days suit you?" lead="Choose days, then how long each time." />
       <View style={q.block}>
         <WeekPicker days={a.days} minutes={a.minutes} onDays={(days) => set({ days })} onMinutes={(minutes) => set({ minutes })} />
-        <View style={q.scale} accessible accessibilityLabel={`${total} minutes a week. The range linked to lower risk in long-term studies is 30 to 60 minutes.`}>
+        <View style={q.scale} accessible accessibilityLabel={`${total} minutes a week. Long-term studies point to 30 to 60 minutes.`}>
           <View style={q.scaleHead}><T role="heading">{total} minutes a week</T><Help about="minutes a week" testID="consult-minutes-help" onPress={() => cite(['minutes', 'some'], 'It’s a reason to take small amounts seriously.')} /></View>
           <View style={[q.scaleTrack, { backgroundColor: c.faint }]}>
             <Reanimated.View style={[q.scaleFill, { backgroundColor: c.green }, fill]} />
           </View>
           <View style={q.scaleBandRow}><View style={[q.scaleBand, { backgroundColor: c.ink }]} /></View>
+          <T role="detail" tone="soft">Marked: 30 to 60 minutes, the range long-term studies point to.</T>
           {a.days.length > 4 ? <TextLink testID="week-three" label="Start with three days instead" onPress={() => set({ days: three(a.days) })} /> : null}
-          <T role="detail" tone="soft">In long-term studies, 30 to 60 minutes of strength work a week went with a 10 to 20% lower risk of early death. A link, not proof.</T>
         </View>
       </View>
     </>
@@ -213,7 +213,7 @@ function MissedQ() {
 
 /** Five weeks of sessions with one missed, drawn to show what the answer does to the week after. */
 function Gap() {
-  const { a } = useFlow(), { c } = useLook(), perWeek = Math.max(1, Math.min(4, a.days.length)), sets = 4;
+  const { a } = useFlow(), { c } = useLook(), perWeek = Math.max(1, Math.min(4, a.days.length)), sets = mainSets(a);
   return (
     <View style={q.gap} accessible accessibilityLabel={a.missed === 'ease' ? 'After the missed week, the first session is shorter, then sessions return to full length.' : 'After the missed week, sessions carry on at full length.'}>
       {[1, 2, 3, 4, 5].map((week) => (
@@ -268,13 +268,13 @@ function CheckQ() {
 }
 
 function HealthQ() {
-  const { a, set } = useFlow();
+  const { a, set } = useFlow(), { height } = useLook(), role = height < 740 ? 'note' : 'voice';
   return (
     <>
       <Ask title="Does either of these apply to you?" help={{ about: 'this question', text: 'It decides one thing: whether we suggest seeing a doctor before the first session. Form doesn’t diagnose or treat anything and doesn’t replace a clinician. You can skip it, and you decide at the end whether it’s kept with your plan.' }} />
       <View style={[q.block, q.conditions]}>
-        <T role="voice">Heart disease, kidney disease, or a metabolic condition such as diabetes.</T>
-        <T role="voice">Chest discomfort, dizziness or unusual breathlessness, at rest or when you’re active.</T>
+        <T role={role}>Heart disease, kidney disease, or a metabolic condition such as diabetes.</T>
+        <T role={role}>Chest discomfort, dizziness or unusual breathlessness, at rest or when you’re active.</T>
       </View>
       <List>
         <Answer testID="health-no" title="No, neither" selected={a.health === 'no'} onPress={() => set({ health: 'no' })} />

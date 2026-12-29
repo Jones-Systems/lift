@@ -1,19 +1,23 @@
 // Placing arms on top of a movement the shared engine has already balanced: straight arms, open hands, a dumbbell in each.
 import { FINGERS, SIDES, type Body, type Side } from '../../shared/figure3d/body';
 import { read, type Exercise } from '../../shared/figure3d/exercise';
-import { mix, mul, rotate, turn, unit, type Vec } from '../../shared/figure3d/math';
+import { inv, mix, mul, rotate, sub, turn, unit, type Quat, type Vec } from '../../shared/figure3d/math';
 import { createClip, type Clip, type Pose } from '../../shared/figure3d/motion';
 import { at, centreOfMass, createGrasp, measure, solveArm, solveHelpers, type Bones, type HandContact } from '../../shared/figure3d/solve';
 
 export const sideOf = (S: Side) => (S === 'L' ? 1 : -1);
 
-/** An empty hand: fingers side by side and a little curved, the thumb at ease. */
-const CURVE = [12, 30, 44];
+/** How far each joint of an empty hand is bent, in degrees from the back of the hand: a little more toward the small finger. */
+const CURVE: Record<string, readonly [number, number, number]> = { i: [17, 36, 48], m: [21, 43, 56], r: [24, 48, 62], l: [27, 52, 66] };
+/** How much of the way the thumb is brought in from where it stood out, joint by joint. */
+const THUMB = [0.42, 0.68, 0.74];
+/** An empty hand at ease: fingers side by side and a little curved, the thumb beside the first of them. */
 export function openHands(body: Body, bones: Bones): void {
   for (const S of SIDES) {
-    const hand = bones['hand' + S].r, own = body.arm[S].hand, across = rotate(own, [1, 0, 0]), front = rotate(own, [0, 0, 1]);
-    for (const f of FINGERS) { let parent = 'hand' + S; body.arm[S].fingers[f].forEach(([aside, bent], i) => { const n = f + (i + 1) + S; bones[n] = { r: mul(hand, mul(turn(across, bent - CURVE[i]), turn(front, -aside * 0.75))), p: at(body, bones, parent, body.rest[n]) }; parent = n; }); }
-    let parent = 'hand' + S; for (const t of ['thA', 'thB', 'thC']) { bones[t + S] = { r: hand, p: at(body, bones, parent, body.rest[t + S]) }; parent = t + S; }
+    const hand = bones['hand' + S].r, own = body.arm[S].hand, across = rotate(own, [1, 0, 0]), front = rotate(own, [0, 0, 1]), lay = (n: string, parent: string, r: Quat) => { bones[n] = { r: mul(hand, r), p: at(body, bones, parent, body.rest[n]) }; };
+    for (const f of FINGERS) body.arm[S].fingers[f].forEach(([aside, bent], i) => { lay(f + (i + 1) + S, i ? f + i + S : 'hand' + S, mul(turn(across, bent - CURVE[f][i]), turn(front, -aside))); });
+    const out = (a: string, b: string) => { const d = rotate(inv(own), sub(body.rest[b + S], body.rest[a + S])); return Math.atan2(d[0], -d[1]) * 180 / Math.PI; }, away = [out('thA', 'thB'), out('thB', 'thC'), out('thB', 'thC')];
+    ['thA', 'thB', 'thC'].forEach((n, i) => { lay(n + S, i ? ['thA', 'thB'][i - 1] + S : 'hand' + S, mul(turn(across, -4 * i), turn(front, -away[i] * THUMB[i]))); });
   }
 }
 /** Straight arms: lets the hand down from the shoulder, along `place`, until the elbow is as straight as `bend` allows. */

@@ -6,6 +6,8 @@ import type { SourceId } from './sources';
 
 /** What changed and where, with the values to put back. Nothing else is touched by Undo. */
 export type Change = { where: string; text: string; undo: Partial<Answers>; times: number } | null;
+/** How the first session was left: part way through, or finished. */
+export type Left = { state: 'paused' | 'done'; move: string; sets: number; minutes: number };
 export type Flow = {
   a: Answers; screen: ScreenId;
   set: (patch: Partial<Answers>) => void;
@@ -15,6 +17,7 @@ export type Flow = {
   go: (id: ScreenId) => void; next: () => void; back: () => void;
   /** Opens a question from the summary or the notes, then comes back. */ revisit: (id: ScreenId) => void; returning: ScreenId | null;
   open: (overlay: Overlay) => void; close: () => void; cite: (ids: readonly SourceId[], use?: string) => void;
+  /** What the plan remembers. */ left: Left | null; kept: 'account' | 'phone' | null; keep: (where: 'account' | 'phone') => void;
   restart: () => void; bottom: number; top: number;
 };
 export const FlowContext = createContext<Flow | null>(null);

@@ -7,7 +7,7 @@ import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-nat
 import { Icon, type IconName } from '../shared/icons';
 import { useFlow } from './flow';
 import { AREAS, buildSession, signOf, wantOf, weightWords, type Area, type Unit } from './model';
-import { brief, clockWords, COACH, FEELS, isDone, lowerName, planned, some, swapsFor, thousands, totals, type Feel, type Item, type Run, type WarmStep } from './sessionModel';
+import { brief, clockWords, COACH, endWords, feelsFor, isDone, lowerName, planned, some, swapsFor, thousands, totals, type Feel, type Item, type Run, type WarmStep } from './sessionModel';
 import { FIGURE_CREDIT, hasFigure, MovementFigure } from './figure';
 import { longDate } from './Record';
 import { gutter, useLook } from './theme';
@@ -110,7 +110,7 @@ export function LampLight({ id }: { id: string }) {
   return <Svg width="100%" height="100%"><Defs><RadialGradient id={id} cx="82%" cy="6%" rx="95%" ry="62%"><Stop offset="0" stopColor="#2c6b5d" stopOpacity={0.95} /><Stop offset="0.5" stopColor={c.deepLift} stopOpacity={0.6} /><Stop offset="1" stopColor={c.deep} stopOpacity={0} /></RadialGradient></Defs><Rect width="100%" height="100%" fill={`url(#${id})`} /></Svg>;
 }
 
-/** Light standing in the deep side like water in a glass. `level` 1 fills the screen, 0 leaves it dark. */
+/** Light standing in the deep side like water in a glass. `level` 1 fills the screen, 0 leaves it dark. Its edge stays faint, because it passes behind words. */
 export function LightLevel({ level, height, low, breathe }: { level: SharedValue<number>; height: number; /** How far from the foot it rests at 0. */ low: number; breathe: boolean }) {
   const { c, easier, reduce } = useLook(), air = useSharedValue(1);
   useEffect(() => {
@@ -123,7 +123,7 @@ export function LightLevel({ level, height, low, breathe }: { level: SharedValue
   const glow = useAnimatedStyle(() => ({ opacity: air.value }));
   return (
     <Reanimated.View pointerEvents="none" style={[p.level, { height: tall }, stand]}>
-      {easier ? <View style={{ flex: 1, marginTop: edge, backgroundColor: c.deepLift, borderTopWidth: 3, borderTopColor: c.glow }} /> : (
+      {easier ? <View style={{ flex: 1, marginTop: edge, backgroundColor: c.deepLift, borderTopWidth: 2, borderTopColor: '#5d8175' }} /> : (
         <>
           <Svg width="100%" height="100%"><Defs><LinearGradient id="stand" x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor="#285e51" stopOpacity={0} /><Stop offset="0.122" stopColor="#285e51" stopOpacity={0.35} /><Stop offset="0.124" stopColor="#285e51" stopOpacity={0.92} /><Stop offset="0.6" stopColor="#1f554a" stopOpacity={0.92} /><Stop offset="1" stopColor="#184a40" stopOpacity={0.92} />
@@ -131,7 +131,7 @@ export function LightLevel({ level, height, low, breathe }: { level: SharedValue
           <Reanimated.View style={[p.horizon, { top: tall * 0.123 - edge, height: edge * 2 }, glow]}>
             <Svg width="100%" height="100%"><Defs>
               <RadialGradient id="horizon" cx="50%" cy="50%" rx="62%" ry="50%"><Stop offset="0" stopColor="#f3dca6" stopOpacity={0.13} /><Stop offset="0.5" stopColor="#d9cf9c" stopOpacity={0.05} /><Stop offset="1" stopColor="#d9cf9c" stopOpacity={0} /></RadialGradient>
-              <LinearGradient id="line" x1="0" y1="0" x2="1" y2="0"><Stop offset="0" stopColor="#f3dca6" stopOpacity={0} /><Stop offset="0.5" stopColor="#f3dca6" stopOpacity={0.8} /><Stop offset="1" stopColor="#f3dca6" stopOpacity={0} /></LinearGradient>
+              <LinearGradient id="line" x1="0" y1="0" x2="1" y2="0"><Stop offset="0" stopColor="#f3dca6" stopOpacity={0} /><Stop offset="0.5" stopColor="#f3dca6" stopOpacity={0.2} /><Stop offset="1" stopColor="#f3dca6" stopOpacity={0} /></LinearGradient>
             </Defs><Rect width="100%" height="100%" fill="url(#horizon)" /><Rect x="0" y={edge - 0.75} width="100%" height={1.5} fill="url(#line)" /></Svg>
           </Reanimated.View>
         </>
@@ -141,19 +141,21 @@ export function LightLevel({ level, height, low, breathe }: { level: SharedValue
 }
 
 export type Rect4 = { x: number; y: number; w: number; h: number };
-/** The gold button draws itself into a line of light, rises with the deep side and settles into the set's own step. */
+/** The gold button closes into a line of light, passes faintly behind the words and lights up the set's own step. */
 export function Flight({ from, to, onDone }: { from: Rect4; to: Rect4; onDone: () => void }) {
-  const { c } = useLook(), t = useSharedValue(0), end = useRef(onDone); end.current = onDone;
+  const { c } = useLook(), thin = useSharedValue(0), t = useSharedValue(0), lit = useSharedValue(1), end = useRef(onDone); end.current = onDone;
   useEffect(() => {
-    t.value = withTiming(1, { duration: 620, easing: carry });
+    thin.value = withTiming(1, { duration: 130, easing: rise });
+    t.value = withDelay(40, withTiming(1, { duration: 560, easing: carry }));
+    lit.value = withSequence(withTiming(0.28, { duration: 130 }), withDelay(330, withTiming(1, { duration: 130 })));
     const id = setTimeout(() => end.current(), 760);
     return () => clearTimeout(id);
-  }, [t]);
+  }, [lit, t, thin]);
   const bar = useAnimatedStyle(() => {
-    const thin = Math.min(1, t.value / 0.32), h = from.h + (to.h - from.h) * thin, w = from.w + (to.w - from.w) * t.value;
-    return { width: w, height: h, borderRadius: h / 2, transform: [{ translateX: from.x + (to.x - from.x) * t.value }, { translateY: from.y + ((from.h - h) / 2) * (1 - t.value) + (to.y - from.y) * t.value }] };
+    const h = from.h + (3 - from.h) * thin.value + (to.h - 3) * t.value, w = from.w + (to.w - from.w) * t.value;
+    return { width: w, height: h, borderRadius: h / 2, opacity: lit.value, transform: [{ translateX: from.x + (to.x - from.x) * t.value }, { translateY: from.y + from.h / 2 + (to.y + to.h / 2 - from.y - from.h / 2) * t.value - h / 2 }] };
   });
-  return <Reanimated.View pointerEvents="none" style={[p.flight, { backgroundColor: c.glow, boxShadow: `0px 0px 22px 2px ${c.glow}66` }, bar]} />;
+  return <Reanimated.View testID="session-flight" pointerEvents="none" style={[p.flight, { backgroundColor: c.glow, boxShadow: `0px 0px 22px 2px ${c.glow}66` }, bar]} />;
 }
 
 /* ---------------- changing a number ---------------- */
@@ -418,23 +420,25 @@ function SetLight({ order, share, label }: { order: number; share: number; label
     </View>
   );
 }
-function useCounting(to: number, duration: number): number {
+/** Counts the sets up, each as its own line of light begins to draw. */
+function useCounting(to: number): number {
   const { reduce } = useLook(), [now, setNow] = useState(reduce ? to : 0);
   useEffect(() => {
     if (reduce) { setNow(to); return undefined; }
-    const began = Date.now(), id = setInterval(() => { const t = Math.min(1, Math.max(0, (Date.now() - began - 350) / duration)), eased = 1 - (1 - t) ** 3; setNow(to * eased); if (t >= 1) clearInterval(id); }, 32);
+    const began = Date.now(), id = setInterval(() => { const n = Math.min(to, Math.max(0, Math.floor((Date.now() - began - 350) / DRAW) + 1)); setNow(n); if (n >= to) clearInterval(id); }, 32);
     return () => clearInterval(id);
-  }, [duration, reduce, to]);
+  }, [reduce, to]);
   return now;
 }
 
 export function Finish({ run, seconds, level, top, bottom, onHistory, onPlan, onLast }: { run: Run; seconds: number; level: SharedValue<number>; top: number; bottom: number; onHistory: () => void; onPlan: () => void; onLast: () => void }) {
-  const f = useFlow(), { reduce, height, large } = useLook(), sum = totals(run), done = run.items.filter((x) => x.done.length), all = run.items.every(isDone), loaded = sum.lifted > 0;
-  const time = sum.sets * DRAW + 460, big = useCounting(loaded ? sum.lifted : sum.reps, time);
+  const f = useFlow(), { reduce, height, large } = useLook(), sum = totals(run), done = run.items.filter((x) => x.done.length), all = run.items.every(isDone), minutes = some(Math.max(1, Math.round(seconds / 60)), 'minute');
+  const time = sum.sets * DRAW + 460, big = useCounting(sum.sets);
   // The light spent in the rests comes back as the sets are drawn.
   useEffect(() => { if (reduce) { level.value = 1; return; } level.value = 0; level.value = withDelay(350, withTiming(1, { duration: time + 500, easing: Easing.inOut(Easing.quad) })); }, [level, reduce, time]);
   let order = 0;
-  const size = Math.round((height < 700 ? 58 : 76) * (large ? 1.1 : 1)), want = wantOf(f.a), sign = signOf(f.a);
+  const toPlan = <Button testID="finish-plan" kind="quiet" label="Back to the plan" onPress={onPlan} />;
+  const size = Math.round((height < 700 ? 58 : 84) * (large ? 1.1 : 1)), scrolls = large && height < 760, want = wantOf(f.a), sign = signOf(f.a);
   return (
     <>
       <ScrollView testID="finish-scroll" style={p.fill} contentContainerStyle={[p.finish, { paddingTop: top + (height < 700 ? 18 : 34) }]} showsVerticalScrollIndicator={false}>
@@ -450,18 +454,16 @@ export function Finish({ run, seconds, level, top, bottom, onHistory, onPlan, on
             );
           })}
         </View>
-        <View accessible accessibilityLabel={`${loaded ? `${thousands(sum.lifted)} ${f.a.unit} lifted` : some(sum.reps, 'repetition')}, ${some(sum.sets, 'set')}, ${some(Math.max(1, Math.round(seconds / 60)), 'minute')}`}>
-          <View style={p.sum}>
-            <T role="display" testID="finish-total" maxFontSizeMultiplier={1.15} style={[p.tabular, { fontSize: size, lineHeight: Math.round(size * 1.1), letterSpacing: -1.5 }]}>{thousands(big)}</T>
-            <T role="heading">{loaded ? `${f.a.unit} lifted` : 'repetitions'}</T>
-          </View>
-          <T role="body" tone="soft">{`${some(sum.sets, 'set')}${loaded ? ` and ${some(sum.reps, 'repetition')}` : ''}, in ${some(Math.max(1, Math.round(seconds / 60)), 'minute')}`}</T>
+        <View accessible accessibilityLabel={`${some(sum.sets, 'set')}, in ${minutes}`} style={p.sum}>
+          <T role="display" testID="finish-total" maxFontSizeMultiplier={1.15} style={[p.tabular, { fontSize: size, lineHeight: Math.round(size * 1.1), letterSpacing: -1.5 }]}>{big}</T>
+          <T role="heading">{sum.sets === 1 ? 'set' : 'sets'}</T><T role="body" tone="soft">{`in ${minutes}`}</T>
         </View>
         <Spoken order={2}><T role="voice">{`You came to ${want.phrase}. This was the first piece of work toward it, and in a few weeks we’ll ask whether ${sign.phrase}.`}</T></Spoken>
         <Spoken order={4}><T role="body" tone="soft">You may feel a little sore over the next day or two, or not at all. Either is fine. Sharp or worsening pain is different: stop, and tell us. This is our own judgment, not a study.</T></Spoken>
         {all ? null : <TextLink testID="finish-last" icon="arrow-left" label="Go back to the session" onPress={onLast} />}
+        {scrolls ? toPlan : null}
       </ScrollView>
-      <View style={[p.foot, { paddingBottom: bottom + 14 }]}><Button testID="finish-history" label="See it in your history" onPress={onHistory} /><Button testID="finish-plan" kind="quiet" label="Back to the plan" onPress={onPlan} /></View>
+      <View style={[p.foot, { paddingBottom: bottom + 14 }]}><Button testID="finish-history" label="See it in your history" onPress={onHistory} />{scrolls ? null : toPlan}</View>
     </>
   );
 }
@@ -481,8 +483,8 @@ export function History({ run, seconds, top, onBack, onPlan, onFeel }: { run: Ru
             <Laid key={item.row.key} order={i + 2} style={p.entry}>
               <T role="voice">{move.name}</T>
               {item.done.length ? <View style={p.entrySets}>{item.done.map((s, k) => <View key={k} style={[p.entrySet, { backgroundColor: c.wash }]}><T role="strong">{brief(s, move, f.a.unit)}</T></View>)}</View> : null}
-              <T role="detail" tone="soft">{item.out && !item.done.length ? 'Left out today.' : item.later ?? (last === 'many' ? 'You could have done many more.' : last === 'most' ? 'That was the most you could do.' : last === 'few' ? 'One or two left at the end. Just right.' : 'Could you have done more on the last set?')}</T>
-              {open[i] ? <View accessibilityRole="radiogroup" style={[p.entryFeel, large && { flexDirection: 'column', alignItems: 'stretch' }]}>{FEELS.map((x) => <Pick key={x.id} testID={`history-feel-${i}-${x.id}`} label={x.brief} spoken={x.title} selected={last === x.id} onPress={() => onFeel(i, x.id)} />)}</View> : null}
+              <T role="detail" tone="soft">{item.out && !item.done.length ? 'Left out today.' : endWords(item)}</T>
+              {open[i] ? <View accessibilityRole="radiogroup" style={[p.entryFeel, large && { flexDirection: 'column', alignItems: 'stretch' }]}>{feelsFor(move).map((x) => <Pick key={x.id} testID={`history-feel-${i}-${x.id}`} label={x.brief} spoken={x.title} selected={last === x.id} onPress={() => onFeel(i, x.id)} />)}</View> : null}
             </Laid>
           );
         })}

@@ -6,10 +6,11 @@ import { Icon } from '../shared/icons';
 import { FIGURE_CREDIT, MovementFigure, hasFigure } from './figure';
 import { useFlow } from './flow';
 import {
-  areaNouns, buildSession, DAY_LONG, count, daysPhrase, experienceOf, gearPhrase, MISSED, sessionLine, setsLine, minutesFor, personFor, shouldCheckFirst, signOf, toldToCheck, stepWeight, upcoming, wantOf,
+  areaNouns, buildSession, DAY_LONG, count, daysPhrase, experienceOf, gearPhrase, MISSED, sessionLine, setsLine, minutesFor, personFor, shouldCheckFirst, weekNote, signOf, toldToCheck, stepWeight, upcoming, wantOf,
   type Answers, type PlanRow, type ScreenId, type SetPlan, type Unit,
 } from './model';
 import { WeekPicker } from './Questions';
+import { isWaiting } from './Session';
 import type { SourceId } from './sources';
 import { gutter, useLook } from './theme';
 import { Answer, Button, Help, Laid, rise, settle, Spoken, T, TextLink } from './ui';
@@ -114,27 +115,33 @@ function Rule({ source, title, text }: { source: SourceId; title: string; text: 
 
 export function Plan({ openFirst }: { openFirst?: boolean }) {
   const f = useFlow(), { a } = f, { c } = useLook(), today = useMemo(() => new Date(), []);
-  const dates = upcoming(a, today), [at, setAt] = useState(0), [openRow, setOpen] = useState<string | null>(openFirst ? 'A-legs' : null), [editing, setEditing] = useState(false);
+  const dates = upcoming(a, today), done = f.left?.state === 'done' ? f.left : null, paused = f.left?.state === 'paused' && isWaiting(a) ? f.left : null, [at, setAt] = useState(done ? 1 : 0), [openRow, setOpen] = useState<string | null>(openFirst ? 'A-legs' : null), [editing, setEditing] = useState(false);
   const page = useRef<ScrollView | null>(null), rowsTop = useRef(0), tops = useRef<Record<string, number>>({}), { reduce, large } = useLook();
   /** Opening or swapping an exercise brings its name to the top, so the change and its Undo are what you see. */
   const show = (key: string) => setTimeout(() => page.current?.scrollTo({ y: Math.max(0, rowsTop.current + (tops.current[key] ?? 0) - 8), animated: !reduce }), 80);
   const toggle = (key: string) => { const next = openRow === key ? null : key; setOpen(next); if (next) show(next); };
   const day = dates[Math.min(at, dates.length - 1)], session = useMemo(() => buildSession(day.session, a), [a, day.session]);
   return (
-    <Page scroller={page} footer={<Button testID="consult-continue" label="Keep this plan" onPress={f.next} />}>
+    <Page scroller={page} footer={paused ? <Button testID="plan-carry-on" label="Carry on with the session" onPress={() => f.go('session')} />
+      : done && f.kept ? <Button testID="consult-done" label="That’s all for today" onPress={() => f.open({ title: 'Until then', testID: 'consult-until', body: <T role="voice">{`Your next session is planned for ${longDate(dates[1].date)}. In the full app this opens Today.`}</T> })} />
+        : f.kept ? <Button testID="open-first-session" label="Look at the first session" onPress={() => f.open({ title: 'Your first session', testID: 'consult-confirm', body: <ConfirmStart /> })} />
+          : <Button testID="consult-continue" label="Keep this plan" onPress={f.next} />}>
       <View style={r.title}>
         <T role="question" accessibilityRole="header">{a.name.trim() ? `${a.name.trim()}’s plan` : 'Your plan'}</T>
+        {paused ? <T role="note" tone="green" testID="plan-paused">{`Paused at ${paused.move}, ${paused.sets} ${paused.sets === 1 ? 'set' : 'sets'} logged. Your place is kept.`}</T> : null}
+        {done ? <T role="note" tone="green" testID="plan-done">{`First session done: ${done.sets} ${done.sets === 1 ? 'set' : 'sets'} in ${done.minutes} ${done.minutes === 1 ? 'minute' : 'minutes'}.`}</T> : null}
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={r.dates} accessibilityRole="tablist" testID="plan-dates">
-        {dates.map((d, i) => <DateTab key={d.key} order={i} on={i === at} top={d.label.split(' ')[0]} date={d.date.getDate()} label={`${longDate(d.date)}, ${buildSession(d.session, a).name}`} onPress={() => { setAt(i); setOpen(null); }} testID={`plan-date-${i}`} />)}
+        {dates.map((d, i) => <DateTab key={d.key} order={i} on={i === at} done={!!done && i === 0} top={d.label.split(' ')[0]} month={MONTHS[d.date.getMonth()].slice(0, 3)} date={d.date.getDate()} label={`${done && i === 0 ? 'Done. ' : ''}${longDate(d.date)}, ${buildSession(d.session, a).name}`} onPress={() => { setAt(i); setOpen(null); }} testID={`plan-date-${i}`} />)}
       </ScrollView>
       {f.last?.where === 'plan' ? <View style={r.sessionHead}><Undo where="plan" /></View> : null}
       <View style={r.sessionHead}>
         <View style={large ? r.stacked : r.actions}><T role="heading" accessibilityRole="header" style={large ? undefined : r.fill}>{session.name}</T><TextLink testID="plan-edit-week" label={editing ? 'Done' : 'Days and time'} onPress={() => setEditing(!editing)} /></View>
-        <T role="body" tone="soft">{`${at === 0 ? 'Your first session, ' : ''}${longDate(day.date)}. ${sessionLine(session, a)}.`}</T>
+        <T role="body" tone="soft">{done && at === 0 ? 'Done today, ahead of its day. Here’s what was in it.' : `${at === 0 ? 'Your first session, ' : done && at === 1 ? 'Next, ' : ''}${longDate(day.date)}. ${sessionLine(session, a)}.`}</T>
         {editing ? (
           <Laid style={r.edit}>
             <WeekPicker days={a.days} minutes={a.minutes} onDays={(days) => days.length && f.change('week', `Now ${daysPhrase(days)}`, { days })} onMinutes={(minutes) => f.change('week', `Now ${minutes} minutes`, { minutes })} />
+            <T role="detail" tone="soft" testID="plan-week-note">{weekNote(a).note}</T>
           </Laid>
         ) : null}
         <Undo where="week" />
@@ -147,14 +154,14 @@ export function Plan({ openFirst }: { openFirst?: boolean }) {
     </Page>
   );
 }
-function DateTab({ on, top, date, label, onPress, testID, order }: { on: boolean; top: string; date: number; label: string; onPress: () => void; testID: string; order: number }) {
+function DateTab({ on, done, top, month, date, label, onPress, testID, order }: { on: boolean; done: boolean; top: string; month: string; date: number; label: string; onPress: () => void; testID: string; order: number }) {
   const { c, reduce, large } = useLook(), v = useSharedValue(on ? 1 : 0);
   useEffect(() => { v.value = withTiming(on ? 1 : 0, { duration: reduce ? 0 : 240, easing: rise }); }, [on, reduce, v]);
   const back = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(v.value, [0, 1], [c.wash, c.green]) }));
   return (
     <Laid order={order}>
       <Pressable testID={testID} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} aria-selected={on} onPress={onPress}>
-        <Reanimated.View style={[r.date, large && r.dateLarge, back]}><T role="label" style={{ color: on ? c.onGreen : c.soft }}>{top}</T><T role="heading" style={{ color: on ? c.onGreen : c.ink }}>{date}</T></Reanimated.View>
+        <Reanimated.View style={[r.date, large && r.dateLarge, back]}><T role="label" style={{ color: on ? c.onGreen : c.soft }}>{top}</T>{done ? <View style={r.dateDone}><Icon name="check" size="standard" color={on ? c.onGreen : c.green} /></View> : <T role="heading" style={[r.dateNumber, { color: on ? c.onGreen : c.ink }]}>{date}</T>}<T role="detail" style={{ color: on ? c.onGreen : c.soft }}>{done ? 'Done' : month}</T></Reanimated.View>
       </Pressable>
     </Laid>
   );
@@ -191,7 +198,7 @@ function Row({ row, open, onToggle, onChanged, order }: { row: PlanRow; open: bo
             ))}
             <Undo where={row.setsKey} idle="Change any set, and it’s kept for next time." />
           </View>
-          {row.options.length ? <TextLink testID={`plan-swap-${row.slot}`} icon="repeat" label={swapping ? 'Keep this one' : 'Swap this exercise'} onPress={() => setSwapping(!swapping)} /> : <T role="detail" tone="soft">Nothing else fits your equipment and what you asked us to be careful with.</T>}
+          {row.options.length ? <TextLink testID={`plan-swap-${row.slot}`} icon="repeat" label={swapping ? 'Keep this one' : 'Swap this exercise'} onPress={() => setSwapping(!swapping)} /> : <T role="detail" tone="soft">We have nothing better to suggest for this one yet.</T>}
           {swapping ? (
             <View style={r.swaps}>
               {row.options.map((o, i) => <Laid key={o.id} order={i}><Pressable testID={`swap-to-${o.id}`} accessibilityRole="button" accessibilityLabel={`Swap to ${o.name}. ${o.does}`} onPress={() => { f.change(row.key, `${move.name} is now ${o.name.toLowerCase()}`, { swaps: { ...a.swaps, [row.key]: o.id } }); setSwapping(false); onChanged(); }} style={[r.swap, { backgroundColor: c.wash }]}><T role="strong">{o.name}</T><T role="detail" tone="soft">{o.does}</T></Pressable></Laid>)}
@@ -226,7 +233,7 @@ export function Stepper({ value, unit, what, onStep, testID }: { value: string; 
 /* ---------------- keeping it, and the first session ---------------- */
 
 export function Keep() {
-  const f = useFlow(), { a } = f, { c } = useLook(), [kept, setKept] = useState<'account' | 'phone' | null>(null);
+  const f = useFlow(), { a } = f, { c } = useLook(), { kept, keep } = f;
   const first = useMemo(() => upcoming(a, new Date())[0], [a]), session = buildSession(first.session, a), health = a.areas.length > 0 || a.health === 'yes' || a.health === 'no';
   if (kept) return (
     <Page footer={<><Button testID="open-first-session" label="Look at the first session" onPress={() => f.open({ title: 'Your first session', testID: 'consult-confirm', body: <ConfirmStart /> })} /><Button testID="consult-done" kind="quiet" label="That’s all for today" onPress={() => f.open({ title: 'Until then', testID: 'consult-until', body: <><T role="voice">{`Your first session is planned for ${longDate(first.date)}. You’ll find it on Today, and nothing starts before you do.`}</T><T role="body" tone="soft">In the full app this opens Today.</T></> })} /></>}>
@@ -238,7 +245,7 @@ export function Keep() {
     </Page>
   );
   return (
-    <Page footer={<><Button testID="keep-account" label="Save it to an account" onPress={() => setKept('account')} /><Button testID="keep-phone" kind="quiet" label="Keep it on this phone" onPress={() => setKept('phone')} /></>}>
+    <Page footer={<><Button testID="keep-account" label="Save it to an account" onPress={() => keep('account')} /><Button testID="keep-phone" kind="quiet" label="Keep it on this phone" onPress={() => keep('phone')} /></>}>
       <View style={r.title}>
         <T role="question" accessibilityRole="header">Keep your plan</T>
         <T role="body" tone="soft">An account lets your plan and history follow you to another phone. It isn’t needed to begin.</T>
@@ -265,7 +272,7 @@ export function Keep() {
 function Switch({ on }: { on: boolean }) {
   const { c, reduce } = useLook(), v = useSharedValue(on ? 1 : 0);
   useEffect(() => { v.value = withTiming(on ? 1 : 0, { duration: reduce ? 0 : 200, easing: rise }); }, [on, reduce, v]);
-  const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(v.value, [0, 1], [c.soft, c.green]) })), knob = useAnimatedStyle(() => ({ transform: [{ translateX: v.value * 22 }] }));
+  const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(v.value, [0, 1], [c.raised, c.green]), borderColor: interpolateColor(v.value, [0, 1], [c.soft, c.green]) })), knob = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(v.value, [0, 1], [c.soft, c.onGreen]), transform: [{ translateX: v.value * 22 }] }));
   return <Reanimated.View style={[r.switch, track]}><Reanimated.View style={[r.knob, knob]} /></Reanimated.View>;
 }
 
@@ -291,12 +298,12 @@ const r = StyleSheet.create({
   section: { paddingHorizontal: gutter, gap: 12 }, rule: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   undo: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 18, paddingLeft: 16, paddingRight: 6, marginVertical: 6 }, undoButton: { flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: 46, paddingHorizontal: 12 },
   undoIdle: { minHeight: 58, justifyContent: 'center' },
-  dates: { paddingHorizontal: gutter, gap: 8 }, date: { width: 62, minHeight: 68, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  dateLarge: { width: 84, paddingVertical: 8 }, stacked: { alignItems: 'flex-start', gap: 2 }, sessionHead: { paddingHorizontal: gutter, gap: 4 }, actions: { flexDirection: 'row', alignItems: 'center', gap: 12 }, edit: { gap: 12, paddingVertical: 10 },
+  dates: { paddingHorizontal: gutter, gap: 8 }, date: { width: 62, minHeight: 76, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  dateNumber: { marginVertical: -4 }, dateDone: { height: 24, justifyContent: 'center' }, dateLarge: { width: 84, paddingVertical: 8 }, stacked: { alignItems: 'flex-start', gap: 2 }, sessionHead: { paddingHorizontal: gutter, gap: 4 }, actions: { flexDirection: 'row', alignItems: 'center', gap: 12 }, edit: { gap: 12, paddingVertical: 10 },
   rows: { paddingHorizontal: gutter - 14, gap: 4 }, row: { borderRadius: 26, paddingHorizontal: 14 }, rowHead: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 }, rowMark: { width: 5, alignSelf: 'stretch', borderRadius: 3 },
   detail: { gap: 14, paddingBottom: 18 }, figure: { gap: 2 }, cues: { gap: 8 }, cue: { flexDirection: 'row', gap: 12, alignItems: 'baseline' }, cueNumber: { width: 18 },
   sets: { gap: 8 }, setLine: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'space-between' }, setLineLarge: { flexWrap: 'wrap' }, setName: { width: 40 },
   stepper: { flexDirection: 'row', alignItems: 'center' }, step: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, stepText: { minWidth: 52, alignItems: 'center' }, stepValue: { textAlign: 'center', marginBottom: -4 },
-  swaps: { gap: 8 }, swap: { borderRadius: 20, padding: 14, minHeight: 56 }, consent: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 24, padding: 16 }, switch: { width: 54, height: 32, borderRadius: 16, padding: 3 }, knob: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#fff' },
+  swaps: { gap: 8 }, swap: { borderRadius: 20, padding: 14, minHeight: 56 }, consent: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 24, padding: 16 }, switch: { width: 54, height: 32, borderRadius: 16, borderWidth: 2, padding: 3 }, knob: { width: 22, height: 22, borderRadius: 11 },
   reminders: { marginHorizontal: -14 }, confirmList: { gap: 6 }, confirmRow: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
 });

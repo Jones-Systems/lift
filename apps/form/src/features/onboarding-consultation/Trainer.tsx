@@ -157,7 +157,7 @@ function Reply({ id, a }: { id: string; a: Answers }) {
       <T role="body" tone="soft">We start from published research, turn each finding into a simple rule, and fit the rule to what you told us.</T>
       <Trace order={0} source="who" study="A World Health Organization guideline" found="Strengthen all major muscle groups, two days a week or more." plan={`Each session works legs, back and chest${a.days.length ? `, on ${daysPhrase(a.days)}` : ''}.`} />
       <Trace order={1} source="spread" study="A study of 585 adults" found="The same program gave very different results." plan="Your weights follow your own log, never an average." />
-      <T role="body" tone="soft">Where research doesn’t give an answer, we say “our own judgment” beside the exercise.</T>
+      <T role="body" tone="soft">Every exercise says what it rests on: research, something you told us, or our own judgment.</T>
     </>
   );
   if (id === 'hard') return (

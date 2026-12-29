@@ -171,12 +171,12 @@ function locks(fig: Figure, at: Place[], cut: Cut): Skin | null {
   const ROWS = 44, pos: number[] = [], base: number[] = [], extra: number[] = [], f: number[] = [];
   for (let a = 0; a <= AZ; a += 1) {
     // Counted from the middle of the forehead. The parting lies a little to one side.
-    const az = (a % AZ / AZ - 0.5) * 2 * Math.PI, off = Math.abs(az), open = 1 - smooth(0.85, 1.5, off), brow = 1.682 + cut.hair.line - 0.085 * Math.min(1.3, Math.abs((az - 0.3) / 1.05) ** 1.35), end = falls + (brow - falls) * open - 0.012 * smooth(1.6, 3.1, off);
+    const az = (a % AZ / AZ - 0.5) * 2 * Math.PI, off = Math.abs(az), open = 1 - smooth(0.85, 1.5, off), brow = 1.66 + cut.hair.line - 0.075 * Math.min(1.35, Math.abs((az - 0.42) / 1.05) ** 1.5), end = falls + (brow - falls) * open - 0.012 * smooth(1.6, 3.1, off);
     const full = cut.hair.side * smooth(0.4, 1.2, off) + 0.007, elEnd = end > C[1] ? Math.asin(Math.min(0.99, (end - C[1]) / 0.118)) : 0, drop = Math.max(0, C[1] - end), arc = (Math.PI / 2 - elEnd) * 0.1, whole = arc + drop;
     for (let r = 0; r <= ROWS; r += 1) {
       const s = r / ROWS * whole, el = s < arc ? Math.PI / 2 - s / 0.1 : 0, hang = Math.max(0, s - arc), k = drop ? hang / drop : 0, edge = smooth(whole, whole - 0.02, s);
-      const lock = 0.0016 * Math.sin(17 * az + 2 * Math.sin(6 * az)) * smooth(0.02, 0.09, s) + 0.0009 * Math.sin(40 * az), body = (cut.hair.top * smooth(0.2, 1.3, el) + full * (1 - smooth(0.5, 1.4, el)) + lock) * (0.35 + 0.65 * edge) + 0.0035 * open;
-      const part = 0.0035 * Math.exp(-(((Math.sin(az) * Math.cos(el) * 0.1 - 0.026) / 0.004) ** 2)) * smooth(0.5, 0.9, el) * (Math.cos(az) > -0.3 ? 1 : 0), R = radius(a, el) + body - part, flat = R * Math.cos(el) * (1 + 0.05 * Math.sin(Math.PI * Math.min(1, k * 1.1))) - 0.016 * k * k;
+      const lock = 0.0016 * Math.sin(17 * az + 2 * Math.sin(6 * az)) * smooth(0.02, 0.09, s) + 0.0009 * Math.sin(40 * az), body = (cut.hair.top * smooth(0.2, 1.3, el) + full * (1 - smooth(0.5, 1.4, el)) + lock) * (0.35 + 0.65 * edge) + 0.005 * open * smooth(1.35, 0.8, el);
+      const part = 0.0035 * Math.exp(-(((Math.sin(az) * Math.cos(el) * 0.1 - 0.026) / 0.004) ** 2)) * smooth(0.5, 0.9, el) * smooth(1.42, 1.2, el) * (Math.cos(az) > -0.3 ? 1 : 0), R = radius(a, el) + body - part, flat = R * Math.cos(el) * (1 + 0.05 * Math.sin(Math.PI * Math.min(1, k * 1.1))) - 0.016 * k * k;
       pos.push(C[0] + Math.sin(az) * flat, C[1] + R * Math.sin(el) - hang, C[2] + Math.cos(az) * flat); base.push(az * 0.1, s, 0); extra.push(0.62 + 0.38 * smooth(1, 0.4, k), 0, whole - s, 1 - smooth(0, 0.25, open));
       if (a && r) { const p = a * (ROWS + 1) + r, q = p - ROWS - 1; f.push(p, q - 1, q, p, p - 1, q - 1); }
     }
@@ -212,6 +212,8 @@ function everyday(raw: Figure, cut: Cut): Figure {
     }
     if (cut.narrow && x > 0.08 && y > 1.1 && d < 1) base[o] -= Math.sign(base[o]) * cut.narrow * smooth(0.08, 0.17, x) * smooth(1.18, 1.3, y) * smooth(0.95, 0.35, at[v].arm > 0.5 ? d : 0);
     if (z > 0.115 && x < 0.028) { const lip = y - 1.5052, near = Math.exp(-((lip / 0.008) ** 2)) * smooth(0.028, 0.018, x); base[o + 1] -= Math.sign(lip) * Math.min(Math.abs(lip), 0.0016) * near; }
+    // At rest the corners of the mouth are level with its middle, or a little above.
+    if (z > 0.08 && y > 1.47 && y < 1.54) base[o + 1] += 0.0014 * Math.exp(-(((x - 0.026) / 0.008) ** 2) - ((y - 1.504) / 0.01) ** 2);
   }
   return { ...raw, base };
 }

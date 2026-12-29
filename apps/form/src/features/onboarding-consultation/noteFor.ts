@@ -1,7 +1,7 @@
 // The trainer's note at the foot of every question: why it is asked, then what was understood from the answer.
 import type { Flow } from './flow';
 import {
-  AGES, buildSession, careNote, count, EXPERIENCES, gearPhrase, LIFTS, listOf, MISSED, soreNouns, weekNote, WANTS,
+  AGES, buildSession, careNote, count, easedNote, EXPERIENCES, gearPhrase, LIFTS, listOf, MISSED, soreNouns, weekNote, WANTS,
 } from './model';
 import type { SourceId } from './sources';
 
@@ -40,7 +40,7 @@ export function noteFor({ a, screen }: Flow): NoteSpec {
     }
     case 'missed': {
       const x = MISSED.find((m) => m.id === a.missed);
-      return x ? will(x.note, x.why, x.source, 'A gap never resets your plan or your history.') : ask('It will happen, and it’s fine. We’d rather agree on it now than have you feel behind later.');
+      return x ? will(x.id === 'ease' ? easedNote(a) : x.note, x.why, x.source, 'A gap never resets your plan or your history.') : ask('It will happen, and it’s fine. We’d rather agree on it now than have you feel behind later.');
     }
     case 'careful': return a.areas.length || a.areasDone === 'none' ? will(careNote(a)) : ask('It changes which movements we choose. This isn’t a diagnosis.');
     case 'careful-check': {
