@@ -4,7 +4,7 @@
 // Pattern: a trip planner, where a day gets a title long before it gets a schedule. New: a workout can stay a title.
 import { useState } from 'react';
 import { Arrive, Bar, Box, Btn, Changed, Chip, Coach, Ico, IconBtn, Input, Link, Numbers, Page, st, T, Tabs, Tap, useBuild, useItemRows, useLook, useTell } from './kit';
-import { about, add, AREAS, Cap, compose, dateIn, DAYS, dayOf, draft, gaps, GAPS, inWords, item, join, joined, list, moveOf, MOVES, plural, remove, say, shift, type Area, type Day, type Draft, type Item } from './model';
+import { about, add, AREAS, Cap, compose, dateIn, DAYS, dayOf, draft, gaps, GAPS, inWords, item, join, joined, list, lower, moveOf, MOVES, plural, remove, say, shift, type Area, type Day, type Draft, type Item } from './model';
 
 type Entry = { title: string; items: readonly Item[]; /** The numbers stay blank until you do it. */ blank: boolean };
 type WeekPage = Partial<Record<Day, Entry>>;
@@ -24,8 +24,10 @@ export function Take7({ state }: { state: string }) {
   const put = (day: Day, entry: Entry | null, scope: Scope = 'on', text?: string) => { setNote({ day, text: text ?? (entry ? 'Written down' : 'Rubbed out'), was: pages }); setPages(pages.map((p, i) => { if (i < week || (scope === 'only' && i !== week)) return p; const { [day]: _, ...more } = p; return entry ? { ...more, [day]: entry } : more; })); setAsk(null); };
   /** In a week with others behind it, a change asks whether it is for this one day or from here on. */
   const offer = (day: Day, entry: Entry | null, text?: string) => { if (pages.length > 1 && week < pages.length - 1) setAsk({ day, entry }); else put(day, entry, 'on', text); };
-  const write = (day: Day, text: string) => { const t = text.trim(); setWriting(null); setWords(''); if (t) offer(day, { title: Cap(t), items: [], blank: true }); };
+  const write = (day: Day, text: string) => { const t = text.trim(); setWriting(null); setWords(''); if (!t) return; const had = here[day]; offer(day, had ? { ...had, title: `${had.title}, then ${lower(t)}` } : { title: Cap(t), items: [], blank: true }); };
   const all = Object.values(here).flatMap((e) => e?.items ?? []), gap = gaps(all).filter((g) => g === 'pull' || g.startsWith('small'))[0], range = dateIn('Mon', week + 1).replace('Jan', 'January').replace('Feb', 'February').replace('Mar', 'March');
+  // The day this person wrote on; anything not in the week they began with.
+  const own = DAYS.find((d) => here[d.id] && here[d.id] !== BASE[d.id])?.id, ownDay = own ? here[own]! : null, ownName = own ? dayOf(own).name : '', empty = DAYS.slice(2).filter((d) => !here[d.id]).map((d) => d.name), addTo = (move: string) => { if (own && ownDay) put(own, { ...ownDay, items: add(ownDay.items, move) }, 'on', `Added ${moveOf(move).low}`); };
 
   if (at === 'after') return (
     <Page g={20} head={<Bar back={() => go('week')} />} foot={<Btn testID="tbw-save" label={pages.length > 1 ? `Keep ${inWords(pages.length)} weeks` : 'Keep just this week'} onPress={() => { setWeek(0); go('week'); }} />}>
@@ -37,8 +39,8 @@ export function Take7({ state }: { state: string }) {
   if (at === 'day') return <DayPage day={open} week={week} entry={here[open] ?? { title: 'Something', items: [], blank: true }} onBack={() => go('week')} onKeep={(entry) => { go('week'); offer(open, entry, 'Filled in'); }} />;
   return (
     <Page g={0} tabs={<Tabs at="plan" />} head={<Box row minH={56} jc="space-between"><Box ml={-10}><IconBtn testID="tbw-prev-week" name="chevron-left" label="The week before" off={week === 0} onPress={() => { setNote(null); setWeek(week - 1); }} /></Box><Box ai="center"><T s="head" head>{`Week of ${range}`}</T><T s="small" soft>{week > now ? 'Pencilled in' : week < now ? 'Done' : 'This week'}</T></Box><Box mr={-10}><IconBtn testID="tbw-next-week" name="chevron-right" label="The week after" off={week >= pages.length - 1} onPress={() => { setNote(null); setWeek(week + 1); }} /></Box></Box>}
-      foot={pages.length === 1 && here.Thu ? <Btn testID="tbw-after" label="Carry on after this week" kind="quiet" onPress={() => go('after')} /> : undefined}>
-      {here.Thu || week ? null : <Box pt={6} pb={10}><T soft>Tap an empty day and write what it is for. A few words are enough to begin with.</T></Box>}
+      foot={pages.length === 1 && own ? <Btn testID="tbw-after" label="Carry on after this week" kind="quiet" onPress={() => go('after')} /> : undefined}>
+      {own || week ? null : <Box pt={6} pb={10}><T soft>Tap an empty day and write what it is for. A few words are enough to begin with.</T></Box>}
       <Arrive key={week} from={0}>{DAYS.map((d) => { const e = here[d.id], on = writing === d.id, past = week < now, ahead = week > now, thisNote = note?.day === d.id ? note : null, thisAsk = ask?.day === d.id ? ask : null; return (
         <Box key={d.id}>
           <Box row g={10} ai="flex-start" minH={on ? 60 : 64} py={7}>
@@ -46,7 +48,7 @@ export function Take7({ state }: { state: string }) {
             {on ? (
               <Box f g={8} pb={6}><Box row bb={2} bc={l.main}><Input testID="tbw-title" autoFocus s="lead" face="title" value={words} onChangeText={setWords} onSubmitEditing={() => write(d.id, words)} placeholder="What is this day for?" accessibilityLabel={`What is ${d.name} for?`} style={st.fill} /><IconBtn name={words.trim() ? 'check' : 'x'} label={words.trim() ? 'Write it down' : 'Close'} onPress={() => (words.trim() ? write(d.id, words) : setWriting(null))} c={l.main} /></Box>
                 {e ? <T s="small" c={l.note}>{`${e.title} is already on this day. Writing here adds to it.`}</T> : null}
-                <Box row wrap g={8}>{(e ? ['Hips, short', 'Shoulders, short'] : TITLES).map((t) => <Chip key={t} role="button" label={t} onPress={() => write(d.id, e ? `${e.title}, then ${t.toLowerCase()}` : t)} testID={`tbw-title-${t.split(' ')[0].toLowerCase()}`} />)}</Box></Box>
+                <Box row wrap g={8}>{(e ? ['Hips, short', 'Shoulders, short'] : TITLES).map((t) => <Chip key={t} role="button" label={t} onPress={() => write(d.id, t)} testID={`tbw-title-${t.split(' ')[0].toLowerCase()}`} />)}</Box></Box>
             ) : e ? (
               <Tap testID={`tbw-open-${d.id}`} label={`${d.name}: ${e.title}. ${insideSay(e)}`} onPress={() => { setOpen(d.id); if (!past && d.id !== 'Sat') go('day'); else setWriting(past ? null : d.id); }} f minH={48} down={l.quiet} r={l.small}><T s="lead" face={ahead ? 'italic' : 'title'} c={ahead ? l.soft : undefined}>{e.title}</T><T s="small" soft>{insideSay(e)}</T></Tap>
             ) : <Tap testID={`tbw-write-${d.id}`} label={`${d.name} is empty. Write something`} onPress={() => { setNote(null); setWriting(d.id); }} off={past} f minH={48} down={l.quiet} r={l.small}>{past ? null : <Ico name="plus" s={20} c={l.main} />}</Tap>}
@@ -56,7 +58,9 @@ export function Take7({ state }: { state: string }) {
           {thisNote ? <Arrive><Box row jc="space-between" g={8} minH={44}><T s="small" soft f live>{thisNote.text}</T><Link testID="tbw-undo" label="Undo" icon="undo-2" s="small" onPress={() => { setPages(thisNote.was); setNote(null); }} end /></Box></Arrive> : null}
         </Box>); })}</Arrive>
       <Box pt={16} g={12}>
-        {here.Thu && !hush ? <Coach items={all} place="Or tell Coach about your week" onAct={(a) => { if (a.do === 'add') put('Thu', { ...(here.Thu as Entry), items: add((here.Thu as Entry).items, a.move) }, 'on', `Added ${moveOf(a.move).low}`); }} says={gap && here.Thu.items.length ? `Nothing written this week ${GAPS[gap].verb}. Wednesday and Friday are empty, and Thursday has room for one more.` : 'Thursday has a name. Choose what goes in now, or let me suggest something Wednesday evening.'} answers={gap && here.Thu.items.length ? [{ label: `${moveOf(GAPS[gap].moves[0]).name} on Thursday`, testID: 'tbw-gap-add', go: () => put('Thu', { ...(here.Thu as Entry), items: add((here.Thu as Entry).items, GAPS[gap].moves[0]) }, 'on', `Added ${moveOf(GAPS[gap].moves[0]).low}`) }, { label: 'The week is fine', go: () => setHush(true) }] : [{ label: 'Wednesday evening is good', go: () => setHush(true) }, { label: 'Choose now', go: () => { setOpen('Thu'); go('day'); } }]} /> : null}
+        {own && ownDay && !hush ? <Coach items={all} place="Or tell Coach about your week" onAct={(a) => { if (a.do === 'add') addTo(a.move); }}
+          says={!ownDay.items.length ? `${ownName} has a name. Choose what goes in now, or let me suggest something the evening before.` : gap ? `Nothing written this week ${GAPS[gap].verb}. ${empty.length ? `${list(empty)} ${empty.length > 1 ? 'are' : 'is'} empty, and ` : ''}${ownName} has room for one more.` : null}
+          answers={!ownDay.items.length ? [{ label: 'The evening before is good', go: () => setHush(true) }, { label: 'Choose now', go: () => { setOpen(own); go('day'); } }] : gap ? [{ label: `${moveOf(GAPS[gap].moves[0]).name} on ${ownName}`, testID: 'tbw-gap-add', go: () => addTo(GAPS[gap].moves[0]) }, { label: 'The week is fine', go: () => setHush(true) }] : []} /> : null}
         <T s="small" soft>{pages.length > 1 ? `${plural(pages.length, 'week')} are written, to ${dateIn('Sun', pages.length)}. Nothing starts until you press Start.` : 'What you write is kept as you write it. Nothing starts until you press Start.'}</T>
       </Box>
     </Page>

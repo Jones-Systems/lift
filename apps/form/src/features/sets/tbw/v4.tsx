@@ -46,10 +46,10 @@ export function Take4({ state }: { state: string }) {
   );
   if (at === 'saved') return (
     <Page tabs={<Tabs at="plan" />} head={<Box minH={48} jc="center"><T b>Plan</T></Box>} g={18}>
-      <Week on={b.d.day ?? 'Thu'} busy={{ [b.d.day ?? 'Thu']: b.d.name }} onPick={() => undefined} />
-      <Arrive><Box g={8}><T s="small" soft>{every ? `Every ${dayOf(b.d.day ?? 'Thu').name}, until you stop it` : `${dayOf(b.d.day ?? 'Thu').name}, ${dateIn(b.d.day ?? 'Thu', 1)}`}</T><T s="title" head>{b.d.name || 'From your workouts'}</T><T soft>{`${plural(items.length, 'movement')}, ${about(items)}`}</T></Box></Arrive>
+      <Week on={b.d.day} busy={b.d.day ? { [b.d.day]: b.d.name } : {}} onPick={(day: Day) => { if (!b.d.day) b.change({ day }); }} />
+      <Arrive><Box g={8}><T s="small" soft>{!b.d.day ? 'Not on a day yet. Tap one above when you know.' : every ? `Every ${dayOf(b.d.day).name}, until you stop it` : `${dayOf(b.d.day).name}, ${dateIn(b.d.day, 1)}`}</T><T s="title" head>{b.d.name || 'From your workouts'}</T><T soft>{`${plural(items.length, 'movement')}, ${about(items)}`}</T></Box></Arrive>
       <Box>{items.map((x) => <Box key={x.key} row jc="space-between" g={10} minH={44}><T f>{moveOf(x.move).name}</T><T soft>{say(x)}</T></Box>)}</Box>
-      <T soft>{every ? 'Saved. Next Thursday opens with whatever you do this Thursday. It starts when you press Start.' : 'Saved. It starts when you press Start on the day.'}</T>
+      <T soft>{every && b.d.day ? `Saved. Each ${dayOf(b.d.day).name} opens with what you did the time before. It starts when you press Start.` : 'Saved. It starts when you press Start.'}</T>
       <Box row wrap g={18}><Link testID="tbw-open" label="Open it" onPress={() => go('mix')} /><Link label="Make another from it" testID="tbw-copy" onPress={() => { b.change({ name: `${b.d.name} 2`, day: null }); go('mix'); }} /></Box>
     </Page>
   );
@@ -86,7 +86,7 @@ export function Take4({ state }: { state: string }) {
       <Box self="flex-start" pt={6}><Link icon="plus" label={other ? 'Close the list' : 'Something you have not done yet'} onPress={() => setOther(!other)} testID="tbw-other" /></Box>
       {other ? <Arrive><Box>{MOVES.filter((mv) => !items.some((x) => x.move === mv.id) && !PAST.some((s) => s.did.some((d) => d.move === mv.id))).slice(0, 5).map((mv) => <MoveRow key={mv.id} mv={mv} onPress={() => { b.change({ items: add(items, mv.id) }, `Added ${mv.low}`, 'list'); setOther(false); }} testID={`tbw-new-${mv.id}`} />)}</Box></Arrive> : null}
       <Box pt={14} g={10}><T s="head" head>When should it come back?</T><Week on={b.d.day} onPick={(day: Day) => b.change({ day: b.d.day === day ? null : day })} /><Box row wrap g={8}><Chip label="Every week, no end" on={every} onPress={() => setEvery(true)} /><Chip label="Just once" on={!every} onPress={() => setEvery(false)} testID="tbw-once" /></Box>{every ? <T s="small" soft>Each time opens with the numbers you did the time before. Nothing goes up on its own.</T> : null}</Box>
-      {hush || !items.length ? null : <Box pt={16}><Coach items={items} onAct={(a, w) => b.act(a, w)} says={was ? `You did a ${moveOf(was.d.move).low} on ${was.s.date}, ${weigh(item(was.d.move, { ...was.d }))}. Nothing in this one ${GAPS[missing!].verb}.` : 'All of these are movements you know.'} answers={was ? [{ label: 'Bring it over', testID: 'tbw-gap-add', go: () => b.change({ items: [...items, pick(was.s, was.i)] }, `Added from ${was.s.date}`, 'list') }, { label: 'Not this time', go: () => setHush(true) }] : [{ label: 'Good', go: () => setHush(true) }]} /></Box>}
+      {hush || !items.length ? null : <Box pt={16}><Coach items={items} onAct={(a, w) => b.act(a, w)} says={was ? `You did a ${moveOf(was.d.move).low} on ${was.s.date}, ${weigh(item(was.d.move, { ...was.d }))}. Nothing in this one ${GAPS[missing!].verb}.` : items.every((x) => from(x.key)) ? 'All of these are movements you have done before.' : null} answers={was ? [{ label: 'Bring it over', testID: 'tbw-gap-add', go: () => b.change({ items: [...items, pick(was.s, was.i)] }, `Added from ${was.s.date}`, 'list') }, { label: 'Not this time', go: () => setHush(true) }] : items.every((x) => from(x.key)) ? [{ label: 'Good', go: () => setHush(true) }] : []} /></Box>}
     </Page>
   );
 }

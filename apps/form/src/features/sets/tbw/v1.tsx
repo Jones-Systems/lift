@@ -37,16 +37,16 @@ export function Take1({ state }: { state: string }) {
   const Note = ({ where }: { where: string }) => (h.note && h.at === where ? <Arrive><Box row g={8} jc="space-between" minH={44}><T s="small" soft f live>{h.note}</T><Link testID="tbw-undo" label="Undo" icon="undo-2" s="small" onPress={undo} end /></Box></Arrive> : null);
 
   if (at === 'plan' || at === 'saved') {
-    const done = at === 'saved', on = day === 'Thu';
+    const done = at === 'saved', set = done ? plan.day : null, on = done ? !set || day === set : day === 'Thu';
     return (
       <Page tabs={<Tabs at="plan" />} head={<Box minH={48} jc="center"><T b>Plan</T></Box>} g={18}>
         <T s="title" head>{'Your week,\nyour pace.'}</T>
-        <Week on={day as 'Thu'} busy={done ? { Thu: name } : {}} onPick={setDay} />
+        <Week on={day as 'Thu'} busy={set ? { [set]: name } : {}} onPick={setDay} />
         {done && on ? (
           <Arrive><Box bg={l.wash} r={l.round + 4} p={18} g={6}>
-            <T s="small" soft>Thursday, January 14</T><T s="head" head>{name || 'Untitled'}</T>
-            <T soft>{`${plural(items.length, 'movement')}, ${about(items)}${plan.weeks > 1 ? `. Thursdays for ${plan.weeks} weeks` : ''}`}</T>
-            <T s="small" soft>{open ? `Saved. ${plural(open, 'line')} kept as you wrote ${open === 1 ? 'it' : 'them'}.` : 'Saved. It starts when you press Start on the day.'}</T>
+            <T s="small" soft>{set ? `${dayOf(set).name}, ${dateIn(set, 1)}` : 'Not on a day yet'}</T><T s="head" head>{name || 'Untitled'}</T>
+            <T soft>{`${plural(items.length, 'movement')}, ${about(items)}${plan.weeks > 1 ? `. ${set ? `${dayOf(set).name}s for ` : ''}${plan.weeks} weeks` : ''}`}</T>
+            <T s="small" soft>{open ? `Saved. ${plural(open, 'line')} kept as you wrote ${open === 1 ? 'it' : 'them'}.` : set ? 'Saved. It starts when you press Start on the day.' : 'Saved. Open it and write a day when you know.'}</T>
             <Box row wrap g={16} pt={4}><Link testID="tbw-open" label="Open the page" onPress={() => go('page')} /><Link testID="tbw-copy" label="Make a copy" onPress={() => { setName(`${name}, copy`); setWhen(''); go('page'); }} /></Box>
           </Box></Arrive>
         ) : (
@@ -64,7 +64,7 @@ export function Take1({ state }: { state: string }) {
   return (
     <Page r={rows} g={0} head={<Bar back={() => go(later ? 'saved' : 'plan')} right={later ? <T s="small" soft>Week 3 of 4</T> : <T s="small" soft>{items.length ? about(items) : ''}</T>} />}
       foot={edit || typing ? <Box g={6}><Box row wrap g={8}>{SNIPS.slice(0, room.w < 390 ? 4 : 5).map((s) => <Chip key={s} role="button" label={s} onPress={() => (edit ? setWords((w) => `${w.trim()} ${s}`) : setNext((w) => `${w.trim()} ${s}`))} />)}</Box><Btn testID="tbw-keep" label={edit ? 'Keep this line' : 'Next line'} onPress={() => (edit ? keep(edit) : push())} /></Box>
-        : <Btn testID="tbw-save" label={later ? (scope === 'on' ? 'Save from week 3 on' : 'Save for January 28 only') : plan.day ? 'Save' : 'Save without a day'} note={open ? `${plural(open, 'line')} still ${open === 1 ? 'has' : 'have'} a question` : undefined} off={!h.lines.length} onPress={() => go('saved')} />}>
+        : <Btn testID="tbw-save" label={later ? (scope === 'on' ? 'Save from week 3 on' : 'Save for January 28 only') : plan.day ? 'Save' : 'Save without a day'} note={open ? `${plural(open, 'line')} still ${open === 1 ? 'has' : 'have'} a question` : undefined} off={!h.lines.length} onPress={() => { if (plan.day) setDay(plan.day); go('saved'); }} />}>
       <Input testID="tbw-name" s="title" face="title" value={name} onChangeText={setName} placeholder="Name it, or leave it" accessibilityLabel="Name of the workout" />
           {h.lines.length > 1 && !typing && !edit ? <Box g={6}>
             <Tap testID="tbw-when" label={`When. ${plan.day ? whenSay(when) : 'Not on a day yet'}`} expanded={whenOpen} onPress={() => setWhenOpen(!whenOpen)} row g={12} minH={52} down={l.quiet}><Ico name="calendar-days" c={l.main} /><Box f>{plan.day || plan.weeks > 1 ? <T>{whenSay(when)}</T> : <T soft>No day yet. Write one here.</T>}</Box><Ico name={whenOpen ? 'chevron-up' : 'chevron-down'} s={20} c={l.soft} /></Tap>

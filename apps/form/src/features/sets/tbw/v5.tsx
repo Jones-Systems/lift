@@ -61,7 +61,7 @@ export function Take5({ state }: { state: string }) {
     </Page>
   );
   if (at === 'when') return (
-    <Page g={22} head={<Bar back={() => go('whole')} />} foot={<Btn testID="tbw-save" label="Save it" onPress={() => go('saved')} />}>
+    <Page g={22} head={<Bar back={() => go('whole')} />} foot={<Btn testID="tbw-save" label={b.d.day ? 'Save it' : 'Save without a day'} onPress={() => go('saved')} />}>
       <T s="title" head>When would you like it?</T>
       <Box>{DAYS.map((d) => { const on = b.d.day === d.id; return <Tap key={d.id} testID={`tbw-day-${d.id}`} role="radio" on={on} label={`${d.name}, ${d.date}${d.has ? `. ${d.has} is on this day` : ''}`} onPress={() => b.change({ day: d.id })} row g={12} minH={52} px={14} mx={-14} r={l.small} bg={on ? l.wash : undefined} down={l.quiet}><T s="lead" face="title" c={on ? l.main : undefined} f>{d.name}</T><T soft>{d.has ?? (on ? d.date : '')}</T>{on ? <Ico name="check" c={l.main} s={20} /> : null}</Tap>; })}</Box>
       <Box g={12}><T s="head" head>And after that?</T><Box row wrap g={8}>{([[1, 'Just this once'], [6, 'Every week for six weeks'], [12, 'Until I change it']] as const).map(([w, s]) => <Chip key={w} label={s} on={b.d.weeks === w} onPress={() => b.change({ weeks: w, rule: w > 1 ? 'reps' : 'same' })} testID={`tbw-weeks-${w}`} />)}</Box>{b.d.weeks > 1 ? <T s="small" soft>After each time, one question: how did the end of a set feel? Your answer decides whether the next week asks for a little more, the same, or less.</T> : null}</Box>
@@ -69,9 +69,9 @@ export function Take5({ state }: { state: string }) {
   );
   if (at === 'saved') { const day = dayOf(b.d.day ?? 'Thu'); return (
     <Page tabs={<Tabs at="plan" />} head={<Box minH={48} jc="center"><T b>Plan</T></Box>} g={18}>
-      <Arrive><Box g={8}><T s="lead" face="italic" soft>{b.d.weeks > 1 ? `${day.name}s from ${day.date}` : `${day.name}, ${day.date}`}</T><T s="title" head>{b.d.name}</T><T s="lead" soft>{`${Cap(inWords(items.length))} movements, ${about(items)}.`}</T></Box></Arrive>
+      <Arrive><Box g={8}><T s="lead" face="italic" soft>{!b.d.day ? 'Not on a day yet' : b.d.weeks > 1 ? `${day.name}s from ${day.date}` : `${day.name}, ${day.date}`}</T><T s="title" head>{b.d.name}</T><T s="lead" soft>{`${Cap(inWords(items.length))} movements, ${about(items)}.`}</T></Box></Arrive>
       <Box>{items.map((x, i) => <Box key={x.key} py={10}><T s="lead" face="title">{moveOf(x.move).name}</T><T soft>{say(x)}</T></Box>)}</Box>
-      <T soft>It is saved and waits for you. It starts when you press Start on the day.</T>
+      <T soft>It is saved and waits for you. It starts when you press Start.</T>
       <Box row wrap g={20}><Link testID="tbw-open" label="Change something" onPress={() => go('whole')} /><Link label="Make another like it" onPress={() => { b.change({ name: `${b.d.name}, another` }); go('body'); }} /></Box>
     </Page>); }
   const later = at === 'later';

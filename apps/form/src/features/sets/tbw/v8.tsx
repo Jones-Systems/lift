@@ -69,7 +69,7 @@ export function Take8({ state }: { state: string }) {
         <Box f g={3}>
           {groups(items).map((g) => <Slot key={g[0].key} g={g} high={Math.max(46, Math.round((secondsIn(g) / 60 + 0.75) * scale) - 3)} sel={sel} onPick={(k) => { setEffect(undefined); setSel(sel === k ? null : k); }} />)}
           {left > 1 ? <Box testID="tbw-open-time" minH={Math.max(52, Math.round(left * scale))} r={l.small + 4} bw={1.5} bc={l.edge} style={{ borderStyle: 'dashed' } as object} px={12} py={10} g={8}>
-            <Box><T b c={l.main}>{items.length ? `${left} min open` : 'All of it is open'}</T>{fits.length ? <T s="small" soft>{gap && items.length ? `Nothing ${GAPS[gap].verb} yet. ${fits[0].m.name} would` : 'Tap what goes in first'}</T> : null}</Box>
+            <Box><T b c={l.main}>{items.length ? `${left} min open` : 'All of it is open'}</T>{fits.length ? <T s="small" soft>{gap && items.length && GAPS[gap].moves.includes(fits[0].m.id) ? `Nothing ${GAPS[gap].verb} yet. ${fits[0].m.name} would` : items.length ? 'These would fit' : 'Tap what goes in first'}</T> : null}</Box>
             <Box row wrap g={8}>{fits.map((o) => <Tap key={o.m.id} testID={`tbw-fit-${o.m.id}`} label={`Add ${o.m.name}, about ${o.mins} minutes`} onPress={() => { setSel(null); b.change({ items: add(items, o.m.id) }, `Added ${o.m.low}`, 'time'); }} row g={7} minH={46} pl={11} pr={14} r={23} bg={l.raised} down={l.quietDown}><Ico name="plus" s={18} c={l.main} /><View style={st.shrink}><T s="small" b>{o.m.name}</T></View><T s="small" soft>{`${o.mins} min`}</T></Tap>)}</Box>
           </Box> : null}
         </Box>
