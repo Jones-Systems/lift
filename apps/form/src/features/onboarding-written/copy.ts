@@ -1,6 +1,6 @@
 // The words of the document. `sentence` writes the line an answer turns into; `reason` writes what stands beneath it.
 import {
-  DAYS, DAY_NAME, dateText, areasWaiting, firstBell, firstWorkout, healthWaits, heldCount, minutesText, PART, warmUp, warmUpMinutes, weightText, weightUsed,
+  DAYS, DAY_NAME, dateText, areasWaiting, firstBell, firstWorkout, healthWaits, heldCount, minutesText, noWeight, PART, warmUp, warmUpMinutes, weightText, weightUsed,
   type Age, type Answers, type Area, type Goal, type Health, type Kit, type Minutes, type Place, type Question, type Start,
 } from './model';
 import type { SourceId } from './sources';
@@ -21,11 +21,11 @@ const GOAL_TEXT: Record<Goal, string> = {
   everyday: 'everyday strength', joints: 'looking after your joints and back', independent: 'staying independent', muscle: 'building muscle', family: 'keeping up with family', comeback: 'coming back after a break',
 };
 const GOAL_WHY: Record<Goal, Note> = {
-  everyday: { label: 'Why form fits', text: 'Stairs, shopping, a heavy door, the floor and back up again. Your workouts are made of the movements behind those jobs, and open with standing up from a seat or a squat.' },
+  everyday: { label: 'Why form fits', text: 'Stairs, shopping, a heavy door, the floor and back up again. Your workouts are made of the movements behind those jobs, and open with the strength you use to stand up.' },
   joints: { label: 'Why form fits', text: 'Guidelines name exercise as core care for knee and hip osteoarthritis. So we adjust a movement around a sore joint before we take it away, and open each workout with your hips.', source: 'joints' },
-  independent: { label: 'Why form fits', text: 'Resistance training improved strength, power, balance and walking speed in healthy adults. Your workouts open with standing up and stepping, where those meet.', source: 'review' },
+  independent: { label: 'Why form fits', text: 'Resistance training improved strength, power, balance and walking speed in healthy adults. Your workouts open with the strength to stand up and to step, where those meet.', source: 'review' },
   muscle: { label: 'Why form fits', text: 'Muscle keeps responding. In a 12-week program, adults over 85 gained as well as people aged 65 to 75. Your larger muscles come first, then shoulders and arms when there is time.', source: 'eighties' },
-  family: { label: 'Why form fits', text: 'Lifting, carrying and getting down to the floor are strength jobs, so your workouts open with picking things up.' },
+  family: { label: 'Why form fits', text: 'Lifting, carrying and getting down to the floor are strength jobs, so your workouts open with the strength to pick things up.' },
   comeback: { label: 'Why form fits', text: 'In a trial of adults around 32, strength came back quickly after a ten-week break. A longer break may take longer, so your plan starts from where you are now.', source: 'break' },
 };
 /** An ordinary day some way into the plan. A picture of the aim, never a promise. */
@@ -92,9 +92,9 @@ export function sentence(q: Question, a: Answers): Seg[] {
           : [{ t: 'It is set in' }, said('larger type with stronger contrast,', 'look'), { t: 'and you can change that whenever you like.' }];
     case 'start':
       if (!a.start) return [{ t: 'With weights, you' }, blank('have trained this much')];
-      return a.start === 'new' ? [{ t: 'With weights, you' }, said('are starting fresh,', 'start'), { t: 'so you begin with light weights and clear steps.' }]
-        : a.start === 'returning' ? [{ t: 'With weights, you' }, said('have trained on and off,', 'start'), { t: 'so you begin lighter than you remember.' }]
-          : [{ t: 'With weights, you' }, said('train most weeks,', 'start'), { t: 'so you begin at your usual weights.' }];
+      return a.start === 'new' ? [{ t: 'With weights, you' }, said('are starting fresh,', 'start'), { t: noWeight(a) ? 'so you begin with simple movements and clear steps.' : 'so you begin with light weights and clear steps.' }]
+        : a.start === 'returning' ? [{ t: 'With weights, you' }, said('have trained on and off,', 'start'), { t: noWeight(a) ? 'so you begin with less than you remember.' : 'so you begin lighter than you remember.' }]
+          : [{ t: 'With weights, you' }, said('train most weeks,', 'start'), { t: noWeight(a) ? 'so you begin close to what you know.' : 'so you begin at your usual weights.' }];
     case 'week':
       return [{ t: 'You train on' }, a.days.length ? said(a.days.length === 7 ? 'every day,' : `${daysText(a)},`, 'week') : blank('these days,'), { t: 'for about' }, a.minutes ? said(`${a.minutes} minutes.`, 'week') : blank('this long')];
     case 'place': {
@@ -138,7 +138,7 @@ export function reasons(q: Question, a: Answers): Note[] {
     case 'start':
       return a.start ? [{
         label: 'What the first workouts feel like',
-        text: `${a.start === 'regular' ? 'Familiar. You begin at your usual weights and stop with one or two repetitions left.' : 'Slower and lighter than you may expect.'} Some soreness in the day or two after is normal. In studies, minor complaints were a little more common with exercise, and serious harm was not.`,
+        text: `${a.start === 'regular' ? noWeight(a) ? 'Familiar. You stop each set with one or two repetitions left.' : 'Familiar. You begin at your usual weights and stop with one or two repetitions left.' : noWeight(a) ? 'Slower and easier than you may expect.' : 'Slower and lighter than you may expect.'} Some soreness in the day or two after is normal. In studies, minor complaints were a little more common with exercise, and serious harm was not.`,
         source: 'harm',
       }] : [];
     case 'week': {
@@ -156,8 +156,8 @@ export function reasons(q: Question, a: Answers): Note[] {
       if (a.areas.length) return [{ label: firstWorkout(a).some((r, i) => r.move.id !== firstWorkout({ ...a, areas: [] })[i]?.move.id) ? 'What this changes' : 'How we take care', text: careText(a) }];
       return a.areasSaid ? [{ label: 'What this changes', text: `Nothing is taken out. Your first workout stays ${list(names)}.` }] : [];
     case 'change':
-      return a.change === null ? [] : a.change === 'no' ? [{ label: 'What happens next', text: 'You’ll be asked how it feels after each workout. If something hurts, you can swap it on the spot.' }]
-        : [{ label: 'Until then', text: `New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your ${areaText(a)}.${held(a)}` }];
+      return a.change === null ? [] : a.change === 'no' ? [{ label: 'What happens next', text: 'You’ll be asked how it feels after each workout. If something hurts, you can swap it or leave it out on the spot.' }]
+        : [{ label: 'Until then', text: `${a.areas.includes('balance') ? 'Anything new, severe or getting worse, your balance included, should be checked by a clinician before you train it.' : `New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your ${areaText(a)}.`}${held(a)}` }];
     case 'health':
       return a.health === null ? [] : a.health === 'none' ? [{ label: 'Why we asked', text: 'Sports-medicine guidance no longer sends everyone to a doctor first. It would still advise a check for about half of adults over 40.', source: 'check' }]
         : [{ label: 'What this changes', text: 'Your plan is written and waits for you. We’ll remind you of this before the first workout. form doesn’t replace a clinician.', source: 'check' }];
@@ -180,8 +180,8 @@ function careText(a: Answers): string {
     back: `${has('bridge') ? 'Hip work starts lying down, with your lower back supported.' : rows.some((r) => r.slot === 'hinge') ? 'Hinges go only as far as your back stays comfortable.' : 'Every movement stays in the range your back finds comfortable.'}${has('one-arm-row') ? ' You row with one hand on a chair.' : ''}`,
     shoulders: has('floor-press') ? 'Pressing happens on the floor, which stops the movement early.' : has('chest-press') ? 'You press on a machine, where the path is steady.' : has('counter-push-up') ? 'Push-ups are done against a counter, which is lighter on your shoulders than the floor.' : 'Presses stop where your shoulders are comfortable.',
     hips: 'Movements stay in the range your hips find comfortable.', neck: 'Nothing heavy goes overhead or rests on your shoulders.',
-    wrists: has('floor-press') || has('chest-press') ? 'You press with straight wrists.' : 'Push-ups are done against a counter, which puts less weight on your wrists. They still bend, so stop if that hurts.',
-    ankles: has('wall-calf') ? 'Calf raises are done with a hand on the wall.' : 'Squats go only as deep as your ankles allow.',
+    wrists: has('floor-press') || has('chest-press') ? 'You press with straight wrists.' : has('counter-push-up') ? 'Push-ups are done against a counter, which puts less weight on your wrists. They still bend, so stop if that hurts.' : 'Keep your wrists straight as you push and lift.',
+    ankles: has('wall-calf') ? 'Calf raises are done with a hand on the wall.' : has('leg-press') ? 'You press on a machine, where your feet stay flat.' : 'Squats go only as deep as your ankles allow.',
     balance: has('chair-squat') ? 'Squats go down to a chair, so there is a seat behind you.' : 'Do the standing movements beside a wall or counter.',
   };
   return AREAS.filter((x) => a.areas.includes(x.id)).map((x) => line[x.id]).join(' ');
@@ -194,12 +194,20 @@ export const STOPS: readonly Stop[] = [
   { id: 'first', tab: 'First weeks', lead: [{ t: 'In the first weeks, you are' }, n('learning the movements.')], text: 'The weights feel light on purpose. You may be sore for a day or two after, and minor complaints like that were somewhat more common in 378 trials.', source: 'harm',
     life: () => 'You know what to do without reading it twice.' },
   { id: 'habit', tab: 'Two months', lead: [{ t: 'Around two months, training may' }, n('feel like part of your week.')], text: 'It took people anywhere from 18 to 254 days, and missing one day didn’t set them back. Yours may come early or late.', source: 'habit',
-    life: (a) => (a.days.length ? `${DAY_NAME[a.days[0]]} arrives and the question is what to eat after, not whether to train.` : 'A training day arrives and you no longer debate it.'), range: { from: '18 days', to: '254 days', what: 'How long a habit took to settle', mark: 0.2, band: [0, 1] } },
+    life: (a) => (a.days.length ? `${DAY_NAME[a.days[0]]} arrives and the question is what to eat after, not whether to train.` : 'A training day arrives and you no longer debate it.'), range: { from: '18 days', to: '254 days', what: 'How long a habit took to settle. The ring marks two months.', mark: 0.2, band: [0, 1] } },
   { id: 'twelve', tab: 'Three months', lead: [{ t: 'By three months, studies could' }, n('measure the difference.')], text: 'On one 12-week program, 585 adults gained anywhere from nothing to 250%. People differ that much, so you set the weight for each set, and no average does.', source: 'spread', extra: 'eighties',
     life: (a) => GOAL_LIFE[a.goals[0] ?? 'everyday'], range: { from: '0%', to: '250%', what: 'Strength gained on the same program', band: [0, 1] } },
   { id: 'year', tab: 'A year', lead: [{ t: 'Over a year, small workouts' }, n('add up.')], text: 'Gym records of 14,690 adults, averaging 48, showed roughly 30 to 50% more strength after a year of one short workout a week. There was no comparison group.', source: 'year',
     life: () => 'You lift something, and remember later that you used to plan for it.', range: { from: '30%', to: '50%', what: 'Strength added in the first year', band: [0, 1] } },
 ];
+
+/** The same point in the year, in words that fit how this person starts. */
+export function stopFor(i: number, a: Answers): Pick<Stop, 'lead' | 'text'> {
+  const x = STOPS[i], sore = 'You may be sore for a day or two after, and minor complaints like that were somewhat more common in 378 trials.';
+  if (x.id !== 'first') return x;
+  if (a.start === 'regular') return { lead: [{ t: 'In the first weeks, you are' }, n('settling into a new routine.')], text: `Some movements will be new, even if training is not. ${sore}` };
+  return noWeight(a) ? { lead: x.lead, text: `The movements feel easy on purpose. ${sore}` } : x;
+}
 
 /* ---------------- how a study becomes a line ---------------- */
 export type Rule = Readonly<{ id: string; tab: string; lead: readonly Seg[]; source: SourceId }>;
@@ -239,4 +247,4 @@ export const askFor = (q: Question, a: Answers): (typeof ASK)[Question] => (q ==
   : { ...ASK.body, ask: 'One detail, if you’d like', hint: 'Used for your warm-up. Nothing else.', why: 'Your age sets the length of the warm-up. We don’t ask for your weight or height, because nothing in your plan would use them. You can skip this.' });
 
 /** The plan's one rule for moving up. It is ours, and the page says so. */
-export const MOVING_UP = 'When every set of a movement feels easy two workouts in a row, add one repetition to each. At 12, take the next weight up, if the movement uses one, and go back to 8. This rule is our own, not a finding.';
+export const MOVING_UP = 'When every set of a movement feels easy two workouts in a row, add one repetition to each. At 12, take the next weight up and go back to 8. Where there is no weight, lower more slowly instead. This rule is our own, not a finding.';

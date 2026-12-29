@@ -1,9 +1,9 @@
 import { describe, expect, test } from '@jest/globals';
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
-import { ASK, reasons, RED_FLAGS, rulesFor, sentence, STOPS } from '../../src/features/onboarding-written/copy';
+import { ASK, reasons, RED_FLAGS, rulesFor, sentence, stopFor, STOPS } from '../../src/features/onboarding-written/copy';
 import { hasFigure, movement } from '../../src/features/onboarding-written/figure/movements';
 import {
-  choicesFor, doseText, EMPTY, firstWorkout, gentler, heldCount, movedText, MOVES, needsClinician, nextScreen, pickArea, pickGoal, previousScreen, QUESTIONS, SAMPLE, sessionMinutes, upcoming, warmUp, warmUpMinutes, weightUsed, type Answers,
+  choicesFor, doseText, EMPTY, firstWorkout, changeOpen, gentler, heldCount, movedText, MOVES, needsClinician, nextScreen, pickArea, pickChange, pickGoal, pickHealth, previousScreen, QUESTIONS, rather, restore, restoreMove, SAMPLE, sessionMinutes, upcoming, warmUp, warmUpMinutes, weightUsed, type Answers,
 } from '../../src/features/onboarding-written/model';
 import { SOURCES } from '../../src/features/onboarding-written/sources';
 import { WrittenOnboarding } from '../../src/features/onboarding-written/WrittenOnboarding';
@@ -43,7 +43,7 @@ describe('written onboarding rules', () => {
 
   test('a worsening area holds only the movements that load it, and asks for a clinician first', () => {
     const a = answers({ areas: ['knees'], change: 'yes' });
-    expect(firstWorkout(a).filter((row) => row.held).map((row) => row.slot)).toEqual(['squat']);
+    expect(firstWorkout(a).filter((row) => row.held).map((row) => row.slot)).toEqual(['squat', 'calf']);
     expect(needsClinician(a)).toBe(true);
     expect(needsClinician(answers({ health: 'known' }))).toBe(true);
     expect(needsClinician(SAMPLE)).toBe(false);
@@ -53,7 +53,7 @@ describe('written onboarding rules', () => {
     const a = answers({ areas: ['balance'], change: 'yes' }), waiting = firstWorkout(a).filter((row) => row.held);
     expect(waiting.map((row) => row.move.id)).toEqual(['chair-squat', 'dumbbell-row', 'dumbbell-rdl', 'wall-calf']);
     expect(reasons('change', a)[0].text).toContain('four movements on hold');
-    expect(warmUp(a).map((step) => step.id)).toEqual(['arms']);
+    expect(warmUp(a).map((step) => step.id)).toEqual(['arms', 'easy']);
   });
 
   test('the care text describes the movements that are really in the plan, for every area', () => {
@@ -97,11 +97,44 @@ describe('written onboarding rules', () => {
 
   test('only an area that was checked comes off hold', () => {
     const a = answers({ areas: ['knees', 'hips'], change: 'yes' }), held = (x: Answers) => firstWorkout(x).filter((row) => row.held).map((row) => row.slot);
-    expect(held(a)).toEqual(['squat', 'hinge']);
-    expect(held({ ...a, cleared: ['hips'] })).toEqual(['squat']);
+    expect(held(a)).toEqual(['squat', 'pull', 'hinge', 'calf']);
+    expect(held({ ...a, cleared: ['hips'] })).toEqual(['squat', 'calf']);
     expect(needsClinician({ ...a, cleared: ['hips'] })).toBe(true);
     expect(needsClinician({ ...a, cleared: ['hips', 'knees'] })).toBe(false);
     expect(needsClinician(answers({ health: 'symptoms', cleared: ['knees'] }))).toBe(true);
+  });
+
+  test('a new answer about change or health is not covered by an earlier check', () => {
+    const a = answers({ change: 'yes', health: 'known', cleared: ['knees', 'health'] });
+    expect(pickChange(a, 'yes')).toMatchObject({ cleared: ['health'] });
+    expect(pickHealth(a, 'symptoms')).toMatchObject({ cleared: ['knees'] });
+    expect(needsClinician({ ...a, ...pickHealth(a, 'symptoms') })).toBe(true);
+    expect(rather('careful', a)).toMatchObject({ areas: [], change: null, areasPrivate: true });
+  });
+
+  test('what waits is decided movement by movement, and there is always a warm-up when something can be done', () => {
+    const held = (areas: Answers['areas'], patch: Partial<Answers> = {}) => firstWorkout(answers({ areas, change: 'yes', minutes: 60, ...patch })).filter((row) => row.held).map((row) => row.move.id);
+    expect(held(['hips'])).toContain('dumbbell-row');
+    expect(held(['wrists'])).toEqual(expect.arrayContaining(['dumbbell-squat', 'dumbbell-row', 'floor-press', 'dumbbell-rdl', 'biceps-curl']));
+    for (const areas of [['hips'], ['balance'], ['knees', 'shoulders', 'back'], ['knees'], ['neck', 'wrists']] as Answers['areas'][]) for (const kit of [['none'], ['dumbbells', 'chair'], ['machines']] as Answers['kit'][]) {
+      const a = answers({ areas, change: 'yes', kit }), rows = firstWorkout(a);
+      if (rows.some((row) => !row.held)) expect(warmUpMinutes(a)).toBeGreaterThanOrEqual(3);
+      for (const row of rows.filter((x) => !x.held)) for (const other of choicesFor(a, row.slot)) expect(firstWorkout({ ...a, swaps: { [row.slot]: other.id } }).find((x) => x.slot === row.slot)!.held).toBe(false);
+    }
+  });
+
+  test('undo puts back one question or one movement, never what was changed since', () => {
+    const was = answers({}), now = answers({ days: ['mon', 'thu', 'sat'], swaps: { push: 'counter-push-up' }, loads: { 'squat:0': 15, 'push:0': 20 } });
+    expect(restore('week', now, was)).toEqual({ ...now, days: ['mon', 'thu'] });
+    expect(restoreMove('push', now, was)).toEqual({ ...now, swaps: {}, loads: { 'squat:0': 15 } });
+    expect(restoreMove('push', { ...now, unit: 'kg', loads: {} }, { ...was, loads: { 'push:0': 15 } }).loads).toEqual({});
+  });
+
+  test('a plan without weights does not talk about weights, and a regular is not called a learner', () => {
+    const bare = answers({ kit: ['none'], start: 'new' });
+    expect(sentence('start', bare).map((x) => x.t).join(' ')).not.toMatch(/light weights/);
+    expect(stopFor(0, bare).text).not.toMatch(/weights/);
+    expect(stopFor(0, answers({ start: 'regular' })).lead[1].t).not.toMatch(/learning/);
   });
 
   test('when a movement hurts, only easier ones that respect the sore areas are offered', () => {
@@ -110,6 +143,7 @@ describe('written onboarding rules', () => {
     expect(gentler(sore, 'squat', squat.move)).toEqual([]);
     const push = MOVES.find((x) => x.id === 'floor-press')!;
     expect(gentler(sore, 'push', push).map((x) => x.id)).toEqual(['counter-push-up']);
+    expect(gentler(answers({ kit: ['machines'], areas: ['balance'], change: 'yes' }), 'push', MOVES.find((x) => x.id === 'chest-press')!)).toEqual([]);
     expect(choicesFor(answers({ kit: all, areas: ['back'] }), 'hinge').map((x) => x.id)).not.toContain('dumbbell-rdl');
   });
 
@@ -195,6 +229,11 @@ describe('written onboarding page', () => {
     await fireEvent.press(screen.getByTestId('written-line-careful'));
     await fireEvent.press(screen.getByTestId('written-area-hips'));
     await fireEvent.press(screen.getByTestId('written-edit-done'));
+    await fireEvent.press(screen.getByTestId('written-back'));
+    await fireEvent.press(screen.getByTestId('written-continue'));
+    expect(changeOpen(answers({ areas: ['knees', 'hips'], change: null }))).toBe(true);
+    expect(screen.queryByTestId('written-look-over')).toBeNull();
+    await fireEvent.press(screen.getByTestId('written-ask-change'));
     await fireEvent.press(screen.getByTestId('written-change-yes'));
     await fireEvent.press(screen.getByTestId('written-edit-done'));
     expect(screen.getByTestId('written-care')).toBeTruthy();
@@ -203,5 +242,17 @@ describe('written onboarding page', () => {
     await fireEvent.press(screen.getByTestId('written-cleared-knees'));
     await fireEvent.press(screen.getByTestId('written-checked-done'));
     expect(screen.queryByTestId('written-care')).toBeNull();
+  });
+  test('symptoms added while a workout is open bring the reminder back before it goes on', async () => {
+    await render(<WrittenOnboarding initialScreen="first" />);
+    await fireEvent.press(screen.getByTestId('written-warm-done'));
+    await fireEvent.press(screen.getByTestId('written-log'));
+    await fireEvent.press(screen.getByTestId('written-back'));
+    await fireEvent.press(screen.getByTestId('written-line-health'));
+    await fireEvent.press(screen.getByTestId('written-health-symptoms'));
+    await fireEvent.press(screen.getByTestId('written-edit-done'));
+    await fireEvent.press(screen.getByTestId('written-go-on'));
+    expect(screen.queryByTestId('written-log')).toBeNull();
+    expect(screen.getByTestId('written-confirm-checked')).toBeTruthy();
   });
 });

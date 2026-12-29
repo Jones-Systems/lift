@@ -4,11 +4,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
-import { AREAS, COUNT_WORD, lower, GOAL_LIFE, MOVING_UP, reasons, sentence, STOPS, UNKNOWN, type Seg } from './copy';
+import { AREAS, COUNT_WORD, lower, GOAL_LIFE, MOVING_UP, reasons, sentence, stopFor, STOPS, UNKNOWN, type Seg } from './copy';
 import { MovementPlate, preloadFigure } from './figure/MovementPlate';
 import { hasFigure } from './figure/movements';
 import { css, useReading, Words } from './look';
-import { answered, choicesFor, dateText, DAY_NAME, doseText, firstWorkout, heldCount, needsClinician, QUESTIONS, warmUp, areasWaiting, healthWaits, minutesText, movedText, sessionMinutes, type Area, type SlotId, loadStart, loadStep, setsPerMove, upcoming, warmUpMinutes, weighted, type Answers, type PlanRow, type Question, type Reminder } from './model';
+import { answered, choicesFor, dateText, DAY_NAME, doseText, firstWorkout, heldCount, needsClinician, QUESTIONS, warmUp, areasWaiting, changeOpen, healthWaits, restoreMove, minutesText, movedText, sessionMinutes, type Area, type SlotId, loadStart, loadStep, setsPerMove, upcoming, warmUpMinutes, weighted, type Answers, type PlanRow, type Question, type Reminder } from './model';
 import type { Finished } from './FirstWorkout';
 import { Choice, Forward, IconTap, Line, Quiet, Sheet, SourceLink } from './parts';
 import { rememberTap, Sentence } from './Sentence';
@@ -16,17 +16,17 @@ import { SOURCES, type SourceId } from './sources';
 import { dim, size, sp } from './tokens';
 import type { Undo } from './WrittenOnboarding';
 
-type RowUndo = Readonly<{ slot: string; kind: 'swap' | 'sets' | 'out'; was: Answers }>;
+type RowUndo = Readonly<{ slot: SlotId; kind: 'swap' | 'sets' | 'out'; was: Answers }>;
 const FELT: Record<NonNullable<Finished['felt']> | 'none', string> = { fine: 'It felt fine.', hard: 'It felt hard.', hurt: '', none: '' };
 type Props = { a: Answers; setAnswers: (next: Answers) => void; undo: Undo; onUndo: () => void; editing: Question | null; onEdit: (q: Question) => void; onSource: (id: SourceId) => void; onUrgent: () => void; onStart: () => void; /** Sets already logged in a workout that is still open. */ going?: number; onFigure: () => void; onSave: () => void; onBack: () => void; /** Written once the first workout is done. */ done?: Finished | null };
 
 export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onSource, onUrgent, onStart, going = 0, onFigure, onSave, onBack, done }: Props) {
   const { c, face, large } = useReading(), insets = useSafeAreaInsets(), scroll = useRef<ScrollView | null>(null), spots = useRef<Partial<Record<Question, View | null>>>({});
   const rows = useMemo(() => firstWorkout(a), [a]), next = useMemo(() => upcoming(a, new Date()), [a]), [confirm, setConfirm] = useState(false), [open, setOpen] = useState<string | null>(null), [naming, setNaming] = useState(false), [rowUndo, setRowUndo] = useState<RowUndo | null>(null), [stop, setStop] = useState(0), [allSources, setAllSources] = useState(false);
-  const minutes = sessionMinutes(a), held = heldCount(rows), left = rows.filter((r) => !r.held && !r.out), allHeld = !left.length, wait = needsClinician(a), first = healthWaits(a), warm = warmUp(a), [checking, setChecking] = useState(false);
+  const minutes = sessionMinutes(a), held = heldCount(rows), left = rows.filter((r) => !r.held && !r.out), allHeld = !left.length, wait = needsClinician(a), first = healthWaits(a), ask = changeOpen(a), cautions = [a.health === 'private' ? PRIVATE : '', a.areasPrivate ? PAIN : ''].filter(Boolean).join(' '), warm = warmUp(a), [checking, setChecking] = useState(false);
   const goal = left.length === rows.length ? 'Start the first workout' : left.length === 1 ? 'Start with the one that isn’t on hold' : 'Start with the ones not on hold';
   /** The first of several small changes to a movement is the one Undo goes back to. */
-  const adjust = (slot: string, patch: Partial<Answers>) => { setRowUndo((u) => (u?.slot === slot && u.kind === 'sets' ? u : { slot, kind: 'sets', was: a })); setAnswers({ ...a, ...patch }); };
+  const adjust = (slot: SlotId, patch: Partial<Answers>) => { setRowUndo((u) => (u?.slot === slot && u.kind === 'sets' ? u : { slot, kind: 'sets', was: a })); setAnswers({ ...a, ...patch }); };
 
   // The figure is fetched while the plan is read, so it is there when a movement is opened.
   useEffect(() => { preloadFigure(firstWorkout(a).flatMap((r) => (r.move.figure ? [r.move.figure] : []))); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -38,7 +38,7 @@ export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onS
   }, [editing, a.look]);
 
   const moved = undo ? movedText(undo.was, a) : null;
-  const line = (q: Question) => (answered(q, a) || editing === q || undo?.q === q || (q === 'health' && a.health === 'private') ? (
+  const line = (q: Question) => (answered(q, a) || editing === q || (q === 'change' && ask) || undo?.q === q || (q === 'health' && a.health === 'private') ? (
     <View key={q} ref={(v) => { spots.current[q] = v; }}>
       <Line id={q} segs={sentence(q, a)} as="body" onPress={() => onEdit(q)} />
       {undo?.q === q && moved ? <Sentence id="moved" as="note" color={c.soft} segs={[{ t: moved }]} testID="written-moved" /> : null}
@@ -69,18 +69,19 @@ export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onS
 
         {needsClinician(a) ? (
           <View style={[s.care, { backgroundColor: c.care }]} testID="written-care">
-            <Words as="body" strong color={c.careInk}>{first ? 'Speak with a clinician before the first workout.' : `Have your ${areaList(areasWaiting(a))} checked before you train ${areasWaiting(a).length === 1 && ['neck', 'back', 'balance'].includes(areasWaiting(a)[0]) ? 'it' : 'them'}.`}</Words>
-            <Words as="note" color={c.careInk}>{held ? `${allHeld ? 'Every movement is' : held === 1 ? 'One movement is' : `${COUNT_WORD[held].replace(/^./, (x) => x.toUpperCase())} movements are`} on hold until you have. ` : ''}Your plan is written and will wait.</Words>
+            <Words as="body" strong color={c.careInk}>{first ? 'Speak with a clinician before the first workout.' : `Have your ${areaList(areasWaiting(a))} checked before you train ${isOne(areasWaiting(a)) ? 'it' : 'them'}.`}</Words>
+            <Words as="note" color={c.careInk}>{held ? `${held === rows.length ? 'Every movement is' : held === 1 ? 'One movement is' : `${COUNT_WORD[held].replace(/^./, (x) => x.toUpperCase())} movements are`} ${first ? `also on hold until your ${areaList(areasWaiting(a))} ${isOne(areasWaiting(a)) ? 'has' : 'have'} been checked` : 'on hold until then'}. ` : ''}Your plan is written and will wait.</Words>
             <Quiet label="When to get urgent care" icon="octagon-alert" color={c.careInk} onPress={onUrgent} style={s.inlineAction} />
             <Quiet label="I’ve been checked" icon="check" color={c.careInk} onPress={() => setChecking(true)} style={s.inlineAction} testID="written-checked" />
           </View>
-        ) : a.health === 'private' ? <Words as="note" color={c.soft} style={s.aside}>{PRIVATE}</Words> : null}
+        ) : null}
+        {cautions ? <Words as="note" color={c.soft} style={s.aside}>{cautions}</Words> : null}
 
         <View style={s.block}>
           <View>
             <Words as="heading" header>Your first workout</Words>
             {done ? <Sentence id="done" as="body" segs={[{ t: 'You did it on' }, { t: `${dateText(done.date)}, ${done.sets} ${done.sets === 1 ? 'set' : 'sets'}.`, kind: 'answer' }, { t: FELT[done.felt ?? 'none'] }]} testID="written-done" /> : null}
-            {done?.felt === 'hurt' ? <><Words as="note" color={c.soft}>{`${done.hurt ? `The ${lower(done.hurt.name)} hurt.` : 'Something hurt.'} Open it below to swap it or leave it out. If`} it is new, severe or getting worse, have it checked before you train it again.</Words><Quiet label="When to get urgent care" icon="octagon-alert" onPress={onUrgent} style={s.inlineAction} /></> : null}
+            {done?.felt === 'hurt' ? <><Words as="note" color={c.soft}>{`${!done.hurt ? 'Something hurt. Open the movement below to swap it or leave it out.' : `The ${lower(done.hurt.name)} hurt. ${rows.some((r) => !r.out && r.move.name === done.hurt?.name) ? 'Open it below to swap it or leave it out.' : 'It is no longer in your plan.'}`} If the pain is new, severe or getting worse, have it checked before you train it again.`}</Words><Quiet label="When to get urgent care" icon="octagon-alert" onPress={onUrgent} style={s.inlineAction} /></> : null}
             {done ? null : <Words as="note" color={c.soft}>{allHeld ? (held ? 'It waits until you’ve been checked.' : 'Every movement is left out. Put one back to begin.') : `About ${minutes} minutes${next[0] ? `. ${DAY_NAME[next[0].day]}, ${dateText(next[0].date)}` : ''}.`}</Words>}
           </View>
           <View>
@@ -97,8 +98,8 @@ export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onS
               <Row key={row.slot} row={row} a={a} open={open === row.slot} onOpen={() => setOpen(open === row.slot ? null : row.slot)}
                 onReps={(i, reps) => adjust(row.slot, { reps: { ...a.reps, [`${row.slot}:${i}`]: reps } })} onLoad={(i, load) => adjust(row.slot, { loads: { ...a.loads, [`${row.slot}:${i}`]: load } })}
                 onSwap={(id) => { setRowUndo({ slot: row.slot, kind: 'swap', was: a }); setAnswers({ ...a, swaps: { ...a.swaps, [row.slot]: id }, loads: Object.fromEntries(Object.entries(a.loads).filter(([k]) => !k.startsWith(`${row.slot}:`))) }); }}
-                undo={rowUndo?.slot === row.slot ? rowUndo.kind : undefined} onOut={() => { setRowUndo({ slot: row.slot, kind: 'out', was: a }); setAnswers({ ...a, out: row.out ? a.out.filter((x) => x !== row.slot) : [...a.out, row.slot] }); }}
-                onFigure={onFigure} hurt={done?.hurt?.slot === row.slot} onUndo={() => { if (rowUndo) setAnswers({ ...a, swaps: rowUndo.was.swaps, reps: rowUndo.was.reps, loads: rowUndo.was.loads, out: rowUndo.was.out }); setRowUndo(null); }} />
+                undo={rowUndo?.slot === row.slot && rowUndo.was.unit === a.unit ? rowUndo.kind : undefined} onOut={() => { setRowUndo({ slot: row.slot, kind: 'out', was: a }); setAnswers({ ...a, out: row.out ? a.out.filter((x) => x !== row.slot) : [...a.out, row.slot] }); }}
+                onFigure={onFigure} hurt={done?.hurt?.name === row.move.name} onUndo={() => { if (rowUndo) setAnswers(restoreMove(rowUndo.slot, a, rowUndo.was)); setRowUndo(null); }} />
             ))}
           </View>
           <View style={s.tight}>
@@ -127,15 +128,15 @@ export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onS
               </Pressable>
             ))}
           </View>
-          <Sentence id="plan-expect" segs={STOPS[stop].lead} as="heading" />
-          <Sentence id="plan-expect-body" segs={[{ t: STOPS[stop].text }]} as="body" />
+          <Sentence id="plan-expect" segs={stopFor(stop, a).lead} as="heading" />
+          <Sentence id="plan-expect-body" segs={[{ t: stopFor(stop, a).text }]} as="body" />
           <Words as="note" color={c.soft}>{stop === 2 ? GOAL_LIFE[a.goals[0] ?? 'everyday'] : STOPS[stop].life(a)}</Words>
           <View><SourceLink id={STOPS[stop].source} onOpen={onSource} /><Words as="small" color={c.soft}>From studies, not a promise from form. People differ a lot.</Words></View>
         </View>
 
         <View style={s.block}>
           <Words as="heading" header>Where it comes from</Words>
-          <Words as="body">The rules in this plan are built from published research. Open any study to see what it found, what we did with it and where it stops.</Words>
+          <Words as="body">Much of this plan is built from published research. Where a rule is our own, it says so. Open any study to see what it found, what we did with it and where it stops.</Words>
           <View>
             {(allSources ? used : used.slice(0, 4)).map((id) => (
               <Pressable key={id} testID={`written-list-${id}`} accessibilityRole="button" accessibilityLabel={`Open ${SOURCES[id].short}`} onPress={() => onSource(id)} style={({ pressed }) => [s.sourceRow, pressed && s.pressed]}>
@@ -161,9 +162,10 @@ export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onS
 
       {editing ? null : (
         <View style={[s.foot, { backgroundColor: c.deep, paddingBottom: insets.bottom + sp.s12 }]}>
-          {allHeld ? <Forward label="Save it for later" icon={null} onPress={onSave} testID="written-save" />
+          {ask ? <Forward label="Answer one question first" onPress={() => onEdit('change')} testID="written-ask-change" />
+            : allHeld ? <Forward label="Save it for later" icon={null} onPress={onSave} testID="written-save" />
             : done ? <><Forward label="Save my plan" icon={null} onPress={onSave} testID="written-save" /><Quiet label="Do this workout again" color={c.deepInk} onPress={() => setConfirm(true)} testID="written-look-over" /></>
-              : going ? <><Forward label="Go on with your workout" onPress={onStart} testID="written-go-on" /><Quiet label="Save it for later" color={c.deepInk} onPress={onSave} testID="written-save" /></>
+              : going ? <><Forward label="Go on with your workout" onPress={() => (first ? setConfirm(true) : onStart())} testID="written-go-on" /><Quiet label="Save it for later" color={c.deepInk} onPress={onSave} testID="written-save" /></>
               : <><Forward label={held ? goal : 'Start the first workout'} onPress={() => setConfirm(true)} testID="written-look-over" /><Quiet label="Save it for later" color={c.deepInk} onPress={onSave} testID="written-save" /></>}
         </View>
       )}
@@ -171,7 +173,8 @@ export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onS
         <Sheet title={done ? 'Start this workout again?' : 'Start your first workout?'} onClose={() => setConfirm(false)} testID="written-confirm"
           footer={first ? <><Forward onPaper label="Not yet" icon={null} onPress={() => setConfirm(false)} testID="written-start-not-now" /><Quiet label="I’ve been checked" onPress={() => { setConfirm(false); setChecking(true); }} testID="written-confirm-checked" /></>
             : <><Forward onPaper label="Start workout" onPress={() => { setConfirm(false); onStart(); }} testID="written-start" /><Quiet label="Not now" onPress={() => setConfirm(false)} testID="written-start-not-now" /></>}>
-          {first ? <View style={[s.care, s.careIn, { backgroundColor: c.care }]}><Words as="note" strong color={c.careInk}>Please speak with a clinician before you begin.</Words></View> : a.health === 'private' ? <Words as="note" color={c.soft}>{PRIVATE}</Words> : null}
+          {first ? <View style={[s.care, s.careIn, { backgroundColor: c.care }]}><Words as="note" strong color={c.careInk}>Please speak with a clinician before you begin.</Words></View> : null}
+          {cautions ? <Words as="note" color={c.soft}>{cautions}</Words> : null}
           <Words as="note" color={c.soft}>{`About ${minutes} minutes, ${setsPerMove(a)} sets of each.`}</Words>
           <View style={s.tight}>
             {warm.length ? <Words as="body">{`Warm-up, ${minutesText(warmUpMinutes(a))}`}</Words> : null}
@@ -184,6 +187,8 @@ export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onS
   );
 }
 
+const PAIN = 'If something is new, severe or getting worse, have it checked before you train it.';
+const isOne = (list: readonly Area[]) => list.length === 1 && ['neck', 'back', 'balance'].includes(list[0]);
 const PRIVATE = 'If you have a heart, metabolic or kidney condition, or symptoms with effort, speak with a clinician first.';
 const areaList = (list: readonly Area[]) => AREAS.filter((x) => list.includes(x.id)).map((x) => x.text).join(', ').replace(/, ([^,]+)$/, ' and $1');
 
@@ -191,12 +196,12 @@ const areaList = (list: readonly Area[]) => AREAS.filter((x) => list.includes(x.
 function Checked({ a, setAnswers, onClose }: { a: Answers; setAnswers: (next: Answers) => void; onClose: () => void }) {
   const { c } = useReading(), areas = a.change === 'yes' || a.change === 'unsure' ? AREAS.filter((x) => a.areas.includes(x.id)) : [], health = a.health === 'known' || a.health === 'symptoms';
   const rows = firstWorkout(a), held = heldCount(rows), flip = (id: Area | 'health') => setAnswers({ ...a, cleared: a.cleared.includes(id) ? a.cleared.filter((x) => x !== id) : [...a.cleared, id] });
-  const items: { id: Area | 'health'; label: string }[] = [...(health ? [{ id: 'health' as const, label: 'My heart, metabolic or kidney question' }] : []), ...areas.map((x) => ({ id: x.id, label: x.label }))];
+  const items: { id: Area | 'health'; label: string }[] = [...(health ? [{ id: 'health' as const, label: a.health === 'symptoms' ? 'My symptoms with effort' : 'My heart, metabolic or kidney condition' }] : []), ...areas.map((x) => ({ id: x.id, label: x.label }))];
   return (
     <Sheet title="What did a clinician check?" onClose={onClose} testID="written-checked-sheet" footer={<Forward onPaper label="Done" icon="check" onPress={onClose} testID="written-checked-done" />}>
       <Words as="body">Tick only what they said you can train with.</Words>
       <View style={s.checks}>{items.map((x) => { const on = a.cleared.includes(x.id); return <Pressable key={x.id} testID={`written-cleared-${x.id}`} accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={x.label} onPress={() => flip(x.id)} style={[s.check, { backgroundColor: on ? c.answer : c.mist }]}><Words as="ui" strong color={on ? c.paper : c.mistInk} style={s.grow}>{x.label}</Words>{on ? <Icon name="check" size="inline" color={c.paper} /> : null}</Pressable>; })}</View>
-      <Sentence id="checked" as="note" color={c.soft} segs={[{ t: held ? `${held === 1 ? 'One movement stays' : `${COUNT_WORD[held].replace(/^./, (x) => x.toUpperCase())} movements stay`} on hold.` : healthWaits(a) ? 'The plan still waits for the first one.' : 'Nothing is on hold now.' }]} testID="written-checked-result" />
+      <Sentence id="checked" as="note" color={c.soft} segs={[{ t: held ? `${held === 1 ? 'One movement stays' : `${COUNT_WORD[held].replace(/^./, (x) => x.toUpperCase())} movements stay`} on hold.` : healthWaits(a) ? 'The first workout still waits for your health answer.' : 'Nothing is on hold now.' }]} testID="written-checked-result" />
     </Sheet>
   );
 }

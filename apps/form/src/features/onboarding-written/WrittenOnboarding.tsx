@@ -4,13 +4,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ASK, askFor, partLabel, reasons, RED_FLAGS, rulesFor, sentence, STOPS, WELCOME, type Note } from './copy';
+import { ASK, askFor, partLabel, reasons, RED_FLAGS, rulesFor, sentence, stopFor, STOPS, WELCOME, type Note } from './copy';
 import { MovementPlate } from './figure/MovementPlate';
 import { FIGURE_CREDIT, FIGURE_CREDIT_DETAIL } from './figure/movements';
 import { FirstWorkout, NOT_STARTED, type Finished, type Progress } from './FirstWorkout';
 import { useWrittenFonts } from './fonts';
 import { css, ReadingProvider, useReading, Words } from './look';
-import { answered, EMPTY, isQuestion, nextScreen, PART, PARTS, previousScreen, QUESTIONS, SAMPLE, SCREENS, screensFor, type Answers, type Question, type Screen } from './model';
+import { answered, canSkip, changeOpen, EMPTY, isPrivate, isQuestion, nextScreen, PART, PARTS, previousScreen, QUESTIONS, rather, restore, SAMPLE, SCREENS, screensFor, type Answers, type Question, type Screen } from './model';
 import { Fact, Forward, IconTap, Line, Quiet, Sheet, SourceLink, SourceSheet } from './parts';
 import { PlanDocument } from './PlanDocument';
 import { Ask, Controls } from './Questions';
@@ -47,7 +47,7 @@ function startingAnswers(start: Screen): Answers {
 }
 
 function Flow({ start, answers: a, setAnswers }: { start: Screen; answers: Answers; setAnswers: (next: Answers) => void }) {
-  const { c, calm, stacked } = useReading();
+  const { c, calm, stacked, compact } = useReading();
   const [screen, setScreen] = useState<Screen>(start), [settled, setSettled] = useState<readonly Question[]>(() => QUESTIONS.filter((q) => SCREENS.indexOf(q) < SCREENS.indexOf(start)));
   const [undo, setUndo] = useState<Undo>(null), [panel, setPanel] = useState<Panel>(null), [editing, setEditing] = useState<Question | null>(null), [back, setBack] = useState<Screen | null>(null);
   const [stop, setStop] = useState(0), [done, setDone] = useState<Finished | null>(null), [progress, setProgress] = useState<Progress>(NOT_STARTED), [rule, setRule] = useState(0);
@@ -72,9 +72,10 @@ function Flow({ start, answers: a, setAnswers }: { start: Screen; answers: Answe
 
   const go = useCallback((next: Screen) => { rememberSentences(); setUndo(null); setEditing(null); setScreen(next); }, []);
   const change = useCallback((q: Question, patch: Partial<Answers>) => { if (settled.includes(q)) setUndo((u) => (u?.q === q ? u : { q, was: a })); setAnswers({ ...a, ...patch }); }, [a, setAnswers, settled]);
-  const takeBack = () => { if (undo) { setAnswers(undo.was); setUndo(null); } };
-  const forward = () => { if (isQuestion(screen) && !settled.includes(screen)) setSettled([...settled, screen]); if (screen === 'careful' && a.areas.length && a.change === null) go('change'); else if (back) { const to = back; setBack(null); go(to); } else go(nextScreen(screen, a)); };
-  const skip = () => { if (screen === 'careful') setAnswers({ ...a, areas: [], areasSaid: false, areasPrivate: true, change: null }); if (screen === 'health') setAnswers({ ...a, health: 'private' }); if (screen === 'body') setAnswers({ ...a, age: 'private', weight: null }); };
+  const takeBack = () => { if (undo) { setAnswers(restore(undo.q, a, undo.was)); setUndo(null); } };
+  const forward = () => { if (isQuestion(screen) && !settled.includes(screen)) setSettled([...settled, screen]); if (screen === 'careful' && changeOpen(a)) go('change'); else if (back) { const to = back; setBack(null); go(to); } else go(nextScreen(screen, a)); };
+  /** Can be chosen at any time, also in place of an answer already given. */
+  const skip = (q: Question) => (canSkip(q) && !isPrivate(q, a) && !(compact && answered(q, a) && !settled.includes(q)) ? <Quiet label="I’d rather not say" color={c.deepInk} onPress={() => change(q, rather(q, a))} testID="written-skip" style={s.skip} /> : null);
   const openSource = (id: SourceId) => setPanel({ kind: 'source', id });
   /** From an earlier line: change it here, then return to where you were. */
   const revisit = (q: Question) => { setPanel(null); if (screen === 'plan') setEditing(q); else if (q !== screen) { setBack(screen); go(q); } };
@@ -83,23 +84,23 @@ function Flow({ start, answers: a, setAnswers }: { start: Screen; answers: Answe
   // The light of the page warms as the year goes on.
   const tone = screen === 'months' ? [c.read0, c.read1, c.read2, c.read3][stop] : screen === 'rules' ? c.read0 : c.paper;
   const deep = screen === 'welcome' || screen === 'first';
-  const stops = STOPS[stop], rules = rulesFor(a), r = rules[rule];
+  const stops = { ...STOPS[stop], ...stopFor(stop, a) }, rules = rulesFor(a), r = rules[rule];
 
   let page: ReactNode = null, tray: ReactNode = null;
   if (screen === 'welcome') tray = <Welcome onBegin={() => go('want')} onAccount={() => setPanel({ kind: 'account', returning: true })} />;
   else if (screen === 'first') tray = <FirstWorkout progress={progress} setProgress={setProgress} onFigure={() => setPanel({ kind: 'figure' })} a={a} setAnswers={setAnswers} onUrgent={() => setPanel({ kind: 'urgent' })} onLeave={() => go('plan')} onDone={(x) => { setDone(x); setProgress(NOT_STARTED); go('plan'); }} />;
   else if (screen === 'plan') {
     page = <PlanDocument a={a} setAnswers={setAnswers} undo={undo} onUndo={takeBack} editing={editing} onEdit={setEditing} onSource={openSource} onUrgent={() => setPanel({ kind: 'urgent' })} going={Object.values(progress.done).reduce((n, x) => n + x, 0)} onFigure={() => setPanel({ kind: 'figure' })} onStart={() => go('first')} onSave={() => setPanel({ kind: 'account' })} onBack={() => go(previousScreen('plan', a))} done={done} />;
-    tray = editing ? <><Ask q={editing} a={a} onHelp={() => setPanel({ kind: 'why', q: editing })} /><Controls q={editing} a={a} change={(p) => change(editing, p)} /><Forward label="Done" icon="check" need={answered(editing, a) || a.areasPrivate || a.health === 'private' ? null : ASK[editing].need} onPress={() => { if (editing === 'careful' && a.areas.length && a.change === null) setEditing('change'); else setEditing(null); }} testID="written-edit-done" /></> : null;
+    tray = editing ? <><Ask q={editing} a={a} onHelp={() => setPanel({ kind: 'why', q: editing })} /><Controls q={editing} a={a} change={(p) => change(editing, p)} /><Forward label="Done" icon="check" need={answered(editing, a) ? null : askFor(editing, a).need} onPress={() => { if (editing === 'careful' && changeOpen(a)) setEditing('change'); else setEditing(null); }} testID="written-edit-done" />{skip(editing)}</> : null;
   } else if (isQuestion(screen)) {
-    const q = screen, done = answered(q, a), skippable = q === 'careful' || q === 'health' || q === 'body';
+    const q = screen, done = answered(q, a);
     page = <Writing q={q} a={a} undo={undo} onUndo={takeBack} onAnswer={revisit} onSource={openSource} onUrgent={() => setPanel({ kind: 'urgent' })} />;
     tray = (
       <>
         <Ask q={q} a={a} onHelp={() => setPanel({ kind: 'why', q })} />
         <Controls q={q} a={a} change={(p) => change(q, p)} />
         <Forward label={back ? 'Back to where you were' : q === 'body' ? 'Read the whole plan' : 'Continue'} need={done ? null : askFor(q, a).need} onPress={forward} testID="written-continue" />
-        {skippable && !done ? <Quiet label="I’d rather not say" color={c.deepInk} onPress={skip} testID="written-skip" style={s.skip} /> : null}
+        {skip(q)}
       </>
     );
   } else if (screen === 'months') {

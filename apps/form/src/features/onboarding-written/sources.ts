@@ -30,7 +30,7 @@ export const SOURCES: Record<SourceId, Source> = {
   who: {
     id: 'who', kind: 'Guideline, World Health Organization', short: 'WHO guideline, 2020',
     found: 'It recommends muscle-strengthening for all major muscle groups on at least two days a week.',
-    use: 'We suggest two or three days, and every workout works your legs, chest, back and arms.', limit: 'A short workout leaves some muscle groups out, such as the abdomen. The guideline is general advice, and does not endorse form.',
+    use: 'We suggest two or three days, and every workout works your legs, chest, back and arms.', limit: 'These workouts leave some muscle groups out, such as the abdomen. The guideline is general advice, and does not endorse form.',
     cite: 'Bull FC et al. 2020. Br J Sports Med.', url: doi('10.1136/bjsports-2020-102955'),
   },
   survey: {

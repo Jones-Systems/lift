@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { AGES, AREAS, askFor, GOALS, HEALTHS, KITS, MINUTE_CHOICES, PLACES, STARTS } from './copy';
 import { css, useReading, Words } from './look';
-import { DAYS, DAY_NAME, pickArea, pickDay, pickGoal, pickKit, pickPlace, weightUsed, type Answers, type Question } from './model';
+import { DAYS, DAY_NAME, pickArea, pickChange, pickHealth, pickNoArea, pickDay, pickGoal, pickKit, pickPlace, weightUsed, type Answers, type Question } from './model';
 import { Choice, Help, IconTap, Quiet } from './parts';
 import { rememberTap } from './Sentence';
 import { dim, size, sp, time } from './tokens';
@@ -71,18 +71,18 @@ export function Controls({ q, a, change }: { q: Question; a: Answers; change: Ch
       return (
         <View style={flow}>
           {AREAS.map((x) => <Choice key={x.id} many label={x.label} on={a.areas.includes(x.id)} onPress={() => change(pickArea(a, x.id))} testID={`written-area-${x.id}`} />)}
-          <Choice many label="Nothing today" on={a.areasSaid && !a.areas.length} onPress={() => change({ areas: [], areasSaid: true, areasPrivate: false, change: null, swaps: {} })} testID="written-area-none" />
+          <Choice many label="Nothing today" on={a.areasSaid && !a.areas.length} onPress={() => change(pickNoArea(a))} testID="written-area-none" />
         </View>
       );
     case 'change':
       return (
         <View accessibilityRole="radiogroup" style={stack}>
-          <Choice wide label="No, it’s been like this a while" on={a.change === 'no'} onPress={() => change({ change: 'no' })} testID="written-change-no" />
-          <Choice wide label="Yes" on={a.change === 'yes'} onPress={() => change({ change: 'yes' })} testID="written-change-yes" />
-          <Choice wide label="Not sure" on={a.change === 'unsure'} onPress={() => change({ change: 'unsure' })} testID="written-change-unsure" />
+          <Choice wide label="No, it’s been like this a while" on={a.change === 'no'} onPress={() => change(pickChange(a, 'no'))} testID="written-change-no" />
+          <Choice wide label="Yes" on={a.change === 'yes'} onPress={() => change(pickChange(a, 'yes'))} testID="written-change-yes" />
+          <Choice wide label="Not sure" on={a.change === 'unsure'} onPress={() => change(pickChange(a, 'unsure'))} testID="written-change-unsure" />
         </View>
       );
-    case 'health': return <View accessibilityRole="radiogroup" style={stack}>{HEALTHS.map((x) => <Choice key={x.id} wide label={x.label} detail={x.detail} on={a.health === x.id} onPress={() => change({ health: x.id })} testID={`written-health-${x.id}`} />)}</View>;
+    case 'health': return <View accessibilityRole="radiogroup" style={stack}>{HEALTHS.map((x) => <Choice key={x.id} wide label={x.label} detail={x.detail} on={a.health === x.id} onPress={() => change(pickHealth(a, x.id))} testID={`written-health-${x.id}`} />)}</View>;
     case 'body': return <Body a={a} change={change} />;
   }
 }
@@ -100,7 +100,7 @@ function Specimen({ name, big, bold, on, onPress, testID }: { name: string; big:
 
 const LB = 0.4536, START_LB = 160, LEAST = 70, MOST = 450;
 function Body({ a, change }: { a: Answers; change: Change }) {
-  const { c, face } = useReading(), [adding, setAdding] = useState(false), [draft, setDraft] = useState<string | null>(null);
+  const { c, face, large } = useReading(), [adding, setAdding] = useState(false), [draft, setDraft] = useState<string | null>(null);
   const kg = a.unit === 'kg', shown = a.weight === null ? '' : `${Math.round(kg ? a.weight * LB : a.weight)}`, age = a.age === 'private' ? null : a.age;
   const move = (d: number) => { setDraft(null); const now = kg ? Math.round((a.weight ?? START_LB) * LB) / LB : a.weight ?? START_LB; change({ weight: a.weight === null ? now : Math.min(MOST, Math.max(LEAST, now + d * (kg ? 2 / LB : 5))), age }); };
   const type = (text: string) => { const clean = text.replace(/[^0-9]/g, '').slice(0, 3), lb = Number(clean) / (kg ? LB : 1); setDraft(clean); if (lb >= LEAST && lb <= MOST) change({ weight: lb, age }); };
@@ -112,7 +112,7 @@ function Body({ a, change }: { a: Answers; change: Change }) {
           <View style={[s.stepper, { backgroundColor: c.choice, borderColor: c.deepHair }]}>
             <IconTap icon="minus" label="Less" color={c.deepInk} onPress={() => move(-1)} testID="written-weight-less" />
             <TextInput value={draft ?? shown} onChangeText={type} onBlur={() => setDraft(null)} inputMode="numeric" keyboardType="number-pad" maxLength={3} placeholder={a.unit} placeholderTextColor={c.deepSoft} accessibilityLabel={`Your weight in ${kg ? 'kilograms' : 'pounds'}`} testID="written-weight"
-              style={[s.value, { color: c.deepInk, fontFamily: face.display }, css({ outlineStyle: 'none' })]} />
+              style={[s.value, large && s.valueLarge, { color: c.deepInk, fontFamily: face.display }, css({ outlineStyle: 'none' })]} />
             <IconTap icon="plus" label="More" color={c.deepInk} onPress={() => move(1)} testID="written-weight-more" />
           </View>
           <View style={s.flow} accessibilityRole="radiogroup" accessibilityLabel="Unit">{(['lb', 'kg'] as const).map((x) => (
@@ -132,5 +132,5 @@ const s = StyleSheet.create({
   dayHit: { minHeight: size.target, flexGrow: 1, flexShrink: 1, maxWidth: sp.s96, paddingHorizontal: sp.s2, alignItems: 'center', justifyContent: 'center' }, day: { width: '100%', maxWidth: size.target, height: size.target, paddingHorizontal: sp.s4, borderRadius: size.pill, borderWidth: size.hair, alignItems: 'center', justifyContent: 'center' },
   specimen: { flex: 1, borderRadius: size.sheet, borderWidth: size.hair, paddingVertical: sp.s16, paddingHorizontal: sp.s8, alignItems: 'center', gap: sp.s4 }, sample: { height: size.target, justifyContent: 'center' },
   addWeight: { alignSelf: 'flex-start', borderWidth: size.hair, borderRadius: size.pill, paddingHorizontal: sp.s16 },
-  weight: { flexDirection: 'row', alignItems: 'center', gap: sp.s4, flexWrap: 'wrap' }, stepper: { flexDirection: 'row', alignItems: 'center', borderRadius: size.pill, borderWidth: size.hair }, value: { width: sp.s64, height: size.target, textAlign: 'center', fontSize: sp.s20 }, unit: { minWidth: size.target, minHeight: size.target, borderRadius: size.pill, borderWidth: size.hair, alignItems: 'center', justifyContent: 'center' },
+  weight: { flexDirection: 'row', alignItems: 'center', gap: sp.s4, flexWrap: 'wrap' }, stepper: { flexDirection: 'row', alignItems: 'center', borderRadius: size.pill, borderWidth: size.hair }, value: { width: sp.s64, height: size.target, textAlign: 'center', fontSize: sp.s20 }, valueLarge: { width: sp.s96, height: sp.s64, fontSize: sp.s32 }, unit: { paddingHorizontal: sp.s12, minWidth: size.target, minHeight: size.target, borderRadius: size.pill, borderWidth: size.hair, alignItems: 'center', justifyContent: 'center' },
 });
