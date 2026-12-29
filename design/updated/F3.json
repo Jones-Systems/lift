@@ -6,10 +6,10 @@
   "changes": [
     "All drawn scenery and cartoon faces are gone. Each group has one deep color of its own, and people are shown by their initial.",
     "You type your own messages and replies, and can edit them, take them back, and undo that. Two replies show and one tap opens the rest. Only your own words are blue.",
-    "A shared workout shows one column for each set. Open it to see every set and the movement, and tap I did this too to log it for yourself.",
-    "Logging and sharing always start at Only me. You tick the groups each time, choose whether weights show, and can take it back.",
-    "Chat is for talking. Together is for how today is going, the week and updates. Its deep color fills the whole screen, so the two never look alike.",
-    "Just reading, blocking, hiding and leaving all work, say what changed where you changed it, and have Undo beside them."
+    "A shared workout shows a realistic 3D person for each exercise, with the reps under it. Open it to see every set and the movement, turn the person by dragging, and tap I did this too to log it for yourself.",
+    "Logging and sharing always start at Only me. You tick the groups each time, choose whether weights show, and can take it back or undo a private log.",
+    "Chat is for talking. Together is only for how today is going: your check-in, everyone else in their own words, and the week. Its deep color fills the whole screen, so the two never look alike.",
+    "Half-written words, open replies and your place in the chat are kept when you look elsewhere. Hiding, blocking and leaving show Undo where the change happened."
   ],
   "build": {
     "command": "cd apps/form && npm ci && EXPO_NO_DOTENV=1 npx expo export --platform web --output-dir dist",

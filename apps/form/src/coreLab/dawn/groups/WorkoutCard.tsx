@@ -29,16 +29,16 @@ const atFirst = 3;
 function Sets({ theme, workout, color, live, still }: { theme: Theme; workout: SharedWorkout; color: string; live: boolean; still: boolean }) {
   const moves = workout.moves.slice(0, atFirst);
   const most = Math.max(...moves.flatMap(m => m.sets.map(set => set.reps)), 1);
-  const { width } = useRoomy();
+  const { width, large } = useRoomy();
   const narrow = width < 365;
   const slim = narrow || moves.reduce((n, m) => n + m.sets.length, 0) > 8;
   // Names under the columns get room to stay whole when a person reads larger text.
   const text = Math.max(1, useStudioFontScale());
   let order = 0;
   return (
-    <View style={styles.chart}>
-      {moves.map(move => (
-        <View key={move.id} style={[styles.group, { maxWidth: Math.max((narrow ? size.groupSlim : size.groupMin) * text, move.sets.length * ((slim ? size.columnSlim : size.column) + size.columnGap)) }]} accessible accessibilityLabel={`${move.name}: ${move.sets.map(set => set.reps).join(', ')} reps`}>
+    <View style={[styles.chart, large && styles.wraps]}>
+      {moves.map(move => ({ move, bars: move.sets.length * ((slim ? size.columnSlim : size.column) + size.columnGap) })).map(({ move, bars }) => (
+        <View key={move.id} style={[styles.group, { minWidth: bars, maxWidth: Math.max((narrow ? size.groupSlim : size.groupMin) * text, bars) }]} accessible accessibilityLabel={`${move.name}: ${move.sets.map(set => set.reps).join(', ')} reps`}>
           <View style={styles.columns}>
             {move.sets.map((set, i) => (
               <Grow key={i} still={still} index={live ? 0 : order++} share={0.32 + 0.68 * set.reps / most} height={size.chart} width={slim ? size.columnSlim : size.column} color={color}>
@@ -141,7 +141,8 @@ export function WorkoutCard({ theme, workout, tone, own = false, open = false, l
 
 const styles = StyleSheet.create({
   card: { borderRadius: r.card, paddingHorizontal: s.x16, paddingTop: s.x14, paddingBottom: s.x4, gap: s.x10 },
-  chart: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', columnGap: s.x10, rowGap: s.x10 },
+  wraps: { flexWrap: 'wrap' },
+  chart: { flex: 1, minWidth: 0, flexDirection: 'row', columnGap: s.x14, rowGap: s.x10 },
   group: { gap: s.x4, flexShrink: 1 },
   columns: { flexDirection: 'row', alignItems: 'flex-end', gap: size.columnGap },
   reps: { textAlign: 'center' },

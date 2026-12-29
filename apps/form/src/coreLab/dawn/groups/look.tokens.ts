@@ -24,7 +24,7 @@ export const look = {
   r: { small: 12, tail: 7, bubble: 20, card: 26, sheet: 32, full: 999, column: 7 },
   size: {
     touch: 44, field: 50, button: 54, face: 38, faceSmall: 32, faceTiny: 26, tab: 44, step: 48, still: 72, stillSmall: 56,
-    column: 22, columnSlim: 15, groupMin: 76, groupSlim: 64, reps: 20, columnGap: 5, chart: 62, week: 72, weekColumn: 26, switchWidth: 54, switchHeight: 32, knob: 26, swatch: 46, dot: 9,
+    column: 22, columnSlim: 15, groupMin: 88, groupSlim: 78, reps: 20, columnGap: 5, chart: 62, week: 72, weekColumn: 26, switchWidth: 54, switchHeight: 32, knob: 26, swatch: 46, dot: 9,
     dialog: 520, body: 190, bodyShort: 168, setMark: 58, noteMin: 88, session: 190, option: 128, optionSlim: 112, optionWide: 150, bubbleMax: '88%' as const,
   },
   type: {
