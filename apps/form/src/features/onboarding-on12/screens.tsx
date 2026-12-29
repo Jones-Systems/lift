@@ -3,6 +3,7 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { Pressable, ScrollView, View, type GestureResponderEvent } from 'react-native';
 import { Icon } from '../shared/icons';
 import { Figure } from './body/Figure';
+import { Still } from './body/Still';
 import { hasFigure } from './figures';
 import type { ScreenName } from './flow';
 import {
@@ -133,7 +134,7 @@ function ExperienceScreen({ answers, change, open }: ScreenProps) {
       <View accessibilityRole="radiogroup" style={st.stack8}>
         {EXPERIENCES.map((e) => <Choice key={e.id} testID={`on12-experience-${e.id}`} title={e.title} on={answers.experience === e.id} onPress={() => { if (answers.experience !== e.id) change({ experience: e.id }, said[e.id]); }}><Why>{e.why}</Why></Choice>)}
       </View>
-      {answers.experience === 'new' ? <Sourced text="The figure is from a national survey." source="survey" open={open} /> : answers.experience === 'returning' ? <Sourced text="The people in that trial were around 32. Older men were studied separately." source="layoff" open={open} /> : null}
+      {answers.experience === 'new' ? <Sourced text="One in four comes from a national survey, in which people reported their own activity." source="survey" open={open} /> : answers.experience === 'returning' ? <Sourced text="The people in that trial were around 32. Older men were studied separately." source="layoff" open={open} /> : null}
     </View>
   );
 }
@@ -263,11 +264,11 @@ function SessionScreen({ answers, local, setLocal, open }: ScreenProps) {
     <View style={st.stack12}>
       <Title>What the first session feels like</Title>
       <Segments testID="on12-moment" label="Moment" value={local.moment} onChange={(moment) => setLocal((l) => ({ ...l, moment }))} options={MOMENTS.map((x, i) => ({ id: i, title: x.title }))} />
-      {first && hasFigure(first.figure) && !large ? <Person id={first.figure} name={first.name} playing={local.moment === 1 || local.moment === 2} low={short} still={still} open={open} age={answers.age} /> : null}
       <Slide key={local.moment}>
         <Txt role="lead">{m.text}</Txt>
         {m.source ? <Sourced text={m.honest} source={m.source} open={open} /> : <Txt tone="soft">{m.honest}</Txt>}
       </Slide>
+      {first && hasFigure(first.figure) && !large ? <Person id={first.figure} name={first.name} playing={local.moment === 1 || local.moment === 2} low={short} still={still} open={open} age={answers.age} /> : null}
     </View>
   );
 }
@@ -324,7 +325,7 @@ function WeightsScreen({ answers, change, open }: ScreenProps) {
   const step = (by: number) => <Pressable testID={`on12-weight-${by > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={by > 0 ? 'More' : 'Less'} onPress={() => put(shown + by)} style={({ pressed }) => [st.stepBtn, { backgroundColor: pressed ? c.press : c.rest }]}><Icon name={by > 0 ? 'plus' : 'minus'} color={c.ink} /></Pressable>;
   return (
     <View style={st.stack16}>
-      <Title help={<Help label="Why we ask your body weight" onPress={() => open('why-weight')} />} sub="Only used to suggest first weights. You correct them after one set.">About how much do you weigh?</Title>
+      <Title help={<Help label="Why we ask your body weight" onPress={() => open('why-weight')} />} sub="Drag, or tap plus and minus. It is only used to suggest first weights, which you correct after one set.">About how much do you weigh?</Title>
       <View style={st.between}>
         {step(-1)}
         <View style={[st.center, st.fill]}><Txt role="display" testID="on12-weight">{answers.bodyKg === null ? 'Not set' : `${shown} ${answers.unit}`}</Txt></View>
@@ -333,8 +334,8 @@ function WeightsScreen({ answers, change, open }: ScreenProps) {
       <View testID="on12-weight-slider" accessible accessibilityRole="adjustable" accessibilityLabel="Body weight" accessibilityValue={{ text: `${shown} ${answers.unit}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => put(shown + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
         onLayout={(e) => setWide(e.nativeEvent.layout.width)} ref={(v) => { v?.measure?.((_x, _y, _w, _h, x) => { if (x !== undefined && Math.abs(x - left) > 1) setLeft(x); }); }}
         onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false} onResponderGrant={slide} onResponderMove={slide} style={st.sliderHit}>
-        <View style={[st.sliderTrack, { backgroundColor: c.help }]} pointerEvents="none"><View style={[st.sliderFill, { width: share, backgroundColor: c.action }]} /></View>
-        <View pointerEvents="none" style={[st.sliderThumb, { left: share, backgroundColor: c.action }]} />
+        <View style={[st.sliderTrack, { backgroundColor: c.help }]} pointerEvents="none"><View style={[st.sliderFill, { width: share, backgroundColor: answers.bodyKg === null ? c.edge : c.action }]} /></View>
+        <View pointerEvents="none" style={[st.sliderThumb, { left: share, backgroundColor: answers.bodyKg === null ? c.soft : c.action }]} />
       </View>
       <Segments testID="on12-unit" label="Unit" value={answers.unit} onChange={(unit) => change({ unit })} options={[{ id: 'lb', title: 'Pounds' }, { id: 'kg', title: 'Kilograms' }]} />
       <View style={st.stack8}>
@@ -364,12 +365,14 @@ function PlanScreen(p: ScreenProps) {
   );
 }
 
+const sentence = (x: string) => x[0].toUpperCase() + x.slice(1);
 function MoveRow({ m, on, flip, answers, change, open }: ScreenProps & { m: Move; on: boolean; flip: () => void }) {
-  const { tone: c, still } = useSetting(), others = optionsFor(answers, m.slot), last = m.sets[m.sets.length - 1];
+  const { tone: c, still, large } = useSetting(), others = optionsFor(answers, m.slot), last = m.sets[m.sets.length - 1];
   return (
     <View style={[st.move, { backgroundColor: c.rest }]}>
       <Pressable testID={`on12-move-${m.slot}`} accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={flip} style={({ pressed }) => [st.moveHead, pressed && { backgroundColor: c.press }]}>
-        <View style={st.fill}><Txt role="strong">{m.name}</Txt><Txt role="small" tone="soft">{`${m.sets.length} sets of ${last.reps}, ${weightText(answers, last.kg, m.loaded)}`}</Txt></View>
+        {hasFigure(m.figure) && !large ? <View style={st.thumb}><Still move={m.figure} middle age={answers.age === '35' ? 'younger' : 'older'} label="" /></View> : null}
+        <View style={st.fill}><Txt role="strong">{m.name}</Txt><Txt role="small" tone="soft">{`${m.sets.length} sets: ${m.sets.map((x) => x.reps).join(', ')}. ${sentence(weightText(answers, last.kg, m.loaded))}`}</Txt></View>
         <Icon name={on ? 'chevron-up' : 'chevron-down'} size="inline" color={c.soft} />
       </Pressable>
       {on ? (

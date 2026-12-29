@@ -50,7 +50,7 @@ export function Drawer({ id, onClose, answers, go }: { id: DrawerId | null; onCl
     return (
       <Sheet {...at} title="Where this comes from">
         <Txt>The rules in your plan are built from published research. Open any of it. None of these studies tested form, and none of them endorses it.</Txt>
-        <View style={st.stack8}>{ids.map((s) => <SourceRow key={s} id={s} open={open === s} onToggle={() => setOpen(open === s ? null : s)} />)}</View>
+        <View style={st.stack8}>{ids.map((s) => <SourceRow sheet key={s} id={s} open={open === s} onToggle={() => setOpen(open === s ? null : s)} />)}</View>
         <Txt role="strong">What form does not know</Txt>
         {NOT_KNOWN.map((line) => <Txt key={line} tone="soft">{line}</Txt>)}
       </Sheet>

@@ -1,12 +1,12 @@
-// Two things the shared exercise format cannot say, kept outside it so the shared engine stays as it is: an empty hand is
-// relaxed and open instead of closed round a bar that is not there, and some movements need a solid thing beside the body.
+// The shared engine closes every hand round a bar. A movement with nothing in the hands gets them opened here instead, after
+// it has been solved, so the engine stays as it is.
 import type { Body, Side } from '../../shared/figure3d/body';
 import { add, IDENTITY, inv, mul, rotate, slerp, type Quat, type Vec } from '../../shared/figure3d/math';
 import { at, createGrasp, type Bones } from '../../shared/figure3d/solve';
 import { STRIDE, type Track } from '../../shared/figure3d/track';
 
-/** 0 is a flat hand, 1 a closed one. A hand at ease lies between. */
-const AT_EASE = 0.3;
+/** 0 is a flat hand, 1 a closed one. A hand at ease lies between, and one that carries the body lies flat. */
+const AT_EASE = 0.3, FLAT: readonly string[] = ['raised-push-up'];
 const DIGITS = [...['i', 'm', 'r', 'l'].map((f) => [1, 2, 3].map((n) => f + n)), ['thA', 'thB', 'thC']];
 type Finger = { name: string; r: Quat; p: Vec };
 
@@ -33,7 +33,7 @@ const done = new WeakSet<Track>();
  * Opens the hands of a compiled movement that has nothing in them. Call it when a track is chosen, before it is drawn. A
  * second call on the same track does nothing. Only finger bones change: every other joint stays as the engine solved it.
  */
-export function openHands(body: Body, track: Track, ease = AT_EASE): Track {
+export function openHands(body: Body, track: Track, ease = FLAT.includes(track.id) ? 0 : AT_EASE): Track {
   if (done.has(track) || track.exercise.load.kind !== 'none' || !['free', 'sides'].includes(track.exercise.hands.mode)) return track;
   done.add(track);
   const { data, row, samples } = track, place = (name: string): number => body.names.indexOf(name) * STRIDE;

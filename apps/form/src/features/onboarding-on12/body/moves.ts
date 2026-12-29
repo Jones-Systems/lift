@@ -2,7 +2,7 @@
 // moves3d, so what is on screen is always the movement that is named, never a stand-in for another one.
 import figureHeader from '../../../../assets/figure/figure.json';
 import { EXERCISE_FILES } from '../../shared/figure3d/exercises';
-import { ON12_EXERCISE_FILES, ON12_VIEWS } from '../moves3d';
+import { ON12_EXERCISE_FILES, ON12_SUPPORTS, ON12_VIEWS, type Support } from '../moves3d';
 
 export type MoveId = 'chair-squat' | 'dumbbell-squat' | 'hip-hinge' | 'dumbbell-rdl' | 'raised-push-up' | 'dumbbell-row'
   | 'back-squat' | 'reverse-lunge' | 'calf-raise' | 'deadlift' | 'romanian-deadlift' | 'bench-press' | 'push-up'
@@ -40,6 +40,8 @@ const ALL: readonly MoveInfo[] = [
 /** Every exercise file the person can play. */
 const FILES: Readonly<Record<string, unknown>> = { ...EXERCISE_FILES, ...ON12_EXERCISE_FILES };
 export const exerciseFile = (id: MoveId): unknown => FILES[id];
+/** The seat or table a movement needs, if any. */
+export const supportOf = (id: string): Support | undefined => ON12_SUPPORTS[id];
 /** The movements that have a file. A view written beside the file wins over the one above. */
 export const MOVES: readonly MoveInfo[] = ALL.filter((m) => FILES[m.id]).map((m) => ({ ...m, ...ON12_VIEWS[m.id] }));
 /** Whether there is a moving figure for a movement. */

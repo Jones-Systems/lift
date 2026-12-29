@@ -31,7 +31,8 @@ export function Onboarding12({ initial }: { initial?: string }) {
   const spec = SPEC[screen], clear = answers.look === 'clear', scale = (previewScale ?? 1) * (clear ? CLEAR_SCALE : 1), large = scale > 1.5;
   const [face] = useState(faceOf);
   const tall = Math.min(height, K.phoneHigh), short = tall < 700;
-  const setting = useMemo<Setting>(() => ({ tone: (clear ? CLEAR_TONES : TONES)[spec.ground], ground: spec.ground, face: FACES[face], scale, large, still, clear, short }), [clear, spec.ground, face, scale, large, still, short]);
+  const narrow = Math.min(width, K.phone) < K.narrow;
+  const setting = useMemo<Setting>(() => ({ narrow, tone: (clear ? CLEAR_TONES : TONES)[spec.ground], ground: spec.ground, face: FACES[face], scale, large, still, clear, short }), [narrow, clear, spec.ground, face, scale, large, still, short]);
 
   const route = routeFor(answers), index = route.indexOf(screen), questions = questionsFor(answers), asking = questions.indexOf(screen);
   const weeks = useMemo(() => buildWeeks(answers), [answers]);
@@ -51,15 +52,15 @@ export function Onboarding12({ initial }: { initial?: string }) {
   const undo = () => { if (note?.before) { const { before } = note; setAnswers(before); setNote({ text: 'Put back as it was.', before: null }); } };
   const chooseWeek = (n: number) => { setNote(null); setSelected(n); if (screen === 'notice') setLocal((l) => ({ ...l, stretch: STRETCHES.findIndex((s) => n >= s.weeks[0] && n <= s.weeks[1]) })); };
 
-  const pathHeight = spec.path === 'none' ? 0 : large || (short && spec.path === 'low') ? K.path.least : short ? K.path[spec.path === 'tall' ? 'mid' : 'low'] : K.path[spec.path] + (tall > 800 ? K.path.roomy[spec.path] : 0);
+  const pathHeight = spec.path === 'none' ? 0 : large || (short && spec.path === 'low') ? K.path.least : short ? K.path[screen === 'welcome' ? 'low' : spec.path === 'tall' ? 'mid' : 'low'] : K.path[spec.path] + (tall > 800 ? K.path.roomy[spec.path] : 0);
   const view: PathView = screen === 'missed' && local.missedTab === 'habit' ? 'habit' : large && spec.path === 'low' ? 'plain' : spec.view;
   const stretch = screen === 'notice' && selected === null ? STRETCHES[local.stretch].weeks : screen === 'plan' && local.tab === 'weeks' && selected === null ? local.stage : null;
   const goal = GOALS.find((g) => g.id === answers.goal);
 
-  const words = selected && screen !== 'session' ? describeWeek(answers, weeks, selected) : null;
+  const words = selected && screen !== 'session' ? describeWeek(answers, weeks, selected) : screen === 'notice' ? STRETCH_WORDS[local.stretch] : null;
   const caption = note ? { text: note.text } : words ?? { text: restingCaption(screen, answers, totalSessions(weeks)) };
   const captionBlock = caption.text || words ? (
-    <View style={[st.page, st.caption, spec.path === 'low' && !words && !note && st.captionLow]}>
+    <View style={[st.page, st.caption, spec.path === 'low' && !words && st.captionLow]}>
       <View style={st.fill} accessibilityLiveRegion="polite">
         {words && !note ? <Txt role="small" strong testID="on12-week-title">{words.title}</Txt> : null}
         <Txt role="small" tone={note ? 'ink' : 'soft'} testID="on12-caption">{caption.text}</Txt>
@@ -83,7 +84,7 @@ export function Onboarding12({ initial }: { initial?: string }) {
 
   const path = pathHeight ? (
     <>
-      <TwelveWeeks weeks={weeks} height={pathHeight} view={view} selected={selected} onSelect={chooseWeek} stretch={stretch} end={screen === 'welcome' ? null : goal ? goal.short : null}
+      <TwelveWeeks weeks={weeks} height={pathHeight} view={view} selected={selected} onSelect={chooseWeek} stretch={stretch} end={screen === 'welcome' ? null : goal ? goal.aim : null}
         label={`Your next twelve weeks: ${totalSessions(weeks)} sessions${answers.missed.length ? `, ${answers.missed.length} missed` : ''}. Drag to choose a week.`} />
       {captionBlock}
     </>
@@ -110,10 +111,11 @@ export function Onboarding12({ initial }: { initial?: string }) {
         </View>
         {large ? null : path}
         <ScrollView ref={scroll} testID="on12-scroll" style={st.fill} contentContainerStyle={st.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          {large ? path : null}
+          {large && path ? <View style={st.pathInPage}>{path}</View> : null}
           <Arrive key={screen} still={still}><ScreenOf screen={screen} {...props} /></Arrive>
         </ScrollView>
         <View style={[st.page, st.footer, { paddingBottom: insets.bottom + sp.n14 }]}>
+          <View pointerEvents="none" style={st.fade}><Svg width="100%" height="100%"><Defs><LinearGradient id={`on12f-${spec.ground}`} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={setting.tone.bottom} stopOpacity={0} /><Stop offset="1" stopColor={setting.tone.bottom} /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#on12f-${spec.ground})`} /></Svg></View>
           <FootOf screen={screen} ready={readyFor(screen, answers)} {...props} />
         </View>
         <Drawer id={drawer} onClose={() => setDrawer(null)} answers={answers} change={change} go={go} />
@@ -122,13 +124,19 @@ export function Onboarding12({ initial }: { initial?: string }) {
   );
 }
 
+/** The three parts of the path in a few words: new, familiar, and where strength may show while the work stays hard. */
+const STRETCH_WORDS = [
+  { title: 'New, and a little awkward', text: 'The work is light here, because the movements are what you are learning.' },
+  { title: 'More familiar', text: 'There is less to remember. Some weeks still feel like a step back.' },
+  { title: 'Strength may begin to show', text: 'The last sets stay hard, because the work grows with you.' },
+] as const;
+
 /** What the path says while nothing has just changed. */
 function restingCaption(screen: ScreenName, a: Answers, sessions: number): string {
   switch (screen) {
     case 'welcome': return 'Each mark is one session. Drag along the weeks to look closer.';
     case 'look': return 'Everything on screen changes with this, the path included.';
-    case 'goal': return a.goal ? 'The far end of the path now carries your reason.' : 'Your answer names the far end of this path.';
-    case 'notice': return 'Weeks are a guide. People move along this path at very different speeds.';
+    case 'goal': return a.goal ? 'Your reason now stands on the path.' : 'Your answer gives this path its reason.';
     case 'experience': return 'Your answer sets how long the first, lighter weeks last.';
     case 'week': return a.days.length ? `${sessions} sessions if nothing gets in the way. Something usually does.` : 'Choose at least one day.';
     case 'missed': return 'Choose any week on the path, then miss it.';

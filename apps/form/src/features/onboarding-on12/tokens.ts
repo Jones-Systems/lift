@@ -46,9 +46,9 @@ export const sp = { n2: 2, n4: 4, n6: 6, n8: 8, n10: 10, n12: 12, n14: 14, n16: 
 
 /** Text roles: size, line height. Multiplied by the look (1 or 1.18) and by the review bar's large text. */
 export const TYPE = {
-  display: [36, 40], title: [27, 32], lead: [18, 26], body: [17, 24], strong: [17, 23], small: [15, 21], tiny: [13, 17],
+  display: [36, 40], displayShort: [30, 34], title: [27, 32], lead: [18, 26], body: [17, 24], strong: [17, 23], small: [15, 21], tiny: [13, 17],
 } as const;
-export type TypeRole = keyof typeof TYPE;
+export type TypeRole = Exclude<keyof typeof TYPE, 'displayShort'>;
 export const CLEAR_SCALE = 1.17;
 
 export const K = {
@@ -56,8 +56,8 @@ export const K = {
   radius: 20, radiusSmall: 14, pill: 999, hair: 1, stroke: 2, ring: 3,
   /** Path heights: roomy phone, compact phone, very short or very large text. */
   path: { tall: 236, mid: 178, low: 132, least: 100, roomy: { tall: 44, mid: 16, low: 18 } },
-  pathPad: 16, weekLabel: 28, marksShare: 0.34, markWide: 3, markWideMost: 5.4, markGap: 1.4, columnR: 14,
-  sheetTop: 26, sheetMax: 0.88, grab: 40, grabH: 4, figure: 250, figureLow: 190, thumb: 26, track: 6, caption: 66, progressH: 3, wordmark: 24, dot: 9, faded: 0.45, phone: 402, phoneHigh: 874, sheetFrom: 520, glow: 720,
+  pathPad: 16, weekLabel: 28, marksShare: 0.34, markWide: 3, markWideMost: 5.4, markGap: 2.1, columnR: 14,
+  sheetTop: 26, sheetMax: 0.88, grab: 40, grabH: 4, figure: 250, figureLow: 190, thumb: 26, track: 6, caption: 66, progressH: 3, wordmark: 24, dot: 9, faded: 0.45, phone: 402, narrow: 380, thumbW: 52, thumbH: 68, fade: 28, phoneHigh: 874, sheetFrom: 520, glow: 720,
 } as const;
 
 /** Milliseconds. The path's own movement is a wave that runs from week 1 to week 12. */
@@ -86,9 +86,9 @@ export const st = StyleSheet.create({
   caption: { minHeight: K.caption, flexDirection: 'row', alignItems: 'flex-start', gap: sp.n10, paddingTop: sp.n4 },
   undo: { minHeight: 44, borderRadius: K.pill, paddingHorizontal: sp.n14, flexDirection: 'row', alignItems: 'center', gap: sp.n6 },
   seg: { flexDirection: 'row', borderRadius: K.pill, padding: sp.n4 },
-  segItem: { flex: 1, minHeight: 44, borderRadius: K.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.n6 },
-  days: { flexDirection: 'row', justifyContent: 'space-between' },
-  day: { width: K.day, height: K.target, borderRadius: K.radiusSmall, alignItems: 'center', justifyContent: 'center' },
+  segItem: { flexGrow: 1, flexBasis: 'auto', minHeight: 44, borderRadius: K.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.n6 },
+  days: { flexDirection: 'row', gap: sp.n6 },
+  day: { flex: 1, maxWidth: K.day + sp.n8, height: K.target, borderRadius: K.radiusSmall, alignItems: 'center', justifyContent: 'center' },
   scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: '#06201bB8' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: sp.n8, width: '100%', maxWidth: K.maxWidth, alignSelf: 'center' },
   grab: { width: K.grab, height: K.grabH, borderRadius: K.pill, alignSelf: 'center' },
@@ -106,9 +106,11 @@ export const st = StyleSheet.create({
   pathBox: { width: '100%', maxWidth: K.maxWidth, alignSelf: 'center' }, pinned: { position: 'absolute', left: 0, right: 0, bottom: 0 }, top: { alignItems: 'flex-start' }, shrink: { flexShrink: 1 },
   sheetFrame: { flex: 1, width: '100%', maxWidth: K.phone, maxHeight: K.phoneHigh, margin: 'auto', overflow: 'hidden' }, sheetMost: { maxHeight: '90%' }, sheetTitle: { paddingTop: sp.n8 }, link: { minHeight: 44, gap: sp.n8 },
   why: { paddingHorizontal: sp.n16, paddingBottom: sp.n14 }, figureBox: { width: '100%', overflow: 'hidden' }, tight: { gap: sp.n2 }, grow: { flexGrow: 1 },
-  clip: { overflow: 'hidden' }, glow: { position: 'absolute', top: -K.glow * 0.32, left: 0, width: K.glow, height: K.glow }, captionLow: { minHeight: 44 },
+  clip: { overflow: 'hidden' }, glow: { position: 'absolute', top: -K.glow * 0.32, left: 0, width: K.glow, height: K.glow }, captionLow: { minHeight: 54 },
   lookButton: { minWidth: 48, height: 36, borderRadius: K.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.n12, marginRight: sp.n6 },
   creditHit: { minHeight: 28, justifyContent: 'center' }, box: { width: 26, height: 26, borderRadius: 8, borderWidth: K.stroke, alignItems: 'center', justifyContent: 'center' },
+  fade: { position: 'absolute', left: 0, right: 0, top: -K.fade, height: K.fade }, thumb: { width: K.thumbW, height: K.thumbH, marginVertical: -sp.n4, marginLeft: -sp.n8 },
+  pathInPage: { paddingBottom: sp.n20 },
   center2: { textAlign: 'center' }, right: { textAlign: 'right' }, under: { textDecorationLine: 'underline' },
   sliderHit: { height: K.target, justifyContent: 'center' }, sliderTrack: { height: K.track, borderRadius: K.pill },
   sliderFill: { position: 'absolute', left: 0, height: K.track, borderRadius: K.pill },

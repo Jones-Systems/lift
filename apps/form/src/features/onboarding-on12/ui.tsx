@@ -4,16 +4,16 @@ import { Animated, Easing, Linking, Modal, Pressable, ScrollView, Text, View, ty
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../shared/icons';
 import { SOURCES, type SourceId } from './sources';
-import { K, T, TYPE, sp, st, type Face, type GroundId, type Tone, type TypeRole } from './tokens';
+import { CLEAR_TONES, K, T, TONES, TYPE, sp, st, type Face, type GroundId, type Tone, type TypeRole } from './tokens';
 
-export type Setting = { tone: Tone; ground: GroundId; face: Face; scale: number; large: boolean; still: boolean; clear: boolean; short: boolean };
+export type Setting = { tone: Tone; ground: GroundId; face: Face; scale: number; large: boolean; still: boolean; clear: boolean; short: boolean; narrow: boolean };
 export const SettingContext = createContext<Setting | null>(null);
 export function useSetting(): Setting { const s = useContext(SettingContext); if (!s) throw new Error('ON12 parts need a setting'); return s; }
 
 export function Txt({ role = 'body', tone = 'ink', color, strong, children, style, header, center, live, testID, lines }: {
   role?: TypeRole; tone?: 'ink' | 'soft' | 'action'; color?: string; strong?: boolean; children: ReactNode; style?: StyleProp<TextStyle>; header?: boolean; center?: boolean; live?: boolean; testID?: string; lines?: number;
 }) {
-  const { tone: c, face, scale, large } = useSetting(), [size, line] = TYPE[role], head = role === 'display' || role === 'title';
+  const { tone: c, face, scale, large, short } = useSetting(), [size, line] = TYPE[role === 'display' && short ? 'displayShort' : role], head = role === 'display' || role === 'title';
   // Headings are already large, so the largest text setting raises them less than the words people read.
   const k = head && large ? Math.min(scale, 1.4) : scale;
   return (
@@ -72,7 +72,7 @@ export function Chip({ title, on, onPress, testID, multi = true }: { title: stri
 }
 
 export function Segments<V extends string | number>({ options, value, onChange, testID, label }: { options: readonly { id: V; title: string }[]; value: V | null; onChange: (v: V) => void; testID: string; label: string }) {
-  const { tone: c, large } = useSetting();
+  const { tone: c, large, narrow, clear } = useSetting(), tight = options.length > 2 && (narrow || clear);
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={large ? st.stack4 : [st.seg, { backgroundColor: c.rest }]}>
       {options.map((o) => {
@@ -80,7 +80,7 @@ export function Segments<V extends string | number>({ options, value, onChange, 
         return (
           <Pressable key={String(o.id)} testID={`${testID}-${o.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.title} onPress={() => onChange(o.id)}
             style={({ pressed }) => [large ? st.chip : st.segItem, { backgroundColor: on ? c.chosen : pressed ? c.press : large ? c.rest : undefined }]}>
-            <Txt role="strong" color={on ? c.onChosen : c.ink} center>{o.title}</Txt>
+            <Txt role={tight ? 'small' : 'strong'} strong color={on ? c.onChosen : c.ink} center>{o.title}</Txt>
           </Pressable>
         );
       })}
@@ -107,7 +107,13 @@ export function Title({ children, help, sub }: { children: string; help?: ReactN
   );
 }
 
-export function Sheet({ open, title, onClose, children, footer, testID }: { open: boolean; title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; testID?: string }) {
+/** Explanations are always read on the light page, also while the lights are down behind them. */
+export function Sheet(props: SheetProps) {
+  const setting = useSetting();
+  return <SettingContext.Provider value={{ ...setting, ground: 'light', tone: (setting.clear ? CLEAR_TONES : TONES).light }}><SheetBody {...props} /></SettingContext.Provider>;
+}
+type SheetProps = { open: boolean; title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; testID?: string };
+function SheetBody({ open, title, onClose, children, footer, testID }: SheetProps) {
   const { tone: c, still } = useSetting(), insets = useSafeAreaInsets(), [at] = useState(() => new Animated.Value(0)), [kept, setKept] = useState(open);
   useEffect(() => {
     if (open) setKept(true);
@@ -136,10 +142,10 @@ export function Sheet({ open, title, onClose, children, footer, testID }: { open
 function SheetFrame({ children }: { children: ReactNode }) { return <View style={st.sheetFrame}>{children}</View>; }
 
 /** A finding with its kind of study, its limit and its links. Opens on demand. */
-export function SourceRow({ id, open, onToggle, lead }: { id: SourceId; open: boolean; onToggle: () => void; lead?: string }) {
+export function SourceRow({ id, open, onToggle, lead, sheet }: { id: SourceId; open: boolean; onToggle: () => void; lead?: string; sheet?: boolean }) {
   const { tone: c, still } = useSetting(), s = SOURCES[id];
   return (
-    <View style={[st.move, { backgroundColor: c.rest }]}>
+    <View style={[st.move, { backgroundColor: sheet ? c.chosenSoft : c.rest }]}>
       <Pressable testID={`on12-source-${id}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${s.title}. ${lead ?? s.finding}`} onPress={onToggle} style={({ pressed }) => [st.moveHead, pressed && { backgroundColor: c.press }]}>
         <View style={st.fill}><Txt role="small" tone="soft">{s.title}</Txt><Txt>{lead ?? s.finding}</Txt></View>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size="inline" color={c.soft} />

@@ -41,13 +41,14 @@ export const DAY_LETTER = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const;
 export const DAY_NAME = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 export const MAX_DAYS = 4;
 
-export const GOALS: readonly { id: Goal; title: string; short: string }[] = [
-  { id: 'floor', title: 'Getting down to the floor and back up', short: 'the floor and back up' },
-  { id: 'stairs', title: 'Stairs and hills without stopping', short: 'stairs and hills' },
-  { id: 'carry', title: 'Carrying and lifting at home', short: 'carrying and lifting' },
-  { id: 'steady', title: 'Feeling steady on my feet', short: 'steady on your feet' },
-  { id: 'family', title: 'Keeping up on long days out', short: 'long days out' },
-  { id: 'muscle', title: 'More muscle', short: 'more muscle' },
+/** `short` reads inside a sentence, `aim` stands on the path. */
+export const GOALS: readonly { id: Goal; title: string; short: string; aim: string }[] = [
+  { id: 'floor', title: 'Getting down to the floor and back up', short: 'the floor and back up', aim: 'Toward getting up from the floor' },
+  { id: 'stairs', title: 'Stairs and hills without stopping', short: 'stairs and hills', aim: 'Toward easier stairs and hills' },
+  { id: 'carry', title: 'Carrying and lifting at home', short: 'carrying and lifting', aim: 'Toward carrying and lifting well' },
+  { id: 'steady', title: 'Feeling steady on my feet', short: 'steady on your feet', aim: 'Toward steadier feet' },
+  { id: 'family', title: 'Keeping up on long days out', short: 'long days out', aim: 'Toward longer days out' },
+  { id: 'muscle', title: 'More muscle', short: 'more muscle', aim: 'Toward more muscle' },
 ];
 
 /** Why form is for this person, said under the answer they just gave. */

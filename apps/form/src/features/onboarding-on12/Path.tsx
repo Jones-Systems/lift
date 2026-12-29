@@ -108,7 +108,7 @@ export function TwelveWeeks({ weeks, height, view, selected, onSelect, stretch =
               </G>
             );
           })}
-          {end && spread > 0.5 && !large ? <SvgText x={pad} y={top + 14} fill={c('ink')} opacity={(spread - 0.5) * 2} fontSize={14 * Math.min(scale, 1.17)} fontFamily={face.strong} textAnchor="start">{`Toward ${end}`}</SvgText> : null}
+          {end && spread > 0.5 && !large && height > K.path.least ? <SvgText x={pad} y={top + 14} fill={c('ink')} opacity={(spread - 0.5) * 2} fontSize={14 * Math.min(scale, 1.17)} fontFamily={face.strong} textAnchor="start">{end}</SvgText> : null}
         </Svg>
       ) : null}
     </View>

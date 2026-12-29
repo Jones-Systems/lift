@@ -30,7 +30,7 @@ export const SPEC: Record<ScreenName, Spec> = {
 };
 
 /** Body weight is only asked when there is a weight to suggest. */
-export const routeFor = (a: Answers): ScreenName[] => SCREENS.filter((s) => s !== 'weights' || hasWeights(a));
+export const routeFor = (a: Answers): ScreenName[] => SCREENS.filter((s) => s !== 'weights' || a.place === null || hasWeights(a));
 export const questionsFor = (a: Answers): ScreenName[] => routeFor(a).filter((s) => SPEC[s].question);
 
 export function readyFor(screen: ScreenName, a: Answers): boolean {
