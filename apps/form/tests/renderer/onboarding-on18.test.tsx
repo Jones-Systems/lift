@@ -1,0 +1,126 @@
+import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { OnboardingOn18 } from '../../src/features/onboarding-on18/OnboardingOn18';
+import {
+  AREAS, coachOn, coverage, EMPTY, inUnits, LESSONS, MOVES, planChange, readyFor, SAMPLE, STEPS, stepsFor, versionOf, weekReply, weightOf, workoutOf, workoutOn, type Answers, type Day,
+} from '../../src/features/onboarding-on18/model';
+import { SOURCES } from '../../src/features/onboarding-on18/sources';
+import { sceneOf, startView } from '../../src/features/onboarding-on18/scene';
+
+jest.mock('expo-font', () => ({ ...(jest.requireActual('expo-font') as object), useFonts: () => [true, null] }));
+
+const answers = (patch: Partial<Answers>): Answers => ({ ...EMPTY, goals: ['stairs'], experience: 'returning', place: 'home', days: [0, 2, 4], ...patch });
+const slots = (a: Answers) => [...workoutOf('A', a).parts, ...workoutOf('B', a).parts].map((x) => x.slot);
+
+describe('ON18 plan rules', () => {
+  test('the check follows only when a body area was marked', () => {
+    expect(stepsFor(answers({}))).not.toContain('check');
+    expect(stepsFor(answers({ areas: ['balance'] }))).not.toContain('check');
+    expect(stepsFor(answers({ areas: ['knee'] }))).toContain('check');
+    expect(readyFor('goal', EMPTY)).toBe('Choose at least one.');
+    expect(readyFor('check', answers({ areas: ['knee'] }))).toBe('Choose an answer to go on.');
+  });
+
+  test('something new or getting worse takes the movements that load it out, and says why', () => {
+    for (const worsening of ['yes', 'unsure'] as const) {
+      const a = answers({ areas: ['knee'], worsening });
+      expect(slots(a)).not.toContain('squat');
+      expect(slots(a)).not.toContain('lunge');
+      expect(workoutOf('A', a).waiting.map((x) => x.why)).toContain('Waits until your knee has been checked.');
+    }
+    // A swap made by hand earlier does not bring it back.
+    expect(slots(answers({ areas: ['knee'], worsening: 'yes', swaps: { squat: 'sit-to-stand' } }))).not.toContain('squat');
+    expect(versionOf('squat', answers({ areas: ['knee'], worsening: 'no' })).move?.id).toBe('high-chair');
+  });
+
+  test('equipment never appears in a plan that does not have it, and a change is named', () => {
+    for (const tools of [[], ['dumbbells'], ['bands'], ['barbell'], ['dumbbells', 'bands', 'barbell']] as const) for (const experience of ['new', 'returning', 'regular'] as const) for (const id of ['A', 'B'] as const) {
+      const w = workoutOf(id, answers({ tools, experience, minutes: 45 }));
+      expect(w.parts.length).toBeGreaterThanOrEqual(4);
+      for (const { move } of w.parts) if (move.needs) expect(tools).toContain(move.needs);
+    }
+    expect(planChange(answers({ tools: ['dumbbells'] }), answers({ tools: [] }))).toMatch(/becomes/);
+    expect(planChange(answers({}), answers({}))).toBeNull();
+  });
+
+  test('workouts alternate, two days reach every major group, and rest is only claimed when it is there', () => {
+    const a = answers({});
+    expect(([0, 1, 2, 4] as Day[]).map((d) => workoutOn(d, a))).toEqual(['A', null, 'B', 'A']);
+    expect(Math.min(...coverage(a).map((c) => c.days))).toBeGreaterThanOrEqual(2);
+    expect(weekReply(a)).toContain('with rest in between');
+    expect(weekReply(answers({ days: [0, 1, 3] }))).not.toContain('rest in between');
+  });
+
+  test('a set can have its own reps and weight, and later sets follow the one before', () => {
+    const base = answers({ tools: ['dumbbells'] }), part = workoutOf('A', base).parts.find((x) => x.move.load === 'light')!, a = { ...base, weights: { [part.sets[0].key]: 10 } };
+    expect(weightOf(part, 1, base)).toBeNull();
+    expect(weightOf(part, 1, a)).toBe(10);
+    expect(inUnits({ x: 10 }, 'kg')).toEqual({ x: 4 });
+    expect(workoutOf('A', { ...a, reps: { [part.sets[1].key]: 8 } }).parts.find((x) => x.slot === part.slot)!.sets.map((x) => x.reps)).toEqual([10, 8]);
+  });
+
+  test('every claim names a source with its kind and a link, and every movement can be asked about', () => {
+    for (const src of Object.values(SOURCES)) { expect(src.kind.length).toBeGreaterThan(3); expect(src.cites.length).toBeGreaterThan(0); for (const c of src.cites) expect(c.url).toMatch(/^https:\/\//); }
+    for (const l of LESSONS) expect(SOURCES[l.source]).toBeDefined();
+    for (const m of MOVES) { expect(coachOn(m, answers({}))).toHaveLength(3); if (m.shown !== 'exact') expect(m.shownNote).toBeTruthy(); }
+  });
+
+  test('every screen and body area gives the figure a described scene', () => {
+    for (const { id } of STEPS) expect(sceneOf(id, SAMPLE, startView(SAMPLE)).label).toMatch(/^A realistic figure/);
+    for (const { id } of AREAS) { const a = answers({ areas: [id] }); expect(sceneOf('careful', a, startView(a)).label).toContain('marked'); }
+  });
+});
+
+const reactNative = require('react-native') as typeof import('react-native');
+const tap = (id: string) => fireEvent.press(screen.getByTestId(id));
+
+describe('ON18 flow', () => {
+  beforeEach(() => { jest.spyOn(reactNative, 'useWindowDimensions').mockReturnValue({ width: 390, height: 844, scale: 2, fontScale: 1 }); });
+
+  test('goes forward and back without losing an answer', async () => {
+    await render(<OnboardingOn18 initialScreen="goal" />);
+    await tap('on18-goal-carry');
+    expect(screen.getByTestId('on18-goal-carry').props.accessibilityState).toMatchObject({ checked: true });
+    await tap('on18-next');
+    expect(screen.getByText('One muscle, two places')).toBeTruthy();
+    await tap('on18-back');
+    expect(screen.getByTestId('on18-goal-carry').props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  test('an equipment change is named and can be undone where it was made', async () => {
+    await render(<OnboardingOn18 initialScreen="place" />);
+    await tap('on18-tool-dumbbells');
+    expect(screen.getByTestId('on18-tool-dumbbells').props.accessibilityState).toMatchObject({ checked: false });
+    await tap('on18-undo');
+    expect(screen.getByTestId('on18-tool-dumbbells').props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  test('nothing is kept without an address and consent', async () => {
+    await render(<OnboardingOn18 initialScreen="keep" />);
+    await tap('on18-save');
+    expect(screen.getByText('Check the email address.')).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('on18-email'), 'person@example.com');
+    await tap('on18-save');
+    expect(screen.getByText(/Tick .Save my answers and plan/)).toBeTruthy();
+    await tap('on18-consent-plan');
+    await tap('on18-save');
+    expect(screen.getByText('Your plan is kept')).toBeTruthy();
+  });
+
+  test('the workout opens only through a confirmation that names it and lists what is in it', async () => {
+    await render(<OnboardingOn18 initialScreen="start" />);
+    await tap('on18-next');
+    expect(screen.queryByTestId('on18-workout-screen')).toBeNull();
+    expect(screen.getByText('Workout A: legs, push and pull')).toBeTruthy();
+    for (const part of workoutOf('A', SAMPLE).parts) expect(screen.getByText(part.move.name)).toBeTruthy();
+    await tap('on18-not-now');
+    expect(screen.queryByTestId('on18-workout-screen')).toBeNull();
+    await tap('on18-next');
+    await tap('on18-begin');
+    expect(screen.getByTestId('on18-workout-screen')).toBeTruthy();
+    await tap('on18-log');
+    expect(screen.getByText('Rest')).toBeTruthy();
+    await tap('on18-undo-set');
+    expect(screen.queryByText('Rest')).toBeNull();
+  });
+});

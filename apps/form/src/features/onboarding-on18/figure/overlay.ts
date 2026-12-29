@@ -5,7 +5,7 @@ import { GROUP_NAMES } from './groups';
 import type { FormRenderer, Outline, View } from './renderer';
 import type { Group } from './stageProps';
 
-const NS = 'http://www.w3.org/2000/svg', SIZE = 15, CELL = 8, GAP = 26, MOST = 3, /** Points at the very top of the screen that stay free of names whatever happens. */ KEEP = 60;
+const NS = 'http://www.w3.org/2000/svg', SIZE = 15, CELL = 8, GAP = 26, MOST = 3, FAR = 96, /** Points at the very top of the screen that stay free of names whatever happens. */ KEEP = 60;
 /** The part of the canvas that no words of the screen cover, in points. */
 export type Free = { top: number; bottom: number; left: number; right: number };
 export type Ring = { x: number; y: number; r: number; on: number };
@@ -25,7 +25,7 @@ function places(figure: Figure): number[][] {
 const make = <K extends keyof SVGElementTagNameMap>(tag: K, set: Record<string, string>): SVGElementTagNameMap[K] => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(set)) e.setAttribute(k, v); return e; };
 
 export class Overlay {
-  readonly svg: SVGSVGElement; private readonly at: number[][]; private readonly middles: ReadonlySet<number>; private names: Name[] = []; private rings: SVGCircleElement[] = []; private seen: Outline | null = null; private key = '';
+  readonly svg: SVGSVGElement; private readonly at: number[][]; private readonly middles: ReadonlySet<number>; private names: Name[] = []; private rings: SVGCircleElement[] = []; private seen: Outline | null = null; private key = ''; private wait = 0;
   constructor(private readonly renderer: FormRenderer, private readonly figure: Figure) {
     this.svg = make('svg', { 'aria-hidden': 'true' }); Object.assign(this.svg.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }); this.at = places(figure); this.middles = new Set(this.at.flatMap((list) => list.slice(0, 1)));
   }
@@ -49,8 +49,10 @@ export class Overlay {
   /** Draws everything once more. Returns whether something is still on its way. */
   draw(v: View, moment: number, free: Free, ms: number, visible: number, ink: string, line: string, wall: string, ring: string, rings: readonly Ring[], calm: boolean, steady: boolean, /** The top of a bench: what lies lower is behind it. */ bench: number): boolean {
     let more = false; const names = this.names, used: { x0: number; x1: number; y: number; /** Where a line comes up to it from below. */ line: number | null }[] = [], key = [moment, v.w, v.h, v.yaw, v.pitch, v.distance, v.lens, v.rise, v.shift, ...v.focus].join();
-    if (names.length && key !== this.key) { this.key = key; this.seen = this.renderer.outline(v, CELL); } const outline = this.seen;
+    // While everything moves, looking anew twenty times a second is enough.
+    this.wait -= ms; if (names.length && key !== this.key) { if (this.wait <= 0 || !this.seen) { this.key = key; this.seen = this.renderer.outline(v, CELL); this.wait = 50; } else more = true; } const outline = this.seen;
     const lowest = v.h - free.bottom - 10, highest = Math.max(free.top, KEEP) + SIZE + 6;
+    const wide = [Infinity, -Infinity]; if (outline) for (let r = 0; r < outline.rows; r += 1) { wide[0] = Math.min(wide[0], outline.reach[r * 2]); wide[1] = Math.max(wide[1], outline.reach[r * 2 + 1]); }
     for (const n of [...names]) {
       // A name stays with the point it leads to until that one clearly turns away, so it does not jump about.
       const seen = n.spots.map((s) => ({ s, middle: this.middles.has(s), ...this.renderer.project(s, v) })).filter((p) => p.facing > (p.s === n.now ? 0.12 : 0.3) && p.y > highest - SIZE && p.y < lowest + 10 && !!outline && !this.hidden(outline, p.x, p.y, p.depth) && (!bench || this.renderer.where(p.s)[1] > bench + 0.04)), good = seen.length > 0;
@@ -63,7 +65,8 @@ export class Overlay {
         const edge = (right: boolean, from: number, to: number): number => { let x = right ? -Infinity : Infinity; for (let r = Math.floor(from / CELL); r <= Math.floor(to / CELL); r += 1) if (r >= 0 && r < outline.rows) x = right ? Math.max(x, outline.reach[r * 2 + 1]) : Math.min(x, outline.reach[r * 2]); return x; };
         const high = (from: number, to: number): number => { for (let r = 0; r < outline.rows; r += 1) for (let c = Math.max(0, Math.floor(from / CELL)); c <= Math.min(outline.cols - 1, Math.floor(to / CELL)); c += 1) if (outline.near[r * outline.cols + c] < Infinity) return r * CELL; return lowest; };
         const taken = (x0: number, x1: number, y: number, line: number | null) => used.some((u) => (Math.abs(u.y - y) < GAP && x0 < u.x1 + 10 && x1 > u.x0 - 10) || (u.line !== null && y > u.y && u.line > x0 - 6 && u.line < x1 + 6) || (line !== null && u.y > y && line > u.x0 - 6 && line < u.x1 + 6));
-        const west = free.left + 16, east = v.w - free.right - 16; let best: { cost: number; way: 'left' | 'right' | 'over'; x: number; y: number; spot: (typeof seen)[number] } = { cost: Infinity, way: 'right', x: east - long, y: seen[0].y, spot: seen[0] };
+        // On a wide screen the names stay near the body instead of going out to the edges.
+        const west = Math.max(free.left + 16, wide[0] - FAR - long), east = Math.min(v.w - free.right - 16, wide[1] + FAR + long); let best: { cost: number; way: 'left' | 'right' | 'over'; x: number; y: number; spot: (typeof seen)[number] } = { cost: Infinity, way: 'right', x: east - long, y: seen[0].y, spot: seen[0] };
         for (const spot of seen) {
           const near = -spot.facing * 34 - (spot.middle ? 30 : 0) - (spot.s === n.now ? 46 : 0);
           for (const way of ['right', 'left'] as const) {

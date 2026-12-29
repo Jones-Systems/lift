@@ -46,7 +46,7 @@ export const clearScale = 1.14;
 export const space = { none: 0, hair: 2, xs: 4, s: 8, m: 12, l: 16, xl: 20, xxl: 28, huge: 40 } as const;
 export const size = {
   target: 48, option: 52, action: 56, help: 26, mark: 22, markInner: 10, day: 44, radius: 18, pill: 30, sheetRadius: 28, line: 1, edge: 2, progress: 3,
-  header: 56, glyph: 20, glyphSmall: 16, set: 76, stop: 18, fade: 28, full: '100%', chart: 12, chartMark: 22, knob: 26, grip: 40, gripLine: 4, titleBox: 84,
+  header: 56, glyph: 20, glyphSmall: 16, set: 76, stop: 18, fade: 28, full: '100%', half: '50%', chart: 12, chartMark: 22, knob: 26, grip: 40, gripLine: 4, titleBox: 84,
 } as const;
 export const see = { off: 0, dim: 0.55, disabled: 0.45, from: 0.25, on: 1 } as const;
 

@@ -288,7 +288,7 @@ export function KeepStep({ answers, view, setView, openInfo }: StepProps) {
 const q = StyleSheet.create({
   head: { gap: space.xs }, headSide: { paddingHorizontal: space.xl, paddingBottom: space.s }, headRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s }, welcome: { gap: space.m, paddingBottom: space.s },
   pair: { flexDirection: 'row', gap: space.s }, slim: { paddingHorizontal: space.m }, half: { flexGrow: 1, flexBasis: '40%' }, loose: { gap: space.xs }, text: { gap: space.xs }, tight: { minHeight: size.target, paddingVertical: space.xs },
-  switch: { flexDirection: 'row', borderRadius: size.pill, borderWidth: size.line }, thumb: { position: 'absolute', top: space.none, bottom: space.none, left: space.none, width: '50%', borderRadius: size.pill, borderWidth: size.edge }, switchHalf: { minHeight: size.target, paddingHorizontal: space.s, paddingVertical: space.s },
+  switch: { flexDirection: 'row', borderRadius: size.pill, borderWidth: size.line }, thumb: { position: 'absolute', top: space.none, bottom: space.none, left: space.none, width: size.half, borderRadius: size.pill, borderWidth: size.edge }, switchHalf: { minHeight: size.target, paddingHorizontal: space.s, paddingVertical: space.s },
   promise: { alignSelf: 'center' },
   stops: { flexDirection: 'row' }, stop: { flex: 1, minHeight: size.set, alignItems: 'center', gap: space.s, paddingTop: space.s }, stopLine: { position: 'absolute', top: space.s + size.stop / 2, height: size.edge }, stopLight: { height: size.edge }, dot: { width: size.stop, height: size.stop, borderRadius: size.stop, borderWidth: size.edge },
   spread: { height: size.chart, borderRadius: size.chart }, ends: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: space.xs },

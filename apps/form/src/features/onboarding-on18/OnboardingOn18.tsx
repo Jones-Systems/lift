@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../shared/motionProvider';
 import { usePreviewReducedMotion, usePreviewTextScale } from '../shared/previewEnvironment';
 import { BodyStage } from './figure/BodyStage';
-import type { Group, JointId, StageLook } from './figure/stageProps';
+import type { Group, JointId, StageLook, StageWall } from './figure/stageProps';
 import { EMPTY, MUSCLE, readyFor, SAMPLE, STEPS, stepsFor, type Answers, type ScreenId, type StepId } from './model';
 import { sceneOf, startView, type FlowView } from './scene';
 import { AboutStep, AheadStep, CarefulStep, CheckStep, DailyStep, ExperienceStep, GoalStep, KeepStep, LookStep, PlaceStep, ResearchStep, WeekStep, WelcomeStep, type StepProps } from './steps';
@@ -38,6 +38,8 @@ const PLACE: Record<ScreenId, 'beside' | 'above' | 'full'> = {
   welcome: 'full', look: 'above', goal: 'beside', daily: 'above', experience: 'beside', about: 'above', ahead: 'above', place: 'above', week: 'above', careful: 'beside', check: 'above', research: 'above', plan: 'above', keep: 'above', start: 'beside', workout: 'above',
 };
 const WORDS: Partial<Record<ScreenId, number>> = { look: 0.44, daily: 0.55, about: 0.6, ahead: 0.55, place: 0.57, week: 0.5, check: 0.64, research: 0.6, plan: 0.64, keep: 0.6, workout: 0.52 };
+/** The light on the wall changes slowly with each chapter, and once more at the end of the workout. */
+const WALL: Record<string, StageWall> = { You: 'green', 'Your week': 'sea', 'Your body': 'sea', 'Your plan': 'dusk' };
 const OPTIONAL: Partial<Record<StepId, string>> = { about: 'Skip', careful: 'Skip', goal: 'Not sure yet' };
 
 function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) => void }) {
@@ -93,7 +95,7 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
 
   return (
     <View testID="onboarding-on18" style={[s.fill, { backgroundColor: p.wall }]} onLayout={(e) => setBox({ h: e.nativeEvent.layout.height, w: e.nativeEvent.layout.width })}>
-      <BodyStage {...scene} {...frame} look={look.id} reduceMotion={calm} onPick={pick} onTurn={() => setTurned(true)} onLive={setLive} testID="on18-body" />
+      <BodyStage {...scene} {...frame} wall={WALL[STEPS.find((x) => x.id === screen)?.part ?? ''] ?? (view.finished ? 'dusk' : 'green')} look={look.id} reduceMotion={calm} onPick={pick} onTurn={() => setTurned(true)} onLive={setLive} testID="on18-body" />
       {screen === 'workout' ? <WorkoutScreen {...props} words={words} onLeave={() => go('start', -1)} /> : (
         <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
           <View style={{ height: insets.top }} pointerEvents="none" />

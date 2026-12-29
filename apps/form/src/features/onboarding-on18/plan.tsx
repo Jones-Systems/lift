@@ -8,7 +8,7 @@ import { AREAS, choicesFor, DAY_NAMES, inUnits, weightOf, WEIGHT_STEP, moveOf, w
 import type { FlowView } from './scene';
 import type { SourceId } from './sources';
 import { Head, Switch, type StepProps } from './steps';
-import { pace, size, space } from './tokens';
+import { pace, see, size, space } from './tokens';
 import { Act, Button, Chip, Option, Reply, s, Sheet, T, useLook } from './ui';
 
 export const doseOf = (p: Part): string => {
@@ -48,7 +48,7 @@ function Row({ onPlace, part, answers, open, onToggle, answer, undo, openSource 
   const others = choicesFor(part.slot, answers);
   return (
     <View onLayout={(e) => onPlace(e.nativeEvent.layout.y)} style={[v.row, open && { backgroundColor: p.quiet }]}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${move.name}, ${doseOf(part)}, ${loadOf(part, answers)}`} onPress={onToggle} testID={`on18-part-${part.slot}`} style={({ pressed }) => [v.rowHead, pressed && { opacity: 0.6 }]}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${move.name}, ${doseOf(part)}, ${loadOf(part, answers)}`} onPress={onToggle} testID={`on18-part-${part.slot}`} style={({ pressed }) => [v.rowHead, pressed && { opacity: see.dim }]}>
         <View style={s.fill}><T role="option">{move.name}</T><T role="small" tone="soft">{doseOf(part)}, {loadOf(part, answers)}</T></View>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size="inline" color={p.ink} />
       </Pressable>

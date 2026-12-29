@@ -21,7 +21,9 @@ const RAD = Math.PI / 180;
 /** Height of the free part of the screen at one metre, in metres. A long lens: proportions stay true and the near side does not loom. */
 const LENS = 0.27;
 const TRAVEL_MS = 900, FRAME_MS = 700, LIGHT_MS = 500, NEXT_LIGHT_MS = 90, LOOK_MS = 700, WALL_MS = 1200;
-const TURN_PER_POINT = 0.0095, BREATH_MS = 5600, BREATH = 0.0065, /** A body left alone stands quite still after this long, and the clock stops. */ REST_MS = 60000;
+/** How long a turn runs on after the finger lets go, and the fastest it may, in radians each millisecond. */
+const GLIDE_MS = 150, MAX_SPIN = 0.0032;
+const TURN_PER_POINT = 0.0115, BREATH_MS = 5600, BREATH = 0.0065, /** A body left alone stands quite still after this long, and the clock stops. */ REST_MS = 60000;
 /** Movements worth solving while nothing else happens. */
 const LIKELY: readonly PoseId[] = ['sit-to-stand', 'bodyweight-hinge', 'step-back-lunge', 'bodyweight-calf-raise', 'reach-up'];
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
@@ -153,7 +155,7 @@ export class BodyEngine {
   private wallNow(): number[] { const k = this.wallTurn.now; return this.wallFrom.map((x, i) => mix(x, this.wallTo[i], k)); }
   private get travelling(): boolean { return Object.values(this.cam).some((g) => g.moving); }
   /** Whether the picture has come to rest. For checks and pictures. */
-  get settled(): boolean { return this.live && !this.travelling && !Object.values(this.frame).some((g) => g.moving) && !this.wallTurn.moving && !this.room.moving && !this.mover.busy && !this.pending && this.dip === 1 && [...this.mains, ...this.helps, ...this.marks.values(), this.seat].every((d) => d.now === d.goal) && Math.abs(this.spin) < 0.0005; }
+  get settled(): boolean { return this.live && !this.travelling && !Object.values(this.frame).some((g) => g.moving) && !this.wallTurn.moving && !this.room.moving && !this.mover.busy && !this.pending && this.dip === 1 && [...this.mains, ...this.helps, ...this.marks.values(), this.seat].every((d) => d.now === d.goal) && Math.abs(this.spin) <= 0.00004; }
   /** Whether the body only stands or holds still. */
   private get quiet(): boolean { return this.options.mode === 'hold' || this.options.pose === 'stand' || this.options.reduceMotion; }
   /** Where the camera stands, for checks. */
@@ -167,7 +169,7 @@ export class BodyEngine {
     const ms = Math.min(gap, 220); this.last = now; this.alone += ms; let more = this.mover.advance(Math.min(ms, 100));
     for (const g of [...Object.values(this.cam), ...Object.values(this.frame), this.room, this.wallTurn]) if (g.step(ms)) more = true;
     for (const d of [...this.mains, ...this.helps, ...this.marks.values(), this.seat]) if (d.step(ms)) more = true;
-    if (!this.finger && Math.abs(this.spin) > 0.0005) { this.cam.yaw.jump(this.cam.yaw.now + this.spin * ms / 16); this.spin *= Math.exp(-ms / 240); more = true; }
+    if (!this.finger && Math.abs(this.spin) > 0.00004) { this.cam.yaw.jump(this.cam.yaw.now + this.spin * GLIDE_MS * (1 - Math.exp(-ms / GLIDE_MS))); this.spin *= Math.exp(-ms / GLIDE_MS); more = true; }
     // For less motion the camera does not travel: the light goes down, the view changes, the light comes up.
     if (this.pending) { this.dip = Math.max(0, this.dip - ms / 120); more = true; if (this.dip === 0) { this.pending(); this.pending = null; } } else if (this.dip < 1) { this.dip = Math.min(1, this.dip + ms / 200); more = true; }
     const wave = breathing ? 0.5 - 0.5 * Math.cos(this.alone / BREATH_MS * 2 * Math.PI) : 0; this.breath += (wave - this.breath) * Math.min(1, ms / 260); if (breathing || this.breath > 0.004) more = true; else this.breath = 0;
@@ -176,7 +178,7 @@ export class BodyEngine {
       // Sharpness gives way before smoothness: a phone that cannot keep up draws fewer pixels, not fewer frames.
       if (gap > 24 && gap < 400 && !this.settled) { this.slow += 1; s.slow += 1; } else this.slow = Math.max(0, this.slow - 0.25);
       // Where even breathing is too much, the body stands still.
-      if (breathing && gap > 60 && gap < 400 && this.settled && (this.heavy += 1) > 12) this.alone = REST_MS;
+      if (breathing && gap > 60 && this.settled && (this.heavy += 1) > 12) this.alone = REST_MS;
       if (this.slow > 14) { this.slow = 0; if (this.sharp > 1.25) this.sharp = Math.max(1.25, this.sharp - 0.25); else if (this.lights.halo) this.lights.halo = 0; else this.sharp = 1; }
     }
     if (!this.live) { this.live = true; this.canvas.style.opacity = '1'; this.events.onLive?.(); }
@@ -215,18 +217,18 @@ export class BodyEngine {
     return b;
   }
 
-  private finger: { id: number; x: number; y: number; x0: number; y0: number; at: number; turning: boolean } | null = null;
+  private finger: { id: number; x: number; y: number; x0: number; y0: number; at: number; last: number; turning: boolean } | null = null;
   /** One finger turns the body sideways and still scrolls the page up and down. A tap points at a muscle. */
   private gestures(): void {
     const el = this.canvas, place = (e: PointerEvent) => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] as const; };
-    el.addEventListener('pointerdown', (e) => { if (this.finger || e.button > 0) return; const [x, y] = place(e); this.finger = { id: e.pointerId, x, y, x0: x, y0: y, at: e.timeStamp, turning: false }; if (Math.abs(this.spin) > 0.0005) this.spin = 0; });
+    el.addEventListener('pointerdown', (e) => { if (this.finger || e.button > 0) return; const [x, y] = place(e); this.finger = { id: e.pointerId, x, y, x0: x, y0: y, at: e.timeStamp, last: e.timeStamp, turning: false }; this.spin = 0; });
     el.addEventListener('pointermove', (e) => {
       const f = this.finger; if (!f || f.id !== e.pointerId) return; const [x, y] = place(e);
       if (!f.turning) { if (Math.abs(x - f.x0) < 7 || Math.abs(x - f.x0) < Math.abs(y - f.y0)) return; f.turning = true; f.x = x; try { el.setPointerCapture(e.pointerId); } catch { /* The pointer has already gone. */ } el.style.cursor = 'grabbing'; this.cam.yaw.jump(this.cam.yaw.now); this.events.onTurn?.(); this.events.onTurn = undefined; }
-      const d = -(x - f.x) * TURN_PER_POINT; f.x = x; f.y = y; this.cam.yaw.jump(this.cam.yaw.now + d); this.spin = this.spin * 0.4 + d * 0.6; this.alone = 0; this.wake();
+      const d = -(x - f.x) * TURN_PER_POINT, ms = Math.max(4, e.timeStamp - f.last); f.x = x; f.y = y; f.last = e.timeStamp; this.cam.yaw.jump(this.cam.yaw.now + d); this.spin = clamp(this.spin * 0.5 + d / ms * 0.5, -MAX_SPIN, MAX_SPIN); this.alone = 0; this.wake();
     });
     const up = (e: PointerEvent, lost: boolean) => {
-      const f = this.finger; if (!f || f.id !== e.pointerId) return; this.finger = null; el.style.cursor = 'grab'; if (this.options.reduceMotion || e.timeStamp - f.at < 0) this.spin = 0;
+      const f = this.finger; if (!f || f.id !== e.pointerId) return; this.finger = null; el.style.cursor = 'grab'; if (this.options.reduceMotion || e.timeStamp - f.last > 90) this.spin = 0;
       const [x, y] = place(e); if (!lost && !f.turning && Math.hypot(x - f.x0, y - f.y0) < 9 && e.timeStamp - f.at < 600) this.tap(x, y); this.wake();
     };
     el.addEventListener('pointerup', (e) => up(e, false)); el.addEventListener('pointercancel', (e) => up(e, true));

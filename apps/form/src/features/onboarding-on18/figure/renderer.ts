@@ -24,7 +24,7 @@ export type Bounds = { y0: number; y1: number; z0: number; z1: number; r: number
 export type Outline = { cell: number; rows: number; cols: number; reach: Float32Array; near: Float32Array };
 const SHADOW = 2048;
 /** The seat of a chair: how high it is, how far behind the heels its middle stands, and half its size, in metres. */
-export const SEAT = { height: 0.43, back: -0.33, half: [0.24, 0.19] };
+export const SEAT = { height: 0.43, back: -0.285, half: [0.24, 0.19] };
 
 const vec3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(4))})`;
 /** The light that reaches a point. Depths are compared here and not by the graphics chip: some phones answer "in shadow" for everything. */
@@ -161,14 +161,14 @@ export class FormRenderer {
   private programs = new Map<string, Prog>(); private form!: WebGLVertexArrayObject; private indexCount = 0;
   private cyl!: Mesh; private box!: Mesh; private block!: Mesh; private quad!: Mesh;
   private boneTex!: WebGLTexture; private shadowTex!: WebGLTexture; private shadowFbo!: WebGLFramebuffer;
-  private readonly palette: Float32Array; private lost = false; private flat?: Float32Array;
+  private readonly palette: Float32Array; private lost = false; private flat?: Float32Array; /** Places of ulna, radius and hand among the bones. */ private readonly armL: number[]; private readonly armR: number[];
   /** Pixels for each point of the canvas. */
   scale = 1;
   onLost?: () => void; onRestored?: () => void;
 
   constructor(readonly canvas: HTMLCanvasElement, private readonly figure: Figure, private readonly body: Body, private readonly cast: Cast) {
     if (figure.joints.join() !== body.names.join()) throw new Error('The figure does not match the skeleton');
-    this.palette = new Float32Array(body.names.length * 16);
+    this.palette = new Float32Array(body.names.length * 16); [this.armL, this.armR] = ['L', 'R'].map((S) => ['ulna', 'rad', 'hand'].map((n) => body.names.indexOf(n + S)));
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.onLost?.(); });
     canvas.addEventListener('webglcontextrestored', () => { this.build(); this.lost = false; this.onRestored?.(); });
     this.build();
@@ -245,12 +245,12 @@ export class FormRenderer {
   private posed(v: number, out: number[]): void {
     const { base, bones, weights } = this.figure, P = this.palette, x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2]; out[0] = out[1] = out[2] = 0;
     for (let k = 0; k < 4; k += 1) { const w = weights[v * 4 + k] / 255, q = bones[v * 4 + k] * 16; if (w) for (let r = 0; r < 3; r += 1) out[r] += w * (P[q + r * 4] * x + P[q + r * 4 + 1] * y + P[q + r * 4 + 2] * z + P[q + r * 4 + 3]); }
-    const g = swellAt(x, y, z); for (let r = 0; r < 3; r += 1) out[r] += g * this.swell[(x > 0 ? 0 : 3) + r];
+    if (y > 1.2 && y < 1.6) { const g = swellAt(x, y, z); for (let r = 0; r < 3; r += 1) out[r] += g * this.swell[(x > 0 ? 0 : 3) + r]; }
     // The forearm's core is held on the line from elbow to wrist, as in the shader.
-    const { names } = this.body, side = x > 0 ? 'L' : 'R', ulna = names.indexOf('ulna' + side), rad = names.indexOf('rad' + side); let own = 0;
+    const [ulna, rad, hand] = x > 0 ? this.armL : this.armR; let own = 0;
     for (let k = 0; k < 4; k += 1) if (bones[v * 4 + k] === ulna || bones[v * 4 + k] === rad) own += weights[v * 4 + k] / 255;
     if (own < 0.5) return;
-    const E = this.figure.bind[ulna], H = this.figure.bind[names.indexOf('hand' + side)], A = [H[0] - E[0], H[1] - E[1], H[2] - E[2]], t = Math.min(1, Math.max(0, ((x - E[0]) * A[0] + (y - E[1]) * A[1] + (z - E[2]) * A[2]) / (A[0] ** 2 + A[1] ** 2 + A[2] ** 2)));
+    const E = this.figure.bind[ulna], H = this.figure.bind[hand], A = [H[0] - E[0], H[1] - E[1], H[2] - E[2]], t = Math.min(1, Math.max(0, ((x - E[0]) * A[0] + (y - E[1]) * A[1] + (z - E[2]) * A[2]) / (A[0] ** 2 + A[1] ** 2 + A[2] ** 2)));
     const f = this.fore, s = x > 0 ? 0 : 6, c = [E[0] + A[0] * t, E[1] + A[1] * t, E[2] + A[2] * t], full = smooth(0, 0.16, t);
     for (let r = 0; r < 3; r += 1) { let was = 0; for (let k = 0; k < 4; k += 1) { const q = bones[v * 4 + k] * 16; was += weights[v * 4 + k] / 255 * (P[q + r * 4] * c[0] + P[q + r * 4 + 1] * c[1] + P[q + r * 4 + 2] * c[2] + P[q + r * 4 + 3]); } out[r] += full * (f[s + r] + (f[s + 3 + r] - f[s + r]) * t - was); }
   }
