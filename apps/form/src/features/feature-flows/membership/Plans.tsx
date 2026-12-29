@@ -18,7 +18,7 @@ const PLANS: readonly { id: PlanId; name: string; text: string; renews: string }
 
 export function Plans({ plan, onPlan }: { plan: PlanId | null; onPlan: (plan: PlanId | null) => void }) {
   const tone = useTone();
-  const { large } = useFlowEnv();
+  const { stacked } = useFlowEnv();
   const keys = useChoiceKeys();
   const chosen = PLANS.find((item) => item.id === plan);
   const steps = [
@@ -29,7 +29,7 @@ export function Plans({ plan, onPlan }: { plan: PlanId | null; onPlan: (plan: Pl
   return (
     <View style={s.plans} testID="membership-plans">
       <W shade="soft">Your coach, form review and small groups, on top of what you have now.</W>
-      <View ref={keys} accessibilityRole="radiogroup" accessibilityLabel="Plan" style={[s.row, large && s.column]}>
+      <View ref={keys} accessibilityRole="radiogroup" accessibilityLabel="Plan" style={[s.row, stacked && s.column]}>
         {PLANS.map((item) => {
           const on = item.id === plan;
           const ink = on ? tone.onMain : tone.text;
@@ -37,7 +37,7 @@ export function Plans({ plan, onPlan }: { plan: PlanId | null; onPlan: (plan: Pl
             <Pressable key={item.id} testID={`membership-plan-${item.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on}
               accessibilityLabel={`${item.name}. ${item.text}. The price isn’t shown in this preview.`} accessibilityHint={on ? 'Tap again to clear it.' : undefined}
               onPress={() => { haptic('selection'); onPlan(on ? null : item.id); }}
-              style={({ pressed }) => [s.plan, large ? null : s.grow, { backgroundColor: on ? tone.main : pressed ? tone.liftPressed : tone.lift }, pressed && s.pressed]}>
+              style={({ pressed }) => [s.plan, stacked ? null : s.grow, { backgroundColor: on ? tone.main : pressed ? tone.liftPressed : tone.lift }, pressed && s.pressed]}>
               <View style={s.planHead}>
                 <T role="sectionTitle" style={[calm.title.small, { color: ink }]}>{item.name}</T>
                 <View style={[s.ring, { borderColor: on ? tone.onMain : tone.edge }]}>{on ? <Arrive style={[s.dot, { backgroundColor: tone.onMain }]}>{null}</Arrive> : null}</View>

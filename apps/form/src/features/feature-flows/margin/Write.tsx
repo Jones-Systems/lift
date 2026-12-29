@@ -72,8 +72,8 @@ export function Write({ step, draft, going, heading, fresh, onDraft, onStep, onS
             {step === 'entry' ? (
               <>
                 <View ref={heading}><W role={compact || large ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" aria-level={1}>What went wrong?</W></View>
-                <View style={s.titleRow}>
-                  <W shade="soft" style={s.grow}>{large ? 'Choose a part of the workout.' : 'Tap the part that isn’t right.'}</W>
+                <View style={[s.titleRow, large && s.titleTall]}>
+                  <W shade="soft" style={large ? null : s.grow}>{large ? 'Choose the part that isn’t right.' : compact ? 'Tap what isn’t right.' : 'Tap the part that isn’t right.'}</W>
                   <TextAction label="Your reports" testID="margin-open-notes" onPress={fresh(onReports)} />
                 </View>
               </>
@@ -267,6 +267,7 @@ const s = StyleSheet.create({
   content: { flexGrow: 1, paddingBottom: calm.dock.fade + calm.space.near },
   header: { justifyContent: 'center', marginBottom: report.header.gap },
   titleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: calm.space.near },
+  titleTall: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
   stage: { alignItems: 'center', zIndex: 2 },
   list: { gap: calm.space.small },
   listRow: { minHeight: calm.button.minHeight, paddingHorizontal: calm.space.wide, paddingVertical: calm.space.near, borderRadius: calm.radius.sheet, flexDirection: 'row', alignItems: 'center', gap: calm.space.near },

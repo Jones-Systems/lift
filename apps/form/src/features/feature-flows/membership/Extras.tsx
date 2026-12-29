@@ -1,7 +1,7 @@
 // The three things form plus adds, each as a small example people can use before deciding anything: ask the coach, move through a
 // reviewed squat, check in with a group. One stage holds them, so changing between them never moves the page.
-import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import Reanimated, { cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { GradientFill, T, useFlowEnv } from '../kit';
 import { haptic, motionEasing, springConfig } from '../../shared/motion';
@@ -16,13 +16,13 @@ import { member } from './membership-tokens';
 
 export const EXTRAS = [
   { id: 'coach', name: 'Coach', about: 'Ask your coach by voice or text.' },
-  { id: 'review', name: 'Form review', about: 'See your recorded sets, and what to adjust.' },
+  { id: 'review', name: 'Form review', about: 'Go back over your recorded sets.' },
   { id: 'group', name: 'Groups', about: 'Train alongside a small group in Community.' },
 ] as const;
 type ExtraId = (typeof EXTRAS)[number]['id'];
 
 export function Extras({ title }: { title: string }) {
-  const { height, large } = useFlowEnv();
+  const { height, large, compact } = useFlowEnv();
   const [at, setAt] = useState<ExtraId>('coach');
   const keys = useChoiceKeys();
   const short = height < member.stage.short;
@@ -31,7 +31,7 @@ export function Extras({ title }: { title: string }) {
     <Arrive order={1} style={s.extras} testID="membership-included">
       <W role="sectionTitle" accessibilityRole="header" aria-level={2}>{title}</W>
       <View ref={keys} accessibilityRole="radiogroup" accessibilityLabel={title} style={[s.tabs, large && s.tabsTall]}>
-        {EXTRAS.map((item) => <Tab key={item.id} name={item.name} on={item.id === at} testID={`membership-extra-${item.id}`} onPress={() => setAt(item.id)} />)}
+        {EXTRAS.map((item) => <Tab key={item.id} name={item.name} on={item.id === at} snug={compact} testID={`membership-extra-${item.id}`} onPress={() => setAt(item.id)} />)}
       </View>
       <View style={[s.stage, { minHeight: short ? member.stage.minHeightShort : member.stage.minHeight }]}>
         <GradientFill stops={[[0, c.top, 1], [1, c.foot, 1]]} radius={calm.radius.sheet} />
@@ -46,11 +46,11 @@ export function Extras({ title }: { title: string }) {
   );
 }
 
-function Tab({ name, on, onPress, testID }: { name: string; on: boolean; onPress: () => void; testID: string }) {
+function Tab({ name, on, snug, onPress, testID }: { name: string; on: boolean; snug: boolean; onPress: () => void; testID: string }) {
   const tone = useTone();
   return (
     <Pressable testID={testID} accessibilityRole="radio" accessibilityLabel={name} accessibilityState={{ checked: on }} aria-checked={on} onPress={() => { haptic('selection'); onPress(); }}
-      style={({ pressed }) => [s.tab, { backgroundColor: on ? tones.deep.top : pressed ? tone.liftPressed : tone.lift }]}>
+      style={({ pressed }) => [s.tab, snug && s.tabSnug, { backgroundColor: on ? tones.deep.top : pressed ? tone.liftPressed : tone.lift }]}>
       <T role="bodyStrong" style={{ color: on ? tones.deep.text : tone.text }}>{name}</T>
     </Pressable>
   );
@@ -111,6 +111,18 @@ function ReviewSample({ short }: { short: boolean }) {
   }, [at, reduce]);
   const set = (next: number) => { cancelAnimation(at); at.value = Math.min(LAST, Math.max(0, next)); };
   const drag = (event: GestureResponderEvent) => { if (width) set(((event.nativeEvent.locationX ?? 0) / width) * LAST); };
+  // A sideways drag on the person moves the squat too; an upward one still scrolls the page.
+  const across = useRef(0);
+  across.current = width;
+  const pan = useMemo(() => {
+    let from = 0;
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_event, move) => Math.abs(move.dx) > member.review.slop && Math.abs(move.dx) > Math.abs(move.dy),
+      onPanResponderGrant: () => { cancelAnimation(at); from = at.value; },
+      onPanResponderMove: (_event, move) => { if (across.current) at.value = Math.min(LAST, Math.max(0, from + (move.dx / across.current) * LAST)); },
+      onPanResponderTerminationRequest: () => false,
+    });
+  }, [at]);
   const step = (by: number) => set(frame + by);
   const knob = useAnimatedStyle(() => ({ transform: [{ translateX: (at.value / LAST) * Math.max(0, width - member.review.handle) }] }));
   const points = SQUAT_POINTS[frame];
@@ -120,9 +132,10 @@ function ReviewSample({ short }: { short: boolean }) {
   } } : null;
   return (
     <View style={s.sample} testID="membership-sample-review">
-        <View style={s.figure}>
+        <View style={s.figure} {...pan.panHandlers}>
           <Squat frame={frame} height={size} label={`A person doing a back squat. ${depthOf(frame)}.`} />
-          <View pointerEvents="none" style={[s.guide, { top: points.knee * size, backgroundColor: tone.action }]} />
+          <Level name="Hips" at={points.hip * size} color={tone.action} side="right" />
+          <Level name="Knees" at={points.knee * size} color={tone.soft} side="left" />
         </View>
       <W role="bodyStrong" aria-live="polite" testID="membership-review-depth" style={s.centred}>{depthOf(frame)}</W>
       <View testID="membership-review-slider" accessible accessibilityRole="adjustable" accessibilityLabel="Move through the squat" accessibilityValue={{ min: 0, max: LAST, now: frame, text: depthOf(frame) }}
@@ -132,6 +145,16 @@ function ReviewSample({ short }: { short: boolean }) {
         <View pointerEvents="none" style={[s.track, { backgroundColor: tone.edge }]} />
         <Reanimated.View pointerEvents="none" style={[s.knob, { backgroundColor: tone.main }, knob]} />
       </View>
+    </View>
+  );
+}
+
+/** The height of a joint, drawn across the picture and named at its end. */
+function Level({ name, at, color, side }: { name: string; at: number; color: string; side: 'left' | 'right' }) {
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.level, { top: at }]}>
+      <View style={[s.guide, { backgroundColor: color }]} />
+      <T fixed role="caption" style={[s.levelName, side === 'left' ? s.levelLeft : s.levelRight, { color }]}>{name}</T>
     </View>
   );
 }
@@ -182,7 +205,8 @@ function Bar({ on, order }: { on: boolean; order: number }) {
 const s = StyleSheet.create({
   extras: { gap: calm.space.near },
   tabs: { flexDirection: 'row', gap: calm.space.small },
-  tabsTall: { flexDirection: 'column' },
+  tabsTall: { flexWrap: 'wrap' },
+  tabSnug: { paddingHorizontal: member.tab.paddingXSnug },
   tab: { flexGrow: 1, minHeight: member.tab.minHeight, paddingHorizontal: member.tab.paddingX, paddingVertical: calm.space.small, borderRadius: calm.radius.pill, alignItems: 'center', justifyContent: 'center' },
   stage: { borderRadius: calm.radius.sheet, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: tones.deep.foot },
   stageFill: { flexGrow: 1, padding: member.stage.padding, gap: calm.space.near },
@@ -192,7 +216,11 @@ const s = StyleSheet.create({
   answerText: titleFace('sectionTitle') ?? {},
   asks: { gap: calm.space.small },
   figure: { alignSelf: 'stretch', alignItems: 'center' },
-  guide: { position: 'absolute', left: 0, right: 0, height: member.review.guide, opacity: calm.opacity.pressed },
+  level: { position: 'absolute', left: 0, right: 0 },
+  guide: { height: member.review.guide, opacity: calm.opacity.pressed },
+  levelName: { position: 'absolute' },
+  levelLeft: { left: 0, top: calm.space.tight },
+  levelRight: { right: 0, bottom: calm.space.tight },
   centred: { textAlign: 'center' },
   slider: { minHeight: calm.target, justifyContent: 'center' },
   track: { height: member.review.track, borderRadius: member.review.track },

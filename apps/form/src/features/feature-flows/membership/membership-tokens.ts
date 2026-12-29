@@ -3,11 +3,11 @@ import type { Light } from '../calm/Room';
 
 export const member = {
   stage: { minHeight: 344, minHeightShort: 268, padding: 20, short: 700 },
-  tab: { minHeight: 48, paddingX: 14 },
+  tab: { minHeight: 48, paddingX: 14, paddingXSnug: 8 },
   answer: { minHeight: 96 },
-  review: { size: 220, sizeShort: 160, guide: 2, guideDash: 6, handle: 26, track: 6, playMs: 1900, start: 8, key: 1 },
+  review: { size: 220, sizeShort: 160, guide: 2, handle: 26, track: 6, playMs: 1900, start: 8, slop: 6 },
   group: { bar: 10, gap: 6, size: 6, before: 4 },
-  plan: { minHeight: 112, gap: 10, ring: 22, dot: 10 },
+  plan: { minHeight: 96, gap: 10, ring: 22, dot: 10 },
   steps: { dot: 12, line: 2, gap: 14, minRow: 56 },
   code: { minHeight: 60, need: 6, sample: 'FORM-1234', letterSpacing: 1 },
   fadeMs: 260,
