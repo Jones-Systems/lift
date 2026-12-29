@@ -9,7 +9,7 @@ import { hasFigure, MovementFigure } from './figure';
 import { useFlow } from './flow';
 import { stepWeight, type SetPlan } from './model';
 import {
-  BigStepper, Changed, Choice, createClock, FeelRow, Finish, Flight, HEAD, History, LampLight, LightLevel, Rail, RAIL, railPlan, rise, SHEET_TITLE, SheetBody, useSeconds, Warmup, WarmupPanel,
+  BigStepper, Changed, Choice, createClock, FeelRow, Finish, Flight, HEAD, History, LampLight, LightLevel, Rail, RAIL, railPlan, SHEET_TITLE, SheetBody, useSeconds, Warmup, WarmupPanel,
   type Act, type Clock, type Rect4, type SheetId,
 } from './SessionParts';
 import {
@@ -17,7 +17,7 @@ import {
   type Feel, type Item, type Run, type Stage,
 } from './sessionModel';
 import { gutter, useLook } from './theme';
-import { Button, OnDeep, settle, Spoken, T, useDeep } from './ui';
+import { Button, OnDeep, rise, Spoken, T, useDeep } from './ui';
 
 const CORNER = 34;
 type Note = { where: 'set' | 'rest'; text: string; before: Run | null } | null;
@@ -233,7 +233,7 @@ function Fading({ children, away, slow }: { children: ReactNode; away: boolean; 
 /** What stands at the foot of the light side. It stays in place while the deep side is up, and simply isn't lit. */
 function Panel({ children, away, onHeight, bottom }: { children: ReactNode; away: boolean; onHeight: (h: number) => void; bottom: number }) {
   const { reduce } = useLook(), on = useSharedValue(away ? 0 : 1);
-  useEffect(() => { on.value = withDelay(away || reduce ? 0 : 150, withTiming(away ? 0 : 1, { duration: reduce ? 0 : away ? 120 : 260 })); }, [away, on, reduce]);
+  useEffect(() => { on.value = withDelay(away || reduce ? 0 : 150, withTiming(away ? 0 : 1, { duration: reduce ? 0 : away ? 60 : 260 })); }, [away, on, reduce]);
   const lit = useAnimatedStyle(() => ({ opacity: on.value }));
   return <Reanimated.View testID={away ? undefined : 'session-panel'} style={[st.panel, { paddingBottom: bottom + 14 }, lit]} onLayout={(e) => onHeight(e.nativeEvent.layout.height)} {...hidden(away)}>{children}</Reanimated.View>;
 }
@@ -261,7 +261,7 @@ function Cue({ cues, first, tight }: { cues: readonly string[]; first: number; /
 }
 function CueText({ children, lines, small }: { children: string; lines?: number; small?: boolean }) {
   const { reduce } = useLook(), at = useSharedValue(reduce ? 1 : 0);
-  useEffect(() => { at.value = reduce ? 1 : withTiming(1, { duration: 360, easing: settle }); }, [at, reduce]);
+  useEffect(() => { at.value = reduce ? 1 : withTiming(1, { duration: 360, easing: rise }); }, [at, reduce]);
   const come = useAnimatedStyle(() => ({ opacity: 0.35 + at.value * 0.65, transform: [{ translateX: (1 - at.value) * 14 }] }));
   return <Reanimated.View style={come}><T role={small ? 'detail' : 'note'} numberOfLines={lines} testID="session-cue-text" accessibilityLiveRegion="polite">{children}</T></Reanimated.View>;
 }
@@ -348,7 +348,7 @@ function Rest({ item, then, clock, total, runs, level, bottom, unit, note, onUnd
   useEffect(() => {
     const share = Math.max(0, total - clock.read()) / span;
     if (reduce) { level.value = share; return; }
-    level.value = runs ? withSequence(withTiming(share, { duration: 420, easing: settle }), withTiming(0, { duration: Math.max(0, (total - clock.read()) * 1000 - 420), easing: Easing.linear })) : withTiming(share, { duration: 200 });
+    level.value = runs ? withSequence(withTiming(share, { duration: 420, easing: rise }), withTiming(0, { duration: Math.max(0, (total - clock.read()) * 1000 - 420), easing: Easing.linear })) : withTiming(share, { duration: 200 });
   }, [clock, level, reduce, runs, span, total]);
   const coarse = Math.ceil(left / 5);
   useEffect(() => { if (reduce) level.value = (coarse * 5) / span; }, [coarse, level, reduce, span]);

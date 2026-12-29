@@ -6,7 +6,10 @@ import { Icon, type IconName } from '../shared/icons';
 import { SOURCES, type SourceId } from './sources';
 import { gutter, useLook, type Role } from './theme';
 
+/** For parts that enter, leave or make room. */
 export const settle = Easing.bezier(0.22, 0.8, 0.24, 1);
+/** Comes to rest softly. It never answers for a moment before the start, which a late first frame can ask for. */
+export const rise = (t: number) => { 'worklet'; const x = Math.min(1, Math.max(0, t)); return 1 - (1 - x) ** 4; };
 
 /** Whether what is inside sits on the trainer's deep side. */
 const DeepContext = createContext(false);
@@ -37,7 +40,7 @@ export function Spoken({ children, order = 0, style }: { children: ReactNode; or
 export function Laid({ children, order = 0, style }: { children: ReactNode; order?: number; style?: StyleProp<ViewStyle> }) {
   const { reduce } = useLook();
   const at = useSharedValue(reduce ? 1 : 0);
-  useEffect(() => { at.value = reduce ? 1 : withDelay(Math.min(order, 7) * 34, withTiming(1, { duration: 380, easing: settle })); }, [at, order, reduce]);
+  useEffect(() => { at.value = reduce ? 1 : withDelay(Math.min(order, 7) * 34, withTiming(1, { duration: 380, easing: rise })); }, [at, order, reduce]);
   const laid = useAnimatedStyle(() => ({ opacity: 0.25 + at.value * 0.75, transform: [{ translateX: (1 - at.value) * 26 }] }));
   return <Reanimated.View style={[laid, style]}>{children}</Reanimated.View>;
 }
@@ -87,7 +90,7 @@ export function Answer({ title, detail, selected, onPress, testID, many, voice, 
 }) {
   const { c, easier, reduce } = useLook(), deep = useDeep();
   const on = useSharedValue(selected ? 1 : 0);
-  useEffect(() => { on.value = withTiming(selected ? 1 : 0, { duration: reduce ? 0 : 260, easing: settle }); }, [on, reduce, selected]);
+  useEffect(() => { on.value = withTiming(selected ? 1 : 0, { duration: reduce ? 0 : 260, easing: rise }); }, [on, reduce, selected]);
   const fill = useAnimatedStyle(() => ({ opacity: on.value, transform: [{ scaleX: 0.9 + on.value * 0.1 }] }));
   const dot = useAnimatedStyle(() => ({ transform: [{ scale: on.value }] }));
   const row = useRef<View | null>(null), reveal = useContext(RevealContext);

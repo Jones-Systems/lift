@@ -11,11 +11,9 @@ import { brief, clockWords, COACH, FEELS, isDone, lowerName, planned, some, swap
 import { hasFigure, MovementFigure } from './figure';
 import { longDate } from './Record';
 import { gutter, useLook } from './theme';
-import { Button, Laid, Pick, settle, Spoken, T, TextLink, useDeep } from './ui';
+import { Button, Laid, Pick, rise, settle, Spoken, T, TextLink, useDeep } from './ui';
 import { UrgentCare } from './Trainer';
 
-/** Comes to rest softly. It never answers for a moment before the start, which a late first frame can ask for. */
-export const rise = (t: number) => { 'worklet'; const x = Math.min(1, Math.max(0, t)); return 1 - (1 - x) ** 4; };
 const carry = (t: number) => { 'worklet'; const x = Math.min(1, Math.max(0, t)); return x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2; };
 
 /* ---------------- time ---------------- */
@@ -163,7 +161,7 @@ export function Flight({ from, to, onDone }: { from: Rect4; to: Rect4; onDone: (
 /** The number moves a little in the direction it changed. */
 function Rolling({ value, children }: { value: number; children: ReactNode }) {
   const { reduce } = useLook(), was = useRef(value), y = useSharedValue(0);
-  useEffect(() => { if (was.current === value) return; const up = value > was.current; was.current = value; if (reduce) return; y.value = up ? 9 : -9; y.value = withTiming(0, { duration: 220, easing: settle }); }, [reduce, value, y]);
+  useEffect(() => { if (was.current === value) return; const up = value > was.current; was.current = value; if (reduce) return; y.value = up ? 9 : -9; y.value = withTiming(0, { duration: 220, easing: rise }); }, [reduce, value, y]);
   const moved = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }], opacity: 1 - Math.abs(y.value) / 14 }));
   return <Reanimated.View style={moved}>{children}</Reanimated.View>;
 }
@@ -188,7 +186,7 @@ export function BigStepper({ value, unit, spoken, what, onStep, testID }: { valu
 /** One plain answer on the deep side. The chosen one darkens, so it reads whatever light stands behind it. */
 export function FeelRow({ title, brief: small, selected, onPress, testID }: { title: string; /** A shorter label, for three beside each other. */ brief?: string; selected: boolean; onPress: () => void; testID: string }) {
   const { c, reduce } = useLook(), on = useSharedValue(selected ? 1 : 0);
-  useEffect(() => { on.value = withTiming(selected ? 1 : 0, { duration: reduce ? 0 : 240, easing: settle }); }, [on, reduce, selected]);
+  useEffect(() => { on.value = withTiming(selected ? 1 : 0, { duration: reduce ? 0 : 240, easing: rise }); }, [on, reduce, selected]);
   const back = useAnimatedStyle(() => ({ opacity: on.value })), dot = useAnimatedStyle(() => ({ transform: [{ scale: on.value }] }));
   return (
     <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: selected }} aria-checked={selected} accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [p.feelRow, small ? [p.feelSmall, { borderColor: c.onDeepSoft }] : null, { opacity: pressed ? 0.75 : 1 }]}>
@@ -202,7 +200,7 @@ export function FeelRow({ title, brief: small, selected, onPress, testID }: { ti
 /** Says what just changed, where it changed, with Undo beside it. */
 export function Changed({ text, onUndo, testID }: { text: string; onUndo?: () => void; testID: string }) {
   const { c, reduce } = useLook(), deep = useDeep(), at = useSharedValue(reduce ? 1 : 0);
-  useEffect(() => { at.value = reduce ? 1 : 0; at.value = withTiming(1, { duration: reduce ? 0 : 320, easing: settle }); }, [at, reduce, text]);
+  useEffect(() => { at.value = reduce ? 1 : 0; at.value = withTiming(1, { duration: reduce ? 0 : 320, easing: rise }); }, [at, reduce, text]);
   const come = useAnimatedStyle(() => ({ opacity: 0.3 + at.value * 0.7, transform: [{ translateY: (1 - at.value) * 8 }] }));
   return (
     <Reanimated.View testID={testID} style={[p.changed, { backgroundColor: deep ? c.deep : c.wash }, deep && { borderWidth: 1, borderColor: c.deepLine }, come]}>
@@ -409,7 +407,7 @@ function SetLight({ order, share, label }: { order: number; share: number; label
   const { c, reduce } = useLook(), v = useSharedValue(reduce ? 1 : 0), halo = useSharedValue(0);
   useEffect(() => {
     if (reduce) { v.value = 1; return; }
-    v.value = withDelay(350 + order * DRAW, withTiming(1, { duration: 460, easing: settle }));
+    v.value = withDelay(350 + order * DRAW, withTiming(1, { duration: 460, easing: rise }));
     halo.value = withDelay(350 + order * DRAW, withSequence(withTiming(1, { duration: 300 }), withTiming(0.22, { duration: 1200 })));
   }, [halo, order, reduce, v]);
   const drawn = useAnimatedStyle(() => ({ width: `${v.value * 100}%` })), lit = useAnimatedStyle(() => ({ opacity: halo.value }));

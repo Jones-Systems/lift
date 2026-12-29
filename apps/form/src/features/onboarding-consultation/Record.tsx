@@ -12,7 +12,7 @@ import {
 import { WeekPicker } from './Questions';
 import type { SourceId } from './sources';
 import { gutter, useLook } from './theme';
-import { Answer, Button, Help, Laid, settle, Spoken, T, TextLink } from './ui';
+import { Answer, Button, Help, Laid, rise, settle, Spoken, T, TextLink } from './ui';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const longDate = (d: Date) => `${DAY_LONG[(d.getDay() + 6) % 7]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
@@ -149,7 +149,7 @@ export function Plan({ openFirst }: { openFirst?: boolean }) {
 }
 function DateTab({ on, top, date, label, onPress, testID, order }: { on: boolean; top: string; date: number; label: string; onPress: () => void; testID: string; order: number }) {
   const { c, reduce, large } = useLook(), v = useSharedValue(on ? 1 : 0);
-  useEffect(() => { v.value = withTiming(on ? 1 : 0, { duration: reduce ? 0 : 240, easing: settle }); }, [on, reduce, v]);
+  useEffect(() => { v.value = withTiming(on ? 1 : 0, { duration: reduce ? 0 : 240, easing: rise }); }, [on, reduce, v]);
   const back = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(v.value, [0, 1], [c.wash, c.green]) }));
   return (
     <Laid order={order}>
@@ -164,7 +164,7 @@ function Row({ row, open, onToggle, onChanged, order }: { row: PlanRow; open: bo
   const f = useFlow(), { a } = f, { c, reduce } = useLook(), [swapping, setSwapping] = useState(false);
   useEffect(() => { if (!open) setSwapping(false); }, [open]);
   const grow = useSharedValue(reduce ? 1 : 0);
-  useEffect(() => { grow.value = reduce ? 1 : withDelay(order * 60, withTiming(1, { duration: 420, easing: settle })); }, [grow, order, reduce, row.move.id]);
+  useEffect(() => { grow.value = reduce ? 1 : withDelay(order * 60, withTiming(1, { duration: 420, easing: rise })); }, [grow, order, reduce, row.move.id]);
   const mark = useAnimatedStyle(() => ({ transform: [{ scaleY: grow.value }] }));
   const { move } = row, setSets = (sets: SetPlan[], text: string) => f.change(row.setsKey, text, { sets: { ...a.sets, [row.setsKey]: sets } });
   return (
@@ -264,7 +264,7 @@ export function Keep() {
 }
 function Switch({ on }: { on: boolean }) {
   const { c, reduce } = useLook(), v = useSharedValue(on ? 1 : 0);
-  useEffect(() => { v.value = withTiming(on ? 1 : 0, { duration: reduce ? 0 : 200, easing: settle }); }, [on, reduce, v]);
+  useEffect(() => { v.value = withTiming(on ? 1 : 0, { duration: reduce ? 0 : 200, easing: rise }); }, [on, reduce, v]);
   const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(v.value, [0, 1], [c.soft, c.green]) })), knob = useAnimatedStyle(() => ({ transform: [{ translateX: v.value * 22 }] }));
   return <Reanimated.View style={[r.switch, track]}><Reanimated.View style={[r.knob, knob]} /></Reanimated.View>;
 }

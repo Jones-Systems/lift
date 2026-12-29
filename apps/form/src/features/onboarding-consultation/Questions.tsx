@@ -5,7 +5,7 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } f
 import { useFlow } from './flow';
 import { AGES, AREAS, buildSession, DAY_LONG, DAY_MID, EXPERIENCES, GEAR, LIFTS, MISSED, realWeight, soreNouns, WANTS, type Answers, type Gear, type Minutes, type Place, type ScreenId, type Unit } from './model';
 import { gutter, useLook } from './theme';
-import { Answer, Help, Laid, Pick, settle, T, TextLink } from './ui';
+import { Answer, Help, Laid, Pick, rise, T, TextLink } from './ui';
 
 function Ask({ title, lead, help }: { title: string; lead?: string; help?: { about: string; text: string } }) {
   const f = useFlow();
@@ -55,7 +55,7 @@ function ExperienceQ() {
   const { a, set } = useFlow(), { c, reduce, large, width } = useLook();
   const at = EXPERIENCES.findIndex((e) => e.id === a.experience), chosen = EXPERIENCES[at];
   const span = width - gutter * 2 - 44, x = useSharedValue(Math.max(0, at)), shown = useSharedValue(at < 0 ? 0 : 1);
-  useEffect(() => { if (at < 0) return; x.value = withTiming(at, { duration: reduce ? 0 : 420, easing: settle }); shown.value = withTiming(1, { duration: reduce ? 0 : 200 }); }, [at, reduce, shown, x]);
+  useEffect(() => { if (at < 0) return; x.value = withTiming(at, { duration: reduce ? 0 : 420, easing: rise }); shown.value = withTiming(1, { duration: reduce ? 0 : 200 }); }, [at, reduce, shown, x]);
   const thumb = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateX: x.value * (span / 2) }] }));
   const line = useAnimatedStyle(() => ({ width: x.value * (span / 2), opacity: shown.value }));
   return (
@@ -179,7 +179,7 @@ const three = (days: readonly number[]) => days.reduce<number[]>((kept, d) => (k
 function WeekQ() {
   const { a, set, cite } = useFlow(), { c, reduce } = useLook();
   const total = a.days.length * a.minutes, top = 180, share = useSharedValue(0);
-  useEffect(() => { share.value = withTiming(Math.min(1, total / top), { duration: reduce ? 0 : 520, easing: settle }); }, [reduce, share, total]);
+  useEffect(() => { share.value = withTiming(Math.min(1, total / top), { duration: reduce ? 0 : 520, easing: rise }); }, [reduce, share, total]);
   const fill = useAnimatedStyle(() => ({ width: `${share.value * 100}%` }));
   return (
     <>
@@ -232,7 +232,7 @@ function Gap() {
 }
 function Bar({ height, color, order }: { height: number; color: string; order: number }) {
   const { reduce } = useLook(), h = useSharedValue(reduce ? height : 4);
-  useEffect(() => { h.value = reduce ? height : withDelay(order * 45, withTiming(height, { duration: 460, easing: settle })); }, [h, height, order, reduce]);
+  useEffect(() => { h.value = reduce ? height : withDelay(order * 45, withTiming(height, { duration: 460, easing: rise })); }, [h, height, order, reduce]);
   const grown = useAnimatedStyle(() => ({ height: h.value }));
   return <Reanimated.View style={[q.gapBar, { backgroundColor: color }, grown]} />;
 }

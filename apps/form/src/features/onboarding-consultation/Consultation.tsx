@@ -19,7 +19,7 @@ import type { SourceId } from './sources';
 import { fontFiles, gutter, LookContext, useLook, useMakeLook } from './theme';
 import { TRAINER, UrgentCare } from './Trainer';
 import { noteFor as NOTES_OF, type NoteSpec } from './noteFor';
-import { Button, OnDeep, RevealContext, settle, Sheet, SourceBody, T, TextLink, type Overlay } from './ui';
+import { Button, OnDeep, RevealContext, rise, Sheet, SourceBody, T, TextLink, type Overlay } from './ui';
 
 const CORNER = 34;
 
@@ -127,7 +127,7 @@ function useDeepSide(side: Side, frame: number, panel: number): SharedValue<numb
     if (!frame || (side === 'light' && !panel)) return;
     const turn = wasSide.current !== side;
     wasSide.current = side;
-    y.value = y.value === 2000 && side !== 'deep' ? edge : withTiming(edge, { duration: reduce ? 0 : turn ? 400 : 150, easing: settle });
+    y.value = y.value === 2000 && side !== 'deep' ? edge : withTiming(edge, { duration: reduce ? 0 : turn ? 400 : 150, easing: rise });
   }, [edge, frame, panel, reduce, side, y]);
   return y;
 }
@@ -146,7 +146,7 @@ function Rising({ y, frame, plate, children }: { y: SharedValue<number>; frame: 
 function Daylight({ part }: { part: number }) {
   const { c, reduce, width, easier } = useLook();
   const x = useSharedValue(part);
-  useEffect(() => { x.value = withTiming(part, { duration: reduce ? 0 : 1400, easing: settle }); }, [part, reduce, x]);
+  useEffect(() => { x.value = withTiming(part, { duration: reduce ? 0 : 1400, easing: rise }); }, [part, reduce, x]);
   const moved = useAnimatedStyle(() => ({ transform: [{ translateX: -width * 0.9 + x.value * width * 0.32 }, { translateY: -60 + x.value * 26 }] }));
   if (easier) return null;
   return (
@@ -169,7 +169,7 @@ function Header() {
   const { c, reduce, large, width } = useLook(), f = useFlow(), at = screenOf(f.screen), tidy = large || width < 350, deep = at.side === 'deep';
   const order = route(f.a).filter((id) => screenOf(id).part >= 0), done = (order.indexOf(f.screen) + 1) / order.length;
   const step = 1 / order.length, fill = useSharedValue(reduce ? done : Math.max(0, done - step));
-  useEffect(() => { fill.value = withTiming(done, { duration: reduce ? 0 : 520, easing: settle }); }, [done, fill, reduce]);
+  useEffect(() => { fill.value = withTiming(done, { duration: reduce ? 0 : 520, easing: rise }); }, [done, fill, reduce]);
   const bar = useAnimatedStyle(() => ({ width: `${Math.max(2, fill.value * 100)}%` }));
   if (f.screen === 'welcome') return null;
   const ink = deep ? c.onDeep : c.ink;
@@ -242,7 +242,7 @@ const SKIP: Partial<Record<ScreenId, Partial<Answers>>> = {
 function Note({ kicker, note, why, source, use, urgent }: NoteSpec) {
   const { reduce } = useLook(), f = useFlow();
   const at = useSharedValue(reduce ? 1 : 0);
-  useEffect(() => { at.value = reduce ? 1 : withDelay(70, withTiming(1, { duration: 340, easing: settle })); }, [at, reduce]);
+  useEffect(() => { at.value = reduce ? 1 : withDelay(70, withTiming(1, { duration: 340, easing: rise })); }, [at, reduce]);
   const written = useAnimatedStyle(() => ({ opacity: at.value, transform: [{ translateX: (1 - at.value) * -14 }] }));
   return (
     <Reanimated.View style={[st.noteBody, written]}>

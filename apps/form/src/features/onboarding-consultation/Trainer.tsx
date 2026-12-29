@@ -7,7 +7,7 @@ import { useFlow } from './flow';
 import { AHEAD, ASKED, daysPhrase, joined, ready, RED_FLAGS, signOf, soreNouns, wantOf, type Answers, type ScreenId } from './model';
 import type { SourceId } from './sources';
 import { gutter, useLook } from './theme';
-import { Answer, Button, Laid, settle, Spoken, T, TextLink } from './ui';
+import { Answer, Button, Laid, rise, Spoken, T, TextLink } from './ui';
 
 function Page({ children, footer, low }: { children: ReactNode; footer: ReactNode; low?: boolean }) {
   const f = useFlow();
@@ -67,7 +67,7 @@ function Sign() {
 /** A range drawn to scale, growing from its low end to its high end. */
 function RangeLine({ from, to, max, unit, mark }: { from: number; to: number; max: number; unit: string; mark?: { at: number; label: string } }) {
   const { c, reduce } = useLook(), grow = useSharedValue(reduce ? 1 : 0);
-  useEffect(() => { grow.value = reduce ? 1 : withDelay(180, withTiming(1, { duration: 900, easing: settle })); }, [grow, reduce]);
+  useEffect(() => { grow.value = reduce ? 1 : withDelay(180, withTiming(1, { duration: 900, easing: rise })); }, [grow, reduce]);
   const bar = useAnimatedStyle(() => ({ width: `${((to - from) / max) * 100 * grow.value}%` }));
   return (
     <View style={p.range} accessible accessibilityLabel={`From ${from} to ${to}${unit}${mark ? `, ${mark.label}` : ''}`}>
@@ -83,7 +83,7 @@ function RangeLine({ from, to, max, unit, mark }: { from: number; to: number; ma
 function Ahead() {
   const f = useFlow(), { c, reduce, width, large } = useLook(), [at, setAt] = useState(0), stop = AHEAD[at];
   const cell = (width - gutter * 2) / AHEAD.length, x = useSharedValue(0);
-  useEffect(() => { x.value = withTiming(at, { duration: reduce ? 0 : 460, easing: settle }); }, [at, reduce, x]);
+  useEffect(() => { x.value = withTiming(at, { duration: reduce ? 0 : 460, easing: rise }); }, [at, reduce, x]);
   const lamp = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * cell }] }));
   return (
     <Page footer={<Button testID="consult-continue" label="Continue" onPress={f.next} />}>
@@ -138,7 +138,7 @@ function Pause() {
 /** A study, what it found, and the line it became in this person's plan. */
 function Trace({ study, found, plan, source, order }: { study: string; found: string; plan: string; source: SourceId; order: number }) {
   const f = useFlow(), { c, reduce } = useLook(), grow = useSharedValue(reduce ? 1 : 0);
-  useEffect(() => { grow.value = reduce ? 1 : withDelay(150 + order * 260, withTiming(1, { duration: 520, easing: settle })); }, [grow, order, reduce]);
+  useEffect(() => { grow.value = reduce ? 1 : withDelay(150 + order * 260, withTiming(1, { duration: 520, easing: rise })); }, [grow, order, reduce]);
   const line = useAnimatedStyle(() => ({ transform: [{ scaleY: grow.value }] }));
   return (
     <View style={p.trace}>
