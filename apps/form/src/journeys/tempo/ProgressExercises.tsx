@@ -80,7 +80,7 @@ export function ProgressExercises({ j, rows, today }: { j: Journey; rows: Workou
         <T kind="label" style={s.accent}>Filter</T>
       </Squeeze>
     </View>
-    <T kind="detail" style={s.muted}>{`Weight lifted in workouts, ${period === 'All time' ? 'all time' : 'last ' + period}`}</T>
+    <T kind="detail" style={s.muted}>{`Weight lifted in workouts, ${period === 'All time' ? 'all time' : 'last ' + period}. Counts the weight you entered, once for each rep.`}</T>
     <View style={p.lanes}>
       {shown.map((item, i) => <Lane key={item.id} j={j} exercise={item} index={i} starred={favourites.includes(item.id)}
         share={amount(item) / (item.lifted ? most.lifted : most.reps)} open={current === item.id} toggle={() => open(current === item.id ? '' : item.id)} />)}

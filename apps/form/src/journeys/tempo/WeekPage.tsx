@@ -1,22 +1,21 @@
 import React, { useRef, useState, type ReactNode } from 'react';
 import { View, type ScrollView } from 'react-native';
 import type { ScheduleChange } from '../../api/domain';
-import { civil, dayText, makeWeek, minutes, monday, shift, timeText } from '../dates';
+import { civil, dayText, makeWeek, monday, shift, timeText } from '../dates';
 import type { Day, Journey } from '../model';
-import type { Calendar, Routine, Session } from '../port';
+import type { Calendar, Move, Routine, Session } from '../port';
 import { count } from '../progress/records';
 import { routineFor } from '../sample/routine';
-import { targetText } from '../shared/Workout';
 import { Icon } from './Icon';
 import { Arrive, Pull, Squeeze } from './motion';
 import { useStage } from './stage';
-import { planText, targetsFor, useExtras } from './store';
+import { targetsFor, useExtras } from './store';
 import { color, s } from './tokens';
 import { weekKit as k } from './today.tokens';
 import { News } from './todayBand';
 import { Quiet } from './todayHero';
 import { Action, CircleButton, Page, pending, T } from './ui';
-import { dayNumber, spoken, StateMark, statusOf, WeekLine, weekTitle, WeekTurner, type DayStatus } from './WeekBand';
+import { dayNumber, loggedText, moveText, spentText, spoken, StateMark, statusOf, WeekLine, weekTitle, WeekTurner, type DayStatus } from './WeekBand';
 import { WeekMove } from './WeekMove';
 import { WeekShort } from './WeekShort';
 import { changeText, fresh, landed, useCarry, useSnackMinutes } from './WeekStrip';
@@ -33,9 +32,26 @@ function Moves({ j, plan }: { j: Journey; plan: Routine }) {
   return <View style={k.moves}>
     {plan.moves.map(move => <View key={move.key} style={k.move} accessible>
       <T kind="label">{move.name}</T>
-      <T kind="detail" style={s.muted}>{sample ? planText(move, targetsFor(move, extras), prefs.unit) : targetText(move, prefs.unit)}</T>
+      <T kind="detail" style={s.muted}>{moveText(move, prefs.unit, sample ? targetsFor(move, extras) : undefined)}</T>
     </View>)}
   </View>;
+}
+/** What was logged in a finished workout. Exercises that were left out are named in one quiet line. */
+function Done({ j, session }: { j: Journey; session: Session }) {
+  const { moves } = session.routine;
+  const of = (move: Move) => session.sets.filter(set => set.key === move.key).sort((a, b) => a.number - b.number);
+  const missed = moves.filter(move => !of(move).length);
+  const total = moves.reduce((sum, move) => sum + move.sets, 0), done = session.sets.length;
+  return <>
+    <T kind="label">{done < total ? `${done} of ${count(total, 'set')}` : count(done, 'set')} · {spentText([session])}</T>
+    <View style={k.moves}>
+      {moves.filter(move => of(move).length).map(move => <View key={move.key} style={k.move} accessible>
+        <T kind="label">{move.name}</T>
+        <T kind="detail" style={s.muted}>{loggedText(move, of(move), j.data.prefs.unit)}</T>
+      </View>)}
+      {!!missed.length && <T kind="detail" style={s.muted}>Not done: {missed.map(move => move.name).join(', ')}</T>}
+    </View>
+  </>;
 }
 
 /** Another workout this week, on one quiet line. Its state carries the same shape as in the week above. */
@@ -95,7 +111,7 @@ function WeekDays({ j, calendar }: { j: Journey; calendar: Calendar }) {
       <Icon name="replay" size={18} tint={color.action} /><T kind="small" style={s.accent}>Undo</T>
     </Squeeze>
   </View>;
-  const facts = [sets > 0 && count(sets, 'set'), sets > 0 && week.minutes + ' min', left > 0 && `${left} still to come`].filter(Boolean).join(' · ');
+  const facts = [sets > 0 && count(sets, 'set'), sets > 0 && week.minutes + ' min', left > 0 && week.completed + left === week.target && `${left} still to come`].filter(Boolean).join(' · ');
   return <Page id="tempo-week" flush scrollRef={scroll}>
     <View style={k.bar}>
       <CircleButton icon="back" label="Back" onPress={j.back} />
@@ -124,8 +140,7 @@ function WeekDays({ j, calendar }: { j: Journey; calendar: Calendar }) {
         {waiting && plan && <Moves j={j} plan={plan} />}
         {status === 'done' && !day.sessions.length && <T>This workout is saved.</T>}
         {day.sessions.map(session => <View key={session.id} style={k.saved}>
-          <T kind="label">{count(session.sets.length, 'set')} · {minutes(session) || '<1'} min</T>
-          <Moves j={j} plan={session.routine} />
+          <Done j={j} session={session} />
           <Action kind="secondary" label="View workout" onPress={saved(session)} />
         </View>)}
         {selected === today && !day.done && (data.paused || data.plan && status === 'planned') && <Action testID="primary" icon="play"

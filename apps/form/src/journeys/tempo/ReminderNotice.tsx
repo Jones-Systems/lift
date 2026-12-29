@@ -7,8 +7,8 @@ import { Icon } from './Icon';
 import { Arrive, Squeeze } from './motion';
 import { useScreenName } from './report';
 import { r, snackShape } from './snack.tokens';
-import { moveName, reminderTimes, type Reminders, type SnackPlan } from './SnackModel';
-import { Quiet } from './SnackParts';
+import { moveName, reminderTimes, whole, type Reminders, type SnackPlan } from './SnackModel';
+import { Quiet, useLanding } from './SnackParts';
 import { clockOf, restored, useNextReminder, whenText } from './ReminderWhen';
 import { useExtras } from './store';
 import { color, s } from './tokens';
@@ -24,9 +24,10 @@ export function ReminderNotice({ j, start, back, reminders }: { j: Journey; star
   const [shown] = useState(() => ({ day: now.next?.day ?? now.today, at: now.next?.at ?? reminderTimes(rules)[0], plan: now.plan }));
   // `before` is how things stood before the first answer, however many follow it.
   const [answer, reply] = useState<{ kind: Answer; before: Reminders } | null>(null);
+  useLanding(answer?.kind);
   const tight = useWindowDimensions().height < snackShape.short;
   const live = rules.state === 'on';
-  const moves = shown.plan.moves.slice(0, 2).map(id => moveName(id).toLowerCase()).join(' and ');
+  const moves = shown.plan.moves.slice(0, 2).map(id => whole(moveName(id)).toLowerCase()).join(' and ');
   const after = { day: shown.day, at: shown.at + 30 };
   // While reminders are off, an answer only shows what it would do.
   const act = (kind: Answer, patch: Partial<Reminders>) => { reply({ kind, before: answer?.before ?? rules }); if (live || kind === 'on' || kind === 'off') remind(patch); };
@@ -58,13 +59,13 @@ export function ReminderNotice({ j, start, back, reminders }: { j: Journey; star
         <T kind="caption" style={s.muted}>now</T>
       </View>
       {said ? <View accessibilityLiveRegion="polite" style={s.gap4}>
-        <T kind="sub">{said[0]}</T>
+        <T kind="sub" testID="heading" accessibilityRole="header">{said[0]}</T>
         <T style={s.muted}>{said[1]}</T>
         {rules.state !== 'on' && answer?.kind !== 'off' && <Action label="Turn on reminders" style={s.top8} onPress={turnOn} />}
         <Quiet label="Undo" icon="replay" style={r.flushLeft} onPress={() => { if (answer) remind(restored(answer.before)); reply(null); }} />
       </View> : <>
         <View style={s.gap4}>
-          <T kind="sub">Do you have 5 minutes?</T>
+          <T kind="sub" testID="heading" accessibilityRole="header">Do you have 5 minutes?</T>
           <T>We can do {moves}.</T>
         </View>
         <View style={r.options}>

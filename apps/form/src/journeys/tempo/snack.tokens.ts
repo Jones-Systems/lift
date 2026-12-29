@@ -8,7 +8,7 @@ const center = { alignItems: 'center', justifyContent: 'center' } as const;
 /** A switch that is off still has to be found: at least 3 to 1 against what it stands on. */
 const offDeep = '#B4C8C1', offLight = '#6C7D76';
 
-export const snackShape = { short: 720, bar: 46, least: 4, ease: 420, edge: 22, narrow: 380, few: 3 } as const;
+export const snackShape = { short: 720, edge: 22, narrow: 380, /** Least height worth giving the person at ease. */ room: 170 } as const;
 
 export const k = StyleSheet.create({
   under: { display: 'none' },
@@ -77,11 +77,11 @@ export const k = StyleSheet.create({
   play: { ...round, ...center, width: 48, height: 48, backgroundColor: deep.cardStrong },
   toggle: { ...row, gap: 14, minHeight: 56, justifyContent: 'space-between' },
   track: { ...round, width: 56, height: 32, justifyContent: 'center', paddingHorizontal: 2, borderWidth: 2, borderColor: offDeep, backgroundColor: deep.well },
-  trackLight: { borderColor: offLight, backgroundColor: offLight },
+  trackLight: { borderColor: offLight, backgroundColor: color.ground },
   trackOn: { borderColor: deep.honey, backgroundColor: deep.honey },
   trackOnLight: { borderColor: color.action, backgroundColor: color.action },
   knob: { ...round, width: 24, height: 24, backgroundColor: color.surface },
-  knobOff: { backgroundColor: offDeep }, knobOn: { backgroundColor: deep.low },
+  knobOff: { backgroundColor: offDeep }, knobOffLight: { backgroundColor: offLight }, knobOn: { backgroundColor: deep.low },
 
   // What was done.
   top: { paddingTop: 18, gap: 4 },
@@ -91,14 +91,13 @@ export const k = StyleSheet.create({
   credit: { marginTop: 10, paddingHorizontal: 18, paddingTop: 4, paddingBottom: 14, gap: 6 },
   creditLine: { ...row, alignItems: 'flex-start', gap: 10 },
   creditMark: { paddingTop: 3 },
-  week: { marginTop: 16, gap: 8 },
-  days: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  day: { flexGrow: 1, flexBasis: 0, alignItems: 'center', gap: 6 },
-  dayBar: { width: 14, borderRadius: 7 },
-  dayRest: { backgroundColor: deep.rule },
+  // As wide as the week on Today, so the days stand where they stood there.
+  week: { flexDirection: 'row', marginTop: 14, marginHorizontal: -22, paddingHorizontal: 10 },
+  weekNow: { position: 'absolute', top: 0, bottom: 0, left: 2, right: 2, borderRadius: 20, borderCurve: 'continuous' },
+  ease: { flexGrow: 1, marginHorizontal: -22 },
+  easePerson: { position: 'absolute', top: 12, right: 0, bottom: 4, left: 0 },
   quiet: { ...row, justifyContent: 'space-around', flexWrap: 'wrap', minHeight: 48 },
   link: { ...row, ...round, justifyContent: 'center', minHeight: 48, paddingHorizontal: 12, gap: 8 },
-  flush: { alignSelf: 'flex-start', marginLeft: -12, marginTop: 8 },
   ask: { marginTop: 16, gap: 8 },
   askKeys: { ...row, flexWrap: 'wrap', gap: 10 },
 

@@ -135,7 +135,7 @@ function EditRow({ move, index, total, held, open, offset, tint, ...on }: RowPro
           <Action kind="chip" icon={swapping ? 'up' : 'swap'} label="Swap" hint={'Shows other exercises to do instead of ' + move.name + '.'} onPress={() => setSwapping(value => !value)} />
           <Action kind="chip" icon="edit" label="Weights and reps" hint={'Opens every set of ' + move.name + '.'} onPress={on.tune} />
         </View>
-        {swapping && <Unroll style={p.how}><Picker guides={on.choices()} verb="Swap in" pick={guide => { setSwapping(false); on.swap(guide); }} /></Unroll>}
+        {swapping && <Unroll style={p.editPicker}><Picker guides={on.choices()} verb="Swap in" pick={guide => { setSwapping(false); on.swap(guide); }} /></Unroll>}
       </View></Unroll>}
     </Animated.View>
   </Glide>;

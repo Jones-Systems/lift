@@ -10,11 +10,12 @@ import type { Journey, Rest, Training } from '../model';
 import type { Draft, Move } from '../port';
 import { count } from '../progress/records';
 import { previous } from '../training/progress';
-import { setFieldLabels, shownLoad } from '../weight';
+import { setFieldLabels } from '../weight';
+import { shownLoad } from './load';
 import { displayNumber } from '../wheel/model';
 import { Figure, hasFigure } from './Figure';
 import { Icon } from './Icon';
-import { HowTo, Stepper, useGuard, usePending, useShort, useSoft } from './Movement';
+import { HowTo, main, Stepper, useGuard, usePending, useShort, useSoft } from './Movement';
 import { Arrive, Squeeze } from './motion';
 import { pictures } from './pictures';
 import { color, deep, s, spring } from './tokens';
@@ -72,7 +73,8 @@ function Clock({ rest, over, line, inhale }: { rest: Rest; over: number | null; 
   const [minutes, seconds] = clockText(rest.seconds).split(':');
   const face = short || width < 340 ? words.clockShort : words.clock;
   return <>
-    <T kind={short ? 'label' : 'sub'} style={[s.centered, s.soft]} accessibilityLiveRegion={ended ? 'polite' : 'none'}>{line}</T>
+    <T kind={short ? 'label' : 'sub'} accessibilityRole="header" {...main} accessibilityLabel={(ended ? 'Rest is over. ' : 'Rest. ') + line} style={[s.centered, s.soft]}
+      accessibilityLiveRegion={ended ? 'polite' : 'none'}>{line}</T>
     {ended ? <Arrive key="over" from="below"><T kind="giant" style={[w.time, words.clockUnit]}>Set {over}</T></Arrive>
       : <Animated.View style={!quiet && pulse}>
         <T kind="giant" style={[s.tabular, w.time, face]} testID="clock" accessibilityRole="timer" maxFontSizeMultiplier={1.2}>

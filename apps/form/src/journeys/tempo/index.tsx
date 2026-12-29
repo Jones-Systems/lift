@@ -14,6 +14,7 @@ import type { PreviewScreen } from './preview';
 import { Progress } from './Progress';
 import { Receipt } from './Receipt';
 import { FocusRing } from './FocusRing';
+import { InSnack } from './Figure';
 import { Ground, Tone, type ToneName } from './Ground';
 import { useScreenName } from './report';
 import { Settings } from './Settings';
@@ -147,7 +148,7 @@ export function Tempo({ j, opening, temporary = false, children }: PresentationP
               {tabs && !j.data.active && !(own && page === 'plan' && editing) && <Tabs j={j} />}
             </View>
           </Tone.Provider>
-          {top && <Tone.Provider value={above}><Pull key={over.length + top.at} direction={0} style={s.fill}><SnackScreens j={j} view={top} path={path} /></Pull></Tone.Provider>}
+          {top && <Tone.Provider value={above}><Pull key={over.length + top.at} direction={0} style={s.fill}><InSnack.Provider value><SnackScreens j={j} view={top} path={path} /></InSnack.Provider></Pull></Tone.Provider>}
           <SnackCredits j={j} />
           <StartSheet j={j} open={starting} onClose={() => setStarting(false)} />
         </View>

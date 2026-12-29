@@ -76,12 +76,12 @@ export function teeAt(x: number, y: number, z: number, arm: number): number {
 }
 /** Below 0 inside the hair. */
 export function hairAt(x: number, y: number, z: number): number {
-  return 1.5 + 0.126 * step01(-0.045, 0.07, z) + 2.2 * x * x * step01(0.02, 0.07, z) - y;
+  return 1.5 + 0.126 * step01(0, 0.088, z) + 1.2 * x * x * step01(0.02, 0.07, z) - y;
 }
 /** The same two lines for the shader. */
 export const dressGLSL = `
 float teeAt(vec3 p, float arm){ float ax=abs(p.x), neck=p.y-((p.z>0.?1.368:1.405)+.07*pow(ax/.07,4.)); return max(max(neck,arm>.5?(ax-.176)*.43-(p.y-1.338)*.903-${SLEEVE}:${TEE_HEM.toFixed(3)}-p.y),p.y-1.47); }
-float hairAt(vec3 p){ return 1.5+.126*smoothstep(-.045,.07,p.z)+2.2*p.x*p.x*smoothstep(.02,.07,p.z)-p.y; }`;
+float hairAt(vec3 p){ return 1.5+.126*smoothstep(0.,.088,p.z)+1.2*p.x*p.x*smoothstep(.02,.07,p.z)-p.y; }`;
 
 /** Rounds the feet into shoes: the toes melt together, then the whole foot grows a little. */
 function shoes(fig: Figure, pos: Float32Array): void {
@@ -109,8 +109,9 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
     const tee = off(teeAt(x, y, z, arm)), leg = arm < 0.5 ? off(Math.max(SOCK_TOP - 0.004 - y, y - 0.94)) : 0, wear = Math.max(leg, tee);
     // Room in the cloth: most below the knee and round the waist, least where a joint folds.
     const slack = Math.max(tee * (arm > 0.5 ? 0.007 + 0.004 * step01(0.05, SLEEVE, downArm(ax, y)) : 0.006 + 0.012 * step01(1.24, 1.0, y)), leg * (0.009 + 0.019 * step01(0.44, 0.2, y)));
-    const hair = head > 0.5 ? step01(0, 0.018, -hairAt(x, y, z)) : 0;
-    raise[v] = height[v] * shape.definition * (1 - wear * 0.85) + slack + (grow ? grow[v] * shape.mass : 0) + hair * 0.013;
+    // Short hair: next to nothing at its edge, fuller toward the crown, so it never ends in a step.
+    const hair = head > 0.5 ? step01(0, 0.075, -hairAt(x, y, z)) : 0;
+    raise[v] = height[v] * shape.definition * (1 - wear * 0.85) + slack + (grow ? grow[v] * shape.mass : 0) + hair * 0.011;
     extra.set([fig.ao[v], fig.edge[v], arm, head], v * 4);
   }
   const pos = lift(fig, raise);

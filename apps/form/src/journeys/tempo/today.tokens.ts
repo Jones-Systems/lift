@@ -16,7 +16,8 @@ export const daySkin = {
     chosen: { backgroundColor: color.surface, boxShadow: '0 1px 3px 0 #17393A1F, 0 6px 16px 0 #17393A12' } },
 } as const;
 
-export const heroShape = { figure: { most: 196, part: 0.51, small: 134, tight: 112 }, patience: 350, column: 0.62, shortScreen: 720,
+export const heroShape = { figure: { most: 196, part: 0.51, small: 134, tight: 112 }, patience: 350, column: 0.62,
+  /** Height the tabs take from the first screen: their own, and the least space under them. */ fold: { tabs: 64, edge: 12 }, shortScreen: 720,
   name: { most: 50, least: 32, line: 1.04, letter: 0.62, whole: 0.555, one: 29, tight: -0.022, short: 0.74 } } as const;
 
 export const todayKit = StyleSheet.create({
@@ -103,6 +104,10 @@ export const todayKit = StyleSheet.create({
   send: { minHeight: 48, justifyContent: 'center', marginTop: 1 },
   sendFace: { ...row, ...round, justifyContent: 'center', minHeight: 36, gap: 5, backgroundColor: deep.cardStrong },
   sentFace: { backgroundColor: 'transparent' },
+
+  next: { ...row, gap: 12, marginHorizontal: 22, marginTop: 4, minHeight: 76, paddingLeft: 20, paddingRight: 14, paddingVertical: 8 },
+  nextWords: { flex: 1, minWidth: 0, gap: 2 },
+  after: { marginTop: 24 },
 
   empty: { gap: 10, paddingHorizontal: 22, paddingTop: 30 },
   emptyAction: { marginTop: 16 },

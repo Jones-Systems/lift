@@ -22,6 +22,9 @@ import { beat, shortHeight, sizes, w, words } from './workout.tokens';
 /** True on small phones, where every part gives up a little height. */
 export const useShort = () => useWindowDimensions().height < shortHeight;
 
+/** The one main heading of a page, whatever its size. The parts under it are a level lower. */
+export const main = Platform.OS === 'web' ? { 'aria-level': 1 } as object : {};
+
 /** Main buttons trade places as sets are logged. A quick second tap meant for one must not press the next. */
 export function useGuard(mark: unknown, first = true) {
   const since = useRef(0), counts = useRef(first);

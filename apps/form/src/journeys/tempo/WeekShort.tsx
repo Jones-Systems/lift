@@ -7,14 +7,14 @@ import { pictures } from './pictures';
 import type { Move, Routine } from '../port';
 import { count } from '../progress/records';
 import { shorter } from '../sample/routine';
-import { targetText } from '../shared/Workout';
 import { Icon } from './Icon';
 import { Arrive } from './motion';
-import { planText, targetsFor, useExtras } from './store';
+import { targetsFor, useExtras } from './store';
 import { color, s, spring } from './tokens';
 import { weekKit as k, weekMove } from './today.tokens';
 import { Quiet } from './todayHero';
 import { Action, CircleButton, Page, pending, T } from './ui';
+import { moveText } from './WeekBand';
 
 const setsIn = (plan: Routine) => plan.moves.reduce((sum, move) => sum + move.sets, 0);
 const amounts = (plan: Routine) => `${count(plan.moves.length, 'exercise')} · ${count(setsIn(plan), 'set')}`;
@@ -45,7 +45,7 @@ function Kept({ j, move, index }: { j: Journey; move: Move; index: number }) {
       : <Icon name="bell" size={22} tint={color.muted} />}</View>
     <View style={s.fill} accessible>
       <T kind="label">{move.name}</T>
-      <T kind="detail" style={s.muted}>{sample ? planText(move, targetsFor(move, extras).slice(0, move.sets), prefs.unit) : targetText(move, prefs.unit)}</T>
+      <T kind="detail" style={s.muted}>{moveText(move, prefs.unit, sample ? targetsFor(move, extras).slice(0, move.sets) : undefined)}</T>
     </View>
   </Arrive>;
 }

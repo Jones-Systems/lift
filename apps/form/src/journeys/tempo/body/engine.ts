@@ -6,12 +6,12 @@ import { createBody, type AnatomyHeader } from '../../../features/shared/figure3
 import { sampleTrack } from '../../../features/shared/figure3d/track';
 import type { Movement } from '../../athlete/contract';
 import { readFigure, type Figure, type FigureHeader } from './asset';
-import { people } from './looks.tokens';
+import { people, type Person } from './looks.tokens';
 import { createScenes, type Scene } from './moves';
 import { PersonRenderer } from './renderer';
 
 export type LiveOptions = {
-  movement: Movement; playing: boolean; /** Holds this moment, 0 standing, 0.5 the far end, instead of playing. */ phase?: number;
+  movement: Movement; /** Who shows it, if not the usual person. */ person?: Person; playing: boolean; /** Holds this moment, 0 standing, 0.5 the far end, instead of playing. */ phase?: number;
   /** Stands at ease and breathes. */ breathe: boolean; turnable: boolean; /** Turns into place on arrival. */ enter: boolean; calm: boolean;
 };
 type Camera = { yaw: number; pitch: number; spin: number };
@@ -107,7 +107,7 @@ export class PersonEngine {
     const w = this.canvas.clientWidth, height = this.canvas.clientHeight, scene = this.scenes.ready(h.options.movement), c = h.camera; if (!scene || !c || w < 2 || height < 2) return;
     if (this.row.length !== scene.track.row) this.row = new Float32Array(scene.track.row);
     sampleTrack(scene.track, h.t, this.row);
-    this.renderer.render(scene, this.row, { w, h: height, yaw: c.yaw, pitch: c.pitch }, people[scene.person], this.air > 0.002 ? this.air * BREATH : 0);
+    this.renderer.render(scene, this.row, { w, h: height, yaw: c.yaw, pitch: c.pitch }, people[h.options.person ?? scene.person], this.air > 0.002 ? this.air * BREATH : 0);
   }
   /** A finger turns the person sideways; moving it up or down still scrolls the page. */
   private gestures(): void {

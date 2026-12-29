@@ -7,6 +7,7 @@ import { SnackChoose } from './SnackChoose';
 import { todayOf } from './SnackCredits';
 import { SnackDone } from './SnackDone';
 import { snackPlan, suggestSnack, type SnackPlan } from './SnackModel';
+import { land } from './SnackParts';
 import { SnackPlayer } from './SnackPlayer';
 import { isBrief, minutesOfRun, setsOfRun, type Run } from './SnackRun';
 import { useExtras } from './store';
@@ -33,6 +34,8 @@ export function SnackScreens({ j, view, path }: { j: Journey; view: SnackView; p
     const press = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
     return () => press.remove();
   }, [back]);
+  // Opening a page and closing the last one both leave the control that was pressed behind.
+  useEffect(() => { land(); return land; }, []);
   const start = (plan: SnackPlan) => path.swap({ at: 'play', plan: plan.id });
   const reminders = () => path.go({ at: 'reminders' });
   switch (view.at) {

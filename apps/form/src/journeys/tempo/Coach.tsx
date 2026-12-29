@@ -120,14 +120,20 @@ function Write({ send }: { send(text: string): void }) {
   </View>;
 }
 
-/** What people often ask, as plain rows to tap. */
+/** The two questions most likely right now, large; the rest are one tap away. */
 function Openers({ ideas, ask }: { ideas: string[]; ask(text: string): void }) {
+  const [all, show] = useState(false);
   return <View style={c.openers} testID="openers">
-    {ideas.map((idea, i) => <Arrive key={idea} index={i}>
-      <Squeeze accessibilityRole="button" accessibilityLabel={idea} onPress={() => ask(idea)} style={[c.opener, i > 0 && c.openerLine]}>
-        <T kind="label" style={s.fill}>{idea}</T><Icon name="next" size={18} tint={color.muted} />
+    {ideas.slice(0, 2).map((idea, i) => <Arrive key={idea} index={i}>
+      <Squeeze accessibilityRole="button" accessibilityLabel={idea} onPress={() => ask(idea)} style={c.lead}>
+        <T kind="sub" style={s.fill}>{idea}</T><Icon name="next" size={20} tint={color.action} />
       </Squeeze>
     </Arrive>)}
+    {all ? <View style={c.more}>
+      {ideas.slice(2).map((idea, i) => <Toss key={idea} index={i}>
+        <Squeeze accessibilityRole="button" accessibilityLabel={idea} onPress={() => ask(idea)} style={c.idea}><T kind="label">{idea}</T></Squeeze>
+      </Toss>)}
+    </View> : <Action kind="link" icon="down" label="More questions" onPress={() => show(true)} style={s.start} />}
   </View>;
 }
 
@@ -136,7 +142,7 @@ function Hello({ j, big, plan }: { j: Journey; big: boolean; plan: Routine | nul
   const { title, line } = greeting(j);
   const open = openWorkout(j);
   return <View style={[c.hello, !big && c.helloSmall]}>
-    <T kind={big ? 'title' : 'sub'}>{title}</T>
+    <T kind={big ? 'title' : 'sub'} accessibilityRole="header">{title}</T>
     <T>{line}</T>
     {!j.data.active && plan && <Arrive index={1} from="left" style={s.start}>
       <Action kind="chip" icon="play" label={open ? 'Resume workout' : 'Start workout'} onPress={open ? j.begin : stage.start} />
@@ -217,11 +223,12 @@ export function CoachPage({ j }: { j: Journey }) {
           <T kind="page" accessibilityRole="header" testID="heading">Coach</T>
           {!active && <CircleButton icon="gear" label="Settings" onPress={() => j.go('settings')} />}
         </View>
-        <T kind="small" style={s.muted}>A sample coach, on this device only</T>
         <JustChanged j={j} />
         <Hello j={j} big={empty} plan={stop ? null : paused?.routine ?? plan} />
         {empty && <Openers ideas={ideas} ask={ask} />}
+        {empty && <T kind="small" style={[s.muted, c.note]}>A sample coach. What you write stays on this device.</T>}
         {!empty && <View style={c.thread}>
+          <T kind="small" style={s.muted}>A sample coach, on this device only</T>
           {chat.map(message => <Said key={message.id} message={message} fresh={!opened.current.has(message.id)} place={message === last ? reply : undefined}
             buttons={message === last && !waiting ? [...buttons(message), ...put] : []} />)}
           {waiting && <View style={c.coach} accessible accessibilityLiveRegion="polite" accessibilityLabel="Coach is writing">

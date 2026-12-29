@@ -3,12 +3,17 @@ import { PanResponder, Platform, Pressable, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { haptic } from '../../features/shared/motion';
 import { useReduceMotion } from '../../features/shared/motionProvider';
-import { dayText, monday } from '../dates';
+import { dayText, minutes, monday } from '../dates';
 import type { Day } from '../model';
+import type { Entry, Move, Session, Unit } from '../port';
+import { count } from '../progress/records';
+import { targetText } from '../shared/Workout';
 import { useTone } from './Ground';
 import { Icon } from './Icon';
-import { CircleButton, T, useLayout } from './ui';
+import { loadText, planText, type SetTarget } from './store';
 import { color, s, spring } from './tokens';
+import { shortLine } from './Track';
+import { CircleButton, T, useLayout } from './ui';
 import { daySkin, line, todayKit as t, weekKit as k } from './today.tokens';
 import { Along } from './todayBand';
 
@@ -20,6 +25,17 @@ export const statusOf = (day: Day, today: string): DayStatus => day.done ? 'done
 export const spoken: Record<DayStatus, string> = {
   done: 'Done', planned: 'Planned', missed: 'Still open', skipped: 'Rest day', open: 'Rest day',
 };
+
+/** What an exercise asks for, set by set. `targets` are the person's own numbers; a plan from elsewhere keeps its own words. */
+export const moveText = (move: Move, unit: Unit, targets?: SetTarget[]) => targets ? planText(move, targets, unit)
+  : targetText({ ...move, kg: null }, unit) + (move.kind === 'weighted' && move.kg !== null ? ' · ' + loadText(move.kg, unit) : '');
+/** What was really done of an exercise: "1 of 2 sets · 20 lb × 8". */
+export function loggedText(move: Move, sets: Entry[], unit: Unit) {
+  const lines = sets.map(set => shortLine(set, move, unit));
+  return `${sets.length < move.sets ? `${sets.length} of ${count(move.sets, 'set')}` : count(sets.length, 'set')} · ${new Set(lines).size === 1 ? lines[0] : lines.join(', ')}`;
+}
+/** The time a finished day really took. */
+export const spentText = (sessions: Session[]) => `${sessions.reduce((sum, session) => sum + minutes(session), 0) || '<1'} min`;
 
 /** A day's state as a shape: a check, a ring, a dashed ring or a short dash. */
 export function StateMark({ status }: { status: DayStatus }) {

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useWindowDimensions, View, type ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../../features/shared/motionProvider';
-import { dayText } from '../dates';
+import { dayText, shift } from '../dates';
 import type { Journey } from '../model';
 import type { Entry, Routine } from '../port';
 import { count } from '../progress/records';
@@ -44,7 +44,7 @@ function when(day: PlanDay, logged: number | null) {
   const date = dayText(day.date, { weekday: 'long', month: 'short', day: 'numeric' }) + (day.time ? ' · ' + day.time : '');
   if (!day.today) return date + (day.from ? ' · moved from ' + dayText(day.from, { weekday: 'short' }) : '');
   if (logged !== null) return `In progress · ${count(logged, 'set')} logged`;
-  return day.done ? 'You trained today' : day.planned ? date : date + ' · rest day';
+  return day.done ? 'You trained today' : date;
 }
 
 export function Plan({ j }: { j: Journey }) {
@@ -73,6 +73,10 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
   const { last } = changes;
   // Later days follow the weekly plan. Changes made for today stay with today.
   const shown = day.today ? plan : routineFor(sample.setup, prefs.restSeconds, data.history, day.date);
+  // Nothing is planned today: the day leads, and the workout is an offer.
+  const off = day.today && !day.planned && !day.done && !paused;
+  const next = days.find(item => !item.today && !item.rest);
+  const ahead = next && { name: next.name, when: next.date === shift(days[0].date, 1) ? 'tomorrow' : dayText(next.date, { weekday: 'long' }) };
   const [open, setOpen] = useState<string | null>(stage.opening === 'exercise' ? plan.moves[0]?.key ?? null : null);
   const [panel, setPanel] = useState<Panel>(closed);
   const [why, setWhy] = useState(false);
@@ -158,7 +162,8 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
             {day.today && sample.undoToday && !paused && !last && <Action kind="link" icon="replay" label="Back to usual"
               hint="Takes back every change made for today." reason={reason} onPress={sample.undoToday} />}
           </View>
-          <T kind="display">{day.rest ? 'Rest day' : shown.name}</T>
+          <T kind="display" accessibilityRole="header">{day.rest || off ? 'Rest day' : shown.name}</T>
+          {off && <T style={s.muted}>{ahead ? `Next: ${ahead.name}, ${ahead.when}. ` : ''}Today’s workout is here if you’d like it.</T>}
           {day.rest ? <View style={p.rested}>
             <T style={s.muted} accessibilityLiveRegion="polite">Your other days stay as they are.</T>
             {!!calendar?.undo && <Action kind="chip" icon="replay" label="Undo" reason={calendar.busy ? 'Saving…' : undefined} style={s.start}
@@ -166,7 +171,7 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
           </View> : <Facts plan={shown} />}
           {!day.rest && <View style={[p.buttons, large && p.buttonsLarge]}>
             {day.today ? <>
-              <Action testID="primary" icon="play" kind={day.done && !paused ? 'secondary' : 'primary'} label={paused ? 'Resume workout' : 'Start workout'} reason={reason}
+              <Action testID="primary" icon="play" kind={(day.done || off) && !paused ? 'secondary' : 'primary'} label={paused ? 'Resume workout' : off ? `Do ${shown.name} today` : 'Start workout'} reason={reason}
                 onPress={paused ? j.begin : stage.start} style={[p.main, large && p.mainLarge]} />
               {!paused && <Squeeze accessibilityRole="button" accessibilityLabel="Edit workout" onPress={stage.edit} style={[s.button, s.secondary, p.edit]}>
                 <Icon name="edit" size={18} tint={color.action} /><T kind="label" style={s.accent}>Edit</T>

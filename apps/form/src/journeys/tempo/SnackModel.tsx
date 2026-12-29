@@ -40,6 +40,8 @@ export type SnackPlan = { id: string; name: string; movement: Movement; minutes:
 /** Forty seconds of moving and twelve to change over: six turns and five changes are five minutes. */
 export const pace = { work: 40, change: 12, turns: 6, enough: 10, worth: 30, brief: 45, idle: 120, away: 4, /** How long a note with its Undo stays. */ note: 6 } as const;
 
+/** Keeps a word like "push-ups" on one line: nothing may break beside its hyphen. */
+export const whole = (text: string) => text.replace(/(\w)-(?=\w)/g, '$1\u2060-\u2060');
 const list = (names: string[]) => names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
 /** "Chair stands, desk push-ups and calf raises". */
 export function sentence(moves: Movement[]) {

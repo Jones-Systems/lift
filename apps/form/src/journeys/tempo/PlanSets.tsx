@@ -2,7 +2,7 @@ import React from 'react';
 import { ScrollView, View } from 'react-native';
 import { kgFromDisplay } from '../../features/training/model';
 import type { Entry, Move, Unit } from '../port';
-import { shownLoad } from '../weight';
+import { nextLoad, shownLoad } from './load';
 import { displayNumber } from '../wheel/model';
 import { Icon } from './Icon';
 import { Pop, Squeeze } from './motion';
@@ -23,7 +23,7 @@ function Stepper({ label, value, suffix, min, max, by, change }: {
   const key = (sign: 1 | -1) => {
     const off = sign < 0 ? value <= min : value >= max;
     return <Squeeze accessibilityRole="button" accessibilityLabel={(sign > 0 ? 'More ' : label === 'reps' ? 'Fewer ' : 'Less ') + label} accessibilityState={{ disabled: off }} aria-disabled={off}
-      disabled={off} onPress={() => change(Math.min(max, Math.max(min, value + sign * by)))} style={p.stepKey}>
+      disabled={off} onPress={() => change(Math.min(max, Math.max(min, nextLoad(value, by, sign))))} style={p.stepKey}>
       <Icon name={sign < 0 ? 'minus' : 'plus'} tint={off ? color.plan : color.action} />
     </Squeeze>;
   };

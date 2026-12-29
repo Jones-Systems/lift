@@ -36,3 +36,29 @@ export const starts: { [M in Movement]: ImageSourcePropType } = {
   'dead-bug': require('./stills/start/dead-bug.webp'),
   'forearm-plank': require('./stills/start/forearm-plank.webp'),
 };
+
+/** The snacks have a person of their own, the same one from the first movement to the last. */
+export const snackPictures: { [M in Movement]?: ImageSourcePropType } = {
+  'bodyweight-squat': require('./stills/snack/bodyweight-squat.webp'),
+  'goblet-squat': require('./stills/snack/goblet-squat.webp'),
+  'dumbbell-hinge': require('./stills/snack/dumbbell-hinge.webp'),
+  'overhead-press': require('./stills/snack/overhead-press.webp'),
+  'supported-row': require('./stills/snack/supported-row.webp'),
+  'bicep-curl': require('./stills/snack/bicep-curl.webp'),
+  'calf-raise': require('./stills/snack/calf-raise.webp'),
+  'push-up': require('./stills/snack/push-up.webp'),
+  'wall-push-up': require('./stills/snack/wall-push-up.webp'),
+  'split-squat': require('./stills/snack/split-squat.webp'),
+};
+export const snackStarts: { [M in Movement]?: ImageSourcePropType } = {
+  'bodyweight-squat': require('./stills/snack/start/bodyweight-squat.webp'),
+  'goblet-squat': require('./stills/snack/start/goblet-squat.webp'),
+  'dumbbell-hinge': require('./stills/snack/start/dumbbell-hinge.webp'),
+  'overhead-press': require('./stills/snack/start/overhead-press.webp'),
+  'supported-row': require('./stills/snack/start/supported-row.webp'),
+  'bicep-curl': require('./stills/snack/start/bicep-curl.webp'),
+  'calf-raise': require('./stills/snack/start/calf-raise.webp'),
+  'push-up': require('./stills/snack/start/push-up.webp'),
+  'wall-push-up': require('./stills/snack/start/wall-push-up.webp'),
+  'split-squat': require('./stills/snack/start/split-squat.webp'),
+};

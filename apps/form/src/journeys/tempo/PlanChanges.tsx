@@ -133,7 +133,7 @@ export function useChanges(j: Journey, plan: Routine) {
         return [{ move, before, after: Array.from({ length: move.sets }, (_, i): SetTarget => before[i] ?? end) }];
       });
       const [now, was] = [next.moves.length, base.moves.length];
-      apply(next, `${minutes} minutes, ${now < was ? `${now} of ${was} exercises` : count(now, 'exercise')}`, {
+      apply({ ...next, name: plan.name }, `${minutes} minutes, ${now < was ? `${now} of ${was} exercises` : count(now, 'exercise')}`, {
         redo() {
           grown.forEach(({ move, after }) => extras.setTargets(move, after));
           extras.setView(whole, { day, of: signed(next), plan: base } satisfies Whole);

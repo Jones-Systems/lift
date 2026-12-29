@@ -3,7 +3,7 @@ import type { Movement } from '../athlete/contract';
 import { kgFromDisplay } from '../../features/training/model';
 import type { Journey } from '../model';
 import { previous } from '../training/progress';
-import { shownLoad } from '../weight';
+import { shownLoad } from './load';
 import { moveName, needsWeight, pace, repsOf, type SnackPlan } from './SnackModel';
 import type { SnackSet } from './store';
 

@@ -166,7 +166,7 @@ export function SetChips({ j, session, move, now, planned, onLogged, onPlanned, 
           {entry && <Icon name="check" size={14} tint={here ? color.surface : color.ink} />}
           <T kind="caption" style={here ? w.onNowSoft : entry ? undefined : s.muted}>{here && now.editing ? 'Set ' + (i + 1) + ', editing' : 'Set ' + (i + 1)}</T>
         </View>
-        <T kind="label" numberOfLines={1} style={[s.tabular, tint, !here && !entry && s.muted]}>{line}</T>
+        <T kind="label" numberOfLines={1} style={[tint, !here && !entry && s.muted]}>{line}</T>
       </>;
       const look = [chip, entry && w.chipDone, here && w.chipNow];
       if (here) return <Nudge key={'now' + i} mark={line} style={look}>

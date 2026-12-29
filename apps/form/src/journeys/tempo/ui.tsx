@@ -19,7 +19,9 @@ export function T({ kind = 'body', style, ...props }: TextProps & { kind?: keyof
   const tone = useTone();
   const face = type[kind];
   const larger = scale > 1 ? { fontSize: face.fontSize * scale, lineHeight: face.lineHeight * scale } : null;
-  return <Text dynamicTypeRamp={ramp[kind]} style={[face, tone === 'deep' && { color: deep.ink }, larger, style]} {...props} />;
+  // The page's own name is the first heading; everything under it is one level down.
+  const level = props.accessibilityRole === 'header' && kind !== 'page' ? { 'aria-level': 2 } : null;
+  return <Text dynamicTypeRamp={ramp[kind]} {...level} style={[face, tone === 'deep' && { color: deep.ink }, larger, style]} {...props} />;
 }
 
 export function Brand() {

@@ -270,14 +270,14 @@ for (const variant of ['harbor', 'tempo'] as const) {
     const edges = screen.getAllByTestId('scroll-edge', { includeHiddenElements: true });
     expect(edges.every(edge => edge.props.pointerEvents === 'none')).toBe(true);
     expect(screen.queryByTestId('scroll-edge')).toBeNull();
-    if (!harbor) expect(await screen.findByText('Set 2 of 2 · 8 reps · 50 lb')).toBeTruthy();
+    if (!harbor) expect(await screen.findByText('Set 2 of 2 · 50 lb × 8 reps')).toBeTruthy();
     const paused = await read(key);
     expect(paused.open?.sets).toHaveLength(1);
     expect(paused.history).toHaveLength(0);
     await view.unmount();
 
     await render(local(variant));
-    if (!harbor) expect(await screen.findByText('Set 2 of 2 · 8 reps · 50 lb')).toBeTruthy();
+    if (!harbor) expect(await screen.findByText('Set 2 of 2 · 50 lb × 8 reps')).toBeTruthy();
     await press('Resume workout');
     // Tempo ends a workout from Pause, so the exercise screen has no button that could be read as "finish this exercise".
     if (harbor) await press('Review & finish');

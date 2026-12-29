@@ -5,7 +5,7 @@ import type { Setup } from '../port';
 import { count } from '../progress/records';
 import { aims } from '../sample/routine';
 import { Icon } from './Icon';
-import { shownLoad } from '../weight';
+import { shownLoad } from './load';
 import { Squeeze } from './motion';
 import { Fields, Stage } from './Movement';
 import { tiles } from './plan.tokens';
@@ -211,7 +211,7 @@ export function SetupScreen(props: Props) {
   return <Page key={step} id={'tempo-' + step} footer={<View style={[look.end, !!save && !large && s.pair]}>{!large && save}{primary}{large && save}</View>}>
     <View style={[s.header, s.wrap]}>
       {(!schedule || !first) && <CircleButton icon={schedule ? 'close' : 'back'} label={schedule ? 'Cancel setup' : 'Back'} onPress={back} />}
-      <Brand />
+      {first ? <Brand /> : <T kind="sub">Weekly plan</T>}
       {schedule && first ? <Action kind="link" label="Quick plan" hint="Review the plan with the current choices."
         reason={issue} onPress={() => setState({ step: 'review', quick: true })} />
         : reviewing && quick ? <Action kind="link" label="Customize" onPress={() => setState({ step: 'about' })} />

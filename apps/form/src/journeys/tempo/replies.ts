@@ -4,7 +4,7 @@ import type { Journey } from '../model';
 import type { Entry, Guide, Move, Session, Unit } from '../port';
 import { count } from '../progress/records';
 import { cursor, nextDraft } from '../training/progress';
-import { shownLoad } from '../weight';
+import { shownLoad } from './load';
 import { lighter as stepDown } from './Pause';
 import { displayNumber } from '../wheel/model';
 import { careFor, careText, onlyAsks, sounds, type Care } from './CoachSafety';

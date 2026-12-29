@@ -62,11 +62,18 @@ DRESS
 float edge(float at, float x){ float w=fwidth(x)*.8+.0004; return smoothstep(at-w,at+w,x); }
 float into(float d){ float w=fwidth(d)*.8+.0004; return 1.-smoothstep(-w,w,d); }
 float soft(float d, float w){ return 1.-smoothstep(-w,w,d); }
+float speck(vec3 i){ return fract(sin(dot(i,vec3(12.9898,78.233,37.719)))*43758.5453); }
+float grain(vec3 q){ vec3 i=floor(q), f=fract(q); f*=f*(3.-2.*f); vec2 e=vec2(0.,1.);
+  return mix(mix(mix(speck(i),speck(i+e.yxx),f.x),mix(speck(i+e.xyx),speck(i+e.yyx),f.x),f.y),mix(mix(speck(i+e.xxy),speck(i+e.yxy),f.x),mix(speck(i+e.xyy),speck(i+e.yyy),f.x),f.y),f.z); }
 ${LIT}
 float shade(){ vec3 q=vShadow.xyz*.5+.5; q.z-=.0014; float s=lit(q); for(int k=0;k<4;k++) s+=lit(q+vec3(vec2(k%2==0?-1.:1.,k<2?-1.:1.)*.0015,0)); return s/5.; }
 void main(){
   vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor), H=normalize(uL+V); float sh=mix(1.,shade(),smoothstep(0.,.3,dot(N,uL)));
-  float dTee=teeAt(p,vArm), tee=into(dTee), hair=vHead>.5?soft(hairAt(p),.004):0., shoe=1.-edge(SHOE,p.y), sock=(1.-edge(SOCK,p.y))*(1.-shoe), legs=step(vArm,.5)*edge(SOCK,p.y)*(1.-edge(.95,p.y));
+  float dTee=teeAt(p,vArm), tee=into(dTee), hair=0., strand=0., shoe=1.-edge(SHOE,p.y), sock=(1.-edge(SOCK,p.y))*(1.-shoe), legs=step(vArm,.5)*edge(SOCK,p.y)*(1.-edge(.95,p.y));
+  // Cropped hair thins out over the temples and nape and has a soft, uneven line at the forehead.
+  if(vHead>.5&&p.y>1.46){ float top=smoothstep(1.58,1.66,p.y), front=smoothstep(.02,.07,p.z), w=mix(.017,.007,front);
+    strand=grain(p*vec3(260.,70.,mix(260.,70.,top)))*.65+grain(p*vec3(520.,150.,mix(520.,150.,top))+7.)*.35;
+    hair=1.-smoothstep(-w,w*.45,hairAt(p)+(strand-.5)*w*1.3); }
   vec3 base=uSkin;
   if(vHead>.5&&p.z>.05){
     // A quiet face: eyes under lids, brows, lips and a little warmth in the cheeks, no larger than life.
@@ -76,7 +83,7 @@ void main(){
     float brow=max(abs(q.y-.0185+9.*(q.x-.001)*(q.x-.001))-.0022,abs(q.x-.0015)-.0125); base=mix(base,mix(uHair,uIris,.35),soft(brow,.0016)*.75);
     float lips=length(vec2(p.x/.0225,(p.y-1.5015)/.0062))-1.; base=mix(base,uBlush*.86,soft(lips*.006,.0018)*.55); }
   base=mix(base,uTrousers,legs); base=mix(base,uTop,tee); base=mix(base,uTrim,tee*soft(-dTee-.011,.0008));
-  base=mix(base,uSock,sock); base=mix(base,uShoe,shoe); base=mix(base,uSole,shoe*(1.-edge(.02,p.y))); base=mix(base,uHair,hair);
+  base=mix(base,uSock,sock); base=mix(base,uShoe,shoe); base=mix(base,uSole,shoe*(1.-edge(.02,p.y))); base=mix(base,uHair*(.74+.5*strand),hair*.97);
   float cloth=max(legs,tee);
   // Light and shade are two tints of the same colour, so nothing on the figure ever turns grey.
   float d=smoothstep(-.6,.85,dot(N,uL))*mix(.5,1.,sh), ao=smoothstep(-.25,.75,vAo), f=1.-max(dot(N,V),0.);

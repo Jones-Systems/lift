@@ -66,7 +66,7 @@ export function FinishReview({ j }: { j: Journey }) {
     <T kind="page" testID="heading" accessibilityRole="header" style={s.top8}>
       {!sets.length ? 'Nothing logged yet' : short ? 'Finish here?' : 'Ready to finish?'}</T>
     <T style={[s.muted, s.top8]}>{!sets.length ? 'Your workout keeps its place. Log at least one set before you finish it.'
-      : short ? 'The sets you logged are saved. The others stay in your plan for another day.' : 'Every set is logged. Check them here, then save.'}</T>
+      : short ? 'The sets you logged are saved. Your next workout stays as planned.' : 'Every set is logged. Check them here, then save.'}</T>
     <Tally j={j} session={run.session} />
     <View style={w.review}>
       {routine.moves.map((move, i) => {
@@ -131,7 +131,7 @@ export function SetsPage({ j }: { j: Journey }) {
               <Pressable accessibilityRole="button" accessibilityLabel={`Set ${n + 1}, ${setLine(entry, move, unit)}`} accessibilityHint="Change this set."
                 accessibilityState={{ disabled: data.locked }} aria-disabled={data.locked} onPress={() => act(() => { run.edit(entry); close(); })}
                 style={({ pressed }) => [w.loggedSetText, pressed && s.pressed]}>
-                <T kind="small">Set {n + 1}</T><T kind="label" style={s.tabular}>{shortLine(entry, move, unit)}</T>
+                <T kind="small">Set {n + 1}</T><T kind="label">{shortLine(entry, move, unit)}</T>
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={'Remove ' + move.name + ' set ' + (n + 1)} accessibilityState={{ disabled: data.locked }} aria-disabled={data.locked}
                 onPress={() => act(() => setRemoving(removing === entry.id ? undefined : entry.id))}

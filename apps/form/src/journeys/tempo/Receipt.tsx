@@ -3,7 +3,7 @@ import { useWindowDimensions, View } from 'react-native';
 import { civil, dayText } from '../dates';
 import type { Journey } from '../model';
 import type { JourneyPort } from '../port';
-import { count, duration, recap, setText, weightText, type Workout } from '../progress/records';
+import { count, duration, recap, weightText, type Highlight, type Workout } from '../progress/records';
 import { Celebrate, CelebrateLine } from './Celebrate';
 import { CelebrateCrew } from './CelebrateCrew';
 import { CelebrateFeel } from './CelebrateFeel';
@@ -18,6 +18,7 @@ import { r, show } from './receipt.tokens';
 import { useStage } from './stage';
 import { bestsBySession, minutesOf, useRows } from './stats';
 import { color, s } from './tokens';
+import { needOf, shortLine } from './Track';
 import { Action, CircleButton, Page, T, useLayout } from './ui';
 
 type Finished = NonNullable<JourneyPort['receipt']>;
@@ -32,24 +33,35 @@ function Lifted({ value, unit, low }: { value: number; unit: string; low: boolea
   </View>;
 }
 
+/** The heaviest set behind a mark. When several weigh the same, the one with the most reps is the best one. */
+function heaviest(receipt: Finished, mark: Highlight) {
+  const sets = receipt.sets.flatMap(entry => {
+    const move = receipt.routine.moves.find(item => item.key === entry.key);
+    return move?.kind === 'weighted' && move.name === mark.name && move.loadLabel.trim() === mark.basis && entry.kg !== null ? [{ entry, move, kg: entry.kg, reps: entry.reps ?? 0 }] : [];
+  });
+  return sets.sort((a, b) => b.kg - a.kg || b.reps - a.reps)[0];
+}
+
 /** What is worth knowing about this workout, most telling first, and how much of it the first screen holds. */
 function useStory(j: Journey, receipt: Finished) {
-  const { row, unit, records, top, first } = recap(j.data, receipt);
+  const { row, unit, marks, records, first } = recap(j.data, receipt);
+  const say = (mark: Highlight) => { const best = heaviest(receipt, mark); return best ? shortLine(best.entry, best.move, unit) : ''; };
+  const [top] = marks.map(mark => ({ mark, best: heaviest(receipt, mark) })).filter(({ best }) => best).sort((a, b) => b.best.kg - a.best.kg || b.best.reps - a.best.reps);
   const { rows } = useRows(j);
   const low = useLow(), { large } = useLayout();
   const earlier = rows.filter(item => item.session.id !== receipt.id);
   const biggest = earlier.length > 0 && row.lifted > Math.max(...earlier.map(item => item.lifted));
-  const full = receipt.routine.moves.every(move => receipt.sets.filter(set => set.key === move.key).length >= move.sets);
+  const full = receipt.routine.moves.every(move => receipt.sets.filter(set => set.key === move.key).length >= needOf(receipt, move));
   const minutes = minutesOf(row), time = minutes === null ? null : count(minutes, 'minute');
   const before = earlier.filter(item => item.session.routine.id === receipt.routine.id)
     .reduce<(typeof rows)[number] | null>((last, item) => last && last.session.startedAt > item.session.startedAt ? last : item, null);
   const more = before && row.lifted > before.lifted ? Math.round(row.lifted) - Math.round(before.lifted) : 0;
   const facts = [row.lifted > 0 && count(receipt.sets.length, 'set'), time].filter(Boolean).join(' · ');
   const lines: { key: string; text: string; better?: boolean; label?: string }[] = [
-    ...records.slice(0, 3).map(mark => ({ key: mark.name + mark.basis, label: `Personal record, ${mark.name}, ${setText(mark)}`, better: true, text: `New best: ${mark.name}, ${setText(mark)}` })),
+    ...records.slice(0, 3).map(mark => ({ key: mark.name + mark.basis, label: `Personal record, ${mark.name}, ${say(mark)}`, better: true, text: `New best: ${mark.name}, ${say(mark)}` })),
     ...(!records.length && biggest ? [{ key: 'biggest', better: true, text: 'Your most weight in one workout' }] : []),
     ...(more > 0 ? [{ key: 'more', better: true, text: `${weightText(more)} ${unit} more than last time` }] : []),
-    ...(!records.length && top ? [{ key: 'top', text: first ? `First saved workout · ${top.name} · ${setText(top)}` : `Best set: ${top.name}, ${setText(top)}` }] : []),
+    ...(!records.length && top ? [{ key: 'top', text: first ? `First saved workout · ${top.mark.name} · ${say(top.mark)}` : `Best set: ${top.mark.name}, ${say(top.mark)}` }] : []),
   ].slice(0, 3);
   // A small phone keeps room for the question below, so what does not fit here is told with the details.
   const fit = !low ? 3 : large ? Number(!!lines[0]?.better) : 2;
@@ -78,14 +90,16 @@ function Details({ j, receipt, more }: { j: Journey; receipt: Finished; more: { 
   const { rows } = useRows(j);
   const bests = useMemo(() => bestsBySession(rows).get(receipt.id), [receipt.id, rows]);
   const per = (seconds: number) => duration(Math.max(1, Math.round(seconds))) + ' per set';
-  if (pace === null && !j.data.sample && !more.length) return null;
+  const total = row.lifted > 0;
+  if (pace === null && !j.data.sample && !more.length && !total) return null;
   return <View style={r.block}>
     <T kind="sub" accessibilityRole="header">More about this workout</T>
     {more.map(({ key, text }) => <T key={key} style={s.top8}>{text}</T>)}
     {j.data.sample && <Sets row={row} unit={unit} bests={bests} />}
-    {pace !== null && <View style={r.numbers}>
-      <T kind="detail" style={s.muted}>{'Pace · ' + per(pace) + ', rests included'}</T>
-      {lastPace !== null && <T kind="detail" style={s.muted}>{'Last time · ' + per(lastPace)}</T>}
+    {(pace !== null || total) && <View style={r.numbers}>
+      {total && <T kind="detail" style={s.muted}>{`${unit === 'kg' ? 'Kilograms' : 'Pounds'} lifted · Counts the weight you entered, once for each rep.`}</T>}
+      {pace !== null && <T kind="detail" style={s.muted}>{'Pace · ' + per(pace) + ', rests included'}</T>}
+      {pace !== null && lastPace !== null && <T kind="detail" style={s.muted}>{'Last time · ' + per(lastPace)}</T>}
     </View>}
   </View>;
 }

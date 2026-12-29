@@ -4,7 +4,7 @@ import type { Movement } from '../athlete/contract';
 import { civil, monday, shift } from '../dates';
 import type { Journey } from '../model';
 import type { Draft, JourneyPort, Move, Unit } from '../port';
-import { shownLoad } from '../weight';
+import { shownLoad } from './load';
 import { displayNumber } from '../wheel/model';
 import { calmReminders, needsWeight, pace, snackMenu, type Reminders } from './SnackModel';
 export { snackMenu } from './SnackModel';

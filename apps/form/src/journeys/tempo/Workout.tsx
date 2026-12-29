@@ -11,10 +11,11 @@ import { count } from '../progress/records';
 import { BlockReminder } from '../shared/BlockReminder';
 import { SourceFields } from '../shared/SourceFields';
 import { nextDraft } from '../training/progress';
-import { shownLoad } from '../weight';
+import { shownLoad as exactLoad } from '../weight';
+import { shownLoad } from './load';
 import { OnLight } from './Ground';
 import { clockText } from '../dates';
-import { Constraints, Cue, Fields, FigureStage, HowTo, useGuard, usePending, useShort } from './Movement';
+import { Constraints, Cue, Fields, FigureStage, HowTo, main, useGuard, usePending, useShort } from './Movement';
 import { Arrive, Squeeze } from './motion';
 import { PauseSheet, type Help } from './Pause';
 import { useScreenName } from './report';
@@ -30,8 +31,9 @@ import { beat, sizes, w } from './workout.tokens';
 // Remembered while the app is open, so visiting another page never replays an opening or overrides a choice.
 let opened = false;
 const settled = new Set<string>();
-/** Numbers chosen ahead of their set, for this workout only. The plan itself never changes from here. */
-const asked = new Map<string, Ease>();
+/** Numbers chosen ahead of their set, for this workout only. The plan itself never changes from here.
+ * Weights are kept in kilograms, so changing units in Settings never changes a choice. */
+const asked = new Map<string, { kg?: number; reps?: number }>();
 
 /** "Last time" as one friendly line that answers the numbers being chosen now. */
 function lastTime(j: Journey, run: Training) {
@@ -61,20 +63,20 @@ function usePlanned(j: Journey, run: Training | null) {
     const has = !move.kind.startsWith('source-') && (!!extras.targets[move.key + '/' + move.id] || (move.kind === 'weighted' && !!move.kg && before?.kg === 0));
     const target = has && !settled.has(slot) ? targetsFor(move, extras)[number - 1] : undefined;
     const mine = asked.get(slot);
-    return { slot, load: move.kind !== 'weighted' ? null : mine?.load ?? (target?.kg != null ? shownLoad(target.kg, unit) : null),
+    return { slot, kg: move.kind !== 'weighted' ? null : mine?.kg ?? target?.kg ?? null,
       reps: mine?.reps ?? (target && target.reps > 0 ? target.reps : null) };
   };
   const dress = (move: Move, draft: Draft, number: number): Draft => {
-    const { load, reps } = wish(move, draft, number);
-    return { ...draft, ...(load !== null && { kg: kgFromDisplay(load, unit) }), ...(reps !== null && { reps }) };
+    const { kg, reps } = wish(move, draft, number);
+    return { ...draft, ...(kg !== null && { kg }), ...(reps !== null && { reps }) };
   };
   useEffect(() => {
     if (!run || !run.needsSet || run.rest || run.editing || pending(j.data)) return;
-    const { slot, load, reps } = wish(run.move, run.draft, run.number);
-    if (load === null && reps === null) return;
-    const heavy = load !== null && Math.abs(run.load - load) > 0.005;
+    const { slot, kg, reps } = wish(run.move, run.draft, run.number);
+    if (kg === null && reps === null) return;
+    const heavy = kg !== null && (run.draft.kg === null || Math.abs(run.draft.kg - kg) > 0.001);
     const more = reps !== null && run.reps !== reps;
-    if (heavy) run.changeLoad(load);
+    if (heavy) run.changeLoad(exactLoad(kg, unit));
     if (more) run.changeReps(reps);
     if (!heavy && !more) { settled.add(slot); if (asked.delete(slot)) redraw(n => n + 1); }
   });
@@ -87,17 +89,22 @@ function usePlanned(j: Journey, run: Training | null) {
     const { draft, number } = nextDraft(run.session, pick);
     return { move: pick, number, numbers: dress(pick, draft, number) };
   };
-  const ask = (move: Move, number: number, change: Ease | undefined) => {
-    const slot = slotOf(move, number), before = asked.get(slot);
-    if (change) asked.set(slot, { ...before, ...change }); else asked.delete(slot);
+  /** A weight picked on screen. When it reads the same as one already in the plan or the last set, that exact weight is kept. */
+  const exact = (load: number, move: Move, slot: string) => {
+    const known = [asked.get(slot)?.kg, ...targetsFor(move, extras).map(target => target.kg), run && nextDraft(run.session, move).draft.kg];
+    return known.find(kg => kg != null && Math.abs(shownLoad(kg, unit) - load) < 1e-6) ?? kgFromDisplay(load, unit);
+  };
+  /** `load` is what the screen showed; `kg` is a weight already known exactly. */
+  const ask = (move: Move, number: number, { load, reps, kg }: Ease & { kg?: number }) => {
+    const slot = slotOf(move, number), weight = load === undefined ? kg : exact(load, move, slot);
+    asked.set(slot, { ...asked.get(slot), ...(weight !== undefined && { kg: weight }), ...(reps !== undefined && { reps }) });
     redraw(n => n + 1);
-    return before;
   };
   /** What a set further on is planned to be, by its place in the exercise. */
   const planned = (move: Move, place: number) => {
     const target = targetsFor(move, extras)[place] ?? { reps: move.reps ?? 0, kg: move.kg };
     const mine = asked.get(slotOf(move, place + 1));
-    return { reps: mine?.reps ?? target.reps, kg: mine?.load === undefined || move.kind !== 'weighted' ? target.kg : kgFromDisplay(mine.load, unit) };
+    return { reps: mine?.reps ?? target.reps, kg: move.kind === 'weighted' ? mine?.kg ?? target.kg : target.kg };
   };
   return { upNext, ask, planned };
 }
@@ -236,7 +243,7 @@ function LogPanel({ j, run, up, on, shown, swapped, planned, ask, note, setNote 
     const { place: later, load, reps } = ahead, was = planned(move, later);
     ask(move, later + 1, { reps, ...(load !== null && { load }) });
     setNote({ head: `Set ${later + 1} is now`, text: setLine({ reps, kg: load === null ? null : kgFromDisplay(load, unit) }, move, unit),
-      undo: () => { ask(move, later + 1, { reps: was.reps, ...(was.kg !== null && { load: shownLoad(was.kg, unit) }) }); } });
+      undo: () => { ask(move, later + 1, { reps: was.reps, ...(was.kg !== null && { kg: was.kg }) }); } });
     setPlan(null);
   };
   return <Inside footer={ahead ? <Choose side={<Action label={`Back to set ${place + 1}`} kind="link" onPress={() => setPlan(null)} />}>
@@ -256,7 +263,7 @@ function LogPanel({ j, run, up, on, shown, swapped, planned, ask, note, setNote 
     {source ? <View style={s.endSpace}><SourceFields j={j} /></View>
       : ahead ? <Fields key={'plan-' + ahead.place} move={move} unit={unit} weight={ahead.load} reps={ahead.reps}
         changeLoad={load => setPlan({ ...ahead, load })} changeReps={reps => setPlan({ ...ahead, reps })} />
-        : <Fields key={'fields-' + move.key} move={move} unit={unit} reason={reason} weight={draft.kg == null ? null : run.load} reps={run.reps}
+        : <Fields key={'fields-' + move.key} move={move} unit={unit} reason={reason} weight={draft.kg == null ? null : shownLoad(draft.kg, unit)} reps={run.reps}
           changeLoad={run.changeLoad} changeReps={run.changeReps} />}
     {!editing && !ahead && <Line note={note} last={lastTime(j, run)} clear={() => setNote(undefined)} />}
   </Inside>;
@@ -473,7 +480,7 @@ export function Workout({ j }: { j: Journey }) {
       <Brand />
       <Action kind="link" label="Return to Today" onPress={j.leave} reason={pending(j.data)} />
     </View>
-    <T kind="title">{j.data.busy || j.data.active && !j.data.problem?.retry ? 'Opening workout…' : 'Check your exercise details'}</T>
+    <T kind="title" accessibilityRole="header">{j.data.busy || j.data.active && !j.data.problem?.retry ? 'Opening workout…' : 'Check your exercise details'}</T>
   </Page>;
   const { session, needsSet, editing } = run;
   const { moves } = session.routine;
@@ -512,7 +519,7 @@ export function Workout({ j }: { j: Journey }) {
       const { load, reps } = choice;
       ask(move, numbers.number, { load, reps });
       setNote({ head: `Set ${up.number} is now`, text: load === undefined ? count(reps ?? 0, 'rep') : setLine({ reps: numbers.reps, kg: kgFromDisplay(load, unit) }, move, unit),
-        undo: () => { ask(move, numbers.number, { ...(load !== undefined && numbers.kg !== null && { load: shownLoad(numbers.kg, unit) }), ...(reps !== undefined && { reps: numbers.reps ?? 1 }) }); } });
+        undo: () => { ask(move, numbers.number, { ...(load !== undefined && numbers.kg !== null && { kg: numbers.kg }), ...(reps !== undefined && { reps: numbers.reps ?? 1 }) }); } });
     } else if (choice.kind === 'fewer') {
       const less = fewerBy(session, move);
       shorten(session, move, less + 1);
@@ -547,7 +554,7 @@ export function Workout({ j }: { j: Journey }) {
       <Upper on={!whole}>
         <Arrive key={shown.key}>
           <View style={[w.name, short && w.nameShort]}>
-            <T testID="heading" accessibilityRole="header" kind={short ? 'sub' : 'title'} style={w.nameText}>{shown.name}</T>
+            <T testID="heading" accessibilityRole="header" {...main} kind={short ? 'sub' : 'title'} style={w.nameText}>{shown.name}</T>
             {!!shown.movement && <HowTo j={j} move={shown} />}
           </View>
           {mode === 'back' && behind ? <T style={s.soft}>Set {setsOf(session, shown).findIndex(set => set.id === behind.id) + 1} of {needOf(session, shown)}, done</T>
@@ -559,7 +566,7 @@ export function Workout({ j }: { j: Journey }) {
         ease={change => { ask(up.move, up.numbers.number, change); }} back={(id = resting.entry.id) => setLook({ at: 'back', id })} ahead={() => setLook({ at: 'ahead' })} />}</Whole>
       <Whole on={mode === 'done'}>{mode === 'done' && <Done j={j} run={run} note={note} clear={() => setNote(undefined)} last={landed && landedMove ? { entry: landed, move: landedMove } : undefined} undo={() => {
         if (!landed || !landedMove) return;
-        ask(landedMove, landed.number, { reps: landed.reps ?? undefined, ...(landed.kg !== null && landedMove.kind === 'weighted' && { load: shownLoad(landed.kg, unit) }) });
+        ask(landedMove, landed.number, { reps: landed.reps ?? undefined, ...(landed.kg !== null && landedMove.kind === 'weighted' && { kg: landed.kg }) });
         run.remove(landed);
       }} />}</Whole>
       <Panel on={!whole && !turning}>

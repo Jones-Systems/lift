@@ -10,7 +10,7 @@ import { clockText } from '../dates';
 import type { Journey } from '../model';
 import { count } from '../progress/records';
 import { useCuePlayer } from '../shared/speech';
-import { shownLoad } from '../weight';
+import { shownLoad } from './load';
 import { displayNumber } from '../wheel/model';
 import { Credit } from './Credit';
 import { Figure } from './Figure';
@@ -21,7 +21,7 @@ import { Fields, Steps, stepLoad } from './Movement';
 import { useScreenName } from './report';
 import { Sheet } from './Sheet';
 import { k, snackShape } from './snack.tokens';
-import { eachSide, needsWeight, pace, snackMove, type SnackPlan } from './SnackModel';
+import { eachSide, needsWeight, pace, snackMove, whole, type SnackPlan } from './SnackModel';
 import { chosen, Land, Quiet } from './SnackParts';
 import { hasWork, isBrief, leftOf, loadOf, markAt, minutesOfRun, openAfter, orderOf, repsNow, useSnackRun, type Mode, type Run, type SnackAct } from './SnackRun';
 import { loadText, useExtras } from './store';
@@ -106,15 +106,15 @@ function TimeFoot({ run, act, names, still, short, finish }: { run: Run; act: Sn
         <T kind="giant" style={[s.tabular, changing && s.honey]}>{clockText(seconds)}</T>
       </View>
       {note ? <View style={[k.clockNote, k.clockUndo]} accessibilityLiveRegion="polite">
-        <T kind="small" style={[k.right, k.clockUndoText]}>{note.text}</T>
+        <T kind="small" style={[k.right, k.clockUndoText]}>{whole(note.text)}</T>
         <Quiet label="Undo" icon="replay" onPress={() => act({ type: 'undo' })} />
       </View> : <View style={k.clockNote}>
         {changing && before && markAt(run, before) ? <>
           <Land style={s.inline}><Icon name="check" size={16} tint={deep.honey} /><T kind="small" style={s.honey}>Done</T></Land>
-          <T kind="label" numberOfLines={2} style={k.right}>{names[before.at]}</T>
+          <T kind="label" numberOfLines={2} style={k.right}>{whole(names[before.at])}</T>
         </> : <>
           <T kind="small" style={s.soft}>{after ? 'Then' : 'Last one'}</T>
-          <T kind="label" numberOfLines={2} style={k.right}>{after ? names[after.at] : 'Nearly there'}</T>
+          <T kind="label" numberOfLines={2} style={k.right}>{after ? whole(names[after.at]) : 'Nearly there'}</T>
         </>}
       </View>}
     </View>
@@ -178,7 +178,7 @@ function CountFoot({ j, run, act, names, short, finish, bottom, place }: { j: Jo
     {/* Taking a change back and stopping here are both always in reach. */}
     <View style={[k.note, !note && editing && k.noteKeys]}>
       {note ? <View style={k.noteChange} accessibilityLiveRegion="polite">
-        <T kind="small" style={s.shrink}>{large ? note.brief ?? note.text : note.text}</T>
+        <T kind="small" style={s.shrink}>{whole(large ? note.brief ?? note.text : note.text)}</T>
         <Quiet label="Undo" icon={large ? undefined : 'replay'} onPress={() => act({ type: 'undo' })} />
       </View> : editing ? <Quiet label={large ? clear : `${clear} set ${spot.n}`} icon="trash" hint={`Takes set ${spot.n} out of this snack.`} onPress={() => act({ type: 'remove' })} />
         : <T kind="small" style={[s.shrink, s.muted]}>{over ? 'Every set is done.' : large ? place : 'No hurry between sets.'}</T>}
@@ -253,7 +253,7 @@ export function SnackPlayer({ j, plan, leave, finish }: { j: Journey; plan: Snac
     <View style={k.bar}>
       <CircleButton icon="close" label="Leave this snack" onPress={close} />
       {tight ? modes : <View style={k.barText}>
-        <T kind="label" numberOfLines={1} testID="heading" accessibilityRole="header">{plan.name}</T>
+        <T kind="label" numberOfLines={1} testID="heading" accessibilityRole="header">{whole(plan.name)}</T>
         <T kind="caption" style={s.soft}>{place}</T>
       </View>}
       <CircleButton icon="info" label={`How to do ${move.name}`} onPress={() => setGuide(true)} />
@@ -261,8 +261,8 @@ export function SnackPlayer({ j, plan, leave, finish }: { j: Journey; plan: Snac
     {!tight && modes}
     {/* The page itself is already arriving with the first exercise; later ones come along from the right. */}
     <Arrive key={id} from={begun.current ? 'right' : 'below'} style={[k.how, short && k.howShort]}>
-      {tight && !(large && mode === 'count') && <T kind="caption" numberOfLines={1} testID="heading" accessibilityRole="header" style={s.soft}>{large ? place : `${plan.name} · ${place}`}</T>}
-      <T kind={short ? 'title' : 'page'} accessibilityRole="header">{move.name}</T>
+      {tight && !(large && mode === 'count') && <T kind="caption" numberOfLines={1} testID="heading" accessibilityRole="header" style={s.soft}>{large ? place : `${whole(plan.name)} · ${place}`}</T>}
+      <T kind={short ? 'title' : 'page'} accessibilityRole="header" {...(tight && large && mode === 'count' ? { testID: 'heading' } : {})}>{whole(move.name)}</T>
       <T kind={half || changing ? 'label' : 'body'} numberOfLines={2} style={half || changing ? s.honey : s.soft}>{line}</T>
     </Arrive>
     <Person movement={id} name={move.name} playing={!still} />
