@@ -6,10 +6,10 @@
   "summary": "A life story told by what three people say to each other, from \"One more game.\" to \"Go on without me.\" and back.",
   "changes": [
     "A new page that follows a hiker, a basketball player and a dancer from their twenties to their late sixties.",
-    "The people are real-looking 3D adults lit like studio photographs, not drawings.",
-    "A few words per scene, spoken in large rounded shapes beside whoever is talking.",
+    "Every person is a real-looking 3D adult lit like a studio photograph, with calm clothes and even light.",
+    "The story is told by what they say to each other, a few words at a time, beside whoever is talking.",
     "You only scroll; the view slides sideways from one person to the next.",
-    "One quiet full-screen color per scene, with no scenery behind it.",
+    "At the turn, warm light crosses the whole screen while the hiker rises from a bench as you scroll.",
     "At the end, tap a phrase about your day and the example session changes, with Undo beside it."
   ],
   "build": "cd apps/form-website && node build.mjs build/J3 (output folder: apps/form-website/build/J3; to build again, first delete build/J3 and build/J3.receipt.json)",

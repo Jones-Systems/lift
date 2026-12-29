@@ -1,12 +1,12 @@
 import {escapeHtml as esc} from './shell.mjs';
 import {art} from './story-go-on-without-me-art.mjs';
-import {PHRASES, START, sessionView} from '../public/story-go-on-without-me.mjs';
+import {HAND, PHRASES, START, sessionView} from '../public/story-go-on-without-me.mjs';
 
 const assets = '../../assets/';
 
 // Scroll lengths, in hundredths of the screen height. A scene slides in while the one before it
 // slides out (HAND), rests at each look (REST) and travels between looks (TRAVEL).
-const HAND = 52, REST = 14, TRAVEL = 44;
+const REST = 10, TRAVEL = 36;
 
 /*
  * Every scene is a list of looks. `cam` is where the view stands for that look, in hundredths of
@@ -40,11 +40,11 @@ const scenes = [
         say('One more|game.', {side: 'r', x: 54, y: 14, mx: 47, my: 21.5})
       ]},
       {cam: 148, mcam: 230, items: [
-        who('y-dance', {at: 0.38, x: 58, mx: 50, size: 74, msize: 62, g: [83, 80]}),
-        say('Again,|from the top.', {side: 'l', x: 63, y: 7, mx: 43, my: 13.5})
+        who('y-dance', {at: 0.335, x: 55, mx: 47, size: 76, msize: 58, g: [83, 80]}),
+        say('Again,|from the top.', {side: 'l', x: 60, y: 7, mx: 43, my: 17})
       ]},
-      {cam: 176, mcam: 260, wide: [0.74, 0.42], items: [
-        line('You could/ do anything.', {x: 50, y: 13, size: 9, mx: 5, my: 16, msize: 16.4, copy: true, wideOnly: true})
+      {cam: 176, mcam: 260, rest: 14, wide: [0.74, 0.42], items: [
+        line('You could/ do anything.', {x: 50, y: 13, size: 9, mx: 5, my: 22, msize: 16.4, copy: true, wideOnly: true})
       ]}
     ]
   },
@@ -53,31 +53,31 @@ const scenes = [
     about: 'The hiker and her partner reach the top. The basketball player rises into a jump shot. The dancer leaps across the whole view.',
     looks: [
       {cam: 0, mcam: 0, items: [
-        who('y-summit', {at: 0.56, x: 43, mx: 67, size: 58, msize: 33, mfloor: 15}),
-        say('Look at that.', {warm: true, side: 'r', x: 39.5, y: 8, mx: 71, my: 29, big: true})
+        who('y-summit', {at: 0.56, x: 49, mx: 67, size: 58, msize: 33, mfloor: 15}),
+        say('Look at that.', {warm: true, side: 'r', x: 45.5, y: 8, mx: 71, my: 29, big: true})
       ]},
-      {cam: 78, mcam: 115, rest: 22, settle: 0.8, items: [
+      {cam: 78, mcam: 115, rest: 16, settle: 0.8, items: [
         who('y-shot', {at: 0.39, x: 42, mx: 42, size: 54, msize: 46, floor: 7}),
         say('Told you.', {side: 'l', up: true, x: 54, y: 33, mx: 55, my: 46, at: 8})
       ]},
-      {cam: 160, mcam: 230, rest: 20, items: [who('y-leap', {x: 50, mx: 50, size: 70, msize: 46, cap: 90, mcap: 120, drift: 10})]}
+      {cam: 160, mcam: 230, rest: 14, items: [who('y-leap', {at: 0.58, x: 56, mx: 50, size: 72, msize: 38, floor: 5, mfloor: 22})]}
     ]
   },
   {
     id: 'life', heading: 'Then life happens.',
     about: 'The same three in their forties, busy and a little worn. Evening light. Each one lets the others go ahead.',
     looks: [
-      {cam: 0, mcam: 0, items: [
+      {cam: 0, mcam: 0, rest: 14, items: [
         line('Then life|happens.', {x: 4.5, y: 14, size: 10.4, mx: 5, my: 8.5, msize: 15.6}),
         who('m-ice', {at: 0.57, x: 76, mx: 61, size: 88, msize: 58}),
-        say('It’s fine.|You go ahead.', {side: 'r', x: 73, y: 8, mx: 63, my: 36, pause: 500})
+        say('It’s fine.|You go ahead.', {side: 'r', x: 73, y: 8, mx: 63, my: 36, pause: 150, by: 0})
       ]},
-      {cam: 72, mcam: 115, items: [
-        who('m-car', {x: 34, mx: 34}),
-        say('I’m all right.|I’ll be late.', {side: 'l', x: 46, y: 20, mx: 34, my: 13})
+      {cam: 104, mcam: 115, rest: 14, items: [
+        who('m-car', {at: 0.205, x: 46, mx: 30, size: 88, msize: 62, floor: 6}),
+        say('I’m all right.|I’ll be late.', {side: 'l', x: 51.5, y: 7.5, mx: 34, my: 17.5})
       ]},
-      {cam: 146, mcam: 230, items: [
-        who('m-desk', {at: 0.51, x: 60, mx: 55, size: 80, msize: 58}),
+      {cam: 212, mcam: 245, rest: 12, items: [
+        who('m-desk', {at: 0.51, x: 60, mx: 55, size: 78, msize: 58, floor: 12}),
         say('Can’t this|weekend. Work.', {warm: true, side: 'r', x: 56, y: 7.5, mx: 67, my: 31})
       ]}
     ]
@@ -86,25 +86,25 @@ const scenes = [
     id: 'slower', heading: 'Go on without me', quiet: true,
     about: 'On the court, the basketball player stops to catch his breath. The others, further ahead, turn to look back.',
     looks: [
-      {cam: 0, mcam: 0, rest: 20, items: [
+      {cam: 0, mcam: 0, rest: 16, items: [
         who('m-ball', {at: 0.645, x: 31, mx: 58, size: 96, msize: 78, floor: 6, mfloor: 5}),
         say('Go on|without me.', {side: 'l', x: 37, y: 9, mx: 30, my: 17, big: true})
       ]},
-      {cam: 48, mcam: 115, items: [
-        who('m-others', {x: 40, mx: 56, size: 56, msize: 42, floor: 18, mfloor: 24}),
-        say('You sure?', {side: 'l', x: 50, y: 18, mx: 44, my: 25})
+      {cam: 10, mcam: 115, items: [
+        who('m-others', {x: 68, mx: 52, size: 50, msize: 36, floor: 18, mfloor: 26}),
+        say('You sure?', {side: 'l', x: 64, y: 17, mx: 36, my: 25})
       ]}
     ]
   },
   {
     id: 'notyet', heading: 'Not today', quiet: true,
-    about: 'At the bar, the dancer holds her lower back. Out walking, the hiker stops and waves her partner on.',
+    about: 'At the barre, the dancer holds her lower back. Out walking, the hiker stops and waves her partner on.',
     looks: [
       {cam: 0, mcam: 0, items: [
-        who('m-dance', {at: 0.515, x: 50, mx: 40, size: 84, msize: 64}),
-        say('Not today.', {side: 'r', x: 43, y: 9.5, mx: 66, my: 18, big: true})
+        who('m-dance', {at: 0.345, x: 40, mx: 36, size: 84, msize: 58}),
+        say('Not today.', {side: 'l', x: 44.5, y: 9, mx: 33, my: 19.5, big: true})
       ]},
-      {cam: 82, mcam: 130, items: [
+      {cam: 100, mcam: 130, rest: 14, items: [
         who('m-partner', {behind: true, at: 0.48, x: 84, mx: 85, size: 50, msize: 28, floor: 24, mfloor: 28}),
         who('m-hike', {at: 0.6, x: 32, mx: 46, size: 82, msize: 62}),
         say('You go ahead.|I’ll catch up.', {warm: true, side: 'l', x: 37, y: 9.5, mx: 40, my: 21.5})
@@ -115,15 +115,15 @@ const scenes = [
     id: 'putaway', heading: 'One day you stop saying it.', split: true,
     about: 'Nobody in view now. A basketball, a pair of ballet shoes and a pair of hiking boots, put away.',
     looks: [
-      {cam: 0, mcam: 0, rest: 8, items: [
+      {cam: 0, mcam: 0, items: [
         line('One day', {x: 12, y: 15, size: 12, mx: 7, my: 16, msize: 20, copy: true}),
         who('still-ball', {at: 0.38, x: 40, mx: 44, size: 34, msize: 22, floor: 34, mfloor: 36})
       ]},
-      {cam: 74, mcam: 150, rest: 8, travel: 42, items: [
+      {cam: 88, mcam: 150, rest: 8, travel: 34, items: [
         line('you stop', {x: 22, y: 15, size: 12, mx: 7, my: 16, msize: 20, copy: true}),
         who('still-shoes', {at: 0.6, x: 48, mx: 52, size: 50, msize: 36, floor: 4, mfloor: 20})
       ]},
-      {cam: 144, mcam: 300, rest: 12, travel: 42, items: [
+      {cam: 176, mcam: 300, travel: 34, items: [
         line('saying it.', {x: 32, y: 15, size: 12, mx: 7, my: 16, msize: 20, copy: true}),
         who('still-boots', {x: 58, mx: 50, size: 50, msize: 29, floor: 14, mfloor: 26})
       ]}
@@ -131,13 +131,13 @@ const scenes = [
   },
   {
     id: 'turn', heading: 'But it doesn’t have to be this way.',
-    about: 'Warm light floods across the whole view. The hiker, now in her late sixties, ties her boot, stands up from a bench and raises a hand. Then she walks forward.',
+    about: 'Warm light floods across the whole view. The hiker, now in her late sixties, ties her boot, stands up from a bench and takes hold of her pack. Then she walks forward with a hand up.',
     looks: [
-      {cam: 0, mcam: 0, rest: 100, settle: 0.86, items: [
-        line('But it doesn’t|have to be|this way.', {x: 4.5, y: 14, size: 10.8, mx: 5, my: 8.5, msize: 13.2, span: [0, 60]}),
-        who('o-rise', {at: 0.58, x: 80, mx: 62, size: 80, msize: 57, floor: 5, mfloor: 6, best: 13, span: [6, 72]})
+      {cam: 0, mcam: 0, rest: 88, settle: 0.86, items: [
+        line('But it doesn’t|have to be|this way.', {x: 4.5, y: 14, size: 10.8, mx: 5, my: 8.5, msize: 13.2, span: [0, 54]}),
+        who('o-rise', {at: 0.58, x: 80, mx: 62, size: 80, msize: 57, floor: 5, mfloor: 6, best: 'last', span: [6, 66]})
       ]},
-      {cam: 150, mcam: 145, rest: 18, travel: 58, items: [
+      {cam: 150, mcam: 145, rest: 16, travel: 50, items: [
         who('o-stand', {at: 0.52, x: 36, mx: 40, size: 76, msize: 62, floor: 7}),
         say('Wait|for me.', {warm: true, side: 'l', x: 45, y: 9, mx: 37, my: 9.5, huge: true})
       ]}
@@ -147,24 +147,23 @@ const scenes = [
     id: 'told', heading: 'We were told to stiffen up and slow down.', deep: true,
     about: 'Voices from out of view say to take it easy. Then three other people come into view, aged about 40, 60 and 80, all training for strength.',
     looks: [
-      {cam: 0, mcam: 0, rest: 28, settle: 0.7, items: [
+      {cam: 0, mcam: 0, rest: 30, settle: 0.7, items: [
         say('Take it easy.', {side: 'l', x: 6, y: 17, mx: 5, my: 14, dim: true, from: 'l'}),
-        say('At your age?', {side: 'r', x: 95, y: 29, mx: 95, my: 24.5, dim: true, from: 'r', pause: 900, by: -3}),
-        say('Slow down.', {side: 'l', x: 13, y: 78, mx: 5, my: 77, dim: true, from: 'l', pause: 1700, by: 4}),
-        line('We were told|to stiffen up|and slow down.', {x: 18, y: 41, size: 7.6, mx: 5, my: 41, msize: 12.9, pause: 2300, by: 9})
+        say('At your age?', {side: 'r', x: 95, y: 29, mx: 95, my: 24.5, dim: true, from: 'r', pause: 500, by: -10}),
+        say('Slow down.', {side: 'l', x: 13, y: 78, mx: 5, my: 77, dim: true, from: 'l', pause: 1000, by: -6}),
+        line('We were told|to stiffen up|and slow down.', {x: 18, y: 41, size: 7.6, mx: 5, my: 41, msize: 12.9, pause: 1500, by: -2})
       ]},
-      {cam: 100, mcam: 115, items: [
-        line('That isn’t|the whole/ story.', {x: 4.5, y: 14, size: 6.7, mx: 5, my: 8.5, msize: 12.6, level: 'p'}),
-        who('p-40', {at: 0.48, x: 62, mx: 72, size: 72, msize: 52}),
-        finding('24 to 33%|stronger', 'Adults 50 and over, in pooled trials of resistance training. Peterson 2010', 'https://doi.org/10.1016/j.arr.2010.03.004', {x: 75, y: 30, mx: 5, my: 37})
+      {cam: 100, mcam: 115, rest: 14, items: [
+        line('That isn’t|the whole|story.', {x: 4.5, y: 14, size: 9.4, mx: 5, my: 8.5, msize: 14.6, level: 'p'}),
+        who('p-40', {at: 0.485, x: 66, mx: 58, size: 76, msize: 55, floor: 7, best: 'last'})
       ]},
       {cam: 190, mcam: 230, items: [
-        who('p-60', {at: 0.63, x: 40, mx: 64, size: 84, msize: 68}),
-        finding('Strength more|than doubled|in 10 weeks', 'Nursing-home residents averaging 87 years old, in supervised training. Fiatarone 1994', 'https://doi.org/10.1056/NEJM199406233302501', {x: 52, y: 22, mx: 5, my: 11})
+        who('p-60', {at: 0.63, x: 40, mx: 64, size: 84, msize: 65, floor: 10, mfloor: 9.5}),
+        finding('24 to 33%|stronger', 'Adults 50 and over, in pooled trials of resistance training. Peterson 2010', 'https://doi.org/10.1016/j.arr.2010.03.004', {x: 53, y: 24, mx: 5, my: 11})
       ]},
-      {cam: 278, mcam: 345, items: [
-        who('p-80', {at: 0.39, x: 64, mx: 50, size: 80, msize: 64}),
-        finding('Past 85, gains|as good as|at 65 to 75', 'Muscle and strength after a 12-week supervised program. Marzuca-Nassr 2023', 'https://doi.org/10.1123/ijsnem.2023-0087', {x: 24, y: 22, mx: 5, my: 11})
+      {cam: 278, mcam: 345, rest: 14, items: [
+        who('p-80', {at: 0.24, x: 62, mx: 42, size: 82, msize: 64, floor: 10, mfloor: 9.5}),
+        finding('Strength more|than doubled|in 10 weeks', 'Nursing-home residents averaging 87 years old, in supervised training. Fiatarone 1994', 'https://doi.org/10.1056/NEJM199406233302501', {x: 20, y: 22, mx: 5, my: 11})
       ]}
     ],
     note: 'Findings from supervised studies, not Form results. The people pictured are illustrations.'
@@ -175,18 +174,18 @@ const scenes = [
     looks: [
       {cam: 0, mcam: 0, items: [
         line('Nothing|extreme.', {x: 4.5, y: 47, size: 11.4, mx: 5, my: 8.5, msize: 17}),
-        who('o-stretch', {x: 71, mx: 74}),
-        say('Keep mobile.', {side: 'r', x: 57, y: 20, mx: 60, my: 27})
+        who('o-stretch', {at: 0.54, x: 76, mx: 60, size: 92, msize: 64, floor: 7}),
+        say('Keep mobile.', {side: 'r', x: 65, y: 19, mx: 63, my: 25})
       ]},
-      {cam: 72, mcam: 115, items: [
-        who('o-squat', {at: 0.38, x: 52, mx: 42, size: 84, msize: 60}),
-        say('Do the right|exercises.', {warm: true, side: 'r', x: 48.5, y: 11, mx: 66, my: 31})
+      {cam: 94, mcam: 115, items: [
+        who('o-squat', {at: 0.38, x: 52, mx: 42, size: 78, msize: 56}),
+        say('Do the right|exercises.', {warm: true, side: 'r', x: 48.5, y: 9, mx: 63, my: 23.5})
       ]},
-      {cam: 142, mcam: 230, rest: 32, settle: 0.7, items: [
-        who('o-lift', {x: 50, mx: 60, size: 80, msize: 64}),
-        say('Lift some|weights.', {side: 'r', x: 42.5, y: 10, mx: 50, my: 8.5}),
-        say('Is that it?', {side: 'r', x: 92, y: 27, mx: 96, my: 19.5, pause: 1300, by: 7, from: 'r', cool: true}),
-        say('That’s it.', {side: 'r', x: 40, y: 36, mx: 47, my: 29.5, pause: 2300, by: 15})
+      {cam: 180, mcam: 230, rest: 26, settle: 0.7, items: [
+        who('o-lift', {x: 58, mx: 60, size: 82, msize: 64, floor: 8}),
+        say('Lift some|weights.', {side: 'r', x: 51, y: 8, mx: 50, my: 8.5}),
+        say('Is that it?', {side: 'r', x: 93, y: 20, mx: 96, my: 19.5, pause: 900, by: 3, from: 'r', cool: true}),
+        say('That’s it.', {side: 'r', x: 40, y: 27, mx: 47, my: 29.5, pause: 1600, by: 10})
       ]}
     ]
   },
@@ -199,15 +198,15 @@ const scenes = [
         say('One more|game.', {side: 'r', x: 38.5, y: 10.5, mx: 52, my: 21.5})
       ]},
       {cam: 72, mcam: 115, items: [
-        who('o-dance', {at: 0.44, x: 62, mx: 53, size: 74, msize: 60, g: [45, 50]}),
+        who('o-dance', {at: 0.38, x: 62, mx: 53, size: 74, msize: 60, g: [45, 50]}),
         say('Again,|from the top.', {side: 'r', x: 58.5, y: 11.5, mx: 58, my: 17.5})
       ]},
       {cam: 146, mcam: 230, items: [
         who('o-hike', {x: 38, mx: 46, size: 86, msize: 62, g: [78, 82]}),
         say('Come on,|keep up.', {warm: true, side: 'l', x: 58, y: 18, mx: 36, my: 13, big: true})
       ]},
-      {cam: 176, mcam: 260, rest: 22, wide: [0.74, 0.44], items: [
-        line('Back in it./ Your way.', {x: 50, y: 13, size: 9.6, mx: 5, my: 12, msize: 17, copy: true, wideOnly: true})
+      {cam: 176, mcam: 260, rest: 20, wide: [0.74, 0.44], items: [
+        line('Back in it./ Your way.', {x: 50, y: 13, size: 9.6, mx: 5, my: 20, msize: 17, copy: true, wideOnly: true})
       ]}
     ]
   }
@@ -224,7 +223,7 @@ function picture(item, eager) {
   const size = `width="${meta.w * frames}" height="${meta.h}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"`;
   const style = vars({ar: +(meta.w / meta.h).toFixed(4), r: +(meta.h / (meta.body ?? meta.h)).toFixed(4), foot: meta.foot, frames, h: item.size ?? 82, mh: item.msize ?? 64, floor: item.floor ?? 9, mfloor: item.mfloor ?? 7, cap: item.cap ?? 96, mcap: item.mcap ?? 190, at: item.at ?? 0.5, x: item.x, mx: item.mx});
   // A strip walks on (loop), goes there and back (swing) or follows the scroll (scrub).
-  const best = item.best ?? meta.best ?? (meta.loop ? 0 : Math.floor(frames / 2));
+  const best = item.best === 'last' ? frames - 1 : meta.best ?? (meta.loop ? 0 : Math.floor(frames / 2));
   const strip = frames > 1 ? data({frames, fps: meta.loop ? meta.fps ?? 12 : undefined, period: meta.swing ? meta.period ?? 5 : undefined, best, from: item.span?.[0], to: item.span?.[1]}) : '';
   // Without script, a strip rests on its best moment.
   const still = strip && best ? ` style="--still:${+(-best / frames * 100).toFixed(4)}%"` : '';
@@ -305,7 +304,7 @@ export function goOnWithoutMePages() {
 <a class="skip" href="#form">Skip the story</a>
 <div class="tones" aria-hidden="true">${tones}</div>
 <main>
-<div class="story">
+<div class="story" style="--hand:${HAND}">
 <header class="top"><p class="wordmark">form</p><nav aria-label="Page"><button type="button" class="motion" data-motion>Pause motion</button><a href="#form">What form does</a></nav></header>
 ${scenes.map(scenePage).join('\n')}
 </div>

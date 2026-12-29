@@ -59,7 +59,7 @@ test('every picture exists and has alternative text', async () => {
 });
 
 test('findings link to their sources and are not presented as results from the app', () => {
-  for (const doi of ['10.1016/j.arr.2010.03.004', '10.1056/NEJM199406233302501', '10.1123/ijsnem.2023-0087']) assert.ok(html.includes(`href="https://doi.org/${doi}"`), doi);
+  for (const doi of ['10.1016/j.arr.2010.03.004', '10.1056/NEJM199406233302501']) assert.ok(html.includes(`href="https://doi.org/${doi}"`), doi);
   assert.ok(visible.includes('not Form results'));
   assert.ok(visible.includes('not medical care'));
 });

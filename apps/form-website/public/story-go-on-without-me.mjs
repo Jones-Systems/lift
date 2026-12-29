@@ -101,8 +101,10 @@ function startExample(root) {
 
 const clamp = (value, low = 0, high = 1) => Math.min(high, Math.max(low, value));
 const smooth = value => { const t = clamp(value); return t * t * (3 - 2 * t); };
+// Slower still at both ends, so a look seems to settle before its rest and linger after it.
+const glide = value => { const t = clamp(value); return t * t * t * (t * (t * 6 - 15) + 10); };
 const mix = (from, to, amount) => from + (to - from) * amount;
-const HAND = 52;      // hundredths of the screen height in which two scenes trade places
+export const HAND = 44; // hundredths of the screen height in which two scenes trade places
 const AWAY = 112;     // how far a scene waits out of view, in hundredths of the width
 const SEEN = 130;     // nothing further out than this can show, even a wide picture on a phone
 
@@ -113,7 +115,9 @@ function splitWords(node) {
   const spoken = document.createElement('span');
   spoken.className = 'spoken';
   spoken.setAttribute('aria-hidden', 'true');
-  let time = quick ? 0 : 160;
+  // Longer lines speak a little faster, so any line has arrived within about half a second.
+  const beat = Math.min(quick ? 55 : 75, 440 / text.split(' ').length);
+  let time = quick ? 0 : 60;
   for (const child of [...node.childNodes]) {
     if (child.nodeType !== Node.TEXT_NODE) { spoken.append(child); continue; }
     for (const piece of child.data.split(/(\s+)/)) {
@@ -123,8 +127,7 @@ function splitWords(node) {
       word.textContent = piece;
       word.style.setProperty('--wait', `${Math.round(time)}ms`);
       spoken.append(word);
-      time += quick ? 85 : 60 + Math.min(80, piece.length * 13);
-      if (/[.,?]$/.test(piece)) time += 260;
+      time += /[.,?]$/.test(piece) ? beat * 2 : beat;
     }
   }
   const whole = document.createElement('span');
@@ -148,12 +151,12 @@ function startStory(root) {
     const items = [...node.querySelectorAll('.item')].map(item => ({
       node: item, look: looks[number(item, 'look') ?? Number(item.closest('.look')?.dataset.n)], rate: number(item, 'rate') ?? 1,
       xs: [number(item, 'x'), number(item, 'mx')], groups: [number(item, 'g'), number(item, 'mg')], drift: number(item, 'drift') ?? 0,
-      isPicture: item.classList.contains('who'), stay: item.classList.contains('talk') ? 26 : 44, wideOnly: item.classList.contains('wide-only')
+      isPicture: item.classList.contains('who'), stay: item.classList.contains('talk') ? 32 : 36, wideOnly: item.classList.contains('wide-only')
     }));
     const words = [...node.querySelectorAll('[data-speak]')].map(say => {
       const item = items.find(entry => entry.node.contains(say));
       const at = number(say, 'at');
-      return {node: say, from: at === undefined ? item.look.start - item.look.travel * 0.24 : item.look.start + at, pause: number(say, 'pause') ?? 0, by: item.look.start + (number(say, 'by') ?? Infinity), since: null, on: false,
+      return {node: say, from: at === undefined ? item.look.start - item.look.travel * 0.42 : item.look.start + at, pause: number(say, 'pause') ?? 0, by: item.look.start + (number(say, 'by') ?? Infinity), since: null, on: false,
         span: say.dataset.to ? [item.look.start + number(say, 'from'), item.look.start + number(say, 'to')] : null, parts: null, said: -1};
     });
     const strips = [...node.querySelectorAll('.window[data-frames]')].map(strip => {
@@ -187,12 +190,12 @@ function startStory(root) {
   // Where the view stands for a scene at time t, and how far it has pulled back.
   function view(scene, t, side) {
     const {looks} = scene, first = looks[0], final = looks.at(-1);
-    if (scene.index && t < first.start) return {cam: first.cams[side] - AWAY * (1 - smooth(t / first.start)), back: 0, scale: 1};
-    if (scene.out && t > scene.end) return {cam: final.cams[side] + AWAY * smooth((t - scene.end) / scene.out), back: final.wides[side] ? 1 : 0, scale: final.wides[side] ?? 1};
+    if (scene.index && t < first.start) return {cam: first.cams[side] - AWAY * (1 - glide(t / first.start)), back: 0, scale: 1};
+    if (scene.out && t > scene.end) return {cam: final.cams[side] + AWAY * glide((t - scene.end) / scene.out), back: final.wides[side] ? 1 : 0, scale: final.wides[side] ?? 1};
     let index = 0;
     while (index < looks.length - 1 && t >= looks[index + 1].start - looks[index + 1].travel) index++;
     const now = looks[index], before = looks[index - 1];
-    const done = before ? smooth((t - (now.start - now.travel)) / now.travel) : 1;
+    const done = before ? glide((t - (now.start - now.travel)) / now.travel) : 1;
     return {cam: before ? mix(before.cams[side], now.cams[side], done) : now.cams[side], back: now.wides[side] ? done : 0, scale: now.wides[side] ?? 1};
   }
 
@@ -250,7 +253,7 @@ function startStory(root) {
         const sweep = smooth((t - scene.looks[0].start + 14) / 80);
         flood.style.transform = `translate3d(${mix(100, -62, sweep).toFixed(2)}vw,0,0)`;
       }
-      if (scene.note) scene.note.classList.toggle('on', t > scene.looks[1].start - 14);
+      if (scene.note) scene.note.classList.toggle('on', t > scene.looks[2].start - 14);
       if (scene.id === 'told') lift.style.opacity = smooth((t - scene.looks[1].start + scene.looks[1].travel) / scene.looks[1].travel);
     }
     document.documentElement.classList.toggle('on-deep', deep);

@@ -96,7 +96,7 @@ button{font:inherit;color:inherit}
 .on-deep .top,.on-deep .top a,.on-deep .motion{color:var(--paper)}
 .slides .story{position:relative}
 .slides .sc{height:calc((var(--len) + 100)*1svh);padding:0;background:none;pointer-events:none}
-.slides .sc + .sc{margin-top:-152svh}
+.slides .sc + .sc{margin-top:calc((100 + var(--hand))*-1svh)}
 .slides .sc.live a{pointer-events:auto}
 .anchor{display:block}
 .slides .anchor{position:absolute;top:calc(var(--top)*1svh);left:0;width:1px;height:1px}
