@@ -74,7 +74,7 @@ export function Fill({ share, color, style }: { share: number; color: string; st
 export function Settle({ order = 0, from = 1, children, style }: { order?: number; from?: 1 | -1; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { calm } = useSkin(), t = useRef(new Animated.Value(calm ? 1 : 0)).current;
   useEffect(() => { if (calm) t.setValue(1); else Animated.timing(t, { toValue: 1, duration: MOTION.enter, delay: order * MOTION.step, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(); }, [calm, order, t]);
-  return <Animated.View style={[style, { opacity: t.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }), transform: [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [MOTION.travel * from, 0] }) }] }]}>{children}</Animated.View>;
+  return <Animated.View style={[style, { opacity: t.interpolate({ inputRange: [0, 1], outputRange: [0.78, 1] }), transform: [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [MOTION.travel * from, 0] }) }] }]}>{children}</Animated.View>;
 }
 
 /** The thread: a fine line that grows from an answer down to what follows from it. */
@@ -85,7 +85,7 @@ export function Thread({ children, id, testID }: { children: ReactNode; id: stri
   return (
     <View style={s.thread} testID={testID} accessibilityLiveRegion="polite">
       <View style={s.threadRail}><Animated.View style={[s.threadLine, { backgroundColor: g.accent, height: t.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} /></View>
-      <Animated.View style={[s.grow, { opacity: t.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }]}>{children}</Animated.View>
+      <Animated.View style={[s.grow, { opacity: t.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }]}>{children}</Animated.View>
     </View>
   );
 }
@@ -146,12 +146,12 @@ export function TypeLine({ title, detail, on, mark, multi, onPress, testID, a11y
 
 /** An answer that finishes a sentence: the words sit in the line, and the chosen one is lit. */
 export function Words<T extends string>({ options, value, onChange, label, testID }: { options: readonly { id: T; label: string }[]; value: T | null | undefined; onChange: (id: T) => void; label: string; testID: string }) {
-  const { g, easy } = useSkin();
+  const { g, easy, narrow } = useSkin();
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={s.words}>
       {options.map((o) => { const on = o.id === value; return (
-        <Tap key={o.id} testID={`${testID}-${o.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={o.label} onPress={() => onChange(o.id)} style={[s.word, on ? { backgroundColor: g.chosen } : easy ? { borderColor: g.line, borderWidth: S.x2 } : null]}>
-          <Txt as="heading" color={on ? g.onChosen : g.accent}>{o.label}</Txt>
+        <Tap key={o.id} testID={`${testID}-${o.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={o.label} onPress={() => onChange(o.id)} style={[s.word, { backgroundColor: on ? g.chosen : g.rest }, narrow && s.wordNarrow, easy && { borderColor: on ? g.chosen : g.line, borderWidth: S.x2 }]}>
+          <Txt as="strong" color={on ? g.onChosen : g.ink}>{o.label}</Txt>
         </Tap>); })}
     </View>
   );
@@ -261,7 +261,8 @@ export const s = StyleSheet.create({
   textButton: { minWidth: S.target, minHeight: S.target, flexDirection: 'row', alignItems: 'center', gap: S.x6, alignSelf: 'flex-start' },
   choice: { minHeight: S.row, borderRadius: R.row, paddingLeft: S.x20, paddingRight: S.x16, paddingVertical: S.x10, flexDirection: 'row', alignItems: 'center', gap: S.x12 },
   typeLine: { minHeight: S.x56, flexDirection: 'row', alignItems: 'center', gap: S.x16, paddingVertical: S.x8, paddingLeft: S.x12, paddingRight: S.gutter, marginLeft: -S.x12, marginRight: -S.gutter, borderTopLeftRadius: R.row, borderBottomLeftRadius: R.row },
-  words: { flexDirection: 'row', flexWrap: 'wrap', gap: S.x4, marginLeft: -S.x16 }, word: { minHeight: S.target, borderRadius: R.pill, paddingHorizontal: S.x16, flexDirection: 'row', alignItems: 'center', gap: S.x6 },
+  words: { flexDirection: 'row', flexWrap: 'wrap', gap: S.x8 }, word: { minHeight: S.target, borderRadius: R.pill, paddingHorizontal: S.x20, flexDirection: 'row', alignItems: 'center', gap: S.x6 },
+  wordNarrow: { paddingHorizontal: S.x16 },
   mark: { width: S.mark, height: S.mark, borderRadius: R.pill, borderWidth: S.x2, alignItems: 'center', justifyContent: 'center' },
   segments: { flexDirection: 'row', borderRadius: R.row, padding: S.x4 }, column: { flexDirection: 'column' }, segmentTall: { flexGrow: 0, flexBasis: 'auto', alignSelf: 'stretch' }, segment: { flexGrow: 1, flexBasis: 0, minWidth: S.x64, minHeight: S.target, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: S.x8, paddingVertical: S.x6 },
   chip: { minHeight: S.target, borderRadius: R.pill, paddingHorizontal: S.x20, paddingVertical: S.x8, justifyContent: 'center' },

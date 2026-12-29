@@ -5,7 +5,7 @@ import { STRIDE, type Track } from '../../shared/figure3d/track';
 import type { Figure } from './asset';
 import type { Look } from './looks';
 import { clamp, lookAt, mulM, norm, ortho, perspective, placeAlong, type M4 } from './matrix';
-import { FS_BODY, FS_DEPTH, FS_FLOOR, FS_PROP, SHADOW, TOUCHES, VS_BODY, VS_FLOOR, VS_PROP } from './shaders';
+import { FS_BODY, FS_DEPTH, FS_FLOOR, FS_PROP, LEG_IN, SHADOW, TOUCHES, VS_BODY, VS_FLOOR, VS_PROP } from './shaders';
 import { swell } from './skin';
 import type { Frame } from './tracks';
 import type { Dressed } from './wardrobe';
@@ -29,7 +29,7 @@ export class FigureRenderer {
   private boneTex!: WebGLTexture; private shadowTex!: WebGLTexture; private shadowFbo!: WebGLFramebuffer;
   private readonly palette: Float32Array; private readonly frames = new Map<Track, Bounds>();
   /** Elbow and wrist centres of both arms, and how far the trapezius swells on each side, in the frame being drawn. */
-  private readonly fore = new Float32Array(12); private readonly swell = new Float32Array(6);
+  private readonly fore = new Float32Array(12); private readonly swell = new Float32Array(6); private readonly middle = new Float32Array(8);
   private lost = false; private detail = SHADOW;
   /** How far the chest is lifted by a breath, in metres. */ breath = 0;
   /** Shows the bare form without colours, for checks. */ plain = false;
@@ -114,6 +114,7 @@ export class FigureRenderer {
     }
     if (curl) this.easeHands(curl);
     ['ulnaL', 'handL', 'ulnaR', 'handR'].forEach((n, i) => { const o = names.indexOf(n) * STRIDE + 4; this.fore.set([row[o], row[o + 1], row[o + 2]], i * 3); });
+    ['L', 'R'].forEach((S, i) => { const o = names.indexOf('shoH' + S) * 16 + 12; this.middle.set(P.subarray(o, o + 4), i * 4); });
     ['L', 'R'].forEach((S, i) => this.swell.set(swell(row, bind, names, S), i * 3));
     gl.bindTexture(gl.TEXTURE_2D, this.boneTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, names.length * 4, 1, gl.RGBA, gl.FLOAT, P);
   }
@@ -180,7 +181,7 @@ export class FigureRenderer {
   }
   private draw(p: Prog, vp: M4, svp: M4): void {
     const { gl } = this, joint = (n: string) => this.figure.bind[this.body.names.indexOf(n)].slice(0, 3);
-    gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), joint('ulnaL')); gl.uniform3fv(p.u('uWrist'), joint('handL')); gl.uniform3fv(p.u('uFore'), this.fore); gl.uniform3fv(p.u('uSwell'), this.swell); gl.uniform1f(p.u('uBreath'), this.breath);
+    gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), joint('ulnaL')); gl.uniform3fv(p.u('uWrist'), joint('handL')); gl.uniform3fv(p.u('uFore'), this.fore); gl.uniform3fv(p.u('uSwell'), this.swell); gl.uniform4fv(p.u('uMid'), this.middle); gl.uniform1f(p.u('uBreath'), this.breath);
     gl.bindVertexArray(this.person); gl.drawElements(gl.TRIANGLES, this.dressed.indices.length, gl.UNSIGNED_INT, 0);
   }
   /** Every part of the body darkens the floor below it: sharply where it touches, faintly from higher up. */
@@ -189,7 +190,7 @@ export class FigureRenderer {
     const put = ([x, y, z]: number[], size: number, dark: number, from = 0) => { const h = Math.max(0, y - from), wide = size + h * 0.2; touch.set([x, z, dark * (size / wide) ** 1.3, 1 / (2 * wide * wide)], i * 4); i += 1; }, between = (a: number[], c: number[], k: number) => a.map((v, r) => v + (c[r] - v) * k);
     for (const S of ['L', 'R']) { const foot = at('foot' + S), toe = at('toe' + S), ahead = [toe[0] - foot[0], 0, toe[2] - foot[2]]; put(between(foot, [toe[0], foot[1], toe[2]], -0.05), 0.05, 0.62, 0.076); put(between(toe, [toe[0] + ahead[0], toe[1], toe[2] + ahead[2]], -0.05), 0.052, 0.7, 0.018); put(at('m1' + S), 0.045, 0.62, 0.03); put(at('tib' + S), 0.085, 0.5, 0.05); put(at('hum' + S), 0.12, 0.42, 0.06); }
     put(at('pelvis'), 0.17, 0.55, 0.1); put(at('L1'), 0.17, 0.5, 0.1); put(at('thorax'), 0.17, 0.5, 0.1); put(at('head'), 0.1, 0.5, 0.08);
-    gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniform3f(p.u('uC'), 0, 0, (b.z0 + b.z1) / 2); gl.uniform3fv(p.u('uInk'), rgb(look.shadow)); gl.uniform1f(p.u('uShade'), look.shade); gl.uniform2f(p.u('uSize'), this.canvas.width, this.canvas.height); gl.uniform4fv(p.u('uTouch'), touch); gl.uniform4f(p.u('uSeat'), seat?.z ?? 0, seat ? seat.wide - 0.02 : 0, seat ? seat.deep - 0.02 : 0, 0);
+    gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniform3f(p.u('uC'), 0, 0, (b.z0 + b.z1) / 2); gl.uniform3fv(p.u('uInk'), rgb(look.shadow)); gl.uniform1f(p.u('uShade'), look.shade); gl.uniform2f(p.u('uSize'), this.canvas.width, this.canvas.height); gl.uniform4fv(p.u('uTouch'), touch); gl.uniform4f(p.u('uSeat'), seat?.z ?? 0, seat?.wide ?? 0, seat?.deep ?? 0, 0);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawElements(gl.TRIANGLES, this.quad.count, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); gl.disable(gl.BLEND);
   }
   /** Dumbbells and the seat. Without a look only their depth is drawn, for the shadow. */
@@ -203,8 +204,8 @@ export class FigureRenderer {
       for (const s of [-1, 1]) { put(this.cyl, placeAlong(on(s * 0.0985), d, [0.031, 0.046, 0.046]), 'weight', 0.05); put(this.cyl, placeAlong(on(s * 0.0985), d, [0.025, 0.049, 0.049]), 'weight', 0.05); }
     }
     if (seat) {
-      const top = 0.022, side = 0.016, box = (x: number, y: number, w: number, h: number) => put(this.box, new Float32Array([w, 0, 0, 0, 0, h, 0, 0, 0, 0, seat.deep, 0, x, y, seat.z, 1]), 'seat');
-      box(0, seat.high - top, seat.wide, top); for (const s of [-1, 1]) box(s * (seat.wide - side), seat.high / 2 - top, side, seat.high / 2 - top);
+      const board = 0.0225, leg = 0.017, box = (x: number, y: number, z: number, w: number, h: number, d: number) => put(this.box, new Float32Array([w, 0, 0, 0, 0, h, 0, 0, 0, 0, d, 0, x, y, seat.z + z, 1]), 'seat');
+      box(0, seat.high - board, 0, seat.wide, board, seat.deep); for (const x of [-1, 1]) for (const z of [-1, 1]) box(x * (seat.wide - LEG_IN), seat.high / 2 - board, z * (seat.deep - LEG_IN), leg, seat.high / 2 - board, leg);
     }
   }
 }

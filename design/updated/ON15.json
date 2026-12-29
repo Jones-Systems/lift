@@ -3,31 +3,76 @@
   "new": true,
   "title": "Onboarding: What it is for",
   "state": "draft",
-  "summary": "An onboarding that begins with moments from your own life, such as luggage on the stairs or a day in the garden, and keeps the plan tied to them to the end.",
+  "summary": "An onboarding that begins with moments from your own life, such as luggage on the stairs or a day in the garden, and keeps the plan tied to them until the first workout is done.",
   "changes": [
     "You choose up to three moments from real life and say how each one feels today.",
-    "Form shows what each moment asks of your body and which movement trains it.",
-    "Every answer gets a short reply, with the study behind it one tap away.",
-    "A time line shows what may come first, what takes longer, and how much people differ.",
-    "The first plan names the moment each movement is for, and you can swap or leave out any of them with Undo.",
-    "The first workout asks before it starts and lists what is in it."
+    "Form shows what each moment asks of you, with a real-looking person doing the movement that trains it.",
+    "Every answer gets a short reply, and the studies behind it open with one tap.",
+    "A time line shows what you may notice first, what takes longer, and that people differ a lot.",
+    "The first plan stands under your own moments. Swap or leave out any movement, with Undo beside it.",
+    "The first workout asks before it starts, runs set by set with a rest you can feel, and ends in your history."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist   (output folder: apps/form/dist)",
   "screens": [
-    { "title": "Welcome", "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=welcome" },
-    { "title": "What it is for", "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=moments" },
-    { "title": "How it is today", "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=today" },
-    { "title": "What it takes", "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=asks" },
-    { "title": "Experience", "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=experience" },
-    { "title": "Your week", "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=week" },
-    { "title": "Place and equipment", "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=place" },
-    { "title": "What to expect", "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=ahead" },
-    { "title": "Anything to be careful with", "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=careful" },
-    { "title": "About you", "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=about" },
-    { "title": "Where the plan comes from", "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=research" },
-    { "title": "How it looks", "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=look" },
-    { "title": "Your plan", "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=plan" },
-    { "title": "First workout", "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=start" },
-    { "title": "In the workout", "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=workout" }
+    {
+      "title": "Welcome",
+      "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=welcome"
+    },
+    {
+      "title": "What it is for",
+      "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=moments"
+    },
+    {
+      "title": "How it is today",
+      "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=today"
+    },
+    {
+      "title": "What it takes",
+      "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=asks"
+    },
+    {
+      "title": "Experience",
+      "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=experience"
+    },
+    {
+      "title": "Your week",
+      "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=week"
+    },
+    {
+      "title": "Place and equipment",
+      "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=place"
+    },
+    {
+      "title": "What to expect",
+      "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=ahead"
+    },
+    {
+      "title": "Anything to be careful with",
+      "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=careful"
+    },
+    {
+      "title": "About you",
+      "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=about"
+    },
+    {
+      "title": "Where the plan comes from",
+      "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=research"
+    },
+    {
+      "title": "How it looks",
+      "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=look"
+    },
+    {
+      "title": "Your plan",
+      "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=plan"
+    },
+    {
+      "title": "First workout",
+      "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=start"
+    },
+    {
+      "title": "In the workout",
+      "path": "?gallery=1&page=onboarding-purpose&chrome=0&state=workout"
+    }
   ]
 }

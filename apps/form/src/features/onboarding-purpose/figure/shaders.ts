@@ -20,7 +20,7 @@ vec3 show(vec3 c){ c=c*(1.+c*.12)/(1.+c*.3); return pow(clamp(c,0.,1.),vec3(1./2
 export const VS_BODY = `#version 300 es
 precision highp float; precision highp sampler2D;
 layout(location=0) in vec3 aPos; layout(location=1) in uvec4 aJi; layout(location=2) in vec4 aJw; layout(location=3) in vec3 aNor; layout(location=5) in vec4 aExtra;
-uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4], uSwell[2]; uniform float uBreath;
+uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4], uSwell[2]; uniform vec4 uMid[2]; uniform float uBreath;
 out vec3 vPos, vNor, vRest; out float vAo, vArm, vHead; flat out float vKind; out vec4 vShadow;
 mat3x4 bone(uint j){ int x=int(j)*4; return mat3x4(texelFetch(uBones,ivec2(x,0),0),texelFetch(uBones,ivec2(x+1,0),0),texelFetch(uBones,ivec2(x+2,0),0)); }
 vec4 turn(uint j){ return texelFetch(uBones,ivec2(int(j)*4+3,0),0); }
@@ -28,6 +28,14 @@ vec3 rot(vec4 q, vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
 void main(){
   mat3x4 m=bone(aJi.x)*aJw.x+bone(aJi.y)*aJw.y+bone(aJi.z)*aJw.z+bone(aJi.w)*aJw.w; vec3 at=aPos;
   vPos=vec4(at,1.)*m; vNor=normalize(vec4(aNor,0.)*m);
+  // The same averaging would pull a sleeve tight at the shoulder and leave it a funnel round a lifted arm. A shirt averages whole
+  // movements instead, turn and shift together, which keeps its width. On the ribs that alone would puff the cloth out, so there
+  // the two are mixed. uMid is the half way turn of each shoulder, so every
+  // point of a sleeve goes round the same way.
+  if(aExtra.w>.5&&aExtra.w<1.5){
+    vec4 q=vec4(0.), d=vec4(0.), mid=uMid[aPos.x>0.?0:1];
+    for(int k=0;k<4;k++){ if(aJw[k]<=0.) continue; mat3x4 b=bone(aJi[k]); vec4 r=turn(aJi[k]); r*=dot(r,mid)<0.?-1.:1.; vec3 t=vec3(b[0].w,b[1].w,b[2].w); q+=r*aJw[k]; d+=.5*vec4(r.w*t+cross(t,r.xyz),-dot(t,r.xyz))*aJw[k]; }
+    float l=length(q), k=mix(.35,.85,smoothstep(.13,.215,abs(aPos.x))); q/=l; d/=l; vPos=mix(vPos,rot(q,at)+2.*(q.w*d.xyz-d.w*q.xyz+cross(q.xyz,d.xyz)),k); vNor=normalize(mix(vNor,rot(q,aNor),k)); }
   // A risen shoulder squeezes the trapezius against the neck and the muscle swells. Bones alone would leave a dip there.
   { vec3 c=(vec3(abs(at.x),at.yz)-SWELL_AT)/SWELL_SIZE, push=uSwell[at.x>0.?0:1]; float g=exp(-dot(c,c)); vec3 slope=vec4(-2.*g*c/SWELL_SIZE*vec3(at.x>0.?1.:-1.,1.,1.),0.)*m;
     vPos+=push*g; vNor=normalize(vNor-slope*dot(push,vNor)/max(1.+dot(push,slope),.3)); }
@@ -78,7 +86,7 @@ void face(vec3 p, inout vec3 base, inout float ao, inout float gloss){
   { float brow=0.; for(int i=0;i<3;i++){ float y=1.6215+float(i)*.0092; brow+=1.-smoothstep(.0003,.002,abs(p.y-y-.0012*sin(p.x*70.+float(i)*2.))); } base*=1.-brow*(1.-smoothstep(.02,.04,ax))*step(.09,p.z)*.055; }
 }
 void main(){
-  vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor); bool inside=!gl_FrontFacing; if(inside) N=-N;
+  vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor); bool inside=!gl_FrontFacing&&vKind<2.5||!gl_FrontFacing&&vKind>3.5; if(inside) N=-N;
   vec3 base; float skin=0., gloss=0., ao=smoothstep(-.1,.8,vAo), sheen=1.; int kind=int(vKind+.5);
   if(kind==0){
     base=lin(uSkin); gloss=1.; skin=1.; float sock=(1.-edge(SOCK_AT,p.y))*step(vArm,.5); if(vHead>.5&&p.z>.05) face(p,base,ao,gloss);
@@ -88,8 +96,11 @@ void main(){
     vec3 q=p-vec3(0.,1.60,.02); vec2 s=vec2(atan(q.x,q.z+.055)*95.,length(q.xz)*150.+q.y*110.); float strand=fine(s*vec2(1.,.3)), more=fine(s*vec2(.52,.2)+7.), clump=noise(s*vec2(.16,.1)+3.), old=noise(p.xz*36.+p.y*26.);
     base=lin(uHair)*(.74+.34*strand+.22*more); base=mix(base,lin(uBrow)*.8,.38*old+.34*smoothstep(1.625,1.54,p.y)+.2*(1.-more)); N=normalize(N+cross(N,vec3(0,1,0))*((strand-.5)*.34+(more-.5)*.3)+vec3(0,1,0)*(clump-.5)*.2);
     // At the hairline the skin shows through the first few millimetres.
-    float thin=1.-smoothstep(.0,.013,vArm+(strand-.5)*.009+(more-.5)*.009); base=mix(base,mix(lin(uSkin),lin(uHair),.45)*.8,thin*.75); skin=thin*.3; gloss=.3;
-  } else if(kind==1) { base=lin(uShirt); if(p.y>1.3&&abs(p.x)<.14) { base*=1.-.1*(1.-edge(.017,vArm)); base*=1.-.16*(1.-smoothstep(.0,.0022,abs(vArm-.0175))); } else base*=1.-.1*(1.-smoothstep(.0,.0018,abs(vArm-.019))); } else if(kind==2) base=lin(uTrousers); else if(kind==4) { base=lin(uShoe); gloss=.25; sheen=.4; } else { base=lin(uSole); sheen=.3; }
+    float thin=1.-smoothstep(.001,.0125,vArm+(fine(s*vec2(2.1,.34)+5.)-.5)*.011+(clump-.5)*.005); if(thin>.96) discard; base=mix(base,lin(uSkin)*.96,thin); skin=thin; gloss=mix(.3,1.,thin);
+  } else if(kind==1) {
+    // Seen from the front, the far side of the collar would peep over the shoulder as a dark speck.
+    if(inside&&p.y>1.3&&abs(p.x)<.14&&vArm<.045) discard;
+    base=lin(uShirt); if(p.y>1.3&&abs(p.x)<.14) { base*=1.-.1*(1.-edge(.017,vArm)); base*=1.-.16*(1.-smoothstep(.0,.0022,abs(vArm-.0175))); } else base*=1.-.1*(1.-smoothstep(.0,.0018,abs(vArm-.019))); } else if(kind==2) base=lin(uTrousers); else if(kind==4) { base=lin(uShoe); gloss=.25; sheen=.4; } else { base=lin(uSole); sheen=.3; }
   if(uPlain>.5) base=vec3(.5);
   float ndl=dot(N,uL), sh=mix(1.,soft(vec3(vShadow.xy*.5+.5,vShadow.z*.5+.5-.0016)),smoothstep(0.,.25,dot(normalize(vNor)*(inside?-1.:1.),uL)));
   float wrap=mix(.2,.34,skin), d=clamp((ndl+wrap)/(1.+wrap),0.,1.); d*=mix(1.,d,.35);
@@ -114,6 +125,8 @@ void main(){ vec3 n=normalize(vNor), V=normalize(uEye-vPos), base=lin(uColor); v
   vec3 c=base*(mix(uGround,uSky,n.y*.5+.5)+uLamp*d*s)+uLamp*pow(max(dot(n,normalize(uL+V)),0.),30.)*uGloss*s+uRim*pow(1.-max(dot(n,V),0.),3.)*(base+.12)*.5; col=vec4(show(c),1.); }`;
 
 export const TOUCHES = 16;
+/** How far the middle of a stool's leg stands in from the edge of its board, in metres. */
+export const LEG_IN = 0.034;
 export const VS_FLOOR = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uVP; uniform vec3 uC; out vec2 vP; void main(){ vec3 p=vec3(aPos.x*4.,0.,aPos.z*4.)+vec3(uC.x,0.,uC.z); vP=p.xz; gl_Position=uVP*vec4(p,1.); }`;
 /** The floor is never drawn, only the soft dark the body leaves on it: close and clear where it touches, wide and faint below what is higher up. */
@@ -121,5 +134,5 @@ export const FS_FLOOR = `#version 300 es
 precision highp float; in vec2 vP; uniform vec3 uInk; uniform vec2 uSize; uniform float uShade; uniform vec4 uTouch[TOUCHES], uSeat; out vec4 col;
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 void main(){ float open=1.; for(int i=0;i<TOUCHES;i++){ vec2 d=vP-uTouch[i].xy; open*=1.-exp(-dot(d,d)*uTouch[i].w)*uTouch[i].z; }
- if(uSeat.y>0.){ vec2 d=abs(vec2(vP.x,vP.y-uSeat.x))-uSeat.yz; float past=length(max(d,0.))+min(max(d.x,d.y),0.); open*=1.-.8*exp(-max(past,0.)*max(past,0.)*260.)-.0; }
- vec2 s=gl_FragCoord.xy/uSize; float a=max(0.,1.-open-.03)*1.03*uShade*smoothstep(.02,.24,min(s.x,1.-s.x))*smoothstep(.008,.085,s.y)+(hash(gl_FragCoord.xy)-.5)/255.*step(.001,1.-open); a=clamp(a,0.,1.); col=vec4(uInk*a,a); }`.replaceAll('TOUCHES', String(TOUCHES));
+ if(uSeat.y>0.){ vec2 d=abs(vec2(vP.x,vP.y-uSeat.x))-uSeat.yz, e=max(d,0.); open*=1.-.42*exp(-dot(e,e)*90.); d+=LEG; open*=1.-.6*exp(-dot(d,d)*700.); }
+ vec2 s=gl_FragCoord.xy/uSize; float a=max(0.,1.-open-.03)*1.03*uShade*smoothstep(.02,.24,min(s.x,1.-s.x))*smoothstep(.008,.085,s.y)+(hash(gl_FragCoord.xy)-.5)/255.*step(.001,1.-open); a=clamp(a,0.,1.); col=vec4(uInk*a,a); }`.replaceAll('TOUCHES', String(TOUCHES)).replaceAll('LEG', LEG_IN.toFixed(4));

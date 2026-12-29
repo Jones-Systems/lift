@@ -86,15 +86,15 @@ export function Today(p: StepProps) {
           <View style={s.between}><Txt as="strong" style={s.shrink}>{momentOf(id).title}</Txt>
             {i ? <TextButton label="Move to first" a11y={`Put ${momentOf(id).title} first`} testID={`purpose-first-${id}`} onPress={() => p.change({ moments: [id, ...a.moments.filter((x) => x !== id)] }, 'today', `${momentOf(id).title} is now first.`)} /> : <Txt as="small" tone="soft" style={l.leads}>First</Txt>}</View>
           <Words label={momentOf(id).title} testID={`purpose-today-${id}`} options={EASES} value={a.today[id]} onChange={(e) => { setLast(id); p.change({ today: { ...a.today, [id]: e } }); }} />
+          {reply && id === last ? (
+            <Thread id={`${last}${ease}`} testID="purpose-reply">
+              <Txt>{reply}</Txt>
+              {ease !== 'avoid' ? null : <><Txt tone="soft">You are in ordinary company. In a US survey, about one adult in four met both the activity and the strength guidelines.</Txt><Study p={p} title="You are not behind" facts={['few']} label="See the survey" /></>}
+            </Thread>
+          ) : null}
         </Settle>
       ))}
       <Undo p={p} where="today" />
-      {reply ? (
-        <Thread id={`${last}${ease}`} testID="purpose-reply">
-          <Txt>{reply}</Txt>
-          {ease !== 'avoid' ? null : <><Txt tone="soft">You are in ordinary company. In a US survey, about one adult in four met both the activity and the strength guidelines.</Txt><Study p={p} title="You are not behind" facts={['few']} label="See the survey" /></>}
-        </Thread>
-      ) : null}
     </>
   );
 }
@@ -112,16 +112,16 @@ export function Asks(p: StepProps) {
   const m = momentOf(id), pattern = patternOf(m.asks[at][0]), version = [...pattern.versions].reverse().find((x) => x.figure) ?? pattern.versions[0], gentle = pattern.versions[pattern.versions.length - 1];
   return (
     <>
-      <Head title="What this asks of you" help={<Help about="how moments become movements" testID="purpose-help-asks" onPress={() => p.open({ title: 'From a moment to a movement', body: ['Form looks at what a moment asks of your body and trains those same actions, a little at a time.', FORM_LIMITS[2], `The figure: ${FIGURE_CREDIT}`], facts: ['overview'] })} />} />
+      <Head title="What this asks of you" />
       <MomentTabs ids={a.moments} value={id} onChange={(x) => { setId(x); setAt(0); }} />
       <Settle key={`${id}${at}`}><Txt as="heading" testID="purpose-demand">{m.asks[at][1]}</Txt></Settle>
       <View style={l.stage}>
         {version.figure ? <MoveFigure move={version.figure} height={low ? S.figureSmall : S.figureTall + (a.moments.length < 2 ? S.x64 : 0)} tone="deep" playing={playing} calm={calm} onToggle={() => setPlaying(!playing)} label={version.id === 'carry' ? 'A person standing with two dumbbells' : `A person doing: ${version.name}`} /> : null}
         {calm ? null : <Tap accessibilityLabel={playing ? 'Pause the figure' : 'Play the figure'} onPress={() => setPlaying(!playing)} style={[s.round, l.play]} testID="purpose-figure-toggle"><Glyph name={playing ? 'pause' : 'play'} size="inline" color={g.ink} /></Tap>}
       </View>
-      <View style={l.stageCap}><Txt as="small" tone="soft">One way to train it: </Txt><Txt as="smallStrong">{version.name.toLowerCase()}</Txt></View>
+      <View style={l.stageCap}><Txt as="small" tone="soft">One way to train it: </Txt><Txt as="smallStrong">{version.name.toLowerCase()}</Txt><Help about="how moments become movements" testID="purpose-help-asks" onPress={() => p.open({ title: 'From a moment to a movement', body: ['Form looks at what a moment asks of your body and trains those same actions, a little at a time.', FORM_LIMITS[2], `The figure: ${FIGURE_CREDIT}`], facts: ['overview'] })} /></View>
       <Segments label="What it asks" testID="purpose-ask" value={at} onChange={setAt} options={m.asks.map(([x, ask], i) => ({ id: i, label: patternOf(x).short, a11y: `${patternOf(x).name}: ${ask}` }))} />
-      <Thread id={`${id}${at}`}><Txt>{gentle.id === version.id ? `${pattern.trains}. Your answers choose the version.` : `${pattern.trains}. A gentler way to begin: ${gentle.name.toLowerCase()}.`}</Txt><Txt as="small" tone="soft">Drag the figure to turn it.</Txt></Thread>
+      <Thread id={`${id}${at}`}><Txt>{gentle.id === version.id ? `${pattern.trains}. Your answers decide which version you get.` : `${pattern.trains}. A gentler way to begin: ${gentle.name.toLowerCase()}.`}</Txt><Txt as="small" tone="soft">Drag the figure to turn it.</Txt></Thread>
     </>
   );
 }
@@ -185,7 +185,8 @@ export function Week(p: StepProps) {
 const PLACES: readonly { id: Place; label: string }[] = [{ id: 'home', label: 'At home' }, { id: 'gym', label: 'At a gym' }, { id: 'both', label: 'Both' }];
 const KIT: readonly { id: Kit; label: string }[] = [{ id: 'dumbbells', label: 'Dumbbells' }, { id: 'bands', label: 'Resistance bands' }];
 export function PlaceStep(p: StepProps) {
-  const { a } = p, plan = a.place ? buildWorkout(a) : [];
+  const { a } = p, plan = a.place ? buildWorkout(a) : [], bare = buildWorkout({ ...a, place: 'home', kit: [] });
+  const changes = plan.flatMap((x) => { const was = bare.find((y) => y.pattern.id === x.pattern.id); return was && was.version.id !== x.version.id ? [{ name: x.version.name, was: was.version.name.toLowerCase() }] : []; });
   return (
     <>
       <Head title="Where will you train, and with what?" />
@@ -194,11 +195,12 @@ export function PlaceStep(p: StepProps) {
         <View style={l.gap8}><Txt as="smallStrong">Anything at home? Leave it empty if not.</Txt><View style={s.wrapRow}>{KIT.map((k) => <Chip key={k.id} label={k.label} on={a.kit.includes(k.id)} onPress={() => p.change({ kit: toggle(a.kit, k.id) })} testID={`purpose-kit-${k.id}`} />)}</View></View>
       ) : null}
       {a.place ? (
-        <View style={l.lines} testID="purpose-reply">
-          <Txt tone="soft">{a.place !== 'gym' && !a.kit.length ? 'Things you have at home are enough. Your workout so far:' : 'Your workout so far:'}</Txt>
-          {plan.map((x, i) => <Settle key={x.version.id} order={i} style={l.line}><Txt as="heading">{x.version.name}</Txt><Txt as="small" tone="accent">{x.reason.kind === 'moment' ? `For ${list(x.reason.moments.map((m) => momentOf(m).short))}` : 'For the whole body'}</Txt></Settle>)}
-          <Txt as="small" tone="soft">You can change this list on your plan.</Txt>
-        </View>
+        <Thread id={`${a.place}${a.kit.join()}`} testID="purpose-reply">
+          <Txt as="strong">{changes.length ? `${a.place === 'gym' ? 'At a gym' : `With ${list(a.kit.map((k) => (k === 'bands' ? 'a band' : k)))}`}, ${changes.length === plan.length ? 'every movement changes' : `${changes.length} of your ${plan.length} movements ${changes.length === 1 ? 'changes' : 'change'}`}.` : a.kit.length ? 'Your first movements need nothing more. What you have is there to swap to.' : 'What you have at home is enough.'}</Txt>
+          {changes.length ? changes.map((x) => <View key={x.name} style={l.top8}><Txt>{x.name}</Txt><Txt as="small" tone="soft">instead of {x.was}</Txt></View>)
+            : <Txt tone="soft" style={l.top8}>You begin with {list(plan.map((x) => x.version.name.toLowerCase().replace(/, .*/, '')))}.</Txt>}
+          {a.place === 'both' ? <Txt as="small" tone="soft" style={l.top8}>The plan works at home, with machines to swap to when you are at the gym.</Txt> : null}
+        </Thread>
       ) : null}
     </>
   );
@@ -364,7 +366,7 @@ function Sample({ look, p }: { look: Look; p: StepProps }) {
   const own = { ...skin, easy, scale: base * (easy ? EASIER_SCALE : 1), g: easy ? easier(GROUNDS.look) : GROUNDS.look };
   return (
     <Tap onPress={() => p.change({ look })} testID={`purpose-look-${look}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={easy ? 'Easier to see. Larger text, stronger edges, plain background.' : 'Standard. Soft tones, regular text.'}
-      style={[l.sample, { backgroundColor: own.g.base, borderColor: on ? skin.g.accent : 'transparent' }]}>
+      style={[l.sample, { backgroundColor: easy ? own.g.base : GROUNDS.about.base }]}>
       <SkinProvider value={own}>
         <View style={s.between}><Txt as="heading">{easy ? 'Easier to see' : 'Standard'}</Txt><View style={[s.mark, { borderColor: own.g.accent }, on && { backgroundColor: own.g.accent }]}>{on ? <Glyph name="check" size="status" color={own.g.base} /> : null}</View></View>
         <Txt as="small" tone="soft">{easy ? 'Larger text, stronger edges' : 'Soft tones, regular text'}</Txt>
@@ -380,13 +382,13 @@ export function LookStep(p: StepProps) {
   return (
     <>
       <Head title="Which is easier to read?" sub="Tap one. Everything changes with it, and you can change back at any time." />
-      <View style={l.gap16} accessibilityRole="radiogroup" accessibilityLabel="How the app looks"><Sample look="standard" p={p} /><Sample look="easier" p={p} /></View>
+      <View style={l.halves} accessibilityRole="radiogroup" accessibilityLabel="How the app looks"><Sample look="standard" p={p} /><Sample look="easier" p={p} /></View>
     </>
   );
 }
 
 export const l = StyleSheet.create({
-  sample: { borderRadius: R.panel, borderWidth: S.thread, padding: S.x20, gap: S.x4 }, sampleRow: { borderRadius: R.row, padding: S.x16, marginTop: S.x8 },
+  sample: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: S.gutter, paddingVertical: S.x24, gap: S.x4 }, halves: { flexGrow: 1, marginHorizontal: -S.gutter, marginBottom: -S.x24 }, sampleRow: { borderRadius: R.row, padding: S.x16, marginTop: S.x8 },
   head: { gap: S.x8 }, gap8: { gap: S.x8 }, gap16: { gap: S.x16 }, top8: { marginTop: S.x8 }, choices: { gap: S.x6 }, leads: { paddingVertical: S.x12 },
   moments: { gap: S.x2, marginRight: -S.gutter }, moment: { minHeight: S.x56, flexDirection: 'row', alignItems: 'center', gap: S.x16, paddingVertical: S.x8, paddingLeft: S.x12, paddingRight: S.gutter, marginLeft: -S.x12, borderTopLeftRadius: R.row, borderBottomLeftRadius: R.row },
   welcome: { flexGrow: 1, paddingHorizontal: S.gutter, paddingTop: S.x20, paddingBottom: S.x8 }, welcomeFoot: { paddingHorizontal: S.gutter, paddingTop: S.x8, paddingBottom: S.x8 }, center: { flexGrow: 1, justifyContent: 'center', gap: S.x20 }, ask: { marginTop: S.x8 }, centerRow: { alignItems: 'center' },

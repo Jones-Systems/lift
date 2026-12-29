@@ -8,7 +8,7 @@ import { usePreviewReducedMotion, usePreviewTextScale } from '../shared/previewE
 import { URGENT_SIGNS } from './facts';
 import { Button, Evidence, Fill, Glyph, LightField, s, Settle, Sheet, SkinProvider, Tap, TextButton, Txt, useSkin, type OpenSheet, type Skin } from './kit';
 import { EXAMPLE, INITIAL, inWords, isStep, missing, momentOf, SKIPPABLE, STEPS, STEP_IDS, summary, type Answers, type StepId } from './model';
-import { Confirm, Plan, Start } from './plan';
+import { Confirm, Plan, Start, type Session } from './plan';
 import { About, Ahead, Asks, Careful, Experience, LookStep, Moments, PlaceStep, Research, Today, Week, Welcome, type StepProps, type UndoState } from './screens';
 import { DEFAULT_TYPE, EASIER_SCALE, easier, GROUNDS, S, TYPE_SETS, type TypeSetId } from './tokens';
 import { buildWorkout, workoutName } from './model';
@@ -31,7 +31,7 @@ type Panel = { kind: 'evidence'; sheet: Parameters<OpenSheet>[0] } | { kind: 'an
 
 export function OnboardingPurpose({ initialStep }: { initialStep?: string }) {
   const first: StepId = isStep(initialStep) ? initialStep : initialStep === 'workout' ? 'start' : 'welcome';
-  const [step, setStep] = useState<StepId>(first), [workout, setWorkout] = useState(initialStep === 'workout'), [saved, setSaved] = useState(false);
+  const [step, setStep] = useState<StepId>(first), [workout, setWorkout] = useState(initialStep === 'workout'), [saved, setSaved] = useState(false), [session, setSession] = useState<Session>(null);
   const [a, setA] = useState<Answers>(() => (STEP_IDS.indexOf(first) > 1 ? EXAMPLE : INITIAL)), [far, setFar] = useState(STEP_IDS.indexOf(first)), [way, setWay] = useState<1 | -1>(1);
   const [undo, setUndo] = useState<UndoState>(null), [panel, setPanel] = useState<Panel>(null), [asked, setAsked] = useState(false), [shift, setShift] = useState(0);
   const system = useReduceMotion(), forced = usePreviewReducedMotion(), preview = usePreviewTextScale(), { width, height, fontScale } = useWindowDimensions(), insets = useSafeAreaInsets(), scroll = useRef<ScrollView>(null);
@@ -65,7 +65,7 @@ export function OnboardingPurpose({ initialStep }: { initialStep?: string }) {
     // Skip only fills what is still open. It never takes back something the person already said, above all about pain.
     if (step === 'careful') setA({ ...a, areasSaid: a.areas.length ? null : a.areasSaid ?? 'skipped', worse: a.areas.length ? a.worse ?? 'unsure' : null, condition: a.condition ?? 'skipped' });
     go(STEP_IDS[at + 1]); };
-  const change: StepProps['change'] = (patch, where, text) => { setUndo(where && text ? { where, text, before: a } : null); setAsked(false); if (!('reminder' in patch)) setSaved(false); setA({ ...a, ...patch }); };
+  const change: StepProps['change'] = (patch, where, text) => { setUndo(where && text ? { where, text, before: a } : null); setAsked(false); if (!('reminder' in patch) && !('look' in patch)) { setSaved(false); setSession(null); } setA({ ...a, ...patch }); };
   const p: StepProps = { a, change, undo, onUndo: () => { if (undo) { setA(undo.before); setUndo(null); } }, open: (sheet) => setPanel({ kind: 'evidence', sheet }), next, onShift: setShift, onUrgent: () => setPanel({ kind: 'urgent' }) };
   const close = useCallback(() => setPanel(null), []);
 
@@ -74,7 +74,7 @@ export function OnboardingPurpose({ initialStep }: { initialStep?: string }) {
       case 'moments': return <Moments {...p} />; case 'today': return <Today {...p} />; case 'asks': return <Asks {...p} />; case 'experience': return <Experience {...p} />;
       case 'week': return <Week {...p} />; case 'place': return <PlaceStep {...p} />; case 'ahead': return <Ahead {...p} />; case 'careful': return <Careful {...p} />; case 'about': return <About {...p} />;
       case 'research': return <Research {...p} />; case 'look': return <LookStep {...p} />; case 'plan': return <Plan {...p} go={go} />;
-      case 'start': return <Start p={p} saved={saved} onSave={setSaved} onAccount={() => setPanel({ kind: 'account' })} onConfirm={() => setPanel({ kind: 'confirm' })} onDone={() => setPanel({ kind: 'done' })} />; default: return null;
+      case 'start': return <Start p={p} saved={saved} session={session} onResume={() => setWorkout(true)} onSave={setSaved} onAccount={() => setPanel({ kind: 'account' })} onConfirm={() => setPanel({ kind: 'confirm' })} onDone={() => setPanel({ kind: 'done' })} />; default: return null;
     }
   })();
 
@@ -83,11 +83,11 @@ export function OnboardingPurpose({ initialStep }: { initialStep?: string }) {
       <View style={[o.root, { backgroundColor: skin.g.base }]} testID="onboarding-purpose">
         <LightField step={step} shift={shift} />
         <View style={[s.grow, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-          {workout ? <Workout a={a} name={workoutName(a, 'A')} plan={buildWorkout(a)} onLeave={() => setWorkout(false)} />
+          {workout ? <Workout a={a} name={workoutName(a, 'A')} plan={buildWorkout(a)} onLeave={(done, sets) => { setWorkout(false); setSession(done || sets ? { done, sets } : null); }} />
             : step === 'welcome' ? <Welcome p={p} onAccount={() => setPanel({ kind: 'account' })} /> : (
               <>
                 <Header step={step} lead={a.moments[0] ? (skin.large || (skin.narrow && a.moments[0] === 'locker') ? inWords(a.moments[0]) : momentOf(a.moments[0]).short) : null} onBack={() => go(STEP_IDS[at - 1])} onAnswers={() => setPanel({ kind: 'answers' })} onSkip={SKIPPABLE.includes(step) ? skip : undefined} />
-                <ScrollView ref={scroll} style={s.grow} contentContainerStyle={o.content} keyboardShouldPersistTaps="handled" testID="purpose-scroll"><Settle key={step} from={way} style={o.stack}>{body}</Settle></ScrollView>
+                <ScrollView ref={scroll} style={s.grow} contentContainerStyle={o.content} keyboardShouldPersistTaps="handled" testID="purpose-scroll"><Settle key={step} from={way} style={[o.stack, step === 'look' && o.tall]}>{body}</Settle></ScrollView>
                 {step === 'start' || (step === 'plan' && !buildWorkout(a).length) ? null : (
                   <View style={o.foot}>
                     {asked && gap ? <Txt as="small" center live testID="purpose-missing">{gap}</Txt> : null}
@@ -104,7 +104,7 @@ export function OnboardingPurpose({ initialStep }: { initialStep?: string }) {
           <Sheet title="Get help now" onClose={close} testID="purpose-urgent-sheet"><Txt>Stop exercising and call 911 or go to an emergency department if you have any one of these:</Txt>{URGENT_SIGNS.map((x) => <Txt key={x} as="strong">{x}</Txt>)}<Txt as="small" tone="soft">Form can’t assess symptoms. If you’re unsure, contact a clinician.</Txt></Sheet>
         ) : null}
         {panel?.kind === 'done' ? (
-          <Sheet title="You are all set" onClose={close} testID="purpose-done-sheet" footer={<Button label="Look at my plan" onPress={() => go('plan')} testID="purpose-done-plan" />}><Txt>From here form opens on Today, with your first workout ready when you are.</Txt><Txt tone="soft">Today is not part of this preview, so it ends here.</Txt></Sheet>
+          <Sheet title="You are all set" onClose={close} testID="purpose-done-sheet" footer={<Button label="Look at my plan" onPress={() => go('plan')} testID="purpose-done-plan" />}><Txt>From here form opens on Today, with your {session?.done ? 'next' : 'first'} workout ready when you are.</Txt><Txt tone="soft">Today is not part of this preview, so it ends here.</Txt></Sheet>
         ) : null}
         {panel?.kind === 'account' ? (
           <Sheet title="Your account" onClose={close} testID="purpose-account-sheet"><Txt>An account keeps your plan and your history on every device. You can use this plan without one.</Txt><Txt tone="soft">Accounts are not connected in this preview, and nothing you have answered has been sent anywhere.</Txt><Button label="Carry on without one" onPress={close} testID="purpose-account-close" /></Sheet>
@@ -143,7 +143,7 @@ function AnswersSheet({ a, step, far, onGo, onClose, onRestart }: { a: Answers; 
 }
 
 const o = StyleSheet.create({
-  root: { flex: 1, overflow: 'hidden' }, content: { flexGrow: 1, paddingHorizontal: S.gutter, paddingTop: S.x12, paddingBottom: S.x24 }, stack: { gap: S.x20 },
+  root: { flex: 1, overflow: 'hidden' }, content: { flexGrow: 1, paddingHorizontal: S.gutter, paddingTop: S.x12, paddingBottom: S.x24 }, stack: { gap: S.x20 }, tall: { flexGrow: 1 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: S.x8, gap: S.x4, paddingTop: S.x4 }, progress: { flex: 1, minHeight: S.target, justifyContent: 'center', gap: S.x6 },
   track: { height: S.progress, borderRadius: S.progress, overflow: 'hidden' }, fillBar: { height: '100%', borderRadius: S.progress }, skip: { minWidth: S.x64, minHeight: S.target, alignItems: 'center', justifyContent: 'center' },
   foot: { paddingHorizontal: S.gutter, paddingTop: S.x8, paddingBottom: S.x16, gap: S.x8 }, answer: { minHeight: S.target, flexDirection: 'row', alignItems: 'center', gap: S.x12, paddingVertical: S.x8 },

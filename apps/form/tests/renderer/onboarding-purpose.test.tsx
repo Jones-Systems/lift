@@ -89,7 +89,8 @@ describe('plan rules for "What it is for"', () => {
   test('every chosen moment is named somewhere above the movements', () => {
     for (const x of MOMENTS) for (const y of MOMENTS) if (x !== y) {
       const a = answers({ moments: [x.id, y.id], minutes: 45 }), groups = groupsOf(a, buildWorkout(a)), served = buildWorkout(a).flatMap((m) => m.reason.moments);
-      for (const m of a.moments) if (served.includes(m)) expect(groups.some((g) => g.moments.includes(m))).toBe(true);
+      for (const m of a.moments) if (served.includes(m)) expect(groups.some((g) => g.moments.includes(m) || (g.stray.includes(m) && g.items.some((i) => i.reason.moments.includes(m))))).toBe(true);
+      for (const g of groups) for (const m of g.moments) expect(g.items.every((i) => i.reason.moments.includes(m))).toBe(true);
       expect(groups.flatMap((g) => g.items)).toHaveLength(buildWorkout(a).length);
     }
   });

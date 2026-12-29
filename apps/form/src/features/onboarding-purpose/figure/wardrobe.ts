@@ -95,6 +95,14 @@ function* even(piece: Piece, passes: number): Work<void> {
     if (v % 256 === 0) yield;
   }
 }
+/** The skin round the elbow, evened out: a sharply bent arm would otherwise show a ragged edge there. */
+function* evenElbows(fig: Figure): Work<{ bones: Uint8Array; weights: Uint8Array }> {
+  const bones = Uint8Array.from(fig.bones), weights = Uint8Array.from(fig.weights), E = fig.bind[fig.joints.indexOf('ulnaL')], own = new Map<number, number>(), piece: Piece = { from: [], pos: [], bones: [], weights: [], extra: [], arm: [], f: [], hem: new Uint8Array(0) };
+  const far = (v: number) => Math.hypot(Math.abs(fig.base[v * 3]) - E[0], fig.base[v * 3 + 1] - E[1], fig.base[v * 3 + 2] - E[2]), keep = (v: number) => { let n = own.get(v); if (n === undefined) { n = piece.from.length; own.set(v, n); piece.from.push(v); for (let k = 0; k < 4; k += 1) { piece.bones.push(fig.bones[v * 4 + k]); piece.weights.push(fig.weights[v * 4 + k]); } } return n; };
+  for (let i = 0; i < fig.indices.length; i += 3) { const t = [fig.indices[i], fig.indices[i + 1], fig.indices[i + 2]]; if (t.every((v) => far(v) < 0.09)) piece.f.push(...t.map(keep)); }
+  piece.hem = new Uint8Array(piece.from.length); yield; yield* even(piece, 6);
+  piece.from.forEach((v, n) => { if (far(v) < 0.075) for (let k = 0; k < 4; k += 1) { bones[v * 4 + k] = piece.bones[n * 4 + k]; weights[v * 4 + k] = piece.weights[n * 4 + k]; } }); return { bones, weights };
+}
 /** How far each point lies from the nearest hem, in metres along a straight line, up to a limit. */
 function* fromHem(c: { pos: Float32Array; f: Uint32Array; hem: Uint8Array }, limit: number): Work<Float32Array> {
   const n = c.hem.length, P = c.pos, out = new Float32Array(n).fill(limit), side: number[] = [], seen = new Map<number, number>();
@@ -150,7 +158,7 @@ function* drapeShirt(fig: Figure, L: Lines, c: Cloth): Work<void> {
     // The sleeve is a short, wide tube round the upper arm.
     if (arm > 0.4) {
       const m = x > 0 ? 1 : -1, t = ((x * m - S[0]) * ax[0] + (y - S[1]) * ax[1] + (z - S[2]) * ax[2]) / long2, q = [(S[0] + ax[0] * t) * m, S[1] + ax[1] * t, S[2] + ax[2] * t], d = [x - q[0], y - q[1], z - q[2]], r = Math.hypot(d[0], d[1], d[2]) || 1e-4;
-      const wide = Math.max(r + 0.008, 0.069), k = smooth(0.18, 0.6, t) * smooth(0.4, 0.8, arm); to = to.map((p, i) => p + (q[i] + d[i] / r * wide - p) * k);
+      const wide = Math.max(r + 0.007, 0.06), k = smooth(0.18, 0.6, t) * smooth(0.4, 0.8, arm); to = to.map((p, i) => p + (q[i] + d[i] / r * wide - p) * k);
     } else {
       const k = smooth(1.29, 1.2, y) * smooth(0.4, 0.1, arm), r = Math.hypot(x, z - SHIRT_MIDDLE) || 1e-4, a = Math.atan2(x, z - SHIRT_MIDDLE), low = smooth(1.24, 0.94, y);
       // Loose cloth falls in a few long folds, deeper towards the hem.
@@ -226,7 +234,7 @@ export function* dressing(fig: Figure): Work<Dressed> {
   for (let i = 0; i < fig.indices.length; i += 3) { const [a, b, c] = [fig.indices[i], fig.indices[i + 1], fig.indices[i + 2]]; if (!(covered(a) && covered(b) && covered(c))) f.push(a, b, c); }
   const extra = new Float32Array(fig.count * 4); for (let v = 0; v < fig.count; v += 1) extra.set([fig.ao[v], L.arm[v], L.head[v], SKIN], v * 4); yield;
   const trousers = clothOf(cut(fig, L.trousers, L, TROUSERS)); yield; const shirt = clothOf(cut(fig, L.shirt, L, SHIRT)); yield; yield* drapeTrousers(fig, trousers); yield* drapeShirt(fig, L, shirt); steady(fig, trousers.piece); const crop = yield* hair(fig, L);
-  const parts: Part[] = [{ pos: skin, nor: normals(skin, fig.indices), bones: fig.bones, weights: fig.weights, extra, f: Uint32Array.from(f) }]; yield;
+  const pull = yield* evenElbows(fig), parts: Part[] = [{ pos: skin, nor: normals(skin, fig.indices), ...pull, extra, f: Uint32Array.from(f) }]; yield;
   for (const c of [trousers, shirt, crop]) { parts.push({ pos: c.pos, nor: normals(c.pos, c.f), bones: Uint8Array.from(c.piece.bones), weights: Uint8Array.from(c.piece.weights), extra: Float32Array.from(c.piece.extra), f: c.f }); yield; }
   parts.push(...shoe(fig, 'L'), ...shoe(fig, 'R')); yield;
   const count = parts.reduce((n, p) => n + p.pos.length / 3, 0), out: Dressed = { count, pos: new Float32Array(count * 3), nor: new Float32Array(count * 3), bones: new Uint8Array(count * 4), weights: new Uint8Array(count * 4), extra: new Float32Array(count * 4), indices: new Uint32Array(parts.reduce((n, p) => n + p.f.length, 0)) };

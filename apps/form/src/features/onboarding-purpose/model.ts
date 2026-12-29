@@ -193,8 +193,8 @@ export const PATTERNS: readonly Pattern[] = [
     v('calf-held', 'Calf raise, hands on a counter', undefined, 'none', 'bodyweight', [], ['Rest your fingertips on a counter.', 'Rise as far as is comfortable.', 'Lower slowly.'], '10–15'),
   ] },
   { id: 'carry', name: 'Hold and carry', plain: 'carrying', short: 'Carry', trains: 'Grip, trunk and posture', versions: [
-    v('carry', 'Carry two dumbbells', 'carry', 'dumbbells', LIGHT, ['wrist'], ['Stand tall, weights at your sides.', 'Walk slowly with quiet steps.', 'Put them down before your grip goes.'], '30 steps'),
-    v('bag', 'Carry a shopping bag', undefined, 'none', 'a bag you choose', [], ['Hold a bag in one hand and stand tall.', 'Walk slowly without leaning.', 'Change hands halfway.'], '30 steps'),
+    v('carry', 'Dumbbell carry', 'carry', 'dumbbells', LIGHT, ['wrist'], ['Stand tall, weights at your sides.', 'Walk slowly with quiet steps.', 'Put them down before your grip goes.'], '30 steps'),
+    v('bag', 'Shopping bag carry', undefined, 'none', 'a bag you choose', [], ['Hold a bag in one hand and stand tall.', 'Walk slowly without leaning.', 'Change hands halfway.'], '30 steps'),
   ] },
 ];
 export const patternOf = (id: PatternId): Pattern => PATTERNS.find((p) => p.id === id) as Pattern;
@@ -305,11 +305,14 @@ export function buildWorkout(a: Answers, workout: 'A' | 'B' = 'A'): Planned[] {
   return planned.map((x, i) => ({ x, i })).sort((m, n) => rank(m.x) - rank(n.x) || m.i - n.i).map((e) => e.x);
 }
 
-/** Every movement a moment leads, under the moments it is for. A moment that leads none joins the first group that serves it, so nothing they chose goes missing. */
-export function groupsOf(a: Answers, plan: readonly Planned[]): { title: string; moments: readonly MomentId[]; items: readonly Planned[] }[] {
-  const leads = [...new Set(plan.map((x) => x.reason.moments[0] ?? null))], home = leads.map((lead) => (lead ? [lead] : [] as MomentId[]));
-  a.moments.filter((m) => !leads.includes(m)).forEach((m) => { const at = leads.findIndex((lead) => lead && plan.some((x) => x.reason.moments[0] === lead && x.reason.moments.includes(m))); if (at >= 0) home[at].push(m); });
-  return leads.map((lead, i) => ({ title: lead ? `For ${list(home[i].map((m) => momentOf(m).short))}` : 'For the whole body', moments: home[i], items: plan.filter((x) => (x.reason.moments[0] ?? null) === lead) }));
+export type Group = Readonly<{ title: string; moments: readonly MomentId[]; items: readonly Planned[]; /** Moments that lead no group of their own. The movements that serve them say so. */ stray: readonly MomentId[] }>;
+/** The movements under the moments they are for. A heading only names a moment that every movement under it serves. */
+export function groupsOf(a: Answers, plan: readonly Planned[]): Group[] {
+  const leads = [...new Set(plan.map((x) => x.reason.moments[0] ?? null))], homeless = a.moments.filter((m) => !leads.includes(m));
+  return leads.map((lead) => {
+    const items = plan.filter((x) => (x.reason.moments[0] ?? null) === lead), shared = homeless.filter((m) => lead && items.every((x) => x.reason.moments.includes(m))), moments = lead ? [lead, ...shared] : [];
+    return { items, moments, title: lead ? `For ${list(moments.map((m) => momentOf(m).short))}` : 'For the whole body', stray: homeless.filter((m) => !shared.includes(m)) };
+  });
 }
 
 /* ---------------- the week ---------------- */
