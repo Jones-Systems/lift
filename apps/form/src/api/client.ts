@@ -31,7 +31,14 @@ export const sessionStorage: SessionStorage = {
   },
 };
 
-export function commandKey(): string { return Crypto.randomUUID(); }
+export function commandKey(): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && !window.crypto?.randomUUID) {
+    const { sampleCommandKey } = require('../gallery/tryoutKeys') as typeof import('../gallery/tryoutKeys');
+    const key = sampleCommandKey();
+    if (key) return key;
+  }
+  return Crypto.randomUUID();
+}
 
 export class FormApi extends FormTransport {
   constructor(baseURL = API_BASE, storage = sessionStorage) { super(baseURL, storage); }

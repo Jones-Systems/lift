@@ -46,7 +46,12 @@ function serialize<T>(binding: string, operation: () => Promise<T>): Promise<T> 
 }
 
 async function itemKey(binding: string): Promise<string> {
-  const digest = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, binding);
+  let sample: string | null = null;
+  if (typeof window !== 'undefined' && !window.crypto?.subtle) {
+    const { sampleStorageName } = require('../../gallery/tryoutKeys') as typeof import('../../gallery/tryoutKeys');
+    sample = sampleStorageName(binding);
+  }
+  const digest = sample ?? await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, binding);
   if (!/^[a-f0-9]{64}$/.test(digest)) throw new Error('pending_sets_unavailable');
   return `form.workout.pending-sets.v1.${digest}`;
 }
