@@ -7,7 +7,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import type { Places } from './figure/figureProps';
 import { goOn, halfDone, headline, leftLine, Main, Marks, Others, Person, Quiet, RestLine, Round, Sheet, Stages, Swap, T, Tap, Undo, useCue, useFlow, useLog } from './kit';
 import { against, moveOf, planText, PLANS, type MoveId } from './model';
-import { at, bg, box, css, edge, flex, glide, high, least, pad, rad, row, up, Z } from './tokens';
+import { at, bg, box, css, edge, flex, glide, high, least, pad, rad, row, up, SP, Z } from './tokens';
 
 /** Where a set can be felt: the muscles it is for, and the answers that bring the cue back in other words. */
 const FELT: Record<MoveId, readonly { say: string; good: boolean }[]> = {
@@ -29,7 +29,7 @@ function Open({ close }: { close?: boolean }) {
         <View style={[row(8, { justifyContent: 'space-between' }), least(48)]}><T c="soft">{half ? PLANS[s.plan].name : 'Tuesday'}</T><Quiet say={half ? 'Other options' : 'Change'} icon="swap" fill={false} tone="steel" on={() => act({ type: 'panel', panel: 'change' })} testID="change" /></View>
         <T s={(short ? 32 : 40) * skin.hero} w="bold" head>{half ? 'Carry on?' : PLANS[s.plan].name}</T><T s={18} w="num" style={up(6)}>{half ? leftLine(s) : headline(s, large)}</T><Undo where="plan" />
       </View>
-      <View style={[flex(), { minHeight: 160 }, close ? soften : null]}><Person move={shown} at={move.cues[1].at} near={close ? move.cues[1].spot : null} turns /></View>
+      <View style={[flex(), { minHeight: SP.personTall }, close ? soften : null]}><Person move={shown} at={move.cues[1].at} near={close ? move.cues[1].spot : null} turns /></View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={[pad(0, Z.edge), row(8)]}>
         {s.slots.map((x) => { const on = x.id === shown, m = moveOf(x.id); return <Tap key={x.id} label={`${m.name}, ${planText(m, x.sets)}`} chosen={on} on={() => setSeen(x.id)} style={[rad(skin.round.m), pad(10, 18), on ? bg(skin.panel) : bg(skin.tint), edge(on ? skin.steel : skin.clear, 2), glide('background-color', Z.quick)]}><T s={17} w="strong">{m.name}</T><T s={16} w="num" c="soft">{planText(m, x.sets)}</T></Tap>; })}
       </ScrollView>
@@ -56,7 +56,7 @@ function Work({ close }: { close?: boolean }) {
       </View>
 
       <View style={[row(4), pad(0, Z.edge), least(48)]}><View style={flex()}><T s={20} w="strong" head lines={1}>{move.name}</T><T s={16} c="soft" lines={1}>{against(s.draft, move)}</T></View><Round g="close" label="Stop for now" on={() => act({ type: 'leave' })} fill="none" testID="leave" /></View>
-      <Marks style={{ marginHorizontal: Z.edge, marginTop: 8 }} />
+      <Marks style={{ marginHorizontal: Z.edge, marginTop: SP.near }} />
       <View style={flex()} pointerEvents="none" />
       <View onLayout={(e) => setWords(e.nativeEvent.layout.y)} style={[pad(0, Z.edge), least(short ? 112 : 134)]}>
         <Swap id={`${s.at}${say}`}><T s={16} w="strong" c="liveInk">{cue.when}</T><T s={(short ? 27 : 34) * skin.hero} w="bold">{say}</T><T s={17} c="soft" style={up(4)} lines={2}>{cue.more}</T></Swap>
@@ -74,7 +74,7 @@ function Work({ close }: { close?: boolean }) {
           {s.draft.load === null ? <T s={16} c="soft">bodyweight</T> : <><T s={20} c="soft">×</T><Tap role="radio" chosen={!num} label={`${s.draft.load} ${move.unit}`} on={() => setPick('load')} testID="pick-load" style={[least(52, 62), rad(18), { alignItems: 'center', justifyContent: 'center' }, num ? null : bg(skin.tint)]}><T s={28} w="num" tight>{s.draft.load}</T></Tap></>}
         </View>
         <Round g="plus" label={num ? 'One rep more' : `${by} lb more`} size={slim ? 48 : 52} on={() => turn(by)} testID="more" />
-        <Main say="Log" icon={slim ? undefined : 'check'} on={log} tall={52} s={18} style={{ marginLeft: 8 }} />
+        <Main say="Log" icon={slim ? undefined : 'check'} on={log} tall={52} s={18} style={{ marginLeft: SP.near }} />
       </View>
     </View>
   );

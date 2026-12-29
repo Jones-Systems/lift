@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, TextInput, View } from 'react-native';
 import { goOn, halfDone, Icon, Marks, Person, Round, Stages, Swap, T, Tap, useCue, useFlow } from './kit';
 import { clock, doneSets, logsOf, minutesLeft, minutesOf, moveOf, planText, PLANS, readSet, restLeft, setText, type Action } from './model';
-import { at, bg, col, css, flex, high, least, pad, rad, row, up, wide, Z } from './tokens';
+import { at, bg, col, css, flex, high, least, pad, rad, row, up, wide, SP, Z } from './tokens';
 
 type Line = { me?: boolean; say: string; more?: string };
 
@@ -71,7 +71,7 @@ function Thread() {
         <View style={row(8, { flexWrap: 'wrap' })}>
           {answers.map((a) => <Tap key={a.id} testID={a.id} label={a.say} on={a.on} style={[least(52), rad(26), bg(a.main ? skin.deep : skin.tint), pad(8, 20), { justifyContent: 'center' }, a.main && answers.length === 3 ? { flexGrow: 1, alignItems: 'center' } : null]}><T s={18} w="strong" c={a.main ? 'onDeep' : 'ink'}>{a.say}</T></Tap>)}
         </View>
-        <View style={[row(4), least(56), rad(28), bg(skin.panel), { paddingLeft: 20, paddingRight: 5 }]}>
+        <View style={[row(4), least(56), rad(28), bg(skin.panel), { paddingLeft: SP.edge, paddingRight: SP.tuck }]}>
           <TextInput ref={field} value={text} onChangeText={setText_} onSubmitEditing={send} returnKeyType="send" accessibilityLabel="Write to your coach" placeholder={work ? '5 at 130, or a question' : 'Or tell me about today'} placeholderTextColor={skin.soft} allowFontScaling={false}
             style={[flex(), high(50), { fontSize: Math.round(17 * Math.min(big, 1.4)), fontFamily: skin.font.text, color: skin.ink }, css({ outlineStyle: 'none' })]} testID="say" />
           <Round g="send" label="Send" on={send} off={!text.trim()} fill={text.trim() ? 'deep' : 'tint'} size={46} testID="send" />

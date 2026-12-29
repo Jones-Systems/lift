@@ -7,7 +7,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { EXERCISE_FILES } from '../../shared/figure3d/exercises';
 import { goOn, halfDone, headline, leftLine, Main, Others, Person, Quiet, RestLine, Round, SIDE, Stages, Swap, T, Tap, Undo, useCue, useFlow, useLog } from './kit';
 import { against, didText, isDone, loadText, logsOf, minutesOf, moveOf, planText, PLANS, type MoveId } from './model';
-import { at, bg, box, col, edge, flex, glide, high, least, pad, rad, raised, row, see, up, wide, Z } from './tokens';
+import { at, bg, box, col, edge, flex, glide, high, least, pad, rad, raised, row, see, up, wide, SP, Z } from './tokens';
 
 type Tempo = { first: string; start: number; out: number; end: number; back: number };
 const tempoOf = (id: MoveId) => (EXERCISE_FILES[id] as unknown as { tempo: Tempo }).tempo;
@@ -29,9 +29,9 @@ function Open({ moments }: { moments?: boolean }) {
         <T s={(short ? 32 : 40) * skin.hero} w="bold" head>{half ? 'Half done, still here' : PLANS[s.plan].name}</T><T s={18} w="num" style={up(short ? 2 : 6)}>{half ? leftLine(s) : headline(s, large)}</T><Undo where="plan" />
       </View>
       {change ? <ScrollView style={up(12)} contentContainerStyle={pad(0, 6)}><Others /></ScrollView> : (
-        <View style={[flex(), up(short ? 6 : 14), moments ? [bg(skin.panel), rad(skin.round.l), raised(skin), { marginHorizontal: 10, overflow: 'hidden' }] : null]}>
+        <View style={[flex(), up(short ? 6 : 14), moments ? [bg(skin.panel), rad(skin.round.l), raised(skin), { marginHorizontal: SP.inset, overflow: 'hidden' }] : null]}>
           <View style={at({ top: 0, bottom: 0, right: 0, left: large ? '56%' : '46%' })}><Person lineup={s.slots.map((x) => x.id)} label="The exercises of this workout, in order" /></View>
-          <View style={[at({ top: 24, bottom: 24, left: Z.edge + 6 }), { width: 3 }, rad(2), bg(skin.line)]} />
+          <View style={[at({ top: SP.wide, bottom: SP.wide, left: Z.edge + 6 }), { width: SP.rail }, rad(2), bg(skin.line)]} />
           {s.slots.map((x) => { const m = moveOf(x.id), min = minutesOf([x]), start = from, on = x.id === shown, over = isDone(s, x.id), did = logsOf(s, x.id); from += min; return (
             <Tap key={x.id} label={`${m.name}, ${planText(m, x.sets)}, from minute ${start}. ${m.cues[0].say}`} chosen={on} on={() => setSeen(x.id)} style={[flex(), row(14), { paddingLeft: Z.edge }]}>
               <View style={[box(15), rad(8), bg(over ? skin.steel : on ? skin.live : moments ? skin.panel : skin.paper), edge(over ? skin.steel : on ? skin.live : skin.steel, 2.5), glide('background-color, border-color', Z.quick)]} />
@@ -59,8 +59,8 @@ function Work({ moments }: { moments?: boolean }) {
     <View style={[flex(), { paddingTop: top, paddingBottom: bottom }]} testID="rep-line">
       <View style={[row(4), pad(0, Z.edge), least(48)]}><View style={flex()}><T s={20} w="strong" head lines={1}>{move.name}</T><T s={16} c="soft" lines={1}>{against(s.draft, move)}</T></View><Round g="close" label="Stop for now" on={() => act({ type: 'leave' })} fill="none" testID="leave" /></View>
       <Undo where="order" style={pad(0, Z.edge)} />
-      <View style={[flex(), moments ? [bg(skin.panel), rad(skin.round.l), raised(skin), { marginHorizontal: 10, marginTop: 6, paddingTop: 4, overflow: 'hidden' }] : null]}>
-      <View style={[flex(), { minHeight: 130 }]}><Person view={moments ? SIDE[move.id] : undefined} at={now} direct={held !== null && !playing} run={run} moments={moments ? move.cues.map((c) => c.at) : undefined} onMoment={(t) => { if (!playing) return; setHeld(t); const i = nearest(t); if (i !== s.cue) act({ type: 'cue', cue: i }); }} onEnd={() => { setHeld(null); setPlaying(false); act({ type: 'cue', cue: 0 }); }} />
+      <View style={[flex(), moments ? [bg(skin.panel), rad(skin.round.l), raised(skin), { marginHorizontal: SP.inset, marginTop: SP.snug, paddingTop: SP.bar, overflow: 'hidden' }] : null]}>
+      <View style={[flex(), { minHeight: SP.personMid }]}><Person view={moments ? SIDE[move.id] : undefined} at={now} direct={held !== null && !playing} run={run} moments={moments ? move.cues.map((c) => c.at) : undefined} onMoment={(t) => { if (!playing) return; setHeld(t); const i = nearest(t); if (i !== s.cue) act({ type: 'cue', cue: i }); }} onEnd={() => { setHeld(null); setPlaying(false); act({ type: 'cue', cue: 0 }); }} />
         {moments ? <View pointerEvents="none" style={[at({ top: 0, bottom: 0, left: 0, right: 0 }), row(0, { alignItems: 'stretch' })]}>{move.cues.map((c, i) => <View key={c.when} style={[flex(), bg(skin.panel), see(i === s.cue ? 0 : 0.58), glide('opacity', Z.calm)]} />)}</View> : null}</View>
 
       <View style={[pad(0, Z.edge), least(short ? 92 : 116)]}>
@@ -90,7 +90,7 @@ function Work({ moments }: { moments?: boolean }) {
           {reps.map((n) => { const on = n === s.draft.reps; return <Tap key={n} role="radio" chosen={on} label={`${n} reps`} on={() => act({ type: 'reps', reps: n })} style={[flex(on ? 1.4 : 1), least(52), rad(26), { alignItems: 'center', justifyContent: 'center' }, on ? [bg(skin.panel), edge(skin.live, 2)] : bg(skin.tint), glide('flex-grow', Z.quick)]}><T s={on ? 26 : 20} w="num" tight>{n}</T></Tap>; })}
         </View>
         <View style={row(10)}>
-          {s.draft.load === null ? null : <View style={[row(0), rad(30), bg(skin.tint), least(Z.button)]}><Round g="minus" label={`${move.step} lb less`} fill="none" size={46} on={() => act({ type: 'load', load: s.draft.load! - move.step })} testID="load-less" /><View style={{ minWidth: 44, alignItems: 'center' }}><T s={22} w="num" tight>{s.draft.load}</T></View><Round g="plus" label={`${move.step} lb more`} fill="none" size={46} on={() => act({ type: 'load', load: s.draft.load! + move.step })} testID="load-more" /></View>}
+          {s.draft.load === null ? null : <View style={[row(0), rad(30), bg(skin.tint), least(Z.button)]}><Round g="minus" label={`${move.step} lb less`} fill="none" size={46} on={() => act({ type: 'load', load: s.draft.load! - move.step })} testID="load-less" /><View style={{ minWidth: SP.numberSlot, alignItems: 'center' }}><T s={22} w="num" tight>{s.draft.load}</T></View><Round g="plus" label={`${move.step} lb more`} fill="none" size={46} on={() => act({ type: 'load', load: s.draft.load! + move.step })} testID="load-more" /></View>}
           <Main say="Log" sub={large ? undefined : s.draft.load === null ? loadText(null, '') : `${s.draft.reps} × ${s.draft.load}`} on={log} style={flex()} />
         </View>
       </View>

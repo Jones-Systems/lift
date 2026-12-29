@@ -30,6 +30,13 @@ export const TONE: Skin = { ...CLINIC, lift: '#c5dae7', soft: '#3a5361', hero: 1
 /** Sizes every version shares. */
 export const Z = { edge: 20, target: 48, button: 58, lip: 5, wide: 440, tall: 956, short: 720, pressed: 0.62, off: 0.38, slot: 28, quick: 180, calm: 240, slow: 420, line: 3 } as const;
 
+/** Named measures for insets, margins and overhangs, in points unless they are a share of the width. */
+export const SP = {
+  rail: 3, bar: 4, tuck: 5, snug: 6, near: 8, inset: 10, side: 12, head: 16, edge: 20, wide: 24,
+  outNear: -8, outInset: -10, outBody: -14, outEdge: -20, half: '50%', pastText: '24%',
+  numberSlot: 44, valueSlot: 58, personLow: 60, personMid: 130, personTall: 160, stepTop: 24, stepFoot: 10,
+} as const;
+
 // Small builders, so a screen reads as its layout. Values are points.
 export const pad = (y: number, x = y): ViewStyle => ({ paddingVertical: y, paddingHorizontal: x });
 export const row = (gap = 0, more: ViewStyle = {}): ViewStyle => ({ flexDirection: 'row', alignItems: 'center', gap, ...more });

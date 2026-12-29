@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PanResponder, View } from 'react-native';
 import { goOn, halfDone, Icon, Main, Others, Person, Quiet, Round, Sheet, Stages, Swap, T, Tap, Undo, useCue, useFlow, useLog } from './kit';
 import { against, clock, doneSets, isDone, minutesLeft, minutesOf, moveOf, PLANS, restLeft, setText, totalSets } from './model';
-import { at, bg, box, css, flex, glide, high, least, pad, rad, row, under, up, Z } from './tokens';
+import { at, bg, box, css, flex, glide, high, least, pad, rad, row, under, up, SP, Z } from './tokens';
 
 export function OneButton({ tide }: { /** A calm colour stands behind the button and rises over the whole screen for the lift. */ tide?: boolean }) { return <Stages open={<Thumb tide={tide} />} work={<Thumb tide={tide} />} />; }
 
@@ -44,7 +44,7 @@ function Thumb({ tide }: { tide?: boolean }) {
               <View style={[row(8), least(30)]}>{here === 'check' ? <T s={17} w="strong" c="liveInk">Check {s.cue + 1} of 3</T> : left ? <T s={24} w="num" even>Rest {clock(left)}</T> : <T s={17} w="strong" c="soft">Lift {s.draft.load === null ? `${s.draft.reps} reps` : setText(s.draft)}</T>}</View>
               <T s={(short ? 42 : large ? 46 : 56) * skin.hero} w="bold">{say}</T><T s={19} c="soft" style={up(12)}>{cue.more}</T>
             </Swap>
-            <View style={[flex(), { minHeight: 60 }]}><View style={[at({ left: '24%', right: -20, top: 0, bottom: -8 })]}><Person /></View></View>
+            <View style={[flex(), { minHeight: SP.personLow }]}><View style={[at({ left: SP.pastText, right: SP.outEdge, top: 0, bottom: SP.outNear })]}><Person /></View></View>
           </>
         )}
       </View>
@@ -75,7 +75,7 @@ function Ruler({ of }: { of: 'reps' | 'load' }) {
     <View style={flex()} accessibilityRole="adjustable" accessibilityLabel={of === 'load' ? `Weight, ${value} ${m.unit}` : `Reps, ${value}`} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => put(value + (e.nativeEvent.actionName === 'increment' ? 1 : -1) * by)} testID={`ruler-${of}`}>
       <View {...pan.panHandlers} style={[high(52), rad(18), bg(skin.tint), { overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, up(4), css({ cursor: 'ew-resize', touchAction: 'none' })]}>
         <View pointerEvents="none" style={[row(GAP - 2, { justifyContent: 'center' })]}>{Array.from({ length: 13 }, (_, i) => { const n = value / by + i - 6; return <View key={i} style={[box(2, n % 5 === 0 ? 24 : 12), rad(1), bg(n < 0 ? skin.clear : skin.steel)]} />; })}</View>
-        <View pointerEvents="none" style={[at({ top: 6, bottom: 6 }), { width: 4 }, rad(2), bg(skin.live)]} />
+        <View pointerEvents="none" style={[at({ top: SP.snug, bottom: SP.snug }), { width: SP.bar }, rad(2), bg(skin.live)]} />
       </View>
     </View>
   );

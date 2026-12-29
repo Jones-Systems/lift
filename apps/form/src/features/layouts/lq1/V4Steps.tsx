@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { goOn, halfDone, headline, Icon, leftLine, Main, Nudge, Others, Person, Quiet, RestLine, Round, Stages, Swap, T, Tap, Undo, useCue, useFlow, useLog } from './kit';
 import { against, logsOf, moveOf, planText, platesText, PLANS, setText } from './model';
-import { bg, box, flex, glide, high, least, pad, rad, row, up, wide, Z } from './tokens';
+import { bg, box, flex, glide, high, least, pad, rad, row, up, wide, SP, Z } from './tokens';
 
 export function Steps() { return <Stages open={<Climb />} work={<Climb />} />; }
 
@@ -39,7 +39,7 @@ function Climb() {
         ) : (
           <ScrollView showsVerticalScrollIndicator={false} style={{ marginHorizontal: -Z.edge }} contentContainerStyle={[pad(0, Z.edge), { paddingTop: short ? 0 : 14 }]}>
             <T s={(short ? 34 : 42) * skin.hero} w="bold" head>{half ? 'Back to where you were' : PLANS[s.plan].name}</T><T s={18} w="num" style={up(6)}>{half ? leftLine(s) : headline(s, large)}</T><Undo where="plan" />
-            {change ? <Others style={{ marginHorizontal: -14, marginTop: 10 }} /> : <View style={up(short ? 12 : 26)}><T s={17} w="strong" c="liveInk">{half ? 'Next' : 'First'}</T><T s={24} w="strong">{half ? goOn(s) : move.name}</T><T s={17} w="num" c="soft">{planText(move, sets)}</T>{short || big > 1.2 ? null : <T s={17} c="soft" style={up(10)}>Then {s.slots.filter((x) => x.id !== s.at && !logsOf(s, x.id).length).map((x) => moveOf(x.id).name.toLowerCase()).join(', ')}.</T>}</View>}
+            {change ? <Others style={{ marginHorizontal: SP.outBody, marginTop: SP.inset }} /> : <View style={up(short ? 12 : 26)}><T s={17} w="strong" c="liveInk">{half ? 'Next' : 'First'}</T><T s={24} w="strong">{half ? goOn(s) : move.name}</T><T s={17} w="num" c="soft">{planText(move, sets)}</T>{short || big > 1.2 ? null : <T s={17} c="soft" style={up(10)}>Then {s.slots.filter((x) => x.id !== s.at && !logsOf(s, x.id).length).map((x) => moveOf(x.id).name.toLowerCase()).join(', ')}.</T>}</View>}
           </ScrollView>
         )}
       </View>
@@ -49,7 +49,7 @@ function Climb() {
           {steps.map((x, i) => { const over = i < now, on = i === now && work, next = i === now && !work && now > 0, tap = work && warming && i > now && !x.warm; return (
             <Tap key={i} label={`${x.warm ? 'Warm-up' : `Set ${i - ramp.length + 1}`}, ${setText(x)}${over ? ', done' : ''}`} plain off={!(tap || (work && x.warm && i < now))} on={() => act({ type: 'warm', done: x.warm ? i : ramp.length, now: Date.now() })} style={[box(W, heightOf(x.load) + 26), { justifyContent: 'flex-end' }]}>
               <View style={[high(26), { alignItems: 'center' }]}>{over ? <Icon g="check" size={18} c="steel" /> : on || next ? <View style={[box(9), rad(5), bg(skin.live), up(7)]} /> : null}</View>
-              <View style={[flex(), { alignItems: 'center', borderTopLeftRadius: 24, borderTopRightRadius: 24, borderBottomLeftRadius: 10, borderBottomRightRadius: 10 }, bg(on ? skin.deep : over ? skin.line : skin.tint), pad(12, 4), glide('background-color', Z.calm)]}>
+              <View style={[flex(), { alignItems: 'center', borderTopLeftRadius: SP.stepTop, borderTopRightRadius: SP.stepTop, borderBottomLeftRadius: SP.stepFoot, borderBottomRightRadius: SP.stepFoot }, bg(on ? skin.deep : over ? skin.line : skin.tint), pad(12, 4), glide('background-color', Z.calm)]}>
                 <Swap id={setText(x)}><T s={26} w="num" tight c={on ? 'onDeep' : 'ink'}>{x.load ?? x.reps}</T></Swap><T s={16} c={on ? 'onDeepSoft' : 'soft'} w="num">{x.load === null ? 'reps' : `× ${x.reps}`}</T>
               </View>
             </Tap>); })}

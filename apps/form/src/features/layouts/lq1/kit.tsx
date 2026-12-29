@@ -10,7 +10,7 @@ import type { FigureProps } from './figure/figureProps';
 import {
   against, clock, didText, doneSets, isDone, liftedOf, logsOf, minutesLeft, minutesOf, moveOf, openAt, PLAN_IDS, PLANS, planText, reduce, restLeft, setText, totalSets, type Action, type Cue, type Move, type MoveId, type State, type Where,
 } from './model';
-import { at, bg, box, CLINIC, col, edge, flex, glide, high, least, pad, rad, row, see, type, up, wide, Z, type Skin } from './tokens';
+import { at, bg, box, CLINIC, col, edge, flex, glide, high, least, pad, rad, row, see, type, up, wide, SP, Z, type Skin } from './tokens';
 
 /* ---------------- the shared state ---------------- */
 
@@ -161,7 +161,7 @@ export function Step({ of, size = 30, wideStep, style }: { of: 'reps' | 'load'; 
 export function Nudge({ of }: { of: 'reps' | 'load' }) {
   const { s, act } = useFlow(), m = moveOf(s.at), load = of === 'load', value = load ? s.draft.load : s.draft.reps, by = load ? m.step : 1; if (value === null) return <T s={17} c="soft">bodyweight</T>;
   const go = (n: number) => act(load ? { type: 'load', load: value + n } : { type: 'reps', reps: value + n });
-  return <View style={row(0)}><Round g="minus" label={load ? `${by} lb less` : 'One rep less'} fill="none" size={46} on={() => go(-by)} testID={`${of}-less`} /><View style={{ minWidth: 58, alignItems: 'center' }}><T s={17} w="num">{value} {load ? 'lb' : 'reps'}</T></View><Round g="plus" label={load ? `${by} lb more` : 'One rep more'} fill="none" size={46} on={() => go(by)} testID={`${of}-more`} /></View>;
+  return <View style={row(0)}><Round g="minus" label={load ? `${by} lb less` : 'One rep less'} fill="none" size={46} on={() => go(-by)} testID={`${of}-less`} /><View style={{ minWidth: SP.valueSlot, alignItems: 'center' }}><T s={17} w="num">{value} {load ? 'lb' : 'reps'}</T></View><Round g="plus" label={load ? `${by} lb more` : 'One rep more'} fill="none" size={46} on={() => go(by)} testID={`${of}-more`} /></View>;
 }
 export const useLog = () => { const { s, act } = useFlow(), last = useRef(0); return () => { const now = Date.now(); if (now - last.current < 450) return; last.current = now; act({ type: 'log', now }); void s; }; };
 /** Sets of this exercise side by side: what was done, what is now, what comes. */
@@ -219,8 +219,8 @@ export function Sheet({ open, title, onClose, children }: { open: boolean; title
     <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
       <Animated.View style={[StyleSheet.absoluteFill, bg(skin.dim), { opacity: v }]}><Pressable accessibilityLabel="Close" style={flex()} onPress={onClose} /></Animated.View>
       <Animated.View style={[at({ left: 0, right: 0, bottom: 0 }), wide('100%'), { maxHeight: h * 0.86, borderTopLeftRadius: skin.round.l, borderTopRightRadius: skin.round.l, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [h * 0.4, 0] }) }] }, bg(skin.panel)]}>
-        <View style={[row(8, { justifyContent: 'space-between' }), { paddingTop: 16, paddingLeft: 24, paddingRight: 12 }]}><T s={22} w="bold" head>{title}</T><Round g="close" label="Close" on={onClose} fill="none" /></View>
-        <ScrollView contentContainerStyle={{ paddingHorizontal: 10, paddingTop: 6, paddingBottom: bottom + 10 }}>{children}</ScrollView>
+        <View style={[row(8, { justifyContent: 'space-between' }), { paddingTop: SP.head, paddingLeft: SP.wide, paddingRight: SP.side }]}><T s={22} w="bold" head>{title}</T><Round g="close" label="Close" on={onClose} fill="none" /></View>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: SP.inset, paddingTop: SP.snug, paddingBottom: bottom + 10 }}>{children}</ScrollView>
       </Animated.View>
     </View>
   );
@@ -246,7 +246,7 @@ export function Finish({ children }: { children?: ReactNode }) {
   const { s, act, skin, top, bottom, short } = useFlow(), lifted = liftedOf(s), did = s.slots.filter((x) => logsOf(s, x.id).length);
   return (
     <View style={flex()} testID="finish">
-      <ScrollView contentContainerStyle={{ paddingTop: top + (short ? 14 : 36), paddingHorizontal: Z.edge + 4, paddingBottom: 20 }}>
+      <ScrollView contentContainerStyle={{ paddingTop: top + (short ? 14 : 36), paddingHorizontal: Z.edge + 4, paddingBottom: SP.edge }}>
         <T s={17} c="soft">{PLANS[s.plan].name}</T>
         <T s={40 * skin.hero} w="bold" head style={up(4)}>Done for today</T>
         <View style={[row(28), up(22)]}>
@@ -262,7 +262,7 @@ export function Finish({ children }: { children?: ReactNode }) {
         </View>
         {children}
       </ScrollView>
-      <View style={[{ paddingHorizontal: Z.edge, paddingBottom: bottom, paddingTop: 8 }, col(4)]}>
+      <View style={[{ paddingHorizontal: Z.edge, paddingBottom: bottom, paddingTop: SP.near }, col(4)]}>
         <View style={row(0, { justifyContent: 'center' })}><Undo where="log" /></View>
         <Main say="Close" on={() => act({ type: 'close' })} />
       </View>

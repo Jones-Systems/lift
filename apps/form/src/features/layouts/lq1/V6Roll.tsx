@@ -4,7 +4,7 @@
 import { ScrollView, View } from 'react-native';
 import { goOn, halfDone, Icon, Main, Marks, Nudge, Others, Person, Quiet, RestLine, Round, Stages, Swap, T, Tap, Undo, useCue, useFlow, useLog } from './kit';
 import { didText, doneSets, isDone, logsOf, minutesLeft, moveOf, planText, PLANS, setText, totalSets, type Slot } from './model';
-import { at, bg, box, col, edge, flex, glide, least, pad, rad, row, up, wide, Z } from './tokens';
+import { at, bg, box, col, edge, flex, glide, least, pad, rad, row, up, wide, SP, Z } from './tokens';
 
 export function Roll() { return <Stages open={<Whole />} work={<Whole />} />; }
 
@@ -22,16 +22,16 @@ function Whole() {
       <View style={[pad(0, Z.edge), least(short ? 112 : 166)]}>
         <View style={[row(4), least(48)]}><View style={flex()}><T s={work ? 20 : 26} w={work ? 'strong' : 'bold'} head lines={large ? 2 : 1}>{PLANS[s.plan].name}</T></View>
           {work ? <Round g="close" label="Stop for now" on={() => act({ type: 'leave' })} fill="none" testID="leave" /> : <Quiet say={change ? 'Keep' : half ? 'Options' : 'Change'} icon={change ? 'check' : 'swap'} fill={false} tone="steel" on={() => act({ type: 'panel', panel: change ? null : 'change' })} testID="change" />}</View>
-        <Marks style={{ marginTop: 6, marginBottom: 8 }} />
+        <Marks style={{ marginTop: SP.snug, marginBottom: SP.near }} />
         {before.length ? null : <View style={row(8, { alignItems: 'baseline' })}><T s={short ? 36 : 68} w="num" tight>{minutesLeft(s)}</T><T s={18} c="soft">{work || half ? 'min left' : 'min'}, {totalSets(s) - doneSets(s)} sets</T></View>}
-        {before.length ? <View style={{ marginHorizontal: -10 }}>{before.slice(short ? -1 : -2).map((x) => <Line key={x.id} x={x} />)}</View> : null}
+        {before.length ? <View style={{ marginHorizontal: SP.outInset }}>{before.slice(short ? -1 : -2).map((x) => <Line key={x.id} x={x} />)}</View> : null}
         <Undo where="plan" />
       </View>
 
       {change ? <ScrollView contentContainerStyle={pad(10, 6)}><Others /></ScrollView> : (
         <>
-          <View style={[{ marginHorizontal: 10, marginVertical: 8, overflow: 'hidden' }, rad(skin.round.l), bg(skin.panel), pad(short ? 12 : 18, 18)]}>
-            <View style={[at({ right: -14, top: short ? 0 : 6 }), box('50%', short ? 150 : 236)]}><Person /></View>
+          <View style={[{ marginHorizontal: SP.inset, marginVertical: SP.near, overflow: 'hidden' }, rad(skin.round.l), bg(skin.panel), pad(short ? 12 : 18, 18)]}>
+            <View style={[at({ right: SP.outBody, top: short ? 0 : 6 }), box('50%', short ? 150 : 236)]}><Person /></View>
             <Swap id={s.at} far={26}>
               <T s={22} w="strong">{half && !work ? goOn(s) : move.name}</T><T s={16} w="num" c="soft">{planText(move, sets)}</T>
               <Swap id={say} style={[wide('60%'), least(Math.round((short ? 120 : 206) * Math.min(1.3, big))), up(short ? 8 : 16)]}><T s={16} w="strong" c="liveInk">{cue.when}</T><T s={(short ? 24 : 29) * skin.hero} w="bold">{say}</T>{short ? null : <T s={16} c="soft" style={up(6)}>{cue.more}</T>}</Swap>

@@ -3,7 +3,7 @@
 import { ScrollView, View } from 'react-native';
 import { Contents, halfDone, headline, leftLine, Main, Marks, Others, Person, Quiet, RestLine, Round, Sets, Sheet, SIDE, Stages, Step, Swap, T, Tap, Undo, useCue, useFlow, useLog } from './kit';
 import { against, isDone, moveOf, planText, PLANS, setText } from './model';
-import { at, col, flex, least, pad, row, up, Z } from './tokens';
+import { at, col, flex, least, pad, row, up, SP, Z } from './tokens';
 
 export function OnePage() { return <Stages open={<Page />} work={<Page />} />; }
 
@@ -28,13 +28,13 @@ function Page() {
           <><T s={(short ? 34 : 42) * skin.hero} w="bold" head>{half ? 'Pick up where you stopped' : PLANS[s.plan].name}</T><T s={18} w="num" style={up(6)}>{half ? leftLine(s) : headline(s, large)}</T><Undo where="plan" style={up(4)} /></>
         )}
         <View style={[{ flexDirection: 'row', flexGrow: 1, minHeight: short ? (work ? 150 : 236) : 260 }, up(short ? 4 : 10)]}>
-          <View style={[{ width: '50%', justifyContent: 'center' }, col(work ? 10 : short ? 2 : 14)]}>
+          <View style={[{ width: SP.half, justifyContent: 'center' }, col(work ? 10 : short ? 2 : 14)]}>
             {work ? others.map(({ c, i }) => (
               <Tap key={c.when} label={`${c.when}: ${c.say}`} on={() => act({ type: 'cue', cue: i })} testID={`cue-${i}`} style={pad(4, 0)}><T s={16} c="soft">{c.when}</T><T s={18} w="strong">{c.say}</T></Tap>
             )) : s.slots.map((x) => { const m = moveOf(x.id), now = x.id === s.at, over = isDone(s, x.id); return (
               <View key={x.id}><T s={17} w={now ? 'strong' : 'text'} c={over ? 'soft' : 'ink'} lines={1}>{m.name}</T><T s={16} c={now ? 'liveInk' : 'soft'} w={now ? 'strong' : 'text'} lines={large ? 2 : 1}>{over ? 'Done' : now && half ? `Next: set ${done + 1} of ${sets}` : planText(m, x.sets)}</T></View>); })}
           </View>
-          <View style={flex()}><View style={at({ top: 0, bottom: 0, left: -20, right: -Z.edge })}><Person view={SIDE[move.id]} /></View></View>
+          <View style={flex()}><View style={at({ top: 0, bottom: 0, left: SP.outEdge, right: -Z.edge })}><Person view={SIDE[move.id]} /></View></View>
         </View>
       </ScrollView>
 
