@@ -133,6 +133,15 @@ async function writeSite(target, sourceRoot, config, distribution = 'preview') {
       }
       continue;
     }
+    if (name === 'story-three-windows') {
+      if (!(await lstat(path)).isDirectory()) throw new Error('Unsafe public asset');
+      for (const asset of await readdir(path)) {
+        const assetPath = join(path, asset);
+        if (!/^[a-z0-9-]+\.(webp|mp4)$/.test(asset) || !(await lstat(assetPath)).isFile()) throw new Error('Unsafe public asset');
+        files.set(`assets/${name}/${asset}`, await readFile(assetPath));
+      }
+      continue;
+    }
     if (!(await lstat(path)).isFile() || !/^[a-zA-Z0-9_-]+\.(css|mjs|svg|ttf|txt)$/.test(name)) throw new Error('Unsafe public asset');
     files.set(`assets/${name}`, await readFile(path));
   }

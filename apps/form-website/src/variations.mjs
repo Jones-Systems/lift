@@ -5,6 +5,7 @@ import {renderVariant as guided} from './variations/guided.mjs';
 import {renderVariant as guide} from './variations/guide.mjs';
 import {renderVariant as secondWind} from './variations/second-wind.mjs';
 import {renderVariant as still} from './variations/still.mjs';
+import {threeWindowsPages} from './story-three-windows.mjs';
 import {escapeHtml as e} from './shell.mjs';
 const renderers={daily,session,guided,guide,'second-wind':secondWind,still};
 const useCases=[
@@ -41,5 +42,6 @@ export function variationPages({editorialRecords}) {
   records.push({path:`variations/${variant.id}/account/index.html`,html:variationPage(variant,'Account availability',`${intro('Membership readiness','Explore first.','Real website signup, login, and payment are not connected in this private preview.')}<section class="v-container v-article"><h2>What is available now?</h2><p>Browse the website and try the synthetic workspace without an account.</p><button class="v-button secondary" type="button" disabled>Real signup and checkout unavailable</button><h2>What remains?</h2><p>A verified HTTPS browser/API origin, credentialed session qualification, and a tested purchase and cancellation provider are required. Private HTTP API metadata reach does not satisfy those requirements.</p><p>App and website membership will use one server-authoritative identity and entitlement contract. The local demo does not activate a membership.</p><a class="v-button" href="${base}#demo">Explore the demo →</a></section>`)});
   records.push({path:`variations/${variant.id}/privacy/index.html`,html:variationPage(variant,'Privacy and choices',`${intro('Privacy & choices','A clear preview.','No credentials, photos, microphone audio, or health answers are collected by these sample workspaces.')}<section class="v-container v-article"><h2>Demo data stays temporary.</h2><p>Sample set counters, chosen duration, and example selection exist only in page memory. They are not sent to an account, persisted in browser storage, or used for analytics. Reloading clears the interactions.</p><h2>Separate choices for future features.</h2><p>Progress storage, external AI processing, and optional improvement or training must have distinct choices and verified implementation. This website does not activate those features or claim their production privacy behavior is verified.</p><p><a href="/privacy/">Read the retained product privacy readiness notes →</a></p></section>`)});
  }
+ records.push(...threeWindowsPages());
  return records;
 }
