@@ -105,12 +105,12 @@ function box(): Solid {
   ]);
 }
 /** Where a body rests on each seat: its height under the person, how far it reaches forward, back and to each side, and where it stands on the floor. */
-export type Seat = { top: number; front: number; back: number; half: number; feet: readonly (readonly [number, number])[] };
-const CHAIR_SEAT: Seat = { top: SEAT, front: CHAIR.front, back: CHAIR.back, half: CHAIR.half, feet: CHAIR_FEET }, CUSHIONED: Seat = { ...CHAIR_SEAT, top: SEAT + 0.066 };
+export type Seat = { level: number; front: number; back: number; half: number; feet: readonly (readonly [number, number])[] };
+const CHAIR_SEAT: Seat = { level: SEAT, front: CHAIR.front, back: CHAIR.back, half: CHAIR.half, feet: CHAIR_FEET }, CUSHIONED: Seat = { ...CHAIR_SEAT, level: SEAT + 0.066 };
 export const SEATS: Record<SeatId, Seat> = {
   chair: CHAIR_SEAT, chairArms: CHAIR_SEAT, cushion: CUSHIONED, cushionArms: CUSHIONED,
-  bed: { top: 0.485, front: CHAIR.front, back: -1.1, half: 0.474, feet: [[0.4, CHAIR.front - 0.1], [-0.4, CHAIR.front - 0.1]] },
-  box: { top: 0.453, front: CHAIR.front, back: CHAIR.front - 0.4, half: 0.33, feet: [] },
+  bed: { level: 0.485, front: CHAIR.front, back: -1.1, half: 0.474, feet: [[0.4, CHAIR.front - 0.1], [-0.4, CHAIR.front - 0.1]] },
+  box: { level: 0.453, front: CHAIR.front, back: CHAIR.front - 0.4, half: 0.33, feet: [] },
 };
 export const seatOf = (id: FurnitureId | null): Seat | null => id && id in SEATS ? SEATS[id as SeatId] : null;
 

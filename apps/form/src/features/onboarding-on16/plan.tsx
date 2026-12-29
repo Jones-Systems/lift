@@ -134,7 +134,7 @@ export function Ready() {
   const when = !first ? 'Any day you like' : sameDay(first.date, new Date()) ? 'Today, if you like' : `${DAYS.find((d) => d.id === first.day)!.name}, ${dateText(first.date)}`, facts = `${moves.length} movements, about ${answers.minutes} minutes. Nothing starts until you say so.`;
   return (
     <View style={s.ready}>
-      <Person move="stand" mode={calm ? 'still' : 'play'} at={0} tone="deep" person="two" turnable reduceMotion={calm} label="A person standing, at ease" style={{ height: big ? 160 : height < 620 ? 150 : height * 0.38, marginHorizontal: -size.gutter }} />
+      <Person move="stand" mode={calm ? 'still' : 'play'} at={0} tone="deep" person="two" turnable reduceMotion={calm} label="A person standing, at ease" style={{ height: big ? 160 : height < 620 ? 84 : height * 0.38, marginHorizontal: -size.gutter }} />
       {kept ? <Title lead={`${kept.done} of ${kept.planned} sets done. Everything you logged is still there.`}>Your workout is waiting</Title> : <Title lead={ask ? `Talk with a clinician first. It will be here when you have. ${facts}` : `${when}. ${facts}`}>{ask ? 'Your gentle first workout is ready' : 'Your first workout is ready'}</Title>}
       {kept ? null : <View><Txt role="smallStrong">Have ready</Txt><Txt role="small" soft>{`${things.charAt(0).toUpperCase()}${things.slice(1)}.`}</Txt></View>}
     </View>

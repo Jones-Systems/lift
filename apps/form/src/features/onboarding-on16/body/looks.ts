@@ -36,7 +36,7 @@ export type AdultId = keyof typeof ADULTS;
 /** The room the person stands in. The canvas is see-through; this is what the room does to light and shade, and the furniture that suits it. */
 export type Room = { /** Light from above and from the floor, on top of the lamp. */ sky: string; ground: string; /** The edge light that lifts a body off a dark room. */ rim: number; shadow: string; shade: number; key: number; linen: string; stone: string; /** The front of the counter: quiet, so the person comes first. */ front: string; wall: string; cushion: string; /** The cover on a bed. */ cover: string };
 export const ROOMS = {
-  deep: { sky: '#cfdedb', ground: '#a08f78', rim: 0.6, shadow: '#04130f', shade: 0.5, key: 1, linen: '#cdc2ad', stone: '#a8a496', front: '#9a8a73', wall: '#4b6c64', cushion: '#7f9c92', cover: '#c9bea9' },
+  deep: { sky: '#cfdedb', ground: '#a08f78', rim: 0.6, shadow: '#04130f', shade: 0.5, key: 1, linen: '#cdc2ad', stone: '#a8a496', front: '#9a8a73', wall: '#476a62', cushion: '#7f9c92', cover: '#c9bea9' },
   paper: { sky: '#e9eeec', ground: '#d9c8ae', rim: 0.08, shadow: '#4a4433', shade: 0.26, key: 1, linen: '#d9cfbc', stone: '#e6e0d5', front: '#d3c6b0', wall: '#ebe5d8', cushion: '#93aea4', cover: '#ddd3c1' },
 } as const satisfies Record<string, Room>;
 export type RoomId = keyof typeof ROOMS;

@@ -90,7 +90,7 @@ FACE
   base=mix(base,lin(uTop),top);
   base=mix(base,mix(lin(uShoe),lin(uSole),into(vLocal.y-.017)),shoe);
   // The inside of the cloth, just past its edge, and the shadow it throws on what comes out of it.
-  { float a=hem<=0.?9.:hem, b=leg<=0.?9.:leg, past=min(a,b); base=mix(base,(a<b?lin(uTop):lin(uTrousers))*(p.y>1.3&&arm<.5?.45:.24),smoothstep(.0009,.0006,past)); ao*=mix(.4,1.,smoothstep(0.,.02,past)); }
+  { float a=hem<=0.?9.:hem, b=leg<=0.?9.:leg, past=min(a,b); base=mix(base,(a<b?lin(uTop):lin(uTrousers))*(arm>.5?.5:p.y>1.3?.45:.24),smoothstep(.0009,.0006,past)); ao*=mix(.4,1.,smoothstep(0.,.02,past)); }
   if(cloth>.5){ float weave=noise(vLocal*vec3(900.,900.,900.))*.5+noise(vLocal*260.)*.5; base*=.965+.07*weave; bleed=base*.12; gloss=.0; }
   if(shoe>.5){ bleed=base*.1; gloss=.03; }
   // Cloth that has folded over shows its other face.
@@ -116,8 +116,8 @@ void main(){ vec3 N=normalize(vNor), V=normalize(uEye-vPos); int k=int(vMat.x+.5
   if(k==0){ float g=noise(vec2(vRest.x*90.+vRest.z*90.,vRest.y*7.))*.6+noise(vec2(vRest.x*260.+vRest.z*260.,vRest.y*16.))*.4; base*=.9+.18*g; }
   if(k==1||k==7||k==9) base*=.95+.09*noise(vRest.xz*700.+vRest.y*500.);
   if(k==2) base*=.965+.05*noise(vRest.xz*60.)+.02*noise(vRest.zx*400.);
-  float sh=mix(1.,shade(vShadow,.0016),k==3||k==2?.42:k==6?.5:.75); vec3 c=lamp(base,N,V,sh,vMat.y,.3,base*.12); vec3 H=normalize(uL+V);
-  c+=(k==2?.1:k==0?.05:k==4||k==5?.12:k==6?.04:k==8?.05:.0)*pow(max(dot(N,H),0.),k==8?14.:k>=4?30.:50.)*sh; float a=uFade>0.?smoothstep(0.,.16,1.-abs(vClip.x/vClip.w)):1.; if(k==6) a*=smoothstep(1.09,.35,abs(vRest.x))*smoothstep(2.02,1.35,vRest.y)*step(vRest.z,.402); a*=smoothstep(uRun.y,uRun.x,vRest.z); col=vec4(shown(c)*a,a); }`;
+  float sh=mix(1.,shade(vShadow,.0016),k==3||k==2?.42:k==6?.42:.75); vec3 c=lamp(base,N,V,sh,vMat.y,.3,base*.12); vec3 H=normalize(uL+V);
+  c+=(k==2?.1:k==0?.05:k==4||k==5?.12:k==6?.04:k==8?.05:.0)*pow(max(dot(N,H),0.),k==8?14.:k>=4?30.:50.)*sh; if(k==6) c=mix(c,base*(.35+.65*sh)*vMat.y,.62); float a=uFade>0.?smoothstep(0.,.16,1.-abs(vClip.x/vClip.w)):1.; if(k==6) a*=smoothstep(1.09,.35,abs(vRest.x))*smoothstep(2.02,1.35,vRest.y)*step(vRest.z,.402); a*=smoothstep(uRun.y,uRun.x,vRest.z); col=vec4(shown(c)*a,a); }`;
 const VS_FLOOR = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uVP, uSVP; uniform vec3 uC; out vec2 vP; out vec4 vShadow, vClip; void main(){ vec3 p=vec3(aPos.x*3.5+uC.x,0.,aPos.z*3.5+uC.z); vP=p.xz; vShadow=uSVP*vec4(p,1.); vClip=uVP*vec4(p,1.); gl_Position=vClip; }`;
 /** What is left on the floor of a person: a soft shadow, and a closer, darker one where something touches it. */
@@ -268,7 +268,7 @@ export class PersonRenderer {
   }
   private draw(p: Prog, body: Dressed, vp: M4, svp: M4): void {
     const gl = this.gl, at = (name: string) => body.bind[this.body.names.indexOf(name)].slice(0, 3);
-    gl.uniform1i(p.u('uBones'), 0); gl.uniform4f(p.u('uSeat'), this.seat?.top ?? 0, this.seat?.front ?? 0, this.seat?.back ?? 0, 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), at('ulnaL')); gl.uniform3fv(p.u('uWrist'), at('handL')); gl.uniform3fv(p.u('uFore'), this.fore); gl.uniform3fv(p.u('uSwell'), this.swell);
+    gl.uniform1i(p.u('uBones'), 0); gl.uniform4f(p.u('uSeat'), this.seat?.level ?? 0, this.seat?.front ?? 0, this.seat?.back ?? 0, 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), at('ulnaL')); gl.uniform3fv(p.u('uWrist'), at('handL')); gl.uniform3fv(p.u('uFore'), this.fore); gl.uniform3fv(p.u('uSwell'), this.swell);
     gl.bindVertexArray(body.vao); gl.drawElements(gl.TRIANGLES, body.count, gl.UNSIGNED_INT, 0);
   }
   private floor(s: Scene, vp: M4, svp: M4): void {
