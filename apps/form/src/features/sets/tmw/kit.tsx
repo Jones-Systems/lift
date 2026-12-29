@@ -137,11 +137,12 @@ export function Plainly({ text, testID = 'clash', bg }: { text: string; testID?:
 export const ClashNotes = ({ clashes, most = 1 }: { clashes: readonly Clash[]; most?: number }) => <>{clashes.slice(0, most).map((c) => <Plainly key={`${c.a.id}${c.b.id}`} text={clashText(c)} />)}</>;
 /** Every movement of a workout, with what is left out crossed through and named. */
 export function PartList({ item }: { item: Item }) {
+  const big = useBig();
   return (
-    <Box gap={2}>
+    <Box gap={big ? S.listGap : 2}>
       {item.parts.map((p) => (
-        <Box key={p.key} row spread gap={12} minH={32} mid>
-          <T r="small" flex c={p.sets ? 'ink' : 'gone'} strike={!p.sets}>{p.name}</T>
+        <Box key={p.key} row={!big} spread={!big} gap={big ? undefined : S.listGap} minH={32} mid={!big}>
+          <T r="small" flex={!big} c={p.sets ? 'ink' : 'gone'} strike={!p.sets}>{p.name}</T>
           <T r="small" c={p.sets ? 'soft' : 'gone'}>{p.sets === 0 ? 'left out' : p.sets < p.planned ? `${p.sets} of ${p.planned} sets` : setLine(p)}</T>
         </Box>
       ))}

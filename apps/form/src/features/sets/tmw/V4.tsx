@@ -1,8 +1,10 @@
 // 4. Standard. A workout that can't happen is taken apart, and its movements find room in the days ahead. Like a missed
 // parcel: it comes back another day, part of it is left next door, or it goes back. The app has already shared it out.
 import { useMemo, useState } from 'react';
-import { Bar, Box, Btn, ClashNotes, Glide, Ico, Often, Page, Pick, Reveal, Shell, Strip, T, Tap, TopBar, Undo, useFrame, useGrow, useTabs, useWeek, Words } from './kit';
+import { Bar, Box, Btn, ClashNotes, Glide, Ico, Often, Page, Pick, Reveal, Shell, Strip, T, Tap, TopBar, Undo, useBig, useFrame, useGrow, useTabs, useWeek, Words } from './kit';
 import { ahead, apply, bestDay, canRepeat, cap, dayName, dayShort, DAYS_LEFT, get, low, minutes, missed, newClashes, onDayWord, PLAN, setLine, strengthOn, title, TODAY, WEEK, when, type Change, type Heard, type Item, type Part, type Plan } from './week';
+
+import { S } from './tokens';
 
 type Places = Readonly<Record<string, string | null>>;
 const FULLEST = 80;
@@ -14,7 +16,7 @@ function evenly(plan: Plan, it: Item): Places {
 const all = (it: Item, place: string | null): Places => Object.fromEntries(it.parts.map((p) => [p.key, place]));
 
 export default function V4({ state }: { state: string | null }) {
-  const { look } = useFrame(), grow = useGrow(), go = useTabs('today');
+  const { look } = useFrame(), grow = useGrow(), big = useBig(), go = useTabs('today');
   const [begin] = useState(() => (state === 'changed' || state === 'later' ? apply(PLAN, [{ do: 'spread', id: 'upper-0', places: evenly(PLAN, get(PLAN, 'upper-0')) }]) : null));
   const week = useWeek(begin ?? PLAN, begin ? { text: 'Two of Monday’s movements are here, two on Friday.', ids: [] } : null, begin ? PLAN : undefined), { plan } = week;
   const [sharing, setSharing] = useState<string | null>(['choose', 'missed', 'every'].includes(state ?? '') ? 'upper-0' : ['squeeze', 'clash'].includes(state ?? '') ? 'lower-0' : null);
@@ -39,7 +41,7 @@ export default function V4({ state }: { state: string | null }) {
     <Page testID="v4-home">
       <T r="small" c="soft">{today ? `Today, about ${minutes(today)} minutes` : 'Today'}</T><T r="title">{today ? title(today) : plan.backOn ? `Back ${onDayWord(plan.backOn)}` : 'A free day'}</T>
       {week.note ? <Box mt={10}><Undo week={week} /></Box> : null}
-      {today ? <Box mt={10} gap={2}>{today.parts.filter((p) => p.sets).map((p) => <Glide key={p.key}><Box row spread mid gap={10} minH={36}><T r="body" flex>{p.name}</T><T r="small" c={extra(today, p) ? 'accent' : 'soft'}>{extra(today, p) ? `from ${p.from === 'upper' ? 'Monday' : 'another day'}, ${p.sets} sets` : setLine(p)}</T></Box></Glide>)}</Box> : null}
+      {today ? <Box mt={10} gap={big ? S.listGap : 2}>{today.parts.filter((p) => p.sets).map((p) => <Glide key={p.key}><Box row={!big} spread={!big} mid={!big} gap={big ? undefined : 10} minH={36}><T r="body" flex={!big}>{p.name}</T><T r="small" c={extra(today, p) ? 'accent' : 'soft'}>{extra(today, p) ? `from ${p.from === 'upper' ? 'Monday' : 'another day'}, ${p.sets} sets` : setLine(p)}</T></Box></Glide>)}</Box> : null}
       {today ? <Box mt={4}><Words testID="v4-cant" label="Can’t do this today" onPress={() => start(today.id)} /></Box> : null}
       {gone ? (
         <Box mt={14} p={18} gap={10} rad={look.radius} bg={look.mist}>

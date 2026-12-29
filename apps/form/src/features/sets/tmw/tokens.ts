@@ -40,6 +40,7 @@ export const TYPE: Record<Role, { style: TextStyle & { fontSize: number; lineHei
 };
 
 export const S = {
+  listGap: 12, totalGap: 8, laneName: 54, lane: 48, shortLane: 40,
   top: 59, bottom: 26, topSmall: 20, bottomSmall: 10, tall: 780, maxWidth: 440, target: 44, button: 54, row: 56, tab: 54, icon: 20, iconTab: 23, iconStroke: 2, hair: 1, moveMs: 360, inMs: 260, rise: 10, pressed: 0.62, big: 1.35, track: 14,
 } as const;
 export const clear = '#ffffff00';

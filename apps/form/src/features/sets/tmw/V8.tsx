@@ -4,9 +4,9 @@ import { useMemo, useState } from 'react';
 import { ScrollView } from 'react-native';
 import { Box, Btn, ClashNotes, Glide, Often, Page, Pick, Reveal, Shell, shorterText, T, Undo, useBig, useFrame, useTabs, useWeek } from './kit';
 import { ahead, apply, canRepeat, dateText, dayShort, facts, gaps, get, leastRest, minutes, missed, newClashes, PLAN, strengthOn, title, TODAY, WEEK, type Area, type Change, type Heard, type Item, type Plan } from './week';
-import { css } from './tokens';
+import { css, S } from './tokens';
 
-const AREAS: { id: Area; name: string }[] = [{ id: 'legs', name: 'Legs' }, { id: 'chest', name: 'Chest' }, { id: 'back', name: 'Back' }], SPAN = 14, MARK = 26, NAMES = 54;
+const AREAS: { id: Area; name: string }[] = [{ id: 'legs', name: 'Legs' }, { id: 'chest', name: 'Chest' }, { id: 'back', name: 'Back' }], SPAN = 14, MARK = 26;
 type Extra = 'trade' | 'join' | 'short' | 'leave' | 'lighter' | 'pause';
 
 /** The free day that leaves the most rest on both sides, nearest first. */
@@ -20,16 +20,16 @@ function mostRest(plan: Plan, id: string): number {
 
 /** Two weeks across, one lane for each area. A mark is a hard day; the number between two marks is the days of rest. */
 function Board({ plan, id }: { plan: Plan; id: string }) {
-  const { look, small } = useFrame(), LANE = small ? 40 : 48, [wide, setWide] = useState(0), col = wide / SPAN, mark = Math.min(MARK, col);
+  const { look, small } = useFrame(), big = useBig(), NAMES = big ? undefined : S.laneName, LANE = small ? S.shortLane : S.lane, [wide, setWide] = useState(0), col = wide / SPAN, mark = Math.min(MARK, col);
   return (
     <Box rad={look.radius} bg={look.panel} py={small ? 10 : 14} px={12}>
       <Box row pl={NAMES}>{Array.from({ length: SPAN }, (_, d) => <Box key={d} f={1} mid><T r="mark" c={d === TODAY ? 'accent' : d < TODAY ? 'gone' : 'soft'}>{dayShort(d).slice(0, 1)}</T></Box>)}</Box>
       {AREAS.map((a) => {
         const marks = gaps(plan, a.id);
         return (
-          <Box key={a.id} row mid h={LANE} label={`${a.name}: ${marks.map((m) => `${dayShort(m.day)}, ${dateText(m.day)}${m.rest === null ? '' : `, after ${dayCount(m.rest)} of rest`}`).join('; ') || 'no hard days'}`}>
+          <Box key={a.id} row={!big} mid={!big} minH={LANE} label={`${a.name}: ${marks.map((m) => `${dayShort(m.day)}, ${dateText(m.day)}${m.rest === null ? '' : `, after ${dayCount(m.rest)} of rest`}`).join('; ') || 'no hard days'}`}>
             <Box w={NAMES}><T r="smallStrong">{a.name}</T></Box>
-            <Box f={1} h={LANE} onWidth={setWide}>
+            <Box f={big ? undefined : 1} h={LANE} onWidth={setWide}>
               <Box style={[css.lane, { top: LANE / 2 - 1 }]} bg={look.mist} />
               <Box style={[css.column, { left: TODAY * col, width: col }]} rad={7} bg={look.pale} />
               {wide ? marks.filter((m) => m.rest !== null && m.rest > 0).map((m) => <Box key={`rest-${m.id}`} mid style={{ position: 'absolute', left: (m.day - m.rest!) * col, width: m.rest! * col, top: (LANE - 20) / 2 }}><T r="mark" c="soft" style={[css.onLane, { backgroundColor: look.panel }]}>{String(m.rest)}</T></Box>) : null}

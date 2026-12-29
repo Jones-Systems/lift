@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Box, Btn, ClashNotes, Glide, Ico, Often, Page, Pick, Reveal, Shell, T, Tap, TopBar, Undo, useBig, useFrame, useGrow, useTabs, useWeek, Words } from './kit';
 import { ahead, apply, bestDay, canRepeat, cap, change, count, dateText, DAYS_LEFT, dayName, dayShort, facts, fitTo, get, mergeParts, minutes, minutesOf, missed, newClashes, onDay, onDayWord, PLAN, setsIn, strengthOn, title, TODAY, WEEK, when, type Change, type Heard, type Item, type Part, type Plan } from './week';
-import { css } from './tokens';
+import { css, S } from './tokens';
 
 const STEP = 5, LEAST = 15;
 type Build = { ids: readonly string[]; mins: number; day: number; /** What happens to a workout already on that day. */ clash: 'trade' | 'both'; /** Where the sets that don't fit go. */ rest: number | null };
@@ -83,7 +83,7 @@ export default function V9({ state }: { state: string | null }) {
   const home = (
     <Page testID="v9-home" foot={plan.backOn ? <Btn label="Come back today" testID="v9-return" onPress={() => week.put(PLAN, { text: 'Your week is back as it was.', ids: [], day: TODAY })} /> : choices.length > 1 ? <Btn testID="v9-start" label="Make two into one" onPress={() => start(ahead(plan).filter((i) => i.day! < WEEK).length > 1 ? ahead(plan).filter((i) => i.day! < WEEK).slice(0, 2).map((i) => i.id) : choices.slice(0, 2).map((i) => i.id), { mins: 45, day: choices[choices.length - 1].day! < TODAY ? TODAY : choices[choices.length - 1].day! })} /> : undefined}>
       <T r="title">{plan.backOn ? `Paused until ${dateText(plan.backOn)}` : 'This week'}</T>
-      <Box row gap={24} mt={8} mb={12}>{[[f.workouts, 'workouts left'], [f.minutes, 'minutes'], [f.sets, 'sets']].map(([n, word]) => <Box key={word}><T r="head" style={{ fontVariant: ['tabular-nums'] }}>{String(n)}</T><T r="small" c="soft">{word}</T></Box>)}</Box>
+      <Box row={!big} gap={big ? S.totalGap : 24} mt={8} mb={12}>{[[f.workouts, 'workouts left'], [f.minutes, 'minutes'], [f.sets, 'sets']].map(([n, word]) => <Box key={word} row={big} mid={big} gap={big ? S.listGap : undefined}><T r="head" style={{ fontVariant: ['tabular-nums'] }}>{String(n)}</T><T r="small" c="soft">{word}</T></Box>)}</Box>
       {DAYS_LEFT.map(line)}
       {missed(plan) ? <Box mt={8}><T r="small" c="soft">Monday’s upper body wasn’t done.</T><Box row gap={14}><Words testID="v9-missed" label="Fit it in" onPress={() => start([missed(plan)!.id])} /><Words c="soft" testID="v9-let" label="Let it go" onPress={() => week.put(change(plan, { do: 'leave', id: missed(plan)!.id }), { text: 'Monday’s upper body is let go.', ids: [], day: TODAY })} /></Box></Box> : null}
       {!plan.backOn && today ? <Box row wrap gap={8} mt={8}><Pick role="button" testID="v9-20" label="Only 20 minutes today" on={false} onPress={() => start([today.id], { mins: 20 })} />{plan.lighter.length ? null : <Pick role="button" testID="v9-lighter" label="Lighter week" on={false} onPress={() => week.make([{ do: 'lighter', week: 0 }], { text: 'One set less of each movement this week.', ids: [], day: TODAY })} />}<Pick role="button" testID="v9-pause" label="Pause a week" on={false} onPress={() => week.make([{ do: 'pause', weeks: 1 }], { text: `Nothing until ${when(WEEK)}.`, ids: [], day: TODAY })} /></Box> : null}
