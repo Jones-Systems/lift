@@ -19,7 +19,7 @@
   const NEAR = .1;        // how much faster than the pictures the words travel, wide screens
   const DRIFT = 14;       // how far the words drift each way while they hold, tall screens
   const EASE = .62;       // travel speed at rest, compared with the average
-  const LINGER = .27;     // when a lingering scene reaches its second spot, in lengths after its rest
+  const LINGER = .25;     // when a lingering scene reaches its second spot, in lengths after its rest
   const FOLLOW = 20;      // time constant of the light follow, in ms
 
   addEventListener('DOMContentLoaded', () => {
@@ -53,6 +53,7 @@
       // A scene may linger on a second spot of its picture before the road goes on.
       map.knots = map.stops.flatMap((stop, index) => {
         const scene = scenes[index], linger = scene ? parseFloat(getComputedStyle(scene.node).getPropertyValue('--linger')) : NaN;
+        if (scene) scene.lingers = linger > 0;
         return linger > 0 ? [stop, [scene.at + scene.length * LINGER, scene.left + (scene.width - map.wide) * linger]] : [stop];
       });
       const slopes = map.knots.slice(1).map(([s, x], index) => (x - map.knots[index][1]) / (s - map.knots[index][0])), final = slopes.length;
@@ -84,8 +85,8 @@
         if (visible !== scene.visible) { scene.visible = visible; for (const part of scene.frames) part.style.visibility = visible ? '' : 'hidden'; }
         if (visible) for (const view of scene.views) view.style.transform = `translate3d(${-PARALLAX * width * (1 - clamp((x - left + map.wide) / (width + map.wide)))}px,0,0)`;
         scene.share = seen / map.wide;
-        const still = map.hold || scene.held;
-        const out = index === last ? 1 : 1 - (still ? smooth(.34, .47, away) : smooth(.4, .66, away));
+        const still = map.hold || scene.held, late = scene.lingers ? .07 : 0;
+        const out = index === last ? 1 : 1 - (scene.held && !map.hold ? smooth(.12, .26, away) : still ? smooth(.34 + late, .47 + late, away) : smooth(.4, .66, away));
         const into = index === 0 ? 1 : scene.held ? (map.hold ? smooth(-.34, -.1, away) : smooth(-.17, -.03, away)) : still ? smooth(-.47, -.34, away) : smooth(-.6, -.3, away);
         const light = Math.min(out, into);
         const offset = still || (index === last && away > 0) ? x - left - (still ? clamp(away, -.5, .5) * 2 * DRIFT : 0) : scene.rest - left - (x - scene.rest) * NEAR;
@@ -164,7 +165,7 @@
       });
       if (running && scenes[near + 1]) film(scenes[near + 1], true);
     }
-    function hold(value) { paused = value; button.textContent = paused ? 'Play motion' : 'Pause motion'; button.classList.toggle('lr-held', paused); watched = ''; if (shown !== null) tend(placeOf(shown)); }
+    function hold(value) { paused = value; button.title = button.textContent = paused ? 'Play motion' : 'Pause motion'; button.classList.toggle('lr-held', paused); watched = ''; if (shown !== null) tend(placeOf(shown)); }
     if (scenes.some(scene => scene.frame.dataset.webm || scene.frame.dataset.mp4)) { button.hidden = false; hold(paused); }
     button.addEventListener('click', () => hold(!paused));
     for (const {image} of scenes) if (image && !image.complete) {

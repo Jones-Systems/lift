@@ -14,7 +14,7 @@ pillow`) and Cycles on the CPU.
 | `scene_01.py` to `scene_10.py` | One picture each: who stands where, how they move, the light |
 | `scene_11.py` | The still picture behind the closing section |
 | `film.py` | Renders one frame, or the part of a loop that moves |
-| `finish.py` | Colour, fades and the files the page uses |
+| `finish.py` | Colour, small retouches, and the files the page uses. What does not move in a film is the full-size picture itself |
 
 The bodies are the realistic meshes of Blender Studio's
 [Human Base Meshes 1.4.1](https://download.blender.org/demo/asset-bundles/human-base-meshes/)

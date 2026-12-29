@@ -28,7 +28,7 @@ export const scenes = [
     tone: '#dcd9d2', ink: 'dark', veil: ['#e6e0d6', .4], len: [.9, 1.3], rest: [.45, 0],
     x: [34, 6], y: [9, 13], w: [52, 84], size: [1.3, 1.2],
     words: ['You could do anything.'],
-    alt: 'Early morning. Four people in their twenties: a couple hiking uphill, a man bouncing a basketball, and a dancer rising onto her toes.'
+    alt: 'Early morning. Four people in their twenties: a couple hiking over a green hill, a man bouncing a basketball, and a dancer rising onto her toes.'
   },
   {
     tone: '#b0c8d4', ink: 'dark', veil: ['#d9dfde', .4], len: [.95, 1.15], rest: [.64, .5],
@@ -49,10 +49,10 @@ export const scenes = [
     alt: 'A pale afternoon court. The basketball player rests with his hands on his knees while younger players carry on behind him.'
   },
   {
-    tone: '#cfcfcc', ink: 'dark', veil: ['#d6d6d2', .4], len: [1, 1.15], rest: [.5, .12],
+    tone: '#cfcfcc', ink: 'dark', veil: ['#d6d6d2', .4], len: [1, 1.5], rest: [.5, .12], linger: [-1, .87],
     x: [42, 6], y: [11, 11], w: [54, 86], size: [1, .94],
     words: ['Your back said no.', 'The trail got longer.'],
-    alt: 'Flat afternoon light. The hiker has stopped on the trail and leans on her walking pole while the others look out at the view. Further along, the dancer holds the barre with one hand on her lower back.'
+    alt: 'Flat afternoon light. The hiker has stopped on the trail and leans on her walking pole while the others wait for her further up. Nearby, the dancer holds the barre with one hand on her lower back.'
   },
   {
     tone: '#b9a98d', ink: 'dark', veil: ['#d6c9b0', .55], len: [.7, .85], rest: [.5, .66],
@@ -65,7 +65,7 @@ export const scenes = [
     x: [6, 6], y: [7.5, 10], w: [58, 88], size: [1.76, 1.4],
     words: ['But it doesn’t have to be this way.'],
     hold: true,
-    alt: 'A wide golden field in warm light. The hiker walks away from us into it, arms easy at her sides.'
+    alt: 'A wide golden field in warm light. The hiker stands with her back to us and looks out over it, arms easy at her sides.'
   },
   {
     tone: '#e0deda', ink: 'dark', veil: ['#ece8e0', .5], len: [1.3, 2.1], rest: [.4, .5], linger: [-1, .89],

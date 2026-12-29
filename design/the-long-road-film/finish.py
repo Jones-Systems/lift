@@ -15,18 +15,22 @@ def grade(a, n=''):
         hue = (x[..., 1] - x[..., 2]) / np.maximum(x[..., 0] - x[..., 2], .02); warm = np.clip((hue - .40) / .14, 0, 1); k = np.where((x[..., 0] > x[..., 1]) & (x[..., 0] - x[..., 2] > .12), 1.10 + (k - 1.10) * warm, k)[..., None]
     x = g[..., None] + (x - g[..., None]) * k; x = np.clip(x, 0, 1); x = x + .16 * (x - .5) * (1 - np.abs(2 * x - 1)) * 1.6; return np.clip(x, 0, 1) * 255
 
-# small retouches, as shares of the picture: a hard light on a thumbnail held down, a thumb tip that came through the cloth covered again
-RETOUCH = {'07': ('light', .7175, .660, .7340, .690), '04': ('cloth', .6515, .722, .6675, .772)}
+# small retouches, as shares of the picture: a hard light on a thumbnail held down, a thumb tip that came through the cloth covered again, skin a little warmer in the morning light
+RETOUCH = {'01': [('skin', .262, .42, .325, .56), ('hand', .262, .56, .325, .66), ('hand', .725, .40, .875, .47), ('hand', .725, .47, .79, .72), ('skin', .79, .47, .86, .62)],
+           '02': [('skin', .212, .20, .275, .30), ('hand', .212, .30, .275, .52), ('spot', .824, .355, .850, .392), ('skin', .76, .34, .805, .42), ('hand', .805, .33, .905, .62), ('hand', .70, .42, .805, .62)],
+           '04': [('cloth', .6515, .722, .6675, .772)]}
 
 def clean(x, n):
     """x: the whole picture as an array, before colour."""
-    if n not in RETOUCH: return x
-    kind, *s = RETOUCH[n]; h, w = x.shape[:2]; a, b, c, d = [round(v * z) for v, z in zip(s, (w, h, w, h))]; x = x.astype(np.float32); q = x[b:d, a:c]
-    if kind == 'light': level = np.percentile(q.reshape(-1, 3), 70, axis=0); m = np.clip((q.min(-1) - level.min() - 8) / 14, 0, 1)
-    else:
-        from scipy.ndimage import gaussian_filter, maximum_filter
-        skin = q[..., 0] - q[..., 2] > -4; level = np.median(q[~skin], axis=0); m = gaussian_filter(maximum_filter(skin.astype(np.float32), 5), 1.0)
-    x[b:d, a:c] = q * (1 - m[..., None]) + level * m[..., None]; return x
+    from scipy.ndimage import gaussian_filter, grey_closing, maximum_filter, median_filter
+    h, w = x.shape[:2]; x = x.astype(np.float32)
+    for kind, *s in RETOUCH.get(n, ()):
+        a, b, c, d = [round(v * z) for v, z in zip(s, (w, h, w, h))]; q = x[b:d, a:c]; wide = q[..., 0] - q[..., 2]
+        if kind == 'spot': near = median_filter(q, (9, 9, 1)); m = gaussian_filter((q[..., 0] < near[..., 0] - 45).astype(np.float32), .7) * (wide < 30); level = near; m = np.clip(m * 2, 0, 1)
+        elif kind == 'cloth': skin = wide > -4; level = np.median(q[~skin], axis=0); m = gaussian_filter(maximum_filter(skin.astype(np.float32), 5), 1.0)
+        else: level = q * (.965, .875, .79); m = np.clip((.57 - (q[..., 1] - q[..., 2]) / np.maximum(wide, 1)) / .08, 0, 1) * np.clip((wide - 22) / 14, 0, 1) * np.clip((q[..., 0] - 90) / 60, 0, 1); m = gaussian_filter(grey_closing(m, 11 if kind == 'skin' else 3), .8)
+        x[b:d, a:c] = q * (1 - m[..., None]) + level * m[..., None]
+    return x
 
 def skies(x):
     """Wide soft tones get their in-between values back, so they do not show steps."""

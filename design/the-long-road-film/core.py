@@ -144,7 +144,7 @@ def link(o):
 
 PEOPLE = []   # everyone in the current scene, so the film can let their clothes settle and find where they move
 class Person:
-    def __init__(self, who, age, outfit=None, dress=True, head=True, pack=False, detail=1, tint=None):
+    def __init__(self, who, age, outfit=None, dress=True, head=True, pack=False, detail=1, tint=None, ease=0):
         self.who, self.age = who, age; PEOPLE.append(self)
         co, J, eyes, eye_scale = body_shape(who, age); self.J = J
         obs = _load(); sex = CAST[who]['sex']; n = 'GEO-body_%s_realistic' % ('female' if sex == 'F' else 'male')
@@ -175,7 +175,7 @@ class Person:
             except Exception: import traceback; traceback.print_exc()
         on = list(self.eyes)
         if head:
-            try: import heads; on += list(heads.finish(body, self.eyes, who, age))
+            try: import heads; on += list(heads.finish(body, self.eyes, who, age, **({'ease': ease} if ease else {})))
             except Exception: import traceback; traceback.print_exc()
         self._skin(body)
         for o in on: link(o); self.stick(o, 'head'); self.parts.append(o)
@@ -340,7 +340,7 @@ class Person:
                 a = get('leg'+s, 0); a = np.r_[a, np.zeros(5 - len(a))]; F, O = a[0] * D2R, a[1] * D2R; B = D['pelvis']; u = B @ np.array([sd * math.sin(O), -math.sin(F) * math.cos(O), -math.cos(F) * math.cos(O)]); v = B @ np.array([0, math.cos(F), -math.sin(F)]); v = unit(v - (v @ u) * u)
                 v = about(u, -sd * a[2]) @ v; k = max(a[3], .5) * D2R; w = math.cos(k) * u + math.sin(k) * v; n = np.cross(u, v); Rf = None
             D['thigh'+s] = np.stack([u, v, n], 1) @ np.stack([u0, v0, n0], 1).T; H['shin'+s] = grow('shin'+s, 'thigh'+s); D['shin'+s] = np.stack([w, np.cross(n, w), n], 1) @ bones0
-            H['foot'+s] = grow('foot'+s, 'shin'+s); D['foot'+s] = Rf if Rf is not None else D['shin'+s] @ about(n0, -a[4]); H['toe'+s] = grow('toe'+s, 'foot'+s)
+            H['foot'+s] = grow('foot'+s, 'shin'+s); D['foot'+s] = Rf if Rf is not None else D['shin'+s] @ about(n0, a[4]); H['toe'+s] = grow('toe'+s, 'foot'+s)
             D['toe'+s] = toeflat if toeflat is not None else D['foot'+s] @ about(rz(yaw0) @ np.array([1., 0, 0]), float(q.get('toe'+s, 0)))
         return D, H
 

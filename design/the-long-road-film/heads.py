@@ -188,12 +188,46 @@ def shape_face(co, who, age):
     return p.astype(np.asarray(co).dtype)
 
 
+def _ease_face(body, who, k):
+    """A calm, friendly face with the mouth closed. Moves only face vertices of the rest mesh, after shape_face."""
+    me = body.data
+    co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    at = lambda n: co[MID[n][0]].copy() if n in MID else co[SIDE[n][0]].copy()
+    mm = .001 * k * np.linalg.norm(at('top') - at('chin')) / .2300
+    X = co.copy(); X[:, 0] = np.abs(X[:, 0]); sgn = np.sign(co[:, 0]); off = np.zeros_like(co)
+
+    def add(c, size, x=0., y=0., z=0.):
+        off[:] += np.exp(-.5 * (((X - c) / size) ** 2).sum(1))[:, None] * np.array([x, y, z])
+    mouth = at('mouth')
+    add(mouth + [.001, 0, 0], [.0085, .014, .0075], x=1.3, y=.3, z=2.5)                          # corners up and a touch out
+    add((at('stom') + mouth) / 2, [.006, .012, .006], z=.25)
+    add(at('cheek') + [-.004, -.004, .016], [.012, .016, .010], x=.5, y=-1.0, z=1.0)             # cheeks follow
+    level = {'dancer': .5, 'hiker': .3}.get(who, -.3)
+    add(at('binn'), [.009, .012, .006], z=-level)                                               # brow evens out
+    add(at('bmid'), [.012, .014, .007], z=.6)
+    add(at('glab'), [.007, .010, .009], y=-.4)
+    # lower lids rise, turned round the eyeball so they stay on it
+    ce = .5 * (at('eout') + at('einn')) + [-.0009, .0025, .0008]
+    q = X - ce; r = np.linalg.norm(q, axis=1)
+    near = np.exp(-.5 * (np.maximum(r - .0125, 0) / .0025) ** 2)
+    off *= (1 - .85 * near)[:, None]
+    reach = (1 - _smooth(r, .0155, .0225)) * _smooth(-q[:, 1], 0, .004) * _smooth(.017 - np.abs(q[:, 0]), 0, .009) * (1 - _smooth(q[:, 2], -.0045, -.0005))
+    turn = -reach * .6 * mm / .0125
+    ca, sa = np.cos(turn), np.sin(turn)
+    off *= mm
+    off[:, 1] += q[:, 1] * ca - q[:, 2] * sa - q[:, 1]; off[:, 2] += q[:, 1] * sa + q[:, 2] * ca - q[:, 2]
+    off *= ((co[:, 2] > at('throat')[2]) & (X[:, 0] < .11))[:, None]
+    off[:, 0] *= sgn * _smooth(X[:, 0], 0, .002)
+    me.vertices.foreach_set('co', (co + off).ravel()); me.update()
+
+
 # ---------------------------------------------------------------- the head as a surface
 class Head:
     """Rest surface of one real head with canonical coordinates on it."""
 
-    def __init__(self, body, rng, lod='far'):
+    def __init__(self, body, rng, lod='far', ease=0.):
         self.rng = rng
+        self.ease = ease
         self.near = lod == 'near'
         me = body.data
         base = np.empty(len(me.vertices) * 3)
@@ -711,9 +745,9 @@ def _hair_rgb(mel):
 BROW = np.array([(.0125, -.1425, 1.5525), (.022, -.1420, 1.5560), (.036, -.1350, 1.5588), (.049, -.1250, 1.5562), (.0575, -.1140, 1.5500)])
 
 
-def _brow_line(who):
+def _brow_line(who, ease=0.):
     """The hiker's brows start a little higher and arch softly, which keeps her calm when she looks down."""
-    return BROW + ([(.0012, 0, .0026), (.0006, 0, .0018), (0, 0, .0010), (0, 0, 0), (0, 0, -.0006)] if who == 'hiker' else 0)
+    return BROW + ([(.0012, 0, .0026), (.0006, 0, .0018), (0, 0, .0010), (0, 0, 0), (0, 0, -.0006)] if who == 'hiker' else 0) + ease * np.array([(0, 0, -.0006 if who == 'hiker' else 0), (0, 0, 0), (0, 0, .0004), (0, 0, .0002), (0, 0, 0)])
 
 
 def _polyline(c, line):
@@ -740,15 +774,15 @@ def _brows(H, who, age, mat):
     n, r0, K = H.few({'hiker': 900, 'dancer': 800, 'partner': 1150, 'player': 1100}[who], 560, .000085, 5, 4, .5)
 
     def density(c):
-        r, u, _, _ = _polyline(_mirror(c), _brow_line(who))
+        r, u, _, _ = _polyline(_mirror(c), _brow_line(who, H.ease))
         w = thick * (.80 + .35 * np.sin(np.pi * np.clip(u * 1.1, 0, 1))) * (1 - .62 * _smooth(u, .55, 1))
         end = _smooth(u, -.01, .07) * (1 - .6 * _smooth(u, .92, 1.0))
         return np.exp(-.5 * (r / (w * .62)) ** 2) * (r < w * 1.7) * end * (.55 + .45 * _smooth(u, 0, .2))
 
     p, nr, c = H.sample(density, n)
-    r, u, tan, off = _polyline(_mirror(c), _brow_line(who))
+    r, u, tan, off = _polyline(_mirror(c), _brow_line(who, H.ease))
     d = tan.copy()
-    d[:, 2] += .8 * (1 - _smooth(u, 0, .30)) - .55 * np.clip(off[:, 2] / thick, -1, 1) * _smooth(u, .1, .4)
+    d[:, 2] += .8 * (1 - .6 * H.ease) * (1 - _smooth(u, 0, .30)) - .55 * np.clip(off[:, 2] / thick, -1, 1) * _smooth(u, .1, .4)
     d[:, 0] *= np.sign(c[:, 0])
     d = _tangent(d + H.rng.normal(0, .14, d.shape), nr)
     L = H.rng.uniform(.0042, .0072, len(p)) * (1 + .15 * a * (who in ('partner', 'player')))
@@ -911,7 +945,7 @@ def _skin_masks(H, body, who, age):
         beard = _smooth(t - z, 0, .008) * _smooth(z, 1.418, 1.434) * _smooth(-y, .054, .066) * (1 - lips) * head
         if who == 'player':
             beard = beard * np.where(AGE[age] == 0, .30, .45 + .55 * _smooth(.036 - x, 0, .010))
-    d, u, _, _ = _polyline(m, _brow_line(who))
+    d, u, _, _ = _polyline(m, _brow_line(who, H.ease))
     beard = np.maximum(beard, .85 * np.exp(-.5 * (d / (.0030 - .0014 * u)) ** 2) * (1 - .5 * _smooth(u, .8, 1)) * head)
     # hands and feet are a little warmer at joints; nails lighter
     hand = _smooth(np.abs(base[:, 0]), .30, .36) * (base[:, 2] < 1.2)
@@ -925,7 +959,7 @@ def _skin_masks(H, body, who, age):
     ang = np.arctan2(q[:, 2], np.maximum(q[:, 0], 1e-4) + np.maximum(q[:, 1], 0) * .8)
     r = np.linalg.norm(q, axis=1)
     cm = _smooth(r, .004, .009) * (1 - _smooth(r, .017, .028)) * _smooth(q[:, 0] + .7 * np.maximum(q[:, 1], 0), .001, .006) * _smooth(1.1 - np.abs(ang), 0, .5)
-    _set_attr(body.data, 'sk_wr1', 'FLOAT_VECTOR', np.stack([np.where(head, fu, 0), fm, ang * cm.clip(0) ** 0], 1))
+    _set_attr(body.data, 'sk_wr1', 'FLOAT_VECTOR', np.stack([np.where(head, fu, 0), fm * (1 - .55 * H.ease), ang * cm.clip(0) ** 0], 1))
     line = np.array([(.0205, -.1395, 1.5015), (.0265, -.1385, 1.4880), (.0315, -.1355, 1.4740), (.0340, -.1310, 1.4610)])
     rr, u, tan, off = _polyline(m, line)
     along = (off * tan).sum(1)
@@ -1070,13 +1104,17 @@ def _finish_eyes(H, body, eyes, who, mat):
 
 
 # ---------------------------------------------------------------- everything together
-def finish(body, eyes, who, age, seed=0, lod='far'):
+def finish(body, eyes, who, age, seed=0, lod='far', ease=0.):
     """Skin, eyes and hair for one person. Returns the new objects in rest pose, un-parented.
 
-    lod 'far' suits heads up to about 200 px tall; 'near' grows every strand for close pictures."""
+    lod 'far' suits heads up to about 200 px tall; 'near' grows every strand for close pictures.
+    ease 0..1 turns the resting face into a calm, friendly one with the mouth closed."""
     order = ['hiker', 'partner', 'player', 'dancer']
     rng = np.random.default_rng(1000 + 97 * seed + order.index(who))
-    H = Head(body, rng, lod)
+    ease = float(np.clip(ease, 0, 1))
+    if ease:
+        _ease_face(body, who, ease)
+    H = Head(body, rng, lod, ease)
     _skin_masks(H, body, who, age)
     me = body.data
     mat = _skin_material(who, age)
