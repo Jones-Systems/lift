@@ -70,7 +70,7 @@ html:not(.w-on) .s-question{display:none}
   .w-takeover .w-open-in{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:1fr auto;column-gap:2rem;align-items:end}
   .w-takeover .w-open h1{font-size:clamp(3.8rem,7.3vw,6.4rem)}
   .w-takeover .w-open-side{margin:clamp(1.6rem,3vw,2.6rem) 0 clamp(3rem,6vw,5rem)}
-  .w-takeover .w-open-person{grid-column:2;grid-row:1/span 2;height:min(43rem,calc(100svh - 8.4rem));margin-left:-2rem}
+  .w-takeover .w-open-person{grid-column:2;grid-row:1/span 2;height:min(42rem,calc(100svh - 10.6rem));margin-left:-2rem}
 }
 .w-open{padding:clamp(3.5rem,10vw,9rem) var(--gut) clamp(4rem,9vw,8rem)}
 .w-open-in{max-width:76rem;margin:auto}
@@ -132,8 +132,10 @@ html:not(.w-on) .s-question{display:none}
 .s-app{z-index:1}
 .phone{color:var(--ink);--act:var(--green);--act-text:#fff;--ring:#0b6957;--soft:#47635d}
 .phone{scroll-margin-top:1rem}.phone:focus{outline:none}
-.phone-screen{background:#fffdf8;border-radius:2.4rem;padding:1rem 1.25rem .8rem;min-height:38rem;display:flex;flex-direction:column;box-shadow:0 0 0 1px rgb(25 61 56/.08),0 2.5rem 4.5rem -2rem rgb(16 48 41/.42)}
+.phone-screen{background:#fffdf8;border-radius:2.4rem;padding:1rem 1.25rem .8rem;display:flex;flex-direction:column;box-shadow:0 0 0 1px rgb(25 61 56/.08),0 2.5rem 4.5rem -2rem rgb(16 48 41/.42)}
 .p-tabs{display:flex;background:#f1ebdd;border-radius:1.8rem;padding:.25rem;margin-bottom:.8rem}
+/* The card keeps one height for all its states. Without its controls it is only as tall as what it shows. */
+:is(.w-try,.w-on) .phone-screen{min-height:38rem}
 .p-tabs button{flex:1;min-height:3rem;border-radius:1.5rem;font-weight:600}
 .p-tabs [aria-pressed=true]{background:var(--ink);color:#fff}
 [data-part=app]{flex:1;display:flex}
@@ -588,7 +590,7 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
   .take-in{padding-top:1.6rem}.d-day{grid-template-columns:1fr!important}
   .p-figure{height:auto;padding-bottom:.6rem}.p-person{position:static;width:100%;margin:0 auto}.p-figure button{position:static;display:block;margin:0 auto}
   .r-words li{grid-template-columns:1fr}.r-value{overflow-wrap:anywhere}
-  .fitbar{position:static;flex-direction:column;align-items:stretch}.fitbar-act{flex-wrap:wrap}
+  .fitbar{position:static;flex-direction:column;align-items:stretch}.fitbar-act{flex-wrap:wrap;margin-right:0}
   .s-question .q-pick{margin-inline:0;width:100%;padding-inline:.4rem}.q-next a{margin-inline:0;padding-inline:0}
   .corner{left:.6rem;right:.6rem;width:auto}.corner-panel{min-width:0;overflow-wrap:anywhere;max-height:80dvh}
 }

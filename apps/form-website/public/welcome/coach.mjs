@@ -8,7 +8,7 @@ import {esc, parts} from './views.mjs';
 const corner = document.querySelector('[data-coach]'), toggles = document.querySelectorAll('[data-coach-toggle]'), panel = corner.querySelector('[data-coach-panel]'), log = corner.querySelector('[data-coach-log]'), acts = corner.querySelector('[data-coach-act]');
 const wide = matchMedia('(min-width: 75rem)'), small = matchMedia('(max-width: 40rem)'), calm = matchMedia('(prefers-reduced-motion: reduce)');
 const OPENING = 'What would you like form to help with? I will show you the parts that matter for that.';
-let mode = 'note', start = null, beside = 'top', saidFrom = 0;
+let mode = 'note', start = null, beside = 'top', saidFrom = 0, leaving = null;
 
 const isOpen = () => !panel.hidden;
 /** Lets the panel take its new size softly instead of jumping to it. */
@@ -20,16 +20,18 @@ function soften(change) {
   if (from !== to) panel.animate([{height: `${from}px`, overflow: 'hidden'}, {height: `${to}px`, overflow: 'hidden'}], {duration: 260, easing: 'cubic-bezier(.2,.8,.3,1)'});
   for (const part of [log, acts]) part.animate([{opacity: 0}, {opacity: 1}], {duration: 200, easing: 'ease-out'});
 }
+/** The panel fades when it folds by itself. Anything the reader does in that moment keeps it here. */
+const stay = () => { leaving?.cancel(); leaving = null; };
 /** The button is pressed only while the coach is really talking, not for its quiet line. */
 const mark = () => toggles.forEach(item => item.setAttribute('aria-expanded', String(isOpen() && !(wide.matches && mode === 'note'))));
 function open(focus, brief = false) {
-  saidFrom = window.scrollY; panel.hidden = false; corner.classList.toggle('is-brief', brief && !wide.matches); corner.classList.add('is-open');
+  stay(); saidFrom = window.scrollY; panel.hidden = false; corner.classList.toggle('is-brief', brief && !wide.matches); corner.classList.add('is-open');
   if (!wide.matches) page.foot(panel.offsetHeight);
   mark(); away();
   if (focus) panel.querySelector('[data-coach-title]').focus({preventScroll: true});
 }
 function hide(focus = true) {
-  panel.hidden = true; page.foot(0); corner.classList.remove('is-open'); mark();
+  panel.hidden = true; stay(); page.foot(0); corner.classList.remove('is-open'); mark();
   if (focus) [...toggles].find(item => item.offsetParent)?.focus({preventScroll: true});
 }
 /** Closing the question leaves the quiet line on a wide screen. Closing the quiet line leaves only the button. */
@@ -43,7 +45,7 @@ const page = startPage({ask: () => { soften(() => question()); open(true); }});
 
 const line = (who, text) => `<div class="t-line t-${who}"><dt>${who === 'you' ? 'You' : 'Coach'}</dt><dd>${text}</dd></div>`;
 const act = (id, label, kind = 'quiet') => `<button type="button" class="w-btn w-btn-${kind}" data-coach-do="${id}">${label}</button>`;
-const set = (next, words, buttons) => { mode = next; saidFrom = window.scrollY; corner.dataset.mode = next; log.innerHTML = words; acts.innerHTML = buttons; mark(); away(); };
+const set = (next, words, buttons) => { stay(); mode = next; saidFrom = window.scrollY; corner.dataset.mode = next; log.innerHTML = words; acts.innerHTML = buttons; mark(); away(); };
 function note() {
   set('note', line('coach', esc(NOTES[beside])), act('ask', page.state.answer ? 'Change my answer' : 'Fit this page to me'));
 }
@@ -74,6 +76,7 @@ toggles.forEach(item => item.addEventListener('click', () => {
   open(true);
 }));
 panel.addEventListener('click', event => {
+  stay();
   if (event.target.closest('[data-coach-close]')) return shut();
   const pick = event.target.closest('[data-pick]')?.dataset.pick;
   if (pick) { soften(() => answered(pick, page.answer(pick))); return follow(); }
@@ -102,9 +105,12 @@ addEventListener('scroll', redraw, {passive: true}); addEventListener('resize', 
 
 /** Once the reader has moved on by most of a screen, the coach folds away again and hides nothing. Its button stays. */
 function fold() {
-  if (mode === 'note' || !isOpen() || Math.abs(window.scrollY - saidFrom) < innerHeight * .8 || panel.querySelector(':focus-visible')) return;
+  if (leaving || mode === 'note' || !isOpen() || Math.abs(window.scrollY - saidFrom) < innerHeight * .8 || panel.querySelector(':focus-visible')) return;
   if (page.state.asked === 'open') page.set({asked: 'no'});
-  if (wide.matches && !page.state.quiet) soften(note); else hide(false);
+  if (wide.matches && !page.state.quiet) return soften(note);
+  if (calm.matches) return hide(false);
+  leaving = panel.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateY(1.2rem)'}], {duration: 240, easing: 'ease-in', fill: 'forwards'});
+  leaving.onfinish = () => hide(false);
 }
 
 /** The first exchange on the page works like the ones further down. */
