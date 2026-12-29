@@ -123,6 +123,8 @@ button{font:inherit;color:inherit}
   transform-origin:calc(var(--at)*100%) calc(var(--foot)*100%)
 }
 .slides .window{width:100%;height:100%;max-width:none}
+/* The script asks for each picture shortly before its turn. */
+.slides .who:not(.wanted) .window{display:none}
 .slides .talk,.slides .finding{z-index:2;top:calc(var(--y)*1svh);left:calc(var(--x)*1vw)}
 .slides .at-right{left:auto;right:calc((100 - var(--x))*1vw)}
 .slides .say{white-space:nowrap;font-size:clamp(1.5rem,calc(3.35*var(--u)),4rem);opacity:0;transform:translate3d(-1.2rem,1.1rem,0) scale(.93);transform-origin:0 100%;transition:opacity .22s,transform .3s}
@@ -202,6 +204,8 @@ html:not(.slides) .go{background:var(--blue)}
   }
   .slides .talk,.slides .finding{top:calc(var(--my)*1svh);left:calc(var(--mx)*1vw)}
   .slides .at-right{left:auto;right:calc((100 - var(--mx))*1vw)}
+  .slides .talk.m-r{left:auto;right:calc((100 - var(--mx))*1vw)}
+  .slides .m-r .say{border-radius:1.05em 1.05em .28em 1.05em;transform-origin:100% 100%!important}
   .slides .say{font-size:calc(7.4*var(--u))}
   .slides .say.big{font-size:calc(9.6*var(--u))}
   .slides .say.huge{font-size:calc(12.8*var(--u))}

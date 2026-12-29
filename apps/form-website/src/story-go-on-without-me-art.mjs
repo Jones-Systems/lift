@@ -13,7 +13,7 @@ export const art = {
   'y-shot': {breath: null, file: 'gowm-y-shot.webp', w: 425, h: 544, foot: 0.9625, body: 321, frames: 1, alt: 'A tall young man in a green T-shirt rises into a jump shot; the basketball leaves his hand and flies up.'},
   'y-leap': {breath: null, file: 'gowm-y-leap.webp', w: 1073, h: 688, foot: 0.9494, body: 514, frames: 10, alt: 'The dancer leaps across the stage, legs in a full split, arms open, high above her own shadow.', scrub: true},
   'm-ice': {breath: null, file: 'gowm-m-ice.webp', w: 630, h: 463, foot: 0.9222, body: 567, frames: 1, alt: 'The basketball player in his forties sits on a wooden bench with one leg out, holding an ice pack in a towel on his knee, half smiling. The ball rests on the floor.'},
-  'm-car': {breath: null, file: 'gowm-m-car.webp', w: 1029, h: 807, foot: 0.9497, body: 761, frames: 1, alt: 'The dancer in her forties stands by the roadside on the phone, calm, one arm around herself, a stopped car behind her with its hazard light on.'},
+  'm-car': {breath: 'gowm-m-car-b.webp', file: 'gowm-m-car.webp', w: 1060, h: 890, foot: 0.9568, body: 849, frames: 1, alt: 'The dancer in her forties stands by the roadside on the phone, calm, one arm around herself, a stopped car behind her with its hazard light on.'},
   'm-desk': {breath: null, file: 'gowm-m-desk.webp', w: 903, h: 682, foot: 0.8613, body: 718, frames: 1, alt: 'The hiker at a desk late in the evening, chin in her hand, lit by a small lamp and a laptop.'},
   'm-ball': {breath: null, file: 'gowm-m-ball.webp', w: 480, h: 570, foot: 0.9368, body: 567, frames: 1, alt: 'The basketball player in his forties bends over, hands on knees, catching his breath and looking after the others.'},
   'm-others': {breath: null, file: 'gowm-m-others.webp', w: 1075, h: 832, foot: 0.938, body: 785, frames: 1, alt: 'Two other players ahead: one jogs on, the other has turned back with an open hand, asking.'},
@@ -24,7 +24,7 @@ export const art = {
   'still-boots': {breath: null, file: 'gowm-still-boots.webp', w: 1033, h: 523, foot: 0.8279, frames: 1, alt: 'Her worn hiking boots on a doormat, her small pack leaning beside them.'},
   'o-stand': {breath: null, file: 'gowm-o-stand.webp', w: 688, h: 946, foot: 0.9455, body: 723, frames: 1, alt: 'She is up and stepping toward us with her pack on, one hand raised, calling to the others.'},
   'p-40': {breath: null, file: 'gowm-p-40.webp', w: 640, h: 940, foot: 0.9489, body: 635, frames: 8, alt: 'A woman of about 40 presses two small dumbbells overhead.', swing: true, period: 3.6},
-  'p-60': {breath: null, file: 'gowm-p-60.webp', w: 731, h: 713, foot: 0.9276, body: 787, frames: 1, alt: 'A man of about 60 lifts a kettlebell from the floor with a straight back.'},
+  'p-60': {breath: null, file: 'gowm-p-60.webp', w: 680, h: 780, foot: 0.9385, body: 732, frames: 8, alt: 'A man of about 60 lifts a kettlebell from the floor with a straight back.', swing: true, period: 3.8},
   'p-80': {breath: null, file: 'gowm-p-80.webp', w: 589, h: 579, foot: 0.9299, body: 658, frames: 1, alt: 'A woman of about eighty with white hair and glasses lifts a kettlebell from the floor with a long, easy back.'},
   'o-stretch': {breath: null, file: 'gowm-o-stretch.webp', w: 715, h: 736, foot: 0.9299, body: 755, frames: 1, alt: 'The dancer in her late sixties kneels on one knee and reaches one arm up and over, relaxed.'},
   'o-squat': {breath: null, file: 'gowm-o-squat.webp', w: 627, h: 597, foot: 0.9337, body: 552, frames: 9, alt: 'The hiker lowers herself toward a chair and stands again, arms out in front.', swing: true, period: 4.2},
@@ -33,5 +33,5 @@ export const art = {
   'o-dance': {breath: null, file: 'gowm-o-dance.webp', w: 806, h: 830, foot: 0.9378, body: 755, frames: 1, alt: 'The dancer in her late sixties, hair silver, balances on one leg with her arms wide open and her eyes up.'},
   'o-hike': {file: 'gowm-o-hike.webp', w: 1100, h: 1200, foot: 0.95, body: 1080, frames: 1, breath: null, alt: 'The hiker in her late sixties walking in front, turning to call to her partner behind her.'},
   'm-partner': {breath: null, file: 'gowm-m-partner.webp', w: 645, h: 778, foot: 0.9337, body: 728, frames: 1, alt: 'Her partner, further on, turns to look back.'},
-  'o-rise': {breath: null, file: 'gowm-o-rise.webp', w: 567, h: 689, foot: 0.9329, body: 555, frames: 14, alt: 'The hiker, now in her late sixties with grey hair, ties her boot, sits up, stands and raises a hand, smiling.', scrub: true}
+  'o-rise': {breath: null, file: 'gowm-o-rise.webp', w: 774, h: 831, foot: 0.9242, body: 757, frames: 16, alt: 'The hiker, now in her late sixties with grey hair, ties her boot, sits up, stands and takes hold of her pack straps, smiling.', scrub: true}
 };

@@ -104,8 +104,9 @@ const smooth = value => { const t = clamp(value); return t * t * (3 - 2 * t); };
 // Slower still at both ends, so a look seems to settle before its rest and linger after it.
 const glide = value => { const t = clamp(value); return t * t * t * (t * (t * 6 - 15) + 10); };
 const mix = (from, to, amount) => from + (to - from) * amount;
-export const HAND = 44; // hundredths of the screen height in which two scenes trade places
-const AWAY = 112;     // how far a scene waits out of view, in hundredths of the width
+export const HAND = 36; // hundredths of the screen height in which two scenes trade places
+const AWAY = 112;     // how far a scene slides out of view, in hundredths of the width
+const AHEAD = 300;    // pictures load this far before their turn, in hundredths of the height
 const SEEN = 130;     // nothing further out than this can show, even a wide picture on a phone
 
 /** Splits spoken lines into words that arrive one after another. Readers keep the whole line. */
@@ -141,7 +142,7 @@ function startStory(root) {
   const tones = new Map([...document.querySelectorAll('[data-tone]')].map(node => [node.dataset.tone, node]));
   const flood = document.querySelector('.flood'), lift = document.querySelector('.lift');
   const number = (node, key) => (node.dataset[key] === undefined ? undefined : Number(node.dataset[key]));
-  let chosen = false, waiting = false, paused = false, running = false, playing = false, active = false, shown = 0, last = 0, unit = 1, wide = 1;
+  let chosen = false, begun = false, waiting = false, paused = false, running = false, playing = false, active = false, shown = 0, last = 0, unit = 1, wide = 1;
 
   const scenes = [...root.querySelectorAll('.sc')].map((node, index) => {
     const looks = [...node.querySelectorAll('.look')].map(look => ({
@@ -166,7 +167,7 @@ function startStory(root) {
       const span = [start + (number(strip, 'from') ?? -travel / 2), start + (number(strip, 'to') ?? rest + travel / 2)];
       return {node: strip, item, frames: number(strip, 'frames'), best: number(strip, 'best'), fps, period, scrub: !fps && !period, span, clock: 0, frame: -1};
     });
-    return {node, index, id: node.dataset.scene, deep: node.classList.contains('deep'), stage: node.querySelector('.stage'), note: node.querySelector('.note'), out: number(node, 'out'), looks, items, words, strips, top: 0, end: 0, live: null, near: false};
+    return {node, index, id: node.dataset.scene, deep: node.classList.contains('deep'), stage: node.querySelector('.stage'), note: node.querySelector('.note'), out: number(node, 'out'), apart: node.dataset.apart !== undefined, away: AWAY, looks, items, words, strips, top: 0, end: 0, live: null};
   });
   for (const scene of scenes) for (const word of scene.words) { splitWords(word.node); if (word.span) word.parts = [...word.node.querySelectorAll('.word')]; }
 
@@ -178,6 +179,10 @@ function startStory(root) {
       scene.top = (scene.node.offsetTop + base) / unit;
       const final = scene.looks.at(-1);
       scene.end = final.start + final.rest;
+      // The next scene waits just out of view, so its first picture arrives while the last one leaves.
+      // Two scenes that show the same person stay a full screen apart.
+      const edges = scene.items.filter(item => item.isPicture && item.look === scene.looks[0]).map(item => item.node.offsetLeft / wide);
+      scene.away = scene.apart ? AWAY : clamp(102 - Math.min(...edges), 40, AWAY);
     }
   }
 
@@ -190,7 +195,7 @@ function startStory(root) {
   // Where the view stands for a scene at time t, and how far it has pulled back.
   function view(scene, t, side) {
     const {looks} = scene, first = looks[0], final = looks.at(-1);
-    if (scene.index && t < first.start) return {cam: first.cams[side] - AWAY * (1 - glide(t / first.start)), back: 0, scale: 1};
+    if (scene.index && t < first.start) return {cam: first.cams[side] - scene.away * (1 - glide(t / first.start)), back: 0, scale: 1};
     if (scene.out && t > scene.end) return {cam: final.cams[side] + AWAY * glide((t - scene.end) / scene.out), back: final.wides[side] ? 1 : 0, scale: final.wides[side] ?? 1};
     let index = 0;
     while (index < looks.length - 1 && t >= looks[index + 1].start - looks[index + 1].travel) index++;
@@ -199,15 +204,26 @@ function startStory(root) {
     return {cam: before ? mix(before.cams[side], now.cams[side], done) : now.cams[side], back: now.wides[side] ? done : 0, scale: now.wides[side] ?? 1};
   }
 
+  // Before the first scroll only the first two looks load. After that, pictures load and decode ahead of their turn.
+  function load(position) {
+    for (const scene of scenes) for (const item of scene.items) {
+      if (!item.isPicture || item.wanted) continue;
+      const {start, rest, travel} = item.look, t = position - scene.top;
+      if (t < start - travel - (begun ? AHEAD : 20) || t > start + rest + 200) continue;
+      item.wanted = true;
+      item.node.classList.add('wanted');
+      for (const image of item.node.querySelectorAll('img')) { image.loading = 'eager'; image.decode().catch(() => {}); }
+    }
+  }
+
   function draw(position, time, step) {
+    load(position);
     const side = phone.matches ? 1 : 0;
     let deep = false;
     playing = false;
     for (const scene of scenes) {
       const t = position - scene.top;
       const live = t > (scene.index ? 0.5 : -200) && t < scene.end + (scene.out || 100);
-      const near = Math.abs(position - clamp(position, scene.top, scene.top + scene.end)) < 130;
-      if (near && !scene.near) { scene.near = true; for (const image of scene.node.querySelectorAll('img')) image.loading = 'eager'; }
       const entered = scene.index ? smooth((t - HAND * 0.12) / (HAND * 0.6)) : 1;
       const tone = tones.get(scene.id);
       const covered = scene.out ? t > scene.end + scene.out : false;
@@ -250,7 +266,7 @@ function startStory(root) {
       }
       if (scene.id === 'turn') {
         // She is still bent over her boot when the light starts, and up on her feet once it has crossed.
-        const sweep = smooth((t - scene.looks[0].start + 14) / 80);
+        const sweep = smooth((t - scene.looks[0].start + 12) / 72);
         flood.style.transform = `translate3d(${mix(100, -62, sweep).toFixed(2)}vw,0,0)`;
       }
       if (scene.note) scene.note.classList.toggle('on', t > scene.looks[2].start - 14);
@@ -292,7 +308,7 @@ function startStory(root) {
   }
   const wake = () => { if (active && !running) { running = true; last = performance.now(); requestAnimationFrame(frame); } };
 
-  addEventListener('scroll', wake, {passive: true});
+  addEventListener('scroll', () => { begun = true; wake(); }, {passive: true});
   addEventListener('resize', () => { if (active) { measure(); shown = scrollY / unit; wake(); } });
   document.addEventListener('visibilitychange', () => { document.documentElement.classList.toggle('hidden-tab', document.hidden); wake(); });
   document.fonts?.ready.then(() => { if (active) { measure(); wake(); } });

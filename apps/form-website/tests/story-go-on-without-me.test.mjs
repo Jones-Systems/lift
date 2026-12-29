@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {access, mkdtemp, readFile, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {buildSite, root} from '../build.mjs';
@@ -47,12 +47,24 @@ test('every scene can be linked to, is described and is named once', () => {
   assert.equal((html.match(/<h1[ >]/g) ?? []).length, 1);
 });
 
-test('every picture exists and has alternative text', async () => {
+/** Width and height from a WebP header: extended, lossless or simple. */
+function webpSize(bytes) {
+  const kind = bytes.toString('latin1', 12, 16);
+  assert.equal(bytes.toString('latin1', 0, 4) + bytes.toString('latin1', 8, 12), 'RIFFWEBP');
+  if (kind === 'VP8X') return [bytes.readUIntLE(24, 3) + 1, bytes.readUIntLE(27, 3) + 1];
+  if (kind === 'VP8L') { const bits = bytes.readUInt32LE(21); return [(bits & 0x3fff) + 1, (bits >>> 14 & 0x3fff) + 1]; }
+  assert.equal(kind, 'VP8 ');
+  return [bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff];
+}
+
+test('every picture exists, matches its measurements and has alternative text', async () => {
   for (const [id, picture] of Object.entries(art)) {
     assert.match(picture.file, /^gowm-[a-z0-9-]+\.webp$/, id);
     assert.ok(picture.alt.length > 10, id);
     for (const key of ['w', 'h', 'foot']) assert.ok(picture[key] > 0, `${id} ${key}`);
-    for (const file of [picture.file, picture.breath].filter(Boolean)) await access(join(root, 'public', file));
+    for (const file of [picture.file, picture.breath].filter(Boolean)) {
+      assert.deepEqual(webpSize(await readFile(join(root, 'public', file))), [picture.w * (picture.frames ?? 1), picture.h], `${file} does not match its measurements`);
+    }
     assert.ok(html.includes(`assets/${picture.file}"`), `${id} is not used`);
   }
   for (const [tag] of html.matchAll(/<img [^>]*>/g)) for (const key of ['alt=', 'width=', 'height=', 'decoding="async"']) assert.ok(tag.includes(key), tag);
