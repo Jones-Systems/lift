@@ -22,14 +22,14 @@ import { WorkoutCopy } from './WorkoutCopy';
 export type Step = Extract<MarginState, 'entry' | 'note' | 'review' | 'sending'>;
 type Fresh = ReturnType<typeof useFreshPress>;
 
-export function Write({ step, draft, going, takenBack, heading, fresh, onDraft, onStep, onSend, onUndo, onReports, onClose }: {
+export function Write({ step, draft, going, takenBack, heading, fresh, onDraft, onStep, onSend, onSendNow, onUndo, onReports, onClose }: {
   step: Step; draft: NoteDraft;
   /** The short wait after Send is over and the report is on its way. */
   going: boolean;
   /** Undo was pressed after Send, and this page says so. */
   takenBack: boolean;
   heading: HeadingRef; fresh: Fresh;
-  onDraft: (draft: NoteDraft) => void; onStep: (step: Step) => void; onSend: () => void; onUndo: () => void; onReports: () => void; onClose: () => void;
+  onDraft: (draft: NoteDraft) => void; onStep: (step: Step) => void; onSend: () => void; onSendNow: () => void; onUndo: () => void; onReports: () => void; onClose: () => void;
 }) {
   const env = useFlowEnv();
   const insets = useSafeAreaInsets();
@@ -94,7 +94,7 @@ export function Write({ step, draft, going, takenBack, heading, fresh, onDraft, 
                 {sending ? null : <RoundButton icon="chevron-left" label="Back" testID="margin-back" onPress={step === 'note' ? toStart : fresh(() => onStep('note'))} />}
                 <View ref={heading} style={s.grow}>
                   <W role="sectionTitle" accessibilityRole="header" aria-level={1} aria-live={sending ? 'polite' : undefined}>
-                    {step === 'note' ? questionFor(draft.part) : step === 'review' ? 'Check it, then send' : 'Sending your report'}
+                    {step === 'note' ? questionFor(draft.part) : step === 'review' ? 'Check it, then send' : going ? 'Sending your report' : 'Sending in a few seconds'}
                   </W>
                 </View>
               </View>
@@ -118,7 +118,7 @@ export function Write({ step, draft, going, takenBack, heading, fresh, onDraft, 
 
       <Dock testID="margin-dock">
         {step === 'entry' ? (
-          <QuietAction label="Somewhere else in the app" testID="margin-somewhere-else" onPress={fresh(() => pick(null))} />
+          <QuietAction label="It’s somewhere else" testID="margin-somewhere-else" onPress={fresh(() => pick(null))} />
         ) : step === 'note' ? (
           <>
             {ready ? null : <W role="meta" shade="soft" testID="margin-to-review-reason" style={s.reason}>Choose what happened, or write a few words.</W>}
@@ -126,10 +126,11 @@ export function Write({ step, draft, going, takenBack, heading, fresh, onDraft, 
           </>
         ) : step === 'review' ? (
           <>
-            {takenBack ? <W aria-live="polite" testID="margin-taken-back" style={s.reason}>Not sent. Change anything you like.</W> : null}
+            {takenBack ? <W aria-live="polite" testID="margin-taken-back" style={s.reason}>Not sent. Change anything you like.</W>
+              : <W role="meta" shade="soft" testID="margin-preview-note" style={s.reason}>Preview: nothing leaves your phone.</W>}
             <MainButton label="Send" icon="send" testID="margin-send" onPress={fresh(onSend)} />
           </>
-        ) : <Hold going={going} onUndo={onUndo} />}
+        ) : <Hold going={going} onNow={fresh(onSendNow)} onUndo={onUndo} />}
       </Dock>
     </>
   );
@@ -159,8 +160,8 @@ function Answer({ draft, lost, short, follows, fresh, onUndo, onChange }: { draf
   const part = partOf(draft.part);
   const phrases: readonly string[] = part ? part.phrases : ANYWHERE_PHRASES;
   return (
-    <View style={s.answer}>
-      {lost ? <Undo testID="margin-lost" text={`“${answerFor(lost.part, lost.phrase ?? '')}” was taken off, because it was about ${partOf(lost.part) ? `the ${partOf(lost.part)?.called}` : 'another part'}.`} onUndo={onUndo} /> : null}
+    <View style={[s.answer, short && s.answerShort]}>
+      {lost ? <Undo testID="margin-lost" text={`Removed “${answerFor(lost.part, lost.phrase ?? '')}”. That was about ${partOf(lost.part) ? `the ${partOf(lost.part)?.called}` : 'another part'}.`} onUndo={onUndo} /> : null}
       <Arrive follows={follows} order={1}>
         <View ref={keys} accessibilityRole="radiogroup" accessibilityLabel="What happened" style={s.choices}>
           {phrases.map((text, index) => (
@@ -206,7 +207,7 @@ function ReadBack({ draft, locked, onChange, onEdit }: { draft: NoteDraft; locke
   const place = aboutPlace(draft);
   const roomy = !large && !compact && height >= report.letter.tallPage && words.length <= report.letter.maxLength;
   return (
-    <View style={s.answer}>
+    <View style={[s.answer, height < report.shortPage && s.answerShort]}>
       <Arrive order={1} style={s.read}>
         <W role={large || compact ? 'sectionTitle' : 'exerciseTitle'} testID="margin-review-title">{aboutTitle(draft)}</W>
         {place ? <W role="meta" shade="soft">{place}</W> : null}
@@ -268,7 +269,7 @@ function Toggle({ on }: { on: boolean }) {
 /* ---------------- after Send ---------------- */
 
 /** The report waits a few seconds before it goes. Undo is where Send was, and the line shows how long is left. */
-function Hold({ going, onUndo }: { going: boolean; onUndo: () => void }) {
+function Hold({ going, onNow, onUndo }: { going: boolean; onNow: () => void; onUndo: () => void }) {
   const tone = useTone();
   const reduce = useReduceMotion();
   const spent = useSharedValue(0);
@@ -290,6 +291,7 @@ function Hold({ going, onUndo }: { going: boolean; onUndo: () => void }) {
       <W style={s.reason}>You can still take it back.</W>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.hold, { backgroundColor: tone.off }]}><Reanimated.View style={[s.holdLeft, { backgroundColor: tone.action }, left]} /></View>
       <QuietAction label="Undo" icon="undo-2" accessibilityLabel="Undo. Don’t send yet" testID="margin-undo-send" onPress={onUndo} />
+      <TextAction label="Send now" testID="margin-send-now" onPress={onNow} style={s.centre} />
     </>
   );
 }
@@ -299,6 +301,7 @@ const s = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
   start: { alignSelf: 'flex-start' },
+  centre: { alignSelf: 'center' },
   reason: { textAlign: 'center', paddingBottom: calm.space.tight },
   dim: { opacity: calm.opacity.pressed },
   locked: { opacity: report.opacity.ahead },
@@ -313,7 +316,8 @@ const s = StyleSheet.create({
   listRow: { minHeight: calm.button.minHeight, paddingHorizontal: calm.space.wide, paddingVertical: calm.space.near, borderRadius: calm.radius.sheet, flexDirection: 'row', alignItems: 'center', gap: calm.space.near },
 
   answer: { flexGrow: 1, gap: calm.space.wide, paddingTop: calm.space.wide },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: calm.choice.gap },
+  answerShort: { gap: calm.space.base, paddingTop: calm.space.base },
+  choices: { gap: calm.space.small },
   wordsBlock: { gap: calm.space.small },
   field: { borderRadius: calm.radius.sheet, borderCurve: 'continuous', backgroundColor: calm.color.sheet, padding: report.words.padding, borderWidth: calm.border.focus, borderColor: calm.color.sheet },
   fieldFocused: { borderColor: calm.color.amber },

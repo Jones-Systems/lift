@@ -2,55 +2,48 @@
 // reviewed squat, check in with a group. One stage holds them, so changing between them never moves the page.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native';
-import Reanimated, { cancelAnimation, interpolateColor, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, interpolateColor, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { typeStyles } from '../../../variants/a/theme';
-import { GradientFill, T, useFlowEnv, useTextPoints } from '../kit';
+import { T, useFlowEnv, useTextPoints } from '../kit';
 import { haptic, motionEasing, springConfig, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { useChoiceKeys } from '../calm/access';
 import { Choice, QuietAction, Undo, W } from '../calm/controls';
 import { FigureCredit, Squat } from '../calm/figure/Squat';
 import { SQUAT_FRAMES, SQUAT_POINTS } from '../calm/figure/squat-tokens';
-import { Arrive, On, useTone } from '../calm/Room';
+import { Arrive, SoftLight, useTone } from '../calm/Room';
 import { calm, tones } from '../calm/tokens';
+import { Floor } from './Floor';
 import { member } from './membership-tokens';
 
 export const EXTRAS = [
-  { id: 'review', name: 'Form review', about: 'Go back over your recorded sets. An example:', brief: 'An example from a recorded set' },
-  { id: 'coach', name: 'Coach', about: 'Ask by voice or text. An example:', brief: 'Ask by voice or text. An example:' },
-  { id: 'group', name: 'Groups', about: 'Train alongside a small group in Community. An example:', brief: 'A small group in Community. An example:' },
+  { id: 'review', name: 'Form review', about: 'An example from a recorded set' },
+  { id: 'coach', name: 'Coach', about: 'Ask by voice or text. An example:' },
+  { id: 'group', name: 'Groups', about: 'A small group in Community. An example:' },
 ] as const;
 type ExtraId = (typeof EXTRAS)[number]['id'];
 
 /** The names of the three, and under them the floor: deep, edge to edge and down to the foot of the page, with one example on it. */
-export function Extras({ title }: { title: string }) {
-  const { height, large, gutter } = useFlowEnv();
+export function Extras({ title, onLook }: { title: string; onLook: () => void }) {
+  const { height, gutter } = useFlowEnv();
   const [at, setAt] = useState<ExtraId>('review');
   // Held here, so an example keeps what was done in it while the others are looked at.
   const [ask, setAsk] = useState(0);
   const [mine, setMine] = useState(false);
   const [cheered, setCheered] = useState(false);
   const short = height < member.stage.short;
-  const c = tones.deep;
   const about = EXTRAS.find((item) => item.id === at) ?? EXTRAS[0];
-  /** With room to spare, the words stand beside the person instead of above. */
-  const beside = at === 'review' && !short && !large;
   return (
     <View style={s.extras} testID="membership-included">
       <Arrive order={1} style={[s.extrasHead, { paddingHorizontal: gutter }]}>
         <W role="bodyStrong" accessibilityRole="header" aria-level={2}>{title}</W>
-        <Tabs title={title} at={at} onPick={setAt} />
+        <Tabs title={title} at={at} onPick={(id) => { setAt(id); onLook(); }} />
       </Arrive>
-      <View style={[s.floor, { backgroundColor: c.foot }]}>
-        <View style={s.floorLight} pointerEvents="none" aria-hidden><GradientFill stops={[[0, c.top, 1], [1, c.foot, 1]]} /></View>
-        <On tone="deep">
-          <Arrive key={at} style={[s.stage, short && s.stageShort, { paddingHorizontal: gutter }]}>
-            {beside ? null : <W role="meta" shade="soft" testID="membership-extra-about">{short ? about.brief : about.about}</W>}
-            {at === 'coach' ? <CoachSample at={ask} onAsk={setAsk} /> : at === 'review' ? <ReviewSample short={short} about={beside ? about.about : null} />
-              : <GroupSample mine={mine} cheered={cheered} onMine={setMine} onCheered={setCheered} />}
-          </Arrive>
-        </On>
-      </View>
+      <Floor name={at}>
+        <W role="meta" shade="soft" testID="membership-extra-about">{about.about}</W>
+        {at === 'coach' ? <CoachSample at={ask} onAsk={setAsk} /> : at === 'review' ? <ReviewSample key={height} short={short} />
+          : <GroupSample mine={mine} cheered={cheered} onMine={setMine} onCheered={setCheered} />}
+      </Floor>
     </View>
   );
 }
@@ -128,36 +121,40 @@ function CoachSample({ at, onAsk }: { at: number; onAsk: (at: number) => void })
 /* ---------------- form review ---------------- */
 
 const LAST = SQUAT_FRAMES - 1;
+/** The lowest moment the example's repetition reached. */
+const LOWEST = member.review.lowest;
 const depthOf = (frame: number) => {
   if (frame < 1) return 'Standing tall';
   const { hip, knee } = SQUAT_POINTS[frame];
   return knee - hip > 0.03 ? 'Hips above the knees' : 'Hips level with the knees';
 };
 
-/** One reviewed repetition. It plays through once, then a finger or the arrow keys move it. */
-function ReviewSample({ short, about }: { short: boolean; about: string | null }) {
+/**
+ * One reviewed repetition. It plays through once, then a finger or the arrow keys move it, from standing to the lowest point it reached.
+ * “Show me” goes on from there to the depth to aim for, with the repetition itself still faintly there to compare.
+ */
+function ReviewSample({ short }: { short: boolean }) {
   const tone = useTone();
   const { large } = useFlowEnv();
   const reduce = useReduceMotion();
-  const least = short ? member.review.sizeShort : member.review.size;
   /** On a short phone the words stand beside the person, so both are seen at once. */
   const tight = short && !large;
-  /** The person stands as tall as the page leaves room for. */
-  const [room, setRoom] = useState<number>(least);
-  const size = Math.min(member.review.sizeMax, Math.max(least, room));
-  const [frame, setFrame] = useState<number>(reduce ? member.review.start : 0);
+  const least = short ? member.review.sizeShort : member.review.size;
+  /** The person stands as tall as the page leaves room for, and keeps that height when the page's actions grow. */
+  const [size, setSize] = useState<number>(least);
+  const [frame, setFrame] = useState<number>(reduce ? LOWEST : 0);
+  const [aim, setAim] = useState(false);
   const [width, setWidth] = useState(0);
-  const at = useSharedValue(reduce ? member.review.start : 0);
+  const at = useSharedValue(reduce ? LOWEST : 0);
   useAnimatedReaction(() => Math.round(at.value), (next, last) => { if (next !== last) runOnJS(setFrame)(next); });
   useEffect(() => {
     if (reduce) return undefined;
-    const go = { duration: member.review.playMs, easing: motionEasing.inOut };
-    at.value = withDelay(calm.arrive.ms, withSequence(withTiming(LAST, go), withTiming(member.review.start, { ...go, duration: go.duration / 2 })));
+    at.value = withDelay(calm.arrive.ms, withTiming(LOWEST, { duration: member.review.playMs, easing: motionEasing.inOut }));
     return () => cancelAnimation(at);
   }, [at, reduce]);
-  const set = (next: number) => { cancelAnimation(at); at.value = Math.min(LAST, Math.max(0, next)); };
+  const set = (next: number) => { cancelAnimation(at); setAim(false); at.value = Math.min(LOWEST, Math.max(0, next)); };
   // The knob's middle goes to the finger, all the way to both ends.
-  const drag = (event: GestureResponderEvent) => { if (width) set((((event.nativeEvent.locationX ?? 0) - member.review.handle / 2) / (width - member.review.handle)) * LAST); };
+  const drag = (event: GestureResponderEvent) => { if (width) set((((event.nativeEvent.locationX ?? 0) - member.review.handle / 2) / (width - member.review.handle)) * LOWEST); };
   // A sideways drag on the person moves the squat too; an upward one still scrolls the page.
   const across = useRef(0);
   across.current = width;
@@ -165,57 +162,69 @@ function ReviewSample({ short, about }: { short: boolean; about: string | null }
     let from = 0;
     return PanResponder.create({
       onMoveShouldSetPanResponder: (_event, move) => Math.abs(move.dx) > member.review.slop && Math.abs(move.dx) > Math.abs(move.dy),
-      onPanResponderGrant: () => { cancelAnimation(at); from = at.value; },
-      onPanResponderMove: (_event, move) => { if (across.current) at.value = Math.min(LAST, Math.max(0, from + (move.dx / across.current) * LAST)); },
+      onPanResponderGrant: () => { cancelAnimation(at); setAim(false); from = Math.min(LOWEST, at.value); },
+      onPanResponderMove: (_event, move) => { if (across.current) at.value = Math.min(LOWEST, Math.max(0, from + (move.dx / across.current) * LOWEST)); },
       onPanResponderTerminationRequest: () => false,
     });
   }, [at]);
-  /** Moves the person from where this repetition stopped to the depth it was meant to reach, and back. */
-  const shown = frame > member.review.start + 1;
   const show = () => {
     haptic('light');
     cancelAnimation(at);
-    at.value = withTiming(shown ? member.review.start : LAST, timingConfig(member.review.showMs, reduce, motionEasing.inOut));
+    setAim(!aim);
+    at.value = withTiming(aim ? LOWEST : LAST, timingConfig(member.review.showMs, reduce, motionEasing.inOut));
   };
-  const step = (by: number) => set(frame + by);
-  const knob = useAnimatedStyle(() => ({ transform: [{ translateX: (at.value / LAST) * Math.max(0, width - member.review.handle) }] }));
+  const step = (by: number) => set(Math.min(LOWEST, frame) + by);
+  const knob = useAnimatedStyle(() => ({ transform: [{ translateX: (Math.min(LOWEST, at.value) / LOWEST) * Math.max(0, width - member.review.handle) }] }));
   const points = SQUAT_POINTS[frame];
+  const reached = Math.min(LOWEST, frame);
+  const spoken = depthOf(reached);
   const keyboard = Platform.OS === 'web' ? { tabIndex: 0 as const, onKeyDown: (event: { key: string; preventDefault: () => void }) => {
     const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
     if (by) { event.preventDefault(); step(by); }
-    if (event.key === 'Home' || event.key === 'End') { event.preventDefault(); set(event.key === 'Home' ? 0 : LAST); }
+    if (event.key === 'Home' || event.key === 'End') { event.preventDefault(); set(event.key === 'Home' ? 0 : LOWEST); }
   } } : null;
   const finding = (
     <View style={[s.finding, (large || tight) && s.findingTall]}>
       <View style={large || tight ? null : s.grow}>
-        <W role="bodyStrong" aria-live="polite" testID="membership-review-depth">{shown ? 'Level with the knees' : 'This rep stopped a little high'}</W>
-        <W role="meta" shade="soft">{shown ? 'This is the depth to aim for, if it feels comfortable.' : 'Next set, sit slightly lower if it feels comfortable.'}</W>
+        <W role="bodyStrong" aria-live="polite" testID="membership-review-depth">{aim ? 'Hips level with the knees' : 'This rep stopped a little high'}</W>
+        <W role="meta" shade="soft">{aim ? 'The depth to aim for, if it feels comfortable.' : 'Next set, sit a little lower if it feels comfortable.'}</W>
       </View>
-      <QuietAction label={shown ? 'My rep' : 'Show me'} accessibilityLabel={shown ? 'Show my rep again' : 'Show me the depth to aim for'} testID="membership-review-show" onPress={show} style={[s.show, tight && s.start]} />
+      <QuietAction label={aim ? 'My rep' : 'Show me'} accessibilityLabel={aim ? 'Go back to my rep' : 'Show me the depth to aim for'} testID="membership-review-show" onPress={show} style={[s.show, tight && s.start]} />
     </View>
   );
   const person = (
-    <View style={[s.figure, tight && s.figureTight, { minHeight: least }]} onLayout={(event) => setRoom(Math.floor(event.nativeEvent.layout.height))} {...pan.panHandlers}>
-      {about ? <W role="meta" shade="soft" style={s.about} testID="membership-extra-about">{about}</W> : null}
-      <View style={[s.picture, { height: size }, !!about && s.pictureAside]}>
-        <Squat frame={frame} height={size} label={`A person doing a back squat. ${depthOf(frame)}.`} />
-      </View>
-      <View pointerEvents="none" style={[s.levels, { height: size }]}>
-        <Level name="Hips" at={points.hip * size} color={tone.action} side="right" />
-        <Level name="Knees" at={points.knee * size} color={tone.soft} side="left" />
+    <View style={[s.figure, tight && s.figureTight, { minHeight: size }]} onLayout={(event) => { const room = Math.min(member.review.sizeMax, Math.floor(event.nativeEvent.layout.height)); setSize((was) => Math.max(was, room)); }} {...pan.panHandlers}>
+      <View pointerEvents="none" style={s.picture}><View style={{ width: size * member.review.lit, height: size }}><SoftLight /></View></View>
+      {aim ? <View style={[s.picture, s.before, { height: size }]}><Squat frame={LOWEST} height={size} /></View> : null}
+      <View style={[s.picture, { height: size }]}><Squat frame={frame} height={size} label={`A person doing a back squat. ${depthOf(frame)}.`} /></View>
+      <View pointerEvents="none" style={[s.picture, { height: size }]}>
+        <View style={[s.levels, { width: tight ? member.review.widthShort : size * member.review.levels }]}>
+          {frame === LAST ? <Level name="Level" at={((points.hip + points.knee) / 2) * size} color={tone.action} side="right" /> : (
+            <>
+              <Level name="Hips" at={points.hip * size} color={tone.action} side="right" />
+              <Level name="Knees" at={points.knee * size} color={tone.soft} side="left" />
+            </>
+          )}
+        </View>
       </View>
     </View>
   );
   return (
     <View style={s.sample} testID="membership-sample-review">
       {tight ? <View style={s.together}><View style={s.grow}>{finding}</View>{person}</View> : person}
-      <View testID="membership-review-slider" accessible accessibilityRole="adjustable" accessibilityLabel="Move through the squat" accessibilityValue={{ min: 0, max: LAST, now: frame, text: depthOf(frame) }} aria-valuemin={0} aria-valuemax={LAST} aria-valuenow={frame} aria-valuetext={depthOf(frame)}
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(event) => step(event.nativeEvent.actionName === 'increment' ? 1 : -1)} {...keyboard}
-        onLayout={(event) => setWidth(event.nativeEvent.layout.width)} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false}
-        onResponderGrant={drag} onResponderMove={drag} style={s.slider}>
-        <View pointerEvents="none" style={[s.track, { backgroundColor: tone.edge }]} />
-        <View pointerEvents="none" style={[s.stop, { backgroundColor: tone.text, left: (member.review.start / LAST) * Math.max(0, width - member.review.handle) + (member.review.handle - member.review.stop) / 2 }]} />
-        <Reanimated.View pointerEvents="none" style={[s.knob, { backgroundColor: tone.main }, knob]} />
+      <View>
+        <View testID="membership-review-slider" accessible accessibilityRole="adjustable" accessibilityLabel="Move through the rep" accessibilityValue={{ min: 0, max: LOWEST, now: reached, text: spoken }}
+          aria-valuemin={0} aria-valuemax={LOWEST} aria-valuenow={reached} aria-valuetext={spoken}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(event) => step(event.nativeEvent.actionName === 'increment' ? 1 : -1)} {...keyboard}
+          onLayout={(event) => setWidth(event.nativeEvent.layout.width)} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false}
+          onResponderGrant={drag} onResponderMove={drag} style={s.slider}>
+          <View pointerEvents="none" style={[s.track, { backgroundColor: tone.edge }]} />
+          <Reanimated.View pointerEvents="none" style={[s.knob, { backgroundColor: tone.main }, knob]} />
+        </View>
+        {tight ? null : <View style={s.ends} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+          <W role="meta" shade="soft">Standing</W>
+          <W role="meta" shade="soft">Lowest point</W>
+        </View>}
       </View>
       {tight ? null : finding}
       <FigureCredit />
@@ -240,7 +249,7 @@ const { group } = member;
 function GroupSample({ mine, cheered, onMine, onCheered }: { mine: boolean; cheered: boolean; onMine: (mine: boolean) => void; onCheered: (cheered: boolean) => void }) {
   const count = group.before + (mine ? 1 : 0);
   return (
-    <View style={s.sample} testID="membership-sample-group">
+    <View style={[s.sample, s.group]} testID="membership-sample-group">
       <View style={s.answerWords}>
         <W role="sectionTitle" aria-live="polite" testID="membership-group-count">{`${count} of ${group.size} have trained this week`}</W>
         <View style={s.bars} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -284,10 +293,6 @@ const s = StyleSheet.create({
   dim: { opacity: calm.opacity.pressed },
   tabSnug: { paddingHorizontal: member.tab.paddingXSnug },
   tab: { flexGrow: 1, minHeight: member.tab.minHeight, paddingHorizontal: member.tab.paddingX, paddingVertical: calm.space.small, borderRadius: calm.radius.sheet, alignItems: 'center', justifyContent: 'center' },
-  floor: { flexGrow: 1, borderTopLeftRadius: member.stage.radius, borderTopRightRadius: member.stage.radius, borderCurve: 'continuous', overflow: 'hidden' },
-  floorLight: { ...StyleSheet.absoluteFill },
-  stage: { flexGrow: 1, paddingTop: member.stage.paddingTop, paddingBottom: calm.space.base, gap: calm.space.near },
-  stageShort: { paddingTop: calm.space.base, gap: calm.space.small },
   sample: { flexGrow: 1, gap: calm.space.small, justifyContent: 'space-between' },
   answer: { flexGrow: 1, justifyContent: 'center', paddingVertical: calm.space.base },
   answerWords: { gap: calm.space.near },
@@ -295,10 +300,9 @@ const s = StyleSheet.create({
   figure: { alignSelf: 'stretch', flexGrow: 1 },
   figureTight: { flexGrow: 0, width: member.review.widthShort },
   together: { flexDirection: 'row', alignItems: 'center', gap: calm.space.near },
-  about: { maxWidth: member.review.about },
   picture: { position: 'absolute', bottom: 0, left: 0, right: 0, alignItems: 'center' },
-  pictureAside: { left: member.review.aside },
-  levels: { position: 'absolute', bottom: 0, left: 0, right: 0 },
+  before: { opacity: member.review.before },
+  levels: { flex: 1 },
   level: { position: 'absolute', left: 0, right: 0 },
   guide: { height: member.review.guide, opacity: calm.opacity.pressed },
   levelName: { position: 'absolute' },
@@ -306,7 +310,7 @@ const s = StyleSheet.create({
   levelRight: { right: 0, bottom: calm.space.tight },
   slider: { minHeight: calm.target, justifyContent: 'center' },
   track: { height: member.review.track, borderRadius: member.review.track },
-  stop: { position: 'absolute', width: member.review.stop, height: member.review.stopHeight, borderRadius: member.review.stop },
+  ends: { flexDirection: 'row', justifyContent: 'space-between', gap: calm.space.base, marginTop: -calm.space.small },
   knob: { position: 'absolute', width: member.review.handle, height: member.review.handle, borderRadius: calm.radius.pill },
   finding: { flexDirection: 'row', alignItems: 'center', gap: calm.space.near },
   findingTall: { flexDirection: 'column', alignItems: 'stretch' },
@@ -315,5 +319,6 @@ const s = StyleSheet.create({
   bars: { flexDirection: 'row', gap: group.gap },
   bar: { flex: 1, height: group.bar, borderRadius: group.bar, overflow: 'hidden' },
   barFill: { width: '100%', height: '100%', borderRadius: group.bar, transformOrigin: 'left' },
+  group: { justifyContent: 'center', gap: calm.space.far },
   message: { gap: calm.space.small },
 });

@@ -65,6 +65,27 @@ function Glow({ light, color, opacity }: { light: Light; color: string; opacity:
   );
 }
 
+/** A still, soft light behind something that stands on the deep floor, so dark things on it keep their outline. */
+export function SoftLight() {
+  const tone = useTone();
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  return (
+    <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.behind}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <RadialGradient id={`${id}-soft`} cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor={tone.soft} stopOpacity={calm.light.behind} />
+            <Stop offset="0.35" stopColor={tone.soft} stopOpacity={calm.light.behind * 0.6} />
+            <Stop offset="0.7" stopColor={tone.soft} stopOpacity={calm.light.behind * 0.16} />
+            <Stop offset="1" stopColor={tone.soft} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id}-soft)`} />
+      </Svg>
+    </View>
+  );
+}
+
 /**
  * A group of the page coming into the light, once, when it first appears. It can be used from its first frame: only its own opacity
  * and a few points of travel change, and `still` leaves both alone.
@@ -90,5 +111,6 @@ export function Arrive({ order = 0, still, follows, children, style, testID }: {
 const s = StyleSheet.create({
   page: { flex: 1, overflow: 'hidden' },
   ground: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
+  behind: { ...StyleSheet.absoluteFill },
   glow: { position: 'absolute' },
 });

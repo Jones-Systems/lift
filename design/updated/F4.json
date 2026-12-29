@@ -2,14 +2,14 @@
   "code": "F4",
   "title": "Report a problem and Membership",
   "state": "draft",
-  "summary": "Tap the part of the workout screen that went wrong and send a short report you can take back; membership shows what you have and lets you try what form plus adds.",
+  "summary": "Tap the part of the workout screen that went wrong and send a short report you can take back. Membership says what you have, then lets you try what form plus adds.",
   "changes": [
-    "All drawn scenery, the ladybug and the pop-up paper art are gone. Each flow now stands in one quiet full-screen color with a soft light that moves to what matters.",
-    "Reporting starts on a copy of the workout screen. Tap the part that went wrong and it stays lit while the rest goes dark and one question appears.",
-    "After Send there is a short wait with Undo in the same place, and the last page says plainly where the report is and what comes next.",
-    "Reports that did not go are kept at the top of Your reports, where you can send, edit or remove them, with Undo.",
-    "Membership says what you have first, then lets you try a small example of the coach, form review and groups before any plan is mentioned.",
-    "Plans show no invented prices, neither is chosen for you, and the page explains when you would be billed and how to cancel."
+    "All drawn scenery, the ladybug and the pop-up paper art are gone. Each flow stands in one quiet full-screen color with a soft light that moves to what matters.",
+    "Reporting starts on a copy of the workout screen. Tap the part that went wrong and it moves to the top, the rest fades, and one question appears.",
+    "After Send there are eight seconds to take it back, with Undo where Send was. The last page says plainly where the report is and what comes next.",
+    "Nothing written is lost. Unfinished and unsent reports wait in Your reports, where you can continue, send, edit or remove them, with Undo.",
+    "Membership says what you have first. You can then move a reviewed squat, ask the coach and check in with a group before any plan is mentioned.",
+    "No plan is chosen for you, no price is invented, and the page says how paying and cancelling work."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",

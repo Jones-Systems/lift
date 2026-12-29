@@ -4,7 +4,7 @@ import type { Light } from '../calm/Room';
 export const member = {
   stage: { paddingTop: 20, radius: 34, short: 700 },
   tab: { inset: 3, turnFrom: 0.4, turnTo: 0.65, minHeight: 48, paddingX: 14, paddingXSnug: 8 },
-  review: { size: 200, sizeShort: 190, widthShort: 132, sizeMax: 330, about: 132, aside: 92, showMs: 1100, showX: 18, stop: 4, stopHeight: 18, guide: 2, handle: 26, track: 6, playMs: 1900, start: 8, slop: 6 },
+  review: { size: 200, sizeShort: 176, widthShort: 132, sizeMax: 330, lit: 1.8, levels: 0.8, before: 0.3, showMs: 1100, showX: 18, guide: 2, handle: 26, track: 6, playMs: 1500, lowest: 6, slop: 6 },
   group: { bar: 10, gap: 6, size: 6, before: 4 },
   plan: { minHeight: 96, gap: 10, ring: 22, dot: 10 },
   code: { minHeight: 60, need: 6, sample: 'FORM-1234', letterSpacing: 1 },

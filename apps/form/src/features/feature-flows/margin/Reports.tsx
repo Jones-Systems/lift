@@ -18,7 +18,7 @@ import { report } from './report-tokens';
 const STAGES = [
   { name: 'Received', text: `It arrived. Next, it goes to ${TEAM_NAME}.` },
   { name: 'With the team', text: `It’s with ${TEAM_NAME}. That doesn’t mean a fix yet.` },
-  { name: 'Fix checked', text: 'There’s a fix, and it passed its checks. It reaches you with an update of form.' },
+  { name: 'Fix ready', text: 'There’s a fix, and it passed its checks. It reaches you with an update of form.' },
 ] as const;
 type Stage = 0 | 1 | 2;
 const KEPT = { draft: 'Not finished', offline: 'Not sent yet', failed: 'Not sure it arrived' } as const;
@@ -67,7 +67,7 @@ export function Reports({ own, removed, heading, fresh, onBack, onNew, onOwn, on
           {sent.map((item, index) => row(item, index + waiting.length))}
         </View>
       </ScrollView>
-      <Dock testID="margin-dock"><MainButton label="Report something else" testID="margin-notes-new" onPress={fresh(onNew)} /></Dock>
+      <Dock testID="margin-dock"><QuietAction label="Report something else" testID="margin-notes-new" onPress={fresh(onNew)} /></Dock>
     </>
   );
 }
@@ -105,8 +105,8 @@ function ReportRow({ row, open, onToggle, onSend, onEdit, onRemove, onOpen }: {
       ) : null}
       {kept ? (
         <View style={[s.actions, large && s.stacked]}>
-          <QuietAction label={kept.at === 'draft' ? 'Continue' : kept.at === 'offline' ? 'Send now' : 'Send again'} testID={`margin-notes-send-${row.id}`} onPress={() => (kept.at === 'draft' ? onEdit(kept) : onSend(kept))} style={[large ? null : s.grow, { backgroundColor: tone.liftPressed }]} />
-          <TextAction label="Remove" testID={`margin-notes-remove-${row.id}`} onPress={() => onRemove(kept)} style={s.remove} />
+          <MainButton label={kept.at === 'draft' ? 'Continue' : kept.at === 'offline' ? 'Send now' : 'Send again'} testID={`margin-notes-send-${row.id}`} onPress={() => (kept.at === 'draft' ? onEdit(kept) : onSend(kept))} style={large ? null : s.grow} />
+          <TextAction label="Remove" shade="soft" testID={`margin-notes-remove-${row.id}`} onPress={() => onRemove(kept)} style={s.remove} />
         </View>
       ) : null}
     </View>

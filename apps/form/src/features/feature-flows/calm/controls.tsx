@@ -45,7 +45,9 @@ export function MainButton({ label, onPress, icon, disabled, loading, reason, te
 }
 
 /** A second choice beside or under the main one: a soft surface, no outline. */
-export function QuietAction({ label, onPress, icon, disabled, loading, testID, accessibilityLabel, style, returns }: {
+export function QuietAction({ label, onPress, icon, disabled, loading, testID, accessibilityLabel, style, returns, takesOver }: {
+  /** It stands where the control that was just used stood. */
+  takesOver?: boolean;
   /** It comes back when a change is undone, so it takes the keyboard's place again. */
   returns?: boolean;
   label: string; onPress?: () => void; icon?: IconName; disabled?: boolean; loading?: boolean; testID?: string; accessibilityLabel?: string; style?: StyleProp<ViewStyle>;
@@ -54,7 +56,7 @@ export function QuietAction({ label, onPress, icon, disabled, loading, testID, a
   const glyph = useGlyph('inline');
   const off = !!disabled || !!loading;
   const ink = disabled ? tone.offText : tone.text;
-  const own = useTakesOver(returns ? 'undo' : false);
+  const own = useTakesOver(takesOver ? 'change' : returns ? 'undo' : false);
   return (
     <Pressable ref={own} testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ disabled: off, busy: !!loading }} aria-disabled={off} aria-busy={!!loading} disabled={!!disabled}
       onPress={() => { if (off) return; haptic('selection'); onPress?.(); }}

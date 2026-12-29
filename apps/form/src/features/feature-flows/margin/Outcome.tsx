@@ -36,15 +36,15 @@ export function Outcome({ state, unsure, note, heading, onRetry, onKeep, onDone,
   useEffect(() => { haptic(state === 'sent' ? 'success' : 'warning'); }, [state]);
   return (
     <>
-      <ScrollView style={s.fill} contentContainerStyle={[s.content, { paddingHorizontal: gutter, paddingTop: insets.top + calm.space.far }]} testID={`margin-${state}`}>
+      <ScrollView style={s.fill} contentContainerStyle={[s.content, { paddingHorizontal: gutter, paddingTop: insets.top + (state !== 'sent' && !large && height >= report.letter.tallPage ? report.outcomeTop : calm.space.far) }]} testID={`margin-${state}`}>
         <Arrive style={s.words}>
           {state === 'sent' ? null : <Mark state={state} />}
           <View ref={heading}><W role={compact || large ? 'exerciseTitle' : 'pageTitle'} accessibilityRole="header" aria-level={1} aria-live="polite">{says.title}</W></View>
           <W shade="soft">{state === 'offline' && unsure ? STILL_UNSURE : says.text}</W>
+          {state === 'sent' ? <W role="meta" shade="soft" testID="margin-preview">This is a preview, so nothing left your phone.</W> : null}
         </Arrive>
         {state === 'sent' ? <NextSteps /> : null}
         <Arrive order={3}><TheReport note={note} opened={!large && (state !== 'sent' || height >= report.letter.tallPage)} /></Arrive>
-        {state === 'sent' ? <W role="meta" shade="soft" testID="margin-preview">This is a preview, so nothing left your phone.</W> : null}
       </ScrollView>
       <Dock testID="margin-dock">
         {state === 'sent' ? (
@@ -74,7 +74,7 @@ function TheReport({ note, opened }: { note: NoteDraft; opened: boolean }) {
   const words = note.words.trim();
   return (
     <View style={s.report}>
-      <TextAction label={open ? 'Close the report' : 'Read the report'} trailing={open ? 'chevron-up' : 'chevron-down'} expanded={open} testID="margin-outcome-note" onPress={() => setOpen(!open)} style={s.start} />
+      <TextAction label={open ? 'Hide the report' : 'Read the report'} trailing={open ? 'chevron-up' : 'chevron-down'} expanded={open} testID="margin-outcome-note" onPress={() => setOpen(!open)} style={s.start} />
       {open ? (
         <Arrive testID="margin-outcome-body" style={[s.reportBody, { backgroundColor: tone.lift }]}>
           <W role="bodyStrong">{aboutTitle(note)}</W>
@@ -101,8 +101,8 @@ function NextSteps() {
   const grown = useAnimatedStyle(() => ({ transform: [{ scaleY: line.value }] }));
   const steps = [
     { name: 'Received', text: `Today at ${time}` },
-    { name: 'With the team', text: 'Next. You’ll see it in Your reports.' },
-    { name: 'Fix checked', text: 'If there is one, you’ll see it there too.' },
+    { name: 'With the team', text: 'Next. You can follow it in Your reports.' },
+    { name: 'Fix ready', text: 'If there is one, you’ll see it there too.' },
   ];
   return (
     <Arrive order={1} style={s.steps}>

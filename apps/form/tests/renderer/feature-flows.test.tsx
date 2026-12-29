@@ -153,6 +153,17 @@ describe('Report a problem', () => {
     expect(screen.queryByTestId('margin-sent')).toBeNull();
   });
 
+  test('the wait can be ended early, and it is sent once', async () => {
+    await render(inColumn(<MarginNote state="review" />));
+    await press('margin-send');
+    await press('margin-send-now');
+    await settle(flow.margin.sendMs);
+    expect(screen.getByTestId('margin-sent')).toBeTruthy();
+    await press('margin-done');
+    await sent();
+    expect(screen.getByTestId('margin-closed')).toBeTruthy();
+  });
+
   test('a report needs no typing and no part: words alone are enough, and going back keeps them', async () => {
     await render(inColumn(<MarginNote state="entry" />, flow.textScale.standard));
     await press('margin-somewhere-else');
@@ -222,9 +233,18 @@ describe('Report a problem', () => {
     await press('margin-back');
     await press('margin-close');
     expect(screen.getByTestId('margin-closed')).toBeTruthy();
+    expect(screen.getByText('Your report isn’t finished. It’s saved on this phone.')).toBeTruthy();
+    await press('margin-continue');
+    expect(screen.getByTestId('margin-review-words').props.children).toBe('The app closed by itself.');
+    await press('margin-back');
+    await press('margin-back');
+    await press('margin-close');
     await press('margin-closed-notes');
     expect(screen.getByText('The app closed by itself')).toBeTruthy();
     expect(screen.getByTestId('margin-notes-item-new-1')).toBeTruthy();
+    // Back goes to where the list was opened from.
+    await press('margin-notes-back');
+    expect(screen.getByTestId('margin-closed')).toBeTruthy();
   });
 
   test('earlier reports open from the first screen; removing a kept one can be undone', async () => {
@@ -248,7 +268,7 @@ describe('Membership', () => {
     expect(screen.getByTestId('membership-title').props.children).toBe(`You’re using ${APP_NAME}`);
     expect(screen.queryByTestId('membership-subscribe')).toBeNull();
     await press('membership-see-plans');
-    expect(screen.getByText(/Nothing can be bought here/)).toBeTruthy();
+    expect(screen.getByText(/nothing can be bought here/)).toBeTruthy();
     for (const id of ['monthly', 'yearly']) expect(screen.getByTestId(`membership-plan-${id}`).props.accessibilityState.checked).toBe(false);
     expect(disabled('membership-subscribe')).toBe(true);
     await press('membership-plan-monthly');
@@ -288,12 +308,15 @@ describe('Membership', () => {
     expect(screen.queryByTestId('membership-unknown')).toBeNull();
   });
 
-  test('looking for a purchase never turns form plus on by itself', async () => {
+  test('looking for a purchase settles an unconfirmed membership the same way as checking again', async () => {
     await render(inColumn(<Membership state="unknown" />));
     await press('membership-unknown-restore');
     await press('membership-restore');
     await settle(flow.member.checkMs);
-    expect(screen.queryByText(`${PLUS_NAME} is active`)).toBeNull();
+    expect(screen.getByTestId('membership-restore-line').props.children).toBe(`${PLUS_NAME} is active on this account.`);
+    await press('membership-restore-done');
+    expect(screen.getByTestId('membership-title').props.children).toBe(`${PLUS_NAME} is active`);
+    expect(screen.queryByTestId('membership-unknown')).toBeNull();
   });
 
   test('restore reports nothing found without a purchase; a code needs six characters, and only the sample code changes the preview', async () => {

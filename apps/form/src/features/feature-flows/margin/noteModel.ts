@@ -44,7 +44,7 @@ export const SAMPLE_SCREEN = {
 } as const;
 export const DETAILS: readonly { label: string; value: string }[] = [
   { label: 'App version', value: '1.0.0' },
-  { label: 'Phone', value: 'iOS' },
+  { label: 'System', value: 'iOS' },
   { label: 'Build number', value: '100' },
 ];
 

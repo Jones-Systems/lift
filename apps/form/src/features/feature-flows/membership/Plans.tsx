@@ -1,10 +1,10 @@
-// The two plans, side by side, with neither chosen. Under them, how paying and cancelling work, in plain words that
+// The two plans, side by side, with neither chosen. Under them, on the deep floor, how paying and cancelling work, in plain words that
 // change with the choice. There are no prices in this build, and it says where the price appears.
 import { Pressable, StyleSheet, View } from 'react-native';
 import { haptic } from '../../shared/motion';
 import { useChoiceKeys } from '../calm/access';
 import { W } from '../calm/controls';
-import { APP_NAME, PLUS_NAME } from '../calm/names';
+import { PLUS_NAME } from '../calm/names';
 import { Arrive, useTone } from '../calm/Room';
 import { calm } from '../calm/tokens';
 import { T, useFlowEnv } from '../kit';
@@ -20,11 +20,6 @@ export function Plans({ plan, onPlan }: { plan: PlanId | null; onPlan: (plan: Pl
   const tone = useTone();
   const { stacked } = useFlowEnv();
   const keys = useChoiceKeys();
-  const chosen = PLANS.find((item) => item.id === plan);
-  const facts = [
-    { name: 'Paying', text: chosen?.paying ?? 'The App Store shows the price and asks you to confirm before anything is charged.' },
-    { name: 'Cancelling', text: `Any time, in your Apple account settings. You keep ${PLUS_NAME} until the period ends, then you’re back on ${APP_NAME}.` },
-  ];
   return (
     <View style={s.plans} testID="membership-plans">
       <W shade="soft">Your coach, form review and small groups, on top of what you have now.</W>
@@ -46,14 +41,25 @@ export function Plans({ plan, onPlan }: { plan: PlanId | null; onPlan: (plan: Pl
           );
         })}
       </View>
-      <View style={s.facts}>
-        {facts.map((fact) => (
-          <View key={fact.name} style={s.fact}>
-            <W role="bodyStrong" accessibilityRole="header" aria-level={2}>{fact.name}</W>
-            <Arrive key={fact.text}><W shade="soft" aria-live="polite">{fact.text}</W></Arrive>
-          </View>
-        ))}
-      </View>
+    </View>
+  );
+}
+
+/** How paying and cancelling work, for the plan that is chosen or for either. */
+export function PlanFacts({ plan }: { plan: PlanId | null }) {
+  const chosen = PLANS.find((item) => item.id === plan);
+  const facts = [
+    { name: 'Paying', text: chosen?.paying ?? 'The App Store shows the price and asks you to confirm before anything is charged.' },
+    { name: 'Cancelling', text: `Any time, in your Apple account settings. You keep ${PLUS_NAME} until the period ends, then return to the free version.` },
+  ];
+  return (
+    <View style={s.facts}>
+      {facts.map((fact) => (
+        <View key={fact.name} style={s.fact}>
+          <W role="bodyStrong" accessibilityRole="header" aria-level={2}>{fact.name}</W>
+          <Arrive key={fact.text}><W shade="soft" aria-live="polite">{fact.text}</W></Arrive>
+        </View>
+      ))}
     </View>
   );
 }

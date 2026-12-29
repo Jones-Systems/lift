@@ -56,9 +56,15 @@ export function MarginNote({ state }: { state: MarginState }) {
   const [received, setReceived] = useState(false);
   const [own, setOwn] = useState<readonly OwnNote[]>([CUT_OFF]);
   const [removed, setRemoved] = useState<Removed | null>(null);
+  /** Where Your reports was opened from. */
+  const [came, setCame] = useState<'entry' | 'closed'>('entry');
+  /** The report that was put away when the person went back to the workout. */
+  const [put, setPut] = useState<string | null>(null);
   const count = useRef(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const stop = useCallback(() => { timers.current.forEach(clearTimeout); timers.current = []; }, []);
+  /** Ends the wait early. */
+  const sendNow = useRef<() => void>(() => undefined);
   usePreviewScreen(`margin-${at}`);
   const newId = () => { count.current += 1; return `new-${count.current}`; };
 
@@ -76,7 +82,8 @@ export function MarginNote({ state }: { state: MarginState }) {
       setDraft(EMPTY_NOTE);
       setEditing(null);
     };
-    timers.current.push(setTimeout(() => {
+    const go = () => {
+      stop();
       if (noConnection()) {
         // A report that may already have arrived stays “not sure”: this try not going says nothing about the first one.
         settle({ ...note, at: note.at === 'failed' ? 'failed' : 'offline' });
@@ -85,7 +92,9 @@ export function MarginNote({ state }: { state: MarginState }) {
       }
       setGoing(true);
       timers.current.push(setTimeout(() => { settle({ ...note, at: 'sent' }); setReceived(true); setAt('sent'); }, flow.margin.sendMs));
-    }, report.motion.holdMs));
+    };
+    sendNow.current = go;
+    timers.current.push(setTimeout(go, report.motion.holdMs));
   }, [stop]);
   const undo = () => { stop(); setTakenBack(from === 'review'); setAt(from); };
   // Opened straight on this page, the send runs as it would after a tap.
@@ -98,19 +107,23 @@ export function MarginNote({ state }: { state: MarginState }) {
   const sendDraft = () => send({ id: editing?.id ?? newId(), note: draft, at: editing?.at ?? 'draft' }, 'review');
   /** Nothing written is ever dropped: leaving the page puts it in the list, to finish later. */
   const stash = () => {
-    if (!noteReady(draft)) return;
+    if (!noteReady(draft)) return null;
     const one: OwnNote = { id: editing?.id ?? newId(), note: draft, at: editing?.at ?? 'draft' };
     setOwn((was) => [one, ...was.filter((each) => each.id !== one.id)]);
     setDraft(EMPTY_NOTE);
     setEditing(null);
+    return one.id;
   };
   const step = (next: MarginState) => { setTakenBack(false); setAt(next); };
-  const leave = (next: 'notes' | 'closed') => { stash(); setReceived(false); step(next); };
-  const keep = () => { setOwn((was) => (was.some((one) => one.id === mail.id) ? was : [mail, ...was])); step('notes'); };
+  const reports = (origin: 'entry' | 'closed') => { setCame(origin); step('notes'); };
+  const close = () => { setPut(stash()); setReceived(false); step('closed'); };
+  const keep = () => { setOwn((was) => (was.some((one) => one.id === mail.id) ? was : [mail, ...was])); reports('closed'); };
   const again = () => { setReceived(false); step('entry'); };
   const edit = (one: OwnNote) => { setEditing({ id: one.id, at: one.at }); setDraft(one.note); step('review'); };
 
-  const back = at === 'note' || at === 'notes' ? 'entry' : at === 'review' ? 'note' : null;
+  const waiting = own.find((one) => one.id === put && one.at !== 'sent') ?? null;
+
+  const back = at === 'note' ? 'entry' : at === 'notes' ? came : at === 'review' ? 'note' : null;
   useEffect(() => {
     if (Platform.OS !== 'android' || !back) return undefined;
     const pressed = BackHandler.addEventListener('hardwareBackPress', () => { setAt(back); return true; });
@@ -125,15 +138,15 @@ export function MarginNote({ state }: { state: MarginState }) {
     <Room tone="deep" light={LIGHT[at]} testID={`margin-screen-${at}`}>
       {isStep(at) ? (
         <Write step={at} draft={at === 'sending' ? mail.note : draft} going={going} takenBack={takenBack} heading={heading} fresh={fresh} onDraft={setDraft} onStep={step}
-          onSend={sendDraft} onUndo={undo} onReports={() => leave('notes')} onClose={() => leave('closed')} />
+          onSend={sendDraft} onUndo={undo} onSendNow={() => sendNow.current()} onReports={() => { stash(); reports('entry'); }} onClose={close} />
       ) : at === 'closed' ? (
-        <Closed received={received} heading={heading} onReport={fresh(again)} onReports={fresh(() => step('notes'))} />
+        <Closed received={received} waiting={waiting} heading={heading} onContinue={fresh(() => { if (waiting) edit(waiting); })} onReport={fresh(again)} onReports={fresh(() => reports('closed'))} />
       ) : at === 'notes' ? (
-        <Reports own={own} removed={removed} heading={heading} fresh={fresh} onBack={() => step('entry')} onNew={again} onOwn={setOwn} onRemoved={setRemoved} onEdit={edit}
+        <Reports own={own} removed={removed} heading={heading} fresh={fresh} onBack={() => step(came)} onNew={again} onOwn={setOwn} onRemoved={setRemoved} onEdit={edit}
           onSend={(one) => send(one, 'notes')} onOpen={(one) => { setMail(one); step(one.at === 'offline' ? 'offline' : 'failed'); }} />
       ) : (
         <Outcome state={at} unsure={mail.at === 'failed'} note={mail.note} heading={heading} onRetry={fresh(() => send(mail, at === 'offline' ? 'offline' : 'failed'))} onKeep={fresh(keep)}
-          onDone={fresh(() => step('closed'))} onReports={fresh(() => step('notes'))} />
+          onDone={fresh(() => step('closed'))} onReports={fresh(() => reports('closed'))} />
       )}
     </Room>
   );

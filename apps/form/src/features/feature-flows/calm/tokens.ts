@@ -63,7 +63,7 @@ export const calm = {
   undo: { minHeight: 48, gap: 12, paddingX: 16 },
   opacity: { pressed: 0.7, off: 0, on: 1 },
   /** The light: an oval this many times the page's width, moved with a slow spring that never bounces. */
-  light: { size: 1.9, strongest: 1.3, spring: { stiffness: 42, damping: 15, mass: 1 }, fadeMs: 900 },
+  light: { size: 1.9, strongest: 1.3, behind: 0.34, spring: { stiffness: 42, damping: 15, mass: 1 }, fadeMs: 900 },
   arrive: { ms: 420, step: 60, rise: 10, from: 0.5 },
   /** A group that has to let something else pass first: unseen, though it can already be used, for this long. */
   follow: { waitMs: 130, waitCalmMs: 260, ms: 300 },

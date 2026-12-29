@@ -3,16 +3,20 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Dock, QuietAction, TextAction, W } from '../calm/controls';
+import { Dock, MainButton, QuietAction, TextAction, W } from '../calm/controls';
 import { FigureCredit } from '../calm/figure/Squat';
 import { Arrive } from '../calm/Room';
 import { calm } from '../calm/tokens';
 import { useFlowEnv } from '../kit';
-import type { HeadingRef } from './MarginNote';
+import type { HeadingRef, OwnNote } from './MarginNote';
 import { planScreen, report } from './report-tokens';
 import { WorkoutCopy } from './WorkoutCopy';
 
-export function Closed({ received, heading, onReport, onReports }: { received: boolean; heading: HeadingRef; onReport: () => void; onReports: () => void }) {
+export function Closed({ received, waiting, heading, onContinue, onReport, onReports }: {
+  received: boolean;
+  /** A report that was put away half-way, or changed and not sent. */
+  waiting: OwnNote | null; onContinue: () => void;
+  heading: HeadingRef; onReport: () => void; onReports: () => void }) {
   const env = useFlowEnv();
   const insets = useSafeAreaInsets();
   const [frame, setFrame] = useState(env.height * 0.8);
@@ -25,13 +29,13 @@ export function Closed({ received, heading, onReport, onReports }: { received: b
         <ScrollView testID="margin-closed" showsVerticalScrollIndicator={false} contentContainerStyle={[s.content, { paddingHorizontal: env.gutter, paddingTop: insets.top + calm.page.top }]}>
           <View style={s.head} onLayout={(event) => setTop(event.nativeEvent.layout.height)}>
             <View ref={heading}><W role="sectionTitle" accessibilityRole="header" aria-level={1}>Back in your workout</W></View>
-            <W shade="soft">{received ? 'Your report was received.' : 'Everything is as you left it.'}</W>
+            <W shade="soft">{received ? 'Your report was received.' : waiting ? (waiting.at === 'draft' ? 'Your report isn’t finished. It’s saved on this phone.' : 'Your report is saved on this phone.') : 'Everything is as you left it.'}</W>
           </View>
           <Arrive style={s.copy}><WorkoutCopy plan={plan} part={null} lone={false} focusHeight={0} resting still onPick={nothing} /><FigureCredit /></Arrive>
         </ScrollView>
       </View>
       <Dock testID="margin-dock">
-        <QuietAction label="Report a problem" testID="margin-reopen" onPress={onReport} />
+        {waiting ? <MainButton label="Continue your report" testID="margin-continue" onPress={onContinue} /> : <QuietAction label="Report a problem" testID="margin-reopen" onPress={onReport} />}
         <TextAction label="Your reports" testID="margin-closed-notes" onPress={onReports} style={s.centre} />
       </Dock>
     </>
