@@ -95,6 +95,8 @@ const entriesOf = (workout: Session, only: string | null) => only ? workout.entr
 
 // Each workout and snack is rounded once, here. Everything else adds these whole numbers, so bars, totals and History always agree.
 export const minutesOf = (seconds: number) => seconds > 0 ? Math.max(1, Math.round(seconds / 60)) : 0;
+/** Half a minute is the least that adds a minute to the week. Anything shorter still counts as a snack. */
+export const snackMinutes = (seconds: number) => seconds < 30 ? 0 : minutesOf(seconds);
 export const weightOf = (workout: Session, unit: Unit, only: string | null = null) =>
   Math.round(displayLoad(entriesOf(workout, only).reduce((sum, entry) => sum + entry.reps * entry.kg, 0), unit));
 const sumOf = <T,>(items: readonly T[], value: (item: T) => number) => items.reduce((sum, item) => sum + value(item), 0);
@@ -105,7 +107,7 @@ export function countFor(measure: Measure, only: string | null, workouts: readon
 }
 
 export function amountOf(count: Count, only: string | null, workouts: readonly Saved[], snacks: readonly Snack[], unit: Unit): Amount {
-  if (count === 'minutes') return { main: sumOf(workouts, item => minutesOf(item.seconds)), extra: sumOf(snacks, item => minutesOf(item.seconds)) };
+  if (count === 'minutes') return { main: sumOf(workouts, item => minutesOf(item.seconds)), extra: sumOf(snacks, item => snackMinutes(item.seconds)) };
   return { main: sumOf(workouts, item => count === 'weight' ? weightOf(item, unit, only) : sumOf(entriesOf(item, only), entry => entry.reps)), extra: 0 };
 }
 

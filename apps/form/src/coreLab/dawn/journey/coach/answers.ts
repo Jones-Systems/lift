@@ -116,14 +116,15 @@ export const leaveIt: Answer = {
 };
 /** Says in so many words that they are fine again. */
 const recovered = (text: string) => text === say.fine
-  || heard(text, /\b(i feel|i[’']m feeling|feeling|i[’']m|i am|all) (much |a lot |completely |totally |quite |absolutely |all )?(fine|better|good|great|ok|okay|well|normal|alright|ready)\b|\b(it|that)([’']s| is| has) (all )?(gone|passed|stopped|over|better)\b/)
-    && !heard(text, /\b(not|no|never|until|unless|but|if|when|\w+n[’']t)\b/);
+  || heard(text, /\b(i feel|i[’']m feeling|feeling|i[’']m|i am|all) (much |a lot |completely |totally |quite |absolutely |all )?(fine|better|good|great|ok|okay|well|normal|alright|ready)\b|\b(it|that)([’']s| is| has) (all )?(gone|passed|stopped|over|better)\b|^(much |a lot |all )?better now\b/)
+    && !heard(text, /\b(not|no|never|until|unless|but|if|when|still|though|except|aches?|aching|sore|stiff|almost|nearly|\w+n[’']t)\b/);
 /** Wants to end the workout. Someone who asks for that is never kept. */
 const stopping = (text: string) => heard(text, new RegExp([
-  /\b(want to|wanna|need to|like to|have to|going to|can i|could i|let me|let[’']s|i[’']ll|gonna) (just |please )?(stop|quit|finish|end|leave)\b(?! (my|the) (knee|back|shoulder|hip)|smoking)/,
-  /\b(stop|end|quit|finish|leave|cancel) (now|here|early|today|for today|for now|(the|my|this) (workout|session|training))\b/, /^(please )?(stop|quit|enough|no more|i give up|that[’']s enough|i[’']m done|i am done|done)[.! ]*$/,
-  /\b(had enough|done for (today|now)|can[’']t (go on|continue|carry on|do (any )?more))\b/,
-].map(({ source }) => source).join('|')));
+  /\b(want to|wanna|need to|like to|have to|going to|can (i|we)|could (i|we)|should i|(i|we) should|let me|let[’']s|i[’']ll|gonna) (just |please )?(stop|quit|finish|end|leave)\b(?! (doing|using|having|smoking|my|for lunch)\b)/,
+  /\b(stop|end|quit|finish|leave|cancel) (now|here|early|today|for today|for now|(the|my|this) (workout|session|training))\b/, /^(please )?(stop|quit|finish|end|enough|no more|i give up|that[’']s enough|i[’']m done|i am done|done)[.! ]*$/,
+  /\b(had enough|done for (today|now)|can[’']t (go on|continue|carry on|finish|do (any )?more))\b/,
+].map(({ source }) => source).join('|')))
+  && !heard(text, /\b(don[’']t|do not|didn[’']t|never|when|how) (\w+ )?(want|wanna|need|like|have|going|do|should|can|to|stop|i)\b/) && !minutesIn(text);
 
 const spoken: Record<string, number> = { five: 5, ten: 10, fifteen: 15, twenty: 20, 'twenty-five': 25, thirty: 30, 'thirty-five': 35, forty: 40, 'half an hour': 30, 'an hour': 60, 'one hour': 60 };
 /** The minutes a message names, if any. */
@@ -160,12 +161,16 @@ const variety = ({ profile, active }: Facts, move?: Move): Answer => {
  * The sample coach. It answers from the words it recognises and says so when it does not.
  * Anything that sounds like a symptom always comes first.
  */
-export function answer(text: string, facts: Facts): Answer {
+/** People often type without the apostrophe. */
+const spelled = (text: string) => text.replace(/\b(don|doesn|didn|isn|haven|hasn|couldn|shouldn|aren|wasn)t\b/gi, '$1’t').replace(/\bim\b/gi, 'I’m').replace(/\bits (?=(gone|passed|over|better|ok|okay|fine)\b)/gi, 'it’s ');
+
+export function answer(typed: string, facts: Facts): Answer {
+  const text = spelled(typed);
   const { profile, plan, active, hurt } = facts;
   const during = !!active;
   const joint = joints.find(area => heard(text, new RegExp(`\\b${area.replace(/s$/, '')}s?\\b`)) && !heard(text, /\b(come|came|go|going|get|getting|be|i’m|i'm|am|right) back\b/));
-  const swap = text === say.change || heard(text, /\b(swap\w*|replace\w*|instead|something else|(don[’']t|do not) (like|enjoy|want)|hate|(can[’']t|cannot|can not) do)\b/);
-  if (breathing(text) && !hurt) return { text: 'Breathe out as you push, lift or stand up, and in on the way back.', more: 'Try not to hold your breath. If breathing ever feels hard, stop and tell me.' };
+  const swap = text === say.change || heard(text, /\b(swap\w*|replace\w*|stop doing|instead|something else|(don[’']t|do not) (like|enjoy|want)|hate|(can[’']t|cannot|can not) do)\b/);
+  if (breathing(text)) return hurt ? leaveIt : { text: 'Breathe out as you push, lift or stand up, and in on the way back.', more: 'Try not to hold your breath. If breathing ever feels hard, stop and tell me.' };
   if (heard(withoutDenials(withoutHistory(text)), symptoms) && text !== say.prefer) return stopNow(during);
   if (withoutDenials(text) !== text && withoutDenials(text) !== text.toLowerCase()) return { text: 'I’m glad to hear that.', more: 'If anything changes, stop and tell me.', body: 'well', next: during ? openersDuring : [say.time, say.show, say.change] };
   if (cleared(text)) return { text: 'Good. Go by what they told you, above anything I suggest.', body: 'well', ...(profile.avoid === 'pause' ? { offer: { kind: 'resume' }, next: [] } : { next: during ? openersDuring : [say.lighter, say.shorter, say.show] }) };
@@ -188,8 +193,12 @@ export function answer(text: string, facts: Facts): Answer {
     return during ? { text: 'Of course. You can stop here.', more: logged ? `${logged === 1 ? 'The set' : `The ${logged} sets`} you’ve done will be saved.` : 'No sets are logged yet, so nothing is lost.', offer: { kind: 'stop' } }
       : { text: 'Of course. There’s no workout open.', more: 'You can also pause training, for as long as you like.', offer: { kind: 'stop' } };
   }
-  if (heard(text, /\b(how (long|much)|when)\b.*\b(rest|break|pause)\b|\brest (time|long|between)\b|\bbetween sets\b/)) {
+  if (heard(text, /\b(how (long|much)|when)\b.*\b(rest|break|pause)\b|\brest (time|long|longer|more|between)\b|\btake a (break|breather)\b|\bbetween sets\b/)) {
     return { text: 'About a minute between sets suits most people.', more: 'Take longer if you’re still breathing hard. The rest timer lets you add time or go on early.', next: during ? [say.show, say.lighter] : [say.set, say.show] };
+  }
+  if (heard(text, /\bhow many (reps?|sets?|repetitions?)\b/)) {
+    const [first] = plan.moves;
+    return { text: 'Your workout sets that for each exercise.', more: `The ${first.name.toLowerCase()} is ${countOf(first.sets, 'set')} of ${countOf(first.reps, 'rep')}, for example. You can change it as you go.`, next: [say.rep, say.set, say.lighter] };
   }
   const missing = heard(text, /\b(no|without|need a|instead of a|(don[’']t|do not|haven[’']t|have not) (have|got|own)( any| an?| the)?)\b/);
   if (missing && heard(text, /\b(chair|table|bench|counter|stool)\b/)) {
@@ -201,13 +210,14 @@ export function answer(text: string, facts: Facts): Answer {
     return { text: 'Heavy enough that the last two reps feel slow, but still steady.', more: `${load ? `Your ${load.name.toLowerCase()} is set to ${loadText(load.kg, profile.unit)}. ` : ''}If you hold your breath or lose the movement, go lighter.`, next: [say.lighter, say.easy] };
   }
   const daily = /\b(every ?day|daily|(two|2|three|3) days (running|in a row)|days in a row|(seven|7) days)\b/;
-  if (heard(text, daily) && heard(text, /\b(train\w*|work\w*|exercis\w*|lift\w*|do (this|it|these)|strength)\b/) || heard(text, /\bhow (often|many (days|times))\b/)) {
+  if (heard(text, daily) && heard(text, /\b(train\w*|work\w*|exercis\w*|lift\w*|(do|did|doing) (this|it|these)|strength)\b/) || heard(text, /\bhow (often|many (days|times))\b|\brest days?\b|\bshould i rest (today|tomorrow)\b/)) {
     return { text: 'Two or three strength workouts a week is plenty, with a day between them.', more: 'Your muscles need that day to recover. A walk or an exercise snack is fine on the others.', offer: week.offer };
   }
-  if (heard(text, /\b(new to|never (done|tried|lifted|exercised|trained|worked out)|beginner|just starting|first time)\b|\b(i[’']m|i am) (over )?[4-9]\d\b(?! ?(kg|lbs?|min\w*|pounds|kilos))/)) {
+  if (heard(text, /\b(new to|never (done|tried|lifted|exercised|trained|worked out)|beginner|just starting|first time|new here)\b|\b(i[’']m|i am) (over )?[4-9]\d\b(?! ?(kg|lbs?|min\w*|pounds|kilos))/)) {
+    if (during) return { text: 'Welcome. We can make this one gentler.', more: 'Stop at any time. If you have a health condition, check with your doctor before the next one.', offer: { kind: 'lighter' }, next: [say.show, say.rep] };
     const gentle = option(profile, { experience: 'new' }, 'Beginner workouts');
     return {
-      text: 'Welcome. We can start gently.', more: 'If you have a health condition, or it’s been a long while, check with your doctor first.',
+      text: profile.experience === 'new' ? 'Welcome. Your workouts already start gently.' : 'Welcome. We can start gently.', more: 'If you have a health condition, or it’s been a long while, check with your doctor first.',
       ...(profile.experience === 'new' ? { next: [say.show, say.rep, say.shorter] }
         : { offer: { kind: 'choices', about: 'Start gently', choices: [{ ...gentle, detail: `${gentle.detail}, 6 reps at a time` }] }, next: [say.show, say.rep] } as const),
     };

@@ -7,7 +7,7 @@ import { Tap } from '../motion';
 import { Fold, Mark, useFold } from '../plan/fold';
 import { Chevron } from '../plan/MoveRow';
 import { Button, d, Txt, useLarge } from '../ui';
-import { fullDate, minutesOf, minutesText, weightOf, weightText, type Unit } from './data';
+import { fullDate, minutesOf, minutesText, snackMinutes, weightOf, weightText, type Unit } from './data';
 import { g } from './tokens';
 
 const say = (at: number, options: Intl.DateTimeFormatOptions) => new Date(at).toLocaleDateString('en-US', options);
@@ -79,7 +79,8 @@ function SetsDone({ workout, unit }: { workout: Saved; unit: Unit }) {
 
 /** A short burst of movement takes one slim line. */
 export function SnackEntry({ snack, lit }: { snack: Snack; lit?: number }) {
-  const minutes = minutesText(minutesOf(snack.seconds));
+  const counted = snackMinutes(snack.seconds);
+  const minutes = counted ? minutesText(counted) : 'under 1 min';
   const large = useLarge();
   const weekday = say(snack.at, { weekday: 'short' }), date = say(snack.at, { month: 'short', day: 'numeric' });
   return (

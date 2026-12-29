@@ -2,7 +2,7 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { haptic } from '../../../../features/shared/motion';
 import { displayLoad, formatNumber } from '../../../../features/training/model';
 import type { Plan, Profile } from '../../../contract';
-import { countOf, moveLabel, targetsOf } from '../model';
+import { countOf, moveLabel, targetsOf, weekday } from '../model';
 import { DawnScroll, Rise } from '../motion';
 import { listed, sizeOf } from '../plan/days';
 import { Rested } from '../plan/Rested';
@@ -22,7 +22,7 @@ function atHand(plan: Plan, unit: Profile['unit']) {
 
 /** Names today's workout and lists it. A workout begins only from the button that says so. */
 export function Ready() {
-  const { active, go, latest, plan, profile, resumable, scheduleText, stopping } = useDawn();
+  const { active, go, latest, now, plan, profile, resumable, scheduleText, stopping } = useDawn();
   const large = useLarge();
   const ground = useGround();
   const { width, height } = useWindowDimensions();
@@ -36,7 +36,7 @@ export function Ready() {
 
   const inset = { paddingHorizontal: gutter };
   const short = height < p.short;
-  const lead = active ? 'Still open' : partial ? 'Not finished yet' : saved ? 'You’ve already trained today' : scheduleText ? `Moved to ${scheduleText}` : 'Today’s workout';
+  const lead = active ? 'Still open' : partial ? 'Not finished yet' : saved ? 'You’ve already trained today' : scheduleText ? `Moved to ${scheduleText}` : profile.days.includes(weekday(new Date(now))) ? 'Today’s workout' : 'Extra workout today';
   const detail = open ? `${open.entries.length} of ${countOf(shown.total, 'set')} done.`
     : saved ? 'It’s saved in your history.' : undefined;
   // The pictures take the height that is left, so a short workout fills the page and a long one still fits it.

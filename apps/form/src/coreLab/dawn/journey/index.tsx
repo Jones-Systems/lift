@@ -122,7 +122,7 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
     if (!same) {
       shelf.current[kind(profile)] = kept;
       setEdits(shelf.current[kind(next)] ?? {});
-      if (!quiet && Object.keys(kept).length) tell('New workouts for your new choice. Your changes are kept with the old ones.', undo);
+      if (!quiet && Object.keys(kept).length) tell('New workouts. Your own changes are kept.', undo);
     }
     return undo;
   };

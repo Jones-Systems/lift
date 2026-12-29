@@ -52,7 +52,7 @@ function Pick({ option, checked, onPress }: { option: Option<string>; checked: b
 function saidOf(key: Key, value: string, rebuilt: boolean) {
   if (value === 'pause') return 'Nothing is planned until you resume.';
   if (key === 'unit') return 'Every weight follows this now.';
-  return rebuilt ? 'Your workouts are new. Your own changes are set aside.' : 'Your workouts follow this now.';
+  return rebuilt ? 'Your workouts follow this now. Your own changes are kept for when you change back.' : 'Your workouts follow this now.';
 }
 
 type Said = (text: string, undo: () => void) => void;
@@ -75,7 +75,7 @@ function Chooser({ open, said, close }: { open: Key; /** Says what changed under
   const rebuilt = open !== 'unit' && edited();
   return (
     <Sheet title={ask} close={close} testID="settings-sheet"
-      detail={rebuilt ? 'This makes new workouts, so your own changes are set aside. You can undo it.' : open === 'unit' ? undefined : 'Your next workouts follow this.'}>
+      detail={rebuilt ? 'This makes new workouts. Your own changes are kept for when you change back.' : open === 'unit' ? undefined : 'Your next workouts follow this.'}>
       <View accessibilityRole="radiogroup" accessibilityLabel={ask}>
         {(options[open] as Option<string>[]).map(option => (
           <Pick key={option.value} option={option} checked={profile[open] === option.value} onPress={() => {

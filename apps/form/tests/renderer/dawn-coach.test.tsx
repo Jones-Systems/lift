@@ -128,19 +128,23 @@ describe('Dawn Coach', () => {
   test.each(['I feel fine now', 'I’m feeling much better', 'the pain is gone', 'my doctor says I’m fine to exercise', 'it has passed'])('takes “%s” as the end of it', words => {
     expect(answer(words, hurt)).toMatchObject({ body: 'well' });
   });
-  test.each(['I’m not fine', 'it still hurts', 'the chest pain is gone but I feel dizzy', 'I will feel better if I swap it'])('does not take “%s” as the end of it', words => {
+  test.each(['I’m not fine', 'it still hurts', 'the chest pain is gone but I feel dizzy', 'I’m fine but it still aches', 'I’m fine, it still aches', 'I will feel better if I swap it'])('does not take “%s” as the end of it', words => {
     expect(answer(words, hurt).body).toBe('hurt');
   });
 
-  test.each(['I want to stop', 'can I stop now?', 'I need to finish early', 'stop', 'I’m done', 'end the workout'])('lets someone stop who says “%s”', words => {
+  test.each(['I want to stop', 'can I stop now?', 'I think I should stop', 'please can we stop', 'I need to finish early', 'stop', 'I’m done', 'end the workout'])('lets someone stop who says “%s”', words => {
     expect(answer(words, { ...facts, active: newWorkout(facts.plan, 0) })).toMatchObject({ text: 'Of course. You can stop here.', offer: { kind: 'stop' } });
     expect(answer(words, facts).offer).toEqual({ kind: 'stop' });
+  });
+
+  test.each(['I don’t want to stop', 'when should I stop?', 'can I stop doing squats', 'I have to leave in ten minutes'])('does not end anything for “%s”', words => {
+    expect(answer(words, { ...facts, active: newWorkout(facts.plan, 0) }).offer?.kind).not.toBe('stop');
   });
 
   test.each([
     ['make it easier', /two reps off/, 'lighter'], ['easier', /two reps off/, 'lighter'], ['I’m 72 and new to this', /start gently/, 'choices'], ['can I train every day', /day between/, 'ways'],
     ['what is a rep', /^A rep is one full movement/, undefined], ['what is a set', /^A set is a few reps/, undefined], ['how long should I rest', /About a minute/, undefined],
-    ['I don’t have a chair', /counter/, undefined], ["I don't have a chair", /counter/, undefined], ['how heavy should I go', /last two reps/, undefined], ['I’m tired every day', /That’s fine/, 'ways'],
+    ['I don’t have a chair', /counter/, undefined], ['I dont have a chair', /counter/, undefined], ['I need a rest day', /day between/, 'ways'], ['how many sets', /for each exercise/, undefined], ["I don't have a chair", /counter/, undefined], ['how heavy should I go', /last two reps/, undefined], ['I’m tired every day', /That’s fine/, 'ways'],
   ])('has an answer to “%s”', (words, expected, kind) => {
     const reply = answer(words, facts);
     expect(reply.text).toMatch(expected);

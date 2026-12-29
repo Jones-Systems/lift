@@ -15,8 +15,6 @@ import { d, IconButton, Txt } from './ui';
 export { Still, type Demo };
 /** Someone low on the floor has their feet where the Turn button would be, and free space above. */
 const lying = (id: MoveId) => FRAMES[id].up < 1;
-/** Whether this exercise has a person who shows it. */
-export const canTurn = (move: Demo) => turnsOf(move) !== null;
 
 /**
  * Someone showing an exercise, as large as this box allows, feet near its lower edge. Drag sideways to turn; up and down

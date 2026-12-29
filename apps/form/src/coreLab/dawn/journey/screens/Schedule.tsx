@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { haptic } from '../../../../features/shared/motion';
 import { webChoice } from '../../../../features/shared/webChoice';
 import type { Profile } from '../../../contract';
+import { unbroken } from '../../../kit';
 import { countOf, dayFrom, weekday, type DayMark } from '../model';
 import { DawnScroll, Tap } from '../motion';
 import { useDawn } from '../state';
@@ -98,7 +99,7 @@ export function Schedule() {
             <Txt role="title" header>Length of a workout</Txt>
             <View>
               <Segments label="Length of a workout" options={lengths} value={profile.minutes} onChange={(minutes: Profile['minutes']) =>
-                changed.said('length', edited() ? `Workouts are ${minutes} minutes now. They are new, so your own changes are set aside.` : `Workouts are ${minutes} minutes now.`, setProfile({ ...profile, minutes }, true))} />
+                changed.said('length', edited() ? `Workouts are ${minutes} minutes now. Your own changes are kept for when you change back.` : `Workouts are ${minutes} minutes now.`, setProfile({ ...profile, minutes }, true))} />
               <Changed at="length" changed={changed} />
             </View>
           </View>
@@ -117,7 +118,7 @@ export function Schedule() {
               {!i && <WeekKey week={week} />}
               {!i && reschedule && (
                 <View style={s.move}>
-                  {(scheduleText || extra) && <Txt tone="muted">{scheduleText ? `${extra ? 'The extra' : 'Today’s'} workout is moved to ${scheduleText}.` : `Extra workout today: ${(active?.plan ?? plan).name}`}</Txt>}
+                  {(scheduleText || extra) && <Txt tone="muted">{scheduleText ? `${extra ? 'The extra' : 'Today’s'} workout is moved to ${scheduleText}.` : `Extra workout today: ${unbroken((active?.plan ?? plan).name)}`}</Txt>}
                   <Button kind="soft" icon="calendar-clock" label={extra ? 'Move the extra workout' : 'Move today’s workout'} onPress={reschedule} />
                 </View>
               )}
