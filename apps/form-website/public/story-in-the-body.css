@@ -110,6 +110,23 @@ html:has(.itb) { -webkit-text-size-adjust: 100%; }
 .itb-footer p { margin: 0; }
 .itb-footer p:last-child { flex-basis: 100%; }
 
+/* A phone on its side: every word smaller, so that nothing runs into the logo, a head or the edge. */
+@media (max-height: 500px) and (min-aspect-ratio: 4/5) {
+  .is-live .itb-copy :is(h1, h2), .is-live .itb-second, .is-live :is(#scene-title-7, #scene-title-8, #scene-title-10) { font-size: clamp(1.6rem, 9svh, 2.4rem); }
+  .is-live .itb-copy.at-top { top: .8rem; padding: 0 9rem 0 6rem; }
+  .is-live .itb-copy.side-left { top: 3.1rem; max-width: none; padding: 0 clamp(1.1rem, 3.4vw, 3.2rem); }
+  .is-live .itb-fact { width: 13.5rem; }
+  .is-live .itb-fact strong { font-size: 2.2rem; }
+  .is-live .itb-fact p { margin: .1rem 0 .2rem; font-size: .84rem; line-height: 1.25; }
+  .is-live .itb-record { top: 3.2rem; }
+  .is-live .itb-record h3 { font-size: 1.7rem; }
+  .is-live .itb-record ul { margin-top: .5rem; }
+  .is-live .itb-record li { margin-top: .45rem; }
+  .is-live .itb-record li strong { font-size: 1.7rem; }
+  .is-live .itb-record li p { font-size: .95rem; }
+  .is-live .itb-record .itb-record-note { margin-top: .7rem; }
+}
+
 @media (max-aspect-ratio: 4/5) {
   .itb h1, .itb h2, .itb .itb-second { font-size: clamp(2.5rem, 12.4vw, 5rem); }
   .itb-copy, .itb-copy.at-top { top: 11svh; left: 1.25rem; right: 1.25rem; width: auto; max-width: none; }
