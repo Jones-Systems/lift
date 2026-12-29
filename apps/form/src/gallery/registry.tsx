@@ -11,6 +11,7 @@ import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/Onboardin
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
+import { Lq3Page } from '../features/layouts/lq3/Lq3Page';
 
 export type GalleryPage = Readonly<{
   id: string;
@@ -45,6 +46,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Shell and schedule',
     description: 'The tab bar and stack transitions, schedule-driven Today (first plan included) and week, the Reschedule sheet, edit sheets, Coach and Progress.',
     Component: ShellScheduleGallery,
+  },
+  {
+    id: 'layouts-lq3',
+    title: 'Straight into the workout',
+    description: 'Ten working layouts of one flow, from opening the app to the first set, with the cues leading. Choose one with v=1 to v=10.',
+    Component: Lq3Page,
   },
   {
     id: 'workout-delight',
