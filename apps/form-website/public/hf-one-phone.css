@@ -61,6 +61,7 @@
   .op-stage .hf-strip{order:5}
 }
 @media(min-width:960px) and (max-width:1200px){.op-note{width:clamp(226px,24vw,280px)}.op-note strong{font-size:20px}.op-note span{font-size:16px}.op-note-1{bottom:29svh}.op-note-2{bottom:4svh}}
+.op-end[hidden]{display:none}
 /* The ending: three things to say, each of which goes straight to the phone. */
 .op-end{display:grid;gap:clamp(36px,5vw,72px)}
 .op-end .hf-lead{margin-bottom:26px}
@@ -79,5 +80,5 @@
   .op-note{width:auto}.op-note:nth-child(even){translate:0 16px}
   .op-note button{min-height:0;padding:10px 16px 14px}
 }
-@media(prefers-reduced-motion:reduce){.op-light{transition:none}.op-stage .hf-strip{position:relative;width:100%}
+@media(prefers-reduced-motion:reduce){.op-light{transition:none}.op-stage .hf-strip{position:relative;z-index:2;width:100%}
   @media(min-width:960px){.op-stage{min-height:0}.op-stage .hf-strip{grid-column:1/-1;grid-row:4;justify-content:center;margin-top:48px}.op-notes{bottom:auto;height:100svh}}}

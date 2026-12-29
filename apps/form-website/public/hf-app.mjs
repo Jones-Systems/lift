@@ -55,12 +55,19 @@ export function createApp(glass, {state = initial(), onUse, onChange, figure = {
   const body = glass.querySelector('.a') ? glass : (glass.innerHTML = screen(s), glass);
   const view = () => body.querySelector('[data-scroll]');
   const showPerson = () => { if (!live) return; const host = body.querySelector('[data-fig]'); if (host) stand(host, {...figure}); };
+  /** Scrolls just far enough that what was chosen, the reason and every changed row are in view together. */
+  function follow(v) {
+    const top = v.getBoundingClientRect().top, k = v.getBoundingClientRect().height / v.offsetHeight || 1, y = n => (n.getBoundingClientRect().top - top) / k + v.scrollTop;
+    const from = y(v.querySelector('.a-say')) - 46, last = [...v.querySelectorAll('.a-panel, .a-changed, .a-row.is-changed')].at(-1); if (!last) return;
+    const need = y(last) + last.offsetHeight + v.querySelector('.a-foot').offsetHeight - v.clientHeight;
+    v.scrollTo({top: Math.max(0, Math.min(from, Math.max(need, Math.min(v.scrollTop, from)))), behavior: calm.matches ? 'auto' : 'smooth'});
+  }
   function draw(action) {
     const had = body.contains(document.activeElement) && document.activeElement !== document.body ? document.activeElement : null;
     morph(body, screen(s)); const v = view();
     if (had && !had.isConnected) (body.querySelector('.a-foot .a-main') ?? body.querySelector('.a-view button'))?.focus({preventScroll: true});
     if (v && s.screen === 'coach' && s.chat.length) v.scrollTo({top: v.scrollHeight, behavior: calm.matches || !action ? 'auto' : 'smooth'});
-    if (v && action && ['minutes', 'place', 'sore', 'undo', 'panel'].includes(action.act)) v.scrollTop = 0;
+    if (v && s.screen === 'today' && ['minutes', 'place', 'sore', 'undo', 'panel'].includes(action?.act)) follow(v);
     if (action?.act === 'turn') person?.turn?.(Number(action.v)); else showPerson();
   }
   function dispatch(action) {

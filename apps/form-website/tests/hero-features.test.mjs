@@ -60,12 +60,38 @@ test('a workout goes set by set, rests in between, and a logged set can be taken
 });
 
 test('the coach changes the same plan, says why, and points to help when words sound serious', () => {
-  for (const [text, id] of [['my left knee aches', 'knee'], ['I am travelling', 'hotel'], ['only 15 minutes', 'short'], ['put it back', 'undo'], ['why?', 'why'], ['I have chest pain', 'stop'], ['purple', 'unknown']]) assert.equal(understand(text), id, text);
+  for (const [text, id] of [['my left knee aches', 'knee'], ['I am travelling', 'hotel'], ['only 15 minutes', 'time-15'], ['I am in a hurry', 'short'], ['put it back', 'undo'], ['why?', 'why'], ['I have chest pain', 'stop'], ['purple', 'unknown']]) assert.equal(understand(text), id, text);
+  for (const text of ['I am short of breath', 'My chest hurts', 'my chest feels tight', 'I can’t breathe', 'I nearly fainted', 'I feel dizzy at home', 'my heart is racing']) assert.equal(understand(text), 'stop', text);
+  for (const text of ['Back pain', 'I hurt my back', 'my back is stiff']) assert.equal(understand(text), 'back', text);
+  for (const text of ['My knee feels better', 'my shoulder is fine now', 'Nothing is sore now', 'my back no longer hurts']) assert.equal(understand(text), 'better', text);
+  for (const [text, id] of [['my knee is not better', 'knee'], ['30 minutes', 'time-30'], ['I have half an hour', 'time-30'], ['twenty minutes today', 'time-20'], ['I have an hour', 'time-60'], ['I am back at the gym', 'gym'], ['my wrist hurts', 'elsewhere'], ['Can I do the bench press for my chest press day', 'unknown'], ['I slept badly', 'tired']]) assert.equal(understand(text), id, text);
   const s = run(initial({screen: 'coach'}), [act('ask', 'knee'), act('answer', 'knee')]);
   assert.equal(s.ask.sore, 'knee'); assert.equal(s.typing, false); assert.ok(screen(s).includes('data-act="undo-card"'));
   const undone = reduce(s, act('undo-card', 1)); assert.equal(undone.ask.sore, 'none'); assert.ok(screen(undone).includes('Undone.'));
   assert.equal(run(s, [act('answer', 'knee')]).chat.at(-1).text, 'Today is already set up that way.');
   for (const ask of everyAsk()) assert.equal(new Set(suggestions(initial({ask}))).size, suggestions(initial({ask})).length);
+});
+
+test('what the coach and the reasons say is true for the plan that came out', () => {
+  const words = ['', 'one', 'two', 'three', 'four', 'five'];
+  for (const ask of everyAsk()) for (const id of ['knee', 'shoulder', 'back', 'better', 'hotel', 'home', 'gym', 'short', 'long', 'tired', 'time-10', 'time-20', 'time-30', 'time-60']) {
+    const s = initial({ask, screen: 'coach'}), next = run(s, [act('say', 'x'), act('answer', id)]), says = next.chat.at(-1), label = `${JSON.stringify(ask)} ${id}: ${says.text}`, ids = next.plan.items.map(x => x.id);
+    assert.ok(!/undefined|NaN/.test(screen(next)), label);
+    const kept = /kept the (\w+)/.exec(says.text); if (kept) assert.equal(words.indexOf(kept[1]), ids.length, label);
+    if (/hinge/.test(says.text)) assert.ok(ids.includes('romanian-deadlift'), label);
+    if (/Fifteen/.test(says.text)) assert.equal(next.ask.minutes, 15, label);
+    if (says.card) { assert.ok(Object.keys(says.card.rows).length || says.card.out.length, label); assert.notDeepEqual(next.plan.items, s.plan.items, label); }
+    else assert.deepEqual(next.plan.items, s.plan.items, label);
+    const full = /full at about (\d+)/.exec(next.change?.text ?? ''); if (full) assert.equal(Number(full[1]), next.plan.minutes, label);
+  }
+  assert.match(reduce(initial({ask: {place: 'hotel', sore: 'knee'}}), act('minutes', 45)).change.text, /full at about 23 minutes/);
+});
+
+test('a finished workout stays in the week, also when another one is started', () => {
+  let s = run(initial(), [act('start')]); while (s.session.phase !== 'done') s = run(s, [act('log'), act('next')]);
+  const today = reduce(s, act('go', 'today')); assert.ok(screen(today).includes('Done today.') && screen(today).includes('Sunday and today are done.'));
+  const again = run(today, [act('minutes', 15), act('start')]); assert.equal(again.session.logged.length, 0);
+  assert.deepEqual(weeksOf(again).at(-1), weeksOf(s).at(-1));
 });
 
 test('every demonstration taps only controls that are on the screen, and has three or four finished steps', () => {

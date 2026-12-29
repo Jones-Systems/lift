@@ -67,10 +67,18 @@ const REASON = {
   shoulder: 'Pressing waits for another day. Rows and curls stay below shoulder height.',
   back: 'Nothing today has you leaning forward with a weight.',
 };
-export function reasonFor(kind, plan) {
-  if (kind === 'sore') return plan.sore === 'none' ? 'Everything is back in.' : plan.place === 'gym' ? REASON[plan.sore] : `Kept to movements that ask little of a sore ${SORE[plan.sore].name.toLowerCase()}.`;
-  if (kind === 'place') return {gym: 'The bar and the bench are back in.', home: 'Everything here works with a pair of dumbbells.', hotel: 'Body weight only. The row moves to Thursday.'}[plan.place];
-  return plan.minutes <= 25 ? 'The first movements do the most, so they stay.' : 'There is room for the smaller movements again.';
+const sameList = (a, b) => JSON.stringify(a.items) === JSON.stringify(b.items), has = (plan, id) => plan.items.some(x => x.id === id);
+/** True when the list is full before the time is: a small room, or a sore spot, leaves fewer movements to fill it with. */
+const isFull = plan => plan.asked - plan.minutes > 1;
+/** Why today looks the way it does, worded from what really changed between two plans. */
+export function reasonFor(kind, plan, before) {
+  const about = `about ${plan.minutes} minutes`;
+  if (kind === 'sore') return plan.sore === 'none' ? 'Nothing has to be worked around now.' : before && sameList(before, plan) ? `This list already suits a sore ${SORE[plan.sore].name.toLowerCase()}.` : plan.place === 'gym' ? REASON[plan.sore] : `Kept to movements that ask little of a sore ${SORE[plan.sore].name.toLowerCase()}.`;
+  if (kind === 'place') return plan.place === 'gym' ? 'The bar is back in.' : plan.place === 'home' ? 'Everything here works with a pair of dumbbells.' : `Body weight only${isFull(plan) ? `, ${about}` : ''}.${before && has(before, 'bent-over-row') ? ' The row moves to Thursday.' : ''}`;
+  if (!before || sameList(before, plan)) return `The list is full at ${about}.`;
+  const less = plan.sets < before.sets, full = isFull(plan) ? ` The list is full at ${about}.` : '';
+  if (plan.items.length === before.items.length) return `${less ? 'The same movements, with fewer sets.' : 'The same movements, with more sets.'}${full}`;
+  return less ? 'The first movements do the most, so they stay.' : `There is room for the smaller movements again.${full}`;
 }
 
 /* Words and numbers */
@@ -81,17 +89,19 @@ export const amount = (lb, units) => Math.round(units === 'kg' ? lb * KG : lb).t
 export const load = (x, units) => x.lb === 0 ? 'body weight' : `${amount(x.lb, units)} ${units}${x.each ? ' each' : ''}`;
 export const lifted = x => x.reps * x.lb * (x.each ? 2 : 1);
 
-/* Twelve example weeks. A travel week is in there on purpose: real weeks are not a straight line. */
+/* Twelve example weeks, from Sunday to Saturday, with three workouts planned in each. A travel week is in there on purpose: real weeks
+   are not a straight line. The last week has only just begun: Sunday is done, today is Tuesday, and Thursday is next. */
 export const WEEKS = [
-  ['Oct 5', 14200, 60, 2], ['Oct 12', 15100, 62, 2], ['Oct 19', 17800, 88, 3], ['Oct 26', 16900, 70, 2], ['Nov 2', 19400, 95, 3], ['Nov 9', 6200, 45, 2],
-  ['Nov 16', 18700, 90, 3], ['Nov 23', 21300, 98, 3], ['Nov 30', 22600, 104, 3], ['Dec 7', 21900, 100, 3], ['Dec 14', 24800, 105, 3], ['Dec 21', 19200, 70, 2],
-].map(([week, weight, minutes, workouts]) => ({week, weight, minutes, workouts}));
+  ['Oct 11', 14200, 60, 2], ['Oct 18', 15100, 62, 2], ['Oct 25', 17800, 88, 3], ['Nov 1', 16900, 70, 2], ['Nov 8', 19400, 95, 3], ['Nov 15', 6200, 45, 2],
+  ['Nov 22', 18700, 90, 3], ['Nov 29', 21300, 98, 3], ['Dec 6', 22600, 104, 3], ['Dec 13', 21900, 100, 3], ['Dec 20', 24800, 105, 3], ['Dec 27', 8900, 36, 1],
+].map(([week, weight, minutes, workouts]) => ({week, weight, minutes, workouts, travel: week === 'Nov 15'}));
+export const PER_WEEK = 3;
 export const MEASURES = {weight: 'Weight lifted', minutes: 'Minutes', workouts: 'Workouts'};
 export const GROWN = [['back-squat', 60, 90], ['bent-over-row', 45, 65], ['bench-press', 50, 65]];
 /** The example weeks, with whatever was logged in this visit added to the last one. */
 export function weeksOf(state) {
-  const sum = state.session.logged.reduce((n, x) => n + lifted(x), 0), sets = state.session.logged.length;
-  return WEEKS.map((w, i) => i === WEEKS.length - 1 && sets ? {...w, weight: w.weight + sum, minutes: w.minutes + minutesFor(sets), workouts: w.workouts + 1, today: true} : w);
+  const all = [...state.earlier, ...state.session.logged], sum = all.reduce((n, x) => n + lifted(x), 0);
+  return WEEKS.map((w, i) => i === WEEKS.length - 1 && all.length ? {...w, weight: w.weight + sum, minutes: w.minutes + minutesFor(all.length), workouts: w.workouts + 1, today: true} : w);
 }
 
 export const SECTIONS = {list: 'Today’s movements', week: 'This week', coach: 'A word from your coach'};
@@ -100,7 +110,7 @@ const freshSession = plan => ({on: false, move: 0, set: 1, phase: 'set', logged:
 export function initial(patch = {}) {
   const ask = {...BASE, ...patch.ask}, plan = buildPlan(ask);
   return {
-    screen: 'today', ask, plan, panel: null, past: [], change: null, picked: 0, clock: '6:40',
+    screen: 'today', ask, plan, panel: null, past: [], change: null, picked: 0, clock: '6:40', earlier: [],
     session: {...freshSession(plan), ...patch.session},
     chat: [], typing: false, move: 'back-squat', focus: null, turn: 0,
     measure: 'weight', week: WEEKS.length - 1, look: 'plain', size: 1, units: 'lb', order: ['list', 'week', 'coach'], hidden: [],
@@ -112,7 +122,7 @@ export function initial(patch = {}) {
 function replan(s, ask, kind) {
   const plan = buildPlan(ask), diff = compare(s.plan, plan), same = JSON.stringify(s.ask) === JSON.stringify(ask);
   if (same) return {...s, panel: null};
-  return {...s, ask, plan, panel: null, picked: 0, past: [...s.past, {ask: s.ask, change: s.change}], change: {kind, text: reasonFor(kind, plan), rows: diff.rows, out: diff.out}, session: {...freshSession(plan), logged: s.session.logged}};
+  return {...s, ask, plan, panel: null, picked: 0, past: [...s.past, {ask: s.ask, change: s.change}], change: {kind, text: reasonFor(kind, plan, s.plan), rows: diff.rows, out: diff.out}, session: {...freshSession(plan), logged: s.session.logged}};
 }
 function undo(s) {
   const last = s.past.at(-1); if (!last) return s; const plan = buildPlan(last.ask);
@@ -131,29 +141,58 @@ const isLast = s => s.session.set >= current(s).sets && s.session.move >= s.plan
 export const ASKS = {
   knee: 'My knee is sore today', short: 'I only have 15 minutes', hotel: 'I’m in a hotel this week', shoulder: 'My shoulder is sore', why: 'Why this order?', gym: 'I’m back at the gym', better: 'Nothing is sore now',
 };
+const NUMBER = {ten: 10, fifteen: 15, twenty: 20, 'twenty-five': 25, thirty: 30, 'thirty-five': 35, forty: 40, 'forty-five': 45, fifty: 50, sixty: 60};
+const inWords = n => { const w = Object.keys(NUMBER).find(k => NUMBER[k] === n); return w ? w[0].toUpperCase() + w.slice(1) : String(n); };
+/** Reads a time out of a sentence, in minutes. */
+function timeIn(t) {
+  const digits = /(\d{1,3})\s*-?\s*(?:min|minutes?|m)\b/.exec(t) ?? /^\D*(\d{2})\D*$/.exec(t), word = /\b(ten|fifteen|twenty(?:[- ]five)?|thirty(?:[- ]five)?|forty(?:[- ]five)?|fifty|sixty)\b/.exec(t);
+  if (digits) return Number(digits[1]);
+  if (word) return NUMBER[word[1].replace(' ', '-')];
+  return /half an hour/.test(t) ? 30 : /three.quarters of an hour/.test(t) ? 45 : /quarter of an hour/.test(t) ? 15 : /\b(an|one|1) hour\b/.test(t) ? 60 : null;
+}
+/** What a sentence asks for. Anything that sounds serious comes before everything else. */
 export function understand(text) {
-  const t = text.toLowerCase();
-  if (/chest pain|faint|dizzy|can.?t breathe|numb/.test(t)) return 'stop';
-  if (/undo|go back|put it back|as it was/.test(t)) return 'undo';
-  if (/knee/.test(t)) return 'knee'; if (/shoulder/.test(t)) return 'shoulder'; if (/back.*(sore|ache|hurt|stiff)|(sore|ache|stiff).*back/.test(t)) return 'back';
-  if (/hotel|travel|away|trip/.test(t)) return 'hotel'; if (/home|dumbbell/.test(t)) return 'home'; if (/gym/.test(t)) return 'gym';
-  if (/15|fifteen|quick|short|less time|no time|busy/.test(t)) return 'short'; if (/45|more time|longer/.test(t)) return 'long'; if (/better|fine now|nothing.*sore|not sore/.test(t)) return 'better';
+  const t = text.toLowerCase().replace(/’/g, "'"), hurts = /sore|ach(e|es|y|ing)\b|hurt|pain|stiff|tight|tweak|strain|sprain|spasm|\bbad\b|bother|twinge|swollen|injur/.test(t);
+  if (/chest(?! (press|day|exercise|workout|movement))|breath(?!e out|e in|ing out|ing in)|faint|dizz|light.?headed|numb|palpitation|heart (is )?(rac|pound|hurt|pain|attack|flutter)|collaps|pass(ed|ing) out/.test(t)) return 'stop';
+  if (/undo|put it back|as it was|change it back|never ?mind/.test(t)) return 'undo';
+  if (!/\bnot (any )?(better|good|fine|ok)|isn't (better|good|fine)|\bno better/.test(t) && /\b(better|healed|recovered)\b|(is|are|feels?|'s) (all )?(fine|good|great|ok|okay|gone)\b|no longer|not sore|n't (hurt|sore)|no (more )?pain|pain.?free|(nothing|none).*(sore|hurt)/.test(t)) return 'better';
+  if (/knee/.test(t)) return 'knee'; if (/shoulder/.test(t)) return 'shoulder'; if (/\bback\b|spine/.test(t) && hurts) return 'back';
+  if (hurts) return 'elsewhere';
+  const minutes = timeIn(t); if (minutes !== null) return `time-${Math.min(60, Math.max(10, minutes))}`;
+  if (/hotel|travel|away|\btrip\b/.test(t)) return 'hotel'; if (/\bhome\b|dumbbell/.test(t)) return 'home'; if (/\bgym\b/.test(t)) return 'gym';
+  if (/quick|\bshort|less time|no time|not much time|busy|hurry|\brush|late\b/.test(t)) return 'short'; if (/more time|longer|extra time/.test(t)) return 'long';
+  if (/tired|exhausted|slept|sleep|no energy|worn out/.test(t)) return 'tired';
   if (/why|order|reason/.test(t)) return 'why';
   return 'unknown';
 }
-const TURN = {knee: ['sore', {sore: 'knee'}], shoulder: ['sore', {sore: 'shoulder'}], back: ['sore', {sore: 'back'}], better: ['sore', {sore: 'none'}], hotel: ['place', {place: 'hotel'}], home: ['place', {place: 'home'}], gym: ['place', {place: 'gym'}], short: ['minutes', {minutes: 15}], long: ['minutes', {minutes: 45}]};
-const OPENING = {knee: 'Then we leave the squats out and hinge at the hips instead.', shoulder: 'Then nothing goes overhead and nothing is pressed today.', back: 'Then nothing today bends you forward with a weight.', better: 'Good to hear. The full plan is back.', hotel: 'Your body weight is enough for this week.', home: 'A pair of dumbbells covers it.', gym: 'Back to the bar and the bench.', short: 'Fifteen minutes still counts. I kept the three that matter most.', long: 'There is room for one more round of the main movements.'};
+const TURN = {knee: ['sore', 'knee'], shoulder: ['sore', 'shoulder'], back: ['sore', 'back'], better: ['sore', 'none'], hotel: ['place', 'hotel'], home: ['place', 'home'], gym: ['place', 'gym'], short: ['minutes', 15], long: ['minutes', 45]};
+const COUNT = ['', 'one', 'two', 'three', 'four', 'five'];
+/** What the coach says, worded from the plan that came out of it. */
+function reply(id, plan, before) {
+  if (id === 'knee') return has(plan, 'romanian-deadlift') ? 'Then we leave the squats out and hinge at the hips instead.' : 'Then we leave out whatever bends the knee most.';
+  if (id === 'shoulder') return 'Then nothing goes overhead and nothing is pressed today.';
+  if (id === 'back') return 'Then nothing today bends you forward with a weight.';
+  if (id === 'better') return 'Good to hear. We no longer work around it.';
+  if (id === 'hotel') return 'Your body weight is enough while you are away.';
+  if (id === 'home') return 'A pair of dumbbells covers it.';
+  if (id === 'gym') return 'Good, the bar is back in.';
+  if (plan.sets < before.sets) return `${id === 'tired' ? 'Then a shorter day is enough.' : `${inWords(plan.asked)} minutes still counts.`} ${plan.items.length < before.items.length ? `I kept the ${COUNT[plan.items.length]} that matter most.` : 'Same movements, fewer sets.'}`;
+  return plan.items.length > before.items.length ? 'Good, then the smaller movements fit in too.' : 'Good, then there is room for more sets.';
+}
 export function answer(s, id) {
-  if (TURN[id]) {
-    const [kind, part] = TURN[id], next = replan(s, {...s.ask, ...part}, kind);
-    if (next.ask === s.ask) return {...s, chat: [...s.chat, {who: 'coach', text: 'Today is already set up that way.'}]};
-    return {...next, chat: [...s.chat, {who: 'coach', text: OPENING[id], card: {after: next.plan, rows: next.change.rows, out: next.change.out, why: next.change.text, depth: next.past.length}}]};
-  }
+  const turn = TURN[id] ?? (id === 'tired' ? ['minutes', s.ask.minutes > 25 ? 25 : 15] : /^time-\d+$/.test(id) ? ['minutes', Number(id.slice(5))] : null);
   const say = (text, extra) => ({...s, ...extra, chat: [...s.chat, {who: 'coach', text}]});
+  if (turn) {
+    const [kind, v] = turn, next = replan(s, {...s.ask, [kind]: v}, kind);
+    if (next.ask === s.ask) return say('Today is already set up that way.');
+    if (sameList(s.plan, next.plan)) return {...next, chat: [...s.chat, {who: 'coach', text: kind === 'minutes' ? `${next.change.text} No need to add more.` : 'Nothing has to change for that. Today already suits it.'}]};
+    return {...next, chat: [...s.chat, {who: 'coach', text: reply(id, next.plan, s.plan), card: {after: next.plan, rows: next.change.rows, out: next.change.out, why: next.change.text, depth: next.past.length}}]};
+  }
   if (id === 'undo') return s.past.length ? {...undo(s), chat: [...s.chat, {who: 'coach', text: 'Done. Today is back to how it was.'}]} : say('Nothing has been changed yet.');
-  if (id === 'why') return say(`${s.plan.items[0].name} comes first because it asks the most of you. The smaller movements come after, when you are warm.`);
-  if (id === 'stop') return say('Please stop for today and get medical help now if it does not pass. Your plan can wait.');
-  return say('This example understands time, place and sore spots. Try one of the lines below.');
+  if (id === 'why') return say(`${s.plan.items[0].name} comes first because it asks the most of you. The rest follows when you are warm.`);
+  if (id === 'stop') return say('Please stop for today. Chest pain, trouble breathing or feeling faint needs medical help now. Your plan can wait.');
+  if (id === 'elsewhere') return say('This example only knows sore knees, shoulders and backs. If something hurts while you train, stop and rest it.');
+  return say('This example understands minutes, places, and a sore knee, shoulder or back. Try one of the lines below.');
 }
 export const suggestions = s => [s.ask.sore === 'none' ? 'knee' : 'better', s.ask.minutes > 15 ? 'short' : 'why', s.ask.place === 'hotel' ? 'gym' : 'hotel', 'why'].filter((x, i, l) => l.indexOf(x) === i).slice(0, 3);
 
@@ -171,7 +210,7 @@ export function reduce(s, {act, v}) {
     case 'keep': return {...s, change: null};
     case 'pick': return {...s, picked: Number(v)};
     case 'open-move': return {...s, screen: 'moves', move: v, focus: null, turn: 0};
-    case 'start': return {...s, screen: 'workout', panel: null, change: null, session: n.on && n.phase !== 'done' ? n : {...freshSession(s.plan), on: true}};
+    case 'start': return {...s, screen: 'workout', panel: null, change: null, ...(n.on && n.phase !== 'done' ? {} : {earlier: [...s.earlier, ...n.logged], session: {...freshSession(s.plan), on: true}})};
     case 'reps': return {...s, session: {...n, reps: within(n.reps + Number(v), 1, 30)}};
     case 'lb': return {...s, session: {...n, lb: within(n.lb + Number(v), 0, 400)}};
     case 'muscles': return {...s, session: {...n, muscles: !n.muscles}};

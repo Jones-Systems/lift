@@ -73,6 +73,8 @@
 .a-row-name{font-weight:600;font-size:calc(var(--u)*18*var(--t));line-height:1.2}
 .a-row-sets{font-size:calc(var(--u)*15*var(--t));color:var(--soft)}
 .a-row-change{justify-self:start;margin-top:calc(var(--u)*1);font-size:calc(var(--u)*15*var(--t));font-weight:600;color:#7a4a00}
+.a-row-done{justify-self:start;font-size:calc(var(--u)*15*var(--t));font-weight:600;color:var(--green)}
+.a-changed.is-finished{background:#dcebe3}
 .a-row.is-changed{animation:a-mark 2.4s ease-out}
 .a-row.is-on .a-row-name{color:var(--green)}
 .a-out{padding:calc(var(--u)*2) 0 calc(var(--u)*6);font-size:calc(var(--u)*15*var(--t));color:var(--soft)}
@@ -112,8 +114,8 @@
 .a[data-phase=rest] button:focus-visible{outline-color:#ffe7b3}
 .a-rest-top{padding-top:calc(var(--u)*10)}
 .a-rest-top p:first-child{font-size:calc(var(--u)*18*var(--t))}
-.a .a-clock{font:700 calc(var(--u)*76*var(--t))/1 var(--head);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.a-rest .a-fig{flex:1;min-height:calc(var(--u)*150);margin:0 calc(var(--u)*-20)}
+.a .a-clock{font:700 calc(var(--u)*76*min(var(--t),1.1))/1 var(--head);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.a-rest .a-fig{flex:1;min-height:calc(var(--u)*(570 - 420*var(--t)));margin:0 calc(var(--u)*-20)}
 .a-next{padding:calc(var(--u)*8) 0 calc(var(--u)*4);font-size:calc(var(--u)*18*var(--t));line-height:1.3}
 .a-saved{display:flex;align-items:center;gap:calc(var(--u)*8);margin:0 calc(var(--u)*-12) 0 0;animation:a-rise .3s ease-out}
 .a-saved p{flex:1;font-size:calc(var(--u)*16*var(--t));color:var(--soft)}

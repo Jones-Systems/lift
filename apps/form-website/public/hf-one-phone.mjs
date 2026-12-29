@@ -4,7 +4,7 @@ import {initial} from './hf-model.mjs';
 
 const $ = q => document.querySelector(q), stage = $('.op-stage'), rail = $('[data-notes]'), buttons = [...rail.querySelectorAll('[data-note]')], bar = $('[data-controls]'), say = $('[data-say]'), pictures = $('[data-strip]');
 const order = buttons.map(b => b.dataset.note), wide = matchMedia('(min-width:960px)');
-let byItself = !calm.matches, resting = 0, swiping = false;
+let byItself = !calm.matches, resting = 0, swiping = false, touching = false;
 
 const app = createApp($('[data-app]'), {state: initial(), figure: {look: 'stone'}, onUse: () => { byItself = false; clearTimeout(resting); player.release(); }});
 const player = createPlayer(app, {
@@ -20,6 +20,7 @@ function show(id, gentle = false) {
   for (const b of buttons) { b.setAttribute('aria-pressed', b.dataset.note === id); b.style.setProperty('--done', 0); }
   moveLight(); player.play(SEQUENCES[id]);
   if (calm.matches) { pictures.hidden = false; strip(pictures, SEQUENCES[id]); }
+  if (!swiping) touching = false;
   if (!wide.matches && !swiping) { const li = buttons.find(b => b.dataset.note === id).parentElement; rail.scrollTo({left: li.offsetLeft - (rail.clientWidth - li.offsetWidth) / 2, behavior: calm.matches ? 'auto' : 'smooth'}); }
 }
 const showing = () => buttons.find(b => b.getAttribute('aria-pressed') === 'true')?.dataset.note;
@@ -35,9 +36,9 @@ for (const b of buttons) {
   b.addEventListener('keydown', e => { const step = {ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1}[e.key]; if (step) { e.preventDefault(); buttons[(buttons.indexOf(b) + step + buttons.length) % buttons.length].focus(); } });
 }
 /* On a phone, the note swiped to the middle is the one that plays. */
-let settled = 0, touching = false;
+let settled = 0;
 rail.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') touching = true; });
-rail.addEventListener('scroll', () => { if (wide.matches || !touching) return; clearTimeout(settled); settled = setTimeout(() => { touching = false; const mid = rail.scrollLeft + rail.clientWidth / 2, near = buttons.reduce((a, b) => Math.abs(b.parentElement.offsetLeft + b.parentElement.offsetWidth / 2 - mid) < Math.abs(a.parentElement.offsetLeft + a.parentElement.offsetWidth / 2 - mid) ? b : a); if (near.dataset.note !== showing()) { swiping = true; show(near.dataset.note); swiping = false; } }, 130); }, {passive: true});
+rail.addEventListener('scroll', () => { if (wide.matches || !touching) return; clearTimeout(settled); settled = setTimeout(() => { const mid = rail.scrollLeft + rail.clientWidth / 2, near = buttons.reduce((a, b) => Math.abs(b.parentElement.offsetLeft + b.parentElement.offsetWidth / 2 - mid) < Math.abs(a.parentElement.offsetLeft + a.parentElement.offsetWidth / 2 - mid) ? b : a); if (near.dataset.note !== showing()) { swiping = true; show(near.dataset.note); swiping = false; } }, 140); }, {passive: true});
 
 bar.addEventListener('click', e => {
   const what = e.target.closest('[data-ctl]')?.dataset.ctl; if (!what) return; clearTimeout(resting);
@@ -53,7 +54,7 @@ for (const b of document.querySelectorAll('[data-ask]')) b.addEventListener('cli
   setTimeout(() => { app.dispatch({act: 'say', v: b.textContent}); app.find({act: 'why-card'})?.focus({preventScroll: true}); }, calm.matches ? 0 : 650);
 });
 
-bar.hidden = false; app.live = true;
+bar.hidden = false; app.live = true; $('[data-plain]').hidden = true; $('[data-live]').hidden = false;
 new IntersectionObserver(([e]) => { app.live = e.isIntersecting; player.visible = e.isIntersecting; }, {threshold: 0.15}).observe($('.hf-phone'));
 /* `?show=coach` opens that feature directly. */
 const first = new URLSearchParams(location.search).get('show');

@@ -1,6 +1,6 @@
 // The app's screens as pure templates: state in, HTML out. The same functions draw the live app, the still pictures for people
 // who prefer less motion, and the picture that remains when scripts do not run.
-import {MOVE, MOVE_IDS, TIMES, PLACES, SORE, MEASURES, GROWN, SECTIONS, ASKS, REST, amount, load, setWord, clock, current, weeksOf, suggestions, lifted} from './hf-model.mjs';
+import {MOVE, MOVE_IDS, TIMES, PLACES, SORE, MEASURES, GROWN, SECTIONS, ASKS, PER_WEEK, amount, load, setWord, clock, current, weeksOf, suggestions, lifted, minutesFor} from './hf-model.mjs';
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"${extra}><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</g></svg>`;
@@ -17,7 +17,7 @@ const undoButton = (act = 'undo', v) => btn(act, v, `${icon.undo}<span>Undo</spa
 const amountLine = (x, s) => s.look === 'full' ? `${x.sets} × ${x.reps}, ${load(x, s.units)}, rest 90 s` : `${setWord(x.sets)} of ${x.reps}, ${load(x, s.units)}`;
 
 /* ---------- Today ---------- */
-const SAY = {minutes: s => `${s.plan.minutes} minutes`, place: s => PLACES[s.ask.place].at, sore: s => SORE[s.ask.sore].says};
+const SAY = {minutes: s => `${s.ask.minutes} minutes`, place: s => PLACES[s.ask.place].at, sore: s => SORE[s.ask.sore].says};
 const PANEL = {
   minutes: ['How many minutes do you have?', s => TIMES.map(t => [t, `${t}`, s.ask.minutes === t])],
   place: ['Where are you today?', s => Object.entries(PLACES).map(([id, p]) => [id, p.name, s.ask.place === id])],
@@ -25,20 +25,23 @@ const PANEL = {
 };
 const panel = s => { const [title, options] = PANEL[s.panel]; return `<div class="a-panel" data-key="panel-${s.panel}" role="group" aria-label="${title}"><p>${title}</p><div class="a-chips">${options(s).map(([v, label, on]) => btn(s.panel, v, esc(label), `class="a-chip" aria-pressed="${on}"`)).join('')}</div></div>`; };
 const changed = s => `<div class="a-changed" data-key="changed-${s.change.kind}-${s.past.length}"><p>${esc(s.change.text)}</p>${s.change.kind === 'undo' ? '' : undoButton()}</div>`;
-const row = (s, x, i) => { const on = s.picked === i, change = s.change?.rows[x.id]; return `<li data-key="row-${x.id}" class="a-row${change ? ' is-changed' : ''}${on ? ' is-on' : ''}">${btn('pick', i, `<span class="a-row-name">${esc(x.name)}</span><span class="a-row-sets">${esc(amountLine(x, s))}</span>${change ? `<span class="a-row-change">${esc(change)}</span>` : ''}`, `class="a-row-main" aria-pressed="${on}"`)}${btn('open-move', x.id, icon.right, `class="a-icon" aria-label="See ${esc(x.name.toLowerCase())} up close"`)}</li>`; };
+const row = (s, x, i) => { const on = s.picked === i, change = s.change?.rows[x.id], sets = isDone(s) ? s.session.logged.filter(y => y.id === x.id).length : 0; return `<li data-key="row-${x.id}" class="a-row${change ? ' is-changed' : ''}${on ? ' is-on' : ''}">${btn('pick', i, `<span class="a-row-name">${esc(x.name)}</span><span class="a-row-sets">${esc(amountLine(x, s))}</span>${change ? `<span class="a-row-change">${esc(change)}</span>` : sets ? `<span class="a-row-done">${setWord(sets)} done</span>` : ''}`, `class="a-row-main" aria-pressed="${on}"`)}${btn('open-move', x.id, icon.right, `class="a-icon" aria-label="See ${esc(x.name.toLowerCase())} up close"`)}</li>`; };
+/** A workout that was finished with something in it. */
+const isDone = s => s.session.phase === 'done' && s.session.logged.length > 0;
+const finished = s => `<div class="a-changed is-finished" data-key="finished"><p><b>Done today.</b> ${setWord(s.session.logged.length)}, about ${minutesFor(s.session.logged.length)} minutes.</p></div>`;
 const SECTION = {
   list: s => `<ul class="a-list">${s.plan.items.map((x, i) => row(s, x, i)).join('')}</ul>${s.change?.out.length ? `<p class="a-out" data-key="out">Not today: ${esc(s.change.out.join(', ').toLowerCase())}.</p>` : ''}`,
-  week: s => s.look === 'full' ? '<p class="a-line"><b>This week</b> 1 of 3 workouts done, next Thursday</p>' : '<p class="a-line"><b>This week</b> Sunday is done. After today, Thursday is next.</p>',
+  week: s => { const n = weeksOf(s).at(-1).workouts, today = isDone(s); return s.look === 'full' ? `<p class="a-line"><b>This week</b> ${n} of ${PER_WEEK} workouts done, next Thursday</p>` : `<p class="a-line"><b>This week</b> ${today ? 'Sunday and today are done. Thursday is next.' : 'Sunday is done. After today, Thursday is next.'}</p>`; },
   coach: () => btn('go', 'coach', `<b>Something different today?</b> <span class="a-nowrap">Tell your coach${icon.right}</span>`, 'class="a-line a-line-link"'),
 };
 function today(s) {
-  const at = s.plan.items[Math.min(s.picked, s.plan.items.length - 1)], going = s.session.on && s.session.phase !== 'done', done = s.session.phase === 'done';
+  const at = s.plan.items[Math.min(s.picked, s.plan.items.length - 1)], going = s.session.on && s.session.phase !== 'done', done = isDone(s);
   return `<div class="a-hero" data-key="hero">
     ${figure({move: at.id, mode: 'play', reps: 1, turnable: false, bare: s.ask.place === 'hotel'}, `A person doing a ${at.name.toLowerCase()}`)}
     <h2 data-key="title">${esc(s.plan.title)}</h2>
     <div class="a-say" data-key="say">${Object.keys(SAY).map(k => btn('panel', k, `<span>${esc(SAY[k](s))}</span>${icon.down}`, `aria-expanded="${s.panel === k}" class="${s.change?.kind === k ? 'is-changed' : ''}"`)).join('')}</div>
   </div>
-  <div class="a-slot" data-key="slot" role="status">${s.panel ? panel(s) : s.change ? changed(s) : ''}</div>
+  <div class="a-slot" data-key="slot" role="status">${s.panel ? panel(s) : s.change ? changed(s) : done ? finished(s) : ''}</div>
   ${s.order.filter(id => !s.hidden.includes(id)).map(id => `<section class="a-section" data-key="sec-${id}" aria-label="${SECTIONS[id]}">${SECTION[id](s)}</section>`).join('')}
   <div class="a-foot" data-key="foot">${done ? btn('go', 'progress', 'See today in your progress', 'class="a-main"') : btn('start', undefined, going ? 'Carry on' : 'Start workout', 'class="a-main"')}</div>`;
 }
@@ -74,10 +77,10 @@ function workout(s) {
 /* ---------- Coach ---------- */
 /** Only what changed is listed; what stays is one line. */
 export const changeCard = (s, c, i) => { const {after, rows, out, depth, why} = c.card, same = after.items.filter(x => !rows[x.id]).map(x => x.name.toLowerCase()); return `<div class="a-card${c.undone ? ' is-undone' : ''}" data-key="card-${i}"><ul>${out.map(name => `<li class="is-out"><span>${esc(name)}</span><em>Not today</em></li>`).join('')}${after.items.filter(x => rows[x.id]).map(x => `<li class="is-in"><span>${esc(x.name)}</span><em>${esc(rows[x.id])}</em></li>`).join('')}</ul>
-  ${same.length ? `<p class="a-same">Stays: ${esc(same.join(', '))}. ${after.minutes} minutes in all.</p>` : `<p class="a-same">${after.minutes} minutes in all.</p>`}
+  ${same.length ? `<p class="a-same">Stays: ${esc(same.join(', '))}. About ${after.minutes} minutes in all.</p>` : `<p class="a-same">About ${after.minutes} minutes in all.</p>`}
   ${c.why ? `<p class="a-why" data-key="why">${esc(why)}</p>` : ''}
   <div class="a-card-foot">${c.undone ? '<p>Undone. Today is as it was.</p>' : depth === s.past.length ? undoButton('undo-card', i) : '<p>Changed again since.</p>'}${btn('why-card', i, c.why ? 'Hide why' : 'Why', `class="a-text" aria-expanded="${!!c.why}"`)}${btn('go', 'today', 'See today', 'class="a-text"')}</div></div>`; };
-const coach = s => `<div class="a-chat" data-key="chat"><h2>Your coach</h2><div class="a-log" data-key="log" role="log" aria-live="polite"><p class="a-coach" data-key="hello">Good morning. It is a full-body day. Does that still suit you?</p>
+const coach = s => `<div class="a-chat" data-key="chat"><h2>Your coach</h2><div class="a-log" data-key="log" role="log" aria-live="polite"><p class="a-coach" data-key="hello">Today is a full-body day. Does that still suit you?</p>
     ${s.chat.map((c, i) => c.who === 'you' ? `<p class="a-you" data-key="c${i}">${esc(c.text)}</p>` : `<div class="a-coach" data-key="c${i}"><p>${esc(c.text)}</p>${c.card ? changeCard(s, c, i) : ''}</div>`).join('')}
     ${s.typing ? '<p class="a-coach a-typing" data-key="typing">Looking at today’s plan</p>' : ''}</div></div>
   <div class="a-foot a-ask" data-key="foot"><div class="a-chips">${suggestions(s).map(id => btn('ask', id, esc(ASKS[id]), `class="a-chip" data-key="ask-${id}"`)).join('')}</div>
@@ -91,7 +94,7 @@ const moves = s => `<div class="a-moves" data-key="moves"><h2>${esc(MOVE[s.move]
     <div class="a-pick" data-key="pick" role="group" aria-label="Choose a movement">${MOVE_IDS.map(id => btn('open-move', id, esc(MOVE[id].name), `class="a-chip" aria-pressed="${s.move === id}" data-key="m-${id}"`)).join('')}</div></div>`;
 
 /* ---------- Progress ---------- */
-const valueOf = (w, s) => s.measure === 'weight' ? `${amount(w.weight, s.units)} ${s.units}` : s.measure === 'minutes' ? `${w.minutes} minutes` : `${w.workouts} workouts`;
+const valueOf = (w, s) => s.measure === 'weight' ? `${amount(w.weight, s.units)} ${s.units}` : s.measure === 'minutes' ? `${w.minutes} minutes` : `${w.workouts} ${w.workouts === 1 ? 'workout' : 'workouts'}`;
 export function chart(s, {big = false} = {}) {
   const weeks = weeksOf(s), top = Math.max(...weeks.map(w => w[s.measure]));
   return `<div class="a-chart${big ? ' is-big' : ''}" data-key="chart" role="group" aria-label="${MEASURES[s.measure]}, twelve example weeks" data-rove>${weeks.map((w, i) => btn('week', i, `<i style="--h:${(w[s.measure] / top).toFixed(3)}"></i><small>${i === 0 || i === 11 || (big && i % 3 === 0 && i < 10) ? (i === 11 ? 'Now' : esc(w.week)) : ''}</small>`, `data-key="w${i}" aria-pressed="${s.week === i}" tabindex="${s.week === i ? 0 : -1}" aria-label="Week of ${w.week}: ${valueOf(w, s)}"`)).join('')}</div>`;
@@ -101,8 +104,8 @@ export function headline(s) {
   const weeks = weeksOf(s), w = weeks[s.week], now = s.week === 11, base = weeks[0];
   const more = s.measure === 'weight' ? w.weight - base.weight : s.measure === 'minutes' ? w.minutes - base.minutes : w.workouts - base.workouts;
   const unit = s.measure === 'weight' ? ` ${s.units}` : s.measure === 'minutes' ? ' minutes' : more === 1 ? ' workout' : ' workouts', gap = s.measure === 'weight' ? amount(Math.abs(more), s.units) : Math.abs(more);
-  const line = s.week === 0 ? 'Where this example starts.' : w.week === 'Nov 9' ? 'A travel week. It dips, and the next one picks up again.' : more > 0 ? `${gap}${unit} more than the first week.` : more < 0 ? `${gap}${unit} less than the first week.` : 'The same as the first week.';
-  return `<div class="a-head" data-key="head" role="status"><p>${now ? 'This week' : `Week of ${w.week}`}${w.today ? ', with today' : ''}</p><p class="a-big">${valueOf(w, s)}</p><p>${line}</p></div>`;
+  const line = now ? `${w.workouts === 1 ? 'One' : 'Two'} of three workouts done. ${w.today ? 'Thursday is next.' : 'Today is the second.'}` : s.week === 0 ? 'Where this example starts.' : w.travel ? 'A travel week. It dips, and the next one picks up again.' : more > 0 ? `${gap}${unit} more than the first week.` : more < 0 ? `${gap}${unit} less than the first week.` : 'The same as the first week.';
+  return `<div class="a-head" data-key="head" role="status"><p>${now ? 'This week so far' : `Week of ${w.week}`}${w.today ? ', with today' : ''}</p><p class="a-big">${valueOf(w, s)}</p><p>${line}</p></div>`;
 }
 const progress = s => `<div class="a-progress" data-key="progress"><h2>What adds up</h2>${measures(s)}${headline(s)}${chart(s)}
     <div class="a-grown" data-key="grown"><p>Since October</p><ul>${GROWN.map(([id, from, to]) => `<li><span>${MOVE[id].name}</span><em>${amount(from, s.units)} to <b>${amount(to, s.units)} ${s.units}</b></em></li>`).join('')}</ul></div></div>`;
