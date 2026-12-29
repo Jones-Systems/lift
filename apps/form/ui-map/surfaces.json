@@ -73,7 +73,7 @@
       "intro": "First-run questions, saved step by step, ending in a first plan. The sheets open from buttons inside those screens.",
       "gotchas": [
         "Screen ids are built as `screen-onboarding-<name>`.",
-        "The coach reminders toggle appears only when the host passes a notifications port; the app passes none.",
+        "The coach step offers workout reminders when local notifications are available. Only switching them on can prompt.",
         "`features/onboarding/flow.ts`, `draft.ts` and `commit.ts` describe a newer flow that no screen uses yet, so it has no entry here."
       ]
     },
@@ -2216,7 +2216,11 @@
         "After the injury questions"
       ],
       "states": [
-        "default"
+        "default",
+        "notification request pending",
+        "reminders enabled",
+        "notifications denied with Open Settings",
+        "reminders unavailable"
       ],
       "variants": {
         "appMode": "n/a",

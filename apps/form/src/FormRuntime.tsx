@@ -33,7 +33,7 @@ import { resolvePresentationPolicy } from './integration/presentationPolicy';
 import { observeSystemMotion } from './integration/systemMotion';
 import { appModeFrom } from './settings/appMode';
 import { createReminderChoices } from './reminders/choices';
-import { createNativeReminders } from './reminders/native';
+import { createNativeReminders, notificationsInstalled } from './reminders/native';
 import { createReminderSync } from './reminders/sync';
 import type { RemindersPort } from './reminders/port';
 import {
@@ -136,6 +136,7 @@ export function FormRuntime({ resources = formResources, guidedPhotos, standardN
   }, [accountDisposals]);
   // One reminders owner per runtime: it schedules from saved preferences and cancels on sign-out or account change.
   const [reminderPort] = useState(() => reminders === undefined ? createNativeReminders() : reminders);
+  const [offerReminders] = useState(() => !!reminderPort && (reminders !== undefined || notificationsInstalled()));
   const [reminderChoices] = useState(() => createReminderChoices());
   const [reminderSync] = useState(() => reminderPort ? createReminderSync(reminderPort, reminderChoices) : null);
   const lifecycleSession = useCallback((shell: LifecycleShellBinding) => createLifecycleSession({
@@ -206,6 +207,7 @@ export function FormRuntime({ resources = formResources, guidedPhotos, standardN
 
   return <FormAccountApp
     {...slots}
+    notifications={slots.notifications ?? (offerReminders && settingsReminders ? { request: settingsReminders.requestPermission } : undefined)}
     onOpenSystemSettings={slots.onOpenSystemSettings ?? openAppSettings}
     resources={resources}
     onBeforeVoiceExit={input => {

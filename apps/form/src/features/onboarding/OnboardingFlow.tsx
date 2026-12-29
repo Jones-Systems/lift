@@ -9,7 +9,8 @@ import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, type FirstPlanRec
 import type { Account, Exercise, Onboarding, Preferences, Profile, StoredPlan } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import { easeOut, useAccessibilityPrefs } from '../../variants/a/theme';
-import type { FirstPlanCommand, PlanDraft, SaveResult, SpeechPort } from '../contract';
+import { canDeliver, type ReminderPermission } from '../../reminders/port';
+import type { FirstPlanCommand, FormAccountAppProps, PlanDraft, SaveResult, SpeechPort } from '../contract';
 import { equal, guardedSave, suppliedMatches, useBusy, useCommandKey } from '../shared/commands';
 import { COPY, errorCopy, movementWord, startGuide } from '../shared/copy';
 import { Settled } from '../shared/Settled';
@@ -56,7 +57,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   firstPlan?: (account: Account, exercises: Exercise[]) => PlanDraft | null;
   firstPlanCommand?: FirstPlanCommand;
   isCurrentSession?: () => boolean;
-  notifications?: { request(): Promise<'granted' | 'denied'> };
+  notifications?: FormAccountAppProps['notifications'];
   onOpenSystemSettings?: () => void;
   onAccount: (account: Account) => void;
   onUnauthenticated: () => void;
@@ -82,6 +83,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   const [current, setCurrent] = useState<Onboarding>(account.onboarding);
   const [answers, setAnswers] = useState<Answers>(() => ({ name: account.profile.name || undefined, ...draft?.answers }));
   const [prefs, setPrefs] = useState<Prefs>(() => ({ ...account.preferences, ...draft?.preferences }));
+  const [reminderIssue, setReminderIssue] = useState<'denied' | 'unavailable' | null>(null);
   const [injury, setInjury] = useState<InjuryAnswer>(() => intakeInjury((draft?.answers ?? account.profile).injuryHistory));
   const sessionHold = useRef<CheckStatus | undefined>(undefined);
   const reviewingInjury = useRef<'recheck' | 'followUp' | null>(null);
@@ -839,6 +841,20 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
 
     case 'coach': {
       const style = coachStyleOf(prefs);
+      const toggleReminders = (on: boolean) => {
+        if (!notifications || blocked()) return;
+        setReminderIssue(null);
+        if (!on) { setPrefs(p => ({ ...p, remindersEnabled: false })); return; }
+        // Share the save lock so Continue cannot commit an old preference during the system prompt.
+        void run(async () => {
+          let result: ReminderPermission;
+          try { result = await notifications.request(); } catch { result = 'unsupported'; }
+          if (!isCurrent()) return;
+          const enabled = canDeliver(result);
+          setPrefs(p => ({ ...p, remindersEnabled: enabled }));
+          if (!enabled) setReminderIssue(result === 'denied' ? 'denied' : 'unavailable');
+        });
+      };
       body = (
         <>
           {nav()}
@@ -854,11 +870,10 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
             {notifications ? (
               <View style={s.tight}>
                 <ToggleRow label="Workout reminders" detail="On your training days. iPhone will ask first." testID="a-reminders"
-                  value={!!prefs.remindersEnabled}
-                  onValueChange={(on) => {
-                    if (!on) { setPrefs({ ...prefs, remindersEnabled: false }); return; }
-                    void notifications.request().then((r) => setPrefs((p) => ({ ...p, remindersEnabled: r === 'granted' })), () => undefined);
-                  }} />
+                  value={!!prefs.remindersEnabled} waiting={busy || waiting} onValueChange={toggleReminders} />
+                {reminderIssue === 'denied' ? <Notice kind="info" announce text="Notifications are off for Form. You can continue without reminders."
+                  action={onOpenSystemSettings ? { label: 'Open Settings', onPress: onOpenSystemSettings } : null} />
+                  : reminderIssue ? <Notice kind="info" announce text="Reminders are unavailable. You can continue and try again later." /> : null}
               </View>
             ) : null}
           </Section>
