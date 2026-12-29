@@ -2,24 +2,29 @@
 // the person says so. Each logged set answers where it was logged; resting is a slow change of light.
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
+import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { Arrive, Say, Set, useLook } from './look';
 import {
-  COUNT_WORD, DAY_NAMES, daysPhrase, FELT, feltText, gearFor, isBodyweight, nextDay, placePhrase, usesBand, WATCH, type Answers, type Felt, type Goal, type Move, type Plan,
+  DAY_NAMES, daysPhrase, FELT, feltFor, feltText, gearFor, isBodyweight, nextDay, placePhrase, shapeOf, usesBand, WATCH, type Answers, type Felt, type Goal, type Move, type Plan,
 } from './model';
 import { Button, Help, round, TextButton, Undo, type OpenSource, Glyph } from './parts';
+import { rescueFocus } from './keys';
 import type { ToneId } from './tokens';
 import { g, motion } from './tokens';
 
 /* ---------------- keep the plan ---------------- */
 
-export function SavePage({ answers, keepHealth, onKeepHealth, notice }: { answers: Answers; keepHealth: boolean; onKeepHealth: (on: boolean) => void; notice: string | null }) {
+export function SavePage({ answers, plan, keepHealth, onKeepHealth, notice }: { answers: Answers; plan: Plan; keepHealth: boolean; onKeepHealth: (on: boolean) => void; notice: string | null }) {
   const look = useLook();
   const hasHealth = answers.areas.length > 0 || answers.heart === 'yes';
   return (
     <>
-      <Set text="Would you like us to keep this for you?" testID="q-title" />
-      <Arrive index={1}><Say role="body">An account keeps your plan and history if you change phones. Without one, everything stays on this phone, and the plan works just the same.</Say></Arrive>
+      <Set text="Where shall we keep your plan?" testID="q-title" />
+      <Arrive index={1} style={s.tight}>
+        <Say role="passage">{`${daysPhrase(answers.days)}, ${plan.minutes} minutes ${placePhrase(answers)}.`}</Say>
+        {plan.moves.length ? <Say role="body" tone="soft">{`${plan.moves.map((m, i) => (i ? m.move.name.toLowerCase() : m.move.name)).join(', ')}.`}</Say> : null}
+      </Arrive>
+      <Arrive index={1}><Say role="body">It stays on this phone, and works just the same. An account also brings it, and your history, to a new phone.</Say></Arrive>
       {hasHealth ? (
         <Arrive index={2}>
           <Pressable testID="q-keep-health" accessibilityRole="checkbox" accessibilityState={{ checked: keepHealth }} aria-checked={keepHealth} onPress={() => onKeepHealth(!keepHealth)}
@@ -43,8 +48,10 @@ export function SavePage({ answers, keepHealth, onKeepHealth, notice }: { answer
 
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 
-export function FirstPage({ answers, plan, session, onSource }: { answers: Answers; plan: Plan; session: Session | null; onSource: OpenSource }) {
-  const open = session && !session.ended && session.log.length ? session : null;
+export function FirstPage({ answers, plan, open, kept, finished, onSource }: {
+  answers: Answers; plan: Plan; /** A workout to go on with. */ open: Session | null; /** Sets kept from a workout that no longer suits the plan. */ kept: number; /** Workouts finished so far. */ finished: number; onSource: OpenSource;
+}) {
+  const look = useLook();
   if (open) {
     return (
       <>
@@ -60,26 +67,28 @@ export function FirstPage({ answers, plan, session, onSource }: { answers: Answe
     );
   }
   const body = plan.moves.filter((m) => isBodyweight(m.move.id)).length;
-  const gear = gearFor(plan.moves.map((m) => m.move));
+  const gear = gearFor(plan.moves.map((m) => m.move), answers.experience);
   const count = plan.moves.length;
+  const shape = shapeOf(plan);
   return (
     <>
-      <Arrive><Say role="body" tone="accent">{`Your ${session?.ended ? 'next' : 'first'} workout, ${placePhrase(answers)}`}</Say></Arrive>
+      <Arrive><Say role="body" tone="accent">{`Your ${finished ? 'next' : 'first'} workout, ${placePhrase(answers)}`}</Say></Arrive>
       <Set role="hero" text={count === 0 ? 'This one can wait.' : plan.wait || answers.heart === 'yes' ? 'Ready, once you have asked.' : count < 4 ? 'A short one, to begin.' : 'Whole body, unhurried.'} testID="q-title" />
       {count === 0 ? (
-        <Arrive index={2}><Say role="passage">Every movement in this plan would load something you want looked at first. When you have been seen, change your answer and the plan fills in.</Say></Arrive>
+        <Arrive index={2}><Say role="passage">Too little is left for a workout until you have been seen. After that, change your answer and the plan fills in.</Say></Arrive>
       ) : (
         <>
-          <Arrive index={2}><Say role="body" tone="soft">{`${COUNT_WORD[count]} ${count === 1 ? 'movement' : 'movements'}, ${COUNT_WORD[plan.sets].toLowerCase()} sets of each, about ${plan.about} minutes.`}</Say></Arrive>
+          <Arrive index={2}><Say role="body" tone="soft">{`${shape.count}, ${shape.sets}${shape.balance ? ', and a little balance' : ''}. About ${plan.about} minutes.`}</Say></Arrive>
           <View style={s.list}>
-            {plan.moves.map((m, i) => <Arrive key={m.slot} index={3 + i}><Say role="passage">{m.move.name}</Say></Arrive>)}
+            {plan.moves.map((m, i) => <Arrive key={m.slot} index={3 + i}><Say role="passage">{m.move.name}</Say>{m.learned ? <Say role="body" tone="soft">{m.learned}</Say> : null}</Arrive>)}
           </View>
+          {kept ? <Arrive index={8}><Say role="body" tone="accent">{`Your plan has changed, so this workout starts fresh. The ${many(kept, 'set')} you logged ${kept === 1 ? 'goes' : 'go'} to your history.`}</Say></Arrive> : null}
           <Arrive index={8}>
             <Say role="body">{`${gear.length ? `Have ready: ${gear.length > 1 ? `${gear.slice(0, -1).join(', ')} and ${gear[gear.length - 1]}` : gear[0]}.` : 'Everything you need is on the gym floor.'}${body === count ? ' All of it is bodyweight.' : ''}`}</Say>
           </Arrive>
           <Arrive index={8} style={s.withHelp}>
-            <Say role="body" style={s.fill}>Go slower than you think you need to. Some soreness over the next day or two is normal. Sharp pain is not: stop if you feel it.</Say>
-            <View style={s.help}><Help label="How safe is this" onPress={() => onSource('harm')} /></View>
+            <Say role="body" style={s.fill}>Go slowly. Some soreness afterward is normal. Sharp pain is not: stop if you feel it.</Say>
+            <View style={look.reading > 1.5 ? s.helpWide : s.help}><Help label="How safe is this" onPress={() => onSource('harm')} /></View>
           </Arrive>
         </>
       )}
@@ -93,7 +102,7 @@ export function LaterPage({ answers, wait, finished }: { answers: Answers; wait:
     <>
       <Set role="hero" text={finished ? 'Rest well.' : 'It will be here when you are.'} testID="q-title" />
       <Arrive index={2}><Say role="passage">{`${wait ? 'Speak with your clinician first. ' : ''}${next === null ? 'Choose your days whenever you like.' : `Your days are ${daysPhrase(answers.days)}. Next is ${DAY_NAMES[next]}.`}`}</Say></Arrive>
-      {answers.goal ? <Arrive index={3}><Say role="body">{WATCH[answers.goal]}</Say></Arrive> : null}
+      {answers.goal && !finished ? <Arrive index={3}><Say role="body">{WATCH[answers.goal]}</Say></Arrive> : null}
       <Arrive index={4}><Say role="body" tone="soft">Everything is kept on this phone. If that day goes by, nothing is lost.</Say></Arrive>
     </>
   );
@@ -103,11 +112,10 @@ export function LaterPage({ answers, wait, finished }: { answers: Answers; wait:
 
 type Logged = { move: number; set: number; amount: number; weight: number | null; felt: Felt | null };
 /** One workout, kept while someone steps away from it, and listed in the history once it is finished. */
-export type Session = Readonly<{ plan: Plan; log: readonly Logged[]; at: { move: number; set: number }; weight: Readonly<Record<number, number>>; spent: number; ended: boolean }>;
+export type Session = Readonly<{ plan: Plan; log: readonly Logged[]; at: { move: number; set: number }; spent: number; ended: boolean }>;
 type Phase = 'set' | 'rest' | 'done' | 'history';
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
-const firstNumber = (text: string) => Number(/\d+/.exec(text)?.[0] ?? 8);
 const BANDS = ['Light band', 'Medium band', 'Heavy band'] as const;
 const unitOf = (move: Move) => (move.unit === 'steps' ? 'steps' : move.unit === 'seconds' ? 'seconds a side' : move.unit === 'each side' ? 'repetitions each side' : 'repetitions');
 function spokenSet(move: Move, l: Pick<Logged, 'amount' | 'weight'>): string {
@@ -123,19 +131,21 @@ function stopCue(move: Move): string {
 }
 const minutesOf = (spent: number) => Math.max(1, Math.round(spent / 60000));
 
-export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone, onLeave, onScreen }: {
+export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone, onLeave, onBack, onTop, onScreen }: {
   plan: Plan; session: Session | null; past: readonly Session[]; opens: 'set' | 'history'; goal: Goal | null;
-  onTone: (tone: ToneId, breathing: number) => void; onLeave: (session: Session) => void; onScreen: (name: string) => void;
+  onTone: (tone: ToneId, breathing: number) => void; onLeave: (session: Session) => void; /** Closes a history opened from the plan. */ onBack: () => void; /** A new screen starts at its top. */ onTop: () => void; onScreen: (name: string) => void;
 }) {
   const look = useLook();
   // A workout someone stepped away from goes on with the plan it began with.
-  const kept = session && (!session.ended || opens === 'history') ? session : null;
+  const kept = session && session.ended === (opens === 'history') ? session : null;
   const plan = kept?.plan ?? planned;
   const [at, setAt] = useState(kept?.at ?? { move: 0, set: 0 });
   const [phase, setPhase] = useState<Phase>(opens);
   const [log, setLog] = useState<readonly Logged[]>(kept?.log ?? []);
-  const [weight, setWeight] = useState<Readonly<Record<number, number>>>(kept?.weight ?? {});
   const [amount, setAmount] = useState<number | null>(null);
+  const [weight, setWeight] = useState<number | null>(null);
+  /** The log and the place before the last save, so Undo can put back a set that was changed as well as one that was added. */
+  const saved = useRef<{ log: readonly Logged[]; at: { move: number; set: number } } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const begun = useRef(Date.now() - (kept?.spent ?? 0));
   const [restEnds, setRestEnds] = useState(0);
@@ -147,6 +157,8 @@ export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone,
     setPhase(to);
     onTone(to === 'rest' ? 'rest' : to === 'done' ? 'done' : to === 'history' ? 'plan' : 'workout', to === 'rest' ? plan.restSeconds : 0);
     onScreen(to === 'set' ? 'workout' : `workout-${to}`);
+    onTop();
+    rescueFocus('q-title');
   };
   useEffect(() => { if (opens === 'history') turn('history');
     // Only for a workout opened straight into its history.
@@ -158,59 +170,71 @@ export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone,
   const band = usesBand(item.move);
   const unit = unitOf(item.move);
   const before = log.find((l) => l.move === at.move && l.set === at.set);
-  const count = amount ?? before?.amount ?? firstNumber(item.sets[at.set].amount);
-  const load = weight[at.move] ?? 0;
+  const count = amount ?? before?.amount ?? item.sets[at.set].count;
+  const load = weight ?? before?.weight ?? [...log].reverse().find((l) => l.move === at.move)?.weight ?? item.start;
   const jump = item.move.unit === 'steps' || item.move.unit === 'seconds' ? 5 : 1;
-  const next = at.set + 1 < item.sets.length ? { move: at.move, set: at.set + 1 } : at.move + 1 < plan.moves.length ? { move: at.move + 1, set: 0 } : null;
+  /** The next set not logged yet, so a set changed later never sends anyone through finished ones again. */
+  const next = plan.moves.flatMap((m, move) => m.sets.map((_, set) => ({ move, set })))
+    .find((x) => (x.move > at.move || (x.move === at.move && x.set > at.set)) && !log.some((l) => l.move === x.move && l.set === x.set)) ?? null;
   const left = Math.max(0, Math.ceil((restEnds - now) / 1000));
   const lastLogged = log[log.length - 1];
 
   const finish = () => { setAsked(false); setEnded(Date.now()); turn('done'); };
   const save = () => {
-    setLog((all) => [...all.filter((l) => !(l.move === at.move && l.set === at.set)), { move: at.move, set: at.set, amount: count, weight: body ? null : load, felt: null }]);
-    setAmount(null); setNow(Date.now()); setAsked(false);
+    saved.current = { log, at };
+    setLog((all) => [...all.filter((l) => !(l.move === at.move && l.set === at.set)), { move: at.move, set: at.set, amount: count, weight: body ? null : load, felt: before?.felt ?? null }]);
+    setAmount(null); setWeight(null); setNow(Date.now()); setAsked(false);
     if (next) { setRestEnds(Date.now() + plan.restSeconds * 1000); turn('rest'); } else finish();
   };
-  const undo = () => { if (!lastLogged) return; setLog((all) => all.slice(0, -1)); setAt({ move: lastLogged.move, set: lastLogged.set }); setAmount(lastLogged.amount); setEnded(null); turn('set'); };
-  const go = (to: { move: number; set: number }) => { setAt(to); setAmount(null); setAsked(false); turn('set'); };
+  const undo = () => {
+    if (!lastLogged) return;
+    const was = saved.current;
+    const changed = was?.log.some((l) => l.move === lastLogged.move && l.set === lastLogged.set);
+    setLog(was ? was.log : log.slice(0, -1)); setAt({ move: lastLogged.move, set: lastLogged.set });
+    setAmount(changed ? null : lastLogged.amount); setWeight(changed ? null : lastLogged.weight);
+    saved.current = null; setEnded(null); turn('set');
+  };
+  const go = (to: { move: number; set: number }) => { setAt(to); setAmount(null); setWeight(null); setAsked(false); turn('set'); };
   const feel = (felt: Felt) => setLog((all) => all.map((l, i) => (i === all.length - 1 ? { ...l, felt } : l)));
   const spent = (ended ?? now) - begun.current;
-  const leaveWith = (finished: boolean) => onLeave({ plan, log, at: phase === 'rest' && next ? next : at, weight, spent, ended: finished });
+  const leaveWith = (finished: boolean) => onLeave({ plan, log, at: phase === 'rest' && next ? next : at, spent, ended: finished });
 
   const minutes = minutesOf(spent);
-  const trained = new globalThis.Set(log.map((l) => l.move)).size;
   const marks = (
-    <View style={s.marks} accessible accessibilityLabel={`Movement ${at.move + 1} of ${plan.moves.length}, set ${at.set + 1} of ${item.sets.length}`}>
+    <View style={[s.marks, plan.moves.length > 5 && s.marksMany]} accessible accessibilityLabel={`Movement ${at.move + 1} of ${plan.moves.length}, set ${at.set + 1} of ${item.sets.length}`}>
       {plan.moves.map((m, i) => (
         <View key={m.slot} style={s.markGroup}>
           {m.sets.map((_, j) => {
             const isDone = log.some((l) => l.move === i && l.set === j);
             const here = i === at.move && j === at.set;
-            return <SetMark key={j} big={j === 0} done={isDone} here={here} />;
+            return <SetMark key={j} big={j === 0} small={plan.moves.length > 5} done={isDone} here={here} />;
           })}
         </View>
       ))}
     </View>
   );
+  const did = plan.moves.map((m, i) => ({ m, i })).filter(({ i }) => log.some((l) => l.move === i));
   if (phase === 'done') {
     return (
       <View style={s.page}>
         <View style={s.grow} />
-        <View style={s.lit} aria-hidden>
-          {plan.moves.map((m, i) => (
-            <Arrive key={m.slot} index={4 + i * 3} style={s.markGroup}>
-              {m.sets.map((_, j) => <View key={j} style={[j === 0 ? s.markBig : s.markStep, { backgroundColor: log.some((l) => l.move === i && l.set === j) ? look.accent : look.faint }]} />)}
-            </Arrive>
-          ))}
-        </View>
         <Set role="hero" text={past.length ? 'Another one, done.' : 'Your first workout, done.'} testID="q-title" />
-        <View style={s.figures}>
-          <Figure value={log.length} label={log.length === 1 ? 'set' : 'sets'} />
-          <Figure value={trained} label={trained === 1 ? 'movement' : 'movements'} />
-          <Figure value={minutes} label={minutes === 1 ? 'minute' : 'minutes'} />
+        <Arrive index={3}><Say role="body" tone="soft">{`${many(log.length, 'set')}, ${many(minutes, 'minute')}.`}</Say></Arrive>
+        <View style={s.didList} testID="q-did">
+          {did.map(({ m, i }, n) => {
+            const felt = feltFor(log, i);
+            return (
+              <Arrive key={m.slot} index={5 + n * 3} style={s.did}>
+                <View style={s.didHead}>
+                  <Say role="passage" style={s.fill}>{m.move.name}</Say>
+                  <View style={s.markGroup} aria-hidden>{m.sets.map((_, j) => <Lit key={j} order={n * 3 + j} on={log.some((l) => l.move === i && l.set === j)} />)}</View>
+                </View>
+                {felt ? <Say role="body" tone="soft">{feltText(felt, m.move, m.sets.length)}</Say> : null}
+              </Arrive>
+            );
+          })}
         </View>
-        <Arrive index={10}><Say role="body">You may feel it tomorrow. It usually passes in a day or two.</Say></Arrive>
-        {goal ? <Arrive index={14}><Say role="body" tone="soft">{WATCH[goal]}</Say></Arrive> : null}
+        {goal ? <Arrive index={8 + did.length * 3}><Say role="body">{WATCH[goal]}</Say></Arrive> : null}
         <View style={s.grow} />
         <View style={s.actions}>
           <Button label="See it in your history" onPress={() => turn('history')} testID="q-history" />
@@ -223,15 +247,15 @@ export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone,
     );
   }
   if (phase === 'history') {
-    const now0: Session = { plan, log, at, weight, spent, ended: true };
+    const all: readonly Session[] = log.length ? [{ plan, log, at, spent, ended: true }, ...past] : past;
     return (
       <View style={[s.page, s.history]}>
         <Set text="Your history." testID="q-title" />
-        {[now0, ...past].map((one, n) => (
+        {all.map((one, n) => (
           <View key={n} style={s.entry}>
             <Arrive index={1}><Say role="heading">{n === 0 ? 'Today' : 'Before that'}</Say><Say role="body" tone="soft">{`${many(one.log.length, 'set')} in ${many(minutesOf(one.spent), 'minute')}.`}</Say></Arrive>
             {one.plan.moves.map((m, i) => {
-              const mine = one.log.filter((l) => l.move === i);
+              const mine = one.log.filter((l) => l.move === i).sort((x, y) => x.set - y.set);
               return mine.length ? (
                 <Arrive key={m.slot} index={2 + i}>
                   <Say role="answer">{m.move.name}</Say>
@@ -243,7 +267,7 @@ export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone,
         ))}
         <Arrive index={8}><Say role="body">Your next workout will appear above this one.</Say></Arrive>
         <View style={s.grow} />
-        <View style={s.actions}><Button label="Return to my plan" onPress={() => leaveWith(true)} testID="q-done" /></View>
+        <View style={s.actions}><Button label="Return to my plan" onPress={() => (opens === 'history' ? onBack() : leaveWith(true))} testID="q-done" /></View>
       </View>
     );
   }
@@ -271,7 +295,7 @@ export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone,
     return (
       <View style={s.page}>
         {head}{leave}
-        {lastLogged ? <Undo text={`Logged: ${spokenSet(plan.moves[lastLogged.move].move, lastLogged)}.`} onUndo={undo} /> : null}
+        {lastLogged ? <Undo text={`Logged: ${spokenSet(plan.moves[lastLogged.move].move, lastLogged)}.`} onUndo={undo} quiet /> : null}
         <View style={s.grow} />
         <View style={s.center}>
           <Say role="body" tone="soft" center>{left ? 'Rest. Let your breathing slow down.' : 'Whenever you are ready.'}</Say>
@@ -294,7 +318,7 @@ export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone,
               );
             })}
           </View>
-          <Say role="body" tone="soft" center live>{lastLogged?.felt ? feltText(lastLogged.felt, plan.moves[lastLogged.move].move) : ' '}</Say>
+          <View style={s.nextTime}><Say role="body" tone="soft" center live>{lastLogged?.felt ? feltText(lastLogged.felt, plan.moves[lastLogged.move].move, plan.moves[lastLogged.move].sets.length) : ' '}</Say></View>
         </View>
         <View style={s.actions}>
           <Button label={next.move === at.move ? `Begin set ${next.set + 1}` : `Begin ${upcoming.move.name.toLowerCase()}`} onPress={() => go(next)} testID="q-next" />
@@ -314,9 +338,9 @@ export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone,
       <Say role="heading">{`Set ${at.set + 1} of ${item.sets.length}`}</Say>
       <Stepper label={unit} value={String(count)} less={`${jump} fewer`} more={`${jump} more`} onLess={() => setAmount(Math.max(jump, count - jump))} onMore={() => setAmount(count + jump)} testID="q-amount" />
       {body ? null : band ? (
-        <Stepper label={BANDS[load]} value="" less="A lighter band" more="A heavier band" onLess={() => setWeight({ ...weight, [at.move]: Math.max(0, load - 1) })} onMore={() => setWeight({ ...weight, [at.move]: Math.min(BANDS.length - 1, load + 1) })} testID="q-weight" />
+        <Stepper label={BANDS[load]} value="" less="A lighter band" more="A heavier band" onLess={() => setWeight(Math.max(0, load - 1))} onMore={() => setWeight(Math.min(BANDS.length - 1, load + 1))} testID="q-weight" />
       ) : (
-        <Stepper label={load ? 'pounds' : 'Add your weight'} value={load ? String(load) : ''} less="5 pounds less" more="5 pounds more" onLess={() => setWeight({ ...weight, [at.move]: Math.max(0, load - 5) })} onMore={() => setWeight({ ...weight, [at.move]: load + 5 })} testID="q-weight" />
+        <Stepper label={load ? 'pounds' : 'Add your weight'} value={load ? String(load) : ''} less="5 pounds less" more="5 pounds more" onLess={() => setWeight(Math.max(0, load - 5))} onMore={() => setWeight(load + 5)} testID="q-weight" />
       )}
       <Say role="body" tone="soft">{`${body ? 'Bodyweight. ' : ''}${stopCue(item.move)}`}</Say>
       <View style={s.actions}>
@@ -331,7 +355,7 @@ export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone,
 }
 
 /** A mark that swells once when its set is logged. */
-function SetMark({ big, done, here }: { big: boolean; done: boolean; here: boolean }) {
+function SetMark({ big, small, done, here }: { big: boolean; small: boolean; done: boolean; here: boolean }) {
   const look = useLook();
   const t = useSharedValue(1);
   const was = useRef(done);
@@ -340,29 +364,19 @@ function SetMark({ big, done, here }: { big: boolean; done: boolean; here: boole
     was.current = done;
   }, [done, look.still, t]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: t.value }] }));
-  return <Reanimated.View style={[big ? s.markBig : s.markStep, { backgroundColor: done ? look.accent : here ? look.ink : look.line }, style]} />;
+  return <Reanimated.View style={[big ? (small ? s.markMid : s.markBig) : s.markStep, { backgroundColor: done ? look.accent : here ? look.ink : look.line }, style]} />;
 }
 
-/** A finishing number that counts up to its value. All of them land together. */
-function Figure({ value, label }: { value: number; label: string }) {
-  const { still } = useLook();
-  const [shown, setShown] = useState(still ? value : 0);
+/** A set of the finished workout, lighting in the order it was done. */
+function Lit({ on, order }: { on: boolean; order: number }) {
+  const look = useLook();
+  const t = useSharedValue(look.still || !on ? 1 : 0);
   useEffect(() => {
-    if (still) { setShown(value); return undefined; }
-    const from = Date.now() + motion.countWait;
-    const id = setInterval(() => {
-      const t = Math.min(1, Math.max(0, (Date.now() - from) / motion.count));
-      setShown(Math.round(value * (1 - (1 - t) ** 3)));
-      if (t >= 1) clearInterval(id);
-    }, 40);
-    return () => clearInterval(id);
-  }, [value, still]);
-  return (
-    <View accessible accessibilityLabel={`${value} ${label}`}>
-      <Say role="numeralSmall">{shown}</Say>
-      <Say role="body" tone="soft">{label}</Say>
-    </View>
-  );
+    if (look.still || !on) { t.value = 1; return; }
+    t.value = withDelay(motion.countWait + order * motion.litStep, withTiming(1, { duration: motion.lit, easing: Easing.out(Easing.cubic) }));
+  }, [look.still, on, order, t]);
+  const style = useAnimatedStyle(() => ({ opacity: t.value, transform: [{ scale: 0.4 + 0.6 * t.value }] }));
+  return <View style={[s.markBig, { backgroundColor: look.faint }]}>{on ? <Reanimated.View style={[s.markBig, { backgroundColor: look.accent }, style]} /> : null}</View>;
 }
 
 function Stepper({ label, value, less, more, onLess, onMore, testID }: { label: string; value: string; less: string; more: string; onLess: () => void; onMore: () => void; testID: string }) {
@@ -393,7 +407,13 @@ const s = StyleSheet.create({
   history: { paddingTop: g.s40 },
   help: { marginTop: -g.s10, marginRight: -g.s12 },
   tight: { gap: g.s6 },
-  figures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: g.s28, rowGap: g.s8 },
+  helpWide: { marginTop: -g.s10 },
+  didList: { gap: g.s10 },
+  did: { gap: g.s0 },
+  didHead: { flexDirection: 'row', alignItems: 'center', gap: g.s12 },
+  nextTime: { minHeight: g.s48 },
+  marksMany: { gap: g.s6 },
+  markMid: { width: g.s10, height: g.s10, borderRadius: g.s6 },
   actions: { gap: g.s4, paddingTop: g.s8 },
   head: { flexDirection: 'row', alignItems: 'center', gap: g.s8, minHeight: g.target },
   leave: { width: g.target, height: g.target, alignItems: 'center', justifyContent: 'center', marginLeft: -g.s14 },
@@ -404,7 +424,6 @@ const s = StyleSheet.create({
   asked: { borderRadius: g.washRadius, paddingHorizontal: g.s16, paddingTop: g.s12 },
   entry: { gap: g.s12 },
   feltRow: { columnGap: g.s6, rowGap: g.s6 },
-  lit: { flexDirection: 'row', flexWrap: 'wrap', gap: g.s10 },
   pair: { flexDirection: 'row', flexWrap: 'wrap', gap: g.s16 },
   centered: { justifyContent: 'center', columnGap: g.s24, rowGap: g.s0 },
   center: { alignItems: 'center', gap: g.s4 },

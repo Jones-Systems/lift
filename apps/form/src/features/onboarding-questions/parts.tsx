@@ -6,7 +6,7 @@ import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, iconSize, type IconName, type IconSize } from '../shared/icons';
-import { useDialogFocus } from './keys';
+import { rescueFocus, useDialogFocus } from './keys';
 import { Arrive, LookProvider, Say, Set, useLook } from './look';
 import type { Option, Reply } from './model';
 import { SOURCES, type SourceId } from './sources';
@@ -38,9 +38,14 @@ export function Button({ label, onPress, kind = 'main', disabled, waiting, figur
         main && { borderColor: waiting ? look.line : look.fill },
         kind === 'soft' && { backgroundColor: look.wash, borderColor: look.line },
         disabled && s.off, pressed && s.pressed, style]}>
-      {main ? <Reanimated.View pointerEvents="none" style={[s.buttonFill, { backgroundColor: look.fill }, fill]} /> : null}
       {icon ? <Glyph name={icon} size="inline" color={ink} /> : null}
-      <Say role={figures ? 'answer' : 'strong'} tone={main && !waiting ? 'onFill' : 'ink'} style={kind === 'quiet' ? s.quietText : undefined} center>{label}</Say>
+      <Say role={figures ? 'answer' : 'strong'} tone="ink" style={kind === 'quiet' ? s.quietText : undefined} center>{label}</Say>
+      {/* The words change colour with the fill that carries them, never before it. */}
+      {main ? (
+        <Reanimated.View pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" style={[s.buttonFill, { backgroundColor: look.fill }, fill]}>
+          <Say role={figures ? 'answer' : 'strong'} tone="onFill" center>{label}</Say>
+        </Reanimated.View>
+      ) : null}
     </Pressable>
   );
 }
@@ -115,6 +120,36 @@ export function ReplyLine({ reply, onSource, testID }: { reply: Reply; onSource:
   );
 }
 
+/** Opens and closes smoothly, so what sits below moves aside instead of jumping. */
+function Grow({ open, onOpen, children }: { open: boolean; onOpen?: () => void; children: ReactNode }) {
+  const { still } = useLook();
+  const [held, setHeld] = useState(open);
+  // -1 lets the content decide its own height once it is open.
+  const h = useSharedValue(open ? -1 : 0);
+  const full = useRef(0);
+  const settled = useRef(open);
+  useEffect(() => {
+    if (open) { setHeld(true); return undefined; }
+    settled.current = false;
+    if (still) { h.value = 0; setHeld(false); return undefined; }
+    if (h.value < 0) h.value = full.current;
+    h.value = withTiming(0, { duration: motion.grow, easing: Easing.out(Easing.cubic) });
+    const id = setTimeout(() => setHeld(false), motion.grow);
+    return () => clearTimeout(id);
+  }, [open, still, h]);
+  const measure = (height: number) => {
+    full.current = height;
+    if (!open || settled.current) return;
+    settled.current = true;
+    if (still) h.value = -1;
+    else h.value = withTiming(height, { duration: motion.grow, easing: Easing.out(Easing.cubic) }, (done) => { if (done) h.value = -1; });
+    onOpen?.();
+  };
+  const style = useAnimatedStyle(() => (h.value < 0 ? { height: 'auto' as const } : { height: h.value }));
+  if (!open && !held) return null;
+  return <Reanimated.View style={[s.grow, style]}><View style={s.natural} onLayout={(e) => measure(e.nativeEvent.layout.height)}>{children}</View></Reanimated.View>;
+}
+
 /** One choice from several, set as lines of type. The chosen line answers back underneath itself. */
 export function Lines<T extends string>({ options, value, onChange, replies, onSource, name, onPlace, specimen }: {
   options: readonly Option<T>[]; /** Sets one option in its own type, so it can be compared by eye. */ specimen?: Partial<Record<T, TextStyle>>; value: T | null; onChange: (id: T) => void; replies?: Partial<Record<T, Reply>>; onSource: OpenSource; name: string;
@@ -122,35 +157,29 @@ export function Lines<T extends string>({ options, value, onChange, replies, onS
   onPlace?: (top: number, bottom: number) => void;
 }) {
   const look = useLook();
+  const root = useRef(0);
   const places = useRef<Partial<Record<T, { y: number; height: number }>>>({});
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={name}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={name} onLayout={(e) => { root.current = e.nativeEvent.layout.y; }}>
       {options.map((option, i) => {
         const on = option.id === value;
-        const reply = on ? replies?.[option.id] : undefined;
+        const reply = replies?.[option.id];
         return (
-          <Arrive key={option.id} index={i}>
-            <View onLayout={(e) => {
-              const { height } = e.nativeEvent.layout;
-              const was = places.current[option.id]?.height ?? 0;
-              places.current[option.id] = { y: 0, height };
-              if (on && height > was) {
-                let y = 0;
-                for (const o of options) { if (o.id === option.id) break; y += places.current[o.id]?.height ?? 0; }
-                onPlace?.(y, y + height);
-              }
-            }}>
-              <Fall on={on} id={`${name.replace(/\W/g, '')}-${option.id}`} />
-              <Pressable testID={`q-${option.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`${option.title}. ${option.detail}`}
-                onPress={() => onChange(option.id)} style={({ pressed }) => [s.line, !!reply && s.lineOpen, pressed && s.pressed]}>
-                <Mark on={on} />
-                <View style={s.fill}>
-                  <Say role="answer" style={specimen?.[option.id]}>{option.title}</Say>
-                  {reply ? null : <Say role="small" tone="soft">{option.detail}</Say>}
-                </View>
-              </Pressable>
-              {reply ? <View style={[s.lineReply, look.grow > 1 && { paddingLeft: g.mark * look.grow + g.s14 }]}><ReplyLine reply={reply} onSource={onSource} testID="q-reply" /></View> : null}
-            </View>
+          <Arrive key={option.id} index={i} onPlace={(y, height) => { places.current[option.id] = { y, height }; }}>
+            <Fall on={on} id={`${name.replace(/\W/g, '')}-${option.id}`} />
+            <Pressable testID={`q-${option.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`${option.title}. ${option.detail}`}
+              onPress={() => onChange(option.id)} style={({ pressed }) => [s.line, pressed && s.pressed]}>
+              <Mark on={on} />
+              <View style={s.fill}>
+                <Say role="answer" style={specimen?.[option.id]}>{option.title}</Say>
+                <Grow open={!on || !reply}><Say role="small" tone="soft">{option.detail}</Say></Grow>
+              </View>
+            </Pressable>
+            {reply ? (
+              <Grow open={on} onOpen={() => { setTimeout(() => { const at = places.current[option.id]; if (at) onPlace?.(root.current + at.y, root.current + at.y + at.height); }, look.still ? 0 : motion.grow + 40); }}>
+                <View style={[s.lineReply, look.reading > 1.5 ? s.lineReplyWide : look.grow > 1 && { paddingLeft: g.mark * look.grow + g.s14 }]}><ReplyLine reply={reply} onSource={onSource} testID={on ? 'q-reply' : undefined} /></View>
+              </Grow>
+            ) : null}
           </Arrive>
         );
       })}
@@ -172,8 +201,7 @@ export function Words<T extends string>({ options, selected, onToggle, name, sin
             <Pressable testID={`q-${option.id}`} accessibilityRole={single ? 'radio' : 'checkbox'} accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={option.title}
               onPress={() => onToggle(option.id)}
               style={({ pressed }) => [s.word, { backgroundColor: on ? look.fill : look.wash }, pressed && s.pressed]}>
-              {on ? <Glyph name="check" size="inline" color={look.onFill} /> : null}
-              <Say role="strong" tone={on ? 'onFill' : 'ink'} style={s.shrink}>{option.title}</Say>
+                            <Say role="strong" tone={on ? 'onFill' : 'ink'} style={s.shrink}>{option.title}</Say>
             </Pressable>
           </Arrive>
         );
@@ -199,12 +227,13 @@ export function Question({ text, note, help }: { text: string; note?: string; he
 }
 
 /** Undo, right beside what changed. */
-export function Undo({ text, onUndo, onClose }: { text: string; onUndo: () => void; onClose?: () => void }) {
+export function Undo({ text, onUndo, onClose, quiet }: { text: string; onUndo: () => void; onClose?: () => void; /** Never takes focus, where a second press could undo by accident. */ quiet?: boolean }) {
   const look = useLook();
+  useEffect(() => { if (!quiet) rescueFocus('q-undo'); return () => rescueFocus('q-title'); }, [quiet]);
   return (
     <Arrive soon>
       <View style={[s.undo, { backgroundColor: look.deep ? look.wash : color.undo }]} accessibilityLiveRegion="polite" testID="q-undo-line">
-        <Say role="body" style={s.fill}>{text}</Say>
+        <Say role="body" style={look.reading > 1.5 ? s.undoWide : s.fill}>{text}</Say>
         <TextButton label="Undo" onPress={onUndo} testID="q-undo" />
         {onClose ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Keep this change" onPress={onClose} style={s.close}><Glyph name="x" size="standard" color={look.ink} /></Pressable>
@@ -298,7 +327,7 @@ export const s = StyleSheet.create({
   underlined: { textDecorationLine: 'underline' },
   button: { minHeight: g.button, borderRadius: g.radius, paddingHorizontal: g.s24, paddingVertical: g.s12, flexDirection: 'row', gap: g.s8, alignItems: 'center', justifyContent: 'center' },
   buttonMain: { borderWidth: g.stroke },
-  buttonFill: { position: 'absolute', top: -g.stroke, right: -g.stroke, bottom: -g.stroke, left: -g.stroke, borderRadius: g.radius },
+  buttonFill: { position: 'absolute', top: -g.stroke, right: -g.stroke, bottom: -g.stroke, left: -g.stroke, borderRadius: g.radius, paddingHorizontal: g.s24, alignItems: 'center', justifyContent: 'center' },
   buttonSoft: { borderWidth: g.stroke },
   buttonQuiet: { minHeight: g.target, paddingVertical: g.s8 },
   quietText: { textDecorationLine: 'underline' },
@@ -309,17 +338,20 @@ export const s = StyleSheet.create({
   mark: { width: g.mark, height: g.mark, borderRadius: g.mark / 2, borderWidth: g.stroke, alignItems: 'center', justifyContent: 'center', marginTop: g.s2 },
   markSquare: { width: g.markSmall, height: g.markSmall, borderRadius: g.s6, borderWidth: g.stroke, alignItems: 'center', justifyContent: 'center' },
   fall: { borderRadius: g.washRadius, overflow: 'hidden', transformOrigin: 'left center', marginHorizontal: -g.s12 },
-  line: { minHeight: g.s64, flexDirection: 'row', gap: g.s14, alignItems: 'flex-start', paddingVertical: g.s10 },
-  lineOpen: { minHeight: g.target, paddingBottom: g.s2 },
+  line: { minHeight: g.target, flexDirection: 'row', gap: g.s14, alignItems: 'flex-start', paddingTop: g.s10, paddingBottom: g.s8 },
+  lineReplyWide: { paddingLeft: g.s0 },
+  grow: { overflow: 'hidden' },
+  natural: { flexShrink: 0 },
   lineReply: { paddingLeft: g.s40, paddingBottom: g.s12 },
   reply: { flexDirection: 'row', alignItems: 'flex-start', gap: g.s4 },
   replyHelp: { marginTop: -g.s10, marginRight: -g.s12 },
   words: { flexDirection: 'row', flexWrap: 'wrap', gap: g.s10 },
-  word: { maxWidth: g.full, minHeight: g.target, borderRadius: g.s24, paddingHorizontal: g.s16, paddingVertical: g.s10, flexDirection: 'row', gap: g.s6, alignItems: 'center' },
+  word: { maxWidth: g.full, minHeight: g.target, borderRadius: g.s24, paddingHorizontal: g.s16, paddingVertical: g.s10, justifyContent: 'center' },
   wordHold: { maxWidth: g.full },
   question: { gap: g.s8 },
   note: { flexDirection: 'row', alignItems: 'flex-start', gap: g.s4 },
-  undo: { flexDirection: 'row', alignItems: 'center', gap: g.s8, borderRadius: g.s20, paddingHorizontal: g.s16, paddingVertical: g.s4 },
+  undoWide: { width: g.full },
+  undo: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: g.s8, borderRadius: g.s20, paddingHorizontal: g.s16, paddingVertical: g.s4 },
   close: { width: g.target, height: g.target, alignItems: 'center', justifyContent: 'center', marginRight: -g.s12 },
   sheetRoot: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, justifyContent: 'flex-end', alignItems: 'center' },
   sheet: { width: g.full, maxWidth: g.maxWidth, maxHeight: g.sheetMax, backgroundColor: color.paper, borderTopLeftRadius: g.sheetRadius, borderTopRightRadius: g.sheetRadius, paddingTop: g.s12 },

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Arrive, Say, Set, useLook } from './look';
-import { FELT, LIFE, LIFE_PARTS, LIFE_TITLE, traces, type Answers, type Felt, type LifePart, type TraceId } from './model';
+import { FELT, lifeReply, LIFE_PARTS, LIFE_TITLE, traces, type Answers, type Felt, type LifePart, type TraceId } from './model';
 import { Help, ReplyLine, type OpenSource } from './parts';
 import { g } from './tokens';
 
@@ -35,7 +35,7 @@ export function Life({ answers, onSource, onLean }: BetweenProps) {
       <View style={s.grow} />
       <Arrive index={3} style={s.block}>
         <Tabs name="When people tend to notice" options={LIFE_PARTS} value={part} onChange={(id) => { setPart(id); onLean(id === 'weeks' ? 0 : id === 'months' ? -1 : -2); }} />
-        <View style={s.answerSpace}><ReplyLine reply={LIFE[part]} onSource={onSource} testID="q-life-text" /></View>
+        <View style={s.answerSpace}><ReplyLine reply={lifeReply(part, answers.goal)} onSource={onSource} testID="q-life-text" /></View>
         <Say role="small" tone="soft">Ranges come from studies, and people differ a lot. Form cannot promise you a date.</Say>
       </Arrive>
     </View>
@@ -70,7 +70,7 @@ export function Study({ answers, onSource, onLean }: BetweenProps) {
   );
 }
 
-export function Honest({ onSource, onLean }: BetweenProps) {
+export function Honest({ onSource, onLean, onTried }: BetweenProps & { onTried: () => void }) {
   const [felt, setFelt] = useState<Felt | null>(null);
   const answer = FELT.find((f) => f.id === felt);
   return (
@@ -81,14 +81,14 @@ export function Honest({ onSource, onLean }: BetweenProps) {
         <Say role="body" style={s.fill}>When 585 adults followed the same 12-week program, strength gains ranged from 0 to 250 percent.</Say>
         <View style={s.help}><Help label="Open this study" onPress={() => onSource('range')} testID="q-source-range" /></View>
       </Arrive>
+      <Arrive index={4}><Say role="small" tone="soft">Form cannot examine you, and it does not diagnose, treat or replace a clinician.</Say></Arrive>
       <View style={s.grow} />
       <Arrive index={6} style={s.block}>
-        <Say role="heading">So after each set, we ask how it felt.</Say>
-        <Tabs name="How a set felt" options={FELT} value={felt} onChange={(id) => { setFelt(id); onLean(id === 'easy' ? -1 : id === 'hard' ? 1 : 0); }} />
+        <Say role="heading">So we ask how each set felt.</Say>
+        <Tabs name="How a set felt" options={FELT} value={felt} onChange={(id) => { setFelt(id); onTried(); onLean(id === 'easy' ? -1 : id === 'hard' ? 1 : 0); }} />
         <View style={s.feltSpace} accessibilityLiveRegion="polite">
           {answer ? <Set key={answer.id} role="heading" header={false} text={answer.text} testID="q-felt-text" /> : <Say role="body" tone="soft">Try one, and see what changes.</Say>}
         </View>
-        <Say role="small" tone="soft">Form cannot examine you, and it does not diagnose, treat or replace a clinician.</Say>
       </Arrive>
     </View>
   );

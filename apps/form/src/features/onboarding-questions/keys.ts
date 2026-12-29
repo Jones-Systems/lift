@@ -49,10 +49,20 @@ export function useDialogFocus(box: RefObject<unknown>) {
   }, [box]);
 }
 
+/** When the thing that had focus has gone, focus moves to what replaced it instead of being lost. */
+export function rescueFocus(id: string) {
+  if (!onWeb()) return;
+  setTimeout(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const next = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    if (id === 'q-title') focusTitle(); else next?.focus({ preventScroll: true });
+  }, 60);
+}
+
 /** After a change of screen, the next thing read or tabbed from is its title. */
 export function focusTitle() {
   if (!onWeb()) return;
-  const title = document.querySelector<HTMLElement>('[data-testid="q-title"]');
+  const title = document.querySelector<HTMLElement>('[data-testid="q-title"], [data-testid="q-rest"]');
   if (!title) return;
   title.setAttribute('tabindex', '-1');
   title.style.outline = 'none';

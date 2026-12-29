@@ -114,7 +114,7 @@ function Word({ word, start, clock, role, tone, last }: { word: string; start: n
 }
 
 /** Content arriving under the question, in reading order. It can be tapped from the first frame. */
-export function Arrive({ index = 0, soon, children, style }: { index?: number; /** For a reply: begins at once. */ soon?: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function Arrive({ index = 0, soon, onPlace, children, style }: { /** Where it sits in its parent. */ onPlace?: (y: number, height: number) => void; index?: number; /** For a reply: begins at once. */ soon?: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { still } = useLook();
   const t = useSharedValue(still ? 1 : 0);
   useEffect(() => {
@@ -125,5 +125,5 @@ export function Arrive({ index = 0, soon, children, style }: { index?: number; /
     return () => clearTimeout(id);
   }, [index, soon, still, t]);
   const animated = useAnimatedStyle(() => ({ opacity: t.value, transform: [{ translateY: (1 - t.value) * motion.rise }] }));
-  return <Reanimated.View style={[style, animated]}>{children}</Reanimated.View>;
+  return <Reanimated.View style={[style, animated]} onLayout={onPlace ? (e) => onPlace(e.nativeEvent.layout.y, e.nativeEvent.layout.height) : undefined}>{children}</Reanimated.View>;
 }

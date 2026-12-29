@@ -45,7 +45,7 @@ function Wash({ layer, first, still, flat, lean, breathing, onSettled }: {
   const { tone, forward, id, flips } = layer;
   const edge = height * motion.feather;
   // It starts part of the way across, so the first words land on their own light and not on the last screen's.
-  const t = useSharedValue(first ? 1 : still ? 0 : forward ? motion.washFrom : motion.washFromBack);
+  const t = useSharedValue(first ? 1 : still ? 0 : flips ? motion.flipFrom : forward ? motion.washFrom : motion.washFromBack);
   const glow = useSharedValue(first || still ? 1 : 0);
   const veil = useSharedValue(0);
   const shift = useSharedValue(lean);
@@ -53,7 +53,7 @@ function Wash({ layer, first, still, flat, lean, breathing, onSettled }: {
   const dawn = useSharedValue(0);
   useEffect(() => {
     if (first) return;
-    t.value = withTiming(1, { duration: still ? motion.reduced : forward ? motion.wash : motion.washBack, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(onSettled)(id); });
+    t.value = withTiming(1, { duration: still ? motion.reduced : flips ? motion.flip : forward ? motion.wash : motion.washBack, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(onSettled)(id); });
     // When dark follows light, the whole room dims at once under the sweep, so words are never lost on the old light.
     if (flips && !still) veil.value = withTiming(motion.veil, { duration: motion.veilIn, easing: Easing.out(Easing.quad) });
     glow.value = still ? 1 : withDelay(motion.wash * 0.3, withTiming(1, { duration: motion.drift, easing: Easing.out(Easing.cubic) }));

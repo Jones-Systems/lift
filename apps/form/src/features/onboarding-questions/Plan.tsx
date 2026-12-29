@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Arrive, Say, Set, textStyle, useLook } from './look';
-import { buildPlan, COUNT_WORD, daysPhrase, moveName, NO_EDITS, placePhrase, type Answers, type Edits, type Pattern, type PlanMove } from './model';
+import { daysPhrase, mainCount, moveName, NO_EDITS, placePhrase, shapeOf, type Answers, type Edits, type Pattern, type Plan, type PlanMove } from './model';
 import { Help, TextButton, Undo, type OpenSource, Glyph } from './parts';
 import { g, type } from './tokens';
 
@@ -12,38 +12,45 @@ const normalWrap = (Platform.OS === 'web' ? { whiteSpace: 'normal' } : {}) as ob
 
 export type PlanDetail = 'days' | 'minutes' | 'sets' | 'limit' | 'rest';
 
-export function PlanPage({ done, onHistory, answers, edits, onEdits, onDetail, onSource, onSources }: {
-  /** Said once a first workout is finished. */ done: string | null; onHistory: () => void; answers: Answers; edits: Edits; onEdits: (edits: Edits) => void; onDetail: (detail: PlanDetail) => void; onSource: OpenSource; onSources: () => void;
-}) {
+function Term({ detail, children, spoken, onDetail }: { detail: PlanDetail; children: string; spoken: string; onDetail: (detail: PlanDetail) => void }) {
   const look = useLook();
-  const plan = buildPlan(answers, edits);
-  const [open, setOpen] = useState<Pattern | null>(null);
-  const [change, setChange] = useState<{ slot: Pattern | null; at: number; text: string; before: Edits } | null>(null);
-  const apply = (slot: Pattern | null, next: Edits, text: string) => { setChange({ slot, at: plan.moves.findIndex((m) => m.slot === slot), text, before: edits }); onEdits(next); };
-  const undo = () => { if (change) onEdits(change.before); setChange(null); };
-  const Term = ({ detail, children, spoken }: { detail: PlanDetail; children: string; spoken: string }) => (
+  return (
     <Text testID={`q-term-${detail}`} accessibilityRole="link" accessibilityLabel={spoken} onPress={() => onDetail(detail)} suppressHighlighting {...({ dataSet: { term: 'yes' } } as object)}
       style={[s.term, normalWrap, { color: look.accent, textDecorationColor: look.accent }]}>{children}</Text>
   );
-  const line = change ? <Undo key={change.text} text={change.text} onUndo={undo} onClose={() => setChange(null)} /> : null;
+}
+
+export function PlanPage({ done, plan, onHistory, answers, edits, onEdits, onDetail, onSource, onSources }: {
+  /** Said once a workout is finished. */ done: { title: string; text: string } | null; plan: Plan; onHistory: () => void; answers: Answers; edits: Edits; onEdits: (edits: Edits) => void; onDetail: (detail: PlanDetail) => void; onSource: OpenSource; onSources: () => void;
+}) {
+  const look = useLook();
+  const shape = shapeOf(plan);
+  const [open, setOpen] = useState<Pattern | null>(null);
+  const [change, setChange] = useState<{ slot: Pattern | null; at: number; text: string; before: Edits; out: boolean } | null>(null);
+  const apply = (slot: Pattern | null, next: Edits, text: string, out = false) => { setChange({ out, slot, at: plan.moves.findIndex((m) => m.slot === slot), text, before: edits }); onEdits(next); };
+  const undo = () => { if (change) onEdits(change.before); setChange(null); };
+  // A shorter plan can bring back what was left out. Then nothing is out, and nothing says so.
+  const untrue = !!change?.out && !!change.slot && plan.moves.some((m) => m.slot === change.slot);
+  const line = change && !untrue ? <Undo key={change.text} text={change.text} onUndo={undo} onClose={() => setChange(null)} /> : null;
   // Undo for a movement left out sits where the movement was.
   const gone = change?.slot && !plan.moves.some((m) => m.slot === change.slot) ? change.at : -1;
   return (
     <>
       <Set text="Your first plan." testID="q-title" />
       {done ? (
-        <Arrive><View style={[s.done, { backgroundColor: look.wash }]} testID="q-plan-done"><View style={s.fill}><Say role="answer">First workout done</Say><Say role="body" tone="soft">{done}</Say></View><TextButton label="See it" onPress={onHistory} testID="q-plan-history" /></View></Arrive>
+        <Arrive><View style={[s.done, { backgroundColor: look.wash }]} testID="q-plan-done"><View style={s.fill}><Say role="answer">{done.title}</Say><Say role="body" tone="soft">{done.text}</Say></View><TextButton label="See it" onPress={onHistory} testID="q-plan-history" /></View></Arrive>
       ) : null}
       <Arrive index={1}>
-        <Text style={[textStyle(look, 'passage'), normalWrap, { color: look.ink, lineHeight: textStyle(look, 'passage').fontSize! * 1.6 }]} maxFontSizeMultiplier={type.passage.cap} testID="q-passage">
-          <Term detail="days" spoken={`${daysPhrase(answers.days)}. Why, and change it`}>{daysPhrase(answers.days)}</Term>
-          {', '}<Term detail="minutes" spoken={`${plan.minutes} minutes. Why, and change it`}>{`${plan.minutes}\u00a0minutes`}</Term>
-          {` ${placePhrase(answers)}. `}{plan.moves.length === 0 ? 'The movements wait until you have been seen. Then this page fills in.' : null}{plan.moves.length ? <>{COUNT_WORD[plan.moves.length]}{plan.moves.length === 1 ? ' movement, ' : ' movements, '}
-          <Term detail="sets" spoken={`${plan.sets} sets of each. Why`}>{`${COUNT_WORD[plan.sets].toLowerCase()} sets of each`}</Term>
-          {', stopping '}<Term detail="limit" spoken="one or two short of your limit. Why">{'one or two short of your\u00a0limit'}</Term>
-          {', with '}<Term detail="rest" spoken={`${plan.rest} of rest. Why`}>{`${plan.rest} of\u00a0rest`}</Term>{'.'}</> : null}
+        <Text style={[textStyle(look, 'passage'), normalWrap, { color: look.ink, lineHeight: textStyle(look, 'passage').fontSize! * 1.5 }]} maxFontSizeMultiplier={type.passage.cap} testID="q-passage">
+          <Term onDetail={onDetail} detail="days" spoken={`${daysPhrase(answers.days)}. Why, and change it`}>{daysPhrase(answers.days)}</Term>
+          {', '}<Term onDetail={onDetail} detail="minutes" spoken={`${plan.minutes} minutes. Why, and change it`}>{`${plan.minutes}\u00a0minutes`}</Term>
+          {` ${placePhrase(answers)}. `}{plan.moves.length === 0 ? 'Your movements wait until you have been seen. Then this page fills in.' : null}{plan.moves.length ? <>{`${shape.count}, `}
+          <Term onDetail={onDetail} detail="sets" spoken={`${shape.sets}. Why`}>{shape.sets}</Term>
+          {', stopping '}<Term onDetail={onDetail} detail="limit" spoken="one or two short of your limit. Why">{'one or two short of your\u00a0limit'}</Term>
+          {', resting '}<Term onDetail={onDetail} detail="rest" spoken={`Resting ${plan.rest}. Why`}>{plan.rest}</Term>{shape.balance ? '. Then a little balance.' : '.'}</> : null}
         </Text>
       </Arrive>
+      {plan.wait && plan.moves.length ? <Arrive index={2}><Say role="body" tone="accent">We do not know what loads your sore area, so this plan waits until you have asked someone.</Say></Arrive> : null}
       <Arrive index={2}><Say role="small" tone="soft">Tap any underlined words to ask why.</Say></Arrive>
       <View style={s.moves}>
         {plan.moves.map((m, i) => (
@@ -51,7 +58,7 @@ export function PlanPage({ done, onHistory, answers, edits, onEdits, onDetail, o
             {gone === i ? line : null}
             <Row item={m} open={open === m.slot} onToggle={() => setOpen(open === m.slot ? null : m.slot)} onSource={onSource}
               onSwap={(id) => apply(m.slot, { ...edits, swap: { ...edits.swap, [m.slot]: id } }, `${moveName(id)} is in. ${m.move.name} is out.`)}
-              onRemove={plan.moves.length > 2 ? () => { apply(m.slot, { ...edits, removed: [...edits.removed, m.slot] }, `${m.move.name} is out.`); setOpen(null); } : undefined}
+              onRemove={m.slot === 'balance' || mainCount(plan) > 2 ? () => { apply(m.slot, { ...edits, removed: [...plan.removed, m.slot] }, `${m.move.name} is out.`, true); setOpen(null); } : undefined}
               undo={change?.slot === m.slot ? line : null} />
           </Arrive>
         ))}
@@ -71,17 +78,15 @@ function Row({ item, open, onToggle, onSwap, onRemove, onSource, undo }: {
   item: PlanMove; open: boolean; onToggle: () => void; onSwap: (id: string) => void; onRemove?: () => void; onSource: OpenSource; undo: React.ReactNode;
 }) {
   const look = useLook();
-  const { move, why, note, sets, swaps } = item;
+  const { move, why, note, learned, sets, swaps } = item;
   return (
     <View testID={`q-move-${item.slot}`} style={[s.row, open && { backgroundColor: look.wash }]}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} accessibilityLabel={`${move.name}. ${why}${note ? ` ${note}` : ''}`} onPress={onToggle}
         testID={`q-open-${item.slot}`} style={({ pressed }) => [s.rowHead, pressed && s.pressed]}>
-        <View style={s.fill}>
-          <Say role="answer">{move.name}</Say>
-          <Say role="body" tone="soft">{why}</Say>
-          {note ? <Say role="body" tone="accent">{note}</Say> : null}
-        </View>
-        <Glyph name={open ? 'chevron-up' : 'chevron-down'} size="standard" color={look.ink} />
+        <View style={s.rowName}><Say role="answer" style={s.fill}>{move.name}</Say><Glyph name={open ? 'chevron-up' : 'chevron-down'} size="standard" color={look.ink} /></View>
+        <Say role="body" tone="soft">{why}</Say>
+        {note ? <Say role="body" tone="accent">{note}</Say> : null}
+        {learned ? <Say role="body" tone="accent">{learned}</Say> : null}
       </Pressable>
       {open ? null : undo}
       {open ? (
@@ -119,12 +124,13 @@ const s = StyleSheet.create({
   term: { textDecorationLine: 'underline' },
   moves: { gap: g.s2, marginHorizontal: -g.s12 },
   row: { borderRadius: g.washRadius, paddingHorizontal: g.s12 },
-  rowHead: { flexDirection: 'row', alignItems: 'flex-start', gap: g.s12, minHeight: g.s64, paddingVertical: g.s10 },
+  rowName: { flexDirection: 'row', alignItems: 'center', gap: g.s12 },
+  rowHead: { minHeight: g.s64, paddingVertical: g.s10 },
   detail: { gap: g.s16, paddingBottom: g.s16 },
   tight: { gap: g.s4 },
   withHelp: { flexDirection: 'row', alignItems: 'center', marginVertical: -g.s10 },
   swaps: { flexDirection: 'row', flexWrap: 'wrap', gap: g.s8 },
-  swap: { minHeight: g.target, borderRadius: g.s24, borderWidth: g.stroke, paddingHorizontal: g.s16, paddingVertical: g.s8, justifyContent: 'center' },
+  swap: { maxWidth: g.full, minHeight: g.target, borderRadius: g.s24, borderWidth: g.stroke, paddingHorizontal: g.s16, paddingVertical: g.s8, justifyContent: 'center' },
   done: { flexDirection: 'row', alignItems: 'center', gap: g.s12, borderRadius: g.washRadius, paddingHorizontal: g.s16, paddingVertical: g.s10 },
   foot: { gap: g.s0 },
 });

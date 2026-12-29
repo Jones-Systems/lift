@@ -118,6 +118,10 @@ export const motion = {
   /** The new tone crossing the screen, top to bottom going forward and bottom to top going back. */
   wash: 1000,
   washBack: 800,
+  /** Between light and deep the crossing is quicker, so words never wait for their background. */
+  flip: 700,
+  flipFrom: 0.45,
+  grow: 200,
   veil: 0.72,
   veilIn: 200,
   washFrom: 0.22,
@@ -135,8 +139,9 @@ export const motion = {
   sweep: 620,
   fill: 220,
   numeral: 460,
-  count: 700,
   countWait: 250,
+  lit: 420,
+  litStep: 110,
   reduced: 140,
   press: 90,
   sheet: 360,

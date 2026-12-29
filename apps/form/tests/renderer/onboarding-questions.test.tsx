@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { parseRoute, routeQuery } from '../../src/GalleryShell';
 import {
   after, AGE_REPLY, AREAS, before, buildPlan, CHECK_REPLY, EMPTY, EXPERIENCE_REPLY, GOAL_REPLY, HEART_REPLY, KIT, kitForPlace, LIFE, missing, NO_EDITS, QUESTIONS,
-  SAMPLE, STEPS, toggleKit, traces, daysReply, minutesReply, gapBefore, stepDays, nextDay, feltText, type Age, type Answers, type Experience, type Kit, type Minutes, type Step,
+  SAMPLE, STEPS, toggleKit, traces, daysReply, minutesReply, gapBefore, stepDays, nextDay, feltText, learn, stillFits, type Age, type Answers, type Experience, type Kit, type Minutes, type Step,
 } from '../../src/features/onboarding-questions/model';
 import { OnboardingQuestions } from '../../src/features/onboarding-questions/OnboardingQuestions';
 import { SOURCE_LIST } from '../../src/features/onboarding-questions/sources';
@@ -75,6 +75,30 @@ describe('a few good questions: rules', () => {
   test('what changes next time fits the movement', () => {
     const plan = buildPlan({ ...SAMPLE, kit: ['none'], age: '65s', areas: [], areasNone: true });
     for (const m of plan.moves) expect(feltText('easy', m.move)).not.toMatch(/heavier/);
+  });
+
+  test('how a set felt changes where the movement begins next time, and says the same thing', () => {
+    const plan = buildPlan(SAMPLE);
+    const log = (felt: 'easy' | 'right' | 'hard') => [0, 1].map((set) => ({ move: 1, set, amount: 10, weight: 20, felt }));
+    const next = (felt: 'easy' | 'right' | 'hard') => buildPlan(SAMPLE, NO_EDITS, learn(plan, log(felt))).moves[1];
+    expect(next('right').sets.map((x) => x.count)).toEqual([11, 11]);
+    expect(next('easy').start).toBe(25);
+    expect(next('hard').sets).toHaveLength(1);
+    expect(next('hard').learned).toMatch(/one set fewer/);
+    expect(buildPlan(SAMPLE, NO_EDITS, learn(plan, log('right'))).moves[0]).toEqual(plan.moves[0]);
+  });
+
+  test('from 65 balance is added at the end and never takes another movement’s place', () => {
+    for (const minutes of [20, 30, 45] as Minutes[]) {
+      const slots = (age: Age) => buildPlan({ ...SAMPLE, minutes, age, areas: [], areasNone: true }).moves.map((m) => m.slot);
+      expect(slots('65s')).toEqual([...slots('under50'), 'balance']);
+    }
+  });
+
+  test('a workout left half done is only offered again while its remaining movements are still in the plan', () => {
+    const plan = buildPlan(SAMPLE);
+    expect(stillFits(plan, [], plan)).toBe(true);
+    expect(stillFits(plan, [], buildPlan({ ...SAMPLE, areas: ['hip', 'lower-back', 'shoulder'], worsening: 'yes' }))).toBe(false);
   });
 
   test('follow-up screens appear only when an answer calls for them, going forward and back', () => {
@@ -150,6 +174,35 @@ describe('a few good questions: the flow', () => {
     expect(screen.getByText('1 of 2 sets logged')).toBeTruthy();
     await tap('q-start');
     expect(screen.getByText('Set 2 of 2')).toBeTruthy();
+  });
+
+  test('a new health answer or Start again never leads back into the old workout', async () => {
+    await render(<OnboardingQuestions initialStep="first" />);
+    await tap('q-start'); await tap('q-log'); await tap('q-leave'); await tap('q-leave-yes');
+    await tap('q-answers'); await tap('q-jump-careful');
+    for (const id of ['q-hip', 'q-lower-back', 'q-shoulder']) await tap(id);
+    await tap('q-continue'); await tap('q-yes'); await tap('q-continue'); await tap('q-continue');
+    expect(screen.getByTestId('q-screen-first')).toBeTruthy();
+    expect(screen.queryByText('Pick up where you stopped.')).toBeNull();
+    await tap('q-answers'); await tap('q-restart');
+    await tap('q-undo');
+    expect(screen.getByTestId('q-screen-first')).toBeTruthy();
+  });
+
+  test('undoing a changed set puts back what was logged before, and a finished workout shows what comes next', async () => {
+    await render(<OnboardingQuestions initialStep="first" />);
+    await tap('q-start');
+    const first = screen.getByTestId('q-amount').props.children;
+    await tap('q-log'); await tap('q-felt-right'); await tap('q-next'); await tap('q-previous');
+    await tap('q-amount-plus'); await tap('q-log'); await tap('q-undo');
+    expect(screen.getByTestId('q-amount').props.children).toBe(first);
+    expect(screen.getByText('Update set 1')).toBeTruthy();
+    await tap('q-log'); await tap('q-leave'); await tap('q-finish-early');
+    expect(screen.getByTestId('q-did')).toBeTruthy();
+    expect(screen.getByText(/^Next time/)).toBeTruthy();
+    await tap('q-done');
+    expect(screen.getByText('First workout done')).toBeTruthy();
+    expect(screen.getByText(/^After last time/)).toBeTruthy();
   });
 
   test('changing a sore area on the plan asks whether it is getting worse before the plan returns', async () => {

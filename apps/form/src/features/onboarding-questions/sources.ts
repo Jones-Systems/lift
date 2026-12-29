@@ -114,7 +114,7 @@ export const SOURCES: Record<SourceId, Source> = {
     finding: 'When 585 adults followed the same 12-week program, strength gains ranged from 0 to 250 percent.',
     kind: 'A large study that followed people through one program.',
     limit: 'It shows how widely people differ. It cannot say where you will land.',
-    choice: 'Form asks how each set felt and changes the next one, because an average cannot plan for you.',
+    choice: 'Form asks how each set felt and uses your answer next time, because an average cannot plan for you.',
     cite: [{ text: 'Hubal MJ et al. 2005. Med Sci Sports Exerc.', url: 'https://pubmed.ncbi.nlm.nih.gov/15947721/' }],
   },
   osteo: {
