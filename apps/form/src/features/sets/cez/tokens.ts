@@ -28,6 +28,8 @@ export const k = {
   /** The phone a version is drawn for until its real size is known, and the largest one it fills. */
   phone: { width: 402, height: 874, most: 440, tallest: 956 },
   gutter: 20, clear, hair: 1, edge: 2, pressed: 0.7, faded: 0.45, off: 0.4,
+  /** A press longer than this many milliseconds is a hold, not a tap. */
+  holdFor: 300,
   /** Heights that never change with the words, so a hand finds the same control in the same place. */
   top: 56, stop: 48, row: 60, log: 64, step: 52, stepBig: 58, tabs: 66,
   touch: 52, touchBig: 62, least: 44, corner: 48, round: 24,

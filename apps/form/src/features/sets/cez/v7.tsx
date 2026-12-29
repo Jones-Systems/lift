@@ -42,14 +42,16 @@ export function V7({ state }: { state: string | null }) {
     <Sight skin="refined" look={USUAL}>
       <App nav={{ ...nav, go: (p) => { close(); nav.go(p); }, begin: () => { close(); nav.begin(); } }} notice={line === null ? notice : null} onEasier={() => { nav.go('today'); setTold('hint'); }}
         corner={nav.place === 'today' || nav.place === 'workout' ? <Round glyph="voice" spoken={working ? 'Read the cue aloud' : 'Read this page aloud'} onPress={() => { setOn(true); show(lines[0], true); }} testID="cez-open" /> : null}
-        today={{ onRead: (l) => { setOn(false); show(l, false); }, lit: line }} set={{ onRead: (l) => { setOn(false); show(l, false); }, lit: line }}>
+        today={{ onRead: (l) => { setOn(false); show(l, false); }, lit: line, under: line === null ? null : <Lift /> }} set={{ onRead: (l) => { setOn(false); show(l, false); }, lit: line }}>
         {line !== null ? <Reader line={line} playing={playing} can={can} slow={slow} first={at <= 0} last={at >= lines.length - 1} inSet={working} every={every} onPlay={() => (playing ? hush() : show(line, on))} onGo={go} onSlow={() => { hush(); setSlow(!slow); }} onEvery={(v) => { setEvery(v); close(); setTold('every'); }} onClose={close} /> : null}
       </App>
     </Sight>
   );
 }
+/** Room under the last line, so any line can rise above the panel. */
+function Lift() { const { height } = useSight(); return <View style={{ height: Math.round(height * 0.6) }} />; }
 /** Brings the line that is being read to the top of the page, above the panel. */
-function reveal(line: string) { if (Platform.OS !== 'web') return; setTimeout(() => { try { document.querySelector(`[aria-label="${line.replace(/"/g, '')}"]`)?.scrollIntoView({ block: 'start', behavior: 'auto' }); } catch { /* The large words are there either way. */ } }, 0); }
+function reveal(line: string) { if (Platform.OS !== 'web') return; setTimeout(() => { try { document.querySelector(`[aria-label="${line.replace(/"/g, '')}"]`)?.scrollIntoView({ block: 'start', behavior: 'auto' }); } catch { /* The large words are there either way. */ } }, 60); }
 
 function Reader({ line, playing, can, slow, first, last, inSet, every, onPlay, onGo, onSlow, onEvery, onClose }: { line: string; playing: boolean; can: Voice; slow: boolean; first: boolean; last: boolean; inSet: boolean; every: boolean; onPlay: () => void; onGo: (by: 1 | -1) => void; onSlow: () => void; onEvery: (v: boolean) => void; onClose: () => void }) {
   const { height, width, scale, skin } = useSight(), size = useSize(), px = Math.min(58, Math.max(size(40, 'title'), Math.min(width / 7.6, height / 14)));

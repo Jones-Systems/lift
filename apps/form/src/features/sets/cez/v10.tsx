@@ -1,5 +1,5 @@
 // 10. Two saved views, one for every day and one for workouts, each set piece by piece over the live screen. Form changes over by itself.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { larger, midWork, same, SIZE_NAMES, stepForPhone, type Look, USUAL } from './model';
 import { App, useNav } from './screens';
@@ -23,7 +23,7 @@ export function V10({ state }: { state: string | null }) {
   const notice = open ? null : told === 'saved' ? <Note say={differ && !working ? 'Saved. Your workout view comes on when you start.' : 'Saved.'} testID="v10-saved"><Btn label="Undo" glyph="undo" tone="plain" onPress={undo} testID="v10-undo" /></Note>
     : told === 'switched' && working && differ ? <Note say={once === 'home' ? 'Everyday view, for this workout.' : 'Your workout view is on.'} testID="v10-switched"><Btn label={once === 'home' ? 'Workout view' : 'Everyday view'} tone="panel" onPress={() => setOnce(once === 'home' ? null : 'home')} testID="v10-other" /><Btn label="Fine" tone="plain" onPress={() => setTold(null)} testID="v10-fine" /></Note> : null;
   const corner = <Round spoken="Views" onPress={() => start(natural)} testID="cez-open"><Aa /></Round>, preview = open === 'workout' && !working;
-  const bench = open ? <Bench which={open} look={of[open].look} held={held} changed={!same(of[open].look, was[open])} onHold={setHeld} onWhich={setOpen} onLook={(l) => of[open].keep(l)} onDone={done} /> : null;
+  const bench = open ? <Bench which={open} look={of[open].look} held={held} changed={!same(of[open].look, was[open])} onHold={setHeld} onWhich={(w) => { setHeld(false); setOpen(w); }} onLook={(l) => { setHeld(false); of[open].keep(l); }} onDone={done} /> : null;
   return (
     <Sight skin="clinical" look={look}>
       {preview ? <View style={s.fill}><SampleSet corner={corner} onLeave={() => setOpen(null)} />{bench}</View> : (
@@ -50,9 +50,10 @@ function Bench({ which, look, held, changed, onHold, onWhich, onLook, onDone }: 
     </Sight>
   );
 }
-/** Press and hold to see how it was; let go to see how it is. A tap does the same for people who can't hold. */
+/** Hold to see how it was; let go to see how it is. A quick tap leaves it showing until the next tap, for anyone who can't hold. */
 function Hold({ on, able, onHold }: { on: boolean; able: boolean; onHold: (on: boolean) => void }) {
-  const { skin, look } = useSight();
-  return <Pressable accessibilityRole="button" accessibilityLabel={on ? 'Showing how it was' : 'Hold to see how it was'} disabled={!able} accessibilityState={{ disabled: !able, selected: on }} onPressIn={() => onHold(true)} onPressOut={() => onHold(false)} testID="v10-hold" style={[s.hold, s.half, { minHeight: look.big ? k.touchBig : k.touch, borderRadius: skin.button, backgroundColor: on ? skin.picked : skin.mist, borderColor: on ? skin.accent : skin.edge }, !able && s.off]}><Words bold size={17} grow="control" lead={1.2} centre>{on ? 'As it was' : 'Hold to compare'}</Words></Pressable>;
+  const { skin, look } = useSight(), from = useRef({ at: 0, on: false });
+  const press = () => { from.current = { at: Date.now(), on }; onHold(true); }, release = () => { if (from.current.on || Date.now() - from.current.at > k.holdFor) onHold(false); };
+  return <Pressable accessibilityRole="button" accessibilityLabel={on ? 'Showing how it was. Tap to go back' : 'See how it was'} disabled={!able} accessibilityState={{ disabled: !able, selected: on }} onPressIn={press} onPressOut={release} testID="v10-hold" style={[s.hold, s.half, { minHeight: look.big ? k.touchBig : k.touch, borderRadius: skin.button, backgroundColor: on ? skin.picked : skin.mist, borderColor: on ? skin.accent : skin.edge }, !able && s.off]}><Words bold size={17} grow="control" lead={1.2} centre>{on ? 'As it was' : 'Hold to compare'}</Words></Pressable>;
 }
 const s = StyleSheet.create({ fill: { flex: 1 }, foot: { flexDirection: 'row', gap: sp[8] }, half: { flex: 1, minWidth: 0, paddingHorizontal: sp[8] }, tabs: { flexDirection: 'row', gap: sp[8] }, hold: { alignItems: 'center', justifyContent: 'center', borderWidth: k.edge }, off: { opacity: k.off }, start: { alignSelf: 'flex-start' } });

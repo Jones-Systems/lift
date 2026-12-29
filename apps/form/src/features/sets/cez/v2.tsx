@@ -16,7 +16,7 @@ const at = (look: Look, size: number): Look => { const step = sizeStep(size); re
 /** How far a pull or a spread has to go for one step. */
 const PULL = 44, SPREAD = 1.17;
 const span = (e: GestureResponderEvent): number | null => { const t = e.nativeEvent.touches; return t && t.length === 2 ? Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY) : null; };
-type Told = 'hint' | 'changed' | 'everywhere' | 'most' | 'one' | 'other' | null;
+type Told = 'hint' | 'changed' | 'everywhere' | 'most' | 'limit' | 'one' | 'other' | null;
 
 export function V2({ state }: { state: string | null }) {
   const set = state === 'set' || state === 'other', nav = useNav(set ? 'workout' : 'today', set ? midWork() : null);
@@ -26,7 +26,7 @@ export function V2({ state }: { state: string | null }) {
   const from = useRef<{ looks: Looks; size: number } | null>(null), pinch = useRef<number | null>(null), asked = useRef(new Set<Place>()), arrived = useRef(false), hit = useRef(false);
   const begin = () => { hit.current = false; from.current = { looks: live.current.looks, size: live.current.looks[live.current.place].size }; };
   const move = (steps: number) => { const f = from.current, p = live.current.place; if (!f) return; const want = Math.round(f.size + steps); setLooks({ ...f.looks, [p]: at(f.looks[p], want) }); hit.current = want > 4; };
-  const end = () => { const f = from.current, now = live.current; from.current = null; if (!f) return; if (f.looks[now.place].size === now.looks[now.place].size) { if (hit.current) setTold('most'); return; } setBefore(f.looks); setTold(hit.current ? 'most' : 'changed'); };
+  const end = () => { const f = from.current, now = live.current; from.current = null; if (!f) return; if (f.looks[now.place].size === now.looks[now.place].size) { if (hit.current) setTold('limit'); return; } setBefore(f.looks); setTold(hit.current ? 'most' : 'changed'); };
   // Going to a screen that is still its usual size says so once, instead of changing it unasked.
   useEffect(() => { if (!arrived.current) { arrived.current = true; return; } const other = PLACES.find(([p]) => p !== place && looks[p].size > look.size); if (other && look.size === 0 && !asked.current.has(place)) { asked.current.add(place); setTold('other'); } else setTold((t) => (t === 'other' || t === 'changed' || t === 'everywhere' ? null : t)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [place, nav.going]);
   const change = (next: Looks, say: Told) => { setBefore(looks); setLooks(next); setTold(say); };
@@ -36,7 +36,7 @@ export function V2({ state }: { state: string | null }) {
   const notice = told === 'hint' ? <Note say="Too small? Spread two fingers on any screen, or pull the Aa down." testID="v2-hint"><Btn label="Got it" tone="plain" onPress={() => setTold(null)} testID="v2-got" /></Note>
     : told === 'changed' ? <Note say={`${nameOf(place)}: ${SIZE_NAMES[look.size].toLowerCase()}.`} testID="v2-changed">{back}<Btn label="Every screen" tone="panel" onPress={() => change(all(look), 'everywhere')} testID="v2-every" /></Note>
     : told === 'everywhere' ? <Note say="Every screen looks like this now." testID="v2-everywhere">{back}</Note>
-    : told === 'most' ? <Note say="That is the largest. Show one thing at a time instead?" testID="v2-most"><Btn label="Yes" tone="panel" onPress={() => change({ ...looks, [place]: { ...look, things: 'one' } }, 'one')} testID="v2-one" /><Btn label="No" tone="plain" onPress={() => setTold(null)} testID="v2-no" /></Note>
+    : told === 'most' || told === 'limit' ? <Note say="That is the largest." testID="v2-most">{told === 'most' ? back : <Btn label="Fine" tone="plain" onPress={() => setTold(null)} testID="v2-no" />}<Btn label="One at a time" tone="panel" onPress={() => change({ ...looks, [place]: { ...look, things: 'one' } }, 'one')} testID="v2-one" /></Note>
     : told === 'one' ? <Note say="One thing at a time here." testID="v2-one-on">{back}</Note>
     : told === 'other' ? <Note say={`${nameOf(place)}: still the usual size.`} testID="v2-other"><Btn label="Same as before" tone="panel" onPress={() => change({ ...looks, [place]: biggest }, 'changed')} testID="v2-same" /><Btn label="Leave it" tone="plain" onPress={() => setTold(null)} testID="v2-leave" /></Note> : null;
   return (
