@@ -121,7 +121,7 @@ export function Rest({ state, session, short, note, covered, main, preview }: {
     <View style={s.page}>
       {!reduced && <BreathLight clock={clock} />}
       <ScrollView testID="workout-break" contentContainerStyle={[s.content, lean && s.contentShort]} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
-        <Rise distance={24}><RestTime rest={rest} clock={clock} short={short} /></Rise>
+        <Rise distance={d.gap.xs}><RestTime rest={rest} clock={clock} short={short} /></Rise>
         <Controls rest={rest} />
         <View style={[s.step, { paddingHorizontal: gutter }]}>
           <IconButton label="Set just done" icon="chevron-left" onPress={() => look(true)} disabled={behind} />
@@ -133,7 +133,7 @@ export function Rest({ state, session, short, note, covered, main, preview }: {
           </Tap>
           <IconButton label="Next set" icon="chevron-right" onPress={() => look(false)} disabled={!behind} />
         </View>
-        {!tiny && <Stage move={move} kg={seen.value.kg} playing={demo} style={[s.stage, { minHeight: short ? w.rest.personSmall : w.rest.person }]} />}
+        {!tiny && !(short && large) && <Stage move={move} kg={seen.value.kg} playing={demo} style={[s.stage, { minHeight: short ? w.rest.personSmall : w.rest.person }]} />}
         {!short && !large && <Txt tone="muted" center style={{ paddingHorizontal: gutter }}>{stepsOf(move, behind ? undefined : main)[0]}</Txt>}
         <View style={[s.panel, { paddingHorizontal: gutter }]}>
           <SetTiles key={move.id} move={move} entries={session.entries} unit={unit} draft={behind ? undefined : draft}

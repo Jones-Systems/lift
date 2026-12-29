@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Icon } from '../../../../features/shared/icons';
@@ -8,6 +8,7 @@ import { webChoice } from '../../../../features/shared/webChoice';
 import { useAppActive } from '../../../../features/training/useAppActive';
 import type { Move, Profile } from '../../../contract';
 import { useStudioFontScale } from '../../../typeScale';
+import { StillInPlace, turnsOf } from '../figure/Still';
 import { moveLabel, type Target } from '../model';
 import { lift, Tap, useOnScreen, useReveal } from '../motion';
 import { BodyCredit, Still, Turnable } from '../Turnable';
@@ -124,9 +125,19 @@ function Stage({ move, turning, covered }: { move: Move; turning: boolean; cover
   const awake = useAppActive();
   const short = useWindowDimensions().height < p.short;
   const [ref, seen] = useOnScreen();
+  // The picture is there while the row opens. Once the person has their own, this one leaves.
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  const [taken, take] = useState(false);
+  useEffect(() => {
+    if (!turning) { take(false); return; }
+    const timer = setTimeout(() => take(true), p.time.handover);
+    return () => clearTimeout(timer);
+  }, [turning]);
   return (
     <On ground="deep">
-      <View ref={ref} collapsable={false} style={[s.stage, { height: short ? p.stage.short : p.stage.height }]}>
+      <View ref={ref} collapsable={false} style={[s.stage, { height: short ? p.stage.short : p.stage.height }]}
+        onLayout={({ nativeEvent: { layout: { width, height } } }) => setBox({ width, height })}>
+        {!taken && box.width > 0 && <View aria-hidden pointerEvents="none" style={StyleSheet.absoluteFill}><StillInPlace id={turnsOf(move) ?? 'stand'} {...box} /></View>}
         {turning && <Turnable move={move} playing={awake && seen && !covered} label={`${move.name} demonstration`} style={StyleSheet.absoluteFill} />}
       </View>
       <On ground="leaf"><BodyCredit /></On>

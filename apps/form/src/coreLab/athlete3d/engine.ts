@@ -13,13 +13,15 @@ import type { StageProps } from './stage';
 
 export type Host = { el: HTMLElement; options: StageProps; onLive?: () => void };
 
+/** How long the person keeps the pose of the still picture while that fades, in milliseconds. */
+const HOLD = 260;
 const TURN_PER_PIXEL = 0.0125, DEG = Math.PI / 180;
 
 export class AthleteEngine {
   /** Frame times, for checks. */ readonly stats = { frames: 0, slow: 0, worst: 0 };
   private readonly canvas = document.createElement('canvas'); private readonly renderer: AthleteRenderer; private readonly body: Body;
   private readonly moves = new Map<MoveId, Movement>(); private hosts: Host[] = []; private row = new Float32Array(0);
-  private raf = 0; private last = 0; private seen = true; private slow = 0; private dirty = true; private told = 0;
+  private raf = 0; private last = 0; private seen = true; private slow = 0; private dirty = true; private told = 0; private hold = 0;
   private t = 0; private round = 0; private now: MoveId | null = null; private yaw = 0; private spin = 0; private goal: number | null = null; private preparing = false;
   private finger: { id: number; x: number; at: number } | null = null;
 
@@ -62,7 +64,8 @@ export class AthleteEngine {
   private readonly tick = (now: number): void => {
     this.raf = 0; const h = this.host; if (!h || !this.seen || document.hidden || !this.renderer.ready || !this.getReady(h.options.move)) return;
     const o = h.options, dt = Math.min(100, this.last ? now - this.last : 16), m = this.movement(o.move); this.last = now; let more = false;
-    if (o.playing) {
+    if (o.playing && (h.onLive || now < this.hold)) more = true;
+    else if (o.playing) {
       const next = this.t + dt / 1000 / m.track.seconds; this.round += Math.floor(next); this.t = next % 1; more = true;
       if (o.onPhase && now - this.told > 240) { this.told = now; o.onPhase(this.t); }
       if (o.rounds && this.round >= o.rounds) { this.t = 0; more = false; h.options = { ...o, playing: false }; o.onDone?.(); }
@@ -75,7 +78,7 @@ export class AthleteEngine {
       this.stats.frames += 1; this.stats.worst = Math.max(this.stats.worst, dt); if (dt > 24) { this.slow += 1; this.stats.slow += 1; } else this.slow = Math.max(0, this.slow - 0.25);
       if (this.slow > 14 && this.renderer.scale > 1) { this.renderer.scale = Math.max(1, this.renderer.scale - 0.25); this.slow = 0; }
     }
-    if (h.onLive) { h.onLive(); h.onLive = undefined; }
+    if (h.onLive) { h.onLive(); h.onLive = undefined; this.hold = performance.now() + HOLD; }
     if (more || this.dirty) this.raf = requestAnimationFrame(this.tick);
   };
   private paint(h: Host, m: Movement): void {

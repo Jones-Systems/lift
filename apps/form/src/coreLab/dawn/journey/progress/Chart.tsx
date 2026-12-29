@@ -80,7 +80,7 @@ function Column({ bar, order, top, plot, wide, step, words, lit, quiet, begun, p
 /**
  * Bars from one baseline, with two quiet grid lines and their values on the right. Tap a bar, or draw a finger along
  * the chart, and that bar's number stands above it. `most` keeps one scale while people step from period to period.
- * Each period has bars of its own, named by `id`, so new bars grow from the baseline and never turn out of old ones.
+ * Each period, measure and exercise has bars of its own, named by `id`, so they grow from the baseline and never out of old ones.
  */
 export function Chart({ id, bars, most, chosen, choose, focus, label, plot, width }: {
   id: string; bars: readonly Bar[]; most: number; chosen: number | null; choose(index: number): void; /** The bar for today. */ focus: number; label: string; plot: number; width: number;
@@ -94,7 +94,7 @@ export function Chart({ id, bars, most, chosen, choose, focus, label, plot, widt
   const top = scaleOf(most);
   const size = d.type.small.fontSize * Math.min(c.words, scale), line = d.type.small.lineHeight * Math.min(c.words, scale);
   const words = { fontSize: size / scale, lineHeight: line / scale };
-  const long = (text: string) => text.length * size * c.digit;
+  const long = (text: string) => [...text].reduce((sum, sign) => sum + (/[a-z]/i.test(sign) ? c.letter : sign === '1' ? c.one : /\d/.test(sign) ? c.digit : c.sign), 0) * size;
   const axis = long(compact(top)) + d.gap.sm, inner = Math.max(1, width - axis);
   // Bars share the width while each has room for its words. Past that the row scrolls sideways, and half a bar at its edge shows it.
   const least = Math.max(c.column, ...bars.map(bar => Math.max(...bar.tick.map(long)))), even = inner / bars.length;

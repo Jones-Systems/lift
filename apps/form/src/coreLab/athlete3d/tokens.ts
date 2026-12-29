@@ -9,7 +9,7 @@ export const wear = {
   third: { skin: '#e0b698', warm: '#cd7f68', lips: '#b9705f', hair: '#a29c93', temple: '#cdc8bf', brow: '#887c70', iris: '#4a5a5e', tee: '#b3765c', trousers: '#9a9d92', shoe: '#4f6070', sole: '#ece6da' },
 } satisfies Record<string, Wear>;
 
-export const kit = { grip: '#c9ccca', weight: '#767c7c', weightEdge: '#8d9392', rail: '#b7aa96', wall: '#c9c1b3', wood: '#a88f70', woodEdge: '#8f7a60' } as const;
+export const kit = { grip: '#c9ccca', weight: '#767c7c', weightEdge: '#8d9392', rail: '#b7aa96', wall: '#c9c1b3', wallFoot: '#b5ac9d', wood: '#a88f70', woodEdge: '#8f7a60' } as const;
 
 /** Linear light, as red, green and blue. */
 export const studio = {

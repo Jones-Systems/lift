@@ -125,12 +125,12 @@ export function Coach() {
       </View>
     );
     if (offer.kind === 'resume') return <View style={s.offers}><Button label={say.resume} onPress={() => { dawn.resumeTraining(); settleOffer(id, 'Training is on again', { text: 'Training is on again. Take the first workout gently.', next: [say.show, say.time, say.unwell] }); }} /></View>;
-    if (offer.kind === 'lighter') return <View style={s.offers}><Button label="Make it lighter" onPress={() => makeLighter(id)} /></View>;
+    if (offer.kind === 'lighter') return <View style={s.offers}><Button label={today.moves.some(move => move.weighted && move.kg > 0) ? 'Use lighter weights' : 'Use fewer reps'} onPress={() => makeLighter(id)} /></View>;
     if (offer.kind === 'swap') return active && (
       <View style={s.choices}>
         {offer.options.map(option => (
           <Pick key={option.id} label={option.name} detail={`${option.reps} reps, ${loadText(option.kg, profile.unit)}`}
-            press={() => during(id, swapMove(active, offer.from.id, option), option.name, { text: `Done. ${option.name} takes the place of ${offer.from.name.toLowerCase()}.`, more: 'Go back when you’re ready.' })} />
+            press={() => during(id, swapMove(active, offer.from.id, option), option.name, { text: `Done. ${option.name} takes the place of the ${offer.from.name.toLowerCase()}.`, more: 'Go back when you’re ready.' })} />
         ))}
       </View>
     );
@@ -158,6 +158,7 @@ export function Coach() {
   const said = lines.filter(line => line.mine).at(-1)?.answer.text;
   const strip = alarm || waiting ? [] : suggestions.filter(words => words !== say.unwell && words !== said);
   const name = profile.name.trim();
+  const note = <Txt role="small" tone="muted" center={!large} style={!large && { paddingHorizontal: gutter }}>{`Sample coach, not medical advice.${plan.total ? '' : '\nTraining is paused.'}`}</Txt>;
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.page}>
@@ -193,12 +194,14 @@ export function Coach() {
             <Said key={last?.id} still={reduced}><View style={s.starters}>{strip.map(words => <Chip key={words} label={words} onPress={() => ask(words)} />)}</View></Said>
           )}
         </View>
+        {/* Large words need the room above the text box for what was said. */}
+        {large && note}
       </ScrollView>
       <View style={s.dock}>
         {/* Always in reach, from the first view on, whatever the text size. */}
         {!alarm && <Button kind="soft" label={say.unwell} onPress={() => ask(say.unwell)} style={[s.unwell, { marginHorizontal: gutter }]} />}
         <On ground="leaf"><Ask draft={draft} write={setDraft} send={() => ask(draft)} /></On>
-        {!(large && lines.length > 0) && <Txt role="small" tone="muted" center style={{ paddingHorizontal: gutter }}>{`Sample coach, not medical advice.${plan.total ? '' : '\nTraining is paused.'}`}</Txt>}
+        {!large && note}
       </View>
     </KeyboardAvoidingView>
   );
@@ -239,9 +242,10 @@ function Ask({ draft, write, send }: { draft: string; write(text: string): void;
   const gutter = useGutter();
   const large = useLarge();
   const ready = !!draft.trim();
+  const [writing, setWriting] = useState(false);
   return (
-    <View style={[s.ask, { marginHorizontal: gutter, backgroundColor: ground.panel }]}>
-      <TextInput value={draft} onChangeText={write} onSubmitEditing={send} returnKeyType="send" submitBehavior="submit"
+    <View style={[s.ask, { marginHorizontal: gutter, backgroundColor: ground.panel, borderColor: writing ? ground.mark : ground.panel }]}>
+      <TextInput value={draft} onChangeText={write} onFocus={() => setWriting(true)} onBlur={() => setWriting(false)} onSubmitEditing={send} returnKeyType="send" submitBehavior="submit"
         accessibilityLabel="Message to Coach" placeholder={large ? 'Ask Coach' : 'Ask, or say how it feels'} placeholderTextColor={ground.muted} style={[s.input, { color: ground.ink }]} testID="coach-input" />
       {/* Quiet until there is something to send, never faded: a pale button would look broken. */}
       <Tap accessibilityLabel="Send" accessibilityState={{ disabled: !ready }} disabled={!ready} onPress={send} depth={0.94}
@@ -273,7 +277,7 @@ const s = StyleSheet.create({
   done: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm },
   shown: { gap: d.gap.md },
   dock: { gap: d.gap.sm, paddingVertical: d.gap.sm },
-  ask: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm, borderRadius: d.round.xl, padding: d.gap.xs },
+  ask: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm, borderRadius: d.round.xl, borderWidth: d.gap.hair, padding: d.gap.hair },
   send: { width: d.touch, height: d.touch, borderRadius: d.round.full, alignItems: 'center', justifyContent: 'center' },
-  input: { flex: 1, minHeight: d.touch, minWidth: 0, paddingHorizontal: d.gap.lg, fontFamily: face.regular, ...d.type.body, lineHeight: undefined },
+  input: { flex: 1, minHeight: d.touch, minWidth: 0, paddingHorizontal: d.gap.lg, fontFamily: face.regular, ...d.type.body, lineHeight: undefined, outlineWidth: 0, outlineStyle: 'solid' },
 });

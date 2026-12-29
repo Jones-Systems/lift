@@ -15,6 +15,8 @@ export const w = {
   tiny: 600, narrow: 340,
   /** The least height the moving person keeps, whatever else is on the page. */
   stage: { least: 200, leastSmall: 140, leastLarge: 176, sheet: 0.32 },
+  /** Milliseconds a step stays when no live person sets the pace. */
+  cue: { alone: 9000 },
   tile: { width: 108, height: 58 },
   stepper: { side: 52, sideSmall: 48, value: 44 },
   rest: { pill: 84, bar: 8, least: 190, leastSmall: 120, person: 170, personSmall: 104 },

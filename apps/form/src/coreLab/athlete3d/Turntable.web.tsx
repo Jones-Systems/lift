@@ -10,6 +10,9 @@ const FIGURE = Asset.fromModule(require('../../../assets/figure/figure.bin')).ur
 /** `3d=0` shows the preview as a browser without WebGL sees it. */
 const refused = () => { try { return new URLSearchParams(window.location.search).get('3d') === '0'; } catch { return false; } };
 
+/** Runs once what is on screen now has been painted. */
+const afterPaint = (run: () => void) => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(run, 0))); };
+
 /** True from the moment the figure can show on this page. */
 export function useAthleteLoaded(): boolean {
   const [loaded, setLoaded] = useState(athleteLoaded);
@@ -32,10 +35,13 @@ export function Turntable(props: StageProps) {
     let gone = false;
     if (refused()) { latest.current.onLive?.(false); return undefined; }
     athleteEngine(FIGURE).then(ready => {
-      if (gone || !box.current) return;
-      engine.current = ready;
-      host.current = { el: box.current as unknown as HTMLElement, options: options(), onLive: () => { if (gone) return; setLive(true); latest.current.onLive?.(true); } };
-      ready.attach(host.current);
+      // The still picture paints first. Only then does the 3D person take up the time.
+      afterPaint(() => {
+        if (gone || !box.current) return;
+        engine.current = ready;
+        host.current = { el: box.current as unknown as HTMLElement, options: options(), onLive: () => { if (gone) return; setLive(true); latest.current.onLive?.(true); } };
+        ready.attach(host.current);
+      });
     }).catch(() => { if (!gone) latest.current.onLive?.(false); });
     return () => { gone = true; if (host.current) engine.current?.detach(host.current); host.current = null; };
   }, []);

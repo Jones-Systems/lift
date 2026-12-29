@@ -43,7 +43,7 @@ export function Measures({ figures, measure, choose }: { figures: readonly [Figu
           return (
             <Tap key={figure.measure} accessibilityRole="radio" accessibilityLabel={figure.spoken} accessibilityState={{ checked }} {...webChoice('radio', { checked })}
               onPress={() => { if (!checked) { haptic('selection'); choose(figure.measure); } }}
-              style={[s.figure, large ? [s.whole, checked && { backgroundColor: ground.panelOn }] : undefined]}><Value figure={figure} on={checked} /></Tap>
+              style={[s.figure, large ? [s.whole, checked && { backgroundColor: ground.panelOn }] : undefined]}><Value key={figure.label} figure={figure} on={checked} /></Tap>
           );
         })}
       </View>

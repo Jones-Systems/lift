@@ -23,8 +23,11 @@ export function Sets({ move, unit, change }: { move: Move; unit: Profile['unit']
   const targets = targetsOf(move);
   // Three sets fill the row exactly; more of them run on to the side.
   const page = useWindowDimensions().width - gutter * 2;
-  const words = Math.ceil(p.set.words * Math.max(1, useStudioFontScale())) + (d.gap.sm + d.gap.hair) * 2;
-  const third = Math.max(words, Math.floor((page - d.gap.sm * 2) / 3));
+  const [room, setRoom] = useState(page);
+  const words = Math.ceil(p.set.words * Math.max(1, useStudioFontScale())) + d.gap.hair * 2, even = Math.floor((room - d.gap.sm * 2) / 3);
+  // In a narrower place the words keep their room and the space beside them gives way.
+  const side = even >= words + d.gap.sm * 2 ? d.gap.sm : d.gap.xs;
+  const third = Math.max(words + side * 2, even);
   const [chosen, choose] = useState<number>();
   const at = chosen !== undefined && chosen < targets.length ? chosen : undefined;
   const editor = useFold(at !== undefined);
@@ -46,7 +49,7 @@ export function Sets({ move, unit, change }: { move: Move; unit: Profile['unit']
   };
   const differ = targets.some(target => target.reps !== targets[shown].reps || target.kg !== targets[shown].kg);
   return (
-    <View>
+    <View onLayout={event => setRoom(event.nativeEvent.layout.width)}>
       <View style={s.words}>
         <View style={s.count}>
           <Txt role="strong">{countOf(targets.length, 'set')}</Txt>
@@ -63,7 +66,7 @@ export function Sets({ move, unit, change }: { move: Move; unit: Profile['unit']
             <Rise key={i} index={i} from="side">
               <Tap depth={0.96} accessibilityLabel={`Set ${i + 1}, ${countOf(target.reps, 'rep')}, ${load}`} accessibilityHint="Opens the reps and weight of this set"
                 accessibilityState={{ expanded: on }} {...webChoice('button', { expanded: on })} onPress={() => { haptic('selection'); choose(on ? undefined : i); }}
-                style={[s.set, { width: third }, { backgroundColor: on ? ground.panelOn : ground.soft, borderColor: on ? ground.action : ground.soft }]}>
+                style={[s.set, { width: third, paddingHorizontal: side }, { backgroundColor: on ? ground.panelOn : ground.soft, borderColor: on ? ground.action : ground.soft }]}>
                 <Txt role="small" tone="muted">{`Set ${i + 1}`}</Txt>
                 <Txt role="title">{countOf(target.reps, 'rep')}</Txt>
                 <Txt role="small">{load}</Txt>
@@ -134,7 +137,7 @@ const s = StyleSheet.create({
   under: { paddingLeft: 0 },
   count: { flexShrink: 1 },
   strip: { gap: d.gap.sm, paddingVertical: d.gap.sm },
-  set: { minHeight: p.set.height, justifyContent: 'center', gap: d.gap.hair, paddingHorizontal: d.gap.sm, borderRadius: d.round.md, borderWidth: d.gap.hair },
+  set: { minHeight: p.set.height, justifyContent: 'center', gap: d.gap.hair, borderRadius: d.round.md, borderWidth: d.gap.hair },
   editor: { paddingTop: d.gap.sm },
   steppers: { flexDirection: 'row', gap: d.gap.xl },
   stack: { flexDirection: 'column', alignItems: 'stretch', gap: d.gap.md },

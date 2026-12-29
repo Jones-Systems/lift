@@ -6,7 +6,7 @@ import { Icon } from '../../../../features/shared/icons';
 import { Fill, Tap } from '../motion';
 import { face } from '../tokens';
 import { Txt, useGround, useGutter } from '../ui';
-import { d } from './tokens';
+import { d, w } from './tokens';
 
 /** The short steps of an exercise, with the person's own main cue first. */
 export function stepsOf(move: Move, main?: string) {
@@ -32,7 +32,10 @@ export function StepList({ steps, on }: { steps: readonly string[]; on?: number 
  * How to do it, one step at a time, sideways. While the person is moving it goes on to the next step by itself,
  * until a finger takes over. A tap shows the next step.
  */
-export function Cues({ steps, moving, children }: { steps: readonly string[]; moving: boolean; /** Stands at the end of the line below the step. */ children?: ReactNode }) {
+export function Cues({ steps, moving, beat = 0, children }: {
+  steps: readonly string[]; moving: boolean; /** How many repeats the person has begun. The next step comes with a new one. */ beat?: number;
+  /** Stands at the end of the line below the step. */ children?: ReactNode;
+}) {
   const ground = useGround();
   const reduced = useReduceMotion();
   const gutter = useGutter();
@@ -42,11 +45,13 @@ export function Cues({ steps, moving, children }: { steps: readonly string[]; mo
   const [at, go] = useState(0);
   const held = useRef(false);
   const list = useRef<ScrollView>(null);
+  useEffect(() => { if (beat && !held.current) go(old => (old + 1) % steps.length); }, [beat, steps.length]);
+  // Without a live person there is no repeat to follow, so time moves the steps on.
   useEffect(() => {
     if (!moving || reduced || held.current || steps.length < 2) return;
-    const timer = setInterval(() => { if (!held.current) go(old => (old + 1) % steps.length); }, 4600);
+    const timer = setInterval(() => { if (!held.current) go(old => (old + 1) % steps.length); }, w.cue.alone);
     return () => clearInterval(timer);
-  }, [moving, reduced, steps.length]);
+  }, [beat, moving, reduced, steps.length]);
   useEffect(() => { if (!held.current) list.current?.scrollTo({ x: at * width, animated: !reduced }); }, [at, reduced, width]);
   const byHand = () => { held.current = true; };
   const forward = (from: number) => {

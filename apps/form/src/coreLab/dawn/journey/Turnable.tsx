@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { fadeTiming } from '../../../features/shared/motion';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 import { BODY_CREDIT, type StageHandle } from '../../athlete3d/stage';
 import { Turntable, useAthleteLoaded } from '../../athlete3d/Turntable';
 import type { MoveId } from '../../athlete3d/moves';
-import { Still, StillInPlace, turnsOf, type Demo } from './figure/Still';
+import { preloadStills, StillInPlace } from './figure/InPlace';
+import { Still, turnsOf, type Demo } from './figure/Still';
 import { figure } from './figure/tokens';
 import { d, IconButton, Txt } from './ui';
 
@@ -23,16 +24,15 @@ export function Turnable({ move, kg = move.kg, style, ...rest }: Showing & {
   move: Demo; kg?: number; style?: StyleProp<ViewStyle>; /** No longer used: the person fits the box. */ size?: number; children?: ReactNode;
 }) {
   const id = turnsOf(move, kg) ?? 'stand';
-  const [box, setBox] = useState({ width: 0, height: 0 });
-  const measure = ({ nativeEvent: { layout: { width, height } } }: LayoutChangeEvent) => setBox(was => (was.width === width && was.height === height ? was : { width, height }));
-  return <View onLayout={measure} style={[StyleSheet.absoluteFill, style]}><Person key={id} id={id} box={box} {...rest} /></View>;
+  useEffect(preloadStills, []);
+  return <View style={[StyleSheet.absoluteFill, style]}><Person key={id} id={id} {...rest} /></View>;
 }
 
 type Showing = {
   playing: boolean; /** Stops after this many repeats. 0 goes on. */ rounds?: number; onDone?(): void; /** Hears where the repeat is, 0 to 1, about four times a second while it plays in 3D. A repeat begins with a short rest. */ onPhase?(share: number): void; label: string; testID?: string;
   /** Shows the Turn button. */ hint?: boolean; /** Moves the Turn button in from the edge. */ corner?: StyleProp<ViewStyle>;
 };
-function Person({ id, box, playing, rounds = 0, onDone, onPhase, label, testID, corner, hint = true }: Showing & { id: MoveId; box: { width: number; height: number } }) {
+function Person({ id, playing, rounds = 0, onDone, onPhase, label, testID, corner, hint = true }: Showing & { id: MoveId }) {
   const reduced = useReduceMotion();
   const handle = useRef<StageHandle | null>(null);
   const [live, setLive] = useState<boolean | null>(null);
@@ -56,7 +56,7 @@ function Person({ id, box, playing, rounds = 0, onDone, onPhase, label, testID, 
     <>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.clip, fade]}
         {...(shown ? { 'aria-hidden': true, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const } : { accessible: true, accessibilityRole: 'image' as const, accessibilityLabel: label })}>
-        {box.width > 0 && <StillInPlace id={id} {...box} />}
+        <StillInPlace id={id} />
       </Animated.View>
       <Turntable move={id} playing={playing && !reduced} rounds={rounds} calm={reduced} turnable onLive={setLive} onDone={onDone} onPhase={onPhase} handle={handle} label={`${label}. Drag sideways to turn.`} testID={testID} />
       {shown && hint && <View style={[s.corner, corner]}><IconButton label="Turn the figure" icon="rotate-3d" onPress={() => handle.current?.turn()} /></View>}

@@ -20,7 +20,7 @@ export const p = {
   /** What the pinned buttons and the words take from the first screen. */
   ready: { dock: 124, dockShort: 124, words: 222, wordsShort: 176 },
   /** Milliseconds. */
-  time: { open: 420, close: 260, slide: 420, room: 200, tint: 1700 },
+  time: { open: 420, close: 260, slide: 420, room: 200, tint: 1700, handover: 80 },
   /** Room kept over the title of an opened row. */
   above: 12,
   off: 0.35,

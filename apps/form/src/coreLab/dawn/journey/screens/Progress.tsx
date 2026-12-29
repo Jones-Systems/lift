@@ -111,7 +111,7 @@ export function Progress() {
           { measure: 'weight', label: weightLabel, value: weight, unit: unitOf(weightCount, weight, unit), spoken: `${weightLabel}, ${formatNumber(weight)} ${unitOf(weightCount, weight, unit)}${mover ? `, ${mover.name}` : ''}` },
           { measure: 'minutes', label: only ? 'All minutes' : 'Minutes', value: minutes, unit: 'min', spoken: `${only ? 'All minutes' : 'Minutes'}, ${formatNumber(minutes)} min` },
         ]} />
-        <Chart id={`${period}/${back}`} bars={bars} most={peak} chosen={chosen} focus={nowAt} choose={choose} plot={plot} width={width - gutter * 2}
+        <Chart id={`${period}/${back}/${measure}/${only}`} bars={bars} most={peak} chosen={chosen} focus={nowAt} choose={choose} plot={plot} width={width - gutter * 2}
           label={`${count === 'minutes' ? 'Minutes' : weightLabel}${mover ? `, ${mover.name}` : ''}, ${span.spoken}. ${said}.`} />
         <Txt role="small" style={s.caption}>{caption}</Txt>
         {measure === 'weight'

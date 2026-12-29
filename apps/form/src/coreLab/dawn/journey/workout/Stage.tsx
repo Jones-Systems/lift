@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Icon, type IconName } from '../../../../features/shared/icons';
 import { useAppActive } from '../../../../features/training/useAppActive';
@@ -11,11 +11,22 @@ import { d } from './tokens';
 /** The person keeps showing the exercise for as long as the page is open and nothing covers it. */
 export const useDemo = (enabled: boolean) => useAppActive() && enabled;
 
+/** Counts the repeats the person begins, from where each one is. */
+export function useBeat() {
+  const [beat, next] = useState(0);
+  const was = useRef(0);
+  const onPhase = useCallback((share: number) => {
+    if (share < was.current - 0.3) next(old => old + 1);
+    was.current = share;
+  }, []);
+  return { beat, onPhase };
+}
+
 /** The person doing the exercise, on the open color. Everyone faces right and the Turn button keeps to the corner. */
-export function Stage({ move, kg, playing, style }: { move: Move; kg: number; playing: boolean; style?: StyleProp<ViewStyle> }) {
+export function Stage({ move, kg, playing, onPhase, style }: { move: Move; kg: number; playing: boolean; onPhase?(share: number): void; style?: StyleProp<ViewStyle> }) {
   return (
     <View style={style}>
-      <Turnable move={move} kg={kg} playing={playing} label={`${move.name} demonstration`} corner={s.turn} testID="workout-figure" />
+      <Turnable move={move} kg={kg} playing={playing} onPhase={onPhase} label={`${move.name} demonstration`} corner={s.turn} testID="workout-figure" />
     </View>
   );
 }

@@ -10,8 +10,9 @@ type Kind = 'a' | 'b' | 'c';
 export type Slot = string;
 export type Ahead = { key: string; date: Date; slot: Slot; plan: Plan; /** Today's workout, moved to this day. */ moved?: boolean };
 /** A short burst of movement outside a workout. It counts toward minutes, never toward weight. */
-export type Snack = { id: string; at: number; seconds: number; name: string; movement: FigureMovement };
-export type SnackIdea = { id: string; name: string; movement: FigureMovement; seconds: number; cue: string; /** What to do, in order, for as long as it lasts. */ steps: readonly string[]; rounds: string };
+type SnackMovement = FigureMovement | 'chair';
+export type Snack = { id: string; at: number; seconds: number; name: string; movement: SnackMovement };
+export type SnackIdea = { id: string; name: string; movement: SnackMovement; seconds: number; cue: string; /** What to do, in order, for as long as it lasts. */ steps: readonly string[]; rounds: string };
 
 const extra = {
   split: ['split', 'Split squat', 'Lower your back knee straight down.'],
@@ -173,7 +174,7 @@ export const snackIdeas: readonly SnackIdea[] = [
     steps: ['Hold a counter or the back of a chair.', 'Lift your heels, pause, and lower slowly.'] },
   { id: 'wall', name: 'Wall push-up', movement: 'wallpush', seconds: 60, cue: 'Lean in slowly, then press away.', rounds: 'One easy minute',
     steps: ['Stand an arm’s length from the wall.', 'Lean in slowly, then press away.'] },
-  { id: 'sit', name: 'Sit to stand', movement: 'squat', seconds: 120, cue: 'Sit down slowly, then stand tall.', rounds: 'Two gentle minutes',
+  { id: 'sit', name: 'Sit to stand', movement: 'chair', seconds: 120, cue: 'Sit down slowly, then stand tall.', rounds: 'Two gentle minutes',
     steps: ['Use a steady chair, with its back against a wall.', 'Sit down slowly, then stand tall.', 'Rest whenever you like.'] },
   { id: 'hips', name: 'Glute bridge', movement: 'bridge', seconds: 120, cue: 'Lift your hips, breathe out, and lower slowly.', rounds: 'Two gentle minutes',
     steps: ['Lie on your back with your knees bent.', 'Lift your hips, breathe out, and lower slowly.', 'Rest whenever you like.'] },

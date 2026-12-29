@@ -9,7 +9,7 @@ import { Button, Txt, useGround, useGutter, useLarge } from '../ui';
 import { Changed, type Note } from './Changed';
 import { Cues, stepsOf } from './Cues';
 import { SetControls } from './SetControls';
-import { Aside, Stage, useDemo } from './Stage';
+import { Aside, Stage, useBeat, useDemo } from './Stage';
 import { SetTiles } from './Tiles';
 import { d, w } from './tokens';
 
@@ -42,13 +42,14 @@ export function Log({ state, set, draft, session, history, main, note, short, co
   const { unit } = state;
   const { move, number } = set;
   const demo = useDemo(!covered);
+  const { beat, onPhase } = useBeat();
   const last = before(history, session, move.id, number);
   const controls = (
     <SetControls draft={draft} weighted={move.weighted} unit={unit} update={state.setEdit} setUnit={state.setUnit}
       openReps={() => type('reps')} openWeight={wheel} />
   );
   const steps = (
-    <Cues steps={stepsOf(move, main)} moving={demo}>
+    <Cues steps={stepsOf(move, main)} moving={demo} beat={beat}>
       <Aside label="Coach" icon="message-circle" hint="Pauses, and asks about this exercise or how you feel" onPress={ask} />
     </Cues>
   );
@@ -79,7 +80,7 @@ export function Log({ state, set, draft, session, history, main, note, short, co
         </View>
         {first && panel}
         {!personFirst && steps}
-        <Stage move={move} kg={draft.kg} playing={demo} style={[s.stage, { minHeight: large ? w.stage.leastLarge : short ? w.stage.leastSmall : w.stage.least }]} />
+        <Stage move={move} kg={draft.kg} playing={demo} onPhase={onPhase} style={[s.stage, { minHeight: large ? w.stage.leastLarge : short ? w.stage.leastSmall : w.stage.least }]} />
         {!first && panel}
         {personFirst && steps}
         <BodyCredit />

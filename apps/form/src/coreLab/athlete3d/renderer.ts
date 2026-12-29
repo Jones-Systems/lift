@@ -64,7 +64,7 @@ const LIGHT = `
 uniform vec3 uEye, uL, uKey, uSky, uGround, uBack; uniform vec4 uFrom[LIMBS], uTo[LIMBS]; uniform highp sampler2DShadow uSM; uniform float uSoft;
 float open(vec3 p, vec3 n){ float o=1.; for(int i=0;i<LIMBS;i++){ vec3 a=uFrom[i].xyz, b=uTo[i].xyz-a, d=a+b*clamp(dot(p-a,b)/max(dot(b,b),1e-6),0.,1.)-p; float l=length(d), r=uFrom[i].w; o*=1.-.88*max(dot(n,d)/max(l,1e-4),0.)*min(1.,r*r/(l*l)); } return o; }
 // Sixteen soft looks round the point: a big lamp close by leaves no hard edge.
-float lamp(vec3 q){ q.z-=.0022; float s=0., n=0.; for(int k=0;k<16;k++){ float r=sqrt((float(k)+.5)/16.), a=float(k)*2.39996, w=1.25-r; s+=texture(uSM,q+vec3(vec2(cos(a),sin(a))*r*uSoft,0))*w; n+=w; } return s/n; }
+float lamp(vec3 q){ q.z-=.0034; float s=0., n=0.; for(int k=0;k<16;k++){ float r=sqrt((float(k)+.5)/16.), a=float(k)*2.39996, w=1.25-r; s+=texture(uSM,q+vec3(vec2(cos(a),sin(a))*r*uSoft,0))*w; n+=w; } return s/n; }
 vec3 show(vec3 c){ c=mix(c,1.-exp(-(c-.62)/.38)*.38,step(.62,c)); return pow(max(c,0.),vec3(1./2.2)); }`.replaceAll('LIMBS', String(LIMBS));
 // The sculpt gives the lids, nose and mouth. Tone only finishes them: soft brows, a lash line, quiet eyes and lips.
 const FACE = `{
@@ -94,7 +94,7 @@ void main(){
   float made=vExtra.w, head=made<.5?smoothstep(.4,.6,vExtra.z):0., arm=vExtra.y, flesh=0., cloth=1., gloss=0.; vec3 base;
   if(made>3.5){
     // Fine strands from the crown to the tips, in a few close shades.
-    vec2 on=normalize(p.xz); float fine=mix(.5,n3(vec3(on*95.,p.y*5.)),clamp(1.4-length(fwidth(on))*70.,0.,1.)), wide=n3(vec3(on*17.,p.y*2.+5.));
+    vec2 on=normalize(p.xz); float step1=length(fwidth(on)), fine=mix(.5,n3(vec3(on*95.,p.y*5.)),clamp(1.4-step1*70.,0.,1.)), wide=mix(.5,n3(vec3(on*17.,p.y*2.+5.)),clamp(1.35-step1*22.,.35,1.));
     base=mix(uHair,uTemple,smoothstep(.25,.8,wide*.7+fine*.3))*(.92+.12*fine)*(1.-.14*smoothstep(.75,1.,p.y)); cloth=.7; gloss=.05+.08*fine; }
   else if(made>2.5){
     // One closed shoe: a pale sole, a seam above it, a tongue with laces.
@@ -321,8 +321,8 @@ export class AthleteRenderer {
       for (const a of [-1, 1]) { block([a * 0.2, (y - 0.04) / 2, z + 0.19], [0.02, (y - 0.04) / 2, 0.02], kit.wood); block([a * 0.2, 0.44, z - 0.195], [0.02, 0.44, 0.02], kit.wood); }
       block([0, 0.8, z - 0.195], [0.2, 0.075, 0.012], kit.wood); block([0, 0.6, z - 0.195], [0.2, 0.03, 0.01], kit.wood);
     }
-    // A plain wall. It would hide the person from the front, so it clears as the camera comes round behind it.
-    if (prop?.kind === 'wall') { const t = Math.min(1, Math.max(0, (prop.z - eye[2]) / DISTANCE / 0.12)); add(this.box, along([0, WALL.up / 2, prop.z + 0.012], [1, 0, 0], [WALL.half, WALL.up / 2, 0.004]), kit.wall, 0, t * t * (3 - 2 * t), WALL.half); }
+    // A plain wall. It would hide the person from the front, so as the camera comes round behind it only its foot stays.
+    if (prop?.kind === 'wall') { add(this.box, along([0, 0.035, prop.z + 0.03], [1, 0, 0], [WALL.half, 0.035, 0.014]), kit.wallFoot, 0, 1, WALL.half); const t = Math.min(1, Math.max(0, (prop.z - eye[2]) / DISTANCE / 0.12)); add(this.box, along([0, WALL.up / 2, prop.z + 0.012], [1, 0, 0], [WALL.half, WALL.up / 2, 0.004]), kit.wall, 0, t * t * (3 - 2 * t), WALL.half); }
     return out;
   }
 }

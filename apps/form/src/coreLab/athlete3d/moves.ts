@@ -205,7 +205,7 @@ export function createMovement(body: Body, id: MoveId): Movement {
         legs(body, bones, feet, [0, 0, 0]);
         // The arms reach forward for balance and come to rest on the thighs.
         const ahead = Math.min(1, Math.max(bow, sat) * 1.8);
-        SIDES.forEach(S => swing(bones, S, { elevation: 7 + bow * 62 + sat * 17, plane: lerp(24, 88, ahead) + sat * 8, rotation: lerp(-8, 0, ahead), elbow: 13 + sat * 36, pronation: lerp(118, 96, ahead) + sat * 66 }, lerp(2, -2, bow)));
+        SIDES.forEach(S => swing(bones, S, { elevation: 7 + bow * 62 + sat * 14, plane: lerp(24, 88, ahead) + sat * 10, rotation: lerp(-8, 0, ahead), elbow: 13 + sat * 33, pronation: lerp(118, 96, ahead) + sat * 66 }, lerp(2, -2, bow)));
         return { bones };
       }, seat);
     }

@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { Image, View, type StyleProp, type ViewStyle } from 'react-native';
 import { workoutGrip } from '../../../athlete/grip';
-import { fit, FRAMES } from '../../../athlete3d/frames';
+import { FRAMES } from '../../../athlete3d/frames';
 import { moveFor, type MoveId } from '../../../athlete3d/moves';
 import type { FigureMovement } from '../../../../features/shared/illustration';
 import { STILLS } from './stills';
@@ -13,12 +13,6 @@ export type Demo = { movement: FigureMovement | 'cheer' | 'breathe' | 'chair'; i
 /** Which movement shows this exercise, or null when it has none. */
 export const turnsOf = (move: Demo, kg = move.kg): MoveId | null =>
   moveFor(move.movement, move.movement === 'squat' && workoutGrip('squat', move.id ?? '', move.name ?? '', kg ?? 1) === 'goblet');
-
-/** The still at the exact size and place of the live person in a box of this size. */
-export function StillInPlace({ id, width, height }: { id: MoveId; width: number; height: number }) {
-  const live = fit(FRAMES[id], width, height), still = fit(FRAMES[id], 1, 1), size = live.metre / still.metre;
-  return <Image accessible={false} aria-hidden source={STILLS[id]} resizeMode="contain" style={{ position: 'absolute', width: size, height: size, left: (width - size) / 2, top: live.floor - still.floor * size }} />;
-}
 
 /**
  * A picture of an exercise in the pose that explains it best, on a clear ground. It is decoration: the words beside it name

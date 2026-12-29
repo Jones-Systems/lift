@@ -86,7 +86,7 @@ const cleared = (text: string) => heard(text, /\b(doctor|physio\w*|surgeon|nurse
 const doctor = 'Thank you for telling me. Please check with your doctor before you go on.';
 const easier = (during: boolean, joint: Joint | undefined, joined: boolean): Answer => ({
   text: doctor,
-  more: during ? 'I can’t judge what is safe for you. You can save what you’ve done and finish here, or make the rest of this workout lighter.'
+  more: during ? 'I can’t judge what is safe for you. You can end this workout here, or make the rest of it lighter.'
     : 'I can’t judge what is safe for you. Until you have asked, you can pause training or make it easier.',
   offer: { kind: 'easier', joint },
   next: joint || !joined || during ? [] : joints.map(area => `Go easy on my ${area}`),
@@ -125,12 +125,12 @@ function pending(active: Session, move?: Move) {
   return left.find(item => item.id === move?.id) ?? left[0];
 }
 const variety = ({ profile, active }: Facts, move?: Move): Answer => {
-  if (!active) return { text: move ? `No problem. You can swap ${move.name.toLowerCase()} for something else in Edit workout.` : 'Variety is good. You can swap any exercise in today’s workout.', offer: { kind: 'ways', ways: [{ label: 'Edit workout', to: 'edit' }] } };
+  if (!active) return { text: move ? `No problem. You can swap the ${move.name.toLowerCase()} for something else in Edit workout.` : 'Variety is good. You can swap any exercise in today’s workout.', offer: { kind: 'ways', ways: [{ label: 'Edit workout', to: 'edit' }] } };
   const from = pending(active, move);
   if (!from) return { text: 'Every set in this workout is done, so there’s nothing left to swap.', next: [] };
   const options = swapsFor(from, active.plan, profile).slice(0, 3);
-  if (!options.length) return { text: `I have nothing that fits in place of ${from.name.toLowerCase()} right now. It can be lighter instead.`, offer: { kind: 'lighter' } };
-  return { text: `What would you like instead of ${from.name.toLowerCase()}?`, more: 'Sets you’ve logged stay as they are.', offer: { kind: 'swap', from, options } };
+  if (!options.length) return { text: `I have nothing that fits in place of the ${from.name.toLowerCase()} right now. It can be lighter instead.`, offer: { kind: 'lighter' } };
+  return { text: `What would you like instead of the ${from.name.toLowerCase()}?`, more: 'Sets you’ve logged stay as they are.', offer: { kind: 'swap', from, options } };
 };
 
 /**
@@ -169,7 +169,7 @@ export function answer(text: string, facts: Facts): Answer {
     const fits = asked ? lengths.filter(minutes => minutes <= asked).slice(-1) : lengths.filter(minutes => less ? minutes < now : more ? minutes > now : minutes !== now);
     if (asked && fits[0] === now) return { text: `Your workout is already set to ${now} minutes.`, more: 'It can be lighter too, if that helps.', next: [say.lighter, say.show] };
     if (!fits.length) return less
-      ? { text: 'The shortest workout is 10 minutes.', more: during ? 'You can also stop here and save what you’ve done.' : 'An exercise snack takes one or two.', ...(during ? { next: [say.lighter, say.change] } : { offer: { kind: 'ways', ways: [snack] } }) }
+      ? { text: 'The shortest workout is 10 minutes.', more: during ? 'You can also stop here. What you’ve logged is kept.' : 'An exercise snack takes one or two.', ...(during ? { next: [say.lighter, say.change] } : { offer: { kind: 'ways', ways: [snack] } }) }
       : { text: `${now} minutes is the longest workout I have.`, more: 'You can add a set or an exercise to it.', offer: { kind: 'ways', ways: [{ label: 'Edit workout', to: 'edit' }] } };
     return {
       text: fits.length === 1 ? `I can make it ${fits[0]} minutes.` : less ? 'How short should it be?' : 'How long do you have?', more: later,
@@ -194,12 +194,12 @@ export function answer(text: string, facts: Facts): Answer {
     };
   }
   if (text === say.hard) {
-    return { text: 'Thanks for telling me. Hard is fine, too hard isn’t. What would feel better?', more: 'If anything hurts, stop and tell me.', next: [say.lighter, say.shorter, say.change, say.unwell] };
+    return { text: 'Thanks for telling me. What would feel better?', more: 'If anything hurts, stop and tell me.', next: [say.lighter, say.shorter, say.change, say.unwell] };
   }
   if (text === say.lighter || heard(text, /\b(heavy|light\w*|too much|hard\w*|difficult|tough|struggl\w*|weights?)\b/)) {
     return plan.moves.some(move => move.weighted && move.kg > 0)
-      ? { text: 'Let’s take a little off each weight. The exercises stay the same.', offer: { kind: 'lighter' } }
-      : { text: 'You’re already at bodyweight, so let’s take two reps off each set.', offer: { kind: 'lighter' } };
+      ? { text: 'I can take a little off each weight. The exercises stay the same.', offer: { kind: 'lighter' } }
+      : { text: 'There’s no weight to take off, but I can take two reps off each set.', offer: { kind: 'lighter' } };
   }
   const move = named(text, plan);
   if (swap && !/\bhow\b/i.test(text)) return variety(facts, move);
@@ -210,7 +210,7 @@ export function answer(text: string, facts: Facts): Answer {
   if (heard(text, /\b(different|change|bor(ed|ing)|another|variety)\b/)) return variety(facts);
   if (text === say.low || heard(text, /\b(tired|mood|motivat\w*|lazy|sleep\w*|stress\w*|can’t|can't|skip|feel like)\b/)) {
     return {
-      text: during ? 'That’s fine. You can stop here and save what you’ve done.' : 'That’s fine. A little still counts.',
+      text: during ? 'That’s fine. You can stop here, and what you’ve logged is kept.' : 'That’s fine. A little still counts.',
       more: during ? 'Or make the rest of it lighter.' : 'You could do a one-minute exercise snack, or an easier workout.',
       ...(during ? { next: [say.lighter, say.unwell] } : { offer: { kind: 'ways', ways: [snack] }, next: profile.minutes > 10 ? [say.shorter, say.lighter] : [say.lighter] } as const),
     };

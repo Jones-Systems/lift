@@ -6,9 +6,9 @@ export const g = {
     /** What everything else on the first screen takes. */
     others: 526, barMost: 28, barShare: 0.56, barLeast: 10, column: 36,
     /** Words along the axes grow with the text size up to here. The line below the chart repeats them in full. */
-    words: 1.25,
-    /** The width of one digit beside the size it is written in. */
-    digit: 0.6, corner: 4, gap: 2, stub: 3, drag: 6,
+    words: 1.15,
+    /** The width of a digit, the narrow digit 1, a mark and a letter beside the size they are written in. */
+    digit: 0.62, one: 0.42, sign: 0.5, letter: 0.72, corner: 4, gap: 2, stub: 3, drag: 6,
   },
   /** Bars that are not the chosen one step back. Solid, so no grid line shows through them. */
   quiet: { main: '#b99a63', snack: '#50929e' },
