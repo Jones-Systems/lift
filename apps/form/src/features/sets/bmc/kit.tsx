@@ -46,7 +46,7 @@ export type IconName = keyof typeof icons | 'camera' | 'camera-off' | 'play' | '
 export function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
   const own = EXTRA[name], set = own ? null : (icons as Record<string, { elements: readonly Record<string, unknown>[] }>)[name];
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg style={{ flexShrink: 0 }} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {own ? own.map((d) => <path key={d} d={d} />) : set?.elements.map((e, i) => { const { tag, ...rest } = e, T = tag as 'path'; return <T key={i} {...(rest as object)} />; })}
     </svg>
   );
