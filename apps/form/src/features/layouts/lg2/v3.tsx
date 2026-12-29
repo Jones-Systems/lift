@@ -56,14 +56,14 @@ export function V3() {
       <View style={[p.fill, { height: level, backgroundColor: below.bg }, move]} pointerEvents="none">{face(below, false)}</View>
       <View onLayout={span.onFoot} style={p.foot}>
         {s.phase === 'ready' || s.phase === 'work' ? <SetControls tone={below} size={30} /> : null}
-        {s.said && !today ? <Said color={foot.ink} /> : null}
+        {s.said && (s.phase === 'rest' || s.phase === 'done') ? <Said color={foot.ink} /> : null}
         <Btn id="main" label={main.label} tone={below} onPress={main.act} />
         <View style={p.under}>
           {working ? <><Word id="pace" color={below.ink} label={on ? 'Stop the pace' : 'Keep pace with me'} onPress={() => { setWas(false); setPaced(!on); }} /><Word id="hold" color={below.ink} label="Pause" onPress={() => go({ type: 'hold' })} /></> : null}
           {resting ? <><Word id="more" label="Rest longer" color={foot.ink} onPress={() => go({ type: 'more' })} /><Word id="finish" label="Finish here" color={foot.ink} onPress={() => go({ type: 'finish' })} /></> : null}
           {s.held ? <Word id="finish" label="Finish here" onPress={() => go({ type: 'finish' })} /> : null}
           {today ? (s.said ? <Said color={below.ink} /> : s.saved ? null : <Word id="later" color={below.ink} label="Move it to tomorrow" onPress={() => go({ type: 'later' })} />) : null}
-          {s.phase === 'ready' && !s.held ? <T size={17} color={below.soft}>{m.last}</T> : null}
+          {s.phase === 'ready' && !s.held ? (s.said ? <Said color={below.ink} /> : <T size={17} color={below.soft}>{m.last}</T>) : null}
         </View>
       </View>
     </Layers>

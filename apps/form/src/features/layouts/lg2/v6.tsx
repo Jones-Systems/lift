@@ -8,7 +8,7 @@ import { load, moveOf, PLAN, SESSION, setsDone, stepOf, words } from './model';
 import type { Tone } from './palette';
 import { useX } from './session';
 
-const FRIEND = 'Ruth', LIGHTER = 10;
+const FRIEND = 'Robin', LIGHTER = 10;
 export function V6() {
   const x = useX(), { s, go, palette } = x, m = moveOf(s), st = stepOf(s), main = useMain();
   const live = s.phase !== 'today' && s.phase !== 'done';
@@ -21,7 +21,7 @@ export function V6() {
   useEffect(() => { if (!solo && s.phase === 'rest' && s.left < 20) go({ type: 'more' }); }, [solo, s.phase, s.left, go]);
   const friendDone = () => { setTheirs(s.at + 1); setLifting(false); if (s.phase === 'rest') go({ type: 'next' }); };
 
-  const mine: Tone = !live ? palette[s.phase] : s.held ? palette.held : palette[s.phase], hers: Tone = s.phase === 'today' ? palette.ready : s.phase === 'done' ? palette.done : s.held ? palette.held : solo ? palette.held : turn ? (lifting ? palette.work : palette.ready) : palette.rest;
+  const mine: Tone = !live ? palette[s.phase] : s.held ? palette.held : palette[s.phase], theirTone: Tone = s.phase === 'today' ? palette.ready : s.phase === 'done' ? palette.done : s.held ? palette.held : solo ? palette.held : turn ? (lifting ? palette.work : palette.ready) : palette.rest;
   const paint = ease('background-color', SLOW, x.calm), loud = x.tight ? 30 : 42, soft = x.tight ? 25 : 30, wide = { marginTop: 'auto' as const };
   const weight = m.weight === null ? null : LIGHTER, rested = clock(Math.max(0, s.whole - s.left));
 
@@ -29,17 +29,17 @@ export function V6() {
   // The person stands in the half of whoever is about to lift, or is lifting.
   const body = (busy: boolean) => (x.scale > 1 || x.h < 740 ? null : <View style={p.figure}><Person move={m.figure} mode={busy ? 'show' : 'stand'} yaw={1.05} zoom={1.05} calm={x.calm} label={`A person doing a ${m.name.toLowerCase()}`} /></View>);
   const top = solo ? (
-    <View style={p.slim}><T size={19} face="book" color={hers.ink}>{`${FRIEND} is sitting this one out.`}</T><Word id="back" label="Ask back in" color={hers.ink} onPress={() => { setSolo(false); setTheirs(s.phase === 'work' ? s.at + 1 : s.at); }} /></View>
+    <View style={p.slim}><T size={19} face="book" color={theirTone.ink}>{`${FRIEND} is sitting this one out.`}</T><Word id="back" label="Ask back in" color={theirTone.ink} onPress={() => { setSolo(false); setTheirs(s.phase === 'work' ? s.at + 1 : s.at); }} /></View>
   ) : (
     <View style={[half, facing && live ? { transform: [{ rotate: '180deg' }] } : null]}>
-      <View style={p.name}><T size={20} face="strong" color={hers.ink}>{FRIEND}</T><T size={17} color={hers.soft}>{!live ? '' : s.held ? 'On hold' : turn ? (lifting ? 'Working' : 'Getting ready') : 'Resting'}</T></View>
-      {s.phase === 'today' ? <T size={soft} face="serif" color={hers.ink}>{s.saved ? 'Same time on Thursday.' : `Takes the first turn, with ${LIGHTER} lb.`}</T>
-        : s.phase === 'done' ? <T size={soft} face="serif" color={hers.ink}>{`${words(Math.min(5, theirs)).replace(/^./, (c) => c.toUpperCase())} sets, taking turns with you.`}</T>
-        : <T size={turn ? loud : soft} face="serif" color={hers.ink}>{turn ? `${count} ${m.many}${m.each ? ` ${m.each}` : ''}` : 'Resting until your set is done.'}</T>}
-      {live && turn ? <T size={18} color={hers.soft}>{lifting ? m.cues[0] : `Set ${st.set} of ${m.sets}. ${load(weight)}.`}</T> : null}
+      <View style={p.name}><T size={20} face="strong" color={theirTone.ink}>{FRIEND}</T><T size={17} color={theirTone.soft}>{!live ? '' : s.held ? 'On hold' : turn ? (lifting ? 'Working' : 'Getting ready') : 'Resting'}</T></View>
+      {s.phase === 'today' ? <T size={soft} face="serif" color={theirTone.ink}>{s.saved ? 'Same time on Thursday.' : `Takes the first turn, with ${LIGHTER} lb.`}</T>
+        : s.phase === 'done' ? <T size={soft} face="serif" color={theirTone.ink}>{`${words(Math.min(5, theirs)).replace(/^./, (c) => c.toUpperCase())} sets, taking turns with you.`}</T>
+        : <T size={turn ? loud : soft} face="serif" color={theirTone.ink}>{turn ? `${count} ${m.many}${m.each ? ` ${m.each}` : ''}` : 'Resting until your set is done.'}</T>}
+      {live && turn ? <T size={18} color={theirTone.soft}>{lifting ? m.cues[0] : `Set ${st.set} of ${m.sets}. ${load(weight)}.`}</T> : null}
       {live && turn ? body(lifting) : null}
-      {live && turn ? <View style={[p.act, wide]}><Stepper id="friend-reps" name={`${FRIEND}’s repetitions`} value={String(count)} tone={hers} size={30} less={() => setCount(Math.max(1, count - 1))} more={() => setCount(count + 1)} style={p.step} /><Btn id="friend" tone={hers} label={lifting ? `Save ${words(count)}` : 'Start'} onPress={() => (lifting ? friendDone() : setLifting(true))} style={p.go} /></View> : null}
-      {live && !turn && !s.held ? <View style={[p.under, wide]}><Word id="solo" label={`Go on without ${FRIEND}`} color={hers.ink} onPress={() => setSolo(true)} /></View> : null}
+      {live && turn ? <View style={[p.act, wide]}><Stepper id="friend-reps" name={`${FRIEND}’s repetitions`} value={String(count)} tone={theirTone} size={30} less={() => setCount(Math.max(1, count - 1))} more={() => setCount(count + 1)} style={p.step} /><Btn id="friend" tone={theirTone} label={lifting ? `Save ${words(count)}` : 'Start'} onPress={() => (lifting ? friendDone() : setLifting(true))} style={p.go} /></View> : null}
+      {live && !turn && !s.held ? <View style={[p.under, wide]}><Word id="solo" label={`Go on without ${FRIEND}`} color={theirTone.ink} onPress={() => setSolo(true)} /></View> : null}
     </View>
   );
   const title = s.phase === 'today' ? (s.saved ? 'Saved for you both.' : 'You follow, with 15 lb.')
@@ -47,7 +47,7 @@ export function V6() {
     : s.held ? 'Your place is kept.' : s.phase === 'rest' && solo ? `Rest for ${clock(s.left)}` : turn ? `You are next. ${s.phase === 'rest' ? `You have rested ${rested}.` : ''}` : `${s.reps} ${m.many}${m.each ? ` ${m.each}` : ''}`;
   return (
     <ScrollView style={StyleSheet.absoluteFill} contentContainerStyle={{ minHeight: x.h }} scrollEnabled={x.scale > 1} showsVerticalScrollIndicator={false}>
-      <View style={[{ backgroundColor: hers.bg }, solo ? { minHeight: 76 } : flex, paint]}>{top}</View>
+      <View style={[{ backgroundColor: theirTone.bg }, solo ? { minHeight: 76 } : flex, paint]}>{top}</View>
       <View style={[flex, { backgroundColor: mine.bg }, paint]}>
         <View style={half}>
           <View style={p.name}><T size={20} face="strong" color={mine.ink}>You</T><T size={17} color={mine.soft}>{!live ? SESSION.name : s.held ? 'On hold' : s.phase === 'work' ? 'Working' : s.phase === 'rest' ? 'Resting' : 'Getting ready'}</T></View>
