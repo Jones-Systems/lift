@@ -1,0 +1,62 @@
+{
+  "code": "TLC",
+  "new": true,
+  "title": "Talk with the coach live during a workout: ten takes",
+  "state": "draft",
+  "summary": "Ten ways to ask, tell or be told something with your hands full, always seeing whether the microphone is on. Draft: the latest changes to versions 1, 2, 3, 4, 5, 6 and 10 have not been seen on screen, and the full walk through version 6 has not been completed in a browser.",
+  "changes": [
+    "1. Standard: Hold the whole upper half of the screen, talk, let go. The microphone is on only while you hold it.",
+    "2. Standard: The microphone opens when a rest starts and closes with your next set. Shows the first-time questions and a real no.",
+    "3. Standard: Coach speaks first with one question after each set, listens for eight seconds, and asks less when ignored.",
+    "4. Standard: No microphone at all: touch the place on the body you mean and read the answer.",
+    "5. Refined: Tell Coach up to three things to say, each at its moment. Then the microphone is off all workout and Coach says nothing else.",
+    "6. Refined: The person on the page moves to four short stops you hear in headphones; one press asks about the stop you are at.",
+    "7. Refined: Six words on the page are all Coach hears. Each is also a button, and you can change them.",
+    "8. Clinical: Reps, weight and effort wait on the set itself, are read back, and are saved only when you say correct.",
+    "9. Clinical: Coach counts at your pace and you call slower, two more or stop over it. You have the last word on the number.",
+    "10. Clinical: One line open for the whole workout writes itself down, set by set, to read, take back or delete."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    {
+      "title": "1. Standard: hold the top half to talk",
+      "path": "?gallery=1&page=set-tlc&chrome=0&v=1"
+    },
+    {
+      "title": "2. Standard: the line opens while you rest",
+      "path": "?gallery=1&page=set-tlc&chrome=0&v=2"
+    },
+    {
+      "title": "3. Standard: Coach asks one short thing",
+      "path": "?gallery=1&page=set-tlc&chrome=0&v=3"
+    },
+    {
+      "title": "4. Standard: point, don’t speak",
+      "path": "?gallery=1&page=set-tlc&chrome=0&v=4"
+    },
+    {
+      "title": "5. Refined: agreed before you start",
+      "path": "?gallery=1&page=set-tlc&chrome=0&v=5"
+    },
+    {
+      "title": "6. Refined: a guide in your headphones",
+      "path": "?gallery=1&page=set-tlc&chrome=0&v=6"
+    },
+    {
+      "title": "7. Refined: say a word you can see",
+      "path": "?gallery=1&page=set-tlc&chrome=0&v=7"
+    },
+    {
+      "title": "8. Clinical: said, read back, then written",
+      "path": "?gallery=1&page=set-tlc&chrome=0&v=8"
+    },
+    {
+      "title": "9. Clinical: Coach keeps the count",
+      "path": "?gallery=1&page=set-tlc&chrome=0&v=9"
+    },
+    {
+      "title": "10. Clinical: one open line, written down",
+      "path": "?gallery=1&page=set-tlc&chrome=0&v=10"
+    }
+  ]
+}
