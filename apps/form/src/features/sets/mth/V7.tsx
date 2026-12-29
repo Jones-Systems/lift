@@ -14,8 +14,8 @@ const PRICE = 10, QUESTIONS = ['Is my back flat?', 'How far down for me?', 'Whic
 /** The two hours somebody is there this week. `taken` are spots other people hold; the last one always stays open for walking up. */
 type Hour = { slot: Slot; who: Trainer; day: string; span: string; times: readonly string[]; taken: readonly number[]; until: string };
 const HOURS: readonly Hour[] = [
-  { slot: 'thu', who: 'c', day: 'Thursday', span: '6 to 7 pm', times: ['6:00', '6:10', '6:20', '6:30', '6:40', '6:50'], taken: [1, 3], until: '5 pm that day' },
-  { slot: 'sat', who: 'a', day: 'Saturday', span: '10 to 11 am', times: ['10:00', '10:10', '10:20', '10:30', '10:40', '10:50'], taken: [0, 2], until: '9 am that day' },
+  { slot: 'thu', who: 'c', day: 'Thursday', span: '6 to 7 pm', times: ['6:00', '6:10', '6:20', '6:30', '6:40', '6:50'], taken: [1, 3], until: '5 pm' },
+  { slot: 'sat', who: 'a', day: 'Saturday', span: '10 to 11 am', times: ['10:00', '10:10', '10:20', '10:30', '10:40', '10:50'], taken: [0, 2], until: '9 am' },
 ];
 const OPEN = 5, HELD = ['held', 'away', 'turn', 'with', 'off'];
 const begin = (at?: string): Partial<Ask> => ({ way: 'visit', need: 'depth', slot: 'thu', who: 'c', shares: ['note', 'sets'], ...(at && HELD.includes(at) ? { agreed: PRICE, status: 'booked' as const } : at === 'after' ? { agreed: PRICE, status: 'answered' as const } : at === 'later' ? { agreed: PRICE, status: 'answered' as const, kept: ['cue', 'kg'] as const } : at === 'other' ? { way: 'video' as const } : {}) });
@@ -74,7 +74,7 @@ export function V7({ start }: { start?: string }) {
               );
             })}
           </View>
-          <V g={1}><T>{`${example(PRICE)} for ten minutes, paid afterwards. Give it up for nothing until ${hour.until}.`}</T>
+          <V g={1}><T>{`${example(PRICE)}, paid afterwards. Free to cancel until ${hour.until}.`}</T>
             <Lnk label={hour.slot === 'thu' ? 'I can’t on Thursday' : 'Thursday after all'} onPress={() => pick(hour.slot === 'thu' ? HOURS[1] : HOURS[0])} id="other-hour" />
             <Lnk label="I’d rather not meet" onPress={() => setSheet('other')} id="not-meet" /></V>
           <V g={3}><T k="head" head>What do you want to show them?</T><H g={2} wrap>{QUESTIONS.map((x) => <Chip key={x} role="button" label={x} on={asks.includes(x)} onPress={() => setAsks(asks.includes(x) ? asks.filter((y) => y !== x) : [...asks, x])} />)}</H><Field placeholder="Something else" onSend={(x) => setAsks([...asks, x])} />{asks.filter((x) => !QUESTIONS.includes(x)).map((x) => <T key={x}>{`“${x}”`}</T>)}</V>
@@ -88,7 +88,7 @@ export function V7({ start }: { start?: string }) {
       return (
         <Screen name="other" top={<Top onBack={sent ? undefined : nav.back ?? (() => nav.land('hour'))} />} room={sent ? skin.person : undefined} foot={sent ? <Btn kind="plain" label="Back to this week" onPress={() => nav.land('plan')} id="to-week" /> : <Btn label={`Yes, ${example(way.price)}`} onPress={() => { act({ type: 'agree' }); act({ type: 'book' }); }} id="yes-other" />}>
           <V g={5}>{sent ? <Disc who={who.id} size={px.discBig} /> : null}<T k="title" head>{sent ? `${who.name} has your question.` : `${way.name} with ${who.name}`}</T>
-            <T>{sent ? `${way.when}. You’ll find it on Today. Nothing to pay before then.` : `${way.what}. ${way.when}.`}</T>
+            <T>{sent ? `${way.when}. The reply shows on Today. Nothing to pay before then.` : `${way.what}. ${way.when}.`}</T>
             {sent ? <Lnk label="Cancel, nothing to pay" onPress={() => out('plan')} id="cancel-other" /> : <V g={4}><T>{`${example(way.price)}, paid once it has happened. ${way.cancel}.`}</T><V><T k="head" head>What they may see</T><Shares api={api} ids={['note', 'sets']} /></V></V>}</V>
         </Screen>
       );

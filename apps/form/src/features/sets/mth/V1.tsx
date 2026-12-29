@@ -39,14 +39,14 @@ export function V1({ start }: { start?: string }) {
         <Btn label="Start workout" onPress={() => nav.go('used')} />
         <V g={1}>
           <By who={person.id} note="A person. Answered you on Wednesday" />
-          <T k="small" c="soft">{`You can ask ${person.name} about this answer until Friday. After that, a new question starts.`}</T>
+          <T k="small" c="soft">{`You can ask ${person.name} about this answer until tonight. After that, a new question starts.`}</T>
           <Lnk label="Read it again" onPress={() => nav.go('answer')} />
         </V>
       </V>
     </Screen>
   );
 
-  const stage = (at: number, moving: boolean) => <Person room={skin.quiet} label={`A 3D person doing a ${name.toLowerCase()}`} move={calf ? CALF.id : 'romanian-deadlift'} playing={moving && !calm} at={calm ? 0.5 : at} zoom={0.86} style={s.fill} />;
+  const stage = (at: number, moving: boolean) => <Person room={skin.quiet} label={`A 3D person doing a ${name.toLowerCase()}`} move={calf ? CALF.id : 'romanian-deadlift'} playing={moving && !calm} at={calm ? 0.5 : at} zoom={tall ? 0.86 : 0.7} style={s.fill} />;
   const strip = nav.at === 'waiting' ? 'Trainer A has your question' : null;
   const panel = (inside: React.ReactNode) => <ScrollView style={[s.fill, { backgroundColor: skin.person }]} contentContainerStyle={[s.panel, { paddingHorizontal: skin.gutter }]} showsVerticalScrollIndicator={false}><Enter key={nav.at}>{inside}</Enter></ScrollView>;
 
@@ -55,7 +55,8 @@ export function V1({ start }: { start?: string }) {
       <View style={[s.stage, cover ? s.fill : { height: high }, { backgroundColor: skin.quiet }]}>
         {nav.at === 'set' || nav.at === 'used' || nav.at === 'waiting' ? (
           <>
-            {stage(0, true)}
+            {/* With large words the strip needs the room, and half a person behind it would only distract. */}
+            {roomy && nav.at !== 'set' ? null : stage(0, true)}
             <View style={[s.over, { paddingHorizontal: skin.gutter }]} pointerEvents="box-none">
               <Grow />
               {strip ? (

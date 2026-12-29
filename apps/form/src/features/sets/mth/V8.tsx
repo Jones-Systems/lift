@@ -97,8 +97,8 @@ export function V8({ start }: { start?: string }) {
                 <V key={id} g={1.5} testID={`change-${id}`}>
                   <T k="small" c="soft">{c.name}</T>
                   <H g={2.5} wrap><T k={id === 'kg' ? 'number' : 'strong'} c="soft" style={!left ? s.struck : null}>{c.before}</T><Icon name="arrow-right" size={px.iconSmall} color={skin.soft} /><T k={id === 'kg' ? 'number' : 'strong'} c={left ? 'soft' : 'go'} style={left ? s.struck : null}>{c.after}</T></H>
-                  <T>{id === 'kg' ? ADVICE[a.need ?? 'load'].why : id === 'pace' ? 'You went down quicker each set. A steady way down keeps you in control.' : ADVICE[a.need ?? 'load'].say}</T>
-                  {asked[id] && id !== 'kg' ? <T k="small" c="soft">{`You asked: “${asked[id]}”. One reply is included.`}</T> : null}
+                  <T>{id === 'kg' ? ADVICE[a.need ?? 'load'].why : id === 'pace' ? 'A slow way down gives you time to feel where to stop.' : ADVICE[a.need ?? 'load'].say}</T>
+                  {asked[id] && id !== 'kg' ? <T k="small" c="soft">{`One reply is included. You asked: “${asked[id]}”`}</T> : null}
                   {on || left ? <H between><T k="strong" c={on ? 'go' : 'soft'}>{on ? 'Accepted' : 'Declined'}</T><Lnk label="Undo" onPress={() => act({ type: 'reset', to: { ...a, kept: a.kept.filter((x) => x !== id), left: a.left.filter((x) => x !== id), undo: null } })} id={`undo-${id}`} /></H>
                     : <H g={2} wrap><Chip role="button" label="Accept" icon="check" onPress={() => act({ type: 'keep', id })} id={`accept-${id}`} /><Chip role="button" label="Decline" onPress={() => act({ type: 'leave', id })} id={`decline-${id}`} /><Chip role="button" label="Ask" onPress={() => setQ(id)} id={`ask-${id}`} /></H>}
                 </V>
