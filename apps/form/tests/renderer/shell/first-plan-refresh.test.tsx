@@ -87,6 +87,8 @@ async function openSetup({ finished = false, preview = false } = {}) {
           phoneNumber: null, emailVerified: true }, capabilities: {}, policies: {} });
         case 'GET /v1/entitlements': return json({ accountId: account.accountId, grants: [], active: [], purchases: { status: 'unconfigured' } });
         case 'GET /v1/plans': return json({ items: server.plans });
+        case 'GET /v1/schedule': return json({ revision: 0, derived: true, zone: 'UTC', today: '2027-03-03',
+          template: [], changes: [], days: [] });
         case 'GET /v1/exercises': return json({ items: [] });
         case 'GET /v1/workout-sessions/active': return json({ session: null });
         case 'GET /v1/history': return json({ items: [], nextBefore: null });
@@ -632,4 +634,20 @@ test.each([true, false])('Skip unlocks plan reads on a gated server, setup finis
   }
   expect(screen.queryByTestId('screen-membership')).toBeNull();
   expect(today()).toHaveTextContent('Starter session', { exact: false });
+});
+
+
+test('a failed week read keeps the saved plan available without treating it as a confirmed date', async () => {
+  const server = await openSetup();
+  await server.open();
+  await buildPlan();
+  server.lose('GET /v1/schedule');
+  await press('a-go-today');
+  expect(today()).toHaveTextContent('Starter session', { exact: false });
+  expect(today()).toHaveTextContent('Couldn’t load your week.', { exact: false });
+  expect(screen.getByTestId('a-today-primary')).toHaveTextContent('View workout');
+  expect(screen.queryByTestId('a-today-move')).toBeNull();
+  await tryAgain();
+  expect(today()).not.toHaveTextContent('Couldn’t load your week.', { exact: false });
+  expect(screen.getByTestId('a-today-primary')).toHaveTextContent('Start');
 });

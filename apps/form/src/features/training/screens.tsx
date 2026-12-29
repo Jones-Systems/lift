@@ -199,6 +199,8 @@ export function TodayScreen({ week, custom, sourceTraining, stats, onOpenTrends,
         const primaryId = block === firstCard ? 'a-today-primary' : 'a-today-secondary';
         return (
           <Section>
+            {!active && week?.status === 'failed'
+              ? <Notice kind="info" text={YW.loadFailed} action={{ label: YW.tryAgain, onPress: week.retry }} /> : null}
             {active ? (
               <>
                 <SessionSummary eyebrow={`In progress · started ${startedAt(active.startedAt)}`} title={active.planSnapshot.name}
@@ -207,11 +209,12 @@ export function TodayScreen({ week, custom, sourceTraining, stats, onOpenTrends,
               </>
             ) : activePlan ? (
               <>
-                <SessionSummary eyebrow={week?.upcoming ? `Next · ${shortDay(week.upcoming)}` : undefined} title={activePlan.name} meta={short
+                <SessionSummary eyebrow={week?.status === 'failed' ? 'Available workout' : week?.upcoming ? `Next · ${shortDay(week.upcoming)}` : undefined}
+                  title={activePlan.name} meta={short
                   ? [TC.shortMinutes(short.minutes), TC.shortCount(short.items.length, activePlan.items.length)]
                   : [`${activePlan.minutes} minutes`, plural(activePlan.items.length, 'movement', 'movements')]} />
                 {newerPlans ? <Txt role="meta" tone="secondary">{TC.newerPlans(newerPlans)}</Txt> : null}
-                {week?.upcoming ? <PrimaryAction label="View workout" captureId={primaryId} onPress={onStart} />
+                {week?.upcoming || week?.status === 'failed' ? <PrimaryAction label="View workout" captureId={primaryId} onPress={onStart} />
                   : block === firstCard
                     ? <PrimaryAction label="Start" captureId="a-today-primary" onPress={onStart} />
                     : <PrimaryAction label="Start" captureId="a-today-secondary" onPress={onStart} />}
@@ -221,9 +224,9 @@ export function TodayScreen({ week, custom, sourceTraining, stats, onOpenTrends,
             ) : plansUnread ? <UnreadPlans {...plansUnread} />
               : week?.status === 'loading' ? <Spinner label="Loading schedule" />
               : week ? <>
-                {week.status === 'failed'
-                  ? <Notice kind="info" text={YW.loadFailed} action={{ label: YW.tryAgain, onPress: week.retry }} />
-                  : <Txt tone="secondary">{week.status === 'empty' ? 'No upcoming workouts scheduled.' : 'The scheduled plan is unavailable.'}</Txt>}
+                {week.status !== 'failed' ? <Txt tone="secondary">
+                  {week.status === 'empty' ? 'No upcoming workouts scheduled.' : 'The scheduled plan is unavailable.'}
+                </Txt> : null}
                 {onWorkout ? <PrimaryAction label="Choose a workout" captureId={primaryId} onPress={onWorkout} /> : null}
               </> : (
               block === firstCard

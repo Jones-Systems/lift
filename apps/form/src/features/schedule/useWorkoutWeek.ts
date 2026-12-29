@@ -37,8 +37,8 @@ export function useWorkoutWeek(resources: FormResources, enabled: boolean) {
 export function workoutForWeek(answer: Answer, plans: readonly Plan[], suggestion: Plan | null): {
   plan: Plan | null; target?: WeekTarget; upcoming?: string; empty?: boolean;
 } {
-  if (answer === 'unavailable') return { plan: suggestion };
-  if (typeof answer === 'string') return { plan: null };
+  if (answer === 'unavailable' || answer === 'failed') return { plan: suggestion };
+  if (answer === 'loading') return { plan: null };
   const day = answer.days.find(entry => entry.status === 'planned' && entry.date >= answer.today);
   const plan = answer.derived ? suggestion : plans.find(entry => entry.id === day?.planId) ?? null;
   if (!day || !plan || day.planId !== plan.id) return { plan, empty: !day && !answer.derived };
