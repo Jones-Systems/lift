@@ -4,6 +4,7 @@ import { afterEach, expect, jest, test } from '@jest/globals';
 import { AppState, StyleSheet, type AppStateStatus } from 'react-native';
 import { act, cleanup, render, screen } from '@testing-library/react-native';
 import type { AppMode, Exercise, StoredPlan } from '../../../src/api/domain';
+import * as client from '../../../src/api/client';
 import { FormResources } from '../../../src/api/resources';
 import { createSourceTrainingResources } from '../../../src/api/sourceTrainingResources';
 import { FormTransport } from '../../../src/api/transport';
@@ -574,4 +575,34 @@ test('appearance selects registered figures, regular lettering and decorative fi
   await rendered.rerender(view(defaultUiConfig('basic')));
   await settle();
   expect(styleOf(screen.getByText('illustrated', { includeHiddenElements: true })).fontFamily).toBe('AtkinsonNext400');
+});
+
+test('free release restores useful tabs and Today from a saved layout containing only hidden actions', async () => {
+  jest.replaceProperty(client, 'freeRelease', true);
+  const config = defaultUiConfig('basic');
+  config.navigation.items = [item('home'), item('coach')];
+  config.home.blocks = [
+    { id: 'talk', type: 'coach_prompt', hidden: false, settings: { style: 'compact' } },
+    { id: 'links', type: 'shortcuts', hidden: false, settings: { items: ['community', 'activity'] } },
+  ];
+  await open(config);
+  expect(labels()).toEqual(['Today', 'Plan', 'Workout', 'Progress']);
+  expect(screen.queryByText(/Coach|Community|Body Scan/)).toBeNull();
+  expect(screen.getByTestId('screen-today')).toBeVisible();
+  await tab('Progress');
+  expect(screen.getByTestId('screen-stats')).toBeVisible();
+  expect(config.navigation.items).toEqual([item('home'), item('coach')]);
+});
+
+test('free release retains custom reports and History but removes Coach prompts and empty custom screens', async () => {
+  jest.replaceProperty(client, 'freeRelease', true);
+  const { refresh } = await open(v2);
+  await tab('My numbers');
+  expect(screen.getByTestId('a-progress-trends')).toBeVisible();
+  expect(screen.queryByText('Ask Coach')).toBeNull();
+  await refresh({ ...v2, screens: v2.screens.map(page => ({ ...page, blocks: page.blocks.filter(block => block.type === 'coach_prompt') })) });
+  expect(labels()).toEqual(['Today', 'History', 'You', 'Workout', 'Progress']);
+  expect(screen.getByTestId('screen-today')).toBeVisible();
+  await tab('History');
+  expect(screen.getByTestId('screen-history')).toBeVisible();
 });

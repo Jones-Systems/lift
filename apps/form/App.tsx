@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { freeRelease } from './src/api/client';
 import type { FormAccountAppProps } from './src/features/contract';
 import { membershipConfiguration, membershipSlots } from './src/membership/MembershipHost';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -14,7 +15,8 @@ import { TrainingSlot } from './src/features/training';
 import { ContextReviewScreen } from './src/features/training/context-review/ContextReviewScreen';
 import { AccountSecurityScreen } from './src/features/credentials/account-security/AccountSecurityScreen';
 
-const membership = Platform.OS === 'ios' ? membershipSlots(membershipConfiguration(process.env.EXPO_PUBLIC_FORM_MEMBERSHIP)) : {};
+const membership = !freeRelease && Platform.OS === 'ios' ? membershipSlots(membershipConfiguration(process.env.EXPO_PUBLIC_FORM_MEMBERSHIP)) : {};
+const health = !freeRelease && process.env.EXPO_PUBLIC_FORM_APPLE_HEALTH === '1';
 const renderActivity = createActivityRenderer();
 const renderContextConfirmation: FormAccountAppProps['renderContextConfirmation'] = ctx =>
   <ContextReviewScreen key={ctx.sessionGeneration} ctx={ctx} />;
@@ -32,8 +34,8 @@ export default function App() {
   const query = Platform.OS === 'web' && typeof window !== 'undefined'
     ? new URLSearchParams(window.location.search)
     : null;
-  const gallery = query?.get('gallery') === '1';
-  const capture = query?.get('capture') === '3';
+  const gallery = !freeRelease && query?.get('gallery') === '1';
+  const capture = !freeRelease && query?.get('capture') === '3';
   const large = query?.get('device') === 'iphone-17-pro-max';
   const frame = (
     <SafeAreaProvider testID="form2-root-frame" style={[styles.fill,
@@ -51,12 +53,12 @@ export default function App() {
       {fontsReady ? (gallery ? <GalleryShell /> : <FormRuntime
         {...membership}
         guidedPhotos={Platform.OS === 'ios' && process.env.EXPO_PUBLIC_FORM_GUIDED_PHOTOS === '1'}
-        {...(process.env.EXPO_PUBLIC_FORM_APPLE_HEALTH === '1' ? { renderHealth } : {})}
+        {...(health ? { renderHealth } : {})}
         {...(process.env.EXPO_PUBLIC_FORM_ACTIVITY === '1' ? { renderActivity } : {})}
         renderSettings={ctx => <SettingsSlot {...ctx} />}
         {...(process.env.EXPO_PUBLIC_FORM_NEW_PLAN === '1' ? { renderContextConfirmation } : {})}
         renderAccountSecurity={renderAccountSecurity}
-        renderHome={ctx => <>{process.env.EXPO_PUBLIC_FORM_APPLE_HEALTH === '1' ? <HealthAutoSync ctx={ctx} /> : null}<ActivityHomeEntry ctx={ctx} render={home => <TrainingSlot {...home}
+        renderHome={ctx => <>{health ? <HealthAutoSync ctx={ctx} /> : null}<ActivityHomeEntry ctx={ctx} render={home => <TrainingSlot {...home}
           adaptiveCoach={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_COACH === '1'}
           adaptiveChanges={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES === '1'} />} /></>}
       />) : <View style={styles.fill} />}

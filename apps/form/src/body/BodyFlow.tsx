@@ -3,6 +3,7 @@
 // saved, and only after an explicit Save to profile.
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { BodyScanStore } from '../api/bodyScans';
+import { freeRelease } from '../api/client';
 import type { FormResources } from '../api/resources';
 import { AppState, BackHandler, StyleSheet, View } from 'react-native';
 import type { AppMode } from '../api/domain';
@@ -56,6 +57,11 @@ const STATUS_LABEL: Record<CapabilityStatus, string> = {
 
 const UNAVAILABLE_ROWS = ['cameraCapture', 'automaticEstimates', 'anatomicalAssessment', 'retainedMeasurements'] as const;
 
+function backTarget(state: BodySessionState) {
+  const target = previousRoute(state);
+  return freeRelease && target === 'protocol' ? 'purpose' : target;
+}
+
 export function BodyFlow({ accountId, appMode, onClose, entry = 'overview', photoSession, scans, resources }: BodyFlowProps) {
   const [state, dispatch] = useReducer(bodyReducer, undefined, () => createBodySession(accountId, entry === 'scan' ? 'overview' : entry));
   const store = useMemo(() => scans !== undefined ? scans
@@ -98,7 +104,7 @@ export function BodyFlow({ accountId, appMode, onClose, entry = 'overview', phot
 
   const back = () => {
     if (photoScreen) { finishPhotos('cancel'); if (fromToday) close('cancel'); return; }
-    const target = previousRoute(latest.current);
+    const target = backTarget(latest.current);
     if (target === 'close') close('cancel');
     else dispatch({ type: 'navigate', route: target, generation: latest.current.generation });
   };
@@ -117,7 +123,7 @@ export function BodyFlow({ accountId, appMode, onClose, entry = 'overview', phot
   if (cover) return cover;
 
   const advanced = appMode === 'advanced';
-  const previous = previousRoute(state);
+  const previous = backTarget(state);
   const nav = previous === 'close'
     ? <Nav trailing={<PlainAction label={C.close} captureId="body-close" chevron={null} onPress={() => close('cancel')} />} />
     : <Nav back={NAV_NAME[previous]} onBack={back} />;
@@ -180,8 +186,8 @@ function Overview({ send, advanced, nav, notice, close, guided, startPhotos, pho
       <Header title={C.overview.title} subtitle={C.overview.subtitle} />
       {notice}
       <RowGroup heading={C.overview.availableHeading}>
-        <AccountRow label={C.overview.manual} detail={C.overview.manualDetail} value={statusValue(advanced, manual)} />
-        <AccountRow label={C.overview.checklist} detail={C.overview.checklistDetail} last={!guided} />
+        <AccountRow label={C.overview.manual} detail={C.overview.manualDetail} value={freeRelease ? null : statusValue(advanced, manual)} last={freeRelease} />
+        {!freeRelease ? <AccountRow label={C.overview.checklist} detail={C.overview.checklistDetail} last={!guided} /> : null}
         {guided ? <AccountRow testID="body-guided-photos" label="Body Scan" onPress={startPhotos}
           detail={startPhotos ? 'Prop up your phone and step back while it takes photos to estimate your arm span and leg length. Photos are never saved.' : photoMessage}
           last /> : null}
@@ -189,7 +195,7 @@ function Overview({ send, advanced, nav, notice, close, guided, startPhotos, pho
       <SavedScan controls={savedScan} />
       {photoMessage && (!guided || startPhotos)
         ? <Section tight><Notice kind="info" text={photoMessage} captureId="body-photo-status" announce /></Section> : null}
-      <RowGroup heading={C.overview.unavailableHeading}>
+      {!freeRelease ? <RowGroup heading={C.overview.unavailableHeading}>
         {unavailable.map((id, i) => {
           const capability = BODY_CAPABILITIES[id];
           return (
@@ -197,7 +203,7 @@ function Overview({ send, advanced, nav, notice, close, guided, startPhotos, pho
               value={statusValue(advanced, capability)} last={i === unavailable.length - 1} />
           );
         })}
-      </RowGroup>
+      </RowGroup> : null}
       <Section tight>
         <PlainAction label={C.overview.limitsAction} captureId="body-limits" onPress={() => send({ type: 'navigate', route: 'limits' })} />
         <Txt role="meta" tone="secondary">{C.overview.scope}</Txt>
@@ -221,7 +227,7 @@ function Purpose({ state, send, advanced, nav, guided }: PageProps) {
   return (
     <Screen testID="body-purpose" nav={nav} footer={
       <StepFooter label={C.purpose.continue} testID="body-purpose-continue" disabled={!chosen}
-        onPress={() => send({ type: 'navigate', route: 'protocol' })} />
+        onPress={() => send({ type: 'navigate', route: freeRelease ? 'measure' : 'protocol' })} />
     }>
       <Header title={C.purpose.title} subtitle={C.purpose.subtitle} />
       <Section>
@@ -230,7 +236,7 @@ function Purpose({ state, send, advanced, nav, guided }: PageProps) {
             onPress={() => send({ type: 'choose_processing', choice: 'session_only' })} />
         </Choices>
       </Section>
-      <RowGroup heading={C.purpose.unavailableHeading}>
+      {!freeRelease ? <><RowGroup heading={C.purpose.unavailableHeading}>
         <UnavailableChoice id="retainedMeasurements" label={C.purpose.saveMeasurements} advanced={advanced} />
         <UnavailableChoice id={guided ? 'retainedPhotos' : 'cameraCapture'} label={C.purpose.savePhotos} advanced={advanced} last />
       </RowGroup>
@@ -238,7 +244,7 @@ function Purpose({ state, send, advanced, nav, guided }: PageProps) {
         <UnavailableChoice id="externalProcessing" label={C.purpose.external} advanced={advanced} />
         <UnavailableChoice id="improvementContribution" label={C.purpose.improve} advanced={advanced} last />
       </RowGroup>
-      <Section tight><Txt role="meta" tone="secondary">{C.purpose.footnote}</Txt></Section>
+      <Section tight><Txt role="meta" tone="secondary">{C.purpose.footnote}</Txt></Section></> : null}
     </Screen>
   );
 }

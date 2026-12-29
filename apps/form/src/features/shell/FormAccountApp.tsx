@@ -6,7 +6,7 @@
 // Obsolete responses are ignored, and an unknown result from an earlier session is never replayed under a new token.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
-import { ApiError, commandKey } from '../../api/client';
+import { ApiError, commandKey, freeRelease } from '../../api/client';
 import type { Account, Capabilities, Entitlements, Exercise, Plan, PlusPreview, Preferences, Profile, SourcePlan, StoredPlan } from '../../api/domain';
 import { decodePlan } from '../../api/trainingCodec';
 import type { AccountSettings } from '../../api/settings';
@@ -464,7 +464,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   }, [resources, commitFor, isCurrent, signedOut, beginPlanRead]);
 
   const makesFirstPlan = !!props.firstPlan;
-  const probePreview = !!props.renderPlusPreview;
+  const probePreview = !freeRelease && !!props.renderPlusPreview;
   const readPreview = useCallback(async (accountId: string) => {
     if (!probePreview) return null;
     // This optional endpoint may be absent on older servers.
@@ -793,6 +793,11 @@ export function FormAccountApp(props: FormAccountAppProps) {
   };
   const push = (route: Route) => {
     if (!currentView() || contextNavigationBlocked()) return;
+    if (freeRelease && (['account', 'membership', 'access', 'health', 'community', 'activity', 'feature-requests'].includes(route.name)
+      || (route.name === 'body' && route.entry === 'scan'))) {
+      transitionRoutes([{ name: 'home' }], currentView);
+      return;
+    }
     transitionRoutes([...activeRoutes.current, route], () => currentView() && !contextNavigationBlocked());
   };
   const pop = () => {

@@ -141,3 +141,52 @@ test('release CLI exits nonzero for missing settings or invalid input without ec
     starterPlanEnabled: true, credentialMailConfigured: true, accountDeletionConfigured: true }),
   { ...RELEASE, FORM_SITE_URL: 'https://form.example.com' }).status, 0);
 });
+
+test('a free release uses email and keeps only the permission copy for available features', () => {
+  const env = { ...RELEASE, FORM_SITE_URL: 'https://form.example.com' };
+  assert.deepEqual(formShipConfig(base, { ...env, FORM_FREE_RELEASE: 'false' }), formShipConfig(base, env));
+  const free = { ...env, FORM_FREE_RELEASE: 'true' };
+  assert.throws(() => formShipConfig(base, { ...free, FORM_PRIVATE_OVERLAY_FILE: 'never-open' }), /FORM_FREE_RELEASE/);
+  assert.throws(() => formShipConfig(base, { FORM_FREE_RELEASE: 'true' }), /FORM_BUILD_PROFILE/);
+  const config = expoConfig(free);
+  assert.equal(config.extra.freeRelease, true);
+  assert.equal(config.extra.siteUrl, env.FORM_SITE_URL);
+  assert.equal(config.ios.usesAppleSignIn, false);
+  assert.deepEqual(config.plugins.find(plugin => plugin[0] === 'expo-secure-store'), ['expo-secure-store', { faceIDPermission: false }]);
+  assert.doesNotMatch(JSON.stringify(config.plugins), /apple-authentication|google-sign-in|facebook-sign-in|WebRTC/);
+  assert.doesNotMatch(JSON.stringify(config.ios.privacyManifests), /PhoneNumber/);
+  const plist = config.ios.infoPlist;
+  assert.deepEqual(Object.keys(plist).filter(key => key.endsWith('UsageDescription')).sort(), [
+    'NSCameraUsageDescription', 'NSMicrophoneUsageDescription', 'NSPhotoLibraryUsageDescription', 'NSSpeechRecognitionUsageDescription',
+  ]);
+  assert.doesNotMatch(plist.NSCameraUsageDescription, /photos|scan/i);
+});
+
+test('free release needs matching preflight evidence and rejects paid or hidden features', () => {
+  const { checkRelease } = require('./check-release.cjs');
+  const env = { ...RELEASE, FORM_SITE_URL: 'https://form.example.com', FORM_FREE_RELEASE: 'true' };
+  const server = { check: 'startup-config-preflight', valid: true, freeRelease: true, formPlusRequired: false,
+    webRootConfigured: true, registration: 'open', credentialMailConfigured: true, starterPlanEnabled: true,
+    accountDeletionConfigured: true, accountDeletionAccepting: true, promosConfigured: false, applePurchasesConfigured: false,
+    appleSignInConfigured: false, googleConfigured: false, phoneConfigured: false, grokTranscriptionConfigured: false,
+    runtimeModulesConfigured: false };
+  assert.deepEqual(checkRelease(env, server).missing, []);
+  assert.match(checkRelease(env).missing.join(' '), /--server-check/);
+  assert.match(checkRelease({ ...env, FORM_REQUIRE_SUBSCRIPTION: 'true' }, server).missing.join(' '), /FORM_REQUIRE_SUBSCRIPTION/);
+  for (const [key, value] of Object.entries({ FORM_FREE_RELEASE: 'yes', EXPO_PUBLIC_FORM_MEMBERSHIP: 'private-value',
+    EXPO_PUBLIC_FORM_APPLE_HEALTH: '1', EXPO_PUBLIC_FORM_GUIDED_PHOTOS: '1', EXPO_PUBLIC_FORM_ACTIVITY: '1',
+    EXPO_PUBLIC_FORM_ADAPTIVE_COACH: '1', EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES: '1' })) {
+    const invalid = { ...env, [key]: value };
+    assert.throws(() => formShipConfig(base, invalid), new RegExp(key));
+    const issues = checkRelease(invalid, server).missing.join(' ');
+    assert.match(issues, new RegExp(key));
+    assert.doesNotMatch(issues, /private-value/);
+  }
+  for (const [field, value] of Object.entries({ freeRelease: undefined, formPlusRequired: true, starterPlanEnabled: false,
+    webRootConfigured: false, registration: 'allowlist', credentialMailConfigured: false, accountDeletionAccepting: false,
+    applePurchasesConfigured: true, plusPreviewConfigured: true, promosConfigured: true, webTestCommerce: {},
+    phoneConfigured: true, googleConfigured: true, appleSignInConfigured: true, facebookConfigured: true,
+    runtimeModulesConfigured: true, grokTranscriptionConfigured: true }))
+    assert.ok(checkRelease(env, { ...server, [field]: value }).missing.length, field);
+  assert.ok(checkRelease({ ...env, FORM_FREE_RELEASE: 'false' }, server).missing.length);
+});

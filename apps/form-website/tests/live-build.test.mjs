@@ -139,3 +139,24 @@ test('live bundle has complete, safe routes, assets, CSP-clean pages and approve
   assert.equal(count, 7);
   await assert.rejects(buildLiveSite({ output }), /empty output/);
 });
+
+test('the free iPhone site has complete public links, no checkout or voice assets and safe old destinations', async t => {
+  const output = await mkdtemp(join(homedir(), '.live-build-test-'));
+  t.after(() => rm(output, { recursive: true, force: true }));
+  const env = { FORM_FREE_RELEASE: 'true', FORM_LEGAL_NAME: 'Example', FORM_CONTACT_EMAIL: 'support@example.org',
+    FORM_MINIMUM_AGE: '18', FORM_SITE_URL: 'https://form.example.org' };
+  await assert.rejects(buildLiveSite({ output, env: { ...env, FORM_FREE_RELEASE: '1' } }), /FORM_FREE_RELEASE/);
+  await assert.rejects(buildLiveSite({ output, env: { FORM_FREE_RELEASE: 'true' } }), /FORM_SITE_URL/);
+  const manifest = await buildLiveSite({ output, env });
+  assert.equal(manifest.freeRelease, true);
+  assert.deepEqual(manifest.files.filter(file => file.endsWith('.html')),
+    ['index.html', 'privacy/index.html', 'support/index.html', 'terms/index.html']);
+  assert.ok(!manifest.files.some(file => /\.mjs$|voice|billing|studio|coach/.test(file)));
+  for (const file of manifest.files.filter(file => file.endsWith('.html'))) {
+    const html = await readFile(join(output, file), 'utf8');
+    htmlCheck(html, manifest);
+    assert.doesNotMatch(html, /pricing|Form Plus|\$\d|checkout|redeem|subscription|invite-only|Voice on the web|Apple Health|Open app|not set\]/i);
+  }
+  for (const path of ['/app/*', '/studio/*', '/pricing', '/account', '/coach', '/redeem'])
+    assert.equal(manifest.routes[path], 'index.html');
+});

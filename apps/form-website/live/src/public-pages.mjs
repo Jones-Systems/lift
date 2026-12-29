@@ -79,21 +79,22 @@ export function page(
     theme = 'daylight',
     script = 'public-interactions',
     member = false,
+    freeRelease = false,
   } = {},
 ) {
   const me = member
     ? `<a class="link" href="/account/"${active === 'account' ? ' aria-current="page"' : ''}>Account</a>`
     : `<a class="link" href="/login/"${active === 'login' ? ' aria-current="page"' : ''}>Sign in</a>`;
-  const links = nav
+  const links = (freeRelease ? [['privacy', 'Privacy'], ['terms', 'Terms'], ['support', 'Get help']] : nav)
     .map(([k, l]) => `<a href="/${k}/"${k === active ? ' aria-current="page"' : ''}>${l}</a>`)
     .join('');
   return `<!doctype html><html lang="en" data-form-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${e(title)} · Form</title>
 <link rel="icon" href="/assets/form.svg" type="image/svg+xml">
 ${['tokens', 'base', 'public'].map((name) => `<link rel="stylesheet" href="/assets/styles/${name}.css">`).join('')}</head><body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="head"><div class="wrap"><a class="mark" href="/" aria-label="Form home">form</a><nav aria-label="Main">${links}</nav><div class="acts">${me}<a class="btn btn--compact" href="/app/">Open app</a></div><details class="menu"><summary>${icon.menu.replace('<svg', '<svg width="20" height="20"')} Menu</summary><nav aria-label="Main, small screens">${links}<a href="/app/">Open app</a></nav></details></div>${head}</header>
+<header class="head"><div class="wrap"><a class="mark" href="/" aria-label="Form home">form</a><nav aria-label="Main">${links}</nav>${freeRelease ? '' : `<div class="acts">${me}<a class="btn btn--compact" href="/app/">Open app</a></div>`}<details class="menu"><summary>${icon.menu.replace('<svg', '<svg width="20" height="20"')} Menu</summary><nav aria-label="Main, small screens">${links}${freeRelease ? '' : '<a href="/app/">Open app</a>'}</nav></details></div>${head}</header>
 <main id="main" tabindex="-1">${body}</main>
-${foot ? `<footer class="foot"><div class="wrap"><div class="stack"><a class="mark" href="/">form</a><p>Strength training that fits the day you’ve got.</p></div><div><h2>Explore</h2><ul class="list"><li><a href="/app/">Workouts</a></li><li><a href="/app/">Open app</a></li><li><a href="/pricing/">Pricing</a></li></ul></div><div><h2>Read</h2><ul class="list"><li><a href="/blog/">Journal</a></li><li><a href="/blog/compose/">Write an article</a></li><li><a href="/studio/">Themes</a></li></ul></div><div><h2>Help</h2><ul class="list"><li><a href="/account/">Account</a></li><li><a href="/login/">Sign in</a></li><li><a href="/signup/">Create account</a></li><li><a href="/privacy/">Privacy</a></li><li><a href="/terms/">Terms</a></li></ul></div><p class="fine t-meta">Form is in development. It offers general exercise information. It doesn’t diagnose or treat anything, and it isn’t a substitute for medical care.</p></div></footer>` : ''}${script ? `<script type="module" src="/assets/${script}.mjs"></script>` : ''}</body></html>`;
+${freeRelease ? `<footer class="foot"><div class="wrap"><a class="mark" href="/">form</a>${links}</div></footer>` : foot ? `<footer class="foot"><div class="wrap"><div class="stack"><a class="mark" href="/">form</a><p>Strength training that fits the day you’ve got.</p></div><div><h2>Explore</h2><ul class="list"><li><a href="/app/">Workouts</a></li><li><a href="/app/">Open app</a></li><li><a href="/pricing/">Pricing</a></li></ul></div><div><h2>Read</h2><ul class="list"><li><a href="/blog/">Journal</a></li><li><a href="/blog/compose/">Write an article</a></li><li><a href="/studio/">Themes</a></li></ul></div><div><h2>Help</h2><ul class="list"><li><a href="/account/">Account</a></li><li><a href="/login/">Sign in</a></li><li><a href="/signup/">Create account</a></li><li><a href="/privacy/">Privacy</a></li><li><a href="/terms/">Terms</a></li></ul></div><p class="fine t-meta">Form is in development. It offers general exercise information. It doesn’t diagnose or treat anything, and it isn’t a substitute for medical care.</p></div></footer>` : ''}${script && !freeRelease ? `<script type="module" src="/assets/${script}.mjs"></script>` : ''}</body></html>`;
 }
 const select = (id, label, options, value) =>
   `<span class="pickwrap"><label class="sr" for="${id}">${label}</label><select disabled class="pick" id="${id}">${options.map(([v, t]) => `<option value="${v}"${v === value ? ' selected' : ''}>${t}</option>`).join('')}</select>${icon.down}</span>`;

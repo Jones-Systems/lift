@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { Capabilities } from '../../../src/api/domain';
+import * as client from '../../../src/api/client';
 import { FormResources } from '../../../src/api/resources';
 import { FormTransport } from '../../../src/api/transport';
 import { AuthFlow } from '../../../src/features/auth/AuthFlow';
@@ -13,7 +14,7 @@ jest.mock('expo-apple-authentication', () => ({
   AppleAuthenticationButtonType: { SIGN_IN: 0 }, AppleAuthenticationButtonStyle: { WHITE_OUTLINE: 1 },
 }));
 
-afterEach(async () => { await cleanup(); });
+afterEach(async () => { await cleanup(); jest.restoreAllMocks(); });
 
 const email = 'invited@example.invalid', password = 'synthetic-pass-phrase';
 const json = (value: unknown, status = 200, headers = {}) => new Response(JSON.stringify(value), { status, headers });
@@ -179,4 +180,26 @@ test('closing the Facebook sheet returns to a usable sign-in page without an err
   await settle(() => attempts[2].resolve());
   expect(screen.queryByTestId('a-signin-error')).toBeNull();
   expect(onAuthenticated).toHaveBeenCalledTimes(1);
+});
+
+test('free release offers email sign-up without provider placeholders, codes or build diagnostics', async () => {
+  jest.replaceProperty(client, 'freeRelease', true);
+  const f = server(), resources = new FormResources(f.api), onAuthenticated = jest.fn();
+  const form = (caps: Capabilities | null) => <AuthFlow resources={resources} capabilities={caps} notice={null}
+    onAuthenticated={onAuthenticated} onRetryCapabilities={jest.fn()} />;
+  const view = await render(form(null));
+  expect(screen.queryByText(/Check training service/)).toBeNull();
+  expect(screen.queryByTestId('a-signin-pending')).toBeNull();
+  await view.rerender(form({ ...capabilities, authentication: { ...capabilities.authentication,
+    emailPassword: { ...capabilities.authentication.emailPassword, registration: 'open' } } }));
+  expect(screen.queryByText(/Apple|Google|phone|Facebook|Coach/i)).toBeNull();
+  await press('Continue with email');
+  await press('Create an account');
+  expect(screen.queryByText(/invitation|invite|code|preview|membership/i)).toBeNull();
+  await fill('a-name-field', 'Synthetic');
+  await fill('a-email-field', email);
+  await fill('a-password-field', password);
+  await press('Create account');
+  expect(onAuthenticated).toHaveBeenCalledTimes(1);
+  expect(f.calls).toEqual(['/api/auth/sign-up/email']);
 });

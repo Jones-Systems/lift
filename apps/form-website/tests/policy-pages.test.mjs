@@ -29,6 +29,12 @@ test('a public build names every missing owner fact and writes nothing',()=>scra
  await assert.rejects(()=>access(output),{code:'ENOENT'});
 }));
 
+test('the public preview builder cannot publish paid links as a free release',()=>scratch(async dir=>{
+ const output=join(dir,'site');
+ await assert.rejects(()=>buildSite({output,publicBuild:true,env:{...env,FORM_FREE_RELEASE:'true'}}),/live\/build.mjs/);
+ await assert.rejects(()=>access(output),{code:'ENOENT'});
+}));
+
 test('a wrong owner fact stops any build',()=>{
  for(const [name,values] of Object.entries({
   FORM_LEGAL_NAME:[' ','A\nB','x'.repeat(121)],

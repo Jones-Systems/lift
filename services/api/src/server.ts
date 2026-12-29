@@ -41,7 +41,7 @@ import { authSecretConfiguration, browserOriginsConfiguration, clientAddressRead
 import { mountActivityRoutes } from './activity/routes.js';
 import { mountLibraryRoutes } from './library/routes.js';
 import { loadLibrary } from './library/loader.js';
-import { setting } from './startup-settings.js';
+import { requiresFormPlus, setting } from './startup-settings.js';
 import { mountScheduleRoutes } from './schedule/index.js';
 import { mountUiCustomizationRoutes } from './ui-customization/index.js';
 import { mountCustomExerciseRoutes } from './custom-exercises/index.js';
@@ -122,6 +122,7 @@ export type ServerConfig = {
   socialProviders?: SocialProviders;
   webRoot?: WebRootConfiguration;
   requireFormPlus?: boolean;
+  freeRelease?: boolean;
   credentialMail?: CredentialMailPort;
   promos?: s.PromoDefinition[];
   plusPreviewAccountIds?: readonly string[];
@@ -165,6 +166,7 @@ export async function createServer(config: ServerConfig): Promise<FormServer> {
   catch(error) { if(config.runtimeOwner) { try { config.runtimeOwner.close(false); } catch(closeError) { throw new AggregateError([error,closeError],'Server start and owner close failed'); } } throw error; }
 }
 async function createServerCandidate(config: ServerConfig): Promise<FormServer> {
+  const requireFormPlus = requiresFormPlus(config);
   const library = setting('FORM_LIBRARY_ROOT', () => loadLibrary(config.libraryRoot));
   const clientAddress = clientAddressReader(config.trustedProxy);
   if (config.adaptiveChanges === true && !config.reviewedAdaptive && !config.sourceAdaptive)
@@ -297,10 +299,10 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const bodyMeasurements = config.sourceManualRetention
       ? createManualMeasurements(db, bindings, undefined, config.sourceManualRetention)
       : config.sourceBodyMeasurements?.(db, bindings);
-    // Saved Body Scan and form-check results are covered by whole-account deletion, so both stay available with it.
+    // Whole-account deletion still covers previously saved scans when this build no longer offers new scans.
     // Other lifecycle compositions keep them unavailable; users can always delete single results here.
     const derivedResults = !config.lifecycle || !!config.accountDeletion;
-    const bodyScans = derivedResults ? createBodyScans(db) : undefined;
+    const bodyScans = derivedResults && !config.freeRelease ? createBodyScans(db) : undefined;
     const movementAssessments = derivedResults ? createMovementAssessments(db) : undefined;
     const derivedAdapters = config.lifecycle ? (['bodyScans', 'movementAssessments'] as const)
       .filter(category => !!config.accountDeletion || derivedResultTables[category].some(tableInstalled))
@@ -309,7 +311,6 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       ...(requestFactories?.activity ? { activity: requestFactories.activity } : {}),
       registrationWithinWrite: config.sourceTraining.registrationWithinWrite,
       retentionAllowedWithinWrite: config.sourceTraining.retentionAllowedWithinWrite } : undefined;
-    const requireFormPlus = !!config.webRoot || config.requireFormPlus === true;
     const entitlements = (actor: AccountContext) => {
       const promo = domain.entitlements(actor.accountId);
       const paid = commerce ? commerce.entitlements(actor) : purchases.entitlements(actor.accountId);
@@ -408,6 +409,11 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return c.json({ error: { code: 'internal_error', message: 'The request could not be completed.', ...(reference ? { reference } : {}) } }, 500);
     });
     app.notFound(c => c.json({ error: { code: 'not_found', message: 'not_found' } }, 404));
+    if (config.freeRelease) {
+      // Older clients can still have these destinations saved. Keep lifecycle cleanup and Form Check independent.
+      const hidden = /^\/v1\/(?:me\/plus-preview|promo-redemptions|purchases|body\/scans|coach|coaching|adaptive|transcriptions|community|activity|health)(?:\/|$)/;
+      app.use('/v1/*', (c, next) => hidden.test(c.req.path) ? c.notFound() : next());
+    }
     app.get('/health', c => c.json({ status: 'ok', service: 'form-api', release: config.release ?? 'unknown', schemaVersion: (db.prepare('SELECT MAX(version) AS version FROM form_migrations').get() as { version: number }).version }));
     mountLibraryRoutes(app, library);
     app.get('/v1/capabilities', c => c.json({
@@ -426,7 +432,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       },
       transcription: { grok: { status: config.grok ? 'configured_unverified' : 'unconfigured' }, appleOnDevice: { status: 'client_capability_required' } },
       purchases: { apple: capabilities(), chargesEnabled: false },
-      promos: { status: db.prepare('SELECT code_hash FROM promos LIMIT 1').get() ? 'configured_unverified' : 'unconfigured', chargesEnabled: false },
+      promos: { status: !config.freeRelease && db.prepare('SELECT code_hash FROM promos LIMIT 1').get() ? 'configured_unverified' : 'unconfigured', chargesEnabled: false },
       units: { canonicalLoad: 'kg', canonicalHeight: 'cm', volume: 'kg-repetitions' },
     }));
     app.use('/v1/*',(c,next)=>{
@@ -599,7 +605,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     mountScheduleRoutes(app, { domain, writer, clock, context: c => c.get('accountContext'), afterPlanWriteWithinWrite });
     mountUiCustomizationRoutes(app, { domain, writer, context: c => c.get('accountContext') });
     mountCustomExerciseRoutes(app, { domain, writer, context: c => c.get('accountContext') });
-    if (!closure) mountCoachRoutes(app, { domain, writer, clock, context: c => c.get('accountContext'),
+    if (!closure && !config.freeRelease) mountCoachRoutes(app, { domain, writer, clock, context: c => c.get('accountContext'),
       afterPlanWriteWithinWrite, listExercises: accountId => domain.exercises(accountId) });
     const changed = <T>(c: ApiContext, effect: () => T, sources: (result: T) => readonly FeedbackSourceKey[]): T => {
       const actor = Object.freeze({ ...c.get('accountContext') });

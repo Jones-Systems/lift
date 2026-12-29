@@ -2,7 +2,8 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useStat
 import { AppState } from 'react-native';
 import type { AppMode } from '../../../api/domain';
 import type { FormResources } from '../../../api/resources';
-import { defaultAppearance } from './defaults';
+import { defaultAppearance, freeTrainingLayout } from './defaults';
+import { freeRelease } from '../../../api/client';
 import type { Appearance, CustomScreen, UiCustomizationConfig } from '../../../api/uiCustomization';
 import { resolveTheme, type ResolvedTheme } from './resolver';
 import { customizationSession } from './session';
@@ -31,7 +32,8 @@ export function UiCustomizationProvider({ scopeKey, ...props }: Props) {
 }
 
 function AccountCustomization({ resources, isCurrentSession, appMode, children }: Omit<Props, 'scopeKey'>) {
-  const [config, setConfig] = useState<UiCustomizationConfig | null>(null);
+  const [saved, setConfig] = useState<UiCustomizationConfig | null>(null);
+  const config = useMemo(() => saved && freeRelease ? freeTrainingLayout(saved, appMode) : saved, [saved, appMode]);
   const [showCues, setShowCues] = useState(true);
   const owner = useMemo(() => customizationSession(resources, isCurrentSession, setConfig, setShowCues), [resources, isCurrentSession]);
   useEffect(() => {

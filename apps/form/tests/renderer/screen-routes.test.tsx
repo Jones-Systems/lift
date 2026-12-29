@@ -4,6 +4,7 @@ import { AccessibilityInfo, StyleSheet } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { Account, Entitlements } from '../../src/api/domain';
+import * as client from '../../src/api/client';
 import { FormResources } from '../../src/api/resources';
 import { FormTransport } from '../../src/api/transport';
 import { FormRuntime } from '../../src/FormRuntime';
@@ -29,7 +30,7 @@ type Access = Pick<Entitlements, 'grants' | 'active'>;
 const active: Access = { grants: [grant], active: ['form_plus'] };
 
 beforeEach(() => { jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false); });
-afterEach(async () => { await cleanup(); });
+afterEach(async () => { await cleanup(); jest.restoreAllMocks(); });
 
 async function openApp({ top = 0, membership = false, purchases = 'configured_unverified', preview, initialAccess }: {
   top?: number; membership?: boolean; purchases?: 'unconfigured' | 'configured_unverified';
@@ -249,4 +250,29 @@ test('a temporary eligibility failure can recover without another sign-in or ope
   expect(await screen.findByTestId('membership-continue')).toBeTruthy();
   expect(server.calls.map(call => call.method)).toEqual(['GET', 'GET']);
   expect(server.apple).toEqual([]);
+});
+
+test('free release ignores an eligible preview and keeps Settings, manual measurements and privacy accessible', async () => {
+  jest.replaceProperty(client, 'freeRelease', true);
+  const service = await openApp({ preview: () => json(approved), initialAccess: active });
+  await press('a-account-entry');
+  await screen.findByTestId('screen-settings');
+  for (const id of ['a-row-access', 'a-row-promo', 'a-row-health', 'a-row-community', 'form-build-stamp'])
+    expect(screen.queryByTestId(id)).toBeNull();
+  expect(screen.queryByText(/Form Plus|membership|Check training service|Redeem a code/i)).toBeNull();
+  expect(service.calls).toEqual([]);
+  expect(service.apple).toEqual([]);
+  await press('a-row-privacy');
+  expect(screen.queryByTestId('a-body-choices-page')).toBeNull();
+  expect(screen.queryByTestId('a-body-scan-privacy')).toBeNull();
+  expect(screen.getByTestId('a-form-check-privacy')).toBeTruthy();
+  await back('Settings');
+  await press('a-row-body-assessment');
+  expect(screen.queryByText(/Body Scan|not available yet|Photo setup checklist/i)).toBeNull();
+  await press('body-continue');
+  await press('body-session-only');
+  await press('body-purpose-continue');
+  expect(screen.getByTestId('body-measure')).toBeTruthy();
+  await back('Session');
+  expect(screen.getByTestId('body-purpose')).toBeTruthy();
 });

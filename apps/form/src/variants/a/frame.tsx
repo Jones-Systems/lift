@@ -30,11 +30,11 @@ export function tabId(destination: DestinationId): TabId {
 export function isCustomTab(id: string): id is CustomTab { return id.startsWith('screen:'); }
 type TabSpec = { id: TabId; label: string; icon: IconName };
 const TABS = defaultDestinations.map(destination => ({ id: tabIds[destination], ...destinations[destination] }));
-type TabProps = { current: TabId; bottomInset: number; register?: boolean };
+type TabProps = { current: TabId; bottomInset: number; register?: boolean; hideCoach?: boolean };
 
 export function TabBar(props: TabProps & { items?: undefined; onSelect(id: ScreenId): void }): ReactNode;
 export function TabBar(props: TabProps & { items?: readonly NavigationItem[]; onSelect(id: TabId): void }): ReactNode;
-export function TabBar({ current, bottomInset, onSelect, register = true, items }: TabProps & {
+export function TabBar({ current, bottomInset, onSelect, register = true, items, hideCoach }: TabProps & {
   items?: readonly NavigationItem[]; onSelect(id: TabId): void;
 }) {
   const ref = useCapture(register ? 'a-tabbar' : undefined);
@@ -43,11 +43,12 @@ export function TabBar({ current, bottomInset, onSelect, register = true, items 
     const target = targetFor(destination, screens);
     return target ? [{ id: tabId(destination), label: label ?? target.label, icon: icon ?? target.icon }] : [];
   }) ?? TABS;
+  const visible = hideCoach ? tabs.filter(tab => tab.id !== 'coach') : tabs;
   return (
     <View ref={ref} testID={register ? 'a-tabbar' : undefined} accessibilityRole="tablist"
       style={[s.tabbar, { paddingBottom: bottomInset }, items ? s.flexibleBar : { height: L.frame.tabHeight + bottomInset },
         theme && { backgroundColor: theme.surface, borderTopColor: theme.line }]}>
-      {tabs.map(tab => <TabItem key={tab.id} tab={tab} selected={tab.id === current} register={register}
+      {visible.map(tab => <TabItem key={tab.id} tab={tab} selected={tab.id === current} register={register}
         flexible={!!items} onPress={() => onSelect(tab.id)} />)}
     </View>
   );

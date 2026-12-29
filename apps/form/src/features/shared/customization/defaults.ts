@@ -1,4 +1,4 @@
-import type { UiCustomizationConfig } from '../../../api/uiCustomization';
+import type { UiBlock, UiCustomizationConfig } from '../../../api/uiCustomization';
 
 // Mobile's local v1 defaults also supply the untouched layout while the account read is pending.
 export const uiConfigSchemaId = 'form.ui-customization/v1';
@@ -23,6 +23,32 @@ export function targetFor(id: DestinationId, screens: UiCustomizationConfig['scr
   return screen && { kind: 'screen' as const, label: screen.title, icon: screen.icon };
 }
 export const defaultDestinations = ['home', 'plans', 'workouts', 'coach', 'reports'] as const;
+
+/** Project a saved layout for this build only. Keep the original for other clients and later releases. */
+export function freeTrainingLayout(config: UiCustomizationConfig, mode: 'basic' | 'advanced'): UiCustomizationConfig {
+  const defaults = defaultUiConfig(mode);
+  const available = (blocks: UiBlock[]) => blocks.flatMap((block): UiBlock[] => {
+    if (block.type === 'coach_prompt') return [];
+    if (block.type !== 'shortcuts') return [block];
+    const items = block.settings.items.filter(item => item !== 'community' && item !== 'activity');
+    return items.length ? [{ ...block, settings: { items } }] : [];
+  });
+  const visible = (block: UiBlock) => !block.hidden;
+  const home = available(config.home.blocks);
+  const layout = config.screens ? {
+    ...config, screens: config.screens.map(screen => ({ ...screen, blocks: available(screen.blocks) }))
+      .filter(screen => screen.blocks.some(visible)),
+  } : config;
+  const items = config.navigation.items.filter(item => item.destination !== 'coach' && targetFor(item.destination, layout.screens));
+  const coreTabs = items.some(item => item.destination === 'workouts') && items.some(item => item.destination === 'reports');
+  return {
+    ...layout,
+    navigation: { items: coreTabs ? items : defaults.navigation.items.filter(item => item.destination !== 'coach') },
+    home: { blocks: home.some(visible) ? home : available(defaults.home.blocks) },
+    reports: config.reports.blocks.some(block => visible(block) && block.type === 'recent_workouts')
+      || (coreTabs && items.some(item => item.destination === 'history')) ? config.reports : defaults.reports,
+  };
+}
 
 export function defaultUiConfig(appMode: 'basic' | 'advanced'): UiCustomizationConfig {
   const advanced = appMode === 'advanced';

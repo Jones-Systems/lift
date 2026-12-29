@@ -36,6 +36,8 @@ export function validateRuntime(config) {
 }
 // A public build needs every owner fact. Other builds are private previews that mark what is missing.
 export async function buildSite({output, sourceRoot = root, publicBuild = false, env = process.env} = {}) {
+  if (publicBuild && env.FORM_FREE_RELEASE !== undefined && env.FORM_FREE_RELEASE !== 'false')
+    throw new Error('For FORM_FREE_RELEASE=true use node live/build.mjs --output <empty-directory>.');
   const ownerFacts = readOwnerFacts(env, {required: publicBuild});
   const target = resolve(output ?? join(sourceRoot, 'build', `site-${Date.now()}-${randomUUID()}`));
   const config = validateRuntime(JSON.parse(await readFile(join(sourceRoot, 'config.json'), 'utf8')));

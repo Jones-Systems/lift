@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, writeFile, lstat } from 'node:fs/promises';
 import { resolve, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readLocalJson, validateArticle, validateSites, publicationStatus } from '../src/editorial.mjs';
-import { landing, page as publicPage } from './src/public-pages.mjs';
+import { landing, page as publicPage, squat } from './src/public-pages.mjs';
 import { blog, reader, composer } from './src/blog-pages.mjs';
 import { authPage, billingPage } from './src/auth-billing-pages.mjs';
 import { appPage } from './src/app-page.mjs';
@@ -27,6 +27,10 @@ async function approved(root) {
 }
 
 export async function buildLiveSite({ output, sourceRoot = website, env = {} } = {}) {
+  if (env.FORM_FREE_RELEASE !== undefined && !['true', 'false'].includes(env.FORM_FREE_RELEASE))
+    throw new Error('Set FORM_FREE_RELEASE to true or false.');
+  const freeRelease = env.FORM_FREE_RELEASE === 'true';
+  const facts = readOwnerFacts(env, { required: freeRelease });
   if (!output) throw new Error('Choose an empty output directory');
   const target = resolve(output);
   await mkdir(target, { recursive: true });
@@ -60,8 +64,13 @@ export async function buildLiveSite({ output, sourceRoot = website, env = {} } =
       else throw new Error('Unsupported live browser asset: ' + name);
     }
   }
-  await browser(join(sourceRoot, 'live/browser'));
-  await copy(join(sourceRoot, 'public/voice/mic-owner.mjs'), 'assets/voice/mic-owner.mjs');
+  if (freeRelease) {
+    for (const asset of ['form.svg', 'styles/tokens.css', 'styles/base.css', 'styles/public.css'])
+      await copy(join(sourceRoot, 'live/browser', asset), 'assets/' + asset);
+  } else {
+    await browser(join(sourceRoot, 'live/browser'));
+    await copy(join(sourceRoot, 'public/voice/mic-owner.mjs'), 'assets/voice/mic-owner.mjs');
+  }
   for (const name of ['Bricolage700.ttf', 'AtkinsonNext700.ttf', 'bricolagegrotesque-OFL.txt'])
     await copy(join(sourceRoot, '../form/assets/fonts', name), 'assets/fonts/' + name);
   for (const name of [
@@ -82,24 +91,39 @@ export async function buildLiveSite({ output, sourceRoot = website, env = {} } =
       if (slug) routes['/' + slug + '/'] = file;
     }
   }
-  const articles = await approved(sourceRoot);
-  const lead = articles.find((a) => a.slug === 'before-your-first-strength-plan') ?? articles[0];
-  await page('', landing(lead));
-  await page('blog', blog(articles, lead), 'journal');
-  await page('blog/compose', composer());
-  for (const article of articles)
-    await page('blog/' + article.slug, reader(article, articles), 'journal/' + article.slug);
-  await page('login', authPage());
-  await page('signup', authPage(true));
-  await page('pricing', billingPage());
-  await page('account', billingPage(true));
-  const render = (title, body) => publicPage(title, `<div class="wrap policy stack">${body}</div>`);
-  for (const policy of policyPages(readOwnerFacts(env), { render, preview: false }))
+  if (freeRelease) {
+    // The web workspace includes its own billing gate. This site supports the native app.
+    await page('', publicPage('Strength training on iPhone', `
+      <section class="hero"><div class="wrap"><div class="copy">
+        <h1 class="t-display">Train for the day you’ve got.</h1>
+        <p class="t-lede">Open Form on your iPhone to make a plan, log your sets and see your progress.</p>
+        <a class="btn" href="/support/">Get help</a>
+      </div><div class="stage"><div class="figure">${squat}</div></div></div></section>`, { freeRelease }));
+    for (const path of ['app', 'studio', 'coach', 'account', 'pricing', 'login', 'signup', 'blog', 'journal', 'membership',
+      'access', 'plus-preview', 'redeem', 'community', 'activity', 'scan', 'body-scan', 'apple-health', 'voice'])
+      routes['/' + path] = routes['/' + path + '/*'] = 'index.html';
+  } else {
+    const articles = await approved(sourceRoot);
+    const lead = articles.find((a) => a.slug === 'before-your-first-strength-plan') ?? articles[0];
+    await page('', landing(lead));
+    await page('blog', blog(articles, lead), 'journal');
+    await page('blog/compose', composer());
+    for (const article of articles)
+      await page('blog/' + article.slug, reader(article, articles), 'journal/' + article.slug);
+    await page('login', authPage());
+    await page('signup', authPage(true));
+    await page('pricing', billingPage());
+    await page('account', billingPage(true));
+  }
+  const render = (title, body) => publicPage(title, `<div class="wrap policy stack">${body}</div>`, { freeRelease });
+  for (const policy of policyPages(facts, { render, preview: false, freeRelease }))
     await page(policy.path.split('/')[0], policy.html);
-  await page('app', appPage(files.sort()), 'studio');
-  routes['/app/*'] = routes['/studio/*'] = 'app/index.html';
+  if (!freeRelease) {
+    await page('app', appPage(files.sort()), 'studio');
+    routes['/app/*'] = routes['/studio/*'] = 'app/index.html';
+  }
   // The host reads this descriptor separately. Only served assets belong in files.
-  const manifest = { version: 1, files: files.sort(), routes };
+  const manifest = { version: 1, ...(freeRelease ? { freeRelease } : {}), files: files.sort(), routes };
   await writeFile(join(target, 'live-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', {
     flag: 'wx',
   });

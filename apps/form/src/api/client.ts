@@ -5,6 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 
 export const DISABLED_API_BASE = 'http://127.0.0.1:9';
 export const buildConfig = Constants.expoConfig;
+export const freeRelease = buildConfig?.extra?.freeRelease === true;
 const overlayApiBase = buildConfig?.extra?.apiBaseUrl;
 export const API_BASE = (typeof overlayApiBase === 'string' ? overlayApiBase : undefined) ??
   process.env.EXPO_PUBLIC_FORM_API_URL ?? DISABLED_API_BASE;

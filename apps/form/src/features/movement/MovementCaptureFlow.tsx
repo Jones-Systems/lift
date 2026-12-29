@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line } from 'react-native-svg';
 import type { MovementAssessmentRecord } from '../../api/movementAssessments';
 import type { SavedBodyProportions } from '../../body/scan/proportions';
+import { freeRelease } from '../../api/client';
 import {
   PLATE_DIAMETER_MM, toLiftSetInput, type ClipPreviewFrame, type LiveFrameSummary, type LiveMovementCameraViewProps,
   type LiveMovementSession, type LiveRepEvent, type LiveSessionFinished, type MovementCapabilities, type PlateAnchorInput,
@@ -474,10 +475,10 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
           </ChipSet>
         </View>
         <PlateChoiceField plate={plate} customMm={customMm} onPlate={setPlate} onCustom={setCustomMm} />
-        <Txt role="meta" tone="secondary" testID="movement-bodyscan-status">
+        {!freeRelease ? <Txt role="meta" tone="secondary" testID="movement-bodyscan-status">
           {body.status === 'loading' ? MC.bodyScan.loading : body.status === 'found' ? MC.bodyScan.found
             : body.status === 'failed' ? MC.bodyScan.failed : MC.bodyScan.none}
-        </Txt>
+        </Txt> : null}
         {!caps.available ? (
           <View style={s.block} testID="movement-unavailable">
             <Notice kind="info" text={`${MC.unavailableTitle}. ${unavailableText(caps)}`} captureId="movement-unavailable-notice" />

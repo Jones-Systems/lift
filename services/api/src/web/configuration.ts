@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { strictJson } from '../runtime-modules/configuration.js';
 
 const manifest = z.object({
-  version: z.literal(1), files: z.array(z.string()).min(1),
+  version: z.literal(1), freeRelease: z.literal(true).optional(), files: z.array(z.string()).min(1),
   routes: z.record(z.string(), z.string()),
 }).strict();
 const types = new Map(Object.entries({
@@ -20,7 +20,7 @@ const pagePath = /^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]*$/;
 const reserved = /^\/(?:api|v1|health)(?:\/|$)/;
 const revalidatable = new Set(['.js', '.mjs', '.css', '.svg', '.ttf', '.woff2', '.woff']);
 type Asset = { body: Blob; immutable: boolean; etag?: string };
-export type WebRootConfiguration = { lookup: (path: string) => Asset | undefined };
+export type WebRootConfiguration = { freeRelease?: true; lookup: (path: string) => Asset | undefined };
 
 function invalid(): never { throw new Error('invalid_live_web_root'); }
 
@@ -63,7 +63,7 @@ export function parseWebRootConfiguration(raw: unknown): WebRootConfiguration | 
     (wildcard ? prefixes : routes).set(path, asset);
   }
   const ordered = [...prefixes].sort(([a], [b]) => b.length - a.length);
-  return { lookup(path) {
+  return { ...(data.freeRelease ? { freeRelease: true as const } : {}), lookup(path) {
     if (reserved.test(path)) return;
     return files.get(path) ?? routes.get(path) ??
       (pagePath.test(path) ? ordered.find(([prefix]) => path.startsWith(prefix))?.[1] : undefined);
