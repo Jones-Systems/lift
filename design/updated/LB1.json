@@ -1,0 +1,102 @@
+{
+  "code": "LB1",
+  "new": true,
+  "title": "Movement library, learning center and More",
+  "state": "ready",
+  "summary": "A quiet gallery of movements and a comfortable reading room, both opened from a new More button.",
+  "changes": [
+    "It was redrawn for adults: one deep color where people move, quiet light pages where you read, and no drawings, badges or decoration.",
+    "Thirty-six movements are each shown by a realistic adult, with cues, muscles, equipment, and easier and harder versions. Search, filters and favourites find one quickly, and any can go into a workout.",
+    "The learning center holds the website's own articles in a comfortable reading face, with larger text, reading aloud, checklists and your place kept. On a wide window it becomes a web page.",
+    "Three dots in the bar open the library, learning center, favourites, history and settings. The coach button sits at the end of the bar, so it never covers anything.",
+    "A workout can be edited, started, paused, rested through, stepped back and forth, stopped early and carried on later. Changes say so where they happen, with Undo beside them.",
+    "Words about pain or feeling unwell get care and a way to stop, not another exercise. Small question marks explain a word and often lead to an article or a movement."
+  ],
+  "build": "cd apps/form && npm ci && EXPO_NO_DOTENV=1 EXPO_NO_BUNDLE_SPLITTING=1 npm run web -- --max-workers 2 --output-dir dist/lb1 (output folder: apps/form/dist/lb1)",
+  "screens": [
+    {
+      "title": "Movement library",
+      "path": "?design=lb1&screen=library"
+    },
+    {
+      "title": "One movement",
+      "path": "?design=lb1&screen=movement&id=goblet-squat"
+    },
+    {
+      "title": "Add a movement to a workout",
+      "path": "?design=lb1&screen=add&id=goblet-squat"
+    },
+    {
+      "title": "Favourites",
+      "path": "?design=lb1&screen=favourites"
+    },
+    {
+      "title": "Learning center",
+      "path": "?design=lb1&screen=learn"
+    },
+    {
+      "title": "An article",
+      "path": "?design=lb1&screen=article&id=a-movement-week-that-fits"
+    },
+    {
+      "title": "Why movement matters",
+      "path": "?design=lb1&screen=learn&id=quick"
+    },
+    {
+      "title": "More menu",
+      "path": "?design=lb1&screen=more"
+    },
+    {
+      "title": "Today, with question marks",
+      "path": "?design=lb1&screen=today"
+    },
+    {
+      "title": "A question mark note, open",
+      "path": "?design=lb1&screen=today&note=plan"
+    },
+    {
+      "title": "Workout tab",
+      "path": "?design=lb1&screen=workout"
+    },
+    {
+      "title": "Before a workout starts",
+      "path": "?design=lb1&screen=start"
+    },
+    {
+      "title": "During a workout",
+      "path": "?design=lb1&screen=session&id=w1"
+    },
+    {
+      "title": "A pause that offers help",
+      "path": "?design=lb1&screen=pause"
+    },
+    {
+      "title": "Progress",
+      "path": "?design=lb1&screen=progress"
+    },
+    {
+      "title": "History",
+      "path": "?design=lb1&screen=history"
+    },
+    {
+      "title": "Settings",
+      "path": "?design=lb1&screen=settings"
+    },
+    {
+      "title": "Ask the coach",
+      "path": "?design=lb1&screen=coach"
+    },
+    {
+      "title": "With Harbor's lettering",
+      "path": "?design=lb1&screen=library&skin=harbor"
+    },
+    {
+      "title": "Largest text",
+      "path": "?design=lb1&screen=today&text=2"
+    },
+    {
+      "title": "The calm version",
+      "path": "?design=lb1&screen=library&calm=1"
+    }
+  ]
+}
