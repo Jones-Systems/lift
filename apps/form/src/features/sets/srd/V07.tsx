@@ -121,7 +121,7 @@ function Reader({ id, from, read, call, slowed, onSlowed, onRead, onLeave }: Rea
           <View style={s.controls}>
             <Round icon="skip-back" label="Back one sentence" onPress={() => a.go(a.at - 1)} fill="clear" testID="srd-back-one" />
             <Round icon={a.on ? 'pause' : 'play'} label={a.on ? 'Pause' : end ? 'Again from the start' : 'Read to me'} onPress={a.on ? a.pause : listen} fill="accent" c="onAccent" size={k.play} testID="srd-play" />
-            <Chip on={pace < 1} role="switch" onPress={() => setPace(pace < 1 ? 1 : SLOWER)} testID="srd-slower" style={s.slower}>Slower</Chip>
+            <Chip on={pace < 1} role="switch" onPress={() => setPace(pace < 1 ? 1 : SLOWER)} testID="srd-slower">Slower</Chip>
           </View>
           <Words role="switch" on={part} icon={part ? 'check' : undefined} onPress={() => setPart(!part)} testID="srd-part-stop" c={part ? 'accent' : 'soft'} style={s.middle}>Stop after this part</Words>
         </View>
@@ -131,8 +131,8 @@ function Reader({ id, from, read, call, slowed, onSlowed, onRead, onLeave }: Rea
 }
 const s = StyleSheet.create({
   fill: { flex: 1 }, gap: { marginTop: sp[12] }, offer: { marginTop: sp[28], gap: sp[12] }, flush: { marginLeft: -sp[12] }, ways: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: -sp[12] },
-  bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: sp[10] }, switch: { flexDirection: 'row', borderRadius: k.round, marginRight: sp[10] },
+  bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: sp[10], paddingBottom: sp[6] }, switch: { flexDirection: 'row', borderRadius: k.round, marginHorizontal: sp[10] },
   text: { paddingHorizontal: k.gutter, paddingTop: sp[12], paddingBottom: sp[40], gap: sp[16] }, after: { gap: sp[10], marginTop: sp[8] },
-  player: { borderTopLeftRadius: k.round, borderTopRightRadius: k.round, paddingHorizontal: k.gutter, paddingTop: sp[14], gap: sp[6] }, say: { textAlign: 'center' }, middle: { alignSelf: 'center' }, slower: { backgroundColor: undefined },
+  player: { borderTopLeftRadius: k.round, borderTopRightRadius: k.round, paddingHorizontal: k.gutter, paddingTop: sp[14], gap: sp[6] }, say: { textAlign: 'center' }, middle: { alignSelf: 'center' },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: sp[24] },
 });

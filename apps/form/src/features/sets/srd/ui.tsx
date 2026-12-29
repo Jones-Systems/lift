@@ -5,7 +5,7 @@ import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { useTextScale } from '../../../variants/a/theme';
 import { Icon, type IconName } from '../../shared/icons';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { amount, find, piece, pounds, TODAY, TODAY_MINUTES, TODAY_NAME, type Piece, type PieceId, type PlanMove } from './model';
+import { amount, find, piece, pounds, TODAY, TODAY_MINUTES, TODAY_NAME, type Piece, type PlanMove } from './model';
 import { k, LOOKS, MOST, ms, sp, type Color, type Look, type LookId, type Role } from './tokens';
 
 const LookContext = createContext<Look>(LOOKS.standard);
@@ -69,17 +69,17 @@ export function Arrive({ children, style, from = k.slide, testID }: { children: 
   return <Animated.View testID={testID} style={[style, { opacity: x, transform: [{ translateY: x.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }] }]}>{children}</Animated.View>;
 }
 
-type PageProps = { children: ReactNode; /** Stays at the foot. With large text it follows the page instead. */ foot?: ReactNode; fill?: Color; onBack?: () => void; back?: string; right?: ReactNode; testID?: string; scroll?: Ref<ScrollView>; /** Fills the height, for a page made of one thing. */ full?: boolean; bleed?: boolean; /** A page one tap away in the app shows the app's tabs. */ tab?: TabId };
-export function Page({ children, foot, fill = 'paper', onBack, back = 'Back', right, testID, scroll, full, bleed, tab }: PageProps) {
-  const { color } = useLook(), room = useRoom(), under = foot ? <View style={[s.foot, { paddingBottom: tab ? sp[10] : room.bottom }]}>{foot}</View> : null;
+type PageProps = { children: ReactNode; /** Stays at the foot. With large text it follows the page instead. */ foot?: ReactNode; fill?: Color; onBack?: () => void; back?: string; right?: ReactNode; testID?: string; scroll?: Ref<ScrollView>; /** Fills the height, for a page made of one thing. */ full?: boolean; bleed?: boolean; /** Keeps the foot in place with large text too, for the set log. */ pin?: boolean; /** A page one tap away in the app shows the app's tabs. */ tab?: TabId };
+export function Page({ children, foot, fill = 'paper', onBack, back = 'Back', right, testID, scroll, full, bleed, tab, pin }: PageProps) {
+  const { color } = useLook(), room = useRoom(), follows = room.large && !pin, under = foot ? <View style={[s.foot, follows && !bleed && s.footIn, { paddingBottom: tab ? sp[10] : room.bottom }]}>{foot}</View> : null;
   return (
     <View style={[s.fill, { backgroundColor: color[fill] }]} testID={testID}>
       <View style={{ height: room.top }} />
       {onBack || right ? <View style={s.bar}>{onBack ? <Words icon="chevron-left" c="ink" onPress={onBack} testID="srd-back" style={s.back}>{back}</Words> : <View />}{right}</View> : null}
-      <ScrollView ref={scroll} style={s.fill} contentContainerStyle={[s.content, bleed ? null : s.gutter, !under && { paddingBottom: tab ? sp[24] : room.bottom + sp[16] }, full && s.grow]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        {children}{room.large ? under : null}
+      <ScrollView ref={scroll} style={s.fill} contentContainerStyle={[s.content, bleed ? null : s.gutter, (!under || pin) && { paddingBottom: tab ? sp[24] : room.bottom + sp[16] }, full && s.grow]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        {children}{follows ? under : null}
       </ScrollView>
-      {room.large ? null : under}
+      {follows ? null : under}
       {tab ? <Tabs on={tab} /> : null}
     </View>
   );
@@ -121,9 +121,9 @@ export function Elsewhere({ tab }: { tab: TabId }) {
 
 /** What just changed, where it changed, with Undo beside it. */
 export function Undo({ children, onUndo, testID = 'srd-undo', word = 'Undo' }: { children: string; onUndo: () => void; testID?: string; word?: string }) {
-  const { color } = useLook();
+  const { color } = useLook(), room = useRoom();
   return (
-    <Arrive style={[s.undo, { backgroundColor: color.tint }]}>
+    <Arrive style={[s.undo, room.large && s.wrap, { backgroundColor: color.tint }]}>
       <T as="body" style={s.undoWords} accessibilityLiveRegion="polite">{children}</T>
       <Words icon="undo-2" onPress={onUndo} testID={testID}>{word}</Words>
     </Arrive>
@@ -172,11 +172,11 @@ export function Box({ onSend, prompt, testID, start = '', send = 'Send' }: { onS
 /* ---------------- The set log. It stands in the same place whatever happens above it. ---------------- */
 
 export function Stepper({ value, unit, onStep, name, testID }: { value: number; unit: string; onStep: (by: 1 | -1) => void; name: string; testID?: string }) {
-  const { color } = useLook();
+  const { color } = useLook(), room = useRoom();
   return (
-    <View style={[s.stepper, { backgroundColor: color.quiet }]} testID={testID}>
+    <View style={[s.stepper, room.large && s.stepperFlat, { backgroundColor: color.quiet }]} testID={testID}>
       <Round icon="minus" label={`Less ${name}`} onPress={() => onStep(-1)} fill="clear" testID={testID && `${testID}-less`} />
-      <View style={s.value} accessible accessibilityLabel={`${value} ${unit}`}><T as="number" style={s.tabular}>{String(value)}</T><T as="note" c="soft">{unit}</T></View>
+      <View style={[s.value, room.large && s.valueFlat]} accessible accessibilityLabel={`${value} ${unit}`}><T as="number" style={s.tabular}>{String(value)}</T><T as="note" c="soft">{unit}</T></View>
       <Round icon="plus" label={`More ${name}`} onPress={() => onStep(1)} fill="clear" testID={testID && `${testID}-more`} />
     </View>
   );
@@ -185,7 +185,7 @@ export type SetDone = { reps: number; weight: number };
 export function SetLog({ move, done, now, onStep, action, onAction, testID = 'srd-log' }: { move: PlanMove; done: readonly SetDone[]; now: SetDone; onStep: (field: keyof SetDone, by: 1 | -1) => void; action: string; onAction: () => void; testID?: string }) {
   const { color } = useLook(), room = useRoom();
   return (
-    <View style={s.log} testID={testID}>
+    <View style={[s.log, room.large && s.logFlat]} testID={testID}>
       <View style={s.sets}>
         {Array.from({ length: move.sets }, (_, i) => {
           const d = done[i], here = i === done.length;
@@ -208,7 +208,7 @@ export function InWorkout({ moves, at = 0, onBack, back = 'Back', tab }: { moves
   const step = (f: keyof SetDone, by: 1 | -1) => setNow((n) => ({ ...n, [move.id]: { ...next, [f]: Math.max(f === 'reps' ? 1 : 0, next[f] + by * (f === 'reps' ? 1 : 5)) } }));
   const act = () => { if (!over) setDone((d) => ({ ...d, [move.id]: [...sets, next] })); else if (!last) show(here + 1); else if (onBack) onBack(); else { setDone({}); show(0); } };
   return (
-    <Page onBack={onBack} back={back} full tab={tab ? 'workout' : undefined} testID="srd-in-workout" foot={<SetLog move={move} done={sets} now={next} onStep={step} onAction={act} action={!over ? `Log set ${sets.length + 1}` : last ? 'Finish' : `Next: ${moves[here + 1].move.name}`} />}>
+    <Page onBack={onBack} back={back} full pin tab={tab ? 'workout' : undefined} testID="srd-in-workout" foot={<SetLog move={move} done={sets} now={next} onStep={step} onAction={act} action={!over ? `Log set ${sets.length + 1}` : last ? 'Finish' : `Next: ${moves[here + 1].move.name}`} />}>
       <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} style={s.side} contentContainerStyle={s.sideIn}>
         {moves.map((m, i) => <View key={m.move.id} onLayout={(e) => { places.current[i] = e.nativeEvent.layout.x; if (i === at && at > 0) row.current?.scrollTo({ x: Math.max(0, e.nativeEvent.layout.x - k.gutter), animated: false }); }}><Tap role="tab" on={i === here} onPress={() => show(i)} testID={`srd-go-${m.move.id}`} style={[s.sideTap, { borderBottomColor: color[i === here ? 'accent' : 'clear'] }]}><T as="strong" c={i === here ? 'ink' : 'soft'}>{m.move.name}</T></Tap></View>)}
       </ScrollView>
@@ -228,15 +228,14 @@ export const s = StyleSheet.create({
   button: { minHeight: k.button, borderRadius: k.round, flexDirection: 'row', gap: sp[10], alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp[20], paddingVertical: sp[10] },
   words: { flexDirection: 'row', alignItems: 'center', gap: sp[6], paddingHorizontal: sp[12], borderRadius: k.round, alignSelf: 'flex-start', justifyContent: 'flex-start' },
   chip: { borderRadius: k.round, paddingHorizontal: sp[16], paddingVertical: sp[8], alignItems: 'center' }, roundTap: { alignItems: 'center', justifyContent: 'center' },
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: sp[10], minHeight: k.target }, back: { paddingLeft: sp[4] },
-  content: { paddingTop: sp[8] }, gutter: { paddingHorizontal: k.gutter }, foot: { paddingHorizontal: k.gutter, paddingTop: sp[10], gap: sp[8] },
-  undo: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', borderRadius: k.radius, paddingLeft: sp[16], paddingRight: sp[4], paddingVertical: sp[4] }, undoWords: { flexShrink: 1, flexGrow: 1, paddingVertical: sp[8] },
+  bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: sp[10], minHeight: k.target }, back: { paddingLeft: sp[4] },
+  content: { paddingTop: sp[8] }, gutter: { paddingHorizontal: k.gutter }, foot: { paddingHorizontal: k.gutter, paddingTop: sp[10], gap: sp[8] }, footIn: { paddingHorizontal: sp[0] },
+  wrap: { flexWrap: 'wrap' }, undo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: k.radius, paddingLeft: sp[16], paddingRight: sp[4], paddingVertical: sp[4] }, undoWords: { flexShrink: 1, flexGrow: 1, minWidth: k.margin, paddingVertical: sp[8] },
   offline: { flexDirection: 'row', alignItems: 'center', gap: sp[8] }, source: { gap: sp[4] }, link: { textDecorationLine: 'underline' },
   ask: { gap: sp[8] }, said: { gap: sp[4], paddingVertical: sp[8] }, suggest: { paddingHorizontal: sp[16], paddingVertical: sp[10] },
   box: { flexDirection: 'row', alignItems: 'center', borderRadius: k.round, paddingLeft: sp[18], paddingRight: sp[4], minHeight: k.button }, input: { flex: 1, minWidth: sp[0], paddingVertical: sp[12], outlineWidth: sp[0] },
-  stepper: { flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: k.radius, minHeight: k.stepper }, value: { flex: 1, alignItems: 'center' }, steppers: { flexDirection: 'row', gap: sp[10] },
-  log: { gap: sp[12] }, sets: { flexDirection: 'row', gap: sp[10] }, set: { flex: 1, paddingVertical: sp[6], borderBottomWidth: k.stroke }, lineSpace: { flexGrow: 1, gap: sp[2], paddingTop: sp[18], paddingBottom: sp[16] }, cue: { marginTop: sp[16], gap: sp[6] },
+  stepper: { flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: k.radius, minHeight: k.stepper }, stepperFlat: { flex: 0, minHeight: k.target }, value: { flex: 1, alignItems: 'center' }, valueFlat: { flexDirection: 'row', justifyContent: 'center', gap: sp[8] }, steppers: { flexDirection: 'row', gap: sp[10] },
+  log: { gap: sp[12] }, logFlat: { gap: sp[8] }, sets: { flexDirection: 'row', gap: sp[10] }, set: { flex: 1, paddingVertical: sp[6], borderBottomWidth: k.stroke }, lineSpace: { flexGrow: 1, gap: sp[2], paddingTop: sp[18], paddingBottom: sp[16] }, cue: { marginTop: sp[16], gap: sp[6] },
   side: { flexGrow: 0, marginHorizontal: -k.gutter }, sideIn: { paddingHorizontal: k.gutter, gap: sp[18] }, sideTap: { borderBottomWidth: k.stroke, borderRadius: sp[0] }, list: { marginTop: sp[20], gap: sp[16] }, gapUnder: { marginTop: sp[4], marginBottom: sp[18] },
   tabs: { flexDirection: 'row', paddingTop: sp[6], paddingHorizontal: sp[6] }, tab: { flex: 1, minWidth: sp[0], alignItems: 'center', gap: sp[2] }, tabIcon: { width: sp[48], height: k.iconBig + sp[4], borderRadius: k.round, alignItems: 'center', justifyContent: 'center' },
 });
-export type { PieceId };

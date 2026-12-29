@@ -19,7 +19,7 @@ export class PersonEngine {
   private readonly player: MotionPlayer; private readonly renderer: FormRenderer;
   private raf = 0; private here = false; private t = 0; private yaw = SIDE;
   private move: { from: number; to: number; start: number } | null = null; private spin: { from: number; to: number; start: number } | null = null;
-  private left = 0; private rep = 0; private counted?: (n: number) => void;
+  private bar = true; private left = 0; private rep = 0; private counted?: (n: number) => void;
 
   constructor(figure: ReturnType<typeof readFigure>) {
     const body = createBody(anatomy as unknown as AnatomyHeader);
@@ -29,6 +29,8 @@ export class PersonEngine {
     r.level.fill(-1); r.show = SHOWS.find((s) => s.flat)!; r.disc = [0.5, 0.5, 0]; r.scale = Math.min(2, window.devicePixelRatio || 1);
     r['matAt'] = () => undefined; r['matSize'] = () => [20, 20];
     const program = r['program'].bind(r); r['program'] = (id, vs, fs) => program(id, calmShader(vs), calmShader(fs));
+    // Practice reps are done without weight, so the person puts the bar away too.
+    const props = r['props'].bind(r); r['props'] = (...a) => { if (this.bar) props(...a); };
     r.onRestored = () => this.wake();
     this.player = new MotionPlayer(body, { cache: 2 }); this.player.setSpeed(SPEED); this.player.load(EXERCISE_FILES['romanian-deadlift']); this.player.pause();
     new ResizeObserver(() => this.wake()).observe(this.canvas);
@@ -36,6 +38,7 @@ export class PersonEngine {
   }
   attach(el: HTMLElement, at: number, turn: number): void { el.append(this.canvas); this.here = true; this.t = at; this.yaw = SIDE + turn * Math.PI / 2; this.move = this.spin = null; this.player.pause(); this.player.seek(at); this.wake(); }
   detach(el: HTMLElement): void { if (this.canvas.parentElement !== el) return; this.canvas.remove(); this.here = false; this.left = 0; this.player.pause(); }
+  hold(bar: boolean): void { if (this.bar !== bar) { this.bar = bar; this.wake(); } }
   to(at: number, still: boolean): void {
     this.left = 0; this.player.pause(); const from = this.t > 0.9 && at < 0.5 ? 0 : this.t;
     this.move = still ? null : { from, to: at, start: 0 }; if (still) this.t = at; this.wake();

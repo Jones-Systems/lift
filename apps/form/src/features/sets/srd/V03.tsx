@@ -1,102 +1,208 @@
-// 3. Standard. Questions instead of a library. Nothing is offered as an article: you tap a question or type your own, and any
-// part of an answer can be asked about where it stands. It ends by asking whether that answered it.
-// From good help pages, whose contents are the questions people really ask.
+// 3. Standard. A question that narrows to your answer. You are shown two statements and tap the one that is true of you; what
+// that means appears under it, and after two of them you have a page made of your own answers, with one thing to do.
+// From the keys naturalists use to name a plant: two statements at a time, never a list to search.
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { find, piece, PIECES, useReading, type PieceId, type State, type VersionProps } from './model';
+import { find, piece, type PieceId, type VersionProps } from './model';
 import { k, sp } from './tokens';
-import { answer, Arrive, Box, Button, Offline, Page, Sample, Source, T, Tap, Title, Undo, useLook, Words } from './ui';
+import { Arrive, Ask, Box, Button, Offline, Page, Sample, Source, T, Tap, Title, Undo, useCalm, useLook, Words } from './ui';
 
-/** What each question has to do with the plan, in the plan's own numbers. */
-const YOURS: Partial<Record<PieceId, string>> = {
-  weight: 'Your squat is at 85 lb. If you had four or more left after the first set today, go to 90.',
-  'two-left': 'Your squat is 3 × 8. Two left means a ninth and a tenth rep would still go up well.',
-  slow: 'Your row is 55 lb. With three slow counts down, start at 50.',
-  hinge: 'Your Romanian deadlift today is this hinge, 3 × 10 at 65 lb.',
-  rest: 'Your plan has a minute and a half between squat sets. Take longer if you need it.',
+type KeyId = 'weight' | 'hinge' | 'rest' | 'sore';
+type Way = { say: string; means: string; /** The next pair, or how it ends. */ to: string };
+type Pair = { ways: readonly [Way, Way]; /** How to find out, for someone who can't say yet. */ tell: string };
+type End = { title: string; text: string; act?: { say: string; done: string }; /** Not something an app can answer. */ see?: boolean };
+type Key = { ask: string; about: string; from: PieceId; first: string; pairs: Record<string, Pair>; ends: Record<string, End> };
+
+const SEE: End = { see: true, title: 'Stop, and have someone look at it', text: 'An app can’t tell you what it is. A doctor or physical therapist can. If you have chest pain, faint or suddenly can’t get your breath, call emergency services.', act: { say: 'Leave this out today', done: 'Left out today. The rest of the workout is as it was.' } };
+const KEYS: Record<KeyId, Key> = {
+  weight: {
+    ask: 'Is 85 lb the right weight for me?', about: 'Back squat, 3 × 8', from: 'weight', first: 'speed',
+    pairs: {
+      speed: { tell: 'Watch the last two reps of your next squat set. You only need to notice whether they slow down.', ways: [
+        { say: 'The last reps slowed down', means: 'When a rep slows although you push just as hard, you are getting close to your limit. So the weight is doing its job.', to: 'form' },
+        { say: 'Every rep went up at the same speed', means: 'Then the end of the set was still some way from your limit. The question is how far.', to: 'spare' },
+      ] },
+      form: { tell: 'Ask someone to watch your last two reps, or film one set from the side.', ways: [
+        { say: 'They still looked like the first ones', means: 'Slow and tidy is what you want at the end of a set. It usually means about two more good reps were there.', to: 'stay' },
+        { say: 'I had to lean or bounce to finish', means: 'A rep that only goes up because your form changes is not one you had to spare. A lighter weight done well is worth more.', to: 'less' },
+      ] },
+      spare: { tell: 'After your next set, say a number before you put the bar down: how many more could you have done just as well?', ways: [
+        { say: 'I could have done one or two more', means: 'That is a good place to stop. There was room for a rep that goes wrong, and the set still counted.', to: 'stay' },
+        { say: 'I could have done four or more', means: 'That is a lot of room. The smallest step up is enough, because one step changes the last reps more than the first ones.', to: 'more' },
+      ] },
+    },
+    ends: {
+      stay: { title: 'Stay at 85 lb today', text: 'Nothing to change. Ask yourself again next Wednesday, because a short night or a long day moves it a little.' },
+      less: { title: 'Take 80 lb for the next set', text: 'If that one looks tidy to the end, stay there for today.', act: { say: 'Use 80 lb for the next set', done: 'Next squat set: 80 lb' } },
+      more: { title: 'Take 90 lb for the next set', text: 'Then ask the same question again. If it is about two, you have found it.', act: { say: 'Use 90 lb for the next set', done: 'Next squat set: 90 lb' } },
+    },
+  },
+  hinge: {
+    ask: 'Am I doing the hinge right?', about: 'Romanian deadlift, 3 × 10', from: 'hinge', first: 'where',
+    pairs: {
+      where: { tell: 'Do five slow ones without weight and stop at the lowest point. Notice where it pulls.', ways: [
+        { say: 'I feel it in the back of my thighs', means: 'That is where a hinge should pull. Your hips went back and your knees stayed almost where they were.', to: 'back' },
+        { say: 'I feel it mostly in my lower back', means: 'That can happen when the bar drifts away from your legs, or when you go lower than your hips can.', to: 'kind' },
+      ] },
+      back: { tell: 'Film one set from the side, or hold a broomstick along your back. It should touch your head, your upper back and your hips all the way.', ways: [
+        { say: 'My back stays long all the way down', means: 'Then you have it. How low you get doesn’t matter.', to: 'good' },
+        { say: 'It rounds near the bottom', means: 'The last part is further than your hips go today. The movement ends where your back starts to round, even if that is at your knees.', to: 'higher' },
+      ] },
+      kind: { tell: 'If you are not sure whether it hurts, treat it as if it does.', ways: [
+        { say: 'It is tired, like any muscle', means: 'Keep the bar against your thighs, stop higher and take less weight while you learn where the pull should be.', to: 'lighter' },
+        { say: 'It hurts', means: 'That is not something to train through.', to: 'see' },
+      ] },
+    },
+    ends: {
+      good: { title: 'That is the hinge', text: 'Keep doing it this way at 65 lb. There is nothing to fix.' },
+      higher: { title: 'Stop at your knees today', text: 'You lose nothing by stopping there. The stretch gets longer by itself with practice.', act: { say: 'Remind me: stop at the knees', done: 'Shown above your Romanian deadlift' } },
+      lighter: { title: 'Do it at 55 lb today', text: 'Close to your legs, down to your knees. If it still goes to your back, leave it out and ask a trainer to look.', act: { say: 'Use 55 lb today', done: 'Romanian deadlift: 55 lb today' } },
+      see: SEE,
+    },
+  },
+  rest: {
+    ask: 'Am I resting long enough?', about: 'Between squat sets, 1½ minutes', from: 'rest', first: 'breath',
+    pairs: {
+      breath: { tell: 'At the end of your next rest, say a full sentence out loud. If you need a breath in the middle, you are not there yet.', ways: [
+        { say: 'My breathing is calm before I start', means: 'Then your breath is ready. The last set shows whether your legs are too.', to: 'last' },
+        { say: 'I’m still breathing hard', means: 'The clock is a suggestion. The rest is there so that you can do the next set as well as the last one.', to: 'wait' },
+      ] },
+      last: { tell: 'Compare the last three reps of your second and third set today.', ways: [
+        { say: 'My last set goes as well as the others', means: 'That is all a rest has to do.', to: 'fine' },
+        { say: 'My last set falls apart early', means: 'The weight was the same in every set. What changed was how rested you were.', to: 'longer' },
+      ] },
+    },
+    ends: {
+      fine: { title: 'Your rests are long enough', text: 'If you feel ready before the clock says so, go.' },
+      wait: { title: 'Wait until you can talk easily', text: 'Big movements that use your legs and back usually need longer than small ones.', act: { say: 'Rest 2 minutes between squat sets', done: 'Squat rests: 2 minutes, was 1½' } },
+      longer: { title: 'Rest longer before the last set', text: 'If time is short, a lighter last set does much the same job.', act: { say: 'Rest 2½ minutes before set 3', done: 'Before squat set 3: 2½ minutes, was 1½' } },
+    },
+  },
+  sore: {
+    ask: 'I’m sore. Should I train today?', about: 'Today, legs and back', from: 'sore', first: 'kind',
+    pairs: {
+      kind: { tell: 'If you are not sure, treat it as the second one.', ways: [
+        { say: 'Tired and tender, in muscles I used', means: 'Tender muscles after something new or harder are common.', to: 'warm' },
+        { say: 'Sharp or sudden, in a joint, or it stays', means: 'That is not something to train through.', to: 'see' },
+      ] },
+      warm: { tell: 'Walk around for five minutes, sit down and stand up a few times, then come back to this.', ways: [
+        { say: 'It eases once I move around', means: 'Then moving is fine if you feel like it. The first, light sets tell you more than this page can.', to: 'light' },
+        { say: 'It is just as bad after five minutes', means: 'Then today is not the day for those muscles. A workout moved by two days is still the same workout.', to: 'move' },
+      ] },
+    },
+    ends: {
+      light: { title: 'Train, and start light', text: 'If a light set already feels heavy, stay there or stop. Both are a good workout today.', act: { say: 'Start every movement light today', done: 'A light first set comes before each movement' } },
+      move: { title: 'Leave your legs for Friday', text: 'If it doesn’t get better, or you are not sure what it is, see someone who can look at it.', act: { say: 'Move this workout to Friday', done: 'Legs and back is on Friday now' } },
+      see: SEE,
+    },
+  },
 };
-const FROM_TODAY: readonly PieceId[] = ['weight', 'slow', 'two-left'], ANY: readonly PieceId[] = ['hinge', 'rest', 'light-first', 'sore'];
-type Shown = { id: PieceId | null; q: string };
-type Start = { shown?: Shown; state?: Partial<State>; asked?: Shown[] };
+const ORDER: readonly KeyId[] = ['weight', 'hinge', 'rest', 'sore'];
+/** Which of the four a typed question belongs to. The others have one answer for everyone. */
+const CLOSE: Partial<Record<PieceId, KeyId>> = { weight: 'weight', hinge: 'hinge', rest: 'rest', sore: 'sore' };
+
+type Path = readonly (0 | 1)[];
+/** Follows the answers through the key: the pairs passed, and the pair or the end that comes next. */
+export function follow(id: KeyId, path: Path) {
+  const key = KEYS[id], passed: { pair: Pair; way: Way; other: Way; pick: 0 | 1 }[] = []; let at = key.first;
+  for (const pick of path) { const pair = key.pairs[at]; if (!pair) break; passed.push({ pair, way: pair.ways[pick], other: pair.ways[1 - pick], pick }); at = pair.ways[pick].to; }
+  return { passed, pair: key.pairs[at] as Pair | undefined, end: key.ends[at] as End | undefined };
+}
+
+type Shown = { kind: 'key'; id: KeyId } | { kind: 'plain'; id: PieceId; q: string } | { kind: 'none'; q: string };
+type Start = { shown?: Shown; paths?: Partial<Record<KeyId, Path>>; waits?: KeyId; done?: KeyId; unsure?: boolean; offline?: boolean };
 const STARTS: Record<string, Start> = {
-  answer: { shown: { id: 'slow', q: piece('slow').question } }, 'ask-a-part': { shown: { id: 'slow', q: piece('slow').question } }, unknown: { shown: { id: null, q: 'Should I train before breakfast?' } },
-  hurts: { shown: { id: 'sore', q: 'My shoulder hurts when I press' } }, offline: { state: { offline: true }, shown: { id: null, q: 'Should I train before breakfast?' } },
-  later: { asked: [{ id: 'slow', q: piece('slow').question }], state: { place: { slow: 2 }, fewer: ['Resting'] } },
+  pair: { shown: { kind: 'key', id: 'weight' } }, half: { shown: { kind: 'key', id: 'weight' }, paths: { weight: [0] } }, end: { shown: { kind: 'key', id: 'weight' }, paths: { weight: [0, 1] } }, changed: { shown: { kind: 'key', id: 'weight' }, paths: { weight: [0, 1] }, done: 'weight' },
+  hurts: { shown: { kind: 'key', id: 'hinge' }, paths: { hinge: [1, 1] } }, 'cannot-tell': { shown: { kind: 'key', id: 'weight' }, unsure: true }, later: { waits: 'weight' }, plain: { shown: { kind: 'plain', id: 'slow', q: piece('slow').question } },
+  unknown: { shown: { kind: 'none', q: 'Should I train before breakfast?' } }, offline: { offline: true, shown: { kind: 'none', q: 'Should I train before breakfast?' } },
 };
 
 export function V03({ initial = '', onScreen }: VersionProps) {
-  const start = STARTS[initial] ?? {}, [state, go] = useReading(start.state), [shown, setShown] = useState<Shown | null>(start.shown ?? null), [asked, setAsked] = useState<Shown[]>(start.asked ?? (start.shown ? [start.shown] : []));
-  useEffect(() => onScreen?.(shown ? `answer ${shown.id}` : 'questions'), [shown, onScreen]);
-  const open = (x: Shown) => { setShown(x); setAsked((a) => [x, ...a.filter((y) => y.q !== x.q)]); }, ask = (q: string) => open({ id: find(q), q });
-  if (shown) return <Answer key={shown.q} x={shown} state={state} at={initial === 'ask-a-part' ? 1 : null} onPlace={(at) => shown.id && go({ type: 'place', id: shown.id, at })} onBack={() => setShown(null)} onAsk={ask} onHide={() => { if (shown.id) go({ type: 'hide', id: shown.id }); setShown(null); }} />;
-  const seen = (id: PieceId) => asked.some((a) => a.id === id), can = (id: PieceId) => !state.hidden.includes(id) && !seen(id), first = FROM_TODAY.filter(can), away = PIECES.filter((p) => state.hidden.includes(p.id));
+  const start: Start = STARTS[initial] ?? {}, [shown, setShown] = useState<Shown | null>(start.shown ?? null), [paths, setPaths] = useState<Partial<Record<KeyId, Path>>>(start.paths ?? {}), [waits, setWaits] = useState<KeyId | null>(start.waits ?? null), [done, setDone] = useState<readonly KeyId[]>(start.done ? [start.done] : []), [away, setAway] = useState<readonly KeyId[]>([]);
+  useEffect(() => onScreen?.(shown ? `${shown.kind} ${shown.kind === 'none' ? '' : shown.id} ${shown.kind === 'key' ? (paths[shown.id] ?? []).join('') : ''}` : 'questions'), [shown, paths, onScreen]);
+  const back = () => setShown(null), open = (id: KeyId) => { setShown({ kind: 'key', id }); if (waits === id) setWaits(null); };
+  const ask = (q: string) => { const id = find(q), key = id && CLOSE[id]; if (key) open(key); else setShown(id ? { kind: 'plain', id, q } : { kind: 'none', q }); };
+
+  if (shown?.kind === 'key') { const { id } = shown; return (
+    <Narrow key={id} id={id} path={paths[id] ?? []} done={done.includes(id)} unsure={!!start.unsure} onPath={(p) => { setPaths((x) => ({ ...x, [id]: p })); setDone((d) => d.filter((x) => x !== id)); }} onDone={(on) => setDone((d) => (on ? [...d, id] : d.filter((x) => x !== id)))}
+      onWait={() => { setWaits(id); back(); }} onHide={() => { setAway((a) => [...a, id]); back(); }} onBack={back} />
+  ); }
+  if (shown?.kind === 'plain') { const p = piece(shown.id); return (
+    <Page onBack={back} back="Questions" testID="srd-v3-plain" foot={<Button onPress={back} tone="quiet" testID="srd-done">Back to the questions</Button>}>
+      <Title>{shown.q}</Title><T as="body" c="soft" style={s.under}>This one has the same answer for everyone.</T>
+      <View style={s.group}><T as="lead">{p.line}</T>{p.short.slice(1).map((x) => <T key={x} as="read">{x}</T>)}<Source of={p} /><Sample minutes={1} /></View>
+      <View style={s.group}><Ask first={['How do I know which weight to pick?', 'How long should I rest between sets?']} onAsk={(x) => ask(x.q)} /></View>
+    </Page>
+  ); }
+  if (shown) return <Unknown q={shown.q} offline={!!start.offline} onAsk={ask} onOpen={open} onBack={back} />;
+
+  const list = ORDER.filter((id) => !away.includes(id) && id !== waits);
   return (
     <Page testID="srd-v3" tab="coach" foot={<Box onSend={ask} prompt="Ask in your own words" testID="srd-question" />}>
-      <Title>What would you like to know?</Title>
-      {asked.length ? <View style={s.group}><T as="note" c="soft">You asked</T>{asked.slice(0, 3).map((a) => <Question key={a.q} as="head" q={a.q} onPress={() => setShown(a)} note={a.id && state.place[a.id] ? 'Go on where you stopped' : undefined} />)}</View> : null}
-      {first.length ? <View style={s.group}><T as="note" c="soft">Because of today’s workout</T>{first.map((id, i) => <Question key={id} as={i === 0 && !asked.length ? 'lead' : 'head'} q={piece(id).question} onPress={() => open({ id, q: piece(id).question })} testID={`srd-q-${id}`} />)}</View> : null}
-      <View style={s.group}><T as="note" c="soft">Any day</T>{ANY.filter(can).map((id) => <Question key={id} as="head" q={piece(id).question} onPress={() => open({ id, q: piece(id).question })} testID={`srd-q-${id}`} />)}</View>
-      {away.map((p) => <View key={p.id} style={s.group}><Undo onUndo={() => go({ type: 'show', id: p.id })}>{`Put away: ${p.question}`}</Undo>{state.fewer.includes(p.topic) ? <T as="note" c="soft">{`Fewer questions about ${p.topic.toLowerCase()} from now on.`}</T> : <Words onPress={() => go({ type: 'fewer', topic: p.topic, on: true })} testID="srd-fewer" style={s.flush}>{`Fewer about ${p.topic.toLowerCase()}`}</Words>}</View>)}
+      <Title>What are you wondering about?</Title>
+      {waits ? <View style={s.group}><T as="note" c="soft">You were going to watch one set</T><Question id={waits} note={KEYS[waits].pairs[KEYS[waits].first].tell} onPress={() => open(waits)} go="Now I can say" /></View> : null}
+      <View style={s.list}>{list.map((id) => <Question key={id} id={id} note={KEYS[id].about} result={resultOf(id, paths[id])} onPress={() => open(id)} />)}</View>
+      {away.map((id) => <View key={id} style={s.group}><Undo onUndo={() => setAway((a) => a.filter((x) => x !== id))}>{`Put away: ${KEYS[id].ask}`}</Undo></View>)}
+      {away.length ? <T as="note" c="soft" style={s.under}>You won’t be offered it again. You can still ask.</T> : null}
+      <T as="note" c="soft">Sample answers. Each takes two taps.</T>
     </Page>
   );
 }
-const Question = ({ q, onPress, as, note, testID }: { q: string; onPress: () => void; as: 'lead' | 'head'; note?: string; testID?: string }) => <Tap onPress={onPress} testID={testID} down="quiet" style={s.question}><T as={as}>{q}</T>{note ? <T as="note" c="accent">{note}</T> : null}</Tap>;
-
-type AnswerProps = { x: Shown; state: State; at: number | null; onPlace: (at: number) => void; onBack: () => void; onAsk: (q: string) => void; onHide: () => void };
-function Answer({ x, state, at, onPlace, onBack, onAsk, onHide }: AnswerProps) {
-  const p = x.id ? piece(x.id) : null, pain = x.id === 'sore', [more, setMore] = useState(at !== null || !!(x.id && state.place[x.id])), [on, setOn] = useState<number | null>(at), [said, setSaid] = useState<Record<number, { q: string; a: string }[]>>({}), [end, setEnd] = useState<'yes' | 'no' | null>(null), [waits, setWaits] = useState(false), { color } = useLook(), page = useRef<ScrollView | null>(null);
-  if (!p) return (
+const resultOf = (id: KeyId, path?: Path) => { if (!path?.length) return undefined; const { end } = follow(id, path); return end ? `You found: ${end.title.charAt(0).toLowerCase()}${end.title.slice(1)}` : 'Go on where you stopped'; };
+function Question({ id, note, result, go, onPress }: { id: KeyId; note: string; result?: string; go?: string; onPress: () => void }) {
+  return <Tap onPress={onPress} testID={`srd-q-${id}`} down="quiet" style={s.question}><T as="lead">{KEYS[id].ask}</T><T as="note" c={result ? 'accent' : 'soft'}>{result ?? note}</T>{go ? <T as="strong" c="accent" style={s.go}>{go}</T> : null}</Tap>;
+}
+function Unknown({ q, offline, onAsk, onOpen, onBack }: { q: string; offline: boolean; onAsk: (q: string) => void; onOpen: (id: KeyId) => void; onBack: () => void }) {
+  const [waits, setWaits] = useState(false);
+  return (
     <Page onBack={onBack} back="Questions" testID="srd-v3-unknown" foot={<Box onSend={onAsk} prompt="Put it another way" testID="srd-question" />}>
-      <T as="body" c="soft">You asked</T><Title>{x.q}</Title>
+      <T as="body" c="soft">You asked</T><Title>{q}</Title>
       <View style={s.group}>
-        {state.offline ? <Offline>You’re offline</Offline> : null}
-        <T as="lead">{state.offline ? 'Nothing on this phone answers that. Coach can, once you’re back.' : 'I don’t have a good answer to that one.'}</T>
-        {waits ? <Undo onUndo={() => setWaits(false)}>{state.offline ? 'Your question waits for a connection' : 'Put aside for your next talk with Coach'}</Undo> : <Button tone="quiet" onPress={() => setWaits(true)} testID="srd-wait">{state.offline ? 'Ask when I’m back online' : 'Take it to Coach'}</Button>}
+        {offline ? <Offline>You’re offline</Offline> : null}
+        <T as="lead">{offline ? 'Nothing on this phone answers that. Coach can, once you’re back.' : 'I don’t have a good answer to that one.'}</T>
+        {waits ? <Undo onUndo={() => setWaits(false)}>{offline ? 'Your question waits for a connection' : 'Put aside for your next talk with Coach'}</Undo> : <Button tone="quiet" onPress={() => setWaits(true)} testID="srd-wait">{offline ? 'Ask when I’m back online' : 'Take it to Coach'}</Button>}
       </View>
-      <View style={s.group}><T as="note" c="soft">These may be close</T>{(['light-first', 'rest'] as const).map((id) => <Question key={id} as="head" q={piece(id).question} onPress={() => onAsk(piece(id).question)} />)}</View>
+      <View style={s.group}><T as="note" c="soft">{offline ? 'These work offline' : 'These may be close'}</T>{(['sore', 'rest'] as const).map((id) => <Question key={id} id={id} note={KEYS[id].about} onPress={() => onOpen(id)} />)}</View>
     </Page>
   );
-  const about = (i: number, q: string) => {
-    const a = q === 'What does that mean for me?' ? YOURS[p.id] ?? p.line : q === 'Say it shorter' ? p.line : (() => { const f = answer(q, state.offline); return f.a === p.short.join(' ') ? YOURS[p.id] ?? p.line : f.a; })();
-    setSaid((all) => ({ ...all, [i]: [...(all[i] ?? []), { q, a }] }));
-  };
+}
+
+type NarrowProps = { id: KeyId; path: Path; done: boolean; unsure: boolean; onPath: (p: Path) => void; onDone: (on: boolean) => void; onWait: () => void; onHide: () => void; onBack: () => void };
+function Narrow({ id, path, done, unsure: first, onPath, onDone, onWait, onHide, onBack }: NarrowProps) {
+  const key = KEYS[id], { passed, pair, end } = follow(id, path), [unsure, setUnsure] = useState(first), [asking, setAsking] = useState(false), { color } = useLook(), calm = useCalm(), page = useRef<ScrollView | null>(null), taps = useRef(0);
+  // Only a tap moves the page, and only as far as what is new.
+  const pick = (p: Path) => { taps.current += 1; setUnsure(false); setAsking(false); onPath(p); };
   return (
-    <Page onBack={onBack} back="Questions" testID="srd-v3-answer" scroll={page}>
-      <Title>{x.q}</Title>
-      <View style={s.group}>
-        <T as="lead">{p.line}</T>
-        {pain ? p.short.map((t) => <T key={t} as="read">{t}</T>) : YOURS[p.id] ? <T as="body" c="accent">{YOURS[p.id]}</T> : null}
-        {pain ? null : <Sample minutes={p.minutes} />}
+    <Page onBack={onBack} back="Questions" testID="srd-v3-key" scroll={page} right={<Words onPress={onHide} c="soft" testID="srd-hide">Not for me</Words>}>
+      <T as="note" c="soft">{key.about}</T><Title>{key.ask}</Title>
+      <View style={s.trail}>
+        {passed.map((x, i) => (
+          <Arrive key={`${i}${x.pick}`} style={[s.said, { borderLeftColor: color.accent }]}>
+            <T as="head">{x.way.say}</T><T as="read">{x.way.means}</T>
+            <Words onPress={() => pick([...path.slice(0, i), x.pick ? 0 : 1])} testID={`srd-other-${i}`} c="soft" style={s.flush}>{`No. ${x.other.say}`}</Words>
+          </Arrive>
+        ))}
       </View>
-      {pain ? null : !more ? <Button tone="quiet" onPress={() => { setMore(true); onPlace(1); }} testID="srd-why" style={s.group}>Tell me more</Button> : (
-        <Arrive style={s.parts}>
-          <T as="note" c="soft">Tap any part to ask about it</T>
-          {p.full.map((t, i) => (
-            <View key={i}>
-              <Tap onPress={() => { setOn(on === i ? null : i); onPlace(i); }} open={on === i} fill={on === i ? 'tint' : 'clear'} down="quiet" style={s.part} testID={`srd-part-${i}`}>
-                {state.place[p.id] === i && i > 1 && on === null ? <T as="note" c="accent">You stopped here</T> : null}<T as="read">{t}</T>
-              </Tap>
-              {on === i || said[i] ? <Arrive style={[s.under, { borderLeftColor: color.accent }]}>
-                {said[i]?.map((a, n) => <Arrive key={n} style={s.said}><T as="strong">{a.q}</T><T as="body">{a.a}</T></Arrive>)}
-                {on === i ? <>{['What does that mean for me?', 'Say it shorter'].filter((q) => !said[i]?.some((a) => a.q === q)).map((q) => <Tap key={q} onPress={() => about(i, q)} fill="quiet" style={s.suggest} testID={`srd-about-${q === 'Say it shorter' ? 'short' : 'me'}`}><T as="strong">{q}</T></Tap>)}<Box onSend={(q) => about(i, q)} prompt="Ask about this part" testID="srd-about" /></> : null}
-              </Arrive> : null}
-            </View>
-          ))}
-          <Source of={p} />
-        </Arrive>
-      )}
-      {pain ? null : <View style={s.end}>
-        <T as="head">{end === 'yes' ? 'Good. It stays under “You asked”.' : end === 'no' ? 'What is still open?' : 'Did that answer it?'}</T>
-        {end === null ? <View style={s.pair}><Button tone="quiet" onPress={() => { setEnd('yes'); onPlace(0); }} testID="srd-yes" style={s.half}>Yes</Button><Button tone="quiet" onPress={() => setEnd('no')} testID="srd-no" style={s.half}>Not quite</Button></View> : null}
-        {end === 'yes' ? <Button onPress={onBack} testID="srd-done">Back to the questions</Button> : null}
-        {end === 'no' ? <Box onSend={onAsk} prompt="Ask it another way" testID="srd-again" /> : null}
-        <Words onPress={onHide} testID="srd-hide" c="soft" style={s.flush}>Not for me</Words>
-      </View>}
+      <View onLayout={(e) => { if (taps.current && passed.length) page.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - k.margin * 2), animated: !calm }); }}>
+        {pair ? (
+          <Arrive key={path.join('')} style={s.pair}>
+            <T as="body" c="soft">{passed.length ? 'And which of these is true?' : 'Which of these is true?'}</T>
+            {pair.ways.map((w, i) => <Tap key={w.say} onPress={() => pick([...path, i as 0 | 1])} fill="quiet" style={s.way} testID={`srd-way-${i}`}><T as="lead">{w.say}</T></Tap>)}
+            {unsure ? <Arrive style={s.tell}><T as="body">{pair.tell}</T><View style={s.row}><Words onPress={onWait} testID="srd-wait" style={s.flush}>I’ll come back to this</Words><Words onPress={() => setUnsure(false)} c="soft">Close</Words></View></Arrive> : <Words onPress={() => setUnsure(true)} testID="srd-unsure" style={s.flush}>I can’t tell</Words>}
+          </Arrive>
+        ) : end ? (
+          <Arrive key={path.join('')} style={s.pair}>
+            <T as="title" accessibilityRole="header" testID="srd-end">{end.title}</T><T as="read">{end.text}</T>
+            {end.act ? done ? <Undo onUndo={() => onDone(false)}>{end.act.done}</Undo> : <Button onPress={() => onDone(true)} testID="srd-act">{end.act.say}</Button> : <Button tone="quiet" onPress={onBack} testID="srd-done">That helps</Button>}
+            {end.see ? null : <>{asking ? <Ask first={['What if it is different tomorrow?', 'What does “two left in the tank” mean?']} /> : <Words onPress={() => setAsking(true)} testID="srd-ask-open" style={s.flush}>Ask about it</Words>}<Source of={piece(key.from)} /><Sample minutes={1} /></>}
+          </Arrive>
+        ) : null}
+      </View>
     </Page>
   );
 }
 const s = StyleSheet.create({
-  group: { marginTop: sp[20], gap: sp[8] }, flush: { marginLeft: -sp[12] }, question: { marginHorizontal: -sp[12], paddingHorizontal: sp[12], paddingVertical: sp[8] },
-  parts: { marginTop: sp[20], gap: sp[4] }, part: { marginHorizontal: -sp[12], paddingHorizontal: sp[12], paddingVertical: sp[8] }, under: { borderLeftWidth: k.stroke, marginLeft: sp[2], paddingLeft: sp[14], gap: sp[8], marginVertical: sp[8] }, said: { gap: sp[2] }, suggest: { paddingHorizontal: sp[16], paddingVertical: sp[10] },
-  end: { marginTop: sp[28], gap: sp[10] }, pair: { flexDirection: 'row', gap: sp[10] }, half: { flex: 1 },
+  group: { marginTop: sp[20], gap: sp[8] }, under: { marginTop: sp[8] }, flush: { marginLeft: -sp[12] }, row: { flexDirection: 'row', flexWrap: 'wrap' }, go: { marginTop: sp[4] },
+  list: { marginTop: sp[16], marginBottom: sp[16], gap: sp[8] }, question: { marginHorizontal: -sp[12], paddingHorizontal: sp[12], paddingVertical: sp[10], gap: sp[2] },
+  trail: { marginTop: sp[14], gap: sp[14] }, said: { borderLeftWidth: k.stroke, paddingLeft: sp[16], gap: sp[4] }, pair: { gap: sp[10], marginTop: sp[14] }, way: { paddingHorizontal: sp[18], paddingVertical: sp[18] }, tell: { gap: sp[2] },
 });

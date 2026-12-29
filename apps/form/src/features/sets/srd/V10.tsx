@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { piece, TODAY, type MoveId, type PieceId, type VersionProps } from './model';
 import { k, sp } from './tokens';
-import { Arrive, Ask, Box, Button, Chip, InWorkout, Offline, Page, Sample, Source, T, Tap, Title, Undo, useLook, Words } from './ui';
+import { Arrive, Ask, Box, Button, Chip, InWorkout, Offline, Page, Sample, Source, T, Tap, Title, Undo, useLook, useRoom, Words } from './ui';
 
 type Place = MoveId | 'every';
 type Line = { id: number; text: string; place: Place; from: PieceId | null; shown: number; on: boolean };
@@ -28,7 +28,7 @@ const STARTS: Record<string, Start> = {
 
 export function V10({ initial = '', onScreen }: VersionProps) {
   const start: Start = STARTS[initial] ?? {}, [view, setView] = useState<View_>(start.view ?? 'book'), [lines, setLines] = useState<readonly Line[]>(start.lines ?? HAVE), [reading, setReading] = useState<PieceId>(start.piece ?? 'slow'), [open, setOpen] = useState<number | null>(start.open ?? null), [place, setPlace] = useState<MoveId>(start.place ?? 'squat');
-  const [gone, setGone] = useState<{ line: Line; at: number; why: string } | null>(null), [away, setAway] = useState<readonly PieceId[]>([]), [writing, setWriting] = useState(false), [editing, setEditing] = useState(false), [look, setLook] = useState(''), { color } = useLook();
+  const [gone, setGone] = useState<{ line: Line; at: number; why: string } | null>(null), [away, setAway] = useState<readonly PieceId[]>([]), [writing, setWriting] = useState(false), [editing, setEditing] = useState(false), [look, setLook] = useState(''), { color } = useLook(), room = useRoom();
   useEffect(() => onScreen?.(`${view} ${lines.length}`), [view, lines.length, onScreen]);
   const add = (text: string, at: Place, from: PieceId | null) => { const id = Math.max(0, ...lines.map((l) => l.id)) + 1; setLines((x) => [...x, { id, text, place: at, from, shown: 0, on: true }]); return id; };
   const change = (id: number, x: Partial<Line>) => setLines((all) => all.map((l) => (l.id === id ? { ...l, ...x } : l)));
@@ -48,7 +48,7 @@ export function V10({ initial = '', onScreen }: VersionProps) {
       {look && !found.length ? <T as="body" style={s.gap}>No line with those words.</T> : null}
       {ORDER.filter((x) => found.some((l) => l.place === x)).map((x) => (
         <View key={x} style={s.section}>
-          <View style={s.head}><T as="strong" c="soft">{PLACES[x]}</T>{x !== 'every' ? <Words onPress={() => { setPlace(x); setView('workout'); }} testID={`srd-see-${x}`} after="chevron-right">See it in the workout</Words> : null}</View>
+          <View style={s.head}><T as="strong" c="soft">{PLACES[x]}</T>{x !== 'every' ? <Words onPress={() => { setPlace(x); setView('workout'); }} testID={`srd-see-${x}`} after="chevron-right" label={`See ${PLACES[x].toLowerCase()} in the workout`} style={room.large ? s.flush : undefined}>In the workout</Words> : null}</View>
           {found.filter((l) => l.place === x).map((l) => (
             <View key={l.id} style={[s.line, { borderLeftColor: l.on ? color.accent : color.line }]}>
               <Tap onPress={() => { setOpen(open === l.id ? null : l.id); setEditing(false); }} open={open === l.id} down="quiet" style={s.text} testID={`srd-line-${l.id}`}><T as="read" c={l.on ? 'ink' : 'soft'}>{l.text}</T></Tap>

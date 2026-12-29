@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { TODAY, TODAY_MINUTES, TODAY_NAME, type VersionProps } from './model';
 import { k, sp } from './tokens';
-import { Arrive, Ask, Button, Chip, Offline, Page, T, Title, Undo, useCalm, useLook, useRoom, Words } from './ui';
+import { Arrive, Ask, Chip, Offline, Page, T, Title, Undo, useCalm, useLook, useRoom, Words } from './ui';
 
 /** Words that stay, or words that open: `short` until tapped, then `long`. */
 type Bit = string | { id: string; short: string; long: readonly Bit[]; /** Only offered once this one is open. */ after?: string; /** Starts a new paragraph. */ para?: boolean };
@@ -55,8 +55,8 @@ export function V06({ initial = '', onScreen }: VersionProps) {
   const shown = text.bits.filter((b) => typeof b === 'string' || !b.after || open.includes(b.after)), first = shown.filter((b) => typeof b === 'string' || !b.para), paras = shown.filter((b): b is Exclude<Bit, string> => typeof b !== 'string' && !!b.para);
   return (
     <Page testID="srd-v6" tab="today" full foot={<>
-      <View style={s.lengths} accessibilityRole="radiogroup" accessibilityLabel="How much to read">
-        {['A sentence', 'A paragraph', 'A page'].map((x, i) => <Chip key={x} on={length === i} onPress={() => { setFresh(null); set(i === 0 ? [] : i === 1 ? text.paragraph : all); }} testID={`srd-length-${i}`} style={s.length}>{x}</Chip>)}
+      <View style={[s.lengths, room.large && s.wrap]} accessibilityRole="radiogroup" accessibilityLabel="How much to read">
+        {['A sentence', 'A paragraph', 'A page'].map((x, i) => <Chip key={x} on={length === i} onPress={() => { setFresh(null); set(i === 0 ? [] : i === 1 ? text.paragraph : all); }} testID={`srd-length-${i}`} style={room.large ? s.lengthLarge : s.length}>{x}</Chip>)}
       </View>{today}</>}>
       <View style={s.top}><T as="body" c="soft">{text.day}</T><Words onPress={() => { setWhich(which ? 0 : 1); setFresh(null); setAsking(false); }} testID="srd-other" c="soft">{which ? 'Today’s sentence' : 'Yesterday’s'}</Words></View>
       {start.offline ? <Offline>Offline. The sentence came this morning.</Offline> : null}
@@ -81,5 +81,5 @@ function Piece({ bit, open, fresh, onOpen, lead }: { bit: Bit; open: readonly st
 }
 const s = StyleSheet.create({
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginRight: -sp[12] }, words: { flexGrow: 1, gap: sp[16], paddingVertical: sp[12] }, centre: { justifyContent: 'center' },
-  open: { textDecorationLine: 'underline', textDecorationStyle: 'solid' }, lengths: { flexDirection: 'row', gap: sp[6] }, length: { flex: 1, paddingHorizontal: sp[4] }, flush: { marginLeft: -sp[12] }, ways: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: -sp[12] }, end: { marginTop: sp[4] }, gap: { marginTop: sp[14] }, moves: { marginTop: sp[20], gap: sp[14] },
+  open: { textDecorationLine: 'underline', textDecorationStyle: 'solid' }, lengths: { flexDirection: 'row', gap: sp[6] }, length: { flex: 1, paddingHorizontal: sp[4] }, lengthLarge: { flexGrow: 1 }, wrap: { flexWrap: 'wrap' }, flush: { marginLeft: -sp[12] }, ways: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: -sp[12] }, end: { marginTop: sp[4] }, gap: { marginTop: sp[14] }, moves: { marginTop: sp[20], gap: sp[14] },
 });

@@ -10,7 +10,7 @@ const FIGURE = Asset.fromModule(require('../../../../../assets/figure/figure.bin
 /** `3d=0` opens the preview as a browser without WebGL, or a phone without the figure, sees it. */
 const refused = () => { try { return new URLSearchParams(window.location.search).get('3d') === '0'; } catch { return false; } };
 
-export function Person({ at, go = 0, onRep, turn = 0, still, label, style, testID, onLive }: PersonProps) {
+export function Person({ at, go = 0, onRep, bar = true, turn = 0, still, label, style, testID, onLive }: PersonProps) {
   const box = useRef<View | null>(null), engine = useRef<PersonEngine | null>(null), [live, setLive] = useState(false);
   const latest = useRef({ at, turn, onRep, onLive }); latest.current = { at, turn, onRep, onLive };
   useEffect(() => {
@@ -21,6 +21,7 @@ export function Person({ at, go = 0, onRep, turn = 0, still, label, style, testI
   }, []);
   useEffect(() => { if (live && !go) engine.current?.to(at, still); }, [live, at, go, still]);
   useEffect(() => { if (live) engine.current?.turn(turn, still); }, [live, turn, still]);
+  useEffect(() => { if (live) engine.current?.hold(bar); }, [live, bar]);
   useEffect(() => { if (live && go) engine.current?.reps((n) => latest.current.onRep?.(n)); }, [live, go]);
   return (
     <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={label} style={style}>

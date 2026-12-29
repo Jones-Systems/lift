@@ -20,9 +20,9 @@ import { V10 } from './V10';
 export const VERSIONS: readonly { title: string; look: LookId; /** The tab it lives under. */ home: TabId; Version: ComponentType<VersionProps> }[] = [
   { title: '1. Standard: notes beside today’s workout', look: 'standard', home: 'today', Version: V01 },
   { title: '2. Standard: one idea, read during your rests', look: 'standard', home: 'workout', Version: V02 },
-  { title: '3. Standard: questions instead of a library', look: 'standard', home: 'coach', Version: V03 },
+  { title: '3. Standard: questions that narrow to your answer', look: 'standard', home: 'coach', Version: V03 },
   { title: '4. Standard: the 3D person follows each step', look: 'standard', home: 'plan', Version: V04 },
-  { title: '5. Refined: one letter on Sunday', look: 'refined', home: 'today', Version: V05 },
+  { title: '5. Refined: one decision about your week, every Sunday', look: 'refined', home: 'today', Version: V05 },
   { title: '6. Refined: a sentence that opens as far as you like', look: 'refined', home: 'today', Version: V06 },
   { title: '7. Refined: read to you after training', look: 'refined', home: 'workout', Version: V07 },
   { title: '8. Clinical: a short course in three workouts', look: 'clinical', home: 'plan', Version: V08 },

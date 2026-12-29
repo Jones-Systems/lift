@@ -69,7 +69,7 @@ function Why({ move, mine, now, on: first, offline, planned, onNow, onUse, onUnd
       </View>}>
       <T as="note" c="soft">{move.name}</T>
       <View style={s.result} accessible accessibilityLiveRegion="polite" accessibilityLabel={`Next time ${next}${unit}, ${way > 0 ? 'one step up' : way < 0 ? 'one step down' : 'the same'}`}>
-        {[-STEP, 0, STEP].map((d) => { const here = d === way; return <View key={d} style={[s.rung, { backgroundColor: here ? color.tint : color.clear }]}><T as={here ? 'number' : 'head'} c={here ? 'accent' : 'faint'} style={s.tabular}>{String(now.weight + d)}</T><T as="note" c={here ? 'ink' : 'faint'}>{here ? 'next time' : d < 0 ? 'step down' : d > 0 ? 'step up' : 'the same'}</T></View>; })}
+        {[-STEP, 0, STEP].map((d) => { const here = d === way; return <View key={d} style={[s.rung, { backgroundColor: here ? color.tint : color.clear }]}><T as={here ? 'number' : 'head'} c={here ? 'accent' : 'faint'} style={s.tabular}>{String(now.weight + d)}</T><T as="note" c={here ? 'ink' : 'faint'} style={s.centre}>{here ? 'next time' : d < 0 ? 'step down' : d > 0 ? 'step up' : 'the same'}</T></View>; })}
       </View>
       {mine ? null : <T as="body" c="soft" style={s.small}>You haven’t logged this one yet, so these are example numbers. Yours replace them after the first set.</T>}
       {offline ? <View style={s.small}><Offline>Offline. This works without a connection.</Offline></View> : null}

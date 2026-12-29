@@ -1,8 +1,8 @@
 // 2. Standard. One idea, cut into parts that fit the rests of the workout. The log never moves; the reading stands above it
 // and keeps your place. From e-readers, which say how much is left in this chapter instead of in the book.
-import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { piece, planMove, type PieceId, type VersionProps } from './model';
+import { useEffect, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { piece, planMove, type VersionProps } from './model';
 import { k, sp } from './tokens';
 import { Arrive, Button, Chip, Offline, Page, Sample, SetLog, T, Tap, Title, Undo, useLook, useRoom, Words, type SetDone } from './ui';
 
@@ -39,6 +39,9 @@ export function V02({ initial = '', onScreen }: VersionProps) {
   const [phase, setPhase] = useState<Phase>(start.phase), [pick, setPick] = useState<Pick | null>(start.pick === undefined ? 'two-left' : start.pick), [last, setLast] = useState<Pick>(start.pick ?? 'two-left'), [at, setAt] = useState(start.at), [rest, setRest] = useState(start.rest);
   const [done, setDone] = useState<SetDone[]>(Array.from({ length: start.done }, () => ({ reps: 8, weight: 85 }))), [now, setNow] = useState<SetDone>({ reps: 8, weight: 85 }), [left, setLeft] = useState<string | null>(null), [was, setWas] = useState<number | null>(null), [kept, setKept] = useState(false);
   useEffect(() => onScreen?.(`${phase} ${done.length} ${at}`), [phase, done.length, at, onScreen]);
+  // The reading scrolls by itself with large text, so the log under it stays where it is. A new part starts at its top, and an answer is brought into view.
+  const reading = useRef<ScrollView | null>(null), answered = left !== null;
+  useEffect(() => reading.current?.scrollTo({ y: 0, animated: false }), [phase, at, pick]);
   const resting = phase === 'rest' && rest > 0;
   useEffect(() => { if (!resting) return undefined; const id = setInterval(() => setRest((r) => Math.max(0, r - 1)), 1000); return () => clearInterval(id); }, [resting]);
   const choose = (p: Pick | null) => { setPick(p); if (p) { if (p !== last) setAt(0); setLast(p); } };
@@ -82,7 +85,7 @@ export function V02({ initial = '', onScreen }: VersionProps) {
         <View style={s.fill}><T as="head">Back squat</T><T as="note" c="soft">{inRest ? over ? 'All three sets logged' : `Rest before set ${done.length + 1}` : `Set ${done.length + 1} of 3`}</T></View>
         {inRest && !over ? <T as={rest ? 'number' : 'strong'} style={s.tabular} testID="srd-clock" accessibilityLabel={rest ? `${rest} seconds of rest left` : undefined}>{rest ? clock(rest) : 'Ready when you are'}</T> : null}
       </View>
-      <Tapless style={s.reading}>
+      <ScrollView ref={reading} style={s.fill} contentContainerStyle={s.reading} showsVerticalScrollIndicator={false} onContentSizeChange={() => { if (answered) reading.current?.scrollToEnd({ animated: false }); }}>
         {!inRest ? <T as="lead">Sit between your feet. Whole foot flat.</T> : !pick ? <Arrive style={s.words}><T as="lead">Breathe. The next set is 8 at {String(now.weight)} lb.</T><Words onPress={() => choose(last)} testID="srd-bring" style={s.flush}>Bring the reading back</Words></Arrive>
           : card?.kind === 'left' ? (
             <Arrive key={at} style={s.words}>
@@ -103,9 +106,9 @@ export function V02({ initial = '', onScreen }: VersionProps) {
               <View style={s.pair}><Words onPress={() => setAt(at + 1)} testID="srd-part" after="chevron-right" style={s.flush}>{at + 1 < limit ? 'Next' : 'Done for this rest'}</Words>{at > 0 && parts.cards[at - 1].kind === 'text' ? <Words onPress={() => setAt(at - 1)} c="soft">Back</Words> : null}</View>
             </Arrive>
           ) : <Arrive key="rest" style={s.words}><T as="lead">{over ? 'That was the whole piece.' : 'That was this rest’s part. The next one comes after your next set.'}</T></Arrive>}
-      </Tapless>
+      </ScrollView>
       <View style={s.under}>
-        {inRest && pick ? <><Sample minutes={undefined} /><T as="note" c="soft" style={s.tabular}>{`${Math.min(at + (card ? 1 : 0), parts.cards.length)} of ${parts.cards.length}`}</T><Words onPress={() => choose(null)} testID="srd-just-rest" c="soft">Just rest</Words></> : null}
+        {inRest && pick ? <>{room.large ? null : <Sample />}<T as="note" c="soft" style={s.tabular}>{`${Math.min(at + (card ? 1 : 0), parts.cards.length)} of ${parts.cards.length}`}</T><Words onPress={() => choose(null)} testID="srd-just-rest" c="soft">Just rest</Words></> : null}
       </View>
       <View style={[s.panel, { backgroundColor: color.paper, paddingBottom: room.bottom }]}>
         <SetLog move={MOVE} done={done} now={now} onStep={(f, x) => { setWas(null); setNow((n) => ({ ...n, [f]: Math.max(f === 'reps' ? 1 : 0, n[f] + x * (f === 'reps' ? 1 : 5)) })); }} action={inRest ? over ? 'Finish the squat' : `Start set ${done.length + 1}` : `Log set ${done.length + 1}`} onAction={log} />
@@ -113,9 +116,6 @@ export function V02({ initial = '', onScreen }: VersionProps) {
     </View>
   );
 }
-import { ScrollView, type StyleProp, type ViewStyle } from 'react-native';
-/** Large text scrolls here, so the log under it stays where it is. */
-const Tapless = ({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) => <ScrollView style={s.fill} contentContainerStyle={style} showsVerticalScrollIndicator={false}>{children}</ScrollView>;
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, tabular: { fontVariant: ['tabular-nums'] }, flush: { marginLeft: -sp[12] },
@@ -124,4 +124,3 @@ const s = StyleSheet.create({
   reading: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: k.gutter, paddingVertical: sp[10] }, words: { gap: sp[12] }, numbers: { flexDirection: 'row', gap: sp[8] }, number: { flex: 1, paddingHorizontal: sp[4] }, pair: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: sp[8] },
   under: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: k.gutter, paddingRight: sp[10], minHeight: k.target }, panel: { borderTopLeftRadius: k.round, borderTopRightRadius: k.round, paddingHorizontal: k.gutter, paddingTop: sp[8] },
 });
-export type { PieceId };

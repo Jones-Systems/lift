@@ -7,9 +7,9 @@
   "changes": [
     "1, standard: short notes stand beside today’s movements, open in place, and write what you try into the workout.",
     "2, standard: one idea is cut into parts that fit your rests; the log never moves and your place is kept.",
-    "3, standard: no articles, only questions; tap any part of an answer to ask about it.",
+    "3, standard: tap the statement that is true of you, twice, and the page writes itself from your own answers.",
     "4, standard: each step of a setup moves the 3D person to that moment, then you do five together.",
-    "5, refined: one letter on Sunday about the week just done, ending in one question that can change next week.",
+    "5, refined: on Sunday you see one thing from your week, say what you would do, and then read what speaks for and against it.",
     "6, refined: one sentence a day that opens as far as you like, and asks for nothing.",
     "7, refined: after training the phone reads to you, or you read; switching keeps the sentence you were on.",
     "8, clinical: a short course over three workouts: read a minute, do one thing in a set, see your own numbers.",
@@ -23,9 +23,9 @@
   "screens": [
     { "title": "1. Standard: notes beside today’s workout", "path": "?gallery=1&page=set-srd&chrome=0&v=1" },
     { "title": "2. Standard: one idea, read during your rests", "path": "?gallery=1&page=set-srd&chrome=0&v=2" },
-    { "title": "3. Standard: questions instead of a library", "path": "?gallery=1&page=set-srd&chrome=0&v=3" },
+    { "title": "3. Standard: questions that narrow to your answer", "path": "?gallery=1&page=set-srd&chrome=0&v=3" },
     { "title": "4. Standard: the 3D person follows each step", "path": "?gallery=1&page=set-srd&chrome=0&v=4" },
-    { "title": "5. Refined: one letter on Sunday", "path": "?gallery=1&page=set-srd&chrome=0&v=5" },
+    { "title": "5. Refined: one decision about your week, every Sunday", "path": "?gallery=1&page=set-srd&chrome=0&v=5" },
     { "title": "6. Refined: a sentence that opens as far as you like", "path": "?gallery=1&page=set-srd&chrome=0&v=6" },
     { "title": "7. Refined: read to you after training", "path": "?gallery=1&page=set-srd&chrome=0&v=7" },
     { "title": "8. Clinical: a short course in three workouts", "path": "?gallery=1&page=set-srd&chrome=0&v=8" },

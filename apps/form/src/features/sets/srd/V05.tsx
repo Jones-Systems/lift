@@ -1,97 +1,127 @@
-// 5. Refined. One letter on Sunday, about the week just done, with one idea and one question. Your answer goes into next week.
-// Between Sundays there is nothing to read. From the Sunday paper: it comes on its day, it is finite, and then it is over.
-import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { amount, piece, planMove, pounds, type PieceId, type Topic, type VersionProps } from './model';
+// 5. Refined. One decision about your own week, every Sunday. You see what happened, say what you would do, and only then read
+// what speaks for it and what against. Next Sunday begins with how it went. There is no wrong answer and no second page.
+// From the way doctors are taught: a real case first, your own judgment, then the reasons.
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { piece, type PieceId, type VersionProps } from './model';
 import { k, sp } from './tokens';
-import { Arrive, Box, Button, Chip, Offline, Page, Sample, Source, T, Tap, Title, Undo, useLook, Words } from './ui';
+import { Arrive, Box, Button, Chip, Offline, Page, Sample, Source, T, Tap, Title, Undo, useLook, useRoom, Words } from './ui';
 
-const ROW = planMove('row');
-type Reply = 'slow50' | 'slow55' | 'same';
-const REPLIES: Record<Reply, { say: string; plan: string; done: string }> = {
-  slow50: { say: 'Yes, and a little lighter', plan: `${amount(ROW)} · 50 lb, down over three counts`, done: 'Changed for Wednesday' },
-  slow55: { say: 'Yes, at the same weight', plan: `${amount(ROW)} · 55 lb, down over three counts`, done: 'Changed for Wednesday' },
-  same: { say: 'Leave the row as it is', plan: `${amount(ROW)} · ${pounds(ROW)}`, done: 'Nothing changes' },
+type ChoiceId = 'keep' | 'less' | 'rest';
+type Choice = { say: string; title: string; pro: string; con: string; watch: string; plan: string; done: string };
+/** Last Wednesday's squat: the same weight three times, and a last set that only just went up. */
+const CASE = { date: 'Sunday, May 17', move: 'Back squat', day: 'Wednesday', sets: ['three more in you', 'two more in you', 'none left, and the last two were slow'] } as const;
+const ORDER: readonly ChoiceId[] = ['keep', 'less', 'rest'];
+const CHOICES: Record<ChoiceId, Choice> = {
+  keep: {
+    say: 'Keep 85 lb', title: 'You’d keep 85 lb',
+    pro: 'Two of the three sets ended where you wanted them, and one hard set at the end is common. Getting used to a weight is a good reason to stay with it for another week.',
+    con: 'If the last set ends with none left again, the weight decides when you stop, and not you.',
+    watch: 'Say a number after set two. If it is one or none, take 80 lb for the last set.', plan: '3 × 8 at 85 lb', done: 'Wednesday stays at 85 lb',
+  },
+  less: {
+    say: 'Go down to 80 lb', title: 'You’d go down to 80 lb',
+    pro: 'When a last rep only just goes up, your form is often what gives way first. Five pounds less leaves you room to do all three sets the same way.',
+    con: 'The first set may feel too easy. That is fine. It is there to practice the movement, not to tire you.',
+    watch: 'If all three sets end with three or more left, go back up to 85 lb.', plan: '3 × 8 at 80 lb', done: 'Wednesday is at 80 lb now',
+  },
+  rest: {
+    say: 'Rest longer before the last set', title: 'You’d rest longer',
+    pro: 'The weight was the same every time. What changed was how rested you were. Movements that use your legs and back usually need longer than small ones.',
+    con: 'The workout gets a little longer. If time is short, a lighter last set does much the same job.',
+    watch: 'See whether the last set now ends like the second one. If it doesn’t, it was the weight after all.', plan: '3 × 8 at 85 lb, 2½ minutes before the last set', done: 'Wednesday has a longer rest before set three',
+  },
 };
-type Letter = { id: PieceId; date: string; opening: readonly string[] };
-const LETTER: Letter = { id: 'slow', date: 'Sunday, May 17', opening: ['You trained three times this week. The squat went up to 85 lb on Wednesday, and you stopped with reps to spare.', 'After the row you wrote “rushed” twice. So this Sunday is about the half of a rep that is easy to hurry.'] };
-const EARLIER: readonly Letter[] = [
-  { id: 'two-left', date: 'May 10', opening: ['You trained twice, and both times the last squat set was the hardest one.', 'This Sunday is about knowing where a set ends.'] },
-  { id: 'rest', date: 'May 3', opening: ['You trained three times. The workouts ran a little long, mostly between sets.', 'This Sunday is about the time in between.'] },
+type Past = { id: PieceId; date: string; what: string; you: string; went: string };
+const PAST: readonly Past[] = [
+  { id: 'slow', date: 'May 10', what: 'The row felt rushed', you: 'You chose to lower it over three counts.', went: 'On Friday you did all three sets that way, at 50 lb. You wrote “harder, but better”.' },
+  { id: 'rest', date: 'May 3', what: 'The workouts ran long', you: 'You chose to rest less on the small movements.', went: 'Friday took 33 minutes instead of 41, and the calf raise went as well as before.' },
 ];
-const SUBJECTS: readonly Topic[] = ['Choosing weights', 'Effort', 'Resting', 'Technique'];
-type View_ = 'home' | 'letter' | 'when';
-type Start = { view: View_; stopped?: boolean; reply?: Reply; quiet?: boolean; offline?: boolean; off?: boolean; weekday?: boolean };
-const STARTS: Record<string, Start> = {
-  letter: { view: 'letter' }, answered: { view: 'letter', reply: 'slow50' }, later: { view: 'home', stopped: true }, 'quiet-week': { view: 'home', quiet: true }, offline: { view: 'home', offline: true }, 'no-letters': { view: 'home', off: true }, weekday: { view: 'home', weekday: true, reply: 'slow50' }, when: { view: 'when' },
-};
 const DAYS = ['Sunday morning', 'Saturday morning', 'Monday morning'] as const;
 
+type View_ = 'home' | 'why' | 'when' | 'past';
+type Start = { view?: View_; pick?: ChoiceId; planned?: boolean; paused?: boolean; quiet?: boolean; offline?: boolean; off?: boolean; next?: boolean; past?: number };
+const STARTS: Record<string, Start> = {
+  why: { view: 'why', pick: 'less' }, planned: { view: 'why', pick: 'less', planned: true }, later: { pick: 'less', paused: true }, 'next-sunday': { pick: 'less', planned: true, next: true }, 'quiet-week': { quiet: true }, offline: { offline: true }, 'no-questions': { off: true }, when: { view: 'when' }, earlier: { view: 'past' },
+};
+
 export function V05({ initial = '', onScreen }: VersionProps) {
-  const start: Start = STARTS[initial] ?? { view: 'home' }, [view, setView] = useState(start.view), [letter, setLetter] = useState<Letter>(LETTER), [stopped, setStopped] = useState(!!start.stopped), [read, setRead] = useState(!!start.weekday), [reply, setReply] = useState<Reply | null>(start.reply ?? null), [own, setOwn] = useState<string | null>(null), [next, setNext] = useState<Topic | null>(null), [day, setDay] = useState<string>(DAYS[0]), [off, setOff] = useState(!!start.off);
-  const { color } = useLook(), page = useRef<ScrollView | null>(null), mark = useRef(0), high = useRef({ page: 1, seen: 0 });
-  useEffect(() => onScreen?.(`${view} ${letter.id}`), [view, letter, onScreen]);
-  const open = (l: Letter) => { setLetter(l); setView('letter'); };
+  const start: Start = STARTS[initial] ?? {}, [view, setView] = useState<View_>(start.view ?? 'home'), [pick, setPick] = useState<ChoiceId | null>(start.pick ?? null), [planned, setPlanned] = useState<ChoiceId | null>(start.planned && start.pick ? start.pick : null), [own, setOwn] = useState<string | null>(null), [typing, setTyping] = useState(false), [day, setDay] = useState<string>(DAYS[0]), [off, setOff] = useState(!!start.off), [past, setPast] = useState(start.past ?? 0);
+  useEffect(() => onScreen?.(`${view} ${view === 'why' ? pick : view === 'past' ? past : ''}`), [view, pick, past, onScreen]);
+  const choose = (id: ChoiceId) => { setPick(id); setView('why'); };
+  const when = <Words onPress={() => setView('when')} testID="srd-when" c="soft">{off ? 'No questions' : 'When it comes'}</Words>;
 
   if (view === 'when') return (
     <Page onBack={() => setView('home')} testID="srd-v5-when">
-      <Title>When should it come?</Title><T as="body" c="soft" style={s.after}>One letter a week, about the week you had. No reminders if you don’t open it.</T>
-      <View style={s.days} accessibilityRole="radiogroup">{DAYS.map((d) => <Chip key={d} on={!off && day === d} onPress={() => { setDay(d); setOff(false); }} style={s.day}>{d}</Chip>)}<Chip on={off} onPress={() => setOff(true)} testID="srd-off" style={s.day}>No letters</Chip></View>
-      <T as="body" style={s.after}>{off ? 'No letters will come. The earlier ones stay where they are.' : `The next one comes on ${day}.`}</T>
+      <Title>When should it come?</Title><T as="body" c="soft" style={s.after}>One question a week, about the week you had. No reminders if you don’t open it.</T>
+      <View style={s.days} accessibilityRole="radiogroup">{DAYS.map((d) => <Chip key={d} on={!off && day === d} onPress={() => { setDay(d); setOff(false); }} style={s.day}>{d}</Chip>)}<Chip on={off} onPress={() => setOff(true)} testID="srd-off" style={s.day}>Not at all</Chip></View>
+      <T as="body" style={s.after}>{off ? 'Nothing will come. The earlier ones stay where they are.' : `The next one comes on ${day}.`}</T>
     </Page>
   );
-  if (view === 'home') return (
-    <Page testID="srd-v5" tab="today" right={<Words onPress={() => setView('when')} testID="srd-when" c="soft">{off ? 'No letters' : 'When it comes'}</Words>}>
-      {start.weekday ? <>
-        <T as="body" c="soft">Wednesday</T><Title>Legs and back</Title>
-        {reply && reply !== 'same' ? <View style={s.after}><T as="lead">{ROW.name}</T><T as="body" c="accent">{REPLIES[reply].plan}</T><Undo onUndo={() => setReply(null)}>From your answer on Sunday</Undo></View> : <View style={s.after}><T as="lead">{ROW.name}</T><T as="body" c="soft">{REPLIES.same.plan}</T></View>}
-        <T as="body" c="soft" style={s.after}>No letter today. The next one comes on Sunday.</T>
-      </> : off ? <><T as="body" c="soft">{LETTER.date}</T><Title>No letter today</Title><T as="read" style={s.after}>You asked for none, so there is none.</T><Button tone="quiet" onPress={() => setOff(false)} testID="srd-on" style={s.after}>Start them again</Button></>
-        : start.quiet ? <><T as="body" c="soft">{LETTER.date}</T><Title>A quiet week</Title><T as="read" style={s.after}>You didn’t train this week. That happens, and there is nothing to catch up on.</T><T as="read" style={s.after}>There is nothing to read today either. Monday’s workout is there when you want it, and it also comes in a 15-minute version.</T></>
-          : <>
-            <T as="body" c="soft">{LETTER.date}</T><Title>{read ? 'You have read this week’s letter' : 'Your week, and one idea'}</Title>
-            <T as="lead" style={s.after}>{LETTER.opening[0]}</T>
-            <View style={s.after}><Sample topic={piece('slow').title} minutes={3} />{start.offline ? <Offline>Offline. It arrived last night and is kept on this phone.</Offline> : null}</View>
-            <Button onPress={() => open(LETTER)} testID="srd-open" style={s.after}>{stopped && !read ? 'Go on where you stopped' : read ? 'Open it again' : 'Read the letter'}</Button>
-            {next ? <T as="body" c="soft" style={s.after}>{`Next Sunday: ${next.toLowerCase()}.`}</T> : null}
-          </>}
-      <View style={s.earlier}><T as="body" c="soft">Earlier letters</T>{EARLIER.map((l) => <Tap key={l.id} onPress={() => open(l)} down="quiet" style={s.old} testID={`srd-old-${l.id}`}><T as="read">{piece(l.id).title}</T><T as="note" c="soft">{l.date}</T></Tap>)}</View>
+  if (view === 'past') { const x = PAST[past], p = piece(x.id); return (
+    <Page onBack={() => setView('home')} testID="srd-v5-past">
+      <T as="body" c="soft">{`Sunday, ${x.date}`}</T><Title>{x.what}</Title>
+      <View style={s.block}><T as="lead">{x.you}</T><T as="read">{x.went}</T></View>
+      <View style={s.block}><T as="body" c="soft">Why it helped</T>{p.short.map((t) => <T key={t} as="read">{t}</T>)}<Source of={p} /><Sample minutes={1} /></View>
     </Page>
-  );
+  ); }
+  if (view === 'why' && pick) return <Why pick={pick} planned={planned} onPick={(id) => { setPick(id); setPlanned(null); }} onPlan={setPlanned} onLeave={() => setView('home')} />;
 
-  const p = piece(letter.id), current = letter === LETTER;
   return (
-    <Page onBack={() => setView('home')} right={<Words onPress={() => { setStopped(true); setView('home'); }} c="soft" testID="srd-stop">Stop here for now</Words>} testID="srd-v5-letter" scroll={page}>
-      <T as="body" c="soft">{letter.date}</T>
-      <Title style={s.letterTitle}>{p.title}</Title>
-      {letter.opening.map((x) => <T key={x} as="read" style={s.para}>{x}</T>)}
-      <View style={[s.break, { backgroundColor: color.accent }]} />
-      {p.full.map((x, i) => (
-        <View key={i} onLayout={i === 2 ? (e) => { mark.current = e.nativeEvent.layout.y; if (stopped && current) page.current?.scrollTo({ y: Math.max(0, mark.current - sp[24]), animated: false }); } : undefined}>
-          {stopped && current && i === 2 ? <T as="note" c="accent" style={s.para}>You stopped here</T> : null}<T as="read" style={s.para}>{x}</T>
+    <Page testID="srd-v5" tab="today" right={when}>
+      {off ? <><T as="body" c="soft">{CASE.date}</T><Title>Nothing to decide today</Title><T as="read" style={s.after}>You asked for no questions, so there is none.</T><Button tone="quiet" onPress={() => setOff(false)} testID="srd-on" style={s.after}>Start them again</Button></>
+        : start.quiet ? <><T as="body" c="soft">{CASE.date}</T><Title>A quiet week</Title><View style={s.block}><T as="read">You didn’t train this week. That happens, and there is nothing to catch up on.</T><T as="read">So there is nothing to decide or read today. Monday’s workout is there when you want it, and it also comes in a 15-minute version.</T></View></>
+          : start.next && pick ? <><T as="body" c="soft">Sunday, May 24</T><Title>How it went</Title><View style={s.block}><T as="lead">Last Sunday you chose 80 lb for the squat.</T><T as="read">On Wednesday all three sets went up well, and you said two left after the last one.</T><T as="read">So this week there is nothing to decide. It stays at 80 lb.</T></View><Button tone="quiet" onPress={() => choose(pick)} testID="srd-again" style={s.block}>Read last Sunday’s reasons</Button></>
+            : <>
+              <T as="body" c="soft">{CASE.date}</T><Title>Your squat got hard at the end</Title>
+              <Sets />
+              {planned ? <View style={s.block}><T as="lead">{`You chose: ${CHOICES[planned].say.charAt(0).toLowerCase()}${CHOICES[planned].say.slice(1)}`}</T><Undo onUndo={() => { setPlanned(null); setView('why'); }} word="Change">{CHOICES[planned].done}</Undo><T as="body" c="soft">Next Sunday starts with how it went.</T></View>
+                : own ? <View style={s.block}><Undo onUndo={() => setOwn(null)} word="Take back">{`Coach will look at “${own}”`}</Undo></View>
+                  : <View style={s.block}>
+                    <T as="lead" accessibilityRole="header">What would you do next Wednesday?</T>
+                    {pick && start.paused ? <T as="body" c="accent">{`You were leaning toward this: ${CHOICES[pick].say.charAt(0).toLowerCase()}${CHOICES[pick].say.slice(1)}.`}</T> : null}
+                    {ORDER.map((id) => <Tap key={id} onPress={() => choose(id)} fill={pick === id ? 'tint' : 'quiet'} style={s.choice} testID={`srd-pick-${id}`}><T as="strong">{CHOICES[id].say}</T></Tap>)}
+                    {typing ? <Box onSend={(x) => { setOwn(x); setTyping(false); }} prompt="What would you do?" testID="srd-own" /> : <Words onPress={() => setTyping(true)} testID="srd-else" style={s.flush}>Something else</Words>}
+                    {start.offline ? <Offline>Offline. This came last night, reasons included.</Offline> : null}
+                  </View>}
+            </>}
+      <View style={s.earlier}><T as="body" c="soft">Earlier</T>{PAST.map((x, i) => <Tap key={x.id} onPress={() => { setPast(i); setView('past'); }} down="quiet" style={s.old} testID={`srd-old-${x.id}`}><T as="read">{x.what}</T><T as="note" c="soft">{`${x.date} · ${x.you}`}</T></Tap>)}</View>
+    </Page>
+  );
+}
+/** What happened, set by set. The facts come before anybody's opinion. */
+function Sets() {
+  const { color } = useLook();
+  return (
+    <View style={s.sets}>
+      <T as="body" c="soft">{`${CASE.day}, 8 reps at 85 lb`}</T>
+      {CASE.sets.map((x, i) => <View key={x} style={[s.set, { borderTopColor: color.line }]}><T as="strong" c="soft" style={s.label}>{`Set ${i + 1}`}</T><T as="read" style={s.shrink}>{x}</T></View>)}
+    </View>
+  );
+}
+
+type WhyProps = { pick: ChoiceId; planned: ChoiceId | null; onPick: (id: ChoiceId) => void; onPlan: (id: ChoiceId | null) => void; onLeave: () => void };
+function Why({ pick, planned, onPick, onPlan, onLeave }: WhyProps) {
+  const c = CHOICES[pick], room = useRoom(), others = ORDER.filter((x) => x !== pick);
+  return (
+    <Page onBack={onLeave} back={planned ? 'Today' : 'Decide later'} testID="srd-v5-why" foot={planned ? <Button onPress={onLeave} testID="srd-done">Until next Sunday</Button> : <Button onPress={() => onPlan(pick)} testID="srd-plan">Do that on Wednesday</Button>}>
+      <Arrive key={pick}>
+        <Title>{c.title}</Title>
+        {planned ? <View style={s.after}><Undo onUndo={() => onPlan(null)}>{c.done}</Undo></View> : <T as="body" c="accent" style={s.after}>{c.plan}</T>}
+        <View style={[s.sides, !room.small && s.airy]}>
+          <View style={s.side}><T as="strong" c="soft">What speaks for it</T><T as="read">{c.pro}</T></View>
+          <View style={s.side}><T as="strong" c="soft">What speaks against it</T><T as="read">{c.con}</T></View>
+          <View style={s.side}><T as="strong" c="soft">On Wednesday</T><T as="read">{c.watch}</T></View>
         </View>
-      ))}
-      <Source of={p} />
-      <T as="note" c="soft" style={s.after}>Sample article, written for this preview.</T>
-      {current ? (
-        <View style={s.question}>
-          <T as="lead" accessibilityRole="header">Shall we slow the row down on Wednesday?</T>
-          {reply ? <Arrive style={s.answer}><T as="strong">{ROW.name}</T><T as="body" c="accent">{REPLIES[reply].plan}</T><Undo onUndo={() => setReply(null)}>{REPLIES[reply].done}</Undo></Arrive>
-            : own ? <Undo onUndo={() => setOwn(null)} word="Take back">{`Coach will answer: “${own}”`}</Undo>
-              : <>{(Object.keys(REPLIES) as Reply[]).map((r) => <Tap key={r} onPress={() => setReply(r)} fill="quiet" style={s.reply} testID={`srd-reply-${r}`}><T as="body">{REPLIES[r].say}</T></Tap>)}<Box onSend={setOwn} prompt="Or answer in your own words" testID="srd-own" /></>}
-          {reply || own ? <Arrive style={s.answer}>
-            <T as="body" style={s.after}>What should next Sunday be about?</T>
-            <View style={s.subjects}>{SUBJECTS.map((x) => <Chip key={x} on={next === x} onPress={() => setNext(next === x ? null : x)} testID={`srd-next-${x}`}>{x}</Chip>)}</View>
-            <T as="note" c="soft">{next ? `Next Sunday: ${next.toLowerCase()}.` : 'Leave it open and the week decides.'}</T>
-            <Button onPress={() => { setRead(true); setStopped(false); setView('home'); }} testID="srd-done">Until next Sunday</Button>
-          </Arrive> : null}
-        </View>
-      ) : <Button tone="quiet" onPress={() => setView('home')} style={s.after}>Back to this week</Button>}
+      </Arrive>
+      <View style={s.others}><T as="body" c="soft">You could also have said</T>{others.map((x) => <Words key={x} onPress={() => onPick(x)} testID={`srd-swap-${x}`} after="chevron-right" style={s.flush}>{CHOICES[x].say}</Words>)}</View>
+      <Sample minutes={1} />
     </Page>
   );
 }
 const s = StyleSheet.create({
-  after: { marginTop: sp[14], gap: sp[6] }, days: { gap: sp[8], marginTop: sp[20] }, day: { alignItems: 'flex-start' }, earlier: { marginTop: sp[40], gap: sp[4] }, old: { marginHorizontal: -sp[12], paddingHorizontal: sp[12], paddingVertical: sp[8] },
-  letterTitle: { marginTop: sp[4], marginBottom: sp[8] }, para: { marginTop: sp[12] }, break: { width: sp[40], height: k.stroke, marginTop: sp[24], marginBottom: sp[8] },
-  question: { marginTop: sp[32], gap: sp[10] }, reply: { paddingHorizontal: sp[18], paddingVertical: sp[12] }, answer: { gap: sp[8] }, subjects: { flexDirection: 'row', flexWrap: 'wrap', gap: sp[8] },
+  after: { marginTop: sp[10] }, block: { marginTop: sp[24], gap: sp[10] }, flush: { marginLeft: -sp[12] }, shrink: { flex: 1 }, label: { flexShrink: 0 },
+  days: { gap: sp[8], marginTop: sp[20] }, day: { alignItems: 'flex-start' }, earlier: { marginTop: sp[40], gap: sp[4] }, old: { marginHorizontal: -sp[12], paddingHorizontal: sp[12], paddingVertical: sp[8] },
+  sets: { marginTop: sp[14] }, set: { flexDirection: 'row', alignItems: 'baseline', gap: sp[16], borderTopWidth: k.hair, paddingVertical: sp[8], marginTop: sp[2] }, choice: { paddingHorizontal: sp[18], paddingVertical: sp[14] },
+  sides: { marginTop: sp[18], gap: sp[18] }, airy: { marginTop: sp[24], gap: sp[24] }, side: { gap: sp[4] }, others: { marginTop: sp[28], marginBottom: sp[10] },
 });

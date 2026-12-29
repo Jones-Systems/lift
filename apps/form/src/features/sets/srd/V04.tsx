@@ -31,7 +31,7 @@ export function V04({ initial = '', onScreen }: VersionProps) {
   return (
     <View style={[s.fill, { backgroundColor: color.paper }]} testID="srd-v4">
       <View style={[s.stage, { height: high + room.top, backgroundColor: color.calm, paddingTop: room.top }]}>
-        <Person at={at} go={reps} onRep={setCount} turn={turn} still={calm} onLive={onLive} style={s.fill} testID="srd-person" label={`3D person ${phase === 'read' ? LABELS[step] : 'doing a hinge'}`} />
+        <Person at={at} go={reps} onRep={setCount} bar={phase === 'move' || phase === 'read'} turn={turn} still={calm} onLive={onLive} style={s.fill} testID="srd-person" label={`3D person ${phase === 'read' ? LABELS[step] : 'doing a hinge'}`} />
         <View style={[s.over, { top: room.top }]} pointerEvents="box-none">
           {phase === 'move' ? <View /> : <Round icon="chevron-left" label="Back" onPress={() => (phase === 'read' && step > 0 ? goTo(step - 1) : leave())} fill="paper" testID="srd-back" />}
           {live ? <Round icon="rotate-ccw" label="Turn the person" onPress={() => setTurn((x) => x + 1)} fill="paper" testID="srd-turn" /> : null}

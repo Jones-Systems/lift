@@ -5,6 +5,7 @@ import { afterEach, expect, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { VERSIONS } from '../../src/features/sets/srd/GalleryPage';
 import { CHANGES, changed, find, offered, PIECES, planMove, reduce, START } from '../../src/features/sets/srd/model';
+import { follow } from '../../src/features/sets/srd/V03';
 import { nextWeight } from '../../src/features/sets/srd/V09';
 
 afterEach(async () => { await cleanup(); });
@@ -22,6 +23,13 @@ test('pain leads to seeing someone and cannot be turned off', () => {
   const s = reduce(reduce(START, { type: 'hide', id: 'sore' }), { type: 'fewer', topic: 'Looking after yourself', on: true });
   expect(offered(s, 'sore')).toBe(true);
   expect(offered(reduce(START, { type: 'fewer', topic: 'Technique', on: true }), 'hinge')).toBe(false);
+});
+
+test('two answers always lead to an end, and pain only to seeing someone', () => {
+  for (const id of ['weight', 'hinge', 'rest', 'sore'] as const) for (const path of [[0, 0], [0, 1], [1, 0], [1, 1]] as const) {
+    const { end, pair } = follow(id, path); expect(end ?? null).not.toBeNull(); expect(pair).toBeUndefined();
+  }
+  expect(follow('hinge', [1, 1]).end?.see).toBe(true); expect(follow('sore', [1]).end?.see).toBe(true);
 });
 
 test('a source is named only with its address', () => { for (const p of PIECES) if (p.source) expect(p.source.url).toMatch(/^https:\/\//); });
