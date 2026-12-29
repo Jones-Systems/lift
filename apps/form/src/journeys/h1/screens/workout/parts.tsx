@@ -50,7 +50,7 @@ export function Frame({ live, filled, status, children, foot }: { live: Live; fi
   const clear: Light = on ? { ...l, page: 'linear-gradient(transparent, transparent)', pageFlat: 'transparent', soft: l.id === 'clinical' && !l.night ? l.onActionSoft : l.soft } : l;
   return <View style={[{ flex: 1, overflow: 'hidden' }, wash(l.page, l.pageFlat)]}>
     {on && <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, height: tall + soft, transform: [{ translateY: (1 - filled) * tall - filled * soft }], transitionProperty: 'transform', transitionDuration: 600, transitionTimingFunction: 'linear' }, wash(`linear-gradient(180deg, ${level[at][0]} 0px, ${level[at][1]} ${soft}px, ${level[at][1]} 100%)`)]} />}
-    <View accessibilityLiveRegion="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}><T kind="small">{status}</T></View>
+    <View accessibilityLiveRegion="polite" style={{ position: 'absolute', width: border.thin, height: border.thin, overflow: 'hidden' }}><T kind="small">{status}</T></View>
     <LightContext.Provider value={clear}>
       <Screen title={tight ? ' ' : time} tabs={false} scroll={false} right={<Round icon="pause" label="Pause the workout" tone="plate" onPress={() => { act({ do: 'pause' }); act({ do: 'go', screen: 'coach' }); }} />} foot={foot}>{tight && <T kind="label">{time}</T>}{children}</Screen>
     </LightContext.Provider>
