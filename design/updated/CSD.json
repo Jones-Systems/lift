@@ -1,0 +1,35 @@
+{
+  "code": "CSD",
+  "new": true,
+  "title": "Simple or detailed: ten takes",
+  "state": "draft",
+  "summary": "Ten ways to choose how much Form shows you on Today, during a set and on Progress, in place of one switch in Settings.",
+  "changes": [
+    "1. Standard: every number has a handle; pull it open where it sits, and pin it if you want it to stay.",
+    "2. Standard: Less and More at the foot of each screen, naming what the next press adds, remembered for that screen.",
+    "3. Standard: your own workout shown three ways; tap the one you would use and the whole app follows.",
+    "4. Standard: everything starts folded; after you open the same thing three times, Form asks whether to leave it open.",
+    "5. Refined: each screen is a short note, and an underlined phrase grows into its figures inside the sentence.",
+    "6. Refined: detail belongs to a day; training days are one short page and your planning day gets the long one.",
+    "7. Refined: you choose the questions you want answered every time, and can ask anything else once.",
+    "8. Clinical: one smooth scale for the whole app adds one piece at a time, live, before you keep it.",
+    "9. Clinical: arrange each screen from real pieces, save it by name and swap between names.",
+    "10. Clinical: every screen is short; borrow the full picture for a look, a set or a workout and it goes back."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    { "title": "1. Standard: pull a number open and pin it", "path": "?gallery=1&page=set-csd&chrome=0&v=1" },
+    { "title": "2. Standard: less and more on each screen", "path": "?gallery=1&page=set-csd&chrome=0&v=2" },
+    { "title": "3. Standard: your workout shown three ways", "path": "?gallery=1&page=set-csd&chrome=0&v=3" },
+    { "title": "4. Standard: Form asks after three looks", "path": "?gallery=1&page=set-csd&chrome=0&v=4" },
+    { "title": "5. Refined: a short note that unfolds", "path": "?gallery=1&page=set-csd&chrome=0&v=5" },
+    { "title": "6. Refined: the long page on your planning day", "path": "?gallery=1&page=set-csd&chrome=0&v=6" },
+    { "title": "7. Refined: the questions you want answered", "path": "?gallery=1&page=set-csd&chrome=0&v=7" },
+    { "title": "8. Clinical: one smooth scale for everything", "path": "?gallery=1&page=set-csd&chrome=0&v=8" },
+    { "title": "9. Clinical: arrange it and save it by name", "path": "?gallery=1&page=set-csd&chrome=0&v=9" },
+    { "title": "10. Clinical: borrow the full picture", "path": "?gallery=1&page=set-csd&chrome=0&v=10" }
+  ]
+}
