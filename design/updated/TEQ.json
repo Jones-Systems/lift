@@ -2,8 +2,8 @@
   "code": "TEQ",
   "new": true,
   "title": "The equipment you have, and training while away: ten takes",
-  "state": "draft",
-  "summary": "Ten ways to fit the plan to what is really there, from asking one question on arrival to a trip shown as marked changes. Draft. All ten versions were looked at at 402 by 874 and with large text, all but 4 at 375 by 667, and all ten were tapped through to the end. Small fixes made after that have not been seen on screen yet: 2 and 8 at large text, two lines of wording in 8, and line breaks and text button alignment in all ten. Reduced motion has not been looked at.",
+  "state": "ready",
+  "summary": "Ten ways to fit the plan to what is really there, from asking one question on arrival to a trip shown as marked changes. All ten versions were looked at on screen in this exact app code, at 402 by 874, at 375 by 667 and with large text, and tapped through to the end. With reduced motion, only 5, 6 and 7 were tapped through, and nothing faded in after a tap. Known weak spots: at large text the date in 4 and the key in 8 break awkwardly, 2, 9 and 10 show similar movement lists, and 8 is the most technical.",
   "changes": [
     "1. Standard: no equipment list. The app asks “Can you do this here?” about two or three movements and the workout fills in as you answer.",
     "2. Standard: the calendar is the main thing. Tap the first and last day away, pick the place, and see what changes on those days.",
