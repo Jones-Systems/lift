@@ -3,7 +3,7 @@
 // Learned from choosing a translation of a book by reading the same page in each.
 import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { example, MOVE, trainerOf, useAsk, WAYS, wayOf, type Ask, type Trainer } from './data';
+import { example, MOVE, trainerOf, useAsk, WAYS, wayOf, whenOf, type Ask, type Trainer } from './data';
 import { Btn, By, Checks, Disc, Enter, Field, Fold, Grow, H, Hurts, Later, Line, Lnk, Screen, Shares, T, Tag, Top, Undo, useNav, usePhone, useRoomy, V } from './kit';
 import { Person } from './Person';
 import { useSkin } from './skin';
@@ -88,7 +88,7 @@ export function V6({ start }: { start?: string }) {
     );
     case 'waiting': return (
       <Screen name="waiting" room={skin.person} foot={<Later label={`${who.name} answers`} onPress={() => { act({ type: 'answer' }); nav.land('reply'); }} />}>
-        <V g={5} style={s.calm}><Disc who={chosen.who} size={px.discBig} /><T k="title" head>{`${way.when}, with ${who.name}.`}</T>
+        <V g={5} style={s.calm}><Disc who={chosen.who} size={px.discBig} /><T k="title" head>{`${whenOf(a)}, with ${who.name}.`}</T>
           {way.id === 'message' ? sent ? <T k="lead">{`“${sent}”`}</T> : <Field placeholder="Write your question" onSend={setSent} /> : <T>We’ll remind you an hour before.</T>}
           {a.undo ? <Undo api={api} /> : null}
           <V>{way.id === 'call' || way.id === 'visit' ? <Lnk label="Choose another time" onPress={() => act({ type: 'move', slot: a.slot === 'fri' ? 'sat' : 'fri' })} id="move" /> : null}<Lnk label="Cancel" onPress={() => { act({ type: 'cancel' }); nav.land('who'); }} id="cancel" /></V></V>

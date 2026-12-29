@@ -3,7 +3,7 @@
 // Learned from driving lessons: named skills, signed off one by one, and the file goes with you to another teacher.
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { example, MOVE, TRAINERS, trainerOf, useAsk, wayOf, type Ask, type Trainer, type Way } from './data';
+import { example, MOVE, TRAINERS, trainerOf, useAsk, wayOf, whenOf, type Ask, type Trainer, type Way } from './data';
 import { AppMark, Btn, By, Checks, Disc, Enter, Fold, H, Hurts, Icon, Later, Line, Lnk, Screen, Shares, Sheet, T, Tag, Top, Undo, useNav, usePhone, useRoomy, V } from './kit';
 import { Person } from './Person';
 import { useSkin } from './skin';
@@ -101,7 +101,7 @@ export function V9({ start }: { start?: string }) {
     );
     case 'booked': return (
       <Screen name="booked" tabs="plan" foot={<Later label={wayAt(at) === 'video' ? 'filmed and checked' : 'it is time'} onPress={() => { if (wayAt(at) === 'call') nav.go('step'); else { act({ type: 'answer' }); nav.land('result'); } }} />}>
-        <V g={5} style={s.first}><V g={1}><T k="title" head>{`Step ${at + 1} is in your plan`}</T><T k="small" c="soft">{`${way.when} · ${way.name.toLowerCase()} with ${who.name}`}</T></V>
+        <V g={5} style={s.first}><V g={1}><T k="title" head>{`Step ${at + 1} is in your plan`}</T><T k="small" c="soft">{`${whenOf(a)} · ${way.name.toLowerCase()} with ${who.name}`}</T></V>
           <By who={who.id} note="A person. Teaches all four steps" /><T k="lead">{step.goal}</T>
           <V g={1}><By who="app" note="The app. Shows the cue and counts" size={px.discSmall} /><T>{step.cue}</T></V>
           {a.undo ? <Undo api={api} /> : null}

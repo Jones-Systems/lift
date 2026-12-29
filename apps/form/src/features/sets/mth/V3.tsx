@@ -105,7 +105,7 @@ export function V3({ start }: { start?: string }) {
         <V><T k="head">{`What ${who.name} may see before`}</T><Shares api={api} ids={['sets', 'plan', 'history', 'note']} /></V>
         {a.way === 'call' ? <T k="small" c="soft">During the call they see your camera while it is on. Nothing is recorded.</T> : null}
       </V>
-      <Sheet open={sheet === 'ways'} onClose={() => setSheet(null)} title="Other ways to get help">{WAYS.map((w) => <Line key={w.id} title={`${w.name} · ${example(w.price)}`} detail={`${w.what}. ${w.when}`} on={a.way === w.id} onPress={() => { act({ type: 'set', patch: { way: w.id } }); setSheet(null); }} id={`way-${w.id}`} />)}</Sheet>
+      <Sheet open={sheet === 'ways'} onClose={() => setSheet(null)} title="Other ways to get help">{WAYS.map((w) => <Line key={w.id} title={`${w.name} · ${example(w.price)}`} detail={`${w.what}. ${w.when}`} on={a.way === w.id} onPress={() => { act({ type: 'set', patch: { way: w.id, slot: a.slot } }); setSheet(null); }} id={`way-${w.id}`} />)}</Sheet>
     </Screen>
   );
   const dropped = nav.at === 'dropped', offer = done ? OFFERS.find((id) => !a.kept.includes(id)) : undefined;
@@ -122,18 +122,18 @@ export function V3({ start }: { start?: string }) {
             ) : (
               <>
                 <H g={3} style={s.faces}><Grow /><Disc who={who.id} size={tall ? px.face : px.discBig} /><Grow><View style={[s.mine, { backgroundColor: skin.quiet }]}><Icon name={cam ? 'person-standing' : 'eye-off'} size={px.icon} color={skin.ink} /><T k="tag">{cam ? 'You' : 'Off'}</T></View></Grow></H>
-                <Enter key={said}><T live>{`“${said}”`}</T>{offer ? <H g={2} between wrap={roomy}><T k="strong" style={s.grow}>{change(a, offer).after}</T><Chip role="button" label={offer === 'cue' ? 'Keep as my cue' : `Use ${change(a, offer).after}`} onPress={() => { act({ type: 'keep', id: offer }); if (offer === 'kg') setKg(parseInt(change(a, 'kg').after, 10)); }} id={`keep-${offer}`} /></H> : null}</Enter>
+                <Enter key={said}><T live>{`“${said}”`}</T>{offer ? <H g={2} between wrap={roomy}><T k="strong" style={s.grow}>{change(a, offer).after}</T><Chip role="button" label={offer === 'cue' ? 'Keep it' : `Use ${change(a, offer).after}`} onPress={() => { act({ type: 'keep', id: offer }); if (offer === 'kg') setKg(parseInt(change(a, 'kg').after, 10)); }} id={`keep-${offer}`} /></H> : null}</Enter>
               </>
             )}
           </View>
-          <H between>
+          <H between wrap={roomy}>
             <H g={1}><IconBtn quiet icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Turn my sound off' : 'Turn my sound on'} onPress={() => setMic(!mic)} id="mic" /><IconBtn quiet icon={cam ? 'eye' : 'eye-off'} label={cam ? 'Turn my camera off' : 'Turn my camera on'} onPress={() => setCam(!cam)} id="cam" /></H>
             <Lnk label={dropped ? 'Back to the call' : 'Bad line?'} onPress={() => nav.land(dropped ? 'call' : 'dropped')} id="drop" />
             <Lnk label="End call" onPress={() => { act({ type: 'answer' }); act({ type: 'clear-undo' }); nav.land('after'); }} id="end" />
           </H>
         </ScrollView>
       </View>
-      <View style={[s.controls, roomy && s.low, { paddingHorizontal: skin.gutter }]}>
+      <View style={[s.controls, roomy ? null : s.grow, { paddingHorizontal: skin.gutter }]}>
         {roomy ? null : <T k="title" head lines={1}>{MOVE.name}</T>}
         <T testID="cue">{plan.cue}</T>
         {roomy && !a.undo ? null : a.undo ? <Undo api={api} onUndo={() => setKg(MOVE.kg)} /> : <T k="small" c="soft">{done >= MOVE.sets ? 'All 3 sets logged' : `Set ${done + 1} of 3 · ${plan.from.cue ? `cue from ${who.name}, a person` : 'aim for 8–10'}`}</T>}
@@ -148,5 +148,5 @@ const s = StyleSheet.create({
   first: { paddingTop: sp(3) }, grow: { flex: 1 }, day: { alignItems: 'center', gap: sp(1), minWidth: px.target }, date: { width: px.day, height: px.day, borderRadius: px.day, alignItems: 'center', justifyContent: 'center' },
   block: { flexDirection: 'row', gap: sp(3), marginBottom: sp(1.5) }, clock: { width: px.target, paddingTop: sp(2) }, bar: { flex: 1, paddingHorizontal: sp(4), paddingVertical: sp(2), justifyContent: 'center' }, blockTop: { flexDirection: 'row', alignItems: 'center', gap: sp(2) },
   right: { flexShrink: 1, textAlign: 'right' }, stage: { overflow: 'hidden', borderBottomLeftRadius: px.corner, borderBottomRightRadius: px.corner }, callIn: { gap: sp(2), paddingBottom: sp(2) }, theirs: { flex: 1, padding: sp(4), justifyContent: 'space-between', gap: sp(2) }, faces: { flex: 1 }, middle: { flex: 1, alignItems: 'center', justifyContent: 'center' }, self: { alignSelf: 'center' },
-  mine: { alignSelf: 'flex-end', borderRadius: px.cornerIn, alignItems: 'center', justifyContent: 'center', width: px.target + sp(3), height: px.target + sp(4) }, controls: { flex: 1, paddingTop: sp(3), gap: sp(1) }, low: { flex: 0 }, log: { marginTop: sp(3) },
+  mine: { alignSelf: 'flex-end', borderRadius: px.cornerIn, alignItems: 'center', justifyContent: 'center', width: px.target + sp(3), height: px.target + sp(4) }, controls: { paddingTop: sp(3), gap: sp(1) }, log: { marginTop: sp(3) },
 });

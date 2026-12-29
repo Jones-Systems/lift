@@ -46,7 +46,7 @@ export function V1({ start }: { start?: string }) {
     </Screen>
   );
 
-  const stage = (at: number, moving: boolean) => <Person room={skin.quiet} label={`A 3D person doing a ${name.toLowerCase()}`} move={calf ? CALF.id : 'romanian-deadlift'} playing={moving && !calm} at={calm ? 0.5 : at} style={s.fill} />;
+  const stage = (at: number, moving: boolean) => <Person room={skin.quiet} label={`A 3D person doing a ${name.toLowerCase()}`} move={calf ? CALF.id : 'romanian-deadlift'} playing={moving && !calm} at={calm ? 0.5 : at} zoom={0.86} style={s.fill} />;
   const strip = nav.at === 'waiting' ? 'Trainer A has your question' : null;
   const panel = (inside: React.ReactNode) => <ScrollView style={[s.fill, { backgroundColor: skin.person }]} contentContainerStyle={[s.panel, { paddingHorizontal: skin.gutter }]} showsVerticalScrollIndicator={false}><Enter key={nav.at}>{inside}</Enter></ScrollView>;
 
@@ -109,7 +109,7 @@ export function V1({ start }: { start?: string }) {
             <Line title="Money back" detail="No reason needed" onPress={() => { act({ type: 'cancel' }); nav.land('set'); }} id="refund" />
           </V>) : null}
       </View>
-      <View style={[s.controls, cover && s.low, { paddingHorizontal: skin.gutter }]}>
+      <View style={[s.controls, cover ? null : s.fill, { paddingHorizontal: skin.gutter }]}>
         {cover ? null : <><T k="title" head lines={1}>{name}</T><T testID="cue">{cue}</T></>}
         {cover ? null : nav.at === 'used' && a.undo ? <Undo api={api} onUndo={() => nav.land('answer')} /> : a.status === 'cancelled' && a.undo ? <Undo api={api} onUndo={() => nav.land('waiting')} /> : <T k="small" c="soft">{over ? 'All 3 sets logged' : `Set ${count + 1} of 3 · ${!calf && plan.from.cue ? `cue from ${person.name}, a person` : 'aim for 8–10'}`}</T>}
         {cover ? null : <Grow />}
@@ -123,5 +123,5 @@ export function V1({ start }: { start?: string }) {
 const s = StyleSheet.create({
   fill: { flex: 1 }, full: { alignSelf: 'stretch' }, grow: { flex: 1 }, topGap: { paddingTop: sp(4) }, stage: { overflow: 'hidden', borderBottomLeftRadius: px.corner, borderBottomRightRadius: px.corner },
   over: { ...StyleSheet.absoluteFill, paddingVertical: sp(3), alignItems: 'flex-start', gap: sp(2) }, strip: { alignSelf: 'stretch', paddingHorizontal: sp(4), paddingTop: sp(2) },
-  panel: { paddingVertical: sp(4) }, moment: { height: px.stageLeast }, controls: { flex: 1, paddingTop: sp(3), gap: sp(1) }, low: { flex: 0 }, wait: { paddingBottom: sp(3) }, log: { marginTop: sp(3) },
+  panel: { paddingVertical: sp(4) }, moment: { height: px.stageLeast }, controls: { paddingTop: sp(3), gap: sp(1) }, wait: { paddingBottom: sp(3) }, log: { marginTop: sp(3) },
 });

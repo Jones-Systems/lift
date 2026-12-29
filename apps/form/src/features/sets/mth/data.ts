@@ -35,6 +35,8 @@ export const SLOTS: readonly { id: Slot; day: string; date: string; time: string
   { id: 'fri', day: 'Fri', date: '9', time: '7:30 am', label: 'Friday, 7:30 am', until: 'Thursday, 7:30 pm', free: ['c'] },
   { id: 'sat', day: 'Sat', date: '10', time: '10:00 am', label: 'Saturday, 10:00 am', until: 'Friday noon', free: ['b', 'c', 'd'] },
 ];
+/** The day a kind of help usually starts from, until someone picks another. */
+const USUAL: Partial<Record<Way, Slot>> = { call: 'thu', visit: 'sat' };
 export const slotOf = (id: Slot | null) => SLOTS.find((s) => s.id === id) ?? SLOTS[0];
 
 /* ---------------- who ---------------- */
@@ -86,7 +88,7 @@ export const ADVICE: Record<Need, Advice> = {
   depth: { say: 'Go down until the bar is just below your knees, then stand up again. If your legs feel tight sooner, stop there. Lower is not better in this one.', cue: 'Stop just below your knees.', why: 'Lighter lets you find that spot.', kg: 25, pace: '3 seconds down', at: 0.46 },
   feel: { say: 'You should feel a stretch down the back of your thighs. If your lower back is doing most of the work, push your hips further back and go less deep.', cue: 'Feel the back of your thighs.', why: 'Lighter makes the stretch easier to notice.', kg: 20, pace: 'Pause 1 second low', at: 0.5 },
   start: { say: 'Stand tall with the bar against your thighs. Soften your knees a little, then push your hips back as if closing a car door behind you. The bar goes down because your hips go back.', cue: 'Close a car door with your hips.', why: 'Practise the first part before adding weight.', kg: 20, pace: '3 seconds down', at: 0.2 },
-  load: { say: 'Stay with a weight you could lift three more times at the end of the set. If the last two are shaky, it is too much for now.', cue: 'Finish with three left in you.', why: 'Your last set slowed down at 30 kg.', kg: 25, pace: '3 seconds down', at: 0.5 },
+  load: { say: 'Stay with a weight you could lift three more times at the end of the set. If the last two are shaky, it is too much for now.', cue: 'Finish with three left in you.', why: 'You did two reps fewer in your last set.', kg: 25, pace: '3 seconds down', at: 0.5 },
 };
 
 export type Piece = 'cue' | 'kg' | 'pace';
@@ -113,13 +115,16 @@ export const fresh = (over: Partial<Ask> = {}): Ask =>
 export function missing(a: Ask): string[] {
   return [a.need ? null : 'what you need', a.who ? null : 'who helps', a.agreed === null ? 'the price' : null].filter((x): x is string => x !== null);
 }
+/** When it happens: the chosen time for a call or a visit, otherwise when an answer comes. */
+export const whenOf = (a: Ask): string => (a.way === 'call' || a.way === 'visit' ? slotOf(a.slot).label : wayOf(a.way).when);
 const plain = (a: Ask): Ask => ({ ...a, undo: null });
 const without = <T,>(list: readonly T[], x: T) => list.filter((y) => y !== x);
 
 export function reducer(a: Ask, act: Act): Ask {
   switch (act.type) {
     case 'set': {
-      const next = { ...a, ...act.patch, undo: null }, terms = next.way !== a.way || next.who !== a.who || next.slot !== a.slot;
+      const usual = act.patch.way && act.patch.way !== a.way && !act.patch.slot ? USUAL[act.patch.way] : undefined;
+      const next = { ...a, ...(usual ? { slot: usual } : null), ...act.patch, undo: null }, terms = next.way !== a.way || next.who !== a.who || next.slot !== a.slot;
       return terms && a.status === 'draft' ? { ...next, agreed: null } : next;
     }
     case 'share': return { ...a, shares: a.shares.includes(act.id) ? without(a.shares, act.id) : [...a.shares, act.id] };

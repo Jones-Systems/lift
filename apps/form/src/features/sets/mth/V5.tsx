@@ -114,7 +114,7 @@ export function V5({ start }: { start?: string }) {
         <V g={5}>
           <By who={who.id} note="A person. Sunday, 11 October" right={<Tag>Sample</Tag>} />
           <T k="lead">You did three workouts in your first full week. That is the part most people find hardest.</T>
-          <T k="lead">On the Romanian deadlift your last set was slower than the first two. You wrote that you feel it in your lower back more than your legs.</T>
+          <T k="lead">On the Romanian deadlift your last set was slower than the first two. That is common with a movement this new.</T>
           <T k="lead">Think of the stretch down the back of your thighs. When it stops growing, you are low enough.</T>
           {offer('cue', 'New cue: “Feel the back of your thighs.”')}
           <T k="lead">I’d also take some weight off for two weeks, so the stretch is easier to notice.</T>

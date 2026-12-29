@@ -98,7 +98,7 @@ export function V4({ start }: { start?: string }) {
         ) : null}
         {nav.at === 'agree' ? (
           <V g={4}>
-            {bubble({ from: 'app', text: `${who.name} fits your note best. ${who.works}.` }, 0)}
+            {bubble({ from: 'app', text: a.who === 'a' ? `${who.name} fits your note best. ${who.works}.` : `${who.name} could help too. ${who.works}.` }, 0)}
             <V g={3} style={[s.terms, { backgroundColor: skin.person, borderRadius: skin.radius }]}>
               <By who={who.id} right={<Lnk label="Someone else" onPress={() => act({ type: 'swap' })} id="swap" />} /><T>{who.style}.</T>
               <H between top><T k="strong">{way.name}</T><T k="small" style={s.right}>{way.when}</T></H><H between><T k="strong">Price</T><T k="strong">{example(way.price)}</T></H><H between top><T k="strong">Cancelling</T><T k="small" style={s.right}>{way.cancel}</T></H>

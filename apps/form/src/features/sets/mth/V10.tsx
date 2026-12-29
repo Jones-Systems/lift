@@ -18,7 +18,7 @@ const begin = (at?: string): Partial<Ask> => ({ need: 'depth', who: 'd', way: 'v
 export function V10({ start }: { start?: string }) {
   const nav = useNav<At>('move', states, start), api = useAsk(begin(start)), [a, act] = api, skin = useSkin();
   const [days, setDays] = useState<number>(7), [price, setPrice] = useState<string>('20'), [copied, setCopied] = useState(false), [sheet, setSheet] = useState<'end' | 'edit' | null>(null), [unfit, setUnfit] = useState(false), [both, setBoth] = useState(false), [ask, setAsk] = useState<Way | null>(null), [asked, setAsked] = useState(false), [last, setLast] = useState(false);
-  const plan = planNow(a), way = wayOf(a.way), has = (id: Share) => a.shares.includes(id), cost = price === 'free' ? 'Nothing' : `$${price}`;
+  const plan = planNow(a), way = wayOf(a.way), has = (id: Share) => a.shares.includes(id), cost = price === 'free' ? 'no charge' : `$${price}`;
 
   /** The trainer's side of the pass, drawn as they will see it. It changes as you switch things on and off. */
   const theirs = (
@@ -55,7 +55,7 @@ export function V10({ start }: { start?: string }) {
     );
     case 'hurts': return <Screen name="hurts" top={<Top onBack={nav.back} />}><Hurts onBack={() => (nav.back ?? (() => nav.land('move')))()} /></Screen>;
     case 'none': return (
-      <Screen name="none" top={<Top onBack={nav.back ?? (() => nav.land('move'))} title="Without your own trainer" />} foot={ask && !asked ? <Btn label={`Ask Trainer A for ${example(wayOf(ask).price)}`} onPress={() => setAsked(true)} id="ask-form" /> : undefined}>
+      <Screen name="none" top={<Top onBack={nav.back ?? (() => nav.land('move'))} title="No trainer yet" />} foot={ask && !asked ? <Btn label={`Ask Trainer A for ${example(wayOf(ask).price)}`} onPress={() => setAsked(true)} id="ask-form" /> : undefined}>
         <V g={5}><V g={2}><By who="app" note="The app. Free, now" /><T>Stand a hand’s width from a wall, facing away. Reach back with your hips until they touch it. That is the bend this lift needs.</T></V>
           <V g={1}><T k="head" head>Or a trainer who works with Form</T>{asked && ask ? <Enter><V g={2}><By who="a" note={`A person. ${wayOf(ask).when}`} right={<Lnk label="Undo" onPress={() => setAsked(false)} id="undo-ask" />} /><T>{`They have your question. ${example(wayOf(ask).price)}, paid once they have helped.`}</T></V></Enter>
             : WAYS.map((w) => <Line key={w.id} title={w.name} detail={w.what} right={<T k="small">{example(w.price)}</T>} on={ask === w.id} onPress={() => setAsk(w.id)} id={`form-${w.id}`} />)}<T k="small" c="soft">Form has seen their ID and teaching certificate. A sample: how trainers are checked is not decided yet.</T></V></V>
@@ -70,7 +70,7 @@ export function V10({ start }: { start?: string }) {
     case 'terms': return (
       <Screen name="terms" top={<Top onBack={nav.back ?? (() => nav.land('pass'))} title="What you agreed" />} foot={<Btn label="Make the pass" onPress={() => { act({ type: 'agree', price: price === 'free' ? 0 : Number(price) }); act({ type: 'book' }); nav.land('code'); }} id="make" />}>
         <V g={5}><T>So you both have it in writing. They confirm it when they open the pass.</T>
-          <V g={2}><T k="head" head>How they help</T><H g={2} wrap>{WAYS.map((w) => <Chip key={w.id} label={w.name} on={a.way === w.id} onPress={() => act({ type: 'set', patch: { way: w.id } })} id={`way-${w.id}`} />)}</H></V>
+          <V g={2}><T k="head" head>How they help</T><H g={2} wrap>{WAYS.map((w) => <Chip key={w.id} label={w.name} on={a.way === w.id} onPress={() => act({ type: 'set', patch: { way: w.id, slot: a.slot } })} id={`way-${w.id}`} />)}</H></V>
           <V g={2}><T k="head" head>When</T><H g={2} wrap>{(['thu', 'fri', 'sat'] as const).map((id) => <Chip key={id} label={{ thu: 'Thu, 6:10 pm', fri: 'Fri, 7:30 am', sat: 'Sat, 10:00 am' }[id]} on={a.slot === id} onPress={() => act({ type: 'set', patch: { slot: id } })} id={`slot-${id}`} />)}</H></V>
           <V g={2}><T k="head" head>What it costs</T><H g={2} wrap>{PRICES.map((x) => <Chip key={x.id} label={x.label} on={price === x.id} onPress={() => setPrice(x.id)} id={`price-${x.id}`} />)}</H><T k="small" c="soft">Example amounts. You settle it with them; Form takes no payment and no share.</T></V>
           <V g={2} style={[s.warn, { backgroundColor: skin.warn, borderRadius: skin.radius }]}><T k="strong">Form hasn’t checked this person</T><Checks version={10} /></V></V>

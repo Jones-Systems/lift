@@ -55,11 +55,11 @@ export function V7({ start }: { start?: string }) {
     }
     case 'hurts': return <Screen name="hurts" top={<Top onBack={nav.back ?? (() => nav.land('plan'))} />}><Hurts onBack={() => (nav.back ?? (() => nav.land('plan')))()} /></Screen>;
     case 'hour': return (
-      <Screen name="hour" top={<Top onBack={nav.back ?? (() => nav.land('plan'))} />} foot={<Btn disabled={spot === null} label={spot === null ? 'Choose ten minutes' : `Hold ${time} for ${example(PRICE)}`} onPress={() => { act({ type: 'set', patch: { way: 'visit' } }); act({ type: 'agree', price: PRICE }); act({ type: 'book' }); nav.land('held'); }} id="hold" />}>
+      <Screen name="hour" top={<Top onBack={nav.back ?? (() => nav.land('plan'))} />} foot={<Btn disabled={spot === null} label={spot === null ? 'Choose ten minutes' : `Hold ${time} for ${example(PRICE)}`} onPress={() => { act({ type: 'set', patch: { way: 'visit', slot: a.slot } }); act({ type: 'agree', price: PRICE }); act({ type: 'book' }); nav.land('held'); }} id="hold" />}>
         <V g={5}>
           <V g={3}>
             <T k="title" head>{`${hour.day}, ${hour.span}`}</T>
-            <By who={hour.who} note="A person, at your gym by the racks" right={tall ? <Tag>Sample</Tag> : undefined} />
+            <By who={hour.who} note="A person, by the racks" right={<Tag>Sample</Tag>} />
           </V>
           <View style={[s.hour, { backgroundColor: skin.quiet, borderRadius: skin.radius }]} accessibilityRole="radiogroup" accessibilityLabel="Ten-minute spots">
             {hour.times.map((x, i) => {
@@ -153,7 +153,7 @@ export function V7({ start }: { start?: string }) {
         <Screen name="after" top={<Top onBack={nav.back ?? (() => nav.land('plan'))} />} foot={<Btn label="Done" onPress={() => { act({ type: 'clear-undo' }); nav.land('later'); }} id="close-page" />}>
           <V g={5}><V g={3}><T k="title" head>{`What ${who.name} wrote down`}</T><By who={who.id} note={`A person. ${hour.day}, ten minutes`} right={<Tag>Sample</Tag>} /></V>
             <T k="lead">You bend well when you don’t think about the bar. Your lowest point is just below the knee. That is far enough.</T>
-            {pieces.map((id) => { const c = change(a, id), on = a.kept.includes(id); return <V key={id} g={1}><T k="small" c="soft">{on ? `${c.name}, from Monday` : `${c.name}, now “${c.before.replace(/\.$/, '')}”`}</T><T k="head">{c.after}</T>{on ? <Lnk label="Undo" onPress={() => act({ type: 'leave', id })} id={`undo-${id}`} /> : <Lnk label="Put it in my plan" onPress={() => act({ type: 'keep', id })} id={`use-${id}`} />}</V>; })}
+            {pieces.map((id) => { const c = change(a, id), on = a.kept.includes(id); return <V key={id} g={1}><T k="small" c="soft">{on ? `${c.name}, from Monday` : `${c.name}, now ${id === 'cue' ? `“${c.before.replace(/\.$/, '')}”` : c.before}`}</T><T k="head">{c.after}</T>{on ? <Lnk label="Undo" onPress={() => act({ type: 'leave', id })} id={`undo-${id}`} /> : <Lnk label="Put it in my plan" onPress={() => act({ type: 'keep', id })} id={`use-${id}`} />}</V>; })}
             <V g={3}><T k="head" head>Would you walk up again?</T><H g={2} wrap><Chip label="Yes" on={again === 'yes'} onPress={() => setAgain('yes')} id="again-yes" /><Chip label="Once was enough" on={again === 'once'} onPress={() => setAgain('once')} id="again-once" /><Chip label="Not a good fit" on={again === 'other'} onPress={() => setAgain('other')} id="again-other" /></H>
               {again === 'other' ? <Enter><T>{`Only Form sees this. You get the ${example(PRICE)} back, and we’ll tell you when someone else is there.`}</T></Enter> : again === 'yes' ? <Enter><T>{`${who.name} is there every ${hour.day}. Nothing is held until you say so.`}</T></Enter> : null}</V></V>
         </Screen>

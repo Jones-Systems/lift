@@ -272,8 +272,8 @@ export function Hurts({ onBack, back = 'It doesn’t hurt, I’m only unsure' }:
     <V g={3} style={[s.hurts, { backgroundColor: skin.warn, borderRadius: skin.radius }]} testID="hurts">
       <T k="head" head live>{out ? 'Left out for today' : 'Stop this movement for today'}</T>
       <T>Get help right away for chest pain, trouble breathing, fainting, or sudden weakness or numbness.</T>
-      <T>{out ? 'The rest of your workout stays. If it hurts again, see a doctor or physiotherapist before you try this one.' : 'A trainer teaches movement and can’t tell you why something hurts. A doctor or physiotherapist can.'}</T>
       {out ? <Lnk label="Undo" onPress={() => setOut(false)} id="undo-out" /> : <Btn small kind="go" label="Leave it out today" onPress={() => setOut(true)} id="leave-out" />}
+      <T>{out ? 'The rest of your workout stays. If it hurts again, see a doctor or physiotherapist before you try this one.' : 'A trainer teaches movement and can’t tell you why something hurts. A doctor or physiotherapist can.'}</T>
       {out ? null : <Lnk label={back} onPress={onBack} id="not-hurt" />}
     </V>
   );
@@ -311,7 +311,7 @@ export const useOnce = <X,>(make: () => X): X => useMemo(make, []); // eslint-di
 /** The browser's own ring would double the field's border; the field itself shows where you are. */
 const NO_OUTLINE = { outlineStyle: 'none' } as unknown as TextStyle;
 const s = StyleSheet.create({
-  under: { alignItems: 'flex-start', paddingTop: sp(1) },
+  under: { flexDirection: 'row', paddingTop: sp(1) },
   fill: { flex: 1 }, fillAbs: StyleSheet.absoluteFill, grow: { flex: 1 }, shrink: { flexShrink: 1 }, row: { flexDirection: 'row', alignItems: 'center' }, wrap: { flexWrap: 'wrap' }, between: { justifyContent: 'space-between' }, alignTop: { alignItems: 'flex-start' },
   textCenter: { textAlign: 'center' }, tabular: { fontVariant: ['tabular-nums'] }, faded: { opacity: px.faded }, pressed: { opacity: px.pressed }, hug: { alignSelf: 'flex-start' }, selfCenter: { alignSelf: 'center' },
   scroll: { paddingBottom: sp(6) }, foot: { paddingTop: sp(2), paddingBottom: sp(2), gap: sp(2) },
