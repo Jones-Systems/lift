@@ -43,7 +43,7 @@ describe('the plan', () => {
 /** From where a version opens to a saved change, by tapping. */
 const PATHS: string[][] = [
   ['came-up', 'why-late', 'use'], ['v2-day-2', 'v2-time-0', 'v2-keep'], ['v3-lower-0', 'v3-keep'], ['v4-share', 'v4-keep'], ['v5-change', 'v5-keep'],
-  ['v6-less', 'v6-keep'], ['v7-today', 'v7-move', 'v7-keep'], ['v8-later', 'v8-keep'], ['v9-start', 'v9-save'], ['v10-day-2', 'v10-day-3', 'v10-keep'],
+  ['v6-less', 'v6-keep'], ['v7-today', 'v7-move', 'v7-keep'], ['v8-later', 'v8-keep'], ['v9-start', 'v9-save'], ['v10-day-2', 'v10-to-3', 'v10-keep'],
 ];
 test.each(VERSIONS.map((v, i) => [v.title, i] as const))('%s: a change is made, shown and undone', async (_, i) => {
   await render(<MovingYourWeek version={i + 1} state={null} motion="reduced" />);

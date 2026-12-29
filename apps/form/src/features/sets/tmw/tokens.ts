@@ -35,7 +35,7 @@ export const TYPE: Record<Role, { style: TextStyle & { fontSize: number; lineHei
   smallStrong: { style: { fontFamily: strong, fontSize: 16, lineHeight: 21 }, cap: 1.7 },
   number: { style: { fontFamily: bold, fontSize: 44, lineHeight: 48, letterSpacing: -1, fontVariant: ['tabular-nums'] }, cap: 1.25 },
   figure: { style: { fontFamily: strong, fontSize: 22, lineHeight: 27, fontVariant: ['tabular-nums'] }, cap: 1.4 },
-  mark: { style: { fontFamily: strong, fontSize: 15, lineHeight: 19 }, cap: 1.15 },
+  mark: { style: { fontFamily: strong, fontSize: 16, lineHeight: 20 }, cap: 1.15 },
 };
 
 export const S = {

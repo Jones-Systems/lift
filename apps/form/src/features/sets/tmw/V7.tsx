@@ -15,7 +15,7 @@ const itemAt = (plan: Plan, day: number): Item | undefined => (day < TODAY ? pla
 function Leaf({ plan, day, fresh, testID }: { plan: Plan; day: number; fresh: boolean; testID: string }) {
   const { look, small } = useFrame(), here = onDay(plan, day), it = itemAt(plan, day), walk = here.find((i) => !isStrength(i));
   return (
-    <Box testID={testID} f={1} rad={look.radius} bg={fresh ? look.pale : look.panel} px={14} py={small ? 12 : 18} gap={2} minH={small ? 222 : 300} style={[css.leaf, { shadowColor: look.ink }]}>
+    <Box testID={testID} f={1} rad={look.radius} bg={fresh ? look.pale : look.panel} px={14} py={small ? 12 : 18} gap={2} minH={small ? 222 : 330} style={[css.leaf, { shadowColor: look.ink }]}>
       <T r="small" c={day === TODAY ? 'accent' : 'soft'} numberOfLines={1}>{day === TODAY ? 'Today' : dayName(day)}</T><T r="head">{dateText(day)}</T>
       <Box mt={small ? 6 : 12} gap={3}>
         {it ? (
@@ -86,12 +86,12 @@ export default function V7({ state }: { state: string | null }) {
     </Page>
   ) : undefined;
 
-  const paused = plan.backOn !== null;
+  const paused = plan.backOn !== null, soon = ahead(plan)[0].day!;
   const cell = (d: number) => {
     const it = itemAt(plan, d), here = onDay(plan, d), done = here.some((i) => i.status === 'done');
     return (
       <Box key={d} minH={92}>
-        <Tap testID={`v7-day-${d}`} off={!it} label={`${dayName(d)}, ${it ? title(it) : here.length ? 'Walk' : 'free'}${it?.status === 'missed' ? ', not done' : ''}. ${it ? 'Change' : ''}`} onPress={() => open(d)} py={4}>
+        <Tap testID={`v7-day-${d}`} px={10} mx={-10} rad={look.small} bg={week.note?.day === d ? look.pale : undefined} off={!it} label={`${dayName(d)}, ${it ? title(it) : here.length ? 'Walk' : 'free'}${it?.status === 'missed' ? ', not done' : ''}. ${it ? 'Change' : ''}`} onPress={() => open(d)} py={4}>
           <T r="small" c={d === TODAY ? 'accent' : 'soft'}>{d === TODAY ? 'Today' : `${dayName(d)} ${dateNumber(d)}`}</T><T r={it ? 'lead' : 'body'} c={it?.status === 'missed' ? 'gone' : here.length ? 'ink' : 'gone'}>{it ? title(it) : here.length ? 'Walk' : 'Free'}</T>
           <T r="small" c="soft">{it?.status === 'missed' ? 'Not done' : done ? 'Done' : it ? `About ${minutes(it)} min` : ''}</T>
         </Tap>
@@ -99,7 +99,7 @@ export default function V7({ state }: { state: string | null }) {
     );
   };
   const home = (
-    <Page testID="v7-home" foot={<Box row gap={10}>{paused ? <Btn f={1} testID="v7-return" label="Come back today" onPress={() => week.put(PLAN, { text: 'Your week is back as it was.', ids: [], day: TODAY })} /> : <><Btn f={1} testID="v7-today" label="Move today’s" off={!strengthOn(plan, TODAY)} onPress={() => open(TODAY)} /><Btn f={1} tone="quiet" testID="v7-pause" label="Pause a week" onPress={() => week.make([{ do: 'pause', weeks: 1 }], { text: 'Paused for a week. Everything waits for you.', ids: [], day: TODAY })} /></>}</Box>}>
+    <Page testID="v7-home" foot={<Box row gap={10}>{paused ? <Btn f={1} testID="v7-return" label="Come back today" onPress={() => week.put(PLAN, { text: 'Your week is back as it was.', ids: [], day: TODAY })} /> : <><Btn f={1} testID="v7-today" label={`Move ${soon === TODAY ? 'today' : soon === TODAY + 1 ? 'tomorrow' : dayName(soon)}’s`} onPress={() => open(soon)} /><Btn f={1} tone="quiet" testID="v7-pause" label="Pause a week" onPress={() => week.make([{ do: 'pause', weeks: 1 }], { text: 'Paused for a week. Everything waits for you.', ids: [], day: TODAY })} /></>}</Box>}>
       <T r="title">{paused ? `Back ${onDayWord(plan.backOn!)}` : 'This week'}</T><T c="soft">{paused ? `You start with ${title(ahead(plan)[0]).toLowerCase()}. Nothing was lost.` : 'Tap a workout to set it beside another day.'}</T>
       {week.note ? <Box mt={12}><Undo week={week} /></Box> : null}
       <Box row={!big} gap={18} mt={16}>

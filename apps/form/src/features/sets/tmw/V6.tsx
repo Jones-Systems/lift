@@ -78,14 +78,14 @@ export default function V6({ state }: { state: string | null }) {
       <T r="small" c="soft">{isHeld && !changed ? (held.every ? 'Every week' : held.level === 'pause' ? 'Your plan is waiting' : 'Until Sunday, January 17') : 'How much this week?'}</T>
       {isHeld && !changed ? (
         <Box testID="v6-held">
-          <T r="title">{held.level === 'pause' && plan.backOn ? `Back on ${dayName(plan.backOn)}, ${dateText(plan.backOn)}` : NAMES[held.level]}</T>
-          <Box mt={8}><T c="soft">{held.level === 'pause' && plan.backOn ? `You start with ${title(ahead(plan)[0]).toLowerCase()}. Nothing was lost, and there is nothing to catch up on.` : held.every ? 'This is your usual week now.' : 'Your usual week comes back by itself on Monday.'}</T></Box>
+          <T r="title">{held.level === 'pause' && plan.backOn ? 'Paused' : NAMES[held.level]}</T>
+          <Box mt={8}><T c="soft">{held.level === 'pause' && plan.backOn ? `Back ${onDayWord(plan.backOn)}, with ${title(ahead(plan)[0]).toLowerCase()}. Nothing was lost, and there is nothing to catch up on.` : held.every ? 'This is your usual week now.' : 'Your usual week comes back by itself on Monday.'}</T></Box>
           <Box mt={14}><Undo week={back} /></Box>
           <Box mt={14} row wrap gap={10}><Btn small testID="v6-usual" tone="quiet" label={held.level === 'pause' ? 'Come back today' : 'Back to usual now'} onPress={usualAgain} />{held.level === 'pause' && ahead(plan).length ? <Btn small testID="v6-gentle" tone="quiet" label="Make the first week lighter" onPress={() => { const at0 = Math.floor(ahead(plan)[0].day! / WEEK); if (!plan.lighter.includes(at0)) { week.put(change(plan, { do: 'lighter', week: at0 }), { text: 'Your first week back has one set less of each movement.', ids: [] }); setHeld((h) => ({ ...h, past: [...h.past, h.level] })); } }} /> : null}</Box>
         </Box>
       ) : (
         <Box>
-          <Box testID="v6-level" live><T r="title">{own ? 'A different day' : NAMES[level]}</T><Box mt={6} minH={76}><T c="soft">{own ? 'Nothing else moves unless you move it.' : saying[level]}</T></Box></Box>
+          <Box testID="v6-level" live><T r="title">{own ? 'A different day' : NAMES[level]}</T><Box mt={6} minH={own ? undefined : 76}><T c="soft">{own ? 'Nothing else moves unless you move it.' : saying[level]}</T></Box></Box>
           <Box row mid gap={14} mt={10}>
             <Btn f={1} tone="quiet" icon="minus" label="Less" testID="v6-less" off={at <= 0} onPress={() => step(-1)} />
             <Box row gap={7} label={`${NAMES[level]}, ${at + 1} of ${LEVELS.length}`}>{LEVELS.map((l, i) => <Box key={l} w={9} h={9} rad={5} bg={i <= at ? look.accent : look.line} />)}</Box>

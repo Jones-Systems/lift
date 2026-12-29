@@ -2,28 +2,30 @@
 // time": nobody moves a workout by hand unless they want to, and length is the first thing to give way.
 import { useMemo, useState } from 'react';
 import { Bar, Box, Btn, ClashNotes, Glide, Ico, Often, Page, Pick, Reveal, Shell, shorterText, T, Tap, Undo, useBig, useFrame, useTabs, useWeek, Words } from './kit';
-import { ahead, apply, canRepeat, cap, change, dateText, DAYS_LEFT, dayName, diff, diffText, facts, fitWeek, get, isStrength, leftOut, minutes, missed, newClashes, onDay, onDayWord, PLAN, strengthOn, title, TODAY, WEEK, when, type Change, type Heard } from './week';
+import { ahead, apply, canRepeat, cap, change, dateText, DAYS_LEFT, dayName, diff, diffText, facts, fitWeek, get, isStrength, leftOut, minutes, missed, newClashes, onDay, onDayWord, PLAN, strengthOn, title, TODAY, WEEK, when, type Change, type Heard, type Plan } from './week';
 import { css } from './tokens';
 
-const TIMES = [45, 30, 45, 30, 45, 60, 45], CHOICES = [0, 20, 30, 45, 60], LONGEST = 75;
+const TIMES = [45, 45, 45, 45, 45, 90, 45], CHOICES = [0, 20, 45, 60, 90], LONGEST = 95, SATURDAY = 5;
 const word = (mins: number) => (mins ? `${mins} min` : 'No time');
+/** What a walk leaves of a day's time. */
+const roomFor = (plan: Plan, times: readonly number[]) => times.map((t, d) => t - onDay(plan, d).filter((i) => !isStrength(i) && i.status === 'planned').reduce((n, i) => n + minutes(i), 0));
 type Draft = { times: readonly number[]; missed: boolean; own: readonly Change[] | null; says?: string };
 
 export default function V2({ state }: { state: string | null }) {
   const { look } = useFrame(), big = useBig(), go = useTabs('plan');
   const late = TIMES.map((t, d) => (d === TODAY ? 0 : t)), [saved, setSaved] = useState<{ times: readonly number[]; past: (readonly number[])[] }>(() => (state === 'changed' ? { times: late, past: [TIMES] } : { times: TIMES, past: [] }));
-  const [begin] = useState(() => (state === 'changed' ? apply(PLAN, fitWeek(PLAN, late, false)) : null)), week = useWeek(begin ?? PLAN, begin ? { text: 'Lower body found room.', ids: [], day: get(begin, 'lower-0').day! } : null, begin ? PLAN : undefined), { plan } = week;
+  const [begin] = useState(() => (state === 'changed' ? apply(PLAN, fitWeek(PLAN, roomFor(PLAN, late), false)) : null)), week = useWeek(begin ?? PLAN, begin ? { text: 'Lower body found room.', ids: [], day: get(begin, 'lower-0').day! } : null, begin ? PLAN : undefined), { plan } = week;
   const [open, setOpen] = useState<number | null>(state === 'open' || state === 'choose' ? TODAY : null), [every, setEvery] = useState(state === 'every');
-  const [draft, setDraft] = useState<Draft | null>(() => (state === 'choose' || state === 'every' ? { times: late, missed: false, own: null } : state === 'missed' ? { times: TIMES, missed: true, own: null } : state === 'squeeze' ? { times: [45, 30, 0, 0, 45, 0, 0], missed: false, own: null }
+  const [draft, setDraft] = useState<Draft | null>(() => (state === 'choose' || state === 'every' ? { times: late, missed: false, own: null } : state === 'missed' ? { times: TIMES, missed: true, own: null } : state === 'squeeze' ? { times: [45, 45, 0, 0, 45, 0, 0], missed: false, own: null }
     : state === 'clash' ? { times: TIMES, missed: false, own: [{ do: 'move', id: 'lower-0', to: 3 }], says: 'Lower body moves to tomorrow.' } : null));
 
   const times = draft?.times ?? saved.times, gone = missed(plan);
   const changes = useMemo<Change[]>(() => {
     if (!draft) return []; if (draft.own) return [...draft.own];
-    const walk = draft.times[5] === 0 && onDay(plan, 5).some((i) => !isStrength(i)) ? [{ do: 'leave', id: 'walk-0' } as Change] : [];
-    return [...fitWeek(plan, draft.times, draft.missed), ...walk];
+    const walk = draft.times[SATURDAY] === 0 && onDay(plan, SATURDAY).some((i) => !isStrength(i)) ? [{ do: 'leave', id: 'walk-0' } as Change] : [];
+    return [...fitWeek(plan, roomFor(plan, draft.times), draft.missed), ...walk];
   }, [draft, plan]);
-  const shown = useMemo(() => apply(plan, changes), [plan, changes]), did = diff(plan, shown), repeats = canRepeat(changes) && !draft?.missed;
+  const shown = useMemo(() => apply(plan, changes), [plan, changes]), did = diff(plan, shown), told = did.filter((d) => d.kind !== 'longer'), repeats = canRepeat(changes) && !draft?.missed;
   const setTime = (day: number, mins: number) => { const next = times.map((t, d) => (d === day ? mins : t)); setDraft({ times: next, missed: draft?.missed ?? false, own: null }); };
   const own = (list: Change[], says?: string) => { setDraft({ times, missed: false, own: list, says }); setOpen(null); };
   const keep = () => {
@@ -39,7 +41,7 @@ export default function V2({ state }: { state: string | null }) {
     <Page testID="v2-plan" foot={draft ? (
       <Reveal>
         <Box gap={10}>
-          <Box testID="v2-result" live gap={2}>{did.length ? did.slice(0, 3).map((d) => <T key={d.item.id} r="small">{diffText(d)}</T>) : <T r="small">Everything still fits. Nothing has to move.</T>}
+          <Box testID="v2-result" live gap={2}>{told.length ? told.slice(0, 3).map((d) => <T key={d.item.id} r="small">{isStrength(d.before) ? diffText(d) : 'The walk is left out.'}</T>) : <T r="small">Everything still fits. Nothing has to move.</T>}
             {f.end !== before.end ? <T r="small" c="soft">{`The plan now ends on ${dateText(f.end)}.`}</T> : null}</Box>
           {repeats ? <Often every={every} onChange={setEvery} /> : null}
           <Box row gap={10}><Btn f={1} tone="quiet" label="Put back" testID="v2-back" onPress={() => { setDraft(null); setEvery(false); }} /><Btn f={1.4} label="Keep this" testID="v2-keep" onPress={keep} /></Box>
@@ -52,6 +54,7 @@ export default function V2({ state }: { state: string | null }) {
       <Box mt={14} gap={4}>
         {DAYS_LEFT.map((day) => {
           const here = onDay(shown, day), it = here.find(isStrength), walk = here.find((i) => !isStrength(i)), time = times[day], was = it ? get(plan, it.id) : null, isOpen = open === day, others = ahead(plan).filter((i) => i.day! < WEEK && i.day !== day), planned = strengthOn(plan, day);
+          const used = (it ? minutes(it) : 0) + (walk ? Math.min(minutes(walk), time || minutes(walk)) : 0), name = it ? `${title(it)}${walk ? ' and walk' : ''}` : walk ? 'Walk' : 'Nothing planned', said = !used ? word(time) : used > time ? `${used} min` : `${used} of ${word(time)}`;
           const fresh = !!draft && (it !== undefined && (was!.day !== it.day || was!.status !== it.status || leftOut(it.parts).length !== leftOut(was!.parts).length));
           return (
             <Glide key={day}>
@@ -59,12 +62,12 @@ export default function V2({ state }: { state: string | null }) {
                 <Tap testID={`v2-day-${day}`} open={isOpen} onPress={() => setOpen(isOpen ? null : day)} label={`${cap(when(day))}, ${word(time)}. ${here.length ? here.map((i) => `${title(i)}, about ${minutes(i)} minutes`).join(', ') : 'Nothing planned'}`} minH={66} py={8} gap={8} middle>
                   <Box row={!big} spread gap={10} mid={!big}>
                     <T r="strong" style={css.dayMin} c={day === TODAY ? 'accent' : 'soft'}>{day === TODAY ? 'Today' : dayName(day).slice(0, 3)}</T>
-                    <T r={it ? 'strong' : 'body'} flex={!big} c={here.length ? 'ink' : 'gone'}>{it ? title(it) : walk ? 'Walk' : 'Nothing planned'}</T>
-                    <Box row mid gap={4}><T r="small" c="soft">{it ? `${minutes(it)} of ${word(time)}` : word(time)}</T><Ico name={isOpen ? 'chevron-up' : 'chevron-down'} size={18} c="soft" /></Box>
+                    <T r={it ? 'strong' : 'body'} flex={!big} c={here.length ? 'ink' : 'gone'}>{name}</T>
+                    <Box row mid gap={4}><T r="small" c="soft">{said}</T><Ico name={isOpen ? 'chevron-up' : 'chevron-down'} size={18} c="soft" /></Box>
                   </Box>
                   <Box h={12} rad={6} bg={look.faint} style={isOpen ? { backgroundColor: look.panel } : null}>
                     <Box style={{ position: 'absolute', left: 0, right: 0 }}><Bar h={12} share={time / LONGEST} color={look.mist} /></Box>
-                    <Box style={{ position: 'absolute', left: 0, right: 0 }}><Bar h={12} share={it ? minutes(it) / LONGEST : walk ? minutes(walk) / LONGEST : 0} color={it ? (fresh ? look.accent : look.ink) : look.gone} /></Box>
+                    <Box style={{ position: 'absolute', left: 0, right: 0 }}><Bar h={12} share={used / LONGEST} color={it ? (fresh ? look.accent : look.ink) : look.gone} /></Box>
                   </Box>
                 </Tap>
                 {it && leftOut(it.parts).length ? <Box pb={6}><T r="small" c="soft">{shorterText(it)}</T></Box> : null}
@@ -82,7 +85,7 @@ export default function V2({ state }: { state: string | null }) {
         })}
       </Box>
       {draft ? <Box mt={10} gap={8}><ClashNotes clashes={newClashes(plan, shown)} /></Box> : null}
-      {gone && !draft ? <Box row wrap mid gap={6} mt={10}><T c="soft">Monday’s upper body wasn’t done.</T><Words testID="v2-missed" label="Fit it in" onPress={() => { setOpen(null); setDraft({ times, missed: true, own: null }); }} /><Words testID="v2-let" label="Let it go" c="soft" onPress={() => week.put(change(plan, { do: 'leave', id: gone.id }), { text: 'Monday’s upper body is let go.', ids: [], day: TODAY })} /></Box> : null}
+      {gone && !draft ? <Box mt={10}><T c="soft">Monday’s upper body wasn’t done.</T><Box row gap={14}><Words testID="v2-missed" label="Fit it in" onPress={() => { setOpen(null); setDraft({ times, missed: true, own: null }); }} /><Words testID="v2-let" label="Let it go" c="soft" onPress={() => week.put(change(plan, { do: 'leave', id: gone.id }), { text: 'Monday’s upper body is let go.', ids: [], day: TODAY })} /></Box></Box> : null}
     </Page>
   );
   return <Shell go={go} week={undo} pages={{ plan: page }} onAsk={onAsk} />;

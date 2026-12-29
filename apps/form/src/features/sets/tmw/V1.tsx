@@ -36,14 +36,14 @@ function fixesFor(why: Heard, plan: Plan): Fix[] {
 
 /** The days still to come, and any later day the change reaches. What changed is marked where it is. */
 function Days({ plan, before, note }: { plan: Plan; before: Plan; note?: (day: number) => React.ReactNode }) {
-  const { look } = useFrame(), changes = diff(before, plan), later = [...new Set(changes.map((d) => d.item.day).filter((d): d is number => d !== null && d >= WEEK && d < WEEK * 2))].sort((a, b) => a - b);
+  const { look, small } = useFrame(), changes = diff(before, plan), later = [...new Set(changes.map((d) => d.item.day).filter((d): d is number => d !== null && d >= WEEK && d < WEEK * 2))].sort((a, b) => a - b);
   return (
     <Box gap={1}>
       {[...DAYS_LEFT, ...later].map((day) => {
         const here = onDay(plan, day), had = onDay(before, day), touched = here.some((i) => changes.some((c) => c.item.id === i.id)) || had.some((i) => isStrength(i) && get(plan, i.id).day !== day), strength = here.find(isStrength), was = strength ? get(before, strength.id) : null;
         return (
           <Box key={day}>
-            <Box row mid gap={10} minH={42} px={10} mx={-10} rad={look.small} bg={touched ? look.pale : undefined}>
+            <Box row mid gap={10} minH={small ? 42 : 54} px={10} mx={-10} rad={look.small} bg={touched && strength ? look.pale : undefined}>
               <Box w={day >= WEEK ? 62 : 44}><T r="smallStrong" c={day === TODAY ? 'accent' : 'soft'}>{day >= WEEK ? dateText(day) : dayShort(day)}</T></Box>
               <T r={strength ? 'strong' : 'body'} c={here.length ? 'ink' : 'gone'} flex numberOfLines={1}>{here.length ? here.map(title).join(', ') : 'Rest'}</T>
               {touched ? <T r="small" c="soft">{!strength ? 'freed up' : was && was.day !== day ? `was ${dayShort(was.day ?? 0)}` : `${minutes(strength)} min`}</T> : strength ? <T r="small" c="soft">{`${minutes(strength)} min`}</T> : null}

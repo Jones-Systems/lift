@@ -8,7 +8,7 @@ import type { IconName } from '../../../variants/a/assets/generatedicons';
 import { TABS } from '../../../variants/a/frame';
 import { useTextScale } from '../../../variants/a/theme';
 import type { ScreenId } from '../../../types';
-import { clear, LOOKS, S, TYPE, type Ink, type Look, type Role } from './tokens';
+import { clear, css, LOOKS, S, TYPE, type Ink, type Look, type Role } from './tokens';
 import { apply, ahead, cap, clashText, count, dateText, dayName, hear, lastDay, leftOutText, minutes, missed, onDay, onDayWord, setLine, strengthOn, THIS_WEEK, title, TODAY, when, isStrength, type Change, type Clash, type Heard, type Item, type Plan } from './week';
 
 export type Frame = { look: Look; calm: boolean; size: { width: number; height: number }; top: number; bottom: number; small: boolean };
@@ -50,7 +50,7 @@ export const Ico = ({ name, c = 'ink', size = S.icon }: { name: IconName; c?: In
 export function Btn({ label, onPress, tone = 'main', testID, icon, off, f, small }: { label: string; onPress: () => void; tone?: 'main' | 'quiet' | 'paper'; testID?: string; icon?: IconName; off?: boolean; f?: number; small?: boolean }) {
   const look = useLook(), ink: Ink = tone === 'main' ? 'onAccent' : 'ink';
   return (
-    <Tap testID={testID} onPress={onPress} off={off} label={label} row mid middle gap={8} f={f} px={18} py={8} minH={small ? S.target : S.button} rad={look.control} bg={tone === 'main' ? look.accent : tone === 'quiet' ? look.mist : look.panel} style={off ? { opacity: S.pressed } : null}>
+    <Tap testID={testID} onPress={onPress} off={off} label={label} row mid middle gap={8} f={f} px={f ? 10 : 18} py={8} minH={small ? S.target : S.button} rad={look.control} bg={tone === 'main' ? look.accent : tone === 'quiet' ? look.mist : look.panel} style={off ? { opacity: S.pressed } : null}>
       {icon ? <Ico name={icon} c={ink} /> : null}<T r="strong" c={ink} center style={{ flexShrink: 1 }}>{label}</T>
     </Tap>
   );
@@ -58,9 +58,14 @@ export function Btn({ label, onPress, tone = 'main', testID, icon, off, f, small
 export function Words({ label, onPress, testID, icon, c = 'accent', self = 'flex-start', open }: { label: string; onPress: () => void; testID?: string; icon?: IconName; c?: Ink; self?: Space['self']; open?: boolean }) {
   return <Tap testID={testID} onPress={onPress} label={label} open={open} row mid gap={6} pr={8} self={self}>{icon ? <Ico name={icon} c={c} /> : null}<T r="strong" c={c}>{label}</T></Tap>;
 }
-export function Pick({ label, on, onPress, testID, role = 'radio', f, note }: { label: string; on: boolean; onPress: () => void; testID?: string; role?: 'radio' | 'checkbox' | 'button'; f?: number; note?: string }) {
+export function Pick({ label, on, onPress, testID, role = 'radio', f, note, bg }: { label: string; on: boolean; onPress: () => void; testID?: string; role?: 'radio' | 'checkbox' | 'button'; f?: number; note?: string; bg?: string }) {
   const look = useLook();
-  return <Tap testID={testID} role={role} on={on} onPress={onPress} label={note ? `${label}, ${note}` : label} px={14} py={6} f={f} mid middle rad={look.control} bg={on ? look.ink : look.mist}><T r="smallStrong" c={on ? 'onAccent' : 'ink'} center>{label}</T>{note ? <T r="mark" c={on ? 'onAccent' : 'soft'} center>{note}</T> : null}</Tap>;
+  return <Tap testID={testID} role={role} on={on} onPress={onPress} label={note ? `${label}, ${note}` : label} px={f ? 6 : 14} py={6} f={f} mid middle rad={look.control} bg={on ? look.ink : bg ?? look.mist}><T r="smallStrong" c={on ? 'onAccent' : 'ink'} center>{label}</T>{note ? <T r="mark" c={on ? 'onAccent' : 'soft'} center>{note}</T> : null}</Tap>;
+}
+/** Choices in one line that slides sideways, out to both edges of the screen. */
+export function Strip({ children, testID }: { children: ReactNode; testID?: string }) {
+  const look = useLook();
+  return <Box testID={testID} mx={-look.gutter}><ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[css.side, { paddingHorizontal: look.gutter }]}>{children}</ScrollView></Box>;
 }
 /** Once, or every week from now on. */
 export function Often({ every, onChange, once = 'Just this week', always = 'Every week', bg }: { every: boolean; onChange: (every: boolean) => void; once?: string; always?: string; bg?: string }) {
@@ -193,7 +198,7 @@ function PlanPage({ week, onAsk }: { week: Week; onAsk: (heard: Heard) => void }
   return (
     <Page><T r="title">Your plan</T><T c="soft">{`${count(ahead(plan).length, 'workout')} to go, the last on ${dateText(lastDay(plan))}.`}</T>
       <Box mt={12}><Undo week={week} /></Box>
-      <Box mt={6}>{ahead(plan).slice(0, 7).map((i) => <Box key={i.id} row mid gap={14} minH={50}><Box w={92}><T r="strong" c={i.day === TODAY ? 'accent' : 'soft'}>{i.day === TODAY ? 'Today' : `${dayName(i.day!).slice(0, 3)}, ${dateText(i.day!)}`}</T></Box><T r="strong" flex>{title(i)}</T><T r="small" c="soft">{`${minutes(i)} min`}</T></Box>)}</Box>
+      <Box mt={6}>{ahead(plan).slice(0, 7).map((i) => <Box key={i.id} row mid gap={14} minH={50}><Box w={112}><T r="strong" c={i.day === TODAY ? 'accent' : 'soft'}>{i.day === TODAY ? 'Today' : `${dayName(i.day!).slice(0, 3)}, ${dateText(i.day!)}`}</T></Box><T r="strong" flex>{title(i)}</T><T r="small" c="soft">{`${minutes(i)} min`}</T></Box>)}</Box>
       <Box row wrap gap={16} mt={8}><Words testID="plan-change" label="Something came up" onPress={() => onAsk('late')} />{late ? <Words testID="plan-monday" c="soft" label="Sort out Monday" onPress={() => onAsk('missed')} /> : null}</Box>
     </Page>
   );

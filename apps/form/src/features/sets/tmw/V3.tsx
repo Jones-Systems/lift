@@ -1,7 +1,7 @@
 // 3. Standard. The plan is a running order, and days follow from it. A workout that didn't happen is simply still next. The
 // one question is what happens to everything behind it: wait, catch up, or leave it out. Like a "play next" queue.
 import { useMemo, useState } from 'react';
-import { Box, Btn, ClashNotes, Glide, Ico, Often, Page, Pick, Reveal, Shell, shorterText, T, Tap, Undo, useFrame, useTabs, useWeek } from './kit';
+import { Box, Btn, ClashNotes, Glide, Ico, Often, Page, Pick, Reveal, Shell, shorterText, Strip, T, Tap, Undo, useFrame, useTabs, useWeek } from './kit';
 import { ahead, apply, bestDay, canRepeat, dateNumber, dateText, dayName, dayShort, facts, get, lastDay, minutes, missed, newClashes, PLAN, title, TODAY, wait, WEEK, when, type Change, type Heard, type Item, type Plan } from './week';
 
 type How = 'wait' | 'catch' | 'out' | 'sooner' | 'later' | 'join' | number;
@@ -42,7 +42,7 @@ export default function V3({ state }: { state: string | null }) {
     const was = get(plan, it.id), moved = !!draft && (was.day !== it.day || was.status !== it.status), first = n === 0, mine = draft?.id === it.id || (!!draft && it.workouts.length > was.workouts.length), rest = prev ? it.day! - prev.day! - 1 : 0;
     return (
       <Glide key={it.id}>
-        {prev ? <Box pl={74} h={rest === 0 ? 8 : 24} middle>{rest > 0 ? <T r="mark" c="gone">{rest === 1 ? 'a day off' : `${rest} days off`}</T> : null}</Box> : null}
+        {prev ? <Box pl={60} h={rest === 0 ? 8 : 24} middle>{rest > 0 ? <T r="mark" c="gone">{rest === 1 ? 'a day off' : `${rest} days off`}</T> : null}</Box> : null}
         <Tap testID={`v3-${it.id}`} open={mine} label={`${title(it)}, ${when(it.day!)}, about ${minutes(it)} minutes. ${mine ? '' : 'Change'}`} onPress={() => setDraft(mine ? null : { id: it.id, how: it.day === TODAY ? 'wait' : 'later' })} row mid gap={14} minH={first ? 84 : 60} px={14} mx={-14} rad={look.radius} bg={mine ? look.pale : first ? look.mist : undefined}>
           <Box w={46} mid><T r="mark" c={it.day === TODAY ? 'accent' : 'soft'}>{it.day === TODAY ? 'Today' : dayShort(it.day!)}</T><T r={first ? 'head' : 'figure'}>{dateNumber(it.day!)}</T></Box>
           <Box f={1}><T r={first ? 'head' : 'strong'}>{title(it)}</T><T r="small" c="soft">{moved ? (was.status === 'missed' ? 'was Monday' : was.day === it.day ? `about ${minutes(it)} min` : `was ${was.day! >= WEEK ? dateText(was.day!) : dayName(was.day!)}`) : `about ${minutes(it)} min`}</T></Box>
@@ -64,8 +64,8 @@ export default function V3({ state }: { state: string | null }) {
     <Page testID="v3-plan" foot={draft && chosen ? (
       <Reveal id={draft.id}>
         <Box gap={10}>
-          <Box testID="v3-ways" row gap={6}>{main.map(([how, label]) => <Pick key={how} f={1} testID={`v3-how-${how}`} label={label} on={draft.how === how} onPress={() => setDraft({ ...draft, how })} />)}</Box>
-          {chosen.status !== 'missed' ? <Box row gap={6}>{chosenAt > 0 ? <Pick f={1} testID="v3-how-sooner" label="Sooner" on={draft.how === 'sooner'} onPress={() => setDraft({ ...draft, how: 'sooner' })} /> : null}<Pick f={1} testID="v3-how-later" label="After next" on={draft.how === 'later'} onPress={() => setDraft({ ...draft, how: 'later' })} /><Pick f={1} testID="v3-how-join" label="With next" on={draft.how === 'join'} onPress={() => setDraft({ ...draft, how: 'join' })} /></Box> : null}
+          <Strip testID="v3-ways">{main.map(([how, label]) => <Pick key={how} testID={`v3-how-${how}`} label={label} on={draft.how === how} onPress={() => setDraft({ ...draft, how })} />)}
+            {chosen.status !== 'missed' ? <>{chosenAt > 0 ? <Pick testID="v3-how-sooner" label="Sooner" on={draft.how === 'sooner'} onPress={() => setDraft({ ...draft, how: 'sooner' })} /> : null}<Pick testID="v3-how-later" label="After next" on={draft.how === 'later'} onPress={() => setDraft({ ...draft, how: 'later' })} /><Pick testID="v3-how-join" label="With next" on={draft.how === 'join'} onPress={() => setDraft({ ...draft, how: 'join' })} /></> : null}</Strip>
           <Box testID="v3-effect" live><T r="small">{effect(plan, shown, draft)}</T></Box>
           <ClashNotes clashes={newClashes(plan, shown)} />
           {canRepeat(changes) && draft.how !== 'wait' && chosen.status !== 'missed' ? <Often every={every} onChange={setEvery} once="Just this time" /> : null}

@@ -2,8 +2,8 @@
 // told in plain prose before anything is decided. The pattern is a form written as a sentence, as automation apps use.
 import { useMemo, useState } from 'react';
 import { Text } from 'react-native';
-import { Box, Btn, ClashNotes, Page, Pick, Reveal, Shell, T, TopBar, Undo, useFrame, useTabs, useWeek, Words } from './kit';
-import { ahead, apply, bestDay, canRepeat, cap, dateText, diff, facts, get, lastDay, leftOutText, minutes, missed, newClashes, onDay, onDayWord, PLAN, strengthOn, title, TODAY, WEEK, when, type Change, type Heard, type Plan } from './week';
+import { Box, Btn, ClashNotes, Page, Pick, Reveal, Shell, T, Tap, TopBar, Undo, useFrame, useTabs, useWeek, Words } from './kit';
+import { ahead, apply, bestDay, canRepeat, cap, dateText, diff, facts, get, isStrength, lastDay, leftOutText, minutes, missed, newClashes, onDay, onDayWord, PLAN, strengthOn, title, TODAY, WEEK, when, type Change, type Heard, type Plan } from './week';
 
 type Verb = 'move' | 'trade' | 'join' | 'short' | 'leave' | 'lighter' | 'pause';
 const VERBS: { id: Verb; word: string; label: string }[] = [{ id: 'move', word: 'Move', label: 'Move' }, { id: 'trade', word: 'Trade', label: 'Trade two days' }, { id: 'join', word: 'Join', label: 'Join two into one' }, { id: 'short', word: 'Shorten', label: 'Shorten' }, { id: 'leave', word: 'Leave out', label: 'Leave out' }, { id: 'lighter', word: 'Make', label: 'Make the week lighter' }, { id: 'pause', word: 'Pause', label: 'Pause everything' }];
@@ -24,7 +24,7 @@ const changesOf = (plan: Plan, s: Say): Change[] => {
 };
 /** The days to come as one or two sentences. */
 function told(plan: Plan): string {
-  const from = plan.backOn ?? TODAY, days = Array.from({ length: 9 }, (_, i) => from + i), here = days.flatMap((d) => onDay(plan, d).filter((i) => i.status === 'planned').map((i) => `${title(i).toLowerCase()} ${onDayWord(d)}`)), some = here.slice(0, 4);
+  const from = plan.backOn ?? TODAY, days = Array.from({ length: 9 }, (_, i) => from + i), here = days.flatMap((d) => onDay(plan, d).filter((i) => i.status === 'planned').map((i) => `${isStrength(i) ? '' : 'a '}${title(i).toLowerCase()} ${onDayWord(d)}`)), some = here.slice(0, 4);
   return some.length ? `${cap(some.slice(0, 1).join(''))}. Then ${some.slice(1, 3).join(', and ')}${some[3] ? `. After that, ${some[3]}` : ''}.` : 'Nothing is planned.';
 }
 
@@ -92,14 +92,15 @@ export default function V5({ state }: { state: string | null }) {
     <Page testID="v5-home" foot={!plan.backOn ? <Btn tone="quiet" testID="v5-change" label="Change something" onPress={() => start({})} /> : <Btn testID="v5-return" label="Come back today" onPress={() => week.put(PLAN, { text: 'Welcome back. Your usual week is in place again.', ids: ['lower-0'] })} />}>
       <T r="title">Your week</T>
       {plan.backOn ? <Box mt={14} gap={10}><T r="head">{`You are on a pause until ${when(plan.backOn)}.`}</T><T c="soft">{`${told(plan)} There is nothing to do until then.`}</T><Undo week={week} /></Box> : (
-        <Box mt={14} gap={14}>
+        <Box mt={10} gap={4}>
           {lines.map((d) => {
             const here = onDay(plan, d), it = strengthOn(plan, d), first = d === TODAY; if (!here.length && !first && d !== 3) return null; if (!it && d >= WEEK) return null;
             return (
               <Box key={d}>
-                <Text accessibilityRole={it ? 'button' : undefined} accessibilityLabel={it ? `${cap(when(d))}, ${title(it)}. Change` : undefined} testID={`v5-line-${d}`} onPress={it ? () => start({ id: it.id }) : undefined}>
-                  <T r={first ? 'head' : 'lead'} c={first ? 'ink' : 'soft'}>{`${cap(when(d))} `}</T><T r={first ? 'head' : 'lead'} style={it ? { textDecorationLine: 'underline', textDecorationStyle: 'dotted', textDecorationColor: look.gone } : null}>{it ? title(it).toLowerCase() : here.length ? 'a walk' : 'nothing planned'}</T><T c="soft">{it ? `, about ${minutes(it)} minutes` : ''}</T>
-                </Text>
+                <Tap testID={`v5-line-${d}`} off={!it} label={`${cap(when(d))}, ${it ? `${title(it)}, about ${minutes(it)} minutes. Change` : here.length ? 'a walk' : 'free'}`} onPress={() => { if (it) start({ id: it.id }); }} middle py={first ? 8 : 2}>
+                  <T r={first ? 'head' : 'lead'} c={first ? 'ink' : 'soft'}>{`${cap(when(d))} is `}<Text style={[{ color: look.ink }, it ? { textDecorationLine: 'underline', textDecorationStyle: 'dotted', textDecorationColor: look.gone } : null]}>{it ? title(it).toLowerCase() : here.length ? 'a walk' : 'free'}</Text></T>
+                  {it && first ? <T c="soft">{`About ${minutes(it)} minutes`}</T> : null}
+                </Tap>
                 {week.note && it && week.note.ids[0] === it.id ? <Box mt={8}><Undo week={week} /></Box> : null}
               </Box>
             );
