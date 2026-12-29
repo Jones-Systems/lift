@@ -1,0 +1,42 @@
+{
+  "code": "WQ2",
+  "new": true,
+  "device": "web",
+  "title": "Part of the page",
+  "state": "ready",
+  "summary": "The question is a part of the page right after the opening. Nothing covers anything, and everything below it forms from your answer.",
+  "changes": [
+    "The first screen offers \"Choose what to work on\", which leads straight to the question. You can also just keep reading.",
+    "Beside the answers, a short list names what comes next. It changes the moment you choose.",
+    "Your answer is confirmed right there, with Undo and the usual page beside it.",
+    "Each answer gives the page below its own words, app screen, example and order, with one quiet tint. In your week, \"Move\" offers the free days and keeps Undo in the new one.",
+    "If you go back up and choose something else, only the sections you have not seen yet change again.",
+    "Turn on \"Show how this works\" to see which sections were already seen and which were shaped by the answer."
+  ],
+  "build": {
+    "command": "cd apps/form-website && node build.mjs build/welcome",
+    "output": "apps/form-website/build/welcome"
+  },
+  "screens": [
+    {
+      "title": "The page",
+      "path": "variations/welcome-section/"
+    },
+    {
+      "title": "The question in the page",
+      "path": "variations/welcome-section/?show=question"
+    },
+    {
+      "title": "After choosing \"Move more easily\"",
+      "path": "variations/welcome-section/?for=move"
+    },
+    {
+      "title": "After choosing \"Stay strong for the years ahead\"",
+      "path": "variations/welcome-section/?for=years"
+    },
+    {
+      "title": "Show how this works",
+      "path": "variations/welcome-section/?show=how"
+    }
+  ]
+}

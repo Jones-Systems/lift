@@ -13,6 +13,7 @@ import {journalPages} from './src/member-ecosystem/journal.mjs';
 import {bodyPages} from './src/body-page.mjs';
 import {variationPages} from './src/variations.mjs';
 import {chooserPage} from './src/variation-kit.mjs';
+import {welcomePages, welcomeAssets} from './src/variations/welcome.mjs';
 
 export const root = dirname(fileURLToPath(import.meta.url));
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -20,6 +21,7 @@ const memberAssets = {
   'member-sample': ['sample-transport.mjs', 'sample-session.mjs', 'sample-entry.mjs', 'member-shell.mjs', 'member.css', 'privacy-flow.mjs'],
   'member-coach': ['coach-screen.mjs', 'coach.css'],
   'member-ecosystem': ['connections.mjs', 'connections.css', 'journal.mjs', 'journal.css'],
+  welcome: welcomeAssets,
 };
 export function validateOutputPath(path) {
   if (typeof path !== 'string' || !/^[a-zA-Z0-9_/-]+\.(html|css|mjs|json|svg)$/.test(path) || path.split('/').some(x => !x || x.startsWith('.'))) throw new Error('Invalid output path');
@@ -91,6 +93,7 @@ async function writeSite(target, sourceRoot, config, distribution = 'preview') {
     {path:'index.html',html:chooserPage()},
     ...editorialRecords,
     ...variationPages({editorialRecords}),
+    ...welcomePages(),
     ...accountPages({ checkoutTest: distribution === 'synthetic', hostedTest: distribution === 'hosted-test' }),
     ...applicationPages(),
     ...memberPages(),

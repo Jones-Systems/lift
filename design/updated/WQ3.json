@@ -1,0 +1,42 @@
+{
+  "code": "WQ3",
+  "new": true,
+  "device": "web",
+  "title": "The coach asks",
+  "state": "ready",
+  "summary": "The page opens with a short exchange with the coach. Later the coach asks one question and shapes the parts of the page ahead of you.",
+  "changes": [
+    "The opening exchange works: accept the coach's change, and the app screen and the week show it too. Undo takes it back everywhere, and a reload keeps it.",
+    "After some reading the coach asks its one question, without taking over the keyboard. On a wide screen it has a margin of its own, and it folds away once you read on.",
+    "On a phone it first shows one short question at the bottom, and opens the answers only if you want them.",
+    "After you answer, it says what changed and offers to take you there, undo it or change it.",
+    "The Coach button in the header opens it again at any time.",
+    "Turn on \"Show how this works\" to see which sections were already seen and which were shaped by the answer."
+  ],
+  "build": {
+    "command": "cd apps/form-website && node build.mjs build/welcome",
+    "output": "apps/form-website/build/welcome"
+  },
+  "screens": [
+    {
+      "title": "The page",
+      "path": "variations/welcome-coach/"
+    },
+    {
+      "title": "The coach asks",
+      "path": "variations/welcome-coach/?show=question"
+    },
+    {
+      "title": "After choosing \"Get back to it after a long break\"",
+      "path": "variations/welcome-coach/?for=back"
+    },
+    {
+      "title": "After choosing \"Look after a knee, hip or back\"",
+      "path": "variations/welcome-coach/?for=joint"
+    },
+    {
+      "title": "Show how this works",
+      "path": "variations/welcome-coach/?show=how"
+    }
+  ]
+}
