@@ -90,7 +90,7 @@ export function V3({ state, onScreen }: VersionProps) {
         </Box>
       </Screen>
       {page === 'print' ? <Handout store={store} onBack={() => setPage('none')} /> : null}
-      {page === 'high' ? <VeryHigh first={r ?? { up: 188, low: 124 }} onWrong={() => setPage('none')} onDone={(all) => { store.change('new', 'Both are written down.', (d) => addSit(d, { at: NOW, arm: got?.arm ?? 'left', how: 'hand', r: all })); setText(''); setPage('none'); }} /> : null}
+      {page === 'high' ? <VeryHigh first={r ?? { up: 188, low: 124 }} onWrong={() => setPage('none')} onDone={(all) => { store.change('new', all.length > 1 ? 'Both are written down.' : 'Written down.', (d) => addSit(d, { at: NOW, arm: got?.arm ?? 'left', how: 'hand', r: all })); setText(''); setPage('none'); }} /> : null}
     </>
   );
 }

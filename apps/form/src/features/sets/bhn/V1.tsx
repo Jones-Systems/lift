@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { HOW_IN, KINDS, NOW, ago, lastLine, OTHERS, addPoint, addSit, average, beside, check, clock, count, day3, dateNumber, DAY, emptyDb, keep, livedInDb, say, show, startOfDay, usual, usualShort, type Arm, type Kind, type OtherKind, type Reading } from './data';
 import { CopyCuff, Handout, Manage, TwoNumbers, VeryHigh, gapWords, lastOf, otherLine, todayAt, RestOfApp, type VersionProps } from './shared';
 import { look } from './tokens';
-import { Box, Btn, Chip, Ease, Glyph, Link, Pair, Screen, Sideways, Stepper, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
+import { Box, Btn, CareLine, Chip, Ease, Glyph, Link, Pair, Screen, Sideways, Stepper, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
 
 type Mode = 'line' | 'choose' | 'bring' | 'first' | 'between' | 'second' | 'look' | 'soon';
 const WEEK = [['Lower body and core', true], ['Upper body and balance', false], [null, false], ['Full-body strength', false], [null, false], ['Easy mobility', false], [null, false]] as const;
@@ -98,6 +98,7 @@ export function V1({ state, onScreen }: VersionProps) {
           </Box></Ease> : null}
           {mode === 'between' && first ? <Ease on="between"><Box gap={16}>
             <T role="num" tabular>{show(first)}</T>
+            <CareLine r={[first]} />
             <T>Leave the cuff on. A second reading a minute later makes a steadier number than one.</T>
             <Btn label="Enter the second" testID="bhn-1-second" onPress={() => setMode('second')} />
             <Btn label="One is enough today" tone="line" testID="bhn-1-one" onPress={() => finish([first])} />

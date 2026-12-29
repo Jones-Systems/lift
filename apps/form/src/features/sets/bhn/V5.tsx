@@ -7,7 +7,7 @@ import { useReduceMotion } from '../../shared/motionProvider';
 import { HOUR, KINDS, NOW, OTHERS, addSit, at, average, beside, check, clock, count, gaps, isMorning, livedInDb, longDate, monthDay, say, show, usual, usualShort, usualWords, dayName, type Arm, type Kind, type OtherKind, type Reading } from './data';
 import { CopyCuff, Handout, Later, Manage, RestOfApp, TwoNumbers, VeryHigh, lastOf, otherLine, todayAt, type VersionProps } from './shared';
 import { look } from './tokens';
-import { Box, Btn, Chip, Ease, Field, Link, Over, Pair, Screen, Switch, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
+import { Box, Btn, CareLine, Chip, Ease, Field, Link, Over, Pair, Screen, Switch, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
 
 type Step = 'home' | 'settle' | 'hold' | 'rest' | 'first' | 'minute' | 'second' | 'result' | 'kept';
 const REST = 300, PAUSE = 60;
@@ -67,13 +67,13 @@ export function V5({ state, onScreen }: VersionProps) {
       ) : null}
 
       {step === 'rest' ? <Quiet key="rest" seconds={REST} now={now} title="Nothing to do for five minutes." words="No talking, and put the phone down. This page changes when it’s time." quiet onNext={() => setStep('first')} skip="I’ve rested" next="Take the first reading" onQuit={quit} /> : null}
-      {step === 'minute' && first ? <Quiet key="minute" seconds={PAUSE} now={now} title={`First one: ${show(first)}.`} words="Leave the cuff on. One minute, then the second." onNext={() => setStep('second')} skip="Enter it now" next="Enter the second" onQuit={quit} extra={<Link center tint="ink" label="Stop at one" testID="bhn-5-one" onPress={() => setStep('result')} />} /> : null}
+      {step === 'minute' && first ? <Quiet key="minute" seconds={PAUSE} now={now} title={`First one: ${show(first)}.`} words="Leave the cuff on. One minute, then the second." onNext={() => setStep('second')} skip="Enter it now" next="Enter the second" onQuit={quit} care={<CareLine r={[first]} center />} extra={<Link center tint="ink" label="Stop at one" testID="bhn-5-one" onPress={() => setStep('result')} />} /> : null}
 
       {step === 'first' || step === 'second' ? (
         <Screen back={quit} title="" now={now} footer={<><Btn label="That’s it" testID="bhn-5-save" onPress={() => save()} /><Link center label="Copy it from the cuff’s screen" testID="bhn-5-copy" onPress={() => setPage('copy')} /></>}>
           <Ease on={step}><Box gap={14} pt={4}><T role="title" heading>{step === 'first' ? 'What does the cuff say?' : 'And this time?'}</T>
             <TwoNumbers id="bhn-5" up={up} low={low} from={first ?? (last ? average(last.r) : { up: 120, low: 78 })} onUp={(n) => { setUp(n); setAsk(null); }} onLow={(n) => { setLow(n); setAsk(null); }} />
-            {ask ? <Box bg={c.quiet} r={20} p={18} gap={12}><T live>{ask.words}</T>{ask.fix ? <Btn small label={`Yes, ${say(ask.fix)}`} testID="bhn-5-fix" onPress={() => { setUp(ask.fix!.up); setLow(ask.fix!.low); setAsk(null); }} /> : ask.sure ? <Btn small label="Yes, that’s right" onPress={() => save(true)} /> : null}</Box> : null}
+            {ask ? <Box bg={c.quiet} r={20} p={18} gap={12}><T live>{ask.words}</T>{ask.fix ? <Btn small label={`Yes, ${say(ask.fix)}`} testID="bhn-5-fix" onPress={() => { setUp(ask.fix!.up); setLow(ask.fix!.low); setAsk(null); }} /> : ask.sure ? <Btn small label="Yes, that’s right" testID="bhn-5-sure" onPress={() => save(true)} /> : null}</Box> : null}
           </Box></Ease>
         </Screen>
       ) : null}
@@ -83,6 +83,7 @@ export function V5({ state, onScreen }: VersionProps) {
           <Ease><Box gap={18} pt={28}>
             <T tint="soft">This {isMorning(now) ? 'morning' : 'evening'}</T><T role="num" heading>{say(result)}</T>
             <T role="head">{beside(result, u)}</T>
+            <CareLine r={second ? [first!, second] : [first!]} />
             <T>{second ? `The average of ${show(first!)} and ${show(second)}.` : 'One reading.'}{u ? ` Most of yours fall between ${u.up[0]} and ${u.up[1]} over ${u.low[0]} and ${u.low[1]}.` : ''}</T>
             <Box row wrap gap={8}>{(['left', 'right'] as const).map((a) => <Chip key={a} role="radio" label={a === 'left' ? 'Left arm' : 'Right arm'} on={arm === a} onPress={() => setArm(a)} />)}</Box>
             <Field label="A note about this sitting" hint="A note, if you like" value={note} onChange={setNote} testID="bhn-5-note" />
@@ -113,13 +114,13 @@ export function V5({ state, onScreen }: VersionProps) {
 
       {page === 'print' ? <Handout store={store} onBack={() => setPage('none')} now={now} /> : null}
       {page === 'copy' ? <CopyCuff r={first ? { up: 126, low: 81 } : { up: 130, low: 83 }} now={now} onBack={() => setPage('none')} onType={() => setPage('none')} onKeep={took} /> : null}
-      {page === 'high' ? <VeryHigh first={{ up, low }} now={now} onWrong={() => { setPage('none'); if (step === 'home') setStep('first'); setAsk({ words: 'Correct the number here. Nothing was saved.' }); }} onDone={(r) => { const all = first ? [first, ...r] : r; store.change('home', 'Kept, both readings.', (d) => addSit(d, { at: now, arm, how: 'hand', r: all })); setFirst(all[0]); setSecond(all[1] ?? null); setPage('none'); setStep('home'); }} /> : null}
+      {page === 'high' ? <VeryHigh first={{ up, low }} now={now} onWrong={() => { setPage('none'); if (step === 'home') setStep('first'); setAsk({ words: 'Correct the number here. Nothing was saved.' }); }} onDone={(r) => { const all = first ? [first, ...r] : r; store.change('home', all.length > 1 ? 'Kept, both readings.' : 'Kept.', (d) => addSit(d, { at: now, arm, how: 'hand', r: all })); setFirst(all[0]); setSecond(all[1] ?? null); setPage('none'); setStep('home'); }} /> : null}
     </>
   );
 }
 
 /** A calm page that fills very slowly while you rest. With reduced motion only the time changes. */
-function Quiet({ seconds, title, words, onNext, next, skip, onQuit, extra, now, quiet }: { quiet?: boolean; seconds: number; title: string; words: string; onNext: () => void; next: string; skip: string; onQuit: () => void; extra?: React.ReactNode; now: number }) {
+function Quiet({ seconds, title, words, onNext, next, skip, onQuit, extra, care, now, quiet }: { care?: React.ReactNode; quiet?: boolean; seconds: number; title: string; words: string; onNext: () => void; next: string; skip: string; onQuit: () => void; extra?: React.ReactNode; now: number }) {
   const c = useSkin(), calm = useReduceMotion(), [left, setLeft] = useState(seconds), [held, setHeld] = useState(false), [tone, setTone] = useState(false);
   useEffect(() => { if (held || left <= 0) return undefined; const id = setTimeout(() => setLeft(left - 1), 1000); return () => clearTimeout(id); }, [left, held]);
   const over = left <= 0;
@@ -129,7 +130,7 @@ function Quiet({ seconds, title, words, onNext, next, skip, onQuit, extra, now, 
       <Screen bg="transparent" back={onQuit} title="" now={now} testID="bhn-quiet" footer={<>{over ? <Btn label={next} testID="bhn-5-next" onPress={onNext} /> : <Pair><Btn tone="line" label={held ? 'Go on' : 'Pause'} onPress={() => setHeld(!held)} style={{ flex: 1 }} /><Btn label={skip} testID="bhn-5-skip" onPress={onNext} style={look.skip} /></Pair>}{extra}</>}>
         <Box flex centered gap={18}>
           <T role="num" tabular center style={look.restClock}>{over ? 'Now' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</T>
-          <T role="head" center heading>{over ? 'When you’re ready.' : title}</T><T center>{words}</T>
+          <T role="head" center heading>{over ? 'When you’re ready.' : title}</T><T center>{words}</T>{care}
           {quiet && !over ? <Link center tint="ink" label={tone ? 'Soft tone at the end: on' : 'Soft tone at the end: off'} testID="bhn-5-tone" onPress={() => setTone(!tone)} /> : null}
         </Box>
       </Screen>

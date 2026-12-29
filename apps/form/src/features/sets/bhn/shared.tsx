@@ -3,11 +3,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import {
-  CATEGORIES, DAY, HOW, KINDS, LAB_RANGE, MIN, NOW, SIGNS, average, averageOf, check, clock, count, entries, forget, gaps, hide, isMorning, lastLine, longDate, monthDay, pointRange, say, shortDate, show, usual, usualWords, veryHigh,
+  CATEGORIES, DAY, HOW, KINDS, LAB_RANGE, MIN, NOW, PREGNANT_CALL, PREGNANT_SIGNS, SIGNS, afterSecond, average, averageOf, check, clock, count, entries, forget, gaps, hide, isMorning, lastLine, longDate, monthDay, pointRange, say, shortDate, show, usual, usualWords,
   type Db, type Kind, type OtherKind, type Reading, type Sit, type Usual,
 } from './data';
 import { k, look } from './tokens';
-import { Box, Btn, Chip, Ease, Field, Glyph, Link, Over, Pair, Screen, Shown, Stepper, T, Tap, Undo, useRoomy, useSkin, type Store, type TabId } from './ui';
+import { Box, Btn, CareLine, Chip, Ease, Field, Glyph, Link, Over, Pair, Screen, Shown, Stepper, T, Tap, Undo, useRoomy, useSkin, type Store, type TabId } from './ui';
 
 export type VersionProps = { state: string | null; onScreen: () => void };
 
@@ -15,16 +15,17 @@ export type VersionProps = { state: string | null; onScreen: () => void };
 
 /**
  * Higher than 180 and/or higher than 120. One set of words and one order for every version, so they are reviewed once:
- * how do you feel, then 911 with any of the signs, else wait a few minutes and measure again, then a doctor today.
+ * how do you feel, then 911 with any of the signs, else wait a few minutes and measure again, then a doctor: now if it is
+ * still very high, today if it is still 140 or 90 or higher. Pregnancy and the weeks after a birth have their own lines.
  * Sources are in data.ts. A clinician must review this before it ships.
  */
 export function VeryHigh({ first, onWrong, onDone, now = NOW }: { first: Reading; onWrong: () => void; onDone: (readings: Reading[]) => void; now?: number }) {
-  const c = useSkin(), roomy = useRoomy(), [step, setStep] = useState<'signs' | 'call' | 'wait' | 'again' | 'still' | 'lower'>('signs'), [left, setLeft] = useState(180), [opened, setOpened] = useState(false);
+  const c = useSkin(), roomy = useRoomy(), [step, setStep] = useState<'signs' | 'call' | 'wait' | 'again' | 'still' | 'high' | 'lower'>('signs'), [left, setLeft] = useState(180), [opened, setOpened] = useState(false);
   const [up, setUp] = useState(0), [low, setLow] = useState(0), [ask, setAsk] = useState(''), [alone, setAlone] = useState(false);
   useEffect(() => { if (step !== 'wait' || left <= 0) return undefined; const id = setTimeout(() => setLeft(left - 1), 1000); return () => clearTimeout(id); }, [step, left]);
   const second = { up, low }, both = alone ? [first] : [first, second];
   const calling = <Link label="One of those signs has started" icon="triangle-alert" testID="bhn-high-signs-later" center onPress={() => setStep('call')} />;
-  const save = () => { const x = check(up, low, null); if (x.kind === 'missing') { setAsk('Both numbers, please: the top one and the bottom one.'); return; } if (x.kind === 'swap' || x.kind === 'odd') { setAsk(x.ask); return; } setAsk(''); setStep(veryHigh(second) ? 'still' : 'lower'); };
+  const save = () => { const x = check(up, low, null); if (x.kind === 'missing') { setAsk('Both numbers, please: the top one and the bottom one.'); return; } if (x.kind === 'swap' || x.kind === 'odd') { setAsk(x.ask); return; } setAsk(''); setStep(afterSecond(first, second).step); };
   if (step === 'call') return (
     <Over><Screen now={now} testID="bhn-very-high" footer={<><Btn label="Call 911" testID="bhn-high-call" onPress={() => setOpened(true)} />{opened ? <T role="small" center live>This is a sample, so nothing was called. In the finished app your phone opens with 911 ready.</T> : null}<Link label="Close, my reading is saved" center tint="ink" testID="bhn-high-close" onPress={() => onDone([first])} /></>}>
       <Box gap={c.gap} pt={c.gutter}>
@@ -40,6 +41,7 @@ export function VeryHigh({ first, onWrong, onDone, now = NOW }: { first: Reading
         <T role={roomy ? 'head' : 'title'} heading>{say(first)} is very high.{roomy ? '' : ' How do you feel?'}</T>
         <T>Do you have any of these right now?</T>
         <Box bg={roomy ? undefined : c.quiet} r={c.radius} p={roomy ? 0 : 20}><T role="strong">{SIGNS[0].toUpperCase() + SIGNS.slice(1)}.</T></Box>
+        <T>{PREGNANT_SIGNS}</T>
         <Link label="That’s not what the cuff shows" icon="pencil" testID="bhn-high-wrong" onPress={onWrong} />
       </Box>
     </Screen></Over>
@@ -51,6 +53,7 @@ export function VeryHigh({ first, onWrong, onDone, now = NOW }: { first: Reading
         <T>One very high reading can be a slip of the cuff or a busy moment. The second one tells you more.</T>
         <T role="numM" tabular>{left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Ready when you are'}</T>
         <T role="small" tint="soft">First reading, {show(first)}, is saved.</T>
+        <T>{PREGNANT_CALL}</T>
         <Link label="I can’t measure again" tint="ink" testID="bhn-high-cannot" onPress={() => { setAlone(true); setStep('still'); }} />
       </Box>
     </Screen></Over>
@@ -69,9 +72,10 @@ export function VeryHigh({ first, onWrong, onDone, now = NOW }: { first: Reading
   return (
     <Over><Screen now={now} testID="bhn-very-high" footer={<><Btn label="Done" testID="bhn-high-done" onPress={() => onDone(both)} />{calling}</>}>
       <Box gap={c.gap} pt={c.gutter}>
-        <T role="title" heading>{alone ? 'Call your doctor now.' : still ? 'Still very high. Call your doctor now.' : 'Lower the second time.'}</T>
-        <T>{still ? 'The American Heart Association says to contact a doctor or nurse as soon as possible, even with none of those signs. If one starts, call 911 and don’t wait.' : 'Both readings are kept, and both go on the page for your doctor. Let them know about the first one.'}</T>
+        <T role="title" heading>{alone ? 'Call your doctor now.' : afterSecond(first, second).title}</T>
+        <T>{still ? 'The American Heart Association says to contact a doctor or nurse as soon as possible, even with none of those signs. If one starts, call 911 and don’t wait.' : step === 'high' ? 'Call your doctor’s office today and read both numbers out. Both are kept, and both go on the page for your doctor.' : 'Both readings are kept, and both go on the page for your doctor. Let them know about the first one.'}</T>
         <Box bg={c.quiet} r={c.radius} p={20} gap={6}><T role="small" tint="soft">To read out</T><T role="numS">{alone ? say(first) : `${say(first)}, then ${say(second)}`}</T><T role="small" tint="soft">{longDate(now)}, {clock(now)}{alone ? '' : ', a few minutes apart'}</T></Box>
+        {still ? null : <T>{PREGNANT_CALL}</T>}
       </Box>
     </Screen></Over>
   );
@@ -139,6 +143,7 @@ export function EnterSitting({ id, title, now = NOW, u, start, onDone, onBack }:
       <Ease on={first ? 2 : 1}><Box gap={14} pt={4}>
         <T role="title" heading>{first ? 'And the second?' : 'What does the cuff show?'}</T>
         <T tint="soft">{first ? `First: ${show(first)}. Leave the cuff on for a minute, then measure again.` : 'Best after five quiet minutes, sitting down.'}</T>
+        {first ? <CareLine r={[first]} /> : null}
         <TwoNumbers id={id} up={up} low={low} from={first ?? { up: 128, low: 82 }} onUp={(n) => { setUp(n); setAsk(null); }} onLow={(n) => { setLow(n); setAsk(null); }} />
         {ask ? <Box bg={c.quiet} r={16} p={16} gap={10}><T live>{ask.words}</T>{ask.fix ? <Btn small label={`Yes, ${say(ask.fix)}`} testID={`${id}-fix`} onPress={() => { setUp(ask.fix!.up); setLow(ask.fix!.low); setAsk(null); }} /> : ask.sure ? <Btn small label="Yes, that’s right" testID={`${id}-sure`} onPress={() => save(true)} /> : null}</Box> : null}
       </Box></Ease>

@@ -6,7 +6,7 @@ import { StatusGlyph } from '../../../variants/a/art';
 import { useTextScale } from '../../../variants/a/theme';
 import { Icon, type IconName } from '../../shared/icons';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { NOW, clock, type Db } from './data';
+import { NOW, PREGNANT_LINE, clock, justSaved, needsLine, type Db, type Reading } from './data';
 import { k, skins, type Role, type Skin } from './tokens';
 
 export type { IconName };
@@ -147,15 +147,19 @@ export function Stepper({ value, onChange, label, step = 1, role = 'num', testID
 
 /* ---------------- changes, with Undo where they happened ---------------- */
 
-type Note = { where: string; words: string; before: Db };
+type Note = { where: string; words: string; before: Db; saved: Reading[] };
 export type Store = { db: Db; change: (where: string, words: string, next: (db: Db) => Db) => void; quietly: (next: (db: Db) => Db) => void; note: Note | null; undo: () => void; settle: () => void };
 export function useStore(first: () => Db): Store {
   const [db, setDb] = useState(first), [note, setNote] = useState<Note | null>(null), latest = useRef(db); latest.current = db;
-  const change = useCallback((where: string, words: string, next: (d: Db) => Db) => { setNote({ where, words, before: latest.current }); setDb(next(latest.current)); }, []);
+  const change = useCallback((where: string, words: string, next: (d: Db) => Db) => { const before = latest.current, after = next(before); setNote({ where, words, before, saved: justSaved(before, after) }); setDb(after); }, []);
   const quietly = useCallback((next: (d: Db) => Db) => setDb((d) => next(d)), []);
   const undo = useCallback(() => setNote((n) => { if (n) setDb(n.before); return null; }), []);
   const settle = useCallback(() => setNote(null), []);
   return useMemo(() => ({ db, change, quietly, note, undo, settle }), [db, change, quietly, note, undo, settle]);
+}
+/** Beside a reading that is severe in pregnancy or soon after a birth: one line, the same in every version. */
+export function CareLine({ r, center }: { r: readonly Reading[]; center?: boolean }) {
+  return needsLine(r) ? <T testID="bhn-care" center={center} live>{PREGNANT_LINE}</T> : null;
 }
 /** What just changed, in words, with Undo beside it. Shows only where the change happened. */
 export function Undo({ store, at: where, onUndo, style }: { store: Store; at: string; onUndo?: () => void; style?: StyleProp<ViewStyle> }) {
@@ -163,9 +167,12 @@ export function Undo({ store, at: where, onUndo, style }: { store: Store; at: st
   if (store.note?.where !== where) return null;
   return (
     <Ease on={store.note.words}>
-      <Box row={!roomy} middle={!roomy} between gap={roomy ? 0 : 12} px={16} py={roomy ? 10 : 4} bg={c.quiet} r={c.radius - 8} style={style}>
-        <T role="small" flex={!roomy} live>{store.note.words}</T>
-        <Link label="Undo" icon="undo-2" testID={`bhn-undo-${where}`} onPress={() => { store.undo(); onUndo?.(); }} />
+      <Box px={16} py={roomy ? 10 : 4} bg={c.quiet} r={c.radius - 8} style={style}>
+        <Box row={!roomy} middle={!roomy} between gap={roomy ? 0 : 12}>
+          <T role="small" flex={!roomy} live>{store.note.words}</T>
+          <Link label="Undo" icon="undo-2" testID={`bhn-undo-${where}`} onPress={() => { store.undo(); onUndo?.(); }} />
+        </Box>
+        {needsLine(store.note.saved) ? <Box pb={10}><CareLine r={store.note.saved} /></Box> : null}
       </Box>
     </Ease>
   );

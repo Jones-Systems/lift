@@ -6,7 +6,7 @@ import { View } from 'react-native';
 import { HOW, LAB_RANGE, NOW, addPoint, addSit, average, check, clockLong, emptyDb, forget, livedInDb, longDate, monthDay, say, show, shortDate, usual, usualShort, veryHigh, type Reading } from './data';
 import { CuffScreen, Handout, RestOfApp, TwoNumbers, VeryHigh, type VersionProps } from './shared';
 import { k, look } from './tokens';
-import { Box, Btn, Chip, Ease, Glyph, Link, Screen, Sideways, Switch, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
+import { Box, Btn, CareLine, Chip, Ease, Glyph, Link, Screen, Sideways, Switch, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
 
 type Step = 'shelf' | 'what' | 'aim' | 'cuff' | 'doubt' | 'type' | 'lab';
 type Line = { id: string; name: string; value: number; unit: string; range: string };
@@ -77,6 +77,7 @@ export function V4({ state, onScreen }: VersionProps) {
           {readings.length ? <Link center label="One reading is enough" testID="bhn-4-one" onPress={() => done(readings)} /> : <Link center label="Type it instead" onPress={() => { setTyped({ up: 0, low: 0 }); setStep('type'); }} />}</>}>
           <Box gap={14} pt={4}>
             {readings.length ? <T>First: {show(readings[0])}. Leave the cuff on, wait a minute, and measure again.</T> : null}
+            <CareLine r={readings} />
             {target === 'lab' ? <LabPaper /> : <CuffScreen r={seen} blur={!!readings.length} high={340} />}
             <T role="small" tint="soft">{target === 'lab' ? 'Flat, in good light, one page.' : 'Your cuff takes the reading. The camera only copies its screen.'}</T>
           </Box>
@@ -99,7 +100,7 @@ export function V4({ state, onScreen }: VersionProps) {
         </Screen>
       ) : null}
 
-      {step === 'type' ? <TypeIt key={readings.length} start={typed} onBack={() => setStep('what')} onKeep={(r) => take(r, 'hand', typed.up ? 'aim' : 'type')} onOne={readings.length ? () => done(readings, 'hand') : undefined} /> : null}
+      {step === 'type' ? <TypeIt key={readings.length} first={readings} start={typed} onBack={() => setStep('what')} onKeep={(r) => take(r, 'hand', typed.up ? 'aim' : 'type')} onOne={readings.length ? () => done(readings, 'hand') : undefined} /> : null}
 
       {step === 'lab' ? (
         <Screen back={() => setStep('aim')} title="Lab paper, Dec 3" footer={<Btn label={ticked.length ? `Keep ${ticked.length} of 4` : 'Nothing is ticked'} disabled={!ticked.length} testID="bhn-4-keep-lab" onPress={keepLab} />}>
@@ -115,12 +116,12 @@ export function V4({ state, onScreen }: VersionProps) {
   );
 }
 
-function TypeIt({ start, onBack, onKeep, onOne }: { start: Reading; onBack: () => void; onKeep: (r: Reading) => void; onOne?: () => void }) {
+function TypeIt({ first, start, onBack, onKeep, onOne }: { first: Reading[]; start: Reading; onBack: () => void; onKeep: (r: Reading) => void; onOne?: () => void }) {
   const [up, setUp] = useState(start.up), [low, setLow] = useState(start.low), [ask, setAsk] = useState(''), swapped = up > 0 && low > up;
   const keep = () => { const x = check(up, low, null); if (x.kind === 'missing') setAsk('Both numbers, please: the top one and the bottom one.'); else if (x.kind === 'swap' || x.kind === 'odd') setAsk(x.ask); else onKeep({ up, low }); };
   return (
     <Screen back={onBack} title={onOne ? 'Second reading' : 'First reading'} footer={<><Btn label="Keep it" testID="bhn-4-type-keep" onPress={keep} />{onOne ? <Link center label="One reading is enough" testID="bhn-4-type-one" onPress={onOne} /> : null}</>}>
-      <Box gap={14} pt={8}><T role="head" heading>What does the cuff show?</T><TwoNumbers id="bhn-4" from={{ up: 130, low: 83 }} up={up} low={low} onUp={(n) => { setUp(n); setAsk(''); }} onLow={(n) => { setLow(n); setAsk(''); }} />
+      <Box gap={14} pt={8}><T role="head" heading>What does the cuff show?</T><CareLine r={first} /><TwoNumbers id="bhn-4" from={{ up: 130, low: 83 }} up={up} low={low} onUp={(n) => { setUp(n); setAsk(''); }} onLow={(n) => { setLow(n); setAsk(''); }} />
         {ask ? <Ease on={ask}><T live>{ask}</T>{swapped ? <Link label={`Yes, ${low} over ${up}`} onPress={() => { setUp(low); setLow(up); setAsk(''); }} /> : null}</Ease> : null}</Box>
     </Screen>
   );

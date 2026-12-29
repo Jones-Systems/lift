@@ -4,7 +4,7 @@
 // Pattern: a library's reference desk. It answers from sources it can show, and says so when it can't.
 // Useful extra: a question Form can't answer goes on the list for your doctor instead of getting a guess.
 import { useEffect, useState } from 'react';
-import { ALL, DAY, KINDS, NOW, OTHERS, SIGNS, addPoint, addSit, at, average, beside, capital, count, day3, emptyDb, gaps, keep, livedInDb, longDate, monthDay, readLine, say, show, usual, usualShort, usualWords, type Kind, type OtherKind, type Point, type Reading, type Sit } from './data';
+import { ALL, DAY, KINDS, NOW, OTHERS, SIGNS, addPoint, addSit, at, average, beside, capital, count, day3, emptyDb, gaps, keep, livedInDb, longDate, monthDay, needsLine, readLine, say, show, usual, usualShort, usualWords, type Kind, type OtherKind, type Point, type Reading, type Sit } from './data';
 import { Categories, EnterPoint, EnterSitting, Handout, Later, Manage, RestOfApp, lastOf, otherLine, type VersionProps } from './shared';
 import { look } from './tokens';
 import { Box, Btn, Chip, Ease, Field, Glyph, Link, RoundBtn, Screen, Sideways, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
@@ -54,7 +54,7 @@ export function V7({ state, onScreen }: VersionProps) {
   };
   const answer = (id: Ask): Answer => {
     if (id === 'usual') return usualAnswer();
-    if (id === 'last') return { q: 'Was the last one different?', a: !last ? 'There isn’t one yet.' : gap && since.length < 5 ? `${show(average(last.r))}. Too soon after the break to compare.` : u ? `${show(average(last.r))}. ${beside(average(last.r), u).split('. ')[0].replace(/\.$/, '')}.` : `${show(average(last.r))}. After five sittings, Form can compare.`, why: last ? `${longDate(last.at)}, ${last.arm} arm, ${last.r.length > 1 ? `the average of ${last.r.map(show).join(' and ')}` : 'one reading'}. One sitting says little by itself.` : undefined, rows: last ? [last] : [] };
+    if (id === 'last') return { q: 'Was the last one different?', a: !last ? 'There isn’t one yet.' : gap && since.length < 5 ? `${show(average(last.r))}. Too soon after the break to compare.` : u ? `${show(average(last.r))}. ${beside(average(last.r), u).split('. ')[0].replace(/\.$/, '')}.` : `${show(average(last.r))}. After five sittings, Form can compare.`, why: last ? `${longDate(last.at)}, ${last.arm} arm, ${last.r.length > 1 ? `the average of ${last.r.map(show).join(' and ')}` : 'one reading'}.${needsLine(last.r) ? '' : ' One sitting says little by itself.'}` : undefined, rows: last ? [last] : [] };
     if (id === 'break') {
       const b = gap ? sits.filter((s) => s.at <= gap.from) : [], before = usual(b, 60), after = usual(since, 60);
       return { q: 'And before the break?', a: before ? `Before it, ${usualShort(before)}.` : 'There hasn’t been a long break.', why: gap ? `Nothing between ${monthDay(gap.from)} and ${monthDay(gap.to)}, and Form doesn’t guess what happened there. ${after ? `Since then: ${usualWords(after)}.` : 'Too few since then to compare.'}` : undefined, rows: b };

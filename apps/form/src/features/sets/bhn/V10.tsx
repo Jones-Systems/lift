@@ -3,10 +3,10 @@
 // The ones you can practice, balance and grip, can go straight into training.
 // Pattern: a car's service book, one dated visit after another, each read beside the last.
 import { useEffect, useRef, useState } from 'react';
-import { DAY, KINDS, NOW, addPoint, addSit, at, average, capital, check, count, day3, emptyDb, livedInDb, longDate, monthDay, say, show, shortDate, startOfDay, dateNumber, usual, usualWords, type Arm, type Kind, type OtherKind, type Reading } from './data';
+import { DAY, KINDS, NOW, addPoint, addSit, at, average, capital, check, count, day3, emptyDb, livedInDb, longDate, monthDay, needsLine, say, show, shortDate, startOfDay, dateNumber, usual, usualWords, type Arm, type Kind, type OtherKind, type Reading } from './data';
 import { CopyCuff, Handout, Manage, RestOfApp, TwoNumbers, VeryHigh, type VersionProps } from './shared';
 import { look } from './tokens';
-import { Box, Btn, Ease, Link, Screen, Sideways, Stepper, Switch, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
+import { Box, Btn, CareLine, Ease, Link, Screen, Sideways, Stepper, Switch, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
 
 type Step = 'plan' | 'build' | 'run' | 'done' | 'book';
 /** Resting numbers before anything that takes effort, whatever order they were chosen in. */
@@ -21,7 +21,7 @@ export function V10({ state, onScreen }: VersionProps) {
   const [tab, setTab] = useState<TabId>('plan'), [step, setStep] = useState<Step>(state === 'balance' || state === 'run' || state === 'high' ? 'run' : state === 'done' ? 'done' : state === 'book' ? 'book' : 'plan'), [day, setDay] = useState(NEXT), [moving, setMoving] = useState(false), [did, setDid] = useState<number | null>(null), [was, setWas] = useState(NEXT);
   const list = ORDER.filter((n) => db.kept.includes(n)), [i, setI] = useState(state === 'balance' ? 4 : 0), today = did ?? NOW, now = step === 'plan' || step === 'build' ? today : day;
   const [got, setGot] = useState<Partial<Record<Kind, string>>>(state === 'done' ? { bp: '128/82', rhr: '62', waist: '93', grip: '38 left, 41 right', balance: '27 left, 29 right' } : {}), [value, setValue] = useState(0), [side, setSide] = useState<Arm>('left'), [one, setOne] = useState(0), [run, setRun] = useState<number | null>(null), [secs, setSecs] = useState(0);
-  const [up, setUp] = useState(state === 'high' ? 188 : 0), [low, setLow] = useState(state === 'high' ? 124 : 0), [first, setFirst] = useState<Reading | null>(null), [ask, setAsk] = useState<{ words: string; fix?: Reading; sure?: boolean } | null>(null), [page, setPage] = useState<'none' | 'print' | 'copy' | 'high'>(state === 'high' ? 'high' : 'none'), [added, setAdded] = useState<string[]>([]), [open, setOpen] = useState<Kind | null>(null);
+  const [up, setUp] = useState(state === 'high' ? 188 : 0), [low, setLow] = useState(state === 'high' ? 124 : 0), [first, setFirst] = useState<Reading | null>(null), [ask, setAsk] = useState<{ words: string; fix?: Reading; sure?: boolean } | null>(null), [page, setPage] = useState<'none' | 'print' | 'copy' | 'high'>(state === 'high' ? 'high' : 'none'), [added, setAdded] = useState<string[]>([]), [open, setOpen] = useState<Kind | null>(null), [taken, setTaken] = useState<Reading[]>([]);
   const clockRef = useRef(0);
   useEffect(onScreen, [onScreen, tab, step, i, page]);
   useEffect(() => { if (run === null) return undefined; clockRef.current = Date.now(); const id = setInterval(() => setSecs(Math.floor((Date.now() - clockRef.current) / 1000)), 200); return () => clearInterval(id); }, [run]);
@@ -29,7 +29,7 @@ export function V10({ state, onScreen }: VersionProps) {
   const kind = list[Math.min(i, list.length - 1)], minutes = db.kept.reduce((n, x) => n + MINUTES[x], 0), before = (n: Kind) => { if (n === 'bp') { const s = db.sits.filter((x) => x.at < at(12, 6)); const last = db.sits.find((x) => x.id === 's10-3'); return last ? `${show(average(last.r))}, Oct 3` : s.length ? '' : ''; } const p = db.points[n as OtherKind].filter((x) => x.at < day - DAY); const last = p.at(-1); if (!last) return ''; const pair = last.side ? p.filter((x) => x.at === last.at) : [last]; return `${pair.map((x) => `${x.value}${x.side ? ` ${x.side}` : ''}`).join(', ')}, ${monthDay(last.at)}`; };
   const go = () => { setValue(0); setSide('left'); setOne(0); setRun(null); setSecs(0); setUp(0); setLow(0); setFirst(null); setAsk(null); setPage('none'); if (i + 1 < list.length) setI(i + 1); else setStep('done'); };
   const take = (n: Kind, words: string) => { setGot((g) => ({ ...g, [n]: words })); go(); };
-  const finish = (r: Reading[]) => { store.quietly((d) => addSit(d, { at: day, arm: 'left', how: 'hand', r })); take('bp', show(average(r))); };
+  const finish = (r: Reading[]) => { setTaken(r); store.quietly((d) => addSit(d, { at: day, arm: 'left', how: 'hand', r })); take('bp', show(average(r))); };
   const save = (sure = false) => {
     const x = check(up, low, usual(db.sits));
     if (x.kind === 'missing') return setAsk({ words: 'Both numbers, please: the top one and the bottom one.' });
@@ -56,7 +56,7 @@ export function V10({ state, onScreen }: VersionProps) {
             {list.length ? <Box bg={c.quiet} r={c.radius} p={18} gap={12}>
               <Box row middle gap={14}><Box flex><T role="head" heading>{did ? 'Next check-up' : 'Check-up'}, {shortDate(day)}</T><T role="small">{did ? 'Nothing to do until then.' : `${count(list.length, 'number')}, about ${minutes} minutes. Not a workout.`}</T></Box></Box>
               <T role="small" tint="soft">{capital(list.map((n) => KINDS[n].short.toLowerCase()).join(', '))}</T>
-              {did ? null : <Btn label="Do it now" testID="bhn-10-go" onPress={() => { store.settle(); setI(0); setGot({}); setStep('run'); }} />}
+              {did ? null : <Btn label="Do it now" testID="bhn-10-go" onPress={() => { store.settle(); setI(0); setGot({}); setTaken([]); setStep('run'); }} />}
               <Box row wrap gap={18}><Link label="Move it" open={moving} testID="bhn-10-move" onPress={() => setMoving(!moving)} /><Link label="Change what’s in it" testID="bhn-10-change" onPress={() => { store.settle(); setStep('build'); }} /></Box>
               {moving ? <Ease><Sideways bleed={false} gap={8}>{(did ? [-7, -2, 1, 2, 7].map((n) => did + 56 * DAY + n * DAY) : DAYS).filter((d) => d !== day).map((d) => <Tap key={d} testID={`bhn-10-to-${dateNumber(d)}`} label={longDate(d)} onPress={() => { const old = day; setDay(d); setWas(old); setMoving(false); store.change('plan', `Moved from ${monthDay(old)} to ${monthDay(d)}.`, (x) => x); }} style={[look.moveDay, { backgroundColor: c.panel }]}><T role="small" tint="soft">{day3(d)}</T><T role="numS">{dateNumber(d)}</T></Tap>)}</Sideways></Ease> : null}
               <Undo store={store} at="plan" onUndo={() => setDay(was)} style={{ backgroundColor: c.panel }} />
@@ -85,12 +85,13 @@ export function V10({ state, onScreen }: VersionProps) {
               : kind === 'balance' ? (run === null ? <Btn label={`Start on my ${side} leg`} testID="bhn-10-start-leg" onPress={() => { setSecs(0); setRun(1); }} /> : <Btn label="Foot down" testID="bhn-10-foot" onPress={footDown} />)
                 : <Btn label={kind === 'grip' && side === 'left' ? 'Next: right hand' : 'Save'} disabled={!value} testID="bhn-10-save" onPress={() => { if (kind === 'grip') { if (side === 'left') { setOne(value); setValue(0); setSide('right'); } else pairDone('grip', one, value); } else { store.quietly((d) => addPoint(d, kind as OtherKind, { at: day, value, how: 'hand' })); take(kind, String(value)); } }} />}>
           {steps}
+          {kind !== 'bp' && needsLine(taken) ? <Box bg={c.quiet} r={16} p={14} gap={4}><T role="strong">{say(average(taken))} is kept.</T><CareLine r={taken} /></Box> : null}
           <Ease on={`${kind}${side}${first ? 2 : 1}`}><Box gap={14} pt={8}>
             <T role="title" heading>{kind === 'balance' || kind === 'grip' ? `${KINDS[kind].name}, ${side}` : KINDS[kind].name}</T>
             {before(kind) ? <T role="small" tint="soft">Last time {before(kind)}</T> : null}
-            {kind === 'bp' ? <><T>{first ? `First: ${show(first)}. Leave the cuff on for a minute.` : 'Sit for five minutes first, back supported, feet flat, arm at the height of your heart.'}</T>
+            {kind === 'bp' ? <><T>{first ? `First: ${show(first)}. Leave the cuff on for a minute.` : 'Sit for five minutes first, back supported, feet flat, arm at the height of your heart.'}</T>{first ? <CareLine r={[first]} /> : null}
               <TwoNumbers id="bhn-10" up={up} low={low} from={first ?? { up: 128, low: 82 }} onUp={(n) => { setUp(n); setAsk(null); }} onLow={(n) => { setLow(n); setAsk(null); }} />
-              {ask ? <Box bg={c.quiet} r={16} p={14} gap={10}><T live>{ask.words}</T>{ask.fix ? <Btn small label={`Yes, ${say(ask.fix)}`} testID="bhn-10-fix" onPress={() => { setUp(ask.fix!.up); setLow(ask.fix!.low); setAsk(null); }} /> : ask.sure ? <Btn small label="Yes, that’s right" onPress={() => save(true)} /> : null}</Box> : null}</>
+              {ask ? <Box bg={c.quiet} r={16} p={14} gap={10}><T live>{ask.words}</T>{ask.fix ? <Btn small label={`Yes, ${say(ask.fix)}`} testID="bhn-10-fix" onPress={() => { setUp(ask.fix!.up); setLow(ask.fix!.low); setAsk(null); }} /> : ask.sure ? <Btn small label="Yes, that’s right" testID="bhn-10-sure" onPress={() => save(true)} /> : null}</Box> : null}</>
               : kind === 'rhr' ? <><T role="num" tabular>62</T><T>From Apple Health, your watch’s value for this morning. Nothing to do.</T></>
                 : kind === 'balance' ? <><T>Stand beside a wall or counter you can hold. Lift the other foot, then start. Stop if you feel unsteady or anything hurts.</T><T role="num" tabular center style={look.seconds}>{secs}</T><T center tint="soft">seconds{side === 'right' && one ? `. Left was ${one}` : ''}</T></>
                   : <><T>{kind === 'waist' ? 'Tape at your navel, standing, after a breath out.' : kind === 'weight' ? 'Same scale as last time, if you can.' : 'One firm squeeze on your grip meter, arm by your side. No meter? Skip it.'}</T><Box pt={16}><Stepper value={value} from={SEED[kind as OtherKind]} step={kind === 'weight' ? 0.1 : 1} label={KINDS[kind].name} testID="bhn-10-value" onChange={setValue} /><T center tint="soft">{KINDS[kind].unit}</T></Box></>}
@@ -101,7 +102,7 @@ export function V10({ state, onScreen }: VersionProps) {
       {step === 'done' ? (
         <Screen now={day} title={`Check-up, ${monthDay(day)}`} footer={<><Btn label="Done" testID="bhn-10-finish" onPress={() => { store.settle(); setDid(day); setDay(day + 56 * DAY); setMoving(false); setStep('plan'); }} /><Link center label="Page for my doctor" testID="bhn-10-page" onPress={() => setPage('print')} /></>}>
           <Box gap={18} pt={4}><T role="title" heading>That’s all for eight weeks.</T>
-            {([['You can practice these', ['balance', 'grip']], ['Kept for you and your doctor', ['bp', 'rhr', 'weight', 'waist']]] as [string, Kind[]][]).map(([name, kinds]) => { const mine = kinds.filter((n) => got[n]); return mine.length ? <Box key={name} gap={10}><T role="head" heading>{name}</T>{mine.map((n) => <Box key={n} gap={2}><T role="small" tint="soft">{KINDS[n].name}, {KINDS[n].unit}</T><Box row middle gap={12} wrap><T role="numM" tabular>{got[n]}</T><T role="small" tint="soft">{before(n) ? `last time ${before(n)}` : 'first time'}</T></Box>
+            {([['You can practice these', ['balance', 'grip']], ['Kept for you and your doctor', ['bp', 'rhr', 'weight', 'waist']]] as [string, Kind[]][]).map(([name, kinds]) => { const mine = kinds.filter((n) => got[n]); return mine.length ? <Box key={name} gap={10}><T role="head" heading>{name}</T>{mine.map((n) => <Box key={n} gap={2}><T role="small" tint="soft">{KINDS[n].name}, {KINDS[n].unit}</T><Box row middle gap={12} wrap><T role="numM" tabular>{got[n]}</T><T role="small" tint="soft">{before(n) ? `last time ${before(n)}` : 'first time'}</T></Box>{n === 'bp' ? <CareLine r={taken} /> : null}
               {n === 'balance' || n === 'grip' ? (added.includes(n) ? null : <Link label={n === 'balance' ? 'Add balance practice to Tuesdays, 2 min' : 'Add a carry to Thursdays, 3 min'} icon="plus" testID={`bhn-10-practice-${n}`} onPress={() => { setAdded([...added, n]); store.change(`done-${n}`, n === 'balance' ? 'On Tuesdays, at the end.' : 'On Thursdays, at the end.', (d) => d); }} />) : null}<Undo store={store} at={`done-${n}`} onUndo={() => setAdded(added.filter((x) => x !== n))} /></Box>)}</Box> : null; })}
             {list.some((n) => !got[n]) ? <T role="small" tint="soft">Skipped: {list.filter((n) => !got[n]).map((n) => KINDS[n].name.toLowerCase()).join(', ')}. That’s fine.</T> : null}
           </Box>

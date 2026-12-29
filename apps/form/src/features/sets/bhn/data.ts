@@ -13,7 +13,11 @@
 //     https://www.heart.org/en/health-topics/high-blood-pressure/understanding-blood-pressure-readings/monitoring-your-blood-pressure-at-home
 //     https://www.heart.org/-/media/GRFW-Files/Know-Your-Risk/measuring-your-blood-pressure-at-home-English.pdf
 // The web pages say to wait at least one minute, the handout a few minutes: "a few minutes" satisfies both.
-// Pregnancy has its own, lower limits (160 or 110); the categories box says to ask the care team.
+//   Pregnancy (handout "Blood Pressure Categories for Individuals who are Pregnant", August 2025, read Dec 29, 2026):
+//     https://www.heart.org/-/media/GRFW-Files/Know-Your-Risk/Maternal-Health/Pregnancy_Blood_Pressure_Categories.pdf?sc_lang=en
+// That handout calls 160 or higher, or 110 or higher, severe: call at once without symptoms, 911 with them. It gives no
+// length of time after a birth, and its 911 note already starts at 140 or 90. For the clinician to settle: "six weeks",
+// and whether the line below should start at 140 or 90.
 
 export type Kind = 'bp' | 'rhr' | 'weight' | 'waist' | 'lab' | 'grip' | 'balance';
 export type OtherKind = Exclude<Kind, 'bp'>;
@@ -153,6 +157,7 @@ export const usualShort = (u: Usual) => `${u.up.join('\u2060–\u2060')} over\u0
 /** Where a reading sits beside the person's own range. Words only: no color, no grade. */
 export function beside(r: Reading, u: Usual | null): string {
   if (!u) return 'Your usual range shows after five sittings.';
+  if (r.up > u.up[1] + 20 || r.low > u.low[1] + 14) return 'Well above where you usually are.';
   if (r.up > u.up[1] || r.low > u.low[1]) return 'A little above where you usually are. One reading says little by itself.';
   if (r.up < u.up[0] || r.low < u.low[0]) return 'A little below where you usually are. One reading says little by itself.';
   return 'About where you usually are.';
@@ -172,6 +177,23 @@ export function pointRange(points: readonly Point[]): string {
 /** American Heart Association: higher than 180 and/or higher than 120. Exactly 180 or 120 is not. */
 export const veryHigh = (r: Reading) => r.up > 180 || r.low > 120;
 export const SIGNS = 'chest pain, shortness of breath, back pain, numbness, weakness, a change in vision, or difficulty speaking';
+
+/** Severe in pregnancy and the weeks after a birth, and not already in the very high steps. */
+export const severeIfPregnant = (r: Reading) => !veryHigh(r) && (r.up >= 160 || r.low >= 110);
+/** Form doesn't know who is pregnant, so everyone sees the line. Any one reading of a sitting is enough, not the average. */
+export const needsLine = (readings: readonly Reading[]) => !readings.some(veryHigh) && readings.some(severeIfPregnant);
+const PREGNANT = 'Pregnant, or gave birth in the last six weeks?';
+export const PREGNANT_LINE = `${PREGNANT} Call your care team about this reading now. With a severe headache, a change in vision, belly pain, chest pain, marked swelling or trouble breathing, call 911.`;
+/** Inside the very high steps: the extra signs, and not waiting for a second reading. */
+export const PREGNANT_SIGNS = `${PREGNANT} A severe headache, belly pain or marked swelling counts too.`;
+export const PREGNANT_CALL = `${PREGNANT} Call your care team now, whatever the second reading says.`;
+
+/** After a very high reading, what the second one leads to. Only below 140 and below 90 may it sound settled. */
+export function afterSecond(first: Reading, second: Reading): { step: 'still' | 'high' | 'lower'; title: string } {
+  if (veryHigh(second)) return { step: 'still', title: 'Still very high. Call your doctor now.' };
+  if (second.up < 140 && second.low < 90) return { step: 'lower', title: 'Lower the second time.' };
+  return { step: 'high', title: second.up <= first.up && second.low <= first.low ? 'Lower, but still high.' : 'Still high.' };
+}
 
 export type Check =
   | { kind: 'ok' } | { kind: 'missing' }
@@ -237,6 +259,9 @@ export function wholeRun(digits: string): Reading | null {
 }
 
 /* ---------------- changes ---------------- */
+
+/** The readings a change just added or corrected. */
+export const justSaved = (before: Db, after: Db): Reading[] => after.sits.filter((s) => !before.sits.includes(s)).flatMap((s) => s.r);
 
 let made = 0;
 export const newId = () => `n${(made += 1)}`;

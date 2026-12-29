@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { DAY, KINDS, NOW, VISIT, addSit, at, average, averageOf, check, clock, clockLong, count, day3, dateNumber, dayName, emptyDb, livedInDb, longDate, monthDay, say, show, shortDate, startOfDay, usual, word, type Arm, type Db, type Kind, type Reading, type Sit } from './data';
 import { CopyCuff, Handout, Later, RestOfApp, TwoNumbers, VeryHigh, type VersionProps } from './shared';
 import { k, look } from './tokens';
-import { Box, Btn, Chip, Ease, Field, Glyph, Link, Pair, Screen, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
+import { Box, Btn, CareLine, Chip, Ease, Field, Glyph, Link, Pair, Screen, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
 
 type Step = 'plan' | 'when' | 'what' | 'week' | 'enter' | 'visit' | 'after' | 'over';
 type Half = 'am' | 'pm';
@@ -139,8 +139,9 @@ export function V2({ state, onScreen }: VersionProps) {
           <Ease on={first ? 2 : 1}><Box gap={14} pt={8}>
             <T role="head" heading>{first ? 'The second reading' : 'The first reading'}</T>
             <T tint="soft">{first ? `First: ${show(first)}. Leave the cuff on for a minute, then measure again.` : 'Sit quietly for five minutes before you start.'}</T>
+            {first ? <CareLine r={[first]} /> : null}
             <TwoNumbers id="bhn-2" up={up} low={low} from={first ?? { up: 128, low: 82 }} onUp={(n) => { setUp(n); setAsk(null); }} onLow={(n) => { setLow(n); setAsk(null); }} />
-            {ask ? <Box bg={c.quiet} r={20} p={16} gap={10}><T live>{ask.words}</T>{ask.fix ? <Btn small label={`Yes, ${say(ask.fix)}`} testID="bhn-2-fix" onPress={() => { setUp(ask.fix!.up); setLow(ask.fix!.low); setAsk(null); }} /> : ask.sure ? <Btn small label="Yes, that’s right" onPress={() => save(true)} /> : null}</Box> : null}
+            {ask ? <Box bg={c.quiet} r={20} p={16} gap={10}><T live>{ask.words}</T>{ask.fix ? <Btn small label={`Yes, ${say(ask.fix)}`} testID="bhn-2-fix" onPress={() => { setUp(ask.fix!.up); setLow(ask.fix!.low); setAsk(null); }} /> : ask.sure ? <Btn small label="Yes, that’s right" testID="bhn-2-sure" onPress={() => save(true)} /> : null}</Box> : null}
             <Box row wrap gap={8}>{(['left', 'right'] as const).map((a) => <Chip key={a} role="radio" label={a === 'left' ? 'Left arm' : 'Right arm'} on={arm === a} onPress={() => setArm(a)} />)}</Box>
           </Box></Ease>
         </Screen>

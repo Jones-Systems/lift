@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { DAY, HOW, KINDS, NOW, OTHERS, VISIT, addPoint, addSit, at, average, check, count, emptyDb, forget, livedInDb, longDate, monthDay, say, show, usual, usualWords, type Kind, type OtherKind, type Reading } from './data';
 import { CopyCuff, RestOfApp, TwoNumbers, VeryHigh, gapWords, otherLine, summary, type VersionProps } from './shared';
 import { k, look } from './tokens';
-import { Box, Btn, Chip, Ease, Field, Glyph, Link, Over, Pair, Screen, Shown, Stepper, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
+import { Box, Btn, CareLine, Chip, Ease, Field, Glyph, Link, Over, Pair, Screen, Shown, Stepper, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
 
 const VISITS = [at(1, 5, 9, 0, 2027), VISIT, at(1, 14, 10, 30, 2027)];
 const ASKS = ['Is my cuff the right size?', 'How often should I measure?', 'Which arm should I use?'];
@@ -67,8 +67,9 @@ export function V6({ state, onScreen }: VersionProps) {
         const words = x.sits.length ? `My blood pressure is ${u ? `usually ${usualWords(u)}` : `${show(x.avg!)} on average`}. That’s ${count(x.sits.length, 'sitting')} since ${monthDay(x.sits[0].at)}, mostly on my left arm.${gapWords(x.sits) ? ` ${gapWords(x.sits)}` : ''}` : 'I’ll add my blood pressure here.';
         return handing ? <Box pb={8}><T style={serif}>{words}</T></Box> : para('bp', words, entering ? <>
           <T role="strong">{first ? `First: ${show(first)}. Wait a minute, then the second.` : 'What does your cuff show?'}</T>
+          {first ? <CareLine r={[first]} /> : null}
           <TwoNumbers id="bhn-6" role="numM" up={up} low={low} from={first ?? { up: 128, low: 82 }} onUp={(n) => { setUp(n); setAsk(null); }} onLow={(n) => { setLow(n); setAsk(null); }} />
-          {ask ? <Box bg={c.quiet} r={20} p={16} gap={10}><T live>{ask.words}</T>{ask.fix ? <Btn small label={`Yes, ${say(ask.fix)}`} testID="bhn-6-fix" onPress={() => { setUp(ask.fix!.up); setLow(ask.fix!.low); setAsk(null); }} /> : ask.sure ? <Btn small label="Yes, that’s right" onPress={() => save(true)} /> : null}</Box> : null}
+          {ask ? <Box bg={c.quiet} r={20} p={16} gap={10}><T live>{ask.words}</T>{ask.fix ? <Btn small label={`Yes, ${say(ask.fix)}`} testID="bhn-6-fix" onPress={() => { setUp(ask.fix!.up); setLow(ask.fix!.low); setAsk(null); }} /> : ask.sure ? <Btn small label="Yes, that’s right" testID="bhn-6-sure" onPress={() => save(true)} /> : null}</Box> : null}
           <Btn label={first ? 'Add both to the letter' : 'Next'} testID="bhn-6-save" onPress={() => save()} />
           {first ? <Link center label="One is enough" testID="bhn-6-one" onPress={() => finish([first])} /> : <Link center label="Copy from the cuff’s screen" testID="bhn-6-copy" onPress={() => setPage('copy')} />}
         </> : <>

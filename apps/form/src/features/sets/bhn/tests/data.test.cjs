@@ -23,6 +23,30 @@ test('very high means higher than 180 or higher than 120, and is never held back
   assert.equal(d.check(188, 124, d.usual(d.SITS)).kind, 'veryHigh');
 });
 
+test('160 or 110 and up shows the pregnancy line, unless the very high steps already open', () => {
+  const line = (...r) => d.needsLine(r.map(([up, low]) => ({ up, low })));
+  assert.deepEqual([line([159, 109]), line([160, 80]), line([130, 110]), line([180, 120])], [false, true, true, true]);
+  assert.equal(line([181, 100]), false, 'the very high steps have their own lines');
+  assert.equal(line([164, 96], [150, 90]), true, 'one severe reading is enough, even when the average is lower');
+  assert.match(d.PREGNANT_LINE, /care team about this reading now.*severe headache, a change in vision, belly pain, chest pain, marked swelling or trouble breathing, call 911/);
+  assert.match(d.PREGNANT_SIGNS, /severe headache, belly pain or marked swelling/);
+  const before = d.livedInDb(['bp']), after = d.addSit(before, { at: d.NOW, arm: 'left', how: 'hand', r: [{ up: 168, low: 104 }] });
+  assert.deepEqual(d.justSaved(before, after), [{ up: 168, low: 104 }]);
+});
+
+test('a second reading sounds settled only below 140 and below 90', () => {
+  const first = { up: 188, low: 124 }, after = (up, low) => d.afterSecond(first, { up, low });
+  assert.deepEqual(after(176, 112), { step: 'high', title: 'Lower, but still high.' });
+  assert.deepEqual([after(140, 80).step, after(130, 90).step, after(139, 89).step], ['high', 'high', 'lower']);
+  assert.equal(after(139, 89).title, 'Lower the second time.');
+  assert.equal(after(189, 121).step, 'still');
+  assert.equal(d.afterSecond({ up: 150, low: 124 }, { up: 172, low: 96 }).title, 'Still high.', 'never called lower when one number rose');
+});
+
+test('a reading far above the usual range is not called a little above', () => {
+  assert.equal(d.beside({ up: 176, low: 112 }, d.usual(d.SITS)), 'Well above where you usually are.');
+});
+
 test('slips are asked about, and swapped numbers get a fix', () => {
   const u = d.usual(d.SITS);
   assert.deepEqual(d.check(84, 130, u).fix, { up: 130, low: 84 });
