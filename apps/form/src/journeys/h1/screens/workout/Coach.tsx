@@ -8,7 +8,7 @@ import { Arrive } from '../../motion';
 import { elapsed, key, nextOpen, tally, useForm } from '../../store';
 import { useLight } from '../../theme';
 import { border, size, space, type as lettering } from '../../tokens';
-import { Button, Press, Round, Screen, T, useSay } from '../../ui';
+import { Button, Press, quiet, Round, Screen, T, useSay } from '../../ui';
 import { said } from './parts';
 import { bubble } from './tokens';
 
@@ -30,7 +30,7 @@ export function Coach() {
   const carryOn = () => { if (!live) { act({ do: 'back' }); return; } act({ do: 'resume' }); act({ do: 'go', screen: s.from[s.from.length - 1] === 'rest' ? 'rest' : 'set', replace: true }); };
   const now = live && w ? said(live, w) : null, ahead = live && w && at ? nextOpen({ ...w, items: w.items }, { ...live.log, ...Object.fromEntries(it!.sets.map((_, set) => [key({ item: at.item, set }), it!.sets[0]])) }, at) : null;
   const lighter = now?.lb ? Math.max(5, Math.round(now.lb * 0.9 / 5) * 5 === now.lb ? now.lb - 5 : Math.round(now.lb * 0.9 / 5) * 5) : null;
-  const chip = (label: string, onPress: () => void, main = false) => <Press key={label} label={label} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.page, paddingVertical: space.small, borderRadius: l.round.button, backgroundColor: main ? l.action : l.actionSoft }}><T kind="label" color={main ? l.onAction : l.onActionSoft} center>{label}</T></Press>;
+  const chip = (label: string, onPress: () => void, main = false) => <Press key={label} label={label} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.page, paddingVertical: space.small, borderRadius: l.round.button, ...(main ? { backgroundColor: l.action } : quiet(l)) }}><T kind="label" color={main ? l.onAction : l.onActionSoft} center>{label}</T></Press>;
   const replies: Record<About, string> = {
     unwell: `${say('Thank you for saying so. ', '')}Stop here and rest. If it feels serious, or it does not pass, get medical help. ${live ? 'What you have done is kept.' : ''}`,
     change: live ? say(`No problem at all. What would make ${m.name.toLowerCase()} better today?`, `Change ${m.name.toLowerCase()}. A swap stays for every ${w!.name.toLowerCase()}.`) : 'You can swap any exercise in your plan.',

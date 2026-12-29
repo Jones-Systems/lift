@@ -5,7 +5,7 @@ import { DAY, monthDay, monthName, monthShort, MOVES, setLb, TODAY, WORKOUTS, ty
 export type Part = { move: string; sets: SetPlan[] };
 /** Each exercise belongs to one area only, the one its first muscle is in, so areas add up to the whole. */
 export const AREAS = ['Legs and hips', 'Chest and shoulders', 'Back and arms'] as const;
-const AREA: Record<string, number> = { Quads: 0, Glutes: 0, Hamstrings: 0, Calves: 0, Chest: 1, Shoulders: 1, 'Side shoulders': 1, Lats: 2, Biceps: 2 };
+const AREA: Record<string, number> = { Quads: 0, Glutes: 0, Hamstrings: 0, Calves: 0, Chest: 1, Shoulders: 1, 'Front shoulders': 1, 'Side shoulders': 1, Lats: 2, Biceps: 2 };
 export const areaOf = (move: string): string => AREAS[AREA[MOVES[move].muscles[0]] ?? 0];
 
 const STEP = 2.5, split = new WeakMap<Session, Part[]>(), sumLb = (sets: SetPlan[]) => sets.reduce((n, x) => n + setLb(x), 0);

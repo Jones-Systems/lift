@@ -2,15 +2,15 @@
   "code": "H1",
   "new": true,
   "title": "Same room, two lights",
-  "state": "draft",
+  "state": "ready",
   "summary": "One Form with two experiences, warm and friendly or cool and clinical, where everything stays in the same place and only the light, words, figure and pace change.",
   "changes": [
     "A Friendly | Clinical switch sits in the same spot on every screen. A soft edge of light crosses the room when you use it, and the person keeps moving.",
     "The first choice is made by looking: drag the light across one workout and see it both ways.",
     "Both experiences use the same 3D person: in everyday training clothes, or showing the muscles that work.",
     "In a workout, one cue leads and you choose which. The figure can be tucked away and brought back without losing the set, weight or reps.",
-    "Progress has real charts of weight lifted and minutes, with filters, and a History that is quick to scan.",
-    "Clinical has its own steel blue and white look, a more formal typeface and a night version."
+    "Plan and History say the same thing in two voices: Friendly leads with names and kind words, Clinical leads with the numbers.",
+    "Progress has real charts of weight and minutes, and Clinical also has a night version."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist/h1 (output folder: apps/form/dist/h1)",
   "screens": [
@@ -117,6 +117,18 @@
     {
       "title": "Clinical: Settings",
       "path": "?journey=h1&as=clinical&screen=settings"
+    },
+    {
+      "title": "Clinical at night: Today",
+      "path": "?journey=h1&as=clinical&light=night&screen=today"
+    },
+    {
+      "title": "Clinical at night: Working set",
+      "path": "?journey=h1&as=clinical&light=night&screen=set"
+    },
+    {
+      "title": "Clinical at night: Progress",
+      "path": "?journey=h1&as=clinical&light=night&screen=progress"
     }
   ]
 }

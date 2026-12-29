@@ -144,7 +144,7 @@ void main(){ float r=length(vP); float a=0.;
  // The samples stand askew, so a straight edge fades evenly and not in steps.
  mat2 turn=mat2(.89,.456,-.456,.89); float far=uBar.y*smoothstep(.5,.6,abs(vP.x+uBar.x)), fade=1.-smoothstep(1.1,2.6,r);
  { vec3 q=vShadow.xyz*.5+.5; float s=0.; for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++) s+=texture(uSM,vec3(q.xy+turn*vec2(x,y)*.0026,q.z-.0008)); a=(1.-s/25.)*uShade*fade*(1.-far);
-  if(far>0.){ s=0.; for(int y=-4;y<=4;y++) for(int x=-4;x<=4;x++) s+=texture(uSM,vec3(q.xy+turn*vec2(x,y)*.0085,q.z-.0008)); a+=(1.-s/81.)*uShade*fade*far*.5; } }
+  if(far>0.){ s=0.; for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++) s+=texture(uSM,vec3(q.xy+turn*vec2(x,y)*.0155,q.z-.0008)); a+=(1.-s/25.)*uShade*fade*far*.5; } }
  // Dark right along each sole and gone a hand's width out. A heel or a toe that leaves the floor takes its part away.
  for(int i=0;i<2;i++){ vec2 u=uFeet[i].zw-uFeet[i].xy, d=vP-uFeet[i].xy; float t=clamp(dot(d,u)/max(dot(u,u),1e-5),0.,1.), g=length(d-u*t), on=mix(uSole[i].x,uSole[i].y,t); a+=on*min(1.,uShade*(1.5*(1.-smoothstep(.03,.085,g))+.7*exp(-g*g*90.)))*(1.-a); }
  // The shadow thins out with distance from the body and is gone before the side of the picture, so no box shows.
