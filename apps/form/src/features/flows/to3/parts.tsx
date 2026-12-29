@@ -1,12 +1,14 @@
 // The few pieces every step of this flow is made of.
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
-import { Animated, Pressable, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Animated, Platform, Pressable, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { useTextScale } from '../../../variants/a/theme';
 import { Icon, type IconName } from '../../shared/icons';
-import { s, size, tones, type, type Tone, type TypeId } from './to3tokens';
+import { quietFocus, s, size, tones, type, type Tone, type TypeId } from './to3tokens';
 
 export const Look = createContext<{ tone: Tone; still: boolean }>({ tone: tones.deep, still: false });
 export const useLook = () => useContext(Look);
+/** Text large enough that rows become columns and the buttons move up. */
+export const useBig = () => useTextScale().fontScale >= size.big;
 export function useType(id: TypeId): TextStyle {
   const scale = Math.min(size.scaleCap, useTextScale().fontScale), k = id === 'title' || id === 'number' ? Math.min(size.titleCap, scale) : scale, base = type[id];
   return { ...base, fontSize: base.fontSize * k, lineHeight: base.lineHeight * k };
@@ -45,12 +47,13 @@ export function Note({ text, onUndo }: { text: string; onUndo?: () => void }) {
   );
 }
 
-/** New words arrive quickly from just below, once. With reduced motion they are simply there. */
+/** New words arrive quickly from just below, once, and a keyboard or screen reader carries on from them. With reduced motion they are simply there. */
 export function Arrive({ on, children }: { on: string; children: ReactNode }) {
-  const { still } = useLook(), at = useRef(new Animated.Value(1)).current, first = useRef(true);
+  const { still } = useLook(), at = useRef(new Animated.Value(1)).current, first = useRef(true), box = useRef<View | null>(null);
   useEffect(() => {
+    if (!first.current && Platform.OS === 'web') (box.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
     if (first.current || still) { first.current = false; at.setValue(1); return; }
     at.setValue(0); Animated.timing(at, { toValue: 1, duration: size.enterMs, useNativeDriver: false }).start();
   }, [on, still, at]);
-  return <Animated.View style={{ opacity: at, transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [size.enter, 0] }) }] }}>{children}</Animated.View>;
+  return <Animated.View ref={box} {...(Platform.OS === 'web' ? { tabIndex: -1 as const } : {})} style={{ ...quietFocus, opacity: at, transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [size.enter, 0] }) }] }}>{children}</Animated.View>;
 }

@@ -29,7 +29,10 @@ export const person = {
   layer: { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block' },
 } as const;
 
-export const size = { scaleCap: 2.35, titleCap: 1.5, short: 700, enter: 8, enterMs: 180, footTall: 30, footShort: 14, topTall: 56, topShort: 18 } as const;
+/** The panel takes focus only to give it a place to carry on from; its own controls still show theirs. */
+export const quietFocus = { outlineStyle: 'none' } as object;
+
+export const size = { scaleCap: 2.35, big: 1.5, titleCap: 1.5, short: 700, enter: 8, enterMs: 180, footTall: 30, footShort: 14, topTall: 56, topShort: 18 } as const;
 
 export const type = {
   title: { fontFamily: 'Bricolage700', fontSize: 36, lineHeight: 40 },
@@ -51,7 +54,7 @@ export const s = StyleSheet.create({
   panel: { width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: 20 },
   gap2: { height: 2 }, gap6: { height: 6 }, gap10: { height: 10 }, gap14: { height: 14 }, gap18: { height: 18 }, gap24: { height: 24 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  column: { gap: 12 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   grow: { flex: 1 }, shrink: { flexShrink: 1 },
   main: { minHeight: 56, borderRadius: 28, paddingHorizontal: 26, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
@@ -66,7 +69,7 @@ export const s = StyleSheet.create({
   moves: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, marginHorizontal: -10, paddingHorizontal: 10, paddingVertical: 6 },
   detail: { flexDirection: 'row', justifyContent: 'space-between', gap: 16, paddingVertical: 5 },
   right: { textAlign: 'right' },
-  field: { flex: 1, minHeight: 52, borderRadius: 26, paddingHorizontal: 20, paddingVertical: 12 },
+  field: { flex: 1, minWidth: 0, minHeight: 52, borderRadius: 26, paddingHorizontal: 20, paddingVertical: 12 },
   pressed: { opacity: 0.72 },
   dim: { opacity: 0.45 },
   steppers: { flexDirection: 'row', gap: 14 },
@@ -76,6 +79,7 @@ export const s = StyleSheet.create({
   step: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   center: { textAlign: 'center' },
   sets: { flexDirection: 'row', gap: 22 },
+  setsBig: { gap: 14 },
   set: { minHeight: 48, justifyContent: 'center', borderBottomWidth: 3 },
   clear: { borderBottomColor: '#ffffff00' },
   note: { minHeight: 44 },

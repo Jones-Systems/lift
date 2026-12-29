@@ -7,7 +7,7 @@ import { PreviewCommonChips, PreviewPage, PREVIEW_DEVICES, PREVIEW_MOTION_OPTION
 import { useAccessibilityPrefs } from '../../../variants/a/theme';
 import { describeMove, type MoveId } from '../../../variants/d/moves';
 import { nextItem, offered, opening, reduce, resuming, type State } from './flow';
-import { Arrive, LinkText, Look, T } from './parts';
+import { Arrive, LinkText, Look, T, useBig } from './parts';
 import { Person } from './Person';
 import { Done, Rest, Today, Workout } from './steps';
 import { person, s, size, tones } from './to3tokens';
@@ -21,7 +21,7 @@ function screenName(state: State): string {
 
 export function Flow({ start = asked(), reduceMotion }: { start?: string; reduceMotion?: boolean }) {
   const [state, act] = useReducer(reduce, start, opening), prefs = useAccessibilityPrefs(), still = reduceMotion ?? prefs.reduceMotion;
-  const view = useWindowDimensions(), insets = useSafeAreaInsets(), short = view.height < size.short;
+  const view = useWindowDimensions(), insets = useSafeAreaInsets(), short = view.height < size.short, big = useBig();
   const [box, setBox] = useState(0), [head, setHead] = useState(0), [panel, setPanel] = useState(0), [play, setPlay] = useState(0), [alone, setAlone] = useState(false), onNone = useCallback(() => setAlone(true), []);
   const { screen, session } = state, plan = screen === 'today' ? offered(state) : null;
   const now = screen === 'workout' && session ? session.items[session.at] : plan ? nextItem(plan.items) : undefined;
@@ -44,12 +44,12 @@ export function Flow({ start = asked(), reduceMotion }: { start?: string; reduce
         <Person move={move} bare={bare} tone={toneId} top={head} bottom={panel} hidden={hidden} play={play} reduceMotion={still} label={describeMove(move)} onNone={onNone} />
         <View onLayout={(e) => setHead(e.nativeEvent.layout.height)} style={[s.header, { paddingTop: top }]}>
           {screen === 'workout' ? <LinkText testID="to3-leave" icon="chevron-left" label="Today" onPress={() => act({ type: 'leave' })} /> : <View style={s.link}><T as="strong">Today</T></View>}
-          {screen === 'workout' ? <LinkText testID="to3-skip" label="Skip this one" onPress={() => act({ type: 'skip' })} /> : <T as="small" soft>Tuesday, December 29</T>}
+          {screen === 'workout' ? <LinkText testID="to3-skip" label="Skip this one" onPress={() => act({ type: 'skip' })} /> : big ? null : <T as="small" soft>Tuesday, December 29</T>}
         </View>
         <ScrollView key={screen} style={s.fill} contentContainerStyle={[s.scroll, (!now || (alone && screen !== 'workout')) && s.middle]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View onLayout={(e) => setPanel(e.nativeEvent.layout.height)} style={[s.panel, { paddingBottom: foot }]}>
             <Arrive on={words}>
-              {screen === 'today' ? <Today {...step} /> : screen === 'workout' ? <Workout {...step} onShow={() => setPlay((n) => n + 1)} /> : screen === 'done' ? <Done {...step} /> : <Rest {...step} />}
+              {screen === 'today' ? <Today {...step} /> : screen === 'workout' ? <Workout {...step} onShow={hidden || alone ? null : () => setPlay((n) => n + 1)} /> : screen === 'done' ? <Done {...step} /> : <Rest {...step} />}
             </Arrive>
           </View>
         </ScrollView>

@@ -4,7 +4,7 @@ import { Pressable, TextInput, View } from 'react-native';
 import { cuesOf, moveInfo } from '../../../variants/d/moves';
 import { Icon } from '../../shared/icons';
 import { alternatives, AREAS, inline, listed, load, minutes, offered, plural, reasons, resuming, setsDone, setsIn, setsLeft, soreAction, type Action, type Item, type State } from './flow';
-import { LinkText, Main, Note, Pill, Second, T, useLook, useType } from './parts';
+import { LinkText, Main, Note, Pill, Second, T, useBig, useLook, useType } from './parts';
 import { placeholder, s } from './to3tokens';
 
 type StepProps = { state: State; act: Dispatch<Action> };
@@ -33,7 +33,7 @@ function Moves({ items }: { items: readonly Item[] }) {
 }
 
 function Suggestion({ state, act }: StepProps) {
-  const plan = offered(state), back = resuming(state), others = alternatives(state), { tone } = useLook();
+  const plan = offered(state), back = resuming(state), others = alternatives(state), big = useBig(), { tone } = useLook();
   const note = state.note ? <Note text={state.note} onUndo={() => act({ type: 'undo' })} /> : null;
   const rows = others.map((o) => (
     <Pressable key={o.id} testID={`to3-other-${o.id}`} accessibilityRole="button" accessibilityLabel={`${o.label}. ${o.detail}`} onPress={() => act(o.action)} style={({ pressed }) => [s.other, pressed && { backgroundColor: tone.faint }]}>
@@ -66,14 +66,14 @@ function Suggestion({ state, act }: StepProps) {
       <T as="strong" testID="to3-size">{back ? `${left} of ${plural(setsIn(plan.items), 'set')} left, about ${time} minutes` : `About ${time} minutes, ${plural(plan.items.length, 'movement')}`}</T>
       <View style={s.gap6} />
       <T testID="to3-reason">{plan.reason}</T>
-      <View style={s.gap2} />
-      <Moves key={plan.title} items={plan.items} />
-      <View style={s.gap14} />
-      <View style={s.row}>
-        <Main testID="to3-start" label={back ? 'Carry on' : 'Start'} hint={`${plan.title}, ${plural(left, 'set')}`} onPress={() => act({ type: 'start' })} style={s.grow} />
+      <View style={big ? s.gap14 : s.gap2} />
+      {big ? null : <><Moves key={plan.title} items={plan.items} /><View style={s.gap14} /></>}
+      <View style={big ? s.column : s.row}>
+        <Main testID="to3-start" label={back ? 'Carry on' : 'Start'} hint={`${plan.title}, ${plural(left, 'set')}`} onPress={() => act({ type: 'start' })} style={big ? undefined : s.grow} />
         <Second testID="to3-notthis" label="Not this" onPress={() => act({ type: 'ask', ask: 'why' })} />
       </View>
       <View style={s.gap10} />
+      {big ? <Moves key={plan.title} items={plan.items} /> : null}
       {rows}
     </View>
   );
@@ -137,8 +137,8 @@ function Stepper({ label, value, onChange, step, least, id }: { label: string; v
   );
 }
 
-export function Workout({ state, act, onShow }: StepProps & { onShow: () => void }) {
-  const session = state.session!, now = session.items[session.at], set = now.logged.length, last = now.logged[set - 1], { tone } = useLook();
+export function Workout({ state, act, onShow }: StepProps & { /** Null while there is nobody on screen to show it. */ onShow: (() => void) | null }) {
+  const session = state.session!, now = session.items[session.at], set = now.logged.length, last = now.logged[set - 1], big = useBig(), { tone } = useLook();
   const [fixing, setFixing] = useState<number | null>(null), [reps, setReps] = useState(now.reps), [weight, setWeight] = useState(last?.weight ?? now.weight);
   // A new set starts from its target and the weight just used. Correcting a set starts from what was logged.
   useEffect(() => { setFixing(null); setReps(now.reps); setWeight(now.logged[now.logged.length - 1]?.weight ?? now.weight); }, [now]);
@@ -146,10 +146,10 @@ export function Workout({ state, act, onShow }: StepProps & { onShow: () => void
   const cues = [moveInfo(now.move).cue, ...cuesOf(now.move)], cue = cues[Math.min(set, cues.length - 1)], at = fixing ?? set, later = session.items[session.at + 1];
   return (
     <View>
-      <View style={s.between}><T as="number" heading testID="to3-title" style={s.shrink}>{now.name}</T><LinkText testID="to3-show" label="Show me" onPress={onShow} /></View>
+      <View style={s.between}><T as="number" heading testID="to3-title" style={s.shrink}>{now.name}</T>{onShow ? <LinkText testID="to3-show" label="Show me" onPress={onShow} /> : null}</View>
       <View style={s.cue}><T testID="to3-cue">{cue.endsWith('.') ? cue : `${cue}.`}</T></View>
       <View style={s.gap6} />
-      <View style={s.sets}>
+      <View style={[s.sets, big && s.setsBig]}>
         {Array.from({ length: now.sets }, (_, k) => {
           const l = now.logged[k], on = k === at;
           return (
@@ -179,7 +179,7 @@ export function Done({ state, act }: StepProps) {
     <View>
       <T as="title" heading testID="to3-title">{f.early ? 'Saved as it is' : `${f.title}, done`}</T>
       <View style={s.gap2} />
-      <T as="strong">{`${plural(setsDone(items), 'set')}, ${plural(items.length, 'movement')}`}</T>
+      <T as="strong">{`${f.early ? `${f.title}: ` : ''}${plural(setsDone(items), 'set')}, ${plural(items.length, 'movement')}`}</T>
       <View style={s.gap14} />
       {items.map((i) => {
         const weights = [...new Set(i.logged.map((l) => l.weight))];

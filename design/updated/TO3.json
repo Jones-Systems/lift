@@ -2,7 +2,7 @@
   "code": "TO3",
   "new": true,
   "title": "Today: the next best thing",
-  "state": "draft",
+  "state": "ready",
   "summary": "Form suggests one workout with its reason and two honest alternatives, and “Not this” swaps it for something that fits better.",
   "changes": [
     "Tap “Not this”, then a reason. One tap gives a new suggestion that says why, with Undo beside the change.",

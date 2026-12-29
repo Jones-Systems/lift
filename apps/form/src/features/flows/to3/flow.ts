@@ -85,7 +85,7 @@ function reasonFor(a: Answers, items: readonly Item[]): string {
   const said: string[] = [];
   if (a.sore) said.push(LEFT_OUT[a.sore]);
   if (a.did) said.push(`Gives your ${a.did === 'legs' ? 'legs' : 'upper body'} a rest.`);
-  if (a.home) said.push('Nothing needed but some floor.');
+  if (a.home) said.push('No equipment needed.');
   if (a.tired) said.push(easier(items));
   if (a.long) said.push(items.length > 1 ? 'Just the first two movements.' : 'One movement, then you’re done.');
   return said.length ? said.join(' ') : REASON;
@@ -145,7 +145,7 @@ export function offered(s: State): Plan | null {
 }
 function resumeReason(a: Answers, items: readonly Item[]): string {
   const said: string[] = [];
-  if (a.sore) said.push(LEFT_OUT[a.sore]); if (a.home) said.push('Nothing needed but some floor.'); if (a.tired) said.push(easier(items));
+  if (a.sore) said.push(LEFT_OUT[a.sore]); if (a.home) said.push('No equipment needed.'); if (a.tired) said.push(easier(items));
   if (a.long) said.push(`Only the ${inline(nextItem(items)?.name ?? 'next one')}, then you’re done.`);
   return said.join(' ');
 }
@@ -185,7 +185,7 @@ export function reduce(s: State, a: Action): State {
       return go(s, { screen: 'workout', session: { title: plan.title, items: plan.items, at: firstOpen(plan.items), stopped: null }, aside: false });
     }
     case 'carryOn': return change(s, { aside: false, answers: {}, note: null });
-    case 'aside': return change(s, { aside: true, answers: s.session ? { did: halfOf(s.session.title) } : {}, note: 'Your unfinished workout is kept below.' });
+    case 'aside': return change(s, { aside: true, answers: s.session ? { did: halfOf(s.session.title) } : {}, note: 'The unfinished one is kept below.' });
     case 'finishHere': return s.session ? change(s, { screen: 'done', finished: { title: s.session.title, items: s.session.items, early: true }, session: null, aside: false, answers: {}, note: null }) : s;
     case 'log': {
       const now = s.session; if (!now) return s;
@@ -231,7 +231,7 @@ export function alternatives(s: State): readonly Choice[] {
   const time = (next: Answers) => { const p = suggest(next); return p ? minutes(p.items) : 0; };
   if (a.long || a.tired) {
     const full = suggest({ ...a, long: false, tired: false })!;
-    list.push({ id: 'full', label: `The full version, ${minutes(full.items)} minutes`, detail: a.long ? `${full.items.length > 1 ? `All ${full.items.length} movements` : 'Every set'}${a.tired ? ' at your usual weight' : ''}.` : 'Every set at your usual weight.', action: { type: 'full' } });
+    list.push({ id: 'full', label: `The full version, ${minutes(full.items)} minutes`, detail: a.long ? `${full.items.length > 1 ? full.items.length === 2 ? 'Both movements' : `All ${full.items.length} movements` : 'Every set'}${a.tired ? ' at your usual weight' : ''}.` : 'Every set at your usual weight.', action: { type: 'full' } });
   }
   if (!a.tired) list.push({ id: 'lighter', label: `Lighter, ${time({ ...a, tired: true })} minutes`, detail: plan.items.some((i) => i.weight) ? 'Same movements, a third less weight.' : 'Same movements, one set fewer.', action: { type: 'say', answers: { tired: true }, note: 'Made lighter.' } });
   if (!a.long && plan.items.length > 1) list.push({ id: 'shorter', label: `Shorter, ${time({ ...a, long: true })} minutes`, detail: `${listed((suggest({ ...a, long: true })?.items ?? []).map((i) => i.name))} only.`, action: { type: 'say', answers: { long: true }, note: 'Made shorter.' } });
