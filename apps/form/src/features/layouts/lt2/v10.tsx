@@ -3,17 +3,17 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { isOn, planFor, say, setsIn } from './model';
-import { Changed, Cue, DayDetail, Ease, Fig, Log, Masthead, PAPER, Quiet, SnackLine, StartButton, T, Tap, useCurrent, useLt2, Week, WorkoutBar, type Look } from './ui';
+import { Changed, Cue, DayBody, DayDetail, Ease, Fig, Log, Masthead, PAPER, Quiet, SnackLine, StartButton, T, Tap, useCurrent, useLt2, Week, WorkoutBar, type Look } from './ui';
 import { useColumn } from './v4';
 
 export const LOOK: Look = { ...PAPER, page: '#f5f7f5', raised: '#ffffff', sunk: '#e9eeeb', tint: '#e4ebe7', soft: '#4f6762', title: 'Newsreader400', pill: 30 };
-const GLASS = { backgroundImage: 'linear-gradient(100deg, rgba(255,255,255,0.95), rgba(214,227,220,0.75) 55%, rgba(255,255,255,0.7))', boxShadow: 'inset 0 1px 0 #ffffff, inset 1px 0 0 rgba(255,255,255,0.9), 0 18px 40px rgba(25,61,56,0.14), 0 2px 6px rgba(25,61,56,0.07)' } as object;
+const GLASS = { backgroundImage: 'linear-gradient(180deg, #d3dfd9, #e6ede9 45%, #fafcfb)', boxShadow: 'inset 0 1px 0 #ffffff, inset 1px 0 0 rgba(255,255,255,0.9), 0 10px 18px -6px rgba(25,61,56,0.18), 0 1px 3px rgba(25,61,56,0.08)' } as object;
 export function Today() {
   const { s, act, look, short, top, bottom, big } = useLt2(), c = useColumn(), plan = planFor(c.shown), on = isOn(s), [touched, setTouched] = useState(0), at = Math.min(touched, plan.length - 1), words = say(s), here = s.selected === s.today;
   return (
     <View style={{ flex: 1, backgroundColor: look.page, paddingTop: top, paddingBottom: Math.max(12, bottom) }}>
       <Masthead /><Week style={{ paddingHorizontal: 14 }} />
-      {!here || !on ? <View style={{ flex: 1, paddingHorizontal: 24, justifyContent: here ? 'center' : 'flex-start', paddingTop: 20 }}>{here ? <Ease><T r="hero" size={short ? 34 : 46}>{words.title}</T><T r="lede" soft style={{ marginTop: 8 }}>{words.line}</T><Changed place="day" /></Ease> : <Ease on={s.selected}><DayDetail day={s.selected} /><Quiet label="Back to today" onPress={() => act({ type: 'home' })} /></Ease>}</View>
+      {!here || !on ? <View style={{ flex: 1, paddingHorizontal: 24, justifyContent: here ? 'center' : 'flex-start', paddingTop: 20 }}>{here ? <Ease style={{ flex: 1 }}><T r="hero" size={short ? 34 : 46}>{words.title}</T><T r="lede" soft style={{ marginTop: 8 }}>{words.line}</T><Changed place="day" /><DayBody style={{ marginTop: 22, flex: 1 }} /></Ease> : <Ease on={s.selected}><DayDetail day={s.selected} /><Quiet label="Back to today" onPress={() => act({ type: 'home' })} /></Ease>}</View>
         : <View style={{ flex: 1, flexDirection: 'row', paddingHorizontal: 24, paddingTop: short ? 6 : 18, gap: 14 }}>
           <View onLayout={c.onLayout} style={{ width: big ? '100%' : '47%' }}>
             <View style={[{ height: c.height || undefined, borderRadius: 30, overflow: 'visible' }, GLASS]}>{plan.map((m, i) => (
@@ -21,7 +21,7 @@ export function Today() {
             <View {...c.pan.panHandlers} testID="lt2-foot" accessibilityRole="adjustable" accessibilityLabel="Length of the workout" accessibilityValue={{ text: `${s.minutes} minutes` }} style={[{ position: 'absolute', alignSelf: 'center', top: c.height - 24, width: 110, height: 48, alignItems: 'center', justifyContent: 'center' }, { cursor: 'ns-resize', touchAction: 'none' } as object]}><View style={{ width: 56, height: 8, borderRadius: 4, backgroundColor: look.green }} /></View>
           </View>
           {big ? null : <View style={{ flex: 1 }}><T r="number" size={short ? 62 : 84} accessibilityLabel={`${c.shown} minutes`}>{c.shown}</T><T soft>{`minutes, ${setsIn(plan)} sets`}</T><Changed place="length" style={{ flexWrap: 'wrap', gap: 0, alignItems: 'flex-start', flexDirection: 'column' }} />
-            <Fig move={plan[at].id} style={{ flex: 1, minHeight: 120, marginRight: -24, marginLeft: -10 }} /></View>}
+            <Fig move={plan[at].id} style={{ flex: 1, minHeight: 120, marginRight: -24, marginLeft: 4 }} zoom={0.72} /></View>}
         </View>}
       <View style={{ paddingHorizontal: 24, paddingTop: 14 }}>
         {here && on ? <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Quiet testID="lt2-shorter" label="Shorter" style={{ opacity: c.shorter ? 1 : 0.4 }} onPress={() => c.shorter && act({ type: 'minutes', minutes: c.shorter })} /><Quiet testID="lt2-longer" label="Longer" style={{ opacity: c.longer ? 1 : 0.4 }} onPress={() => c.longer && act({ type: 'minutes', minutes: c.longer })} /><Quiet testID="lt2-snack" label="3-minute snack" onPress={() => act({ type: 'snack' })} /></View> : <SnackLine />}
@@ -38,7 +38,7 @@ export function Workout() {
       <View style={{ paddingHorizontal: 24 }}><WorkoutBar /></View>
       <View style={{ flex: 1, flexDirection: 'row', paddingHorizontal: 24 }}>
         <View style={[{ width: 44, borderRadius: 22, overflow: 'hidden' }, GLASS]}>{plan.map((p, i) => <Tap key={p.id} testID={`lt2-move-${i}`} label={`${p.name}, ${s.log[i].length} of ${p.sets} sets recorded`} onPress={() => act({ type: 'move', index: i })} style={{ flex: 1, minHeight: 44, justifyContent: 'flex-start' }}><View style={{ height: `${s.log[i].length / p.sets * 100}%`, backgroundColor: look.green }} /><View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><View style={{ width: i === s.move ? 30 : 0, height: 30, borderRadius: 15, backgroundColor: '#ffffff', position: 'absolute' }} /><T r="head" size={i === s.move ? 22 : 18} style={{ lineHeight: 26, color: s.log[i].length === p.sets && i !== s.move ? '#fff' : look.ink }}>{i + 1}</T></View></Tap>)}</View>
-        <View style={{ flex: 1, paddingLeft: 18 }}><T r="hero" size={short ? 28 : 36}>{m.name}</T><T soft>{`Set ${set} of ${m.sets}`}</T>{short ? <View style={{ flex: 1 }} /> : <Fig style={{ flex: 1, marginRight: -24, marginLeft: -10 }} />}<Cue style={{ minHeight: 90 }} /></View>
+        <View style={{ flex: 1, paddingLeft: 18 }}><T r="hero" size={short ? 28 : 36}>{m.name}</T><T soft>{`Set ${set} of ${m.sets}`}</T>{short ? <View style={{ flex: 1 }} /> : <Fig style={{ flex: 1, marginRight: -24 }} zoom={0.92} />}<Cue style={{ minHeight: 90 }} /></View>
       </View>
       <View style={{ paddingHorizontal: 24, paddingTop: 4 }}><Log /></View>
     </View>

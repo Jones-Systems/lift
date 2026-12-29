@@ -2,7 +2,7 @@
 // New here: a short check on how you feel, which changes what is proposed.
 import { useState } from 'react';
 import { View } from 'react-native';
-import { canStart, hasRecords, isOn, NAME, planFor, setsIn, weekday, weight, workoutDay } from './model';
+import { canStart, hasRecords, isMissed, isOn, NAME, planFor, setsIn, weekday, weight, workoutDay } from './model';
 import { Changed, Contents, Cue, DayDetail, Ease, Fig, Log, Main, Masthead, Page, Quiet, StartButton, T, Tap, useCurrent, useLt2, useRest, Week, WorkoutBar, mmss } from './ui';
 
 export function Answer({ label, more, onPress, testID }: { label: string; more?: string; onPress: () => void; testID?: string }) {
@@ -11,7 +11,7 @@ export function Answer({ label, more, onPress, testID }: { label: string; more?:
 }
 type Step = 'time' | 'feel' | 'plan' | 'moved';
 export function Today() {
-  const { s, act, look, short, top, bottom } = useLt2(), [step, setStep] = useState<Step>('time'), on = isOn(s), missed = s.days[s.today - 1] === 'missed', next = workoutDay(s), other = s.selected !== s.today;
+  const { s, act, look, short, top, bottom } = useLt2(), [step, setStep] = useState<Step>('time'), on = isOn(s), missed = isMissed(s), next = workoutDay(s), other = s.selected !== s.today;
   const question = !canStart(s) ? 'Today is done. Is there anything else?' : step === 'moved' ? `It is on ${weekday(next ?? s.today)} now.` : !on && step === 'time' ? (missed ? `${weekday(s.today - 1)} went by. What shall we do about it?` : `Today is for rest. How would you like to spend it?`) : step === 'time' ? (hasRecords(s) ? 'Good morning, Alex. How much time do you have?' : 'Welcome, Alex. How much time do you have for the first one?') : step === 'feel' ? 'And how do you feel today?' : `Then ${NAME.toLowerCase()}, for ${s.minutes} minutes.`;
   const time = (minutes: 20 | 35) => { act({ type: 'minutes', minutes }); setStep('feel'); };
   return (
@@ -24,7 +24,7 @@ export function Today() {
           <Ease on={`a${step}${on}`} from={16}>
             {!canStart(s) ? <><Answer testID="lt2-snack" label="A three-minute snack" onPress={() => act({ type: 'snack' })} /><Answer label="See what was recorded" onPress={() => act({ type: 'panel', panel: 'recorded' })} /></>
               : step === 'moved' ? <Answer label="A three-minute snack instead" onPress={() => act({ type: 'snack' })} />
-              : step === 'time' && !on ? <>{missed ? <Answer label="Do it today" onPress={() => setStep('feel')} /> : <Answer testID="lt2-snack" label="With a three-minute snack" onPress={() => act({ type: 'snack' })} />}<Answer label={missed ? 'Leave it, carry on with the plan' : 'By resting'} more={next ? `The next workout is on ${weekday(next)}` : undefined} onPress={() => { if (next) act({ type: 'select', day: next }); }} />{missed ? null : <Answer label="With a workout after all" onPress={() => setStep('feel')} />}</>
+              : step === 'time' && !on ? <>{missed ? <Answer label="Do it today" onPress={() => setStep('feel')} /> : <Answer testID="lt2-snack" label="With a three-minute snack" onPress={() => act({ type: 'snack' })} />}<Answer label={missed ? 'Leave it, carry on with the plan' : 'By resting'} more={next ? `The next workout is on ${weekday(next)}` : undefined} onPress={() => (missed ? act({ type: 'let-go' }) : next && act({ type: 'select', day: next }))} />{missed ? null : <Answer label="With a workout after all" onPress={() => setStep('feel')} />}</>
               : step === 'time' ? <><Answer testID="lt2-a-35" label="35 minutes" more="The whole workout" onPress={() => time(35)} /><Answer testID="lt2-a-20" label="About 20" more="Three movements, two sets each" onPress={() => time(20)} /><Answer testID="lt2-snack" label="Only a few" more="A three-minute snack, no equipment" onPress={() => act({ type: 'snack' })} /><Quiet testID="lt2-none" center label="None today" style={{ marginTop: 4 }} onPress={() => { act({ type: 'reschedule', from: s.today, to: s.today + 1 }); setStep('moved'); }} /></>
               : step === 'feel' ? <><Answer testID="lt2-fresh" label="Fresh" onPress={() => setStep('plan')} /><Answer label="As usual" onPress={() => setStep('plan')} /><Answer testID="lt2-tired" label="A little tired" more="I will keep it to 20 minutes" onPress={() => { act({ type: 'minutes', minutes: 20 }); setStep('plan'); }} /><Quiet center label="Change my first answer" style={{ marginTop: 4 }} onPress={() => setStep('time')} /></>
               : <><StartButton /><Quiet testID="lt2-again" center label="Change my answers" onPress={() => setStep('time')} /></>}
@@ -40,7 +40,7 @@ export function Workout() {
   const keep = () => { act({ type: 'log', now: Date.now() }); setAsk('do'); };
   return (
     <Page foot={ask === 'edit' ? <Log sets={false} /> : ask === 'how' ? <><Main testID="lt2-log" label={`Yes, ${s.reps} at ${weight(s.kg, m.each)}`} onPress={keep} /><Quiet testID="lt2-different" center label="It was different" onPress={() => setAsk('edit')} /></>
-      : <><View style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>{s.notice ? <Changed place="set" /> : null}</View><Main testID="lt2-done" label="I have done this set" onPress={() => setAsk('how')} /><View style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><T r="small" soft>{rest !== null ? `Rest, ${mmss(rest)}. Go on when you are ready.` : `Then: ${plan[s.move + 1]?.name ?? 'the end'}`}</T></View></>}>
+      : <><View style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>{s.notice ? <Changed place="set" /> : null}</View><Main testID="lt2-done" label="I have done this set" onPress={() => setAsk('how')} /><View style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><T r="small" soft>{rest !== null ? `Rest, ${mmss(rest)}. Go on when you are ready.` : set < m.sets ? `After this, set ${set + 1}.` : plan[s.move + 1] ? `After this, ${plan[s.move + 1].name.toLowerCase()}.` : 'This is the last one.'}</T></View></>}>
       <WorkoutBar />
       <T r="lede" soft>{`${m.name}, set ${set} of ${m.sets}`}</T>
       <Ease on={`${ask}${m.id}`} style={{ flex: 1 }}>

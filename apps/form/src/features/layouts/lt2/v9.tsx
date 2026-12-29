@@ -12,8 +12,8 @@ const LIFT = { boxShadow: '0 -1px 0 rgba(255,255,255,0.9), 0 -14px 44px rgba(74,
 function Daylight() { return <View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100"><Defs><LinearGradient id="lt2-day" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#fffdf8" /><Stop offset="0.45" stopColor="#faf6ee" /><Stop offset="1" stopColor="#ece4d3" /></LinearGradient></Defs><Rect width="100" height="100" fill="url(#lt2-day)" /></Svg></View>; }
 /** The week in words rather than in circles. */
 function Days() {
-  const { s, act, look } = useLt2();
-  return <View accessibilityRole="tablist" accessibilityLabel="This week" style={{ flexDirection: 'row', paddingHorizontal: 16 }}>{weekOf(s.today).map((d) => { const on = d === s.selected; return <Tap key={d} role="tab" on={on} testID={`lt2-day-${d}`} label={`${longDate(d)}${d === s.today ? ', today' : ''}`} onPress={() => act({ type: 'select', day: d })} style={{ flex: 1, alignItems: 'center' }}><T r="head" it={on} size={on ? 23 : 19} soft={!on}>{weekday(d).slice(0, 3)}</T><Mark day={d} />{on ? <View style={{ height: 1.5, width: 26, backgroundColor: look.ink }} /> : <View style={{ height: 1.5 }} />}</Tap>; })}</View>;
+  const { s, act } = useLt2();
+  return <View accessibilityRole="tablist" accessibilityLabel="This week" style={{ flexDirection: 'row', paddingHorizontal: 16 }}>{weekOf(s.today).map((d) => { const on = d === s.selected; return <Tap key={d} role="tab" on={on} testID={`lt2-day-${d}`} label={`${longDate(d)}${d === s.today ? ', today' : ''}`} onPress={() => act({ type: 'select', day: d })} style={{ flex: 1, alignItems: 'center' }}><T r="head" it={on} size={on ? 23 : 19} soft={!on}>{weekday(d).slice(0, 3)}</T><Mark day={d} /></Tap>; })}</View>;
 }
 export function Today() {
   const { s, act, look, short, top, bottom } = useLt2(), [open, setOpen] = useState<Phrase>(null), here = s.selected === s.today;

@@ -3,20 +3,20 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { cuesOf } from '../../../variants/d/moves';
-import { isOn, planFor, say, weight } from './model';
+import { isOn, isRest, planFor, say, weight } from './model';
 import { Changed, Cue, DayDetail, Ease, Fig, Lengths, Log, Masthead, PAPER, Quiet, SnackLine, StartButton, T, useCurrent, useLt2, Week, WorkoutBar, type Look } from './ui';
 import { Pager, SetOut, usePages } from './v5';
 
 export const LOOK: Look = { ...PAPER, page: '#fbfaf6', tint: '#d3dfd6', soft: '#46615a', pill: 30 };
 export function Today() {
-  const { s, act, look, short, H, top, bottom, big } = useLt2(), plan = planFor(s.minutes), on = isOn(s), count = on ? plan.length + 1 : 1, { page, go, pan } = usePages(count), m = plan[page - 1], words = say(s), [out, setOut] = useState(false), here = s.selected === s.today, tall = short ? H * 0.36 : H * 0.47;
+  const { s, act, look, short, H, top, bottom, big } = useLt2(), plan = planFor(s.minutes), on = isOn(s), count = on ? plan.length + 1 : 1, { page, go, pan } = usePages(count), m = plan[page - 1], words = say(s), [out, setOut] = useState(false), here = s.selected === s.today, rest = isRest(s), tall = short ? H * 0.36 : H * 0.47;
   return (
     <View style={{ flex: 1, backgroundColor: look.tint, paddingTop: top, paddingBottom: Math.max(14, bottom) }}>
       <Masthead /><Week style={{ paddingHorizontal: 14 }} />
       {!here ? <Ease on={s.selected} style={{ flex: 1, padding: 24 }}><DayDetail day={s.selected} /><Quiet label="Back to today" onPress={() => act({ type: 'home' })} /></Ease> : <View {...pan.panHandlers} style={{ flex: 1 }}>
         <View style={{ flex: 1 }}>
           {out ? <Ease on="out" style={{ flex: 1, paddingHorizontal: 24, paddingTop: short ? 10 : 30 }}><T r="hero">Set out first</T><T r="lede" soft style={{ marginBottom: 14 }}>Then nothing interrupts you.</T><SetOut plan={plan} /><T r="label" soft style={{ marginTop: 20, marginBottom: 8 }}>Minutes today</T><Lengths /><Changed place="length" /></Ease> : <>
-            {big ? null : <Fig move={m?.id ?? plan[0].id} mode={m ? 'show' : 'still'} ground={look.tint} again={!!m} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: tall }} />}
+            {big ? null : <Fig move={m?.id ?? (rest ? 'calf-raise' : plan[0].id)} body={rest} mode={m ? 'show' : 'still'} ground={look.tint} again={!!m} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: tall }} />}
             <Ease on={page} sideways from={18} style={{ paddingHorizontal: 24, paddingTop: short ? 6 : 22 }}><View pointerEvents="none">
               <T r="hero" size={short ? 34 : 50}>{m ? m.name : words.title}</T>
               <T r="lede">{m ? `${m.sets === 1 ? '1 set' : `${m.sets} sets`} of ${m.reps}, ${weight(m.kg, m.each)}. ${short ? '' : `${cuesOf(m.id)[0]}.`}` : words.line}</T></View><Changed place="day" /></Ease></>}

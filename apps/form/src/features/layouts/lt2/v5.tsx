@@ -5,7 +5,7 @@ import { PanResponder, View } from 'react-native';
 import { Icon } from '../../../variants/a/art';
 import { cuesOf } from '../../../variants/d/moves';
 import { isOn, planFor, say, setsIn, weight, type Move } from './model';
-import { Changed, Cue, DayDetail, Ease, Fig, IconTap, Lengths, Log, Page, Quiet, SnackLine, StartButton, T, Tabs, Tap, useCurrent, useLt2, Week, WorkoutBar } from './ui';
+import { Changed, Cue, DayBody, DayDetail, Ease, Fig, IconTap, Lengths, Log, Page, Quiet, SnackLine, StartButton, T, Tabs, Tap, useCurrent, useLt2, Week, WorkoutBar } from './ui';
 
 /** Swipe, or use the arrows. */
 export function usePages(count: number) {
@@ -31,7 +31,7 @@ export function Today() {
         {s.selected !== s.today ? <Ease on={s.selected} style={{ paddingTop: 24 }}><DayDetail day={s.selected} /><Quiet label="Back to today" onPress={() => act({ type: 'home' })} /></Ease> : <View {...pan.panHandlers} style={{ flex: 1, paddingTop: short ? 4 : 18 }}>
           <Ease on={page} from={24} sideways style={{ flex: 1 }}>
             {!m ? <><T r="hero" size={short ? 31 : 40}>{words.title}</T><T r="lede" soft>{words.line}</T><Changed place="day" />
-              {on ? <><T r="head" style={{ marginTop: short ? 8 : 26, marginBottom: 4 }}>Set out first</T><SetOut plan={plan} /><T r="label" soft style={{ marginTop: short ? 6 : 22, marginBottom: 6 }}>Minutes today</T><Lengths /><Changed place="length" /></> : null}</>
+              {on ? <><T r="head" style={{ marginTop: short ? 8 : 26, marginBottom: 4 }}>Set out first</T><SetOut plan={plan} /><T r="label" soft style={{ marginTop: short ? 6 : 22, marginBottom: 6 }}>Minutes today</T><Lengths /><Changed place="length" /></> : <DayBody style={{ marginTop: 18, flex: 1 }} />}</>
               : <><Fig key="page" move={m.id} style={{ height: short ? 170 : H * 0.34, marginHorizontal: -24 }} /><T r="title">{m.name}</T><T r="strong" soft>{`${m.sets === 1 ? '1 set' : `${m.sets} sets`} of ${m.reps}, ${weight(m.kg, m.each)}`}</T><T r="lede" style={{ marginTop: 6 }}>{`${cuesOf(m.id)[0]}.`}</T></>}
           </Ease>
           {on ? <Pager page={page} count={count} go={go}><T r="small" soft center>{m ? `${page} of ${plan.length}` : `Look through the ${plan.length} movements`}</T></Pager> : null}

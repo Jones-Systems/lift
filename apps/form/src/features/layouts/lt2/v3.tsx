@@ -8,7 +8,7 @@ const EVENTS = [{ at: 9, name: 'Phone call' }, { at: 12.5, name: 'Lunch out' }, 
 const OPEN = [{ at: 10, until: 'free until 12:30' }, { at: 14, until: 'free until 4:00' }, { at: 17.5, until: 'free this evening' }] as const;
 export function Today() {
   const { s, act, look, short } = useLt2(), on = isOn(s), { title, line } = say(s), here = OPEN.some((o) => o.at === s.hour) ? s.hour : 10;
-  const Time = ({ at }: { at: number }) => <T r="label" soft style={{ width: 76, paddingTop: 3 }}>{clock(at)}</T>;
+  const Time = ({ at }: { at: number }) => <T r="label" soft style={{ width: 84, paddingTop: 3 }}>{clock(at)}</T>;
   return (
     <View style={{ flex: 1, backgroundColor: look.page }}>
       <View style={{ flex: 1 }}><Page>
@@ -18,7 +18,7 @@ export function Today() {
             {OPEN.map((o, i) => { const e = EVENTS[i]; return <View key={o.at}>
               <View style={{ flexDirection: 'row', paddingVertical: short ? 2 : 6 }}><Time at={e.at} /><T soft>{e.name}</T></View>
               {here === o.at ? <View style={{ flexDirection: 'row', paddingVertical: short ? 6 : 16 }}>
-                <View style={{ width: 76 }}>{on ? <T r="strong">{clock(o.at)}</T> : <T r="strong">Today</T>}</View>
+                <View style={{ width: 84 }}>{on ? <T r="strong">{clock(o.at)}</T> : <T r="strong">Today</T>}</View>
                 <View style={{ flex: 1 }}><T r="title" size={short ? 26 : 31}>{title}</T><T soft style={{ marginTop: 2, marginBottom: 12 }}>{line}</T><StartButton /><Changed place="time" /><Changed place="day" /></View>
               </View> : on && canStart(s) ? <Tap testID={`lt2-open-${o.at}`} label={`Move the workout to ${clock(o.at)}, ${o.until}`} onPress={() => act({ type: 'hour', hour: o.at })} style={{ minHeight: 48 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline' }}><Time at={o.at} /><T green r="strong" style={{ flex: 1 }}>{`Move it here`}<T soft>{`, ${o.until}`}</T></T></View></Tap> : <View style={{ height: 14 }} />}
@@ -33,15 +33,15 @@ export function Today() {
 }
 export function Workout() {
   const { s, look, short, big, H } = useLt2(), { plan, m, set } = useCurrent(), last = s.log[s.move].at(-1), following = set < m.sets ? `Set ${set + 1}` : plan[s.move + 1]?.name ?? 'The end';
-  const Row = ({ when, children }: { when: string; children: string }) => <View style={{ flexDirection: 'row', minHeight: 40, alignItems: 'center' }}><T r="label" soft style={{ width: 76 }}>{when}</T><T soft style={{ flex: 1 }}>{children}</T></View>;
+  const Row = ({ when, children }: { when: string; children: string }) => <View style={{ flexDirection: 'row', minHeight: 40, alignItems: 'center' }}><T r="label" soft style={{ width: 84 }}>{when}</T><T soft style={{ flex: 1 }}>{children}</T></View>;
   return (
     <Page foot={<Log />}>
       <WorkoutBar><T r="small" soft>{longDate(s.today)}</T></WorkoutBar>
       <Row when="Before">{last ? `Set ${set - 1}, ${last.reps} at ${weight(last.kg, m.each)}` : s.move ? plan[s.move - 1].name : 'A few easy minutes to warm up'}</Row>
       <View style={{ flexDirection: 'row', paddingVertical: short ? 4 : 14, flex: 1 }}>
-        <T r="strong" style={{ width: 76, paddingTop: 7 }}>Now</T>
+        <T r="strong" style={{ width: 84, paddingTop: 7 }}>Now</T>
         <View style={{ flex: 1 }}><T r="title" size={short ? 27 : 31}>{m.name}</T><T r="lede" soft>{`Set ${set} of ${m.sets}`}</T><Cue style={{ marginTop: 6, minHeight: 92 }} />
-          {short || big ? null : <Fig style={{ height: Math.max(120, H * 0.19), marginLeft: -76, marginRight: -24 }} ground={look.page} />}</View>
+          {short || big ? null : <Fig style={{ height: Math.max(120, H * 0.19), marginLeft: -84, marginRight: -24 }} ground={look.page} />}</View>
       </View>
       <Row when="After">{following}</Row>
     </Page>

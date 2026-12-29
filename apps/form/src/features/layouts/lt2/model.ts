@@ -54,7 +54,7 @@ export type State = {
 };
 export type Action =
   | { type: 'select'; day: number } | { type: 'minutes'; minutes: Minutes } | { type: 'hour'; hour: number } | { type: 'reschedule'; from: number; to: number }
-  | { type: 'ask' } | { type: 'begin' } | { type: 'leave' } | { type: 'home' }
+  | { type: 'let-go' } | { type: 'ask' } | { type: 'begin' } | { type: 'leave' } | { type: 'home' }
   | { type: 'move'; index: number } | { type: 'reps'; by: number } | { type: 'kg'; by: number } | { type: 'log'; now: number } | { type: 'rested' }
   | { type: 'finish' } | { type: 'resume' } | { type: 'save' }
   | { type: 'snack' } | { type: 'snack-step'; by: number }
@@ -98,6 +98,7 @@ export function reduce(s: State, a: Action): State {
       const days = { ...s.days }; delete days[a.from]; days[a.to] = 'planned';
       return { ...s, days, selected: a.to, notice: { text: a.to === s.today ? 'The workout is now today.' : `Moved to ${longDate(a.to)}.`, place: 'day', before: clean(s) } };
     }
+    case 'let-go': { const days = { ...s.days }; delete days[s.today - 1]; return { ...s, days, notice: { text: 'Left out. The rest of the plan stays.', place: 'day', before: clean(s) } }; }
     case 'ask': return { ...s, flow: 'ask', panel: null, notice: null };
     case 'begin': {
       // Starting on a rest day takes the place of the next planned workout. Making up a missed one leaves the plan alone.
@@ -162,4 +163,7 @@ export function say(s: State, day = s.today): { title: string; line: string } {
 }
 /** The workout that would start now belongs to today, or could be brought to it. */
 export const canStart = (s: State): boolean => s.days[s.today] !== 'done';
-export const startLabel = (s: State): string => (isOn(s) ? `Start ${s.minutes}-minute workout` : s.days[s.today - 1] === 'missed' ? 'Do it today' : 'Train today instead');
+/** Yesterday’s workout is still open. */
+export const isMissed = (s: State): boolean => !s.days[s.today] && s.days[s.today - 1] === 'missed';
+export const isRest = (s: State): boolean => !s.days[s.today] && !isMissed(s);
+export const startLabel = (s: State): string => (isOn(s) ? `Start ${s.minutes}-minute workout` : isMissed(s) ? 'Do it today' : 'Do the workout today instead');

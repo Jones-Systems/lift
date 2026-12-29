@@ -9,7 +9,7 @@ import { cuesOf } from '../../../variants/d/moves';
 import { Figure } from './Figure';
 import type { FigureProps } from './figureProps';
 import {
-  canStart, clock, hasRecords, isOn, longDate, MONTH, NAME, planFor, recorded, say, setsIn, SNACK, startLabel, suggestions, weekday, weekOf, weight, type Action, type Place, type State,
+  canStart, clock, hasRecords, isMissed, isOn, isRest, longDate, MONTH, NAME, planFor, recorded, say, setsIn, SNACK, startLabel, suggestions, weekday, weekOf, weight, type Action, type Place, type State,
 } from './model';
 
 /** One treatment: neutrals round the one green. */
@@ -146,14 +146,24 @@ export function Contents({ style, onPick }: { style?: StyleProp<ViewStyle>; onPi
   const { s, big } = useLt2();
   return <View style={style}>{planFor(s.minutes).map((m, i) => { const row = <View style={{ flexDirection: big ? 'column' : 'row', justifyContent: 'space-between', gap: big ? 0 : 12, paddingVertical: 5 }}><T r="strong" style={{ flexShrink: 1 }}>{m.name}</T><T soft>{`${m.sets === 1 ? '1 set' : `${m.sets} sets`}, ${weight(m.kg, m.each)}`}</T></View>; return onPick ? <Tap key={m.id} onPress={() => onPick(i)}>{row}</Tap> : <View key={m.id}>{row}</View>; })}</View>;
 }
+/** The second thing one could do: a snack on a workout day, letting a missed one go, or training after all on a rest day. */
 export function SnackLine({ style }: { style?: StyleProp<ViewStyle> }) {
   const { s, act } = useLt2();
-  return <Quiet testID="lt2-snack" style={style} icon="chevron-right" label={s.snacks ? 'Another three-minute snack' : isOn(s) ? 'Only a few minutes? Three-minute snack' : 'A three-minute snack, if you feel like it'} onPress={() => act({ type: 'snack' })} />;
+  if (isRest(s)) return <Quiet testID="lt2-instead" style={style} icon="chevron-right" label={startLabel(s)} onPress={() => act({ type: 'ask' })} />;
+  if (isMissed(s)) return <Quiet testID="lt2-let-go" style={style} label="Leave it out and carry on" onPress={() => act({ type: 'let-go' })} />;
+  return <Quiet testID="lt2-snack" style={style} icon="chevron-right" label={s.snacks ? 'Another 3-minute snack' : isOn(s) ? 'Short of time? A 3-minute snack' : 'A 3-minute snack, if you like'} onPress={() => act({ type: 'snack' })} />;
 }
-/** Starts the question, or says the day is done. */
+/** The one thing to do now. A workout asks first; a snack starts at once. */
 export function StartButton({ style }: { style?: StyleProp<ViewStyle> }) {
   const { s, act } = useLt2();
-  return canStart(s) ? <Main testID="lt2-start" style={style} label={startLabel(s)} onPress={() => act({ type: 'ask' })} /> : <Main testID="lt2-start" style={style} label="See what was recorded" onPress={() => act({ type: 'panel', panel: 'recorded' })} />;
+  if (!canStart(s)) return <Main testID="lt2-start" style={style} label="See what was recorded" onPress={() => act({ type: 'panel', panel: 'recorded' })} />;
+  return isRest(s) ? <Main testID="lt2-snack" style={style} label={s.snacks ? 'Another 3-minute snack' : 'Start a 3-minute snack'} onPress={() => act({ type: 'snack' })} /> : <Main testID="lt2-start" style={style} label={startLabel(s)} onPress={() => act({ type: 'ask' })} />;
+}
+/** What fills the page when no workout waits: the snack on a rest day, otherwise the workout in question. */
+export function DayBody({ style }: { style?: StyleProp<ViewStyle> }) {
+  const { s, short, big } = useLt2(); if (isOn(s)) return null;
+  if (!isRest(s)) return <View style={style}><T r="label" soft style={{ marginBottom: 4 }}>{isMissed(s) ? 'What it holds' : 'What you did'}</T><Contents /></View>;
+  return <View style={[{ flex: 1 }, style]}>{short || big ? null : <Fig move="calf-raise" body style={{ flex: 1, minHeight: 200, marginHorizontal: -20 }} />}<T r="head">If you feel like moving</T><T soft>{`${SNACK.map((m) => m.name).join(', ').replace(/, ([^,]*)$/, ' and $1').toLowerCase().replace(/^./, (x) => x.toUpperCase())}. About three minutes, no equipment.`}</T></View>;
 }
 
 /* ---------------- in a workout ---------------- */
@@ -190,21 +200,22 @@ function Step({ label, value, onLess, onMore, id, fill }: { fill: boolean; label
   );
 }
 /** Sets go sideways. Everything here keeps its place: the line above has its room whether or not it says something. */
-export function Log({ style, sets = true, stack }: { style?: StyleProp<ViewStyle>; sets?: boolean; /** One control under the other, for a narrow column. */ stack?: boolean }) {
+export function Log({ style, sets = true, stack, words }: { /** Written as a sentence, in the letter. */ words?: boolean; style?: StyleProp<ViewStyle>; sets?: boolean; /** One control under the other, for a narrow column. */ stack?: boolean }) {
   const { s, act, look, big } = useLt2(), { m, done, set, complete } = useCurrent(), rest = useRest();
   return (
     <View style={style}>
       <View style={{ minHeight: 44, justifyContent: 'center' }}>
-        {s.notice ? <Changed place="set" /> : <T r="small" soft>{complete ? 'Every set here is recorded.' : `Last time, ${m.reps} at ${weight(m.kg, m.each)}.`}</T>}
+        {s.notice ? <Changed place="set" /> : <T r="small" soft>{complete ? 'Every set here is recorded.' : `${hasRecords(s) ? 'Last time' : 'To begin with'}, ${m.reps} at ${weight(m.kg, m.each)}.`}</T>}
       </View>
       {sets ? <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>{Array.from({ length: m.sets }, (_, i) => { const d = done[i], on = i === done.length; return (
         <View key={i} accessible accessibilityLabel={d ? `Set ${i + 1}, recorded, ${d.reps} at ${weight(d.kg)}` : `Set ${i + 1}${on ? ', now' : ''}`} style={{ flex: 1, minHeight: 34, justifyContent: 'flex-end' }}>
           <T r="label" center soft={!on && !d}>{d ? `${d.reps} × ${d.kg || 'body'}` : `Set ${i + 1}`}</T><View style={{ height: 4, borderRadius: 2, marginTop: 5, backgroundColor: d ? look.green : on ? look.ink : look.line }} />
         </View>); })}</View> : null}
-      <View style={{ flexDirection: big || stack ? 'column' : 'row', gap: big || stack ? 8 : 26 }}>
+      {words ? <View style={{ gap: 10 }}>{([['reps', `${s.reps} ${s.reps === 1 ? 'repetition' : 'repetitions'}`, 'repetitions', 1], ['kg', s.kg ? `at ${weight(s.kg, m.each)}` : 'at bodyweight', 'weight', m.each ? 1 : 2.5]] as const).map(([id, text, name, by]) => (
+        <View key={id} style={{ flexDirection: 'row', alignItems: 'center' }}>{([-1, 0, 1] as const).map((k) => k === 0 ? <T key={k} r="title" center size={29} accessibilityLiveRegion="polite" style={{ flex: 1, fontVariant: ['lining-nums'] }}>{text}</T> : <Tap key={k} testID={`lt2-${id}-${k < 0 ? 'less' : 'more'}`} label={`${k < 0 ? 'Less' : 'More'} ${name}`} onPress={() => act({ type: id, by: k * by })} style={{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', backgroundColor: look.tint }}><Icon name={k < 0 ? 'minus' : 'plus'} size={22} color={look.ink} /></Tap>)}</View>))}</View> : <View style={{ flexDirection: big || stack ? 'column' : 'row', gap: big || stack ? 8 : 26 }}>
         <Step fill={!big && !stack} id="reps" label="Repetitions" value={String(s.reps)} onLess={() => act({ type: 'reps', by: -1 })} onMore={() => act({ type: 'reps', by: 1 })} />
         <Step fill={!big && !stack} id="kg" label={m.each ? 'Kilograms each' : 'Kilograms'} value={s.kg ? String(s.kg) : '0'} onLess={() => act({ type: 'kg', by: m.each ? -1 : -2.5 })} onMore={() => act({ type: 'kg', by: m.each ? 1 : 2.5 })} />
-      </View>
+      </View>}
       <Main testID="lt2-log" style={{ marginTop: 14 }} label={complete ? 'Finish' : `Record set ${set}`} onPress={() => (complete ? act({ type: 'finish' }) : act({ type: 'log', now: Date.now() }))} />
       <View style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center' }}>{rest !== null ? <T r="small" soft>{`Rest, ${mmss(rest)}. Go on whenever you are ready.`}</T> : <T r="small" soft>Only recorded sets are kept.</T>}</View>
     </View>
@@ -239,7 +250,7 @@ export function Ask() {
 }
 export function Lengths({ style }: { style?: StyleProp<ViewStyle> }) {
   const { s, act } = useLt2();
-  return <View accessibilityRole="radiogroup" accessibilityLabel="Minutes today" style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, style]}>{([10, 20, 28, 35] as const).map((m) => <Choice key={m} testID={`lt2-min-${m}`} label={String(m)} on={s.minutes === m} onPress={() => act({ type: 'minutes', minutes: m })} style={{ minWidth: 60 }} />)}</View>;
+  return <View accessibilityRole="radiogroup" accessibilityLabel="Minutes today" style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, style]}>{([10, 20, 28, 35] as const).map((m) => <Choice key={m} testID={`lt2-min-${m}`} label={String(m)} on={s.minutes === m} onPress={() => act({ type: 'minutes', minutes: m })} style={{ minWidth: 54, paddingHorizontal: 12 }} />)}</View>;
 }
 export function Finish() {
   const { act } = useLt2(), { count, all } = useCurrent(), left = all - count;
