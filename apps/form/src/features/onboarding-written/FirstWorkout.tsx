@@ -112,8 +112,7 @@ export function FirstWorkout({ progress, setProgress, onFigure, a, setAnswers, o
       <ScrollView style={[s.root, EDGE]} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
         <View><Sentence id="first" as="title" color={c.deepInk} header segs={[{ t: row.move.name }]} style={large ? undefined : s.name} />{back}</View>
         {shown ? <View style={[s.plate, (compact || large) && s.plateCompact]}><MovementPlate onUnavailable={() => setNoFigure(true)} move={row.move.figure!} mode={calm ? 'still' : 'play'} reduceMotion={calm} background={c.deep} label={`A person doing a ${row.move.name.toLowerCase()}. Drag to turn.`} /></View> : null}
-        {large ? restLine : null}
-        <View style={s.cues}>{row.move.cues.map((x) => <Words key={x} as="body" color={c.deepInk}>{x}</Words>)}</View>
+        {large || compact ? restLine : null}
         <View style={s.sets}>
           {row.sets.map((x, i) => {
             const on = i < count;
@@ -125,10 +124,11 @@ export function FirstWorkout({ progress, setProgress, onFigure, a, setAnswers, o
             );
           })}
         </View>
+        <View style={s.cues}>{row.move.cues.map((x) => <Words key={x} as="body" color={c.deepInk}>{x}</Words>)}</View>
         {shown ? <View style={s.about}><Words as="small" color={c.deepSoft}>Drag the figure to turn it.</Words><Quiet label="About the figure" color={c.deepSoft} onPress={onFigure} /></View> : <Words as="small" color={c.deepSoft}>We have no moving figure for this one yet, so the points above are the guide.</Words>}
       </ScrollView>
       <View style={[s.foot, { paddingBottom: insets.bottom + sp.s12 }]}>
-        {large ? null : restLine}
+        {large || compact ? null : restLine}
         {all ? <Forward label={here + 1 < rows.length ? `Next: ${rows[here + 1].move.name}` : 'See what is left'} onPress={() => move(here + 1 < rows.length ? here + 1 : rows.findIndex((r) => (done[r.slot] ?? 0) < r.sets.length))} testID="written-next" />
           : <Forward label={`Log set ${count + 1}`} icon="check" onPress={() => log(count + 1)} testID="written-log" />}
         <View style={s.steps}>

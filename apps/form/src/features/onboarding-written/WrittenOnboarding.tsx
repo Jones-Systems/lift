@@ -22,7 +22,7 @@ export type Panel = { kind: 'source'; id: SourceId } | { kind: 'why'; q: Questio
 export type Undo = Readonly<{ q: Question; was: Answers }> | null;
 
 /** Words soften at the edges of the page instead of being cut by a line. */
-const FADE = css({ maskImage: 'linear-gradient(transparent, #000 26px, #000 calc(100% - 34px), transparent)', WebkitMaskImage: 'linear-gradient(transparent, #000 26px, #000 calc(100% - 34px), transparent)' });
+const FADE = css({ maskImage: 'linear-gradient(transparent, #000 14px, #000 calc(100% - 34px), transparent)', WebkitMaskImage: 'linear-gradient(transparent, #000 14px, #000 calc(100% - 34px), transparent)' });
 const isScreen = (s: string | undefined): s is Screen => (SCREENS as readonly string[]).includes(s ?? '');
 
 export function WrittenOnboarding({ initialScreen }: { initialScreen?: string }) {

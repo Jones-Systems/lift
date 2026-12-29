@@ -24,7 +24,7 @@ export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onS
   const { c, face, large } = useReading(), insets = useSafeAreaInsets(), scroll = useRef<ScrollView | null>(null), spots = useRef<Partial<Record<Question, View | null>>>({});
   const rows = useMemo(() => firstWorkout(a), [a]), next = useMemo(() => upcoming(a, new Date()), [a]), [confirm, setConfirm] = useState(false), [open, setOpen] = useState<string | null>(null), [naming, setNaming] = useState(false), [rowUndo, setRowUndo] = useState<RowUndo | null>(null), [stop, setStop] = useState(0), [allSources, setAllSources] = useState(false);
   const minutes = sessionMinutes(a), held = heldCount(rows), left = rows.filter((r) => !r.held && !r.out), allHeld = !left.length, wait = needsClinician(a), first = healthWaits(a), ask = changeOpen(a), cautions = [a.health === 'private' ? PRIVATE : '', a.areasPrivate ? PAIN : ''].filter(Boolean).join(' '), warm = warmUp(a), [checking, setChecking] = useState(false);
-  const goal = left.length === rows.length ? 'Start the first workout' : left.length === 1 ? 'Start with the one that isn’t on hold' : 'Start with the ones not on hold';
+  const goal = left.length === rows.length ? 'Start the first workout' : 'Start with what isn’t on hold';
   /** The first of several small changes to a movement is the one Undo goes back to. */
   const adjust = (slot: SlotId, patch: Partial<Answers>) => { setRowUndo((u) => (u?.slot === slot && u.kind === 'sets' ? u : { slot, kind: 'sets', was: a })); setAnswers({ ...a, ...patch }); };
 

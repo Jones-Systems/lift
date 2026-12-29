@@ -44,7 +44,7 @@ export const sp = { s0: 0, s2: 2, s4: 4, s6: 6, s8: 8, s10: 10, s12: 12, s14: 14
 
 export const size = {
   margin: 28, trayMargin: 20, target: 48, button: 56, help: 26, day: 44, mark: 14, header: 56, progress: 3, maxText: 620,
-  pill: 24, sheet: 28, soft: 18, round: 999, hair: 1, edge: 1.5, plate: 290, stage: 256, stageCompact: 152, scrollGap: 8, sheetMax: '88%', under: '99%', range: 12, rangeDot: 4, blank: 128, rise: 10, below: 1200, peek: 14, handleW: 40, handleH: 4,
+  pill: 24, sheet: 28, soft: 18, round: 999, hair: 1, edge: 1.5, plate: 290, stage: 256, stageCompact: 152, scrollGap: 8, sheetMax: '88%', under: '99%', range: 12, rangeDot: 4, blank: 128, rise: 10, below: 1200, peek: 8, handleW: 40, handleH: 4,
 } as const;
 
 /** Size, line height, and how far each grows at the largest text setting. */
