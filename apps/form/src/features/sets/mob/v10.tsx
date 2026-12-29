@@ -1,9 +1,9 @@
 // 10. Today only. No plan and no setup: say how long you have, and the workout stands there as a timetable that ends on time.
 // A plan is offered later, once the person's own days show a pattern, and refusing it is a complete way to use Form.
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Closed, HaveAccount, HealthAsk, Home, OfferDock, SeeSomeone, StartButton, TermPick, useSheet } from './common';
 import { dose, listed, NOTHING, planOf, SLOT_WORDS, useFlow, type Answers, type Area, type Flow, type Move, type Place } from './flow';
-import { Bar, Box, Button, Changed, Chip, Chips, Glyph, Marked, Rise, Say, Screen, Scroll, T, Tap, useTheme } from './kit';
+import { Bar, Box, Button, Changed, Chip, Chips, Figure, Glyph, Marked, Rise, Say, Screen, Scroll, T, Tap, useTheme } from './kit';
 import type { VersionProps } from './SetMob';
 
 type Body = 'fresh' | 'usual' | 'tired';
@@ -48,7 +48,7 @@ export function V10({ state }: VersionProps) {
 }
 
 function Board({ f, made }: { f: Flow<X>; made: ReturnType<typeof fit> }) {
-  const { x } = f.s, { round: r } = useTheme(), open = useSheet(), [day, date] = DAYS[x.day], doneToday = f.s.done > x.day, i = LEN.indexOf(x.minutes as (typeof LEN)[number]);
+  const { x } = f.s, { round: r } = useTheme(), open = useSheet(), [look, setLook] = useState<string | null>(null), [day, date] = DAYS[x.day], doneToday = f.s.done > x.day, i = LEN.indexOf(x.minutes as (typeof LEN)[number]);
   const set = (patch: Partial<X>) => f.put({ x: { off: false, ...patch } });
   let t = made.warm;
   const rows = made.moves.map((m, n) => { const at = t; t += made.each[n]; return { m, at, long: made.each[n] }; });
@@ -72,7 +72,7 @@ function Board({ f, made }: { f: Flow<X>; made: ReturnType<typeof fit> }) {
             {x.area ? <Changed text={`Easy on your ${x.area === 'back' ? 'lower back' : x.area} today.`} onUndo={() => set({ area: null })} /> : null}
             <Box mt={14}>
               <Row at={clock(0)} name="Warm up" more="March, circle your arms" long={made.warm} />
-              {rows.map(({ m, at, long }) => <Marked key={m.slot} mark={m.name + long}><Row at={clock(at)} name={m.name} more={dose(m)} long={long} strong /></Marked>)}
+              {rows.map(({ m, at, long }) => <Marked key={m.slot} mark={m.name + long}><Tap id={`row-${m.slot}`} open={look === m.slot} label={`${clock(at)}, ${m.name}, ${dose(m)}`} onPress={() => setLook(look === m.slot ? null : m.slot)}><Row at={clock(at)} name={m.name} more={dose(m)} long={long} strong /></Tap>{look === m.slot ? <Rise><Box bg="tint" r={16} p={14} mb={8} ml={72} g={4}>{m.file ? <Figure move={m.file} name={m.name} on="tint" tall={180} once /> : null}<T strong>{m.cue}.</T><T kind="small" ink="soft">{m.why}</T></Box></Rise> : null}</Marked>)}
               <Row at={clock(x.minutes)} name="Finished" more="" long={0} />
             </Box>
           </>

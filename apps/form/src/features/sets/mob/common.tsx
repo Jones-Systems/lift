@@ -3,7 +3,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { IconName } from '../../shared/icons';
 import {
-  AREAS, asked, DAYS, dose, FREE_KEEPS, LEVELS, listed, MEMBER_ADDS, MINUTES, movesOf, movesToDo, others, PLACES, PRICE, priceOf, renews, said, settle, SIGN_WORDS, SIGNS, SLOT_WORDS, TODAY, TRIAL, WEEK,
+  AREAS, DAYS, dose, FREE_KEEPS, LEVELS, listed, MINUTES, movesOf, movesToDo, others, PLACES, PRICE, priceOf, renews, said, settle, SIGN_WORDS, SIGNS, SLOT_WORDS, TODAY, TRIAL, WEEK,
   type Answers, type Area, type Flow, type Member, type Move, type Tab, type Term, type Topic,
 } from './flow';
 import { Bar, Box, Button, Changed, Chip, Chips, Field, Figure, Foot, Glyph, Marked, Rise, Say, Screen, Scroll, Sheet, T, Tap, useRoomy, useTheme } from './kit';
@@ -70,7 +70,7 @@ export function SeeSomeone({ f, onSeen, onLook }: { f: Any; onSeen: () => void; 
         </Box>
         <Box mt={16}>
           <Say id="doctor-note" label="What to show them" after={note ? 'chevron-up' : 'chevron-down'} onPress={() => setNote(!note)} />
-          {note ? <Rise><Box bg="card" r={18} p={16} g={6}><T kind="small">I would like to start short strength workouts at home, {WEEK[settle(f.s.a).days].length === 1 ? 'once' : `${WEEK[settle(f.s.a).days].length} times`} a week, about {settle(f.s.a).minutes} minutes:</T><T kind="small" strong>{listed(plan.map((m, i) => (i ? m.name.toLowerCase() : m.name)))}.</T><T kind="small">Is there anything I should leave out, or watch for?</T></Box></Rise> : null}
+          {note ? <Rise><Box bg="card" r={18} p={16} g={6}><T kind="small">I would like to start short strength workouts {settle(f.s.a).place === 'gym' ? 'at a gym' : 'at home'}, {WEEK[settle(f.s.a).days].length === 1 ? 'once' : `${WEEK[settle(f.s.a).days].length} times`} a week, about {settle(f.s.a).minutes} minutes:</T><T kind="small" strong>{listed(plan.map((m, i) => (i ? m.name.toLowerCase() : m.name)))}.</T><T kind="small">Is there anything I should leave out, or watch for?</T></Box></Rise> : null}
         </Box>
       </Scroll>
       <Foot>
@@ -141,16 +141,16 @@ export function Closed({ f }: { f: Any }) {
   return (
     <Screen bg="calm">
       <Box fill={1} />
-      <Box px={24} g={8}><T kind="title" accessibilityRole="header">Saved for later.</T><T>Your answers are on this phone. Nothing was sent anywhere, and nobody will chase you.</T></Box>
+      <Box px={20} g={8}><T kind="title" accessibilityRole="header">Saved for later.</T><T>Your answers are on this phone. Nothing was sent anywhere, and nobody will chase you.</T></Box>
       <Box fill={1} />
       <Foot><Button id="reopen" label="Open Form again" bare onPress={f.reopen} /><Say id="closed-restart" label="Start over instead" mid ink="ink" onPress={f.restart} /></Foot>
     </Screen>
   );
 }
 /** One line at the top after coming back: this is where you were. */
-export function Resumed({ f, text = 'Carrying on where you stopped.' }: { f: Any; text?: string }) {
+export function Resumed({ f, text = 'Carrying on where you stopped.', bg = 'calm' }: { f: Any; text?: string; bg?: 'calm' | 'card' }) {
   if (!f.s.resumed) return null;
-  return <Rise><Box row ends g={8} bg="calm" r={14} px={14} mb={10}><Box shrink fill={1}><T kind="small">{text}</T></Box><Say id="restart" label="Start over" onPress={f.restart} /></Box></Rise>;
+  return <Rise><Box row ends g={12} bg={bg} r={14} px={14} py={6} mb={10}><Box shrink fill={1}><T kind="small">{text}</T></Box><Say id="restart" label="Start over" onPress={f.restart} /></Box></Rise>;
 }
 
 /* ---------------- the app ---------------- */
@@ -171,27 +171,27 @@ export function Tabs({ f }: { f: Any }) {
   return <Box row ends px={12} pt={6} bg="paper">{TABS.map((x) => <Tap key={x.id} id={`tab-${x.id}`} role="tab" on={tab === x.id} label={x.label} onPress={() => f.put({ tab: x.id, note: null, before: null })} mid fill={1} g={2} tall={54} r={16}><Glyph name={x.icon} ink={tab === x.id ? 'accent' : 'soft'} /><T kind="small" strong={tab === x.id} ink={tab === x.id ? 'accent' : 'soft'} maxFontSizeMultiplier={1.2} numberOfLines={1}>{x.label}</T></Tap>)}</Box>;
 }
 /** The app after the start. `children` is this version's own Today; the other three tabs are the same everywhere. */
-export function Home({ f, children, coach, planTop, price }: { f: Any; children: ReactNode; coach?: readonly [string, string]; planTop?: ReactNode; price?: string }) {
-  if (f.s.working) return <Workout f={f} />;
+export function Home({ f, children, coach, planTop, price, when, pair, gate, planFor = f }: { f: Any; children: ReactNode; coach?: readonly [string, string]; planTop?: ReactNode; price?: string; /** Said instead of the plan's own days. */ when?: string; /** Two people who take turns. */ pair?: readonly Turn[]; /** Stands in for the plan until someone says whose it is. */ gate?: ReactNode; planFor?: Any }) {
+  if (f.s.working) return <Workout f={f} turns={pair} />;
   const tab: Tab = f.s.tab;
   return (
     <Screen>
-      <Box fill={1}>{tab === 'today' ? children : tab === 'plan' ? <PlanTab f={f} top={planTop} price={price} /> : tab === 'coach' ? <CoachTab f={f} starters={coach} /> : <ProgressTab f={f} />}</Box>
+      <Box fill={1}>{tab === 'today' ? children : tab === 'plan' ? gate ?? <PlanTab f={planFor} top={planTop} price={price} when={when} /> : tab === 'coach' ? <CoachTab f={f} starters={coach} /> : <ProgressTab f={f} />}</Box>
       <Tabs f={f} />
     </Screen>
   );
 }
 
-function PlanTab({ f, top, price }: { f: Any; top?: ReactNode; price?: string }) {
+function PlanTab({ f, top, price, when }: { f: Any; top?: ReactNode; price?: string; when?: string }) {
   const [openMove, setMove] = useState<string | null>(null), [topic, setTopic] = useState<Topic | null>(null), a: Answers = f.s.a, plan = movesOf(f.s), days = WEEK[settle(a).days];
   return (
     <Scroll>
-      <Box pt={8}><T kind="title" accessibilityRole="header">Your plan</T><T ink="soft">{`${listed(days)}, about ${settle(a).minutes} minutes`}</T></Box>
+      <Box pt={8}><T kind="title" accessibilityRole="header">Your plan</T><T ink="soft">{`${when ?? listed(days)}, about ${settle(a).minutes} minutes`}</T></Box>
       {top}
       {f.s.note ? <Box mt={6}><Changed text={f.s.note} onUndo={f.undo} /></Box> : null}
       <Box mt={10}>{plan.map((m) => <PlanLine key={m.slot} f={f} m={m} open={openMove === m.slot} onOpen={() => setMove(openMove === m.slot ? null : m.slot)} />)}</Box>
       <Box mt={20} mb={4}><T kind="head">What it is based on</T></Box>
-      {(['place', 'minutes', 'days', 'level', 'care'] as const).map((t) => (
+      {(['place', 'minutes', 'days', 'level', 'care'] as const).filter((t) => t !== 'days' || !when).map((t) => (
         <Box key={t}>
           <Tap id={`based-${t}`} open={topic === t} onPress={() => setTopic(topic === t ? null : t)} row ends g={12}><T ink="soft">{TOPIC_NAME[t]}</T><Box row g={6} shrink><Box shrink><T strong end>{said(a, t) ?? 'Our guess'}</T></Box><Glyph name={topic === t ? 'chevron-up' : 'chevron-down'} small ink="soft" /></Box></Tap>
           {topic === t ? <Rise><Box pb={10}><TopicChips f={f} topic={t} /></Box></Rise> : null}
@@ -209,12 +209,12 @@ export function PlanLine({ f, m, open, onOpen, bare }: { f: Any; m: Move; open: 
       <Tap id={`move-${m.slot}`} open={open} onPress={onOpen} row ends g={12} tall={54}><Box shrink fill={1}><T kind="name" strike={out} ink={out ? 'soft' : 'ink'}>{m.name}</T></Box><T ink="soft" tab>{out ? 'Left out' : dose(m)}</T></Tap>
       {open ? (
         <Rise><Box bg={bare ? 'card' : 'tint'} r={18} p={14} mb={8} g={4}>
-          {m.file ? <Figure move={m.file} name={m.name} on={bare ? 'card' : 'tint'} tall={190} mark /> : null}
+          {m.file ? <Figure move={m.file} name={m.name} on={bare ? 'card' : 'tint'} tall={190} once /> : null}
           <T strong>{m.cue}.</T><T kind="small" ink="soft">{m.why}{m.guess ? ' A guess until you tell us more.' : ''}</T>
           {swapping ? <Rise><Box pt={6} g={8}><T kind="small" ink="soft">Do this instead</T><Chips label="Other versions" g={6}>{others(m.slot, m.name).slice(0, 4).map((o) => <Chip key={o.name} id={`to-${o.name}`} bare={!bare} label={o.name} on={false} onPress={() => { setSwapping(false); f.put({ swap: { ...f.s.swap, [m.slot]: o.name } }); }} />)}</Chips></Box></Rise> : null}
           <Box row wrap g={16}>
             {f.s.swap[m.slot] ? <Say id={`unswap-${m.slot}`} label="Undo the swap" icon="undo-2" onPress={() => { const swap = { ...f.s.swap }; delete swap[m.slot]; f.put({ swap }); }} /> : <Say id={`swap-${m.slot}`} label="Swap" icon="repeat" onPress={() => setSwapping(!swapping)} />}
-            <Say id={`leave-${m.slot}`} label={out ? 'Put it back' : 'Leave it out'} onPress={() => f.put({ left: out ? f.s.left.filter((x: string) => x !== m.slot) : [...f.s.left, m.slot] })} />
+            {!out && kept(f).length < 2 ? null : <Say id={`leave-${m.slot}`} label={out ? 'Put it back' : 'Leave it out'} onPress={() => f.put({ left: out ? f.s.left.filter((x: string) => x !== m.slot) : [...f.s.left, m.slot] })} />}
           </Box>
         </Box></Rise>
       ) : null}
@@ -241,7 +241,7 @@ function CoachTab({ f, starters = ['I only have ten minutes', 'Why these movemen
         <Box g={10}>{talk.map((m, i) => <Rise key={i}><Box self={m.me ? 'flex-end' : 'flex-start'} bg={m.me ? 'tint' : undefined} r={18} px={m.me ? 14 : 0} py={m.me ? 10 : 4} ml={m.me ? 40 : 0} live={!m.me}><T>{m.text}</T></Box></Rise>)}</Box>
       </Scroll>
       <Box px={20} g={10} pb={6}><Chips label="Quick questions">{starters.map((q, i) => <Chip key={q} id={`starter-${i}`} label={q} on={false} onPress={() => ask(q)} />)}</Chips>
-        <Box row g={8}><Field id="coach-text" label="Your question" hint="Type a question" value={text} onChange={setText} onDone={() => ask(text)} /><Tap id="coach-send" label="Send" onPress={() => ask(text)} mid wide={52} tall={52} r={26} bg="accent" down="accentDown"><Glyph name="send" ink="onAccent" /></Tap></Box></Box>
+        <Box row g={8}><Field grow id="coach-text" label="Your question" hint="Type a question" value={text} onChange={setText} onDone={() => ask(text)} /><Tap id="coach-send" label="Send" onPress={() => ask(text)} mid wide={52} tall={52} r={26} bg="accent" down="accentDown"><Glyph name="send" ink="onAccent" /></Tap></Box></Box>
     </Box>
   );
 }
@@ -256,27 +256,35 @@ function ProgressTab({ f }: { f: Any }) {
   );
 }
 
-/** One movement at a time. The set, the reps and the button to log never move. */
-function Workout({ f }: { f: Any }) {
-  const moves = useMemo(() => kept(f), [f]), [i, setI] = useState(0), [set, setSet] = useState(1), [reps, setReps] = useState<number | null>(null), [over, setOver] = useState(false);
-  const m = moves[Math.min(i, moves.length - 1)], now = reps ?? m.reps, last = i === moves.length - 1 && set === m.sets;
-  const log = () => { if (last) setOver(true); else if (set < m.sets) setSet(set + 1); else { setI(i + 1); setSet(1); setReps(null); } };
-  const leave = (count: boolean) => f.put({ working: false, done: f.s.done + (count ? 1 : 0), tab: 'today' });
-  if (over) return <Screen bg="calm"><Box fill={1} /><Box px={24} g={8}><T kind="hero" accessibilityRole="header">First one done.</T><T>{`${moves.length} movements, ${moves.reduce((n, x) => n + x.sets, 0)} sets. If your legs feel it tomorrow, that is usual, and it fades within a few days.`}</T></Box><Box fill={1} /><Foot><Button id="workout-done" bare label="Back to today" onPress={() => leave(true)} /></Foot></Screen>;
+/** One person's part of a shared workout. */
+export type Turn = { name: string; moves: readonly Move[] };
+/** One set at a time. The set, the reps and the button to log never move. Two people take turns, so one rests while the other works. */
+function Workout({ f, turns }: { f: Any; turns?: readonly Turn[] }) {
+  const people = useMemo<readonly Turn[]>(() => turns ?? [{ name: '', moves: kept(f) }], [f, turns]);
+  const steps = useMemo(() => people[0].moves.flatMap((_, i) => Array.from({ length: Math.max(...people.map((p) => p.moves[i].sets)) }, (__, n) => people.filter((p) => n < p.moves[i].sets).map((p) => ({ who: p.name, m: p.moves[i], i, set: n + 1 }))).flat()), [people]);
+  const [at, setAt] = useState(0), [reps, setReps] = useState<Record<string, number>>({}), [over, setOver] = useState(false), { who, m, i, set } = steps[Math.min(at, steps.length - 1)], own = `${who}${m.name}`, now = reps[own] ?? m.reps, last = at >= steps.length - 1, next = steps[at + 1];
+  const count = (n: number) => setReps({ ...reps, [own]: n }), leave = (done: boolean) => f.put({ working: false, done: f.s.done + (done ? 1 : 0), tab: 'today' });
+  if (over) return <Screen bg="calm"><Box fill={1} /><Box px={20} g={8}><T kind="hero" accessibilityRole="header">{f.s.done ? 'Done for today.' : 'First one done.'}</T><T>{`${people[0].moves.length} movements, ${steps.length} sets${turns ? ' between you' : ''}. Feeling it tomorrow is common. If something really hurts, see someone before the next one.`}</T></Box><Box fill={1} /><Foot><Button id="workout-done" bare label="Back to today" onPress={() => leave(true)} /></Foot></Screen>;
   return (
     <Screen bg={m.file ? 'calm' : 'paper'}>
-      <Bar onBack={() => (i || set > 1 ? leave(true) : leave(false))} middle={`${i + 1} of ${moves.length}`} />
-      <Box px={20} g={2}><T kind="title" accessibilityRole="header">{m.name}</T><T kind="head">{m.cue}.</T></Box>
-      {m.file ? <Figure key={m.file} move={m.file} name={m.name} on="calm" fill={1} mark rep={0} /> : <Box fill={1} px={20} pt={12}><T ink="soft">{m.why}</T></Box>}
+      <Bar onBack={() => leave(at > 0)} middle={`${i + 1} of ${people[0].moves.length}`} />
+      <Box px={20} g={2}>{who ? <T strong ink="accent">{`${who}’s turn`}</T> : null}<T kind="title" accessibilityRole="header">{m.name}</T><T kind="head">{m.cue}.</T></Box>
+      {m.file ? <Figure key={m.file} move={m.file} name={m.name} on="calm" fill={1} /> : <Box fill={1} px={20} pt={12}><T ink="soft">{m.why}</T></Box>}
       <Foot>
-        <Box row ends mb={8}><Box row g={8}>{Array.from({ length: m.sets }, (_, n) => <Box key={n} mid wide={44} tall={44} r={14} bg={n + 1 < set ? 'accent' : 'card'} ring={n + 1 === set ? 'accent' : 'card'}>{n + 1 < set ? <Glyph name="check" ink="onAccent" small /> : <T strong tab>{n + 1}</T>}</Box>)}</Box>
-          <Box row g={6}><Tap id="less" label="Fewer" onPress={() => setReps(Math.max(1, now - 1))} mid wide={48} r={24} bg="card"><Glyph name="minus" /></Tap><Box wide={76} items="center" label={`${now} ${m.unit ?? 'reps'}`}><T kind="head" tab>{now}</T><T kind="small" ink="soft">{m.unit ?? 'reps'}</T></Box><Tap id="more" label="More" onPress={() => setReps(now + 1)} mid wide={48} r={24} bg="card"><Glyph name="plus" /></Tap></Box></Box>
-        <Button id="log" label={last ? 'Log the last set' : `Log set ${set}`} onPress={log} />
+        <Box row ends mb={8}><Box row g={8}>{Array.from({ length: m.sets }, (_, n) => <Box key={n} mid wide={44} tall={44} r={14} bg={n + 1 < set ? 'accent' : m.file ? 'card' : 'tint'} ring={n + 1 === set ? 'accent' : m.file ? 'card' : 'tint'}>{n + 1 < set ? <Glyph name="check" ink="onAccent" small /> : <T strong tab>{n + 1}</T>}</Box>)}</Box>
+          <Box row g={6}><Tap id="less" label="Fewer" onPress={() => count(Math.max(1, now - 1))} mid wide={48} r={24} bg={m.file ? 'card' : 'tint'}><Glyph name="minus" /></Tap><Box wide={76} items="center" label={`${now} ${m.unit ?? 'reps'}`}><T kind="head" tab>{now}</T><T kind="small" ink="soft">{m.unit ?? 'reps'}</T></Box><Tap id="more" label="More" onPress={() => count(now + 1)} mid wide={48} r={24} bg={m.file ? 'card' : 'tint'}><Glyph name="plus" /></Tap></Box></Box>
+        <Button id="log" label={last ? 'Log the last set' : next.who !== who ? `Log set ${set}, then ${next.who}` : `Log set ${set}`} onPress={() => (last ? setOver(true) : setAt(at + 1))} />
       </Foot>
     </Screen>
   );
 }
-export { AREAS, asked, FREE_KEEPS, MEMBER_ADDS, SLOT_WORDS, TODAY };
+/** Today's first movement: the person who shows it, or the whole list when there is no picture of it. */
+export function First({ f, m }: { f: Any; m: Move }) {
+  const [open, setOpen] = useState<string | null>(null);
+  if (m.file) return <Figure key={m.file} move={m.file} name={m.name} fill={1} once />;
+  return <Scroll><Box mt={14}>{kept(f).map((x) => <PlanLine key={x.slot} f={f} m={x} open={open === x.slot} onOpen={() => setOpen(open === x.slot ? null : x.slot)} />)}</Box></Scroll>;
+}
+export { FREE_KEEPS, SLOT_WORDS, TODAY };
 
 /** For someone who has been here before. Sign in is a sample: it brings back a plan and a membership. */
 export function HaveAccount({ f, home = 'home', ink = 'accent' }: { f: Any; home?: string; ink?: 'accent' | 'ink' }) {

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Closed, HealthAsk, Home, kept, OfferDock, SeeSomeone, StartButton, TermPick, TopicChips } from './common';
 import { dose, listed, NOTHING, settle, useFlow, WEEK, type Answers, type Flow, type Topic } from './flow';
-import { Box, Button, Changed, Chip, Chips, Figure, Glyph, Rise, Say, Scroll, Side, T, Tap } from './kit';
+import { Box, Button, Changed, Chip, Chips, Figure, Glyph, Rise, Say, Scroll, Side, T, Tap, useTheme } from './kit';
 import type { VersionProps } from './SetMob';
 
 type X = { day: number; seen: number; sore: 'fine' | 'bit' | null; moved: boolean; missed: boolean };
@@ -27,12 +27,12 @@ export function V3({ state }: VersionProps) {
 }
 
 function Week({ f }: { f: Flow<X> }) {
-  const { day, seen } = f.s.x, to = (n: number) => f.go('home', { x: { day: n, seen: Math.max(seen, n), missed: n === 5 ? true : f.s.x.missed }, done: Math.max(f.s.done, n > 5 ? 3 : n > 1 ? 1 : 0) });
+  const { day, seen } = f.s.x, tile = Math.round(72 * Math.min(useTheme().scale, 1.7)), to = (n: number) => f.go('home', { x: { day: n, seen: Math.max(seen, n), missed: n === 5 ? true : f.s.x.missed }, done: Math.max(f.s.done, n > 5 ? 3 : n > 1 ? 1 : 0) });
   return (
     <Box fill={1}>
       <Box px={20} pt={6} pb={8} g={6}>
         <Box row ends g={8}><T kind="small" ink="soft">{day > 7 ? (f.s.member === 'trial' ? 'Member, first charge January 12' : 'The free part') : 'Everything is open this week. No card needed.'}</T></Box>
-        <Side g={6} label="The days of your free week">{DAY.map((d, i) => { const n = i + 1, on = n === day; return <Tap key={d} id={`day-${n}`} role="tab" on={on} label={`Day ${n}, ${d}`} onPress={() => to(n)} mid px={12} tall={52} r={16} bg={on ? 'ink' : n <= seen ? 'tint' : undefined}><T kind="small" ink={on ? 'paper' : 'soft'}>{n > 7 ? 'After' : `Day ${n}`}</T><T kind="small" strong ink={on ? 'paper' : 'ink'}>{d}</T></Tap>; })}</Side>
+        <Side g={6} label="The days of your free week" to={(day - 2) * (tile + 6)}>{DAY.map((d, i) => { const n = i + 1, on = n === day; return <Tap key={d} id={`day-${n}`} role="tab" on={on} label={`Day ${n}, ${d}`} onPress={() => to(n)} mid wide={tile} tall={52} r={16} bg={on ? 'ink' : n <= seen ? 'tint' : undefined}><T kind="small" ink={on ? 'paper' : 'soft'}>{n > 7 ? 'After' : `Day ${n}`}</T><T kind="small" strong ink={on ? 'paper' : 'ink'}>{d}</T></Tap>; })}</Side>
       </Box>
       <Rise key={day} fill={1}><Day f={f} to={to} /></Rise>
     </Box>
@@ -55,13 +55,13 @@ function Day({ f, to }: { f: Flow<X>; to: (n: number) => void }) {
   if (day === 1) return (
     <Box fill={1}>
       <Box px={20}>{title(done ? 'That was your first.' : 'Ten minutes to begin.', done ? 'Come back tomorrow, or don’t. The week stays open.' : 'Three movements you half know already. Look around first if you like.')}</Box>
-      <Figure move="chair-stand" name="Chair stand" fill={1} />
+      <Figure move="chair-stand" name="Chair stand" fill={1} once />
       <Box px={20} g={10} pb={6}><Start f={f} label={done ? 'Do it again' : 'Start the ten minutes'} /><Ask f={f} topic="place" ask="Where are you today?" /></Box>
     </Box>
   );
   if (day === 2) return (
     <Scroll>
-      {title('A day off.', 'Muscles change on the days between. There is nothing to do.')}
+      {title('A day off.', 'Rest days are part of it. There is nothing to do.')}
       <Box bg="tint" r={22} p={16} g={10}><T strong>How do you feel after yesterday?</T>
         <Chips label="After yesterday"><Chip id="sore-fine" bare label="Fine" on={sore === 'fine'} onPress={() => { f.answer({ level: 'some' }); f.put({ x: { sore: 'fine' } }); }} /><Chip id="sore-bit" bare label="A bit sore" on={sore === 'bit'} onPress={() => { f.answer({ level: 'new' }); f.put({ x: { sore: 'bit' } }); }} /><Chip id="sore-hurt" bare label="Something hurts" on={false} onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /></Chips>
         {sore ? <Rise><T>{sore === 'fine' ? 'Then tomorrow asks a little more.' : 'That is usual and fades within a few days. Tomorrow stays as light as today was.'}</T></Rise> : null}{f.s.note && sore === 'fine' ? <Changed text={f.s.note} onUndo={f.undo} /> : null}</Box>

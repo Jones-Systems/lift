@@ -1,9 +1,9 @@
 // 4. One thing that has become hard. The person names it, Form takes it apart into three movements, they say which part gives
 // out, and the plan works on that part until a dated day on which they try the thing again.
 import { useState } from 'react';
-import { Closed, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, Resumed, SeeSomeone, StartButton, TermPick, TODAY, TopicChips, TOPIC_ASK } from './common';
+import { Closed, First, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, PlanLine, Resumed, SeeSomeone, StartButton, TermPick, TODAY, TopicChips, TOPIC_ASK } from './common';
 import { dose, NOTHING, planOf, settle, useFlow, type Answers, type Flow, type Move, type Slot, type Topic } from './flow';
-import { Bar, Box, Button, Changed, Chip, Chips, Field, Figure, Foot, Glyph, Marked, Rise, Say, Screen, Scroll, T, Tap } from './kit';
+import { Bar, Box, Button, Changed, Chip, Chips, Field, Figure, Foot, Glyph, Rise, Say, Screen, Scroll, T, Tap } from './kit';
 import type { MoveFile } from './person/props';
 import type { VersionProps } from './SetMob';
 
@@ -78,30 +78,30 @@ function Other({ f }: { f: Flow<X> }) {
     </Screen>
   );
 }
-/** The thing, taken apart. Tapping a part shows the body doing it, with the muscles that work marked. */
+/** The thing, taken apart. Tapping a part shows the body doing it. */
 function Parts({ f }: { f: Flow<X> }) {
   const thing = thingOf(f), { part, picked } = f.s.x, p = thing.parts[part];
   return (
     <Screen>
       <Bar onBack={f.back} onLater={f.later} />
       <Box px={20} g={2}><T kind="small" ink="soft">{thing.label}</T><T kind="title" accessibilityRole="header">Which part gives out first?</T></Box>
-      <Figure key={p.file} move={p.file} name={p.name} fill={1} mark rep={1} />
+      <Figure key={p.file} move={p.file} name={p.name} fill={1} once />
       <Box px={14}>{thing.parts.map((x, i) => <Tap key={x.name} id={`part-${i}`} role="radio" on={picked === i} label={`${x.name}. ${x.feels}`} onPress={() => f.put({ x: { part: i, picked: i } })} px={14} py={10} r={18} bg={picked === i ? 'tint' : undefined} tall={50}><Box row ends g={10}><Box shrink fill={1}><T kind="name">{x.name}</T></Box>{picked === i ? <Glyph name="check" ink="accent" small /> : null}</Box>{picked === i ? <Rise><T>{x.feels}</T></Rise> : null}</Tap>)}</Box>
       <Foot><Button id="part-next" label={picked === null ? 'I’m not sure' : 'That’s the one'} quiet={picked === null} onPress={() => f.go(f.s.health === 'clear' || f.s.health === 'seen' ? 'plan' : 'health')} /></Foot>
     </Screen>
   );
 }
 function Plan({ f }: { f: Flow<X> }) {
-  const p = partOf(f), plan = kept(f), [topic, setTopic] = useState<Topic | null>(null), a = settle(f.s.a);
+  const p = partOf(f), plan = kept(f), [topic, setTopic] = useState<Topic | null>(null), [open, setOpen] = useState<string | null>(null), a = settle(f.s.a);
   return (
     <Screen>
       <Bar onBack={f.canBack ? f.back : undefined} onLater={f.later} />
       <Scroll>
-        <Resumed f={f} text={`You were working out how to make “${thingOf(f).label.toLowerCase()}” easier.`} />
+        <Resumed f={f} text="This is where you stopped." />
         <T kind="title" accessibilityRole="header">{p ? 'Work on this part first.' : 'A bit of everything.'}</T>
         <Box bg="calm" r={24} p={16} mt={12} g={4}><Box row ends g={12} base><Box shrink fill={1}><T kind="head">{plan[0].name}</T></Box><T kind="head" tab>{dose(plan[0])}</T></Box><T>{p ? `${p.name} is what this trains. It comes first, while you are fresh, with one more set.` : plan[0].why}</T></Box>
         <Box mt={14} mb={2}><T ink="soft">Then a little for the rest of you</T></Box>
-        {plan.slice(1).map((m) => <Marked key={m.slot} mark={m.name + dose(m)}><Box row ends g={12} tall={44}><Box shrink fill={1}><T kind="name">{m.name}</T></Box><T ink="soft" tab>{dose(m)}</T></Box></Marked>)}
+        {plan.slice(1).map((m) => <PlanLine key={m.slot} f={f} m={m} open={open === m.slot} onOpen={() => setOpen(open === m.slot ? null : m.slot)} />)}
         {f.s.note ? <Changed text={f.s.note} onUndo={f.undo} /> : null}
         <Box row wrap g={8} mt={12}>{([['minutes', `${a.minutes} minutes`], ['days', a.days === 1 ? 'Once a week' : `${a.days} times a week`], ['place', a.place === 'home' ? 'At home' : a.place === 'gym' ? 'At a gym' : 'With dumbbells']] as const).map(([t, w]) => <Chip key={t} id={`set-${t}`} label={w} on={topic === t} onPress={() => setTopic(topic === t ? null : t)} />)}</Box>
         {topic ? <Rise key={topic}><Box mt={12} g={8}><T kind="small" ink="soft">{TOPIC_ASK[topic]}</T><TopicChips f={f} topic={topic} /></Box></Rise> : null}
@@ -117,7 +117,7 @@ function Member({ f }: { f: Flow<X> }) {
     <Screen>
       <Bar onBack={f.canBack ? f.back : undefined} />
       <Scroll>
-        <T kind="title" accessibilityRole="header">Try it again on January 26.</T>
+        <T kind="title" accessibilityRole="header">Try it again on January 26.</T>
         <Box mt={6} mb={16}><T>{`Four weeks is long enough to notice something, and short enough to change course. It may be easier, or the same. Either way the plan follows.`}</T></Box>
         {stops.map(([day, what, more], i) => <Box key={day} row g={14} items="stretch"><Box wide={64} pt={2}><T kind="small" strong tab ink={i === 3 ? 'accent' : 'soft'}>{day}</T></Box><Box items="center" wide={12}><Box mt={6} wide={12} tall={12} r={6} bg={i === 3 ? 'accent' : 'line'} />{i < 3 ? <Box fill={1} wide={2} bg="line" /> : null}</Box><Box shrink fill={1} pb={14}><T kind="name">{what}</T><T kind="small" ink="soft">{more}</T></Box></Box>)}
         <TermPick f={f} />
@@ -131,7 +131,7 @@ function Today({ f }: { f: Flow<X> }) {
   return (
     <Box fill={1}>
       <Box px={20} pt={8} g={2}><T ink="soft">{TODAY}</T><T kind="title" accessibilityRole="header">{f.s.done ? 'First step done.' : first.name}</T><T>{f.s.x.thing ? `For ${thing.label.charAt(0).toLowerCase()}${thing.label.slice(1).replace('My ', 'my ')}.` : 'To keep you strong.'}</T></Box>
-      {first.file ? <Figure move={first.file} name={first.name} fill={1} mark /> : <Box fill={1} />}
+      <First f={f} m={first} />
       <Box px={20} g={4} pb={6}><Tap id="to-again" onPress={() => f.go('again')} row ends g={12} px={16} r={18} bg="tint" down="tintDown"><T strong>{free ? 'You try it again when you like' : 'You try it again on January 26'}</T><Glyph name="chevron-right" small /></Tap><Box mt={6}><StartButton f={f} label={`Start, ${settle(f.s.a).minutes} minutes`} /></Box><MemberLine f={f} /></Box>
     </Box>
   );
@@ -143,7 +143,7 @@ function Again({ f }: { f: Flow<X> }) {
   const chosen = answers.find(([id]) => id === again);
   return (
     <Screen>
-      <Bar onBack={f.back} middle="Looking ahead to January 26" />
+      <Bar onBack={f.back} middle="January 26" />
       <Scroll><T kind="title" accessibilityRole="header">{thing.again}</T><Box mt={8} mb={16}><T>Then tell Form how it was, compared with December.</T></Box><Chips label="Compared with December">{answers.map(([id, label]) => <Chip key={id} id={`again-${id}`} label={label} on={again === id} onPress={() => f.put({ x: { again: id } })} />)}</Chips>{chosen ? <Rise key={again}><Box mt={16}><T kind="head">{chosen[2]}</T></Box></Rise> : null}</Scroll>
       <Foot>{again === 'harder' ? <Button quiet id="again-stop" label="It hurts, or came on suddenly" onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /> : null}<Button id="again-done" label={again === 'same' ? 'Change the plan' : 'Back to today'} onPress={() => f.go('home', { x: again === 'same' ? { picked: other, part: other, again: null } : { again: null } })} /></Foot>
     </Screen>

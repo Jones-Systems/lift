@@ -2,11 +2,11 @@
 // one, any movement can be watched and swapped before there is an account, a question or a payment.
 import { useRef, useState } from 'react';
 import { ScrollView, useWindowDimensions } from 'react-native';
-import { Closed, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, Resumed, SeeSomeone, StartButton, TermPick, TODAY } from './common';
+import { Closed, First, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, Resumed, SeeSomeone, StartButton, TermPick, TODAY } from './common';
 import { dose, listed, others, planOf, PRICE, settle, useFlow, WEEK, type Answers, type Flow, type Move, type Slot } from './flow';
 import { Bar, Box, Button, Changed, Chip, Chips, Figure, Foot, Glyph, Marked, Rise, Say, Screen, Scroll, T, Tap } from './kit';
 import type { VersionProps } from './SetMob';
-import { layout } from './tokens';
+import { layout, pages } from './tokens';
 
 const PLANS: readonly { name: string; tab: string; who: string; needs: string; a: Answers }[] = [
   { name: 'Two calm days', tab: 'Two days', who: 'For starting out, or starting again.', needs: 'A chair and a wall', a: { place: 'home', minutes: 20, days: 2, level: 'new', care: [] } },
@@ -33,7 +33,7 @@ export function V6({ state }: VersionProps) {
     case 'member': return (
       <Screen>
         <Bar onBack={f.canBack ? f.back : undefined} />
-        <Scroll px={24}>
+        <Scroll>
           <T kind="title" accessibilityRole="header">{PLANS[s.x.plan].name}</T>
           <Box mt={8} mb={18} g={10}><T>The first week, as you set it up, is yours without paying.</T><T>From week two, membership moves each movement up or down by how the last one went, and lets you change to another plan at any time.</T></Box>
           <TermPick f={f} /><Box mt={14}><T ink="soft">{`The same price for all three plans. ${Object.keys(s.swap).length ? 'Your swaps are kept either way.' : 'You can swap movements either way.'}`}</T></Box>
@@ -47,14 +47,14 @@ export function V6({ state }: VersionProps) {
 }
 
 function Choose({ f }: { f: Flow<X> }) {
-  const { plan } = f.s.x, ref = useRef<ScrollView | null>(null), window = useWindowDimensions(), page = Math.min(window.width, layout.widest) - 52, gap = 12;
+  const { plan } = f.s.x, ref = useRef<ScrollView | null>(null), window = useWindowDimensions(), gap = pages.gap, page = Math.min(window.width, layout.widest) - pages.peek;
   const to = (i: number) => { f.put({ x: { plan: i } }); ref.current?.scrollTo({ x: i * (page + gap), animated: true }); };
   const p = PLANS[plan];
   return (
     <Screen>
-      <Box px={24} pt={16} g={4}><T kind="title" accessibilityRole="header">Three plans, ready to start.</T><T ink="soft">Choose the closest. Everything in it can be changed.</T></Box>
+      <Box px={20} pt={16} g={4}><T kind="title" accessibilityRole="header">Three plans, ready to start.</T><T ink="soft">Choose the closest. Everything in it can be changed.</T></Box>
       <Box px={16} mt={10} row g={6}>{PLANS.map((x, i) => <Tap key={x.tab} id={`plan-${i}`} role="tab" on={i === plan} onPress={() => to(i)} mid fill={1} px={4} r={14} bg={i === plan ? 'tint' : undefined}><T strong={i === plan} ink={i === plan ? 'ink' : 'soft'} numberOfLines={1}>{x.tab}</T></Tap>)}</Box>
-      <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} snapToInterval={page + gap} decelerationRate="fast" scrollEventThrottle={60} onScroll={(e) => { const i = Math.max(0, Math.min(2, Math.round(e.nativeEvent.contentOffset.x / (page + gap)))); if (i !== plan) f.put({ x: { plan: i } }); }} style={{ flex: 1, marginTop: 10 }} contentContainerStyle={{ paddingHorizontal: 20, gap }}>
+      <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} snapToInterval={page + gap} decelerationRate="fast" scrollEventThrottle={60} onScroll={(e) => { const i = Math.max(0, Math.min(2, Math.round(e.nativeEvent.contentOffset.x / (page + gap)))); if (i !== plan) f.put({ x: { plan: i } }); }} style={pages.box} contentContainerStyle={pages.row}>
         {PLANS.map((x) => (
           <Box key={x.name} wide={page} bg="card" r={18} p={20} clip>
             <T kind="head">{x.name}</T><T>{x.who}</T>
@@ -75,7 +75,7 @@ function Inside({ f }: { f: Flow<X> }) {
   return (
     <Screen>
       <Bar onBack={f.canBack ? f.back : undefined} onLater={f.later} />
-      <Scroll px={24} keyed={String(n)}>
+      <Scroll keyed={String(n)}>
         <Resumed f={f} text="Your plan, with the swap you made." />
         <T kind="title" accessibilityRole="header">{PLANS[n].name}</T><T ink="soft">{`${listed(WEEK[a.days])}. Tap a movement to watch it or swap it.`}</T>
         {f.s.x.said ? <Box mt={6}><Changed text={f.s.x.said} onUndo={() => { const all = { ...f.s.swap }; if (look) delete all[look]; f.put(f.s.x.was ? { a: f.s.x.was, x: { was: null, said: null } } : { swap: look ? all : {}, x: { said: null } }); }} /></Box> : null}
@@ -83,7 +83,7 @@ function Inside({ f }: { f: Flow<X> }) {
           <Marked key={m.slot} mark={m.name}>
             <Tap id={`open-${m.slot}`} open={look === m.slot} onPress={() => f.put({ x: { look: look === m.slot ? null : m.slot, swapping: false } })} row ends g={12} tall={52}><Box shrink fill={1}><T kind="name">{m.name}</T></Box><T ink="soft" tab>{dose(m)}</T><Glyph name={look === m.slot ? 'chevron-up' : 'chevron-down'} ink="soft" small /></Tap>
             {look === m.slot ? <Rise><Box bg="tint" r={18} p={14} mb={8} g={6} clip>
-              {m.file ? <Figure key={m.name} move={m.file} name={m.name} on="tint" tall={230} mark rep={1} /> : null}
+              {m.file ? <Figure key={m.name} move={m.file} name={m.name} on="tint" tall={230} once /> : null}
               <T strong>{m.cue}.</T><T kind="small" ink="soft">{m.file ? m.why : `${m.why} No moving picture for this one yet.`}</T>
               {swapping ? <Rise><Box g={8} pt={4}><T kind="small" strong>Instead</T><Chips label="Instead">{others(m.slot, m.name).slice(0, 4).map((o) => <Chip key={o.name} id={`swap-to-${o.name}`} bare label={o.name} on={false} onPress={() => swap(m, o.name)} />)}</Chips></Box></Rise> : <Say id="swap" icon="repeat" label="Swap this one" onPress={() => f.put({ x: { swapping: true } })} />}
             </Box></Rise> : null}
@@ -104,7 +104,7 @@ function None({ f }: { f: Flow<X> }) {
   return (
     <Screen>
       <Bar onBack={f.back} onLater={f.later} />
-      <Scroll px={24}><T kind="title" accessibilityRole="header">What’s wrong with it?</T><Box mt={6} mb={16}><T ink="soft">{`We’ll change ${PLANS[f.s.x.plan].name.toLowerCase()} until it fits.`}</T></Box>
+      <Scroll><T kind="title" accessibilityRole="header">What’s wrong with it?</T><Box mt={6} mb={16}><T ink="soft">{`We’ll change ${PLANS[f.s.x.plan].name.toLowerCase()} until it fits.`}</T></Box>
         <Chips label="What does not fit" g={10}>{WRONG.map((w) => <Chip key={w.id} id={`wrong-${w.id}`} many label={w.label} on={on.includes(w.id)} onPress={() => setOn(on.includes(w.id) ? on.filter((x) => x !== w.id) : [...on.filter((x) => !((w.id === 'hard' && x === 'easy') || (w.id === 'easy' && x === 'hard'))), w.id])} />)}</Chips>
         {fixes.length ? <Box mt={24} g={8}>{fixes.map((w) => <Rise key={w.id}><Box row g={10}><Glyph name="check" ink="accent" small /><Box shrink><T>{w.note}</T></Box></Box></Rise>)}</Box> : null}</Scroll>
       <Foot><Button id="fix" label="Show me the changed plan" off={!fixes.length} onPress={() => { const before = f.s.a; f.go('inside', { a: fixes.reduce((a, w) => w.fix(a), before), swap: {}, x: { look: null, was: before, said: fixes.map((w) => w.note).join(' ') } }); }} /></Foot>
@@ -115,8 +115,8 @@ function Today({ f }: { f: Flow<X> }) {
   const plan = kept(f), first = plan.find((m) => m.file) ?? plan[0], a = settle(f.s.a);
   return (
     <Box fill={1}>
-      <Box px={24} pt={10} g={2}><T ink="soft">{TODAY}</T><T kind="title" accessibilityRole="header">{f.s.done ? 'Day one, done.' : 'Day one.'}</T><T>{`${PLANS[f.s.x.plan].name}. ${plan.length} movements, about ${a.minutes} minutes.`}</T></Box>
-      {first.file ? <Figure move={first.file} name={first.name} fill={1} /> : <Box fill={1} />}
+      <Box px={20} pt={10} g={2}><T ink="soft">{TODAY}</T><T kind="title" accessibilityRole="header">{f.s.done ? 'Day one, done.' : 'Day one.'}</T><T>{`${PLANS[f.s.x.plan].name}. ${plan.length} movements, about ${a.minutes} minutes.`}</T></Box>
+      <First f={f} m={first} />
       <Box px={20} g={6} pb={6}><T mid ink="soft">{listed(plan.slice(0, 4).map((m, i) => (i ? m.name.toLowerCase() : m.name)))}</T><StartButton f={f} label="Start day one" /><MemberLine f={f} /></Box>
     </Box>
   );

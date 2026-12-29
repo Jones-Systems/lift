@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { Closed, FREE_KEEPS, HaveAccount, HealthAsk, Home, MemberLine, OfferDock, Resumed, SeeSomeone, StartButton, TermPick, TODAY } from './common';
 import { listed, NOTHING, planOf, SLOT_WORDS, useFlow, type Answers, type Flow, type Move, type Slot } from './flow';
-import { Bar, Box, Button, Chip, Chips, Field, Foot, Glyph, Rise, Say, Screen, Scroll, T } from './kit';
+import { Bar, Box, Button, Chip, Chips, Field, Figure, Foot, Glyph, Rise, Say, Screen, Scroll, T } from './kit';
 import type { VersionProps } from './SetMob';
 
 const GYM = 'Back squat 3x5 185\nBench press 4x6 135\nOverhead press 3x8 75\nBB thing 3x10 95\nBiceps curl 3x12 25', WALK = 'Walk 40 minutes most days\nStretching 1x10\nGardening on Sundays';
@@ -88,15 +88,16 @@ function Read({ f, lines, offers }: { f: Flow<X>; lines: readonly Line[]; offers
       <Scroll>
         <Resumed f={f} text="Your routine, as you left it." />
         <T kind="title" accessibilityRole="header">{lifter ? 'What a workout covers now.' : lines.length ? 'Keep all of that.' : 'Then we start with three.'}</T>
-        <Box mb={10}><T ink="soft">{lifter ? 'Sets for each part, from your own lines.' : 'Two short workouts can stand beside it.'}</T></Box>
-        <Cover lines={lines} added={taken} />
-        <Box mt={16}>{lines.map((l) => (
+        <Box mb={10}><T ink="soft">{lifter ? 'Sets for each part, from your own lines.' : lines.length ? 'It counts. Two short strength workouts a week can stand beside it.' : 'One at a time. Refuse any of them.'}</T></Box>
+        {lifter ? <Box mb={16}><Cover lines={lines} added={taken} /></Box> : null}
+        <Box>{lines.map((l) => (
           <Box key={l.id}>
             <Box row ends g={12} tall={42}><Box shrink fill={1}><T kind="name">{l.name}</T></Box><T ink="soft" tab>{l.kind === 'life' ? 'Stays' : sized(l)}</T></Box>
             {l.kind === 'unknown' && !asIs.includes(l.name) ? <Rise><Box bg="care" r={14} p={12} mb={6} g={8}><T kind="small" ink="careInk">{`What is “${l.name}”?`}</T><Chips label="What is it" g={6}>{([['pull', 'A row'], ['hinge', 'A deadlift'], ['sit', 'A squat']] as const).map(([slot, w]) => <Chip key={slot} id={`is-${slot}`} bare label={w} on={false} onPress={() => f.put({ x: { fixed: { ...fixed, [l.name]: slot } } })} />)}<Chip id="is-asis" bare label="Leave it as it is" on={false} onPress={() => f.put({ x: { asIs: [...asIs, l.name] } })} /></Chips></Box></Rise> : null}
           </Box>
         ))}
         {taken.map((m) => <Rise key={m.slot}><Box row ends g={12} tall={48}><Box row g={8} shrink fill={1}><Glyph name="plus" ink="accent" small /><Box shrink><T kind="name">{m.name}</T></Box></Box><T ink="soft" tab>{`${m.sets} × ${m.reps}`}</T><Say id={`drop-${m.slot}`} label="Undo" icon="undo-2" spoken={`Undo ${m.name}`} onPress={() => f.put({ x: { yes: yes.filter((x) => x !== m.slot) } })} /></Box></Rise>)}</Box>
+        {!lifter && current?.file ? <Figure key={current.file} move={current.file} name={current.name} tall={220} fill={1} once /> : null}
       </Scroll>
       {current ? (
         <Box px={20} pt={14} pb={6} g={6} bg="calm">

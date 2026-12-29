@@ -2,8 +2,8 @@
 // underlined. Tapping one shows what it changed and takes it back if it was misheard. The voice here is a sample.
 import { useEffect, useState } from 'react';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { Closed, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, Resumed, SeeSomeone, StartButton, TermPick, TODAY, TopicChips } from './common';
-import { difference, dose, listed, NOTHING, settle, useFlow, WEEK, type Answers, type Area, type Flow, type Topic } from './flow';
+import { Closed, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, PlanLine, Resumed, SeeSomeone, StartButton, TermPick, TODAY, TopicChips } from './common';
+import { difference, listed, NOTHING, settle, useFlow, WEEK, type Answers, type Area, type Flow, type Topic } from './flow';
 import { Bar, Box, Button, Changed, Field, Foot, Glyph, Rise, Say, Screen, Scroll, T, Tap } from './kit';
 import type { VersionProps } from './SetMob';
 import { ms } from './tokens';
@@ -68,7 +68,7 @@ export function V5({ state }: VersionProps) {
         </Scroll>
         {s.x.typing ? <Foot><Say id="speak-instead" icon="mic" mid label="Speak instead" onPress={() => f.put({ x: { typing: false } })} /></Foot> : (
           <Foot>
-            <Box items="center" g={10} mb={8}><Tap id="mic" label="Start speaking" onPress={() => listenTo(SAMPLE[0])} mid wide={92} tall={92} r={46} bg="accent" down="accentDown"><Glyph name="mic" ink="onAccent" /></Tap><T strong>Tap and talk</T></Box>
+            <Box items="center" g={10} mb={8}><Tap id="mic" label="Start speaking" onPress={() => listenTo(SAMPLE[0])} mid wide={92} tall={92} r={46} bg="accent" down="accentDown"><Glyph name="mic" ink="onAccent" big /></Tap><T strong>Tap and talk</T></Box>
             <Box row mid wrap g={16}><Say id="type-instead" label="Type instead" onPress={() => f.put({ x: { typing: true } })} /><HaveAccount f={f} /></Box>
             <T kind="small" ink="soft" mid>This preview plays a sample voice. Nothing is recorded.</T>
           </Foot>
@@ -89,7 +89,7 @@ function Listen({ f }: { f: Flow<X> }) {
   return (
     <Screen bg="calm">
       <Bar onBack={f.back} middle={all ? 'Heard' : 'Listening'} />
-      <Scroll px={24}><Box pt={12}><T kind="title" accessibilityLiveRegion="polite">{words.slice(0, n).join(' ') || ' '}</T></Box></Scroll>
+      <Scroll><Box pt={12}><T kind="title" accessibilityLiveRegion="polite">{words.slice(0, n).join(' ') || ' '}</T></Box></Scroll>
       <Foot><Button id="stop-talking" label={all ? 'That’s all' : 'Stop here'} onPress={() => read(f, words.slice(0, Math.max(n, 1)).join(' '))} />
         <Box row mid wrap g={16}><Say id="other-voice" ink="ink" label={other === SAMPLE[1] ? 'Hear someone who trains' : 'Hear someone who is new'} onPress={() => { setN(still ? 999 : 0); f.put({ x: { text: other } }); }} /><Say id="no-mic" ink="ink" label="It can’t hear me" onPress={() => f.go('open', { x: { blocked: true, text: '' } })} /></Box></Foot>
     </Screen>
@@ -106,10 +106,10 @@ function Understood({ f }: { f: Flow<X> }) {
   return (
     <Screen>
       <Bar onBack={f.canBack ? f.back : undefined} onLater={f.later} />
-      <Scroll px={24}>
+      <Scroll>
         <Resumed f={f} text="These were your words." />
-        <T ink="soft">{used.length ? 'Your words. The underlined ones made your plan.' : 'Your words. Nothing in them changed the plan yet.'}</T>
-        <Box mt={10}><T kind="head">{pieces.map((p, i) => p.heard ? <T key={i} kind="head" under ink={dropped.includes(p.text) ? 'soft' : 'accent'} strike={dropped.includes(p.text)} onPress={() => f.put({ x: { look: look === p.text ? null : p.text } })} accessibilityRole="button" testID={`heard-${p.heard.area ?? p.heard.topic}`}>{p.text}</T> : <T key={i} kind="head">{p.text}</T>)}</T></Box>
+        <T ink="soft">{used.length ? 'The underlined words made your plan.' : 'Your words. Nothing in them changed the plan yet.'}</T>
+        <Box mt={10}><T kind="head">{pieces.map((p, i) => p.heard ? <T key={i} kind="head" under reach ink={dropped.includes(p.text) ? 'soft' : 'accent'} strike={dropped.includes(p.text)} onPress={() => f.put({ x: { look: look === p.text ? null : p.text } })} accessibilityRole="button" testID={`heard-${p.heard.area ?? p.heard.topic}`}>{p.text}</T> : <T key={i} kind="head">{p.text}</T>)}</T></Box>
         {seen ? <Rise key={seen.text}><Box bg="calm" r={18} p={16} mt={14} g={4}><T strong>{dropped.includes(seen.text) ? 'Not used.' : without(seen)}</T><T kind="small" ink="soft">{dropped.includes(seen.text) ? 'The words stay in your notes.' : `Because you said “${seen.text}”.`}</T><Box row wrap g={16}><Say id="not-meant" label={dropped.includes(seen.text) ? 'Use it after all' : 'That’s not what I meant'} onPress={() => drop(seen.text)} /></Box></Box></Rise> : (
           <Box row wrap g={16}><Say id="edit" label="Change the words" icon="pencil" onPress={() => setEditing(true)} /></Box>
         )}
@@ -126,7 +126,7 @@ function Member({ f }: { f: Flow<X> }) {
   return (
     <Screen>
       <Bar onBack={f.canBack ? f.back : undefined} />
-      <Scroll px={24}>
+      <Scroll>
         <T kind="title" accessibilityRole="header">What it costs, said plainly.</T>
         <Box mt={10} mb={14}><T>The first week is free and yours. To let the plan go on and change with you, membership is a yearly or a monthly price, after fourteen free days.</T></Box>
         <TermPick f={f} />
@@ -137,15 +137,15 @@ function Member({ f }: { f: Flow<X> }) {
   );
 }
 function Today({ f }: { f: Flow<X> }) {
-  const plan = kept(f), a = settle(f.s.a), next = WEEK[a.days][1];
+  const plan = kept(f), a = settle(f.s.a), next = WEEK[a.days][1], [open, setOpen] = useState<string | null>(null);
   return (
     <Box fill={1}>
-      <Scroll px={24}>
+      <Scroll>
         <Box pt={12} g={14}><T ink="soft">{TODAY}</T>
           <T kind="title" accessibilityRole="header">{f.s.done ? `You did the first one. ${next ? `The next is on ${next}.` : ''}` : `Today is ${plan[0].name.toLowerCase()}, then ${listed(plan.slice(1).map((m) => m.name.toLowerCase()))}.`}</T>
           <T>{`About ${a.minutes} minutes. ${plan[0].cue}, and stop two or three before it gets hard.`}</T>
           {f.s.a.care?.length ? <T ink="soft">It still remembers what aches, and works around it.</T> : null}</Box>
-        <Box mt={16}>{plan.map((m) => <Tap key={m.slot} id={`today-${m.slot}`} onPress={() => f.put({ tab: 'plan' })} row ends g={12}><T kind="name">{m.name}</T><T tab ink="soft">{dose(m)}</T></Tap>)}</Box>
+        <Box mt={16}>{plan.map((m) => <PlanLine key={m.slot} f={f} m={m} open={open === m.slot} onOpen={() => setOpen(open === m.slot ? null : m.slot)} />)}</Box>
       </Scroll>
       <Box px={20} g={4} pb={6}><StartButton f={f} /><Box row ends wrap><MemberLine f={f} /><Say id="say-again" icon="mic" label="Tell it more" onPress={() => f.go('open', { x: { typing: false } })} /></Box></Box>
     </Box>

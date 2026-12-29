@@ -28,7 +28,7 @@ const VIEW: Record<MoveFile, readonly [number, number, number]> = {
 const SHAPE = { definition: 0.5, mass: -0.05 };
 /** Metres: a floor with no edge in sight. */
 const FLOOR = 40;
-type Wanted = Pick<PersonProps, 'move' | 'back' | 'dark' | 'mark' | 'at'>;
+type Wanted = Pick<PersonProps, 'move' | 'back' | 'at'>;
 
 export class PersonEngine {
   private readonly canvas = document.createElement('canvas');
@@ -37,7 +37,7 @@ export class PersonEngine {
   constructor(bytes: ArrayBuffer) {
     Object.assign(this.canvas.style, canvasCss); calmCanvas(this.canvas);
     const figure = readFigure(figureHeader as unknown as FigureHeader, bytes), body = createBody(anatomy as unknown as AnatomyHeader);
-    this.renderer = new FormRenderer(this.canvas, figure, body, lookOn('#ffffff', false, null), SHAPE);
+    this.renderer = new FormRenderer(this.canvas, figure, body, lookOn('#ffffff'), SHAPE);
     this.renderer.scale = Math.min(2, window.devicePixelRatio || 1); this.renderer.show = showOf('flat'); this.renderer.disc = [0, 0, -1];
     // No mat: neither the slab nor its outline in the shadow on the floor.
     Object.assign(this.renderer, { matAt: () => {}, matSize: () => [FLOOR, FLOOR] });
@@ -47,7 +47,7 @@ export class PersonEngine {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.player.suspend(); else this.wake(); });
   }
   attach(host: HTMLElement, want: Wanted): void {
-    this.host = host; this.want = want; this.renderer.look = lookOn(want.back, !!want.dark, want.mark ?? null);
+    this.host = host; this.want = want; this.renderer.look = lookOn(want.back);
     this.player.pause(); this.player.load(FILES[want.move]); this.player.seek(want.at ?? 0);
     host.append(this.canvas); this.draw();
   }
@@ -64,7 +64,7 @@ export class PersonEngine {
   private draw(): void {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (!this.host || w < 2 || h < 2 || !this.renderer.ready) return;
     const [yaw, pitch, zoom] = VIEW[this.want.move], view: View = { x: 0, y: 0, w, h, yaw, pitch, zoom };
-    this.renderer.follow(this.player.frame); this.renderer.level.fill(this.want.mark ? 1 : -1); this.renderer.render(this.player.frame, [view]);
+    this.renderer.follow(this.player.frame); this.renderer.level.fill(-1); this.renderer.render(this.player.frame, [view]);
   }
 }
 

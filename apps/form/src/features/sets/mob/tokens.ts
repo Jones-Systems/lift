@@ -43,7 +43,7 @@ export const round: Record<StyleName, { button: number; panel: number; chip: num
 
 export type Space = 0 | 2 | 4 | 6 | 8 | 10 | 12 | 14 | 16 | 18 | 20 | 24 | 28 | 32 | 40 | 48 | 56 | 72 | 96;
 export type BoxProps = {
-  row?: boolean; wrap?: boolean; g?: Space; p?: Space; px?: Space; py?: Space; pt?: Space; pb?: Space; mt?: Space; mb?: Space; ml?: Space; /** Reaches past the page's side margin. */ out?: Space;
+  row?: boolean; wrap?: boolean; g?: Space; p?: Space; px?: Space; py?: Space; pt?: Space; pb?: Space; mt?: Space; mb?: Space; ml?: Space; mr?: Space; /** Reaches past the page's side margin. */ out?: Space;
   bg?: Ink; r?: number; fill?: number; grow?: boolean; shrink?: boolean; ends?: boolean; items?: FlexAlignType; self?: FlexAlignType; mid?: boolean; tall?: number; wide?: number; ring?: Ink; clip?: boolean; cover?: boolean; base?: boolean; dim?: number;
 };
 export function boxStyle(b: BoxProps, c: Colors): ViewStyle {
@@ -59,6 +59,7 @@ export function boxStyle(b: BoxProps, c: Colors): ViewStyle {
   if (b.mt !== undefined) s.marginTop = b.mt;
   if (b.mb !== undefined) s.marginBottom = b.mb;
   if (b.ml !== undefined) s.marginLeft = b.ml;
+  if (b.mr !== undefined) s.marginRight = b.mr;
   if (b.out !== undefined) s.marginHorizontal = -b.out;
   if (b.bg) s.backgroundColor = c[b.bg];
   if (b.r !== undefined) s.borderRadius = b.r;
@@ -78,24 +79,28 @@ export function boxStyle(b: BoxProps, c: Colors): ViewStyle {
   if (b.dim !== undefined) s.opacity = b.dim;
   return s;
 }
-export type WordProps = { kind?: Kind; ink?: Ink; mid?: boolean; end?: boolean; tab?: boolean; strike?: boolean; under?: boolean; strong?: boolean };
+export type WordProps = { kind?: Kind; ink?: Ink; mid?: boolean; end?: boolean; tab?: boolean; strike?: boolean; under?: boolean; strong?: boolean; /** Words inside a paragraph that can be tapped: the fingertip area is taller than the line. */ reach?: boolean };
 export function wordStyle(w: WordProps, style: StyleName, scale: number): TextStyle {
   const role = type[style][w.kind ?? 'body'], by = Math.min(scale, role.most), s: TextStyle = { fontSize: role.size * by, lineHeight: role.line * by, fontFamily: w.strong ? STRONG : role.face, color: colors[style][w.ink ?? 'ink'] };
   if (w.mid) s.textAlign = 'center';
   if (w.end) s.textAlign = 'right';
   if (w.tab) s.fontVariant = ['tabular-nums'];
   if (w.strike) s.textDecorationLine = 'line-through';
-  if (w.under) { s.textDecorationLine = 'underline'; }
+  if (w.under) s.textDecorationLine = 'underline';
+  if (w.reach) s.paddingVertical = 8;
   return s;
 }
-export const fieldStyle = (style: StyleName, scale: number, tall: boolean): TextStyle => {
+export const fieldStyle = (style: StyleName, scale: number, tall: boolean, grow: boolean): TextStyle => {
   const c = colors[style], role = type[style].body, by = Math.min(scale, role.most);
-  return { minHeight: tall ? 148 : 52, borderRadius: round[style].chip, backgroundColor: c.card, borderWidth: 1.5, borderColor: c.line, paddingHorizontal: 14, paddingVertical: tall ? 12 : 10, color: c.ink, fontFamily: role.face, fontSize: role.size * by, lineHeight: role.line * by, textAlignVertical: tall ? 'top' : 'center', flexShrink: 1, flexGrow: 1 };
+  return { minHeight: tall ? 148 : 52, borderRadius: round[style].chip, backgroundColor: c.card, borderWidth: 1.5, borderColor: c.line, paddingHorizontal: 14, paddingVertical: tall ? 12 : 10, color: c.ink, fontFamily: role.face, fontSize: role.size * by, lineHeight: role.line * by, textAlignVertical: tall ? 'top' : 'center', flexShrink: grow ? 1 : 0, flexGrow: grow ? 1 : 0 };
 };
 export const layout = { widest: 480, safeTop: 14, safeBottom: 12, target: 48, side: 20, scrim: '#14202a73', short: 720 } as const;
 export const ms = { rise: 260, tone: 480, person: 420, mark: 1400, word: 62 } as const;
 export const riseBy = 10;
-export const icons = { size: 22, small: 18, stroke: 2 } as const;
+export const icons = { size: 22, small: 18, big: 36, stroke: 2 } as const;
+export const sheetStyle = (bottom: number): ViewStyle => ({ borderTopLeftRadius: 26, borderTopRightRadius: 26, maxHeight: '90%', paddingBottom: bottom });
+/** Pages that go sideways: how much of the next one shows, and the space between. */
+export const pages = { peek: 52, gap: 12, box: { flex: 1, marginTop: 10 } as ViewStyle, row: { paddingHorizontal: 20, gap: 12 } as ViewStyle } as const;
 
 /* The 3D person: slate and ink clothes, even light, nothing round it. */
 export const REP_SPEED = 0.72;
@@ -107,8 +112,7 @@ const dressed = {
   halo: ['#ffffff', '#ffffff'], skin: SKIN, blush: SKIN, hair: '#3a332f', face: '#3a332f', top: '#6f858b', trim: '#6f858b', shorts: '#2c444a', sock: '#dfe3e0', shoe: '#39494d', sole: '#d9dedb',
   shadow: '#0c2723', steel: '#c4cccd', plate: '#36474b', plateInner: '#55686c', bench: '#36474b',
 } as const;
-/** `mark` colours the muscles that work. Without it the body is simply a person. */
-export function lookOn(back: string, dark: boolean, mark: string | null): Look {
-  const on = mark ?? SKIN;
-  return { ...dressed, main: [on, on, on], help: [SKIN, SKIN, SKIN], sky: [back, back], disc: back, mat: back, matEdge: back, shadeTint: dark ? '#77807f' : '#8f9296', shade: dark ? 0.42 : 0.2 };
+/** Simply a person: the muscles are not coloured in, which reads as clothing on this body. */
+export function lookOn(back: string): Look {
+  return { ...dressed, main: [SKIN, SKIN, SKIN], help: [SKIN, SKIN, SKIN], sky: [back, back], disc: back, mat: back, matEdge: back, shadeTint: '#8f9296', shade: 0.2 };
 }

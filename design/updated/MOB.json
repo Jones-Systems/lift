@@ -6,14 +6,14 @@
   "summary": "Ten different first ten minutes, from opening the app to a first plan, the membership question and landing in the app whichever way you answer.",
   "changes": [
     "1. Standard: Move first, questions after. Stand up from a chair three times before any question. How it felt sets the first plan.",
-    "2. Standard: A finished guess you correct. A whole plan is there when the app opens. Each answer replaces one guess, and the changed line lights up.",
+    "2. Standard: You ask, Form shows. You question the app first and each answer is a small demonstration. It joins your plan only when you say it was about you.",
     "3. Standard: A free week, one question a day. No setup. Each day brings something short to do and one question, and membership is asked once, on day six.",
     "4. Standard: One thing that has become hard. Pick stairs, floor, bags or a lift that stalled. The plan is built back from that one thing.",
     "5. Refined: Say it in your own words. Talk or type a few sentences. The words that shaped the plan are underlined and can be corrected.",
     "6. Refined: Three finished plans to try. Look through real plans, watch a movement and swap one before giving any answer or account.",
-    "7. Refined: Two people, one phone. Two people set up side by side, each with their own plan, and one membership for both.",
+    "7. Refined: Two people, one phone. Two people take private turns, then take turns set by set. One membership covers both, and neither sees the other's answers.",
     "8. Clinical: Bring the routine you have. Paste or type what you already do. Form keeps it, shows what it covers and suggests at most three additions.",
-    "9. Clinical: A careful way back. Old numbers and the time away give a lighter first weight, checked with one real set.",
+    "9. Clinical: Pick the time first. Hold a time in your week and the workout is made to fit it. Membership is a standing time, asked after you kept the first one.",
     "10. Clinical: Today only. No plan and no setup: time, place and how you feel make today. A plan is offered after three days."
   ],
   "build": {
@@ -26,7 +26,7 @@
       "path": "?gallery=1&page=set-mob&chrome=0&v=1"
     },
     {
-      "title": "2. Standard: a finished guess you correct",
+      "title": "2. Standard: you ask, Form shows",
       "path": "?gallery=1&page=set-mob&chrome=0&v=2"
     },
     {
@@ -54,7 +54,7 @@
       "path": "?gallery=1&page=set-mob&chrome=0&v=8"
     },
     {
-      "title": "9. Clinical: a careful way back",
+      "title": "9. Clinical: pick the time first",
       "path": "?gallery=1&page=set-mob&chrome=0&v=9"
     },
     {

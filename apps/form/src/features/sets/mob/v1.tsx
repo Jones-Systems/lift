@@ -1,9 +1,9 @@
 // 1. Move first, questions after. The app opens on one movement. How it felt decides where the plan begins, and only then
 // does the person see the plan, as a sentence they can change word by word.
 import { useState } from 'react';
-import { Closed, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, Resumed, SeeSomeone, StartButton, TermPick, TODAY, TopicChips, TOPIC_ASK } from './common';
-import { AREAS, areaWords, dose, NOTHING, PLACES, settle, useFlow, type Area, type Flow, type Topic } from './flow';
-import { Bar, Box, Button, Changed, Chip, Chips, Figure, Foot, Marked, Rise, Say, Screen, Scroll, T, Tap } from './kit';
+import { Closed, First, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, PlanLine, Resumed, SeeSomeone, StartButton, TermPick, TODAY, TopicChips, TOPIC_ASK } from './common';
+import { AREAS, areaWords, NOTHING, movesOf, PLACES, settle, useFlow, type Area, type Flow, type Topic } from './flow';
+import { Bar, Box, Button, Changed, Chip, Chips, Figure, Foot, Rise, Say, Screen, Scroll, T, Tap } from './kit';
 import type { VersionProps } from './SetMob';
 
 type X = { move: 'stand' | 'heels'; felt: Felt | null; where: Area | null };
@@ -45,7 +45,7 @@ export function V1({ state }: VersionProps) {
         <Scroll>
           <T kind="title" accessibilityRole="header">The first workout is yours, free.</T>
           <Box mt={8} g={12}><T>Do it today, or any day. You don’t have to decide anything before that.</T>
-            <T>After it, membership makes the next weeks. When a set felt easy, like your chair stands, the next one asks a little more. When it was hard, it asks less.</T><T ink="soft">Without membership you can still do any single workout and keep your log.</T></Box>
+            <T>After it, membership makes the next weeks. When a set felt easy, the next one asks a little more. When it was hard, it asks less.</T><T ink="soft">Without membership you can still do any single workout and keep your log.</T></Box>
           <Box mt={20}><TermPick f={f} /></Box>
         </Scroll>
         <OfferDock f={f} yes="Start 14 days free" no="Not now, just the first workout" onDone={() => f.go('home', { tab: 'today' })} />
@@ -55,7 +55,7 @@ export function V1({ state }: VersionProps) {
     default: return (
       <Screen bg="calm">
         <Box px={20} pt={16} g={8}><T kind="hero" accessibilityRole="header">{stand ? 'Start by standing up.' : 'Start on your toes.'}</T><T>{stand ? 'Sit on a chair and stand up five times. How it feels tells Form where your plan should begin.' : 'Hold a counter and rise onto your toes ten times. How it feels tells Form where to begin.'}</T></Box>
-        <Figure move={stand ? 'chair-stand' : 'heel-raise'} name={stand ? 'Chair stand' : 'Heel raise'} on="calm" fill={1} />
+        <Figure key={s.x.move} move={stand ? 'chair-stand' : 'heel-raise'} name={stand ? 'Chair stand' : 'Heel raise'} on="calm" fill={1} once />
         <Foot><Button id="ready" label={stand ? 'I have a chair' : 'I have something to hold'} onPress={() => f.go(s.health === 'clear' || s.health === 'seen' ? 'move' : 'health')} />
           <Say id="other" label={stand ? 'I’d rather not use a chair' : 'Use a chair instead'} mid ink="ink" onPress={() => f.put({ x: { move: stand ? 'heels' : 'stand' } })} />
           <Box row mid g={16} wrap><Say id="skip-move" label="Skip this" plain ink="soft" onPress={() => f.go('plan')} /><HaveAccount f={f} ink="ink" /></Box></Foot>
@@ -100,19 +100,19 @@ function Hurt({ f }: { f: Flow<X> }) {
 
 /** The answers are words in a sentence. Tapping one opens its choices right below, and the list under it changes. */
 function Plan({ f }: { f: Flow<X> }) {
-  const [topic, setTopic] = useState<Topic | null>(null), a = settle(f.s.a), { x } = f.s;
+  const [topic, setTopic] = useState<Topic | null>(null), [open, setOpen] = useState<string | null>(null), a = settle(f.s.a), { x } = f.s, did = x.move === 'stand' ? 'Chair stands' : 'Heel raises';
   const word = (t: Topic, text: string) => <Tap key={t} id={`word-${t}`} open={topic === t} onPress={() => setTopic(topic === t ? null : t)} px={12} mid tall={46} r={16} bg={topic === t ? 'ink' : 'tint'}><T kind="head" ink={topic === t ? 'paper' : f.s.a[t] === null ? 'soft' : 'accent'}>{text}</T></Tap>;
   return (
     <Screen>
       <Bar onBack={f.canBack ? f.back : undefined} onLater={f.later} />
       <Scroll>
-        <Resumed f={f} text="You did your chair stands. This is what came of them." />
+        <Resumed f={f} text={x.felt ? `This came of your ${did.toLowerCase()}.` : 'Your plan, as you left it.'} />
         <T kind="title" accessibilityRole="header">Your first workout.</T>
-        <Box mt={4} mb={12}><T ink="soft">{x.felt === 'more' ? 'Chair stands were easy, so it starts further along.' : x.felt === 'fine' ? 'Chair stands took some effort, so it starts close to them.' : x.felt === 'hard' ? 'Chair stands were hard work, so it starts short.' : x.where ? 'It leaves out what hurt.' : 'A cautious first guess. Change any word.'}</T></Box>
+        <Box mt={4} mb={12}><T ink="soft">{x.felt === 'more' ? `${did} were easy, so it starts further along.` : x.felt === 'fine' ? `${did} took some effort, so it starts close to that.` : x.felt === 'hard' ? `${did} were hard work, so it starts short.` : x.where ? 'It leaves out what hurt.' : 'A cautious first guess. Change any word.'}</T></Box>
         <Box row wrap g={6}>{word('minutes', `${a.minutes} minutes`)}{word('place', PLACES.find((p) => p.id === a.place)!.short.toLowerCase())}{word('days', a.days === 1 ? 'once a week' : a.days === 2 ? 'twice a week' : `${a.days} times a week`)}{word('care', a.care.length ? `easy on ${areaWords(a.care)}` : 'nothing sore')}</Box>
         {topic ? <Rise key={topic}><Box mt={12} g={10}><T kind="small" ink="soft">{TOPIC_ASK[topic]}</T><TopicChips f={f} topic={topic} /></Box></Rise> : null}
         {f.s.note ? <Box mt={8}><Changed text={f.s.note} onUndo={f.undo} /></Box> : null}
-        <Box mt={16}>{kept(f).map((m) => <Marked key={m.slot} mark={m.name + dose(m)}><Box row ends tall={48} g={12}><Box shrink fill={1}><T kind="name">{m.name}</T></Box><T ink="soft" tab>{dose(m)}</T></Box></Marked>)}</Box>
+        <Box mt={16}>{movesOf(f.s).map((m) => <PlanLine key={m.slot} f={f} m={m} open={open === m.slot} onOpen={() => setOpen(open === m.slot ? null : m.slot)} />)}</Box>
       </Scroll>
       <Foot><Button id="plan-next" label="This works for me" onPress={() => f.go(f.s.health === 'unasked' ? 'check' : 'member')} /></Foot>
     </Screen>
@@ -122,8 +122,8 @@ function Today({ f }: { f: Flow<X> }) {
   const plan = kept(f), first = plan[0], done = f.s.done > 0;
   return (
     <Box fill={1}>
-      <Box px={20} pt={8} g={2}><T ink="soft">{TODAY}</T><T kind="title" accessibilityRole="header">{done ? 'That was the first one.' : 'Ready when you are.'}</T><T>{done ? 'The next is on Friday. Rest is part of it.' : f.s.x.felt ? `It starts with ${first.name.toLowerCase()}, which you have already met.` : `It starts with ${first.name.toLowerCase()}.`}</T></Box>
-      {first.file ? <Figure move={first.file} name={first.name} fill={1} /> : <Box fill={1} />}
+      <Box px={20} pt={8} g={2}><T ink="soft">{TODAY}</T><T kind="title" accessibilityRole="header">{done ? 'That was the first one.' : 'Ready when you are.'}</T><T>{done ? 'The next is on Friday. Rest is part of it.' : `It starts with ${first.name.toLowerCase()}.`}</T></Box>
+      <First f={f} m={first} />
       <Box px={20} g={8} pb={6}><Box row ends g={12}><T kind="small" ink="soft">{`${plan.length} movements, about ${settle(f.s.a).minutes} minutes`}</T><Say id="see-plan" label="See all" onPress={() => f.put({ tab: 'plan' })} /></Box><StartButton f={f} label={done ? 'Do it again' : 'Start this workout'} /><MemberLine f={f} /></Box>
     </Box>
   );

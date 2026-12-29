@@ -21,14 +21,14 @@ import { V10 } from './v10';
 export type VersionProps = { state?: string | null };
 export const VERSIONS: readonly { title: string; style: StyleName; View: ComponentType<VersionProps> }[] = [
   { title: '1. Standard: move first, questions after', style: 'standard', View: V1 },
-  { title: '2. Standard: a finished guess you correct', style: 'standard', View: V2 },
+  { title: '2. Standard: you ask, Form shows', style: 'standard', View: V2 },
   { title: '3. Standard: a free week, one question a day', style: 'standard', View: V3 },
   { title: '4. Standard: one thing that has become hard', style: 'standard', View: V4 },
   { title: '5. Refined: say it in your own words', style: 'refined', View: V5 },
   { title: '6. Refined: three finished plans, watch and swap', style: 'refined', View: V6 },
   { title: '7. Refined: two people, one phone', style: 'refined', View: V7 },
   { title: '8. Clinical: bring the routine you have', style: 'clinical', View: V8 },
-  { title: '9. Clinical: a careful way back', style: 'clinical', View: V9 },
+  { title: '9. Clinical: pick the time first', style: 'clinical', View: V9 },
   { title: '10. Clinical: today only', style: 'clinical', View: V10 },
 ];
 const TEXT: Record<string, number> = { ax2: 1.94, large: 2.35 };
