@@ -5,6 +5,7 @@
 // It can't be turned: one camera sees one side, so there is no other side to show.
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
+import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, G, Line, Path, RadialGradient, Stop } from 'react-native-svg';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { useFlowEnv } from '../kit';
@@ -95,6 +96,7 @@ export function ReviewStage({ player, lens, height, onTap, onScrub, onReady }: {
   return (
     <View style={[{ width, height }, SIDEWAYS]} {...responder.panHandlers}>
       <View testID="review-stage" accessible accessibilityRole="image" accessibilityLabel={words} style={StyleSheet.absoluteFill}>
+        <Answer player={player} place={place} />
         <FootShade x={place.lineX} y={place.floorY} perMetre={place.perMetre} />
         <Figure live={source} bar view={view} still="low" onReady={onReady} />
         <Marks player={player} lens={lens} place={place} />
@@ -103,6 +105,24 @@ export function ReviewStage({ player, lens, height, onTap, onScrub, onReady }: {
       <Corners player={player} gutter={gutter} />
       <Caption player={player} lens={lens} place={place} dragged={dragged} />
     </View>
+  );
+}
+
+/** A finished rep is answered once, by the light in the room: it warms behind the body and settles again. */
+function Answer({ player, place }: { player: Player; place: Place }) {
+  const finished = usePlayer(player, (state) => state.finished), id = useId().replace(/[^a-zA-Z0-9_-]/g, ''), light = useSharedValue(0), A = review.glow;
+  useEffect(() => {
+    if (finished) light.value = withSequence(withTiming(A.strength, { duration: A.comeMs, easing: Easing.out(Easing.quad) }), withTiming(0, { duration: A.goMs, easing: Easing.inOut(Easing.quad) }));
+    return () => { cancelAnimation(light); light.value = 0; };
+  }, [finished, light, A]);
+  const motion = useAnimatedStyle(() => ({ opacity: light.value })), wide = A.wide * place.perMetre;
+  return (
+    <Reanimated.View style={[s.shade, { left: place.lineX - wide / 2, top: place.floorY - A.up * place.perMetre - wide / 2 }, motion]} {...hidden}>
+      <Svg width={wide} height={wide}>
+        <Defs><RadialGradient id={id} cx="50%" cy="50%" r="50%"><Stop offset="0" stopColor={tone.color.main} stopOpacity={0.9} /><Stop offset="0.5" stopColor={tone.color.light} stopOpacity={0.4} /><Stop offset="1" stopColor={tone.color.light} stopOpacity={0} /></RadialGradient></Defs>
+        <Circle cx={wide / 2} cy={wide / 2} r={wide / 2} fill={`url(#${id})`} />
+      </Svg>
+    </Reanimated.View>
   );
 }
 

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as Haptics from 'expo-haptics';
+import { readFileSync } from 'node:fs';
 import { StyleSheet } from 'react-native';
+import figureHeader from '../../assets/figure/figure.json';
 import { findGalleryPage, galleryPages, GalleryPageView } from '../../src/gallery/registry';
 import { contrastRatio } from '../../src/features/shared/contrast';
 import { FoundationProvider } from '../../src/features/shared/foundation';
@@ -10,6 +12,8 @@ import {
   barPath, inStep, LENSES, NEXT_SET, openingProgress, partStart, repReadout, reviewFrame, SAMPLE_SET, type RepReview,
 } from '../../src/features/feature-flows/body/reviewModel';
 import { labelSize, overlaps, stageLabels, stagePlace, toPicture, type Box, type StageLabel } from '../../src/features/feature-flows/body/stageLayout';
+import { readFigure, type FigureHeader } from '../../src/features/feature-flows/body/figure/asset';
+import { buildSurface, EVERYDAY, readShape } from '../../src/features/feature-flows/body/figure/surface';
 import { CommunityFlow, COMMUNITY_STATES } from '../../src/features/feature-flows/community/Community';
 import { FLOWS } from '../../src/features/feature-flows/FeatureFlowsGallery';
 import {
@@ -539,5 +543,19 @@ describe('Form review stage readings', () => {
     }
     // Rep 5 stopped a little high: its reading must never say the hip is below the knee line.
     expect(at(reps[4], partStart(reps[4], 'pause') + 0.0001)).toMatch(/above$/);
+  });
+});
+
+describe('Form review body', () => {
+  test('the clothed body saved with the app is the one the code works out', () => {
+    const bytes = (name: string) => new Uint8Array(readFileSync(`${__dirname}/../../assets/figure/${name}`)).buffer as ArrayBuffer;
+    const figure = readFigure(figureHeader as unknown as FigureHeader, bytes('figure.bin'));
+    const saved = readShape(bytes('everyday.bin'), figure);
+    expect(saved).not.toBeNull();
+    const made = buildSurface(figure, figure.joints, EVERYDAY).pos;
+    let furthest = 0;
+    for (let i = 0; i < made.length; i += 1) furthest = Math.max(furthest, Math.abs(made[i] - saved![i]));
+    // Metres: a twentieth of a millimetre is what the saved numbers can hold.
+    expect(furthest).toBeLessThan(0.00005);
   });
 });

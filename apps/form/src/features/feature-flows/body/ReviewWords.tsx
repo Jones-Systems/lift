@@ -2,10 +2,11 @@
 // Keeping a cue is a note to yourself for the next set; the plan stays exactly as it was. The change shows where the
 // button was, with Undo beside it.
 import { StyleSheet, View } from 'react-native';
+import { useFlowEnv } from '../kit';
 import { review } from './review.tokens';
 import type { RepReview } from './reviewModel';
 import { tone } from './tone.tokens';
-import { Button, W } from './ui';
+import { Button, useGrown, W } from './ui';
 
 const G = tone.space;
 
@@ -16,6 +17,8 @@ export function CoachWords({ rep, steadiest, comparing, onCompare, kept, keptOth
   /** The number of the set that comes next, or null after the last one: the cue then waits for next time. */
   nextSet: number | null;
 }) {
+  // Side by side when both labels fit on one line, one above the other when they do not.
+  const { width } = useFlowEnv(), room = { minWidth: Math.min(review.sheet.button * useGrown('label', 1.6), width * 0.8) };
   const next = nextSet ? `set ${nextSet}` : 'next time', canCompare = steadiest !== null && steadiest.id !== rep.id;
   return (
     <View testID="review-words" style={s.words} accessibilityLiveRegion="polite">
@@ -30,15 +33,15 @@ export function CoachWords({ rep, steadiest, comparing, onCompare, kept, keptOth
       <View style={s.actions}>
         {/* The button and its Undo share one place, so nothing on the sheet moves when a cue is kept. */}
         {rep.cue ? (kept
-          ? <Button on="sheet" small kind="quiet" testID="review-keep-undo" label="Undo" icon="rotate-ccw" accessibilityLabel={`Undo, don’t keep this for ${next}`} onPress={() => onKeep(false)} style={s.action} />
-          : <Button on="sheet" small testID="review-keep" label={keptOther ? 'Keep this instead' : `Keep for ${next}`} onPress={() => onKeep(true)} style={s.action} />
+          ? <Button on="sheet" small kind="quiet" testID="review-keep-undo" label="Undo" icon="rotate-ccw" accessibilityLabel={`Undo, don’t keep this for ${next}`} onPress={() => onKeep(false)} style={[s.action, room]} />
+          : <Button on="sheet" small testID="review-keep" label={keptOther ? 'Keep this instead' : `Keep for ${next}`} onPress={() => onKeep(true)} style={[s.action, room]} />
         ) : null}
-        {canCompare ? <Button on="sheet" small kind="quiet" testID="review-compare" label={comparing ? `Hide rep ${steadiest.id}` : `Compare with rep ${steadiest.id}`} onPress={onCompare} style={s.action} /> : null}
+        {canCompare ? <Button on="sheet" small kind="quiet" testID="review-compare" label={comparing ? `Hide rep ${steadiest.id}` : `Compare with rep ${steadiest.id}`} onPress={onCompare} style={[s.action, room]} /> : null}
       </View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  words: { gap: review.sheet.gap }, cue: { marginTop: G.s6 }, actions: { flexDirection: 'row', flexWrap: 'wrap', gap: G.s8, marginTop: G.s10 }, action: { flexGrow: 1 },
+  words: { gap: review.sheet.gap }, cue: { marginTop: G.s6 }, actions: { flexDirection: 'row', flexWrap: 'wrap', gap: G.s8, marginTop: G.s10 }, action: { flexGrow: 1, flexBasis: '46%' },
 });

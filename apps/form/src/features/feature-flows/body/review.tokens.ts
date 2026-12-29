@@ -23,9 +23,11 @@ export const review = {
     guide: C.cream, path: '#efe4cf', trail: C.brass, other: C.sage, bone: C.cream, edge: C.low, ghostOpacity: 0.75, pathOpacity: 0.5, guideOpacity: 0.62,
   },
   track: { bar: 6, head: 20, headEdge: 4, height: 48, top: 9, name: 22, gap: 4, least: 46, empty: C.faint, fill: C.brass },
+  /** The light that answers a finished rep: metres wide, how strong, and how long it takes to come and to go. */
+  glow: { wide: 2.1, up: 1.0, strength: 0.42, comeMs: 420, goMs: 1500 },
   reps: { height: 54, curve: 22, curveWide: 46, stroke: 2, dot: 3.4, flag: 7, gap: 4, padY: 6 },
   set: { height: 118, padTop: 10, padBottom: 12, pause: 0.5, stroke: 2.2, strokeOn: 3, dot: 4.5, least: 15, samples: 40, label: 48 },
-  sheet: { top: 18, gap: 4, actions: 12, minHeight: 200 },
+  sheet: { button: 165, top: 18, gap: 4, actions: 12, minHeight: 200 },
   time: {
     /** The first replay waits until the eye has found the body. */ arriveMs: 1100, freshMs: 2000,
     foldMs: 520, restartMs: 360, ghostMs: 560, helloMs: 4200, keptMs: 420,
