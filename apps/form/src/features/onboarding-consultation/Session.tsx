@@ -329,7 +329,7 @@ function Working({ item, k, set, count, whole, editing, covered, room, onChange,
   const picture = figure ? (
     <MovementFigure key={move.id} testID="session-figure" move={move.id} height={tall} bodyweight={move.tool === 'none'} look={personFor(f.a)} tone="light" playing={!stopped && !covered} onTap={() => setStopped(!stopped)} reduceMotion={reduce} onUnavailable={() => setNone(true)} accessibilityLabel={`${move.name}, shown by a person. Drag to turn, press to pause.`} />
   ) : <View style={[st.steps, room < 520 && st.stepsClose]}>{move.cues.map((cue, i) => <View key={cue} style={st.stepLine}><T role="heading" tone="green" style={large ? undefined : st.stepNumber}>{i + 1}</T><T role={room < 520 ? 'body' : 'voice'} style={st.fill}>{cue}</T></View>)}</View>;
-  const links = beside ? null : <View style={[st.links, large && st.wrap]}>{large ? done : null}{swap}{figure && !large ? <T role="detail" tone="soft">{stopped ? 'Figure paused' : 'Drag to turn'}</T> : null}{hurts}</View>;
+  const links = beside ? null : <View style={[st.links, large && st.wrap]}>{large ? <>{hurts}{swap}{done}</> : <>{swap}{figure ? <T role="detail" tone="soft">{stopped ? 'Figure paused' : 'Drag to turn'}</T> : null}{hurts}</>}</View>;
   return (
     <ScrollView testID="session-scroll" style={st.fill} contentContainerStyle={st.work} showsVerticalScrollIndicator={false}>
       <View onLayout={(e) => setHead(e.nativeEvent.layout.height)} style={st.head}>
@@ -361,7 +361,7 @@ function Rest({ item, then, clock, total, runs, level, bottom, unit, note, onUnd
   item: Item; then: Item; clock: Clock; total: number; runs: boolean; level: { value: number }; bottom: number; unit: 'kg' | 'lb'; note: Note; onUndo: () => void; onTotal: (total: number) => void; onDone: () => void; onBack: () => void;
   onFeel: (feel: Feel, base: Run) => { text: string; changed: boolean }; run: Run; setRun: (run: Run) => void;
 }) {
-  const { reduce, large, c, height, width } = useLook(), now = useSeconds(clock, runs), left = Math.max(0, total - now), done = useRef(onDone); done.current = onDone;
+  const { reduce, large, c, height, width, easier } = useLook(), now = useSeconds(clock, runs), left = Math.max(0, total - now), done = useRef(onDone); done.current = onDone;
   const [base] = useState(run), [said, setSaid] = useState<{ text: string; changed: boolean } | null>(null), feel = item.feels[item.done.length - 1] ?? null, words = restWords(item, then, unit);
   useEffect(() => { if (runs && left <= 0) done.current(); }, [left, runs]);
   // The light goes down with the time that is left, and holds when the clock holds.
@@ -377,7 +377,7 @@ function Rest({ item, then, clock, total, runs, level, bottom, unit, note, onUnd
   const scroll = useRef<ScrollView>(null), place = useRef({ view: 0, feel: 0 });
   const showSaid = (y: number, h: number) => { const end = place.current.feel + y + h + 10; if (end > place.current.view) scroll.current?.scrollTo({ y: end - place.current.view, animated: !reduce }); };
   const by = (s: number) => { if (total + s - clock.read() <= 1) onDone(); else onTotal(total + s); };
-  const tight = height < 620, row = height < 700 && !large, size = Math.round((tight ? 66 : 96) * (large ? 1.12 : 1));
+  const tight = height < (easier ? 700 : 620), row = height < 700 && !large, size = Math.round((tight ? 66 : 96) * (large ? 1.12 : 1));
   const back = <Button testID="rest-back" kind="quiet" label={`Back to set ${item.done.length}`} onPress={onBack} />;
   const told = <Spoken style={st.words}><T role="heading">{words.title}</T><T role={tight ? 'detail' : 'note'}>{words.text}</T></Spoken>;
   const nudge = (s: number) => (

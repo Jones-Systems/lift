@@ -217,7 +217,7 @@ function LightTurn({ content, covered, onPanel, plate }: { content: ReactNode; c
       {covered ? <View style={{ height: tall.current }} /> : plate}
       {covered ? null : <OnDeep>
         <View ref={foot} style={[st.panel, { paddingBottom: f.bottom + 14 }]} onLayout={(e) => { tall.current = e.nativeEvent.layout.height; onPanel(tall.current); }} testID="consult-panel">
-          {only ? null : tight ? <NoteLine key={spec.note} {...spec} lines={spec.urgent && !large ? undefined : large || height < 620 ? 1 : 2} /> : <View style={st.note} accessibilityLiveRegion="polite"><Note key={spec.note} {...spec} /></View>}
+          {only ? null : tight ? <NoteLine key={spec.note} {...spec} lines={spec.urgent ? (large ? 3 : undefined) : large || height < 620 ? 1 : 2} /> : <View style={st.note} accessibilityLiveRegion="polite"><Note key={spec.note} {...spec} /></View>}
           {short ? null : <Button testID="consult-continue" label={missing ?? (f.returning ? 'Done' : 'Continue')} disabled={!!missing} onPress={f.next} />}
           {skippable && missing ? <Button testID="consult-skip" kind="quiet" label="Skip this question" onPress={() => { f.set(skippable); f.next(); }} /> : null}
         </View>
