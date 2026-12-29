@@ -4,12 +4,12 @@
 export const SECTIONS = ['day', 'app', 'coach', 'week', 'record', 'care', 'end'];
 
 export const ANSWERS = [
-  {id: 'move', label: 'Move more easily', short: 'Move more easily', hint: 'Stairs, reaching, getting up from the floor'},
-  {id: 'strong', label: 'Get stronger', short: 'Get stronger', hint: 'Lift more, and see it build'},
-  {id: 'back', label: 'Get back to it after a long break', short: 'Back after a break', hint: 'A first few weeks that go gently'},
-  {id: 'joint', label: 'Look after a knee, hip or back', short: 'A knee, hip or back', hint: 'Training that leaves room for a sore spot'},
-  {id: 'years', label: 'Stay strong for the years ahead', short: 'The years ahead', hint: 'Balance, carrying, living as you like'},
-  {id: 'looking', label: 'Just looking around', short: 'Just looking', hint: 'The usual page, as it is'}
+  {id: 'move', label: 'Move more easily', short: 'Move more easily', about: 'moving more easily', pill: 'moving easily', hint: 'Stairs, reaching, getting up from the floor'},
+  {id: 'strong', label: 'Get stronger', short: 'Get stronger', about: 'getting stronger', pill: 'getting stronger', hint: 'Heavier lifts, at your own pace'},
+  {id: 'back', label: 'Get back to it after a long break', short: 'Back after a break', about: 'getting back to it after a long break', pill: 'starting again', hint: 'A first few weeks that go gently'},
+  {id: 'joint', label: 'Look after a knee, hip or back', short: 'A knee, hip or back', about: 'looking after a knee, hip or back', pill: 'a knee, hip or back', hint: 'Training that leaves room for a sore spot'},
+  {id: 'years', label: 'Stay strong for the years ahead', short: 'The years ahead', about: 'staying strong for the years ahead', pill: 'the years ahead', hint: 'Balance, carrying, living as you like'},
+  {id: 'looking', label: 'Just looking around', short: 'Just looking', about: '', pill: '', hint: 'The usual page, as it is'}
 ];
 export const answerIds = ANSWERS.map(answer => answer.id);
 export const answerOf = id => ANSWERS.find(answer => answer.id === id) ?? null;
@@ -36,17 +36,32 @@ export const PROMISE = {
   looking: 'This is the whole page as it was written, in its usual order.'
 };
 
+/** What each part is called when it is named from somewhere else. */
+export const PARTS = {day: 'Your day', app: 'The app', coach: 'The coach', week: 'Your week', record: 'Your record', care: 'Questions', end: 'The end'};
+
+/** One quiet line from the coach beside each part, on the page where the coach keeps you company. */
+export const NOTES = {
+  top: 'I am the coach in form. I keep quiet while you read. If you want something, ask me here.',
+  day: 'Try 20 minutes. I keep the parts that matter most, and I tell you why.',
+  app: 'This is what a set looks like. Record one, then undo it. The numbers are examples.',
+  coach: 'This is how I answer. I show you the change first, and you decide.',
+  week: 'Move a day if you like. I leave the others where they are.',
+  record: 'I read this before I suggest a next step.',
+  care: 'If something hurts, I ask before I change anything. I cannot assess it, and I say so.',
+  end: 'If you want to try something, the app screen is a good place to begin.'
+};
+
 export const CONTENT = {
   day: {
     normal: {
-      title: 'Less time today is still a good day.',
+      title: 'Short on time? Keep the part that matters.',
       text: 'Tell form how long you have. It keeps the parts that matter most, shows you what it left out, and says why.',
       name: 'Full-body strength', with: 'Dumbbells',
-      moves: [['Warm-up', 'Easy walk, then practice the hinge', [3, 5, 6]], ['Goblet squat', 'Three sets of 8', [5, 8, 8]], ['One-arm row', 'Three sets of 10', [5, 7, 7]], ['Floor press', 'Three sets of 8', [4, 6, 6]], ['Suitcase carry', 'Three lengths of the room', [0, 5, 6]], ['Split squat', 'Two sets of 8 on each side', [0, 0, 7]], ['Cool-down', 'Slow breathing, light stretch', [3, 4, 5]]],
-      why: {20: 'The squat, row and press stay, with one set fewer of each. The carry moves to Friday, because it is the easiest part to move.', 45: 'The extra time goes to one more leg exercise and a longer finish, not to more of the same lifts.'}
+      moves: [['Warm-up', 'Easy walk, then practice the hinge', [3, 5, 6]], ['Romanian deadlift', 'Three sets of 8', [5, 8, 8]], ['One-arm row', 'Three sets of 10', [5, 7, 7]], ['Floor press', 'Three sets of 8', [4, 6, 6]], ['Suitcase carry', 'Three lengths of the room', [0, 5, 6]], ['Split squat', 'Two sets of 8 on each side', [0, 0, 7]], ['Cool-down', 'Slow breathing, light stretch', [3, 4, 5]]],
+      why: {20: 'The deadlift, row and press stay, with one set fewer of each. The carry moves to Friday, because it is the easiest part to move.', 45: 'The extra time goes to one more leg exercise and a longer finish, not to more of the same lifts.'}
     },
     move: {
-      title: 'Twenty slow minutes can loosen a stiff day.',
+      title: 'Twenty minutes, without rushing.',
       text: 'When time is short, form keeps the hips, back and shoulders, and drops the extras. Nothing gets rushed to fit.',
       name: 'Hips, back and shoulders', with: 'A chair and a band',
       moves: [['Slow warm-up', 'Walking, then easy arm circles', [3, 5, 6]], ['Squat to a chair', 'Two sets of 8, three counts down', [4, 7, 8]], ['Hip hinge with a band', 'Two sets of 10', [4, 6, 7]], ['Wall reach', 'Two sets of 8, as high as is comfortable', [4, 6, 7]], ['Step-up', 'Two sets of 6 on each side', [0, 6, 7]], ['Gentle floor turn', 'Five slow turns on each side', [0, 0, 4]], ['Quiet finish', 'Long breaths, light stretch', [5, 5, 6]]],
@@ -55,15 +70,15 @@ export const CONTENT = {
     strong: {
       title: 'A short session can keep the heavy lifts.',
       text: 'With twenty minutes, form keeps your main lifts at the same weight and cuts the sets around them.',
-      name: 'Lower body, heavier', with: 'Barbell',
-      moves: [['Warm-up sets', 'Three lighter sets, building up', [4, 7, 8]], ['Back squat', 'Four sets of 5', [7, 11, 12]], ['Romanian deadlift', 'Three sets of 8', [6, 8, 9]], ['Split squat', 'Two sets of 8 on each side', [0, 5, 8]], ['Calf raise', 'Two sets of 12', [0, 0, 4]], ['Cool-down', 'Easy walk, light stretch', [3, 4, 4]]],
-      why: {20: 'The squat and deadlift stay at the same weight, with fewer sets. The split squat moves to Thursday.', 45: 'The extra time goes to calf raises and longer rests between the heavy sets.'}
+      name: 'Lower body, heavier', with: 'Barbell and dumbbells',
+      moves: [['Warm-up sets', 'Three lighter sets, building up', [4, 7, 8]], ['Back squat', 'Four sets of 5', [7, 11, 12]], ['Romanian deadlift', 'Three sets of 8', [6, 8, 9]], ['Reverse lunge', 'Two sets of 8 on each side', [0, 5, 8]], ['Calf raise', 'Two sets of 12', [0, 0, 4]], ['Cool-down', 'Easy walk, light stretch', [3, 4, 4]]],
+      why: {20: 'The squat and deadlift stay at the same weight, with fewer sets. The lunge moves to Thursday.', 45: 'The extra time goes to calf raises and longer rests between the heavy sets.'}
     },
     back: {
       title: 'The first session back should feel almost too easy.',
-      text: 'After a long break, form starts below what you remember. You can shorten it further, and that still counts.',
+      text: 'After a long break, form starts below what you remember. You can shorten it further on any day.',
       name: 'First session back', with: 'Light dumbbells',
-      moves: [['Easy walk', 'Until you feel warm', [4, 6, 7]], ['Squat to a chair', 'Two sets of 6', [5, 7, 8]], ['One-arm row, light', 'Two sets of 8', [4, 7, 8]], ['Counter push-up', 'Two sets of 6, hands on a counter', [4, 6, 7]], ['Light carry', 'Two lengths of the room', [0, 5, 7]], ['Calf raise', 'One set of 10, holding on', [0, 0, 3]], ['Slow finish', 'Sit, breathe, notice how you feel', [3, 4, 5]]],
+      moves: [['Easy walk', 'Until you feel warm', [4, 6, 7]], ['Squat to a chair', 'Two sets of 6', [5, 7, 8]], ['Bent-over row, light', 'Two sets of 8', [4, 7, 8]], ['Counter push-up', 'Two sets of 6, hands on a counter', [4, 6, 7]], ['Light carry', 'Two lengths of the room', [0, 5, 7]], ['Calf raise', 'One set of 10, holding on', [0, 0, 3]], ['Slow finish', 'Sit, breathe, notice how you feel', [3, 4, 5]]],
       why: {20: 'You still practice sitting down, pulling and pushing. The carry can wait until next week.', 45: 'The extra time goes to a longer warm-up and rest. The weights stay light.'}
     },
     joint: {
@@ -77,7 +92,7 @@ export const CONTENT = {
       title: 'Keep the part that gets you up the stairs.',
       text: 'When the day is short, form keeps the movements your days lean on: stepping up, standing up, and carrying.',
       name: 'Stairs, chairs and carrying', with: 'A step and two dumbbells',
-      moves: [['Warm-up', 'Easy walk, ankles and hips', [3, 5, 6]], ['Step-up', 'Three sets of 6 on each side', [5, 8, 9]], ['Stand up from a chair', 'Three sets of 8, holding a weight', [5, 7, 8]], ['Suitcase carry', 'Three lengths, one side at a time', [4, 6, 7]], ['One-arm row', 'Two sets of 10', [0, 5, 6]], ['One-leg stand', 'Near a wall, twice on each side', [0, 0, 4]], ['Cool-down', 'Slow breathing, light stretch', [3, 4, 5]]],
+      moves: [['Warm-up', 'Easy walk, ankles and hips', [3, 5, 6]], ['Step-up', 'Three sets of 6 on each side', [5, 8, 9]], ['Stand up from a chair', 'Three sets of 8, without using your hands', [5, 7, 8]], ['Suitcase carry', 'Three lengths, one side at a time', [4, 6, 7]], ['One-arm row', 'Two sets of 10', [0, 5, 6]], ['One-leg stand', 'Near a wall, twice on each side', [0, 0, 4]], ['Cool-down', 'Slow breathing, light stretch', [3, 4, 5]]],
       why: {20: 'Stepping, standing and carrying stay. The row moves to Friday.', 45: 'The extra time goes to standing on one leg near a wall, and a little more of each movement.'}
     }
   },
@@ -86,44 +101,45 @@ export const CONTENT = {
     normal: {
       title: 'One clear thing at a time.',
       text: 'In a session you see the movement, the weight and one thing to pay attention to. When a set is done, record it. If you tapped too soon, undo it.',
-      session: 'Full-body strength', step: '2 of 6', move: 'Goblet squat', figure: 'squat', load: 25, unit: 'lb', inc: 5, reps: 8, sets: 3,
-      cue: 'Hold the weight close to your chest. Sit down between your heels.',
-      why: 'Squatting trains the muscles you use to sit, stand and climb. It is first because it takes the most effort.'
+      session: 'Full-body strength', step: '2 of 6', move: 'Romanian deadlift', figure: 'hinge', load: 25, unit: 'lb', inc: 5, reps: 8, sets: 3,
+      cue: 'Push your hips back and keep the weights close to your legs.',
+      why: 'This trains your hips and the back of your legs, which you use to lift, climb and stand tall. It is first because it takes the most effort.'
     },
     move: {
       title: 'Slow enough to notice.',
       text: 'form tells you how slowly to go and how far is far enough. A smaller movement that feels steady counts just the same.',
-      session: 'Hips, back and shoulders', step: '2 of 6', move: 'Squat to a chair', figure: 'squat', load: 0, unit: 'lb', inc: 5, reps: 8, sets: 2,
+      session: 'Hips, back and shoulders', step: '2 of 6', move: 'Squat to a chair', figure: 'chair', load: 0, unit: 'lb', inc: 5, reps: 8, sets: 2,
       cue: 'Take three counts down. Touch the chair lightly, then stand.',
       why: 'Going slowly lets you find the range you can control today. The chair gives you a place to stop.'
     },
     strong: {
       title: 'The weight, the set, and nothing in the way.',
       text: 'Your last weight is already filled in. Change it with one tap, record the set, and rest until you are ready for the next.',
-      session: 'Lower body, heavier', step: '3 of 5', move: 'Romanian deadlift', figure: 'hinge', load: 95, unit: 'lb', inc: 5, reps: 8, sets: 3,
-      cue: 'Push your hips back and keep the bar close to your legs.',
-      why: 'This lift trains the back of your legs and your hips. It follows the squat so you do the heaviest lift while you are fresh.'
+      session: 'Lower body, heavier', step: '4 of 5', move: 'Reverse lunge', figure: 'lunge', load: 35, unit: 'lb', inc: 5, reps: 8, sets: 2,
+      cue: 'Step back softly, lower until you feel steady, then push the floor away.',
+      why: 'The lunge trains one leg at a time. It comes after the two heavy lifts, so you do those while you are fresh.'
     },
     back: {
       title: 'Start lighter than you remember.',
       text: 'form suggests a first weight that leaves plenty in hand. Record what you really did, even if it was one set.',
-      session: 'First session back', step: '3 of 6', move: 'One-arm row, light', figure: 'row', load: 10, unit: 'lb', inc: 5, reps: 8, sets: 2,
-      cue: 'Rest your free hand on a bench. Pull your elbow toward your hip.',
+      session: 'First session back', step: '3 of 6', move: 'Bent-over row, light', figure: 'row', load: 10, unit: 'lb', inc: 5, reps: 8, sets: 2,
+      cue: 'Lean forward from your hips with a long back. Pull your elbows toward your hips.',
       why: 'Rows use your upper back, which does a lot when you lift and carry. Starting light gives your body time to get used to training again.'
     },
     joint: {
       title: 'You decide how far to go.',
-      text: 'Each movement has a smaller version. If something does not feel right, say so on the same screen, and form stops to ask before it goes on.',
-      session: 'Room for a sore spot', step: '2 of 5', move: 'Squat to a high chair', figure: 'squat', load: 0, unit: 'lb', inc: 5, reps: 6, sets: 2,
+      text: 'Each movement has a smaller version. If something does not feel right, say so on this screen. form asks one question before it goes on.',
+      session: 'Room for a sore spot', step: '2 of 5', move: 'Squat to a high chair', figure: 'chair', load: 0, unit: 'lb', inc: 5, reps: 6, sets: 2,
       cue: 'Go only as low as is comfortable. A higher seat makes it easier.',
+      check: {ask: 'What do you notice?', known: 'Then keep it smaller. Use a higher seat, or stop after this set.', fresh: 'Then stop here for today. form cannot assess it. Please speak to a clinician before your next session.'},
       why: 'A higher seat means less bend, so you can train your legs in a range that suits you today.'
     },
     years: {
       title: 'Practice for ordinary days.',
       text: 'form names what a movement is for, in words from daily life. You always know why it is in your plan.',
-      session: 'Stairs, chairs and carrying', step: '2 of 6', move: 'Step-up', figure: 'step', load: 10, unit: 'lb', inc: 5, reps: 6, sets: 3,
-      cue: 'Put your whole foot on the step. Stand tall before you come down.',
-      why: 'Stepping up trains one leg at a time, the way stairs do, and asks for balance as well as strength.'
+      session: 'Stairs, chairs and carrying', step: '3 of 6', move: 'Stand up from a chair', figure: 'rise', load: 0, unit: 'lb', inc: 5, reps: 8, sets: 3,
+      cue: 'Lean forward a little, then stand tall. Lower slowly until you touch the seat.',
+      why: 'You stand up from chairs, cars and sofas every day. Without using your hands, it asks more of your legs.'
     }
   },
 
@@ -132,8 +148,8 @@ export const CONTENT = {
       title: 'Say what changed. See what it would do.',
       text: 'You can speak or type to the coach. It shows you a change before it makes one, and nothing in your plan moves until you say yes.',
       talk: [
-        {say: 'I only have 20 minutes today', reply: 'Then I would keep the squat, the row and the press, with one set fewer of each.', change: ['Today: 35 minutes', 'Today: 20 minutes. The carry moves to Friday.']},
-        {say: 'I have no weights with me', reply: 'We can keep the same movements and use your body weight.', change: ['Goblet squat, one-arm row, floor press', 'Squat to a chair, towel row, counter push-up']},
+        {say: 'I only have 20 minutes today', reply: 'Then I would keep the deadlift, the row and the press, with one set fewer of each.', change: ['Today: 35 minutes', 'Today: 20 minutes. The carry moves to Friday.']},
+        {say: 'I have no weights with me', reply: 'Then we can train the same muscles with your body weight today.', change: ['Romanian deadlift, one-arm row, floor press', 'Squat to a chair, towel row, counter push-up']},
         {say: 'Why am I doing rows?', reply: 'They train your upper back, which you use whenever you lift, pull or carry something. They also balance the pressing in your plan.'}
       ]
     },
@@ -196,8 +212,8 @@ export const CONTENT = {
       count: 4, sessions: ['Hips and back', 'Shoulders', 'Hips and legs', 'Slow, whole body']
     },
     strong: {
-      title: 'Hard days need quiet ones.',
-      text: 'form leaves a day or more between heavy sessions for the same muscles. Move one, and you can see the space around it.',
+      title: 'Leave a day between heavy sessions.',
+      text: 'form spaces out heavy work for the same muscles. Move a session, and you can see the room around it.',
       count: 3, sessions: ['Lower body, heavier', 'Upper body, heavier', 'Full body', 'Technique, light']
     },
     back: {
@@ -222,21 +238,21 @@ export const CONTENT = {
       title: 'Only what you really did.',
       text: 'A set enters your record when you confirm it. You can look back at the weights, or at how the sessions felt.',
       views: [
-        {tab: 'Goblet squat', unit: 'lb', points: [15, 20, 20, 25, 25], note: 'The top weight you recorded in each of the last five sessions.'},
+        {tab: 'Deadlift', unit: 'lb', points: [15, 20, 20, 25, 25], note: 'Romanian deadlift, the top weight in each of the last five sessions.'},
         {tab: 'Sessions', unit: 'a week', points: [2, 3, 2, 3, 3], note: 'Sessions you finished in each of the last five weeks. Missed days are not marked.'}
       ]
     },
     move: {
-      title: 'Notice when it gets easier.',
-      text: 'After a session, form asks how it felt. Over a few weeks you can see the same movements go from hard to manageable to easy.',
+      title: 'See how it feels over time.',
+      text: 'After a session, form asks how it felt. Over a few weeks you can see whether the same movements feel different.',
       views: [
         {tab: 'How it felt', words: ['Hard', 'Hard', 'Manageable', 'Manageable', 'Easy'], points: [3, 3, 2, 2, 1], note: 'Squat to a chair, over five sessions. The same movement, in your own words.'},
         {tab: 'Minutes', unit: 'min', points: [40, 60, 60, 80, 80], note: 'Minutes of training you recorded in each of the last five weeks.'}
       ]
     },
     strong: {
-      title: 'See the weight go up, honestly.',
-      text: 'Every confirmed set is there, on the good days and the flat ones. That record is what the coach reads before it suggests the next step.',
+      title: 'Every set you confirmed, good days and flat ones.',
+      text: 'Your record holds what you lifted, set by set. The coach reads it before it suggests the next step.',
       views: [
         {tab: 'Back squat', unit: 'lb', points: [75, 80, 85, 85, 95], note: 'The top weight you recorded in each of the last five sessions.'},
         {tab: 'Deadlift', unit: 'lb', points: [75, 80, 80, 90, 95], note: 'Romanian deadlift, the top weight in each of the last five sessions.'}
@@ -247,7 +263,7 @@ export const CONTENT = {
       text: 'form shows the sessions you finished. It does not mark the empty days, and it never asks you to catch up.',
       views: [
         {tab: 'Sessions', unit: 'a week', points: [1, 2, 1, 2, 2], note: 'Sessions you finished in each of your first five weeks back.'},
-        {tab: 'One-arm row', unit: 'lb', points: [5, 5, 10, 10, 10], note: 'The top weight you recorded in each of the last five sessions.'}
+        {tab: 'Bent-over row', unit: 'lb', points: [5, 5, 10, 10, 10], note: 'The top weight you recorded in each of the last five sessions.'}
       ]
     },
     joint: {
@@ -255,7 +271,7 @@ export const CONTENT = {
       text: 'What you trained and how it felt sit side by side. If you see a clinician, you can show them what you have been doing.',
       views: [
         {tab: 'How it felt', words: ['Hard', 'Manageable', 'Hard', 'Manageable', 'Manageable'], points: [3, 2, 3, 2, 2], note: 'Squat to a high chair, over five sessions, in your own words.'},
-        {tab: 'Sessions', unit: 'a week', points: [2, 2, 1, 2, 2], note: 'Sessions you finished in each of the last five weeks. The quiet week was your choice.'}
+        {tab: 'Sessions', unit: 'a week', points: [2, 2, 1, 2, 2], note: 'Sessions you finished in each of the last five weeks.'}
       ]
     },
     years: {
@@ -330,15 +346,24 @@ export const CONTENT = {
     normal: {title: 'Start from where you are.', text: 'form is still being made. You can try the app screen on this page now, with example data and no account.'},
     move: {title: 'Start with one slow movement.', text: 'Stand up, sit down slowly, stand up again. That is the kind of thing form begins with. form is still being made, and you can try the app screen on this page now.'},
     strong: {title: 'Start with a weight you can manage.', text: 'form builds from the first set you record. form is still being made, and you can try the app screen on this page now.'},
-    back: {title: 'Start small. It counts.', text: 'Two short sessions a week is enough to begin again. form is still being made, and you can try the app screen on this page now.'},
+    back: {title: 'Begin with two short sessions.', text: 'Add a third when you want one. form is still being made, and you can try the app screen on this page now.'},
     joint: {title: 'Start inside your own limits.', text: 'You set them, form keeps them in view, and your clinician’s advice comes first. form is still being made, and you can try the app screen on this page now.'},
-    years: {title: 'Start now, and keep it going.', text: 'Three steady days are worth more than one hard month. form is still being made, and you can try the app screen on this page now.'}
+    years: {title: 'Start with what you can keep doing.', text: 'Begin with two or three days, and change them when life does. form is still being made, and you can try the app screen on this page now.'}
   }
 };
 for (const topic of Object.values(CONTENT)) topic.looking = topic.normal;
 
+/** The pictures of the movements, and what each one shows. */
+export const FIGURES = {
+  hinge: 'A person with two dumbbells pushes the hips back and leans forward with a long back.',
+  chair: 'A person lowers slowly to a bench with the arms reaching forward.',
+  rise: 'A person stands up from a bench without using the hands.',
+  lunge: 'A person with two dumbbells steps back into a lunge.',
+  row: 'A person leans forward and pulls two dumbbells toward the hips.'
+};
+
 export const OPENINGS = {
-  takeover: {title: 'Strength that fits the life you have.', text: 'form plans strength and movement around your time, your body and the day you are having. You see every change before it happens, and you can undo it.'},
-  section: {title: 'Be strong for the things you do.', text: 'form is a strength and movement app for people who have other things to do as well. It plans with you, explains itself, and changes when your day does.'},
-  coach: {title: 'A strength plan you can talk to.', text: 'Tell form what changed, in your own words. It shows you what it would do, says why, and waits for your yes.'}
+  takeover: {title: 'Strength that fits the life you have.', text: 'form is a strength and movement app, still in development. It plans around your time, your body and the day you are having, and shows you every change before it happens.'},
+  section: {title: 'Be strong for the things you do.', text: 'form is a strength and movement app, still in development. It plans with you, explains itself, and changes when your day does.'},
+  coach: {title: 'A strength plan you can talk to.', text: 'form is a strength and movement app, still in development. Tell it what changed, in your own words. It shows you what it would do, says why, and waits for your yes.'}
 };

@@ -3,10 +3,9 @@ import {CONTENT} from './content.mjs';
 import {DAYS, moveDay, sessionAt, weekOf} from './model.mjs';
 import {changeLine, parts, startState} from './views.mjs';
 
-export function mountDemos(root, variantOf) {
+export function mountDemos(root, variantOf, tell) {
   const states = new Map();
   const stateOf = topic => { if (!states.has(topic)) states.set(topic, startState[topic](variantOf(topic))); return states.get(topic); };
-  let lastUse = 0;
 
   /** Replaces a part and keeps the keyboard where it was. */
   function swap(section, name, html) {
@@ -30,22 +29,49 @@ export function mountDemos(root, variantOf) {
     section.querySelector('[data-part="total"]').textContent = state.minutes;
     section.querySelector('[data-part="why"]').textContent = parts.why(content, state.minutes);
     const rows = swap(section, 'rows', parts.sessionRows(content, state.minutes));
-    [...rows.children].forEach((row, index) => { if (was.rows[index]?.minutes !== now.rows[index].minutes) row.classList.add('is-fresh'); });
-    swap(section, 'change', state.past.length ? changeLine(`Today is now ${state.minutes} minutes, not ${state.past.at(-1)}.`) : changeLine('Back to 35 minutes.', false));
+    [...rows.children].forEach((row, index) => { if (was.rows[index]?.minutes !== now.rows[index].minutes) (now.rows[index].state === 'out' || now.rows[index].state === 'added' ? row : row.querySelector('.w-min')).classList.add('is-fresh'); });
+    const said = state.past.length ? `Now ${state.minutes} minutes, not ${state.past.at(-1)}.` : 'Back to 35 minutes.';
+    swap(section, 'change', changeLine(said, state.past.length > 0)); tell(said);
     if (action === 'undo' && !state.past.length) section.querySelector(`[data-do="minutes"][data-value="${state.minutes}"]`).focus({preventScroll: true});
   }
 
+  /** Plays the movement a few times, down and back, and then rests. With reduced motion it shows the two ends in turn. */
+  let playing = 0;
+  function play(box, button) {
+    cancelAnimationFrame(playing);
+    if (button.getAttribute('aria-pressed') === 'true') { rest(box, button); return; }
+    button.setAttribute('aria-pressed', 'true'); button.textContent = 'Stop';
+    const from = performance.now(), one = 2100, rounds = 3, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const turn = time => {
+      if (!box.isConnected) return;
+      const at = (time - from) / one;
+      if (at >= rounds * 2) return rest(box, button);
+      const leg = at % 2, way = leg < 1 ? leg : 2 - leg;
+      show(box, still ? leg < 1 ? 0 : 23 : Math.round(way * 23));
+      playing = requestAnimationFrame(turn);
+    };
+    playing = requestAnimationFrame(turn);
+  }
+  const show = (box, frame) => { box.style.backgroundPosition = `${(frame % 6) * 20}% ${Math.floor(frame / 6) * 100 / 3}%`; };
+  const rest = (box, button) => { cancelAnimationFrame(playing); box.style.backgroundPosition = ''; button.setAttribute('aria-pressed', 'false'); button.textContent = 'See it move'; };
+
   function app(section, content, state, action, value) {
-    if (action === 'tab') state.tab = value;
-    else if (action === 'step') { const [what, by] = value.split(':'); if (what === 'load') state.load = Math.max(0, state.load + Number(by) * content.inc); else state.reps = Math.min(30, Math.max(1, state.reps + Number(by))); }
-    else if (action === 'record' && state.sets.length < content.sets) state.sets.push({reps: state.reps, load: state.load});
-    else if (action === 'undo') { const set = state.sets.pop(); if (set) { state.reps = set.reps; state.load = set.load; } }
+    let said = '';
+    if (action === 'play') { const box = section.querySelector('.p-person'); return play(box, box.nextElementSibling); }
+    if (action === 'tab') { state.tab = value; state.check = null; }
+    else if (action === 'check') state.check = value === 'none' ? null : value;
+    else if (action === 'step') { const [what, by] = value.split(':'); if (what === 'load') state.load = Math.max(0, state.load + Number(by) * content.inc); else state.reps = Math.min(30, Math.max(1, state.reps + Number(by))); said = what === 'load' ? state.load ? `${state.load} pounds` : 'Body weight' : `${state.reps} reps`; }
+    else if (action === 'record' && state.sets.length < content.sets) { state.sets.push({reps: state.reps, load: state.load}); said = `Set ${state.sets.length} recorded.`; }
+    else if (action === 'undo') { const set = state.sets.pop(); if (set) { state.reps = set.reps; state.load = set.load; said = `Set ${state.sets.length + 1} is open again.`; } }
     else return;
     swap(section, 'tabs', parts.appTabs(state.tab));
     const body = swap(section, 'app', parts.appBody(content, state));
+    if (action === 'check' && content.check?.[state.check] && state.check !== 'ask') said = content.check[state.check];
+    if (said) tell(said);
     if (action === 'record') body.querySelectorAll('.p-sets li')[state.sets.length - 1]?.classList.add('is-fresh');
   }
 
+  // The conversation itself is a live region, so its answers are read without help.
   function coach(section, content, state, action, value) {
     if (action === 'topic') Object.assign(state, {topic: Number(value), answer: null, applied: false});
     else if (action === 'reply') Object.assign(state, {answer: value === 'none' ? null : Number(value), applied: false});
@@ -70,7 +96,7 @@ export function mountDemos(root, variantOf) {
     else return;
     press(section, 'count', state.count);
     const days = swap(section, 'days', parts.weekRow(state.days, action === 'undo' ? null : state.moved));
-    swap(section, 'change', changeLine(said, state.past.length > 0));
+    swap(section, 'change', changeLine(said, state.past.length > 0)); tell(said);
     if (action === 'move') days.querySelector(`[data-value="${state.moved.to}"]`)?.focus({preventScroll: true});
     if (action === 'undo' && !section.contains(document.activeElement)) section.querySelector(`[data-do="count"][data-value="${state.count}"]`).focus({preventScroll: true});
   }
@@ -86,8 +112,7 @@ export function mountDemos(root, variantOf) {
     const control = event.target.closest('[data-do]'), section = control?.closest('[data-w]');
     if (!section || control.disabled) return;
     const topic = section.dataset.w;
-    lastUse = performance.now();
     run[topic]?.(section, CONTENT[topic][variantOf(topic)], stateOf(topic), control.dataset.do, control.dataset.value);
   });
-  return {forget: topic => states.delete(topic), get sinceUse() { return performance.now() - lastUse; }};
+  return {forget: topic => states.delete(topic)};
 }

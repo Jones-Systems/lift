@@ -1,70 +1,118 @@
-// WQ3. The coach speaks up once in the corner. It never takes the keyboard or covers the reading, and its button
-// opens it again at any time.
-import {ANSWERS, PROMISE, answerOf} from './content.mjs';
+// WQ3. The coach keeps the reader company. On a wide screen it has a margin of its own, with one quiet line beside
+// each part. After some reading it asks its question there. On a small screen it opens at the foot of the screen.
+// It never takes the keyboard, and its button opens it again at any time.
+import {ANSWERS, NOTES, PROMISE, answerOf} from './content.mjs';
 import {startPage} from './page.mjs';
 import {esc} from './views.mjs';
 
-const corner = document.querySelector('[data-coach]'), toggle = corner.querySelector('[data-coach-toggle]'), panel = corner.querySelector('[data-coach-panel]'), log = corner.querySelector('[data-coach-log]'), acts = corner.querySelector('[data-coach-act]');
-const OPENING = 'May I ask what brings you here? I can fit the rest of this page to it.';
-let mode = 'ask', start = null;
+const corner = document.querySelector('[data-coach]'), toggles = document.querySelectorAll('[data-coach-toggle]'), panel = corner.querySelector('[data-coach-panel]'), log = corner.querySelector('[data-coach-log]'), acts = corner.querySelector('[data-coach-act]');
+const wide = matchMedia('(min-width: 75rem)'), small = matchMedia('(max-width: 40rem)'), calm = matchMedia('(prefers-reduced-motion: reduce)');
+const OPENING = 'What would you like form to help with? I will show you the parts that matter for that.';
+let mode = 'note', start = null, beside = 'top', saidAt = 0;
 
-const small = matchMedia('(max-width: 40rem)');
 const isOpen = () => !panel.hidden;
-/** On a phone the coach first says one line. The answers open when the visitor wants them. */
+/** Lets the panel take its new size softly instead of jumping to it. */
+function soften(change) {
+  const from = panel.hidden ? 0 : panel.offsetHeight;
+  change();
+  if (!from || panel.hidden || calm.matches) return;
+  const to = panel.offsetHeight;
+  if (from !== to) panel.animate([{height: `${from}px`, overflow: 'hidden'}, {height: `${to}px`, overflow: 'hidden'}], {duration: 260, easing: 'cubic-bezier(.2,.8,.3,1)'});
+  for (const part of [log, acts]) part.animate([{opacity: 0}, {opacity: 1}], {duration: 200, easing: 'ease-out'});
+}
 function open(focus, brief = false) {
-  panel.hidden = false; corner.classList.toggle('is-brief', brief && small.matches); toggle.setAttribute('aria-expanded', 'true'); corner.classList.add('is-open');
+  panel.hidden = false; corner.classList.toggle('is-brief', brief && !wide.matches); corner.classList.add('is-open');
+  if (!wide.matches) page.foot(panel.offsetHeight);
+  toggles.forEach(item => item.setAttribute('aria-expanded', 'true'));
   if (focus) panel.querySelector('[data-coach-title]').focus({preventScroll: true});
 }
-function shut(focus = true) {
-  panel.hidden = true; toggle.setAttribute('aria-expanded', 'false'); corner.classList.remove('is-open');
-  if (page.state.asked === null || page.state.asked === 'open') page.set({asked: 'no'});
-  if (focus) toggle.focus({preventScroll: true});
+function hide(focus = true) {
+  panel.hidden = true; page.foot(0); corner.classList.remove('is-open'); toggles.forEach(item => item.setAttribute('aria-expanded', 'false'));
+  if (focus) [...toggles].find(item => item.offsetParent)?.focus({preventScroll: true});
 }
-const page = startPage({ask: () => { if (page.state.answer) question('Of course. What is closest?'); open(true); }});
+/** Closing the question leaves the quiet line on a wide screen. Closing the quiet line leaves only the button. */
+function shut(focus = true) {
+  if (page.state.asked === null || page.state.asked === 'open') page.set({asked: 'no'});
+  if (wide.matches && mode !== 'note') { soften(note); if (focus) acts.querySelector('button').focus({preventScroll: true}); return; }
+  if (wide.matches) page.set({quiet: true});
+  hide(focus);
+}
+const page = startPage({ask: () => { soften(() => question()); open(true); }});
 
 const line = (who, text) => `<div class="t-line t-${who}"><dt>${who === 'you' ? 'You' : 'Coach'}</dt><dd>${text}</dd></div>`;
 const act = (id, label, kind = 'quiet') => `<button type="button" class="w-btn w-btn-${kind}" data-coach-do="${id}">${label}</button>`;
-function question(text = OPENING) {
-  mode = 'ask';
-  log.innerHTML = line('coach', esc(text));
-  acts.innerHTML = `<div class="c-picks" role="group" aria-label="Your answer">${ANSWERS.map(answer => `<button type="button" data-pick="${answer.id}" aria-pressed="${answer.id === page.state.answer}">${esc(small.matches ? answer.short : answer.label)}</button>`).join('')}</div><div class="corner-row">${act('more', 'Answer', 'main')}${act('not-now', page.state.answer ? 'Leave it as it is' : 'Not now')}</div>`;
+const set = (next, words, buttons) => { mode = next; corner.dataset.mode = next; log.innerHTML = words; acts.innerHTML = buttons; };
+function note() {
+  set('note', line('coach', esc(NOTES[beside])), act('ask', page.state.answer ? 'Change my answer' : 'Fit this page to me'));
 }
-function answered(id, result) {
-  mode = 'done'; start = result.start;
+function question() {
+  const now = page.state.answer;
+  set('ask', line('coach', esc(now ? 'Of course. What is closest?' : OPENING)), `<div class="c-picks" role="group" aria-label="Your answer">${ANSWERS.map(answer => `<button type="button" data-pick="${answer.id}" aria-pressed="${answer.id === now}">${esc(small.matches ? answer.short : answer.label)}</button>`).join('')}</div><div class="corner-row">${act('more', 'Answer', 'main')}${act('not-now', now ? 'Leave it as it is' : 'Not now')}</div>`);
+}
+const undo = () => page.canUndo ? act('undo', 'Undo') : '';
+function answered(id, result, say = true) {
+  start = result.start; saidAt = page.activeMs;
   const said = line('you', esc(answerOf(id).label));
-  if (result.none) { log.innerHTML = said + line('coach', 'Thank you. You have already seen every part of this page, so I left it alone. I can start it again from the top for you.'); acts.innerHTML = act('again', 'Start from the top', 'main') + act('change', 'Change my answer'); }
-  else if (id === 'looking') { log.innerHTML = said + line('coach', 'Then take your time. The page stays as it is, and I am here if you want something.'); acts.innerHTML = act('close', 'Close', 'main') + act('change', 'Change my answer'); }
-  else { log.innerHTML = said + line('coach', `Thank you. What you have read stays as it is, and the rest now fits. ${esc(PROMISE[id])}`); acts.innerHTML = act('on', 'Take me there', 'main') + act('undo', 'Undo') + act('change', 'Change') + act('usual', 'Show the usual page'); }
+  let words;
+  if (result.none) { words = 'You have already seen every part of this page, so I left it alone. I can start it again from the top for you.'; set('done', said + line('coach', words), act('again', 'Start from the top', 'main') + act('change', 'Change')); }
+  else if (result.skipped) { words = `The parts you skipped, further up, are now ${id === 'looking' ? 'the usual page' : `about ${answerOf(id).about}`}.`; set('done', said + line('coach', words), act('up', 'Take me there', 'main') + undo() + act('change', 'Change')); }
+  else if (id === 'looking') { words = 'Then take your time. The page stays as it is, and I am here if you want something.'; set('done', said + line('coach', words), act('close', 'Close', 'main') + act('change', 'Change')); }
+  else { words = `The rest of this page is now about ${answerOf(id).about}.`; set('done', said + line('coach', `${esc(words)} <span class="c-more">${esc(PROMISE[id])}</span>`), act('on', 'Take me there', 'main') + undo() + act('change', 'Change')); }
+  if (say) page.say(words);
 }
-const settle = text => { mode = 'done'; log.innerHTML = line('coach', text); acts.innerHTML = act('close', 'Close', 'main') + act('change', 'Answer again'); };
+const settle = text => { saidAt = page.activeMs; set('done', line('coach', text), act('close', 'Close', 'main') + act('change', 'Answer again')); page.say(text); };
 /** After a change inside the panel, the keyboard goes to the first thing there is to do next. */
 const follow = () => (acts.querySelector('.w-btn-main') ?? acts.querySelector('button')).focus({preventScroll: true});
 
-toggle.addEventListener('click', () => { if (isOpen()) return shut(); if (mode === 'ask') question(); open(true); });
+toggles.forEach(item => item.addEventListener('click', () => {
+  if (isOpen() && !wide.matches) return shut();
+  page.set({quiet: false});
+  if (mode === 'note') question();
+  open(true);
+}));
 panel.addEventListener('click', event => {
   if (event.target.closest('[data-coach-close]')) return shut();
   const pick = event.target.closest('[data-pick]')?.dataset.pick;
-  if (pick) { answered(pick, page.answer(pick)); return follow(); }
+  if (pick) { soften(() => answered(pick, page.answer(pick))); return follow(); }
   const what = event.target.closest('[data-coach-do]')?.dataset.coachDo;
-  if (what === 'more') { corner.classList.remove('is-brief'); acts.querySelector('[data-pick]').focus({preventScroll: true}); }
+  if (what === 'more') { soften(() => corner.classList.remove('is-brief')); acts.querySelector('[data-pick]').focus({preventScroll: true}); }
   if (what === 'not-now' || what === 'close') shut();
-  if (what === 'change') { question('Of course. What is closest?'); acts.querySelector('button').focus({preventScroll: true}); }
-  if (what === 'undo') { page.undo(); settle('Put back. The rest of the page is as it was.'); follow(); }
-  if (what === 'usual') { page.answer(null); settle('The parts you have not reached are back to the usual page.'); follow(); }
-  if (what === 'again') { shut(false); page.again(page.state.answer); }
-  if (what === 'on') { const next = page.nodes.get(start) ?? page.nodes.get('end'); shut(false); next.scrollIntoView({behavior: 'instant', block: 'start'}); next.querySelector('h2').focus({preventScroll: true}); }
+  if (what === 'change' || what === 'ask') { soften(question); acts.querySelector('button').focus({preventScroll: true}); }
+  if (what === 'undo') { page.undo(); soften(() => settle('Put back, as it was before your last answer.')); follow(); }
+  if (what === 'again') { if (!wide.matches) hide(false); page.again(page.state.answer); }
+  if (what === 'on' || what === 'up') { wide.matches ? soften(note) : hide(false); page.goTo(page.nodes.get(what === 'up' ? page.state.order.find(id => !page.state.seen.includes(id)) : start) ?? page.nodes.get('end')); }
 });
 corner.addEventListener('keydown', event => { if (event.key === 'Escape' && isOpen()) { event.stopPropagation(); shut(); } });
-page.listen(what => {
-  if (what === 'usual') settle('The parts you have not reached are back to the usual page.');
-  if (what === 'fresh') { shut(false); page.set({asked: null}); question(); }
-  if (what !== 'tick' || page.direct) return;
-  if (page.state.asked === null && page.state.seen.length >= 1 && page.activeMs > 7000 && page.idleMs > 1000 && page.sinceUse > 5000 && window.scrollY > 200 && !document.querySelector('.w-nav.is-open')) { page.set({asked: 'open'}); question(); open(false, true); }
-});
 
-if (page.state.answer) answered(page.state.answer, {start: page.state.order.find(id => !page.state.seen.includes(id)) ?? 'end'}); else question();
+/** The quiet line follows the part in the middle of the screen. It is not announced, so it never interrupts. */
+function follows() {
+  if (page.idleMs < 200) return;
+  const middle = innerHeight * .45;
+  const block = [...document.querySelectorAll('[data-block]')].find(item => { const box = item.getBoundingClientRect(); return box.top <= middle && box.bottom > middle; });
+  if (!block || block.id === beside || !NOTES[block.id]) return;
+  beside = block.id;
+  if (mode === 'note' && isOpen()) { log.innerHTML = line('coach', esc(NOTES[beside])); if (!calm.matches) log.animate([{opacity: 0}, {opacity: 1}], {duration: 320, easing: 'ease-out'}); }
+  // An answer that was read goes back to the quiet line once the reader moves on.
+  else if (mode === 'done' && wide.matches && page.activeMs - saidAt > 9000 && !panel.contains(document.activeElement)) soften(note);
+}
+page.listen((what, result) => {
+  // The line in the page already says what happened. The coach only stops talking about the old answer.
+  if ((what === 'usual' || what === 'undone') && mode !== 'ask') { soften(note); if (!wide.matches) hide(false); }
+  if (what === 'restarted') { page.state.answer && soften(() => answered(page.state.answer, result, false)); if (wide.matches) open(false); }
+  if (what === 'again') { beside = 'top'; note(); if (wide.matches) open(false); }
+  if (what === 'fresh') { page.set({asked: null, quiet: false}); beside = 'top'; note(); wide.matches ? open(false) : hide(false); }
+  if (what !== 'tick') return;
+  follows();
+  if (!page.direct && !page.tall && page.state.asked === null && page.state.seen.length >= 1 && page.activeMs > 7000 && page.idleMs > 1000 && page.sinceUse > 5000 && window.scrollY > 200 && !document.querySelector('.w-nav.is-open')) speak();
+});
+function speak() { page.set({asked: 'open'}); soften(question); open(false, true); page.say('The coach has a question. You can answer it, or leave it.'); }
+wide.addEventListener('change', () => { if (wide.matches && !page.state.quiet) open(false); else if (!wide.matches && mode === 'note') hide(false); corner.classList.remove('is-brief'); });
+
+if (page.state.answer) start = page.state.order.find(id => !page.state.seen.includes(id)) ?? 'end';
+if (page.state.asked === 'open') question(); else note();
+if (page.state.asked === 'open' || (wide.matches && !page.state.quiet)) open(false, true);
 const show = page.query.get('show'), wanted = page.query.get('for');
 requestAnimationFrame(() => requestAnimationFrame(() => {
-  if (show === 'question') open(false, true);
+  if (show === 'question') { question(); open(false, true); }
   if (wanted && answerOf(wanted)) { answered(wanted, page.answer(wanted)); open(false); }
 }));
