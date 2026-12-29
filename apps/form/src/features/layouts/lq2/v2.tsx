@@ -17,6 +17,8 @@ export function OnTheBody({ close = false }: { /** The person stands nearer, and
   if (s.screen === 'done' || s.screen === 'later') return <EndPage />;
   // From the top of the body to the bottom, so the words and the places keep the same order.
   const order = leaning ? LEANING : HEIGHT, cues = [...m.cues].sort((a, b) => order.indexOf(a.place) - order.indexOf(b.place));
+  // With large words there is no person beside them, so the chosen cue comes first.
+  if (room.big) cues.sort((a, b) => Number(b.id === cue.id) - Number(a.id === cue.id));
   // A fine line leads from the chosen words to their place on the body.
   const goal = places?.[cue.place], words = lines[cue.id], goalY = goal ? goal[1] * box.h : 0, under = !!words && goalY > words[1], fromX = box.w * (under ? 0.4 : 0.54), fromY = words ? (under ? words[1] + 2 : Math.max(words[0] + 20, goalY)) : 0, leads = work && !lying && !room.big && goal && words, dx = leads ? goal[0] * box.w - 11 - fromX : 0, dy = leads ? goalY - fromY : 0, far = Math.hypot(dx, dy);
   const spots = [...new Set(cues.map((c) => c.place))];
@@ -24,7 +26,7 @@ export function OnTheBody({ close = false }: { /** The person stands nearer, and
     <View style={[st.fill, { backgroundColor: look.room, paddingTop: room.top + (room.low ? 4 : 14), paddingBottom: room.bottom }]}>
       <Upper>
       <View style={{ paddingHorizontal: room.side }}>
-        <View style={v.head}><Txt size={work || room.low ? 'title' : close ? 'poster' : 'display'} header style={st.fill}>{work ? m.name : opening.title}</Txt>{work ? <Stop /> : null}</View>
+        <View style={v.head}><Txt size={room.big && work ? 'heading' : work || room.low ? 'title' : close ? 'poster' : 'display'} header style={st.fill}>{work ? m.name : opening.title}</Txt>{work ? <Stop /> : null}</View>
         {work ? <Txt size="small" soft>{rest ? `Set ${s.at.set + 1} is next. You have rested ${rest}.` : 'Tap a place to choose what to think about.'}</Txt> : <Txt size="body" soft style={v.under}>{s.screen === 'resume' ? `${opening.line} ${opening.time}` : `${opening.time}. ${opening.line}`}</Txt>}
       </View>
       <View style={st.fill} onLayout={({ nativeEvent: { layout } }) => setBox({ w: layout.width, h: layout.height })}>

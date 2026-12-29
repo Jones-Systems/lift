@@ -111,10 +111,10 @@ export function LogBar({ label, style }: { label?: string; style?: StyleProp<Vie
 
 /** What just changed, with Undo beside it. */
 export function Undo({ style, small, brief }: { style?: StyleProp<ViewStyle>; small?: boolean; /** Leaves out the numbers where they already stand beside it. */ brief?: boolean }) {
-  const { s, act } = useFlow(), look = useLook(); if (!s.note) return null;
+  const { s, act, room } = useFlow(), look = useLook(); if (!s.note) return null;
   return (
     <View style={[st.undo, style]} accessibilityLiveRegion="polite">
-      <Txt testID="lq2-note" size={small ? 'small' : 'body'} soft style={st.shrink}>{brief ? s.note.replace(/:.*$/, '.') : s.note}</Txt>
+      <Txt testID="lq2-note" size={small ? 'small' : 'body'} soft style={st.shrink}>{brief || room.big ? s.note.replace(/:.*$/, '.') : s.note}</Txt>
       {s.before ? (
         <Pressable testID="lq2-undo" accessibilityRole="button" accessibilityLabel="Undo" onPress={() => act({ type: 'undo' })} style={({ pressed }) => [st.undoTap, pressed && st.pressed]}>
           <Txt size={small ? 'small' : 'label'} face="strong" color={look.deep} style={st.line}>Undo</Txt>
@@ -135,7 +135,7 @@ export function Sets({ style }: { style?: StyleProp<ViewStyle> }) {
           <View key={i} style={[st.set, now && st.setNow]} accessible accessibilityLabel={`Set ${i + 1}: ${log ? `done, ${log.reps} reps` : now ? 'now' : 'to come'}`}>
             <View style={[st.mark, { backgroundColor: log || now ? look.deep : look.tint }]} />
             <Txt size={now ? 'label' : 'small'} face={now ? 'strong' : 'text'} soft={!now && !log}>{`Set ${i + 1}`}</Txt>
-            <Txt size="small" soft>{log ? (log.load === null ? `${log.reps} done` : `${log.reps} × ${log.load} lb`) : now ? 'now' : `${m.reps} reps`}</Txt>
+            <Txt size="small" soft>{log ? (log.load === null || room.big ? `${log.reps} done` : `${log.reps} × ${log.load} lb`) : now ? 'now' : `${m.reps} reps`}</Txt>
           </View>
         );
       })}
