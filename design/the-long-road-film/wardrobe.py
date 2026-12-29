@@ -2,8 +2,8 @@
 
     dress(body, who, age, outfit=None) -> [objects]   everything a person wears
     pack(body, who, age)               -> [objects]   a small plain day pack
-    drape(objects, posed_xyz, ...)                    optional: let the cloth fall
-                                                      on a posed body (see below)
+    settle(person)                                    after person.pose(): cloth falls on the pose
+    Settler(body, objects, rig).run(...)              the same, frame by frame
 
 `body` is the shared 10582-vertex body in rest pose at the origin, facing -Y,
 with one vertex group per bone. Every garment is cut from the body surface by
@@ -58,6 +58,7 @@ def srgb(h):
     return tuple(x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c) + (1,)
 
 COL = dict(
+    trainer='#7f7e79',
     moss='#545a40', offwhite='#d6cdbc', stone='#978a73', leather='#5b3f2b',
     slate='#4a5a6b', charcoal='#38393b', ochre='#a27434', ink='#272c38',
     sock='#dcd5c7', aubergine='#472e3c', legging='#38383c', ballet='#d3bba8',
@@ -70,7 +71,7 @@ COL = dict(
 class Src:
     """The body as arrays, plus smooth fields used for cutting."""
 
-    def __init__(s, body, base):
+    def __init__(s, body, base, who=None):
         me = body.data
         n = len(me.vertices)
         v = np.empty(n * 3); me.vertices.foreach_get('co', v)
@@ -92,8 +93,21 @@ class Src:
                     r.append(p.index); c.append(ix[g.group]); w.append(g.weight)
         s.W = csr_matrix((w, (r, c)), (n, max(1, len(s.bones))))
         s.fields()
-        s.N = vnormals(s.V, tri(s.F))
         s.E = edges(s.F)
+        if base == 'f': s.V = s.soften(s.V, who == 'dancer')
+        s.N = vnormals(s.V, tri(s.F))
+
+    def soften(s, V, close=False, rounds=34):
+        """Clothes lie on a calmer chest and belly than the bare figure has (that skin is hidden)."""
+        up = lambda x, a, b: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
+        w = up(s.z, .90, .98) * (1 - up(s.z, 1.245, 1.29)) * (1 - up(s.y, -.03, .01)) * (1 - up(s.ax, .135, .165)) * ~s.isarm
+        E = s.E; A = coo_matrix((np.ones(len(E) * 2), (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), (s.n, s.n)).tocsr(); A = diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
+        V = V.copy()
+        if close:       # a fitted top holds a fuller middle in by a little more than half
+            b = up(s.z, .86, .93) * (1 - up(s.z, 1.10, 1.18)) * (1 - up(s.y, .0, .05)) * ~s.isarm; w = np.maximum(w, b * .8)
+            V[:, 1] += .62 * b * np.clip(s.C[:, 1] * s.k - V[:, 1], 0, .05)
+        for _ in range(rounds): V += (.6 * w)[:, None] * (A @ V - V)
+        return V
 
     def fields(s):
         J, C = s.J, s.C
@@ -384,16 +398,22 @@ class Cloth:
         s.lap = Lap(F, len(s.X)); s.T = tri(F); s.low = np.r_[np.zeros(n), np.repeat(np.arange(1, nr + 1) / nr, nc)]
         return s
 
+    def trunk(s):
+        """1 on the body of a garment, fading to 0 where shoulder and upper arm belong to the sleeve."""
+        J = s.src.J; ax, cz = s.f(s.src.ax), s.f(s.src.z)
+        return np.maximum(np.clip((J['sh'][0] - .02 - ax) / .03, 0, 1), np.clip((J['armpit'] - cz) / .05, 0, 1)) * (np.abs(s.tag[:, 0]) < .02)
+
     def hang(s, k=.22, zmax=9, amount=1.):
         """Below the widest point above it, cloth hangs instead of following the body."""
-        z = s.X[:, 2]; m = (np.abs(s.tag[:, 0]) < .02) & (z < zmax)
+        own = s.trunk()
+        z = s.X[:, 2]; m = (own > .02) & (z < zmax)
         cy = np.median(s.X[m][:, 1])
         th = np.arctan2(s.X[:, 0], -(s.X[:, 1] - cy)); r = np.hypot(s.X[:, 0], s.X[:, 1] - cy)
         nt, nz = 72, 64
         z0, z1 = z[m].min(), z[m].max() + 1e-6
         it = ((th / (2 * np.pi) + .5) * nt).astype(int) % nt
         iz = np.clip(((z - z0) / (z1 - z0) * nz).astype(int), 0, nz - 1)
-        G = np.zeros((nz, nt)); np.maximum.at(G, (iz[m], it[m]), r[m])
+        G = np.zeros((nz, nt)); top = m & (own > .6); np.maximum.at(G, (iz[top], it[top]), r[top])
         for _ in range(4):
             G = np.maximum(G, (np.roll(G, 1, 1) + np.roll(G, -1, 1)) / 2 * (G == 0))
         dz = (z1 - z0) / nz
@@ -402,7 +422,7 @@ class Cloth:
         for _ in range(3):
             G = (G + np.roll(G, 1, 1) + np.roll(G, -1, 1)) / 3
         t = np.maximum(r, G[iz, it])
-        g = np.where(m, 1 + (t / np.maximum(r, 1e-6) - 1) * amount, 1)
+        g = np.where(m, 1 + (t / np.maximum(r, 1e-6) - 1) * amount * own, 1)
         s.X[:, 0] *= g; s.X[:, 1] = cy + (s.X[:, 1] - cy) * g
         s.X = s.lap.smooth(s.X, 6, .5)
         return s
@@ -633,10 +653,6 @@ def hem(X, F, W, which, t=.0016, depth=.012):
     N = vnormals(X, tri(F))
     F = list(F); XX = [X]; idx = [np.arange(len(X))]
     n = len(X)
-    inner = {}
-    for q in F:
-        pass
-    A = Lap(F, n).A if False else None
     for l in which:
         l = np.array(l); p = X[l]
         tang = np.roll(p, -1, 0) - np.roll(p, 1, 0)
@@ -698,7 +714,7 @@ def tube(path, r, sides=6):
 class Fit:
     def __init__(s, body, who, age):
         s.body, s.who, s.age = body, who, age
-        s.src = Src(body, BASE[who]); s.col = Body(s.src); s.k = s.src.k
+        s.src = Src(body, BASE[who], who); s.col = Body(s.src); s.k = s.src.k
         s.out = []; s.cover = np.zeros(s.src.n)
         s.nk = s.src.J['neck']; s.arm = s.src.L1 + s.src.L2
 
@@ -757,7 +773,7 @@ class Fit:
         if skirt: c.skirt(s.above(hemz), skirt * s.k); nk = c.nk = c.f(neck); e = ease * np.clip(nkmin + np.maximum(nk, 0) / .10, nkmin, 1)
         c.pin = np.clip(1 - nk / pin_neck, 0, 1)
         if snug:        # a cuffed sleeve keeps its place on the arm instead of sliding down to the elbow
-            c.snug(cuts[1]); on = np.clip(np.abs(c.tag[:, 0]) / .3, 0, 1); slack = 1 + (slack - 1) * (1 - on); c.hold = (.035 * on)[:, None]
+            c.snug(cuts[1]); on = (1 - c.trunk()) * np.clip((c.f(s.src.arm) - .01) / .20, 0, 1); slack = 1 + (slack - 1) * (1 - on); c.hold = (.035 * on)[:, None]
         if steps: c.fall(c.pin, slack, steps, thick=np.minimum(e, .004), grav=sag)
         c.weights(wsm)
         return c
@@ -796,7 +812,9 @@ class Fit:
             a, b = q[:2]; k = q[2] if len(q) > 2 else 1.
             R.append(m + (p + out * a + N * b - m) * 1.0 + (p - m) * (k - 1))
         X = np.concatenate(R); F = [f[::-1] for f in grid_faces(len(prof), len(l), True)]
-        return s.add(name, X, F, near_weights(X, c.X, c.W), mat, c)
+        o = s.add(name, X, F, near_weights(X, c.X, c.W), mat, c)
+        if np.asarray(getattr(c, 'pin', np.zeros(len(c.X))))[l].min() > .99: REG[o.name]['kind'] = 'worn'   # a cuff on a held edge moves with the limb
+        return o
 
     def collar(s, name, c, mat, start, fall=.040, point=.064, stand=.024, spread=.014):
         """Turned-down collar grown from the neckline, from one front edge round to the other."""
@@ -882,10 +900,12 @@ def shoe(f, kind, sd):
     Lg = uv[:, 0].max(); vm = (uv[:, 1].max() + uv[:, 1].min()) / 2; uv[:, 1] -= vm; o[1] = vm
     W3 = lambda u, v, z: np.stack([(u + o[0]) * d[0] + (v + o[1]) * lat[0], (u + o[0]) * d[1] + (v + o[1]) * lat[1], z], -1)
     allu = np.stack([V[:, :2] @ d, V[:, :2] @ lat], 1) - o
+    style, kind = kind, 'court' if kind == 'trainer' else kind      # a trainer is a low court shoe
     P = dict(boot=dict(c=.006, toe=.012, hc=.128, sole=.024, welt=.006, lace=7, t0=.36, col='leather'),
              court=dict(c=.006, toe=.012, hc=.125, sole=.024, welt=.003, lace=7, t0=.36, col='court'),
+             trainer=dict(c=.006, toe=.012, hc=.092, sole=.027, welt=.003, lace=6, t0=.40, col='trainer'),
              flat=dict(c=.0015, toe=.012, hc=0, sole=.009, welt=.002, lace=0, uf=.62, col='flat'),
-             ballet=dict(c=-.0045, toe=.007, hc=0, sole=.0025, welt=-.002, lace=0, uf=.70, col='ballet'))[kind]
+             ballet=dict(c=-.0045, toe=.007, hc=0, sole=.0025, welt=-.002, lace=0, uf=.70, col='ballet'))[style]
     n = 72
     h = uv[ConvexHull(uv).vertices]; h = resample(h, 240, True)
     cu, cv = Lg * .5, 0.
@@ -896,7 +916,7 @@ def shoe(f, kind, sd):
     h = smooth_path(h, 24, True)
     # start at the toe, run round
     tip = h[:, 0].argmax(); h = np.roll(h, -tip, 0); h = resample(h, n, True); h = smooth_path(h, 2, True)
-    if (np.cross(h[1] - h[0], h[2] - h[0]) if False else (h[n // 4, 1] < h[3 * n // 4, 1])): h = np.r_[h[:1], h[1:][::-1]]
+    if h[n // 4, 1] < h[3 * n // 4, 1]: h = np.r_[h[:1], h[1:][::-1]]
     B = h; phi = np.arange(n) / n
     ang = 2 * np.pi * phi
     topz = lambda u, v: _top(allu, V[:, 2], u, v)
@@ -928,7 +948,6 @@ def shoe(f, kind, sd):
         G[i] = W3(pl[:, 0], pl[:, 1], zs + (Kz - zs) * hh)
     X = G.reshape(-1, 3); F = grid_faces(nr, n, True)
     lap = Lap(F, len(X)); fixed = np.zeros(len(X), bool); fixed[:n] = True; fixed[-n:] = True
-    tree = Shell(V, None) if False else None
     tag = X.copy()
     ease = np.full(len(X), .006 if kind in ('boot', 'court') else .0022 if kind == 'ballet' else .003)
     for i in range(26):
@@ -950,7 +969,7 @@ def shoe(f, kind, sd):
         X = X + N * (.0016 * np.maximum(cap, heel) - .0022 * tongue)[:, None]
         sm_ = lambda a: np.where(a, 1, 0)
         SS = np.stack([np.where(dphi < .19, (ti - .225) * .16, .3), np.where(ti < .60, (dphi - .38) * .62, .3), np.where(ti > .34, (dphi - hf * 1.35) * .62, .3)], 1)
-        PN = np.maximum(cap, heel) * (.30 if kind == 'court' else .35) + tongue * .85
+        PN = np.maximum(cap, heel) * dict(court=.30, trainer=.45).get(style, .35) + tongue * .85
     else: SS, PN = np.stack([(1 - ti) * .16 - .006, np.full(len(X), .3), np.full(len(X), .3)], 1), np.zeros(len(X))
     Gx = X.reshape(nr, n, 3)
     parts = [(X, F, 0)]
@@ -1027,9 +1046,10 @@ def shoe(f, kind, sd):
     else: f.cover[me & (S.z < .10) & ((fu > P['uf'] * Lg + .012) | (S.V[:, 2] < .018 * k))] = 1
     mats = dict(boot=[mat_leather(), mat_plain('sole_boot', 'sole', .8), mat_plain('lace_boot', 'lace', .8)],
                 court=[cloth_mat('court_upper', 'court', bump=.08, rough=.62, sheen=.1, var=.02), mat_plain('sole_court', 'rubber', .55), mat_plain('lace_court', '#ece5d8', .85)],
+                trainer=[cloth_mat('trainer_upper', 'trainer', weave=700, bump=.12, rough=.7, sheen=.12, var=.03), mat_plain('sole_trainer', '#c9c1b2', .6), mat_plain('lace_trainer', '#ddd6c8', .85)],
                 flat=[mat_leather('flat_upper', 'flat', .5), mat_plain('sole_flat', 'sole', .7), mat_plain('lace_boot', 'lace', .8)],
-                ballet=[cloth_mat('ballet_upper', 'ballet', bump=.06, rough=.6, sheen=.3, var=.02), mat_plain('sole_ballet', 'ballet', .8), mat_plain('elastic', 'ballet', .7)])[kind]
-    ob = make(f'{f.who}_{kind}_{side}', XX, FF, W, S.bones, mats[0], f.body)
+                ballet=[cloth_mat('ballet_upper', 'ballet', bump=.06, rough=.6, sheen=.3, var=.02), mat_plain('sole_ballet', 'ballet', .8), mat_plain('elastic', 'ballet', .7)])[style]
+    ob = make(f'{f.who}_{style}_{side}', XX, FF, W, S.bones, mats[0], f.body)
     for m in mats[1:]: ob.data.materials.append(m)
     ob.data.polygons.foreach_set('material_index', np.array(MI, np.int32)); ob.data.update()
     fix_normals(ob)
@@ -1127,12 +1147,12 @@ def dress(body, who, age, outfit=None):
         tee('tee_ochre', 'ochre', S.L1 * .72, .835, ease=.017)
     elif out == 'sport':
         shoes('ballet')
-        fitted(f, 'leggings', 'legging', [f.below(.965), f.above(.085)], .0026, trim=.925)
-        fitted(f, 'top_aubergine', 'aubergine', [f.scoop(), f.sleeve(L * .97), f.above(.90)], .0045, relax=22, live=1.012)
+        fitted(f, 'leggings', 'legging', [f.below(.965), f.above(.085)], .0026, trim=.90)
+        fitted(f, 'top_aubergine', 'aubergine', [f.scoop(), f.sleeve(L * .97), f.above(.868)], .0045, relax=22, live=1.012)
     elif out == 'wrap':
         shoes('ballet')
-        fitted(f, 'leggings', 'legging', [f.below(.965), f.above(.085)], .0026, trim=.925)
-        fitted(f, 'top_aubergine', 'aubergine', [f.scoop(), f.sleeve(L * .97), f.above(.90)], .0045, relax=22, live=1.012)
+        fitted(f, 'leggings', 'legging', [f.below(.965), f.above(.085)], .0026, trim=.90)
+        fitted(f, 'top_aubergine', 'aubergine', [f.scoop(), f.sleeve(L * .97), f.above(.868)], .0045, relax=22, live=1.012)
         overshirt(f, 'wrap', 'knit', L * .90, .885, ease=.018, gap=.035, collar=False, knit=True, tip=-.15)
     elif out == 'day' and who == 'dancer':
         shoes('flat')
@@ -1149,9 +1169,9 @@ def dress(body, who, age, outfit=None):
         trousers('trousers_office', 'umber', .075, 'walk', .93, thick=.007)
         under()
         shirt('shirt_office', 'sage' if who == 'hiker' else 'fog', -.075, L * .90, .845, True)
-    else:
-        socks(f, .20, full=True)
-        trousers('soft_joggers', 'umber' if who != 'player' else 'ink', .115, 'jog', .93, cuff=True)
+    else:       # 'home': bare feet; 'gym': the same soft clothes with trainers
+        if out == 'gym': shoes('trainer'); socks(f, .20)
+        trousers('soft_joggers', 'umber' if who != 'player' else 'ink', .13 if out == 'gym' else .115, 'jog', .93, cuff=True)
         c = dict(hiker=('sage', L * .95), partner=('fog', S.L1 * .75), player=('ochre', S.L1 * .75), dancer=('aubergine', L * .95))[who]
         tee('home_' + who, c[0], c[1], .84)
     finish(f)
@@ -1160,14 +1180,16 @@ def dress(body, who, age, outfit=None):
 def fitted(f, name, col, cuts, ease, relax=8, live=0, trim=None):
     m = cloth_mat(name, col, bump=.06, rough=.75, sheen=.25)
     c = f.close(cuts, ease, relax)
-    if live:
-        nk = c.f(cuts[0]); c.pin = np.clip(1 - np.abs(nk) / .02, 0, 1); c.snug(cuts[1]); c.hold = .05
-        c.fall(c.pin, live, 60, thick=ease, bend=.2, grav=.00002)
+    if live:        # close at shoulders and arms, easy from the ribs down, so it falls over the waistband
+        nk, z = c.f(cuts[0]), c.f(f.src.z); low = np.clip((1.16 - z) / .16, 0, 1) * (np.abs(c.tag[:, 0]) < .02); low = low * low * (3 - 2 * low)
+        c.ease(ease + .0065 * low, 14, .5); c.hang(.40, zmax=f.src.V[:, 2].max() * .73, amount=.45)
+        c.pin = np.clip(1 - np.abs(nk) / .02, 0, 1); c.snug(cuts[1]); c.hold = (.05 - .044 * low)[:, None]
+        c.fall(c.pin, 1 + (live - 1) * (1 + low), 80, thick=ease + .001 * low, bend=.2, grav=.00004)
     if trim: zz = c.f(f.src.z); c.keep = [q for q in c.F if min(zz[i] for i in q) < trim]
-    f.finish(name, c, m, t=.0009, depth=.008, only=None if not trim else (lambda l: zz[l].max() < trim - .02)); f.hide(cuts, [.02] * len(cuts))
+    f.finish(name, c, m, t=.0009 if not live else .0013, depth=.008, only=None if not trim else (lambda l: zz[l].max() < trim - .02)); f.hide(cuts, [.02] * len(cuts))
     return c
 
-def _scoop(f, back=-.004, front=.092, half=.098):
+def _scoop(f, back=.004, front=.058, half=.090):
     S = f.src; t = np.clip((.02 - S.y) / .05, 0, 1); t = t * t * (3 - 2 * t)
     return np.where(S.isarm, .3, f.nk + .012 + back - front * t * np.clip(1 - (S.ax / half) ** 2, 0, 1) - S.z)
 Fit.scoop = _scoop
@@ -1304,8 +1326,8 @@ class Settler:
     def __init__(s, body, objs, rig):
         s.body, s.rig = body, rig
         s.objs = [o for o in objs if o.name in REG]
-        base = BASE[[k for k in BASE if s.objs[0].name.startswith(k)][0]]
-        s.src = Src(body, base); s.col = Body(s.src)
+        who = [k for k in BASE if s.objs[0].name.startswith(k)][0]
+        s.src = Src(body, BASE[who], who); s.col = Body(s.src)
         s.key = s.col.ref; s.prev = {}
 
     def run(s, steps=110, warm=False):
@@ -1328,9 +1350,9 @@ class Settler:
         for o in s.objs:
             g = REG[o.name]
             if g['kind'] in ('press', 'strap'): continue
-            if g['kind'] == 'skin':
+            if g['kind'] in ('skin', 'worn'):
                 Y = skin(g['X'], g['W'], M); out[o.name] = Y
-                if len(Y) > 200:
+                if len(Y) > 200 and g['kind'] == 'skin':
                     if 'coll' not in g: g['coll'] = (len(Y), tri(g['F']))
                     m, T = g['coll']; s.col.add(Y[:m], T, g['X'][:m])
             elif g['kind'] == 'cloth':

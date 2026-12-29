@@ -119,7 +119,7 @@ def shape_face(co, who, age):
         fore=g(at('fore'), .035, .020, .018))
     if who == 'hiker':
         add(jaw, x=1.6); add(G['wing'], x=.7); add(G['tip'], x=.4, y=.4, z=-.8); add(G['bridge'], y=-1.6)
-        add(G['nas'], y=-1.2); add(G['cheek'], x=2.0, y=-1.2); add(G['chin'], x=1.0, y=.8, z=1.6); add(G['brow'], z=-.9)
+        add(G['nas'], y=-1.2); add(G['cheek'], x=2.0, y=-1.2); add(G['chin'], x=1.0, y=.8, z=1.6); add(G['brow'], z=.4)
         add(G['ulip'], y=.5, z=-.3)
     elif who == 'dancer':
         add(jaw, x=-3.6); add(G['cheekb'], x=1.5, y=-1.8, z=.8); add(G['cheek'], x=-2.0, y=1.6)
@@ -424,7 +424,7 @@ def _crop(H, who, age, mat):
     if who == 'partner':
         top, side, edge = .0125, .0062, .0030
     else:
-        top, side, edge = .0055, .0032, .0016
+        top, side, edge = (.0055, .0032, .0016) if a < 1 else (.0085, .0058, .0034)
     n, r, K = H.few(34000, 9000, .00011 if who == 'partner' else .00010, 7, 5, .55)
 
     def density(c):
@@ -481,7 +481,7 @@ def _beard(H, who, age, mat):
             L = .0050 + .0045 * _smooth(-z, -1.462, -1.440)
             L = L * (.35 + .65 * _smooth(1.515 - z, 0, .035))
             return np.where((z > 1.466) & (c[:, 1] < -.13), .0055, L)
-        return np.where(z > 1.462, .0042, .0050)
+        return np.where(z > 1.462, .0042, .0050) * (1.75 if a == 1 else 1)
 
     def comb(c, p):
         x = np.sign(c[:, 0]) * _smooth(np.abs(c[:, 0]), .001, .012)
@@ -490,7 +490,7 @@ def _beard(H, who, age, mat):
         d[m] = np.stack([x[m] * .9, np.full(m.sum(), -.1), np.full(m.sum(), -.8)], 1)
         return d
 
-    n, r, K = H.few(15000, 5000, .00010, 7, 5, .55) if who == 'partner' else H.few(5000, 2000, .00010, 7, 5, .55)
+    n, r, K = H.few(15000, 5000, .00010, 7, 5, .55) if who == 'partner' else H.few(5000, 2000 if a < 1 else 2900, .00010 if a < 1 else .00013, 7, 5, .55)
     P, c = _short(H, density, n, length, .42, comb, coil=.0008 if who == 'partner' else .0006, turns=1.2, K=K, stray=.30)
     share = {'partner': (0, .38, .92), 'player': (0, .40, .92)}[who][round(a * 2)]
     mel = _grey(H.rng, c, .92, .03 if H.near else .07, share, temple=0)
@@ -511,7 +511,7 @@ def _bob(H, age, mat):
         h = _hairline(c, 'soft') + .0022 * _noise(c, 110, 2)
         by_part = np.exp(-.5 * ((c[:, 0] - part) / .012) ** 2) * (c[:, 1] < -.01) * (c[:, 2] > 1.59)
         rim = np.exp(-.5 * ((h - .006) / .006) ** 2) * (_azel(c) < 85)
-        return _smooth(h, -.0015, .005) * (1 + 1.3 * by_part + 1.1 * rim)
+        return _smooth(h, -.0015, .005) * (1 + 1.3 * by_part + 1.1 * rim + 1.6 * np.exp(-.5 * (((c - [.006, .002, 1.632]) / [.022, .026, .02]) ** 2).sum(1)))
     p, nr, c = H.sample(density, N)
     N = len(p)
     back = _smooth(c[:, 1], -.035, .030)
@@ -540,7 +540,7 @@ def _bob(H, age, mat):
     f = front[:, None]
     W1, W2, W3 = (H.to_real(f * x + (1 - f) * y) for x, y in ((over, mid2), (behind, low2), (tipf, tip2)))
     # start along the skin away from the part, a little lifted
-    away = np.stack([s * .9, .25 + .75 * front, np.full(N, .10)], 1)
+    away = np.stack([s * .9 * (1 - .75 * back), .25 + .75 * np.maximum(front, back), np.full(N, .10)], 1)
     d0 = _tangent(away, nr)
     len1 = np.linalg.norm(W1 - p, axis=1)
     q0 = p + (d0 * .5 + nr * .22) * (len1 * .38)[:, None]
@@ -551,7 +551,7 @@ def _bob(H, age, mat):
     t = np.linspace(0, 1, K)
     lift = (.0020 + .0105 * layer) * (1 - .35 * front * _smooth(c[:, 2], 1.60, 1.56))
     # more body on the crown, flat at the temples
-    lift = lift * (.55 + .95 * _smooth(c[:, 2], 1.56, 1.615)) * (.62 + .38 * _smooth(np.abs(c[:, 0] - part * (1 - back)), 0, .020))
+    lift = lift * (.55 + .95 * _smooth(c[:, 2], 1.56, 1.615)) * (1 - .38 * (1 - _smooth(c[:, 1], -.050, -.012)) * (1 - _smooth(np.abs(c[:, 0] - part), 0, .020)))
     prof = (1 - (1 - np.minimum(t / .34, 1)) ** 1.8)[None]
     P = H.push(P, lift[:, None] * prof - .0004)
     # light wave shared by each clump
@@ -618,7 +618,8 @@ def _bun(H, age, mat):
     a = AGE[age]
     N, r1, K = H.few(24000, 7000, .00011, 18, 11)
     p, nr, c = H.sample(lambda c: _smooth(_hairline(c, 'soft') + .0020 * _noise(c, 120, 2), -.0012, .005) * (1 + 1.6 * np.exp(-.5 * ((_hairline(c, 'soft') - .006) / .007) ** 2)), N)
-    B = H.to_real(np.array([[0, .036, 1.594]]))[0]
+    B = H.to_real(np.array([[0, .013, 1.629]]))[0]       # high on the crown, so it shows from the front too
+    z0 = 1.22                                             # size of the coil
     bd = _unit(B - H.C)
     d0 = _unit(p - H.C)
     M = 1100 if H.near else 600
@@ -627,7 +628,7 @@ def _bun(H, age, mat):
     t = np.linspace(0, 1, K)
     # end on a small ring round the base of the bun, so the hair flows into it
     toward = _tangent(p - B, bd[None])
-    end = _unit(B + toward * .021 - H.C)
+    end = _unit(B + toward * .021 * z0 - H.C)
     om = np.arccos(np.clip((d0 * end).sum(1), -1, 1))[:, None]
     so = np.maximum(np.sin(om), 1e-4)
     D = (np.sin((1 - t[None]) * om) / so)[..., None] * d0[:, None] + (np.sin(t[None] * om) / so)[..., None] * end[:, None]
@@ -638,7 +639,8 @@ def _bun(H, age, mat):
     layer = rng.random(N)
     h = (.0006 + .0042 * layer)[:, None] * (np.minimum(t / .25, 1) ** .8)[None]
     ridge = .0011 * rng.normal(0, 1, M)[lab][:, None] * _smooth(t, .05, .4)[None]
-    h = h + ridge + .007 * _smooth(t, .82, 1)[None]
+    body = .0085 * _smooth(c[:, 2], 1.545, 1.600)[:, None] * (np.sin(np.pi * np.clip(t * .95 + .03, 0, 1)) ** .8)[None]
+    h = h + ridge + .007 * _smooth(t, .82, 1)[None] + body
     P = H.C + D * (H.radius(D) + np.maximum(h, .0003))[..., None]
     G = P[ci]
     P = P + (G[lab] - P) * (.40 * _smooth(t, .1, .7) * (1 - _smooth(t, .85, 1)))[None, :, None]
@@ -647,8 +649,8 @@ def _bun(H, age, mat):
     k = stray.sum()
     P[stray] += (_unit(P[stray] - H.C) * (rng.uniform(.0008, .006, (k, 1)) * np.sin(np.pi * t * .8)[None])[..., None]
                  + rng.normal(0, .0028, (k, 1, 3)) * (np.sin(np.pi * t))[None, :, None])
-    share = (0, .36, .95)[round(a * 2)]
-    mel = _grey(rng, c, .97, .025, share)
+    share, white = (0, .36, .90)[round(a * 2)], (.025, .025, .045)[round(a * 2)]
+    mel = _grey(rng, c, .97, white, share)
     rad = np.where(stray, .00006 if H.near else .00009, r1)[:, None] * _taper(K, 1., .8, .9)[None]
     out = [_curves('hair_dancer', P, rad, mel, mat)]
 
@@ -664,9 +666,9 @@ def _bun(H, age, mat):
 
     def rope(U):
         th = U * turns * 6.283 + .6
-        R = .0265 * (1 - U) ** .60
-        z = .001 + .0320 * U ** .75
-        rr = .0155 - .0035 * U
+        R = z0 * .0265 * (1 - U) ** .60
+        z = .001 + z0 * .0320 * U ** .75
+        rr = z0 * (.0155 - .0035 * U)
         cen = R[..., None] * (np.cos(th)[..., None] * e1 + np.sin(th)[..., None] * e2) + z[..., None] * bd
         radial = np.cos(th)[..., None] * e1 + np.sin(th)[..., None] * e2
         return cen, radial, rr
@@ -678,9 +680,9 @@ def _bun(H, age, mat):
     P2 = B + cen + rho[..., None] * (np.cos(phi)[..., None] * radial + np.sin(phi)[..., None] * bd)
     st = rng.random(N2) < .02
     P2[st] += radial[st] * (rng.uniform(.001, .005, (st.sum(), 1)) * np.sin(np.linspace(0, np.pi, K2))[None])[..., None]
-    mel2 = _grey(rng, np.repeat(np.array([[0, .036, 1.594]]), N2, 0), .97, .025, share)
+    mel2 = _grey(rng, np.repeat(np.array([[0, .013, 1.629]]), N2, 0), .97, white, min(share * 1.25, 1.) if a else 0, 0)
     out.append(_curves('bun_dancer', P2, _taper(K2, r2, .6, .85), mel2, mat))
-    out.append(_core(B + bd * .008, bd, .0265, .019, mat, (.97, .55, .06)[round(a * 2)]))
+    out.append(_core(B + bd * .008, bd, .0265 * z0, .019 * z0, mat, (.97, .55, .06)[round(a * 2)]))
     return out
 
 
@@ -709,6 +711,11 @@ def _hair_rgb(mel):
 BROW = np.array([(.0125, -.1425, 1.5525), (.022, -.1420, 1.5560), (.036, -.1350, 1.5588), (.049, -.1250, 1.5562), (.0575, -.1140, 1.5500)])
 
 
+def _brow_line(who):
+    """The hiker's brows start a little higher and arch softly, which keeps her calm when she looks down."""
+    return BROW + ([(.0012, 0, .0026), (.0006, 0, .0018), (0, 0, .0010), (0, 0, 0), (0, 0, -.0006)] if who == 'hiker' else 0)
+
+
 def _polyline(c, line):
     """Nearest place on a line of points: distance, 0..1 position, direction."""
     best = np.full(len(c), 9.); pos = np.zeros(len(c)); tan = np.zeros((len(c), 3)); off = np.zeros((len(c), 3))
@@ -733,13 +740,13 @@ def _brows(H, who, age, mat):
     n, r0, K = H.few({'hiker': 900, 'dancer': 800, 'partner': 1150, 'player': 1100}[who], 560, .000085, 5, 4, .5)
 
     def density(c):
-        r, u, _, _ = _polyline(_mirror(c), BROW)
+        r, u, _, _ = _polyline(_mirror(c), _brow_line(who))
         w = thick * (.80 + .35 * np.sin(np.pi * np.clip(u * 1.1, 0, 1))) * (1 - .62 * _smooth(u, .55, 1))
         end = _smooth(u, -.01, .07) * (1 - .6 * _smooth(u, .92, 1.0))
         return np.exp(-.5 * (r / (w * .62)) ** 2) * (r < w * 1.7) * end * (.55 + .45 * _smooth(u, 0, .2))
 
     p, nr, c = H.sample(density, n)
-    r, u, tan, off = _polyline(_mirror(c), BROW)
+    r, u, tan, off = _polyline(_mirror(c), _brow_line(who))
     d = tan.copy()
     d[:, 2] += .8 * (1 - _smooth(u, 0, .30)) - .55 * np.clip(off[:, 2] / thick, -1, 1) * _smooth(u, .1, .4)
     d[:, 0] *= np.sign(c[:, 0])
@@ -904,7 +911,7 @@ def _skin_masks(H, body, who, age):
         beard = _smooth(t - z, 0, .008) * _smooth(z, 1.418, 1.434) * _smooth(-y, .054, .066) * (1 - lips) * head
         if who == 'player':
             beard = beard * np.where(AGE[age] == 0, .30, .45 + .55 * _smooth(.036 - x, 0, .010))
-    d, u, _, _ = _polyline(m, BROW)
+    d, u, _, _ = _polyline(m, _brow_line(who))
     beard = np.maximum(beard, .85 * np.exp(-.5 * (d / (.0030 - .0014 * u)) ** 2) * (1 - .5 * _smooth(u, .8, 1)) * head)
     # hands and feet are a little warmer at joints; nails lighter
     hand = _smooth(np.abs(base[:, 0]), .30, .36) * (base[:, 2] < 1.2)
@@ -959,11 +966,13 @@ def _skin_material(who, age):
         col = T.mix(T.math('MULTIPLY', T.math('SUBTRACT', sp, .66, clamp=True), 2.6 * a), col, tuple(tone * [.66, .50, .42]))
     col = T.mix(T.math('MULTIPLY', lips, .85), col, tuple(lip))
     shade = {'hiker': (.055, .030, .018), 'dancer': (.030, .018, .013), 'partner': (.035, .018, .011), 'player': (.018, .009, .006)}[who]
-    pale = tone * .62
+    pale = tone.mean() * np.array([.92, .82, .74])
     sc = np.array(shade) * (1 - .62 * a) + pale * .62 * a
+    if who == 'player' and a == 1:      # grey stubble has to show on deep skin in strong light
+        sc = np.array([.150, .140, .128])
     full = {'hiker': .90, 'dancer': .92, 'partner': .72, 'player': .80}[who]
     col = T.mix(T.math('MULTIPLY', scalp, full), col, tuple(sc))
-    col = T.mix(T.math('MULTIPLY', beard, .62 if who == 'partner' else .40), col, tuple(sc))
+    col = T.mix(T.math('MULTIPLY', beard, .62 if who == 'partner' or (who == 'player' and a == 1) else .40), col, tuple(sc))
     mul = T.new('ShaderNodeVectorMath', operation='SCALE')
     T.link(col, mul.inputs[0]); T.link(var, mul.inputs['Scale'])
     T.link(mul.outputs[0], b.inputs['Base Color'])
@@ -1021,7 +1030,7 @@ def _eye_material(who, age):
     white = np.array([.55, .51, .48]) * (1 - .06 * AGE[age])
     if who in ('partner', 'player'):
         white = white * [.92, .88, .84]
-    for pos, c in ((.180, iris * 1.2), (.33, iris * .85), (.42, iris * .42), (.462, iris * .25), (.495, white * .80), (.56, white), (.85, white * [.96, .84, .80])):
+    for pos, c in ((.180, iris * 1.2), (.33, iris * .85), (.43, iris * .42), (.480, iris * .25), (.515, white * .72), (.58, white * .92), (.80, white * [.66, .56, .52])):
         k = e.new(pos); k.color = (*np.clip(c, 0, 1), 1)
     T.link(ramp.outputs[0], b.inputs['Base Color'])
     b.inputs['Roughness'].default_value = .30

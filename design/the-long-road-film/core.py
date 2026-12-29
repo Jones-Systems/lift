@@ -314,10 +314,12 @@ class Person:
             a0 = Df @ Pf[:, 0]; b0 = Dh @ Pf[:, 0]; a0 = unit(a0 - (a0 @ w) * w); b0 = unit(b0 - (b0 @ w) * w); tw = math.degrees(math.atan2(np.cross(a0, b0) @ w, a0 @ b0))
             D['farm2'+s] = about(w, tw * .6) @ Df; H['hand'+s] = grow('hand'+s, 'farm2'+s); D['hand'+s] = Dh
             c = float(q.get('curl'+s, .25)); ax = np.cross(Pf[:, 1], Pf[:, 2])
+            # the base body spreads its fingers; a real hand lets them lie together, more so when it closes
+            flat = lambda f: (lambda e: math.atan2(e @ Pf[:, 0], e @ Pf[:, 1]))(J[f+'2'+s] - J[f+'1'+s]); mid = flat('m'); near = .45 + .5 * smooth(c, .1, .8)
             for f, m in (('i', .9), ('m', 1.), ('r', 1.06), ('l', 1.1)):
-                p = 'hand'+s
+                p = 'hand'+s; side = about(np.cross(Pf[:, 0], Pf[:, 1]), math.degrees(flat(f) - mid) * near)
                 for k, deg in ((1, 62), (2, 78), (3, 42)):
-                    b = f + str(k) + s; H[b] = grow(b, p); D[b] = D[p] @ about(ax, deg * (c - .12) * m); p = b
+                    b = f + str(k) + s; H[b] = grow(b, p); D[b] = D[p] @ about(ax, deg * (c - .12) * m) @ (side if k == 1 else np.eye(3)); p = b
             p = 'hand'+s; tx = Pf[:, 1]
             for k, deg in ((1, 26), (2, 24), (3, 40)):
                 b = 't' + str(k) + s; H[b] = grow(b, p); D[b] = D[p] @ about(tx if k == 1 else ax, (sd * -1 if k == 1 else .6) * deg * (c - .12)); p = b

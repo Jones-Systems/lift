@@ -2,7 +2,9 @@
 import glob, os, subprocess, sys
 import numpy as np
 from PIL import Image
-OUT = os.environ.get('FILM_OUT', '/tmp/claude-0/s/154003064515/scratchpad/out'); PUB = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../apps/form-website/public')
+OUT = os.environ.get('FILM_OUT', '/tmp/claude-0/s/154003064515/scratchpad/out'); PUB = os.environ.get('FILM_PUB', os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../apps/form-website/public'))
+
+def core_smooth(x): return x * x * (3 - 2 * x)
 
 def grade(a):
     """A little depth and warmth, the same for every scene."""
@@ -17,7 +19,7 @@ def loop(n, w=1440, rate=24):
     m = P.mean(0); s = np.abs(P - m).max(0).max(-1); from scipy.ndimage import gaussian_filter, maximum_filter; mov = np.clip((gaussian_filter(maximum_filter(s, 9), 3) - 10) / 14, 0, 1)[..., None]; P = m + (P - m) * mov
     y1 = H - round(float(z['box'][1]) * H); x0 = round(float(z['box'][0]) * W); y0 = max(0, min(H - h, y1 - h)); x0 = max(0, min(W - w0, x0)); f = np.ones((h, w0), np.float32)
     if h < H or w0 < W:
-        e = 14; r = np.linspace(0, 1, e); 
+        e = int(.045 * W); r = core_smooth(np.linspace(0, 1, e))
         if y0 > 0: f[:e] *= r[:, None]
         if y0 + h < H: f[-e:] *= r[::-1][:, None]
         if x0 > 0: f[:, :e] *= r

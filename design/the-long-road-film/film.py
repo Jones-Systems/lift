@@ -41,7 +41,7 @@ def region(shot, times):
                 d = s.matrix_world.to_3x3() @ Vector((0, 0, -1)); base = min(x.z for x in w)
                 if d.z < -.05: w.append(v + d * min((v.z - max(base, 0)) / -d.z, 6))
         pts += [world_to_camera_view(sc, cam, v)[:2] for v in w]
-    P = np.array(pts); a, b = P.min(0) - (.035, .05), P.max(0) + (.035, .07); a, b = np.clip(a, 0, 1), np.clip(b, 0, 1); return a, b
+    P = np.array(pts); a, b = P.min(0) - (.07, .10), P.max(0) + (.07, .08); a, b = np.clip(a, 0, 1), np.clip(b, 0, 1); return a, b
 
 def load(path): im = bpy.data.images.load(path); im.colorspace_settings.name = 'Non-Color'; w, h = im.size; a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); return a.reshape(h, w, 4)[..., :3]
 

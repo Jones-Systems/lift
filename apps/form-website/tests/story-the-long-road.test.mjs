@@ -58,18 +58,20 @@ test('the three ages are real text that belongs to picture eight', () => {
   assert.equal((full.match(/class="lr-age"/g) ?? []).length, 3);
 });
 
-test('findings carry their sources and are kept apart from results of Form', async () => {
-  const css = await readFile(join(root, 'public/story-the-long-road.css'), 'utf8');
-  assert.ok(findings.length >= 1 && findings.length <= 2);
+test('the finding carries its source and is kept apart from results of Form', () => {
+  assert.equal(findings.length, 1);
+  const eight = full.slice(full.indexOf('id="scene-8"'), full.indexOf('id="scene-9"'));
   for (const {text: line, source, href} of findings) {
     assert.match(href, /^https:\/\/doi\.org\/10\./);
-    assert.ok(full.includes(`${line} <a href="${href}">${source}</a>`), href);
+    assert.ok(eight.includes(`<p>${line}</p><p class="lr-source"><a href="${href}">${source}</a> <span>From supervised studies, not Form results.</span></p>`), href);
   }
-  assert.ok(full.includes('From supervised studies, not Form results.'));
-  const hidden = (css.match(/li\+li\{display:none\}/g) ?? []).length;
-  assert.ok(hidden > 0);
-  assert.equal(hidden, (css.match(/\.lr-on \.lr-more\{display:block\}/g) ?? []).length, 'a finding left out of the picture is shown at the foot');
-  assert.ok(full.slice(full.indexOf('class="lr-more"')).includes(findings[1].href));
+  assert.doesNotMatch(text(full), /nursing.home/i);
+});
+
+test('the closing picture is number eleven, and picture ten until it exists', () => {
+  const closing = html => /<img class="lr-close-picture" src="([^"]+)"/.exec(html)?.[1];
+  assert.equal(closing(full), '../../assets/story-the-long-road-10.webp');
+  assert.equal(closing(storyPage({names: [...everyName, 'story-the-long-road-11.webp']})), '../../assets/story-the-long-road-11.webp');
 });
 
 test('the words stay calm, make no medical claims and say what is real', () => {

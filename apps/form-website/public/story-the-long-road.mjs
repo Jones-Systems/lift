@@ -7,7 +7,7 @@
   const page = document.documentElement;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   // Very low windows, such as a page enlarged to 400%, read better as the still version.
-  const room = matchMedia('(min-height: 500px), (min-height: 300px) and (min-width: 641px)');
+  const room = matchMedia('(min-height: 500px), (min-height: 300px) and (min-width: 660px)');
   const able = CSS.supports('width', '1cqw') && CSS.supports('height', '1lvh');
   const moving = () => page.classList.contains('lr-on');
   const shape = () => page.classList.toggle('lr-on', able && room.matches && !calm.matches);
@@ -19,6 +19,7 @@
   const NEAR = .1;        // how much faster than the pictures the words travel, wide screens
   const DRIFT = 14;       // how far the words drift each way while they hold, tall screens
   const EASE = .62;       // travel speed at rest, compared with the average
+  const LINGER = .27;     // when a lingering scene reaches its second spot, in lengths after its rest
   const FOLLOW = 20;      // time constant of the light follow, in ms
 
   addEventListener('DOMContentLoaded', () => {
@@ -30,7 +31,7 @@
       image: node.querySelector('img'), held: node.hasAttribute('data-hold'), words: node.querySelector('.lr-words'), film: null, visible: null
     }));
     const last = scenes.length - 1;
-    const map = {top: 0, stops: [], wide: 0, high: 0, hold: false};
+    const map = {top: 0, stops: [], knots: [], wide: 0, high: 0, hold: false};
     let place = 0, shown = null, frame = 0, before = 0, paused = Boolean(navigator.connection?.saveData), watched = '';
 
     // Layout ---------------------------------------------------------------------------
@@ -49,18 +50,23 @@
       });
       const end = scenes[last];
       map.stops = [...scenes.map(scene => [scene.at, scene.rest]), [end.at + end.length / 2, end.left + end.width - map.wide]];
-      const slopes = map.stops.slice(1).map(([s, x], index) => (x - map.stops[index][1]) / (s - map.stops[index][0]));
-      map.pace = map.stops.map((_, index) => index === 0 ? slopes[0] * .9 : index > last ? slopes[last] * .4 : EASE * Math.min(slopes[index - 1], slopes[index]));
+      // A scene may linger on a second spot of its picture before the road goes on.
+      map.knots = map.stops.flatMap((stop, index) => {
+        const scene = scenes[index], linger = scene ? parseFloat(getComputedStyle(scene.node).getPropertyValue('--linger')) : NaN;
+        return linger > 0 ? [stop, [scene.at + scene.length * LINGER, scene.left + (scene.width - map.wide) * linger]] : [stop];
+      });
+      const slopes = map.knots.slice(1).map(([s, x], index) => (x - map.knots[index][1]) / (s - map.knots[index][0])), final = slopes.length;
+      map.pace = map.knots.map((_, index) => index === 0 ? slopes[0] * .9 : index === final ? slopes[final - 1] * .4 : EASE * Math.min(slopes[index - 1], slopes[index]));
     }
     // Scroll distance to journey: a smooth, monotone curve through every scene at rest.
-    function cell(scroll) {
+    function cell(scroll, stops = map.stops) {
       let index = 0;
-      while (index < last && scroll >= map.stops[index + 1][0]) index += 1;
-      const from = map.stops[index], to = map.stops[index + 1];
+      while (index < stops.length - 2 && scroll >= stops[index + 1][0]) index += 1;
+      const from = stops[index], to = stops[index + 1];
       return {index, from, to, t: clamp((scroll - from[0]) / (to[0] - from[0]))};
     }
     function travel(scroll) {
-      const {index, from, to, t} = cell(scroll), span = to[0] - from[0], t2 = t * t, t3 = t2 * t;
+      const {index, from, to, t} = cell(scroll, map.knots), span = to[0] - from[0], t2 = t * t, t3 = t2 * t;
       return (2 * t3 - 3 * t2 + 1) * from[1] + (t3 - 2 * t2 + t) * span * map.pace[index] + (3 * t2 - 2 * t3) * to[1] + (t3 - t2) * span * map.pace[index + 1];
     }
     const inside = () => clamp(scrollY - map.top, 0, map.stops[last + 1][0]);
@@ -80,7 +86,7 @@
         scene.share = seen / map.wide;
         const still = map.hold || scene.held;
         const out = index === last ? 1 : 1 - (still ? smooth(.34, .47, away) : smooth(.4, .66, away));
-        const into = index === 0 ? 1 : still ? smooth(-.47, -.34, away) : smooth(-.6, -.3, away);
+        const into = index === 0 ? 1 : scene.held ? smooth(-.34, -.1, away) : still ? smooth(-.47, -.34, away) : smooth(-.6, -.3, away);
         const light = Math.min(out, into);
         const offset = still || (index === last && away > 0) ? x - left - (still ? clamp(away, -.5, .5) * 2 * DRIFT : 0) : scene.rest - left - (x - scene.rest) * NEAR;
         if (light > 0) scene.words.style.transform = `translate3d(${snap(offset)}px,0,0)`;
@@ -92,7 +98,7 @@
       });
       // The turn: the light comes up, holds for a breath, and clears on the open field.
       const turn = scenes.findIndex(scene => scene.held);
-      const glow = turn < 1 ? 0 : .94 * smooth(turn - .72, turn - .46, spot) * (1 - smooth(turn - .3, turn - .02, spot));
+      const glow = turn < 1 ? 0 : .6 * smooth(turn - .8, turn - .58, spot) * (1 - smooth(turn - .46, turn - .1, spot));
       if (glow !== dawn.light) { dawn.light = glow; dawn.style.opacity = glow; }
       if (glow > 0) dawn.style.transform = `translate3d(${x}px,0,0)`;
       cue.style.opacity = 1 - smooth(.02, .16, spot);
@@ -134,7 +140,8 @@
       Object.assign(video, {muted: true, defaultMuted: true, loop: true, playsInline: true, preload: eager ? 'auto' : 'none', tabIndex: -1});
       video.setAttribute('playsinline', ''); video.setAttribute('aria-hidden', 'true');
       for (const [src, type] of [[webm, 'video/webm'], [mp4, 'video/mp4']]) if (src) video.append(Object.assign(document.createElement('source'), {src, type}));
-      video.addEventListener('playing', () => video.requestVideoFrameCallback ? video.requestVideoFrameCallback(() => video.classList.add('lr-live')) : video.classList.add('lr-live'));
+      // The first frame is the poster's moment, so the film fades in over it before it has moved on.
+      for (const event of ['loadeddata', 'playing']) video.addEventListener(event, () => video.classList.add('lr-live'), {once: true});
       video.lastChild.addEventListener('error', () => video.remove());
       scene.image.after(video);
       return scene.film = video;
