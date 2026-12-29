@@ -17,6 +17,9 @@ export const LIFTS: readonly Lift[] = [
 ];
 export const liftOf = (id: LiftId): Lift => LIFTS.find((lift) => lift.id === id)!;
 
+/** Starting weights after weeks away, about a third under the last ones. */
+export const LIGHTER: Readonly<Record<LiftId, number>> = { 'back-squat': 65, 'bent-over-row': 45, 'overhead-press': 35 };
+
 export type Slot = Readonly<{ id: string; lift: LiftId; n: number; weight: number; reps: number }>;
 /** Tuesday's workout as nine places a set can go. The place gives the set its id. */
 export const PLAN: readonly Slot[] = LIFTS.flatMap((lift) => Array.from({ length: lift.sets }, (_, i) => ({ id: `tue-${lift.id}-${i + 1}`, lift: lift.id, n: i + 1, weight: lift.weight, reps: lift.reps })));

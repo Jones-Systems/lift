@@ -2,12 +2,12 @@
 // opens on the last set you did, with one way on. Connection is one quiet line on that page.
 import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { changeSet, done, inWords, liftOf, logSet, PLAN, removeSet, type SetRecord, upper } from './model';
+import { changeSet, done, inWords, liftOf, LIGHTER, logSet, PLAN, removeSet, type SetRecord, upper } from './model';
 import { Btn, Later, Page, Rise, Step, T, Undo, useSet, useStart, type VersionProps } from './ui';
 
 type Scene = 'died' | 'place' | 'set' | 'later' | 'ahead' | 'end' | 'weeks' | 'first';
-type S = { scene: Scene; sets: readonly SetRecord[]; /** Where the phone is opened next. */ next: Scene; ahead: boolean; undo: { text: string; sets: readonly SetRecord[]; scene: Scene } | null; light: boolean };
-const base: S = { scene: 'died', sets: done(5, 2), next: 'ahead', ahead: true, undo: null, light: false };
+type S = { scene: Scene; sets: readonly SetRecord[]; /** Where the phone is opened next. */ next: Scene; ahead: boolean; undo: { text: string; sets: readonly SetRecord[]; scene: Scene } | null; light: boolean; /** Where "Not now" goes when nothing is logged yet. */ from: Scene };
+const base: S = { scene: 'died', sets: done(5, 2), next: 'ahead', ahead: true, undo: null, light: false, from: 'first' };
 const STATES: Record<string, S> = {
   closed: base,
   place: { ...base, scene: 'place', sets: done(6, 2) },
@@ -32,7 +32,7 @@ export function V5({ state }: VersionProps) {
       <View style={st.middle}><T v="title">The end of Tuesday</T><T v="lead" style={st.para}>{`${upper(inWords(now.sets.length))} sets. ${now.sets.some((x) => x.where === 'phone') ? 'They are on this phone, and go to your account when there is signal.' : 'They are in your account.'}`}</T><T tone="soft">Your place is kept either way.</T></View>
     </Page>);
   if (now.scene === 'weeks') return (
-    <Page name="weeks" foot={<View style={st.gap}><Btn label="Begin a little lighter" onPress={() => put({ scene: 'set', sets: [], light: true, ahead: false })} /><Btn kind="plain" label="Use the same weights" onPress={() => put({ scene: 'set', sets: [], light: false, ahead: false })} /></View>}>
+    <Page name="weeks" foot={<View style={st.gap}><Btn label="Begin a little lighter" onPress={() => put({ scene: 'set', sets: [], light: true, ahead: false, from: 'weeks' })} /><Btn kind="plain" label="Use the same weights" onPress={() => put({ scene: 'set', sets: [], light: false, ahead: false, from: 'weeks' })} /></View>}>
       <T tone="soft">You were here on 9 November</T><T v="title" style={st.sub}>The {last ? placeOf(last) : 'third press'}, 45 pounds, 8 times</T>
       <T v="lead" style={st.para}>That is seven weeks ago. Everything before it is kept. Lighter today would be squat 65, row 45 and press 35.</T></Page>);
   if (now.scene === 'first') return (
@@ -82,10 +82,10 @@ function Place({ now, put }: Part) {
 }
 
 function OneSet({ now, put }: Part) {
-  const slot = PLAN[now.sets.length], lift = liftOf(slot.lift), from = now.light ? { 'back-squat': 65, 'bent-over-row': 45, 'overhead-press': 35 }[slot.lift] : slot.weight, [weight, setWeight] = useState(from), [reps, setReps] = useState(slot.reps);
+  const slot = PLAN[now.sets.length], lift = liftOf(slot.lift), from = now.light ? LIGHTER[slot.lift] : slot.weight, [weight, setWeight] = useState(from), [reps, setReps] = useState(slot.reps);
   return (
     <Page name="set" foot={<View style={st.gap}><View style={st.two}><Step label="Weight" unit="pounds" value={weight} by={5} onChange={setWeight} style={st.grow} /><Step label="Reps" unit="times" value={reps} least={1} onChange={setReps} style={st.grow} /></View><Btn label="Log this set" onPress={() => put({ scene: 'place', sets: logSet(now.sets, slot, { weight, reps }, false) })} /></View>}>
-      <Btn kind="link" icon="bookmark" label={now.sets.length ? 'Back to your place' : 'Not now'} onPress={() => put({ scene: now.sets.length ? 'place' : 'first' })} style={st.start} />
+      <Btn kind="link" icon="bookmark" label={now.sets.length ? 'Back to your place' : 'Not now'} onPress={() => put({ scene: now.sets.length ? 'place' : now.from })} style={st.start} />
       <T v="title" style={st.sub}>{upper(nth[slot.n - 1])} {lift.name.toLowerCase()}</T>
       <T v="lead" style={st.para}>{lift.cue}</T>
     </Page>

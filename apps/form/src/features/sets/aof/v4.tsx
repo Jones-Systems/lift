@@ -2,15 +2,15 @@
 // below it. It says what it can't tell yet, and how much of it is only on this phone. Tap it to see every set behind it.
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { inWords, LIFTS, PLAN, plural, upper } from './model';
+import { inWords, LIFTS, LIGHTER, PLAN, plural, upper } from './model';
 import { Ask, Btn, Chips, Ico, Later, Rise, Step, T, Tabs, Tap, Undo, useAfter, useScreen, useSet, useStart, type TabId, type VersionProps } from './ui';
 
 type Batch = { name: string; count: number; words: string };
 type S = {
   tab: TabId; day: 1 | 2 | 3 | 9; before: readonly Batch[]; now: number; here: number; open: boolean; later: boolean;
-  pick: string; reps: number; /** Three sets from a tablet, two of them already counted. */ tablet: 'none' | 'once' | 'all'; plan: 'asleep' | 'broken' | 'on'; said: string | null; answer: 'none' | 'waits' | 'came';
+  pick: string; reps: number; /** Three sets from a tablet, two of them already counted. */ tablet: 'none' | 'once' | 'all'; plan: 'asleep' | 'broken' | 'on'; said: string | null; answer: 'none' | 'waits' | 'came'; light: boolean;
 };
-const one: S = { tab: 'today', day: 1, before: [], now: 0, here: 0, open: false, later: false, pick: 'Push-up', reps: 8, tablet: 'none', plan: 'asleep', said: null, answer: 'none' };
+const one: S = { tab: 'today', day: 1, before: [], now: 0, here: 0, open: false, later: false, pick: 'Push-up', reps: 8, tablet: 'none', plan: 'asleep', said: null, answer: 'none', light: false };
 const sunday: Batch = { name: 'Sunday', count: 1, words: 'Push-up, 8 reps' }, tuesday: Batch = { name: 'Tuesday', count: 9, words: 'Squat 95 lb, row 65 lb, press 45 lb' };
 const two: S = { ...one, day: 2, before: [sunday] }, three: S = { ...one, day: 3, before: [sunday, tuesday], tablet: 'once' };
 const STATES: Record<string, S> = {
@@ -71,7 +71,7 @@ function Today({ now, put }: Part) {
   if (now.day === 2) return <Second now={now} put={put} />;
   if (now.day === 9) return (
     <View style={st.gap}><T v="title">They still count</T><T v="lead" tone="soft">Seven weeks is a while, so today starts lighter: squat 65, row 45, press 35 lb.</T>
-      <Btn label="Start with one set" onPress={() => put({ day: 2, plan: 'on' })} /><Btn kind="plain" label="Use the weights from November" onPress={() => put({ day: 2, plan: 'on' })} /></View>);
+      <Btn label="Start with one set" onPress={() => put({ day: 2, plan: 'on', light: true })} /><Btn kind="plain" label="Use the weights from November" onPress={() => put({ day: 2, plan: 'on' })} /></View>);
   return (
     <View style={st.gap}>
       {now.tablet === 'none' ? null : (
@@ -90,7 +90,7 @@ function Second({ now, put }: Part) {
   if (now.plan === 'asleep') return <View style={st.gap}><T v="title">Squat, row and press</T><T tone="soft">Your first full workout. 9 sets, about 35 minutes. Stop whenever you like: what you did still counts.</T><Btn label="Start workout" onPress={() => put({ plan: 'on' })} /><Btn kind="link" label="Just one set again" onPress={() => put({ plan: 'on' })} /></View>;
   if (now.now >= 9) return <Rise style={st.gap}><T v="title">Nine more</T><T tone="soft">{now.here ? 'They go to your account by themselves when you’re back in signal.' : 'All in your account.'}</T><Btn label="Done for today" onPress={() => put({ later: true })} /><Btn kind="link" icon="undo-2" label="Undo the last set" onPress={() => log(-1)} /></Rise>;
   return (
-    <View style={st.gap}><View><T tone="soft">Set {slot.n} of 3</T><T v="title">{lift.name}, {slot.weight} lb</T></View><T tone="soft">{lift.cue}</T>
+    <View style={st.gap}><View><T tone="soft">Set {slot.n} of 3</T><T v="title">{lift.name}, {now.light ? LIGHTER[slot.lift] : slot.weight} lb</T></View><T tone="soft">{lift.cue}</T>
       <Step label="Reps" unit="reps" value={reps} least={1} onChange={setReps} /><Btn label="Log set" onPress={() => log(1)} />
       <View style={st.pair}>{now.now ? <Btn kind="link" icon="undo-2" label="Undo" onPress={() => log(-1)} /> : null}<Btn kind="link" label="Log the rest as planned" onPress={() => log(9)} /><Btn kind="link" label="Stop here" onPress={() => put({ later: true })} /></View></View>
   );

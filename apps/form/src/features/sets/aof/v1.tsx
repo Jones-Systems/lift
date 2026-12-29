@@ -2,7 +2,7 @@
 // In the gym nothing about it is shown, because everything the workout needs is already on the phone.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { arrive, LIFTS, liftOf, logSet, PLAN, plural, type LiftId, type SetRecord, whereWords } from './model';
+import { arrive, LIFTS, LIGHTER, liftOf, logSet, PLAN, plural, type LiftId, type SetRecord, whereWords } from './model';
 import { Person } from './Person';
 import { Btn, Ico, Later, Page, Rise, Sheet, Step, Switch, T, Tap, Undo, useAfter, useSet, useStart, type VersionProps } from './ui';
 
@@ -42,10 +42,10 @@ function Home({ now, put }: Part) {
   const { k, low } = useSet(), [open, setOpen] = useState<Item | null>(null), [gone, setGone] = useState(false), [place, setPlace] = useState(false), [gym, setGym] = useState('Elm Street gym');
   useAfter(now.pack === 'coming', 420, () => put(now.here < 5 ? { here: now.here + 1 } : { pack: 'on' }));
   useAfter(now.press === 'coming', 900, () => put({ press: 'here' }));
-  const on = now.pack === 'on', first = now.day === 'first', back = now.day === 'back', then = now.day === 'next', elm = gym === 'Elm Street gym', light = back ? 65 : 95;
+  const on = now.pack === 'on', first = now.day === 'first', back = now.day === 'back', then = now.day === 'next', elm = gym === 'Elm Street gym';
   const lead = first ? 'Your first workout came with the app. It works with no signal.' : back ? 'The workout on this phone is from 9 November, so its weights are old.' : elm ? 'No signal there on your last two visits.' : 'You usually have signal there.';
   const detail = (id: Item) => {
-    if (id === 'sets') return <T tone="soft">{LIFTS.map((l) => `${l.short} 3 × ${l.reps} at ${first ? 'a weight you choose' : `${l.id === 'back-squat' ? light : l.weight} lb`}`).join('. ')}.</T>;
+    if (id === 'sets') return <T tone="soft">{LIFTS.map((l) => `${l.short} 3 × ${l.reps} at ${first ? 'a weight you choose' : `${back ? LIGHTER[l.id] : l.weight} lb`}`).join('. ')}.</T>;
     if (id === 'last') return <T tone="soft">{first ? 'Nothing yet. After your first set Form asks how it felt and works from that.' : `${back ? '9 November' : 'Thursday'}: squat 95 lb, row 65 lb, press 45 lb.`}</T>;
     if (id === 'swaps') return <T tone="soft">{Object.values(SWAPS).flat().join(', ')}. Any other movement needs signal.</T>;
     if (id === 'cues') return <T tone="soft">Two short cues for each lift. The timer runs on the phone alone.</T>;
@@ -117,7 +117,7 @@ function NoSignal({ now, put }: Part) {
 }
 
 function Train({ now, put }: Part) {
-  const { k, low } = useSet(), at = Math.min(now.sets.length, 8), slot = PLAN[at], lift = liftOf(slot.lift), last = now.sets[now.sets.length - 1];
+  const { k, low } = useSet(), at = Math.min(now.sets.length, 8), plan = PLAN[at], slot = now.day === 'back' ? { ...plan, weight: LIGHTER[plan.lift] } : plan, lift = liftOf(slot.lift), last = now.sets[now.sets.length - 1];
   const [draft, setDraft] = useState({ weight: slot.weight, reps: slot.reps, at }), [swap, setSwap] = useState(false), [name, setName] = useState<string | null>(null);
   const mine = draft.at === at ? draft : { weight: slot.weight, reps: slot.reps, at };
   const log = () => { const sets = logSet(now.sets, slot, mine, false); put(sets.length === 9 ? { sets, scene: 'end' } : { sets }); if (slot.n === 3) setName(null); };

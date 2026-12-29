@@ -2,13 +2,13 @@
 // reads the workout back in plain sentences, asks the few things that aren't clear, one at a time, and is done.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { arrive, changeSet, done, inWords, LIFTS, liftOf, logSet, PLAN, type SetRecord, upper } from './model';
+import { arrive, changeSet, done, inWords, LIFTS, liftOf, LIGHTER, logSet, PLAN, type SetRecord, upper } from './model';
 import { Btn, Ico, Later, Page, Rise, Step, T, Tap, Undo, useAfter, useSet, useStart, type VersionProps } from './ui';
 
 type Scene = 'train' | 'read' | 'signed' | 'later' | 'evening' | 'back';
 type Asked = 'watch' | 'gap';
-type S = { scene: Scene; day: 'usual' | 'first'; sets: readonly SetRecord[]; asks: readonly Asked[]; undo: { text: string; sets: readonly SetRecord[]; asks: readonly Asked[] } | null; lateStill: boolean; again: boolean };
-const base: S = { scene: 'train', day: 'usual', sets: done(7, 2), asks: ['watch'], undo: null, lateStill: false, again: false };
+type S = { scene: Scene; day: 'usual' | 'first'; sets: readonly SetRecord[]; asks: readonly Asked[]; undo: { text: string; sets: readonly SetRecord[]; asks: readonly Asked[] } | null; lateStill: boolean; again: boolean; light: boolean };
+const base: S = { scene: 'train', day: 'usual', sets: done(7, 2), asks: ['watch'], undo: null, lateStill: false, again: false, light: false };
 const STATES: Record<string, S> = {
   train: base,
   'read-back': { ...base, scene: 'read', sets: done(8, 2), asks: ['watch', 'gap'] },
@@ -23,7 +23,7 @@ const THIRD = PLAN[2].id, nth = ['first', 'second', 'third'];
 
 export function V6({ state }: VersionProps) {
   const [now, set] = useStart(STATES, state), put = (next: Partial<S>) => set((old) => ({ ...old, undo: null, ...next }));
-  if (now.scene === 'train') return <Train now={now} put={put} />;
+  if (now.scene === 'train') return <Train key={now.sets.length} now={now} put={put} />;
   if (now.scene === 'read') return <ReadBack now={now} put={put} />;
   if (now.scene === 'signed') return <Signed now={now} put={put} />;
   if (now.scene === 'later') return <Later when="Tuesday evening" time="8:10" onOpen={() => put({ scene: 'evening', sets: arrive(now.sets) })} />;
@@ -33,15 +33,15 @@ export function V6({ state }: VersionProps) {
 type Part = { now: S; put: (next: Partial<S>) => void };
 
 function Train({ now, put }: Part) {
-  const at = Math.min(now.sets.length, 8), slot = PLAN[at], lift = liftOf(slot.lift), [weight, setWeight] = useState(slot.weight), [reps, setReps] = useState(slot.reps), left = 9 - now.sets.length;
-  const finish = (sets: readonly SetRecord[]) => put({ scene: 'read', sets, asks: sets.length < 9 ? ['watch', 'gap'] : ['watch'] });
+  const at = Math.min(now.sets.length, 8), slot = PLAN[at], lift = liftOf(slot.lift), [weight, setWeight] = useState(now.light ? LIGHTER[slot.lift] : slot.weight), [reps, setReps] = useState(slot.reps), left = 9 - now.sets.length;
+  const finish = (sets: readonly SetRecord[]) => put({ scene: 'read', sets, asks: now.light || sets.length < 3 ? [] : sets.length === 8 ? ['watch', 'gap'] : ['watch'] });
   return (
     <Page name={`train-${at}`} foot={<View style={st.gap}><View style={st.two}><Step label="Weight" unit="pounds" value={weight} by={5} onChange={setWeight} style={st.grow} /><Step label="Reps" unit="times" value={reps} least={1} onChange={setReps} style={st.grow} /></View>
-      <Btn label="Log this set" onPress={() => { const sets = logSet(now.sets, slot, { weight, reps }, false); if (sets.length === 9) finish(sets); else put({ sets }); }} /><Btn kind="link" label="Finish here" onPress={() => finish(now.sets)} /></View>}>
+      <Btn label="Log this set" onPress={() => { const sets = logSet(now.sets, slot, { weight, reps }, false); if (sets.length === 9) finish(sets); else put({ sets }); }} /><Btn kind="link" label={now.sets.length ? 'Finish here' : 'Not now'} onPress={() => (now.sets.length ? finish(now.sets) : put({ scene: 'back' }))} /></View>}>
       <T tone="soft">{left === 1 ? 'The last set today' : `${upper(inWords(left))} sets left`}</T>
       <T v="title" style={st.sub}>{lift.name}, the {nth[slot.n - 1]} of three</T>
       <T v="lead" style={st.para}>{lift.cue}</T>
-      <T tone="soft">Last set: {now.sets[now.sets.length - 1]?.reps} times at {now.sets[now.sets.length - 1]?.weight} pounds.</T>
+      {now.sets.length ? <T tone="soft">Last set: {now.sets[now.sets.length - 1].reps} times at {now.sets[now.sets.length - 1].weight} pounds.</T> : null}
     </Page>
   );
 }
@@ -104,15 +104,15 @@ function Evening({ now, put }: Part) {
 }
 function Back({ put }: Pick<Part, 'put'>) {
   const { k } = useSet(), [open, setOpen] = useState(false);
-  const start = () => put({ scene: 'train', sets: done(7, 7) });
+  const start = (light: boolean) => put({ scene: 'train', sets: [], light, again: false });
   return (
-    <Page name="back" foot={<View style={st.gap}><Btn label="Lighter today" onPress={start} /><Btn kind="plain" label="The same as then" onPress={start} /></View>}>
+    <Page name="back" foot={<View style={st.gap}><Btn label="Lighter today" onPress={() => start(true)} /><Btn kind="plain" label="The same as then" onPress={() => start(false)} /></View>}>
       <T tone="soft">Tuesday, 28 December</T>
       <T v="title" style={st.sub}>Last time, read back</T>
       <T v="lead" style={st.para}>On 9 November you did squats at 95 pounds, rows at 65 and presses at 45, three sets each.</T>
       <T v="lead">Does that still sound right for today?</T>
       <Tap label="What lighter means" open={open} onPress={() => setOpen(!open)} style={st.more}><T v="strong" tone="main">What lighter means</T><Ico name={open ? 'chevron-up' : 'chevron-down'} tone="main" /></Tap>
-      {open ? <Rise style={[st.next, { backgroundColor: k.quiet }]}><T>Squats at 65, rows at 45, presses at 35, two sets of each. You can go up during the workout.</T></Rise> : null}
+      {open ? <Rise style={[st.next, { backgroundColor: k.quiet }]}><T>Squats at 65, rows at 45, presses at 35. You can go up during the workout, or finish early.</T></Rise> : null}
     </Page>
   );
 }

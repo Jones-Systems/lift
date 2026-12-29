@@ -50,7 +50,7 @@ type Part = { now: S; put: (next: Partial<S>) => void };
 function nameOf(thing: Thing, now: S): string {
   if (thing === 'workout') return `Tuesday’s workout, ${plural(now.sets.length, 'set')}`;
   if (thing === 'old') return `9 November, ${plural(now.sets.length, 'set')}`;
-  if (thing === 'first') return `Your first workout, ${plural(now.reps, 'set')}`;
+  if (thing === 'first') return `${now.day === 'back' ? 'Today’s workout' : 'Your first workout'}, ${plural(now.reps, 'set')}`;
   return thing === 'move' ? `Thursday’s workout, moved to ${now.moved}` : 'Your question for Coach';
 }
 function Shelf({ now, put }: Part) {
@@ -69,7 +69,7 @@ function Shelf({ now, put }: Part) {
       : <Btn kind="link" label="Put it back on Thursday" onPress={() => take('move')} style={st.start} />;
     if (thing === 'ask') return (
       <View style={st.gapS}><TextInput value={now.question ?? ''} onChangeText={(question) => put({ question })} multiline accessibilityLabel="Your question" style={[st.edit, { color: k.ink, backgroundColor: k.raised }]} /><Btn kind="link" label="Take it back" onPress={() => take('ask')} style={st.start} /></View>);
-    if (thing === 'first') return <T tone="soft">Back squat, no weight. If you lose this phone, this goes with it.</T>;
+    if (thing === 'first') return <T tone="soft">{now.day === 'back' ? 'Squat 65 lb and row 45 lb, 8 reps each.' : 'Back squat, no weight. If you lose this phone, this goes with it.'}</T>;
     return <Sets now={now} put={put} />;
   };
   return (
@@ -107,6 +107,18 @@ function Sets({ now, put }: Part) {
   );
 }
 
+/** A short workout done right on Today. Each set drops onto the shelf below. */
+function Quick({ now, put, total, title, words }: Part & { total: number; title: string; words: string }) {
+  const { k } = useSet(), n = now.reps, others = now.shelf.filter((x) => x !== 'first');
+  return (
+    <View style={[st.card, { backgroundColor: k.tint }]}><T v="head">{title}</T><T tone="soft">{words}</T>
+      <View style={st.card3}>{Array.from({ length: total }, (_, x) => <View key={x} style={[st.block, { backgroundColor: x < n ? k.main : k.quietDown }]} />)}</View>
+      {n < total ? <Btn label={`I did set ${n + 1}, 8 reps`} onPress={() => put({ reps: n + 1, shelf: [...others, 'first'] })} /> : null}
+      {n ? <Btn kind="link" icon="undo-2" label={`Undo set ${n}`} onPress={() => put({ reps: n - 1, shelf: n > 1 ? now.shelf : others })} /> : null}
+    </View>
+  );
+}
+
 function Today({ now, put }: Part) {
   const { k } = useSet();
   if (now.day === 'first') {
@@ -115,18 +127,13 @@ function Today({ now, put }: Part) {
       <View>
         <T v="title">{in3 ? 'That’s your first workout' : 'Start now, sign up later'}</T>
         <T v="lead" tone="soft" style={st.sub}>{now.account && !now.going ? 'It is in your account, on every device you use.' : in3 ? 'It is on this phone. Make an account when you want it kept somewhere safer.' : 'Three sets of squats with no weight. About five minutes. No account needed.'}</T>
-        {in3 ? null : (
-          <View style={[st.card, { backgroundColor: k.tint }]}><T v="head">Back squat, no weight</T><T tone="soft">Sit between your heels. Keep the whole foot down.</T>
-            <View style={st.card3}>{[1, 2, 3].map((x) => <View key={x} style={[st.block, { backgroundColor: x <= n ? k.main : k.quietDown }]} />)}</View>
-            <Btn label={`I did set ${n + 1}, 8 reps`} onPress={() => put({ reps: n + 1, shelf: ['first'] })} />
-            {n ? <Btn kind="link" label={`Undo set ${n}`} onPress={() => put({ reps: n - 1, shelf: n > 1 ? ['first'] : [] })} /> : null}
-          </View>)}
+        {in3 ? null : <Quick now={now} put={put} total={3} title="Back squat, no weight" words="Sit between your heels. Keep the whole foot down." />}
       </View>);
   }
   if (now.day === 'back') return (
     <View><T v="small" tone="soft">Tuesday, 28 December</T><T v="title">Pick up where it suits you</T>
       <T v="lead" tone="soft" style={st.sub}>Your last workout was on 9 November. A lighter one is ready: 6 sets, about 20 minutes.</T>
-      <View style={[st.card, { backgroundColor: k.tint }]}><T v="head">Squat 65 lb, row 45 lb</T><T tone="soft">Three sets of each. You can change both as you go.</T><Btn label="Use this for today" onPress={() => put({ day: 'usual', shelf: now.shelf })} /></View></View>);
+      <Quick now={now} put={put} total={6} title={now.reps < 3 ? 'Squat, 65 lb' : now.reps < 6 ? 'Row, 45 lb' : 'That’s today'} words={now.reps < 3 ? 'Sit between your heels. Keep the whole foot down.' : now.reps < 6 ? 'Long back. Pull to the bottom of your ribs.' : 'All six are on the shelf below. Nothing else to do.'} /></View>);
   const move = (day: string) => put(day === 'Thursday' ? { moved: null, shelf: now.shelf.filter((x) => x !== 'move'), clash: false } : { moved: day, shelf: now.shelf.includes('move') ? now.shelf : [...now.shelf, 'move'], note: null });
   return (
     <View>
