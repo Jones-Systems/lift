@@ -1,0 +1,62 @@
+{
+  "code": "BLR",
+  "new": true,
+  "title": "Left and right, over time: ten takes",
+  "state": "ready",
+  "summary": "Ten ways to log each side without typing twice, begin with the side that does less, and see whether it is catching up, without a score. The preview's clocks run six times faster than real ones.",
+  "changes": [
+    "1, standard: no difference is shown; the workout starts each set on the side doing less, that side sets the reps, the other matches it, and it stops choosing once they come out level.",
+    "2, standard: for carries the screen splits into your two hands; tap a half when that hand stops and the turn passes over, like a chess clock, with nothing to type.",
+    "3, standard: the app never brings it up; you ask Coach, see the days behind the answer, and can keep the question so it answers again only when something changes.",
+    "4, standard: outside the workout; the other side gets one everyday job for a week, such as a bag of groceries, and you say in words how it feels.",
+    "5, refined: four quiet minutes beside the counter, then a short note comparing each side only with itself; empty and quiet months are fine.",
+    "6, refined: each side has its own state; after an operation one rests, the other carries on, nothing is compared, and it returns from its own first day.",
+    "7, refined: one sentence you change by tapping its movement or month, with the days, a mixed-up day and what you've told Form about yourself underneath.",
+    "8, clinical: the exercise page, two lines over months and a keypad where 10 means both sides and 10/8 splits them; an entry that looks swapped is queried on the spot.",
+    "9, clinical: one change to the plan for a fixed time, picked from three with the week each would give; it ends by itself and shows start and finish.",
+    "10, clinical: no test day; standing on each leg is timed in the warm-up and read against that side's own usual range, and nothing is said inside it."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    {
+      "title": "1. Standard: start on the left today",
+      "path": "?gallery=1&page=set-blr&chrome=0&v=1"
+    },
+    {
+      "title": "2. Standard: the screen is your two sides",
+      "path": "?gallery=1&page=set-blr&chrome=0&v=2"
+    },
+    {
+      "title": "3. Standard: ask when you wonder",
+      "path": "?gallery=1&page=set-blr&chrome=0&v=3"
+    },
+    {
+      "title": "4. Standard: the other hand, all week",
+      "path": "?gallery=1&page=set-blr&chrome=0&v=4"
+    },
+    {
+      "title": "5. Refined: a note once a month",
+      "path": "?gallery=1&page=set-blr&chrome=0&v=5"
+    },
+    {
+      "title": "6. Refined: one side is resting",
+      "path": "?gallery=1&page=set-blr&chrome=0&v=6"
+    },
+    {
+      "title": "7. Refined: one sentence, then and now",
+      "path": "?gallery=1&page=set-blr&chrome=0&v=7"
+    },
+    {
+      "title": "8. Clinical: two lines and a keypad",
+      "path": "?gallery=1&page=set-blr&chrome=0&v=8"
+    },
+    {
+      "title": "9. Clinical: four weeks, then it ends",
+      "path": "?gallery=1&page=set-blr&chrome=0&v=9"
+    },
+    {
+      "title": "10. Clinical: measured in the warm-up",
+      "path": "?gallery=1&page=set-blr&chrome=0&v=10"
+    }
+  ]
+}

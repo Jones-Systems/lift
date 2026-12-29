@@ -1,0 +1,90 @@
+{
+ "id": "one-leg-stand",
+ "version": 2,
+ "name": "Stand on one leg",
+ "group": "Balance",
+ "root": {
+  "mode": "stand",
+  "over": "balance"
+ },
+ "hands": {
+  "mode": "sides"
+ },
+ "load": {
+  "kind": "none",
+  "share": 0
+ },
+ "tempo": {
+  "first": "lower",
+  "start": 0.4,
+  "out": 1.4,
+  "end": 0.2,
+  "back": 1.4
+ },
+ "feet": {
+  "width": 1,
+  "toeOut": 4,
+  "rear": {
+   "back": [
+    0,
+    0.2
+   ],
+   "lift": 0.24,
+   "heel": [
+    0,
+    44
+   ],
+   "shift": [
+    0,
+    0.12
+   ],
+   "weight": 0
+  }
+ },
+ "pose": {
+  "knee": [
+   4,
+   10
+  ],
+  "pelvis": [
+   2,
+   5
+  ],
+  "lumbar": 0,
+  "neck": [
+   0,
+   -3
+  ],
+  "retract": 0,
+  "elbow": [
+   14,
+   20
+  ]
+ },
+ "elbows": [
+  [
+   0.35,
+   0,
+   -1
+  ],
+  [
+   0.35,
+   0,
+   -1
+  ]
+ ],
+ "muscles": {
+  "primary": [
+   "gluteMed"
+  ],
+  "secondary": [
+   "calves"
+  ],
+  "stabilizer": []
+ },
+ "cues": [
+  "Lift one foot just off the floor."
+ ],
+ "targets": {},
+ "sources": []
+}
