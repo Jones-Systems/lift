@@ -2,10 +2,10 @@
 import { StyleSheet } from 'react-native';
 import type { Look } from '../../../variants/d/body/looks';
 
-/** Deep while Form is suggesting, light while you are working or finished: the change of light says where you are. */
+/** Warm paper while Form is suggesting, cool while you are working or finished: the change of light says where you are. Always light. */
 export const tones = {
-  deep: { bg: '#17413b', lift: '#1f4f48', ink: '#fcfbf7', soft: '#c9dad5', faint: '#ffffff1f', line: '#ffffff38', main: '#fcfbf7', onMain: '#193d38', press: '#ffffff33', link: '#fcfbf7', shadow: '#0a2622', field: '#fcfbf7' },
-  light: { bg: '#e4ecee', lift: '#eef3f4', ink: '#193d38', soft: '#48635e', faint: '#ffffffb8', line: '#193d3833', main: '#0b6957', onMain: '#fcfbf7', press: '#193d381f', link: '#0b6957', shadow: '#5b7377', field: '#fcfbf7' },
+  paper: { bg: '#fcfbf7', lift: '#e4ecee', ink: '#193d38', soft: '#48635e', faint: '#e6f1ec', line: '#759087', main: '#0b6957', onMain: '#fcfbf7', press: '#193d381f', link: '#0b6957', shadow: '#64706b', field: '#ffffff' },
+  cool: { bg: '#e4ecee', lift: '#eef3f4', ink: '#193d38', soft: '#48635e', faint: '#ffffffb8', line: '#6f8a81', main: '#0b6957', onMain: '#fcfbf7', press: '#193d381f', link: '#0b6957', shadow: '#5b7377', field: '#ffffff' },
 } as const;
 export type ToneId = keyof typeof tones;
 export type Tone = (typeof tones)[ToneId];
@@ -19,7 +19,7 @@ export const lookFor = (id: ToneId): Look => {
     main: ['#ffffff', '#ffffff', '#ffffff'], help: ['#ffffff', '#ffffff', '#ffffff'], halo: ['#ffffff', '#ffffff'],
     skin: '#c79678', blush: '#bd8468', hair: '#5d5450', face: '#46332c',
     top: '#8fa3a6', trim: '#849a9d', shorts: '#34474d', sock: '#a3adad', shoe: '#59666a', sole: '#697679',
-    shadeTint: '#8d8287', shadow: t.shadow, shade: id === 'deep' ? 0.55 : 0.34,
+    shadeTint: '#8d8287', shadow: t.shadow, shade: 0.34,
     steel: '#c3cbcd', plate: '#3f4b50', plateInner: '#5a676c', bench: '#4b585d',
   };
 };
@@ -69,7 +69,7 @@ export const s = StyleSheet.create({
   moves: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, marginHorizontal: -10, paddingHorizontal: 10, paddingVertical: 6 },
   detail: { flexDirection: 'row', justifyContent: 'space-between', gap: 16, paddingVertical: 5 },
   right: { textAlign: 'right' },
-  field: { flex: 1, minWidth: 0, minHeight: 52, borderRadius: 26, paddingHorizontal: 20, paddingVertical: 12 },
+  field: { flex: 1, minWidth: 0, minHeight: 52, borderRadius: 26, borderWidth: 1.5, paddingHorizontal: 18.5, paddingVertical: 10.5 },
   pressed: { opacity: 0.72 },
   dim: { opacity: 0.45 },
   steppers: { flexDirection: 'row', gap: 14 },

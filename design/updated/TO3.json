@@ -5,6 +5,7 @@
   "state": "ready",
   "summary": "Form suggests one workout with its reason and two honest alternatives, and “Not this” swaps it for something that fits better.",
   "changes": [
+    "Every screen is now light: warm paper while Form suggests, quiet blue-grey while you work out, in the app’s own green and ink. Layout, words and choices are the same.",
     "Tap “Not this”, then a reason. One tap gives a new suggestion that says why, with Undo beside the change.",
     "Say it in your own words instead, such as “at a hotel with a sore knee”. If Form can’t place it, it says so and keeps the choices in front of you.",
     "The two alternatives say what you give up: the same movements with less weight, or fewer movements.",

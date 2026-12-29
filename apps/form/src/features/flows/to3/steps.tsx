@@ -92,7 +92,7 @@ function Why({ state, act }: StepProps) {
       <View style={s.gap14} />
       <View style={s.row}>
         <TextInput testID="to3-words" value={text} onChangeText={setText} onSubmitEditing={send} returnKeyType="send" allowFontScaling={false} placeholder="Or say it your way" placeholderTextColor={placeholder}
-          accessibilityLabel="Say what’s in the way in your own words" style={[s.field, font, { backgroundColor: tone.field, color: tone.onMain }]} />
+          accessibilityLabel="Say what’s in the way in your own words" style={[s.field, font, { backgroundColor: tone.field, borderColor: tone.line, color: tone.ink }]} />
         {text.trim() ? <Main testID="to3-send" label="Send" onPress={send} /> : null}
       </View>
       <View style={s.gap10} />

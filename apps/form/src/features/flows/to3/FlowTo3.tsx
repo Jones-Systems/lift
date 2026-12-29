@@ -28,7 +28,7 @@ export function Flow({ start = asked(), reduceMotion }: { start?: string; reduce
   // With nobody to show, the last movement stays loaded behind the words.
   const [shown, setShown] = useState<{ move: MoveId; bare: boolean }>({ move: 'back-squat', bare: false }), move = now?.move ?? shown.move, bare = now ? !now.weight : shown.bare;
   useEffect(() => { setShown({ move, bare }); }, [move, bare]);
-  const toneId = screen === 'workout' || screen === 'done' ? 'light' : 'deep', tone = tones[toneId], hidden = !now || (box > 0 && box - head - panel < person.least);
+  const toneId = screen === 'workout' || screen === 'done' ? 'cool' : 'paper', tone = tones[toneId], hidden = !now || (box > 0 && box - head - panel < person.least);
   const top = short ? size.topShort : insets.top || size.topShort, foot = short ? size.footShort : Math.max(insets.bottom, size.footShort);
   const name = screenName(state), look = useMemo(() => ({ tone, still }), [tone, still]);
   useEffect(() => {

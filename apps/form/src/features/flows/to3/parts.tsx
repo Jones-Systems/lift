@@ -5,7 +5,7 @@ import { useTextScale } from '../../../variants/a/theme';
 import { Icon, type IconName } from '../../shared/icons';
 import { quietFocus, s, size, tones, type, type Tone, type TypeId } from './to3tokens';
 
-export const Look = createContext<{ tone: Tone; still: boolean }>({ tone: tones.deep, still: false });
+export const Look = createContext<{ tone: Tone; still: boolean }>({ tone: tones.paper, still: false });
 export const useLook = () => useContext(Look);
 /** Text large enough that rows become columns and the buttons move up. */
 export const useBig = () => useTextScale().fontScale >= size.big;
