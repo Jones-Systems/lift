@@ -2,14 +2,14 @@
   "code": "F4",
   "title": "Report a problem and Membership",
   "state": "draft",
-  "summary": "Point at what went wrong and a ladybug carries your note to the team; membership is a paper scene that shows what you have.",
+  "summary": "Tap the part of the workout screen that went wrong and send a short report you can take back; membership shows what you have and lets you try what form plus adds.",
   "changes": [
-    "You point at the part that went wrong on a picture of the workout screen, instead of reading instructions first.",
-    "Ready phrases such as \"won't stop\" mean you can report a problem without typing.",
-    "One letter shows what will be sent, and app details stay off unless you turn them on.",
-    "A ladybug carries your note along a path, with kind words when it arrives, when we are not sure, or when you are offline.",
-    "A new page shows your earlier notes and how far each one has come.",
-    "Membership shows what form plus adds as a paper scene that stands up, and neither Monthly nor Yearly is chosen for you."
+    "All drawn scenery, the ladybug and the pop-up paper art are gone. Each flow now stands in one quiet full-screen color with a soft light that moves to what matters.",
+    "Reporting starts on a copy of the workout screen. Tap the part that went wrong and it stays lit while the rest goes dark and one question appears.",
+    "After Send there is a short wait with Undo in the same place, and the last page says plainly where the report is and what comes next.",
+    "Reports that did not go are kept at the top of Your reports, where you can send, edit or remove them, with Undo.",
+    "Membership says what you have first, then lets you try a small example of the coach, form review and groups before any plan is mentioned.",
+    "Plans show no invented prices, neither is chosen for you, and the page explains when you would be billed and how to cancel."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
@@ -17,7 +17,7 @@
   },
   "screens": [
     {
-      "title": "Report: show us where",
+      "title": "Report: what went wrong",
       "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-entry"
     },
     {
@@ -29,11 +29,11 @@
       "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-review"
     },
     {
-      "title": "Report: on its way",
+      "title": "Report: sending, with Undo",
       "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-sending"
     },
     {
-      "title": "Report: arrived",
+      "title": "Report: received",
       "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-sent"
     },
     {
@@ -45,7 +45,7 @@
       "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-offline"
     },
     {
-      "title": "Report: your notes",
+      "title": "Report: your reports",
       "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-notes"
     },
     {
@@ -53,7 +53,7 @@
       "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=membership-member"
     },
     {
-      "title": "Membership: form plus",
+      "title": "Membership: form plus plans",
       "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=membership-plus"
     },
     {
@@ -65,7 +65,7 @@
       "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=membership-restore-none"
     },
     {
-      "title": "Membership: use a code",
+      "title": "Membership: restore or use a code",
       "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=membership-redeem"
     },
     {

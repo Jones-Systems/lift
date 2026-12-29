@@ -60,7 +60,7 @@ export const FLOWS: readonly FlowSpec[] = [
   {
     id: 'margin-note-membership',
     title: 'Report a problem and Membership',
-    summary: 'Point at what went wrong and a ladybug carries your note to the people who build Form. Then membership as a pop-up page that shows what you have.',
+    summary: 'Tap the part that went wrong, say what happened and send it. Then membership: what you have, and what form plus adds, with examples to try.',
     icon: 'pencil',
     screens: [
       ...MARGIN_STATES.map((item) => ({ id: `${MARGIN_PREFIX}${item.id}`, label: item.label, group: 'Report a problem' })),

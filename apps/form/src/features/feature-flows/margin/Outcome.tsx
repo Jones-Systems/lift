@@ -1,184 +1,138 @@
-// What happens after Send: on its way, arrived, not sure it arrived, or offline. One screen for all four, so the journey above the
-// words carries on while only the words and the actions change. The note itself is one tap away, never repeated down the page.
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import Reanimated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+// What happened to the report: received, not confirmed, or not sent. One plain sentence, what comes next and the way on. The report
+// itself stays one tap away in every case.
+import { useEffect, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ActionButton, LinkAction, T, useFlowEnv, useGlyph } from '../kit';
-import { CREST_HEIGHT, Ground } from '../friendly/Ground';
-import { friendly } from '../friendly/tokens';
-import { Icon } from '../../shared/icons';
-import { haptic, springConfig } from '../../shared/motion';
+import { Icon, semanticIcon } from '../../shared/icons';
+import { haptic, motionEasing, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { flow } from '../tokens';
-import { MeadowEdge } from './journeyArt';
-import { crestAbove, JourneyScene, nearStudio } from './JourneyScene';
-import { noteTitle, partOf, type NoteDraft } from './noteModel';
-import { outcome, sendOff } from './outcome-tokens';
+import { Dock, MainButton, TextAction, W } from '../calm/controls';
+import { TEAM_NAME } from '../calm/names';
+import { Arrive, useTone } from '../calm/Room';
+import { calm } from '../calm/tokens';
+import { useFlowEnv } from '../kit';
+import type { HeadingRef } from './MarginNote';
+import { DETAILS, noteTitle, type NoteDraft } from './noteModel';
 import { report } from './report-tokens';
-import { reveal } from './reveal';
-import { Parcel, Rider, type Departure } from './SendOff';
 
-export type OutcomeState = 'sending' | 'sent' | 'failed' | 'offline';
-
-const WORDS: Readonly<Record<OutcomeState, { title: string; text: string }>> = {
-  sending: { title: 'On its way…', text: 'Your note is going to the people who build form.' },
-  sent: { title: 'Got it. Thank you!', text: 'Your note is with the people who build form. That doesn’t mean a fix yet, but it’s a real help.' },
-  failed: { title: 'We’re not sure it arrived', text: 'Your note is safe here. Send the same one again and we’ll check whether it’s already in.' },
-  offline: { title: 'You’re offline', text: 'Nothing was sent yet. Your note is safe on this phone.' },
+type State = 'sent' | 'failed' | 'offline';
+const SAYS: Record<State, { title: string; text: string }> = {
+  sent: { title: 'We have your report', text: `Thank you. Someone on ${TEAM_NAME} will read it. We can’t promise a fix for every report, but you can always see where yours is.` },
+  failed: { title: 'We’re not sure it arrived', text: 'The connection dropped before we heard back. You can send the same report again; it won’t be counted twice.' },
+  offline: { title: 'You’re offline', text: 'Nothing was sent. Your report is kept on this phone, exactly as you wrote it.' },
 };
 
-export function Outcome({ state, draft, departure, heading, onRetry, onKeep, onDone, onNotes }: {
-  state: OutcomeState; draft: NoteDraft;
-  /** Straight from the Send button: where the letter and the ladybug were, so they go on from there. */
-  departure?: Departure | null;
-  /** Goes round the heading, where reading carries on after Send. */
-  heading: RefObject<View | null>;
-  /** Send the same note again. */
-  onRetry: () => void;
-  /** Leave with the note kept on this phone. */
-  onKeep: () => void;
-  onDone: () => void;
-  /** Open the list of notes already sent. */
-  onNotes: () => void;
+export function Outcome({ state, note, heading, onRetry, onKeep, onDone, onReports }: {
+  state: State; note: NoteDraft; heading: HeadingRef; onRetry: () => void; onKeep: () => void; onDone: () => void; onReports: () => void;
 }) {
-  const { width, height, compact, large, gutter } = useFlowEnv();
-  const scroll = useRef<ScrollView | null>(null);
-  const [open, setOpen] = useState(false);
-  const [dock, setDock] = useState(0);
-  // One height for every state, so nothing moves under the ladybug when the answer comes. At large text the picture gives way, never the words.
-  const room = height - (compact ? outcome.sceneRoomCompact : outcome.sceneRoom);
-  const sceneHeight = Math.round(large ? Math.max(outcome.sceneMin, height * outcome.sceneLargeShare) : Math.max(outcome.sceneMin, Math.min(height * outcome.sceneShare, room)));
-  const words = WORDS[state];
-
-  // Coming from Send, the scene builds itself around the envelope. It counts once, for the moment this screen is first shown.
-  const reduce = useReduceMotion();
+  const { gutter, compact, large } = useFlowEnv();
   const insets = useSafeAreaInsets();
-  const [left] = useState(state === 'sending' ? departure ?? null : null);
-  const [crossing, setCrossing] = useState(!!left && !reduce);
-  // The words start as low as the letter reached, and the buttons' hill as low as it stood, as far as the words leave room for it.
-  const rest = CREST_HEIGHT + outcome.waiting.height + flow.dock.paddingBottom + insets.bottom;
-  const crest = sceneHeight - crestAbove(width, sceneHeight);
-  const under = left ? left.letter.y + left.letter.h + report.letter.pocket - crest : 0;
-  const drop = Math.round(Math.max(0, Math.min(under, (height - sceneHeight - rest) * sendOff.dropShare)));
-  const landing = { ...nearStudio(width, sceneHeight), foot: crest + drop };
-  const dockDrop = left ? Math.max(0, rest - left.hill) : 0;
-  const up = useSharedValue(crossing ? 1 : 0);
-  useEffect(() => {
-    up.value = withSpring(0, { ...sendOff.words, reduceMotion: ReduceMotion.Never });
-    return () => cancelAnimation(up);
-  }, [up]);
-  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: up.value * drop }] }));
-  const dockRise = useAnimatedStyle(() => ({ transform: [{ translateY: up.value * dockDrop }] }));
-
-  const toggle = () => { haptic('selection'); setOpen((was) => !was); };
-  /** The hill, and the mist above it that the page's last lines have to clear. */
-  const foot = dock + outcome.mist;
-  const page = useRef<View>(null);
-  const slip = useRef<View>(null);
-  const at = useRef(0);
-  const onOpened = () => reveal(slip.current, { page, scroll, at: at.current, foot, animated: !reduce });
-
+  const says = SAYS[state];
+  useEffect(() => { haptic(state === 'sent' ? 'success' : 'warning'); }, [state]);
   return (
-    <View ref={page} testID={`margin-screen-${state}`} style={s.page}>
-      <ScrollView ref={scroll} style={s.fill} contentContainerStyle={s.content} scrollEventThrottle={16} onScroll={(event) => { at.current = event.nativeEvent.contentOffset.y; }}>
-        <JourneyScene state={state} width={width} height={sceneHeight} ground={outcome.panel} testID="margin-journey"
-          arrival={left ? { mail: <Parcel letter={left.letter} to={landing} draft={draft} />, up, drop, onLanded: () => setCrossing(false) } : undefined} />
-        <Reanimated.View style={[s.panel, { paddingHorizontal: gutter }, rise]} testID={`margin-${state}`}>
-          {/* The same region from Send to the answer, so a screen reader hears the words in it change. */}
-          <View accessibilityLiveRegion="polite">
-            <Settle on={state}>
-              <View ref={heading}><T role={compact || large ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{words.title}</T></View>
-              <T>{words.text}</T>
-            </Settle>
-          </View>
-          <View ref={slip}><NoteSlip draft={draft} open={open} onToggle={toggle} onOpened={onOpened} /></View>
-        </Reanimated.View>
+    <>
+      <ScrollView style={s.fill} contentContainerStyle={[s.content, { paddingHorizontal: gutter, paddingTop: insets.top + calm.space.far }]} testID={`margin-${state}`}>
+        <Arrive style={s.words}>
+          {state === 'sent' ? null : <Mark state={state} />}
+          <View ref={heading}><W role={compact || large ? 'exerciseTitle' : 'pageTitle'} accessibilityRole="header" aria-level={1} aria-live="polite">{says.title}</W></View>
+          <W shade="soft">{says.text}</W>
+        </Arrive>
+        {state === 'sent' ? <NextSteps /> : null}
+        <Arrive order={3}><TheReport note={note} opened={state !== 'sent' && !large} /></Arrive>
       </ScrollView>
-      <Reanimated.View style={[s.dock, dockRise]} onLayout={(event: LayoutChangeEvent) => setDock(event.nativeEvent.layout.height)}>
-        <Ground testID="margin-outcome-actions">
-          {state === 'sent' ? (
-            <>
-              <ActionButton key="done" label="Done" testID="margin-done" onPress={onDone} />
-              <LinkAction label="See your notes" tone="ink" testID="margin-see-notes" onPress={onNotes} style={s.second} />
-            </>
-          ) : state === 'failed' ? (
-            <>
-              <ActionButton key="again" label="Send again" testID="margin-retry" onPress={onRetry} />
-              <LinkAction label="Keep it for later" tone="ink" testID="margin-keep" onPress={onKeep} style={s.second} />
-            </>
-          ) : state === 'offline' ? (
-            <>
-              <ActionButton key="try" label="Try again" testID="margin-offline-retry" onPress={onRetry} />
-              <LinkAction label="Keep it for later" tone="ink" testID="margin-offline-keep" onPress={onKeep} style={s.second} />
-            </>
-          ) : (
-            <View testID="margin-waiting" style={s.waiting} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><MeadowEdge /></View>
-          )}
-        </Ground>
-      </Reanimated.View>
-      {left && crossing ? <Rider letter={left.letter} bug={left.bug} to={landing} /> : null}
-    </View>
+      <Dock testID="margin-dock">
+        {state === 'sent' ? (
+          <>
+            <MainButton label="Done" testID="margin-done" onPress={onDone} />
+            <TextAction label="Your reports" testID="margin-sent-notes" onPress={onReports} style={s.centre} />
+          </>
+        ) : (
+          <>
+            <MainButton label={state === 'failed' ? 'Send again' : 'Try again'} icon={semanticIcon.retry} testID={state === 'failed' ? 'margin-retry' : 'margin-offline-retry'} onPress={onRetry} />
+            <TextAction label="Keep it for later" testID={state === 'failed' ? 'margin-keep' : 'margin-offline-keep'} onPress={onKeep} style={s.centre} />
+          </>
+        )}
+      </Dock>
+    </>
   );
 }
 
-/** New words land on the page with one small settle each time `on` changes. They are readable from the first frame; only their place moves. */
-function Settle({ on, children }: { on: string; children: ReactNode }) {
-  const reduce = useReduceMotion();
-  const down = useSharedValue(reduce ? 0 : 1);
-  useEffect(() => {
-    if (reduce) { down.value = 0; return; }
-    down.value = 1;
-    down.value = withSpring(0, springConfig('gentle', false));
-  }, [down, on, reduce]);
-  const move = useAnimatedStyle(() => ({ transform: [{ translateY: down.value * outcome.rise }] }));
-  return <Reanimated.View style={[s.words, move]}>{children}</Reanimated.View>;
+function Mark({ state }: { state: 'failed' | 'offline' }) {
+  return <Icon name={state === 'offline' ? semanticIcon.offline : semanticIcon.syncFailed} size="large" color={calm.color.amber} />;
 }
 
-/** The note as a slip of paper with its name on it. It opens to show the words exactly as they were written. */
-function NoteSlip({ draft, open, onToggle, onOpened }: { draft: NoteDraft; open: boolean; onToggle: () => void; onOpened: () => void }) {
-  const chevron = useGlyph('inline');
-  const part = partOf(draft.part);
+/** The person's own words. Open while the report hasn't gone, so they can see nothing was lost. */
+function TheReport({ note, opened }: { note: NoteDraft; opened: boolean }) {
+  const tone = useTone();
+  const [open, setOpen] = useState(opened);
+  const words = note.words.trim();
   return (
-    <View style={s.slip}>
-      <View style={s.slipPaper} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
-      <Pressable testID="margin-outcome-note" accessibilityRole="button" accessibilityLabel={`What you wrote: ${noteTitle(draft)}`} accessibilityState={{ expanded: open }} aria-expanded={open}
-        onPress={onToggle} style={({ pressed }) => [s.slipHead, pressed && s.pressed]}>
-        <View style={s.flex}>
-          <T role="caption" tone="secondary">What you wrote</T>
-          <T role="bodyStrong">{noteTitle(draft)}</T>
-        </View>
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={chevron} color={friendly.color.ink} />
-      </Pressable>
+    <View style={s.report}>
+      <TextAction label={open ? 'Close the report' : 'Read the report'} trailing={open ? 'chevron-up' : 'chevron-down'} expanded={open} testID="margin-outcome-note" onPress={() => setOpen(!open)} style={s.start} />
       {open ? (
-        <View style={s.slipBody} testID="margin-outcome-words" onLayout={onOpened}>
-          {draft.words.trim() ? <T>{draft.words.trim()}</T> : <T tone="secondary">No extra words, just the short version above.</T>}
-          <T role="meta" tone="secondary">{[part ? `You pointed at: ${part.name}` : null, draft.details ? 'App details are included' : 'App details are not included'].filter(Boolean).join('. ')}.</T>
-        </View>
+        <Arrive testID="margin-outcome-body" style={[s.reportBody, { backgroundColor: tone.lift }]}>
+          <W role="bodyStrong">{noteTitle(note)}</W>
+          {words ? <W>{words}</W> : null}
+          <W role="meta" shade="soft">{note.details ? `With app details: ${DETAILS.map((row) => `${row.label.toLowerCase()} ${row.value}`).join(', ')}.` : 'Without app details.'}</W>
+        </Arrive>
       ) : null}
     </View>
   );
 }
 
+const now = () => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+/** Where a report goes from here. The line grows from what is done towards what comes next. */
+function NextSteps() {
+  const tone = useTone();
+  const reduce = useReduceMotion();
+  const [time] = useState(now);
+  const line = useSharedValue(0);
+  useEffect(() => {
+    line.value = withDelay(reduce ? 0 : calm.arrive.ms, withTiming(1, timingConfig(report.motion.lineMs, reduce, motionEasing.inOut)));
+    return () => { cancelAnimation(line); line.value = 1; };
+  }, [line, reduce]);
+  const grown = useAnimatedStyle(() => ({ transform: [{ scaleY: line.value }] }));
+  const steps = [
+    { name: 'Received', text: `Today at ${time}` },
+    { name: 'With the team', text: 'Next. We’ll note it in Your reports.' },
+    { name: 'Fix checked', text: 'If there’s a fix, this is where you’ll see it.' },
+  ];
+  return (
+    <Arrive order={1} style={s.steps}>
+      {steps.map((step, index) => (
+        <View key={step.name} style={[s.step, index < steps.length - 1 && s.stepTall]} accessible accessibilityLabel={`${step.name}. ${step.text}${index ? ' Not yet.' : ''}`}>
+          <View style={s.rail}>
+            <View style={[s.dot, index === 0 ? { backgroundColor: tone.main } : { borderWidth: report.path.line, borderColor: tone.edge }]} />
+            {index < steps.length - 1 ? (
+              <View style={[s.line, { backgroundColor: tone.lift }]}>{index === 0 ? <Reanimated.View style={[s.lineFill, { backgroundColor: tone.main }, grown]} /> : null}</View>
+            ) : null}
+          </View>
+          <View style={s.stepWords}>
+            <W role="bodyStrong">{step.name}</W>
+            <W role="meta" shade="soft">{step.text}</W>
+          </View>
+        </View>
+      ))}
+    </Arrive>
+  );
+}
+
 const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: outcome.panel },
   fill: { flex: 1 },
-  flex: { flex: 1, minWidth: 0 },
-  content: { flexGrow: 1, paddingBottom: CREST_HEIGHT + outcome.mist },
-  panel: { flexGrow: 1, backgroundColor: outcome.panel, paddingTop: outcome.textTop, gap: outcome.gap },
-  words: { gap: outcome.tight },
-  dock: { marginTop: -CREST_HEIGHT },
-  second: { alignSelf: 'center', minHeight: outcome.link.minHeight },
-  waiting: { height: outcome.waiting.height, pointerEvents: 'none' },
-  slip: { alignSelf: 'stretch' },
-  slipPaper: {
-    ...StyleSheet.absoluteFill, borderRadius: outcome.slip.radius, backgroundColor: outcome.slip.background, boxShadow: outcome.slip.shadow,
-    transform: [{ rotate: outcome.slip.tilt }],
-  },
-  slipHead: {
-    flexDirection: 'row', alignItems: 'center', gap: outcome.slip.gap, minHeight: outcome.slip.minHeight,
-    paddingHorizontal: outcome.slip.paddingX, paddingVertical: outcome.slip.paddingY,
-  },
-  slipBody: { paddingHorizontal: outcome.slip.paddingX, paddingBottom: outcome.slip.paddingX, gap: outcome.slip.lineGap },
-  pressed: { opacity: outcome.pressed },
+  content: { flexGrow: 1, gap: calm.space.far, paddingBottom: calm.dock.fade + calm.space.near },
+  words: { gap: calm.space.near },
+  centre: { alignSelf: 'center' },
+  start: { alignSelf: 'flex-start' },
+  report: { gap: calm.space.tight },
+  reportBody: { gap: calm.space.small, padding: calm.space.wide, borderRadius: calm.radius.sheet, borderCurve: 'continuous' },
+  steps: { gap: 0 },
+  step: { flexDirection: 'row', gap: report.path.gap },
+  stepTall: { minHeight: report.path.minRow },
+  rail: { width: report.path.dot, alignItems: 'center', paddingTop: calm.space.tight },
+  dot: { width: report.path.dot, height: report.path.dot, borderRadius: calm.radius.pill },
+  line: { flex: 1, width: report.path.line, marginVertical: calm.space.hair, overflow: 'hidden' },
+  lineFill: { width: '100%', height: '100%', transformOrigin: 'top', opacity: report.opacity.passed },
+  stepWords: { flex: 1, minWidth: 0, paddingBottom: calm.space.near },
 });

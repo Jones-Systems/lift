@@ -2,7 +2,7 @@
 // behaviour the web preview needs. On iOS the system already does the last two, so those do nothing there.
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import { Platform, type View } from 'react-native';
-import { friendly } from './tokens';
+import { calm } from './tokens';
 
 /**
  * Wraps a screen's main actions so the second half of a double tap on the screen before can't press them.
@@ -14,7 +14,7 @@ export function useFreshPress(screen: string) {
     if (seen.current.screen !== screen) seen.current = { screen, since: Date.now() };
   }, [screen]);
   return useCallback(<A extends unknown[]>(action: (...args: A) => void) => (...args: A) => {
-    if (Date.now() - seen.current.since >= friendly.doubleTapMs) action(...args);
+    if (Date.now() - seen.current.since >= calm.doubleTapMs) action(...args);
   }, []);
 }
 
