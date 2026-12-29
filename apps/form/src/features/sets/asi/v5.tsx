@@ -9,6 +9,8 @@ import { ACCOUNT, EMAIL, HAVE, listed, many, NUMBER, PHONE, readContact, routes,
 
 type At = 'open' | 'have' | 'route' | 'try' | 'found' | 'empty' | 'none' | 'next' | 'today';
 const ALL: readonly Have[] = ['phone', 'email', 'number', 'apple', 'google'];
+/** What each thing is good for, said the moment it is ticked. */
+const GOOD: Record<Have, string> = { phone: 'It can let this one in.', email: 'We’ll send a code. No old password needed.', number: 'We’ll text it a code.', apple: 'It works even if you hid your email.', google: 'It works if you signed in with it before.' };
 const START: Record<Have, { title: string; why: string; go: string }> = {
   phone: { title: 'Start with your old phone.', why: 'Form is still signed in on it, so it can let this one in.', go: 'Ask my old phone' },
   apple: { title: 'Start with Apple.', why: 'It takes a moment, and it works even if you hid your email.', go: 'Continue with Apple' },
@@ -24,7 +26,7 @@ export function V5({ state }: { state: string }) {
   const left = routes(have).filter((x) => !tried.includes(x)), now = left[0], after = left.slice(1);
   const land = (by: Have) => { setTried((was) => [...was, by]); setNote(null); steps.go(by === 'google' ? 'empty' : 'found'); };
   const code = useCode(EMAIL, undefined, () => land(trying));
-  const system = useSystem((way) => { if (steps.at === 'next') { setSecond(way === 'apple' ? 'Apple' : 'Google'); return; } land(way); }, (way) => setNote({ text: `${way === 'apple' ? 'Apple' : 'Google'} didn’t finish. Try again, or take another way.`, warn: true }));
+  const system = useSystem((way) => { if (steps.at === 'next') { setSecond(way === 'apple' ? 'Apple' : 'Google'); return; } land(way); }, (way) => { setNote({ text: `${way === 'apple' ? 'Apple' : 'Google'} didn’t finish. Try again, or take another way.`, warn: true }); if (steps.at === 'have') steps.go('route'); });
   const tryIt = (by: Have) => { setNote(null); setTrying(by); if (by === 'apple' || by === 'google') { system.ask(by); return; } if (by !== 'phone') code.again(by === 'number' ? NUMBER : EMAIL); steps.go('try'); };
   const turn = (by: Have) => setHave((was) => (was.includes(by) ? was.filter((x) => x !== by) : [...was, by]));
 
@@ -39,15 +41,22 @@ export function V5({ state }: { state: string }) {
     </Page>
   );
 
-  if (steps.at === 'have') return (
-    <Page top={<Top onBack={steps.canGoBack ? steps.back : () => steps.go('open')} />}
-      foot={<><Btn label="Show me the way" disabled={!have.length} onPress={() => { setTried([]); steps.go('route'); }} testID="v5-show" /><Link center label="None of these" onPress={() => steps.go('none')} testID="v5-none" /></>}>
-      <T kind="hero">What do you still have?</T>
-      <View>
-        {ALL.map((x) => <Tap key={x} label={HAVE[x].ask} role="checkbox" on={have.includes(x)} onPress={() => turn(x)} testID={`v5-have-${x}`} style={s.have}><T kind="name" style={s.fill}>{HAVE[x].ask}</T><Tick on={have.includes(x)} /></Tap>)}
-      </View>
-    </Page>
-  );
+  if (steps.at === 'have') { const best = routes(have)[0]; return (
+    <View style={s.fill}>
+      <Page top={<Top onBack={() => steps.go('open')} />}
+        foot={<><Btn label={best ? START[best].go : 'Tick what you have'} disabled={!best} onPress={() => { setTried([]); if (best) tryIt(best); }} testID="v5-show" /><Link center label="None of these" onPress={() => steps.go('none')} testID="v5-none" /></>}>
+        <T kind="hero">What do you still have?</T>
+        <View>
+          {ALL.map((x) => { const on = have.includes(x); return (
+            <Tap key={x} label={HAVE[x].ask} hint={GOOD[x]} role="checkbox" on={on} onPress={() => turn(x)} testID={`v5-have-${x}`} style={s.have}>
+              <View style={s.fill}><T kind="name">{HAVE[x].ask}</T>{on ? <Rise from={4}><T kind="small" color={look.soft}>{GOOD[x]}</T></Rise> : null}</View><Tick on={on} />
+            </Tap>
+          ); })}
+        </View>
+      </Page>
+      {system.sheet}
+    </View>
+  ); }
 
   if (steps.at === 'route') return (
     <View style={s.fill}>

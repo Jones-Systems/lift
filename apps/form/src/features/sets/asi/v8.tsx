@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { Home } from './home';
-import { Btn, Code, Erase, Field, Link, Page, Rise, SetNow, Slip, T, Tap, Top, useCode, useLook, useRoomy, useSession, useSteps, useSystem, You } from './kit';
+import { Btn, Code, Erase, Field, Link, Page, Rise, SetNow, Slip, T, Tap, Top, useCode, useLook, useRoomy, useSession, useSteps, useSystem, WayBtn, You } from './kit';
 import { bestToAdd, EMAIL, KEYS, LOSSES, many, NEW_NUMBER, NUMBER, PHONE, readContact, stillWork, type Key, type Loss } from './model';
 
 type At = 'today' | 'ways' | 'add';
@@ -60,8 +60,8 @@ export function V8({ state }: { state: string }) {
         ) : (
           <>
             <View style={s.stackTight}>
-              <T color={look.soft}>What if</T>
-              <View style={s.wrap}>{LOSSES.map((x) => { const on = lost.includes(x.id); return <Tap key={x.id} label={x.name} role="checkbox" on={on} onPress={() => turn(x.id)} testID={`v8-lose-${x.id}`} style={[s.chip, { backgroundColor: on ? look.ink : look.mist }]}><T kind="strong" color={on ? look.raise : look.ink}>{x.name}</T></Tap>; })}</View>
+              <T>What if you lost your…</T>
+              <View style={s.wrap}>{LOSSES.map((x) => { const on = lost.includes(x.id); return <Tap key={x.id} label={x.say} role="checkbox" on={on} onPress={() => turn(x.id)} testID={`v8-lose-${x.id}`} style={[s.chip, { backgroundColor: on ? look.ink : look.mist }]}><T kind="strong" color={on ? look.raise : look.ink} style={s.fill}>{x.name}</T>{on ? <Icon name="x" size={20} color={look.raise} /> : null}</Tap>; })}</View>
             </View>
             <View>{keys.map((k) => { const works = KEYS[k].works(lost); return (
               <View key={k} style={s.key} accessible accessibilityLabel={`${KEYS[k].name}, ${works ? 'works' : 'would not work'}. ${KEYS[k].note(lost)}`}>
@@ -69,7 +69,12 @@ export function V8({ state }: { state: string }) {
                 <View style={s.fill}><T kind="strong" color={works ? look.ink : look.soft}>{KEYS[k].name}</T><T kind="small" color={works ? look.soft : look.warn}>{KEYS[k].note(lost)}</T></View>
               </View>
             ); })}</View>
-            {best && (left.length < 2 || !lost.length) ? <Btn as={left.length ? 'soft' : 'solid'} label={left.length ? `Add ${KEYS[best].name}` : `Add ${KEYS[best].name} and get back in`} onPress={() => add(best)} testID="v8-best" /> : null}
+            {best && (left.length < 2 || !lost.length) ? (
+              <View style={s.stackTight}>
+                {lost.length ? <T kind="strong">{left.length ? 'Add one more while you’re in' : 'Add one now, and you wouldn’t be'}</T> : null}
+                {best === 'apple' ? <View style={s.pair}><WayBtn way="apple" shape="half" label="Add Apple" onPress={() => add('apple')} testID="v8-best" /><WayBtn way="google" shape="half" label="Add Google" onPress={() => add('google')} testID="v8-best-google" /></View> : <Btn as="soft" label={`Add ${KEYS[best].name}`} onPress={() => add(best)} testID="v8-best" />}
+              </View>
+            ) : null}
             {lost.length ? <Link center label="Put it all back" onPress={() => { setLost([]); setNote(null); }} testID="v8-reset" /> : checked === 'ask' ? (
               <View style={[s.ask, { backgroundColor: look.mist, borderRadius: look.round }]}>
                 <T style={s.askText}>Is {NUMBER} still your number?</T>
@@ -86,7 +91,7 @@ export function V8({ state }: { state: string }) {
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, stack: { gap: 14 }, stackTight: { gap: 8 }, pair: { flexDirection: 'row', gap: 10 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, half: { flexBasis: '47%', flexGrow: 1 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 14 }, headTall: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 }, chip: { borderRadius: 24, paddingHorizontal: 16 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 14 }, headTall: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 }, chip: { borderRadius: 24, paddingHorizontal: 18, flexBasis: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center' },
   key: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60 }, dot: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   ask: { padding: 16, gap: 12 }, askText: { paddingHorizontal: 2 }, sample: { alignSelf: 'flex-start', borderRadius: 24, paddingHorizontal: 16 },
 });

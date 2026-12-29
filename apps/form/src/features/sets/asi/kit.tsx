@@ -66,7 +66,7 @@ export function Btn({ label, onPress, as = 'solid', icon, grow, disabled, testID
   };
   const color = disabled ? look.soft : as === 'solid' ? look.onAct : as === 'warn' ? look.raise : look.ink;
   return (
-    <Tap label={label} onPress={onPress} disabled={disabled} testID={testID} style={[s.button, { borderRadius: look.buttonRound }, fill[as], disabled && { backgroundColor: look.mist }, grow && s.grow, style]}>
+    <Tap label={label} onPress={onPress} disabled={disabled} testID={testID} style={[s.button, { borderRadius: look.buttonRound }, fill[as], disabled && { backgroundColor: look.mist, borderBottomColor: look.mist }, grow && s.grow, style]}>
       {icon ? <Icon name={icon} size={20} color={color} /> : null}
       <T kind="button" color={color} center style={s.shrink}>{label}</T>
     </Tap>
@@ -183,7 +183,7 @@ export type CodeState = ReturnType<typeof useCode>;
 export function Code({ code, from, shape = 'cells' }: { code: CodeState; from: 'Messages' | 'Mail'; shape?: 'cells' | 'line' | 'pair' }) {
   const look = useLook(), { fontScale } = useTextScale(), k = Math.min(fontScale, 1.3), bad = !!code.problem, digits = Array.from({ length: 6 }, (_, i) => code.typed[i] ?? '');
   const cell = (d: string, i: number) => (
-    <View key={i} style={[s.cell, shape === 'line' && s.cellLine, { minHeight: 58 * k, borderRadius: look.round * 0.6, backgroundColor: shape === 'line' ? 'transparent' : look.raise, borderColor: bad ? look.warn : i === code.typed.length ? look.act : look.mistDeep }]}>
+    <View key={i} style={[s.cell, shape === 'line' && s.cellLine, { minHeight: 58 * k, borderRadius: shape === 'line' ? 0 : look.round * 0.6, backgroundColor: shape === 'line' ? 'transparent' : look.raise, borderColor: bad ? look.warn : i === code.typed.length ? look.act : look.mistDeep }]}>
       <T kind="name" color={bad ? look.warn : look.ink} style={{ fontSize: 26 * k, lineHeight: 32 * k, fontVariant: ['tabular-nums'] }}>{d || ' '}</T>
     </View>
   );
@@ -304,7 +304,7 @@ const GOOGLE = [
 const s = StyleSheet.create({
   fill: { flex: 1 }, center: { textAlign: 'center' }, shrink: { flexShrink: 1 }, grow: { flex: 1 }, pressed: { opacity: 0.7 }, tap: { minHeight: size.target, minWidth: size.target, justifyContent: 'center' },
   button: { minHeight: size.button, paddingHorizontal: 20, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  link: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 }, linkCenter: { alignSelf: 'center' },
+  link: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 8, paddingVertical: 8 }, linkCenter: { alignSelf: 'center', justifyContent: 'center' },
   tick: { width: 26, height: 26, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   switchTap: { alignItems: 'flex-end' }, track: { width: 52, height: 32, borderRadius: 16, padding: 3 }, knob: { width: 26, height: 26, borderRadius: 13 },
   topRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: size.gutter }, back: { flexDirection: 'row', alignItems: 'center', marginLeft: -8, paddingRight: 12, gap: 2 }, word: { letterSpacing: 0.2 },

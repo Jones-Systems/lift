@@ -20,8 +20,8 @@ const THEN: readonly { id: Then; name: string; detail: string }[] = [
 export function V6({ state }: { state: string }) {
   const steps = useSteps<At>(state === 'match' || state === 'late' ? 'words' : (state as At)), look = useLook(), { calm } = useStage(), session = useSession();
   const [round, setRound] = useState(0), [old, setOld] = useState<'open' | 'match'>(state === 'match' ? 'match' : 'open'), [late, setLate] = useState(state === 'late'), [note, setNote] = useState<{ text: string; warn?: boolean } | null>(null);
-  const [moved, setMoved] = useState(0), [then, setThen] = useState<Then | null>(null), [fresh, setFresh] = useState(state === 'today'), [gone, setGone] = useState(false), words = wordsFor(round);
-  const system = useSystem(() => { if (steps.at === 'noold') { setFresh(false); steps.go('after'); } else setThen('both'); }, () => setNote({ text: 'That didn’t finish. Nothing changed.', warn: true }));
+  const [moved, setMoved] = useState(0), [then, setThen] = useState<Then | null>(null), [joining, setJoining] = useState(false), [fresh, setFresh] = useState(state === 'today'), [gone, setGone] = useState(false), words = wordsFor(round);
+  const system = useSystem(() => { if (steps.at === 'noold') { setFresh(false); steps.go('after'); } else { setJoining(false); setThen('both'); } }, () => setNote({ text: 'That didn’t finish. Nothing changed.', warn: true }));
   useEffect(() => {
     if (steps.at !== 'moving' || moved >= PARTS.length) return undefined;
     const id = setTimeout(() => setMoved((n) => (calm ? PARTS.length : n + 1)), PART_MS); return () => clearTimeout(id);
@@ -87,8 +87,10 @@ export function V6({ state }: { state: string }) {
       <Page top={<Top />} foot={<Btn label="Go to today" disabled={!then} onPress={() => { setFresh(false); setNote(null); steps.go('after'); }} testID="v6-finish" />}>
         <T kind="hero">What about the old phone?</T>
         <View>{THEN.map((x) => (
-          <Tap key={x.id} label={`${x.name}. ${x.detail}`} role="radio" on={then === x.id} onPress={() => (x.id === 'both' ? system.ask('apple') : setThen(x.id))} testID={`v6-then-${x.id}`} style={s.then}><Tick on={then === x.id} /><View style={s.fill}><T kind="name">{x.name}</T><T color={look.soft}>{x.detail}</T></View></Tap>
+          <Tap key={x.id} label={`${x.name}. ${x.detail}`} role="radio" on={then === x.id} onPress={() => { setNote(null); setJoining(x.id === 'both'); setThen(x.id === 'both' ? null : x.id); }} testID={`v6-then-${x.id}`} style={s.then}><Tick on={then === x.id} /><View style={s.fill}><T kind="name">{x.name}</T><T color={look.soft}>{x.detail}</T></View></Tap>
         ))}</View>
+        {joining ? <Rise style={s.pair}><WayBtn way="apple" shape="half" onPress={() => system.ask('apple')} /><WayBtn way="google" shape="half" onPress={() => system.ask('google')} /></Rise> : null}
+        {note ? <Slip key={note.text} text={note.text} tone="warn" testID="v6-note" /> : null}
         {then ? <Slip key={then} text={then === 'clear' ? 'Form will be cleared from it. You can undo this until you leave this page.' : then === 'both' ? 'Both phones are in your account now.' : 'It stays as it is.'} onUndo={() => setThen(null)} testID="v6-then" /> : null}
       </Page>
       {system.sheet}

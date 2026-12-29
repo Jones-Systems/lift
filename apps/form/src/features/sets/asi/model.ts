@@ -112,8 +112,8 @@ export const KEYS: Record<Key, { name: string; works: (lost: Lost) => boolean; n
   },
   text: { name: 'Texted code', works: (l) => !l.includes('number'), note: (l) => (l.includes('number') ? 'Goes to the old number' : l.includes('phone') ? 'Once your number is on the new phone' : `To the number ending ${NUMBER.slice(-2)}`) },
 };
-export const LOSSES: readonly { id: Loss; name: string }[] = [
-  { id: 'phone', name: 'I lose this phone' }, { id: 'number', name: 'My number changes' }, { id: 'password', name: 'I forget my password' }, { id: 'inbox', name: 'I can’t open my email' },
+export const LOSSES: readonly { id: Loss; name: string; say: string }[] = [
+  { id: 'phone', name: 'Phone', say: 'What if I lose this phone' }, { id: 'number', name: 'Number', say: 'What if my number changes' }, { id: 'password', name: 'Password', say: 'What if I forget my password' }, { id: 'inbox', name: 'Inbox', say: 'What if I can’t open my email' },
 ];
 /** Which ways still work when these things have gone wrong at once. */
 export const stillWork = (keys: readonly Key[], lost: Lost): Key[] => keys.filter((k) => KEYS[k].works(lost));
