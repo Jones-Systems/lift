@@ -44,7 +44,15 @@ export default function V7({ state }: { state: string }) {
         <T as="small" tone={d === 1 && mode === 'home' ? 'accent' : 'soft'} style={{ width: big ? z.s62 : z.s44, paddingTop: z.s11 }}>{weekdayName(d).slice(0, big ? 2 : 3)}</T>
         <View style={fill}>
           {ws.map((id) => { const fresh = from && from[id] !== d; const body = <View style={[row, gap(8), wrap]}><T as="head" tone={fresh ? 'accent' : 'ink'}>{name(id)}</T>{fresh ? <T as="small" tone="accent">was {weekdayName(from![id])}</T> : null}</View>; return tap ? <Press key={id} label={`${name(id)}, ${weekdayName(d)}. Move it`} onPress={() => tap(id)} open={moving === id} style={[high(44), moving === id && [back(c.tint), round(10), { marginHorizontal: -z.s8, paddingHorizontal: z.s8 }]]}>{body}</Press> : <View key={id} style={[high(44), { justifyContent: 'center' }]}>{body}</View>; })}
-          {rs.map(({ x, i }) => tapReg ? <Press key={`r${i}`} label={`${x.name}, every ${weekdayName(d)}. Open`} onPress={() => tapReg(i)} style={[row, gap(8), high(44)]}><View style={[round(10), pad(3, 10), back(c.tint)]}><T as="strong">{x.name}</T></View><T as="small" tone="soft">{long(x.minutes)}</T></Press> : <View key={`r${i}`} style={[row, gap(8), high(44)]}><View style={[round(10), pad(3, 10), back(c.tint)]}><T as="strong">{x.name}</T></View><T as="small" tone="soft">{long(x.minutes)}</T></View>)}
+          {rs.map(({ x, i }) => {
+            const style = [!big && row, gap(8), high(44)];
+            const activity = <>
+              <View style={[!big && shrink, round(10), pad(3, 10), back(c.tint)]}><T as="strong">{x.name}</T></View>
+              <T as="small" tone="soft">{long(x.minutes)}</T>
+            </>;
+            return tapReg ? <Press key={`r${i}`} label={`${x.name}, every ${weekdayName(d)}. Open`} onPress={() => tapReg(i)} style={style}>{activity}</Press>
+              : <View key={`r${i}`} style={style}>{activity}</View>;
+          })}
           {!ws.length && !rs.length ? <T tone="soft" style={{ paddingTop: z.s9, opacity: gone.length ? 0.6 : 1 }}>{gone.length ? 'Free now' : 'Free'}</T> : null}
         </View>
       </View>
