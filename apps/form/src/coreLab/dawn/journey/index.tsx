@@ -195,7 +195,7 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
       edit: (which = 'a') => { setEditing(which); push('edit'); },
       coach: (next = 'open') => { setTopic(next); push('coach'); },
       history: id => { setFocus(id); navigate(['today', 'progress', 'history']); },
-      finish: id => { setFocus(id); push('finish'); },
+      finish: id => { setStopping(false); setFocus(id); push('finish'); },
     },
   };
   const shared = { design: dawn, reduced, back };

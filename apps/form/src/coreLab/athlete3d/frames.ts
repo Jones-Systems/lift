@@ -22,7 +22,7 @@ export const FRAMES: Record<MoveId, Frame> = {
   breathe: { half: 0.486, up: 1.714, down: 0.073, middle: 0.022, box: [0.275, 0.025, 0.645, 0.983] },
   cheer: { half: 0.481, up: 1.712, down: 0.072, middle: 0.026, box: [0.348, 0.019, 0.652, 0.981] },
   stand: { half: 0.322, up: 1.715, down: 0.068, middle: 0.053, box: [0.356, 0.022, 0.623, 0.98] },
-  chair: { half: 0.7, up: 1.705, down: 0.119, middle: 0.019, box: [0.147, 0.239, 0.713, 0.958] },
+  chair: { half: 0.701, up: 1.704, down: 0.12, middle: 0.02, box: [0.147, 0.239, 0.713, 0.958] },
 };
 /** The camera looks down on the floor by this many radians. */
 export const PITCH = 0.13;

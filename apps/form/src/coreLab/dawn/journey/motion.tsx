@@ -15,8 +15,8 @@ export const settle = { stiffness: 170, damping: 27, mass: 0.95 };
 export const hop = { stiffness: 320, damping: 34, mass: 0.8 };
 export const lift = Easing.bezier(0.16, 1, 0.3, 1);
 
-type Sky = { watch(look: () => void): () => void; bottom(): number; top(): number; reveal(view: View | null, jump?: boolean): void };
-const SkyContext = createContext<Sky | null>(null);
+type Port = { watch(look: () => void): () => void; bottom(): number; top(): number; reveal(view: View | null, jump?: boolean): void };
+const PortContext = createContext<Port | null>(null);
 
 /** A scroll view whose <Rise> and <Fill> children start as they are reached. Every page that scrolls uses it. */
 export function DawnScroll({ children, onScroll, onLayout, onContentSizeChange, ...rest }: ScrollViewProps & { children: ReactNode; ref?: Ref<ScrollView> }) {
@@ -29,7 +29,7 @@ export function DawnScroll({ children, onScroll, onLayout, onContentSizeChange, 
   const length = useRef(Infinity);
   const scroller = useRef<ScrollView>(null);
   const reduced = useReduceMotion();
-  const sky = useMemo<Sky>(() => ({
+  const port = useMemo<Port>(() => ({
     watch(look) { looks.current.add(look); return () => { looks.current.delete(look); }; },
     bottom: () => edge.current,
     top: () => roof.current,
@@ -44,7 +44,7 @@ export function DawnScroll({ children, onScroll, onLayout, onContentSizeChange, 
   }), [reduced]);
   const lookAll = useCallback(() => looks.current.forEach(look => look()), []);
   return (
-    <SkyContext.Provider value={sky}>
+    <PortContext.Provider value={port}>
       <View ref={box} style={fill} onLayout={() => {
         box.current?.measureInWindow((_x, y, _w, h) => { if (h) { edge.current = y + h; roof.current = y; } lookAll(); });
       }}>
@@ -54,32 +54,32 @@ export function DawnScroll({ children, onScroll, onLayout, onContentSizeChange, 
           {children}
         </ScrollView>
       </View>
-    </SkyContext.Provider>
+    </PortContext.Provider>
   );
 }
 const fill = { flex: 1, minHeight: 0 } as const;
 
 /** Calls `begin` once, the first time the view is on screen. Outside a DawnScroll it begins at once. */
 export function useFirstSight(begin: () => void, enabled = true) {
-  const sky = useContext(SkyContext);
+  const port = useContext(PortContext);
   const ref = useRef<View>(null);
   const run = useRef(begin);
   run.current = begin;
   useEffect(() => {
     if (!enabled) return;
-    if (!sky) { run.current(); return; }
+    if (!port) { run.current(); return; }
     let seen = false;
     let stop = () => {};
     const look = () => ref.current?.measureInWindow((_x, y, _w, h) => {
-      if (seen || !h || y > sky.bottom() - Math.min(8, h / 3)) return;
+      if (seen || !h || y > port.bottom() - Math.min(8, h / 3)) return;
       seen = true;
       stop();
       run.current();
     });
-    stop = sky.watch(look);
+    stop = port.watch(look);
     const first = requestAnimationFrame(look);
     return () => { cancelAnimationFrame(first); stop(); };
-  }, [sky, enabled]);
+  }, [port, enabled]);
   return ref;
 }
 
@@ -179,20 +179,20 @@ export function PageRise({ children }: { children: ReactNode }) {
 
 /** Whether a view is on screen now, so a moving figure can rest while it is scrolled away. */
 export function useOnScreen() {
-  const sky = useContext(SkyContext);
+  const port = useContext(PortContext);
   const ref = useRef<View>(null);
   const [seen, see] = useState(true);
   useEffect(() => {
-    if (!sky) return;
-    const look = () => ref.current?.measureInWindow((_x, y, _w, h) => see(!h || (y < sky.bottom() && y + h > sky.top())));
+    if (!port) return;
+    const look = () => ref.current?.measureInWindow((_x, y, _w, h) => see(!h || (y < port.bottom() && y + h > port.top())));
     look();
-    return sky.watch(look);
-  }, [sky]);
+    return port.watch(look);
+  }, [port]);
   return [ref, seen] as const;
 }
 
 /** Scrolls the surrounding DawnScroll just far enough to show a view that has opened. `jump` keeps up with one still growing. */
 export function useReveal() {
-  const sky = useContext(SkyContext);
-  return useCallback((view: View | null, jump?: boolean) => sky?.reveal(view, jump), [sky]);
+  const port = useContext(PortContext);
+  return useCallback((view: View | null, jump?: boolean) => port?.reveal(view, jump), [port]);
 }

@@ -45,7 +45,7 @@ function EverySet({ session, unit }: { session: Session; unit: Profile['unit'] }
 
 /** The saved workout, celebrated. Then a clear way into the history, home, or on to the group. */
 export function Finish() {
-  const { history, focus, profile, resumable, go } = useDawn();
+  const { history, focus, profile, resumable, go, stopping } = useDawn();
   const { height } = useWindowDimensions();
   const gutter = useGutter();
   const large = useLarge();
@@ -63,7 +63,8 @@ export function Finish() {
   // The person's own best leads. Without a new one, an insight names the movement first, then what improved.
   const best = useMemo(() => bestOf(session, history, profile.unit), [history, profile.unit, session]);
   const [about, better] = insightFor(session, history, profile).split(' · ');
-  const [headline, detail] = best ? [best.title, best.detail] : better ? [about, better] : [about, undefined];
+  const [headline, detail] = stopping ? [`Rest well${name ? `, ${name}` : ''}`, `${countOf(sets, 'set')} saved. Take the time you need before the next one.`]
+    : best ? [best.title, best.detail] : better ? [about, better] : [about, undefined];
   // The same workout the last time it was done, to stand beside today.
   const earlier = history.find(item => item.id !== session.id && item.plan.name === plan.name && (item.savedAt ?? 0) < (session.savedAt ?? Infinity) && item.entries.length === item.plan.total);
   const load = (of: Session) => { const all = liftedKg(of); return all ? `, ${formatNumber(displayLoad(all, profile.unit))} ${profile.unit}` : ''; };
@@ -71,24 +72,24 @@ export function Finish() {
   const person = Math.round(height * (short || large ? w.finish.personSmall : w.finish.person));
   const [resting, rest] = useState(false);
   const tight = short && large;
-  const home = <Button label="Done" kind="soft" onPress={go.today} testID="finish-done" />;
-  const share = <Button label="Share with a group" icon="share" kind="plain" onPress={() => go.groups(session.id)} testID="finish-share" />;
+  const home = <Button label="Done" kind={stopping ? 'main' : 'soft'} onPress={go.today} testID="finish-done" />;
+  const share = !stopping && <Button label="Share with a group" icon="share" kind="plain" onPress={() => go.groups(session.id)} testID="finish-share" />;
   return (
     <View style={s.page} testID="finish">
-      <PassingLight delay={300} />
+      {!stopping && <PassingLight delay={300} />}
       <DawnScroll contentContainerStyle={s.content}>
         <View style={[s.top, { paddingHorizontal: gutter }]}>
-          <Txt role={short || large ? 'body' : 'lead'} tone="accent">{`${partial || left ? 'Good work' : 'Well done'}${name ? `, ${name}` : ''}.`}</Txt>
+          {!stopping && <Txt role={short || large ? 'body' : 'lead'} tone="accent">{`${partial || left ? 'Good work' : 'Well done'}${name ? `, ${name}` : ''}.`}</Txt>}
           <Txt role={large ? 'title' : short ? 'big' : 'huge'} header>{`${headline}${headline.endsWith('.') ? '' : '.'}`}</Txt>
           {!!detail && <Txt role={short || large ? 'body' : 'lead'}>{detail}</Txt>}
         </View>
-        {!(short && large) && (
+        {!stopping && !(short && large) && (
           <View style={[s.person, { minHeight: person }]}>
             <Turnable move={{ movement: 'cheer', id: 'cheer', name: 'Standing tall' }} playing={!resting} rounds={2} onDone={() => rest(true)} hint={false} label="A person standing tall and breathing out" />
           </View>
         )}
         <View style={[s.body, short && s.bodyShort, { paddingHorizontal: gutter }]}>
-          <SetBars session={session} best={best?.sets} height={short ? w.finish.barsSmall : w.finish.bars} />
+          <SetBars session={session} best={stopping ? undefined : best?.sets} height={short ? w.finish.barsSmall : w.finish.bars} />
           <Rise index={3}><View style={s.best}>
             <View style={s.stats}>
               <Stat value={String(sets)} label={sets === 1 ? 'set' : 'sets'} spoken={countOf(sets, 'set')} />
@@ -100,19 +101,19 @@ export function Finish() {
             <Txt role="small" tone="muted">{`${plan.name} is saved${partial ? `, ${sets} of ${countOf(plan.total, 'set')}` : ''}.${left ? ` ${left}` : ''}`}</Txt>
           </View></Rise>
           <View style={s.more}>
-            {partial && resumable(session) && <Button label="Resume workout" kind="soft" icon="play" onPress={() => go.start(session)} testID="finish-resume" />}
+            {partial && !stopping && resumable(session) && <Button label="Resume workout" kind="soft" icon="play" onPress={() => go.start(session)} testID="finish-resume" />}
             <EverySet session={session} unit={profile.unit} />
             {/* Larger text needs the room for the words, so only the main choices stay fixed below. */}
             {tight && home}
             {large && share}
           </View>
-          <BodyCredit />
+          {!stopping && <BodyCredit />}
         </View>
       </DawnScroll>
       <View style={[s.dock, { paddingHorizontal: gutter }]}>
-        <View style={[s.pair, large && s.column]}>
+        <View style={[s.pair, (large || stopping) && s.column]}>
           {!tight && home}
-          <Button label="See it in your history" onPress={() => go.history(session.id)} testID="finish-history" wide={!large} />
+          <Button label="See it in your history" onPress={() => go.history(session.id)} kind={stopping ? 'soft' : 'main'} testID="finish-history" wide={!large && !stopping} />
         </View>
         {!large && share}
       </View>

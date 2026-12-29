@@ -23,7 +23,7 @@ import { Button, d, Done, Leaf, Txt, useGround, useGutter, useLarge } from '../u
 type Open = { move: Move } | { items: readonly Coming[] } | { day: DayMark };
 
 export function Today() {
-  const { active, latest, plan, profile, now, upcoming, group, reschedule, schedule, scheduleText, go } = useDawn();
+  const { active, latest, plan, profile, now, upcoming, group, reschedule, schedule, scheduleText, stopping, go } = useDawn();
   const { week, waiting, extra, holds } = useDays();
   const screen = useWindowDimensions();
   const [page, measure] = useState({ width: screen.width, height: screen.height - d.tabs.height - d.gap.sm });
@@ -54,7 +54,7 @@ export function Today() {
     show(items.length ? { items } : { day });
   };
 
-  const kicker = active ? 'In progress' : scheduleText ? schedule.time ? `Today at ${schedule.time}` : `This ${schedule.period}` : extra ? 'Optional today' : 'Today’s workout';
+  const kicker = active ? 'In progress' : stopping ? 'When you’re ready' : scheduleText ? schedule.time ? `Today at ${schedule.time}` : `This ${schedule.period}` : extra ? 'Optional today' : 'Today’s workout';
   const title = active ? at?.move?.name ?? 'Every set is in' : plan.name;
   const words = (
     <>
@@ -78,7 +78,7 @@ export function Today() {
     <View style={s.actions}>
       {active ? <Button label={at?.move ? 'Resume workout' : 'Review workout'} onPress={() => go.start()} testID="dawn-workout" style={s.tight} /> : (
         <>
-          <Button label="Start workout" onPress={() => go.start()} testID="dawn-workout" style={s.tight} />
+          <Button kind={stopping ? 'soft' : 'main'} label="Start workout" onPress={() => go.start()} testID="dawn-workout" style={s.tight} />
           <Button kind="soft" label="Edit workout" onPress={() => go.edit('a')} testID="dawn-edit" style={s.second} />
         </>
       )}
@@ -173,15 +173,28 @@ function Paused() {
   );
 }
 
-/** After a workout: what it came to, and the way to its recap. */
+/** After a workout: what it came to, and the way to its recap. Someone who stopped feeling unwell is only wished rest. */
 function Finished({ session }: { session: Session }) {
-  const { profile, history, now, plan, resumable, go } = useDawn();
+  const { profile, history, now, plan, resumable, stopping, go } = useDawn();
   const gutter = useGutter();
   const large = useLarge();
   const partial = session.entries.length < session.plan.total;
   const again = resumable(session);
   const visits = weeklyTotal(history, now);
   const lifted = Math.round(displayLoad(liftedKg(session), profile.unit));
+  const sets = session.entries.length;
+  if (stopping) {
+    return (
+      <View style={[s.stacked, { paddingHorizontal: gutter }]}>
+        <Txt role={large ? 'big' : 'huge'} header style={!large && t.hero.title}>Rest well</Txt>
+        <Txt role="lead" tone="muted">{`${sets === 1 ? 'Your set is' : `Your ${sets} sets are`} saved. Take the time you need.`}</Txt>
+        <View style={s.actions}>
+          <Button label="View recap" onPress={() => go.finish(session.id)} testID="dawn-workout" />
+          <Button kind="soft" icon="message-circle" label="Ask the coach" onPress={() => go.coach('unwell')} />
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={[s.stacked, { paddingHorizontal: gutter }]}>
       <Txt role="strong" tone="accent">{partial ? 'Saved today' : 'Completed today'}</Txt>
@@ -214,7 +227,7 @@ function Figure({ value, unit, label }: { value: number; unit?: string; label: s
 }
 
 function Did({ session }: { session: Session }) {
-  const { go } = useDawn();
+  const { resumable, stopping, go } = useDawn();
   return (
     <View>
       {session.plan.moves.map((move, i) => {
@@ -230,6 +243,7 @@ function Did({ session }: { session: Session }) {
         );
       })}
       <Button kind="soft" label="Open in history" onPress={() => go.history(session.id)} style={s.open} />
+      {stopping && resumable(session) && <Button kind="plain" label="Resume workout" onPress={() => go.start(session)} style={s.link} />}
     </View>
   );
 }

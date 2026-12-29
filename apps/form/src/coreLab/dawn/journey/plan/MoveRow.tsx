@@ -8,7 +8,8 @@ import { webChoice } from '../../../../features/shared/webChoice';
 import { useAppActive } from '../../../../features/training/useAppActive';
 import type { Move, Profile } from '../../../contract';
 import { useStudioFontScale } from '../../../typeScale';
-import { StillInPlace, turnsOf } from '../figure/Still';
+import { StillInPlace } from '../figure/InPlace';
+import { turnsOf } from '../figure/Still';
 import { moveLabel, type Target } from '../model';
 import { lift, Tap, useOnScreen, useReveal } from '../motion';
 import { BodyCredit, Still, Turnable } from '../Turnable';
@@ -120,13 +121,12 @@ export function Chevron({ open }: { open: boolean }) {
   return <Animated.View style={motion}><Icon name="chevron-down" size={d.icon.row} color={ground.muted} /></Animated.View>;
 }
 
-/** The person showing the movement, in soft light on the deep tone. It moves once the row lies open and rests out of sight. */
+/** The person showing the movement, in soft light on the deep tone. It is there from the start, moves once the row lies open and rests out of sight. */
 function Stage({ move, turning, covered }: { move: Move; turning: boolean; covered?: boolean }) {
   const awake = useAppActive();
   const short = useWindowDimensions().height < p.short;
   const [ref, seen] = useOnScreen();
-  // The picture is there while the row opens. Once the person has their own, this one leaves.
-  const [box, setBox] = useState({ width: 0, height: 0 });
+  // The live person is heavy to begin, so the row opens on a picture of the same pose, which leaves once they have taken over.
   const [taken, take] = useState(false);
   useEffect(() => {
     if (!turning) { take(false); return; }
@@ -135,10 +135,9 @@ function Stage({ move, turning, covered }: { move: Move; turning: boolean; cover
   }, [turning]);
   return (
     <On ground="deep">
-      <View ref={ref} collapsable={false} style={[s.stage, { height: short ? p.stage.short : p.stage.height }]}
-        onLayout={({ nativeEvent: { layout: { width, height } } }) => setBox({ width, height })}>
-        {!taken && box.width > 0 && <View aria-hidden pointerEvents="none" style={StyleSheet.absoluteFill}><StillInPlace id={turnsOf(move) ?? 'stand'} {...box} /></View>}
+      <View ref={ref} collapsable={false} style={[s.stage, { height: short ? p.stage.short : p.stage.height }]}>
         {turning && <Turnable move={move} playing={awake && seen && !covered} label={`${move.name} demonstration`} style={StyleSheet.absoluteFill} />}
+        {!taken && <View aria-hidden pointerEvents="none" style={StyleSheet.absoluteFill}><StillInPlace id={turnsOf(move) ?? 'stand'} /></View>}
       </View>
       <On ground="leaf"><BodyCredit /></On>
     </On>

@@ -7,6 +7,8 @@ import type { FigureMovement } from '../../../../features/shared/illustration';
 import { STILLS } from './stills';
 import { figure } from './tokens';
 
+export { StillInPlace } from './InPlace';
+
 /** Anything that names an exercise: a whole `Move`, or just its movement. 'cheer' is the end of a workout, 'chair' is sitting down and standing up. */
 export type Demo = { movement: FigureMovement | 'cheer' | 'breathe' | 'chair'; id?: string; name?: string; kg?: number };
 

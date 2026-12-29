@@ -53,7 +53,7 @@ export function Schedule() {
     if (count === 1) { keepLast(true); return; }
     change(profile.days.filter(item => item !== day), `${dayNames[day]} is free now.`);
   };
-  const add = (day: number) => change([...profile.days, day], `${dayNames[day]} is a training day now.`);
+  const add = (day: number) => change([...profile.days, day], `${dayNames[day]} is added.`);
   const openDay = (day: DayMark) => {
     const items = holds(day);
     show(items.length ? { items } : { day });

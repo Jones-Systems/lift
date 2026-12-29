@@ -115,12 +115,12 @@ export function Settings() {
           <Group title="About you">
             {choice('name')}
             {choice('unit')}
-            <Row title="Body proportions" label="Body proportions" hint="Height and build, for the person who shows each exercise" detail="Height and build, for the person who shows each exercise" onPress={go.body} />
+            <Row title="Body proportions" label="Body proportions" hint="Height and build of the person shown" detail="Height and build of the person shown" onPress={go.body} />
           </Group>
           <Group title="Account and group">
             <Row title="Groups" label="Groups" detail={group.title === 'Groups' ? group.update : group.title} onPress={() => go.groups()} />
             <Row title="Account" label="Account" hint="Sign in and privacy" detail="Sign in and privacy" onPress={go.account} />
-            {!active && <Row title="Revisit setup" label="Revisit setup" hint="The first questions, with your answers filled in" detail="The first questions, with your answers filled in" onPress={go.setup} />}
+            {!active && <Row title="Revisit setup" label="Revisit setup" hint="The first questions, answers filled in" detail="The first questions, answers filled in" onPress={go.setup} />}
           </Group>
           <View style={s.notes}>
             <Txt role="small" tone="muted">Exercises, sets and weights are under Edit workout, on Today and Plan.</Txt>
