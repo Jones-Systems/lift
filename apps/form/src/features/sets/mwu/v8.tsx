@@ -32,7 +32,7 @@ function Sheet({ f }: { f: Flow<X> }) {
           <Box fill={1}><T ink="soft">{unknown ? 'No working weight yet' : 'Working weight'}</T><Box row base g={6} live><T kind="figure" tab>{unknown ? '20+' : String(at)}</T><T kind="head">kg</T></Box></Box>
           {unknown ? null : <Box row g={8}><RoundTap id="kg-less" icon="minus" label="Less weight" onPress={() => move(-1)} /><RoundTap id="kg-more" icon="plus" label="More weight" onPress={() => move(1)} /></Box>}
         </Box>
-        <Marked mark={all.map((s) => `${s.kg}${s.off}`).join()} r={20}><Box row items="flex-end" g={8} high={roomy ? high + 60 : high + 52} mt={4}>
+        <Marked mark={all.map((s) => `${s.kg}${s.off}`).join()} r={20}><Box row items="flex-end" g={8} high={roomy ? high + 96 : high + 52} mt={4}>
           {all.map((s, n) => { const prev = kept[kept.findIndex((k) => k.i === s.i) - 1], add = s.off ? [] : platesBetween(prev?.kg ?? BAR, s.kg); return (
             <Tap key={`${s.i}-${n}`} id={`bar-${s.i}`} label={`${s.kg} kilos, ${s.reps} reps${s.off ? ', left out' : s.real ? ', the sets that count' : ', lighter set'}${add.length ? `. Add ${add.join(' and ')} on each side` : ''}`} onPress={() => { if (s.real || unknown) return; f.put({ dropped: s.off ? dropped.filter((d) => d !== `${x.look}-${s.i}`) : [...dropped, `${x.look}-${s.i}`] }, s.off ? `${s.kg} kg is back.` : `${s.kg} kg left out.`); }} fill={1} low items="center" g={4}>
               <T kind="small" ink="soft" tab numberOfLines={1}>{s.off ? 'out' : add.length ? `+${add.join('+')}` : 'bar'}</T>
@@ -62,7 +62,7 @@ function Load({ load }: { load: readonly { plate: number; to: number }[] }) {
         <Box row g={6}>{load.map((l, n) => <Box key={n} wide={40} high={Math.min(170, 84 + l.plate * 5)} r={12} bg={l.to === last ? 'accent' : 'ink'} mid><T kind="name" ink={l.to === last ? 'onAccent' : 'paper'} tab>{l.plate}</T></Box>)}</Box>
         <Box wide={28} high={12} r={6} bg="soft" />
       </Box>
-      <Box g={2}><T kind="head" mid>Bring these back with you</T><T mid>{`For each side: ${load.map((l) => `${l.plate} for ${l.to} kg`).join(', then ')}.`}</T></Box>
+      <Box g={2}><T kind="head" mid>Bring these back with you</T><T mid>{`For each side: ${load.map((l, n) => `${l.plate} kg ${n ? 'more ' : ''}for ${l.to}`).join(', ')}.`}</T></Box>
     </Box>
   );
 }

@@ -102,8 +102,8 @@ function Stepper({ value, unit, name, onLess, onMore, id }: { value: number; uni
   return <Box row ends fill={1}><RoundTap id={`${id}-less`} icon="minus" label={`Less: ${name}`} onPress={onLess} /><Box items="center" shrink label={`${value} ${unit}`} live><T kind="title" tab numberOfLines={1}>{String(value)}</T><T kind="tab" ink="soft" numberOfLines={1}>{unit}</T></Box><RoundTap id={`${id}-more`} icon="plus" label={`More: ${name}`} onPress={onMore} /></Box>;
 }
 /** The person on the calm stage and, under it, the panel with the words and controls. */
-export function Stage({ children, over, figure, above, lower }: { children: ReactNode; /** Leaves room for a line of words above the person. */ lower?: boolean; /** On top of the stage. */ over?: ReactNode; figure: ReactNode; /** Over everything. */ above?: ReactNode }) {
-  return <Screen bg="calm"><Box fill={1}><Box fill={1} pt={lower ? 72 : 40}>{figure}</Box>{over ? <Box cover>{over}</Box> : null}</Box><Panel>{children}</Panel>{above}</Screen>;
+export function Stage({ children, over, figure, above, lower }: { children: ReactNode; /** Leaves room above the person, for a line of words or for as much as it says. */ lower?: boolean | number; /** On top of the stage. */ over?: ReactNode; figure: ReactNode; /** Over everything. */ above?: ReactNode }) {
+  return <Screen bg="calm"><Box fill={1}><Box high={lower === true ? 72 : lower || 40} /><Box fill={1}>{figure}</Box>{over ? <Box cover>{over}</Box> : null}</Box><Panel>{children}</Panel>{above}</Screen>;
 }
 export function Panel({ children }: { children: ReactNode }) {
   const { c } = useTheme(), bottom = useSafeBottom();
@@ -138,7 +138,7 @@ export function LiftScreen({ f, aside, strip, resting }: { f: Any; aside?: React
   const press = () => { if (again) { f.put({ log: [...s.log, { lift: s.lift, kg, reps: s.reps, light: true }], reps: now.reps, away: null }); setAgain(false); } else if (s.resting) f.ready(); else f.logSet(); };
   const chips = <Side label="Sets" g={8} at={s.step} each={64}>{steps.map((x, i) => <Tap key={i} id={`step-${i}`} role="tab" on={i === s.step} label={`${x.light ? 'Lighter set' : `Set ${x.n}`}, ${x.kg} kilos${i < s.step ? ', done or passed' : ''}`} onPress={() => (i > s.step ? f.jump(i) : undefined)} mid wide={64} tall={54} r={18} bg={i === s.step ? 'ink' : x.light ? 'paper' : 'tint'} ring={i === s.step ? 'ink' : x.light ? 'line' : 'tint'}>{i < s.step ? <Glyph name="check" ink="accent" small /> : <T strong tab ink={i === s.step ? 'paper' : 'ink'}>{x.kg}</T>}<T kind="tab" ink={i === s.step ? 'paper' : 'soft'}>{x.light ? 'light' : `set ${x.n}`}</T></Tap>)}</Side>;
   return (
-    <Stage above={menu ? <Menu f={f} onClose={() => setMenu(false)} /> : null} figure={<Figure key={show.file} move={show.file} name={show.name} on="calm" fill={1} loop={s.resting && !!resting} />} over={(
+    <Stage lower={s.resting && resting && !roomy ? 238 : undefined} above={menu ? <Menu f={f} onClose={() => setMenu(false)} /> : null} figure={<Figure key={show.file} empty={kg === 20 && !l.each} move={show.file} name={show.name} on="calm" fill={1} loop={s.resting && !!resting} />} over={(
       <>
         <StageTop f={f} tag={`Exercise ${s.order.indexOf(s.lift) + 1} of ${LIFTS.length}`} onPause={() => setMenu(true)} />
         <Box px={20} pt={8} fill={1} g={8}>

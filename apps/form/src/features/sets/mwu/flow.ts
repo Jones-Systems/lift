@@ -15,7 +15,7 @@ export type State<X> = {
 };
 export type Flow<X = unknown> = {
   s: State<X>; steps: Step[]; now: Step | undefined; seconds: number;
-  put: (patch: Partial<State<X>>, note?: string) => void; own: (patch: Partial<X>, note?: string) => void; undo: (() => void) | null; go: (stage: Stage, patch?: Partial<State<X>>) => void;
+  put: (patch: Partial<State<X>>, note?: string) => void; own: (patch: Partial<X>, note?: string) => void; /** A clock moving on. What was just changed, and its Undo, stay. */ tick: (patch: Partial<X>) => void; undo: (() => void) | null; go: (stage: Stage, patch?: Partial<State<X>>) => void;
   arrive: (feel: Feel) => void; skip: (key: PartId) => void; bring: (key: PartId) => void; swap: (key: PartId) => void; did: (key: PartId, on?: boolean) => void; shorten: () => void;
   start: () => void; logSet: () => void; jump: (step: number) => void; weigh: (by: number) => void; count: (by: number) => void; ready: () => void; hurts: () => void; finish: () => void; save: () => void; /** The same day a week later, with what Form has learned. */ later: () => void;
 };
@@ -61,7 +61,7 @@ export function useFlow<X extends object>(state: string | null | undefined, tab:
     const enter = (to: State<X>): Partial<State<X>> => { const first = stepsOf(to, 0)[0]; return { stage: 'lift', lift: 0, step: 0, resting: false, reps: first.reps }; };
     return {
       s, steps, now, seconds: before(s.items, stepsOf(s, 0).filter((x) => x.light).length),
-      put: (patch, note) => change(() => patch, note), own: (patch, note) => change((b) => ({ x: { ...b.x, ...patch } }), note), undo: was ? () => set({ s: was, was: null }) : null, go: (stage, patch) => change(() => ({ stage, ...patch })),
+      put: (patch, note) => change(() => patch, note), own: (patch, note) => change((b) => ({ x: { ...b.x, ...patch } }), note), tick: (patch) => set((b) => ({ ...b, s: { ...b.s, x: { ...b.s.x, ...patch } } })), undo: was ? () => set({ s: was, was: null }) : null, go: (stage, patch) => change(() => ({ stage, ...patch })),
       arrive: (feel) => change((b) => ({ feel, items: partsFor(feel, b.left), dropped: [] })),
       skip: (key) => change(() => ({ items: on(key, (i) => ({ ...i, state: 'off' })) }), 'Left out.'), bring: (key) => change(() => ({ items: on(key, (i) => ({ ...i, state: 'on' })) })),
       swap: (key) => change(() => ({ items: on(key, swapped) }), 'Swapped.'), did: (key, yes = true) => change((b) => { const it = b.items.find((i) => i.key === key); return !it || (it.state === 'done') === yes ? {} : { items: on(key, (i) => ({ ...i, state: yes ? 'done' : 'on' })), warmed: Math.max(0, b.warmed + (yes ? 1 : -1) * secondsOf(it)) }; }),

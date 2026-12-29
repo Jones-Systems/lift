@@ -29,7 +29,10 @@ const VIEW: Record<MoveFile, readonly [number, number, number]> = {
 const SHAPE = { definition: 0.5, mass: -0.05 };
 /** Metres: a floor with no edge in sight. */
 const FLOOR = 40;
-type Wanted = Pick<PersonProps, 'move' | 'back' | 'at' | 'loop'>;
+type Wanted = Pick<PersonProps, 'move' | 'back' | 'at' | 'loop' | 'empty'>;
+/** The shared renderer draws a bar in 13 pieces, then a bench in 3, and the 8 pieces of its plates last. */
+const BAR_PIECES = 13, BENCH_PIECES = 3;
+type Pieces = { props: (track: { hasBar: boolean; bench?: unknown }, ...rest: unknown[]) => void };
 
 export class PersonEngine {
   private readonly canvas = document.createElement('canvas');
@@ -42,10 +45,21 @@ export class PersonEngine {
     this.renderer.scale = Math.min(2, window.devicePixelRatio || 1); this.renderer.show = showOf('flat'); this.renderer.disc = [0, 0, -1];
     // No mat: neither the slab nor its outline in the shadow on the floor.
     Object.assign(this.renderer, { matAt: () => {}, matSize: () => [FLOOR, FLOOR] });
+    this.hidePlates();
     this.renderer.onRestored = () => this.draw();
     this.player = new MotionPlayer(body, { changeMs: 0 }); this.player.pause(); this.player.setSpeed(REP_SPEED);
     new ResizeObserver(() => this.draw()).observe(this.canvas);
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.player.suspend(); else this.wake(); });
+  }
+  /** An empty bar is the same bar with its last pieces, the plates, not drawn. The shared renderer has no switch for it. */
+  private hidePlates(): void {
+    const gl = this.canvas.getContext('webgl2'), pieces = this.renderer as unknown as Pieces, all = pieces.props.bind(this.renderer); if (!gl) return;
+    pieces.props = (track, ...rest) => {
+      if (!this.want.empty || !track.hasBar) { all(track, ...rest); return; }
+      const keep = BAR_PIECES + (track.bench ? BENCH_PIECES : 0), draw = gl.drawElements.bind(gl); let n = 0;
+      gl.drawElements = (...piece) => { n += 1; if (n <= keep) draw(...piece); };
+      try { all(track, ...rest); } finally { gl.drawElements = draw; }
+    };
   }
   attach(host: HTMLElement, want: Wanted): void {
     this.host = host; this.want = want; this.renderer.look = lookOn(want.back);

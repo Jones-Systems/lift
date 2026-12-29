@@ -43,4 +43,16 @@ describe('the ten versions', () => {
     await fireEvent.press(screen.getByTestId('later'));
     expect(screen.queryByTestId('log')).toBeNull();
   });
+  test('the next visit starts from what the last one found', async () => {
+    await render(<SetMwu v={10} state="end" />);
+    for (const id of ['save', 'done', 'later']) await fireEvent.press(screen.getByTestId(id));
+    expect(screen.getByText('Friday, full-body strength')).toBeTruthy();
+    expect(screen.getByText('Last time the hinge felt a bit tight. See how it is today.')).toBeTruthy();
+  });
+  test('finishing early never says every set was done', async () => {
+    await render(<SetMwu v={4} state="set" />);
+    for (const id of ['log', 'pause', 'end-now']) await fireEvent.press(screen.getByTestId(id));
+    expect(screen.getByText('1 set done.')).toBeTruthy();
+    expect(screen.queryByText(/every set/)).toBeNull();
+  });
 });

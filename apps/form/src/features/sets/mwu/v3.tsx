@@ -47,7 +47,7 @@ function Home({ f }: { f: Flow<X> }) {
                   <Glyph name={open ? 'chevron-up' : 'chevron-down'} ink="soft" small />
                 </Tap>
               </Box>
-              {open ? <Box bg="calm" r={24} clip mb={8}>{p.file ? <Figure move={p.file} name={p.name} on="calm" high={210} /> : null}<Box p={16} g={4}><T>{p.how}</T><Box row wrap g={8} mt={4}><Chip act bare id="swap" label={`${PARTS[p.swap].name} instead`} onPress={() => f.swap(i.key)} /><Chip act bare id="skip" label="Leave it out" onPress={() => f.put({ items: items.map((o) => (o.key === i.key ? { ...o, state: 'off' } : o)), x: { ...x, open: null } }, `${p.name} left out.`)} /></Box></Box></Box> : null}
+              {open ? <Box bg="calm" r={24} clip mb={8}>{p.file ? <Figure move={p.file} name={p.name} on="calm" high={short ? 150 : 180} /> : null}<Box p={16} g={4}><T>{p.how}</T><Box row wrap g={8} mt={4}><Chip act bare id="swap" label={`${PARTS[p.swap].name} instead`} onPress={() => f.swap(i.key)} /><Chip act bare id="skip" label="Leave it out" onPress={() => f.put({ items: items.map((o) => (o.key === i.key ? { ...o, state: 'off' } : o)), x: { ...x, open: null } }, `${p.name} left out.`)} /></Box></Box></Box> : null}
             </Box>
           );
         })}</Box>

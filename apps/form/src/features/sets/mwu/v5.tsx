@@ -32,10 +32,10 @@ function Home({ f }: { f: Flow<X> }) {
     <Shell f={f} home="coach">
       <Scroll>
         <Box pt={8}><T ink="soft">Coach</T><T kind="hero" accessibilityRole="header">Squats first today. How do you feel?</T></Box>
-        <Figure move="chair-stand" name="Easy squat" high={short ? 170 : roomy ? 190 : 290} />
+        {roomy ? null : <Figure move="chair-stand" name="Easy squat" high={short ? 130 : 290} />}
         <Box mt={8}>{reply ? <Rise><T>{reply}</T></Rise> : <T>{last === null ? 'You move a little, and tell me when it feels easy. That’s all. No count, no clock.' : last ? `Last time it felt stiff ${last === 1 ? 'once' : `${last} times`} before it felt easy. We’ll begin there again, slowly.` : 'Last time everything felt easy quickly, so I’ll ask just once before the bar.'}</T>}</Box>
       </Scroll>
-      <Foot flush><Box g={8}><Button id="start" label="Let’s see" onPress={() => f.go('prep', { x: { ...X0, last } })} /><Chips mid><Chip act id="warm" label="I’m warm already" onPress={() => { f.put({ stage: 'prep', x: { ...X0, last, bar: true }, lift: 0, step: 0, reps: f.steps[0].reps }); }} /><Chip act id="skip-all" label={`Straight to ${f.s.kg[0]} kg`} onPress={() => { const n = f.steps.findIndex((s) => !s.light); f.put({ stage: 'lift', lift: 0, step: n, reps: f.steps[n].reps }); }} /></Chips><Box row g={8}><Field id="coach-text" value={text} onChange={setText} hint="Or say it in your words" label="Tell Coach how you feel" onDone={send} /><RoundTap id="coach-send" icon="send" label="Send" onPress={send} /></Box></Box></Foot>
+      <Foot flush><Box g={8}><Button id="start" label="Let’s see" onPress={() => f.go('prep', { x: { ...X0, last } })} /><Chips mid><Chip act id="warm" label="I’m warm" onPress={() => { f.put({ stage: 'prep', x: { ...X0, last, bar: true }, lift: 0, step: 0, reps: f.steps[0].reps }); }} /><Chip act id="skip-all" label={`Straight to ${f.s.kg[0]} kg`} onPress={() => { const n = f.steps.findIndex((s) => !s.light); f.put({ stage: 'lift', lift: 0, step: n, reps: f.steps[n].reps }); }} /></Chips><Box row g={8}><Field id="coach-text" value={text} onChange={setText} hint="Or say it in your words" label="Tell Coach how you feel" onDone={send} /><RoundTap id="coach-send" icon="send" label="Send" onPress={send} /></Box></Box></Foot>
     </Shell>
   );
 }
@@ -66,7 +66,7 @@ function Weight({ f }: { f: Flow<X> }) {
     <Screen bg="calm">
       <Bar onBack={() => f.put({ x: { ...f.s.x, bar: false }, log: [], step: 0 })} right="It hurts" onRight={f.hurts} rightId="hurts" />
       <Box px={24} g={6} key={`${f.s.step}-${f.s.log.length}`}><Rise><Title>{done ? `You’re ready. ${now.kg} kg is next.` : now.kg === 20 ? (again ? 'The bar again, just as slowly.' : 'Now the bar, with nothing on it.') : `${now.kg} kg, ${now.reps} times.`}</Title><Box mt={6}><T ink="soft">{done ? 'The next one counts. Nothing else changes.' : 'The same movement you just did.'}</T></Box></Rise></Box>
-      <Figure move="back-squat" name="Back squat" on="calm" fill={1} />
+      <Figure move="back-squat" empty={now.kg === 20} name="Back squat" on="calm" fill={1} />
       <Foot>
         {done ? <Button id="first-real" label="To the first real set" onPress={() => f.go('lift', { resting: false })} /> : <><Box items="center" mb={4}><T kind="head" mid>How heavy was that?</T></Box>
           <Answers no="Not light yet" yes="Light" onNo={() => f.put({ log: [...f.s.log, { lift: 0, kg: now.kg, reps: now.reps, light: true }] }, 'Same weight once more.')} onYes={f.logSet} />

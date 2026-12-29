@@ -25,7 +25,7 @@ function Home({ f }: { f: Flow<X> }) {
       <Scroll>
         <Box row ends pt={8} items="flex-start"><Box shrink><T ink="soft">{`${f.s.day}, ${clockAt(0)}`}</T><T kind="hero" accessibilityRole="header">{`First real set at ${clockAt(f.seconds)}`}</T></Box></Box>
         <Box mt={6}><T>{`${on(f).map((i) => PARTS[i.id].name.toLowerCase()).join(', ').replace(/^./, (c) => c.toUpperCase())}${lights ? `, then ${lights === 1 ? 'one lighter set' : `${lights} lighter sets`} of squats` : ''}.`}</T></Box>
-        <Figure move="hip-hinge" at={0.55} name="Hip hinge" on="calm" high={short ? 190 : roomy ? 220 : 330} />
+        {roomy ? <Box high={16} /> : <Figure move="hip-hinge" at={0.55} name="Hip hinge" on="calm" high={short ? 160 : 330} />}
         <Chips label="How you arrive" mid>{FEELS.map((x) => <Chip key={x.id} id={`feel-${x.id}`} bare label={x.label} on={f.s.feel === x.id} onPress={() => f.arrive(x.id)} />)}</Chips>
       </Scroll>
       <Foot flush><Button id="start" icon="play" label="Start, and follow along" onPress={() => f.go('prep', { x: X0 })} /><Say id="to-bar" mid label="Skip it, take me to the bar" onPress={() => f.put({ stage: 'prep', x: { ...X0, rack: true } })} /></Foot>
@@ -35,17 +35,17 @@ function Home({ f }: { f: Flow<X> }) {
 /** One second at a time while it is not paused. Leaving the app pauses it. */
 function useTicks(f: Flow<X>, from: number, onEnd: () => void) {
   const { paused, left } = f.s.x, now = left ?? from;
-  useEffect(() => { if (paused) return undefined; const id = setTimeout(() => (now <= 1 ? onEnd() : f.own({ left: now - 1, gone: f.s.x.gone + 1 })), 1000); return () => clearTimeout(id); }); // eslint-disable-line react-hooks/exhaustive-deps -- one tick per render
+  useEffect(() => { if (paused) return undefined; const id = setTimeout(() => (now <= 1 ? onEnd() : f.tick({ left: now - 1, gone: f.s.x.gone + 1 })), 1000); return () => clearTimeout(id); }); // eslint-disable-line react-hooks/exhaustive-deps -- one tick per render
   useEffect(() => { if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined; const hide = () => { if (document.hidden) f.own({ paused: true, locked: true }); }; document.addEventListener('visibilitychange', hide); return () => document.removeEventListener('visibilitychange', hide); }, [f]);
   return now;
 }
 /** The part that leads: a line with a stretch for every part, the person moving along, and one row of controls. */
 function Along({ f, parts, i, left, title, why, how, file, next, onStep, onStay, children }: { f: Flow<X>; parts: number[]; i: number; left: number; title: string; why: string; how: string; file?: MoveFile; next: string; onStep: (by: 1 | -1) => void; onStay: () => void; children?: React.ReactNode }) {
-  const { paused, locked } = f.s.x, short = useShort(), roomy = useRoomy();
+  const { paused, locked } = f.s.x;
   return (
     <>
       <Box px={20} row g={6} mt={2} mb={14}>{parts.map((secs, n) => <Box key={n} fill={Math.max(0.4, secs / 60)}><Fill share={n < i ? 1 : n > i ? 0 : 1 - left / Math.max(secs, left)} /></Box>)}</Box>
-      <Box px={20} g={2}><Title>{title}</Title><T>{how}</T>{short || roomy ? null : <T ink="soft">{why}</T>}</Box>
+      <Box px={20} g={2}><Title>{title}</Title><T>{how}</T><T ink="soft">{why}</T></Box>
       <Box fill={1}>{file ? <Figure key={file} move={file} name={title} on="calm" fill={1} loop={!paused} button={false} /> : <Box fill={1} mid><T kind="figure" tab>{mmss(left)}</T></Box>}</Box>
       {locked ? <Rise><Box px={20} pb={8} items="center"><T strong mid>{`Paused while you were away. ${mmss(left)} left here.`}</T></Box></Rise> : f.s.note ? <Box px={20} items="center"><Changed text={f.s.note} onUndo={f.undo} /></Box> : null}
       <Foot>
@@ -65,7 +65,7 @@ function Lead({ f }: { f: Flow<X> }) {
     <Screen bg="calm">
       <Bar onBack={() => (x.gone ? f.own({ rack: false, i: at }) : f.go('home'))} middle={`First real set at ${clockAt(x.gone + ahead)}`} right="It hurts" onRight={f.hurts} rightId="hurts" />
       <Box px={20} pt={8} g={6}><Title>{x.gone ? 'Now the bar. You lead from here.' : 'Straight to the bar.'}</Title><T>{first.kg === 20 ? 'Nothing on it yet. Eight slow squats when you’re set up.' : `Put on ${first.kg} kg. ${first.reps} slow squats when you’re set up.`}</T></Box>
-      <Figure move="back-squat" name="Back squat" on="calm" fill={1} button={false} />
+      <Figure move="back-squat" empty={first.kg === 20} name="Back squat" on="calm" fill={1} button={false} />
       <Foot><Button id="at-rack" label="I’m at the rack" onPress={f.start} /></Foot>
     </Screen>
   );

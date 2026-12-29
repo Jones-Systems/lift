@@ -99,12 +99,13 @@ export function Screen({ bg = 'paper', children }: { bg?: Ink; children: ReactNo
 }
 /** Back or close on the left, one quiet way on at the right. The middle says where this is, if that helps. */
 export function Bar({ onBack, close, middle, right, onRight, rightId = 'bar-right' }: { onBack?: () => void; close?: boolean; middle?: string; right?: string; onRight?: () => void; rightId?: string }) {
+  const roomy = useRoomy();
   return (
-    <Box row ends px={12} tall={48}>
+    <Box><Box row ends px={12} tall={48}>
       <Box fill={1} items="flex-start">{onBack ? <Tap id="back" label={close ? 'Close' : 'Back'} onPress={onBack} mid wide={48}><Glyph name={close ? 'x' : 'arrow-left'} /></Tap> : null}</Box>
-      {middle ? <Box shrink><T kind="small" ink="soft" mid tab numberOfLines={1}>{middle}</T></Box> : null}
+      {middle && !roomy ? <Box shrink><T kind="small" ink="soft" mid tab numberOfLines={1}>{middle}</T></Box> : null}
       <Box fill={1} items="flex-end">{right && onRight ? <Tap id={rightId} onPress={onRight} mid px={8}><T kind="small" strong ink="accent" numberOfLines={1}>{right}</T></Tap> : null}</Box>
-    </Box>
+    </Box>{middle && roomy ? <Box px={20}><T kind="small" ink="soft" tab>{middle}</T></Box> : null}</Box>
   );
 }
 /** Fills the height, and scrolls once there is more than fits. */
@@ -163,11 +164,11 @@ export function Sheet({ children, onClose, title }: { children: ReactNode; onClo
   );
 }
 /** The 3D person in a box of its own. One rep on request; `loop` keeps going while a part is under way. */
-export function Figure({ move, on = 'paper', name, at, high, fill, loop, button = true }: { move: MoveFile; on?: Ink; name: string; at?: number; high?: number; fill?: number; loop?: boolean; button?: boolean }) {
+export function Figure({ move, on = 'paper', name, at, high, fill, loop, empty, button = true }: { move: MoveFile; /** The bar without plates. */ empty?: boolean; on?: Ink; name: string; at?: number; high?: number; fill?: number; loop?: boolean; button?: boolean }) {
   const { c } = useTheme(), still = useReduceMotion(), [asks, setAsks] = useState(0);
   return (
     <Box high={high} fill={fill} clip>
-      <Box cover><Person move={move} back={c[on]} rep={asks} at={at} loop={!!loop && !still} label={`A person showing: ${name.toLowerCase()}`} /></Box>
+      <Box cover><Person move={move} back={c[on]} rep={asks} at={at} loop={!!loop && !still} empty={empty} label={`A person showing: ${name.toLowerCase()}`} /></Box>
       {button && (!loop || still) ? <Box cover items="flex-end" low px={fill ? 12 : 0}><Tap id={`show-${move}`} label={`Show one ${name.toLowerCase()}`} onPress={() => setAsks((n) => n + 1)} row g={6} px={14} mb={8} r={24} bg={on === 'paper' ? 'tint' : 'card'} down="tintDown"><Glyph name="play" small /><T kind="small" strong>Show me</T></Tap></Box> : null}
     </Box>
   );

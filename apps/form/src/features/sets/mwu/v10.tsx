@@ -38,7 +38,7 @@ function Home({ f }: { f: Flow<X> }) {
     <Shell f={f} home="today">
       <Scroll>
         <Box pt={8} g={6}><T ink="soft">{`${f.s.day}, full-body strength`}</T><T kind="hero" accessibilityRole="header">Three movements, once each.</T><T>{f.s.day === 'Tuesday' ? 'Say how each one feels. Only what’s tight gets time before the bar.' : before.length ? `Last time ${list(before.map((k) => `the ${k.name.toLowerCase()}`))} felt a bit tight. See how it is today.` : 'Last time all three moved freely. See how it is today.'}</T></Box>
-        <Figure move="chair-stand" at={0.45} name="Easy squat" high={short ? 170 : roomy ? 200 : 300} />
+        {roomy ? <Box high={16} /> : <Figure move="chair-stand" at={0.45} name="Easy squat" high={short ? 150 : 300} />}
         <Box row ends g={8}>{CHECKS.map((k) => <Box key={k.id} fill={1} items="center" py={10} r={20} bg="tint"><T strong>{k.name}</T><T kind="tab" ink="soft" mid>{`for ${k.words.replace('the ', '').replace(' and deadlift', ', deadlift')}`}</T></Box>)}</Box>
       </Scroll>
       <Foot flush><Button id="start" label="Check how I move" onPress={() => f.go('prep', { x: { ...X0, last }, items: [] })} /><Box row mid wrap g={8}><Chip act id="as-last" label="Same as last time" onPress={() => { const x: X = { ...X0, last, felt: last }; f.put({ stage: 'prep', x, items: prepFor(x) }); }} /><Chip act id="no-check" label="Warm, skip it" onPress={() => { const step = Math.max(0, f.steps.filter((s) => s.light).length - 1); f.put({ stage: 'lift', lift: 0, step, reps: f.steps[step].reps, items: [] }); }} /></Box></Foot>

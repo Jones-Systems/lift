@@ -43,6 +43,8 @@ Sample day for all ten: back squat, bench press, bent-over row, Romanian deadlif
 - Finishing never waits for the wind-down.
 - New or sharp pain stops the exercise and says to see someone before going on. No version says that warming up prevents injury or soreness.
 - Nothing starts, plays or speaks by itself.
+- The bar is drawn without plates while the words say it is empty. The shared renderer has no switch for that, so `person/engine.ts` leaves out the last pieces it draws. If the renderer changes its order of drawing, change it there.
+- The visit after this one starts from what this one learned: parts left out, the working weight, the minutes at each end (4), how often it felt stiff (5), rests left empty (9) and what felt tight (10).
 
 ## Not finished
 

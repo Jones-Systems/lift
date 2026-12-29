@@ -34,26 +34,26 @@ export function V4({ state }: VersionProps) {
 const setX = (f: Flow<X>, x: Partial<X>, note?: string) => f.put(apply({ ...f.s.x, ...x }, f.s), note);
 
 function Day({ f }: { f: Flow<X> }) {
-  const { x } = f.s, first = x.front, last = first + LIFTING, home = last + x.back, lights = lightsOf(0, f.s.kg[0], 'usual').slice(f.s.dropped.length), short = useShort(), px = short ? 13 : PX;
+  const { x } = f.s, first = x.front, last = first + LIFTING, home = last + x.back, lights = lightsOf(0, f.s.kg[0], 'usual').slice(f.s.dropped.length), short = useShort(), roomy = useRoomy(), px = short ? 13 : PX;
   const front = [...f.s.items.map((i) => ({ key: i.key as string, text: PARTS[i.id].name })), ...lights.map((l, i) => ({ key: `l${i}`, text: `${l.kg} kg × ${l.reps}` }))], [open, setOpen] = useState<string | null>(null), item = f.s.items.find((i) => i.key === open);
   const give = (by: number) => { const to = Math.max(0, Math.min(MOST, x.front + by)); if (to === x.front) return; const had = new Set(front.map((p) => p.text)), next = fit({ ...x, front: to }, f.s.kg[0]), names = [...next.items.map((i) => PARTS[i.id].name), ...lightsOf(0, f.s.kg[0], 'usual').slice(next.dropped.length).map((l) => `${l.kg} kg × ${l.reps}`)]; const more = names.filter((n) => !had.has(n)), gone = [...had].filter((n) => !names.includes(n)); setX(f, { front: to }, by > 0 ? (more.length ? `Room for: ${more.join(', ').toLowerCase()}.` : 'A minute of slack.') : gone.length ? `Took out: ${gone.join(', ').toLowerCase()}.` : 'A minute less.'); };
   const drag = useRef({ give, px, from: 0 }); drag.current = { ...drag.current, give, px };
   const pan = useMemo(() => PanResponder.create({ onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderTerminationRequest: () => false, onPanResponderGrant: () => { drag.current.from = 0; }, onPanResponderMove: (_, g) => { const n = Math.round(g.dy / (drag.current.px * 1.4)); if (n !== drag.current.from) { drag.current.give(n - drag.current.from); drag.current.from = n; } } }), []);
-  const Time = ({ m }: { m: number }) => <Box wide={58}><T strong tab>{clockAt(m * 60)}</T></Box>;
+  const Time = ({ m }: { m: number }) => <Box wide={roomy ? 96 : 58}><T strong tab>{clockAt(m * 60)}</T></Box>;
   return (
     <Shell f={f} home="plan">
       <Scroll>
-        <Box pt={8} row ends base><T kind="title" accessibilityRole="header">{f.s.day}</T><T ink="soft" tab>{`Home by ${clockAt(home * 60)}`}</T></Box>
+        <Box pt={8} row ends base wrap><T kind="title" accessibilityRole="header">{f.s.day}</T><T ink="soft" tab>{`Home by ${clockAt(home * 60)}`}</T></Box>
         <Box tall={48} row>{f.s.note ? <Changed text={f.s.note} onUndo={f.undo} /> : <T ink="soft">Give each end as long as you like.</T>}</Box>
 
         <Box row items="flex-start"><Time m={0} />
           <Box fill={1} bg="calm" r={22} p={14} tall={Math.max(74, x.front * px + 40)}>
-            <Box row ends items="flex-start"><Box fill={1}><T kind="name">{x.front ? `${x.front} min to get ready` : 'Straight to the squats'}</T></Box><Box row g={4}><RoundTap id="front-less" icon="minus" label="A minute less to get ready" bg="card" off={x.front === 0} onPress={() => give(-1)} /><RoundTap id="front-more" icon="plus" label="A minute more to get ready" bg="card" off={x.front === MOST} onPress={() => give(1)} /></Box></Box>
-            <Marked mark={front.map((p) => p.key).join()} ink="card"><Box row wrap g={6} mt={8}>{f.s.items.map((i) => <Tap key={i.key} id={`part-${i.key}`} open={open === i.key} onPress={() => setOpen(open === i.key ? null : i.key)} mid px={12} tall={44} r={22} bg={open === i.key ? 'ink' : 'card'}><T kind="small" ink={open === i.key ? 'paper' : 'ink'}>{PARTS[i.id].name}</T></Tap>)}{lights.length ? <Box px={6} tall={44} mid><T kind="small" tab>{`${f.s.items.length ? 'then ' : ''}${lights.map((l) => l.kg).join(' and ')} kg`}</T></Box> : null}</Box></Marked>
+            <Box row ends g={8} items="flex-start"><Box fill={1}><T kind="name">{x.front ? `${x.front} min to get ready` : 'Straight to the squats'}</T></Box><Box row g={4}><RoundTap id="front-less" icon="minus" label="A minute less to get ready" bg="card" off={x.front === 0} onPress={() => give(-1)} /><RoundTap id="front-more" icon="plus" label="A minute more to get ready" bg="card" off={x.front === MOST} onPress={() => give(1)} /></Box></Box>
+            <Marked mark={front.map((p) => p.key).join()} ink="card"><Box row wrap g={6} mt={8}>{f.s.items.map((i) => <Tap key={i.key} id={`part-${i.key}`} open={open === i.key} onPress={() => setOpen(open === i.key ? null : i.key)} mid px={12} tall={44} r={22} bg={open === i.key ? 'ink' : 'card'}><T kind="small" ink={open === i.key ? 'paper' : 'ink'}>{PARTS[i.id].name}</T></Tap>)}{lights.length ? <Box px={6} tall={44} mid shrink><T kind="small" tab>{`${f.s.items.length ? 'then ' : ''}${lights.map((l) => l.kg).join(' and ')} kg`}</T></Box> : null}</Box></Marked>
             {item ? <Box mt={10} g={6}><T>{`${PARTS[item.id].why}. ${PARTS[item.id].how}`}</T><Box row wrap g={8}><Chip act bare id="swap" label={`${PARTS[PARTS[item.id].swap].name} instead`} onPress={() => { setX(f, { swaps: x.swaps.includes(item.key) ? x.swaps.filter((k) => k !== item.key) : [...x.swaps, item.key] }, 'Swapped.'); }} /><Chip act bare id="skip" label="Leave it out" onPress={() => { setOpen(null); setX(f, { out: [...x.out, item.key] }, `${PARTS[item.id].name} left out.`); }} /></Box></Box> : null}
           </Box>
         </Box>
-        <Box row high={30}><Box wide={58} /><View {...pan.panHandlers} accessibilityLabel="Drag to change the time to get ready" style={{ flex: 1, height: 44, marginVertical: -7, alignItems: 'center', justifyContent: 'center', ...({ touchAction: 'none', cursor: 'ns-resize' } as object) }}><Box wide={44} high={5} r={3} bg="line" /></View></Box>
+        <Box row high={30}><Box wide={roomy ? 96 : 58} /><View {...pan.panHandlers} accessibilityLabel="Drag to change the time to get ready" style={{ flex: 1, height: 44, marginVertical: -7, alignItems: 'center', justifyContent: 'center', ...({ touchAction: 'none', cursor: 'ns-resize' } as object) }}><Box wide={44} high={5} r={3} bg="line" /></View></Box>
         <Box row items="flex-start"><Time m={first} /><Box fill={1} bg="accent" r={22} px={16} py={14} tall={short ? 104 : 132} ends><Box><T kind="name" ink="onAccent">{`${REAL_SETS} sets, never shortened`}</T><T kind="small" ink="onAccent">{`${LIFTS.map((l) => l.short.toLowerCase()).join(', ').replace(/^./, (c) => c.toUpperCase())}`}</T></Box><T kind="small" ink="onAccent">{`First real set: ${f.s.kg[0]} kg × ${LIFTS[0].low}`}</T></Box></Box>
         <Box high={12} />
         <Box row items="flex-start"><Time m={last} />
@@ -68,7 +68,7 @@ function Day({ f }: { f: Flow<X> }) {
 
 /** The front of the same line, close up. The clock runs, but nothing moves on until you say so. */
 function Going({ f }: { f: Flow<X> }) {
-  const { items, x } = f.s, item = items.find((i) => i.state === 'on'), done = items.filter((i) => i.state === 'done'), [secs, setSecs] = useState(x.late), [still, setStill] = useState(false), short = useShort(), roomy = useRoomy();
+  const { items, x } = f.s, item = items.find((i) => i.state === 'on'), done = items.filter((i) => i.state === 'done'), [secs, setSecs] = useState(x.late), [still, setStill] = useState(false), short = useShort(), roomy = useRoomy(), wide = roomy ? 96 : 58;
   /** When this part began, in seconds from arriving. Running late, it began late. */
   const [begun, setBegun] = useState(0), was = useRef(item?.key); useEffect(() => { if (was.current !== item?.key) { was.current = item?.key; setBegun(secs); } }, [item, secs]);
   useEffect(() => { if (still) return undefined; const id = setInterval(() => setSecs((n) => n + 1), 1000); return () => clearInterval(id); }, [still]);
@@ -81,14 +81,14 @@ function Going({ f }: { f: Flow<X> }) {
       <Bar close onBack={() => f.go('home')} middle={still ? 'Clock held' : `${mmss(secs)} in`} right="It hurts" onRight={f.hurts} rightId="hurts" />
       <Box fill={1} px={20} g={6} pt={4}>
         <Box row fill={1} items="stretch">
-          <Box wide={58} pt={14}><T strong tab>{clockAt(begun)}</T></Box>
+          <Box wide={wide} pt={14}><T strong tab>{clockAt(begun)}</T></Box>
           <Box fill={1} bg="calm" r={22} clip>
             <Box px={16} pt={14} g={2}><T kind="head" accessibilityRole="header">{`${p.name}, ${amount(item)}`}</T><T>{p.how}</T><T kind="small" ink="soft">{`${p.why}.`}</T></Box>
-            <Box fill={1}>{p.file ? <Figure key={p.file} move={p.file} name={p.name} on="calm" fill={1} /> : <Box fill={1} mid><T kind="figure" tab>{mmss(Math.max(0, secs - begun))}</T></Box>}</Box>
+            <Box fill={1}>{p.file ? <Figure key={p.file} move={p.file} name={p.name} on="calm" fill={1} /> : roomy ? null : <Box fill={1} mid><T kind="figure" tab>{mmss(Math.max(0, secs - begun))}</T></Box>}</Box>
           </Box>
         </Box>
-        {ahead.slice(0, roomy ? 0 : short ? 1 : 3).map((a) => <Box key={a.key} row><Box wide={58}><T kind="small" ink="soft" tab>{clockAt(a.at)}</T></Box><Box fill={1} bg="tint" r={16} px={16} tall={40} low><Box tall={40} mid items="flex-start"><T kind="small">{a.text}</T></Box></Box></Box>)}
-        <Box row><Box wide={58}><T strong tab>{clockAt(arrive * 60)}</T></Box><Box fill={1} bg="accent" r={18} px={16} tall={52} low><Box tall={52} mid items="flex-start"><T strong ink="onAccent" tab>{`${f.s.kg[0]} kg, the first real set`}</T></Box></Box></Box>
+        {ahead.slice(0, roomy ? 0 : short ? 1 : 4).map((a) => <Box key={a.key} row><Box wide={wide}><T kind="small" ink="soft" tab>{clockAt(a.at)}</T></Box><Box row fill={1} bg="tint" r={16} px={16} tall={40}><T kind="small">{a.text}</T></Box></Box>)}
+        <Box row><Box wide={wide}><T strong tab>{clockAt(arrive * 60)}</T></Box><Box row fill={1} ring="accent" r={18} px={14} tall={52}><Box shrink><T strong ink="accent" tab>{`${f.s.kg[0]} kg, the first real set`}</T></Box></Box></Box>
       </Box>
       <Foot>
         {over ? <Box row wrap g={8} mb={4} mid={false}><Box shrink fill={1}><T strong>{`${over} min over. The rest just moves back.`}</T></Box>{after.length ? <Chip act bare id="catch-up" label="Catch up" onPress={() => f.put({ items: items.map((i) => (after.some((a) => a.key === i.key) ? { ...i, state: 'off' } : i)) }, 'Went straight to the bar after this.')} /> : null}</Box> : f.s.note ? <Changed text={f.s.note} onUndo={f.undo} /> : null}

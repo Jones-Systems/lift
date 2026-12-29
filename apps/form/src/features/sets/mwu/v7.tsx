@@ -54,7 +54,7 @@ function Lines({ f }: { f: Flow<X> }) {
   const { x, items } = f.s, on = mine(items), lights = f.steps.filter((s) => s.light), ref = useRef<ScrollView | null>(null), places = useRef<number[]>([]), still = useReduceMotion(), short = useShort();
   const lines: Line[] = [...on.map((i): Line => ({ id: i.key, big: `${PARTS[i.id].name}, ${amountSaid(i)}`, small: PARTS[i.id].how, item: i })), ...lights.map((l, n): Line => ({ id: `l${n}`, big: `${l.kg} kg, ${l.reps} times`, small: l.kg === 20 ? 'Just the bar.' : 'Still easy.', step: n })), { id: 'real', big: `${f.s.kg[0]} kg. This one counts.`, small: LIFTS[0].cue, real: true }];
   const at = Math.min(x.at, lines.length - 1), line = lines[at], file = line.item ? PARTS[line.item.id].file : 'back-squat' as const;
-  useEffect(() => { const id = setTimeout(() => ref.current?.scrollTo?.({ y: Math.max(0, (places.current[at] ?? 0) - 4), animated: !still }), 40); return () => clearTimeout(id); }, [at, still]);
+  useEffect(() => { const id = setTimeout(() => ref.current?.scrollTo?.({ y: Math.max(0, (places.current[at] ?? 0) - 4), animated: !still }), 40); return () => clearTimeout(id); }, [at, still, lines.length]);
   const go = (to: number) => {
     if (line.real && to >= at) { const n = f.steps.findIndex((s) => !s.light); f.put({ stage: 'lift', lift: 0, step: n, reps: f.steps[n].reps, resting: false }); return; }
     const next = Math.min(to, lines.length - 1), jumped = next > at + 1;
@@ -65,7 +65,7 @@ function Lines({ f }: { f: Flow<X> }) {
   return (
     <Screen bg="calm">
       <Bar onBack={() => (at ? f.own({ at: at - 1 }) : f.go('home'))} middle={`${at + 1} of ${lines.length}`} right="It hurts" onRight={f.hurts} rightId="hurts" />
-      <Box fill={!file ? 0.35 : short ? 0.8 : 1.15}>{file ? <Figure key={file} move={file} name={line.big} on="calm" fill={1} /> : <Box fill={1} mid px={24}><T kind="head" mid ink="soft">{line.item ? `${PARTS[line.item.id].why}.` : ''}</T></Box>}</Box>
+      <Box fill={!file ? 0.35 : short ? 0.8 : 1.15}>{file ? <Figure key={file} move={file} empty={line.step !== undefined && lights[line.step].kg === 20} name={line.big} on="calm" fill={1} /> : <Box fill={1} mid px={24}><T kind="head" mid ink="soft">{line.item ? `${PARTS[line.item.id].why}.` : ''}</T></Box>}</Box>
       <Box fill={1}>
         <ScrollView ref={ref} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 260 }}>
           {lines.map((l, i) => <View key={l.id} onLayout={(e) => { places.current[i] = e.nativeEvent.layout.y; }}><Tap id={`line-${i}`} label={`${l.big}${i === at ? '. Tap when done' : ''}`} onPress={() => go(i === at ? at + 1 : i)} py={i === at ? 4 : 6} dim={i < at ? 0.4 : undefined}>{i === at ? <Rise key={at}><Title>{l.big}</Title><T>{l.small}</T></Rise> : <T kind="head" ink="soft">{l.big}</T>}</Tap></View>)}

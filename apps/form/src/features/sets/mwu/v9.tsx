@@ -5,7 +5,7 @@ import { ScrollView } from 'react-native';
 import { amount, amountSaid, before, FEELS, LIFTS, minutes, PARTS, partsFor, secondsOf, WORDS, type Item, type PartId } from './data';
 import { End, LiftScreen, Saved, Shell, Stages } from './common';
 import { stepsOf, useFlow, type Flow, type State } from './flow';
-import { Bar, Box, Button, Changed, Chip, Chips, Figure, Foot, Glyph, Rise, Say, Screen, Scroll, T, Tap, Title, useShort, useTheme } from './kit';
+import { Bar, Box, Button, Changed, Chip, Chips, Figure, Foot, Glyph, Rise, Say, Screen, Scroll, T, Tap, Title, useRoomy, useShort, useTheme } from './kit';
 import { boxStyle } from './tokens';
 import type { VersionProps } from './SetMwu';
 
@@ -27,15 +27,15 @@ const front = (f: Flow<X>) => f.s.items.filter((i) => i.key === 'sit' || i.key =
 const setGap = (f: Flow<X>, to: number, patch: Partial<Gap>, note?: string) => f.own({ gaps: f.s.x.gaps.map((g) => (g.to === to ? { ...g, ...patch } : g)) }, note);
 
 function Plan({ f }: { f: Flow<X> }) {
-  const { x, feel } = f.s, { c } = useTheme(), first = front(f).filter((i) => i.state !== 'off'), gaps = x.gaps.filter((g) => g.state !== 'off'), short = useShort();
-  const lead = minutes(before(first, f.steps.filter((s) => s.light).length)), saves = minutes(gaps.reduce((n, g) => n + secondsOf(itemOf(g.id)), 0)), open = x.gaps.find((g) => g.to === x.open), p = open ? PARTS[open.id] : null, W = 138;
+  const { x, feel } = f.s, { c } = useTheme(), first = front(f).filter((i) => i.state !== 'off'), gaps = x.gaps.filter((g) => g.state !== 'off'), short = useShort(), roomy = useRoomy(), W = roomy ? 210 : 138;
+  const lead = minutes(before(first, f.steps.filter((s) => s.light).length)), saves = minutes(gaps.reduce((n, g) => n + secondsOf(itemOf(g.id)), 0)), open = x.gaps.find((g) => g.to === x.open), p = open ? PARTS[open.id] : null;
   const arrive = (id: typeof feel) => f.put({ feel: id, items: upFront(id), dropped: [] });
   return (
     <Shell f={f} home="today">
       <Scroll>
         <Box pt={8}><T ink="soft">{`${f.s.day}, full-body strength`}</T><Box row base g={8}><T kind="figure" tab>{String(lead)}</T><T kind="head">{`min to the first real set`}</T></Box>
           <T>{gaps.length ? `The other ${saves} min of getting ready happen while you rest anyway.` : 'You’ll simply rest between sets. That’s fine too.'}</T></Box>
-        {short ? null : <Figure key={p?.file ?? 'chair-stand'} move={p?.file ?? 'chair-stand'} name={p?.name ?? 'Easy squat'} high={230} />}
+        {short || roomy ? null : <Figure key={p?.file ?? 'chair-stand'} move={p?.file ?? 'chair-stand'} name={p?.name ?? 'Easy squat'} high={230} />}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[boxStyle({ out: 20 }, c), { flexGrow: 0 }]} contentContainerStyle={{ paddingHorizontal: 20 }} accessibilityLabel="The workout, with what you do in each rest">
           <Box g={8} mt={8}>
             <Box row g={6}>{f.s.order.map((i) => <Box key={i} wide={W} tall={62} r={20} bg={i === 0 ? 'accent' : 'tint'} px={14} py={8}><T strong ink={i === 0 ? 'onAccent' : 'ink'} numberOfLines={1}>{LIFTS[i].short}</T><T kind="small" tab ink={i === 0 ? 'onAccent' : 'soft'}>{`${LIFTS[i].sets} × ${LIFTS[i].low}`}</T></Box>)}</Box>
@@ -70,8 +70,8 @@ function Lifting({ f }: { f: Flow<X> }) {
   const taken = () => { const at = s.order.indexOf(s.lift), order = [...s.order]; const a = lastRest ? at + 1 : at; if (order[a + 1] === undefined) return; [order[a], order[a + 1]] = [order[a + 1], order[a]]; const lift = lastRest ? s.lift : order[a]; f.put({ order, lift, ...(lastRest ? {} : { step: 0, reps: stepsOf(s, lift)[0].reps }), x: { ...s.x, taken: true } }, `${LIFTS[order[a]].name} first, then the ${LIFTS[order[a + 1]].short.toLowerCase()}.`); };
   const canTake = (lastRest && then !== undefined && s.order[s.order.indexOf(then) + 1] !== undefined) || (opening && later !== undefined);
   return <LiftScreen f={f} resting={p?.file && !done ? { file: p.file, name: p.name } : null} aside={gap && p ? (
-    <Rise key={`${gap.to}${gap.state}${gap.id}`}><Box bg="card" r={22} px={16} py={12} g={4} self="flex-start"><T strong>{done ? `${p.name}, done` : `Meanwhile: ${amount(itemOf(gap.id))} × ${p.name.toLowerCase()}`}</T><T kind="small" ink="soft">{`For the ${LIFTS[gap.to].name.toLowerCase()}, ${lastRest ? 'which is next' : 'now'}.`}</T>
-      <Box row wrap g={8} mt={4}>{done ? null : <><Chip act id="gap-done" label="Did it" onPress={() => f.put({ x: { ...s.x, gaps: s.x.gaps.map((g) => (g.to === gap.to ? { ...g, state: 'done' } : g)) }, warmed: s.warmed + secondsOf(itemOf(gap.id)) })} /><Chip act id="gap-rest" label="Just rest" onPress={() => setGap(f, gap.to, { state: 'off' }, 'Just resting.')} /></>}{canTake && lastRest ? <Chip act id="taken" label={`${LIFTS[then].short} is taken`} onPress={taken} /> : null}</Box></Box></Rise>
+    <Rise key={`${gap.to}${gap.state}${gap.id}`}><Box bg="card" r={22} px={16} py={12} g={4}><T strong>{done ? `${p.name}, done` : `Meanwhile: ${amount(itemOf(gap.id))} × ${p.name.toLowerCase()}`}</T><T kind="small" ink="soft">{`For the ${LIFTS[gap.to].name.toLowerCase()}, ${lastRest ? 'which is next' : 'now'}.`}</T>
+      <Box row wrap g={6} mt={4}>{done ? null : <><Chip act id="gap-done" label="Did it" onPress={() => f.put({ x: { ...s.x, gaps: s.x.gaps.map((g) => (g.to === gap.to ? { ...g, state: 'done' } : g)) }, warmed: s.warmed + secondsOf(itemOf(gap.id)) })} /><Chip act id="gap-rest" label="Just rest" onPress={() => setGap(f, gap.to, { state: 'off' }, 'Just resting.')} /></>}{canTake && lastRest ? <Chip act id="taken" label={`${LIFTS[then].short} is taken`} onPress={taken} /> : null}</Box></Box></Rise>
   ) : canTake && opening ? <Box items="flex-start"><Chip act bare id="taken" label={`${LIFTS[s.lift].short} is taken`} onPress={taken} /></Box> : null} />;
 }
 function Ending({ f }: { f: Flow<X> }) {
