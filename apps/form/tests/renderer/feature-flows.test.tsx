@@ -465,6 +465,10 @@ describe('Body: form review and measurements', () => {
     await render(inColumn(<BodyFlow state="first-entry" />));
     expect(disabled('measure-save')).toBe(true);
     expect(screen.getByTestId('measure-save-reason')).toBeTruthy();
+    // Setting a number is not agreeing to save it.
+    await fireEvent.press(screen.getByTestId('measure-tape-plus'));
+    expect(disabled('measure-save')).toBe(true);
+    expect(screen.getByTestId('measure-save-reason')).toBeTruthy();
     await fireEvent(screen.getByTestId('measure-consent-toggle-switch'), 'valueChange', true);
     expect(disabled('measure-save')).toBe(false);
   });

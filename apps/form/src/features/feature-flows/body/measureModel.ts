@@ -46,6 +46,12 @@ export function toCm(value: number, unit: LengthUnit): number {
   return toStep(unit === 'cm' ? value : value * CM_PER_INCH);
 }
 
+/** A number as it was typed, with a point or a comma. Null if it is not a number, `out` if a tape does not go there. */
+export function readTyped(text: string, unit: LengthUnit): number | 'out' | null {
+  const plain = text.trim().replace(',', '.'), value = /^\d*\.?\d*$/.test(plain) && /\d/.test(plain) ? toStep(Number(plain)) : null, [low, high] = UNIT_RANGE[unit];
+  return value === null ? null : value < low || value > high ? 'out' : value;
+}
+
 /** Moves `value` by whole 0.1 steps and keeps it on the tape. */
 export function stepBy(value: number, steps: number, unit: LengthUnit): number {
   const [low, high] = UNIT_RANGE[unit];
@@ -118,8 +124,16 @@ export const SAMPLE_HISTORY: readonly SavedEntry[] = [
   { id: 'm-6', kind: 'waist', cm: 82.5, day: '2026-12-01' },
   { id: 'm-7', kind: 'waist', cm: 82.0, day: '2026-12-08' },
 ];
-/** The value the rule opens on for each part. Round numbers are only a place to start from. */
-export const SAMPLE_START_CM: Record<MeasureKind, number> = { waist: 81.4, hips: 100, chest: 95, thigh: 55, upper_arm: 30 };
+/** Where the rule stands for a part with nothing saved. It is only a place to slide from: it is never shown as anyone's number. */
+const RULE_FROM_CM: Record<MeasureKind, number> = { waist: 90, hips: 100, chest: 100, thigh: 55, upper_arm: 30 };
+/** The numbers the person has set and not saved yet, in centimetres. */
+export type Drafts = Partial<Record<MeasureKind, number>>;
+/** What a part opens on: the person's own number if they set one or saved one today, or else the last one saved, which is not today's until they say so. */
+export function opensOn(kind: MeasureKind, drafts: Drafts, entries: readonly SavedEntry[]): Readonly<{ cm: number; ready: boolean }> {
+  const own = drafts[kind], last = entries.filter((entry) => entry.kind === kind).at(-1);
+  if (own !== undefined) return { cm: own, ready: true };
+  return last ? { cm: last.cm, ready: last.day === SAMPLE_TODAY } : { cm: RULE_FROM_CM[kind], ready: false };
+}
 
 /** "Saved" entries of one part, oldest first. */
 export const ofKind = (entries: readonly SavedEntry[], kind: MeasureKind) => entries.filter((entry) => entry.kind === kind);
@@ -154,5 +168,5 @@ export const scaleLabel = plainNumber;
 
 /** What Measurements remembers while the person is in the other view: their entries, unit and saving choice. */
 export type MeasureMemory = {
-  entries: readonly SavedEntry[]; unit: LengthUnit; savingOn: boolean; kind: MeasureKind; drafts: Record<MeasureKind, number>; view: 'entry' | 'trend';
+  entries: readonly SavedEntry[]; unit: LengthUnit; savingOn: boolean; kind: MeasureKind; drafts: Drafts; view: 'entry' | 'trend';
 };

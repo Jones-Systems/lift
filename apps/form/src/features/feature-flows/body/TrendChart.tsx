@@ -6,7 +6,7 @@ import { PanResponder, Platform, Pressable, StyleSheet, View, type ViewStyle } f
 import Reanimated, {
   cancelAnimation, Easing, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { Line, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { useFlowEnv } from '../kit';
@@ -59,7 +59,7 @@ function across(entries: readonly SavedEntry[], left: number, right: number): nu
   return at.map((value) => left + (value / at[at.length - 1]) * (right - left));
 }
 
-type Spot = { index: number; x: number; y: number; wide: number };
+type Spot = { index: number; x: number; y: number; wide: number; /** The number stands under its point. */ under: boolean };
 
 export const TrendChart = memo(function TrendChart({ entries, unit, selectedId, onSelect, width, height, testID }: {
   entries: readonly SavedEntry[]; unit: LengthUnit; selectedId: string | null; onSelect: (id: string) => void; width: number; height: number; testID: string;
@@ -123,12 +123,12 @@ export const TrendChart = memo(function TrendChart({ entries, unit, selectedId, 
   return (
     <View ref={box} testID={testID} style={[s.chart, touch, { width, height }]} {...responder.panHandlers}>
       <View accessible accessibilityRole="image" accessibilityLabel={summary} style={StyleSheet.absoluteFill}>
-        <Scale scale={range} y={y} left={left} right={width - gutter} width={width} height={height} />
+        <Scale scale={range} y={y} left={left} right={width - gutter} width={width} height={height} labels={spots} tall={G.labelLine * grown} />
         <Reanimated.View style={[s.reveal, { height }, reveal]}>
           <Svg width={width} height={height}><AnimatedPath animatedProps={line} fill="none" stroke={C.cream} strokeWidth={G.line} strokeLinecap="round" strokeLinejoin="round" /></Svg>
         </Reanimated.View>
       </View>
-      <Drop turn={turn} shape={shape} index={selected} floor={floor} front={front} span={(xs[selected] - left) / (width - left)} />
+      <Drop turn={turn} shape={shape} index={selected} floor={floor} front={front} span={(xs[selected] - left) / (width - left)} skip={spots.some((spot) => spot.index === selected && spot.under) ? G.labelGap + G.bead - G.dot + G.labelLine * grown + measure.space.s2 : 0} />
       {entries.map((entry, index) => <Dot key={entry.id} shape={shape} index={index} front={front} at={(xs[index] - left) / (width - left)} />)}
       <Bead turn={turn} shape={shape} index={selected} front={front} at={(xs[selected] - left) / (width - left)} />
       {spots.map((spot) => (
@@ -157,10 +157,11 @@ function labelSpots(entries: readonly SavedEntry[], xs: readonly number[], ys: r
   for (const index of [selected, entries.length - 1, 0, ...entries.keys()]) {
     if (kept.some((other) => other.index === index)) continue;
     const y = ys[index], before = ys[index - 1] ?? y, after = ys[index + 1] ?? y, wide = formatValue(fromCm(entries[index].cm, unit)).length * tone.type.label.size * 0.56 * grown;
-    const under = before < y - 1 && after < y - 1, aside = under ? 0 : before < y - 1 ? 1 : after < y - 1 ? -1 : 0, gap = G.labelGap + (index === selected ? G.bead - G.dot : 0);
+    // Under the point where the line comes down to it from every side it has; otherwise above, or beside where the line leaves room.
+    const falls = before < y - 1, climbs = after < y - 1, under = (falls && climbs) || (falls && index === ys.length - 1) || (climbs && index === 0), aside = under ? 0 : falls ? 1 : climbs ? -1 : 0, gap = G.labelGap + (index === selected ? G.bead - G.dot : 0);
     const x = Math.min(width - G.right * 0.5 - wide / 2, xs[index] + aside * G.labelAside * grown), top = under ? y + gap : y - gap - line;
     if (kept.some((other) => Math.abs(other.x - x) < (other.wide + wide) / 2 + G.apart && Math.abs(other.top - top) < line)) continue;
-    kept.push({ index, x, y: top, top, wide });
+    kept.push({ index, x, y: top, top, wide, under });
   }
   return kept;
 }
@@ -174,12 +175,19 @@ function dateSpots(entries: readonly SavedEntry[], xs: readonly number[], select
   return kept;
 }
 
-function Scale({ scale, y, left, right, width, height }: { scale: ChartScale; y: (value: number) => number; left: number; right: number; width: number; height: number }) {
+/** A level line, left open where a number stands on it, so that no number is ever struck through. */
+function openLine(at: number, left: number, right: number, labels: readonly Spot[], tall: number): string {
+  let d = '', x = left;
+  const inTheWay = labels.filter((spot) => at > spot.y + G.labelTrim && at < spot.y + tall - G.labelTrim).sort((a, b) => a.x - b.x);
+  for (const spot of inTheWay) { const start = spot.x - spot.wide / 2 - G.apart; if (start > x) d += `M ${x} ${at} H ${start} `; x = Math.max(x, spot.x + spot.wide / 2 + G.apart); }
+  return x < right ? `${d}M ${x} ${at} H ${right}` : d || `M ${left} ${at}`;
+}
+function Scale({ scale, y, left, right, width, height, labels, tall }: { scale: ChartScale; y: (value: number) => number; left: number; right: number; width: number; height: number; labels: readonly Spot[]; tall: number }) {
   const steps: number[] = [];
   for (let value = scale.low; value <= scale.high + 0.001; value += scale.major) steps.push(Math.round(value * 10) / 10);
   return (
     <>
-      <Svg width={width} height={height} style={StyleSheet.absoluteFill}>{steps.map((value) => <Line key={value} x1={left} x2={right} y1={y(value)} y2={y(value)} stroke={C.faint} strokeWidth={G.grid} strokeLinecap="round" />)}</Svg>
+      <Svg width={width} height={height} style={StyleSheet.absoluteFill}>{steps.map((value) => <Path key={value} d={openLine(y(value), left, right, labels, tall)} stroke={C.grid} strokeWidth={G.grid} strokeLinecap="round" />)}</Svg>
       {steps.map((value) => <View key={value} style={[s.scale, { width: left - measure.space.s8, top: y(value) - G.labelLine }]}><View style={s.scaleText}><Num kind="label" ink="soft" cap={G.labelCap} value={scaleLabel(value)} /></View></View>)}
     </>
   );
@@ -203,10 +211,12 @@ const Bead = memo(function Bead({ shape, index, front, at, turn }: Moving & { tu
   const land = useAnimatedStyle(() => { const [x, y] = along(shape.value, ride.value); return { transform: [{ translateX: x - r }, { translateY: y - r }, { scale: Math.min(1, Math.max(0, (front.value - at + 0.02) / 0.08)) }] }; });
   return <Reanimated.View {...hidden} style={[s.bead, land]} />;
 });
-/** A thin line from the chosen point down to its date. */
-const Drop = memo(function Drop({ shape, index, floor, front, span, turn }: Omit<Moving, 'at'> & { floor: number; span: number; turn: number }) {
-  const ride = useRide(index, turn);
-  const fall = useAnimatedStyle(() => { const [x, y] = along(shape.value, ride.value); return { height: Math.max(0, floor - y), opacity: front.value >= span ? 1 : 0, transform: [{ translateX: x - G.guide / 2 }, { translateY: y }] }; });
+/** A thin line from the chosen point down to its date. Where the point's number stands under it, the line starts below the number. */
+const Drop = memo(function Drop({ shape, index, floor, front, span, turn, skip }: Omit<Moving, 'at'> & { floor: number; span: number; turn: number; skip: number }) {
+  const reduce = useReduceMotion(), ride = useRide(index, turn), below = useSharedValue(skip);
+  // Out of the way of the number at once, and back up only when the number has gone.
+  useEffect(() => { below.value = reduce || skip > below.value ? skip : withTiming(skip, { duration: tone.motion.quickMs }); }, [below, reduce, skip]);
+  const fall = useAnimatedStyle(() => { const [x, y] = along(shape.value, ride.value); return { height: Math.max(0, floor - y - below.value), opacity: front.value >= span ? 1 : 0, transform: [{ translateX: x - G.guide / 2 }, { translateY: y + below.value }] }; });
   return <Reanimated.View {...hidden} style={[s.drop, fall]} />;
 });
 /** The number of a point. It stands up as the line reaches it and stays beside its point when the line moves. */

@@ -2,29 +2,27 @@
 // three tips has the view that explains it best. The camera moves there, the phone goes where it should be, and then one
 // line is drawn that says why. The words are there at once. The camera only turns on from the button.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { PanResponder, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Icon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { useFlowEnv } from '../kit';
 import { standPose } from './figure/poses';
-import type { FigureView } from './figure/types';
 import type { KeptCue } from './reviewModel';
-import { CAN_TELL, CANT_TELL, easeInOut, FILM, FILM_LINE, TIPS } from './scanModel';
-import { GUIDE, guideView, onScreen, PHONE, PHONE_AT, phoneOnStand, type Box, type PhoneAt, type Place, type Spot } from './scanLayout';
+import { live3d } from './scanLive3d';
+import { CAN_TELL, CANT_TELL, easeInOut, FILM, SET_LINE, TIPS } from './scanModel';
+import { GUIDE, guideView, onScreen, PHONE, PHONE_AT, phoneOnStand, type Box, type Look, type PhoneAt, type Place, type Spot } from './scanLayout';
 import { Arrives, Drawn, Page, ScanSheet, TopRow, useDrawn, useRoom, useStage, useStepName, useTall } from './ScanParts';
 import { scan } from './scan.tokens';
 import { tone } from './tone.tokens';
 import { Button, Choices, useGrown, W } from './ui';
 
 const C = tone.color, G = tone.space, M = scan.motion;
-/** Where the body is a saved picture the phone is drawn here instead, and every tip keeps the angle of that picture. */
-const LIVE = Platform.OS === 'web';
 const STEPS = TIPS.map((tip) => ({ value: tip.id, label: tip.short, spoken: `${tip.short}. ${tip.title}` }));
 type TipId = (typeof TIPS)[number]['id'];
 
-export function ScanGuide({ kept, onOpen, onClose }: { kept: KeptCue | null; onOpen: () => void; onClose: () => void }) {
+export function ScanGuide({ kept, lift, onOpen, onClose }: { kept: KeptCue | null; /** What is lifted, in a few words. */ lift: string; onOpen: () => void; onClose: () => void }) {
   const { compact, large, gutter } = useFlowEnv(), size = useTall();
   const [tip, setTip] = useState(0), [tell, setTell] = useState(false), [room, onRoom] = useRoom();
   useStepName('Film a set');
@@ -35,7 +33,8 @@ export function ScanGuide({ kept, onOpen, onClose }: { kept: KeptCue | null; onO
     <Page testID="scan-guide">
       <TopRow onClose={onClose} sample={false}>
         <W kind={tight ? 'heading' : 'title'} cap={1.3} accessibilityRole="header" testID="scan-guide-title">{`Film a ${FILM.exercise.toLowerCase()}`}</W>
-        <W kind="small" cap={1.3} ink={kept ? 'brass' : 'soft'} testID={kept ? 'scan-kept' : undefined}>{kept ? `From your last set: ${kept.words.toLowerCase()}` : FILM_LINE}</W>
+        <W kind="small" cap={1.3} ink="soft">{`${SET_LINE} · ${lift}`}</W>
+        {kept ? <W kind="small" cap={1.3} ink="brass" testID="scan-kept">{`From set ${kept.set}: ${kept.words.toLowerCase()}`}</W> : null}
       </TopRow>
       <View {...pan.panHandlers} onLayout={onRoom} testID="scan-guide-scene" accessible accessibilityRole="image" accessibilityLabel={`${TIPS[tip].title}. ${TIPS[tip].text}`} style={[s.room, { minHeight: scan.room.guide[size] }]} />
       {room ? <Setup room={room} gutter={gutter} tip={tip} /> : null}
@@ -80,13 +79,13 @@ function Setup({ room, gutter, tip }: { room: Box; gutter: number; tip: number }
   const stage = useStage(), reduce = useReduceMotion(), at = useRef<PhoneAt>(PHONE_AT[tip]);
   const view = useMemo(() => {
     // Labels stand beside the lines, so the view keeps a little room for them at its edges.
-    const edge = G.s16; return guideView({ x: gutter, y: room.y + edge / 2, width: room.width, height: room.height - edge * 2 }, tip, LIVE);
+    const edge = G.s16; return guideView({ x: gutter, y: room.y + edge / 2, width: room.width, height: room.height - edge * 2 }, tip, live3d());
   }, [gutter, room, tip]);
   useEffect(() => {
     const pose = standPose().row, from = at.current, to = PHONE_AT[tip];
     const put = (u: number) => {
       const k = easeInOut(u); at.current = { away: from.away + (to.away - from.away) * k, high: from.high + (to.high - from.high) * k };
-      stage.show({ pose, view, breathe: true, solids: phoneOnStand(at.current), glideMs: M.glideMs, still: 'front' });
+      stage.show({ pose, view, breathe: true, solids: phoneOnStand(at.current), glideMs: M.glideMs, still: tip === 0 && !live3d() ? 'side' : 'front' });
     };
     if (reduce || (from.away === to.away && from.high === to.high)) { put(1); return undefined; }
     let start: number | null = null, frame = requestAnimationFrame(function move(now: number) {
@@ -101,17 +100,17 @@ const path = (spots: readonly Spot[]) => spots.map(([x, y], i) => `${i ? 'L' : '
 const long = (spots: readonly Spot[]) => spots.reduce((sum, [x, y], i) => (i ? sum + Math.hypot(x - spots[i - 1][0], y - spots[i - 1][1]) : 0), 0);
 
 /** The lines that explain a tip, drawn once the camera has arrived. */
-function Lines({ view, tip }: { view: FigureView; tip: number }) {
-  const { width, large } = useFlowEnv(), drawn = useDrawn({ wait: M.glideMs - 120 }), on = (place: Place) => onScreen(view, place), all = (places: readonly Place[]) => places.map(on);
+function Lines({ view, tip }: { view: Look; tip: number }) {
+  const live = live3d(), { width, large } = useFlowEnv(), drawn = useDrawn({ wait: M.glideMs - 120 }), on = (place: Place) => onScreen(view, place), all = (places: readonly Place[]) => places.map(on);
   const line = (places: readonly Place[], key: string, faint?: boolean) => {
     const spots = all(places); return <Drawn key={key} drawn={drawn} d={path(spots)} length={long(spots)} {...(faint ? { stroke: C.soft, strokeWidth: scan.line.faint, strokeOpacity: scan.opacity.faint } : null)} />;
   };
   const end = (place: Place, key: string) => { const [cx, cy] = on(place); return <Circle key={key} cx={cx} cy={cy} r={scan.line.dot} fill={C.brass} />; };
-  const label = (place: Place, words: string, where: 'over' | 'under' | 'on' | 'start') => {
+  const label = (place: Place, words: string, where: 'over' | 'under' | 'on' | 'after') => {
     const [x, y] = on(place), { labelWidth: w, labelGap: gap, labelTall: h } = scan.line;
     return (
-      <Arrives key={words} drawn={drawn} at={0.8} style={[s.label, where === 'start' ? { left: x, top: y + gap } : { left: Math.max(G.s8, Math.min(width - w - G.s8, x - w / 2)), width: w, top: where === 'over' ? y - gap - h : where === 'under' ? y + gap : y - h / 2 }]}>
-        <W kind="label" cap={1.25} center={where !== 'start'}>{words}</W>
+      <Arrives key={words} drawn={drawn} at={0.8} style={[s.label, where === 'after' ? { left: x, top: y + gap } : { left: Math.max(G.s8, Math.min(width - w - G.s8, x - w / 2)), width: w, top: where === 'over' ? y - gap - h : where === 'under' ? y + gap : y - h / 2 }]}>
+        <W kind="label" cap={1.25} center>{words}</W>
       </Arrives>
     );
   };
@@ -120,7 +119,7 @@ function Lines({ view, tip }: { view: FigureView; tip: number }) {
   return (
     <View style={s.layer} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Svg width="100%" height="100%">
-        {LIVE ? null : <PhoneDrawn view={view} at={PHONE_AT[tip]} />}
+        {live ? null : <PhoneDrawn view={view} at={PHONE_AT[tip]} />}
         {tip === 0 ? [
           line(beside, 'beside'), line(faces, 'faces', true),
           line([[faces[1][0] - 0.07, 0, faces[1][2] - 0.1], faces[1], [faces[1][0] + 0.07, 0, faces[1][2] - 0.1]], 'head', true),
@@ -131,20 +130,22 @@ function Lines({ view, tip }: { view: FigureView; tip: number }) {
           ...steps.map((p, i) => line([[p[0], 0, p[2] - across], [p[0], 0, p[2] + across]], `step${i}`)),
         ] : null}
       </Svg>
-      {tip === 0 && !large ? [label(faces[1], 'You face this way', 'under'), label(middle(beside[0], beside[1], 0.55), 'Beside you', 'start')] : null}
+      {tip === 0 && !large ? [label(faces[1], 'You face this way', 'under'), label(middle(beside[0], beside[1], 0.52), 'Beside you', view.slant ? 'after' : 'over')] : null}
       {tip === 1 ? level.map((place, i) => <Arrives key={i} drawn={drawn} at={i ? 1 : scan.curve.before} style={s.layer}><Svg width="100%" height="100%">{end(place, 'end')}</Svg></Arrives>) : null}
-      {tip === 1 ? label(middle(level[0], level[1], 0.5), 'Level with your hip', 'over') : null}
-      {tip === 2 ? [1, 2, 3].map((n) => label([middle(steps[n - 1], steps[n])[0], 0, LIVE ? beyond : 0], String(n), LIVE ? 'on' : 'under')) : null}
+      {tip === 1 && on(level[1])[0] - on(level[0])[0] > scan.line.labelLeast ? label(middle(level[0], level[1], 0.5), 'Level with your hip', 'over') : null}
+      {tip === 2 ? [1, 2, 3].map((n) => label([middle(steps[n - 1], steps[n])[0], 0, live ? beyond : 0], String(n), live ? 'on' : 'under')) : null}
     </View>
   );
 }
 
-function PhoneDrawn({ view, at: { away, high } }: { view: FigureView; at: PhoneAt }) {
-  const { rim, back, stand } = scan.color, on = (y: number, z: number) => onScreen(view, [-away, y, z]), { tall, wide, foot } = PHONE;
+/** Where the body is a saved picture, the phone is drawn over it: from behind in the first tip, and side-on in the others. */
+function PhoneDrawn({ view, at: { away, high } }: { view: Look; at: PhoneAt }) {
+  const { rim, back, stand, lens } = scan.color, [lensX, lensY] = onScreen(view, [-away, high + 0.085, -0.03]), on = (y: number, z: number) => onScreen(view, [-away, y, z]), { tall, wide, foot } = PHONE;
   return (
     <>
       <Path d={`${path([on(0, 0), on(high, 0)])}${path([on(0, -foot), on(0, foot)])}`} stroke={stand} strokeWidth={scan.line.tick / 2} strokeLinecap="round" />
       <Path d={`${path([on(high - tall, -wide), on(high + tall, -wide), on(high + tall, wide), on(high - tall, wide)])}Z`} fill={back} stroke={rim} strokeWidth={scan.line.main} strokeLinejoin="round" />
+      {view.slant ? <Circle cx={lensX} cy={lensY} r={scan.line.dot} fill={lens} /> : null}
     </>
   );
 }

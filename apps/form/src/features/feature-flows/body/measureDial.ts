@@ -1,33 +1,27 @@
 // The number on the rule, kept outside React state so that sliding it redraws the number, the comparison and the Save
-// label, and nothing else (not the body, not the page). `value` is what Save would keep; `shown` is what the big number
-// reads while the rule glides to another part.
+// label, and nothing else (not the body, not the page). `value` is where the rule stands. It is only the person's own
+// number, and can only be saved, once they have moved it, typed it or said that it is right: `ready`.
 import { useSyncExternalStore } from 'react';
 
 export type Dial = Readonly<{
   value: () => number;
-  shown: () => number;
-  /** Both together: the rule is being held, stepped or is coming to rest. */
+  ready: () => boolean;
+  /** The person set this number. */
   set: (value: number) => void;
-  /** The number to keep is known at once; the rule may still be gliding to it. */
-  aim: (value: number) => void;
-  show: (value: number) => void;
+  /** The rule goes to another number by itself: another part, another unit, or the last one saved. */
+  put: (value: number, ready: boolean) => void;
   subscribe: (listener: () => void) => () => void;
 }>;
 
-export function createDial(initial: number): Dial {
-  let value = initial;
-  let shown = initial;
+export function createDial(initial: number, own: boolean): Dial {
+  let value = initial, ready = own;
   const listeners = new Set<() => void>();
-  const tell = () => { for (const listener of listeners) listener(); };
+  const put = (next: number, mine: boolean) => { if (next === value && mine === ready) return; value = next; ready = mine; for (const listener of listeners) listener(); };
   return {
-    value: () => value,
-    shown: () => shown,
-    set: (next) => { if (next === value && next === shown) return; value = next; shown = next; tell(); },
-    aim: (next) => { if (next === value) return; value = next; tell(); },
-    show: (next) => { if (next === shown) return; shown = next; tell(); },
+    value: () => value, ready: () => ready, set: (next) => put(next, true), put,
     subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
   };
 }
 
 export const useDialValue = (dial: Dial) => useSyncExternalStore(dial.subscribe, dial.value, dial.value);
-export const useDialShown = (dial: Dial) => useSyncExternalStore(dial.subscribe, dial.shown, dial.shown);
+export const useDialReady = (dial: Dial) => useSyncExternalStore(dial.subscribe, dial.ready, dial.ready);

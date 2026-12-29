@@ -3,29 +3,34 @@
 // the replay. Pausing stands the body still. Nothing but "Carry on" goes on filming, and it starts with being in view again.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { useFlowEnv } from '../kit';
 import { readyPose, type Row } from './figure/poses';
-import type { LiveSource } from './figure/types';
-import { clock, filmedText, REP_LINES, repRow, REPS, repsText, SAY, setMoment, solved, solveSome, spoken, stillProgress, type Lines } from './scanModel';
+import type { LiveSource, StillId } from './figure/types';
+import { clock, filmedText, REP_LINES, repRow, REPS, repsText, SAY, SET_LINE, setMoment, stillOf, type Way, solved, solveSome, spoken, stillProgress, type Lines } from './scanModel';
 import { setLayout } from './scanLayout';
 import { ScanHelp, type HelpView } from './ScanHelp';
-import { Count, Loud, Marks, Page, TopRow, useRoom, useStage, useStepName, useTall, VoiceKey } from './ScanParts';
+import { Count, Loud, Marks, Page, Steps, TopRow, useRoom, useStage, useStepName, useTall, VoiceKey } from './ScanParts';
 import type { ScanVoice } from './scanVoice';
 import { scan } from './scan.tokens';
 import { tone } from './tone.tokens';
 import { Button, W } from './ui';
 
-const M = scan.motion, C = tone.color, G = tone.space;
+const M = scan.motion, C = tone.color, G = tone.space, NOTHING: Lines = [''];
 
-export function ScanLive({ voice, banked, cue, onDone, onCarryOn, onLeave, onGuide }: {
+export function ScanLive({ voice, banked, cue, lift, way, onDone, onCarryOn, onChange, onUnfilmed, onLeave, onGuide }: {
   voice: ScanVoice; banked: number;
+  /** What is lifted, in a few words, and the same as numbers. */
+  lift: string; way: Way;
   /** The cue on show while lifting: the one the person kept, or the set's own. */
   cue: Lines;
   onDone: (reps: number) => void;
   onCarryOn: (reps: number) => void;
+  /** Goes on with a lighter weight, or to a box, from the next rep. */
+  onChange: (change: Partial<Pick<Way, 'kg' | 'box'>>, reps: number) => void;
+  /** Goes on without filming; the reps already filmed are kept. */
+  onUnfilmed: (reps: number) => void;
   /** Leaves filming. `kept` is how many reps the person chose to keep; 0 keeps nothing. */
   onLeave: (kept: number) => void;
   onGuide: (reps: number) => void;
@@ -50,7 +55,7 @@ export function ScanLive({ voice, banked, cue, onDone, onCarryOn, onLeave, onGui
   const live = useSet({ banked, running: !paused, onSecond: setSeconds, onLift, onRep });
   const layout = useMemo(() => (room ? setLayout(room, gutter, width) : null), [gutter, room, width]);
   useEffect(() => {
-    if (layout) stage.show({ ...(paused ? { pose: readyPose().row, breathe: true } : { live }), bar: true, view: layout.view, glideMs: M.backMs, still: paused ? 'ready' : 'low' });
+    if (layout) stage.show({ ...(paused ? { pose: readyPose().row, breathe: true } : { live }), bar: true, view: layout.view, glideMs: M.backMs, still: 'ready' });
   }, [layout, live, paused, stage]);
 
   const pause = (view: HelpView) => { if (over) { onDone(done); return; } hush(); setPaused(true); setHelp(view); };
@@ -61,10 +66,12 @@ export function ScanLive({ voice, banked, cue, onDone, onCarryOn, onLeave, onGui
       <TopRow onClose={() => pause('leave')} closeLabel="Stop filming">
         <View style={s.timer} accessible accessibilityLabel={`${paused ? 'Paused' : 'Filming'}, ${seconds} seconds`} testID="scan-timer">
           <View style={[s.dot, paused && s.dotPaused]} />
-          <W kind="strong" cap={1.25} numberOfLines={1} style={s.tabular}>{compact && large ? clock(seconds * 1000) : `${paused ? 'Paused' : 'Filming'} ${clock(seconds * 1000)}`}</W>
+          <W kind="strong" cap={1.25} numberOfLines={1} style={s.tabular}>{paused || (compact && large) ? clock(seconds * 1000) : `Filming ${clock(seconds * 1000)}`}</W>
         </View>
+        <W kind="small" ink="soft" cap={1.2} numberOfLines={1} testID="scan-lift">{compact || large ? lift : `${SET_LINE} · ${lift}`}</W>
       </TopRow>
-      <Loud lines={lines} testID="scan-words" />
+      {/* The sheet says that filming is paused; the words behind it don’t say it too. */}
+      <Loud lines={help ? NOTHING : lines} testID="scan-words" />
 
       <View onLayout={onRoom} style={[s.room, { minHeight: scan.room.set[size] }]} accessible accessibilityRole="image" accessibilityLabel={paused ? 'Standing with the bar.' : 'A back squat at its real speed, seen from the side.'} />
       {layout ? (
@@ -80,7 +87,7 @@ export function ScanLive({ voice, banked, cue, onDone, onCarryOn, onLeave, onGui
 
       <View style={[s.bottom, { minHeight: scan.bottom[size] }]}>
         {paused ? <W kind="small" ink="soft" cap={1.6}>{filmedText(done)}</W> : null}
-        <Steps done={done} />
+        <Steps done={done} of={REPS.length} label={`${done} of ${REPS.length} reps filmed`} />
         <View style={[s.controls, large && s.wrap]}>
           {paused ? (
             <>
@@ -96,7 +103,7 @@ export function ScanLive({ voice, banked, cue, onDone, onCarryOn, onLeave, onGui
           )}
         </View>
       </View>
-      {help ? <ScanHelp view={help} reps={done} voice={voice} onView={setHelp} onCarryOn={carryOn} onDismiss={() => setHelp(null)} onLeave={onLeave} onGuide={() => onGuide(done)} /> : null}
+      {help ? <ScanHelp view={help} reps={done} way={way} voice={voice} onView={setHelp} onCarryOn={carryOn} onChange={(change) => { voice.allow(); onChange(change, done); }} onUnfilmed={() => onUnfilmed(done)} onDismiss={() => setHelp(null)} onLeave={onLeave} onGuide={() => onGuide(done)} /> : null}
     </Page>
   );
 }
@@ -105,8 +112,8 @@ export function ScanLive({ voice, banked, cue, onDone, onCarryOn, onLeave, onGui
 function useSet({ banked, running, onSecond, onLift, onRep }: { banked: number; running: boolean; onSecond: (seconds: number) => void; onLift: () => void; onRep: (count: number) => void }): LiveSource {
   const reduce = useReduceMotion(), [ready, setReady] = useState(solved);
   const [set] = useState(() => {
-    const listeners = new Set<() => void>(), out: Row = readyPose().row.slice(), now: { ms: number; row: Row } = { ms: 0, row: out };
-    const source: LiveSource = { get: () => ({ row: now.row, ghost: null, ghostStrength: 0 }), subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; } };
+    const listeners = new Set<() => void>(), out: Row = readyPose().row.slice(), now: { ms: number; row: Row; still: StillId } = { ms: 0, row: out, still: 'ready' };
+    const source: LiveSource = { get: () => ({ row: now.row, ghost: null, ghostStrength: 0 }), still: () => now.still, subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; } };
     return { now, out, source, tell: () => listeners.forEach((listener) => listener()) };
   });
   // Opened straight on this screen the reps are not ready yet. They are worked out while the body still stands.
@@ -125,7 +132,7 @@ function useSet({ banked, running, onSecond, onLift, onRep }: { banked: number; 
       if (ms >= M.introMs) {
         if (!lifting) { lifting = true; onLift(); }
         const { rep, progress, done } = setMoment(ms - M.introMs, banked);
-        set.now.row = repRow(rep, reduce ? stillProgress(rep, progress) : progress, set.out); set.tell();
+        set.now.row = repRow(rep, reduce ? stillProgress(rep, progress) : progress, set.out); set.now.still = stillOf(rep, progress); set.tell();
         if (done > told) { told = done; onRep(done); }
         if (done >= REPS.length) return;
       }
@@ -136,24 +143,9 @@ function useSet({ banked, running, onSecond, onLift, onRep }: { banked: number; 
   return set.source;
 }
 
-/** One step for each rep. It fills when the rep is finished. */
-function Steps({ done }: { done: number }) {
-  return (
-    <View style={s.steps} accessible accessibilityLabel={`${done} of ${REPS.length} reps filmed`} testID="scan-strip">
-      {REPS.map((rep, index) => <Step key={rep.id} done={index < done} />)}
-    </View>
-  );
-}
-function Step({ done }: { done: boolean }) {
-  const reduce = useReduceMotion(), full = useSharedValue(done ? 1 : 0);
-  useEffect(() => { full.value = reduce ? (done ? 1 : 0) : withTiming(done ? 1 : 0, { duration: M.fillMs }); }, [done, full, reduce]);
-  const fill = useAnimatedStyle(() => ({ width: `${full.value * 100}%` }));
-  return <View style={s.step}><Reanimated.View style={[s.stepFull, fill]} /></View>;
-}
-
 const s = StyleSheet.create({
   room: { flex: 1, pointerEvents: 'none' }, side: { position: 'absolute', justifyContent: 'center', pointerEvents: 'none' }, grow: { flexGrow: 1 }, tight: { paddingHorizontal: G.s16 }, tabular: { fontVariant: ['tabular-nums'] },
   timer: { flexDirection: 'row', alignItems: 'center', gap: G.s8 }, dot: { width: scan.dot, height: scan.dot, borderRadius: tone.radius.pill, backgroundColor: C.dangerSoft }, dotPaused: { backgroundColor: C.line },
   bottom: { justifyContent: 'flex-end', gap: G.s16 }, controls: { flexDirection: 'row', alignItems: 'center', gap: G.s8 }, wrap: { flexWrap: 'wrap' },
-  steps: { flexDirection: 'row', gap: scan.steps.gap }, step: { flex: 1, height: scan.steps.height, borderRadius: tone.radius.pill, backgroundColor: C.faint, overflow: 'hidden' }, stepFull: { height: '100%', borderRadius: tone.radius.pill, backgroundColor: C.brass },
+  
 });

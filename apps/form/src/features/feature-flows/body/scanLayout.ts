@@ -1,7 +1,7 @@
 // Where things stand and how they are seen. The camera of the 3D body has no perspective, so a place in metres falls on an
 // exact point of the screen (`onScreen`), and a view can be fitted round any set of places (`fitView`). Metres: x is to the
 // body's left, y up from the floor, z the way the body faces. The phone stands to the body's right.
-import { FRONT_TURNED, SIDE } from './figure/views';
+import { FRONT_TURNED, MID_FOOT, SIDE } from './figure/views';
 import type { FigureView, Solid } from './figure/types';
 import { scan } from './scan.tokens';
 
@@ -9,24 +9,26 @@ export type Box = Readonly<{ x: number; y: number; width: number; height: number
 export type Place = readonly [number, number, number];
 export type Spot = readonly [number, number];
 
-const axes = (yaw: number, pitch: number) => ({
+/** Over a saved picture, which has no floor, `slant` says how far a metre towards the viewer goes left and down. */
+export type Look = FigureView & Readonly<{ slant?: Spot }>;
+const axes = ({ yaw, pitch, slant }: Pick<Look, 'yaw' | 'pitch' | 'slant'>) => (slant ? { right: [slant[0], 0, 1], up: [slant[1], 1, 0] } : {
   right: [Math.cos(yaw), 0, -Math.sin(yaw)], up: [-Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), -Math.cos(yaw) * Math.sin(pitch)],
 });
 const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** The point of the screen where a place in the room is drawn. */
-export function onScreen(view: FigureView, place: Place): Spot {
-  const { right, up } = axes(view.yaw, view.pitch), from = place.map((value, i) => value - view.focus[i]);
+export function onScreen(view: Look, place: Place): Spot {
+  const { right, up } = axes(view), from = place.map((value, i) => value - view.focus[i]);
   return [view.x + view.perMetre * dot(right, from), view.y - view.perMetre * dot(up, from)];
 }
 
 /** The largest view from this angle that holds every place inside the box, never closer than `closest` points a metre. */
-export function fitView(box: Box, yaw: number, pitch: number, places: readonly Place[], focus: Place, closest = 330): FigureView {
-  const { right, up } = axes(yaw, pitch);
+export function fitView(box: Box, yaw: number, pitch: number, places: readonly Place[], focus: Place, closest = 330, slant?: Spot): Look {
+  const { right, up } = axes({ yaw, pitch, slant });
   const across = places.map((p) => dot(right, p) - dot(right, focus)), high = places.map((p) => dot(up, p) - dot(up, focus));
   const [left, end, low, top] = [Math.min(...across), Math.max(...across), Math.min(...high), Math.max(...high)];
   const perMetre = Math.max(20, Math.min(closest, box.width / (end - left), box.height / (top - low)));
-  return { yaw, pitch, perMetre, focus, x: box.x + box.width / 2 - ((left + end) / 2) * perMetre, y: box.y + box.height / 2 + ((low + top) / 2) * perMetre };
+  return { yaw, pitch, slant, perMetre, focus, x: box.x + box.width / 2 - ((left + end) / 2) * perMetre, y: box.y + box.height / 2 + ((low + top) / 2) * perMetre };
 }
 
 /* ---------------- setting up the phone ---------------- */
@@ -54,13 +56,15 @@ export function phoneOnStand({ away, high }: PhoneAt): Solid[] {
 const BODY: readonly Place[] = [[-0.34, 0, 0.1], [0.34, 0, 0.1], [0, 1.78, 0], [-0.3, 1.45, 0], [0.3, 1.45, 0]];
 const standing = ({ away, high }: PhoneAt): readonly Place[] => [[-away - 0.1, 0, 0], [-away - 0.06, high + 0.2, 0]];
 
-/** The angle that explains each tip: from above and in front, level, and from behind the phone. */
-export function guideView(box: Box, tip: number, live: boolean): FigureView {
+const FROM_SIDE: readonly Place[] = [[0, 0, -0.22], [0, 0, 1.12], [0, 1.78, 0]], SLANT: Spot = [0.56, 0.26];
+
+/** The angle that explains each tip: from chest height in front, level, and from behind the phone. Without the live body each is the saved picture that agrees with the words. */
+export function guideView(box: Box, tip: number, live: boolean): Look {
   const phone = standing(PHONE_AT[tip]), middle: Place = [0, 0.9, 0];
-  if (!live) return fitView(box, FRONT_TURNED, 0.03, [...BODY, ...phone], middle);
-  if (tip === 0) return fitView(box, -0.66, 0.52, [...BODY, ...phone, [0, 0, 1.12]], middle);
+  if (!live) return tip === 0 ? fitView(box, SIDE, 0, [...FROM_SIDE, ...phone], [0, 0.9, MID_FOOT], 330, SLANT) : fitView(box, FRONT_TURNED, 0.03, [...BODY, ...phone], middle);
+  if (tip === 0) return fitView(box, -0.7, 0.2, [...BODY, ...phone, [0, 0, 1.12]], middle);
   if (tip === 1) return fitView(box, 0.34, 0, [...BODY, ...phone], middle);
-  return fitView(box, -1.02, 0.36, [...BODY, ...phone, [-AWAY - 0.1, 0, 0.2]], middle);
+  return fitView(box, -1.02, 0.24, [...BODY, ...phone, [-AWAY - 0.1, 0, 0.2]], middle);
 }
 
 /** Lines over the picture, in metres. */
@@ -89,6 +93,9 @@ export function setLayout(box: Box, gutter: number, width: number) {
 }
 /** The same place seen when someone stands nearer the phone, or is turned towards it. Nearer, it is the feet that leave the picture. */
 export const shotOf = (view: FigureView, nearer: number, turn: number): FigureView => ({ ...view, perMetre: view.perMetre * nearer, y: view.y + view.perMetre * (nearer - 1) * (TOP - HIP), yaw: SIDE + turn });
+
+/** A saved picture stands on the middle of the feet; this puts that spot where the live body has it. */
+export const stillView = (view: Look): Look => ({ ...view, x: onScreen(view, [0, 0, MID_FOOT])[0], focus: [view.focus[0], view.focus[1], MID_FOOT] });
 
 /** Four corners, as in a camera. */
 export function cornerPath({ x, y, width: w, height: h }: Box): string {

@@ -8,13 +8,13 @@ import Svg from 'react-native-svg';
 import { haptic } from '../../shared/motion';
 import { useFlowEnv } from '../kit';
 import { readyPose } from './figure/poses';
-import { CHECKS, COUNTED, filmedText, SAY, spoken, STOPS, type Lines } from './scanModel';
+import { CHECKS, COUNTED, filmedText, SAY, SET_LINE, spoken, STOPS, type Lines } from './scanModel';
 import { onScreen, setLayout, shotOf } from './scanLayout';
 import { Arrives, Checks, Count, Drawn, Loud, Marks, Page, TopRow, useDrawn, useRoom, useStage, useStepName, useTall, VoiceRow } from './ScanParts';
 import type { ScanVoice } from './scanVoice';
 import { scan } from './scan.tokens';
 import { tone } from './tone.tokens';
-import { Button, W } from './ui';
+import { Button, Changed, W } from './ui';
 
 const M = scan.motion, G = tone.space, COUNT = 3;
 
@@ -25,17 +25,17 @@ type Run = 'first' | 'again' | 'unchecked';
 type Shot = Readonly<{ near: number; turn: number; ms: number }>;
 type Moment = Readonly<{ at: number; phase?: Phase; left?: number; shot?: Shot }>;
 
-const TURN = 0.5;
+const TURN = 0.38;
 const THERE: Shot = { near: 1, turn: 0, ms: M.turnMs };
 /** What happens when, from the press. Every message stays long enough to be read from across the room. */
 function plan(run: Run): { moments: readonly Moment[]; end: number } {
   const count = (from: number): Moment[] => Array.from({ length: COUNT }, (_, i) => ({ at: from + i * M.countMs, phase: 'count' as const, left: COUNT - i }));
-  if (run === 'unchecked') return { moments: [{ at: 0, phase: 'walk', shot: { near: 1.22, turn: TURN, ms: M.nearMs } }, { at: M.nearMs, shot: { ...THERE, ms: M.arriveMs } }, ...count(M.uncheckedMs)], end: M.uncheckedMs + COUNT * M.countMs };
+  if (run === 'unchecked') return { moments: [{ at: 0, phase: 'walk', shot: { near: 1.2, turn: TURN, ms: M.nearMs } }, { at: M.nearMs, shot: { ...THERE, ms: M.arriveMs } }, ...count(M.uncheckedMs)], end: M.uncheckedMs + COUNT * M.countMs };
   const first = run === 'first', gap = first ? M.checkMs : M.quickMs, feet = first ? M.walkMs + M.closerMs : M.nearMs + M.arriveMs, clear = feet + gap * 3, from = clear + M.holdMs;
   return {
     moments: [
-      { at: 0, phase: 'walk', shot: { near: 1.26, turn: TURN, ms: M.nearMs } },
-      { at: M.nearMs, shot: { near: first ? 1.12 : 1, turn: TURN, ms: M.arriveMs } },
+      { at: 0, phase: 'walk', shot: { near: 1.2, turn: TURN, ms: M.nearMs } },
+      { at: M.nearMs, shot: { near: first ? 1.1 : 1, turn: TURN, ms: M.arriveMs } },
       ...(first ? [{ at: M.walkMs, phase: 'closer' as const }, { at: M.walkMs + M.closerMs - M.backMs, shot: { near: 1, turn: TURN, ms: M.backMs } }] : []),
       { at: feet, phase: 'feet' }, { at: feet + gap - M.turnMs, shot: THERE },
       { at: feet + gap, phase: 'side' }, { at: feet + gap * 2, phase: 'bar' }, { at: clear, phase: 'clear' }, ...count(from),
@@ -47,18 +47,23 @@ const PLANS: Record<Run, ReturnType<typeof plan>> = { first: plan('first'), agai
 const PASSED: Record<Phase, number> = { walk: 0, closer: 0, feet: 1, side: 2, bar: 3, clear: 3, count: 3 };
 const LINES: Record<Phase, Lines> = { walk: SAY.walk, closer: SAY.closer, feet: CHECKS[0].said, side: CHECKS[1].said, bar: CHECKS[2].said, clear: SAY.clear, count: SAY.count };
 
-export function ScanFrame({ voice, banked, goesOn, onStart, onClose }: {
+export function ScanFrame({ voice, lift, changed, banked, goesOn, onStart, onClose }: {
   voice: ScanVoice;
+  /** What is lifted, in a few words. */
+  lift: string;
+  /** What was just changed about the set, with the way back. */
+  changed: Readonly<{ text: string; onUndo: () => void }> | null;
   /** Reps already filmed of this set, before a pause. */
   banked: number;
   /** Arrived from "Carry on": that press was the start, so the checks begin at once. */
   goesOn: boolean;
   onStart: () => void; onClose: () => void;
 }) {
-  const { width, gutter } = useFlowEnv(), size = useTall(), stage = useStage();
+  const { width, gutter, compact, large } = useFlowEnv(), size = useTall(), stage = useStage();
   const [run, setRun] = useState<Run | null>(goesOn ? 'again' : null);
   const [phase, setPhase] = useState<Phase>('walk'), [left, setLeft] = useState(COUNT), [shot, setShot] = useState<Shot>(THERE);
   const [room, onRoom] = useRoom();
+  const layout = useMemo(() => (room ? setLayout(room, gutter, width) : null), [gutter, room, width]);
   useStepName('Step into view');
 
   useEffect(() => {
@@ -81,7 +86,6 @@ export function ScanFrame({ voice, banked, goesOn, onStart, onClose }: {
   useEffect(() => { if (run && phase !== 'count') say(spoken(LINES[phase])); }, [phase, run, say]);
   useEffect(() => { if (counting) say(COUNTED[COUNT - left]); }, [counting, left, say]);
 
-  const layout = useMemo(() => (room ? setLayout(room, gutter, width) : null), [gutter, room, width]);
   useEffect(() => {
     if (layout) stage.show({ pose: readyPose().row, bar: true, view: shotOf(layout.view, shot.near, shot.turn), breathe: true, glideMs: shot.ms, still: 'ready' });
   }, [layout, shot, stage]);
@@ -90,11 +94,11 @@ export function ScanFrame({ voice, banked, goesOn, onStart, onClose }: {
   const bar = useMemo(() => (layout ? onScreen(layout.view, [0, readyPose().bar[1], readyPose().row[readyPose().row.length - 22]]) : null), [layout]);
   return (
     <Page testID="scan-frame">
-      <TopRow onClose={onClose} />
+      <TopRow onClose={onClose}><W kind="small" ink="soft" cap={1.3} testID="scan-lift">{compact && large ? lift : `${SET_LINE} · ${lift}`}</W></TopRow>
       {run === null ? (
         <View style={{ minHeight: scan.loud.most[size] * scan.loud.line * scan.loud.lines + G.s8 }}>
           <Loud kept={false} lines={['Step into view']} testID="scan-frame-title" />
-          <W ink="soft" cap={1.5} testID="scan-frame-lead">{`${banked > 0 ? `${filmedText(banked)} ` : ''}Tap start, then walk to your spot. ${STOPS}`}</W>
+          <W ink="soft" cap={1.5} testID="scan-frame-lead">{`${banked > 0 ? `${filmedText(banked)} ` : ''}Tap start, then walk to your spot.${banked > 0 || changed ? '' : ` ${STOPS}`}`}</W>
         </View>
       ) : <Loud lines={LINES[phase]} testID="scan-words" />}
 
@@ -117,6 +121,7 @@ export function ScanFrame({ voice, banked, goesOn, onStart, onClose }: {
       ) : null}
 
       <View style={[s.bottom, { minHeight: scan.bottom[size] }]}>
+        {changed ? <Changed text={changed.text} onUndo={changed.onUndo} testID="scan-change-undo" /> : null}
         {run === null ? (
           <>
             <VoiceRow voice={voice} />
@@ -126,7 +131,7 @@ export function ScanFrame({ voice, banked, goesOn, onStart, onClose }: {
           <>
             {/* Nothing to press where Start was: a second tap in the same spot must not change anything. */}
             <Button kind="quiet" label="Cancel" onPress={cancel} testID="scan-cancel-count" style={s.cancel} />
-            <View style={s.stops}><W kind="small" ink="soft" cap={1.5} testID="scan-stops">{STOPS}</W></View>
+            {changed ? null : <View style={s.stops}><W kind="small" ink="soft" cap={1.5} testID="scan-stops">{STOPS}</W></View>}
           </>
         )}
       </View>

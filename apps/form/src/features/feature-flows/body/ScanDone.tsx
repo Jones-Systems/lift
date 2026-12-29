@@ -10,40 +10,55 @@ import { useFlowEnv } from '../kit';
 import { standPose } from './figure/poses';
 import { easeView } from './scanLayout';
 import { liftingSeconds, repsText, setLine } from './scanModel';
-import { Arrives, Drawn, Page, TopRow, useDrawn, useRoom, useStage, useStepName, useTall } from './ScanParts';
+import { Arrives, Drawn, hidden, Page, TopRow, useDrawn, useRoom, useStage, useStepName, useTall } from './ScanParts';
 import { scan } from './scan.tokens';
 import { tone } from './tone.tokens';
 import { Button, Changed, W } from './ui';
 
 const M = scan.motion, G = tone.space, L = scan.curve;
 
-export function ScanDone({ reps, gone, onDelete, onReview, onAnother, onClose }: { reps: number; gone: boolean; onDelete: (deleted: boolean) => void; onReview: () => void; onAnother: () => void; onClose: () => void }) {
+export function ScanDone({ reps, total, lift, gone, onDelete, onRecount, onReview, onAnother, onClose }: {
+  /** Reps on film, and all the reps of the set: some may have been counted by hand. */
+  reps: number; total: number; lift: string; gone: boolean; onRecount: () => void; onDelete: (deleted: boolean) => void; onReview: () => void; onAnother: () => void; onClose: () => void;
+}) {
   const { compact, large } = useFlowEnv(), size = useTall(), stage = useStage(), reduce = useReduceMotion(), [room, onRoom] = useRoom();
-  const title = gone ? 'You still did the set.' : 'Well done.\nYour set is filmed.';
-  useStepName(gone ? 'Film deleted' : 'Well done. Your set is filmed. Your replay is ready.');
+  const none = reps === 0, whole = reps === total;
+  const title = gone ? 'You still did the set.' : whole ? 'Well done.\nYour set is filmed.' : 'Well done.\nYour set is done.';
+  const said = none ? `${repsText(total)} at ${lift}, nothing filmed.`
+    : !whole ? `${repsText(total)} at ${lift}. The first ${reps === 1 ? 'one is' : `${reps} are`} filmed.`
+      : lift.includes(',') ? `${repsText(reps)}: ${lift}.` : `${repsText(reps)} at ${lift}, ${liftingSeconds(reps)} seconds of lifting.`;
+  useStepName(gone ? 'Film deleted' : none ? 'Well done. Your set is done. Nothing was filmed.' : 'Well done. Your set is filmed. Your replay is ready.');
   useEffect(() => { if (room && room.height > 0) stage.show({ pose: standPose().row, view: easeView({ ...room, height: room.height - G.s8 }), breathe: true, glideMs: M.glideMs, still: 'front' }); }, [room, stage]);
   // One light touch when the line has been drawn to its end.
-  useEffect(() => { if (reduce) return undefined; const timer = setTimeout(() => haptic('light'), M.penWaitMs + M.penMs); return () => clearTimeout(timer); }, [reduce]);
+  useEffect(() => { if (reduce || none) return undefined; const timer = setTimeout(() => haptic('light'), M.penWaitMs + M.penMs); return () => clearTimeout(timer); }, [none, reduce]);
   return (
     <Page testID="scan-done">
       <TopRow onClose={onClose} closeLabel="Close" />
       <View style={s.words} accessibilityLiveRegion="polite">
-        <W kind={size === 'tall' ? 'display' : 'title'} cap={1.1} accessibilityRole="header" testID="scan-done-title">{title}</W>
-        <W ink="soft" cap={size === 'short' ? 1.35 : 1.6} testID="scan-done-sub">{gone ? 'It counts just the same without a film.' : `${repsText(reps)}, ${liftingSeconds(reps)} seconds of lifting.`}</W>
+        <W kind={size === 'tall' ? 'display' : 'title'} cap={gone ? 1 : 1.1} accessibilityRole="header" testID="scan-done-title">{title}</W>
+        <W ink="soft" cap={size === 'short' ? 1.35 : 1.6} testID="scan-done-sub">{gone ? 'It counts just the same without a film.' : said}</W>
       </View>
       <View onLayout={onRoom} style={[s.room, { minHeight: scan.room.done[size] }]} />
-      <SetLine reps={reps} gone={gone} onUndo={() => onDelete(false)} />
+      {none ? null : <SetLine reps={reps} gone={gone} onUndo={() => onDelete(false)} />}
       <View style={s.bottom}>
-        {gone ? (
+        {none ? (
           <>
-            <Button label="Film another set" onPress={onAnother} testID="scan-again" />
+            <Button label="Back to form review" onPress={onClose} testID="scan-back" />
+            <View style={[s.row, large && s.wrap]}>
+              <Button kind="word" label="Film a set" onPress={onAnother} testID="scan-again" style={compact ? s.tight : null} />
+              <Button kind="word" label="Change the count" onPress={onRecount} testID="scan-recount" style={compact ? s.tight : null} />
+            </View>
+          </>
+        ) : gone ? (
+          <>
+            <Button label="Film it again" onPress={onAnother} testID="scan-again" />
             <Button kind="word" label="Back to form review" onPress={onClose} testID="scan-back" />
           </>
         ) : (
           <>
             <Button label="See your replay" onPress={onReview} testID="scan-review" />
             <View style={[s.row, large && s.wrap]}>
-              <Button kind="word" label="Film another set" onPress={onAnother} testID="scan-again" style={compact ? s.tight : null} />
+              <Button kind="word" label="Film it again" onPress={onAnother} testID="scan-again" style={compact ? s.tight : null} />
               <Button kind="word" label="Delete film" accessibilityHint="You can undo this" onPress={() => onDelete(true)} testID="scan-delete" style={compact ? s.tight : null} />
             </View>
           </>
@@ -58,7 +73,7 @@ function SetLine({ reps, gone, onUndo }: { reps: number; gone: boolean; onUndo: 
   const line = useMemo(() => setLine(width, reps), [reps, width]), drawn = useDrawn({ ms: M.penMs, wait: M.penWaitMs, on: !gone });
   return (
     <View style={{ marginHorizontal: -gutter }}>
-      <View testID="scan-print" accessible={!gone} accessibilityRole="image" accessibilityElementsHidden={gone} accessibilityLabel={`Your set as one line. ${reps === 1 ? 'One curve shows' : `${reps} curves show`} how low you went and how long each rep took.`}>
+      <View testID="scan-print" accessible={!gone} accessibilityRole="image" {...(gone ? hidden : null)} accessibilityLabel={`Your set as one line. ${reps === 1 ? 'One curve shows' : `${reps} curves show`} how low you went and how long each rep took.`}>
         <Svg width={width} height={height}><Drawn drawn={drawn} d={line.d} length={line.length} strokeWidth={L.line} /></Svg>
       <View style={{ height: L.number }}>
         {line.middles.map((x, index) => (

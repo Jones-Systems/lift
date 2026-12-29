@@ -1,11 +1,15 @@
 // Counting out loud, so that a set can be filmed from across the room. Whatever is spoken is also the large words on
 // the screen, so nothing depends on hearing it. On the web this uses only a voice that is stored on the device itself,
-// so no words are sent anywhere, and only after the person has pressed something here. Everywhere else it stays quiet.
+// so no words are sent anywhere, and only after the person has pressed something here. Where no such voice is found, `can`
+// is false, the switch is not shown and nothing on the screen promises a voice: the large count and a touch do the work.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 type LocalVoice = Readonly<{ lang: string; localService: boolean; default: boolean }>;
-type Speech = { getVoices: () => readonly LocalVoice[]; speak: (utterance: object) => void; cancel: () => void };
+type Speech = {
+  getVoices: () => readonly LocalVoice[]; speak: (utterance: object) => void; cancel: () => void;
+  addEventListener?: (type: 'voiceschanged', listener: () => void) => void; removeEventListener?: (type: 'voiceschanged', listener: () => void) => void;
+};
 type Utterance = { voice: LocalVoice | null; lang: string };
 type Scope = { speechSynthesis?: Speech; SpeechSynthesisUtterance?: new (text: string) => Utterance };
 
@@ -19,7 +23,12 @@ function localVoice(speech: Speech): LocalVoice | null {
 
 function hush() { scope()?.speechSynthesis?.cancel(); }
 
+/** Whether anything can be said out loud here right now. */
+function found(): boolean { const { speechSynthesis: speech, SpeechSynthesisUtterance: Utter } = scope() ?? {}; return !!speech && !!Utter && localVoice(speech) !== null; }
+
 export type ScanVoice = Readonly<{
+  /** Whether there is a voice on this device to speak with. */
+  can: boolean;
   on: boolean;
   setOn: (on: boolean) => void;
   /** Call from the person's own press: nothing is spoken before one. */
@@ -29,15 +38,18 @@ export type ScanVoice = Readonly<{
 }>;
 
 export function useScanVoice(): ScanVoice {
-  const [on, setOnState] = useState(true);
+  const [on, setOnState] = useState(true), [can, setCan] = useState(found);
   const wanted = useRef(true);
   const allowed = useRef(false);
 
-  const allow = useCallback(() => {
-    allowed.current = true;
-    // Some browsers only start loading their voices when they are first asked for them.
-    scope()?.speechSynthesis?.getVoices();
+  // Browsers load their voices after the page, and say so.
+  useEffect(() => {
+    const speech = scope()?.speechSynthesis, look = () => setCan(found());
+    look();
+    speech?.addEventListener?.('voiceschanged', look);
+    return () => speech?.removeEventListener?.('voiceschanged', look);
   }, []);
+  const allow = useCallback(() => { allowed.current = true; setCan(found()); }, []);
   const setOn = useCallback((next: boolean) => {
     wanted.current = next;
     setOnState(next);
@@ -56,5 +68,5 @@ export function useScanVoice(): ScanVoice {
     speech.speak(utterance);
   }, []);
   useEffect(() => hush, []);
-  return useMemo(() => ({ on, setOn, allow, say, hush }), [allow, on, say, setOn]);
+  return useMemo(() => ({ can, on, setOn, allow, say, hush }), [allow, can, on, say, setOn]);
 }

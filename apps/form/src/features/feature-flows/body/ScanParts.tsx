@@ -11,7 +11,8 @@ import { useReduceMotion } from '../../shared/motionProvider';
 import { useFlowEnv } from '../kit';
 import { Figure } from './figure/Figure';
 import type { FigureProps } from './figure/types';
-import { cornerPath, type Box } from './scanLayout';
+import { cornerPath, stillView, type Box } from './scanLayout';
+import { live3d } from './scanLive3d';
 import { CHECKS, keepQuiet, spoken, type Lines } from './scanModel';
 import type { ScanVoice } from './scanVoice';
 import { scan } from './scan.tokens';
@@ -36,7 +37,9 @@ export const StageProvider = StageContext.Provider;
 export const useStage = (): Stage => { const stage = useContext(StageContext); if (!stage) throw new Error('A filming screen needs its stage'); return stage; };
 export function StageBody({ stage }: { stage: Stage }) {
   const scene = useSyncExternalStore(stage.subscribe, stage.get, stage.get);
-  return scene ? <Figure {...scene} testID="scan-figure" /> : null;
+  const seen = useMemo(() => (scene && !live3d() ? { ...scene, view: stillView(scene.view) } : scene), [scene]);
+  // Clipped by a layer of its own: a saved picture is wider than the screen, and the screen must never scroll sideways to it.
+  return <View style={s.clip}>{seen ? <Figure {...seen} testID="scan-figure" /> : null}</View>;
 }
 
 /** Every filming screen is one column that fills the phone. */
@@ -89,6 +92,17 @@ export function Count({ value, width, height, label, testID, children, brass }: 
   );
 }
 
+/** One step for each rep. It fills when the rep is finished. */
+export function Steps({ done, of, label }: { done: number; of: number; label: string }) {
+  return <View style={s.steps} accessible accessibilityLabel={label} testID="scan-strip">{Array.from({ length: of }, (_, index) => <Step key={index} done={index < done} />)}</View>;
+}
+function Step({ done }: { done: boolean }) {
+  const reduce = useReduceMotion(), full = useSharedValue(done ? 1 : 0);
+  useEffect(() => { full.value = reduce ? (done ? 1 : 0) : withTiming(done ? 1 : 0, { duration: scan.motion.fillMs }); }, [done, full, reduce]);
+  const fill = useAnimatedStyle(() => ({ width: `${full.value * 100}%` }));
+  return <View style={s.step}><Reanimated.View style={[s.stepFull, fill]} /></View>;
+}
+
 /* ---------------- checks and marks ---------------- */
 
 function Tick({ done }: { done: boolean }) {
@@ -122,9 +136,9 @@ export function Marks({ box, clear, gone }: { box: Box; clear: boolean; gone?: b
   const { corner, line } = scan.mark, grow = corner / 2, d = cornerPath({ x: grow, y: grow, width: box.width, height: box.height });
   const layer = (color: string) => <Svg width="100%" height="100%"><Path d={d} fill="none" stroke={color} strokeWidth={line} strokeLinecap="round" /></Svg>;
   return (
-    <Reanimated.View {...hidden} testID="scan-marks" style={[s.free, { left: box.x - grow, top: box.y - grow, width: box.width + corner, height: box.height + corner }, whole]}>
+    <View style={s.clip} {...hidden}><Reanimated.View testID="scan-marks" style={[s.free, { left: box.x - grow, top: box.y - grow, width: box.width + corner, height: box.height + corner }, whole]}>
       {layer(C.cream)}<Reanimated.View style={[s.layer, green]}>{layer(C.sage)}</Reanimated.View>
-    </Reanimated.View>
+    </Reanimated.View></View>
   );
 }
 
@@ -165,13 +179,13 @@ export function TopRow({ onClose, closeLabel = 'Close filming', children, sample
 }
 
 const soundIcon = (on: boolean): IconName => (on ? 'volume-2' : 'volume-x');
-/** The switch, said in full. The whole row is the target. */
+/** The switch, said in full. The whole row is the target. It is only here where something can be said out loud. */
 export function VoiceRow({ voice, on: ground = 'ground' }: { voice: ScanVoice; on?: 'ground' | 'sheet' }) {
   const { on, setOn } = voice, sheet = ground === 'sheet', reduce = useReduceMotion(), at = useSharedValue(on ? 1 : 0);
   useEffect(() => { at.value = reduce ? (on ? 1 : 0) : withTiming(on ? 1 : 0, { duration: tone.motion.quickMs }); }, [at, on, reduce]);
   const { width, thumb, pad, edge } = scan.track, travel = width - thumb - (pad - edge) * 2 - edge * 2;
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: travel * at.value }] }));
-  return (
+  return !voice.can ? null : (
     <Pressable testID="scan-voice" accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel="Count out loud" onPress={() => { haptic('selection'); setOn(!on); }} style={({ pressed }) => [s.voiceRow, pressed && s.pressed]}>
       <Icon name={soundIcon(on)} color={sheet ? C.ink : C.cream} />
       <W kind="strong" cap={1.6} ink={sheet ? 'ink' : 'cream'} style={s.fill}>Count out loud</W>
@@ -182,7 +196,7 @@ export function VoiceRow({ voice, on: ground = 'ground' }: { voice: ScanVoice; o
 }
 /** The same switch beside the filming controls. */
 export function VoiceKey({ voice }: { voice: ScanVoice }) {
-  return <RoundButton icon={soundIcon(voice.on)} label={`Count out loud, ${voice.on ? 'on' : 'off'}`} hint="Turns the spoken count on or off" onPress={() => voice.setOn(!voice.on)} testID="scan-voice" />;
+  return !voice.can ? null : <RoundButton icon={soundIcon(voice.on)} label={`Count out loud, ${voice.on ? 'on' : 'off'}`} hint="Turns the spoken count on or off" onPress={() => voice.setOn(!voice.on)} testID="scan-voice" />;
 }
 
 /** The step's name for assistive tech, spoken when a step opens. */
@@ -202,15 +216,16 @@ function useEscape(onClose: () => void) {
   }, []);
 }
 
-/** What the sheet says scrolls; what must stay in reach goes in `footer`. `follow` brings the newest line into view when it changes. */
+/** What the sheet says scrolls; what must stay in reach goes in `footer`. `follow` is how far down the newest question is: it stays at the top while its answer comes in under it. */
 export function ScanSheet({ title, onClose, closeLabel, children, testID, footer, follow }: { title: string; onClose: () => void; closeLabel: string; children: ReactNode; testID: string; footer?: ReactNode; follow?: number }) {
   useEscape(onClose);
-  const { height } = useFlowEnv(), scroller = useRef<ScrollView | null>(null), followed = useRef(follow);
-  const onGrown = () => { if (follow === undefined || follow === followed.current) return; followed.current = follow; scroller.current?.scrollToEnd({ animated: true }); };
+  const { height, large } = useFlowEnv(), scroller = useRef<ScrollView | null>(null);
+  const toNewest = useCallback(() => { if (follow !== undefined) scroller.current?.scrollTo({ y: follow, animated: true }); }, [follow]);
+  useEffect(toNewest, [toNewest]);
   return (
     <Over title={title} onClose={onClose} closeLabel={closeLabel} testID={testID}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[s.sheet, { maxHeight: height * scan.sheet.most - G.s48 }]}>
-        <ScrollView ref={scroller} onContentSizeChange={onGrown} style={s.sheetScroll} contentContainerStyle={s.sheetBody} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[s.sheet, { maxHeight: height * (large ? scan.sheet.mostLarge : scan.sheet.most) - G.s48 }]}>
+        <ScrollView ref={scroller} onContentSizeChange={toNewest} style={s.sheetScroll} contentContainerStyle={s.sheetBody} keyboardShouldPersistTaps="handled">
           <W kind="title" ink="ink" accessibilityRole="header" accessibilityLiveRegion="polite">{title}</W>
           {children}
         </ScrollView>
@@ -234,11 +249,13 @@ export const useMemoStage = () => useMemo(makeStage, []);
 
 const s = StyleSheet.create({
   page: { flex: 1 }, fill: { flex: 1, minWidth: 0 }, layer: { ...StyleSheet.absoluteFill, pointerEvents: 'none' }, free: { position: 'absolute', pointerEvents: 'none' }, pressed: { opacity: tone.opacityPressed },
+  clip: { ...StyleSheet.absoluteFill, overflow: 'hidden', pointerEvents: 'none' },
   loud: { letterSpacing: scan.loud.track },
   countHost: { alignItems: 'flex-start' }, countNumber: { transformOrigin: 'left center' }, count: { letterSpacing: scan.count.track, fontFamily: tone.font.heading },
   checks: { gap: G.s16 }, check: { flexDirection: 'row', alignItems: 'center', gap: scan.check.gap, minHeight: scan.check.size },
   ring: { width: scan.check.size, height: scan.check.size, borderRadius: tone.radius.pill, borderWidth: scan.check.line, borderColor: C.line },
   ringFull: { margin: -scan.check.line, borderRadius: tone.radius.pill, backgroundColor: C.sage, alignItems: 'center', justifyContent: 'center' },
+  steps: { flexDirection: 'row', gap: scan.steps.gap }, step: { flex: 1, height: scan.steps.height, borderRadius: tone.radius.pill, backgroundColor: C.faint, overflow: 'hidden' }, stepFull: { height: '100%', borderRadius: tone.radius.pill, backgroundColor: C.brass },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: G.s12, minHeight: scan.topRow },
   voiceRow: { flexDirection: 'row', alignItems: 'center', gap: G.s12, minHeight: tone.target },
   track: { width: scan.track.width, height: scan.track.height, borderRadius: tone.radius.pill, borderWidth: scan.track.edge, borderColor: C.line, padding: scan.track.pad - scan.track.edge },

@@ -35,6 +35,9 @@ export function BodyFlow({ state }: { state: BodyState }) {
   // How many reps of the next set have been filmed here; null until one is, and again if that film is deleted. Leaving
   // the finish by any door still finds it. `fresh` is the first look, when the reps draw themselves in once.
   const [filmed, setFilmed] = useState<number | null>(null);
+  // What was lifted in it, when that is not what was planned.
+  const [load, setLoad] = useState<string | null>(null);
+  // The film of the set before it was deleted.
   const [gone, setGone] = useState(false);
   const [fresh, setFresh] = useState(false);
   // The one cue the person chose to carry into the next set. It lives here so every screen of the flow remembers it.
@@ -48,16 +51,17 @@ export function BodyFlow({ state }: { state: BodyState }) {
   const onTab = useCallback((tab: BodyTab) => go(tab === 'review' ? home : 'measure'), [go, home]);
   const film = useCallback(() => go('scan'), [go]);
 
+  const onFilmed = useCallback((reps: number | null, lifted?: string) => { setFilmed(reps || null); setLoad(reps ? lifted ?? null : null); }, []);
   const step = SCAN_STEPS[screen];
   if (step) {
     return (
-      <ScanFlow step={step} onStep={(next) => go(SCAN_STATES[next])} onClose={() => go(home)} kept={kept} onFilmed={(reps) => setFilmed(reps || null)}
+      <ScanFlow step={step} onStep={(next) => go(SCAN_STATES[next])} onClose={() => go(home)} kept={kept} onFilmed={onFilmed}
         onReview={() => { setFresh(true); setScreen('review'); }} />
     );
   }
   if (screen === 'review' || screen === 'review-empty') {
     const tabs = <BodyTabs value="review" onChange={onTab} onFilm={film} />;
-    return <FormReview tabs={tabs} empty={screen === 'review-empty'} filmed={filmed} gone={gone} onGone={setGone} onUnfilm={setFilmed} fresh={fresh} kept={kept} onKeep={setKept} onFilm={film} />;
+    return <FormReview tabs={tabs} empty={screen === 'review-empty'} filmed={filmed} load={load} gone={gone} onGone={setGone} onUnfilm={setFilmed} fresh={fresh} kept={kept} onKeep={setKept} onFilm={film} />;
   }
   const tabs = <BodyTabs value="measure" onChange={onTab} />;
   // Measurements moves between its own entry and trend views and reports them, so the screen name stays true.
