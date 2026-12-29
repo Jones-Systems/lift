@@ -6,6 +6,7 @@ import { Head, Home, Messages, Settings, Tabs, WorkoutPage, type Tab } from './h
 import { Example, LockScreen, usePhone } from './phone';
 import { clock, DAY, DEAL, listOf, momentTime, privateWord, QUIET, understand, wordsFor, WORKOUTS, type Deal, type Moment, type Workout } from './state';
 import { Act, Band, Field, G, In, Page, RoundBtn, Row, s, T, Undo, useStore, useTh } from './ui';
+import { pct, px } from './tokens';
 
 type Step = 'offer' | 'when' | 'silence' | 'confirm' | 'words' | 'phone' | 'agreed' | 'days' | 'refused' | 'off' | 'ignored';
 type Line = { who: 'coach' | 'you'; text: string };
@@ -90,6 +91,6 @@ const useAnswer = () => { const th = useTh(); return [v.answer, { borderColor: t
 const short = (d: Deal) => (d.days.length === 3 ? 'Every workout' : listOf(d.days.map((x) => `${DAY[x]}s`)));
 function summary(d: Deal) { const when = d.time !== null ? `at ${clock(d.time)}` : d.when === 'evening' ? 'the evening before, at 8:00 PM' : d.when === 'start' ? 'around when you usually start' : 'half an hour before you usually start'; return `${d.days.length === 3 ? 'Every workout has one' : `One on ${listOf(d.days.map((x) => `${DAY[x]}s`))}`}, ${when}.${d.away !== null ? ` Nothing until ${DAY[d.away]}.` : ''}`; }
 const v = StyleSheet.create({
-  deal: { marginBottom: 14, paddingVertical: 2 }, dealIn: { paddingBottom: 12 }, dealActs: { columnGap: 22, rowGap: 0 }, composer: { flexDirection: 'row', alignItems: 'center', gap: 10 }, coach: { paddingVertical: 8, paddingRight: 12 }, mine: { alignSelf: 'flex-end', maxWidth: '84%', borderRadius: 22, paddingHorizontal: 18, paddingVertical: 10, marginVertical: 6 }, example: { marginTop: 8 },
-  answer: { borderWidth: 1, borderRadius: 24, paddingHorizontal: 18, minHeight: 48 },
+  deal: { marginBottom: px.n14, paddingVertical: px.n2 }, dealIn: { paddingBottom: px.n12 }, dealActs: { columnGap: px.n22, rowGap: 0 }, composer: { flexDirection: 'row', alignItems: 'center', gap: px.n10 }, coach: { paddingVertical: px.n8, paddingRight: px.n12 }, mine: { alignSelf: 'flex-end', maxWidth: pct.p84, borderRadius: px.n22, paddingHorizontal: px.n18, paddingVertical: px.n10, marginVertical: px.n6 }, example: { marginTop: px.n8 },
+  answer: { borderWidth: px.n1, borderRadius: px.n24, paddingHorizontal: px.n18, minHeight: px.n48 },
 });

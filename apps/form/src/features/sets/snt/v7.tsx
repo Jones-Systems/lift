@@ -7,18 +7,19 @@ import { Home, Messages, Settings, WorkoutPage, type Tab } from './home';
 import { LockScreen, usePhone } from './phone';
 import { clock, DAY, EVENING, momentTime, QUIET, wordsFor, WORKOUTS, type Day, type Workout } from './state';
 import { Act, Btn, G, In, Page, Row, Sheet, T, Undo, s, useStore, useTh } from './ui';
+import { px } from './tokens';
 
 type Q = 'when' | 'tone' | 'often' | 'silence' | 'early';
 type Pick = 'a' | 'b' | 'none';
-type Side = { top: string; words: string };
+type Side = { over: string; words: string };
 const w = WORKOUTS[1], EARLY = 8 * 60;
 const PLAIN = `${w.minutes} minutes today.`;
 const ask: Record<Q, { title: string; a: Side; b: Side; none: string }> = {
-  when: { title: 'Which would you rather get?', a: { top: `Tuesday, ${clock(EVENING)}`, words: wordsFor(w, 'evening') }, b: { top: `Wednesday, ${clock(momentTime(w, 'before'))}`, words: wordsFor(w, 'before') }, none: 'Neither. No reminders' },
-  tone: { title: 'And which of these?', a: { top: 'Just the facts', words: PLAIN }, b: { top: 'A little warmer', words: wordsFor(w, 'before') }, none: 'Either is fine' },
-  often: { title: 'How many in a week?', a: { top: 'Every workout', words: 'Monday, Wednesday and Saturday. Three a week.' }, b: { top: 'Only the first', words: 'Monday, to open the week. Then nothing.' }, none: 'You decide' },
-  silence: { title: 'If you don’t answer one?', a: { top: 'Go quiet', words: 'Nothing more that week.' }, b: { top: 'Ask me once', words: 'A question on Today: “Keep these?” Never a second notification.' }, none: 'Either is fine' },
-  early: { title: 'How early is too early?', a: { top: `Before ${clock(QUIET.to)}`, words: 'Weekday reminders can come before breakfast.' }, b: { top: `Before ${clock(EARLY)}`, words: `Anything earlier waits until ${clock(EARLY)}.` }, none: 'Either is fine' },
+  when: { title: 'Which would you rather get?', a: { over: `Tuesday, ${clock(EVENING)}`, words: wordsFor(w, 'evening') }, b: { over: `Wednesday, ${clock(momentTime(w, 'before'))}`, words: wordsFor(w, 'before') }, none: 'Neither. No reminders' },
+  tone: { title: 'And which of these?', a: { over: 'Just the facts', words: PLAIN }, b: { over: 'A little warmer', words: wordsFor(w, 'before') }, none: 'Either is fine' },
+  often: { title: 'How many in a week?', a: { over: 'Every workout', words: 'Monday, Wednesday and Saturday. Three a week.' }, b: { over: 'Only the first', words: 'Monday, to open the week. Then nothing.' }, none: 'You decide' },
+  silence: { title: 'If you don’t answer one?', a: { over: 'Go quiet', words: 'Nothing more that week.' }, b: { over: 'Ask me once', words: 'A question on Today: “Keep these?” Never a second notification.' }, none: 'Either is fine' },
+  early: { title: 'How early is too early?', a: { over: `Before ${clock(QUIET.to)}`, words: 'Weekday reminders can come before breakfast.' }, b: { over: `Before ${clock(EARLY)}`, words: `Anything earlier waits until ${clock(EARLY)}.` }, none: 'Either is fine' },
 };
 const PATH: readonly Q[] = ['when', 'tone', 'often', 'silence'];
 type State = { picks: Partial<Record<Q, Pick>>; on: boolean; away: boolean; messages: boolean };
@@ -35,7 +36,7 @@ export function V7({ start }: { start: string }) {
   const turnOn = () => { set({ on: true }, { at: 'result', text: 'On, just as you chose.' }); setAsk(false); setNo(false); };
   const enter = () => { if (p.when) setAt('result'); else { setQ('when'); setAt('pair'); } };
   const pair = ask[q], Card = ({ side, k, small = false }: { side: Side; k: 'a' | 'b'; small?: boolean }) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${side.top}. ${side.words}`} onPress={() => { if (small) { set({ picks: { when: k } }); setQ('tone'); setAt('pair'); } else choose(k); }} testID={`pair-${k}`} style={({ pressed }) => [v.card, small && v.cardSmall, { backgroundColor: pressed || p[q] === k ? th.tint : th.white, borderColor: p[q] === k ? th.accent : th.deep }]}><T as="body" tone="soft">{side.top}</T><G n={small ? 2 : 6} /><T as={small ? 'body' : 'head'}>{side.words}</T></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${side.over}. ${side.words}`} onPress={() => { if (small) { set({ picks: { when: k } }); setQ('tone'); setAt('pair'); } else choose(k); }} testID={`pair-${k}`} style={({ pressed }) => [v.card, small && v.cardSmall, { backgroundColor: pressed || p[q] === k ? th.tint : th.white, borderColor: p[q] === k ? th.accent : th.deep }]}><T as="body" tone="soft">{side.over}</T><G n={small ? 2 : 6} /><T as={small ? 'body' : 'head'}>{side.words}</T></Pressable>
   );
   const slot = quiet ? <In><T as="head">Keep these reminders?</T><T as="body" tone="soft">Two went by without an answer, so they’ve stopped for now.</T><G n={6} /><View style={[s.wrap, v.gap]}><Act label="Keep them" onPress={() => setQuiet(false)} id="keep" /><Act label="Leave them off" onPress={() => { setQuiet(false); set({ on: false }, { at: 'today', text: 'Off. Form won’t ask again.' }); }} id="leave-off" /></View></In>
     : st.on ? <Row icon="bell" label="Reminders, the way you chose" sub={`${first ? 'Mondays' : 'Every workout'}, ${evening ? 'the evening before' : 'that morning'}`} onPress={enter} id="enter" />
@@ -72,4 +73,4 @@ export function V7({ start }: { start: string }) {
     </>
   );
 }
-const v = StyleSheet.create({ pair: { gap: 14, flexGrow: 1 }, pairSmall: { gap: 10 }, cardSmall: { minHeight: 84, paddingVertical: 14, borderRadius: 24 }, card: { flexGrow: 1, borderRadius: 28, borderWidth: 1, paddingHorizontal: 22, paddingVertical: 20, minHeight: 148, justifyContent: 'center' }, said: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60, paddingVertical: 8 }, mid: { alignSelf: 'center' }, gap: { columnGap: 22 } });
+const v = StyleSheet.create({ pair: { gap: px.n14, flexGrow: 1 }, pairSmall: { gap: px.n10 }, cardSmall: { minHeight: px.n84, paddingVertical: px.n14, borderRadius: px.n24 }, card: { flexGrow: 1, borderRadius: px.n28, borderWidth: px.n1, paddingHorizontal: px.n22, paddingVertical: px.n20, minHeight: px.n148, justifyContent: 'center' }, said: { flexDirection: 'row', alignItems: 'center', gap: px.n14, minHeight: px.n60, paddingVertical: px.n8 }, mid: { alignSelf: 'center' }, gap: { columnGap: px.n22 } });

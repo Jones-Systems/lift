@@ -6,6 +6,7 @@ import { Home, Messages, Settings, WorkoutPage, type Tab } from './home';
 import { Example, LockScreen, usePhone } from './phone';
 import { clock, plural, QUIET, suggested, WORKOUTS, type Workout } from './state';
 import { Act, Band, Btn, Chip, Field, G, In, Opened, Page, Row, Sheet, T, TimeStep, Undo, s, useFace, useStore, useTh } from './ui';
+import { px } from './tokens';
 
 const AFTER: readonly { id: string; label: string; around: string; time: number }[] = [{ id: 'coffee', label: 'coffee', around: 'Coffee is around', time: 6 * 60 + 40 }, { id: 'breakfast', label: 'breakfast', around: 'Breakfast is around', time: 7 * 60 }, { id: 'walk', label: 'walking the dog', around: 'The walk is around', time: 7 * 60 + 30 }, { id: 'lunch', label: 'lunch', around: 'Lunch is around', time: 13 * 60 }, { id: 'work', label: 'work', around: 'Work ends around', time: 17 * 60 + 30 }];
 const DAYS: readonly { id: string; label: string; n: number }[] = [{ id: 'all', label: 'workout days', n: 3 }, { id: 'week', label: 'Mondays and Wednesdays', n: 2 }, { id: 'sat', label: 'Saturdays', n: 1 }];
@@ -24,7 +25,7 @@ export function V3({ start }: { start: string }) {
   const change = (patch: Partial<State>, text: string) => set(patch, st.on ? { at: 'line', text } : undefined);
   const enter = () => setPage('line');
   const slot = st.on || st.retired ? <Row icon={st.retired ? 'check' : 'bell'} label={st.retired ? 'Your reminder has retired' : `After ${after.label}, on ${days.label}`} sub={st.retired ? 'You start without it now.' : st.paused ? 'Paused this week.' : `Around ${clock(st.time)}: “${st.words}”`} onPress={enter} id="enter" />
-    : <View><T as="body" tone="soft">Tie training to something you already do.</T><G n={6} /><Text style={v.sentence}><Piece>After </Piece><Slot label="coffee" on={false} onPress={() => { enter(); setBlank('after'); }} id="enter-after" /><Piece>, tell me…</Piece></Text><Act label="Finish the sentence" onPress={enter} id="enter" /></View>;
+    : <View><T as="body" tone="soft">Tie training to something you already do.</T><G n={6} /><Text style={v.sentence}><Piece>After </Piece><Slot label="coffee" on={false} onPress={() => { enter(); setBlank('after'); }} id="enter-after" /><Piece>{'\ntell me…'}</Piece></Text><Act label="Finish the sentence" onPress={enter} id="enter" /></View>;
   const foot = st.retired ? <Btn quiet label="Bring it back" onPress={() => { set({ held: 0 }); turnOn(); }} id="bring-back" /> : st.on ? undefined : ask ? <Sheet><T as="body">Your phone will ask next. Yes covers this one sentence and nothing else.</T><Btn label="Continue" onPress={() => phone.request(turnOn, () => { setAsk(false); setNo(true); })} id="continue" /><Act label="Not now" onPress={() => setAsk(false)} id="not-now" style={v.mid} /></Sheet>
     : no ? <Sheet><T as="body">Your phone keeps Form quiet. The sentence still works without it: say it to yourself, or put a note by the kettle.</T><Act label="Open phone settings" onPress={() => phone.openSettings((ok) => { if (ok) turnOn(); })} id="phone-settings-open" /><Btn quiet label="Keep the sentence, no reminder" onPress={() => { setNo(false); setPage('home'); }} id="keep-line" /></Sheet>
     : <Btn label="Use this sentence" onPress={() => (phone.perm === 'allowed' ? turnOn() : phone.perm === 'refused' ? setNo(true) : setAsk(true))} id="use" />;
@@ -34,7 +35,7 @@ export function V3({ start }: { start: string }) {
         <>
           <G n={6} />
           <Text accessibilityRole="header" style={v.sentence}>
-            <Piece>After </Piece><Slot label={after.label} on={blank === 'after'} onPress={() => setBlank(blank === 'after' ? null : 'after')} id="blank-after" /><Piece>, on </Piece><Slot label={days.label} on={blank === 'days'} onPress={() => setBlank(blank === 'days' ? null : 'days')} id="blank-days" /><Piece>, tell me: </Piece><Slot label={`“${st.words || '…'}”`} on={blank === 'words'} onPress={() => setBlank(blank === 'words' ? null : 'words')} id="blank-words" />
+            <Piece>After </Piece><Slot label={after.label} on={blank === 'after'} onPress={() => setBlank(blank === 'after' ? null : 'after')} id="blank-after" /><Piece>{'\non '}</Piece><Slot label={days.label} on={blank === 'days'} onPress={() => setBlank(blank === 'days' ? null : 'days')} id="blank-days" /><Piece>{'\ntell me\n'}</Piece><Slot label={`“${st.words || '…'}”`} on={blank === 'words'} onPress={() => setBlank(blank === 'words' ? null : 'words')} id="blank-words" />
           </Text>
           <G n={18} />
           {blank ? <Band style={v.band}><In k={blank}>
@@ -72,6 +73,6 @@ function Slot({ label, on, onPress, id }: { label: string; on: boolean; onPress:
   return <Text allowFontScaling={false} accessibilityRole="button" accessibilityHint="Changes this part of the sentence" onPress={onPress} testID={id} style={[face, v.slot, { color: th.accent, textDecorationColor: on ? th.accent : th.deep, lineHeight: (face.lineHeight ?? 40) * 1.18 }]}>{label}</Text>;
 }
 const v = StyleSheet.create({
-  sentence: { fontSize: 34 }, slot: { textDecorationLine: 'underline' }, band: { paddingVertical: 14, marginBottom: 12 }, rail: { marginHorizontal: -24 }, railIn: { gap: 10, paddingHorizontal: 24 }, stack: { gap: 8, alignItems: 'flex-start' },
-  time: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 56 }, timeText: { flexGrow: 1, flexShrink: 1, flexBasis: 130 }, mid: { alignSelf: 'center' }, small: { marginTop: 10, marginBottom: 6 },
+  sentence: { fontSize: px.n34 }, slot: { textDecorationLine: 'underline' }, band: { paddingVertical: px.n14, marginBottom: px.n12 }, rail: { marginHorizontal: -px.n24 }, railIn: { gap: px.n10, paddingHorizontal: px.n24 }, stack: { gap: px.n8, alignItems: 'flex-start' },
+  time: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: px.n8, minHeight: px.n56 }, timeText: { flexGrow: 1, flexShrink: 1, flexBasis: 130 }, mid: { alignSelf: 'center' }, small: { marginTop: px.n10, marginBottom: px.n6 },
 });

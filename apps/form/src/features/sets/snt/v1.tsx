@@ -6,6 +6,7 @@ import { Home, Messages, Settings, WorkoutPage, type Tab } from './home';
 import { Bell, Example, LockScreen, usePhone } from './phone';
 import { ALL_DAYS, clock, DAY, momentDay, momentTime, SHORT, TODAY, usualStart, wordsFor, WORKOUTS, type Day, type Moment, type Workout } from './state';
 import { Act, Band, Btn, Chip, G, In, Row, s, Switch, T, Undo, useRoomy, useStore } from './ui';
+import { px } from './tokens';
 
 type Id = Workout['id'];
 type State = { set: Partial<Record<Id, Moment>>; every: Partial<Record<Id, boolean>>; days: Record<Id, Day>; away: readonly Day[]; calendar: Partial<Record<Id, boolean>>; messages: boolean };
@@ -75,4 +76,4 @@ export function V1({ start }: { start: string }) {
   );
 }
 const moved = (w: Workout, st: State): Workout => ({ ...w, day: st.days[w.id] });
-const b = { item: { paddingTop: 14, paddingBottom: 4 }, bell: { marginTop: 2 }, half: { flexGrow: 1, flexBasis: '45%' }, under: { marginTop: 2 } } as const;
+const b = { item: { paddingTop: px.n14, paddingBottom: px.n4 }, bell: { marginTop: px.n2 }, half: { flexGrow: 1, flexBasis: '45%' }, under: { marginTop: px.n2 } } as const;

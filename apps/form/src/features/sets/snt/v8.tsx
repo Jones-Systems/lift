@@ -5,7 +5,8 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Home, Messages, Settings, WorkoutPage, type Tab } from './home';
 import { Example, LockScreen, usePhone } from './phone';
 import { clock, DAY, KINDS, LOG, plural, SHORT, suggested, TRAINED, usualStart, wordsFor, WORKOUTS, type Entry, type Kind, type Workout } from './state';
-import { Act, Btn, Chip, G, In, Page, Row, Sheet, T, Undo, s, useEase, useRoomy, useStore, useTh } from './ui';
+import { Act, Btn, Chip, G, Opened, Page, Row, Sheet, T, Undo, s, useEase, useRoomy, useStore, useTh } from './ui';
+import { px } from './tokens';
 
 type State = { on: boolean; month: boolean; /** The month shown is a sample, opened before there is a record. */ example: boolean; stopped: readonly Kind[]; shift: Partial<Record<Kind, number>>; paused: boolean; messages: boolean };
 const DAYS_SHOWN = 28;
@@ -33,8 +34,9 @@ export function V8({ start }: { start: string }) {
   );
   const slot = (
     <Pressable accessibilityRole="button" onPress={enter} testID="enter" style={({ pressed }) => pressed && s.dim}>
-      <T as="head">{st.month ? `${sent.length} reminders sent, ${held.length} held back` : st.on ? 'Reminders are on' : 'No reminders sent'}</T><T as="body" tone="soft">{st.month ? `You trained on ${trained.length} of the ${sent.length} days one came.` : `You trained on ${TRAINED.length} days without one.`}</T><G n={10} />{weeks(st.month)}<G n={8} />
-      <T as="strong" tone="accent">{st.on ? `Next: ${DAY[next.day]}, ${clock(time)}` : 'See what the first would say'}</T>
+      <T as="head">{st.month ? `${sent.length} reminders sent, ${held.length} held back` : st.on ? 'Reminders are on' : 'No reminders sent'}</T><T as="body" tone="soft">{st.month ? `You trained on ${trained.length} of the ${sent.length} days one came.` : `You trained on ${TRAINED.length} days without one.`}</T><G n={10} />{weeks(st.month)}<G n={st.month ? 8 : 14} />
+      {st.month ? null : <><T as="label" tone="soft">{st.on ? 'Next' : 'The first would be'}</T><T as="strong">{`${DAY[next.day]}, ${clock(time)}`}</T><G n={8} /><Example time={clock(time)} words={wordsFor(next, 'before')} tag={st.on ? 'As it will look' : 'Example'} /><G n={6} /></>}
+      <T as="strong" tone="accent">{st.month ? 'Open the record' : 'Why this one, and how to change it'}</T>
     </Pressable>
   );
   const foot = st.on ? undefined : ask ? <Sheet><T as="body">Your phone will ask next. Yes covers workout mornings, three a week at most. Every one is recorded here.</T><Btn label="Continue" onPress={() => phone.request(turnOn, () => { setAsk(false); setNo(true); })} id="continue" /><Act label="Not now" onPress={() => setAsk(false)} id="not-now" style={v.mid} /></Sheet>
@@ -59,11 +61,11 @@ export function V8({ start }: { start: string }) {
           <View style={s.wrap} accessibilityRole="radiogroup">{([['all', 'All'], ['sent', 'Sent'], ['held', 'Held back']] as const).map(([k, l]) => <Chip key={k} label={l} on={only === k} onPress={() => { setOnly(k); setOpen(null); }} id={`only-${k}`} />)}</View><G n={8} />
           {shown.map((e) => { const isOpen = open === e.id, gone = st.stopped.includes(e.kind), key = `e${e.id}`; return (
             <View key={e.id} style={[v.entry, isOpen && { backgroundColor: th.tint }]}>
-              <Pressable accessibilityRole="button" accessibilityState={{ expanded: isOpen }} accessibilityLabel={`${DAY[e.day]}, ${clock(e.time)}. ${e.held ? 'Held back' : e.after}`} onPress={() => setOpen(isOpen ? null : e.id)} testID={`entry-${e.id}`} style={({ pressed }) => [v.entryRow, pressed && s.dim]}>
-                <View style={v.when}><T as="strong">{SHORT[e.day]}</T><T as="label" tone="soft">{clock(e.time)}</T></View><View style={s.flex}><T as="strong">{e.held ? 'Held back' : KINDS[e.kind]}</T><T as="body" tone="soft">{e.held ?? e.after}</T></View>
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: isOpen }} accessibilityLabel={`${DAY[e.day]}, ${clock(e.time)}. ${e.held ? 'Held back' : e.after}`} onPress={() => setOpen(isOpen ? null : e.id)} testID={`entry-${e.id}`} style={({ pressed }) => [v.entryRow, roomy && v.tall, pressed && s.dim]}>
+                <View style={roomy ? null : v.when}><T as="strong">{SHORT[e.day]}</T><T as="label" tone="soft">{clock(e.time)}</T></View><View style={roomy ? null : s.flex}><T as="strong">{e.held ? 'Held back' : KINDS[e.kind]}</T><T as="body" tone="soft">{e.held ?? e.after}</T></View>
               </Pressable>
-              {isOpen ? <In style={v.entryIn}><T as="body">{`“${e.words}”`}</T><G n={4} /><T as="body" tone="soft">{`Why: ${why(e)}`}</T>
-                {gone ? null : <View style={[s.wrap, v.acts]}>{e.kind === 'change' ? null : <><Act label="Earlier" spoken="Send these 15 minutes earlier" onPress={() => move(e.kind, -15, key)} id="earlier" /><Act label="Later" spoken="Send these 15 minutes later" onPress={() => move(e.kind, 15, key)} id="later" /></>}<Act label="Stop this kind" onPress={() => stop(e.kind, key)} id="stop" /><Act label="Lock screen" spoken="See it on the lock screen" onPress={() => setLock(e)} id="see-lock" /></View>}<Undo store={store} at={key} /></In> : null}
+              {isOpen ? <Opened style={[v.entryIn, roomy && v.flush]}><T as="body">{`“${e.words}”`}</T><G n={4} /><T as="body" tone="soft">{`Why: ${why(e)}`}</T>
+                {gone ? null : <View style={[s.wrap, v.acts]}>{e.kind === 'change' ? null : <><Act label="Earlier" spoken="Send these 15 minutes earlier" onPress={() => move(e.kind, -15, key)} id="earlier" /><Act label="Later" spoken="Send these 15 minutes later" onPress={() => move(e.kind, 15, key)} id="later" /></>}<Act label="Stop this kind" onPress={() => stop(e.kind, key)} id="stop" /><Act label="Lock screen" spoken="See it on the lock screen" onPress={() => setLock(e)} id="see-lock" /></View>}<Undo store={store} at={key} /></Opened> : null}
             </View>
           ); })}
           <G n={8} /><Row label="Two evenings in a row unanswered" sub={st.stopped.includes('evening') ? 'Evening reminders are stopped' : 'One more and evening reminders pause themselves'} />
@@ -86,6 +88,6 @@ function Key({ kind, label }: { kind: 'bar' | 'sent' | 'held'; label: string }) 
   return <View style={[s.line, v.keyOne]}><View style={[v.keyMark, kind === 'bar' ? [v.keyBar, { backgroundColor: th.soft, borderColor: th.soft }] : { borderColor: th.accent, backgroundColor: kind === 'sent' ? th.accent : th.paper }]} /><T as="label" tone="soft">{label}</T></View>;
 }
 const v = StyleSheet.create({
-  figures: { alignItems: 'flex-start', gap: 14 }, stack: { gap: 8 }, figure: { flex: 1 }, strip: { height: 46 }, axis: { position: 'absolute', left: 0, right: 0, height: 2, top: 26 }, bar: { position: 'absolute', width: 7, height: 24, borderRadius: 2, top: 2 }, tick: { position: 'absolute', width: 11, height: 11, borderRadius: 6, borderWidth: 2, top: 32 }, key: { columnGap: 18, rowGap: 2, marginTop: 4 }, keyOne: { gap: 8 }, keyMark: { width: 11, height: 11, borderRadius: 6, borderWidth: 2 }, keyBar: { width: 7, height: 16, borderRadius: 2 },
-  entry: { marginHorizontal: -24, paddingHorizontal: 24 }, entryRow: { flexDirection: 'row', gap: 14, paddingVertical: 11, minHeight: 60 }, entryIn: { paddingBottom: 10, paddingLeft: 88 }, when: { width: 74 }, acts: { columnGap: 20, rowGap: 0 }, mid: { alignSelf: 'center' }, small: { marginTop: 10 },
+  figures: { alignItems: 'flex-start', gap: px.n14 }, stack: { gap: px.n8 }, figure: { flex: 1 }, strip: { height: px.n46 }, axis: { position: 'absolute', left: 0, right: 0, height: px.n2, top: px.n26 }, bar: { position: 'absolute', width: px.n7, height: px.n24, borderRadius: px.n2, top: px.n2 }, tick: { position: 'absolute', width: px.n11, height: px.n11, borderRadius: px.n6, borderWidth: px.n2, top: px.n32 }, key: { columnGap: px.n18, rowGap: px.n2, marginTop: px.n4 }, keyOne: { gap: px.n8 }, keyMark: { width: px.n11, height: px.n11, borderRadius: px.n6, borderWidth: px.n2 }, keyBar: { width: px.n7, height: px.n16, borderRadius: px.n2 },
+  entry: { marginHorizontal: -px.n24, paddingHorizontal: px.n24 }, entryRow: { flexDirection: 'row', gap: px.n14, paddingVertical: px.n11, minHeight: px.n60 }, entryIn: { paddingBottom: px.n10, paddingLeft: px.n88 }, tall: { flexDirection: 'column', gap: 0 }, flush: { paddingLeft: 0 }, when: { width: px.n74 }, acts: { columnGap: px.n20, rowGap: 0 }, mid: { alignSelf: 'center' }, small: { marginTop: px.n10 },
 });

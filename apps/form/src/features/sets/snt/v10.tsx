@@ -6,6 +6,7 @@ import { Home, Messages, Settings, WorkoutPage, type Tab } from './home';
 import { LockScreen, usePhone } from './phone';
 import { clock, DAY, plural, RANKS, sendsFor, SHORT, spend, WORKOUTS, type Day, type Rank, type Send, type Workout } from './state';
 import { Act, Band, Btn, Chip, G, Opened, Page, RoundBtn, Row, Sheet, T, Undo, s, useEase, useRoomy, useStore, useTh } from './ui';
+import { px } from './tokens';
 
 type State = { limit: number; order: readonly Rank[]; on: boolean; back: Day | null; messages: boolean };
 const ORDER: readonly Rank[] = ['before', 'change', 'week', 'evening'], MOST = 8;
@@ -33,7 +34,7 @@ export function V10({ start }: { start: string }) {
   );
   const own = (
     <Band style={v.own}><T as="strong">Reminders</T>{figure}<G n={10} /><T as="body">{said}</T>
-      <Act label={st.on ? 'Change the order' : st.limit ? 'Next: what comes first' : 'What would they be?'} onPress={() => { if (!st.limit) set({ limit: 4 }); enter(); }} id="settings-reminders" />
+      <Act label={st.on ? 'Change the order' : st.limit ? 'Next: what comes first' : 'What would they be?'} onPress={() => { if (!st.limit) set({ limit: 4 }, { at: 'limit', text: 'Form suggests 4. Nothing is sent yet.' }); enter(); }} id="settings-reminders" />
     </Band>
   );
   const main = (
@@ -68,5 +69,5 @@ export function V10({ start }: { start: string }) {
   );
 }
 const v = StyleSheet.create({
-  own: { paddingVertical: 16, marginBottom: 8 }, count: { gap: 12, flexShrink: 1 }, countText: { flexShrink: 1 }, steps: { gap: 10 }, units: { flexDirection: 'row', gap: 6 }, unit: { flex: 1, height: 10, borderRadius: 5 }, rank: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 64, paddingVertical: 6 }, cut: { paddingTop: 8, paddingBottom: 4, gap: 6 }, cutLine: { height: 3, borderRadius: 2 }, mid: { alignSelf: 'center' },
+  own: { paddingVertical: px.n16, marginBottom: px.n8 }, count: { gap: px.n12, flexShrink: 1 }, countText: { flexShrink: 1 }, steps: { gap: px.n10 }, units: { flexDirection: 'row', gap: px.n6 }, unit: { flex: 1, height: px.n10, borderRadius: px.n5 }, rank: { flexDirection: 'row', alignItems: 'center', gap: px.n8, minHeight: px.n64, paddingVertical: px.n6 }, cut: { paddingTop: px.n8, paddingBottom: px.n4, gap: px.n6 }, cutLine: { height: px.n3, borderRadius: px.n2 }, mid: { alignSelf: 'center' },
 });

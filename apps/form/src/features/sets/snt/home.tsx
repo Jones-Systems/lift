@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon, type IconName } from '../../shared/icons';
 import { ALL_DAYS, clock, DAY, plural, SHORT, TODAY, usualStart, workoutOn, WORKOUTS, type Workout } from './state';
 import { Act, Band, Btn, Field, G, Page, RoundBtn, Row, s, Switch, T, useRoomy, useTh } from './ui';
+import { px } from './tokens';
 
 export type Tab = 'today' | 'plan' | 'coach' | 'progress';
 type Go = (t: Tab) => void;
@@ -91,7 +92,7 @@ export function WorkoutPage({ w, onBack, back = 'Today', onDone }: { w: Workout;
 }
 
 const h = StyleSheet.create({
-  tabs: { flexDirection: 'row', borderTopWidth: 1, paddingTop: 6, paddingHorizontal: 6 }, tab: { flex: 1, minHeight: 50, alignItems: 'center', gap: 1 }, pill: { width: 48, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }, tabText: { fontSize: 14, lineHeight: 18 },
-  head: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 }, slot: { paddingVertical: 20 }, answers: { columnGap: 22 },
-  strip: { flexDirection: 'row', marginHorizontal: -6 }, stripDay: { flex: 1, minHeight: 58, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 4 }, stripText: { fontSize: 15, lineHeight: 20 }, stripMark: { height: 18, justifyContent: 'center' }, dot: { width: 9, height: 9, borderRadius: 5 }, dotSmall: { width: 5, height: 5 },
+  tabs: { flexDirection: 'row', borderTopWidth: px.n1, paddingTop: px.n6, paddingHorizontal: px.n6 }, tab: { flex: 1, minHeight: px.n50, alignItems: 'center', gap: px.n1 }, pill: { width: px.n48, height: px.n28, borderRadius: px.n14, alignItems: 'center', justifyContent: 'center' }, tabText: { fontSize: px.n14, lineHeight: px.n18 },
+  head: { flexDirection: 'row', alignItems: 'flex-end', gap: px.n12 }, slot: { paddingVertical: px.n20 }, answers: { columnGap: px.n22 },
+  strip: { flexDirection: 'row', marginHorizontal: -px.n6 }, stripDay: { flex: 1, minHeight: px.n58, borderRadius: px.n18, alignItems: 'center', justifyContent: 'center', gap: px.n4 }, stripText: { fontSize: px.n15, lineHeight: px.n20 }, stripMark: { height: px.n18, justifyContent: 'center' }, dot: { width: px.n9, height: px.n9, borderRadius: px.n5 }, dotSmall: { width: px.n5, height: px.n5 },
 });

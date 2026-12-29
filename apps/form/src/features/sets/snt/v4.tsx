@@ -6,6 +6,7 @@ import { Home, Messages, Settings, WorkoutPage, type Tab } from './home';
 import { LockScreen, usePhone } from './phone';
 import { clock, DAY, noteFor, NOTE_LINES, plural, QUIET, SHORT, suggested, WORKOUTS, workoutOn, type Day, type NoteLine, type Workout } from './state';
 import { Act, Btn, Chip, G, In, Opened, Page, Row, Sheet, T, TimeStep, Undo, s, useEase, useRoomy, useStore, useTh } from './ui';
+import { px } from './tokens';
 
 type State = { on: boolean; time: number; left: readonly NoteLine[]; held: readonly Day[]; only: boolean; messages: boolean };
 const FRESH: State = { on: false, time: 7 * 60, left: [], held: [], only: false, messages: true };
@@ -33,9 +34,9 @@ export function V4({ start }: { start: string }) {
   const note = (
     <Page id="note" back="Today" onBack={() => setPage('home')} foot={foot}>
       <T as="title">{st.on ? 'Your daily note' : 'One note a day'}</T><G n={12} />
-      <View style={roomy ? s.wrap : v.stripIn} accessibilityRole="tablist">
+      <View style={v.stripIn} accessibilityRole="tablist">
         {ORDER.map((d) => { const some = noteFor(d, st.left).length > 0 && !st.held.includes(d) && !(st.only && !workoutOn(d)), on = d === day; return (
-          <Pressable key={d} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${DAY[d]}, ${some ? 'a note' : 'no note'}`} onPress={() => setDay(d)} testID={`day-${d}`} style={[v.day, on && { backgroundColor: th.tint }, ease]}><T as={on ? 'strong' : 'body'} tone={some ? 'ink' : 'soft'}>{SHORT[d]}</T><View style={[v.mark, { backgroundColor: some ? th.accent : 'transparent', borderColor: some ? th.accent : th.soft }]} /></Pressable>
+          <Pressable key={d} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${DAY[d]}, ${some ? 'a note' : 'no note'}`} onPress={() => setDay(d)} testID={`day-${d}`} style={[v.day, on && { backgroundColor: th.tint }, ease]}><T as={on ? 'strong' : 'body'} tone={some ? 'ink' : 'soft'} numberOfLines={1} style={roomy ? v.dayText : null}>{SHORT[d]}</T><View style={[v.mark, { backgroundColor: some ? th.accent : 'transparent', borderColor: some ? th.accent : th.soft }]} /></Pressable>
         ); })}
       </View>
       <G n={14} />
@@ -65,6 +66,6 @@ export function V4({ start }: { start: string }) {
   );
 }
 const v = StyleSheet.create({
-  stripIn: { flexDirection: 'row', marginHorizontal: -6 }, day: { flexGrow: 1, flexBasis: 0, minWidth: 44, minHeight: 60, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 2 }, mark: { width: 7, height: 7, borderRadius: 4, borderWidth: 1 },
-  sheet: { borderRadius: 26, borderWidth: 1, padding: 22 }, noteLine: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8 }, two: { flexWrap: 'wrap' }, time: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', minHeight: 60 }, mid: { alignSelf: 'center' },
+  stripIn: { flexDirection: 'row', marginHorizontal: -px.n6 }, day: { flexGrow: 1, flexBasis: 0, minWidth: px.n44, minHeight: px.n60, borderRadius: px.n18, alignItems: 'center', justifyContent: 'center', gap: px.n5, paddingHorizontal: px.n2 }, dayText: { fontSize: px.n19, lineHeight: px.n26 }, mark: { width: px.n7, height: px.n7, borderRadius: px.n4, borderWidth: px.n1 },
+  sheet: { borderRadius: px.n26, borderWidth: px.n1, padding: px.n22 }, noteLine: { minHeight: px.n52, flexDirection: 'row', alignItems: 'center', gap: px.n14, paddingVertical: px.n8 }, two: { flexWrap: 'wrap' }, time: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', minHeight: px.n60 }, mid: { alignSelf: 'center' },
 });

@@ -5,7 +5,8 @@ import { StyleSheet, TextInput, View } from 'react-native';
 import { Home, Messages, Settings, WorkoutPage, type Tab } from './home';
 import { Example, LockScreen, usePhone } from './phone';
 import { clock, OWN_LIMIT, plural, privateWord, suggested, WORKOUTS, type Workout } from './state';
-import { Act, Band, Btn, Chip, G, In, Page, Row, Sheet, Switch, T, Undo, s, useFace, useStore, useTh } from './ui';
+import { Act, Band, Btn, Chip, G, In, Page, Row, Sheet, Switch, T, Undo, s, useFace, useShort, useStore, useTh } from './ui';
+import { px } from './tokens';
 
 type When = 'next' | 'three' | 'gap';
 type Note = { id: number; words: string; when: When; sent: number; cover: boolean; rest: boolean };
@@ -17,7 +18,7 @@ const FRESH: State = { notes: [], draft: '', when: 'three', cover: false, hold: 
 type Where = 'done' | 'home' | 'write' | 'when' | 'notes' | 'settings';
 
 export function V6({ start }: { start: string }) {
-  const known = ['later', 'lock', 'ignored'].includes(start), store = useStore<State>({ ...FRESH, notes: known ? (start === 'ignored' ? [{ ...MINE, sent: 2, rest: true }, OLD] : [MINE, OLD]) : [], draft: start === 'private' ? 'Your knee felt fine last time.' : ['when', 'ask', 'refused'].includes(start) ? STARTERS[0] : '' }), { s: st, set } = store, th = useTh(), big = useFace('title');
+  const known = ['later', 'lock', 'ignored'].includes(start), store = useStore<State>({ ...FRESH, notes: known ? (start === 'ignored' ? [{ ...MINE, sent: 2, rest: true }, OLD] : [MINE, OLD]) : [], draft: start === 'private' ? 'Your knee felt fine last time.' : ['when', 'ask', 'refused'].includes(start) ? STARTERS[0] : '' }), { s: st, set } = store, th = useTh(), big = useFace('title'), short = useShort();
   const phone = usePhone(start === 'refused' ? 'refused' : known ? 'allowed' : 'unasked');
   const [tab, go] = useState<Tab>('today'), [at, setAt] = useState<Where>(start === 'start' ? 'done' : known ? 'notes' : start === 'write' || start === 'private' ? 'write' : 'when'), [workout, openWorkout] = useState<Workout | null>(null), [ask, setAsk] = useState(start === 'ask'), [no, setNo] = useState(start === 'refused'), [lock, setLock] = useState<Note | null>(start === 'lock' ? MINE : null);
   const word = privateWord(st.draft), covered = st.cover || !!word, w = WORKOUTS[1], time = suggested(w), shown = (n: { words: string; cover: boolean }) => (n.cover ? 'A note from you. Open Form to read it.' : n.words);
@@ -25,9 +26,10 @@ export function V6({ start }: { start: string }) {
   const slot = <Row icon="pencil" label="Notes to yourself" sub={st.notes.length ? `${plural(st.notes.filter((n) => !n.rest).length, 'note')} waiting` : 'Words you’d want to read on a slow morning'} onPress={() => setAt(st.notes.length ? 'notes' : 'write')} id="enter" />;
   const done = (
     <Page id="done" foot={<Btn quiet label="Done" onPress={() => setAt('home')} id="skip" />}>
-      <G n={24} /><T as="body" tone="soft">Monday, 35 minutes</T><G n={4} /><T as="title">That’s the workout saved</T><G n={28} />
+      <G n={short ? 0 : 24} /><T as="body" tone="soft">Monday, 35 minutes</T><G n={4} /><T as="title">That’s the workout saved</T><G n={28} />
       <T as="lead">While it’s fresh: what would you say to yourself on a morning you didn’t feel like it?</T><G n={14} /><Act label="Leave yourself a note" icon="pencil" onPress={() => setAt('write')} id="enter" />
       <T as="label" tone="soft">Form can bring it back to you before a workout. Your words, nobody else’s.</T>
+      <G n={26} /><T as="body" tone="soft">Or begin with one of these</T>{STARTERS.map((x, i) => <Act key={x} label={x} tone="ink" onPress={() => { set({ draft: x }); setAt('write'); }} id={`begin-${i}`} />)}
     </Page>
   );
   const write = (
@@ -73,4 +75,4 @@ export function V6({ start }: { start: string }) {
     </>
   );
 }
-const v = StyleSheet.create({ words: { minHeight: 132, paddingVertical: 8, borderBottomWidth: 1, textAlignVertical: 'top', ...({ outlineStyle: 'none' } as object) }, mid: { alignSelf: 'center' }, choice: { marginBottom: 10, borderRadius: 26, paddingVertical: 12 }, note: { paddingVertical: 16 }, noteActs: { columnGap: 22, rowGap: 0, marginTop: 2 }, small: { marginTop: 8 }, pad: { paddingVertical: 16 } });
+const v = StyleSheet.create({ words: { minHeight: px.n132, paddingVertical: px.n8, borderBottomWidth: px.n1, textAlignVertical: 'top', ...({ outlineStyle: 'none' } as object) }, mid: { alignSelf: 'center' }, choice: { marginBottom: px.n10, borderRadius: px.n26, paddingVertical: px.n12 }, note: { paddingVertical: px.n16 }, noteActs: { columnGap: px.n22, rowGap: 0, marginTop: px.n2 }, small: { marginTop: px.n8 }, pad: { paddingVertical: px.n16 } });

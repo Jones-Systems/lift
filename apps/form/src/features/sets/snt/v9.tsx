@@ -6,6 +6,7 @@ import { Home, Messages, Settings, WorkoutPage, type Tab } from './home';
 import { LockScreen, usePhone } from './phone';
 import { ALL_DAYS, clock, DAY, plural, QUIET, SHORT, suggested, usualStart, workoutOn, wordsFor, WORKOUTS, type Day, type Quiet, type Workout } from './state';
 import { Act, Btn, G, In, Opened, Page, Row, Sheet, T, TimeStep, Undo, s, useEase, useShort, useStore, useTh } from './ui';
+import { dimBy, px } from './tokens';
 
 type Marks = Partial<Record<Day, number>>;
 type State = { marks: Marks; on: boolean; away: readonly Day[]; quiet: Quiet; ended: readonly Day[]; messages: boolean };
@@ -100,7 +101,7 @@ function Bar({ at, left, width, y, height, solid, faded, onPick, onDrop, label }
   );
 }
 const v = StyleSheet.create({
-  wide: { marginHorizontal: -12 }, map: { borderRadius: 22, borderWidth: 1, overflow: 'hidden' }, quiet: { position: 'absolute', left: 0, right: 0 }, hour: { position: 'absolute', left: 6, fontSize: 16, lineHeight: 18 }, col: { position: 'absolute', top: 0, bottom: 0, alignItems: 'center' }, sel: { position: 'absolute', top: 0, left: 2, right: 2, bottom: 0, opacity: 0.08 }, away: { position: 'absolute', top: 0, left: 3, right: 3, bottom: 0, opacity: 0.55 },
-  dot: { position: 'absolute', width: 7, height: 7, borderRadius: 4 }, still: { position: 'relative' }, grab: { position: 'absolute', height: 44, justifyContent: 'center', paddingHorizontal: 4 }, bar: { height: 14, borderRadius: 7, borderWidth: 2 }, tip: { position: 'absolute', top: -26, alignSelf: 'center', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 3, minWidth: 84, alignItems: 'center' },
-  letter: { minHeight: 36, alignItems: 'center', justifyContent: 'center' }, key: { columnGap: 18, rowGap: 4 }, keyOne: { gap: 8 }, keyBar: { width: 22, height: 12, borderRadius: 6, borderWidth: 2 }, keyQuiet: { width: 18, height: 12, borderRadius: 4 }, day: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }, acts: { columnGap: 20, rowGap: 0 }, step: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', minHeight: 54 }, mid: { alignSelf: 'center' },
+  wide: { marginHorizontal: -px.n12 }, map: { borderRadius: px.n22, borderWidth: px.n1, overflow: 'hidden' }, quiet: { position: 'absolute', left: 0, right: 0 }, hour: { position: 'absolute', left: px.n6, fontSize: px.n16, lineHeight: px.n18 }, col: { position: 'absolute', top: 0, bottom: 0, alignItems: 'center' }, sel: { position: 'absolute', top: 0, left: px.n2, right: px.n2, bottom: 0, opacity: dimBy.o8 }, away: { position: 'absolute', top: 0, left: px.n3, right: px.n3, bottom: 0, opacity: dimBy.o55 },
+  dot: { position: 'absolute', width: px.n7, height: px.n7, borderRadius: px.n4 }, still: { position: 'relative' }, grab: { position: 'absolute', height: px.n44, justifyContent: 'center', paddingHorizontal: px.n4 }, bar: { height: px.n14, borderRadius: px.n7, borderWidth: px.n2 }, tip: { position: 'absolute', top: -px.n26, alignSelf: 'center', borderRadius: px.n14, paddingHorizontal: px.n10, paddingVertical: px.n3, minWidth: px.n84, alignItems: 'center' },
+  letter: { minHeight: px.n36, alignItems: 'center', justifyContent: 'center' }, key: { columnGap: px.n18, rowGap: px.n4 }, keyOne: { gap: px.n8 }, keyBar: { width: px.n22, height: px.n12, borderRadius: px.n6, borderWidth: px.n2 }, keyQuiet: { width: px.n18, height: px.n12, borderRadius: px.n4 }, day: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: px.n10 }, acts: { columnGap: px.n20, rowGap: 0 }, step: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', minHeight: px.n54 }, mid: { alignSelf: 'center' },
 });

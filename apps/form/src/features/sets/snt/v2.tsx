@@ -6,13 +6,14 @@ import { Home, Messages, Settings, WorkoutPage, type Tab } from './home';
 import { LockScreen, usePhone } from './phone';
 import { ALL_DAYS, clock, DAY, LEVELS, listOf, plural, QUIET, SHORT, weekAt, WORKOUTS, type Day, type Level, type Quiet, type Send, type Workout } from './state';
 import { Act, Btn, Chip, G, In, Opened, Page, Row, Sheet, T, TimeStep, Undo, s, useEase, useRoomy, useStore, useTh } from './ui';
+import { px } from './tokens';
 
 type State = { level: Level; left: readonly string[]; quiet: Quiet; back: Day | null; messages: boolean };
 const FRESH: State = { level: 0, left: [], quiet: QUIET, back: null, messages: true };
 
 export function V2({ start }: { start: string }) {
   const known = start === 'later' || start === 'lock' || start === 'ignored', store = useStore<State>({ ...FRESH, level: start === 'ignored' ? 1 : known ? 1 : 0 }), { s: st, set } = store;
-  const phone = usePhone(start === 'refused' ? 'refused' : known ? 'allowed' : 'unasked'), th = useTh();
+  const phone = usePhone(start === 'refused' ? 'refused' : known ? 'allowed' : 'unasked'), th = useTh(), roomy = useRoomy();
   const [tab, go] = useState<Tab>('today'), [page, setPage] = useState<'home' | 'volume' | 'settings'>(start === 'start' ? 'home' : 'volume'), [workout, openWorkout] = useState<Workout | null>(null);
   const [look, setLook] = useState<Level>(start === 'start' ? 0 : start === 'more' ? 2 : 1), [open, setOpen] = useState<string | null>(null), [part, setPart] = useState<string | null>(start === 'ignored' ? 'ignored' : null), [ask, setAsk] = useState(start === 'ask'), [no, setNo] = useState(start === 'refused'), [lock, setLock] = useState<Send | null>(start === 'lock' ? weekAt(1)[0] : null);
   // An Undo moves the volume back, so the week on show goes back with it.
@@ -35,10 +36,10 @@ export function V2({ start }: { start: string }) {
         <T as="head">{look === 0 ? 'Nothing is sent' : week.length === LEVELS[look].most ? `${week.length} a week, never more` : `${week.length} this week, never more than ${LEVELS[look].most}`}</T><T as="body" tone="soft">{LEVELS[look].line}</T><G n={10} />
         {week.map((x) => (
           <View key={x.id}>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: open === x.id }} onPress={() => setOpen(open === x.id ? null : x.id)} testID={`send-${x.id}`} style={({ pressed }) => [v.send, pressed && s.dim]}>
-              <View style={v.when}><T as="strong">{SHORT[x.day]}</T><T as="label" tone="soft">{clock(x.time)}</T></View><T as="body" style={s.flex}>{x.words}</T>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: open === x.id }} onPress={() => setOpen(open === x.id ? null : x.id)} testID={`send-${x.id}`} style={({ pressed }) => [v.send, roomy && v.sendTall, pressed && s.dim]}>
+              <View style={roomy ? null : v.when}><T as="strong">{SHORT[x.day]}</T><T as="label" tone="soft">{clock(x.time)}</T></View><T as="body" style={roomy ? null : s.flex}>{x.words}</T>
             </Pressable>
-            {open === x.id ? <In style={[s.wrap, v.sendActs]}><Act label="Leave this one out" onPress={() => { set({ left: [...st.left, x.id] }, { at: 'week', text: `${DAY[x.day]}, ${clock(x.time)} left out.` }); setOpen(null); }} id="leave-out" /><Act label="Try it on the lock screen" onPress={() => setLock(x)} id="see-lock" /></In> : null}
+            {open === x.id ? <In style={[s.wrap, v.sendActs, roomy && v.flush]}><Act label="Leave this one out" onPress={() => { set({ left: [...st.left, x.id] }, { at: 'week', text: `${DAY[x.day]}, ${clock(x.time)} left out.` }); setOpen(null); }} id="leave-out" /><Act label="Try it on the lock screen" onPress={() => setLock(x)} id="see-lock" /></In> : null}
           </View>
         ))}
         <Undo store={store} at="week" />{look ? <><G n={6} /><T as="label" tone="soft">{`${listOf(free.map((d) => DAY[d]))}: nothing.`}</T></> : null}
@@ -73,6 +74,6 @@ function Volume({ at, pick }: { at: Level; pick: (l: Level) => void }) {
   );
 }
 const v = StyleSheet.create({
-  stop: { minHeight: 52, justifyContent: 'center' }, stack: { gap: 4 }, word: { fontSize: 23 }, rail: { height: 6, borderRadius: 3, marginTop: 8, marginBottom: 12 }, fill: { height: 6, borderRadius: 3 }, thumb: { position: 'absolute', top: -11, width: 28, height: 28, borderRadius: 14, borderWidth: 7, marginLeft: -14 },
-  send: { flexDirection: 'row', gap: 14, paddingVertical: 10, minHeight: 56, alignItems: 'flex-start' }, when: { width: 78 }, sendActs: { paddingLeft: 92, columnGap: 20, rowGap: 0 }, step: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', minHeight: 56 }, mid: { alignSelf: 'center' },
+  stop: { minHeight: px.n52, justifyContent: 'center' }, stack: { gap: px.n4 }, word: { fontSize: px.n23 }, rail: { height: px.n6, borderRadius: px.n3, marginTop: px.n8, marginBottom: px.n12 }, fill: { height: px.n6, borderRadius: px.n3 }, thumb: { position: 'absolute', top: -px.n11, width: px.n28, height: px.n28, borderRadius: px.n14, borderWidth: px.n7, marginLeft: -px.n14 },
+  send: { flexDirection: 'row', gap: px.n14, paddingVertical: px.n10, minHeight: px.n56, alignItems: 'flex-start' }, sendTall: { flexDirection: 'column', gap: 0 }, flush: { paddingLeft: 0 }, when: { width: px.n78 }, sendActs: { paddingLeft: px.n92, columnGap: px.n20, rowGap: 0 }, step: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', minHeight: px.n56 }, mid: { alignSelf: 'center' },
 });

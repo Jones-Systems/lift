@@ -5,24 +5,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../../shared/icons';
 import { useTextScale } from '../../../variants/a/theme';
 import { clock } from './state';
+import { THEMES, type Role, type Theme } from './tokens';
+import { dimBy, px } from './tokens';
 
 /* ---------------- look ---------------- */
-export type StyleName = 'standard' | 'refined' | 'clinical';
-type Face = { font: string; size: number; line: number; cap: number; track?: number };
-export type Role = 'title' | 'head' | 'lead' | 'body' | 'strong' | 'label' | 'num' | 'button';
-export type Theme = { name: StyleName; paper: string; ink: string; soft: string; accent: string; down: string; tint: string; deep: string; white: string; line: string; gap: number; type: Record<Role, Face> };
-const R = 'AtkinsonNext400', S = 'AtkinsonNext600', B = 'AtkinsonNext700';
-const base: Record<Role, Face> = {
-  title: { font: 'Bricolage700', size: 34, line: 39, cap: 1.45, track: -0.4 }, head: { font: B, size: 21, line: 27, cap: 1.7 }, lead: { font: R, size: 20, line: 28, cap: 1.9 }, body: { font: R, size: 17, line: 24, cap: 2.35 },
-  strong: { font: S, size: 17, line: 24, cap: 2.35 }, label: { font: R, size: 16, line: 22, cap: 2.35 }, num: { font: 'Bricolage700', size: 56, line: 60, cap: 1.3, track: -1 }, button: { font: B, size: 18, line: 24, cap: 1.9 },
-};
-export const THEMES: Record<StyleName, Theme> = {
-  standard: { name: 'standard', paper: '#fcfbf7', ink: '#193d38', soft: '#4b665f', accent: '#0b6957', down: '#084f42', tint: '#e4ecee', deep: '#d3dfe2', white: '#ffffff', line: '#d5e0dd', gap: 24, type: base },
-  refined: { name: 'refined', paper: '#faf7f0', ink: '#25332f', soft: '#5a635c', accent: '#23514a', down: '#183b36', tint: '#efeae0', deep: '#e2dbcc', white: '#fffdf9', line: '#e2dbcc', gap: 28, type: {
-    ...base, title: { font: 'SntSerif', size: 34, line: 41, cap: 1.45, track: -0.2 }, head: { font: 'SntSerif', size: 24, line: 31, cap: 1.7 }, lead: { font: R, size: 20, line: 30, cap: 1.9 }, body: { font: R, size: 18, line: 27, cap: 2.2 }, strong: { font: S, size: 18, line: 27, cap: 2.2 }, label: { font: R, size: 17, line: 24, cap: 2.2 }, num: { font: 'SntSerif', size: 54, line: 60, cap: 1.3 } } },
-  clinical: { name: 'clinical', paper: '#f8fafc', ink: '#1d3245', soft: '#4c6174', accent: '#225f8c', down: '#184867', tint: '#e5edf3', deep: '#d0dde7', white: '#ffffff', line: '#d6e0e8', gap: 20, type: {
-    ...base, title: { font: 'Bricolage700', size: 29, line: 34, cap: 1.5, track: -0.3 }, head: { font: B, size: 19, line: 25, cap: 1.8 }, body: { font: R, size: 16, line: 22, cap: 2.35 }, strong: { font: S, size: 16, line: 22, cap: 2.35 }, num: { font: 'Bricolage700', size: 50, line: 54, cap: 1.3, track: -1 } } },
-};
+export { THEMES, type Role, type StyleName, type Theme } from './tokens';
 type Env = { th: Theme; calm: boolean; announce: () => void };
 const EnvContext = createContext<Env>({ th: THEMES.standard, calm: false, announce: () => undefined });
 export const EnvProvider = EnvContext.Provider;
@@ -149,7 +136,7 @@ export function Page({ back, onBack, right, children, foot, tabs, fill, id, tone
   const th = useTh(), { announce } = useContext(EnvContext), insets = useSafeAreaInsets(), short = useShort(), roomy = useRoomy(), ease = useEase('background-color', 420), scroller = useRef<ScrollView>(null);
   useEffect(() => { announce(); }, [announce, id]);
   useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [scrollKey]);
-  const top = short ? 14 : insets.top, bottom = useFootPad(), pad = { paddingHorizontal: 24 }, under = tone ?? th.paper;
+  const top = short ? 14 : insets.top, bottom = useFootPad(), pad = { paddingHorizontal: px.n24 }, under = tone ?? th.paper;
   const bar = back || right ? (
     <View style={[s.bar, pad]}>
       {back ? <Pressable accessibilityRole="button" accessibilityLabel={`Back to ${back}`} onPress={onBack} testID="back" style={({ pressed }) => [s.back, pressed && s.dim]}><Icon name="chevron-left" size={24} color={th.accent} /><T as="body" tone="accent">{back}</T></Pressable> : <View />}
@@ -184,19 +171,19 @@ export function Row({ label, sub, onPress, id, open, icon, end }: RowProps) {
 }
 
 export const s = StyleSheet.create({
-  flex: { flex: 1 }, grow: { flexGrow: 1 }, shrink: { flexShrink: 1 }, center: { textAlign: 'center' }, dim: { opacity: 0.6 }, off: { opacity: 0.4 },
-  btn: { minHeight: 56, borderRadius: 28, paddingHorizontal: 24, paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
-  act: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingVertical: 8 },
-  chip: { minHeight: 48, borderRadius: 24, borderWidth: 1, paddingHorizontal: 18, paddingVertical: 10, justifyContent: 'center' },
-  switchRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8 }, track: { width: 50, height: 30, borderRadius: 15, borderWidth: 1.5, padding: 3 }, knob: { width: 21, height: 21, borderRadius: 11 },
-  round: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }, step: { flexDirection: 'row', alignItems: 'center', gap: 4 }, stepText: { minWidth: 80, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  field: { minHeight: 54, borderRadius: 27, borderWidth: 1, paddingHorizontal: 20, paddingVertical: 13, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
-  undo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44 },
-  page: { ...StyleSheet.absoluteFill }, content: { width: '100%', maxWidth: 560, alignSelf: 'center' }, bar: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, barGap: { height: 12 }, back: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: -8, paddingRight: 8 },
-  fade: { position: 'absolute', left: 0, right: 0, top: -22, height: 22 }, sheet: { marginHorizontal: -24, marginTop: -10, paddingHorizontal: 24, paddingTop: 18, borderTopLeftRadius: 28, borderTopRightRadius: 28, gap: 8 },
-  foot: { paddingTop: 10, gap: 6, width: '100%', maxWidth: 560, alignSelf: 'center' }, outdent: { marginHorizontal: -24, marginTop: 16 },
-  band: { marginHorizontal: -24, paddingHorizontal: 24 }, row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 12 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, between: { justifyContent: 'space-between' }, top: { alignItems: 'flex-start' },
-  g4: { height: 4 }, g8: { height: 8 }, g12: { height: 12 }, g16: { height: 16 }, g24: { height: 24 }, g32: { height: 32 },
+  flex: { flex: 1 }, grow: { flexGrow: 1 }, shrink: { flexShrink: 1 }, center: { textAlign: 'center' }, dim: { opacity: dimBy.o60 }, off: { opacity: dimBy.o40 },
+  btn: { minHeight: px.n56, borderRadius: px.n28, paddingHorizontal: px.n24, paddingVertical: px.n14, alignItems: 'center', justifyContent: 'center' },
+  act: { minHeight: px.n44, minWidth: px.n44, maxWidth: '100%', flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: px.n8, alignSelf: 'flex-start', paddingVertical: px.n8 },
+  chip: { minHeight: px.n48, borderRadius: px.n24, borderWidth: px.n1, paddingHorizontal: px.n18, paddingVertical: px.n10, justifyContent: 'center' },
+  switchRow: { minHeight: px.n56, flexDirection: 'row', alignItems: 'center', gap: px.n16, paddingVertical: px.n8 }, track: { width: px.n50, height: px.n30, borderRadius: px.n15, borderWidth: px.n1_5, padding: px.n3 }, knob: { width: px.n21, height: px.n21, borderRadius: px.n11 },
+  round: { width: px.n46, height: px.n46, borderRadius: px.n23, borderWidth: px.n1, alignItems: 'center', justifyContent: 'center' }, step: { flexDirection: 'row', alignItems: 'center', gap: px.n4 }, stepText: { minWidth: px.n80, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  field: { minHeight: px.n54, borderRadius: px.n27, borderWidth: px.n1, paddingHorizontal: px.n20, paddingVertical: px.n13, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
+  undo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: px.n12, minHeight: px.n44 },
+  page: { ...StyleSheet.absoluteFill }, content: { width: '100%', maxWidth: px.n560, alignSelf: 'center' }, bar: { minHeight: px.n48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: px.n12 }, barGap: { height: px.n12 }, back: { minHeight: px.n44, flexDirection: 'row', alignItems: 'center', gap: px.n4, marginLeft: -px.n8, paddingRight: px.n8 },
+  fade: { position: 'absolute', left: 0, right: 0, top: -px.n22, height: px.n22 }, sheet: { marginHorizontal: -px.n24, marginTop: -px.n10, paddingHorizontal: px.n24, paddingTop: px.n18, borderTopLeftRadius: px.n28, borderTopRightRadius: px.n28, gap: px.n8 },
+  foot: { paddingTop: px.n10, gap: px.n6, width: '100%', maxWidth: px.n560, alignSelf: 'center' }, outdent: { marginHorizontal: -px.n24, marginTop: px.n16 },
+  band: { marginHorizontal: -px.n24, paddingHorizontal: px.n24 }, row: { minHeight: px.n56, flexDirection: 'row', alignItems: 'center', gap: px.n14, paddingVertical: px.n10 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: px.n12 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: px.n10 }, between: { justifyContent: 'space-between' }, top: { alignItems: 'flex-start' },
+  g4: { height: px.n4 }, g8: { height: px.n8 }, g12: { height: px.n12 }, g16: { height: px.n16 }, g24: { height: px.n24 }, g32: { height: px.n32 },
 });
 export const G = ({ n = 16 }: { n?: number }) => <View style={{ height: n }} />;
