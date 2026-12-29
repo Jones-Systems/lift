@@ -43,7 +43,7 @@ type Bodyless = { h: number; w: number };
 const PLACE: Record<ScreenId, 'beside' | 'above' | 'full'> = {
   welcome: 'full', look: 'above', goal: 'beside', daily: 'above', experience: 'beside', about: 'above', ahead: 'above', place: 'above', week: 'above', careful: 'beside', check: 'above', research: 'above', plan: 'above', keep: 'above', start: 'beside', workout: 'above',
 };
-const WORDS: Partial<Record<ScreenId, number>> = { look: 0.44, daily: 0.55, about: 0.6, ahead: 0.6, place: 0.57, week: 0.5, check: 0.64, research: 0.6, plan: 0.64, keep: 0.6, workout: 0.52 };
+const WORDS: Partial<Record<ScreenId, number>> = { look: 0.44, daily: 0.55, about: 0.55, ahead: 0.6, place: 0.57, week: 0.5, check: 0.64, research: 0.6, plan: 0.64, keep: 0.6, workout: 0.52 };
 /** The light on the wall changes slowly with each chapter, and once more at the end of the workout. */
 const WALL: Record<string, StageWall> = { You: 'green', 'Your week': 'sea', 'Your body': 'sea', 'Your plan': 'dusk' };
 const OPTIONAL: Partial<Record<StepId, string>> = { about: 'Skip', careful: 'Skip', goal: 'Not sure yet' };
@@ -76,9 +76,10 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
   const share = Math.max(WORDS[screen] ?? layout.words, large ? layout.wordsLarge : small ? 0.64 : 0) + (look.id === 'clear' && !large ? 0.04 : 0);
   const words = kind === 'above' ? Math.min(box.h * share, box.h - top - layout.bodyMin * (large ? 0.7 : 1)) : 0;
   const [foot, setFoot] = useState(0), [head, setHead] = useState(0);
-  const scene = sceneOf(screen, answers, view), blocked = screen === 'workout' ? null : readyFor(screen, answers);
+  const shown = sceneOf(screen, answers, view), scene = picked ? { ...shown, main: [picked], help: [], strength: 1, names: false } : shown, blocked = screen === 'workout' ? null : readyFor(screen, answers);
   const frame = kind === 'above' ? { top: top + (small ? 0 : space.s), bottom: words, left: 0, right: 0 } : kind === 'full' ? { top: top + space.xxl, bottom: foot, left: 0, right: 0 } : { top: top + head, bottom: foot, left: box.w * layout.side - space.s, right: 0 };
 
+  const noted = picked ? { ...frame, top: Math.max(frame.top, top + size.set) } : frame;
   const pick = useCallback(({ group, joint }: { group: Group | null; joint: JointId | null }) => {
     if (screen === 'careful' && joint) { look2({ touchedArea: joint }); return; }
     setPicked((now) => (now === group ? null : group));
@@ -104,14 +105,14 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
 
   return (
     <LookProvider value={look}><View testID="onboarding-on18" style={[s.fill, { backgroundColor: p.wall }]} onLayout={(e) => setBox({ h: e.nativeEvent.layout.height, w: e.nativeEvent.layout.width })}>
-      <BodyStage {...scene} {...frame} wall={wall} textScale={Math.min(1.4, look.scale)} look={look.id} reduceMotion={calm} onPick={pick} onTurn={() => setTurned(true)} onLive={setLive} testID="on18-body" />
+      <BodyStage {...scene} {...noted} wall={wall} textScale={Math.min(1.4, look.scale)} look={look.id} reduceMotion={calm} onPick={pick} onTurn={() => setTurned(true)} onLive={setLive} testID="on18-body" />
       {screen === 'workout' ? <WorkoutScreen {...props} words={words} onLeave={() => go('start', -1)} onLook={() => setLook(look.id === 'gallery' ? 'clear' : 'gallery')} /> : (
         <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
           <View style={{ height: insets.top }} pointerEvents="none" />
           <Header step={index} total={steps.length} part={STEPS.find((x) => x.id === screen)?.part ?? ''} name={label} onBack={index > 0 ? back : undefined} onLook={() => setLook(look.id === 'gallery' ? 'clear' : 'gallery')} />
           {kind === 'beside' ? (
             <Travel key={screen} from={heading} style={s.fill}>
-              <View onLayout={(e) => setHead(e.nativeEvent.layout.height)}>{STEP_HEAD[screen]?.(props)}</View>
+              <View pointerEvents="box-none" onLayout={(e) => setHead(e.nativeEvent.layout.height)}>{STEP_HEAD[screen]?.(props)}</View>
               <View style={f.beside} pointerEvents="box-none"><ScrollView ref={scroll} style={[s.fade, { width: `${layout.side * 100}%`, flexGrow: 0 }]} contentContainerStyle={f.sideScroll} showsVerticalScrollIndicator={false}>{body}</ScrollView></View>
             </Travel>
           ) : <View style={s.fill} pointerEvents="none" />}

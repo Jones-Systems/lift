@@ -27,7 +27,7 @@ export function Travel({ from, order = 0, children, style }: { from: 1 | -1; ord
   const { calm } = useLook(), at = useSharedValue(calm ? 1 : 0);
   useEffect(() => { at.value = calm ? 1 : withDelay(order * 45, withTiming(1, { duration: pace.turn, easing: EASE })); }, [at, calm, order]);
   const moving = useAnimatedStyle(() => ({ opacity: see.from + (1 - see.from) * at.value, transform: [{ translateX: (1 - at.value) * from * pace.travel }] }));
-  return <Reanimated.View style={[style, moving]}>{children}</Reanimated.View>;
+  return <Reanimated.View pointerEvents="box-none" style={[style, moving]}>{children}</Reanimated.View>;
 }
 /** A reply that settles into its place each time it says something new. */
 export function Settle({ on, children, style }: { on: string; children: ReactNode; style?: StyleProp<ViewStyle> }) {

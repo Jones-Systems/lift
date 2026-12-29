@@ -31,7 +31,7 @@ export class Mover {
   track(id: PoseId, file: unknown, asked: StageGear | null = null): Fitted {
     const gear = gearOf(id, asked), key = gear ? `${id}+${gear}` : id, hit = this.tracks.get(key); if (hit) return hit;
     const parsed = parseExercise(withGear(id, file, gear)); if (!parsed.ok) throw new Error(`${id}: ${parsed.errors.join('; ')}`);
-    const made: Fitted = compileTrack(this.body, parsed.exercise); if (parsed.exercise.hands.mode === 'free' && !made.bells) this.open(made); this.tracks.set(key, fit(made, this.body.names, id, gear)); return made;
+    const made: Fitted = compileTrack(this.body, parsed.exercise); if (parsed.exercise.hands.mode === 'free' && !made.bells && id !== 'standing-row') this.open(made); this.tracks.set(key, fit(made, this.body.names, id, gear)); return made;
   }
   /** An empty hand is not a fist. The engine closes every hand round a handle, so here the fingers open nearly all the way back to how they were sculpted, at ease. */
   private open(track: Track): void {

@@ -9,7 +9,7 @@ import type { Look } from './looks';
 import type { Fitted } from './gear';
 import { lookAt, mulM, ortho, perspective, placeAlong, type M4 } from './mat';
 import type { Moment } from './mover';
-import { ARM_TOP, buildSurface, dressGLSL, EYE, EYE_R, groupShares, HEM, normals, SWELL, swell, swellAt, WAIST, type Shape, type Surface } from './surface';
+import { ARM_TOP, buildSurface, dressGLSL, EYE, EYE_R, groupShares, HEM, SWELL, swell, swellAt, WAIST, type Shape, type Surface } from './surface';
 
 /** One camera on the whole canvas. */
 export type View = {
@@ -162,7 +162,7 @@ export class FormRenderer {
   private programs = new Map<string, Prog>(); private form!: WebGLVertexArrayObject; private indexCount = 0;
   private cyl!: Mesh; private box!: Mesh; private block!: Mesh; private rail!: Mesh; private quad!: Mesh;
   private boneTex!: WebGLTexture; private shadowTex!: WebGLTexture; private shadowFbo!: WebGLFramebuffer;
-  private readonly palette: Float32Array; private lost = false; private flat?: Float32Array; /** Places of ulna, radius and hand among the bones. */ private readonly armL: number[]; private readonly armR: number[];
+  private readonly palette: Float32Array; private lost = false; /** Places of ulna, radius and hand among the bones. */ private readonly armL: number[]; private readonly armR: number[];
   /** Pixels for each point of the canvas. */
   scale = 1;
   onLost?: () => void; onRestored?: () => void;
@@ -244,7 +244,7 @@ export class FormRenderer {
 
   /** Where a point of the body is now, before the camera. Uses the bones of the last frame drawn. */
   private posed(v: number, out: number[]): void {
-    const { base, bones, weights } = this.figure, P = this.palette, x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2]; out[0] = out[1] = out[2] = 0;
+    const { bones, weights } = this.figure, base = this.cast.surface.pos, P = this.palette, x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2]; out[0] = out[1] = out[2] = 0;
     for (let k = 0; k < 4; k += 1) { const w = weights[v * 4 + k] / 255, q = bones[v * 4 + k] * 16; if (w) for (let r = 0; r < 3; r += 1) out[r] += w * (P[q + r * 4] * x + P[q + r * 4 + 1] * y + P[q + r * 4 + 2] * z + P[q + r * 4 + 3]); }
     if (y > 1.2 && y < 1.6) { const g = swellAt(x, y, z); for (let r = 0; r < 3; r += 1) out[r] += g * this.swell[(x > 0 ? 0 : 3) + r]; }
     // The forearm's core is held on the line from elbow to wrist, as in the shader.
@@ -262,9 +262,8 @@ export class FormRenderer {
   }
   /** A point of the body on the canvas, and how squarely it faces the camera: 1 is straight on, below 0 is hidden. */
   project(v: number, view: View): { x: number; y: number; facing: number; depth: number } {
-    this.flat ??= normals(this.figure.base, this.figure.indices);
-    const { eye } = this.matrices(view), p = [0, 0, 0], n = [0, 0, 0], P = this.palette, { bones, weights } = this.figure; this.posed(v, p);
-    for (let k = 0; k < 4; k += 1) { const w = weights[v * 4 + k] / 255, q = bones[v * 4 + k] * 16; for (let r = 0; r < 3; r += 1) n[r] += w * (P[q + r * 4] * this.flat[v * 3] + P[q + r * 4 + 1] * this.flat[v * 3 + 1] + P[q + r * 4 + 2] * this.flat[v * 3 + 2]); }
+    const { eye } = this.matrices(view), p = [0, 0, 0], n = [0, 0, 0], P = this.palette, { bones, weights } = this.figure, flat = this.cast.surface.nor; this.posed(v, p);
+    for (let k = 0; k < 4; k += 1) { const w = weights[v * 4 + k] / 255, q = bones[v * 4 + k] * 16; for (let r = 0; r < 3; r += 1) n[r] += w * (P[q + r * 4] * flat[v * 3] + P[q + r * 4 + 1] * flat[v * 3 + 1] + P[q + r * 4 + 2] * flat[v * 3 + 2]); }
     const to = norm3([eye[0] - p[0], eye[1] - p[1], eye[2] - p[2]]), m = norm3(n); return { ...this.place(p, view), facing: m[0] * to[0] + m[1] * to[1] + m[2] * to[2] };
   }
   /** Where a point of the body is in the room now. */
@@ -283,13 +282,14 @@ export class FormRenderer {
    * The body as names see it: how far it reaches to the left and right at each height of the canvas, and how near its nearest
    * point is in each small square. Keeps names off the body, and lines from ending on a muscle that something else hides.
    */
-  outline(view: View, cell: number): Outline {
+  outline(view: View, cell: number, things: readonly (readonly number[])[] = []): Outline {
     const { vp } = this.matrices(view), rows = Math.ceil(view.h / cell), cols = Math.ceil(view.w / cell), reach = new Float32Array(rows * 2), near = new Float32Array(rows * cols).fill(Infinity), p = [0, 0, 0];
     for (let r = 0; r < rows; r += 1) { reach[r * 2] = Infinity; reach[r * 2 + 1] = -Infinity; }
     for (let v = 0; v < this.figure.count; v += 11) {
       this.posed(v, p); const w = vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15], x = ((vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12]) / w * 0.5 + 0.5) * view.w, r = Math.floor((0.5 - (vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13]) / w * 0.5) * view.h / cell), c = Math.floor(x / cell);
       if (r < 0 || r >= rows) continue; reach[r * 2] = Math.min(reach[r * 2], x); reach[r * 2 + 1] = Math.max(reach[r * 2 + 1], x); if (c >= 0 && c < cols) near[r * cols + c] = Math.min(near[r * cols + c], w);
     }
+    for (const t of things) { const at = this.place(t, view), r = Math.floor(at.y / cell); if (r >= 0 && r < rows) { reach[r * 2] = Math.min(reach[r * 2], at.x); reach[r * 2 + 1] = Math.max(reach[r * 2 + 1], at.x); } }
     return { cell, rows, cols, reach, near };
   }
 
@@ -394,6 +394,7 @@ export class FormRenderer {
         late.push(() => { put(this.cyl, placeAlong(on(0.70), N, [0.024, PLATE, PLATE]), 1, a); put(this.cyl, placeAlong(on(0.75), N, [0.02, 0.17, 0.17]), 0.8, a); });
       }
     }
+    if (track.strap) for (const n of ['m1L', 'm1R']) { const o = this.body.names.indexOf(n) * STRIDE + 4, a = [row[o], row[o + 1], row[o + 2]], v = track.strap.map((t, i) => t - a[i]), l = Math.hypot(...v); put(this.cyl, placeAlong(a.map((c, i) => c + v[i] * 0.485), v.map((c) => c / l), [l * 0.515, 0.0085, 0.0085]), 1, 1, look?.seat); }
     if (track.hasFixedBar) put(this.cyl, placeAlong([0, row[x + 16], row[x + 17]], X, [0.75, 0.014, 0.014]), 1.3);
     for (let i = 0; i < track.bells; i += 1) { const at = [row[x + 3 + i * 3], row[x + 4 + i * 3], row[x + 5 + i * 3]], d = [row[x + 9 + i * 3], row[x + 10 + i * 3], row[x + 11 + i * 3]]; put(this.cyl, placeAlong(at, d, [0.075, 0.014, 0.014]), 1.5); for (const s of [-1, 1]) put(this.cyl, placeAlong([at[0] + d[0] * s * 0.1, at[1] + d[1] * s * 0.1, at[2] + d[2] * s * 0.1], d, [0.034, 0.055, 0.055])); }
     if (track.bench) { const { height: h, from, to } = track.bench, c = (from + to) / 2, l = (to - from) / 2; put(this.box, placeAlong([0, h - 0.035, c], X, [0.14, 0.035, l + 0.09])); for (const z of [from + 0.12, to - 0.05]) put(this.box, placeAlong([0, (h - 0.07) / 2, z], X, [0.03, (h - 0.07) / 2, 0.03]), 1.3); }

@@ -4,7 +4,7 @@ import type { ImageSourcePropType } from 'react-native';
 import type { PoseId, StageLook } from '../figure/stageProps';
 
 export type StillId = PoseId | 'stand-back' | 'push-up-top';
-export const STILLS: Readonly<Record<StageLook, Readonly<Record<StillId, ImageSourcePropType>>>> = {
+export const STILLS: Readonly<Record<StageLook, Readonly<Partial<Record<StillId, ImageSourcePropType>>>>> = {
   gallery: {
     'stand': require('./gallery-stand.webp'),
     'stand-back': require('./gallery-stand-back.webp'),

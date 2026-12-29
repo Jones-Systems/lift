@@ -1,26 +1,26 @@
 // Plain things a person has at hand, and the poses that go with them: a dumbbell in each hand where a gym has a bar, a kitchen
-// counter to push up from, a stair under the front foot. Each is made once from the pose it belongs to, after that is solved.
+// counter to push up from, a stair under the front foot, a band on a post. Each is made once from the pose it belongs to, after that is solved.
 import { add, IDENTITY, len, mul, rotate, scale, slerp, sub, turn, unit, type Quat, type Vec } from '../../shared/figure3d/math';
 import { STRIDE, type Track } from '../../shared/figure3d/track';
 import type { PoseId, StageGear } from './stageProps';
 
 /** A block in the room, in metres. */
 export type Block = { mid: Vec; half: Vec };
-export type Fitted = Track & { /** Everything that stands in the room with the body. */ blocks?: readonly Block[]; /** How far the body and its blocks reach to one side. */ span?: number };
+export type Fitted = Track & { /** Everything that stands in the room with the body. */ blocks?: readonly Block[]; /** Where a band is fixed. It runs from there to both hands. */ strap?: Vec };
 
 const COUNTER = 0.9, STAIR = 0.17, TREAD = 0.3;
 /** Barbell movements that hold a dumbbell in each hand just as well. On a bench and overhead the hands stay where they were. */
-const HANGING: readonly PoseId[] = ['romanian-deadlift', 'deadlift', 'back-squat'], IN_HAND: readonly PoseId[] = ['bent-over-row', 'overhead-press', 'bench-press'];
+const HANGING: readonly PoseId[] = ['romanian-deadlift', 'deadlift', 'back-squat', 'sit-to-stand'], IN_HAND: readonly PoseId[] = ['bent-over-row', 'overhead-press', 'bench-press'];
 
 /** The gear a pose has a use for. */
 export function gearOf(pose: PoseId, gear: StageGear | null | undefined): StageGear | null {
   if (gear === 'dumbbells') return HANGING.includes(pose) || IN_HAND.includes(pose) ? gear : null;
-  return (gear === 'counter' && pose === 'push-up') || (gear === 'step' && pose === 'step-back-lunge') ? gear : null;
+  return (gear === 'counter' && pose === 'push-up') || (gear === 'step' && pose === 'step-back-lunge') || (gear === 'band' && pose === 'standing-row') ? gear : null;
 }
 /** The pose file with the hands it needs for its gear. */
 export function withGear(pose: PoseId, file: unknown, gear: StageGear | null): unknown {
-  if (gear !== 'dumbbells' || !HANGING.includes(pose)) return file; const was = file as { root: { mode: string }; load: { share: number }; pose: Record<string, unknown> }, { wrist: _, ...rest } = was.pose;
-  return { ...was, root: { mode: 'stand', over: 'balance' }, hands: { mode: 'sides' }, load: { kind: 'dumbbells', share: Math.min(0.4, was.load.share) }, pose: { ...rest, ...(pose === 'back-squat' ? { retract: 4, elevate: 0 } : {}) } };
+  if (gear !== 'dumbbells' || !HANGING.includes(pose)) return file; const was = file as { load: { share: number }; pose: Record<string, unknown> }, rest = Object.fromEntries(Object.entries(was.pose).filter(([k]) => k !== 'wrist'));
+  return { ...was, root: { mode: 'stand', over: 'balance' }, hands: { mode: 'sides' }, load: { kind: 'dumbbells', share: Math.min(0.3, was.load.share || 0.15) }, pose: { ...rest, ...(pose === 'back-squat' ? { retract: 4, elevate: 0 } : {}) } };
 }
 
 const at = (d: Float32Array, o: number): Vec => [d[o + 4], d[o + 5], d[o + 6]], turnOf = (d: Float32Array, o: number): Quat => [d[o], d[o + 1], d[o + 2], d[o + 3]];
@@ -44,8 +44,9 @@ export function fit(track: Fitted, names: readonly string[], pose: PoseId, gear:
       const r = s * row, was = { handL: at(data, r + index('handL')), handR: at(data, r + index('handR')) } as Record<string, Vec>, to = (p: Vec) => add(toe, rotate(tip, sub(p, toe))); if (!s) face = to(was.handL)[2];
       for (let n = 0; n < names.length; n += 1) { const o = r + n * STRIDE, p = at(data, o), q = turnOf(data, o); if (hand[n]) set(o, q, add(p, sub(to(was[hand[n]]), was[hand[n]]))); else set(o, level[n] ? q : mul(tip, q), to(p)); }
     }
-    const near = face - way * 0.05; track.span = 0.5; track.blocks = [{ mid: [0, COUNTER - 0.02, near + way * 0.24], half: [0.45, 0.02, 0.24] }, { mid: [0, (COUNTER - 0.04) / 2, near + way * 0.255], half: [0.43, (COUNTER - 0.04) / 2, 0.225] }];
+    const near = face - way * 0.05; track.blocks = [{ mid: [0, COUNTER - 0.02, near + way * 0.24], half: [0.45, 0.02, 0.24] }, { mid: [0, (COUNTER - 0.04) / 2, near + way * 0.255], half: [0.43, (COUNTER - 0.04) / 2, 0.225] }];
   }
+  if (gear === 'band') { track.strap = [0, 1.22, 1.12]; track.blocks = [{ mid: [0, 0.65, 1.14], half: [0.02, 0.65, 0.02] }, { mid: [0, 0.01, 1.14], half: [0.15, 0.01, 0.15] }]; }
   if (gear === 'step') {
     // The front foot is on the stair. The other one reaches down to the floor behind it, and its knee gives as much as that needs.
     const last = (samples >> 1) * row, S = data[last + index('footL') + 6] < data[last + index('footR') + 6] ? 'L' : 'R', F = S === 'L' ? 'R' : 'L', [hip, knee, ankle] = ['fem', 'tib', 'foot'].map((n) => index(n + S)), home = at(data, ankle), front = at(data, index('foot' + F));
@@ -61,7 +62,7 @@ export function fit(track: Fitted, names: readonly string[], pose: PoseId, gear:
         set(o, mul(by, q), [to[0], to[1] + STAIR, to[2]]);
       });
     }
-    const heel = front[2] - 0.09; track.span = 0.5; track.blocks = [{ mid: [0, STAIR / 2, heel + TREAD / 2 + 0.02], half: [0.42, STAIR / 2, TREAD / 2 + 0.02] }, { mid: [0, STAIR, heel + 0.04 + TREAD * 1.5], half: [0.42, STAIR, TREAD / 2] }];
+    const heel = front[2] - 0.09; track.blocks = [{ mid: [0, STAIR / 2, heel + TREAD / 2 + 0.02], half: [0.42, STAIR / 2, TREAD / 2 + 0.02] }, { mid: [0, STAIR, heel + 0.04 + TREAD * 1.5], half: [0.42, STAIR, TREAD / 2] }];
   }
   return track;
 }

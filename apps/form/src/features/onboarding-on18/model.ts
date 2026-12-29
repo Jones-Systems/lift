@@ -272,7 +272,7 @@ export function coachOn(m: Move, a: Answers): readonly { id: string; ask: string
 
 /** The seven major groups the guideline names, and the muscles on the figure that stand for each. */
 export const MAJOR: readonly { name: string; groups: readonly Group[] }[] = [
-  { name: 'legs', groups: ['quads', 'hams', 'calves'] }, { name: 'hips', groups: ['gluteMax', 'gluteMed'] }, { name: 'back', groups: ['lats', 'trapMid', 'erectors'] }, { name: 'middle', groups: ['abs', 'obliques'] },
+  { name: 'legs', groups: ['quads', 'hams', 'calves'] }, { name: 'hips', groups: ['gluteMax', 'gluteMed'] }, { name: 'back', groups: ['lats', 'trapMid', 'erectors'] }, { name: 'core', groups: ['abs', 'obliques'] },
   { name: 'chest', groups: ['pecs'] }, { name: 'shoulders', groups: ['deltFront', 'deltSide', 'deltRear'] }, { name: 'arms', groups: ['biceps', 'triceps', 'forearm'] },
 ];
 /** On how many days of the week each major group works, main or helping. */
@@ -295,7 +295,7 @@ export function weekReply(a: Answers): string {
 export function planChange(before: Answers, after: Answers): string | null {
   const names = (a: Answers) => new Map([...workoutOf('A', a).parts, ...workoutOf('B', a).parts].map((p) => [p.slot, p.move.name]));
   const was = names(before), now = names(after);
-  for (const [slot, name] of now) if (was.has(slot) && was.get(slot) !== name) { const more = [...now].filter(([s, n]) => was.has(s) && was.get(s) !== n).length - 1; return `${was.get(slot)} becomes ${name.toLowerCase()}${more > 0 ? `, and ${more} more ${more > 1 ? 'change' : 'changes'}` : ''}.`; }
+  for (const [slot, name] of now) if (was.has(slot) && was.get(slot) !== name) { const more = [...now].filter(([s, n]) => was.has(s) && was.get(s) !== n).length - 1; return `${was.get(slot)} becomes ${name.toLowerCase()}${more > 0 ? more > 1 ? `, and ${more} more movements change` : ', and one more movement changes' : ''}.`; }
   const gone = [...was.keys()].filter((s) => !now.has(s)), added = [...now.keys()].filter((s) => !was.has(s));
   if (gone.length) return `${PART_NAME[gone[0]]} ${gone.length > 1 ? `and ${gone.length - 1} more ` : ''}left out for now.`;
   if (added.length) return `${now.get(added[0])} joins the plan.`;

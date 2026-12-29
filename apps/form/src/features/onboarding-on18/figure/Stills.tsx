@@ -15,7 +15,7 @@ function stillOf(pose: PoseId, at: number, turn: number): StillId {
 }
 
 export function Stills({ pose, mode, at = 0, look, wall = 'green', shot, top, bottom, left = 0, right = 0, label, testID }: Props) {
-  const source = STILLS[look][stillOf(pose, mode === 'hold' ? at : 1, shot.turn)];
+  const source = STILLS[look][stillOf(pose, mode === 'hold' ? at : 1, shot.turn)] ?? STILLS[look].stand!;
   return (
     <View testID={testID} accessible={!!label} accessibilityRole="image" accessibilityLabel={label} style={[StyleSheet.absoluteFill, { backgroundColor: WALLS[look][wall].edge, paddingTop: top, paddingBottom: bottom, paddingLeft: left, paddingRight: right }]}>
       <Image source={source} resizeMode="contain" style={s.art} accessible={false} />

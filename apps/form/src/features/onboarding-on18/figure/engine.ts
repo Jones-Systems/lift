@@ -208,7 +208,14 @@ export class BodyEngine {
     const wall = this.wallNow(), peak = Math.min(...['head', 'handL', 'handR'].map((n) => { const o = this.bones.indexOf(n) * STRIDE + 4; return this.renderer.place([now.row[o], now.row[o + 1] + 0.16, now.row[o + 2]], view).y; })), cut = ease(clamp((frame.top.now - 4 - peak) / 36, 0, 1));
     const middle = [(frame.left.now + view.w - frame.right.now) / 2, frame.top.now + room * 0.42] as const, soft = (x: number) => x > 1 ? x : -60;
     this.renderer.render(visible < 1 ? { ...now, opacity: visible } : now, view, lights, { from: this.from, to: this.to, mix: k, edge: wall.slice(0, 3), core: wall.slice(3, 6), pool: [middle[0], middle[1], Math.max(view.w * 0.72, room * 0.8)], veil: [soft(frame.top.now) + cut * 62, soft(frame.bottom.now), soft(frame.left.now), soft(frame.right.now)], breath: this.breath * BREATH, seat: this.seat.now * visible }, this.box);
-    return this.overlay.draw(view, now.version, { top: frame.top.now + cut * 44, bottom: frame.bottom.now, left: frame.left.now, right: frame.right.now }, ms, visible, look.ink, look.line, hexOf(wall.slice(6)), look.ring, rings, this.options.reduceMotion, !this.cam.yaw.hurried && !this.cam.size.hurried, now.track.bench?.height ?? 0);
+    return this.overlay.draw(view, now.version, { top: frame.top.now + cut * 44, bottom: frame.bottom.now, left: frame.left.now, right: frame.right.now }, ms, visible, look.ink, look.line, hexOf(wall.slice(6)), look.ring, rings, this.options.reduceMotion, !this.cam.yaw.hurried && !this.cam.size.hurried, now.track.bench?.height ?? 0, this.things(now.track, now.row));
+  }
+  /** Points spread over the chair, the counter and the weights. */
+  private things(t: Fitted, row: Float32Array): number[][] {
+    const out: number[][] = [], x = t.bones * STRIDE; if (this.seat.goal > 0) for (const s of [-1, 1]) for (let k = 0; k <= 12; k += 1) { const y = k / 12 * SEAT.tall; out.push([s * SEAT.half[0], y, SEAT.back - SEAT.half[1] - 0.03 * k / 12]); if (y < SEAT.rise + 0.02) out.push([s * SEAT.half[0], y, SEAT.back + SEAT.half[1]]); }
+    for (const b of t.blocks ?? []) for (const s of [-1, 1]) for (const z of [-1, 1]) for (let k = 0; k <= 14; k += 1) out.push([b.mid[0] + s * b.half[0], b.mid[1] + (k / 7 - 1) * b.half[1], b.mid[2] + z * b.half[2]]);
+    for (let i = 0; i < t.bells; i += 1) for (const s of [-1, 1]) for (const y of [-0.055, -0.02, 0.02, 0.055]) out.push([0, 1, 2].map((k) => row[x + 3 + i * 3 + k] + row[x + 9 + i * 3 + k] * s * 0.13 + (k === 1 ? y : 0)));
+    return out;
   }
   /** Everything that can throw a shadow during a repetition, soft tissue included. */
   private bounds(t: Fitted): Bounds {
