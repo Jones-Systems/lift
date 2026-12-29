@@ -1,0 +1,33 @@
+{
+  "code": "MFM",
+  "new": true,
+  "title": "Family membership: ten takes",
+  "state": "draft",
+  "summary": "Ten ways for one person to pay for a family plan and give places to other adults, with each person's training kept private and nobody losing a place without notice.",
+  "changes": [
+    "1. Standard: five places in a row; tap one to fill it, and everything about a place happens there",
+    "2. Standard: starts with who you would pay for, adds it up, and says when single memberships cost less",
+    "3. Standard: lives beside the crew you train with; ask first and pay only after someone says yes",
+    "4. Standard: one link for the family chat; people ask for a place and you let them in",
+    "5. Refined: a letter to one person; asking, answering, ending and leaving are one short correspondence",
+    "6. Refined: one written page everyone reads alike, with tappable words, and paying can pass to someone else",
+    "7. Refined: set up together with both phones on one screen; you prepare it, they decide, Coach runs the rest",
+    "8. Clinical: the year as one line per person, with an end date you can agree on from the first day",
+    "9. Clinical: paste everyone at once; Form sorts ready, needs a fix and next in line",
+    "10. Clinical: Apple's own Family Sharing, with no invitations and plain words about what Form then can't do"
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "1. Standard: five places, tap one to fill it", "path": "?gallery=1&page=set-mfm&chrome=0&v=1" },
+    { "title": "2. Standard: start with who, and see if it’s worth it", "path": "?gallery=1&page=set-mfm&chrome=0&v=2" },
+    { "title": "3. Standard: ask your crew first, pay after a yes", "path": "?gallery=1&page=set-mfm&chrome=0&v=3" },
+    { "title": "4. Standard: one link, and you let people in", "path": "?gallery=1&page=set-mfm&chrome=0&v=4" },
+    { "title": "5. Refined: a letter to one person", "path": "?gallery=1&page=set-mfm&chrome=0&v=5" },
+    { "title": "6. Refined: one page everyone sees alike", "path": "?gallery=1&page=set-mfm&chrome=0&v=6" },
+    { "title": "7. Refined: set up together, two phones", "path": "?gallery=1&page=set-mfm&chrome=0&v=7" },
+    { "title": "8. Clinical: everyone’s year on one line", "path": "?gallery=1&page=set-mfm&chrome=0&v=8" },
+    { "title": "9. Clinical: paste a list, Form sorts it", "path": "?gallery=1&page=set-mfm&chrome=0&v=9" },
+    { "title": "10. Clinical: your Apple family, no invitations", "path": "?gallery=1&page=set-mfm&chrome=0&v=10" }
+  ],
+  "states": "Add &state= start, move, invite, home, full, expired, invited, paying, member, remove, stop or told to open a main moment. Add &text=ax2 for large text and &motion=reduced for less motion."
+}
