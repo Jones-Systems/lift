@@ -1,6 +1,7 @@
 import { StyleSheet } from 'react-native';
 
 export const s = StyleSheet.create({
+  saved: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10 },
   top: { gap: 2, marginTop: 4 },
   name: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
   moves: { marginTop: 8 },

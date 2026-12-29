@@ -17,3 +17,15 @@ export function shownLoad(kg: number, unit: Unit) {
   const short = Math.round(pounds * 100) / 100;
   return kgFromDisplay(short, unit) === kg ? short : pounds;
 }
+
+/** Pounds rarely land on tidy kilograms. A converted weight reads to one decimal; one typed in kilograms stays as typed. */
+export function tidyLoad(shown: number, unit: Unit) {
+  return unit === 'kg' && Math.abs(shown * 100 - Math.round(shown * 100)) > 1e-6 ? Math.round(shown * 10) / 10 : shown;
+}
+
+/** One step from a converted weight lands on the next half kilogram instead of carrying its decimals along. */
+export function tidyStep(from: number, to: number, unit: Unit) {
+  const change = to - from;
+  if (unit !== 'kg' || Math.abs(Math.abs(change) - 0.5) > 1e-6 || Number.isInteger(from * 2)) return to;
+  return change > 0 ? Math.floor(to * 2) / 2 : Math.ceil(to * 2) / 2;
+}

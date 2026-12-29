@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Platform, Switch, View } from 'react-native';
+import { Platform, Pressable, Switch, View } from 'react-native';
 import type { Journey } from '../model';
 import { Action, Choice, Copy, Link, Row, Screen, useColors, Well } from './ui';
+import { credit } from './Player';
 import { s } from './tokens';
 
 function Toggle({ harbor, label, detail, value, onChange }: {
@@ -10,6 +11,14 @@ function Toggle({ harbor, label, detail, value, onChange }: {
   const p = useColors();
   // Browsers color an active thumb teal unless told otherwise. Phones ignore this name.
   const thumb = harbor && Platform.OS === 'web' ? { activeThumbColor: p.white } : null;
+  // On Harbor the words beside a switch are part of it.
+  if (harbor) return <View style={[s.list, { borderBottomColor: p.rule }]}>
+    <Pressable accessible={false} tabIndex={-1} onPress={() => onChange(!value)} style={[s.fill, s.tiny]}>
+      <Copy variant="action">{label}</Copy>
+      {detail && <Copy variant="note" muted>{detail}</Copy>}
+    </Pressable>
+    <Switch {...thumb} accessibilityLabel={label} value={value} trackColor={{ true: p.action, false: p.rule }} onValueChange={onChange} />
+  </View>;
   return <Row label={label} detail={detail} trailing={<Switch {...thumb} accessibilityLabel={label} value={value}
     trackColor={{ true: p.action, false: p.rule }} onValueChange={onChange} />} />;
 }
@@ -65,5 +74,6 @@ export function Settings({ j, temporary }: { j: Journey; temporary: boolean }) {
       <Link label="Keep changes" onPress={() => confirm(false)} />
     </Well> : <Link icon="replay" label="Reset this sample" destructive onPress={() => confirm(true)} />)}
     {account && <Copy muted variant="note">Playback and display choices last for this visit. Account settings use your saved preferences.</Copy>}
+    {j.variant === 'harbor' && <Copy muted variant="micro">{credit}</Copy>}
   </Screen>;
 }

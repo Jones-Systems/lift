@@ -16,14 +16,17 @@ type Editor = {
 };
 
 const fresh = (sessionId?: string): Editor => ({ sessionId, inputs: new Map(), skipped: new Set() });
+/** Changes made but not yet saved, so leaving a workout and coming back does not lose them. */
+const unsaved = new Map<string, Map<string, Input>>();
+const reopen = (sessionId?: string): Editor => ({ ...fresh(sessionId), inputs: new Map(sessionId ? unsaved.get(sessionId) : undefined) });
 const slot = (draft: Draft) => JSON.stringify([draft.key, draft.number, draft.id]);
 const matches = (entry: Entry, target: Entry) =>
   entry.id === target.id && entry.key === target.key && entry.number === target.number;
 
 export function useTraining(data: JourneyPort, notify: (text: string) => void): Training | null {
   const session = data.active;
-  const [stored, setEditor] = useState(() => fresh(session?.id));
-  const editor = stored.sessionId === session?.id ? stored : fresh(session?.id);
+  const [stored, setEditor] = useState(() => reopen(session?.id));
+  const editor = stored.sessionId === session?.id ? stored : reopen(session?.id);
   const { pending } = editor;
   const blocked = data.busy || data.locked;
   // Invalidate callbacks synchronously on dispatch and whenever their session snapshot is replaced.
@@ -49,6 +52,7 @@ export function useTraining(data: JourneyPort, notify: (text: string) => void): 
   const timer = useRest(session, entry => submit({ kind: 'remove', entry, undo: true }));
 
   useLayoutEffect(() => {
+    if (stored.sessionId) unsaved.set(stored.sessionId, new Map([...stored.inputs].filter(([, input]) => input.draft.id === undefined)));
     if (stored !== editor) { setEditor(editor); return; }
     if (!session || !pending) return;
     if (blocked) {

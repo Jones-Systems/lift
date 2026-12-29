@@ -133,7 +133,10 @@ function TodayPlan({ j, plan, paused }: { j: Journey; plan: Routine; paused: Ses
 
 export function Today({ j }: { j: Journey }) {
   const { name, paused, active, account, sample } = j.data;
+  const tone = useTone();
   const resumable = paused ?? active;
+  const saved = resumable ? undefined : j.data.history.find(session => session.completedAt && session.sets.length
+    && civil(session.completedAt, j.data.schedule?.value?.zone) === dateToday(j));
   const plan = resumable?.routine ?? j.data.plan;
   const waiting = startReason(j, plan ?? empty);
   return <>
@@ -144,6 +147,12 @@ export function Today({ j }: { j: Journey }) {
           <View style={s.fill}><Brand><Copy face="detail" quiet>{dayText(dateToday(j))}</Copy></Brand></View>
           <Round icon="person" label="Settings" onPress={() => j.go('settings')} />
         </View>
+        {saved && <Pressable accessibilityRole="button" accessibilityLabel={saved.routine.name + ' saved today'} accessibilityHint="View this workout."
+          onPress={() => j.go('detail', { session: saved })} style={({ pressed }) => [d.saved, { backgroundColor: tone.surface }, pressed && s.press]}>
+          <Symbol name="check" width={size.small} tint={tone.action} />
+          <Copy face="label" style={s.fill}>{saved.routine.name} saved today</Copy>
+          <Symbol name="next" width={size.small} tint={tone.muted} />
+        </Pressable>}
         <View style={d.top}>
           <Copy testID="today-greeting" quiet>{withName(greeting(j), name)}</Copy>
           {plan ? <TodayPlan j={j} plan={plan} paused={resumable} /> : <View style={s.group}>

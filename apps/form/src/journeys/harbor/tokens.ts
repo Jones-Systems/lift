@@ -52,7 +52,6 @@ export const text = {
   moveShort: type(serif, 24, 29, -0.7, 'title1'),
   cue: type(serif, 24, 30, -0.45, 'title2'),
   cueShort: type(serif, 22, 27, -0.4, 'title2'),
-  credit: type(medium, 11, 14, 0, 'caption2'),
   clock: type(serif, 104, 112, -3, 'largeTitle', true),
   large: type(strong, 21, 28, -0.55, 'title3'),
   body: type(book, 17, 24, -0.22, 'body'),

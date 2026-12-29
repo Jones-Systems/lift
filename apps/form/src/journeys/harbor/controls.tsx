@@ -58,7 +58,7 @@ function enlarged(face: Face): Face {
     case 'work': case 'title': case 'greeting': return 'axHeading';
     case 'number': case 'move': case 'moveShort': case 'cue': case 'cueShort': return 'axNumber';
     case 'body': case 'small': return 'axBody';
-    case 'tab': case 'day': case 'wordmark': case 'timer': case 'clock': case 'credit': return face;
+    case 'tab': case 'day': case 'wordmark': case 'timer': case 'clock': return face;
     default: return 'axStrong';
   }
 }

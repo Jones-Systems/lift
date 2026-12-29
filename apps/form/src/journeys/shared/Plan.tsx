@@ -15,7 +15,7 @@ const outline = (plan: Routine) => [plan.minutes + ' min', plan.moves.length + '
 function MovementList({ plan, j }: { plan: Routine; j: Journey }) {
   return <View>
     {plan.moves.map(move => <Row key={move.key} start={<Thumbnail guide={move} />} label={move.name}
-      detail={targetText(move, j.data.prefs.unit) + (move.loadLabel ? '\n' + move.loadLabel : '')}
+      detail={targetText(move, j.data.prefs.unit, j.variant === 'harbor') + (move.loadLabel ? '\n' + move.loadLabel : '')}
       onPress={() => j.go('guide', { guide: move })} />)}
   </View>;
 }

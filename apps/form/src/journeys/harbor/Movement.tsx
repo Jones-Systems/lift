@@ -20,7 +20,7 @@ const broad = new Set(['supported-row', 'dumbbell-hinge', 'bodyweight-squat', 's
 const watched = new Set<string>();
 
 /** Fades what leaves, then what arrives, so two sets of words never sit on each other. `keep` still holds its place. */
-function Layer({ show, quiet, front, keep, children }: { show: boolean; quiet: boolean; front?: boolean; keep?: boolean; children: ReactNode }) {
+function Layer({ show, front, keep, children }: { show: boolean; front?: boolean; keep?: boolean; children: ReactNode }) {
   const [mounted, mount] = useState(show || !!keep);
   const opacity = useRef(new Animated.Value(show ? 1 : 0)).current;
   const first = useRef(true);
@@ -28,14 +28,29 @@ function Layer({ show, quiet, front, keep, children }: { show: boolean; quiet: b
   useEffect(() => {
     if (first.current) { first.current = false; return; }
     const change = Animated.timing(opacity, { toValue: show ? 1 : 0, duration: show ? stage.arrive : stage.leave,
-      delay: show && !quiet ? stage.settle : 0, useNativeDriver: Platform.OS !== 'web', isInteraction: false });
+      delay: show ? stage.settle : 0, useNativeDriver: Platform.OS !== 'web', isInteraction: false });
     change.start(({ finished }) => { if (finished && !show && !keep) mount(false); });
     return () => change.stop();
-  }, [show, quiet, keep, opacity]);
+  }, [show, keep, opacity]);
   if (!mounted) return null;
   return <Animated.View pointerEvents={show ? 'box-none' : 'none'} style={[!keep && s.layer, front && s.front, { opacity }]}
     accessibilityElementsHidden={!show} importantForAccessibility={show ? 'auto' : 'no-hide-descendants'}
     {...(Platform.OS === 'web' ? { 'aria-hidden': !show } : {})}>{children}</Animated.View>;
+}
+
+/** Where nothing may travel, the person fades out, takes the new size unseen, and fades back in with the new words. */
+function useSeat(mode: Mode, plain: boolean) {
+  const [seat, setSeat] = useState(mode);
+  const opacity = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!plain) { opacity.setValue(1); return; }
+    const timing = (toValue: number, duration: number) => Animated.timing(opacity, { toValue, duration, useNativeDriver: Platform.OS !== 'web', isInteraction: false });
+    const change = seat === mode ? timing(1, stage.arrive) : timing(0, stage.leave);
+    change.start(({ finished }) => { if (finished) setSeat(mode); });
+    return () => change.stop();
+  }, [mode, plain, seat, opacity]);
+  useEffect(() => { if (!plain) setSeat(mode); }, [mode, plain]);
+  return { seat: plain ? seat : mode, opacity };
 }
 
 function Pill({ label, icon, onPress }: { label: string; icon: 'cues' | 'info'; onPress(): void }) {
@@ -62,9 +77,12 @@ export function Movement({ j, run, demo }: { j: Journey; run: Training; demo: De
   const [box, measure] = useState<{ w: number; h: number; real?: boolean }>({ w: contentWidth, h: stage.min });
   const [head, setHead] = useState(0);
   const [lead, setLead] = useState(0);
+  const [room, setRoom] = useState(0);
   const [need, setNeed] = useState(0);
   const [before, setBefore] = useState<string>();
   const drawn = !!figureMove(move.movement);
+  const [ready, setReady] = useState<'live' | 'none'>();
+  const { seat, opacity } = useSeat(mode, quiet || ready === 'none');
   const mini = short ? stage.miniShort : stage.mini;
   const reserved = drawn ? mini.w + stage.gap : 0;
   const options = move.cues.includes(cue) ? move.cues : cue ? [cue] : [];
@@ -91,24 +109,25 @@ export function Movement({ j, run, demo }: { j: Journey; run: Training; demo: De
   // Someone standing fills the height beside the words. Someone on the floor needs the width below them.
   const beside = box.w - stage.gutter * 2 - reserved + stage.gutter + 4;
   const wide = short ? stage.broadShort : stage.broad;
-  const big: Place = lying || large ? { x: box.w / 2, y: head + free / 2 - (short ? stage.lift : 0), w: Math.max(80, box.w - stage.side * 2), h: free + (short ? stage.lift * 2 : 0) }
+  const big: Place = lying ? { x: box.w / 2, y: head + free / 2 - (short ? stage.lift : 0), w: Math.max(80, box.w - stage.side * 2), h: free + (short ? stage.lift * 2 : 0) }
     : move.movement && broad.has(move.movement) ? { x: box.w * wide.x, y: (head * wide.under + box.h - bottom) / 2,
       w: box.w * wide.w, h: Math.max(stage.least, box.h - bottom - head * wide.under) }
     : { x: (beside + box.w - stage.side) / 2 - stage.lean, y: (box.h - bottom) / 2, w: (box.w - stage.side - beside) * stage.reach, h: Math.max(80, box.h - bottom - 4) };
-  const place: Place = mode === 'large' || !drawn
+  const place: Place = seat === 'large' || !drawn
     ? big : { x: box.w - stage.gutter - mini.w / 2, y: mini.h / 2, w: mini.w - 10, h: mini.h - 12 };
   const titleWidth = Math.max(120, box.w - stage.gutter * 2 - reserved);
   const guide = () => j.go('guide', { guide: move });
 
-  return <View testID="workout-stage" style={[s.stage, large && { flexGrow: 0, flexBasis: 'auto', height: Math.max(stage.large, need + head + bottom) }, Platform.OS === 'web' && !settled && s.unsettled]}
+  return <View testID="workout-stage" style={[s.stage, large && { minHeight: Math.max(stage.min, head + (lying ? stage.large : stage.more) + bottom) }, Platform.OS === 'web' && !settled && s.unsettled]}
     onLayout={({ nativeEvent: { layout } }) => {
       if (layout.width !== box.w || layout.height !== box.h) measure({ w: layout.width, h: layout.height, real: true });
     }}>
-      <Layer show={mode === 'cues'} quiet={quiet}>
-        <View style={[s.listArea, { top: head - lead }]}>
-          <ScrollView style={[page.fill, Platform.OS === 'web' && dissolve]} contentContainerStyle={s.listEnd} nestedScrollEnabled
-            showsVerticalScrollIndicator={false} onContentSizeChange={(_, height) => setNeed(height)}>
-            <View accessible={!before} accessibilityLabel={cueLabel + '. ' + cue} style={[s.list, s.lead, { paddingRight: stage.gutter + reserved, minHeight: drawn ? mini.h - head + lead + 8 : 0 }]}>
+      <Layer show={mode === 'cues'}>
+        <View style={[s.listArea, short && s.listAreaShort, { top: head - lead }]}>
+          <ScrollView style={[page.fill, Platform.OS === 'web' && need > room + 1 && dissolve]} contentContainerStyle={!short && s.listEnd}
+            onLayout={({ nativeEvent: { layout } }) => setRoom(layout.height)} onContentSizeChange={(_, height) => setNeed(height)} nestedScrollEnabled
+            showsVerticalScrollIndicator={false}>
+            <View accessible={!before} accessibilityLabel={cueLabel + '. ' + cue} style={[s.list, s.lead, { paddingRight: stage.gutter + reserved, minHeight: drawn ? mini.h - head + lead + (short ? 1 : 8) : 0 }]}>
               <View style={[page.line, page.wrap]}>
                 <Copy face="detail" quiet>{cueLabel}</Copy>
                 {chosen && before && before !== cue && <Pressable accessibilityRole="button" accessibilityLabel="Undo cue change"
@@ -131,18 +150,18 @@ export function Movement({ j, run, demo }: { j: Journey; run: Training; demo: De
           {drawn && !quiet && <Round icon={demo.held ? 'play' : 'pause'} label={demo.held ? 'Play demonstration' : 'Pause demonstration'} onPress={demo.toggle} />}
         </View>
       </Layer>
-      {drawn && <Layer show={mode === 'cues'} quiet={quiet}>
+      {drawn && <Layer show={mode === 'cues'}>
         <View style={[s.mini, { width: mini.w, height: mini.h, backgroundColor: tone.raised }]} />
       </Layer>}
-      {drawn && <Figure key={demo.take} movement={move.movement!} playing={demo.playing} at={demo.phase} place={place} calm={quiet || !box.real}
+      {drawn && <Animated.View pointerEvents="box-none" style={[s.layer, { opacity }]}><Figure key={demo.take} movement={move.movement!} playing={demo.playing} at={demo.phase} place={place} calm={quiet || !box.real}
         turnable={mode === 'large'} label={move.name + ' demonstration' + (demo.pose ? ', ' + demo.pose.toLowerCase() + ' pose' : '')}
-        onRep={reps => { if (reps >= stage.reps) again(); }} onTurn={() => { auto.current = false; }} />}
+        onRep={reps => { if (reps >= stage.reps) again(); }} onReady={setReady} onTurn={() => { auto.current = false; }} /></Animated.View>}
       {drawn && mode === 'cues' && <Pressable testID="workout-mini" accessibilityRole="button" accessibilityLabel="Show movement larger" onPress={enlarge}
         style={({ pressed }) => [s.mini, s.miniKey, { width: mini.w, height: mini.h }, pressed && page.press]} />}
-      {drawn && <Layer show={mode === 'cues'} quiet={quiet}><View pointerEvents="none" style={[s.mini, s.miniKey, { width: mini.w, height: mini.h }]}>
+      {drawn && <Layer show={mode === 'cues'}><View pointerEvents="none" style={[s.mini, s.miniKey, { width: mini.w, height: mini.h }]}>
         <Symbol name="expand" width={size.small} tint={tone.ink} />
       </View></Layer>}
-      {drawn && <Layer show={mode === 'large'} quiet={quiet} front>
+      {drawn && <Layer show={mode === 'large'} front>
         <View style={s.keys} pointerEvents="box-none">
           <View style={s.keyset}>
             {!quiet && <>
@@ -159,8 +178,8 @@ export function Movement({ j, run, demo }: { j: Journey; run: Training; demo: De
         if (Math.abs(layout.height - head) > 0.5) setHead(layout.height);
       }}>
         <Copy testID="workout-movement" accessibilityRole="header" face={short ? 'moveShort' : 'move'}>{move.name}</Copy>
-        <View onLayout={({ nativeEvent: { layout } }) => { if (Math.abs(layout.height - lead) > 0.5) setLead(layout.height); }}>
-          <Layer show={mode === 'large'} quiet={quiet} keep>{cue ? <Pressable testID="workout-cue" accessibilityRole="button" focusable={mode === 'large'} accessibilityLabel={cueLabel + '. ' + cue}
+        <View pointerEvents="box-none" onLayout={({ nativeEvent: { layout } }) => { if (Math.abs(layout.height - lead) > 0.5) setLead(layout.height); }}>
+          <Layer show={mode === 'large'} keep>{cue ? <Pressable testID="workout-cue" accessibilityRole="button" focusable={mode === 'large'} tabIndex={mode === 'large' ? 0 : -1} accessibilityLabel={cueLabel + '. ' + cue}
             accessibilityHint="Show the cues now." onPress={showCues} style={({ pressed }) => [s.leadSmall, pressed && page.press]}>
             <Copy face="detail" accent>{cueLabel}</Copy>
             <Copy face="label">{cue}</Copy>

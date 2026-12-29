@@ -1,6 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
-import { setFieldLabels, shownLoad } from '../weight';
+import { setFieldLabels, shownLoad, tidyLoad, tidyStep } from '../weight';
 import type { Move, Unit } from '../port';
 import { Quantity } from '../wheel';
 import { displayNumber } from '../wheel/model';
@@ -14,7 +14,8 @@ export function target(move: Move, unit: Unit) {
   const reps = move.reps + range + (move.reps === 1 && !range ? ' rep' : ' reps');
   const side = /reps per side/i.test(move.loadLabel) ? ' per side' : '';
   if (move.kind !== 'weighted' || move.kg === null) return reps + side;
-  return reps + side + ' with ' + displayNumber(shownLoad(move.kg, unit)) + ' ' + unit;
+  const load = displayNumber(tidyLoad(shownLoad(move.kg, unit), unit)) + ' ' + unit;
+  return side ? move.reps + range + side + ' · ' + load : reps + ' with ' + load;
 }
 
 export function Constraints({ move }: { move: Move }) {
@@ -46,7 +47,7 @@ export function Fields({ move, load, reps, unit, reason, changeLoad, changeReps 
     </View>;
   }
   return <View style={[s.editors, stack && s.editorsStack]}>
-    {weight && field('load', weightLabel, load, changeLoad)}
+    {weight && field('load', weightLabel, tidyLoad(load, unit), next => changeLoad(tidyStep(tidyLoad(load, unit), next, unit)))}
     {field('reps', repLabel, reps, changeReps)}
   </View>;
 }

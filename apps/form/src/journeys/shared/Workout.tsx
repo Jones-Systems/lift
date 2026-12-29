@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { shownLoad } from '../weight';
+import { shownLoad, tidyLoad } from '../weight';
 import { displayNumber } from '../wheel/model';
 import type { Journey } from '../model';
 import type { Entry, Move, Unit } from '../port';
@@ -9,7 +9,7 @@ import { Action, CircleButton, Copy, Link, Row, Screen, useColors, Well } from '
 import { Icon } from './Icon';
 import { s } from './tokens';
 
-export function entryText(set: Pick<Entry, 'reps' | 'kg' | 'reported'>, unit: Unit): string {
+export function entryText(set: Pick<Entry, 'reps' | 'kg' | 'reported'>, unit: Unit, tidy?: boolean): string {
   const pieces = [set.reps === null ? 'Practice' : set.reps + (set.reps === 1 ? ' rep' : ' reps')];
   const report = set.reported;
   if (report?.state === 'knownValue') {
@@ -17,13 +17,13 @@ export function entryText(set: Pick<Entry, 'reps' | 'kg' | 'reported'>, unit: Un
     pieces.push(report.value + ' ' + report.unit + ' ' + basis[report.basis]);
   } else if (report?.state === 'unknown') pieces.push('Load unknown');
   else if (report?.state === 'notApplicable') pieces.push({ bodyweight: 'Bodyweight', unloaded: 'No load', timedActivity: 'Timed' }[report.reason]);
-  else if (set.kg !== null) pieces.push(displayNumber(shownLoad(set.kg, unit)) + ' ' + unit);
+  else if (set.kg !== null) pieces.push(displayNumber(tidy ? tidyLoad(shownLoad(set.kg, unit), unit) : shownLoad(set.kg, unit)) + ' ' + unit);
   return pieces.join(' · ');
 }
-export function targetText(m: Move, unit: Unit) {
+export function targetText(m: Move, unit: Unit, tidy?: boolean) {
   const count = m.sets + (m.sets === 1 ? ' set' : ' sets');
   const reps = m.reps === null ? ' · controlled practice' : ' × ' + m.reps + (m.repMax && m.repMax !== m.reps ? '–' + m.repMax : '') + ' reps';
-  const load = m.kg !== null && m.kind === 'weighted' ? ' · ' + displayNumber(shownLoad(m.kg, unit)) + ' ' + unit : '';
+  const load = m.kg !== null && m.kind === 'weighted' ? ' · ' + displayNumber(tidy ? tidyLoad(shownLoad(m.kg, unit), unit) : shownLoad(m.kg, unit)) + ' ' + unit : '';
   return count + reps + load;
 }
 
@@ -46,14 +46,14 @@ export function Sets({ j }: { j: Journey }) {
       const rows = sets.filter(e => e.key === move.key).sort((a, b) => a.number - b.number);
       const ready = rows.length < move.sets;
       return <View key={move.key}>
-        <Row label={move.name} detail={targetText(move, data.prefs.unit)}
+        <Row label={move.name} detail={targetText(move, data.prefs.unit, j.variant === 'harbor')}
           start={<View style={[s.icon, { backgroundColor: ready ? i === run.index ? p.pale : p.light : p.tint }]}>
             {ready ? <Copy variant="label">{i + 1}</Copy> : <Icon name="check" color={p.action} />}
           </View>}
           onPress={ready ? () => { run.choose(i); close(); } : undefined} disabled={data.locked} />
         {rows.map((e, n) => <View key={e.id}>
           <View style={s.row}>
-            <View style={s.fill}><Row label={'Set ' + (n + 1)} detail={entryText(e, data.prefs.unit)}
+            <View style={s.fill}><Row label={'Set ' + (n + 1)} detail={entryText(e, data.prefs.unit, j.variant === 'harbor')}
               onPress={() => { run.edit(e); close(); }} disabled={data.locked}
               trailing={<Icon name="edit" color={p.action} size={18} />} /></View>
             <CircleButton icon="remove" label={'Remove ' + move.name + ' set ' + (n + 1)} disabled={data.locked}

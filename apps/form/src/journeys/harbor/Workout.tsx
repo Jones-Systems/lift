@@ -16,8 +16,6 @@ import { useTone } from './tone';
 import { s, size } from './tokens';
 import { s as w, stage } from './workout.tokens';
 
-/** The body's makers ask to be named wherever it is shown. The movement guide has the full credit. */
-const credit = '3D body: Blender Studio, CC0 · BodyParts3D, CC BY 4.0';
 type Live = { j: Journey; run: Training };
 const planned = (run: Training) => run.session.routine.moves.reduce((sum, move) => sum + move.sets, 0);
 
@@ -75,7 +73,7 @@ function Resting({ j, run, rest }: Live & { rest: Rest }) {
             <Copy accessibilityLiveRegion="polite" face="label">
               {rest.move.name} · Set {rest.entry.number} logged
             </Copy>
-            <Copy face="small" quiet>{entryText(rest.entry, unit)}</Copy>
+            <Copy face="small" quiet>{entryText(rest.entry, unit, true)}</Copy>
           </View>
           <Button kind="link" icon="undo" label="Undo set" onPress={rest.undo} reason={reason} />
         </View>
@@ -97,24 +95,35 @@ function Resting({ j, run, rest }: Live & { rest: Rest }) {
   </>;
 }
 
+/** Every planned set is in, or was skipped. One page: what was logged, a way back, and the finish. */
 function Review({ j, run }: Live) {
   const tone = useTone();
   const { sets, routine } = run.session;
   const total = planned(run);
   const partial = sets.length < total;
+  const last = sets[sets.length - 1];
+  const reason = waitReason(j);
   return <>
     <Scroll testID="harbor-review">
       <Top />
       <Heading j={j} run={run} />
       <View style={[s.inset, s.group, s.block]}>
         <View style={s.stack}>
-          <Copy face="title" accessibilityRole="header">{partial ? 'Ready to wrap up?' : 'Last set logged.'}</Copy>
-          <Copy quiet>{sets.length} of {total} sets logged. {sets.length
-            ? 'Review your workout before finishing.' : 'Choose a movement to log a set, or return to Today.'}</Copy>
+          <Copy face="title" accessibilityRole="header">{partial ? 'Finish here?' : 'Every set is logged.'}</Copy>
+          <Copy quiet>{partial ? sets.length + ' of ' + total + ' sets logged. ' + (sets.length
+            ? 'Finishing saves just those sets.' : 'Choose a movement to log a set, or return to Today.')
+            : 'Check the sets below, then finish to save your workout.'}</Copy>
         </View>
+        {last && <View style={s.between}>
+          <View style={s.fill}>
+            <Copy face="label" accessibilityLiveRegion="polite">{routine.moves.find(move => move.key === last.key)?.name} · Set {last.number} logged</Copy>
+            <Copy face="small" quiet>{entryText(last, j.data.prefs.unit, true)}</Copy>
+          </View>
+          <Button kind="link" icon="undo" label="Undo set" onPress={() => run.remove(last)} reason={reason} />
+        </View>}
         <View>{routine.moves.map(move => {
           const done = sets.filter(set => set.key === move.key).length;
-          return <Pressable key={move.key} accessibilityRole="button" accessibilityLabel={move.name}
+          return <Pressable key={move.key} accessibilityRole="button" accessibilityLabel={move.name} accessibilityHint="Review or edit its sets."
             accessibilityValue={{ text: done + ' of ' + move.sets + ' sets' }}
             onPress={() => j.go('sets')} style={({ pressed }) => [w.moveRow, { borderTopColor: tone.line }, pressed && s.press]}>
             <Copy face="label" style={s.fill}>{move.name}</Copy>
@@ -125,8 +134,8 @@ function Review({ j, run }: Live) {
         <Button kind="link" icon="list" label="Review or edit sets" onPress={() => j.go('sets')} />
       </View>
     </Scroll>
-    <Footer><Button label={sets.length ? 'Review & finish' : 'Choose a movement'} icon={sets.length ? 'check' : 'list'}
-      onPress={() => j.go(sets.length ? 'finish' : 'sets')} reason={waitReason(j)} /></Footer>
+    <Footer><Button label={sets.length ? 'Finish workout' : 'Choose a movement'} icon={sets.length ? 'check' : 'list'}
+      onPress={sets.length ? j.data.finish : () => j.go('sets')} reason={reason} /></Footer>
   </>;
 }
 
@@ -145,6 +154,7 @@ function Written({ j, run }: Live) {
 
 function Working({ j, run }: Live) {
   const { move, number, editing, session } = run;
+  const { short } = useHarbor();
   const demo = useDemo(j.quiet);
   const reason = waitReason(j);
   const fieldReason = useSettled(reason);
@@ -158,7 +168,7 @@ function Working({ j, run }: Live) {
       <Top />
       <Heading j={j} run={run} />
       {figureMove(move.movement) ? <Movement j={j} run={run} demo={demo} /> : <Written j={j} run={run} />}
-      <View testID="workout-panel" style={w.panel}>
+      <View testID="workout-panel" style={[w.panel, short && w.panelShort]}>
         <View style={w.panelHead}>
           <View style={s.shrink}>
             <Copy face="large">{editing ? 'Edit set ' + number : 'Set ' + number + ' of ' + move.sets}</Copy>
@@ -175,14 +185,13 @@ function Working({ j, run }: Live) {
             changeLoad={run.changeLoad} changeReps={run.changeReps} />}
         <Constraints move={move} />
         {j.data.prefs.advanced && run.previous &&
-          <Copy quiet style={s.after} face="small">Last time · {entryText(run.previous, unit)}</Copy>}
+          <Copy quiet style={s.after} face="small">Last time · {entryText(run.previous, unit, true)}</Copy>}
       </View>
     </Scroll>
     <Footer>
       {editing && <Button kind="link" label="Cancel edit" onPress={run.cancelEdit} reason={reason} />}
       <Button testID="workout-confirm" icon="check" label={editing ? 'Save changes' : 'Confirm set'}
         onPress={run.save} reason={saveReason} />
-      {figureMove(move.movement) && <Copy face="credit" quiet style={[s.center, w.credit]}>{credit}</Copy>}
     </Footer>
   </>;
 }
