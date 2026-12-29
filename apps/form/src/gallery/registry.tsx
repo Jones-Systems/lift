@@ -6,6 +6,7 @@ import type { ComponentType } from 'react';
 import { BodyGalleryPage } from '../body/BodyGalleryPage';
 import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
+import { LayoutsLq2Gallery } from '../features/layouts/lq2/LayoutsLq2Gallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
@@ -45,6 +46,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Shell and schedule',
     description: 'The tab bar and stack transitions, schedule-driven Today (first plan included) and week, the Reschedule sheet, edit sheets, Coach and Progress.',
     Component: ShellScheduleGallery,
+  },
+  {
+    id: 'layouts-lq2',
+    title: 'Layouts: straight into the workout',
+    description: 'Ten working versions of one flow, from opening the app to the first logged set, with the cue leading.',
+    Component: LayoutsLq2Gallery,
   },
   {
     id: 'workout-delight',
