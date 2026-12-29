@@ -1,0 +1,62 @@
+{
+  "code": "MLV",
+  "new": true,
+  "title": "Free, trial and member, day to day: ten takes",
+  "state": "ready",
+  "summary": "Ten ways to live with Form free, try membership, pay, have a payment problem, leave and come back, always knowing where you stand and what is yours to keep.",
+  "changes": [
+    "1, standard: the app is free and Coach is the membership, so trying, paying and leaving are settled in the conversation with Coach.",
+    "2, standard: today is always free and members see the days ahead; payments are days in your calendar that you can take off.",
+    "3, standard: one program at a time is free for good and members have three places, like a library card. You can give someone a program.",
+    "4, standard: everyone gets three helpers a month in the workout, the count shows only there, and you can borrow one from next month.",
+    "5, refined: Form writes letters, monthly free and weekly for members, and the terms are sentences with words you can change. A gift arrives as a letter.",
+    "6, refined: you write your own list of what helps; the first thing is free for good and the price follows the list.",
+    "7, refined: a year at a time that never renews by itself, with an honest account that may advise against paying again.",
+    "8, clinical: coaching goes on for a training block and off between; you tap the months of your year, and a started block always finishes.",
+    "9, clinical: a status board where every part of Form has a state and an end date, a payment problem is one log entry, and family is covered.",
+    "10, clinical: one switch shows your own app with and without membership, before you join and before you leave."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    {
+      "title": "1. Standard: Coach is the membership",
+      "path": "?gallery=1&page=set-mlv&chrome=0&v=1"
+    },
+    {
+      "title": "2. Standard: today is free, members look ahead",
+      "path": "?gallery=1&page=set-mlv&chrome=0&v=2"
+    },
+    {
+      "title": "3. Standard: one program free, more places for members",
+      "path": "?gallery=1&page=set-mlv&chrome=0&v=3"
+    },
+    {
+      "title": "4. Standard: three helpers a month, finished first",
+      "path": "?gallery=1&page=set-mlv&chrome=0&v=4"
+    },
+    {
+      "title": "5. Refined: agreed by letter",
+      "path": "?gallery=1&page=set-mlv&chrome=0&v=5"
+    },
+    {
+      "title": "6. Refined: your own list",
+      "path": "?gallery=1&page=set-mlv&chrome=0&v=6"
+    },
+    {
+      "title": "7. Refined: a year, honestly accounted for",
+      "path": "?gallery=1&page=set-mlv&chrome=0&v=7"
+    },
+    {
+      "title": "8. Clinical: on for a block, off between",
+      "path": "?gallery=1&page=set-mlv&chrome=0&v=8"
+    },
+    {
+      "title": "9. Clinical: a status board",
+      "path": "?gallery=1&page=set-mlv&chrome=0&v=9"
+    },
+    {
+      "title": "10. Clinical: see it with and without",
+      "path": "?gallery=1&page=set-mlv&chrome=0&v=10"
+    }
+  ]
+}
