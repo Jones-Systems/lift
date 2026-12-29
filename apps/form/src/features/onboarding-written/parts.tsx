@@ -6,7 +6,7 @@ import { Icon, type IconName } from '../shared/icons';
 import { css, useReading, Words } from './look';
 import { rememberTap } from './Sentence';
 import { SOURCES, type SourceId } from './sources';
-import { ease, size, sp, time } from './tokens';
+import { dim, ease, size, sp, time } from './tokens';
 
 const EASE = css({ transitionProperty: 'background-color, border-color, transform', transitionDuration: `${time.quick}ms` });
 
@@ -33,17 +33,17 @@ export function Quiet({ label, onPress, testID, icon, color, style }: { label: s
 }
 
 /** One answer. Its words travel into the sentence, so it notes where it was tapped. */
-export function Choice({ label, detail, on, many, onPress, testID, wide }: { label: string; detail?: string; on: boolean; many?: boolean; onPress: () => void; testID?: string; wide?: boolean }) {
-  const { c } = useReading();
+export function Choice({ label, detail, on, many, onPress, testID, wide, even }: { label: string; detail?: string; on: boolean; many?: boolean; onPress: () => void; testID?: string; wide?: boolean; even?: boolean }) {
+  const { c, compact, large } = useReading();
   return (
     <Pressable testID={testID} accessibilityRole={many ? 'checkbox' : 'radio'} accessibilityState={{ checked: on }} accessibilityLabel={detail ? `${label}. ${detail}` : label}
       onPress={(e) => { rememberTap(e); onPress(); }}
-      style={({ pressed }) => [s.choice, wide && s.wide, EASE, { backgroundColor: on ? c.choiceOn : c.choice, borderColor: on ? c.choiceOn : c.deepHair }, pressed && s.pressed]}>
+      style={({ pressed }) => [s.choice, wide && s.wide, compact && s.tight, even && !large && s.even, EASE, { backgroundColor: on ? c.choiceOn : c.choice, borderColor: on ? c.choiceOn : c.deepHair }, pressed && s.pressed]}>
       <View style={wide ? s.grow : s.shrink}>
-        <Words as="ui" strong color={on ? c.choiceOnInk : c.deepInk}>{label}</Words>
+        <Words as="ui" strong color={on ? c.choiceOnInk : c.deepInk} style={even ? s.mark : null}>{label}</Words>
         {detail ? <Words as="small" color={on ? c.choiceOnInk : c.deepSoft}>{detail}</Words> : null}
       </View>
-      {on ? <Icon name="check" size="inline" color={c.choiceOnInk} /> : null}
+      {wide && on ? <Icon name="check" size="inline" color={c.choiceOnInk} /> : null}
     </Pressable>
   );
 }
@@ -132,16 +132,16 @@ export function Fact({ label, text }: { label: string; text: string }) {
 }
 
 const s = StyleSheet.create({
-  grow: { flex: 1 }, shrink: { flexShrink: 1 }, pressed: { opacity: 0.72, transform: [{ scale: 0.985 }] },
+  grow: { flex: 1 }, shrink: { flexShrink: 1 }, pressed: { opacity: dim.pressed, transform: [{ scale: 0.985 }] },
   forward: { minHeight: size.button, borderRadius: size.button / 2, borderWidth: size.edge, paddingHorizontal: sp.s24, paddingVertical: sp.s12, flexDirection: 'row', gap: sp.s10, alignItems: 'center', justifyContent: 'center' },
   quiet: { minHeight: size.target, flexDirection: 'row', gap: sp.s6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.s8 },
   choice: { minHeight: size.target, borderRadius: size.pill, borderWidth: size.hair, paddingHorizontal: sp.s14, paddingVertical: sp.s8, flexDirection: 'row', gap: sp.s6, alignItems: 'center' },
-  wide: { alignSelf: 'stretch', paddingHorizontal: sp.s20 },
-  helpHit: { width: size.target, height: size.target, alignItems: 'center', justifyContent: 'center' }, help: { width: size.help, height: size.help, borderRadius: size.help / 2, alignItems: 'center', justifyContent: 'center' }, mark: { textAlign: 'center' },
+  wide: { alignSelf: 'stretch', paddingHorizontal: sp.s20 }, tight: { paddingHorizontal: sp.s12, paddingVertical: sp.s6 }, even: { flexGrow: 1, flexBasis: 0, justifyContent: 'center', paddingHorizontal: sp.s8 },
+  helpHit: { width: size.target, height: size.target, marginTop: -sp.s8, marginRight: -sp.s8, alignItems: 'center', justifyContent: 'center' }, help: { width: size.help, height: size.help, borderRadius: size.help / 2, alignItems: 'center', justifyContent: 'center' }, mark: { textAlign: 'center' },
   source: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: sp.s4, alignSelf: 'flex-start' },
   iconTap: { width: size.target, height: size.target, alignItems: 'center', justifyContent: 'center' },
   over: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end', zIndex: 60, overflow: 'hidden' },
-  sheet: { maxHeight: '88%', borderTopLeftRadius: size.sheet, borderTopRightRadius: size.sheet, overflow: 'hidden' },
+  sheet: { maxHeight: size.sheetMax, borderTopLeftRadius: size.sheet, borderTopRightRadius: size.sheet, overflow: 'hidden' },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: sp.s8, paddingLeft: size.margin, paddingRight: sp.s12, paddingTop: sp.s20, paddingBottom: sp.s4 },
   sheetScroll: { flexGrow: 0, flexShrink: 1 }, sheetBody: { paddingHorizontal: size.margin, gap: sp.s16 }, sheetFoot: { paddingHorizontal: size.trayMargin, paddingTop: sp.s8, gap: sp.s4 },
   fact: { gap: sp.s2 }, cites: { gap: sp.s8 }, cite: { minHeight: size.target, borderRadius: size.soft, paddingHorizontal: sp.s16, paddingVertical: sp.s10, flexDirection: 'row', alignItems: 'center', gap: sp.s12 },

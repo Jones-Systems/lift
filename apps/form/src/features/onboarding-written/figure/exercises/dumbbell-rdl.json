@@ -1,0 +1,145 @@
+{
+  "id": "dumbbell-rdl",
+  "version": 2,
+  "name": "Dumbbell Romanian deadlift",
+  "group": "Hinge",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "sides"
+  },
+  "load": {
+    "kind": "dumbbells",
+    "share": 0.3
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 0.5,
+    "out": 2,
+    "end": 0.35,
+    "back": 1.9
+  },
+  "feet": {
+    "width": 1,
+    "toeOut": 7
+  },
+  "pose": {
+    "knee": [
+      [
+        0,
+        5
+      ],
+      [
+        0.35,
+        20
+      ],
+      [
+        1,
+        24
+      ]
+    ],
+    "pelvis": [
+      [
+        0,
+        3
+      ],
+      [
+        0.5,
+        27
+      ],
+      [
+        1,
+        58
+      ]
+    ],
+    "lumbar": [
+      1,
+      5
+    ],
+    "neck": [
+      -3,
+      -22
+    ],
+    "retract": [
+      2,
+      0
+    ],
+    "elbow": 6
+  },
+  "elbows": [
+    [
+      0.35,
+      0,
+      -1
+    ],
+    [
+      0.35,
+      0,
+      -1
+    ]
+  ],
+  "muscles": {
+    "primary": [
+      "hams",
+      "gluteMax"
+    ],
+    "secondary": [
+      "erectors",
+      "adductors"
+    ],
+    "stabilizer": [
+      "lats",
+      "trapMid",
+      "trapUpper",
+      "forearm",
+      "quads",
+      "abs"
+    ]
+  },
+  "cues": [
+    "Push the hips back and keep the shins still",
+    "Weights stay close to the legs",
+    "Spine keeps one shape from top to bottom"
+  ],
+  "targets": {
+    "hip": {
+      "range": [
+        60,
+        96
+      ],
+      "basis": "measured",
+      "source": 0
+    },
+    "knee": {
+      "range": [
+        15,
+        34
+      ],
+      "basis": "measured",
+      "source": 0
+    },
+    "trunk": {
+      "range": [
+        48,
+        75
+      ],
+      "basis": "estimate"
+    },
+    "ankle": {
+      "range": [
+        -8,
+        8
+      ],
+      "basis": "estimate"
+    }
+  },
+  "sources": [
+    {
+      "title": "Lee et al. 2018, Romanian and conventional deadlift",
+      "url": "https://doi.org/10.1016/j.jesf.2018.08.001",
+      "kind": "measured"
+    }
+  ]
+}

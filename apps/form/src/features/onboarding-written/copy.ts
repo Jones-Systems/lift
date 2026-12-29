@@ -58,9 +58,12 @@ export const HEALTHS: readonly { id: Health; label: string; detail?: string }[] 
   { id: 'known', label: 'A known condition', detail: 'Heart, metabolic (such as diabetes) or kidney' },
   { id: 'symptoms', label: 'Symptoms with effort', detail: 'Such as chest discomfort, dizziness or unusual breathlessness' },
 ];
-export const AGES: readonly { id: Age; label: string }[] = [{ id: '35', label: '35–44' }, { id: '45', label: '45–54' }, { id: '55', label: '55–64' }, { id: '65', label: '65 or over' }];
+export const AGES: readonly { id: Age; label: string }[] = [{ id: '35', label: '35–44' }, { id: '45', label: '45–54' }, { id: '55', label: '55–64' }, { id: '65', label: '65+' }];
 const AGE_TEXT: Record<Age, string> = { 35: '35 to 44', 45: '45 to 54', 55: '55 to 64', 65: '65 or over', private: '' };
 
+/** Mid-sentence, but Romanian keeps its capital. */
+export const lower = (name: string): string => name.toLowerCase().replace('romanian', 'Romanian');
+const COUNT_WORD = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'];
 const areaText = (a: Answers) => list(AREAS.filter((x) => a.areas.includes(x.id)).map((x) => x.text));
 export const daysText = (a: Answers) => list(DAYS.filter((d) => a.days.includes(d)).map((d) => DAY_NAME[d]));
 
@@ -126,7 +129,7 @@ export function sentence(q: Question, a: Answers): Seg[] {
 
 /** The part of the document under the sentence: what the answer changed, and why. */
 export function reasons(q: Question, a: Answers): Note[] {
-  const names = firstWorkout(a).map((r) => r.move.name.toLowerCase());
+  const names = firstWorkout(a).map((r) => lower(r.move.name));
   switch (q) {
     case 'want': return a.goals.length ? [GOAL_WHY[a.goals[0]], { label: 'What life can look like', text: GOAL_LIFE[a.goals[0]] }] : [];
     case 'look': return a.look ? [{ label: 'What this changes', text: a.look === 'clear' ? 'Larger letters, a white page and stronger edges on every screen, including your workouts.' : 'The plan stays as it is. Your phone’s own text size still applies.' }] : [];
@@ -143,7 +146,7 @@ export function reasons(q: Question, a: Answers): Note[] {
       if (n === 1) return [{ label: 'Why this works', text: 'One day is a real start. Doing some activity, even below the guidelines, was linked to a lower risk of early death than doing none.', source: 'some' }, missed];
       if (n === 2) return [{ label: 'Why this works', text: 'Two days is what the World Health Organization recommends as a minimum for strength.', source: 'who' }, missed];
       if (n === 3) return [{ label: 'Why this works', text: 'The World Health Organization recommends at least two days. Three leaves you one to spare.', source: 'who' }, missed];
-      return [{ label: 'A thought', text: `${n === 7 ? 'Every day' : `${n} days`} is a lot to begin with. Two or three leaves more room to recover, and you can add days later.`, source: 'who' }, missed];
+      return [{ label: 'A thought', text: `${n === 7 ? 'Every day' : `${COUNT_WORD[n].replace(/^./, (x) => x.toUpperCase())} days`} is a lot to begin with. Two or three leaves more room to recover, and you can add days later.`, source: 'who' }, missed];
     }
     case 'place': return a.place && a.kit.length ? [{ label: 'What this changes', text: `Your first workout is now ${list(names)}.` }] : [];
     case 'careful':
@@ -192,7 +195,7 @@ export type Rule = Readonly<{ id: string; tab: string; lead: readonly Seg[]; sou
 export function rulesFor(a: Answers): Rule[] {
   const d = a.days.length || 2;
   return [
-    { id: 'days', tab: d === 1 ? 'Your day' : `Your ${d} days`, lead: [{ t: 'A guideline became' }, n(d === 1 ? 'your day.' : `your ${d} days.`)], source: d === 1 ? 'some' : 'who' },
+    { id: 'days', tab: d === 1 ? 'Your day' : `Your ${COUNT_WORD[d]} days`, lead: [{ t: 'A guideline became' }, n(d === 1 ? 'your day.' : `your ${COUNT_WORD[d]} days.`)], source: d === 1 ? 'some' : 'who' },
     { id: 'reserve', tab: 'Stopping early', lead: [{ t: 'A trial became' }, n('two repetitions left over.')], source: 'reserve' },
     { id: 'spread', tab: 'Your own pace', lead: [{ t: '585 people became' }, n('a plan that follows you.')], source: 'spread' },
   ];

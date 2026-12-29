@@ -28,7 +28,7 @@ const standard = {
   paper: '#fcfbf7', paperShade: '#f3f0e6', ink: '#193d38', soft: '#48635e', answer: '#0b6957',
   blank: '#fff3d6', blankEdge: '#ecd9a6', mist: '#ddf3f5', mistInk: '#174f57',
   deep: '#123a34', deepTop: '#1d5249', deepInk: '#fcfbf7', deepSoft: '#c6dcd5', choice: '#28594f', choiceOn: '#e6f4ee', choiceOnInk: '#0f332d',
-  care: '#fbe6cf', careInk: '#6b3512', scrim: 'rgba(9, 31, 27, 0.52)', hair: 'rgba(25, 61, 56, 0.14)', deepHair: 'rgba(252, 251, 247, 0.22)', clear: 'transparent',
+  care: '#fbe6cf', glow: 'rgba(255, 243, 214, 0.17)', read0: '#edf6f4', read1: '#f3f6ea', read2: '#fbf2dd', read3: '#fdeacb', careInk: '#6b3512', scrim: 'rgba(9, 31, 27, 0.52)', hair: 'rgba(25, 61, 56, 0.14)', deepHair: 'rgba(252, 251, 247, 0.22)', clear: 'transparent',
 } as const;
 
 export type Palette = { readonly [K in keyof typeof standard]: string };
@@ -36,7 +36,7 @@ export type Palette = { readonly [K in keyof typeof standard]: string };
 /** The easier-to-see look: white page, near-black ink, stronger edges. The layout and the words stay the same. */
 const clear: Palette = {
   ...standard, paper: '#ffffff', paperShade: '#eef4f1', ink: '#0a1f1c', soft: '#29413c', answer: '#00523f', blankEdge: '#b98a1f',
-  deep: '#082a25', deepTop: '#0c352f', deepSoft: '#e4f0ec', choice: '#1f4d44', choiceOn: '#ffffff', choiceOnInk: '#082a25', hair: 'rgba(10, 31, 28, 0.34)', deepHair: 'rgba(255, 255, 255, 0.5)',
+  deep: '#082a25', deepTop: '#0c352f', deepSoft: '#e4f0ec', choice: '#1f4d44', choiceOn: '#ffffff', choiceOnInk: '#082a25', hair: 'rgba(10, 31, 28, 0.34)', deepHair: 'rgba(255, 255, 255, 0.5)', read0: '#ffffff', read1: '#ffffff', read2: '#ffffff', read3: '#ffffff',
 };
 export const PALETTES: Record<Look, Palette> = { standard, clear };
 
@@ -44,7 +44,7 @@ export const sp = { s0: 0, s2: 2, s4: 4, s6: 6, s8: 8, s10: 10, s12: 12, s14: 14
 
 export const size = {
   margin: 28, trayMargin: 20, target: 48, button: 56, help: 26, day: 44, mark: 14, header: 56, progress: 3, maxText: 620,
-  pill: 24, sheet: 28, soft: 18, round: 999, hair: 1, edge: 1.5, plate: 300, stage: 330, range: 12, rangeDot: 4, blank: 128, rise: 10, below: 1200, peek: 46, handleW: 40, handleH: 4,
+  pill: 24, sheet: 28, soft: 18, round: 999, hair: 1, edge: 1.5, plate: 290, stage: 256, stageCompact: 184, scrollGap: 8, sheetMax: '88%', under: '99%', range: 12, rangeDot: 4, blank: 128, rise: 10, below: 1200, peek: 46, handleW: 40, handleH: 4,
 } as const;
 
 /** Size, line height, and how far each grows at the largest text setting. */
@@ -61,6 +61,11 @@ export const type = {
 } as const;
 export type TypeRole = keyof typeof type;
 export const CLEAR_GROWTH = 1.14;
+/** A small phone sets headings and answers a little tighter, so the sentence and its answers share the screen. Reading text stays. */
+export const COMPACT: Record<TypeRole, number> = { title: 0.84, display: 0.85, heading: 0.88, body: 0.95, note: 1, ui: 0.93, label: 1, small: 1, figure: 0.9 };
+export const compactBelow = { width: 372, height: 720 } as const;
 
-export const time = { word: 460, settle: 380, gap: 26, ghost: 150, tray: 460, quick: 160, sheet: 320, grow: 700, calm: 140 } as const;
+export const dim = { pressed: 0.72, ghost: 0.55, blank: 0.55, faint: 0.12, changed: 0.2 } as const;
+
+export const time = { word: 460, settle: 380, gap: 26, line: 70, after: 200, latest: 520, ghost: 150, tray: 460, quick: 160, sheet: 320, grow: 700, calm: 140 } as const;
 export const ease = { settle: 'cubic-bezier(.22,.8,.2,1)', out: 'cubic-bezier(.16,.84,.3,1)', leave: 'cubic-bezier(.4,0,.9,.6)' } as const;

@@ -3,25 +3,25 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, useWindowDimensions, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import { usePreviewTextScale } from '../shared/previewEnvironment';
 import { useReduceMotion } from '../shared/motionProvider';
-import { chosenFace, CLEAR_GROWTH, PALETTES, type, type FaceSet, type Look, type Palette, type TypeRole } from './tokens';
+import { chosenFace, CLEAR_GROWTH, COMPACT, compactBelow, PALETTES, type, type FaceSet, type Look, type Palette, type TypeRole } from './tokens';
 
 export type Reading = Readonly<{
-  c: Palette; face: FaceSet; look: Look; calm: boolean; /** Large text or a short window: document and answers scroll as one. */ stacked: boolean; large: boolean;
+  c: Palette; face: FaceSet; look: Look; calm: boolean; /** Large text or a short window: document and answers scroll as one. */ stacked: boolean; large: boolean; /** A small phone at ordinary text size. */ compact: boolean;
   set: (role: TypeRole) => TextStyle;
 }>;
 const ReadingContext = createContext<Reading | null>(null);
 const FACE = chosenFace();
 
 export function ReadingProvider({ look, children }: { look: Look; children: ReactNode }) {
-  const preview = usePreviewTextScale(), { height, fontScale } = useWindowDimensions(), calm = useReduceMotion();
+  const preview = usePreviewTextScale(), { width, height, fontScale } = useWindowDimensions(), calm = useReduceMotion();
   const value = useMemo<Reading>(() => {
-    const asked = preview ?? 1, large = asked * fontScale > 1.3, grow = look === 'clear' ? CLEAR_GROWTH : 1;
+    const asked = preview ?? 1, large = asked * fontScale > 1.3, grow = look === 'clear' ? CLEAR_GROWTH : 1, compact = !large && (width < compactBelow.width || height < compactBelow.height);
     const set = (role: TypeRole): TextStyle => {
-      const t = type[role], k = Math.min(t.cap, asked * grow), fontFamily = role === 'title' || role === 'display' || role === 'heading' || role === 'figure' ? FACE.display : role === 'body' || role === 'note' ? FACE.text : FACE.ui;
+      const t = type[role], k = Math.min(t.cap, asked * grow) * (compact ? COMPACT[role] : 1), fontFamily = role === 'title' || role === 'display' || role === 'heading' || role === 'figure' ? FACE.display : role === 'body' || role === 'note' ? FACE.text : FACE.ui;
       return { fontFamily, fontSize: t.size * k, lineHeight: Math.round(t.line * k), letterSpacing: t.track * k };
     };
-    return { c: PALETTES[look], face: FACE, look, calm, large, stacked: large || height < 620, set };
-  }, [look, preview, fontScale, height, calm]);
+    return { c: PALETTES[look], face: FACE, look, calm, large, compact, stacked: large || height < 620, set };
+  }, [look, preview, fontScale, width, height, calm]);
   return <ReadingContext.Provider value={value}>{children}</ReadingContext.Provider>;
 }
 export function useReading(): Reading {

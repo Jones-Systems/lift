@@ -1,0 +1,114 @@
+{
+  "id": "dumbbell-squat",
+  "version": 2,
+  "name": "Dumbbell squat",
+  "group": "Squat",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "sides"
+  },
+  "load": {
+    "kind": "dumbbells",
+    "share": 0.25
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 0.5,
+    "out": 2.1,
+    "end": 0.2,
+    "back": 1.9
+  },
+  "feet": {
+    "width": 1.2,
+    "toeOut": 9
+  },
+  "pose": {
+    "knee": [
+      6,
+      92
+    ],
+    "pelvis": [
+      4,
+      33
+    ],
+    "lumbar": [
+      0,
+      6
+    ],
+    "neck": [
+      -3,
+      -26
+    ],
+    "retract": 2,
+    "elbow": 10
+  },
+  "elbows": [
+    [
+      0.35,
+      0,
+      -1
+    ],
+    [
+      0.35,
+      0,
+      -1
+    ]
+  ],
+  "muscles": {
+    "primary": [
+      "quads",
+      "gluteMax"
+    ],
+    "secondary": [
+      "adductors",
+      "hams"
+    ],
+    "stabilizer": [
+      "erectors",
+      "calves",
+      "gluteMed",
+      "abs",
+      "forearm",
+      "trapUpper"
+    ]
+  },
+  "cues": [
+    "Sit down between your feet",
+    "Knees travel in line with the toes",
+    "Whole foot stays flat"
+  ],
+  "targets": {
+    "hip": {
+      "range": [
+        85,
+        115
+      ],
+      "basis": "estimate"
+    },
+    "knee": {
+      "range": [
+        90,
+        115
+      ],
+      "basis": "estimate"
+    },
+    "trunk": {
+      "range": [
+        20,
+        45
+      ],
+      "basis": "estimate"
+    },
+    "ankle": {
+      "range": [
+        10,
+        32
+      ],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

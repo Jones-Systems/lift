@@ -19,12 +19,12 @@ export type Answers = Readonly<{
   goals: readonly Goal[]; look: 'standard' | 'clear' | null; start: Start | null; days: readonly Day[]; minutes: Minutes | null;
   place: Place | null; kit: readonly Kit[]; /** `[]` with `areasSaid` true means nothing to work around. */ areas: readonly Area[]; areasSaid: boolean; areasPrivate: boolean;
   change: Change | null; health: Health | null; age: Age | null; /** Pounds. Null until given. */ weight: number | null; unit: Unit; reminder: Reminder; name: string;
-  /** Slot to the movement the person chose in its place. */ swaps: Readonly<Record<string, string>>;
+  /** Slot to the movement the person chose in its place. */ swaps: Readonly<Record<string, string>>; /** "slot:set" to the repetitions chosen for that set. */ reps: Readonly<Record<string, number>>;
 }>;
 
 export const EMPTY: Answers = {
   goals: [], look: null, start: null, days: [], minutes: null, place: null, kit: [], areas: [], areasSaid: false, areasPrivate: false,
-  change: null, health: null, age: null, weight: null, unit: 'lb', reminder: 'none', name: '', swaps: {},
+  change: null, health: null, age: null, weight: null, unit: 'lb', reminder: 'none', name: '', swaps: {}, reps: {},
 };
 /** What a later screen shows when it is opened directly. */
 export const SAMPLE: Answers = {
@@ -103,6 +103,7 @@ export const MOVES: readonly Move[] = [
   m('chest-press', 'Chest press machine', 'push', ['machines'], 'machine', ['Set the handles level with your chest.', 'Keep your back on the pad.', 'Press, then return slowly.']),
   m('bench-press', 'Bench press', 'push', ['barbell'], 'heavy', ['Feet flat on the floor.', 'Lower the bar with control.', 'Press up and slightly back.'], 'bench-press'),
   m('dumbbell-row', 'Dumbbell row', 'pull', ['dumbbells'], 'heavy', ['Hinge forward with a long back.', 'Pull your elbows toward your hips.', 'Lower slowly.'], 'dumbbell-row'),
+  m('one-arm-row', 'One-arm row on a chair', 'pull', ['dumbbells', 'chair'], 'heavy', ['Rest one hand on the seat of a sturdy chair.', 'Pull the dumbbell toward your hip.', 'Lower slowly, then change sides.']),
   m('band-row', 'Band row', 'pull', ['bands'], 'band', ['Loop the band around something that cannot move.', 'Pull your elbows back past your ribs.', 'Let it return slowly.']),
   m('cable-row', 'Seated cable row', 'pull', ['machines'], 'machine', ['Sit tall with soft knees.', 'Pull the handle to your belly.', 'Reach forward without rounding.']),
   m('prone-lift', 'Face-down arm lift', 'pull', [], 'body', ['Lie face down, arms out to the sides.', 'Lift your hands a little off the floor.', 'Pause, then lower.']),
@@ -145,7 +146,7 @@ function preferred(a: Answers, slot: SlotId): string {
   switch (slot) {
     case 'squat': return care('knees') || care('balance') ? (kit('chair') ? 'chair-squat' : kit('machines') ? 'leg-press' : 'bodyweight-squat') : regular && kit('barbell') && !care('neck') && !care('shoulders') && !care('back') ? 'back-squat' : kit('dumbbells') ? 'dumbbell-squat' : kit('machines') ? 'leg-press' : 'bodyweight-squat';
     case 'push': return care('wrists') || care('shoulders') ? (kit('dumbbells') ? 'floor-press' : kit('machines') ? 'chest-press' : 'counter-push-up') : regular ? (kit('barbell') ? 'bench-press' : 'push-up') : kit('machines') ? 'chest-press' : kit('dumbbells') ? 'floor-press' : 'counter-push-up';
-    case 'pull': return kit('machines') ? 'cable-row' : kit('dumbbells') && !care('back') ? 'dumbbell-row' : kit('bands') ? 'band-row' : kit('dumbbells') ? 'dumbbell-row' : 'prone-lift';
+    case 'pull': return kit('machines') ? 'cable-row' : kit('dumbbells') && !care('back') ? 'dumbbell-row' : kit('dumbbells') && kit('chair') ? 'one-arm-row' : kit('bands') ? 'band-row' : kit('dumbbells') ? 'dumbbell-row' : 'prone-lift';
     case 'hinge': return care('back') ? 'bridge' : regular && kit('barbell') ? 'romanian-deadlift' : kit('dumbbells') ? 'dumbbell-rdl' : 'bridge';
     case 'calf': return care('balance') || care('ankles') ? 'wall-calf' : 'calf-raise';
     case 'shoulder': return kit('dumbbells') && !care('shoulders') && !care('neck') ? 'lateral-raise' : 'wall-slide';
@@ -177,7 +178,7 @@ export function firstWorkout(a: Answers): PlanRow[] {
   return ORDER.filter((slot) => choicesFor(a, slot).length > 0).slice(0, COUNT[minutes]).map((slot) => {
     const choices = choicesFor(a, slot), asked = a.swaps[slot], move = choices.find((x) => x.id === asked) ?? choices[0];
     const load = loadText(a, move), reps = move.load === 'body' || move.load === 'light' ? 10 : 8;
-    const sets = Array.from({ length: setsPerMove(a) }, (_, i): SetPlan => ({ reps: i === 0 ? reps : reps - (a.start === 'regular' ? i : 0), load }));
+    const sets = Array.from({ length: setsPerMove(a) }, (_, i): SetPlan => ({ reps: a.reps[`${slot}:${i}`] ?? (i === 0 ? reps : reps - (a.start === 'regular' ? i : 0)), load }));
     return { slot, move, sets, held: unsure && LOADS[slot].some((x) => a.areas.includes(x)), swapped: move.id !== choices[0].id, why: whyOf(a, slot, move) };
   });
 }
@@ -196,6 +197,12 @@ function whyOf(a: Answers, slot: SlotId, move: Move): string {
 export const heldCount = (rows: readonly PlanRow[]): number => rows.filter((r) => r.held).length;
 export const warmUpMinutes = (a: Answers): number => (a.age === '65' ? 8 : a.age === '55' ? 7 : 5);
 export const needsClinician = (a: Answers): boolean => a.health === 'known' || a.health === 'symptoms' || a.change === 'yes' || a.change === 'unsure';
+
+/** "2 sets of 8", or each number when they differ. */
+export function doseText(sets: readonly SetPlan[]): string {
+  const same = sets.every((x) => x.reps === sets[0].reps);
+  return `${sets.length} sets of ${same ? sets[0].reps : sets.map((x) => x.reps).join(', ').replace(/, (\d+)$/, ' and $1')}, ${sets[0].load}`;
+}
 
 /** The next three training days from today, with the first one never earlier than tomorrow. */
 export function upcoming(a: Answers, now: Date, count = 3): { day: Day; date: Date }[] {
