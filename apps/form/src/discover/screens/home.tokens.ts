@@ -19,7 +19,7 @@ export const h = StyleSheet.create({
   pieces: { gap: 12, paddingHorizontal: space.edge }, piecesBox: { marginTop: 14 },
   piece: { width: 132 }, pieceArt: { height: 112, marginBottom: 6 },
   /* the group */
-  group: { gap: 10 }, shares: { flexDirection: 'row', gap: 4, height: 10 }, share: { flex: 1, borderRadius: 5, overflow: 'hidden' }, shareFill: { flex: 1, borderRadius: 5, transformOrigin: 'left' },
+  group: { gap: 10 }, /* clear of the coach button */ beside: { paddingRight: 64 }, shares: { flexDirection: 'row', gap: 4, height: 10 }, share: { flex: 1, borderRadius: 5, overflow: 'hidden' }, shareFill: { flex: 1, borderRadius: 5, transformOrigin: 'left' },
   read: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60 },
   /* workout tab */
   plan: { marginBottom: 30 },
@@ -66,6 +66,8 @@ export const h = StyleSheet.create({
   marks: { flexDirection: 'row', marginTop: 4 }, markSlot: { flex: 1 }, markInner: { alignItems: 'center', gap: 5, paddingVertical: 4 },
   markArt: { height: 48, justifyContent: 'flex-end' }, mark: { width: 24, borderRadius: 4 }, noMark: { width: 24, height: 3, borderRadius: 2 },
   markName: { minWidth: 36, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  /* small distances */
+  kinds: { marginBottom: 18 }, apart: { marginTop: 18 }, near: { marginTop: 13 }, setMore: { minWidth: 64 },
   dayCard: { borderRadius: round.tile, padding: 18, gap: 2 }, dayLinks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 18 },
 });
 export const chart = { height: 142 };

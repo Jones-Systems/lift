@@ -122,7 +122,7 @@ export function Session({ id }: { id: string }) {
       </Tap>
     </View>
     <View style={n.person}><Mover hero item={item} playing={!calm} label={item.name} /></View>
-    {full ? <Words center soft style={{ marginBottom: 14 }}>All {move.sets.length} sets done. The last was {amount(set)}, {load(set)}.</Words> : <View style={n.tune}>
+    {full ? <Words center soft style={n.allDone}>All {move.sets.length} sets done. The last was {amount(set)}, {load(set)}.</Words> : <View style={n.tune}>
       {planned.seconds ? <Tune label="Seconds" value={String(planned.seconds)} count={planned.seconds} less={planned.seconds > 5 ? () => setDraft({ ...planned, seconds: planned.seconds! - 5 }) : undefined} more={() => setDraft({ ...planned, seconds: planned.seconds! + 5 })} />
         : <Tune label="Reps" value={String(planned.reps)} count={planned.reps ?? 0} less={(planned.reps ?? 0) > 1 ? () => setDraft({ ...planned, reps: planned.reps! - 1 }) : undefined} more={() => setDraft({ ...planned, reps: (planned.reps ?? 0) + 1 })} />}
       <Tune label="Weight" value={load(planned)} count={planned.load ?? 0} less={planned.load !== null ? () => setDraft({ ...planned, load: nextLoad(planned.load, -1, unit) }) : undefined} more={() => setDraft({ ...planned, load: nextLoad(planned.load, 1, unit) })} />

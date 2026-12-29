@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSkin, Words } from '../theme';
 import { Pinned, Tap, Tick } from './motion';
+import { p } from './paper.tokens';
 
 export type Change = { text: string; undo?: () => void; n: number };
 /** What just changed, said where it changed, with Undo beside it. It stays for eight seconds. */
@@ -19,13 +20,9 @@ export function Changed({ change, clear, style }: { change: Change | null; clear
   const [drawn, draw] = useState(0);
   useEffect(() => { if (change) draw(change.n); }, [change]);
   if (!change) return null;
-  return <Pinned key={change.n} from={8} style={[s.line, style]}>
+  return <Pinned key={change.n} from={8} style={[p.changed, style]}>
     <Tick key={change.n} on={drawn === change.n} color={skin.action} size={20} />
-    <Words as="label" live style={s.words}>{change.text}</Words>
-    {change.undo && <Tap label="Undo" onPress={() => { change.undo?.(); clear(); }}><View style={[s.undo, { borderColor: skin.idle }]}><Words as="label" color={skin.action}>Undo</Words></View></Tap>}
+    <Words as="label" live style={p.changedWords}>{change.text}</Words>
+    {change.undo && <Tap label="Undo" onPress={() => { change.undo?.(); clear(); }}><View style={[p.undo, { borderColor: skin.idle }]}><Words as="label" color={skin.action}>Undo</Words></View></Tap>}
   </Pinned>;
 }
-const s = StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 }, words: { flexShrink: 1 },
-  undo: { minHeight: 44, minWidth: 72, borderRadius: 14, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 },
-});

@@ -58,7 +58,7 @@ function Opened({ plan, move, say, index }: { plan: PlannedWorkout; move: Planne
       {move.sets.map((s, i) => <Tap key={i} label={`Set ${i + 1}: ${amount(s)}, ${load(s)}. Change it`} state={{ selected: i === picked }} onPress={() => pick(i === picked ? null : i)}>
         <View style={[h.set, { backgroundColor: i === picked ? skin.sun : skin.quiet }]}><Words as="label">{amount(s)}</Words><Words as="small" color={i === picked ? skin.ink : skin.soft}>{load(s)}</Words></View>
       </Tap>)}
-      <Tap label="Add a set" onPress={() => save([...move.sets, move.sets[move.sets.length - 1]], 'One more set added')}><View style={[h.set, { minWidth: 64 }]}><Icon name="plus" color={skin.action} /></View></Tap>
+      <Tap label="Add a set" onPress={() => save([...move.sets, move.sets[move.sets.length - 1]], 'One more set added')}><View style={[h.set, h.setMore]}><Icon name="plus" color={skin.action} /></View></Tap>
     </ScrollView>
     <Changed {...sets} />
     {set && <View style={[h.open, { paddingBottom: 0 }]}>
@@ -131,7 +131,7 @@ export function WorkoutScreen() {
           </View>
         </Tap>
         {on && <>
-          <View style={[h.actions, h.upNext, { marginTop: 14 }]}>
+          <View style={[h.actions, h.upNext, h.near]}>
             {count ? <Button label={live?.workoutId === plan.id ? 'Carry on' : 'See it and start'} icon="play" style={h.grow} onPress={() => live?.workoutId === plan.id ? nav.go({ screen: 'session', id: plan.id }) : nav.open({ kind: 'start', workoutId: plan.id })} />
               : <Button label="Find a movement" icon="search" style={h.grow} onPress={() => nav.go({ screen: 'library' })} />}
             {count > 0 && <Button quiet label={editing ? 'Done' : 'Edit'} hint="Changes what is in this workout" onPress={() => { edit(!editing); setOpen(null); }} />}

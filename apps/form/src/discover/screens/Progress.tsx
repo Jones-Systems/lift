@@ -90,7 +90,7 @@ export function ProgressScreen() {
   const sessions = chosen.rows.length;
   return <Page title="Progress">
     <Choice fill label="What to show" value={what} onChange={id => { setWhat(id); }} options={[{ id: 'weight', label: 'Weight lifted' }, { id: 'minutes', label: 'Minutes' }]} />
-    <View style={[g.tight, { marginTop: 18 }]}>
+    <View style={[g.tight, h.apart]}>
       <View style={h.line}><Words soft>{chosen.full}, {sessions} {sessions === 1 ? 'session' : 'sessions'}</Words><Ask topic={what === 'weight' ? 'total' : 'minutes'} /></View>
       <Roll value={chosen.value}><Words as="display" live>{what === 'weight' ? weigh(chosen.value, prefs.unit) : `${chosen.value.toLocaleString('en-US')}\u00a0min`}</Words></Roll>
     </View>
@@ -98,7 +98,7 @@ export function ProgressScreen() {
     {what === 'minutes' && kind === 'all' && <View style={h.legend}>{([['Workouts', skin.bar], ['Short sessions', skin.brief]] as const).map(([label, color]) =>
       <View key={label} style={h.line}><View style={[h.legendMark, { backgroundColor: color }]} /><Words as="small">{label}</Words></View>)}</View>}
     <Choice fill label="How far back" value={span} onChange={id => { setSpan(id); pick(null); }} options={[{ id: 'weeks', label: 'Weeks' }, { id: 'months', label: 'Months' }, { id: 'all', label: 'All time' }]} />
-    <View style={[g.wrap, { marginTop: 12 }]}>
+    <View style={[g.wrap, h.near]}>
       {([['full', 'Workouts only'], ['brief', 'Short sessions only']] as const).map(([id, label]) => <Chip key={id} label={label} selected={kind === id} onPress={() => { setKind(kind === id ? 'all' : id); if (id === 'brief') setWhat('minutes'); pick(null); }} />)}
     </View>
     <Pinned style={g.block}><Words as="heading">What you worked</Words>

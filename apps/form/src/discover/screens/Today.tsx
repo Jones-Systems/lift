@@ -135,7 +135,7 @@ export function Today() {
     <Pinned style={[g.block, h.group]}>
       <View style={h.line}><Words as="heading">Your Tuesday group</Words><Ask topic="group" /></View>
       <Group done={together} planned={12} />
-      <Words soft>{together} of 12 sessions done together this week</Words>
+      <Words soft style={h.beside}>{together} of 12 sessions done together this week</Words>
     </Pinned>
     <Pinned style={g.block}><Tap label={`Read: ${read.title}`} onPress={() => nav.go({ screen: 'article', id: read.slug })} lift={0.4}>
       <Words as="small" soft>Worth a read, {read.minutes} min</Words>

@@ -16,6 +16,7 @@ export const n = StyleSheet.create({
   count: { fontSize: 76, lineHeight: 88, fontVariant: ['tabular-nums'] },
   big: { fontSize: 46, lineHeight: 54, fontVariant: ['tabular-nums'] },
   next: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 14 }, nextArt: { width: 92, height: 88, borderRadius: round.control },
+  allDone: { marginBottom: 14 },
   /* finish */
   rise: { position: 'absolute', left: -60, right: -60, bottom: 0, height: '78%', transformOrigin: 'bottom' },
   end: { flexGrow: 1, justifyContent: 'center', gap: 22 }, sums: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 34, rowGap: 14 },

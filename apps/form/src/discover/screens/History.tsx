@@ -73,7 +73,7 @@ export function History({ day }: { day?: string }) {
   const [count, setCount] = useState(5);
   const weeks = useMemo(() => byWeek(past.filter(row => kind === 'all' || !!row.snack === (kind === 'brief'))), [past, kind]);
   return <Page title="History" back>
-    <Choice<Kind> fill label="Which sessions" value={kind} onChange={setKind} options={[{ id: 'all', label: 'All' }, { id: 'full', label: 'Workouts' }, { id: 'brief', label: 'Short', say: 'Short sessions' }]} style={{ marginBottom: 18 }} />
+    <Choice<Kind> fill label="Which sessions" value={kind} onChange={setKind} options={[{ id: 'all', label: 'All' }, { id: 'full', label: 'Workouts' }, { id: 'brief', label: 'Short', say: 'Short sessions' }]} style={h.kinds} />
     {weeks.slice(0, count).map((week, i) => <WeekCard key={kind + week.from + (day ?? '')} week={week} first={week.rows.find(row => row.date === day)?.date ?? (i === 0 && !day ? week.rows[0].date : null)} />)}
     {!weeks.length && <Words soft>Nothing of this kind yet.</Words>}
     {count < weeks.length && <Button quiet label="Show earlier weeks" onPress={() => setCount(n => n + 6)} />}
