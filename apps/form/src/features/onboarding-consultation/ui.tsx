@@ -70,10 +70,10 @@ export function TextLink({ label, onPress, testID, icon, accessibilityLabel }: {
 
 /** A small filled question mark that opens a short explanation. */
 export function Help({ about, onPress, testID }: { about: string; onPress: () => void; testID?: string }) {
-  const { c } = useLook(), deep = useDeep();
+  const { c, scale } = useLook(), deep = useDeep(), d = Math.round(24 * Math.min(scale, 1.5));
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`About ${about}`} onPress={onPress} hitSlop={10} style={({ pressed }) => [s.help, { opacity: pressed ? 0.7 : 1 }]}>
-      <View style={[s.helpDot, { backgroundColor: deep ? c.onDeepSoft : c.green }]}><Text style={[s.helpMark, { color: deep ? c.deep : '#fff' }]}>?</Text></View>
+      <View style={[s.helpDot, { width: d, height: d, borderRadius: d / 2, backgroundColor: deep ? c.onDeepSoft : c.green }]}><Text style={[s.helpMark, { fontSize: d * 0.67, lineHeight: d * 0.84, color: deep ? c.deep : '#fff' }]}>?</Text></View>
     </Pressable>
   );
 }
@@ -94,7 +94,7 @@ export function Answer({ title, detail, selected, onPress, testID, many, voice, 
   const ring = deep ? c.onDeepSoft : selected ? c.green : c.soft;
   return (
     <Laid order={order}>
-      <Pressable ref={row} testID={testID} accessibilityRole={many ? 'checkbox' : 'radio'} accessibilityState={{ checked: selected }} accessibilityLabel={detail ? `${title}. ${detail}` : title} onPress={() => { onPress(); reveal(row.current); }}
+      <Pressable ref={row} testID={testID} accessibilityRole={many ? 'checkbox' : 'radio'} accessibilityState={{ checked: selected }} aria-checked={selected} accessibilityLabel={detail ? `${title}. ${detail}` : title} onPress={() => { onPress(); reveal(row.current); }}
         style={({ pressed }) => [s.answer, { opacity: pressed ? 0.75 : 1 }, easier && { marginBottom: 6, borderWidth: 1.5, borderColor: deep ? c.deepLine : c.faint }]}>
         <Reanimated.View style={[StyleSheet.absoluteFill, s.answerFill, { backgroundColor: deep ? c.deepLift : c.wash }, fill]} />
         <View style={[many ? s.box : s.ring, { borderColor: ring }]}><Reanimated.View style={[many ? s.boxDot : s.ringDot, { backgroundColor: deep ? c.glow : c.green }, dot]} /></View>
@@ -113,8 +113,8 @@ export function Pick({ label, selected, onPress, testID, many, style, spoken }: 
   const { c } = useLook(), deep = useDeep();
   const back = selected ? (deep ? c.glow : c.green) : deep ? c.deepLift : c.raised;
   return (
-    <Pressable testID={testID} accessibilityRole={many ? 'checkbox' : 'radio'} accessibilityState={{ checked: selected }} accessibilityLabel={spoken ?? label} onPress={onPress}
-      style={({ pressed }) => [s.pick, { backgroundColor: back, borderColor: selected ? back : deep ? c.deepLine : c.faint, opacity: pressed ? 0.8 : 1 }, style]}>
+    <Pressable testID={testID} accessibilityRole={many ? 'checkbox' : 'radio'} accessibilityState={{ checked: selected }} aria-checked={selected} accessibilityLabel={spoken ?? label} onPress={onPress}
+      style={({ pressed }) => [s.pick, { backgroundColor: back, borderColor: selected ? back : deep ? c.deepLine : c.edge, opacity: pressed ? 0.8 : 1 }, style]}>
       <T role="strong" style={[s.center, { color: selected ? (deep ? c.onGlow : c.onGreen) : deep ? c.onDeep : c.ink }]}>{label}</T>
     </Pressable>
   );
@@ -139,10 +139,10 @@ export function Sheet({ overlay, onClose, bottom }: { overlay: Overlay; onClose:
       <Reanimated.View entering={reduce ? undefined : FadeIn.duration(180)} exiting={reduce ? undefined : FadeOut.duration(140)} style={StyleSheet.absoluteFill}>
         <Pressable accessibilityLabel="Close" accessibilityRole="button" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: c.veil }]} />
       </Reanimated.View>
-      <Reanimated.View ref={card as never} entering={reduce ? undefined : SlideInDown.duration(340).easing(settle)} exiting={reduce ? undefined : SlideOutDown.duration(200)}
-        {...({ tabIndex: -1 } as object)} style={[s.sheet, { backgroundColor: c.paper, maxHeight: height * 0.86 }]}>
+      <Reanimated.View entering={reduce ? undefined : SlideInDown.duration(340).easing(settle)} exiting={reduce ? undefined : SlideOutDown.duration(200)}
+        style={[s.sheet, { backgroundColor: c.paper, maxHeight: height * 0.86 }]}>
         <OnDeep deep={false}>
-          <View style={s.sheetHead}>
+          <View ref={card} {...({ tabIndex: -1 } as object)} style={s.sheetHead}>
             <T role="heading" accessibilityRole="header" style={s.fill}>{overlay.title}</T>
             <Pressable testID="consult-sheet-close" accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[s.close, { backgroundColor: c.wash }]}><Icon name="x" size="inline" color={c.ink} /></Pressable>
           </View>
@@ -182,15 +182,15 @@ export const s = StyleSheet.create({
   fill: { flex: 1 }, center: { textAlign: 'center' }, underline: { textDecorationLine: 'underline' },
   button: { minHeight: 56, borderRadius: 28, paddingHorizontal: 24, paddingVertical: 12, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' },
   buttonQuiet: { minHeight: 46, paddingVertical: 6 },
-  link: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', paddingVertical: 4 },
-  help: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }, helpDot: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  helpMark: { fontFamily: 'AtkinsonNext700', fontSize: 16, lineHeight: 20 },
+  link: { minHeight: 44, marginVertical: -6, flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', paddingVertical: 4 },
+  help: { width: 44, height: 44, marginVertical: -7, marginRight: -10, alignItems: 'center', justifyContent: 'center' }, helpDot: { alignItems: 'center', justifyContent: 'center' },
+  helpMark: { fontFamily: 'AtkinsonNext700' },
   answer: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 24 }, answerFill: { borderRadius: 24 },
   ring: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, ringDot: { width: 12, height: 12, borderRadius: 6 },
   box: { width: 24, height: 24, borderRadius: 8, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, boxDot: { width: 12, height: 12, borderRadius: 4 },
   pick: { minHeight: 48, borderRadius: 24, borderWidth: 1.5, paddingHorizontal: 18, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 30, borderTopRightRadius: 30, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: gutter, paddingTop: 22, paddingBottom: 12 },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 30, borderTopRightRadius: 30 },
+  sheetHead: { ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null), flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: gutter, paddingTop: 22, paddingBottom: 12 },
   close: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   source: { gap: 6 }, ref: { minHeight: 40, flexDirection: 'row', alignItems: 'center' },
 });

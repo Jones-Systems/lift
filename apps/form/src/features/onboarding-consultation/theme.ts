@@ -21,13 +21,13 @@ export const fontFiles = {
 
 const STANDARD = {
   wall: '#f8f5ec', wallEdge: '#eaf1ea', light: '#fff3d6', paper: '#fcfbf7', raised: '#fffefb',
-  ink: '#193d38', soft: '#4a6761', faint: '#d6dfd4', green: '#0b6957', wash: '#dcebe2', onGreen: '#ffffff', mark: '#ffe9b8',
+  ink: '#193d38', soft: '#4a6761', faint: '#d6dfd4', edge: '#a9bcaf', green: '#0b6957', wash: '#dcebe2', onGreen: '#ffffff', mark: '#ffe9b8',
   deep: '#12403a', deepLift: '#1b5249', onDeep: '#fbf7ec', onDeepSoft: '#c9dbd1', glow: '#f3dca6', onGlow: '#1c3a33', deepLine: '#3d6d63',
   warn: '#fdf0dc', warnInk: '#6b3f0c', veil: 'rgba(10,32,28,0.45)',
 };
 export type Palette = typeof STANDARD;
 const EASIER: Palette = {
-  ...STANDARD, wall: '#ffffff', wallEdge: '#ffffff', light: '#ffffff', paper: '#ffffff', raised: '#ffffff', ink: '#071f1b', soft: '#24423c', faint: '#7b928b',
+  ...STANDARD, wall: '#ffffff', wallEdge: '#ffffff', light: '#ffffff', paper: '#ffffff', raised: '#ffffff', ink: '#071f1b', soft: '#24423c', faint: '#7b928b', edge: '#7b928b',
   green: '#075245', wash: '#cfe6da', deep: '#08302a', deepLift: '#11463d', onDeep: '#ffffff', onDeepSoft: '#e6f0ea', glow: '#ffe3a3', deepLine: '#86ada3',
 };
 
@@ -69,7 +69,8 @@ export function useMakeLook(easier: boolean): Look {
       // Display sizes grow less than reading sizes, so large text never pushes a question off the screen.
       const big = r.size >= 28;
       const k = (big ? 1 + (Math.min(scale, 2) - 1) * 0.42 : scale) * (big ? narrow : 1);
-      const bold = easier && r.family === face.text ? face.medium : r.family;
+      // Easier to see: everything a size step heavier, the serif too, so emphasis stays where it was.
+      const bold = !easier || big ? r.family : r.family === face.text ? face.medium : r.family === face.voice ? face.voiceStrong : r.family;
       return { fontFamily: bold, fontSize: Math.round(r.size * k), lineHeight: Math.round(r.line * k), letterSpacing: r.spacing };
     },
   };

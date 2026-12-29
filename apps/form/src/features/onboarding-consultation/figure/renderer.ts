@@ -303,12 +303,18 @@ export class PersonRenderer {
   private props(p: Picture, vp: M4, svp: M4, L: number[], eye: number[], room: Room | null): void {
     const { move, row } = p; if (!move.bells && !move.furniture.length) return;
     const gl = this.gl, s = room ? this.program('prop', PROP, FS_PROP) : this.program('prop-depth', PROP, FS_FLAT), x = this.body.names.length * STRIDE; gl.useProgram(s.p); gl.uniformMatrix4fv(s.u('uVP'), false, vp); gl.uniformMatrix4fv(s.u('uSVP'), false, svp); if (room) this.lights(s, eye, L, room);
-    const put = (m: Mesh, at: M4, paint: 'metal' | 'rubber' | 'wood', gloss: number) => { if (room) { gl.uniform3fv(s.u('uColor'), rgb(room[paint])); gl.uniform1f(s.u('uGloss'), gloss); gl.uniform1f(s.u('uWood'), paint === 'wood' ? 1 : 0); } gl.uniformMatrix4fv(s.u('uM'), false, at); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, m.type, 0); };
+    const put = (m: Mesh, at: M4, paint: 'metal' | 'rubber' | 'wood' | 'pad' | 'band', gloss: number) => { if (room) { gl.uniform3fv(s.u('uColor'), rgb(room[paint])); gl.uniform1f(s.u('uGloss'), gloss); gl.uniform1f(s.u('uWood'), paint === 'wood' ? 1 : 0); } gl.uniformMatrix4fv(s.u('uM'), false, at); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, m.type, 0); };
     for (let i = 0; i < move.bells; i += 1) {
       const at = [row[x + 3 + i * 3], row[x + 4 + i * 3], row[x + 5 + i * 3]], d = [row[x + 9 + i * 3], row[x + 10 + i * 3], row[x + 11 + i * 3]];
+      if (move.band) {
+        // A handle, the two straps that hold it, and the band itself, which grows thinner as it is pulled out.
+        const to = [0, 1, 2].map((r) => move.band![r] - at[r]), far = Math.hypot(to[0], to[1], to[2]), ring = at.map((v, r) => v + to[r] / far * 0.13), thick = 0.0052 * Math.sqrt(0.8 / Math.max(0.3, far));
+        const line = (a: number[], b: number[], r: number, paint: 'metal' | 'rubber' | 'band') => { const v = [0, 1, 2].map((n) => b[n] - a[n]); put(this.shapes.rod, placeAlong([0, 1, 2].map((n) => (a[n] + b[n]) / 2), v, [Math.hypot(v[0], v[1], v[2]) / 2, r, r]), paint, 0.15); };
+        const ends = [-1, 1].map((k) => at.map((v, r) => v + d[r] * k * 0.066)); line(ends[0], ends[1], 0.0145, 'rubber'); for (const end of ends) line(end, ring, 0.0035, 'band'); line(ring, [...move.band], thick, 'band'); continue;
+      }
       put(this.shapes.rod, placeAlong(at, d, [0.075, 0.0145, 0.0145]), 'metal', 0.8); for (const k of [-1, 1]) put(this.shapes.bell, placeAlong([0, 1, 2].map((r) => at[r] + d[r] * k * 0.1), d.map((q) => q * k), [0.036, 0.055, 0.055]), 'rubber', 0.3);
     }
-    for (const f of move.furniture) put(this.shapes.box, placeAlong(f.at, f.along, f.half), f.paint, f.paint === 'wood' ? 0.12 : 0.4);
+    for (const f of move.furniture) put(this.shapes.box, placeAlong(f.at, f.along, f.half), f.paint, f.paint === 'metal' ? 0.4 : 0.12);
   }
 }
 const CORNERS = [-1, 1].flatMap((i) => [-1, 1].flatMap((j) => [-1, 1].map((k) => [i, j, k])));

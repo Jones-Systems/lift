@@ -4,7 +4,8 @@ import type { Overlay } from './ui';
 import type { Answers, ScreenId } from './model';
 import type { SourceId } from './sources';
 
-export type Change = { where: string; text: string; before: Answers } | null;
+/** What changed and where, with the values to put back. Nothing else is touched by Undo. */
+export type Change = { where: string; text: string; undo: Partial<Answers>; times: number } | null;
 export type Flow = {
   a: Answers; screen: ScreenId;
   set: (patch: Partial<Answers>) => void;

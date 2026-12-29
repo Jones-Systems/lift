@@ -1,0 +1,74 @@
+// Two movements that carry the body from two feet to one: a supported stand on one leg, and a low step up and down.
+// Feet stay where they are planted, the body's weight is kept above the foot that carries it, and knees and hips follow.
+import type { Body, Side } from '../../shared/figure3d/body';
+import { SIDES } from '../../shared/figure3d/body';
+import { read, type Exercise } from '../../shared/figure3d/exercise';
+import { add, clamp, unit, type Vec } from '../../shared/figure3d/math';
+import { createClip, phaseAt, type Clip } from '../../shared/figure3d/motion';
+import { at, centreOfMass, createGrasp, kneeDistance, solveArm, solveFoot, solveLeg, solveTrunk, type Bones, type FootContact } from '../../shared/figure3d/solve';
+import { finish, hang, openHands, shoulderOf, sideOf } from './arms';
+import { COUNTER, STEP } from './furniture';
+
+const ease = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * t * (t * (6 * t - 15) + 10); };
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+type Stance = { feet: Record<Side, FootContact>; /** Where the weight belongs, left to right and front to back. */ over: [number, number]; /** Height of the hips. */ hips: (bones: Bones, x: number, z: number) => number };
+
+/** Trunk and legs above two placed feet, with the hips moved until the whole body balances over `over`. */
+function balance(body: Body, e: Exercise, d: number, s: Stance, arms: (bones: Bones) => void, guess: { x: number; z: number }): Bones {
+  const trunk = { pelvisTilt: read(e.pose.pelvis, d), lumbar: read(e.pose.lumbar, d), neck: read(e.pose.neck, d) };
+  let { x, z } = guess, bones: Bones = {};
+  for (let i = 0; i < 12; i += 1) {
+    const feet: Bones = {}, ankle = { L: solveFoot(body, feet, 'L', s.feet.L), R: solveFoot(body, feet, 'R', s.feet.R) };
+    bones = solveTrunk(body, [x, 0, z], trunk); const y = s.hips(bones, x, z); bones = solveTrunk(body, [x, y, z], trunk); Object.assign(bones, feet);
+    for (const S of SIDES) { const turnOut = s.feet[S].yaw * Math.PI / 180; solveLeg(body, bones, S, ankle[S], unit([Math.sin(turnOut), 0, Math.cos(turnOut)])); }
+    arms(bones);
+    const c = centreOfMass(body, bones), dx = s.over[0] - c[0], dz = s.over[1] - c[2]; if (Math.hypot(dx, dz) < 1e-5) break; x += dx * 1.1; z += dz * 1.1;
+  }
+  guess.x = x; guess.z = z; return bones;
+}
+/** Hip height at which a leg on `ankle` has its knee bent by `knee` degrees. */
+function above(body: Body, bones: Bones, S: Side, ankle: Vec, knee: number): number {
+  const hip = at(body, bones, 'pelvis', body.leg[S].hip), reach = kneeDistance(body, S, knee), dx = hip[0] - ankle[0], dz = hip[2] - ankle[2];
+  return ankle[1] + Math.sqrt(Math.max(0.01, reach * reach - dx * dx - dz * dz)) - (hip[1] - bones.pelvis.p[1]);
+}
+/** An arm that hangs beside the body, `ahead` metres in front of the shoulder. */
+function relaxed(body: Body, e: Exercise, bones: Bones, S: Side, d: number, ahead: number): void {
+  const g = at(body, bones, 'thorax', body.rest['hum' + S]), k = sideOf(S);
+  hang(body, bones, S, (drop) => ({ at: [g[0] + k * 0.085, g[1] - drop, g[2] + ahead], bar: [0, 0, -k], wristExtension: 6, bend: 16 }), shoulderOf(bones, e, S, d));
+}
+
+/** The left leg stands, the right foot comes up, and the left hand rests on a counter all the while. */
+export function onOneLeg(body: Body, e: Exercise): Clip {
+  const base = createClip(body, e), first = base.pose(0), palm = createGrasp(body, 'palm'), toe = { L: first.bones.toeL.p, R: first.bones.toeR.p }, ankle = first.bones.footL.p, out = e.feet.toeOut, mid = (toe.L[2] + ankle[2]) / 2, guess = { x: 0, z: -0.05 };
+  return { ...base, pose: (t) => {
+    const { depth: d, phase } = phaseAt(e, t), go = ease(0, 0.6, d), up = ease(0.35, 1, d), peel = 16 * ease(0.05, 0.5, d);
+    const bones = balance(body, e, d, {
+      feet: { L: { toe: toe.L, yaw: out, heelRaise: 0 }, R: { toe: add(toe.R, [0.02 * up, 0.15 * up, -0.02 * up]), yaw: -out, heelRaise: peel, hang: 14 * up } },
+      over: [lerp(0, (toe.L[0] + ankle[0]) / 2 - 0.012, go), mid], hips: (b) => above(body, b, 'L', ankle, read(e.pose.knee, d)),
+    }, (b) => {
+      relaxed(body, e, b, 'R', d, 0.02);
+      solveArm(body, b, 'L', { at: [HAND[0], COUNTER, HAND[1]], bar: unit([1, 0, 0.12]), wristExtension: 0, hold: 'palm', flat: unit([-0.12, 0.14, -1]) }, shoulderOf(b, e, 'L', d));
+    }, guess);
+    openHands(body, bones); palm(bones, 'L', [1, 0, 0]);
+    const p = finish(body, e, { ...first, bones, depth: d, phase, trunk: 0, props: { bar: null, bells: [], bench: null, fixedBar: null } }); return { ...p, midfoot: [toe.L[0], 0, mid] };
+  } };
+}
+/** Where the hand rests, to the left and in front of the ankles, in metres. */
+const HAND = [0.45, 0.17];
+
+/** The left foot goes up first and comes down last. Played backwards it is the way down, right foot first. */
+export function ontoStep(body: Body, e: Exercise): Clip {
+  const base = createClip(body, e), first = base.pose(0), toe = { L: first.bones.toeL.p, R: first.bones.toeR.p }, ankle = { L: first.bones.footL.p, R: first.bones.footR.p }, out = e.feet.toeOut, H = STEP.height, F = STEP.on, guess = { x: 0, z: -0.05 };
+  const mid = (toe.L[2] + ankle.L[2]) / 2, side = (toe.L[0] + ankle.L[0]) / 2 - 0.012, knee = read(e.pose.knee, 0), path = (from: Vec, u: number): Vec => add(from, [0, H * ease(0, 0.55, u) + 0.055 * Math.sin(Math.PI * u) ** 2, F * ease(0.12, 1, u)]);
+  return { ...base, pose: (t) => {
+    const { depth: d, phase } = phaseAt(e, t), lead = ease(0.1, 0.36, d), on = ease(0.3, 0.6, d), trail = ease(0.56, 0.9, d), rise = ease(0.36, 0.86, d);
+    const across = d < 0.45 ? -side * ease(0, 0.16, d) + 2 * side * ease(0.3, 0.6, d) : -side + 2 * side * ease(0.3, 0.6, d) - side * ease(0.84, 1, d);
+    const bones = balance(body, e, d, {
+      feet: { L: { toe: path(toe.L, lead), yaw: out, heelRaise: 0 }, R: { toe: path(toe.R, trail), yaw: -out, heelRaise: 42 * ease(0.32, 0.6, d) * (1 - ease(0.6, 0.86, d)), hang: 16 * ease(0.56, 0.7, d) * (1 - ease(0.7, 0.88, d)) } },
+      over: [across, mid + F * on],
+      hips: (b, x, z) => { const low = above(body, solveTrunk(body, [0, 0, -0.04], { pelvisTilt: read(e.pose.pelvis, 0) }), 'R', ankle.R, knee), up = low + H * rise; void x; void z; return Math.min(up, lead > 0.999 ? above(body, b, 'L', add(ankle.L, [0, H, F]), 5) : 9, trail < 0.001 ? above(body, b, 'R', solveFoot(body, {}, 'R', { toe: toe.R, yaw: -out, heelRaise: 42 * ease(0.32, 0.6, d) }), 4) : 9); },
+    }, (b) => { const swing = 0.09 * Math.sin(Math.PI * d) ** 2; relaxed(body, e, b, 'L', d, 0.02 - swing); relaxed(body, e, b, 'R', d, 0.02 + swing); }, guess);
+    openHands(body, bones);
+    return finish(body, e, { ...first, bones, depth: d, phase, trunk: 0, props: { bar: null, bells: [], bench: null, fixedBar: null } });
+  } };
+}

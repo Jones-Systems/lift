@@ -6,8 +6,8 @@ import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, 
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, type IconName } from '../shared/icons';
 import { useFlow } from './flow';
-import { AREAS, signOf, wantOf, weightWords, type Area, type Unit } from './model';
-import { brief, clockWords, COACH, isDone, lowerName, planned, some, swapsFor, thousands, totals, type Item, type Run, type WarmStep } from './sessionModel';
+import { AREAS, buildSession, signOf, wantOf, weightWords, type Area, type Unit } from './model';
+import { brief, clockWords, COACH, FEELS, isDone, lowerName, planned, some, swapsFor, thousands, totals, type Feel, type Item, type Run, type WarmStep } from './sessionModel';
 import { hasFigure, MovementFigure } from './figure';
 import { longDate } from './Record';
 import { gutter, useLook } from './theme';
@@ -97,7 +97,7 @@ export function Rail({ run, at, width, onJump, active, fresh, current }: { run: 
       {run.items.map((item, i) => plan[i].steps.map((s, k) => <Step key={`${item.row.key}-${k}`} x={s.x} w={s.w} on={k < item.done.length} now={current && i === at && k === item.done.length} fresh={fresh === `${item.row.key}-${k}`} />))}
       {run.items.map((item, i) => <Mark key={item.row.key} x={plan[i].x} d={plan[i].d} item={item} index={i} now={i === at} />)}
       {run.items.map((item, i) => (
-        <Pressable key={`go-${item.row.key}`} testID={active ? `session-mark-${i}` : undefined} accessibilityRole="tab" accessibilityState={{ selected: i === at }} onPress={() => onJump(i)}
+        <Pressable key={`go-${item.row.key}`} testID={active ? `session-mark-${i}` : undefined} accessibilityRole="tab" accessibilityState={{ selected: i === at }} aria-selected={i === at} onPress={() => onJump(i)}
           accessibilityLabel={`Exercise ${i + 1}, ${item.row.move.name}. ${item.out ? 'Left out today' : `${item.done.length} of ${item.sets.length} sets done`}`} style={[p.go, { left: plan[i].x - 4, width: plan[i].w }]} />
       ))}
     </View>
@@ -128,10 +128,13 @@ export function LightLevel({ level, height, low, breathe }: { level: SharedValue
       {easier ? <View style={{ flex: 1, marginTop: edge, backgroundColor: c.deepLift, borderTopWidth: 3, borderTopColor: c.glow }} /> : (
         <>
           <Svg width="100%" height="100%"><Defs><LinearGradient id="stand" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#2f6d5e" stopOpacity={0} /><Stop offset="0.123" stopColor="#2f6d5e" stopOpacity={0.55} /><Stop offset="0.18" stopColor="#2b6657" stopOpacity={0.95} /><Stop offset="0.6" stopColor="#1f564a" stopOpacity={0.9} /><Stop offset="1" stopColor="#184a40" stopOpacity={0.9} />
+            <Stop offset="0" stopColor="#285e51" stopOpacity={0} /><Stop offset="0.122" stopColor="#285e51" stopOpacity={0.35} /><Stop offset="0.124" stopColor="#285e51" stopOpacity={0.92} /><Stop offset="0.6" stopColor="#1f554a" stopOpacity={0.92} /><Stop offset="1" stopColor="#184a40" stopOpacity={0.92} />
           </LinearGradient></Defs><Rect width="100%" height="100%" fill="url(#stand)" /></Svg>
-          <Reanimated.View style={[p.horizon, { top: edge * 0.15, height: edge * 1.9 }, glow]}>
-            <Svg width="100%" height="100%"><Defs><RadialGradient id="horizon" cx="50%" cy="50%" rx="70%" ry="50%"><Stop offset="0" stopColor="#f3dca6" stopOpacity={0.4} /><Stop offset="0.45" stopColor="#d9cf9c" stopOpacity={0.16} /><Stop offset="1" stopColor="#d9cf9c" stopOpacity={0} /></RadialGradient></Defs><Rect width="100%" height="100%" fill="url(#horizon)" /></Svg>
+          <Reanimated.View style={[p.horizon, { top: tall * 0.123 - edge, height: edge * 2 }, glow]}>
+            <Svg width="100%" height="100%"><Defs>
+              <RadialGradient id="horizon" cx="50%" cy="50%" rx="62%" ry="50%"><Stop offset="0" stopColor="#f3dca6" stopOpacity={0.13} /><Stop offset="0.5" stopColor="#d9cf9c" stopOpacity={0.05} /><Stop offset="1" stopColor="#d9cf9c" stopOpacity={0} /></RadialGradient>
+              <LinearGradient id="line" x1="0" y1="0" x2="1" y2="0"><Stop offset="0" stopColor="#f3dca6" stopOpacity={0} /><Stop offset="0.5" stopColor="#f3dca6" stopOpacity={0.8} /><Stop offset="1" stopColor="#f3dca6" stopOpacity={0} /></LinearGradient>
+            </Defs><Rect width="100%" height="100%" fill="url(#horizon)" /><Rect x="0" y={edge - 0.75} width="100%" height={1.5} fill="url(#line)" /></Svg>
           </Reanimated.View>
         </>
       )}
@@ -188,7 +191,7 @@ export function FeelRow({ title, brief: small, selected, onPress, testID }: { ti
   useEffect(() => { on.value = withTiming(selected ? 1 : 0, { duration: reduce ? 0 : 240, easing: settle }); }, [on, reduce, selected]);
   const back = useAnimatedStyle(() => ({ opacity: on.value })), dot = useAnimatedStyle(() => ({ transform: [{ scale: on.value }] }));
   return (
-    <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: selected }} accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [p.feelRow, small ? [p.feelSmall, { borderColor: c.onDeepSoft }] : null, { opacity: pressed ? 0.75 : 1 }]}>
+    <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: selected }} aria-checked={selected} accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [p.feelRow, small ? [p.feelSmall, { borderColor: c.onDeepSoft }] : null, { opacity: pressed ? 0.75 : 1 }]}>
       <Reanimated.View style={[StyleSheet.absoluteFill, p.feelBack, { backgroundColor: c.deep, borderColor: c.deepLine }, back]} />
       {small ? null : <View style={[p.feelRing, { borderColor: selected ? c.glow : c.onDeepSoft }]}><Reanimated.View style={[p.feelDot, { backgroundColor: c.glow }, dot]} /></View>}
       <T role={small ? 'label' : 'answer'} tone={small && selected ? 'glow' : 'ink'} style={small ? p.center : p.fill}>{small ?? title}</T>
@@ -323,7 +326,7 @@ function Coach() {
       <View style={p.areas}>{COACH.filter((x) => x.ask !== asked?.ask).map((x) => <Pick key={x.id} testID={`coach-${x.id}`} label={x.ask} selected={false} onPress={() => setAsked({ ask: x.ask, reply: x.reply })} />)}</View>
       <View style={[p.ask, { borderColor: focus ? c.green : c.soft, borderWidth: focus ? 2.5 : 1.5, backgroundColor: c.raised }]}>
         <TextInput testID="coach-text" value={text} onChangeText={setText}  onSubmitEditing={send} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} placeholder="Your question" placeholderTextColor={c.soft} accessibilityLabel="Your question for the coach" style={[p.askText, { color: c.ink }]} />
-        <Pressable testID="coach-send" accessibilityRole="button" accessibilityLabel="Ask" accessibilityState={{ disabled: !text.trim() }} disabled={!text.trim()} onPress={send} style={[p.send, { backgroundColor: text.trim() ? c.green : c.faint }]}><Icon name="arrow-right" size="inline" color={text.trim() ? c.onGreen : c.soft} /></Pressable>
+        <Pressable testID="coach-send" accessibilityRole="button" accessibilityLabel="Ask" accessibilityState={{ disabled: !text.trim() }} aria-disabled={!text.trim()} disabled={!text.trim()} onPress={send} style={[p.send, { backgroundColor: text.trim() ? c.green : c.faint }]}><Icon name="arrow-right" size="inline" color={text.trim() ? c.onGreen : c.soft} /></Pressable>
       </View>
       <T role="detail" tone="soft">There’s no person at the other end, and the coach can’t judge pain or symptoms.</T>
     </>
@@ -367,7 +370,7 @@ export function Warmup({ steps, clock, running, started }: { steps: readonly War
         {steps.map((x, i) => {
           const from = startsAt(steps, i), share = Math.min(1, Math.max(0, (now - from) / x.seconds)), here = i === at;
           return (
-            <Pressable key={x.id} testID={`warmup-${x.id}`} accessibilityRole="button" accessibilityState={{ selected: here }} accessibilityLabel={`${x.name}, ${x.seconds} seconds. ${x.text}`} onPress={() => { clock.set(from); redraw((n) => n + 1); }} style={p.warmRow}>
+            <Pressable key={x.id} testID={`warmup-${x.id}`} accessibilityRole="button" accessibilityState={{ selected: here }} accessibilityLabel={`${here ? 'Now: ' : ''}${x.name}, ${x.seconds} seconds. ${x.text}`} onPress={() => { clock.set(from); redraw((n) => n + 1); }} style={p.warmRow}>
               <View style={p.warmLine}><T role={here ? 'heading' : 'voice'} tone={here ? 'ink' : 'soft'} style={p.fill}>{x.name}</T>{share >= 1 ? <Icon name="check" size="inline" color={c.green} /> : <T role="label" tone="soft" style={p.tabular}>{clockWords(x.seconds - Math.max(0, Math.min(x.seconds, now - from)))}</T>}</View>
               <View style={[p.track, { backgroundColor: c.faint }]}><Filling share={share} smooth={running && here} /></View>
               {here ? <T role={height >= 700 && !large && !x.figure ? 'voice' : 'body'} tone="soft">{x.text}</T> : null}
@@ -456,7 +459,7 @@ export function Finish({ run, seconds, level, top, bottom, onHistory, onPlan, on
           <T role="body" tone="soft">{`${some(sum.sets, 'set')}${loaded ? ` and ${some(sum.reps, 'repetition')}` : ''}, in ${some(Math.max(1, Math.round(seconds / 60)), 'minute')}`}</T>
         </View>
         <Spoken order={2}><T role="voice">{`You came to ${want.phrase}. This was the first piece of work toward it, and in a few weeks we’ll ask whether ${sign.phrase}.`}</T></Spoken>
-        <Spoken order={4}><T role="body" tone="soft">Some soreness over the next day or two is common after a first session, and it eases. Sharp or worsening pain is different. If that comes, stop and tell us.</T><TextLink testID="finish-source" label="Where this comes from" onPress={() => f.cite(['harm'])} /></Spoken>
+        <Spoken order={4}><T role="body" tone="soft">You may feel a little sore over the next day or two, or not at all. It eases. Sharp or worsening pain is different: stop, and tell us. This is our own judgment, not a study.</T></Spoken>
         {all ? null : <TextLink testID="finish-last" icon="arrow-left" label="Go back to the session" onPress={onLast} />}
       </ScrollView>
       <View style={[p.foot, { paddingBottom: bottom + 14 }]}><Button testID="finish-history" label="See it in your history" onPress={onHistory} /><Button testID="finish-plan" kind="quiet" label="Back to the plan" onPress={onPlan} /></View>
@@ -464,13 +467,13 @@ export function Finish({ run, seconds, level, top, bottom, onHistory, onPlan, on
   );
 }
 
-export function History({ run, seconds, top, onBack, onPlan }: { run: Run; seconds: number; top: number; onBack: () => void; onPlan: () => void }) {
-  const f = useFlow(), { c } = useLook(), sum = totals(run), [note, setNote] = useState(''), minutes = Math.max(1, Math.round(seconds / 60)), figures = [{ n: `${minutes}`, word: minutes === 1 ? 'minute' : 'minutes' }, { n: `${sum.sets}`, word: sum.sets === 1 ? 'set' : 'sets' }, sum.lifted ? { n: thousands(sum.lifted), word: `${f.a.unit} lifted` } : { n: `${sum.reps}`, word: 'repetitions' }];
+export function History({ run, seconds, top, onBack, onPlan, onFeel }: { run: Run; seconds: number; top: number; onBack: () => void; onPlan: () => void; /** How the last set of an exercise felt, when the session ended before it could be asked. */ onFeel: (i: number, feel: Feel) => void }) {
+  const f = useFlow(), { c, large } = useLook(), [open] = useState(() => run.items.map((x) => x.done.length > 0 && !x.feels[x.feels.length - 1])), sum = totals(run), [note, setNote] = useState(''), minutes = Math.max(1, Math.round(seconds / 60)), figures = [{ n: `${minutes}`, word: minutes === 1 ? 'minute' : 'minutes' }, { n: `${sum.sets}`, word: sum.sets === 1 ? 'set' : 'sets' }, sum.lifted ? { n: thousands(sum.lifted), word: `${f.a.unit} lifted` } : { n: `${sum.reps}`, word: 'repetitions' }];
   return (
     <>
       <View style={[p.historyBar, { paddingTop: top + 4 }]}><Pressable testID="history-back" accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={p.back}><Icon name="arrow-left" size="standard" color={c.ink} /></Pressable><T role="label" accessibilityRole="header">History</T><View style={p.back} /></View>
       <ScrollView testID="history-scroll" style={p.fill} contentContainerStyle={p.history} showsVerticalScrollIndicator={false}>
-        <Laid><T role="question" accessibilityRole="header">{longDate(new Date())}</T><T role="strong" tone="green">Full body, legs first. Your first session</T></Laid>
+        <Laid><T role="question" accessibilityRole="header">{longDate(new Date())}</T><T role="strong" tone="green">{`${buildSession('A', f.a).name}. Your first session`}</T></Laid>
         <Laid order={1} style={p.figures}>{figures.map((x) => <View key={x.word} accessible accessibilityLabel={`${x.n} ${x.word}`}><T role="question" style={p.tabular}>{x.n}</T><T role="label" tone="soft">{x.word}</T></View>)}</Laid>
         {run.items.map((item, i) => {
           const { move } = item.row, last = item.feels[item.feels.length - 1];
@@ -479,7 +482,8 @@ export function History({ run, seconds, top, onBack, onPlan }: { run: Run; secon
             <Laid key={item.row.key} order={i + 2} style={p.entry}>
               <T role="voice">{move.name}</T>
               {item.done.length ? <View style={p.entrySets}>{item.done.map((s, k) => <View key={k} style={[p.entrySet, { backgroundColor: c.wash }]}><T role="strong">{brief(s, move, f.a.unit)}</T></View>)}</View> : null}
-              <T role="detail" tone="soft">{item.out && !item.done.length ? 'Left out today.' : item.later ?? (last === 'many' ? 'You could have done many more.' : last === 'most' ? 'That was the most you could do.' : last === 'few' ? 'One or two left at the end. Just right.' : weightWords(item.done[0].weight, move, f.a.unit).replace(/^./, (x) => x.toUpperCase()))}</T>
+              <T role="detail" tone="soft">{item.out && !item.done.length ? 'Left out today.' : item.later ?? (last === 'many' ? 'You could have done many more.' : last === 'most' ? 'That was the most you could do.' : last === 'few' ? 'One or two left at the end. Just right.' : 'Could you have done more on the last set?')}</T>
+              {open[i] ? <View accessibilityRole="radiogroup" style={[p.entryFeel, large && { flexDirection: 'column', alignItems: 'stretch' }]}>{FEELS.map((x) => <Pick key={x.id} testID={`history-feel-${i}-${x.id}`} label={x.brief} spoken={x.title} selected={last === x.id} onPress={() => onFeel(i, x.id)} />)}</View> : null}
             </Laid>
           );
         })}
@@ -508,5 +512,5 @@ const p = StyleSheet.create({
   sum: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 10 }, foot: { paddingHorizontal: gutter, paddingTop: 8, gap: 4 },
   historyBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10 }, back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }, history: { paddingHorizontal: gutter, paddingBottom: 20, gap: 20 },
   figures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 34, rowGap: 10 }, entry: { gap: 6 }, entrySets: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, entrySet: { minHeight: 36, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
-  noteField: { minHeight: 56, borderWidth: 1.5, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 15, fontFamily: 'AtkinsonNext400', fontSize: 17 },
+  entryFeel: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 4 }, noteField: { minHeight: 56, borderWidth: 1.5, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 15, fontFamily: 'AtkinsonNext400', fontSize: 17 },
 });

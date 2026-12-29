@@ -4,7 +4,7 @@ import type { Cut } from './dress';
 export type FigureLook = 'a' | 'b' | 'c';
 export type FigureTone = 'light' | 'deep';
 export type Paint = { skin: string; /** Skin where blood is near: ears, nose, knuckles, and the edge of a shadow. */ warm: string; lips: string; hair: string; /** The other colour in the hair, and how much of it there is, 0 to 1. */ fleck: string; flecks: number; brow: string; iris: string; shirt: string; trousers: string; shoe: string; sole: string; sock: string; /** 0 smooth, 1 lined and a little uneven. */ age: number };
-export type Room = { /** Shadow under the figure and its strength. */ shadow: string; shade: number; /** Light from above and from below, so a figure on a dark screen is not lit by white walls. */ sky: string; ground: string; metal: string; rubber: string; wood: string };
+export type Room = { /** Shadow under the figure and its strength. */ shadow: string; shade: number; /** Light from above and from below, so a figure on a dark screen is not lit by white walls. */ sky: string; ground: string; metal: string; rubber: string; pad: string; band: string; wood: string };
 
 export const CUTS: Record<FigureLook, Cut> = {
   a: { face: 1, narrow: 0, arms: 0.93, sleeve: 0.62, hem: 0.855, leg: 0.074, middle: 0.004, hair: { top: 0.013, side: 0.006, line: -0.008 } },
@@ -22,6 +22,6 @@ const DEEP: Record<FigureLook, Partial<Paint>> = {
 };
 export const paintOf = (look: FigureLook, tone: FigureTone): Paint => ({ ...PEOPLE[look], ...(tone === 'deep' ? DEEP[look] : null) });
 export const ROOMS: Record<FigureTone, Room> = {
-  light: { shadow: '#3a4238', shade: 0.42, sky: '#fffaf0', ground: '#d9cfbd', metal: '#6f7472', rubber: '#3a403d', wood: '#d3b48d' },
-  deep: { shadow: '#04130f', shade: 0.6, sky: '#f4f3ea', ground: '#5f8477', metal: '#a5aaa7', rubber: '#56605b', wood: '#d3b48d' },
+  light: { shadow: '#3a4238', shade: 0.42, sky: '#fffaf0', ground: '#d9cfbd', metal: '#6f7472', rubber: '#3a403d', pad: '#4a524e', band: '#55695f', wood: '#d3b48d' },
+  deep: { shadow: '#04130f', shade: 0.6, sky: '#f4f3ea', ground: '#5f8477', metal: '#a5aaa7', rubber: '#56605b', pad: '#74807a', band: '#c3bda9', wood: '#d3b48d' },
 };

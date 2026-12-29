@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { Icon } from '../shared/icons';
 import { useFlow } from './flow';
-import { AHEAD, areaNouns, ASKED, daysPhrase, ready, RED_FLAGS, signOf, wantOf, type Answers, type ScreenId } from './model';
+import { AHEAD, ASKED, daysPhrase, joined, ready, RED_FLAGS, signOf, soreNouns, wantOf, type Answers, type ScreenId } from './model';
 import type { SourceId } from './sources';
 import { gutter, useLook } from './theme';
 import { Answer, Button, Laid, settle, Spoken, T, TextLink } from './ui';
@@ -31,8 +31,8 @@ function Welcome() {
       <T role="heading" style={[p.wordmark, { top: f.top + (height < 620 ? 16 : 30) }]}>form</T>
       <View style={p.welcome}>
         <Spoken><T role="display" accessibilityRole="header">Let’s start with a proper conversation.</T></Spoken>
-        <Spoken order={1}><T role="voice" tone="soft">Good training begins with someone asking the right questions. This takes about five minutes, and you’ll leave with a written summary that becomes your plan.</T></Spoken>
-        <Spoken order={2}><T role="body" tone="soft">Form is an app for strength and movement, made for ages 35 to 75. There’s no person at the other end, and it doesn’t replace your doctor.</T></Spoken>
+        <Spoken order={1}><T role="voice" tone="soft">A few good questions, about five minutes, and a written summary that becomes your plan.</T></Spoken>
+        <Spoken order={2}><T role="body" tone="soft">Form is an app for strength, made for ages 35 to 75. There’s no person at the other end, and it doesn’t replace your doctor.</T></Spoken>
       </View>
     </Page>
   );
@@ -88,13 +88,13 @@ function Ahead() {
   return (
     <Page footer={<Button testID="consult-continue" label="Continue" onPress={f.next} />}>
       <View style={p.gutter}>
-        <Spoken><T role="question" accessibilityRole="header">Here’s what to expect, honestly.</T></Spoken>
+        <Spoken><T role="question" accessibilityRole="header">What to expect</T></Spoken>
         <Spoken order={1}><T role="body" tone="soft">{`${f.a.days.length ? `Training on ${daysPhrase(f.a.days)}, ` : ''}this is how it usually goes.`.replace(/^this/, 'This')}</T></Spoken>
       </View>
       <View style={[p.stops, large && p.stopsWrap]} accessibilityRole="tablist">
         {large ? null : <><View style={[p.stopLine, { backgroundColor: c.deepLine }]} /><Reanimated.View style={[p.stopLamp, { width: cell }, lamp]}><View style={[p.lamp, { backgroundColor: c.glow }]} /></Reanimated.View></>}
         {AHEAD.map((s, i) => (
-          <Pressable key={s.id} testID={`ahead-${s.id}`} accessibilityRole="tab" accessibilityState={{ selected: at === i }} onPress={() => setAt(i)} style={[p.stop, large ? p.stopWide : p.fill]}>
+          <Pressable key={s.id} testID={`ahead-${s.id}`} accessibilityRole="tab" accessibilityState={{ selected: at === i }} aria-selected={at === i} onPress={() => setAt(i)} style={[p.stop, large ? p.stopWide : p.fill]}>
             {large ? null : <View style={p.dotSpace}><View style={[p.dot, { backgroundColor: c.onDeepSoft }]} /></View>}
             <T role="label" tone={at === i ? 'glow' : 'soft'} style={large ? undefined : p.center}>{s.tab}</T>
           </Pressable>
@@ -127,7 +127,7 @@ function Pause() {
     <Page footer={<Button testID="consult-continue" label="I’ll have it checked" onPress={f.next} />}>
       <View style={[p.gutter, p.scene]}>
         <Spoken><T role="question" accessibilityRole="header">Let’s get that checked first.</T></Spoken>
-        <Spoken order={1}><T role="voice">{`New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your ${areaNouns(f.a) || 'sore area'}.`}</T></Spoken>
+        <Spoken order={1}><T role="voice">{soreNouns(f.a) ? `New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your ${soreNouns(f.a)}.` : 'A new change in balance should be checked by a clinician before you train.'}</T></Spoken>
         <Spoken order={2}><T role="body" tone="soft">We’ll finish your plan now, so it’s ready when you are. Before the first session opens, we’ll ask whether you’ve been seen.</T></Spoken>
         <TextLink testID="consult-urgent" icon="info" label="When to get urgent care" onPress={() => f.open({ title: 'Get help now', body: <UrgentCare />, testID: 'consult-urgent-sheet' })} />
       </View>
@@ -155,20 +155,20 @@ function Reply({ id, a }: { id: string; a: Answers }) {
   if (id === 'how') return (
     <>
       <T role="body" tone="soft">We start from published research, turn each finding into a simple rule, and fit the rule to what you told us.</T>
-      <Trace order={0} source="who" study="A World Health Organization guideline" found="Strengthen all major muscle groups, two days a week or more." plan={`Each session works legs, back, chest and arms${a.days.length ? `, on ${daysPhrase(a.days)}` : ''}.`} />
+      <Trace order={0} source="who" study="A World Health Organization guideline" found="Strengthen all major muscle groups, two days a week or more." plan={`Each session works legs, back and chest${a.days.length ? `, on ${daysPhrase(a.days)}` : ''}.`} />
       <Trace order={1} source="spread" study="A study of 585 adults" found="The same program gave very different results." plan="Your weights follow your own log, never an average." />
       <T role="body" tone="soft">Where research doesn’t give an answer, we say “our own judgment” beside the exercise.</T>
     </>
   );
   if (id === 'hard') return (
     <>
-      <T role="body">Less than you might fear. Every set stops while you could still do one or two more. In a small eight-week trial, that built about as much thigh muscle as going to the limit.</T>
+      <T role="body">Less than you might fear. Every set stops while you could still do one or two more. In a small eight-week trial of people who already trained, that built about as much thigh muscle as going to the limit.</T>
       <TextLink testID="reply-hard-source" label="Where this comes from" onPress={() => f.cite(['effort'], 'Each set in your plan has a number of repetitions you should be able to pass by one or two. If you can’t, the next set gets lighter.')} />
     </>
   );
   if (id === 'pain') return (
     <>
-      <T role="body">Effort and some soreness are normal. Sharp pain isn’t: stop that movement, tell us where, and we’ll offer another that does the same job. Across 378 trials, exercise programs didn’t raise the risk of serious harm, though minor complaints were somewhat more common.</T>
+      <T role="body">Effort is normal, and you may be a little sore for a day or two. Sharp pain isn’t: stop that movement, tell us where, and we’ll offer another that does the same job. Across 378 trials, exercise programs didn’t raise the risk of serious harm, though minor complaints were somewhat more common.</T>
       <TextLink testID="reply-pain-source" label="Where this comes from" onPress={() => f.cite(['harm'])} />
       <TextLink testID="reply-urgent" label="When to get urgent care" onPress={() => f.open({ title: 'Get help now', body: <UrgentCare />, testID: 'consult-urgent-sheet' })} />
     </>
@@ -181,7 +181,8 @@ function Questions() {
   return (
     <Page footer={<Button testID="consult-continue" label={openId ? 'Write up my summary' : 'No questions, write it up'} onPress={f.next} />}>
       <View style={p.gutter}>
-        <Spoken><T role="question" accessibilityRole="header">Before we write this up, what would you like to ask us?</T></Spoken>
+        <Spoken><T role="voice" testID="consult-joined">{joined(f.a)}</T></Spoken>
+        <Spoken order={1}><T role="question" accessibilityRole="header" style={p.asking}>Before we write this up, what would you like to ask?</T></Spoken>
       </View>
       <View style={p.asked}>
         {ASKED.map((x, i) => {
@@ -189,7 +190,7 @@ function Questions() {
           return (
             <Laid key={x.id} order={i}>
               <View style={[p.askedItem, on && { backgroundColor: c.deepLift }]}>
-                <Pressable testID={`asked-${x.id}`} accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => setOpen(on ? null : x.id)} style={p.askedHead}>
+                <Pressable testID={`asked-${x.id}`} accessibilityRole="button" accessibilityState={{ expanded: on }} aria-expanded={on} onPress={() => setOpen(on ? null : x.id)} style={p.askedHead}>
                   <T role="voice" style={p.fill}>{x.ask}</T><Icon name={on ? 'chevron-up' : 'chevron-down'} size="standard" color={c.glow} />
                 </Pressable>
                 {on ? <View style={p.reply} testID={`reply-${x.id}`}><Reply id={x.id} a={f.a} /></View> : null}
@@ -207,7 +208,7 @@ export { signOf };
 
 const p = StyleSheet.create({
   fill: { flex: 1 }, center: { textAlign: 'center' }, scroll: { paddingTop: 18, paddingBottom: 24, gap: 18 }, low: { flexGrow: 1, justifyContent: 'flex-end' }, footer: { paddingHorizontal: gutter, paddingTop: 10, gap: 8 },
-  gutter: { paddingHorizontal: gutter, gap: 10 }, list: { paddingHorizontal: gutter - 14, gap: 4 }, scene: { gap: 14 },
+  asking: { marginTop: 8 }, gutter: { paddingHorizontal: gutter, gap: 10 }, list: { paddingHorizontal: gutter - 14, gap: 4 }, scene: { gap: 14 },
   wordmark: { position: 'absolute', left: gutter }, welcome: { paddingHorizontal: gutter, gap: 18, paddingTop: 90 },
   stops: { flexDirection: 'row', marginHorizontal: gutter }, stopsWrap: { flexWrap: 'wrap', gap: 6 }, stop: { minHeight: 74, alignItems: 'center', gap: 4 }, stopWide: { width: '48%', minHeight: 48, alignItems: 'flex-start', justifyContent: 'center' },
   stopLine: { position: 'absolute', left: '12.5%', right: '12.5%', top: 14, height: 2 }, stopLamp: { position: 'absolute', left: 0, top: 4, height: 22, alignItems: 'center' }, lamp: { width: 22, height: 22, borderRadius: 11 },

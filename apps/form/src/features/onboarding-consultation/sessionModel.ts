@@ -1,6 +1,6 @@
 // The first session as data: what is planned, what was done, and what each answer changes. Pure functions; nothing is
 // saved or sent. The screen in Session.tsx only draws what is worked out here.
-import { buildSession, ruledOut, stepWeight, weightWords, type Answers, type Area, type Move, type PlanRow, type SetPlan, type Unit } from './model';
+import { buildSession, minutesFor, ruledOut, stepWeight, weightWords, type Answers, type Area, type Move, type PlanRow, type SetPlan, type Unit } from './model';
 
 export type Stage = 'warmup' | 'set' | 'rest' | 'finish' | 'history';
 export type Feel = 'many' | 'few' | 'most';
@@ -17,6 +17,9 @@ export const FEELS: readonly { id: Feel; title: string; brief: string }[] = [
 
 const fresh = (row: PlanRow): Item => ({ row, sets: row.sets, done: [], feels: [], out: false, later: null });
 export const startRun = (a: Answers): Run => ({ stage: 'warmup', items: buildSession('A', a).rows.map(fresh), at: 0 });
+
+/** About how long the whole session takes, for the sample stages. */
+export const sampleSeconds = (a: Answers) => minutesFor(buildSession('A', a)) * 60 - 70;
 
 /** Sensible progress for opening a later stage directly. */
 export function sampleRun(stage: Stage, a: Answers): Run {
@@ -68,8 +71,8 @@ export function nudge(set: SetPlan, move: Move, unit: Unit, by: 1 | -1): SetPlan
 export const amount = (set: SetPlan, move: Move) => (move.unit === 'seconds' ? `${set.reps} seconds` : `${set.reps} reps${move.unit === 'each side' ? ' each side' : ''}`);
 /** "10 at 8 lb", "10 reps", "20 seconds". */
 export function brief(set: SetPlan, move: Move, unit: Unit): string {
-  if (set.weight !== null) return `${set.reps}\u00a0×\u00a0${set.weight}\u00a0${unit}`;
-  return move.unit === 'seconds' ? `${set.reps} sec` : `${set.reps} reps`;
+  if (move.unit === 'seconds') return `${set.reps}\u00a0sec${set.weight === null ? '' : `, ${set.weight}\u00a0${unit}`}`;
+  return set.weight === null ? `${set.reps}\u00a0reps` : `${set.reps}\u00a0×\u00a0${set.weight}\u00a0${unit}`;
 }
 export const inFull = (set: SetPlan, move: Move, unit: Unit) => `${amount(set, move)}, ${weightWords(set.weight, move, unit)}`;
 const changeWords = (was: SetPlan, now: SetPlan, move: Move, unit: Unit) => (now.weight !== was.weight ? `${now.weight} ${unit}${move.tool === 'dumbbells' ? ' each hand' : ''}` : amount(now, move));
@@ -99,8 +102,10 @@ export function swapsFor(item: Item, a: Answers, area?: Area): readonly Move[] {
 }
 export function swapTo(run: Run, i: number, id: string, a: Answers): Run {
   const old = run.items[i], [key] = old.row.key.split('+'), all = [old.row.move, ...old.row.options], move = all.find((m) => m.id === id);
-  const { [key]: _own, ...sets } = a.sets, row = buildSession('A', { ...a, swaps: { ...a.swaps, [key]: id }, sets }).rows.find((r) => r.key === key);
-  if (!row || !move) return run;
+  const found = buildSession('A', { ...a, swaps: { ...a.swaps, [key]: id } }).rows.find((r) => r.key === key);
+  if (!found || !move) return run;
+  // If a fresh plan would not place it here, start from the sets there were, at this exercise's own repetitions.
+  const row = found.move.id === id ? found : { ...old.row, sets: old.sets.map((x) => ({ weight: move.load ? x.weight ?? (a.unit === 'kg' ? 1 : 2) : null, reps: move.reps })) };
   const options = all.filter((m) => m.id !== id);
   // Sets already done stay on record under the exercise they were done with; the new one takes over what was left.
   if (!old.done.length) return { ...withItem(run, i, fresh({ ...row, move, options, swapped: true })), at: i, stage: 'set' };
@@ -117,7 +122,8 @@ export function totals(run: Run): Totals {
   for (const { row, done } of run.items) for (const s of done) {
     out.sets += 1;
     if (row.move.unit !== 'seconds') out.reps += s.reps * (row.move.unit === 'each side' ? 2 : 1);
-    out.lifted += (s.weight ?? 0) * s.reps * hands(row.move);
+    // Weight that was held or carried for a time is not counted as lifted.
+    if (row.move.unit !== 'seconds') out.lifted += (s.weight ?? 0) * s.reps * hands(row.move);
   }
   return out;
 }
@@ -134,11 +140,12 @@ export const lowerName = (move: Move) => lower(move.name);
 export function restWords(item: Item, next: Item, unit: Unit): { title: string; text: string } {
   if (next.row.key === item.row.key) {
     const k = item.done.length;
-    return { title: `Set ${k + 1}: ${inFull(planned(item), item.row.move, unit)}`, text: `This time, one thing to think about. ${item.row.move.cues[(k + 1) % 3]}` };
+    return { title: `Set ${k + 1}: ${inFull(planned(item), item.row.move, unit)}`, text: `This time, one thing to think about. ${item.row.move.cues[k % 3]}` };
   }
   const move = next.row.move, set = planned(next);
   const ready: Record<string, string> = {
     'chair-squat': 'Have a sturdy chair ready, with its back to a wall.', 'counter-push-up': 'Find a counter that can’t move, at about hip height.',
+    'step-up': 'Find a low, sturdy step with a rail or a wall in reach.', 'bench-press': `Set the ${set.weight} ${unit} pair beside the bench, so you can sit down with them first.`, carry: `Have the ${set.weight} ${unit} pair ready, and a clear path to walk.`,
     'calf-raise': 'Stand beside something steady you can rest a hand on.', 'stand-one': 'Stand beside a counter you can rest a hand on.',
   };
   const text = ready[move.id] ?? (set.weight !== null && move.tool === 'dumbbells' ? `Have the ${set.weight} ${unit} pair within reach.` : move.tool === 'band' ? 'Have the band ready, and something fixed to hold it.' : move.cues[0]);

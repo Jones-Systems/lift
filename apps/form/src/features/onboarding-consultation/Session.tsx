@@ -13,11 +13,11 @@ import {
   type Act, type Clock, type Rect4, type SheetId,
 } from './SessionParts';
 import {
-  addSet, applyFeel, brief, clockWords, editSet, FEELS, isDone, logSet, lowerName, nextAt, planned, restFor, restWords, sampleRun, setPlanned, shiftAll, shorten, startRun, swapTo, warmSteps, withItem,
+  addSet, applyFeel, brief, clockWords, editSet, FEELS, isDone, logSet, lowerName, nextAt, planned, restFor, restWords, sampleRun, sampleSeconds, setPlanned, shiftAll, shorten, startRun, swapTo, warmSteps, withItem,
   type Feel, type Item, type Run, type Stage,
 } from './sessionModel';
 import { gutter, useLook } from './theme';
-import { Button, OnDeep, settle, Spoken, T, TextLink, useDeep } from './ui';
+import { Button, OnDeep, settle, Spoken, T, useDeep } from './ui';
 
 const CORNER = 34;
 type Note = { where: 'set' | 'rest'; text: string; before: Run | null } | null;
@@ -42,7 +42,7 @@ export function Session({ initial: asked }: { initial?: Stage }) {
   const [flight, setFlight] = useState<{ id: number; from: Rect4; to: Rect4 } | null>(null), [fresh, setFresh] = useState<string | null>(null);
   const steps = useMemo(() => warmSteps(a.age === '65s' || a.age === '75s' ? 6 : 4), [a.age]);
   const clock = useRef<Clock>(null as unknown as Clock), restClock = useRef<Clock>(null as unknown as Clock), warmClock = useRef<Clock>(null as unknown as Clock);
-  if (!clock.current) { clock.current = createClock(waiting?.seconds ?? (initial === 'set' || initial === 'rest' ? 580 : initial === 'finish' || initial === 'history' ? a.minutes * 60 - 140 : 0)); restClock.current = createClock(); warmClock.current = createClock(); }
+  if (!clock.current) { clock.current = createClock(waiting?.seconds ?? (initial === 'set' || initial === 'rest' ? 580 : initial === 'finish' || initial === 'history' ? sampleSeconds(a) : 0)); restClock.current = createClock(); warmClock.current = createClock(); }
 
   const { stage } = run, ended = stage === 'finish' || stage === 'history';
   const running = started && !paused && holds === 0 && !ended;
@@ -67,8 +67,8 @@ export function Session({ initial: asked }: { initial?: Stage }) {
     return () => clearTimeout(id);
   }, [kind, reduce]);
   // The words of a rest stay as they were while the deep side carries them away.
-  const spoken = useRef({ item: run.items[0], then: run.items[0] });
-  if (kind === 'rest') spoken.current = { item: run.items[run.at], then: run.items[Math.max(0, nextAt(run))] };
+  const spoken = useRef<{ item: Item; then: Item; note: Note }>({ item: run.items[0], then: run.items[0], note: null });
+  if (kind === 'rest') spoken.current = { item: run.items[run.at], then: run.items[Math.max(0, nextAt(run))], note: note?.where === 'rest' ? note : null };
   const showing = kind ?? kept, face = kind !== null && !covered ? front.current : run;
   const next = nextAt(run), at = face.stage === 'rest' && editing === null ? Math.max(0, nextAt(face)) : face.at, item = face.items[at];
 
@@ -140,7 +140,7 @@ export function Session({ initial: asked }: { initial?: Stage }) {
   return (
     <View testID="session" style={st.root} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setBox({ w, h }); }}>
       <View style={st.fill} {...hidden(kind !== null)}>
-        {stage === 'history' ? <History run={run} seconds={clock.current.read()} top={f.top} onBack={() => setRun({ ...run, stage: 'finish' })} onPlan={leaveForPlan} /> : (
+        {stage === 'history' ? <History run={run} seconds={clock.current.read()} top={f.top} onBack={() => setRun({ ...run, stage: 'finish' })} onPlan={leaveForPlan} onFeel={(i, feel) => setRun({ ...applyFeel({ ...run, at: i }, feel, a.unit).run, at: run.at })} /> : (
           <>
             {header(false)}
             <View style={[st.fill, { marginBottom: Math.max(0, panel - 2) }]}>
@@ -156,13 +156,13 @@ export function Session({ initial: asked }: { initial?: Stage }) {
       <Reanimated.View pointerEvents="box-none" style={[st.plate, { backgroundColor: c.deep, height: box.h + CORNER * 2 }, plate]}>
         <OnDeep>
           <View pointerEvents="none" style={StyleSheet.absoluteFill}><LampLight id="session-lamp" /></View>
-          <Reanimated.View pointerEvents="none" style={[st.whole, { height: box.h + CORNER }, still]}>{showing === 'rest' || showing === 'finish' ? <LightLevel level={level} height={box.h} low={panel || 200} breathe={showing === 'rest' && restRuns} /> : null}</Reanimated.View>
+          <Reanimated.View pointerEvents="none" style={[st.whole, { height: box.h + CORNER }, still]}>{showing === 'rest' || showing === 'finish' ? <Fading away={kind === null} slow><LightLevel level={level} height={box.h} low={panel || 200} breathe={showing === 'rest' && restRuns} /></Fading> : null}</Reanimated.View>
           <Reanimated.View style={[st.whole, { height: box.h }, still]} {...hidden(kind === null)}>
             {showing && showing !== 'finish' ? header(true) : null}
             <Fading away={kind === null}>
               {showing === 'rest' ? (
                 <Rest key={resting.id} item={spoken.current.item} then={spoken.current.then} clock={restClock.current} total={resting.total} runs={restRuns} level={level} bottom={f.bottom} unit={a.unit}
-                  note={note?.where === 'rest' ? note : null} onUndo={undo} onTotal={(total) => setResting((r) => ({ ...r, total }))} onDone={() => toSet()} onBack={() => setEditing(run.items[run.at].done.length - 1)}
+                  note={spoken.current.note} onUndo={undo} onTotal={(total) => setResting((r) => ({ ...r, total }))} onDone={() => toSet()} onBack={() => setEditing(run.items[run.at].done.length - 1)}
                   onFeel={(feel, base) => { const x = applyFeel(base, feel, a.unit); setRun(x.run); return x; }} run={run} setRun={setRun} />
               ) : showing === 'paused' ? <Paused run={run} at={at} bottom={f.bottom} onGo={() => setPaused(false)} open={open} onPlan={leaveForPlan} />
                 : showing === 'finish' ? <Finish run={run} seconds={clock.current.read()} level={level} top={f.top} bottom={f.bottom} onHistory={() => setRun({ ...run, stage: 'history' })} onPlan={leaveForPlan} onLast={() => { const i = run.at; setRun({ ...run, stage: 'set', at: i }); }} /> : null}
@@ -182,7 +182,7 @@ export function Session({ initial: asked }: { initial?: Stage }) {
                 <Cue key={`${item.row.key}-${k}`} cues={item.row.move.cues} first={k % 3} tight={large || box.h < 660} />
                 {editing !== null ? <Button testID="session-save" label={stage === 'rest' ? 'Save and go back to resting' : `Save set ${editing + 1}`} onPress={() => setEditing(null)} />
                   : !started ? <Button testID="session-start" label="Start the first set" onPress={begin} />
-                    : item.row.move.unit === 'seconds' ? <Hold key={`${item.row.key}-${k}`} seconds={set.reps} live={running} onY={setButtonY} onLog={(reps) => log({ ...set, reps })} />
+                    : item.row.move.unit === 'seconds' ? <Hold key={`hold-${item.row.key}-${k}`} seconds={set.reps} live={running} onY={setButtonY} onLog={(reps) => log({ ...set, reps })} />
                       : <View onLayout={(e) => setButtonY(e.nativeEvent.layout.y)}><Button testID="session-log" label="Log this set" hint={`Set ${k + 1} of ${count}, ${brief(set, item.row.move, a.unit)}`} onPress={() => log(set)} /></View>}
               </>
             )}
@@ -209,9 +209,9 @@ function Elapsed({ clock, running, started, paused, live, onPress }: { clock: Cl
 }
 
 /** What the trainer said leaves quickly, so the cue and the button have the deep side to themselves. */
-function Fading({ children, away }: { children: ReactNode; away: boolean }) {
-  const { reduce } = useLook(), on = useSharedValue(1);
-  useEffect(() => { on.value = withTiming(away ? 0 : 1, { duration: reduce ? 0 : away ? 170 : 60 }); }, [away, on, reduce]);
+function Fading({ children, away, slow }: { children: ReactNode; away: boolean; slow?: boolean }) {
+  const { reduce } = useLook(), on = useSharedValue(reduce || slow ? 1 : 0);
+  useEffect(() => { on.value = reduce ? (away ? 0 : 1) : away ? withTiming(0, { duration: slow ? 480 : 170 }) : withDelay(slow ? 0 : 70, withTiming(1, { duration: slow ? 0 : 200 })); }, [away, on, reduce, slow]);
   const lit = useAnimatedStyle(() => ({ opacity: on.value }));
   return <Reanimated.View style={[st.fill, lit]}>{children}</Reanimated.View>;
 }
@@ -219,7 +219,7 @@ function Fading({ children, away }: { children: ReactNode; away: boolean }) {
 /** What stands at the foot of the light side. It stays in place while the deep side is up, and simply isn't lit. */
 function Panel({ children, away, onHeight, bottom }: { children: ReactNode; away: boolean; onHeight: (h: number) => void; bottom: number }) {
   const { reduce } = useLook(), on = useSharedValue(away ? 0 : 1);
-  useEffect(() => { on.value = withDelay(away || reduce ? 0 : 230, withTiming(away ? 0 : 1, { duration: reduce ? 0 : away ? 120 : 300 })); }, [away, on, reduce]);
+  useEffect(() => { on.value = withDelay(away || reduce ? 0 : 150, withTiming(away ? 0 : 1, { duration: reduce ? 0 : away ? 120 : 260 })); }, [away, on, reduce]);
   const lit = useAnimatedStyle(() => ({ opacity: on.value }));
   return <Reanimated.View testID={away ? undefined : 'session-panel'} style={[st.panel, { paddingBottom: bottom + 14 }, lit]} onLayout={(e) => onHeight(e.nativeEvent.layout.height)} {...hidden(away)}>{children}</Reanimated.View>;
 }
@@ -232,13 +232,13 @@ function Cue({ cues, first, tight }: { cues: readonly string[]; first: number; /
       <View style={st.cueHead} accessibilityRole="tablist">
         <T role="label" tone="glow" numberOfLines={1} style={st.fill}>{large && width < 350 ? '' : 'How to do it'}</T>
         {cues.map((cue, i) => (
-          <Pressable key={cue} testID={`session-cue-${i}`} accessibilityRole="tab" accessibilityState={{ selected: i === at }} accessibilityLabel={`Step ${i + 1} of ${cues.length}`} onPress={() => setAt(i)} style={st.cueTab}>
+          <Pressable key={cue} testID={`session-cue-${i}`} accessibilityRole="tab" accessibilityState={{ selected: i === at }} aria-selected={i === at} accessibilityLabel={`Step ${i + 1} of ${cues.length}`} onPress={() => setAt(i)} style={st.cueTab}>
             <T role="heading" tone={i === at ? 'glow' : 'soft'} style={large && { fontSize: 28, lineHeight: 34 }} maxFontSizeMultiplier={1.3}>{i + 1}</T><View style={[st.cueLine, { backgroundColor: i === at ? c.glow : 'transparent' }]} />
           </Pressable>
         ))}
       </View>
       {tight ? (
-        <Pressable testID="session-cue-whole" accessibilityRole="button" accessibilityState={{ expanded: whole }} accessibilityLabel={cues[at]} onPress={() => setWhole(!whole)} style={st.cueTight}>
+        <Pressable testID="session-cue-whole" accessibilityRole="button" accessibilityState={{ expanded: whole }} aria-expanded={whole} accessibilityLabel={cues[at]} onPress={() => setWhole(!whole)} style={st.cueTight}>
           <CueText key={at} lines={whole ? undefined : 2} small={!large}>{cues[at]}</CueText>
         </Pressable>
       ) : <View style={st.cueText}><CueText key={at}>{cues[at]}</CueText></View>}
@@ -258,8 +258,13 @@ function Hold({ seconds, live, onLog, onY }: { seconds: number; live: boolean; o
   useEffect(() => { if (on && live && !over) clock.start(); else clock.stop(); return () => clock.stop(); }, [clock, live, on, over]);
   return (
     <>
+      {on ? (
+        <View style={st.hold} accessible accessibilityRole="timer" accessibilityLabel={over ? `${seconds} seconds done` : `${seconds - now} seconds to go`}>
+          <T role="display" testID="session-hold-left" style={[st.tabular, st.holdNumber]} maxFontSizeMultiplier={1.2}>{over ? seconds : seconds - now}</T><T role="note">{over ? 'seconds held. That’s the whole time.' : 'seconds to go'}</T>
+        </View>
+      ) : null}
       <View onLayout={(e) => onY(e.nativeEvent.layout.y)}>
-        {!on ? <Button testID="session-hold" label={`Start ${seconds} seconds`} onPress={() => setOn(true)} /> : <Button testID="session-log" label={over ? `Log ${seconds} seconds` : `Holding, ${seconds - now} to go. Stop here`} onPress={() => onLog(Math.max(1, now))} />}
+        {!on ? <Button testID="session-hold" label={`Start ${seconds} seconds`} onPress={() => setOn(true)} /> : <Button testID="session-log" label={over ? `Log ${seconds} seconds` : `Stop and log ${Math.max(1, now)} ${now > 1 ? 'seconds' : 'second'}`} onPress={() => onLog(Math.max(1, now))} />}
       </View>
       {on ? null : <Button testID="session-log-untimed" kind="quiet" label="Log it without timing" onPress={() => onLog(seconds)} />}
     </>
@@ -275,12 +280,12 @@ function Working({ item, k, set, count, whole, editing, covered, room, onChange,
   const figure = hasFigure(move.id) && !none, seconds = move.unit === 'seconds', step = seconds ? 5 : 1, hand = move.tool === 'dumbbells' ? ' each hand' : '';
   // With little height the links stand beside the figure, so the numbers keep their place above the deep side.
   const beside = figure && !large && room < 420, tall = Math.max(beside ? 96 : 130, Math.min(420, room - head - (whole ? 0 : numbers) - (beside ? 8 : large ? 60 : LINKS + 14)));
-  const aim = seconds ? `${set.reps} seconds` : set.weight === null ? `${set.reps} reps` : `${set.reps}${move.unit === 'each side' ? ' each side' : ''} at ${set.weight} ${unit}${hand}`;
+  const aim = seconds ? `${set.reps} seconds${set.weight === null ? '' : ` at ${set.weight} ${unit}${hand}`}` : set.weight === null ? `${set.reps} reps` : `${set.reps}${move.unit === 'each side' ? ' each side' : ''} at ${set.weight} ${unit}${hand}`;
   const done = item.done.length && !editing ? item.done.map((s, j) => (
     <Pressable key={j} testID={`session-done-${j}`} accessibilityRole="button" accessibilityLabel={`Set ${j + 1}, ${brief(s, move, unit)}. Change`} onPress={() => onEdit(j)} hitSlop={4} style={[st.doneSet, beside && st.link]}><T role="detail" tone="soft">{`Set ${j + 1}: `}</T><T role="label" tone="green" style={st.under}>{brief(s, move, unit)}</T></Pressable>
   )) : null;
-  const swap = <View style={st.link}><TextLink testID="session-swap" icon="repeat" label="Swap" accessibilityLabel={`Swap ${lowerName(move)}`} onPress={onSwap} /></View>;
-  const hurts = <View style={st.link}><TextLink testID="session-hurts" label="Something hurts" onPress={onHurts} /></View>;
+  const swap = <WorkLink testID="session-swap" icon="repeat" label="Swap" spoken={`Swap ${lowerName(move)}`} onPress={onSwap} />;
+  const hurts = <WorkLink testID="session-hurts" label="Something hurts" onPress={onHurts} />;
   const steppers = whole ? null : (
     <View style={[st.steppers, large && st.steppersLarge]} onLayout={(e) => setNumbers(e.nativeEvent.layout.height)}>
       {set.weight === null ? <View style={st.body}><T role="heading" style={large && { fontSize: 28, lineHeight: 34 }}>{move.tool === 'band' ? 'Light band' : 'Bodyweight'}</T></View>
@@ -301,7 +306,7 @@ function Working({ item, k, set, count, whole, editing, covered, room, onChange,
       {large ? steppers : null}
       <View style={[st.picture, { minHeight: figure ? tall : undefined }]}>
         {beside ? <View style={st.beside}><View style={st.besideFigure}>{picture}</View><View style={st.besideWords}>{done}{swap}{hurts}</View></View> : picture}
-        {note ? <View style={st.note}>{note}</View> : null}
+        {note ? <View style={figure ? st.note : st.noteBelow}>{note}</View> : null}
       </View>
       {beside ? null : <View style={[st.links, large && st.wrap]}>{large ? done : null}{swap}{figure && !large ? <T role="detail" tone="soft">{stopped ? 'Paused' : 'Drag to turn'}</T> : null}{hurts}</View>}
       {large ? null : steppers}
@@ -309,6 +314,11 @@ function Working({ item, k, set, count, whole, editing, covered, room, onChange,
   );
 }
 const LINKS = 44;
+/** A quiet link with the full height of a finger, because it is pressed between sets. */
+function WorkLink({ label, spoken, icon, onPress, testID }: { label: string; spoken?: string; icon?: 'repeat'; onPress: () => void; testID: string }) {
+  const { c } = useLook();
+  return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={spoken ?? label} onPress={onPress} style={({ pressed }) => [st.link, { opacity: pressed ? 0.6 : 1 }]}>{icon ? <Icon name={icon} size="inline" color={c.green} /> : null}<T role="label" tone="green" style={st.under}>{label}</T></Pressable>;
+}
 
 /* ---------------- the trainer's turn ---------------- */
 
@@ -331,7 +341,7 @@ function Rest({ item, then, clock, total, runs, level, bottom, unit, note, onUnd
   const by = (s: number) => { if (total + s - clock.read() <= 1) onDone(); else onTotal(total + s); };
   const tight = height < 620, row = height < 700 && !large, size = Math.round((tight ? 66 : 96) * (large ? 1.12 : 1));
   const back = <Button testID="rest-back" kind="quiet" label={`Back to set ${item.done.length}`} onPress={onBack} />;
-  const told = <Spoken order={1} style={st.words}><T role="heading">{words.title}</T><T role={tight ? 'detail' : 'note'} tone="soft">{words.text}</T></Spoken>;
+  const told = <Spoken order={1} style={st.words}><T role="heading">{words.title}</T><T role={tight ? 'detail' : 'note'}>{words.text}</T></Spoken>;
   const nudge = (s: number) => (
     <Pressable testID={`rest-${s > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={s > 0 ? '15 seconds longer' : '15 seconds shorter'} onPress={() => by(s)} style={({ pressed }) => [st.nudge, width < 350 && { width: 48, height: 48 }, { borderColor: c.onDeepSoft, opacity: pressed ? 0.6 : 1 }]}>
       <T role="strong" style={large && { fontSize: 21, lineHeight: 26 }} maxFontSizeMultiplier={1.3}>{s > 0 ? '+15' : '−15'}</T>
@@ -390,11 +400,11 @@ const st = StyleSheet.create({
   root: { ...StyleSheet.absoluteFill, overflow: 'hidden' }, fill: { flex: 1 }, center: { textAlign: 'center' }, tabular: { fontVariant: ['tabular-nums'] }, under: { textDecorationLine: 'underline' }, wrap: { flexWrap: 'wrap' },
   bar: { height: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10 }, barButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }, pause: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }, time: { flex: 1, minHeight: 48, flexDirection: 'row', gap: 10, paddingRight: 24, alignItems: 'center', justifyContent: 'center' },
   plate: { position: 'absolute', left: 0, right: 0, top: 0, borderTopLeftRadius: CORNER, borderTopRightRadius: CORNER, overflow: 'hidden' }, whole: { position: 'absolute', left: 0, right: 0, top: 0 },
-  panel: { position: 'absolute', left: 0, right: 0, top: 0, paddingTop: 12, paddingHorizontal: gutter, gap: 8 }, cue: { gap: 2 }, cueHead: { flexDirection: 'row', alignItems: 'center' }, cueTab: { width: 46, height: 44, alignItems: 'center', justifyContent: 'center' }, cueLine: { width: 18, height: 2, borderRadius: 1 }, cueText: { minHeight: 56 }, cueTight: { minHeight: 44, justifyContent: 'center' },
-  work: { flexGrow: 1, paddingBottom: 14 }, head: { paddingHorizontal: gutter, paddingTop: 4, gap: 2 }, doneRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16 }, doneSet: { flexDirection: 'row', alignItems: 'center', minHeight: 36 },
+  panel: { position: 'absolute', left: 0, right: 0, top: 0, paddingTop: 12, paddingHorizontal: gutter, gap: 8 }, cue: { gap: 2 }, cueHead: { flexDirection: 'row', alignItems: 'center' }, cueTab: { width: 46, height: 44, alignItems: 'center', justifyContent: 'center' }, cueLine: { width: 18, height: 2, borderRadius: 1 }, cueText: { minHeight: 56 }, hold: { flexDirection: 'row', alignItems: 'baseline', gap: 10 }, holdNumber: { fontSize: 56, lineHeight: 60 }, cueTight: { minHeight: 44, justifyContent: 'center' },
+  work: { flexGrow: 1, paddingBottom: 14 }, head: { paddingHorizontal: gutter, paddingTop: 4, gap: 2 }, doneRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16 }, doneSet: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   steps: { paddingHorizontal: gutter, paddingVertical: 14, gap: 12 }, stepLine: { flexDirection: 'row', gap: 12, alignItems: 'baseline' }, stepNumber: { width: 18 }, note: { position: 'absolute', left: gutter - 8, right: gutter - 8, bottom: 2 },
-  picture: { justifyContent: 'center' }, beside: { flexDirection: 'row', alignItems: 'center', paddingRight: gutter }, besideFigure: { flex: 1 }, besideWords: { alignItems: 'flex-start' },
-  link: { minHeight: 44, justifyContent: 'center' }, links: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: gutter, minHeight: 44, columnGap: 14 },
+  noteBelow: { paddingHorizontal: gutter - 8 }, picture: { flexGrow: 1, justifyContent: 'center' }, beside: { flexDirection: 'row', alignItems: 'center', paddingRight: gutter }, besideFigure: { flex: 1 }, besideWords: { alignItems: 'flex-start' },
+  link: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', gap: 7 }, links: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: gutter, minHeight: 44, columnGap: 14 },
   steppers: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: gutter - 6, minHeight: 70, gap: 8 }, steppersLarge: { flexWrap: 'wrap', rowGap: 8, paddingVertical: 8 }, body: { flex: 1, alignItems: 'center' },
   rest: { paddingHorizontal: gutter, paddingTop: 6, paddingBottom: 18, gap: 12 }, restTight: { gap: 8, paddingTop: 2 }, feelRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 14 }, clock: { flexDirection: 'row', alignItems: 'center' }, nudge: { width: 56, height: 56, borderRadius: 28, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   words: { gap: 4 }, feel: { marginHorizontal: -14 }, feelHead: { paddingHorizontal: 14, paddingBottom: 2 }, said: { paddingHorizontal: 6, paddingTop: 6 }, foot: { paddingHorizontal: gutter, paddingTop: 8, gap: 4 }, sr: { position: 'absolute', opacity: 0, height: 1 },

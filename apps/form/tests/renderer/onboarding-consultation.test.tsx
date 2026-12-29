@@ -17,6 +17,7 @@ describe('the consultation’s plan', () => {
           const a: Answers = { ...SAMPLE_ANSWERS, place, gear: gear.length ? gear : ['none'], areas, minutes, experience, age };
           for (const id of ['A', 'B'] as const) {
             const { rows } = buildSession(id, a), ids = rows.map((r) => r.move.id);
+            for (const need of [['legs', 'hinge'], ['push'], ['pull']]) if (!rows.some((r) => need.includes(r.slot))) problems.add(`no ${need[0]}: ${minutes} minutes, ${age}, ${areas.join()}`);
             if (new Set(ids).size !== ids.length) problems.add(`repeat: ${ids.join()} for ${areas.join()}`);
             for (const row of rows) for (const move of [row.move, ...row.options]) {
               if (!available(move, a)) problems.add(`equipment: ${move.id} with ${gear.join()}`);
@@ -40,6 +41,32 @@ describe('the consultation’s plan', () => {
   });
 });
 
+describe('what the answers change', () => {
+  const plain: Answers = { ...SAMPLE_ANSWERS, areas: [], areasDone: 'none', worsening: null, minutes: 45 };
+  const plan = (a: Answers) => (['A', 'B'] as const).map((id) => buildSession(id, a).rows.map((r) => `${r.move.id}×${r.sets.length}`).join()).join(' | ');
+
+  test('every reason for coming makes its own plan, and a gym with machines uses them', () => {
+    const regular = { ...plain, experience: 'regular' as const }, plans = WANTS.filter((w) => w.id !== 'joint').map((w) => plan({ ...regular, want: w.id }));
+    expect(new Set(plans).size).toBe(plans.length);
+    expect(buildSession('A', { ...plain, want: 'joint', areas: ['shoulder'], areasDone: 'some' }).rows[0].slot).toBe('push');
+    expect(plan({ ...plain, place: 'gym', gear: ['dumbbells', 'machines', 'bench'] })).toMatch(/leg-press.*chest-press/);
+  });
+
+  test('a sore area is held until its follow-up is answered', () => {
+    const sore: Answers = { ...plain, areas: ['knee'], areasDone: 'some' };
+    expect(shouldCheckFirst(plain)).toBe(false);
+    for (const worsening of [null, 'skipped', 'unsure', 'yes'] as const) expect(shouldCheckFirst({ ...sore, worsening })).toBe(true);
+    expect(shouldCheckFirst({ ...sore, worsening: 'no' })).toBe(false);
+  });
+
+  test('edited sets belong to one exercise, and no reason names an area it does nothing for', () => {
+    const row = buildSession('A', plain).rows.find((r) => r.slot === 'pull')!, edited = { ...plain, sets: { [row.setsKey]: [{ weight: 25, reps: 6 }] } };
+    expect(buildSession('A', edited).rows.find((r) => r.slot === 'pull')!.sets).toEqual([{ weight: 25, reps: 6 }]);
+    expect(buildSession('A', { ...edited, gear: ['none'] }).rows.find((r) => r.slot === 'pull')!.sets).not.toEqual([{ weight: 25, reps: 6 }]);
+    expect(buildSession('A', { ...plain, areas: ['wrist'], areasDone: 'some' }).rows.map((r) => r.move.id)).not.toContain('biceps-curl');
+  });
+});
+
 describe('the consultation', () => {
   test('begins by asking, notes what was understood and keeps the answer when going back', async () => {
     await render(<Consultation />);
@@ -51,6 +78,21 @@ describe('the consultation', () => {
     expect(screen.getByText('How would you know it was working?')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('consult-back'));
     expect(screen.getByTestId('want-steady').props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  test('leaving a reopened answer half done puts the old one back, and Undo touches nothing else', async () => {
+    await render(<Consultation initialScreen="summary" />);
+    await fireEvent.press(await screen.findByTestId('said-careful'));
+    await fireEvent.press(screen.getByTestId('area-hip'));
+    await fireEvent.press(screen.getByTestId('consult-back'));
+    expect(screen.getByTestId('said-careful').props.accessibilityLabel).toBe('knee. Change');
+    await fireEvent.press(screen.getByTestId('said-week'));
+    await fireEvent.press(screen.getByTestId('day-0'));
+    await fireEvent.press(screen.getByTestId('consult-continue'));
+    await fireEvent.changeText(screen.getByTestId('summary-name'), 'Robin');
+    await fireEvent.press(screen.getByTestId('undo-summary'));
+    expect(screen.getByTestId('said-week').props.accessibilityLabel).toMatch(/^Tuesday and Friday/);
+    expect(screen.getByTestId('summary-name').props.value).toBe('Robin');
   });
 
   test('the first session is named and listed before it can start, and waits for a clinician when it should', async () => {
