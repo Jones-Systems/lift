@@ -106,12 +106,86 @@ describe('Dawn groups', () => {
   test('hiding a message says so where it was, and one tap brings it back', async () => {
     await enter();
     await press('More for Ines’s message');
-    await press('Flag or block Ines');
-    await press('Flag and hide this message');
+    await press('Hide or block Ines');
+    await press('Hide this message');
     await settle();
     expect(screen.queryByText(/^First morning back/)).toBeNull();
     await press('Undo');
     expect(screen.getByText(/^First morning back/)).toBeTruthy();
+  });
+
+  test('undo puts back one thing and keeps everything done since', async () => {
+    await enter();
+    await press('More for Ines’s message');
+    await press('Hide or block Ines');
+    await press('Block Ines');
+    await settle();
+    expect(screen.queryByText(/^First morning back/)).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Message Morning Crew'), 'Written afterwards.');
+    await press('Send to Morning Crew');
+    await settle();
+    // The way back is still there after a look at another page.
+    await press('Together', 'tab');
+    await press('Chat', 'tab');
+    await press('Undo');
+    expect(screen.getByText(/^First morning back/)).toBeTruthy();
+    expect(screen.getByText('Written afterwards.')).toBeTruthy();
+  });
+
+  test('two messages taken back can each be put back, in their own place', async () => {
+    await enter();
+    for (const words of ['One.', 'Two.']) {
+      await fireEvent.changeText(screen.getByLabelText('Message Morning Crew'), words);
+      await press('Send to Morning Crew');
+      await settle();
+    }
+    for (let i = 0; i < 2; i += 1) {
+      await fireEvent.press(screen.getAllByRole('button', { name: 'More for your message' }).at(-1)!);
+      await press('Take back your message');
+      await settle();
+    }
+    expect([screen.queryByText('One.'), screen.queryByText('Two.')]).toEqual([null, null]);
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Undo' }).at(-1)!);
+    await press('Undo');
+    const order = screen.getAllByText(/^(One|Two)\.$/).map(node => node.props.children);
+    expect(order).toEqual(['One.', 'Two.']);
+  });
+
+  test('someone who was just reading and writes can take part, and can go back to reading', async () => {
+    await enter();
+    await press('Manage');
+    await press('Just reading', 'switch');
+    await press('Morning Crew');
+    await settle();
+    await press('Write something');
+    await fireEvent.changeText(screen.getByLabelText('Message Morning Crew'), 'Hello from me.');
+    await press('Send to Morning Crew');
+    await settle();
+    expect(screen.queryByText('Just reading')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reply to Walter' })).toBeTruthy();
+    await press('Just read');
+    expect(screen.getByText('Just reading')).toBeTruthy();
+    expect(screen.getByText('Hello from me.')).toBeTruthy();
+  });
+
+  test('a half-filled form is still there on return, but never who gets to see it', async () => {
+    await enter();
+    await press('Add an exercise or a workout');
+    await press(/^Log an exercise/);
+    await settle();
+    await press('All exercises');
+    await fireEvent.changeText(screen.getByLabelText('Find an exercise'), 'bench');
+    await press('Bench press', 'radio');
+    await press('More reps');
+    await press('Morning Crew', 'checkbox');
+    await press('Morning Crew');
+    await settle();
+    await press('Add an exercise or a workout');
+    await press(/^Log an exercise/);
+    await settle();
+    expect(screen.getByRole('radio', { name: 'Bench press', checked: true })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /^Set 1, 9 reps/ })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Morning Crew', checked: false })).toBeTruthy();
   });
 
   test('someone who is just reading is never asked to write', async () => {
@@ -147,18 +221,15 @@ describe('Dawn groups', () => {
     await press('Morning Crew', 'checkbox');
     await press('Share with Morning Crew');
     await settle();
-    // Only one page is ever on screen.
-    expect(screen.getByTestId('shared')).toBeTruthy();
-    expect(screen.queryByTestId('share')).toBeNull();
-    await press('Take it back');
-    await settle();
-    expect(screen.queryByTestId('shared')).toBeNull();
-    await press(/^Put it back/);
-    await settle();
-    await press('See it in Morning Crew');
-    await settle();
-    expect(screen.queryByTestId('shared')).toBeNull();
+    // It lands in the chat it was shared from, with the way back beside it. Only one page is ever on screen.
     expect(screen.getByTestId('chat')).toBeTruthy();
+    expect(screen.queryByTestId('share')).toBeNull();
+    const before = screen.getAllByRole('button', { name: 'More for your message' }).length;
+    await press('Take it back');
+    expect(screen.queryAllByRole('button', { name: 'More for your message' })).toHaveLength(before - 1);
+    expect(screen.getByText('Taken back. It is only yours again.')).toBeTruthy();
+    await press('Undo');
+    expect(screen.getAllByRole('button', { name: 'More for your message' })).toHaveLength(before);
   });
 
   test('half-written words wait while someone looks at another page, and Manage returns to where it was opened', async () => {
@@ -204,7 +275,9 @@ describe('Dawn groups', () => {
   test('a new group takes the name it was given', async () => {
     await open('groups');
     await press('Start a group');
-    expect(screen.getByRole('button', { name: 'Start group', disabled: true })).toBeTruthy();
+    // Without a name the button says what is missing instead of doing nothing.
+    await press('Start group');
+    expect(screen.getByText('Give the group a name first.')).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText('Group name'), 'River Street');
     await press('Start group');
     await settle();

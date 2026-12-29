@@ -201,6 +201,47 @@ export const patchMessage = (room: Room, id: string, patch: (message: Message) =
   ({ ...room, messages: room.messages.map(m => m.id === id ? patch(m) : m) });
 export const patchReply = (room: Room, id: string, replyId: string, patch: (reply: Reply) => Reply): Room =>
   patchMessage(room, id, m => ({ ...m, replies: m.replies.map(r => r.id === replyId ? patch(r) : r) }));
+/** Puts one thing back where it was and leaves everything that happened since alone. */
+export function insertAfter<X extends { id: string }>(list: readonly X[], item: X, after?: string): X[] {
+  if (list.some(old => old.id === item.id)) return [...list];
+  return list.toSpliced(after === undefined ? 0 : list.findIndex(old => old.id === after) + 1 || list.length, 0, item);
+}
+export const unblock = (room: Room, who: Identity): Room => ({ ...room, blocked: room.blocked.filter(item => item !== who) });
+/** One line in the chat that says what was just taken out, with the way back beside it. */
+export type Line = {
+  key: string; text: string;
+  /** The message or reply it is about, and the message it stood after. */
+  id: string; replyId?: string; after?: string;
+  /** Works on the room as it is now, so nothing done since is lost. */
+  restore(room: Room, after?: string): Room;
+};
+/** Where a line belongs now, when the message above it may itself be gone. */
+export function anchorOf(room: Room, lines: readonly Line[], line: Line): string | undefined {
+  let after = line.after;
+  for (let step = 0; after !== undefined && step <= lines.length; step += 1) {
+    if (room.messages.some(m => m.id === after)) return after;
+    after = lines.find(other => other.id === after && !other.replyId)?.after;
+  }
+  return undefined;
+}
+const before = (list: readonly { id: string }[], id: string) => list[list.findIndex(item => item.id === id) - 1]?.id;
+export function takenBack(room: Room, id: string, replyId?: string): Line | undefined {
+  const message = room.messages.find(m => m.id === id);
+  if (!message) return undefined;
+  const line = { key: newId('line'), id, replyId, after: before(room.messages, id) };
+  if (!replyId) return { ...line, text: message.workout ? 'Taken back. It is only yours again.' : 'Message taken back.', restore: (now, after) => ({ ...now, messages: insertAfter(now.messages, message, after) }) };
+  const reply = message.replies.find(item => item.id === replyId);
+  const above = before(message.replies, replyId);
+  return reply && { ...line, text: 'Reply taken back.', restore: now => patchMessage(now, id, m => ({ ...m, replies: insertAfter(m.replies, reply, above) })) };
+}
+export function putAway(room: Room, id: string, replyId: string | undefined, did: 'flagged' | 'blocked', who: Identity): Line {
+  return {
+    key: newId('line'), id, replyId: did === 'blocked' ? undefined : replyId, after: before(room.messages, id),
+    text: did === 'blocked' ? `${who} is blocked here.` : `${replyId ? 'Reply' : 'Message'} hidden. Only you will notice.`,
+    restore: now => did === 'blocked' ? unblock(now, who)
+      : replyId ? patchReply(now, id, replyId, item => ({ ...item, flagged: undefined })) : patchMessage(now, id, m => ({ ...m, flagged: undefined })),
+  };
+}
 export function say(room: Room, message: { text?: string; workout?: SharedWorkout; from?: string }): [Room, string] {
   const id = newId('message');
   return [{ ...room, messages: [...room.messages, { ...message, id, author: 'me', when: 'Just now', cheers: [], replies: [] }] }, id];

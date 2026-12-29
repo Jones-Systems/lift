@@ -17,6 +17,13 @@ import { Settle, useGlide } from './motion';
 const { s, r, size, color: c } = look;
 export const toneOf = (room: { group: { tone: keyof typeof tones } }) => tones[room.group.tone];
 
+/** A value that is still there when its page is opened again, until the page clears it. */
+export type Shelf = Record<string, unknown>;
+export function useKept<X>(shelf: Shelf, key: string, first: X | (() => X)): [X, (next: X) => void] {
+  const [value, set] = useState<X>(() => key in shelf ? shelf[key] as X : first instanceof Function ? first() : first);
+  return [value, next => { shelf[key] = next; set(next); }];
+}
+
 /** Room for text and hands. Side by side becomes one above the other when the text is large. */
 export function useRoomy() {
   const { width, height } = useWindowDimensions();
@@ -80,7 +87,7 @@ export function Initial({ theme, name, me = false, size: width = size.face, edge
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={[styles.initial, { width, height: width, borderRadius: r.full, backgroundColor: me ? c.own : c.faces[at] }, edge ? { borderWidth: s.x2, borderColor: edge } : deep && { borderWidth: s.line, borderColor: c.veilLine }]}>
-      <Text allowFontScaling={false} style={{ color: c.ownInk, fontFamily: theme.bold, fontSize: width * 0.42, lineHeight: width * 0.54 }}>{(name.trim()[0] ?? '?').toUpperCase()}</Text>
+      <Text allowFontScaling={false} style={{ color: c.ownInk, fontFamily: theme.bold, fontSize: Math.max(look.type.small.fontSize, width * 0.42), lineHeight: width * 0.62 }}>{(name.trim()[0] ?? '?').toUpperCase()}</Text>
     </View>
   );
 }
@@ -175,7 +182,7 @@ export function Undo({ theme, text, undo, label = 'Undo', spoken, close, testID,
   return (
     <Settle from={8} testID={testID}>
       <View accessibilityLiveRegion="polite" aria-live="polite" style={[styles.undo, { backgroundColor: deep ? c.veil : c.card }, !deep && { boxShadow: look.shadow }]}>
-        <T theme={theme} role="body" style={styles.undoText}>{text}</T>
+        <T theme={theme} role="body" style={[styles.undoText, text.length < 16 && styles.undoShort]}>{text}</T>
         <View style={styles.undoActs}>
           {children}
           {undo && <TextLink theme={theme} label={spoken ?? label} text={label} icon="undo-2" onPress={undo} />}
@@ -186,9 +193,9 @@ export function Undo({ theme, text, undo, label = 'Undo', spoken, close, testID,
   );
 }
 
-export function Field({ theme, label, value, change, placeholder, multiline, max = 200, submit, blur, input, testID, visibleLabel }: {
+export function Field({ theme, label, value, change, placeholder, multiline, max = 200, submit, blur, input, testID, visibleLabel, problem }: {
   theme: Theme; label: string; visibleLabel?: string; value: string; change(text: string): void; placeholder?: string; multiline?: boolean; max?: number;
-  submit?(): void; blur?(): void; input?: RefObject<TextInput | null>; testID?: string;
+  /** What still needs doing here, said under the box after someone tried to go on. */ problem?: string; submit?(): void; blur?(): void; input?: RefObject<TextInput | null>; testID?: string;
 }) {
   const deep = useDeep();
   const [focused, focus] = useState(false);
@@ -201,6 +208,8 @@ export function Field({ theme, label, value, change, placeholder, multiline, max
           fontFamily: theme.body, color: deep ? c.onDeep : theme.ink, backgroundColor: deep ? c.veil : c.card,
           borderColor: focused ? deep ? c.onDeep : theme.action : deep ? c.veilLine : theme.line,
         }]} />
+      {!!problem && <View accessibilityLiveRegion="polite" aria-live="polite"><T theme={theme} role="note" color={deep ? c.amber : c.heart} style={{ fontFamily: theme.bold }}>{problem}</T></View>}
+      {value.length >= max - 8 && <T theme={theme} role="note" soft>{max - value.length} {max - value.length === 1 ? 'letter' : 'letters'} left</T>}
     </View>
   );
 }
@@ -209,7 +218,7 @@ export const Reach = createContext<(target: View) => void>(() => {});
 /** Brings something that has just opened into sight, and moves nothing that is already there. */
 export function useReach(scroll: RefObject<ScrollView | null>, content: RefObject<View | null>) {
   return useCallback((target: View) => {
-    if (Platform.OS === 'web') { if (target instanceof Element) target.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    if (Platform.OS === 'web') { if (target instanceof HTMLElement) { target.style.setProperty('scroll-margin-block', `${look.s.x16}px`); target.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }
     else if (content.current) target.measureLayout(content.current, (_x, y) => scroll.current?.scrollTo({ y: Math.max(0, y - look.s.x72), animated: true }));
   }, [scroll, content]);
 }
@@ -304,6 +313,7 @@ export const styles = StyleSheet.create({
   knob: { width: size.knob, height: size.knob, borderRadius: r.full, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' },
   undo: { borderRadius: r.bubble, paddingLeft: s.x16, paddingRight: s.x6, paddingVertical: s.x4, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: s.x8 },
   undoText: { flexGrow: 1, flexShrink: 1, flexBasis: size.option, paddingVertical: s.x8 },
+  undoShort: { flexBasis: 'auto' },
   undoActs: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: s.x12, paddingRight: s.x6 },
   field: { gap: s.x6 },
   input: { minHeight: size.field, borderRadius: r.bubble, borderWidth: s.line, paddingHorizontal: s.x16, paddingVertical: s.x12, outlineStyle: 'none' as 'solid', outlineWidth: 0 },

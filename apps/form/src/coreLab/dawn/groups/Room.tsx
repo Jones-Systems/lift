@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
@@ -43,6 +43,12 @@ export function RoomPage(props: RoomProps & {
   const tone = toneOf(room);
   const [box, setBox] = useState({ width: window, height: 0 });
   const [head, setHead] = useState(0);
+  // While the keyboard leaves little room, the top gives its space to the words being answered.
+  const [typing, type] = useState(false);
+  const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(wait.current), []);
+  const onTyping = (yes: boolean) => { clearTimeout(wait.current); if (yes) type(true); else wait.current = setTimeout(() => type(false), 160); };
+  const slim = tab === 'chat' && typing && (Platform.OS !== 'web' || (box.height > 0 && box.height < size.lowRoom));
   return (
     <View style={p.fill} testID="room" onLayout={({ nativeEvent: { layout } }) => setBox(old => old.height === layout.height && old.width === layout.width ? old : { width: layout.width, height: layout.height })}>
       <Backdrop theme={theme} tone={tone} />
@@ -55,22 +61,22 @@ export function RoomPage(props: RoomProps & {
           <View style={styles.bar}>
             <IconButton theme={theme} icon="chevron-left" label={backLabel} onPress={back} />
             <View style={p.fill}>
-              <T theme={theme} role="title">{room.group.title}</T>
-              <T theme={theme} role="note" soft>{room.quiet ? 'Just reading' : checkedIn(visibleCheckIns(room).length)}</T>
+              <T theme={theme} role={room.group.title.length > 22 ? 'head' : 'title'} numberOfLines={2}>{room.group.title}</T>
+              {!slim && <T theme={theme} role="note" soft>{room.quiet ? 'Just reading' : checkedIn(visibleCheckIns(room).length)}</T>}
             </View>
             {large ? <IconButton theme={theme} icon="settings-2" label="Manage" onPress={manage} /> : <TextLink theme={theme} icon="settings-2" label="Manage" onPress={manage} style={styles.manage} />}
           </View>
-          <View style={styles.tabs} accessibilityRole="tablist">
+          {!slim && <View style={styles.tabs} accessibilityRole="tablist">
             {tabs.map(name => (
               <PressFeedback key={name} accessibilityRole="tab" accessibilityLabel={names[name]} accessibilityState={{ selected: tab === name }} onPress={() => { if (tab !== name) select(name); }} style={[styles.tab, large && styles.tabWide]}>
                 {tab === name && <Mark />}
                 <T theme={theme} role={tab === name ? 'strong' : 'body'} color={tab === name ? theme.ink : c.onDeep} style={p.center}>{names[name]}</T>
               </PressFeedback>
             ))}
-          </View>
+          </View>}
         </View>
       </Deep>
-      {tab === 'chat' ? <Chat key={JSON.stringify(props.start ?? null, (name, value) => name === 'before' ? undefined : value)} {...props} />
+      {tab === 'chat' ? <Chat key={JSON.stringify(props.start ?? null)} {...props} slim={slim} onTyping={onTyping} invite={() => select('people', { invite: true })} />
         : tab === 'together' ? <Deep><Together {...props} /></Deep>
           : <People {...props} hello={who => select('chat', { words: `${who}, ` })} />}
     </View>

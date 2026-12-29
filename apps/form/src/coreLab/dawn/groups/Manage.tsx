@@ -2,22 +2,30 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../../features/shared/icons';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
+import { bodyCredit } from './figure';
 import { look } from './look.tokens';
-import { alerts, setCount, type Room } from './model';
+import { alerts, setCount, type Alerts, type Room } from './model';
 import { Settle } from './motion';
 import { alertWords, Button, Card, Field, Opened, Page, Section, styles as p, Switch, T, TextLink, toneOf, Undo, type RoomProps } from './parts';
 
 const { s, r, size, color: c } = look;
-type Part = 'name' | 'quiet' | 'shared' | 'hidden';
+type Part = 'name' | 'quiet' | 'today' | 'listed' | 'alerts' | 'shared' | 'hidden';
+const heard: Record<Alerts, string> = {
+  Everything: 'You’ll hear about every message.', 'Replies to me': 'You’ll hear when someone replies or cheers.', Nothing: 'You won’t get notices from this group.',
+};
 
 /** Every change here counts at once, and says so where it was made. */
 export function Manage({ theme, room, change, back, leave }: RoomProps & { back(): void; leave(): void }) {
   const tone = toneOf(room);
   const [name, setName] = useState(room.alias);
   const [leaving, ask] = useState(false);
-  const [undo, setUndo] = useState<{ part: Part; text: string; before: Room }>();
-  const set = (part: Part, text: string, next: Partial<Room>) => { setUndo({ part, text, before: room }); change({ ...room, ...next }); };
-  const line = (part: Part) => undo?.part === part && <Undo key={undo.text} theme={theme} text={undo.text} undo={() => { change(undo.before); setName(undo.before.alias); setUndo(undefined); }} />;
+  const [undo, setUndo] = useState<{ part: Part; text: string; before: Partial<Room> }>();
+  const set = (part: Part, text: string, next: Partial<Room>) => {
+    // Only what this one change touched is ever put back.
+    const before = Object.fromEntries(Object.keys(next).map(key => [key, room[key as keyof Room]])) as Partial<Room>;
+    setUndo({ part, text, before }); change({ ...room, ...next });
+  };
+  const line = (part: Part) => undo?.part === part && <Undo key={undo.text} theme={theme} text={undo.text} undo={() => { change({ ...room, ...undo.before }); setName(undo.before.alias ?? room.alias); setUndo(undefined); }} />;
   const typed = name.trim();
   const rename = () => { if (typed && typed !== room.alias) set('name', `You are ${typed} here now, on earlier messages too.`, { alias: typed }); };
   const mine = room.messages.filter(m => m.author === 'me' && m.workout);
@@ -38,19 +46,22 @@ export function Manage({ theme, room, change, back, leave }: RoomProps & { back(
       <Section theme={theme} title="How much you hear">
         <Card style={styles.rows}>
           <Switch theme={theme} label="Just reading" detail="Nothing here asks you to write or check in." on={room.quiet} change={quiet => set('quiet', quiet ? 'You’re just reading here now.' : 'You can write here again.', { quiet })} />
-          <Switch theme={theme} label="Show on Today" detail="A quiet line about this group on your Today page." on={!room.muted} change={on => set('quiet', on ? 'This group shows on Today.' : 'This group is off your Today page.', { muted: !on })} />
-          <Switch theme={theme} label="Show my name in People" detail="Your messages carry it either way." on={room.listed} change={listed => set('quiet', listed ? 'Others can find you in People.' : 'You’re not in the People list.', { listed })} />
+          {line('quiet')}
+          <Switch theme={theme} label="Show on Today" detail="A quiet line about this group on your Today page." on={!room.muted} change={on => set('today', on ? 'This group shows on Today.' : 'This group is off your Today page.', { muted: !on })} />
+          {line('today')}
+          <Switch theme={theme} label="Show my name in People" detail="Your messages carry it either way." on={room.listed} change={listed => set('listed', listed ? 'Others can find you in People.' : 'You’re not in the People list.', { listed })} />
+          {line('listed')}
           <View style={styles.alerts} accessibilityRole="radiogroup" accessibilityLabel="Tell me about">
             <T theme={theme} role="strong">Tell me about</T>
             {alerts.map(item => (
-              <PressFeedback key={item} kind="row" accessibilityRole="radio" accessibilityLabel={alertWords[item]} accessibilityState={{ checked: room.alerts === item }} onPress={() => { if (room.alerts !== item) set('quiet', `Set to: ${alertWords[item].toLowerCase()}.`, { alerts: item }); }} style={styles.alert}>
+              <PressFeedback key={item} kind="row" accessibilityRole="radio" accessibilityLabel={alertWords[item]} accessibilityState={{ checked: room.alerts === item }} onPress={() => { if (room.alerts !== item) set('alerts', heard[item], { alerts: item }); }} style={styles.alert}>
                 <View style={[styles.ring, { borderColor: room.alerts === item ? theme.action : theme.muted }]}>{room.alerts === item && <View style={[styles.dot, { backgroundColor: theme.action }]} />}</View>
                 <T theme={theme} role={room.alerts === item ? 'strong' : 'body'} style={p.shrink}>{alertWords[item]}</T>
               </PressFeedback>
             ))}
+            {line('alerts')}
           </View>
         </Card>
-        {line('quiet')}
       </Section>
 
       <Section theme={theme} title="Your workouts here" detail="Each one is private until you choose to share it.">
@@ -64,7 +75,7 @@ export function Manage({ theme, room, change, back, leave }: RoomProps & { back(
         {!mine.length && undo?.part !== 'shared' && <T theme={theme} soft>You haven’t shared any in this group.</T>}
       </Section>
 
-      <Section theme={theme} title="Safety" detail="Flag a message from the three dots beside it. Block a person there or in People.">
+      <Section theme={theme} title="Safety" detail="Hide a message from the three dots beside it. Block a person there or in People.">
         {room.blocked.map(who => (
           <Card key={who} style={styles.item}>
             <View style={p.fill}><T theme={theme} role="strong">{who}</T><T theme={theme} role="note" soft>Blocked. You don’t see each other here.</T></View>
@@ -95,6 +106,7 @@ export function Manage({ theme, room, change, back, leave }: RoomProps & { back(
           </Settle>
         </Opened>
       ) : <TextLink theme={theme} icon="log-out" label="Leave group" color={c.heart} onPress={() => ask(true)} />}
+      <T theme={theme} role="small" soft>{bodyCredit}</T>
     </Page>
   );
 }

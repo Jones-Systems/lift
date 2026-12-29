@@ -9,7 +9,8 @@ import { Choice, IconButton, styles as p, T, useRoomy } from './parts';
 
 const { s, r, size, color: c } = look;
 /** What the box is for right now. */
-export type Writing = { kind: 'message' } | { kind: 'reply'; id: string; who: string } | { kind: 'edit'; id: string; replyId?: string; text: string };
+export type Writing = { kind: 'message' } | { kind: 'reply'; id: string; who: string; quote: string }
+  | { kind: 'edit'; id: string; replyId?: string; text: string; /** The workout this is a note for. A note may be emptied again. */ note?: string };
 const openers = ['Good going.', 'Same here.', 'How did it feel?'];
 
 function Offer({ theme, icon, title, detail, tone, onPress }: { theme: Theme; icon: IconName; title: string; detail: string; tone: Tone; onPress(): void }) {
@@ -22,8 +23,9 @@ function Offer({ theme, icon, title, detail, tone, onPress }: { theme: Theme; ic
   );
 }
 
-export function Composer({ theme, tone, group, writing, stop, send, log, share, adding = false, texts, focus }: {
+export function Composer({ theme, tone, group, writing, stop, send, log, share, adding = false, texts, focus, slim, onTyping }: {
   theme: Theme; tone: Tone; group: string; writing: Writing; stop(): void; send(text: string): void; log(): void; share(): void; adding?: boolean;
+  /** Little height is left, so only what is needed to write stays. */ slim: boolean; onTyping(yes: boolean): void;
   /** Half-written words, by what they are for. They outlive this box. */
   texts: Record<string, string>;
   /** Changes when the box should take the keyboard. */
@@ -46,10 +48,11 @@ export function Composer({ theme, tone, group, writing, stop, send, log, share, 
     node.style.setProperty('height', `${node.scrollHeight}px`);
   }, [text, large]);
   useEffect(() => { if (focus > 0) { open(false); input.current?.focus(); } }, [focus]);
-  const ready = text.trim().length > 0;
+  const note = writing.kind === 'edit' ? writing.note : undefined;
+  const ready = text.trim().length > 0 || !!note;
   const post = () => { if (!ready) return; const words = text.trim(); setText(''); send(words); };
   const leave = () => { if (writing.kind === 'edit') delete texts[subject]; stop(); };
-  const label = writing.kind === 'reply' ? `Your reply to ${writing.who}` : writing.kind === 'edit' ? 'Editing your message' : `Message ${group}`;
+  const label = writing.kind === 'reply' ? `Your reply to ${writing.who}` : writing.kind === 'edit' ? note ? `Note with ${note}` : 'Editing your message' : `Message ${group}`;
   const key: object = Platform.OS === 'web' ? { onKeyPress: (event: { nativeEvent: { key: string; shiftKey?: boolean }; preventDefault(): void }) => {
     if (event.nativeEvent.key === 'Enter' && !event.nativeEvent.shiftKey) { event.preventDefault(); post(); }
   } } : {};
@@ -66,12 +69,12 @@ export function Composer({ theme, tone, group, writing, stop, send, log, share, 
         <Settle from={10} style={styles.about}>
           <View style={p.row}>
             <View style={p.fill}>
-              <T theme={theme} role="strong">{writing.kind === 'reply' ? `Replying to ${writing.who}` : 'Editing your message'}</T>
-              {writing.kind === 'reply' && <T theme={theme} role="note" soft>Everyone in {group} can read it.</T>}
+              <T theme={theme} role="strong">{writing.kind === 'reply' ? `Replying to ${writing.who}` : note ? `Note with ${note}` : 'Editing your message'}</T>
+              {writing.kind === 'reply' && <T theme={theme} role="note" soft numberOfLines={1}>{writing.quote}</T>}
             </View>
             <IconButton theme={theme} icon="x" label={writing.kind === 'reply' ? 'Stop replying' : 'Stop editing'} onPress={leave} />
           </View>
-          {writing.kind === 'reply' && !ready && <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.lane} contentContainerStyle={styles.openers}>{openers.map(word => <Choice key={word} theme={theme} role="button" label={word} selected={false} onPress={() => { setText(word); input.current?.focus(); }} />)}</ScrollView>}
+          {writing.kind === 'reply' && !ready && !slim && <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.lane} contentContainerStyle={styles.openers}>{openers.map(word => <Choice key={word} theme={theme} role="button" label={word} selected={false} onPress={() => { setText(word); input.current?.focus(); }} />)}</ScrollView>}
         </Settle>
       )}
       <View style={styles.line}>
@@ -81,7 +84,7 @@ export function Composer({ theme, tone, group, writing, stop, send, log, share, 
         <View style={[styles.box, { borderColor: typing ? c.own : theme.line }]}>
           <TextInput ref={input} accessibilityLabel={label} aria-label={label} value={text} onChangeText={setText} multiline maxLength={600} numberOfLines={1}
             placeholder={writing.kind === 'reply' ? large ? 'Reply' : 'Write your reply' : writing.kind === 'edit' ? '' : large ? 'Message' : 'Write a message'} placeholderTextColor={theme.muted}
-            onFocus={() => { open(false); type(true); }} onBlur={() => type(false)} style={[styles.input, look.type.body, { fontFamily: theme.body, color: theme.ink }]} {...key} />
+            onFocus={() => { open(false); type(true); onTyping(true); }} onBlur={() => { type(false); onTyping(false); }} style={[styles.input, look.type.body, { fontFamily: theme.body, color: theme.ink }]} {...key} />
         </View>
         <PressFeedback accessibilityLabel={writing.kind === 'reply' ? 'Send reply' : writing.kind === 'edit' ? 'Save your message' : `Send to ${group}`} disabled={!ready} onPress={post}
           style={[styles.send, { backgroundColor: ready ? c.own : tone.pale }]}>

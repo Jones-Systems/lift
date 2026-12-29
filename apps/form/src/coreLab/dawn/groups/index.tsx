@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { haptic } from '../../../features/shared/motion';
 import { MotionProvider } from '../../../features/shared/motionProvider';
-import type { GroupsProps } from '../../contract';
+import type { GroupsProps, Session } from '../../contract';
 import { sampleHistory } from '../../demoStore';
 import type { ShareChoice } from './Audience';
 import type { Desk } from './Chat';
@@ -14,10 +14,10 @@ import { Create, Preview } from './Join';
 import { Log } from './Log';
 import { Manage } from './Manage';
 import {
-  answer, checkIn, discover, fromSession, invitation, sampleRoom, say, sessionFrom, summary, trimmed, visibleMessages,
+  answer, checkIn, discover, fromSession, invitation, putAway, sampleRoom, say, sessionFrom, summary, trimmed, visibleMessages,
   type Listing, type Message, type Room, type SharedMove, type SharedWorkout,
 } from './model';
-import { styles } from './parts';
+import { styles, type Shelf } from './parts';
 import { RoomPage, type Tab } from './Room';
 import { Safety } from './Safety';
 import { Share } from './Share';
@@ -25,15 +25,16 @@ import { TapShield } from './TapShield';
 
 /** What the chat should do as it opens. Used by review links and by the way back from another page. */
 export type ChatStart = {
-  /** Opens on this message's replies. */ open?: string; replyTo?: string; workout?: string; adding?: boolean; arrived?: string; arrivedIn?: string;
+  /** Opens on this message's replies. */ open?: string; replyTo?: string; workout?: string; adding?: boolean; arrived?: string; /** It was just shared, so the chat says so. */ sent?: boolean;
+  /** Opens the way to bring someone in, on People. */ invite?: boolean;
   /** Words already waiting in the message box. */
   words?: string;
   /** Something just saved to the person's own history and shown to nobody, such as "Squat". */
   kept?: string;
   /** Takes that back out of their history. */
   unkeep?(): void;
-  /** What Safety just hid, said once with a way to undo it. `before` is the room as it was. */
-  hid?: { did: 'flagged' | 'blocked'; who: string; reply: boolean; messageId: string; before: Room };
+  /** Opens on the line that says what was just hidden. */
+  hid?: string;
 };
 type Place =
   | { at: 'directory' } | { at: 'create' } | { at: 'preview'; group: Listing }
@@ -56,6 +57,9 @@ export function Crew(props: GroupsProps) {
     </MotionProvider>
   );
 }
+
+/** Exercises from the newest workouts first, each named once. */
+const recentNames = (sessions: Session[]) => [...new Set([...sessions].sort((a, b) => (b.savedAt ?? b.startedAt) - (a.savedAt ?? a.startedAt)).slice(0, 5).flatMap(session => fromSession(session, 'lb').moves.map(move => move.name)))];
 
 function opening(view: Opening | undefined, fresh: boolean): { rooms: Room[]; place: Place } {
   if (fresh || view === 'fresh') return { rooms: [], place: { at: 'directory' } };
@@ -105,7 +109,9 @@ function CrewPages({ design, fresh, shareId, back, onSummary, visible = true, hi
   const [left, setLeft] = useState<Room>();
   // What a person left on the table in each chat: half-written words, their place and what they had opened.
   const [desks] = useState<Record<string, Desk>>(() => ({}));
-  const deskOf = (id: string) => desks[id] ??= { texts: {}, open: [], cards: [], seen: false };
+  const deskOf = (id: string) => desks[id] ??= { texts: {}, open: [], cards: [], seen: false, lines: [] };
+  // The same for forms: what was typed or chosen, but never who gets to see it.
+  const [shelf] = useState<Shelf>(() => ({}));
   const unit = profile?.unit ?? 'lb';
   const [sample] = useState(() => sampleHistory(Date.now()));
   const sessions = history ?? sample;
@@ -124,7 +130,11 @@ function CrewPages({ design, fresh, shareId, back, onSummary, visible = true, hi
   }
   const change = (room: Room) => save(rooms.map(old => old.group.id === room.group.id ? room : old));
   const room = 'id' in place && place.id ? rooms.find(item => item.group.id === place.id) : undefined;
-  const directory = () => go({ at: 'directory' });
+  const directory = () => {
+    // Whatever was opened has been seen, so it is no longer news.
+    setRooms(all => all.map(item => desks[item.group.id]?.seen ? { ...item, newFrom: undefined, answered: undefined } : item));
+    go({ at: 'directory' });
+  };
   const enter = (id: string, tab: Tab = 'chat', start?: ChatStart) => { setLeft(undefined); go({ at: 'room', id, tab, start }); };
 
   /** Posts one workout to exactly the chosen rooms. With none chosen, nothing leaves the person's own history. */
@@ -161,21 +171,24 @@ function CrewPages({ design, fresh, shareId, back, onSummary, visible = true, hi
   );
   else if (place.at === 'manage' && room) page = (
     <Manage theme={theme} room={room} change={change} back={() => enter(room.group.id, place.tab)}
-      leave={() => { setLeft(room); save(rooms.filter(item => item !== room)); directory(); }} />
+      leave={() => { delete desks[room.group.id]; setLeft(room); save(rooms.filter(item => item !== room)); directory(); }} />
   );
   else if (place.at === 'safety' && room) page = (
     <Safety theme={theme} room={room} messageId={place.messageId} replyId={place.replyId}
       done={(next, did) => {
         const message = room.messages.find(item => item.id === place.messageId);
         const post = message?.replies.find(item => item.id === place.replyId) ?? message;
+        const line = putAway(room, place.messageId, place.replyId, did, post?.author ?? '');
+        const desk = deskOf(room.group.id);
+        desk.lines = [...desk.lines, line];
         change(next);
         setLanded(landed + 1);
-        enter(room.group.id, 'chat', { ...(place.replyId && did === 'flagged' && { open: place.messageId }), hid: { did, who: post?.author ?? '', reply: !!place.replyId, messageId: place.messageId, before: room } });
+        enter(room.group.id, 'chat', { hid: line.key });
       }}
       back={() => enter(room.group.id)} />
   );
   else if (place.at === 'log') page = (
-    <Log theme={theme} rooms={rooms} from={place.id} unit={unit} preset={place.move && { move: place.move }}
+    <Log theme={theme} shelf={shelf} recent={recentNames(sessions)} rooms={rooms} from={place.id} unit={unit} preset={place.move && { move: place.move }}
       back={() => place.id ? enter(place.id) : directory()}
       save={(workout, choice) => {
         const now = Date.now();
@@ -183,7 +196,7 @@ function CrewPages({ design, fresh, shareId, back, onSummary, visible = true, hi
         const unkeep = onLogged?.(sessionFrom(workout, now));
         const { posted } = send(workout, choice, 'logged-' + now);
         const target = place.id && posted.has(place.id) ? place.id : choice.rooms[0] ?? place.id;
-        if (target) enter(target, 'chat', posted.has(target) ? { arrived: posted.get(target) } : { kept: workout.title, unkeep }); else directory();
+        if (target) enter(target, 'chat', posted.has(target) ? { arrived: posted.get(target), sent: true, kept: workout.title, unkeep } : { kept: workout.title, unkeep }); else directory();
       }} />
   );
   else if (place.at === 'share') page = (
@@ -192,6 +205,9 @@ function CrewPages({ design, fresh, shareId, back, onSummary, visible = true, hi
       send={(session, choice) => {
         const { receipt, posted } = send(fromSession(session, unit), choice, session.id);
         setLanded(landed + 1);
+        // Shared from a chat, it is simply there in that chat. From a recap, the recap stays one step away.
+        const here = place.id && posted.get(place.id);
+        if (place.id && here) { enter(place.id, 'chat', { arrived: here, sent: true }); return; }
         go({ ...place, sessionId: session.id, taken: undefined, done: { rooms: [...posted.keys()], receipt } });
       }}
       taken={place.taken?.rooms}
@@ -215,8 +231,8 @@ function CrewPages({ design, fresh, shareId, back, onSummary, visible = true, hi
       discover={directory}
       back={() => { if (shareId) back(); else if (place.id) enter(place.id); else directory(); }} />
   );
-  else if (place.at === 'create') page = <Create theme={theme} back={directory} start={admit} />;
-  else if (place.at === 'preview') page = <Preview theme={theme} group={place.group} back={directory} backLabel="Groups" admit={admit} />;
+  else if (place.at === 'create') page = <Create theme={theme} shelf={shelf} back={directory} start={admit} />;
+  else if (place.at === 'preview') page = <Preview theme={theme} shelf={shelf} group={place.group} back={directory} backLabel="Groups" admit={admit} />;
   else page = (
     <Directory theme={theme} rooms={rooms} back={shareId ? () => go({ at: 'share', sessionId: shareId }) : back} backLabel={shareId ? 'Back' : 'Today'}
       declined={declined} decline={decline} left={left && !rooms.some(item => item.group.id === left.group.id) ? left : undefined}

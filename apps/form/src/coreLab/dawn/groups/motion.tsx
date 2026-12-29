@@ -48,10 +48,11 @@ export function Settle({ children, index = 0, from = 16, side = 0, play = true, 
 
 const unfold = { duration: 240, easing: Easing.out(Easing.cubic) };
 /** Makes room for what was asked for, so everything below moves aside instead of jumping, and closes the same way. */
-export function Unfold({ open, children, after, style }: {
-  open: boolean; children?: ReactNode; /** Runs once it has opened, with the view itself. */ after?(view: View): void; style?: StyleProp<ViewStyle>;
+export function Unfold({ open, children, after, style, instant = false }: {
+  open: boolean; /** Opens without the movement, when what matters is the new thing inside. */ instant?: boolean; children?: ReactNode; /** Runs once it has opened, with the view itself. */ after?(view: View): void; style?: StyleProp<ViewStyle>;
 }) {
-  const reduced = useReduceMotion();
+  const still = useReduceMotion();
+  const reduced = still || instant;
   const ref = useRef<View>(null);
   const [here, keep] = useState(open);
   const [resting, rest] = useState(true);
@@ -68,7 +69,9 @@ export function Unfold({ open, children, after, style }: {
     at.value = withTiming(open ? 1 : 0, unfold);
     const timer = setTimeout(end, unfold.duration + 20);
     return () => clearTimeout(timer);
-  }, [open, reduced, at]);
+    // A later change of `instant` alone must not cut the movement short.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, at]);
   // The first frame of a change already has the moving height, so nothing flashes at full size.
   const [last, note] = useState(open);
   if (last !== open) { note(open); if (open) keep(true); if (!reduced) rest(false); }
@@ -91,12 +94,10 @@ export function Spread({ color, radius }: { color: string; radius: number }) {
 }
 
 /** Grows a mark up from its own foot, once, when it comes into sight. `value` changes play again from where it stands. */
-export function Grow({ share, height, color, index = 0, width, radius = look.r.column, children, delay = 60, still = false }: {
+export function Grow({ share, height, color, index = 0, width, radius = look.r.column, children, delay = 60 }: {
   share: number; height: number; color: string; index?: number; width: number; radius?: number; children?: ReactNode; delay?: number;
-  /** Already seen once, so it simply stands there. */ still?: boolean;
 }) {
-  const quiet = useReduceMotion();
-  const reduced = quiet || still;
+  const reduced = useReduceMotion();
   const { ref, seen } = useSeen(!reduced);
   const at = useSharedValue(reduced ? share : 0);
   useEffect(() => {
