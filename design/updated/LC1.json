@@ -1,0 +1,65 @@
+{
+  "code": "LC1",
+  "new": true,
+  "title": "Community, clinical: ten versions",
+  "state": "ready",
+  "summary": "Ten working versions of Community in one clinical steel-blue look: seven arrangements, then three visual treatments.",
+  "changes": [
+    "1. Names stand under the movement each person is on; your sets and log stay below.",
+    "2. People down, days across; a day opens under its own row.",
+    "3. Earlier days above, today in a wide band where you speak, plans below.",
+    "4. Answers stand at their real value on an upright scale; you place yours.",
+    "5. Age across, years of training up; one panel follows your tap.",
+    "6. The figure on top, weeks along the bottom, then try it in your plan.",
+    "7. One short item at a time, all controls under the thumb, with an end.",
+    "8. The grid as flowing lanes on a steel field; the tone fills the screen only when you join.",
+    "9. A full-height figure in white light, one very large number.",
+    "10. The ruler as stacked tones that fill the screen, one level per answer."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "1. The same session, together",
+      "path": "?gallery=1&page=layouts-lc1&chrome=0&v=1"
+    },
+    {
+      "title": "2. The week as a grid",
+      "path": "?gallery=1&page=layouts-lc1&chrome=0&v=2"
+    },
+    {
+      "title": "3. Now in the middle",
+      "path": "?gallery=1&page=layouts-lc1&chrome=0&v=3"
+    },
+    {
+      "title": "4. Answers on a ruler",
+      "path": "?gallery=1&page=layouts-lc1&chrome=0&v=4"
+    },
+    {
+      "title": "5. Map of people like you",
+      "path": "?gallery=1&page=layouts-lc1&chrome=0&v=5"
+    },
+    {
+      "title": "6. What worked, week by week",
+      "path": "?gallery=1&page=layouts-lc1&chrome=0&v=6"
+    },
+    {
+      "title": "7. Three things, then done",
+      "path": "?gallery=1&page=layouts-lc1&chrome=0&v=7"
+    },
+    {
+      "title": "8. The week in steel",
+      "path": "?gallery=1&page=layouts-lc1&chrome=0&v=8"
+    },
+    {
+      "title": "9. What worked, in the studio",
+      "path": "?gallery=1&page=layouts-lc1&chrome=0&v=9"
+    },
+    {
+      "title": "10. Answers as levels",
+      "path": "?gallery=1&page=layouts-lc1&chrome=0&v=10"
+    }
+  ]
+}
