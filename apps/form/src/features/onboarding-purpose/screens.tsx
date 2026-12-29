@@ -116,11 +116,12 @@ export function Asks(p: StepProps) {
       <MomentTabs ids={a.moments} value={id} onChange={(x) => { setId(x); setAt(0); }} />
       <Settle key={`${id}${at}`}><Txt as="heading" testID="purpose-demand">{m.asks[at][1]}</Txt></Settle>
       <View style={l.stage}>
-        {version.figure ? <MoveFigure move={version.figure} height={low ? S.figureSmall : S.figureTall} tone="deep" playing={playing} calm={calm} onToggle={() => setPlaying(!playing)} label={version.id === 'carry' ? 'A person standing with two dumbbells' : `A person doing: ${version.name}`} /> : null}
-        <View style={l.stageCap}><Txt as="small" tone="soft">One way to train it: </Txt><Txt as="smallStrong">{version.name.toLowerCase()}</Txt>{calm ? null : <Tap accessibilityLabel={playing ? 'Pause the figure' : 'Play the figure'} onPress={() => setPlaying(!playing)} style={s.round} testID="purpose-figure-toggle"><Glyph name={playing ? 'pause' : 'play'} size="inline" color={g.ink} /></Tap>}</View>
+        {version.figure ? <MoveFigure move={version.figure} height={low ? S.figureSmall : S.figureTall + (a.moments.length < 2 ? S.x64 : 0)} tone="deep" playing={playing} calm={calm} onToggle={() => setPlaying(!playing)} label={version.id === 'carry' ? 'A person standing with two dumbbells' : `A person doing: ${version.name}`} /> : null}
+        {calm ? null : <Tap accessibilityLabel={playing ? 'Pause the figure' : 'Play the figure'} onPress={() => setPlaying(!playing)} style={[s.round, l.play]} testID="purpose-figure-toggle"><Glyph name={playing ? 'pause' : 'play'} size="inline" color={g.ink} /></Tap>}
       </View>
+      <View style={l.stageCap}><Txt as="small" tone="soft">One way to train it: </Txt><Txt as="smallStrong">{version.name.toLowerCase()}</Txt></View>
       <Segments label="What it asks" testID="purpose-ask" value={at} onChange={setAt} options={m.asks.map(([x, ask], i) => ({ id: i, label: patternOf(x).short, a11y: `${patternOf(x).name}: ${ask}` }))} />
-      <Thread id={`${id}${at}`}><Txt>{gentle.id === version.id ? `${pattern.trains}. Your answers choose the version.` : `${pattern.trains}. You can begin more gently: ${gentle.name.toLowerCase()}.`}</Txt><Txt as="small" tone="soft">Drag the figure to turn it.</Txt></Thread>
+      <Thread id={`${id}${at}`}><Txt>{gentle.id === version.id ? `${pattern.trains}. Your answers choose the version.` : `${pattern.trains}. A gentler way to begin: ${gentle.name.toLowerCase()}.`}</Txt><Txt as="small" tone="soft">Drag the figure to turn it.</Txt></Thread>
     </>
   );
 }
@@ -389,7 +390,7 @@ export const l = StyleSheet.create({
   head: { gap: S.x8 }, gap8: { gap: S.x8 }, gap16: { gap: S.x16 }, top8: { marginTop: S.x8 }, choices: { gap: S.x6 }, leads: { paddingVertical: S.x12 },
   moments: { gap: S.x2, marginRight: -S.gutter }, moment: { minHeight: S.x56, flexDirection: 'row', alignItems: 'center', gap: S.x16, paddingVertical: S.x8, paddingLeft: S.x12, paddingRight: S.gutter, marginLeft: -S.x12, borderTopLeftRadius: R.row, borderBottomLeftRadius: R.row },
   welcome: { flexGrow: 1, paddingHorizontal: S.gutter, paddingTop: S.x20, paddingBottom: S.x8 }, welcomeFoot: { paddingHorizontal: S.gutter, paddingTop: S.x8, paddingBottom: S.x8 }, center: { flexGrow: 1, justifyContent: 'center', gap: S.x20 }, ask: { marginTop: S.x8 }, centerRow: { alignItems: 'center' },
-  stage: { marginHorizontal: -S.gutter, marginVertical: -S.x8 }, stageCap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', columnGap: S.x4, flexWrap: 'wrap', marginTop: -S.x8, paddingHorizontal: S.gutter },
+  stage: { marginHorizontal: -S.gutter, marginVertical: -S.x8 }, stageCap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', columnGap: S.x4, flexWrap: 'wrap', marginTop: -S.x12 }, play: { position: 'absolute', right: S.x12, bottom: 0 },
   days: { flexDirection: 'row', marginHorizontal: -S.x12 }, dayTarget: { flex: 1, paddingHorizontal: S.x2 }, day: { minHeight: S.dayTall, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center' },
   lines: { gap: S.x10 }, line: { gap: S.x2 }, under: { paddingVertical: S.x12 }, aheadText: { minHeight: S.x64 + S.x40 },
   time: { height: S.target, justifyContent: 'center' }, timeTrack: { position: 'absolute', left: 0, right: 0, height: S.track, borderRadius: R.pill },
