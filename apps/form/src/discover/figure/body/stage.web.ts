@@ -57,7 +57,7 @@ vec3 show(vec3 c){ c=c*(1.+c*.16)/(1.+c*.52); return pow(clamp(c,0.,1.),vec3(1./
 const FS = `#version 300 es
 precision highp float; precision highp int;
 in vec3 vPos, vNor, vRest; centroid in vec4 vWear, vExtra; in vec4 vShadow; in float vHeat; out vec4 col;
-uniform vec3 uSkin, uLip, uHair, uBrow, uTop, uLegs, uShoe, uSole, uSock, uHot, uIris; uniform float uGlow, uFine, uAge, uCrop, uGrey;
+uniform vec3 uSkin, uLip, uHair, uBrow, uTop, uLegs, uShoe, uSole, uSock, uHot, uIris; uniform float uGlow, uFine, uAge, uCrop, uGrey, uFull, uMouth; uniform vec3 uOwn;
 ${LIGHT}
 /** 1 inside an edge, soft over one pixel. Distances grow no faster than the body does, so a jump between limbs is no edge. */
 float into(float d){ float w=min(fwidth(d)*.75,length(fwidth(vRest))*1.1)+.0003; return 1.-smoothstep(-w,w,d); }
@@ -69,8 +69,10 @@ vec3 bump(vec3 N, float h){ vec3 dx=dFdx(vPos), dy=dFdy(vPos), r1=cross(dy,N), r
 void main(){
   vec3 p=vRest, N=normalize(vNor); if(!gl_FrontFacing) N=N;
   float head=smoothstep(.4,.6,vExtra.z), arm=vExtra.y;
-  float top=within(vWear.x-.0116), legs=within(vWear.y-.0116)*(1.-top), shoe=into(vWear.w)*(1.-legs), root=noise(vec3(p.x*520.,p.y*90.,p.z*520.)), hair=smoothstep(-.0012-fwidth(vWear.z)*.6,.0045+fwidth(vWear.z)*.6,-vWear.z+(root-.5)*.011)*head, sock=(1.-smoothstep(SOCK-.002,SOCK+.002,p.y))*(1.-legs)*(1.-shoe)*step(arm,.5);
+  float top=within(vWear.x-.0116), legs=within(vWear.y-.0116)*(1.-top), shoe=into(vWear.w)*(1.-legs), root=noise(vec3(p.x*520.,p.y*90.,p.z*520.)), hair=smoothstep(-.0015-fwidth(vWear.z)*.6,.0085+fwidth(vWear.z)*.6,-vWear.z+(root-.5)*.013)*head, sock=(1.-smoothstep(SOCK-.002,SOCK+.002,p.y))*(1.-legs)*(1.-shoe)*step(arm,.5);
   float ao=smoothstep(-.35,.8,vExtra.x), cloth=max(top,legs);
+  // Hair lies close at its edge, so no dark line gathers there.
+  float brink=head*smoothstep(-.024,-.012,vWear.z)*smoothstep(.012,.004,vWear.z); ao=mix(ao,max(ao,.95),brink);
   vec3 base=lin(uSkin), wrap=vec3(.42,.24,.18); float gloss=.055, sheen=.02;
   // Skin is never one flat colour: a little warmer at cheeks, nose, knuckles and ears.
   if(head>.5){
@@ -82,12 +84,22 @@ FACE
   // Two soft rings round the neck.
   if(uAge>0.&&vExtra.z>.02&&p.y<1.475&&p.z>0.){ float ring=min(abs(p.y-1.452+.25*(p.z-.05)),abs(p.y-1.437+.25*(p.z-.05))); base*=1.-uAge*.16*exp(-ring*ring/.0000035)*(1.-smoothstep(.035,.055,abs(p.x))); }
   // Hair, combed in fine strands.
-  if(hair>0.){ float turn=atan(p.x,p.z-.035), flat_=smoothstep(1.625,1.665,p.y), s=mix(noise(vec3(turn*46.,p.y*34.,1.)),noise(vec3((p.x*.8+p.z*.5)*420.,p.z*30.-p.x*30.,2.)),flat_); s=mix(s,noise(vec3(turn*17.,p.y*16.,flat_*5.)),.35); s=mix(s,.5,smoothstep(.25,.9,length(fwidth(p.xz))*420.)); vec3 h=lin(uHair)*mix(.70,1.2,s); float side=smoothstep(.05,.074,abs(p.x))*smoothstep(1.655,1.6,p.y); h=mix(h,vec3(.40,.385,.37)*mix(.7,1.15,s),uGrey*clamp(side*.85+smoothstep(.62,.85,s)*.5,0.,1.)); base=mix(base,h,hair*mix(1.,.82,uCrop*s)); wrap=mix(wrap,vec3(.25),hair); gloss=mix(gloss,.10,hair); if(uFine>0.) N=bump(N,s*.0011*hair); }
+  if(hair>0.){ float turn=atan(p.x,p.z-.035), flat_=smoothstep(1.625,1.665,p.y), lean=turn+sign(p.x)*(1.6-p.y)*3.2, fw=length(fwidth(p.xz));
+    float s=mix(noise(vec3(lean*46.,p.y*30.,1.)),noise(vec3((p.x*.8+p.z*.5)*420.,p.z*30.-p.x*30.,2.)),flat_), lock=mix(noise(vec3(lean*15.,p.y*11.,3.)),noise(vec3((p.x*.9+p.z*.35)*120.,p.z*14.,4.)),flat_);
+    s=mix(s,.5,smoothstep(.25,.9,fw*420.)); lock=mix(lock,.5,smoothstep(.3,1.1,fw*120.));
+    // Broad falls of hair, wide enough to read on a small tile.
+    float fall=mix(noise(vec3(lean*6.5,p.y*7.,9.)),noise(vec3((p.x+p.z*.25)*42.,p.z*9.,11.)),flat_);
+    // Lighter where it catches the day, deeper at the nape and between the locks.
+    vec3 h=lin(uHair)*mix(.78,1.18,s)*mix(.68,1.24,lock)*mix(.74,1.20,smoothstep(.2,.8,fall))*mix(.72,1.04,smoothstep(1.49,1.63,p.y+(lock-.5)*.03));
+    // Grey comes in strand by strand: most at the temples and round the sides, thinning out over several centimetres toward the crown.
+    float reach=mix(.20,1.,smoothstep(1.700,1.565,p.y))*mix(.62,1.,smoothstep(-.07,.02,p.z)), pepper=clamp(reach*1.5*uGrey+(s-.5)*.55+(lock-.5)*mix(.75,.30,flat_)-.20,0.,1.)*min(1.,uGrey*2.);
+    h=mix(h,vec3(.36,.345,.33)*mix(.8,1.12,s)*mix(.82,1.12,lock),pepper);
+    base=mix(base,h,hair*mix(1.,.80,uCrop*s)); wrap=mix(wrap,vec3(.30),hair); gloss=mix(gloss,.05,hair); if(uFine>0.) N=normalize(mix(N,bump(N,s*.0004+lock*.0018),smoothstep(.75,1.,hair)*smoothstep(-.004,-.012,vWear.z))); }
   if(cloth>0.){
     vec3 c=mix(lin(uTop),lin(uLegs),legs); base=mix(base,c,cloth); wrap=mix(wrap,vec3(.30),cloth); gloss=mix(gloss,0.,cloth); sheen=mix(sheen,.10,cloth);
     // Seams and ribbed edges, a shade deeper than the cloth.
     float rib=step(fwidth(vWear.x),length(fwidth(p))*2.6)*max(into(-vWear.x-.016)*top*step(.5,p.y>1.3?1.:0.)*(1.-smoothstep(.0,.5,arm)),0.); base*=1.-.13*rib;
-    base*=1.-(.12+.38*uFine)*cloth*smoothstep(1.,.3,vExtra.w); float span=length(fwidth(p))*2.6, seam=step(fwidth(top>.5?vWear.x:vWear.y),span); float hem=seam*into(abs(-(top>.5?vWear.x:vWear.y)-.014)-.0009)*cloth; base*=1.-.16*hem;
+    base*=1.-(.12+.14*uFine)*cloth*smoothstep(1.,.3,vExtra.w); float span=length(fwidth(p))*2.6, seam=step(fwidth(top>.5?vWear.x:vWear.y),span); float hem=seam*into(abs(-(top>.5?vWear.x:vWear.y)-.014)-.0009)*cloth; base*=1.-.16*hem;
     if(uFine>0.) N=bump(N,(noise(p*vec3(34.,22.,34.))*.0028+noise(p*vec3(90.,52.,90.))*.0007)*cloth*smoothstep(.8,1.,vExtra.w));
   }
   base=mix(base,lin(uSock),sock); base=mix(base,lin(uShoe),shoe); float sole=shoe*(1.-smoothstep(.0205,.0225,p.y)); base=mix(base,lin(uSole),sole);
@@ -100,13 +112,19 @@ FACE
 }`.replace('SOCK-', `${SOCK.toFixed(3)}-`).replace('SOCK+', `${SOCK.toFixed(3)}+`);
 /** Quiet, true-sized features on the sculpted face: lids and lashes, eyes, brows and lips. */
 const FACE = `
-    float L=p.y-1.5045-.0019*pow(p.x/.0265,2.), bow=1.-pow(p.x/.0265,2.);
-    float lips=smoothstep(-.0012,.0022,bow*(L>0.?.0082-.0018*exp(-pow(p.x/.0045,2.)):.0088)*(1.-.24*uAge)-abs(L))*step(abs(p.x),.0265)*face;
+    float L=p.y-1.5045-.0019*pow(p.x/(.0265*uMouth),2.), bow=1.-pow(p.x/(.0265*uMouth),2.);
+    float lips=smoothstep(-.0012,.0022,bow*(L>0.?.0082-.0018*exp(-pow(p.x/.0045,2.)):.0088)*uOwn.z*(1.-.24*uAge)-abs(L))*step(abs(p.x),.0265*uMouth)*face;
     base=mix(base,lin(uLip),lips*.62); base*=1.-.55*smoothstep(.0014,.0002,abs(L))*smoothstep(.0,.25,bow)*face;
+    // Skin is uneven, more so with the years.
+    float mottle=noise(p*vec3(60.,45.,60.))*.6+noise(p*vec3(150.,130.,150.))*.4; base*=mix(vec3(1.),mix(vec3(.94,.89,.88),vec3(1.05,1.05,1.04),mottle),.45+.55*uAge);
+    base*=1.-uAge*.09*smoothstep(1.,.35,length(fwidth(p))*210.)*smoothstep(.66,.80,noise(p*vec3(210.,190.,210.)+7.))*smoothstep(1.52,1.60,p.y+abs(p.x)*.4);
+    // Flesh settles: shade below the cheekbone, in front of the jowl and at the temple.
+    vec2 k1=(q-vec2(.050,1.519))/vec2(.012,.019), k2=(q-vec2(.0345,1.4865))/vec2(.0055,.0085), k3=(q-vec2(.058,1.598))/vec2(.011,.016);
+    base*=1.-face*uAge*((.15-.08*uFull)*exp(-dot(k1,k1))+(.08+.10*uFull)*exp(-dot(k2,k2))+.13*exp(-dot(k3,k3)));
     // Hollow of the eyes, a shade deeper.
     vec2 e=vec2(q.x-.0342,p.y-1.5735-(q.x-.0342)*.05); float eyes=step(.09,p.z);
-    base*=1.-.10*eyes*exp(-dot(e/vec2(.021,.013),e/vec2(.021,.013)));
-    float lid=1.-pow(abs(e.x)/.0153,2.), up=(.0043-.0011*uAge)*lid-e.y-uAge*.0008*smoothstep(.0,.0153,e.x), low=e.y+.0055*lid, open=min(up,low), w=fwidth(p.y)*.9+.0002;
+    base*=1.-(.10+.14*uAge)*eyes*exp(-dot(e/vec2(.021,.013),e/vec2(.021,.013)));
+    float lid=1.-pow(abs(e.x)/.0153,2.), up=(.0043*uOwn.y-.0011*uAge)*lid-e.y-uAge*.0008*smoothstep(.0,.0153,e.x), low=e.y+.0055*lid, open=min(up,low), w=fwidth(p.y)*.9+.0002;
     float seen=smoothstep(-w,w,open)*eyes*step(0.,lid);
     if(seen>0.){ float r=length(e-vec2(p.x>0.?-.0006:.0006,.0008)); vec3 white=vec3(.42,.385,.36)*mix(.62,1.,smoothstep(.0,.0045,up))*mix(.82,1.,lid);
       vec3 eye=mix(white,lin(uIris)*mix(.55,1.35,smoothstep(.0055,.002,r)),smoothstep(.0061+w,.0061-w,r)); eye=mix(eye,vec3(.008),smoothstep(.0026+w,.0026-w,r));
@@ -116,14 +134,14 @@ const FACE = `
     // The years: soft folds beside nose and mouth, tired skin below the eyes, a few lines at the brow and the outer eye.
     if(uAge>0.){ vec2 m=q-vec2(.0205,1.533); float fold=abs(m.x-.30*(-m.y)-.0052*sin(clamp(-m.y/.032,0.,1.)*3.14)), run=smoothstep(.004,-.004,m.y)*smoothstep(-.036,-.022,m.y);
       vec2 b=(e-vec2(.001,-.0122))/vec2(.0145,.0042); float bag=exp(-dot(b,b)), rim=exp(-pow((length((e-vec2(0.,-.002))/vec2(1.3,1.))-.0135)/.0016,2.))*step(e.y,-.006);
-      float corner=q.x-.0285-.10*(1.4995-p.y), droop=exp(-corner*corner/.0000075)*smoothstep(1.5025,1.4975,p.y)*smoothstep(1.480,1.488,p.y);
+      float corner=q.x-.0285*uMouth-.10*(1.4995-p.y), droop=exp(-corner*corner/.0000075)*smoothstep(1.5025,1.4975,p.y)*smoothstep(1.480,1.488,p.y);
       float brow=pow(max(sin((p.y+p.x*p.x*1.6)*690.+.6*sin(p.x*70.)),0.),5.)*smoothstep(1.606,1.614,p.y)*smoothstep(1.640,1.630,p.y)*smoothstep(.044,.02,q.x);
       float smile=pow(max(sin((e.y-(q.x-.052)*(e.y*70.))*1250.),0.),4.)*smoothstep(.0515,.055,q.x)*smoothstep(.066,.058,q.x)*smoothstep(.0085,.004,abs(e.y));
-      base*=1.-uAge*face*(.13*exp(-fold*fold/.0000075)*run+.15*exp(-fold*fold/.00006)*run+.18*bag+.13*rim+.13*droop+.17*brow+.16*smile);
+      base*=1.-uAge*face*(.20*exp(-fold*fold/.000008)*run+.20*exp(-fold*fold/.00007)*run+.26*bag+.20*rim+.13*droop+.22*brow+.26*smile);
       base*=mix(vec3(1.),vec3(.93,.90,.90),uAge*face*.5); }
     // Brows.
     float bx=(q.x-.0305)/.0185, by=p.y-(1.5928+.0034*(1.-bx*bx)-.0011*bx), hairy=noise(vec3(p.x*900.,p.y*260.,1.));
-    base=mix(base,lin(uBrow),eyes*smoothstep(1.,.72,abs(bx))*smoothstep(.0043-.0013*bx,.0012,abs(by)+hairy*(.0015+.0006*uAge))*.68);
+    base=mix(base,lin(uBrow),eyes*smoothstep(1.,.72,abs(bx))*smoothstep((.0043-.0013*bx)*uOwn.x,.0012,abs(by)+hairy*(.0015+.0006*uAge))*.68);
 `;
 const FLAT = `#version 300 es
 precision highp float; out vec4 col; void main(){ col=vec4(0.); }`;
@@ -282,7 +300,7 @@ export function createStage(gl: WebGL2RenderingContext, figure: Figure, body: Bo
 
       const skin = program('body', VS, FS.replace('FACE', FACE)); shared(skin);
       for (const [name, value] of Object.entries(who.paint)) gl.uniform3fv(skin.u('u' + name), colour(value));
-      gl.uniform3f(skin.u('uHot'), hot[0], hot[1], hot[2]); gl.uniform1f(skin.u('uGlow'), scene.heat ? warm : 0); gl.uniform1f(skin.u('uFine'), small ? 0 : 1); gl.uniform1f(skin.u('uAge'), who.wear.years); gl.uniform1f(skin.u('uCrop'), who.wear.hair === 'cropped' ? 1 : who.wear.hair === 'thin' ? 0.8 : 0); gl.uniform1f(skin.u('uGrey'), who.grey);
+      gl.uniform3f(skin.u('uHot'), hot[0], hot[1], hot[2]); gl.uniform1f(skin.u('uGlow'), scene.heat ? warm : 0); gl.uniform1f(skin.u('uFine'), small ? 0 : 1); gl.uniform1f(skin.u('uAge'), who.wear.years); gl.uniform1f(skin.u('uCrop'), who.wear.hair === 'cropped' ? 1 : who.wear.hair === 'thin' ? 0.8 : 0); gl.uniform1f(skin.u('uGrey'), who.grey); gl.uniform1f(skin.u('uFull'), who.wear.full); gl.uniform1f(skin.u('uMouth'), who.wear.face.mouth); gl.uniform3fv(skin.u('uOwn'), who.own);
       gl.bindVertexArray(vao);
       if (scene.heat && warm > 0) { let b = heats.get(scene.heat); if (!b) { b = buffer(scene.heat as BufferSource); heats.set(scene.heat, b); } gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 1, gl.FLOAT, false, 0, 0); } else { gl.disableVertexAttribArray(6); gl.vertexAttrib1f(6, 0); }
       drawBody(skin, vao, shell, vp, svp, light ? few : fine);

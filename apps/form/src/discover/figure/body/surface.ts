@@ -15,8 +15,10 @@ export type Wear = {
   back: number;
   /** How much the years show in the face, 0 to 1. */
   years: number;
+  /** Weight round the jaw and neck, 0 to 1. */
+  full: number;
   /** What makes the face someone's own, in millimetres: length and width of the nose, chin, cheeks and lips. */
-  face: { nose: number; wide: number; chin: number; cheeks: number; lips: number };
+  face: { nose: number; wide: number; chin: number; cheeks: number; lips: number; /** Width of the mouth, as a share of the usual. */ mouth: number };
 };
 export type Surface = {
   pos: Float32Array; nor: Float32Array;
@@ -254,10 +256,11 @@ export function dress(fig: Figure, tailor: Tailor, wear: Wear): Surface {
     const belly = arm[v] < 0.5 && head[v] < 0.5 ? wear.waist * Math.exp(-(((y - 1.02) / 0.13) ** 2)) * (0.55 + 0.45 * ease(-0.05, 0.1, z)) : 0;
     // With the years the upper back rounds a little.
     const round = arm[v] < 0.5 && head[v] < 0.5 ? wear.years * 0.013 * Math.exp(-(((y - 1.35) / 0.075) ** 2)) * ease(-0.01, -0.075, z) : 0;
+    const throat = arm[v] < 0.5 ? wear.full * 0.007 * ease(1.405, 1.44, y) * ease(1.5, 1.465, y) * ease(-0.06, 0, z) : 0;
     // Folds: broad soft creases that lean across the cloth, deepest near the hems, the elbows and the knees.
     const a = Math.atan2(z, x - Math.sign(x) * (y < 0.84 ? 0.13 : 0)), wave = Math.sin(y * 34 + 3.1 * Math.sin(a + y * 5) + x * 9) + 0.6 * Math.sin(y * 57 - a * 4 + Math.sin(y * 21));
     const crease = inLegs * (0.25 + ease(0.36, 0.14, y) + 0.7 * Math.exp(-(((y - 0.47) / 0.07) ** 2))) + inTop * (0.35 + 0.8 * ease(1.08, 0.9, y) + (arm[v] > 0.5 ? 0.6 : 0));
-    lift[v] = height[v] * 0.32 * (1 - cloth * 0.85) + growth[v] * (wear.bulk - 0.35) + belly + round + inTop * 0.011 + inLegs * 0.006 + wave * crease * 0.0013 + out[v] * Math.max(cloth, 0);
+    lift[v] = height[v] * 0.32 * (1 - cloth * 0.85) + growth[v] * (wear.bulk - 0.35) + belly + round + throat + inTop * 0.011 + inLegs * 0.006 + wave * crease * 0.0013 + out[v] * Math.max(cloth, 0);
   }
   // Cloth is thicker than skin, so its hem is a real edge. The row of points on each side of a hem moves onto it: one row on
   // the cloth, one on the skin behind it, tucked a little way in so the cloth has no visible underside. Everything else is evened out, each cloth on its own.
@@ -284,13 +287,14 @@ export function dress(fig: Figure, tailor: Tailor, wear: Wear): Surface {
       pos[v * 3] *= 1 + wear.jaw * ease(1.565, 1.5, y) * ease(-0.02, 0.06, z) * own;
       if (z > 0.03 && y < 1.6) {
         const near = (cx: number, cy: number, rx: number, ry: number) => Math.exp(-(((Math.abs(x) - cx) / rx) ** 2) - (((y - cy) / ry) ** 2)) * own;
+        pos[v * 3] *= 1 + (wear.face.mouth - 1) * near(0.018, 1.504, 0.022, 0.014) * ease(0.07, 0.1, z);
         const nose = near(0, 1.539, 0.012, 0.016) * ease(0.1, 0.125, z), cheek = near(0.05, 1.523, 0.022, 0.03), lip = near(0, 1.5045, 0.024, 0.009) * ease(0.09, 0.115, z);
         pos[v * 3] += Math.sign(x) * (wear.face.wide * near(0.013, 1.535, 0.009, 0.01) * ease(0.09, 0.115, z) + wear.face.cheeks * cheek) / 1000;
         pos[v * 3 + 1] -= wear.face.chin * ease(1.494, 1.476, y) * ease(0.03, 0.09, z) * own / 1000;
         // Softer below the jaw: a little weight beside the chin and under it, and flatter cheeks above.
         const jowl = near(0.043, 1.49, 0.015, 0.013), under = near(0, 1.472, 0.034, 0.013) * ease(0.02, 0.05, z), hollow = near(0.05, 1.512, 0.013, 0.012);
-        pos[v * 3] += Math.sign(x) * wear.years * (2.6 * jowl - 1.6 * hollow) / 1000;
-        pos[v * 3 + 1] -= wear.years * (3.2 * jowl + 5.5 * under) / 1000;
+        pos[v * 3] += Math.sign(x) * ((1.4 * wear.years + 3.4 * wear.full) * jowl - 2.4 * wear.years * (1 - wear.full) * hollow) / 1000;
+        pos[v * 3 + 1] -= ((1.6 * wear.years + 2.6 * wear.full) * jowl + (2 * wear.years + 6.5 * wear.full) * under) / 1000;
         pos[v * 3 + 2] += (wear.face.nose * nose + 0.4 * wear.face.cheeks * cheek + wear.face.lips * lip) / 1000;
       }
       const inside = -dist[v * 4 + 2], top = ease(1.6, 1.665, y), ax = Math.abs(x);
@@ -308,6 +312,11 @@ export function dress(fig: Figure, tailor: Tailor, wear: Wear): Surface {
   // Only the last few centimetres matter, and a value without big jumps draws without specks.
   for (let i = 0; i < dist.length; i += 1) dist[i] = Math.min(0.03, Math.max(-0.03, dist[i]));
   const nor = soften(fig, normals(pos, fig.indices), v => head[v] < 0.5 || Y(v) < 1.488 || (Z(v) > 0.05 && Y(v) > 1.558 && Y(v) < 1.604 && Math.abs(X(v)) > 0.014));
+  // The rim of the hair lies close to the head and is lit like it, so it has no dark outline.
+  for (let v = 0; v < count; v += 1) if (head[v] > 0.5) {
+    const inside = -dist[v * 4 + 2], k = 0.97 * ease(-0.016, -0.004, inside) * ease(0.036, 0.018, inside), o = v * 3;
+    if (k > 0) { for (let r = 0; r < 3; r += 1) nor[o + r] = nor[o + r] * (1 - k) + skin[o + r] * k; const l = Math.hypot(nor[o], nor[o + 1], nor[o + 2]) || 1; for (let r = 0; r < 3; r += 1) nor[o + r] /= l; }
+  }
   for (let v = 0; v < count; v += 1) {
     const o = v * 3, k = Math.hypot(shoes.face[o], shoes.face[o + 1], shoes.face[o + 2]);
     if (k > 0 && !extra[v * 4 + 3]) { for (let r = 0; r < 3; r += 1) nor[o + r] = nor[o + r] * (1 - k) + shoes.face[o + r]; const l = Math.hypot(nor[o], nor[o + 1], nor[o + 2]) || 1; for (let r = 0; r < 3; r += 1) nor[o + r] /= l; }
