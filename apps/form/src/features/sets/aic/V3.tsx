@@ -61,7 +61,7 @@ export function V3({ start }: { start: string }) {
 function OfferAI({ offer, known, seen, onSeen, answer, onOpen, onYes, onNo, onUndo }: { offer: Offer; known: boolean; seen: boolean; onSeen: () => void; answer: string; onOpen: () => void; onYes: () => void; onNo: () => void; onUndo: () => void }) {
   const skin = useSkin();
   if (offer === 'yes') return <Show style={v.talk}><T>{answer}</T><From ai note="Written by AI, for this question only" /><Btn kind="link" label={seen ? 'Hide what went' : 'See what went'} icon={seen ? 'chevron-up' : 'chevron-down'} onPress={onSeen} testID="seen" />{seen ? <Show>{GOES.map((g) => <T key={g.id}>{g.text}</T>)}</Show> : null}</Show>;
-  if (offer === 'no') return <Undone text="Fine. AI won’t be offered again." onUndo={onUndo} />;
+  if (offer === 'no') return <Undone text="AI won’t be offered again." onUndo={onUndo} />;
   // After a no there is no offer, only a way back in for someone who goes looking.
   if (offer === 'quiet') return <Btn kind="link" label="More ways to answer" icon="ellipsis" onPress={onOpen} testID="more" />;
   if (offer === 'folded') return <Btn kind="link" label={known ? 'Want one that uses your own sets?' : 'Could AI answer it?'} icon="chevron-down" onPress={onOpen} testID="offer" />;

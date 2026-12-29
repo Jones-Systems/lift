@@ -2,8 +2,8 @@
 // still works. The same test shows what really does need to leave, so that question comes last and on its own. Borrowed from
 // offline maps, which people trust because they have used them without a signal.
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Circle, Path, Text as SvgText } from 'react-native-svg';
+import { Image, Pressable, StyleSheet, View, type ImageSourcePropType } from 'react-native';
+import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import { Icon } from '../../shared/icons';
 import { dateOf, mayLeave, USE } from './model';
 import { App, Btn, Nav, Note, Pair, Screen, Show, s, T, Title, Undone, useAic, useEnv, useScreen, useSkin, Who } from './kit';
@@ -26,8 +26,9 @@ export function V7({ start }: { start: string }) {
         <Screen testID="v7-clip" head={<Nav title="Check a lift" />}
           footer={front ? <Btn label="Choose another video" onPress={() => setStep('clip')} testID="another" /> : <><Btn label={later ? 'Check this lift' : 'See for yourself'} onPress={() => (later ? setStep('reading') : setStep('off'))} testID="go" /><Btn kind="link" label={later ? 'Run the test again' : 'Skip the test and check my lift'} style={v.mid} onPress={() => setStep(later ? 'off' : 'reading')} testID="skip" /></>}>
           <Title>{front ? 'Filmed from the front' : later ? 'Ready for your next lift.' : 'Your video stays on this phone.'}</Title>
-          <Clip progress={0} front={front} />
-          <T style={s.m16}>{front ? 'Form follows the bar from the side, so it can’t read this one. The video hasn’t gone anywhere.' : later ? `You tested this with the connection off on ${dateOf(0)}.` : 'You don’t have to take our word for it. Switch the connection off and the check still works.'}</T>
+          <Clip show="still" front={front} />
+          <T c="soft" style={s.m8}>{front ? 'From the front, 14 seconds' : 'Back squat from the side, 14 seconds'}</T>
+          <T style={s.m12}>{front ? 'Form follows the bar from the side, so it can’t read this one. The video hasn’t gone anywhere.' : later ? `You tested this with the connection off on ${dateOf(0)}.` : 'You don’t have to take our word for it. Switch the connection off and the check still works.'}</T>
           {front || later ? null : <Btn kind="link" label="Choose another video" onPress={() => setStep('front')} testID="front" />}
         </Screen>
       </App>
@@ -54,7 +55,8 @@ export function V7({ start }: { start: string }) {
         <Screen testID="v7-result" tone={tone} tabs={false} head={<Nav title={plane ? 'No connection' : 'Back squat'} right={plane ? <Icon name="wifi-off" size={k.icon} color={skin.ink} /> : null} />}
           footer={!done ? undefined : saved ? <Btn label="What does need to leave?" onPress={() => { setPlane(false); setStep('needs'); }} testID="next" /> : <Pair no={{ label: 'Keep them here', onPress: () => setSaved('phone'), testID: 'no' }} yes={{ label: 'Save the numbers', onPress: () => setSaved('account'), testID: 'yes' }} />}>
           <Title>{done ? plane ? 'Read with no connection.' : 'Here’s your lift.' : 'Reading your lift'}</Title>
-          <Clip progress={1} moving={!done} />
+          <Clip show={done ? 'read' : 'reading'} />
+          {done ? <T c="soft" style={s.m8}>Dotted line: the depth you chose</T> : null}
           {done ? <Show style={v.result}>
             <T r="lead">Five reps. Four reached your depth, and rep 3 stopped a little high.</T>
             {saved ? <Undone text={saved === 'phone' ? 'The numbers stay on this phone.' : plane ? 'Saved here. Form will ask again once you’re connected.' : 'The numbers are saved to your Form account.'} onUndo={() => setSaved(null)} /> : <T>Save the numbers to your Form account, so Progress can show them? The video itself has no way out.</T>}
@@ -88,28 +90,45 @@ export function V7({ start }: { start: string }) {
   );
 }
 
-/** The video as a plain frame: the path of the bar is what Form reads, and no person is drawn. */
-function Clip({ progress, moving, front }: { progress: number; moving?: boolean; front?: boolean }) {
-  const skin = useSkin(), { calm, height } = useEnv(), [n, setN] = useState(moving && !calm ? 0 : progress);
-  useEffect(() => { if (!moving || calm) { setN(progress); return undefined; } const from = Date.now(), h = setInterval(() => setN(Math.min(1, (Date.now() - from) / (k.readMs - k.show))), k.frame); return () => clearInterval(h); }, [moving, calm, progress]);
+/** The app's own 3D person doing the lift, twelve frames from standing to the bottom, so the video can really play. */
+const SQUAT: ImageSourcePropType = require('./assets/squat.webp'), FRONT: ImageSourcePropType = require('./assets/squat-front.webp');
+/** How deep each of the five reps goes. The third stops higher. */
+const LOW = [1, 0.98, 0.7, 1, 0.97];
+/** Where the bar is in each frame, as a share of the picture. This is what Form reads. */
+const BAR: readonly (readonly [number, number])[] = [[0.3624, 0.2168], [0.3624, 0.2406], [0.3624, 0.2649], [0.3624, 0.289], [0.3624, 0.3131], [0.3624, 0.3371], [0.3624, 0.3612], [0.3624, 0.3852], [0.3624, 0.4092], [0.3624, 0.4334], [0.3624, 0.4574], [0.3624, 0.4812]];
+const last = BAR.length - 1, X = k.clipW, Y = k.clipH, along = (to: number) => BAR.slice(0, to + 1).map(([x, y], i) => `${i ? 'L' : 'M'}${x * X} ${y * Y}`).join('');
+
+function Clip({ show, front }: { show: 'still' | 'reading' | 'read'; front?: boolean }) {
+  const skin = useSkin(), { calm, width, height } = useEnv(), [n, setN] = useState(0), [playing, setPlaying] = useState(false), moving = playing || (show === 'reading' && !calm);
+  useEffect(() => {
+    if (!moving) return undefined;
+    const from = Date.now(), all = playing ? k.playMs : k.readMs - k.show, h = setInterval(() => { const x = (Date.now() - from) / all; setN(Math.min(1, x) * LOW.length); if (x >= 1) { clearInterval(h); setPlaying(false); } }, k.frame);
+    return () => clearInterval(h);
+  }, [moving, playing]);
+  const w = (width - 2 * k.gutter) * (height < k.tall ? k.lowClip : 1), h = w * Y / X, rep = Math.min(LOW.length - 1, Math.floor(n)), part = n - rep;
+  const frame = show === 'read' ? last : moving ? Math.round((1 - Math.cos(part * 2 * Math.PI)) / 2 * LOW[rep] * last) : 0;
+  const reached = (i: number) => (show === 'read' || i < rep ? LOW[i] : i > rep || show !== 'reading' ? 0 : part >= 0.5 ? LOW[i] : (1 - Math.cos(part * 2 * Math.PI)) / 2 * LOW[i]);
+  const top = BAR[0][1] * Y, low = BAR[last][1] * Y, reads = show !== 'still';
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={front ? 'Your video, filmed from the front' : `Your video, 14 seconds, from the side${progress ? ', with the path of the bar' : ''}`} style={[v.clip, { backgroundColor: skin.deep, height: height < k.tall ? k.clipLow : k.clipHigh }]}>
-      <Svg width="100%" height="100%" viewBox="0 0 320 200">
-        <Path d="M20 176H300" stroke={skin.edge} strokeWidth={2} strokeLinecap="round" />
-        {progress && !front ? REPS.map((d, i) => { const on = Math.max(0, Math.min(1, n * 5 - i)); return <Path key={i} d={d} stroke={i === 2 ? skin.edge : skin.accent} strokeWidth={4} strokeLinecap="round" fill="none" strokeDasharray={[on * PATH, PATH]} opacity={on ? 1 : 0} />; }) : null}
-        {progress && !front ? <><Path d="M20 140H300" stroke={skin.ink} strokeWidth={1.5} strokeDasharray="2 6" strokeLinecap="round" />{REPS.map((_, i) => <SvgText key={i} x={48 + i * 56} y={34} fontSize={16} fill={skin.ink} textAnchor="middle" fontFamily="AtkinsonNext600">{i + 1}</SvgText>)}</> : null}
-        {progress ? null : <><Circle cx={160} cy={92} r={30} fill={skin.panel} /><Path d="M152 78v28l22-14z" fill={skin.ink} /></>}
+    <Pressable disabled={front || reads} onPress={() => { setN(0); setPlaying(!playing); }} accessible accessibilityRole={front || reads ? 'image' : 'button'} testID="clip"
+      accessibilityLabel={front ? 'Your video, filmed from the front' : reads ? 'Your video from the side, with the path of the bar and how low each of five reps went' : playing ? 'Stop your video' : 'Play your video, 14 seconds, from the side'} style={[v.clip, { backgroundColor: skin.deep, width: w, height: h }]}>
+      <Image source={front ? FRONT : SQUAT} accessible={false} style={[v.film, { width: front ? w : w * BAR.length, height: h, left: front ? 0 : -frame * w }]} />
+      <Svg width={w} height={h} viewBox={`0 0 ${X} ${Y}`} style={v.over}>
+        {reads ? <>
+          <Path d={along(Math.max(1, frame))} stroke={skin.accent} strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <Path d={`M${BAR[last][0] * X} ${low}H${X - 28}`} stroke={skin.ink} strokeWidth={2.5} strokeDasharray="2 9" strokeLinecap="round" />
+          {LOW.map((_, i) => { const to = reached(i), x = X * k.repsFrom + i * k.repStep; return (
+            <G key={i}><SvgText x={x} y={top - 22} fontSize={k.repText} fill={skin.ink} textAnchor="middle" fontFamily="AtkinsonNext600">{i + 1}</SvgText>
+              {to ? <Path d={`M${x} ${top}V${top + (low - top) * to}`} stroke={i === 2 ? skin.error : skin.accent} strokeWidth={12} strokeLinecap="round" /> : null}</G>
+          ); })}
+        </> : front || playing ? null : <><Circle cx={X * 0.72} cy={Y / 2} r={46} fill={skin.panel} /><Path d={`M${X * 0.72 - 13} ${Y / 2 - 21}v42l35-21z`} fill={skin.ink} /></>}
       </Svg>
-      <View style={v.stamp}><T r="small">{front ? 'From the front, 0:14' : progress ? 'Dotted line: your depth' : 'Back squat, 0:14'}</T></View>
-    </View>
+    </Pressable>
   );
 }
-/** Five reps side by side: down and up again. The third stops higher. */
-const REPS = [0, 1, 2, 3, 4].map((i) => { const x = 48 + i * 56, low = i === 2 ? 118 : 146; return `M${x - 7} 48C${x - 12} 82 ${x - 8} ${low - 18} ${x} ${low}C${x + 10} ${low - 18} ${x + 11} 82 ${x + 7} 48`; });
-const PATH = 240;
 
 const v = StyleSheet.create({
-  mid: { alignSelf: 'center' }, clip: { marginTop: sp.s20, borderRadius: rad.message, overflow: 'hidden' }, stamp: { position: 'absolute', left: sp.s16, bottom: sp.s8 }, result: { marginTop: sp.s16, gap: sp.s12 },
+  mid: { alignSelf: 'center' }, clip: { marginTop: sp.s20, borderRadius: rad.message, overflow: 'hidden', alignSelf: 'center' }, film: { position: 'absolute', top: 0 }, over: { position: 'absolute' }, result: { marginTop: sp.s12, gap: sp.s12 },
   plane: { marginTop: sp.s32, borderRadius: rad.message, borderWidth: k.line, padding: sp.s16, flexDirection: 'row', alignItems: 'center', gap: sp.s16 }, track: { width: k.trackW, height: k.trackH, borderRadius: rad.capsule, padding: sp.s2, alignItems: 'flex-start' }, trackOn: { alignItems: 'flex-end' }, knob: { width: k.knob, height: k.knob, borderRadius: rad.capsule },
   needs: { marginTop: sp.s8 }, need: { flexDirection: 'row', alignItems: 'center', gap: sp.s12, minHeight: sp.s40 },
 });
