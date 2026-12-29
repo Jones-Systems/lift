@@ -345,8 +345,9 @@ export const s = StyleSheet.create({
   fall: { borderRadius: g.washRadius, overflow: 'hidden', transformOrigin: 'left center', marginHorizontal: -g.s12 },
   line: { minHeight: g.target, flexDirection: 'row', gap: g.s14, alignItems: 'flex-start', paddingTop: g.s10, paddingBottom: g.s8 },
   lineReplyWide: { paddingLeft: g.s0 },
-  grow: { overflow: 'hidden' },
-  natural: { flexShrink: 0 },
+  /** A little wider than the words, so nothing at their edge is clipped while it opens. */
+  grow: { overflow: 'hidden', marginRight: -g.s8 },
+  natural: { flexShrink: 0, paddingRight: g.s8 },
   lineReply: { paddingLeft: g.s40, paddingBottom: g.s12 },
   reply: { flexDirection: 'row', alignItems: 'flex-start', gap: g.s4 },
   replyHelp: { marginTop: -g.s10, marginRight: -g.s12 },

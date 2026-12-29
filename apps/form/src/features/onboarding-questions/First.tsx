@@ -203,7 +203,7 @@ export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone,
   const marks = (
     <View style={[s.marks, plan.moves.length > 5 && s.marksMany]} accessible accessibilityLabel={`Movement ${at.move + 1} of ${plan.moves.length}, set ${at.set + 1} of ${item.sets.length}`}>
       {plan.moves.map((m, i) => (
-        <View key={m.slot} style={s.markGroup}>
+        <View key={m.slot} style={[s.markGroup, plan.moves.length > 5 && s.markClose]}>
           {m.sets.map((_, j) => {
             const isDone = log.some((l) => l.move === i && l.set === j);
             const here = i === at.move && j === at.set;
@@ -413,6 +413,7 @@ const s = StyleSheet.create({
   didHead: { flexDirection: 'row', alignItems: 'center', gap: g.s12 },
   nextTime: { minHeight: g.s48 },
   marksMany: { gap: g.s6 },
+  markClose: { gap: g.s2 },
   markMid: { width: g.s10, height: g.s10, borderRadius: g.s6 },
   actions: { gap: g.s4, paddingTop: g.s8 },
   head: { flexDirection: 'row', alignItems: 'center', gap: g.s8, minHeight: g.target },
