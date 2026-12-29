@@ -11,6 +11,7 @@ import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/Onboardin
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
+import { FlowWk2 } from '../features/flows/wk2';
 
 export type GalleryPage = Readonly<{
   id: string;
@@ -81,6 +82,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
+  },
+  {
+    id: 'flow-wk2',
+    title: 'Doing a set: flip it over',
+    description: 'One panel with the movement on one side and the cues on the other, over sets, rest and changes, with sample data.',
+    Component: FlowWk2,
   },
 ];
 

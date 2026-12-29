@@ -1,0 +1,31 @@
+{
+  "code": "WK2",
+  "new": true,
+  "title": "Doing a set: flip it over",
+  "state": "ready",
+  "summary": "One large panel has the movement on one side and the cues on the other, and it stays on the side you chose for each exercise.",
+  "changes": [
+    "Tap the panel, or drag it sideways and feel it turn with your finger. Tap again part way and it turns back.",
+    "The strip along the bottom always shows what is on the far side: this set's cue, or the movement.",
+    "Each set brings a different cue forward. Leave an exercise on its cues and it opens on them next time, as the push-up already does.",
+    "Resting, changing a set or adding one never moves the sets, numbers or log button, and every change has its own Undo.",
+    "The list button is the way out and back in: the workout waits, and Carry on returns to the same set."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    { "title": "Before you start", "path": "?gallery=1&page=flow-wk2&chrome=0&state=start" },
+    { "title": "The movement side", "path": "?gallery=1&page=flow-wk2&chrome=0&state=set" },
+    { "title": "The cues side", "path": "?gallery=1&page=flow-wk2&chrome=0&state=cues" },
+    { "title": "Resting, movement up", "path": "?gallery=1&page=flow-wk2&chrome=0&state=rest" },
+    { "title": "Resting, cues up", "path": "?gallery=1&page=flow-wk2&chrome=0&state=rest-cues" },
+    { "title": "Changing a logged set", "path": "?gallery=1&page=flow-wk2&chrome=0&state=change" },
+    { "title": "All sets done", "path": "?gallery=1&page=flow-wk2&chrome=0&state=last-set" },
+    { "title": "Opens on the side you left", "path": "?gallery=1&page=flow-wk2&chrome=0&state=remembered" },
+    { "title": "A bodyweight exercise", "path": "?gallery=1&page=flow-wk2&chrome=0&state=bodyweight" },
+    { "title": "The whole workout, part way", "path": "?gallery=1&page=flow-wk2&chrome=0&state=list" },
+    { "title": "Workout done", "path": "?gallery=1&page=flow-wk2&chrome=0&state=done" }
+  ]
+}
