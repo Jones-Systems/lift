@@ -450,6 +450,14 @@ describe('Voice coaching v3', () => {
     expect(understand('Take Friday off', 'plan', plan, []).reply(plan).offers).toContain('move:fri>sat');
   });
 
+  test('only today’s own workout can be brought back to today, so the Workout page is always true', () => {
+    const app = sampleApp('plan', false);
+    const freed = intentById('rest-today').reply(app).steps.reduce((now, step) => step.apply(now), app);
+    expect(intentById('move:fri>wed').reply(freed)).toMatchObject({ steps: [], offers: ['move:thu>wed'] });
+    const back = intentById('move:thu>wed').reply(freed);
+    expect(back.steps.reduce((now, step) => step.apply(now), freed)).toEqual(app);
+  });
+
   test('plain gym sentences do what a tap would do, and can be put back', async () => {
     const app = sampleApp('workout', true);
     const done = (words: string) => {

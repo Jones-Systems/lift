@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useFlowEnv } from '../../kit';
 import { Target, useStage, type PageProps } from '../contract';
-import { targets, type DayId, type IntentId, type PlanDay } from '../model';
+import { targets, TODAYS, type DayId, type IntentId, type PlanDay } from '../model';
 import { Arrive, Turn } from '../turn';
 import { ChangeLine, MainAction, Say } from '../ui';
 import { plan } from './plan.tokens';
@@ -69,7 +69,7 @@ export function PlanPage({ app, update, askCoach }: PageProps) {
   const days = app.week.map((day, index): StackItem => {
     const { item } = day;
     const past = index < today;
-    const ask = () => { setAsked(day.id); askCoach(`${day.long} is free. What would you like to do?`, [`walk:${day.id}`, ...(busy ? [`move:${busy.id}>${day.id}` as IntentId] : [])]); };
+    const ask = () => { setAsked(day.id); askCoach(`${day.long} is free. What would you like to do?`, [`walk:${day.id}`, ...(busy ? [`move:${day.today ? app.week.find((one) => one.item?.id === TODAYS)?.id ?? busy.id : busy.id}>${day.id}` as IntentId] : [])]); };
     const entry = entryOf(app, day, view);
     return {
       id: item ? item.id : `free-${free++}`,

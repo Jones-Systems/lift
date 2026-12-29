@@ -144,7 +144,7 @@ export function ActiveWorkout({ app, update, askCoach }: PageProps) {
 const s = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: w.gap.page, minHeight: w.top.minHeight },
   name: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: w.gap.pageCompact },
-  nameLarge: { flex: 1 },
+  nameLarge: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: w.gap.pageCompact },
   title: { flexShrink: 1 },
   extras: { flexDirection: 'row', alignItems: 'center', gap: w.gap.page },
   extrasLarge: { alignItems: 'flex-start', gap: w.gap.tight },

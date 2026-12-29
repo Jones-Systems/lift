@@ -54,8 +54,8 @@ function lay(sets: readonly SetItem[], block: Block, currentId: string | null, w
   const least = sets.map((set) => leastOf(set, block, set.id === currentId, fontScale));
   const natural = sets.map((set, index) => {
     const now = set.id === currentId;
-    if (set.move !== block.move) return Math.max(c.swapped * grow, least[index] - c.least.roomEdged + c.nameRoom);
-    return Math.max(least[index], (swapped ? c.slim : set.kg === null ? (now ? c.nowWords : c.words) : now ? c.now : c.next) * grow);
+    if (set.move !== block.move) return Math.max(c.swapped * grow, least[index] + c.least.roomy);
+    return Math.max(least[index] + (swapped ? 0 : c.least.roomy), (swapped ? c.slim : set.kg === null ? (now ? c.nowWords : c.words) : now ? c.now : c.next) * grow);
   });
   const sum = (list: readonly number[]) => list.reduce((total, value) => total + value, 0);
   const gaps = c.gap * (sets.length - 1);

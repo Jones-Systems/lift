@@ -33,11 +33,11 @@ export const workout = {
   },
 
   sets: {
-    gap: t.space.s8, now: 112, nowWords: 124, next: 78, words: 104, swapped: 96, letter: 8.7, nameRoom: 22, slim: 62, height: 118, heightTall: 132, heightShort: 96, radius: 24, padX: t.space.s4, padY: t.space.s12, padYShort: t.space.s8, edge: 2, still: 48, tick: 24,
+    gap: t.space.s8, now: 112, nowWords: 124, next: 78, words: 104, swapped: 96, letter: 8.7, slim: 62, height: 118, heightTall: 132, heightShort: 96, radius: 24, padX: t.space.s4, padY: t.space.s12, padYShort: t.space.s8, edge: 2, still: 48, tick: 24,
     growWithText: 0.7, room: 6,
     /** The least a card may shrink to: what its words measure at the usual text size, and clear room beside them. */
     least: {
-      room: 8, roomEdged: 12, was: 64,
+      room: 8, roomEdged: 12, roomy: 12, was: 64,
       card: { head: 36, done: 50, digit: 14.6, reps: 35, kgDigit: 9.5, kg: 18, bodyweight: 83 }, now: { head: 36, done: 50, digit: 18, reps: 35, kgDigit: 10.5, kg: 21, bodyweight: 98 },
     },
     linger: 1100, loggedLight: 0.9, loggedMs: 1100,

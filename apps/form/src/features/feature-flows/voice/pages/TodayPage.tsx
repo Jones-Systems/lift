@@ -7,7 +7,7 @@ import { Icon } from '../../../shared/icons';
 import { useFlowEnv } from '../../kit';
 import { PersonStill } from '../body/PersonStill';
 import { Target, useStage, type PageProps } from '../contract';
-import { currentSet, MOVES, setTotals, targets, type AppState, type Block, type DayId, type IntentId, type PlanDay } from '../model';
+import { currentSet, MOVES, setTotals, targets, TODAYS, type AppState, type Block, type DayId, type IntentId, type PlanDay } from '../model';
 import { lettering } from '../tokens';
 import { Arrive, Turn } from '../turn';
 import { ChangeLine, hidden, MainAction, Pill, Say, useCapped } from '../ui';
@@ -61,7 +61,7 @@ export function TodayPage({ app, update, go, askCoach }: PageProps) {
       : at ? (held ? pausedAt(at) : 'Training now')
         : mine?.kind === 'strength' ? 'Next one is today' : next ? `Next one is on ${next.long}` : 'Resting today';
   const past = app.week.indexOf(day) < app.week.findIndex((item) => item.today);
-  const ask = () => askCoach(`${day.today ? 'Today' : day.long} is free. What would you like to do?`, [`walk:${day.id}`, ...(next && next.id !== day.id ? [`move:${next.id}>${day.id}` as IntentId] : [])]);
+  const ask = () => askCoach(`${day.today ? 'Today' : day.long} is free. What would you like to do?`, [`walk:${day.id}`, ...(next && next.id !== day.id ? [`move:${day.today ? app.week.find((one) => one.item?.id === TODAYS)?.id ?? next.id : next.id}>${day.id}` as IntentId] : [])]);
   return (
     <Stack items={[
       { id: 'week', node: (

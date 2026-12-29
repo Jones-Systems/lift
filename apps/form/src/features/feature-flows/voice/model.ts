@@ -250,6 +250,8 @@ const dayOf = (app: AppState, id: DayId) => app.week.find((day) => day.id === id
 const nameOf = (id: DayId) => WEEK.find((day) => day.id === id)!.long;
 
 const TODAY = WEEK.find((day) => day.today)!.id;
+/** The workout the Workout page runs. It was planned for today, and may since have been moved. */
+export const TODAYS = 'w-wed';
 /** Days still to come this week with nothing on them. */
 const freeAfter = (app: AppState): DayId[] => app.week.filter((day, index) => !day.item && index > app.week.findIndex((one) => one.today)).map((day) => day.id);
 
@@ -258,7 +260,7 @@ function moveDay(from: DayId, to: DayId, id: IntentId = `move:${from}>${to}`): I
   const [here, there] = [nameOf(from), nameOf(to)];
   const now = from === TODAY;
   return {
-    id, page: 'plan', also: now ? 'today' : undefined, opener: now ? `Move it to ${there}` : `Move ${here} to ${there}`, say: now ? `Can we move today’s workout to ${there}?` : `Can we move ${here}’s workout to ${there}?`, match: /$^/,
+    id, page: 'plan', also: now || to === TODAY ? 'today' : undefined, opener: now ? `Move it to ${there}` : to === TODAY ? `Bring ${here}’s back to today` : `Move ${here} to ${there}`, say: now ? `Can we move today’s workout to ${there}?` : `Can we move ${here}’s workout to ${there}?`, match: /$^/,
     near: from === 'fri' ? /\bmove\b|resched|another day|friday|cancel|skip/i : undefined,
     reply: (app) => {
       const item = dayOf(app, from).item;
@@ -267,6 +269,8 @@ function moveDay(from: DayId, to: DayId, id: IntentId = `move:${from}>${to}`): I
       if (now && app.workout.status === 'finished') return answer(FINISHED, 'It’s saved in your history.', 'Looking at your week', { offers: ['whats-next'] });
       if (now && app.workout.status === 'active') return answer('You’ve already started this one.', 'You can stop here. What you’ve done is saved.', 'Looking at your week', { offers: ['stop-here', 'shorter'] });
       if (dayOf(app, to).item) return answer(`${there} already has a workout.`, 'I’d rather not put two on one day. Does a free day suit you?', 'Looking at your week', { offers: freeAfter(app).slice(0, 3).map((day): IntentId => `move:${from}>${day}`) });
+      const own = app.week.find((day) => day.item?.id === TODAYS);
+      if (to === TODAY && item.kind === 'strength' && item.id !== TODAYS && own) return answer(`${item.title} stays on ${here} for now.`, `${own.item!.title} is the one set up for today. I can bring it back from ${own.long}.`, 'Looking at your week', { offers: [`move:${own.id}>${TODAY}`] });
       if (WEEK.findIndex((day) => day.id === to) < WEEK.findIndex((day) => day.today)) return answer(`${there} has already passed.`, 'Pick any free day from today on.', 'Looking at your week');
       return {
         looking: [targets.day(from), targets.day(to)], lookingSay: `Checking your ${there}`,
@@ -274,7 +278,7 @@ function moveDay(from: DayId, to: DayId, id: IntentId = `move:${from}>${to}`): I
           target: targets.day(to), say: `Moving it to ${there}`,
           apply: (now) => ({ ...now, week: now.week.map((day) => (day.id === from ? { ...day, item: null } : day.id === to ? { ...day, item } : day)) }),
         }],
-        headline: id === 'rest-today' ? 'Today is a rest day.' : `${item.title} is on ${there} now.`, why: id === 'rest-today' ? `${item.title} is on ${there} now. Rest well.` : now ? 'Today is a rest day instead.' : `${here} is a rest day instead.`,
+        headline: id === 'rest-today' ? 'Today is a rest day.' : to === TODAY ? `${item.title} is back on today.` : `${item.title} is on ${there} now.`, why: id === 'rest-today' ? `${item.title} is on ${there} now. Rest well.` : now ? 'Today is a rest day instead.' : `${here} is a rest day instead.`,
         instead: id === 'rest-today' || now ? freeAfter(app).filter((day) => day !== to).slice(0, 2).map((day): IntentId => `move:${from}>${day}`) : undefined,
         moot: (state) => dayOf(state, from).item?.id === item.id,
         undoneSay: `It’s back on ${now ? 'today' : here}.`, mark: now ? `Coach moved today’s workout` : `Coach moved ${here}’s workout`,
@@ -288,7 +292,7 @@ function moveDay(from: DayId, to: DayId, id: IntentId = `move:${from}>${to}`): I
 function addWalk(on: DayId, id: IntentId = `walk:${on}`): Intent {
   const name = nameOf(on);
   return {
-    id, page: 'plan', opener: `Add a ${name} walk`, say: `Could you add a walk on ${name}?`, match: /$^/, near: on === 'sun' ? /\bwalk/i : undefined,
+    id, page: 'plan', opener: on === TODAY ? 'Add a walk today' : `Add a ${name} walk`, say: `Could you add a walk on ${name}?`, match: /$^/, near: on === 'sun' ? /\bwalk/i : undefined,
     reply: (app) => {
       const has = dayOf(app, on).item;
       if (has) return answer(has.kind === 'walk' ? `${name} already has a walk.` : `${name} already has a workout.`, has.kind === 'walk' ? 'Twenty minutes, at any pace you like.' : 'A walk as well is always fine. Go when you feel like it.', `Looking at ${name}`);
@@ -298,7 +302,7 @@ function addWalk(on: DayId, id: IntentId = `walk:${on}`): Intent {
           target: targets.day(on), say: 'Adding a walk',
           apply: (now) => ({ ...now, week: now.week.map((day) => (day.id === on ? { ...day, item: { id: `w-walk-${on}`, title: 'Easy walk', minutes: 20, kind: 'walk' } } : day)) }),
         }],
-        headline: `A 20-minute walk is on ${name}.`, why: 'Any pace you like. It counts towards your minutes.',
+        headline: on === TODAY ? 'A 20-minute walk is on today’s plan.' : `A 20-minute walk is on ${name}.`, why: 'Any pace you like. It counts towards your minutes.',
         undoneSay: `${name} is free again.`, mark: 'Coach added a walk',
         undo: (now) => ({ ...now, week: now.week.map((day) => (day.id === on && day.item?.id === `w-walk-${on}` ? { ...day, item: null } : day)) }),
       };

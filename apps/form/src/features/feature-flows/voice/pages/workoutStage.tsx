@@ -108,7 +108,8 @@ export function Stage({ moveId, block, set, setIndex, peek, heldAt, rest, doneNu
   const short = tall < w.shortBelow;
   const move = MOVES[moveId];
   const paused = heldAt !== null && !peek;
-  const amount = amountWords(peek ? `${block.sets.length} sets of ${set.reps}` : `${set.reps} reps`, set.kg);
+  // On a narrow screen a set without weight just says its reps; its card says the rest.
+  const amount = compact && set.kg === null && !peek ? `${set.reps} reps` : amountWords(peek ? `${block.sets.length} sets of ${set.reps}` : `${set.reps} reps`, set.kg);
   const above = peek === 'earlier' ? 'You’ve finished this' : peek === 'later' ? 'Coming up' : `Set ${setIndex + 1} of ${block.sets.length}`;
   const then = next.sameMove ? `Then set ${next.number}` : `Then ${MOVES[next.move].plural}`;
   // With large words the card below says how much, and on a short screen also which set, so it can come up into view.
