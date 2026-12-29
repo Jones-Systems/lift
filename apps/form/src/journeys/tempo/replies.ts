@@ -5,8 +5,9 @@ import type { Entry, Guide, Move, Session, Unit } from '../port';
 import { count } from '../progress/records';
 import { cursor, nextDraft } from '../training/progress';
 import { shownLoad } from '../weight';
+import { lighter as stepDown } from './Pause';
 import { displayNumber } from '../wheel/model';
-import { careFor, careText, sounds, type Care } from './CoachSafety';
+import { careFor, careText, onlyAsks, sounds, type Care } from './CoachSafety';
 import { loadText, planText, targetsFor, type CoachAction, type SetTarget, type Snack, type Topic } from './store';
 
 /** Everything here is written on this device from the sample's own records. Nothing is sent anywhere. */
@@ -23,6 +24,19 @@ export function nextDay(j: Journey) {
   const now = today(j);
   return j.data.schedule?.value?.days.find(day => day.date >= now && day.status === 'planned');
 }
+/** The day someone names, "Friday" or "tomorrow", within the coming week. Undefined when they name none. */
+export function namedDay(text: string, j: Journey) {
+  const said = text.toLowerCase(), now = today(j);
+  // "Move Saturday to Friday" is about Saturday: the first day mentioned.
+  const found = Array.from({ length: 7 }, (_, i) => {
+    const date = shift(now, i), name = dayText(date, { weekday: 'long' });
+    const at = [said.indexOf(name.toLowerCase()), i === 0 ? said.search(/\btoday\b/) : i === 1 ? said.search(/\btomorrow\b/) : -1].filter(place => place >= 0);
+    return { date, name: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : name, at: Math.min(...at) };
+  }).filter(day => Number.isFinite(day.at)).sort((x, y) => x.at - y.at)[0];
+  return found && { date: found.date, name: found.name, planned: j.data.schedule?.value?.days.find(day => day.date === found.date && day.status === 'planned') };
+}
+/** The planned day a request is about: the one they named, or the next one. */
+export const dayFor = (text: string, j: Journey) => { const named = namedDay(text, j); return named ? named.planned : nextDay(j); };
 /** Changing the calendar only helps right now when a workout is due today. */
 const dueToday = (j: Journey) => nextDay(j)?.date === today(j);
 const later = (j: Journey) => j.data.schedule?.value?.days.find(day => day.date > today(j) && day.status === 'planned');
@@ -60,21 +74,19 @@ const lifted = (sets: Entry[], unit: Unit) => {
   return `${sets.map(set => set.reps).join(' and ')} reps${heaviest ? ' at ' + loadText(heaviest, unit) : ''}`;
 };
 
-const lighterStep = { lb: 2.5, kg: 1 };
-/** Today's weights, about an eighth lighter, in steps that dumbbells come in. */
+/** Today's weights, one dumbbell size down: the same step that Pause offers. */
 export function lighter(j: Journey, memory: Memory): { move: Move; targets: SetTarget[] }[] {
-  const { unit } = j.data.prefs, by = lighterStep[unit];
+  const { unit } = j.data.prefs;
   return (j.data.plan?.moves ?? []).filter(move => move.kg !== null).map(move => ({ move, targets: targetsFor(move, memory).map(set => {
-    const now = shownLoad(set.kg ?? 0, unit);
-    const next = Math.min(now - by, Math.round(now * 0.87 / by) * by);
-    return next >= by ? { ...set, kg: kgFromDisplay(next, unit) } : set;
+    const next = stepDown(shownLoad(set.kg ?? 0, unit), unit);
+    return next > 0 ? { ...set, kg: kgFromDisplay(next, unit) } : set;
   }) }));
 }
 const span = (targets: SetTarget[], unit: Unit) => loadText(Math.max(...targets.map(set => set.kg ?? 0)), unit);
 export function lighterDone(changes: ReturnType<typeof lighter>, unit: Unit): Reply {
   const weights = [...new Set(changes.map(({ targets }) => span(targets, unit)))];
   const now = weights.length === 1 ? `Your weights are now ${weights[0]}` : list(changes.map(({ move, targets }) => `${move.name} ${span(targets, unit)}`));
-  return { text: `Done. ${now}. They stay there until you change them on Plan.` };
+  return { text: `Done. ${now}, for today and the workouts after it. Change them on Plan whenever you like.` };
 }
 
 /** Asks for a stop and points to real help. It comes before any talk of workouts. */
@@ -101,7 +113,7 @@ const rules: Rule[] = [
     ? { text: 'That happens to everyone. Rest a little longer, or go lighter on the next set. You can also stop here. What you’ve logged already counts.', actions: ['resume'] }
     : { text: `That’s all right. A short one keeps the habit going: ${count(Math.min(2, j.data.plan?.moves.length ?? 2), 'exercise')}, one set each, about 5 minutes. A rest day is fine too.`, actions: dueToday(j) ? ['shorter', 'rest-day'] : ['shorter'] }],
   [/not working|isn.?t working|hate|don.?t like|boring|bored/, (ask, j, memory) => openWorkout(j) ? /working/.test(ask) ? helpFor('not-working').reply : swapReply(ask, j)
-    : meant(ask, j) ? swapReply(ask, j) : { text: `Let’s change it, then. ${lighter(j, memory).length ? 'I can make today lighter or shorter, or you can trade an exercise for one you like more.' : 'You can trade an exercise for one you like more, or keep today short.'}`, actions: ['swap', 'lighter', 'shorter'] }],
+    : meant(ask, j) ? swapReply(ask, j) : { text: `Let’s change it, then. ${lighter(j, memory).length ? 'I can make the weights lighter or today shorter, or you can trade an exercise for one you like more.' : 'You can trade an exercise for one you like more, or keep today short.'}`, actions: ['swap', 'lighter', 'shorter'] }],
   [/swap|switch|trade|\breplace (this|it|that|the|an|one)\b|replace (\w+ )?(\w+[ -])?(squat|row|press|deadlift|push.?up|curl|bridge|plank|bug|raise)|instead of|different exercise|(change|remove|add|skip) (an |the |my |this )?(exercise|movement|one)|alternative/, swapReply],
   [/heavier|too (easy|light)|more weight|add weight|increase|go up/, (ask, j) => {
     const move = meant(ask, j) ?? j.data.plan?.moves.find(item => item.kg !== null);
@@ -125,16 +137,18 @@ const rules: Rule[] = [
     ? { text: 'Do the sets you have time for, then finish. Everything you logged counts, and the rest can wait.', actions: ['resume'] }
     : (j.data.plan?.minutes ?? 0) <= 5 ? { text: `Today is already a short one, about ${j.data.plan?.minutes ?? 5} minutes. One easy set of each and you’re done.` }
       : { text: 'Five minutes is plenty for today: two exercises, one set each, with the ones you’ve done least this week first. Your weekly plan stays as it is.', actions: ['shorter'] }],
-  [/\bmove (today|it\b|this|my workout|the workout|to )|reschedul|postpone|push (it )?back|another day|(do|until|till).*tomorrow|can.?t (make|do|train)/, (_, j) => {
-    const day = nextDay(j);
+  [/\bmove (today|tomorrow|(mon|tues|wednes|thurs|fri|satur|sun)day|it\b|this|my workout|the workout|to )|reschedul|postpone|push (it )?back|another day|(do|until|till).*tomorrow|can.?t (make|do|train)/, (ask, j) => {
+    const day = dayFor(ask, j) ?? nextDay(j);
     if (openWorkout(j)) return { text: 'This workout stays open until you finish it, even if you come back another day. Your logged sets are safe.', actions: ['resume'] };
     return day ? { text: `No problem. Your ${day.planName} workout ${day.date === today(j) ? 'is planned for today' : `is on ${dayText(day.date, { weekday: 'long', month: 'long', day: 'numeric' })}`}. Pick the day that suits you and I’ll show you what else is around it.`, actions: ['move-day'] }
       : { text: 'There’s nothing planned to move right now.' };
   }],
   [/(how long|how much|time|seconds).*(rest|break|between)|rest (time|between)/, (_, j) => ({
     text: `Your plan has ${j.data.prefs.restSeconds} seconds between sets. Take longer whenever you want to. You should be able to chat comfortably before the next one. You can change the usual length in Settings.`, actions: openWorkout(j) ? ['resume'] : undefined })],
-  [/rest day|day off|skip (today|it|a day)|take a (break|rest)/, (_, j) => ({ actions: openWorkout(j) ? ['resume'] : ['rest-day'],
-    text: `Rest is part of getting stronger, so take it without guilt. ${nextDay(j) ? 'You can turn a planned day into a rest day, and the others stay put.' : ''}`.trim() })],
+  [/rest day|day off|skip (today|it|a day)|take a (break|rest)/, (ask, j) => { const named = namedDay(ask, j); return named && !named.planned && !openWorkout(j)
+    ? { text: `${named.name} is already a rest day, so enjoy it. ${upNext(j)}`.trim() }
+    : { actions: openWorkout(j) ? ['resume'] : ['rest-day'],
+    text: `Rest is part of getting stronger, so take it without guilt. ${nextDay(j) ? 'You can turn a planned day into a rest day, and the others stay put.' : ''}`.trim() }; }],
   [/last (time|workout|session)|previous|did i (do|lift)/, (ask, j) => {
     const move = meant(ask, j), { history, prefs } = j.data;
     const session = move ? history.find(item => setsOf(item, move.id).length) : history[0];
@@ -211,7 +225,7 @@ function swapReply(ask: string, j: Journey): Reply {
   if (openWorkout(j)) return { text: `${move?.name ?? 'This exercise'} stays put while a workout is open. You can skip it and carry on with the others, or stop here. Before your next workout, swap anything you like.`, actions: move ? ['guide', 'resume'] : ['resume'] };
   const area = move?.focus.split(' ')[0];
   const near = move ? j.data.catalog.filter(guide => guide.id !== 'forearm-plank' && guide.focus.split(' ')[0] === area && !plan?.moves.some(item => item.id === guide.id)).slice(0, 2) : [];
-  return { actions: ['swap'], text: move ? `Let’s swap ${move.name}. ${near.length ? `${list(near.map(guide => guide.name))} would work the same area.` : 'There are plenty of others to choose from.'} Open it on Plan and tap Swap. Only today changes.`
+  return { actions: ['swap'], text: move ? `Let’s swap ${move.name}. ${near.length ? `${list(near.map(guide => guide.name))} would work the same area.` : 'There are plenty of others to choose from.'} Open it on Plan and tap Swap. Only today changes.${/knee|hip|back|shoulder|wrist|elbow|ankle|neck/.test(ask) ? ' If it hurts when you do it, leave it out and ask your doctor or physical therapist.' : ''}`
     : 'Of course. You can swap, add or remove any exercise for today, and change the order too. Your weekly plan stays the same.' };
 }
 
@@ -253,13 +267,16 @@ function status(j: Journey, memory: Memory): Reply {
 
 export function answer(ask: string, j: Journey, memory: Memory): Reply {
   const care = careFor(ask);
-  if (care) return careReply(care, j);
   const said = ask.toLowerCase().replace(/[’‘]/g, '\'').trim();
+  // "Is 20 lb too heavy at 68?" gets an answer about the weight as well as the usual care.
+  if (care === 'age' && /heavy|light|weight|\b\d+ ?(lbs?|pounds?|kg|kilos?)\b/.test(said)) return { ...careReply(care, j), actions: openWorkout(j) ? undefined : ['lighter'],
+    text: `Go by how the last few repetitions feel, not by your age. If you can finish the set steadily and could do two or three more, the weight suits you. If not, take a lighter one.\n\n${careText('age', false)}` };
+  if (care && !(care === 'calm' && onlyAsks(ask))) return careReply(care, j);
   const rule = rules.find(([match, reply]) => match.test(said) && (reply !== dayReply || named(said, today(j))));
   if (rule) return rule[1](said, j, memory);
   if (meant(said, j)) return technique(said, j);
   if (sounds(ask)) return careReply('calm', j);
-  return { text: 'I don’t know that one, and I’d rather say so than guess. I can help with your plan, your week, your progress and each exercise.\n\nIf this is about how you feel, stop and sit down first, and call your doctor. In an emergency, call 911.' };
+  return { text: 'I don’t know that one, and I’d rather say so than guess. I can help with your plan, your week, your progress and each exercise.\n\nIf this is about how you feel, stop for now and tell me in a few words.' };
 }
 
 export function greeting(j: Journey): { title: string; line: string } {

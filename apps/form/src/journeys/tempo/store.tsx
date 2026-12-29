@@ -157,7 +157,7 @@ export function planText(move: Move, targets: SetTarget[], unit: Unit) {
   const reps = targets.every(set => set.reps === first.reps), loads = targets.every(set => set.kg === first.kg);
   if (reps && loads) return `${sets} × ${first.reps} · ${load}`;
   if (loads) return `${targets.map(set => set.reps).join(', ')} reps · ${load}`;
-  return targets.map(set => `${set.reps} × ${displayNumber(shownLoad(set.kg ?? 0, unit))}`).join(', ') + '\u00a0' + unit;
+  return targets.map(set => `${loadText(set.kg, unit)} × ${set.reps}`.replace(/ /g, '\u00a0')).join(', ');
 }
 
 export type Member = { name: string; done: number; target: number; you?: boolean };

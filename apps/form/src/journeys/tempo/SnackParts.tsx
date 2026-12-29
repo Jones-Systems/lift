@@ -37,7 +37,7 @@ export function Track({ on }: { on: boolean }) {
   const at = useSharedValue(Number(on));
   useEffect(() => { at.value = quiet ? Number(on) : withSpring(Number(on), spring.snap); }, [at, on, quiet]);
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: 24 * at.value }] }));
-  return <View style={[k.track, light && k.trackLight, on && (light ? k.trackOnLight : k.trackOn)]}><Animated.View style={[k.knob, slide]} /></View>;
+  return <View style={[k.track, light && k.trackLight, on && (light ? k.trackOnLight : k.trackOn)]}><Animated.View style={[k.knob, !light && (on ? k.knobOn : k.knobOff), slide]} /></View>;
 }
 /** The whole row is the switch. */
 export function Switch({ label, detail, value, onChange, kind = 'label', style, children }: {

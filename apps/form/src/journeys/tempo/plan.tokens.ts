@@ -113,7 +113,7 @@ export const planStyle = StyleSheet.create({
   undoKey: { ...center, ...round, minHeight: 48, paddingHorizontal: 16, backgroundColor: color.surface },
 
   news: { ...row, gap: 4 },
-  newsTop: { justifyContent: 'space-between', paddingLeft: 14, marginBottom: 10, borderRadius: 18, borderCurve: 'continuous', backgroundColor: color.limeSoft },
+  newsTop: { justifyContent: 'space-between', paddingLeft: 14, paddingRight: 14, marginBottom: 10, borderRadius: 18, borderCurve: 'continuous', backgroundColor: color.limeSoft },
   newsKey: { minHeight: 48 },
   rested: { gap: 12, marginTop: 4 },
   more: { marginTop: 4 },

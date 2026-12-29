@@ -206,6 +206,7 @@ function Profile({ variant, scenario, seed, render, recover }: Props) {
         const rest = (state.weights ?? []).filter(row => row.date !== today);
         commit({ ...state, weights: [...rest, { date: today, kg }].sort((a, b) => a.date.localeCompare(b.date)) });
       },
+      remove() { commit({ ...state, weights: (state.weights ?? []).filter(row => row.date !== today) }); },
     },
     history: state.history, historyLoading: false,
     paused: show ? null : state.open, active: show ? state.open : null,

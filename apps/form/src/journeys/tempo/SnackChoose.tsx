@@ -24,7 +24,7 @@ export function SnackChoose({ j, start, back, reminders }: { j: Journey; start(p
     <View style={s.header}>
       <CircleButton icon="close" label="Close" onPress={back} />
     </View>
-    <T kind="page" testID="heading" accessibilityRole="header">Five minutes</T>
+    <T kind="page" testID="heading" accessibilityRole="header">Five-minute snacks</T>
     <T style={s.soft}>Each one starts right away. Stop whenever you like.</T>
     <Arrive key={first.id} from="below" style={[s.deepCard, k.first, s.top16]}>
       <View style={k.firstTop}>

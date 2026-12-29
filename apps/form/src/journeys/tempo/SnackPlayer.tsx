@@ -163,10 +163,11 @@ function SetRow({ j, run, act }: { j: Journey; run: Run; act: SnackAct }) {
 }
 
 /** Reps and weight, on the same light panel the workout uses for its numbers. */
-function CountFoot({ j, run, act, names, short, finish, bottom }: { j: Journey; run: Run; act: SnackAct; names: string[]; short: boolean; bottom: number; finish(): void }) {
+function CountFoot({ j, run, act, names, short, finish, bottom, place }: { j: Journey; run: Run; act: SnackAct; names: string[]; short: boolean; place: string; bottom: number; finish(): void }) {
   const { spot, plan, targets, note } = run, { unit } = j.data.prefs;
   const move = snackMove(plan.moves[spot.at], targets[spot.at], loadOf(run));
   const mark = markAt(run, spot), over = run.phase === 'over', kg = loadOf(run);
+  const { large } = useLayout(), editing = !!mark && !over, clear = targets[spot.at] > plan.rounds ? 'Remove' : 'Clear';
   const at = (by: number) => names[(spot.at + by + names.length) % names.length];
   return <OnLight><View style={[k.panel, short && k.panelShort, { paddingBottom: bottom }]}>
     <SetRow j={j} run={run} act={act} />
@@ -174,16 +175,19 @@ function CountFoot({ j, run, act, names, short, finish, bottom }: { j: Journey; 
       <Fields move={move} unit={unit} weight={kg === null ? null : shownLoad(kg, unit)} reps={repsNow(run)}
         changeLoad={value => act({ type: 'load', value: kgFromDisplay(value, unit) })} changeReps={value => act({ type: 'reps', value })} />
     </View>}
-    <View style={k.note} accessibilityLiveRegion="polite">
-      <T kind="small" style={[s.shrink, note ? null : s.muted]}>{note ? note.text : over ? 'Every set is done.' : mark ? mark.reps === null ? 'Timed. Add your reps.' : 'Change it, or take it out.'
-        : 'No hurry between sets.'}</T>
-      {note ? <Quiet label="Undo" icon="replay" onPress={() => act({ type: 'undo' })} />
-        : mark && !over ? <Quiet label={targets[spot.at] > plan.rounds ? 'Remove' : 'Clear'} icon="trash" hint={`Takes set ${spot.n} out of this snack.`} onPress={() => act({ type: 'remove' })} />
-          : run.marks.length > 0 && !over ? <Quiet label="Finish here" onPress={finish} /> : null}
+    <View style={[k.note, !note && editing && k.noteKeys]} accessibilityLiveRegion="polite">
+      {note ? <>
+        <T kind="small" style={s.shrink}>{note.text}</T>
+        <Quiet label="Undo" icon="replay" onPress={() => act({ type: 'undo' })} />
+      </> : <>
+        {editing ? <Quiet label={large ? clear : `${clear} set ${spot.n}`} icon="trash" hint={`Takes set ${spot.n} out of this snack.`} onPress={() => act({ type: 'remove' })} />
+          : <T kind="small" style={[s.shrink, s.muted]}>{over ? 'Every set is done.' : large ? place : 'No hurry between sets.'}</T>}
+        {run.marks.length > 0 && !over && <Quiet label="Finish here" onPress={finish} />}
+      </>}
     </View>
     <Keys light act={act} short previous={`Back to ${at(-1)}`} next={`Go to ${at(1)}`}>
       {over ? <Action testID="primary" label="Finish" icon="check" onPress={finish} />
-        : <Action testID="primary" label={mark ? 'Save change' : `Log set ${spot.n}`} icon="check" onPress={() => { haptic('medium'); act({ type: 'log' }); }} />}
+        : <Action testID="primary" label={!mark ? `Log set ${spot.n}` : mark.reps === null ? 'Save reps' : 'Save change'} icon="check" onPress={() => { haptic('medium'); act({ type: 'log' }); }} />}
     </Keys>
   </View></OnLight>;
 }
@@ -258,7 +262,7 @@ export function SnackPlayer({ j, plan, leave, finish }: { j: Journey; plan: Snac
     {!tight && modes}
     {/* The page itself is already arriving with the first exercise; later ones come along from the right. */}
     <Arrive key={id} from={begun.current ? 'right' : 'below'} style={[k.how, short && k.howShort]}>
-      {tight && <T kind="caption" numberOfLines={1} testID="heading" accessibilityRole="header" style={s.soft}>{large ? place : `${plan.name} · ${place}`}</T>}
+      {tight && !(large && mode === 'count') && <T kind="caption" numberOfLines={1} testID="heading" accessibilityRole="header" style={s.soft}>{large ? place : `${plan.name} · ${place}`}</T>}
       <T kind={short ? 'title' : 'page'} accessibilityRole="header">{move.name}</T>
       <T kind={half || changing ? 'label' : 'body'} numberOfLines={2} style={half || changing ? s.honey : s.soft}>{line}</T>
     </Arrive>
@@ -266,7 +270,7 @@ export function SnackPlayer({ j, plan, leave, finish }: { j: Journey; plan: Snac
     {mode === 'time' && !over && needsWeight(id) && <Weight j={j} kg={run.loads[spot.at] ?? 0} basis={/each/i.test(move.loadLabel) ? ' in each hand' : ' dumbbell'}
       change={value => act({ type: 'load', value })} />}
     {mode === 'time' ? <TimeFoot run={run} act={act} names={names} still={still || quiet} short={short} finish={end} />
-      : <CountFoot j={j} run={run} act={act} names={names} short={short} finish={end} bottom={Math.max(12, insets.bottom)} />}
+      : <CountFoot j={j} run={run} act={act} names={names} short={short} place={place} finish={end} bottom={Math.max(12, insets.bottom)} />}
     <OnLight>
       <Sheet open={guide} onClose={() => setGuide(false)} name="" title={move.name} footer={<Action label="Back to the snack" onPress={() => setGuide(false)} />}>
         <Steps steps={move.steps} />

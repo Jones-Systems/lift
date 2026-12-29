@@ -35,6 +35,7 @@ type RowProps = {
   /** Where the held row should sit, relative to its slot. */
   offset: number;
   grab(): void; drag(dy: number): void; drop(): void; shift(by: 1 | -1): void; remove(): void; count(sets: number): void; size(height: number): void; toggle(): void; bring(node: View | null): void;
+  swap(guide: Guide): void; choices(): Guide[]; tune(): void;
 };
 const web = Platform.OS === 'web';
 function EditRow({ move, index, total, held, open, offset, tint, ...on }: RowProps) {
@@ -64,11 +65,13 @@ function EditRow({ move, index, total, held, open, offset, tint, ...on }: RowPro
     armed.current = false;
   };
   const drawer = useRef<View>(null);
+  const [swapping, setSwapping] = useState(false);
+  useEffect(() => { if (!open) setSwapping(false); }, [open]);
   useEffect(() => {
     if (!open) return;
     const settle = setTimeout(() => act.current.bring(drawer.current), planMotion.beat);
     return () => clearTimeout(settle);
-  }, [open]);
+  }, [open, swapping]);
   const tap = () => { if (!carried.current) act.current.toggle(); };
   const pan = useRef(PanResponder.create({
     onStartShouldSetPanResponder: () => true,
@@ -128,15 +131,21 @@ function EditRow({ move, index, total, held, open, offset, tint, ...on }: RowPro
             <T kind="small" style={tool.off ? s.muted : s.accent}>{tool.label}</T>
           </Squeeze>)}
         </View>
+        <View style={p.links}>
+          <Action kind="chip" icon={swapping ? 'up' : 'swap'} label="Swap" hint={'Shows other exercises to do instead of ' + move.name + '.'} onPress={() => setSwapping(value => !value)} />
+          <Action kind="chip" icon="edit" label="Weights and reps" hint={'Opens every set of ' + move.name + '.'} onPress={on.tune} />
+        </View>
+        {swapping && <Unroll style={p.how}><Picker guides={on.choices()} verb="Swap in" pick={guide => { setSwapping(false); on.swap(guide); }} /></Unroll>}
       </View></Unroll>}
     </Animated.View>
   </Glide>;
 }
 
 /** The same list, loosened. Each exercise stays one line until it is chosen; hold any of them to carry it. */
-export function EditList({ moves, order, remove, sets, add, options, full, bring }: {
+export function EditList({ moves, order, remove, sets, add, options, full, bring, swap, choices, tune }: {
   moves: Move[]; order(keys: string[]): void; remove(move: Move): void; sets(move: Move, sets: number): void;
   add(guide: Guide): void; options: Guide[]; full: boolean; bring(node: View | null): void;
+  swap(move: Move, guide: Guide): void; choices(key: string): Guide[]; tune(move: Move): void;
 }) {
   const saved = moves.map(move => move.key).join();
   const [keys, setKeys] = useState<string[] | null>(null);
@@ -180,7 +189,8 @@ export function EditList({ moves, order, remove, sets, add, options, full, bring
       size={height => { heights.current[move.key] = height; }}
       grab={() => hold({ key: move.key, dy: 0, top: top(now.current, move.key) })} drag={dy => drag(move.key, dy)}
       drop={() => { hold(null); order(now.current.map(row => row.key)); }}
-      shift={by => shift(index, by)} remove={() => { choose(null); remove(move); }} count={n => sets(move, n)} />)}
+      shift={by => shift(index, by)} remove={() => { choose(null); remove(move); }} count={n => sets(move, n)}
+      swap={guide => swap(move, guide)} choices={() => choices(move.key)} tune={() => tune(move)} />)}
     <Glide style={[p.slot, p.add]}>
       <Action kind={adding ? 'chip' : 'secondary'} icon={adding ? 'close' : 'plus'} label={adding ? 'Not now' : 'Add an exercise'}
         reason={full ? 'This workout is full.' : undefined} onPress={() => setAdding(value => !value)} />

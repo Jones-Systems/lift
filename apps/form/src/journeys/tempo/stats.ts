@@ -147,7 +147,7 @@ export function compared(name: SpanName, acts: Act[], today: string, back: numbe
   if (!now) return { trend: 'none', text: span.current ? `A fresh ${period}, with plenty of room in it.` : `A quiet ${period}. Rest counts too.` };
   if (!then) return { trend: 'up', text: acts[0].day >= span.start ? `Your very first ${period}. A good start.` : `Back at it after a quiet ${period}.` };
   const gap = Math.round(now) - Math.round(then);
-  if (!gap) return { trend: 'level', text: `Right level with ${rival}.` };
+  if (!gap) return { trend: 'level', text: `Same as ${rival}.` };
   const size = amountText(Math.abs(gap), metric, unit);
   return gap > 0 ? { trend: 'up', text: `${size} more than ${rival}.` }
     : { trend: 'easy', text: `A lighter ${period}: ${size} ${metric === 'lifted' ? 'less' : 'fewer'} than ${rival}.` };

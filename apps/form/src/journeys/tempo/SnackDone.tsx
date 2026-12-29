@@ -43,15 +43,16 @@ function Numbers({ j, snack, movement, close }: { j: Journey; snack: Snack; move
     changeSnack(snack.id, { sets: (snack.sets ?? []).map(set => set.movement === movement ? rows.find(row => row.number === set.number) ?? set : set) });
     close();
   }} />}>
-    {rows.map(set => <View key={set.number} style={s.top8}>
-      <T kind="label">Set {set.number}{mine.find(row => row.number === set.number)?.reps === null && <T kind="detail" style={s.muted}>{`  ${set.seconds} seconds, about this many`}</T>}</T>
+    {rows.map((set, i) => <View key={set.number} style={s.top8}>
+      <T kind="label">Set {i + 1}{mine.find(row => row.number === set.number)?.reps === null && <T kind="detail" style={s.muted}>{`  ${set.seconds} seconds, about this many`}</T>}</T>
       <Fields move={snackMove(movement, rows.length, set.kg)} unit={unit} weight={set.kg === null ? null : shownLoad(set.kg, unit)} reps={set.reps}
         changeLoad={value => patch(set.number, { kg: kgFromDisplay(value, unit) })} changeReps={reps => patch(set.number, { reps })} />
     </View>)}
   </Sheet>;
 }
 
-/** This week's snack minutes, day by day. */
+const weekOf = (snacks: Snack[], today: string) => snacks.filter(row => monday(row.day) === monday(today));
+/** This week's snack minutes, day by day. Worth a chart once there are a few. */
 function Week({ today, day }: { today: string; day: string }) {
   const { snacks } = useExtras();
   const ref = useRef<View>(null), seen = useSeen(ref);
@@ -60,7 +61,7 @@ function Week({ today, day }: { today: string; day: string }) {
   const total = days.reduce((sum, row) => sum + row.minutes, 0), most = Math.max(10, ...days.map(row => row.minutes));
   const shown = useCount(total, seen);
   return <View ref={ref} style={k.week} accessible accessibilityLabel={`${count(total, 'snack minute')} this week`}>
-    <T kind="label"><T kind="digit" style={s.tabular}>{Math.round(shown)}</T>{` snack ${total === 1 ? 'minute' : 'minutes'} this week`}</T>
+    <T kind="label"><T kind="digit" style={s.tabular}>{Math.round(shown)}</T>{` snack ${total === 1 && shown === 1 ? 'minute' : 'minutes'} this week`}</T>
     <View style={k.days}>{days.map((row, i) => <View key={row.iso} style={k.day}>
       <View style={{ height: snackShape.bar, justifyContent: 'flex-end' }}>
         {row.minutes ? <Bar height={Math.max(12, row.minutes / most * snackShape.bar)} seen={seen} index={i} width={14} tint={row.iso === day ? deep.honey : deep.soft} />
@@ -72,7 +73,7 @@ function Week({ today, day }: { today: string; day: string }) {
 }
 
 /** What was done, what it counts toward, and an easy way to take it back. */
-export function SnackDone({ j, id, close, another, reminders }: { j: Journey; id: string; close(): void; another(): void; reminders(): void }) {
+export function SnackDone({ j, id, brief, close, another, reminders }: { j: Journey; id: string; brief?: boolean; close(): void; another(): void; reminders(): void }) {
   const extras = useExtras();
   const { snacks, credits, reminders: rules, addSnack, removeSnack, credit, remind } = extras;
   useScreenName('snackdone', 1);
@@ -95,13 +96,16 @@ export function SnackDone({ j, id, close, another, reminders }: { j: Journey; id
   const open = j.data.paused ?? j.data.active;
   const rows = plan && day ? coverOf(plan, [...others, snack], day === today ? open?.sets : undefined).filter(row => row.snack === snack.id) : [];
   const lines = coverLines(rows), on = !!given, sets = snack.sets ?? [], lifted = snackLifted(snack, unit);
+  const week = weekOf(snacks, today), few = week.length < snackShape.few;
+  const facts = [sets.length > 0 && count(sets.length, 'set'), lifted > 0 && `${weightText(lifted)} ${unit} lifted`].filter(Boolean).join(' · ');
+  const place = week.length < 2 ? 'Your first snack this week.' : `Your second snack this week, ${count(week.reduce((sum, row) => sum + row.minutes, 0), 'minute')} in all.`;
   const guessed = sets.some(set => set.reps === null), guess = [...new Set(rows.map(row => row.reps))];
 
   if (taken) return <Page id="tempo-snack-done" footer={<Action testID="primary" label="Done" onPress={close} />}>
     <View style={[s.header, s.top24]} />
-    <T kind="page" accessibilityRole="header">Taken back</T>
+    <T kind="page" accessibilityRole="header">Snack removed</T>
     <T style={s.soft}>{`${snack.name} no longer counts in your week${taken.day ? ' or toward ' + workoutName(taken.day, today) : ''}.`}</T>
-    <Quiet label={`Keep the ${count(snack.minutes, 'minute')} after all`} icon="replay" style={[s.start, s.top16]} onPress={() => {
+    <Quiet label="Put it back" icon="replay" style={k.flush} onPress={() => {
       const { id: _old, ...row } = taken.snack, back = addSnack(row);
       if (taken.day) credit(back, taken.day);
       follow(back);
@@ -118,12 +122,11 @@ export function SnackDone({ j, id, close, another, reminders }: { j: Journey; id
   </View>}>
     <Arrive from="below" style={k.top}>
       <T kind="label" style={s.soft}>{snack.name}</T>
-      <View style={k.total} accessible accessibilityRole="header" accessibilityLabel={`${count(snack.minutes, 'minute')} done`}>
-        <T kind="giant" style={s.tabular}>{snack.minutes}</T><T kind="title">{snack.minutes === 1 ? 'minute done' : 'minutes done'}</T>
-      </View>
-      <T style={s.soft}>{[sets.length > 0 && count(sets.length, 'set'), lifted > 0 && `${weightText(lifted)} ${unit} lifted`].filter(Boolean).join(' · ') || 'A little movement goes a long way.'}</T>
+      <T kind="page" testID="heading" accessibilityRole="header">{brief ? sets.length < 3 ? 'Well done. A short one counts too.' : `Well done. That’s ${sets.length} sets.` : `Well done. That’s ${count(snack.minutes, 'minute')} of movement.`}</T>
+      {!!facts && <T style={s.soft}>{facts}</T>}
+      {few && <T style={s.soft}>{place}</T>}
     </Arrive>
-    {sets.length > 0 && <View style={k.done}>{groupsOf(snack).map(({ movement, sets: own }, i) => <Arrive key={movement} index={i}>
+    {sets.length > 0 && <View style={k.done}>{groupsOf(snack).map(({ movement, sets: own }, i) => <Arrive key={movement} index={i} from="below">
       <Squeeze accessibilityRole="button" accessibilityLabel={`${moveName(movement)}, ${setsText(own, unit)}. Change reps${own[0].kg === null ? '' : ' or weight'}`} onPress={() => edit(movement)} style={k.doneRow}>
         <View style={k.doneText}><T kind="label">{moveName(movement)}</T></View>
         <T kind="detail" style={s.soft}>{setsText(own, unit)}</T>
@@ -141,7 +144,7 @@ export function SnackDone({ j, id, close, another, reminders }: { j: Journey; id
       {on && !given?.session && guessed && <T kind="detail" style={s.soft}>{`${guess.length === 1 ? `We’ll write down about ${guess[0]} reps a set.` : 'We’ll put in a likely number of reps.'} Tap an exercise above to change that.`}</T>}
     </Arrive>}
 
-    <Arrive index={3} from="below"><Week today={today} day={snack.day} /></Arrive>
+    {!few && <Arrive index={3} from="below"><Week today={today} day={snack.day} /></Arrive>}
 
     {asks && <Arrive index={4} from="below" style={k.ask} >
       {rules.state === 'declined' ? <T kind="detail" style={s.soft}>No reminders, then. They are in Settings if you change your mind.</T>

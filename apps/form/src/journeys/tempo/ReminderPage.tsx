@@ -5,13 +5,13 @@ import { count } from '../progress/records';
 import { Icon } from './Icon';
 import { Arrive, Squeeze } from './motion';
 import { useScreenName } from './report';
-import { r } from './snack.tokens';
+import { r, snackShape } from './snack.tokens';
 import { moveName, type Reminders } from './SnackModel';
 import { chosen, Quiet, Switch } from './SnackParts';
 import { clockOf, dayName, daysText, restored, timesText, useNextReminder, whenText } from './ReminderWhen';
 import { useExtras } from './store';
 import { color, s } from './tokens';
-import { Action, CircleButton, Page, T } from './ui';
+import { Action, CircleButton, Page, T, useLayout } from './ui';
 
 const lowest = 6 * 60, highest = 21 * 60, hour = 60, apart = 2 * hour;
 
@@ -47,6 +47,7 @@ export function ReminderPage({ j, back, example }: { j: Journey; back(): void; e
   const { reminders: rules, remind } = useExtras();
   useScreenName('reminders', 1);
   const { today, next, plan } = useNextReminder(j);
+  const { width } = useLayout(), narrow = width < snackShape.narrow;
   const [undo, keep] = useState<{ text: string; before: Reminders } | null>(null);
   const set = (patch: Partial<Reminders>) => { keep(null); remind(patch); };
   const moves = plan.moves.slice(0, 2).map(id => moveName(id).toLowerCase()).join(' and ');
@@ -108,7 +109,9 @@ export function ReminderPage({ j, back, example }: { j: Journey; back(): void; e
         const picked = rules.days.includes(day);
         return <Squeeze key={day} accessibilityRole="checkbox" accessibilityLabel={dayName(day)} accessibilityState={{ checked: picked }} aria-checked={picked}
           onPress={() => { if (!picked || rules.days.length > 1) set({ days: picked ? rules.days.filter(item => item !== day) : [...rules.days, day].sort() }); }}
-          style={[r.day, picked && r.on]}><T kind="label" maxFontSizeMultiplier={1.2} style={picked ? s.white : s.muted}>{dayName(day, 'narrow')}</T></Squeeze>;
+          style={[r.day, narrow && r.dayWide]}><View style={[r.dayFace, picked && r.on]}>
+            <T kind="label" maxFontSizeMultiplier={1.2} style={picked ? s.white : s.muted}>{dayName(day, narrow ? 'short' : 'narrow')}</T>
+          </View></Squeeze>;
       })}</View>
       <Switch label="Skip days with a workout" value={rules.skipWorkouts} onChange={skipWorkouts => set({ skipWorkouts })} kind="body" />
       <Switch label="Only snacks without equipment" value={rules.bare} onChange={bare => set({ bare })} kind="body" />

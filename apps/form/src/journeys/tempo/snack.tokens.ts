@@ -8,7 +8,7 @@ const center = { alignItems: 'center', justifyContent: 'center' } as const;
 /** A switch that is off still has to be found: at least 3 to 1 against what it stands on. */
 const offDeep = '#B4C8C1', offLight = '#6C7D76';
 
-export const snackShape = { short: 720, bar: 46, least: 4, ease: 420, edge: 22, narrow: 380 } as const;
+export const snackShape = { short: 720, bar: 46, least: 4, ease: 420, edge: 22, narrow: 380, few: 3 } as const;
 
 export const k = StyleSheet.create({
   under: { display: 'none' },
@@ -60,6 +60,7 @@ export const k = StyleSheet.create({
   setAdd: { flexGrow: 0, minWidth: 54, paddingHorizontal: 6 },
   fields: { paddingHorizontal: 22 },
   note: { ...row, justifyContent: 'space-between', gap: 8, minHeight: 48, paddingLeft: 24, paddingRight: 12 },
+  noteKeys: { paddingLeft: 12 },
 
   leave: { gap: 8 },
 
@@ -82,9 +83,8 @@ export const k = StyleSheet.create({
   knobOff: { backgroundColor: offDeep }, knobOn: { backgroundColor: deep.low },
 
   // What was done.
-  top: { paddingTop: 10, gap: 0 },
-  total: { ...row, alignItems: 'baseline', gap: 10 },
-  done: { marginTop: 8 },
+  top: { paddingTop: 18, gap: 4 },
+  done: { marginTop: 14 },
   doneRow: { ...row, gap: 12, minHeight: 48 },
   doneText: { flex: 1, minWidth: 0 },
   credit: { marginTop: 10, paddingHorizontal: 18, paddingTop: 4, paddingBottom: 14, gap: 6 },
@@ -95,10 +95,9 @@ export const k = StyleSheet.create({
   day: { flexGrow: 1, flexBasis: 0, alignItems: 'center', gap: 6 },
   dayBar: { width: 14, borderRadius: 7 },
   dayRest: { backgroundColor: deep.rule },
-  dayDone: { backgroundColor: deep.soft },
-  dayNow: { backgroundColor: deep.honey },
   quiet: { ...row, justifyContent: 'space-around', flexWrap: 'wrap', minHeight: 48 },
   link: { ...row, ...round, justifyContent: 'center', minHeight: 48, paddingHorizontal: 12, gap: 8 },
+  flush: { alignSelf: 'flex-start', marginLeft: -12, marginTop: 8 },
   ask: { marginTop: 16, gap: 8 },
   askKeys: { ...row, flexWrap: 'wrap', gap: 10 },
 
@@ -141,9 +140,9 @@ export const r = StyleSheet.create({
   lock: { alignItems: 'center', paddingTop: 26, paddingBottom: 34, gap: 2 },
   lockTime: { fontSize: 88, lineHeight: 92 },
   // Small phones and larger text: the clock moves up beside Close, so every answer stays in view.
-  lockTight: { position: 'absolute', top: 0, left: 48, right: 48, zIndex: -1, paddingTop: 8, paddingBottom: 0 },
+  lockTight: { flex: 1, alignItems: 'center', paddingRight: 48 },
   lockTimeTight: { fontSize: 48, lineHeight: 52 },
-  lockSpace: { height: 34 },
+  lockDay: { textAlign: 'center', marginTop: -4, marginBottom: 12 },
   notice: { padding: 18, gap: 12, backgroundColor: color.surface },
   noticeTight: { padding: 14, gap: 8 },
   noticeHead: { ...row, gap: 10 },

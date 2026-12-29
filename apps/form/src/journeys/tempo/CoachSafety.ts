@@ -142,6 +142,11 @@ export function careFor(text: string): Care | undefined {
   if (low.test(said)) return 'mood';
   if (part.test(said) && !stiff.test(said) && !lesson.test(said)) return 'calm';
 }
+/** A request to change the workout that only mentions a body part, with no word of anything being wrong. */
+export function onlyAsks(text: string) {
+  const said = plain(text).split(' ').map(mend).join(' ').replace(borrowed, ' ');
+  return !feelsWrong.test(said) && !talk.test(said) && /\b(swap|switch|trade|replace|change|easier|gentler|lighter|move|instead|alternative)\b/.test(said);
+}
 /** For a message Coach cannot otherwise place: does it speak of a body, a symptom or a feeling? */
 export function sounds(text: string) {
   const said = plain(text).split(' ').map(mend).join(' ').replace(borrowed, ' ');
@@ -167,7 +172,7 @@ const rest: Record<Care, string> = {
   age: 'If you’re new to this, have a health condition or haven’t been active for a while, check with your doctor before you start.\n\nBegin light, keep a sturdy chair or counter close, and stop if anything hurts.',
   calm: `I can’t tell you what’s causing it, and there’s no need to push through.\n\nFor chest pain, trouble breathing, fainting or numbness, ${call}. For anything else that worries you, call your doctor.`,
 };
-export const careText = (care: Care, saved: boolean) => `${opening[care]} ${rest[care]}${saved && ['urgent', 'unwell', 'fall', 'hurt', 'calm'].includes(care) ? '\n\nYour sets are saved, so there’s nothing to finish.' : ''}`;
+export const careText = (care: Care, saved: boolean) => `${opening[care]} ${rest[care]}${saved && ['urgent', 'unwell', 'fall', 'hurt', 'calm'].includes(care) ? '\n\nYour sets are saved, and you can stop right here.' : ''}`;
 /** These need a person on the phone before anything else. */
 export const helpLine = (text: string) => text.startsWith(opening.urgent) ? '911' : text.startsWith(opening.harm) ? '988' : undefined;
 /** Replies that ask someone to stop never offer a way back into the workout. */

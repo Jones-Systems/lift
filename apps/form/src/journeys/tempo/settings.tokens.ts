@@ -5,6 +5,9 @@ const round = { borderRadius: 500, borderCurve: 'continuous' } as const;
 const row = { flexDirection: 'row', alignItems: 'center' } as const;
 const center = { alignItems: 'center', justifyContent: 'center' } as const;
 
+/** Below this width the five rest times stand as three and two. */
+export const settingsShape = { narrow: 380 } as const;
+
 export const settingsKit = StyleSheet.create({
   bar: { ...row, gap: 12, minHeight: 60, marginBottom: 6 },
   // Two answers in one soft track.
@@ -14,6 +17,7 @@ export const settingsKit = StyleSheet.create({
   section: { marginTop: 30, gap: 4 },
   rest: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   stop: { ...center, ...round, flexGrow: 1, flexBasis: 0, minWidth: 58, minHeight: 54, paddingHorizontal: 2, backgroundColor: color.neutral },
+  stopThird: { flexBasis: '30%', maxWidth: '31.6%' },
   stopOn: { backgroundColor: color.action },
   card: { marginTop: 14, paddingHorizontal: 18, paddingVertical: 8 },
   reminder: { ...row, gap: 14, marginTop: 30, paddingLeft: 20, paddingRight: 14, paddingVertical: 16, minHeight: 84 },

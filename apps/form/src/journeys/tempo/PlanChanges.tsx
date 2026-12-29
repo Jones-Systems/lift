@@ -70,7 +70,12 @@ export function useChanges(j: Journey, plan: Routine) {
     } });
     AccessibilityInfo.announceForAccessibility?.(text);
   }
-  const put = (moves: Move[], text: string, also?: { redo(): void; undo(): void }, where?: Where) => apply({ ...plan, moves }, text, also, where);
+  // Minutes follow the sets, at the pace of the weekly plan.
+  const lasting = (moves: Move[]) => {
+    const usual = routineFor(setup, data.prefs.restSeconds, data.history, data.schedule?.value?.today);
+    return Math.max(1, Math.round(total(moves) * usual.minutes / Math.max(1, total(usual.moves))));
+  };
+  const put = (moves: Move[], text: string, also?: { redo(): void; undo(): void }, where?: Where) => apply({ ...plan, moves, minutes: total(moves) === total(plan.moves) ? plan.minutes : lasting(moves) }, text, also, where);
   return {
     last,
     clear: () => setLast(null),

@@ -5,12 +5,12 @@ import { Credit } from './Credit';
 import { Icon } from './Icon';
 import { Arrive, Squeeze } from './motion';
 import { perDayText } from './ReminderPage';
-import { settingsKit as t } from './settings.tokens';
+import { settingsKit as t, settingsShape } from './settings.tokens';
 import { chosen, Quiet, Switch } from './SnackParts';
 import { useStage } from './stage';
 import { useExtras } from './store';
 import { color, s } from './tokens';
-import { CircleButton, Page, T } from './ui';
+import { CircleButton, Page, T, useLayout } from './ui';
 
 const rests = [30, 45, 60, 90, 120];
 const restText = (seconds: number) => seconds < 60 || seconds % 60 ? `${seconds} s` : `${seconds / 60} min`;
@@ -27,6 +27,7 @@ export function Settings({ j }: { j: Journey }) {
   const { data } = j;
   const { prefs, updatePrefs, sample } = data;
   const stage = useStage();
+  const { width, large } = useLayout();
   const extras = useExtras();
   const [asking, ask] = useState(false);
   const units = [['lb', 'Pounds'], ['kg', 'Kilograms']] as const;
@@ -63,7 +64,7 @@ export function Settings({ j }: { j: Journey }) {
       <T kind="detail" style={s.muted}>For new workouts, unless the plan has its own rest time.</T>
       <View style={t.rest}>{rests.map(seconds => {
         const on = prefs.restSeconds === seconds;
-        return <Squeeze key={seconds} accessibilityRole="button" accessibilityLabel={seconds + ' s'} {...chosen(on)} onPress={() => updatePrefs({ restSeconds: seconds })} style={[t.stop, on && t.stopOn]}>
+        return <Squeeze key={seconds} accessibilityRole="button" accessibilityLabel={seconds + ' s'} {...chosen(on)} onPress={() => updatePrefs({ restSeconds: seconds })} style={[t.stop, (large || width < settingsShape.narrow) && t.stopThird, on && t.stopOn]}>
           <T kind="label" maxFontSizeMultiplier={1.4} style={on && s.white}>{restText(seconds)}</T>
         </Squeeze>;
       })}</View>
@@ -88,14 +89,14 @@ export function Settings({ j }: { j: Journey }) {
       <T kind="sub" accessibilityRole="header">More to know</T>
       <Switch label="Advanced details" detail="More training context and cue options." value={prefs.advanced} onChange={advanced => updatePrefs({ advanced })} style={t.toggle} />
       <Row label="All exercises" detail="Every exercise, with a moving guide" onPress={() => j.go('library')} />
-      <Row label="Why movement matters" detail="Research and sources" onPress={() => j.go('evidence')} />
+      <Row label="Why this plan" detail="The reasons and the research" onPress={() => j.go('evidence')} />
     </Arrive>
 
     {sample && <View style={t.sample}>
-      <T kind="sub" accessibilityRole="header">{asking ? 'Reset this sample?' : 'Tempo sample'}</T>
-      <T kind="detail" style={s.muted}>{asking ? 'This clears your changes and any unfinished workout in this Tempo example. Your other examples stay as they are.'
-        : stage.temporary ? 'A temporary preview. Closing this view clears your sample changes.'
-          : 'Sample workouts stay on this device, separate from your account and the other design.'}</T>
+      <T kind="sub" accessibilityRole="header">{asking ? 'Reset this sample?' : 'About this sample'}</T>
+      <T kind="detail" style={s.muted}>{asking ? 'This clears your changes and any unfinished workout in this sample. Your account is not touched.'
+        : stage.temporary ? 'This is a preview. Closing it clears your changes.'
+          : 'Sample workouts stay on this device, separate from your account.'}</T>
       {asking ? <View style={t.resetBox}>
         <Squeeze accessibilityRole="button" accessibilityLabel="Reset this sample" accessibilityState={{ disabled: data.locked }} aria-disabled={data.locked} onPress={wipe} style={t.danger}>
           <T kind="action" style={t.dangerInk}>Reset this sample</T>

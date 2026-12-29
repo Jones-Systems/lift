@@ -64,7 +64,7 @@ function Weight({ j, body, today }: { j: Journey; body: BodyLog; today: string }
   const [draft, setDraft] = useState<number | null>(null);
   const [picked, pick] = useState<string>();
   /** What today's check-in said before the last update, to go back to. */
-  const [before, setBefore] = useState<number | null>(null);
+  const [before, setBefore] = useState<number | 'none' | null>(null);
   const entries = body.entries.slice(-16), values = entries.map(entry => inUnit(entry.kg, unit));
   const latest = entries[entries.length - 1], first = entries[0];
   const open = entries.findIndex(entry => entry.date === picked);
@@ -100,13 +100,14 @@ function Weight({ j, body, today }: { j: Journey; body: BodyLog; today: string }
       <Scale value={value} unit={unit} onChange={setDraft} />
       <Action kind="secondary" label={checked ? 'Update today’s check-in' : 'Save today’s check-in'} reason={unchanged ? 'Saved for today. Change the weight to update it.' : undefined}
         onPress={() => {
-          setBefore(checked ? latest.kg : null);
+          setBefore(checked ? latest.kg : 'none');
           body.log(kgFromDisplay(value, unit));
           setDraft(null);
           pick(undefined);
         }} />
-      {unchanged && before !== null && <Action kind="chip" icon="replay" label={`Back to ${displayNumber(inUnit(before, unit))} ${unit}`}
-        style={s.start} onPress={() => { body.log(before); setBefore(null); setDraft(null); }} />}
+      {unchanged && before !== null && (before !== 'none' || body.remove) && <Action kind="chip" icon="replay"
+        label={before === 'none' ? 'Undo today’s check-in' : `Back to ${displayNumber(inUnit(before, unit))} ${unit}`}
+        style={s.start} onPress={() => { if (before === 'none') body.remove?.(); else body.log(before); setBefore(null); setDraft(null); }} />}
     </View>
     <T kind="detail" style={[s.muted, s.top12]}>{entries.length > 1 ? 'Weight moves from day to day. The line smooths out the daily ups and downs.' : 'Weight moves from day to day, so one number is never the whole story.'}{j.data.sample ? ' It stays on this device.' : ''}</T>
   </View>;

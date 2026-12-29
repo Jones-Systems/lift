@@ -8,11 +8,11 @@ import { todayOf } from './SnackCredits';
 import { SnackDone } from './SnackDone';
 import { snackPlan, suggestSnack, type SnackPlan } from './SnackModel';
 import { SnackPlayer } from './SnackPlayer';
-import { minutesOfRun, setsOfRun, type Run } from './SnackRun';
+import { isBrief, minutesOfRun, setsOfRun, type Run } from './SnackRun';
 import { useExtras } from './store';
 
 /** What is open over the page: choosing, moving, the end of a snack, or its reminders. */
-export type SnackView = { at: 'choose' } | { at: 'play'; plan?: string } | { at: 'done'; snack: string } | { at: 'notice' } | { at: 'reminders' };
+export type SnackView = { at: 'choose' } | { at: 'play'; plan?: string } | { at: 'done'; snack: string; /** Under a minute, so the page does not claim one. */ brief?: boolean } | { at: 'notice' } | { at: 'reminders' };
 export type SnackPath = { go(view: SnackView): void; swap(view: SnackView): void; back(): void; close(): void };
 
 function Running({ j, path, id }: { j: Journey; path: SnackPath; id?: string }) {
@@ -21,7 +21,7 @@ function Running({ j, path, id }: { j: Journey; path: SnackPath; id?: string }) 
   const today = todayOf(j);
   const { swap } = path;
   const finish = useCallback((run: Run) => {
-    swap({ at: 'done', snack: addSnack({ day: today, minutes: minutesOfRun(run), name: plan.name, movement: plan.movement, sets: setsOfRun(run) }) });
+    swap({ at: 'done', brief: isBrief(run), snack: addSnack({ day: today, minutes: minutesOfRun(run), name: plan.name, movement: plan.movement, sets: setsOfRun(run) }) });
   }, [addSnack, plan, swap, today]);
   return <SnackPlayer j={j} plan={plan} leave={path.close} finish={finish} />;
 }
@@ -38,7 +38,7 @@ export function SnackScreens({ j, view, path }: { j: Journey; view: SnackView; p
   switch (view.at) {
     case 'play': return <Running j={j} path={path} id={view.plan} />;
     case 'choose': return <SnackChoose j={j} start={start} back={path.back} reminders={reminders} />;
-    case 'done': return <SnackDone j={j} id={view.snack} close={path.close} another={() => path.swap({ at: 'choose' })} reminders={reminders} />;
+    case 'done': return <SnackDone j={j} id={view.snack} brief={view.brief} close={path.close} another={() => path.swap({ at: 'choose' })} reminders={reminders} />;
     case 'notice': return <ReminderNotice j={j} start={start} back={path.back} reminders={() => path.swap({ at: 'reminders' })} />;
     case 'reminders': return <ReminderPage j={j} back={path.back} example={() => path.go({ at: 'notice' })} />;
   }

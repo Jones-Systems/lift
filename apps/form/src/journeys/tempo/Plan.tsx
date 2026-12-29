@@ -90,6 +90,13 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
     const settle = setTimeout(() => reveal(open), planMotion.beat);
     return () => clearTimeout(settle);
   }, [open, editing]);
+  // After a swap the row comes back into view, with the new exercise, the news and Undo at its top.
+  const swapped = last?.swap && !editing ? last : null;
+  useEffect(() => {
+    if (!swapped?.at) return;
+    const key = swapped.at, settle = setTimeout(() => reveal(key), planMotion.beat);
+    return () => clearTimeout(settle);
+  }, [swapped]);
   useEffect(() => {
     if (!stage.editing) return;
     setOpen(null);
@@ -136,7 +143,7 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
     <View ref={page} collapsable={false}>
       <View style={p.head}>
         <T kind="page" accessibilityRole="header" testID="heading">{editing ? 'Edit workout' : 'Plan'}</T>
-        <CircleButton icon="sliders" label="Settings" onPress={() => j.go('settings')} />
+        {!editing && <CircleButton icon="gear" label="Settings" onPress={() => j.go('settings')} />}
       </View>
 
       {editing ? <Unroll>
@@ -159,7 +166,7 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
           </View> : <Facts plan={shown} />}
           {!day.rest && <View style={[p.buttons, large && p.buttonsLarge]}>
             {day.today ? <>
-              <Action testID="primary" icon="play" label={paused ? 'Resume workout' : 'Start workout'} reason={reason}
+              <Action testID="primary" icon="play" kind={day.done && !paused ? 'secondary' : 'primary'} label={paused ? 'Resume workout' : 'Start workout'} reason={reason}
                 onPress={paused ? j.begin : stage.start} style={[p.main, large && p.mainLarge]} />
               {!paused && <Squeeze accessibilityRole="button" accessibilityLabel="Edit workout" onPress={stage.edit} style={[s.button, s.secondary, p.edit]}>
                 <Icon name="edit" size={18} tint={color.action} /><T kind="label" style={s.accent}>Edit</T>
@@ -174,7 +181,8 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
         </Arrive>
       </>}
 
-      {editing ? <EditList moves={plan.moves} order={changes.order} remove={changes.remove} sets={changes.sets} add={changes.add} bring={bring}
+      {editing ? <EditList moves={plan.moves} swap={changes.swap} choices={options}
+        tune={move => { changes.clear(); setPanel({ ...closed, set: 0 }); setOpen(move.key); stage.doneEditing(); }} order={changes.order} remove={changes.remove} sets={changes.sets} add={changes.add} bring={bring}
         options={options()} full={plan.moves.length >= step.moveMax} />
         : day.rest ? null : <View style={p.list} key={day.date}>
           {shown.moves.map((move, index) => <Glide key={move.key} style={p.slot} still={open === null}>
@@ -198,7 +206,7 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
         <View style={[p.list, p.more]}>
           <Go icon="edit" label="Weekly plan" onPress={() => j.go('setup')} reason={paused ? 'Finish this workout first' : undefined} />
           {day.today && !paused && plan.minutes > 5 && <Go icon="short" label="Shorten today to 5 min" onPress={() => j.go('shorten')} />}
-          <Go icon="play" label="All exercises" onPress={() => j.go('library')} />
+          <Go icon="list" label="All exercises" onPress={() => j.go('library')} />
           <Go icon="info" label="Why this plan?" open={why} onPress={() => setWhy(value => !value)} />
         </View>
         {why && <Unroll style={p.why}>
