@@ -40,7 +40,7 @@ export const QUIET_BACK: Record<'week' | 'two', string> = { week: 'Monday', two:
 
 export type State = Readonly<{
   route: Route; day: number; crewName: string; members: readonly Member[]; entries: readonly Entry[];
-  /** Who else cheered, and your own words when you did. */
+  /** Who else cheered, and yours: the words you added, or nothing for a plain cheer. */
   cheered: Readonly<Record<string, readonly PersonId[]>>; mine: Readonly<Record<string, string>>;
   nudged: Readonly<Partial<Record<PersonId, string>>>;
   open: string | null; share: Share; hiddenFrom: readonly PersonId[]; quiet: Quiet;
@@ -122,24 +122,24 @@ const toggle = <T,>(list: readonly T[], item: T): readonly T[] => (list.includes
 const changed = (s: State, text: string, entries: readonly Entry[], more: Partial<State> = {}): State =>
   ({ ...s, entries, open: null, ...more, undo: { text, day: more.day ?? s.day, entries: s.entries, ask: s.ask } });
 
-export const defaultCheer = (entry: Entry) => (entry.kind === 'done' ? 'Good going' : 'Enjoy it later');
 export const CHEER_WORDS = { done: ['Good going', 'Lovely to see', 'You got out there'], plan: ['Enjoy it later', 'Thinking of you at the start', 'Tell me how it goes'] } as const;
-export const NUDGE_WORDS = ['How’s your week going?', 'Fancy a walk this weekend?', 'Just saying hello'] as const;
+export const NUDGE_WORDS = ['How’s your week?', 'Fancy a walk this weekend?', 'Just saying hello'] as const;
 
 export function reducer(s: State, a: Action): State {
   switch (a.type) {
     case 'go': return { ...s, route: a.route, open: null, justJoined: false, undo: null };
-    case 'day': return { ...s, day: a.day, open: null, undo: null };
-    case 'open': return { ...s, open: a.key };
+    case 'day': return { ...s, day: a.day, open: null, undo: null, justJoined: false };
+    case 'open': return { ...s, open: a.key, justJoined: false };
     case 'cheer': {
       const entry = s.entries.find((x) => x.id === a.id);
-      return entry ? { ...s, mine: { ...s.mine, [a.id]: a.words?.trim() || defaultCheer(entry) }, open: a.words ? null : s.open } : s;
+      return entry ? { ...s, mine: { ...s.mine, [a.id]: a.words?.trim() ?? '' }, open: a.words ? null : s.open } : s;
     }
     case 'uncheer': return { ...s, mine: without(s.mine, a.id) };
     case 'nudge': return { ...s, nudged: { ...s.nudged, [a.who]: a.words?.trim() || NUDGE_WORDS[0] }, open: a.words ? null : s.open };
     case 'unnudge': return { ...s, nudged: without(s.nudged as Record<string, string>, a.who) };
     case 'answer': {
-      if (a.answer !== 'yes') return { ...s, ask: a.answer, askReply: a.words?.trim() ?? '', open: null, undo: null };
+      // Changing a yes takes the walk back off Saturday too.
+      if (a.answer !== 'yes') return { ...s, ask: a.answer, askReply: a.words?.trim() ?? '', entries: s.entries.filter((x) => x.id !== 'y-sat'), open: null, undo: null };
       const walk: Entry = { id: 'y-sat', who: 'you', day: 5, kind: 'plan', what: 'Walk', time: '9 AM', at: 541 };
       return { ...s, ask: 'yes', open: null, entries: [...s.entries.filter((x) => x.id !== 'y-sat'), walk], undo: null };
     }
@@ -201,7 +201,8 @@ export function names(ids: readonly PersonId[]): string {
 }
 export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 /** “Planning a walk”, “Planning upper body”. */
-const planned = (what: string) => `Planning ${what === 'Walk' || what === 'Swim' ? 'a ' : ''}${lowerFirst(what)}`;
+export const aWalk = (what: string) => `${what === 'Walk' || what === 'Swim' ? 'a ' : ''}${lowerFirst(what)}`;
+const planned = (what: string) => `Planning ${aWalk(what)}`;
 export const fact = (entry: Entry) => (entry.kind === 'plan' ? planned(entry.what) : `${entry.what}${entry.minutes ? `, ${entry.minutes} minutes` : ''}`);
 
 export type Seen = Readonly<{ line: string; time: string | null; moves: readonly string[] }>;
@@ -212,7 +213,7 @@ export function seen(entry: Entry, share: Share): Seen | null {
   const line = entry.kind === 'plan'
     ? (share.what ? planned(entry.what) : 'Planning to move')
     : share.what ? `${entry.what}${long ? `, ${long} minutes` : ''}` : `Moved${long ? ` for ${long} minutes` : ''}`;
-  return { line, time: share.time ? entry.time : null, moves: share.moves && share.what ? entry.moves ?? [] : [] };
+  return { line, time: share.time ? entry.time : null, moves: share.moves && share.what && entry.kind === 'done' ? entry.moves ?? [] : [] };
 }
 export const seenWords = (view: Seen) => (view.time ? `${view.line}, ${view.time.charAt(0) >= '0' && view.time.charAt(0) <= '9' ? view.time : lowerFirst(view.time)}` : view.line);
 

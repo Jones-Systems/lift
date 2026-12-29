@@ -3,7 +3,7 @@
 import { useState, type Dispatch } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import {
-  audience, cheerLine, CHEER_WORDS, dayEntries, DAYS, fact, KINDS, lowerFirst, names, NUDGE_WORDS, PARTS, PEOPLE, QUIET_BACK, seen, seenWords, TODAY, yourEntries,
+  audience, aWalk, cheerLine, CHEER_WORDS, dayEntries, DAYS, fact, KINDS, lowerFirst, names, NUDGE_WORDS, PARTS, PEOPLE, QUIET_BACK, seen, seenWords, TODAY, yourEntries,
   type Action, type Entry, type Member, type PartId, type State,
 } from './model';
 import { Act, Appear, Button, Chip, Head, Link, Mark, Said, T, useLook, Write } from './ui';
@@ -28,7 +28,7 @@ export function Week({ state, send }: Props) {
       <Days state={state} send={send} />
       <ScrollView style={s.scroll} contentContainerStyle={s.scrollIn} keyboardShouldPersistTaps="handled">
         <View style={s.dayHead}>
-          <T accessibilityRole="header" style={s.lead}>{today ? `Today, ${day.name}` : `${day.name}, January ${day.date}`}</T>
+          <T accessibilityRole="header" style={s.lead}>{today ? `Today, ${day.name}` : `${day.name}, Jan ${day.date}`}</T>
           <View style={s.key}>
             <View style={s.keyMark} /><T style={s.small}>moved</T><View style={s.keyGap} /><View style={[s.keyMark, s.keyPlan]} /><T style={s.small}>planned</T>
           </View>
@@ -96,7 +96,7 @@ function Row({ entry, state, send }: Props & { entry: Entry }) {
           onPress={() => send({ type: 'open', key: open ? null : key })} style={({ pressed }) => [s.personWords, pressed && s.pressed]}>
           <View style={s.nameLine}><T style={s.name}>{who}</T><T style={s.small}>{entry.time}</T><More open={open} /></View>
           <T style={s.body}>{fact(entry)}</T>
-          {mine !== undefined ? <Said>{`${line}: “${mine}”`}</Said> : <T style={s.small}>{line ?? 'No cheers yet'}</T>}
+          {mine !== undefined ? <Said>{mine ? `${line}: “${mine}”` : line}</Said> : <T style={s.small}>{line ?? 'No cheers yet'}</T>}
         </Pressable>
         {mine === undefined
           ? <Act testID={`cm1-cheer-${entry.id}`} label="Cheer" onTint={quiet} hint={`Cheer ${who}`} onPress={() => send({ type: 'cheer', id: entry.id })} />
@@ -136,7 +136,7 @@ function NoPlan({ member, state, send }: Props & { member: Member }) {
           onPress={() => send({ type: 'open', key: open ? null : key })} style={({ pressed }) => [s.personWords, pressed && s.pressed]}>
           <View style={s.nameLine}><T style={s.name}>{who}</T><More open={open} /></View>
           <T style={s.body}>Nothing shared for today</T>
-          {sent !== undefined ? <Said>{`You nudged: “${sent}”`}</Said> : <T style={s.small}>{`Sends “${NUDGE_WORDS[0]}”`}</T>}
+          {sent !== undefined ? <Said>{`Sent “${sent}”`}</Said> : <T style={s.small}>{`Sends “${NUDGE_WORDS[0]}”`}</T>}
         </Pressable>
         {sent === undefined
           ? <Act testID={`cm1-nudge-${member.id}`} label="Nudge" onTint={quiet} hint={`Nudge ${who}: ${NUDGE_WORDS[0]}`} onPress={() => send({ type: 'nudge', who: member.id })} />
@@ -169,7 +169,7 @@ function RuthAsks({ state, send }: Props) {
   const { s, quiet } = useLook();
   if (state.ask === 'none' || state.quiet) return null;
   const open = state.open === 'ask', answered = state.ask !== 'waiting';
-  const said = state.ask === 'yes' ? 'Walk planned, Saturday 9 AM' : state.ask === 'no' ? 'You said “Not this week”' : `You wrote: “${state.askReply}”`;
+  const said = state.ask === 'yes' ? 'Planned for 9 AM' : state.ask === 'no' ? 'You said “Not this week”' : `You wrote: “${state.askReply}”`;
   return (
     <View style={[s.ask, quiet && s.askOnQuiet]} testID="cm1-ask">
       <View style={s.askTop}>
@@ -204,9 +204,12 @@ function Yours({ state, send }: Props) {
       <ScrollView style={s.dockScroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {state.quiet ? (
           <View style={s.personTop}>
-            <View style={s.personWords}><T style={s.name}>You’re quiet</T><T style={s.small}>{`They see “Quiet, back ${QUIET_BACK[state.quiet]}”`}</T></View>
+            <View style={s.personWords}><T style={s.name}>You’re quiet</T><T style={s.body}>Nobody sees your week</T></View>
             <Act testID="cm1-come-back" label="Come back" hint="Come back to the crew now" onPress={() => send({ type: 'come-back' })} />
           </View>
+        ) : null}
+        {state.quiet ? (
+          <T style={s.small}>{`They see “Quiet, back ${QUIET_BACK[state.quiet]}”`}</T>
         ) : null}
         {list.map((entry, i) => <YourRow key={entry.id} entry={entry} first={i === 0 && !state.quiet} state={state} send={send} />)}
         {list.length === 0 ? (
@@ -226,7 +229,7 @@ function Yours({ state, send }: Props) {
             <Said>{undo.text}</Said>
             <Link testID="cm1-undo" label="Undo" hint={`Undo: ${undo.text}`} style={s.actUndoText} onPress={() => send({ type: 'undo' })} />
           </Appear>
-        ) : null}
+        ) : state.justJoined ? <Said>{state.members.every((m) => m.status === 'asked') ? 'Invitations sent' : 'You’re in. This is your place.'}</Said> : null}
       </ScrollView>
       <View style={s.dockLinks}>
         <Link testID="cm1-see" label="What they see" onPress={() => send({ type: 'go', route: 'see' })} />
@@ -247,11 +250,11 @@ function YourRow({ entry, first, state, send }: Props & { entry: Entry; first: b
         <View style={s.personWords}>
           {first ? <View style={s.nameLine}><T style={s.name}>You</T><T style={s.small}>{entry.time}</T></View> : null}
           <T style={s.body}>{`${entry.kind === 'plan' ? `${entry.what} planned` : fact(entry)}${first ? '' : `, ${lowerFirst(entry.time)}`}`}</T>
-          {shown ? <View style={s.said}>{shown === ONLY_YOU ? <Mark name="lock" color={c.soft} /> : null}<T style={[s.small, s.saidText]}>{shown}</T></View> : null}
-          {cheers ? <T style={s.smallSemi}>{cheers}</T> : null}
         </View>
         <Act testID={`cm1-your-open-${entry.id}`} label={open ? 'Close' : 'Open'} onTint={!quiet} hint={open ? 'Close' : `Open your ${lowerFirst(entry.what)}`} onPress={() => send({ type: 'open', key: open ? null : key })} />
       </View>
+      {shown ? <View style={s.said}>{shown === ONLY_YOU ? <Mark name="lock" color={c.soft} /> : null}<T style={[s.small, s.saidText]}>{shown}</T></View> : null}
+      {cheers ? <T style={s.smallSemi}>{cheers}</T> : null}
       {open ? (
         <Appear style={s.more}>
           {entry.moves?.length ? <View style={s.tight}>{entry.moves.map((move) => <T key={move} style={s.body}>{move}</T>)}</View> : null}
@@ -280,7 +283,7 @@ function Add({ state, send }: Props) {
       <View style={s.chips} accessibilityRole="radiogroup">
         {PARTS.map((p) => <Chip key={p.id} role="radio" testID={`cm1-add-${p.id}`} label={p.label} on={part === p.id} onPress={() => setPart(p.id)} />)}
       </View>
-      <Button testID="cm1-add-save" label={state.day < TODAY ? `Add ${lowerFirst(what)}` : `Plan ${lowerFirst(what)}`} onPress={() => send({ type: 'add', what, part })} />
+      <Button testID="cm1-add-save" label={state.day < TODAY ? `Add ${aWalk(what)}` : `Plan ${aWalk(what)}`} onPress={() => send({ type: 'add', what, part })} />
     </Appear>
   );
 }

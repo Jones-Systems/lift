@@ -66,23 +66,23 @@ const SAMPLE_PLAN: Entry = { id: 'sample-plan', who: 'you', day: TODAY, kind: 'p
 function Glimpse({ state }: { state: State }) {
   const { s, quiet } = useLook();
   const all = DAYS.flatMap((_, day) => yourEntries(state, day)).filter((x) => !x.onlyMe);
-  const examples = [all.find((x) => x.kind === 'done' && x.moves) ?? SAMPLE, all.find((x) => x.kind === 'plan') ?? SAMPLE_PLAN];
+  const examples = [all.find((x) => x.kind === 'plan') ?? SAMPLE_PLAN, all.find((x) => x.kind === 'done' && x.moves) ?? SAMPLE];
   const others = state.starting ? state.picked : audience(state);
   return (
     <View style={[s.glimpse, s.glimpseHold, quiet && s.glimpseOnQuiet]} testID="cm1-glimpse" accessibilityLiveRegion="polite">
       <T style={s.smallSemi}>{state.quiet ? 'They see “Quiet” for now. After that:' : others.length ? `What ${names(others)} read${others.length === 1 ? 's' : ''}` : 'Nobody sees your week'}</T>
-      {others.length ? examples.map((entry) => {
-        const view = seen(entry, state.share);
+      {examples.map((entry) => {
+        const view = others.length ? seen(entry, state.share) : null;
         return (
-          <View key={entry.id} style={s.glimpseRow}>
+          <View key={entry.id} style={[s.glimpseRow, entry.kind === 'done' && s.glimpseLast]}>
             <View style={s.nameLine}><T style={s.name}>You</T><T style={s.small}>{`${entry.day === TODAY ? 'Today' : DAYS[entry.day].name}${view?.time ? `, ${view.time}` : ''}`}</T></View>
             <Appear key={view ? view.line + view.moves.length : 'none'}>
-              <T style={view ? s.body : s.small}>{view ? view.line : 'Nothing shared'}</T>
+              <T style={[s.body, !view && s.soft]}>{view ? view.line : 'Nothing shared'}</T>
               {view?.moves.length ? <T style={s.small}>{view.moves.join('. ')}</T> : null}
             </Appear>
           </View>
         );
-      }) : null}
+      })}
     </View>
   );
 }
@@ -159,6 +159,7 @@ export function Crew({ state, send }: Props) {
     <Page head={<><Head onBack={() => send({ type: 'go', route: 'week' })} /><Head title={state.crewName} /></>}>
       <View style={s.group}>
         <T style={s.small}>{left ? `${COUNT[total]}, ${left === 1 ? 'one place' : `${left} places`} left` : `${COUNT[total]}. That’s a full crew.`}</T>
+        <View>
         <View style={s.member}><T style={s.name}>You</T>{state.quiet ? <T style={s.small}>{`Quiet, back ${QUIET_BACK[state.quiet]}`}</T> : null}</View>
         {state.members.map((m) => (
           <View key={m.id} style={s.member} testID={`cm1-member-${m.id}`}>
@@ -171,6 +172,7 @@ export function Crew({ state, send }: Props) {
             ) : <T style={s.small}>{m.status === 'quiet' ? 'Quiet, back Monday' : state.hiddenFrom.includes(m.id) ? 'Doesn’t see your week' : state.quiet ? '' : 'Sees your week'}</T>}
           </View>
         ))}
+        </View>
       </View>
       {left > 0 && free.length ? (
         <View style={s.group}>

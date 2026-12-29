@@ -13,9 +13,9 @@ describe('a small crew', () => {
   test('one tap cheers or nudges, says so on that line, and can be taken back', async () => {
     await render(<FlowCm1 />);
     await fireEvent.press(screen.getByTestId('cm1-cheer-r-thu'));
-    expect(screen.getByText('You and Imani cheered: “Good going”')).toBeTruthy();
+    expect(screen.getByText('You and Imani cheered')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('cm1-nudge-walter'));
-    expect(screen.getByText(/You nudged/)).toBeTruthy();
+    expect(screen.getByText('Sent “How’s your week?”')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('cm1-uncheer-r-thu'));
     expect(screen.getByText('Imani cheered')).toBeTruthy();
     // Someone who is quiet cannot be nudged.
@@ -42,7 +42,13 @@ describe('a small crew', () => {
   test('an undo puts your day back and leaves a cheer sent since alone', () => {
     const s = run(launch('week'), { type: 'move', id: 'y-thu' }, { type: 'cheer', id: 'r-thu' }, { type: 'undo' });
     expect(today(s)?.id).toBe('y-thu');
-    expect(s.mine['r-thu']).toBe('Good going');
+    expect(s.mine['r-thu']).toBe('');
+  });
+
+  test('changing a yes to Ruth takes the walk off Saturday again', () => {
+    const yes = run(launch('nudged'), { type: 'answer', answer: 'yes' });
+    expect(yourEntries(yes, 5)).toHaveLength(1);
+    expect(yourEntries(run(yes, { type: 'answer', answer: 'no' }), 5)).toHaveLength(0);
   });
 
   test('leaving can be undone, and a new crew starts with nobody else’s days', () => {
