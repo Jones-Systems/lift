@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { AddCue, Before, Btn, Changed, Chip, Credit, g, Head, itemOf, Line, MoveLine, MusicRow, OutputRow, Page, SetFrame, SetTop, SoundNote, Switch, T, useEnv, useLook, VoiceButton, Words, type VersionProps } from './kit';
-import { moveOf, MOVES, REP, sayMs, speedWord, tapped, type Cue, type MoveId } from './model';
+import { moveOf, MOVES, REP, sayMs, speedWord, spoken, tapped, type Cue, type MoveId } from './model';
 import { Person } from './Person';
 import { from, useSession, type Session } from './session';
 import { sp, z } from './tokens';
@@ -24,7 +24,10 @@ function speedFor(text: string, way: Way): { speed: number; fits: boolean } { co
 
 const TIMED: Ways = { 'back-squat': { rep: 3.6, when: 'every', lean: 0 } };
 export default function V3({ start }: VersionProps) {
-  const inSet = ['set', 'out', 'silent'].includes(start), x = useSession(from({ on: inSet || start === 'later', stage: inSet ? 'going' : 'ready', set: start === 'out' ? 2 : 1, sound: start === 'out' ? 'out' : start === 'silent' ? 'screen' : 'headphones' }), { items: null });
+  const inSet = ['set', 'out', 'silent'].includes(start), base = useSession(from({ on: inSet || start === 'later', stage: inSet ? 'going' : 'ready', set: start === 'out' ? 2 : 1, sound: start === 'out' ? 'out' : start === 'silent' ? 'screen' : 'headphones' }), { items: null });
+  /** Reading waits for a tap in this set, also when a page opens in the middle of one. */
+  const [live, setLive] = useState(false);
+  const x: Session = { ...base, begun: live, speaks: base.s.on && spoken(base.s) && base.s.stage !== 'over', begin: () => { setLive(base.s.on); base.begin(); }, turn: (on) => { setLive(on); base.turn(on); }, choose: (sound) => { setLive(true); base.choose(sound); } };
   const [ways, setWays] = useState<Ways>(inSet || start === 'later' || start === 'placed' ? TIMED : {}), [slots, setSlots] = useState(SLOTS), [page, setPage] = useState<'before' | 'tap' | 'set'>(inSet ? 'set' : start === 'tap' || start === 'placed' || start === 'uneven' ? 'tap' : 'before');
   const id = x.id, props = { x, way: ways[id] ?? null, slots: slots[id], onWay: (way: Way, all?: boolean) => setWays(all ? Object.fromEntries(MOVES.map((m) => [m.id, way])) : { ...ways, [id]: way }), onSlot: (slot: Slot, cue: string | null) => setSlots({ ...slots, [id]: { ...slots[id], [slot]: cue } }) };
   if (page === 'tap') return <Tapping {...props} uneven={start === 'uneven'} onBack={() => setPage('before')} onUse={() => { x.r.stop(); if (!x.s.on) x.act({ type: 'on', on: true }); setPage(x.s.stage === 'ready' ? 'before' : 'set'); }} />;
@@ -43,7 +46,7 @@ const textOf = (x: Session, cue: string | null): Cue | null => x.s.cues[x.id].fi
 /** The rep clock: which rep it is and which half, with the cue of that half said as it begins. */
 function useReps({ x, way, slots, going, reps, loop, tap }: { x: Session; way: Way; slots: Record<Slot, string | null>; going: boolean; reps: number; loop?: boolean; /** Goes up when the person says "bottom", and the clock joins them there. */ tap: number }) {
   const [at, setAt] = useState<{ rep: number; half: Slot }>({ rep: 1, half: 'down' }), latest = useRef({ x, way, slots, at }), quietAt = useRef(0); latest.current = { x, way, slots, at };
-  useEffect(() => { if (!going) { setAt({ rep: 1, half: 'down' }); return; } setAt({ rep: 1, half: 'down' }); }, [going]);
+  useEffect(() => { setAt((a) => (a.rep === 1 && a.half === 'down' ? a : { rep: 1, half: 'down' })); }, [going]);
   // A tap at the bottom ends the way down at once.
   useEffect(() => { if (tap && going) { quietAt.current += 1; setAt((a) => (a.half === 'down' ? { rep: a.rep, half: 'up' } : a)); } }, [tap, going]);
   const over = !loop && at.rep > reps;
@@ -101,7 +104,7 @@ function RepStrip({ x, way, slots, half, onSlot }: { x: Session; way: Way; slots
 }
 
 function InSet({ x, way, slots, onWay, onSlot, onLeave, onTap }: Shared & { onLeave: () => void; onTap: () => void }) {
-  const { s, r } = x, look = useLook(), { short } = useEnv(), m = moveOf(s), now = way ?? STEADY, [taps, setTaps] = useState<number[]>([]), [tap, setTap] = useState(0), going = s.stage === 'going' && s.on && s.sound !== 'out', [open, setOpen] = useState(false);
+  const { s, r } = x, look = useLook(), { short } = useEnv(), m = moveOf(s), now = way ?? STEADY, [taps, setTaps] = useState<number[]>([]), [tap, setTap] = useState(0), going = x.begun && s.stage === 'going' && s.on && s.sound !== 'out', [open, setOpen] = useState(false);
   const reps = useReps({ x, way: now, slots, going, reps: m.reps, tap }), cue = textOf(x, slots[reps.half]), shown = r.now?.item.text ?? cue?.text ?? '';
   // The sample's headphones come out part way through the second set.
   const dropped = useRef(false); useEffect(() => { if (going && s.set === 2 && reps.rep === 2 && s.sound === 'headphones' && !dropped.current) { dropped.current = true; r.stop(); x.act({ type: 'sound', sound: 'out' }); } }, [going, reps.rep, s.set, s.sound, r, x]);
@@ -112,8 +115,9 @@ function InSet({ x, way, slots, onWay, onSlot, onLeave, onTap }: Shared & { onLe
       {s.stage === 'going' ? (
         <>
           <Words now={r.now} text={shown || 'No cue in this half'} style={g.t4} testID="msc-cue" />
-          <T r="small" soft style={g.t2} testID="msc-doing">{!s.on ? 'Not read aloud' : s.sound === 'out' ? 'Waiting. Nothing is being read' : reps.over ? `That was ${m.reps} at your pace. Log it when you are done` : `Rep ${reps.rep} of ${m.reps} · ${reps.half === 'down' ? 'going down' : 'coming up'} · ${WHEN[now.when].toLowerCase()}`}</T>
+          <T r="small" soft style={g.t2} testID="msc-doing">{!s.on ? 'Not read aloud' : s.sound === 'out' ? 'Waiting. Nothing is being read' : !x.begun ? 'Ready when you are' : reps.over ? `That was ${m.reps} at your pace. Log it when you are done` : `Rep ${reps.rep} of ${m.reps} · ${reps.half === 'down' ? 'going down' : 'coming up'} · ${WHEN[now.when].toLowerCase()}`}</T>
           <View style={g.grow} /><SoundNote session={x} style={g.t3} />
+          {!going && s.on && s.sound !== 'out' ? <Chip icon="play" label="Read them on my reps" onPress={() => x.turn(true)} style={g.self} testID="msc-reread" /> : null}
           {going ? <Pressable testID="msc-pad" accessibilityRole="button" accessibilityLabel="Tap at the bottom of a rep to move the cues along with you" onPress={hit} style={({ pressed }) => [st.strip, { backgroundColor: pressed ? look.accent : look.wash }]}>{({ pressed }) => <><T r="strong" on={pressed} centre>Tap at the bottom</T><T r="small" soft={!pressed} on={pressed} centre>{`Cues follow you · now ${now.rep} seconds a rep`}</T></>}</Pressable> : null}
         </>
       ) : (
