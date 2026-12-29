@@ -15,7 +15,6 @@ type Env = Readonly<{ skin: Skin; style: Style; short: boolean; height: number; 
 const EnvContext = createContext<Env | null>(null);
 export const useEnv = (): Env => { const env = useContext(EnvContext); if (!env) throw new Error('Outside a version'); return env; };
 const TEXT: Record<string, number> = { ax2: 1.94, large: 2.35 };
-const KEEP = 'form-tlc-aloud';
 const wantsCalm = (): boolean => { const wish = asked('motion'); if (wish) return wish === 'reduced'; return WEB && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches; };
 
 export function VersionFrame({ style, children }: { style: Style; children: ReactNode }) {
@@ -23,8 +22,8 @@ export function VersionFrame({ style, children }: { style: Style; children: Reac
   const screen = useWindowDimensions(), height = Math.min(k.maxHeight, screen.height), width = Math.min(k.maxWidth, screen.width), skin = skins[style] as Skin;
   const [calm, setCalm] = useState(wantsCalm);
   useEffect(() => { if (!WEB || typeof window.matchMedia !== 'function') return undefined; const q = window.matchMedia('(prefers-reduced-motion: reduce)'), on = () => setCalm(wantsCalm()); q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, []);
-  const [aloud, keepAloud] = useState(() => { try { return WEB && window.localStorage.getItem(KEEP) === '1'; } catch { return false; } });
-  const setAloud = useCallback((on: boolean) => { keepAloud(on); try { window.localStorage.setItem(KEEP, on ? '1' : '0'); } catch { /* the choice still holds for now */ } }, []);
+  // Silent on every visit. Nothing is spoken until someone touches the speaker button.
+  const [aloud, setAloud] = useState(false);
   const env = useMemo<Env>(() => ({ skin, style, short: height < k.short, height, width, scale: TEXT[asked('text') ?? ''] ?? 1, calm, aloud, setAloud }), [skin, style, height, width, calm, aloud, setAloud]);
   const fill = { backgroundColor: skin.paper };
   if (!ready) return <View style={[b.fill, fill]} />;

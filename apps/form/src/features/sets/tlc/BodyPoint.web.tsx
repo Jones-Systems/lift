@@ -13,7 +13,7 @@ import { createBody, type AnatomyHeader } from '../../shared/figure3d/body';
 import { EXERCISE_FILES } from '../../shared/figure3d/exercises';
 import { MotionPlayer } from '../../shared/figure3d/player';
 import { PartList, type BodyPointProps } from './BodyParts';
-import { personLook } from './tokens';
+import { personLook, pinDot } from './tokens';
 
 const FIGURE = Asset.fromModule(require('../../../../assets/figure/figure.bin')).uri;
 /** Standing with empty hands. */
@@ -46,7 +46,7 @@ export function BodyPoint({ marks, onPoint, back, calm, top = 0, bottom = 0, pos
       const place = () => {
         const v = eye(); dots.replaceChildren(...latest.current.marks.map((m) => {
           const at = draw.project(m.vertex, v), d = document.createElement('div'), on = at.facing > 0.02;
-          Object.assign(d.style, { position: 'absolute', left: `${at.x - 13}px`, top: `${at.y - 13}px`, width: '26px', height: '26px', boxSizing: 'border-box', borderRadius: '50%', background: m.live ? '#0b6957' : '#0b695799', border: '3px solid #ffffff', opacity: on ? '1' : '0.25' }); return d;
+          Object.assign(d.style, { position: 'absolute', left: `${at.x - 13}px`, top: `${at.y - 13}px`, ...pinDot, boxSizing: 'border-box', background: m.live ? '#0b6957' : '#0b695799', border: '3px solid #ffffff', opacity: on ? '1' : '0.25' }); return d;
         }));
       };
       const tick = (now: number) => {

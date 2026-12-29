@@ -62,6 +62,6 @@ export function V07({ at }: { at: string | null }) {
 }
 
 const z = StyleSheet.create({
-  gap: { gap: sp.s14 }, words: { flexDirection: 'row', flexWrap: 'wrap', rowGap: sp.s10, marginHorizontal: -sp.s10 }, word: { width: '50%', minHeight: k.target, paddingHorizontal: sp.s10, paddingVertical: sp.s8 } as const, wordShort: { paddingVertical: sp.s4 }, wordText: { marginBottom: sp.s2 },
+  gap: { gap: sp.s14 }, words: { flexDirection: 'row', flexWrap: 'wrap', rowGap: sp.s10, marginHorizontal: -sp.s10 }, word: { width: k.half, minHeight: k.target, paddingHorizontal: sp.s10, paddingVertical: sp.s8 } as const, wordShort: { paddingVertical: sp.s4 }, wordText: { marginBottom: sp.s2 },
   under: { gap: sp.s4, paddingHorizontal: k.gutter, paddingBottom: sp.s10 }, links: { flexDirection: 'row', justifyContent: 'space-between' }, later: { gap: sp.s12 },
 });

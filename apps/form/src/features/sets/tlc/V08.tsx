@@ -67,7 +67,7 @@ export function V08({ at }: { at: string | null }) {
   return (
     <View style={b.fill}>
       <Top left={<T strong>{MOVES[s.move].name}</T>} right={<><Sound /><IconBtn icon="list" label="Your reports" onPress={() => setView('said')} testID="tlc-list" /></>} />
-      <View style={z.rows} testID="tlc-controls"><View style={[z.one, { backgroundColor: skin.tint, borderRadius: skin.radius }]}>
+      <View style={z.rows} testID="tlc-controls"><View style={[z.one, { backgroundColor: lit(0), borderRadius: skin.radius }]}>
         {number(0, 'Reps', shown?.or ? `${shown.reps}?` : String(shown?.reps ?? row.reps), '', () => (shown ? change({ reps: Math.max(1, shown.reps - 1) }) : act({ type: 'step', field: 'reps', by: -1 })), () => (shown ? change({ reps: shown.reps + 1 }) : act({ type: 'step', field: 'reps', by: 1 })), 'tlc-reps')}
         {number(1, 'Weight', String(shown?.kg ?? row.kg), 'kg', () => (shown ? change({ kg: Math.max(0, shown.kg - 2) }) : act({ type: 'step', field: 'kg', by: -1 })), () => (shown ? change({ kg: shown.kg + 2 }) : act({ type: 'step', field: 'kg', by: 1 })), 'tlc-kg')}
         {number(2, 'Effort', shown || row.feel ? cap(feelWord[shown?.feel ?? row.feel!]) : 'Not said', '', () => (shown ? change({ feel: FEELS[Math.max(0, feelAt - 1)] }) : act({ type: 'feel', feel: FEELS[Math.max(0, feelAt - 1)] })), () => (shown ? change({ feel: FEELS[Math.min(2, feelAt + 1)] }) : act({ type: 'feel', feel: FEELS[Math.min(2, feelAt + 1)] })), 'tlc-feel')}</View>
@@ -97,6 +97,6 @@ function opened(at: string | null) {
 }
 
 const z = StyleSheet.create({
-  rows: { paddingHorizontal: k.gutter, gap: sp.s6 }, one: { overflow: 'hidden' }, row: { flexDirection: 'row', alignItems: 'center', gap: sp.s8, minHeight: sp.s96 - sp.s12, paddingLeft: sp.s16, paddingRight: sp.s10, paddingVertical: sp.s6 }, rowShort: { minHeight: sp.s60, paddingVertical: sp.s2 }, keys: { flexDirection: 'row', gap: sp.s6 }, pick: { minWidth: sp.s72 },
+  rows: { paddingHorizontal: k.gutter, gap: sp.s6 }, one: { overflow: 'hidden', paddingVertical: sp.s4 }, row: { flexDirection: 'row', alignItems: 'center', gap: sp.s8, minHeight: sp.s96 - sp.s12, paddingLeft: sp.s16, paddingRight: sp.s10, paddingVertical: sp.s6 }, rowShort: { minHeight: sp.s60, paddingVertical: sp.s2 }, keys: { flexDirection: 'row', gap: sp.s6 }, pick: { minWidth: sp.s72 },
   sign: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: k.gutter }, words: { paddingVertical: sp.s4 }, gap: { gap: sp.s10 }, type: { marginHorizontal: k.gutter, marginBottom: sp.s4 }, asks: { marginHorizontal: -k.gutter }, card: { padding: sp.s16, gap: sp.s12 }, last: { flexDirection: 'row', gap: sp.s32 }, report: { gap: sp.s4, marginBottom: sp.s8 },
 });

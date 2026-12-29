@@ -1,6 +1,6 @@
 // 5. Refined. Learned from a prompter in the theatre: the talk happens before the start, not during. You agree up to three
 // things out loud, each with its moment. Then the microphone is off for the whole workout and Coach says those and nothing else.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Answers, Arrive, Blocked, Body, Btn, Chip, Controls, Foot, Heard, MicSign, SaidList, SampleRow, Sound, Spoken, StopScreen, T, Today, Top, TypeBox, Unsure, aloudNow, b, ease, useEnv, useScreen, useTalk } from './kit';
 import { CUES, agreed, cap, cueLine, cueOf, line, openAt, openState, reduce, told, understand, whenWord, word, type Line, type State, type Turn, type When } from './model';
@@ -25,17 +25,19 @@ export function V05({ at }: { at: string | null }) {
   const words = (x: Turn) => (x.lineId === 'lastSet' ? `${cap(word(s.sets[s.sets.length - 1].kg))} kilos this time.` : x.reply.big);
   const last = s.set === s.sets.length - 1, due = useMemo(() => list.filter((x) => { const m = moment(x); return s.phase === 'rest' ? m === 'rest' : s.phase === 'set' && (m === 'before' || (m === 'last' && last)); }).map((x) => x.id), [list, moment, s.phase, last]), dueKey = due.join();
   useScreen(`${view}-${s.phase}-${s.set}-${list.length}-${s.stage}-${now}-${open}`);
-  useEffect(() => { if (live && s.stage === 'answering') act({ type: 'mic', on: false }); }, [live, s.stage, act]);
+  useEffect(() => { if (live && s.stage === 'answering' && (!isCue(turn) || unsure)) act({ type: 'mic', on: false }); }, [live, s.stage, turn, unsure, act]);
   // A fourth thing is not taken on. One of the three has to go first.
   useEffect(() => { if (turn && isCue(turn) && list.length > MOST) { act({ type: 'forget', id: turn.id }); setFull(true); } }, [turn, list.length, act]);
-  // At its moment each line is said once, one after the other. Then it is quiet again.
+  // At its moment each line is said once, one after the other. Then it is quiet again. A line added later is said by itself.
+  const done = useRef(new Set<string>());
   useEffect(() => {
     if (!working || !dueKey) { setNow(null); return undefined; }
-    const ids = dueKey.split(',').map(Number); let i = 0; const next = () => { const id = ids[i]; i += 1; if (id === undefined) { setNow(null); clearInterval(clock); return; } setNow(id); setTimes((all) => ({ ...all, [id]: (all[id] ?? 0) + 1 })); };
+    const mark = (id: number) => `${s.set}-${s.phase}-${id}`, ids = dueKey.split(',').map(Number).filter((id) => !done.current.has(mark(id))); let i = 0; if (!ids.length) { setNow(null); return undefined; } const next = () => { const id = ids[i]; i += 1; if (id === undefined) { setNow(null); clearInterval(clock); return; } done.current.add(mark(id)); setNow(id); setTimes((all) => ({ ...all, [id]: (all[id] ?? 0) + 1 })); };
     const clock = setInterval(next, HOLD); next(); return () => clearInterval(clock);
   }, [working, dueKey, s.set, s.phase]);
+  useEffect(() => { if (now === null) return undefined; const id = setTimeout(() => setNow((n) => (n === now ? null : n)), HOLD + 300); return () => clearTimeout(id); }, [now]);
   useEffect(() => { const x = list.find((y) => y.id === now); if (x && aloud) aloudNow(words(x)); /* said when its moment comes, not when the words change */ /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [now, aloud]);
-  const begin = (keep: boolean) => { act({ type: 'restart', keep }); setOpen(null); setView(keep ? 'work' : 'agree'); };
+  const begin = (keep: boolean) => { act({ type: 'restart', keep }); setOpen(null); done.current.clear(); setView(keep ? 'work' : 'agree'); };
   if (view === 'later') return (
     <Today day="Thursday" start={list.length ? `Start with the same ${word(list.length)}` : 'Start workout'} onStart={() => { setTimes({}); begin(list.length > 0); }} second={list.length ? <Btn kind="quiet" label="Agree something new" onPress={() => begin(false)} testID="tlc-new" /> : undefined}>
       <View style={z.gap}><T tone="soft">{list.length ? 'What you asked me to say on Tuesday' : 'On Tuesday you asked me to say nothing.'}</T>{list.map((x) => <T key={x.id} k="title">{words(x)}</T>)}</View>
@@ -61,6 +63,7 @@ export function V05({ at }: { at: string | null }) {
   });
   const typed = { ...talk, type: (text: string) => { if (text.trim()) { setFull(false); say(agreeTo(text), 'typed'); } } }, tell = (l: Line) => { setFull(false); say(l, live ? 'voice' : 'tapped'); };
   const answer = answering ? <Arrive key={turn.id} style={z.gap}><Heard talk={talk} /><Spoken talk={talk} more={short ? 'body' : 'lead'} /><Answers talk={talk} /><Btn small kind="plain" icon="arrow-left" label="Back" onPress={() => act({ type: 'rest-turn' })} testID="tlc-back" style={b.start} /></Arrive> : null;
+  const plenty = full ? <Arrive style={z.gap}><T k="far">Three is plenty.</T><T k="lead">More than that and you stop hearing me. Leave one out first, and I’ll take the new one.</T><Btn small kind="plain" icon="arrow-left" label="Back to the three" onPress={() => setFull(false)} testID="tlc-back" style={b.start} /></Arrive> : null;
   const spare = CUES.map((_, i) => i).filter((i) => !s.turns.some((x) => x.lineId === 'cue' && x.n === i));
   if (view === 'agree') return (
     <View style={b.fill}>
@@ -70,8 +73,7 @@ export function V05({ at }: { at: string | null }) {
           <Blocked talk={talk} />
           {s.stage === 'hearing' ? <Heard talk={talk} k="far" plain />
             : answer ?? (unsure ? <Arrive style={z.gap}><Heard talk={talk} /><Spoken talk={talk} more={short ? 'body' : 'lead'} /><Unsure talk={talk} /></Arrive>
-              : full ? <Arrive style={z.gap}><T k="far">Three is plenty.</T><T k="lead">More than that and you stop hearing me. Leave one out first, and I’ll take the new one.</T><Btn small kind="plain" icon="arrow-left" label="Back to the three" onPress={() => setFull(false)} testID="tlc-back" style={b.start} /></Arrive>
-                : <><T k={list.length ? 'lead' : 'far'} tone={list.length ? 'soft' : 'ink'}>{list.length ? 'I’ll say this, and nothing else.' : 'What shall I say while you lift?'}</T>{list.length ? <View style={z.stack}>{stack}</View> : <T k="lead" tone="soft">Up to three things, each at its moment. After that the microphone is off until you finish.</T>}</>)}
+              : plenty ?? <><T k={list.length ? 'lead' : 'far'} tone={list.length ? 'soft' : 'ink'}>{list.length ? 'I’ll say this, and nothing else.' : 'What shall I say while you lift?'}</T>{list.length ? <View style={z.stack}>{stack}</View> : <T k="lead" tone="soft">Up to three things, each at its moment. After that the microphone is off until you finish.</T>}</>)}
         </Body>
         {full || unsure || answering ? null : <View style={z.under}><SampleRow fill={live ? skin.white : undefined} lines={[...spare.slice(0, 1).map((i) => cueLine(i)), line('lastSet'), { id: 'lastSet', say: 'Tw… kilos for the last set' }, ...spare.slice(1).map((i) => cueLine(i)), line('knee')]} onSay={tell} /><TypeBox talk={typed} placeholder="Or type it in your own words" style={z.type} /></View>}
       </View>
@@ -82,8 +84,8 @@ export function V05({ at }: { at: string | null }) {
   return (
     <View style={b.fill}>
       <Top left={<MicSign talk={talk} off="Mic off all workout" />} right={<Sound />} />
-      <Body middle={!answering && open === null}>
-        {answer ?? (list.length ? <View style={z.stackWide}>{stack}</View> : <><T k="far">{s.phase === 'done' ? 'Three sets done.' : 'I’m saying nothing.'}</T><T k="lead" tone="soft">{s.phase === 'done' ? 'Finish whenever you like.' : 'You asked for silence. Type below if you need something.'}</T></>)}
+      <Body middle={!answering && !full && open === null}>
+        {answer ?? plenty ?? (list.length ? <View style={z.stackWide}>{stack}</View> : <><T k="far">{s.phase === 'done' ? 'Three sets done.' : 'I’m saying nothing.'}</T><T k="lead" tone="soft">{s.phase === 'done' ? 'Finish whenever you like.' : 'You asked for silence. Type below if you need something.'}</T></>)}
       </Body>
       <TypeBox talk={typed} placeholder={list.length < MOST ? 'Ask, or add one more thing' : 'Ask something'} style={z.typeLow} />
       <Controls slim talk={talk} onStart={() => setOpen(null)} onFinish={() => setView('said')} />
