@@ -2,8 +2,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Person } from './figure/Person';
-import { B, Btn, I, Rise, Round, T, Tap, Word, type Pic } from './kit';
-import { DAYS, SQUAT, WORKOUT } from './model';
+import { B, Back, Btn, I, Page, PIC, Rise, Round, T, Tap, Word, type Pic } from './kit';
+import { DAYS, repsWord, SQUAT, statusOf, WORKOUT, works, type Kind } from './model';
 import { useX } from './store';
 
 export const CREDIT = '3D body: Blender Studio, CC0. Muscle map: BodyParts3D, © The Database Center for Life Science, CC BY 4.0, adapted.';
@@ -18,6 +18,7 @@ export function useSet(first = 1) {
     rep: () => setCount((n) => Math.min(30, (n ?? 0) + 1)), clear: () => setCount(null),
     less: () => (count === null ? setReps((n) => Math.max(0, n - 1)) : setCount(Math.max(0, count - 1))), more: () => (count === null ? setReps((n) => Math.min(30, n + 1)) : setCount(Math.min(30, count + 1))),
     lighter: () => setWeight((n) => Math.max(0, n - 2.5)), heavier: () => setWeight((n) => n + 2.5), put: (r: number, w: number) => { setCount(r); setWeight(w); },
+    /** Another set, whatever came before. */ ready: () => { if (phase !== 'lift' && set < SQUAT.sets - 1) setSet(set + 1); setCount(null); setNote(''); setPhase('lift'); },
     confirm: () => setPhase('rest'), undo: () => setPhase('lift'), next: () => { setSet((n) => n + 1); setCount(null); setNote(''); setPhase('lift'); }, finish: () => setPhase('done'),
   };
 }
@@ -46,11 +47,9 @@ export function CameraView({ x, height, live = true, problem, r = 22, big = true
   const { calm } = useX(), n = x.count ?? 0, on = live && !problem && n < target;
   return <B f={height ? undefined : 1} h={height} r={r} clip bg="deep" testID="camera-view">
     <B fill><Person moving={on && !calm} at={calm && n % 2 ? 0.5 : 0} onRep={x.rep} label="What the camera sees: you, doing a back squat" /></B>
-    <B p={14} row spread pointerEvents="box-none" style={{ alignItems: 'flex-start' }}>
-      <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${n} reps counted`}><T s={big ? 56 : 40} f="number">{n}</T></View>
-      <B bg="card" r={16} px={12} py={5}><T s={16} f="strong" lh={1.2}>{word ?? (on ? 'Counting' : n >= target ? 'Counted' : 'Ready')}</T></B>
-    </B>
-    {problem ? <B fill end p={12}>{problem}</B> : calm && on ? <B fill end p={12} pointerEvents="box-none"><Btn small kind="line" id="camera-step" label="Show the next rep" onPress={x.rep} /></B> : null}
+    <B p={14} row pointerEvents="box-none" style={{ justifyContent: 'flex-end' }}><B bg="card" r={16} px={12} py={5}><T s={16} f="strong" lh={1.2}>{word ?? (on ? 'Counting' : n >= target ? 'Counted' : 'Ready')}</T></B></B>
+    {problem ? null : <B fill end px={16} pb={6} pointerEvents="none"><View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${repsWord(n)} counted`}><T s={big ? 64 : 48} f="number" lh={1.1}>{n}</T></View></B>}
+    {problem ? <B fill end p={12}>{problem}</B> : calm && on ? <B fill end p={12} pointerEvents="box-none" style={{ alignItems: 'flex-end' }}><Btn small kind="line" id="camera-step" label="Show the next rep" onPress={x.rep} /></B> : null}
   </B>;
 }
 /** Credit for the body, once, at the end of a page that shows it. */
@@ -72,6 +71,30 @@ export function Say({ note, onText, words = 'Felt steady, left foot turned out',
 export function Lead({ title, words, pic, onNext }: { title: string; words: string; pic: Pic; onNext: () => void }) {
   const { top, bottom } = useX();
   return <B fill bg="paper" px={26} pt={top + 24} pb={bottom} testID="lead"><Rise style={{ flex: 1, justifyContent: 'center' }}><B w={64} h={64} r={64} bg="mist" centre mb={22}><I n={pic} s={30} c="main" /></B><T s={32} f="title" head>{title}</T><T s={18} c="soft" mt={12}>{words}</T></Rise><Btn id="continue" label="Continue" onPress={onNext} /></B>;
+}
+
+/** Rest, large, with what was just logged and a way to take it back. */
+export function Rest({ x, words, high }: { x: SetState; words?: string; high?: number }) {
+  const { scale } = useX();
+  return <Rise id="rest"><B bg="mist" r={26} p={20} g={2} minH={high}><T s={17} c="soft">Rest</T><T s={scale > 1.4 ? 60 : 76} f="number">1:30</T>{words ? <T s={17}>{words}</T> : null}<B row mid spread><T s={17} c="soft">{`${repsWord(x.value)} at ${x.weight} kg`}</T><Word id="undo-set" label="Undo" onPress={x.undo} /></B></B></Rise>;
+}
+/** The workout itself, for versions whose idea lives elsewhere: the camera counts if it may, and a tap counts if not. */
+export function Workout({ x, gutter, onBack, onDone }: { x: SetState; gutter?: number; onBack: () => void; onDone: () => void }) {
+  const { s, tight } = useX(), cam = works(s, 'camera');
+  if (x.phase === 'done') return <Page id="done" gutter={gutter}><Finished x={x} onDone={onDone} /></Page>;
+  return <Page id={`set-${x.phase}`} gutter={gutter} head={<Back label={WORKOUT.name} onPress={onBack} />} foot={<SetFoot x={x} />}><B g={tight ? 8 : 12}><T s={30} f="title" head>{SQUAT.name}</T><Chips x={x} />
+    {x.phase === 'lift' ? <><B h={tight ? 214 : 360} bg="mist" r={26} p={6}>{cam ? <CameraView x={x} /> : <TapCount x={x} />}</B>{cam ? <Credit /> : null}</> : <Rest x={x} />}</B></Page>;
+}
+
+const LEAD: Record<Kind, [title: string, words: string]> = {
+  camera: ['Your iPhone asks about the camera next', 'Form counts your reps with it, on this phone, and only during a set. The picture isn’t kept or sent.'], health: ['Your iPhone shows its Health list next', 'Form needs one thing on it: sleep. It only reads, and keeps a copy in your account.'],
+  notify: ['Your iPhone asks about notifications next', 'Form sends one line, “Time to train”, Mondays, Wednesdays and Fridays at 6:00 PM.'], mic: ['Your iPhone asks two short questions next', 'One is about turning speech into text, one about the microphone. Form listens only after you press Speak.'],
+};
+/** For pages that offer a choice: the choice is made first, then this page, then the iPhone's question. */
+export function useLead() {
+  const { s, go } = useX(), [kind, setKind] = useState<Kind | null>(null);
+  const ask = (k: Kind) => go({ type: 'ask', kind: k, types: ['sleep'] });
+  return { open: kind, ask: (k: Kind) => (statusOf(s, k) === 'unasked' ? setKind(k) : ask(k)), page: kind ? <Lead pic={PIC[kind]} title={LEAD[kind][0]} words={LEAD[kind][1]} onNext={() => { setKind(null); ask(kind); }} /> : null };
 }
 
 /** The top of Today, as the app has it. */

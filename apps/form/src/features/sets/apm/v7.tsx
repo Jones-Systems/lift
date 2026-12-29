@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { B, Back, Btn, I, Page, PIC, Rise, Said, T, Tap, Word } from './kit';
-import { ABOUT, NOTHING_BACK, statusOf, WAYS, WORKOUT, type Kind } from './model';
-import { Chips, Lead, Moves, SetFoot, TapCount, TodayHead, useSet } from './parts';
+import { ABOUT, NOTHING_BACK, statusOf, WAYS, WORKOUT, type Kind, repsWord } from './model';
+import { Chips, Moves, SetFoot, TapCount, TodayHead, useLead, useSet } from './parts';
 import { useScreen, useX } from './store';
 import { plain, WAY } from './system';
 
@@ -15,17 +15,13 @@ const ASK: Record<Kind, [question: string, now: string]> = {
   notify: ['Should Form remind you on training days?', 'For now, Today shows what’s next.'], mic: ['Should Form write down what you say?', 'For now, you type your notes.'],
 };
 const WHEN: Record<When, string> = { after: 'After today’s workout', sunday: 'On Sunday', never: 'Don’t ask me' };
-const LEAD: Record<Kind, [string, string]> = {
-  camera: ['Your iPhone asks about the camera next', 'Form counts your reps with it, on this phone, and only during a set.'], health: ['Your iPhone shows its Health list next', 'Form needs one thing on it: sleep.'],
-  notify: ['Your iPhone asks about notifications next', 'Form sends one line, “Time to train”, Mon, Wed and Fri at 6:00 PM.'], mic: ['Your iPhone asks two short questions next', 'One is about turning speech into text, one about the microphone. Form listens only after you press Speak.'],
-};
 const YES: Record<Kind, string> = { camera: 'Yes, count for me', health: 'Yes, read my sleep', notify: 'Yes, remind me', mic: 'Yes, let me speak' };
 
 export default function V7() {
   const { s, go, opening, tight } = useX(), direct = ['ask', 'yes', 'no', 'settings', 'back'].includes(opening);
   const [plan, setPlan] = useState<Partial<Record<Kind, When>>>(opening === 'later' ? { mic: 'never', camera: 'after' } : opening === 'see' ? { mic: 'never', notify: 'after' } : direct || opening === 'some' ? { health: 'sunday', notify: 'after', mic: 'never' } : {});
-  const [at, setAt] = useState<'today' | 'ask' | 'list' | 'set' | 'done' | 'sunday'>(opening === 'see' ? 'list' : direct ? 'ask' : opening === 'some' ? 'ask' : opening === 'later' ? 'sunday' : 'today'), [kind, setKind] = useState<Kind>(opening === 'some' ? 'health' : 'camera'), x = useSet(2), [lead, setLead] = useState<Kind | null>(null);
-  useScreen(`${at}-${kind}-${x.phase}-${lead}`);
+  const [at, setAt] = useState<'today' | 'ask' | 'list' | 'set' | 'done' | 'sunday'>(opening === 'see' ? 'list' : direct ? 'ask' : opening === 'some' ? 'ask' : opening === 'later' ? 'sunday' : 'today'), [kind, setKind] = useState<Kind>(opening === 'some' ? 'health' : 'camera'), x = useSet(2), lead = useLead();
+  useScreen(`${at}-${kind}-${x.phase}-${lead.open}`);
   const waiting = ORDER.filter((k) => statusOf(s, k) === 'unasked' && !plan[k]), due = (w: When) => ORDER.filter((k) => plan[k] === w && statusOf(s, k) === 'unasked');
   const open = (k: Kind) => { setKind(k); setAt('ask'); if (s.news) go({ type: 'heard' }); };
   const put = (w: When) => { const nextPlan = { ...plan, [kind]: w }; setPlan(nextPlan); const left = ORDER.find((k) => statusOf(s, k) === 'unasked' && !nextPlan[k]); if (left) setKind(left); else setAt('list'); };
@@ -33,13 +29,13 @@ export default function V7() {
 
   /** A question that has reached its moment. It never covers anything. */
   const Due = ({ k, why }: { k: Kind; why: string }) => { const v = statusOf(s, k); return <B bg="mist" r={24} p={20} g={12}><T s={16} c="soft">{why}</T>
-    {v === 'unasked' ? <><T s={25} f="title">{ASK[k][0]}</T><T s={17}>{`${ABOUT[k].does} ${ABOUT[k].careful}`}</T><Btn id={`due-yes-${k}`} label={YES[k]} onPress={() => { setKind(k); setLead(k); }} /><Btn kind="line" id={`due-later-${k}`} label={plan[k] === 'sunday' ? 'Another time' : 'Sunday instead'} onPress={() => setPlan({ ...plan, [k]: plan[k] === 'sunday' ? undefined : 'sunday' })} /></>
+    {v === 'unasked' ? <><T s={25} f="title">{ASK[k][0]}</T><T s={17}>{`${ABOUT[k].does} ${ABOUT[k].careful}`}</T><Btn id={`due-yes-${k}`} label={YES[k]} onPress={() => { setKind(k); lead.ask(k); }} /><Btn kind="line" id={`due-later-${k}`} label={plan[k] === 'sunday' ? 'Another time' : 'Sunday instead'} onPress={() => setPlan({ ...plan, [k]: plan[k] === 'sunday' ? undefined : 'sunday' })} /></>
       : <Rise id={v}><T s={22} f="title">{v === 'on' ? `${WAYS[k].auto} from now on.` : v === 'nothing' ? 'Nothing readable came back.' : 'That’s settled then.'}</T><T s={17} mt={6}>{v === 'on' ? ABOUT[k].careful : v === 'nothing' ? NOTHING_BACK : `${ASK[k][1].replace('For now, y', 'Y').replace('For now, ', '')} This question won’t come back.`}</T></Rise>}</B>; };
 
-  if (lead) return <Lead pic={PIC[lead]} title={LEAD[lead][0]} words={LEAD[lead][1]} onNext={() => { setLead(null); go({ type: 'ask', kind: lead, types: ['sleep'] }); }} />;
+  if (lead.page) return lead.page;
   if (at === 'ask') { const left = waiting.filter((k) => k !== kind).length; return (
     <Page id={`ask-${kind}`} gutter={28} head={<Back label={st === 'unasked' ? 'Today' : 'All questions'} onPress={() => { setAt(st === 'unasked' ? 'today' : 'list'); go({ type: 'heard' }); }} right={left && st === 'unasked' ? <T s={16} c="soft">{`${left} more after this`}</T> : null} />}
-      foot={st === 'unasked' ? <B g={tight ? 6 : 10}><Btn id="now" label={YES[kind]} onPress={() => setLead(kind)} /><T s={16} c="soft" mid style={{ marginTop: tight ? 0 : 6 }}>Or pick a better moment</T><B row g={8}>{(['after', 'sunday'] as const).map((w) => <Tap key={w} id={`when-${w}`} label={WHEN[w]} onPress={() => put(w)} f={1} centre minH={56} r={24} px={10} bg="mist"><T s={17} f="strong" mid lh={1.2}>{w === 'after' ? 'After my workout' : WHEN[w]}</T></Tap>)}</B><Word id="when-never" label="Don’t ask me about this" onPress={() => put('never')} style={{ alignSelf: 'center' }} /></B>
+      foot={st === 'unasked' ? <B g={tight ? 6 : 10}><Btn id="now" label={YES[kind]} onPress={() => lead.ask(kind)} /><T s={16} c="soft" mid style={{ marginTop: tight ? 0 : 6 }}>Or pick a better moment</T><B row g={8}>{(['after', 'sunday'] as const).map((w) => <Tap key={w} id={`when-${w}`} label={WHEN[w]} onPress={() => put(w)} f={1} centre minH={56} r={24} px={10} bg="mist"><T s={17} f="strong" mid lh={1.2}>{w === 'after' ? 'After my workout' : WHEN[w]}</T></Tap>)}</B><Word id="when-never" label="Don’t ask me about this" onPress={() => put('never')} style={{ alignSelf: 'center' }} /></B>
         : <B g={10}>{st === 'off' || st === 'nothing' ? <Btn kind="line" id="settings" label="Open iPhone Settings" onPress={() => go({ type: 'trip', kind })} /> : null}<Btn id="next-question" label={waiting.length ? 'Next question' : 'Done'} onPress={() => { go({ type: 'heard' }); if (waiting.length) setKind(waiting[0]); else setAt('list'); }} /></B>}>
       <Rise id={`${kind}-${st}`} style={{ flex: 1, justifyContent: 'center' }}><B w={64} h={64} r={64} bg="mist" centre mb={tight ? 14 : 26}><I n={PIC[kind]} s={30} c="main" /></B>
         {st === 'unasked' ? <><T s={tight ? 32 : 38} f="title" head lh={1.16}>{ASK[kind][0]}</T><T s={19} mt={16}>{ABOUT[kind].does}</T><T s={19} mt={10}>{ABOUT[kind].careful}</T><T s={17} c="soft" mt={16}>{ASK[kind][1]}</T></>
@@ -51,7 +47,7 @@ export default function V7() {
       {group('Answered', ORDER.filter((k) => statusOf(s, k) !== 'unasked'))}{group('Whenever you like', waiting)}{group('After today’s workout', due('after'))}{group('On Sunday', due('sunday'))}{group('Never, unless you open it here', due('never'))}<Said mt={14} />
     </Page>; }
 
-  if (at === 'set') return <Page id="set" gutter={26} head={<Back label="Today" onPress={() => setAt('today')} />} foot={<SetFoot x={x} label={x.phase === 'lift' ? 'Confirm set' : 'Finish workout'} onPress={x.phase === 'lift' ? x.confirm : () => setAt('done')} />}><B g={14}><T s={36} f="title" head>Back squat</T><Chips x={x} />{x.phase === 'lift' ? <B h={tight ? 190 : 300} bg="mist" r={26} p={6}><TapCount x={x} /></B> : <Rise id="rest"><B row mid spread><T s={20} f="title">{`${x.value} reps logged.`}</T><Word id="undo-set" label="Undo" onPress={x.undo} /></B><T s={17} c="soft">Last set of the day. No questions during a workout.</T></Rise>}</B></Page>;
+  if (at === 'set') return <Page id="set" gutter={26} head={<Back label="Today" onPress={() => setAt('today')} />} foot={<SetFoot x={x} label={x.phase === 'lift' ? 'Confirm set' : 'Finish workout'} onPress={x.phase === 'lift' ? x.confirm : () => setAt('done')} />}><B g={14}><T s={36} f="title" head>Back squat</T><Chips x={x} />{x.phase === 'lift' ? <B h={tight ? 190 : 300} bg="mist" r={26} p={6}><TapCount x={x} /></B> : <Rise id="rest"><B row mid spread><T s={20} f="title">{`${repsWord(x.value)} logged.`}</T><Word id="undo-set" label="Undo" onPress={x.undo} /></B><T s={17} c="soft">Last set of the day. No questions during a workout.</T></Rise>}</B></Page>;
   if (at === 'done') return <Page id="done" gutter={26} foot={<Btn kind="quiet" id="to-sunday" label="Skip ahead to Sunday" onPress={() => { go({ type: 'heard' }); setAt('sunday'); }} />}><T s={38} f="title" head mt={22}>Workout saved</T><T s={18} c="soft" mt={4} mb={22}>{`Back squat, 3 sets at ${x.weight} kg`}</T>
     <B g={14}>{ORDER.filter((k) => plan[k] === 'after').map((k) => <Due key={k} k={k} why="You asked for this question now" />)}</B>{ORDER.some((k) => plan[k] === 'after') ? null : <T s={18}>Nothing is waiting for you.</T>}</Page>;
 

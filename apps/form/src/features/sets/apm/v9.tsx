@@ -3,19 +3,19 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { B, Back, Btn, I, melt, Page, PIC, Pill, Rise, T, Tap, Word } from './kit';
-import { ABOUT, found, KINDS, NOTHING_BACK, SLEPT, statusOf, WORKOUT, works, type Kind } from './model';
-import { CameraView, Chips, Credit, Moves, Say, SetFoot, TapCount, TodayHead, useSet } from './parts';
+import { ABOUT, found, KINDS, NOTHING_BACK, SLEPT, statusOf, WORKOUT, works, type Kind, repsWord } from './model';
+import { CameraView, Chips, Credit, Moves, Rest, Say, SetFoot, TapCount, TodayHead, useSet } from './parts';
 import { useScreen, useX } from './store';
 import { plain, WAY } from './system';
 import { MOVE } from './tokens';
 
 const JOB: Record<Kind, [name: string, you: string, form: string]> = {
-  camera: ['Count reps', 'You tap', 'Camera counts'], mic: ['Write numbers', 'You type', 'You say them'], health: ['Check last night', 'You say it', 'Reads your sleep'], notify: ['Call time on rests', 'You watch the clock', 'Alert when rest ends'],
+  camera: ['Count reps', 'You tap', 'By camera'], mic: ['Write numbers', 'You type', 'You say them'], health: ['Check last night', 'You say it', 'Reads your sleep'], notify: ['Time my rests', 'You watch', 'It alerts you'],
 };
 const ORDER: readonly Kind[] = ['camera', 'mic', 'notify', 'health'];
 
 export default function V9() {
-  const { s, go, opening, tight, calm, scale } = useX(), before = ['ask', 'no', 'settings', 'back', 'some', 'yes'].includes(opening);
+  const { s, go, opening, tight, calm } = useX(), before = ['ask', 'no', 'settings', 'back', 'some', 'yes'].includes(opening);
   const [at, setAt] = useState<'today' | 'lend' | 'set' | 'done' | 'see'>(before ? 'lend' : opening === 'see' ? 'see' : 'today'), [lent, setLent] = useState<readonly Kind[]>(opening === 'yes' || opening === 'back' ? ['camera'] : opening === 'some' ? ['health'] : []), [again, setAgain] = useState<'hand' | 'same'>('hand'), [last, setLast] = useState<readonly Kind[]>(opening === 'later' ? ['notify'] : []), [day, setDay] = useState<0 | 1>(opening === 'later' ? 1 : 0), [heard, setHeard] = useState(''), [note, setNote] = useState<Kind | null>(['no', 'settings'].includes(opening) ? 'camera' : opening === 'some' ? 'health' : null), x = useSet();
   useScreen(`${at}-${x.phase}-${day}`);
   const real = (k: Kind) => (k === 'health' ? works(s, 'health', ['sleep']) && found(s, 'sleep') === 'found' : works(s, k)), has = (k: Kind) => lent.includes(k) && real(k), holds = ORDER.filter(has);
@@ -26,10 +26,10 @@ export default function V9() {
     <B row mid spread><I n={PIC[k]} c={side === 'form' ? 'onMain' : 'main'} /><I n={side === 'form' ? 'arrow-left' : 'arrow-right'} s={18} c={side === 'form' ? 'onMain' : 'soft'} /></B><View><T s={17} f="strong" c={side === 'form' ? 'onMain' : 'ink'} lh={1.2}>{JOB[k][0]}</T><T s={16} c={side === 'form' ? 'onMain' : 'soft'} lh={1.25}>{side === 'form' ? JOB[k][2] : JOB[k][1]}</T></View></Tap></Rise>;
 
   if (at === 'lend') return <Page id="lend" gutter={16} head={<Back label="Today" onPress={() => setAt('today')} />} foot={<Btn id="begin" label={holds.length ? `Start with ${holds.length} lent` : 'Start, all by hand'} onPress={() => { setNote(null); go({ type: 'heard' }); setAt('set'); }} />}>
-    <T s={30} f="title" head ml={4}>This workout only</T><T s={17} c="soft" ml={4} mb={12}>Lend Form a job. It gives everything back at the end.</T>
+    <T s={30} f="title" head ml={4}>This workout only</T>
+    {trouble && !real(trouble) ? <Rise id={trouble}><B p={16} r={22} bg="card" line="hair" mt={6} mb={12} g={4}><T s={17} f="strong">{`${JOB[trouble][0]} stays with you`}</T><T s={16}>{statusOf(s, trouble) === 'nothing' || trouble === 'health' ? NOTHING_BACK : `${ABOUT[trouble].byHand}, as before. ${WAY[trouble]}`}</T><Word id="settings" label="Open iPhone Settings" onPress={() => go({ type: 'trip', kind: trouble })} /></B></Rise>
+      : s.news?.from === 'trip' && s.news.result === 'on' ? <Rise id="trip"><T s={17} f="strong" mb={12} ml={4}>{`${ABOUT[s.news.kind].name} is ready to lend.`}</T></Rise> : <T s={17} c="soft" ml={4} mb={12}>Lend Form a job. You get it back at the end.</T>}
     <B row g={10}>{(['you', 'form'] as const).map((side) => { const mine = ORDER.filter((k) => has(k) === (side === 'form')); return <B key={side} f={1} bg={side === 'you' ? 'mist' : 'deep'} r={28} p={8} g={8} minH={tight ? 300 : 452} style={melt('background-color', MOVE.calm, calm)}><B row mid spread px={8} pt={4}><T s={18} f="strong">{side === 'you' ? 'You' : 'Form'}</T><T s={24} f="number">{mine.length}</T></B>{mine.map((k) => job(k, side))}{side === 'form' && !mine.length ? <B f={1} centre p={10}><T s={16} c="soft" mid>Nothing lent. Tap a job to move it here.</T></B> : null}</B>; })}</B>
-    {trouble && !real(trouble) ? <Rise id={trouble}><B p={16} r={22} bg="card" line="hair" mt={12} g={4}><T s={17} f="strong">{`${JOB[trouble][0]} stays with you`}</T><T s={16}>{statusOf(s, trouble) === 'nothing' || trouble === 'health' ? NOTHING_BACK : `${ABOUT[trouble].byHand}, as before. ${WAY[trouble]}`}</T><Word id="settings" label="Open iPhone Settings" onPress={() => go({ type: 'trip', kind: trouble })} /></B></Rise>
-      : s.news?.from === 'trip' && s.news.result === 'on' ? <Rise id="trip"><T s={17} f="strong" mt={12} ml={4}>{`${ABOUT[s.news.kind].name} is ready to lend.`}</T></Rise> : null}
     {has('health') ? <T s={17} mt={12} ml={4}>{`${SLEPT} last night. Two squat sets are enough today if you like.`}</T> : null}
   </Page>;
 
@@ -37,12 +37,12 @@ export default function V9() {
     <B row mid spread g={8}><T s={30} f="title" head>Back squat</T></B>
     <B row mid spread bg="mist" r={22} pl={14} pr={6} minH={48} g={8}><B row g={8} mid style={{ flex: 1 }}>{holds.length ? holds.map((k) => <I key={k} n={PIC[k]} s={20} c="main" />) : null}<T s={16} f="strong" style={{ flex: 1 }}>{holds.length ? 'Lent until you finish' : 'Nothing lent'}</T></B>{holds.length ? <Word id="take-back" label="Take back" s={16} onPress={back} px={10} /> : <Word id="lend-now" label="Lend" s={16} onPress={() => setAt('lend')} px={10} />}</B><Chips x={x} />
     {x.phase === 'lift' ? <View><B h={tight ? 150 : 290} bg="mist" r={26} p={6}>{has('camera') ? <CameraView x={x} big={!tight} /> : has('mic') ? <Say note={heard} words="Ten at forty" ask="Say your reps and weight" onText={(t) => { setHeard(t); if (t) x.put(10, 40); }} /> : <TapCount x={x} />}</B>{has('camera') ? <Credit /> : null}</View>
-      : <Rise id="rest"><B bg="mist" r={26} p={20} g={2}><T s={17} c="soft">Rest</T><T s={scale > 1.4 ? 60 : 76} f="number">1:30</T><T s={17}>{has('notify') ? 'You can lock your iPhone. It alerts you when rest is over.' : 'Keep Form open to see when rest is over.'}</T><B row mid spread><T s={17} c="soft">{`${x.value} reps at ${x.weight} kg`}</T><Word id="undo-set" label="Undo" onPress={x.undo} /></B></B></Rise>}
+      : <Rest x={x} words={has('notify') ? 'You can lock your iPhone. It alerts you when rest is over.' : 'Keep Form open to see when rest is over.'} />}
   </B></Page>;
 
   if (at === 'done') return <Page id="done" gutter={20} foot={<Btn id="finish" label="Done" onPress={() => { const keep = again === 'same' ? last : []; setLent(keep); setDay(1); setAt('today'); }} />}>
     <T s={34} f="title" head mt={22}>Workout saved</T><T s={17} c="soft" mb={20}>{`Back squat, 3 sets at ${x.weight} kg`}</T>
-    <B bg="mist" r={26} p={20} g={12}><T s={24} f="title">{last.length ? 'Everything is yours again' : 'You did it all by hand'}</T>{last.map((k) => <Rise key={k}><B row mid g={12}><I n={PIC[k]} c="main" /><T s={17} style={{ flex: 1 }}>{{ camera: `Camera: counted ${x.value} reps, now closed`, mic: 'Microphone: closed', notify: 'Rest alerts: off', health: 'Apple Health: read one night, stopped' }[k]}</T><I n="check" c="main" /></B></Rise>)}{last.length ? <T s={16} c="soft">Your iPhone remembers its own answer. Form doesn’t use it until you lend it again.</T> : null}</B>
+    <B bg="mist" r={26} p={20} g={12}><T s={24} f="title">{last.length ? 'Everything is yours again' : 'You did it all by hand'}</T>{last.map((k) => <Rise key={k}><B row mid g={12}><I n={PIC[k]} c="main" /><T s={17} style={{ flex: 1 }}>{{ camera: `Camera: counted ${repsWord(x.value)}, now closed`, mic: 'Microphone: closed', notify: 'Rest alerts: off', health: 'Apple Health: read one night, stopped' }[k]}</T><I n="check" c="main" /></B></Rise>)}{last.length ? <T s={16} c="soft">Your iPhone remembers its own answer. Form doesn’t use it until you lend it again.</T> : null}</B>
     {last.length ? <B mt={22} g={10}><T s={18} f="strong">Friday starts</T><B row g={8}><Pill grow id="start-hand" label="All by hand" on={again === 'hand'} onPress={() => setAgain('hand')} /><Pill grow id="start-same" label="Same as today" on={again === 'same'} onPress={() => setAgain('same')} /></B></B> : null}
   </Page>;
 

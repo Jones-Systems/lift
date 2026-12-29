@@ -117,11 +117,12 @@ export function reduce(s: State, a: Action): State {
 
 /** The names people read, what each one gives, and the way that always works without it. */
 export const ABOUT: Record<Kind, { name: string; does: string; careful: string; byHand: string; doing: string }> = {
-  health: { name: 'Apple Health', does: 'Reads how long you slept, so Form can suggest a lighter day after a short night.', careful: 'Form only reads. It keeps a copy in your account, which you can delete here.', byHand: 'Tell Form how you slept', doing: 'reading sleep' },
-  camera: { name: 'Camera', does: 'Counts your reps while your hands are busy.', careful: 'The counting happens on this phone. The picture isn’t kept or sent.', byHand: 'Tap each rep', doing: 'counting reps' },
-  mic: { name: 'Microphone', does: 'Writes down the numbers and notes you say.', careful: 'Your words become text on this phone. You check them before they’re saved.', byHand: 'Type your numbers and notes', doing: 'writing down what you say' },
-  notify: { name: 'Notifications', does: 'Shows “Time to train” on the days and time you pick.', careful: 'Only at those times. Nothing else.', byHand: 'Look at Today', doing: 'reminding you' },
+  health: { name: 'Apple Health', does: 'Form reads how long you slept, so it can suggest a lighter day after a short night.', careful: 'It only reads, and keeps a copy in your account, which you can delete here.', byHand: 'Tell Form how you slept', doing: 'reading sleep' },
+  camera: { name: 'Camera', does: 'Form counts your reps while your hands are busy.', careful: 'The counting happens on this phone. The picture isn’t kept or sent.', byHand: 'Tap each rep', doing: 'counting reps' },
+  mic: { name: 'Microphone', does: 'Form writes down the numbers and notes you say.', careful: 'Your words become text on this phone. You check them before they’re saved.', byHand: 'Type your numbers and notes', doing: 'writing down what you say' },
+  notify: { name: 'Notifications', does: 'Form sends “Time to train” on the days and time you pick.', careful: 'Only at those times. Nothing else.', byHand: 'Look at Today', doing: 'reminding you' },
 };
+export const repsWord = (n: number): string => `${n} ${n === 1 ? 'rep' : 'reps'}`;
 /** The two ways to get each thing done, in the person's words. */
 export const WAYS: Record<Kind, { hand: string; auto: string }> = {
   health: { hand: 'You say how you slept', auto: 'Read from Apple Health' }, camera: { hand: 'You tap each rep', auto: 'The camera counts' },

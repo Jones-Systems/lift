@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { B, Back, Btn, Go, I, melt, Page, PIC, Pill, Rise, Said, T, Tap, Word, type Pic } from './kit';
-import { ABOUT, canAsk, found, KINDS, NIGHTS, NOTHING_BACK, setsAfter, SLEPT, SQUAT, statusOf, WAYS, WORKOUT, works, type Kind, type Night } from './model';
+import { ABOUT, canAsk, found, KINDS, NIGHTS, NOTHING_BACK, repsWord, setsAfter, SLEPT, SQUAT, statusOf, WAYS, WORKOUT, works, type Kind, type Night } from './model';
 import { CameraView, Chips, Credit, Finished, Say, SetFoot, TapCount, TodayHead, useSet } from './parts';
 import { useScreen, useX } from './store';
 import { plain, WAY } from './system';
@@ -22,8 +22,8 @@ function Twin({ kind, hand, auto, high, say }: { kind: Kind; hand: Side; auto: S
       {open ? <Rise id={`${id}-${status}`} by={0} style={{ flex: 1 }}>{side.body}</Rise>
         : <Tap id={`${kind}-${id}`} label={side.name} onPress={pick} f={1} centre g={8} p={8} r={22}><I n={side.pic} s={26} /><T s={16} f="strong" mid lh={1.2}>{side.name}</T></Tap>}
     </View>);
-  const stopped = <B f={1} bg="card" r={22} p={16} g={8} style={{ justifyContent: 'center' }}><T s={16}>{status === 'nothing' ? NOTHING_BACK : `The ${ABOUT[kind].name.toLowerCase()} side is off for Form. ${WAY[kind]}`}</T><Word id={`${kind}-settings`} label="Open iPhone Settings" s={16} onPress={() => go({ type: 'trip', kind })} /></B>;
-  return <B row bg="mist" r={28} p={6} g={2} h={(right && status !== 'on' ? Math.max(high, 190) : high) * (scale > 1.4 ? 1.25 : 1)}>{half(hand, !right, toHand, 'hand')}{half(status === 'on' ? auto : { ...auto, body: stopped }, right, toAuto, 'auto')}</B>;
+  const stopped = <B f={1} bg="card" r={22} p={16} g={8} style={{ justifyContent: 'center' }}><T s={16}>{WAY[kind]}</T><Word id={`${kind}-settings`} label="Open iPhone Settings" s={16} onPress={() => go({ type: 'trip', kind })} /></B>;
+  return <B row bg="mist" r={28} p={6} g={2} h={(right && status !== 'on' ? Math.max(high, 176) : high) * (scale > 1.4 ? 1.25 : 1)}>{half(hand, !right, toHand, 'hand')}{half(status === 'on' ? auto : { ...auto, body: stopped }, right, toAuto, 'auto')}</B>;
 }
 /** Said once, under the control it belongs to. */
 function News({ kind }: { kind: Kind }) {
@@ -57,7 +57,7 @@ export default function V1() {
         <View><T s={30} f="title" head>{SQUAT.name}</T>{tight ? null : <T s={17} c="soft">{SQUAT.cues[x.set]}</T>}</View><Chips x={x} />
         {x.phase === 'lift' ? <View><Twin key="reps" kind="camera" high={tight ? 206 : 330} say="Back to tapping."
           hand={{ name: 'Tap each rep', pic: 'dumbbell', body: <TapCount x={x} /> }} auto={{ name: 'Camera', pic: 'camera', body: <CameraView x={x} /> }} /><News kind="camera" /><Said mt={8} />{works(s, 'camera') ? <Credit /> : null}</View>
-          : <Rise id="rest"><B row mid spread mb={8}><T s={17} f="strong">{`${x.value} reps logged. Rest 1:30`}</T><Word id="undo-set" label="Undo" onPress={x.undo} /></B><Twin key="note" kind="mic" high={tight ? 150 : 200} say="Back to typing."
+          : <Rise id="rest"><B row mid spread mb={8}><T s={17} f="strong">{`${repsWord(x.value)} logged. Rest 1:30`}</T><Word id="undo-set" label="Undo" onPress={x.undo} /></B><Twin key="note" kind="mic" high={tight ? 150 : 200} say="Back to typing."
             hand={{ name: 'Type a note', pic: 'pencil', body: <B f={1} bg="card" r={22} p={14} g={8} centre>{typed ? <><T s={17} mid>{`“${x.note}”`}</T><Word id="note-clear" label="Change" s={16} onPress={() => { setTyped(false); x.setNote(''); }} style={{ alignSelf: 'center' }} /></> : <><T s={16} c="soft" mid>Anything to remember?</T><B row wrap g={8} style={{ justifyContent: 'center' }}>{['Felt steady', 'Heavy today'].map((w) => <Pill key={w} id={`note-${w}`} label={w} on={false} onPress={() => { x.setNote(w); setTyped(true); }} />)}</B></>}</B> }}
             auto={{ name: 'Say it', pic: 'mic', body: <Say onText={x.setNote} note={x.note} /> }} /><News kind="mic" /><Said mt={8} /></Rise>}
       </B>
@@ -68,7 +68,7 @@ export default function V1() {
       <T s={34} f="title" head style={{ marginTop: tight ? 0 : 10 }}>{day ? 'Same again, Friday' : WORKOUT.name}</T>
       <T s={17} c="soft" mb={18}>{day ? 'Everything is set the way you left it.' : WORKOUT.about}</T>
       <T s={17} f="strong" mb={8}>Last night</T>
-      <Twin kind="health" high={150} say="Back to telling Form yourself."
+      <Twin kind="health" high={176} say="Back to telling Form yourself."
         hand={{ name: 'You say', pic: 'pencil', body: <B f={1} bg="card" r={22} p={12} g={10} style={{ justifyContent: 'center' }}><T s={16} c="soft">How did you sleep?</T><B row wrap g={8}>{NIGHTS.map((n) => <Pill key={n.id} id={`night-${n.id}`} label={n.label} on={night === n.id} onPress={() => setNight(night === n.id ? null : n.id)} />)}</B></B> }}
         auto={{ name: 'Apple Health', pic: PIC.health, body: <B f={1} bg="card" r={22} p={16} style={{ justifyContent: 'center' }}><T s={30} f="title">{SLEPT}</T><T s={16} c="soft">Read from Apple Health</T></B> }} />
       <News kind="health" />

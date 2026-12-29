@@ -75,7 +75,7 @@ export function Btn({ label, onPress, kind = 'main', id, small, style, hint, dis
 }
 /** A quiet button that is only words. */
 export function Word({ label, onPress, id, c = 'ink', s = 17, hint, mt, px, style }: { mt?: number; px?: number; label: string; onPress: () => void; id?: string; c?: string; s?: number; hint?: string; style?: StyleProp<ViewStyle> }) {
-  return <Tap id={id} label={label} hint={hint} onPress={onPress} mt={mt} px={px} style={[{ justifyContent: 'center', alignSelf: 'flex-start' }, style]}><T s={s} f="strong" c={c} under>{label}</T></Tap>;
+  return <Tap id={id} label={label} hint={hint} onPress={onPress} mt={mt} px={px} style={[{ justifyContent: 'center', alignSelf: 'flex-start', minWidth: SIZE.target }, style]}><T s={s} f="strong" c={c} under>{label}</T></Tap>;
 }
 export function Round({ n, label, onPress, id, bg = 'mist', c = 'ink', size = SIZE.target }: { n: Pic; label: string; onPress: () => void; id?: string; bg?: string; c?: string; size?: number }) {
   return <Tap id={id} label={label} onPress={onPress} centre w={size} h={size} r={size} bg={bg}><I n={n} c={c} s={size >= 56 ? 26 : SIZE.icon} /></Tap>;
@@ -117,13 +117,13 @@ export function Said({ bg = 'mist', mt, style }: { bg?: string; mt?: number; sty
   return <Rise id={s.said.text} style={style}><B row mid spread mt={mt} bg={bg} r={18} pl={16} pr={4} g={8} minH={52} accessibilityLiveRegion="polite"><T s={16} style={{ flex: 1 }}>{s.said.text}</T><Tap id="undo" label="Undo" onPress={() => go({ type: 'undo' })} centre px={12}><T s={16} f="strong" under>Undo</T></Tap></B></Rise>;
 }
 /** A page that scrolls under a fixed foot. */
-export function Page({ bg = 'paper', head, foot, children, id, gutter = 22, g = 0 }: { bg?: string; head?: ReactNode; foot?: ReactNode; children: ReactNode; id?: string; gutter?: number; g?: number }) {
+export function Page({ bg = 'paper', head, foot, children, id, gutter = 22, g = 0, footGap }: { footGap?: number; bg?: string; head?: ReactNode; foot?: ReactNode; children: ReactNode; id?: string; gutter?: number; g?: number }) {
   const { top, bottom, look, calm } = useX(), scroll = useRef<ScrollView>(null);
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [id]);
   return <B f={1} bg={bg} style={melt('background-color', MOVE.calm, calm)}>
     <B pt={top} px={gutter}>{head}</B>
     <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={[box(look, { px: gutter, pt: 6, pb: foot ? 20 : bottom + 20, g }), { flexGrow: 1 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{children}</ScrollView>
-    {foot ? <B bg={bg} px={gutter} pt={10} pb={bottom}>{foot}</B> : null}
+    {foot ? <B bg={bg} px={gutter} pt={10} pb={footGap ?? bottom}>{foot}</B> : null}
   </B>;
 }
 export function Back({ label, onPress, right }: { label: string; onPress: () => void; right?: ReactNode }) {

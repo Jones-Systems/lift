@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { B, Back, Btn, Go, I, Page, PIC, Pill, Rise, Said, T, Tap, Tabs, Word } from './kit';
 import { ABOUT, found, KINDS, NOTHING_BACK, SLEPT, statusOf, WORKOUT, works, type Kind } from './model';
-import { Lead, TodayHead } from './parts';
+import { Lead, TodayHead, useSet, Workout } from './parts';
 import { useScreen, useX } from './store';
 import { plain, WAY } from './system';
 
@@ -19,8 +19,8 @@ const DOSE: Record<string, string> = { 'Bench press': '3 × 10, 30 kg', 'Bent-ov
 
 export default function V2() {
   const { s, go, opening } = useX(), seen = opening === 'see';
-  const [tab, setTab] = useState(seen ? 'see' : 'today'), [open, setOpen] = useState<Kind | null>(opening === 'some' ? 'health' : ['ask', 'yes', 'no', 'settings', 'back'].includes(opening) ? 'camera' : null), [tried, setTried] = useState(false), [lead, setLead] = useState<Kind | null>(null), [rough, setRough] = useState(false), [full, setFull] = useState(false), [day, setDay] = useState<0 | 1>(opening === 'later' ? 1 : 0);
-  useScreen(`${tab}-${open}-${lead}-${day}`);
+  const [tab, setTab] = useState(seen ? 'see' : 'today'), [open, setOpen] = useState<Kind | null>(opening === 'some' ? 'health' : ['ask', 'yes', 'no', 'settings', 'back'].includes(opening) ? 'camera' : null), [tried, setTried] = useState(false), [lead, setLead] = useState<Kind | null>(null), [rough, setRough] = useState(false), [full, setFull] = useState(false), [day, setDay] = useState<0 | 1>(opening === 'later' ? 1 : 0), x = useSet();
+  useScreen(`${tab}-${open}-${lead}-${day}-${x.phase}`);
   const slept = works(s, 'health', ['sleep']) && found(s, 'sleep') === 'found';
   const pick = (k: Kind) => { setOpen(open === k ? null : k); setTried(false); if (s.news) go({ type: 'heard' }); };
 
@@ -28,8 +28,8 @@ export default function V2() {
   const Dose = ({ from, to, changed }: { from: string; to: string; changed: boolean }) => <View style={{ alignItems: 'flex-end' }}>{changed ? <Rise id={to}><T s={22} f="title" c="main">{to}</T></Rise> : <T s={22} f="title">{from}</T>}{changed ? <T s={16} c="soft" style={{ textDecorationLine: 'line-through' }}>{from}</T> : null}</View>;
 
   const line = (l: Line) => {
-    const st = statusOf(s, l.kind, l.kind === 'health' ? ['sleep'] : undefined), on = st === 'on' && (l.kind !== 'health' || slept), light = l.kind === 'health' && (on || rough) && !full, isOpen = open === l.kind, show = tried && !on, turned = l.kind === 'health' ? light : on;
-    const under = on ? l.made : l.kind === 'health' && rough ? 'Lighter, because you slept badly' : l.might;
+    const st = statusOf(s, l.kind, l.kind === 'health' ? ['sleep'] : undefined), on = st === 'on' && (l.kind !== 'health' || slept), light = l.kind === 'health' && (on || rough) && !full, isOpen = open === l.kind, show = isOpen && tried && !on, turned = l.kind === 'health' ? light : on;
+    const under = l.kind === 'health' && (on || rough) && full ? 'You kept 3 sets' : on ? l.made : l.kind === 'health' && rough ? 'Lighter, because you slept badly' : l.might;
     let body: ReactNode = null;
     if (isOpen) {
       if (on) body = <><T s={17}>{l.kind === 'health' ? 'Read from Apple Health this morning. It’s a suggestion, so you have the last word.' : ABOUT[l.kind].careful}</T><B row wrap g={10}>{l.kind === 'health' ? <Btn small kind="line" id="keep-three" label={full ? 'Take the lighter day' : 'Keep 3 sets'} onPress={() => setFull(!full)} /> : null}<Btn small kind="line" id={`stop-${l.kind}`} label={`Stop ${ABOUT[l.kind].doing}`} onPress={() => go({ type: 'use', kind: l.kind, on: false, say: `This line is yours again.` })} /></B></>;
@@ -37,7 +37,7 @@ export default function V2() {
         {l.kind === 'health' ? <B row g={10}><Pill id="rough" label="I slept badly" on={rough} onPress={() => setRough(!rough)} /></B> : null}
         <T s={16} c="soft">{`If you change your mind: ${WAY[l.kind][0].toLowerCase()}${WAY[l.kind].slice(1)}`}</T><Word id={`settings-${l.kind}`} label="Open iPhone Settings" onPress={() => go({ type: 'trip', kind: l.kind })} /></>;
       else body = <>
-        <B row g={8}><Pill grow id="as-now" label="As it is now" on={!tried} onPress={() => setTried(false)} /><Pill grow id="as-could" label={l.kind === 'health' ? 'After a short night' : 'With Form’s help'} on={tried} onPress={() => setTried(true)} /></B>
+        <B row g={8}><Pill grow id="as-now" label="As it is now" on={!tried} onPress={() => setTried(false)} /><Pill grow id="as-could" label={l.kind === 'health' ? 'Short night' : 'With Form’s help'} on={tried} onPress={() => setTried(true)} /></B>
         <T s={17}>{tried ? { health: 'One set fewer after a short night. You can always keep three.', camera: 'Phone on the floor, facing you. The reps count themselves.', mic: 'Press Speak and say “twelve at thirty”. You check it, then confirm.', notify: 'Your iPhone says “Time to train” at 6:00 PM on your training days.' }[l.kind] : { health: 'Planned from the workouts you logged.', camera: 'You tap once for each rep, or type the number.', mic: 'You type the reps and the weight.', notify: 'You open Form when it suits you.' }[l.kind]}</T>
         {tried ? <Rise id={l.kind}><B g={10}><Btn id={`use-${l.kind}`} label={l.yes} onPress={() => (st === 'resting' ? go({ type: 'ask', kind: l.kind, types: ['sleep'] }) : setLead(l.kind))} /><Btn kind="quiet" id={`hand-${l.kind}`} label={l.hand} onPress={() => setOpen(null)} /></B></Rise> : null}</>;
     }
@@ -50,6 +50,7 @@ export default function V2() {
     </B>;
   };
 
+  if (tab === 'set') return <Workout x={x} onBack={() => setTab('today')} onDone={() => { setDay(1); setOpen(null); setTab('today'); x.undo(); }} />;
   if (tab === 'see') return <B f={1}><Page id="see" head={<Back label="Today" onPress={() => setTab('today')} />}>
     <T s={34} f="title" head>What the plan is made from</T><T s={17} c="soft" mt={6} mb={16}>Always: the workouts you log. The rest is up to you, line by line.</T>
     {KINDS.map((k) => { const l = LINES.find((y) => y.kind === k)!; return <Go key={k} id={`see-${k}`} pic={PIC[k]} label={ABOUT[k].name} note={`${plain(statusOf(s, k))}. For the line “${l.name}”.`} onPress={() => { setTab('today'); setOpen(k); setTried(false); }} />; })}
@@ -57,7 +58,7 @@ export default function V2() {
   </Page>{tabs()}</B>;
 
   return <B f={1}>
-    <Page id={`today-${day}`} head={<TodayHead day={day} />}>
+    <Page id={`today-${day}`} head={<TodayHead day={day} />} foot={<Btn id="start" label="Start workout" onPress={() => setTab('set')} />} footGap={12}>
       <T s={34} f="title" head mt={8}>{WORKOUT.name}</T><T s={17} c="soft" mb={12}>{slept ? `${WORKOUT.about}. You slept ${SLEPT}.` : WORKOUT.about}</T>
       {LINES.slice(0, 3).map(line)}
       <B row mid spread minH={52}><T s={19} f="strong">Romanian deadlift</T><T s={16} c="soft">1 × 10, 40 kg</T></B><B row mid spread minH={52}><T s={19} f="strong">Calf raise</T><T s={16} c="soft">1 × 12, 8 kg each</T></B>

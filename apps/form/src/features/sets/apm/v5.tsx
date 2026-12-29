@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { B, Back, Btn, I, Page, Pill, Rise, Said, T, Tap, Word } from './kit';
-import { ABOUT, KINDS, NIGHTS, NOTHING_BACK, SQUAT, statusOf, WORKOUT, works, type Kind, type Night, type State, type Status } from './model';
-import { CameraView, Chips, Credit, Finished, Say, SetFoot, TapCount, TodayHead, useSet } from './parts';
+import { ABOUT, KINDS, NIGHTS, NOTHING_BACK, SQUAT, statusOf, WORKOUT, works, type Kind, type Night, type State, type Status, repsWord } from './model';
+import { CameraView, Chips, Credit, Finished, Say, SetFoot, TapCount, TodayHead, useLead, useSet } from './parts';
 import { useScreen, useX } from './store';
 import { WAY } from './system';
 
@@ -31,9 +31,11 @@ const heardNews = (kind: Kind, st: Status, trip: boolean): string => (trip ? (st
 export default function V5() {
   const { s, go, opening, tight } = useX(), direct = ['ask', 'yes', 'no', 'some', 'settings', 'back'].includes(opening);
   const [at, setAt] = useState<'today' | 'page' | 'set'>(direct || opening === 'see' ? 'page' : 'today'), [from, setFrom] = useState<'today' | 'set'>('today'), [open, setOpen] = useState<Kind | null>(direct ? (opening === 'some' ? 'health' : 'camera') : null), [day, setDay] = useState<0 | 1>(opening === 'later' ? 1 : 0), [night, setNight] = useState<Night | null>(null), x = useSet();
-  useScreen(`${at}-${open}-${day}-${x.phase}`);
+  const lead = useLead();
+  useScreen(`${at}-${open}-${day}-${x.phase}-${lead.open}`);
   const show = (k: Kind) => { setFrom(at === 'set' ? 'set' : 'today'); setOpen(k); setAt('page'); if (s.news) go({ type: 'heard' }); };
 
+  if (lead.page) return lead.page;
   if (at === 'page') return <Page id="page" gutter={26} head={<Back label={from === 'set' ? 'Your set' : 'Today'} onPress={() => { setAt(from); setOpen(null); go({ type: 'heard' }); }} />}>
     <T s={36} f="title" head>What Form can see</T><T s={17} c="soft" mt={6} mb={10}>Touch a sentence to change it.</T>
     {KINDS.map((k) => { const st = statusOf(s, k), isOpen = open === k, news = s.news?.kind === k ? s.news : null; return <View key={k}>
@@ -42,7 +44,7 @@ export default function V5() {
         {news && !(news.from === 'question' && st === 'on') ? <T s={17} f="strong" accessibilityLiveRegion="polite">{heardNews(k, st, news.from === 'trip')}</T> : null}
         {st === 'on' ? <><T s={17}>{ABOUT[k].careful}</T><Btn kind="line" id={`stop-${k}`} label={CHANGE[k][2]} onPress={() => (k === 'health' ? go({ type: 'forget', say: 'Form stopped reading and deleted its copy.' }) : go({ type: 'use', kind: k, on: false, say: 'The sentence is back as it was.' }))} /></>
           : st === 'off' || st === 'nothing' ? <><T s={17}>{WAY[k]}</T>{k === 'health' ? <T s={16} c="soft">Form can’t open that page for you, only Settings itself.</T> : null}<Btn kind="line" id={`settings-${k}`} label="Open iPhone Settings" onPress={() => go({ type: 'trip', kind: k })} /></>
-            : <><T s={17}>{`${ABOUT[k].does} ${ABOUT[k].careful}`}</T><Btn id={`yes-${k}`} label={CHANGE[k][0]} onPress={() => go({ type: 'ask', kind: k, types: ['sleep'] })} /><Btn kind="line" id={`leave-${k}`} label={CHANGE[k][1]} onPress={() => setOpen(null)} /></>}
+            : <><T s={17}>{`${ABOUT[k].does} ${ABOUT[k].careful}`}</T><Btn id={`yes-${k}`} label={CHANGE[k][0]} onPress={() => lead.ask(k)} /><Btn kind="line" id={`leave-${k}`} label={CHANGE[k][1]} onPress={() => setOpen(null)} /></>}
       </B></Rise> : null}
     </View>; })}
     <Said mt={8} />
@@ -53,7 +55,7 @@ export default function V5() {
   if (at === 'set') return <Page id={x.phase} gutter={24} head={<Back label={WORKOUT.name} onPress={() => setAt('today')} />} foot={<SetFoot x={x} />}><B g={tight ? 8 : 14}>
     <T s={34} f="title" head>{SQUAT.name}</T><Chips x={x} />
     {x.phase === 'lift' ? <><B h={tight ? 190 : 290} bg="mist" r={26} p={6}>{works(s, 'camera') ? <CameraView x={x} /> : <TapCount x={x} />}</B><Sentence kind="camera" size={20} onPress={() => show('camera')} />{works(s, 'camera') ? <Credit /> : null}</>
-      : <Rise id="rest"><B g={10}><B row mid spread><T s={20} f="title">{`${x.value} reps logged. Rest 1:30`}</T><Word id="undo-set" label="Undo" onPress={x.undo} /></B>
+      : <Rise id="rest"><B g={10}><B row mid spread><T s={20} f="title">{`${repsWord(x.value)} logged. Rest 1:30`}</T><Word id="undo-set" label="Undo" onPress={x.undo} /></B>
         <B h={tight ? 140 : 200} bg="mist" r={26} p={6}>{works(s, 'mic') ? <Say note={x.note} onText={x.setNote} /> : <B f={1} bg="card" r={20} centre g={10} p={12}><T s={17} c={x.note ? 'ink' : 'soft'} mid>{x.note ? `“${x.note}”` : 'A note for next time'}</T><B row wrap g={8} style={{ justifyContent: 'center' }}>{['Felt steady', 'Heavy today'].map((w) => <Pill key={w} id={`note-${w}`} label={w} on={x.note === w} onPress={() => x.setNote(x.note === w ? '' : w)} />)}</B></B>}</B>
         <Sentence kind="mic" size={20} onPress={() => show('mic')} /></B></Rise>}
   </B></Page>;
