@@ -1,0 +1,36 @@
+{
+  "code": "CWB",
+  "new": true,
+  "title": "Making the website yours: ten takes",
+  "state": "draft",
+  "summary": "Ten working website designs for choosing what the start page shows, making a report from a question and choosing the tabs, drawn for a computer first.",
+  "changes": [
+    "1. Standard: the page is its own editor; point at a piece in the side drawer and it appears on the page before you keep it.",
+    "2. Standard: ask in your own words, read the answer, keep it; your start page is the questions you kept.",
+    "3. Standard: three pages for planning, before and after training, and the week decides which one opens.",
+    "4. Standard: borrow a finished page for a week; it goes back by itself unless you keep it.",
+    "5. Refined: write your page like a letter with live numbers in the sentences; a question can be answered under its line.",
+    "6. Refined: no settings; two pages that differ in one thing, and you say which is better, five times.",
+    "7. Refined: one sheet of paper is the whole page; the same sheet can be made for a coach or physio and shared by choice.",
+    "8. Clinical: website and phone side by side, and you move things from one to the other.",
+    "9. Clinical: look closer at your training, then keep the view you ended up in as start page or tab.",
+    "10. Clinical: Form suggests changes on the page with its reasons, you decide, and every change can be put back."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "notes": "This is a website set. Every version is drawn for 1280x800 first and checked at 390x844. Mouse, keyboard and touch all work.",
+  "screens": [
+    { "title": "1. Standard: change it right where it is", "path": "?gallery=1&page=set-cwb&chrome=0&v=1" },
+    { "title": "2. Standard: ask, and keep the answer", "path": "?gallery=1&page=set-cwb&chrome=0&v=2" },
+    { "title": "3. Standard: a page for each moment of the week", "path": "?gallery=1&page=set-cwb&chrome=0&v=3" },
+    { "title": "4. Standard: borrow a finished page for a week", "path": "?gallery=1&page=set-cwb&chrome=0&v=4" },
+    { "title": "5. Refined: write your page", "path": "?gallery=1&page=set-cwb&chrome=0&v=5" },
+    { "title": "6. Refined: this one, or this one?", "path": "?gallery=1&page=set-cwb&chrome=0&v=6" },
+    { "title": "7. Refined: one sheet, for you or someone who helps you", "path": "?gallery=1&page=set-cwb&chrome=0&v=7" },
+    { "title": "8. Clinical: website and phone side by side", "path": "?gallery=1&page=set-cwb&chrome=0&v=8" },
+    { "title": "9. Clinical: look closer and keep the view", "path": "?gallery=1&page=set-cwb&chrome=0&v=9" },
+    { "title": "10. Clinical: Form suggests, you decide", "path": "?gallery=1&page=set-cwb&chrome=0&v=10" }
+  ]
+}
