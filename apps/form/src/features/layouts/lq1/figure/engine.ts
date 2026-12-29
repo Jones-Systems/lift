@@ -20,13 +20,15 @@ const VIEW: Record<MoveId, readonly [number, number, number]> = {
 const JOINT: Record<Exclude<Spot, 'bar'>, string> = { feet: 'footL', knees: 'tibL', hips: 'pelvis', back: 'thorax', elbows: 'ulnaL', shoulders: 'humL' };
 const LONGEST = 1500, SHORTEST = 260;
 /** How much closer the camera comes to one part of the body, and how quickly. */
-const NEAR = 1.75, GLIDE_MS = 150;
+const NEAR = 1.55, GLIDE_MS = 150;
+/** In a lineup everyone is drawn to one scale: metres to each side, metres up and down, and the height looked at. */
+const LINED = { wide: 1.12, tall: 0.78, middle: 0.66 } as const;
 
 export class FigureEngine {
   readonly canvas = document.createElement('canvas'); readonly bones: readonly string[];
   private readonly player: MotionPlayer; private readonly renderer: FormRenderer; private readonly watch: ResizeObserver;
   private host: HTMLElement | null = null; private shown: FigureProps | null = null; private raf = 0;
-  private from = 0; private to = 0; private ms = 0; private began = 0; private whole = false; private turned = 0;
+  private from = 0; private to = 0; private ms = 0; private began = 0; private whole = false; private turned = 0; private lined = 0;
   /** Where the camera looks and how close it is, on its way to where it should. */ private aim: number[] | null = null; private last = 0;
 
   constructor(bin: ArrayBuffer) {
@@ -42,7 +44,7 @@ export class FigureEngine {
     for (const end of ['pointerup', 'pointercancel']) this.canvas.addEventListener(end, () => { x = null; });
   }
 
-  attach(host: HTMLElement): void { this.host = host; this.shown = null; this.turned = 0; host.append(this.canvas); this.wake(); }
+  attach(host: HTMLElement): void { this.host = host; this.shown = null; this.turned = 0; this.lined = 0; host.append(this.canvas); this.wake(); }
   detach(host: HTMLElement): void { if (this.host !== host) return; this.host = null; this.shown = null; this.canvas.remove(); cancelAnimationFrame(this.raf); this.raf = 0; }
 
   show(next: FigureProps): void {
@@ -51,6 +53,7 @@ export class FigureEngine {
       this.player.load(EXERCISE_FILES[next.move]); this.turned = 0; this.whole = false; this.aim = null;
       const after = MOVES[MOVES.findIndex((m) => m.id === next.move) + 1]; if (after) window.setTimeout(() => this.player.preload(EXERCISE_FILES[after.id]), 900);
     }
+    if (was?.lineup?.join() !== next.lineup?.join()) this.lined = 0;
     const seconds = this.player.frame.track?.seconds ?? 4;
     if ((next.run ?? 0) > (was?.run ?? 0)) { this.whole = true; this.from = 0; this.to = 1; this.ms = seconds * 1000; this.began = now; }
     else if (fresh || next.direct) { this.whole = false; this.from = this.to = next.at; this.ms = 0; }
@@ -85,6 +88,7 @@ export class FigureEngine {
   private draw(now: number): void {
     const { player, renderer: r } = this, o = this.shown!, w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (w < 2 || h < 2) return;
     const [yaw, pitch, zoom] = o.view ?? VIEW[o.move], aim = this.aim ?? [...r.middle, 1], view: View = { x: 0, y: 0, w, h, yaw: yaw + this.turned, pitch, zoom: zoom * aim[3], focus: aim.slice(0, 3), shift: o.shift ?? 0, rise: o.rise ?? 0 };
+    if (o.lineup) { this.drawLineup(o.lineup, view, now); return; }
     if (o.moments) { this.drawMoments(o.moments, view, now); return; }
     r.render(player.frame, [view]); o.onPlaces?.(this.places(view));
   }
@@ -93,6 +97,15 @@ export class FigureEngine {
     const { player, renderer: r } = this, t = player.frame.t, live = moments.reduce((best, m, i) => (Math.abs(m - this.shown!.at) < Math.abs(moments[best] - this.shown!.at) ? i : best), 0), w = v.w / moments.length;
     const one = (i: number, when: number) => { player.seek(when); player.advance(now); r.render(player.frame, [{ ...v, x: i * w, w }]); };
     moments.forEach((m, i) => { if (i !== live) one(i, m); }); one(live, t);
+  }
+  /** One more movement is worked out in each frame, so the first is there at once and nothing waits for the last. */
+  private drawLineup(moves: readonly MoveId[], v: View, now: number): void {
+    const { player, renderer: r } = this, h = v.h / moves.length; this.lined = Math.min(moves.length, this.lined + 1);
+    moves.slice(0, this.lined).forEach((id, i) => {
+      const cues = MOVES.find((m) => m.id === id)?.cues; player.load(EXERCISE_FILES[id]); player.seek(cues?.[1].at ?? 0); player.advance(now); r.follow(player.frame);
+      const [yaw, pitch] = VIEW[id], one: View = { ...v, y: i * h, h, yaw, pitch, zoom: 1 }; r.render(player.frame, [{ ...one, distance: r.reach(one, LINED.wide, LINED.tall), focus: [0, LINED.middle, r.middle[2]] }]);
+    });
+    if (this.lined < moves.length) this.wake();
   }
   private spot(spot: Spot): readonly number[] | null {
     const { row, track } = this.player.frame; if (!track) return null; const joint = (name: string) => { const o = this.bones.indexOf(name) * STRIDE + 4; return o < 4 ? null : [row[o], row[o + 1], row[o + 2]]; };

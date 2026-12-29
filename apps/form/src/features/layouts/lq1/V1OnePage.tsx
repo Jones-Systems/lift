@@ -1,12 +1,9 @@
 // 1. One page. The app opens on the workout itself: the first exercise and the whole list are already there. Start turns
 // into Log in the same spot, and nothing else moves.
 import { ScrollView, View } from 'react-native';
-import { Contents, halfDone, headline, leftLine, Main, Marks, Others, Person, Quiet, RestLine, Round, Sets, Sheet, Stages, Step, Swap, T, Tap, Undo, useCue, useFlow, useLog } from './kit';
-import { against, isDone, moveOf, planText, PLANS, setText, type MoveId } from './model';
+import { Contents, halfDone, headline, leftLine, Main, Marks, Others, Person, Quiet, RestLine, Round, Sets, Sheet, SIDE, Stages, Step, Swap, T, Tap, Undo, useCue, useFlow, useLog } from './kit';
+import { against, isDone, moveOf, planText, PLANS, setText } from './model';
 import { at, col, flex, least, pad, row, up, Z } from './tokens';
-
-/** Seen more from the side here, where the person has half the width. */
-const SIDE: Partial<Record<MoveId, readonly [number, number, number]>> = { 'back-squat': [1.02, 0.1, 1.02], 'bent-over-row': [1.3, 0.12, 1.02], 'reverse-lunge': [1.3, 0.1, 1.06] };
 
 export function OnePage() { return <Stages open={<Page />} work={<Page />} />; }
 
@@ -31,7 +28,7 @@ function Page() {
           <><T s={(short ? 34 : 42) * skin.hero} w="bold" head>{half ? 'Pick up where you stopped' : PLANS[s.plan].name}</T><T s={18} w="num" style={up(6)}>{half ? leftLine(s) : headline(s)}</T><Undo where="plan" style={up(4)} /></>
         )}
         <View style={[{ flexDirection: 'row', flexGrow: 1, minHeight: short ? (work ? 150 : 236) : 260 }, up(short ? 4 : 10)]}>
-          <View style={[{ width: '50%', justifyContent: work ? 'center' : 'flex-end' }, col(work ? 10 : short ? 2 : 9)]}>
+          <View style={[{ width: '50%', justifyContent: 'center' }, col(work ? 10 : short ? 2 : 14)]}>
             {work ? others.map(({ c, i }) => (
               <Tap key={c.when} label={`${c.when}: ${c.say}`} on={() => act({ type: 'cue', cue: i })} testID={`cue-${i}`} style={pad(4, 0)}><T s={16} c="soft">{c.when}</T><T s={18} w="strong">{c.say}</T></Tap>
             )) : s.slots.map((x) => { const m = moveOf(x.id), now = x.id === s.at, over = isDone(s, x.id); return (

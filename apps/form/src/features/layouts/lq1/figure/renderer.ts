@@ -203,6 +203,8 @@ export class FormRenderer {
 
   /** The point a camera looks at when nothing else is asked of it. */
   get middle(): number[] { const b = this.bounds; return [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2]; }
+  /** Distance at which so many metres to each side, and up and down, fit this view, whatever the movement. */
+  reach(v: View, wide: number, tall: number): number { return Math.max(tall, wide / (v.w / v.h)) / Math.tan(FOV / 2); }
   /** Distance at which the whole rep fits this view. */
   fit(v: View): number {
     const b = this.bounds, fov = FOV, aspect = v.w / v.h, cy = Math.sin(v.yaw), cz = Math.cos(v.yaw);

@@ -24,8 +24,8 @@ export const WHITE: Skin = {
 };
 /** 9. Raised white sheets on a cool grey page. */
 export const SHEETS: Skin = { ...CLINIC, paper: '#e4ecf1', tint: '#eaf1f5', line: '#c0cfd9', clear: '#e4ecf100', lift: '#e4ecf1' };
-/** 10. White while you get ready, one calm steel tone from edge to edge while you lift. */
-export const TONE: Skin = { ...CLINIC, lift: '#c5dae7', hero: 1.16, line: '#bccdd8' };
+/** 10. One calm steel tone stands low behind the button and rises over the whole screen while you lift. */
+export const TONE: Skin = { ...CLINIC, lift: '#c5dae7', soft: '#3a5361', hero: 1.16, line: '#a9bfcd' };
 
 /** Sizes every version shares. */
 export const Z = { edge: 20, target: 48, button: 58, lip: 5, wide: 440, tall: 956, short: 720, pressed: 0.62, off: 0.38, slot: 28, quick: 180, calm: 240, slow: 420, line: 3 } as const;

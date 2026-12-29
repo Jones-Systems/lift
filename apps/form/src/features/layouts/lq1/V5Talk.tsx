@@ -13,7 +13,7 @@ export function Talk() { return <Stages open={<Thread />} work={<Thread />} />; 
 
 function Thread() {
   const { s, act, skin, top, bottom, short, now, calm, big } = useFlow(), { move, cue, say, sets, done } = useCue(), work = s.stage === 'work', half = halfDone(s), change = s.panel === 'change';
-  const [past, setPast] = useState<Line[]>([]), [text, setText_] = useState(''), [own, setOwn] = useState<Partial<Record<MoveId, string>>>({}), [run, setRun] = useState(0), [see, setSee] = useState(false), roll = useRef<ScrollView | null>(null), left = restLeft(s, now);
+  const [past, setPast] = useState<Line[]>(() => (s.undo ? [{ me: true, say: s.undo.say.replace(/^.*: /, '') }] : [])), [text, setText_] = useState(''), [own, setOwn] = useState<Partial<Record<MoveId, string>>>({}), [run, setRun] = useState(0), [see, setSee] = useState(false), roll = useRef<ScrollView | null>(null), left = restLeft(s, now);
   useEffect(() => { const id = setTimeout(() => roll.current?.scrollToEnd({ animated: !calm }), 30); return () => clearTimeout(id); }, [past.length, s.at, s.cue, s.stage, s.panel, see, calm]);
 
   const list = s.slots.map((x) => moveOf(x.id).name.toLowerCase().replace('bent-over row', 'row').replace('reverse lunge', 'lunge').replace('push-up', 'push-ups')).join(', ');
@@ -53,6 +53,7 @@ function Thread() {
       {work ? <Marks style={{ marginHorizontal: Z.edge }} /> : null}
 
       <ScrollView ref={roll} style={flex()} showsVerticalScrollIndicator={false} contentContainerStyle={[pad(16, Z.edge + 2), { flexGrow: 1, justifyContent: 'flex-end' }]}>
+        {see || past.length > (short ? 0 : 4) ? null : <View style={[{ flexGrow: 1, minHeight: short ? 150 : 210, marginHorizontal: -Z.edge }]}><Person {...(work ? {} : { at: move.cues[1].at })} /></View>}
         {past.map((l, i) => l.me ? <View key={i} style={[{ alignSelf: 'flex-end' }, rad(20), bg(skin.tint), pad(8, 16), up(8), wide('80%')]}><T s={17} w="num">{l.say}</T></View> : <T key={i} s={17} c="soft" style={[up(18), wide('86%')]}>{l.say}</T>)}
         {s.undo ? <Tap testID="undo" label={`Undo: ${s.undo.say}`} on={() => { act({ type: 'undo' }); setPast((p) => [...p, { say: 'Taken back.' }]); }} style={[row(6), { alignSelf: 'flex-end' }]}><Icon g="undo" size={18} c="steel" /><T s={16} w="strong" c="steel">Undo</T></Tap> : null}
         {see && work ? <View style={[high(short ? 170 : 250), up(8)]}><Person run={run} /></View> : null}

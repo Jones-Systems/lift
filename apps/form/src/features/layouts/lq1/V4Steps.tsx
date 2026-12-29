@@ -28,7 +28,7 @@ function Climb() {
         {work && show ? <View style={[at({ left: 0, right: 0, top: 0, bottom: -tall * 0.35 })]}><Person run={run} /></View> : null}
         {work ? (
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: short ? 8 : 22 }}>
-            <Swap id={`${s.at}${say}`} style={wide(show ? '58%' : '92%')}><T s={17} w="strong" c="liveInk">{cue.when}</T><T s={(show ? 28 : short ? 36 : 46) * skin.hero} w="bold">{say}</T><T s={17} c="soft" style={[up(10), wide('86%')]}>{cue.more}</T></Swap>
+            <Swap id={`${s.at}${say}`} style={wide(show ? '58%' : short ? '100%' : '92%')}><T s={17} w="strong" c="liveInk">{cue.when}</T><T s={(show ? 28 : short ? 32 : 46) * skin.hero} w="bold">{say}</T><T s={17} c="soft" style={[up(10), wide('86%')]}>{cue.more}</T></Swap>
             <Quiet small say={show ? 'Hide the movement' : 'Show me'} icon={show ? 'close' : 'play'} fill={false} tone="steel" on={() => { setShow(!show); setRun((n) => n + 1); }} style={[{ alignSelf: 'flex-start' }, up(4)]} testID="show" />
             <Undo where="order" />
           </ScrollView>

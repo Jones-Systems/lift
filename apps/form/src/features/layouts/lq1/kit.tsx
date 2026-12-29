@@ -8,7 +8,7 @@ import { useReduceMotion } from '../../shared/motionProvider';
 import { Figure } from './figure/Figure';
 import type { FigureProps } from './figure/figureProps';
 import {
-  against, clock, doneSets, isDone, liftedOf, logsOf, minutesLeft, minutesOf, moveOf, openAt, PLAN_IDS, PLANS, planText, reduce, restLeft, setText, totalSets, type Action, type Cue, type Move, type State, type Where,
+  against, clock, doneSets, isDone, liftedOf, logsOf, minutesLeft, minutesOf, moveOf, openAt, PLAN_IDS, PLANS, planText, reduce, restLeft, setText, totalSets, type Action, type Cue, type Move, type MoveId, type State, type Where,
 } from './model';
 import { at, bg, box, CLINIC, col, edge, flex, glide, high, least, pad, rad, row, see, type, up, wide, Z, type Skin } from './tokens';
 
@@ -108,6 +108,8 @@ export function Swap({ id, from = 'up', far = 10, style, children }: { id: strin
 export function useCue(): { move: Move; cue: Cue; index: number; say: string; sets: number; done: number } {
   const { s } = useFlow(), move = moveOf(s.at), cue = move.cues[s.cue]; return { move, cue, index: s.cue, say: s.other ? cue.other : cue.say, sets: s.slots.find((x) => x.id === s.at)?.sets ?? 0, done: logsOf(s, s.at).length };
 }
+/** Seen more from the side, where the person has little width. */
+export const SIDE: Partial<Record<MoveId, readonly [number, number, number]>> = { 'back-squat': [0.94, 0.1, 0.94], 'bent-over-row': [1.3, 0.12, 0.98], 'reverse-lunge': [1.3, 0.1, 1] };
 /** The person, standing at the moment of the cue. */
 export function Person(props: Partial<FigureProps>) {
   const { s, calm, skin } = useFlow(), { move, cue } = useCue(); return <Figure move={move.id} at={cue.at} calm={calm} look={skin.look} label={`${move.name}, ${cue.when.toLowerCase()}`} {...props} key={s.stage === 'done' ? 'done' : 'live'} />;
@@ -124,7 +126,7 @@ export function RestLine({ style, empty }: { style?: StyleProp<ViewStyle>; /** S
           <T s={17} w="num" even c={left ? 'ink' : 'liveInk'} lines={1}>{left ? `Rest ${clock(left)}` : 'Rested, go when you like'}</T>
         </View>
       ) : <View style={flex()}>{empty}</View>}
-      <Undo where="log" say={false} /><View />
+      <Undo where="log" say={false} />
       {s.undo ? null : s.rest ? <Quiet say="End rest" fill={false} tone="steel" on={() => act({ type: 'rested' })} /> : null}
     </View>
   );

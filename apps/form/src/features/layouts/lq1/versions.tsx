@@ -24,6 +24,6 @@ export const VERSIONS: readonly Version[] = [
   version('7. One button', <OneButton />),
   version('8. Cues on the body, close up on white', <OnTheBody close />, WHITE),
   version('9. The rep as a line, three moments', <RepLine moments />, SHEETS),
-  version('10. One button, a calm colour for the lift', <OneButton />, TONE),
+  version('10. One button, a calm colour for the lift', <OneButton tide />, TONE),
 ];
 export const versionAt = (v: string | null): Version => VERSIONS[Math.min(VERSIONS.length, Math.max(1, Number(v) || 1)) - 1];

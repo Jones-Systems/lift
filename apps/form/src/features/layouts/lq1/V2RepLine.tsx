@@ -1,13 +1,13 @@
 // 2. The rep as a line. Height of the bar over time, left to right, with each cue at its moment. Slide along it and the
-// person follows. The workout opens the same way: 42 minutes from left to right.
+// person follows. The workout opens the same way: five movements down one line, and a tap says the first cue of each.
 // New here: a count for the rep (seconds down, seconds up), played once when asked.
 import { useMemo, useRef, useState } from 'react';
 import { PanResponder, ScrollView, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { EXERCISE_FILES } from '../../shared/figure3d/exercises';
-import { goOn, halfDone, headline, leftLine, Main, Others, Person, Quiet, RestLine, Round, Stages, Swap, T, Tap, Undo, useCue, useFlow, useLog } from './kit';
+import { goOn, halfDone, headline, leftLine, Main, Others, Person, Quiet, RestLine, Round, SIDE, Stages, Swap, T, Tap, Undo, useCue, useFlow, useLog } from './kit';
 import { against, isDone, loadText, logsOf, minutesOf, moveOf, planText, PLANS, setText, type MoveId } from './model';
-import { at, bg, box, col, edge, flex, glide, high, least, pad, rad, raised, row, up, wide, Z } from './tokens';
+import { at, bg, box, col, edge, flex, glide, high, least, pad, rad, raised, row, see, up, wide, Z } from './tokens';
 
 type Tempo = { first: string; start: number; out: number; end: number; back: number };
 const tempoOf = (id: MoveId) => (EXERCISE_FILES[id] as unknown as { tempo: Tempo }).tempo;
@@ -18,31 +18,31 @@ function depthAt(t: Tempo, x: number): number {
   return now < t.start + t.out + t.end ? 1 : 1 - ease((now - t.start - t.out - t.end) / t.back);
 }
 
-export function RepLine({ moments }: { /** Three moments of the rep side by side, on a raised sheet with the line. */ moments?: boolean }) { return <Stages open={<Open />} work={<Work moments={moments} />} />; }
+export function RepLine({ moments }: { /** Three moments of the rep side by side, on a raised sheet with the line. */ moments?: boolean }) { return <Stages open={<Open moments={moments} />} work={<Work moments={moments} />} />; }
 
-function Open() {
-  const { s, act, skin, top, bottom, short, w } = useFlow(), half = halfDone(s), [seen, setSeen] = useState<MoveId>(s.at), shown = s.slots.some((x) => x.id === seen) ? seen : s.at, move = moveOf(shown), slot = s.slots.find((x) => x.id === shown)!;
-  const change = s.panel === 'change', long = Math.max(w * 1.9, 700); let from = 0;
+function Open({ moments }: { moments?: boolean }) {
+  const { s, act, skin, top, bottom, short, large } = useFlow(), half = halfDone(s), [seen, setSeen] = useState<MoveId>(s.at), shown = s.slots.some((x) => x.id === seen) ? seen : s.at, change = s.panel === 'change'; let from = 0;
   return (
     <View style={[flex(), { paddingTop: top, paddingBottom: bottom }]} testID="rep-line-open">
       <View style={pad(0, Z.edge)}>
         <View style={[row(8, { justifyContent: 'space-between' }), least(48)]}><T c="soft">Tuesday</T><Quiet say={change ? 'Keep this one' : half ? 'Other options' : 'Change'} icon={change ? 'check' : 'swap'} fill={false} tone="steel" on={() => act({ type: 'panel', panel: change ? null : 'change' })} testID="change" /></View>
-        <T s={(short ? 32 : 40) * skin.hero} w="bold" head>{half ? 'Half done, still here' : PLANS[s.plan].name}</T><T s={18} w="num" style={up(6)}>{half ? leftLine(s) : headline(s)}</T><Undo where="plan" />
+        <T s={(short ? 32 : 40) * skin.hero} w="bold" head>{half ? 'Half done, still here' : PLANS[s.plan].name}</T><T s={18} w="num" style={up(short ? 2 : 6)}>{half ? leftLine(s) : headline(s)}</T><Undo where="plan" />
       </View>
       {change ? <ScrollView style={up(12)} contentContainerStyle={pad(0, 6)}><Others /></ScrollView> : (
-        <>
-          <View style={[flex(), { minHeight: 150 }]}><Person move={shown} at={move.cues[0].at} /></View>
-          <View style={pad(0, Z.edge)}><Swap id={shown} from="side"><T s={24} w="strong">{move.name}</T><T s={17} w="num" c="soft">{logsOf(s, shown).length ? logsOf(s, shown).map(setText).join('  ') : planText(move, slot.sets)}</T><T s={17} style={up(4)} lines={1}>{move.cues[0].say}</T></Swap></View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[pad(0, Z.edge), { width: long }]} style={[{ flexGrow: 0 }, up(short ? 10 : 18)]}>
-            {s.slots.map((x) => { const m = moveOf(x.id), min = minutesOf([x]), start = from, on = x.id === shown, over = isDone(s, x.id); from += min; return (
-              <Tap key={x.id} label={`${m.name}, from minute ${start}`} chosen={on} on={() => setSeen(x.id)} style={[{ flex: min }, pad(4, 0), least(78)]}>
-                <View style={[row(0), high(20)]}><View style={[flex(), high(on ? 10 : 4), rad(5), bg(over ? skin.steel : on ? skin.live : skin.line), { marginRight: 4 }, glide('height, background-color', Z.calm)]} /></View>
-                <T s={16} w={on ? 'strong' : 'text'} lines={1}>{m.name}</T><T s={16} w="num" c="soft">{start}–{start + min} min</T>
-              </Tap>); })}
-          </ScrollView>
-        </>
+        <View style={[flex(), up(short ? 6 : 14), moments ? [bg(skin.panel), rad(skin.round.l), raised(skin), { marginHorizontal: 10, overflow: 'hidden' }] : null]}>
+          <View style={at({ top: 0, bottom: 0, right: 0, left: '46%' })}><Person lineup={s.slots.map((x) => x.id)} label="The exercises of this workout, in order" /></View>
+          <View style={[at({ top: 24, bottom: 24, left: Z.edge + 6 }), { width: 3 }, rad(2), bg(skin.line)]} />
+          {s.slots.map((x) => { const m = moveOf(x.id), min = minutesOf([x]), start = from, on = x.id === shown, over = isDone(s, x.id), did = logsOf(s, x.id); from += min; return (
+            <Tap key={x.id} label={`${m.name}, ${planText(m, x.sets)}, from minute ${start}. ${m.cues[0].say}`} chosen={on} on={() => setSeen(x.id)} style={[flex(), row(14), { paddingLeft: Z.edge }]}>
+              <View style={[box(15), rad(8), bg(over ? skin.steel : on ? skin.live : moments ? skin.panel : skin.paper), edge(over ? skin.steel : on ? skin.live : skin.steel, 2.5), glide('background-color, border-color', Z.quick)]} />
+              <View style={wide(large ? '62%' : '50%')}>
+                <T s={19} w="strong" lines={1}>{m.name}</T>
+                <Swap id={on ? 'cue' : 'plan'} from="side" far={6}>{on && !did.length ? <T s={16} lines={2}>{m.cues[0].say}</T> : <T s={16} w="num" c="soft" lines={1}>{did.length ? did.map(setText).join('  ') : planText(m, x.sets).replace(' hand', '')}</T>}</Swap>
+              </View>
+            </Tap>); })}
+        </View>
       )}
-      <View style={[pad(0, Z.edge), up(10)]}><Main say={half ? 'Continue' : 'Start'} sub={half ? goOn(s) : undefined} on={() => act({ type: 'start' })} /></View>
+      <View style={[pad(0, Z.edge), up(short ? 8 : 14)]}><Main say={half ? 'Continue' : 'Start'} sub={half ? goOn(s) : undefined} on={() => act({ type: 'start' })} /></View>
     </View>
   );
 }
@@ -60,7 +60,8 @@ function Work({ moments }: { moments?: boolean }) {
       <View style={[row(4), pad(0, Z.edge), least(48)]}><View style={flex()}><T s={20} w="strong" head lines={1}>{move.name}</T><T s={16} c="soft" lines={1}>{against(s.draft, move)}</T></View><Round g="close" label="Stop for now" on={() => act({ type: 'leave' })} fill="none" testID="leave" /></View>
       <Undo where="order" style={pad(0, Z.edge)} />
       <View style={[flex(), moments ? [bg(skin.panel), rad(skin.round.l), raised(skin), { marginHorizontal: 10, marginTop: 6, paddingTop: 4, overflow: 'hidden' }] : null]}>
-      <View style={[flex(), { minHeight: 130 }]}><Person at={now} direct={held !== null && !playing} run={run} moments={moments ? move.cues.map((c) => c.at) : undefined} onMoment={(t) => { if (!playing) return; setHeld(t); const i = nearest(t); if (i !== s.cue) act({ type: 'cue', cue: i }); }} onEnd={() => { setHeld(null); setPlaying(false); act({ type: 'cue', cue: 0 }); }} /></View>
+      <View style={[flex(), { minHeight: 130 }]}><Person view={moments ? SIDE[move.id] : undefined} at={now} direct={held !== null && !playing} run={run} moments={moments ? move.cues.map((c) => c.at) : undefined} onMoment={(t) => { if (!playing) return; setHeld(t); const i = nearest(t); if (i !== s.cue) act({ type: 'cue', cue: i }); }} onEnd={() => { setHeld(null); setPlaying(false); act({ type: 'cue', cue: 0 }); }} />
+        {moments ? <View pointerEvents="none" style={[at({ top: 0, bottom: 0, left: 0, right: 0 }), row(0, { alignItems: 'stretch' })]}>{move.cues.map((c, i) => <View key={c.when} style={[flex(), bg(skin.panel), see(i === s.cue ? 0 : 0.58), glide('opacity', Z.calm)]} />)}</View> : null}</View>
 
       <View style={[pad(0, Z.edge), least(short ? 92 : 116)]}>
         <Swap id={`${s.at}${say}`} from="side" far={24} style={[wide('86%'), { alignSelf: s.cue === 0 ? 'flex-start' : s.cue === 1 ? 'center' : 'flex-end' }]}>

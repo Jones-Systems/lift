@@ -10,6 +10,7 @@ export type FigureProps = {
   /** Turn, height and closeness of the camera, instead of the movement's own. */ view?: readonly [number, number, number];
   /** Moves the person sideways and up inside the picture, in shares of it. */ shift?: number; rise?: number;
   /** Moves the camera in on one part of the body. */ near?: Spot | null; /** Three moments of the rep side by side, `at` being one of them. */ moments?: readonly number[];
+  /** Several movements in one picture, one above the other, each at the moment that shows it best. */ lineup?: readonly MoveId[];
   /** A finger turns the person. */ turns?: boolean; onPlaces?: (places: Places) => void;
   /** The moment on screen while a whole rep plays. */ onMoment?: (t: number) => void; onEnd?: () => void;
 };
