@@ -31,10 +31,15 @@ test('the words stay calm and each finding carries its own source', () => {
   assert.ok(!/!/.test(text));
   const {findings} = scenes.find(scene => scene.id === 's8');
   assert.deepEqual(findings.map(item => item.age), ['40', '60', '80']);
+  // An age may stand on its own; anything that states a result must name and link its study.
+  assert.equal(findings.filter(item => item.text).length, 2);
   for (const item of findings) {
+    if (!item.text) { assert.deepEqual(Object.keys(item), ['age']); continue; }
     assert.ok(html.includes(`href="${item.href}"`));
     assert.match(item.source, /et al\., \d{4}$/);
   }
+  assert.ok(text.includes('Supervised studies, not results from form.'));
+  assert.ok(text.includes('None of them is pictured here or connected with form.'));
 });
 
 test('each sample session adds up to the time it promises', () => {
@@ -43,4 +48,12 @@ test('each sample session adds up to the time it promises', () => {
     for (const {id, plan} of movements) assert.equal(plan[length][0] > 0, plan[length][1] > 0, `${id} ${length}`);
   }
   assert.ok(movements.every(move => move.swaps.length));
+  // Every set says how much: an amount of its own, or the minutes of a single set.
+  for (const move of movements) assert.ok(move.each || Object.values(move.plan).every(([, sets]) => sets < 2), move.id);
+});
+
+test('the page ends on the working sample with one name for the app', () => {
+  assert.ok(html.indexOf('id="end"') > html.indexOf('id="what"') && html.indexOf('id="end"') < html.indexOf('id="sample"'));
+  assert.ok(text.includes('Start where you are.'));
+  assert.ok(!/\bForm\b/.test(html));
 });
