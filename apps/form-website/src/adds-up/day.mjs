@@ -1,7 +1,7 @@
 import {escapeHtml as esc} from '../shell.mjs';
 import {addsUpPage, stepper, phone, fact, icons} from './kit.mjs';
 import {WEEKS, hoursText, hoursShort} from '../../public/adds-up-model.mjs';
-import {MOMENTS, SIZES, DAYS, MISSED, USUAL_DAYS, EXAMPLE, APP_WEEK, momentYear, momentSum, yearMinutes, yearSum, missedText, missedNote, minutesBy, shareText, endTitle, endText,
+import {MOMENTS, SIZES, DAYS, MISSED, USUAL_DAYS, EXAMPLE, APP_WEEK, momentYear, momentSum, yearMinutes, weekText, keptText, awayText, missedText, missedNote, minutesBy, shareText, endTitle, endText,
   scaleFor, weeklyOf, keptByWeek, missedWeeks, bandsAtEnd, hourMarks, markText, spread, placedList, daysText, minutesText, appSums, weekSoFar, lightCss} from '../../public/adds-up-day-model.mjs';
 
 const plan = EXAMPLE, year = yearMinutes(plan), scale = scaleFor(year), kept = keptByWeek(plan.missed), off = new Set(missedWeeks(plan.missed)), ticked = new Set(['breakfast']);
@@ -19,7 +19,7 @@ const moment = item => {
 <div class="mo-edit"><div class="mo-steps">${stepper({field: `minutes:${item.id}`, label: `Minutes, ${item.name}`, value: minutesText(one.minutes), less: 'Shorter', more: 'Longer', ...at(SIZES, one.minutes)})}${stepper({field: `days:${item.id}`, label: `Days a week, ${item.name}`, value: daysText(one.days), less: 'Fewer days', more: 'More days', ...at(DAYS, one.days)})}</div>
 <p class="mo-sum" data-sum>${esc(momentSum(one, plan.missed))}</p></div>
 ${note}
-<div class="mo-more"><button type="button" data-move="-1" aria-label="Move earlier"><span class="mo-long">Move earlier</span><span class="mo-brief">Earlier</span></button><button type="button" data-move="1" aria-label="Move later"><span class="mo-long">Move later</span><span class="mo-brief">Later</span></button><button type="button" data-out>Take out</button></div>
+<div class="mo-more"><button type="button" data-move="-1" aria-label="Move earlier"><span class="mo-long">Move earlier</span><span class="mo-brief">Earlier</span></button><button type="button" data-move="1" aria-label="Move later"><span class="mo-long">Move later</span><span class="mo-brief">Later</span></button><button type="button" data-out>Remove</button></div>
 </div></li>`;
 };
 
@@ -38,7 +38,7 @@ const labels = MOMENTS.map(item => {
 }).join('');
 const when = [[4, 'A month'], [26, 'Six months'], [52, 'A year']].map(([week, name]) => `<div style="--w:${week}"><dt>${name}</dt><dd data-by-week="${week}">${hoursShort(minutesBy(plan, week))}</dd></div>`).join('');
 
-const yearPicture = `<div class="yr"><p class="yr-total" data-fit style="--len:${hoursText(year).length}"><strong data-total>${hoursText(year)}</strong> <span>in a year</span></p><p class="yr-sum" data-year-sum>${yearSum(plan)}</p>
+const yearPicture = `<div class="yr"><p class="yr-total" data-fit style="--len:${hoursText(year).length}"><strong data-total>${hoursText(year)}</strong> <span>in a year</span></p><p class="yr-sum"><span data-year-week>${weekText(plan)}</span> <span data-year-kept>${keptText(plan)}</span> <a class="yr-away" href="#missed-weeks" data-to-missed><span data-year-away>${awayText(plan)}</span><span class="au-hide"> Change the weeks missed</span></a></p>
 <div class="yr-plot" data-plot data-numbers style="${numbers}"><div class="wks" role="img" aria-label="52 bars, one for each week. Each is as tall as the hours reached by then. A missed week has no bar.">${weeks()}</div><div class="yr-marks" aria-hidden="true">${mark}</div>
 <svg class="yr-lead" data-lead viewBox="0 0 20 1000" preserveAspectRatio="none" aria-hidden="true">${MOMENTS.map(item => `<path data-lead-of="${item.id}"/>`).join('')}</svg>
 <ul class="yr-labels" data-labels>${labels}</ul><p class="yr-empty" data-empty hidden>Nothing is placed yet. Add a session to see the year here.</p></div>
@@ -53,11 +53,11 @@ const screen = `<div class="app">
 <div class="app-block"><h3>Today</h3><ul class="app-today" data-app-today>${placedList(plan).map(one => `<li data-id="${one.id}"><button type="button" class="app-tick" data-tick="${one.id}" aria-pressed="${ticked.has(one.id)}"><span class="app-mark">${check}</span><span class="app-what"><span data-app-name>${esc(one.name)}</span><small>${minutesText(one.minutes)}</small></span></button></li>`).join('')}</ul><p class="app-note" role="status" data-app-note>Tap a session when it is done.</p></div>
 <div class="app-block"><h3>This week</h3><p class="app-line" data-app-week>${app.week} of ${app.plannedWeek} minutes</p><div class="app-bar" aria-hidden="true"><i data-app-bar style="width:${app.week / app.plannedWeek * 100}%"></i></div></div>
 <div class="app-block"><h3>Your year by week ${APP_WEEK}</h3><p class="app-line" data-app-year>${hoursText(app.year)}</p>
-<div class="app-shape"><div class="wks" data-numbers data-app-shape role="img" aria-label="Your hours week by week so far, with the weeks still to come in a paler tone" style="${numbers};${extra}">${weeks(week => week === APP_WEEK ? ' is-now' : week > APP_WEEK ? ' is-ahead' : '')}</div></div></div></div>`;
+<div class="app-shape"><div class="wks" data-numbers data-app-shape role="img" aria-label="Your hours week by week so far, with the weeks still to come in a paler tone" style="${numbers};--scale:${year / 60};${extra}">${weeks(week => week === APP_WEEK ? ' is-now' : week > APP_WEEK ? ' is-ahead' : '')}</div></div></div></div>`;
 
 const body = `<div class="light" aria-hidden="true"></div>
 <div class="where" data-where style="--light:${lightCss}">
-<div class="where-open"><h1>A few minutes in the day, hours in the year</h1><p class="where-lede">Add a short session wherever one fits.<span class="where-drag"> Drag it to another time if you like.</span></p></div>
+<div class="where-open"><h1>A few minutes a day, hours over a year</h1><p class="where-lede">Add a short session wherever one fits.<span class="where-drag"> Drag it to another time if you like.</span></p></div>
 <section class="where-year" aria-labelledby="year-name" data-pinned><h2 class="au-hide" id="year-name">What the year comes to</h2>${yearPicture}${missed('side')}</section>
 <section class="where-day" aria-labelledby="day-name"><h2 class="au-hide" id="day-name">An ordinary day</h2><div class="band" data-band aria-hidden="true"></div>
 <p class="day-end day-up" style="--at:0"><span class="mo-text">Getting up, 6:30 AM</span></p>
@@ -71,6 +71,6 @@ const body = `<div class="light" aria-hidden="true"></div>
 <section class="after"><div class="after-in"><div class="after-words"><h2 data-end-title>${endTitle(plan)}</h2>
 <p class="after-sum" data-end-text>${endText(plan)}</p>
 ${fact('chunks')}${fact('start')}</div>
-<div class="after-app" id="phone"><p class="after-app-says">In the app, the same plan sits on your Progress page.</p>${phone({screen})}</div></div></section>`;
+<div class="after-app" id="phone"><p class="after-app-says">In the app, your plan is on the Progress page. Here it is a Thursday in week ${APP_WEEK}.</p>${phone({screen})}</div></div></section>`;
 
-export const dayPage = () => addsUpPage({id: 'day', title: 'A few minutes in the day, hours in the year', description: 'Place short sessions where they fit in an ordinary day and see how many hours they come to in a year.', themeColor: '#dbe9ee', body});
+export const dayPage = () => addsUpPage({id: 'day', title: 'A few minutes a day, hours over a year', description: 'Place short sessions where they fit in an ordinary day and see how many hours they come to in a year.', themeColor: '#dbe9ee', body});

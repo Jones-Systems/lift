@@ -1,6 +1,6 @@
 import {createStore, step, count, hoursText, hoursShort, difference} from './adds-up-model.mjs';
 import {reducedMotion, whenSeen} from './adds-up-controls.mjs';
-import {MOMENTS, SIZES, DAYS, MISSED, USUAL_DAYS, EXAMPLE, momentOf, momentYear, momentSum, yearMinutes, yearSum, missedText, missedNote, minutesBy, shareText, endTitle, endText,
+import {MOMENTS, SIZES, DAYS, MISSED, USUAL_DAYS, EXAMPLE, momentOf, momentYear, momentSum, yearMinutes, weekText, keptText, awayText, missedText, missedNote, missedGap, minutesBy, shareText, endTitle, endText,
   scaleFor, weeklyOf, keptByWeek, missedWeeks, bandsAtEnd, hourMarks, markText, spread, placedList, daysText, minutesText, appSums, weekSoFar, lightAt} from './adds-up-day-model.mjs';
 
 const $ = (selector, from = document) => from.querySelector(selector);
@@ -72,7 +72,8 @@ function target() {
   const rem = hourHeight() / 6.25, tight = on.length * 2.3 * rem > plot.clientHeight;
   plot.style.setProperty('--count', on.length);
   if (plot.classList.toggle('is-tight', tight) !== wasTight) { wasTight = tight; paintMarks(plan, scaleFor(yearMinutes(plan))); }
-  const tops = spread(on.map(one => one.middle), Math.min((tight ? 1.14 : 2.3) * rem / plot.clientHeight, 1 / Math.max(1, on.length)));
+  // On a phone, short names follow a line of their own that says what they are.
+  const head = tight && !roomy.matches ? [0] : [], tops = spread([...head, ...on.map(one => one.middle)], Math.min((tight ? 1.14 : 2.3) * rem / plot.clientHeight, 1 / Math.max(1, on.length + head.length))).slice(head.length);
   return {push: pushes(), middle: Object.fromEntries(bands.map(one => [one.id, one.middle])), label: Object.fromEntries(bands.map(one => [one.id, one.on ? tops[on.indexOf(one)] : one.middle]))};
 }
 
@@ -83,7 +84,8 @@ function paintYear(plan, year) {
   plot.classList.toggle('is-back', year < before);
   before = year;
   for (const place of $$('[data-numbers]')) {
-    place.style.setProperty('--scale', scale);
+    // The small picture on the phone always fills its height.
+    place.style.setProperty('--scale', place === plot ? scale : year / 60 || 1);
     place.style.setProperty('--some', year ? 1 : 0);
     for (const [id, minutes] of weekly) {
       place.style.setProperty(`--m-${id}`, minutes);
@@ -105,10 +107,10 @@ function paintYear(plan, year) {
 function paintMarks(plan, scale) {
   const places = $$('[data-mark]'), marks = hourMarks(plan, scale), pitch = $('.wks', plot).offsetWidth / 52, rem = hourHeight() / 6.25;
   // The name of a mark stands to the left of its bar, clear of the page edge and of the sum above the first weeks.
-  const low = $('[data-year-sum]').getBoundingClientRect().bottom - plot.getBoundingClientRect().top;
+  const low = $('.yr-sum').getBoundingClientRect().bottom - plot.getBoundingClientRect().top;
   const fits = one => {
     const left = (one.week - 1) * pitch - (markText(one.hours).length * .5 + 1.6) * rem, high = (1 - one.share) * plot.clientHeight - 1.15 * rem;
-    return left > 0 && (high > low || left > (roomy.matches ? 15 : high > low - 1.3 * rem ? 5.4 : 10.4) * rem);
+    return left > 0 && (high > low || left > (roomy.matches ? 21 : high > low - 2.6 * rem ? 5.4 : 10.4) * rem);
   };
   const room = marks.filter(fits).slice(0, plot.clientHeight < 11 * rem ? 1 : 2);
   places.forEach((mark, index) => {
@@ -143,8 +145,8 @@ function paint() {
     row.style.setProperty('--size', one.minutes);
     row.classList.toggle('is-open', isOpen);
     change.setAttribute('aria-expanded', String(isOpen));
-    change.setAttribute('aria-label', isOpen ? `Done, ${name}` : `Change ${name}`);
-    change.textContent = isOpen ? 'Done' : 'Change';
+    change.setAttribute('aria-label', isOpen ? `Close, ${name}` : `Change ${name}`);
+    change.textContent = isOpen ? 'Close' : 'Change';
     bold.textContent = hoursText(momentYear(one, plan.missed));
     $('[data-says]', row).replaceChildren(`${minutesText(one.minutes)}, ${daysText(one.days)}: `, bold, ' in the year.');
     put('[data-sum]', momentSum(one, plan.missed), row);
@@ -158,7 +160,10 @@ function paint() {
   }
   put('[data-total]', hoursText(year));
   $('[data-fit]').style.setProperty('--len', hoursText(year).length);
-  put('[data-year-sum]', yearSum(plan));
+  put('[data-year-week]', weekText(plan));
+  put('[data-year-kept]', keptText(plan));
+  put('[data-year-away]', awayText(plan));
+  $('[data-to-missed]').hidden = !plan.missed;
   put('[data-share]', shareText(plan));
   put('[data-end-title]', endTitle(plan));
   put('[data-end-text]', endText(plan));
@@ -209,13 +214,15 @@ function paintApp() {
 const roof = () => !wideScreen.matches && getComputedStyle(pinned).position === 'sticky' ? pinned.offsetHeight + 24 : 20;
 /** Scrolls just enough to show a changed place, from its heading to its note with Undo. */
 function reveal(place) {
-  if (place.closest('[data-pinned]')) return;
+  if (place.closest('[data-pinned]')) return false;
   const id = place.dataset.moment, words = $('.mo-text', place) ?? place, shift = id ? aim.push[id] - now.push[id] : 0, box = words.getBoundingClientRect();
   const over = roof(), floor = innerHeight - 20, bottom = box.bottom + shift, above = id ? 30 : 8;
   let top = Math.min(box.top + shift, place.getBoundingClientRect().top) - above;
   if (bottom - top > floor - over) top = box.top + shift - above;
   const way = top < over ? top - over : bottom > floor ? Math.min(bottom - floor, top - over) : 0;
-  if (Math.abs(way) > 2) scrollBy({top: way, behavior: reducedMotion() ? 'auto' : 'smooth'});
+  if (Math.abs(way) <= 2) return false;
+  scrollBy({top: way, behavior: reducedMotion() ? 'auto' : 'smooth'});
+  return true;
 }
 const inOrder = placed => ({placed: Object.fromEntries(MOMENTS.filter(({id}) => placed[id]).map(({id}) => [id, placed[id]]))});
 function refresh(speak = true) {
@@ -241,7 +248,7 @@ function add(id) {
 function takeOut(id) {
   const {[id]: gone, ...rest} = store.state.placed;
   open = null;
-  change(inOrder(rest), id, gap => `Taken out. ${gap}`);
+  change(inOrder(rest), id, gap => `Removed. ${gap}`);
   $('[data-add]', rows[id]).focus({preventScroll: true});
   reveal(rows[id]);
 }
@@ -252,13 +259,14 @@ function move(id, to, slide = true) {
   if (slide) flash(rows[to], 'is-new');
   reveal(rows[to]);
 }
+const missedPlace = () => $$('[data-missed]').find(item => item.offsetParent);
 function undo() {
   if (!store.undo()) return;
   const {at, was} = lastUndone, spot = at !== 'missed' && store.state.placed[was] ? was : at;
   if (at !== 'missed') open = store.state.placed[spot] ? spot : null;
-  said = {at: spot, text: 'Put back as it was.'};
+  said = {at: spot, text: 'One step back.'};
   refresh();
-  const place = spot === 'missed' ? $$('[data-missed]').find(item => item.offsetParent) : rows[spot];
+  const place = spot === 'missed' ? missedPlace() : rows[spot];
   ['[data-undo]', '[data-add]', '[data-by]:not([aria-disabled=true])'].flatMap(kind => $$(kind, place)).find(button => button.offsetParent)?.focus({preventScroll: true});
   reveal(place);
 }
@@ -273,20 +281,29 @@ let restUntil = 0, pressedAt = 0;
 const rest = () => { restUntil = performance.now() + REST; };
 document.addEventListener('pointerdown', () => { pressedAt = performance.now(); }, true);
 document.addEventListener('click', event => {
-  if (event.detail && pressedAt < restUntil && event.target.closest?.('.where-day')) return;
+  if (event.detail && pressedAt < restUntil && event.target.closest?.('.where-day,.off-after')) return;
   const hit = selector => event.target.closest?.(selector), id = hit('[data-moment]')?.dataset.moment, press = hit('[data-step] [data-by]');
   if (press) {
     if (press.getAttribute('aria-disabled') === 'true') return;
     const [field, which] = press.closest('[data-step]').dataset.step.split(':'), way = Number(press.dataset.by);
-    if (field === 'missed') { change({missed: step(MISSED, store.state.missed, way)}, 'missed', gap => gap); return; }
+    if (field === 'missed') {
+      const missed = step(MISSED, store.state.missed, way);
+      change({missed}, 'missed', () => missedGap({...store.state, missed}));
+      if (reveal(missedPlace())) rest();
+      return;
+    }
     const set = store.state.placed[which];
     change(inOrder({...store.state.placed, [which]: {...set, [field]: step(field === 'days' ? DAYS : SIZES, set[field], way)}}), which, gap => gap);
+  } else if (hit('[data-to-missed]')) {
+    event.preventDefault();
+    $('[data-by]:not([aria-disabled=true])', missedPlace()).focus({preventScroll: true});
+    if (!wideScreen.matches) $('#missed-weeks').scrollIntoView({behavior: reducedMotion() ? 'auto' : 'smooth'});
   } else if (hit('[data-undo]')) undo();
-  else if (hit('[data-slice]')) { if (!carried && store.state.placed[id] && open !== id) { open = id; said = null; refresh(false); rest(); } }
+  else if (hit('[data-slice]')) { if (!carried && store.state.placed[id] && open !== id) { open = id; refresh(false); rest(); } }
   else if (hit('[data-add]')) { add(id); rest(); }
   else if (hit('[data-out]')) { takeOut(id); rest(); }
   else if (hit('[data-open]')) {
-    open = open === id ? null : id; said = null;
+    open = open === id ? null : id;
     refresh(false);
     rest();
     if (open) reveal(rows[id]); else flash(rows[id], 'is-fresh');
@@ -295,8 +312,8 @@ document.addEventListener('click', event => {
     if (!to) return;
     move(id, to);
     rest();
-    const same = $(`[data-move="${way}"]`, rows[to]);
-    (same.disabled ? $('[data-open]', rows[to]) : same).focus({preventScroll: true});
+    // At the first or last open moment, the way back takes the focus, so one press too many never closes the row.
+    [way, -way].map(side => $(`[data-move="${side}"]`, rows[to])).concat($('[data-open]', rows[to])).find(button => !button.disabled).focus({preventScroll: true});
   } else if (hit('[data-tick]')) {
     const which = hit('[data-tick]').dataset.tick, {name} = momentOf(which);
     if (ticked.has(which)) ticked.delete(which); else ticked.add(which);
@@ -388,7 +405,12 @@ paint();
 settle();
 clear();
 const asked = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
-document.fonts?.ready.then(() => { settle(); clear(); asked?.scrollIntoView?.(); });
+// A link to a part of the page is followed again after the last step of the layout, unless the visitor has moved on.
+let moved = false;
+for (const kind of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(kind, () => { moved = true; }, {once: true, passive: true});
+const arrive = () => { if (asked && !moved) asked.scrollIntoView({behavior: 'instant'}); };
+document.fonts?.ready.then(() => { settle(); clear(); arrive(); requestAnimationFrame(() => requestAnimationFrame(arrive)); });
+addEventListener('load', () => setTimeout(arrive, 60));
 body.classList.add('is-drawing');
 setTimeout(() => body.classList.remove('is-drawing'), 1700);
 whenSeen($('[data-app-shape]'), () => body.classList.add('is-app-seen'));
