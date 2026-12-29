@@ -52,7 +52,7 @@ export function V04({ initial = '', onScreen }: VersionProps) {
             {STEPS.map((x, i) => <Tap key={x} onPress={() => goTo(i)} label={`Step ${i + 1}, ${x}`} on={i === step} style={s.step} testID={`srd-step-${i}`}><View style={[s.stroke, { backgroundColor: color[i <= step ? 'accent' : 'line'] }]} /></Tap>)}
           </View>
           <Arrive key={step} style={s.step1}><T as="title" accessibilityRole="header">{STEPS[step]}</T><T as="read">{P.full[step]}</T></Arrive>
-          {live ? null : <Offline>{state.offline ? 'Offline. The words are all here; the moving person needs a connection the first time.' : 'The moving person can’t be shown on this device. The words are all here.'}</Offline>}
+          {live ? null : state.offline ? <Offline>Offline. The words are all here; the moving person needs a connection the first time.</Offline> : <T as="note" c="soft">The moving person can’t be shown on this device, so here are pictures.</T>}
           {asking ? <View style={s.gap}><Ask first={['Is a hinge the same as a squat?', 'What if my back hurts?']} offline={state.offline} /></View> : null}
           <View style={s.push} />
           <View style={s.pair}><Words onPress={() => setAsking((a) => !a)} testID="srd-ask-open">{asking ? 'Close question' : 'Ask about this step'}</Words></View>
@@ -63,7 +63,7 @@ export function V04({ initial = '', onScreen }: VersionProps) {
           <T as="note" c="soft">If anything hurts, stop and leave the movement out today.</T>
           <View style={s.push} />
           {doing ? <Button tone="quiet" onPress={() => { setReps(0); setCount(0); }} testID="srd-stop">Stop here</Button> : live ? <Button onPress={() => { setCount(0); setReps((r) => r + 1); }} testID="srd-go">Start the five</Button> : null}
-          {doing ? <Words onPress={() => setPhase('after')} testID="srd-did">I’m done</Words> : <Words onPress={() => setPhase('after')} testID="srd-did">{live ? 'I did them on my own' : 'Done'}</Words>}
+          {doing ? <Words onPress={() => setPhase('after')} testID="srd-did">I’m done</Words> : live ? <Words onPress={() => setPhase('after')} testID="srd-did">I did them on my own</Words> : <Button onPress={() => setPhase('after')} testID="srd-did">Done</Button>}
         </> : <>
           <Title>{unsure ? 'Which part felt off?' : 'How did that go?'}</Title>
           {unsure ? <View style={s.which}>{STEPS.map((x, i) => <Tap key={x} onPress={() => { setUnsure(false); goTo(i); }} fill="quiet" style={s.part} testID={`srd-part-${i}`}><T as="strong">{x}</T></Tap>)}</View>

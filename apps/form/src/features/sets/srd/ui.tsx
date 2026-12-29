@@ -45,12 +45,13 @@ export function Button({ children, onPress, testID, tone = 'accent', style, disa
     </Tap>
   );
 }
+/** An icon beside words. It keeps its size when the words need the room. */
+const Mark = ({ name, c }: { name: IconName; c: Color }) => { const { color } = useLook(); return <View style={s.mark}><Icon name={name} size={k.iconSmall} color={color[c]} /></View>; };
 /** Words you can tap, for everything that isn't the main thing to do. */
 export function Words({ children, onPress, testID, icon, c = 'accent', style, label, on, role, after }: { children: string; onPress: () => void; testID?: string; icon?: IconName; c?: Color; style?: StyleProp<ViewStyle>; label?: string; on?: boolean; role?: AccessibilityRole; after?: IconName }) {
-  const { color } = useLook();
   return (
     <Tap onPress={onPress} testID={testID} label={label} on={on} role={role} down="quiet" style={[s.words, style]}>
-      {icon ? <Icon name={icon} size={k.iconSmall} color={color[c]} /> : null}<T as="strong" c={c} style={s.shrink}>{children}</T>{after ? <Icon name={after} size={k.iconSmall} color={color[c]} /> : null}
+      {icon ? <Mark name={icon} c={c} /> : null}<T as="strong" c={c} style={s.shrink}>{children}</T>{after ? <Mark name={after} c={c} /> : null}
     </Tap>
   );
 }
@@ -130,7 +131,7 @@ export function Undo({ children, onUndo, testID = 'srd-undo', word = 'Undo' }: {
   );
 }
 export const Sample = ({ minutes, topic }: { minutes?: number; topic?: string }) => <T as="note" c="soft">{['Sample article', topic, minutes ? `${minutes} min` : null].filter(Boolean).join(' · ')}</T>;
-export const Offline = ({ children }: { children: string }) => { const { color } = useLook(); return <View style={s.offline}><Icon name="wifi-off" size={k.iconSmall} color={color.soft} /><T as="note" c="soft" style={s.shrink}>{children}</T></View>; };
+export const Offline = ({ children }: { children: string }) => <View style={s.offline}><Mark name="wifi-off" c="soft" /><T as="note" c="soft" style={s.shrink}>{children}</T></View>;
 /** Named only because the page was opened and read. */
 export function Source({ of, from = of?.source }: { of?: Piece; from?: Piece['source'] }) {
   if (!from) return null; const { name, says, url } = from;
@@ -223,7 +224,7 @@ export function InWorkout({ moves, at = 0, onBack, back = 'Back', tab }: { moves
 const CUE: Record<PlanMove['id'], string> = { squat: 'Sit between your feet.', hinge: 'Send your hips back.', row: 'Pull toward your belly.', calf: 'Rise, pause, lower.' };
 
 export const s = StyleSheet.create({
-  fill: { flex: 1 }, grow: { flexGrow: 1 }, shrink: { flexShrink: 1 }, middle: { textAlign: 'center' }, tabular: { fontVariant: ['tabular-nums'] }, faded: { opacity: k.faded }, column: { flexDirection: 'column' },
+  fill: { flex: 1 }, grow: { flexGrow: 1 }, shrink: { flexShrink: 1 }, mark: { flexShrink: 0 }, middle: { textAlign: 'center' }, tabular: { fontVariant: ['tabular-nums'] }, faded: { opacity: k.faded }, column: { flexDirection: 'column' },
   tap: { minHeight: k.target, minWidth: k.target, borderRadius: k.radius, justifyContent: 'center' },
   button: { minHeight: k.button, borderRadius: k.round, flexDirection: 'row', gap: sp[10], alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp[20], paddingVertical: sp[10] },
   words: { flexDirection: 'row', alignItems: 'center', gap: sp[6], paddingHorizontal: sp[12], borderRadius: k.round, alignSelf: 'flex-start', justifyContent: 'flex-start' },

@@ -41,9 +41,9 @@ const PAST: readonly Past[] = [
 const DAYS = ['Sunday morning', 'Saturday morning', 'Monday morning'] as const;
 
 type View_ = 'home' | 'why' | 'when' | 'past';
-type Start = { view?: View_; pick?: ChoiceId; planned?: boolean; paused?: boolean; quiet?: boolean; offline?: boolean; off?: boolean; next?: boolean; past?: number };
+type Start = { view?: View_; pick?: ChoiceId; planned?: boolean; quiet?: boolean; offline?: boolean; off?: boolean; next?: boolean; past?: number };
 const STARTS: Record<string, Start> = {
-  why: { view: 'why', pick: 'short' }, planned: { view: 'why', pick: 'short', planned: true }, later: { pick: 'short', paused: true }, 'next-sunday': { pick: 'short', planned: true, next: true }, 'quiet-week': { quiet: true }, offline: { offline: true }, 'no-questions': { off: true }, when: { view: 'when' }, earlier: { view: 'past' },
+  why: { view: 'why', pick: 'short' }, planned: { view: 'why', pick: 'short', planned: true }, later: { pick: 'short' }, 'next-sunday': { pick: 'short', planned: true, next: true }, 'quiet-week': { quiet: true }, offline: { offline: true }, 'no-questions': { off: true }, when: { view: 'when' }, earlier: { view: 'past' },
 };
 
 export function V05({ initial = '', onScreen }: VersionProps) {
@@ -80,7 +80,7 @@ export function V05({ initial = '', onScreen }: VersionProps) {
                 : own ? <View style={s.block}><Undo onUndo={() => setOwn(null)} word="Take back">{`Coach will look at “${own}”`}</Undo></View>
                   : <View style={s.block}>
                     <T as="lead" accessibilityRole="header">What would you do next week?</T>
-                    {pick && start.paused ? <T as="body" c="accent">{`You were leaning toward this: ${CHOICES[pick].say.charAt(0).toLowerCase()}${CHOICES[pick].say.slice(1)}.`}</T> : null}
+                    {pick ? <T as="body" c="accent">{`You were leaning toward this: ${CHOICES[pick].say.charAt(0).toLowerCase()}${CHOICES[pick].say.slice(1)}.`}</T> : null}
                     {ORDER.map((id) => <Tap key={id} onPress={() => choose(id)} fill={pick === id ? 'tint' : 'quiet'} style={s.choice} testID={`srd-pick-${id}`}><T as="strong">{CHOICES[id].say}</T></Tap>)}
                     {typing ? <Box onSend={(x) => { setOwn(x); setTyping(false); }} prompt="What would you do?" testID="srd-own" /> : <Words onPress={() => setTyping(true)} testID="srd-else" style={s.flush}>Something else</Words>}
                     {start.offline ? <Offline>Offline. This came last night, reasons included.</Offline> : null}
