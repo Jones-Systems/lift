@@ -48,6 +48,12 @@ export const galleryPages: readonly GalleryPage[] = [
     Component: ShellScheduleGallery,
   },
   {
+    id: 'set-aof',
+    title: 'No connection and first days: ten takes',
+    description: 'Ten ways to train without signal, settle what went wrong and start with an empty app (`v=1` to `v=10`), from invented workouts.',
+    Component: SetAofGallery,
+  },
+  {
     id: 'workout-delight',
     title: 'Workout delight',
     description: 'The workout screen, rest timer, paper figure demo, set chips and the finish recap.',
@@ -82,12 +88,6 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
-  },
-  {
-    id: 'set-aof',
-    title: 'No connection and first days: ten takes',
-    description: 'Ten ways to train without signal, settle what went wrong and start with an empty app (`v=1` to `v=10`), from invented workouts.',
-    Component: SetAofGallery,
   },
 ];
 
