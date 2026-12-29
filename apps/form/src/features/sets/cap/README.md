@@ -20,8 +20,8 @@ Every version steps back after keeping, and Settings puts one page or everything
 Useful things nobody asked for: the list of what you have asked for, each taken back on its own (2); your own use counted before the
 question on Sunday (6); the line where the first screen ends, measured at your text size (9); a page for rest days (10).
 
-Each version opens at the moment that makes it different, and its ordinary Today is one press away (`&state=today`). The person stands
-beside the workout only in 4, and small inside the page previews in 3, 6 and 9.
+Each version opens at the moment that makes it different, and its ordinary Today is one press away (`&state=today`). As they open,
+the person stands large only in 4 and small inside the page previews in 3, 6 and 9; the other six show no person at all.
 
 States (`&state=`), besides `start`, `empty`, `full` and `largest` in every version, and `today` where the opening is not the ordinary page:
 

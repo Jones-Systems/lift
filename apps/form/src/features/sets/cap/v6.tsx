@@ -51,7 +51,7 @@ export function V6({ state }: VersionProps) {
         <View style={[s.edge, { borderColor: side === n ? skin.accent : 'transparent' }]}><Mini plain arr={fromAnswers(arr, [...answers, n])} scale={(half - 6) / 402} height={roomy && short ? 176 : Math.max(210, Math.min(430, height - (short ? 400 : 454)))} label="" /></View>
         <T k="title" s={24} center c={side === n ? 'ink' : 'soft'}>{n === 1 ? 'One' : 'Two'}</T>
       </Pressable>)}</View>
-      <T c="soft" accessibilityLiveRegion="polite" style={s.says}>{`${side === 1 ? round.one : round.two} Question ${answers.length + 1} of ${rounds.length}.`}</T>
+      <T c="soft" accessibilityLiveRegion="polite" style={s.says}>{`${side === 1 ? round.one : round.two}${roomy ? '' : ` Question ${answers.length + 1} of ${rounds.length}.`}`}</T>
     </PageShell>
   ) : undefined;
   const panel = answers && round ? (
