@@ -1,0 +1,35 @@
+{
+  "code": "CMO",
+  "new": true,
+  "title": "Only the parts I use: ten takes",
+  "state": "ready",
+  "summary": "Ten ways to take the parts of Form you don't use away, see what a part does before it is on, and find it again months later with everything still saved.",
+  "changes": [
+    "1. Standard: Today itself opens up. Take things away where you see them; what is off waits on a shelf below.",
+    "2. Standard: nothing is on or off. Open a part, use it, and it goes back unless you keep it.",
+    "3. Standard: everything Form sent or showed you this week, line by line. Stop a part from its line and see next week change.",
+    "4. Standard: say how you use Form in one sentence, see what each word changes, then make it so.",
+    "5. Refined: borrow a part for seven days. One question at the end; no answer means it goes back.",
+    "6. Refined: see the same screen with and without a part, and choose the one you like better.",
+    "7. Refined: just me, until a date. Nothing comes back until you say which.",
+    "8. Clinical: a weekly timetable. Give each part its days, or leave lifting days to the workout alone, and look at any day before it comes.",
+    "9. Clinical: thirty days of use for each part. Fold away what you don't open; it comes back by use.",
+    "10. Clinical: whole setups side by side, each compared with yours, and one you can save as your own."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    { "title": "1. Standard: arrange Today itself", "path": "?gallery=1&page=set-cmo&chrome=0&v=1&state=change" },
+    { "title": "2. Standard: open it, use it, it goes back", "path": "?gallery=1&page=set-cmo&chrome=0&v=2&state=change" },
+    { "title": "3. Standard: what Form did this week", "path": "?gallery=1&page=set-cmo&chrome=0&v=3&state=change" },
+    { "title": "4. Standard: say it in a sentence", "path": "?gallery=1&page=set-cmo&chrome=0&v=4&state=change" },
+    { "title": "5. Refined: borrow a part for seven days", "path": "?gallery=1&page=set-cmo&chrome=0&v=5&state=change" },
+    { "title": "6. Refined: which do you like better?", "path": "?gallery=1&page=set-cmo&chrome=0&v=6&state=change" },
+    { "title": "7. Refined: just me, until a date", "path": "?gallery=1&page=set-cmo&chrome=0&v=7&state=change" },
+    { "title": "8. Clinical: which days, a weekly timetable", "path": "?gallery=1&page=set-cmo&chrome=0&v=8&state=change" },
+    { "title": "9. Clinical: unused parts fold away", "path": "?gallery=1&page=set-cmo&chrome=0&v=9&state=change" },
+    { "title": "10. Clinical: whole setups, side by side", "path": "?gallery=1&page=set-cmo&chrome=0&v=10&state=change" }
+  ]
+}
