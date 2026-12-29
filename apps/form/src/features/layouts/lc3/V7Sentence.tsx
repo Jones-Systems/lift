@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native
 import { t, useInputType } from '../../../variants/a/theme';
 import { useApi } from './state';
 import { c, st, z } from './tokens';
-import { Btn, Enter, Icon, Link, PrivacyButton, Screen, Txt } from './ui';
+import { Btn, Enter, Icon, Link, PrivacyButton, Chip, Screen, Txt, useShort } from './ui';
 
 type Verb = 'ask' | 'tell' | 'thank' | 'invite';
 type Slot = 'verb' | 'who' | 'what';
@@ -18,7 +18,7 @@ const VERBS: Record<Verb, { word: string; join: string; topics: readonly { word:
 const WHO = ['Morning Crew', 'Marian', 'Devi', 'three people like me'] as const;
 const READS: Record<(typeof WHO)[number], string> = { 'Morning Crew': 'Joan, Tom, Devi and Ray read this', Marian: 'Only Marian reads this', Devi: 'Only Devi reads this', 'three people like me': 'Three people read this, with your first name' };
 export default function Sentence() {
-  const { d } = useApi(), [verb, setVerb] = useState<Verb>('ask'), [who, setWho] = useState<(typeof WHO)[number]>('Morning Crew'), [topic, setTopic] = useState(0), [slot, setSlot] = useState<Slot>('verb'), [own, setOwn] = useState<string | null>(null), [phase, setPhase] = useState<'make' | 'wait' | 'gone'>('make'), type = useInputType('body');
+  const { d } = useApi(), [verb, setVerb] = useState<Verb>('ask'), [who, setWho] = useState<(typeof WHO)[number]>('Morning Crew'), [topic, setTopic] = useState(0), [slot, setSlot] = useState<Slot>('verb'), [own, setOwn] = useState<string | null>(null), [phase, setPhase] = useState<'make' | 'wait' | 'gone'>('make'), type = useInputType('body'), short = useShort();
   const v = VERBS[verb], what = v.topics[topic], text = own ?? what.text, people = WHO.filter((x) => (x !== 'Morning Crew' || d.inGroup) && !(x === 'Marian' && d.hidden.includes('marian')) && !(x === 'Devi' && d.hidden.includes('devi'))), reader = people.includes(who) ? who : people[0];
   const options: readonly { word: string; on: boolean; pick: () => void }[] = slot === 'verb' ? (Object.keys(VERBS) as Verb[]).map((x) => ({ word: VERBS[x].word, on: x === verb, pick: () => { setVerb(x); setTopic(0); setOwn(null); setSlot('who'); } }))
     : slot === 'who' ? people.map((x) => ({ word: x, on: x === reader, pick: () => { setWho(x); setSlot('what'); } })) : v.topics.map((x, i) => ({ word: x.word, on: i === topic, pick: () => { setTopic(i); setOwn(null); } }));
@@ -26,14 +26,14 @@ export default function Sentence() {
   return (
     <Screen>
       <View style={[st.gutter, st.between]}><Txt role="body" style={[st.soft, st.shrink]}>{READS[reader]}</Txt><PrivacyButton /></View>
-      <ScrollView style={st.fill} contentContainerStyle={[st.gutter, st.pt16, st.g20, s.grow]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <View style={s.bubble}>{phase === 'make' ? <TextInput testID="lc3-box" accessibilityLabel="What they will read. Change it if you like" multiline value={text} onChangeText={setOwn} {...type.scaling} style={[type.style, s.edit]} /> : <Txt role="body">{text}</Txt>}<Txt role="body" style={st.soft}>Alex, 64</Txt></View>
-        {phase === 'make' ? <View style={s.sentence} accessibilityRole="header"><Txt role="pageTitle">I’d like to </Txt>{word('verb', v.word)}{word('who', reader)}<Txt role="pageTitle">{v.join} </Txt>{word('what', own ? 'this, in my words' : what.word)}</View> : null}
+      <ScrollView style={st.fill} contentContainerStyle={[st.gutter, st.pt16, st.g20, s.grow, phase === 'make' ? null : s.low]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <View style={s.bubble}>{phase === 'make' ? <TextInput testID="lc3-box" accessibilityLabel="What they will read. Change it if you like" multiline value={text} onChangeText={setOwn} {...type.scaling} style={[type.style, s.edit]} /> : <Txt role="body" style={{ fontSize: z.lead, lineHeight: z.leadHigh }}>{text}</Txt>}<Txt role="body" style={st.soft}>Alex, 64</Txt></View>
+        {phase === 'make' ? <View style={s.sentence} accessibilityRole="header"><Txt role="pageTitle">I’d like to</Txt>{word('verb', v.word)}{word('who', reader)}<Txt role="pageTitle">{v.join}</Txt>{word('what', own ? 'this, in my words' : what.word)}</View> : null}
       </ScrollView>
       <View style={s.desk}>
         {phase === 'make' ? (
-          <Enter key={slot} from="right"><ScrollView style={s.list} showsVerticalScrollIndicator={false} accessibilityRole="radiogroup">{options.map((o, i) => <Pressable key={o.word} testID={`lc3-option-${i}`} accessibilityRole="radio" accessibilityState={{ checked: o.on }} onPress={o.pick} style={({ pressed }) => [s.option, pressed && st.pressed]}><Txt role={o.on ? 'button' : 'body'} style={[st.fill, o.on && st.green]}>{o.word[0].toUpperCase() + o.word.slice(1)}</Txt>{o.on ? <Icon name="check" size={z.icon} color={c.green} /> : null}</Pressable>)}</ScrollView></Enter>
-        ) : <Enter key={phase} style={[st.g8, s.list]}><Txt role="pageTitle" accessibilityRole="header">{phase === 'wait' ? 'Goes out in ten minutes' : 'It’s on its way'}</Txt><Txt role="body">{phase === 'wait' ? 'Until then nobody has seen it. Close the app if you like.' : 'You’ll hear from us once, when there’s an answer.'}</Txt>{phase === 'wait' ? <Link label="Send it now" onPress={() => setPhase('gone')} testID="lc3-now" /> : null}</Enter>}
+          <Enter key={slot} from="right">{short ? <View style={[st.wrap, s.listShort]}>{options.map((o, i) => <Chip key={o.word} testID={`lc3-option-${i}`} label={o.word[0].toUpperCase() + o.word.slice(1)} tone={c.white} on={o.on} onPress={o.pick} />)}</View> : <ScrollView style={s.list} showsVerticalScrollIndicator={false} accessibilityRole="radiogroup">{options.map((o, i) => <Pressable key={o.word} testID={`lc3-option-${i}`} accessibilityRole="radio" accessibilityState={{ checked: o.on }} onPress={o.pick} style={({ pressed }) => [s.option, pressed && st.pressed]}><Txt role={o.on ? 'button' : 'body'} style={[st.fill, o.on && st.green]}>{o.word[0].toUpperCase() + o.word.slice(1)}</Txt>{o.on ? <Icon name="check" size={z.icon} color={c.green} /> : null}</Pressable>)}</ScrollView>}</Enter>
+        ) : <Enter key={phase} style={[st.g8, short ? null : s.list]}><Txt role="pageTitle" accessibilityRole="header">{phase === 'wait' ? 'Goes out in ten minutes' : 'It’s on its way'}</Txt><Txt role="body">{phase === 'wait' ? 'Until then nobody has seen it. Close the app if you like.' : 'You’ll hear from us once, when there’s an answer.'}</Txt>{phase === 'wait' ? <Link label="Send it now" onPress={() => setPhase('gone')} testID="lc3-now" /> : null}</Enter>}
         {phase === 'make' ? <Btn label={verb === 'ask' ? 'Ask' : verb === 'invite' ? 'Invite' : 'Send'} disabled={!text.trim()} onPress={() => setPhase('wait')} testID="lc3-send" /> : phase === 'wait' ? <Btn kind="white" label="Take it back" onPress={() => setPhase('make')} testID="lc3-take-back" /> : <Btn kind="white" label="Say something else" onPress={() => { setPhase('make'); setOwn(null); setSlot('verb'); }} testID="lc3-more" />}
       </View>
     </Screen>
@@ -41,7 +41,7 @@ export default function Sentence() {
 }
 const g = t.space;
 const s = StyleSheet.create({
-  grow: { flexGrow: 1, justifyContent: 'space-between', paddingBottom: g.s20 }, bubble: { backgroundColor: c.white, borderRadius: z.card, borderBottomRightRadius: z.hair, padding: g.s20, gap: g.s4, borderWidth: z.hair, borderColor: c.mist }, edit: { color: c.ink, minHeight: z.set, borderWidth: 0, padding: 0 },
+  low: { justifyContent: 'center' }, grow: { flexGrow: 1, justifyContent: 'space-between', paddingBottom: g.s20 }, bubble: { backgroundColor: c.white, borderRadius: z.card, borderBottomRightRadius: z.hair, padding: g.s20, gap: g.s4, borderWidth: z.hair, borderColor: c.mist }, edit: { color: c.ink, minHeight: z.field, borderWidth: 0, padding: 0 },
   sentence: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: g.s8 }, word: { minHeight: z.target, justifyContent: 'center', borderBottomWidth: z.underline, borderBottomColor: c.clear }, wordOn: { borderBottomColor: c.green },
-  desk: { backgroundColor: c.mist, borderTopLeftRadius: z.sheet, borderTopRightRadius: z.sheet, paddingHorizontal: z.gutter, paddingTop: g.s12, paddingBottom: g.s12, gap: g.s8 }, list: { height: z.list }, option: { minHeight: z.target, flexDirection: 'row', alignItems: 'center' },
+  desk: { backgroundColor: c.mist, borderTopLeftRadius: z.sheet, borderTopRightRadius: z.sheet, paddingHorizontal: z.gutter, paddingTop: g.s12, paddingBottom: g.s12, gap: g.s8 }, list: { height: z.list }, listShort: { minHeight: z.listShort }, option: { minHeight: z.target, flexDirection: 'row', alignItems: 'center' },
 });

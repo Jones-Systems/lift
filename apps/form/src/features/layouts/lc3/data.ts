@@ -43,8 +43,8 @@ export const WEEK: readonly Day[] = [
 export const SESSION: readonly { move: MoveId; sets: number; reps: number }[] = [
   { move: 'squat', sets: 2, reps: 8 }, { move: 'reverse-lunge', sets: 2, reps: 8 }, { move: 'calf-raise', sets: 2, reps: 12 },
 ];
-export const CHEERS = ['Glad you showed up.', 'Twenty minutes is plenty.', 'Same here. Thank you.'] as const;
-export const HELLOS = ['Hello. We seem to have the same knees.', 'How did you get started?', 'I’d like to hear what suits you.'] as const;
+export const CHEERS = ['Glad you showed up.', 'That counts.', 'Same here. Thank you.'] as const;
+export const HELLOS = ['Hello. We seem to have a lot in common.', 'How did you get started?', 'I’d like to hear what suits you.'] as const;
 export const REASONS = ['Unkind or pushy', 'Shared something private', 'Unsafe advice', 'Something else'] as const;
 export type Audience = 'me' | 'crew' | 'all';
 export const AUDIENCE: Record<Audience, { name: string; detail: string }> = {

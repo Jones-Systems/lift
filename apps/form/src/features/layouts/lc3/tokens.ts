@@ -23,8 +23,8 @@ export const bodyLook = {
 const g = t.space;
 export const z = {
   gutter: 24, target: 48, big: 58, lip: 3, mark: 44, markBig: 64, markSmall: 34, pill: 30, sheet: 28, card: 22, small: 14, tab: 58, tabMark: 30, tabWide: 56, icon: 22, iconSmall: 18, hair: 1, stroke: 2, dot: 10,
-  faded: 0.45, pressed: 0.72, most: 440, tallest: 956, short: 700, shortTop: 20, shortBottom: 8, set: 76, setHigh: 64, field: 50, fieldTall: 96, underline: 3, spineDay: 52, sheetTall: '88%', desk: 276, doing: 262, list: 204, words: 138, deskTall: '56%', half: '50%', full: '100%',
-  lead: 26, leadHigh: 33, stage: 0.4, stageMid: 0.29, stageLow: 0.2, stageShort: 0.32, quote: 28, quoteHigh: 36, vast: 64, vastHigh: 64, peek: 26,
+  faded: 0.45, pressed: 0.72, most: 440, tallest: 956, short: 700, shortTop: 20, shortBottom: 8, set: 76, setHigh: 64, field: 50, fieldTall: 96, underline: 3, spineDay: 52, sheetTall: '88%', desk: 296, doing: 262, list: 204, listShort: 104, words: 138, deskTall: '56%', half: '50%', full: '100%',
+  lead: 26, leadHigh: 33, stage: 0.4, stageMid: 0.29, stagePerson: 0.33, stageLow: 0.23, stageShort: 0.32, nameLeast: 20, nameMost: 60, nameFit: 0.78, nameLead: 1.12, quote: 28, quoteHigh: 36, vast: 64, vastHigh: 64, peek: 26,
 } as const;
 export const ms = { quick: 180, move: 420 } as const;
 

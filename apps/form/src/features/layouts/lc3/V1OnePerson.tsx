@@ -27,7 +27,7 @@ export default function OnePerson() {
   );
 }
 function Person({ id, live, onAgain }: { id: PersonId; live: boolean; onAgain: () => void }) {
-  const p = PEOPLE[id], { sent } = useHello(id), { height } = useApi(), roomy = useRoomy(), short = useShort(), [show, setShow] = useState(false);
+  const p = PEOPLE[id], { sent } = useHello(id), { height } = useApi(), roomy = useRoomy(), short = useShort(), tall = !short && !roomy, [show, setShow] = useState(false);
   return (
     <ScrollView contentContainerStyle={[st.pb16, st.g16]} showsVerticalScrollIndicator={false}>
       <View style={[st.gutter, st.pt8]}>
@@ -35,10 +35,10 @@ function Person({ id, live, onAgain }: { id: PersonId; live: boolean; onAgain: (
         <Txt role="body" style={[st.mt4, st.soft]}>{p.traits.filter((x) => YOU.includes(x)).map((x) => SHARED[x]).join(' · ')}</Txt>
       </View>
       {sent ? <View style={st.gutter}><Talk id={id} onAgain={onAgain} /></View> : show && live ? (
-        <Mover move={p.move} ground="mist" style={{ height: height * (short || roomy ? z.stageShort : z.stage) }} />
+        <Mover move={p.move} ground="paper" style={{ height: height * z.stageShort }} />
       ) : <View style={st.gutter}><Txt role="body" style={{ fontSize: z.lead, lineHeight: z.leadHigh }}>{`“${p.says}”`}</Txt></View>}
-      {sent ? null : <View style={st.gutter}><Link label={show ? `Back to ${p.name}’s words` : `See the movement ${p.name} means`} icon={show ? 'chevron-left' : 'chevron-right'} onPress={() => setShow(!show)} testID={`lc3-show-${id}`} />
-        {show ? null : <Txt role="body" style={st.soft}>What suited one person may not suit another.</Txt>}</View>}
+      {sent ? null : tall ? (live ? <Mover move={p.move} ground="paper" style={{ height: height * z.stagePerson }} /> : <View style={{ height: height * z.stagePerson }} />) : <View style={st.gutter}><Link label={show ? `Back to ${p.name}’s words` : `See the movement ${p.name} means`} icon={show ? 'chevron-left' : 'chevron-right'} onPress={() => setShow(!show)} testID={`lc3-show-${id}`} />
+      </View>}
     </ScrollView>
   );
 }

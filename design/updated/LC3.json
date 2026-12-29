@@ -13,7 +13,7 @@
     "6. A stage for moving at the same time as others; new: side by side with no camera",
     "7. One sentence built with a thumb; new: it waits ten minutes before it goes out",
     "8. Layout 3 as one full-screen green-grey stage with a large figure",
-    "9. Layout 2 as a white sheet lifted off a blue-grey page, with one large date",
+    "9. Layout 5 as lettering: the names are the map, larger the more you share",
     "10. Layout 1 as lettering: a person's own words fill the sheet"
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
@@ -26,7 +26,7 @@
     { "title": "6. Side by side, no camera", "path": "?gallery=1&page=layouts-lc3&chrome=0&v=6" },
     { "title": "7. Say it in one sentence", "path": "?gallery=1&page=layouts-lc3&chrome=0&v=7" },
     { "title": "8. Answers on a full stage", "path": "?gallery=1&page=layouts-lc3&chrome=0&v=8" },
-    { "title": "9. The week in large type", "path": "?gallery=1&page=layouts-lc3&chrome=0&v=9" },
+    { "title": "9. Names as the map", "path": "?gallery=1&page=layouts-lc3&chrome=0&v=9" },
     { "title": "10. One person, in their words", "path": "?gallery=1&page=layouts-lc3&chrome=0&v=10" }
   ]
 }

@@ -6,15 +6,16 @@ import { ANSWERS, PEOPLE, QUESTION } from './data';
 import { useApi } from './state';
 import { c, st, z } from './tokens';
 import { Enter, Mover, PrivacyButton, Round, Screen, Txt, useRoomy, useShort } from './ui';
-import { KeepFoot } from './V3Answers';
+import { KeepFoot, KeepSaid } from './V3Answers';
 
 export default function AnswersStage() {
-  const { d, height } = useApi(), list = ANSWERS.filter((a) => !d.hidden.includes(a.by)), [at, setAt] = useState(0), [side, setSide] = useState<'left' | 'right'>('right'), roomy = useRoomy(), short = useShort();
+  const { d, height, note } = useApi(), list = ANSWERS.filter((a) => !d.hidden.includes(a.by)), [at, setAt] = useState(0), [side, setSide] = useState<'left' | 'right'>('right'), roomy = useRoomy(), short = useShort();
   const i = Math.min(at, list.length - 1), a = list[i] ?? ANSWERS[0], p = PEOPLE[a.by], go = (to: number) => { setSide(to > i ? 'right' : 'left'); setAt((to + list.length) % list.length); };
   return (
     <Screen tone={c.sage} tabTone={c.sage}>
       <View style={[st.gutter, st.between]}><Txt role="body" style={st.fill}>{QUESTION}</Txt><PrivacyButton tone={c.paper} /></View>
-      <Mover move={a.move} ground="sage" button={!short} style={roomy ? { height: height * z.stageLow } : st.fill}>
+      <Mover move={a.move} ground="sage" button={!short} top={note?.at === 'keep' ? z.big : 0} style={roomy ? { height: height * z.stageLow } : st.fill}>
+        <KeepSaid tone={c.paper} />
         <View style={s.sides} pointerEvents="box-none"><Round icon="chevron-left" label="The answer before" tone={c.glass} onPress={() => go(i - 1)} testID="lc3-prev" /><Round icon="chevron-right" label="The next answer" tone={c.glass} onPress={() => go(i + 1)} testID="lc3-forward" /></View>
       </Mover>
       <ScrollView style={roomy ? st.fill : s.words} contentContainerStyle={st.gutter} showsVerticalScrollIndicator={false}><Enter key={a.id} from={side} style={st.g4}>

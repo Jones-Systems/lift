@@ -15,17 +15,17 @@ import V5 from './V5Map';
 import V6 from './V6SideBySide';
 import V7 from './V7Sentence';
 import V8 from './V8AnswersStage';
-import V9 from './V9WeekPaper';
+import V9 from './V9Names';
 import V10 from './V10PersonWords';
 
 export const VERSIONS: readonly { title: string; View: ComponentType }[] = [
   { title: '1. One person at a time', View: V1 }, { title: '2. The week, opened at today', View: V2 }, { title: '3. Question held, answers sideways', View: V3 },
   { title: '4. Three shelves by who can see', View: V4 }, { title: '5. A map of people like you', View: V5 }, { title: '6. Side by side, no camera', View: V6 },
-  { title: '7. Say it in one sentence', View: V7 }, { title: '8. Answers on a full stage', View: V8 }, { title: '9. The week in large type', View: V9 }, { title: '10. One person, in their words', View: V10 },
+  { title: '7. Say it in one sentence', View: V7 }, { title: '8. Answers on a full stage', View: V8 }, { title: '9. Names as the map', View: V9 }, { title: '10. One person, in their words', View: V10 },
 ];
 /** Main states by name, for a link straight to them. */
 export const STATES: Record<string, Partial<Data>> = {
-  start: {}, safety: {}, hello: { hello: { marian: 'Hello. We seem to have the same knees.' } }, reply: { hello: { marian: 'Hello. We seem to have the same knees.' }, answered: ['marian'] },
+  start: {}, safety: {}, hello: { hello: { marian: 'Hello. We seem to have a lot in common.' } }, reply: { hello: { marian: 'Hello. We seem to have a lot in common.' }, answered: ['marian'] },
   kept: { keep: 'a1' }, shared: { mine: 'Going down the stairs sideways on sore days.', mineFor: 'crew' }, joined: { joined: true }, session: { joined: true }, left: { inGroup: false },
 };
 function param(name: string): string | null { if (Platform.OS !== 'web' || typeof window === 'undefined') return null; try { return new URLSearchParams(window.location.search).get(name); } catch { return null; } }

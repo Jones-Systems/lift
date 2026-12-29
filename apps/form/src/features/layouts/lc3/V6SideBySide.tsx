@@ -14,15 +14,15 @@ const TOTAL = SESSION.reduce((n, m) => n + m.sets, 0);
 const OTHERS = ['Joan is on set one. Tom is getting ready.', 'Joan and Tom finished a set.', 'Joan is taking a rest.', 'Tom finished the squats.', 'Joan is on lunges too.', 'Tom is on calf raises.', 'Joan and Tom are finishing.'];
 type Phase = 'invite' | 'ask' | 'doing' | 'done';
 export default function SideBySide() {
-  const { d, change, state, height } = useApi(), [phase, setPhase] = useState<Phase>(state === 'session' ? 'doing' : 'invite'), [shown, setShown] = useState<MoveId>('squat'), short = useShort(), roomy = useRoomy();
+  const { d, change, state, height } = useApi(), [phase, setPhase] = useState<Phase>(state === 'session' ? 'doing' : 'invite'), [shown, setShown] = useState<MoveId>('squat'), roomy = useRoomy();
   if (!d.inGroup) return <Screen><NoGroup /></Screen>;
   if (phase === 'doing') return <Doing onDone={() => setPhase('done')} onStop={() => setPhase('invite')} />;
   if (phase === 'done') return <Done onClose={() => setPhase('invite')} />;
   return (
     <Screen tone={c.mist} tabTone={c.paper}>
       <View style={[st.gutter, st.between]}><Txt role="body" style={[st.soft, st.shrink]}>Morning Crew</Txt><PrivacyButton tone={c.white} /></View>
-      <Mover move={shown} ground="mist" style={{ height: height * (short || roomy ? z.stageLow : z.stage) }} />
-      <ScrollView style={s.panel} contentContainerStyle={s.panelIn} showsVerticalScrollIndicator={false}>
+      <Mover move={shown} ground="mist" style={roomy ? { height: height * z.stageLow } : st.fill} />
+      <ScrollView style={[s.panel, roomy ? st.fill : s.fit]} contentContainerStyle={s.panelIn} showsVerticalScrollIndicator={false}>
         {phase === 'invite' ? (
           <Enter key="invite" style={st.g12}>
             <Txt role="pageTitle" accessibilityRole="header">Thursday at 8:30, side by side</Txt>
@@ -49,7 +49,7 @@ function Doing({ onDone, onStop }: { onDone: () => void; onStop: () => void }) {
   useEffect(() => { setReps(item.reps); }, [item.reps, n]);
   const log = () => { change('set', `Set ${left + 1} logged, ${reps} reps.`, {}, () => setLogged(logged)); setLogged([...logged, reps]); if (n + 1 === TOTAL) { clear(); onDone(); } };
   return (
-    <Screen tone={c.mist} tabs={false}>
+    <Screen tone={c.mist} tabs={false} footTone={c.paper}>
       <View style={[st.gutter, st.between]}><Txt role="body" style={st.fill} accessibilityLiveRegion="polite">{OTHERS[n]}</Txt><Chip role="button" tone={c.white} label="Leave" onPress={onStop} testID="lc3-stop" /></View>
       <Mover move={item.move} ground="mist" style={st.fill} bottom={note?.at === 'set' ? z.target : 0}><View style={s.saidOn}><Said at="set" tone={c.white} /></View></Mover>
       <View style={[s.doing, { height: roomy ? z.deskTall : Math.max(z.doing, height * z.stageShort) }]}>
@@ -80,7 +80,7 @@ function Done({ onClose }: { onClose: () => void }) {
 }
 const g = t.space;
 const s = StyleSheet.create({
-  panel: { flex: 1, backgroundColor: c.paper, borderTopLeftRadius: z.sheet, borderTopRightRadius: z.sheet }, panelIn: { padding: z.gutter, paddingBottom: g.s12 }, item: { minHeight: z.target, flexDirection: 'row', alignItems: 'center', gap: g.s12 },
+  fit: { flexGrow: 0, flexShrink: 0 }, panel: { backgroundColor: c.paper, borderTopLeftRadius: z.sheet, borderTopRightRadius: z.sheet }, panelIn: { padding: z.gutter, paddingBottom: g.s12 }, item: { minHeight: z.target, flexDirection: 'row', alignItems: 'center', gap: g.s12 },
   saidOn: { position: 'absolute', left: g.s16, right: z.markBig + g.s8, bottom: g.s12 }, doing: { backgroundColor: c.paper, borderTopLeftRadius: z.sheet, borderTopRightRadius: z.sheet, paddingHorizontal: z.gutter, paddingTop: g.s20, gap: g.s12, paddingBottom: g.s8 },
   set: { minHeight: z.target, minWidth: z.markBig, alignItems: 'center', justifyContent: 'center', borderRadius: z.card, paddingHorizontal: g.s8 }, setNow: { backgroundColor: c.mist }, count: { flexDirection: 'row', alignItems: 'center' }, reps: { minWidth: z.mark, alignItems: 'center' },
   done: { paddingHorizontal: z.gutter, paddingTop: z.vast },

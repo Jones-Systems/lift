@@ -24,8 +24,8 @@ export default function PersonWords() {
         <View style={s.deck}>
           {next ? <View style={s.behind} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : null}
           <Enter key={id} from="right" style={[s.sheet, st.lift]}>
-            <ScrollView style={st.fill} contentContainerStyle={s.words} showsVerticalScrollIndicator={false}>
-              {d.hello[id] ? <Txt role="button">{`You and ${p.name}`}</Txt> : <Txt role={short ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{p.says}</Txt>}
+            <ScrollView style={st.fill} contentContainerStyle={[s.words, d.hello[id] ? s.talk : null]} showsVerticalScrollIndicator={false}>
+              {d.hello[id] ? <Txt role="button">{`You and ${p.name}`}</Txt> : <Txt role={short ? 'sectionTitle' : 'pageTitle'} accessibilityRole="header">{p.says}</Txt>}
               {d.hello[id] ? <Talk id={id} onAgain={() => setWriting(true)} /> : <View><Txt role="button">{`${p.name}, ${p.age}`}</Txt><Txt role="body" style={st.soft}>{p.traits.filter((x) => YOU.includes(x)).map((x) => SHARED[x]).join(' · ')}</Txt></View>}
             </ScrollView>
             {d.hello[id] ? null : <Btn label={`Write to ${p.name}`} onPress={() => setWriting(true)} testID="lc3-hello" />}
@@ -39,5 +39,5 @@ export default function PersonWords() {
 const g = t.space;
 const s = StyleSheet.create({
   deck: { flex: 1, paddingLeft: g.s16, paddingRight: z.peek }, behind: { position: 'absolute', top: g.s16, bottom: g.s16, right: g.s12, width: z.vast, backgroundColor: c.deep, borderRadius: z.sheet },
-  sheet: { flex: 1, backgroundColor: c.white, borderRadius: z.sheet, padding: g.s20, gap: g.s12 }, words: { flexGrow: 1, justifyContent: 'space-between', gap: g.s20 },
+  sheet: { flex: 1, backgroundColor: c.white, borderRadius: z.sheet, padding: g.s20, gap: g.s12 }, words: { flexGrow: 1, justifyContent: 'space-between', gap: g.s20 }, talk: { justifyContent: 'flex-start' },
 });

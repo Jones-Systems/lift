@@ -76,6 +76,6 @@ function CrewShelf() {
 }
 const g = t.space;
 const s = StyleSheet.create({
-  shelf: { borderTopLeftRadius: z.sheet, borderTopRightRadius: z.sheet }, over: { marginTop: -z.sheet }, closed: { height: z.sheet - g.s8 },
+  shelf: { borderTopLeftRadius: z.sheet, borderTopRightRadius: z.sheet }, over: { marginTop: -z.sheet }, closed: { height: z.sheet + g.s4 },
   head: { flexDirection: 'row', alignItems: 'center', minHeight: z.big, paddingHorizontal: z.gutter, paddingTop: g.s16, paddingBottom: g.s8, gap: g.s12 }, inside: { paddingHorizontal: z.gutter, paddingBottom: z.sheet + g.s16, paddingTop: g.s8 }, answer: { flexDirection: 'row', alignItems: 'center', gap: g.s8, minHeight: z.target },
 });

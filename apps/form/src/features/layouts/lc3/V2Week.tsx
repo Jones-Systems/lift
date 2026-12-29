@@ -7,9 +7,9 @@ import { useApi } from './state';
 import { c, st, z } from './tokens';
 import { AudiencePick, Btn, Chip, Enter, Icon, Link, NoGroup, PrivacyButton, Said, Screen, Txt, Write } from './ui';
 
-export function useWeek() {
+function useWeek() {
   const { d, change, state } = useApi(), [open, setOpen] = useState<DayId | null>(state === 'joined' ? 'thu' : 'wed'), [picking, setPicking] = useState(false), [plan, setPlan] = useState<string | null>(null);
-  const line = (day: Day) => d.away.includes(day.id) ? 'You’re away' : day.id === 'thu' && d.joined ? 'Together at 8:30, and you’re in' : day.id === 'sat' && plan ? `${plan}, your idea` : day.line;
+  const line = (day: Day) => d.away.includes(day.id) ? 'You’re away' : day.id === 'thu' && d.joined ? 'Together at 8:30, and you’re in' : day.id === 'sat' && plan ? `${plan}, your idea` : day.who && d.hidden.includes(day.who) ? 'A quiet day' : day.line;
   const tap = (id: DayId) => { if (picking) change('away', d.away.includes(id) ? 'You’re around again.' : 'The group will see you’re away. No reason given.', { away: d.away.includes(id) ? d.away.filter((x) => x !== id) : [...d.away, id] }); else setOpen(open === id ? null : id); };
   return { open, picking, setPicking, plan, setPlan, line, tap };
 }
@@ -41,9 +41,9 @@ export default function Week() {
     </Screen>
   );
 }
-/** What you can do on one day of the group's week. Shared with the large-type version. */
-export function DayInside({ day, plan, setPlan, tone = c.white }: { day: Day; plan: string | null; setPlan: (p: string | null) => void; tone?: string }) {
-  const { d, change } = useApi(), [writing, setWriting] = useState(false);
+/** What you can do on one day of the group's week. */
+function DayInside({ day, plan, setPlan }: { day: Day; plan: string | null; setPlan: (p: string | null) => void }) {
+  const { d, change } = useApi(), [writing, setWriting] = useState(false), tone = c.white;
   if (day.id === 'thu') return (
     <View style={st.g12}><Txt role="body">{day.detail}</Txt><Said at="join" tone={tone} />
       {d.joined ? <Btn kind="white" label="I can’t make it after all" style={{ backgroundColor: tone }} onPress={() => change('join', 'No problem. They’ll start without you.', { joined: false })} testID="lc3-unjoin" /> : <Btn label="I’ll join on Thursday" onPress={() => change('join', 'You’re in. We’ll ask again before it starts.', { joined: true })} testID="lc3-join" />}</View>
@@ -51,11 +51,12 @@ export function DayInside({ day, plan, setPlan, tone = c.white }: { day: Day; pl
   if (day.id === 'tue') return <View style={st.g12}><Txt role="body">{day.detail}</Txt><Txt role="bodyStrong">Who sees that you trained</Txt><AudiencePick value={d.showTraining} tone={tone} onPick={(a) => change('tue', 'Changed for every workout from now on.', { showTraining: a })} /><Said at="tue" tone={tone} /></View>;
   if (day.id === 'sat') return <View style={st.g12}><Txt role="body">{plan ? 'The others can say yes when it suits them.' : day.detail}</Txt><View style={st.wrap}>{['A walk at 9', '15 minutes together'].map((x) => <Chip key={x} label={x} tone={tone} on={plan === x} onPress={() => setPlan(plan === x ? null : x)} />)}</View></View>;
   if (day.id === 'sun') return <View style={st.g12}><Txt role="body">{day.detail}</Txt>{d.mine ? <><Txt role="body">{`You: “${d.mine}”`}</Txt><Said at="sun" tone={tone} /></> : <Write tone={tone} lines={['Laying my shoes out the night before.', 'Doing the short version.']} placeholder="Write your own" send="Share with the group" onSend={(text) => change('sun', 'Shared with Morning Crew.', { mine: text, mineFor: 'crew' })} />}</View>;
+  if (day.who && d.hidden.includes(day.who)) return <Txt role="body">Nothing to answer here.</Txt>;
   const who: PersonId = day.who ?? 'joan', name = PEOPLE[who].name, said = d.cheer[who], at = `cheer-${who}`, send = (text: string) => { change(at, `Only ${name} sees this.`, { cheer: { ...d.cheer, [who]: text } }); setWriting(false); };
   return (
     <View style={st.g12}><Txt role="body">{day.detail}</Txt>
       {said ? <Txt role="bodyStrong">{`You wrote: “${said}”`}</Txt> : writing ? <Write tone={tone} lines={[]} placeholder={`A private note to ${name}`} send="Send" onSend={send} onCancel={() => setWriting(false)} />
-        : <View style={st.wrap}>{(day.id === 'fri' ? ['See you Friday.', 'No hurry back.'] : CHEERS.slice(0, 2)).map((x, i) => <Chip key={x} role="button" label={x} tone={tone} onPress={() => send(x)} testID={`lc3-cheer-${i}`} />)}<Chip role="button" label="My own words" tone={tone} onPress={() => setWriting(true)} testID="lc3-own" /></View>}
+        : <View style={st.wrap}>{(day.id === 'fri' ? ['See you Friday.', 'No hurry back.'] : CHEERS.slice(0, 2)).map((x, i) => <Chip key={x} role="button" label={x} tone={tone} onPress={() => send(x)} testID={`lc3-cheer-${i}`} />)}<Chip role="button" label="Own words" tone={tone} onPress={() => setWriting(true)} testID="lc3-own" /></View>}
       <Said at={at} tone={tone} />
     </View>
   );

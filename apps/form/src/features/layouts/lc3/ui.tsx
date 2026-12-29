@@ -65,7 +65,7 @@ export function Said({ at, tone = c.mist, style }: { at: string; tone?: string; 
   const { note, undo } = useApi(); if (note?.at !== at) return null;
   return (
     <Enter key={note.text} style={style}><View accessibilityLiveRegion="polite" testID="lc3-said" style={[s.said, { backgroundColor: tone }]}>
-      <Txt role="body" style={st.fill}>{note.text}</Txt><Link label="Undo" onPress={undo} testID="lc3-undo" style={s.undo} />
+      <Txt role="body" style={[st.fill, s.saidText]}>{note.text}</Txt><Link label="Undo" onPress={undo} testID="lc3-undo" style={s.undo} />
     </View></Enter>
   );
 }
@@ -75,10 +75,10 @@ export function Write({ lines, placeholder, send, onSend, tone = c.mist, field =
   const [text, setText] = useState(''), type = useInputType('body');
   return (
     <View style={st.g12}>
-      <View style={st.g8}>{lines.map((line, i) => <Pressable key={line} testID={`lc3-line-${i}`} accessibilityRole="radio" accessibilityState={{ checked: text === line }} onPress={() => setText(line)} style={({ pressed }) => [s.line, { backgroundColor: text === line ? c.sage : tone }, pressed && st.pressed]}><Txt role="body">{line}</Txt></Pressable>)}</View>
+      <View style={st.g8}>{lines.map((line, i) => <Pressable key={line} testID={`lc3-line-${i}`} accessibilityRole="radio" accessibilityState={{ checked: text === line }} onPress={() => setText(line)} style={({ pressed }) => [s.line, { backgroundColor: text === line ? c.deep : tone }, pressed && st.pressed]}><Txt role="body">{line}</Txt></Pressable>)}</View>
       <TextInput testID="lc3-box" accessibilityLabel={placeholder} value={text} onChangeText={setText} placeholder={placeholder} placeholderTextColor={c.soft} multiline {...type.scaling} style={[type.style, s.field, { backgroundColor: field }]} />
       <View style={st.row}>
-        {onCancel ? <Btn kind="quiet" label="Back" onPress={onCancel} testID="lc3-back" /> : null}
+        {onCancel ? <Btn kind={tone === c.paper ? 'white' : 'quiet'} label="Back" onPress={onCancel} testID="lc3-back" /> : null}
         <Btn label={send} disabled={!text.trim()} onPress={() => onSend(text.trim())} testID="lc3-send" style={st.fill} />
       </View>
     </View>
@@ -90,7 +90,7 @@ export function Mover({ children, style, button = true, ...body }: Omit<BodyProp
   const { calm } = useApi(), [playing, setPlaying] = useState(!calm);
   return (
     <View style={[s.clip, style]}>
-      <Body {...body} playing={playing} calm={calm} />
+      <Body {...body} bottom={(body.bottom ?? 0) + g.s16} playing={playing} calm={calm} />
       <View pointerEvents="box-none" style={st.cover}>{children}</View>
       {button ? <Pressable testID="lc3-play" accessibilityRole="button" accessibilityLabel={playing ? 'Hold the movement still' : 'Play the movement'} onPress={() => setPlaying(!playing)} style={({ pressed }) => [s.play, { bottom: (body.bottom ?? 0) + g.s12 }, pressed && st.pressed]}><Svg width={z.iconSmall} height={z.iconSmall} viewBox="0 0 18 18"><Path fill={c.ink} d={playing ? 'M4 3h3.500v12H4zM10.500 3H14v12h-3.500z' : 'M5 2.500 15 9 5 15.500z'} /></Svg></Pressable> : null}
     </View>
@@ -131,12 +131,12 @@ export function Tabs({ tone = c.paper }: { tone?: string }) {
 }
 export function PrivacyButton({ tone = c.mist }: { tone?: string }) { const { open } = useApi(); return <Chip role="button" label="Privacy" tone={tone} onPress={() => open('safety')} testID="lc3-privacy" />; }
 
-export function Screen({ children, tone = c.paper, tabs = true, tabTone }: { children: ReactNode; tone?: string; tabs?: boolean; tabTone?: string }) {
+export function Screen({ children, tone = c.paper, tabs = true, tabTone, footTone }: { children: ReactNode; tone?: string; tabs?: boolean; tabTone?: string; footTone?: string }) {
   const { top, bottom, sheet, height } = useApi();
   return (
     <View style={[st.fill, s.clip, { backgroundColor: tone }]}>
       <View style={[st.fill, { paddingTop: top }]}>{children}</View>
-      {tabs ? <Tabs tone={tabTone ?? tone} /> : <View style={{ height: bottom }} />}
+      {tabs ? <Tabs tone={tabTone ?? tone} /> : <View style={{ height: bottom, backgroundColor: footTone }} />}
       {sheet ? <Sheet name={sheet} /> : null}
       {height >= z.short ? <SimulatedChrome /> : null}
     </View>
@@ -216,7 +216,7 @@ const s = StyleSheet.create({
   btnMain: { backgroundColor: c.green, borderBottomWidth: z.lip, borderBottomColor: c.lip }, btnQuiet: { backgroundColor: c.mist }, btnWhite: { backgroundColor: c.white },
   link: { minHeight: z.target, flexDirection: 'row', alignItems: 'center', gap: g.s8, justifyContent: 'space-between' }, round: { width: z.target, height: z.target, borderRadius: z.target, alignItems: 'center', justifyContent: 'center' },
   chip: { minHeight: z.target, borderRadius: z.pill, paddingHorizontal: g.s16, paddingVertical: g.s8, justifyContent: 'center' },
-  said: { flexDirection: 'row', alignItems: 'center', gap: g.s12, borderRadius: z.card, paddingLeft: g.s16, paddingRight: g.s8 }, undo: { paddingHorizontal: g.s8, minWidth: z.target },
+  said: { flexDirection: 'row', alignItems: 'center', gap: g.s12, borderRadius: z.card, paddingLeft: g.s16, paddingRight: g.s8 }, saidText: { paddingVertical: g.s8 }, undo: { paddingHorizontal: g.s8, minWidth: z.target },
   line: { minHeight: z.target, borderRadius: z.card, paddingHorizontal: g.s16, paddingVertical: g.s12, alignSelf: 'flex-start' },
   field: { minHeight: z.field, borderRadius: z.card, borderWidth: z.hair, borderColor: c.line, paddingHorizontal: g.s16, paddingTop: g.s12, paddingBottom: g.s12, color: c.ink },
   play: { position: 'absolute', right: g.s16, width: z.target, height: z.target, borderRadius: z.target, backgroundColor: c.glass, alignItems: 'center', justifyContent: 'center' },
