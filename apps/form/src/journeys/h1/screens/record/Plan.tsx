@@ -68,7 +68,7 @@ function PlanRow({ item, heavy, open, logged, onPress, onSwap, show }: { item: I
       <SetMarks sets={item.sets} heavy={heavy} /><View style={{ flex: 1 }}><T kind="button">{m.name}</T><T soft>{open ? `Works ${listed(m.muscles).toLowerCase()}` : `${repsLine(item.sets)}, ${loadLine(item.sets)}`}</T></View>
       <View style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }}><Icon name="more" color={l.soft} size={size.icon} /></View></Press>
     {open && <View style={{ gap: space.page, paddingBottom: space.roomy }}>
-      <View style={wash(l.stage)}><Figure move={m.id} width={wide} height={step.figure} turn /></View>
+      <View><Figure move={m.id} width={wide} height={step.figure} turn /></View>
       <View style={{ paddingHorizontal: space.roomy, gap: space.tight }}><T kind="head" accessibilityLiveRegion="polite">{cues[0]}</T>
         {cues.slice(1).map(c => <Press key={c} label={`${c}. Put this cue first`} onPress={() => act({ do: 'cue', move: m.id, first: order.indexOf(c) })} style={{ flexDirection: 'row', alignItems: 'center', gap: space.small }}><T soft style={{ flex: 1 }}>{c}</T><Icon name="up" color={l.action} size={size.icon} /><T kind="note" color={l.action}>Put first</T></Press>)}</View>
       <View style={{ paddingHorizontal: space.page }}><ChipRow label="Sets">{item.sets.map((x, n) => <View key={n} accessible accessibilityLabel={`Set ${n + 1}, ${x.reps} reps, ${load(x)}`} style={{ minWidth: step.set, paddingHorizontal: space.large, paddingVertical: space.cosy, borderRadius: l.round.inner, backgroundColor: l.tint }}><T kind="small" soft>Set {n + 1}</T><T kind="head">{x.reps} reps</T><T soft>{load(x)}</T></View>)}</ChipRow></View>

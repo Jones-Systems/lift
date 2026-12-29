@@ -325,7 +325,7 @@ export class FormRenderer {
 
   /** The nearest camera that keeps the whole rep in this view, and the point it looks at. Each ball touches one side of the picture at most, so this is exact. */
   private aim(v: View): { dist: number; at: number[]; dir: number[] } {
-    const b = this.bounds, cy = Math.sin(v.yaw), cz = Math.cos(v.yaw), cp = Math.cos(v.pitch), sp = Math.sin(v.pitch), t = Math.tan(FOV / 2) * 0.95, hx = t * v.w / v.h, hy = t;
+    const b = this.bounds, cy = Math.sin(v.yaw), cz = Math.cos(v.yaw), cp = Math.cos(v.pitch), sp = Math.sin(v.pitch), t = Math.tan(FOV / 2) * 0.915, hx = t * v.w / v.h, hy = t;
     const m = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], E = [cy * cp, sp, cz * cp], R = [cz, 0, -cy], U = [-cy * sp, cp, -cz * sp], c = this.cloud; let [r, l, u, d] = [-9, -9, -9, -9];
     for (let i = 0; i < c.length; i += 4) { const [x, y, z, k] = [c[i] - m[0], c[i + 1] - m[1], c[i + 2] - m[2], c[i + 3]], a = R[0] * x + R[2] * z, h = U[0] * x + U[1] * y + U[2] * z, e = E[0] * x + E[1] * y + E[2] * z; r = Math.max(r, a + k + hx * e); l = Math.max(l, k - a + hx * e); u = Math.max(u, h + k + hy * e); d = Math.max(d, k - h + hy * e); }
     // Room left over goes above the head, so the feet stay near the foot of the picture.

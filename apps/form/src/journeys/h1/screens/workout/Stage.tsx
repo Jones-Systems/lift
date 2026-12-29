@@ -7,7 +7,7 @@ import { MOVES } from '../../data';
 import { Figure } from '../../figure/Figure';
 import { useCalm } from '../../motion';
 import { useForm } from '../../store';
-import { useLight, wash } from '../../theme';
+import { useLight } from '../../theme';
 import { round, size, space, type } from '../../tokens';
 import { Press, T, useSay } from '../../ui';
 import { Turn } from './parts';
@@ -15,7 +15,7 @@ import { Turn } from './parts';
 /** Folding it away only closes the window it is seen through, so it comes back at once and just as it was left. */
 export function Stage({ move, height, folded = false, beat, children }: { move: string; height: number; folded?: boolean; beat?: number; children?: React.ReactNode }) {
   const l = useLight(), calm = useCalm(), warm = l.id === 'friendly', [width, setWidth] = useState(0);
-  return <Animated.View onLayout={e => setWidth(e.nativeEvent.layout.width)} aria-hidden={folded} style={[{ height: folded ? 0 : height, borderRadius: l.round.plate, overflow: 'hidden', transitionProperty: 'height', transitionDuration: calm ? 0 : warm ? 460 : 210, transitionTimingFunction: warm ? 'cubic-bezier(0.3, 1.2, 0.4, 1)' as never : 'cubic-bezier(0.2, 0.9, 0.25, 1)' as never }, wash(l.stage)]}>
+  return <Animated.View onLayout={e => setWidth(e.nativeEvent.layout.width)} aria-hidden={folded} style={[{ height: folded ? 0 : height, overflow: 'hidden', transitionProperty: 'height', transitionDuration: calm ? 0 : warm ? 460 : 210, transitionTimingFunction: warm ? 'cubic-bezier(0.3, 1.2, 0.4, 1)' as never : 'cubic-bezier(0.2, 0.9, 0.25, 1)' as never }]}>
     {width > 0 && <Figure move={move} width={width} height={height} turn={!folded} beat={beat} />}
     {!folded && children}
   </Animated.View>;

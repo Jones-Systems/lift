@@ -1,7 +1,7 @@
 // One movement, close up. The figure and its two finishes come first, then the one cue to hold on to, then what is working.
 // Friendly and clinical keep the same places. Clinical, and advanced detail in either, adds when in the rep each muscle works.
 import React, { useMemo, useRef, useState } from 'react';
-import { ScrollView, useWindowDimensions, View } from 'react-native';
+import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { type CSSAnimationKeyframes } from 'react-native-reanimated';
 import { Icon } from '../../shared/Icon';
 import { COMING, DAY, dayName, MOVES, monthDay, TODAY, type SetPlan } from '../data';
@@ -11,7 +11,7 @@ import { placeOf, tellingMoment, trackOf, wall, type Reel } from '../figure/engi
 import { momentOf, TIMINGS } from '../muscle/timing';
 import { Arrive, useCalm } from '../motion';
 import { useForm } from '../store';
-import { cast, useLight, wash, type Skin } from '../theme';
+import { cast, useLight, type Skin } from '../theme';
 import { fade, fixed, round, size, space } from '../tokens';
 import { Plate, Press, Round, Screen, T, useSay } from '../ui';
 import { Timing, usePlace } from './movement/Timing';
@@ -30,7 +30,7 @@ function Heading({ move, reel, step, paused, go }: { move: string; reel: { curre
   const t = usePlace(move, reel, step), track = trackOf(move), e = track.exercise, m = MOVES[move];
   const stops = useMemo(() => TIMINGS[move].moments.map(([name, half, height]) => ({ name, t: momentOf(e, half, height) })).concat({ name: e.tempo.first === 'lower' ? 'Lowest point' : 'Top', t: (e.tempo.start + e.tempo.out + e.tempo.end / 2) / track.seconds }, { name: 'Start', t: 0 }).sort((a, b) => a.t - b.t), [move, e, track]);
   const near = stops.reduce((best, x, i) => { const gap = (y: number) => Math.min(Math.abs(y - t), 1 - Math.abs(y - t)); return gap(x.t) < gap(stops[best].t) ? i : best; }, 0), hop = (by: number) => go(stops[(near + by + stops.length) % stops.length].t);
-  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.small, minHeight: size.touch, paddingLeft: space.page, paddingRight: space.cosy, paddingTop: space.cosy }}>
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.small, minHeight: size.touch }}>
     <View style={{ flex: 1 }}><T kind="head" accessibilityRole="header">{m.name}</T><T kind="note" soft accessibilityLiveRegion={paused ? 'polite' : 'none'}>{paused ? `${stops[near].name}, ${near + 1} of ${stops.length}` : KIND[m.kind]}</T></View>
     {paused && <><Round icon="back" label="Previous moment" onPress={() => hop(-1)} tone="plate" /><Round icon="next" label="Next moment" onPress={() => hop(1)} tone="plate" /></>}
   </View>;
@@ -56,6 +56,8 @@ function Working({ move, only, light }: { move: string; only: string[] | null; l
   const told = only && [...m.muscles, ...m.helpers].find(n => PARTS[n]?.join() === only.join());
   return <View style={{ gap: space.medium }}>{row('Doing most of the work', m.muscles, paint.main[1])}{row('Helping', m.helpers, paint.help[1])}{told && <T soft accessibilityLiveRegion="polite">{told}: {PLACE[only[0]]}.</T>}</View>;
 }
+/** What scrolls away under the figure dissolves into the page. */
+const UNDER = Platform.OS === 'web' && { maskImage: 'linear-gradient(to bottom, transparent, black 14px)' } as never;
 const sum = (sets: SetPlan[]) => { const lb = sets.map(x => x.lb), reps = sets.map(x => x.reps), range = (a: number[]) => Math.min(...a) === Math.max(...a) ? `${a[0]}` : `${Math.min(...a)} to ${Math.max(...a)}`; return `${sets.length} sets of ${range(reps)}, ${lb.some(x => x === null) ? 'bodyweight' : `${range(lb as number[])} lb`}`; };
 
 export function Movement() {
@@ -67,10 +69,11 @@ export function Movement() {
   const lightOnly = (groups: string[] | null) => { setOnly(groups); if (groups && skin !== 'muscle') act({ do: 'skin', skin: 'muscle' }); };
   const timed = l.id === 'clinical' || advanced, plan = COMING.map(c => ({ at: c.at, w: workout(c.workout) })).flatMap(({ at, w }) => w.items.filter(i => i.move === move).map(i => ({ at, name: w.name, sets: i.sets }))).slice(0, 2);
   const when = (at: number) => at === TODAY ? 'Today' : at - TODAY < 7 * DAY ? dayName(at) : monthDay(at);
-  const panel = <View style={[{ borderRadius: l.round.plate, overflow: 'hidden' }, wash(l.stage), cast(l.shadow)]}>
+  // The figure stands in the light of the page itself, from one side of the screen to the other.
+  const panel = <View>
     <Heading move={move} reel={reel} step={step} paused={!playing} go={t => put(false, t)} />
-    <Figure move={move} width={width} height={height} turn reel={reel} only={skin === 'muscle' ? only : null} />
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.small, padding: space.cosy, paddingTop: space.tight }}><Finish /><Round icon={playing ? 'pause' : 'play'} label={playing ? 'Pause the movement' : 'Play the movement'} onPress={() => put(!playing)} tone="plate" size={size.control} /></View>
+    <View style={{ marginHorizontal: -space.page }}><Figure move={move} width={width + 2 * space.page} height={height} air="none" turn reel={reel} only={skin === 'muscle' ? only : null} /></View>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.small, paddingTop: space.small }}><Finish /><Round icon={playing ? 'pause' : 'play'} label={playing ? 'Pause the movement' : 'Play the movement'} onPress={() => put(!playing)} tone="plate" size={size.control} /></View>
   </View>;
   const rest = <>
     <Cues move={move} />
@@ -82,6 +85,6 @@ export function Movement() {
   // The figure stays in sight while the rest scrolls, so a cue or a strip can be tried on it at once. A short window scrolls as one.
   const pinned = window.height >= (s.large ? stage.pinLarge : stage.pin);
   return <Screen title={window.width < (s.large ? stage.wideLarge : stage.wide) ? ' ' : 'Movement'} back={() => act({ do: 'back' })} tabs={false} scroll={!pinned}>
-    {pinned ? <>{panel}<ScrollView style={{ flex: 1, marginHorizontal: -space.page }} contentContainerStyle={{ paddingHorizontal: space.page, paddingTop: space.large, paddingBottom: space.huge, gap: space.large }} showsVerticalScrollIndicator={false}>{rest}</ScrollView></> : <>{panel}{rest}</>}
+    {pinned ? <>{panel}<ScrollView style={[{ flex: 1, marginHorizontal: -space.page }, UNDER]} contentContainerStyle={{ paddingHorizontal: space.page, paddingTop: space.large, paddingBottom: space.huge, gap: space.large }} showsVerticalScrollIndicator={false}>{rest}</ScrollView></> : <>{panel}{rest}</>}
   </Screen>;
 }
