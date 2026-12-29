@@ -40,11 +40,12 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Edit set sheet
 
 - Map id: `workout.edit-set-sheet`
-- How you get there: Active workout > a logged set
+- How you get there: Active workout > a logged set; Completed workout detail > a logged set
 - Reachable: Shipped
 - Source: [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx)
 - States: edit
 - Test ids: `a-edit-set` `a-set-save` `a-set-remove` `a-remove-sheet` `a-set-remove-confirm`
+- Note: In a completed workout, tap a logged set. Save changes and use Undo to restore it. After confirming removal, Undo is available for 8 seconds before the set is removed.
 
 ## Remove set confirmation
 

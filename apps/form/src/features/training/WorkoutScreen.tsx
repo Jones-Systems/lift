@@ -406,9 +406,10 @@ function useCues(resources: FormResources, exerciseId: string | null, edits = 0)
   return exerciseId ? byId[entry] ?? { status: 'loading' } : { status: 'loading' };
 }
 
-/* ---------------- edit-set sheet with Remove (active sessions only) ---------------- */
+/* ---------------- edit-set sheet for a logged set ---------------- */
 
-function EditSetSheet({ set, unit, voidAvailable, onClose, onSave, onRemove }: {
+export function EditSetSheet({ set, unit, voidAvailable, onClose, onSave, onRemove, removalMessage }: {
+  removalMessage?: string;
   set: PerformedSet | null; unit: LoadUnit; voidAvailable: boolean; onClose: () => void;
   /** Both return false when the change was not taken; the sheet then stays open with the entry intact. */
   onSave: (set: PerformedSet, changes: { reps: number; weightKg: number; status: 'draft' | 'confirmed' }) => boolean;
@@ -430,7 +431,7 @@ function EditSetSheet({ set, unit, voidAvailable, onClose, onSave, onRemove }: {
             <PlainAction label={TC.removeCancel} chevron={null} placement="centered" onPress={() => setConfirmRemove(false)} />
           </>
         )}>
-        <Txt role="body">{TC.removeConfirm(set.setNumber)}</Txt>
+        <Txt role="body">{removalMessage ?? TC.removeConfirm(set.setNumber)}</Txt>
       </Sheet>
     );
   }
@@ -440,7 +441,7 @@ function EditSetSheet({ set, unit, voidAvailable, onClose, onSave, onRemove }: {
         <>
           {/* A draft set logged elsewhere is confirmed here ("Not confirmed" → Confirm); both modes log confirmed sets. */}
           <PrimaryAction label={set.status === 'draft' ? TC.confirm : 'Save changes'} captureId="a-set-save"
-            disabled={set.status !== 'draft' && reps === null && kg === null}
+            disabled={r < 1 || (set.status !== 'draft' && reps === null && kg === null)}
             onPress={() => { if (onSave(set, { reps: r, weightKg: w, status: 'confirmed' })) close(); }} />
           {voidAvailable ? (
             <PlainAction label={TC.removePrimary} captureId="a-set-remove" tone="ink" chevron={null} placement="centered" onPress={() => setConfirmRemove(true)} />
@@ -448,7 +449,7 @@ function EditSetSheet({ set, unit, voidAvailable, onClose, onSave, onRemove }: {
         </>
       )}>
       <Fields>
-        <StepperField label="Reps" value={String(r)} onStep={(d) => setReps(Math.min(100, Math.max(0, r + d)))} />
+        <StepperField label="Reps" value={String(r)} onStep={(d) => setReps(Math.min(100, Math.max(1, r + d)))} />
         <StepperField label={`Weight, ${unit}`} value={formatNumber(displayLoad(w, unit))}
           onStep={(d) => setKg(Math.min(500, Math.max(0, kgFromDisplay(Math.max(0, displayLoad(w, unit) + d * loadStep(unit)), unit))))} />
       </Fields>

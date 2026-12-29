@@ -75,7 +75,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 133 in all. 81 are in 
 | Workout start (tab root) | Tab Workout; Today > the main button | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
 | Active workout | Workout > Start or Resume; Today > Resume workout; Session detail > Resume | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
 | All movements sheet | Active workout > all movements button | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
-| Edit set sheet | Active workout > a logged set | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
+| Edit set sheet | Active workout > a logged set; Completed workout detail > a logged set | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
 | Remove set confirmation | Edit set sheet > remove | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
 | Finish sheet | Active workout > Finish; Finish workout after the last movement | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
 | Leave workout sheet | Active workout > Back, when a set is not stored on this phone, a finish is not confirmed, or refused sets are kept | [features/training/leaving.tsx](../src/features/training/leaving.tsx) | Shipped |
@@ -107,7 +107,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 133 in all. 81 are in 
 | Progress (stats) | Tab Progress | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
 | Trends and records | Progress > Trends and records | [features/progress/TrendsScreen.tsx](../src/features/progress/TrendsScreen.tsx) | Shipped |
 | History | Progress > See all workouts; Today > Recent workouts > See all workouts in a saved layout | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
-| Session detail (read-only) | History > a workout; Progress > a recent workout; Today > a recent workout in a saved layout; After finishing a workout; Trends > a record | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
+| Session detail | History > a workout; Progress > a recent workout; Today > a recent workout in a saved layout; After finishing a workout; Trends > a record | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
 
 ## [Form Check (movement review)](form-check.md)
 

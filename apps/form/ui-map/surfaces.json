@@ -132,7 +132,7 @@
       "title": "Progress, history and session detail",
       "doc": "apps/form/ui-map/progress.md",
       "mounted": "yes",
-      "intro": "Totals and recent workouts, Trends, full history and one session read-only. The stats screen also carries the Form Check section ([Form Check](form-check.md)).",
+      "intro": "Totals and recent workouts, Trends, full history and individual workouts with set corrections. The stats screen also carries the Form Check section ([Form Check](form-check.md)).",
       "gotchas": []
     },
     {
@@ -3326,7 +3326,8 @@
         }
       ],
       "entryPoints": [
-        "Active workout > a logged set"
+        "Active workout > a logged set",
+        "Completed workout detail > a logged set"
       ],
       "states": [
         "edit"
@@ -3339,7 +3340,8 @@
       "mounted": "yes",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/workout.md",
-      "screen": true
+      "screen": true,
+      "notes": "In a completed workout, tap a logged set. Save changes and use Undo to restore it. After confirming removal, Undo is available for 8 seconds before the set is removed."
     },
     {
       "id": "workout.remove-set-sheet",
@@ -4468,12 +4470,16 @@
     {
       "id": "progress.session-detail",
       "kind": "surface",
-      "title": "Session detail (read-only)",
+      "title": "Session detail",
       "area": "progress",
       "sourceAnchors": [
         {
           "path": "apps/form/src/features/training/screens.tsx",
           "symbol": "export function SessionDetailScreen"
+        },
+        {
+          "path": "apps/form/src/features/training/useFinishedSet.tsx",
+          "symbol": "function useFinishedSet"
         }
       ],
       "selectors": [
@@ -4496,6 +4502,10 @@
         {
           "testID": "a-back",
           "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "testID": "a-correction-retry",
+          "file": "apps/form/src/features/training/useFinishedSet.tsx"
         },
         {
           "testID": "a-session-form-check-*",
@@ -4524,7 +4534,13 @@
         "error",
         "completed",
         "not finished",
-        "resume failed"
+        "resume failed",
+        "edit confirmed set",
+        "saving",
+        "undo edit",
+        "undo removal before it saves",
+        "save failed",
+        "changed on another device"
       ],
       "variants": {
         "appMode": "supported",

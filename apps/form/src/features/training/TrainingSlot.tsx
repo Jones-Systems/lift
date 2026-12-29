@@ -27,6 +27,7 @@ import { TC } from './copy';
 import { useShortSession } from './shortSession';
 import { useWorkout, useSourceWorkout, type WorkoutNotice } from './useWorkout';
 import { monotonicRestTiming, type RestTiming } from './source-rest';
+import { useFinishedSet } from './useFinishedSet';
 import { WorkoutScreen } from './WorkoutScreen';
 import { KeptSets, RefusedSets } from './keptSets';
 import { useLeaving, useWaiting, type Waiting } from './leaving';
@@ -521,6 +522,8 @@ function TrainingHome(ctx: TrainingProps) {
       exercises={ctx.exercises} api={resources.api} sessionGeneration={ctx.sessionGeneration}
       isCurrentSession={isCurrent} onUnauthenticated={unauthenticated} />;
   }
+  const correction = useFinishedSet(resources, isCurrent, unauthenticated, setsChanged,
+    rootTab === 'progress' && route.name === 'session' ? route.id : null, exercises);
   const coachFallback = coachVisible ? null : <CoachUnavailable />;
   const spokenCoaching = rootTab === 'coach' ? ctx.renderSpokenCoaching?.(coachFallback) : undefined;
   if (rootTab === 'coach') screen = coachVisible ? null : spokenCoaching ?? coachFallback;
@@ -576,7 +579,7 @@ function TrainingHome(ctx: TrainingProps) {
     screen = <HistoryScreen appMode={appMode} pages={legacyPages} more={more} loadUnit={loadUnit} onBack={popProgress}
       onOpen={(id) => openDetail(id, 'History')} onLoadMore={() => void loadMore()} onRefresh={() => void loadHistory()} onStartWorkout={() => setTab('workout')} />;
   } else if (route.name === 'session') {
-    screen = <SessionDetailScreen appMode={appMode} session={legacySession} exercises={exercises} loadUnit={loadUnit} backLabel={route.back} resumeFailed={resumeFailed}
+    screen = <SessionDetailScreen key={route.id} correct={correction.correct} appMode={appMode} session={legacySession} exercises={exercises} loadUnit={loadUnit} backLabel={route.back} resumeFailed={resumeFailed}
       onBack={popProgress} onResume={(x) => void resume(x)} onRetry={() => { popProgress(); openDetail(route.id, route.back); }} movement={movement} />;
   } else {
     screen = <StatsScreen appMode={appMode} stats={numericStats} trends={trends.trends} history={legacyPages} active={activeSession} exercises={exercises} loadUnit={loadUnit}
@@ -645,6 +648,7 @@ function TrainingHome(ctx: TrainingProps) {
     {coach}
     {coachVisible ? spokenCoaching : null}
     </View>
+    {correction.notice}
     <KeptSets sessions={loaded} openIds={queues.map((x) => x.id)} onFound={hold} unread={unread.current} onRefresh={refreshAll} visible={!workoutShown && !coachVisible} accountId={account.accountId} resources={resources}
       source={port.current} exercises={exercises} loadUnit={loadUnit} isCurrent={isCurrent} onUnauthenticated={unauthenticated} onChanged={setsChanged}
       onSession={learn} closed={closed} />
