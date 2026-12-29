@@ -6,7 +6,7 @@ import { useWindowDimensions, View } from 'react-native';
 import { ALL, HOUR, KINDS, NOW, addPoint, addSit, at, average, beside, check, day3, emptyDb, keep, lastLine, livedInDb, nextKeys, say, show, splitDigits, usual, usualShort, wholeRun, HOW, monthDay, type Arm, type Kind, type OtherKind, type Reading } from './data';
 import { Categories, CopyCuff, Handout, Later, Manage, RestOfApp, VeryHigh, gapWords, otherLine, type VersionProps } from './shared';
 import { k, look } from './tokens';
-import { Box, Btn, Chip, Ease, Glyph, Link, Screen, Sideways, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
+import { Box, Btn, Chip, Ease, Glyph, Link, Screen, Shown, Sideways, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
 
 const WHEN = [['Now', 0], ['An hour ago', HOUR], ['Last night', 12 * HOUR]] as const;
 /** Two readings share one digit run each; other numbers take one short run, with the decimal point put in for weight. */
@@ -50,7 +50,7 @@ export function V8({ state, onScreen }: VersionProps) {
               {u && last ? <Box gap={14}><Track name="Top" range={u.up} value={average(last.r).up} lo={110} hi={150} /><Track name="Bottom" range={u.low} value={average(last.r).low} lo={68} hi={98} /><T role="small" tint="soft">Mark: {show(average(last.r))}, {monthDay(last.at)}, {HOW[last.how].toLowerCase()}. Band: your usual.</T><T>{beside(average(last.r), u)}</T></Box> : null}
               <Sideways gap={18}>{sits.map((s) => <Box key={s.id} gap={2}><T role="small" tint="soft">{day3(s.at)}, {monthDay(s.at)}</T><T role="numS" tabular>{show(average(s.r))}</T><T role="small" tint="soft">{s.arm}, {s.r.length > 1 ? 'two' : 'one'}</T></Box>)}</Sideways>
               <T role="small" tint="soft">{gapWords(sits) ?? ''}</T>
-              <Link label="What are the public categories?" open={cats} testID="bhn-8-cats" onPress={() => setCats(!cats)} />{cats ? <Ease><Categories /></Ease> : null}
+              <Link label="What are the public categories?" open={cats} testID="bhn-8-cats" onPress={() => setCats(!cats)} />{cats ? <Shown><Ease><Categories /></Ease></Shown> : null}
               <Manage store={store} kind="bp" where="keys" onGone={() => { const n = kept.filter((y) => y !== 'bp')[0]; if (n) setKind(n); }} />
             </> : <><T role="title" heading>{KINDS[kind].name}</T><T>{otherLine(db, kind as OtherKind) ?? 'Nothing entered yet.'}</T>
               {db.points[kind as OtherKind].length > 1 ? <Sideways gap={18}>{db.points[kind as OtherKind].slice().reverse().map((p) => <Box key={p.id} gap={2}><T role="small" tint="soft">{monthDay(p.at)}</T><T role="numS" tabular>{p.value}</T><T role="small" tint="soft">{p.side ?? KINDS[kind].unit}</T></Box>)}</Sideways> : null}
@@ -72,7 +72,7 @@ export function V8({ state, onScreen }: VersionProps) {
       <Screen now={now} fixed={!roomy && !pick}>
         {top}<Box pt={6} gap={10}>{chips}{add}</Box>
         <Box flex centered gap={4} minH={120} testID="bhn-8-display">
-          {bp ? <><T role="small" tint="soft">{kept1 ? `Kept, ${WHEN[when][0].toLowerCase()}` : first ? `First ${show(first)}. A minute later, the second:` : last && !digits ? `Last ${last.text}, ${monthDay(last.at)}` : digits && !low ? 'Top number' : digits ? 'Over the bottom number' : 'Top number first'}</T>
+          {bp ? <><T role="small" tint="soft">{kept1 ? `Kept, ${WHEN[when][0].toLowerCase()}` : first ? `First ${show(first)}. A minute later, the second:` : last && !digits ? `Last ${last.text}, ${monthDay(last.at)}` : digits && !low ? (Number(up) >= 60 ? 'Now the bottom number' : 'Top number') : digits ? 'Over the bottom number' : 'Top number first'}</T>
             <Box row middle label={digits ? `${up} over ${low || 'nothing yet'}` : 'Empty'}><T role="num" tabular style={big} tint={up || kept1 ? 'ink' : 'soft'}>{up || kept1?.[0] || '–'}</T><T role="num" tint="soft" style={big}>/</T><T role="num" tabular style={big} tint={low || kept1 ? 'ink' : 'soft'}>{low || kept1?.[1] || '–'}</T></Box>
             {u && !(roomy && done) ? <T role="small" tint="soft" center>Your usual: {usualShort(u)}</T> : null}</>
             : <><T role="small" tint="soft">{last && !digits ? `Last ${last.text}, ${monthDay(last.at)}` : KINDS[kind].name}</T><Box row middle gap={8}><T role="num" tabular style={big} tint={digits ? 'ink' : 'soft'}>{digits ? value : '–'}</T><T tint="soft">{KINDS[kind].unit}</T></Box></>}

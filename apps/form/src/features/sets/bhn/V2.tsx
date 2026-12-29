@@ -70,7 +70,7 @@ export function V2({ state, onScreen }: VersionProps) {
           <Box gap={18} pt={18}>
             <T role="title" heading>Your week, your pace.</T>
             {[['Tuesday', 'Upper body and balance', '35 minutes'], ['Thursday', 'Full-body strength', '35 minutes'], ['Saturday', 'Easy mobility', '20 minutes']].map(([d, n, w], i) => <Box key={d} row middle gap={14}><T role="numS" style={roomy ? null : look.planDay}>{d.slice(0, 3)}</T><Box flex><T role="strong">{n}</T><T role="small" tint="soft">{step === 'over' ? (i ? w : 'Done') : `${w}${i ? '' : ', today'}`}</T></Box></Box>)}
-            {step === 'over' ? <><T>{db.sits.length ? 'Your visit week is packed away with its page. Nothing to do until the next one.' : 'Your visit week and its readings are deleted.'}</T><Undo store={store} at="over" />{db.sits.length ? <Link label="Open the page again" icon="clipboard-list" onPress={() => setPage('print')} /> : null}</> : null}
+            {step === 'over' ? <><T>{db.sits.length ? 'Your readings are kept with their page. Nothing to do until the next visit.' : 'Your visit week and its readings are deleted.'}</T><Undo store={store} at="over" />{db.sits.length ? <Link label="Open the page again" icon="clipboard-list" onPress={() => setPage('print')} /> : null}</> : null}
             <Box bg={c.quiet} r={c.radius} p={20} gap={12} mt={4}>
               <T role="head" heading>{step === 'over' ? 'Another visit?' : 'A doctor’s visit coming up?'}</T>
               <T>Were you asked for readings from home? Give the date and Form lays out the week before it.</T>

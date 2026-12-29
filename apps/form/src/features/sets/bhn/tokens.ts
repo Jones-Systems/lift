@@ -35,7 +35,7 @@ export const skins: Record<Skin['id'], Skin> = {
 export const k = {
   target: 48, icon: 22, iconBig: 24, iconSmall: 18, stroke: 1.5, hair: 1, pill: 999, tabs: 62, tabPill: 56, tabPillHigh: 32, homeWide: 144, homeHigh: 5,
   safeTop: openMat.layout.viewport.safeTop, safeBottom: openMat.layout.viewport.safeBottom, shortTop: 14, shortBottom: 10, short: 740,
-  island: [125, 36, 11], status: 40, faded: 0.42, rise: 10, moveMs: 260, fadeMs: 160, large: 1.35, numberCap: 1.5, tabCap: 1.2, display: 44, displayCap: 1.12,
+  island: [125, 36, 11], status: 40, faded: 0.42, rise: 10, moveMs: 260, settleMs: 60, revealTop: 96, fadeMs: 160, large: 1.35, numberCap: 1.5, tabCap: 1.2, display: 44, displayCap: 1.12,
   key: 58, keyShort: 46, dot: 12, field: 88, screen: '#dfe6dd', screenInk: '#232b28', desk: '#d8dcd6', cuff: '#f3f4f1', cuffLine: '#b9c0ba', paperLine: '#d9d6cc', clear: '#00000000',
   shadow: '0 6px 24px #193d3814', lcd: 'BarlowSemiCondensed700', island0: '#000000', sheet: '#ffffff',
 } as const;

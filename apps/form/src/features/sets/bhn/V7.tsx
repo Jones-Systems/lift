@@ -4,8 +4,8 @@
 // Pattern: a library's reference desk. It answers from sources it can show, and says so when it can't.
 // Useful extra: a question Form can't answer goes on the list for your doctor instead of getting a guess.
 import { useEffect, useState } from 'react';
-import { ALL, DAY, KINDS, NOW, OTHERS, SIGNS, addSit, at, average, beside, capital, count, day3, emptyDb, gaps, keep, livedInDb, longDate, monthDay, readLine, say, show, usual, usualShort, usualWords, type Kind, type OtherKind, type Reading, type Sit } from './data';
-import { Categories, EnterSitting, Handout, Later, Manage, RestOfApp, lastOf, otherLine, type VersionProps } from './shared';
+import { ALL, DAY, KINDS, NOW, OTHERS, SIGNS, addPoint, addSit, at, average, beside, capital, count, day3, emptyDb, gaps, keep, livedInDb, longDate, monthDay, readLine, say, show, usual, usualShort, usualWords, type Kind, type OtherKind, type Point, type Reading, type Sit } from './data';
+import { Categories, EnterPoint, EnterSitting, Handout, Later, Manage, RestOfApp, lastOf, otherLine, type VersionProps } from './shared';
 import { look } from './tokens';
 import { Box, Btn, Chip, Ease, Field, Glyph, Link, RoundBtn, Screen, Sideways, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
 
@@ -69,9 +69,11 @@ export function V7({ state, onScreen }: VersionProps) {
   };
   const offer: Ask[] = [...(bp ? (['usual', 'last', ...(gap ? ['break'] : []), 'good', 'training', 'bring'] as Ask[]) : []), ...OTHERS.filter((n) => db.kept.includes(n)), ...(bp ? [] : (['bring'] as Ask[]))];
   const ask = (id: Ask, own = '') => { store.settle(); setAsked(id); setWords(own); setOpen(false); setText(''); setCalled(false); };
+  const put = (n: OtherKind, p: Omit<Point, 'id'>) => { store.change('kept', `${p.value} ${KINDS[n].unit}${p.side ? `, ${p.side}` : ''} is kept.`, (d) => addPoint(d, n, p)); setTab('coach'); setAsked(n); setWords(''); setOpen(false); };
   const send = () => {
     const t = text.trim(), got = readLine(t); if (!t) return;
     if (got?.kind === 'bp') { setStart({ up: got.up!, low: got.low! }); setText(''); setPage('enter'); return; }
+    if (got && db.kept.includes(got.kind) && got.value) { put(got.kind as OtherKind, { at: now, value: got.value, side: got.arm, how: 'hand' }); setText(''); return; }
     ask(hear(t), t);
   };
   const flip = (id: Ask) => setPinned(pinned.includes(id) ? pinned.filter((x) => x !== id) : [...pinned, id]);
@@ -141,6 +143,7 @@ export function V7({ state, onScreen }: VersionProps) {
                 <T role="small" tint="soft">{capital(rests(x.rows))}. Latest: {monthDay(x.rows.at(-1)!.at)}.</T><Manage store={store} kind="bp" where="kept" onGone={() => setAsked(null)} />
               </Box></Ease> : null}</Box> : null}
             {canPin ? <Box><Link label={pinned.includes(asked!) ? 'Take this off Today' : 'Keep this on Today'} icon="bookmark" testID="bhn-7-pin" onPress={() => { store.change('pin', pinned.includes(asked!) ? 'Taken off Today.' : 'On Today, and it stays current.', (d) => d); flip(asked!); }} /><Undo store={store} at="pin" onUndo={() => flip(asked!)} /></Box> : null}
+            {isOther(asked) && !absent ? <EnterPoint key={asked} store={store} kind={asked} id="bhn-7" now={now} onSave={(p) => put(asked, p)} /> : null}
             {isOther(asked) && !absent ? <Manage store={store} kind={asked as Kind} where="kept" onGone={() => setAsked(null)} /> : null}
             <Box>{offer.filter((id) => id !== asked).slice(0, 3).map(row)}</Box>
           </Box></Ease>

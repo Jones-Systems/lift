@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { DAY, HOW, KINDS, NOW, OTHERS, VISIT, addPoint, addSit, at, average, check, count, emptyDb, forget, livedInDb, longDate, monthDay, say, show, usual, usualWords, type Kind, type OtherKind, type Reading } from './data';
 import { CopyCuff, RestOfApp, TwoNumbers, VeryHigh, gapWords, otherLine, summary, type VersionProps } from './shared';
 import { k, look } from './tokens';
-import { Box, Btn, Chip, Ease, Field, Glyph, Link, Over, Pair, Screen, Stepper, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
+import { Box, Btn, Chip, Ease, Field, Glyph, Link, Over, Pair, Screen, Shown, Stepper, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
 
 const VISITS = [at(1, 5, 9, 0, 2027), VISIT, at(1, 14, 10, 30, 2027)];
 const ASKS = ['Is my cuff the right size?', 'How often should I measure?', 'Which arm should I use?'];
@@ -46,7 +46,7 @@ export function V6({ state, onScreen }: VersionProps) {
   const para = (id: string, words: ReactNode, inner: ReactNode, blank = false) => (
     <Box key={id}>
       <Tap testID={`bhn-6-${id}`} on={open === id} onPress={() => toggle(id)} style={[look.sentence, { backgroundColor: open === id ? c.quiet : k.clear }]}><T style={serif} tint={blank ? 'accent' : 'ink'}>{words}</T></Tap>
-      {open === id ? <Ease><Box gap={14} pt={12} pb={14}>{inner}</Box></Ease> : null}
+      {open === id ? <Shown on={`${id}${entering}`}><Ease><Box gap={14} pt={12} pb={14}>{inner}</Box></Ease></Shown> : null}
     </Box>);
   const crossed = (kind: Kind) => (
     <Box key={kind} pb={8}><T style={serif} struck tint="soft">{kind === 'bp' ? 'My blood pressure at home.' : `${KINDS[kind].name}.`}</T>

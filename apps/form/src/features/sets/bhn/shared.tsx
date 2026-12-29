@@ -7,7 +7,7 @@ import {
   type Db, type Kind, type OtherKind, type Reading, type Sit, type Usual,
 } from './data';
 import { k, look } from './tokens';
-import { Box, Btn, Chip, Ease, Field, Glyph, Link, Over, Pair, Screen, Stepper, T, Tap, Undo, useRoomy, useSkin, type Store, type TabId } from './ui';
+import { Box, Btn, Chip, Ease, Field, Glyph, Link, Over, Pair, Screen, Shown, Stepper, T, Tap, Undo, useRoomy, useSkin, type Store, type TabId } from './ui';
 
 export type VersionProps = { state: string | null; onScreen: () => void };
 
@@ -194,6 +194,7 @@ export function Handout({ store, onBack, now = NOW, since: firstSince = NOW - 16
       {bp && !out.includes('bp') ? <Box gap={6}>
         <T role="strong">Blood pressure, {monthDay(x.sits[0].at)} to {monthDay(x.sits.at(-1)!.at)}</T>
         <Box row middle gap={12} wrap><T role="numM" tabular>{x.avg ? show(x.avg) : ''}</T><T role="small" flex>mm Hg, the average of {count(x.sits.length, 'sitting')}{x.u ? `. Most were ${usualWords(x.u)}.` : '.'}</T></Box>
+        {x.sits.length > 8 ? <T role="small" tint="soft">The latest eight of {x.sits.length}:</T> : null}
         {x.sits.slice(-8).map((v) => <Box key={v.id} row gap={10} middle><T role="small" flex>{shortDate(v.at)}, {isMorning(v.at) ? 'am' : 'pm'}, {v.arm}</T><T role="small" tabular>{v.r.map(show).join('  ')}</T></Box>)}
         <T role="small" tint="soft">Upper-arm cuff at home. {x.sits.some((v) => v.how === 'hand') ? 'Some were typed by hand, the rest copied or from Apple Health.' : 'Copied from the cuff or from Apple Health.'}{gapWords(x.sits) ? ` ${gapWords(x.sits)}` : ''}</T>
       </Box> : null}
@@ -270,3 +271,16 @@ export function RestOfApp({ tab, onTab, go, goLabel }: { tab: TabId; onTab: (t: 
 export const todayAt = (hour: number, minute = 0) => NOW - (NOW % DAY) + hour * 60 * MIN + minute * MIN;
 export const lastOf = (db: Db) => db.sits.slice().sort((a, b) => a.at - b.at).at(-1) ?? null;
 export const avgOf = (x: Sit) => average(x.r);
+const FIRST: Record<OtherKind, number> = { rhr: 64, weight: 80, waist: 92, lab: 110, grip: 36, balance: 25 };
+/** One new entry of any number but blood pressure, typed where the number is shown. */
+export function EnterPoint({ store, kind, id, now = NOW, onSave }: { store: Store; kind: OtherKind; id: string; now?: number; onSave: (point: { at: number; value: number; side?: 'left' | 'right'; how: 'hand' }) => void }) {
+  const [writing, setWriting] = useState(false), [value, setValue] = useState(0), [side, setSide] = useState<'left' | 'right'>('left'), sided = kind === 'grip' || kind === 'balance';
+  if (!writing) return <Link label="Enter a new one" icon="plus" testID={`${id}-add`} onPress={() => { store.settle(); setWriting(true); }} />;
+  return (
+    <Shown><Ease><Box gap={12}>
+      {sided ? <Box row gap={8}>{(['left', 'right'] as const).map((x) => <Chip key={x} role="radio" label={x === 'left' ? 'Left' : 'Right'} on={side === x} testID={`${id}-${x}`} onPress={() => setSide(x)} />)}</Box> : null}
+      <Stepper role="numM" value={value} from={store.db.points[kind].at(-1)?.value ?? FIRST[kind]} step={kind === 'weight' ? 0.1 : 1} label={KINDS[kind].name} testID={`${id}-value`} onChange={setValue} />
+      <Btn label={value ? `Save ${value} ${KINDS[kind].unit}` : 'Save'} disabled={!value} testID={`${id}-save-value`} onPress={() => { onSave({ at: now, value, side: sided ? side : undefined, how: 'hand' }); setValue(0); setWriting(false); }} />
+    </Box></Ease></Shown>
+  );
+}

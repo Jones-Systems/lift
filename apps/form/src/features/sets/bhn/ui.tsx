@@ -53,6 +53,14 @@ export function Ease({ children, on, style }: { children: ReactNode; on?: string
   return <Animated.View style={[style, { opacity: show, transform: [{ translateY: show.interpolate({ inputRange: [0, 1], outputRange: [k.rise, 0] }) }] }]}>{children}</Animated.View>;
 }
 
+/** Something that opened in place: if it runs below the fold, the page moves just enough to show it. */
+const Reveal = createContext<(at: View | null) => void>(() => {});
+export function Shown({ children, on }: { children: ReactNode; on?: string | number | boolean }) {
+  const reveal = useContext(Reveal), at = useRef<View>(null);
+  useEffect(() => { const id = setTimeout(() => reveal(at.current), k.settleMs); return () => clearTimeout(id); }, [on, reveal]);
+  return <View ref={at} collapsable={false}>{children}</View>;
+}
+
 /* ---------------- controls ---------------- */
 
 /** An icon that keeps its size when the words beside it wrap. */
@@ -94,7 +102,7 @@ export function Chip({ label, on, onPress, testID, icon, role = 'button' }: { la
 /** Anything that can be pressed: the caller lays out what is inside. */
 export function Tap({ onPress, label, children, style, testID, role = 'button', on, hint }: { onPress?: () => void; label?: string; children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string; role?: 'button' | 'radio' | 'checkbox' | 'switch' | 'tab'; on?: boolean; hint?: string }) {
   return (
-    <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} accessibilityState={on === undefined ? undefined : role === 'button' || role === 'tab' ? { selected: on, expanded: role === 'button' ? on : undefined } : { checked: on }} onPress={onPress}
+    <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: !onPress || undefined, ...(on === undefined ? null : role === 'button' || role === 'tab' ? { selected: on, expanded: role === 'button' ? on : undefined } : { checked: on }) }} onPress={onPress}
       style={({ pressed }) => [s.tap, style, pressed && s.pressed]}>{children}</Pressable>
   );
 }
@@ -186,11 +194,18 @@ function Status({ now }: { now: number }) {
 export function Screen({ children, footer, tab, onTab, bg, now = NOW, back, title, right, scrollKey, fixed, testID }: {
   children: ReactNode; footer?: ReactNode; tab?: TabId; onTab?: (t: TabId) => void; bg?: string; now?: number; back?: () => void; title?: string; right?: ReactNode; scrollKey?: string; fixed?: boolean; testID?: string;
 }) {
-  const c = useSkin(), short = useShort(), scroll = useRef<ScrollView>(null);
+  const c = useSkin(), short = useShort(), calm = useReduceMotion(), scroll = useRef<ScrollView>(null), frame = useRef<View>(null), offset = useRef(0);
+  const reveal = useCallback((at: View | null) => {
+    if (!at || !frame.current) return;
+    frame.current.measureInWindow((_x, top0, _w, high) => at.measureInWindow((_a, y, _b, h) => {
+      const below = y + h + k.dot - (top0 + high), room = y - top0 - k.revealTop;
+      if (below > 0 && room > 0) scroll.current?.scrollTo({ y: offset.current + Math.min(below, room), animated: !calm });
+    }));
+  }, [calm]);
   const top = short ? k.shortTop : k.safeTop, bottom = short ? k.shortBottom : k.safeBottom;
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [scrollKey]);
   const inner = fixed ? <View style={[s.flex, { paddingHorizontal: c.gutter, paddingBottom: footer || tab ? c.gap : bottom }]}>{children}</View>
-    : <ScrollView ref={scroll} style={s.flex} contentContainerStyle={{ paddingHorizontal: c.gutter, paddingBottom: c.gutter + 8, flexGrow: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{children}</ScrollView>;
+    : <View ref={frame} style={s.flex} collapsable={false}><ScrollView ref={scroll} scrollEventThrottle={16} onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }} style={s.flex} contentContainerStyle={{ paddingHorizontal: c.gutter, paddingBottom: c.gutter + 8, flexGrow: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}><Reveal.Provider value={reveal}>{children}</Reveal.Provider></ScrollView></View>;
   return (
     <View testID={testID ?? 'bhn-screen'} style={[s.fill, { backgroundColor: bg ?? c.paper }]}>
       <Status now={now} />
@@ -237,7 +252,7 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row' }, wrap: { flexWrap: 'wrap' }, middle: { alignItems: 'center' }, between: { justifyContent: 'space-between' }, centered: { alignItems: 'center', justifyContent: 'center' },
   pair: { flexDirection: 'row', alignItems: 'center' },
   btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: k.dot - 4, paddingVertical: k.dot - 2 },
-  link: { flexDirection: 'row', alignItems: 'center', gap: k.dot - 4, minHeight: k.target },
+  link: { flexDirection: 'row', alignItems: 'center', gap: k.dot - 4, minHeight: k.target, minWidth: k.target },
   chip: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: k.dot - 4, minHeight: k.target, paddingHorizontal: k.iconSmall, paddingVertical: k.dot - 4, borderRadius: k.iconBig, borderWidth: k.stroke },
   chipOn: { borderWidth: k.stroke },
   tap: { minHeight: k.target }, pressed: { opacity: k.faded + 0.3 }, faded: { opacity: k.faded },

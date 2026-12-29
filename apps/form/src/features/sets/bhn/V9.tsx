@@ -9,7 +9,7 @@ import { View } from 'react-native';
 import { ALL, HOW_IN, KINDS, NOW, OTHERS, addPoint, addSit, at, average, beside, capital, count, daysBetween, day3, emptyDb, lastLine, livedInDb, monthDay, say, show, usual, usualShort, type Db, type Kind, type OtherKind, type Reading, type Sit } from './data';
 import { EnterSitting, Handout, Later, Manage, RestOfApp, gapWords, otherLine, type VersionProps } from './shared';
 import { look } from './tokens';
-import { Box, Btn, Chip, Ease, Glyph, Link, Screen, Sideways, Stepper, Switch, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
+import { Box, Btn, Chip, Ease, Glyph, Link, Screen, Shown, Sideways, Stepper, Switch, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
 
 const FOUND: Partial<Record<Kind, string>> = { bp: 'Apple Health, from your cuff’s app. Updated last night', rhr: 'Apple Health, from your watch. Updated today', weight: 'Apple Health, typed there by you. Updated Dec 19' };
 const WHEN = ['Never', 'After 2 weeks', 'After 2 months'] as const;
@@ -112,7 +112,7 @@ export function V9({ state, onScreen }: VersionProps) {
                     {big ? range(n) : null}{stamp(n)}
                   </Box>
                 </Tap>
-                {me ? inside(n) : null}
+                {me ? <Shown on={writing}>{inside(n)}</Shown> : null}
               </Box>); })}</Box>
             <Link label={kept.length ? 'Add or take away a number' : 'Choose your numbers'} icon="plus" testID="bhn-9-add" onPress={() => { store.settle(); setOn(db.kept.slice()); setStep('pick'); }} />
             {kept.length ? <T role="small" tint="soft">{count(kept.length, 'number')} kept, private to you. A pencil marks what was typed by hand.</T> : null}
