@@ -3,6 +3,7 @@ import {kit} from '../variation-kit.mjs';
 import {BASE} from '../../public/session-model.mjs';
 import {LIFTS, TOTAL_SETS, bandNames, liftList, plannedSets, undoButton, weekDays, WEEK, dayFacts} from '../../public/second-wind-plan.mjs';
 import {planPanel} from './second-wind/panel.mjs';
+import {plainSample, summaryOf} from './second-wind/summaries.mjs';
 
 const base = '/variations/second-wind/';
 const first = LIFTS[0];
@@ -12,7 +13,7 @@ const opening = `<section class="sw-dawn" aria-labelledby="sw-title"><div class=
   <div class="sw-dawn-copy">
     <h1 id="sw-title">Strength has a&nbsp;second wind.</h1>
     <p class="sw-lede">Maybe you lifted years ago. Maybe you always meant to start. Form is being built to meet you where you are today, and to tell you why whenever the plan changes.</p>
-    <div class="sw-actions">${kit.shortcut()}<a class="sw-link" href="${base}how-it-works/">How Form works</a></div>
+    <div class="sw-actions"><span class="sw-swap">${kit.shortcut()}<button type="button" class="k-shortcut sw-swap-back" data-set-minutes="35">Back to 35 minutes</button></span><a class="sw-link" href="${base}how-it-works/">How Form works</a></div>
     <p class="sw-fine">In development. The plan shown here is a fictional example. Not exercise instruction or a personal plan.</p>
   </div>
   ${planPanel()}
@@ -22,20 +23,20 @@ const opening = `<section class="sw-dawn" aria-labelledby="sw-title"><div class=
 const reasons = `<section class="sw-reasons" aria-labelledby="sw-reasons-title"><div class="v-container">
   <header class="sw-head sw-reasons-head"><h2 id="sw-reasons-title">When the day changes, you see what happened to the plan.</h2>
     <div class="sw-reasons-controls">${kit.equipment({legend: 'What you have to hand'})}${kit.minutes({legend: 'Time today'})}</div></header>
-  <div class="sw-hour"><div class="sw-hour-names" data-bands aria-hidden="true">${bandNames(BASE)}</div>${kit.timeline({both: true})}</div>
+  <div class="sw-reasons-now">${kit.status('Today’s example is 35 minutes with dumbbells. Nothing you change is saved.')}<div>${kit.undo({label: 'Undo the last change'})}${kit.reset({label: 'Back to 35 minutes'})}</div></div>
+  <div class="sw-hour"><div class="sw-hour-names" data-bands aria-hidden="true">${bandNames(BASE)}</div>${kit.timeline({both: true})}<p class="sw-key" aria-hidden="true"><span>Warm-up and cool-down</span><span>Main lifts</span><span>Carry</span></p></div>
   <div class="sw-ledger">${kit.ledger({level: 3})}</div>
-  <div class="sw-reasons-foot">${kit.status('Today’s example is 35 minutes with dumbbells. Nothing you change is saved.')}<div>${kit.undo({label: 'Undo the last change'})}${kit.reset({label: 'Back to 35 minutes'})}</div></div>
 </div></section>`;
 
 // Midday: recording a set, with the thumb-sized controls the app is built around.
-const stepper = (kind, label, value, unit, less, more) => `<div class="sw-step" data-step="${kind}"><p id="sw-step-${kind}">${label}</p><div role="group" aria-labelledby="sw-step-${kind}"><button type="button" data-step-by="-1" aria-label="${less}">−</button><output><b>${value}</b><small>${unit}</small></output><button type="button" data-step-by="1" aria-label="${more}">+</button></div></div>`;
+const stepper = (kind, label, value, unit, less, more) => `<div class="sw-step" data-step="${kind}"><p id="sw-step-${kind}">${label}</p><div role="group" aria-labelledby="sw-step-${kind}"><button type="button" data-step-by="-1" aria-label="${less}">−</button><output><b>${value}</b>${unit ? `<small>${unit}</small>` : ''}</output><button type="button" data-step-by="1" aria-label="${more}">+</button></div></div>`;
 const log = `<section class="sw-log" aria-labelledby="sw-log-title" data-log><div class="v-container sw-log-grid">
   <div class="sw-log-copy"><header class="sw-head"><h2 id="sw-log-title">Write down what you did, not what you were supposed to do.</h2><p>If eight became six, log six. Choose a movement and try it.</p></header>
     <ul class="sw-lifts" data-lifts>${liftList()}</ul></div>
   <div class="sw-card sw-log-card" aria-label="Log a set">
     <div class="sw-log-top"><h3 data-log-name>${first.name}</h3><p data-log-turn>Set 1 of ${first.sets}</p></div>
     <p class="sw-log-target" data-log-target>Planned: ${first.count} reps at ${first.kg} kg</p>
-    <div class="sw-steps">${stepper('count', 'Reps', first.count, 'reps', 'One less', 'One more')}${stepper('kg', 'Weight', first.kg, 'kg', 'Lighter', 'Heavier')}</div>
+    <div class="sw-steps">${stepper('count', 'Reps', first.count, '', 'One less', 'One more')}${stepper('kg', 'Weight', first.kg, 'kg', 'Lighter', 'Heavier')}</div>
     <button type="button" class="sw-main-button" data-log-add>Log set 1</button>
     <ol class="sw-sets" data-sets aria-label="Sets">${plannedSets(first)}</ol>
     <div class="sw-tally"><p role="status" aria-live="polite" data-log-status><b>0</b> of ${TOTAL_SETS} sets logged</p><i aria-hidden="true"><i data-tally></i></i></div>
@@ -62,14 +63,14 @@ const starting = `<section class="sw-starts" aria-labelledby="sw-starts-title"><
   <ul>${starts.map(([id, name, text]) => `<li><h3><a href="${base}use-cases/${id}/">${name}</a></h3><p>${text}</p></li>`).join('')}</ul>
 </div></section>`;
 
-const tour = demo => `<section class="sw-tour" aria-labelledby="sw-tour-title"><div class="v-container">
+const tour = demo => `<section class="sw-tour" aria-labelledby="sw-tour-title"><div class="v-container sw-tour-grid">
   <header class="sw-head"><h2 id="sw-tour-title">Look around the rest of the app.</h2><p>A working sample with made-up entries. Pick a day, change the length, mark sets and see them in Progress.</p></header>
-  <div id="demo">${demo}</div>
+  <div id="demo">${plainSample(demo)}</div>
 </div></section>`;
 
 const reading = articles => `<section class="sw-reading" aria-labelledby="sw-reading-title"><div class="v-container">
   <header class="sw-head sw-head-row"><h2 id="sw-reading-title">Reading for the way back.</h2><a class="sw-link" href="${base}journal/">All articles</a></header>
-  <div class="sw-reading-list">${articles.map(story => `<article><h3><a href="${escapeHtml(safeHref(story.href))}">${escapeHtml(story.title)}</a></h3><p>${escapeHtml(story.description)}</p></article>`).join('')}</div>
+  <div class="sw-reading-list">${articles.map(story => `<article><h3><a href="${escapeHtml(safeHref(story.href))}">${escapeHtml(story.title)}</a></h3><p>${escapeHtml(summaryOf(story))}</p></article>`).join('')}</div>
 </div></section>`;
 
 const closing = `<section class="sw-dusk" aria-labelledby="sw-dusk-title"><div class="v-container"><h2 id="sw-dusk-title">Begin again, at your own pace.</h2><p>No account is needed to look around. Real memberships are not open yet.</p><a class="sw-main-button" href="#plan">Try the 20-minute day</a></div></section>`;

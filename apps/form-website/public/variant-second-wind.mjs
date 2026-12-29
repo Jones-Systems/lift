@@ -1,7 +1,7 @@
 // Second Wind in the browser. The shared script owns the session and its undo; this one redraws the plan in place,
 // and runs the set log and the week. Every page reads complete without it. Nothing is stored or sent.
 import {normalize, buildSession} from './session-model.mjs';
-import {LIFTS, TOTAL_SETS, WEEK, amount, bandNames, changeLine, dayFacts, planParts, plannedSets, undoButton} from './second-wind-plan.mjs';
+import {LIFTS, TOTAL_SETS, WEEK, amount, backLine, bandNames, changeLine, dayFacts, planParts, plannedSets, undoButton} from './second-wind-plan.mjs';
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const restart = (element, name) => { element.classList.remove(name); void element.offsetWidth; element.classList.add(name); };
@@ -21,9 +21,11 @@ function count(element, to) {
 }
 
 for (const scope of document.querySelectorAll('[data-plan-scope]')) {
-  const rows = [...scope.querySelectorAll('[data-plan-rows] > li')], total = scope.querySelector('[data-plan-total]'), line = scope.querySelector('[data-plan-change]'), bands = scope.querySelector('[data-bands]');
+  const rows = [...scope.querySelectorAll('[data-plan-rows] > li')], total = scope.querySelector('[data-plan-total]'), line = scope.querySelector('[data-plan-change]'), bands = scope.querySelector('[data-bands]'), back = scope.querySelector('[data-plan-back]');
   let shown = null;
   const draw = () => {
+    // The shared reasons call the finisher a carry. Without weights it is something else, so name its place instead.
+    for (const reason of scope.querySelectorAll('[data-view="why"] li')) if (reason.textContent.startsWith('The carry is') && scope.dataset.equipment === 'bodyweight') reason.textContent = reason.textContent.replace('The carry', 'The finisher');
     const state = normalize(scope.dataset), key = JSON.stringify(state);
     if (key === shown) return;
     const live = shown !== null; shown = key;
@@ -42,6 +44,7 @@ for (const scope of document.querySelectorAll('[data-plan-scope]')) {
         if (live && before !== `true${part.minutes || '–'}${part.name}`) restart(row, 'sw-new');
       } else row.setAttribute('aria-hidden', 'true');
     });
+    if (back) back.textContent = backLine(state);
     if (bands) {
       const next = document.createElement('div'); next.innerHTML = bandNames(state);
       const old = [...bands.children];
@@ -52,11 +55,15 @@ for (const scope of document.querySelectorAll('[data-plan-scope]')) {
   draw();
   new MutationObserver(draw).observe(scope, {attributes: true, attributeFilter: ['data-minutes', 'data-mode', 'data-equipment']});
 
+  // The two ways of asking share one place, so nothing beside them moves and the keyboard stays there.
+  const swap = scope.querySelector('.sw-swap');
+  swap?.addEventListener('click', event => { const focused = event.target.closest('button'); requestAnimationFrame(() => { if (focused) [...swap.children].find(button => button !== focused).focus({preventScroll: true}); }); });
+
   // On a phone the plan starts under the words. A change made up there brings the plan into view.
-  scope.querySelector('[data-shortcut]')?.addEventListener('click', () => {
-    const plan = scope.querySelector('.sw-plan'), box = plan.getBoundingClientRect();
-    if (box.top > innerHeight * .45) plan.scrollIntoView({block: 'start', behavior: calm() ? 'auto' : 'smooth'});
-  });
+  scope.querySelector('[data-shortcut]')?.addEventListener('click', () => requestAnimationFrame(() => {
+    const plan = scope.querySelector('.sw-plan');
+    if (plan.getBoundingClientRect().top > innerHeight * .45) plan.scrollIntoView({block: 'start', behavior: calm() ? 'auto' : 'smooth'});
+  }));
 }
 
 // The shorter day can be asked for from the end of the page too.
@@ -79,7 +86,6 @@ if (log) {
     steps.count.querySelector('p').textContent = now.unit === 'reps' ? 'Reps' : 'Lengths';
     for (const [kind, step] of Object.entries(steps)) {
       step.querySelector('b').textContent = entry[kind];
-      step.querySelector('small').textContent = kind === 'kg' ? 'kg' : amount(entry.count, now.unit).split(' ')[1];
     }
     add.textContent = full ? (next ? `Next: ${next.name}` : 'Session complete') : `Log set ${mine.length + 1}`;
     add.toggleAttribute('disabled', full && !next);

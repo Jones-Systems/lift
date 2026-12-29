@@ -39,13 +39,16 @@ export function changeLine(input) {
   return state.minutes === 35 ? `${swap} The same pattern, order and time.` : `${swap} ${time}`;
 }
 
+/** What a shorter day gives back. It stands in the room the plan no longer takes. */
+export const backLine = input => { const back = BASE.minutes - normalize(input).minutes; return back > 0 ? `${back} minutes back to your day` : ''; };
+
 /** The names above the wide timeline. They use the same widths as the shared bar under them. */
 export const bandNames = input => {
   const session = buildSession(input), parts = planParts(input), scale = session.mode === 'calm' ? 30 : 50;
   const back = session.mode === 'strength' ? Math.max(0, BASE.minutes - session.minutes) : 0;
   const shown = parts.filter(part => ORDER[session.mode].includes(part.id));
   return [...shown.map(part => ({id: part.id, minutes: part.minutes, name: part.name})), {id: 'back', minutes: back, name: 'Back to your day'}, {id: 'free', minutes: scale - session.minutes - back, name: ''}]
-    .map(part => `<span data-band="${part.id}" style="flex-grow:${part.minutes}">${part.minutes && part.name ? `<b>${part.minutes}</b><small>${esc(part.name)}</small>` : ''}</span>`).join('');
+    .map(part => `<span data-band="${part.id}" style="flex-grow:${part.minutes}">${part.minutes && part.name ? `<b>${part.minutes}</b><small>${esc(part.name.replace(/-/g, '\u2011'))}</small>` : ''}</span>`).join('');
 };
 
 /* The set log. */
@@ -59,7 +62,7 @@ export const TOTAL_SETS = LIFTS.reduce((sum, lift) => sum + lift.sets, 0);
 export const amount = (count, unit) => `${count} ${count === 1 ? unit.replace(/s$/, '') : unit}`;
 
 /** The sets still to come, as planned. */
-export const plannedSets = (lift, from = 0) => Array.from({length: lift.sets - from}, (_, index) => `<li data-planned><span>Set ${from + index + 1}</span><strong>${amount(lift.count, lift.unit)}</strong><span>${lift.kg} kg, planned</span></li>`).join('');
+export const plannedSets = (lift, from = 0) => Array.from({length: lift.sets - from}, (_, index) => `<li data-planned><span>Set ${from + index + 1}</span><strong>${amount(lift.count, lift.unit)}</strong><span>${lift.kg} kg</span><em>planned</em></li>`).join('');
 
 export const liftList = (logged = [], at = 'squat') => LIFTS.map(lift => {
   const done = logged.filter(set => set.id === lift.id).length;
@@ -70,7 +73,7 @@ export const liftList = (logged = [], at = 'squat') => LIFTS.map(lift => {
 export const WEEK = {
   plan: {says: 'Three strength days, with a rest day between each.', days: {mon: ['done', 35], wed: ['strength', 35], fri: ['strength', 35]}},
   short: {says: 'Wednesday keeps its three main lifts, in 20 minutes. The carry is the easiest piece to move, so it goes to Friday.', days: {mon: ['done', 35], wed: ['strength', 20], fri: ['strength', 35, 5]}},
-  calm: {says: 'Wednesday becomes 20 minutes of mobility and breath. Strength moves to Thursday, so the week keeps its shape.', days: {mon: ['done', 35], wed: ['calm', 20], thu: ['strength', 35], fri: ['strength', 35]}}
+  calm: {says: 'Wednesday becomes 20 minutes of mobility and breath. Strength moves to Thursday and Friday’s session to Saturday, so there is still a rest day between them.', days: {mon: ['done', 35], wed: ['calm', 20], thu: ['strength', 35], sat: ['strength', 35]}}
 };
 export const DAYS = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
 export const dayFacts = (week, id) => {
@@ -79,9 +82,10 @@ export const dayFacts = (week, id) => {
   const name = DAYS.find(day => day[0] === id)[1];
   const text = {
     done: `${name} is done: ${minutes} minutes of full-body strength.`,
-    rest: `${name} is a rest day${id === 'thu' ? ', with room if Wednesday needs it' : ''}.`,
+    rest: `${name} is a rest day${id === 'thu' && week === 'plan' ? ', with room if Wednesday needs it' : ''}.`,
     calm: `${name} is a calmer day: ${minutes} minutes of mobility and breath, in the same slot.`,
     strength: week === 'calm' && id === 'thu' ? 'Thursday now holds Wednesday’s strength session, all 35 minutes of it.'
+      : id === 'sat' ? 'Saturday now holds Friday’s session, 35 minutes of full-body strength.'
       : extra ? `Friday picks up the carry from Wednesday: ${minutes} minutes, and ${extra} more for the carry.`
       : `${name} is ${minutes} minutes of full-body strength.`
   }[kind];

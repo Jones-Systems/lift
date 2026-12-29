@@ -4,10 +4,11 @@ import {escapeHtml as esc} from '../../shell.mjs';
 import {kit, variationPage, demoPanel} from '../../variation-kit.mjs';
 import {BASE, buildSession} from '../../../public/session-model.mjs';
 import {planPanel} from './panel.mjs';
+import {plainSample, summaryOf} from './summaries.mjs';
 
 const intro = ({kicker, title, lede, aside = '', name}) => `<header class="sw-intro sw-intro-${name}"><div class="v-container sw-intro-grid"><div class="sw-intro-copy">${kicker ? `<p class="sw-kicker">${esc(kicker)}</p>` : ''}<h1>${title}</h1><p class="sw-lede">${esc(lede)}</p></div>${aside}</div></header>`;
 const inner = body => `<div class="sw-page sw-inner">${body}</div>`;
-const sample = `<section class="sw-tour" aria-labelledby="sw-tour-title"><div class="v-container"><header class="sw-head"><h2 id="sw-tour-title">Try the longer sample.</h2><p>Five parts of the app with made-up entries. They live in this page’s memory and are gone when you reload.</p></header><div id="demo">${demoPanel()}</div></div></section>`;
+const sample = `<section class="sw-tour" aria-labelledby="sw-tour-title"><div class="v-container sw-tour-grid"><header class="sw-head"><h2 id="sw-tour-title">Try the longer sample.</h2><p>Five parts of the app with made-up entries. They live in this page’s memory and are gone when you reload.</p></header><div id="demo">${plainSample(demoPanel())}</div></div></section>`;
 const limit = '<p class="sw-fine">A fictional example, not exercise instruction. Nothing you tap is saved or sent.</p>';
 
 /* How Form works */
@@ -30,7 +31,7 @@ const list = items => `<ul>${items.map(item => `<li>${esc(item)}</li>`).join('')
 const howPage = () => inner(`<div ${kit.scope()} data-plan-scope>${intro({name: 'how', title: 'A plan you can understand.', lede: 'Form is developing a more personal approach to strength and movement. Change the example, and see what this preview can already show you.', aside: planPanel({equipment: true, mode: true})})}</div>
 <section class="sw-shapes" aria-labelledby="sw-shapes-title"><div class="v-container"><header class="sw-head"><h2 id="sw-shapes-title">Three things shape a session. You can see all of them.</h2></header>
 <div class="sw-shape-list">${shapes.map(([name, changes, stays]) => `<div><h3>${name}</h3><dl><dt>Changes</dt><dd>${changes}</dd><dt>Stays</dt><dd>${stays}</dd></dl></div>`).join('')}</div><p class="sw-fine">This is the intended experience. Personalized recommendations are not available in this preview.</p></div></section>
-<section class="sw-practice" aria-labelledby="sw-practice-title"><div class="v-container sw-starts-grid"><header class="sw-head"><h2 id="sw-practice-title">One connected practice.</h2></header><ul>${parts.map(([name, text]) => `<li><h3>${name}</h3><p>${text}</p></li>`).join('')}</ul></div></section>
+<section class="sw-practice" aria-labelledby="sw-practice-title"><div class="v-container sw-starts-grid"><header class="sw-head"><h2 id="sw-practice-title">Five parts, one plan.</h2></header><ul>${parts.map(([name, text]) => `<li><h3>${name}</h3><p>${text}</p></li>`).join('')}</ul></div></section>
 ${sample}
 <section class="sw-status" aria-label="What the preview can do"><div class="v-container sw-status-grid"><div><h2>What works today</h2>${list(works)}<p>All in your browser, with made-up data only.</p></div><div><h2>What is not here yet</h2>${list(waiting)}<p>None of these is available in this website release.</p></div></div></section>`);
 
@@ -61,12 +62,16 @@ const routineMap = `<section class="sw-shapes" aria-labelledby="sw-map-title"><d
 const questions = ['Who gave the instructions, and when?', 'What activity or setting do the instructions cover?', 'Which restrictions remain in place?', 'What is the agreed route for questions or reassessment?'];
 const note = `<div class="sw-card sw-note" role="group" aria-labelledby="sw-note-title"><h2 id="sw-note-title">Worth keeping beside a plan</h2>${list(questions)}<p>For someone who already has explicit clearance and their own instructions. These questions do not give that clearance, and Form cannot answer them for you.</p></div>`;
 
+const heading = {'everyday-strength': 'The purpose stays when the day changes.', 'movement-after-weight-loss': 'Start from the body you have now.', 'returning-to-movement': 'Your clinician decides. Form keeps things in order.'};
+// Each example opens on the day its page is about.
+const openAt = {'everyday-strength': {...BASE, minutes: 20}, 'movement-after-weight-loss': {...BASE, mode: 'calm', minutes: 20}};
 const placePage = (base, item, items, articles) => {
   const related = articles.find(article => article.slug === item.reading), others = items.filter(other => other !== item);
-  const aside = {'everyday-strength': planPanel({equipment: true}), 'movement-after-weight-loss': planPanel({mode: true}), 'returning-to-movement': note}[item.id] ?? '';
+  const state = openAt[item.id] ?? BASE;
+  const aside = {'everyday-strength': planPanel({state, equipment: true}), 'movement-after-weight-loss': planPanel({state, mode: true}), 'returning-to-movement': note}[item.id] ?? '';
   const {text, detail} = words(item);
-  return inner(`<div ${item.id === 'returning-to-movement' ? '' : `${kit.scope()} data-plan-scope`}>${intro({name: 'place', title: esc(item.name), lede: text, aside})}</div>
-<section class="sw-context v-container"><h2>Your situation comes first.</h2><div>${detail.map(part => `<p>${esc(part)}</p>`).join('')}${item.id === 'returning-to-movement' ? '' : limit}<p class="sw-related">Related reading<br><a href="${base}journal/${item.reading}/">${esc(related?.title ?? 'Read the article')}</a></p></div></section>
+  return inner(`<div ${item.id === 'returning-to-movement' ? '' : `${kit.scope(state)} data-plan-scope`}>${intro({name: 'place', title: esc(item.name), lede: text, aside})}</div>
+<section class="sw-context v-container"><h2>${heading[item.id] ?? 'Your situation comes first.'}</h2><div>${detail.map(part => `<p>${esc(part)}</p>`).join('')}${item.id === 'returning-to-movement' ? '' : limit}<p class="sw-related">Related reading<br><a href="${base}journal/${item.reading}/">${esc(related?.title ?? 'Read the article')}</a></p></div></section>
 ${{'everyday-strength': threeSizes, 'movement-after-weight-loss': routineMap}[item.id] ?? ''}
 <nav class="sw-others v-container" aria-label="Other starting points"><h2>Starting somewhere else?</h2>${others.map(other => `<a href="${base}use-cases/${other.id}/">${esc(other.name)}</a>`).join('')}</nav>`);
 };
@@ -74,7 +79,7 @@ ${{'everyday-strength': threeSizes, 'movement-after-weight-loss': routineMap}[it
 /* The journal */
 const journalPage = articles => {
   const lead = articles.find(article => article.slug === 'before-your-first-strength-plan') ?? articles[0], others = articles.filter(article => article !== lead);
-  const entry = (article, level) => `<h${level}><a href="${esc(article.href)}">${esc(article.title)}</a></h${level}><p>${esc(article.description)}</p>`;
+  const entry = (article, level) => `<h${level}><a href="${esc(article.href)}">${esc(article.title)}</a></h${level}><p>${esc(summaryOf(article))}</p>`;
   return inner(`${intro({name: 'journal', title: 'The Form journal', lede: 'General information with its sources linked, and practical prompts for planning. Each article says how it was reviewed: an editorial review is not a clinical one.', aside: `<article class="sw-lead">${entry(lead, 2)}</article>`})}
 <section class="sw-entries v-container" aria-label="Journal articles">${others.map(article => `<article>${entry(article, 2)}</article>`).join('')}</section>`);
 };
@@ -92,17 +97,17 @@ const articlePage = (base, article, articles) => {
 <aside class="sw-others v-container" aria-labelledby="sw-next-title"><h2 id="sw-next-title">Keep reading</h2>${next.map(other => `<a href="${esc(other.href)}">${esc(other.title)}</a>`).join('')}</aside>`);
 };
 
-const privacyPage = () => inner(`${intro({name: 'privacy', title: 'A clear preview.', lede: 'The sample workspaces here do not collect passwords or other sign-in details, photos, microphone audio or health answers.'})}
+const privacyPage = () => inner(`${intro({name: 'privacy', title: 'Nothing you tap is kept.', lede: 'The sample workspaces here do not collect passwords or other sign-in details, photos, microphone audio or health answers.'})}
 <section class="sw-status"><div class="v-container sw-status-grid"><div><h2>Demo data stays temporary.</h2><p>The sets you mark, the session length you choose and the example you pick live only in this page’s memory. They are not sent to an account, not saved in your browser and not used for analytics.</p><p><strong>Reload the page, and they are gone.</strong></p></div>
 <div><h2>Separate choices for future features.</h2><p>Three things would each need their own choice from you, and each must be built and checked before it is offered:</p>${list(['Storing your progress', 'Letting an outside AI service process something', 'Helping to improve or train Form, which would be optional'])}<p>This website switches none of them on. It also does not claim that their privacy has been verified for real use.</p><p><a class="sw-link" href="/privacy/">Read the full privacy readiness notes</a></p></div></div></section>`);
 
 const accountPage = base => inner(`${intro({name: 'account', title: 'Explore first.', lede: 'Real website signup, login and payment are not connected in this private preview.'})}
 <section class="sw-status"><div class="v-container sw-status-grid"><div><h2>What is available now?</h2><p>Look around the whole website and try the sample workspace. It runs on made-up data, and you do not need an account.</p><p><a class="sw-main-button" href="${base}#demo">Explore the demo</a></p><p><button class="sw-off" type="button" disabled>Real signup and checkout unavailable</button></p><p>The demo on this website does not activate a membership.</p></div>
-<div><h2>What remains?</h2><p>Three things are needed before memberships can open:</p>${list(['A secure connection (HTTPS) between this website and Form’s servers, checked and confirmed', 'Signing in and staying signed in, tested with real login details', 'A payment provider, tested for both buying and cancelling'])}<p>Reaching basic information on our servers over a private connection, without that security, is not enough.</p><p>One membership will cover the app and the website. Form’s servers will keep the one record of who you are and what is included.</p></div></div></section>`);
+<div><h2>What remains?</h2><p>Three things are needed before memberships can open:</p>${list(['A secure connection between this website and Form, checked and confirmed', 'Signing in and staying signed in, tested with real login details', 'A payment provider, tested for both buying and cancelling'])}<p>One membership will cover the app and the website. There will be one record of who you are and what is included.</p></div></div></section>`);
 
 /** Returns {path, html} for routes the site already has. */
 export function renderPages({variant, base, articles, useCases}) {
-  const route = (path, title, html, active) => ({path: `variations/${variant.id}/${path}/index.html`, html: variationPage(variant, title, html, active && {active})});
+  const route = (path, title, html, active) => ({path: `variations/${variant.id}/${path}/index.html`, html: variationPage(variant, title, html, {active: active ?? ''})});
   return [
     route('how-it-works', 'How Form works', howPage(), 'how'),
     route('use-cases', 'Room for real life', placesPage(base, useCases), 'use-cases'),
