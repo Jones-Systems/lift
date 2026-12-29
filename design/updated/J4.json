@@ -2,27 +2,61 @@
   "code": "J4",
   "new": true,
   "title": "Three windows",
-  "state": "draft",
-  "summary": "Three lives side by side, told by scrolling: a hiker, a basketball player and a dancer, from young to older.",
+  "state": "ready",
+  "summary": "Three lives side by side, told by scrolling: a hiker, a basketball player and a dancer, from young to older and back to what they love.",
   "changes": [
     "A brand new page. You only scroll, and three tall windows slide sideways through three lives in step.",
-    "The people are realistic adults who age through the story, and their scenes now start to move on their own.",
-    "The windows narrow and drift apart as life gets in the way, then open into one wide scene they share.",
-    "After the story there is one short ending: a working sample session, one main button and the footer.",
+    "The people are realistic adults who age through the story, and the scenes where they do what they love move on their own.",
+    "The windows narrow and drift apart as life gets in the way, then open into one wide morning they share.",
+    "The page stays light and warm to the end, with one short line of words on each scene.",
+    "It ends with a working sample session: pick your time, swap a movement, undo, and tick off sets.",
     "With motion turned off, the story is a calm set of finished pictures in order."
   ],
   "build": "cd apps/form-website && node build.mjs <output folder>",
   "screens": [
-    {"title": "Young", "path": "variations/three-windows/#s1"},
-    {"title": "Full strength", "path": "variations/three-windows/#s2"},
-    {"title": "Life happens", "path": "variations/three-windows/#s3"},
-    {"title": "Things slow down", "path": "variations/three-windows/#s4"},
-    {"title": "Put away", "path": "variations/three-windows/#s5"},
-    {"title": "The turn", "path": "variations/three-windows/#turn"},
-    {"title": "What we were told", "path": "variations/three-windows/#s7"},
-    {"title": "At 40, 60 and 80", "path": "variations/three-windows/#s8"},
-    {"title": "Nothing extreme", "path": "variations/three-windows/#s9"},
-    {"title": "Back to it", "path": "variations/three-windows/#s10"},
-    {"title": "What form does", "path": "variations/three-windows/#what"}
+    {
+      "title": "Young",
+      "path": "variations/three-windows/#s1"
+    },
+    {
+      "title": "Full strength",
+      "path": "variations/three-windows/#s2"
+    },
+    {
+      "title": "Life happens",
+      "path": "variations/three-windows/#s3"
+    },
+    {
+      "title": "Things slow down",
+      "path": "variations/three-windows/#s4"
+    },
+    {
+      "title": "Put away",
+      "path": "variations/three-windows/#s5"
+    },
+    {
+      "title": "The turn",
+      "path": "variations/three-windows/#turn"
+    },
+    {
+      "title": "What we were told",
+      "path": "variations/three-windows/#s7"
+    },
+    {
+      "title": "At 40, 60 and 80",
+      "path": "variations/three-windows/#s8"
+    },
+    {
+      "title": "Nothing extreme",
+      "path": "variations/three-windows/#s9"
+    },
+    {
+      "title": "Back to it",
+      "path": "variations/three-windows/#s10"
+    },
+    {
+      "title": "What form does",
+      "path": "variations/three-windows/#what"
+    }
   ]
 }
