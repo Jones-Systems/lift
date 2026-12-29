@@ -14,7 +14,7 @@ import { AsideOf, FootOf, ScreenOf, type Local } from './screens';
 import { current, type Workout } from './workout';
 import { Drawer, type DrawerId } from './sheets';
 import { CLEAR_SCALE, CLEAR_TONES, DEFAULT_FACE, FACES, K, sp, st, T, TONES, type FaceId, type GroundId } from './tokens';
-import { Help, SettingContext, Txt, type Setting } from './ui';
+import { Help, SettingContext, Txt, useSetting, type Setting } from './ui';
 
 export type Note = { text: string; /** The answers before the change, for Undo beside it. */ before: Answers | null };
 export type Change = (patch: Partial<Answers>, note?: string) => void;
@@ -128,7 +128,7 @@ export function Onboarding12({ initial }: { initial?: string }) {
           <Arrive key={screen} still={still}><ScreenOf screen={screen} {...props} />{below ? <AsideOf screen={screen} {...props} /> : null}</Arrive>
         </ScrollView></View>
         <View style={[st.page, st.footer, { paddingBottom: insets.bottom + sp.n14 }]}>
-          {screen === 'save' ? null : <View pointerEvents="none" style={st.fade}><Svg width="100%" height="100%"><Defs><LinearGradient id={`on12f-${spec.ground}`} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={setting.tone.bottom} stopOpacity={0} /><Stop offset="1" stopColor={setting.tone.bottom} /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#on12f-${spec.ground})`} /></Svg></View>}
+          {screen === 'save' ? null : <Fade key={spec.ground} ground={spec.ground} still={still} />}
           <FootOf screen={screen} ready={readyFor(screen, answers)} {...props} />{below ? null : <AsideOf screen={screen} {...props} />}
         </View>
         <Drawer id={drawer} onClose={() => setDrawer(null)} answers={answers} change={change} go={go} />
@@ -183,6 +183,13 @@ function Ground({ ground, clear, still, at, width }: { ground: GroundId; clear: 
       ))}
     </View>
   );
+}
+
+/** Lets the page run out softly above the button. It comes in with the new ground, so no band shows while the light changes. */
+function Fade({ ground, still }: { ground: GroundId; still: boolean }) {
+  const { tone } = useSetting(), [at] = useState(() => new Animated.Value(still ? 1 : 0));
+  useEffect(() => { Animated.timing(at, { toValue: 1, duration: still ? 0 : T.slide, delay: still ? 0 : T.lights, useNativeDriver: Platform.OS !== 'web' }).start(); }, [at, still]);
+  return <Animated.View style={[st.fade, { opacity: at }]}><Svg width="100%" height="100%" pointerEvents="none"><Defs><LinearGradient id={`on12f-${ground}`} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={tone.bottom} stopOpacity={0} /><Stop offset="1" stopColor={tone.bottom} /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#on12f-${ground})`} /></Svg></Animated.View>;
 }
 
 /** A new screen settles in from the side of the path's direction. It can be read and used from the first frame. */

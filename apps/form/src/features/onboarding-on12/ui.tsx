@@ -102,10 +102,10 @@ export function useArrowKeys(box: RefObject<View | null>, move: (by: 1 | -1) => 
 
 /** Small filled question mark. Opens a short explanation. */
 export function Help({ onPress, label, testID }: { onPress: () => void; label: string; testID?: string }) {
-  const { tone: c } = useSetting();
+  const { tone: c, large } = useSetting();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={st.helpHit}>
-      {({ pressed }) => <View style={[st.helpDot, { backgroundColor: pressed ? c.press : c.help }]}><Txt role="small" strong color={c.onHelp}>?</Txt></View>}
+      {({ pressed }) => <View style={[st.helpDot, large && st.helpDotLarge, { backgroundColor: pressed ? c.press : c.help }]}><Txt role="small" strong color={c.onHelp}>?</Txt></View>}
     </Pressable>
   );
 }

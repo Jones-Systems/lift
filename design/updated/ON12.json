@@ -5,12 +5,12 @@
   "state": "draft",
   "summary": "One path of the first twelve weeks stays on screen from start to finish, and every answer redraws it.",
   "changes": [
-    "The twelve weeks are drawn like a forecast: one mark for each session, and above them how far apart people end up.",
-    "Questions are asked on a light page; each look ahead lowers the light and gives the path more room.",
-    "Any week can be chosen to read what it is like, or missed to see that nothing starts over.",
-    "Each answer explains itself where it was given, shows on the path, and has Undo beside it.",
-    "Every finding opens its source, its kind of study and its limit, and the plan says what form does not know.",
-    "The first session shows a calm, grown-up 3D person and never starts by itself."
+    "The first twelve weeks are drawn from the first page on: one mark for each session, with the learning weeks on their own ground.",
+    "Every answer changes the drawing or the plan, says what it changed, and has Undo beside it.",
+    "Looking ahead, the page turns deep green and shows how far apart people end up, from a study and never as a promise.",
+    "Any week can be missed to see that nothing starts over.",
+    "Each part of the plan has a reason, a moving 3D person and a way to swap, and every finding opens its study and its limit.",
+    "The first session never starts by itself. After each set it asks how many more were left and moves the next one."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist  (output folder: apps/form/dist)",
   "screens": [
@@ -47,6 +47,10 @@
       "path": "?gallery=1&page=onboarding-on12&chrome=0&state=place"
     },
     {
+      "title": "How a study becomes a choice",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=choices"
+    },
+    {
       "title": "Anything to be careful with",
       "path": "?gallery=1&page=onboarding-on12&chrome=0&state=care"
     },
@@ -55,12 +59,8 @@
       "path": "?gallery=1&page=onboarding-on12&chrome=0&state=session"
     },
     {
-      "title": "Research for your age",
+      "title": "Age, and the studies closest to it",
       "path": "?gallery=1&page=onboarding-on12&chrome=0&state=research"
-    },
-    {
-      "title": "How a study becomes a choice",
-      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=choices"
     },
     {
       "title": "First weights",
