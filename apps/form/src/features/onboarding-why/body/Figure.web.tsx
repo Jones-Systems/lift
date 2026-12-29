@@ -6,11 +6,15 @@ import { StyleSheet, View } from 'react-native';
 import { bodyEngine, newHost, type BodyEngine, type Host, type Options } from './engine';
 import type { FigureProps } from './figureProps';
 import { Still } from './Still';
+import type { FigureMoveId } from './moves';
 import { stage } from './tokens';
 
 const FIGURE = Asset.fromModule(require('../../../../assets/figure/figure.bin')).uri;
 /** `3d=0` in the address opens the page as a browser without WebGL sees it. */
 const no3d = () => { try { return new URLSearchParams(window.location.search).get('3d') === '0'; } catch { return false; } };
+
+/** Works movements out before they are needed, so opening one is instant. Safe to call at any time. */
+export function prepareFigure(moves: readonly FigureMoveId[]): void { if (!no3d()) bodyEngine(FIGURE).then((body) => moves.forEach((m) => body.prepare(m))).catch(() => undefined); }
 
 export function Figure({ move, mode, at = null, calm, label, focus = false, style, onLive, testID }: FigureProps) {
   const box = useRef<View | null>(null), host = useRef<Host | null>(null), engine = useRef<BodyEngine | null>(null);

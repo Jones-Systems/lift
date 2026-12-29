@@ -1,11 +1,11 @@
-// Every colour, size and duration of the 3D person. Quiet, natural and the same in every setting, so the page behind can
-// be any one tone.
+// Every colour, size and duration of the 3D person. The clothes are oat, taupe and stone, so the person stands clear of a
+// deep green page and still holds on paper.
 export const look = {
   skin: '#c09279', skinWarm: '#ab6a56', lip: '#a06a5e', hair: '#544b44', hairGrey: '#aba59c', brow: '#544a42', eye: '#3a302b', eyeWhite: '#ddd5cb',
-  shirt: '#54705f', trousers: '#2c3534', shoe: '#8d877b', sole: '#d9d3c6', lace: '#b9b2a4',
-  /** The one tone `focus` lays over the main muscles. */ focus: '#9fcbb2',
-  iron: '#2c3331', handle: '#7d7a73', bench: '#3a4442', wood: '#b0906b', seat: '#c7bdab', worktop: '#b0906b', cabinet: '#c9c2b4',
-  shadow: '#16302c', shade: 0.34,
+  shirt: '#beb29b', trousers: '#7f7567', shoe: '#aaa294', sole: '#d0cabc', lace: '#8f897d',
+  /** The one tone `focus` lays over the main muscles. */ focus: '#2f8a6c',
+  iron: '#474d4a', handle: '#a39f96', bench: '#5a625f', wood: '#b0906b', seat: '#b9ad98', worktop: '#b0906b', cabinet: '#86917f', gap: '#5b665a',
+  shadow: '#16302c', shade: 0.4,
 } as const;
 export type Look = { readonly [K in keyof typeof look]: (typeof look)[K] extends number ? number : string };
 

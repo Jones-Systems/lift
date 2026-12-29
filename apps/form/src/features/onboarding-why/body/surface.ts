@@ -32,7 +32,7 @@ const ARM = EL.map((e, k) => e - SH[k]), ARM_L = Math.hypot(...ARM);
 /** Below 0 inside the T-shirt: how far a point lies past its neckline, sleeves or hem, in metres. */
 export function shirtAt(x: number, y: number, z: number): number {
   const ax = Math.abs(x), neck = y - (1.438 - 0.52 * z + 0.9 * Math.max(0, ax - 0.085)), along = ((ax - SH[0]) * ARM[0] + (y - SH[1]) * ARM[1] + (z - SH[2]) * ARM[2]) / ARM_L;
-  const out = Math.hypot(ax, z * 0.9) > 0.105 ? -1 : 1, sleeve = ax > 0.17 + 0.09 * ramp(1.2, 1.0, y) ? along - SLEEVE * ARM_L : -1;
+  const out = Math.hypot(ax, z * 0.9) > 0.105 ? -1 : 1, sleeve = ax > 0.17 + 0.36 * Math.min(0.25, Math.max(0, 1.25 - y)) ? along - SLEEVE * ARM_L : -1;
   return Math.max(out > 0 ? neck : Math.min(neck, -0.03), sleeve, SHIRT_HEM - y);
 }
 /** Below 0 inside the trousers. */
@@ -44,7 +44,7 @@ export function hairAt(x: number, y: number, z: number): number {
 /** The same lines for the shader. */
 export const dressGLSL = `
 float shirtAt(vec3 p){ float ax=abs(p.x), neck=p.y-(1.438-.52*p.z+.9*max(0.,ax-.085)), along=dot(vec3(ax,p.yz)-vec3(${SH.join()}),vec3(${ARM.map((a) => (a / ARM_L).toFixed(5)).join()}));
-  float sleeve=ax>.17+.09*smoothstep(1.2,1.,p.y)?along-${(SLEEVE * ARM_L).toFixed(5)}:-1.; return max(max(length(vec2(ax,p.z*.9))>.105?min(neck,-.03):neck,sleeve),${SHIRT_HEM.toFixed(4)}-p.y); }
+  float sleeve=ax>.17+.36*clamp(1.25-p.y,0.,.25)?along-${(SLEEVE * ARM_L).toFixed(5)}:-1.; return max(max(length(vec2(ax,p.z*.9))>.105?min(neck,-.03):neck,sleeve),${SHIRT_HEM.toFixed(4)}-p.y); }
 float trousersAt(vec3 p){ return max(p.y-${TROUSER_TOP.toFixed(4)},${TROUSER_HEM.toFixed(4)}+.012*smoothstep(-.05,.04,p.z)-p.y); }
 float hairAt(vec3 p){ return 1.512+.08*smoothstep(-.04,0.,p.z)+.06*smoothstep(.042,.072,p.z)+.016*smoothstep(.028,.055,abs(p.x))*smoothstep(.06,.085,p.z)-p.y; }`;
 
@@ -66,10 +66,10 @@ function smooth(pos: Float32Array, f: ArrayLike<number>, passes: number, keep?: 
 
 /** Millimetres taken off each muscle group, so the scanned athlete has the build of an ordinary adult. */
 const SLIMMER: Record<string, number> = { pecs: 11, deltFront: 9, deltSide: 10, deltRear: 8, biceps: 5, triceps: 5, forearm: 2, lats: 9, trapUpper: 7, trapMid: 4, quads: 5, hams: 3, gluteMax: 2, calves: 4, neck: 2 };
-function slimmer(fig: Figure): Float32Array {
+async function slimmer(fig: Figure, rest: Rest): Promise<Float32Array> {
   const f = fig.indices, per = fig.labels.map((l) => (SLIMMER[l.group] ?? 0) / 1000), n = new Float32Array(fig.count); for (let i = 0; i < f.length; i += 1) n[f[i]] += 2;
   let g = Float32Array.from(fig.label, (l) => per[l]), next = new Float32Array(fig.count);
-  for (let pass = 0; pass < 60; pass += 1) { next.fill(0); for (let i = 0; i < f.length; i += 3) { const a = f[i], b = f[i + 1], c = f[i + 2]; next[a] += g[b] + g[c]; next[b] += g[a] + g[c]; next[c] += g[a] + g[b]; } for (let v = 0; v < fig.count; v += 1) next[v] /= n[v] || 1; [g, next] = [next, g]; }
+  for (let pass = 0; pass < 48; pass += 1) { if (pass % 6 === 5) await rest(); next.fill(0); for (let i = 0; i < f.length; i += 3) { const a = f[i], b = f[i + 1], c = f[i + 2]; next[a] += g[b] + g[c]; next[b] += g[a] + g[c]; next[c] += g[a] + g[b]; } for (let v = 0; v < fig.count; v += 1) next[v] /= n[v] || 1; [g, next] = [next, g]; }
   return g;
 }
 
@@ -101,7 +101,7 @@ function shoe(fig: Figure, side: 1 | -1): Part & { toe: number[] } {
 }
 
 /** One layer of cloth over the part of the body where `at` is below a margin. The shader trims it along the true line. */
-function layer(fig: Figure, body: Float32Array, at: (x: number, y: number, z: number) => number, own: (v: number) => boolean, shape: (p: number[], v: number) => void, ease: (v: number) => number, passes: number): { pos: Float32Array; from: number[]; f: number[] } {
+async function layer(fig: Figure, rest: Rest, body: Float32Array, at: (x: number, y: number, z: number) => number, own: (v: number) => boolean, shape: (p: number[], v: number) => void, ease: (v: number) => number, passes: number): Promise<{ pos: Float32Array; from: number[]; f: number[] }> {
   const { base, indices } = fig, within = new Uint8Array(fig.count);
   for (let v = 0; v < fig.count; v += 1) within[v] = own(v) && at(base[v * 3], base[v * 3 + 1], base[v * 3 + 2]) < 0.03 ? 1 : 0;
   const index = new Int32Array(fig.count).fill(-1), from: number[] = [], f: number[] = [];
@@ -112,6 +112,7 @@ function layer(fig: Figure, body: Float32Array, at: (x: number, y: number, z: nu
   smooth(away, f, 12);
   // Cloth is pulled tight, then pushed off the body where it would go through it, until both agree.
   for (let round = 0; round < 6; round += 1) {
+    await rest();
     smooth(pos, f, passes);
     from.forEach((v, i) => { for (let r = 0; r < 3; r += 1) p[r] = pos[i * 3 + r]; shape(p, v); pos.set(p, i * 3); const l = Math.hypot(away[i * 3], away[i * 3 + 1], away[i * 3 + 2]) || 1; let gap = 0; for (let r = 0; r < 3; r += 1) gap += (pos[i * 3 + r] - body[v * 3 + r]) * away[i * 3 + r] / l; const lack = room[i] * 0.8 - gap; if (lack > 0) for (let r = 0; r < 3; r += 1) pos[i * 3 + r] += away[i * 3 + r] / l * lack; });
   }
@@ -119,25 +120,27 @@ function layer(fig: Figure, body: Float32Array, at: (x: number, y: number, z: nu
   return { pos, from, f };
 }
 
-export function dress(fig: Figure): Dressed {
+/** Lets the page breathe between two pieces of work, so nothing on it stalls while the body is dressed. */
+export type Rest = () => Promise<void>;
+export async function dress(fig: Figure, rest: Rest): Promise<Dressed> {
   const { count, base, height } = fig, bones = fig.joints, isArm = bones.map((n) => /^(hum|ulna|rad|elbH|hand|th[ABC]|[imrl]\d)/.test(n)), isHead = bones.map((n) => n === 'head');
   const arm = new Float32Array(count), head = new Float32Array(count), body = Float32Array.from(base);
   for (let v = 0; v < count; v += 1) for (let k = 0; k < 4; k += 1) { const w = fig.weights[v * 4 + k] / 255, b = fig.bones[v * 4 + k]; if (isArm[b]) arm[v] += w; if (isHead[b]) head[v] += w; }
   // A quarter of the scanned definition: an ordinary body, not a trained one. Hair is a short, even layer.
-  const up = normals(base, fig.indices), less = slimmer(fig);
+  const up = normals(base, fig.indices), less = await slimmer(fig, rest);
   for (let v = 0; v < count; v += 1) {
     const [x, y, z] = [base[v * 3], base[v * 3 + 1], base[v * 3 + 2]], hair = head[v] > 0.5 ? ramp(0, 0.03, -hairAt(x, y, z)) : 0, crown = hair * ramp(1.6, 1.68, y);
     const raise = height[v] * 0.25 - less[v] * (1 - Math.min(1, head[v])) + hair * 0.0075 + crown * 0.006; for (let r = 0; r < 3; r += 1) body[v * 3 + r] += up[v * 3 + r] * raise;
   }
   for (let v = 1; v < body.length; v += 3) body[v] = Math.max(0, body[v]);
 
-  const shirt = layer(fig, body, shirtAt, (v) => head[v] < 0.2, (p, v) => {
+  const shirt = await layer(fig, rest, body, shirtAt, (v) => head[v] < 0.2, (p, v) => {
     // Below the chest the cloth hangs straight down instead of following the waist.
     const y = base[v * 3 + 1]; if (arm[v] > 0.4 && Math.abs(base[v * 3]) > 0.19) return;
     const k = ramp(1.3, 1.16, y), rx = 0.176, rz = 0.137 + 0.012 * Math.exp(-(((y - 1.02) / 0.1) ** 2)), cz = 0.02 + 0.01 * Math.exp(-(((y - 1.02) / 0.1) ** 2)), n = Math.hypot(p[0] / rx, (p[2] - cz) / rz); if (n < 1 && k) { const s = 1 + (1 / Math.max(n, 0.5) - 1) * k; p[0] *= s; p[2] = cz + (p[2] - cz) * s; }
   }, (v) => { const y = base[v * 3 + 1], x = Math.abs(base[v * 3]); return arm[v] > 0.4 && x > 0.18 ? 0.008 + 0.009 * ramp(1.34, 1.18, y) : 0.0045 + 0.009 * ramp(1.32, 1.05, y); }, 10);
   const bind = (n: string) => fig.bind[bones.indexOf(n)], knee = bind('tibL'), ankle = bind('footL'), hip = bind('femL');
-  const trousers = layer(fig, body, trousersAt, (v) => arm[v] < 0.3, (p, v) => {
+  const trousers = await layer(fig, rest, body, trousersAt, (v) => arm[v] < 0.3, (p, v) => {
     // A straight leg: from the thigh down the cloth keeps one width round the middle of the leg.
     const y = base[v * 3 + 1], side = base[v * 3] > 0 ? 1 : -1, low = y < knee[1], a = low ? knee : hip, b = low ? ankle : knee, t = Math.min(1.1, Math.max(0, (a[1] - y) / (a[1] - b[1]))), cx = side * (a[0] + (b[0] - a[0]) * t), cz = a[2] + (b[2] - a[2]) * t + (low ? 0.012 * t : 0);
     const k = ramp(0.76, 0.52, y); if (!k) return; const dx = p[0] - cx, dz = p[2] - cz, r = Math.hypot(dx, dz) || 1, want = 0.0785 - 0.0055 * ramp(0.5, 0.1, y), s = r < want ? 1 + (want / r - 1) * k : 1;
@@ -150,6 +153,7 @@ export function dress(fig: Figure): Dressed {
   const at = (n: string) => bones.indexOf(n), pelvis = at('pelvis');
   let v0 = 0, i0 = 0;
   for (const part of parts) {
+    await rest();
     out.pos.set(part.pos, v0 * 3); out.nor.set(normals(part.pos, part.f), v0 * 3); for (let i = 0; i < part.f.length; i += 1) out.indices[i0 + i] = part.f[i] + v0;
     const { toe } = part; if (toe) {
       const S = part.pos[0] > 0 ? 'L' : 'R', foot = at('foot' + S), ball = at('toe' + S);

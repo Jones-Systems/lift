@@ -8,7 +8,8 @@ import { Icon } from '../shared/icons';
 import { buildPlan, CARE, daysPhrase, GEAR, GOALS, loadOf, variant, type Answers, type PatternId, type PlanItem, type ScreenId } from './model';
 import { Compare } from './plan-compare';
 import { EditWorkout } from './plan-edit';
-import { applyEdits, dayName, listed, orderedItems, tidyEdits, toolsOf, twoWeeks, unitOf, type Edit, type Edits } from './plan-logic';
+import { applyEdits, dayName, listed, orderedItems, tidyEdits, toolsOf, twoWeeks, unitOf, waitingLine, type Edit, type Edits } from './plan-logic';
+import { useArrived } from './plan-figure';
 import { Grow, Roll } from './plan-parts';
 import { P } from './plan-tokens';
 import { ExerciseRow } from './plan-row';
@@ -16,18 +17,18 @@ import { TwoWeeks } from './plan-weeks';
 import { size as Z, space as S } from './tokens';
 import { Button, Changed, T, Title, useUi } from './ui';
 
-export { applyEdits, type Edit, type Edits } from './plan-logic';
+export { applyEdits, fitsFor, type Edit, type Edits } from './plan-logic';
 
 type Change = { say: string; before: Edits; /** The row it happened in, or the list while editing. */ at: PatternId | 'list'; /** Taps on the same number undo together. */ run?: string };
 
 export function PlanScreen({ answers, edits, setEdits, onGo, onBegin, onSave, saved, initial }: {
   answers: Answers; edits: Edits; setEdits: (next: Edits) => void; onGo: (screen: ScreenId) => void; onBegin: () => void; onSave: () => void; saved: boolean; initial?: string;
 }) {
-  const { c, openSheet, closeSheet } = useUi(), insets = useSafeAreaInsets(), { height } = useWindowDimensions(), scroll = useRef<ScrollView | null>(null);
+  const { c, calm, openSheet, closeSheet } = useUi(), insets = useSafeAreaInsets(), { height } = useWindowDimensions(), scroll = useRef<ScrollView | null>(null);
   const base = useMemo(() => buildPlan(answers), [answers]), plan = useMemo(() => applyEdits(base, edits), [base, edits]), rows = useMemo(() => orderedItems(base, edits), [base, edits]);
   const [open, setOpen] = useState<PatternId | null>(initial === 'open' ? base.items[0]?.pattern ?? null : null), [view, setView] = useState<'plan' | 'edit' | 'compare'>(initial === 'compare' ? 'compare' : initial === 'edit' ? 'edit' : 'plan');
   const [change, setChange] = useState<Change | null>(null), [kept, setKept] = useState(false), [hint, setHint] = useState<PatternId | null>(initial === 'open' ? base.items[0]?.pattern ?? null : null);
-  const today = useMemo(() => new Date(), []), first = twoWeeks(plan.days, today)[0];
+  const arrived = useArrived(), waiting = waitingLine(answers), today = useMemo(() => new Date(), []), first = twoWeeks(plan.days, today)[0];
   useEffect(() => { const tidy = tidyEdits(edits, answers); if (tidy !== edits) setEdits(tidy); }, [answers]);
 
   const apply = (next: Edits, say: string, at: Change['at'], run?: string) => { setChange((last) => ({ say, at, run, before: last && run && last.run === run ? last.before : edits })); setEdits(next); };
@@ -37,6 +38,12 @@ export function PlanScreen({ answers, edits, setEdits, onGo, onBegin, onSave, sa
   };
   const undo = () => { if (!change) return; setEdits(change.before); setChange(null); };
   const toggle = (pattern: PatternId) => { setHint((h) => h ?? pattern); setOpen(open === pattern ? null : pattern); };
+  // An open row that starts low on the screen comes up far enough to show its figure.
+  const spots = useRef<Partial<Record<PatternId, View | null>>>({}), content = useRef<View | null>(null), seen = useRef({ y: 0, h: 0 });
+  const bringUp = (pattern: PatternId) => {
+    const row = spots.current[pattern]; if (!row || !content.current) return;
+    row.measureLayout(content.current, (_x, y) => { if (y < seen.current.y || y + P.rowTop > seen.current.y + seen.current.h) scroll.current?.scrollTo({ y: Math.max(0, y - S.s), animated: !calm }); });
+  };
   const show = (next: typeof view) => { setView(next); setOpen(null); setChange(null); scroll.current?.scrollTo({ y: 0, animated: false }); };
 
   const start = () => openSheet({
@@ -53,7 +60,8 @@ export function PlanScreen({ answers, edits, setEdits, onGo, onBegin, onSave, sa
 
   return (
     <View style={s.fill} testID="why-plan">
-      <ScrollView ref={scroll} testID="why-plan-scroll" style={s.fill} contentContainerStyle={view === 'compare' ? s.whole : s.body} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scroll} testID="why-plan-scroll" style={s.fill} contentContainerStyle={s.whole} showsVerticalScrollIndicator={false} scrollEventThrottle={32} onScroll={(e) => { seen.current.y = e.nativeEvent.contentOffset.y; }} onLayout={(e) => { seen.current.h = e.nativeEvent.layout.height; }}>
+        <View ref={content} style={view === 'compare' ? s.whole : s.body}>
         {view === 'compare' ? <Compare plan={plan} answers={answers} edits={edits} /> : (
           <>
             <View style={s.top}>
@@ -69,17 +77,18 @@ export function PlanScreen({ answers, edits, setEdits, onGo, onBegin, onSave, sa
               <>
                 <View>
                   {rows.map((item) => (
-                    <View key={item.pattern}>
+                    <View key={item.pattern} ref={(v) => { spots.current[item.pattern] = v; }}>
                       {item.out && change?.at === item.pattern ? <View style={s.gone}><Changed text={change.say} onUndo={undo} /></View> : null}
                       <Grow open={!item.out}>
-                        <ExerciseRow item={item} answers={answers} lead={item.pattern === lead} open={open === item.pattern} anyOpen={open !== null} swapped={swapped(item)} hint={hint === item.pattern}
-                          onToggle={toggle} onEdit={editRow} changed={!item.out && change?.at === item.pattern ? change.say : null} onUndo={undo} />
+                        <ExerciseRow item={item} answers={answers} lead={item.pattern === lead} open={open === item.pattern} anyOpen={open !== null} live={arrived || open !== null} swapped={swapped(item)} hint={hint === item.pattern}
+                          onToggle={toggle} onSettled={() => bringUp(item.pattern)} onEdit={editRow} changed={!item.out && change?.at === item.pattern ? change.say : null} onUndo={undo} />
                       </Grow>
                     </View>
                   ))}
                 </View>
+                {waiting ? <T tone="soft" style={s.waiting}>{waiting}</T> : null}
                 <View style={s.links}>
-                  <Link label="Beside an ordinary plan" onPress={() => show('compare')} testID="why-plan-compare" />
+                  <Link label="Beside a fixed plan" onPress={() => show('compare')} testID="why-plan-compare" />
                   <Link label={left.length ? `Edit workout, ${left.length} left out` : 'Edit workout'} onPress={() => show('edit')} testID="why-plan-edit" />
                 </View>
                 <TwoWeeks days={plan.days} count={plan.items.length} minutes={plan.minutes} from={today} />
@@ -90,6 +99,7 @@ export function PlanScreen({ answers, edits, setEdits, onGo, onBegin, onSave, sa
             )}
           </>
         )}
+        </View>
       </ScrollView>
       <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, height < 700 ? S.m : S.l) }]}>
         {view === 'plan' ? <Button label="Look at the first workout" onPress={start} testID="why-plan-start" /> : <Button label={view === 'edit' ? 'Done' : 'Back to your plan'} onPress={() => show('plan')} testID="why-plan-back" />}
@@ -143,7 +153,7 @@ function StartWords({ plan }: { plan: ReturnType<typeof applyEdits> }) {
 const s = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flex: 1 }, whole: { flexGrow: 1 }, body: { paddingBottom: S.xl, gap: S.m },
   top: { paddingHorizontal: Z.gutter }, line: { flexDirection: 'row', alignItems: 'center' }, link: { minHeight: Z.target, justifyContent: 'center' }, underline: { textDecorationLine: 'underline' }, pressed: { opacity: P.dim },
-  gone: { paddingHorizontal: Z.gutter, minHeight: Z.target, justifyContent: 'center' }, links: { paddingHorizontal: Z.gutter, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: S.l }, keep: { paddingHorizontal: Z.gutter }, saved: { flexDirection: 'row', alignItems: 'center', gap: S.s, minHeight: Z.target },
+  waiting: { paddingHorizontal: Z.gutter }, gone: { paddingHorizontal: Z.gutter, minHeight: Z.target, justifyContent: 'center' }, links: { paddingHorizontal: Z.gutter, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: S.l }, keep: { paddingHorizontal: Z.gutter }, saved: { flexDirection: 'row', alignItems: 'center', gap: S.s, minHeight: Z.target },
   foot: { paddingHorizontal: Z.gutter, paddingTop: S.m }, answers: { marginTop: S.m, marginHorizontal: -S.m }, answer: { minHeight: Z.button, flexDirection: 'row', alignItems: 'center', gap: S.m, paddingHorizontal: S.m, paddingVertical: S.s, borderRadius: Z.radius },
   tight: { gap: S.xs }, list: { gap: S.m }, item: { gap: 0 },
 });

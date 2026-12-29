@@ -3,20 +3,21 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Icon } from '../shared/icons';
-import { Figure, FIGURE_CREDIT } from './body';
-import { easedReason, figureOf, FIXED_PLAN, loadOf, setsFor, variant, type Answers, type PatternId, type PlanItem, type PlanSet, type VariantId } from './model';
+import { FIGURE_CREDIT } from './body';
+import { CARE, figureOf, FIXED_PLAN, gentler, loadOf, setsFor, variant, type Answers, type PatternId, type PlanItem, type PlanSet, type VariantId } from './model';
 import { cautionFor, choicesFor, differenceOf, doseLine, loadUnit, reasonOf, unitOf, type Edit } from './plan-logic';
+import { LateFigure } from './plan-figure';
 import { Grow, Stepper } from './plan-parts';
 import { P } from './plan-tokens';
 import { size as Z, space as S } from './tokens';
 import { Button, Changed, Info, OnPaper, Source, T, useUi } from './ui';
 
 type RowProps = {
-  item: PlanItem; answers: Answers; lead: boolean; open: boolean; /** Some row is open: the small figure of the first one rests. */ anyOpen: boolean; swapped: boolean; hint: boolean;
-  onToggle: (pattern: PatternId) => void; onEdit: (pattern: PatternId, edit: Edit, say: string, run?: string) => void; changed: string | null; onUndo: () => void;
+  item: PlanItem; answers: Answers; lead: boolean; open: boolean; /** Some row is open: the small figure of the first one rests. */ anyOpen: boolean; swapped: boolean; hint: boolean; /** The screen has arrived, so the live body may start. */ live: boolean;
+  onToggle: (pattern: PatternId) => void; /** The row has finished opening. */ onSettled: () => void; onEdit: (pattern: PatternId, edit: Edit, say: string, run?: string) => void; changed: string | null; onUndo: () => void;
 };
 
-export function ExerciseRow({ item, answers, lead, open, anyOpen, swapped, hint, onToggle, onEdit, changed, onUndo }: RowProps) {
+export function ExerciseRow({ item, answers, lead, open, anyOpen, swapped, hint, live, onToggle, onSettled, onEdit, changed, onUndo }: RowProps) {
   const { c, calm, scale } = useUi(), v = variant(item.variant), figure = figureOf(item.variant), dose = doseLine(item), reason = reasonOf(item, answers, swapped);
   const small = lead && !open && figure && scale < 1.3;
   return (
@@ -36,10 +37,10 @@ export function ExerciseRow({ item, answers, lead, open, anyOpen, swapped, hint,
           </View>
         )}
         {small ? null : <Icon name={open ? 'chevron-up' : 'chevron-down'} size="notice" color={c.onFieldSoft} />}
-        {small ? <View pointerEvents="none" style={s.leadFigure}><Figure move={figure} mode={anyOpen ? 'still' : 'play'} calm={calm} label="" /></View> : null}
+        {small ? <View pointerEvents="none" style={s.leadFigure}><LateFigure live={live && !anyOpen} move={figure} mode={anyOpen ? 'still' : 'play'} calm={calm} label="" /></View> : null}
       </Pressable>
       {changed ? <View style={s.pad}><Changed text={changed} onUndo={onUndo} /></View> : null}
-      <Grow open={open}><Detail item={item} answers={answers} swapped={swapped} hint={hint} onEdit={onEdit} /></Grow>
+      <Grow open={open} onSettled={onSettled}><Detail item={item} answers={answers} swapped={swapped} hint={hint} onEdit={onEdit} /></Grow>
     </View>
   );
 }
@@ -51,16 +52,16 @@ function Detail({ item, answers, swapped, hint, onEdit }: Pick<RowProps, 'item' 
   return (
     <View style={s.detail}>
       {figure ? (
-        <View style={{ height: short ? P.stageSmall : P.stage }}>
-          <Figure move={figure} mode="play" calm={calm} focus label={`A person doing the ${v.name.toLowerCase()}. ${v.cues.join('. ')}.`} testID="why-plan-figure" />
-          <View style={s.credit}>{hint ? <T role="small" tone="soft">Drag to turn</T> : null}<Info title="The figure" testID="why-figure-info"><T>The person is drawn in 3D and does exactly the movement it is named for. Green marks the muscles that do most of the work. Drag sideways to see it from another side.</T><T role="small" tone="soft">{FIGURE_CREDIT}</T></Info></View>
+        <View style={[s.stage, { height: short ? P.stageSmall : P.stage }]}>
+          <LateFigure live move={figure} mode="play" calm={calm} label={`A person doing the ${v.name.toLowerCase()}. ${v.cues.join('. ')}.`} testID="why-plan-figure" />
+          <View style={s.credit}>{hint ? <T role="small" tone="soft">Drag to turn</T> : null}<Info title="The figure" testID="why-figure-info"><T>The person is drawn in 3D and does exactly the movement it is named for. Drag sideways to see it from another side.</T><T role="small" tone="soft">{FIGURE_CREDIT}</T></Info></View>
         </View>
-      ) : <T tone="soft" style={s.pad}>No moving figure for this one yet. These three cues carry it.</T>}
-      <View style={[s.pad, s.cues]}>
-        {v.cues.map((x, i) => <T key={x} role={i === 0 || !figure ? 'strong' : 'body'}>{`${x}.`}</T>)}
-      </View>
+      ) : null}
+      {figure ? <View style={[s.pad, s.cues]}>{v.cues.map((x, i) => <T key={x} role={i === 0 ? 'strong' : 'body'}>{`${x}.`}</T>)}</View> : (
+        <View style={[s.pad, s.noFigure, { minHeight: (short ? P.stageSmall : P.stage) + P.noFigure }]}>{v.cues.map((x) => <T key={x} role="title" tone="light">{`${x}.`}</T>)}<T tone="soft">No moving figure for this one yet, so go by these three.</T></View>
+      )}
       <View style={[s.pad, s.actions]}>
-        <Button kind="second" label={choosing ? 'Close choices' : 'Swap'} icon={choosing ? 'chevron-up' : 'repeat'} onPress={() => setChoosing(!choosing)} testID={`why-swap-${item.pattern}`} style={s.fill} />
+        <Button kind="second" label={choosing ? 'Close' : 'Swap'} icon={choosing ? 'chevron-up' : 'repeat'} onPress={() => setChoosing(!choosing)} testID={`why-swap-${item.pattern}`} style={s.fill} />
         <Button kind="second" label="Leave out" onPress={() => onEdit(item.pattern, { out: true }, `${v.name} is left out.`)} testID={`why-out-${item.pattern}`} style={s.fill} />
       </View>
       <Grow open={choosing}>
@@ -84,7 +85,7 @@ function Detail({ item, answers, swapped, hint, onEdit }: Pick<RowProps, 'item' 
       <Beside item={item} answers={answers} />
       <View style={[s.pad, s.why]}>
         <T role="heading">Why it’s here</T>
-        <T>{swapped ? `You chose this one. It trains ${v.trains.toLowerCase()}.${cautionFor(item.variant, answers) ? ` ${cautionFor(item.variant, answers)}, so start light and swap back if it doesn’t feel right.` : ''}` : item.eased ? `${easedReason(item.eased)} It trains ${v.trains.toLowerCase()}.` : `${item.why} It trains ${v.trains.toLowerCase()}.`}</T>
+        <T>{swapped ? `You chose this one. It trains ${v.trains.toLowerCase()}.${cautionFor(item.variant, answers) ? ` ${cautionFor(item.variant, answers)}, so start light and swap back if it doesn’t feel right.` : ''}` : item.eased ? `You said to be careful with your ${CARE.find((x) => x.id === item.eased)!.noun}. ${gentler(item.variant, item.eased)} It trains ${v.trains.toLowerCase()}.` : `${item.why} It trains ${v.trains.toLowerCase()}.`}</T>
         <Source id={swapped ? 'twoDays' : item.fact} />
       </View>
     </View>
@@ -121,10 +122,10 @@ function Beside({ item, answers }: Pick<RowProps, 'item' | 'answers'>) {
   const { c, stacked } = useUi(), fixed = FIXED_PLAN.items.find((x) => x.pattern === item.pattern), v = variant(item.variant);
   return (
     <View style={s.beside}>
-      <View style={[stacked ? null : s.sides, { backgroundColor: c.fieldRaised }]}>
+      <View style={stacked ? null : s.sides}>
         <OnPaper>
           <View style={[s.side, stacked ? s.stacked : s.left, { backgroundColor: c.paper }]}>
-            <T role="small" tone="soft">An ordinary fixed plan</T>
+            <T role="small" tone="soft">A fixed plan</T>
             <T role="strong">{fixed ? fixed.name : 'Nothing here'}</T>
             <T role="small">{fixed ? `${FIXED_PLAN.sets} × ${FIXED_PLAN.reps} at the printed weight${fixed.needs ? `. Needs ${fixed.needs}` : ''}.` : 'It has six exercises, whatever your time.'}</T>
           </View>
@@ -144,8 +145,8 @@ const s = StyleSheet.create({
   fill: { flex: 1 }, pad: { paddingHorizontal: Z.gutter },
   row: { borderRadius: Z.turn, overflow: 'hidden' }, head: { flexDirection: 'row', alignItems: 'center', gap: S.m, paddingHorizontal: Z.gutter, paddingVertical: S.s + S.hair, minHeight: Z.target }, leadHead: { minHeight: P.leadHeight, paddingVertical: 0 },
   leadWords: { gap: S.xs }, nameLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: S.s + S.hair }, leadFigure: { width: P.leadFigure, height: P.leadHeight, marginRight: -S.l },
-  detail: { gap: S.xl, paddingBottom: S.xl }, credit: { position: 'absolute', right: Z.gutter, bottom: S.xs, flexDirection: 'row', alignItems: 'center', gap: S.s }, cues: { gap: S.xs },
-  actions: { flexDirection: 'row', gap: S.s }, choices: { gap: S.xs, marginTop: -S.s }, choice: { minHeight: Z.button, marginHorizontal: S.m, paddingHorizontal: Z.gutter - S.m, paddingVertical: S.s, borderRadius: Z.radius, flexDirection: 'row', alignItems: 'center', gap: S.m },
+  detail: { gap: S.xl, paddingBottom: S.xl }, stage: { marginTop: -P.stageUp, marginBottom: -S.s }, credit: { position: 'absolute', right: Z.gutter, bottom: S.xs, flexDirection: 'row', alignItems: 'center', gap: S.s }, cues: { gap: S.xs }, noFigure: { gap: S.m, justifyContent: 'center' },
+  actions: { flexDirection: 'row', gap: S.s }, choices: { gap: S.xs }, choice: { minHeight: Z.button, marginHorizontal: S.m, paddingHorizontal: Z.gutter - S.m, paddingVertical: S.s, borderRadius: Z.radius, flexDirection: 'row', alignItems: 'center', gap: S.m },
   sets: { gap: S.s }, setsHead: { flexDirection: 'row', alignItems: 'baseline' }, set: { flexDirection: 'row', alignItems: 'center', gap: S.s }, setWrap: { flexWrap: 'wrap' }, setNo: { width: Z.mark - S.s }, word: { flex: 1, textAlign: 'center' }, setActions: { flexDirection: 'row', gap: S.xl }, flush: { paddingHorizontal: 0 },
-  beside: { gap: S.m }, sides: { flexDirection: 'row' }, side: { gap: S.hair, paddingVertical: S.l }, left: { width: `${P.back * 100}%`, paddingLeft: Z.gutter, paddingRight: S.m }, right: { flex: 1, paddingLeft: S.l, paddingRight: Z.gutter }, stacked: { paddingHorizontal: Z.gutter }, why: { gap: S.s },
+  beside: { gap: S.m }, sides: { flexDirection: 'row' }, side: { gap: S.hair, paddingVertical: S.l }, left: { width: `${Z.fixedShare * 100}%`, borderTopRightRadius: Z.turn, borderBottomRightRadius: Z.turn, paddingLeft: Z.gutter, paddingRight: S.m }, right: { flex: 1, paddingLeft: S.l, paddingRight: Z.gutter }, stacked: { paddingHorizontal: Z.gutter }, why: { gap: S.s },
 });

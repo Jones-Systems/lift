@@ -7,7 +7,7 @@ import { lookAt, mulM, ortho, perspective, placeAlong, type M4 } from './mat';
 import type { Surroundings } from './moves';
 import { FS_BODY, FS_FLAT, FS_FLOOR, FS_NONE, FS_PROP, SHADOW, VS_BODY, VS_FLOOR, VS_PROP } from './shaders';
 import { plane, rounded, turned, type Solid } from './solids';
-import { dress, swell, type Dressed } from './surface';
+import { swell, type Dressed } from './surface';
 import type { Look } from './tokens';
 
 export type View = { /** Points. */ w: number; h: number; yaw: number; pitch: number; zoom: number };
@@ -25,7 +25,7 @@ const DUMBBELL_HEAD: [number, number][] = [[-0.034, 0], [-0.034, 0.042], [-0.028
 const SOLIDS: Record<string, () => Solid> = {
   rod: () => turned([[-1, 0], [-1, 1], [1, 1], [1, 0]]), head: () => turned(DUMBBELL_HEAD), plate: () => turned([[-0.018, 0], [-0.018, 0.13], [-0.012, 0.135], [-0.012, 0.2], [-0.018, 0.205], [-0.018, PLATE - 0.008], [-0.01, PLATE], [0.01, PLATE], [0.018, PLATE - 0.008], [0.018, 0.205], [0.012, 0.2], [0.012, 0.135], [0.018, 0.13], [0.018, 0]]),
   seat: () => rounded([0.215, 0.021, 0.205], 0.016), rail: () => rounded([0.2, 0.05, 0.011], 0.01), leg: () => turned([[-1, 0], [-1, 0.013], [1, 0.0185], [1, 0]], 20), post: () => rounded([0.0155, 0.5, 0.0125], 0.009),
-  pad: () => rounded([0.14, 0.035, 0.57], 0.02), foot: () => rounded([0.03, 0.5, 0.03], 0.006), top: () => rounded([0.5, 0.019, 0.27], 0.009), front: () => rounded([0.47, 0.5, 0.235], 0.006), plane,
+  pad: () => rounded([0.14, 0.035, 0.57], 0.02), foot: () => rounded([0.03, 0.5, 0.03], 0.006), top: () => rounded([0.46, 0.017, 0.24], 0.009), front: () => rounded([0.44, 0.5, 0.21], 0.006), line: () => rounded([0.0015, 0.5, 0.002], 0.001), plane,
 };
 /** A plain wooden chair: seat height, and how far the front edge of the seat stands from the middle of the seat. */
 export const CHAIR = { seat: 0.46, deep: 0.205 };
@@ -33,15 +33,15 @@ export const CHAIR = { seat: 0.46, deep: 0.205 };
 export class FormRenderer {
   private gl!: WebGL2RenderingContext; private programs = new Map<string, Prog>(); private meshes = new Map<string, Mesh>();
   private person!: WebGLVertexArrayObject; private tintBuf!: WebGLBuffer; private boneTex!: WebGLTexture; private shadowTex!: WebGLTexture; private shadowFbo!: WebGLFramebuffer;
-  private readonly palette: Float32Array; private readonly dressed: Dressed; private readonly tint: Float32Array; private near?: Float32Array;
+  private readonly palette: Float32Array; private readonly tint: Float32Array; private near?: Float32Array;
   private readonly fore = new Float32Array(12); private readonly swell = new Float32Array(6);
   private bounds: Bounds = { y0: 0, y1: 1.75, z0: -0.4, z1: 0.4, r: 0.5 }; private shown: Track | null = null; private around: Surroundings = {}; private lost = false;
   /** Canvas pixels for each point. */ scale = 1; /** 0 to 1: how much of the focus tone lies on the main muscles. */ focus = 0;
   onRestored?: () => void;
 
-  constructor(readonly canvas: HTMLCanvasElement, private readonly figure: Figure, private readonly body: Body, readonly look: Look) {
+  constructor(readonly canvas: HTMLCanvasElement, private readonly figure: Figure, private readonly dressed: Dressed, private readonly body: Body, readonly look: Look) {
     if (figure.joints.join() !== body.names.join()) throw new Error('The figure does not match the skeleton');
-    this.palette = new Float32Array(body.names.length * 16); this.dressed = dress(figure); this.tint = new Float32Array(this.dressed.count);
+    this.palette = new Float32Array(body.names.length * 16); this.tint = new Float32Array(dressed.count);
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
     canvas.addEventListener('webglcontextrestored', () => { this.build(); this.lost = false; this.shown = null; this.onRestored?.(); });
     this.build();
@@ -90,15 +90,15 @@ export class FormRenderer {
     for (let s = 0; s < track.samples; s += 6) for (let n = 0; n < track.bones; n += 1) { const o = s * track.row + n * STRIDE + 4, [x, y, z] = [track.data[o], track.data[o + 1], track.data[o + 2]]; b.y1 = Math.max(b.y1, y); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); b.r = Math.max(b.r, Math.abs(x)); }
     // Joints sit inside the body: allow for the skull, hands and soft tissue around them.
     b.y1 += 0.19; b.z0 -= 0.12; b.z1 += 0.14; b.r += 0.12;
-    if (track.hasBar) { let top = 0; for (let s = 0; s < track.samples; s += 6) { const o = s * track.row + track.bones * STRIDE; top = Math.max(top, track.data[o + 1]); b.z0 = Math.min(b.z0, track.data[o + 2] - 0.24); b.z1 = Math.max(b.z1, track.data[o + 2] + 0.24); } b.y1 = Math.max(b.y1, top + 0.24); b.r = Math.max(b.r, 0.5); }
+    if (track.hasBar) { let top = 0; for (let s = 0; s < track.samples; s += 6) { const o = s * track.row + track.bones * STRIDE; top = Math.max(top, track.data[o + 1]); b.z0 = Math.min(b.z0, track.data[o + 2] - 0.24); b.z1 = Math.max(b.z1, track.data[o + 2] + 0.24); } b.y1 = Math.max(b.y1, top + 0.24); b.r = Math.max(b.r, 0.84); }
     if (around.chair) { b.z0 = Math.min(b.z0, around.chair.at - CHAIR.deep - 0.06); }
-    if (around.counter) { b.z1 = Math.max(b.z1, around.counter.edge + 0.56); b.r = Math.max(b.r, 0.5); }
+    if (around.counter) { b.z1 = Math.max(b.z1, around.counter.edge + 0.5); b.r = Math.max(b.r, 0.46); }
     this.bounds = b;
   }
   /** Evens the tone out over neighbouring points, so its edge is a soft line and not a row of triangle corners. */
   private soften(t: Float32Array): void {
     const f = this.figure.indices, next = new Float32Array(t.length), n = this.near ??= f.reduce((sum, v) => { sum[v] += 2; return sum; }, new Float32Array(this.figure.count));
-    for (let pass = 0; pass < 24; pass += 1) { next.fill(0); for (let i = 0; i < f.length; i += 3) { const a = f[i], b = f[i + 1], c = f[i + 2]; next[a] += t[b] + t[c]; next[b] += t[a] + t[c]; next[c] += t[a] + t[b]; } for (let v = 0; v < t.length; v += 1) t[v] = 0.4 * t[v] + 0.6 * next[v] / (n[v] || 1); }
+    for (let pass = 0; pass < 60; pass += 1) { next.fill(0); for (let i = 0; i < f.length; i += 3) { const a = f[i], b = f[i + 1], c = f[i + 2]; next[a] += t[b] + t[c]; next[b] += t[a] + t[c]; next[c] += t[a] + t[b]; } for (let v = 0; v < t.length; v += 1) t[v] = 0.4 * t[v] + 0.6 * next[v] / (n[v] || 1); }
   }
 
   private writePose(row: Float32Array): void {
@@ -157,7 +157,7 @@ export class FormRenderer {
   }
   private floor(row: Float32Array, vp: M4, svp: M4): void {
     const gl = this.gl, p = this.program('floor', VS_FLOOR, FS_FLOOR), m = this.mesh('plane'), c = (this.bounds.z0 + this.bounds.z1) / 2; gl.useProgram(p.p);
-    gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform1i(p.u('uSM'), 1); gl.uniform3f(p.u('uC'), 0, 0, c); gl.uniform3fv(p.u('uInk'), rgb(this.look.shadow)); gl.uniform1f(p.u('uShade'), this.look.shade);
+    gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform1i(p.u('uSM'), 1); gl.uniform3f(p.u('uC'), 0, 0, c); gl.uniform3fv(p.u('uInk'), rgb(this.look.shadow)); gl.uniform1f(p.u('uShade'), this.look.shade); gl.uniform1f(p.u('uWide'), this.canvas.width);
     // Darkest where something touches the floor: under each toe and each heel, fading as it lifts.
     const at = (n: string) => this.body.names.indexOf(n) * STRIDE + 4, spots = new Float32Array(16);
     ['L', 'R'].forEach((S, i) => { const t = at('toe' + S), f = at('foot' + S); spots.set([row[t], row[t + 2] + 0.01 - c, Math.max(0, 1 - Math.max(0, row[t + 1] - 0.02) * 9), 230], i * 8); spots.set([row[f], row[f + 2] - 0.02 - c, Math.max(0, 1 - Math.max(0, row[f + 1] - 0.08) * 9), 260], i * 8 + 4); });
@@ -174,7 +174,7 @@ export class FormRenderer {
       const cuts = [-0.66, -0.5, -0.34, -0.18, 0.18, 0.34, 0.5, 0.66];
       for (let i = 0; i + 1 < cuts.length; i += 1) { const [a, b] = [cuts[i], cuts[i + 1]], ya = y - drop(a), yb = y - drop(b), l = Math.hypot(b - a, yb - ya); put('rod', placeAlong([(a + b) / 2, (ya + yb) / 2, z], [(b - a) / l, (yb - ya) / l, 0], [l / 2 + 0.001, 0.014, 0.014]), { color: 'handle', shine: 0.16 }); }
       // From the side a plate would hide the movement, so it thins as the camera comes round.
-      const side = Math.abs(eye[0]) / (Math.hypot(eye[0], eye[1] - y, eye[2] - z) || 1), a = lit ? 1 - 0.86 * smooth(0.62, 0.9, side) : 1;
+      const side = Math.abs(eye[0]) / (Math.hypot(eye[0], eye[1] - y, eye[2] - z) || 1), a = lit ? 1 - 0.8 * smooth(0.88, 0.985, side) : 1;
       for (const s of [-1, 1]) {
         const tilt = (drop(0.7) - drop(0.64)) / 0.06, N = norm3([s, -tilt, 0]), on = (at: number) => [s * at, y - drop(0.7) - tilt * (at - 0.7), z];
         late.push(() => { put('rod', placeAlong(on(0.75), N, [0.1, 0.025, 0.025]), { color: 'handle', shine: 0.16, alpha: a }); put('plate', placeAlong(on(0.705), N, [1, 1, 1]), { color: 'iron', alpha: a }); });
@@ -190,7 +190,7 @@ export class FormRenderer {
       for (const s of [-1, 1]) { put('leg', placeAlong([s * 0.186, (h - 0.04) / 2, z + 0.176], norm3([-s * 0.03, 1, -0.02]), [(h - 0.04) / 2, 1, 1]), { color: 'wood' }); put('leg', placeAlong([s * 0.186, (h - 0.04) / 2, z - 0.186], norm3([-s * 0.03, 1, 0.07]), [(h - 0.04) / 2, 1, 1]), { color: 'wood' }); put('post', tiltX(s * 0.182, h + 0.17, z - 0.205, 0.42, -0.13), { color: 'wood' }); }
       put('rail', tiltX(0, h + 0.31, z - 0.223, 1, -0.13), { color: 'wood' });
     }
-    if (this.around.counter) { const { edge, height } = this.around.counter; put('top', move(0, height - 0.019, edge + 0.27), { color: 'worktop' }); put('front', move(0, (height - 0.036) / 2, edge + 0.275, 1, height - 0.036, 1), { color: 'cabinet' }); }
+    if (this.around.counter) { const { edge, height } = this.around.counter, tall = height - 0.034 - 0.09; put('top', move(0, height - 0.017, edge + 0.24), { color: 'worktop' }); put('front', move(0, 0.045, edge + 0.265, 0.96, 0.09, 0.95), { color: 'gap' }); put('front', move(0, 0.09 + tall / 2, edge + 0.24, 1, tall, 1), { color: 'cabinet' }); put('line', move(0, 0.09 + tall / 2, edge + 0.0295, 1, tall * 0.985, 1), { color: 'gap' }); }
     if (late.length) { if (lit) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); } for (const f of late) f(); gl.disable(gl.BLEND); }
   }
 }

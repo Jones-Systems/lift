@@ -64,7 +64,7 @@ void main(){
   vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor); float dS=shirtAt(p), dT=trousersAt(p); bool front=gl_FrontFacing;
   if(vPart>2.5){} else if(vPart>1.5){ if(dT>0.) discard; } else if(vPart>.5){ if(dS>0.) discard; } else if(dS<-.03&&vHead<.3||dT<-.03&&vArm<.5||p.y<.066) discard;
   if(!front) N=-N; N=normalize(N+V*max(0.,.02-dot(N,V)));
-  vec3 base; float rough, gloss, wrap, hair=0., cloth=0., inner=front?1.:.35, body=1.;
+  vec3 base; float rough, gloss, wrap, hair=0., cloth=0., inner=front?1.:.62, body=1.;
   if(vPart>2.5){
     // Plain shoes: a pale sole, a seam above it, and laces.
     body=0.; float y=vWorn.y, u=dot(vec2(abs(p.x)-.17646,p.z+.088),vec2(.33806,.94112)), s=dot(vec2(abs(p.x)-.17646,p.z+.088),vec2(.94112,-.33806)); base=mix(uShoe,uSole,into(y-.0215)); base*=1.-.3*smoothstep(.0016,.0004,abs(y-.0225));
@@ -74,12 +74,12 @@ void main(){
     cloth=1.; float side=sign(p.x), low=smoothstep(.34,.07,p.y), knee=exp(-pow((p.y-.45)/.07,2.))*smoothstep(.02,-.05,p.z);
     float h=.0022*low*sin(p.y*92.+3.*sin(p.x*30.*side+p.z*34.))+.0016*knee*sin(p.y*120.+p.x*40.)+.0014*(noise(vec3(p.x*26.,p.y*11.,p.z*26.))-.5);
     N=bump(N,h); base=uTrousers;
-    base*=1.-.22*smoothstep(.0022,.0008,abs(dT+.02)); base*=.94+.1*noise(p*900.);
+    base*=1.-.22*smoothstep(.0022,.0008,abs(dT+.02)); base*=.97+.05*noise(p*700.);
   } else if(vPart>.5){
     // T-shirt: soft folds that run from the armpit and settle toward the hem.
     cloth=1.; float ax=abs(p.x), down=smoothstep(1.25,.95,p.y), pit=exp(-dot(vec2(ax-.15,p.y-1.2),vec2(ax-.15,p.y-1.2))*90.);
     float h=.0026*down*(noise(vec3(p.x*17.,p.y*5.+2.,p.z*17.))-.5)+.0022*pit*sin((ax*1.1+p.y)*70.+p.z*18.)+.0012*(noise(vec3(p.x*30.,p.y*22.,p.z*30.))-.5);
-    N=bump(N,h); base=uShirt; float edge=-dS, collar=step(1.35,p.y)*step(ax,.115); base*=1.-mix(.17,.1,collar)*smoothstep(.0022,.0008,abs(edge-mix(.018,.021,collar))); base*=mix(1.,.965,collar*step(edge,.018)); base*=.96+.07*noise(p*1100.);
+    N=bump(N,h); base=uShirt; float edge=-dS, collar=step(1.35,p.y)*step(ax,.115); base*=1.-mix(.17,.1,collar)*smoothstep(.0022,.0008,abs(edge-mix(.018,.021,collar))); base*=mix(1.,.965,collar*step(edge,.018)); base*=.98+.035*noise(p*800.);
   } else {
     // Skin, hair and shoes are one surface.
     base=uSkin; float ax=abs(p.x);
@@ -90,7 +90,7 @@ void main(){
     if(hair>0.){ float strand=noise(vec3(p.x*420.,p.y*60.,p.z*300.)), lock=noise(vec3(p.x*60.,p.y*22.,p.z*52.)), side=smoothstep(1.64,1.55,p.y), grey=clamp(.46+.42*side+.5*(lock-.5)+.4*(strand-.5),0.,1.); base=mix(base,mix(uHair,uGrey,grey)*(.86+.24*strand),hair); N=normalize(mix(N,bump(N,.0016*strand+.003*lock),hair)); }
     if(p.y<.12){ base=uTrousers; body=0.; }
   }
-  if(uFocus>0.&&hair<.5) base=mix(base,uFocusTone,smoothstep(.3,.7,vTint)*uFocus*(cloth>0.?.82:.7));
+  if(uFocus>0.&&hair<.5) base=mix(base,uFocusTone,smoothstep(.12,.88,vTint)*uFocus*(cloth>0.?.62:.5));
   float nl=dot(N,uL); vec3 H=normalize(uL+V); vec3 q=vShadow.xyz*.5+.5; q.z-=.0028; float sh=mix(1.,soft(q,.0085),smoothstep(-.02,.35,nl));
   float skin=(1.-cloth)*(1.-hair)*body, ao=mix(1.,smoothstep(-.2,.9,vAo),.85)*inner;
   // One broad lamp up on the right, a warm room round it, light thrown back by the floor. Skin lets a little light through.
@@ -121,7 +121,10 @@ export const VS_FLOOR = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uVP, uSVP; uniform vec3 uC; out vec2 vP; out vec4 vShadow; void main(){ vec3 p=vec3(aPos.x*6.,0.,aPos.z*6.)*2.+vec3(uC.x,0.,uC.z); vP=p.xz-uC.xz; vShadow=uSVP*vec4(p,1.); gl_Position=uVP*vec4(p,1.); }`;
 /** Only the shadow is drawn, so the page itself is the floor. */
 export const FS_FLOOR = `#version 300 es
-precision highp float; precision highp sampler2D; in vec2 vP; in vec4 vShadow; uniform sampler2D uSM; uniform vec3 uInk; uniform float uShade; uniform vec4 uFeet[4]; out vec4 col;
+precision highp float; precision highp sampler2D; in vec2 vP; in vec4 vShadow; uniform sampler2D uSM; uniform vec3 uInk; uniform float uShade, uWide; uniform vec4 uFeet[4]; out vec4 col;
 ${LIT}
-void main(){ float r=length(vP); vec3 q=vShadow.xyz*.5+.5; float s=0., n=0.; for(int y=-3;y<=3;y++) for(int x=-3;x<=3;x++){ float w=exp(-float(x*x+y*y)/7.); s+=w*lit(vec3(q.xy+vec2(x,y)*.0052,q.z-.0008)); n+=w; }
-  float a=(1.-s/n)*uShade*.8*exp(-r*r*2.2); for(int i=0;i<4;i++){ vec2 d=vP-uFeet[i].xy; float c=exp(-dot(d,d)*uFeet[i].w)*uFeet[i].z; a+=c*uShade*1.15*(1.-a); } col=vec4(uInk*a,a); }`;
+void main(){ float r=length(vP), a=0.; if(r>1.7) discard; vec3 q=vShadow.xyz*.5+.5;
+  if(r<1.4){ float s=0., n=0.; for(int y=-3;y<=3;y++) for(int x=-3;x<=3;x++){ float w=exp(-float(x*x+y*y)/7.); s+=w*open1(q.xy+vec2(x,y)*.0052+vec2(y,-x)*.0017,q.z-.0008); n+=w; } a=(1.-s/n)*uShade*.8*exp(-r*r*2.2)*smoothstep(1.4,1.1,r); }
+  for(int i=0;i<4;i++){ vec2 d=vP-uFeet[i].xy; float c=exp(-dot(d,d)*uFeet[i].w)*uFeet[i].z; a+=c*uShade*1.15*(1.-a); }
+  // The shadow is gone before it reaches the side of the picture, so no edge ever cuts it.
+  float x=gl_FragCoord.x/uWide; a*=smoothstep(0.,.16,x)*smoothstep(1.,.92,x); col=vec4(uInk*a,a); }`;

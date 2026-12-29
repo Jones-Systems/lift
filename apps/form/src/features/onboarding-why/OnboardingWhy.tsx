@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Figure } from './body';
 import { buildPlan, EMPTY, isScreen, ready, SAMPLE, SCREENS, type Answers, type ScreenId } from './model';
 import { Field, Reveal } from './Split';
-import { applyEdits, PlanScreen, type Edits } from './Plan';
+import { applyEdits, fitsFor, PlanScreen, type Edits } from './Plan';
 import { Before, Care, Expect, Honest, Look, Place, Proof, Start, Want, Week, Welcome, type ScreenProps } from './screens';
 import { motion as M, size as Z, space as S } from './tokens';
 import { Button, EASE, IconButton, OnField, T, UiProvider, useUi } from './ui';
@@ -49,11 +49,11 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
   // The plan stands on the green that has been Form's side all along. It takes the whole screen from the right.
   const deep = at === 'plan' || at === 'workout', cover = useSharedValue(deep ? 1 : 0), { width } = useWindowDimensions();
   useEffect(() => { cover.value = deep ? withTiming(1, { duration: calm ? M.reduced : M.open, easing: EASE }) : 0; }, [deep, cover, calm]);
-  const sweep = useAnimatedStyle(() => ({ transform: [{ translateX: -cover.value * width }] }));
+  const sweep = useAnimatedStyle(() => ({ transform: [{ translateX: -cover.value * (width + 2) }] }));
 
   if (at === 'workout') {
     const plan = applyEdits(buildPlan(answers), edits);
-    return <View testID="onboarding-why" style={s.fill}><Field /><OnField><WorkoutScreen key={look} items={plan.items} name={plan.name} initial={detail} onLeave={() => go('plan')} onFinished={() => undefined} /></OnField></View>;
+    return <View testID="onboarding-why" style={s.fill}><Field /><OnField><WorkoutScreen key={look} fits={fitsFor(answers)} items={plan.items} name={plan.name} initial={detail} onLeave={() => go('plan')} onFinished={() => undefined} /></OnField></View>;
   }
   if (at === 'plan' && !buildPlan(answers).items.length) {
     return (
@@ -68,9 +68,10 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
   if (at === 'plan') {
     return (
       <View testID="onboarding-why" style={s.fill}>
-        <Field /><Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.paper, borderBottomRightRadius: Z.turn }, sweep]} />
+        <Field />
         <OnField>{header}<PlanScreen answers={answers} edits={edits} setEdits={setEdits} onGo={go} onBegin={() => go('workout')} saved={saved} initial={detail}
           onSave={() => openSheet({ title: 'Keep this plan', testID: 'why-save', body: <><T>An account keeps your plan and answers when you change phones. Until then, everything stays on this one.</T><T tone="soft">This is a preview, so no account is made and nothing is sent.</T></>, foot: <SaveChoices onSave={() => setSaved(true)} /> })} /></OnField>
+        <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.paper, borderBottomRightRadius: Z.turn }, sweep]} />
       </View>
     );
   }

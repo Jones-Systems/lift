@@ -170,17 +170,24 @@ function Sheet({ sheet }: { sheet: SheetContent }) {
   useEffect(() => { y.value = withTiming(1, { duration: calm ? M.reduced : M.swap, easing: EASE }); }, [y, calm]);
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
-    const back = document.activeElement as HTMLElement | null; (box.current as unknown as HTMLElement | null)?.focus?.();
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') closeSheet(); };
+    const back = document.activeElement as HTMLElement | null; const own = box.current as unknown as HTMLElement | null; own?.focus?.({ preventScroll: true });
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeSheet();
+      if (e.key !== 'Tab' || !own) return;
+      // Tab stays inside the sheet while it is open.
+      const stops = Array.from(own.querySelectorAll<HTMLElement>('a[href],button,input,textarea,[tabindex="0"]')), first = stops[0], last = stops[stops.length - 1], now = document.activeElement;
+      if (!first || !last) return;
+      if (e.shiftKey ? now === first || now === own : now === last || !own.contains(now)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+    };
     document.addEventListener('keydown', key);
-    return () => { document.removeEventListener('keydown', key); back?.focus?.(); };
+    return () => { document.removeEventListener('keydown', key); back?.focus?.({ preventScroll: true }); };
   }, [closeSheet]);
   const move = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - y.value) * 60 }] })), dim = useAnimatedStyle(() => ({ opacity: y.value }));
   return (
     <OnPaper>
       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal testID={sheet.testID ?? 'why-sheet'}>
         <Reanimated.View style={[StyleSheet.absoluteFill, dim]}><Pressable accessibilityLabel="Close" onPress={closeSheet} style={[s.fill, { backgroundColor: c.scrim }]} /></Reanimated.View>
-        <Reanimated.View ref={box as never} tabIndex={-1} style={[s.sheet, { backgroundColor: c.paper, paddingBottom: insets.bottom + S.l }, move]}>
+        <Reanimated.View ref={box as never} tabIndex={-1} style={[s.sheet, { backgroundColor: c.paper, paddingBottom: insets.bottom + S.l }, move, NO_RING]}>
           <View style={s.sheetHead}><T role="heading" accessibilityRole="header" style={s.shrink}>{sheet.title}</T><IconButton icon="x" label="Close" onPress={closeSheet} testID="why-sheet-close" /></View>
           <ScrollView style={s.sheetScroll} contentContainerStyle={s.sheetBody}>{typeof sheet.body === 'string' ? <T>{sheet.body}</T> : sheet.body}</ScrollView>
           {sheet.foot ? <View style={s.sheetFoot}>{sheet.foot}</View> : null}
@@ -190,6 +197,8 @@ function Sheet({ sheet }: { sheet: SheetContent }) {
   );
 }
 
+/** The sheet takes focus so a reader lands in it. It isn't a control, so it shows no ring. */
+const NO_RING = { outlineStyle: 'none' } as unknown as ViewStyle;
 const s = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flex: 1 }, center: { textAlign: 'center' }, underline: { textDecorationLine: 'underline', textDecorationThickness: 1 } as TextStyle, faded: { opacity: 0.5 }, noWrap: { flexWrap: 'nowrap' },
   button: { minHeight: Z.button, borderRadius: Z.button / 2, paddingHorizontal: S.xl, paddingVertical: S.m, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s },

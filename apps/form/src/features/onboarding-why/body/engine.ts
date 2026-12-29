@@ -5,10 +5,11 @@ import figureHeader from '../../../../assets/figure/figure.json';
 import { createBody, type AnatomyHeader, type Body } from '../../shared/figure3d/body';
 import type { Track } from '../../shared/figure3d/track';
 import { readFigure, type Figure, type FigureHeader } from './asset';
-import { trackOf } from './clips';
+import { trackSoon } from './clips';
 import { fileOf, moveInfo, type FigureMoveId } from './moves';
 import { Player } from './player';
 import { FormRenderer } from './renderer';
+import { dress, type Dressed, type Rest } from './surface';
 import { look, stage as G } from './tokens';
 
 export type Options = { move: FigureMoveId; mode: 'play' | 'still'; at: number | null; calm: boolean; focus: boolean };
@@ -18,6 +19,8 @@ const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const home = (id: FigureMoveId): Camera => { const [yaw, pitch] = moveInfo(id).view; return { yaw, pitch, spin: 0 }; };
 export const newHost = (el: HTMLElement, options: Options, onLive?: () => void): Host => ({ el, options, onLive, camera: home(options.move) });
 
+const rest: Rest = () => new Promise((done) => { setTimeout(done, 0); });
+
 async function download(url: string): Promise<Figure> {
   const res = await fetch(url); if (!res.ok) throw new Error('The figure did not download');
   return readFigure(figureHeader as unknown as FigureHeader, await res.arrayBuffer());
@@ -25,29 +28,34 @@ async function download(url: string): Promise<Figure> {
 
 export class BodyEngine {
   readonly player = new Player(G.changeMs); readonly renderer: FormRenderer; /** Frame times, for checks. */ readonly stats = { frames: 0, worst: 0, slow: 0 };
-  private readonly canvas = document.createElement('canvas'); private readonly body: Body; private readonly tracks = new Map<FigureMoveId, Track>();
+  private readonly canvas = document.createElement('canvas'); private readonly body: Body; private readonly tracks = new Map<FigureMoveId, Track>(); private readonly making = new Set<FigureMoveId>();
+  /** A Figure has just taken the canvas and nothing has been drawn for it yet. */ private arrived = false;
   private hosts: Host[] = []; private raf = 0; private seen = true; private dirty = true; private last = 0; private slow = 0; private shown: FigureMoveId | null = null;
   private readonly touch = new Map<number, [number, number]>();
 
-  constructor(figure: Figure) {
+  constructor(figure: Figure, dressed: Dressed) {
     this.body = createBody(anatomy as unknown as AnatomyHeader); Object.assign(this.canvas.style, G.canvasCss); this.canvas.setAttribute('aria-hidden', 'true');
-    this.renderer = new FormRenderer(this.canvas, figure, this.body, look); this.renderer.scale = Math.min(2, window.devicePixelRatio || 1); this.renderer.onRestored = () => { this.shown = null; this.wake(); };
+    this.renderer = new FormRenderer(this.canvas, figure, dressed, this.body, look); this.renderer.scale = Math.min(2, window.devicePixelRatio || 1); this.renderer.onRestored = () => { this.shown = null; this.wake(); };
     new IntersectionObserver((e) => { this.seen = e[e.length - 1].isIntersecting; this.wake(); }).observe(this.canvas); new ResizeObserver(() => this.wake()).observe(this.canvas);
     document.addEventListener('visibilitychange', () => this.wake()); this.gestures();
   }
   private get host(): Host | undefined { return this.hosts[this.hosts.length - 1]; }
-  private track(id: FigureMoveId): Track { let t = this.tracks.get(id); if (!t) { t = trackOf(this.body, fileOf(id)); this.tracks.set(id, t); } return t; }
-  /** Works a movement out ahead of time, so changing to it is instant. */
-  prepare(id: FigureMoveId): void { if (!this.tracks.has(id)) window.setTimeout(() => this.track(id), 300); }
+  /** Works a movement out, a little at a time, and shows it once it is ready if it is still the one asked for. */
+  prepare(id: FigureMoveId): Track | null {
+    const t = this.tracks.get(id); if (t || this.making.has(id)) return t ?? null; this.making.add(id);
+    trackSoon(this.body, fileOf(id), rest).then((track) => { this.tracks.set(id, track); this.making.delete(id); const h = this.host; if (h?.options.move === id) this.apply(h); }).catch(() => { this.making.delete(id); });
+    return null;
+  }
 
   attach(host: Host): void { this.hosts = [...this.hosts.filter((h) => h !== host), host]; this.settle(); }
   detach(host: Host): void { const top = this.host === host; this.hosts = this.hosts.filter((h) => h !== host); if (!top) return; this.canvas.remove(); this.touch.clear(); if (this.host) this.settle(); else { cancelAnimationFrame(this.raf); this.raf = 0; } }
-  private settle(): void { const h = this.host!; h.el.append(this.canvas); this.seen = true; this.apply(h, true); }
-  update(host: Host, options: Options): void { const moved = host.options.move !== options.move; host.options = options; if (moved) host.camera = home(options.move); if (host === this.host) this.apply(host, false); }
+  private settle(): void { const h = this.host!; this.canvas.style.opacity = '0'; h.el.append(this.canvas); this.seen = true; this.arrived = true; this.apply(h); }
+  update(host: Host, options: Options): void { const moved = host.options.move !== options.move; host.options = options; if (moved) host.camera = home(options.move); if (host === this.host) this.apply(host); }
 
-  private apply(h: Host, arrived: boolean): void {
-    const o = h.options, { player: p } = this, held = o.calm && o.at === null ? moveInfo(o.move).far : o.at, still = o.calm || o.mode === 'still', fresh = arrived || p.frame.track !== this.track(o.move);
-    p.load(this.track(o.move), still && held !== null ? held : 0, arrived || o.calm); p.speed = G.speed; p.playing = !still;
+  private apply(h: Host): void {
+    const o = h.options, { player: p } = this, track = this.prepare(o.move); if (!track) return; const { arrived } = this; this.arrived = false;
+    const held = o.calm && o.at === null ? moveInfo(o.move).far : o.at, still = o.calm || o.mode === 'still', fresh = arrived || p.frame.track !== track;
+    p.load(track, still && held !== null ? held : 0, arrived || o.calm); p.speed = G.speed; p.playing = !still;
     // A position asked for is reached along the movement itself. The first picture and the calm version are there at once.
     if (still && held !== null) { if (fresh || o.calm) p.seek(held); else p.glide(held, G.settleMs); } else if (arrived) p.seek(0);
     this.wake();
@@ -55,7 +63,7 @@ export class BodyEngine {
 
   private wake(): void { this.dirty = true; if (!this.raf && this.host) { this.last = 0; this.raf = requestAnimationFrame(this.tick); } }
   private readonly tick = (now: number): void => {
-    this.raf = 0; const h = this.host, r = this.renderer; if (!h || !this.seen || document.hidden || !r.ready) return;
+    this.raf = 0; const h = this.host, r = this.renderer; if (!h || this.arrived || !this.seen || document.hidden || !r.ready) return;
     const o = h.options, dt = this.last ? now - this.last : 16, f = this.player.frame; this.last = now; let more = this.player.advance(dt);
     if (this.touch.size === 0 && Math.abs(h.camera.spin) > 0.0006 && !o.calm) { h.camera.yaw += h.camera.spin; h.camera.spin *= Math.exp(-dt / 240); more = true; }
     const focus = o.focus ? 1 : 0; if (r.focus !== focus) { r.focus = o.calm ? focus : clamp(r.focus + Math.sign(focus - r.focus) * dt / G.settleMs, 0, 1); more = true; }
@@ -94,7 +102,7 @@ export function bodyEngine(url: string): Promise<BodyEngine> {
   made ??= (async () => {
     // Ask before downloading two megabytes for a browser that cannot draw them.
     if (!document.createElement('canvas').getContext('webgl2')) throw new Error('This browser cannot draw 3D');
-    const engine = new BodyEngine(await download(url)); (window as unknown as { formFigure?: BodyEngine }).formFigure = engine; return engine;
+    const figure = await download(url), engine = new BodyEngine(figure, await dress(figure, rest)); (window as unknown as { formFigure?: BodyEngine }).formFigure = engine; return engine;
   })();
   made.catch(() => { made = null; });
   return made;

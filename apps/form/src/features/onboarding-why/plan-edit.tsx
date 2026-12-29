@@ -1,5 +1,5 @@
 // Editing the workout itself: move, leave out, bring back. Every row travels from where it was to where it now is.
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { variant, type PatternId } from './model';
 import type { Edits, orderedItems } from './plan-logic';
 import { P } from './plan-tokens';
@@ -19,7 +19,7 @@ export function EditWorkout({ items, edits, onEdits, changed, onUndo }: { items:
   const flip = (p: PatternId, gone: boolean) => onEdits({ ...edits, order: items.map((x) => x.pattern), [p]: { ...edits[p], out: gone } }, `${variant(items.find((x) => x.pattern === p)!.variant).name} is ${gone ? 'left out' : 'back in'}.`);
   return (
     <View style={s.wrap}>
-      <View style={[s.note, { minHeight: Z.target }]}>{changed ? <Changed text={changed} onUndo={onUndo} /> : <T role="small" tone="soft">What comes first gets your freshest legs. Leave out what you don’t want.</T>}</View>
+      <View style={[s.note, { minHeight: Z.target }]}>{changed ? <Changed text={changed} onUndo={onUndo} /> : <T role="small" tone="soft">You’re freshest at the start. Leave out what you don’t want.</T>}</View>
       <View style={{ height: high * (items.length + (out.length ? 1 : 0)) }}>
         {items.map((x) => {
           const v = variant(x.variant), i = kept.indexOf(x);
@@ -31,7 +31,7 @@ export function EditWorkout({ items, edits, onEdits, changed, onUndo }: { items:
                   <>
                     <IconButton icon="chevron-up" label={`Move ${v.name} up`} disabled={i === 0} onPress={() => move(x.pattern, -1)} testID={`why-up-${x.pattern}`} />
                     <IconButton icon="chevron-down" label={`Move ${v.name} down`} disabled={i === kept.length - 1} onPress={() => move(x.pattern, 1)} testID={`why-down-${x.pattern}`} />
-                    <IconButton icon="minus" label={`Leave out ${v.name}`} disabled={kept.length === 1} onPress={() => flip(x.pattern, true)} testID={`why-drop-${x.pattern}`} />
+                    <Pressable testID={`why-drop-${x.pattern}`} accessibilityRole="button" accessibilityLabel={`Leave out ${v.name}`} accessibilityState={{ disabled: kept.length === 1 }} disabled={kept.length === 1} onPress={() => flip(x.pattern, true)} style={({ pressed }) => [s.drop, (pressed || kept.length === 1) && s.dim]}><T role="smallStrong" style={s.underline}>Leave out</T></Pressable>
                   </>
                 )}
               </View>
@@ -43,4 +43,4 @@ export function EditWorkout({ items, edits, onEdits, changed, onUndo }: { items:
     </View>
   );
 }
-const s = StyleSheet.create({ wrap: { gap: S.s }, note: { paddingHorizontal: Z.gutter, justifyContent: 'center' }, row: { flexDirection: 'row', alignItems: 'center', paddingLeft: Z.gutter, paddingRight: S.m }, low: { alignItems: 'flex-end', paddingBottom: S.s }, fill: { flex: 1 } });
+const s = StyleSheet.create({ wrap: { gap: S.s }, note: { paddingHorizontal: Z.gutter, justifyContent: 'center' }, row: { flexDirection: 'row', alignItems: 'center', paddingLeft: Z.gutter, paddingRight: S.m }, low: { alignItems: 'flex-end', paddingBottom: S.s }, fill: { flex: 1 }, drop: { minHeight: Z.target, paddingHorizontal: S.s, justifyContent: 'center' }, dim: { opacity: P.faint }, underline: { textDecorationLine: 'underline' } });

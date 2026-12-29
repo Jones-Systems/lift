@@ -81,6 +81,13 @@ export function clipOf(body: Body, exercise: Exercise): Clip {
 }
 export const trackOf = (body: Body, file: unknown): Track => { const e = exerciseOf(file); return compileTrack(body, e, clipOf(body, e)); };
 
+/** The same track, worked out a little at a time, so a movement that plays meanwhile does not stutter. */
+export async function trackSoon(body: Body, file: unknown, rest: () => Promise<void>): Promise<Track> {
+  const e = exerciseOf(file), clip = clipOf(body, e), samples = Math.min(360, Math.max(60, Math.ceil(clip.seconds * 30))), poses: Pose[] = []; await rest();
+  for (let i = 0, from = performance.now(); i < samples; i += 1) { poses.push(clip.pose(i / samples)); if (performance.now() - from > 5) { await rest(); from = performance.now(); } }
+  return compileTrack(body, e, { ...clip, pose: (t) => { const i = t * samples, n = Math.round(i); return Math.abs(i - n) < 1e-9 && poses[n] ? poses[n] : clip.pose(t); } });
+}
+
 /** Audit checks that cannot apply to a movement, with the reason. */
 export const waived: Partial<Record<string, readonly string[]>> = {
   // `load-line` asks for a forearm that stands upright on the floor. On a worktop the whole body leans, and the forearm with it.
