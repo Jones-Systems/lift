@@ -7,6 +7,7 @@ import { Btn, clock, ease, Look, Said, SetControls, Stepper, T, TopLine, useMain
 import { MOVES, PLAN, reps, SESSION, setsDone, summary, upper, words } from './model';
 import { DAY, FULL, mix, type Palette, type Tone } from './palette';
 import { useX } from './session';
+import { SHADE, U } from './tokens';
 
 /** One green, from nearly paper to a middling tone. The words on it are always dark. */
 const shade = (p: Palette, k: number): Tone => ({ ...p.work, bg: mix(p.today.bg, p.work.bg, k) });
@@ -71,8 +72,8 @@ function Sheets() {
   );
 }
 const p = StyleSheet.create({
-  under2: { paddingBottom: LAP }, head: { paddingHorizontal: 26, paddingTop: 6 }, sheet: { borderTopLeftRadius: LAP, borderTopRightRadius: LAP, marginBottom: -LAP, overflow: 'hidden', shadowColor: '#193D38', shadowOpacity: 0.09, shadowRadius: 14, shadowOffset: { width: 0, height: -3 } },
-  shut: { paddingHorizontal: 26, justifyContent: 'center' }, line: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }, name: { flexShrink: 1 }, fix: { height: 58, justifyContent: 'center' },
-  open: { paddingHorizontal: 26, paddingTop: 16, paddingBottom: 4 }, cue: { minHeight: 44, justifyContent: 'center' }, figure: { flex: 1, minHeight: 0 }, under: { flexDirection: 'row', justifyContent: 'space-between', minHeight: 44 }, main: { borderRadius: 16 },
-  rail: { marginBottom: 0, zIndex: 9, paddingHorizontal: 26, paddingBottom: 8, justifyContent: 'flex-end', gap: 10 },
+  under2: { paddingBottom: LAP }, head: { paddingHorizontal: U.u26, paddingTop: U.u6 }, sheet: { borderTopLeftRadius: LAP, borderTopRightRadius: LAP, marginBottom: -LAP, overflow: 'hidden', shadowColor: SHADE, shadowOpacity: U.faint, shadowRadius: U.u14, shadowOffset: { width: 0, height: -U.u3 } },
+  shut: { paddingHorizontal: U.u26, justifyContent: 'center' }, line: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: U.u12 }, name: { flexShrink: 1 }, fix: { height: U.u58, justifyContent: 'center' },
+  open: { paddingHorizontal: U.u26, paddingTop: U.u16, paddingBottom: U.u4 }, cue: { minHeight: U.u44, justifyContent: 'center' }, figure: { flex: 1, minHeight: 0 }, under: { flexDirection: 'row', justifyContent: 'space-between', minHeight: U.u44 }, main: { borderRadius: U.u16 },
+  rail: { marginBottom: 0, zIndex: 9, paddingHorizontal: U.u26, paddingBottom: U.u8, justifyContent: 'flex-end', gap: U.u10 },
 });

@@ -9,6 +9,7 @@ import { Btn, clock, ease, Said, SetControls, setLine, T, TopLine, useMain, Word
 import { moveOf, SESSION, setsDone, stepOf, summary } from './model';
 import { mix } from './palette';
 import { useX } from './session';
+import { U } from './tokens';
 
 export function V8() {
   const x = useX(), { s, go, tone, palette } = x, m = moveOf(s), main = useMain(), [cue, setCue] = useState(0), [again, setAgain] = useState(0);
@@ -43,6 +44,6 @@ export function V8() {
   );
 }
 const p = StyleSheet.create({
-  floor: { position: 'absolute', left: 0, right: 0, bottom: 0 }, head: { position: 'absolute', top: 12, left: 26, right: 26, gap: 4 }, side: { position: 'absolute', left: 28, right: 28, flexWrap: 'wrap', columnGap: 14, flexDirection: 'row', justifyContent: 'space-between' },
-  rail: { position: 'absolute', left: 24, right: 24, bottom: 22, gap: 16 },
+  floor: { position: 'absolute', left: 0, right: 0, bottom: 0 }, head: { position: 'absolute', top: U.u12, left: U.u26, right: U.u26, gap: U.u4 }, side: { position: 'absolute', left: U.u28, right: U.u28, flexWrap: 'wrap', columnGap: U.u14, flexDirection: 'row', justifyContent: 'space-between' },
+  rail: { position: 'absolute', left: U.u24, right: U.u24, bottom: U.u22, gap: U.u16 },
 });

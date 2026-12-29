@@ -7,6 +7,7 @@ import { Person } from './figure/Person';
 import { Ask, Btn, Said, Stepper, T, TopLine, useMain, Word } from './kit';
 import { moveOf, PLAN, setsDone, stepOf, summary, upper, words } from './model';
 import { useX } from './session';
+import { U } from './tokens';
 
 type Part = 'reps' | 'weight';
 function Say({ children }: { children: ReactNode }) { const x = useX(); return <T size={x.tight ? 35 : 52} face="serif" header lh={1.22} testID="sentence">{children}</T>; }
@@ -81,7 +82,7 @@ export function V1() {
   );
 }
 const p = StyleSheet.create({
-  body: { flex: 1 }, heard: { marginTop: 20 }, foot: { gap: 10, paddingTop: 16 }, row: { minHeight: 76, justifyContent: 'center' },
-  edit: { paddingTop: 14 }, under: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', minHeight: 44, columnGap: 20 },
-  show: { flex: 1, gap: 12 }, figure: { flex: 1, minHeight: 240 },
+  body: { flex: 1 }, heard: { marginTop: U.u20 }, foot: { gap: U.u10, paddingTop: U.u16 }, row: { minHeight: U.u76, justifyContent: 'center' },
+  edit: { paddingTop: U.u14 }, under: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', minHeight: U.u44, columnGap: U.u20 },
+  show: { flex: 1, gap: U.u12 }, figure: { flex: 1, minHeight: U.u240 },
 });

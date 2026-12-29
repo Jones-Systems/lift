@@ -15,6 +15,7 @@ import { V7 } from './v7';
 import { V8 } from './v8';
 import { V9 } from './v9';
 import { V10 } from './v10';
+import { U } from './tokens';
 
 export const VERSIONS: readonly { title: string; View: ComponentType }[] = [
   { title: '1. One sentence at a time', View: V1 },
@@ -50,5 +51,5 @@ export function LayoutsLg2Page() {
 }
 const s = StyleSheet.create({
   stage: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palettes.full.today.bg },
-  app: { flex: 1, width: '100%', maxWidth: 960, maxHeight: 960, overflow: 'hidden' },
+  app: { flex: 1, width: U.part100, maxWidth: U.u960, maxHeight: U.u960, overflow: 'hidden' },
 });

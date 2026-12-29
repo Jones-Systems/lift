@@ -92,13 +92,14 @@ export function reducer(s: State, a: Action): State {
 }
 
 /** The main moments, by name, for `&state=`. */
+const PART_WAY = 38;
 export function opening(name: string | null): State {
   const run = (...actions: Action[]) => actions.reduce(reducer, blank);
   const set: Action[] = [{ type: 'start' }, { type: 'log' }, { type: 'next' }];
   switch (name) {
     case 'ready': return run({ type: 'prepare' });
     case 'work': return run({ type: 'prepare' }, ...set, { type: 'start' });
-    case 'rest': return { ...run({ type: 'prepare' }, ...set, { type: 'start' }, { type: 'log' }), left: 38 };
+    case 'rest': return { ...run({ type: 'prepare' }, ...set, { type: 'start' }, { type: 'log' }), left: PART_WAY };
     case 'held': return { ...run({ type: 'prepare' }, ...set, { type: 'start' }), held: true };
     case 'done': return run({ type: 'prepare' }, ...set, ...set, ...set, ...set, ...set);
     default: return blank;

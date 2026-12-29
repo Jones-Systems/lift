@@ -8,6 +8,7 @@ import { Btn, clock, Said, SetControls, setLine, T, TopLine, useMain, Word } fro
 import { MOVES, moveOf, SESSION, setsDone, stepOf, summary } from './model';
 import { mix } from './palette';
 import { useX } from './session';
+import { U } from './tokens';
 
 export function V2() {
   const x = useX(), { s, go, tone, palette } = x, m = moveOf(s), main = useMain();
@@ -49,8 +50,8 @@ export function V2() {
   );
 }
 const p = StyleSheet.create({
-  head: { position: 'absolute', top: 12, left: 26, right: 26, gap: 2 },
-  time: { flexDirection: 'row', alignItems: 'flex-end', gap: 14 }, till: { flex: 1, paddingBottom: 8 },
-  side: { position: 'absolute', left: 26, right: 26, flexWrap: 'wrap', columnGap: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
-  rail: { position: 'absolute', left: 22, right: 22, bottom: 22, gap: 18 },
+  head: { position: 'absolute', top: U.u12, left: U.u26, right: U.u26, gap: U.u2 },
+  time: { flexDirection: 'row', alignItems: 'flex-end', gap: U.u14 }, till: { flex: 1, paddingBottom: U.u8 },
+  side: { position: 'absolute', left: U.u26, right: U.u26, flexWrap: 'wrap', columnGap: U.u14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
+  rail: { position: 'absolute', left: U.u22, right: U.u22, bottom: U.u22, gap: U.u18 },
 });

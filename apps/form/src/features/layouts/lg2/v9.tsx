@@ -8,6 +8,7 @@ import { Big, Btn, ease, Said, SetControls, setLine, T, TopLine, useMain, Word }
 import { load, moveOf, PLAN, SESSION, setsDone, stepOf, summary, words } from './model';
 import { DOWN, UP, usePace } from './pace';
 import { useX } from './session';
+import { U } from './tokens';
 
 export function V9() {
   const x = useX(), { s, go, tone, palette } = x, m = moveOf(s), main = useMain(), [paced, setPaced] = useState(false);
@@ -52,6 +53,6 @@ export function V9() {
   );
 }
 const p = StyleSheet.create({
-  low: { position: 'absolute', left: 0, right: 0, bottom: 0 }, person: { position: 'absolute', right: -14, width: '58%' }, head: { position: 'absolute', top: 12, left: 28, right: 28 }, gap: { marginTop: 8 }, narrow: { maxWidth: '62%' },
-  rides: { position: 'absolute', left: 26, right: 26 }, foot: { position: 'absolute', left: 26, right: 26, bottom: 16, gap: 12 }, main: { borderRadius: 14 }, under: { flexDirection: 'row', justifyContent: 'space-between', minHeight: 44, flexWrap: 'wrap', columnGap: 18 },
+  low: { position: 'absolute', left: 0, right: 0, bottom: 0 }, person: { position: 'absolute', right: -U.u14, width: U.part58 }, head: { position: 'absolute', top: U.u12, left: U.u28, right: U.u28 }, gap: { marginTop: U.u8 }, narrow: { maxWidth: U.part62 },
+  rides: { position: 'absolute', left: U.u26, right: U.u26 }, foot: { position: 'absolute', left: U.u26, right: U.u26, bottom: U.u16, gap: U.u12 }, main: { borderRadius: U.u14 }, under: { flexDirection: 'row', justifyContent: 'space-between', minHeight: U.u44, flexWrap: 'wrap', columnGap: U.u18 },
 });

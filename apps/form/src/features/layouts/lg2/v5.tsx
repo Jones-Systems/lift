@@ -7,6 +7,7 @@ import { Ask, Btn, clock, ease, Said, SetRows, SLOW, T, useMain, Word } from './
 import { moveOf, MOVES, PLAN, SESSION, stepOf, summary, upper, words } from './model';
 import { STATE_WORD } from './palette';
 import { useX } from './session';
+import { U } from './tokens';
 
 const ORDER = ['First', 'Second', 'Third'];
 export function V5() {
@@ -17,7 +18,7 @@ export function V5() {
   const say = (text: string) => { go({ type: 'note', text }); setWriting(false); };
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Field bg={page.bg} pad={0} still style={{ paddingLeft: spine + 24, paddingRight: 22, paddingTop: 10 }}>
+      <Field bg={page.bg} pad={0} still style={{ paddingLeft: spine + 24, paddingRight: U.u22, paddingTop: U.u10 }}>
         <View style={p.top}><T size={17} color={page.soft}>{live ? SESSION.name : SESSION.day}</T><Word id="light" label={x.light === 'day' ? 'Full color' : 'Daylight'} size={16} color={page.ink} onPress={() => x.setLight(x.light === 'day' ? 'full' : 'day')} /></View>
         {s.phase === 'today' ? (
           <View style={p.fill}>
@@ -81,10 +82,10 @@ export function V5() {
   );
 }
 const p = StyleSheet.create({
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 }, fill: { flex: 1 }, gap: { marginTop: 10 },
-  part: { marginTop: 26, gap: 2 }, airy: { marginTop: 44, gap: 6 }, note: { marginTop: 8 }, after: { marginTop: 28 },
-  sets: { flexDirection: 'row', marginTop: 18, gap: 18 }, set: { flex: 1 }, mark: { height: 4, borderRadius: 2, marginTop: 2 },
-  foot: { gap: 14, paddingTop: 14 }, under: { flexDirection: 'row', justifyContent: 'space-between' },
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: U.u44 }, fill: { flex: 1 }, gap: { marginTop: U.u10 },
+  part: { marginTop: U.u26, gap: U.u2 }, airy: { marginTop: U.u44, gap: U.u6 }, note: { marginTop: U.u8 }, after: { marginTop: U.u28 },
+  sets: { flexDirection: 'row', marginTop: U.u18, gap: U.u18 }, set: { flex: 1 }, mark: { height: U.u4, borderRadius: U.u2, marginTop: U.u2 },
+  foot: { gap: U.u14, paddingTop: U.u14 }, under: { flexDirection: 'row', justifyContent: 'space-between' },
   spine: { position: 'absolute', left: 0, top: 0, bottom: 0, overflow: 'hidden' }, rise: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  along: { position: 'absolute', transform: [{ rotate: '-90deg' }], flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 26 },
+  along: { position: 'absolute', transform: [{ rotate: '-90deg' }], flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: U.u26 },
 });

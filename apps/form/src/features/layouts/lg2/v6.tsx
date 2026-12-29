@@ -7,6 +7,7 @@ import { Btn, clock, ease, Said, SLOW, Stepper, T, useMain, Word } from './kit';
 import { load, moveOf, PLAN, SESSION, setsDone, stepOf, words } from './model';
 import type { Tone } from './palette';
 import { useX } from './session';
+import { U } from './tokens';
 
 const FRIEND = 'Robin', LIGHTER = 10;
 export function V6() {
@@ -47,7 +48,7 @@ export function V6() {
     : s.held ? 'Your place is kept.' : s.phase === 'rest' && solo ? `Rest for ${clock(s.left)}` : turn ? `You are next. ${s.phase === 'rest' ? `You have rested ${rested}.` : ''}` : `${s.reps} ${m.many}${m.each ? ` ${m.each}` : ''}`;
   return (
     <ScrollView style={StyleSheet.absoluteFill} contentContainerStyle={{ minHeight: x.h }} scrollEnabled={x.scale > 1} showsVerticalScrollIndicator={false}>
-      <View style={[{ backgroundColor: theirTone.bg }, solo ? { minHeight: 76 } : flex, paint]}>{top}</View>
+      <View style={[{ backgroundColor: theirTone.bg }, solo ? { minHeight: U.u76 } : flex, paint]}>{top}</View>
       <View style={[flex, { backgroundColor: mine.bg }, paint]}>
         <View style={half}>
           <View style={p.name}><T size={20} face="strong" color={mine.ink}>You</T><T size={17} color={mine.soft}>{!live ? SESSION.name : s.held ? 'On hold' : s.phase === 'work' ? 'Working' : s.phase === 'rest' ? 'Resting' : 'Getting ready'}</T>{s.phase === 'work' && !s.held ? <Word id="hold" color={mine.ink} label="Pause" onPress={() => go({ type: 'hold' })} /> : null}</View>
@@ -71,7 +72,7 @@ export function V6() {
   );
 }
 const p = StyleSheet.create({
-  flex: { flex: 1 }, free: { flexGrow: 1 }, freeHalf: { flexGrow: 1, paddingHorizontal: 26, paddingVertical: 18, gap: 8 }, half: { flex: 1, paddingHorizontal: 26, paddingTop: 18, paddingBottom: 18, gap: 8 }, name: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 },
-  act: { flexDirection: 'row', alignItems: 'center', gap: 16 }, step: { flex: 1 }, go: { flex: 1 }, under: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 16 },
-  figure: { flex: 1, minHeight: 0 }, slim: { flex: 1, paddingHorizontal: 26, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  flex: { flex: 1 }, free: { flexGrow: 1 }, freeHalf: { flexGrow: 1, paddingHorizontal: U.u26, paddingVertical: U.u18, gap: U.u8 }, half: { flex: 1, paddingHorizontal: U.u26, paddingTop: U.u18, paddingBottom: U.u18, gap: U.u8 }, name: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: U.u12 },
+  act: { flexDirection: 'row', alignItems: 'center', gap: U.u16 }, step: { flex: 1 }, go: { flex: 1 }, under: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: U.u16 },
+  figure: { flex: 1, minHeight: 0 }, slim: { flex: 1, paddingHorizontal: U.u26, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: U.u12 },
 });

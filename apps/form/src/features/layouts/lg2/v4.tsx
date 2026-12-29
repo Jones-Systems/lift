@@ -8,6 +8,7 @@ import { Btn, clock, ease, Said, SetControls, SLOW, Stepper, T, TopLine, useMain
 import { MOVES, PLAN, reps, SESSION, setsDone, summary } from './model';
 import { mix, type Tone } from './palette';
 import { useX } from './session';
+import { U } from './tokens';
 
 const FIX = 72;
 export function V4() {
@@ -67,8 +68,8 @@ export function V4() {
   );
 }
 const p = StyleSheet.create({
-  head: { paddingHorizontal: 24, paddingTop: 8 }, sub: { marginTop: 6, marginBottom: 14 },
-  shut: { paddingHorizontal: 24, justifyContent: 'center', overflow: 'hidden' }, line: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }, name: { flexShrink: 1 },
-  fix: { paddingBottom: 12, paddingTop: 4 }, open: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 6, overflow: 'hidden' }, cue: { minHeight: 44, justifyContent: 'center' }, figure: { flex: 1, minHeight: 0 },
-  rest: { paddingHorizontal: 24, justifyContent: 'center', overflow: 'hidden' }, rail: { paddingHorizontal: 24, paddingBottom: 8, justifyContent: 'flex-end', gap: 10 }, under: { flexDirection: 'row', justifyContent: 'space-between', minHeight: 44 },
+  head: { paddingHorizontal: U.u24, paddingTop: U.u8 }, sub: { marginTop: U.u6, marginBottom: U.u14 },
+  shut: { paddingHorizontal: U.u24, justifyContent: 'center', overflow: 'hidden' }, line: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: U.u12 }, name: { flexShrink: 1 },
+  fix: { paddingBottom: U.u12, paddingTop: U.u4 }, open: { paddingHorizontal: U.u24, paddingTop: U.u12, paddingBottom: U.u6, overflow: 'hidden' }, cue: { minHeight: U.u44, justifyContent: 'center' }, figure: { flex: 1, minHeight: 0 },
+  rest: { paddingHorizontal: U.u24, justifyContent: 'center', overflow: 'hidden' }, rail: { paddingHorizontal: U.u24, paddingBottom: U.u8, justifyContent: 'flex-end', gap: U.u10 }, under: { flexDirection: 'row', justifyContent: 'space-between', minHeight: U.u44 },
 });

@@ -8,6 +8,7 @@ import { load, moveOf, MOVES, PLAN, SESSION, setsDone, stepOf, summary, upper, w
 import { DOWN, UP, usePace } from './pace';
 import { mix, type Tone } from './palette';
 import { useX } from './session';
+import { U } from './tokens';
 
 export function V3() {
   const x = useX(), { s, go, tone, palette, light } = x, m = moveOf(s), main = useMain();
@@ -75,8 +76,8 @@ export function V3() {
   );
 }
 const p = StyleSheet.create({
-  page: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 28, paddingTop: 12 }, middle: {}, plan: { position: 'absolute', left: 28, right: 28, gap: 14 }, gap: { marginTop: 10 },
+  page: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: U.u28, paddingTop: U.u12 }, middle: {}, plan: { position: 'absolute', left: U.u28, right: U.u28, gap: U.u14 }, gap: { marginTop: U.u10 },
   fill: { position: 'absolute', left: 0, right: 0, bottom: 0, overflow: 'hidden' },
-  foot: { position: 'absolute', left: 26, right: 26, bottom: 16, gap: 12 },
-  under: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44, flexWrap: 'wrap', columnGap: 18 },
+  foot: { position: 'absolute', left: U.u26, right: U.u26, bottom: U.u16, gap: U.u12 },
+  under: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: U.u44, flexWrap: 'wrap', columnGap: U.u18 },
 });

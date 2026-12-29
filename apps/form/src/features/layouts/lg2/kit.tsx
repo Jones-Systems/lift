@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type Text
 import { clock, load, moveOf, stepOf, words } from './model';
 import { STATE_WORD, type Palette, type Tone } from './palette';
 import { Session, useX } from './session';
+import { U } from './tokens';
 
 export const SERIF = 'Newsreader300', BOOK = 'Newsreader400', MEDIUM = 'Newsreader500', ITALIC = 'Newsreader400Italic', LIGHT_ITALIC = 'Newsreader300Italic', TEXT = 'AtkinsonNext400', STRONG = 'AtkinsonNext600';
 const FACES = { serif: SERIF, book: BOOK, medium: MEDIUM, italic: ITALIC, lightItalic: LIGHT_ITALIC, text: TEXT, strong: STRONG } as const;
@@ -158,15 +159,15 @@ export function Ask({ question, answers, onAnswer, tone, id = 'ask', place = 'Or
 }
 
 export const k = StyleSheet.create({
-  btn: { borderRadius: 32, borderWidth: 1.5, paddingHorizontal: 24, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
-  word: { minWidth: 44, minHeight: 44, justifyContent: 'center' }, under: { textDecorationLine: 'underline' },
-  stepper: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  round: { width: 46, height: 46, borderRadius: 23, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  value: { flex: 1, alignItems: 'center' }, line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 48 }, rows: { gap: 6 }, close: { width: 104 },
-  pair: { flexDirection: 'row', gap: 14 }, stack: { gap: 14 }, half: { flex: 1 },
-  said: { minHeight: 44, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 12 }, mid: { justifyContent: 'center' },
+  btn: { borderRadius: U.u32, borderWidth: U.line, paddingHorizontal: U.u24, paddingVertical: U.u10, alignItems: 'center', justifyContent: 'center' },
+  word: { minWidth: U.u44, minHeight: U.u44, justifyContent: 'center' }, under: { textDecorationLine: 'underline' },
+  stepper: { minHeight: U.u52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  round: { width: U.u46, height: U.u46, borderRadius: U.u23, borderWidth: U.line, alignItems: 'center', justifyContent: 'center' },
+  value: { flex: 1, alignItems: 'center' }, line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: U.u48 }, rows: { gap: U.u6 }, close: { width: U.u104 },
+  pair: { flexDirection: 'row', gap: U.u14 }, stack: { gap: U.u14 }, half: { flex: 1 },
+  said: { minHeight: U.u44, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: U.u12 }, mid: { justifyContent: 'center' },
   shrink: { flexShrink: 1 },
-  top: { flexDirection: 'row', gap: 12, justifyContent: 'space-between', alignItems: 'center', minHeight: 44 },
-  ask: { gap: 14 }, answers: { gap: 10, alignItems: 'flex-start' }, answer: { minHeight: 48, borderRadius: 24, borderWidth: 1.5, paddingHorizontal: 20, paddingVertical: 8, justifyContent: 'center' },
-  write: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1.5, minHeight: 52, gap: 12 }, input: { flex: 1, minHeight: 48, paddingVertical: 8, minWidth: 0 },
+  top: { flexDirection: 'row', gap: U.u12, justifyContent: 'space-between', alignItems: 'center', minHeight: U.u44 },
+  ask: { gap: U.u14 }, answers: { gap: U.u10, alignItems: 'flex-start' }, answer: { minHeight: U.u48, borderRadius: U.u24, borderWidth: U.line, paddingHorizontal: U.u20, paddingVertical: U.u8, justifyContent: 'center' },
+  write: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: U.line, minHeight: U.u52, gap: U.u12 }, input: { flex: 1, minHeight: U.u48, paddingVertical: U.u8, minWidth: 0 },
 });

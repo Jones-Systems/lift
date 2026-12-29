@@ -8,6 +8,7 @@ import { Big, Btn, ease, Said, SLOW, Stepper, T, TopLine, useMain, Word } from '
 import { moveOf, PLAN, SESSION, setsDone, stepOf, summary, words } from './model';
 import { STATE_WORD } from './palette';
 import { useX } from './session';
+import { U } from './tokens';
 
 export function V7() {
   const x = useX(), { s, go, tone, palette, key } = x, m = moveOf(s), st = stepOf(s), main = useMain();
@@ -62,9 +63,9 @@ export function V7() {
   );
 }
 const p = StyleSheet.create({
-  today: { flex: 1, paddingTop: 30 }, gap: { marginTop: 12 }, where: { gap: 14 },
+  today: { flex: 1, paddingTop: U.u30 }, gap: { marginTop: U.u12 }, where: { gap: U.u14 },
   plane: { position: 'absolute' }, row: { flexDirection: 'row' }, column: { flexDirection: 'column' }, field: { flex: 1, flexDirection: 'row' },
-  words: { flex: 1, paddingLeft: 40, paddingVertical: 18, justifyContent: 'space-between' }, wordsUp: { flex: 1, paddingHorizontal: 28, paddingTop: 24, gap: 6 },
-  person: { width: '36%' }, panel: { width: 250, paddingRight: 34, paddingVertical: 14, justifyContent: 'space-between' }, panelUp: { paddingHorizontal: 26, paddingBottom: 22, gap: 14 },
-  links: { flexWrap: 'wrap', columnGap: 12, flexDirection: 'row', justifyContent: 'space-between' }, steps: { gap: 12 }, stepsUp: { flexDirection: 'row', gap: 18 }, grow: { flex: 1 }, quiet: { gap: 4 },
+  words: { flex: 1, paddingLeft: U.u40, paddingVertical: U.u18, justifyContent: 'space-between' }, wordsUp: { flex: 1, paddingHorizontal: U.u28, paddingTop: U.u24, gap: U.u6 },
+  person: { width: U.part36 }, panel: { width: U.u250, paddingRight: U.u34, paddingVertical: U.u14, justifyContent: 'space-between' }, panelUp: { paddingHorizontal: U.u26, paddingBottom: U.u22, gap: U.u14 },
+  links: { flexWrap: 'wrap', columnGap: U.u12, flexDirection: 'row', justifyContent: 'space-between' }, steps: { gap: U.u12 }, stepsUp: { flexDirection: 'row', gap: U.u18 }, grow: { flex: 1 }, quiet: { gap: U.u4 },
 });
