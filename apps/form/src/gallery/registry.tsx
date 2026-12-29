@@ -5,6 +5,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import type { ComponentType } from 'react';
 import { BodyGalleryPage } from '../body/BodyGalleryPage';
 import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
+import { CuesTakeOverPage } from '../features/flows/wk1/FlowPage';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
@@ -81,6 +82,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
+  },
+  {
+    id: 'flow-wk1',
+    title: 'Doing a set: cues take over',
+    description: 'The movement plays large for two reps, then shrinks to a small live view while the cues take the middle.',
+    Component: CuesTakeOverPage,
   },
 ];
 
