@@ -10,22 +10,23 @@ function go(target, focus) {
 }
 const page = startPage({ask: () => go(section, section.querySelector('h2'))});
 
-let start = null;
+let start = null, nothing = false;
 function paint(text = '', actions = []) {
   const now = page.state.answer;
   section.querySelectorAll('[data-pick]').forEach(item => item.setAttribute('aria-pressed', String(item.dataset.pick === now)));
   section.dataset.tone = now ?? '';
+  section.toggleAttribute('data-nothing', nothing);
   if (!text) return;
   reply.querySelector('[data-reply-text]').innerHTML = text;
   reply.querySelector('[data-reply-act]').innerHTML = actions.map(([id, label, kind]) => `<button type="button" class="w-btn w-btn-${kind}" data-reply-do="${id}">${label}</button>`).join('');
   reply.classList.remove('is-new'); void reply.offsetWidth; if (!calm.matches) reply.classList.add('is-new');
 }
-const idle = () => paint('Choose what is closest, or keep reading. Without an answer you get the whole usual page.', [['on', 'Keep reading', 'quiet']]);
+const idle = () => { nothing = false; paint('Choose what is closest, or keep reading. Without an answer you get the whole usual page.', [['on', 'Keep reading', 'quiet']]); };
 function answered(id, result) {
-  start = result?.start ?? null;
+  start = result?.start ?? null; nothing = Boolean(result?.none);
   if (result?.none) return paint('You have already seen every part of this page, so nothing was changed.', [['again', 'Read it from the top for this answer', 'main']]);
   if (id === 'looking') return paint(PROMISE.looking, [['on', 'Keep reading', 'main']]);
-  paint(`<strong>The page below now fits your answer.</strong> ${PROMISE[id]}`, [['on', 'Keep reading', 'main'], ['undo', 'Undo', 'quiet'], ['usual', 'Show the usual page', 'quiet']]);
+  paint(`<strong>The page below now fits your answer.</strong> <span class="q-next">${PROMISE[id]}</span>`, [['on', 'Keep reading', 'main'], ['undo', 'Undo', 'quiet'], ['usual', 'Usual page', 'quiet']]);
 }
 section.addEventListener('click', event => {
   const pick = event.target.closest('[data-pick]');

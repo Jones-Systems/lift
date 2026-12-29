@@ -55,7 +55,8 @@ export function startPage({ask}) {
   function draw(id) {
     const node = nodes.get(id), variant = state.shown[id], line = state.lines[id];
     node.dataset.for = variant;
-    node.querySelector('[data-body]').innerHTML = (line !== undefined ? fitLine(line) : '') + sectionBody(id, variant);
+    node.querySelector('[data-fitline]').innerHTML = line === undefined ? '' : fitLine(line);
+    node.querySelector('[data-body]').innerHTML = sectionBody(id, variant);
     demos.forget(id);
   }
   function setOrder(from, to) {
@@ -122,7 +123,7 @@ export function startPage({ask}) {
     document.querySelector('#top h1').focus({preventScroll: true});
     tell('again');
   }
-  function watch() { for (const node of nodes.values()) { observer.observe(node); observer.observe(node.querySelector('[data-body]')); } }
+  function watch() { for (const node of nodes.values()) { observer.observe(node); observer.observe(node.querySelector('.w-in')); } }
 
   // ---- Start ----------------------------------------------------------------------------------------------------
   const demos = mountDemos(flow, topic => state.shown[topic]);

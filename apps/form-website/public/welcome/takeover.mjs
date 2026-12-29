@@ -10,7 +10,7 @@ let cameFrom = null, picking = false, settledAt = 0, seenAtSettle = 0;
 function open(page, {from = null} = {}) {
   if (dialog.open) return;
   cameFrom = from ?? document.activeElement;
-  bar.hidden = true;
+  bar.hidden = true; letter.hidden = true;
   const now = page.state.answer;
   dialog.querySelectorAll('[data-pick]').forEach(item => { item.toggleAttribute('data-now', item.dataset.pick === now); item.querySelector('[data-now-text]').hidden = item.dataset.pick !== now; });
   dialog.querySelector('[data-no-text]').textContent = now ? 'Leave it as it is' : 'No thanks, keep the usual page';
@@ -73,7 +73,9 @@ page.listen(what => {
   // Real reading: two parts below the opening, some time, and a pause in scrolling and tapping.
   if (!page.direct && asked === null && seen.length >= 2 && !seen.includes('end') && page.activeMs > 14000 && page.idleMs > 1400 && page.sinceUse > 5000 && !document.querySelector('.w-nav.is-open')) return open(page);
   // The letter waits for the end of the page and for the question to be long settled.
-  if (!page.direct && !page.state.letter && (asked === 'yes' || asked === 'no') && bar.hidden && seen.includes('end') && page.onScreen.has('end') && page.activeMs - settledAt > 20000 && seen.length >= Math.min(7, seenAtSettle + 2) && page.idleMs > 1500) invite();
+  // A reader who went straight to the end was never asked, and will not be: the question needs parts still ahead.
+  const settled = asked === 'yes' || asked === 'no' ? page.activeMs - settledAt > 20000 && seen.length > seenAtSettle : page.activeMs > 40000;
+  if (!page.direct && !page.state.letter && settled && bar.hidden && page.onScreen.has('end') && page.idleMs > 1500 && page.sinceUse > 5000) invite();
 });
 
 function invite() {

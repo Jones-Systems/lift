@@ -8,9 +8,11 @@ const corner = document.querySelector('[data-coach]'), toggle = corner.querySele
 const OPENING = 'May I ask what brings you here? I can fit the rest of this page to it.';
 let mode = 'ask', start = null;
 
+const small = matchMedia('(max-width: 40rem)');
 const isOpen = () => !panel.hidden;
-function open(focus) {
-  panel.hidden = false; toggle.setAttribute('aria-expanded', 'true'); corner.classList.add('is-open');
+/** On a phone the coach first says one line. The answers open when the visitor wants them. */
+function open(focus, brief = false) {
+  panel.hidden = false; corner.classList.toggle('is-brief', brief && small.matches); toggle.setAttribute('aria-expanded', 'true'); corner.classList.add('is-open');
   if (focus) panel.querySelector('[data-coach-title]').focus({preventScroll: true});
 }
 function shut(focus = true) {
@@ -25,7 +27,7 @@ const act = (id, label, kind = 'quiet') => `<button type="button" class="w-btn w
 function question(text = OPENING) {
   mode = 'ask';
   log.innerHTML = line('coach', esc(text));
-  acts.innerHTML = `<div class="c-picks" role="group" aria-label="Your answer">${ANSWERS.map(answer => `<button type="button" data-pick="${answer.id}" aria-pressed="${answer.id === page.state.answer}">${esc(answer.label)}</button>`).join('')}</div>${act('not-now', page.state.answer ? 'Leave it as it is' : 'Not now')}`;
+  acts.innerHTML = `<div class="c-picks" role="group" aria-label="Your answer">${ANSWERS.map(answer => `<button type="button" data-pick="${answer.id}" aria-pressed="${answer.id === page.state.answer}">${esc(small.matches ? answer.short : answer.label)}</button>`).join('')}</div><div class="corner-row">${act('more', 'Answer', 'main')}${act('not-now', page.state.answer ? 'Leave it as it is' : 'Not now')}</div>`;
 }
 function answered(id, result) {
   mode = 'done'; start = result.start;
@@ -44,6 +46,7 @@ panel.addEventListener('click', event => {
   const pick = event.target.closest('[data-pick]')?.dataset.pick;
   if (pick) { answered(pick, page.answer(pick)); return follow(); }
   const what = event.target.closest('[data-coach-do]')?.dataset.coachDo;
+  if (what === 'more') { corner.classList.remove('is-brief'); acts.querySelector('[data-pick]').focus({preventScroll: true}); }
   if (what === 'not-now' || what === 'close') shut();
   if (what === 'change') { question('Of course. What is closest?'); acts.querySelector('button').focus({preventScroll: true}); }
   if (what === 'undo') { page.undo(); settle('Put back. The rest of the page is as it was.'); follow(); }
@@ -56,12 +59,12 @@ page.listen(what => {
   if (what === 'usual') settle('The parts you have not reached are back to the usual page.');
   if (what === 'fresh') { shut(false); page.set({asked: null}); question(); }
   if (what !== 'tick' || page.direct) return;
-  if (page.state.asked === null && page.state.seen.length >= 1 && page.activeMs > 7000 && page.idleMs > 1000 && page.sinceUse > 5000 && window.scrollY > 200 && !document.querySelector('.w-nav.is-open')) { page.set({asked: 'open'}); question(); open(false); }
+  if (page.state.asked === null && page.state.seen.length >= 1 && page.activeMs > 7000 && page.idleMs > 1000 && page.sinceUse > 5000 && window.scrollY > 200 && !document.querySelector('.w-nav.is-open')) { page.set({asked: 'open'}); question(); open(false, true); }
 });
 
 if (page.state.answer) answered(page.state.answer, {start: page.state.order.find(id => !page.state.seen.includes(id)) ?? 'end'}); else question();
 const show = page.query.get('show'), wanted = page.query.get('for');
 requestAnimationFrame(() => requestAnimationFrame(() => {
-  if (show === 'question') open(false);
+  if (show === 'question') open(false, true);
   if (wanted && answerOf(wanted)) { answered(wanted, page.answer(wanted)); open(false); }
 }));
