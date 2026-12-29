@@ -66,11 +66,11 @@ function Ladder({ onSearch, onLeave, removal: r }: { onSearch: (q: string) => vo
 
 /* The size of it first, then the facts, then one confirmation. */
 function Leave({ onBack, onGone }: { onBack: () => void; onGone: () => void }) {
-  const { act, look } = useForm(), counts = useCounts(), [sure, setSure] = useState(false); useScreen(`${NAME}: delete account`);
+  const { act, look, text } = useForm(), counts = useCounts(), [sure, setSure] = useState(false); useScreen(`${NAME}: delete account`);
   return <Page back="Search" onBack={onBack} foot={sure ? undefined : <Button testID="delete" kind="alert" label="Delete my account" onPress={() => setSure(true)} />}><View style={{ gap: 18 }}>
     {sure ? <Arrive style={{ gap: 14 }}><Txt as="title">Confirm it’s you</Txt><Confirm method="password" lead={<Txt as="strong">{LEAVE.final}</Txt>} onDone={() => { act({ do: 'delete' }); onGone(); }} /><Button kind="quiet" label="Keep my account" onPress={() => setSure(false)} /></Arrive> : <>
       <Txt as="title">Delete the whole account</Txt>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 }}>{counts.map(({ group, n }) => <View key={group} style={{ width: group === 'workouts' ? '100%' : '50%', paddingRight: 8 }}><Txt as={group === 'workouts' ? 'number' : 'title'} style={st.tabular}>{n}</Txt><Txt as="small" tone={look.soft}>{n === 1 ? GROUPS[group].one : GROUPS[group].many}</Txt></View>)}</View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 }}>{counts.map(({ group, n }) => <View key={group} style={{ width: group === 'workouts' || text > 1.3 ? '100%' : '50%', paddingRight: 8 }}><Txt as={group === 'workouts' ? 'number' : 'title'} style={st.tabular}>{n}</Txt><Txt as="small" tone={look.soft}>{n === 1 ? GROUPS[group].one : GROUPS[group].many}</Txt></View>)}</View>
       <Txt>All of this, plus your name, email address, sign-in, profile and plan. It closes on every device as soon as you confirm.</Txt>
       <Txt as="head">Stays</Txt><Stays short /><Txt as="head">Your membership</Txt><Membership /><CopyMaker quiet makeLabel="Take a copy first" /><Txt as="small" tone={look.soft}>{LEAVE.time}</Txt></>}
   </View></Page>;

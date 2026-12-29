@@ -45,7 +45,7 @@ export function Txt({ as = 'body', tone, style, children, ...rest }: TextProps &
   const k = as === 'title' || as === 'number' ? 1 + (text - 1) * 0.4 : as === 'head' ? 1 + (text - 1) * 0.75 : text;
   return <Text {...rest} accessibilityRole={rest.accessibilityRole ?? (as === 'title' ? 'header' : undefined)} style={[{ fontSize: size * k, lineHeight: line * k, fontFamily: family, color: tone ?? look.ink }, as === 'number' && st.tabular, style]}>{typeof children === 'string' ? whole(children) : children}</Text>;
 }
-export function Glyph({ name, size = 22, tone }: { name: IconName; size?: number; tone?: string }) { const { look, text } = useForm(); return <Icon name={name} size={Math.round(size * (1 + (text - 1) * 0.5))} color={tone ?? look.ink} />; }
+export function Glyph({ name, size = 22, tone }: { name: IconName; size?: number; tone?: string }) { const { look, text } = useForm(); return <View style={{ flexShrink: 0 }}><Icon name={name} size={Math.round(size * (1 + (text - 1) * 0.5))} color={tone ?? look.ink} /></View>; }
 
 /* ---------- motion ---------- */
 /** Arrives with a short rise. With reduced motion it is simply there. */
@@ -58,7 +58,7 @@ export function Arrive({ children, style, from = 10, delay = 0 }: { children: Re
 export function Wash({ on, children, style }: { on: unknown; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { look, calm } = useForm(), v = useRef(new Animated.Value(0)).current, seen = useRef(on);
   useEffect(() => { if (Object.is(seen.current, on)) return; seen.current = on; v.setValue(1); Animated.timing(v, { toValue: 0, duration: calm ? 1 : 1100, delay: calm ? 900 : 300, easing: Easing.inOut(Easing.quad), useNativeDriver: false }).start(); }, [on, calm, v]);
-  return <Animated.View style={[{ borderRadius: look.small, backgroundColor: v.interpolate({ inputRange: [0, 1], outputRange: [`${look.wash}00`, look.wash] }) }, style]}>{children}</Animated.View>;
+  return <Animated.View style={[{ flexShrink: 1, marginHorizontal: -6, paddingHorizontal: 6, borderRadius: look.small, backgroundColor: v.interpolate({ inputRange: [0, 1], outputRange: [`${look.wash}00`, look.wash] }) }, style]}>{children}</Animated.View>;
 }
 
 /* ---------- screens ---------- */
@@ -102,7 +102,7 @@ export function TabBar<T extends string>({ tabs, on, onTab }: { tabs: readonly {
 export function Button({ label: text, onPress, kind = 'main', icon, disabled, testID, style }: { label: string; onPress: () => void; kind?: 'main' | 'quiet' | 'alert'; icon?: IconName; disabled?: boolean; testID?: string; style?: StyleProp<ViewStyle> }) {
   const { look } = useForm(), [face, lip, ink] = { main: [look.deep, look.deepDown, look.onDeep], quiet: [look.quiet, look.quietDown, look.ink], alert: [look.alert, look.ink, look.onDeep] }[kind];
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} style={style}>
+    <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} style={[{ maxWidth: '100%' }, style]}>
       {({ pressed }) => <View style={[st.lip, { backgroundColor: lip }, disabled && st.off]}><View style={[st.button, { backgroundColor: face }, pressed && st.sunk]}>
         {icon ? <Glyph name={icon} size={20} tone={ink} /> : null}<Txt as="strong" tone={ink} style={{ textAlign: 'center', flexShrink: 1 }}>{text}</Txt>
       </View></View>}
@@ -115,9 +115,9 @@ export function Link({ label: text, onPress, icon, tone, style, testID, spoken }
     {icon ? <Glyph name={icon} size={19} tone={ink} /> : null}<Txt as="smallStrong" tone={ink} style={{ flexShrink: 1 }}>{text}</Txt></Pressable>;
 }
 /** A few answers side by side. The chosen one is filled and ticked, so colour is never the only sign. */
-export function Pick<K extends SettingKey>({ setting, tall }: { setting: K; tall?: boolean }) {
+export function Pick<K extends SettingKey>({ setting, tall, flat }: { setting: K; tall?: boolean; flat?: boolean }) {
   const { s, act } = useForm();
-  return <Choose name={NAME[setting]} tall={tall} value={s.settings[setting] as string | number | boolean} options={OPTIONS[setting] as readonly { value: string | number | boolean; label: string }[]} onPick={(to) => act({ do: 'set', key: setting, to: to as Settings[SettingKey] })} testID={`set-${setting}`} />;
+  return <Choose name={NAME[setting]} tall={tall} flat={flat} value={s.settings[setting] as string | number | boolean} options={OPTIONS[setting] as readonly { value: string | number | boolean; label: string }[]} onPick={(to) => act({ do: 'set', key: setting, to: to as Settings[SettingKey] })} testID={`set-${setting}`} />;
 }
 export function Choose<V extends string | number | boolean>({ name, value, options, onPick, tall, flat, testID }: { /** One line that never wraps, for a row that slides. */ flat?: boolean; name: string; value: V | null; options: readonly { value: V; label: string; detail?: string }[]; onPick: (v: V) => void; tall?: boolean; testID?: string }) {
   const { look } = useForm();
@@ -154,7 +154,7 @@ export function Undo({ change, words }: { change: Change | null; words?: string 
 export function UndoFor({ keys, words }: { keys: SettingKey[]; words?: string }) { const { s } = useForm(); return <Undo change={lastChange(s, ...keys)} words={words} />; }
 export function Done({ text, onUndo, undoLabel = 'Undo' }: { text: string; onUndo?: () => void; undoLabel?: string }) {
   const { look } = useForm();
-  return <Arrive from={4}><View style={st.done}><Glyph name="check" size={18} tone={look.deep} /><Txt as="small" accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>{text}</Txt>{onUndo ? <Link testID="undo" label={undoLabel} icon="undo-2" onPress={onUndo} /> : null}</View></Arrive>;
+  return <Arrive from={4}><View style={st.done}><View style={[st.row, { gap: 8, flexShrink: 1 }]}><Glyph name="check" size={18} tone={look.deep} /><Txt as="small" accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>{text}</Txt></View>{onUndo ? <Link testID="undo" label={undoLabel} icon="undo-2" onPress={onUndo} /> : null}</View></Arrive>;
 }
 /** Something went wrong: what happened, and what is still true. */
 export function Trouble({ text, action, onAction }: { text: string; action?: string; onAction?: () => void }) {
@@ -177,7 +177,7 @@ export const st = StyleSheet.create({
   fill: { flex: 1 }, tabular: { fontVariant: ['tabular-nums'] }, row: { flexDirection: 'row', alignItems: 'center', gap: 10 }, top: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, marginBottom: 4 }, sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, overflow: 'hidden' },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 50, gap: 2 }, lip: { borderRadius: 30, paddingBottom: 5 }, button: { minHeight: 53, borderRadius: 30, paddingHorizontal: 22, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }, sunk: { transform: [{ translateY: 4 }] }, off: { opacity: 0.45 },
-  link: { minHeight: 44, minWidth: 44, paddingHorizontal: 10, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start' }, choice: { minHeight: 46, paddingHorizontal: 16, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  switchHit: { minHeight: 48, minWidth: 60, alignItems: 'center', justifyContent: 'center' }, track: { width: 54, height: 32, borderRadius: 16, padding: 3 }, knob: { width: 26, height: 26, borderRadius: 13 },
+  link: { minHeight: 44, minWidth: 44, paddingHorizontal: 10, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start' }, choice: { minHeight: 46, maxWidth: '100%', paddingHorizontal: 16, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  switchHit: { minHeight: 48, minWidth: 60, alignItems: 'center', justifyContent: 'center' }, track: { width: 54, height: 32, borderRadius: 16, padding: 3 }, knob: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#ffffff' },
   field: { borderWidth: 1.5, paddingHorizontal: 16, paddingVertical: 12, width: '100%' }, done: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
 });

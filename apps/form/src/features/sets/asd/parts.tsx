@@ -14,13 +14,13 @@ export function useCopy(failFirst = false) {
 }
 export const COPY_FAILED = 'The copy didn’t finish because the connection dropped. Nothing was saved, and nothing in Form changed.';
 /** Make it, see that it is ready, save it. One button that says what it will do next. */
-export function CopyMaker({ failFirst, quiet, makeLabel = 'Make my copy' }: { failFirst?: boolean; quiet?: boolean; makeLabel?: string }) {
+export function CopyMaker({ failFirst, quiet, brief, makeLabel = 'Make my copy' }: { failFirst?: boolean; quiet?: boolean; /** For the foot of a screen, where a long message would push the page away. */ brief?: boolean; makeLabel?: string }) {
   const { copy, make, save } = useCopy(failFirst), kind = quiet ? 'quiet' : 'main';
   return (
     <View style={{ gap: 10 }}>
       {copy === 'none' ? <Button testID="copy-make" kind={kind} label={makeLabel} onPress={make} /> : null}
       {copy === 'making' ? <Button kind="quiet" label="Making your copy" disabled onPress={() => undefined} /> : null}
-      {copy === 'failed' ? <Trouble text={COPY_FAILED} action="Try again" onAction={make} /> : null}
+      {copy === 'failed' ? <Trouble text={brief ? 'The connection dropped, so there’s no copy yet.' : COPY_FAILED} action="Try again" onAction={make} /> : null}
       {copy === 'ready' ? <Arrive><Button testID="copy-save" kind={kind} label="Save both files" icon="share" onPress={save} /></Arrive> : null}
       {copy === 'saved' ? <Done text="Both files are saved where you chose. They hold private details, so keep them somewhere you trust." /> : null}
     </View>
@@ -140,7 +140,7 @@ export function SignedOut({ onStatus, name }: { onStatus?: () => void; name: str
     <Page foot={s.deletion ? null : <Button testID="sign-in" label="Sign in" onPress={() => act({ do: 'signIn' })} />}>
       <View style={{ flex: 1, justifyContent: 'center', gap: 14, paddingBottom: safe.bottom }}>
         <Txt as="title">{s.deletion ? 'Form' : 'You’re signed out'}</Txt>
-        {s.deletion ? <><Txt>An account that was used on this phone is being deleted.</Txt>{onStatus ? <Button testID="see-status" label="See how far it is" onPress={onStatus} /> : null}</> : <Txt tone={look.soft}>Your plan, workouts and settings are in your account. Sign in to see them again.</Txt>}
+        {s.deletion ? <><Txt>{s.deletion.stage === 2 ? 'An account that was used on this phone has been deleted.' : 'An account that was used on this phone is being deleted.'}</Txt>{onStatus ? <Button testID="see-status" label={s.deletion.stage === 2 ? 'See what was deleted' : 'See how far it is'} onPress={onStatus} /> : null}</> : <Txt tone={look.soft}>Your plan, workouts and settings are in your account. Sign in to see them again.</Txt>}
       </View>
     </Page>
   );

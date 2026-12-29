@@ -13,7 +13,7 @@ export default function V6({ state }: { state: string }) {
   if (at === 'after' && s.deletion) return <After onClose={() => setAt('progress')} />;
   if (!s.signedIn) return <SignedOut name={NAME} onStatus={() => setAt('after')} />;
   if (at === 'diary') return <Diary first={state === 'crossed' ? ['w7'] : []} day={day} setDay={setDay} onBack={() => setAt('progress')} onCopy={() => setAt('copy')} />;
-  if (at === 'copy') return <Take failFirst={state === 'problem'} onBack={() => setAt('diary')} onLeave={() => setAt('leave')} />;
+  if (at === 'copy') return <Take onBack={() => setAt('diary')} onLeave={() => setAt('leave')} />;
   if (at === 'leave') return <Leave onBack={() => setAt('copy')} onGone={() => setAt('after')} />;
   return <Progress onOpen={() => setAt('diary')} />;
 }
@@ -46,9 +46,9 @@ function Diary({ first, day, setDay, onBack, onCopy }: { first: string[]; day: n
     {how ? <Sheet label="How it's written" onClose={() => setHow(false)}><Txt as="title">How it’s written</Txt>{(['unit', 'text', 'voice', 'reminders'] as const).map((key) => <View key={key} style={{ gap: 8 }}><Txt as="smallStrong">{SETTING[key]}</Txt><Pick setting={key} /><UndoFor keys={[key]} /></View>)}<Button label="Done" onPress={() => setHow(false)} /></Sheet> : null}
   </View>;
 }
-function Take({ failFirst, onBack, onLeave }: { failFirst: boolean; onBack: () => void; onLeave: () => void }) {
+function Take({ onBack, onLeave }: { onBack: () => void; onLeave: () => void }) {
   const { s, act, look } = useForm(), [file, setFile] = useState<'read' | 'sheet'>('read'), [parts, setParts] = useState(false); useScreen(`${NAME}: take the diary with you`);
-  return <Page back="Diary" onBack={onBack} foot={<CopyMaker failFirst={failFirst} />}><View style={{ gap: 22 }}>
+  return <Page back="Diary" onBack={onBack} foot={<CopyMaker brief />}><View style={{ gap: 22 }}>
     <View style={{ gap: 8 }}><Txt as="title">Take it with you</Txt><Txt>Two files that open without Form. What you crossed out isn’t in them.</Txt></View>
     <Choose name="File" value={file} options={[{ value: 'read', label: 'To read' }, { value: 'sheet', label: 'Spreadsheet' }]} onPick={setFile} testID="file" />
     <Arrive key={file} style={{ backgroundColor: look.lifted, borderRadius: look.small, padding: 20, boxShadow: '0 6px 22px #1f3a3517' }}>{s.leftOut.includes('workouts') ? <Txt tone={look.soft}>Workouts are left out, so there is nothing to show here.</Txt> : file === 'read' ? <DiaryPreview days={2} /> : <SheetPreview rows={6} />}</Arrive>

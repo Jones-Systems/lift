@@ -88,7 +88,7 @@ function workouts(): Item[] {
     const lines = session.lines.map((l) => ({ ...l, kg: l.kg === null ? null : Math.max(2.27, l.kg - Math.floor(ago / 42) * 2.268) }));
     const mins = 38 + ((ago * 7) % 13), note = NOTES[ago];
     out.push({ id: `w${ago}`, group: 'workouts', ago, date: dayName(ago), title: session.title, lines, note, pages: mins,
-      detail: () => `${mins} minutes, ${lines.length} exercises`, words: `${session.title} ${lines.map((l) => l.name).join(' ')} ${note ?? ''} ${dayName(ago)} workout` });
+      detail: () => `${mins} minutes`, words: `${session.title} ${lines.map((l) => l.name).join(' ')} ${note ?? ''} ${dayName(ago)} workout` });
   }
   return out;
 }

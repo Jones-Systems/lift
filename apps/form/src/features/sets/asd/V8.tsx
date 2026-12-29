@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import type { IconName } from '../../shared/icons';
-import { dayName, label, LEAVE, NAME as SETTING, progress, said, USUAL, type SettingKey, type Settings } from './data';
+import { dayName, label, LEAVE, load, NAME as SETTING, progress, said, USUAL, type SettingKey, type Settings } from './data';
 import { Arrive, Button, Choose, Done, Glyph, Link, Page, Pick, st, Txt, useForm, useScreen, Wash } from './kit';
 import { CheckAgain, Confirm, CopyMaker, GroupThings, Membership, PlaceMark, RequestLine, SignedOut, SignOut, Stays, useStage } from './parts';
 import { CoachSays, PlanLines } from './today';
@@ -22,7 +22,7 @@ const PAST: readonly Entry[] = [
 ];
 const WHO: Record<Who, { name: string; icon: IconName }> = { you: { name: 'You', icon: 'user-round' }, coach: { name: 'Coach', icon: 'message-circle' }, form: { name: 'Form', icon: 'refresh-cw' } };
 /** How Form was set on earlier days. Only what differed from the usual settings. */
-const EARLIER: Record<number, { weight: string; settings: Partial<Omit<Settings, 'remindAt'>> & { remindAt?: string } }> = { 1: { weight: '45 lb', settings: {} }, 9: { weight: '40 lb', settings: {} }, 24: { weight: '40 lb', settings: { remindAt: '8:00 AM' } }, 118: { weight: '30 lb', settings: { remindAt: '8:00 AM', voice: 'warm' } } };
+const EARLIER: Record<number, { kg: number; settings: Partial<Omit<Settings, 'remindAt'>> & { remindAt?: string } }> = { 1: { kg: 20.41, settings: {} }, 9: { kg: 18.14, settings: {} }, 24: { kg: 18.14, settings: { remindAt: '8:00 AM' } }, 118: { kg: 13.61, settings: { remindAt: '8:00 AM', voice: 'warm' } } };
 
 export default function V8({ state }: { state: string }) {
   const { s } = useForm(), [at, setAt] = useState<'today' | 'record' | 'leave' | 'after'>(state === 'start' ? 'today' : state === 'leave' || state === 'after' ? state : 'record');
@@ -59,7 +59,7 @@ function Record({ day, onBack, onLeave }: { day: number | null; onBack: () => vo
                 : e.group ? <View><Link testID={`look-${e.group}`} label={open === e.id ? 'Close' : 'Look or remove'} onPress={() => setOpen(open === e.id ? null : e.id)} style={{ marginLeft: -10 }} />{open === e.id ? <Arrive style={{ gap: 8 }}><PlaceMark group={e.group} /><GroupThings group={e.group} first={3} /></Arrive> : null}</View> : null} />; })}
       </View>
       {who === 'form' || who === 'all' ? null : <Txt as="small" tone={look.soft}>{`Showing ${who === 'you' ? 'your' : 'Coach’s'} changes only.`}</Txt>}
-    </> : <Day ago={seen} onSettings={() => setSeen(null)} />}
+    </> : <Day ago={seen} onSettings={() => { setWho('all'); setSeen(null); }} />}
     <View style={{ gap: 8 }}><Txt as="smallStrong" tone={look.soft}>Look at Form as it was on</Txt><Choose name="A day" testID="day" value={seen ?? 0} options={[{ value: 0, label: 'Today' }, ...Object.keys(EARLIER).map((d) => ({ value: Number(d), label: dayName(Number(d), 'short') }))]} onPick={(d) => setSeen(d === 0 ? null : d)} /></View>
     <View><Link testID="rec-copy" label="Take a copy of everything" icon="share" onPress={() => setEnd(end === 'copy' ? null : 'copy')} style={{ marginLeft: -10 }} />{end === 'copy' ? <Arrive style={{ gap: 10, paddingBottom: 12 }}><Txt>A diary to read and a spreadsheet, with this record at the back.</Txt><CopyMaker /></Arrive> : null}
       <Link testID="rec-out" label="Sign out" icon="log-out" onPress={() => setEnd(end === 'out' ? null : 'out')} style={{ marginLeft: -10 }} />{end === 'out' ? <Arrive style={{ paddingBottom: 12 }}><SignOut /></Arrive> : null}
@@ -74,7 +74,7 @@ function Line({ who, when, what, detail, action, faded }: { who: Who; when: stri
 function Day({ ago, onSettings }: { ago: number; onSettings: () => void }) {
   const { s, act, look } = useForm(), then = EARLIER[ago], old = { ...USUAL, ...then.settings } as Settings, differs = (['unit', 'text', 'remindAt', 'voice'] as const).filter((k) => old[k] !== s.settings[k]), text = (k: SettingKey, v: unknown) => label(k, v as never);
   return <Arrive key={ago} style={{ gap: 14, backgroundColor: look.lifted, borderRadius: look.corner, padding: 18 }}><Txt as="title">{dayName(ago)}</Txt>
-    <View style={st.between}><View><Txt as="small" tone={look.soft}>Deadlift then</Txt><Txt as="number">{then.weight}</Txt></View><View style={{ alignItems: 'flex-end' }}><Txt as="small" tone={look.soft}>Now</Txt><Txt as="number" tone={look.deep}>45 lb</Txt></View></View>
+    <View style={[st.between, { flexWrap: 'wrap' }]}><View><Txt as="small" tone={look.soft}>Deadlift then</Txt><Txt as="number">{load(then.kg, s.settings.unit)}</Txt></View><View><Txt as="small" tone={look.soft}>Now</Txt><Txt as="number" tone={look.deep}>{load(20.41, s.settings.unit)}</Txt></View></View>
     {differs.length ? differs.map((k) => <View key={k}><Txt as="small" tone={look.soft}>{SETTING[k]}</Txt><Txt as="strong">{`${text(k, old[k])} then, ${said(k, s.settings[k] as never)} now`}</Txt></View>) : <Txt>Your settings were the same as they are now.</Txt>}
     {differs.length ? <Button testID="as-then" label="Use those settings again" onPress={() => { differs.forEach((k) => act({ do: 'set', key: k, to: old[k] })); onSettings(); }} /> : null}<Txt as="small" tone={look.soft}>Only settings go back. Workouts you’ve done since then stay.</Txt></Arrive>;
 }
