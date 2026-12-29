@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Animated, Easing, Pressable, ScrollView, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 import type { MoveId } from '../../../variants/d/moves';
 import type { IconName } from '../../shared/icons';
-import { capital, current, isOver, kilos, logged, moveOf, planned, QUESTIONS, setNumber, setsLeft, weight, WORKOUT, type Action, type Panel, type State, type Undo } from './data';
+import { capital, current, isOver, kilos, logged, moveOf, planned, QUESTIONS, setNumber, setsAll, setsDone, setsLeft, weight, word, WORKOUT, type Action, type Panel, type State, type Undo } from './data';
 import { Figure } from './Figure';
 import { Icon, T, useCalm, useGrow } from './text';
 import { c, type, z } from './tokens';
@@ -52,18 +52,18 @@ export function Step({ what, big, down }: { what: 'reps' | 'kg'; big?: boolean; 
   if (n === null) return <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: down ? 148 : 76, flex: down ? undefined : 1 }}><T k="strong" center>Bodyweight</T></View>;
   const set = (to: number) => act(kg ? { type: 'kg', to } : { type: 'reps', to }), size = big ? 56 : 48;
   const less = <Round icon="minus" size={size} label={`Less ${kg ? 'weight' : 'reps'}`} onPress={() => set(n - by)} testID={`lw2-${what}-less`} />, more = <Round icon="plus" size={size} label={`More ${kg ? 'weight' : 'reps'}`} onPress={() => set(n + by)} testID={`lw2-${what}-more`} />;
-  const number = <View accessible accessibilityLabel={`${n} ${unit}`} style={{ alignItems: 'center', minWidth: z.n50, flexShrink: 1 }}><T k="number" testID={`lw2-${what}`} style={{ fontVariant: ['tabular-nums'] }}>{n}</T><T k="note" quiet center style={{ marginTop: -z.n2 }}>{unit}</T></View>;
+  const number = <View accessible accessibilityLabel={`${n} ${unit}`} style={{ alignItems: 'center', minWidth: z.n50 }}><T k="number" testID={`lw2-${what}`} style={{ fontVariant: ['tabular-nums'] }}>{n}</T><T k="note" quiet center numberOfLines={1} style={{ marginTop: -z.n2 }}>{unit}</T></View>;
   return <View style={down ? { alignItems: 'center', gap: z.n2 } : { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: z.n76 }}>{down ? <>{more}{number}{less}</> : <>{less}{number}{more}</>}</View>;
 }
 /** Reps and weight side by side, or below each other when text is large. */
-export function Steps() { const big = useBig(); return <View style={{ flexDirection: big ? 'column' : 'row', gap: big ? 4 : 22 }}><Step what="reps" /><Step what="kg" /></View>; }
+export function Steps() { const big = useBig(), { width } = useApi(); return <View style={{ flexDirection: big ? 'column' : 'row', gap: big ? 4 : width < 390 ? 10 : 22 }}><Step what="reps" /><Step what="kg" /></View>; }
 
 /** The sets of one exercise, side by side. Done sets carry their result. */
 export function SetsRow({ onPaper = true, align = 'flex-start' }: { onPaper?: boolean; align?: ViewStyle['justifyContent'] }) {
   const { s } = useApi(), i = current(s);
   return (
     <View accessible accessibilityLabel={`Set ${setNumber(s)} of ${i.sets}`} style={{ flexDirection: 'row', gap: z.n8, justifyContent: align }}>
-      {Array.from({ length: i.sets }, (_, n) => { const done = i.done[n], now = n === i.done.length; return <View key={n} style={{ minWidth: z.n44, height: z.n32, borderRadius: z.n16, paddingHorizontal: z.n12, alignItems: 'center', justifyContent: 'center', backgroundColor: now ? c.accent : done ? c.sage : onPaper ? c.deep : c.glass }}><T k="note" color={now ? c.onAccent : done ? c.ink : c.soft} style={{ fontVariant: ['tabular-nums'] }}>{done ? `${done.reps}` : n + 1}</T></View>; })}
+      {Array.from({ length: i.sets }, (_, n) => { const done = i.done[n], now = n === i.done.length; return <View key={n} style={{ minWidth: z.n44, minHeight: z.n32, borderRadius: z.n24, paddingHorizontal: z.n12, alignItems: 'center', justifyContent: 'center', backgroundColor: now ? c.accent : done ? c.sage : onPaper ? c.deep : c.glass }}><T k="note" color={now ? c.onAccent : done ? c.ink : c.soft} style={{ fontVariant: ['tabular-nums'] }}>{done ? `${done.reps}` : n + 1}</T></View>; })}
     </View>
   );
 }
@@ -160,27 +160,27 @@ export function Results({ gap = 14 }: { gap?: number }) {
   return <View style={{ gap }}>{s.items.filter((i) => i.done.length).map((i, n) => { const m = moveOf(i.move), same = i.done.every((l) => l.kg === i.done[0].kg); return <View key={`${i.move}-${n}`}><T k="strong">{m.name}</T><T k="note" quiet>{same ? `${joined(i.done.map((l) => l.reps))} reps, ${weight(i.done[0].kg, m.each)}` : i.done.map((l) => logged(l, m.each)).join('; ')}</T></View>; })}</View>;
 }
 export const joined = (list: readonly (string | number)[]): string => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`);
-export const doneLine = (s: State): string => { const n = s.items.reduce((k, i) => k + i.done.length, 0); return `${capital(n === 1 ? 'one set' : `${n} sets`)} in ${Math.max(1, Math.round(s.seconds / 60))} ${Math.round(s.seconds / 60) > 1 ? 'minutes' : 'minute'}.`; };
+export const doneLine = (s: State): string => { const n = s.items.reduce((k, i) => k + i.done.length, 0); return `${n === 1 ? 'One set' : `${capital(word(n))} sets`} in ${Math.max(1, Math.round(s.seconds / 60))} ${Math.round(s.seconds / 60) > 1 ? 'minutes' : 'minute'}.`; };
 
 /** The end of a workout, and the page after it is saved. */
 export function Finish({ ground = c.paper }: { ground?: string }) {
-  const { s, act, top, bottom } = useApi(), saved = s.phase === 'saved';
+  const { s, act, top, bottom } = useApi(), saved = s.phase === 'saved', none = !setsDone(s);
   return (
     <View style={{ flex: 1, backgroundColor: ground }}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: z.n26, paddingTop: top + 30, paddingBottom: z.n20 }}><Come key={String(saved)}>
-        <T k="display" accessibilityRole="header">{saved ? 'Saved' : 'That is the last set'}</T><T k="cue" quiet style={{ marginTop: z.n8, marginBottom: z.n26 }}>{saved ? `${WORKOUT.name} is in your history.` : doneLine(s)}</T><Results />
+        <T k="display" accessibilityRole="header">{saved ? 'Saved' : setsDone(s) === setsAll(s) ? 'That is the last set' : 'Good, that is enough'}</T><T k="cue" quiet style={{ marginTop: z.n8, marginBottom: z.n26 }}>{saved ? `${WORKOUT.name} is in your history.` : none ? 'No sets were saved. This workout will wait for you.' : doneLine(s)}</T><Results />
       </Come></ScrollView>
       <View style={{ paddingHorizontal: z.n26, paddingBottom: bottom + 12 }}>
-        {saved ? <Soft label="Back to the beginning" onPress={() => act({ type: 'again' })} testID="lw2-again" /> : <><UndoLine where="log" /><Main label="Save workout" onPress={() => act({ type: 'save' })} testID="lw2-save" /></>}
+        {saved ? <Soft label="Back to the beginning" onPress={() => act({ type: 'again' })} testID="lw2-again" /> : <><UndoLine where="log" />{none ? <Main label="Back to the beginning" onPress={() => act({ type: 'again' })} testID="lw2-again" /> : <Main label="Save workout" onPress={() => act({ type: 'save' })} testID="lw2-save" />}</>}
       </View>
     </View>
   );
 }
 
 /** One line for each exercise, for the page before a workout starts. */
-export function Listing({ figures, size = 64, gap = 6, ground = c.paper }: { figures?: boolean; size?: number; gap?: number; ground?: string }) {
+export function Listing({ figures, large, size = 64, gap = 6, ground = c.paper }: { figures?: boolean; large?: boolean; size?: number; gap?: number; ground?: string }) {
   const { s } = useApi(), big = useBig();
-  return <View style={{ gap }}>{s.items.map((i) => { const m = moveOf(i.move); return <View key={i.move} style={{ flexDirection: 'row', alignItems: 'center', gap: z.n16, minHeight: figures && !big ? size : 52 }}>{figures && !big ? <Figure move={i.move as MoveId} ground={ground} at={m.far} tap={false} style={{ width: size, height: size }} /> : null}<View style={{ flex: 1 }}><T k="strong">{m.name}</T><T k="note" quiet>{capital(planned(i))}</T></View></View>; })}</View>;
+  return <View style={{ gap }}>{s.items.map((i) => { const m = moveOf(i.move); return <View key={i.move} style={{ flexDirection: 'row', alignItems: 'center', gap: z.n16, minHeight: figures && !big ? size : 52 }}>{figures && !big ? <Figure move={i.move as MoveId} ground={ground} at={m.far} tap={false} style={{ width: size, height: size }} /> : null}<View style={{ flex: 1 }}><T k={large ? 'head' : 'strong'}>{m.name}</T><T k="note" quiet>{capital(planned(i))}</T></View></View>; })}</View>;
 }
 export const kgWord = (s: State): string => (s.draft.kg === null ? 'bodyweight' : kilos(s.draft.kg));
 export const restWord = (n: number): string => (n > 0 ? 'Rest a little' : 'Ready when you are');

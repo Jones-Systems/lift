@@ -23,7 +23,7 @@ export function V3() {
   );
   const page = (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingTop: top + 10, paddingBottom: bottom + 8, paddingLeft: z.n24, paddingRight: z.n16 }}>
-      {start ? <><T k="note" quiet>Today’s workout</T><T k="title" accessibilityRole="header">{WORKOUT.name}</T><T style={{ marginTop: z.n8, marginBottom: z.n16 }} quiet>{`Four exercises and ten sets, in about ${WORKOUT.minutes} minutes.`}</T><Listing gap={short ? 4 : 14} /></> : (
+      {start ? <><T k="note" quiet>Today’s workout</T><T k="title" accessibilityRole="header">{WORKOUT.name}</T><T style={{ marginTop: z.n8, marginBottom: z.n16 }} quiet>{`Four exercises and ten sets, in about ${WORKOUT.minutes} minutes.`}</T><Listing large={!short} gap={short ? 4 : 18} /></> : (
         <>
           <T k="title" accessibilityRole="header">{m.name}</T><Gap h={8} /><SetsRow />
           {resting ? <Come key="r" style={{ flex: 1, justifyContent: 'center' }}><T k="cue">{restWord(s.rest)}</T><T k="number" style={{ fontVariant: ['tabular-nums'] }}>{clock(s.rest)}</T><Gap h={14} /><Feels stack /></Come> : <><Figure move={i.move} ground={c.paper} auto zoom={1.08} testID="lw2-figure" style={{ height: short ? 132 : 250, marginVertical: z.n10, marginLeft: -z.n12 }} /><View style={{ gap: z.n10 }}>{m.cues.map((cue) => <T key={cue} k="body">{cue}</T>)}</View><Gap flex={1} /></>}

@@ -18,7 +18,7 @@ function Rail() {
 }
 
 export function V2() {
-  const { s, act, top, bottom, short } = useApi(), { open, pause } = useOpen(), [cue, setCue] = useState(0), [other, setOther] = useState(false), [look, setLook] = useState(0), i = current(s), m = moveOf(i.move), resting = s.phase === 'rest', big = useBig();
+  const { s, act, top, bottom, short, width } = useApi(), { open, pause } = useOpen(), [cue, setCue] = useState(0), [other, setOther] = useState(false), [look, setLook] = useState(0), i = current(s), m = moveOf(i.move), resting = s.phase === 'rest', big = useBig();
   useEffect(() => { setCue(0); setOther(false); }, [i.move, s.phase]);
   if (s.phase === 'done' || s.phase === 'saved') return <Finish />;
   if (s.phase === 'start') {
@@ -37,9 +37,9 @@ export function V2() {
   }
   return (
     <View style={{ flex: 1, backgroundColor: c.paper }}>
-      <Figure move={i.move} ground={c.paper} auto={!resting} at={0} shift={0.05} zoom={0.98} testID="lw2-figure" style={{ position: 'absolute', left: 0, right: 0, top: top + 40, bottom: bottom + (short ? 220 : 252) }} />
+      <Figure move={i.move} ground={c.paper} auto={!resting} at={0} shift={0.05} zoom={0.98} testID="lw2-figure" style={{ position: 'absolute', left: 0, right: 0, top: top + (big ? 150 : 40), bottom: bottom + (big ? 400 : short ? 220 : 252) }} />
       <View pointerEvents="box-none" style={{ flex: 1, paddingTop: top }}>
-        <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'flex-start', paddingLeft: z.n24, paddingRight: z.n12, gap: z.n6 }}><View style={{ flex: 1, paddingTop: z.n6 }}><T k="title" accessibilityRole="header">{m.name}</T><T quiet>{`Set ${setNumber(s)} of ${i.sets}`}</T></View><Round icon="repeat" label="Use another exercise" onPress={() => open('swap')} testID="lw2-swap" tone={c.clear} color={c.ink} /><Round icon="message-circle" label="Ask for help" onPress={() => open('coach')} testID="lw2-help" tone={c.clear} color={c.ink} /><Round icon="pause" label="Pause" onPress={pause} testID="lw2-pause" tone={c.clear} color={c.ink} /></View>
+        <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'flex-start', paddingLeft: z.n24, paddingRight: z.n12, gap: z.n6 }}><View style={{ flex: 1, paddingTop: z.n6 }}><T k={width < 390 || m.name.length > 14 ? 'head' : 'title'} accessibilityRole="header">{m.name}</T><T quiet>{`Set ${setNumber(s)} of ${i.sets}`}</T></View><Round icon="repeat" label="Use another exercise" onPress={() => open('swap')} testID="lw2-swap" tone={c.clear} color={c.ink} /><Round icon="message-circle" label="Ask for help" onPress={() => open('coach')} testID="lw2-help" tone={c.clear} color={c.ink} /><Round icon="pause" label="Pause" onPress={pause} testID="lw2-pause" tone={c.clear} color={c.ink} /></View>
         <View pointerEvents="box-none" style={{ flex: 1, justifyContent: 'center', alignItems: 'flex-start' }}><Rail /></View>
         <View style={{ paddingHorizontal: z.n24, paddingBottom: bottom + 10, backgroundColor: c.paper }}>
           <View style={{ minHeight: big ? 190 : 92, justifyContent: 'center' }}>

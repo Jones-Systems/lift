@@ -42,6 +42,6 @@ export const preview = { ax2: 1.94, large: 2.35 } as const;
 export const glass = { backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)', boxShadow: '0 10px 40px #5d5a4c1f' } as object;
 
 /** Sizes in points, by value. */
-export const z = { n0_4: 0.4, n0_45: 0.45, n0_5: 0.5, n0_55: 0.55, n0_6: 0.6, n0_8: 0.8, n1_5: 1.5, n2: 2, n4: 4, n5: 5, n6: 6, n8: 8, n10: 10, n12: 12, n14: 14, n15: 15, n16: 16, n18: 18, n20: 20, n22: 22, n24: 24, n26: 26, n28: 28, n30: 30, n32: 32, n40: 40, n44: 44, n48: 48, n50: 50, n52: 52, n54: 54, n56: 56, n60: 60, n62: 62, n72: 72, n76: 76, n80: 80, n84: 84, n88: 88, n90: 90, n92: 92, n96: 96, n100: 100, n112: 112, n124: 124, n176: 176, n180: 180, n200: 200, n210: 210 } as const;
+export const z = { n0_4: 0.4, n0_45: 0.45, n0_5: 0.5, n0_55: 0.55, n0_6: 0.6, n0_8: 0.8, n1_5: 1.5, n2: 2, n4: 4, n5: 5, n6: 6, n8: 8, n10: 10, n12: 12, n14: 14, n15: 15, n16: 16, n18: 18, n20: 20, n22: 22, n24: 24, n26: 26, n28: 28, n30: 30, n32: 32, n40: 40, n44: 44, n48: 48, n50: 50, n52: 52, n54: 54, n56: 56, n60: 60, n62: 62, n72: 72, n76: 76, n80: 80, n84: 84, n88: 88, n90: 90, n92: 92, n96: 96, n100: 100, n104: 104, n112: 112, n124: 124, n176: 176, n180: 180, n200: 200, n210: 210 } as const;
 /** Widths and heights in the conversation, as shares of the page. */
 export const share = { said: '84%', answer: '92%', panel: '62%' } as const;

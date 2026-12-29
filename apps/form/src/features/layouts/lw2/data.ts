@@ -56,6 +56,8 @@ export const setsAll = (s: State): number => s.items.reduce((n, i) => n + i.sets
 export const isOver = (i: Item): boolean => i.done.length >= i.sets;
 export const kilos = (kg: number): string => `${kg} kg`;
 export const weight = (kg: number | null, each: boolean): string => (kg === null ? 'bodyweight' : `${kilos(kg)}${each ? ' in each hand' : ''}`);
+/** The same, short enough for one line. */
+export const brief = (l: Log, each: boolean): string => `${l.reps} ${l.reps === 1 ? 'rep' : 'reps'}, ${l.kg === null ? 'bodyweight' : `${kilos(l.kg)}${each ? ' each' : ''}`}`;
 export const logged = (l: Log, each: boolean): string => `${l.reps} ${l.reps === 1 ? 'rep' : 'reps'}, ${weight(l.kg, each)}`;
 export const planned = (i: Item): string => { const m = moveOf(i.move); return `${i.sets} sets of ${i.reps}, ${weight(m.kg, m.each)}`; };
 export const clock = (n: number): string => `${Math.floor(n / 60)}:${String(Math.max(0, n) % 60).padStart(2, '0')}`;
@@ -78,7 +80,7 @@ export function reducer(s: State, a: Action): State {
     case 'log': {
       if (s.phase !== 'set') return s;
       const log: Log = { ...s.draft }, items = s.items.map((x, n) => (n === s.at ? { ...x, done: [...x.done, log] } : x)), next = following(items, s.at);
-      const undo = keep(s, `Set ${i.done.length + 1} is saved: ${logged(log, m.each)}.`, 'log');
+      const undo = keep(s, `Set ${i.done.length + 1} saved: ${brief(log, m.each)}.`, 'log');
       return next < 0 ? { ...s, items, phase: 'done', undo, panel: null } : { ...s, items, at: next, phase: 'rest', rest: WORKOUT.rest, draft: draftFor(items[next]), undo, panel: null };
     }
     case 'feel': {
@@ -86,7 +88,7 @@ export function reducer(s: State, a: Action): State {
       const n = s.items.findIndex((x) => x === lastWorked(s)), x = s.items[n]; if (!x) return s;
       const old = lastLog(x)!, items = s.items.map((y, k) => (k === n ? { ...y, done: [...y.done.slice(0, -1), { ...old, feel: a.feel }] } : y)), stay = n === s.at && old.kg !== null, mv = moveOf(x.move);
       const to = stay ? Math.max(0, old.kg! + (a.feel === 'easy' ? mv.step : a.feel === 'hard' ? -mv.step : 0)) : s.draft.kg;
-      return { ...s, items, draft: { ...s.draft, kg: to }, undo: stay && a.feel !== 'right' ? keep(s, `Next set: ${weight(to, mv.each)}, ${to! > old.kg! ? 'up' : 'down'} from ${kilos(old.kg!)}.`, 'weight') : s.undo };
+      return { ...s, items, draft: { ...s.draft, kg: to }, undo: stay && a.feel !== 'right' ? keep(s, `Next set: ${kilos(to!)}, ${to! > old.kg! ? 'up' : 'down'} from ${kilos(old.kg!)}.`, 'weight') : s.undo };
     }
     case 'more-rest': return { ...s, rest: s.rest + 30 };
     case 'ready': return s.phase === 'rest' ? { ...s, phase: 'set', undo: null, rest: 0 } : s;

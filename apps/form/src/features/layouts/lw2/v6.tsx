@@ -32,7 +32,7 @@ export function V6() {
   const { s, act, top, bottom, short, width } = useApi(), { open, pause } = useOpen(), pages = useRef<ScrollView | null>(null), calm = useCalm(), i = current(s), m = moveOf(i.move), resting = s.phase === 'rest', page = width - 72, now = i.done.length + 1, big = useBig(), grow = Math.min(useGrow(), 1.6), [at, setAt] = useState(now);
   const to = (n: number, soft = !calm) => pages.current?.scrollTo({ x: n * page, animated: soft });
   useEffect(() => { const id = setTimeout(() => to(now), 40); return () => clearTimeout(id); /* Turns to the set that is next. */ // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [now, i.move, s.phase === 'start']);
+  }, [now, i.move, page, s.phase === 'start']);
   if (s.phase === 'done' || s.phase === 'saved') return <Finish />;
   if (s.phase === 'start') {
     return (
@@ -53,14 +53,14 @@ export function V6() {
             <T k="head">{`Set ${word(n + 1)}`}</T>
             {did ? <><T k="cue" style={{ marginTop: z.n8 }}>{`You did ${logged(did, m.each)}.`}</T></>
               : !here ? <T style={{ marginTop: z.n6 }} quiet>{`${i.reps} reps, ${weight(s.draft.kg, m.each)}.`}</T>
-              : resting ? <><T k="cue" style={{ marginTop: z.n8 }}>{restWord(s.rest)}</T><T k="number" style={{ fontVariant: ['tabular-nums'] }}>{clock(s.rest)}</T><Gap h={8} /><T quiet>{m.cues[1]}</T><Soft bare left label="Thirty seconds more" onPress={() => act({ type: 'more-rest' })} testID="lw2-more" /></>
-              : <>{big ? null : <Figure move={i.move} ground={c.white} auto zoom={1.05} testID="lw2-figure" style={{ flex: 1, minHeight: z.n90, marginHorizontal: -z.n10 }} />}<View style={{ gap: short ? 4 : 8 }}>{m.cues.map((q) => <T key={q} k={short ? 'note' : 'body'}>{q}</T>)}</View></>}
+              : resting ? <><T k="cue" style={{ marginTop: z.n8 }}>{restWord(s.rest)}</T><T k="number" style={{ fontVariant: ['tabular-nums'] }}>{clock(s.rest)}</T><Gap h={8} />{big ? null : <Figure move={i.move} ground={c.white} at={0} style={{ flex: 1, minHeight: z.n80 }} />}<Soft bare left label="Thirty seconds more" onPress={() => act({ type: 'more-rest' })} testID="lw2-more" /></>
+              : <>{big ? null : <Figure move={i.move} ground={c.white} auto zoom={1.05} testID="lw2-figure" style={{ flex: 1, minHeight: z.n90, marginHorizontal: -z.n10 }} />}<ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: short ? 4 : 8 }} showsVerticalScrollIndicator={false}>{m.cues.map((q) => <T key={q} k={short ? 'note' : 'body'}>{q}</T>)}</ScrollView></>}
           </View>
         ); })}
         <View style={[sheet, { backgroundColor: c.deep }]}><T k="head">{ahead ? `Then, ${moveOf(ahead.move).name.toLowerCase()}` : 'Then you are done'}</T>{ahead ? <T style={{ marginTop: z.n6 }} quiet>{capital(planned(ahead))}</T> : null}<Gap h={12} /><Soft bare left label="Use another exercise" icon="repeat" onPress={() => open('swap')} testID="lw2-swap" /><Soft bare left label={setsLeft(s)} icon="list" onPress={() => open('plan')} testID="lw2-plan" /></View>
       </ScrollView>
       <View style={{ paddingHorizontal: z.n24, paddingBottom: bottom + 10 }}>
-        <UndoLine where={['log', 'exercise', 'weight']} rest={<View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Soft bare label="Last time" icon="chevron-left" onPress={() => to(0)} testID="lw2-last" /><Soft bare label={at === now ? 'Another exercise' : `Back to set ${now}`} onPress={() => (at === now ? open('swap') : to(now))} testID="lw2-now" /></View>} />
+        <UndoLine where={['log', 'exercise', 'weight']} rest={<View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Soft bare label="Last time" icon="chevron-left" onPress={() => to(0)} testID="lw2-last" /><Soft bare label={at === now ? (big ? 'Swap' : 'Another exercise') : `Back to set ${now}`} onPress={() => (at === now ? open('swap') : to(now))} testID="lw2-now" /></View>} />
         <T k="note" quiet center>reps</T><Ruler what="reps" /><T k="note" quiet center>{m.each ? 'kg in each hand' : m.kg === null ? 'weight' : 'kg'}</T><Ruler what="kg" /><Gap h={8} />
         {resting ? <Main label={i.done.length ? `Start set ${setNumber(s)}` : `Start ${m.name.toLowerCase()}`} onPress={() => act({ type: 'ready' })} testID="lw2-ready" /> : <Main label="Save this set" icon="check" onPress={() => act({ type: 'log' })} testID="lw2-log" />}
       </View>
