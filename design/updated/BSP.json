@@ -1,0 +1,65 @@
+{
+  "code": "BSP",
+  "new": true,
+  "title": "Sore spots, pain and injury over time: ten takes",
+  "state": "ready",
+  "summary": "Ten ways to note a sore spot in seconds, see how it changes over weeks and take one clear page to an appointment, with warning signs always first.",
+  "changes": [
+    "1. Standard: Pick an ordinary act, such as going down stairs, and answer one question about it a day; the act tells the story, not a pain score.",
+    "2. Standard: Touch the place on a 3D person, then drag through the weeks to see every mark grow, fade and settle together.",
+    "3. Standard: What Form knows is one short paragraph in your own words; change a word when it stops being true, and the changed words are the history.",
+    "4. Standard: You never open a log: Form asks the morning after training, shows every question it plans to ask, and lets ordinary soreness go by itself.",
+    "5. Refined: The page for the physio is the feature: it fills itself from your notes, you fill the gaps, hand over the phone, then keep what they said.",
+    "6. Refined: Counts how long it has been quiet and only takes a note when it isn’t; weeks are pages, and a settled spot is a closed chapter.",
+    "7. Refined: On a bad day it opens the bad days before it, lined up day by day, so you see how long they lasted and when this one is going on too long.",
+    "8. Clinical: Three weeks on one strip, with lunges, drives, short nights or stairs laid over it to see which days they share.",
+    "9. Clinical: The plan is the record: every movement eased or left out, why, since when, and a way to accept it, put it back or look again.",
+    "10. Clinical: Slide a 3D person through the lift and mark the exact point where you feel it; the marks move over the weeks, and the plan can stop short of them."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "1. Standard: follow one thing you want to do",
+      "path": "?gallery=1&page=set-bsp&chrome=0&v=1"
+    },
+    {
+      "title": "2. Standard: one body that remembers",
+      "path": "?gallery=1&page=set-bsp&chrome=0&v=2"
+    },
+    {
+      "title": "3. Standard: a sentence you keep true",
+      "path": "?gallery=1&page=set-bsp&chrome=0&v=3"
+    },
+    {
+      "title": "4. Standard: asks once, the morning after",
+      "path": "?gallery=1&page=set-bsp&chrome=0&v=4"
+    },
+    {
+      "title": "5. Refined: starts with the appointment",
+      "path": "?gallery=1&page=set-bsp&chrome=0&v=5"
+    },
+    {
+      "title": "6. Refined: the quiet days",
+      "path": "?gallery=1&page=set-bsp&chrome=0&v=6"
+    },
+    {
+      "title": "7. Refined: beside the last bad days",
+      "path": "?gallery=1&page=set-bsp&chrome=0&v=7"
+    },
+    {
+      "title": "8. Clinical: lay one thing over another",
+      "path": "?gallery=1&page=set-bsp&chrome=0&v=8"
+    },
+    {
+      "title": "9. Clinical: what the plan changed",
+      "path": "?gallery=1&page=set-bsp&chrome=0&v=9"
+    },
+    {
+      "title": "10. Clinical: show the moment",
+      "path": "?gallery=1&page=set-bsp&chrome=0&v=10"
+    }
+  ]
+}
