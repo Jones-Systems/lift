@@ -35,7 +35,7 @@ export function V3({ start }: { start: string }) {
               <Step label="kg" value={kg} onLess={() => setKg(Math.max(0, kg - 2.5))} onMore={() => setKg(kg + 2.5)} />
               <Step label="reps" value={reps} onLess={() => setReps(Math.max(0, reps - 1))} onMore={() => setReps(reps + 1)} />
             </View>
-            <Btn label={set > 3 ? 'Next: Bench press' : `Log set ${set}`} onPress={() => setSet(set > 3 ? 1 : set + 1)} testID="log" />
+            <Btn label={set > 3 ? 'Undo set 3' : `Log set ${set}`} onPress={() => setSet(set > 3 ? 3 : set + 1)} testID="log" />
           </View>
         }>
         {q ? (

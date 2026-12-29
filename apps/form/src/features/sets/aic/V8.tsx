@@ -21,9 +21,10 @@ type Step = 'rest' | 'listening' | 'done' | 'release' | 'leaving' | 'sent';
 export function V8({ start }: { start: string }) {
   const later = start === 'later', [state, act] = useAic(...(later ? [{ type: 'days' as const, days: 30 }] : []));
   const [step, setStep] = useState<Step>(start === 'start' ? 'rest' : start === 'speech' ? 'rest' : later || start === 'offline' ? 'release' : start as Step), [notes, setNotes] = useState<readonly Held[]>(start === 'start' || start === 'speech' ? [note(0)] : ['leaving', 'offline'].includes(start) ? [{ ...note(0), send: true, hidden: [1, 2] }, { ...note(1), send: true }, note(2)] : [note(0), note(1), note(2)]);
-  const next = notes.length === 1 ? 3 : 1, [working, setWorking] = useState(false), [cant, setCant] = useState(start === 'speech'), [offline, setOffline] = useState(start === 'offline'), [left, setLeft] = useState<number>(k.holdS), [heard, setHeard] = useState(0), { calm } = useEnv(), skin = useSkin();
+  const next = notes.length === 1 ? 3 : 1, [working, setWorking] = useState(false), [cant, setCant] = useState(start === 'speech'), [offline, setOffline] = useState(start === 'offline'), [left, setLeft] = useState<number>(k.holdS), [heard, setHeard] = useState(0), [rest, setRest] = useState<number>(k.restS), { calm } = useEnv(), skin = useSkin();
   useScreen(step);
   const going = notes.filter((n) => n.send && !n.gone), saying = SAID[Math.min(notes.length, 2)].text.replace(/\|/g, ' ').split(' ');
+  useEffect(() => { if (working || rest <= 0) return undefined; const h = setTimeout(() => setRest(rest - 1), k.second); return () => clearTimeout(h); }, [rest, working]);
   useEffect(() => { if (step !== 'listening') return undefined; if (heard >= saying.length) return undefined; const h = setTimeout(() => setHeard(calm ? saying.length : heard + 1), calm ? k.show : k.wordMs); return () => clearTimeout(h); }, [step, heard, saying.length, calm]);
   useEffect(() => {
     if (step !== 'leaving') return undefined;
@@ -38,12 +39,12 @@ export function V8({ start }: { start: string }) {
       <App home="workout">
         <Screen testID="v8-rest" head={<Nav title={['Back squat', 'Back squat', 'Bench press', 'Bent-over row'][notes.length]} right={on ? null : <Btn kind="link" label="Finish" onPress={() => setStep('done')} testID="finish" />} />}
           footer={on ? <Pair no={{ label: 'Throw it away', onPress: () => setStep('rest'), testID: 'drop' }} yes={{ label: 'Hold it', onPress: () => { setNotes((l) => [...l, note(l.length)]); setStep('rest'); }, testID: 'hold', disabled: heard < saying.length }} />
-            : <><Btn kind="soft" icon="mic" label={full ? 'Three notes held' : 'Say a note'} disabled={full} onPress={() => { setHeard(0); setCant(false); setStep('listening'); }} testID="say" /><Btn label={working ? `Log set ${next}` : `Start set ${next}`} onPress={() => setWorking(!working)} testID="set" /></>}>
+            : <><Btn kind="soft" icon="mic" label={full ? 'Three notes held' : 'Say a note'} disabled={full} onPress={() => { setHeard(0); setCant(false); setStep('listening'); }} testID="say" /><Btn label={working ? `Log set ${next}` : `Start set ${next}`} onPress={() => { setRest(k.restS); setWorking(!working); }} testID="set" /></>}>
           {on ? (
             <Show key="on"><T c="soft">Turning your voice into words on this phone</T><T r="lead" style={s.m12} accessibilityLiveRegion="polite">{saying.slice(0, heard).join(' ') || '…'}</T></Show>
           ) : (
             <Show key="off" still>
-              <T c="soft">{working ? `Set ${next}` : 'Rest'}</T><T r="timer" testID="rest">{working ? KG[notes.length] : '1:24'}</T>
+              <T c="soft">{working ? `Set ${next}` : 'Rest'}</T><T r="timer" testID="rest">{working ? KG[notes.length] : `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')}`}</T>
               <T r="strong">{working ? 'for 6 steady reps' : `Next: set ${next}, ${KG[notes.length]} for 6`}</T>
               {cant ? <Show style={v.cant}><Note icon="mic-off" c="ink">This phone can’t turn speech into words in your language.</Note><T c="soft">Type your note, or answer one separate question first: may the recording go to <Who kind="recording" />?</T><Pair no={{ label: 'I’ll type it', onPress: () => setCant(false), testID: 'type' }} yes={{ label: 'Yes, recordings', onPress: () => { act({ type: 'answer', kind: 'recording', answer: 'yes' }); setCant(false); }, testID: 'recording' }} /></Show> : null}
               <Title r="section" style={s.m32}>{count(notes.length, 'note')} held on this phone</Title>

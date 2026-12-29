@@ -21,7 +21,7 @@ import { V10 } from './V10';
 export type Take = Readonly<{ title: string; style: StyleId; Take: ComponentType<{ start: string }>; states: readonly string[] }>;
 export const TAKES: readonly Take[] = [
   { title: '1. Standard: read it before it goes', style: 'standard', Take: V1, states: ['start', 'preview', 'offline', 'later'] },
-  { title: '2. Standard: choose who you’re writing to', style: 'standard', Take: V2, states: ['start', 'choose', 'ask', 'ready', 'offline', 'later'] },
+  { title: '2. Standard: choose who you’re writing to', style: 'standard', Take: V2, states: ['start', 'choose', 'ask', 'ready', 'talking', 'offline', 'later'] },
   { title: '3. Standard: the guide answers first', style: 'standard', Take: V3, states: ['start', 'asked', 'offer', 'answer', 'no', 'nothing', 'later'] },
   { title: '4. Standard: Coach gets a copy', style: 'standard', Take: V4, states: ['start', 'copy', 'noface', 'answer', 'later'] },
   { title: '5. Refined: a paragraph you can edit', style: 'refined', Take: V5, states: ['start', 'ask', 'mixed', 'purpose', 'unsaved', 'later'] },

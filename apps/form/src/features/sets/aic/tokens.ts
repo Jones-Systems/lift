@@ -48,5 +48,5 @@ export const k = {
   pillW: 52, pillH: 30, icon: 24, iconSmall: 20, line: 1, thick: 2, widest: 440, tall: 800, safeTop: 62, safeTopLow: 16, safeBottom: 34, safeBottomLow: 8,
   roomy: 1.3, bubble: '86%', rise: 10, pressed: 0.72, faded: 0.55, show: 240, tone: 320, stagger: 70, settle: 60, perLine: 34, chipWide: 0.8,
   photoRatio: 0.75, cropTall: 0.82, thumb: 88, bigPhoto: 0.92, midPhoto: 0.78, lowPhoto: 0.6, copy: 0.68, lowCopy: 0.56, bar: 10, lane: 34, step: 52, meter: 6, dot: 8, half: '48%', third: '31%', clipHigh: 250, clipLow: 180, readMs: 2600, readCalm: 600, frame: 40, trackW: 52, trackH: 32, knob: 28,
-  holdS: 10, second: 1000, wordMs: 130, passes: 30, twoUp: '45%', big: 72, answer: 118,
+  holdS: 10, restS: 84, second: 1000, wordMs: 130, passes: 30, twoUp: '45%', big: 72, answer: 118,
 } as const;

@@ -14,19 +14,21 @@ const GOES: Record<'typed' | 'live', string> = { typed: 'the words you type and 
 type Letter = { to: To; q: string; bounced?: boolean };
 
 export function V2({ start }: { start: string }) {
-  const yes = { type: 'answer' as const, kind: 'typed' as Kind, answer: 'yes' as const }, [state, act] = useAic(...(start === 'later' ? [yes, { type: 'days' as const, days: 30 }] : ['offline', 'ready'].includes(start) ? [yes] : []));
-  const [to, setTo] = useState<To>(['offline', 'ready'].includes(start) ? 'typed' : 'guide'), [choosing, setChoosing] = useState(['start', 'choose'].includes(start)), [asking, setAsking] = useState<'typed' | 'live' | null>(start === 'ask' ? 'typed' : null);
-  const [text, setText] = useState(start === 'offline' ? '' : start === 'later' ? '' : ASK), [letter, setLetter] = useState<Letter | null>(start === 'offline' ? { to: 'typed', q: ASK, bounced: true } : null), [said, setSaid] = useState<string | null>(null), skin = useSkin();
-  const out = to !== 'guide' || asking !== null; useScreen(`${to}${choosing}${asking}${letter?.q}`);
-  const pick = (t: To) => { setChoosing(false); setSaid(null); if (t === 'guide' || mayLeave(state, t)) { setTo(t); setAsking(null); } else setAsking(t); };
+  const yes = { type: 'answer' as const, kind: 'typed' as Kind, answer: 'yes' as const }, [state, act] = useAic(...(start === 'later' ? [yes, { type: 'days' as const, days: 30 }] : ['offline', 'ready'].includes(start) ? [yes] : start === 'talking' ? [{ ...yes, kind: 'live' as const }] : []));
+  const [to, setTo] = useState<To>(['offline', 'ready'].includes(start) ? 'typed' : start === 'talking' ? 'live' : 'guide'), [choosing, setChoosing] = useState(['start', 'choose'].includes(start)), [asking, setAsking] = useState<'typed' | 'live' | null>(start === 'ask' ? 'typed' : null);
+  const [text, setText] = useState(start === 'offline' ? '' : start === 'later' ? '' : ASK), [letter, setLetter] = useState<Letter | null>(start === 'offline' ? { to: 'typed', q: ASK, bounced: true } : null), [said, setSaid] = useState<string | null>(null), [talking, setTalking] = useState(start === 'talking'), skin = useSkin();
+  const out = to !== 'guide' || asking !== null; useScreen(`${to}${choosing}${asking}${letter?.q}${talking}`);
+  const pick = (t: To) => { setChoosing(false); setTalking(false); setSaid(null); if (t === 'guide' || mayLeave(state, t)) { setTo(t); setAsking(null); } else setAsking(t); };
   const answer = (a: 'yes' | 'no') => { if (!asking) return; act({ type: 'answer', kind: asking, answer: a }); setTo(a === 'yes' ? asking : 'guide'); setSaid(a === 'no' ? `${NAME[asking]} stays off.` : null); setAsking(null); };
-  const send = (q = text, t = to) => { if (t !== 'guide') act({ type: 'send', pack: { kind: t, title: q, lines: [q, 'Today’s workout'], use: 'one answer' } }); setLetter({ to: t, q }); setText(''); setTo('guide'); setChoosing(false); setAsking(null); };
+  const send = (q = text, t = to) => { if (t !== 'guide') act({ type: 'send', pack: { kind: t, title: q, lines: [q, 'Today’s workout'], use: 'one answer' } }); setLetter({ to: t, q }); setText(''); setTo('guide'); setChoosing(false); setAsking(null); setTalking(false); };
 
   return (
     <App home="coach">
       <Screen testID="v2" tone={out ? skin.quiet : skin.paper} follow={letter?.q} head={<Nav title="Coach" right={letter ? <Btn kind="link" label="New message" onPress={() => { setLetter(null); setText(''); setTo('guide'); }} testID="new" /> : null} />}
         footer={asking ? <Pair no={{ label: 'No, keep to the guide', onPress: () => answer('no'), testID: 'no' }} yes={{ label: asking === 'typed' ? 'Yes, for typed messages' : 'Yes, for talking', onPress: () => answer('yes'), testID: 'yes' }} />
-          : <Composer value={text} onChange={setText} onSend={() => send()} placeholder={to === 'live' ? 'Tap to talk, or type' : 'Write your message'} label={to === 'guide' ? 'Ask the guide' : 'Send to AI'} chips={text || choosing ? [] : [ASK_WARM, 'How do I make today shorter?']} />}>
+          : talking ? <Btn label="Stop talking" onPress={() => send(ASK, 'live')} testID="stop" />
+          : to === 'live' && !choosing ? <Btn label="Start talking" icon="mic" onPress={() => { setLetter(null); setTalking(true); }} testID="talk" />
+          : <Composer value={text} onChange={setText} onSend={() => send()} placeholder="Write your message" label={to === 'guide' ? 'Ask the guide' : 'Send to AI'} chips={text || choosing ? [] : [ASK_WARM, 'How do I make today shorter?']} />}>
         <Pressable testID="to" accessibilityRole="button" accessibilityLabel={`To: ${NAME[asking ?? to]}. Change`} accessibilityState={{ expanded: choosing }} onPress={() => { setChoosing(!choosing); setAsking(null); }} style={v.to}>
           <T c="soft">To</T>
           <View style={v.toRow}><Title style={s.shrink}>{NAME[asking ?? to]}</Title><Icon name={choosing ? 'chevron-up' : 'chevron-down'} size={k.icon} color={skin.ink} /></View>
@@ -48,8 +50,13 @@ export function V2({ start }: { start: string }) {
             <Note icon="undo-2" c="ink">To stop, change the To line. It goes back to the guide after every message.</Note>
             <Note icon="dumbbell" c="ink">Your workouts, logging and history don’t need this.</Note>
           </Show>
+        ) : talking ? (
+          <Show style={v.ask} key="talking">
+            <T r="lead">Your voice is leaving this phone now.</T>
+            <T>It goes to <Who kind="live" /> until you tap Stop talking. Nothing is heard before or after.</T>
+          </Show>
         ) : letter ? <Reply letter={letter} onGuide={() => setLetter({ to: 'guide', q: letter.q })} onAgain={() => { setLetter(null); send(letter.q, 'typed'); }} />
-          : <T c="soft" style={s.m8}>{to === 'guide' ? 'It’s on this phone. Your question stays here.' : <>This one leaves. It goes to <Who kind={to} />, with today’s workout.</>}{state.day > 0 ? ` You last wrote to AI on ${dateOf(5)}.` : ''}</T>}
+          : <T c="soft" style={s.m8}>{to === 'guide' ? 'It’s on this phone. Your question stays here.' : to === 'live' ? <>Nothing is heard until you tap Start talking. Then your voice goes to <Who kind={to} />, with today’s workout.</> : <>This one leaves. It goes to <Who kind={to} />, with today’s workout.</>}{state.day > 0 ? ` You last wrote to AI on ${dateOf(5)}.` : ''}</T>}
         {said ? <View style={s.m16}><Undone text={said} onUndo={state.before ? () => { act({ type: 'undo' }); setSaid(null); } : undefined} /></View> : null}
       </Screen>
     </App>
@@ -71,7 +78,7 @@ function Reply({ letter, onGuide, onAgain }: { letter: Letter; onGuide: () => vo
     <Show key={`${letter.to}${letter.q}`} style={v.ask}>
       <Mine>{letter.q}</Mine>
       <T>{ai ? aiFor(letter.q) : guide ?? NO_GUIDE}</T>
-      <From ai={ai} note={ai ? 'Written by AI, from your message and today’s workout' : undefined} />
+      <From ai={ai} note={ai ? `Written by AI, from ${letter.to === 'live' ? 'what you said' : 'your message'} and today’s workout` : undefined} />
       {ai ? <><T c="soft">Your next message starts with the guide again.</T><Btn kind="line" label="What does the guide say?" onPress={onGuide} testID="compare" /></> : null}
     </Show>
   );
