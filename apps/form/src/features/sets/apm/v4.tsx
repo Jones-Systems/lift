@@ -15,7 +15,7 @@ const SPOTS: readonly Spot[] = [
   { id: 'hand', name: 'In my hand', short: 'in your hand', needs: null, what: 'The whole screen counts your taps, and the numbers sit under your thumb.', need: 'Needs nothing from your iPhone.', without: '', shows: ['+1', 'for every tap'] },
   { id: 'floor', name: 'On the floor, facing me', short: 'on the floor', needs: 'camera', what: 'Form counts your reps while you lift, in numbers you can read from the mat.', need: 'Uses the camera. The counting happens on this phone.', without: 'Works without the camera too: one big number, and a tap anywhere counts.', shows: ['7', 'reps, large enough to read from the mat'] },
   { id: 'pocket', name: 'In my pocket', short: 'in your pocket', needs: 'mic', what: 'You hear the cues, and say your numbers when the set is done.', need: 'Uses the microphone, only after you press Speak. Hearing cues needs nothing.', without: 'You still hear the cues. Type the numbers at the end of the set.', shows: ['“Ten at forty”', 'and the set is filled in'] },
-  { id: 'bag', name: 'In my bag', short: 'in your bag', needs: 'health', what: 'Train without a screen. Afterwards the plan is filled in and you correct what was different.', need: 'Can check Apple Health for a workout your watch recorded.', without: 'Fill it in from memory. It takes a few taps.' },
+  { id: 'bag', name: 'In my bag', short: 'in your bag', needs: 'health', what: 'Train without a screen. Afterwards the plan is filled in and you correct what was different.', need: 'Can check Apple Health for a workout your watch recorded.', without: 'Fill it in from memory. It takes a few taps.', shows: ['3 × 10', 'at 40 kg, filled in for you'] },
 ];
 
 export default function V4() {
