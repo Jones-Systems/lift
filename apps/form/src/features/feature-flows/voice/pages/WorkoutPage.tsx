@@ -49,7 +49,7 @@ export function WorkoutSeat({ app, update, go }: PageProps) {
         press: () => { startRun(); update(startToday); },
       };
     }
-    if (status === 'finished' || !now) return { id: 'history', label: large ? 'History' : width < w.finish.roomyFrom ? 'See your history' : 'See it in your history', full: 'See it in your history', press: () => { showHistory(); go('progress'); } };
+    if (status === 'finished' || !now) return { id: 'history', label: large || compact ? 'History' : width < w.finish.roomyFrom ? 'See your history' : 'See it in your history', full: 'See it in your history', press: () => { showHistory(); go('progress'); } };
     if (run.heldAt !== null) return { id: 'resume', label: 'Resume', full: 'Resume your workout', press: carryOn };
     const number = now.setIndex + 1;
     if (run.viewing && run.viewing !== now.block.id) return { id: 'back', label: large && compact ? 'Back' : `Back to set ${number}`, full: `Back to set ${number}`, press: () => look(null) };

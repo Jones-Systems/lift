@@ -100,7 +100,7 @@ export const voice = {
   },
 
   /** Conversation pace in milliseconds: how long a sample state lasts, not how long anything animates. */
-  pace: { back: 5000, look: [60, 420],
+  pace: { back: 5000, look: [60, 420], settled: [500, 700, 1000],
     /** The self-playing screen waits this long before it taps the coach. */
     curtain: 1500,
     /** Long enough to read the suggestions and tap one before the sample voice speaks. */

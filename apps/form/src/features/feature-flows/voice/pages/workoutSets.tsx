@@ -170,9 +170,13 @@ export function SetRow({ block, currentId, width, onEdit, onNotDone }: {
     const id = setTimeout(() => reveal(EDITOR), 60);
     return () => clearTimeout(id);
   }, [editing, reveal]);
-  // Once they are closed, the clock and the exercise come back into view.
+  // Once they are closed, the clock and the exercise come back into view. When the coach closed them, that waits until it has gone.
   const steps = editing !== null;
-  useEffect(() => (steps ? () => toTop() : undefined), [steps, toTop]);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (steps) opened.current = true;
+    else if (opened.current && !covered) { opened.current = false; toTop(); }
+  }, [steps, covered, toTop]);
   // Logging a set, or taking one back, is done with changing it.
   useEffect(() => { setEditing(null); }, [currentId]);
   const plan = lay(block.sets, block, currentId, width, fontScale);

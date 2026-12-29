@@ -155,11 +155,16 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
 
   /** Scrolls the page so a target sits in the part the conversation, when open, leaves free. */
   const home = useRef<number | null>(null);
+  const stayed = useRef<number | null>(null);
+  const openNow = useRef(isOpen);
+  openNow.current = isOpen;
   const reveal = useCallback((target: TargetId) => {
     const node = nodes.current.get(target);
     const frame = root.current;
     if (!node?.measureInWindow || !frame) return;
     frame.measureInWindow((_fx, fy, _fw, fh) => node.measureInWindow((_x, y, _w, h) => {
+      // Measured for a sheet that has closed since: the page is already on its way back.
+      if (openNow.current !== isOpen) return;
       const seat = voice.seat.height + voice.bar.height + insets.bottom;
       const free = fh - seat - (isOpen ? sheet.current : 0) - voice.frame.top;
       const top = y - fy;
@@ -170,7 +175,7 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
       const back = isOpen && home.current !== null ? Math.min(0, Math.max(over, home.current - offset.current)) : 0;
       const by = top < head ? top - head : over > 0 ? Math.min(over, top - head) : back;
       if (!(h > 0) || Math.abs(by) < 1 || (top < head && offset.current + by < 0 && offset.current <= 0)) return;
-      if (isOpen && home.current === null) home.current = offset.current;
+      if (isOpen && home.current === null) home.current = stayed.current ?? offset.current;
       scroller.current?.scrollTo({ y: Math.max(0, offset.current + by), animated: !reduce });
     }));
   }, [insets.bottom, insets.top, isOpen, reduce]);
@@ -198,20 +203,41 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   }, [undoable, back, isOpen, coach.noteHidden, finished, app, large]);
   // With large words the note stands over the main action, where the way back can always be reached.
   const pinned = !!changed && (changed.page !== app.page || large);
+  /* Where the change was kept in view, the page goes back once its note has gone, or with the next set. */
+  const { done } = setTotals(app);
+  const noted = !!changed;
+  useEffect(() => {
+    if (stayed.current === null || isOpen) return;
+    scroller.current?.scrollTo({ y: stayed.current, animated: !reduce });
+    stayed.current = null;
+    // Only these two events bring it back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noted, done]);
   /* When the coach closes, the page goes back to where the person had it, unless they have moved it since. */
   useEffect(() => {
     if (isOpen) return undefined;
     // On a short screen, or with large words, the note would cover what has just changed, so there the change stays in view instead.
-    if (home.current !== null && !((short || large) && changed)) scroller.current?.scrollTo({ y: home.current, animated: !reduce });
+    const to = (short || large) && changed ? null : home.current;
+    if (to !== null) scroller.current?.scrollTo({ y: to, animated: !reduce });
+    stayed.current = to === null ? home.current : null;
     home.current = null;
-    if (!changed) return undefined;
+    if (!changed) {
+      if (to === null) return undefined;
+      // A busy phone can drop a smooth scroll part-way. If the page has stopped short, it is simply put where it belongs.
+      let last = offset.current;
+      const ids = voice.pace.settled.map((ms) => setTimeout(() => {
+        if (offset.current === last && Math.abs(last - to) > 1) scroller.current?.scrollTo({ y: to, animated: false });
+        last = offset.current;
+      }, ms));
+      return () => ids.forEach(clearTimeout);
+    }
     // Then the note, with its way back, is brought clear of the bottom row if it is not already.
     const id = setTimeout(() => reveal('note'), voice.pace.look[1]);
     return () => clearTimeout(id);
     // Only closing the coach moves the page back; hiding the note later does not.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, reduce]);
-  useEffect(() => { home.current = null; }, [app.page]);
+  useEffect(() => { home.current = null; stayed.current = null; }, [app.page]);
 
   const stage = useMemo<StageApi>(() => ({ register, looking, working, changed: pinned ? null : changed, undo: coach.undo, keep: coach.hideNote, reveal, toTop, covered: isOpen }), [register, looking, working, changed, pinned, coach.undo, coach.hideNote, reveal, toTop, isOpen]);
 
@@ -231,7 +257,7 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
         <View ref={root} collapsable={false} testID="voice" style={s.screen}>
           <Backdrop phase={phase} beat={beat} />
           <ScrollView key={app.page} ref={scroller} testID="voice-scroll" style={s.fill} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} showsVerticalScrollIndicator={false}
-            onTouchMove={() => { home.current = null; }} onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.y; }}
+            onTouchMove={() => { home.current = null; stayed.current = null; }} onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.y; }}
             contentContainerStyle={[s.content, { paddingHorizontal: gutter, paddingTop: voice.frame.tight + insets.top, paddingBottom: isOpen ? sheetHeight + voice.frame.gap : voice.fade.edge }]}>
             <View style={{ minHeight: height - insets.top - seatHeight - seatBottom - voice.frame.tight }}><Page {...props} /></View>
             <Credit />

@@ -117,11 +117,14 @@ function Body({ coach, short }: { coach: Coach; short: boolean }) {
   /** Large words on a short screen: the hints step aside so the page being changed keeps its room. */
   const tight = short && large;
   const lead: TypeRole = short || large ? 'button' : 'sectionTitle';
+  const line = useCapped(lead).lineHeight;
   // What they typed or tapped needs no reading back once it is done; what was heard might have been misheard.
   const quote = coach.asked && (coach.byVoice || phase !== 'done') ? <Quote coach={coach} lines={1} /> : null;
   if (phase === 'listening') {
-    return coach.words.length ? <Words words={coach.words} role={lead} /> : (
-      <View style={s.body}>
+    // Room for a whole sentence from the start, so the sheet and its cross stay still while words arrive.
+    const room = { minHeight: line * (tight ? 2 : 3) };
+    return coach.words.length ? <View style={room}><Words words={coach.words} role={lead} /></View> : (
+      <View style={[s.body, room]}>
         <Said role={lead}>{coach.greeting}</Said>
         {tight ? null : <Said role="meta" tone="soft">Just talk. The microphone is only on while this says Listening.</Said>}
       </View>
