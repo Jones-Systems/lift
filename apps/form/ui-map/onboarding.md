@@ -9,7 +9,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Watch out for
 
 - Screen ids are built as `screen-onboarding-<name>`.
-- The coach reminders toggle appears only when the host passes a notifications port; the app passes none.
+- The coach step offers workout reminders when local notifications are available. Only switching them on can prompt.
 - `features/onboarding/flow.ts`, `draft.ts` and `commit.ts` describe a newer flow that no screen uses yet, so it has no entry here.
 
 ## Onboarding frame (shared by every onboarding screen)
@@ -109,6 +109,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: After the injury questions
 - Reachable: Shipped
 - Source: [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx)
+- States: default; notification request pending; reminders enabled; notifications denied with Open Settings; reminders unavailable
 - Test ids: `screen-onboarding-coach`
 
 ## Onboarding: starting check (optional)
