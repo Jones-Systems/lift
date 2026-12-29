@@ -126,7 +126,7 @@ export function reveal(id: string, wait = 60, block: 'start' | 'center' | 'end' 
 
 /* ---------------- layers ---------------- */
 
-/** A panel that stands under the live screen rather than over it, so the change stays in view. */
+/** A panel that stands under the live screen rather than over it, so the change stays in view. Short of room, it scrolls inside itself and Start stays where it is. */
 export function Panel({ children, style, testID }: { children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
   const { skin, gutter, height } = useKit();
   return <Rise from={24} testID={testID} style={[st.panel, { backgroundColor: skin.panel, boxShadow: skin.shadow, maxHeight: height * 0.56 }, style]}><ScrollView style={st.grow} contentContainerStyle={[st.panelIn, { paddingHorizontal: gutter }]} keyboardShouldPersistTaps="handled">{children}</ScrollView></Rise>;
@@ -149,6 +149,6 @@ export const st = StyleSheet.create({
   round: { alignItems: 'center', justifyContent: 'center' },
   chip: { minHeight: sizes.s46, minWidth: sizes.s46, borderWidth: strokes.line, paddingHorizontal: gaps.s14, paddingVertical: gaps.s6, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gaps.s7 },
   changed: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', borderRadius: radii.s18, paddingLeft: gaps.s14, paddingRight: gaps.s12, columnGap: gaps.s10, paddingVertical: gaps.s2 }, said: { paddingVertical: gaps.s7 }, undo: { alignSelf: 'center' },
-  panel: { borderTopLeftRadius: radii.s28, borderTopRightRadius: radii.s28, zIndex: 3 }, panelIn: { paddingTop: gaps.s18, paddingBottom: gaps.s14, gap: gaps.s12 },
+  panel: { borderTopLeftRadius: radii.s28, borderTopRightRadius: radii.s28, zIndex: 3, flexShrink: 1, minHeight: 0 }, panelIn: { paddingTop: gaps.s18, paddingBottom: gaps.s14, gap: gaps.s12 },
   row: { flexDirection: 'row', alignItems: 'center' }, wrap: { flexWrap: 'wrap' }, stack: { flexDirection: 'column' }, pair: { gap: gaps.s10, alignItems: 'stretch' },
 });
