@@ -91,8 +91,9 @@ const s = StyleSheet.create({
   step: { flexDirection: 'row', gap: d.gap.md },
   number: { fontFamily: face.strong, minWidth: d.gap.lg },
   words: { flex: 1 },
-  cue: { paddingTop: d.gap.xs },
-  under: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: d.touch },
+  // A step is a full touch high. The line of dashes sits in its lower part, so nothing moves down for it.
+  cue: { paddingTop: d.gap.xs, paddingBottom: d.gap.xl },
+  under: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: d.touch, marginTop: -d.gap.xl },
   dots: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: d.gap.xs, minHeight: d.touch },
   dot: { width: d.gap.xl },
 });

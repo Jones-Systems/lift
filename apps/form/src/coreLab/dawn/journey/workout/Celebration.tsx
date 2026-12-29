@@ -19,7 +19,8 @@ const first = 380, apart = 95;
 export function SetBars({ session, best, height }: { session: Session; best?: Span; height: number }) {
   const { entries, plan } = session;
   const { width } = useWindowDimensions();
-  const large = useLarge() || width < w.narrow;
+  const big = useLarge();
+  const large = big || width < w.narrow;
   const most = Math.max(1, ...entries.map(entry => entry.reps));
   let order = -1;
   return (
@@ -37,7 +38,7 @@ export function SetBars({ session, best, height }: { session: Session; best?: Sp
               })}
               {Array.from({ length: open }, (_, i) => <Bar key={`open-${i}`} height={w.finish.barLeast / 2} room={height} order={0} />)}
             </View>
-            <Txt role={large ? 'credit' : 'small'} tone="muted" center lines={2}>{move.name}</Txt>
+            <Txt role={big ? 'credit' : 'small'} tone="muted" center lines={2}>{move.name}</Txt>
           </View>
         );
       })}

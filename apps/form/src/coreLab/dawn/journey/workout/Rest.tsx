@@ -169,7 +169,7 @@ const s = StyleSheet.create({
   pill: { minHeight: d.touch, minWidth: w.rest.pill, paddingHorizontal: d.gap.md, borderRadius: d.round.full, alignItems: 'center', justifyContent: 'center' },
   step: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm, paddingTop: d.gap.sm },
   stage: { flexGrow: 1 },
-  words: { flex: 1 },
+  words: { flex: 1, minHeight: d.touch },
   panel: { gap: d.gap.xs },
   behind: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm, minHeight: d.gap.xl },
   // As while logging, the link keeps a full touch height without making its line taller.
