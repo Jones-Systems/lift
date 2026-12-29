@@ -1,18 +1,18 @@
 import { useEffect } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { haptic } from '../../../features/shared/motion';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 import { hop } from './motion';
 import { Button, d, IconButton, On, Txt, useGround, useGutter } from './ui';
 
-type SlipProps = { text: string; undo(): void; close(): void };
+type SlipProps = { text: string; detail?: string; undo(): void; close(): void };
 /** Says what just changed, with the way back beside it. It waits for the person and never covers anything. */
 export function Slip(props: SlipProps) {
   return <On ground="leaf"><Line {...props} /></On>;
 }
 
-function Line({ text, undo, close }: SlipProps) {
+function Line({ text, detail, undo, close }: SlipProps) {
   const ground = useGround();
   const gutter = useGutter();
   const reduced = useReduceMotion();
@@ -24,7 +24,10 @@ function Line({ text, undo, close }: SlipProps) {
   const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * d.gap.xxl }] }));
   return (
     <Animated.View accessibilityLiveRegion="polite" testID="dawn-slip" style={[s.slip, { marginHorizontal: gutter, backgroundColor: ground.panelOn }, motion]}>
-      <Txt style={s.words}>{text}</Txt>
+      <View style={s.words}>
+        <Txt>{text}</Txt>
+        {!!detail && <Txt role="small" tone="muted">{detail}</Txt>}
+      </View>
       <Button icon="undo-2" label="Undo" onPress={() => { haptic('light'); undo(); }} style={s.undo} />
       <IconButton label="Dismiss" icon="x" fillColor={ground.panelOn} onPress={close} />
     </Animated.View>
@@ -32,7 +35,7 @@ function Line({ text, undo, close }: SlipProps) {
 }
 
 const s = StyleSheet.create({
-  words: { flex: 1, minWidth: d.touch * 3 },
+  words: { flex: 1, minWidth: d.touch * 2 },
   undo: { minHeight: d.touch, paddingHorizontal: d.gap.lg },
   slip: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: d.gap.xs, padding: d.gap.sm, paddingLeft: d.gap.lg, marginVertical: d.gap.sm, borderRadius: d.round.lg },
 });

@@ -46,7 +46,7 @@ export function Progress() {
   const title = (
     <View style={[s.head, inset]}>
       <Txt role="title" header style={s.fill}>Progress</Txt>
-      {!!span && <Button kind="plain" icon={large ? undefined : 'rotate-ccw-clock'} label="History" onPress={() => go.history()} />}
+      {!!span && <Button kind="plain" icon={large ? undefined : 'rotate-ccw-clock'} label="History" onPress={() => go.history()} style={s.edge} />}
     </View>
   );
   if (!span) {
@@ -81,11 +81,11 @@ export function Progress() {
   const mover = all.find(item => item.id === only);
   const weightLabel = weightCount === 'reps' ? 'Reps, bodyweight' : 'Weight lifted';
   const nowAt = span.buckets.findIndex(bucket => bucket.now);
-  const caption = lit ? `${lit.short}: ${tally(held(lit).length, bites(lit).length) || (lit.ahead ? 'still to come' : still[period].toLowerCase())}${mover ? ` with ${mover.name}` : ''}` : `Nothing in ${span.title.toLowerCase()}${back ? '' : ' yet'}.`;
+  const caption = lit ? `${lit.short}: ${tally(held(lit).length, bites(lit).length) || (lit.ahead ? 'still to come' : still[period].toLowerCase())}${mover ? ` with ${mover.name}` : ''}` : `${inside.snacks.length && !only ? `${tally(0, inside.snacks.length)}, no weight lifted` : 'Nothing saved'} ${back ? 'here' : 'yet'}${mover ? ` with ${mover.name}` : ''}.`;
   const said = bars.map((bar, i) => `${period === 'week' ? bar.tick[0] : span.buckets[i].short} ${bar.value ? `${compact(bar.value)} ${unitOf(count, bar.value, unit)}` : '0'}`).join(', ');
   const plot = Math.round(Math.max(g.chart.least, Math.min(g.chart.most, height - g.chart.others)));
   const sum = sumUp(span.buckets, unit);
-  const covers = period === 'life' ? 'since you began' : back ? `in ${span.title.toLowerCase().replace(/^last/, 'the last')}` : `this ${period}`;
+  const covers = period === 'life' ? span.range : back ? `${span.title}, ${span.range}` : `${span.title} so far`;
 
   return (
     <DawnScroll contentContainerStyle={s.page} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
@@ -120,7 +120,8 @@ export function Progress() {
         )}
         <View style={!!before && s.section}>
           <Rise>
-            <Txt role="title" header>{`Time spent moving ${covers}`}</Txt>
+            <Txt role="title" header>{sum.active + sum.extra ? `Where your ${minutesText(sum.active + sum.extra).replace('min', 'minutes')} went` : 'No minutes here yet'}</Txt>
+            <Txt tone="muted">{covers}</Txt>
             <TimeSplit active={sum.active} extra={sum.extra} workouts={sum.workouts} snacks={sum.snacks} />
             {period === 'life' && !!sum.weight && <Txt style={s.total}>{`You have lifted ${weightText(sum.weight, unit)} altogether.`}</Txt>}
           </Rise>
@@ -143,10 +144,9 @@ export function Progress() {
 function TimeSplit({ active, extra, workouts, snacks }: { active: number; extra: number; workouts: number; snacks: number }) {
   const ground = useGround();
   const all = active + extra;
-  if (!all) return <Txt tone="muted">No minutes here yet.</Txt>;
+  if (!all) return null;
   return (
     <View style={s.split} accessible accessibilityLabel={`${minutesText(all)} in total. Workouts, ${minutesText(active)}. Exercise snacks, ${minutesText(extra)}.`}>
-      <Txt role="big">{minutesText(all)}</Txt>
       <View style={s.whole}>
         {!!active && <Fill share={1} color={ground.mark} back={ground.track} height={g.bar} style={[s.part, { flexGrow: active }]} />}
         {!!extra && <Fill share={1} color={g.snack.leaf} back={ground.track} height={g.bar} wait={g.time.move} style={[s.part, { flexGrow: extra }]} />}
@@ -170,6 +170,7 @@ function Key({ color, name, text }: { color: string; name: string; text: string 
 const s = StyleSheet.create({
   fill: { flex: 1 },
   page: { flexGrow: 1 },
+  edge: { paddingRight: 0 },
   head: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md, minHeight: d.touch + d.gap.md, paddingTop: d.gap.sm },
   top: { gap: d.gap.sm, paddingBottom: d.gap.xl },
   step: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm, minHeight: d.touch },

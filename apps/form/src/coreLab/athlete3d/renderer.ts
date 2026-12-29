@@ -32,7 +32,7 @@ void skin(){
     if(k>0.){ vec4 a=turn(aJi.x), q=a*aJw.x, b; b=turn(aJi.y); q+=b*aJw.y*(dot(a,b)<0.?-1.:1.); b=turn(aJi.z); q+=b*aJw.z*(dot(a,b)<0.?-1.:1.); b=turn(aJi.w); q+=b*aJw.w*(dot(a,b)<0.?-1.:1.); q=normalize(q);
       vec3 c=E+A*clamp(t,0.,1.); int s=aPos.x>0.?0:2; pos=mix(pos,mix(uFore[s],uFore[s+1],clamp(t,0.,1.))+rot(q,aPos-c),k); nor=normalize(mix(nor,rot(q,aNor),k)); } }
   // Loose cloth hangs down from a body that lies or leans.
-  if(aExtra.w>.5) pos.y-=.011*nor.y*nor.y*smoothstep(1.3,1.18,aRest.y)*step(.03,pos.y);
+  if(aExtra.w>.5) pos.y-=(.011+(aExtra.w<1.5?.01*smoothstep(1.02,.89,aRest.y)*step(0.,nor.y):0.))*nor.y*nor.y*smoothstep(1.3,1.18,aRest.y)*step(.03,pos.y);
 }`;
 const VS_BODY = `#version 300 es
 precision highp float;${SKIN}
@@ -57,8 +57,8 @@ vec3 show(vec3 c){ c=mix(c,1.-exp(-(c-.62)/.38)*.38,step(.62,c)); return pow(max
 // The sculpt gives the lids, nose and mouth. Tone only finishes them: soft brows, a lash line, quiet eyes and lips.
 const FACE = `{
       vec3 eye=q-EYEAT; vec2 e=eye.xy; float front=smoothstep(.05,.09,p.z), far=length(eye), ball=1.-smoothstep(EYER+.0002,EYER+.0007,far), skinned=front*(1.-hair)*(1.-ball);
-      float brow=smoothstep(1.,.3,length(vec2((e.x-.004)/.0215,(e.y-.0232+9.*(e.x-.002)*(e.x-.002))/.0056)))*(.6+.4*n3(p*vec3(900.,300.,300.))); base=mix(base,uBrow,brow*.7*skinned);
-      base=mix(base,uWarm*.7,.28*skinned*smoothstep(1.,.2,length(e/vec2(.021,.014))));
+      float brow=smoothstep(1.,.3,length(vec2((e.x-.004)/.0215,(e.y-.0262+13.*(e.x-.003)*(e.x-.003))/.0058)))*(.6+.4*n3(p*vec3(900.,300.,300.))); base=mix(base,uBrow,brow*.54*skinned);
+      base=mix(base,uWarm*.85,.2*skinned*smoothstep(1.,.2,length(e/vec2(.021,.014))));
       float lash=(1.-smoothstep(.0006,.0032,far-EYER))*smoothstep(-.002,.004,e.y)*step(.0,eye.z); base=mix(base,uBrow*.3,lash*.75*skinned);
       // What years leave: a fold from nose to mouth, lines on the brow and beside the eyes, a softer hollow under them.
       vec2 m=vec2(q.x-.0185-.42*(1.531-p.y)-6.*(1.531-p.y)*(1.531-p.y),p.y); float fold=exp(-m.x*m.x/1.6e-5)*smoothstep(1.494,1.508,p.y)*smoothstep(1.541,1.53,p.y);
@@ -98,7 +98,7 @@ void main(){
       FACE
     }
   }
-  float ndl=dot(N,uL), sh=mix(1.,lamp(vShadow),smoothstep(0.,.3,ndl)), ao=mix(.42,1.,smoothstep(.0,.9,vExtra.x)), near=open(vPos+N*.004,N); if(inner){ ao*=.3; }
+  float ndl=dot(N,uL), sh=mix(1.,lamp(vShadow),smoothstep(0.,.3,ndl)), ao=mix(.42,1.,smoothstep(.0,.9,vExtra.x+.3*head*(1.-smoothstep(.02,.034,length(q-EYEAT))))), near=open(vPos+N*.004,N); if(inner) ao*=.66;
   // Light wraps round soft things. In skin the red part of it goes furthest.
   vec3 w=mix(vec3(.42),vec3(.62,.36,.28),flesh), key=pow(clamp((ndl+w)/(1.+w),0.,1.),vec3(1.25))*mix(.34,1.,sh); float v=max(dot(N,V),0.), rim=pow(1.-v,3.);
   vec3 room=mix(uGround,uSky,N.y*.5+.5)*ao*near;

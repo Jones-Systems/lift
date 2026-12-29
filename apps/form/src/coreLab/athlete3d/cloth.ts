@@ -75,10 +75,11 @@ export function even(s: Shell, rounds = 26): void {
   }
 }
 
+const spline = (t: number) => [(1 - t) ** 3 / 6, (3 * t ** 3 - 6 * t ** 2 + 4) / 6, (-3 * t ** 3 + 3 * t ** 2 + 3 * t + 1) / 6, t ** 3 / 6];
 const TURNS = 72, STEP = 0.008;
 /** The outline of a trunk or a leg at every height, with the hollows bridged as cloth bridges them, and what hangs from it. */
 export type Drape = { axis: (y: number) => [number, number]; radius: (angle: number, y: number) => number };
-export function drape(points: readonly number[][], y0: number, y1: number, axis: (y: number) => [number, number], ease: (y: number) => number, /** How fast cloth may come back in below a wide part, by direction, in metres per metre. */ fall: (angle: number) => number): Drape {
+export function drape(points: readonly number[][], y0: number, y1: number, axis: (y: number) => [number, number], ease: (y: number) => number, /** How fast cloth may come back in below a wide part, by direction, in metres per metre. */ fall: (angle: number) => number, /** Passes that round the outline, so a bridged hollow leaves no corner. */ rounding = 0): Drape {
   const rows = Math.ceil((y1 - y0) / STEP) + 1, grid = Array.from({ length: rows }, () => new Float32Array(TURNS)), dirs = Array.from({ length: TURNS }, (_, i) => [Math.cos(i / TURNS * Math.PI * 2), Math.sin(i / TURNS * Math.PI * 2)]);
   const bands: number[][][] = Array.from({ length: rows }, () => []);
   for (const p of points) { const r = (p[1] - y0) / STEP; for (let b = Math.max(0, Math.floor(r - 1.5)); b <= Math.min(rows - 1, Math.ceil(r + 1.5)); b += 1) bands[b].push(p); }
@@ -88,11 +89,14 @@ export function drape(points: readonly number[][], y0: number, y1: number, axis:
   }
   for (let b = rows - 2; b >= 0; b -= 1) for (let i = 0; i < TURNS; i += 1) grid[b][i] = Math.max(grid[b][i], grid[b + 1][i] - fall(i / TURNS * Math.PI * 2) * STEP);
   for (let pass = 0; pass < 14; pass += 1) { const was = grid.map(r => r.slice()); for (let b = 0; b < rows; b += 1) for (let i = 0; i < TURNS; i += 1) grid[b][i] = (was[b][i] * 2 + was[Math.max(0, b - 1)][i] + was[Math.min(rows - 1, b + 1)][i] + was[b][(i + 1) % TURNS] + was[b][(i + TURNS - 1) % TURNS]) / 6; }
+  for (let pass = 0; pass < rounding; pass += 1) for (let b = 0; b < rows; b += 1) { const was = grid[b].slice(); for (let i = 0; i < TURNS; i += 1) grid[b][i] = was[i] * 0.5 + (was[(i + 1) % TURNS] + was[(i + TURNS - 1) % TURNS]) * 0.25; }
   return {
     axis,
+    // Read through soft weights, so the grid itself never shows as facets in the light.
     radius: (angle, y) => {
-      const a = ((angle / (Math.PI * 2)) % 1 + 1) % 1 * TURNS, r = Math.min(rows - 1.001, Math.max(0, (y - y0) / STEP)), i = Math.floor(a), b = Math.floor(r), u = a - i, v = r - b, at = (bb: number, ii: number) => grid[bb][ii % TURNS];
-      return (at(b, i) * (1 - u) + at(b, i + 1) * u) * (1 - v) + (at(b + 1, i) * (1 - u) + at(b + 1, i + 1) * u) * v;
+      const a = ((angle / (Math.PI * 2)) % 1 + 1) % 1 * TURNS, r = Math.min(rows - 1.001, Math.max(0, (y - y0) / STEP)), i = Math.floor(a), b = Math.floor(r), across = spline(a - i), up = spline(r - b); let sum = 0;
+      for (let m = 0; m < 4; m += 1) { const row = grid[Math.min(rows - 1, Math.max(0, b + m - 1))]; for (let n = 0; n < 4; n += 1) sum += up[m] * across[n] * row[(i + n - 1 + TURNS) % TURNS]; }
+      return sum;
     },
   };
 }

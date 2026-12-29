@@ -25,10 +25,7 @@ export function MoveSheet({ move, close, edit }: { move: Move; close(): void; ed
       <View style={{ height: short ? t.sheet.personShort : t.sheet.person }}>
         <Turnable move={move} playing={active} label={`${move.name} demonstration`} style={s.fill} />
       </View>
-      <View style={s.cues}>
-        <Txt role="title">{main}</Txt>
-        {others.map(cue => <Txt key={cue} tone="muted">{cue}</Txt>)}
-      </View>
+      <Txt role="title">{main}</Txt>
       <View style={s.sets}>
         {targetsOf(move).map((set, i) => (
           <Card key={i} style={s.set}>
@@ -40,6 +37,7 @@ export function MoveSheet({ move, close, edit }: { move: Move; close(): void; ed
           </Card>
         ))}
       </View>
+      {!!others.length && <View style={s.cues}><Txt role="strong">Also helpful</Txt>{others.map(cue => <Txt key={cue}>{cue}</Txt>)}</View>}
       <BodyCredit />
     </Sheet>
   );
@@ -113,7 +111,7 @@ export function DaySheet({ day, close }: { day: DayMark; close(): void }) {
 const s = StyleSheet.create({
   fill: { flex: 1 },
   cues: { gap: d.gap.xs },
-  sets: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm, paddingTop: d.gap.sm },
+  sets: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm },
   set: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: t.sheet.least, paddingVertical: d.gap.md, paddingHorizontal: d.gap.md },
   part: { gap: d.gap.md, marginBottom: d.gap.lg },
   row: { flexDirection: 'row', alignItems: 'center', gap: d.gap.lg },

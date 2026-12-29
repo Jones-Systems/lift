@@ -242,7 +242,7 @@ const s = StyleSheet.create({
   stacked: { gap: d.gap.xs, paddingTop: d.gap.lg, paddingBottom: d.gap.xl },
   actions: { gap: d.gap.sm, marginTop: d.gap.md, alignItems: 'stretch' },
   second: { paddingHorizontal: d.gap.md, minHeight: d.touch },
-  tight: { paddingHorizontal: d.gap.md },
+  tight: { paddingHorizontal: d.gap.sm },
   link: { alignSelf: 'flex-start', paddingHorizontal: 0, marginTop: -d.gap.xs },
   leaf: { gap: d.gap.lg, paddingTop: d.gap.lg },
   figures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: d.gap.xxl, rowGap: d.gap.sm, marginTop: d.gap.md },

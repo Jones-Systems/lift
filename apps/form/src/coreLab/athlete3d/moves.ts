@@ -77,7 +77,7 @@ function legs(body: Body, bones: Bones, feet: Feet, knees: Vec): void {
 export function createMovement(body: Body, id: MoveId): Movement {
   const closed = createGrasp(body, 'grip'), pressed = createGrasp(body, 'press'), flat = createGrasp(body, 'palm');
   /** A hand that holds nothing: fingers together, each a little more bent than the one before it. */
-  const loose = (bones: Bones, S: Side, curl = 13) => {
+  const loose = (bones: Bones, S: Side, curl = 19) => {
     const own = body.arm[S].hand, hand = bones['hand' + S];
     flat(bones, S, [1, 0, 0]);
     FINGERS.forEach((f, order) => {

@@ -95,7 +95,7 @@ export function History() {
   return (
     <View style={s.fill}>
       <Head title="Workout history" back={go.back}>
-        <Button kind="plain" icon={large || !wide ? undefined : calendar ? 'x' : 'calendar-days'} label={calendar ? 'Close calendar' : 'Open calendar'} text={calendar ? 'Close' : 'Calendar'} onPress={() => showCalendar(!calendar)} />
+        <Button kind="plain" icon={large || !wide ? undefined : calendar ? 'x' : 'calendar-days'} label={calendar ? 'Close calendar' : 'Open calendar'} text={calendar ? 'Close' : 'Calendar'} onPress={() => showCalendar(!calendar)} style={s.edge} />
       </Head>
       <View ref={frame} collapsable={false} style={s.fill}>
         <DawnScroll ref={scroll} onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; }} contentContainerStyle={s.page}>
@@ -146,6 +146,8 @@ export function History() {
 const s = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   page: { flexGrow: 1 },
+  /** Its words end where the page's own edge is. */
+  edge: { paddingRight: 0 },
   top: { paddingTop: d.gap.xs, paddingBottom: d.gap.lg },
   month: { paddingBottom: d.gap.lg },
   unfinished: { gap: d.gap.xs, marginBottom: d.gap.xl },

@@ -56,7 +56,7 @@ function RestTime({ rest, clock, short }: { rest: State['rest']; clock: SharedVa
       style={[s.time, { minHeight: short || large ? w.rest.least - d.touch : w.rest.least }]}>
       <Txt role={done ? 'huge' : 'lead'} center>{title}</Txt>
       {!done && <Txt role="clock" center style={large || short ? undefined : w.type.rest}>{formatRest(remainingMs)}</Txt>}
-      {!done && <Fill share={Math.min(1, remainingMs / whole)} height={w.rest.bar} color={ground.mark} back={ground.track} style={s.bar} />}
+      {!done && <Fill there share={Math.min(1, remainingMs / whole)} height={w.rest.bar} color={ground.mark} back={ground.track} style={s.bar} />}
       {done ? <Txt role="lead" tone="muted" center>Ready when you are.</Txt>
         : status === 'paused' ? <Txt role="lead" center>Take the time you need.</Txt>
           : reduced ? <Txt role="lead" center>Breathe slowly and easily.</Txt> : <Breath clock={clock} />}

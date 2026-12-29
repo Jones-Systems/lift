@@ -4,7 +4,7 @@ import { haptic } from '../../../../features/shared/motion';
 import { useAppActive } from '../../../../features/training/useAppActive';
 import { unbroken } from '../../../kit';
 import { duration } from '../../common';
-import { countOf, dayFrom, snacksFor, weekday, type Snack } from '../model';
+import { countOf, dayFrom, snacksFor, weekday } from '../model';
 import { DawnScroll, Fill } from '../motion';
 import { minutesOf } from '../progress/data';
 import { useDawn } from '../state';
@@ -22,7 +22,7 @@ const amount = (seconds: number) => seconds < 60 ? countOf(seconds, 'second') : 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 export function SnackBreak() {
-  const { profile, snacks, addSnack, now, go } = useDawn();
+  const { profile, snacks, addSnack, removeSnack, now, go } = useDawn();
   const active = useAppActive();
   const ideas = snacksFor(profile);
   // Picking one on Today leads straight to it. Otherwise the page starts with the list.
@@ -34,17 +34,15 @@ export function SnackBreak() {
   const [early, setEarly] = useState(false);
   const spent = useRef(0);
   const running = !!idea && step === 'going' && !held && active;
-  // A finished snack waits here while Undo is beside it, and is written as the page is left.
-  const kept = useRef<Snack | null>(null);
-  const write = useRef(addSnack);
-  write.current = addSnack;
-  const settle = () => { if (kept.current) write.current(kept.current); kept.current = null; };
-  useEffect(() => settle, []);
+  /** The snack that was just written, for the way back. */
+  const written = useRef<string>(undefined);
 
   const finish = (seconds: number) => {
     if (!idea) return;
     if (seconds < least) { spent.current = 0; setMoved(0); setEarly(true); turn('ready'); return; }
-    kept.current = { id: `snack-${Date.now()}`, at: Date.now(), seconds, name: idea.name, movement: idea.movement };
+    const at = Date.now();
+    written.current = `snack-${at}`;
+    addSnack({ id: written.current, at, seconds, name: idea.name, movement: idea.movement });
     setMoved(seconds);
     turn('done');
     haptic('success');
@@ -65,17 +63,17 @@ export function SnackBreak() {
   }, [running, length]);
 
   const fresh = () => { spent.current = 0; setMoved(0); setEarly(false); hold(false); turn('ready'); };
-  const list = () => { settle(); fresh(); choose(undefined); };
+  const list = () => { fresh(); choose(undefined); };
   const begin = () => { setEarly(false); hold(false); turn('going'); haptic('light'); };
-  const undo = () => { kept.current = null; haptic('light'); fresh(); };
+  const undo = () => { if (written.current) removeSnack(written.current); haptic('light'); fresh(); };
 
   if (!idea) return <Choose open={next => { fresh(); choose(next); }} />;
   if (step === 'done') {
     const monday = dayFrom(now, -weekday(new Date(now))).setHours(0, 0, 0, 0);
     const week = snacks.filter(item => item.at >= monday);
-    const minutes = week.reduce((sum, item) => sum + minutesOf(item.seconds), minutesOf(moved));
-    return <Finished name={unbroken(idea.name)} time={amount(moved)} count={week.length + 1} minutes={minutes} undo={undo}
-      again={next => { settle(); fresh(); choose(next); }} today={() => { settle(); go.today(); }} />;
+    const minutes = week.reduce((sum, item) => sum + minutesOf(item.seconds), 0);
+    return <Finished name={unbroken(idea.name)} time={amount(moved)} count={week.length} minutes={minutes} undo={undo}
+      again={next => { fresh(); choose(next); }} today={go.today} />;
   }
   return (
     <Live idea={idea} moved={moved} going={step === 'going'} held={held} early={early} running={running}
@@ -162,7 +160,7 @@ function Finished({ name, time, count, minutes, undo, again, today }: {
       <Leaf rise style={[inset, s.leaf]}>
         <View style={s.part}>
           <View><Txt role="title" header>This week</Txt><Txt tone="muted">{`${countOf(count, 'exercise snack')}, ${countOf(minutes, 'minute')} in all`}</Txt></View>
-          <View pointerEvents="none"><Week week={week.map(day => day.today ? { ...day, snack: true } : day)} waiting={waiting} open={today} /></View>
+          <View pointerEvents="none"><Week week={week} waiting={waiting} open={today} /></View>
         </View>
         <View style={s.part}>
           <Txt role="title" header>Another one</Txt>

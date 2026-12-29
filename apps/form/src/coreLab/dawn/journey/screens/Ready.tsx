@@ -4,7 +4,7 @@ import { displayLoad, formatNumber } from '../../../../features/training/model';
 import type { Plan, Profile } from '../../../contract';
 import { countOf, moveLabel, targetsOf } from '../model';
 import { DawnScroll, Rise } from '../motion';
-import { listed } from '../plan/days';
+import { listed, sizeOf } from '../plan/days';
 import { Resting } from '../plan/Resting';
 import { p } from '../plan/tokens';
 import { useDawn } from '../state';
@@ -59,7 +59,7 @@ export function Ready() {
         <View style={[inset, s.words, short && s.wordsShort]}>
           <Txt role="strong" tone="accent">{lead}</Txt>
           <Txt role={large || short || width < p.narrow ? 'big' : 'huge'} header>{shown.name}</Txt>
-          <Txt role={short || large ? 'body' : 'lead'} style={s.facts}>{`${shown.minutes} minutes, ${countOf(shown.moves.length, 'exercise')}, ${countOf(shown.total, 'set')}`}</Txt>
+          <Txt role={short || large ? 'body' : 'lead'} style={s.facts}>{sizeOf(shown)}</Txt>
           <Txt tone="muted">{detail ?? atHand(shown, profile.unit)}</Txt>
         </View>
         <View style={[inset, s.list]}>

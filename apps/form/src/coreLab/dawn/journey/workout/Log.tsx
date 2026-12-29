@@ -72,8 +72,8 @@ export function Log({ state, set, draft, session, history, main, note, short, co
         <Cues steps={stepsOf(move, main)} moving={demo.playing} />
         <Stage move={move} kg={draft.kg} demo={demo} style={[s.stage, { minHeight: large ? w.stage.leastLarge : short ? w.stage.leastSmall : w.stage.least }]}>
           <View pointerEvents="box-none" style={[s.corners, { paddingHorizontal: gutter }]}>
-            {demo.over ? <Aside label="Show me again" text={large ? 'Again' : undefined} icon="play" onPress={demo.again} /> : <View />}
             <Aside label="Coach" icon="message-circle" hint="Pauses, and asks about this exercise or how you feel" onPress={ask} />
+            {demo.over && <Aside label="Show me again" text="Again" icon="play" onPress={demo.again} />}
           </View>
         </Stage>
         {!large && panel}
@@ -91,7 +91,7 @@ const s = StyleSheet.create({
   content: { flexGrow: 1 },
   heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: d.gap.md, paddingTop: d.gap.sm, paddingBottom: d.gap.xs },
   stage: { flexGrow: 1 },
-  corners: { position: 'absolute', left: 0, right: 0, top: d.gap.sm, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  corners: { position: 'absolute', left: 0, top: d.gap.sm, alignItems: 'flex-start', gap: d.gap.sm },
   panel: { gap: d.gap.md, paddingTop: d.gap.sm },
   panelShort: { gap: d.gap.xs, paddingTop: 0 },
   line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: d.gap.sm, minHeight: d.gap.xl },

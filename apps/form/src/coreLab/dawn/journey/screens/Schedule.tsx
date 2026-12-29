@@ -126,7 +126,7 @@ function DayChoice({ name, on, large, press }: { name: string; on: boolean; larg
   return (
     <Tap accessibilityRole="checkbox" accessibilityLabel={name} accessibilityState={{ checked: on }} {...webChoice('checkbox', { checked: on })} onPress={press} depth={0.95}
       style={[s.day, large && s.dayLarge, { backgroundColor: on ? ground.panelOn : ground.panel }]}>
-      <Txt role={on ? 'strong' : 'body'} center tone={on ? 'ink' : 'muted'} lines={large ? undefined : 1} style={!large && d.type.small}>{large ? name : name.slice(0, 3)}</Txt>
+      <Txt role={on ? 'strong' : 'body'} center tone={on ? 'ink' : 'muted'} lines={1} style={d.type.small}>{name.slice(0, 3)}</Txt>
       <Done level={on ? 1 : 0} />
     </Tap>
   );
@@ -141,7 +141,7 @@ const s = StyleSheet.create({
   days: { flexDirection: 'row', gap: d.gap.xs },
   wrap: { flexWrap: 'wrap', gap: d.gap.sm },
   day: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: t.day.height, alignItems: 'center', justifyContent: 'center', gap: d.gap.sm, borderRadius: d.round.md },
-  dayLarge: { flexBasis: t.day.half, flexDirection: 'row' },
+  dayLarge: { flexBasis: t.day.quarter, paddingVertical: d.gap.sm },
   leaf: { gap: d.gap.xxl },
   part: { gap: d.gap.md },
   heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: d.gap.md },

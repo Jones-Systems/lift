@@ -75,9 +75,9 @@ export function Coach() {
     haptic('success');
     setLines(old => [...old.map(line => line.id === id ? { ...line, settled: words } : line), { id: count.current++, answer: reply }]);
   };
-  // Bring the newest question to the top, so a long answer is read from its first word.
+  // Bring the newest question, or what followed a choice, to the top. A long answer is then read from its first word.
   const showLatest = () => {
-    const from = alarm ? last : lines.filter(line => line.mine).at(-1) ?? last;
+    const from = lines.at(-2)?.mine && !alarm ? lines.at(-2) : last;
     if ((lines.length > 1 || alarm) && from && tops.current[from.id] !== undefined) scroll.current?.scrollTo({ y: thread.current + tops.current[from.id] - d.gap.sm, animated: !reduced });
   };
   const undone: Answer = { text: 'All back the way it was.' };
@@ -109,10 +109,10 @@ export function Coach() {
     if (!offer) return null;
     // Only the newest demonstration is alive, so there is never more than one person on the page.
     if (offer.kind === 'move') return <Shown move={offer.move} playing={latest} />;
-    if (settled) return <View style={s.done}><Icon name="check" size={d.icon.inline} color={ground.accent} /><Txt role="strong" tone="accent">{settled}</Txt></View>;
+    if (settled) return <Settled words={settled} />;
     if (offer.kind === 'ways') return <View style={s.offers}>{offer.ways.map(way => <Button key={way.to} label={way.label} onPress={visit[way.to]} />)}</View>;
     if (offer.kind === 'rest') return (
-      <View style={s.offers}>
+      <View style={s.choices}>
         {active ? <Button label="Go back and save" onPress={go.back} /> : <><Button label={say.pause} onPress={() => pauseTraining(id)} /><Button kind="soft" label="Back to Today" onPress={go.today} /></>}
       </View>
     );
@@ -131,14 +131,17 @@ export function Coach() {
     );
   }
 
-  const strip = alarm ? [] : suggestions.filter(words => words !== say.unwell);
+  /** While a question waits for one of its own answers, only those are offered. */
+  const waiting = last?.answer.offer?.kind === 'choices' && !last.settled;
+  const said = lines.filter(line => line.mine).at(-1)?.answer.text;
+  const strip = alarm || waiting ? [] : suggestions.filter(words => words !== say.unwell && words !== said);
   const unwell = <Button kind="soft" label={say.unwell} onPress={() => ask(say.unwell)} style={s.unwell} />;
   const name = profile.name.trim();
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.page}>
       <Head title="Coach" back={active || topic !== 'open' ? go.back : undefined} backLabel={active ? 'Close Coach' : 'Back'}>
-        {lines.length > 0 && topic === 'open' && <Button kind="plain" label="Start over" text={large ? 'Clear' : undefined} onPress={() => setLines([])} />}
+        {lines.length > 0 && topic === 'open' && <Button kind="plain" label="Start over" text={large ? 'Clear' : undefined} onPress={() => setLines([])} style={s.edge} />}
       </Head>
       <ScrollView ref={scroll} style={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
         contentContainerStyle={[s.thread, { paddingHorizontal: gutter }]} onContentSizeChange={showLatest}>
@@ -172,9 +175,9 @@ export function Coach() {
         </View>
       </ScrollView>
       <View style={s.dock}>
-        {lines.length > 0 && !alarm && <Button kind="plain" label={say.unwell} onPress={() => ask(say.unwell)} style={[s.unwell, { marginHorizontal: gutter }]} />}
+        {lines.length > 0 && !alarm && <Button kind="plain" label={say.unwell} onPress={() => ask(say.unwell)} style={[s.unwell, s.bare, { marginHorizontal: gutter }]} />}
         <On ground="leaf"><Ask draft={draft} write={setDraft} send={() => ask(draft)} /></On>
-        {!(large && lines.length > 0) && <Txt role="small" tone="muted" center>{`Sample coach, not medical advice.${plan.total ? '' : ' Training is paused.'}`}</Txt>}
+        {!(large && lines.length > 0) && <Txt role="small" tone="muted" center style={{ paddingHorizontal: gutter }}>{`Sample coach, not medical advice.${plan.total ? '' : '\nTraining is paused.'}`}</Txt>}
       </View>
     </KeyboardAvoidingView>
   );
@@ -193,6 +196,12 @@ function Care({ answer: { text, more }, children }: { answer: Answer; children: 
   );
 }
 
+/** What was chosen, left where the choice was. */
+function Settled({ words }: { words: string }) {
+  const ground = useGround();
+  return <View style={s.done}><Icon name="check" size={d.icon.inline} color={ground.accent} /><Txt role="strong" tone="accent">{words}</Txt></View>;
+}
+
 function Ask({ draft, write, send }: { draft: string; write(text: string): void; send(): void }) {
   const ground = useGround();
   const gutter = useGutter();
@@ -208,12 +217,14 @@ function Ask({ draft, write, send }: { draft: string; write(text: string): void;
 
 const s = StyleSheet.create({
   page: { flex: 1, minHeight: 0 },
+  edge: { paddingRight: 0 },
   thread: { flexGrow: 1, gap: d.gap.md, paddingBottom: d.gap.md },
   open: { gap: d.gap.xl, paddingTop: d.gap.xl },
   openShort: { gap: d.gap.lg, paddingTop: d.gap.sm },
   hello: { gap: d.gap.sm },
   starters: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm },
   unwell: { alignSelf: 'flex-start' },
+  bare: { paddingHorizontal: 0 },
   lines: { gap: d.gap.xl },
   mine: { alignSelf: 'flex-end', maxWidth: k.mine },
   theirs: { gap: d.gap.md },

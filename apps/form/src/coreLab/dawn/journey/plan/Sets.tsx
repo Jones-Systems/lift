@@ -5,6 +5,7 @@ import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import { webChoice } from '../../../../features/shared/webChoice';
 import { displayLoad, formatNumber, kgFromDisplay } from '../../../../features/training/model';
 import type { Move, Profile } from '../../../contract';
+import { useStudioFontScale } from '../../../typeScale';
 import { countOf, dumbbellStep, loadText, targetsOf, type Target } from '../model';
 import { Rise, Tap } from '../motion';
 import { Button, d, Stepper, Txt, useGround, useGutter, useLarge } from '../ui';
@@ -22,7 +23,8 @@ export function Sets({ move, unit, change }: { move: Move; unit: Profile['unit']
   const targets = targetsOf(move);
   // Three sets fill the row exactly; more of them run on to the side.
   const page = useWindowDimensions().width - gutter * 2;
-  const third = large ? p.set.large : Math.max(p.set.width, Math.floor((page - d.gap.sm * 2) / 3));
+  const words = Math.ceil(p.set.words * Math.max(1, useStudioFontScale())) + (d.gap.sm + d.gap.hair) * 2;
+  const third = Math.max(words, Math.floor((page - d.gap.sm * 2) / 3));
   const [chosen, choose] = useState<number>();
   const at = chosen !== undefined && chosen < targets.length ? chosen : undefined;
   const editor = useFold(at !== undefined);
@@ -50,7 +52,7 @@ export function Sets({ move, unit, change }: { move: Move; unit: Profile['unit']
           <Txt role="strong">{countOf(targets.length, 'set')}</Txt>
           <Txt role="small" tone="muted">Tap a set to change it</Txt>
         </View>
-        {targets.length < sets.most && <Button kind="plain" icon="plus" label="Add a set" onPress={add} />}
+        {targets.length < sets.most && <Button kind="plain" icon="plus" label="Add a set" onPress={add} style={[s.add, large && s.under]} />}
       </View>
       <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => { if (grown.current) { grown.current = false; strip.current?.scrollToEnd({ animated: !reduced }); } }}
@@ -128,9 +130,11 @@ function Editor({ number, target, weighted, unit, put, same, remove }: {
 
 const s = StyleSheet.create({
   words: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: d.gap.md },
+  add: { paddingRight: 0 },
+  under: { paddingLeft: 0 },
   count: { flexShrink: 1 },
   strip: { gap: d.gap.sm, paddingVertical: d.gap.sm },
-  set: { minHeight: p.set.height, justifyContent: 'center', gap: d.gap.hair, paddingHorizontal: d.gap.md, borderRadius: d.round.md, borderWidth: d.gap.hair },
+  set: { minHeight: p.set.height, justifyContent: 'center', gap: d.gap.hair, paddingHorizontal: d.gap.sm, borderRadius: d.round.md, borderWidth: d.gap.hair },
   editor: { paddingTop: d.gap.sm },
   steppers: { flexDirection: 'row', gap: d.gap.xl },
   stack: { flexDirection: 'column', alignItems: 'stretch', gap: d.gap.md },

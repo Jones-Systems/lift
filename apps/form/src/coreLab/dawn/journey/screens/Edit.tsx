@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { haptic } from '../../../../features/shared/motion';
 import { countOf } from '../model';
+import { sizeOf } from '../plan/days';
 import { DawnScroll } from '../motion';
 import { dayTitle } from '../plan/days';
 import { MoveList, useEdits } from '../plan/edits';
@@ -52,7 +53,7 @@ export function Edit() {
           <Txt role="big" header>{plan.name}</Txt>
           <Mark on={`${plan.minutes}/${plan.total}/${plan.moves.length}`}>
             <View accessibilityLiveRegion="polite">
-              <Txt role="lead">{`${plan.minutes} minutes, ${countOf(plan.moves.length, 'exercise')}, ${countOf(plan.total, 'set')}`}</Txt>
+              <Txt role="lead">{sizeOf(plan)}</Txt>
             </View>
           </Mark>
           <Txt role="small" tone="muted">

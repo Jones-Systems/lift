@@ -4,7 +4,7 @@ import type { Profile } from '../../../contract';
 import { countOf } from '../model';
 import { DawnScroll, Rise } from '../motion';
 import { Coming } from '../plan/Coming';
-import { trainingDays } from '../plan/days';
+import { sizeOf, trainingDays } from '../plan/days';
 import { MoveList, useEdits } from '../plan/edits';
 import { Mark, Slab } from '../plan/fold';
 import { PickSheet } from '../plan/PickSheet';
@@ -17,7 +17,7 @@ type Length = Profile['minutes'] | 0;
 const lengths = ([10, 20, 35] as const).map((value): { value: Length; label: string; spoken: string } => ({ value, label: `${value} min`, spoken: `${value} minutes` }));
 
 export function Plan() {
-  const { active, go, latest, plan, profile, scheduleText, setProfile, upcoming } = useDawn();
+  const { active, go, latest, plan, profile, resumable, scheduleText, setProfile, upcoming } = useDawn();
   const edits = useEdits();
   const { width, height } = useWindowDimensions();
   const gutter = useGutter();
@@ -34,7 +34,8 @@ export function Plan() {
     edits.setOpen(undefined);
     if (minutes === profile.minutes) edits.reset('a'); else setProfile({ ...profile, minutes });
   };
-  const when = scheduleText ? `Moved to ${scheduleText}` : latest && !active ? 'Done today' : 'Today';
+  const partial = !active && latest && resumable(latest) ? latest : undefined, done = !active && !partial && !!latest;
+  const when = partial ? 'Not finished yet' : scheduleText ? `Moved to ${scheduleText}` : done ? 'Done today' : 'Today';
 
   return (
     <View style={s.fill}>
@@ -42,14 +43,16 @@ export function Plan() {
         <View style={[inset, s.top, small && s.topSmall]}>
           <View style={s.head}>
             <Txt role="strong" tone="accent" style={s.fill}>{when}</Txt>
-            <Button kind="plain" icon="calendar-days" label="Schedule" onPress={go.schedule} testID="dawn-schedule" />
+            <Button kind="plain" icon="calendar-days" label="Schedule" onPress={go.schedule} testID="dawn-schedule" style={s.edge} />
           </View>
           <Txt role={small ? 'big' : 'huge'} header>{plan.name}</Txt>
           <Mark on={`${plan.minutes}/${plan.total}`} style={s.facts}>
-            <Txt tone="muted">{`${plan.minutes} minutes, ${countOf(plan.moves.length, 'exercise')}, ${countOf(plan.total, 'set')}`}</Txt>
+            <Txt tone="muted">{sizeOf(plan)}</Txt>
           </Mark>
           {active ? (
             <Txt>Your open workout stays as it was when you started. Changes here are for next time.</Txt>
+          ) : partial ? (
+            <Txt>{`${partial.entries.length} of ${countOf(partial.plan.total, 'set')} done. Everything is where you left it.`}</Txt>
           ) : (
             <>
               <Segments label="Workout length" options={lengths} value={own ? 0 : profile.minutes} onChange={setMinutes} />
@@ -57,7 +60,7 @@ export function Plan() {
             </>
           )}
           <View style={large ? s.stack : s.pair}>
-            <Button label={active ? 'Resume workout' : 'Start workout'} onPress={() => go.start()} wide={!large} testID="dawn-start" />
+            <Button label={active || partial ? 'Resume workout' : done ? 'Start another workout' : 'Start workout'} text={done && !large ? 'Start again' : undefined} onPress={() => go.start(partial)} wide={!large} testID="dawn-start" />
             <Button kind="soft" label="Edit workout" onPress={() => go.edit('a')} wide={!large} testID="dawn-edit" />
           </View>
         </View>
@@ -91,6 +94,7 @@ export function Plan() {
 const s = StyleSheet.create({
   fill: { flex: 1 },
   page: { flexGrow: 1 },
+  edge: { paddingRight: 0 },
   top: { gap: d.gap.md, paddingTop: d.gap.sm, paddingBottom: d.gap.xl },
   topSmall: { gap: d.gap.sm, paddingBottom: d.gap.lg },
   head: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md, minHeight: d.touch },

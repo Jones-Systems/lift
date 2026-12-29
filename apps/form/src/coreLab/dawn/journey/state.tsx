@@ -23,7 +23,7 @@ export type DawnState = {
   /** Ends a pause and brings back what the person was going easy on before it. */
   resumeTraining(): void;
   /** One line about what just changed, with Undo. It shows on whichever screen is open until the next change. */
-  tell(text: string, undo: () => void): void;
+  tell(text: string, undo: () => void, detail?: string): void;
   hush(): void;
   /** Today's workout as the person has edited it. */
   plan: Plan;
@@ -36,7 +36,7 @@ export type DawnState = {
   /** The next few coming workouts, and the longer list for two weeks. A moved workout is in both. */
   upcoming: Ahead[]; coming: Ahead[]; week: DayMark[];
   active: Session | null; setActive(session: Session): void;
-  history: Session[]; latest: Session | null; snacks: Snack[]; addSnack(snack: Snack): void;
+  history: Session[]; latest: Session | null; snacks: Snack[]; addSnack(snack: Snack): void; removeSnack(id: string): void;
   group: { title: string; update: string };
   schedule: Schedule; scheduleText?: string; reschedule?(): void;
   /** Which saved workout the Finish or History screen should show. */

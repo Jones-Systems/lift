@@ -76,7 +76,7 @@ function Move({ save, close }: MoveDayProps) {
       <View accessibilityRole="radiogroup" accessibilityLabel="Day" style={[s.days, large && s.options]}>
         {days.map(({ date, other }, i) => (
           <Pick key={i} label={i ? shortDay(date) : 'Today'} spoken={i ? longDate(date) : `Today, ${longDate(date)}`} checked={i === draft.day}
-            style={large ? s.half : s.day} onPress={() => choose({ ...draft, day: i })} date={date.getDate()} other={!!other} />
+            style={[s.day, large && s.dayLarge]} onPress={() => choose({ ...draft, day: i })} date={date.getDate()} other={!!other} />
         ))}
       </View>
       <View accessibilityLiveRegion="polite">
@@ -135,6 +135,7 @@ const s = StyleSheet.create({
   kept: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm },
   days: { flexDirection: 'row' },
   day: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: t.day.height, paddingHorizontal: 0, borderRadius: d.round.md },
+  dayLarge: { flexBasis: t.day.quarter },
   mark: { width: t.week.dot + d.gap.hair, height: t.week.dot + d.gap.hair, borderRadius: d.round.full, borderWidth: v3.stroke.focus, borderColor: v3.color.transparent },
   group: { gap: d.gap.sm, marginTop: d.gap.sm },
   heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: d.gap.sm },

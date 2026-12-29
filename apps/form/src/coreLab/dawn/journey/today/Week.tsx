@@ -1,9 +1,11 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { tokens as v3 } from '../../../../features/shared/editions.tokens';
+import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import { useStudioFontScale } from '../../../typeScale';
 import type { DayMark } from '../model';
-import { Rise, Tap } from '../motion';
+import { hop, Rise, Tap } from '../motion';
 import { d, Done, Txt, useGround, useLarge } from '../ui';
 import { dayWords, longDate, shortDay } from './days';
 import { t } from './tokens';
@@ -53,10 +55,23 @@ export function DayState({ day, waiting }: { day: Pick<DayMark, 'done' | 'planne
   if (day.done) return <Done size={t.week.mark} level={1} />;
   const ring = day.planned || waiting;
   return (
-    <View style={[s.mark, ring && [s.ring, { borderColor: ground.mark }]]}>
-      {day.snack && <View style={[ring ? s.inside : s.dot, { backgroundColor: ground.mark }]} />}
+    <View style={s.mark}>
+      {ring && <Settle style={[StyleSheet.absoluteFill, s.ring, { borderColor: ground.mark }]} />}
+      {day.snack && <Settle style={[ring ? s.inside : s.dot, { backgroundColor: ground.mark }]} />}
     </View>
   );
+}
+
+/** A mark that has just come to a day grows into its place once. */
+function Settle({ style }: { style: StyleProp<ViewStyle> }) {
+  const reduced = useReduceMotion();
+  const up = useSharedValue(reduced ? 1 : 0);
+  useEffect(() => {
+    up.value = reduced ? 1 : withSpring(1, hop);
+    return () => cancelAnimation(up);
+  }, [reduced, up]);
+  const motion = useAnimatedStyle(() => ({ transform: [{ scale: 0.4 + 0.6 * up.value }] }));
+  return <Animated.View style={[style, motion]} />;
 }
 
 /** What the marks mean. */
@@ -76,7 +91,7 @@ const s = StyleSheet.create({
   wide: { flexGrow: 0 },
   press: { minHeight: t.week.column, alignItems: 'center', justifyContent: 'center', gap: d.gap.hair, borderRadius: d.round.md, paddingVertical: d.gap.sm },
   mark: { width: t.week.mark, height: t.week.mark, borderRadius: d.round.full, alignItems: 'center', justifyContent: 'center' },
-  ring: { borderWidth: v3.stroke.focus },
+  ring: { borderWidth: v3.stroke.focus, borderRadius: d.round.full },
   dot: { width: t.week.dot, height: t.week.dot, borderRadius: d.round.full },
   inside: { width: t.week.dotInside, height: t.week.dotInside, borderRadius: d.round.full },
   keys: { flexDirection: 'row', flexWrap: 'wrap', columnGap: d.gap.xl, rowGap: d.gap.xs },

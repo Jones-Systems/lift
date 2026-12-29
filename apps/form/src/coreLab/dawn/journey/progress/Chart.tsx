@@ -125,7 +125,7 @@ export function Chart({ bars, most, chosen, choose, focus, label, plot, width }:
       <View accessible accessibilityRole="image" accessibilityLabel={label} pointerEvents="none" style={[s.grid, { height: c.number + plot }]}>
         {(top ? [top, top / 2, 0] : [0]).map(value => (
           <View key={value} style={[s.line, { top: c.number + (top ? plot * (1 - value / top) : plot) - d.type.small.lineHeight * scale / 2, height: d.type.small.lineHeight * scale }]}>
-            <Txt role="small" tone="muted" lines={1} figures style={[s.value, { width: axis - d.gap.sm }]}>{compact(value)}</Txt>
+            <Txt role="small" tone="muted" lines={1} style={[s.value, { width: axis - d.gap.sm }]}>{compact(value)}</Txt>
           </View>
         ))}
       </View>

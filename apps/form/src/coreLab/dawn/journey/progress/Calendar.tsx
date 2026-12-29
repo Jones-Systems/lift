@@ -35,7 +35,7 @@ export function Calendar({ workouts, snacks, now, go }: { workouts: readonly Sav
           const date = new Date(first.getFullYear(), first.getMonth(), i + 1), time = date.getTime(), size = cell - d.gap.xs, isToday = sameDay(time, now);
           const own = workouts.filter(item => sameDay(item.savedAt, time)).length, bites = snacks.filter(item => sameDay(item.at, time)).length;
           const mark = (
-            <View style={[s.day, { width: size, height: size, borderRadius: size / 2 }, isToday && { backgroundColor: ground.panelOn }, own > 0 && { backgroundColor: ground.mark }]}>
+            <View style={[s.day, { width: size, height: size }, isToday && { backgroundColor: ground.panelOn }, own > 0 && { backgroundColor: ground.mark }]}>
               <Txt role={own ? 'strong' : 'small'} center color={own ? ground.onMark : bites || isToday ? ground.ink : ground.muted}>{i + 1}</Txt>
               {bites > 0 && <View style={[s.dot, { backgroundColor: own ? ground.onMark : g.snack.deep }]} />}
             </View>
@@ -55,6 +55,6 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: `${100 / 7}%`, alignItems: 'center', justifyContent: 'center' },
-  day: { alignItems: 'center', justifyContent: 'center' },
+  day: { alignItems: 'center', justifyContent: 'center', borderRadius: d.round.sm },
   dot: { position: 'absolute', bottom: d.gap.xs, width: g.mark.snack, height: g.mark.snack, borderRadius: g.mark.snack / 2 },
 });

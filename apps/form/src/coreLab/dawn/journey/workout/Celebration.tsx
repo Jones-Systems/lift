@@ -4,7 +4,7 @@ import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay,
 import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import type { Session } from '../../../contract';
 import { lift } from '../motion';
-import { Txt, useGround } from '../ui';
+import { Txt, useGround, useLarge } from '../ui';
 import type { Span } from './best';
 import { skippedOf } from './change';
 import { d, w } from './tokens';
@@ -18,16 +18,17 @@ const first = 380, apart = 95;
  */
 export function SetBars({ session, best, height }: { session: Session; best?: Span; height: number }) {
   const { entries, plan } = session;
+  const large = useLarge();
   const most = Math.max(1, ...entries.map(entry => entry.reps));
   let order = -1;
   return (
-    <View style={s.row} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View style={[s.row, large && s.rowLarge]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {plan.moves.map(move => {
         const sets = entries.filter(entry => entry.moveId === move.id);
         const open = Math.max(0, move.sets + skippedOf(plan, move.id) - sets.length);
         if (!sets.length && !open) return null;
         return (
-          <View key={move.id} style={[s.group, { flexGrow: sets.length + open }]}>
+          <View key={move.id} style={[s.group, { flexGrow: large ? 1 : sets.length + open }]}>
             <View style={s.bars}>
               {sets.map((entry, i) => {
                 order += 1;
@@ -35,7 +36,7 @@ export function SetBars({ session, best, height }: { session: Session; best?: Sp
               })}
               {Array.from({ length: open }, (_, i) => <Bar key={`open-${i}`} height={w.finish.barLeast / 2} room={height} order={0} />)}
             </View>
-            <Txt role="small" tone="muted" center lines={2}>{move.name}</Txt>
+            <Txt role={large ? 'credit' : 'small'} tone="muted" center lines={2}>{move.name}</Txt>
           </View>
         );
       })}
@@ -64,6 +65,7 @@ function Bar({ reps, height, room, order, lit }: { /** Without reps it is a set 
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', gap: d.gap.lg },
+  rowLarge: { gap: d.gap.xs },
   group: { flexShrink: 1, flexBasis: 0, gap: d.gap.xs },
   bars: { flexDirection: 'row', justifyContent: 'center', gap: d.gap.xs },
   slot: { flexGrow: 1, flexShrink: 1, flexBasis: 0, maxWidth: w.finish.bar * 2, justifyContent: 'flex-end' },

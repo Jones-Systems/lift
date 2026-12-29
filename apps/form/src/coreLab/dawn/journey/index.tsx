@@ -9,7 +9,6 @@ import type { IntakeProps, Plan, Profile, Session } from '../../contract';
 import { canResume, example, newWorkout, sameDay, sampleHistory, saveRecord, starter } from '../../demoStore';
 import { Groups } from '../../groups';
 import { Intake } from '../../intake';
-import { Notice } from '../../kit';
 import type { Launch } from '../../launch';
 import { Account } from '../../Profile';
 import { scheduleLabel, unmoved, type Schedule as Moved } from '../../Reschedule';
@@ -34,7 +33,7 @@ import { Slip } from './Slip';
 import { Tabs } from './Tabs';
 import { field, leaf } from './tokens';
 import { MoveDay } from './today/MoveDay';
-import { Button, d, Field, Leaf, theme, Txt } from './ui';
+import { Button, d, Field, Leaf, Txt } from './ui';
 
 /** Screens this design shares with others show no drawn art. */
 const dawn = { ...studio, Scene: QuietScene, plain: true };
@@ -94,8 +93,7 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
   const [moving, setMoving] = useState(false);
   /** What the person was going easy on before a pause. */
   const eased = useRef<Profile['avoid']>('none');
-  const [said, say] = useState<{ id: number; text: string; undo(): void }>();
-  const [notice, setNotice] = useState<{ route: Screen; title: string; detail?: string }>();
+  const [said, say] = useState<{ id: number; text: string; detail?: string; undo(): void }>();
   const saved = useRef<string | null>(null);
   // One rehearsed failure. The next attempt at the same action succeeds.
   const failing = useRef(fault === 'save');
@@ -107,7 +105,7 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
   const push = (to: Screen) => navigate(old => old.at(-1) === to ? old : [...old, to]);
   const back = () => navigate(old => old.length > 1 ? old.slice(0, -1) : ['today']);
   const root = (to: Screen) => navigate(to === 'today' ? ['today'] : ['today', to]);
-  const tell = (text: string, undo: () => void) => say(old => ({ id: (old?.id ?? 0) + 1, text, undo }));
+  const tell = (text: string, undo: () => void, detail?: string) => say(old => ({ id: (old?.id ?? 0) + 1, text, detail, undo }));
   const hush = () => say(undefined);
   const setProfile = (next: Profile, quiet = false) => {
     // New time, equipment, comfort or goal means new workouts, so earlier edits no longer fit. Weights keep in either unit.
@@ -164,10 +162,9 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
     const kept = active?.entries.length ?? 0;
     setMoved(next);
     setMoving(false);
-    setNotice({
-      route, title: next.day === 0 && next.period === 'any' ? 'Back on today' : `Moved to ${scheduleLabel(next, Date.now())}`,
-      detail: kept ? `${kept === 1 ? '1 logged set' : `${kept} logged sets`} kept with this workout.` : undefined,
-    });
+    const before = moved;
+    tell(next.day === 0 && next.period === 'any' ? 'Back on today' : `Moved to ${scheduleLabel(next, Date.now())}`, () => setMoved(before),
+      kept ? `${kept === 1 ? '1 logged set' : `${kept} logged sets`} kept with this workout.` : undefined);
     haptic('success');
   };
 
@@ -175,7 +172,7 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
     design: dawn, reduced, now, profile, setProfile, resumeTraining, tell, hush, plan: plans.a, plans,
     setPlan: (slot, plan) => setEdits(old => ({ ...old, [slot]: plan })),
     resetPlan: slot => setEdits(({ [slot]: _gone, ...rest }) => rest), edited: which => which ? !!edits[which] : Object.keys(edits).length > 0,
-    editing: slot, editingDate: coming.find(item => item.slot === slot)?.date, coming, upcoming: coming.slice(0, moved.day ? 5 : 4), week, active, setActive, history, latest, snacks, addSnack: snack => setSnacks(old => [snack, ...old]),
+    editing: slot, editingDate: coming.find(item => item.slot === slot)?.date, coming, upcoming: coming.slice(0, moved.day ? 5 : 4), week, active, setActive, history, latest, snacks, addSnack: snack => setSnacks(old => [snack, ...old]), removeSnack: id => setSnacks(old => old.filter(snack => snack.id !== id)),
     group, schedule: moved, scheduleText: moved.day !== 0 || moved.period !== 'any' ? scheduleLabel(moved, now) : undefined,
     reschedule: plans.a.total > 0 && !(latest && !active) ? () => setMoving(true) : undefined,
     focus, topic, cues, pickCue: (id, cue) => setCues(old => ({ ...old, [id]: cue })), report, save,
@@ -227,9 +224,6 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
     <DawnProvider value={state}>
       <SafeAreaView style={s.page} testID="studio-dawn">
         <Field level={warmth} />
-        {notice?.route === route && (
-          <View style={s.notice}><Notice theme={theme} testID="studio-notice" title={notice.title} detail={notice.detail} onClose={() => setNotice(undefined)} /></View>
-        )}
         {path.includes('intake') && <Layer paper visible={route === 'intake'}>
           <Intake {...shared} profile={profile} update={setProfile} plan={plans.a} initialStep={intake}
             openBody={() => push('body')} openAccount={() => push('account')} finish={train => train ? start() : root('today')} />
@@ -240,7 +234,7 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
             onSummary={(title, update) => setGroup({ title, update })} back={() => { share(undefined); back(); }} />
         </Layer>}
         {page[route] && <PageRise key={route}>{page[route]}</PageRise>}
-        {said && <Slip key={said.id} text={said.text} undo={() => { said.undo(); hush(); }} close={hush} />}
+        {said && <Slip key={said.id} text={said.text} detail={said.detail} undo={() => { said.undo(); hush(); }} close={hush} />}
         {tab && <Tabs current={tab} select={select} />}
         {moving && <MoveDay save={reschedule} close={() => setMoving(false)} />}
       </SafeAreaView>
@@ -263,5 +257,4 @@ const s = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   hidden: { display: 'none' },
   dialog: { flex: 1, justifyContent: 'center', padding: d.gap.xxl, gap: d.gap.lg },
-  notice: { paddingHorizontal: d.gap.lg, paddingTop: d.gap.sm },
 });

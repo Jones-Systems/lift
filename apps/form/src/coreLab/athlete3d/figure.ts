@@ -65,6 +65,8 @@ export function buildSurface(fig: Figure, build: Build): Surface {
   for (let o = 0; o < pos.length; o += 1) pos[o] += up[o] * raise[(o / 3) | 0];
   // The sculpt's lips stand a little open. Here they rest closed.
   for (let v = 0; v < count; v += 1) { const x = Math.abs(base[v * 3]), y = base[v * 3 + 1]; if (base[v * 3 + 2] > 0.1 && x < 0.034 && y > 1.48 && y < 1.53) pos[v * 3 + 1] += (y > 1.5066 ? -1 : 1) * 0.0023 * Math.exp(-(((y - 1.5066) / 0.008) ** 2)) * (1 - smooth(0.02, 0.031, x)); }
+  // A trace of ease: the corners of the mouth lie a little higher, and the brow does not press down.
+  for (let v = 0; v < count; v += 1) { const x = Math.abs(base[v * 3]), y = base[v * 3 + 1]; if (base[v * 3 + 2] > 0.08) pos[v * 3 + 1] += 0.0022 * bump(x, 0.027, 0.011) * bump(y, 1.506, 0.012) + 0.0044 * bump(x, 0.02, 0.022) * bump(y, 1.6, 0.013); }
   // And its eyes stare. The upper lids come down and the lower ones up a little, turning on the eyeball.
   for (let v = 0; v < count; v += 1) {
     const side = base[v * 3] > 0 ? 1 : -1, ex = base[v * 3] * side - EYE[0], ey = base[v * 3 + 1] - EYE[1], ez = base[v * 3 + 2] - EYE[2], far = Math.hypot(ex, ey, ez);
@@ -82,10 +84,13 @@ export function buildSurface(fig: Figure, build: Build): Surface {
   }
   const trunkPoints: number[][] = [], legPoints: Record<number, number[][]> = { 1: [], [-1]: [] };
   for (let v = 0; v < count; v += 1) if (arm[v] < 0.06) { const p = [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], y = p[1]; if (y > 0.74 && y < 1.36) trunkPoints.push(p); if (y > 0.112 && y < 0.86) legPoints[p[0] > 0 ? 1 : -1].push(p); }
+  // Trousers fall over the heel of the shoe and break on its instep in front.
+  const feet = (['L', 'R'] as const).map(S => { const own: number[][] = []; for (let v = 0; v < count; v += 1) if (arm[v] < 0.5 && base[v * 3 + 1] < 0.11 && base[v * 3] > 0 === (S === 'L')) own.push([base[v * 3], base[v * 3 + 1], base[v * 3 + 2]]); return { ...loftShoe(own, J('foot' + S), J('toe' + S)), foot: joints.indexOf('foot' + S), front: joints.indexOf('toe' + S) }; });
+  for (const f of feet) for (let o = 0; o < f.pos.length; o += 3) if (f.pos[o + 2] < J('footL')[2] + 0.012 && f.pos[o + 1] > 0.026) legPoints[f.pos[o] > 0 ? 1 : -1].push([f.pos[o], f.pos[o + 1], f.pos[o + 2]]);
   const hip = J('femL'), knee = J('tibL'), ankle = J('footL'), middle = (): [number, number] => [0, 0.015];
   const line = (side: number) => (y: number): [number, number] => { const [a, b] = y > knee[1] ? [hip, knee] : [knee, ankle], t = Math.min(1.2, Math.max(-0.2, (a[1] - y) / (a[1] - b[1]))); return [side * (a[0] + (b[0] - a[0]) * t), a[2] + (b[2] - a[2]) * t]; };
-  const over = drape(trunkPoints, 0.8, 1.32, middle, y => 0.009 + 0.01 * smooth(1.05, 0.88, y), a => 0.16 + 0.34 * Math.cos(a) ** 2);
-  const hips = drape(trunkPoints, 0.74, 0.96, middle, () => 0.005, () => 0.4), leg: Record<number, ReturnType<typeof drape>> = { 1: drape(legPoints[1], 0.1, 0.84, line(1), y => 0.007 + 0.012 * smooth(0.42, 0.14, y), () => 0.11), [-1]: drape(legPoints[-1], 0.1, 0.84, line(-1), y => 0.007 + 0.012 * smooth(0.42, 0.14, y), () => 0.11) };
+  const over = drape(trunkPoints, 0.8, 1.32, middle, y => 0.009 + 0.01 * smooth(1.05, 0.88, y), a => 0.3 + 0.2 * Math.cos(a) ** 2);
+  const hips = drape(trunkPoints, 0.74, 0.96, middle, y => 0.005 - 0.014 * smooth(0.885, 0.925, y), () => 0.4, 10), leg: Record<number, ReturnType<typeof drape>> = { 1: drape(legPoints[1], 0.02, 0.84, line(1), y => 0.007 + 0.012 * smooth(0.42, 0.14, y), () => 0.11, 44), [-1]: drape(legPoints[-1], 0.02, 0.84, line(-1), y => 0.007 + 0.012 * smooth(0.42, 0.14, y), () => 0.11, 44) };
   // A point almost on a line would leave a sliver there, so it counts as outside and its neighbours close the gap.
   for (const line of [tee, legs]) for (let v = 0; v < count; v += 1) if (line[v] > 0 && line[v] < 0.0035) line[v] = -1e-6;
   const source = { rest: base, indices, bones: fig.bones, weights: fig.weights, ao: fig.ao };
@@ -94,7 +99,7 @@ export function buildSurface(fig: Figure, build: Build): Surface {
   // Every edge point goes exactly on its line first, so a hem is straight and a cuff level.
   const seam = (v: number, by: number, way: readonly number[]) => { for (let k = 0; k < 3; k += 1) top.pos[v * 3 + k] += way[k] * by; }, along = (v: number) => axis.map((a, k) => (k || top.rest[v * 3] > 0 ? a : -a) / long);
   for (let v = 0; v < top.hem.length; v += 1) if (top.hem[v] < 1e-5) { const x = top.rest[v * 3], y = top.rest[v * 3 + 1], z = top.rest[v * 3 + 2]; if (share(top, v, isArm) > 0.5) seam(v, (SLEEVE - ((Math.abs(x) - shoulder[0]) * axis[0] + (y - shoulder[1]) * axis[1] + (z - shoulder[2]) * axis[2]) / long / long) * long, along(v)); else if (y < 1.1) seam(v, HEM - y, [0, 1, 0]); else seam(v, neckline(x, y, z), [0, 1, 0]); }
-  const cutAt = top.pos.slice(); relax(top.pos, 3, top.indices, 46, loose(top)); relax(pants.pos, 3, pants.indices, 30, loose(pants)); relax(top.ao, 1, top.indices, 12); relax(pants.ao, 1, pants.indices, 12);
+  const cutAt = top.pos.slice(); relax(top.pos, 3, top.indices, 46, loose(top)); relax(pants.pos, 3, pants.indices, 30, loose(pants).map((k, v) => k * smooth(0.62, 0.76, pants.rest[v * 3 + 1]))); relax(top.ao, 1, top.indices, 12); relax(pants.ao, 1, pants.indices, 12);
   // The tee: sleeves stand off the arm, the trunk hangs from chest and shoulder blades.
   // Near a hem, points may move out or in but not across it, or the edge would fray.
   for (let v = 0; v < top.hem.length; v += 1) { const o = v * 3, stay = 1 - smooth(0.008, 0.03, top.hem[v]); if (stay > 0) { const way = share(top, v, isArm) > 0.5 ? along(v) : [0, 1, 0], off = way.reduce((m, w, k) => m + w * (cutAt[o + k] - top.pos[o + k]), 0) * stay; for (let k = 0; k < 3; k += 1) top.pos[o + k] += way[k] * off; } }
@@ -109,28 +114,34 @@ export function buildSurface(fig: Figure, build: Build): Surface {
     const w = new Map<number, number>(); for (let k = 0; k < 4; k += 1) { const b = top.bones[v * 4 + k], x = top.weights[v * 4 + k]; if (thigh[b]) { w.set(b, (w.get(b) ?? 0) + x * 0.45); w.set(n, (w.get(n) ?? 0) + x * 0.55); } else w.set(b, (w.get(b) ?? 0) + x); } setWeights(top, v, w);
   }
   const pantsUp = normals(pants.pos, pants.indices), shank: Record<number, number> = {}; joints.forEach((b, i) => { if (/^(foot|toe)/.test(b)) shank[i] = joints.indexOf('tib' + b.slice(-1)); });
+  for (let o = 0; o < pants.pos.length; o += 1) pants.pos[o] += pantsUp[o] * 0.004;
+  // The shin has edges that cloth does not follow, so its points gather there. Between fittings they spread out evenly again.
+  // The cuffs reach the shoes: longer at the heel, resting on the instep in front.
+  const reach = (o: number) => { const y = pants.rest[o + 1], cuff = 0.034 + 0.046 * smooth(-0.05, 0.02, pants.rest[o + 2]), t = pants.hem[o / 3] < 1e-5 ? 0 : (y - CUFF) / (KNEE - CUFF); if (y < KNEE) pants.pos[o + 1] = cuff + (KNEE - cuff) * Math.max(0, t); };
+  const free = pants.hem.map((h, v) => smooth(0.001, 0.02, h) * smooth(CUFF, KNEE, pants.rest[v * 3 + 1]));
+  for (let round = 0; round < 5; round += 1) {
+    if (round) relax(pants.pos, 3, pants.indices, 8, free);
+    for (let o = 0; o < pants.pos.length; o += 3) {
+      const y = pants.rest[o + 1], side = pants.rest[o] > 0 ? 1 : -1, high = smooth(0.75, 0.84, y), was = [pants.pos[o], pants.pos[o + 2]]; reach(o); hang(pants.pos, o, leg[side], 1); const lower = [pants.pos[o], pants.pos[o + 2]]; pants.pos[o] = was[0]; pants.pos[o + 2] = was[1]; hang(pants.pos, o, hips, 1);
+      pants.pos[o] = lower[0] * (1 - high) + pants.pos[o] * high; pants.pos[o + 2] = lower[1] * (1 - high) + pants.pos[o + 2] * high;
+      if (y < 0.8) pants.pos[o] = side * Math.max(0.003, pants.pos[o] * side);
+    }
+  }
   for (let v = 0; v < pants.pos.length / 3; v += 1) {
     const o = v * 3, x = pants.rest[o], y = pants.rest[o + 1], z = pants.rest[o + 2], side = x > 0 ? 1 : -1, high = smooth(0.75, 0.84, y);
-    for (let k = 0; k < 3; k += 1) pants.pos[o + k] += pantsUp[o + k] * 0.004;
-    const was = [pants.pos[o], pants.pos[o + 1], pants.pos[o + 2]]; hang(pants.pos, o, leg[side], 1); const lower = [pants.pos[o], pants.pos[o + 2]]; pants.pos[o] = was[0]; pants.pos[o + 2] = was[2]; hang(pants.pos, o, hips, 1);
-    pants.pos[o] = lower[0] * (1 - high) + pants.pos[o] * high; pants.pos[o + 2] = lower[1] * (1 - high) + pants.pos[o + 2] * high;
-    if (y < 0.8) pants.pos[o] = side * Math.max(0.003, pants.pos[o] * side);
     const fold = crease(x * 11 + 7, y * 17 + z * 12, z * 11) * (0.0015 + 0.005 * smooth(0.34, 0.14, y) + 0.004 * bump(y, 0.5, 0.08)) + crease(x * 15, y * 4 + 3, z * 15) * 0.005 * bump(y, 0.68, 0.14);
     const [ax, az] = leg[side].axis(y), out = Math.hypot(pants.pos[o] - ax * (1 - high), pants.pos[o + 2] - az) || 1; pants.pos[o] += (pants.pos[o] - ax * (1 - high)) / out * fold; pants.pos[o + 2] += (pants.pos[o + 2] - az) / out * fold;
-    // The cuffs reach the shoes: longer at the heel, resting on the instep in front.
-    if (y < KNEE) { const cuff = 0.03 + 0.05 * smooth(-0.05, 0.02, z), t = pants.hem[v] < 1e-5 ? 0 : (y - CUFF) / (KNEE - CUFF); pants.pos[o + 1] = cuff + (KNEE - cuff) * Math.max(0, t); }
     const w = new Map<number, number>(); for (let k = 0; k < 4; k += 1) { const b = shank[pants.bones[v * 4 + k]] ?? pants.bones[v * 4 + k]; w.set(b, (w.get(b) ?? 0) + pants.weights[v * 4 + k]); } setWeights(pants, v, w);
   }
-  const level = pants.pos.slice(); relax(top.pos, 3, top.indices, 3); relax(pants.pos, 3, pants.indices, 3);
+  relax(top.pos, 3, top.indices, 3); relax(pants.pos, 3, pants.indices, 3); relax(pants.pos, 3, pants.indices, 9, free);
   for (let v = 0; v < top.hem.length; v += 1) { const o = v * 3, stay = 1 - smooth(0.012, 0.035, top.hem[v]); if (stay > 0) { const way = share(top, v, isArm) > 0.5 ? along(v) : [0, 1, 0]; seam(v, way.reduce((m, w, k) => m + w * (cutAt[o + k] - top.pos[o + k]), 0) * stay, way); } }
-  for (let v = 0; v < pants.hem.length; v += 1) if (pants.rest[v * 3 + 1] < KNEE) pants.pos[v * 3 + 1] = level[v * 3 + 1];
-  even(top); even(pants);
+  for (let o = 0; o < pants.pos.length; o += 3) reach(o);
+  even(top, 70); even(pants, 40);
 
   // What clothes cover is left out, so nothing can poke through them.
   const hidden = (v: number) => tee[v] > 0.03 || (arm[v] < 0.5 && base[v * 3 + 1] < HEM + 0.03);
   const keep: number[] = []; for (let i = 0; i < indices.length; i += 3) if (!(hidden(indices[i]) && hidden(indices[i + 1]) && hidden(indices[i + 2]))) keep.push(indices[i], indices[i + 1], indices[i + 2]);
   const nor = normals(pos, indices), slot = new Map<number, number>(), order: number[] = [], skinIndex = keep.map(v => { let i = slot.get(v); if (i === undefined) { i = order.length; order.push(v); slot.set(v, i); } return i; });
-  const feet = (['L', 'R'] as const).map(S => { const own: number[][] = []; for (let v = 0; v < count; v += 1) if (arm[v] < 0.5 && base[v * 3 + 1] < 0.11 && base[v * 3] > 0 === (S === 'L')) own.push([base[v * 3], base[v * 3 + 1], base[v * 3 + 2]]); return { ...loftShoe(own, J('foot' + S), J('toe' + S)), foot: joints.indexOf('foot' + S), front: joints.indexOf('toe' + S) }; });
   const total = order.length + top.pos.length / 3 + pants.pos.length / 3 + feet.reduce((m, f) => m + f.toe.length, 0);
   const out: Surface = { pos: new Float32Array(total * 3), nor: new Float32Array(total * 3), rest: new Float32Array(total * 3), extra: new Float32Array(total * 4), bones: new Uint8Array(total * 4), weights: new Uint8Array(total * 4), indices: new Uint32Array(skinIndex.length + top.indices.length + pants.indices.length + feet.reduce((m, f) => m + f.indices.length, 0)) };
   order.forEach((v, i) => {
@@ -141,7 +152,10 @@ export function buildSurface(fig: Figure, build: Build): Surface {
   });
   out.indices.set(skinIndex); let at = order.length, ix = skinIndex.length;
   for (const [s, made] of [[pants, MADE.trousers], [top, MADE.tee]] as const) {
-    out.pos.set(s.pos, at * 3); out.nor.set(normals(s.pos, s.indices), at * 3); out.rest.set(s.rest, at * 3); out.bones.set(s.bones, at * 4); out.weights.set(s.weights, at * 4);
+    // Cloth is stretched wide over a fine mesh in places. Calm normals keep its triangles out of the light.
+    const facing = normals(s.pos, s.indices); relax(facing, 3, s.indices, made === MADE.trousers ? 7 : 3);
+    for (let o = 0; o < facing.length; o += 3) { const l = Math.hypot(facing[o], facing[o + 1], facing[o + 2]) || 1; for (let k = 0; k < 3; k += 1) facing[o + k] /= l; }
+    out.pos.set(s.pos, at * 3); out.nor.set(facing, at * 3); out.rest.set(s.rest, at * 3); out.bones.set(s.bones, at * 4); out.weights.set(s.weights, at * 4);
     for (let v = 0; v < s.ao.length; v += 1) out.extra.set([0.35 + 0.65 * s.ao[v], share(s, v, isArm), s.hem[v], made], (at + v) * 4);
     for (let i = 0; i < s.indices.length; i += 1) out.indices[ix + i] = s.indices[i] + at;
     at += s.ao.length; ix += s.indices.length;

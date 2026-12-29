@@ -270,9 +270,10 @@ describe('Dawn afterwards', () => {
     expect(screen.getByTestId('reschedule-failed')).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'Tuesday, December 8', checked: true })).toBeTruthy();
     await press('Retry');
-    const notice = within(screen.getByTestId('studio-notice'));
+    const notice = within(screen.getByTestId('dawn-slip'));
     expect(notice.getByText('Moved to Tomorrow · 6:30 PM')).toBeTruthy();
     expect(notice.getByText('1 logged set kept with this workout.')).toBeTruthy();
+    expect(notice.getByRole('button', { name: 'Undo' })).toBeTruthy();
     await press('Dismiss');
     await press('Schedule');
     expect(screen.getByText('Today’s workout is moved to Tomorrow · 6:30 PM.')).toBeTruthy();

@@ -6,7 +6,7 @@ import { countOf, loadText, setLabel, type Snack } from '../model';
 import { Tap } from '../motion';
 import { Fold, Mark, useFold } from '../plan/fold';
 import { Chevron } from '../plan/MoveRow';
-import { Button, d, Txt, useGround, useLarge } from '../ui';
+import { Button, d, Txt, useLarge } from '../ui';
 import { fullDate, minutesOf, minutesText, weightOf, weightText, type Unit } from './data';
 import { g } from './tokens';
 
@@ -35,7 +35,7 @@ export function WorkoutEntry({ workout, unit, open, lit, toggle, recap, resume }
         <View style={s.words}>
           {large && <Txt role="small" tone="muted">{say(workout.savedAt, { weekday: 'short', month: 'short', day: 'numeric' })}</Txt>}
           <Txt role="strong">{workout.plan.name}</Txt>
-          <Txt role="small" tone="muted">{`${facts}${short ? `, ${workout.entries.length} of ${countOf(workout.plan.total, 'set')} done` : ''}`}</Txt>
+          <Txt role="small" tone="muted">{`${facts}${short ? `, ${workout.entries.length} of ${countOf(workout.plan.total, 'set')}` : ''}`}</Txt>
         </View>
         <Chevron open={open} />
       </Tap>
@@ -52,29 +52,29 @@ export function WorkoutEntry({ workout, unit, open, lit, toggle, recap, resume }
   );
 }
 
+/** Every set as it was done, one line for an exercise. A weight that changed between sets is written with its reps. */
 function SetsDone({ workout, unit }: { workout: Saved; unit: Unit }) {
-  const ground = useGround();
-  return workout.plan.moves.map(move => {
-    const sets = workout.entries.filter(entry => entry.moveId === move.id);
-    if (!sets.length) return null;
-    const same = sets.every(set => set.kg === sets[0].kg);
-    return (
-      <View key={move.id} style={s.move}>
-        <View style={s.moveName}>
-          <Txt role="strong">{move.name}</Txt>
-          {same && <Txt role="small" tone="muted">{loadText(sets[0].kg, unit)}</Txt>}
-        </View>
-        <View style={s.sets}>
-          {sets.map((set, n) => (
-            <View key={n} accessible accessibilityLabel={`${move.name}, set ${n + 1}, ${setLabel(set, unit)}`} style={[s.set, { backgroundColor: ground.panel }]}>
-              <Txt>{countOf(set.reps, 'rep')}</Txt>
-              {!same && <Txt role="small" tone="muted">{loadText(set.kg, unit)}</Txt>}
+  return (
+    <View style={s.moves}>
+      {workout.plan.moves.map(move => {
+        const sets = workout.entries.filter(entry => entry.moveId === move.id);
+        if (!sets.length) return null;
+        const same = sets.every(set => set.kg === sets[0].kg);
+        return (
+          <View key={move.id} accessible accessibilityLabel={`${move.name}. ${sets.map((set, n) => `Set ${n + 1}, ${setLabel(set, unit)}`).join('. ')}`} style={s.move}>
+            <View style={s.name}>
+              <Txt role="strong">{move.name}</Txt>
+              {same && <Txt role="small" tone="muted">{loadText(sets[0].kg, unit)}</Txt>}
             </View>
-          ))}
-        </View>
-      </View>
-    );
-  });
+            <View>
+              {same ? <Txt>{`${sets.map(set => set.reps).join(', ')} reps`}</Txt>
+                : sets.map((set, n) => <Txt key={n} role="small">{`${countOf(set.reps, 'rep')}, ${loadText(set.kg, unit)}`}</Txt>)}
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
 }
 
 /** A short burst of movement takes one slim line. */
@@ -98,10 +98,9 @@ const s = StyleSheet.create({
   words: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md, paddingVertical: d.gap.sm, minHeight: d.touch + d.gap.lg },
   details: { gap: d.gap.lg, paddingTop: d.gap.xs, paddingBottom: d.gap.xl },
-  move: { gap: d.gap.xs },
-  moveName: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: d.gap.sm },
-  sets: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm },
-  set: { paddingHorizontal: d.gap.md, paddingVertical: d.gap.sm, borderRadius: d.round.sm },
+  moves: { gap: d.gap.md },
+  move: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: d.gap.md },
+  name: { flexGrow: 1 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm },
   snack: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md, paddingVertical: d.gap.sm },
 });

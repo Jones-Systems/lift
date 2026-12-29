@@ -105,13 +105,13 @@ export function Rise({ children, index = 0, distance = 18, from = 'below', style
 }
 
 /** A bar that fills from its start to `share` (0 to 1) once it is seen, and moves on when the share changes. */
-export function Fill({ share, color, back, height, wait = 0, style }: {
-  share: number; color: string; back: string; height: number; wait?: number; style?: StyleProp<ViewStyle>;
+export function Fill({ share, color, back, height, wait = 0, there = false, style }: {
+  share: number; color: string; back: string; height: number; wait?: number; /** Already at its share when it appears. */ there?: boolean; style?: StyleProp<ViewStyle>;
 }) {
   const reduced = useReduceMotion();
-  const [seen, see] = useState(reduced);
-  const ref = useFirstSight(() => see(true), !reduced);
-  const x = useSharedValue(reduced ? share : 0);
+  const [seen, see] = useState(reduced || there);
+  const ref = useFirstSight(() => see(true), !reduced && !there);
+  const x = useSharedValue(reduced || there ? share : 0);
   useEffect(() => {
     x.value = reduced ? share : withDelay(wait, withTiming(seen ? share : 0, { duration: 620, easing: lift }));
     return () => cancelAnimation(x);

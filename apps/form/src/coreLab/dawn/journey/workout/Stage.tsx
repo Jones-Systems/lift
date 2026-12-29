@@ -20,7 +20,10 @@ export function useDemo(move: Move, enabled: boolean) {
 }
 export type Demo = ReturnType<typeof useDemo>;
 
-/** The person doing the exercise, on the open color. `children` stand in the corners above it. */
+/**
+ * The person doing the exercise, on the open color. `children` stand down the left side. Everyone faces right, so the
+ * buttons keep to the corners that heads and feet do not reach.
+ */
 export function Stage({ move, kg, demo, children, style }: {
   move: Move; kg: number; demo: Demo; children?: ReactNode; style?: StyleProp<ViewStyle>;
 }) {
@@ -44,6 +47,6 @@ export function Aside({ label, text = label, icon, hint, onPress }: { label: str
 }
 
 const s = StyleSheet.create({
-  turn: { right: d.gap.lg },
+  turn: { right: d.gap.lg, top: d.gap.sm, bottom: undefined },
   aside: { minHeight: d.touch, paddingHorizontal: d.gap.lg, borderRadius: d.round.full, flexDirection: 'row', alignItems: 'center', gap: d.gap.sm },
 });
