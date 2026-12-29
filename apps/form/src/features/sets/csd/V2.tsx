@@ -2,7 +2,7 @@
 // It names what the next press adds before you press it. (Pattern: zooming a map in and out.)
 import { useState } from 'react';
 import { Box, Btn, Care, Glyph, Link, Page, Phone, Rise, SetScreen, StartBtn, T, useApp, useUI, type App } from './kit';
-import { Deeper, Fact, PlanList } from './parts';
+import { Credit, Deeper, Fact, Person, PlanList } from './parts';
 import { factsOf, firstOf, names, SCREENS, WORKOUT, type PieceId, type Screen, type StateName } from './model';
 
 const STEPS: Record<Screen, readonly number[]> = { today: [0, 2, 4, 6], set: [0, 2, 4, 7], progress: [1, 2, 4, 6] };
@@ -62,10 +62,10 @@ export default function V2({ state }: { state: StateName }) {
     <Phone app={{ ...app, go }} tabs={app.tab !== 'workout' || app.workout.status !== 'on'}>
       {app.tab === 'today' ? (
         <Page id="today" grow gap={16} foot={<Box gap={10}>{dial}<StartBtn app={app} /></Box>}>
-          {level === 0 ? <Box h={short ? 4 : 90} /> : null}
           <Box gap={6}><T f="title" s={level === 0 ? 52 : level === 1 ? 42 : 32} head>{WORKOUT.name}</T><T s={level === 0 ? 22 : 18}>{level === 0 ? `Three movements, about ${WORKOUT.minutes} minutes.` : `${factsOf(app.account).weekday}, about ${WORKOUT.minutes} minutes`}</T></Box>
           {back}{ids.map((id) => <Piece key={`${id}-${app.account}`} id={id} app={app} fresh={fresh.includes(id)} />)}
-          <Care account={app.account} />
+          {level === 0 && !back ? <Box flex={1} align="center" just="center"><Person move={app.move} h={short ? 130 : 290} w={330} /></Box> : null}
+          <Care account={app.account} />{level === 0 && !back ? <Credit /> : null}
         </Page>
       ) : app.tab === 'workout' ? <SetScreen app={app} under={dial}>{ids.map((id) => <Piece key={id} id={id} app={app} fresh={fresh.includes(id)} />)}</SetScreen> : (
         <Page id="progress" gap={22} foot={dial}><T f="title" s={32} head>Progress</T>{ids.map((id, i) => <Piece key={`${id}-${app.account}`} id={id} app={app} fresh={fresh.includes(id)} big={i === 0} />)}</Page>

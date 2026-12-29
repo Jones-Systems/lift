@@ -41,10 +41,12 @@ function LongProgress({ app }: { app: App }) {
 
 export default function V6({ state }: { state: StateName }) {
   const app = useApp(state), { short: small } = useUI(), today: Day = app.account === 'back' ? 'Sun' : 'Tue', fresh = state === 'start' || state === 'new';
-  const [long, setLong] = useState<readonly Day[]>(fresh ? [] : ['Sun']), [draft, setDraft] = useState<readonly Day[] | null>(null), [at, setAt] = useState<Day>(today), [early, setEarly] = useState(false), [missed, setMissed] = useState(!fresh);
+  const [long, setLong] = useState<readonly Day[]>(fresh ? [] : ['Sun']), [draft, setDraft] = useState<readonly Day[] | null>(null), [pick, setPick] = useState<Day | null>(null), [early, setEarly] = useState(false), [missed, setMissed] = useState(!fresh);
   const [note, setNote] = useState<{ text: string; undo: readonly Day[] } | null>(null), [asked, setAsked] = useState(false), [see, setSee] = useState<Day>('Tue');
+  const at = pick ?? today, setAt = (d: Day) => setPick(d === today ? null : d);
   const isLong = long.includes(today) || early, name = FULL[today], first = movesOf(app.account)[0];
-  const go = (t: App['tab']) => { setNote(null); setAt(today); app.go(t); };
+  const go = (t: App['tab']) => { setNote(null); setPick(null); app.go(t); };
+  const live: App = { ...app, go, jump: (a) => { setNote(null); setPick(null); setEarly(false); setAsked(false); setDraft(null); app.jump(a); } };
   const next = DAYS.find((d) => long.includes(d) && DAYS.indexOf(d) > DAYS.indexOf(today)) ?? DAYS.find((d) => long.includes(d));
   const save = (days: readonly Day[]) => { setNote({ text: days.length ? `The long page now comes on ${said(days)}.` : 'Every day is a short page now.', undo: long }); setLong(days); setDraft(null); setEarly(false); };
 
@@ -66,6 +68,7 @@ export default function V6({ state }: { state: StateName }) {
       </Phone>
     );
   }
+  const say = (id: PieceId) => app.piecesFor('set').find((x) => x.id === id)!.say, trend = app.piecesFor('set').find((x) => x.id === 'trend')!;
   const other = at !== today && app.tab === 'today', longHere = other ? long.includes(at) : isLong;
   const head = <Week long={long} at={at} today={today} onDay={setAt} id="day" />;
   const change = <Link onPress={() => setDraft(long.length ? long : ['Sun'])} id="change-days" c="soft">{long.length ? 'Change your days' : 'Choose a day for the long page'}</Link>;
@@ -77,7 +80,7 @@ export default function V6({ state }: { state: StateName }) {
     </>
   );
   return (
-    <Phone app={{ ...app, go }} tabs={app.tab !== 'workout' || app.workout.status !== 'on'}>
+    <Phone app={live} tabs={app.tab !== 'workout' || app.workout.status !== 'on'}>
       {app.tab === 'today' ? (
         <Page id="today" grow gap={small ? 14 : 20} foot={other ? <Btn kind="quiet" onPress={() => setAt(today)} id="to-today">{`Back to ${name}`}</Btn> : <StartBtn app={app} />}>
           {head}{changed}
@@ -91,8 +94,8 @@ export default function V6({ state }: { state: StateName }) {
           {other ? null : change}<Care account={app.account} />
         </Page>
       ) : app.tab === 'workout' ? (
-        <SetScreen app={app}>
-          {isLong ? <Box gap={14}>{(['last', 'effort', 'rest', 'pace', 'plates', 'trend'] as const).map((id) => { const p = app.piecesFor('set').find((x) => x.id === id)!; return <Box key={id} gap={6}><T>{p.say}</T>{p.series ? <Weeks key={app.workout.move} piece={p} account={app.account} h={84} /> : null}</Box>; })}{early ? <Link onPress={() => setEarly(false)} id="shorter" c="soft">Back to short</Link> : null}</Box>
+        <SetScreen app={live}>
+          {isLong ? <Box gap={14}><T>{`${say('last')} ${say('effort')}`}</T><T>{`${say('plates')} ${say('pace')} ${say('rest')}`}</T><Box gap={6}><T>{say('trend')}</T>{trend.series ? <Weeks key={app.workout.move} piece={trend} account={app.account} h={84} /> : null}</Box>{early ? <Link onPress={() => setEarly(false)} id="shorter" c="soft">Back to short</Link> : null}</Box>
             : <Link onPress={() => setEarly(true)} id="long-now">{`Long for the rest of ${name}`}</Link>}
         </SetScreen>
       ) : (

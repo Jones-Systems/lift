@@ -48,5 +48,6 @@ faces. 10 "allow once" and "while using the app".
 - Numbers carry a unit and a time span. A week with nothing logged says that;
   it is never drawn as zero.
 - No level has a name that ranks the person.
-- No figure is shown. This feature is about words and numbers, and seeing a
-  movement does not help someone choose how much to read.
+- The app's 3D person appears as a still, in plain muted clothes, only beside a
+  movement you are about to do. Stills were rendered from the figure already in
+  this app, so its credit line is kept on every screen that shows one.

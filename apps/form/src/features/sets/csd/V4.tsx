@@ -3,8 +3,8 @@
 // itself. It also offers the reverse: to fold away what you stopped reading. (Pattern: "always allow?" in a phone.)
 import { useState } from 'react';
 import { Switch } from 'react-native';
-import { Box, Btn, Care, Changed, Glyph, IconBtn, Link, Page, Phone, Rise, SetScreen, StartBtn, T, useApp, useUI, type App } from './kit';
-import { Deeper, Heading } from './parts';
+import { Box, Btn, Care, Changed, Glyph, IconBtn, Link, Page, Phone, Reveal, Rise, SetScreen, StartBtn, T, useApp, useUI, type App } from './kit';
+import { Credit, Deeper, Heading, PlanList } from './parts';
 import { ASK_AFTER, factsOf, nameOf, ORDER, SCREEN_NAME, SCREENS, screenOf, shouldAsk, WORKOUT, type Habit, type PieceId, type Screen, type StateName } from './model';
 
 type Habits = Partial<Record<PieceId, Habit>>;
@@ -30,8 +30,8 @@ export default function V4({ state }: { state: StateName }) {
 
   const kept = (id: PieceId) => (
     <Box gap={4}>
-      <Box row just="space-between" align="center"><T s={19} w={7}>{nameOf(id)}</T>{id === 'plan' ? null : <Link onPress={() => answer(id, 'none', `${nameOf(id)} is folded again. Nothing is deleted.`)} id={`fold-${id}`} c="soft">Fold</Link>}</Box>
-      <Deeper piece={piece(id)} app={app} h={88} />
+      {id === 'plan' ? null : <Box row just="space-between" align="center"><T s={19} w={7}>{nameOf(id)}</T><Link onPress={() => answer(id, 'none', `${nameOf(id)} is folded again. Nothing is deleted.`)} id={`fold-${id}`} c="soft">Fold</Link></Box>}
+      {id === 'plan' ? <PlanList account={app.account} s={18} pics /> : <Deeper piece={piece(id)} app={app} h={88} />}
     </Box>
   );
   const middle = (s: Screen) => (
@@ -42,7 +42,7 @@ export default function V4({ state }: { state: StateName }) {
         <Box row wrap gap={8}>{folded(s).map((id) => (
           <Box key={id} onPress={() => tap(id)} id={`look-${id}`} label={nameOf(id)} expanded={open === id} row gap={7} align="center" minH={46} px={16} r={23} bg={open === id ? 'wash' : 'quiet'}><T s={17} w={6} cap={1.6}>{nameOf(id)}</T><Glyph n={open === id ? 'chevron-up' : 'chevron-down'} s={16} c="soft" /></Box>))}</Box>
         {open && folded(s).includes(open) ? (
-          <Rise key={open}><Box gap={12} pt={4}>
+          <Reveal key={open}><Rise><Box gap={12} pt={4}>
             <Deeper key={open} piece={piece(open)} app={app} h={96} />
             {asking && shouldAsk(habits[open]) ? (
               <Box id="ask" bg="wash" r={22} p={16} gap={10} live>
@@ -50,7 +50,7 @@ export default function V4({ state }: { state: StateName }) {
                 <Box row wrap gap={8}><Btn small onPress={() => answer(open, 'leave', 'It will be open here from now on.')} id="leave-open">Leave it open</Btn><Btn small kind="line" onPress={() => answer(open, 'never', 'Fine. Form will not ask about this one again.')} id="dont-ask">No, keep it folded</Btn></Box>
               </Box>
             ) : null}
-          </Box></Rise>
+          </Box></Rise></Reveal>
         ) : null}
         {said && said.at !== 'top' && folded(s).includes(said.at) ? <Changed text={said.text} onUndo={undo} /> : null}
       </Box>
@@ -82,7 +82,7 @@ export default function V4({ state }: { state: StateName }) {
   }
   return (
     <Phone app={{ ...app, go }} tabs={app.tab !== 'workout' || app.workout.status !== 'on'}>
-      {app.tab === 'today' ? <Page id="today" gap={18} foot={<StartBtn app={app} />}><Heading title={WORKOUT.name} sub={`${factsOf(app.account).weekday}, about ${WORKOUT.minutes} minutes`} right={eye} s={36} />{reverse}{middle('today')}<Care account={app.account} /></Page>
+      {app.tab === 'today' ? <Page id="today" gap={18} foot={<StartBtn app={app} />}><Heading title={WORKOUT.name} sub={`${factsOf(app.account).weekday}, about ${WORKOUT.minutes} minutes`} right={eye} s={36} />{reverse}{middle('today')}<Care account={app.account} /><Credit /></Page>
         : app.tab === 'workout' ? <SetScreen app={app} corner={eye}>{middle('set')}</SetScreen>
           : <Page id="progress" gap={18}><Heading title={app.account === 'new' ? 'Your progress starts here' : piece('workouts').say} right={eye} s={32} />{app.account === 'new' ? null : <T>{piece('workouts').more}</T>}{middle('progress')}</Page>}
     </Phone>

@@ -3,7 +3,7 @@
 // (Pattern: "allow once" and "while using the app".)
 import { useEffect, useRef, useState } from 'react';
 import { Box, Btn, Care, Glyph, Link, Page, Phone, Rise, SetScreen, StartBtn, T, useApp, useUI, Weeks, type App } from './kit';
-import { Fact, PlanList } from './parts';
+import { Credit, Fact, Person, PlanList } from './parts';
 import { factsOf, kg, loanEnds, movesOf, WORKOUT, type Loan, type Piece, type PieceId, type StateName } from './model';
 
 const SPAN: Record<Loan, string> = { look: 'for this look', set: 'until you log this set', workout: 'until this workout ends', stay: 'until you change it' };
@@ -25,6 +25,7 @@ export default function V10({ state }: { state: StateName }) {
   const inSet = screen === 'set' && app.workout.status === 'on', options: readonly Loan[] = app.workout.status === 'on' ? (inSet ? ['look', 'set', 'workout', 'stay'] : ['look', 'workout', 'stay']) : ['look', 'stay'];
   const give = (event: Parameters<typeof loanEnds>[1]) => { setEnded(null); setChoosing(false); if (loan && loanEnds(loan, event)) { setEnded(loan); setLoan(null); } };
   const go = (t: App['tab']) => { if (t !== app.tab) give('leave-screen'); app.go(t); };
+  const live: App = { ...app, go, jump: (a) => { setLoan(loan === 'stay' ? loan : null); setEnded(null); setChoosing(false); setAsked(false); app.jump(a); } };
   const ticks = useRef(app.ticks), status = useRef(app.workout.status);
   useEffect(() => { if (app.ticks !== ticks.current) { ticks.current = app.ticks; give('log-set'); } if (status.current !== app.workout.status) { if (app.workout.status === 'done') give('finish-workout'); status.current = app.workout.status; } });
   const borrow = (l: Loan = inSet ? 'set' : 'look') => { setUsed(true); setEnded(null); setLoan(l); setChoosing(false); };
@@ -44,17 +45,17 @@ export default function V10({ state }: { state: StateName }) {
   const p = app.piecesFor('progress');
   const Head = (title: string, sub: string, s: number) => <Box row align="flex-start" just="space-between" gap={8}><Box flex={1}><T f="title" s={s} head>{title}</T><T s={16} c="soft">{sub}</T></Box></Box>;
   return (
-    <Phone app={{ ...app, go }} tabs={app.tab !== 'workout' || app.workout.status !== 'on'}>
+    <Phone app={live} tabs={app.tab !== 'workout' || app.workout.status !== 'on'}>
       {app.tab === 'today' ? (
         <Page id="today" grow gap={16} foot={<StartBtn app={app} />}>
           {loan ? <>{back ?? bar}{Head(WORKOUT.name, `${factsOf(app.account).weekday}, about ${WORKOUT.minutes} min`, 30)}<Rise key="full"><Full app={app} /></Rise></> : (
             <><Box row just="space-between" align="center"><T c="soft" flex={1}>{`${factsOf(app.account).weekday}, about ${WORKOUT.minutes} min`}</T>{button}</Box>{bar}{hint}
               <Box flex={1} just="center" gap={6}><T s={20} c="soft">{WORKOUT.name} starts with</T><T s={short ? 38 : 46} f="title" head>{first.name}</T>
-                <Box row align="flex-end" gap={22} pt={10}><Box><T s={44} w={7} lh={1.05}>{`3 × ${first.reps}`}</T><T c="soft">sets and reps</T></Box><Box><T s={44} w={7} lh={1.05}>{kg(first.kg)}</T><T c="soft">to start with</T></Box></Box></Box></>
+                <Box row align="center" gap={6}><Box gap={18} pt={8}><Box><T s={44} w={7} lh={1.05}>{`3 × ${first.reps}`}</T><T c="soft">sets and reps</T></Box><Box><T s={44} w={7} lh={1.05}>{kg(first.kg)}</T><T c="soft">to start with</T></Box></Box><Box flex={1} align="flex-end"><Person move={first} h={short ? 170 : 250} w={short ? 190 : 230} /></Box></Box></Box></>
           )}
-          <Care account={app.account} />
+          <Care account={app.account} />{loan ? null : <Credit />}
         </Page>
-      ) : app.tab === 'workout' ? <SetScreen app={app} corner={button} under={bar}>{loan ? <Rise key="full"><Full app={app} /></Rise> : hint}</SetScreen> : (
+      ) : app.tab === 'workout' ? <SetScreen app={live} corner={button} under={bar}>{loan ? <Rise key="full"><Full app={app} /></Rise> : hint}</SetScreen> : (
         <Page id="progress" grow gap={18}>
           {loan ? <>{bar}{Head('Progress', app.account === 'new' ? 'Nothing logged yet' : `Last 8 full weeks, ${factsOf(app.account).range}`, 28)}<Rise key="full"><Full app={app} /></Rise></> : (
             <><Box row just="space-between" align="center"><T c="soft" flex={1}>Progress</T>{button}</Box>{bar}{hint}

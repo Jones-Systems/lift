@@ -106,6 +106,17 @@ export function Rise({ children, from = 10, style, delay = 0 }: { children: Reac
   return <Animated.View style={[{ opacity: at, transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }] }, style]}>{children}</Animated.View>;
 }
 
+/** Brings what just opened into view when a tap opened it past the edge of the screen (web preview). */
+export function Reveal({ children }: { children: ReactNode }) {
+  const { calm } = useUI(), ref = useRef<View>(null);
+  useEffect(() => {
+    const go = () => (ref.current as unknown as { scrollIntoView?: (o: object) => void } | null)?.scrollIntoView?.({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+    const timer = setTimeout(go, 60);
+    return () => clearTimeout(timer);
+  }, [calm]);
+  return <View ref={ref} style={{ scrollMarginBottom: corner.tray, scrollMarginTop: corner.tray } as unknown as ViewStyle}>{children}</View>;
+}
+
 /** Care notes show at every level, on every version. There is no control for them. */
 export function Care({ account, short }: { account: Account; short?: boolean }) {
   return (
@@ -191,7 +202,7 @@ export function Phone({ app, children, over, tabs = true, bg = 'paper' }: { app:
               <Box px={17} py={5} r={18} bg={on ? 'quiet' : undefined}><Glyph n={x.icon} s={23} c={on ? 'ink' : 'soft'} /></Box><T s={14} w={on ? 7 : 4} c={on ? 'ink' : 'soft'} cap={1.25}>{x.name}</T>
             </Box>); })}
         </Box>
-      ) : <Box h={short ? 6 : 24} />}
+      ) : <Box h={short ? 6 : 24} bg={app.tab === 'workout' && app.workout.status === 'on' ? 'panel' : undefined} />}
       {over}
       {short ? null : <SimulatedChrome />}
     </Box>

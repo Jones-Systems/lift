@@ -1,7 +1,7 @@
 // 5. Refined: a short note that unfolds. Each screen is a few plain sentences. An underlined phrase grows, inside its own
 // sentence, into the figures behind it, and folds back the same way. (Pattern: stretchtext, and margin notes in a book.)
 import { useState, type ReactNode } from 'react';
-import { Text } from 'react-native';
+import { Platform, Text } from 'react-native';
 import { Box, Btn, Care, Changed, Link, Page, Phone, Rise, SetScreen, StartBtn, T, useApp, useUI, Weeks, type App } from './kit';
 import { face } from './tokens';
 import { factsOf, kg, movesOf, nameOf, screenOf, SETS, WORKOUT, type PieceId, type Screen, type StateName } from './model';
@@ -23,7 +23,7 @@ function noteOf(app: App, screen: Screen): Note {
   ];
   if (screen === 'set') return [
     `Set ${app.workout.set + 1} of ${SETS}. ${NUMBER[m.reps][0].toUpperCase()}${NUMBER[m.reps].slice(1)} ${m.many} with ${kg(m.kg)}, `,
-    ...(m.last.length ? [{ id: 'last', short: back ? 'less than last time' : m.kg > m.lastKg ? 'a little more than on Sunday' : 'the same as on Sunday', long: `where ${back ? 'on 6 December' : 'on Sunday'} you did ${m.last.join(', ')} with ${kg(m.lastKg)}` } as Phrase] : ['your first time with this one']),
+    ...(m.last.length ? [{ id: 'last', short: back ? 'less than last time' : m.kg > m.lastKg ? 'a little more than on Sunday' : 'the same as on Sunday', long: `where ${back ? 'on 6 December' : 'on Sunday'} you did ${m.last.join(', ')} reps with ${kg(m.lastKg)}` } as Phrase] : ['your first time with this one']),
     '. Stop ', { id: 'effort', short: 'with a little left', long: 'while you could still do about two more, or as soon as a rep slows right down' }, ', at ', { id: 'pace', short: 'an easy pace', long: `an easy pace, ${m.pace.replace(', ', ' and ')}` },
     ', then rest ', { id: 'rest', short: m.restMin === 2 ? 'two minutes' : 'a minute and a half', long: `${m.restMin === 2 ? 'two minutes' : 'a minute and a half'}, or longer if you want it` }, '. On the bar: ',
     { id: 'plates', short: `${kg(m.kg)} in all`, long: app.piecesFor('set').find((p) => p.id === 'plates')!.say.replace(/\.$/, '').replace(/^(\w)/, (c) => c.toLowerCase()) }, '.',
@@ -41,7 +41,7 @@ function NoteText({ note, open, onTap, s }: { note: Note; open: readonly PieceId
   return (
     <Text allowFontScaling={false} style={{ fontFamily: face.serif, fontSize: px, lineHeight: Math.max(px * 1.56, px + 16), color: look.ink }}>
       {note.map((x, i): ReactNode => (typeof x === 'string' ? x : (
-        <Text key={`${x.id}-${i}`} testID={`phrase-${x.id}`} onPress={() => onTap(x.id)} accessibilityRole="button" accessibilityHint={open.includes(x.id) ? 'Folds this phrase' : 'Opens this phrase'}
+        <Text key={`${x.id}-${i}`} testID={`phrase-${x.id}`} onPress={() => onTap(x.id)} accessibilityRole={Platform.OS === 'web' ? 'link' : 'button'} accessibilityHint={open.includes(x.id) ? 'Folds this phrase' : 'Opens this phrase'}
           style={{ color: look.accent, fontFamily: open.includes(x.id) ? face.serifTitle : face.serif, textDecorationLine: open.includes(x.id) ? 'none' : 'underline', textDecorationColor: look.mark, backgroundColor: open.includes(x.id) ? look.wash : undefined }}>{open.includes(x.id) ? x.long : x.short}</Text>
       )))}
     </Text>
@@ -58,12 +58,13 @@ export default function V5({ state }: { state: StateName }) {
   const all = phrases.length > 0 && phrases.every((x) => open.includes(x));
   const save = (ids: readonly PieceId[], text: string) => { setWas({ ids: kept, text }); setKept(ids); setNow(null); };
   const go = (t: App['tab']) => { setNow(null); setWas(null); app.go(t); };
+  const live: App = { ...app, go, jump: (a) => { setNow(null); setWas(null); setAsked(false); app.jump(a); } };
   const charts = screen === 'progress' ? open.filter((x) => ['workouts', 'lift', 'hard'].includes(x) && phrases.includes(x)) : [];
   const foot = (
     <Box gap={6} mt={4}>
       {!used && phrases.length ? <T c="soft">Tap an underlined phrase and it opens in the sentence. Tap again to fold it.</T> : null}
-      {was ? <Changed plain text={was.text} onUndo={() => { setKept(was.ids); setWas(null); }} />
-        : differs ? <Rise><Box gap={2}><T c="soft">{here(open).length > here(kept).length ? 'Longer for now. It folds when you leave this screen.' : 'Shorter for now. It opens again next time.'}</T><Box row wrap gap={18}><Link onPress={() => save(open, 'Kept. This note will read like this next time.')} id="keep-note">Keep it like this</Link><Link onPress={() => setNow(null)} id="put-back" c="soft">Put it back</Link></Box></Box></Rise>
+      {was ? <Changed plain text={was.text} onUndo={() => { setKept(was.ids); setWas(null); }} /> : null}
+      {differs ? <Rise><Box gap={2}><T c="soft">{here(open).length > here(kept).length ? 'Longer for now. It folds when you leave this screen.' : 'Shorter for now. It opens again next time.'}</T><Box row wrap gap={18}><Link onPress={() => save(open, 'Kept. This note will read like this next time.')} id="keep-note">Keep it like this</Link><Link onPress={() => setNow(null)} id="put-back" c="soft">Put it back</Link></Box></Box></Rise>
           : phrases.length ? <Box row wrap gap={18}>{!all ? <Link onPress={() => { setUsed(true); setNow([...new Set([...open, ...phrases])]); }} id="open-all" c="soft">Open the whole note</Link> : null}{here(open).length ? <Link onPress={() => save(kept.filter((x) => screenOf(x) !== screen), 'Short again. Nothing you logged is deleted.')} id="fold-all" c="soft">Make it short</Link> : null}</Box> : null}
     </Box>
   );
@@ -73,9 +74,9 @@ export default function V5({ state }: { state: StateName }) {
       <Box row gap={10}><Btn small kind="quiet" onPress={() => { setAsked(true); }} id="keep">Long, as before</Btn><Btn small kind="quiet" onPress={() => { setAsked(true); save([], 'Short, on every screen. The rest is one tap away.'); }} id="short">Short</Btn></Box></Box>
   ) : null;
   return (
-    <Phone app={{ ...app, go }} tabs={app.tab !== 'workout' || app.workout.status !== 'on'}>
+    <Phone app={live} tabs={app.tab !== 'workout' || app.workout.status !== 'on'}>
       {app.tab === 'today' ? <Page id="today" grow gap={16} foot={<StartBtn app={app} />}><T c="soft">{factsOf(app.account).day}</T>{back}{text}{foot}<Box flex={1} /><Care account={app.account} /></Page>
-        : app.tab === 'workout' ? <SetScreen app={app} cue>{text}{foot}</SetScreen>
+        : app.tab === 'workout' ? <SetScreen app={live}>{text}{foot}</SetScreen>
           : <Page id="progress" grow gap={18}><T f="title" s={32} head>How it is going</T>{text}{charts.map((id) => { const p = app.piecesFor('progress').find((x) => x.id === id)!; return <Rise key={`${id}-${app.account}`}><Box gap={8}><T w={6}>{`${nameOf(id)}, ${id === 'lift' ? 'best set of 8 in kg' : id === 'hard' ? 'reps left' : 'each week'}`}</T><Weeks piece={p} account={app.account} h={90} /></Box></Rise>; })}{foot}</Page>}
     </Phone>
   );

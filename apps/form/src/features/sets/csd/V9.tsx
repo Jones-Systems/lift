@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { TextInput } from 'react-native';
 import { Box, Btn, Care, Changed, Glyph, Link, Page, Phone, Rise, SetScreen, StartBtn, T, Tray, useApp, useUI, Weeks, type App } from './kit';
+import { Credit, Person, wideOnes } from './parts';
 import { face, phone } from './tokens';
 import { EVERYTHING, factsOf, kg, movesOf, nameOf, NOTHING_MORE, ORDER, SCREEN_NAME, SCREENS, screenOf, USUAL, WORKOUT, type PieceId, type Screen, type Shown, type StateName } from './model';
 
@@ -13,8 +14,8 @@ const SUNDAY: Setup = { name: 'Sunday', shown: { today: EVERYTHING.today, set: [
 const NAMES = ['Tuesday', 'Sunday', 'Quick look', 'Planning'];
 
 /** A piece on the screen. While arranging, it can go back to the tray or move earlier. */
-function Tile({ id, app, editing, onOff, onUp, isFirst }: { id: PieceId; app: App; editing: boolean; onOff: () => void; onUp: () => void; isFirst: boolean }) {
-  const p = app.piecesFor(screenOf(id)).find((x) => x.id === id)!, wide = !!p.series || id === 'plan' || !!p.empty;
+function Tile({ id, app, editing, onOff, onUp, isFirst, wide }: { id: PieceId; app: App; wide: boolean; editing: boolean; onOff: () => void; onUp: () => void; isFirst: boolean }) {
+  const p = app.piecesFor(screenOf(id)).find((x) => x.id === id)!;
   return (
     <Box w={wide ? '100%' : '48.4%'} bg="panel" r={wide ? 26 : 20} p={16} gap={5} id={`tile-${id}`} line={editing ? 'all' : undefined} lineInk="mark" up={editing ? undefined : 'soft'}>
       <T s={16} w={6} c="soft">{p.name}</T>
@@ -40,9 +41,10 @@ export default function V9({ state }: { state: StateName }) {
   const pill = (
     <Box onPress={() => setMenu(true)} id="setups" label={`Setup: ${at}. Change or arrange`} row gap={7} align="center" px={14} minH={44} r={16} bg="quiet" maxW={190}><T s={16} w={6} cap={1.3} lines={1}>{at}</T><Glyph n="chevron-down" s={16} /></Box>
   );
+  const wide = wideOnes(ids, (id) => { const p = app.piecesFor(screen).find((x) => x.id === id)!; return id === 'plan' || !!p.series || !!p.empty; });
   const tiles = (
     <Box row wrap just="space-between" style={{ rowGap: phone.tile }}>
-      {ids.map((id, i) => <Tile key={`${id}-${app.account}`} id={id} app={app} editing={!!draft} isFirst={i === 0} onOff={() => put(ids.filter((x) => x !== id))} onUp={() => { const next = [...ids]; [next[i - 1], next[i]] = [next[i], next[i - 1]]; put(next); }} />)}
+      {ids.map((id, i) => <Tile key={`${id}-${app.account}`} id={id} app={app} wide={wide.includes(id)} editing={!!draft} isFirst={i === 0} onOff={() => put(ids.filter((x) => x !== id))} onUp={() => { const next = [...ids]; [next[i - 1], next[i]] = [next[i], next[i - 1]]; put(next); }} />)}
     </Box>
   );
   const tray = (
@@ -76,7 +78,7 @@ export default function V9({ state }: { state: StateName }) {
   ) : null;
   return (
     <Phone app={{ ...app, go }} tabs={!draft && (app.tab !== 'workout' || app.workout.status !== 'on')} over={over}>
-      {app.tab === 'today' ? <Page id="today" gap={14} foot={draft ? done : <StartBtn app={app} />}>{heading(WORKOUT.name, `${factsOf(app.account).weekday}, about ${WORKOUT.minutes} min, 3 movements`)}{changed}{back}{invite}{ids.length ? tiles : draft ? <T s={16} c="soft">Nothing extra on this screen.</T> : <Rise><Box pt={34} pb={20} gap={8}><T s={20} c="soft">First</T><T s={42} w={7}>{movesOf(app.account)[0].name}</T><T s={20}>{`3 sets of ${movesOf(app.account)[0].reps} with ${kg(movesOf(app.account)[0].kg)}`}</T></Box></Rise>}{draft ? tray : null}<Care account={app.account} /></Page>
+      {app.tab === 'today' ? <Page id="today" gap={14} foot={draft ? done : <StartBtn app={app} />}>{heading(WORKOUT.name, `${factsOf(app.account).weekday}, about ${WORKOUT.minutes} min, 3 movements`)}{changed}{back}{invite}{ids.length ? tiles : draft ? <T s={16} c="soft">Nothing extra on this screen.</T> : <Rise><Box bg="panel" r={26} p={18} up="soft"><T s={16} w={6} c="soft">First</T><T s={34} w={7}>{movesOf(app.account)[0].name}</T><T s={18}>{`3 sets of ${movesOf(app.account)[0].reps} with ${kg(movesOf(app.account)[0].kg)}`}</T><Box align="center"><Person move={movesOf(app.account)[0]} h={230} w={290} /></Box></Box></Rise>}{draft ? tray : null}<Care account={app.account} />{ids.length || draft ? null : <Credit />}</Page>
         : app.tab === 'workout' ? <SetScreen app={app} corner={draft ? undefined : pill}>{changed}{tiles}{draft ? <>{tray}{done}</> : null}</SetScreen>
           : <Page id="progress" gap={14} foot={draft ? done : undefined}>{heading('Progress', app.account === 'new' ? undefined : 'Last 8 full weeks')}{changed}{tiles}{draft ? tray : null}</Page>}
     </Phone>

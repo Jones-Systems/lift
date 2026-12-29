@@ -4,8 +4,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { PanResponder, View } from 'react-native';
 import { Box, Btn, Care, Changed, Glyph, IconBtn, Link, noPan, Page, Phone, SetScreen, StartBtn, T, useApp, useUI, Weeks, type App } from './kit';
-import { PlanList } from './parts';
-import { atScale, factsOf, nameOf, names, SCALE, SCREEN_NAME, SCREENS, screenOf, WORKOUT, type Piece, type StateName } from './model';
+import { Credit, Person, PlanList, wideOnes } from './parts';
+import { atScale, factsOf, names, SCALE, SCREEN_NAME, SCREENS, screenOf, WORKOUT, type Piece, type StateName } from './model';
 
 const MOST = SCALE.length, COMES_AT = 6;
 
@@ -43,19 +43,19 @@ function Fill({ app, value, latestId }: { app: App; value: number; latestId: str
       {p.series && wide ? <Weeks key={app.workout.move} piece={p} account={app.account} h={h} /> : null}
     </Box>
   );
-  const wideIds = ids.filter((id) => { const p = all.find((x) => x.id === id)!; return p.id === 'plan' || !!p.series; });
-  return <Box row wrap just="space-between" style={{ rowGap: 22 - room * 6 }}>{ids.map((id) => { const p = all.find((x) => x.id === id)!; return cell(p, wideIds.includes(id) || (ids.length - wideIds.length) % 2 === 1 && id === ids.filter((x) => !wideIds.includes(x)).slice(-1)[0]); })}</Box>;
+  const wide = wideOnes(ids, (id) => id === 'plan' || !!all.find((x) => x.id === id)!.series);
+  return <Box row wrap just="space-between" style={{ rowGap: 22 - room * 6 }}>{ids.map((id) => { const p = all.find((x) => x.id === id)!; return cell(p, wide.includes(id)); })}</Box>;
 }
 
 export default function V8({ state }: { state: StateName }) {
   const app = useApp(state), first = state === 'start' || state === 'new', [kept, setKept] = useState(state === 'back' ? 15 : COMES_AT), [value, setValue] = useState(state === 'back' ? 15 : first ? 3 : COMES_AT);
-  const [open, setOpen] = useState(first), [was, setWas] = useState<{ v: number; text: string } | null>(null), [asked, setAsked] = useState(false);
+  const [open, setOpen] = useState(first), [was, setWas] = useState<{ v: number; text: string } | null>(null), [asked, setAsked] = useState(false), { short } = useUI();
   const step = Math.round(value), trying = step !== kept, up = step > kept, diff = up ? SCALE.slice(kept, step) : SCALE.slice(step, kept), here = diff.filter((id) => screenOf(id) === app.screen);
   const elsewhere = SCREENS.filter((s) => s !== app.screen).map((s) => ({ s, n: diff.filter((id) => screenOf(id) === s).length })).filter((x) => x.n);
   const to = (v: number) => { setWas(null); setValue(Math.max(0, Math.min(MOST, Math.round(v)))); };
   const keep = () => { setWas({ v: kept, text: `Kept at ${step} of ${MOST} on every screen.` }); setKept(step); setOpen(false); };
   const go = (t: App['tab']) => { setWas(null); app.go(t); };
-  const line = trying ? `${up ? 'Adds' : 'Folds away'} ${here.length ? `${here.length > 3 ? `${here.length} things here` : names(here)}` : 'nothing on this screen'}${elsewhere.length ? `, and ${elsewhere.map((x) => `${x.n} ${x.s === 'set' ? 'during a set' : `on ${SCREEN_NAME[x.s]}`}`).join(' and ')}` : ''}.${up ? '' : ' Nothing is deleted.'}` : step < MOST ? `Next along: ${nameOf(SCALE[step])}, ${screenOf(SCALE[step]) === 'set' ? 'during a set' : `on ${SCREEN_NAME[screenOf(SCALE[step])]}`}.` : 'Everything Form has is showing.';
+  const line = trying ? `${up ? 'Adds' : 'Folds away'} ${here.length ? `${here.length > 3 ? `${here.length} things here` : names(here)}` : 'nothing on this screen'}${elsewhere.length ? `, and ${elsewhere.map((x) => `${x.n} ${x.s === 'set' ? 'during a set' : `on ${SCREEN_NAME[x.s]}`}`).join(' and ')}` : ''}.${up ? '' : ' Nothing is deleted.'}` : step < MOST ? `Next along: ${names([SCALE[step]])}, ${screenOf(SCALE[step]) === 'set' ? 'during a set' : `on ${SCREEN_NAME[screenOf(SCALE[step])]}`}.` : 'Everything Form has is showing.';
   const ruler = (
     <Box id="scale" bg="panel" up="soft" r={26} px={14} pt={4} pb={10} gap={2}>
       <Box row align="center" gap={8}><IconBtn n="minus" onPress={() => to(step - 1)} id="scale-less" label="Show one thing less" size={44} /><Ruler value={value} kept={kept} onSlide={(v) => { setWas(null); setValue(v); }} onEnd={to} /><IconBtn n="plus" onPress={() => to(step + 1)} id="scale-more" label="Show one thing more" size={44} /></Box>
@@ -65,13 +65,15 @@ export default function V8({ state }: { state: StateName }) {
     </Box>
   );
   const pill = <Box onPress={() => setOpen(!open)} id="scale-open" label={`Showing ${step} of ${MOST}. Change how much shows`} expanded={open} row gap={8} align="center" px={14} minH={44} r={16} bg="quiet"><Glyph n="settings-2" s={18} /><T s={16} w={6} cap={1.3}>{`${step} of ${MOST}`}</T></Box>;
+  // The person stands in for words at the short end of the scale and makes room as numbers arrive.
+  const figure = short ? 0 : 180 * Math.max(0, Math.min(1, 4.4 - value));
   const latestId = trying && up ? here[here.length - 1] ?? null : null, changed = was ? <Changed text={was.text} onUndo={() => { setKept(was.v); setValue(was.v); setWas(null); }} /> : null;
   const back = app.account === 'back' && !asked && kept > COMES_AT ? <Box id="ask-back" bg="wash" r={22} p={16} gap={10}><T s={18} w={6}>{`Welcome back. The scale is still at ${kept} from November, and five weeks are empty. Start lower?`}</T><Box row wrap gap={8}><Btn small onPress={() => { setAsked(true); setWas({ v: kept, text: `Now at ${COMES_AT} of ${MOST}. Slide it any time.` }); setKept(COMES_AT); setValue(COMES_AT); }} id="lower">{`Yes, ${COMES_AT}`}</Btn><Btn small kind="line" onPress={() => setAsked(true)} id="stay">{`Stay at ${kept}`}</Btn></Box></Box> : null;
   return (
     <Phone app={{ ...app, go }} tabs={app.tab !== 'workout' || app.workout.status !== 'on'}>
       {app.tab === 'today' ? <Page id="today" gap={16} foot={<Box gap={10}>{open ? ruler : null}{open && trying ? null : <StartBtn app={app} />}</Box>}>
-        <Box row align="flex-start" just="space-between" gap={8}><Box flex={1}><T f="title" s={34 - Math.min(8, value / 2)} head>{WORKOUT.name}</T><T s={16} c="soft">{`${factsOf(app.account).weekday}, about ${WORKOUT.minutes} min, 3 movements`}</T></Box>{pill}</Box>
-        {first && open && !trying && !was ? <T s={18}>Slide to see more or less. It works on every screen.</T> : null}{back}{changed}<Fill app={app} value={value} latestId={latestId} /><Care account={app.account} /></Page>
+        <Box row align="flex-start" just="space-between" gap={8}><Box flex={1}><T f="title" s={34 - Math.min(8, value / 2)} head>{WORKOUT.name}</T><T s={16} c="soft">{`${factsOf(app.account).weekday}, about ${WORKOUT.minutes} min`}</T></Box>{pill}</Box>
+        {first && open && !trying && !was ? <T s={18}>Slide to see more or less. It works on every screen.</T> : null}{back}{changed}<Fill app={app} value={value} latestId={latestId} />{figure > 40 ? <Box align="center"><Person move={app.move} h={figure} w={280} /></Box> : null}<Care account={app.account} />{figure > 40 ? <Credit /> : null}</Page>
         : app.tab === 'workout' ? <SetScreen app={app} corner={pill} under={open ? ruler : changed}><Fill app={app} value={value} latestId={latestId} /></SetScreen>
           : <Page id="progress" gap={16} foot={open ? ruler : undefined}><Box row align="center" just="space-between"><T f="title" s={30} head>Progress</T>{pill}</Box>{changed}<Fill app={app} value={value} latestId={latestId} />{value < 2.5 ? <T c="soft">Slide further along for numbers here.</T> : null}</Page>}
     </Phone>

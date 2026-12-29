@@ -1,25 +1,25 @@
 // 3. Standard: your workout shown three ways. You tap the one you would use, and the whole app follows. The same three stay
 // one tap away on every screen, with the live screen changing behind them. (Pattern: the filter strip in a photo app.)
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Box, Btn, Care, Changed, Glyph, Page, Phone, SetScreen, StartBtn, T, Tray, useApp, useUI, Weeks, type App, type Tab } from './kit';
-import { Fact, Heading, PlanList } from './parts';
+import { Credit, Fact, Heading, Person, PlanList } from './parts';
 import { difference, factsOf, movesOf, names, SCREEN_NAME, SCREENS, WAYS, WORKOUT, type Screen, type StateName, type WayId } from './model';
 import { phone } from './tokens';
 
 const shownOf = (way: WayId) => WAYS.find((w) => w.id === way)!.shown;
 
 /** What each way looks like on each screen. The three share type, colour and place; they differ in what is said. */
-function TodayBody({ app, way }: { app: App; way: WayId }) {
+function TodayBody({ app, way, right }: { app: App; way: WayId; right?: ReactNode }) {
   const all = app.piecesFor('today'), get = (id: string) => all.find((p) => p.id === id)!, first = movesOf(app.account)[0];
   if (way === 'next') return (
-    <Box gap={14} pt={18}><T s={20} c="soft">{`${factsOf(app.account).weekday}, about ${WORKOUT.minutes} minutes`}</T><T f="title" s={50} head>{`${first.name} first`}</T>
-      <T s={22}>{`Three sets of ${first.reps} with ${first.kg} kg. Form tells you what comes after that.`}</T></Box>
+    <Box gap={12}><Box row align="center" just="space-between" minH={44} gap={8}><T s={18} c="soft" flex={1}>{`${factsOf(app.account).weekday}, about ${WORKOUT.minutes} minutes`}</T>{right}</Box><T f="title" s={46} head>{`${first.name} first`}</T>
+      <T s={22}>{`Three sets of ${first.reps} with ${first.kg} kg. Form tells you what comes next.`}</T><Box align="center"><Person move={first} h={250} w={300} /></Box></Box>
   );
   return (
     <Box gap={way === 'whole' ? 16 : 22}>
-      <Heading title={WORKOUT.name} sub={`${factsOf(app.account).weekday}, about ${WORKOUT.minutes} minutes`} s={way === 'whole' ? 30 : 38} />
-      <PlanList account={app.account} s={way === 'whole' ? 17 : 20} gap={way === 'whole' ? 6 : 14} />
+      <Heading title={WORKOUT.name} sub={`${factsOf(app.account).weekday}, about ${WORKOUT.minutes} minutes`} s={way === 'whole' ? 30 : 38} right={right} />
+      <PlanList account={app.account} s={way === 'whole' ? 17 : 19} gap={6} pics={way === 'plan'} />
       {way === 'plan' ? <T s={19}>{get('feel').say}</T> : (
         <Box gap={16}>
           <Box row gap={18}><Box flex={1}><Fact piece={get('feel')} s={26} /></Box><Box flex={1}><Fact piece={get('week')} s={26} /></Box></Box>
@@ -43,12 +43,12 @@ function SetBody({ app, way }: { app: App; way: WayId }) {
     </Box>
   );
 }
-function ProgressBody({ app, way }: { app: App; way: WayId }) {
+function ProgressBody({ app, way, right }: { app: App; way: WayId; right?: ReactNode }) {
   const all = app.piecesFor('progress'), get = (id: string) => all.find((p) => p.id === id)!, fresh = !!get('workouts').empty;
-  if (way === 'next') return <Box pt={18} gap={14}><T f="title" s={fresh ? 36 : 40} head>{get('workouts').say}</T>{fresh ? null : <><T s={22}>{get('lift').say}</T><T c="soft">{get('workouts').more}</T></>}</Box>;
-  if (way === 'plan') return <Box gap={20}><Heading title="Your last eight weeks" s={32} /><Fact piece={get('workouts')} s={52} span={18} />{fresh ? null : <Weeks piece={get('workouts')} account={app.account} h={120} />}<T s={19}>{get('lift').say}</T></Box>;
+  if (way === 'next') return <Box gap={14}><Box row just="space-between" align="center" minH={44}><T s={18} c="soft">Progress</T>{right}</Box><T f="title" s={fresh ? 36 : 40} head>{get('workouts').say}</T>{fresh ? null : <><T s={22}>{get('lift').say}</T><T c="soft">{get('workouts').more}</T></>}</Box>;
+  if (way === 'plan') return <Box gap={20}><Heading title="Your last eight weeks" s={32} right={right} /><Fact piece={get('workouts')} s={52} span={18} />{fresh ? null : <Weeks piece={get('workouts')} account={app.account} h={120} />}<T s={19}>{get('lift').say}</T></Box>;
   return (
-    <Box gap={18}><Heading title="Your last eight weeks" s={28} />
+    <Box gap={18}><Heading title="Your last eight weeks" s={28} right={right} />
       <Box gap={4}><Fact piece={get('workouts')} s={26} />{fresh ? null : <Weeks piece={get('workouts')} account={app.account} h={78} />}</Box>
       <Box gap={4}><Fact piece={get('lift')} s={26} />{fresh ? null : <Weeks piece={get('lift')} account={app.account} h={78} />}</Box>
       <Box row gap={16}><Box flex={1}><Fact piece={get('sets')} s={24} /></Box><Box flex={1}><Fact piece={get('hours')} s={24} /></Box></Box>
@@ -76,7 +76,7 @@ function Changes({ from, to, screen }: { from: WayId; to: WayId; screen: Screen 
 }
 
 function Chooser({ app, way, onWay, onUse }: { app: App; way: WayId; onWay: (w: WayId) => void; onUse: () => void }) {
-  const [screen, setScreen] = useState<Screen>('today'), { width, short, look } = useUI(), w = Math.round(width * 0.66), h = short ? 300 : 452;
+  const [screen, setScreen] = useState<Screen>('today'), { width, height, short, look } = useUI(), w = Math.round(width * 0.66), h = height - (short ? 356 : 470);
   return (
     <Box flex={1}>
       <Box px={look.gutter} gap={short ? 6 : 12} pt={4}>
@@ -120,12 +120,12 @@ export default function V3({ state }: { state: StateName }) {
       </Box></Tray>) : null}>
       {app.tab === 'today' ? (
         <Page id="today" gap={16} foot={strip ? undefined : <StartBtn app={app} />}>
-          <Box row just="flex-end">{view}</Box>{note}
+          {note}
           {app.account === 'back' && !asked && way !== 'plan' ? <Box id="ask-back" gap={10} bg="wash" r={22} p={16}><T s={18} w={6}>{`Five weeks ago you chose “${WAYS.find((w) => w.id === way)!.name}”. Does it still suit you?`}</T><Box row wrap gap={8}><Btn small onPress={() => setAsked(true)} id="keep">Yes, keep it</Btn><Btn small kind="line" onPress={() => setStrip(way)} id="look-again">Look at all three</Btn></Box></Box> : null}
-          <TodayBody app={app} way={live} /><Care account={app.account} />{strip ? <Box h={320} /> : null}
+          <TodayBody app={app} way={live} right={view} /><Care account={app.account} />{live === 'whole' ? null : <Credit />}{strip ? <Box h={320} /> : null}
         </Page>
       ) : app.tab === 'workout' ? <SetScreen app={app} corner={view}>{note}<SetBody app={app} way={live} />{strip ? <Box h={120} /> : null}</SetScreen> : (
-        <Page id="progress" gap={16}><Box row just="flex-end">{view}</Box>{note}<ProgressBody key={live} app={app} way={live} />{strip ? <Box h={320} /> : null}</Page>
+        <Page id="progress" gap={16}>{note}<ProgressBody key={live} app={app} way={live} right={view} />{strip ? <Box h={320} /> : null}</Page>
       )}
     </Phone>
   );

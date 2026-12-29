@@ -2,7 +2,7 @@
 // nothing else. Anything else can be asked once, in your own words, and the answer leaves when you do.
 // (Pattern: the enquiry desk in a library.)
 import { useState } from 'react';
-import { Box, Btn, Care, Changed, Field, Glyph, Link, Page, Phone, Rise, SetScreen, StartBtn, T, useApp, useUI, Weeks, type App } from './kit';
+import { Box, Btn, Care, Changed, Field, Glyph, Link, Page, Phone, Reveal, Rise, SetScreen, StartBtn, T, useApp, useUI, Weeks, type App } from './kit';
 import { PlanList } from './parts';
 import { factsOf, ORDER, SCREENS, screenOf, toggle, USUAL, WORKOUT, type PieceId, type Screen, type Shown, type StateName } from './model';
 
@@ -74,11 +74,11 @@ export default function V7({ state }: { state: StateName }) {
   const desk = (
     <Box gap={8} id="desk">
       {once ? (
-        <Rise key={once}><Box bg="wash" r={22} p={16} gap={8} live>
+        <Reveal key={once}><Rise><Box bg="wash" r={22} p={16} gap={8} live>
           <T c="soft">{once === 'unknown' ? `“${heard}”` : heard ? `“${heard}”. This answers: ${q(once).toLowerCase()}` : q(once)}</T>
           {once === 'unknown' ? <T f="serif" s={21}>Form has no answer for that here. It can answer these.</T> : <Answer id={once} app={app} />}
           {once !== 'unknown' ? <Box row wrap gap={18}><Link onPress={() => { change(toggle(shown, once, true), 'Form will answer that here every time.'); setOnce(null); }} id="every-time">Answer it every time</Link><Link onPress={() => setOnce(null)} id="just-once" c="soft">Just this once</Link></Box> : null}
-        </Box></Rise>
+        </Box></Rise></Reveal>
       ) : null}
       <Box row wrap gap={8}>{(once === 'unknown' ? rest.slice(0, 3) : two).map((id) => <Box key={id} onPress={() => ask(id)} id={`ask-${id}`} label={q(id)} minH={46} px={16} py={8} r={23} bg="quiet" just="center"><T s={16} w={6}>{q(id)}</T></Box>)}</Box>
       <Field value={text} onChange={setText} onSend={send} placeholder="Ask something else" id="ask" />

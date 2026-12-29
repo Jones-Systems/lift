@@ -96,7 +96,7 @@ export function piecesOf(account: Account, screen: Screen, move = 0, logged: rea
       case 'feel': return { id, screen, name: 'How hard it should feel', ask: 'How hard should it feel?', value: '2 reps', span: 'left in you when each set ends',
         say: 'End each set while you could still do about two more.', more: back ? 'After five weeks away, today starts lighter than your last visit, so expect to have more left than that.' : 'If you could do four or more, go up a little next time. If you could do none, go down.' };
       case 'lastday': return fresh ? nothing(id, 'Last time', 'How did last time go?', 'No last time yet. This fills in after today.')
-        : { id, screen, name: 'Last time', ask: 'How did last time go?', value: '9 sets', span: `in ${back ? 35 : 36} minutes, ${f.lastDate}`, say: `On ${f.lastDate} you finished all nine sets in ${back ? 35 : 36} minutes.`,
+        : { id, screen, name: 'Last time', ask: 'How did last time go?', value: `${back ? 35 : 36} min`, span: `for all 9 sets, ${f.lastDate}`, say: `On ${f.lastDate} you finished all nine sets in ${back ? 35 : 36} minutes.`,
           more: MOVES[account].map((x) => `${x.name}: ${list(x.last)} reps with ${kg(x.lastKg)}`).join('. ') + '.' };
       case 'week': return { id, screen, name: 'This week', ask: 'Where am I this week?', value: '1 of 3', span: 'workouts planned this week', say: back ? 'This is your first workout since 6 December.' : 'This is the first of three workouts this week.',
         more: fresh ? 'The next two are planned for Thursday and Sunday.' : back ? 'The next two are planned for Tuesday and Thursday.' : 'The next two are planned for Thursday and Sunday. Last week you did all three.' };
@@ -105,7 +105,7 @@ export function piecesOf(account: Account, screen: Screen, move = 0, logged: rea
           more: back ? 'Back squat starts at 35 kg instead of 42.5 kg. You can change it on any set.' : 'The bent-over row goes up from 20 to 22.5 kg because you did nearly every rep on Sunday.' };
       case 'time': return { id, screen, name: 'Where the time goes', ask: 'Where do the 35 minutes go?', value: '35 min', span: 'about, with rests', say: 'About 35 minutes: 5 to warm up, 14 lifting and 16 resting.', more: 'Rests are 2 minutes for the squat and deadlift, and a minute and a half for the row.' };
       case 'last': return !m.last.length ? nothing(id, 'Last time', 'What did I do last time?', `No last time yet. This fills in after your first ${m.name.toLowerCase()}.`)
-        : { id, screen, name: 'Last time', ask: 'What did I do last time?', value: m.last.join(', '), span: `reps with ${kg(m.lastKg)}, ${f.lastDate}`, say: `On ${f.lastDate} you did ${list(m.last)} with ${kg(m.lastKg)}.`,
+        : { id, screen, name: 'Last time', ask: 'What did I do last time?', value: m.last.join(', '), span: `reps with ${kg(m.lastKg)}, ${f.lastDate}`, say: `On ${f.lastDate} you did ${list(m.last)} reps with ${kg(m.lastKg)}.`,
           more: m.kg > m.lastKg ? `Today is ${kg(m.kg - m.lastKg)} heavier.` : m.kg < m.lastKg ? `Today is ${kg(m.lastKg - m.kg)} lighter, after five weeks away.` : `Today is the same weight. One more rep on the last set would match your target of ${m.reps}.` };
       case 'effort': return { id, screen, name: 'How hard', ask: 'How hard should this set feel?', value: '2 reps', span: 'left in you at the end of the set', say: 'Stop while you could still do about two more.', more: 'If the last rep slows right down, the set is done, whatever the number says.' };
       case 'rest': return { id, screen, name: 'Rest', ask: 'How long do I rest?', value: m.restMin === 2 ? '2 min' : '1½ min', span: 'before the next set', say: `Rest about ${m.restMin === 2 ? 'two minutes' : 'a minute and a half'} after this set.`, more: 'Longer is fine. The next set waits until you are ready.' };
@@ -118,7 +118,7 @@ export function piecesOf(account: Account, screen: Screen, move = 0, logged: rea
       case 'trend': {
         if (!m.trend.length) return nothing(id, 'Last 8 weeks', 'Am I lifting more than before?', `Nothing to compare yet. This needs two workouts with a ${m.name.toLowerCase()} in them.`);
         const seen = m.trend.filter((x): x is number => x !== null);
-        return { id, screen, name: 'Last 8 weeks', ask: 'Am I lifting more than before?', value: `${seen[0]} to ${kg(seen[seen.length - 1])}`, span: `best set of ${m.reps} each week, ${f.range}`, say: `Over the last eight weeks your ${m.name.toLowerCase()} went from ${kg(seen[0])} to ${kg(seen[seen.length - 1])}.`, more: f.missed, series: { kind: 'line', points: m.trend, unit: 'kg', one: 'kg' } };
+        return { id, screen, name: 'Last 8 weeks', ask: 'Am I lifting more than before?', value: `${seen[0]} to ${kg(seen[seen.length - 1])}`, span: `best set of ${m.reps} each week, last 8 weeks`, say: `Over the last eight weeks your ${m.name.toLowerCase()} went from ${kg(seen[0])} to ${kg(seen[seen.length - 1])}.`, more: f.missed, series: { kind: 'line', points: m.trend, unit: 'kg', one: 'kg' } };
       }
       case 'total': {
         const mine = logged.filter((x) => x.move === move), total = mine.reduce((n, x) => n + x.reps * x.kg, 0);
@@ -177,10 +177,10 @@ export function difference(from: Shown, to: Shown): { screen: Screen; adds: Piec
 }
 export const same = (a: Shown, b: Shown): boolean => difference(a, b).every((d) => !d.adds.length && !d.removes.length);
 export const nameOf = (id: PieceId): string => piecesOf('usual', screenOf(id)).find((p) => p.id === id)?.name ?? id;
-/** "Last time, Rest and Pace". */
+/** "last time, rest and pace", to finish a sentence. */
 export function names(ids: readonly PieceId[]): string {
-  const xs = ids.map(nameOf);
-  return xs.length < 2 ? xs[0] ?? '' : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1].replace(/^(The|How|Where|Why|This|On|Last|Lifted)\b/, (w) => w.toLowerCase())}`;
+  const xs = ids.map((id) => nameOf(id).replace(/^./, (c) => c.toLowerCase()));
+  return xs.length < 2 ? xs[0] ?? '' : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
 }
 
 /** One scale for the whole app: step n of `SCALE.length` adds one piece somewhere, most useful first. */

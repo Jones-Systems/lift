@@ -48,6 +48,12 @@ export const galleryPages: readonly GalleryPage[] = [
     Component: ShellScheduleGallery,
   },
   {
+    id: 'set-csd',
+    title: 'Simple or detailed: ten takes',
+    description: 'Ten ways to choose how much Form shows on Today, during a set and on Progress, from invented workouts.',
+    Component: SetCsdPage,
+  },
+  {
     id: 'workout-delight',
     title: 'Workout delight',
     description: 'The workout screen, rest timer, paper figure demo, set chips and the finish recap.',
@@ -82,12 +88,6 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
-  },
-  {
-    id: 'set-csd',
-    title: 'Simple or detailed: ten takes',
-    description: 'Ten ways to choose how much Form shows on Today, during a set and on Progress, from invented workouts.',
-    Component: SetCsdPage,
   },
 ];
 
