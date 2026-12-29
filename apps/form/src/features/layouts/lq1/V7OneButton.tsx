@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PanResponder, View } from 'react-native';
 import { goOn, halfDone, Icon, Main, Others, Person, Quiet, Round, Sheet, Stages, Swap, T, Tap, Undo, useCue, useFlow, useLog } from './kit';
 import { against, clock, doneSets, isDone, minutesLeft, minutesOf, moveOf, PLANS, restLeft, setText, totalSets } from './model';
-import { at, bg, box, css, flex, glide, high, least, pad, rad, row, up, Z } from './tokens';
+import { at, bg, box, css, flex, glide, high, least, pad, rad, row, under, up, Z } from './tokens';
 
 export function OneButton({ tide }: { /** A calm colour stands behind the button and rises over the whole screen for the lift. */ tide?: boolean }) { return <Stages open={<Thumb tide={tide} />} work={<Thumb tide={tide} />} />; }
 
@@ -36,7 +36,7 @@ function Thumb({ tide }: { tide?: boolean }) {
         ) : here === 'log' ? (
           <View style={flex()}>
             <T s={(short ? 34 : 44) * skin.hero} w="bold">As planned?</T><T s={19} c="soft" style={up(8)}>Slide a number if it was different.</T><T s={17} c="soft" style={up(2)}>{against(s.draft, move)}</T>
-            <View style={[flex(), row(14, { alignItems: 'flex-end' })]}>{([['reps', s.draft.reps, 'reps'], ['load', s.draft.load, move.unit]] as const).map(([of, n, unit]) => <View key={of} style={flex()}>{n === null ? <T s={24} w="strong">bodyweight</T> : <><Swap id={n} far={8}><T s={short ? 64 : 88} w="num" tight>{n}</T></Swap><T s={18} c="soft">{unit}</T></>}</View>)}</View>
+            <View style={[flex(), row(14, { alignItems: 'flex-end' }), tide ? null : under(64 - zone)]}>{([['reps', s.draft.reps, 'reps'], ['load', s.draft.load, move.unit]] as const).map(([of, n, unit]) => <View key={of} style={flex()}>{n === null ? <T s={24} w="strong">bodyweight</T> : <><Swap id={n} far={8}><T s={short ? 64 : 88} w="num" tight>{n}</T></Swap><T s={18} c="soft">{unit}</T></>}</View>)}</View>
           </View>
         ) : (
           <>
