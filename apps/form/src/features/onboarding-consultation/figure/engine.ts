@@ -10,8 +10,8 @@ import type { FigureLook, FigureTone } from './looks';
 import { compileMove, type Move } from './moves';
 import { PersonRenderer } from './renderer';
 
-export type Options = { move: string; look: FigureLook; tone: FigureTone; playing: boolean; still: boolean };
-type Stage = { canvas: HTMLCanvasElement; ink: CanvasRenderingContext2D; options: Options; move: Move | null; row: Float32Array; t: number; yaw: number; spin: number; held: boolean; seen: boolean; fresh: boolean; shown: number; onReady?: () => void };
+export type Options = { move: string; /** The same movement without the dumbbells. */ bodyweight: boolean; look: FigureLook; tone: FigureTone; playing: boolean; still: boolean };
+type Stage = { /** Who is dressed and on screen, or null at first. */ look: FigureLook | null; canvas: HTMLCanvasElement; ink: CanvasRenderingContext2D; options: Options; move: Move | null; row: Float32Array; t: number; yaw: number; spin: number; held: boolean; seen: boolean; fresh: boolean; shown: number; onReady?: () => void };
 export type Handle = { update: (o: Options) => void; turn: (by: number) => void; remove: () => void };
 
 const TURN_PER_PIXEL = 0.0095, FADE_MS = 260;
@@ -30,19 +30,21 @@ export class FigureEngine {
     this.sizes = new ResizeObserver(() => this.wake(true));
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(true); });
   }
-  private move(id: string): Move | null { let m = this.moves.get(id); if (m === undefined) { m = compileMove(this.body, id); this.moves.set(id, m); } return m; }
+  private move(id: string, bare: boolean): Move | null { const key = bare ? id + ' bare' : id; let m = this.moves.get(key); if (m === undefined) { m = compileMove(this.body, id, bare); this.moves.set(key, m); } return m; }
 
   add(canvas: HTMLCanvasElement, options: Options, onReady?: () => void): Handle {
     const ink = canvas.getContext('2d'); if (!ink) throw new Error('This browser cannot draw here');
-    const s: Stage = { canvas, ink, options, move: null, row: new Float32Array(0), t: 0, yaw: 0, spin: 0, held: false, seen: true, fresh: true, shown: 0, onReady };
-    this.choose(s); this.stages.push(s); this.watch.observe(canvas); this.sizes.observe(canvas); const release = this.gestures(s); this.wake();
+    const s: Stage = { look: null, canvas, ink, options, move: null, row: new Float32Array(0), t: 0, yaw: 0, spin: 0, held: false, seen: true, fresh: true, shown: 0, onReady };
+    this.choose(s); this.stages.push(s); this.dress(s); this.watch.observe(canvas); this.sizes.observe(canvas); const release = this.gestures(s); this.wake();
     return {
-      update: (o) => { const was = s.options; s.options = o; if (o.move !== was.move) this.choose(s); else if (o.still && !was.still && s.move) s.t = s.move.still; s.fresh = true; this.wake(); },
+      update: (o) => { const was = s.options; s.options = o; if (o.move !== was.move || o.bodyweight !== was.bodyweight) this.choose(s); else if (o.still && !was.still && s.move) s.t = s.move.still; if (o.look !== was.look) this.dress(s); s.fresh = true; this.wake(); },
       turn: (by) => { s.yaw += by; s.fresh = true; this.wake(); },
       remove: () => { release(); this.watch.unobserve(canvas); this.sizes.unobserve(canvas); this.stages = this.stages.filter((x) => x !== s); },
     };
   }
-  private choose(s: Stage): void { const m = this.move(s.options.move); s.move = m; if (!m) return; s.row = new Float32Array(m.track.row); s.t = s.options.still ? m.still : 0; s.yaw = m.view.yaw; s.spin = 0; s.shown = s.options.still ? 1 : 0; s.fresh = true; }
+  /** The last person stays on until the next one is dressed. */
+  private dress(s: Stage): void { const { look } = s.options; void this.renderer.prepare(look).then(() => { if (s.options.look === look) { s.look = look; s.fresh = true; this.wake(); } }); }
+  private choose(s: Stage): void { const m = this.move(s.options.move, s.options.bodyweight); s.move = m; if (!m) return; s.row = new Float32Array(m.track.row); s.t = s.options.still ? m.still : 0; s.yaw = m.view.yaw; s.spin = 0; s.shown = s.options.still ? 1 : 0; s.fresh = true; }
   private wake(all = false): void { if (all) for (const s of this.stages) s.fresh = true; if (!this.raf) { this.last = 0; this.raf = requestAnimationFrame(this.tick); } }
 
   private readonly tick = (now: number): void => {
@@ -50,7 +52,7 @@ export class FigureEngine {
     // A long gap is a pause, not motion to catch up on.
     const dt = this.last ? Math.min(100, now - this.last) : 16; let more = false; this.last = now;
     for (const s of this.stages) {
-      const m = s.move; if (!m || !s.seen) continue; const o = s.options, moving = o.playing && !o.still;
+      const m = s.move; if (!m || !s.seen || !s.look) continue; const o = s.options, moving = o.playing && !o.still;
       if (moving) s.t = (s.t + dt / 1000 / m.track.seconds) % 1;
       if (!s.held && Math.abs(s.spin) > 0.0004) { if (o.still) s.spin = 0; else { s.yaw += s.spin * dt; s.spin *= Math.exp(-dt / GLIDE); s.fresh = true; } }
       if (s.shown < 1) { s.shown = Math.min(1, s.shown + dt / FADE_MS); s.fresh = true; }
@@ -63,12 +65,12 @@ export class FigureEngine {
     if (more && !this.raf) this.raf = requestAnimationFrame(this.tick);
   };
   private paint(s: Stage): void {
-    const { canvas, move: m } = s, gl = this.renderer.canvas, w = Math.round(canvas.clientWidth * this.sharp), h = Math.round(canvas.clientHeight * this.sharp); if (!m || w < 2 || h < 2) return;
+    const { canvas, move: m } = s, gl = this.renderer.canvas, w = Math.round(canvas.clientWidth * this.sharp), h = Math.round(canvas.clientHeight * this.sharp); if (!m || !s.look || w < 2 || h < 2) return;
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     // The hidden canvas only ever grows, since a new size is slow.
     if (gl.width < w) gl.width = w; if (gl.height < h) gl.height = h;
     sampleTrack(m.track, s.t, s.row);
-    this.renderer.render({ move: m, row: s.row, look: s.options.look, tone: s.options.tone, camera: { yaw: s.yaw, pitch: m.view.pitch }, w, h, opacity: 1 });
+    if (!this.renderer.render({ move: m, row: s.row, look: s.look, tone: s.options.tone, camera: { yaw: s.yaw, pitch: m.view.pitch }, w, h })) return;
     s.ink.clearRect(0, 0, w, h); s.ink.globalAlpha = s.shown * s.shown * (3 - 2 * s.shown); s.ink.drawImage(gl, 0, gl.height - h, w, h, 0, 0, w, h); s.fresh = false;
     if (s.onReady) { s.onReady(); s.onReady = undefined; }
   }

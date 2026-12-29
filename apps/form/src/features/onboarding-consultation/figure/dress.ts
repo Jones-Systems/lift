@@ -9,9 +9,10 @@ export type Cut = {
   /** Height of the shirt's lower edge and of the trouser leg's, on the standing body. */ hem: number; leg: number;
   /** Thickness of the arms and shoulders against the sculpted man's, who trains more than most. */ arms: number;
   /** Extra room round the middle, in metres. A softer build needs more. */ middle: number;
-  /** How thick the hair stands on top and at the sides, and how high the hairline sits at the front, in metres. */ hair: { top: number; side: number; line: number };
+  /** How thick the hair stands on top and at the sides, and how high the hairline sits at the front, in metres. */ hair: { top: number; side: number; line: number; /** Longer hair that falls to here: the height of its lower edge at the sides and back, on the standing body. */ falls?: number };
+  /** Width of jaw, nose and neck against the sculpted man's, and metres the shoulders sit further in. */ face: number; narrow: number;
 };
-export type Dressed = { body: Skin; shirt: Skin; trousers: Skin; shoes: Skin };
+export type Dressed = { body: Skin; shirt: Skin; trousers: Skin; shoes: Skin; locks: Skin | null };
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Skin and sock below this lie inside the shoe. */
@@ -80,9 +81,13 @@ function web(count: number, f: Uint32Array): { start: Uint32Array; next: Uint32A
 }
 type Web = ReturnType<typeof web>;
 function even(x: Float32Array, w: Web, wide: number, passes: number, pull: number): Float32Array {
-  const n = w.start.length - 1; let a = x, b = new Float32Array(x.length);
+  const n = w.start.length - 1, sum = new Float64Array(wide), { start, next } = w; let a = x, b = new Float32Array(x.length);
   for (let pass = 0; pass < passes; pass += 1) {
-    for (let v = 0; v < n; v += 1) { const s = w.start[v], e = w.start[v + 1]; for (let k = 0; k < wide; k += 1) { let sum = 0; for (let i = s; i < e; i += 1) sum += a[w.next[i] * wide + k]; const was = a[v * wide + k]; b[v * wide + k] = e > s ? was + (sum / (e - s) - was) * pull : was; } }
+    for (let v = 0; v < n; v += 1) {
+      const s = start[v], e = start[v + 1], o = v * wide; sum.fill(0);
+      for (let i = s; i < e; i += 1) { const q = next[i] * wide; for (let k = 0; k < wide; k += 1) sum[k] += a[q + k]; }
+      if (e > s) { const share = pull / (e - s); for (let k = 0; k < wide; k += 1) b[o + k] = a[o + k] * (1 - pull) + sum[k] * share; } else for (let k = 0; k < wide; k += 1) b[o + k] = a[o + k];
+    }
     [a, b] = [b, a];
   }
   return a;
@@ -104,9 +109,9 @@ function sew(fig: Figure, piece: Piece, room: (x: number, y: number, z: number, 
   const across = normals(pos, indices);
   for (let v = 0; v < count; v += 1) { const o = v * 3, d = fold(pos[o], pos[o + 1], pos[o + 2], v); for (let k = 0; k < 3; k += 1) pos[o + k] += across[o + k] * d; }
   // Cloth bridges the creases that skin folds into, so its share of each bone changes more slowly than the skin's.
-  const joints = fig.joints.length, map = fig.joints.map((n) => fig.joints.indexOf(rename?.(n) ?? n)), used = [...new Set(map)], slot = new Int16Array(joints).fill(-1); used.forEach((b, i) => { slot[b] = i; });
+  const joints = fig.joints.length, map = fig.joints.map((n) => fig.joints.indexOf(rename?.(n) ?? n)), used = [...new Set(Array.from(piece.from).flatMap((v) => [0, 1, 2, 3].filter((k) => fig.weights[v * 4 + k]).map((k) => map[fig.bones[v * 4 + k]])))], slot = new Int16Array(joints).fill(-1); used.forEach((b, i) => { slot[b] = i; });
   let share: Float32Array = new Float32Array(count * used.length);
-  for (let v = 0; v < count; v += 1) for (let k = 0; k < 4; k += 1) share[v * used.length + slot[map[fig.bones[piece.from[v] * 4 + k]]]] += fig.weights[piece.from[v] * 4 + k] / 255;
+  for (let v = 0; v < count; v += 1) for (let k = 0; k < 4; k += 1) { const w4 = fig.weights[piece.from[v] * 4 + k]; if (w4) share[v * used.length + slot[map[fig.bones[piece.from[v] * 4 + k]]]] += w4 / 255; }
   share = even(share, w, used.length, 9, 0.8);
   const bones = new Uint8Array(count * 4), weights = new Uint8Array(count * 4);
   for (let v = 0; v < count; v += 1) {
@@ -148,6 +153,43 @@ function shoes(fig: Figure): Skin {
 }
 
 /**
+ * Hair that falls straight to the jaw or the collar. It follows the skull with some body to it, then hangs, and opens at the
+ * forehead. Made as its own surface, all of it carried by the head.
+ */
+function locks(fig: Figure, at: Place[], cut: Cut): Skin | null {
+  const falls = cut.hair.falls; if (!falls) return null;
+  const C = [0, 1.605, 0.03], AZ = 120, EL = 30, skull = new Float32Array((AZ + 1) * (EL + 1)), head = fig.joints.indexOf('head');
+  for (let v = 0; v < fig.count; v += 1) {
+    if (at[v].head < 0.6) continue; const x = fig.base[v * 3] - C[0], y = fig.base[v * 3 + 1] - C[1], z = fig.base[v * 3 + 2] - C[2], flat = Math.hypot(x, z), r = Math.hypot(flat, y), el = Math.atan2(y, flat); if (el < -0.12) continue;
+    const a = Math.round((Math.atan2(x, z) / Math.PI * 0.5 + 0.5) * AZ), e = Math.round(Math.max(0, el) / (Math.PI / 2) * EL);
+    for (let i = -2; i <= 2; i += 1) for (let j = -1; j <= 1; j += 1) { const q = Math.min(EL, Math.max(0, e + j)) * (AZ + 1) + ((a + i + AZ) % AZ); skull[q] = Math.max(skull[q], r); }
+  }
+  for (let e = 0; e <= EL; e += 1) { for (let a = 0; a < AZ; a += 1) if (!skull[e * (AZ + 1) + a]) skull[e * (AZ + 1) + a] = 0.085; }
+  for (let pass = 0; pass < 14; pass += 1) { const was = skull.slice(); for (let e = 0; e <= EL; e += 1) for (let a = 0; a < AZ; a += 1) { const g = (i: number, j: number) => was[Math.min(EL, Math.max(0, e + j)) * (AZ + 1) + ((a + i + AZ) % AZ)]; skull[e * (AZ + 1) + a] = (2 * g(0, 0) + g(1, 0) + g(-1, 0) + g(0, 1) + g(0, -1)) / 6; } }
+  const top = Array.from({ length: AZ }, (_, a) => skull[EL * (AZ + 1) + a]).reduce((n, r) => n + r, 0) / AZ;
+  const radius = (a: number, el: number) => { const f = Math.min(EL - 0.001, Math.max(0, el / (Math.PI / 2) * EL)), i = Math.floor(f), t = f - i, r = (e: number) => (e === EL ? top : skull[e * (AZ + 1) + (a % AZ)]); return r(i) * (1 - t) + r(i + 1) * t; };
+  const ROWS = 44, pos: number[] = [], base: number[] = [], extra: number[] = [], f: number[] = [];
+  for (let a = 0; a <= AZ; a += 1) {
+    // Counted from the middle of the forehead. The parting lies a little to one side.
+    const az = (a % AZ / AZ - 0.5) * 2 * Math.PI, off = Math.abs(az), open = 1 - smooth(0.85, 1.5, off), brow = 1.66 + cut.hair.line - 0.036 * Math.min(1.6, Math.abs((az - 0.28) / 0.95) ** 1.7), end = falls + (brow - falls) * open - 0.012 * smooth(1.6, 3.1, off);
+    const full = cut.hair.side * smooth(0.4, 1.2, off) + 0.007, elEnd = end > C[1] ? Math.asin(Math.min(0.99, (end - C[1]) / 0.118)) : 0, drop = Math.max(0, C[1] - end), arc = (Math.PI / 2 - elEnd) * 0.1, whole = arc + drop;
+    for (let r = 0; r <= ROWS; r += 1) {
+      const s = r / ROWS * whole, el = s < arc ? Math.PI / 2 - s / 0.1 : 0, hang = Math.max(0, s - arc), k = drop ? hang / drop : 0, edge = smooth(whole, whole - 0.02, s);
+      const lock = 0.0016 * Math.sin(a * 0.9 + 2 * Math.sin(a * 0.31)) * smooth(0.02, 0.09, s) + 0.0009 * Math.sin(a * 2.1), body = (cut.hair.top * smooth(0.2, 1.3, el) + full * (1 - smooth(0.5, 1.4, el)) + lock) * (0.35 + 0.65 * edge) + 0.0035 * open;
+      const part = 0.0035 * Math.exp(-(((Math.sin(az) * Math.cos(el) * 0.1 - 0.026) / 0.004) ** 2)) * smooth(0.5, 0.9, el) * (Math.cos(az) > -0.3 ? 1 : 0), R = radius(a, el) + body - part, flat = R * Math.cos(el) * (1 + 0.05 * Math.sin(Math.PI * Math.min(1, k * 1.1))) - 0.016 * k * k;
+      pos.push(C[0] + Math.sin(az) * flat, C[1] + R * Math.sin(el) - hang, C[2] + Math.cos(az) * flat); base.push(az * 0.1, s, 0); extra.push(0.62 + 0.38 * smooth(1, 0.4, k), 0, whole - s, 1 - smooth(0, 0.25, open));
+      if (a && r) { const p = a * (ROWS + 1) + r, q = p - ROWS - 1; f.push(p, q - 1, q, p, p - 1, q - 1); }
+    }
+  }
+  const count = pos.length / 3, p = Float32Array.from(pos), indices = Uint32Array.from(f), nor = normals(p, indices);
+  // Both ends of each ring are the same place, and the crown is one point.
+  for (let r = 0; r <= ROWS; r += 1) { const i = r * 3, j = (AZ * (ROWS + 1) + r) * 3; for (let k = 0; k < 3; k += 1) nor[i + k] = nor[j + k] = nor[i + k] + nor[j + k]; }
+  for (let a = 0; a <= AZ; a += 1) nor.set([0, 1, 0], a * (ROWS + 1) * 3);
+  const bones = new Uint8Array(count * 4).fill(head), weights = new Uint8Array(count * 4); for (let v = 0; v < count; v += 1) weights[v * 4] = 255;
+  return { count, pos: p, nor, base: Float32Array.from(base), extra: Float32Array.from(extra), bones, weights, indices };
+}
+
+/**
  * Below 0 inside the hair, in metres: low at the nape, over the ear, a short sideburn, then up to a forehead that is a
  * little higher at the temples. The shader draws the same line.
  */
@@ -163,16 +205,25 @@ function everyday(raw: Figure, cut: Cut): Figure {
   for (let v = 0; v < raw.count; v += 1) {
     const o = v * 3, x = Math.abs(base[o]), y = base[o + 1], z = base[o + 2], d = at[v].down, share = smooth(0.25, 0.85, at[v].arm) * smooth(1.92, 1.7, d);
     if (share > 0) { const [p, q] = d < 1 ? [a, b] : [b, c], t = Math.max(0, d < 1 ? d : d - 1), k = 1 + (cut.arms - 1) * share, m = [0, 1, 2].map((i) => p[i] + (q[i] - p[i]) * t); base[o] = Math.sign(base[o]) * (m[0] + (x - m[0]) * k); base[o + 1] = m[1] + (y - m[1]) * k; base[o + 2] = m[2] + (z - m[2]) * k; }
+    if (y > 1.38 && at[v].arm < 0.3) {
+      // A finer jaw, nose and neck, each fading out before it meets what is left as it was.
+      const thin = 1 - cut.face, jaw = smooth(1.575, 1.53, y) * smooth(1.45, 1.49, y) * smooth(0.0, 0.06, z), nose = smooth(0.026, 0.012, x) * smooth(0.135, 0.15, z) * smooth(1.52, 1.535, y) * smooth(1.6, 1.57, y), neck = smooth(1.5, 1.47, y) * smooth(1.385, 1.43, y);
+      base[o] *= 1 - thin * Math.max(jaw, 1.2 * nose, 1.25 * neck); base[o + 2] = z - (z - 0.02) * thin * neck * 0.8 - thin * 0.05 * jaw * smooth(0.12, 0.16, z);
+    }
+    if (cut.narrow && x > 0.08 && y > 1.1 && d < 1) base[o] -= Math.sign(base[o]) * cut.narrow * smooth(0.08, 0.17, x) * smooth(1.18, 1.3, y) * smooth(0.95, 0.35, at[v].arm > 0.5 ? d : 0);
     if (z > 0.115 && x < 0.028) { const lip = y - 1.5052, near = Math.exp(-((lip / 0.008) ** 2)) * smooth(0.028, 0.018, x); base[o + 1] -= Math.sign(lip) * Math.min(Math.abs(lip), 0.0016) * near; }
   }
   return { ...raw, base };
 }
 
-export function dress(raw: Figure, cut: Cut): Dressed {
+/** Lets a tap or a scroll through between two pieces of work. */
+const breathe = () => new Promise<void>((go) => { setTimeout(go, 0); });
+export async function dress(raw: Figure, cut: Cut): Promise<Dressed> {
   const fig = everyday(raw, cut);
   const at = places(fig), { base, count, indices } = fig, shirtAt = shirtSeam(cut), trousersAt = trouserSeam(cut);
   // The hem of the trousers goes with the shin and not with the foot.
-  const rename = (n: string) => n.replace(/^(foot|toe)/, 'tib');
+  const rename = (n: string) => n.replace(/^(foot|toe)/, 'tib').replace(/^(th[ABC]|[imrl]\d)(?=[LR]$)/, 'hand');
+  await breathe();
   const drape = (x: number, y: number, z: number) => Math.sin(x * 78 + 3 * Math.sin(y * 8)) * Math.cos(z * 66 + 3 * Math.sin(y * 7 + 1));
   const body = cutOut(fig, at, shirtAt), shirt = sew(fig, body, (x, y, z, v, n) => {
     // Close at the collar, so no gap shows beside the neck.
@@ -182,6 +233,7 @@ export function dress(raw: Figure, cut: Cut): Dressed {
     const low = smooth(1.24, 1.02, y), front = Math.max(0, n[2]), back = Math.max(0, -n[2]);
     return 0.003 + 0.006 * collar + low * (0.012 + 0.012 * front + 0.018 * back) + 0.006 * smooth(0.98, 0.86, y) + cut.middle * (0.45 + 0.75 * front) * smooth(1.22, 1.02, y) * smooth(0.8, 0.98, y);
   }, (x, y, z) => 0.0016 * smooth(1.15, 0.9, y) * drape(x, y, z), rename);
+  await breathe();
   // A straight leg: cloth falls from the thigh and the calf rather than following them.
   const [hip, knee, ankle] = ['femL', 'tibL', 'footL'].map((n) => fig.bind[fig.joints.indexOf(n)]);
   const middle = (y: number): [number, number] => { const [a, b] = y > knee[1] ? [hip, knee] : [knee, ankle], t = Math.min(1.1, Math.max(0, (a[1] - y) / (a[1] - b[1]))); return [a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t]; };
@@ -189,11 +241,12 @@ export function dress(raw: Figure, cut: Cut): Dressed {
     const [mx, mz] = middle(y), r = Math.hypot(Math.abs(x) - mx, z - mz), tube = 0.066 + 0.024 * smooth(0.12, 0.72, y), shin = smooth(0.74, 0.55, y);
     return Math.max(0.007 + 0.005 * smooth(0.98, 0.8, y) + 0.004 * shin, Math.min(0.036, (tube - r) * shin)) + 0.5 * cut.middle * smooth(0.84, 0.95, y) * Math.max(0, n[2]);
   }, (x, y, z) => 0.0011 * drape(x, y, z) + 0.0016 * smooth(0.24, 0.1, y) * Math.sin(y * 120 + 2 * Math.sin(z * 24 + x * 9)), rename);
+  await breathe();
   // The body: hair, and skin wherever no cloth lies well over it.
   const up = normals(base, indices), pos = base.slice(), extra = new Float32Array(count * 4), inHair = hairline(cut.hair.line);
   for (let v = 0; v < count; v += 1) {
     const o = v * 3, x = base[o], y = base[o + 1], z = base[o + 2], deep = -inHair(x, y, z), hair = at[v].head > 0.5 ? smooth(-0.003, 0.03, deep) : 0;
-    const thick = cut.hair.side + (cut.hair.top - cut.hair.side) * smooth(1.615, 1.67, y), lock = Math.sin(x * 96 + 2 * Math.sin(z * 40)) * Math.sin(z * 58 + y * 30);
+    const thick = cut.hair.falls ? 0.001 : cut.hair.side + (cut.hair.top - cut.hair.side) * smooth(1.615, 1.67, y), lock = Math.sin(x * 96 + 2 * Math.sin(z * 40)) * Math.sin(z * 58 + y * 30);
     const raise = fig.height[v] * 0.35 + hair * thick * (1 + 0.1 * lock);
     for (let k = 0; k < 3; k += 1) pos[o + k] += up[o + k] * raise;
     extra.set([fig.ao[v], at[v].arm, at[v].head, hair], v * 4);
@@ -201,5 +254,6 @@ export function dress(raw: Figure, cut: Cut): Dressed {
   const under = new Uint8Array(count), kept: number[] = [];
   for (let v = 0; v < count; v += 1) { const x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2]; under[v] = shirtAt(x, y, z, at[v]) < -0.024 || trousersAt(x, y, z, at[v]) < -0.045 || (at[v].arm < 0.5 && y < IN_SHOE) ? 1 : 0; }
   for (let i = 0; i < indices.length; i += 3) if (!(under[indices[i]] && under[indices[i + 1]] && under[indices[i + 2]])) kept.push(indices[i], indices[i + 1], indices[i + 2]);
-  return { body: { count, pos, nor: normals(pos, indices), base, extra, bones: fig.bones, weights: fig.weights, indices: Uint32Array.from(kept) }, shirt, trousers, shoes: shoes(fig) };
+  await breathe();
+  return { body: { count, pos, nor: normals(pos, indices), base, extra, bones: fig.bones, weights: fig.weights, indices: Uint32Array.from(kept) }, shirt, trousers, shoes: shoes(fig), locks: locks(fig, at, cut) };
 }

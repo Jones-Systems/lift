@@ -1,6 +1,7 @@
 import type { FigureLook, FigureTone } from './looks';
 export type MovementFigureProps = {
   /** One of the ids in catalog.ts. An unknown id draws nothing. */ move: string; height: number;
+  /** Shows the movement without dumbbells: empty hands, the same path. */ bodyweight?: boolean;
   /** Which of the three people: a in the forties, b in the sixties, c in the seventies. */ look?: FigureLook;
   /** The colour of the screen behind: a light paper or a deep green. */ tone?: FigureTone;
   /** Leave out to let a tap pause and go on. Set it to take that over; `onTap` then reports the tap. */ playing?: boolean; onTap?: () => void;

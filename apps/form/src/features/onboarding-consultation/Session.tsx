@@ -1,22 +1,369 @@
-// The first session, opened only after it was confirmed.
-import { ScrollView, View } from 'react-native';
+// The first session, opened only after it was confirmed. The light side shows the movement and this set's numbers; the
+// trainer's deep side waits at the foot with the cue and "Log this set". Resting is the trainer's turn, so the deep side
+// rises over the screen and sinks back when the rest is over. Nothing starts before the person starts it.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
+import { Icon } from '../shared/icons';
 import { hasFigure, MovementFigure } from './figure';
 import { useFlow } from './flow';
-import { buildSession, setsLine } from './model';
+import { stepWeight, type SetPlan } from './model';
+import {
+  BigStepper, Changed, createClock, Finish, Flight, HEAD, History, LampLight, LightLevel, Rail, RAIL, railPlan, SHEET_TITLE, SheetBody, useSeconds, Warmup, WarmupPanel,
+  type Act, type Clock, type Rect4, type SheetId,
+} from './SessionParts';
+import {
+  addSet, applyFeel, brief, clockWords, editSet, FEELS, isDone, logSet, lowerName, nextAt, planned, restFor, restWords, sampleRun, setPlanned, shiftAll, shorten, startRun, swapTo, warmSteps, withItem,
+  type Feel, type Item, type Run, type Stage,
+} from './sessionModel';
 import { gutter, useLook } from './theme';
-import { Button, T } from './ui';
+import { Answer, Button, OnDeep, settle, Spoken, T, TextLink } from './ui';
 
-export function Session(_props: { initial?: string } = {}) {
-  const f = useFlow(), { reduce } = useLook(), session = buildSession('A', f.a), [first] = session.rows;
+const CORNER = 34;
+type Note = { where: 'set' | 'rest'; text: string; before: Run | null } | null;
+/** A session that was paused and left, so it can be taken up again from the plan. Memory only. */
+let parked: { who: string; run: Run; seconds: number; started: boolean } | null = null;
+
+export function Session({ initial }: { initial?: Stage }) {
+  const f = useFlow(), { a } = f, look = useLook(), { c, reduce, large } = look;
+  const who = JSON.stringify([a.want, a.place, a.gear, a.lift, a.unit, a.minutes, a.areas, a.experience, a.swaps, a.sets]);
+  const waiting = useRef(initial === undefined && parked?.who === who ? parked : null).current;
+  const [run, setRun] = useState<Run>(() => waiting?.run ?? (initial ? sampleRun(initial, a) : startRun(a)));
+  const [started, setStarted] = useState(waiting?.started ?? (initial !== undefined && initial !== 'warmup')), [paused, setPaused] = useState(!!waiting), [holds, setHolds] = useState(0);
+  const [note, setNote] = useState<Note>(null), [editing, setEditing] = useState<number | null>(null), [resting, setResting] = useState({ id: 0, total: 60 });
+  const [box, setBox] = useState({ w: 0, h: 0 }), [panel, setPanel] = useState(0), [buttonY, setButtonY] = useState(0);
+  const [flight, setFlight] = useState<{ id: number; from: Rect4; to: Rect4 } | null>(null), [fresh, setFresh] = useState<string | null>(null);
+  const steps = useMemo(() => warmSteps(a.age === '65s' || a.age === '75s' ? 6 : 4), [a.age]);
+  const clock = useRef<Clock>(null as unknown as Clock), restClock = useRef<Clock>(null as unknown as Clock), warmClock = useRef<Clock>(null as unknown as Clock);
+  if (!clock.current) { clock.current = createClock(waiting?.seconds ?? (initial === 'set' || initial === 'rest' ? 580 : initial === 'finish' || initial === 'history' ? a.minutes * 60 - 140 : 0)); restClock.current = createClock(); warmClock.current = createClock(); }
+
+  const { stage } = run, ended = stage === 'finish' || stage === 'history';
+  const running = started && !paused && holds === 0 && !ended;
+  useEffect(() => { if (running) clock.current.start(); else clock.current.stop(); }, [running]);
+  const restRuns = running && stage === 'rest' && editing === null;
+  useEffect(() => { if (restRuns) restClock.current.start(); else restClock.current.stop(); }, [restRuns]);
+  useEffect(() => () => { clock.current.stop(); restClock.current.stop(); warmClock.current.stop(); }, []);
+  useEffect(() => {
+    // After the frame has named the screen, so the stage is the last thing it says.
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || !window.parent) return undefined;
+    const id = setTimeout(() => window.parent.postMessage({ type: 'form-preview:screen', screen: `session-${stage}` }, '*'), 0);
+    return () => clearTimeout(id);
+  }, [stage]);
+
+  /* Whose turn it is. What the deep side covers keeps its old face until it is covered, then turns to what comes next. */
+  const kind = paused ? 'paused' : stage === 'rest' && editing === null ? 'rest' : stage === 'finish' ? 'finish' : null;
+  const [covered, setCovered] = useState(kind !== null), [kept, setKept] = useState(kind), front = useRef(run);
+  if (kind === null) front.current = run;
+  useEffect(() => {
+    const id = setTimeout(() => { setCovered(kind !== null); if (kind === null) setKept(null); }, reduce ? 0 : 580);
+    if (kind) setKept(kind); else setCovered(false);
+    return () => clearTimeout(id);
+  }, [kind, reduce]);
+  const showing = kind ?? kept, face = kind !== null && !covered ? front.current : run;
+  const next = nextAt(run), at = face.stage === 'rest' && editing === null ? Math.max(0, nextAt(face)) : face.at, item = face.items[at];
+
+  const away = box.h + 12, edge = kind ? -CORNER : stage === 'history' ? away : box.h - panel;
+  const y = useSharedValue(-9999), wasKind = useRef(kind), level = useSharedValue(1);
+  useEffect(() => {
+    if (!box.h || (!panel && !kind && stage !== 'history')) return;
+    const turn = wasKind.current !== kind; wasKind.current = kind;
+    y.value = y.value === -9999 ? edge : withTiming(edge, { duration: reduce ? 0 : turn ? 560 : 260, easing: settle });
+  }, [box.h, edge, kind, panel, reduce, stage, y]);
+  const plate = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }], opacity: y.value === -9999 ? 0 : 1 }));
+  const still = useAnimatedStyle(() => ({ transform: [{ translateY: -y.value }] }));
+
+  /* ---- what the person can do ---- */
+  const ready = useRef({ run, note }); ready.current = { run, note };
+  const tell = (where: 'set' | 'rest', text: string, before: Run | null = run) => setNote({ where, text, before });
+  const undo = () => { if (!note?.before) return; const { before } = note; setNote(null); setFresh(null); setEditing(null); setRun(before); };
+  const toSet = (i = next) => { setFresh(null); setNote(null); setEditing(null); if (i < 0) setRun({ ...run, stage: 'finish' }); else setRun({ ...run, stage: 'set', at: i }); };
+  const log = (value: SetPlan) => {
+    const k = item.done.length, after = logSet(run, value), key = `${item.row.key}-${k}`;
+    if (!reduce && box.w) {
+      const spot = railPlan(after, run.at, box.w)[run.at].steps[k];
+      setFlight({ id: Date.now(), from: { x: gutter, y: box.h - panel + buttonY, w: box.w - gutter * 2, h: 56 }, to: { x: spot.x, y: f.top + BAR_TOP + RAIL / 2 - 3, w: spot.w, h: 6 } });
+    }
+    restClock.current.set(0); setResting((r) => ({ id: r.id + 1, total: restFor(item) }));
+    setFresh(key); setRun(after); setNote({ where: 'rest', text: `Set ${k + 1} logged. ${brief(value, item.row.move, a.unit)}`, before: run });
+  };
+  const jump = (i: number | 'warmup') => {
+    f.close(); setPaused(false); setNote(null); setFresh(null); setEditing(null);
+    if (i === 'warmup') setRun({ ...run, stage: 'warmup' });
+    else setRun({ ...(run.items[i].out ? withItem(run, i, { out: false }) : run), stage: 'set', at: i });
+  };
+  const turnTo = (after: Run, text: string) => {
+    f.close(); setPaused(false); setFresh(null); setEditing(null);
+    const i = isDone(after.items[after.at]) ? nextAt(after) : after.at;
+    if (i < 0) { setRun({ ...after, stage: 'finish' }); return; }
+    setRun({ ...after, stage: 'set', at: i }); tell('set', text);
+  };
+  const leaveForPlan = () => { parked = ended ? null : { who, run, seconds: clock.current.read(), started }; f.go('plan'); };
+  const end = () => { f.close(); setPaused(false); setEditing(null); setNote(null); if (run.items.some((x) => x.done.length)) setRun({ ...run, stage: 'finish' }); else { parked = null; f.go('plan'); } };
+  const act: Act = {
+    hold: useCallback(() => { setHolds((n) => n + 1); return () => setHolds((n) => n - 1); }, []),
+    run: () => run, at: () => (stage === 'rest' ? Math.max(0, next) : run.at), unit: a.unit, pause: () => { f.close(); setPaused(true); }, end, jump, close: f.close, open: (id) => open(id),
+    swap: (id) => { const i = act.at(), was = run.items[i].row.move, after = swapTo({ ...run, at: i }, i, id, a); turnTo(after, `${was.name} is now ${lowerName(after.items[after.at].row.move)}, for today`); },
+    leaveOut: (why) => { const i = act.at(); turnTo({ ...withItem(run, i, { out: true }), at: i }, `${run.items[i].row.move.name} is left out today${why}`); },
+    easier: () => turnTo(shiftAll(run, a.unit, -1), 'Every set still to come is a step lighter'), harder: () => turnTo(shiftAll(run, a.unit, 1), 'Every set still to come goes up a step'),
+    shorten: () => turnTo(shorten(run), 'One set of each exercise from here'),
+  };
+  const open = (id: SheetId) => f.open({ title: SHEET_TITLE[id], testID: `session-sheet-${id}`, body: <SheetBody key={id} id={id} act={act} /> });
+
+  const count = item.sets.length, k = editing ?? item.done.length, set = editing !== null ? item.done[editing] : planned(item), whole = editing === null && isDone(item);
+  const change = (value: SetPlan) => { if (editing !== null) setRun(editSet(run, at, editing, value)); else setRun(setPlanned(run, at, value)); };
+  const begin = () => { setStarted(true); setNote(null); };
+
+  const header = (deep: boolean) => {
+    const live = deep === (kind !== null);
+    return (
+      <View style={{ paddingTop: f.top + 4 }}>
+        <View style={st.bar}>
+          <Pressable testID={live ? 'session-leave' : undefined} accessibilityRole="button" accessibilityLabel="Leave the session" onPress={() => open('leave')} style={st.barButton}><Icon name="x" size="standard" color={deep ? c.onDeep : c.ink} /></Pressable>
+          <Elapsed clock={clock.current} running={running} started={started} paused={paused} live={live} onPress={() => (paused ? setPaused(false) : started ? setPaused(true) : undefined)} />
+          <Pressable testID={live ? 'session-list' : undefined} accessibilityRole="button" accessibilityLabel="Everything in this session" onPress={() => open('list')} style={st.barButton}><Icon name="list" size="standard" color={deep ? c.onDeep : c.ink} /></Pressable>
+        </View>
+        {box.w ? <Rail run={deep ? run : face} at={deep ? run.at : at} width={box.w} onJump={jump} active={live} fresh={deep ? fresh : null} current={!deep && stage !== 'warmup' && !whole} /> : null}
+      </View>
+    );
+  };
+
   return (
-    <View style={{ flex: 1, paddingTop: f.top + 24 }}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, gap: 12 }}>
-        <T role="question" accessibilityRole="header">{first.move.name}</T>
-        <T role="strong" tone="green">{setsLine(first, f.a.unit)}</T>
-        {hasFigure(first.move.id) ? <MovementFigure move={first.move.id} height={260} reduceMotion={reduce} /> : null}
-        {first.move.cues.map((cue) => <T key={cue} role="body">{cue}</T>)}
-      </ScrollView>
-      <View style={{ paddingHorizontal: gutter, paddingBottom: f.bottom + 14 }}><Button testID="session-leave" label="Leave the session" onPress={() => f.go('plan')} /></View>
+    <View testID="session" style={st.root} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setBox({ w, h }); }}>
+      <View style={st.fill} {...hidden(kind !== null)}>
+        {stage === 'history' ? <History run={run} seconds={clock.current.read()} top={f.top} onBack={() => setRun({ ...run, stage: 'finish' })} onPlan={leaveForPlan} /> : (
+          <>
+            {header(false)}
+            <View style={[st.fill, { marginBottom: Math.max(0, panel - 2) }]}>
+              {face.stage === 'warmup' ? <Warmup steps={steps} clock={warmClock.current} running={running && stage === 'warmup'} started={started} /> : (
+                <Working item={item} k={k} set={set} count={count} whole={whole} editing={editing !== null} covered={covered} room={box.h - panel - HEAD - f.top} onChange={change} onEdit={(j) => { setNote(null); setEditing(j); }}
+                  note={note?.where === 'set' ? <Changed testID="session-changed" text={note.text} onUndo={note.before ? undo : undefined} /> : null} onHurts={() => open('hurts')} onSwap={() => open('swap')} />
+              )}
+            </View>
+          </>
+        )}
+      </View>
+
+      <Reanimated.View pointerEvents="box-none" style={[st.plate, { backgroundColor: c.deep, height: box.h + CORNER * 2 }, plate]}>
+        <OnDeep>
+          <Reanimated.View pointerEvents="none" style={[st.whole, { height: box.h + CORNER }, still]}><LampLight id="session-lamp" />{showing === 'rest' || showing === 'finish' ? <LightLevel level={level} height={box.h} low={panel || 200} breathe={showing === 'rest' && restRuns} /> : null}</Reanimated.View>
+          <Reanimated.View style={[st.whole, { height: box.h }, still]} {...hidden(kind === null)}>
+            {showing && showing !== 'finish' ? header(true) : null}
+            {showing === 'rest' ? (
+              <Rest key={resting.id} item={run.items[run.at]} then={next < 0 ? run.items[run.at] : run.items[next]} clock={restClock.current} total={resting.total} runs={restRuns} level={level} bottom={f.bottom} unit={a.unit}
+                note={note?.where === 'rest' ? note : null} onUndo={undo} onTotal={(total) => setResting((r) => ({ ...r, total }))} onDone={() => toSet()} onBack={() => setEditing(run.items[run.at].done.length - 1)}
+                onFeel={(feel, base) => { const x = applyFeel(base, feel, a.unit); setRun(x.run); return x; }} run={run} setRun={setRun} />
+            ) : showing === 'paused' ? <Paused run={run} at={at} bottom={f.bottom} onGo={() => setPaused(false)} open={open} onPlan={leaveForPlan} />
+              : showing === 'finish' ? <Finish run={run} seconds={clock.current.read()} level={level} top={f.top} bottom={f.bottom} onHistory={() => setRun({ ...run, stage: 'history' })} onPlan={leaveForPlan} onLast={() => { const i = run.at; setRun({ ...run, stage: 'set', at: i }); }} /> : null}
+          </Reanimated.View>
+          <Panel away={kind !== null || stage === 'history'} onHeight={setPanel} bottom={f.bottom}>
+            {face.stage === 'warmup' ? (
+              <WarmupPanel steps={steps} clock={warmClock.current} started={started} running={running && stage === 'warmup'} next={lowerName(face.items[0].row.move)} onStart={begin} onDone={() => toSet(nextAt(run))} />
+            ) : whole ? (
+              <>
+                <View style={st.cue}><T role="label" tone="glow">Done</T><T role="note">{item.out ? `${item.row.move.name} is left out today.` : `All ${count} sets of ${lowerName(item.row.move)} are logged. Press one above to correct it.`}</T></View>
+                <Button testID="session-next" label={next < 0 ? 'Finish the session' : `Go to ${lowerName(run.items[next].row.move)}`} onPress={() => toSet(next)} />
+                <Button testID="session-add" kind="quiet" label={item.out ? 'Put it back' : 'Add one more set'} onPress={() => { tell('set', item.out ? 'It’s back in today' : 'One set added'); setRun(item.out ? withItem(run, at, { out: false }) : addSet(run, at)); }} />
+              </>
+            ) : (
+              <>
+                <Cue key={`${item.row.key}-${k}`} cues={item.row.move.cues} first={k % 3} tight={large || box.h < 600} />
+                {editing !== null ? <Button testID="session-save" label={stage === 'rest' ? 'Save and go back to resting' : `Save set ${editing + 1}`} onPress={() => setEditing(null)} />
+                  : !started ? <Button testID="session-start" label="Start the first set" onPress={begin} />
+                    : item.row.move.unit === 'seconds' ? <Hold key={`${item.row.key}-${k}`} seconds={set.reps} live={running} onY={setButtonY} onLog={(reps) => log({ ...set, reps })} />
+                      : <View onLayout={(e) => setButtonY(e.nativeEvent.layout.y)}><Button testID="session-log" label="Log this set" hint={`Set ${k + 1} of ${count}, ${brief(set, item.row.move, a.unit)}`} onPress={() => log(set)} /></View>}
+              </>
+            )}
+          </Panel>
+        </OnDeep>
+      </Reanimated.View>
+      {flight ? <Flight key={flight.id} from={flight.from} to={flight.to} onDone={() => setFlight(null)} /> : null}
     </View>
   );
 }
+/** The rail starts below the bar: 4 of air, then the bar itself. */
+const BAR_TOP = 52;
+const hidden = (on: boolean) => ({ accessibilityElementsHidden: on, importantForAccessibility: (on ? 'no-hide-descendants' : 'auto') as 'no-hide-descendants' | 'auto', pointerEvents: (on ? 'none' : 'auto') as 'none' | 'auto', ...(Platform.OS === 'web' ? ({ inert: on } as object) : null) });
+
+/** Time spent, at the top. Pressing it pauses. */
+function Elapsed({ clock, running, started, paused, live, onPress }: { clock: Clock; running: boolean; started: boolean; paused: boolean; live: boolean; onPress: () => void }) {
+  const { c } = useLook(), now = useSeconds(clock, running);
+  return (
+    <Pressable testID={live ? 'session-time' : undefined} disabled={!started} accessibilityRole="button" accessibilityLabel={started ? `${Math.floor(now / 60)} minutes ${now % 60} seconds. ${paused ? 'Carry on' : 'Pause'}` : 'Not started yet'} onPress={onPress} style={st.time}>
+      {started ? <Icon name={paused ? 'play' : 'pause'} size="status" color={paused ? c.glow : c.soft} /> : null}
+      <T role={started ? 'heading' : 'label'} tone={started ? 'ink' : 'soft'} style={st.tabular} maxFontSizeMultiplier={1.3}>{started ? clockWords(now) : 'Not started yet'}</T>
+    </Pressable>
+  );
+}
+
+/** What stands at the foot of the light side. It stays in place while the deep side is up, and simply isn't lit. */
+function Panel({ children, away, onHeight, bottom }: { children: ReactNode; away: boolean; onHeight: (h: number) => void; bottom: number }) {
+  const { reduce } = useLook(), on = useSharedValue(away ? 0 : 1);
+  useEffect(() => { on.value = withDelay(away || reduce ? 0 : 200, withTiming(away ? 0 : 1, { duration: reduce ? 0 : away ? 120 : 300 })); }, [away, on, reduce]);
+  const lit = useAnimatedStyle(() => ({ opacity: on.value }));
+  return <Reanimated.View testID={away ? undefined : 'session-panel'} style={[st.panel, { paddingBottom: bottom + 14 }, lit]} onLayout={(e) => onHeight(e.nativeEvent.layout.height)} {...hidden(away)}>{children}</Reanimated.View>;
+}
+
+/** One cue at a time. The others are a press away, and the current one stays in sight while the set is logged. */
+function Cue({ cues, first, tight }: { cues: readonly string[]; first: number; tight: boolean }) {
+  const { c } = useLook(), [at, setAt] = useState(first);
+  return (
+    <View style={st.cue}>
+      <View style={st.cueHead} accessibilityRole="tablist">
+        <T role="label" tone="glow" style={st.fill}>How to do it</T>
+        {cues.map((cue, i) => (
+          <Pressable key={cue} testID={`session-cue-${i}`} accessibilityRole="tab" accessibilityState={{ selected: i === at }} accessibilityLabel={`Step ${i + 1} of ${cues.length}`} onPress={() => setAt(i)} style={st.cueTab}>
+            <T role="heading" tone={i === at ? 'glow' : 'soft'} maxFontSizeMultiplier={1.3}>{i + 1}</T><View style={[st.cueLine, { backgroundColor: i === at ? c.glow : 'transparent' }]} />
+          </Pressable>
+        ))}
+      </View>
+      <View style={tight ? undefined : st.cueText}><CueText key={at}>{cues[at]}</CueText></View>
+    </View>
+  );
+}
+function CueText({ children }: { children: string }) {
+  const { reduce } = useLook(), at = useSharedValue(reduce ? 1 : 0);
+  useEffect(() => { at.value = reduce ? 1 : withTiming(1, { duration: 360, easing: settle }); }, [at, reduce]);
+  const come = useAnimatedStyle(() => ({ opacity: 0.35 + at.value * 0.65, transform: [{ translateX: (1 - at.value) * 14 }] }));
+  return <Reanimated.View style={come}><T role="note" testID="session-cue-text" accessibilityLiveRegion="polite">{children}</T></Reanimated.View>;
+}
+
+/** A timed hold: started by the person, stopped by the person or by reaching the time, and only then logged. */
+function Hold({ seconds, live, onLog, onY }: { seconds: number; live: boolean; onLog: (seconds: number) => void; onY: (y: number) => void }) {
+  const clock = useRef(createClock()).current, [on, setOn] = useState(false), now = Math.min(seconds, useSeconds(clock, on && live)), over = now >= seconds;
+  useEffect(() => { if (on && live && !over) clock.start(); else clock.stop(); return () => clock.stop(); }, [clock, live, on, over]);
+  return (
+    <>
+      <View onLayout={(e) => onY(e.nativeEvent.layout.y)}>
+        {!on ? <Button testID="session-hold" label={`Start ${seconds} seconds`} onPress={() => setOn(true)} /> : <Button testID="session-log" label={over ? `Log ${seconds} seconds` : `Holding, ${seconds - now} to go. Stop here`} onPress={() => onLog(Math.max(1, now))} />}
+      </View>
+      {on ? null : <Button testID="session-log-untimed" kind="quiet" label="Log it without timing" onPress={() => onLog(seconds)} />}
+    </>
+  );
+}
+
+/* ---------------- the light side ---------------- */
+
+function Working({ item, k, set, count, whole, editing, covered, room, onChange, onEdit, note, onHurts, onSwap }: {
+  item: Item; k: number; set: SetPlan; count: number; whole: boolean; editing: boolean; covered: boolean; room: number; onChange: (next: SetPlan) => void; onEdit: (k: number) => void; note: ReactNode; onHurts: () => void; onSwap: () => void;
+}) {
+  const f = useFlow(), { unit, age } = f.a, { reduce, large } = useLook(), { move } = item.row, [stopped, setStopped] = useState(false), [none, setNone] = useState(false), [rest, setRest] = useState(0);
+  const figure = hasFigure(move.id) && !none, seconds = move.unit === 'seconds', step = seconds ? 5 : 1;
+  const tall = Math.max(130, Math.min(420, room - rest));
+  return (
+    <ScrollView testID="session-scroll" style={st.fill} contentContainerStyle={st.work} showsVerticalScrollIndicator={false}>
+      <View onLayout={(e) => setRest((r) => { const h = e.nativeEvent.layout.height + BELOW; return Math.abs(h - r) > 1 ? h : r; })} style={st.head}>
+        <T role="question" accessibilityRole="header" testID="session-exercise">{move.name}</T>
+        <T role="strong" tone="green" testID="session-target">{whole ? `${item.done.length} sets logged` : editing ? `Set ${k + 1}, as you logged it` : `Set ${k + 1} of ${count}. Aim for ${seconds ? `${set.reps} seconds` : `${set.reps} reps${move.unit === 'each side' ? ' each side' : ''}`}`}</T>
+        {item.done.length && !editing ? (
+          <View style={st.doneRow}>
+            {item.done.map((s, j) => <Pressable key={j} testID={`session-done-${j}`} accessibilityRole="button" accessibilityLabel={`Set ${j + 1}, ${brief(s, move, unit)}. Change`} onPress={() => onEdit(j)} hitSlop={4} style={st.doneSet}><T role="detail" tone="soft">{`Set ${j + 1}: `}</T><T role="label" tone="green" style={st.under}>{brief(s, move, unit)}</T></Pressable>)}
+          </View>
+        ) : null}
+      </View>
+      <View style={{ minHeight: figure ? tall : undefined, justifyContent: 'center' }}>
+        {figure ? <MovementFigure key={move.id} testID="session-figure" move={move.id} height={tall} look={age === '75s' ? 'c' : age === '65s' ? 'b' : 'a'} tone="light" playing={!stopped && !covered} onTap={() => setStopped(!stopped)} reduceMotion={reduce} onUnavailable={() => setNone(true)} accessibilityLabel={`${move.name}, shown by a person. Drag to turn, press to pause.`} />
+          : <View style={st.steps}>{move.cues.map((cue, i) => <View key={cue} style={st.stepLine}><T role="heading" tone="green" style={st.stepNumber}>{i + 1}</T><T role="voice" style={st.fill}>{cue}</T></View>)}</View>}
+        {note ? <View style={st.note}>{note}</View> : null}
+      </View>
+      <View style={[st.links, large && st.wrap]}>
+        <TextLink testID="session-swap" icon="repeat" label="Swap" accessibilityLabel={`Swap ${lowerName(move)}`} onPress={onSwap} />
+        {figure && !large ? <T role="detail" tone="soft">{stopped ? 'Paused' : 'Drag to turn'}</T> : null}
+        <TextLink testID="session-hurts" label="Something hurts" onPress={onHurts} />
+      </View>
+      {whole ? null : (
+        <View style={[st.steppers, large && st.wrap]}>
+          {set.weight === null ? <View style={st.body}><T role="heading">{move.tool === 'band' ? 'Light band' : 'Bodyweight'}</T><T role="label" tone="soft">{move.tool === 'band' ? 'the easiest one' : 'no weight needed'}</T></View>
+            : <BigStepper testID="session-weight" value={set.weight} unit={move.tool === 'dumbbells' ? `${unit} each hand` : unit} what="weight" onStep={(by) => onChange({ ...set, weight: stepWeight(set.weight as number, unit, by) })} />}
+          <BigStepper testID="session-reps" value={set.reps} unit={seconds ? 'seconds' : move.unit === 'each side' ? 'each side' : 'reps'} what={seconds ? 'seconds' : 'repetitions'} onStep={(by) => onChange({ ...set, reps: Math.max(step, set.reps + by * step) })} />
+        </View>
+      )}
+    </ScrollView>
+  );
+}
+/** Height of the links and the steppers under the figure, with the space between. */
+const BELOW = 150;
+
+/* ---------------- the trainer's turn ---------------- */
+
+function Rest({ item, then, clock, total, runs, level, bottom, unit, note, onUndo, onTotal, onDone, onBack, onFeel, run, setRun }: {
+  item: Item; then: Item; clock: Clock; total: number; runs: boolean; level: { value: number }; bottom: number; unit: 'kg' | 'lb'; note: Note; onUndo: () => void; onTotal: (total: number) => void; onDone: () => void; onBack: () => void;
+  onFeel: (feel: Feel, base: Run) => { text: string; changed: boolean }; run: Run; setRun: (run: Run) => void;
+}) {
+  const { reduce, large, c, height } = useLook(), now = useSeconds(clock, runs), left = Math.max(0, total - now), done = useRef(onDone); done.current = onDone;
+  const [base] = useState(run), [said, setSaid] = useState<{ text: string; changed: boolean } | null>(null), feel = item.feels[item.done.length - 1] ?? null, words = restWords(item, then, unit);
+  useEffect(() => { if (runs && left <= 0) done.current(); }, [left, runs]);
+  // The light goes down with the time that is left, and holds when the clock holds.
+  useEffect(() => {
+    const share = Math.max(0, total - clock.read()) / total;
+    if (reduce) { level.value = share; return; }
+    level.value = runs ? withSequence(withTiming(share, { duration: 420, easing: settle }), withTiming(0, { duration: Math.max(0, (total - clock.read()) * 1000 - 420), easing: Easing.linear })) : withTiming(share, { duration: 200 });
+  }, [clock, level, reduce, runs, total]);
+  const coarse = Math.ceil(left / 5);
+  useEffect(() => { if (reduce) level.value = (coarse * 5) / total; }, [coarse, level, reduce, total]);
+  const by = (s: number) => { if (total + s - clock.read() <= 1) onDone(); else onTotal(total + s); };
+  const size = Math.round((height < 620 ? 68 : 96) * (large ? 1.12 : 1));
+  const nudge = (s: number) => (
+    <Pressable testID={`rest-${s > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={s > 0 ? '15 seconds longer' : '15 seconds shorter'} onPress={() => by(s)} style={({ pressed }) => [st.nudge, { borderColor: c.onDeepSoft, opacity: pressed ? 0.6 : 1 }]}>
+      <T role="strong" maxFontSizeMultiplier={1.3}>{s > 0 ? '+15' : '−15'}</T>
+    </Pressable>
+  );
+  return (
+    <>
+      <ScrollView testID="rest-scroll" style={st.fill} contentContainerStyle={st.rest} showsVerticalScrollIndicator={false}>
+        {note ? <Changed testID="rest-logged" text={note.text} onUndo={onUndo} /> : <View style={st.noteSpace} />}
+        <View style={st.clock}>
+          {nudge(-15)}
+          <View accessible accessibilityRole="timer" accessibilityLabel={`${left} seconds of rest left`} style={st.fill}><T role="display" testID="rest-left" maxFontSizeMultiplier={1.15} style={[st.center, st.tabular, { fontSize: size, lineHeight: Math.round(size * 1.08), letterSpacing: -2 }]}>{clockWords(left)}</T></View>
+          {nudge(15)}
+        </View>
+        <Spoken order={1} style={st.words}><T role="heading">{words.title}</T><T role="note" tone="soft">{words.text}</T></Spoken>
+        <View style={st.feel}>
+          <T role="label" tone="glow" style={st.feelHead}>How was that?</T>
+          <View accessibilityRole="radiogroup">
+            {FEELS.map((x, i) => <Answer key={x.id} order={i + 2} testID={`rest-feel-${x.id}`} title={x.title} selected={feel === x.id} onPress={() => setSaid(onFeel(x.id, base))} />)}
+          </View>
+          {said && feel ? <View style={st.said}><Changed testID="rest-changed" text={said.text} onUndo={() => { setRun(base); setSaid(null); }} /></View> : null}
+        </View>
+        <T role="detail" style={st.sr} accessibilityLiveRegion="polite">{left === 10 ? '10 seconds left' : ''}</T>
+      </ScrollView>
+      <View style={[st.foot, { paddingBottom: bottom + 14 }]}>
+        <Button testID="rest-skip" label={then.row.key === item.row.key ? `Start set ${item.done.length + 1} now` : `Start ${lowerName(then.row.move)} now`} onPress={onDone} />
+        <Button testID="rest-back" kind="quiet" icon="arrow-left" label={`Back to set ${item.done.length}`} onPress={onBack} />
+      </View>
+    </>
+  );
+}
+
+function Paused({ run, at, bottom, onGo, open, onPlan }: { run: Run; at: number; bottom: number; onGo: () => void; open: (id: SheetId) => void; onPlan: () => void }) {
+  const item = run.items[at], sets = run.items.reduce((n, x) => n + x.done.length, 0);
+  return (
+    <>
+      <ScrollView style={st.fill} contentContainerStyle={[st.rest, st.paused]} showsVerticalScrollIndicator={false}>
+        <Spoken><T role="display" accessibilityRole="header">Paused.</T></Spoken>
+        <Spoken order={1}><T role="voice">{`Take the time you need. ${run.stage === 'warmup' ? 'You’re in the warm-up' : `You’re at ${lowerName(item.row.move)}`}${sets ? `, with ${sets} ${sets === 1 ? 'set' : 'sets'} logged` : ''}. Your place is kept.`}</T></Spoken>
+        <View style={st.offers}>
+          <T role="label" tone="glow">Would any of this help?</T>
+          <TextLink testID="paused-unwell" label="I’m not feeling well" onPress={() => open('unwell')} />
+          <TextLink testID="paused-hurts" label="Something hurts" onPress={() => open('hurts')} />
+          <TextLink testID="paused-wrong" label="This isn’t working for me" onPress={() => open('wrong')} />
+          <TextLink testID="paused-coach" label="Ask the coach" onPress={() => open('coach')} />
+        </View>
+      </ScrollView>
+      <View style={[st.foot, { paddingBottom: bottom + 14 }]}><Button testID="session-carry-on" label="Carry on" onPress={onGo} /><Button testID="session-to-plan" kind="quiet" label="Back to the plan for now" onPress={onPlan} /></View>
+    </>
+  );
+}
+
+const st = StyleSheet.create({
+  root: { ...StyleSheet.absoluteFill, overflow: 'hidden' }, fill: { flex: 1 }, center: { textAlign: 'center' }, tabular: { fontVariant: ['tabular-nums'] }, under: { textDecorationLine: 'underline' }, wrap: { flexWrap: 'wrap' },
+  bar: { height: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10 }, barButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }, time: { flex: 1, minHeight: 48, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
+  plate: { position: 'absolute', left: 0, right: 0, top: 0, borderTopLeftRadius: CORNER, borderTopRightRadius: CORNER, overflow: 'hidden' }, whole: { position: 'absolute', left: 0, right: 0, top: 0 },
+  panel: { position: 'absolute', left: 0, right: 0, top: 0, paddingTop: 12, paddingHorizontal: gutter, gap: 8 }, cue: { gap: 2 }, cueHead: { flexDirection: 'row', alignItems: 'center' }, cueTab: { width: 46, height: 44, alignItems: 'center', justifyContent: 'center' }, cueLine: { width: 18, height: 2, borderRadius: 1 }, cueText: { minHeight: 56 },
+  work: { flexGrow: 1, paddingBottom: 14 }, head: { paddingHorizontal: gutter, paddingTop: 4, gap: 2 }, doneRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16 }, doneSet: { flexDirection: 'row', alignItems: 'center', minHeight: 36 },
+  steps: { paddingHorizontal: gutter, paddingVertical: 14, gap: 12 }, stepLine: { flexDirection: 'row', gap: 12, alignItems: 'baseline' }, stepNumber: { width: 18 }, note: { position: 'absolute', left: gutter - 8, right: gutter - 8, bottom: 2 },
+  links: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: gutter, minHeight: 44, columnGap: 14 },
+  steppers: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: gutter - 6, minHeight: 72, gap: 8, rowGap: 14 }, body: { flex: 1, alignItems: 'center' },
+  rest: { paddingHorizontal: gutter, paddingTop: 6, paddingBottom: 18, gap: 12 }, noteSpace: { minHeight: 48 }, clock: { flexDirection: 'row', alignItems: 'center' }, nudge: { width: 56, height: 56, borderRadius: 28, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  words: { gap: 4 }, feel: { marginHorizontal: -14 }, feelHead: { paddingHorizontal: 14, paddingBottom: 2 }, said: { paddingHorizontal: 6, paddingTop: 6 }, foot: { paddingHorizontal: gutter, paddingTop: 8, gap: 4 }, sr: { position: 'absolute', opacity: 0, height: 1 },
+  paused: { paddingTop: 28, gap: 18 }, offers: { gap: 6, paddingTop: 10 },
+});

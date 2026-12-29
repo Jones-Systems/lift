@@ -96,12 +96,14 @@ export function swapsFor(item: Item, a: Answers, area?: Area): readonly Move[] {
   return item.row.options.filter((m) => !area || !ruledOut(m.id, { ...a, areas: [...a.areas, area] }));
 }
 export function swapTo(run: Run, i: number, id: string, a: Answers): Run {
-  const old = run.items[i], row = buildSession('A', { ...a, swaps: { ...a.swaps, [old.row.key]: id }, sets: { ...a.sets, [old.row.key]: undefined as never } }).rows.find((r) => r.key === old.row.key);
-  const move = [old.row.move, ...old.row.options].find((m) => m.id === id);
+  const old = run.items[i], [key] = old.row.key.split('+'), all = [old.row.move, ...old.row.options], move = all.find((m) => m.id === id);
+  const { [key]: _own, ...sets } = a.sets, row = buildSession('A', { ...a, swaps: { ...a.swaps, [key]: id }, sets }).rows.find((r) => r.key === key);
   if (!row || !move) return run;
-  // The exercises already in this session keep their places, whatever a fresh plan would have done with them.
-  const options = [old.row.move, ...old.row.options].filter((m) => m.id !== id);
-  return { ...withItem(run, i, { ...fresh({ ...row, move, options, swapped: true }) }), at: i, stage: 'set' };
+  const options = all.filter((m) => m.id !== id);
+  // Sets already done stay on record under the exercise they were done with; the new one takes over what was left.
+  if (!old.done.length) return { ...withItem(run, i, fresh({ ...row, move, options, swapped: true })), at: i, stage: 'set' };
+  const next = fresh({ ...row, key: `${old.row.key}+`, move, options, swapped: true, sets: row.sets.slice(0, Math.max(1, old.sets.length - old.done.length)) });
+  return { stage: 'set', at: i + 1, items: [...run.items.slice(0, i), { ...old, sets: old.sets.slice(0, old.done.length) }, next, ...run.items.slice(i + 1)] };
 }
 
 /* ---------------- totals ---------------- */

@@ -1,15 +1,17 @@
 // The pieces the first session is made of: its clocks, the line of exercises and sets, the light that marks a logged
 // set and drains through a rest, and the sheets that help when something is not right.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, type IconName } from '../shared/icons';
 import { useFlow } from './flow';
-import { AREAS, weightWords, type Area, type Move, type SetPlan, type Unit } from './model';
-import { brief, clockWords, COACH, isDone, lowerName, planned, swapsFor, type Item, type Run } from './sessionModel';
-import { useLook } from './theme';
-import { Button, Pick, settle, T, TextLink, useDeep } from './ui';
+import { AREAS, signOf, wantOf, weightWords, type Area, type Unit } from './model';
+import { brief, clockWords, COACH, isDone, lowerName, planned, swapsFor, thousands, totals, type Item, type Run, type WarmStep } from './sessionModel';
+import { hasFigure, MovementFigure } from './figure';
+import { longDate } from './Record';
+import { gutter, useLook } from './theme';
+import { Button, Laid, Pick, settle, Spoken, T, TextLink, useDeep } from './ui';
 import { UrgentCare } from './Trainer';
 
 /* ---------------- time ---------------- */
@@ -327,8 +329,149 @@ function List({ act }: { act: Act }) {
     </View>
   );
 }
-export type { Move, SetPlan };
-export { clockWords };
+
+/* ---------------- the warm-up ---------------- */
+
+const startsAt = (steps: readonly WarmStep[], i: number) => steps.slice(0, i).reduce((n, x) => n + x.seconds, 0);
+const whole = (steps: readonly WarmStep[]) => startsAt(steps, steps.length);
+const stepAt = (steps: readonly WarmStep[], now: number) => { let i = 0; while (i < steps.length - 1 && now >= startsAt(steps, i + 1)) i += 1; return i; };
+
+export function Warmup({ steps, clock, running, started }: { steps: readonly WarmStep[]; clock: Clock; running: boolean; started: boolean }) {
+  const { c, reduce, height } = useLook(), [, redraw] = useState(0), now = useSeconds(clock, running), at = stepAt(steps, now), total = whole(steps), left = Math.max(0, total - now);
+  useEffect(() => { if (running && left > 0) clock.start(); else clock.stop(); return () => clock.stop(); }, [clock, left, running]);
+  return (
+    <ScrollView testID="session-scroll" style={p.fill} contentContainerStyle={p.warm} showsVerticalScrollIndicator={false}>
+      <View style={p.warmHead}>
+        <View style={p.fill}><T role="question" accessibilityRole="header">Warm-up</T><T role="strong" tone="green">{`${total / 60} minutes, before the first exercise`}</T></View>
+        <T role="question" testID="warmup-left" style={p.tabular} accessibilityLabel={`${left} seconds of warm-up left`}>{clockWords(left)}</T>
+      </View>
+      <View>
+        {steps.map((x, i) => {
+          const from = startsAt(steps, i), share = Math.min(1, Math.max(0, (now - from) / x.seconds)), here = i === at;
+          return (
+            <Pressable key={x.id} testID={`warmup-${x.id}`} accessibilityRole="button" accessibilityState={{ selected: here }} accessibilityLabel={`${x.name}, ${x.seconds} seconds. ${x.text}`} onPress={() => { clock.set(from); redraw((n) => n + 1); }} style={p.warmRow}>
+              <View style={p.warmLine}><T role={here ? 'heading' : 'voice'} tone={here ? 'ink' : 'soft'} style={p.fill}>{x.name}</T>{share >= 1 ? <Icon name="check" size="inline" color={c.green} /> : <T role="label" tone="soft" style={p.tabular}>{clockWords(x.seconds - Math.max(0, Math.min(x.seconds, now - from)))}</T>}</View>
+              <View style={[p.track, { backgroundColor: c.faint }]}><Filling share={share} smooth={running && here} /></View>
+              {here ? <T role="body" tone="soft">{x.text}</T> : null}
+              {here && x.figure && hasFigure(x.figure) ? <MovementFigure move={x.figure} height={height < 620 ? 130 : height < 700 ? 170 : 250} tone="light" reduceMotion={reduce || !started} accessibilityLabel={`${x.name}, shown by a person`} /> : null}
+            </Pressable>
+          );
+        })}
+      </View>
+    </ScrollView>
+  );
+}
+function Filling({ share, smooth }: { share: number; smooth: boolean }) {
+  const { c, reduce } = useLook(), v = useSharedValue(share);
+  useEffect(() => { v.value = withTiming(share, { duration: reduce ? 0 : smooth ? 1000 : 260, easing: smooth ? Easing.linear : settle }); }, [reduce, share, smooth, v]);
+  const fill = useAnimatedStyle(() => ({ width: `${v.value * 100}%` }));
+  return <Reanimated.View style={[p.trackFill, { backgroundColor: c.green }, fill]} />;
+}
+export function WarmupPanel({ steps, clock, started, running, next, onStart, onDone }: { steps: readonly WarmStep[]; clock: Clock; started: boolean; running: boolean; next: string; onStart: () => void; onDone: () => void }) {
+  const now = useSeconds(clock, running), over = now >= whole(steps), at = stepAt(steps, now), following = steps[at + 1];
+  return (
+    <>
+      <View style={p.warmNote} accessibilityLiveRegion="polite">
+        <T role="label" tone="glow">{!started ? 'Before you begin' : over ? 'That’s the warm-up' : 'Warming up'}</T>
+        <T role="note">{!started ? 'A few easy minutes, so your first set isn’t also your first movement. The clock starts when you do.' : over ? `You’re ready. We begin with ${next}.` : following ? `Easy enough to talk. After this, ${following.name.charAt(0).toLowerCase()}${following.name.slice(1)}.` : `Easy enough to talk. After this, ${next}.`}</T>
+      </View>
+      {started ? <Button testID="warmup-done" label={`Go to ${next}`} onPress={onDone} /> : <><Button testID="warmup-start" label="Start the warm-up" onPress={onStart} /><Button testID="warmup-skip" kind="quiet" label={`Skip to ${next}`} onPress={onDone} /></>}
+    </>
+  );
+}
+
+/* ---------------- the end ---------------- */
+
+const DRAW = 130;
+/** One set as a line of light, as long as the set was, drawn in its turn. */
+function SetLight({ order, share, label }: { order: number; share: number; label: string }) {
+  const { c, reduce } = useLook(), v = useSharedValue(reduce ? 1 : 0), halo = useSharedValue(0);
+  useEffect(() => {
+    if (reduce) { v.value = 1; return; }
+    v.value = withDelay(350 + order * DRAW, withTiming(1, { duration: 460, easing: settle }));
+    halo.value = withDelay(350 + order * DRAW, withSequence(withTiming(1, { duration: 300 }), withTiming(0.22, { duration: 1200 })));
+  }, [halo, order, reduce, v]);
+  const drawn = useAnimatedStyle(() => ({ width: `${v.value * 100}%` })), lit = useAnimatedStyle(() => ({ opacity: halo.value }));
+  return (
+    <View style={[p.lightCell, { flex: share }]} accessible accessibilityLabel={label}>
+      <Reanimated.View style={[p.light, { backgroundColor: c.glow }, drawn]}><Reanimated.View style={[StyleSheet.absoluteFill, p.round, { boxShadow: `0px 0px 16px 3px ${c.glow}` }, lit]} /></Reanimated.View>
+    </View>
+  );
+}
+function useCounting(to: number, duration: number): number {
+  const { reduce } = useLook(), [now, setNow] = useState(reduce ? to : 0);
+  useEffect(() => {
+    if (reduce) { setNow(to); return undefined; }
+    const began = Date.now(), id = setInterval(() => { const t = Math.min(1, Math.max(0, (Date.now() - began - 350) / duration)), eased = 1 - (1 - t) ** 3; setNow(to * eased); if (t >= 1) clearInterval(id); }, 32);
+    return () => clearInterval(id);
+  }, [duration, reduce, to]);
+  return now;
+}
+
+export function Finish({ run, seconds, level, top, bottom, onHistory, onPlan, onLast }: { run: Run; seconds: number; level: SharedValue<number>; top: number; bottom: number; onHistory: () => void; onPlan: () => void; onLast: () => void }) {
+  const f = useFlow(), { reduce, height, large } = useLook(), sum = totals(run), done = run.items.filter((x) => x.done.length), all = run.items.every(isDone), loaded = sum.lifted > 0;
+  const time = sum.sets * DRAW + 460, big = useCounting(loaded ? sum.lifted : sum.reps, time);
+  // The light spent in the rests comes back as the sets are drawn.
+  useEffect(() => { if (reduce) { level.value = 1; return; } level.value = 0; level.value = withDelay(350, withTiming(1, { duration: time + 500, easing: Easing.inOut(Easing.quad) })); }, [level, reduce, time]);
+  let order = 0;
+  const size = Math.round((height < 700 ? 58 : 76) * (large ? 1.1 : 1)), want = wantOf(f.a), sign = signOf(f.a);
+  return (
+    <>
+      <ScrollView testID="finish-scroll" style={p.fill} contentContainerStyle={[p.finish, { paddingTop: top + (height < 700 ? 18 : 34) }]} showsVerticalScrollIndicator={false}>
+        <T role="question" accessibilityRole="header">{all ? 'Your first session is done.' : 'That’s enough for today.'}</T>
+        <View style={p.lights}>
+          {done.map((item) => {
+            const most = Math.max(...item.done.map((s) => s.reps), 1);
+            return (
+              <View key={item.row.key} style={p.lightRow}>
+                <T role="detail" tone="soft" numberOfLines={large ? undefined : 1} style={p.lightName}>{item.row.move.name}</T>
+                <View style={p.lightSets}>{item.done.map((s, k) => { const mine = order; order += 1; return <SetLight key={k} order={mine} share={s.reps / most} label={`Set ${k + 1}, ${brief(s, item.row.move, f.a.unit)}`} />; })}</View>
+              </View>
+            );
+          })}
+        </View>
+        <View accessible accessibilityLabel={`${loaded ? `${thousands(sum.lifted)} ${f.a.unit} lifted` : `${sum.reps} repetitions`}, ${sum.sets} sets, ${Math.max(1, Math.round(seconds / 60))} minutes`}>
+          <View style={p.sum}>
+            <T role="display" testID="finish-total" maxFontSizeMultiplier={1.15} style={[p.tabular, { fontSize: size, lineHeight: Math.round(size * 1.1), letterSpacing: -1.5 }]}>{thousands(big)}</T>
+            <T role="heading">{loaded ? `${f.a.unit} lifted` : 'repetitions'}</T>
+          </View>
+          <T role="body" tone="soft">{`${sum.sets} ${sum.sets === 1 ? 'set' : 'sets'}${loaded ? ` and ${sum.reps} repetitions` : ''}, in ${Math.max(1, Math.round(seconds / 60))} minutes`}</T>
+        </View>
+        <Spoken order={2}><T role="voice">{`You came to ${want.phrase}. This was the first piece of work toward it, and in a few weeks we’ll ask whether ${sign.phrase}.`}</T></Spoken>
+        <Spoken order={4}><T role="body" tone="soft">Some soreness over the next day or two is common after a first session, and it eases. Sharp or worsening pain is different. If that comes, stop and tell us.</T><TextLink testID="finish-source" label="Where this comes from" onPress={() => f.cite(['harm'])} /></Spoken>
+        {all ? null : <TextLink testID="finish-last" icon="arrow-left" label="Go back to the session" onPress={onLast} />}
+      </ScrollView>
+      <View style={[p.foot, { paddingBottom: bottom + 14 }]}><Button testID="finish-history" label="See it in your history" onPress={onHistory} /><Button testID="finish-plan" kind="quiet" label="Back to the plan" onPress={onPlan} /></View>
+    </>
+  );
+}
+
+export function History({ run, seconds, top, onBack, onPlan }: { run: Run; seconds: number; top: number; onBack: () => void; onPlan: () => void }) {
+  const f = useFlow(), { c } = useLook(), sum = totals(run), [note, setNote] = useState(''), figures = [{ n: `${Math.max(1, Math.round(seconds / 60))}`, word: 'minutes' }, { n: `${sum.sets}`, word: 'sets' }, sum.lifted ? { n: thousands(sum.lifted), word: `${f.a.unit} lifted` } : { n: `${sum.reps}`, word: 'repetitions' }];
+  return (
+    <>
+      <View style={[p.historyBar, { paddingTop: top + 4 }]}><Pressable testID="history-back" accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={p.back}><Icon name="arrow-left" size="standard" color={c.ink} /></Pressable><T role="label" accessibilityRole="header">History</T><View style={p.back} /></View>
+      <ScrollView testID="history-scroll" style={p.fill} contentContainerStyle={p.history} showsVerticalScrollIndicator={false}>
+        <Laid><T role="question" accessibilityRole="header">{longDate(new Date())}</T><T role="strong" tone="green">Full body, legs first. Your first session</T></Laid>
+        <Laid order={1} style={p.figures}>{figures.map((x) => <View key={x.word} accessible accessibilityLabel={`${x.n} ${x.word}`}><T role="question" style={p.tabular}>{x.n}</T><T role="label" tone="soft">{x.word}</T></View>)}</Laid>
+        {run.items.map((item, i) => {
+          const { move } = item.row, last = item.feels[item.feels.length - 1];
+          if (!item.done.length && !item.out) return null;
+          return (
+            <Laid key={item.row.key} order={i + 2} style={p.entry}>
+              <T role="voice">{move.name}</T>
+              {item.done.length ? <View style={p.entrySets}>{item.done.map((s, k) => <View key={k} style={[p.entrySet, { backgroundColor: c.wash }]}><T role="strong">{brief(s, move, f.a.unit)}</T></View>)}</View> : null}
+              <T role="detail" tone="soft">{item.out && !item.done.length ? 'Left out today.' : item.later ?? (last === 'many' ? 'You could have done many more.' : last === 'most' ? 'That was the most you could do.' : last === 'few' ? 'One or two left at the end. Just right.' : weightWords(item.done[0].weight, move, f.a.unit).replace(/^./, (x) => x.toUpperCase()))}</T>
+            </Laid>
+          );
+        })}
+        <TextInput testID="history-note" value={note} onChangeText={setNote} placeholder="A note for next time" placeholderTextColor={c.soft} accessibilityLabel="A note for next time, optional" multiline style={[p.noteField, { color: c.ink, borderColor: c.soft, backgroundColor: c.raised }]} />
+        <T role="detail" tone="soft">{`${sum.lifted ? 'Total lifted counts both hands. ' : ''}This is a preview, so nothing is saved.`}</T>
+      </ScrollView>
+      <View style={[p.foot, { paddingBottom: f.bottom + 14 }]}><Button testID="history-plan" label="Back to the plan" onPress={onPlan} /></View>
+    </>
+  );
+}
 
 const p = StyleSheet.create({
   fill: { flex: 1 }, center: { textAlign: 'center' }, tabular: { fontVariant: ['tabular-nums'] }, round: { borderRadius: 3 },
@@ -340,4 +483,11 @@ const p = StyleSheet.create({
   choice: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, borderRadius: 22 }, here: { borderRadius: 22, marginHorizontal: -14, paddingHorizontal: 14 },
   areas: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, hurts: { gap: 12 }, reply: { gap: 6 },
   ask: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderRadius: 28, paddingLeft: 18, paddingRight: 5, minHeight: 56 }, askText: { flex: 1, minHeight: 48, fontFamily: 'AtkinsonNext400', fontSize: 18 }, send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  warm: { paddingHorizontal: gutter, paddingTop: 4, paddingBottom: 16, gap: 14 }, warmHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, warmRow: { gap: 8, paddingVertical: 10, minHeight: 60 }, warmLine: { flexDirection: 'row', alignItems: 'center', gap: 12 }, warmNote: { gap: 4, minHeight: 74, paddingTop: 6 },
+  track: { height: 4, borderRadius: 2, overflow: 'hidden' }, trackFill: { height: 4, borderRadius: 2 },
+  finish: { paddingHorizontal: gutter, paddingBottom: 18, gap: 18 }, lights: { gap: 6 }, lightRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 26 }, lightName: { width: '44%' }, lightSets: { flex: 1, flexDirection: 'row', gap: 6 }, lightCell: { height: 6, minWidth: 4 }, light: { height: 6, borderRadius: 3 },
+  sum: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 10 }, foot: { paddingHorizontal: gutter, paddingTop: 8, gap: 4 },
+  historyBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10 }, back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }, history: { paddingHorizontal: gutter, paddingBottom: 20, gap: 20 },
+  figures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 34, rowGap: 10 }, entry: { gap: 6 }, entrySets: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, entrySet: { minHeight: 36, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
+  noteField: { minHeight: 56, borderWidth: 1.5, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 15, fontFamily: 'AtkinsonNext400', fontSize: 17 },
 });

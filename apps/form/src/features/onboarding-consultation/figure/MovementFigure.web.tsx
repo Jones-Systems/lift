@@ -11,10 +11,10 @@ const FIGURE = Asset.fromModule(require('../../../../assets/figure/figure.bin'))
 /** A finger that moved further than this turned the person; it did not tap. */
 const TAP = 6;
 
-export function MovementFigure({ move, height, look = 'a', tone = 'light', playing, onTap, reduceMotion = false, accessibilityLabel, testID, onUnavailable }: MovementFigureProps) {
+export function MovementFigure({ move, height, bodyweight = false, look = 'a', tone = 'light', playing, onTap, reduceMotion = false, accessibilityLabel, testID, onUnavailable }: MovementFigureProps) {
   const canvas = useRef<HTMLCanvasElement | null>(null), handle = useRef<Handle | null>(null), tell = useRef(onUnavailable); tell.current = onUnavailable;
   const [state, setState] = useState<'loading' | 'live' | 'none'>('loading'), [paused, setPaused] = useState(false), from = useRef<[number, number] | null>(null);
-  const options: Options = { move, look, tone, playing: playing ?? !paused, still: reduceMotion }, latest = useRef(options); latest.current = options;
+  const options: Options = { move, bodyweight, look, tone, playing: playing ?? !paused, still: reduceMotion }, latest = useRef(options); latest.current = options;
   const known = hasFigure(move);
   useEffect(() => {
     if (!known) { tell.current?.(); return undefined; }
@@ -22,11 +22,13 @@ export function MovementFigure({ move, height, look = 'a', tone = 'light', playi
     figureEngine(FIGURE).then((engine) => { if (gone || !canvas.current) return; handle.current = engine.add(canvas.current, latest.current, () => { if (!gone) setState('live'); }); }).catch(fail);
     return () => { gone = true; handle.current?.remove(); handle.current = null; };
   }, [known]);
-  useEffect(() => { handle.current?.update(latest.current); }, [move, look, tone, options.playing, reduceMotion]);
+  useEffect(() => { handle.current?.update(latest.current); }, [move, bodyweight, look, tone, options.playing, reduceMotion]);
   if (!known || state === 'none') return null;
   const tap = () => { if (reduceMotion) return; if (playing === undefined) setPaused((p) => !p); onTap?.(); };
+  // The same with a keyboard: arrows turn the person, space pauses.
+  const keys = { onKeyDown: (e: { key: string; preventDefault: () => void }) => { const by = e.key === 'ArrowLeft' ? 0.35 : e.key === 'ArrowRight' ? -0.35 : 0; if (by) handle.current?.turn(by); else if (e.key === ' ' || e.key === 'Enter') tap(); else return; e.preventDefault(); } };
   return (
-    <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel} style={{ height, width: '100%' }}>
+    <View {...keys} testID={testID} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel} style={{ height, width: '100%' }}>
       {createElement('canvas', {
         ref: canvas, 'aria-hidden': true, style: { width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'grab', userSelect: 'none', WebkitTapHighlightColor: 'transparent' },
         onPointerDown: (e: { clientX: number; clientY: number }) => { from.current = [e.clientX, e.clientY]; },

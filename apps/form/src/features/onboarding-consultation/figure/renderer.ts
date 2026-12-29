@@ -10,7 +10,7 @@ import type { Move } from './moves';
 import { bellMesh, boxMesh, rodMesh, type Shape } from './shapes';
 
 export type Camera = { yaw: number; pitch: number };
-export type Picture = { move: Move; row: Float32Array; look: FigureLook; tone: FigureTone; camera: Camera; /** Size on the canvas, in canvas pixels. */ w: number; h: number; /** 0 to 1. */ opacity: number };
+export type Picture = { move: Move; row: Float32Array; look: FigureLook; tone: FigureTone; camera: Camera; /** Size on the canvas, in canvas pixels. */ w: number; h: number };
 
 /** A long lens: proportions stay true and the near side does not loom. */
 const FOV = 0.25;
@@ -127,6 +127,22 @@ void main(){
   c+=base*pow(1.-max(dot(N,V),0.),3.)*.22*ao*(.5+.5*N.y)+shine*pow(max(dot(N,normalize(uL+V)),0.),18.)*sh; c*=1.-.6*inside;
   col=vec4(film(c),1.);
 }`;
+/** Longer hair. vRest holds how far round the head and how far down the strand a point is, in metres. */
+const FS_LOCKS = `#version 300 es
+precision highp float; precision highp sampler2D;
+in vec3 vPos, vNor, vRest; in vec4 vExtra, vShadow; in float vBent; out vec4 col;
+uniform vec3 uHair, uFleck; uniform float uFlecks;
+${LIGHT}
+void main(){
+  float across=vRest.x, along=vRest.y, tip=vExtra.z, wave=.0035*sin(along*34.+across*50.), fine=noise(vec3((across+wave)*1500.,along*22.,1.)), band=noise(vec3((across+wave)*330.,along*9.,4.)), wide=noise(vec3((across+wave)*110.,along*7.,8.));
+  // Loose ends, so the lower edge is not cut with scissors and a ruler.
+  if(tip<mix(.002,.006,vExtra.w)*noise(vec3((across+wave)*900.,2.,3.))+.0012*fine) discard;
+  vec3 N=normalize(vNor), V=normalize(uEye-vPos); if(!gl_FrontFacing) N=-N; vec3 T=normalize(vec3(0.,-1.,0.)-N*dot(vec3(0.,-1.,0.),N)), B=cross(N,T); N=normalize(N+B*((fine-.5)*.55+(band-.5)*.7));
+  vec3 h=mix(lin(uHair),lin(uFleck),ramp(.3,.8,band*.45+wide*.35+uFlecks*.4-.1)); h*=.55+.5*fine+.28*band;
+  float nl=dot(N,uL), sh=shade(vShadow), key=max((nl+.25)/1.25,0.)*mix(1.,sh,ramp(-.1,.25,nl)), ao=vExtra.x*mix(.55,1.,ramp(0.,.03,along+.012)); vec3 sky=mix(lin(uGround)*.6,lin(uSky),N.y*.5+.5), H=normalize(uL+V);
+  float th=dot(T,H), gleam=pow(max(0.,sqrt(max(0.,1.-th*th))),46.)*max(nl,0.)*sh; vec3 c=h*(key*DAY+sky*ao*AIR)+lin(uSky)*gleam*.055*(.5+fine); if(!gl_FrontFacing) c*=.6;
+  col=vec4(film(c),1.);
+}`;
 const FS_PROP = `#version 300 es
 precision highp float; precision highp sampler2D;
 in vec3 vPos, vNor, vRest; in vec4 vShadow; out vec4 col; uniform vec3 uColor; uniform float uGloss, uWood;
@@ -151,13 +167,13 @@ void main(){ float near=0., wide=0., nn=0., nw=0., spin=fract(sin(dot(gl_FragCoo
 export const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
 type Prog = { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null };
 type Mesh = { vao: WebGLVertexArrayObject; count: number; type: number };
-type Wardrobe = Record<keyof Dressed, Mesh>;
+type Wardrobe = { body: Mesh; shirt: Mesh; trousers: Mesh; shoes: Mesh; locks: Mesh | null };
 
 export class PersonRenderer {
   readonly canvas: HTMLCanvasElement;
   private gl!: WebGL2RenderingContext;
   private readonly figure: Figure; private readonly body: Body;
-  private programs = new Map<string, Prog>(); private people = new Map<FigureLook, Wardrobe>(); private readonly cloth = new Map<FigureLook, Dressed>();
+  private programs = new Map<string, Prog>(); private people = new Map<FigureLook, Wardrobe>(); private readonly cloth = new Map<FigureLook, Dressed>(); private readonly sewing = new Map<FigureLook, Promise<void>>();
   private shapes!: Record<'rod' | 'bell' | 'box' | 'floor', Mesh>;
   private boneTex!: WebGLTexture; private shadow!: { tex: WebGLTexture; fbo: WebGLFramebuffer }; private under!: { tex: WebGLTexture; fbo: WebGLFramebuffer };
   private readonly palette: Float32Array; private readonly fore = new Float32Array(12); private readonly swell = new Float32Array(6);
@@ -201,10 +217,12 @@ export class PersonRenderer {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, s.indices as BufferSource, gl.STATIC_DRAW); gl.bindVertexArray(null);
     return { vao, count: s.indices.length, type: gl.UNSIGNED_INT };
   }
-  private person(look: FigureLook): Wardrobe {
+  /** Dresses a person ahead of drawing. It takes a moment, so it is done in pieces. */
+  async prepare(look: FigureLook): Promise<void> { let making = this.sewing.get(look); if (!making) { making = dress(this.figure, CUTS[look]).then((d) => { this.cloth.set(look, d); }); this.sewing.set(look, making); } return making; }
+  private person(look: FigureLook): Wardrobe | null {
     let on = this.people.get(look); if (on) return on;
-    let d = this.cloth.get(look); if (!d) { d = dress(this.figure, CUTS[look]); this.cloth.set(look, d); }
-    on = { body: this.skin(d.body), shirt: this.skin(d.shirt), trousers: this.skin(d.trousers), shoes: this.skin(d.shoes) }; this.people.set(look, on); return on;
+    const d = this.cloth.get(look); if (!d) return null;
+    on = { body: this.skin(d.body), shirt: this.skin(d.shirt), trousers: this.skin(d.trousers), shoes: this.skin(d.shoes), locks: d.locks && this.skin(d.locks) }; this.people.set(look, on); return on;
   }
   private program(id: string, vs: string, fs: string): Prog {
     const hit = this.programs.get(id); if (hit) return hit;
@@ -243,10 +261,11 @@ export class PersonRenderer {
     return { vp: mulM(perspective(FOV, aspect, Math.max(0.1, dist - 4), dist + 6), lookAt(eye, c)), eye, middle: c };
   }
 
-  /** Draws into the lower left corner of the canvas, which must be at least that large. */
-  render(p: Picture): void {
-    const gl = this.gl; if (this.lost || p.w < 2 || p.h < 2) return;
-    const on = this.person(p.look), paint = paintOf(p.look, p.tone), room = ROOMS[p.tone], b = p.move.bounds, { yaw } = p.camera, cy = Math.cos(yaw), sy = Math.sin(yaw);
+  /** Draws into the lower left corner of the canvas, which must be at least that large. False while the person is not dressed yet. */
+  render(p: Picture): boolean {
+    const gl = this.gl; if (this.lost || p.w < 2 || p.h < 2) return false;
+    const on = this.person(p.look); if (!on) return false;
+    const paint = paintOf(p.look, p.tone), room = ROOMS[p.tone], b = p.move.bounds, { yaw } = p.camera, cy = Math.cos(yaw), sy = Math.sin(yaw);
     // The window stands to the left of the camera and goes round with it, so the side you look at is always lit.
     const L = norm([-0.5 * cy + 0.62 * sy, 0.92, 0.5 * sy + 0.62 * cy]), { vp, eye, middle } = this.view(p);
     this.writePose(p.row); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.depthMask(true);
@@ -258,7 +277,7 @@ export class PersonRenderer {
     for (const [map, size, at] of [[this.shadow, SHADOW, svp], [this.under, UNDER, up]] as const) {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, map.fbo); gl.viewport(0, 0, size, size); gl.clear(gl.DEPTH_BUFFER_BIT);
-      const cast = this.program('depth', SKIN, FS_FLAT); gl.useProgram(cast.p); for (const m of [on.body, on.shirt, on.trousers, on.shoes]) this.draw(cast, m, at, at); this.props(p, at, at, L, eye, null);
+      const cast = this.program('depth', SKIN, FS_FLAT); gl.useProgram(cast.p); for (const m of [on.body, on.shirt, on.trousers, on.shoes, on.locks]) if (m) this.draw(cast, m, at, at); this.props(p, at, at, L, eye, null);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, p.w, p.h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, p.w, p.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.shadow.tex); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.under.tex); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.boneTex);
@@ -269,7 +288,8 @@ export class PersonRenderer {
     gl.uniform1f(skin.u('uFlecks'), paint.flecks); gl.uniform1f(skin.u('uAge'), paint.age); gl.uniform1f(skin.u('uLine'), CUTS[p.look].hair.line); this.draw(skin, on.body, vp, svp);
     const cloth = this.program('cloth', SKIN, FS_CLOTH); gl.useProgram(cloth.p); this.lights(cloth, eye, L, room); gl.uniform3fv(cloth.u('uSole'), rgb(paint.sole));
     for (const [m, c, kind] of [[on.trousers, paint.trousers, 0], [on.shirt, paint.shirt, 1], [on.shoes, paint.shoe, 2]] as const) { gl.uniform3fv(cloth.u('uCloth'), rgb(c)); gl.uniform1f(cloth.u('uKind'), kind); this.draw(cloth, m, vp, svp); }
-    this.props(p, vp, svp, L, eye, room); gl.bindVertexArray(null); gl.disable(gl.SCISSOR_TEST);
+    if (on.locks) { const locks = this.program('locks', SKIN, FS_LOCKS); gl.useProgram(locks.p); this.lights(locks, eye, L, room); gl.uniform3fv(locks.u('uHair'), rgb(paint.hair)); gl.uniform3fv(locks.u('uFleck'), rgb(paint.fleck)); gl.uniform1f(locks.u('uFlecks'), paint.flecks); this.draw(locks, on.locks, vp, svp); }
+    this.props(p, vp, svp, L, eye, room); gl.bindVertexArray(null); gl.disable(gl.SCISSOR_TEST); return true;
   }
   private lights(p: Prog, eye: number[], L: number[], room: Room): void { const gl = this.gl; gl.uniform3fv(p.u('uEye'), eye); gl.uniform3fv(p.u('uL'), L); gl.uniform3fv(p.u('uSky'), rgb(room.sky)); gl.uniform3fv(p.u('uGround'), rgb(room.ground)); gl.uniform1i(p.u('uSM'), 1); }
   private draw(p: Prog, m: Mesh, vp: M4, svp: M4): void {

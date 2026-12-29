@@ -26,8 +26,8 @@
   "toeOut": 12
  },
  "pose": {
-  "knee": [7, 102],
-  "pelvis": [4, 31],
+  "knee": [7, 95],
+  "pelvis": [4, 30],
   "lumbar": [0, 10],
   "neck": [-3, -22],
   "retract": 6
@@ -41,7 +41,7 @@
  "cues": ["Knees travel in line with the toes", "Keep the whole foot on the floor", "Weights hang straight down"],
  "targets": {
   "knee": {
-   "range": [95, 110],
+   "range": [88, 105],
    "basis": "estimate"
   },
   "trunk": {

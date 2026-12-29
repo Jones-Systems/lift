@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from '
 import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Reanimated, { interpolateColor, LinearTransition, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { Icon } from '../shared/icons';
-import { MovementFigure, hasFigure } from './figure';
+import { FIGURE_CREDIT, MovementFigure, hasFigure } from './figure';
 import { useFlow } from './flow';
 import {
   areaNouns, buildSession, count, DAY_LONG, daysPhrase, experienceOf, gearPhrase, MISSED, sessionLine, setsLine, shouldCheckFirst, signOf, stepWeight, upcoming, wantOf,
@@ -136,6 +136,7 @@ export function Plan({ openFirst }: { openFirst?: boolean }) {
         {session.rows.map((row, i) => <View key={row.key} onLayout={(e) => { tops.current[row.key] = e.nativeEvent.layout.y; }}><Row row={row} order={i} open={openRow === row.key} onToggle={() => toggle(row.key)} onChanged={() => show(row.key)} /></View>)}
       </View>
       <T role="detail" tone="soft" style={{ paddingHorizontal: gutter, color: c.soft }}>Sessions alternate, so each date above opens its own. Nothing starts until you start it.</T>
+      <T role="detail" tone="soft" style={{ paddingHorizontal: gutter }}>{FIGURE_CREDIT}</T>
     </Page>
   );
 }

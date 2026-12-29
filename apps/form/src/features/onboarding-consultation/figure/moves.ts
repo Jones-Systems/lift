@@ -74,7 +74,7 @@ const CLOTH = 0.016;
 
 const alongLegs = withArms((body, bones, S, d, e) => {
   const k = sideOf(S), g = at(body, bones, 'thorax', body.rest['hum' + S]);
-  hang(body, bones, S, (drop) => { const y = g[1] - drop; return { at: [k * 0.185, y, larger(legFront(bones, y) + 0.038 + CLOTH, g[2] - 0.1, 0.03)], bar: [1, 0, 0], wristExtension: 12, loaded: true }; }, shoulderOf(bones, e, S, d));
+  hang(body, bones, S, (drop) => { const y = g[1] - drop; return { at: [k * 0.185, y, larger(legFront(bones, y) + 0.012 + CLOTH, g[2] - 0.1, 0.03)], bar: [1, 0, 0], wristExtension: 12, loaded: true }; }, shoulderOf(bones, e, S, d));
   return [1, 0, 0];
 });
 /** Arms that hang plumb at the sides with a dumbbell in each hand, clear of the trousers. */
@@ -159,9 +159,10 @@ export function clipOf(body: Body, id: string): { exercise: Exercise; clip: Clip
   const parsed = parseExercise(plan.file); if (!parsed.ok) throw new Error(`${id}: ${parsed.errors.join('; ')}`);
   return { exercise: parsed.exercise, clip: (plan.clip ?? createClip)(body, parsed.exercise) };
 }
-export function compileMove(body: Body, id: string): Move | null {
+/** `bare` leaves out the dumbbells and opens the hands, for the same movement with body weight only. */
+export function compileMove(body: Body, id: string, bare = false): Move | null {
   const made = clipOf(body, id), plan = PLANS[id]; if (!made) return null;
-  const { exercise: e, clip } = made, track = compileTrack(body, e, clip), furniture = plan.furniture ?? [], b: Bounds = { y0: 0, y1: 0, z0: 9, z1: -9, r: 0 };
+  const { exercise: e } = made, clip: Clip = bare ? { ...made.clip, pose: (t) => { const p = made.clip.pose(t); openHands(body, p.bones); return { ...p, props: { ...p.props, bells: [] } }; } } : made.clip, track = compileTrack(body, e, clip), furniture = plan.furniture ?? [], b: Bounds = { y0: 0, y1: 0, z0: 9, z1: -9, r: 0 };
   for (let s = 0; s < track.samples; s += 4) {
     for (let n = 0; n < track.bones; n += 1) { const o = s * track.row + n * STRIDE + 4, [x, y, z] = [track.data[o], track.data[o + 1], track.data[o + 2]]; b.y1 = Math.max(b.y1, y); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); b.r = Math.max(b.r, Math.abs(x)); }
   }
