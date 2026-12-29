@@ -3,13 +3,22 @@
   "new": true,
   "title": "The long road",
   "state": "draft",
-  "summary": "Paused early: the people are roughed in, but the page itself is not built yet, so there is nothing to open.",
+  "summary": "A life in ten wide pictures that travel sideways as you scroll, from a bright morning through a grey afternoon to a golden evening.",
   "changes": [
-    "The four main people can be drawn in code: the hiking couple, the basketball player and the dancer.",
-    "Each one ages from young to older while keeping the same shape, clothes and hair.",
-    "Each has first movements for the story, such as a jump shot, a leap, a hike and a rest.",
-    "Still to come: the landscape, the scrolling page, the words, the still pictures and the closing sections."
+    "Everything drawn in the earlier attempt is gone: the people are now real-looking adults, modelled, clothed and lit like a photograph.",
+    "The same four people are followed from their twenties to about seventy: a couple who hike, a basketball player and a ballet dancer.",
+    "One open landscape runs through the whole story, and only the light changes.",
+    "Each picture carries a few plain words; the turn in the middle is the largest moment on the page.",
+    "This is a first draft: the pictures are rough renders, the clothes still need work, and the moving versions come next."
   ],
   "build": "cd apps/form-website && node build.mjs build/site (output folder: apps/form-website/build/site)",
-  "screens": []
+  "screens": [
+    {"title": "The whole story from the top", "path": "variations/the-long-road/"},
+    {"title": "At full strength", "path": "variations/the-long-road/#scene-2"},
+    {"title": "Life happens", "path": "variations/the-long-road/#scene-3"},
+    {"title": "What they put away", "path": "variations/the-long-road/#scene-6"},
+    {"title": "The turn", "path": "variations/the-long-road/#scene-7"},
+    {"title": "Back in what they love", "path": "variations/the-long-road/#scene-10"},
+    {"title": "What Form does", "path": "variations/the-long-road/#form"}
+  ]
 }

@@ -5,6 +5,7 @@ import {renderVariant as guided} from './variations/guided.mjs';
 import {renderVariant as guide} from './variations/guide.mjs';
 import {renderVariant as secondWind} from './variations/second-wind.mjs';
 import {renderVariant as still} from './variations/still.mjs';
+import {storyPages} from './story-the-long-road.mjs';
 import {escapeHtml as e} from './shell.mjs';
 const renderers={daily,session,guided,guide,'second-wind':secondWind,still};
 const useCases=[
@@ -15,7 +16,7 @@ const useCases=[
 const intro=(kicker,title,text)=>`<section class="v-detail-intro v-container"><p class="v-eyebrow">${e(kicker)}</p><h1>${e(title)}</h1><p class="v-muted">${e(text)}</p></section>`;
 export function variationPages({editorialRecords}) {
  const articleRecords=editorialRecords.filter(record=>/^journal\/[^/]+\/index\.html$/.test(record.path));
- const records=[{path:'variations/index.html',html:chooserPage()}];
+ const records=[{path:'variations/index.html',html:chooserPage()},...storyPages()];
  for(const variant of variations){
   const base=`/variations/${variant.id}/`;
   const articles=articleRecords.map(record=>{
