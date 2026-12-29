@@ -1,4 +1,4 @@
-// The app's 3D body in quiet clothes, on the page's own color: no backdrop, no equipment, no muscle colors. It borrows the
+// The app's 3D body in quiet clothes, on the page's own color: no backdrop, no muscle colors. It borrows the
 // renderer of the 3D variant and the shared movement engine, and stands still unless someone asks it to move.
 import { Asset } from 'expo-asset';
 import { useEffect, useRef, useState } from 'react';

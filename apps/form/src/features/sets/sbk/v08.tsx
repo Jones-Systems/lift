@@ -70,7 +70,7 @@ const Pair = ({ name, value }: { name: string; value: string }) => <Box row betw
 
 /** Six levels. A finger moves the one it landed on; the buttons below do the same for anyone who would rather tap. */
 function Levels({ levels, names, dates, sel, onSel, onPut, height }: { levels: readonly number[]; names: readonly (number | null)[]; dates: readonly string[]; sel: number; onSel: (i: number) => void; onPut: (i: number, v: number) => void; height: number }) {
-  const { skin } = useUI(), live = useRef({ levels, onPut, onSel, height }), [held, setHeld] = useState<{ i: number; v: number } | null>(null), hold = useRef<{ i: number; v: number } | null>(null);
+  const { skin, roomy } = useUI(), live = useRef({ levels, onPut, onSel, height }), [held, setHeld] = useState<{ i: number; v: number } | null>(null), hold = useRef<{ i: number; v: number } | null>(null);
   live.current = { levels, onPut, onSel, height };
   const grab = (h: { i: number; v: number } | null) => { hold.current = h; setHeld(h); };
   const drags = useMemo(() => levels.map((_, i) => PanResponder.create({
@@ -83,7 +83,7 @@ function Levels({ levels, names, dates, sel, onSel, onPut, height }: { levels: r
   })), []);
   return (
     <Box row gap={6}>
-      {levels.map((v, i) => { const name = names[i] === null ? 'Away' : `Wk ${names[i]}`; return (
+      {levels.map((v, i) => { const name = names[i] === null ? (roomy ? '–' : 'Away') : `${roomy ? '' : 'Wk '}${names[i]}`; return (
         <View key={dates[i]} testID={`sbk-week-${i}`} {...drags[i].panHandlers} accessible accessibilityRole="adjustable" accessibilityLabel={`${dates[i]}, ${names[i] === null ? 'away' : `week ${names[i]}`}`} accessibilityValue={{ min: 0, max: 100, now: v, text: v ? `${v} percent` : 'Away' }}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => { onSel(i); onPut(i, e.nativeEvent.actionName === 'increment' ? (v === 0 ? 40 : Math.min(100, v + 10)) : v <= 40 ? 0 : v - 10); }} style={[boxStyle({ flex: true, gap: layout.band }), HOLD]}>
           <Level level={held?.i === i ? held.v : v} height={height} on={sel === i} held={held?.i === i} />

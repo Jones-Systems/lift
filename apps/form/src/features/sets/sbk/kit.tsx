@@ -110,7 +110,7 @@ export function Choices<T extends string>({ value, options, onChange, label, tes
 /** A small text action inside a line of words, still 48 points tall to a finger. */
 export const Word = ({ label, onPress, icon, color, testID }: { label: string; onPress: () => void; icon?: IconName; color?: string; testID?: string }) => {
   const { skin } = useUI();
-  return <Tap testID={testID} label={label} onPress={onPress} row gap={6} x={2}>{icon ? <Glyph name={icon} size={18} color={color ?? skin.accent} /> : null}<Txt role="small" strong color={color ?? skin.accent} under={!icon}>{label}</Txt></Tap>;
+  return <Tap style={GIVE} testID={testID} label={label} onPress={onPress} row gap={6} x={2}>{icon ? <Glyph name={icon} size={18} color={color ?? skin.accent} /> : null}<Txt role="small" strong color={color ?? skin.accent} under={!icon}>{label}</Txt></Tap>;
 };
 
 /* ---------------- motion ---------------- */
@@ -178,7 +178,8 @@ export function Field({ value, onChange, label, placeholder, lines, onSend, test
   );
 }
 const TOP: ViewStyle = { alignItems: 'flex-start' };
-const INPUT = { flex: 1, paddingVertical: layout.top - 2, outlineStyle: 'none' } as unknown as TextStyle;
+const GIVE: ViewStyle = { flexShrink: 1 };
+const INPUT = { flex: 1, minWidth: 0, paddingVertical: layout.top - 2, outlineStyle: 'none' } as unknown as TextStyle;
 
 /* ---------------- taking things back ---------------- */
 

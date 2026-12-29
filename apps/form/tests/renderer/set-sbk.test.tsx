@@ -84,7 +84,7 @@ describe('the rules under them', () => {
     for (const text of ['I was travelling', 'too much work', 'looking after my father', 'still at home', 'painting the house', 'a new teacher', 'I reached the end', 'teaching abroad', 'two weeks at beaches']) expect(needsCare(text)).toBe(false);
   });
 
-  test('every movement the figure shows is a valid file without equipment', () => {
-    for (const file of Object.values(FIGURE_MOVES)) { const parsed = parseExercise(JSON.parse(JSON.stringify(file))); expect(parsed).toMatchObject({ ok: true, exercise: { load: { kind: 'none' } } }); }
+  test('every movement the figure shows is a valid file', () => {
+    for (const file of Object.values(FIGURE_MOVES)) { const parsed = parseExercise(JSON.parse(JSON.stringify(file))); expect(parsed).toMatchObject({ ok: true }); }
   });
 });

@@ -46,10 +46,10 @@ export function Resume({ start }: VersionProps) {
         <Key testID="sbk-up" label="Up" disabled={d.at === top} onPress={() => put({ at: d.at + 1 }, `Up to ${STEPS[d.at + 1]}%.`)} />
       </Box>
       <Undo what={drive.what} onUndo={drive.undo} />
-      <Box row wrap gap={18}>{moves.map((m) => <Box key={m.id} flex><Txt role="number" size={22}>{m.kg === null ? `${m.reps} reps` : kilos(m.kg)}</Txt><Txt role="small" soft>{`${shortName(m.id)}${lift(m.id).kg !== m.kg ? `, set ${lift(m.id).kg}` : ''}`}</Txt></Box>)}</Box>
+      <Box row gap={18} style={HIGH}>{moves.map((m) => <Box key={m.id} flex><Txt role="number" size={22}>{m.kg === null ? `${m.reps} reps` : kilos(m.kg)}</Txt><Txt role="small" soft>{`${shortName(m.id)}${lift(m.id).kg !== m.kg ? `, set ${lift(m.id).kg}` : ''}`}</Txt></Box>)}</Box>
       <Box row wrap gap={18}>{d.at < top ? <Word testID="sbk-straight" label="Straight to set weights" onPress={() => put({ on: true, at: top, hold: false }, 'At your set weights.')} /> : null}{d.on ? <Word testID="sbk-off" label="Switch off for now" onPress={() => put({ on: false, hold: false, last: 'stored' }, 'Switched off.')} /> : null}</Box>
-      <Fold testID="sbk-how" title="How this works" open={how} onPress={() => setHow(!how)}><Txt soft>{`Finish every set and ${next.words} goes up 10 points. Stop early and it stays. After seven quiet days it switches off and your weekly goal pauses. The levels are a cautious suggestion, not a measure of your strength.`}</Txt></Fold>
       <CareLink onPress={() => setScreen('care')} />
+      <Fold testID="sbk-how" title="How this works" open={how} onPress={() => setHow(!how)}><Txt soft>{`Finish every set and ${next.words} goes up 10 points. Stop early and it stays. After seven quiet days it switches off and your weekly goal pauses. The levels are a cautious suggestion, not a measure of your strength.`}</Txt></Fold>
     </Page>
   );
 }
@@ -78,4 +78,4 @@ function Stair({ level, height, day, first, last, line, fill }: { level: number;
     </Box>
   );
 }
-const LOW = { alignItems: 'flex-end' } as const, AHEAD = 5, EDGE = 4, CORNER = 10;
+const LOW = { alignItems: 'flex-end' } as const, HIGH = { alignItems: 'flex-start' } as const, AHEAD = 5, EDGE = 4, CORNER = 10;

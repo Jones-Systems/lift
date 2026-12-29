@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Animated } from 'react-native';
 import { Appear, Box, boxStyle, Button, Page, Stepper, Tabs, Tap, Txt, Undo, useGlide, useScreen, useUI, useUndo, Word, type Tab, type VersionProps } from './kit';
 import { GAPS, isGap, kilos, lift, minutes, movesOn, setsIn, shortName, thisWeek, type Gap, type Logged, type Move } from './model';
+import { Figure } from './figure/Figure';
 import { Care, CareLink, Elsewhere, Held, Session } from './parts';
 
 type Way = 'carry' | 'ease' | 'change';
@@ -14,7 +15,7 @@ const DAY_WORDS: Record<number, string> = { 1: 'Tuesdays', 2: 'Tuesdays and Satu
 const list = (m: readonly Move[]) => m.map((x) => `${x.name.toLowerCase()} ${kilos(x.kg)}`).join(', ').replace(/^./, (c) => c.toUpperCase());
 
 export function ThreeWays({ start }: VersionProps) {
-  const { skin, short, roomy } = useUI(), gap: Gap = isGap(start) ? start : 'five-weeks', g = GAPS[gap], again = start === 'again';
+  const { skin, short, roomy, h } = useUI(), gap: Gap = isGap(start) ? start : 'five-weeks', g = GAPS[gap], again = start === 'again';
   const [tab, setTab] = useState<Tab>('today'), [screen, setScreen] = useState<Screen>(start === 'care' ? 'care' : start === 'later' ? 'later' : again ? 'today' : 'ways'), [open, setOpen] = useState<Way>(gap === 'ten-days' ? 'carry' : gap === 'four-months' ? 'change' : 'ease');
   const way = useUndo<Way>(open), [days, setDays] = useState(2), [mins, setMins] = useState(25), [log, setLog] = useState<Logged[]>([]);
   useScreen(`${tab}-${screen}-${open}`);
@@ -26,8 +27,9 @@ export function ThreeWays({ start }: VersionProps) {
 
   if (screen === 'care') return <Care onBack={() => setScreen(again ? 'today' : 'ways')} onHold={() => { setTab('today'); setScreen('held'); }} onCleared={() => setScreen('ways')} />;
   if (screen === 'session') return <Session moves={moves} onHurt={() => setScreen('care')} onDone={(l) => { setLog(l); setScreen('done'); }} onStop={(l) => { setLog(l); setScreen(l.length ? 'done' : 'today'); }} />;
+  const Room = roomy ? Scrolls : Fits;
   if (screen === 'ways') return (
-    <Box flex bg={skin.paper} t={short ? 10 : 18}>
+    <Room>
       <Box x={skin.gutter} b={short ? 8 : 14} t={8} gap={4}><Txt role="title" header>Which way in?</Txt>{short && roomy ? null : <Txt soft>{`Your plan is where you left it on ${g.month}.`}</Txt>}</Box>
       {ORDER.map((w, i) => (
         <Door key={w} way={w} open={open === w} onOpen={() => setOpen(w)} tone={open === w ? skin.field : i % 2 ? skin.paper : skin.quiet} hint={w === 'carry' ? 'Same weights, same days' : w === 'ease' ? `Lighter for ${gap === 'ten-days' ? 'a week' : gap === 'five-weeks' ? 'two weeks' : 'four weeks'}` : 'Other days, or less time'}>
@@ -46,11 +48,12 @@ export function ThreeWays({ start }: VersionProps) {
               </Box>
             </Box>
           )}
+          {short || roomy || w === 'change' ? null : <Figure move="squat" playing={false} ground={skin.field} mat={skin.tint} height={Math.round(h * 0.23)} label="A goblet squat, half way down" />}
           <Button testID={`sbk-go-${w}`} label={w === 'carry' ? 'Carry on' : w === 'ease' ? 'Ease in' : 'Use this plan'} onPress={() => choose(w)} />
         </Door>
       ))}
       <Box row between wrap x={skin.gutter - 2} b={short ? 4 : 14} t={2} gap={6} bg={skin.quiet}><Word testID="sbk-care" label="Been unwell, or hurting?" onPress={() => setScreen('care')} /><Word testID="sbk-later" label="Not today" onPress={() => setScreen('later')} /></Box>
-    </Box>
+    </Room>
   );
   if (tab !== 'today') return <Elsewhere tab={tab} onTab={go} gap={gap} share={way.now === 'carry' ? 1 : g.share} sets={way.now === 'carry' ? 9 : g.sets} moves={moves} onStart={() => { setTab('today'); setScreen('session'); }} onHurt={() => setScreen('care')} change={{ label: 'Choose another way in', go: () => { setTab('today'); setScreen('ways'); } }} />;
   if (screen === 'held') return <Held tabs={tabs} onCleared={() => setScreen('ways')} />;
@@ -89,12 +92,16 @@ function Switch({ now, onTurn }: { now: Way; onTurn: (w: Way) => void }) {
   );
 }
 /** A full-width way in. The open one takes the room; the others keep their name and one line. */
+const FILL = { flexGrow: 1 } as const;
+/** The three doors fill the phone. At large text they need more than that, and the page scrolls. */
+const Fits = ({ children }: { children: React.ReactNode }) => { const { skin, short } = useUI(); return <Box flex bg={skin.paper} t={short ? 10 : 18}>{children}</Box>; };
+const Scrolls = ({ children }: { children: React.ReactNode }) => <Page pad={false} gap={0}>{children}</Page>;
 function Door({ way, open, onOpen, tone, hint, children }: { way: Way; open: boolean; onOpen: () => void; tone: string; hint: string; children: React.ReactNode }) {
   const { skin, short } = useUI(), grow = useGlide(open ? 1 : 0, 360);
   return (
-    <Animated.View style={[boxStyle({ bg: tone, x: skin.gutter, clip: true, middle: true }), { flexGrow: grow, flexShrink: 0 }]}>
+    <Animated.View style={[boxStyle({ bg: tone, x: skin.gutter, clip: true, middle: !open }), { flexGrow: grow, flexShrink: 0 }]}>
       <Tap testID={`sbk-door-${way}`} onPress={onOpen} expanded={open} label={`${NAME[way]}. ${hint}`} y={short ? 8 : 14} gap={2} minH={short ? 60 : 78} middle><Txt role="heading" size={open ? 28 : 21}>{NAME[way]}</Txt><Txt role="small" soft>{hint}</Txt></Tap>
-      {open ? <Appear from={8}><Box gap={short ? 10 : 18} b={short ? 12 : 20}>{children}</Box></Appear> : null}
+      {open ? <Appear from={8} style={FILL}><Box flex between gap={short ? 10 : 18} b={short ? 12 : 20}>{children}</Box></Appear> : null}
     </Animated.View>
   );
 }

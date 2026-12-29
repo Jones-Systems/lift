@@ -10,11 +10,11 @@ import { layout } from './tokens';
 
 type Screen = 'today' | 'find' | 'done' | 'care' | 'held';
 const ORDER: readonly LiftId[] = ['squat', 'row', 'press'];
-const FEELS: readonly { id: Feel; label: string; means: string }[] = [{ id: 'easy', label: 'Easy', means: 'Plenty left at the end' }, { id: 'right', label: 'About right', means: 'Some work, steady all the way' }, { id: 'heavy', label: 'Heavy', means: 'It slowed or wobbled' }];
+const FEELS: readonly { id: Feel; label: string; means: string }[] = [{ id: 'easy', label: 'Easy', means: 'Plenty left' }, { id: 'right', label: 'About right', means: 'Some work, all steady' }, { id: 'heavy', label: 'Heavy', means: 'It slowed down' }];
 type Found = Partial<Record<LiftId, number>>;
 
 export function FirstSet({ start }: VersionProps) {
-  const { skin, short, calm, h, roomy } = useUI(), again = start === 'again';
+  const { skin, short, h, roomy } = useUI(), again = start === 'again';
   const [tab, setTab] = useState<Tab>('today'), [screen, setScreen] = useState<Screen>(start === 'care' ? 'care' : start === 'lifting' || start === 'found' ? 'find' : 'today'), [old, setOld] = useState(false);
   const first = startSearch(lift('squat')), begun = start === 'found' ? answer(lift('squat'), answer(lift('squat'), first, 'easy'), 'right') : first;
   const [at, setAt] = useState(0), [search, setSearch] = useState<Search>(begun), [past, setPast] = useState<Search[]>([]), [asking, setAsking] = useState(false), [reps, setReps] = useState(8), [sets, setSets] = useState(start === 'found' ? 1 : 0), [found, setFound] = useState<Found>(again ? { squat: 14, row: 12, press: 6 } : {}), [show, setShow] = useState(false);
@@ -44,7 +44,7 @@ export function FirstSet({ start }: VersionProps) {
       {asking ? (
         <Appear key={`ask-${search.kg}`}><Box gap={8}>
           <Txt role="read" live>{`How did ${kilos(search.kg)} feel?`}</Txt>
-          {FEELS.map((f) => <Tap key={f.id} testID={`sbk-feel-${f.id}`} label={`${f.label}. ${f.means}`} onPress={() => feel(f.id)} x={20} y={9} minH={short ? 52 : 62} middle round={skin.corner} bg={f.id === 'right' ? skin.tint : skin.quiet}><Txt strong>{f.label}</Txt><Txt role="small" soft>{f.means}</Txt></Tap>)}
+          <Box row={!roomy} gap={2} round={skin.corner} clip style={EVEN}>{FEELS.map((f) => <Tap key={f.id} testID={`sbk-feel-${f.id}`} label={`${f.label}. ${f.means}`} onPress={() => feel(f.id)} flex={!roomy} x={12} y={14} gap={4} minH={short ? 92 : 112} bg={skin.quiet}><Txt strong>{f.label}</Txt><Txt role="small" soft>{f.means}</Txt></Tap>)}</Box>
           <Box row between wrap><Word testID="sbk-hurt" label="Something hurts" onPress={() => setScreen('care')} /><Word label="Not done yet" onPress={() => setAsking(false)} /></Box>
         </Box></Appear>
       ) : search.found ? (
@@ -57,8 +57,8 @@ export function FirstSet({ start }: VersionProps) {
         <Box gap={8}>
           <Txt role="read">{search.tries.length ? `Now try ${kilos(search.kg)}.` : l.cue}</Txt>
           <Txt soft>{search.tries.length ? 'Same easy pace. Stop the set whenever you want.' : 'This one should feel light. It’s only here to be answered.'}</Txt>
-          <Box row wrap gap={20} gy={0}>{l.id === 'squat' ? <Word testID="sbk-show" label={show ? 'Hide the movement' : 'Show me the movement'} onPress={() => setShow(!show)} /> : null}{past.length ? <Word testID="sbk-undo" label="Change my answer" icon="undo-2" onPress={back} /> : null}</Box>
-          {show && l.id === 'squat' ? <Figure move="squat" playing={!calm} ground={skin.paper} mat={skin.quiet} height={short ? 210 : 330} label="Goblet squat: sit down between your feet, then stand tall" /> : null}
+          <Box row wrap gap={20} gy={0}>{roomy ? null : <Word testID="sbk-show" label={show ? 'Hold still' : 'Show me'} onPress={() => setShow(!show)} />}{past.length ? <Word testID="sbk-undo" label="Change my answer" icon="undo-2" onPress={back} /> : null}</Box>
+          {roomy || (short && !show) ? null : <Box mx={-skin.gutter}><Figure move={l.id} playing={show} ground={skin.paper} mat={skin.quiet} height={Math.round(h * (short ? 0.27 : 0.34))} label={`${l.name}. ${l.cue}`} /></Box>}
         </Box>
       )}
     </Page>
@@ -75,9 +75,9 @@ export function FirstSet({ start }: VersionProps) {
   );
   return (
     <Page tabs={tabs} gap={short ? 14 : 12} foot={list.length ? <><Button testID="sbk-start" label={`Start at ${kilos(found.squat ?? startSearch(lift('squat')).kg)}`} onPress={() => begin(0, found.squat)} /><Button testID="sbk-again" kind="quiet" label="Find it again" onPress={() => { setFound({}); begin(0); }} /></> : <Button testID="sbk-start" label="Start with one light set" onPress={() => begin(0)} />}>
-      <Txt role="small" soft>{`Tuesday 12 January, week ${thisWeek()}`}</Txt>
-      <Txt role="title" header>{list.length ? 'Pick up from Tuesday’s squat' : 'Let the first set decide'}</Txt>
-      <Txt role="read">{list.length ? 'You were away again, and that’s fine. Your squat was right at 14 kg. Use it, or let a light set decide.' : 'Lift something light. Say how it felt. Form moves the weight from there, one set at a time.'}</Txt>
+      <Txt role="small" soft>{again ? `Tuesday 26 January, week ${thisWeek(1)}` : `Tuesday 12 January, week ${thisWeek()}`}</Txt>
+      <Txt role="title" header>{list.length ? again ? 'Pick up from your last squat' : 'Pick up from today’s squat' : 'Let the first set decide'}</Txt>
+      <Txt role="read">{list.length ? again ? 'You were away again, and that’s fine. Your squat was right at 14 kg last time. Use it, or let a light set decide.' : 'These weights came from your own sets. Use them, or let a light set decide again.' : 'Lift something light. Say how it felt. Form moves the weight from there, one set at a time.'}</Txt>
       {short || roomy ? null : <Figure move="squat" playing={false} ground={skin.paper} mat={skin.quiet} height={Math.round(h * 0.29)} label="A goblet squat, half way down" />}
       <Txt soft>Three lifts today: squat, row and shoulder press. Stop after any of them.</Txt>
       <Fold testID="sbk-old" title="What I lifted before" open={old} onPress={() => setOld(!old)}><Txt soft>On 8 December: squat 20 kg, row 16 kg, shoulder press 10 kg. These are a record, not a target for today.</Txt></Fold>
@@ -103,4 +103,4 @@ function Track({ cap, step, search }: { cap: number; step: number; search: Searc
     </Box>
   );
 }
-const OVER = { position: 'absolute' } as const;
+const EVEN = { alignItems: 'stretch' } as const, OVER = { position: 'absolute' } as const;

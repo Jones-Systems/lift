@@ -1,11 +1,12 @@
-// The movements the body shows in this set, without equipment. They reuse the engine's own files and change only what the
-// hands do, so nothing is held.
+// The movements the body shows in this set. Lifts with a bar are the engine's own files. The others reuse those files and
+// change only what the hands do and hold.
 import { EXERCISE_FILES } from '../../../shared/figure3d/exercises';
 
 const plain = (id: string, from: keyof typeof EXERCISE_FILES, change: Record<string, unknown>) => { const { targets, ...file } = EXERCISE_FILES[from] as unknown as Record<string, unknown>; return { ...file, targets: {}, load: { kind: 'none', share: 0 }, ...change, id }; };
 /** In hip widths. */
 const STANCE = 1.6;
 const arms = { hands: { mode: 'free', elevation: [10, 10], plane: 10, bend: 12, pronation: 80 } };
+const PAIR = { kind: 'dumbbells', share: 0.2 };
 export const FIGURE_MOVES = {
   squat: plain('sbk-squat', 'back-squat', {
     root: { mode: 'stand', over: 'balance' }, hands: { mode: 'free', elevation: [22, 74], plane: [80, 88], bend: [24, 14], pronation: [80, 80] }, elbows: undefined,
@@ -14,8 +15,10 @@ export const FIGURE_MOVES = {
   }),
   calf: plain('sbk-calf', 'calf-raise', { ...arms, elbows: undefined }),
   pushup: plain('sbk-pushup', 'push-up', {}),
-  lunge: plain('sbk-lunge', 'reverse-lunge', { ...arms, elbows: undefined }),
+  lunge: EXERCISE_FILES['reverse-lunge'], hinge: EXERCISE_FILES['romanian-deadlift'], bench: EXERCISE_FILES['bench-press'], deadlift: EXERCISE_FILES.deadlift, curl: EXERCISE_FILES['biceps-curl'],
+  row: plain('sbk-row', 'bent-over-row', { load: PAIR, elbows: undefined, hands: { mode: 'free', elevation: [62, 2], plane: 86, bend: [8, 74], pronation: [80, 40] } }),
+  press: plain('sbk-press', 'overhead-press', { load: PAIR, elbows: undefined, hands: { mode: 'free', elevation: [62, 168], plane: [38, 48], bend: [132, 10], pronation: [120, 120] } }),
 } as const;
 export type FigureMove = keyof typeof FIGURE_MOVES;
-export const VIEW: Record<FigureMove, readonly [yaw: number, pitch: number, zoom: number, /** The far end of the rep. */ far: number]> = { squat: [0.72, 0.12, 1.06, 0.5], calf: [2.5, 0.12, 1.06, 0.4], pushup: [0.86, 0.2, 1.08, 0.5], lunge: [1, 0.12, 1.04, 0.5] };
+export const VIEW: Record<FigureMove, readonly [yaw: number, pitch: number, zoom: number, /** The far end of the rep. */ far: number]> = { squat: [0.72, 0.12, 1.06, 0.5], calf: [2.5, 0.12, 1.06, 0.4], pushup: [0.86, 0.2, 1.08, 0.5], lunge: [1, 0.12, 1.16, 0.5], hinge: [1.05, 0.12, 1.16, 0.5], bench: [0.86, 0.24, 1.2, 0.5], deadlift: [0.9, 0.12, 1.18, 0.02], curl: [0.5, 0.1, 1.06, 0.45], row: [0.95, 0.12, 1.04, 0.45], press: [0.42, 0.08, 1.04, 0.45] };
 export type FigureProps = { move: FigureMove; playing: boolean; ground: string; mat: string; height: number; label: string };

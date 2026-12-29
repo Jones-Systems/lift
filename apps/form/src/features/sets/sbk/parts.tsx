@@ -2,6 +2,7 @@
 // so that no tab is a dead end.
 import { useState, type ReactNode } from 'react';
 import { Appear, Bar, Box, Button, Field, Page, Stepper, Tabs, Tap, Txt, useUI, Glyph, Word, type Tab } from './kit';
+import { Figure } from './figure/Figure';
 import { DAYS, GAPS, kilos, LIFTS, lift, minutes, movesOn, named, needsCare, setsIn, thisWeek, WEEKS_DONE, type Gap, type Logged, type Move } from './model';
 
 /* ---------------- see someone first ---------------- */
@@ -34,12 +35,12 @@ export function Held({ onCleared, tabs }: { onCleared: () => void; tabs?: ReactN
 
 /** One set at a time. Weight, reps and Log stay in the same place from the first set to the last. */
 export function Session({ moves, onDone, onStop, onHurt, note }: { moves: readonly Move[]; onDone: (log: Logged[]) => void; onStop: (log: Logged[]) => void; onHurt: () => void; note?: string }) {
-  const { skin, short, roomy } = useUI(), [log, setLog] = useState<Logged[]>([]), [draft, setDraft] = useState<{ at: number; kg: number | null; reps: number }>({ at: 0, kg: moves[0].kg, reps: moves[0].reps });
+  const { skin, short, roomy, h } = useUI(), [show, setShow] = useState(false), [log, setLog] = useState<Logged[]>([]), [draft, setDraft] = useState<{ at: number; kg: number | null; reps: number }>({ at: 0, kg: moves[0].kg, reps: moves[0].reps });
   const m = moves[draft.at], done = log.filter((x) => x.id === m.id), last = draft.at === moves.length - 1, full = done.length >= m.sets;
   const add = () => {
     const next = [...log, { id: m.id, kg: draft.kg, reps: draft.reps, set: done.length + 1 }]; setLog(next);
     if (done.length + 1 < m.sets) return;
-    if (last) onDone(next); else { const n = moves[draft.at + 1]; setDraft({ at: draft.at + 1, kg: n.kg, reps: n.reps }); }
+    if (last) onDone(next); else { const n = moves[draft.at + 1]; setShow(false); setDraft({ at: draft.at + 1, kg: n.kg, reps: n.reps }); }
   };
   return (
     <Page scrollKey={m.id} top={<Bar back="Stop here" onBack={() => onStop(log)} right={<Txt role="small" soft>{`${draft.at + 1} of ${moves.length}`}</Txt>} />} gap={short ? 10 : 18}
@@ -54,15 +55,16 @@ export function Session({ moves, onDone, onStop, onHurt, note }: { moves: readon
       )}>
       <Txt role="title" header>{m.name}</Txt>
       <Txt role="read" size={short ? undefined : skin.size.heading}>{m.cue}</Txt>
+      {roomy ? null : <Box mx={-skin.gutter}><Figure move={m.id} playing={show} ground={skin.paper} mat={skin.quiet} height={Math.round(h * (short ? 0.27 : 0.34))} label={`${m.name}. ${m.cue}`} /></Box>}
       <Box row wrap gap={8}>
         {Array.from({ length: m.sets }, (_, i) => { const d = done[i]; return (
           <Box key={i} row gap={6} x={14} y={8} minH={44} round={22} bg={d ? skin.tint : i === done.length ? skin.quiet : undefined} border={d || i === done.length ? undefined : skin.line}>
             {d ? <Glyph name="check" size={16} color={skin.accent} /> : null}<Txt role="small" soft={!d && i !== done.length}>{d ? `${kilos(d.kg)} × ${d.reps}` : `Set ${i + 1}`}</Txt>
           </Box>); })}
       </Box>
+      <Box row wrap gap={20}>{roomy ? null : <Word testID="sbk-show" label={show ? 'Hold still' : 'Show me'} onPress={() => setShow(!show)} />}<Word testID="sbk-hurt" label="Something hurts" onPress={onHurt} /></Box>
       {note ? <Txt role="small" soft>{note}</Txt> : null}
       {last ? null : <Txt role="small" soft>{`Then ${moves[draft.at + 1].name.toLowerCase()}. Rest as long as you like between sets.`}</Txt>}
-      <Box row><Word testID="sbk-hurt" label="Something hurts" onPress={onHurt} /></Box>
     </Page>
   );
 }

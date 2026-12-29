@@ -70,7 +70,7 @@ export function AlreadyEdited({ start }: VersionProps) {
       {weeks ? (
         <Box gap={6}>
           <Txt soft>{`You last trained on ${g.since.replace(/^\w+ /, '')}. A lighter weight is only a suggestion: how it feels today decides.`}</Txt>
-          <Box row between gap={10}><Txt flex>{`Lighter until ${ENDS[weeks]}`}</Txt><Box w={172}><Stepper wide testID="sbk-weeks" label="Lighter weeks" value={`${weeks} wk`} onLess={() => setWeeks(weeks - 1)} onMore={() => setWeeks(weeks + 1)} more={weeks >= 4} /></Box></Box>
+          <Box row between gap={10}><Txt flex>{`Lighter until ${ENDS[weeks]}`}</Txt><Box w={172}><Stepper wide testID="sbk-weeks" label="Lighter weeks" unit={weeks === 1 ? 'week' : 'weeks'} value={String(weeks)} onLess={() => setWeeks(weeks - 1)} onMore={() => setWeeks(weeks + 1)} more={weeks >= 4} /></Box></Box>
           {plan.where === 'weeks' ? <Undo what={plan.what} onUndo={plan.undo} /> : null}
         </Box>
       ) : null}
