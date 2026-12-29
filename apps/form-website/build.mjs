@@ -13,6 +13,7 @@ import {journalPages} from './src/member-ecosystem/journal.mjs';
 import {bodyPages} from './src/body-page.mjs';
 import {variationPages} from './src/variations.mjs';
 import {chooserPage} from './src/variation-kit.mjs';
+import {storyInTheBodyPages} from './src/story-in-the-body.mjs';
 
 export const root = dirname(fileURLToPath(import.meta.url));
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -91,6 +92,7 @@ async function writeSite(target, sourceRoot, config, distribution = 'preview') {
     {path:'index.html',html:chooserPage()},
     ...editorialRecords,
     ...variationPages({editorialRecords}),
+    ...storyInTheBodyPages(),
     ...accountPages({ checkoutTest: distribution === 'synthetic', hostedTest: distribution === 'hosted-test' }),
     ...applicationPages(),
     ...memberPages(),
@@ -133,7 +135,7 @@ async function writeSite(target, sourceRoot, config, distribution = 'preview') {
       }
       continue;
     }
-    if (!(await lstat(path)).isFile() || !/^[a-zA-Z0-9_-]+\.(css|mjs|svg|ttf|txt)$/.test(name)) throw new Error('Unsafe public asset');
+    if (!(await lstat(path)).isFile() || !/^[a-zA-Z0-9_-]+\.(css|mjs|svg|ttf|txt|webp)$/.test(name)) throw new Error('Unsafe public asset');
     files.set(`assets/${name}`, await readFile(path));
   }
   if (distribution === 'synthetic') {

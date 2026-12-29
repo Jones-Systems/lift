@@ -1,0 +1,62 @@
+{
+  "code": "J2",
+  "new": true,
+  "title": "Where it lives in the body",
+  "state": "ready",
+  "summary": "One life story told in large pictures of real-looking adults. Small lights sit at their joints: bright when they are young, dim as life happens, and back again at the turn.",
+  "changes": [
+    "A new website that tells one life story while you scroll, almost entirely in pictures. Few words, no buttons in the story.",
+    "The same four people grow older through all ten scenes: a couple who hike, a basketball player and a dancer.",
+    "At the turn all four slowly lift their heads and open their arms, one after another, as the lights in their bodies return.",
+    "The background is one quiet full-screen color at a time. There is no drawn scenery and nothing cartoon-like.",
+    "One scene shows people at 40, 60 and 80 next to published findings and records, each with its source.",
+    "With reduced motion switched on, or without scripts, the same story is a calm set of finished pictures."
+  ],
+  "build": "cd apps/form-website && node build.mjs build/j2 (output folder: apps/form-website/build/j2)",
+  "screens": [
+    {
+      "title": "The story from the start",
+      "path": "variations/in-the-body/"
+    },
+    {
+      "title": "2. Full strength",
+      "path": "variations/in-the-body/#scene-2"
+    },
+    {
+      "title": "3. Life happens",
+      "path": "variations/in-the-body/#scene-3"
+    },
+    {
+      "title": "4. Slowing down",
+      "path": "variations/in-the-body/#scene-4"
+    },
+    {
+      "title": "5. Stopping short",
+      "path": "variations/in-the-body/#scene-5"
+    },
+    {
+      "title": "6. Put away",
+      "path": "variations/in-the-body/#scene-6"
+    },
+    {
+      "title": "7. The turn",
+      "path": "variations/in-the-body/#scene-7"
+    },
+    {
+      "title": "8. At 40, 60 and 80",
+      "path": "variations/in-the-body/#scene-8"
+    },
+    {
+      "title": "9. Ordinary weights",
+      "path": "variations/in-the-body/#scene-9"
+    },
+    {
+      "title": "10. Back in it",
+      "path": "variations/in-the-body/#scene-10"
+    },
+    {
+      "title": "What form does",
+      "path": "variations/in-the-body/#form"
+    }
+  ]
+}

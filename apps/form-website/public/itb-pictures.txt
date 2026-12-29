@@ -1,0 +1,13 @@
+Pictures for "Where it lives in the body" (itb-*.webp)
+
+Rendered for this site with Blender (Cycles). The people are fictional.
+
+Bodies, skins, hair, eyes and most clothes start from MakeHuman community
+assets, released under CC0 1.0 Universal (public domain dedication):
+https://creativecommons.org/publicdomain/zero/1.0/
+Base mesh, targets, skins and system clothes: Data Collection AB, Joel Palmius
+and Jonas Hauquier. Community packs shirts01, pants01 and shoes01: toigo,
+cortu, elvs, joepal and others, as listed at
+http://www.makehumancommunity.org
+
+Poses, light, cloth simulation, objects and compositing were made for this site.
