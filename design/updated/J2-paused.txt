@@ -1,0 +1,18 @@
+{
+  "code": "J2",
+  "new": true,
+  "title": "Where it lives in the body",
+  "state": "draft",
+  "summary": "A scrolling picture story about three people whose joints glow, dim and light up again as they get back what they love.",
+  "changes": [
+    "The whole story is in place, in order, as ten full screens with very few words.",
+    "The same three people run through every scene: a hiker with her partner, a basketball player and a dancer.",
+    "The pictures are still being drawn, so this first version shows the words and the pace."
+  ],
+  "build": "cd apps/form-website && node build.mjs build/in-the-body (output: apps/form-website/build/in-the-body)",
+  "screens": [
+    {"title": "The story", "path": "/variations/in-the-body/"},
+    {"title": "The turn", "path": "/variations/in-the-body/#turn"},
+    {"title": "What form does", "path": "/variations/in-the-body/#form"}
+  ]
+}
