@@ -67,6 +67,8 @@ for (let i = 0; i < fig.count; i += 1) {
 relax(skin, GR, GR + G, 26, 0.6); normals(skin);
 // A deeply bent elbow stays round when the bones share it more evenly.
 { const E = head.bind[names.indexOf('ulnaL')], close = (i) => 0.6 * step(0.085, 0.04, Math.hypot(Math.abs(skin.v[i * W]) - E[0], skin.v[i * W + 1] - E[1], skin.v[i * W + 2] - E[2])); relax(skin, BO, BO + B, 14, close); }
+// The forearm's colour ends well before the wrist, so it does not look like a sleeve.
+{ const [E, H] = ['ulnaL', 'handL'].map((n) => head.bind[names.indexOf(n)]), at = GR + groups.indexOf('forearm'), A = [0, 1, 2].map((k) => H[k] - E[k]), l = A.reduce((s, a) => s + a * a, 0); for (let i = 0; i < fig.count; i += 1) { const o = i * W, v = skin.v; if (v[o + at]) v[o + at] *= step(0.72, 0.3, ((Math.abs(v[o]) - E[0]) * A[0] + (v[o + 1] - E[1]) * A[1] + (v[o + 2] - E[2]) * A[2]) / l); } }
 { const grow = { v: new Float32Array(fig.count * W), f: fig.indices }; for (let i = 0; i < fig.count; i += 1) grow.v[i * W] = (GROWTH[fig.labels[fig.label[i]].group] ?? 0) / 1000; relax(grow, 0, 1, 30, 1);
   for (let i = 0; i < fig.count; i += 1) { const o = i * W, v = skin.v, [x, y, z] = [v[o], v[o + 1], v[o + 2]], n = [v[o + 3], v[o + 4], v[o + 5]], trunk = 1 - armOf(v, o);
     const belly = Math.exp(-(((y - 1.0) / 0.085) ** 2)) * trunk * (0.017 * clamp(n[2]) + 0.011 * Math.abs(n[0])), by = fig.height[i] * DEFINITION + grow.v[o] * MASS + belly; for (let k = 0; k < 3; k += 1) v[o + k] += n[k] * by;
@@ -77,7 +79,7 @@ relax(skin, GR, GR + G, 26, 0.6); normals(skin);
 normals(skin);
 
 // ---- hair: the scalp itself, raised, with a hairline that goes round the ears
-const LINE = [[0, 1.644], [0.3, 1.647], [0.55, 1.65], [0.8, 1.634], [0.98, 1.604], [1.1, 1.578], [1.2, 1.568], [1.27, 1.578], [1.36, 1.601], [1.75, 1.6], [1.95, 1.56], [2.3, 1.512], [2.7, 1.497], [3.15, 1.494]];
+const LINE = [[0, 1.651], [0.25, 1.656], [0.45, 1.664], [0.65, 1.66], [0.85, 1.634], [0.99, 1.604], [1.1, 1.578], [1.2, 1.568], [1.27, 1.578], [1.36, 1.601], [1.75, 1.6], [1.95, 1.56], [2.3, 1.512], [2.7, 1.497], [3.15, 1.494]];
 const hairAt = (x, y, z) => y - curve(LINE, Math.abs(Math.atan2(x, z - 0.03)));
 
 // ---- clothes: a copy of the body's surface, smoothed until the muscles no longer show, then stood off the skin
@@ -122,7 +124,7 @@ let shorts = garment((v, o) => armOf(v, o) > 0.5 ? -1 : Math.min(CUT.waist + spr
   // The legs of the shorts swing from the hip, so they do not fold in behind a bent knee.
   for (let i = 0; i < count(shorts); i += 1) for (const S of 'LR') for (const b of ['tib', 'pat', 'kneeH']) { v[i * W + id['fem' + S]] += v[i * W + id[b + S]]; v[i * W + id[b + S]] = 0; } }
 shorts = paint(normals(cut(shorts, (v, o) => Math.min(CUT.waist - v[o + 1], v[o + 1] - CUT.knee))), 3);
-for (let i = 0; i < count(shorts); i += 1) { const o = i * W, v = shorts.v; v[o + AO] = mix(v[o + AO], 1, 0.75) * (1 - 0.4 * step(0.05, 0.02, Math.abs(v[o])) * step(-0.3, -0.7, v[o + 4])); }
+for (let i = 0; i < count(shorts); i += 1) { const o = i * W, v = shorts.v; v[o + AO] = mix(v[o + AO], 1, 0.75) * (1 - 0.12 * step(0.05, 0.02, Math.abs(v[o])) * step(-0.3, -0.7, v[o + 4])); }
 // Muscle colours on the clothes keep clear of the groin and the front of the pelvis, and fade out softly at every border.
 for (const m of [shirt, shorts]) { const at = (n) => GR + groups.indexOf(n), v = m.v; for (let i = 0; i < count(m); i += 1) { const o = i * W, [x, y, z] = [Math.abs(v[o]), v[o + 1], v[o + 2]], inward = -v[o + 3] * Math.sign(v[o]), behind = step(0.035, -0.02, z); if (y > 1.05) continue;
     v[o + at('quads')] *= step(0.74, 0.62, y - 0.5 * (x - 0.13)) * step(0.75, 0.3, inward); v[o + at('adductors')] = step(0.45, 0.8, inward) * step(0.69, 0.62, y) * step(0.5, 0.56, y) * step(0.05, 0.025, Math.abs(z - 0.004)); v[o + at('gluteMax')] *= behind; v[o + at('gluteMed')] *= step(0.07, 0.125, x) * step(0.06, 0.02, z); v[o + at('hams')] *= step(0.76, 0.69, y) * step(0.02, -0.01, z); }

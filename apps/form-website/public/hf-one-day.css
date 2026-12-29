@@ -12,17 +12,15 @@
 .od-line{max-width:23em;margin:12px 0 0;font-size:clamp(18px,1.4vw,20px);line-height:1.42;text-wrap:pretty}
 .od-intro p{max-width:20em;margin:16px 0 0;font-size:clamp(18px,1.45vw,21px);line-height:1.4}
 .od-index{display:flex;justify-content:center;gap:2px}
-.od-index button{min-width:44px;min-height:44px;padding:0 14px;border:0;border-radius:22px;background:none;color:inherit;font:400 17px/1 var(--text);font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}
+.od-index button{position:relative;z-index:1;min-width:44px;min-height:44px;padding:0 14px;border:0;border-radius:22px;background:none;color:inherit;font:400 17px/1 var(--text);font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}
 .od-index button:hover{background:color-mix(in srgb,currentColor 9%,transparent)}
 .od-index [aria-current]{font-weight:600}
 .od-day:not(.is-pinned) .od-index [aria-current]{background:color-mix(in srgb,currentColor 12%,transparent)}
 .od-index{position:relative}
 /* Where you are in the day. It moves with the scroll itself. */
 .od-here{position:absolute;left:0;top:0;width:var(--w,0);height:44px;border-radius:22px;background:color-mix(in srgb,currentColor 13%,transparent);transform:translateX(var(--x,0));pointer-events:none}
+.is-pinned[data-now="3"] .od-here{background:rgba(255,255,255,.36)}
 .od-day:not(.is-pinned) .od-here{display:none}
-
-/* The drawn-ahead pictures show another person than this page's. They are kept for when the 3D person cannot come. */
-.is-awake:not(.has-stills) .hf-poster{opacity:0}
 
 /* As a page: every moment in its own light */
 .od-day:not(.is-pinned) .od-pin{display:grid;grid-template-columns:minmax(0,1fr);gap:32px var(--gut);padding-top:92px}
@@ -87,7 +85,7 @@
   .is-pinned .hf-controls{right:10px;top:7px;gap:0}
   .is-pinned .hf-controls button{width:44px;justify-content:center;padding:0;gap:0;font-size:0}
   .is-pinned .hf-controls span{gap:0}
-  .is-pinned .od-phone .a-chart{min-height:calc(var(--u)*140)}
+  .is-pinned .od-phone .a-chart{min-height:calc(var(--u)*122)}
   /* The times stand at the top, well away from the app's own row of tabs at the bottom. */
   .is-pinned .od-bar{left:8px;right:8px;top:54px}
   .od-index{gap:0}
@@ -142,7 +140,7 @@
   .is-pinned .od-intro h1{font-size:clamp(46px,5.3vw,128px)}
   .is-pinned .od-moment{width:var(--room)}
   .is-pinned .od-clock b{font-size:min(15.4vw,32svh,400px);line-height:.86}
-  .is-pinned .od-clock i{font-size:24px}
+  .is-pinned .od-clock i{font-size:clamp(22px,1.7vw,40px)}
   .is-pinned .od-words h2{margin-top:3svh;font-size:clamp(34px,3.7vw,90px);line-height:1.04}
   .is-pinned .od-line{margin-top:16px;font-size:clamp(18px,1.55vw,32px)}
   .is-pinned :is(.od-morning,.od-rest){width:var(--side)}
@@ -157,7 +155,7 @@
   .is-pinned .od-rest .od-words{height:100%}
   .is-pinned .od-rest .od-time{position:absolute;left:0;top:26svh}
   .is-pinned .od-rest .od-words h2{position:absolute;right:0;top:47svh;width:var(--side);margin:0}
-  .is-pinned .od-rest .od-line{position:absolute;right:0;top:calc(47svh + clamp(28px,2.9vw,70px)*2.08 + 4px);width:var(--side)}
+  .is-pinned .od-rest .od-line{position:absolute;right:0;top:calc(47svh + clamp(28px,2.9vw,70px)*2.08 + 4px);width:var(--side);max-width:none}
 }
 /* A phone on its side: everything in two columns, the app as tall as the screen */
 @media(min-width:501px) and (max-height:500px){
@@ -177,12 +175,12 @@
   .is-pinned .od-intro{position:absolute;left:var(--gut);top:12px;width:var(--col)}
   .is-pinned .od-intro h1{font-size:min(4.4vw,32px)}
   .is-pinned .od-intro p{display:none}
-  .is-pinned .od-moment{left:var(--gut);width:var(--col);bottom:66px}
-  .is-pinned .od-clock b{font-size:min(17svh,72px);line-height:1}
+  .is-pinned .od-moment{left:var(--gut);width:var(--col);top:54px}
+  .is-pinned .od-clock b{font-size:56px;line-height:1}
   .is-pinned .od-words h2{margin-top:6px;font-size:min(3.4vw,28px)}
   .is-pinned .od-line{margin-top:6px;font-size:17px;line-height:1.3}
   .is-pinned .od-bar{left:var(--gut);bottom:8px;margin-left:-10px}
-  .is-pinned .hf-controls{left:calc(var(--gut) + 274px);bottom:8px;gap:0;flex-wrap:nowrap}
+  .is-pinned .hf-controls{right:calc(var(--gut) + var(--pw) + 12px);top:60px;gap:0;flex-wrap:nowrap}
   .is-pinned .hf-controls button{width:44px;justify-content:center;padding:0;gap:0;font-size:0}
   .is-pinned .hf-controls span{gap:0}
   .od-index{gap:0}

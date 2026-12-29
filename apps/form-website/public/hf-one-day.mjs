@@ -31,7 +31,7 @@ const DAY = {
     {still: 'Rest starts by itself.', wait: 700}, {pass: 42, over: 2800}, tap('more-rest', 15), {still: 'Need longer? Add fifteen seconds.', wait: 400}, {pass: 63, over: 3400}, {still: 'Full light: ready when you are.', wait: 1000}, tap('next'), wait(600),
   ]}),
   evening: ask => ({start: () => finished(ask), steps: [
-    {still: 'The workout is done, and already counted.', wait: 1000}, tap('go', 'progress'), {still: 'This week, with today.', wait: 1700}, tap('week', 5), {still: 'The last travel week, for comparison.', wait: 1900}, tap('week', 11), wait(900),
+    {still: 'The workout is done.', wait: 1000}, tap('go', 'progress'), {still: 'This week, with today.', wait: 1700}, tap('week', 5), {still: 'The last travel week, for comparison.', wait: 1900}, tap('week', 11), wait(900),
   ]}),
 };
 /* A plan the visitor made themselves is carried on through the rest of the day. */
@@ -142,4 +142,4 @@ if (calm.matches) {
   if (ORDER.includes(wanted) || wanted === 'later') { history.scrollRestoration = 'manual'; if (wanted === 'later') show(ORDER.length - 1); jumpTo(wanted, false); } else follow();
   addEventListener('scroll', soon, {passive: true}); addEventListener('resize', () => { measure(); soon(); }); document.fonts?.ready.then(() => { measure(); soon(); });
 }
-requestAnimationFrame(() => setTimeout(() => loadPerson().then(f => document.body.classList.toggle('has-stills', !f))));
+requestAnimationFrame(() => setTimeout(() => loadPerson()));

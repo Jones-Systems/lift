@@ -70,7 +70,7 @@ export function createApp(glass, {state = initial(), onUse, onChange, figure = {
   }
   // Scrolling the page past the phone is not using it: a wheel turn or the start of a swipe does not count, a tap, a key or a sideways drag does.
   let down = null;
-  const used = e => { if (e.isTrusted) onUse?.(e); };
+  const used = e => { if (!e.isTrusted) return; glass.classList.remove('is-shown'); onUse?.(e); };
   glass.addEventListener('pointerdown', e => { down = e.pointerType === 'mouse' ? null : e.clientX; if (e.pointerType === 'mouse') used(e); });
   glass.addEventListener('pointermove', e => { if (down !== null && Math.abs(e.clientX - down) > 12) { down = null; if (e.target.closest('.a-fig')) used(e); } });
   glass.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; used(e); dispatch({act: b.dataset.act, v: b.dataset.v}); });
@@ -85,7 +85,7 @@ export function createApp(glass, {state = initial(), onUse, onChange, figure = {
   // Counts real time, so a busy or sleeping page never stretches a rest.
   const pulse = () => { clearInterval(beat); if (!live) return; let was = performance.now(); beat = setInterval(() => { const now = performance.now(), gone = (now - was) / 1000; was = now; if (!scripted && s.session.phase === 'rest' && s.session.left > 0) dispatch({act: 'tick', v: gone}); }, BEAT * 1000); };
   const app = {
-    glass, get state() { return s; }, get scripted() { return scripted; }, set scripted(on) { scripted = on; glass.classList.toggle('is-shown', on); }, dispatch, showPerson,
+    glass, get state() { return s; }, get scripted() { return scripted; }, set scripted(on) { scripted = on; if (on) glass.classList.add('is-shown'); }, dispatch, showPerson,
     /** Puts the app in a whole new state at once. Whatever was going on before is over. */
     set(next) { clearTimeout(thinking); s = next; draw(); if (view() && s.screen !== 'coach') view().scrollTop = 0; listeners.forEach(f => f(s, null)); },
     listen(f) { listeners.add(f); return () => listeners.delete(f); },
@@ -153,7 +153,7 @@ export function createPlayer(app, {onProgress, onState, onEnd, onCall} = {}) {
     resume() { if (status !== 'paused') return; holdPerson(false); tell('playing'); go(); },
     replay() { if (seq) player.play(seq); },
     /** The visitor takes over: the app stays exactly as it is and answers to them. */
-    release() { if (status !== 'playing' && status !== 'paused') return; cancelAnimationFrame(raf); p.away(); holdPerson(false); tell('released'); if (app.state.typing) { const text = app.state.chat.at(-1).text; app.dispatch({act: 'answer', v: understand(text)}); } },
+    release() { if (status !== 'playing' && status !== 'paused') return; cancelAnimationFrame(raf); p.away(); holdPerson(false); tell('released'); app.glass.classList.remove('is-shown'); if (app.state.typing) { const text = app.state.chat.at(-1).text; app.dispatch({act: 'answer', v: understand(text)}); } },
     /** Out of sight, nothing runs. */
     set visible(on) { if (shown === on) return; shown = on; if (on && status === 'playing') go(); },
   };

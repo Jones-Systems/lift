@@ -19,9 +19,9 @@
 .a-status{position:absolute;inset:0 0 auto;z-index:3;display:flex;justify-content:space-between;padding:calc(var(--u)*13) calc(var(--u)*26) 0;pointer-events:none;font-size:calc(var(--u)*14);font-weight:600;color:var(--soft)}
 .a-view{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden auto;overscroll-behavior:auto;scrollbar-width:none;padding:calc(var(--u)*42) calc(var(--u)*20) 0;-webkit-mask-image:linear-gradient(transparent calc(var(--u)*28),#000 calc(var(--u)*42));mask-image:linear-gradient(transparent calc(var(--u)*28),#000 calc(var(--u)*42));animation:a-in .26s ease-out both}
 .a-view::-webkit-scrollbar{display:none}
-/* While something is being shown, the page scrolls, not the screen inside the phone. */
+/* Until the visitor uses the phone, scrolling moves the page, not the screen inside the phone. */
 .is-shown .a-view{overflow:hidden}
-@keyframes a-in{from{opacity:0}}
+@keyframes a-in{from{opacity:.4}}
 @keyframes a-rise{from{opacity:0;transform:translateY(8px)}}
 @keyframes a-mark{0%,45%{background-color:#ffedc4}}
 .a-foot{position:sticky;bottom:0;z-index:4;margin:auto calc(var(--u)*-20) 0;padding:calc(var(--u)*10) calc(var(--u)*20) calc(var(--u)*12);background:linear-gradient(transparent,var(--paper) 26%)}

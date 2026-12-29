@@ -189,4 +189,5 @@ if (wanted) wanted.root.scrollIntoView({behavior: 'instant', block: 'start'});
 const watch = new IntersectionObserver(list => { for (const e of list) seen.set(scenes.find(x => x.stage === e.target), {height: e.intersectionRect.height, share: e.intersectionRatio}); choose(); }, {threshold: Array.from({length: 41}, (_, i) => i / 40)});
 for (const x of scenes) { watch.observe(x.stage); x.root.addEventListener('focusin', e => { if (!e.target.matches(':focus-visible')) return; if (now === x) x.bring(); else choose(); }); }
 document.querySelector('[data-again]').addEventListener('click', e => { e.preventDefault(); scrollTo({top: 0, behavior: calm.matches ? 'auto' : 'smooth'}); });
-loadPerson();
+/* The still picture shows the lowest point of the movement, in ordinary clothes. The live person takes over from there, and the muscles color in. */
+loadPerson().then(f => { const h = f?.host; if (!h || calm.matches || h.o.mode !== 'play') return; h.t = 0.42; if (h.o.muscles) h.show = 0; f.paint(); });

@@ -29,7 +29,7 @@ const NAME = { abs: 'Abs', adductors: 'Inner thighs', biceps: 'Biceps', calves: 
 export const LOOKS = {
   stone: { build: [0.012, 0.001, 0.001], skin: '#c99f88', lip: '#a8645a', iris: '#3d2c22', hair: '#3a302a', silver: '#a7a29a', grey: 0.42, shirt: '#c9c0ae', shorts: '#2c3b43', sock: '#e4dfd3', shoe: '#3b4245', sole: '#e6e1d6' },
   ink: { build: [0.008, 0.004, 0.003], skin: '#7c5a48', lip: '#7a4440', iris: '#24180f', hair: '#4a4542', silver: '#c4c0b9', grey: 0.86, shirt: '#33445c', shorts: '#8f8b80', sock: '#d9d4c8', shoe: '#d8d2c5', sole: '#f0ece2' },
-  clay: { build: [0.026, 0, -0.001], skin: '#b48769', lip: '#98584c', iris: '#2c1d13', hair: '#2b211c', silver: '#968e85', grey: 0.24, shirt: '#97705f', shorts: '#26423b', sock: '#38423f', shoe: '#2f3836', sole: '#d9d3c6' },
+  clay: { build: [0.022, 0, -0.001], skin: '#b48769', lip: '#98584c', iris: '#2c1d13', hair: '#2b211c', silver: '#968e85', grey: 0.24, shirt: '#97705f', shorts: '#47433e', sock: '#4a4743', shoe: '#3b3936', sole: '#d9d3c6' },
 };
 const MUSCLE = { main: ['#96493a', '#a43a26'], help: ['#4a7288', '#28647f'] };
 const CONTEXT = { alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'high-performance' };
@@ -105,14 +105,16 @@ void main(){
       float t=clamp(ax/.0245,0.,1.), dy=p.y-1.5062-.0021*exp(-pow((ax-.024)/.009,2.)), up=.0072*pow(1.-t*t,.75)*(1.-.2*exp(-p.x*p.x/2.6e-5)), low=.0088*pow(1.-t*t,.6), lip=(1.-smoothstep(-.0018,.0008,dy>0.?dy-up:-dy-low))*step(.1,p.z);
       base=mix(base,uLip,lip*.6); base*=1.-.5*exp(-pow(dy/.0010,2.))*(1.-smoothstep(.017,.0255,ax))*step(.1,p.z); gloss+=lip*.03;
       // Quiet signs of age: under the eyes, from nose to mouth, and faint lines across the forehead.
-      base*=1.-.10*exp(-pow(length((e.xy-vec2(-.001,-.0135))/vec2(.013,.0032)),2.)); { vec2 a=vec2(.0185,1.537), b=vec2(.0325,1.506), q=vec2(ax,p.y); float h=clamp(dot(q-a,b-a)/dot(b-a,b-a),0.,1.), c=length(q-mix(a,b,h)-vec2(.002*sin(h*3.14),0.)); base*=1.-.10*exp(-c*c/9e-6)*(1.-.5*h); }
-      { float l=0.; for(int k=0;k<3;k++) l+=exp(-pow((p.y-1.6155-.0082*float(k)-.0025*cos(ax*40.)-.0008*sin(p.x*170.+float(k)*2.))/.0008,2.)); base*=1.-.07*l*(1.-smoothstep(.022,.045,ax))*fine; }
+      base*=1.-.17*exp(-pow(length((e.xy-vec2(-.001,-.0135))/vec2(.013,.0032)),2.)); { vec2 a=vec2(.0185,1.537), b=vec2(.0325,1.506), q=vec2(ax,p.y); float h=clamp(dot(q-a,b-a)/dot(b-a,b-a),0.,1.), c=length(q-mix(a,b,h)-vec2(.002*sin(h*3.14),0.)); base*=1.-.18*exp(-c*c/9e-6)*(1.-.5*h); }
+      { vec2 d=vec2(ax-.0465,p.y-1.5775); float a=atan(d.y,max(d.x,.0001))+.15, l=exp(-pow((abs(a)-.0)/.09,2.))+exp(-pow((abs(a)-.5)/.09,2.)); base*=1.-.13*l*smoothstep(.0015,.005,d.x)*(1.-smoothstep(.009,.0145,d.x))*fine; }
+      { float c=abs(ax-.0265-.10*(1.494-p.y)), v=1.494-p.y; base*=1.-.10*exp(-c*c/1e-5)*smoothstep(-.004,.004,v)*(1.-smoothstep(.010,.020,v)); }
+      { float l=0.; for(int k=0;k<3;k++) l+=exp(-pow((p.y-1.6155-.0082*float(k)-.0025*cos(ax*40.)-.0008*sin(p.x*170.+float(k)*2.))/.0008,2.)); base*=1.-.12*l*(1.-smoothstep(.022,.045,ax))*fine; }
       // Brows: short hairs along the ridge, level and calm.
       { float u=(ax-.0125)/.043, mid=1.5938+.0036*sin(clamp(u,0.,1.)*2.5)-.0022*u, thick=mix(.0040,.0018,clamp(u,0.,1.)), h=noise(vec2(ax*900.+p.y*700.,p.y*260.)); float b=(1.-smoothstep(thick*.4,thick*1.3,abs(p.y-mid)))*smoothstep(-.08,.1,u)*(1.-smoothstep(.8,1.08,u)); base=mix(base,mix(uHair,uSilver,uGrey*.4)*.9,b*mix(.62,.45+.45*h,fine)); }
       // Eyes. The lids lie on the ball of the eye: open as far as a relaxed adult's, a dark upper edge, the iris partly under it.
       if(ball>0.){ float x=(e.x+.0006)/.0136, open=max(1.-x*x,0.), top=.0044*pow(open,.7)-.0004, bot=-.0050*pow(open,.62)-.0004, slit=min(top-e.y,e.y-bot), w=max(uPix*.6,.00035), in1=smoothstep(-w,w,slit)*step(abs(x),1.);
         vec3 lid=base*mix(vec3(.93,.86,.83),vec3(1),smoothstep(.0,.004,-slit)); lid*=1.-.72*exp(-pow((e.y-top)/.00085,2.))*step(abs(x),1.02)-.16*exp(-pow((e.y-bot)/.0009,2.))*step(abs(x),1.);
-        vec3 g=normalize(vec3(-.04,-.03,1.)), q=normalize(e); float a=acos(clamp(dot(q,g),-1.,1.)); vec3 eye=mix(vec3(.43,.385,.35),vec3(.32,.20,.165),smoothstep(.45,.95,abs(x))*.75);
+        vec3 g=normalize(vec3(-.04,-.03,1.)), q=normalize(e); float a=acos(clamp(dot(q,g),-1.,1.)); vec3 eye=mix(vec3(.37,.33,.30),vec3(.29,.185,.15),smoothstep(.45,.95,abs(x))*.75);
         eye=mix(eye,uIris*(.75+.9*smoothstep(.12,.36,a)),1.-smoothstep(.425,.48,a)); eye=mix(eye,vec3(.006),1.-smoothstep(.15,.19,a)); eye*=1.-.55*smoothstep(-.0005,.0042,e.y); base=mix(base,mix(lid,eye,in1),ball); skin=mix(skin,.3,ball*in1); wet=ball*in1; }
       else base*=1.-.35*(1.-smoothstep(.0147,.0162,r))*step(0.,e.z);
     }
@@ -132,6 +134,7 @@ void main(){
     base*=1.-.22*exp(-pow((c.x-.186+3.*c.y*c.y)/.001,2.))*fine; base*=1.-.2*smoothstep(.077,.084,p.y+.09*max(0.,c.x-.07));
   } else { tinted=0.; base=uSole*(1.-.18*exp(-pow((p.y-.0125)/.0011,2.))*fine); gloss=.03; tight=10.; }
   // Muscles: clothes turn paler so the two colours read, and a working muscle deepens as it pushes.
+  if(kind>1.5) base=mix(base,base*1.35+.012,uDeep); // dark cloth keeps its shape on a dark page
   float cloth=(kind>.5&&kind<2.5)?1.:0.; base=mix(base,mix(vec3(dot(base,vec3(.3,.6,.1))),vec3(.50,.52,.505),.8),cloth*uShow*.78); if(back){ base*=.72; skin=0.; tinted=0.; }
   { float sum=max(vTint.x+vTint.y,1e-3), lv=clamp(vTint.z/sum,0.,1.), st=clamp(vTint.w/sum,0.,1.), k=smoothstep(.25,.95,lv), a=mix(.8,.97,k)*st*uShow*tinted;
     base=mix(base,mix(uHelp[0],uHelp[1],k),a*.82*smoothstep(.22,.8,vTint.y)); base=mix(base,mix(uMain[0],uMain[1],k),a*smoothstep(.2,.74,vTint.x)); skin*=1.-.4*a*step(.5,max(vTint.x,vTint.y)); }
@@ -226,7 +229,7 @@ class Figure {
     this.bones = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.bones); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, d.B * 4, 1); near(); this.depth = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.depth); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW, SHADOW); near();
     this.lamp = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.lamp); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.depth, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null);
     // All shaders are handed over at once and only asked about when they are done; asking earlier would make the page wait.
-    const making = [['body', VS, FS], ['cast', VS, FS_NONE], ['part', VS_PART, FS_PART], ['partCast', VS_PART, FS_NONE], ['floor', VS_FLOOR, FS_FLOOR]].map(([id, v, f]) => { const p = gl.createProgram(), both = [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].map(([type, source]) => { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); gl.attachShader(p, s); return s; }); gl.linkProgram(p); return { id, p, both }; }); gl.flush(); yield;
+    const making = []; for (const [id, v, f] of [['body', VS, FS], ['cast', VS, FS_NONE], ['part', VS_PART, FS_PART], ['partCast', VS_PART, FS_NONE], ['floor', VS_FLOOR, FS_FLOOR]]) { const p = gl.createProgram(), both = [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].map(([type, source]) => { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); gl.attachShader(p, s); return s; }); gl.linkProgram(p); making.push({ id, p, both }); gl.flush(); yield; }
     for (const { id, p, both } of making) { for (let n = 0; later && n < 400 && !gl.getProgramParameter(p, later.COMPLETION_STATUS_KHR); n += 1) yield true; if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(id + ': ' + (both.map((s) => gl.getShaderInfoLog(s) ?? '').join('') || gl.getProgramInfoLog(p))); const seen = {}; this.programs[id] = { p, u: (n) => (n in seen ? seen[n] : seen[n] = gl.getUniformLocation(p, n)) }; yield; }
     // Two pictures nobody sees. The first use of a shader is the slow one; the second tells how fast this device fills its pixels.
     if (!this.host) for (const size of [8, 320]) { this.canvas.width = this.canvas.height = size; const from = performance.now(); for (const part of this.draw({ ...DEFAULTS }, this.data.tracks['back-squat'], 0, 0.7, size, size, null)) { void part; const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); yield; for (let n = 0; n < 200 && gl.getSyncParameter(f, gl.SYNC_STATUS) !== gl.SIGNALED; n += 1) yield true; gl.deleteSync(f); } if (size > 8 && performance.now() - from > 150) this.sharp = 1; }

@@ -7,7 +7,7 @@ export const moments = [
   ['coach', '12:30', 'PM', 'Between meetings, a sore shoulder.', 'Write it the way you would say it. The coach answers with the changed plan.'],
   ['set', '5:40', 'PM', 'Back in the room, the first set.', 'One person to follow, one cue, one button. The muscles at work are a tap away.'],
   ['rest', '5:42', 'PM', 'Rest, and the light comes up.', 'It rises as you recover. Take fifteen seconds more whenever you want them.'],
-  ['evening', '8:15', 'PM', 'Today is already in.', 'Nothing to fill in. Tap any week to compare, even the one that dipped.'],
+  ['evening', '8:15', 'PM', 'Today is already counted.', 'Nothing to fill in. Tap any week to compare, even the one that dipped.'],
 ];
 const time24 = (t, half) => { const [h, m] = t.split(':').map(Number); return `${String(h % 12 + (half === 'PM' ? 12 : 0)).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
 const moment = ([id, t, half, title, line], i) => `<li class="od-moment od-${id}${i ? '' : ' is-now'}" id="${id}" data-moment="${id}"><div class="od-words"><p class="od-time"><time class="hf-sr" datetime="${time24(t, half)}">${t} ${half}</time><span class="od-clock" aria-hidden="true"><b data-clock="${t}">${t}</b> <i data-half="${half}">${half}</i></span></p><h2>${title}</h2><p class="od-line">${line}</p></div><div class="hf-strip" data-strip hidden></div></li>`;
