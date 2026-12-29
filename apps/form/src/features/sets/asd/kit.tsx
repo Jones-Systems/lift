@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { AccessibilityInfo, Animated, Easing, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../../shared/icons';
-import { kept, label, lastChange, NAME, OPTIONS, reduce, START, TEXT_SCALE, type Action, type Change, type Item, type SettingKey, type Settings, type State } from './data';
+import { kept, lastChange, NAME, OPTIONS, reduce, said, START, TEXT_SCALE, type Action, type Change, type Item, type SettingKey, type Settings, type State } from './data';
 import { LOOKS, type Look, type Role } from './looks';
 
 /* ---------- state ---------- */
@@ -14,6 +14,11 @@ export function FormProvider({ look, from, text, calm, onScreen, children }: { l
   const [s, act] = useReducer(reduce, from ?? START);
   const value = useMemo(() => ({ look: LOOKS[look], text: text * TEXT_SCALE[s.settings.text], calm, s, act, onScreen }), [look, text, calm, s, onScreen]);
   return <Ctx.Provider value={value}><View style={{ flex: 1, backgroundColor: value.look.paper }}>{children}</View></Ctx.Provider>;
+}
+/** Draws its children as they would look with other settings or fewer things. What is really set stays as it is. */
+export function Trying({ settings, removed, children }: { settings: Partial<Settings>; removed: readonly string[]; children: ReactNode }) {
+  const v = useForm(), next = useMemo(() => { const all = { ...v.s.settings, ...settings }; return { ...v, text: (v.text / TEXT_SCALE[v.s.settings.text]) * TEXT_SCALE[all.text], s: { ...v.s, settings: all, removed: [...v.s.removed, ...removed] } }; }, [v, settings, removed]);
+  return <Ctx.Provider value={next}>{children}</Ctx.Provider>;
 }
 /** Tells the gallery which screen shows, on every change. */
 export function useScreen(name: string) { const { onScreen } = useForm(); useEffect(() => { onScreen(name); }, [name, onScreen]); }
@@ -33,11 +38,12 @@ export function useSafe() {
 }
 
 /* ---------- text and icons ---------- */
-export function Txt({ as = 'body', tone, style, ...rest }: TextProps & { as?: Role; tone?: string; style?: StyleProp<TextStyle> }) {
+const whole = (t: string) => t.replace(/(\d) (lb|kg|AM|PM|in|cm)\b/g, '$1\u00a0$2').replace(/\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d)/g, '$1\u00a0$2');
+export function Txt({ as = 'body', tone, style, children, ...rest }: TextProps & { as?: Role; tone?: string; style?: StyleProp<TextStyle> }) {
   const { look, text } = useForm(), [size, line, family] = look.type[as];
   // Lettering that is already large grows less than reading text.
   const k = as === 'title' || as === 'number' ? 1 + (text - 1) * 0.4 : as === 'head' ? 1 + (text - 1) * 0.75 : text;
-  return <Text {...rest} accessibilityRole={rest.accessibilityRole ?? (as === 'title' ? 'header' : undefined)} style={[{ fontSize: size * k, lineHeight: line * k, fontFamily: family, color: tone ?? look.ink }, as === 'number' && st.tabular, style]} />;
+  return <Text {...rest} accessibilityRole={rest.accessibilityRole ?? (as === 'title' ? 'header' : undefined)} style={[{ fontSize: size * k, lineHeight: line * k, fontFamily: family, color: tone ?? look.ink }, as === 'number' && st.tabular, style]}>{typeof children === 'string' ? whole(children) : children}</Text>;
 }
 export function Glyph({ name, size = 22, tone }: { name: IconName; size?: number; tone?: string }) { const { look, text } = useForm(); return <Icon name={name} size={Math.round(size * (1 + (text - 1) * 0.5))} color={tone ?? look.ink} />; }
 
@@ -113,10 +119,10 @@ export function Pick<K extends SettingKey>({ setting, tall }: { setting: K; tall
   const { s, act } = useForm();
   return <Choose name={NAME[setting]} tall={tall} value={s.settings[setting] as string | number | boolean} options={OPTIONS[setting] as readonly { value: string | number | boolean; label: string }[]} onPick={(to) => act({ do: 'set', key: setting, to: to as Settings[SettingKey] })} testID={`set-${setting}`} />;
 }
-export function Choose<V extends string | number | boolean>({ name, value, options, onPick, tall, testID }: { name: string; value: V | null; options: readonly { value: V; label: string; detail?: string }[]; onPick: (v: V) => void; tall?: boolean; testID?: string }) {
+export function Choose<V extends string | number | boolean>({ name, value, options, onPick, tall, flat, testID }: { /** One line that never wraps, for a row that slides. */ flat?: boolean; name: string; value: V | null; options: readonly { value: V; label: string; detail?: string }[]; onPick: (v: V) => void; tall?: boolean; testID?: string }) {
   const { look } = useForm();
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={name} style={tall ? { gap: 6 } : st.wrap}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={name} style={tall ? { gap: 6 } : flat ? { flexDirection: 'row', gap: 8 } : st.wrap}>
       {options.map((o) => { const on = o.value === value, ink = on ? look.onDeep : look.ink;
         return (
           <Pressable key={String(o.value)} testID={testID ? `${testID}-${String(o.value)}` : undefined} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => onPick(o.value)}
@@ -143,7 +149,7 @@ export function Field({ value, onChange, name, hint, code, secret, onSubmit, tes
 export function Undo({ change, words }: { change: Change | null; words?: string }) {
   const { act } = useForm();
   if (!change) return null;
-  return <Done key={change.id} text={words ?? `${NAME[change.key]}: ${label(change.key, change.to as never).toLowerCase()}`} onUndo={() => act({ do: 'undo', id: change.id })} />;
+  return <Done key={change.id} text={words ?? `${NAME[change.key]}: ${said(change.key, change.to as never)}`} onUndo={() => act({ do: 'undo', id: change.id })} />;
 }
 export function UndoFor({ keys, words }: { keys: SettingKey[]; words?: string }) { const { s } = useForm(); return <Undo change={lastChange(s, ...keys)} words={words} />; }
 export function Done({ text, onUndo, undoLabel = 'Undo' }: { text: string; onUndo?: () => void; undoLabel?: string }) {
@@ -158,8 +164,9 @@ export function Trouble({ text, action, onAction }: { text: string; action?: str
 export function openLink(url: string) { void Linking.openURL(url).catch(() => undefined); }
 
 /** Removing things, with the way back kept until the reader leaves the page. */
-export function useRemoval() {
-  const { s, act } = useForm(), [last, setLast] = useState<{ ids: string[]; text: string } | null>(null);
+export type Removed = { ids: string[]; text: string };
+export function useRemoval(was: Removed | null = null) {
+  const { s, act } = useForm(), [last, setLast] = useState<Removed | null>(was);
   const remove = useCallback((items: readonly Item[], text: string) => { const ids = items.map((i) => i.id); act({ do: 'remove', ids }); setLast({ ids, text }); }, [act]);
   const back = useCallback(() => { if (last) act({ do: 'putBack', ids: last.ids }); setLast(null); }, [act, last]);
   return { remove, last: last && last.ids.some((id) => s.removed.includes(id)) ? last : null, back, clear: () => setLast(null) };
@@ -170,7 +177,7 @@ export const st = StyleSheet.create({
   fill: { flex: 1 }, tabular: { fontVariant: ['tabular-nums'] }, row: { flexDirection: 'row', alignItems: 'center', gap: 10 }, top: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, marginBottom: 4 }, sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, overflow: 'hidden' },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 50, gap: 2 }, lip: { borderRadius: 30, paddingBottom: 5 }, button: { minHeight: 53, borderRadius: 30, paddingHorizontal: 22, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }, sunk: { transform: [{ translateY: 4 }] }, off: { opacity: 0.45 },
-  link: { minHeight: 44, paddingHorizontal: 10, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start' }, choice: { minHeight: 46, paddingHorizontal: 16, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  link: { minHeight: 44, minWidth: 44, paddingHorizontal: 10, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start' }, choice: { minHeight: 46, paddingHorizontal: 16, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   switchHit: { minHeight: 48, minWidth: 60, alignItems: 'center', justifyContent: 'center' }, track: { width: 54, height: 32, borderRadius: 16, padding: 3 }, knob: { width: 26, height: 26, borderRadius: 13 },
   field: { borderWidth: 1.5, paddingHorizontal: 16, paddingVertical: 12, width: '100%' }, done: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
 });

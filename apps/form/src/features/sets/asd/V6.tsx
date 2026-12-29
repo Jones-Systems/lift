@@ -12,7 +12,7 @@ export default function V6({ state }: { state: string }) {
   const { s } = useForm(), [at, setAt] = useState<'progress' | 'diary' | 'copy' | 'leave' | 'after'>(state === 'start' ? 'progress' : state === 'copy' || state === 'problem' ? 'copy' : state === 'leave' || state === 'after' ? state : 'diary'), [day, setDay] = useState(7);
   if (at === 'after' && s.deletion) return <After onClose={() => setAt('progress')} />;
   if (!s.signedIn) return <SignedOut name={NAME} onStatus={() => setAt('after')} />;
-  if (at === 'diary') return <Diary day={day} setDay={setDay} onBack={() => setAt('progress')} onCopy={() => setAt('copy')} />;
+  if (at === 'diary') return <Diary first={state === 'crossed' ? ['w7'] : []} day={day} setDay={setDay} onBack={() => setAt('progress')} onCopy={() => setAt('copy')} />;
   if (at === 'copy') return <Take failFirst={state === 'problem'} onBack={() => setAt('diary')} onLeave={() => setAt('leave')} />;
   if (at === 'leave') return <Leave onBack={() => setAt('copy')} onGone={() => setAt('after')} />;
   return <Progress onOpen={() => setAt('diary')} />;
@@ -25,8 +25,8 @@ function Progress({ onOpen }: { onOpen: () => void }) {
     <Txt tone={look.soft}>The diary holds what Form keeps about each day: the sets, what you wrote, what you told Coach. Only you can read it.</Txt>
   </View></Page>;
 }
-function Diary({ day, setDay, onBack, onCopy }: { day: number; setDay: (d: number) => void; onBack: () => void; onCopy: () => void }) {
-  const { s, act, look } = useForm(), [crossed, setCrossed] = useState<string[]>([]), [how, setHow] = useState(false), days = daysLeft(s, day), at = days.indexOf(day); useScreen(`${NAME}: ${dayName(day)}`);
+function Diary({ first, day, setDay, onBack, onCopy }: { first: string[]; day: number; setDay: (d: number) => void; onBack: () => void; onCopy: () => void }) {
+  const { s, act, look } = useForm(), [crossed, setCrossed] = useState<string[]>(first), [how, setHow] = useState(false), days = daysLeft(s, day), at = days.indexOf(day); useScreen(`${NAME}: ${dayName(day)}`);
   const all = ITEMS.filter((i) => i.group !== 'health' && i.ago === day), here = all.filter((i) => !s.removed.includes(i.id) || crossed.includes(i.id)), months = [...new Set(days.map(monthOf))];
   const go = useRef<(by: number) => void>(() => undefined); go.current = (by) => { const to = days[at + by]; if (to !== undefined) { setDay(to); setCrossed([]); } };
   const swipe = useRef(PanResponder.create({ onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 18 && Math.abs(g.dx) > Math.abs(g.dy) * 1.6, onPanResponderRelease: (_, g) => { if (Math.abs(g.dx) > 40) go.current(g.dx > 0 ? 1 : -1); } })).current;
@@ -48,12 +48,11 @@ function Diary({ day, setDay, onBack, onCopy }: { day: number; setDay: (d: numbe
 }
 function Take({ failFirst, onBack, onLeave }: { failFirst: boolean; onBack: () => void; onLeave: () => void }) {
   const { s, act, look } = useForm(), [file, setFile] = useState<'read' | 'sheet'>('read'), [parts, setParts] = useState(false); useScreen(`${NAME}: take the diary with you`);
-  return <Page back="Diary" onBack={onBack}><View style={{ gap: 22 }}>
+  return <Page back="Diary" onBack={onBack} foot={<CopyMaker failFirst={failFirst} />}><View style={{ gap: 22 }}>
     <View style={{ gap: 8 }}><Txt as="title">Take it with you</Txt><Txt>Two files that open without Form. What you crossed out isn’t in them.</Txt></View>
     <Choose name="File" value={file} options={[{ value: 'read', label: 'To read' }, { value: 'sheet', label: 'Spreadsheet' }]} onPick={setFile} testID="file" />
     <Arrive key={file} style={{ backgroundColor: look.lifted, borderRadius: look.small, padding: 20, boxShadow: '0 6px 22px #1f3a3517' }}>{s.leftOut.includes('workouts') ? <Txt tone={look.soft}>Workouts are left out, so there is nothing to show here.</Txt> : file === 'read' ? <DiaryPreview days={2} /> : <SheetPreview rows={6} />}</Arrive>
     <View><Link testID="parts" label={parts ? 'Done choosing' : `Choose what’s in it${s.leftOut.length ? `, ${s.leftOut.length} left out` : ''}`} onPress={() => setParts(!parts)} style={{ marginLeft: -10 }} />{parts ? <Arrive>{GROUP_KEYS.map((g: GroupKey) => <View key={g} style={st.between}><Txt style={{ flex: 1 }}>{GROUPS[g].name}</Txt><Switch testID={`in-${g}`} name={`${GROUPS[g].name} in the copy`} on={!s.leftOut.includes(g)} onPress={() => act({ do: 'leaveOut', group: g })} /></View>)}</Arrive> : null}</View>
-    <CopyMaker failFirst={failFirst} />
     <Txt as="small" tone={look.soft}>Taking a copy changes nothing in Form. Records that can’t be put in the files are listed on the diary’s last page.</Txt>
     <View style={{ gap: 10, marginTop: 10 }}><Txt as="head">Done with Form for now?</Txt><SignOut /></View>
     <Link testID="leave" label="Delete my account" onPress={onLeave} tone={look.alert} style={{ marginLeft: -10 }} />
@@ -65,7 +64,7 @@ function Leave({ onBack, onGone }: { onBack: () => void; onGone: () => void }) {
   const { s, act, look } = useForm(), [sure, setSure] = useState(false), has = s.copy === 'saved'; useScreen(`${NAME}: delete account`);
   return <Page back="Copy" onBack={onBack}><View style={{ gap: 24 }}>
     <View style={{ gap: 8 }}><Txt as="title">Close the diary for good</Txt><Txt>{LEAVE.final}</Txt></View>
-    <View style={{ backgroundColor: has ? look.wash : look.quiet, borderRadius: look.corner, padding: 20, gap: 12 }}><View style={st.row}><Glyph name={has ? 'circle-check' : 'copy'} tone={look.deep} /><Txt as="head" style={{ flex: 1 }}>{has ? 'You have your diary' : 'You haven’t taken your diary'}</Txt></View>{has ? <Txt>It’s yours to keep, whatever you do here.</Txt> : <><Txt>After deleting, there is nothing left to copy. It’s fine to go on without it.</Txt><CopyMaker quiet /></>}</View>
+    <View style={{ backgroundColor: has ? look.wash : look.lifted, borderRadius: look.corner, padding: 20, gap: 12 }}><View style={st.row}><Glyph name={has ? 'circle-check' : 'copy'} tone={look.deep} /><Txt as="head" style={{ flex: 1 }}>{has ? 'You have your diary' : 'You haven’t taken your diary'}</Txt></View>{has ? <Txt>It’s yours to keep, whatever you do here.</Txt> : <><Txt>After deleting, there is nothing left to copy. It’s fine to go on without it.</Txt><CopyMaker quiet /></>}</View>
     <Txt>{`Deleting removes ${LEAVE.goes.map((g) => g[0].toLowerCase() + g.slice(1)).join('; ')}.`}</Txt>
     <View style={{ gap: 10 }}><Txt as="head">What stays behind</Txt><Stays /></View><Membership />
     {sure ? <Arrive style={{ gap: 14 }}><Txt as="head">Confirm it’s you</Txt><Confirm method="password" onDone={() => { act({ do: 'delete' }); onGone(); }} /></Arrive> : <Button testID="delete" kind="alert" label="Delete my account" onPress={() => setSure(true)} />}<Button kind="quiet" label="Keep my account" onPress={onBack} />

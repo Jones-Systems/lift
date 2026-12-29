@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import type { IconName } from '../../shared/icons';
-import { dayName, label, LEAVE, NAME as SETTING, progress, USUAL, type SettingKey, type Settings } from './data';
+import { dayName, label, LEAVE, NAME as SETTING, progress, said, USUAL, type SettingKey, type Settings } from './data';
 import { Arrive, Button, Choose, Done, Glyph, Link, Page, Pick, st, Txt, useForm, useScreen, Wash } from './kit';
 import { CheckAgain, Confirm, CopyMaker, GroupThings, Membership, PlaceMark, RequestLine, SignedOut, SignOut, Stays, useStage } from './parts';
 import { CoachSays, PlanLines } from './today';
@@ -51,7 +51,7 @@ function Record({ day, onBack, onLeave }: { day: number | null; onBack: () => vo
         {setting ? <Arrive key={setting} style={{ gap: 10 }}>{setting === 'remindAt' ? <Pick setting="reminders" /> : null}{setting === 'remindAt' && !s.settings.reminders ? null : <Pick setting={setting} />}</Arrive> : null}</View>
       <Choose name="Changes by" testID="who" value={who} options={[{ value: 'all', label: 'All' }, { value: 'you', label: 'You' }, { value: 'coach', label: 'Coach' }, { value: 'form', label: 'Form' }]} onPick={setWho} />
       <View style={{ gap: 16 }}>
-        {who === 'all' || who === 'you' ? now.map((c) => <Arrive key={c.id}><Line who="you" when="Just now" what={`${SETTING[c.key]}: ${label(c.key, c.from as never).toLowerCase()} to ${label(c.key, c.to as never).toLowerCase()}`} action={<Link testID="undo" label="Put back" icon="undo-2" onPress={() => act({ do: 'undo', id: c.id })} style={{ marginLeft: -10 }} />} /></Arrive>) : null}
+        {who === 'all' || who === 'you' ? now.map((c) => <Arrive key={c.id}><Line who="you" when="Just now" what={`${SETTING[c.key]}: ${said(c.key, c.from as never)} to ${said(c.key, c.to as never)}`} action={<Link testID="undo" label="Put back" icon="undo-2" onPress={() => act({ do: 'undo', id: c.id })} style={{ marginLeft: -10 }} />} /></Arrive>) : null}
         {past.map((e) => { const back = undone.includes(e.id); return <Line key={e.id} who={e.who} when={dayName(e.ago, 'short')} what={e.what} faded={back} detail={open === e.id || back ? undefined : e.detail}
           action={back ? <Done text={e.back ?? ''} undoLabel="Keep the change" onUndo={() => setUndone(undone.filter((x) => x !== e.id))} />
             : e.back ? <Link testID={`back-${e.id}`} label="Put back" icon="undo-2" onPress={() => setUndone([...undone, e.id])} style={{ marginLeft: -10 }} />
@@ -75,7 +75,7 @@ function Day({ ago, onSettings }: { ago: number; onSettings: () => void }) {
   const { s, act, look } = useForm(), then = EARLIER[ago], old = { ...USUAL, ...then.settings } as Settings, differs = (['unit', 'text', 'remindAt', 'voice'] as const).filter((k) => old[k] !== s.settings[k]), text = (k: SettingKey, v: unknown) => label(k, v as never);
   return <Arrive key={ago} style={{ gap: 14, backgroundColor: look.lifted, borderRadius: look.corner, padding: 18 }}><Txt as="title">{dayName(ago)}</Txt>
     <View style={st.between}><View><Txt as="small" tone={look.soft}>Deadlift then</Txt><Txt as="number">{then.weight}</Txt></View><View style={{ alignItems: 'flex-end' }}><Txt as="small" tone={look.soft}>Now</Txt><Txt as="number" tone={look.deep}>45 lb</Txt></View></View>
-    {differs.length ? differs.map((k) => <View key={k}><Txt as="small" tone={look.soft}>{SETTING[k]}</Txt><Txt as="strong">{`${text(k, old[k])} then, ${text(k, s.settings[k]).toLowerCase()} now`}</Txt></View>) : <Txt>Your settings were the same as they are now.</Txt>}
+    {differs.length ? differs.map((k) => <View key={k}><Txt as="small" tone={look.soft}>{SETTING[k]}</Txt><Txt as="strong">{`${text(k, old[k])} then, ${said(k, s.settings[k] as never)} now`}</Txt></View>) : <Txt>Your settings were the same as they are now.</Txt>}
     {differs.length ? <Button testID="as-then" label="Use those settings again" onPress={() => { differs.forEach((k) => act({ do: 'set', key: k, to: old[k] })); onSettings(); }} /> : null}<Txt as="small" tone={look.soft}>Only settings go back. Workouts you’ve done since then stay.</Txt></Arrive>;
 }
 
@@ -93,7 +93,7 @@ function Leave({ onBack, onGone }: { onBack: () => void; onGone: () => void }) {
 /* The record goes on, newest first, until there is nothing left to write down. */
 function After({ onClose }: { onClose: () => void }) {
   const { title, body, stage } = useStage(), { look } = useForm(), rows = progress(stage), done = rows.filter((r) => r.state === 'done').reverse(), left = rows.filter((r) => r.state === 'working'); useScreen(`${NAME}: deletion under way`);
-  return <Page foot={<CheckAgain />}><View style={{ gap: 18, paddingTop: 14 }}><View style={[st.row, { alignItems: 'flex-end' }]}><Txt as="number">{`${done.length} of 6`}</Txt><Txt as="head" style={{ flex: 1, paddingBottom: 6 }}>parts deleted</Txt></View><View style={{ gap: 6 }}><Txt as="title">{title}</Txt><Txt>{body}</Txt></View>
+  return <Page foot={<CheckAgain />}><View style={{ gap: 18, paddingTop: 14 }}><View style={[st.row, { alignItems: 'flex-end' }]}><Txt as="number">{`${done.length} of 6`}</Txt><Txt as="head" style={{ flex: 1, paddingBottom: 6 }}>steps finished</Txt></View><View style={{ gap: 6 }}><Txt as="title">{title}</Txt><Txt>{body}</Txt></View>
     {left.length ? <Txt tone={look.soft}>{`Still to go: ${left.map((r) => r.title.toLowerCase()).join(', ')}.`}</Txt> : null}
     {done.map((r) => <Line key={r.title} who="form" when="Today" what={r.title.startsWith('Account') ? r.title : `${r.title}: deleted`} />)}<Membership /><RequestLine /><Link label="Close this" onPress={onClose} style={{ marginLeft: -10 }} /></View></Page>;
 }

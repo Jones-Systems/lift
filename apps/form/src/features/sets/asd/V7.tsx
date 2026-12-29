@@ -1,7 +1,7 @@
 // 7. Refined. Form asks one small question at a time about what looks old or unused. Nothing changes until every answer is on one page.
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
-import { COACH_LINE, kept, LEAVE, type Action, type State } from './data';
+import { COACH_LINE, kept, LEAVE, START, type Action, type State } from './data';
 import { Arrive, Button, Choose, Done, Link, Page, st, Txt, useForm, useScreen } from './kit';
 import { Bullets, CheckAgain, Confirm, CopyMaker, Membership, ProgressLines, RequestLine, SignedOut, SignOut, Stays, useCounts, useStage } from './parts';
 import { PlanLines } from './today';
@@ -22,7 +22,7 @@ const QUESTIONS: readonly Question[] = [
 type Said = Record<string, number>;
 export default function V7({ state }: { state: string }) {
   const { s, act } = useForm(), some: Said = { text: 1, remind: 0, photos: 1, talks: 0, health: 0, ipad: 1 };
-  const [at, setAt] = useState<'today' | 'q' | 'answers' | 'done' | 'leave' | 'after'>(state === 'question' ? 'q' : state === 'answers' || state === 'done' || state === 'leave' || state === 'after' ? state : 'today'), [n, setN] = useState(state === 'question' ? 2 : 0), [said, setSaid] = useState<Said>(state === 'answers' || state === 'done' ? some : {}), [before, setBefore] = useState<State | null>(null);
+  const [at, setAt] = useState<'today' | 'q' | 'answers' | 'done' | 'leave' | 'after'>(state === 'question' ? 'q' : state === 'answers' || state === 'done' || state === 'leave' || state === 'after' ? state : 'today'), [n, setN] = useState(state === 'question' ? 2 : 0), [said, setSaid] = useState<Said>(state === 'answers' || state === 'done' ? some : {}), [before, setBefore] = useState<State | null>(state === 'done' ? START : null);
   if (at === 'after' && s.deletion) return <After onClose={() => setAt('today')} />;
   if (!s.signedIn) return <SignedOut name={NAME} onStatus={() => setAt('after')} />;
   const answer = (i: number) => { const next = { ...said, [QUESTIONS[n].id]: i }; setSaid(next); if (QUESTIONS.every((q) => next[q.id] !== undefined)) setAt('answers'); else setN(n + 1); };
@@ -35,10 +35,10 @@ export default function V7({ state }: { state: string }) {
 }
 function Today({ onBegin, onLeave }: { onBegin: () => void; onLeave: () => void }) {
   const { look } = useForm(), [later, setLater] = useState(false), [you, setYou] = useState(false); useScreen(`${NAME}: today`);
-  return <Page right={<Link testID="you" label="You" icon="user-round" onPress={() => setYou(!you)} style={{ marginLeft: -10 }} />}><View style={{ gap: 26 }}>
+  return <Page right={<Link testID="you" label="You" icon="user-round" onPress={() => setYou(!you)} style={{ marginLeft: -10 }} />}><View style={{ gap: 22 }}>
     {you ? <Arrive style={{ gap: 14 }}><Button testID="begin-you" kind="quiet" label="Look through what Form keeps" onPress={onBegin} /><Txt as="small" tone={look.soft}>Six short questions. Your copy, signing out and deleting are here too.</Txt><CopyMaker quiet makeLabel="Take a copy" /><SignOut /><Link testID="leave" label="Delete my account" onPress={onLeave} tone={look.alert} style={{ marginLeft: -10 }} /></Arrive> : null}
     <View><Txt as="small" tone={look.soft}>Tuesday, December 29</Txt><Txt as="title">Lower body</Txt></View><PlanLines />
-    {later ? <Done text="All right. It’s under You whenever you like, and Form won’t ask again this month." onUndo={() => setLater(false)} /> : <View style={{ backgroundColor: look.quiet, borderRadius: look.corner, padding: 22, gap: 12 }}><Txt as="head">A short look through?</Txt><Txt>It’s been four months since you set Form up. Six questions about what it keeps and how it’s set. Nothing changes until you’ve seen all your answers.</Txt><Button testID="begin" label="Look through" onPress={onBegin} /><Link testID="not-now" label="Not now" onPress={() => setLater(true)} style={{ alignSelf: 'center' }} /></View>}
+    {later ? <Done text="It’s under You whenever you like, and Form won’t ask again this month." onUndo={() => setLater(false)} /> : <View style={{ backgroundColor: look.quiet, borderRadius: look.corner, padding: 18, gap: 8 }}><Txt as="head">A short look through?</Txt><Txt>Six questions about what Form keeps and how it’s set, four months on.</Txt><View style={[st.row, { flexWrap: 'wrap' }]}><Button testID="begin" label="Look through" onPress={onBegin} /><Link testID="not-now" label="Not now" onPress={() => setLater(true)} /></View></View>}
   </View></Page>;
 }
 function Ask({ n, said, onAnswer, onBack, onStop }: { n: number; said: number | undefined; onAnswer: (i: number) => void; onBack: () => void; onStop: () => void }) {

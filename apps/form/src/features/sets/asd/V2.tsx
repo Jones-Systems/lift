@@ -1,35 +1,46 @@
 // 2. Standard. You say it, Coach changes it: the control itself is the answer, with Undo beside it.
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
-import { countOf, GROUPS, kept, LEAVE, NAME as SETTING, type SettingKey, type Voice } from './data';
+import type { IconName } from '../../shared/icons';
+import { countOf, GROUPS, kept, label, LEAVE, NAME as SETTING, TODAY_NAME, type SettingKey, type Voice } from './data';
 import { Arrive, Button, Done, Field, Glyph, Link, Page, Pick, st, Txt, UndoFor, useForm, useRemoval, useSafe, useScreen } from './kit';
 import { Bullets, CheckAgain, Confirm, CopyMaker, GroupThings, Membership, PlaceMark, ProgressLines, RequestLine, SignedOut, SignOut, Stays, useCounts, useStage } from './parts';
 import { understand, type Meaning } from './understand';
+import { CoachSays, PlanLines } from './today';
 
 const NAME = 'Say it to Coach';
 type Turn = { id: number; you?: string; meaning?: Meaning; voice: Voice };
 const OPENERS = ['Use kilos', 'Make the text larger', 'What do you keep about me?', 'Talk less'], LATER = ['Remind me after work', 'I’d like a copy', 'Sign me out', 'Delete my account'];
+const SET_NOW: readonly [SettingKey, IconName][] = [['unit', 'dumbbell'], ['text', 'type'], ['remindAt', 'bell'], ['voice', 'message-circle']];
 const FIRST: Record<string, string> = { changed: 'Use kilos', data: 'What do you keep about me?', unsure: 'I want to quit', copy: 'I’d like a copy' };
 
 export default function V2({ state }: { state: string }) {
-  const { s, act, look } = useForm(), safe = useSafe(), [at, setAt] = useState<'chat' | 'leave' | 'after'>(state === 'leave' || state === 'after' ? state : 'chat');
+  const { s, act, look } = useForm(), safe = useSafe(), [at, setAt] = useState<'today' | 'chat' | 'leave' | 'after'>(state === 'leave' || state === 'after' ? state : state === 'start' ? 'today' : 'chat');
   const hello: Turn = { id: 0, voice: s.settings.voice }, [turns, setTurns] = useState<Turn[]>(() => (FIRST[state] ? [hello, { id: 1, you: FIRST[state], meaning: understand(FIRST[state], s.settings), voice: s.settings.voice }] : [hello]));
-  const [typed, setTyped] = useState(''), list = useRef<ScrollView>(null); useScreen(at === 'chat' ? `${NAME}: ${turns.length > 1 ? 'answered' : 'start'}` : at === 'leave' ? `${NAME}: delete account` : `${NAME}: deletion under way`);
+  const [typed, setTyped] = useState(''), list = useRef<ScrollView>(null); useScreen(at === 'today' ? `${NAME}: today` : at === 'chat' ? `${NAME}: ${turns.length > 1 ? 'answered' : 'start'}` : at === 'leave' ? `${NAME}: delete account` : `${NAME}: deletion under way`);
   const say = (words: string) => {
     if (!words.trim()) return;
     const meaning = understand(words, s.settings);
     if (meaning.kind === 'set') act({ do: 'set', key: meaning.key, to: meaning.to });
     setTurns((t) => [...t, { id: t.length, you: words.trim(), meaning, voice: meaning.kind === 'set' && meaning.key === 'voice' ? (meaning.to as Voice) : s.settings.voice }]); setTyped('');
   };
-  if (at === 'after' && s.deletion) return <After onClose={() => setAt('chat')} />;
+  const ask = (key: SettingKey) => setTurns((t) => [...t, { id: t.length, you: `${SETTING[key]}, please`, meaning: { kind: 'ask', key }, voice: s.settings.voice }]);
+  const nowLine = (id: string, icon: IconName, name: string, value: string, onPress: () => void) => <Pressable key={id} testID={`now-${id}`} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [st.row, { minHeight: 52, gap: 14, opacity: pressed ? 0.6 : 1 }]}><Glyph name={icon} size={21} tone={look.deep} /><Txt style={{ flex: 1 }}>{name}</Txt><Txt as="strong">{value}</Txt></Pressable>;
+  if (at === 'after' && s.deletion) return <After onClose={() => setAt('today')} />;
   if (!s.signedIn) return <SignedOut name={NAME} onStatus={() => setAt('after')} />;
   if (at === 'leave') return <Leave onBack={() => setAt('chat')} onGone={() => { setTurns([hello]); setAt('after'); }} />;
+  if (at === 'today') return <Page foot={<View style={{ gap: 10 }}><View style={st.wrap}>{['Use kilos', 'What do you keep about me?'].map((c) => <Pressable key={c} testID={`today-${c.split(' ')[0].toLowerCase()}`} accessibilityRole="button" onPress={() => { say(c); setAt('chat'); }} style={({ pressed }) => [st.choice, { borderRadius: 24, backgroundColor: pressed ? look.quietDown : look.quiet }]}><Txt as="smallStrong">{c}</Txt></Pressable>)}</View>
+    <Pressable testID="open-chat" accessibilityRole="button" accessibilityLabel="Tell Coach what to change" onPress={() => setAt('chat')} style={({ pressed }) => [st.row, { minHeight: 54, borderRadius: 18, borderWidth: 1.5, borderColor: '#7c8c8d', paddingHorizontal: 16, backgroundColor: pressed ? look.quiet : look.lifted }]}><Txt tone={look.soft} style={{ flex: 1 }}>Tell Coach what to change</Txt><Glyph name="message-circle" size={20} tone={look.deep} /></Pressable></View>}>
+    <View style={{ gap: 20, paddingTop: 12 }}><View><Txt as="small" tone={look.soft}>{TODAY_NAME}</Txt><Txt as="title">Lower body</Txt></View><CoachSays /><PlanLines /></View></Page>;
   const chips = turns.length % 2 ? OPENERS : LATER;
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <ScrollView ref={list} style={st.fill} contentContainerStyle={{ paddingTop: safe.top + 6, paddingHorizontal: look.edge, paddingBottom: 18, gap: 20 }} onContentSizeChange={() => { if (turns.length > 1) list.current?.scrollToEnd({ animated: true }); }} keyboardShouldPersistTaps="handled">
-        <Txt as="title">What would you like to change?</Txt>
+        <View style={{ gap: 4 }}><Link testID="chat-back" icon="arrow-left" label="Today" onPress={() => setAt('today')} tone={look.ink} style={{ marginLeft: -10 }} /><Txt as="title">What would you like to change?</Txt></View>
         <Txt tone={look.soft}>Settings, reminders, how I talk, and anything I keep about you. Say it your way.</Txt>
+        {turns.length === 1 ? <View><Txt as="smallStrong" tone={look.soft} style={{ marginBottom: 4 }}>Set now. Tap one, or say what you’d like</Txt>
+          {SET_NOW.map(([key, icon]) => nowLine(key, icon, SETTING[key], key === 'remindAt' && !s.settings.reminders ? 'Off' : label(key, s.settings[key] as never), () => (key === 'remindAt' && !s.settings.reminders ? say('Remind me') : ask(key))))}
+          {nowLine('kept', 'shield-check', 'Kept about you', countOf(kept(s, 'workouts').length, 'workouts') + ' and more', () => say('What do you keep about me?'))}</View> : null}
         {turns.slice(1).map((t) => <View key={t.id} style={{ gap: 12 }}>
           <View style={{ alignSelf: 'flex-end', maxWidth: '84%', backgroundColor: look.quiet, borderRadius: look.corner, paddingHorizontal: 16, paddingVertical: 11 }}><Txt>{t.you}</Txt></View>
           <Arrive style={{ gap: 12 }}><Answer turn={t} say={say} onLeave={() => setAt('leave')} /></Arrive>
@@ -72,7 +83,7 @@ function Leave({ onBack, onGone }: { onBack: () => void; onGone: () => void }) {
   return <Page back="Coach" onBack={onBack}><View style={{ gap: 20 }}>
     <View style={{ gap: 8 }}><Txt as="title">Delete your account</Txt><Txt>{LEAVE.final}</Txt></View>
     <Bullets lines={LEAVE.goes} /><Membership />
-    <View><Link testID="what-stays" label={more ? 'Hide what stays' : 'What stays, and why it can take a while'} onPress={() => setMore(!more)} icon={more ? 'chevron-up' : 'chevron-down'} style={{ marginLeft: -10 }} />{more ? <Arrive style={{ gap: 12, paddingTop: 6 }}><Stays /><Txt>{LEAVE.time}</Txt></Arrive> : <Txt as="small" tone={look.soft}>Four small records and older backups.</Txt>}</View>
+    <View><Link testID="what-stays" label={more ? 'Hide what stays' : 'What stays, and why it can take a while'} onPress={() => setMore(!more)} icon={more ? 'chevron-up' : 'chevron-down'} style={{ marginLeft: -10 }} />{more ? <Arrive style={{ gap: 12, paddingTop: 6 }}><Stays /><Txt>{LEAVE.time}</Txt></Arrive> : <Txt as="small" tone={look.soft}>Three small records, and older backups.</Txt>}</View>
     <View style={{ gap: 10, backgroundColor: look.quiet, borderRadius: look.corner, padding: 18 }}><Txt as="head">Confirm it’s you</Txt><Confirm method="text" onDone={() => { act({ do: 'delete' }); onGone(); }} /></View>
     <Button kind="quiet" label="Keep my account" onPress={onBack} />
   </View></Page>;

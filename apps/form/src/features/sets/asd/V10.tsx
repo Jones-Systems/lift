@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { countOf, find, GROUP_KEYS, GROUPS, kept, LEAVE, NAME as SETTING, TODAY_NAME, type GroupKey, type Item, type SettingKey } from './data';
-import { Arrive, Button, Done, Field, Glyph, Link, Page, Pick, st, Txt, UndoFor, useForm, useRemoval, useScreen } from './kit';
+import { Arrive, Button, Done, Field, Glyph, Link, Page, Pick, st, Txt, UndoFor, useForm, useRemoval, useScreen, type Removed } from './kit';
 import { CheckAgain, Confirm, CopyMaker, Membership, ProgressLines, RequestLine, SignedOut, SignOut, Stays, Thing, useCounts, useStage } from './parts';
 import { PlanLines } from './today';
 
@@ -19,10 +19,10 @@ export default function V10({ state }: { state: string }) {
   if (at === 'after' && s.deletion) return <After onClose={() => { setQ(''); setAt('search'); }} />;
   if (!s.signedIn) return <SignedOut name={NAME} onStatus={() => setAt('after')} />;
   if (at === 'leave') return <Leave onBack={() => setAt('search')} onGone={() => setAt('after')} />;
-  return <Search q={q} setQ={setQ} onLeave={() => setAt('leave')} />;
+  return <Search was={state === 'removed' && s.removed.length ? { ids: [...s.removed], text: '9 photos removed' } : undefined} q={q} setQ={setQ} onLeave={() => setAt('leave')} />;
 }
-function Search({ q, setQ, onLeave }: { q: string; setQ: (q: string) => void; onLeave: () => void }) {
-  const { s, look } = useForm(), typing = q.trim().length > 1, r = useRemoval(); useScreen(`${NAME}: ${typing ? 'results' : 'today'}`);
+function Search({ was, q, setQ, onLeave }: { was?: Removed; q: string; setQ: (q: string) => void; onLeave: () => void }) {
+  const { s, look } = useForm(), typing = q.trim().length > 1, r = useRemoval(was); useScreen(`${NAME}: ${typing ? 'results' : 'today'}`);
   const change = (to: string) => { r.clear(); setQ(to); };
   return <Page><View style={{ gap: 18 }}>
     <View style={{ justifyContent: 'center' }}><Field testID="search" name="Search settings and everything Form keeps" hint="Search settings and your data" value={q} onChange={change} />{q ? <View style={{ position: 'absolute', right: 4 }}><Link testID="clear" label="Clear" onPress={() => change('')} /></View> : null}</View>

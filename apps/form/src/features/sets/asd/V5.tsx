@@ -1,7 +1,7 @@
 // 5. Refined. Everything Form knows, as one page of plain sentences. Tap a sentence to change it or to have it forgotten.
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import { DAYS, kept, LEAVE, progress, type GroupKey, type SettingKey, type State } from './data';
+import { DAYS, kept, LEAVE, NAME as SETTING, progress, type GroupKey, type SettingKey, type State } from './data';
 import { Arrive, Button, Link, Page, Pick, Txt, UndoFor, useForm, useScreen, Wash } from './kit';
 import { CheckAgain, Confirm, CopyMaker, GroupThings, Membership, PlaceMark, RequestLine, SignedOut, SignOut, useStage } from './parts';
 import { CoachSays, PlanLines } from './today';
@@ -46,8 +46,8 @@ function Letter({ first, onBack, onLeave }: { first: string | null; onBack: () =
     {LETTER.map((x) => { const bits = x.says(s), on = open === x.id; return <View key={x.id}>
       <Pressable testID={`says-${x.id}`} accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={plain(bits)} accessibilityHint="Opens what you can change" onPress={() => setOpen(on ? null : x.id)} style={({ pressed }) => ({ minHeight: 48, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}><Wash on={plain(bits)} style={{ marginHorizontal: -8, paddingHorizontal: 8, paddingVertical: 5 }}><Words bits={bits} /></Wash></Pressable>
       {on ? <Arrive style={{ gap: 14, paddingTop: 10, paddingBottom: 20 }}>
-        {x.keys?.map((key) => (key === 'remindAt' && !s.settings.reminders ? null : <View key={key} style={{ gap: 8 }}>{key === 'coachHealth' ? <Txt as="smallStrong">May Coach use them?</Txt> : null}<Pick setting={key} /></View>))}{x.keys ? <UndoFor keys={x.keys} /> : null}
-        {x.group ? <><PlaceMark group={x.group} /><GroupThings group={x.group} first={3} /></> : null}
+        {x.keys?.map((key) => (key === 'remindAt' && !s.settings.reminders ? null : <View key={key} style={{ gap: 8 }}>{key === 'coachHealth' ? <Txt as="smallStrong">May Coach use them?</Txt> : (x.keys?.length ?? 0) > 1 ? <Txt as="smallStrong">{SETTING[key]}</Txt> : null}<Pick setting={key} /></View>))}{x.keys ? <UndoFor keys={x.keys} /> : null}
+        {x.group ? <><PlaceMark group={x.group} /><GroupThings group={x.group} first={3} was={first === x.id && s.removed.length ? { ids: [...s.removed], text: 'Three photos from September removed' } : undefined} /></> : null}
       </Arrive> : null}
     </View>; })}
     <View style={{ gap: 6, marginTop: 22 }}>

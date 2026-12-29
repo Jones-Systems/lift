@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { codeMatches, countOf, diaryLines, GROUP_KEYS, GROUPS, kept, LEAVE, progress, REQUEST, SAMPLE_CODE, sheetRows, SIGN_IN, STAGE_BODY, STAGE_TITLE, SUBSCRIPTIONS, type GroupKey, type Item, type Method } from './data';
-import { Arrive, Button, Choose, Done, Field, Glyph, Link, openLink, Sheet, st, Trouble, Txt, useForm, useRemoval, useSafe, Page, useScreen } from './kit';
+import { Arrive, Button, Choose, Done, Field, Glyph, Link, openLink, Sheet, st, Trouble, Txt, useForm, useRemoval, useSafe, Page, useScreen, type Removed } from './kit';
 
 /* ---------- a copy ---------- */
 /** Makes the two files. The first try fails when the take opened in its "problem" state, so the way back can be seen. */
@@ -40,8 +40,8 @@ export function SheetPreview({ rows = 3 }: { rows?: number }) {
 /* ---------- groups ---------- */
 export const PlaceMark = ({ group }: { group: GroupKey }) => { const { look } = useForm(); return <View style={[st.row, { gap: 7 }]}><Glyph name={GROUPS[group].place === 'phone' ? 'lock-keyhole' : GROUPS[group].place === 'apple' ? 'heart' : 'cloud'} size={17} tone={look.soft} /><Txt as="small" tone={look.soft} style={{ flex: 1 }}>{GROUPS[group].where}</Txt></View>; };
 /** One group, opened: its things, newest first, and a way to remove one or all of them. */
-export function GroupThings({ group, first = 4, onEmpty }: { group: GroupKey; first?: number; onEmpty?: string }) {
-  const { s, look } = useForm(), r = useRemoval(), [all, setAll] = useState(false), [sure, setSure] = useState(false), items = kept(s, group), shown = all ? items : items.slice(0, first), unit = s.settings.unit, g = GROUPS[group];
+export function GroupThings({ group, first = 4, onEmpty, was }: { group: GroupKey; first?: number; onEmpty?: string; was?: Removed }) {
+  const { s, look } = useForm(), r = useRemoval(was), [all, setAll] = useState(false), [sure, setSure] = useState(false), items = kept(s, group), shown = all ? items : items.slice(0, first), unit = s.settings.unit, g = GROUPS[group];
   return (
     <View style={{ gap: 4 }}>
       {r.last ? <Done text={r.last.text} onUndo={r.back} /> : null}
@@ -57,7 +57,7 @@ export function GroupThings({ group, first = 4, onEmpty }: { group: GroupKey; fi
 }
 export function Thing({ item, unitText, onRemove }: { item: Item; unitText: string; onRemove: () => void }) {
   const { look } = useForm();
-  return <View style={[st.between, { minHeight: 56 }]}><View style={{ flex: 1 }}><Txt as="smallStrong">{item.title}</Txt><Txt as="small" tone={look.soft}>{`${item.date}. ${unitText}`}</Txt></View><Link label="Remove" spoken={`Remove ${item.title}, ${item.date}`} onPress={onRemove} tone={look.ink} style={{ marginRight: -10 }} /></View>;
+  return <View style={[st.between, { minHeight: 56, paddingVertical: 5 }]}><View style={{ flex: 1 }}><Txt as="smallStrong">{item.title}</Txt><Txt as="small" tone={look.soft}>{`${item.date}. ${unitText}`}</Txt></View><Link label="Remove" spoken={`Remove ${item.title}, ${item.date}`} onPress={onRemove} tone={look.ink} style={{ marginRight: -10 }} /></View>;
 }
 export const useCounts = () => { const { s } = useForm(); return GROUP_KEYS.map((group) => ({ group, n: kept(s, group).length })); };
 
@@ -90,7 +90,7 @@ export function Stays({ short }: { short?: boolean }) {
 }
 const METHODS: readonly Method[] = ['apple', 'google', 'text', 'email', 'password'];
 /** Confirms with the way this person signs in, so nobody needs a password they never had. Closing it deletes nothing. */
-export function Confirm({ method, onDone, lead }: { method: Method; onDone: () => void; lead?: ReactNode }) {
+export function Confirm({ method, onDone, lead, final = 'Delete my account' }: { method: Method; onDone: () => void; lead?: ReactNode; /** What the last button does, in words. */ final?: string }) {
   const { look } = useForm(), [way, setWay] = useState(method), [other, setOther] = useState(false), [asked, setAsked] = useState(false), [typed, setTyped] = useState(''), [wrong, setWrong] = useState<string | null>(null);
   const m = SIGN_IN[way], needsCode = way === 'text' || way === 'email';
   const change = (to: Method) => { setWay(to); setOther(false); setAsked(false); setTyped(''); setWrong(null); };
@@ -105,25 +105,25 @@ export function Confirm({ method, onDone, lead }: { method: Method; onDone: () =
       <Txt>{`${m.by}, so that’s how you confirm. ${asked || way === 'password' ? '' : m.how}`.trim()}</Txt>
       {wrong ? <Trouble text={wrong} /> : null}
       {way === 'apple' || way === 'google' ? (asked
-        ? <Arrive style={{ gap: 10 }}><Txt tone={look.soft}>{`${way === 'apple' ? 'Apple' : 'Google'}’s own screen appears here in the app.`}</Txt><Button testID="confirm-final" kind="alert" label="Delete my account" onPress={finish} /></Arrive>
+        ? <Arrive style={{ gap: 10 }}><Txt tone={look.soft}>{`${way === 'apple' ? 'Apple' : 'Google'}’s own screen appears here in the app.`}</Txt><Button testID="confirm-final" kind="alert" label={final} onPress={finish} /></Arrive>
         : <Button testID="confirm-ask" label={m.act} onPress={() => setAsked(true)} />) : null}
       {needsCode ? (asked
         ? <Arrive style={{ gap: 10 }}><Field testID="confirm-code" name="The six-digit code" hint="Six-digit code" code value={typed} onChange={(v) => { setTyped(v.slice(0, 7)); setWrong(null); }} onSubmit={finish} />
           <Link testID="confirm-fill" label={`Fill in ${SAMPLE_CODE.slice(0, 3)} ${SAMPLE_CODE.slice(3)} from ${way === 'text' ? 'Messages' : 'Mail'}`} onPress={() => { setTyped(`${SAMPLE_CODE.slice(0, 3)} ${SAMPLE_CODE.slice(3)}`); setWrong(null); }} style={{ marginLeft: -10 }} />
-          <Button testID="confirm-final" kind="alert" label="Delete my account" disabled={typed.replace(/\D/g, '').length < 6} onPress={finish} /></Arrive>
+          <Button testID="confirm-final" kind="alert" label={final} disabled={typed.replace(/\D/g, '').length < 6} onPress={finish} /></Arrive>
         : <Button testID="confirm-ask" label={m.act} onPress={() => setAsked(true)} />) : null}
-      {way === 'password' ? <View style={{ gap: 10 }}><Field testID="confirm-password" name="Account password" hint="Account password" secret value={typed} onChange={(v) => { setTyped(v); setWrong(null); }} onSubmit={finish} /><Button testID="confirm-final" kind="alert" label="Delete my account" disabled={!typed} onPress={finish} /></View> : null}
+      {way === 'password' ? <View style={{ gap: 10 }}><Field testID="confirm-password" name="Account password" hint="Account password" secret value={typed} onChange={(v) => { setTyped(v); setWrong(null); }} onSubmit={finish} /><Button testID="confirm-final" kind="alert" label={final} disabled={!typed} onPress={finish} /></View> : null}
       {other ? <Choose name="Another way to confirm" value={way} options={METHODS.map((value) => ({ value, label: { apple: 'Apple', google: 'Google', text: 'Texted code', email: 'Emailed code', password: 'Password' }[value] }))} onPick={change} />
         : <Link label="I sign in another way" onPress={() => setOther(true)} style={{ marginLeft: -10 }} />}
     </View>
   );
 }
-export function ConfirmSheet({ method, onClose, onDone, title = 'Confirm it’s you', lead = LEAVE.final }: { method: Method; onClose: () => void; onDone: () => void; title?: string; lead?: string }) {
-  return <Sheet label={title} onClose={onClose}><Txt as="title">{title}</Txt><Confirm method={method} onDone={onDone} lead={<Txt as="strong">{lead}</Txt>} /><Button testID="confirm-stop" kind="quiet" label="Stop, delete nothing" onPress={onClose} /></Sheet>;
+export function ConfirmSheet({ method, onClose, onDone, title = 'Confirm it’s you', lead = LEAVE.final, final }: { method: Method; onClose: () => void; onDone: () => void; title?: string; lead?: string; final?: string }) {
+  return <Sheet label={title} onClose={onClose}><Txt as="title">{title}</Txt><Confirm method={method} onDone={onDone} final={final} lead={<Txt as="strong">{lead}</Txt>} /><Button testID="confirm-stop" kind="quiet" label="Stop, delete nothing" onPress={onClose} /></Sheet>;
 }
 /** How far a deletion has come, one line each. Words carry the state as well as the mark. */
-export function ProgressLines({ only }: { only?: (title: string) => boolean }) {
-  const { s, look } = useForm(), rows = progress(s.deletion?.stage ?? 0).filter((r) => !only || only(r.title));
+export function ProgressLines({ only, stage }: { only?: (title: string) => boolean; stage?: 0 | 1 | 2 }) {
+  const { s, look } = useForm(), rows = progress(stage ?? s.deletion?.stage ?? 0).filter((r) => !only || only(r.title));
   return <View style={{ gap: 10 }}>{rows.map((r) => <View key={r.title} accessible style={[st.top, { gap: 10 }]}><View style={{ paddingTop: 3 }}><Glyph name={r.state === 'done' ? 'circle-check' : r.state === 'working' ? 'circle-dashed' : 'hourglass'} size={19} tone={r.state === 'done' ? look.deep : look.soft} /></View><View style={{ flex: 1 }}><Txt>{r.title}</Txt><Txt as="small" tone={look.soft}>{r.state === 'done' ? (r.title.startsWith('Account') ? 'Done' : 'Deleted') : r.state === 'working' ? 'Not deleted yet' : 'Kept for now. No clearing date is set.'}</Txt></View></View>)}</View>;
 }
 export function CheckAgain({ label = 'Check again' }: { label?: string }) {

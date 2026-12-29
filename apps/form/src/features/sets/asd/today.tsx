@@ -4,9 +4,9 @@ import { Pressable, View } from 'react-native';
 import { COACH_LINE, load, PLAN, type Line } from './data';
 import { Button, Glyph, Link, Page, st, Txt, useForm, useSafe } from './kit';
 
-export function PlanLines({ weight }: { weight?: (line: Line, i: number) => ReactNode }) {
+export function PlanLines({ weight, under }: { weight?: (line: Line, i: number) => ReactNode; /** Opens directly below a line. */ under?: (i: number) => ReactNode }) {
   const { s, look } = useForm();
-  return <View style={{ gap: look.id === 'clinical' ? 10 : 14 }}>{PLAN.map((l, i) => <View key={l.name} style={st.between}><View style={{ flex: 1 }}><Txt as="strong">{l.name}</Txt><Txt as="small" tone={look.soft}>{l.amount}</Txt></View>{l.kg === null ? null : weight ? weight(l, i) : <Txt as="head" style={st.tabular}>{load(l.kg, s.settings.unit)}</Txt>}</View>)}</View>;
+  return <View style={{ gap: look.id === 'clinical' ? 10 : 14 }}>{PLAN.map((l, i) => <View key={l.name}><View style={st.between}><View style={{ flex: 1 }}><Txt as="strong">{l.name}</Txt><Txt as="small" tone={look.soft}>{l.amount}</Txt></View>{l.kg === null ? null : weight ? weight(l, i) : <Txt as="head" style={st.tabular}>{load(l.kg, s.settings.unit)}</Txt>}</View>{under?.(i)}</View>)}</View>;
 }
 export function CoachSays() { const { s, look } = useForm(); return <View style={{ backgroundColor: look.quiet, borderRadius: look.small, padding: 14, flexDirection: 'row', gap: 10 }}><Glyph name="message-circle" size={20} tone={look.deep} /><Txt style={{ flex: 1 }}>{COACH_LINE[s.settings.voice](s.settings.unit)}</Txt></View>; }
 

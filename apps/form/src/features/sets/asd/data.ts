@@ -26,6 +26,9 @@ export const NAME: Record<SettingKey, string> = {
 };
 export function label<K extends SettingKey>(key: K, value: Settings[K]): string { return OPTIONS[key].find((o) => o.value === value)?.label ?? String(value); }
 
+/** The same label inside a sentence. Times keep their capitals. */
+export const said = <K extends SettingKey>(key: K, value: Settings[K]): string => (key === 'remindAt' ? label(key, value) : label(key, value).toLowerCase());
+
 /** One line from Coach about the same set, in each way of talking. It shows what the setting does. */
 export const COACH_LINE: Record<Voice, (unit: Unit) => string> = {
   direct: (u) => `Goblet squat, ${load(11.34, u)}. Three sets of eight.`,
@@ -52,7 +55,7 @@ export const GROUPS: Record<GroupKey, { name: string; one: string; many: string;
   body: { name: 'Body measurements', one: 'measurement', many: 'measurements', place: 'account', where: 'In your Form account', use: 'So you can see change over time.', gone: 'The body chart in Progress is empty.' },
   photos: { name: 'Photos', one: 'photo', many: 'photos', place: 'phone', where: 'Only on this phone', use: 'So you can compare how you stand.', gone: 'There is nothing to compare with next time.' },
   coach: { name: 'Coach conversations', one: 'conversation', many: 'conversations', place: 'account', where: 'In your Form account', use: 'So you don’t have to repeat yourself.', gone: 'Coach forgets what you told it there.' },
-  health: { name: 'Health readings', one: 'kind of reading', many: 'kinds of reading', place: 'apple', where: 'In Apple Health, with a copy in your Form account', use: 'So Coach can go easier after a short night.', gone: 'Form’s copy goes. Apple Health keeps its own.' },
+  health: { name: 'Health readings', one: 'kind of Health reading', many: 'kinds of Health reading', place: 'apple', where: 'In Apple Health, with a copy in your Form account', use: 'So Coach can go easier after a short night.', gone: 'Form’s copy goes. Apple Health keeps its own.' },
 };
 export const countOf = (n: number, group: GroupKey) => `${n} ${n === 1 ? GROUPS[group].one : GROUPS[group].many}`;
 
@@ -96,7 +99,7 @@ const reading = (id: string, title: string, detail: string): Item => ({ id: `h${
 export const ITEMS: readonly Item[] = [
   ...workouts(),
   measure(9, 'Weight', (u) => load(78.5, u)), measure(9, 'Waist', waist(36)), measure(38, 'Weight', (u) => load(79.4, u)), measure(38, 'Waist', waist(36.5)), measure(72, 'Weight', (u) => load(80.3, u)), measure(72, 'Height', (u) => (u === 'lb' ? '5 ft 8 in' : '173 cm')),
-  ...[24, 72, 114].flatMap((ago) => ['Front', 'Side', 'Back'].map((view): Item => ({ id: `p${ago}${view}`, group: 'photos', ago, date: dayName(ago), title: view, detail: () => 'Standing photo', words: `${view} photo picture ${dayName(ago)}` }))),
+  ...[24, 72, 114].flatMap((ago) => ['Front', 'Side', 'Back'].map((view): Item => ({ id: `p${ago}${view}`, group: 'photos', ago, date: dayName(ago), title: view, detail: () => 'Standing', words: `${view} photo picture ${dayName(ago)}` }))),
   talk(7, 'Stiff knee on the stairs', 'My left knee is stiff going down stairs.'), talk(16, 'A shorter week', 'I only have two days this week.'), talk(26, 'Why the weight went up', 'Why am I on 45 pounds now?'), talk(41, 'Knee after a long walk', 'My knee aches after walking.'),
   talk(58, 'Sleep and training days', 'Should I train after a bad night?'), talk(77, 'Sore shoulder', 'My right shoulder is sore overhead.'), talk(96, 'Grip on the row', 'My hand gets tired first.'), talk(112, 'Getting started', 'I haven’t trained in ten years.'),
   reading('sleep', 'Sleep', '118 nights'), reading('heart', 'Resting heart rate', '118 days'), reading('steps', 'Steps', '118 days'),

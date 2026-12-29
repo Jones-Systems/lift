@@ -7,13 +7,13 @@
   "changes": [
     "1. Standard: There is no Settings screen: press Adjust and every word on Today, Coach and Progress that can be changed or removed opens right there.",
     "2. Standard: You say what you want in your own words, and Coach answers with the changed control and an Undo, or asks which of two things you meant.",
-    "3. Standard: The few settings you change most come down over any screen, even mid-set, while the screen below shows the change; everything about data sits apart, in three steps.",
+    "3. Standard: A live piece of your own app fills the screen: try a setting, a removal or leaving on it, compare it with now, and nothing is real until you keep it.",
     "4. Standard: You name the situation, such as lending your phone or being away, and several settings change together until a day you pick, then go back by themselves.",
     "5. Refined: Everything Form knows is one page of plain sentences, and you change it or make Form forget it by tapping the words.",
     "6. Refined: Your data is a diary you turn day by day; what you cross out is gone from Form, and the copy you take is the same diary.",
     "7. Refined: Form asks one small question at a time about what looks old or unused, and nothing changes until you have seen every answer on one page.",
     "8. Clinical: A dated record of what you, Coach and Form changed, where any line can be put back and any day can be looked at again.",
-    "9. Clinical: Settings and data are sorted by place: this phone, your Form account, Apple Health, so you clear a place, and a deletion is followed place by place.",
+    "9. Clinical: Everything Form keeps sits on one line of time; you say how long each kind may stay, older things then leave by themselves, and the last step is keeping nothing.",
     "10. Clinical: One search over settings and your own records: type a word, then change, copy or delete exactly what came up, from one line to the whole account."
   ],
   "build": {
@@ -30,7 +30,7 @@
       "path": "?gallery=1&page=set-asd&chrome=0&v=2"
     },
     {
-      "title": "3. Standard: pull down",
+      "title": "3. Standard: see it before you keep it",
       "path": "?gallery=1&page=set-asd&chrome=0&v=3"
     },
     {
@@ -54,7 +54,7 @@
       "path": "?gallery=1&page=set-asd&chrome=0&v=8"
     },
     {
-      "title": "9. Clinical: where it lives",
+      "title": "9. Clinical: how far back form goes",
       "path": "?gallery=1&page=set-asd&chrome=0&v=9"
     },
     {

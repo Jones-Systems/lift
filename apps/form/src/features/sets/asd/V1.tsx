@@ -35,8 +35,8 @@ function Screen({ tab, spot, row, setRow, onAdjust, onLeave, onStart }: { tab: T
   const { s, look } = useForm(), unit = s.settings.unit; useScreen(`${NAME}: ${spot.adjust ? 'adjusting ' : ''}${tab}`);
   const photos = kept(s, 'photos').length, talks = kept(s, 'coach').length, body = kept(s, 'body');
   return (
-    <Page>
-      <View style={[st.between, { minHeight: 48 }]}>
+    <Page foot={tab === 'today' && !spot.adjust && !spot.open ? <Button testID="start" label="Start" onPress={onStart} /> : undefined}>
+      <View style={[st.between, { minHeight: 48, marginBottom: 6 }]}>
         <Touch id="account" spot={spot} always><Glyph name="user-round" size={20} tone={look.deep} /><Txt as="smallStrong" tone={look.deep}>You</Txt></Touch>
         {spot.adjust ? <Txt as="small" tone={look.soft}>Tap anything tinted</Txt> : <Link testID="adjust" label="Adjust" icon="settings-2" onPress={onAdjust} style={{ marginRight: -10 }} />}
       </View>
@@ -50,11 +50,10 @@ function Screen({ tab, spot, row, setRow, onAdjust, onLeave, onStart }: { tab: T
           <Under id="reminder" spot={spot}><Pick setting="reminders" />{s.settings.reminders ? <Pick setting="remindAt" /> : null}<UndoFor keys={['reminders', 'remindAt']} /></Under></View>
         <View><Touch id="voice" spot={spot} wide><Wash on={s.settings.voice} style={{ flex: 1 }}><Txt>{COACH_LINE[s.settings.voice](unit)}</Txt></Wash></Touch>
           <Under id="voice" spot={spot}><Txt as="smallStrong">How should Coach talk?</Txt><Pick setting="voice" /><UndoFor keys={['voice']} /></Under></View>
-        <View style={{ gap: 12 }}><PlanLines weight={(l, i) => <Touch id="weight" spot={spot} onTouch={() => setRow(i)} same={row === i}><Wash on={unit}><Txt as="head" style={st.tabular}>{load(l.kg ?? 0, unit)}</Txt></Wash></Touch>} />
-          <Under id="weight" spot={spot}><Pick setting="unit" /><UndoFor keys={['unit']} words={unit === 'kg' ? 'Kilos everywhere now' : 'Pounds everywhere now'} /><Txt as="small" tone={look.soft}>Only how weights are shown. Your past workouts aren’t rewritten.</Txt></Under></View>
+        <PlanLines weight={(l, i) => <Touch id="weight" spot={spot} onTouch={() => setRow(i)} same={row === i}><Wash on={unit}><Txt as="head" style={st.tabular}>{load(l.kg ?? 0, unit)}</Txt></Wash></Touch>}
+          under={(i) => (i === row ? <Under id="weight" spot={spot}><Pick setting="unit" /><UndoFor keys={['unit']} words={unit === 'kg' ? 'Kilos everywhere now' : 'Pounds everywhere now'} /><Txt as="small" tone={look.soft}>Only how weights are shown. Your past workouts aren’t rewritten.</Txt></Under> : null)} />
         <View><Touch id="sleep" spot={spot}><Glyph name="heart" size={18} tone={look.soft} /><Txt as="small">{kept(s, 'health').length ? '6 h 50 min of sleep, from Apple Health' : 'No Health readings'}</Txt></Touch>
           <Under id="sleep" spot={spot}><PlaceMark group="health" /><Txt as="smallStrong">May Coach use these?</Txt><Pick setting="coachHealth" /><UndoFor keys={['coachHealth']} /><GroupThings group="health" /></Under></View>
-        {spot.adjust ? null : <Button testID="start" label="Start" onPress={onStart} />}
       </View> : null}
       {tab === 'coach' ? <View style={{ gap: 14 }}>
         <Txt as="title">Coach</Txt>

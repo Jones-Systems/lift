@@ -1,7 +1,7 @@
 // 4. Standard. You name what's going on; several settings change together until a day you pick, then go back by themselves.
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import { COACH_LINE, GROUP_KEYS, GROUPS, kept, label, LEAVE, load, NAME as SETTING, TODAY_NAME, type GroupKey, type SettingKey, type Settings } from './data';
+import { COACH_LINE, GROUP_KEYS, GROUPS, kept, LEAVE, load, NAME as SETTING, said, TODAY_NAME, type GroupKey, type SettingKey, type Settings } from './data';
 import { Arrive, Button, Choose, Done, Glyph, Link, Page, Pick, st, Txt, UndoFor, useForm, useScreen } from './kit';
 import { Bullets, CheckAgain, ConfirmSheet, CopyMaker, GroupThings, Membership, PlaceMark, ProgressLines, RequestLine, SignedOut, SignOut, Stays, useStage } from './parts';
 import { PlanLines, Workout } from './today';
@@ -38,16 +38,14 @@ function Today({ on, ended, onEndedDone, onPutBack, onPick, onStart, onGone }: {
   const { s, act, look } = useForm(), [peek, setPeek] = useState(false), [now, setNow] = useState(false), x = SITUATIONS.find((i) => i.id === on?.id), body = kept(s, 'body')[0]; useScreen(`${NAME}: today`);
   const card = (tone: string, children: ReactNode) => <Arrive><View style={{ backgroundColor: tone, borderRadius: look.corner, padding: 18, gap: 8 }}>{children}</View></Arrive>;
   return (
-    <View style={{ flex: 1 }}><Page>
+    <View style={{ flex: 1 }}><Page foot={<>{ended ? null : <Button testID="start" label="Start" onPress={onStart} />}<Button testID="going-on" kind="quiet" label="Anything different right now?" onPress={onPick} /></>}>
       <View style={{ gap: 14, paddingTop: 8 }}>
         <View><Txt as="small" tone={look.soft}>{ended ? 'Monday, January 4' : TODAY_NAME}</Txt><Txt as="title">{ended ? 'Welcome back' : 'Lower body'}</Txt></View>
-        {s.leaveOn ? card(look.alertWash, <><Txt as="head">{`Your account is deleted on ${s.leaveOn}`}</Txt><Txt>Until then everything works and nothing is deleted.</Txt><Button testID="keep-account" label="Keep my account" onPress={() => act({ do: 'leaveOn', day: null })} /><Link testID="now-instead" label="Delete it now instead" onPress={() => setNow(true)} tone={look.alert} style={{ marginLeft: -10 }} /></>) : null}
+        {s.leaveOn ? card(look.alertWash, <><Txt as="head">{`Your account will be deleted on ${s.leaveOn}`}</Txt><Txt>Until then everything works and nothing is deleted.</Txt><Button testID="keep-account" label="Keep my account" onPress={() => act({ do: 'leaveOn', day: null })} /><Link testID="now-instead" label="Delete it now instead" onPress={() => setNow(true)} tone={look.alert} style={{ marginLeft: -10 }} /></>) : null}
         {ended ? card(look.wash, <><Txt as="head">Reminders are on again</Txt><Txt>You were away until today, so Form put back the one thing it changed.</Txt><View style={[st.wrap, { marginLeft: -10 }]}><Link testID="ended-ok" label="Good" icon="check" onPress={onEndedDone} /><Link testID="ended-off" label="Leave them off" onPress={() => { act({ do: 'set', key: 'reminders', to: false }); onEndedDone(); }} /></View></>) : null}
-        {x && on ? card(look.wash, <><Txt as="head">{x.title}</Txt><Txt>{`${on.before.map((b) => `${SETTING[b.key]}: ${label(b.key, s.settings[b.key] as never).toLowerCase()}`).join('. ')}.`}</Txt><View style={st.between}><Txt as="small" tone={look.soft} style={{ flex: 1 }}>{on.until.startsWith('I ') ? 'Until you turn it off' : `Until ${on.until.replace(/^T/, 't')}`}</Txt><Link testID="put-back" label="Put back" icon="undo-2" onPress={onPutBack} style={{ marginRight: -10 }} /></View></>) : null}
+        {x && on ? card(look.wash, <><Txt as="head">{x.title}</Txt><Txt>{`${on.before.map((b) => `${SETTING[b.key]}: ${said(b.key, s.settings[b.key] as never)}`).join('. ')}.`}</Txt><View style={st.between}><Txt as="small" tone={look.soft} style={{ flex: 1 }}>{on.until.startsWith('I ') ? 'Until you turn it off' : `Until ${on.until.replace(/^T/, 't')}`}</Txt><Link testID="put-back" label="Put back" icon="undo-2" onPress={onPutBack} style={{ marginRight: -10 }} /></View></>) : null}
         <Txt>{COACH_LINE[s.settings.voice](s.settings.unit)}</Txt><PlanLines />
         {body ? s.settings.cover && !peek ? <Pressable testID="peek" accessibilityRole="button" onPress={() => setPeek(true)} style={[st.row, { minHeight: 48, backgroundColor: look.quiet, borderRadius: look.small, paddingHorizontal: 14, alignSelf: 'flex-start' }]}><Glyph name="eye-off" size={18} /><Txt as="smallStrong">Body weight covered. Tap to show</Txt></Pressable> : <Txt as="small" tone={look.soft}>{`Body weight ${load(78.5, s.settings.unit)}, December 20`}</Txt> : null}
-        {ended ? null : <Button testID="start" label="Start" onPress={onStart} />}
-        <Button testID="going-on" kind="quiet" label="Anything different right now?" onPress={onPick} />
       </View>
     </Page>{now ? <ConfirmSheet method="apple" onClose={() => setNow(false)} onDone={() => { act({ do: 'delete' }); onGone(); }} /> : null}</View>
   );
@@ -68,7 +66,7 @@ function Situations({ active, onBack, onTurnOn, onPutBack, onLeave }: { active: 
 function Choice({ x, onTurnOn }: { x: Situation; onTurnOn: (x: Situation, c: readonly Change[], until: string) => void }) {
   const { s, look } = useForm(), fresh = x.changes.filter((c) => s.settings[c.key] !== c.to), [skip, setSkip] = useState<string[]>([]), [until, setUntil] = useState<string>(x.until[0]), go = fresh.filter((c) => !skip.includes(c.key));
   if (!fresh.length) return <Txt>These are already set that way, so there’s nothing to change.</Txt>;
-  return <><View>{fresh.map((c) => { const on = !skip.includes(c.key); return <Pressable key={c.key} testID={`incl-${c.key}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => setSkip(on ? [...skip, c.key] : skip.filter((k) => k !== c.key))} style={[st.row, { minHeight: 48 }]}><Glyph name={on ? 'circle-check' : 'circle-dashed'} tone={on ? look.deep : look.soft} /><Txt style={{ flex: 1 }}>{`${SETTING[c.key]}: ${label(c.key, s.settings[c.key] as never).toLowerCase()} to ${label(c.key, c.to as never).toLowerCase()}`}</Txt></Pressable>; })}</View>
+  return <><View>{fresh.map((c) => { const on = !skip.includes(c.key); return <Pressable key={c.key} testID={`incl-${c.key}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => setSkip(on ? [...skip, c.key] : skip.filter((k) => k !== c.key))} style={[st.row, { minHeight: 48 }]}><Glyph name={on ? 'circle-check' : 'circle-dashed'} tone={on ? look.deep : look.soft} /><Txt style={{ flex: 1 }}>{`${SETTING[c.key]}: ${said(c.key, s.settings[c.key] as never)} to ${said(c.key, c.to as never)}`}</Txt></Pressable>; })}</View>
     <Txt as="smallStrong">Until</Txt><Choose name="Until" value={until} options={x.until.map((u) => ({ value: u, label: u }))} onPick={setUntil} /><Button testID={`on-${x.id}`} label="Turn this on" disabled={!go.length} onPress={() => onTurnOn(x, go, until)} /></>;
 }
 
@@ -82,7 +80,7 @@ function Leave({ onBack, onGone, onPlanned }: { onBack: () => void; onGone: () =
     <Txt>{later ? `Form works as usual until ${day}. One tap on Today keeps your account. On that day it closes and deleting starts.` : 'It closes on every device as soon as you confirm, and deleting starts. There’s no waiting period unless you choose a day.'}</Txt>
     <View style={{ gap: 8 }}><Txt as="head">Before you go</Txt><CopyMaker quiet makeLabel="Take a copy" /><Membership /></View>
     <View style={{ gap: 8 }}><Txt as="head">Deleted</Txt><Bullets lines={LEAVE.goes} /></View><View style={{ gap: 8 }}><Txt as="head">Stays</Txt><Stays short /></View><Bullets lines={LEAVE.untouched} icon="info" tone={look.soft} />
-  </View></Page>{sure ? <ConfirmSheet method="apple" title={later ? `Delete on ${day}` : 'Delete now'} lead={later ? `Nothing is deleted before ${day}. After that day you can’t undo it or sign back in.` : undefined} onClose={() => setSure(false)} onDone={() => { if (later) { act({ do: 'leaveOn', day }); onPlanned(); } else { act({ do: 'delete' }); onGone(); } }} /> : null}</View>;
+  </View></Page>{sure ? <ConfirmSheet method="apple" title={later ? `Delete on ${day}` : 'Delete now'} final={later ? `Delete it on ${day}` : undefined} lead={later ? `Nothing is deleted before ${day}. After that day you can’t undo it or sign back in.` : undefined} onClose={() => setSure(false)} onDone={() => { if (later) { act({ do: 'leaveOn', day }); onPlanned(); } else { act({ do: 'delete' }); onGone(); } }} /> : null}</View>;
 }
 function After({ onClose }: { onClose: () => void }) {
   const { title, body } = useStage(); useScreen(`${NAME}: deletion under way`);
