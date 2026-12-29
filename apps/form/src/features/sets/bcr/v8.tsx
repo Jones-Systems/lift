@@ -99,7 +99,7 @@ export default function V8({ start }: VersionProps) {
     return (
       <Stage time="8:41" id="done" foot={<Btn label="Keep this walk" onPress={() => setScreen('later')} />}>
         <Box g={short ? 12 : 18} pt={12}>
-          <Box row al="flex-end" ju="space-between" g={8} wrap={big}><Box flex={big ? undefined : 1}><T s={52} f="display" num head>{minutes} min</T><T>{TALK[felt].counts ? `Adds ${minutes * TALK[felt].counts} to your week` : 'Easy, beside the 150'}</T></Box>{watch ? <Box al="flex-end"><T s={26} f="display" num>{Math.min(...ok)}–{Math.max(...ok)}</T><T c={look.soft}>beats a minute</T></Box> : null}</Box>
+          <Box row al="flex-end" ju="space-between" g={8} wrap={big}><Box flex={big ? undefined : 1}><T s={52} f="display" num head>{minutes} min</T><T>{TALK[felt].counts ? `Adds ${minutes * TALK[felt].counts} to your week` : 'Easy, beside the 150'}</T></Box>{watch ? <Box al={big ? undefined : 'flex-end'}><T s={26} f="display" num>{Math.min(...ok)}–{Math.max(...ok)}</T><T c={look.soft}>beats a minute</T></Box> : null}</Box>
           {watch ? <Trace from={0} until={result.at} range={range} pins={result.pins} high={short ? 120 : 170} /> : null}
           {watch ? <T s={16} c={look.soft}>{SOURCE}. {lost ? `The gap is ${clock(lost)} without a signal. ` : ''}{odd ? `${odd} readings couldn’t be right; they’re the hollow dots. ` : ''}None of it changes your minutes.</T> : null}
           <Box g={8}>

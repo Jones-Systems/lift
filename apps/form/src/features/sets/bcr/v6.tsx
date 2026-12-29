@@ -33,7 +33,7 @@ function Picker<V extends string | number>({ options, value, word, onPick }: { o
 
 export default function V6({ start }: VersionProps) {
   const { look, short, calm } = useEnv(), [tab, setTab] = useState<TabId>('today'), [screen, setScreen] = useState(start === 'turn' ? 'moving' : start), [anchor, setAnchor] = useState<Anchor>('dinner'), [long, setLong] = useState(10), [open, setOpen] = useState<'anchor' | 'long' | null>(null), [inside, setInside] = useState(false), [friend, setFriend] = useState(false);
-  const [at, setAt] = useWalk(start === 'turn' ? 5 * 60 : start === 'moving' ? 70 : 0, screen === 'moving', 20), [turned, setTurned] = useState(false), [half, setHalf] = useState(5), [moved, setMoved] = useState<string | null>(null), [hard, setHard] = useState<string | null>(null);
+  const [at, setAt] = useWalk(start === 'turn' ? 5 * 60 : start === 'moving' ? 70 : 0, screen === 'moving'), [turned, setTurned] = useState(false), [half, setHalf] = useState(5), [moved, setMoved] = useState<string | null>(null), [hard, setHard] = useState<string | null>(null);
   const [evenings, setEvenings] = useState<readonly Evening[]>(start === 'later' || start === 'home' ? ['walked', 'walked', 'no', 'walked', 'walked', 'no', 'walked'] : start === 'ignored' ? ['walked', 'walked', 'no', 'walked', 'no', 'no', 'no'] : ['walked', 'walked', 'no', 'walked', 'walked', 'no', 'open']);
   const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'];
   const minute = Math.floor(at / 60), turning = !turned && minute >= half && !inside, left = Math.max(0, half * 2 - minute);
@@ -52,7 +52,7 @@ export default function V6({ start }: VersionProps) {
       </Box>
     )}>
       <Rise id={`${turning}${turned}`} style={{ flexGrow: 1, justifyContent: 'center', gap: sp.s18 }}>
-        {turning ? <><T s={short ? 52 : 64} f="display" head live>Turn around here.</T><T s={22}>Go home the same way and it comes to {mins(half * 2)}.</T></> : (
+        {turning ? <><T s={short ? 48 : 54} f="display" head live>Turn around here.</T><T s={22}>Go home the same way and it comes to {mins(half * 2)}.</T></> : (
           <><T s={short ? 44 : 52} f="display" head live>{inside ? 'March in place, or walk the hall.' : turned ? 'Heading home.' : 'Walk any way you like.'}</T><T s={22}>{inside || turned ? `${mins(left)} left.` : `Your phone taps twice when it’s time to turn, in ${mins(Math.max(1, half - minute))}.`}</T></>
         )}
         <Bar share={at / (half * 120)} h={10} bg={look.paper} />

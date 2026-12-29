@@ -80,8 +80,8 @@ export default function V2({ start }: VersionProps) {
         <T s={21} f="strong">How was talking, most of the way?</T>
         <Box row g={8}>
           {TALKS.map((t) => (
-            <Tap key={t} role="radio" on={felt === t} label={TALK[t].say} onPress={() => setFelt(t)} style={{ flex: 1, justifyContent: 'flex-start', backgroundColor: felt === t ? look.quiet2 : look.quiet, borderRadius: look.radius, padding: sp.s14, minHeight: short ? 128 : 148 }}>
-              <Box flex={1} ju="space-between" g={10}><Level talk={t} size={32} /><T s={17} f="strong" lh={1.25}>{t === 'sing' ? 'Could sing' : t === 'talk' ? 'Could talk' : 'A few words'}</T></Box>
+            <Tap key={t} role="radio" on={felt === t} label={TALK[t].say} onPress={() => setFelt(t)} style={{ flex: 1, justifyContent: 'flex-start', backgroundColor: felt === t ? look.quiet2 : look.quiet, borderRadius: look.radius, paddingHorizontal: sp.s10, paddingVertical: sp.s14, minHeight: short ? 112 : 132 }}>
+              <Box flex={1} ju="space-between" g={10}><Level talk={t} size={32} /><T s={16} f="strong" lh={1.25}>{t === 'sing' ? 'Could sing' : t === 'talk' ? 'Could talk' : 'A few words'}</T></Box>
             </Tap>
           ))}
         </Box>
