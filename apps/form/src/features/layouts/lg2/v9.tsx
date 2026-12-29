@@ -23,7 +23,7 @@ export function V9() {
   return (
     <Layers bg={resting ? palette.rest.bg : palette.today.bg} ms={1800} H={span.H}>
       <View pointerEvents="none" style={[p.low, { height: level, backgroundColor: ground }, ease('height,background-color', ms, x.calm)]} />
-      {working && !span.roomy ? <View style={[p.person, { bottom: level - 34, height: Math.min(x.h - level - 60, 430) }, ease('bottom', ms, x.calm)]}><Person move={m.figure} mode={on ? 'stand' : 'show'} yaw={1.1} zoom={1.02} top={0} bottom={0} calm={x.calm} label={`A person doing a ${m.name.toLowerCase()}`} /></View> : null}
+      {(working || (s.phase === 'today' && !s.saved)) && !span.roomy ? <View style={[p.person, { bottom: level - 34, height: Math.min(x.h - level - (working ? 60 : 180), 430) }, ease('bottom', ms, x.calm)]}><Person move={m.figure} mode={on || !working ? 'stand' : 'show'} yaw={1.1} zoom={1.02} top={0} bottom={0} calm={x.calm} label={`A person doing a ${m.name.toLowerCase()}`} /></View> : null}
       <View onLayout={span.onHead} style={p.head}>
         <TopLine left={bare ? undefined : s.held ? 'On hold' : resting ? `Resting before set ${words(stepOf(s).set)}` : `${working ? 'Working' : 'Getting ready'}, ${setLine(x).toLowerCase()}`} />
         {s.phase === 'today' ? <T size={x.tight ? 48 : 62} face="serif" header>{s.saved ? 'Done for today' : SESSION.name}</T> : bare || resting ? null : <T size={x.tight ? 30 : 36} face="book" header style={working ? p.narrow : null}>{m.name}</T>}
@@ -33,7 +33,7 @@ export function V9() {
         {s.phase === 'done' ? <T size={24} face="book" style={p.gap}>{summary(s)}</T> : null}
       </View>
       {s.phase === 'today' ? null : (
-        <View pointerEvents="none" style={[p.rides, { bottom: level - (x.tight ? 20 : 26) }, ease('bottom', ms, x.calm)]}>
+        <View pointerEvents="none" style={[p.rides, { bottom: level - (x.tight ? 32 : 36) }, ease('bottom', ms, x.calm)]}>
           <Big size={big} id="number">{number}</Big>
           <T size={21} face="book">{line}</T>
         </View>

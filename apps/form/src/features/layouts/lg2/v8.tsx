@@ -21,11 +21,11 @@ export function V8() {
       <View pointerEvents="none" style={[p.floor, { height: bottom + (short ? 52 : 74), backgroundColor: floor }, ease('background-color', resting ? 1000 : 1600, x.calm)]} />
       {span.roomy ? null : <Person move={m.figure} mode={working ? 'show' : 'stand'} again={again} yaw={working ? 1.5 : resting ? -0.45 : 0.2} pitch={0.03} zoom={1.1} top={top} bottom={bottom} calm={x.calm} label={`A person doing a ${m.name.toLowerCase()}`} />}
       <View onLayout={span.onHead} style={p.head}>
-        <TopLine left={bare ? undefined : s.held ? 'On hold' : `${working ? 'Working' : resting ? 'Resting' : 'Getting ready'}, ${setLine(x).toLowerCase()}`} />
+        <TopLine left={bare || resting ? undefined : s.held ? 'On hold' : `${working ? 'Working' : 'Getting ready'}, ${setLine(x).toLowerCase()}`} />
         <T size={resting ? (short ? 64 : 88) : short ? 38 : 48} face="lightItalic" center header testID={resting ? 'clock' : undefined} lh={1.06}>{title}</T>
         {bare ? null : <T size={20} face="book" center color={tone.soft}>{s.held ? 'Your place is kept.' : resting ? `before set ${stepOf(s).set} of the ${m.many}` : working ? m.cues[cue] : m.weight === null ? 'No weight for this one. Stand near a wall.' : m.cues[0]}</T>}
       </View>
-      <View style={[p.side, { bottom: bottom - (short ? 24 : 18) }]}>
+      <View style={[p.side, { bottom: span.roomy ? span.foot + 26 : bottom - (short ? 56 : 72) }]}>
         {working ? <><Word id="cue" label="Next cue" onPress={() => setCue((cue + 1) % 3)} /><Word id="hold" label="Pause" onPress={() => go({ type: 'hold' })} /><Word id="again" label="Show again" onPress={() => setAgain(again + 1)} /></> : null}
         {resting ? <><Word id="more" label="Rest longer" onPress={() => go({ type: 'more' })} />{s.said ? <Word id="undo" label="Undo last set" onPress={() => go({ type: 'undo' })} /> : null}<Word id="finish" label="Finish here" onPress={() => go({ type: 'finish' })} /></> : null}
         {s.held ? <Word id="finish" label="Finish here" onPress={() => go({ type: 'finish' })} /> : null}

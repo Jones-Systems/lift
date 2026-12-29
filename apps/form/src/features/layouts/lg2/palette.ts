@@ -7,7 +7,7 @@ export type StateKey = Phase | 'held';
 export type Light = 'full' | 'day';
 export type Palette = Record<StateKey, Tone>;
 /** The app's own green and ink. The green is the one accent: buttons, and nothing else as strong. */
-const GREEN = '#14594B', ON_GREEN = '#FFFDF7', INK = '#193D38';
+const GREEN = '#0F7A63', ON_GREEN = '#FFFDF7', INK = '#193D38';
 const tone = (bg: string, soft = '#46605A'): Tone => ({ bg, ink: INK, soft, hair: '#193D3830', button: GREEN, onButton: ON_GREEN });
 
 /** Every state is one light or middling tone under dark words. Nothing here is ever dark. */

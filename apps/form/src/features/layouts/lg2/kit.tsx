@@ -160,7 +160,7 @@ export function Ask({ question, answers, onAnswer, tone, id = 'ask', place = 'Or
 export const k = StyleSheet.create({
   btn: { borderRadius: 32, borderWidth: 1.5, paddingHorizontal: 24, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
   word: { minHeight: 44, justifyContent: 'center' }, under: { textDecorationLine: 'underline' },
-  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  stepper: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   round: { width: 46, height: 46, borderRadius: 23, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   value: { flex: 1, alignItems: 'center' }, line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 48 }, rows: { gap: 6 }, close: { width: 104 },
   pair: { flexDirection: 'row', gap: 14 }, stack: { gap: 14 }, half: { flex: 1 },
