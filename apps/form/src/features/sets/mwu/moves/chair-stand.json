@@ -1,0 +1,11 @@
+{ "id": "chair-stand", "version": 2, "name": "Chair stand", "group": "Squat",
+  "root": { "mode": "stand", "over": "balance" },
+  "hands": { "mode": "free", "elevation": [24, 50], "plane": 80, "bend": 14, "pronation": 90 },
+  "load": { "kind": "none", "share": 0 },
+  "tempo": { "first": "lower", "start": 0.5, "out": 2.4, "end": 0.4, "back": 2 },
+  "feet": { "width": 1.6, "toeOut": 14 },
+  "pose": { "knee": [5, 96], "pelvis": [3, 30], "lumbar": [0, 8], "neck": [-2, -26], "retract": [4, -4] },
+  "muscles": { "primary": ["quads", "gluteMax"], "secondary": ["adductors"], "stabilizer": ["hams", "calves", "abs", "erectors"] },
+  "cues": ["Feet under your knees", "Lean forward a little, then stand", "Sit back down slowly"],
+  "targets": { "knee": { "range": [80, 110], "basis": "estimate" } },
+  "sources": [] }

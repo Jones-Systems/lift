@@ -1,0 +1,32 @@
+{
+  "code": "MWU",
+  "new": true,
+  "title": "Warm-up and cool-down: ten takes",
+  "state": "ready",
+  "summary": "Ten different ways to get ready for today's first set and wind down after the last one, each a small working flow with skipping, swapping, stiff and warm days, and what gets kept.",
+  "changes": [
+    "1. Standard: no separate warm-up; the first exercise starts from nothing and climbs one stair to the working weight. Tap a step to start higher.",
+    "2. Standard: one steady flow that leads you, with the time you'll reach the first real set. Skip or stay longer and that time moves.",
+    "3. Standard: starts from what you've already done today. Walked here? The walk is crossed off a short list you tick in any order.",
+    "4. Standard: the whole visit on one line. You give minutes to each end and see what they buy; the sets are never shortened.",
+    "5. Refined: no list, count or clock. One movement and one question until it feels easy, and the same question decides the next weight.",
+    "6. Refined: one paragraph with words you can change, then the phone goes down and shows it in large letters while you do it your way.",
+    "7. Refined: \"The usual?\" Your last six visits as dots, one tap for what you really keep doing, then line by line like the words of a song.",
+    "8. Clinical: the lighter sets worked out for every exercise, with the plates to add on each side and to fetch while you walk.",
+    "9. Clinical: warm up in the gaps. Only the squat is prepared up front; the rest gets ready while you rest between sets.",
+    "10. Clinical: try three movements first and say how they feel. Only what is tight gets time."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "1. Standard: the first exercise starts from nothing", "path": "?gallery=1&page=set-mwu&chrome=0&v=1" },
+    { "title": "2. Standard: one steady flow that leads you", "path": "?gallery=1&page=set-mwu&chrome=0&v=2" },
+    { "title": "3. Standard: takes off what you’ve already done", "path": "?gallery=1&page=set-mwu&chrome=0&v=3" },
+    { "title": "4. Standard: the whole visit on one line", "path": "?gallery=1&page=set-mwu&chrome=0&v=4" },
+    { "title": "5. Refined: easier, or about the same?", "path": "?gallery=1&page=set-mwu&chrome=0&v=5" },
+    { "title": "6. Refined: one paragraph, then the phone goes down", "path": "?gallery=1&page=set-mwu&chrome=0&v=6" },
+    { "title": "7. Refined: the usual?", "path": "?gallery=1&page=set-mwu&chrome=0&v=7" },
+    { "title": "8. Clinical: the lighter sets, worked out", "path": "?gallery=1&page=set-mwu&chrome=0&v=8" },
+    { "title": "9. Clinical: warm up in the gaps", "path": "?gallery=1&page=set-mwu&chrome=0&v=9" },
+    { "title": "10. Clinical: check three, prepare what needs it", "path": "?gallery=1&page=set-mwu&chrome=0&v=10" }
+  ]
+}
