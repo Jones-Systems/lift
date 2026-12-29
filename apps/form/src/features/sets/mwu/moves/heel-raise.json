@@ -1,0 +1,11 @@
+{ "id": "heel-raise", "version": 2, "name": "Heel raise", "group": "Legs",
+  "root": { "mode": "stand", "over": "balance" },
+  "hands": { "mode": "free", "elevation": 10, "plane": 40, "bend": 12, "pronation": 90 },
+  "load": { "kind": "none", "share": 0 },
+  "tempo": { "first": "lift", "start": 0.4, "out": 0.9, "end": 0.7, "back": 1.4 },
+  "feet": { "width": 1.4, "toeOut": 8, "heel": [0, 32] },
+  "pose": { "knee": 6, "pelvis": 2, "lumbar": 0, "neck": -3, "retract": 4 },
+  "muscles": { "primary": ["calves"], "secondary": [], "stabilizer": ["quads", "gluteMax", "abs", "shin"] },
+  "cues": ["Rest your fingers on a counter", "Rise over the big toe", "Lower until the heels touch"],
+  "targets": { "knee": { "range": [0, 8], "basis": "estimate" } },
+  "sources": [] }

@@ -1,0 +1,11 @@
+{ "id": "arm-reach", "version": 2, "name": "Arm reach", "group": "Shoulders",
+  "root": { "mode": "stand", "over": "balance" },
+  "hands": { "mode": "free", "elevation": [12, 158], "plane": [60, 62], "bend": [12, 12], "pronation": 90 },
+  "load": { "kind": "none", "share": 0 },
+  "tempo": { "first": "lift", "start": 0.4, "out": 2, "end": 0.5, "back": 2.2 },
+  "feet": { "width": 1.3, "toeOut": 8 },
+  "pose": { "knee": 6, "pelvis": 2, "lumbar": 0, "neck": [0, -4], "retract": [4, 2] },
+  "muscles": { "primary": ["deltFront"], "secondary": ["deltSide", "serratus", "trapLower"], "stabilizer": ["abs", "erectors"] },
+  "cues": ["Reach up, not back", "Shoulders stay easy", "Lower slowly"],
+  "targets": { "shoulder": { "range": [140, 170], "basis": "estimate" } },
+  "sources": [] }
