@@ -40,12 +40,14 @@ const Box = ({ ask }: { ask: (q: Q) => void }) => <Ask placeholder="Ask anything
 
 function Home({ now, put, ask }: Part) {
   const { k } = useSet(), earlier = now.earlier;
+  // Signal comes back while the person is doing something else, and the answer is here when they look.
+  useAfter(!!earlier && !now.signal, 3500, () => put({ signal: true }));
   return (
     <Page name="ask" foot={<Box ask={ask} />}>
       <T v="title">Ask</T>
       <T tone="soft" style={st.sub}>{now.away ? 'Your last question was on 9 November. Your log is still here.' : 'Your phone answers from your log at once. Coach adds to it when there is signal.'}</T>
       {earlier ? (
-        <Tap label={`Earlier: ${earlier.ask}`} onPress={() => put({ q: earlier, coach: 'came', used: false })} style={[st.earlier, { backgroundColor: k.tint }]}>
+        <Tap label={`Earlier: ${earlier.ask}`} onPress={() => put({ q: earlier, coach: now.signal ? 'came' : 'waits', used: false })} style={[st.earlier, { backgroundColor: k.tint }]}>
           <View style={st.grow}><T v="strong">{earlier.ask}</T><T v="small" tone="main">{now.away ? 'Coach answered on 9 November' : now.signal ? 'Coach has answered' : 'Coach hasn’t answered yet'}</T></View><Ico name="chevron-right" tone="main" /></Tap>) : null}
       <View style={st.list}>
         {[...QUESTIONS, HURT].map((q) => (

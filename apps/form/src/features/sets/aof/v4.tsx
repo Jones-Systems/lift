@@ -77,7 +77,7 @@ function Today({ now, put }: Part) {
       {now.tablet === 'none' ? null : (
         <View style={[st.box, { backgroundColor: k.tint }]}><T v="strong">Your tablet sent three sets</T><T tone="soft">{now.tablet === 'once' ? 'Two were already here from Tuesday, so they count once. One was new.' : 'All three are counted as separate sets.'}</T>
           {now.tablet === 'once' ? <Btn kind="link" label="They were three different sets" onPress={() => put({ tablet: 'all' })} style={st.start} /> : <Undo text="Two more counted." onUndo={() => put({ tablet: 'once' })} />}</View>)}
-      <T v="title">Lunge, pull and press</T><T tone="soft">Thursday’s workout. 9 sets would bring you to {total(now) + 9}.</T><Btn label="Start workout" onPress={() => put({ day: 2, before: [...now.before, { name: 'From your tablet', count: now.tablet === 'all' ? 3 : 1, words: 'Press 45 lb' }], tablet: 'none', plan: 'on', now: 0, here: 0 })} />
+      <T v="title">Squat, row and press</T><T tone="soft">Thursday’s workout. 9 sets would bring you to {total(now) + 9}.</T><Btn label="Start workout" onPress={() => put({ day: 2, before: [...now.before, { name: 'From your tablet', count: now.tablet === 'all' ? 3 : 1, words: 'Press 45 lb' }], tablet: 'none', plan: 'on', now: 0, here: 0 })} />
     </View>
   );
 }

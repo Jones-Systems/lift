@@ -44,8 +44,8 @@ export function useScreen(name: string): void { const { said } = useSet(); useEf
 
 export type Tone = 'ink' | 'soft' | 'main' | 'onMain';
 const GROWS: Partial<Record<Role, number>> = { number: 1.2, title: 1.35, value: 1.4, head: 1.6 };
-export function T({ v = 'body', tone = 'ink', center, style, children, ...rest }: TextProps & { v?: Role; tone?: Tone; center?: boolean; style?: StyleProp<TextStyle>; children: ReactNode }) {
-  const { k, text } = useSet(), [size, line, family, spacing] = k.type[v], by = Math.min(text, GROWS[v] ?? 2.35);
+export function T({ v = 'body', tone = 'ink', center, most, style, children, ...rest }: TextProps & { v?: Role; tone?: Tone; center?: boolean; /** Caps growth where the room is fixed. */ most?: number; style?: StyleProp<TextStyle>; children: ReactNode }) {
+  const { k, text } = useSet(), [size, line, family, spacing] = k.type[v], by = Math.min(text, most ?? GROWS[v] ?? 2.35);
   return (
     <Text allowFontScaling={false} {...(v === 'title' || v === 'head' ? { accessibilityRole: 'header' as const } : null)} {...rest}
       style={[{ fontFamily: family, fontSize: size * by, lineHeight: line * by, color: k[tone], letterSpacing: spacing ?? 0 }, center && s.center, style]}>
@@ -105,21 +105,21 @@ export function useGlide(to: number, ms = 480): Animated.Value {
   useEffect(() => { if (calm) { value.setValue(to); return undefined; } const run = Animated.timing(value, { toValue: to, duration: ms, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [calm, ms, to, value]);
   return value;
 }
-/** Runs `then` once after a wait, and forgets it if the screen goes away. */
+/** Runs `then` after a wait, again and again while `on` holds, and forgets it if the screen goes away. */
 export function useAfter(on: boolean, ms: number, then: () => void): void {
-  const latest = useRef(then); latest.current = then;
-  useEffect(() => { if (!on) return undefined; const id = setTimeout(() => latest.current(), ms); return () => clearTimeout(id); }, [on, ms]);
+  const latest = useRef(then), [turn, setTurn] = useState(0); latest.current = then;
+  useEffect(() => { if (!on) return undefined; const id = setTimeout(() => { latest.current(); setTurn((n) => n + 1); }, ms); return () => clearTimeout(id); }, [on, ms, turn]);
 }
 /** Weight or reps. The two buttons keep their place whatever the number. */
 export function Step({ label, value, unit, onChange, by = 1, least = 0, fill, style }: { label: string; value: number; unit?: string; onChange: (value: number) => void; by?: number; least?: number; fill?: string; style?: StyleProp<ViewStyle> }) {
-  const { k } = useSet(), down = { backgroundColor: k.quietDown };
+  const { k, big } = useSet(), down = { backgroundColor: k.quietDown }, side = [s.stepSide, big && s.stepSlim, { borderRadius: k.button }];
   return (
     <View style={[s.step, { backgroundColor: fill ?? k.quiet, borderRadius: k.button }, style]}>
-      <Tap label={`Less, ${label}`} onPress={() => onChange(Math.max(least, value - by))} style={[s.stepSide, { borderRadius: k.button }]} down={down}><Sign /></Tap>
+      <Tap label={`Less, ${label}`} onPress={() => onChange(Math.max(least, value - by))} style={side} down={down}><Sign /></Tap>
       <View style={s.stepMid} accessible accessibilityRole="text" accessibilityLabel={`${label}: ${value} ${unit ?? ''}`} accessibilityLiveRegion="polite">
-        <T v="value" style={s.tab10}>{value}</T><T v="small" tone="soft">{unit ?? label}</T>
+        <T v="value" style={s.tab10}>{value}</T><T v="small" tone="soft" center most={1.25}>{unit ?? label}</T>
       </View>
-      <Tap label={`More, ${label}`} onPress={() => onChange(value + by)} style={[s.stepSide, { borderRadius: k.button }]} down={down}><Sign plus /></Tap>
+      <Tap label={`More, ${label}`} onPress={() => onChange(value + by)} style={side} down={down}><Sign plus /></Tap>
     </View>
   );
 }
@@ -209,7 +209,7 @@ export const s = StyleSheet.create({
   tap: { minHeight: 44, minWidth: 44 }, pressed: { opacity: 0.6 }, off: { opacity: 0.4 },
   button: { minHeight: 56, paddingHorizontal: 20, paddingVertical: 12, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontFamily: A7 }, link: { minHeight: 44, paddingHorizontal: 10, flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center' },
-  step: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 72 }, stepSide: { width: 56, minHeight: 72, alignItems: 'center', justifyContent: 'center' }, stepMid: { alignItems: 'center', flexShrink: 1, paddingVertical: 6 },
+  step: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 72 }, stepSide: { width: 56, minHeight: 72, alignItems: 'center', justifyContent: 'center' }, stepSlim: { width: 44 }, stepMid: { alignItems: 'center', flexShrink: 1, paddingVertical: 6 },
   sign: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }, signAcross: { position: 'absolute', width: 18, height: 2.5, borderRadius: 2 }, signDown: { position: 'absolute', width: 2.5, height: 18, borderRadius: 2 },
   undo: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   switchTap: { minWidth: 56, alignItems: 'center', justifyContent: 'center' }, switch: { width: 54, height: 32, borderRadius: 16, justifyContent: 'center' }, knob: { width: 26, height: 26, borderRadius: 13 },

@@ -4,11 +4,11 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
 import { plural } from './model';
-import { Ask, Btn, Chips, Rise, Step, T, Tabs, Undo, useAfter, useScreen, useSet, useStart, type TabId, type VersionProps } from './ui';
+import { Ask, Btn, Chips, Later, Rise, Step, T, Tabs, Undo, useAfter, useScreen, useSet, useStart, type TabId, type VersionProps } from './ui';
 
 type Point = { weight: number; when: string; kind: 'memory' | 'done' };
-type S = { tab: TabId; mine: readonly Point[]; examples: boolean; copy: 'now' | 'old' | 'none'; gap: boolean; asked: string | null; undo: string | null; before: readonly Point[] | null };
-const base: S = { tab: 'progress', mine: [], examples: true, copy: 'now', gap: false, asked: null, undo: null, before: null };
+type S = { tab: TabId; mine: readonly Point[]; examples: boolean; copy: 'now' | 'old' | 'none'; gap: boolean; asked: string | null; undo: string | null; before: readonly Point[] | null; away: boolean };
+const base: S = { tab: 'progress', mine: [], examples: true, copy: 'now', gap: false, asked: null, undo: null, before: null, away: false };
 const DAYS = ['Tuesday', 'Thursday', 'Monday', 'Wednesday', 'Friday'], WEIGHTS = [65, 70, 75, 75, 80];
 const did = (n: number): Point[] => Array.from({ length: n }, (_, i) => ({ weight: WEIGHTS[i % 5], when: DAYS[i % 5], kind: 'done' as const }));
 const memory: Point = { weight: 60, when: 'Last year', kind: 'memory' };
@@ -28,6 +28,7 @@ const EXAMPLE = [50, 55, 55, 60, 65, 65, 70];
 export function V7({ state }: VersionProps) {
   const { k, top } = useSet(), [now, set] = useStart(STATES, state), put = (next: Partial<S>) => set((old) => ({ ...old, undo: null, before: null, ...next })), real = now.mine.filter((p) => p.kind === 'done').length;
   useScreen(`${now.tab}-${now.mine.length}-${now.copy}`);
+  if (now.away) return <Later when={real >= 3 ? 'Seven weeks later' : `${DAYS[real]} morning`} time="6:20" onOpen={() => put({ away: false, gap: real >= 3, copy: real === 2 ? 'old' : 'now', tab: 'progress' })} />;
   return (
     <View style={[st.fill, { backgroundColor: k.paper }]} testID="aof-v7-page">
       <ScrollView style={st.fill} contentContainerStyle={[st.page, { paddingTop: top + 18 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -94,12 +95,12 @@ function Weeks({ weeks, example }: { weeks: readonly number[]; example?: boolean
 function Today({ now, put, real }: Part) {
   const { k } = useSet(), day = Math.min(real, 4), [weight, setWeight] = useState(now.gap ? 55 : WEIGHTS[day]), [done, setDone] = useState(false), first = real === 0;
   if (done) return (
-    <Rise><T v="title">Three sets of squats, done</T><T v="lead" style={st.para}>They are on this phone, and already on your Progress page.</T><View style={st.gap}><Btn label="See it on Progress" onPress={() => put({ tab: 'progress' })} /><Btn kind="link" icon="undo-2" label="Undo" onPress={() => { setDone(false); put({ mine: now.mine.slice(0, -1) }); }} /></View></Rise>);
+    <Rise><T v="title">Three sets of squats, done</T><T v="lead" style={st.para}>They are on this phone, and already on your Progress page.</T><View style={st.gap}><Btn label="See it on Progress" onPress={() => put({ tab: 'progress' })} /><Btn kind="plain" label="Done for today" onPress={() => put({ away: true })} /><Btn kind="link" icon="undo-2" label="Undo" onPress={() => { setDone(false); put({ mine: now.mine.slice(0, -1) }); }} /></View></Rise>);
   return (
     <View><T tone="soft">{first ? 'Your first day' : now.gap ? 'Back after seven weeks' : `Day ${real + 1}`}</T><T v="title">{first ? 'Three sets of squats' : 'Squats again'}</T>
       <T v="lead" style={st.para}>{first ? 'About ten minutes. Choose a weight you could lift 12 times, and do 8.' : now.gap ? 'Lighter than before. It is easy to add, and nothing to prove.' : 'The same lift on another day is what lets Progress compare.'}</T>
       <View style={[st.box, { backgroundColor: k.quiet }]}><Step label="Weight" unit="pounds" value={weight} by={5} fill={k.raised} onChange={setWeight} /><T tone="soft">Sit between your heels. Keep the whole foot down.</T></View>
-      <View style={st.gap}><Btn label="Log 3 sets of 8" onPress={() => { put({ mine: [...now.mine, { weight, when: first ? 'Today' : now.gap ? 'Today' : DAYS[day], kind: 'done' }], gap: false }); setDone(true); }} /></View></View>
+      <View style={st.gap}><Btn label="Log 3 sets of 8" onPress={() => { put({ mine: [...now.mine, { weight, when: now.gap ? 'Today' : DAYS[day], kind: 'done' }], gap: false }); setDone(true); }} /></View></View>
   );
 }
 

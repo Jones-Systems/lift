@@ -8,7 +8,7 @@ import { Btn, Ico, Later, Page, Rise, Sheet, Step, Switch, T, Tap, Undo, useAfte
 
 type Item = 'sets' | 'last' | 'moves' | 'swaps' | 'cues';
 type Scene = 'home' | 'none' | 'train' | 'end' | 'later' | 'evening';
-type S = { scene: Scene; day: 'usual' | 'first' | 'back'; pack: 'off' | 'coming' | 'on'; here: number; press: 'missing' | 'coming' | 'here' | 'skip'; auto: boolean; sets: readonly SetRecord[]; other: boolean };
+type S = { scene: Scene; day: 'usual' | 'first' | 'back' | 'next'; pack: 'off' | 'coming' | 'on'; here: number; press: 'missing' | 'coming' | 'here' | 'skip'; auto: boolean; sets: readonly SetRecord[]; other: boolean };
 const usual: S = { scene: 'home', day: 'usual', pack: 'off', here: 0, press: 'missing', auto: false, sets: [], other: false };
 const with9 = PLAN.reduce<SetRecord[]>((all, slot) => logSet(all, slot, slot, false), []);
 const STATES: Record<string, S> = {
@@ -18,6 +18,7 @@ const STATES: Record<string, S> = {
   'no-signal': { ...usual, scene: 'none' },
   end: { ...usual, scene: 'end', pack: 'on', here: 5, press: 'here', sets: with9 },
   evening: { ...usual, scene: 'evening', pack: 'on', here: 5, press: 'here', auto: true, sets: arrive(with9) },
+  thursday: { ...usual, day: 'next', pack: 'on', here: 5, press: 'here', auto: true },
   'day-one': { ...usual, day: 'first', pack: 'on', here: 5, press: 'here' },
   back: { ...usual, day: 'back' },
 };
@@ -41,7 +42,7 @@ function Home({ now, put }: Part) {
   const { k, low } = useSet(), [open, setOpen] = useState<Item | null>(null), [gone, setGone] = useState(false), [place, setPlace] = useState(false), [gym, setGym] = useState('Elm Street gym');
   useAfter(now.pack === 'coming', 420, () => put(now.here < 5 ? { here: now.here + 1 } : { pack: 'on' }));
   useAfter(now.press === 'coming', 900, () => put({ press: 'here' }));
-  const on = now.pack === 'on', first = now.day === 'first', back = now.day === 'back', elm = gym === 'Elm Street gym', light = back ? 65 : 95;
+  const on = now.pack === 'on', first = now.day === 'first', back = now.day === 'back', then = now.day === 'next', elm = gym === 'Elm Street gym', light = back ? 65 : 95;
   const lead = first ? 'Your first workout came with the app. It works with no signal.' : back ? 'The workout on this phone is from 9 November, so its weights are old.' : elm ? 'No signal there on your last two visits.' : 'You usually have signal there.';
   const detail = (id: Item) => {
     if (id === 'sets') return <T tone="soft">{LIFTS.map((l) => `${l.short} 3 × ${l.reps} at ${first ? 'a weight you choose' : `${l.id === 'back-squat' ? light : l.weight} lb`}`).join('. ')}.</T>;
@@ -58,16 +59,16 @@ function Home({ now, put }: Part) {
   return (
     <Page name={`home-${now.day}-${now.pack}`} foot={
       <View style={st.gapS}>
-        {now.pack === 'off' ? <Btn label={back ? 'Bring today’s up to date' : 'Take it with me'} onPress={() => { setGone(false); put({ pack: 'coming', here: 0 }); }} /> : <Btn label="Start workout" disabled={now.pack === 'coming'} onPress={() => put({ scene: 'train' })} />}
+        {now.pack === 'off' ? <Btn label={back ? 'Bring today’s up to date' : 'Take it with me'} onPress={() => { setGone(false); put({ pack: 'coming', here: 0 }); }} /> : <Btn label={now.sets.length ? `Go on at set ${now.sets.length + 1}` : 'Start workout'} disabled={now.pack === 'coming'} onPress={() => put({ scene: 'train' })} />}
         {now.pack === 'off' ? <Btn kind="link" label="Start without it" onPress={() => put({ scene: 'none' })} /> : null}
       </View>}>
-      <T v="small" tone="soft">{first ? 'Today, your first day' : back ? 'Tuesday, 28 December' : 'Tuesday'}</T>
+      <T v="small" tone="soft">{first ? 'Today, your first day' : back ? 'Tuesday, 28 December' : then ? 'Thursday' : 'Tuesday'}</T>
       <T v="title">Squat, row and press</T>
       <T tone="soft" style={st.sub}>9 sets, about 35 minutes</T>
       <View style={[st.bag, { backgroundColor: k.quiet }]}>
         <Tap label={`Where you train: ${gym}. Change`} open={place} onPress={() => setPlace(!place)} style={st.place}><T v="head" style={st.grow}>{on ? 'With you, no signal needed' : gym}</T><Ico name={place ? 'chevron-up' : 'chevron-down'} /></Tap>
         {place ? <Rise style={st.places}>{['Elm Street gym', 'Home', 'Somewhere new'].map((name) => <Tap key={name} role="radio" selected={name === gym} label={name} onPress={() => { setGym(name); setPlace(false); }} style={[st.chip, { backgroundColor: name === gym ? k.main : k.raised }]}><T v="smallStrong" tone={name === gym ? 'onMain' : 'ink'}>{name}</T></Tap>)}</Rise> : null}
-        <T tone="soft">{on && !first ? `On this phone, for ${gym}.` : lead}</T>
+        <T tone="soft">{on && !first ? (then ? 'Form took it with you at 6:00 this morning.' : `On this phone, for ${gym}.`) : lead}</T>
         {gone ? <Undo text="Taken off this phone." onUndo={() => { setGone(false); put({ pack: 'on', here: 5 }); }} /> : null}
         <View style={st.items}>
           {ITEMS.map((item, i) => {
@@ -153,7 +154,7 @@ function End({ now, put }: Part) {
 function Evening({ now, put }: Part) {
   const { k } = useSet(), [open, setOpen] = useState(false);
   return (
-    <Page name="evening" foot={<Btn kind="plain" label="See Thursday’s workout" onPress={() => put({ ...usual, auto: now.auto, pack: now.auto ? 'on' : 'off', here: now.auto ? 5 : 0, press: 'here' })} />}>
+    <Page name="evening" foot={<Btn kind="plain" label="See Thursday’s workout" onPress={() => put({ ...usual, day: 'next', auto: now.auto, pack: now.auto ? 'on' : 'off', here: now.auto ? 5 : 0, press: 'here' })} />}>
       <T v="small" tone="soft">Tuesday evening</T>
       <T v="title">Tuesday is in your account</T>
       <T v="lead" tone="soft" style={st.sub}>It arrived at 7:21, when you were back in signal.</T>

@@ -26,7 +26,7 @@ const closed = (r: Range) => wide(r) <= 10;
 
 export function V10({ state }: VersionProps) {
   const [now, set] = useStart(STATES, state), put = (next: Partial<S>) => set((old) => ({ ...old, ...next }));
-  if (now.scene === 'later') return <Later when="Seven weeks later" time="6:15" onOpen={() => put({ ...base, lifts: known, opening: true })} />;
+  if (now.scene === 'later') return <Later when="Seven weeks later" time="6:15" line="You last trained on 9 November." onOpen={() => put({ ...base, lifts: known, opening: true })} />;
   if (now.scene === 'ready') return <Ready now={now} put={put} />;
   return <One key={now.at} now={now} put={put} />;
 }
@@ -66,7 +66,7 @@ function One({ now, put }: Part) {
         <T v="small" tone="soft">{shut && opened ? `${lift.name}, today` : !opened ? lift.name : `${lift.name}, try this next`}</T>
         <View style={st.numberRow}><T v="number" style={st.numeral}>{opened ? tryAt : nextTry(mine.base)}</T><T v="lead" tone="soft">lb for 8 reps</T></View>
       </View>
-      <Scale range={shown} tries={mine.tries} full={mine.weeks ? { low: 45, high: 115 } : wideOpen[now.at].base} />
+      <Scale range={shown} tries={mine.tries} full={{ low: Math.min(wideOpen[now.at].base.low, range.low), high: Math.max(wideOpen[now.at].base.high, range.high) }} />
       <T style={st.why} accessibilityLiveRegion="polite">{why}</T>
       {now.tablet === 'ask' && now.at === 'bent-over-row' ? (
         <Rise style={[st.panel, { backgroundColor: k.tint }]}><T v="strong">Your tablet has one more row</T><T tone="soft">75 lb yesterday, marked “About right”. Use it here?</T><View style={st.two}><Btn label="Use it" style={st.grow} onPress={() => { keep({ ...mine, tries: [...mine.tries, { weight: 75, feel: 'right', from: 'tablet' }] }); put({ tablet: 'used' }); }} /><Btn kind="raised" label="Leave it out" style={st.grow} onPress={() => put({ tablet: 'left' })} /></View></Rise>) : null}

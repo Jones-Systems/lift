@@ -3,14 +3,14 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { changeSet, done, LIFTS, plural, type SetRecord } from './model';
-import { Ask, Btn, Chips, Ico, Rise, Step, T, Tabs, Tap, Undo, useAfter, useScreen, useSet, useStart, type TabId, type VersionProps } from './ui';
+import { Ask, Btn, Chips, Ico, Later, Rise, Step, T, Tabs, Tap, Undo, useAfter, useScreen, useSet, useStart, type TabId, type VersionProps } from './ui';
 
 type Thing = 'workout' | 'move' | 'ask' | 'old' | 'first';
 type S = {
   tab: TabId; day: 'usual' | 'first' | 'back'; shelf: readonly Thing[]; open: boolean; look: Thing | null; tries: number; going: boolean; sets: readonly SetRecord[];
-  moved: string | null; /** The tablet put Thursday's workout on Saturday. */ clash: boolean; question: string | null; coach: 'none' | 'waits' | 'has' | 'late' | 'answered'; note: string | null; account: boolean; reps: number;
+  moved: string | null; /** The tablet put Thursday's workout on Saturday. */ clash: boolean; question: string | null; coach: 'none' | 'waits' | 'has' | 'late' | 'answered'; note: string | null; account: boolean; reps: number; away: boolean;
 };
-const usual: S = { tab: 'today', day: 'usual', shelf: ['workout'], open: false, look: null, tries: 0, going: false, sets: done(9, 0), moved: null, clash: false, question: null, coach: 'none', note: null, account: true, reps: 0 };
+const usual: S = { tab: 'today', day: 'usual', shelf: ['workout'], open: false, look: null, tries: 0, going: false, sets: done(9, 0), moved: null, clash: false, question: null, coach: 'none', note: null, account: true, reps: 0, away: false };
 const Q = 'Can I do rows with a dumbbell instead?';
 const STATES: Record<string, S> = {
   today: usual,
@@ -34,6 +34,7 @@ export function V3({ state }: VersionProps) {
     return { ...old, shelf: old.shelf.filter((x) => x !== next), coach: next === 'ask' ? 'has' : old.coach };
   }));
   useAfter(now.coach === 'has' && !now.going, 1600, () => put({ coach: 'late' }));
+  if (now.away) return <Later when="On the way home" time="7:21" line="Your phone has signal again." onOpen={() => put({ away: false, open: true, going: true, tries: 2 })} />;
   return (
     <View style={[st.fill, { backgroundColor: k.paper }]} testID="aof-v3-page">
       <ScrollView style={st.fill} contentContainerStyle={[st.page, { paddingTop: top + 18 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -88,6 +89,7 @@ function Shelf({ now, put }: Part) {
             </Rise>))}
           {undo ? <Undo text={undo.thing === 'move' ? 'Back on Thursday.' : 'Question taken back.'} onUndo={() => { put(undo.back); setUndo(null); }} /> : null}
           {!now.account ? <Btn label="Make an account to keep it" onPress={() => put({ account: true, going: true })} /> : asks || now.going || !n ? null : <Btn kind="raised" label={taking ? 'Trying' : now.day === 'back' ? 'Send it now' : 'Try now'} disabled={taking} onPress={() => (now.day === 'back' ? put({ going: true }) : setTaking(true))} />}
+          {now.tries === 1 && !taking && !now.going && n ? <Btn kind="link" label="Close Form" onPress={() => put({ away: true })} /> : null}
         </ScrollView>) : null}
     </View>
   );

@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 import { arrive, changeSet, done, LIFTS, liftOf, logSet, PLAN, removeSet, setWords, type SetRecord, waiting, whereWords } from './model';
-import { Ask, Btn, Chips, Ico, Page, Rise, Step, T, Tabs, Tap, Undo, useAfter, useGlide, useSet, useStart, type TabId, type VersionProps } from './ui';
+import { Ask, Btn, Chips, Ico, Later, Page, Rise, Step, T, Tabs, Tap, Undo, useAfter, useGlide, useSet, useStart, type TabId, type VersionProps } from './ui';
 
 type Kept = 'empty' | 'phone' | 'account' | 'ask';
 type S = {
-  scene: 'train' | TabId; day: 'usual' | 'first' | 'back'; sets: readonly SetRecord[]; signal: boolean; /** The watch counted the third squat differently. */ watch: 'quiet' | 'ask' | 'mine' | 'theirs';
+  scene: 'train' | 'later' | TabId; day: 'usual' | 'first' | 'back'; sets: readonly SetRecord[]; signal: boolean; /** The watch counted the third squat differently. */ watch: 'quiet' | 'ask' | 'mine' | 'theirs';
   /** The account closed the workout before the last set reached it. */ late: 'no' | 'ask' | 'added' | 'left'; asked: string | null;
 };
 const start: S = { scene: 'train', day: 'usual', sets: done(1), signal: true, watch: 'quiet', late: 'no', asked: null };
@@ -34,6 +34,7 @@ export function V2({ state }: VersionProps) {
   useAfter(!now.signal && now.scene !== 'train' && now.sets.length === 9, 2600, () => put({ signal: true }));
   useAfter(now.signal && now.scene === 'today' && now.sets.length === 9 && !waiting(now.sets).length && now.watch === 'quiet', 500, () => put({ watch: 'ask' }));
   if (now.scene === 'train') return <Train now={now} put={put} />;
+  if (now.scene === 'later') return <Later when="Seven weeks later" time="6:15" onOpen={() => put(STATES.back)} />;
   const tabs = <Tabs value={now.scene} onChange={(scene) => put({ scene })} />;
   return (
     <View style={st.fill}>
@@ -118,7 +119,7 @@ function Today({ now, put }: Part) {
     return <T tone="soft" style={st.answer}>{here ? 'You can close Form. An open mark fills once the set is in your account.' : 'Tap a set to see it.'}</T>;
   };
   return (
-    <Page name={`today-${now.day}-${now.watch}`} foot={first || back || part ? <Btn label={first ? 'Start your first workout' : part ? 'Go on with the workout' : 'Start today’s workout'} onPress={() => put(part ? { scene: 'train' } : { ...start, sets: [], signal: true })} /> : null}>
+    <Page name={`today-${now.day}-${now.watch}`} foot={first || back || part ? <Btn label={first ? 'Start your first workout' : part ? 'Go on with the workout' : 'Start today’s workout'} onPress={() => put(part ? { scene: 'train' } : { ...start, sets: [], signal: true })} /> : (now.watch === 'mine' || now.watch === 'theirs') && !here ? <Btn kind="plain" label="Close Form" onPress={() => put({ scene: 'later' })} /> : null}>
       <T v="small" tone="soft">{back ? 'Tuesday, 28 December' : 'Tuesday'}</T>
       <T v="title">{first ? 'Nine places for today’s sets' : back ? 'Good to see you again' : part ? 'Partway through' : 'Squat, row and press, done'}</T>
       <T v="lead" tone="soft" style={st.sub}>{first ? 'Each one fills as you do it. You choose the weights as you go.' : back ? (here ? 'Two sets from 9 November never left this phone. They are going to your account now.' : 'All nine sets from 9 November are in your account.') : whereWords(now.sets)}</T>
