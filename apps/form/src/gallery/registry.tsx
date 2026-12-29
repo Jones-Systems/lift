@@ -5,6 +5,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import type { ComponentType } from 'react';
 import { BodyGalleryPage } from '../body/BodyGalleryPage';
 import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
+import { FlowSn2Gallery } from '../features/flows/sn2/gallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
@@ -45,6 +46,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Shell and schedule',
     description: 'The tab bar and stack transitions, schedule-driven Today (first plan included) and week, the Reschedule sheet, edit sheets, Coach and Progress.',
     Component: ShellScheduleGallery,
+  },
+  {
+    id: 'flow-sn2',
+    title: 'Fit it into the day',
+    description: 'Exercise snacks placed around a real day: pick moments, say what is to hand, do a few minutes and see them add up.',
+    Component: FlowSn2Gallery,
   },
   {
     id: 'workout-delight',

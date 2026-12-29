@@ -1,0 +1,33 @@
+{
+  "code": "SN2",
+  "new": true,
+  "title": "Fit a few minutes into the day",
+  "state": "ready",
+  "summary": "You pick gaps your day already has, say what is within reach, and one block fills for every minute you do, in the day and across the week.",
+  "changes": [
+    "Tap Counter, Dumbbells or Clear floor on the open moment: the moves change at once, one move for each minute.",
+    "Start before lunch, pause, and stop early: the minutes you finished stay in your day and you can do the rest later.",
+    "Tap Not now to move a moment to later, to tomorrow, skip it, or say you already did it, each with Undo beside it.",
+    "I have a few minutes now starts something unplanned, and can make that time one of your regular moments.",
+    "Tap This week to see which moments work, change a day ahead, or shorten the one that never happens."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    { "title": "Pick your moments", "path": "?gallery=1&page=flow-sn2&chrome=0&state=start" },
+    { "title": "What’s to hand", "path": "?gallery=1&page=flow-sn2&chrome=0&state=hand" },
+    { "title": "Your day", "path": "?gallery=1&page=flow-sn2&chrome=0&state=day" },
+    { "title": "Not now", "path": "?gallery=1&page=flow-sn2&chrome=0&state=later" },
+    { "title": "Change a move", "path": "?gallery=1&page=flow-sn2&chrome=0&state=swap" },
+    { "title": "A few minutes now", "path": "?gallery=1&page=flow-sn2&chrome=0&state=now" },
+    { "title": "Get ready", "path": "?gallery=1&page=flow-sn2&chrome=0&state=ready" },
+    { "title": "The snack", "path": "?gallery=1&page=flow-sn2&chrome=0&state=snack" },
+    { "title": "Paused", "path": "?gallery=1&page=flow-sn2&chrome=0&state=paused" },
+    { "title": "Stopped early", "path": "?gallery=1&page=flow-sn2&chrome=0&state=part" },
+    { "title": "Snack done", "path": "?gallery=1&page=flow-sn2&chrome=0&state=done" },
+    { "title": "This week", "path": "?gallery=1&page=flow-sn2&chrome=0&state=week" },
+    { "title": "A day ahead", "path": "?gallery=1&page=flow-sn2&chrome=0&state=friday" }
+  ]
+}
