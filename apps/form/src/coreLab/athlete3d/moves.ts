@@ -4,7 +4,7 @@
 import type { FigureMovement } from '../../features/shared/illustration';
 import { FINGERS, SIDES, type Body, type Side } from '../../features/shared/figure3d/body';
 import { parseExercise, type Exercise } from '../../features/shared/figure3d/exercise';
-import { add, cross, mix, mul, rotate, sub, turn, unit, type Vec } from '../../features/shared/figure3d/math';
+import { add, mix, mul, rotate, sub, turn, unit, type Vec } from '../../features/shared/figure3d/math';
 import { createClip, phaseAt, repSeconds, type Clip, type Props } from '../../features/shared/figure3d/motion';
 import {
   at, centreOfMass, createGrasp, measure, solveArm, solveArmAngles, solveFoot, solveHelpers, solveLeg, solveLegAngles, solveTrunk,

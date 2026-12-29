@@ -191,6 +191,7 @@ export function Today() {
       </Tap>
     </Stride>
   );
+  const resting = app.plan.total === 0 && !app.active && !app.latest;
   return (
     <PaceScroll scrollRef={page} testID="today" style={s.page} contentContainerStyle={[s.content, short && s.contentShort]}>
       <View style={s.top}>
@@ -201,7 +202,7 @@ export function Today() {
         <Round icon="user-round" label="Profile" onPress={() => app.go('profile')} testID="pace-profile" />
       </View>
       <WeekPath now={app.now} days={app.profile.days} saved={week} moved={movedAhead(app.moved, app.now)} onPress={() => app.go('plan')} />
-      {app.plan.total === 0 && !app.active && !app.latest ? <><Rested />{crew}</> : <Workout short={short} crew={crew} />}
+      {resting ? <><Rested />{crew}</> : <Workout short={short} crew={crew} />}
       <Stride>
         <Tap label={`Progress. ${plural(app.week, 'workout')} this week`} hint={`${plural(minutes, 'minute')} so far. Opens your progress`} onPress={() => app.go('progress')} testID="pace-progress" give={0.98} style={[s.crew, large && s.stack]}>
           <View style={s.words}>
@@ -211,7 +212,7 @@ export function Today() {
           <WeekBars now={app.now} history={app.history} />
         </Tap>
       </Stride>
-      <FigureCredit />
+      {!resting && <FigureCredit />}
     </PaceScroll>
   );
 }
