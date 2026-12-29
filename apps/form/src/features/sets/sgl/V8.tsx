@@ -7,15 +7,15 @@ import { k } from './tokens';
 import { Appear, Btn, Changed, Chip, Chips, Col, Field, Grow, Page, Pair, Pic, Row, SeeSomeone, Sheet, Step, T, Tap, useLook, type TabId } from './ui';
 
 type Job = { id: string; name: string; moves: MoveId[]; sets: number; done: number; view?: string };
-type Kept = { total: number; jobs: Job[]; ask: boolean };
+type Kept = { total: number; jobs: Job[]; ask: boolean; /** Rested: no sets, and nothing waiting to be made up. */ away: Job[] };
 /** Kept back for what no goal uses, so pulling, pushing and legs never drop out of the week. */
 const KEEP = 6, REST: MoveId[] = ['row', 'pushup', 'squat', 'calf'], VIEWS = ['Easier', 'The same', 'Harder', 'It hurts'];
 const STAIRS: Job = { id: 'stairs', name: GOALS.stairs.short, moves: ['carry', 'lunge'], sets: 12, done: 7, view: 'The same' }, CASE: Job = { id: 'case', name: GOALS.case.short, moves: ['deadlift', 'press'], sets: 8, done: 4 };
 const seed = (start: VersionProps['start']): Kept => {
-  if (start === 'none') return { total: 30, jobs: [], ask: false };
-  if (start === 'new') return { total: 30, jobs: [{ ...STAIRS, sets: 6, done: 0, view: undefined }], ask: false };
-  if (start === 'paused' || start === 'done') return { total: 30, jobs: [CASE], ask: false };
-  return { total: 30, jobs: start === 'hard' ? [{ ...STAIRS, done: 4, view: 'Harder' }, { ...CASE, done: 2 }] : [STAIRS, CASE], ask: start === 'hard' };
+  if (start === 'none') return { total: 30, jobs: [], ask: false, away: [] };
+  if (start === 'new') return { total: 30, jobs: [{ ...STAIRS, sets: 6, done: 0, view: undefined }], ask: false, away: [] };
+  if (start === 'paused' || start === 'done') return { total: 30, jobs: [CASE], ask: false, away: start === 'paused' ? [STAIRS] : [] };
+  return { total: 30, jobs: start === 'hard' ? [{ ...STAIRS, done: 4, view: 'Harder' }, { ...CASE, done: 2 }] : [STAIRS, CASE], ask: start === 'hard', away: [] };
 };
 /** Shares a job's sets over its movements, first ones first. */
 export function share(sets: number, moves: readonly MoveId[]): Partial<Record<MoveId, number>> { return Object.fromEntries(moves.map((m, i) => [m, Math.floor(sets / moves.length) + (i < sets % moves.length ? 1 : 0)])); }
@@ -26,11 +26,11 @@ function week(x: Kept): Partial<Record<MoveId, number>> {
 
 export default function V8({ start }: VersionProps) {
   const look = useLook(), { s, change: set, undo, said, quiet } = useKept<Kept>(seed(start)), [draft, setDraft] = useState<Kept | null>(null);
-  const [tab, setTab] = useState<TabId>('plan'), [open, setOpen] = useState<string | null>(null), [adding, setAdding] = useState(false), [words, setWords] = useState(''), [worry, setWorry] = useState(false), [free, setFree] = useState<{ sets: number; name: string } | null>(null);
+  const [tab, setTab] = useState<TabId>('plan'), [open, setOpen] = useState<string | null>(null), [adding, setAdding] = useState(false), [words, setWords] = useState(''), [worry, setWorry] = useState(false), [free, setFree] = useState<{ sets: number; name: string } | null>(start === 'done' ? { sets: STAIRS.sets, name: STAIRS.name } : null);
   const now = draft ?? s, left = spare(now), before = week(s), after = week(now), diffs = (Object.keys(MOVES) as MoveId[]).filter((m) => (before[m] ?? 0) !== (after[m] ?? 0)), changed = draft !== null && diffs.length > 0;
   const tones = [look.accent, look.mid, look.pale], tone = (i: number) => tones[i % tones.length];
   const edit = (id: string, by: number) => { quiet(); setDraft({ ...now, jobs: now.jobs.map((j) => (j.id === id ? { ...j, sets: j.sets + by } : j)) }); }, use = (next: Kept, text: string) => { set(next, text); setDraft(null); };
-  const drop = (j: Job, text: string, free_?: boolean) => { set({ jobs: s.jobs.filter((x) => x.id !== j.id) }, text); setDraft(null); setOpen(null); if (free_) setFree({ sets: j.sets, name: j.name }); };
+  const drop = (j: Job, text: string, free_?: boolean) => { set({ jobs: s.jobs.filter((x) => x.id !== j.id), away: free_ ? s.away : [...s.away, { ...j, done: 0 }] }, text); setDraft(null); setOpen(null); if (free_) setFree({ sets: j.sets, name: j.name }); };
   const add = () => {
     if (worrying(words)) { setWorry(true); return; } const known = GOAL_LIST.find((g) => g.short === words), moves = known ? [...new Set(known.parts.flatMap((p) => p.moves))].slice(0, 2) : movesIn(words).slice(0, 2), give = Math.min(free?.sets ?? 4, left - KEEP);
     setDraft({ ...now, jobs: [...now.jobs, { id: known?.id ?? `own${now.jobs.length}`, name: words.trim(), moves: moves.length ? moves : ['squat'], sets: Math.max(1, give), done: 0 }] }); setAdding(false); setWords(''); setFree(null); quiet();
@@ -52,7 +52,7 @@ export default function V8({ start }: VersionProps) {
         <Row h={k.bar} g={2}>{[...now.jobs.map((j, i) => ({ id: j.id, n: j.sets, c: tone(i) })), { id: 'rest', n: left, c: look.line }].map((x) => <Col key={x.id} h={k.bar} bg={x.c} r={6} style={{ flexGrow: x.n, flexBasis: 0 }} />)}</Row>
         <Changed text={said} onUndo={undo} />
         {s.ask && !draft ? <Appear><Col g={10} p={16} r={look.radius} bg={look.soft}><T v="strong">Last week 13 of 30 sets happened.</T><T v="small" c="mute">Nothing to catch up on. Is this week a normal one?</T><Row g={8} wrap><Chip bg={look.panel} label="Keep 30" onPress={() => set({ ask: false }, 'Kept at 30 sets.')} /><Chip bg={look.panel} label="Make it 18" onPress={() => { set({ ask: false }); setDraft({ ...s, ask: false, total: 18, jobs: s.jobs.map((j) => ({ ...j, sets: Math.round(j.sets * 0.6) })) }); }} testID="sgl-lighter" /></Row></Col></Appear> : null}
-        {free ? <Appear><Col g={10} p={16} r={look.radius} bg={look.tint}><T v="strong">{`${free.sets} sets are free`}</T><Row g={8} wrap>{now.jobs.map((j) => <Chip key={j.id} bg={look.panel} label={`Give them to ${j.name.toLowerCase()}`} onPress={() => { setDraft({ ...now, jobs: now.jobs.map((x) => (x.id === j.id ? { ...x, sets: x.sets + free.sets } : x)) }); setFree(null); quiet(); }} testID={`sgl-free-${j.id}`} />)}<Chip bg={look.panel} label="Something new" onPress={() => { quiet(); setAdding(true); }} /><Chip bg={look.panel} label="General strength" onPress={() => { setFree(null); quiet(); }} /></Row></Col></Appear> : null}
+        {free ? <Appear><Col g={10} p={16} r={look.radius} bg={look.tint}><T v="strong">{`${free.sets} sets are free, now that “${free.name}” is finished`}</T><Row g={8} wrap>{now.jobs.map((j) => <Chip key={j.id} bg={look.panel} label={`Give them to ${j.name.toLowerCase()}`} onPress={() => { setDraft({ ...now, jobs: now.jobs.map((x) => (x.id === j.id ? { ...x, sets: x.sets + free.sets } : x)) }); setFree(null); quiet(); }} testID={`sgl-free-${j.id}`} />)}<Chip bg={look.panel} label="Something new" onPress={() => { quiet(); setAdding(true); }} /><Chip bg={look.panel} label="General strength" onPress={() => { setFree(null); quiet(); }} /></Row></Col></Appear> : null}
         <Col r={look.radius} bg={look.panel} px={16} py={6} style={look.id === 'clinical' ? ({ boxShadow: k.shadow } as object) : null}>
           {now.jobs.map((j, i) => { const o = open === j.id, split = share(j.sets, j.moves); return (
             <Col key={j.id} py={8} g={4}>
@@ -69,6 +69,7 @@ export default function V8({ start }: VersionProps) {
               </>}</Col></Appear> : null}
             </Col>); })}
           <Row g={10} py={8}><Col w={k.dot} h={k.icon} r={4} bg={look.line} /><Col flex><T v="strong">General strength</T><T v="small" c="mute">{full ? `Form keeps ${KEEP} back for pulling, pushing and legs` : 'Rows, push-ups, squats, calf raises'}</T></Col><Col w={k.target}><T v="strong" center>{left}</T></Col></Row>
+          {now.away.map((j) => <Row key={j.id} between g={10}><T c="mute" flex>{`${j.name}, resting`}</T><Btn wide={false} kind="text" label="Take it up again" disabled={full} onPress={() => { quiet(); setDraft({ ...now, away: now.away.filter((x) => x.id !== j.id), jobs: [...now.jobs, { ...j, sets: Math.max(1, Math.min(j.sets, left - KEEP)) }] }); }} testID="sgl-pick-up" /></Row>)}
         </Col>
         {changed ? <Appear key={diffs.join()}><Col g={4} p={16} r={look.radius} bg={look.tint}><T v="strong">What changes</T>{diffs.map((m) => <Row key={m} between><T flex>{MOVES[m].name}</T><T>{`${before[m] ?? 0} → ${after[m] ?? 0} sets`}</T></Row>)}</Col></Appear> : null}
         {!now.jobs.length && !draft ? <T c="mute">All of them are for general strength, which is a fine reason. You can also give some to something from your own life.</T> : null}
