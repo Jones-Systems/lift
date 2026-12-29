@@ -90,6 +90,7 @@ async function fixture({ voiceExit, activitySlot = false, lifecycle = false, pre
     '../account/AccountScreens': names, '../cues/CuesScreen': names, '../baseline/BaselineFlow': names, '../onboarding/OnboardingFlow': names,
     '../plans/PlansScreens': names, '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names,
     './tokens': { t: tokens, L: tokens }, './ui': names,
+    './screenFocus': { useScreenHidden: () => false },
     '../features/shared/tokens': { t: tokens, L: tokens }, '../features/shared/ui': names,
     '../variants/a/components': names, '../variants/a/theme': { useTextScale: () => ({ large: false }) } };
   const load = loader(mocks), transport = load('api/transport.ts');
