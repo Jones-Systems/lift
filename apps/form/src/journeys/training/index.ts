@@ -16,16 +16,16 @@ type Editor = {
 };
 
 const fresh = (sessionId?: string): Editor => ({ sessionId, inputs: new Map(), skipped: new Set() });
-/** Changes made but not yet saved, so leaving a workout and coming back does not lose them. */
-const unsaved = new Map<string, Map<string, Input>>();
-const reopen = (sessionId?: string): Editor => ({ ...fresh(sessionId), inputs: new Map(sessionId ? unsaved.get(sessionId) : undefined) });
 const slot = (draft: Draft) => JSON.stringify([draft.key, draft.number, draft.id]);
 const matches = (entry: Entry, target: Entry) =>
   entry.id === target.id && entry.key === target.key && entry.number === target.number;
 
 export function useTraining(data: JourneyPort, notify: (text: string) => void): Training | null {
   const session = data.active;
-  const [stored, setEditor] = useState(() => reopen(session?.id));
+  const [stored, setEditor] = useState(() => fresh(session?.id));
+  // Changes made but not yet saved, so leaving a workout and coming back does not lose them.
+  const unsaved = useRef(new Map<string, Map<string, Input>>()).current;
+  const reopen = (id?: string): Editor => ({ ...fresh(id), inputs: new Map(id ? unsaved.get(id) : undefined) });
   const editor = stored.sessionId === session?.id ? stored : reopen(session?.id);
   const { pending } = editor;
   const blocked = data.busy || data.locked;
