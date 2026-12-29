@@ -13,7 +13,7 @@ export type Way = 'easier' | 'harder';
 export type Step = (item: MovementItem, from: View | null) => void;
 
 /** The easier or the harder version: someone doing it, and what changes. Tap to go there. */
-export function Neighbour({ item, way, how, alone, playing, go }: { item: MovementItem; way: Way; how?: string; /** The only one, so it has the whole width. */ alone: boolean; playing: boolean; go: Step }) {
+export function Neighbour({ item, way, how, alone, playing, go }: { item: MovementItem; way: Way; how?: string; /** The only one, so it has the whole width and the heading above already says easier or harder. */ alone: boolean; playing: boolean; go: Step }) {
   const skin = useSkin();
   const art = useRef<View>(null);
   const label = way === 'easier' ? 'Easier' : 'Harder';
@@ -22,8 +22,8 @@ export function Neighbour({ item, way, how, alone, playing, go }: { item: Moveme
       <View style={alone && m.neighbourAlone}>
         <View ref={art} collapsable={false} style={[m.neighbourArt, alone && m.neighbourArtAlone, { backgroundColor: skin.papers[item.family].sheet }]}><Mover item={item} playing={playing} label="" /></View>
         <View style={[m.neighbourWords, alone && m.neighbourWordsAlone]}>
-          <View style={m.way}><Words as="small" bold color={skin.sun}>{label}</Words><Icon name="next" color={skin.sun} size={14} weight={2.6} /></View>
-          <Words as="label">{whole(item.name)}</Words>
+          {!alone && <View style={m.way}><Words as="small" bold color={skin.sun}>{label}</Words><Icon name="next" color={skin.sun} size={14} weight={2.6} /></View>}
+          <View style={m.way}><Words as="label" style={m.shrink}>{whole(item.name)}</Words>{alone && <Icon name="next" color={skin.sun} size={16} weight={2.6} />}</View>
           {!!how && <Words as="small" soft>{how}</Words>}
         </View>
       </View>

@@ -13,6 +13,8 @@ export const size = {
   field: 50, tool: 48,
   end: space.bar + space.coach + 44,
   ahead: 420, step: 140,
+  /** How far a panel glides to its new place. No further than its own name, so panels never cover each other. */
+  shift: 36,
   heartIcon: 24, kept: 51, icon: 22, small: 18,
   /** Narrower than this for its letter size, and controls keep only their picture. */
   crowded: 372,
@@ -45,11 +47,11 @@ export const l = StyleSheet.create({
   input: { flex: 1, minHeight: size.field - 4, paddingVertical: 7, paddingHorizontal: 9, minWidth: 0, outlineStyle: 'none' } as object,
   inField: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
   tool: { width: size.tool, height: size.tool, borderRadius: round.control, alignItems: 'center', justifyContent: 'center' },
-  count: { position: 'absolute', top: -3, right: -3, minWidth: 23, minHeight: 23, paddingHorizontal: 5, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   /* the areas of the body */
   areas: { paddingHorizontal: size.edge - 8, paddingTop: 2, paddingBottom: 6, alignItems: 'center', minHeight: 52 },
   area: { minHeight: 44, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 7 },
-  light: { position: 'absolute', left: 0, height: 44, borderRadius: 16 },
+  light: { borderRadius: 16 },
+  lightAt: { position: 'absolute' },
   ideas: { gap: 8, paddingHorizontal: size.edge - 2, paddingTop: 2, paddingBottom: 6, alignItems: 'center', minHeight: 52 },
   /* what is on show */
   heading: { paddingHorizontal: size.edge, paddingTop: 4, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },

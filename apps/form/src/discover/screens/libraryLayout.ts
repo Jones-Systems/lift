@@ -120,6 +120,11 @@ export const groups = {
 } as const satisfies Record<string, { muscles: readonly Muscle[]; face: number }>;
 export type Group = keyof typeof groups;
 export const groupNames = Object.keys(groups) as Group[];
+/** On its own above the list, so nobody takes it for the area of the body with the same name. */
+export const muscleChip: Record<Group, string> = {
+  Shoulders: 'Shoulder muscles', Back: 'Back muscles', Chest: 'Chest muscles', Arms: 'Arm muscles',
+  Core: 'Core muscles', Hips: 'Hip muscles', Legs: 'Leg muscles', Calves: 'Calf muscles',
+};
 export const worksGroup = (item: MovementItem, group: Group) => (groups[group].muscles as readonly Muscle[]).some(m => item.main.includes(m));
 
 /** The dark ink that reads on the warm light, on either ground. */

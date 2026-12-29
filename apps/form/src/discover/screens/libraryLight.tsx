@@ -37,7 +37,7 @@ export function Light({ spot, color, style, spots, lit }: { spot?: Spot; color?:
     all.start();
     return () => all.stop();
   }, [spot?.x, spot?.y, spot?.w, spot?.h, calm, at]);
-  return spot ? <Animated.View pointerEvents="none" style={[style, l.lightAt, { backgroundColor: color ?? skin.sun, left: at.x, top: at.y, width: at.w, height: at.h }]}>
+  return spot ? <Animated.View pointerEvents="none" style={[style, l.lightAt, l.clip, { backgroundColor: color ?? skin.sun, left: at.x, top: at.y, width: at.w, height: at.h }]}>
     {lit && spots && <Animated.View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[l.lightAt, still]}>
       {Object.entries(spots).map(([key, place]) => place && <View key={key} style={[l.lightAt, { left: place.x, top: place.y, width: place.w, height: place.h }]}>{lit(key)}</View>)}
     </Animated.View>}

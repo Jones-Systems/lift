@@ -22,7 +22,7 @@ import { useTurn } from './movementTurn';
 const standing = Object.fromEntries(groupNames.map(group => {
   let id = 'point-' + group;
   // The id also picks who stands there. Keep it the same person, in shorts, whichever name is tapped.
-  for (let n = 0; (personFor(id) !== 2 || castFor(id).name !== 'c') && n < 900; n++) id = `point-${group}-${n}`;
+  for (let n = 0; (personFor(id) !== 2 || castFor(id).name !== 'c') && n < 400; n++) id += n % 10;
   clips[id] = clips['calf-raise'];
   const item: MovementItem = { ...movementById['calf-raise'], id, family: 'legs', main: [...groups[group].muscles], also: [] };
   return [group, item];

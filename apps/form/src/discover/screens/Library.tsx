@@ -12,7 +12,7 @@ import { useCalm, useSkin, useTextScale, Words } from '../theme';
 import { l, size } from './library.tokens';
 import { FilterSheet } from './libraryFilter';
 import { Areas, Ideas, SearchField, Tool } from './libraryHeader';
-import { areas, arrange, gearName, levelName, mix, noFilters, onSun, worksGroup, type Area, type Filters, type Placed } from './libraryLayout';
+import { areas, arrange, gearName, levelName, mix, muscleChip, noFilters, onSun, worksGroup, type Area, type Filters, type Placed } from './libraryLayout';
 import { Backing } from './libraryLight';
 import { PointToMuscle } from './libraryMuscles';
 import { useOwnRoute } from './libraryRoute';
@@ -72,7 +72,7 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
     ...(filters.saved ? [{ key: 'saved', label: 'Favourites', without: { area, query, filters: { ...filters, saved: false } } }] : []),
     ...filters.gear.map(g => ({ key: g as string, label: gearName[g], without: { area, query, filters: { ...filters, gear: filters.gear.filter(x => x !== g) } } })),
     ...(filters.level ? [{ key: 'level', label: levelName[filters.level] as string, without: { area, query, filters: { ...filters, level: null } } }] : []),
-    ...filters.muscles.map(m => ({ key: m as string, label: m === 'Legs' ? 'Leg muscles' : m as string, without: { area, query, filters: { ...filters, muscles: filters.muscles.filter(x => x !== m) } } })),
+    ...filters.muscles.map(m => ({ key: m as string, label: muscleChip[m], without: { area, query, filters: { ...filters, muscles: filters.muscles.filter(x => x !== m) } } })),
   ], [area, query, filters]);
   // With nothing to show, look again with one thing taken off, and offer what is close.
   const relaxed = useMemo(() => n ? [] : [...extras, ...(area === 'all' ? [] : [{ key: 'area', label: familyName[area], without: { area: 'all' as Area, query, filters } }])]
@@ -193,7 +193,7 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
           {nav.depth > 1 && !searching && <Tool label="Back" icon="back" onPress={nav.back} testID="library-back" />}
           <SearchField field={field} prompt={scale > 1.1 || (nav.depth > 1 && !searching) ? 'Search' : 'Search movements'} value={query} busy={searching || !!query} onChangeText={type} onFocus={() => setSearching(true)} onClear={leaveSearch} />
           <Tool label="Point to a muscle" icon="body" open={panel === 'muscles'} testID="point" onPress={() => { setSearching(false); field.current?.blur(); setPanel('muscles'); }} />
-          <Tool label={on ? `Filters, ${on} on` : 'Filters'} icon="sliders" open={panel === 'filter'} count={on} testID="filter" onPress={() => { setSearching(false); field.current?.blur(); setPanel('filter'); }} />
+          <Tool label={on ? `Filters, ${on} on` : 'Filters'} icon="sliders" open={panel === 'filter'} lit={tags.length > 0} testID="filter" onPress={() => { setSearching(false); field.current?.blur(); setPanel('filter'); }} />
         </View>
       </View>
     </View>

@@ -33,18 +33,18 @@ function Field({ field, value, onChangeText, onFocus, onClear, busy, prompt, edg
 }
 
 /** A tool beside the search field. The warm light comes on while it is changing what you see. */
-export function Tool({ label, icon, onPress, open, count = 0, testID }: {
-  label: string; icon: 'back' | 'sliders' | 'body'; onPress(): void; /** Its panel is open. */ open?: boolean; count?: number; testID?: string;
+export function Tool({ label, icon, onPress, open, lit, testID }: {
+  label: string; icon: 'back' | 'sliders' | 'body'; onPress(): void; /** Its panel is open. */ open?: boolean; lit?: boolean; testID?: string;
 }) {
   const skin = useSkin();
   return <Tap label={label} onPress={onPress} state={open === undefined ? undefined : { expanded: open }} testID={testID}>
-    <View style={[l.tool, { backgroundColor: icon === 'back' ? undefined : skin.quiet }]}>
-      <Icon name={icon} color={skin.ink} size={24} />
-      {count > 0 && <View style={[l.count, { backgroundColor: skin.sun }]}><Words as="small" bold color={onSun(skin)}>{count}</Words></View>}
+    <View style={[l.tool, { backgroundColor: icon === 'back' ? undefined : lit ? skin.sun : skin.quiet }]}>
+      <Icon name={icon} color={lit ? onSun(skin) : skin.ink} size={24} />
     </View>
   </Tap>;
 }
 
+const titles: Record<Area, string> = { all: 'All', ...familyName };
 /** Browse by area of the body: plain words in a row, each with how many there are. */
 export function Areas({ chosen, counts, choose }: { chosen: Area; counts: Record<Area, number>; choose(next: Area): void }) {
   const skin = useSkin();
