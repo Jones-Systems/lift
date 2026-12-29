@@ -6,7 +6,7 @@ export const p = {
   ...day,
   theme: {
     ...day.theme,
-    accent: '#f0c9a4', action: '#f2dcc0', onAction: '#1b2a33', ink: '#f6f0e7', muted: '#c3cdd0', card: '#ffffff1a', soft: '#ffffff1f', line: '#ffffff33',
+    accent: '#f0c9a4', action: '#f2dcc0', onAction: '#1b2a33', ink: '#f6f0e7', muted: '#d9dfe0', card: '#ffffff1a', soft: '#ffffff1f', line: '#ffffff33',
     /** Solid, for sheets. */ paper: '#22394a',
   },
   /** While a set is on. */

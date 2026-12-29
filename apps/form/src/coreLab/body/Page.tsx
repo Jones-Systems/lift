@@ -6,8 +6,8 @@ import {
 } from 'react-native';
 import { Icon, type IconName } from '../../features/shared/icons';
 import type { Theme } from '../contract';
-import { Back, Tick } from '../kit';
-import { Action, Type, useTypeScale } from '../pace/shared';
+import { Tick } from '../kit';
+import { Action, Back, Type, useTypeScale } from '../pace/shared';
 
 export type Navigation = { theme: Theme; back(): void; done(): void };
 
@@ -81,7 +81,7 @@ export function Page({
         </View>
         {pace && art}
         {children}
-        <View style={s.actions}>{actions}</View>
+        <View style={[s.actions, theme.id === 'pace' && s.apart]}>{actions}</View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -149,6 +149,7 @@ const s = StyleSheet.create({
   narrow: { fontSize: v3.typeSize.pt30, lineHeight: v3.leading.pt35, letterSpacing: v3.tracking.tight80 },
   accessibleTitle: { fontSize: v3.typeSize.pt23, lineHeight: v3.leading.pt28, letterSpacing: v3.tracking.tight40 },
   actions: { marginTop: 'auto', gap: v3.space.s6, paddingTop: v3.space.s4 },
+  apart: { gap: v3.space.s12 },
   check: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s12, borderWidth: v3.stroke.outline, padding: v3.space.s16, minHeight: v3.size.pt60 },
   link: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s16, paddingVertical: v3.space.s16, minHeight: v3.size.pt56, borderTopWidth: v3.stroke.line },
   linkDetail: { marginTop: v3.space.s4 },

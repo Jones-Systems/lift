@@ -13,7 +13,7 @@ import { SwapSheet } from './Swap';
 import { FigureCredit } from './TurnFigure';
 
 const adding = 'add';
-/** Everything taken out or traded since the page opened, so each can be undone where it happened. */
+/** Everything removed or swapped since the page opened, so each can be undone where it happened. */
 type Changes = {
   gone: { move: PaceMove; at: number }[]; swapped: Record<string, PaceMove>;
   /** The last change to the sets of one exercise. */ sets?: { id: string; text: string; before: Target[]; chosen: number };

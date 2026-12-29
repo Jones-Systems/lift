@@ -6,9 +6,10 @@ import { FIGURE_FLOOR } from '../../athlete3d/stage';
 import { p } from '../deep';
 import { Button, laneFor, Round, Txt, useLarge } from '../kit';
 import { clock, plural, setWords } from '../model';
-import { Counter, Line, run, useStill } from '../motion';
+import { Line, run, useStill } from '../motion';
 import { MovePicture } from '../readyMoves';
 import { FigureCredit } from '../TurnFigure';
+import { Changed } from './Changed';
 import { Clock } from './Clock';
 import { Person } from './Person';
 import { slotsOf, type Live } from './useSession';
@@ -64,16 +65,18 @@ export function Said({ live, short }: { live: Live; short: boolean }) {
   const lane = laneFor(move, p.color);
   const reps = entries.slice(entries.length - number).reduce((sum, one) => sum + one.reps, 0);
   const all = entries.length === plan.total;
-  const title = all ? 'That’s everything' : whole ? `That’s ${move.name.toLowerCase()} done` : `Nice, that’s set ${number}`;
-  const detail = all ? `All ${plural(plan.total, 'set')} done` : whole ? `${plural(number, 'set')}, ${plural(reps, 'rep')}` : `${move.name} · ${setWords(entry, unit)}`;
+  // On a small phone, larger words say it in fewer of them, so the clock stays on the first screen.
+  const brief = large && short;
+  const title = all ? 'That’s everything' : whole ? brief ? `${move.name} done` : `That’s ${move.name.toLowerCase()} done` : brief ? `Set ${number} done` : `Nice, that’s set ${number}`;
+  const detail = all ? plan.total === 1 ? 'One set done' : `All ${plan.total} sets done` : whole ? `${plural(number, 'set')}, ${plural(reps, 'rep')}` : `${move.name} · ${setWords(entry, unit)}`;
   return (
-    <View style={s.said}>
+    <View style={[s.said, brief && s.saidBrief]}>
       {!large && <Tick fill={lane.fill} ink={lane.deep} />}
       <View style={s.saidWords} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${title}. ${detail}`}>
         <Txt role={large || short ? 'lead' : 'title'}>{title}</Txt>
-        {!(large && short) && <Txt role="detail" color={p.theme.muted}>{detail}</Txt>}
+        {!brief && <Txt role="detail" color={w.dusk.muted}>{detail}</Txt>}
       </View>
-      <Button compact kind="soft" label="Undo" hint={`Opens set ${number} of ${move.name.toLowerCase()} again`} onPress={live.undo} testID="rest-undo" style={s.undo} />
+      <Button compact kind="soft" label="Undo" hint={`Opens set ${number} of ${move.name.toLowerCase()} again`} onPress={live.undo} testID="rest-undo" style={[s.undo, s.glass]} />
     </View>
   );
 }
@@ -107,22 +110,6 @@ function BreathWords({ breath }: { breath: SharedValue<number> }) {
   );
 }
 
-/** How much of the workout is done. The number rolls on a moment after the set was logged. */
-function Tally({ done, total }: { done: number; total: number }) {
-  const still = useStill();
-  const [shown, setShown] = useState(still ? done : done - 1);
-  useEffect(() => {
-    const timer = setTimeout(() => setShown(done), still ? 0 : w.time.count);
-    return () => clearTimeout(timer);
-  }, [done, still]);
-  return (
-    <View style={s.tally} accessible accessibilityLabel={`${done} of ${plural(total, 'set')} done`}>
-      <Counter value={String(shown)} size={p.type.body[0]} maxScale={3} label=" " />
-      <Txt color={p.theme.muted}>{`of ${total} sets done`}</Txt>
-    </View>
-  );
-}
-
 /** The rest itself: the time that is left beside someone breathing. */
 function Breather({ live, breath, width, short }: { live: Live; breath: SharedValue<number>; width: number; short: boolean }) {
   const { store } = live.rest;
@@ -149,7 +136,7 @@ function Breather({ live, breath, width, short }: { live: Live; breath: SharedVa
             </View>
           </>
         )}
-        <Tally done={live.entries.length} total={live.plan.total} />
+        <Txt color={w.dusk.muted}>{`${live.entries.length} of ${plural(live.plan.total, 'set')} done`}</Txt>
       </View>
     </View>
   );
@@ -163,36 +150,36 @@ export function Rest({ live, view, short, breath }: { live: Live; view: { width:
   if (!next || !last) return null;
   const over = rest.status === 'finished';
   const held = rest.status === 'paused';
-  const brief = large || view.width < 380;
   const fresh = next.number === 1;
   const [behind, ahead] = [last.move.name.toLowerCase(), next.move.name.toLowerCase()];
+  const backTo = fresh ? `Back to ${behind}` : `Back to set ${last.number}`;
+  const backHint = 'Look at that set again or change it';
   const upNext = (
     <View style={s.next}>
       {!large && <MovePicture move={next.move} kg={(live.draft ?? next.draft).kg} size={short ? w.next.markShort : w.next.mark} />}
       <View style={s.saidWords}>
         <Txt role={fresh ? 'lead' : 'strong'}>{fresh ? `Next, ${ahead}` : `${next.move.name} again`}</Txt>
-        <Txt role="detail" color={p.theme.muted}>{`Set ${next.number} of ${next.move.targets.length} · ${setWords(live.draft ?? next.draft, unit)}`}</Txt>
+        <Txt role="detail" color={w.dusk.muted}>{`Set ${next.number} of ${next.move.targets.length} · ${setWords(live.draft ?? next.draft, unit)}`}</Txt>
       </View>
     </View>
   );
   return (
     <View style={s.page}>
       <ScrollView testID="workout-rest" style={s.page} contentContainerStyle={[s.body, short && s.bodyShort]} alwaysBounceVertical={false}>
-        <Said live={live} short={short} />
-        {large && upNext}
+        {live.changed ? <Changed live={live} /> : <Said live={live} short={short} />}
         <Breather live={live} breath={breath} width={view.width - p.space.l * 2} short={short} />
         <View style={s.controls}>
-          {!over && <Button compact kind="soft" label="15 seconds less" text={brief ? '−15 sec' : '15 sec less'} onPress={() => rest.adjust(-15)} testID="rest-less" />}
-          {!over && <Round icon={held ? 'play' : 'pause'} label={held ? 'Carry on resting' : 'Hold the rest'} onPress={() => held ? rest.resume() : rest.pause()} testID="rest-hold" />}
-          <Button compact kind="soft" label="15 seconds more" text={brief ? '+15 sec' : '15 sec more'} onPress={() => rest.adjust(15)} testID="rest-more" />
+          {!over && <Button compact kind="soft" label="15 seconds less" text="−15 sec" onPress={() => rest.adjust(-15)} testID="rest-less" style={s.glass} />}
+          {!over && <Button compact kind="soft" label={held ? 'Carry on resting' : 'Hold the rest'} text={held ? 'Carry on' : 'Hold'} onPress={() => held ? rest.resume() : rest.pause()} testID="rest-hold" style={[s.glass, s.hold]} />}
+          <Button compact kind="soft" label="15 seconds more" text="+15 sec" onPress={() => rest.adjust(15)} testID="rest-more" style={s.glass} />
           {!large && !short && <View style={s.credit}><FigureCredit /></View>}
         </View>
-        {!large && upNext}
+        {upNext}
         {!large && short && <FigureCredit />}
       </ScrollView>
       <View style={[s.dock, short && s.dockShort]}>
-        <Button kind="soft" icon="chevron-left" label={fresh ? `Back to ${behind}` : `Back to set ${last.number}`} text={large ? 'Back' : fresh ? undefined : `Set ${last.number}`}
-          hint="Look at that set again or change it" onPress={() => live.open(entries.length - 1)} testID="rest-back" style={s.back} />
+        {large ? <Round icon="chevron-left" label={backTo} hint={backHint} onPress={() => live.open(entries.length - 1)} size={p.size.button} fill={w.dusk.soft} testID="rest-back" />
+          : <Button kind="soft" icon="chevron-left" label={backTo} text={fresh ? undefined : `Set ${last.number}`} hint={backHint} onPress={() => live.open(entries.length - 1)} testID="rest-back" style={[s.back, s.glass]} />}
         <Button label={fresh ? `Start ${ahead}` : 'Start next set'} text={large ? 'Start' : fresh ? undefined : `Start set ${next.number}`} trail="chevron-right" onPress={live.startNext} testID="rest-next" style={s.go} />
       </View>
     </View>
@@ -206,13 +193,16 @@ const s = StyleSheet.create({
   body: { flexGrow: 1, paddingHorizontal: p.space.l, gap: p.space.m, paddingTop: p.space.s, paddingBottom: p.space.xs },
   bodyShort: { gap: p.space.s, paddingTop: p.space.xxs },
   said: { flexDirection: 'row', alignItems: 'center', gap: p.space.m },
+  saidBrief: { gap: p.space.xs },
   saidWords: { flexShrink: 1, flexGrow: 1, flexBasis: 0 },
   undo: { flexShrink: 0, paddingHorizontal: p.space.m },
   scene: { flexGrow: 1, flexShrink: 1, justifyContent: 'center' },
   person: { position: 'absolute' },
   words: { gap: p.space.xxs },
   breathe: { flexDirection: 'row', flexWrap: 'wrap', columnGap: p.space.xs + 1 },
-  tally: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: p.space.xs },
+  // Darker than the light behind it, so words on it stay easy to read while the light swells.
+  glass: { backgroundColor: w.dusk.soft },
+  hold: { minWidth: t.hold },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: p.space.s },
   credit: { position: 'absolute', right: 0, top: -p.credit.lineHeight - p.space.s },
   next: { flexDirection: 'row', alignItems: 'center', gap: p.space.m },

@@ -5,7 +5,7 @@ import { Icon } from '../../features/shared/icons';
 import { usePace } from './app';
 import { timeInk } from './ChartMinutes';
 import { h } from './history.tokens';
-import { weeksOf, type Show, type Week } from './historyData';
+import { daysOf, weeksOf, type Show, type Week } from './historyData';
 import { SetsDone } from './historySets';
 import { Button, Choice, Head, p, Txt, useLarge } from './kit';
 import { dayName, dayStart, longMinutes, minutesOf, plural, shortDate, type PaceSession } from './model';
@@ -23,7 +23,7 @@ export function History() {
   const [show, setShow] = useState<Show>('all');
   const [open, setOpen] = useState<string | undefined>(focus);
   const [more, setMore] = useState(0);
-  // A snack taken out stays in its place as one line with Undo, and leaves for good with the page.
+  // A removed snack stays in its place as one line with Undo, and leaves for good with the page.
   const [out, setOut] = useState<readonly string[]>([]);
   const leaving = useRef(out);
   leaving.current = out;
@@ -64,13 +64,20 @@ export function History() {
           <View key={`${show}-${week.from}`} style={s.week}>
             <WeekHead week={week} index={w} out={out} unit={unit} />
             <View style={s.items}>
-              {week.items.map(item => (
-                <View key={item.id} ref={item.id === focus ? asked : undefined} collapsable={false} onLayout={item.id === focus ? arrive : undefined}>
-                  {out.includes(item.id)
-                    ? <Changed testID={`removed-${item.id}`} text={`${item.plan.name} taken out`} undo={() => setOut(old => old.filter(id => id !== item.id))} />
-                    : <Entry item={item} open={open === item.id} welcome={item.id === focus} toggle={toggle} recap={recap} remove={remove} unit={unit} />}
-                </View>
-              ))}
+              {daysOf(week.items).map(day => {
+                // The date stands once beside the first entry of its day.
+                const first = day.items[0].id;
+                return day.items.map(item => (
+                  <View key={item.id} ref={item.id === focus ? asked : undefined} collapsable={false} onLayout={item.id === focus ? arrive : undefined}>
+                    {out.includes(item.id)
+                      ? <View style={s.gone}>
+                          <When at={item.savedAt} shown={item.id === first} />
+                          <Changed testID={`removed-${item.id}`} text="Snack removed" undo={() => setOut(old => old.filter(id => id !== item.id))} />
+                        </View>
+                      : <Entry item={item} dated={item.id === first} open={open === item.id} welcome={item.id === focus} toggle={toggle} recap={recap} remove={remove} unit={unit} />}
+                  </View>
+                ));
+              })}
             </View>
           </View>
         ))}
@@ -127,10 +134,21 @@ function DayLine({ work, snack, delay, play }: { work: number; snack: number; de
   );
 }
 
-/** A workout has a full row on its own surface. A snack is one short line between them. */
-const Entry = memo(function Entry({ item, open, welcome, toggle, recap, remove, unit }: {
-  item: PaceSession; open: boolean; welcome: boolean; toggle(id: string): void; recap(id: string): void; remove(id: string): void; unit: Unit;
+/** The day in the left column. It is empty for a second entry on the same day. */
+function When({ at, shown }: { at: number; shown: boolean }) {
+  const large = useLarge();
+  return (
+    <View style={[s.date, large && s.dateLarge]}>
+      {shown && <Txt role="small" color={p.theme.muted} lines={1}>{dayName(at)} <Txt role="small" color={p.theme.ink} style={s.number}>{new Date(at).getDate()}</Txt></Txt>}
+    </View>
+  );
+}
+
+/** A workout is a tall row with its name in large letters. A snack is one quiet line with a dot. */
+const Entry = memo(function Entry({ item, dated, open, welcome, toggle, recap, remove, unit }: {
+  item: PaceSession; dated: boolean; open: boolean; welcome: boolean; toggle(id: string): void; recap(id: string): void; remove(id: string): void; unit: Unit;
 }) {
+  const large = useLarge();
   const lifted = liftedIn(item, unit);
   const minutes = `${minutesOf(item.seconds)} min`;
   const day = dayName(item.savedAt, 'long');
@@ -138,39 +156,48 @@ const Entry = memo(function Entry({ item, open, welcome, toggle, recap, remove, 
   const facts = [minutes, item.snack ? '' : lifted ? spelled(lifted, false, unit) : 'bodyweight', item.snack ? '' : plural(item.entries.length, 'set')].filter(Boolean).join(' · ');
   const time = new Date(item.savedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   const label = `${day}, ${shortDate(item.savedAt)}. ${item.plan.name}. ${facts}${item.snack ? ' snack' : ''}.`;
+  const date = <When at={item.savedAt} shown={dated} />;
   if (item.snack) {
+    const reps = item.entries.reduce((sum, entry) => sum + entry.reps, 0);
     return (
       <View>
-        <Tap testID={`history-${item.id}`} label={label} state={{ expanded: open }} onPress={() => toggle(item.id)} style={s.snack} give={0.985}>
-          <View style={s.snackLine} />
-          <View style={s.brief}><Txt role="detail">{item.plan.name}</Txt><Txt role="small" color={p.theme.muted}>{`${dayName(item.savedAt)}, ${minutes}`}</Txt></View>
-          <Turn open={open} />
+        <Tap testID={`history-${item.id}`} label={label} state={{ expanded: open }} onPress={() => toggle(item.id)} style={[s.snack, large && s.stack]} give={0.985}>
+          {date}
+          <View style={s.across}>
+            <View style={s.dot} />
+            <View style={s.brief}><Txt role="small">{item.plan.name}</Txt><Txt role="small" color={p.theme.muted}>{minutes}</Txt></View>
+            <Turn open={open} />
+          </View>
         </Tap>
         <Unroll open={open}>
-          <View style={s.snackIn}>
-            <Txt role="detail" color={p.theme.muted}>{`${day}, ${shortDate(item.savedAt)} at ${time}. ${item.entries.length ? plural(item.entries.reduce((sum, entry) => sum + entry.reps, 0), 'rep') + ' in a short exercise snack.' : 'A short exercise snack.'}`}</Txt>
-            <Button compact kind="plain" label="Take this out" onPress={() => remove(item.id)} style={s.start} testID={`remove-${item.id}`} />
+          <View style={[s.snackIn, large && s.flush]}>
+            <Txt role="detail" color={p.theme.muted}>{`Saved at ${time}.${reps ? ` ${plural(reps, 'rep')} in all.` : ''}`}</Txt>
+            <Button compact kind="plain" label={`Remove ${item.plan.name}`} text="Remove" onPress={() => remove(item.id)} style={s.start} testID={`remove-${item.id}`} />
           </View>
         </Unroll>
       </View>
     );
   }
   return (
-    <View style={s.workout}>
+    <View>
       <Arrival play={welcome} />
-      <Tap testID={`history-${item.id}`} label={label} state={{ expanded: open }} onPress={() => toggle(item.id)} style={s.row} give={0.985}>
-        <View style={s.words}>
-          <Txt role="lead">{item.plan.name}</Txt>
-          <Txt role="detail">{`${day}, ${shortDate(item.savedAt)}`}</Txt>
-          <Txt role="detail" color={p.theme.muted}>{[minutes, sets, lifted ? spelled(lifted, false, unit) : 'bodyweight'].join(' · ')}</Txt>
+      <Tap testID={`history-${item.id}`} label={label} state={{ expanded: open }} onPress={() => toggle(item.id)} style={[s.row, large && s.stack]} give={0.985}>
+        <View style={s.level}>{date}</View>
+        <View style={s.across}>
+          <View style={s.words}>
+            <Txt role="lead">{item.plan.name}</Txt>
+            <Txt role="detail" color={p.theme.muted}>{[minutes, sets, lifted ? spelled(lifted, false, unit) : 'bodyweight'].join(' · ')}</Txt>
+          </View>
+          <Turn open={open} />
         </View>
-        <Turn open={open} />
       </Tap>
       <Unroll open={open}>
         <View style={s.inside}>
           <SetsDone item={item} unit={unit} />
-          <Txt role="small" color={p.theme.muted}>Saved at {time}</Txt>
-          <Button compact kind="soft" label="Open the recap" trail="arrow-right" onPress={() => recap(item.id)} style={s.recap} testID={`open-recap-${item.id}`} />
+          <View style={s.after}>
+            <Txt role="small" color={p.theme.muted}>Saved at {time}</Txt>
+            <Button compact kind="soft" label="Open the recap" trail="arrow-right" onPress={() => recap(item.id)} style={s.recap} testID={`open-recap-${item.id}`} />
+          </View>
           <FigureCredit />
         </View>
       </Unroll>
@@ -206,16 +233,25 @@ const s = StyleSheet.create({
   day: { gap: p.space.xxs, transformOrigin: 'bottom' },
   line: { width: h.rhythm.line, borderRadius: h.rhythm.line / 2 },
   quiet: { width: h.rhythm.line, height: p.size.ring, borderRadius: p.size.ring, backgroundColor: p.theme.line },
-  items: { gap: p.space.xs },
-  workout: { backgroundColor: p.theme.card, borderRadius: p.radius.l, paddingHorizontal: p.space.ml },
-  arrival: { borderRadius: p.radius.l, backgroundColor: p.color.chalk },
-  row: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, paddingVertical: p.space.m },
+  /** One soft surface holds the whole week. */
+  items: { backgroundColor: p.theme.card, borderRadius: p.radius.xl, paddingVertical: p.space.s, paddingLeft: p.space.ml, paddingRight: p.space.m },
+  arrival: { left: -p.space.s, right: -p.space.xs, borderRadius: p.radius.l, backgroundColor: p.color.chalk },
+  date: { width: h.date },
+  dateLarge: { width: 'auto' },
+  number: { fontFamily: p.theme.bold },
+  level: { paddingTop: p.space.xs },
+  across: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: p.space.s },
+  row: { flexDirection: 'row', gap: p.space.s, paddingVertical: p.space.m },
+  stack: { flexDirection: 'column', alignItems: 'stretch', gap: 0, paddingVertical: p.space.s },
   inside: { paddingBottom: p.space.ml, gap: p.space.sm },
-  recap: { alignSelf: 'flex-start', backgroundColor: p.color.chalk },
+  after: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: p.space.s },
+  recap: { backgroundColor: p.color.chalk },
   start: { alignSelf: 'flex-start', paddingHorizontal: 0 },
-  snack: { flexDirection: 'row', alignItems: 'center', gap: p.space.sm, minHeight: p.size.touch, paddingLeft: p.space.s, paddingRight: p.space.ml },
+  snack: { flexDirection: 'row', alignItems: 'center', gap: p.space.s, minHeight: p.size.touch },
   brief: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: p.space.s },
-  snackLine: { width: h.snackLine, height: h.snackHigh, borderRadius: h.snackLine, backgroundColor: timeInk.snacks },
-  snackIn: { paddingLeft: p.space.s + p.space.sm + h.snackLine, paddingRight: p.space.ml, paddingBottom: p.space.xs },
+  dot: { width: h.dot, height: h.dot, borderRadius: h.dot / 2, backgroundColor: timeInk.snacks },
+  snackIn: { paddingLeft: h.date + p.space.s + h.dot + p.space.s },
+  flush: { paddingLeft: h.dot + p.space.s },
+  gone: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: p.space.s },
   none: { gap: p.space.s, paddingVertical: p.space.xl },
 });

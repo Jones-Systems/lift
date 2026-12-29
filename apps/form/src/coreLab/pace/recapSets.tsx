@@ -55,7 +55,7 @@ function Row({ move, mine, unit, most, after, fresh }: {
           {room > 0 && (seen || !fresh) && mine.map((entry, i) => {
             const delay = r.line.wait + (after + before) * r.line.reps;
             before += entry.reps;
-            return <Stretch key={i} width={Math.max(r.line.high, entry.reps * each)} color={laneFor(move).fill} play={fresh} delay={delay} duration={entry.reps * r.line.reps} />;
+            return <Stretch key={i} width={Math.max(r.line.high, entry.reps * each)} color={laneFor(move, r.marks).fill} play={fresh} delay={delay} duration={entry.reps * r.line.reps} />;
           })}
         </View>
       </View>

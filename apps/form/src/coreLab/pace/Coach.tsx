@@ -4,11 +4,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../../features/shared/motion';
 import { usePace } from './app';
 import { Button, p, Round, Txt, useLarge } from './kit';
+import type { PacePlan } from './model';
 import { PaceScroll, Stride, Tap, useStill } from './motion';
 import { previewText } from './textSize';
 import { Writing } from './coachFace';
-import { Answer, Opener, Suggestion, Theirs, Yours, type Message } from './coachTalk';
-import { answer, gather, openers, type Around, type Offer } from './coachWords';
+import { Answer, Opener, Suggestion, Theirs, Yours, type Message, type When } from './coachTalk';
+import { answer, changeRest, gather, openers, type Around, type Offer } from './coachWords';
 import { c } from './coach.tokens';
 
 /** The conversation outlives a visit to another tab. It starts afresh in a new walkthrough, and when asked from inside a workout. */
@@ -44,17 +45,31 @@ export function Coach() {
     const id = messages.length;
     setMessages(old => [...old.map(message => ({ ...message, waiting: false })), { id, you: { text: words } }, { id: id + 1, reply: answer(words, around), waiting: !still }]);
   };
-  const change = (id: number, used: Message['used']) => setMessages(old => old.map(message => message.id === id ? { ...message, used } : message));
-  const use = (id: number, offer: Offer) => {
-    const after = offer.make(plan);
-    app.setPlan(after);
-    change(id, { before: plan, after });
+  const change = (id: number, used: NonNullable<Message['used']>) => setMessages(old => old.map(message => message.id === id ? { ...message, used: { ...message.used, ...used } } : message));
+  /** Puts a changed plan under the open workout. Its logged sets stay. */
+  const replan = (next: PacePlan) => {
+    if (!active) return;
+    const { pending: _pending, ...open } = active;
+    app.change({ ...open, plan: next });
+  };
+  const use = (id: number, offer: Offer, when: When) => {
+    if (when === 'now') {
+      if (!active) return;
+      const after = changeRest(active, offer);
+      replan(after);
+      change(id, { now: { before: active.plan as PacePlan, after, at: active.entries.length } });
+    } else {
+      const after = offer.make(plan);
+      app.setPlan(after);
+      change(id, { next: { before: plan, after } });
+    }
     haptic('success');
   };
-  const undo = (message: Message) => {
-    if (!message.used) return;
-    app.setPlan(message.used.before);
-    change(message.id, { ...message.used, undone: true });
+  const undo = ({ id, used }: Message, when: When) => {
+    const made = used?.[when];
+    if (!made) return;
+    if (when === 'now') replan(made.before); else app.setPlan(made.before);
+    change(id, { [when]: { ...made, undone: true } });
   };
   /** Follows the talk to its newest line. A new answer taller than the page is shown from its first line instead. */
   const follow = (animated: boolean) => requestAnimationFrame(() => {
@@ -65,7 +80,7 @@ export function Coach() {
   });
   const last = messages.at(-1);
   // Making a change or taking it back alters the last card, and its new words stay in view.
-  const settled = last?.used && (last.used.undone ? 'undone' : 'done');
+  const settled = last?.used && [last.used.now, last.used.next].map(made => made ? made.undone ? 'undone' : 'done' : '').join();
   useEffect(() => {
     if (settled) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: !still }));
   }, [settled, still]);
@@ -93,7 +108,7 @@ export function Coach() {
         ) : message.reply && (
           <Answer key={message.id} reply={message.reply} used={message.used} playing={message.id === watching}
             onPlace={message === last ? (y, high) => { newest.current = { id: message.id, y, high }; follow(!still); } : undefined}
-            use={offer => use(message.id, offer)} undo={() => undo(message)} go={to => { if (to === 'move') app.reschedule?.(); else app.go(to); }} />
+            use={(offer, when) => use(message.id, offer, when)} undo={when => undo(message, when)} go={to => { if (to === 'move') app.reschedule?.(); else app.go(to); }} />
         ))}
       </PaceScroll>
       {!!next.length && !waiting && (

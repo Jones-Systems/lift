@@ -4,10 +4,10 @@ import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import { PressFeedback } from '../../features/shared/motionPrimitives';
 import type { Direction, Theme } from '../contract';
-import { useTypeScale } from '../pace/shared';
+import { roomy, useTypeScale } from '../pace/shared';
 import { Activity, CheckIn } from './Activity';
 import { Face, Print } from './art';
-import { GroupGoal, useTabLine } from '../pace/groupViews';
+import { GroupGoal, KnownAs, useTabLine } from '../pace/groupViews';
 import { choiceProps } from './choices';
 import { Manage, Safety } from './Manage';
 import { addPost, goal, listedAliases, sampleGuest, visibleCheckIns, type PeerPost, type Room } from './model';
@@ -34,7 +34,7 @@ function Tabs({ theme, tab, select, panel }: { theme: Theme; tab: Tab; select(ta
           <PressFeedback key={label} accessibilityLabel={label} nativeID={`${panel}-${label}`}
             {...choiceProps('tab', selected, () => select(label))}
             {...(Platform.OS === 'web' && { 'aria-controls': panel })}
-            style={[styles.tab, !large && s.fill, { borderBottomColor: selected && !sliding ? theme.action : 'transparent' }]}>
+            style={[styles.tab, roomy(theme), !large && s.fill, { borderBottomColor: selected && !sliding ? theme.action : 'transparent' }]}>
             <Type theme={theme} role="strong" color={selected ? theme.action : theme.muted}
               style={theme.id !== 'pace' && styles.tabLabel}>{label}</Type>
           </PressFeedback>
@@ -150,9 +150,9 @@ export function GroupRoom({ design, reduced, room, change, back, leave, backLabe
       trailing={<Link theme={theme} label="Manage" icon="settings-2" onPress={manage} />}>
       <View style={s.close}>
         <Heading theme={theme} title={room.group.title} />
-        <Caption theme={theme} icon={room.muted ? 'bell-off' : 'circle-check'}>
+        {theme.id === 'pace' ? <KnownAs room={room} change={manage} /> : <Caption theme={theme} icon={room.muted ? 'bell-off' : 'circle-check'}>
           Joined as {room.alias}{room.muted ? ' · Muted' : ''} · Local demo
-        </Caption>
+        </Caption>}
       </View>
       <Tabs theme={theme} tab={tab} select={select} panel={panel} />
       <View style={styles.panel} nativeID={panel}

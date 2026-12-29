@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { Entrance } from '../../features/shared/motionPrimitives';
 import type { ScreenProps } from '../contract';
 import { usePressGuard } from '../usePressGuard';
+import { knownAs } from '../pace/groupViews';
 import { Print } from './art';
 import { Directory } from './Directory';
 import { addPost, availableGroups, wins, type Post, type Room } from './model';
@@ -102,7 +103,7 @@ export function Share({ design, reduced, rooms, shared, change, leave, back }: P
     <Page theme={theme} back={() => { setWelcome(undefined); setStep('choose'); }} trailing={cancel} testID="groups-share-write">
       <Print theme={theme} art={room.group.art} />
       {welcome && <Confirmation theme={theme} message={welcome} />}
-      <Heading theme={theme} title="Pick a win" detail={`For ${room.group.title}, as ${room.alias}.`} />
+      <Heading theme={theme} title="Pick a win" detail={theme.id === 'pace' ? `For ${room.group.title}. ${knownAs(room.alias)}` : `For ${room.group.title}, as ${room.alias}.`} />
       <RadioList theme={theme} label="Pick a win" options={wins} selected={text} choose={setText} />
       <Caption theme={theme} icon="eye">You’ll see the exact post before you share.</Caption>
       <Action theme={theme} label="Preview post" onPress={() => { confirmed.current = false; setStep('review'); }} />

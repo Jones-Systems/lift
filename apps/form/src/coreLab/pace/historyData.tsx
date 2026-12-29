@@ -23,6 +23,17 @@ export function weeksOf(history: readonly PaceSession[], show: Show, now: number
   });
 }
 
+/** The entries of a week by day, newest day first, and the workout of a day before its snacks. */
+export function daysOf(items: readonly PaceSession[]) {
+  const days: { at: number; items: PaceSession[] }[] = [];
+  for (const item of items) {
+    const at = dayStart(item.savedAt);
+    const last = days.at(-1);
+    if (last?.at === at) last.items.push(item); else days.push({ at, items: [item] });
+  }
+  return days.map(day => ({ ...day, items: [...day.items.filter(item => !item.snack), ...day.items.filter(item => item.snack)] }));
+}
+
 /** Sets of one workout, gathered by exercise in the order they were done. */
 export function setsByMove(item: PaceSession) {
   const groups: { id: string; name: string; sets: PaceSession['entries'] }[] = [];

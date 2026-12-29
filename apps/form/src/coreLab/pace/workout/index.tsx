@@ -63,7 +63,7 @@ function Open({ session }: { session: Session }) {
           {stage !== 'review' && <Button kind="plain" compact label="Finish" hint="Look back at your sets before saving" onPress={live.review} testID="workout-finish" style={s.finish} />}
         </View>
       </View>
-      <Track plan={live.plan} done={live.entries.length} width={view.width} short={short} />
+      <Track plan={live.plan} done={live.entries.length} skipped={live.skipped} width={view.width} short={short} />
       {stage === 'set' && <SetScreen key={live.changing ? `again-${live.changing.at}` : `set-${live.entries.length}`} live={live} view={view} short={short} open={open} />}
       {stage === 'rest' && <Rest key={live.entries.length} live={live} view={view} short={short} breath={breath} />}
       {stage === 'paused' && <Paused live={live} short={short} open={open} />}

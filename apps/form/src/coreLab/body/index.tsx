@@ -22,7 +22,7 @@ function Consent({ theme, back, done, method, accept }: Navigation & { method: M
     <Page theme={theme} back={back} done={done} id={`consent-${method}`} context="Private preview"
       title={photo ? 'Before the photo demo' : 'Before you enter lengths'}
       detail={photo
-        ? 'Two drawings stand in for photos. The demo never opens your camera or photo library.'
+        ? `Two ${theme.id === 'pace' ? 'pictures' : 'drawings'} stand in for photos. The demo never opens your camera or photo library.`
         : 'Use made-up numbers to try this out. Your phone’s keyboard may remember what you type.'}
       actions={
         <>

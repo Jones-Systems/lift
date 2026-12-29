@@ -3,13 +3,13 @@ import { StyleSheet, View, type ScrollView } from 'react-native';
 import { usePace } from './app';
 import { SetsDone } from './historySets';
 import { Button, p, Txt } from './kit';
-import { bodyParts, dayName, dayStart, edit, longMinutes, minutesOf, plural, shortDate, type PaceMove, type PacePlan, type PaceSession } from './model';
+import { bodyParts, dayName, dayStart, edit, longMinutes, minutesOf, plural, shortDate, whenWord, type PaceMove, type PacePlan, type PaceSession } from './model';
 import { PaceScroll, Stride, useStill } from './motion';
 import { g } from './plan.tokens';
 import { Ahead, MoveList } from './planAhead';
 import { putBack } from './planChange';
 import { Changed, Facts, Group, MoveRow } from './planMove';
-import { useDays, Week, weekWords, type Day } from './planWeek';
+import { movedPart, useDays, useMoved, Week, weekWords, type Day } from './planWeek';
 import { SwapSheet } from './Swap';
 import { FigureCredit } from './TurnFigure';
 
@@ -18,8 +18,6 @@ function spoken(parts: string[]) {
   const words = parts.map((part, i) => i ? part.toLowerCase() : part);
   return words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0] ?? '';
 }
-/** "Morning" becomes "morning", and "6:30 PM" stays as it is. */
-const lower = (part: string) => /\d/.test(part) ? part : part.toLowerCase();
 const factsOf = (plan: PacePlan) => [longMinutes(plan.minutes), plural(plan.total, 'set'), spoken(bodyParts(plan))];
 
 export function Plan() {
@@ -36,6 +34,9 @@ export function Plan() {
   // Once today is saved, the exercises that are finished carry a tick here too.
   const finished = (move: PaceMove) => !app.active && !!app.latest && app.latest.entries.filter(entry => entry.moveId === move.id).length >= move.sets;
   const day = days.find(one => one.at === chosen) ?? days[0];
+  const away = useMoved();
+  // A moved workout takes its place among the ones to come.
+  const ahead = away ? [...upcoming.map(item => ({ ...item, moved: false })), { at: away.at, plan, moved: true, part: away.part }].sort((a, b) => a.at - b.at) : upcoming;
 
   const toggle = (id: string) => {
     if (open === id) { setOpen(''); return; }
@@ -65,7 +66,7 @@ export function Plan() {
             <View style={s.top}><Txt role="title">This week</Txt><Txt role="detail" color={p.theme.muted}>{weekWords(days)}</Txt></View>
             <Week days={days} chosen={chosen} choose={at => { choose(at); setOpen(''); }} />
           </View>
-          {!plan.total ? <Resting /> : day.today ? <>
+          {!plan.total ? <Resting /> : day.today ? away && !app.active ? <Stride key="away" from="below" far={10}><Free {...away} /></Stride> : <>
             <Workout />
             <Group>
               {plan.moves.map((move, i) => (
@@ -76,7 +77,7 @@ export function Plan() {
               ))}
             </Group>
           </> : <Stride key={day.at} from="below" far={10}><Other day={day} /></Stride>}
-          {!!upcoming.length && plan.total > 0 && <Ahead items={upcoming} now={now} unit={profile.unit} room={room} />}
+          {!!ahead.length && plan.total > 0 && <Ahead items={ahead} now={now} unit={profile.unit} room={room} />}
           {plan.total > 0 && <FigureCredit />}
         </PaceScroll>
       </View>
@@ -91,10 +92,10 @@ function Workout() {
   const app = usePace();
   const { plan, active, latest, moved, reschedule } = app;
   const done = !active && !!latest;
-  const [day, part] = moved?.split(' · ') ?? [];
-  const away = !done && !active && !!day && day !== 'Today';
-  const when = active ? 'You have this one open' : done ? latest.entries.length < latest.plan.total ? 'A good start is saved' : 'Done for today'
-    : away ? `Moved to ${day.replace('Tomorrow', 'tomorrow')}${part ? `, ${lower(part)}` : ''}` : part ? `Today, ${lower(part)}` : 'Today';
+  const away = useMoved();
+  const part = movedPart(moved);
+  const when = active ? away ? `Open now, set for ${dayName(away.at, 'long')}` : 'You have this one open'
+    : done ? latest.entries.length < latest.plan.total ? 'A good start is saved' : 'Done for today' : part ? `Today, ${part}` : 'Today';
   return (
     <View style={s.workout}>
       <View>
@@ -108,10 +109,29 @@ function Workout() {
           label={active ? 'Pick up where you left off' : app.resumeSaved ? 'Finish the rest of it' : 'Start workout'} />}
       <View style={s.quiet}>
         <Button kind="plain" compact style={s.link} icon="pencil" label="Edit workout" testID="plan-edit" onPress={() => app.go('edit')} />
-        {reschedule && <Button kind="plain" compact style={s.link} icon="calendar-clock" label={away ? 'Change the day' : 'Move it'} hint="Pick another day or time" onPress={reschedule} />}
+        {reschedule && <Button kind="plain" compact style={s.link} icon="calendar-clock" label="Move it" hint="Pick another day or time" onPress={reschedule} />}
         {done && !app.resumeSaved && <Button kind="plain" compact style={s.link} icon="play" label="Do it again" onPress={app.start} />}
       </View>
       {active && <Txt role="detail" color={p.theme.muted}>Changes you make here are for next time. The workout you have open stays as it is.</Txt>}
+    </View>
+  );
+}
+
+/** Today, once its workout waits on another day. */
+function Free({ at, part }: { at: number; part?: string }) {
+  const { now, plan, start, reschedule } = usePace();
+  const day = whenWord(at, now) === 'Tomorrow' ? 'tomorrow' : `${dayName(at, 'long')}, ${shortDate(at)}`;
+  return (
+    <View style={s.workout} testID="plan-free">
+      <View>
+        <Txt role="strong" color={p.theme.accent}>Today</Txt>
+        <Txt role="display">Nothing planned today</Txt>
+        <Txt>{`${plan.name} is now set for ${day}${part ? `, ${part}` : ''}.`}</Txt>
+      </View>
+      <View style={[s.quiet, s.close]}>
+        {reschedule && <Button kind="plain" compact style={s.link} icon="calendar-clock" label="Change the day" onPress={reschedule} />}
+        <Button kind="plain" compact style={s.link} icon="play" label="Do it today" testID="plan-start" onPress={start} />
+      </View>
     </View>
   );
 }
@@ -124,15 +144,19 @@ function Other({ day }: { day: Day }) {
   return (
     <View style={s.day} testID="plan-day">
       {day.saved.map(item => <Saved key={item.id} item={item} date={date} open={() => openRecap(item.id)} history={() => go('history', item.id)} />)}
-      {day.planned.map(({ plan, moved }) => (
+      {day.planned.map(({ plan, moved, part }) => (
         <View key={plan.name} style={s.workout}>
           <View>
-            <Txt role="strong" color={p.theme.accent}>{moved ? `${date}, moved from today` : `${date}, planned`}</Txt>
+            <Txt role="strong" color={p.theme.accent}>{moved ? `${date}${part ? `, ${part}` : ''}` : `${date}, planned`}</Txt>
             <Txt role="display">{plan.name}</Txt>
             <Facts role="detail" color={p.theme.ink} facts={factsOf(plan)} />
           </View>
+          {moved && <View style={s.quiet}>
+            <Txt role="detail" color={p.theme.muted}>Moved from today</Txt>
+            {reschedule && <Button kind="plain" compact style={s.link} icon="calendar-clock" label="Change the day" onPress={reschedule} />}
+          </View>}
           <Group><View style={s.inside}><MoveList plan={plan} unit={unit} /></View></Group>
-          {moved && reschedule ? <Button kind="soft" compact icon="calendar-clock" label="Change the day" onPress={reschedule} />
+          {moved ? <Button kind="soft" compact icon="pencil" label="Edit workout" onPress={() => go('edit')} />
             : <Txt role="detail" color={p.theme.muted}>You can change it on the day.</Txt>}
         </View>
       ))}
@@ -232,5 +256,6 @@ const s = StyleSheet.create({
   day: { gap: p.space.l },
   inside: { paddingHorizontal: p.space.xs },
   quiet: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: p.space.s },
+  close: { columnGap: 0 },
   link: { paddingHorizontal: p.space.s, marginLeft: -p.space.s, marginRight: p.space.s },
 });

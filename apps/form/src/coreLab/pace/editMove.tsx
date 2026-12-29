@@ -1,6 +1,7 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, type IconName } from '../../features/shared/icons';
 import { displayLoad, formatNumber, kgFromDisplay, loadStep } from '../../features/training/model';
 import type { Profile } from '../contract';
@@ -54,7 +55,8 @@ function Dial({ label, value, unit, down, up, atLeast, atMost, testID }: {
     <View style={s.dial}>
       <Step icon="minus" label={`Less, ${label.toLowerCase()}`} onStep={down} disabled={atLeast} testID={`${testID}-less`} />
       <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${value} ${unit}`} style={s.value}>
-        <Counter value={value} size={e.dial.number} align="center" />
+        {/* Another set has its own number, so it does not turn over from the last one. */}
+        <Counter key={label} value={value} size={e.dial.number} align="center" />
         <Txt role="small" center color={p.theme.muted}>{unit}</Txt>
       </View>
       <Step icon="plus" label={`More, ${label.toLowerCase()}`} onStep={up} disabled={atMost} testID={`${testID}-more`} />
@@ -67,18 +69,71 @@ function SetChoice({ set, index, line, unit, weighted, chosen, choose }: {
   set: Target; index: number; line: string; unit: Unit; /** Whether any set of the exercise uses a weight. */ weighted: boolean; chosen: boolean; choose(): void;
 }) {
   const scale = Math.max(1, useTextScale());
+  const large = useLarge();
   const still = useStill();
   const on = useSharedValue(chosen ? 1 : 0);
   useEffect(() => { on.value = still ? Number(chosen) : withTiming(Number(chosen), run(200)); }, [chosen, on, still]);
   const under = useAnimatedStyle(() => ({ transform: [{ scaleX: on.value }], opacity: on.value > 0.02 ? 1 : 0 }));
   return (
     <Tap role="radio" label={`Set ${index + 1}. ${setWords(set, unit)}`} state={{ checked: chosen }} feel="selection" onPress={choose} testID={`edit-set-${index + 1}`}
-      style={[s.set, { minWidth: e.set.wide * scale }, chosen && s.setOn]}>
+      style={[s.set, { minWidth: (large ? e.set.wideLarge : e.set.wide) * scale }, chosen && s.setOn]}>
       <Txt role="small" color={p.theme.muted}>{`Set ${index + 1}`}</Txt>
       <Txt role="strong">{plural(set.reps, 'rep')}</Txt>
       {weighted && <Txt role="small" color={p.theme.muted}>{weightWord(set.kg, unit)}</Txt>}
       <Animated.View style={[s.under, { backgroundColor: line }, under]} />
     </Tap>
+  );
+}
+
+/** The sets run on past this edge: they fade into the surface under them. */
+function Edge({ side }: { side: 'left' | 'right' }) {
+  const id = `edge${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  return (
+    <View pointerEvents="none" style={[s.edge, side === 'left' ? s.edgeLeft : s.edgeRight]}>
+      <Svg width="100%" height="100%" preserveAspectRatio="none">
+        <Defs><LinearGradient id={id} x1={side === 'left' ? 0 : 1} y1="0" x2={side === 'left' ? 1 : 0} y2="0">
+          <Stop offset={0.15} stopColor={e.set.fade} stopOpacity={1} />
+          <Stop offset={1} stopColor={e.set.fade} stopOpacity={0} />
+        </LinearGradient></Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
+}
+
+/** The sets side by side. The chosen one is always whole on screen, with a little of its neighbours. */
+function Strip({ at, children }: { at: number; children: ReactNode[] }) {
+  const still = useStill();
+  const scroll = useRef<ScrollView>(null);
+  const places = useRef<Record<number, { x: number; width: number }>>({});
+  const view = useRef({ x: 0, width: 0, all: 0 });
+  const [more, setMore] = useState({ left: false, right: false });
+  const look = () => {
+    const { x, width, all } = view.current;
+    const left = x > 2; const right = x + width < all - 2;
+    setMore(old => old.left === left && old.right === right ? old : { left, right });
+  };
+  const reveal = useCallback(() => {
+    const place = places.current[at]; const { x, width } = view.current;
+    if (!place || !width) return;
+    const to = Math.max(0, place.x - e.set.peek < x ? place.x - e.set.peek : Math.max(x, place.x + place.width + e.set.peek - width));
+    if (Math.abs(to - x) > 1) scroll.current?.scrollTo({ x: to, animated: !still });
+  }, [at, still]);
+  useEffect(reveal, [reveal]);
+  return (
+    <View style={s.strip}>
+      <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.stripRow} scrollEventThrottle={16}
+        accessibilityRole="radiogroup" accessibilityLabel="Which set to change"
+        onLayout={event => { view.current.width = event.nativeEvent.layout.width; look(); reveal(); }}
+        onContentSizeChange={all => { view.current.all = all; look(); reveal(); }}
+        onScroll={event => { view.current.x = event.nativeEvent.contentOffset.x; look(); }}>
+        {children.map((child, i) => (
+          <View key={i} style={s.slot} onLayout={({ nativeEvent: { layout } }) => { places.current[i] = { x: layout.x, width: layout.width }; if (i === at) reveal(); }}>{child}</View>
+        ))}
+      </ScrollView>
+      {more.left && <Edge side="left" />}
+      {more.right && <Edge side="right" />}
+    </View>
   );
 }
 
@@ -91,7 +146,6 @@ export function EditRow({ move, index, last, only, unit, open, toggle, chosen, c
 }) {
   const large = useLarge();
   const still = useStill();
-  const strip = useRef<ScrollView>(null);
   const count = move.targets.length;
   const at = Math.min(chosen, count - 1);
   const set = move.targets[at];
@@ -100,12 +154,9 @@ export function EditRow({ move, index, last, only, unit, open, toggle, chosen, c
   const line = laneFor(move).fill;
   const alike = move.targets.every(target => target.reps === set.reps && target.kg === set.kg);
   const weighted = move.targets.some(target => target.kg > 0);
-  const seen = useRef(count);
-  useEffect(() => {
-    // A new set lands at the end of the row, which may be past the edge.
-    if (count > seen.current) strip.current?.scrollToEnd({ animated: !still });
-    seen.current = count;
-  }, [count, still]);
+  const sets = move.targets.map((target, i) => (
+    <SetChoice key={i} set={target} index={i} line={line} unit={unit} weighted={weighted} chosen={i === at} choose={() => choose(i)} />
+  ));
   const turned = useSharedValue(open ? 1 : 0);
   useEffect(() => { turned.value = still ? Number(open) : withTiming(Number(open), run(260)); }, [open, still, turned]);
   const surface = useAnimatedStyle(() => ({ opacity: turned.value }));
@@ -125,14 +176,13 @@ export function EditRow({ move, index, last, only, unit, open, toggle, chosen, c
       {note}
       <Unroll open={open}>
         <View style={s.panel}>
-          <View style={s.sets}>
-            <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} style={s.strip} contentContainerStyle={s.stripRow}
-              accessibilityRole="radiogroup" accessibilityLabel="Which set to change">
-              {move.targets.map((target, i) => (
-                <SetChoice key={i} set={target} index={i} line={line} unit={unit} weighted={weighted} chosen={i === at} choose={() => choose(i)} />
-              ))}
-            </ScrollView>
-            <Round icon="plus" label="Add a set" fill={p.color.clear} ink={p.theme.accent} onPress={addSet} disabled={count >= 6} testID="edit-set-more" />
+          <View style={[s.sets, large && s.wrap]}>
+            {large
+              // Larger words need the room, so the sets go on to a second line and none is cut.
+              ? <View accessibilityRole="radiogroup" accessibilityLabel="Which set to change" style={s.grid}>{sets}</View>
+              : <Strip at={at}>{sets}</Strip>}
+            {large ? <Button kind="plain" compact icon="plus" label="Add a set" onPress={addSet} disabled={count >= 6} testID="edit-set-more" style={s.tool} />
+              : <Round icon="plus" label="Add a set" fill={p.color.clear} ink={p.theme.accent} onPress={addSet} disabled={count >= 6} testID="edit-set-more" />}
           </View>
           {setNote}
           <View style={[s.dials, large && s.stack]}>
@@ -169,7 +219,13 @@ const s = StyleSheet.create({
   sets: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs },
   strip: { flex: 1 },
   stripRow: { flexGrow: 1, alignItems: 'stretch' },
-  set: { maxWidth: e.set.most, flexGrow: 1, borderRadius: e.set.corner, paddingHorizontal: e.set.pad, paddingVertical: p.space.s, overflow: 'hidden' },
+  slot: { flexGrow: 1, maxWidth: e.set.most },
+  wrap: { flexDirection: 'column', alignItems: 'stretch' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.xs },
+  edge: { position: 'absolute', top: 0, bottom: 0, width: e.set.peek },
+  edgeLeft: { left: 0 },
+  edgeRight: { right: 0 },
+  set: { flexGrow: 1, borderRadius: e.set.corner, paddingHorizontal: e.set.pad, paddingVertical: p.space.s, overflow: 'hidden' },
   setOn: { backgroundColor: p.color.chalk },
   under: { position: 'absolute', left: e.set.pad, right: e.set.pad, bottom: 0, height: e.set.under, borderTopLeftRadius: e.set.under, borderTopRightRadius: e.set.under, transformOrigin: 'left' },
   dials: { flexDirection: 'row', alignItems: 'center', gap: p.space.l },

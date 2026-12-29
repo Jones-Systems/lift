@@ -64,7 +64,7 @@ export function Progress() {
       <SpanPicker span={span} onChange={setSpan} />
       <View>
         <View style={s.total}>
-          <Counter value={bare(total)} size={width < g.narrow ? g.figureSmall : g.figure} label={`${spelled(total, reps, unit)}${picked ? ` of ${picked.name}` : reps ? '' : ' lifted'} ${stretch}`} testID="progress-total" />
+          <Counter key={`${span}-${picked?.id ?? 'all'}-${unit}`} value={bare(total)} size={width < g.narrow ? g.figureSmall : g.figure} label={`${spelled(total, reps, unit)}${picked ? ` of ${picked.name}` : reps ? '' : ' lifted'} ${stretch}`} testID="progress-total" />
           <Txt role="strong" style={s.unit}>{reps ? total === 1 ? 'rep' : 'reps' : unit}{picked || reps ? '' : ' lifted'} {stretch}</Txt>
         </View>
         <Txt role="detail" color={p.theme.muted} live>

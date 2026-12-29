@@ -6,6 +6,7 @@ import { plural, setWords, weightWord } from '../model';
 import { Stride, Tap } from '../motion';
 import { MovePicture } from '../readyMoves';
 import { FigureCredit } from '../TurnFigure';
+import { Changed } from './Changed';
 import { Said } from './Rest';
 import { slotsOf, type Live } from './useSession';
 import { w } from './workout.tokens';
@@ -81,18 +82,20 @@ function Done({ live, index }: { live: Live; index: number }) {
  */
 export function Review({ live, short, pick }: { live: Live; short: boolean; pick(): void }) {
   const large = useLarge();
-  const { entries, plan, next, saveFailed, flourish } = live;
+  const { entries, plan, next, saveFailed, flourish, skipped } = live;
   const fresh = flourish && !next;
   const count = entries.length;
   const [title, detail] = !count ? ['Nothing logged yet', 'That’s fine. Your workout will be here when you want it.']
-    : next ? ['Finish here?', `${count} of ${plan.total} sets done. Save them, or keep going.`]
-      : ['That’s everything', `All ${plan.total} sets done.`];
+    : next ? ['Finish here?', `${count} of ${plan.total} sets done. Save ${count === 1 ? 'it' : 'them'}, or keep going.`]
+      : ['That’s everything', plan.total === 1 ? 'One set done.' : `All ${plan.total} sets done.`];
   // Exercises nobody has started yet stay out of the way.
   const shown = plan.moves.map((move, index) => ({ move, index })).filter(({ move }) => entries.some(entry => entry.moveId === move.id));
   const later = plan.moves.length - shown.length;
   return (
     <View style={s.page}>
       <ScrollView testID="workout-review" style={s.page} contentContainerStyle={[s.body, short && s.bodyShort]} alwaysBounceVertical={false}>
+        {/* A change that left nothing more to do ends up here, so its way back does too. */}
+        {!next && <Changed live={live} />}
         {fresh ? <Said live={live} short={short} /> : (
           <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${title}. ${detail}`} style={s.head}>
             <Txt role={short || large ? 'title' : 'display'}>{title}</Txt>
@@ -101,6 +104,7 @@ export function Review({ live, short, pick }: { live: Live; short: boolean; pick
         )}
         {shown.map(({ move, index }) => <Done key={move.id} live={live} index={index} />)}
         {count > 0 && later > 0 && <Txt role="detail" color={p.theme.muted}>{`Not started: ${plan.moves.slice(-later).map(move => move.name.toLowerCase()).join(', ')}.`}</Txt>}
+        {skipped.length > 0 && <Txt role="detail" color={p.theme.muted}>{`Skipped: ${[...new Set(skipped.map(skip => skip.name.toLowerCase()))].join(', ')}.`}</Txt>}
         {count > 0 && !large && <FigureCredit />}
       </ScrollView>
       <View style={[s.dock, short && s.dockShort]}>
@@ -138,13 +142,13 @@ const s = StyleSheet.create({
   went: { flexDirection: 'row', flexWrap: 'wrap', marginRight: -p.space.m },
   done: { minHeight: w.review.set, paddingTop: p.space.xs, paddingRight: p.space.m },
   line: { height: w.chip.line, borderRadius: w.chip.line, marginBottom: p.space.xs },
-  open: { backgroundColor: p.theme.line },
+  open: { backgroundColor: w.track.later },
   group: { gap: p.space.s },
   sets: { flexDirection: 'row', flexWrap: 'wrap', columnGap: p.space.ml, rowGap: p.space.s },
   set: { minHeight: p.size.button, justifyContent: 'center', borderRadius: p.radius.l, paddingHorizontal: p.space.ml, paddingVertical: p.space.s, backgroundColor: p.theme.soft },
   failed: { flexDirection: 'row', alignItems: 'center', gap: p.space.sm, paddingBottom: p.space.s },
   dock: { paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.s },
-  dockShort: { paddingTop: p.space.xs, paddingBottom: p.space.xs },
+  dockShort: { paddingTop: p.space.xs, paddingBottom: p.space.s },
   quiet: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', columnGap: p.space.xs, paddingTop: p.space.xs },
   snug: { paddingHorizontal: p.space.xs },
 });

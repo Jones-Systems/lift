@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { Icon } from '../../../features/shared/icons';
 import { useAppActive } from '../../../features/training/useAppActive';
 import { FIGURE_FLOOR, type StageHandle } from '../../athlete3d/stage';
 import { p, Txt, useLarge, useSkin } from '../kit';
@@ -22,7 +21,10 @@ function TurnArrow({ color }: { color: string }) {
   );
 }
 
-/** The person doing the exercise, as large as the space allows. Where they can be turned, a finger or the button does it. */
+/**
+ * The person doing the exercise, as large as the space allows. A tap on them stops the movement and starts it again.
+ * Where they can be turned, a finger or the button does it.
+ */
 export function Stage({ move, kg, min }: { move: PaceMove; kg: number; done?: number; min: number }) {
   const still = useStill();
   const awake = useAppActive();
@@ -32,6 +34,9 @@ export function Stage({ move, kg, min }: { move: PaceMove; kg: number; done?: nu
   const [playing, setPlaying] = useState(true);
   const [turns, setTurns] = useState(false);
   const turning = useRef<StageHandle | null>(null);
+  const from = useRef(0);
+  // A finger that moved sideways was turning them.
+  const press = ({ nativeEvent }: GestureResponderEvent) => { if (Math.abs(nativeEvent.pageX - from.current) < t.slip) setPlaying(!playing); };
   const { width } = size;
   // The credit keeps its own line under the feet, there or not, so nothing moves when it arrives.
   const height = size.height - p.credit.lineHeight;
@@ -46,9 +51,11 @@ export function Stage({ move, kg, min }: { move: PaceMove; kg: number; done?: nu
     }}>
       {size.height > 0 && (
         <>
-          <View style={[s.person, { left: (width - person) / 2 + width * t.aside, top: height - lift - person * (1 - FIGURE_FLOOR * 0.35) }]}>
+          <Pressable disabled={still} onPressIn={event => { from.current = event.nativeEvent.pageX; }} onPress={press} accessibilityRole={still ? undefined : 'button'} testID="workout-demo"
+            accessibilityLabel={still ? undefined : playing ? 'Pause the demonstration' : 'Play the demonstration'} accessibilityHint={still ? undefined : 'Drag sideways to see it from another side'}
+            style={[s.person, { left: (width - person) / 2 + width * t.aside, top: height - lift - person * (1 - FIGURE_FLOOR * 0.35) }]}>
             <TurnFigure move={{ ...move, kg }} size={person} playing={!still && playing} paused={!awake} label={`${move.name}, shown by the athlete`} testID="workout-figure" handle={turning} onTurnable={setTurns} />
-          </View>
+          </Pressable>
           <View style={s.credit} pointerEvents="none"><FigureCredit /></View>
           <View style={s.controls} pointerEvents="box-none">
             {turns ? (
@@ -56,11 +63,7 @@ export function Stage({ move, kg, min }: { move: PaceMove; kg: number; done?: nu
                 <TurnArrow color={theme.muted} />{!large && <Txt role="small" color={theme.muted}>Drag to turn</Txt>}
               </Tap>
             ) : <View />}
-            {!still && (
-              <Tap label={playing ? 'Pause the demonstration' : 'Play the demonstration'} onPress={() => setPlaying(!playing)} style={s.play} testID="workout-demo">
-                <Icon name={playing ? 'pause' : 'play'} size={20} color={theme.muted} />
-              </Tap>
-            )}
+            {!still && !large && <View style={s.hint} pointerEvents="none"><Txt role="small" color={theme.muted}>{playing ? 'Tap to stop' : 'Tap to start'}</Txt></View>}
           </View>
         </>
       )}
@@ -73,6 +76,6 @@ const s = StyleSheet.create({
   person: { position: 'absolute' },
   controls: { position: 'absolute', left: p.space.s, right: p.space.s, top: 0, flexDirection: 'row', justifyContent: 'space-between' },
   turn: { minHeight: t.play, minWidth: t.play, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: p.space.s, paddingHorizontal: p.space.m },
-  play: { width: t.play, height: t.play, borderRadius: t.play, alignItems: 'center', justifyContent: 'center' },
+  hint: { minHeight: t.play, justifyContent: 'center', paddingHorizontal: p.space.m },
   credit: { position: 'absolute', left: p.space.l, bottom: 0 },
 });

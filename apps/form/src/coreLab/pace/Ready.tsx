@@ -8,6 +8,7 @@ import { ExerciseList } from './readyMoves';
 import { Snacks } from './readySnacks';
 import { SetList } from './recapSets';
 import { FigureCredit } from './TurnFigure';
+import { skippedIn } from './workout/useSession';
 
 /** The Workout tab: today's workout and what is in it. Opening it starts nothing. */
 export function Ready() {
@@ -73,7 +74,7 @@ export function Ready() {
         </Txt>
         {!active && !!moved && <Txt role="detail" color={p.theme.muted}>{`Moved to ${moved}. You can still do it now.`}</Txt>}
       </View>
-      <ExerciseList started={!!active} moves={plan.moves} unit={profile.unit} done={id => entries.filter(entry => entry.moveId === id).length} />
+      <ExerciseList started={!!active} skipped={active ? skippedIn(active) : undefined} moves={plan.moves} unit={profile.unit} done={id => entries.filter(entry => entry.moveId === id).length} />
       {!active && large && change}
       {!active && <Snacks />}
       <FigureCredit />

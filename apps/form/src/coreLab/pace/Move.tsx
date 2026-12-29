@@ -10,6 +10,8 @@ import { Tap } from './motion';
 import { g } from './plan.tokens';
 import { theme } from './print';
 
+/** The label of a day and time as it reads inside a sentence. */
+const inside = (label: string) => label.replace(/^To(day|morrow)/, 'to$1');
 const parts: [Period, string][] = [['any', 'Any time'], ['morning', 'Morning'], ['afternoon', 'Afternoon'], ['evening', 'Evening']];
 const hours: Record<Exclude<Period, 'any'>, readonly string[]> = {
   morning: ['6:00 AM', '7:00 AM', '8:00 AM', '9:00 AM'],
@@ -32,6 +34,7 @@ export function MoveWorkout({ now, name, current, logged, save, close }: {
   const submit = (next: Schedule) => {
     if (save(next) === false) { setDraft(next); setFailed(true); haptic('error'); }
   };
+  const verb = draft.day ? 'Move to' : 'Set for';
   const there = upcoming.find(item => item.at === dayStart(now, draft.day));
   const date = new Date(dayStart(now, draft.day));
   const day = draft.day === 0 ? 'today' : draft.day === 1 ? 'tomorrow' : `on ${date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}`;
@@ -40,10 +43,10 @@ export function MoveWorkout({ now, name, current, logged, save, close }: {
     <Sheet title="Move this workout" detail={name} onClose={close} testID="pace-move" footer={(
       <>
         {failed && <Notice theme={theme} tone="failed" testID="pace-move-failed" title="That didn’t save"
-          detail={`It’s still set for ${scheduleLabel(current, now)}. Your new choice is kept, so you can try again.`} />}
-        <Button label={failed ? 'Try again' : changed ? `${draft.day ? 'Move to' : 'Set for'} ${scheduleLabel(draft, now)}` : 'Pick a new day or time'} disabled={!changed && !failed}
+          detail={`It’s still set for ${inside(scheduleLabel(current, now))}. Your new choice is kept, so you can try again.`} />}
+        <Button label={failed ? 'Try again' : changed ? `${verb} ${scheduleLabel(draft, now)}` : 'Pick a new day or time'} text={!failed && changed ? `${verb} ${inside(scheduleLabel(draft, now))}` : undefined} disabled={!changed && !failed}
           onPress={() => submit(draft)} testID="pace-move-save" />
-        {isMoved && <Button kind="plain" icon="undo-2" label="Undo the move, back to today" onPress={() => submit(unmoved)} testID="pace-move-undo" />}
+        {isMoved && <Button kind="plain" icon="undo-2" label="Undo the move" onPress={() => submit(unmoved)} testID="pace-move-undo" />}
       </>
     )}>
       <View accessibilityRole="radiogroup" accessibilityLabel="Day" style={[s.days, large && s.wrap]}>

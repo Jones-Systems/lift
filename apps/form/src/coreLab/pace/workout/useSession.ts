@@ -15,6 +15,16 @@ type Value = Pick<Entry, 'reps' | 'kg'>;
 /** One set: its exercise, its place in that exercise, and its place in the whole workout. */
 export type Slot = { move: PaceMove; index: number; number: number; at: number };
 
+/** An exercise left out for today. `at` is the exercise it stood before. `part` means some of its sets were done, so it is still in the plan. */
+export type Skip = { id: string; name: string; at: number; part: boolean };
+/** What was changed since the last logged set, with everything needed to put it back. */
+type Change = { words: string; plan: PacePlan; skipped: readonly Skip[]; count: number; value?: Entry; /** Rest that was left, in seconds. */ rest: number };
+/** The open workout also remembers what was skipped and changed, so leaving it and coming back keeps both. */
+type Held = Session & { skipped?: readonly Skip[]; changes?: readonly Change[] };
+
+/** Exercises that were stopped partway, for the list outside the workout. */
+export const skippedIn = (session: Session) => ((session as Held).skipped ?? []).filter(skip => skip.part).map(skip => skip.id);
+
 const say = (words: string) => AccessibilityInfo.announceForAccessibility(words);
 const planOf = (session: Session) => session.plan as PacePlan;
 const doneIn = (session: Session, id: string) => session.entries.filter(entry => entry.moveId === id);
@@ -64,6 +74,7 @@ export function useSession(session: Session) {
   const { profile, history, change } = app;
   const { entries } = session;
   const plan = planOf(session);
+  const { skipped = [], changes = [] } = session as Held;
   const next = nextSet(session);
   const [opening] = useState<Stage>(() => (!linkUsed && app.stage) || 'set');
   const [clock] = useState(() => sessionClock(session.seconds, !!next && (opening === 'set' || opening === 'rest')));
@@ -90,6 +101,8 @@ export function useSession(session: Session) {
   // Guard against a second press before the parent has rendered the new log.
   const count = useRef(entries.length);
   const { take: takePress, reset: resetPress } = usePressGuard();
+  // One Undo can take the place of another, so a double tap must not take back two things.
+  const { take: takeUndo } = usePressGuard();
   // A set's split runs from the previous one (or the start) to its own.
   const splitFrom = useRef(session.seconds);
 
@@ -106,9 +119,20 @@ export function useSession(session: Session) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage]);
 
+  // Rest that comes back with an undone change starts once there is a set to rest for.
+  const restLeft = useRef(0);
+  const { start: startRest, adjust: adjustRest } = rest;
+  useLayoutEffect(() => {
+    if (!restLeft.current || !next) return;
+    if (startRest(next.move.id)) adjustRest(restLeft.current - LEGACY_REST_SECONDS);
+    restLeft.current = 0;
+  });
+
   const store = (updated: Entry[] = entries, on: PacePlan = plan) => {
     count.current = updated.length;
-    const { pending: _pending, ...record } = session;
+    const { pending: _pending, changes: open, ...held } = session as Held;
+    // Logging a set settles whatever was changed before it.
+    const record: Held = open && updated.length <= entries.length ? { ...held, changes: open } : held;
     const pending = updated === entries && on === plan && next && draft ? { count: updated.length, value: draft, unit } : undefined;
     change({ ...record, plan: on, entries: updated, seconds: clock.read(), ...(pending ? { pending } : {}) });
   };
@@ -182,7 +206,7 @@ export function useSession(session: Session) {
   };
   /** Takes back the newest set. Its numbers stay in the editor. */
   const undo = () => {
-    if (!last || count.current !== entries.length || exited.current) return;
+    if (!last || count.current !== entries.length || exited.current || !takeUndo()) return;
     resetPress();
     rest.skip();
     resumeRest.current = false;
@@ -205,7 +229,7 @@ export function useSession(session: Session) {
     exited.current = true;
     if (why) reason.current = why;
     rest.skip();
-    const { pending: _pending, ...record } = session;
+    const { pending: _pending, changes: _changes, ...record } = session as Held;
     if (app.save({ ...record, seconds: clock.read() }, reason.current) === false) {
       exited.current = false;
       setSaveFailed(true);
@@ -215,22 +239,50 @@ export function useSession(session: Session) {
     }
   };
 
-  /** Puts an edited plan under the open workout. Logged sets never change. */
-  const replan = (edited: Session, words: string) => {
+  /** Puts an edited plan under the open workout. Logged sets never change, and the change can be undone until the next one. */
+  const replan = (edited: Session, words: string, out: readonly Skip[] = skipped) => {
     const on = { ...planOf(edited), minutes: plan.minutes };
+    const step: Change = { words, plan, skipped, count: entries.length, value: draft, rest: Math.ceil((rest.store.snapshot()?.remainingMs ?? 0) / 1000) };
     setEdit(undefined);
     setChanging(null);
     count.current = entries.length;
     const { pending: _pending, ...record } = session;
-    change({ ...record, plan: on, seconds: clock.read() });
+    const held: Held = { ...record, plan: on, seconds: clock.read(), skipped: out, changes: [...changes, step] };
+    change(held);
     haptic('success');
-    say(words);
+    say(`${words}.`);
     if (entries.length < on.total) { resume(); return; }
     rest.skip();
     resumeRest.current = false;
     setScreen('review');
   };
-  const swap = (id: string, name: string) => next && replan(swapDuring(session, next.move.id, id, unit), `${name} it is.`);
+  /** Puts the workout back as it was before the newest change: its sets, their numbers, and the rest that was left. */
+  const undoChange = () => {
+    const newest = changes.at(-1);
+    if (!newest || exited.current || !takeUndo()) return;
+    resetPress();
+    // A set taken back since then is open with its own numbers.
+    const value = newest.count === entries.length ? newest.value : edit;
+    setEdit(value);
+    setChanging(null);
+    setFlourish(false);
+    setSaveFailed(false);
+    if (screen === 'review' && !next) restLeft.current = newest.rest;
+    const { pending: _pending, ...record } = session;
+    const held: Held = { ...record, plan: newest.plan, seconds: clock.read(), skipped: newest.skipped, changes: changes.slice(0, -1),
+      ...(value ? { pending: { count: entries.length, value, unit } } : {}) };
+    change(held);
+    clock.resume();
+    setScreen('work');
+    haptic('selection');
+    say('Your workout is back as it was.');
+  };
+  const swap = (id: string, name: string) => {
+    if (!next) return;
+    // With sets already done the old exercise stays, and what comes after it moves one place on.
+    const moved = next.done.length ? skipped.map(skip => skip.at > next.index ? { ...skip, at: skip.at + 1 } : skip) : skipped;
+    replan(swapDuring(session, next.move.id, id, unit), `Swapped to ${name.toLowerCase()}`, moved);
+  };
   /** One dumbbell lighter, or two reps fewer, for every set still to come. */
   const lighter = () => {
     if (!next || !draft) return;
@@ -242,17 +294,24 @@ export function useSession(session: Session) {
       on = planEdit.set(on, move.id, i, done ? { reps: done.reps, kg: done.kg }
         : move.weighted ? { kg: Math.max(0, Math.min(target.kg, draft.kg) - kgFromDisplay(unit === 'lb' ? 5 : 2, unit)) } : { reps: Math.max(1, target.reps - 2) });
     });
-    replan({ ...session, plan: on }, move.weighted ? 'A little lighter now.' : 'A few reps fewer now.');
+    replan({ ...session, plan: on }, move.weighted ? `${unit === 'lb' ? '5 lb' : '2 kg'} lighter` : 'Two reps fewer');
   };
   const fewer = () => next && next.move.targets.length - next.done.length > 1
-    && replan({ ...session, plan: planEdit.removeSet(plan, next.move.id) }, 'One set less.');
+    && replan({ ...session, plan: planEdit.removeSet(plan, next.move.id) }, 'One set fewer');
   const canSkip = !!next && (next.done.length > 0 || plan.moves.length > 1);
   const skip = () => {
     if (!next || !canSkip) return;
     let on = plan;
     if (!next.done.length) on = planEdit.remove(on, next.move.id);
     else for (let extra = next.move.targets.length - next.done.length; extra > 0; extra--) on = planEdit.removeSet(on, next.move.id);
-    replan({ ...session, plan: on }, `${next.move.name} is off for today.`);
+    const { index, move: { id, name } } = next;
+    const part = next.done.length > 0;
+    // Taking an exercise out brings the later ones one place forward.
+    const out = part ? [...skipped, { id, name, at: index, part }] : [
+      ...skipped.filter(skip => skip.at <= index), { id, name, at: index, part },
+      ...skipped.filter(skip => skip.at > index).map(skip => ({ ...skip, at: skip.at - 1 })),
+    ];
+    replan({ ...session, plan: on }, `${name} skipped`, out);
   };
   /** After every set is done, one more of the last exercise. */
   const final = plan.moves.at(-1);
@@ -261,7 +320,10 @@ export function useSession(session: Session) {
     // The tap that logs the last set can land here a second time.
     if (!canAdd || !final || !takePress()) return;
     const on = { ...planEdit.addSet(plan, final.id), minutes: plan.minutes };
-    store(entries, on);
+    count.current = entries.length;
+    const { pending: _pending, ...record } = session;
+    const held: Held = { ...record, plan: on, seconds: clock.read(), skipped: skipped.filter(skip => !(skip.part && skip.id === final.id)) };
+    change(held);
     clock.resume();
     setFlourish(false);
     setSaveFailed(false);
@@ -275,7 +337,7 @@ export function useSession(session: Session) {
   const lastTime = shown ? before[shown.number - 1] ?? before.at(-1) : undefined;
 
   return {
-    plan, entries, next, last, draft, shown, value: changing?.value ?? draft, unit, setUnit, rest, stage, screen, changing, flourish, saveFailed, canSave, elapsed: clock.read,
+    plan, entries, skipped, changed: changes.at(-1)?.words, undoChange, next, last, draft, shown, value: changing?.value ?? draft, unit, setUnit, rest, stage, screen, changing, flourish, saveFailed, canSave, elapsed: clock.read,
     running: screen === 'work' && !!next && changing?.from !== 'review',
     lastTime: lastTime && setWords(lastTime, unit),
     update: (value: Partial<Value>) => {

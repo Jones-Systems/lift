@@ -1,6 +1,5 @@
 import { type ReactNode, type RefObject } from 'react';
 import { StyleSheet, View, type ScrollView } from 'react-native';
-import { Icon, type IconName } from '../../features/shared/icons';
 import type { Plan, Profile } from '../contract';
 import type { PageContent } from '../intake/Page';
 import type { Aim, EditTarget } from '../intake/Preview';
@@ -27,16 +26,12 @@ type Props = {
   aim: Aim; setAim(aim: Aim): void; reveal(): void; openBody(): void; openAccount(): void;
 };
 
-const open: [IconName, string][] = [['calendar-days', 'Plan your week for later'], ['message-circle', 'Ask the coach anything'], ['users-round', 'Say hello to a group']];
 /** Someone who is resting still has a week, and plenty to look at. */
 function Resting({ profile, today }: Pick<Setup, 'profile' | 'today'>) {
   return (
     <>
       <View style={s.week}><DayRow profile={profile} today={today} /></View>
-      <View style={s.open}>
-        <Txt role="strong">Still open to you</Txt>
-        {open.map(([icon, text]) => <View key={text} style={s.line}><Icon name={icon} size={p.size.iconS} color={p.theme.action} /><Txt style={s.shrink}>{text}</Txt></View>)}
-      </View>
+      <Txt>You can still plan your week, ask the coach anything and say hello to a group.</Txt>
     </>
   );
 }
@@ -77,7 +72,7 @@ export function PaceSetup({
       case 'minutes': return [{ title: 'How long do you have?', lead: 'Pick a time for each workout.' }, <MinuteAnswers {...setup} />];
       case 'avoid': return [{
         title: 'Anything to go easy on?', lead: 'Your plan changes to suit it.', primary: editing && profile.avoid === 'none' ? undefined : 'Continue',
-        note: profile.avoid === 'none' ? undefined : paused ? 'You can look around without starting a workout.' : 'Next, you’ll see the exercises before you decide.',
+        note: profile.avoid === 'none' || paused ? undefined : 'Next, you’ll see the exercises before you decide.',
       }, <BodyAnswers {...setup} />];
       case 'check': return [{ title: 'How do these look?', lead: `Chosen to go easy on your ${profile.avoid}. Tap one to see it.`, primary: 'Keep these exercises' }, <MoveRows plan={plan} profile={profile} first={short ? -1 : 0} />];
       case 'pause': return [{ title: 'Take your time', lead: 'You can look around without starting a workout, and keep a week ready for later.', secondary: 'Change my answer', note: 'You can change this in your profile whenever you like.' }, <Resting {...setup} />];
@@ -111,8 +106,5 @@ export function PaceSetup({
 }
 
 const s = StyleSheet.create({
-  shrink: { flexShrink: 1 },
   week: { backgroundColor: p.theme.soft, borderRadius: p.radius.l, paddingHorizontal: p.space.xs, paddingVertical: p.space.s },
-  open: { gap: p.space.m, paddingTop: p.space.s },
-  line: { flexDirection: 'row', alignItems: 'center', gap: p.space.m },
 });

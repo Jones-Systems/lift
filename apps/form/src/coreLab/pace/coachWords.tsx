@@ -6,8 +6,12 @@ type Unit = Profile['unit'];
 
 /** What the coach can see when it answers. */
 export type Around = { profile: Profile; plan: PacePlan; active: Session | null; inWorkout: boolean; canMove: boolean; week: number };
-/** One real change the coach can make to the plan. `make` is worked out against the plan as it is now. */
-export type Offer = { button: string; done: string; make(plan: PacePlan): PacePlan };
+/** One real change the coach can make to the plan. `make` is worked out against the plan as it is now, and never brings in an exercise from `taken`. */
+export type Offer = {
+  button: string; done: string; make(plan: PacePlan, taken?: readonly string[]): PacePlan;
+  /** What it means for the sets still to come in an open workout, when that differs from `make`. */
+  rest?(plan: PacePlan): PacePlan;
+};
 export type Reply = {
   lines: string[];
   offer?: Offer;
@@ -55,7 +59,12 @@ export function gather(all: string[]) {
 /* ---------- changes ---------- */
 
 const total = (plan: PacePlan) => plan.moves.reduce((sum, move) => sum + move.targets.length, 0);
-const shorter = (profile: Profile): Offer => ({ button: 'Make today 10 minutes', done: 'Today is a ten-minute one now.', make: () => planFor({ ...profile, minutes: 10 }) });
+const shorter = (profile: Profile): Offer => ({
+  button: 'Make today 10 minutes', done: 'Today is a ten-minute one now.', make: () => planFor({ ...profile, minutes: 10 }),
+  // One set of each exercise that is left. When that is how it is already, the last exercise goes.
+  rest: plan => plan.moves.every(move => move.targets.length === 1) ? edit.remove(plan, plan.moves[plan.moves.length - 1].id)
+    : plan.moves.reduce((next, move) => move.targets.slice(1).reduce(fewer => edit.removeSet(fewer, move.id), next), plan),
+});
 const lighter: Offer = {
   button: 'Take a set off', done: 'Lighter now. You can always add a set back.',
   make: plan => plan.moves.reduce((next, move) => move.targets.length > 1 ? edit.removeSet(next, move.id) : edit.set(next, move.id, 0, { reps: Math.max(3, move.targets[0].reps - 2) }), plan),
@@ -69,15 +78,34 @@ const swapOne = (id: string, to: string, name: string, profile: Profile): Offer 
 });
 
 /** Trades every exercise that leans on a sore spot for one that does not. */
-function kinder(part: 'knees' | 'back' | 'shoulders', { plan, profile }: Around): Offer | undefined {
+function kinder(part: 'knees' | 'back' | 'shoulders', { plan, active, profile }: Around): Offer | undefined {
   const careful: Profile = { ...profile, avoid: part };
   const fine = new Set(swapsFor({ ...plan, moves: [] }, '', careful).map(drill => drill.id));
-  const make = (from: PacePlan) => from.moves.reduce((next, move) => {
+  const make = (from: PacePlan, taken: readonly string[] = []) => from.moves.reduce((next, move) => {
     if (fine.has(move.id)) return next;
-    const other = swapsFor(next, move.id, careful)[0];
+    const other = swapsFor(next, move.id, careful).find(drill => !taken.includes(drill.id));
     return other ? edit.swap(next, move.id, other.id, profile.unit) : next;
   }, from);
-  return plan.moves.some(move => !fine.has(move.id)) ? { button: `Go easy on my ${part}`, done: `Nothing leans on your ${part} now.`, make } : undefined;
+  return [...plan.moves, ...active?.plan.moves ?? []].some(move => !fine.has(move.id)) ? { button: `Go easy on my ${part}`, done: `Nothing leans on your ${part} now.`, make } : undefined;
+}
+
+/** The open workout with an offer made to the sets still to come. Logged sets stay exactly as they are. */
+export function changeRest({ plan: open, entries }: Session, offer: Offer): PacePlan {
+  const plan = open as PacePlan;
+  const done = (id: string) => entries.filter(entry => entry.moveId === id).length;
+  const kept = plan.moves.map(move => ({ ...move, targets: move.targets.slice(0, done(move.id)) })).filter(move => move.targets.length);
+  const left = plan.moves.map(move => ({ ...move, targets: move.targets.slice(done(move.id)) })).filter(move => move.targets.length);
+  if (!left.length) return plan;
+  const from = { ...plan, moves: left };
+  const next = offer.rest ? offer.rest(from) : offer.make(from, kept.map(move => move.id));
+  // The exercise someone is halfway through goes on as one exercise.
+  const moves = [
+    ...kept.map(move => ({ ...move, targets: [...move.targets, ...next.moves.find(item => item.id === move.id)?.targets ?? []] })),
+    ...next.moves.filter(move => !kept.some(item => item.id === move.id)),
+  ];
+  // Setting nothing on the first set adds up the totals again.
+  const whole = edit.set({ ...plan, moves }, moves[0].id, 0, {});
+  return whole.total === plan.total ? { ...whole, minutes: plan.minutes } : whole;
 }
 
 /* ---------- answers ---------- */
@@ -88,7 +116,6 @@ export function answer(text: string, around: Around): Reply {
   const said = text.toLowerCase().replace(/[’`]/g, '\'');
   const has = (pattern: RegExp) => pattern.test(said);
   const ready = plan.total > 0;
-  const later = active ? ' I can set this up for your next workout. The one you have open stays as it is.' : '';
   const move = canMove ? { label: 'Move today’s workout', to: 'move' as const } : undefined;
 
   if (has(/chest.*(pain|hurt|tight|press)|(pain|hurt|tight|pressure).*chest|(can't|cannot|hard to|trouble|short of).*breath|faint|pass(ed|ing)? out|dizz|light.?headed/)) {
@@ -105,7 +132,7 @@ export function answer(text: string, around: Around): Reply {
     const offer = ready ? kinder(part, around) : undefined;
     return {
       lines: [
-        offer ? `Thanks for telling me. Let’s work around your ${part}.${later}` : ready ? `Thanks for telling me. Your plan is already easy on your ${part}, so go gently and see how it feels.` : 'Thanks for telling me. Rest is a good plan.',
+        offer ? `Thanks for telling me. Let’s work around your ${part}.` : ready ? `Thanks for telling me. Your plan is already easy on your ${part}, so go gently and see how it feels.` : 'Thanks for telling me. Rest is a good plan.',
         'Leave out anything that hurts. If it is sharp, swollen or not getting better, talk to a doctor.',
       ],
       offer, next: [say.hard, say.time],
@@ -119,22 +146,22 @@ export function answer(text: string, around: Around): Reply {
   }
   if (has(/short on time|no time|not much time|busy|hurry|rush|running late|quick|(ten|10|five|5) min|shorter/)) {
     if (!ready || plan.minutes <= 12) return { lines: [`Yours is already a short one, about ${Math.max(plan.minutes, 5)} minutes. Even the first exercise on its own is worth doing.`], next: [say.tired, say.cannot] };
-    return { lines: [`Ten minutes still counts. Want a shorter version?${later}`], offer: shorter(profile), next: [say.cannot, say.tired] };
+    return { lines: ['Ten minutes still counts. Want a shorter version?'], offer: shorter(profile), next: [say.cannot, say.tired] };
   }
   if (has(/too easy|so easy|easy for me|harder|challenge|more (sets|reps|weight)|not enough/)) {
-    return { lines: [`Good sign. Add a little at a time, so it still feels steady at the end.${later}`], offer: ready ? fuller : undefined, next: [say.bored, say.food] };
+    return { lines: ['Good sign. Add a little at a time, so it still feels steady at the end.'], offer: ready ? fuller : undefined, next: [say.bored, say.food] };
   }
   if (has(/hard|heavy|tough|too much|struggl|can't (do|finish|keep)|difficult/)) {
     return {
       lines: [
         inWorkout ? 'For right now, do fewer reps or go lighter. Stopping after this set is fine too.' : 'It should feel like work, not a fight. Going lighter is a good choice.',
-        ready ? `I can take a set off each exercise.${later}` : 'Take the rest you need first.',
+        ready ? 'I can take a set off each exercise.' : 'Take the rest you need first.',
       ],
       offer: ready ? lighter : undefined, next: [say.knees, inWorkout ? say.this : say.tired, say.bored],
     };
   }
   if (has(/tired|sleep|slept|no energy|worn out|exhaust/)) {
-    return { lines: [`Go easy on yourself. Do the first few minutes and see. Lots of people warm up into it, and stopping early is fine.${later}`], offer: ready && total(plan) > plan.moves.length ? lighter : undefined, link: move, next: [say.food, say.cannot] };
+    return { lines: ['Go easy on yourself. Do the first few minutes and see. Lots of people warm up into it, and stopping early is fine.'], offer: ready && total(plan) > plan.moves.length ? lighter : undefined, link: move, next: [say.food, say.cannot] };
   }
   if (has(/miss|skipp|(i'm|i am) back|(weeks?|days?|months?) (away|off)|been away|a while|fell off|behind|guilty|start again|starting over/)) {
     return { lines: ['Welcome back. Nothing is lost, and there is nothing to catch up on.', plan.minutes > 12 && ready ? 'A short one is a nice way to start again.' : 'Just start with the first exercise.'],
@@ -149,9 +176,10 @@ export function answer(text: string, around: Around): Reply {
   const drill = findDrill(said, around);
   if (drill) return { lines: [`Here’s the ${drill.name.toLowerCase()}. Take it slowly the first few times.`], show: drill, next: [say.hard, ...plan.moves.filter(item => item.id !== drill.id).slice(0, 2).map(showMe)] };
   if (has(/bored|boring|same|change|something (new|else|different)|swap|mix/) && ready) {
-    const first = plan.moves[plan.moves.length - 1];
-    const other = swapsFor(plan, first.id, profile)[0];
-    return { lines: [`Let’s change something up. How about ${other ? `trading ${first.name.toLowerCase()} for ${other.name.toLowerCase()}` : 'a new order'}?${later}`],
+    const from = active?.plan.moves.length ? active.plan as PacePlan : plan;
+    const first = from.moves[from.moves.length - 1];
+    const other = swapsFor(from, first.id, profile)[0];
+    return { lines: [`Let’s change something up. How about ${other ? `trading ${first.name.toLowerCase()} for ${other.name.toLowerCase()}` : 'a new order'}?`],
       offer: other && swapOne(first.id, other.id, other.name, profile), link: other ? undefined : { label: 'Edit the workout', to: 'edit' }, next: [say.easy, say.hard] };
   }
   if (has(/sore|stiff|ache/)) {

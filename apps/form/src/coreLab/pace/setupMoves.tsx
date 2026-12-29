@@ -5,7 +5,7 @@ import { Icon } from '../../features/shared/icons';
 import { comingWeek, countLabel, goals, optionTitle } from '../intake/model';
 import type { Aim } from '../intake/Preview';
 import { Choice, laneFor, p, Txt, useLarge } from './kit';
-import { moveWords, type PaceMove } from './model';
+import { moveWords, whenWord, type PaceMove } from './model';
 import { Stride, Tap } from './motion';
 import { u } from './setup.tokens';
 import { Fold, Group, type Setup } from './setupParts';
@@ -65,6 +65,13 @@ function why({ profile, plan }: Pick<Setup, 'plan' | 'profile'>) {
   return `Chosen for “${optionTitle(goals, profile.goal).toLowerCase()}” with ${kit}${around}.`;
 }
 
+/** Says plainly whether today is a workout day, and that starting early is fine. */
+function firstDay(first: Date, today: Date) {
+  const when = whenWord(first.getTime(), today.getTime());
+  if (when === 'Today') return 'Today is a workout day. Start whenever you like.';
+  return `Your first workout is ${when === 'Tomorrow' ? 'tomorrow' : `on ${when}`}. You can also start today.`;
+}
+
 /** The first workout, when it is planned for, and a small aim for the week if someone wants one. */
 export function FirstWorkout({ profile, plan, today, aim, setAim, reveal }: Setup & { aim: Aim; setAim(aim: Aim): void; reveal(): void }) {
   const [open, setOpen] = useState(false);
@@ -78,8 +85,11 @@ export function FirstWorkout({ profile, plan, today, aim, setAim, reveal }: Setu
       <Txt role="detail" color={p.theme.muted}>{why({ profile, plan })}</Txt>
       <View>
         {first && <View style={s.first}>
-          <Icon name="calendar-days" size={p.size.iconS} color={p.theme.action} />
-          <Txt role="strong" style={s.shrink}>First planned day · {shortDay(first.date)}</Txt>
+          <View style={s.date}><Icon name="calendar-days" size={p.size.iconS} color={p.theme.action} /></View>
+          <View style={s.fill}>
+            <Txt role="strong">{firstDay(first.date, today)}</Txt>
+            <Txt role="detail" color={p.theme.muted}>First planned day · {shortDay(first.date)}</Txt>
+          </View>
         </View>}
         <Fold label={label} open={open} toggle={() => setOpen(!open)} testID="intake-aim" />
         {open && <View onLayout={reveal} style={s.aims}>
@@ -106,7 +116,8 @@ const s = StyleSheet.create({
   shown: { flexDirection: 'row', alignItems: 'center', gap: p.space.s, paddingRight: p.space.m, paddingBottom: p.space.s },
   stack: { flexDirection: 'column', alignItems: 'stretch', paddingLeft: p.space.m },
   cues: { gap: p.space.s },
-  first: { flexDirection: 'row', alignItems: 'center', gap: p.space.s, minHeight: p.space.xxl },
+  first: { flexDirection: 'row', gap: p.space.s, paddingVertical: p.space.xs },
+  date: { flexShrink: 0, paddingTop: p.space.xxs },
   aims: { gap: p.space.s },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s },
 });

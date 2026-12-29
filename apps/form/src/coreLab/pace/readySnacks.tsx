@@ -6,11 +6,10 @@ import type { FigureMovement } from '../../features/shared/illustration';
 import type { Profile } from '../contract';
 import { sameDay } from '../demoStore';
 import { usePace } from './app';
-import { Button, p, Txt, useLarge } from './kit';
+import { Button, p, Txt } from './kit';
 import { longMinutes, weekStart } from './model';
 import { Counter, run, Tap, useStill } from './motion';
 import { r } from './ready.tokens';
-import { MoveThumb } from './Still';
 
 type Snack = { name: string; minutes: number; movement: FigureMovement; skip: readonly Profile['avoid'][] };
 const ideas: Snack[] = [
@@ -23,7 +22,6 @@ const ideas: Snack[] = [
 /** One idea. Tapping it says it was done: the minutes turn into a tick where they stood, and Undo takes its place beside it. */
 function Idea({ snack, added, toggle }: { snack: Snack; added: boolean; toggle(): void }) {
   const still = useStill();
-  const large = useLarge();
   const on = useSharedValue(added ? 1 : 0);
   useEffect(() => {
     on.value = withTiming(added ? 1 : 0, run(still ? 0 : r.snack.time));
@@ -32,13 +30,10 @@ function Idea({ snack, added, toggle }: { snack: Snack; added: boolean; toggle()
   const lit = useAnimatedStyle(() => ({ opacity: on.value }));
   const mark = useAnimatedStyle(() => ({ opacity: on.value, transform: [{ scale: 0.6 + 0.4 * on.value }] }));
   const words = (
-    <>
-      {!large && <MoveThumb empty movement={snack.movement} size={r.snack.thumb} />}
-      <View style={s.words}>
-        <Txt role="strong">{snack.name}</Txt>
-        <Txt role="detail" color={added ? p.theme.action : p.theme.muted}>{added ? `${snack.minutes} min added` : `${snack.minutes} min`}</Txt>
-      </View>
-    </>
+    <View style={s.words}>
+      <Txt role="strong">{snack.name}</Txt>
+      <Txt role="detail" color={added ? p.theme.action : p.theme.muted}>{added ? `${snack.minutes} min added` : `${snack.minutes} min`}</Txt>
+    </View>
   );
   return (
     <View style={s.idea}>
@@ -62,7 +57,6 @@ function Idea({ snack, added, toggle }: { snack: Snack; added: boolean; toggle()
 /** Short exercise ideas for a busy day. They are only added when the person says they did one. */
 export function Snacks() {
   const { addSnack, removeSnack, history, now, profile } = usePace();
-  const large = useLarge();
   const offers = ideas.filter(idea => !idea.skip.includes(profile.avoid)).slice(0, 3);
   const week = Math.round(history.filter(item => item.savedAt >= weekStart(now)).reduce((sum, item) => sum + item.seconds, 0) / 60);
   // The history remembers what was added today, so leaving this page and coming back changes nothing.
@@ -95,7 +89,7 @@ const s = StyleSheet.create({
   ideas: { borderRadius: p.radius.xl, backgroundColor: p.theme.soft, overflow: 'hidden' },
   idea: { flexDirection: 'row', alignItems: 'center', paddingRight: p.space.s },
   lit: { backgroundColor: p.theme.card },
-  said: { flex: 1, minHeight: r.snack.high, flexDirection: 'row', alignItems: 'center', gap: p.space.m, paddingLeft: p.space.m, paddingVertical: p.space.xs },
+  said: { flex: 1, minHeight: r.snack.high, flexDirection: 'row', alignItems: 'center', gap: p.space.m, paddingLeft: p.space.ml, paddingVertical: p.space.xs },
   words: { flex: 1 },
   plus: { width: p.size.iconL, alignItems: 'center' },
   undo: { paddingHorizontal: p.space.m },

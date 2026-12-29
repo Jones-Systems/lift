@@ -77,7 +77,7 @@ export function ChartMinutes({ columns, needles, chosen, onChoose, span, stretch
     <View style={s.panel}>
       <View style={s.words}>
         <View style={s.total}>
-          <Counter value={longMinutes(workouts + snacks)} size={t.total} label={`${longMinutes(workouts + snacks)} moving, ${stretch}`} testID="time-total" />
+          <Counter key={span} value={longMinutes(workouts + snacks)} size={t.total} label={`${longMinutes(workouts + snacks)} moving, ${stretch}`} testID="time-total" />
           <Txt role="strong" style={s.unit}>moving {stretch}</Txt>
         </View>
         <View style={s.parts}>{part('workouts', workouts, timeInk.workouts)}{part('snacks', snacks, timeInk.snacks)}</View>

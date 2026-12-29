@@ -22,10 +22,25 @@ export function movedAhead(moved: string | undefined, now: number) {
   return undefined;
 }
 
+/** "Tomorrow · Morning" becomes "morning", and a start time stays as it is. */
+export const movedPart = (moved?: string) => {
+  const part = moved?.split(' · ')[1];
+  return part && !/\d/.test(part) ? part.toLowerCase() : part;
+};
+
+/** Where today's workout waits after it was moved to another day. */
+export function useMoved() {
+  const { now, profile, plan, moved, latest, active } = usePace();
+  const ahead = movedAhead(moved, now) ?? 0;
+  const waiting = plan.total > 0 && profile.avoid !== 'pause' && (!latest || !!active);
+  return waiting && ahead > 0 ? { at: dayStart(now, ahead), part: movedPart(moved) } : undefined;
+}
+
 export type Day = {
   at: number; today: boolean; past: boolean;
   /** Workouts and snacks saved on this day. */ saved: PaceSession[]; snacks: PaceSession[];
-  /** Workouts still to do. `moved` marks today's workout after it was moved here. */ planned: { plan: PacePlan; moved?: boolean }[];
+  /** Workouts still to do. `moved` marks today's workout after it was moved here, and `part` is its time of day. */
+  planned: { plan: PacePlan; moved?: boolean; part?: string }[];
 };
 
 /** Monday to Sunday, with what was done and what is still to come on each day. */
@@ -43,7 +58,7 @@ export function useDays(): Day[] {
       return {
         at, today: at === today, past: at < today, saved: inside.filter(item => !item.snack), snacks: inside.filter(item => item.snack),
         planned: [
-          ...waiting && at === landed ? [{ plan, moved: shift > 0 }] : [],
+          ...waiting && at === landed ? [{ plan, moved: shift > 0, part: movedPart(moved) }] : [],
           ...upcoming.filter(item => item.at === at).map(item => ({ plan: item.plan })),
         ],
       };

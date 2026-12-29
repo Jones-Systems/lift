@@ -6,8 +6,8 @@ import { Entrance, PressFeedback } from '../../features/shared/motionPrimitives'
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { CheckMark } from '../../variants/a/art';
 import type { Theme } from '../contract';
-import { Back, Tick } from '../kit';
-import { useTypeScale } from '../pace/shared';
+import { Tick } from '../kit';
+import { Back, roomy, useTypeScale } from '../pace/shared';
 import { Face, Print } from './art';
 import { choiceProps } from './choices';
 import type { Identity, Listing, Room } from './model';
@@ -88,7 +88,7 @@ export function Link({ theme, label, icon, onPress }: {
   theme: Theme; label: string; icon?: IconName; onPress(): void;
 }) {
   return (
-    <PressFeedback accessibilityLabel={said(theme, label)} onPress={onPress} style={s.link}>
+    <PressFeedback accessibilityLabel={said(theme, label)} onPress={onPress} style={[s.link, roomy(theme)]}>
       {icon && <Icon name={icon} size={19} color={theme.id === 'pace' ? theme.accent : theme.action} />}
       <Type theme={theme} role="strong" color={theme.id === 'pace' ? theme.accent : theme.action} style={theme.id === 'pace' ? s.shrink : s.linkLabel}>{label}</Type>
     </PressFeedback>

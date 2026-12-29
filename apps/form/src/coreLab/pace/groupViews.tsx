@@ -10,12 +10,27 @@ import { Counter, run, Tap, useStill } from './motion';
 const g = { face: 46, small: 40, bar: 6, number: 64, tick: 18 } as const;
 
 /** Someone in a group: the first letter of their name in a quiet circle. */
-export function Initial({ who, size = g.face, on }: { who: string; size?: number; /** They have checked in. */ on?: boolean }) {
+export function Initial({ who, size = g.face, on, me }: { who: string; size?: number; /** They have checked in. */ on?: boolean; /** The person using the app, who has a plain mark in place of a letter. */ me?: boolean }) {
   const name = groupWords(who);
   return (
     <View style={[s.face, { width: size, height: size, borderRadius: size }, on === false && s.waiting]} accessible={false}>
-      <Txt role={size < g.small ? 'small' : 'strong'} color={on === false ? p.theme.muted : p.theme.ink} style={s.letter}>{name.charAt(0)}</Txt>
+      {me ? <Icon name="user-round" size={p.size.icon} color={on === false ? p.theme.muted : p.theme.ink} />
+        : <Txt role={size < g.small ? 'small' : 'strong'} color={on === false ? p.theme.muted : p.theme.ink} style={s.letter}>{name.charAt(0)}</Txt>}
       {on && <View style={s.tick}><Icon name="check" size={p.space.m} color={p.theme.onAction} /></View>}
+    </View>
+  );
+}
+
+/** The name a group sees, said together with what it does not see. */
+export const knownAs = (alias: string) => `The group knows you as ${groupWords(alias)}. Your own name stays private.`;
+
+/** Under a group's title: the name used there, and the way to change it. */
+export function KnownAs({ room, change }: { room: Room; change(): void }) {
+  const large = useLarge();
+  return (
+    <View style={s.known}>
+      <Txt role="detail" color={p.theme.muted} style={!large && s.knownWords}>{knownAs(room.alias)}{room.muted ? ' Updates are muted.' : ''}</Txt>
+      <Button kind="plain" compact label="Change name" text="Change" onPress={change} style={s.rename} />
     </View>
   );
 }
@@ -32,13 +47,13 @@ export function CheckedIn({ room }: { room: Room }) {
     <View style={s.people} accessible accessibilityLabel={`${here.length} of ${goal} checked in. ${here.map(post => post.author === 'me' ? 'You' : groupWords(post.author)).join(', ')}`}>
       {here.map(post => (
         <View key={post.id} style={s.person}>
-          <Initial who={post.author === 'me' ? room.alias : post.author} on />
+          <Initial who={post.author} me={post.author === 'me'} on />
           {!large && <Txt role="small" center>{post.author === 'me' ? 'You' : groupWords(post.author)}</Txt>}
         </View>
       ))}
       {Array.from({ length: open }, (_, i) => (
         <View key={`open-${i}`} style={s.person}>
-          {!mine && !i ? <Initial who={room.alias} on={false} /> : <View style={[s.face, s.waiting, s.open]} />}
+          {!mine && !i ? <Initial who={room.alias} me on={false} /> : <View style={[s.face, s.waiting, s.open]} />}
           {!large && <Txt role="small" center color={p.theme.muted}>{!mine && !i ? 'You' : ' '}</Txt>}
         </View>
       ))}
@@ -132,6 +147,9 @@ const s = StyleSheet.create({
   waiting: { backgroundColor: p.color.clear, borderWidth: p.size.hair * 1.5, borderColor: p.theme.muted },
   open: { width: g.face, height: g.face, borderRadius: g.face, borderColor: p.theme.line },
   tick: { position: 'absolute', right: -p.space.xxs, bottom: -p.space.xxs, width: g.tick, height: g.tick, borderRadius: g.tick, backgroundColor: p.theme.action, alignItems: 'center', justifyContent: 'center' },
+  known: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: p.space.s },
+  knownWords: { flexGrow: 1, flexShrink: 1, flexBasis: '56%' },
+  rename: { paddingHorizontal: 0 },
   people: { flexDirection: 'row', justifyContent: 'space-between', gap: p.space.xs },
   person: { flex: 1, alignItems: 'center', gap: p.space.xs },
   joined: { backgroundColor: p.theme.soft, borderRadius: p.radius.l, padding: p.space.ml, gap: p.space.ml },

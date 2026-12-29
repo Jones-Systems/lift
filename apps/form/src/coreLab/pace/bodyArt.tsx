@@ -11,8 +11,8 @@ import { FigureCredit } from './TurnFigure';
 const b = {
   ratio: 1.12, most: 352, share: 0.36, fill: 0.94, crop: 0.86, lower: 0.032, dot: 14, line: 1.5, label: 0.06, word: 72, from: 0.3, drawn: 700,
   rows: [0.16, 0.38, 0.6],
-  front: [[0.32, 0.235], [0.31, 0.385], [0.33, 0.5]],
-  right: [[0.19, 0.24], [0.2275, 0.39], [0.3275, 0.525]],
+  front: [[0.29, 0.235], [0.265, 0.385], [0.235, 0.5]],
+  right: [[0.42, 0.24], [0.42, 0.385], [0.475, 0.505]],
   measure: { least: 170, most: 280 },
 } as const;
 const names = ['Shoulder', 'Elbow', 'Wrist'];

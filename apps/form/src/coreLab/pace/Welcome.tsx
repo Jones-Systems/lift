@@ -31,20 +31,14 @@ function Before({ still }: { still: boolean }) {
   );
 }
 
-/** Stands at ease, does one slow squat after arriving, and can be turned with a finger. */
+/** Stands at ease, breathing, and can be turned with a finger. */
 function Person({ size, still }: { size: number; still: boolean }) {
   const [live, setLive] = useState(false);
-  const [moving, setMoving] = useState(false);
-  useEffect(() => {
-    if (still || !live) return;
-    const timer = setTimeout(() => setMoving(true), w.wait);
-    return () => clearTimeout(timer);
-  }, [live, still]);
   return (
     <View style={{ width: size, height: size }}>
       {!live && <Standing height={size} style={s.middle} />}
-      {!still && <Turntable move="squat" person="a" playing={moving} rounds={1} calm={false} facing={QUARTER} turnable metre={size * FIGURE_METRE} lift={size * FIGURE_FLOOR}
-        label="A person in a T-shirt, standing at ease. Drag to turn" onLive={setLive} onDone={() => setMoving(false)} />}
+      {!still && <Turntable move="breathe" person="a" playing calm facing={QUARTER} turnable metre={size * FIGURE_METRE} lift={size * FIGURE_FLOOR}
+        label="A person in a T-shirt, standing at ease. Drag to turn" onLive={setLive} />}
     </View>
   );
 }
@@ -60,7 +54,7 @@ export function Welcome({ reduced, onStart, onQuick, onSignIn }: WelcomeProps) {
   const [fontSize, lineHeight] = (small ? w.type.small : w.type.headline).map(size => size * previewText);
   // Very large text needs the room. A person cut off at the chest is worse than none.
   const shown = room > 0 && previewText * screen.fontScale < w.person.leave;
-  const size = Math.min(w.person.most, Math.max(w.person.least, room));
+  const size = Math.min(w.person.most, Math.max(w.person.least, room - w.person.foot));
   return (
     <View style={s.fill}>
       <Before still={still} />
@@ -96,8 +90,8 @@ const s = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: p.size.touch },
   sign: { marginRight: -p.space.ml },
   words: { gap: p.space.s, paddingTop: p.space.l },
-  room: { flexGrow: 1, flexShrink: 0, alignItems: 'center', justifyContent: 'flex-end', marginHorizontal: -p.space.l, paddingLeft: w.person.right, overflow: 'hidden' },
-  stand: { minHeight: w.person.least },
+  room: { flexGrow: 1, flexShrink: 0, alignItems: 'center', justifyContent: 'flex-end', marginHorizontal: -p.space.l, paddingLeft: w.person.right, paddingBottom: w.person.foot, overflow: 'hidden' },
+  stand: { minHeight: w.person.least + w.person.foot },
   credit: { position: 'absolute', right: p.space.l, bottom: 0 },
   foot: { gap: p.space.xxs },
 });

@@ -6,6 +6,7 @@ import { p } from '../deep';
 import { Button, Choice, laneFor, Sheet, Txt, useLarge } from '../kit';
 import { setWords, weightWord, type PaceMove } from '../model';
 import { Tap, useStill } from '../motion';
+import { Changed } from './Changed';
 import { Numbers, type Field } from './Numbers';
 import { Stage } from './Stage';
 import type { Live } from './useSession';
@@ -17,6 +18,7 @@ const cuesOf = (move: PaceMove) => move.cues?.length ? move.cues : [move.cue];
 function SetChips({ live, move, first, at, value }: { live: Live; move: PaceMove; first: number; at: number; value: { reps: number; kg: number } }) {
   const lane = laneFor(move, p.color);
   const still = useStill();
+  const large = useLarge();
   const scroll = useRef<ScrollView>(null);
   const places = useRef<Record<number, number>>({});
   const { entries, unit } = live;
@@ -32,12 +34,12 @@ function SetChips({ live, move, first, at, value }: { live: Live; move: PaceMove
         const past = !!logged && !now;
         const reach = !!logged || slot === entries.length;
         const label = `Set ${i + 1}${logged ? ', done' : now ? ', now' : ', later'}. ${setWords(shown, unit)}`;
-        const line = past ? lane.fill : now ? p.theme.ink : p.theme.line;
+        const line = past ? lane.fill : now ? p.theme.ink : w.track.later;
         const content = (
           <>
             <View style={[s.chipLine, { backgroundColor: line }]} />
             <View style={s.chipTop}>
-              <Txt role="strong" color={now || logged ? p.theme.ink : p.theme.muted}>{`${shown.reps} ${shown.reps === 1 ? 'rep' : 'reps'}`}</Txt>
+              <Txt role="strong" color={now || logged ? p.theme.ink : p.theme.muted}>{large ? `${shown.reps}` : `${shown.reps} ${shown.reps === 1 ? 'rep' : 'reps'}`}</Txt>
               {logged && <View style={s.keep}><Icon name="check" size={16} color={lane.deep} /></View>}
             </View>
             {/* Without a weight the line under the numbers says so once, instead of every set. */}
@@ -45,7 +47,7 @@ function SetChips({ live, move, first, at, value }: { live: Live; move: PaceMove
           </>
         );
         return (
-          <View key={i} style={s.chipHold} onLayout={event => { places.current[i] = event.nativeEvent.layout.x; }}>
+          <View key={i} style={[s.chipHold, large && s.chipLarge]} onLayout={event => { places.current[i] = event.nativeEvent.layout.x; }}>
             {reach && !now
               ? <Tap label={label} hint={logged ? 'Opens this set so you can change it' : 'Goes back to this set'} onPress={() => logged ? live.open(slot) : live.closeChange()} testID={`set-${i + 1}`} style={s.chip}>{content}</Tap>
               : <View accessible accessibilityLabel={label} style={s.chip}>{content}</View>}
@@ -93,6 +95,7 @@ export function SetScreen({ live, view, short, open }: { live: Live; view: { wid
   return (
     <View style={s.page}>
       <ScrollView testID="workout-set" style={s.page} contentContainerStyle={[s.body, short && s.bodyShort]} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled">
+        {!changing && <Changed live={live} />}
         <View>
           <View style={[s.title, large && s.titleLarge]}>
             <Txt role={large ? 'lead' : short ? 'title' : 'display'}>{move.name}</Txt>
@@ -108,8 +111,8 @@ export function SetScreen({ live, view, short, open }: { live: Live; view: { wid
         {!changing && (!!live.lastTime || !move.weighted) && <Txt role="small" color={p.theme.muted} center>{live.lastTime ? `Last time ${live.lastTime}` : 'Bodyweight'}</Txt>}
         {changing && (
           <View style={s.change}>
-            <Txt role="detail" color={p.theme.muted} style={s.cueText}>Change it if you like.</Txt>
-            {newest && <Button kind="plain" label="Take it back" hint="This set will be waiting for you again" onPress={live.undo} testID="set-undo" style={s.snug} />}
+            <Txt role="detail" color={p.theme.muted} style={s.cueText}>{`Set ${number} is logged. Change it if you like.`}</Txt>
+            {newest && <Button kind="plain" label="Undo" hint="This set will be waiting for you again" onPress={live.undo} testID="set-undo" style={s.snug} />}
           </View>
         )}
       </ScrollView>
@@ -134,11 +137,12 @@ const s = StyleSheet.create({
   chipScroll: { flexGrow: 0, flexShrink: 0, marginHorizontal: -p.space.l },
   chips: { flexGrow: 1, paddingHorizontal: p.space.l, gap: p.space.ml },
   chipHold: { flexGrow: 1, minWidth: w.chip.wide },
+  chipLarge: { minWidth: w.chip.wideLarge },
   chip: { minHeight: w.chip.high },
   chipLine: { height: w.chip.line, borderRadius: w.chip.line, marginBottom: p.space.xs },
   chipTop: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs },
   cues: { gap: p.space.s },
-  change: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },
+  change: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: p.space.m },
   snug: { paddingHorizontal: 0 },
   dock: { paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.m },
   dockShort: { paddingBottom: p.space.s, paddingTop: p.space.xs },

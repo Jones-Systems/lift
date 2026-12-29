@@ -119,6 +119,9 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
     if (!active) {
       saved.current = null;
       setActive(resume ?? newWorkout(plan, Date.now()));
+      // Doing it now settles where it was moved to.
+      setSchedule(unmoved);
+      setNotice(undefined);
     }
     // Behind the coach the workout is still open at its own part, and says so itself.
     if (!path.includes('workout')) setStage('set');

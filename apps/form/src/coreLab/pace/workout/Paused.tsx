@@ -5,7 +5,7 @@ import { p } from '../deep';
 import { Button, Sheet, Txt, useLarge } from '../kit';
 import { library, plural, setWords, swapsFor, type PacePlan } from '../model';
 import { Tap } from '../motion';
-import { MovePicture } from '../readyMoves';
+import { lying, MovePicture } from '../readyMoves';
 import { MoveThumb } from '../Still';
 import { FigureCredit } from '../TurnFigure';
 import type { Live } from './useSession';
@@ -16,10 +16,12 @@ export type Help = 'unwell' | 'swap';
 
 /** One way to get help, as a plain row. */
 function Row({ icon, title, detail, short, onPress, testID }: { icon: IconName; title: string; detail: string; short: boolean; onPress(): void; testID: string }) {
+  const large = useLarge();
   return (
     <Tap label={title} hint={detail} onPress={onPress} testID={testID} give={0.98} style={[s.row, short && s.rowShort]}>
-      <View style={s.keep}><Icon name={icon} size={t.icon} color={p.theme.accent} /></View>
-      <View style={s.words}><Txt role="strong">{title}</Txt><Txt role="detail" color={p.theme.muted}>{detail}</Txt></View>
+      {/* Larger words need the room more than the pictures beside them do. */}
+      {!large && <View style={s.keep}><Icon name={icon} size={t.icon} color={p.theme.accent} /></View>}
+      <View style={s.words}><Txt role="strong">{title}</Txt>{!large && <Txt role="detail" color={t.muted}>{detail}</Txt>}</View>
       <View style={s.keep}><Icon name="chevron-right" size={p.size.iconS} color={p.theme.muted} /></View>
     </Tap>
   );
@@ -59,7 +61,7 @@ export function NotWorking({ live, close }: { live: Live; close(): void }) {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.swaps} contentContainerStyle={s.swapRow}>
             {swaps.map(drill => (
               <Tap key={drill.id} label={`Swap to ${drill.name}`} onPress={act(() => live.swap(drill.id, drill.name))} testID={`swap-${drill.id}`} style={s.swap}>
-                <View style={s.swapMark}><MoveThumb movement={drill.movement} goblet={drill.id === 'goblet'} empty={!drill.lb} size={w.swap.mark} /></View>
+                <View style={s.swapMark}><View style={lying(drill) && s.raised}><MoveThumb movement={drill.movement} goblet={drill.id === 'goblet'} empty={!drill.lb} size={w.swap.mark} /></View></View>
                 <Txt role="detail" center>{library[drill.id].name}</Txt>
               </Tap>
             ))}
@@ -70,7 +72,7 @@ export function NotWorking({ live, close }: { live: Live; close(): void }) {
       <View style={s.easier}>
         {easier && <Button compact kind="soft" icon={move.weighted ? 'weight' : 'minus'} onPress={act(live.lighter)} testID="make-lighter"
           label={move.weighted ? `Go ${unit === 'lb' ? '5 lb' : '2 kg'} lighter` : 'Two reps fewer'} />}
-        {left > 1 && <Button compact kind="soft" icon="minus" label="One set less" onPress={act(live.fewer)} testID="fewer-sets" />}
+        {left > 1 && <Button compact kind="soft" icon="minus" label="One set fewer" onPress={act(live.fewer)} testID="fewer-sets" />}
         {live.canSkip && <Button compact kind="soft" icon="skip-forward" label={`Skip ${move.name.toLowerCase()}`} onPress={act(live.skip)} testID="skip-move" />}
       </View>
       {swaps.length > 0 && <FigureCredit />}
@@ -88,11 +90,11 @@ export function Paused({ live, short, open }: { live: Live; short: boolean; open
       <ScrollView testID="workout-paused" style={s.page} contentContainerStyle={[s.body, short && s.bodyShort]} alwaysBounceVertical={false}>
         <View style={s.head}>
           <Txt role={large ? 'title' : short ? 'display' : 'hero'}>Take your time</Txt>
-          <Txt color={p.theme.muted}>{count ? `${plural(count, 'set')} done, and ${count === 1 ? 'it’s' : 'they’re'} safe here.` : 'Your workout will wait for you.'}</Txt>
+          {!(large && short) && <Txt color={p.theme.muted}>{count ? `${plural(count, 'set')} done, and ${count === 1 ? 'it’s' : 'they’re'} safe here.` : 'Your workout will wait for you.'}</Txt>}
         </View>
-        {next && (
+        {next && !large && (
           <View style={s.waiting}>
-            {!large && <MovePicture move={next.move} kg={(live.draft ?? next.draft).kg} size={short ? t.markShort : t.mark} />}
+            <MovePicture move={next.move} kg={(live.draft ?? next.draft).kg} size={short ? t.markShort : t.mark} />
             <View style={s.words}>
               <Txt role="strong">{`${next.move.name}, set ${next.number} of ${next.move.targets.length}`}</Txt>
               <Txt role="detail" color={p.theme.muted}>{setWords(live.draft ?? next.draft, unit)}</Txt>
@@ -100,7 +102,7 @@ export function Paused({ live, short, open }: { live: Live; short: boolean; open
           </View>
         )}
         <View style={s.help}>
-          <Txt role="strong" color={p.theme.muted} header style={s.helpTitle}>Would something help?</Txt>
+          {!large && <Txt role="strong" color={p.theme.muted} header style={s.helpTitle}>Would something help?</Txt>}
           <View style={s.rows}>
             <Row short={short} icon="heart" title="I’m not feeling well" detail="Let’s take care of you first" onPress={() => open('unwell')} testID="pause-unwell" />
             {!!next && <Row short={short} icon="repeat" title="This isn’t working for me" detail="Swap it, ease it or skip it" onPress={() => open('swap')} testID="pause-swap" />}
@@ -137,6 +139,8 @@ const s = StyleSheet.create({
   swapRow: { paddingHorizontal: p.space.l, gap: p.space.s },
   swap: { width: w.swap.wide, alignItems: 'center', gap: p.space.xs },
   swapMark: { alignSelf: 'stretch', alignItems: 'center', paddingVertical: p.space.s, borderRadius: p.radius.l, backgroundColor: p.theme.soft },
+  // Someone lying down is drawn at the foot of the square.
+  raised: { transform: [{ translateY: -w.swap.mark * 0.18 }] },
   easier: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s },
   dock: { paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.s },
   dockShort: { paddingTop: p.space.xs, paddingBottom: p.space.xs },

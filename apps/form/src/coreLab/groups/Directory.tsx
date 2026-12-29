@@ -8,7 +8,7 @@ import { useTypeScale } from '../pace/shared';
 import { Face, Print } from './art';
 import { choiceProps } from './choices';
 import { aliases, availableGroups, invitation, join, listedAliases, visiblePosts, type Alias, type Listing, type Room } from './model';
-import { JoinedGroup } from '../pace/groupViews';
+import { JoinedGroup, knownAs } from '../pace/groupViews';
 import { Caption, Entry, Heading, Link, Option, Page, s, softList } from './ui';
 import { Action, said, Type } from './words';
 
@@ -20,7 +20,10 @@ export function AliasPicker({ theme, alias, listed, choose, toggle }: {
   const large = fontScale > 1.25 || width < 350;
   return (
     <View style={s.section}>
-      <Type theme={theme} role="strong">Your alias in this group</Type>
+      <View>
+        <Type theme={theme} role="strong">Your alias in this group</Type>
+        {theme.id === 'pace' && <Type theme={theme} role="caption" color={theme.muted}>The group sees this, never your own name.</Type>}
+      </View>
       <View accessibilityRole="radiogroup" accessibilityLabel={said(theme, 'Your alias in this group')}
         style={[styles.aliases, large && s.stacked, softList(theme)]}>
         {aliases.map(name => {
@@ -156,7 +159,7 @@ export function Directory({ design, reduced, rooms, back, open, admit, cancel }:
           <Featured theme={theme} room={rooms[0]} open={() => open(rooms[0])} />
           {rooms.length > 1 && <View style={theme.id === 'pace' && [softList(theme), styles.more]}>{rooms.slice(1).map(room => (
             <Entry key={room.group.id} theme={theme} group={room.group} label="Open"
-              detail={room.muted ? 'Joined · Muted' : `Joined as ${room.alias}`} onPress={() => open(room)} />
+              detail={room.muted ? 'Joined · Muted' : theme.id === 'pace' ? knownAs(room.alias) : `Joined as ${room.alias}`} onPress={() => open(room)} />
           ))}</View>}
         </View>
       ) : (

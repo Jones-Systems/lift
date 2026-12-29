@@ -107,7 +107,7 @@ export function PlanReview(setup: Setup & { openBody(): void; openAccount(): voi
                   style={[s.cell, open === part && s.on]}>
                   <View style={s.fill}>
                     <Txt role="small" color={p.theme.muted}>{label}</Txt>
-                    <Fresh on={text}><Txt role="strong">{text.replace(' · ', ' ·\u00a0')}</Txt></Fresh>
+                    <Fresh on={text}><Txt role="strong">{part === 'name' && !name ? 'None' : text.replace(' · ', ', ')}</Txt></Fresh>
                   </View>
                   <Icon name={open === part ? 'chevron-up' : 'chevron-down'} size={p.size.iconS} color={p.theme.accent} />
                 </Tap>
@@ -130,8 +130,8 @@ export function PlanReview(setup: Setup & { openBody(): void; openAccount(): voi
         ))}
       </View>
       <View style={s.extras}>
-        <Button compact kind="plain" label="Explore measurements" onPress={openBody} testID="intake-open-body" style={s.extra} />
-        <Button compact kind="plain" label="Account options" onPress={openAccount} testID="intake-open-account" style={s.extra} />
+        <Button compact kind="plain" label="Explore measurements" text="Measurements" onPress={openBody} testID="intake-open-body" style={s.extra} />
+        <Button compact kind="plain" label="Account options" text="Account" onPress={openAccount} testID="intake-open-account" style={s.extra} />
       </View>
     </>
   );
