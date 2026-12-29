@@ -234,7 +234,7 @@ export function buildSurface(fig: Figure, bones: readonly string[], age: Age): S
     hang(pos, { members: covered.filter((v) => arm[v] < 0.5 && base[v * 3 + 1] < 0.83 && base[v * 3] * side > 0), holds: () => true, long: 0.83 - CUFF, local: (x, y, z) => { const [cx, cz] = legAt(y); return [(0.83 - y) / (0.83 - CUFF), x - cx * side, z - cz]; }, ease: (s) => 0.005 + 0.006 * s, taper: 0.075, share: (v, s) => cloth[v] * step01(0.02, 0.2, s), put: flat });
     const u = [ALONG[0] * side, ALONG[1], ALONG[2]], e1 = [-u[1] * side, u[0] * side, 0], l = Math.hypot(e1[0], e1[1]); e1[0] /= l; e1[1] /= l; const e2 = [u[1] * e1[2] - u[2] * e1[1], u[2] * e1[0] - u[0] * e1[2], u[0] * e1[1] - u[1] * e1[0]];
     const across = (e: number[], x: number, y: number, z: number) => (x - SHOULDER[0] * side) * e[0] + (y - SHOULDER[1]) * e[1] + (z - SHOULDER[2]) * e[2];
-    hang(pos, { members: covered.filter((v) => limb[v] > 0.5 && base[v * 3] * side > 0), holds: (v) => limb[v] > 0.93, long: SLEEVE * ARM, local: (x, y, z) => [across(u, x, y, z) / (SLEEVE * ARM), across(e1, x, y, z), across(e2, x, y, z)], ease: (s) => 0.003 + 0.004 * s, taper: 0.03, share: (v, s) => cloth[v] * step01(0.05, 0.5, s) * step01(0.5, 0.9, limb[v]), put: move([e1, e2]) });
+    hang(pos, { members: covered.filter((v) => limb[v] > 0.5 && base[v * 3] * side > 0), holds: (v) => limb[v] > 0.93, long: SLEEVE * ARM, local: (x, y, z) => [across(u, x, y, z) / (SLEEVE * ARM), across(e1, x, y, z), across(e2, x, y, z)], ease: (s) => 0.003 + 0.004 * s, taper: 0.25, share: (v, s) => cloth[v] * step01(0.05, 0.5, s) * step01(0.5, 0.9, limb[v]), put: move([e1, e2]) });
   }
   iron(pos, f, inside, 16);
   // Cuffs fall onto the shoe.

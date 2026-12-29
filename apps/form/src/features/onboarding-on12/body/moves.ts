@@ -40,6 +40,8 @@ const ALL: readonly MoveInfo[] = [
 /** Every exercise file the person can play. */
 const FILES: Readonly<Record<string, unknown>> = { ...EXERCISE_FILES, ...ON12_EXERCISE_FILES };
 export const exerciseFile = (id: MoveId): unknown => FILES[id];
+/** Share of the filmed tempo to play at, easy to follow. The first weeks' files are already written slowly. */
+export const paceOf = (id: MoveId): number => (ON12_EXERCISE_FILES[id] ? 0.85 : 0.62);
 /** The seat or table a movement needs, if any. */
 export const supportOf = (id: string): Support | undefined => ON12_SUPPORTS[id];
 /** The movements that have a file. A view written beside the file wins over the one above. */

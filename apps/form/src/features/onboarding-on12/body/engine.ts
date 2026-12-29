@@ -2,10 +2,11 @@
 // holds two copies of the body, and its clock stops whenever nobody can see it. Web only: imported by Figure.web.tsx alone.
 import anatomy from '../../../../assets/figure/anatomy.json';
 import figureHeader from '../../../../assets/figure/figure.json';
-import { createBody, type AnatomyHeader } from '../../shared/figure3d/body';
+import { createBody, type AnatomyHeader, type Body } from '../../shared/figure3d/body';
 import { MotionPlayer } from '../../shared/figure3d/player';
+import { openHands } from '../moves3d';
 import { readFigure, type Figure, type FigureHeader } from './asset';
-import { exerciseFile, MOVES, moveInfo, type MoveId } from './moves';
+import { exerciseFile, MOVES, moveInfo, paceOf, type MoveId } from './moves';
 import { FormRenderer } from './renderer';
 import { canvasCss, type Age, type Ground } from './tokens';
 
@@ -13,8 +14,6 @@ export type HostOptions = { move: MoveId; playing: boolean; ground: Ground; age:
 type Camera = { yaw: number; pitch: number; zoom: number; spin: number };
 export type Host = { el: HTMLElement; options: HostOptions; camera: Camera | null; /** What stays behind while the live person is elsewhere. */ picture: HTMLCanvasElement | null; onLive?: () => void };
 
-/** An easy pace to follow. */
-const PACE = 0.62;
 const TURN_PER_PIXEL = 0.0095;
 
 async function download(url: string): Promise<Figure> {
@@ -25,12 +24,12 @@ async function download(url: string): Promise<Figure> {
 export class BodyEngine {
   readonly player: MotionPlayer; readonly renderer: FormRenderer;
   /** Frame times, for checks. */ readonly stats = { frames: 0, worst: 0, slow: 0 };
-  private readonly canvas: HTMLCanvasElement;
+  private readonly canvas: HTMLCanvasElement; private readonly body: Body;
   private hosts: Host[] = []; private raf = 0; private seen = true; private dirty = true; private last = 0; private slow = 0;
   private finger: { id: number; x: number } | null = null;
 
   constructor(figure: Figure) {
-    const body = createBody(anatomy as unknown as AnatomyHeader);
+    const body = this.body = createBody(anatomy as unknown as AnatomyHeader);
     this.canvas = document.createElement('canvas'); Object.assign(this.canvas.style, canvasCss);
     this.renderer = new FormRenderer(this.canvas, figure, body); this.renderer.scale = Math.min(2, window.devicePixelRatio || 1);
     this.player = new MotionPlayer(body, { cache: MOVES.length });
@@ -53,13 +52,19 @@ export class BodyEngine {
   update(host: Host, options: HostOptions): void { host.options = options; if (host === this.host) this.apply(host); }
 
   private apply(h: Host): void {
-    const o = h.options, moving = o.playing && !o.calm; this.renderer.dress(o.age, o.ground); this.player.load(exerciseFile(o.move)); this.player.setSpeed(PACE);
+    const o = h.options, moving = o.playing && !o.calm; this.renderer.dress(o.age, o.ground); this.show(o.move); this.player.setSpeed(paceOf(o.move));
     // A pause holds the pose where it is. Reduced motion holds the moment that explains the movement best.
     if (moving) this.player.play(); else this.player.pause();
     if (o.calm) this.player.seek(moveInfo(o.move).stills[o.playing ? 1 : 0]);
     this.wake();
     // The next movement is worked out while nothing else happens, so changing to it is instant.
     const i = MOVES.findIndex((m) => m.id === o.move); window.setTimeout(() => this.player.preload(exerciseFile(MOVES[(i + 1) % MOVES.length].id)), 700);
+  }
+  /** Chooses a movement and opens hands that hold nothing. The very first pose was drawn up before that, so it is read again. */
+  private show(move: MoveId): void {
+    const first = !this.player.frame.track; this.player.load(exerciseFile(move));
+    const track = this.player.chosen; if (track) openHands(this.body, track);
+    if (first && track) this.player.seek(this.player.frame.t);
   }
   private home(h: Host): Camera { const [yaw, pitch, zoom] = moveInfo((this.player.frame.track?.id as MoveId | undefined) ?? h.options.move).view; return { yaw, pitch, zoom, spin: 0 }; }
 

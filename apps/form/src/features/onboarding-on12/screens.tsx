@@ -20,6 +20,8 @@ export type Local = { stretch: number; moment: number; tab: 'first' | 'weeks'; m
 export type ScreenProps = {
   answers: Answers; change: Change; local: Local; setLocal: Dispatch<SetStateAction<Local>>; open: (id: DrawerId) => void; go: (s: ScreenName) => void; next: () => void;
   weeks: readonly Week[]; selected: number | null; setSelected: (n: number | null) => void; toggleMissed: (n: number) => void; setNote: (n: Note | null) => void;
+  /** Names a part of the page, and brings it into view when an answer has just opened it. */
+  mark: (id: string) => (el: View | null) => void; reach: (id: string, until?: string) => void;
 };
 
 export function ScreenOf({ screen, ...p }: ScreenProps & { screen: ScreenName }) {
@@ -45,13 +47,13 @@ export function ScreenOf({ screen, ...p }: ScreenProps & { screen: ScreenName })
 }
 
 /** The button that leaves each screen. On a look ahead it first walks through what there is to see. */
-export function FootOf({ screen, ready, answers, change, local, setLocal, open, go, next, setSelected }: ScreenProps & { screen: ScreenName; ready: boolean }) {
+export function FootOf({ screen, ready, answers, change, local, setLocal, open, go, next, setSelected, reach }: ScreenProps & { screen: ScreenName; ready: boolean }) {
   const button = (label: string, onPress: () => void, disabled = false) => <Button testID="on12-next" label={label} onPress={onPress} disabled={disabled} />;
   switch (screen) {
     case 'welcome': return <>{button('Begin', next)}<Button quiet testID="on12-sources" label="Read the research behind it" onPress={() => open('sources')} /></>;
     case 'notice': return local.stretch < 2 ? button(`Next: ${STRETCHES[local.stretch + 1].title.toLowerCase()}`, () => { setSelected(null); setLocal((l) => ({ ...l, stretch: l.stretch + 1 })); }) : button('Continue', next);
     case 'session': return local.moment < MOMENTS.length - 1 ? button(`Next: ${MOMENTS[local.moment + 1].title.toLowerCase()}`, () => setLocal((l) => ({ ...l, moment: l.moment + 1 }))) : button('Continue', next);
-    case 'care': return <>{button('Continue', next, !ready)}<Button quiet testID="on12-skip" label="Skip this" onPress={() => { change({ areas: [], areasDone: 'skipped', worse: null, condition: 'skipped' }); next(); }} /></>;
+    case 'care': return <>{!ready && answers.areas.length ? button(answers.worse === null ? 'Two short questions first' : 'One more question', () => reach(answers.worse === null ? 'worse' : 'condition')) : button('Continue', next, !ready)}<Button quiet testID="on12-skip" label="Skip this" onPress={() => { change({ areas: [], areasDone: 'skipped', worse: null, condition: 'skipped' }); next(); }} /></>;
     case 'research': return <>{button('Continue', next, !ready)}{answers.age ? null : <Button quiet testID="on12-skip" label="Rather not say" onPress={() => change({ age: 'skip' })} />}</>;
     case 'weights': return <>{button('Use these weights', next)}<Button quiet testID="on12-skip" label="Skip, start with the lightest" onPress={() => { change({ bodyKg: null }); next(); }} /></>;
     case 'plan': return button('Keep this plan', next);
@@ -68,7 +70,7 @@ function Welcome({ open }: ScreenProps) {
   return (
     <View style={st.stack12}>
       <Txt role="display" header>What the next twelve weeks are really like</Txt>
-      <Txt role="lead" tone="soft">Some of it comes soon, some takes longer, and some stays hard. Answer a few short questions and this path is redrawn around you.</Txt>
+      <Txt role="lead" tone="soft">Some of it comes soon, some takes longer, and some stays hard. A few short answers redraw this path around you.</Txt>
       <View style={[st.row, st.stack4]}><Txt role="small" tone="soft" style={st.fill}>Why it fans out: in one 12-week program, people gained anywhere from 0% to 250% in strength.</Txt><Help testID="on12-help-spread" label="Where these numbers come from" onPress={() => open('source-spread')} /></View>
     </View>
   );
@@ -152,7 +154,7 @@ function WeekScreen({ answers, change, open, setNote }: ScreenProps) {
         {DAY_LETTER.map((letter, i) => {
           const on = answers.days.includes(i as Day);
           return (
-            <Pressable key={DAY_NAME[i]} testID={`on12-day-${i}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={DAY_NAME[i]} onPress={() => flip(i as Day)} style={({ pressed }) => [st.day, { backgroundColor: on ? c.chosen : pressed ? c.press : c.rest }]}>
+            <Pressable key={DAY_NAME[i]} testID={`on12-day-${i}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={DAY_NAME[i]} onPress={() => flip(i as Day)} style={({ pressed }) => [st.day, st.edged, { backgroundColor: on ? c.chosen : pressed ? c.press : c.rest, borderColor: c.line }]}>
               <Txt role="strong" color={on ? c.onChosen : c.ink}>{letter}</Txt>
             </Pressable>
           );
@@ -188,16 +190,16 @@ function MissedScreen({ local, setLocal, answers, change, open }: ScreenProps) {
 
 /* ---------------- place, care ---------------- */
 
-function PlaceScreen({ answers, change, open }: ScreenProps) {
+function PlaceScreen({ answers, change, open, mark, reach }: ScreenProps) {
   const gym = answers.place === 'gym', session = firstSession(answers);
   const say = (after: Answers) => (hasWeights(after) ? 'Your path now grows by weight.' : 'Your path now grows by repetitions.');
   const set = (patch: Partial<Answers>) => change({ ...patch, swaps: {} }, say({ ...answers, ...patch }));
   return (
     <View style={st.stack16}>
       <Title help={<Help label="Why we ask this" onPress={() => open('why-place')} />}>Where will you train, and with what?</Title>
-      <Segments testID="on12-place" label="Place" value={answers.place} onChange={(place) => { if (place !== answers.place) set({ place }); }} options={PLACES} />
+      <Segments testID="on12-place" label="Place" value={answers.place} onChange={(place) => { if (place !== answers.place) { set({ place }); reach('kit'); } }} options={PLACES} />
       {answers.place && !gym ? (
-        <View style={st.stack8}>
+        <View style={st.stack8} ref={mark('kit')}>
           <Txt role="strong">What is already there?</Txt>
           <View style={st.wrap}>
             {KITS.map((k) => <Chip key={k.id} testID={`on12-kit-${k.id}`} title={k.title} on={answers.kit.includes(k.id)} onPress={() => set({ kit: toggle(answers.kit, k.id) })} />)}
@@ -216,31 +218,31 @@ function PlaceScreen({ answers, change, open }: ScreenProps) {
   );
 }
 
-function CareScreen({ answers, change, open }: ScreenProps) {
+function CareScreen({ answers, change, open, mark, reach }: ScreenProps) {
   const some = answers.areas.length > 0, words = areaWords(answers.areas);
   return (
     <View style={st.stack16}>
       <Title help={<Help testID="on12-help-care" label="Why we ask, and what happens with your answer" onPress={() => open('why-care')} />}>Is there anything to be careful with?</Title>
       <View style={st.wrap}>
         {AREAS.map((a) => <Chip key={a.id} testID={`on12-area-${a.id}`} title={a.title} on={answers.areas.includes(a.id)} onPress={() => { const areas = toggle(answers.areas, a.id); change({ areas, areasDone: null, worse: null, swaps: {} }, areas.length ? `Gentler choices for your ${areaWords(areas)}, and one more light week.` : 'No areas chosen.'); }} />)}
-        <Chip testID="on12-area-none" title="Nothing right now" on={answers.areasDone === 'none'} onPress={() => change({ areas: [], areasDone: 'none', worse: null }, some ? 'No areas to mind. The extra light week is gone.' : undefined)} />
+        <Chip testID="on12-area-none" title="Nothing right now" on={answers.areasDone === 'none'} onPress={() => { change({ areas: [], areasDone: 'none', worse: null }, some ? 'No areas to mind. The extra light week is gone.' : undefined); reach('condition'); }} />
       </View>
       {some ? (
-        <View style={st.stack8}>
+        <View style={st.stack8} ref={mark('worse')}>
           <Txt role="strong">{`Is anything about your ${words} new, severe or getting worse?`}</Txt>
-          <Segments testID="on12-worse" label="New, severe or getting worse" value={answers.worse} onChange={(worse) => change({ worse })} options={[{ id: 'no', title: 'No' }, { id: 'yes', title: 'Yes' }, { id: 'unsure', title: 'Not sure' }]} />
+          <Segments testID="on12-worse" label="New, severe or getting worse" value={answers.worse} onChange={(worse) => { change({ worse }); if (worse === 'no') reach('condition'); else reach('worse', 'pause'); }} options={[{ id: 'no', title: 'No' }, { id: 'yes', title: 'Yes' }, { id: 'unsure', title: 'Not sure' }]} />
         </View>
       ) : null}
       {answers.worse === 'yes' || answers.worse === 'unsure' ? (
-        <Notice testID="on12-pause" title="Let’s get that checked first">
+        <View ref={mark('pause')}><Notice testID="on12-pause" title="Let’s get that checked first">
           <Txt>{`New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your ${words}.`}</Txt>
           <Button quiet testID="on12-urgent" label="When to get urgent care" onPress={() => open('urgent')} />
-        </Notice>
+        </Notice></View>
       ) : null}
       {some || answers.areasDone ? (
-        <View style={st.stack8}>
+        <View style={st.stack8} ref={mark('condition')}>
           <Txt role="strong">Do you have a heart, metabolic or kidney condition, or chest pain, faintness or unusual breathlessness with effort?</Txt>
-          <Segments testID="on12-condition" label="A condition or symptoms with effort" value={answers.condition === 'skipped' ? null : answers.condition} onChange={(condition) => change({ condition })} options={[{ id: 'no', title: 'No' }, { id: 'yes', title: 'Yes' }]} />
+          <Segments testID="on12-condition" label="A condition or symptoms with effort" value={answers.condition === 'skipped' ? null : answers.condition} onChange={(condition) => { change({ condition }); reach('condition'); }} options={[{ id: 'no', title: 'No' }, { id: 'yes', title: 'Yes' }]} />
           {answers.condition === 'yes' ? (
             <Notice title="Please speak with your clinician before you start"><Txt>We will finish your plan and keep it for you. The first session stays closed until you tell us you can begin.</Txt><Button quiet label="When to get urgent care" onPress={() => open('urgent')} /></Notice>
           ) : answers.condition === 'no' ? <Sourced text="People without symptoms or these conditions can start gently. If something changes, check with a doctor first." source="clearance" open={open} /> : null}
@@ -285,13 +287,13 @@ function Person({ id, name, playing, low, still, open, age }: { id: string; name
 
 /* ---------------- research ---------------- */
 
-function ResearchScreen({ answers, change, open }: ScreenProps) {
+function ResearchScreen({ answers, change, open, mark, reach }: ScreenProps) {
   const [at, setAt] = useState<SourceId | null>(null), studies = studiesFor(answers.age);
   return (
     <View style={st.stack12}>
       <Title help={<Help label="Why we ask your age" onPress={() => open('why-age')} />} sub="Choose your age to see the research closest to you.">Who were the studies about?</Title>
-      <View style={st.wrap}>{AGES.map((a) => <Chip key={a.id} multi={false} testID={`on12-age-${a.id}`} title={a.title} on={answers.age === a.id} onPress={() => { setAt(null); change({ age: a.id }); }} />)}</View>
-      {answers.age ? <View style={st.stack8}>{studies.map((s) => <SourceRow key={`${answers.age}-${s}`} id={s} open={at === s} onToggle={() => setAt(at === s ? null : s)} />)}</View> : null}
+      <View style={st.wrap}>{AGES.map((a) => <Chip key={a.id} multi={false} testID={`on12-age-${a.id}`} title={a.title} on={answers.age === a.id} onPress={() => { setAt(null); change({ age: a.id }); reach('studies'); }} />)}</View>
+      {answers.age ? <View style={st.stack8} ref={mark('studies')}>{studies.map((s) => <SourceRow key={`${answers.age}-${s}`} id={s} open={at === s} onToggle={() => setAt(at === s ? null : s)} />)}</View> : null}
     </View>
   );
 }
@@ -303,7 +305,7 @@ function ChoicesScreen({ answers }: ScreenProps) {
       <Title sub="Open one to see the study it comes from.">How a study becomes a choice in your plan</Title>
       <View style={st.stack8}>
         {choicesOf(answers).map((x) => <SourceRow key={x.source} id={x.source} lead={x.choice} open={at === x.source} onToggle={() => flip(x.source)} />)}
-        <View style={[st.move, { backgroundColor: c.rest }]}>
+        <View style={[st.move, st.edged, { backgroundColor: c.rest, borderColor: c.line }]}>
           <Pressable testID="on12-limits" accessibilityRole="button" accessibilityState={{ expanded: at === 'limits' }} onPress={() => flip('limits')} style={st.moveHead}>
             <Txt role="strong" style={st.fill}>What form does not know</Txt><Icon name={at === 'limits' ? 'chevron-up' : 'chevron-down'} size="inline" color={c.soft} />
           </Pressable>
@@ -322,7 +324,7 @@ function WeightsScreen({ answers, change, open }: ScreenProps) {
   const put = (n: number) => change({ bodyKg: Math.min(HEAVIEST, Math.max(LIGHTEST, metric ? n : kgOf(n))) });
   const slide = (e: GestureResponderEvent) => put(Math.round((LIGHTEST + (HEAVIEST - LIGHTEST) * Math.min(1, Math.max(0, (e.nativeEvent.pageX - left) / wide))) / (metric ? 1 : kgOf(1))));
   const share = `${((kg - LIGHTEST) / (HEAVIEST - LIGHTEST)) * 100}%` as const, live = { ...answers, bodyKg: answers.bodyKg }, moves = firstSession(live).moves.filter((m) => m.loaded === 'pair' || m.loaded === 'bar');
-  const step = (by: number) => <Pressable testID={`on12-weight-${by > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={by > 0 ? 'More' : 'Less'} onPress={() => put(shown + by)} style={({ pressed }) => [st.stepBtn, { backgroundColor: pressed ? c.press : c.rest }]}><Icon name={by > 0 ? 'plus' : 'minus'} color={c.ink} /></Pressable>;
+  const step = (by: number) => <Pressable testID={`on12-weight-${by > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={by > 0 ? 'More' : 'Less'} onPress={() => put(shown + by)} style={({ pressed }) => [st.stepBtn, st.edged, { backgroundColor: pressed ? c.press : c.rest, borderColor: c.line }]}><Icon name={by > 0 ? 'plus' : 'minus'} color={c.ink} /></Pressable>;
   return (
     <View style={st.stack16}>
       <Title help={<Help label="Why we ask your body weight" onPress={() => open('why-weight')} />} sub="Drag, or tap plus and minus. It is only used to suggest first weights, which you correct after one set.">About how much do you weigh?</Title>
@@ -369,7 +371,7 @@ const sentence = (x: string) => x[0].toUpperCase() + x.slice(1);
 function MoveRow({ m, on, flip, answers, change, open }: ScreenProps & { m: Move; on: boolean; flip: () => void }) {
   const { tone: c, still, large } = useSetting(), others = optionsFor(answers, m.slot), last = m.sets[m.sets.length - 1];
   return (
-    <View style={[st.move, { backgroundColor: c.rest }]}>
+    <View style={[st.move, st.edged, { backgroundColor: c.rest, borderColor: c.line }]}>
       <Pressable testID={`on12-move-${m.slot}`} accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={flip} style={({ pressed }) => [st.moveHead, pressed && { backgroundColor: c.press }]}>
         {hasFigure(m.figure) && !large ? <View style={st.thumb}><Still move={m.figure} middle age={answers.age === '35' ? 'younger' : 'older'} label="" /></View> : null}
         <View style={st.fill}><Txt role="strong">{m.name}</Txt><Txt role="small" tone="soft">{`${m.sets.length} sets: ${m.sets.map((x) => x.reps).join(', ')}. ${sentence(weightText(answers, last.kg, m.loaded))}`}</Txt></View>
@@ -413,7 +415,7 @@ function Stages({ weeks, answers, local, setLocal, setSelected, open }: ScreenPr
       {stages.map((s) => {
         const on = local.stage?.[0] === s.from;
         return (
-          <Pressable key={s.from} testID={`on12-stage-${s.from}`} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => { setSelected(null); setLocal((l) => ({ ...l, stage: on ? null : [s.from, s.to] })); }} style={({ pressed }) => [st.move, st.moveHead, { backgroundColor: on ? c.chosenSoft : pressed ? c.press : c.rest }]}>
+          <Pressable key={s.from} testID={`on12-stage-${s.from}`} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => { setSelected(null); setLocal((l) => ({ ...l, stage: on ? null : [s.from, s.to] })); }} style={({ pressed }) => [st.move, st.moveHead, st.edged, { backgroundColor: on ? c.chosenSoft : pressed ? c.press : c.rest, borderColor: c.line }]}>
             <View style={st.fill}><Txt role="strong">{`${s.title}, ${s.from === s.to ? `week ${s.from}` : `weeks ${s.from} to ${s.to}`}`}</Txt><Txt role="small" tone="soft">{s.text}</Txt></View>
             <Help label={`About ${s.title.toLowerCase()}`} onPress={() => open(`source-${s.source}`)} />
           </Pressable>
@@ -431,7 +433,7 @@ function SaveScreen({ answers, next }: ScreenProps) {
     <View style={st.stack16}>
       <Title sub="An account keeps your plan and your history. Until you make one, your answers stay on this phone.">Keep your plan</Title>
       {care ? (
-        <Pressable testID="on12-consent" accessibilityRole="checkbox" accessibilityState={{ checked: keepCare }} onPress={() => setKeepCare(!keepCare)} style={[st.choice, { backgroundColor: c.rest }]}>
+        <Pressable testID="on12-consent" accessibilityRole="checkbox" accessibilityState={{ checked: keepCare }} onPress={() => setKeepCare(!keepCare)} style={[st.choice, st.edged, { backgroundColor: c.rest, borderColor: c.line }]}>
           <View style={st.fill}><Txt role="strong">Save my health answers too</Txt><Txt role="small" tone="soft">Used only to adapt your plan. Without them, form asks again next time.</Txt></View>
           <View style={[st.box, { borderColor: c.action, backgroundColor: keepCare ? c.action : c.rest }]}>{keepCare ? <Icon name="check" size="status" color={c.onAction} /> : null}</View>
         </Pressable>

@@ -41,8 +41,17 @@ export function Onboarding12({ initial }: { initial?: string }) {
   useEffect(() => { if (Platform.OS === 'web' && window.parent) window.parent.postMessage({ type: 'form-preview:screen', screen }, '*'); }, [screen]);
 
   const go = useCallback((to: ScreenName) => {
-    setScreen(to); setNote(null); setSelected(to === 'session' ? 1 : null); setLocal((l) => ({ ...l, stretch: 0, moment: 0, missedTab: 'week' })); scroll.current?.scrollTo({ y: 0, animated: false });
+    setScreen(to); setNote(null); setSelected(to === 'session' ? 1 : null); setLocal((l) => ({ ...l, stretch: 0, moment: 0, missedTab: 'week' })); offset.current = 0; scroll.current?.scrollTo({ y: 0, animated: false });
   }, []);
+  // An answer that opens something further down brings it into view. Positions are measured when they are needed.
+  const marks = useRef<Record<string, View | null>>({}), frame = useRef<View | null>(null), offset = useRef(0);
+  const mark = (id: string) => (el: View | null) => { marks.current[id] = el; };
+  const reach = (id: string, until = id) => { setTimeout(() => {
+    const from = marks.current[id], end = marks.current[until] ?? from; if (!from || !end) return;
+    frame.current?.measureInWindow((_x, top, _w, high) => from.measureInWindow((_a, y) => end.measureInWindow((_b, endY, _c, endHigh) => {
+      if (y < top || endY + endHigh > top + high - K.reach) scroll.current?.scrollTo({ y: Math.max(0, offset.current + y - top - sp.n14), animated: !still });
+    })));
+  }, T.settle); };
   const next = () => { if (index < route.length - 1) go(route[index + 1]); };
   const back = () => { if (index > 0) go(route[index - 1]); };
   const change = useCallback<Change>((patch, text) => {
@@ -89,7 +98,7 @@ export function Onboarding12({ initial }: { initial?: string }) {
       {captionBlock}
     </>
   ) : null;
-  const props = { answers, change, local, setLocal, open: setDrawer, go, next, weeks, selected, setSelected, toggleMissed, setNote };
+  const props = { answers, change, local, setLocal, open: setDrawer, go, next, weeks, selected, setSelected, toggleMissed, setNote, mark, reach };
 
   return (
     <SettingContext.Provider value={setting}>
@@ -110,10 +119,10 @@ export function Onboarding12({ initial }: { initial?: string }) {
           </View>
         </View>
         {large ? null : path}
-        <ScrollView ref={scroll} testID="on12-scroll" style={st.fill} contentContainerStyle={st.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <View ref={frame} collapsable={false} style={st.fill}><ScrollView ref={scroll} testID="on12-scroll" style={st.fill} contentContainerStyle={[st.scroll, st.clip]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} scrollEventThrottle={32} onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }}>
           {large && path ? <View style={st.pathInPage}>{path}</View> : null}
           <Arrive key={screen} still={still}><ScreenOf screen={screen} {...props} /></Arrive>
-        </ScrollView>
+        </ScrollView></View>
         <View style={[st.page, st.footer, { paddingBottom: insets.bottom + sp.n14 }]}>
           <View pointerEvents="none" style={st.fade}><Svg width="100%" height="100%"><Defs><LinearGradient id={`on12f-${spec.ground}`} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={setting.tone.bottom} stopOpacity={0} /><Stop offset="1" stopColor={setting.tone.bottom} /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#on12f-${spec.ground})`} /></Svg></View>
           <FootOf screen={screen} ready={readyFor(screen, answers)} {...props} />
@@ -159,7 +168,7 @@ function Ground({ ground, clear, still, at, width }: { ground: GroundId; clear: 
   useEffect(() => { Animated.timing(x, { toValue: at, duration: still ? 0 : T.ground, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' }).start(); }, [x, at, still]);
   const tones = clear ? CLEAR_TONES : TONES, move = { transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-K.glow / 2, width - K.glow / 2] }) }] };
   return (
-    <View style={st.abs} pointerEvents="none">
+    <View style={[st.abs, st.clip]} pointerEvents="none">
       {(['light', 'deep'] as const).map((g) => (
         <Animated.View key={g} style={[st.abs, g === 'deep' && { opacity: dark }]}>
           <Svg width="100%" height="100%"><Defs><LinearGradient id={`on12g-${g}`} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={tones[g].top} /><Stop offset="0.62" stopColor={tones[g].bottom} /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#on12g-${g})`} /></Svg>

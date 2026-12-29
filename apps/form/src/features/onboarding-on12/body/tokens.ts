@@ -15,7 +15,7 @@ export const lights = {
 } as const;
 
 /** Plain weights, a plain bench, and plain wood for a chair or a table. */
-export const gear = { iron: '#30383a', plate: '#262d2f', handle: '#6d7679', bench: '#3c4648', wood: '#a38d73', woodDark: '#85715b', eye: '#f1ebe4', iris: '#4b382c' } as const;
+export const gear = { iron: '#535e61', plate: '#444f53', handle: '#8b9497', bench: '#525e60', wood: '#a38d73', woodDark: '#85715b', eye: '#f1ebe4', iris: '#4b382c' } as const;
 
 /** Plain CSS for the one canvas (web only). Sideways drags turn the person; vertical swipes still scroll the page. */
 export const canvasCss = { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'grab' } as const;

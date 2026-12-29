@@ -5,10 +5,10 @@ import type { FigureProps } from './figureProps';
 import { STILLS } from './stills';
 
 export function Still({ move, age = 'older', middle, label, testID }: Pick<FigureProps, 'move' | 'age' | 'label' | 'testID'> & { middle: boolean }) {
-  const art = STILLS[age]?.[move]?.[middle ? 1 : 0];
+  const art = STILLS[age][move][middle ? 1 : 0];
   return (
     <View testID={testID} accessible={!!label} accessibilityRole="image" accessibilityLabel={label} style={[StyleSheet.absoluteFill, s.fill]}>
-      {art === undefined ? null : <Image source={art} resizeMode="contain" accessible={false} style={s.art} />}
+      <Image source={art} resizeMode="contain" accessible={false} style={s.art} />
     </View>
   );
 }

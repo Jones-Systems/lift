@@ -59,11 +59,13 @@ in vec3 vPos, vNor, vRest, vWorn; in float vAo, vIn, vArm, vHead; in vec4 vShado
 uniform vec3 uEye, uL, uSkin, uLip, uBrow, uHair, uGrey, uShirt, uTrousers, uShoe, uSole, uWhite, uIris, uDark, uFlesh, uRim; uniform float uGreyShare, uLines, uRimShare; uniform sampler2D uSM; out vec4 col;
 ${dressGLSL}${hairGLSL(age)}
 float into(float d){ float w=fwidth(d)*.8+.0003; return 1.-smoothstep(-w,w,d); }
-float soft(float d, float w){ w+=fwidth(d); return 1.-smoothstep(-w,w,d); }
+/** Metres of the body one pixel covers. Worked out once, before any branch. */
+float pixel;
+float soft(float d, float w){ w+=pixel; return 1.-smoothstep(-w,w,d); }
 float grain(vec3 p){ return fract(sin(dot(floor(p),vec3(12.99,78.23,37.72)))*43758.5453); }
 float noise(vec3 p){ vec3 f=fract(p); f=f*f*(3.-2.*f); vec2 e=vec2(0,1); return mix(mix(mix(grain(p),grain(p+e.yxx),f.x),mix(grain(p+e.xyx),grain(p+e.yyx),f.x),f.y),mix(mix(grain(p+e.xxy),grain(p+e.yxy),f.x),mix(grain(p+e.xyy),grain(p+e.yyy),f.x),f.y),f.z); }
 ${LIT}
-float shade(){ vec3 q=vShadow.xyz*.5+.5; q.z-=.0016; float s=lit(q); for(int k=0;k<8;k++){ float a=float(k)*.7854+.3; s+=lit(q+vec3(vec2(cos(a),sin(a))*(k%2==0?.0016:.0034),0)); } return s/9.; }
+float shade(){ vec3 q=vShadow.xyz*.5+.5; q.z-=.0016; float s=lit(q); for(int k=0;k<6;k++){ float a=float(k)*1.0472+.3; s+=lit(q+vec3(vec2(cos(a),sin(a))*(k%2==0?.0016:.0034),0)); } return s/7.; }
 /** The face: quiet eyes, brows and lips on the sculpted features. Nothing is outlined. */
 vec3 face(vec3 p, vec3 base){
   float side=p.x>0.?1.:-1.; vec2 q=vec2(abs(p.x),p.y)-vec2(${EYE[0].toFixed(4)},${EYE[1].toFixed(4)});
@@ -82,10 +84,10 @@ vec3 face(vec3 p, vec3 base){
   return base;
 }
 void main(){
-  vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor); bool head=vHead>.5;
+  vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor); bool head=vHead>.5; pixel=length(fwidth(p))*.7;
   float dShirt=shirtAt(p,vArm), shirt=into(dShirt-.0004), trousers=into(trousersAt(p,vArm)-.0004), shoe=into(shoeAt(p)), hair=0.;
-  vec3 base=mix(uSkin,face(p,uSkin),smoothstep(.06,.08,p.z)*step(.5,vHead));
-  if(head){ float d=hairAt(p), fine=clamp(1.2-length(fwidth(p))*230.,0.,1.), strand=mix(.5,noise(vec3(p.x*620.,p.y*240.,p.z*90.)),fine); hair=1.-smoothstep(-.007,.003,d+(strand-.5)*.008); float tone=noise(vec3(p.x*260.,p.y*110.,p.z*42.)), old=clamp(uGreyShare+.35*smoothstep(1.62,1.55,p.y)+(tone-.5)*mix(.25,.7,fine),0.,1.); base=mix(base,mix(uHair,uGrey,old)*(.86+.2*strand),hair); }
+  vec3 base=uSkin; if(head&&p.z>.06) base=mix(uSkin,face(p,uSkin),smoothstep(.06,.08,p.z));
+  if(head){ float d=hairAt(p), fine=clamp(1.2-pixel*330.,0.,1.), strand=mix(.5,noise(vec3(p.x*620.,p.y*240.,p.z*90.)),fine); hair=1.-smoothstep(-.007,.003,d+(strand-.5)*.008); float tone=noise(vec3(p.x*260.,p.y*110.,p.z*42.)), old=clamp(uGreyShare+.35*smoothstep(1.62,1.55,p.y)+(tone-.5)*mix(.25,.7,fine),0.,1.); base=mix(base,mix(uHair,uGrey,old)*(.86+.2*strand),hair); }
   base=mix(base,uTrousers,trousers); base=mix(base,uShoe,shoe); base=mix(base,uSole,shoe*into(vWorn.y-.017)); base=mix(base,uShirt,shirt);
   // Inside a sleeve or a cuff it is dark; at the neck the cloth lies close.
   float close=smoothstep(1.3,1.34,p.y); base*=1.-.5*vIn*(1.-close*.6); base=mix(base,(p.y>.5?uShirt:uTrousers)*mix(.5,.86,close),smoothstep(mix(.35,.8,close),1.,vIn));
@@ -104,15 +106,15 @@ const VS_PROP = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; uniform mat4 uVP, uSVP, uM; out vec3 vNor, vPos; out vec4 vShadow;
 void main(){ vec4 p=uM*vec4(aPos,1.); vPos=p.xyz; mat3 m=mat3(uM); vNor=normalize(vec3(dot(m[0],m[0])>0.?m*(aNor/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]))):aNor)); vShadow=uSVP*p; gl_Position=uVP*p; }`;
 const FS_PROP = `#version 300 es
-precision highp float; precision highp sampler2D; in vec3 vNor, vPos; in vec4 vShadow; uniform vec3 uColor, uL, uEye; uniform float uShadow; uniform sampler2D uSM; out vec4 col;${LIT}
-void main(){ vec3 n=normalize(vNor), V=normalize(uEye-vPos); vec3 q=vShadow.xyz*.5+.5; float s=mix(1.,lit(vec3(q.xy,q.z-.002)),uShadow); float d=clamp(dot(n,uL)*.5+.5,0.,1.)*mix(.65,1.,s); col=vec4(uColor*(.5+.7*d)+.05*pow(max(dot(n,normalize(uL+V)),0.),18.)*s,1.); }`;
+precision highp float; precision highp sampler2D; in vec3 vNor, vPos; in vec4 vShadow; uniform vec3 uColor, uL, uEye, uRim; uniform float uShadow, uRimShare; uniform sampler2D uSM; out vec4 col;${LIT}
+void main(){ vec3 n=normalize(vNor), V=normalize(uEye-vPos); vec3 q=vShadow.xyz*.5+.5; float s=mix(1.,lit(vec3(q.xy,q.z-.002)),uShadow); float d=clamp(dot(n,uL)*.5+.5,0.,1.)*mix(.65,1.,s); col=vec4(uColor*(.5+.7*d)+.05*pow(max(dot(n,normalize(uL+V)),0.),18.)*s+uRim*uRimShare*.5*pow(1.-abs(dot(n,V)),3.),1.); }`;
 const VS_FLOOR = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uVP, uSVP; uniform vec3 uC; out vec2 vP; out vec4 vShadow; void main(){ vec3 p=vec3(aPos.x*3.,0.,aPos.z*3.)+vec3(uC.x,0.,uC.z); vP=p.xz-uC.xz; vShadow=uSVP*vec4(p,1.); gl_Position=uVP*vec4(p,1.); }`;
 /** Only a soft shadow: darkest where the body or the weights meet the floor, gone well before the edge of the picture. */
 const FS_FLOOR = `#version 300 es
 precision highp float; precision highp sampler2D; in vec2 vP; in vec4 vShadow; uniform sampler2D uSM; uniform vec3 uInk; uniform vec2 uReach; uniform float uShade; uniform vec4 uTouch[4]; out vec4 col;${LIT}
 void main(){ float a=0.; vec3 q=vShadow.xyz*.5+.5;
- { float s=0., n=0.; for(int y=-3;y<=3;y++) for(int x=-3;x<=3;x++){ float w=exp(-float(x*x+y*y)*.16); s+=w*lit(vec3(q.xy+vec2(x,y)*.0048,q.z-.0008)); n+=w; } a=(1.-s/n)*uShade*.8*(1.-smoothstep(.55,1.,length(vP/uReach))); }
+ { float s=0., n=0.; for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++){ float w=exp(-float(x*x+y*y)*.3); s+=w*open1(q.xy+vec2(x,y)*.0058,q.z-.0008); n+=w; } a=(1.-s/n)*uShade*.8*(1.-smoothstep(.55,1.,length(vP/uReach))); }
  for(int i=0;i<4;i++){ vec2 d=vP-uTouch[i].xy; float c=exp(-dot(d,d)*uTouch[i].w)*uTouch[i].z; a+=c*uShade*(1.-a); }
  col=vec4(uInk*a,a); }`;
 
@@ -202,7 +204,7 @@ export class FormRenderer {
       this.plate = low < PLATE + 0.03 ? PLATE : SMALL_PLATE; const room = this.plate + 0.02; b.y1 = Math.max(b.y1, top + room); b.z0 = Math.min(b.z0, z[0] - room); b.z1 = Math.max(b.z1, z[1] + room); b.r = Math.max(b.r, BAR_END);
     }
     if (track.hasFixedBar) b.r = Math.max(b.r, 0.6);
-    const s = supportOf(track.id); if (s) { b.z0 = Math.min(b.z0, s.from - 0.04); b.z1 = Math.max(b.z1, s.to + 0.04); b.r = Math.max(b.r, s.width / 2); }
+    const s = supportOf(track.id); if (s) { b.z0 = Math.min(b.z0, s.from - 0.04); b.z1 = Math.max(b.z1, s.to + 0.04); b.r = Math.max(b.r, s.across / 2); b.y0 = s.kind === 'edge' ? -0.09 : -0.04; }
     this.bounds = b;
   }
 
@@ -289,7 +291,7 @@ export class FormRenderer {
   private props(track: Track, row: Float32Array, vp: M4, svp: M4, L: number[], eye: number[], seen: boolean): void {
     // The shadow pass must not touch the shader that reads the shadow map it is writing.
     const gl = this.gl, p = seen ? this.program('prop', VS_PROP, FS_PROP) : this.program('prop-depth', VS_PROP, FS_FLAT), x = track.bones * STRIDE; gl.useProgram(p.p);
-    gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uL'), L); gl.uniform3fv(p.u('uEye'), eye); gl.uniform1i(p.u('uSM'), 1); gl.uniform1f(p.u('uShadow'), 1);
+    gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uL'), L); gl.uniform3fv(p.u('uEye'), eye); gl.uniform1i(p.u('uSM'), 1); gl.uniform1f(p.u('uShadow'), 1); const light = lights[this.ground]; gl.uniform3fv(p.u('uRim'), rgb(light.rim)); gl.uniform1f(p.u('uRimShare'), light.rimShare);
     const put = (m: Mesh, mat: M4, color: string) => { gl.uniform3fv(p.u('uColor'), rgb(color)); gl.uniformMatrix4fv(p.u('uM'), false, mat); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); };
     if (track.hasBar) {
       const y = row[x + 1], z = row[x + 2], P = this.plate, side = (s: number, a: number, r: number, half: number, color: string) => put(this.cyl, placeAlong([s * a, y, z], [1, 0, 0], [half, r, r]), color);
@@ -305,10 +307,10 @@ export class FormRenderer {
     const s = supportOf(track.id);
     if (s) {
       // A plain wooden chair or table: a top, four legs, and for the chair a back.
-      const block = (px: number, py: number, pz: number, w: number, h: number, l: number, color: string) => put(this.box, new Float32Array([w / 2, 0, 0, 0, 0, h / 2, 0, 0, 0, 0, l / 2, 0, px, py, pz, 1]), color), half = s.width / 2 - 0.03, tall = s.height - s.thick;
-      block(0, s.height - s.thick / 2, (s.from + s.to) / 2, s.width, s.thick, s.to - s.from, gear.wood);
-      for (const k of [-1, 1]) { for (const pz of [s.from + 0.03, s.to - 0.03]) block(k * half, tall / 2, pz, 0.035, tall, 0.035, gear.woodDark); if (s.kind === 'seat') block(k * half, s.height + 0.2, s.from + 0.03, 0.035, 0.4, 0.03, gear.woodDark); }
-      if (s.kind === 'seat') block(0, s.height + 0.33, s.from + 0.03, s.width - 0.02, 0.12, 0.022, gear.wood); else for (const pz of [s.from + 0.03, s.to - 0.03]) block(0, tall - 0.035, pz, s.width - 0.08, 0.07, 0.02, gear.woodDark);
+      const block = (px: number, py: number, pz: number, w: number, h: number, l: number, color: string) => put(this.box, new Float32Array([w / 2, 0, 0, 0, 0, h / 2, 0, 0, 0, 0, l / 2, 0, px, py, pz, 1]), color), half = s.across / 2 - 0.03, tall = s.high - s.thick;
+      block(0, s.high - s.thick / 2, (s.from + s.to) / 2, s.across, s.thick, s.to - s.from, gear.wood);
+      for (const k of [-1, 1]) { for (const pz of [s.from + 0.03, s.to - 0.03]) block(k * half, tall / 2, pz, 0.035, tall, 0.035, gear.woodDark); if (s.kind === 'seat') block(k * half, s.high + 0.2, s.from + 0.03, 0.035, 0.4, 0.03, gear.woodDark); }
+      if (s.kind === 'seat') block(0, s.high + 0.33, s.from + 0.03, s.across - 0.02, 0.12, 0.022, gear.wood); else for (const pz of [s.from + 0.03, s.to - 0.03]) block(0, tall - 0.035, pz, s.across - 0.08, 0.07, 0.02, gear.woodDark);
     }
     if (track.bench) { const { height: h, from, to } = track.bench, c = (from + to) / 2, l = (to - from) / 2; put(this.box, placeAlong([0, h - 0.035, c], [1, 0, 0], [0.14, 0.035, l + 0.09]), gear.bench); for (const z of [from + 0.12, to - 0.05]) { put(this.box, placeAlong([0, (h - 0.07) / 2, z], [1, 0, 0], [0.03, (h - 0.07) / 2, 0.03]), gear.iron); put(this.box, placeAlong([0, 0.015, z], [1, 0, 0], [0.2, 0.015, 0.03]), gear.iron); } }
   }

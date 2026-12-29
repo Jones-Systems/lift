@@ -39,7 +39,7 @@ export function Button({ label, onPress, disabled, icon, quiet, testID, hint }: 
 export function Choice({ title, on, onPress, testID, children, multi }: { title: string; on: boolean; onPress: () => void; testID: string; children?: ReactNode; multi?: boolean }) {
   const { tone: c, still } = useSetting();
   return (
-    <View style={[st.move, { backgroundColor: on ? c.chosen : c.rest }]}>
+    <View style={[st.move, st.edged, { backgroundColor: on ? c.chosen : c.rest, borderColor: c.line }]}>
       <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={{ checked: on }} accessibilityLabel={title} onPress={onPress}
         style={({ pressed }) => [st.choice, pressed && !on && { backgroundColor: c.press }]}>
         <Txt role="strong" color={on ? c.onChosen : c.ink} style={st.fill}>{title}</Txt>
@@ -65,7 +65,7 @@ export function Chip({ title, on, onPress, testID, multi = true }: { title: stri
   const { tone: c } = useSetting();
   return (
     <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={{ checked: on }} accessibilityLabel={title} onPress={onPress}
-      style={({ pressed }) => [st.chip, { backgroundColor: on ? c.chosen : pressed ? c.press : c.rest }]}>
+      style={({ pressed }) => [st.chip, st.edged, { backgroundColor: on ? c.chosen : pressed ? c.press : c.rest, borderColor: c.line }]}>
       <Txt role="strong" color={on ? c.onChosen : c.ink}>{title}</Txt>
     </Pressable>
   );
@@ -74,12 +74,12 @@ export function Chip({ title, on, onPress, testID, multi = true }: { title: stri
 export function Segments<V extends string | number>({ options, value, onChange, testID, label }: { options: readonly { id: V; title: string }[]; value: V | null; onChange: (v: V) => void; testID: string; label: string }) {
   const { tone: c, large, narrow, clear } = useSetting(), tight = options.length > 2 && (narrow || clear);
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={large ? st.stack4 : [st.seg, { backgroundColor: c.rest }]}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={large ? st.stack4 : [st.seg, st.edged, { backgroundColor: c.rest, borderColor: c.line }]}>
       {options.map((o) => {
         const on = o.id === value;
         return (
           <Pressable key={String(o.id)} testID={`${testID}-${o.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.title} onPress={() => onChange(o.id)}
-            style={({ pressed }) => [large ? st.chip : st.segItem, { backgroundColor: on ? c.chosen : pressed ? c.press : large ? c.rest : undefined }]}>
+            style={({ pressed }) => [large ? st.chip : st.segItem, large && st.edged, { backgroundColor: on ? c.chosen : pressed ? c.press : large ? c.rest : undefined, borderColor: c.line }]}>
             <Txt role={tight ? 'small' : 'strong'} strong color={on ? c.onChosen : c.ink} center>{o.title}</Txt>
           </Pressable>
         );
@@ -145,7 +145,7 @@ function SheetFrame({ children }: { children: ReactNode }) { return <View style=
 export function SourceRow({ id, open, onToggle, lead, sheet }: { id: SourceId; open: boolean; onToggle: () => void; lead?: string; sheet?: boolean }) {
   const { tone: c, still } = useSetting(), s = SOURCES[id];
   return (
-    <View style={[st.move, { backgroundColor: sheet ? c.chosenSoft : c.rest }]}>
+    <View style={[st.move, st.edged, { backgroundColor: sheet ? c.chosenSoft : c.rest, borderColor: c.line }]}>
       <Pressable testID={`on12-source-${id}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${s.title}. ${lead ?? s.finding}`} onPress={onToggle} style={({ pressed }) => [st.moveHead, pressed && { backgroundColor: c.press }]}>
         <View style={st.fill}><Txt role="small" tone="soft">{s.title}</Txt><Txt>{lead ?? s.finding}</Txt></View>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size="inline" color={c.soft} />

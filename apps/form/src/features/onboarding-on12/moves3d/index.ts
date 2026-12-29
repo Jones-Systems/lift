@@ -37,8 +37,8 @@ export const ON12_VIEWS: Readonly<Record<string, MoveView>> = {
  * so a seat lies behind the feet and an edge for the hands lies in front of them. The exercise format has no word for either,
  * so whoever draws the figure draws these too. The raised push-up means nothing without its edge: show both or neither.
  */
-export type Support = { kind: 'seat' | 'edge'; /** Top surface above the floor. */ top: number; from: number; to: number; /** Side to side. */ across: number; /** Thickness of the top. */ thick: number };
+export type Support = { kind: 'seat' | 'edge'; /** Top surface above the floor. */ high: number; from: number; to: number; /** Side to side. */ across: number; /** Thickness of the top. */ thick: number };
 export const ON12_SUPPORTS: Readonly<Record<string, Support>> = {
-  'chair-squat': { kind: 'seat', top: 0.45, from: -0.46, to: -0.06, across: 0.44, thick: 0.04 },
-  'raised-push-up': { kind: 'edge', top: 0.76, from: 0.91, to: 1.3, across: 0.84, thick: 0.04 },
+  'chair-squat': { kind: 'seat', high: 0.45, from: -0.46, to: -0.06, across: 0.44, thick: 0.04 },
+  'raised-push-up': { kind: 'edge', high: 0.76, from: 0.91, to: 1.3, across: 0.84, thick: 0.04 },
 };
