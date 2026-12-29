@@ -1,0 +1,62 @@
+{
+  "code": "TMW",
+  "new": true,
+  "title": "Moving your week: ten takes",
+  "state": "draft",
+  "summary": "Ten ways to change the week when life gets in the way, and to see what that does before deciding. Draft. All ten were looked at on screen at both phone sizes, then changed because of what was seen. Not yet seen on screen since those changes: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10. Larger text and reduced motion have not been looked at.",
+  "changes": [
+    "1, standard. Say what happened and choose between whole weeks that already work, each with what it costs.",
+    "2, standard. Say how long you have each day; the workouts fit themselves in, on another day, shorter or two in one.",
+    "3, standard. A running order: what did not happen is still next, and you decide if the rest waits, catches up or lets it go.",
+    "4, standard. A missed workout is taken apart and its movements find room in the days ahead.",
+    "5, refined. The change is one sentence; tap any word to change it and read what your days become.",
+    "6, refined. Less or more for this week, held until a day you see, with a pause and an easy way back.",
+    "7, refined. Two days side by side: a free day takes the workout, a full one trades or joins.",
+    "8, clinical. Hard days for legs, chest and back, and the rest between them, as you nudge a workout a day at a time.",
+    "9, clinical. Pick workouts, minutes and a day; a line shows which sets fit and which are left out.",
+    "10, clinical. Usual week beside this week; every difference can be put back or become the usual."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    {
+      "title": "1. Standard: say what happened",
+      "path": "?gallery=1&page=set-tmw&chrome=0&v=1"
+    },
+    {
+      "title": "2. Standard: the time you have",
+      "path": "?gallery=1&page=set-tmw&chrome=0&v=2"
+    },
+    {
+      "title": "3. Standard: what comes next",
+      "path": "?gallery=1&page=set-tmw&chrome=0&v=3"
+    },
+    {
+      "title": "4. Standard: shared out in pieces",
+      "path": "?gallery=1&page=set-tmw&chrome=0&v=4"
+    },
+    {
+      "title": "5. Refined: one sentence to change",
+      "path": "?gallery=1&page=set-tmw&chrome=0&v=5"
+    },
+    {
+      "title": "6. Refined: how much this week",
+      "path": "?gallery=1&page=set-tmw&chrome=0&v=6"
+    },
+    {
+      "title": "7. Refined: two days side by side",
+      "path": "?gallery=1&page=set-tmw&chrome=0&v=7"
+    },
+    {
+      "title": "8. Clinical: rest between hard days",
+      "path": "?gallery=1&page=set-tmw&chrome=0&v=8"
+    },
+    {
+      "title": "9. Clinical: build one workout to fit",
+      "path": "?gallery=1&page=set-tmw&chrome=0&v=9"
+    },
+    {
+      "title": "10. Clinical: usual week, this week",
+      "path": "?gallery=1&page=set-tmw&chrome=0&v=10"
+    }
+  ]
+}
