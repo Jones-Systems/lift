@@ -1,11 +1,12 @@
-// 6. "One, or two?" Three quick comparisons on the live page, the way an optician asks, then a week to live with it. One question on Sunday decides.
+// 6. "One, or two?" Three quick comparisons, two real pages side by side, the way an optician asks, then a week to live with it. One question on Sunday decides.
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { AppFrame, useApp } from './frame';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppFrame, PageShell, useApp } from './frame';
 import { Btn, Changed, Chip, Link, Pair, Panel, Rise, Row, st, T, useKit } from './kit';
 import { FULL, has, leads, NORMAL, type Arrangement, type Placed } from './model';
 import { Pieces } from './pieces';
-import type { VersionProps } from './versions';
+import { Mini } from './preview';
+import { opening, type VersionProps } from './versions';
 
 /** 1 or 2 for each question so far; 0 when they read the same. */
 type Answers = readonly (0 | 1 | 2)[];
@@ -24,13 +25,13 @@ const chosen: Answers = [2, 2, 1], elsewhere: Answers = [1, 2, 2];
 type Trial = { before: Arrangement; day: 'running' | 'sunday' };
 
 export function V6({ state }: VersionProps) {
-  const { gutter, skin, empty, roomy } = useKit(), begin = state === 'full' ? FULL : NORMAL, on = state === 'trying' || state === 'before' || state === 'sunday' || state === 'phones';
+  const { gutter, skin, empty, roomy, width, height, short } = useKit(), begin = state === 'full' ? FULL : NORMAL, on = state === 'trying' || state === 'before' || state === 'sunday' || state === 'phones';
   const app = useApp(on ? fromAnswers(begin, chosen) : begin), { arr } = app;
-  const [answers, setAnswers] = useState<Answers | null>(state === 'choosing' ? [] : state === 'chosen' ? chosen : null), [side, setSide] = useState<1 | 2>(1), [trial, setTrial] = useState<Trial | null>(on ? { before: begin, day: state === 'sunday' ? 'sunday' : 'running' } : null), [looking, setLooking] = useState(state === 'before'), [other, setOther] = useState(state === 'phones');
+  const [answers, setAnswers] = useState<Answers | null>(opening(state) || state === 'choosing' ? [] : state === 'chosen' ? chosen : null), [side, setSide] = useState<1 | 2>(1), [beside, setBeside] = useState(true), [trial, setTrial] = useState<Trial | null>(on ? { before: begin, day: state === 'sunday' ? 'sunday' : 'running' } : null), [looking, setLooking] = useState(state === 'before'), [other, setOther] = useState(state === 'phones');
   const [note, setNote] = useState<{ text: string; before: Arrangement; trial: Trial | null } | null>(null), round = answers && answers.length < rounds.length ? rounds[answers.length] : null;
   const live = answers ? fromAnswers(arr, round ? [...answers, side] : answers) : trial && looking ? trial.before : arr;
   const answer = (value: 0 | 1 | 2) => { if (!answers) return; setAnswers([...answers, value]); setSide(1); };
-  const leave = () => { setAnswers(null); setSide(1); };
+  const leave = () => { setAnswers(null); setSide(1); setBeside(true); };
   const begun = () => { setTrial({ before: arr, day: 'running' }); app.set(live, 'Trying'); setNote(null); leave(); };
   const end = (keep: boolean) => { if (!trial) return; setNote({ text: keep ? 'This is your Today now.' : 'Today is how it was.', before: arr, trial }); if (!keep) app.set({ ...trial.before, look: arr.look }); setTrial(null); setLooking(false); };
   const undo = () => { if (!note) return; app.set(note.before); setTrial(note.trial); setNote(null); };
@@ -43,13 +44,23 @@ export function V6({ state }: VersionProps) {
         : <><T k="strong">Trying this until Sunday 3 January</T><Row wrap gap={18} style={s.links}><Link label="How it was" onPress={() => setLooking(true)} testID="cap-before" /><Link label="Stop now" c="ink" onPress={() => end(false)} /><Link label="Sample: Sunday" c="soft" onPress={() => setTrial({ ...trial, day: 'sunday' })} testID="cap-sunday" /></Row></>}
     </View></View>
   ) : undefined;
+  const previous = () => { if (answers?.length) { setAnswers(answers.slice(0, -1)); setSide(1); } else leave(); }, half = Math.floor((width - gutter * 2 - 14) / 2);
+  const cover = answers && round && beside ? (
+    <PageShell title={round.ask} back={answers.length ? 'Previous' : 'Not now'} onBack={previous} foot={<><Btn label="This one reads better" onPress={() => answer(side)} testID="cap-better" /><Row style={s.between}><Link label="See it full size" c="ink" onPress={() => setBeside(false)} testID="cap-size" /><Link label="They read the same" c="ink" onPress={() => answer(0)} testID="cap-same" /></Row></>}>
+      <View style={s.pair} accessibilityRole="radiogroup">{([1, 2] as const).map((n) => <Pressable key={n} testID={`cap-side-${n}`} accessibilityRole="radio" accessibilityState={{ checked: side === n }} accessibilityLabel={`${n === 1 ? 'One' : 'Two'}: ${n === 1 ? round.one : round.two}`} onPress={() => setSide(n)} style={({ pressed }) => [{ width: half, gap: 8 }, pressed && st.pressed]}>
+        <View style={[s.edge, { borderColor: side === n ? skin.accent : 'transparent' }]}><Mini plain arr={fromAnswers(arr, [...answers, n])} scale={(half - 6) / 402} height={roomy && short ? 176 : Math.max(210, Math.min(430, height - (short ? 400 : 454)))} label="" /></View>
+        <T k="title" s={24} center c={side === n ? 'ink' : 'soft'}>{n === 1 ? 'One' : 'Two'}</T>
+      </Pressable>)}</View>
+      <T c="soft" accessibilityLiveRegion="polite" style={s.says}>{`${side === 1 ? round.one : round.two} Question ${answers.length + 1} of ${rounds.length}.`}</T>
+    </PageShell>
+  ) : undefined;
   const panel = answers && round ? (
     <Panel testID="cap-round">
       <Row style={s.between}><T k="title" s={23} style={st.fill}>{round.ask}</T><T c="soft">{`${answers.length + 1} of ${rounds.length}`}</T></Row>
       <View style={[roomy ? st.stack : st.row, s.sides]} accessibilityRole="radiogroup">{([1, 2] as const).map((n) => <View key={n} style={roomy ? null : st.fill}><Chip radio label={n === 1 ? 'One' : 'Two'} on={side === n} onPress={() => setSide(n)} style={s.side} testID={`cap-side-${n}`} /></View>)}</View>
-      <T c="soft" accessibilityLiveRegion="polite">{side === 1 ? round.one : round.two}</T>
+      <Row wrap gap={18} style={s.between}><T c="soft" accessibilityLiveRegion="polite" style={st.shrink}>{side === 1 ? round.one : round.two}</T><Link label="Side by side" c="ink" onPress={() => setBeside(true)} testID="cap-beside" /></Row>
       <Btn label="This one reads better" onPress={() => answer(side)} testID="cap-better" />
-      <Row style={s.between}><Link label={answers.length ? 'Previous' : 'Not now'} c="ink" onPress={() => (answers.length ? (setAnswers(answers.slice(0, -1)), setSide(1)) : leave())} /><Link label="They read the same" c="ink" onPress={() => answer(0)} testID="cap-same" /></Row>
+      <Row style={s.between}><Link label={answers.length ? 'Previous' : 'Not now'} c="ink" onPress={previous} /><Link label="They read the same" c="ink" onPress={() => answer(0)} testID="cap-same" /></Row>
     </Panel>
   ) : answers ? (
     <Panel>
@@ -59,6 +70,6 @@ export function V6({ state }: VersionProps) {
     </Panel>
   ) : null;
   const page = <Pieces screen="today" arr={live} under={(_, i) => (i !== 0 || answers || trial ? null : note ? <Changed text={note.text} onUndo={undo} onClose={() => setNote(null)} style={s.note} /> : <Link label={empty ? 'Which Today reads better? Three quick looks' : 'Could Today read better? Three quick looks'} after="chevron-right" onPress={() => { setAnswers([]); setSide(1); }} style={s.note} testID="cap-week" />)} />;
-  return <AppFrame app={{ ...app, arr: live }} head={app.tab === 'today' ? head : undefined} today={page} panel={app.tab === 'today' ? panel : null} start={!answers} tabs={!answers} screenKey={`${answers ? answers.length : ''}${looking}`} />;
+  return <AppFrame app={{ ...app, arr: live }} head={app.tab === 'today' ? head : undefined} today={page} cover={app.page ? undefined : cover} panel={app.tab === 'today' ? panel : null} start={!answers} tabs={!answers} screenKey={`${answers ? answers.length : ''}${looking}`} />;
 }
-const s = StyleSheet.create({ head: { paddingTop: 12, paddingBottom: 6, paddingHorizontal: 18, borderRadius: 24 }, between: { justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 12 }, sunday: { gap: 12, paddingBottom: 8, paddingTop: 4 }, other: { gap: 4 }, links: { rowGap: 0 }, note: { marginTop: 10 }, sides: { gap: 10 }, side: { minHeight: 54 } });
+const s = StyleSheet.create({ head: { paddingTop: 12, paddingBottom: 6, paddingHorizontal: 18, borderRadius: 24 }, between: { justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 12 }, sunday: { gap: 12, paddingBottom: 8, paddingTop: 4 }, other: { gap: 4 }, links: { rowGap: 0 }, note: { marginTop: 10 }, sides: { gap: 10 }, pair: { flexDirection: 'row', gap: 14 }, edge: { borderWidth: 3, borderRadius: 29, overflow: 'hidden' }, says: { minHeight: 48 }, side: { minHeight: 54 } });

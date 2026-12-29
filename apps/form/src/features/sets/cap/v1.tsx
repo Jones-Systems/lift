@@ -19,11 +19,11 @@ function Tool({ icon, label, onPress, disabled }: { icon: IconName; label: strin
 const shifted = apply(NORMAL, { t: 'move', screen: 'today', id: 'shoulder', to: 1 });
 export function V1({ state }: VersionProps) {
   const begin = state === 'full' ? FULL : state === 'later' || state === 'phones' ? apply(shifted, { t: 'size', screen: 'today', id: 'walking', size: 'm' }) : state === 'moved' ? shifted : NORMAL;
-  const app = useApp(begin), { arr } = app, { skin, radius } = useKit(), screen: ScreenId = app.tab === 'progress' ? 'progress' : 'today';
-  const [sel, setSel] = useState<PieceId | null>(state === 'choices' ? 'shoulder' : null), [hint, setHint] = useState(state === 'start' || state === 'empty'), [tabsOpen, setTabsOpen] = useState(state === 'tabs');
+  const opened = state === 'start' || state === 'largest', app = useApp(begin), { arr } = app, { skin, radius, short } = useKit(), screen: ScreenId = app.tab === 'progress' ? 'progress' : 'today';
+  const [sel, setSel] = useState<PieceId | null>(opened || state === 'choices' ? 'shoulder' : null), [hint, setHint] = useState(state === 'today' || state === 'empty' || (state === 'start' && !short)), [tabsOpen, setTabsOpen] = useState(state === 'tabs');
   const [note, setNote] = useState<Note | null>(state === 'moved' ? { id: 'shoulder', screen: 'today', text: 'Moved to second', before: NORMAL } : state === 'phones' ? { id: 'walking', screen: 'today', text: 'Made larger on your other phone this morning.', before: shifted, other: true } : null);
   const [clash, setClash] = useState(state === 'phones');
-  useReveal(state === 'choices' ? pieceKey('today', 'shoulder') : state === 'tabs' ? 'cap-tabs' : null);
+  useReveal(opened || state === 'choices' ? pieceKey('today', 'shoulder') : state === 'tabs' ? 'cap-tabs' : null, opened ? 'nearest' : 'center');
   const change = (id: PieceId, next: Arrangement, text: string, gone?: number) => { if (same(next, arr)) return; setHint(false); setNote({ id, screen, text, before: arr, gone }); app.set(next, text); if (gone === undefined) reveal(pieceKey(screen, id)); };
   const undo = () => { if (!note) return; app.set(note.before, 'Undone'); if (note.gone === undefined) reveal(pieceKey(note.screen, note.id)); setNote(null); };
 

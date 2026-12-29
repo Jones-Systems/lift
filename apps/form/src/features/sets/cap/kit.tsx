@@ -7,7 +7,7 @@ import { faces, shape, skinFor, textScale, type FaceId, type Skin, type StyleId 
 
 export type Kit = {
   style: StyleId; skin: Skin; /** Text scale. */ scale: number; /** Side by side becomes one under the other. */ roomy: boolean;
-  width: number; height: number; short: boolean; calm: boolean; empty: boolean; gutter: number; radius: number; gap: number; look: Look;
+  width: number; height: number; short: boolean; calm: boolean; empty: boolean; /** Draws the person beside today’s workout. Only where that does a job. */ person: boolean; gutter: number; radius: number; gap: number; look: Look;
 };
 const KitContext = createContext<Kit | null>(null);
 export function useKit(): Kit { const kit = useContext(KitContext); if (!kit) throw new Error('This piece needs its kit'); return kit; }
@@ -24,9 +24,9 @@ function useCalm(): boolean {
   return calm;
 }
 const MOST = 440;
-export function KitProvider({ style, look, empty = false, width, children }: { style: StyleId; look: Look; empty?: boolean; width?: number; children: ReactNode }) {
+export function KitProvider({ style, look, empty = false, person = true, width, children }: { style: StyleId; look: Look; empty?: boolean; person?: boolean; width?: number; children: ReactNode }) {
   const win = useWindowDimensions(), calm = useCalm(), w = width ?? Math.min(win.width || 402, MOST), h = win.height || 874, { tone, text } = look;
-  const kit = useMemo<Kit>(() => ({ style, skin: skinFor(style, tone), scale: textScale[text], roomy: textScale[text] >= 1.4, width: w, height: h, short: h < 760, calm, empty, gutter: shape[style].gutter, radius: shape[style].radius, gap: shape[style].gap, look: { tone, text } }), [style, tone, text, w, h, calm, empty]);
+  const kit = useMemo<Kit>(() => ({ style, skin: skinFor(style, tone), scale: textScale[text], roomy: textScale[text] >= 1.4, width: w, height: h, short: h < 760, calm, empty, person, gutter: shape[style].gutter, radius: shape[style].radius, gap: shape[style].gap, look: { tone, text } }), [style, tone, text, w, h, calm, empty, person]);
   return <KitContext.Provider value={kit}>{children}</KitContext.Provider>;
 }
 
@@ -119,13 +119,13 @@ export function Rise({ children, style, from = 10, testID }: { children: ReactNo
   return <View ref={ref} testID={testID} style={style}>{children}</View>;
 }
 /** Brings a changed piece to where the person can see it. */
-export function reveal(id: string, wait = 60, block: 'center' | 'end' = 'center') {
+export function reveal(id: string, wait = 60, block: 'center' | 'end' | 'nearest' = 'center') {
   if (!WEB) return;
-  setTimeout(() => { const node = document.getElementById(id); if (!node) return; const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; /* Taller than the room there is: begin at its top, so its name shows. */ let room: HTMLElement | null = node.parentElement; while (room && !/auto|scroll/.test(getComputedStyle(room).overflowY)) room = room.parentElement; node.scrollIntoView({ block: block === 'center' && room && node.offsetHeight > room.clientHeight ? 'start' : block, behavior: calm ? 'auto' : 'smooth' }); }, wait);
+  setTimeout(() => { const node = document.getElementById(id); if (!node) return; const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; /* Taller than the room there is: begin at its top, so its name shows. */ let room: HTMLElement | null = node.parentElement; while (room && !/auto|scroll/.test(getComputedStyle(room).overflowY)) room = room.parentElement; node.scrollIntoView({ block: block !== 'end' && room && node.offsetHeight > room.clientHeight ? 'start' : block, behavior: calm ? 'auto' : 'smooth' }); }, wait);
 }
 
 /** The same, once, for a page that opens part way through. */
-export function useReveal(id: string | null) { const first = useRef(id); useEffect(() => { if (first.current) reveal(first.current, 300); }, []); }
+export function useReveal(id: string | null, block: 'center' | 'nearest' = 'center') { const first = useRef({ id, block }); useEffect(() => { if (first.current.id) reveal(first.current.id, 300, first.current.block); }, []); }
 
 /* ---------------- layers ---------------- */
 

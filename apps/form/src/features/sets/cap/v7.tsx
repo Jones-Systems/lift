@@ -6,7 +6,7 @@ import { AppFrame, useApp } from './frame';
 import { Btn, Changed, Link, Pair, Panel, reveal, Rise, Row, st, T, useKit, useReveal } from './kit';
 import { apply, applyAll, at, count, FULL, NORMAL, type Arrangement, type Op } from './model';
 import { pieceKey, Pieces } from './pieces';
-import type { VersionProps } from './versions';
+import { opening, type VersionProps } from './versions';
 
 type Verdict = 'keep' | 'smaller' | 'away';
 const RARE = 3;
@@ -18,7 +18,7 @@ export function V7({ state }: VersionProps) {
   const { gutter, skin, empty, roomy } = useKit(), long = state !== 'empty', tidied: Partial<Record<PieceId, Verdict>> = { sleep: 'away', balance: 'keep', notes: 'away', walking: 'smaller', goal: 'away', next: 'keep' };
   const later = state === 'later' || state === 'drawer', app = useApp(later ? applyAll(FULL, opsFor(tidied)) : long ? FULL : NORMAL), { arr } = app;
   const [put, setAway] = useState<readonly { id: PieceId; at: number }[]>(later ? [{ id: 'goal', at: 8 }, { id: 'notes', at: 11 }, { id: 'sleep', at: 2 }] : []), [said, setSaid] = useState<Partial<Record<PieceId, Verdict>>>(state === 'result' ? tidied : state === 'sorting' ? { sleep: 'away' } : {}), [step, setStep] = useState(state === 'sorting' ? 1 : 0);
-  const [stage, setStage] = useState<'page' | 'sort' | 'result'>(state === 'sorting' ? 'sort' : state === 'result' ? 'result' : 'page'), [open, setOpen] = useState(state === 'drawer'), [asked, setAsked] = useState(!later), [note, setNote] = useState<{ text: string; before: Arrangement; away: typeof put; id?: PieceId } | null>(null);
+  const [stage, setStage] = useState<'page' | 'sort' | 'result'>(opening(state) || state === 'sorting' ? 'sort' : state === 'result' ? 'result' : 'page'), [open, setOpen] = useState(state === 'drawer'), [asked, setAsked] = useState(!later), [note, setNote] = useState<{ text: string; before: Arrangement; away: typeof put; id?: PieceId } | null>(null);
   // A piece that came back another way, from Settings for one, is no longer waiting.
   const away = put.filter((x) => arr.today.every((y) => y.id !== x.id));
   const queue = rarely(arr), draft = applyAll(arr, opsFor(said)), goneIds = (Object.keys(said) as PieceId[]).filter((id) => said[id] === 'away');

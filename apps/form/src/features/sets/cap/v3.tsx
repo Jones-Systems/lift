@@ -1,6 +1,6 @@
-// 3. Three finished pages, drawn with your own numbers. Swipe through, use one whole, or take a single piece from it.
+// 3. Three finished pages side by side, drawn with your own numbers. Look closer at one, use it whole, or take a single piece from it.
 import { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { pieces, type PieceId } from './data';
 import { AppFrame, safeBottom, safeTop, useApp } from './frame';
@@ -8,7 +8,7 @@ import { Btn, Changed, Chip, Link, reveal, Round, Row, st, T, useKit } from './k
 import { apply, differences, FULL, list, NORMAL, same, type Arrangement, type Placed, type ScreenId } from './model';
 import { Mini } from './preview';
 import { pieceKey, Pieces } from './pieces';
-import type { VersionProps } from './versions';
+import { opening, type VersionProps } from './versions';
 
 const p = (text: string): Placed[] => text.split(' ').map((x) => { const [id, size] = x.split(':'); return { id, size } as Placed; });
 const finished: readonly { name: string; line: string; arr: Arrangement }[] = [
@@ -19,7 +19,7 @@ const finished: readonly { name: string; line: string; arr: Arrangement }[] = [
 
 export function V3({ state }: VersionProps) {
   const kit = useKit(), { skin, width, height, gutter, short, empty } = kit, mine = state === 'full' ? FULL : NORMAL, used = state === 'used' || state === 'later';
-  const app = useApp(used ? finished[1].arr : mine), [saved, setSaved] = useState<Arrangement | null>(used ? mine : null), [open, setOpen] = useState(state === 'pages' || state === 'one-piece' || state === 'empty-pages'), [at, setAt] = useState(state === 'one-piece' ? 3 : state === 'pages' ? 2 : 1), [taking, setTaking] = useState(state === 'one-piece'), [screen, setScreen] = useState<ScreenId>('today');
+  const app = useApp(used ? finished[1].arr : mine), [saved, setSaved] = useState<Arrangement | null>(used ? mine : null), up = state === 'pages' || state === 'one-piece' || state === 'empty-pages', [open, setOpen] = useState(opening(state) || up), [near, setNear] = useState(up), [at, setAt] = useState(state === 'one-piece' ? 3 : state === 'empty-pages' ? 1 : 2), [taking, setTaking] = useState(state === 'one-piece'), [screen, setScreen] = useState<ScreenId>('today');
   const [note, setNote] = useState<{ text: string; before: Arrangement; undo: string; id?: PieceId } | null>(used ? { text: 'You’re using Shoulders lead.', before: mine, undo: 'Back to mine' } : null), rail = useRef<ScrollView>(null);
   const choices = [{ name: 'Yours now', line: 'How Today looks at the moment.', arr: app.arr }, ...finished, ...(saved && !same(saved, app.arr) ? [{ name: 'Yours before', line: 'The page you had until 29 December.', arr: saved }] : [])];
   const scale = Math.min(0.7, (height - (short ? 312 : 334)) / 660), card = Math.round(402 * scale), tall = height - (short ? 312 : 334), stepX = card + 18, pad = (width - card) / 2, now = choices[Math.min(at, choices.length - 1)];
@@ -34,7 +34,7 @@ export function V3({ state }: VersionProps) {
 
   const cover = (
     <View style={[st.fill, { backgroundColor: skin.calm }]}>
-      <Row style={{ paddingTop: safeTop(short), paddingHorizontal: gutter - 6, justifyContent: 'space-between' }}><Link label="Keep mine" icon="chevron-left" c="ink" onPress={() => { setOpen(false); setTaking(false); }} /><Row gap={6}><Chip radio label="Today" on={screen === 'today'} onPress={() => setScreen('today')} /><Chip radio label="Progress" on={screen === 'progress'} onPress={() => setScreen('progress')} /></Row></Row>
+      <Row style={{ paddingTop: safeTop(short), paddingHorizontal: gutter - 6, justifyContent: 'space-between' }}><Link label="All three" icon="chevron-left" c="ink" onPress={() => { setNear(false); setTaking(false); if (at < 1 || at > 3) setAt(2); }} testID="cap-all" /><Row gap={6}><Chip radio label="Today" on={screen === 'today'} onPress={() => setScreen('today')} /><Chip radio label="Progress" on={screen === 'progress'} onPress={() => setScreen('progress')} /></Row></Row>
       <ScrollView {...({ dataSet: { side: '1' } } as object)} ref={rail} horizontal showsHorizontalScrollIndicator={false} snapToInterval={stepX} decelerationRate="fast" scrollEventThrottle={32} contentOffset={{ x: at * stepX, y: 0 }}
         onLayout={() => rail.current?.scrollTo({ x: at * stepX, animated: false })} onScroll={(e) => { const n = Math.round(e.nativeEvent.contentOffset.x / stepX); if (n !== at && n >= 0 && n < choices.length) setAt(n); }}
         style={[st.grow, { scrollSnapType: 'x mandatory' } as object]} contentContainerStyle={{ paddingHorizontal: pad, gap: 18, paddingVertical: 12 }}>
@@ -47,9 +47,29 @@ export function V3({ state }: VersionProps) {
       </View>
     </View>
   );
-  const see = <Link label={saved ? 'See the other pages again' : 'See this page three other ways'} after="chevron-right" onPress={() => { setAt(1); setOpen(true); }} style={s.see} testID="cap-see" />;
+  const third = Math.floor((width - gutter * 2 - 20) / 3), closer = (one: boolean) => { setTaking(one); setNear(true); };
+  const three = (
+    <View style={[st.fill, { backgroundColor: skin.calm }]}>
+      <Row style={{ paddingTop: safeTop(short), paddingHorizontal: gutter - 6 }}><Link label="Keep mine" icon="chevron-left" c="ink" onPress={() => setOpen(false)} testID="cap-mine" /></Row>
+      <ScrollView style={st.fill} contentContainerStyle={{ paddingHorizontal: gutter, gap: 16, paddingBottom: 18 }}>
+        <View style={s.title}><T k="title" s={30} most={1.1} accessibilityRole="header">Three finished pages</T>{kit.roomy ? null : <T c="soft">{empty ? 'Sample numbers, until you have your own.' : 'With your own numbers in them.'}</T>}</View>
+        <View style={s.three} accessibilityRole="radiogroup">{finished.map((c, i) => { const on = at === i + 1; return (
+          <Pressable key={c.name} testID={`cap-page-${i + 1}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${c.name}: ${c.line}`} onPress={() => setAt(i + 1)} style={({ pressed }) => [{ width: third, gap: 8 }, pressed && st.pressed]}>
+            <View style={[s.edge, { borderColor: on ? skin.accent : 'transparent' }]}><Mini plain numbers arr={{ ...c.arr, look: app.arr.look }} scale={(third - 6) / 402} height={kit.roomy && short ? 176 : short ? 210 : 320} label="" /></View>
+            {kit.roomy ? null : <T k={on ? 'strong' : 'text'} s={16} center>{c.name}</T>}
+          </Pressable>
+        ); })}</View>
+      </ScrollView>
+      <View style={[s.choice, { paddingHorizontal: gutter, paddingBottom: safeBottom(short) + 8, backgroundColor: skin.bg }]}>
+        <View accessibilityLiveRegion="polite" style={s.about}><T k="title" s={24}>{now.name}</T><T c="soft">{kit.roomy ? now.line : [now.line, change].filter(Boolean).join(' ')}</T></View>
+        <Row wrap={kit.roomy}><View style={st.fill}><Btn label="Use this page" onPress={use} testID="cap-use" /></View><Btn quiet label="Look closer" onPress={() => closer(false)} testID="cap-closer" /></Row>
+        <Link label="Take just one piece from it" c="ink" onPress={() => closer(true)} testID="cap-one" />
+      </View>
+    </View>
+  );
+  const see = <Link label={saved ? 'See the other pages again' : 'See this page three other ways'} after="chevron-right" onPress={() => { setAt(2); setNear(false); setOpen(true); }} style={s.see} testID="cap-see" />;
   const body = (which: ScreenId) => <View style={s.page}>
     <Pieces screen={which} arr={app.arr} under={({ id }, i) => <>{note?.id === id && which === app.tab ? <Changed text={note.text} undo={note.undo} onUndo={() => { app.set(note.before); setNote(null); }} style={s.note} /> : null}{i === 0 ? <>{note && !note.id ? <Changed text={note.text} undo={note.undo} onUndo={() => { const was = app.arr; app.set(note.before); setSaved(was); setNote({ text: 'Back to yours.', before: was, undo: 'Undo' }); }} onClose={() => setNote(null)} style={s.note} /> : null}{see}</> : null}</>} /></View>;
-  return <AppFrame app={app} cover={open ? cover : undefined} today={body('today')} progress={body('progress')} />;
+  return <AppFrame app={app} cover={open ? (near ? cover : three) : undefined} today={body('today')} progress={body('progress')} />;
 }
-const s = StyleSheet.create({ page: { gap: 12 }, words: { flex: 1, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 12, gap: 8, justifyContent: 'space-between' }, plus: { position: 'absolute', top: -6, right: -6, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, line: { minHeight: 46 }, see: { marginTop: 2 }, note: { marginTop: 8 } });
+const s = StyleSheet.create({ page: { gap: 12 }, title: { gap: 4 }, three: { flexDirection: 'row', gap: 10 }, edge: { borderWidth: 3, borderRadius: 29, overflow: 'hidden' }, choice: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 18, gap: 10 }, about: { gap: 4 }, words: { flex: 1, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 12, gap: 8, justifyContent: 'space-between' }, plus: { position: 'absolute', top: -6, right: -6, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, line: { minHeight: 46 }, see: { marginTop: 2 }, note: { marginTop: 8 } });

@@ -6,7 +6,7 @@ import { AppFrame, PageShell, useApp } from './frame';
 import { Btn, Changed, Chip, Link, Pair, Panel, reveal, Rise, Row, Slide, st, T, useKit } from './kit';
 import { count, FULL, NORMAL, same, type Arrangement, type Placed, type ScreenId } from './model';
 import { pieceKey, Pieces } from './pieces';
-import type { VersionProps } from './versions';
+import { opening, type VersionProps } from './versions';
 
 type Rest = 'below' | 'smaller' | 'away';
 const questions = ['What do you look at first?', 'And then?', 'And after that?', 'Anything else?'];
@@ -21,7 +21,7 @@ export function inOrder(arr: Arrangement, screen: ScreenId, picked: readonly Pie
 export function V5({ state }: VersionProps) {
   const { gutter, skin, empty, roomy } = useKit(), begin = state === 'full' ? FULL : NORMAL, sample: readonly PieceId[] = ['shoulder', 'workout', 'week'];
   const app = useApp(state === 'later' ? inOrder(NORMAL, 'today', sample, 'smaller') : begin), { arr } = app, screen: ScreenId = app.tab === 'progress' ? 'progress' : 'today';
-  const [picked, setPicked] = useState<readonly PieceId[]>(state === 'picked' ? sample.slice(0, 2) : state === 'result' ? sample : []), [stage, setStage] = useState<'page' | 'ask' | 'result'>(state === 'asking' || state === 'picked' ? 'ask' : state === 'result' ? 'result' : 'page'), [rest, setRest] = useState<Rest>('below');
+  const [picked, setPicked] = useState<readonly PieceId[]>(opening(state) || state === 'picked' ? sample.slice(0, 2) : state === 'result' ? sample : []), [stage, setStage] = useState<'page' | 'ask' | 'result'>(opening(state) || state === 'asking' || state === 'picked' ? 'ask' : state === 'result' ? 'result' : 'page'), [rest, setRest] = useState<Rest>('below');
   const [kept, setKept] = useState<{ text: string; before: Arrangement } | null>(null), draft = stage === 'result' ? inOrder(arr, screen, picked, rest) : arr, left = arr[screen].length - picked.length;
   const start = () => { setPicked([]); setRest('below'); setStage('ask'); };
   const press = (id: PieceId) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);

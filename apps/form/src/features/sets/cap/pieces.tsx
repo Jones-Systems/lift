@@ -50,12 +50,12 @@ function More({ rows }: { rows: readonly (readonly [string, string])[] }) {
 
 /** How far the calm tone reaches up behind the top of the phone when the workout leads the page. */
 function Workout({ size, first, width }: { size: Size; first: boolean; width: number }) {
-  const kit = useKit(), { skin, style, gutter, short, empty, roomy } = kit, p = pieces.workout, title = empty ? 'Your first workout' : p.words ?? '', line = empty ? '4 movements, about 20 minutes' : p.line;
+  const kit = useKit(), { skin, style, gutter, short, empty } = kit, plain = kit.roomy || !kit.person, p = pieces.workout, title = empty ? 'Your first workout' : p.words ?? '', line = empty ? '4 movements, about 20 minutes' : p.line;
   if (size === 's') return <View style={s.pad}><T k="strong" s={19}>{title}</T><T s={16} c="soft">{line}</T></View>;
   if (size === 'm') return (
     <View style={[s.workoutM, { backgroundColor: skin.calm, borderRadius: kit.radius }]}>
       <View style={[st.fill, s.pad]}><T k="title" s={22}>{title}</T><T s={16} c="soft" style={s.top4}>{line}</T></View>
-      {roomy ? null : <View style={[s.crop, { width: 124, height: 96 }]}><Image source={person} style={{ position: 'absolute', width: 190, height: 151, left: -36, top: -50 }} accessible={false} /></View>}
+      {plain ? null : <View style={[s.crop, { width: 124, height: 96 }]}><Image source={person} style={{ position: 'absolute', width: 190, height: 151, left: -36, top: -50 }} accessible={false} /></View>}
     </View>
   );
   const bleed = { marginHorizontal: -gutter, paddingHorizontal: gutter, backgroundColor: skin.calm } as const, edge = first ? { borderBottomLeftRadius: 34, borderBottomRightRadius: 34 } : { borderRadius: 34 };
@@ -65,15 +65,16 @@ function Workout({ size, first, width }: { size: Size; first: boolean; width: nu
         <T k="title" s={23}>{title}</T>
         <View style={s.stats}>{([[empty ? '20' : '40', 'minutes'], [empty ? '4' : '6', 'movements']] as const).map(([n, u]) => <View key={u}><T k="num" s={32}>{n}</T><T s={16} c="soft">{u}</T></View>)}</View>
       </View>
-      {roomy ? null : <View style={[s.crop, { width: 158, height: 128 }]}><Image source={person} style={{ position: 'absolute', width: 244, height: 194, left: -44, top: -66 }} accessibilityLabel="Back squat, the first movement" /></View>}
+      {plain ? null : <View style={[s.crop, { width: 158, height: 128 }]}><Image source={person} style={{ position: 'absolute', width: 244, height: 194, left: -44, top: -66 }} accessibilityLabel="Back squat, the first movement" /></View>}
     </View>
   );
   if (style === 'refined') return (
     <View style={[bleed, edge, s.heroR]}>
       <T k="title" s={34}>{title}</T>
-      <View style={s.heroRow}><T s={18} c="soft" style={[st.fill, s.heroLine]}>{empty ? '4 movements, about 20 minutes.' : 'Six movements, about 40 minutes.'}</T>{roomy ? null : <View style={[s.crop, { width: 176, height: short ? 104 : 124 }]}><Image source={person} style={{ position: 'absolute', width: 236, height: 188, left: -36, top: short ? -70 : -60 }} accessibilityLabel="Back squat, the first movement" /></View>}</View>
+      <View style={s.heroRow}><T s={18} c="soft" style={[st.fill, s.heroLine]}>{empty ? '4 movements, about 20 minutes.' : 'Six movements, about 40 minutes.'}</T>{plain ? null : <View style={[s.crop, { width: 176, height: short ? 104 : 124 }]}><Image source={person} style={{ position: 'absolute', width: 236, height: 188, left: -36, top: short ? -70 : -60 }} accessibilityLabel="Back squat, the first movement" /></View>}</View>
     </View>
   );
+  if (!kit.person) return <View style={[bleed, edge, s.heroWords, s.heroP]}><T k="title" s={30}>{title}</T><T c="soft">{line}</T></View>;
   const w = Math.min(width + gutter * 2, 420) * (short ? 0.68 : 0.82), h = w * 0.796;
   return (
     <View>
@@ -155,6 +156,6 @@ const s = StyleSheet.create({
   ends: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }, week: { flexDirection: 'row', justifyContent: 'space-between' }, day: { alignItems: 'center', gap: 5, flex: 1 }, date: { alignItems: 'center', justifyContent: 'center' },
   more: { gap: 9, marginTop: 6 }, moreRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 }, gap4: { gap: 4 }, gap6: { gap: 6 }, gap10: { gap: 10 }, top4: { marginTop: 4 }, top8: { marginTop: 8 }, between: { justifyContent: 'space-between', gap: 12 }, start: { alignItems: 'flex-start' },
   workoutM: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 18, paddingVertical: 8, overflow: 'hidden' }, crop: { overflow: 'hidden' },
-  heroS: { alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden' }, heroWords: { paddingTop: 14, gap: 4 }, heroR: { paddingTop: 10, paddingBottom: 6 }, heroRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 }, heroLine: { paddingBottom: 20, paddingTop: 8 }, heroC: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingTop: 6, paddingBottom: 16 }, stats: { flexDirection: 'row', gap: 22, marginTop: 12 },
+  heroS: { alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden' }, heroWords: { paddingTop: 14, gap: 4 }, heroP: { paddingTop: 6, paddingBottom: 20 }, heroR: { paddingTop: 10, paddingBottom: 6 }, heroRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 }, heroLine: { paddingBottom: 20, paddingTop: 8 }, heroC: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingTop: 6, paddingBottom: 16 }, stats: { flexDirection: 'row', gap: 22, marginTop: 12 },
   ring: { borderWidth: 2, margin: -7, padding: 5 }, wide: { marginHorizontal: -12, paddingHorizontal: 10 }, press: { minHeight: 46, justifyContent: 'center' }, pressed: { opacity: 0.75 }, lone: { alignItems: 'baseline', columnGap: 8 }, mark: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
 });

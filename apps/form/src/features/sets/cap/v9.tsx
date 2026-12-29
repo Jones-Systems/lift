@@ -8,7 +8,7 @@ import { Btn, Changed, Chip, Link, Pair, Rise, Round, Row, Slide, st, T, useKit 
 import { alwaysStays, apply, at, combine, differences, FULL, has, NORMAL, order, rows, same, step, type Arrangement, type Op, type Placed, type ScreenId } from './model';
 import { Mini } from './preview';
 import { Pieces } from './pieces';
-import type { VersionProps } from './versions';
+import { opening, type VersionProps } from './versions';
 
 const TOP = 26;
 /** How many pieces are whole on the first screen, and how tall the page is, from the heights the live page really has. */
@@ -36,8 +36,8 @@ function Tool({ icon, label, onPress, disabled }: { icon: IconName; label: strin
 const shifted = ([{ t: 'add', screen: 'today', id: 'squat', size: 'm', to: 1 }, { t: 'move', screen: 'today', id: 'shoulder', to: 2 }, { t: 'away', screen: 'today', id: 'walking' }] satisfies Op[]).reduce<Arrangement>((a, op) => apply(a, op), NORMAL);
 
 export function V9({ state }: VersionProps) {
-  const { skin, gutter, height, width, short, roomy, scale, gap } = useKit(), app = useApp(state === 'later' ? shifted : state.startsWith('full') ? FULL : NORMAL), { arr } = app;
-  const [draft, setDraft] = useState<Arrangement>(['changed', 'leaving', 'unfinished'].includes(state) ? shifted : arr), [open, setOpen] = useState(['editing', 'changed', 'leaving', 'tabs', 'full-open'].includes(state)), [part, setPart] = useState<ScreenId | 'tabs'>(state === 'tabs' ? 'tabs' : 'today'), [sel, setSel] = useState<PieceId | null>(state === 'changed' ? 'squat' : null), [leaving, setLeaving] = useState(state === 'leaving'), [unfinished, setUnfinished] = useState(state === 'unfinished');
+  const { skin, gutter, height, width, short, roomy, scale, gap } = useKit(), app = useApp(state === 'later' ? shifted : state === 'full' ? FULL : NORMAL), { arr } = app;
+  const [draft, setDraft] = useState<Arrangement>(['changed', 'leaving', 'unfinished'].includes(state) ? shifted : arr), [open, setOpen] = useState(opening(state) || ['editing', 'changed', 'leaving', 'tabs'].includes(state)), [part, setPart] = useState<ScreenId | 'tabs'>(state === 'tabs' ? 'tabs' : 'today'), [sel, setSel] = useState<PieceId | null>(state === 'changed' ? 'squat' : null), [leaving, setLeaving] = useState(state === 'leaving'), [unfinished, setUnfinished] = useState(state === 'unfinished');
   const [heights, setHeights] = useState<Partial<Record<string, number>>>({}), [note, setNote] = useState<{ text: string; before: Arrangement } | null>(null), [clash, setClash] = useState(state === 'phones');
   const screen: ScreenId = part === 'progress' ? 'progress' : 'today', bars = safeTop(short) + 54 + 58 + safeBottom(short) + 6, room = height - bars - (screen === 'today' ? (roomy ? 142 : 72) : 0);
   const { fit, tall } = measure(draft[screen], Object.fromEntries(draft[screen].map((x) => [x.id, heights[`${screen}:${x.id}:${x.size}`]])), room, gap, !roomy), count = differences(arr, draft).length, act = (op: Op) => setDraft((d) => apply(d, op));
@@ -62,7 +62,7 @@ export function V9({ state }: VersionProps) {
             </ScrollView>
             <View style={[st.fill, s.side]}>
               {placed ? <Rise key={placed.id} style={s.tools}><T k="strong" s={17} most={1.15}>{pieces[placed.id].name}</T><Tool icon="chevron-up" label="Up" disabled={i === 0} onPress={() => move(-1)} /><Tool icon="chevron-down" label="Down" disabled={i === draft[screen].length - 1} onPress={() => move(1)} /><Tool icon="plus" label="Larger" disabled={n === 2} onPress={() => size(1)} /><Tool icon="minus" label="Smaller" disabled={n === 0} onPress={() => size(-1)} />{alwaysStays(placed.id, screen) ? <T s={16} c="soft" most={1.15}>Always stays, so you can always start.</T> : <Tool icon="x" label="Put away" onPress={() => { act({ t: 'away', screen, id: placed.id }); setSel(null); }} />}</Rise>
-                : <View style={s.tools} accessibilityLiveRegion="polite"><T k="num" s={draft[screen].length > 9 ? 33 : 44} most={1.1}>{`${fit} of ${draft[screen].length}`}</T><T s={16} c="soft" most={1.15}>{`fit above the line, before you scroll${scale > 1 ? ', at your text size' : ''}.`}</T><T s={16} most={1.15} style={s.tip}>Press a piece to pick it up.</T></View>}
+                : <View style={s.tools} accessibilityLiveRegion="polite"><T k="num" s={roomy || draft[screen].length > 9 ? 33 : 44} most={1.1}>{`${fit} of ${draft[screen].length}`}</T><T s={16} c="soft" most={1.15}>{`fit above the line, before you scroll${scale > 1 ? ', at your text size' : ''}.`}</T><T s={16} most={1.15} style={s.tip}>Press a piece to pick it up.</T></View>}
             </View>
           </View>
         )}

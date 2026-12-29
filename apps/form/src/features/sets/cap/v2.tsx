@@ -21,7 +21,7 @@ export function V2({ state }: VersionProps) {
   const { skin, gutter, empty } = useKit(), [base, setBase] = useState<Arrangement>(state === 'full' ? FULL : NORMAL);
   const [asked, setAsked] = useState<readonly Asked[]>(state === 'later' ? earlier : state === 'kept' ? [{ text: FIRST, when: 'Today', ops: readSentence(FIRST, base).ops }] : []), app = useApp(applyAll(base, asked.flatMap((a) => a.ops)));
   const read = (text: string): (Reading & { text: string }) => ({ ...readSentence(text, app.arr), text });
-  const [draft, setDraft] = useState<(Reading & { text: string }) | null>(() => (state === 'marked' ? read(FIRST) : state === 'unclear' ? read('Make it nicer') : state === 'refused' ? read('Hide the start button') : null));
+  const [draft, setDraft] = useState<(Reading & { text: string }) | null>(() => (state === 'marked' || state === 'start' ? read(FIRST) : state === 'unclear' ? read('Make it nicer') : state === 'refused' ? read('Hide the start button') : null));
   const [text, setText] = useState(''), [kept, setKept] = useState<string | null>(state === 'kept' ? '2 changes kept.' : null), [open, setOpen] = useState(false);
   const arr = draft ? applyAll(app.arr, draft.ops) : app.arr, live = draft && draft.ops.length > 0;
 
@@ -38,7 +38,7 @@ export function V2({ state }: VersionProps) {
   const marks = draft?.ops ?? [], onPage = (op: Op) => { const id = subject(op); return id !== null && at(arr, 'today', id) >= 0; }, offPage = marks.map((op, i) => ({ op, i })).filter(({ op }) => !onPage(op));
   const head = (
     <View style={[s.head, { paddingHorizontal: gutter, backgroundColor: leads(arr) ? skin.calm : skin.bg }]}>
-      {live ? <T k="strong" s={18}>{`“${draft.text}”`}</T> : <Field value={text} onChange={setText} onSend={() => ask(text)} placeholder="What would you like to see?" label="Say what you would like to see on Today" />}
+      {live ? <View><T s={16} c="soft">You asked</T><T k="title" s={27} most={1.2}>{`“${draft.text}”`}</T></View> : <Field value={text} onChange={setText} onSend={() => ask(text)} placeholder="What would you like to see?" label="Say what you would like to see on Today" />}
       {draft?.ask ? <Rise style={s.ask}><T>{draft.ask}</T><Row wrap gap={8}>{(draft.choices ?? []).map((c) => <Chip key={c} pale={leads(arr)} label={c} onPress={() => ask(c)} />)}</Row></Rise>
         : kept ? <Changed text={kept} onUndo={asked.length ? () => takeBack(asked.length - 1) : undefined} onClose={() => setKept(null)} />
         : !live && !asked.length ? <Aside>{(empty ? ['Just the basics', 'Make the text bigger'] : EXAMPLES).map((c) => <Chip key={c} pale label={c} onPress={() => ask(c === 'Just the basics' ? 'Less on this page' : c)} />)}</Aside> : null}
