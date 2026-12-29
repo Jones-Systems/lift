@@ -10,6 +10,7 @@ import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
+import { SetCsdPage } from '../features/sets/csd';
 import { framedGalleryPage } from './FramedGalleryPage';
 
 export type GalleryPage = Readonly<{
@@ -45,6 +46,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Shell and schedule',
     description: 'The tab bar and stack transitions, schedule-driven Today (first plan included) and week, the Reschedule sheet, edit sheets, Coach and Progress.',
     Component: ShellScheduleGallery,
+  },
+  {
+    id: 'set-csd',
+    title: 'Simple or detailed: ten takes',
+    description: 'Ten ways to choose how much Form shows on Today, during a set and on Progress, from invented workouts.',
+    Component: SetCsdPage,
   },
   {
     id: 'workout-delight',
