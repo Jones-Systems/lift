@@ -11,6 +11,7 @@ import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/Onboardin
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
+import { CmoPage } from '../features/sets/cmo/CmoPage';
 
 export type GalleryPage = Readonly<{
   id: string;
@@ -81,6 +82,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
+  },
+  {
+    id: 'set-cmo',
+    title: 'Only the parts I use: ten takes',
+    description: 'Ten ways to turn parts of Form on and off, from arranging Today to whole setups. Sample data.',
+    Component: CmoPage,
   },
 ];
 
