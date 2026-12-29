@@ -55,7 +55,7 @@ export function V8({ at, seen }: VersionProps) {
             : <View style={s.shares} accessibilityRole="radiogroup" accessibilityLabel="How much of August to start with">{SHARES.map(([label, n]) => <Chip key={label} id={`tsw-share-${n}`} label={label} on={!blank && share === n} onPress={() => choose(n)} />)}</View>}
           {trying ? null : <Btn id="tsw-next" label={told ? 'Use these today' : 'Check with one squat set'} onPress={() => (told ? go('later') : (setOn(null), setTrying(true)))} />}
         </View>}>
-        <T kind="title" header>{blank ? 'Starting light' : trying || told ? 'August to today' : 'How much of August?'}</T>
+        <T kind="title" header style={s.head}>{blank ? 'Starting light' : trying || told ? 'August to today' : 'How much of August?'}</T>
         <Slope ids={ids} left={blank ? null : AUGUST} right={Object.fromEntries(MOVES.map((m) => [m.id, w.now[m.id].lb])) as Record<MoveId, number>} names={['August', 'Today']} height={tall} on={on} pick={(x) => { if (!trying) { setTold(null); setOn(on === x ? null : x); } }} />
         {out.length ? <Btn kind="plain" left label={`Put back ${out.map((x) => SHORT[x].toLowerCase()).join(', ')}`} onPress={() => setOut([])} style={s.flat} /> : null}
         <T size={16} tone="soft">{blank ? 'Your August records are still there if you want them.' : 'August is where you were, not a target. Tap a line to change one.'}</T>
@@ -107,6 +107,6 @@ function Slope({ ids, left, right, names, height, on, pick }: { ids: readonly Mo
   );
 }
 const s = StyleSheet.create({
-  date: { marginTop: 10, marginBottom: 4 }, big: { gap: 12, marginTop: 24 }, big2: { gap: 12 }, foot: { gap: 10 }, panel: { borderRadius: 28, padding: 18 }, count: { marginVertical: 10, gap: 10 }, countN: { minWidth: 40 }, shares: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, flat: { paddingHorizontal: 0 },
+  date: { marginTop: 10, marginBottom: 4 }, head: { marginTop: 8 }, big: { gap: 12, marginTop: 24 }, big2: { gap: 12 }, foot: { gap: 10 }, panel: { borderRadius: 28, padding: 18 }, count: { marginVertical: 10, gap: 10 }, countN: { minWidth: 40 }, shares: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, flat: { paddingHorizontal: 0 },
   end: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 6 }, now: { borderRadius: 22, justifyContent: 'center' },
 });

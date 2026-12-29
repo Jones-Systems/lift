@@ -86,13 +86,13 @@ export function V3({ at, seen }: VersionProps) {
       foot={<View style={s.foot}>{c ? <Changed text={`${move(c.id).name} ${c.to < c.from ? 'down' : 'up'} from ${c.from} to ${c.to}.${w.changes[1] ? ` ${move(w.changes[1].id).name} moved with it.` : ''}`} onUndo={w.undo} /> : null}<Btn id="tsw-save" label="Put these in my plan" onPress={() => { w.quiet(); go('plan2'); }} /></View>}>
       <View style={s.head}><T kind="title" size={32} header>{none ? 'We don’t know yet' : 'Your first guesses'}</T><T tone="soft" style={s.sub}>{none ? 'So everything starts at the lightest we’d suggest.' : 'Taken from what you told us. Try them, then change them.'}</T></View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={314} decelerationRate="fast" contentContainerStyle={s.pages}>
-        {MOVES.map((m) => { const v = w.now[m.id]; return (
+        {MOVES.map((m) => { const v = w.now[m.id], told = none ? undefined : guess(picks)[m.id], thing = told?.known === 'guess' ? told.why : undefined; return (
           <View key={m.id} style={[s.page, { minHeight: short ? 300 : 430 }]}>
             <T kind="title" size={24}>{m.name}</T>
             <View style={[ks.row, ks.between, s.num]}><T kind="title" size={96} lines={1}>{v.lb}</T><Nudge name={m.name} id={`tsw-${m.id}`} onLess={() => w.feel(m.id, 'heavy', 'You asked for lighter.')} onMore={() => w.feel(m.id, 'light', 'You asked for heavier.')} /></View>
             <T tone="soft">pounds{m.hold.includes('each hand') ? ', each hand' : ''}</T>
-            <T kind="title" size={short ? 22 : 27} lead={1.22} tone={v.known === 'open' ? 'soft' : 'accent'} style={s.why}>{v.why}</T>
-            {/^(A little|About)/.test(v.why) ? <T tone="soft">You lift that once. Here it’s eight times.</T> : null}
+            <T kind="title" size={short ? 22 : 27} lead={1.22} tone={thing ? 'accent' : 'soft'} style={s.why}>{thing ?? v.why}</T>
+            {thing ? <T tone="soft">{v.why === thing ? 'You lift that once. Here it’s eight times.' : `Then changed. ${v.why}`}</T> : null}
           </View>
         ); })}
       </ScrollView>

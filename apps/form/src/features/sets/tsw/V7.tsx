@@ -87,7 +87,7 @@ function Field({ range, old, height, fixed, put }: { range: Range; old?: Range; 
       <Animated.View pointerEvents="none" style={[s.band, s.ends, { bottom, height: tall }]}>{range.hi - range.lo > 2 ? <><T size={16} tone="soft" center>{range.at < range.hi - 1 ? `up to ${RACK[range.hi]}` : ' '}</T><T size={16} tone="soft" center>{range.at > range.lo + 1 ? `from ${RACK[range.lo]}` : ' '}</T></> : null}</Animated.View>
       {old ? <View style={[s.band, { borderWidth: 2, borderColor: skin.wash3, bottom: old.lo * unit, height: (Math.min(TOP, old.hi) - old.lo) * unit + base }]} /> : null}
       <Animated.View {...pan.panHandlers} style={[s.mark, { bottom: y, backgroundColor: skin.white, height: base }]} accessible accessibilityRole="adjustable" accessibilityLabel={`${RACK[range.at]} pounds`} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => to(range.at + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}>
-        <T kind="title" size={44} lines={1}>{RACK[range.at]}</T><T tone="soft">pounds</T>
+        <T kind="title" size={44} lines={1} style={s.big}>{RACK[range.at]}</T><T tone="soft">pounds</T>
       </Animated.View>
       {fixed ? null : <View style={s.side}><Round id="tsw-more" icon="plus" label="One heavier" onPress={() => to(range.at + 1)} disabled={range.at >= range.hi} size={56} /><Round id="tsw-less" icon="minus" label="One lighter" onPress={() => to(range.at - 1)} disabled={range.at <= range.lo} size={56} /></View>}
     </View>
@@ -95,6 +95,6 @@ function Field({ range, old, height, fixed, put }: { range: Range; old?: Range; 
 }
 const s = StyleSheet.create({
   date: { marginTop: 14, marginBottom: 6 }, small: { flexDirection: 'row', height: 150, gap: 10, marginTop: 30 }, sliver: { flex: 1 }, sliverIn: { position: 'absolute', left: 0, right: 0, borderRadius: 14 }, smallNames: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
-  lines: { marginTop: 24, gap: 18 }, foot: { gap: 10 }, three: { flexDirection: 'row', gap: 8 }, third: { flex: 1, paddingHorizontal: 8, minHeight: 64, borderRadius: 32 }, head: { marginTop: 10, marginBottom: 14 }, sub: { marginTop: 6 }, keep: { paddingHorizontal: 12 },
+  lines: { marginTop: 24, gap: 18 }, big: { marginTop: 7 }, foot: { gap: 10 }, three: { flexDirection: 'row', gap: 8 }, third: { flex: 1, paddingHorizontal: 8, minHeight: 64, borderRadius: 32 }, head: { marginTop: 10, marginBottom: 14 }, sub: { marginTop: 6 }, keep: { paddingHorizontal: 12 },
   field: { justifyContent: 'center' }, band: { position: 'absolute', left: 0, right: 84, borderRadius: 32 }, ends: { justifyContent: 'space-between', paddingVertical: 12 }, mark: { position: 'absolute', left: 10, right: 94, borderRadius: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, transform: [{ scale: 0.92 }] }, side: { position: 'absolute', right: 0, gap: 14 },
 });
