@@ -3,9 +3,11 @@
 // Any others give way to one another in the dark: half way from a squat to a push-up is a position no body can take.
 import type { Body } from '../../shared/figure3d/body';
 import { parseExercise } from '../../shared/figure3d/exercise';
+import { fit, gearOf, withGear, type Fitted } from './gear';
+import type { PoseId, StageGear } from './stageProps';
 import { blendRows, compileTrack, EXTRA, phaseAt, sampleTrack, STRIDE, type Track } from '../../shared/figure3d/track';
 
-export type Moment = { track: Track | null; row: Float32Array; /** 0 to 1 of the repetition. */ t: number; depth: number; /** 0 while one pose gives way to another. */ opacity: number; /** Goes up with each new pose of the body. */ version: number };
+export type Moment = { track: Fitted | null; row: Float32Array; /** 0 to 1 of the repetition. */ t: number; depth: number; /** 0 while one pose gives way to another. */ opacity: number; /** Goes up with each new pose of the body. */ version: number };
 /** Seconds of the movement for each second on the clock: easy to follow. */
 const PACE = 0.72;
 const MELT_MS = 340, LEAVE_MS = 110, ARRIVE_MS = 210;
@@ -18,7 +20,7 @@ const smooth = (x: number): number => x * x * (3 - 2 * x);
 export class Mover {
   readonly now: Moment;
   /** Called in the dark, when one pose has gone and the next has not come up yet. */ onSwap?: () => void;
-  private readonly tracks = new Map<string, Track>(); private readonly from: Float32Array; private readonly to: Float32Array; private melt = 1; private next: Track | null = null;
+  private readonly tracks = new Map<string, Fitted>(); private readonly from: Float32Array; private readonly to: Float32Array; private melt = 1; private next: Fitted | null = null;
   private playing = false; private goal = 0; private calm = false; private travel: { from: number; to: number; k: number; ms: number } | null = null;
   /** `bind` says where each joint sits in the sculpted body, and how it is turned there. */
   constructor(private readonly body: Body, private readonly bind: readonly number[][]) {
@@ -26,10 +28,10 @@ export class Mover {
     this.now = { track: null, row: new Float32Array(size), t: 0, depth: 0, opacity: 1, version: 0 };
   }
   /** Solves a movement, or finds it solved. A file that does not pass its check is an error. */
-  track(id: string, file: unknown): Track {
-    const hit = this.tracks.get(id); if (hit) return hit;
-    const parsed = parseExercise(file); if (!parsed.ok) throw new Error(`${id}: ${parsed.errors.join('; ')}`);
-    const made = compileTrack(this.body, parsed.exercise); if (parsed.exercise.hands.mode === 'free' && !made.bells) this.open(made); this.tracks.set(id, made); return made;
+  track(id: PoseId, file: unknown, asked: StageGear | null = null): Fitted {
+    const gear = gearOf(id, asked), key = gear ? `${id}+${gear}` : id, hit = this.tracks.get(key); if (hit) return hit;
+    const parsed = parseExercise(withGear(id, file, gear)); if (!parsed.ok) throw new Error(`${id}: ${parsed.errors.join('; ')}`);
+    const made: Fitted = compileTrack(this.body, parsed.exercise); if (parsed.exercise.hands.mode === 'free' && !made.bells) this.open(made); this.tracks.set(key, fit(made, this.body.names, id, gear)); return made;
   }
   /** An empty hand is not a fist. The engine closes every hand round a handle, so here the fingers open nearly all the way back to how they were sculpted, at ease. */
   private open(track: Track): void {
@@ -45,7 +47,7 @@ export class Mover {
   }
   knows(id: string): boolean { return this.tracks.has(id); }
   /** The movement on screen, or the one about to be. */
-  get chosen(): Track | null { return this.next ?? this.now.track; }
+  get chosen(): Fitted | null { return this.next ?? this.now.track; }
 
   /** The moment of a repetition, on the way out, at which the body is this deep. */
   private when(track: Track, depth: number): number {
@@ -56,13 +58,13 @@ export class Mover {
   /** The body at one depth of a movement, without going there. */
   pose(track: Track, depth: number): Float32Array { const row = new Float32Array(track.row); sampleTrack(track, this.when(track, depth), row); return row; }
   /** What to show from now on. A held moment is travelled to, never jumped to, unless the person asked for less motion. */
-  set(track: Track, mode: 'play' | 'hold', at: number, calm: boolean): void {
+  set(track: Fitted, mode: 'play' | 'hold', at: number, calm: boolean): void {
     this.calm = calm; const n = this.now, still = calm || mode === 'hold', goal = mode === 'hold' ? at : calm ? 1 : 0, same = this.chosen === track;
     if (same && !this.next && still && Math.abs(this.goal - goal) < 1e-4 && !this.playing) return;
     this.playing = !still; this.goal = goal;
     if (!n.track) { n.track = track; this.arrive(track, goal); return; }
     if (this.next === track || same) { if (same && !this.next) this.go(track); return; }
-    const plain = (x: Track) => !x.hasBar && !x.hasFixedBar && !x.bells && !x.bench; this.next = null;
+    const plain = (x: Fitted) => !x.hasBar && !x.hasFixedBar && !x.bells && !x.bench && !x.blocks; this.next = null;
     if (track === n.track) { this.go(track); return; }
     if (!calm && n.opacity === 1 && plain(n.track) && plain(track) && this.close(track)) { this.from.set(n.row); this.melt = 0; n.track = track; n.t = 0; n.depth = 0; this.go(track); } else this.next = track;
   }

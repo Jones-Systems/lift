@@ -56,7 +56,7 @@ export function WorkoutScreen({ answers, answer, view, setView, words, onLeave, 
           <View style={o.body}>
             <ScrollView style={[s.fill, s.fade]} contentContainerStyle={o.gap} showsVerticalScrollIndicator={false}>
               <T role="title" accessibilityRole="header">First workout, done</T>
-              <T role="body">{logged} sets, {w.parts.length} movements. The figure lights what each one trained.</T>
+              <T role="body">{logged} sets, {w.parts.length} movements, lit as you trained them.</T>
               <View style={o.list}>{w.parts.map((x, k) => <Trained key={x.slot} on={k < view.lit} name={x.move.name} says={`${done(k)} ${done(k) === 1 ? 'set' : 'sets'}`} />)}</View>
               <T role="body" tone="soft">You may feel some of it tomorrow or the day after. That is common, and it passes.</T>
               <Act label="Undo the last set" onPress={undoLast} testID="on18-undo-set" />

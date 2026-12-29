@@ -20,12 +20,12 @@ export const LOOKS: Readonly<Record<StageLook, Look>> = {
   gallery: {
     id: 'gallery', stone: '#e6d8c1', cloth: '#9aa396', hair: '#b9bfc1', dark: '#4f5a57', bright: '#fff6e8', lamp: 1.06, cool: '#9fc9c6', coolness: 0.24,
     main: ['#b9501a', '#eb9a45'], help: ['#5f9fb4', '#b4e2ea'], halo: 0.42, joint: '#e8fbff', ring: '#d5f1f4', ink: '#f6f1e6', line: '#cfe0da',
-    shadow: '#06120f', shade: 0.62, pool: 0.24, prop: '#8b958d', seat: '#87938a',
+    shadow: '#06120f', shade: 0.62, pool: 0.24, prop: '#8b958d', seat: '#a39a86',
   },
   clear: {
     id: 'clear', stone: '#d8c5a8', cloth: '#87908a', hair: '#a9afb1', dark: '#7b6d60', bright: '#fff5e6', lamp: 1.04, cool: '#dbe9ea', coolness: 0.2,
     main: ['#a8430f', '#dd7a2c'], help: ['#2f7d92', '#66b4c4'], halo: 0.22, joint: '#d9f0f4', ring: '#2f7d92', ink: '#193d38', line: '#56706a',
-    shadow: '#6b5638', shade: 0.4, pool: 0, prop: '#7a7d76', seat: '#e6dac4',
+    shadow: '#6b5638', shade: 0.4, pool: 0, prop: '#7a7d76', seat: '#cdbd9f',
   },
 };
 /** An adult of about sixty in everyday shape: the muscles can be made out where they are lit, and none of them stands proud. */

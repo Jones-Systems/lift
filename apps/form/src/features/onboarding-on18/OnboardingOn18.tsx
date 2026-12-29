@@ -104,7 +104,7 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
 
   return (
     <LookProvider value={look}><View testID="onboarding-on18" style={[s.fill, { backgroundColor: p.wall }]} onLayout={(e) => setBox({ h: e.nativeEvent.layout.height, w: e.nativeEvent.layout.width })}>
-      <BodyStage {...scene} {...frame} wall={wall} look={look.id} reduceMotion={calm} onPick={pick} onTurn={() => setTurned(true)} onLive={setLive} testID="on18-body" />
+      <BodyStage {...scene} {...frame} wall={wall} textScale={Math.min(1.4, look.scale)} look={look.id} reduceMotion={calm} onPick={pick} onTurn={() => setTurned(true)} onLive={setLive} testID="on18-body" />
       {screen === 'workout' ? <WorkoutScreen {...props} words={words} onLeave={() => go('start', -1)} onLook={() => setLook(look.id === 'gallery' ? 'clear' : 'gallery')} /> : (
         <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
           <View style={{ height: insets.top }} pointerEvents="none" />

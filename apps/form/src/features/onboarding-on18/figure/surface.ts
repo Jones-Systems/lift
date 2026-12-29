@@ -121,7 +121,9 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
   }
   const pos = lift(fig, raise); for (let o = 0; o < pos.length; o += 1) pos[o] += moved[o]; drape(fig, pos, dressed);
   for (let v = 1; v < pos.length; v += 3) pos[v] = Math.max(0, pos[v]);
-  return { pos, nor: normals(pos, fig.indices), extra };
+  // The front of the shorts is lit as the plain panel it is.
+  const nor = normals(pos, fig.indices); for (let v = 0; v < count; v += 1) { const x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2], k = dressed[v] * 0.85 * Math.exp(-((x / 0.075) ** 4) - ((y - 0.835) / 0.1) ** 4) * step01(-0.02, 0.03, Math.abs(z)); if (k < 0.01) continue; const to = [x * 3, 0.1, Math.sign(z)], n = [0, 1, 2].map((r) => nor[v * 3 + r] * (1 - k) + to[r] * k), l = Math.hypot(...n) || 1; nor.set(n.map((c) => c / l), v * 3); }
+  return { pos, nor, extra };
 }
 
 /**
