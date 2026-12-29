@@ -1,0 +1,18 @@
+{
+  "code": "UP3",
+  "new": true,
+  "device": "web",
+  "title": "Where it fits",
+  "state": "draft",
+  "summary": "Start from an ordinary day, put short sessions into the moments where they fit, and watch the year grow beside it.",
+  "changes": [
+    "The words and the sums are in place. The picture and the controls are still being built."
+  ],
+  "build": "cd apps/form-website && node build.mjs build/site (output folder: apps/form-website/build/site)",
+  "screens": [
+    {
+      "title": "First screen",
+      "path": "variations/adds-up-day/"
+    }
+  ]
+}

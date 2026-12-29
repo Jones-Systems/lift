@@ -1,0 +1,35 @@
+import {addsUpPage, changeLine, fact, minutesStepper, oftenStepper, phone} from './kit.mjs';
+import {MONTHS, MONTH_DAYS, hoursText, yearDays} from '../../public/adds-up-model.mjs';
+import {APP_DAY, EXAMPLE, FIRST, LAST, SPAN, TALL, appMonth, appPaths, lineTotal, linePaths, monthEnd, monthSessions, monthWords, offHtml, runningAt, wordsFor, yearOf} from '../../public/adds-up-year.mjs';
+
+const state = EXAMPLE, days = yearDays(state), year = yearOf(state), words = wordsFor(state);
+const out = (name, tag = 'span', attributes = '') => `<${tag}${attributes} data-out="${name}">${words[name]}</${tag}>`;
+
+const drawing = (paths, extra = '') => `<svg viewBox="0 0 ${SPAN} ${TALL}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="p-dots" d="${paths.dots}"/><path class="p-passed" d="${paths.passed}"/><path class="p-ahead" d="${paths.ahead}"/><path class="p-done" d="${paths.done}"/>${extra}</svg>`;
+
+/* The finished example year stands in the page itself, so it is there without the script. */
+const line = (name, month) => `<li class="yr-line is-done"><button type="button" class="yr-month"><span class="yr-long">${name}</span><span class="yr-short">${name.slice(0, 3)}</span></button><div class="yr-days">${drawing(linePaths(month, {...year, lit: () => 1, half: 3.4}), '<path class="p-mark" d=""/>')}<div class="yr-offs">${offHtml(month, state.away)}</div></div><p class="yr-total">${lineTotal(runningAt(days, monthEnd(month)))}</p></li>`;
+
+const appLine = month => {
+  const own = appMonth(state, month, days), ahead = monthEnd(month) - MONTH_DAYS[month] >= APP_DAY;
+  return `<li><button type="button" data-app-month="${month}" aria-pressed="${month === 7}" aria-label="${own.title}, ${own.note}, ${own.total}"><span class="app-name">${MONTHS[month].slice(0, 3)}</span><span class="app-own" data-app-own>${lineTotal(monthSessions(days, month, ahead ? LAST : APP_DAY) * state.minutes)}</span>${drawing(appPaths(state, month, {half: 3, year}))}</button></li>`;
+};
+const august = appMonth(state, 7, days);
+const app = `<div class="yr-app"><div class="app-head" aria-live="polite"><h3 data-app-title>${august.title}</h3><p><strong data-app-total>${august.total}</strong><span data-app-note>${august.note}</span></p></div><div class="app-big">${drawing(appPaths(state, 7, {half: 2, year}))}<div class="app-offs">${offHtml(7, state.away)}</div></div><p class="app-ends" aria-hidden="true"><span data-app-first>Aug 1</span><span data-app-last>Aug 31</span></p><div class="app-year"><h3>The year</h3><p data-app-year>${hoursText(runningAt(days, APP_DAY))} so far</p></div><ol class="app-lines">${MONTHS.map((_, month) => appLine(month)).join('')}</ol></div>`;
+
+const body = `<div class="yr"><div class="yr-light" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<section class="yr-track" aria-labelledby="yr-title"><div class="yr-scene">
+<div class="yr-open"><h1 id="yr-title">A year of short sessions</h1></div>
+<div class="yr-plan">
+<div class="yr-say"><span>I could manage</span>${oftenStepper(state.often)}<span>for</span>${minutesStepper(state.minutes)}</div>
+<div class="yr-sum"><p class="yr-result">${out('result', 'strong')} in the year</p>${out('sum', 'p')}${out('rest', 'p', ' class="yr-rest"')}<div class="yr-undo">${changeLine()}</div></div>
+</div>
+<div class="yr-page"><ol class="yr-lines">${MONTHS.map(line).join('')}</ol>
+<div class="yr-week" role="group" aria-label="One week" hidden><p class="yr-week-name" data-week-name></p><p data-week-text aria-live="polite"></p><div><button type="button" class="yr-main" data-week-change>Take this week off</button><button type="button" class="yr-quiet" data-week-close>Close</button></div></div></div>
+<div class="yr-move"><p class="yr-when"><span data-date>December 31</span><span data-sofar>${hoursText(runningAt(days, LAST))} so far</span></p><button type="button" class="yr-quiet" data-week-toggle>Take this week off</button><input class="yr-slider" type="range" min="${FIRST}" max="364" step="7" value="364" aria-label="Day of the year" aria-valuetext="December 31"><button type="button" class="yr-quiet" data-whole>Show the whole year</button></div>
+<div class="au-hide"><h2>The year in words</h2><ol class="yr-words">${monthWords(state, days).map(text => `<li>${text}</li>`).join('')}</ol></div>
+</div></section>
+<section class="yr-end"><div class="yr-close"><h2>${out('end')}</h2><p class="yr-hand">${out('endSessions')}${out('endHours')}</p>${out('endRest', 'p')}${fact('pause')}${out('visits', 'p', ' class="yr-visits"')}${fact('rehab')}</div>
+<div class="yr-phone"><h2>The same year in the app</h2><p>Tap a month to see it up close.</p>${phone({screen: app})}</div></section></div>`;
+
+export const yearPage = () => addsUpPage({id: 'year', title: 'A year of short sessions', description: 'A whole year on one page. See what a few short sessions a week come to, with weeks off counted honestly.', themeColor: '#0e3540', body});
