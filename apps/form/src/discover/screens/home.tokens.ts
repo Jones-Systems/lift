@@ -19,7 +19,7 @@ export const h = StyleSheet.create({
   pieces: { gap: 12, paddingHorizontal: space.edge }, piecesBox: { marginTop: 14 },
   piece: { width: 132 }, pieceArt: { height: 112, marginBottom: 6 },
   /* the group */
-  group: { gap: 10 }, /* clear of the coach button */ beside: { paddingRight: 64 }, shares: { flexDirection: 'row', gap: 4, height: 10 }, share: { flex: 1, borderRadius: 5, overflow: 'hidden' }, shareFill: { flex: 1, borderRadius: 5, transformOrigin: 'left' },
+  group: { gap: 10 }, shares: { flexDirection: 'row', gap: 4, height: 10 }, share: { flex: 1, borderRadius: 5, overflow: 'hidden' }, shareFill: { flex: 1, borderRadius: 5, transformOrigin: 'left' },
   read: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60 },
   /* workout tab */
   plan: { marginBottom: 30 },

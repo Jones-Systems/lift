@@ -19,7 +19,7 @@ const VS = `#version 300 es
 precision highp float; precision highp sampler2D;
 layout(location=0) in vec3 aPos; layout(location=1) in uvec4 aBone; layout(location=2) in vec4 aWeight; layout(location=3) in vec3 aNor; layout(location=4) in vec4 aWear; layout(location=5) in vec4 aExtra; layout(location=6) in float aHeat;
 uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4]; uniform float uFloor;
-out vec3 vPos, vNor, vRest; out vec4 vWear, vExtra, vShadow; out float vHeat;
+out vec3 vPos, vNor, vRest; centroid out vec4 vWear, vExtra; out vec4 vShadow; out float vHeat;
 mat3x4 bone(uint j){ int x=int(j)*4; return mat3x4(texelFetch(uBones,ivec2(x,0),0),texelFetch(uBones,ivec2(x+1,0),0),texelFetch(uBones,ivec2(x+2,0),0)); }
 vec4 turn(uint j){ return texelFetch(uBones,ivec2(int(j)*4+3,0),0); }
 vec3 rot(vec4 q, vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
@@ -39,10 +39,10 @@ void main(){
 }`;
 /** Soft light worked out in linear colour: a warm lamp, a cool sky, light coming back off the floor and a thin rim. */
 const LIGHT = `
-uniform highp sampler2D uSM; uniform vec3 uL, uR, uEye; uniform float uSoft;
+uniform highp sampler2DShadow uSM; uniform vec3 uL, uR, uEye; uniform float uSoft;
 vec3 lin(vec3 c){ return c*c*(c*.305+.682)+c*.0125; }
-float open1(vec2 u, float z){ return step(z,texture(uSM,u).r); }
-float lit(vec3 q){ vec2 p=q.xy*SIDE-.5, f=fract(p), a=(floor(p)+.5)/SIDE; float e=1./SIDE; return mix(mix(open1(a,q.z),open1(a+vec2(e,0),q.z),f.x),mix(open1(a+vec2(0,e),q.z),open1(a+e,q.z),f.x),f.y); }
+/** 1 in the light, 0 in shadow; the graphics chip blends the four nearest points by itself. */
+float lit(vec3 q){ return texture(uSM,q); }
 float shade(vec4 at, float bias){ vec3 q=at.xyz*.5+.5; q.z-=bias; float s=lit(q); for(int k=0;k<4;k++) s+=lit(q+vec3(vec2(k%2==0?-1.:1.,k<2?-1.:1.)*uSoft,0)); return s/5.; }
 vec3 relight(vec3 base, vec3 N, float sh, float ao, vec3 wrap, float gloss, float sheen){
   float d=dot(N,uL); vec3 key=smoothstep(vec3(0.),vec3(1.),(d+wrap)/(1.+wrap))*mix(vec3(.12),vec3(1.),sh);
@@ -53,10 +53,10 @@ vec3 relight(vec3 base, vec3 N, float sh, float ao, vec3 wrap, float gloss, floa
   c+=pow(f,4.)*smoothstep(-.12,.06,dot(N,uEye))*smoothstep(-.3,.6,dot(N,uR))*vec3(.20,.215,.22);
   return c;
 }
-vec3 show(vec3 c){ c=c*(1.+c*.16)/(1.+c*.52); return pow(clamp(c,0.,1.),vec3(1./2.2)); }`.replaceAll('SIDE', SHADOW.toFixed(1));
+vec3 show(vec3 c){ c=c*(1.+c*.16)/(1.+c*.52); return pow(clamp(c,0.,1.),vec3(1./2.2)); }`;
 const FS = `#version 300 es
 precision highp float; precision highp int;
-in vec3 vPos, vNor, vRest; in vec4 vWear, vExtra, vShadow; in float vHeat; out vec4 col;
+in vec3 vPos, vNor, vRest; centroid in vec4 vWear, vExtra; in vec4 vShadow; in float vHeat; out vec4 col;
 uniform vec3 uSkin, uLip, uHair, uBrow, uTop, uLegs, uShoe, uSole, uSock, uHot, uIris; uniform float uGlow, uFine, uAge, uCrop;
 ${LIGHT}
 /** 1 inside an edge, soft over one pixel. Distances grow no faster than the body does, so a jump between limbs is no edge. */
@@ -83,28 +83,28 @@ FACE
     vec3 c=mix(lin(uTop),lin(uLegs),legs); base=mix(base,c,cloth); wrap=mix(wrap,vec3(.30),cloth); gloss=mix(gloss,0.,cloth); sheen=mix(sheen,.10,cloth);
     // Seams and ribbed edges, a shade deeper than the cloth.
     float rib=step(fwidth(vWear.x),length(fwidth(p))*2.6)*max(into(-vWear.x-.016)*top*step(.5,p.y>1.3?1.:0.)*(1.-smoothstep(.0,.5,arm)),0.); base*=1.-.13*rib;
-    base*=1.-.5*cloth*smoothstep(1.,.3,vExtra.w); float span=length(fwidth(p))*2.6, seam=step(fwidth(top>.5?vWear.x:vWear.y),span); float hem=seam*into(abs(-(top>.5?vWear.x:vWear.y)-.014)-.0009)*cloth; base*=1.-.16*hem;
+    base*=1.-(.12+.38*uFine)*cloth*smoothstep(1.,.3,vExtra.w); float span=length(fwidth(p))*2.6, seam=step(fwidth(top>.5?vWear.x:vWear.y),span); float hem=seam*into(abs(-(top>.5?vWear.x:vWear.y)-.014)-.0009)*cloth; base*=1.-.16*hem;
     if(uFine>0.) N=bump(N,(noise(p*vec3(34.,22.,34.))*.0028+noise(p*vec3(90.,52.,90.))*.0007)*cloth);
   }
   base=mix(base,lin(uSock),sock); base=mix(base,lin(uShoe),shoe); float sole=shoe*(1.-smoothstep(.0205,.0225,p.y)); base=mix(base,lin(uSole),sole);
   float worn=max(shoe,sock); wrap=mix(wrap,vec3(.25),worn); gloss=mix(gloss,.03,worn);
   // Working muscles warm up through the clothes.
-  float heat=smoothstep(.04,.92,vHeat)*uGlow*(1.-hair)*(1.-shoe); base=mix(base,lin(uHot)*1.08,heat*.86);
+  float heat=smoothstep(.04,.92,vHeat)*uGlow*(1.-hair)*(1.-shoe); base=mix(base,lin(uHot)*.97,heat*.84);
   float sh=mix(1.,shade(vShadow,.003),smoothstep(-.05,.25,dot(N,uL)));
-  vec3 c=relight(base,N,sh,mix(ao,1.,cloth*.35),wrap,gloss,sheen); c+=lin(uHot)*heat*.10;
+  vec3 c=relight(base,N,sh,mix(ao,1.,cloth*.35),wrap,gloss,sheen); c+=lin(uHot)*heat*.06;
   col=vec4(show(c),1.);
 }`.replace('SOCK-', `${SOCK.toFixed(3)}-`).replace('SOCK+', `${SOCK.toFixed(3)}+`);
 /** Quiet, true-sized features on the sculpted face: lids and lashes, eyes, brows and lips. */
 const FACE = `
-    float L=p.y-1.5045, bow=1.-pow(p.x/.0265,2.);
+    float L=p.y-1.5045-.0013*pow(p.x/.0265,2.), bow=1.-pow(p.x/.0265,2.);
     float lips=smoothstep(-.0012,.0022,bow*(L>0.?.0082-.0018*exp(-pow(p.x/.0045,2.)):.0088)-abs(L))*step(abs(p.x),.0265)*face;
     base=mix(base,lin(uLip),lips*.62); base*=1.-.55*smoothstep(.0014,.0002,abs(L))*smoothstep(.0,.25,bow)*face;
     // Hollow of the eyes, a shade deeper.
     vec2 e=vec2(q.x-.0342,p.y-1.5735-(q.x-.0342)*.05); float eyes=step(.09,p.z);
-    base*=1.-.16*eyes*exp(-dot(e/vec2(.021,.013),e/vec2(.021,.013)));
-    float lid=1.-pow(abs(e.x)/.0153,2.), up=.0043*lid-e.y, low=e.y+.0066*lid, open=min(up,low), w=fwidth(p.y)*.9+.0002;
+    base*=1.-.10*eyes*exp(-dot(e/vec2(.021,.013),e/vec2(.021,.013)));
+    float lid=1.-pow(abs(e.x)/.0153,2.), up=.0043*lid-e.y, low=e.y+.0055*lid, open=min(up,low), w=fwidth(p.y)*.9+.0002;
     float seen=smoothstep(-w,w,open)*eyes*step(0.,lid);
-    if(seen>0.){ float r=length(e-vec2(p.x>0.?-.0006:.0006,.0008)); vec3 white=vec3(.50,.465,.44)*mix(.62,1.,smoothstep(.0,.0045,up))*mix(.82,1.,lid);
+    if(seen>0.){ float r=length(e-vec2(p.x>0.?-.0006:.0006,.0008)); vec3 white=vec3(.42,.385,.36)*mix(.62,1.,smoothstep(.0,.0045,up))*mix(.82,1.,lid);
       vec3 eye=mix(white,lin(uIris)*mix(.55,1.35,smoothstep(.0055,.002,r)),smoothstep(.0061+w,.0061-w,r)); eye=mix(eye,vec3(.008),smoothstep(.0026+w,.0026-w,r));
       eye+=vec3(.55)*smoothstep(.0012+w,.0012-w,length(e-vec2(-.0016,.0026))); base=mix(base,eye,seen); gloss=mix(gloss,.02,seen); }
     base*=1.-.20*eyes*smoothstep(-.3,.3,lid)*smoothstep(0.,.0012,-up)*smoothstep(.0135,.009,e.y);
@@ -114,8 +114,8 @@ const FACE = `
       float bag=exp(-pow((length(e/vec2(1.25,1.))-.0125)/.0018,2.))*step(e.y,-.004); float brow=pow(max(sin((p.y+p.x*p.x*2.)*980.),0.),6.)*smoothstep(1.606,1.614,p.y)*smoothstep(1.636,1.626,p.y)*smoothstep(.042,.02,q.x);
       base*=1.-uAge*(.26*exp(-fold*fold/.0000085)*run+.17*bag+.13*brow)*face; }
     // Brows.
-    float bx=(q.x-.0305)/.0185, by=p.y-(1.5915+.0035*(1.-bx*bx)+.0012*bx), hairy=noise(vec3(p.x*900.,p.y*260.,1.));
-    base=mix(base,lin(uBrow),eyes*smoothstep(1.,.72,abs(bx))*smoothstep(.0033-.0011*bx,.0008,abs(by)+hairy*.0014)*.70);
+    float bx=(q.x-.0305)/.0185, by=p.y-(1.5928+.0034*(1.-bx*bx)-.0011*bx), hairy=noise(vec3(p.x*900.,p.y*260.,1.));
+    base=mix(base,lin(uBrow),eyes*smoothstep(1.,.72,abs(bx))*smoothstep(.0033-.0011*bx,.0008,abs(by)+hairy*.0014)*.60);
 `;
 const FLAT = `#version 300 es
 precision highp float; out vec4 col; void main(){ col=vec4(0.); }`;
@@ -132,7 +132,7 @@ precision highp float; uniform mat4 uVP, uSVP; uniform vec4 uArea; out vec2 vP; 
 const FS_FLOOR = `#version 300 es
 precision highp float; precision highp int; in vec2 vP; in vec4 vShadow; uniform vec4 uTouch[8]; uniform vec4 uArea, uNear; out vec4 col;
 ${LIGHT}
-void main(){ vec3 q=vShadow.xyz*.5+.5; float s=0.; for(int y=-3;y<=3;y++) for(int x=-3;x<=3;x++) s+=lit(vec3(q.xy+vec2(x,y)*.0046,q.z-.001)); vec2 off=max(max(uNear.xy-vP,vP-uNear.zw),0.); float a=(1.-s/49.)*.30*(1.-smoothstep(.0,.46,length(off)));
+void main(){ vec2 off=max(max(uNear.xy-vP,vP-uNear.zw),0.); if(dot(off,off)>.23){ col=vec4(0.); return; } vec3 q=vShadow.xyz*.5+.5; float s=0.; for(int y=-3;y<=3;y++) for(int x=-3;x<=3;x++) s+=lit(vec3(q.xy+vec2(x,y)*.0046,q.z-.001)); float a=(1.-s/49.)*.30*(1.-smoothstep(.0,.46,length(off)));
   for(int i=0;i<8;i++){ vec2 d=vP-uTouch[i].xy; a+=exp(-dot(d,d)*uTouch[i].w)*uTouch[i].z*(1.-a); }
   vec2 e=min(vP-uArea.xy,uArea.zw-vP); a*=smoothstep(0.,.18,min(e.x,e.y)); col=vec4(vec3(.015,.05,.055)*a,a); }`;
 
@@ -149,14 +149,14 @@ export function createStage(gl: WebGL2RenderingContext, figure: Figure, body: Bo
   let tailor: Tailor | null = null;
   const buffer = (data: BufferSource, target: number = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, gl.STATIC_DRAW); return b; };
   gl.bindVertexArray(null);
-  const bones = buffer(figure.bones as BufferSource), weights = buffer(figure.weights as BufferSource);
+  let joints: { bones: WebGLBuffer | null; weights: WebGLBuffer | null } | null = null;
   const fine = { index: buffer(figure.indices as BufferSource, gl.ELEMENT_ARRAY_BUFFER), count: figure.indices.length };
   const palette = new Float32Array(names.length * 16), fore = new Float32Array(12), row = new Float32Array(names.length * STRIDE + 24);
 
   const boneMap = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, boneMap); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, names.length * 4, 1);
   for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
   const depthMap = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, depthMap); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW, SHADOW);
-  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   const depthTarget = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, depthTarget); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depthMap, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   const empty = gl.createVertexArray();
 
@@ -178,6 +178,7 @@ export function createStage(gl: WebGL2RenderingContext, figure: Figure, body: Bo
   function person(who: Person) {
     const known = people.get(who.name); if (known) return known;
     tailor ??= measure(figure, names);
+    const { bones, weights } = joints ??= { bones: buffer(tailor.shoes.bones as BufferSource), weights: buffer(tailor.shoes.weights as BufferSource) };
     const { pos, nor, wear, extra, zone } = dress(figure, tailor, who.wear), light = coarse(figure, zone), few = { index: buffer(light as BufferSource, gl.ELEMENT_ARRAY_BUFFER), count: light.length }, vao = gl.createVertexArray()!; gl.bindVertexArray(vao);
     const put = (at: number, n: number, data: Float32Array) => { buffer(data as BufferSource); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, 0, 0); };
     put(0, 3, pos); put(3, 3, nor); put(4, 4, wear); put(5, 4, extra);
@@ -239,8 +240,8 @@ export function createStage(gl: WebGL2RenderingContext, figure: Figure, body: Bo
   }
 
   return {
-    /** Draw into the lower-left w by h pixels. `view` is the clip camera's matrix and `yaw`, `pitch` its angles. */
-    draw(scene: Scene, phase: number, view: Float32Array, yaw: number, pitch: number, w: number, h: number, warm: number, hot: readonly [number, number, number], small: boolean) {
+    /** Draw into the lower-left w by h pixels. `view` is the clip camera's matrix and `yaw`, `pitch` its angles. A small picture has no fine folds, a light one fewer triangles. */
+    draw(scene: Scene, phase: number, view: Float32Array, yaw: number, pitch: number, w: number, h: number, warm: number, hot: readonly [number, number, number], small: boolean, light = small) {
       const { track, person: who } = scene, { vao, few } = person(who), shell = shells.get(who.name);
       sample(track, phase, row); writePose();
       const vp = mulM(view, TO_CLIP);
@@ -276,7 +277,7 @@ export function createStage(gl: WebGL2RenderingContext, figure: Figure, body: Bo
       gl.uniform3f(skin.u('uHot'), hot[0], hot[1], hot[2]); gl.uniform1f(skin.u('uGlow'), scene.heat ? warm : 0); gl.uniform1f(skin.u('uFine'), small ? 0 : 1); gl.uniform1f(skin.u('uAge'), who.wear.years); gl.uniform1f(skin.u('uCrop'), who.wear.hair === 'cropped' ? 1 : 0);
       gl.bindVertexArray(vao);
       if (scene.heat && warm > 0) { let b = heats.get(scene.heat); if (!b) { b = buffer(scene.heat as BufferSource); heats.set(scene.heat, b); } gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 1, gl.FLOAT, false, 0, 0); } else { gl.disableVertexAttribArray(6); gl.vertexAttrib1f(6, 0); }
-      drawBody(skin, vao, shell, vp, svp, small ? few : fine);
+      drawBody(skin, vao, shell, vp, svp, light ? few : fine);
       gl.bindVertexArray(null);
     },
   };

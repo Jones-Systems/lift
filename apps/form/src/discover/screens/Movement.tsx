@@ -11,6 +11,7 @@ import { stillPhase } from '../figure/clips';
 import { makeTurn } from '../figure/figure';
 import { Mover } from '../figure/Mover';
 import { useHost, useNav } from '../nav';
+import { Credit } from '../paper/Credit';
 import { Button, Round, TextLink } from '../paper/controls';
 import { Icon } from '../paper/Icon';
 import { native, Pinned, Tap } from '../paper/motion';
@@ -173,7 +174,7 @@ function Page({ item, swap }: { item: MovementItem; /** The place in a workout t
             <View style={m.fill}><Words as="label">{a.title}</Words><Words as="small" soft>{a.minutes} minute read</Words></View><Icon name="next" color={skin.soft} size={size.small} /></View>
         </Tap>)}</View>
         <TextLink label="See all movements" icon="library" onPress={() => nav.go({ screen: 'library', swap })} />
-        <Words as="small" soft>Muscle map adapted from BodyParts3D, © The Database Center for Life Science, CC BY 4.0.</Words>
+        <Credit />
       </View>
       </>}
     </Animated.ScrollView>}

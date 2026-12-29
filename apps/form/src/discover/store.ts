@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useMemo, useState } from 'react';
 import type { Finished, Host, Live, PlannedWorkout, Prefs, Reading } from './contract';
 import { sampleFavourites, samplePrefs, sampleWorkouts } from './data/sample';
+import { minutesFor } from './data/record';
 import { useLatest } from './nav';
 
 const place = 'form.discover.sample.v1';
@@ -71,5 +72,7 @@ export function useSampleHost(override: Partial<Prefs>, keep: boolean): Host & {
       reset: () => setState(fresh()),
     };
   }, [latest]);
-  return { ...state, ...actions };
+  // The minutes follow whatever is in the workout now, and how long someone likes to rest.
+  const workouts = useMemo(() => state.workouts.map(w => ({ ...w, minutes: minutesFor(w.moves, state.prefs.rest) })), [state.workouts, state.prefs.rest]);
+  return { ...state, workouts, ...actions };
 }

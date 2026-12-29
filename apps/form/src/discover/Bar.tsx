@@ -6,7 +6,8 @@ import type { ScreenName } from './contract';
 import { useNav } from './nav';
 import { Icon, type Glyph } from './paper/Icon';
 import { glide, native, Tap } from './paper/motion';
-import { useCalm, useSkin, Words } from './theme';
+import { useCalm, useSkin, useTextScale, Words } from './theme';
+import { type } from './theme.tokens';
 import { x } from './shell.tokens';
 
 /** What earns a place in the bar: the things people do every day. Everything else opens from More. */
@@ -42,6 +43,9 @@ export function Bar() {
   // The light is the same warm tone on both grounds, so what sits on it is always the dark ink.
   const lit = skin.tone === 'deep' ? skin.onAction : skin.ink;
   const at = more || within ? tabs.length : tabs.findIndex(tab => tab.screen === nav.route.screen);
+  // Four words share a narrow row, so they stop growing a little before the rest of the text does.
+  const grow = Math.min(useTextScale(), 1.12);
+  const size = { fontSize: type.small.size * grow, lineHeight: type.small.line * grow };
   const calm = useCalm();
   const [width, setWidth] = useState(0);
   const each = width / (tabs.length + 1);
@@ -54,7 +58,7 @@ export function Bar() {
     return () => move.stop();
   }, [at, calm, light]);
   return <View style={[x.bar, { backgroundColor: skin.surface, shadowColor: skin.shade }]}>
-    <View style={[x.barRow, { paddingBottom: Math.max(bottom, 8) }]} accessibilityRole="tablist" onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width - x.barRow.paddingHorizontal * 2)}>
+    <View style={[x.barRow, { paddingBottom: Math.max(bottom, 8) }]} accessibilityRole="tablist" onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width - x.barRow.paddingLeft - x.barRow.paddingRight - x.coach.width - x.coach.marginLeft)}>
       {width > 0 && <Animated.View pointerEvents="none" style={[x.barLight, { width: each, transform: [{ translateX: light.interpolate({ inputRange: [0, 1], outputRange: [0, each] }) }] }]}>
         <View style={[x.barLightFill, { backgroundColor: skin.sun }]} /></Animated.View>}
       {tabs.map(({ screen, label, icon }) => {
@@ -65,7 +69,7 @@ export function Bar() {
         }}>
           <View style={x.tabInner}>
             <View style={x.tabMark}><Icon name={icon} color={on ? lit : skin.soft} size={24} /></View>
-            <Words as="small" bold={on} color={on ? skin.ink : skin.soft}>{label}</Words>
+            <Words as="small" bold={on} color={on ? skin.ink : skin.soft} lines={1} style={size}>{label}</Words>
           </View>
         </Tap>;
       })}
@@ -73,8 +77,12 @@ export function Bar() {
         onPress={() => { haptic('selection'); if (more) nav.close(); else nav.open({ kind: 'more' }); }} testID="more">
         <View style={x.tabInner}>
           <View style={x.tabMark}><Dots open={more} color={more || within ? lit : skin.soft} /></View>
-          <Words as="small" bold={more || within} color={more || within ? skin.ink : skin.soft}>More</Words>
+          <Words as="small" bold={more || within} color={more || within ? skin.ink : skin.soft} lines={1} style={size}>More</Words>
         </View>
+      </Tap>
+      {/* Within reach on every page, and never on top of what someone is reading. */}
+      <Tap label="Ask the coach" style={x.coach} onPress={() => nav.open({ kind: 'coach' })}>
+        <View style={[x.coachFace, { backgroundColor: skin.action }]}><Icon name="coach" color={skin.onAction} size={25} /></View>
       </Tap>
     </View>
   </View>;

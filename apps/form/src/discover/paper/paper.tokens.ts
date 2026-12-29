@@ -16,6 +16,7 @@ export const p = StyleSheet.create({
   chip: { minHeight: 44, borderRadius: 16, paddingHorizontal: 15, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 7 },
   round: { width: space.target, height: space.target, alignItems: 'center', justifyContent: 'center' },
   link: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start' },
+  credit: { paddingTop: 8 },
   changed: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 }, changedWords: { flexShrink: 1 },
   undo: { minHeight: 44, minWidth: 72, borderRadius: 14, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 },
 });

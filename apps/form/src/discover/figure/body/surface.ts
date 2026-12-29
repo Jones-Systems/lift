@@ -13,6 +13,8 @@ export type Wear = {
   hair: 'cropped' | 'short' | 'full' | 'bob' | 'tied';
   /** How much the years show in the face, 0 to 1. */
   years: number;
+  /** What makes the face someone's own, in millimetres: length and width of the nose, chin, cheeks and lips. */
+  face: { nose: number; wide: number; chin: number; cheeks: number; lips: number };
 };
 export type Surface = {
   pos: Float32Array; nor: Float32Array;
@@ -103,7 +105,7 @@ export function hairline(x: number, y: number, z: number): number {
 }
 
 /** The shared parts of every outfit: worked out once. */
-export type Tailor = { arm: Float32Array; head: Float32Array; along: Float32Array; skin: Float32Array; growth: Float32Array; lids: Map<number, number[]>; shoes: { pos: Float32Array; face: Float32Array } };
+export type Tailor = { arm: Float32Array; head: Float32Array; along: Float32Array; skin: Float32Array; growth: Float32Array; lids: Map<number, number[]>; shoes: { pos: Float32Array; face: Float32Array; bones: Uint8Array; weights: Uint8Array } };
 const GROWTH: Record<string, number> = { pecs: 13, deltFront: 12, deltSide: 13, deltRear: 11, biceps: 11, triceps: 11, forearm: 6, lats: 13, cuff: 8, trapUpper: 12, trapMid: 9, trapLower: 7, erectors: 7, serratus: 4, abs: 2, obliques: 1, neck: 6, gluteMax: 7, gluteMed: 5, quads: 14, hams: 11, adductors: 5, sartorius: 9, calves: 9, shin: 4 };
 
 export function measure(fig: Figure, names: readonly string[]): Tailor {
@@ -117,7 +119,7 @@ export function measure(fig: Figure, names: readonly string[]): Tailor {
   const per = fig.labels.map(l => (GROWTH[l.group] ?? 0) / 1000);
   const growth = spread(fig, Float32Array.from(fig.label, l => per[l]), 30);
   for (let v = 0; v < count; v += 1) growth[v] *= Math.min(1, Math.max(0, fig.ao[v] * 1.6 - 0.2));
-  return { arm, head, along, skin: normals(base, fig.indices), growth, lids: lids(fig), shoes: feet(fig) };
+  return { arm, head, along, skin: normals(base, fig.indices), growth, lids: lids(fig), shoes: feet(fig, names) };
 }
 
 /** The sculpted lids are folds almost too fine for this mesh, so their edges are eased a little. The shader draws the lash line. */
@@ -137,9 +139,11 @@ function lids(fig: Figure): Map<number, number[]> {
 const YAW = 0.3445, HEEL = [0.17646, -0.088];
 /**
  * Turns the feet into plain shoes. The heel and instep keep the foot's own shape, a little fuller; the front becomes one
- * rounded toe box, so no toes show. `face` holds the direction of each point of the toe box, and nothing elsewhere.
+ * rounded toe box, so no toes show. `face` holds the direction of each point of the toe box, and nothing elsewhere. A shoe
+ * also bends in one straight line across the ball of the foot, not toe by toe, so its points follow the bones differently.
  */
-function feet(fig: Figure): { pos: Float32Array; face: Float32Array } {
+function feet(fig: Figure, names: readonly string[]): Tailor['shoes'] {
+  const bones = Uint8Array.from(fig.bones), weights = Uint8Array.from(fig.weights);
   const { base, indices, count } = fig, pos = new Float32Array(base), face = new Float32Array(count * 3), low = (v: number) => base[v * 3 + 1] < SHOE + 0.004, f: number[] = [];
   for (let i = 0; i < indices.length; i += 3) if (low(indices[i]) || low(indices[i + 1]) || low(indices[i + 2])) f.push(indices[i], indices[i + 1], indices[i + 2]);
   const sum = new Float32Array(count * 3), n = new Float32Array(count), own = [...new Set(f)].filter(low);
@@ -155,6 +159,10 @@ function feet(fig: Figure): { pos: Float32Array; face: Float32Array } {
     const grow = 0.0035 + 0.004 * ease(SHOE, SHOE - 0.02, y0) + 0.0035 * ease(0.026, 0.021, y0);
     for (let r = 0; r < 3; r += 1) pos[v * 3 + r] += up[v * 3 + r] * grow;
     const dx = base[v * 3] * m - HEEL[0], dz = base[v * 3 + 2] - HEEL[1], u = dz * c + dx * s, w = dx * c - dz * s, k = ease(0.09, 0.135, u);
+    if (u > 0.105) {
+      const S = m > 0 ? 'L' : 'R', bend = Math.round(255 * ease(0.128, 0.17, u));
+      bones.set([names.indexOf('foot' + S), names.indexOf('toe' + S), 0, 0], v * 4); weights.set([255 - bend, bend, 0, 0], v * 4);
+    }
     if (!k) continue;
     const t = Math.min(1, Math.max(0, (u - 0.1) / 0.125)), end = t > 0.55 ? (t - 0.55) / 0.45 : 0, round = Math.sqrt(Math.max(0, 1 - end ** 2.4));
     const W = (0.0475 + 0.004 * Math.sin(Math.min(1, t / 0.6) * Math.PI)) * Math.max(round, 0.02), H = (0.078 - 0.028 * ease(0, 0.5, t) - 0.006 * t) * (0.5 + 0.5 * round), mid = -0.003 - 0.009 * t, C = H * 0.38, rise = 0.007 * end * end;
@@ -165,7 +173,7 @@ function feet(fig: Figure): { pos: Float32Array; face: Float32Array } {
     const a = Math.sign(cos) * Math.abs(cos) ** (P - 1) * (1 - end * end), b = Math.sign(sin) * Math.abs(sin) ** (P - 1) * (0.55 + 0.45 * (1 - end)), g = end * end + 0.18 * (sin > 0 ? 1 : 0), l = Math.hypot(a, b, g) || 1;
     face[v * 3] = (a * c + g * s) / l * m * k; face[v * 3 + 1] = b / l * k; face[v * 3 + 2] = (g * c - a * s) / l * k;
   }
-  return { pos, face };
+  return { pos, face, bones, weights };
 }
 
 /**
@@ -248,8 +256,8 @@ export function dress(fig: Figure, tailor: Tailor, wear: Wear): Surface {
     lift[v] = height[v] * 0.32 * (1 - cloth * 0.85) + growth[v] * (wear.bulk - 0.35) + belly + inTop * 0.011 + inLegs * 0.006 + wave * crease * 0.0013 + out[v] * Math.max(cloth, 0);
   }
   // Cloth is thicker than skin, so its hem is a real edge. The row of points on each side of a hem moves onto it: one row on
-  // the cloth, one on the skin right behind it. Everything else is evened out, each cloth on its own.
-  const smooth = within(fig, lift, cover, 6), DOWN = [0, -1, 0], NECK = [0, 0.941, 0.339];
+  // the cloth, one on the skin behind it, tucked a little way in so the cloth has no visible underside. Everything else is evened out, each cloth on its own.
+  const smooth = within(fig, lift, cover, 6), TUCK = 0.005, DOWN = [0, -1, 0], NECK = [0, 0.941, 0.339];
   /** Moves a point along the skin until it has gone back `far` in the given direction. */
   const slide = (v: number, way: number[], far: number) => {
     const o = v * 3, d = way[0] * skin[o] + way[1] * skin[o + 1] + way[2] * skin[o + 2], t = way.map((w, k) => w - d * skin[o + k]), l = Math.max(0.12, t[0] ** 2 + t[1] ** 2 + t[2] ** 2);
@@ -259,8 +267,8 @@ export function dress(fig: Figure, tailor: Tailor, wear: Wear): Surface {
     const x = X(v), y = Y(v), z = Z(v), m = x > 0 ? 1 : -1, dTop = dist[v * 4], dLegs = dist[v * 4 + 1], low = y < SHOE, cloth = cover[v] ? 1 : 0;
     const atTop = (rim[v] & 1) > 0 && Math.abs(dTop) < 0.016, atLegs = (rim[v] & 2) > 0 && Math.abs(dLegs) < 0.016 && y < 0.8;
     for (let k = 0; k < 3; k += 1) pos[v * 3 + k] = low && !cloth ? shoes.pos[v * 3 + k] : base[v * 3 + k] + skin[v * 3 + k] * smooth[v];
-    if (atTop) slide(v, arm[v] > 0.5 ? [U[0] * m, U[1], U[2]] : y > 1.2 ? NECK : DOWN, arm[v] < 0.5 && y > 1.2 ? dTop / 1.063 : dTop);
-    if (atLegs) { slide(v, DOWN, dLegs); dist[v * 4 + 3] += dLegs; }
+    if (atTop) slide(v, arm[v] > 0.5 ? [U[0] * m, U[1], U[2]] : y > 1.2 ? NECK : DOWN, (arm[v] < 0.5 && y > 1.2 ? dTop / 1.063 : dTop) + (dTop < 0 ? 0 : TUCK));
+    if (atLegs) { const far = dLegs + (dLegs < 0 ? 0 : TUCK); slide(v, DOWN, far); dist[v * 4 + 3] += far; }
     dist[v * 4] = dTop < 0 ? (atTop ? 0 : dTop) : Math.max(dTop, EDGE);
     dist[v * 4 + 1] = dLegs < 0 ? (atLegs ? 0 : dLegs) : Math.max(dLegs, EDGE);
     // Trouser legs may not cross the middle.
@@ -268,6 +276,13 @@ export function dress(fig: Figure, tailor: Tailor, wear: Wear): Surface {
     if (head[v] > 0.4) {
       const own = ease(0.4, 0.95, head[v]);
       pos[v * 3] *= 1 + wear.jaw * ease(1.565, 1.5, y) * ease(-0.02, 0.06, z) * own;
+      if (z > 0.03 && y < 1.6) {
+        const near = (cx: number, cy: number, rx: number, ry: number) => Math.exp(-(((Math.abs(x) - cx) / rx) ** 2) - (((y - cy) / ry) ** 2)) * own;
+        const nose = near(0, 1.539, 0.012, 0.016) * ease(0.1, 0.125, z), cheek = near(0.05, 1.523, 0.022, 0.03), lip = near(0, 1.5045, 0.024, 0.009) * ease(0.09, 0.115, z);
+        pos[v * 3] += Math.sign(x) * (wear.face.wide * near(0.013, 1.535, 0.009, 0.01) * ease(0.09, 0.115, z) + wear.face.cheeks * cheek) / 1000;
+        pos[v * 3 + 1] -= wear.face.chin * ease(1.494, 1.476, y) * ease(0.03, 0.09, z) * own / 1000;
+        pos[v * 3 + 2] += (wear.face.nose * nose + 0.4 * wear.face.cheeks * cheek + wear.face.lips * lip) / 1000;
+      }
       const inside = -dist[v * 4 + 2], top = ease(1.6, 1.665, y), ax = Math.abs(x);
       const [side, crown] = { cropped: [0.003, 0.005], short: [0.006, 0.017], full: [0.012, 0.026], bob: [0.004, 0.014], tied: [0.006, 0.011] }[wear.hair];
       // Combed to one side from a soft parting.
@@ -280,6 +295,8 @@ export function dress(fig: Figure, tailor: Tailor, wear: Wear): Surface {
     extra.set([fig.ao[v], arm[v], head[v], cloth], v * 4);
   }
   for (const [v, d] of tailor.lids) for (let k = 0; k < 3; k += 1) pos[v * 3 + k] += d[k];
+  // Only the last few centimetres matter, and a value without big jumps draws without specks.
+  for (let i = 0; i < dist.length; i += 1) dist[i] = Math.min(0.03, Math.max(-0.03, dist[i]));
   const nor = soften(fig, normals(pos, fig.indices), v => head[v] < 0.5 || Y(v) < 1.488 || (Z(v) > 0.05 && Y(v) > 1.558 && Y(v) < 1.604 && Math.abs(X(v)) > 0.014));
   for (let v = 0; v < count; v += 1) {
     const o = v * 3, k = Math.hypot(shoes.face[o], shoes.face[o + 1], shoes.face[o + 2]);

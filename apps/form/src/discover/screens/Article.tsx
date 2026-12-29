@@ -7,6 +7,7 @@ import { nextAfter, onShelf, type Shelved } from '../data/shelf';
 import { Mover } from '../figure/Mover';
 import { useHost, useLatest, useNav } from '../nav';
 import type { MovementItem } from '../contract';
+import { Credit } from '../paper/Credit';
 import { Button, Round, TextLink } from '../paper/controls';
 import { Ground } from '../paper/Ground';
 import { fold, Pinned, Tap, useUnfold } from '../paper/motion';
@@ -173,6 +174,7 @@ function Reader({ article, site }: { article: Shelved; site: boolean }) {
       <Title level={2} size="small">Where this comes from</Title>
       {article.sources.map(s => <SourceLink key={s.url} url={s.url} title={s.title} about={s.publisher} />)}
       <Words as="small" soft>Written by {credit.author}. {reviews[credit.review]}</Words>
+      {article.moves.length > 0 && <Credit />}
     </View>
   </>;
   const people = article.moves.flatMap(id => movementById[id] ?? []);

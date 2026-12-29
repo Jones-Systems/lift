@@ -8,6 +8,7 @@ import { swapMove } from '../data/swap';
 import { weigh } from '../data/weight';
 import { Mover } from '../figure/Mover';
 import { useHost, useNav } from '../nav';
+import { Credit } from '../paper/Credit';
 import { Changed, useChange } from '../paper/Changed';
 import { Button, Round, TextLink } from '../paper/controls';
 import { Ground } from '../paper/Ground';
@@ -89,12 +90,13 @@ function Move({ plan, move, open, toggle, editing, index, say }: { say: Say; pla
     [keys[index], keys[index + way]] = [keys[index + way], keys[index]];
     say(`${item.name} moved ${way < 0 ? 'up' : 'down'}`, host.arrange(plan.id, keys), index + way + 1);
   };
-  const words = <><Person item={item} style={h.moveArt} />
+  // While editing, the arrows take the picture's place so the name keeps its room.
+  const words = <>{!editing && <Person item={item} style={h.moveArt} />}
     <View style={h.shrink}><Words as="label">{item.name}</Words><Words as="small" soft>{setsLine(move, host.prefs.unit)}</Words></View></>;
   if (editing) return <View style={h.move}>{words}
     <View style={h.editRow}>
       {index > 0 && <Round label={`Move ${name} up`} icon="up" size={20} onPress={() => shiftBy(-1)} />}
-      {index < plan.moves.length - 1 && index === 0 && <Round label={`Move ${name} down`} icon="down" size={20} onPress={() => shiftBy(1)} />}
+      {index < plan.moves.length - 1 && <Round label={`Move ${name} down`} icon="down" size={20} onPress={() => shiftBy(1)} />}
       <Round label={`Take out ${name}`} icon="close" size={20} onPress={() => say(`${item.name} is out`, host.remove(plan.id, move.key), index)} />
     </View>
   </View>;
@@ -142,5 +144,6 @@ export function WorkoutScreen() {
         </>}
       </Pinned>;
     })}
+    <Credit />
   </Page>;
 }

@@ -104,6 +104,13 @@ describe('the rest of the app', () => {
     expect(screen.getByLabelText('Returning after an injury')).toBeTruthy();
     for (const item of movements) expect(screen.queryByLabelText(item.name)).toBeNull();
   });
+  it.each(['can I train with high blood pressure', 'is this safe after surgery'])('sends a health question to the care team, not to an exercise: %s', async words => {
+    await open('screen=coach');
+    await fireEvent.changeText(screen.getByLabelText('Your message'), words);
+    await fireEvent.press(screen.getByLabelText('Send'));
+    expect(screen.getByText(/doctor or care team/)).toBeTruthy();
+    for (const item of movements) expect(screen.queryByLabelText(item.name)).toBeNull();
+  });
   it('offers a movement, not a start, once a workout is empty', async () => {
     await open('screen=workout');
     for (const name of ['Goblet squat', 'One-arm row', 'Wall push-up', 'Dead bug']) {
@@ -137,6 +144,13 @@ describe('a workout under way', () => {
     expect(screen.getByText('950')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Undo'));
     expect(screen.queryByText('Full body is done')).toBeNull();
+  });
+  it('lets someone who feels unwell stop, and offers no exercise', async () => {
+    await open('screen=pause');
+    await fireEvent.press(screen.getByLabelText('I’m not feeling well'));
+    expect(screen.getByText(/emergency number/)).toBeTruthy();
+    expect(screen.getByLabelText('Leave it for today')).toBeTruthy();
+    for (const item of movements) expect(screen.queryByLabelText(item.name)).toBeNull();
   });
   it('changes one set of the plan and puts it back', async () => {
     await open('screen=workout');

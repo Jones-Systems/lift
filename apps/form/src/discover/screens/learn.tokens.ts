@@ -12,7 +12,7 @@ export const k = StyleSheet.create({
   clip: { overflow: cut },
   /* page */
   page: { flex: 1 },
-  scroll: { paddingBottom: space.bar + space.coach + 44 },
+  scroll: { paddingBottom: space.bar + 56 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 56, paddingLeft: 12, paddingRight: 14 },
   field: { flex: 1, minHeight: 52, borderRadius: 26, borderWidth: 2, flexDirection: 'row', alignItems: 'center', paddingLeft: 16, gap: 8 },
   input: { flex: 1, minHeight: 48, ...ringless },

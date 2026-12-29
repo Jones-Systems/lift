@@ -24,7 +24,9 @@ export type Seat = {
 };
 const seats = new Set<Seat>();
 let request = 0;
-let tick = 0;
+/** Milliseconds between two pictures of a small person: 30 a second, fewer on a device that is falling behind. */
+const GAP = 31, SLOW = 62;
+let gap = GAP, pace = 16, before = 0;
 let studio: { canvas: HTMLCanvasElement; gl: WebGL2RenderingContext; stage: ReturnType<typeof createStage> | null } | null = null;
 let loaded: Loaded | null = null;
 let loading = false;
@@ -77,7 +79,7 @@ function paint(seat: Seat): boolean {
   // Zoomed out a touch where the clip's own framing would cut off a hand or a head.
   const view = camera(seat.clip, w / h, angle), size = fit(scene.track, loaded!.body.names, angle ? camera(seat.clip, w / h) : view, w / h);
   for (let c = 0; c < 4; c++) { view[c * 4] *= size; view[c * 4 + 1] *= size; }
-  s.stage.draw(scene, seat.phase, view, (seat.clip.azimuth + angle) * Math.PI / 180, 0.115, w, h, seat.warmNow, seat.heat, !seat.hero);
+  s.stage.draw(scene, seat.phase, view, (seat.clip.azimuth + angle) * Math.PI / 180, 0.115, w, h, seat.warmNow, seat.heat, !seat.hero, !seat.hero || gap > GAP);
   seat.pen.clearRect(0, 0, w, h);
   seat.pen.drawImage(s.canvas, 0, s.canvas.height - h, w, h, 0, 0, w, h);
   seat.stale = false;
@@ -85,34 +87,31 @@ function paint(seat: Seat): boolean {
   return true;
 }
 
-/** Small pictures take turns: every other frame, or every third or fourth on a device that is falling behind. */
-let turns = 2, pace = 16, before = 0;
 function frame(now: number) {
   request = 0;
-  tick++;
-  if (before && now - before < 200) {
+  if (before && now - before < 400) {
     pace += (now - before - pace) * 0.05;
-    if (pace > 27 && turns < 4) { turns++; pace = 20; } else if (pace < 17.5 && turns > 2 && tick % 240 === 0) turns--;
+    if (pace > 27) gap = SLOW; else if (pace < 18) gap = GAP;
   }
   before = now;
   let busy = false;
-  let turn = 0;
-  // Dressing someone or solving a new movement takes a moment, so only one of those happens in a frame.
-  let fresh = 0;
-  for (const seat of [...seats].sort((a, b) => Number(b.hero) - Number(a.hero))) {
+  // Whoever has no picture yet comes first, then the big person, then whoever has waited longest. A frame goes on for as long
+  // as it has time left, and always fits one small person beside the big one, so nobody is left out on a slow device.
+  const rank = (seat: Seat) => seat.shown ? 0 : seat.hero ? 1 : 2, order = [...seats].sort((a, b) => rank(a) - rank(b) || a.last - b.last);
+  const started = performance.now(); let small = 0;
+  for (const seat of order) {
     if (!seat.visible) { seat.last = 0; continue; }
-    turn++;
     if (!loaded) { fetchBody(); continue; }
-    if (!scenes.has(seat.id) && fresh++) { busy = true; continue; }
-    const warming = Math.abs(seat.warm - seat.warmNow) > 0.01;
-    const live = seat.playing || warming;
+    const warming = Math.abs(seat.warm - seat.warmNow) > 0.01, live = seat.playing || warming;
     if (live) busy = true;
-    if (live && !seat.stale && !seat.hero && (tick + turn) % turns) continue;
     if (!live && !seat.stale) continue;
-    const passed = seat.last ? Math.min(120, now - seat.last) : 0;
-    seat.last = seat.playing ? now : 0;
+    if (!seat.hero && live && !seat.stale && now - seat.last < gap) continue;
+    if (performance.now() - started > 9 && (seat.hero || small > 0)) { busy = true; continue; }
+    if (!seat.hero) small++;
+    const passed = seat.last ? Math.min(300, now - seat.last) : 0;
+    seat.last = live ? now : 0;
     if (seat.playing) seat.phase = (seat.phase + passed / seat.clip.durationMs) % 1;
-    seat.warmNow = warming ? seat.warmNow + (seat.warm - seat.warmNow) * 0.16 : seat.warm;
+    seat.warmNow = warming ? seat.warm + (seat.warmNow - seat.warm) * Math.exp(-Math.max(16, passed) / 95) : seat.warm;
     if (paint(seat)) seat.onBeat?.(seat.effort(seat.phase));
   }
   if (busy) wake(); else before = 0;

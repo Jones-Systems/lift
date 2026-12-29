@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, BackHandler, Easing, Platform, useWindowDimensions, View } from 'react-native';
+import { BackHandler, Platform, useWindowDimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
@@ -42,7 +42,6 @@ export function DiscoverRoot({ query }: { query: URLSearchParams }) {
   const [place, setPlace] = useState<Place>(() => savedPlace() ?? ({ stack: [start.route], overlay: start.overlay }));
   const { stack, overlay } = place;
   const trail = useHistory(place, setPlace);
-  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; undo?: () => void; n: number } | null>(null);
   const host = useSampleHost({
     ...(query.get('calm') === '1' && { calm: true }),
@@ -81,20 +80,8 @@ export function DiscoverRoot({ query }: { query: URLSearchParams }) {
     setPlace(({ stack: was }) => ({ overlay: null, stack: was.length > 1 ? was.slice(0, -1)
       : [{ screen: was[0].screen === 'session' ? 'workout' : was[0].screen === 'article' ? 'learn' : was[0].screen === 'movement' ? 'library' : 'today' }] }));
   }, [close]);
-  const tuck = useRef(new Animated.Value(0)).current;
-  const scroll = useRef({ y: 0, tucked: false });
-  const scrolled = useCallback<Nav['scrolled']>(({ contentOffset, contentSize, layoutMeasurement }) => {
-    const { y, tucked } = scroll.current;
-    const step = contentOffset.y - y;
-    if (Math.abs(step) < 6) return;
-    // Out of the way while reading down. Back on the way up, and at the end where the page leaves room for it.
-    const next = step > 0 && contentOffset.y > 24 && contentOffset.y + layoutMeasurement.height < contentSize.height - 40;
-    scroll.current = { y: contentOffset.y, tucked: next };
-    if (next !== tucked) Animated.timing(tuck, { toValue: next ? 1 : 0, duration: 200, easing: Easing.out(Easing.quad), useNativeDriver: Platform.OS !== 'web', isInteraction: false }).start();
-  }, [tuck]);
   const route = stack[stack.length - 1];
-  useEffect(() => { scroll.current = { y: 0, tucked: false }; tuck.setValue(0); }, [route, tuck]);
-  const nav: Nav = useMemo(() => ({ route, depth: stack.length, go, back, overlay, open, close, say, scrolled, busy: setBusy }), [route, stack.length, go, back, overlay, open, close, say, scrolled]);
+  const nav: Nav = useMemo(() => ({ route, depth: stack.length, go, back, overlay, open, close, say }), [route, stack.length, go, back, overlay, open, close, say]);
 
   const latest = useLatest(nav);
   useEffect(() => {
@@ -120,7 +107,7 @@ export function DiscoverRoot({ query }: { query: URLSearchParams }) {
     <SafeAreaProvider style={[x.phone, !site && x.narrow]}>
       <LookProvider value={look}>
         <DiscoverProvider value={{ host, nav }}>
-          {fonts ? <Shell stack={stack} message={message} dismiss={() => setMessage(null)} site={site} note={start.ask} reset={host.reset} tuck={tuck} busy={busy} />
+          {fonts ? <Shell stack={stack} message={message} dismiss={() => setMessage(null)} site={site} note={start.ask} reset={host.reset} />
             : <View style={x.phone} />}
         </DiscoverProvider>
       </LookProvider>

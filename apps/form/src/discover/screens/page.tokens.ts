@@ -5,7 +5,7 @@ import { space } from '../theme.tokens';
 /** Shared bones for the lead's screens. */
 export const g = StyleSheet.create({
   fill: { flex: 1 },
-  scroll: { overflow: cut, paddingHorizontal: space.edge, paddingBottom: space.bar + space.coach + 40 },
+  scroll: { overflow: cut, paddingHorizontal: space.edge, paddingBottom: space.bar + 52 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, marginBottom: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },

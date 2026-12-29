@@ -112,10 +112,6 @@ export type Nav = {
   overlay: Overlay | null;
   open(overlay: Overlay): void;
   close(): void;
-  /** Tell the shell how far a page has scrolled, so the coach button can move out of the way of reading. */
-  scrolled(event: { contentOffset: { y: number }; contentSize: { height: number }; layoutMeasurement: { height: number } }): void;
-  /** True while a panel is open inside a screen. Puts the coach button away. */
-  busy(on: boolean): void;
   /** A short message above the bar, optionally with Undo. */
   say(text: string, undo?: () => void): void;
 };

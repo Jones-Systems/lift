@@ -135,7 +135,7 @@ export function Learn({ site }: { site: boolean }) {
       </View>
     </ScrollView>;
   }
-  return <ScrollView ref={scroll} onScroll={({ nativeEvent }) => nav.scrolled(nativeEvent)} scrollEventThrottle={48} style={k.page} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+  return <ScrollView ref={scroll} style={k.page} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
     contentContainerStyle={[k.scroll, { paddingTop: Math.max(top, 12) }]}>
     <View style={k.head}>
       {searching ? <Along from={1} key="field" style={k.shrink}><Field query={query} change={setQuery} close={() => { setQuery(''); setSearching(false); }} /></Along> : <>

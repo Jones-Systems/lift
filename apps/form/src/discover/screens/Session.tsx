@@ -9,6 +9,7 @@ import { liveFor, setsDone, setsPlanned, sumUp } from '../data/record';
 import { inUnit, weigh } from '../data/weight';
 import { Mover } from '../figure/Mover';
 import { useHost, useNav } from '../nav';
+import { Credit } from '../paper/Credit';
 import { Changed, useChange } from '../paper/Changed';
 import { Button, Round, TextLink } from '../paper/controls';
 import { Icon, type Glyph } from '../paper/Icon';
@@ -20,6 +21,7 @@ import { h } from './home.tokens';
 import { n } from './session.tokens';
 import { Breath, CountUp, Rise, Steps, Tune } from './sessionParts';
 import { Sheet } from './Sheet';
+import { useStop } from './sessionStop';
 
 function useNow(on: boolean) {
   const [now, set] = useState(Date.now());
@@ -134,28 +136,18 @@ export function Session({ id }: { id: string }) {
 /** Pausing offers help before anything else. */
 export function PauseSheet() {
   const nav = useNav();
-  const host = useHost();
-  const { live } = host;
-  const plan = host.workouts.find(w => w.id === live?.workoutId);
-  const sets = live ? setsDone(live) : 0;
+  const { stop, saves } = useStop();
   const skin = useSkin();
   const way = (icon: Glyph, label: string, note: string, press: () => void) => <Tap label={label} hint={note} onPress={press} lift={0.4}>
     <View style={n.way}><Icon name={icon} color={skin.action} /><View style={n.fill}><Words as="label">{label}</Words><Words as="small" soft>{note}</Words></View><Icon name="next" color={skin.soft} size={20} /></View></Tap>;
-  const stop = () => {
-    if (!live || !plan) { nav.go({ screen: 'today' }); return; }
-    if (!sets) { host.setLive(null); nav.go({ screen: 'workout' }); nav.say('Nothing was logged, so nothing is saved'); return; }
-    const sum = sumUp(plan, live);
-    const undo = host.finish(sum);
-    nav.go({ screen: 'history', day: sum.date });
-    nav.say(`Saved with ${sets} ${sets === 1 ? 'set' : 'sets'}`, undo);
-  };
   return <Sheet title="Paused" foot={<Button label="Keep going" icon="play" onPress={nav.close} />}>
     <Words soft>Take all the time you need. Your sets are kept.</Words>
     <View>
-      {way('heart', 'I’m not feeling well', 'Stop here and get some help', () => nav.open({ kind: 'coach', about: 'I’m not feeling my best today' }))}
+      {way('heart', 'I’m not feeling well', 'Stop here, or take a longer rest', () => nav.open({ kind: 'coach', about: 'I’m not feeling my best today' }))}
       {way('turn', 'This isn’t working for me', 'Change the movement or the weight', () => nav.open({ kind: 'coach', about: 'This isn’t working for me' }))}
       {way('coach', 'Ask the coach', 'In your own words', () => nav.open({ kind: 'coach' }))}
-      {way('check', 'Finish here', sets ? `Save the ${sets} ${sets === 1 ? 'set' : 'sets'} you did` : 'Nothing is logged yet', stop)}
+      {way('check', 'Finish here', saves, stop)}
     </View>
+    <Credit />
   </Sheet>;
 }

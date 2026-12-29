@@ -2,7 +2,7 @@
 // features/shared/figure3d finds the joint angles that get there with real bone lengths.
 import type { Limb, Point, Pose } from '../../../journeys/athlete/contract';
 import type { Body, Hold, Side } from '../../../features/shared/figure3d/body';
-import { add, clamp, cross, dot, frame, inv, len, mix, mul, reject, rotate, scale, sub, turn, unit, type Quat, type Vec } from '../../../features/shared/figure3d/math';
+import { add, clamp, cross, dot, frame, inv, len, mix, mul, reject, rotate, scale, slerp, sub, turn, unit, type Vec } from '../../../features/shared/figure3d/math';
 import {
   at, createGrasp, seatOf, solveArm, solveHelpers, solveLeg, solveTrunk, type Bones, type HandContact,
 } from '../../../features/shared/figure3d/solve';
@@ -16,24 +16,20 @@ export const HANDLE = 0.0155;
 
 const X: Vec = [1, 0, 0], UP: Vec = [0, 1, 0], AHEAD: Vec = [0, 0, 1];
 const minus = (a: Vec): Vec => scale(a, -1);
-/** Part of the way from one turn to another. */
-const between = (a: Quat, b: Quat, t: number): Quat => {
-  const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1, q = a.map((v, k) => v * (1 - t) + b[k] * t * s), l = Math.hypot(...q);
-  return [q[0] / l, q[1] / l, q[2] / l, q[3] / l];
-};
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 type Hands = 'free' | 'bells' | 'press' | 'cup' | 'clasp' | 'hips' | 'thighs' | 'floor' | 'wall' | 'beside' | 'forearms';
-const kinds: Record<string, Hands | { left: Hands; right: Hands }> = {
+/** What the hands do: both the same, or the left one and then the right one. */
+const kinds: Record<string, Hands | [Hands, Hands]> = {
   'goblet-squat': 'cup', 'overhead-triceps': 'cup', 'split-squat': 'clasp',
   'hip-hinge': 'hips', 'reverse-lunge': 'hips', 'side-leg-lift': 'hips', 'wall-sit': 'thighs',
   'push-up': 'floor', 'knee-push-up': 'floor', 'incline-push-up': 'floor', 'bird-dog': 'floor', 'wall-push-up': 'wall',
   'forearm-plank': 'forearms', 'knee-plank': 'forearms', 'glute-bridge': 'beside', 'single-leg-bridge': 'beside',
   'bicep-curl': 'bells', 'hammer-curl': 'bells', 'dumbbell-hinge': 'bells', 'bent-over-row': 'bells', 'reverse-fly': 'bells',
   'side-raise': 'bells', 'triceps-kickback': 'bells', 'floor-press': 'press', 'overhead-press': 'press',
-  'supported-row': { left: 'floor', right: 'bells' }, 'suitcase-carry': { left: 'free', right: 'bells' },
+  'supported-row': ['floor', 'bells'], 'suitcase-carry': ['free', 'bells'],
 };
-const kindOf = (id: string, S: Side): Hands => { const k = kinds[id] ?? 'free'; return typeof k === 'string' ? k : S === 'L' ? k.left : k.right; };
+const kindOf = (id: string, S: Side): Hands => { const k = kinds[id] ?? 'free'; return typeof k === 'string' ? k : k[S === 'L' ? 0 : 1]; };
 
 export type Solved = { bones: Bones; bells: { at: Vec; dir: Vec }[] };
 export type Solver = (pose: Pose) => Solved;
@@ -58,10 +54,15 @@ export function createSolver(body: Body, id: string): Solver {
     const gaze = Math.atan2(-pose.forward[1], pose.forward[0]) * 180 / Math.PI;
 
     // ---------------------------------------------------------------- feet
-    type Foot = { ankle: Vec; toe: Vec; foot: ReturnType<typeof turn>; toes: ReturnType<typeof turn>; down: boolean; ahead: Vec };
+    type Foot = { ankle: Vec; toe: Vec; foot: ReturnType<typeof turn>; toes: ReturnType<typeof turn>; down: boolean; ahead: Vec; planned: Vec };
     const feet = {} as Record<Side, Foot>;
     for (const S of ['L', 'R'] as const) {
       const leg = body.leg[S], a = point(limbs[S].ankle), t = point(limbs[S].toe), d = unit(sub(t, a));
+      if (id === 'step-up' && S === 'L') {
+        // A shoe is longer than the planned foot, so the one that travels stays behind the step until it has come up over the edge.
+        const edge = (pose.support!.center[0] - pose.support!.size[0] / 2) / SCALE - 0.012, over = Math.max(0, t[2] + 0.07 - edge) * smooth(surface + 0.05, surface - 0.02, t[1]);
+        a[2] -= over; t[2] -= over;
+      }
       const floor = surface && t[1] > surface ? surface : 0;
       const rolls = id === 'side-leg-lift' && S === 'R';
       const side = rolls ? unit(cross(unit(sub(point(limbs[S].knee), a)), d)) : reject(X, d);
@@ -75,19 +76,19 @@ export function createSolver(body: Body, id: string): Solver {
       if (settle > 0) {
         // The ball of the foot stays on the floor and the toes stay flat while the heel comes up.
         const yaw = Math.atan2(level[0], level[2]) * 180 / Math.PI, k = smooth(1, 12, raise);
-        toes = between(r, turn(UP, yaw - leg.yaw), settle * smooth(0, 4, raise));
+        toes = slerp(r, turn(UP, yaw - leg.yaw), settle * smooth(0, 4, raise));
         const flatAnkle: Vec = [a[0], floor + leg.ankle[1], a[2]];
         const tuck = smooth(38, 50, raise);
         const ball: Vec = add([t[0], floor + leg.toe[1], t[2]], scale(level, -0.062 * (1 - tuck)));
         ankle = mix(a, mix(flatAnkle, add(ball, rotate(r, sub(leg.ankle, leg.toe))), k), settle);
       }
-      feet[S] = { ankle, foot: r, toes, toe: add(ankle, rotate(r, sub(leg.toe, leg.ankle))), down, ahead };
+      feet[S] = { ankle, foot: r, toes, toe: add(ankle, rotate(r, sub(leg.toe, leg.ankle))), down, ahead, planned: a };
     }
 
     // ---------------------------------------------------------------- hips and trunk
     const standing = (['L', 'R'] as const).filter(S => feet[S].down);
     if (standing.length && !lying) {
-      const moved = standing.map(S => sub(feet[S].ankle, point(limbs[S].ankle))).sort((a, b) => len(a) - len(b))[0];
+      const moved = standing.map(S => sub(feet[S].ankle, feet[S].planned)).sort((a, b) => len(a) - len(b))[0];
       if (len(moved) > 0.004) hips = add(hips, moved);
     }
     for (let i = 0; i < 4; i += 1) for (const S of standing) {
@@ -132,7 +133,7 @@ export function createSolver(body: Body, id: string): Solver {
       }
       if (cups.length === 2 && pose.weights.length) {
         const [bell] = pose.weights, middle = scale(add(cups[0], cups[1]), 0.5);
-        bells.push({ at: [0, middle[1] - (id === 'goblet-squat' ? 0.072 : 0.095), middle[2]], dir: heading(bell.axis) });
+        bells.push({ at: [0, middle[1] - (id === 'goblet-squat' ? 0.062 : 0.095), middle[2]], dir: heading(bell.axis) });
       }
       if (!held || Math.abs(lift) < 0.0012) break;
       const reach = 0.47;
@@ -262,9 +263,10 @@ export function createSolver(body: Body, id: string): Solver {
         parent = name;
       }
     }
-    let parent = 'hand' + S;
+    // Holding a bell, the thumb lies along the hand over the rim; otherwise it rests as sculpted.
+    let parent = 'hand' + S, r = id === 'goblet-squat' ? mul(hand, mul(turn(front, k * -32), turn(rotate(q, UP), k * -32))) : hand;
     for (const digit of ['thA', 'thB', 'thC']) {
-      bones[digit + S] = { r: hand, p: at(body, bones, parent, body.rest[digit + S]) };
+      bones[digit + S] = { r, p: at(body, bones, parent, body.rest[digit + S]) };
       parent = digit + S;
     }
   }

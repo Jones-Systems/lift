@@ -6,7 +6,6 @@ import { useHost, useNav } from './nav';
 import { Bar } from './Bar';
 import { AskProvider } from './ask/Ask';
 import { Ground } from './paper/Ground';
-import { Icon } from './paper/Icon';
 import { fold, glide, native, Tap, useUnfold } from './paper/motion';
 import { Toned, useCalm, useSkin, Words } from './theme';
 import { space, type Tone } from './theme.tokens';
@@ -76,24 +75,11 @@ function Sheet({ route, top, shown, move, children }: { route: Route; top: boole
   </Animated.View>;
 }
 
-function CoachButton({ tuck }: { /** 1 slides it most of the way off the edge. */ tuck: Animated.Value }) {
-  const nav = useNav();
-  const skin = useSkin();
-  const { bottom } = useSafeAreaInsets();
-  return <Animated.View style={[x.coach, { bottom: space.bar + Math.max(bottom, 10) + 14, transform: [{ translateX: tuck.interpolate({ inputRange: [0, 1], outputRange: [0, x.coach.width - 10] }) }] }]}>
-    <Tap label="Ask the coach" onPress={() => nav.open({ kind: 'coach' })}>
-      <View style={x.coachInner}>
-        <View style={[x.coachFace, { backgroundColor: skin.action, shadowColor: skin.shade }]}><Icon name="coach" color={skin.onAction} size={26} /></View>
-      </View>
-    </Tap>
-  </Animated.View>;
-}
-
-function Message({ message, dismiss, beside }: { /** The coach button is showing, so stop short of it. */ beside: boolean; message: { text: string; undo?: () => void; n: number }; dismiss(): void }) {
+function Message({ message, dismiss }: { message: { text: string; undo?: () => void; n: number }; dismiss(): void }) {
   const skin = useSkin();
   const { bottom } = useSafeAreaInsets();
   const open = useUnfold(true);
-  return <View pointerEvents="box-none" style={[x.message, beside && x.beside, { bottom: space.bar + Math.max(bottom, 10) + 16 }]}>
+  return <View pointerEvents="box-none" style={[x.message, { bottom: space.bar + Math.max(bottom, 10) + 16 }]}>
     <Animated.View style={[x.messageCard, { backgroundColor: skin.ink }, fold(open, 'bottom', 0, 1, 40)]}>
       <Words as="label" color={skin.page} live style={x.messageText}>{message.text}</Words>
       {message.undo && <Tap label="Undo" onPress={() => { message.undo?.(); dismiss(); }}>
@@ -103,10 +89,10 @@ function Message({ message, dismiss, beside }: { /** The coach button is showing
   </View>;
 }
 
-export function Shell({ stack, message, dismiss, site, note, reset, tuck, busy }: {
+export function Shell({ stack, message, dismiss, site, note, reset }: {
   stack: Route[]; message: { text: string; undo?: () => void; n: number } | null; dismiss(): void;
   /** The window is wide and an article or the shelf is open, laid out as a web page. */ site: boolean;
-  note: string | null; reset(): void; tuck: Animated.Value; busy: boolean;
+  note: string | null; reset(): void;
 }) {
   const { overlay, route, back } = useNav();
   const { prefs } = useHost();
@@ -116,7 +102,6 @@ export function Shell({ stack, message, dismiss, site, note, reset, tuck, busy }
   // On a wide window, anything opened from the web page slides in beside it. The page stays where it was.
   const beside = site && !reading;
   const bar = !site && !barless.has(route.screen);
-  const coach = bar && !busy && overlay?.kind !== 'more';
   const page = stack.reduce((last, entry, i) => isReading(entry) ? i : last, -1);
   const sheet = (entry: Route, i: number) => {
     // Tabs swap in place. Pages keep their scroll position while something is laid on top.
@@ -126,7 +111,6 @@ export function Shell({ stack, message, dismiss, site, note, reset, tuck, busy }
   };
   const over = <>
     <Toned tone={overlay?.kind === 'more' ? 'light' : toneOf(route)}>
-      {coach && <CoachButton tuck={tuck} />}
       {overlay?.kind === 'more' && <More />}
       {bar && <Bar />}
     </Toned>
@@ -134,7 +118,7 @@ export function Shell({ stack, message, dismiss, site, note, reset, tuck, busy }
     {overlay?.kind === 'coach' && <CoachSheet about={overlay.about} />}
     {overlay?.kind === 'start' && <StartSheet workoutId={overlay.workoutId} />}
     {overlay?.kind === 'pause' && <PauseSheet />}
-    {message && <Toned tone={toneOf(route)}><Message key={message.n} message={message} dismiss={dismiss} beside={coach} /></Toned>}
+    {message && <Toned tone={toneOf(route)}><Message key={message.n} message={message} dismiss={dismiss} /></Toned>}
   </>;
   return <AskProvider enabled={prefs.notes} first={note}>
     <View style={x.fill}>

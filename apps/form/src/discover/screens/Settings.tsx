@@ -6,6 +6,7 @@ import type { Prefs } from '../contract';
 import { weigh } from '../data/weight';
 import { useHost, useNav } from '../nav';
 import { Choice } from '../paper/Choice';
+import { Credit } from '../paper/Credit';
 import { Changed, useChange } from '../paper/Changed';
 import { Button, TextLink } from '../paper/controls';
 import { glide, native, Tap, Tick } from '../paper/motion';
@@ -64,10 +65,6 @@ export function Settings({ reset }: { reset(): void }) {
   const last: Last = { ...say, key };
   const [sure, setSure] = useState(false);
   const ask = useRef<View>(null);
-  // The coach button steps aside while an Undo is on offer, so it can't sit on top of it.
-  const offering = !!say.change;
-  const { busy } = nav;
-  useEffect(() => { busy(offering); return () => busy(false); }, [offering, busy]);
   useEffect(() => {
     if (!sure) return;
     // In a browser the question moves up from behind the bar once it has opened.
@@ -129,6 +126,6 @@ export function Settings({ reset }: { reset(): void }) {
         </View>
       </View></Reveal>
     </View>
-    <View style={z.figure}><Words as="small" soft>About the figure: Muscle map adapted from BodyParts3D, © The Database Center for Life Science, CC BY 4.0. Body based on Blender Studio’s Human Base Meshes, CC0.</Words></View>
+    <View style={z.figure}><Credit full /></View>
   </Page>;
 }

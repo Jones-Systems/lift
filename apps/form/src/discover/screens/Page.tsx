@@ -9,7 +9,7 @@ import { bones, g } from './page.tokens';
 export function Page({ title, after, right, back, children }: { title: string; /** Sits beside the title. */ after?: ReactNode; right?: ReactNode; back?: boolean; children: ReactNode }) {
   const nav = useNav();
   const { top } = useSafeAreaInsets();
-  return <ScrollView scrollEventThrottle={48} onScroll={({ nativeEvent }) => nav.scrolled(nativeEvent)} style={g.fill} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+  return <ScrollView style={g.fill} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
     contentContainerStyle={[g.scroll, { paddingTop: Math.max(top, bones.top) }]}>
     <View style={g.head}>
       {back && <Round label="Back" icon="back" onPress={nav.back} />}

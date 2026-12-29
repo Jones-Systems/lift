@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Family, MovementItem, Route } from '../contract';
 import { movementById, movements, searchMovements } from '../data/movements';
 import { useHost, useNav } from '../nav';
+import { Credit } from '../paper/Credit';
 import { Button, TextLink } from '../paper/controls';
 import { Icon } from '../paper/Icon';
 import { native, Tap } from '../paper/motion';
@@ -60,7 +61,8 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
   const saved = useMemo(() => host.favourites.map(id => movementById[id]).filter((item): item is MovementItem => !!item), [host.favourites]);
   const find = useCallback(({ area: within, query: text, filters: f }: Asked) => {
     const pool = (f.saved ? saved : movements).filter(item => item !== old && (!f.muscles.length || f.muscles.some(group => worksGroup(item, group))));
-    return searchMovements(pool, { query: text, gear: f.gear, level: f.level, family: within === 'all' ? null : within });
+    // Search the whole body, then keep one area, so the areas always add up to All.
+    return searchMovements(pool, { query: text, gear: f.gear, level: f.level }).filter(item => within === 'all' || item.family === within);
   }, [saved, old]);
   const words = query.trim();
   const plain = !words && !filters.gear.length && !filters.level && !filters.muscles.length && !filters.saved;
@@ -96,11 +98,10 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
   const [listTop, setListTop] = useState(0);
   const [close, setClose] = useState(0);
   const [heights, setHeights] = useState({ row: 0, header: 0 });
-  const { scrolled, busy } = nav;
   const onScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
     useNativeDriver: native,
-    listener: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => { offset.current = nativeEvent.contentOffset.y; scrolled(nativeEvent); setClose(Math.floor(offset.current / size.step)); },
-  }), [scrollY, scrolled]);
+    listener: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => { offset.current = nativeEvent.contentOffset.y; setClose(Math.floor(offset.current / size.step)); },
+  }), [scrollY]);
   const at = close * size.step - listTop;
   const shown = placed.filter(p => p.y + p.h > at - size.ahead && p.y < at + box.h + size.ahead);
   const ready = box.w > 0 && heights.header > 0 && heights.row > 0;
@@ -127,8 +128,6 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
     if (h > 0 && spot && Math.abs(spot.h - spot.figure - h) > 5) setTaller(now => ({ ...now, [id]: h }));
   }, [placed]);
 
-  // The coach button would sit on top of an open panel.
-  useEffect(() => { busy(active && panel !== null); return () => busy(false); }, [busy, active, panel]);
   // The phone's own back button closes a panel before it leaves the page.
   useEffect(() => {
     if (!active || !panel) return;
@@ -178,6 +177,7 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
         {ready && shown.map(p => <Tile key={p.item.id} spot={p} order={placed.indexOf(p)} playing={playing} fresh={!met.has(p.item.id)} saved={filters.saved} open={open} measured={measured} />)}
       </View>
       {n > 0 && n < 4 && !plain && !filters.saved && <View style={l.onward}><TextLink label={`See all ${movements.length - (old ? 1 : 0)} movements`} icon="library" onPress={clearAll} /></View>}
+      {placed.length > 0 && <View style={l.credit}><Credit /></View>}
     </Animated.ScrollView>
 
     <View style={l.header} pointerEvents="box-none">

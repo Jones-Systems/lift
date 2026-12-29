@@ -11,7 +11,7 @@ export const size = {
   /** How uneven a pair may be, so nobody is squeezed. */
   shareLeast: 0.42, name: 22, need: 21, letter: 9.1, padded: 6, wordsTop: 7,
   field: 50, tool: 48,
-  end: space.bar + space.coach + 44,
+  end: space.bar + 56,
   ahead: 420, step: 140,
   /** How far a panel glides to its new place. No further than its own name, so panels never cover each other. */
   shift: 36,
@@ -67,6 +67,7 @@ export const l = StyleSheet.create({
   /* the filter sheet */
   veil: { zIndex: 11 },
   dock: { position: 'absolute', top: size.sheetGap, right: 0, bottom: 0, left: 0, justifyContent: 'flex-end', zIndex: 12 },
+  credit: { paddingHorizontal: space.edge, paddingTop: 20 },
   sheet: { maxHeight: '100%', borderTopLeftRadius: round.sheet, borderTopRightRadius: round.sheet, paddingBottom: size.bar, outlineStyle: 'none' } as object,
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingLeft: 22, paddingRight: 14, paddingTop: 14 },
   sheetBody: { paddingHorizontal: 22, paddingTop: 4, paddingBottom: 14 },

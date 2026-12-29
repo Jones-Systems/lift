@@ -25,12 +25,14 @@ export function warmth(figure: Figure, main: Muscle[], also: Muscle[]): Float32A
   kept.set(key, now); return now;
 }
 
-/** The same body in far fewer triangles: neighbouring points share one, finer round the head and hands. Hems stay whole. */
+/** The same body in far fewer triangles: neighbouring points share one, finer round the head and hands. Faces and hems stay whole. */
 export function coarse(figure: Figure, zone: Uint8Array): Uint32Array {
   const { base, bones, weights, count, indices } = figure, cell = new Map<string, number>(), to = new Uint32Array(count);
   for (let v = 0; v < count; v += 1) {
     let own = 0; for (let k = 1; k < 4; k += 1) if (weights[v * 4 + k] > weights[v * 4 + own]) own = k;
     const x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2], size = y > 1.42 ? 0.0065 : Math.abs(x) > 0.35 && y < 0.9 && y > 0.6 ? 0.007 : 0.0125;
+    // A face keeps every point it has.
+    if (z > 0.045 && y > 1.486 && y < 1.612) { to[v] = v; continue; }
     const key = `${Math.floor(x / size)},${Math.floor(y / size)},${Math.floor(z / size)},${size < 0.01 ? bones[v * 4 + own] : 0},${zone[v]}`, known = cell.get(key);
     if (known === undefined) { cell.set(key, v); to[v] = v; } else to[v] = known;
   }
