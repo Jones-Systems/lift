@@ -79,6 +79,15 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - States: sample week with timed, moved, added and skipped sessions
 - Note: Changes are not stored. Reopen the page to start again with the same sample week.
 
+## Workout tryout
+
+- Map id: `gallery.tryout`
+- How you get there: Web `?gallery=1&page=tryout`
+- Reachable: Web design gallery only
+- Source: [gallery/TryoutGallery.tsx](../src/gallery/TryoutGallery.tsx), [gallery/registry.tsx](../src/gallery/registry.tsx)
+- States: Today and Move; workout and History; favorites and body weight; Settings and deletion review
+- Note: Use made-up values. Refresh to reset the sample. Trends use example history. Identity confirmation and deletion are unavailable.
+
 ## Toast (host, action, dismiss)
 
 - Map id: `gallery.toast`

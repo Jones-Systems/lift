@@ -2,7 +2,7 @@
 
 # Every screen
 
-Screens, sheets and in-screen pages drawn by `apps/form`: 133 in all. 81 are in the shipped setup, 37 need a switch, 13 are in the web design gallery and 2 cannot be reached.
+Screens, sheets and in-screen pages drawn by `apps/form`: 134 in all. 81 are in the shipped setup, 37 need a switch, 14 are in the web design gallery and 2 cannot be reached.
 
 "Shipped" means the release build settings in [BUILD.md](../../../BUILD.md), with none of the optional switches set.
 
@@ -213,6 +213,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 133 in all. 81 are in 
 | Starred cues gallery page | Web `?gallery=1&page=cues` | [features/cues/CuesGallery.tsx](../src/features/cues/CuesGallery.tsx) | Web design gallery only |
 | Trends gallery page | Web `?gallery=1&page=trends` | [features/progress/TrendsGallery.tsx](../src/features/progress/TrendsGallery.tsx) | Web design gallery only |
 | Your week gallery page | Web `?gallery=1&page=your-week` | [features/schedule/YourWeekGallery.tsx](../src/features/schedule/YourWeekGallery.tsx) | Web design gallery only |
+| Workout tryout | Web `?gallery=1&page=tryout` | [gallery/TryoutGallery.tsx](../src/gallery/TryoutGallery.tsx) | Web design gallery only |
 | Variant A screens and states | Web `?gallery=1&direction=a&screen=<id>&state=<id>` | [variants/a/index.tsx](../src/variants/a/index.tsx) | Web design gallery only |
 | Variant A workout resting state (rest timer UI) | Web `?gallery=1&direction=a&screen=workout&state=resting` | [variants/a/screens.tsx](../src/variants/a/screens.tsx) | Web design gallery only |
 | Variant A showcase (design system) | Web `?gallery=1&direction=a&showcase=1` | [variants/a/showcase.tsx](../src/variants/a/showcase.tsx) | Web design gallery only |

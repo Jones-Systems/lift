@@ -332,7 +332,8 @@
         "cues": "gallery.cues-page",
         "trends": "gallery.trends-page",
         "baseline": "gallery.baseline-page",
-        "your-week": "gallery.your-week"
+        "your-week": "gallery.your-week",
+        "tryout": "gallery.tryout"
       },
       "excluded": []
     },
@@ -474,7 +475,8 @@
         "apps/form/src/features/baseline/BaselineFlow.tsx": "onboarding.baseline",
         "apps/form/src/features/baseline/BaselineGallery.tsx": "gallery.baseline-page",
         "apps/form/src/features/schedule/YourWeekScreen.tsx": "week.main",
-        "apps/form/src/features/schedule/YourWeekGallery.tsx": "gallery.your-week"
+        "apps/form/src/features/schedule/YourWeekGallery.tsx": "gallery.your-week",
+        "apps/form/src/gallery/TryoutGallery.tsx": "gallery.tryout"
       },
       "excluded": []
     },
@@ -9195,6 +9197,42 @@
       "doc": "apps/form/ui-map/gallery.md",
       "screen": true,
       "notes": "Changes are not stored. Reopen the page to start again with the same sample week."
+    },
+    {
+      "id": "gallery.tryout",
+      "kind": "surface",
+      "title": "Workout tryout",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/gallery/TryoutGallery.tsx",
+          "symbol": "export function TryoutGallery"
+        },
+        {
+          "path": "apps/form/src/gallery/registry.tsx",
+          "symbol": "id: 'tryout'"
+        }
+      ],
+      "selectors": [],
+      "entryPoints": [
+        "Web `?gallery=1&page=tryout`"
+      ],
+      "states": [
+        "Today and Move",
+        "workout and History",
+        "favorites and body weight",
+        "Settings and deletion review"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "supported",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/gallery.md",
+      "screen": true,
+      "notes": "Use made-up values. Refresh to reset the sample. Trends use example history. Identity confirmation and deletion are unavailable."
     },
     {
       "id": "gallery.toast",

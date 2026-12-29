@@ -9,6 +9,7 @@ import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { YourWeekGallery } from '../features/schedule/YourWeekGallery';
 import { TrendsGallery } from '../features/progress/TrendsGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
+import { TryoutGallery } from './TryoutGallery';
 
 export type GalleryPage = Readonly<{
   id: string;
@@ -53,6 +54,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Your week',
     description: 'The dated schedule: move, skip, put back, add, move a range and change the weekly schedule.',
     Component: YourWeekGallery,
+  },
+  {
+    id: 'tryout',
+    title: 'Try a workout',
+    description: 'Move a workout, log sets and review Progress with sample data. Reload to start over.',
+    Component: TryoutGallery,
   },
 ];
 
