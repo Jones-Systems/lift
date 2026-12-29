@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
-import { GOAL_LIFE, reasons, sentence, STOPS, UNKNOWN, type Seg } from './copy';
+import { COUNT_WORD, GOAL_LIFE, reasons, sentence, STOPS, UNKNOWN, type Seg } from './copy';
 import { MovementPlate, preloadFigure } from './figure/MovementPlate';
 import { FIGURE_CREDIT, hasFigure } from './figure/movements';
 import { css, useReading, Words } from './look';
@@ -67,7 +67,7 @@ export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onS
         {needsClinician(a) ? (
           <View style={[s.care, { backgroundColor: c.care }]} testID="written-care">
             <Words as="body" strong color={c.careInk}>Speak with a clinician before the first workout.</Words>
-            <Words as="note" color={c.careInk}>{held ? `${held === 1 ? 'One movement is' : `${held} movements are`} on hold until you have. ` : ''}Your plan is written and will wait.</Words>
+            <Words as="note" color={c.careInk}>{held ? `${allHeld ? 'Every movement is' : held === 1 ? 'One movement is' : `${COUNT_WORD[held].replace(/^./, (x) => x.toUpperCase())} movements are`} on hold until you have. ` : ''}Your plan is written and will wait.</Words>
             <Quiet label="When to get urgent care" icon="octagon-alert" color={c.careInk} onPress={onUrgent} style={s.inlineAction} />
           </View>
         ) : null}
@@ -77,7 +77,7 @@ export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onS
             <Words as="heading" header>Your first workout</Words>
             {done ? <Sentence id="done" as="body" segs={[{ t: 'You did it on' }, { t: `${dateText(done.date)}, ${done.sets} ${done.sets === 1 ? 'set' : 'sets'}.`, kind: 'answer' }, { t: FELT[done.felt ?? 'none'] }]} testID="written-done" /> : null}
             {done?.felt === 'hurt' ? <><Words as="note" color={c.soft}>Leave that movement out, or swap it below. If it is new, severe or getting worse, have it checked before you train it again.</Words><Quiet label="When to get urgent care" icon="octagon-alert" onPress={onUrgent} style={s.inlineAction} /></> : null}
-            {done ? null : <Words as="note" color={c.soft}>{`About ${minutes} minutes${next[0] ? `. ${DAY_NAME[next[0].day]}, ${dateText(next[0].date)}` : ''}.`}</Words>}
+            {done ? null : <Words as="note" color={c.soft}>{allHeld ? 'It waits until you’ve been checked.' : `About ${minutes} minutes${next[0] ? `. ${DAY_NAME[next[0].day]}, ${dateText(next[0].date)}` : ''}.`}</Words>}
           </View>
           <View>
             {warm.length ? (
@@ -152,7 +152,7 @@ export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onS
 
       {editing ? null : (
         <View style={[s.foot, { backgroundColor: c.deep, paddingBottom: insets.bottom + sp.s12 }]}>
-          {allHeld ? <><Forward label="Save it for later" icon={null} onPress={onSave} testID="written-save" /><Quiet label="When to get urgent care" icon="octagon-alert" color={c.deepInk} onPress={onUrgent} /></>
+          {allHeld ? <Forward label="Save it for later" icon={null} onPress={onSave} testID="written-save" />
             : done ? <><Forward label="Save my plan" icon={null} onPress={onSave} testID="written-save" /><Quiet label="Do this workout again" color={c.deepInk} onPress={() => setConfirm(true)} testID="written-look-over" /></>
               : <><Forward label="Start the first workout" onPress={() => setConfirm(true)} testID="written-look-over" /><Quiet label="Save it for later" color={c.deepInk} onPress={onSave} testID="written-save" /></>}
         </View>

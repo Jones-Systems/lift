@@ -63,7 +63,7 @@ const AGE_TEXT: Record<Age, string> = { 35: '35 to 44', 45: '45 to 54', 55: '55 
 
 /** Mid-sentence, but Romanian keeps its capital. */
 export const lower = (name: string): string => name.toLowerCase().replace('romanian', 'Romanian');
-const COUNT_WORD = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'];
+export const COUNT_WORD = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'];
 const areaText = (a: Answers) => list(AREAS.filter((x) => a.areas.includes(x.id)).map((x) => x.text));
 export const daysText = (a: Answers) => list(DAYS.filter((d) => a.days.includes(d)).map((d) => DAY_NAME[d]));
 

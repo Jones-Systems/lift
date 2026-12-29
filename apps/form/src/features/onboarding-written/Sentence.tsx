@@ -138,7 +138,7 @@ function Blank({ words, calm }: { words: string; calm: boolean }) {
   const { c } = useReading(), ref = useRef<Text | null>(null);
   useEffect(() => {
     const el = ref.current as unknown as HTMLElement | null; if (!WEB || calm || typeof el?.animate !== 'function') return undefined;
-    const run = el.animate([{ opacity: 1 }, { opacity: dim.blank }, { opacity: 1 }], { duration: 3600, iterations: 4, easing: 'ease-in-out' }); return () => run.cancel();
+    const come = el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: time.settle, delay: time.after, easing: ease.out, fill: 'backwards' }), run = el.animate([{ opacity: 1 }, { opacity: dim.blank }, { opacity: 1 }], { duration: 3600, delay: time.after + time.settle, iterations: 4, easing: 'ease-in-out' }); return () => { come.cancel(); run.cancel(); };
   }, [calm]);
   return (
     <Text ref={ref} accessibilityLabel="still to be written" style={[{ backgroundColor: c.blank, color: c.clear }, css({ borderRadius: size.soft / 2, boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone', userSelect: 'none' })]}>{WEB ? words : '\u2003\u2003\u2003\u2003\u2003'}</Text>
