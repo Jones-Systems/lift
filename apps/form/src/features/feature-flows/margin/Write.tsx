@@ -1,33 +1,35 @@
 // The page a report is written on: tap the part, answer one question, read it back, send. It stays one page the whole way, so the part
 // that was tapped and the words that were written never leave the screen.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
-import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typeStyles } from '../../../variants/a/theme';
 import { Icon } from '../../shared/icons';
-import { haptic, motionEasing } from '../../shared/motion';
+import { haptic, motionEasing, springConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { useChoiceKeys, type useFreshPress } from '../calm/access';
 import { Choice, Dock, MainButton, QuietAction, RoundButton, TextAction, Undo, W } from '../calm/controls';
-import { TEAM_NAME } from '../calm/names';
+import { FigureCredit } from '../calm/figure/Squat';
 import { Arrive, useTone } from '../calm/Room';
 import { calm } from '../calm/tokens';
-import { T, useFlowEnv, useGlyph, useTextPoints } from '../kit';
+import { T, useFlowEnv, useTextPoints } from '../kit';
 import type { HeadingRef, MarginState } from './MarginNote';
-import { ANYWHERE_PHRASES, asAnswer, DETAILS, noteReady, noteTitle, PARTS, partOf, questionFor, SCREEN_NAME, type NoteDraft, type PartId } from './noteModel';
+import { aboutPlace, aboutTitle, ANYWHERE_PHRASES, answerFor, DETAILS, noteReady, PARTS, partOf, questionFor, type NoteDraft, type PartId } from './noteModel';
 import { planScreen, report } from './report-tokens';
 import { WorkoutCopy } from './WorkoutCopy';
 
 export type Step = Extract<MarginState, 'entry' | 'note' | 'review' | 'sending'>;
 type Fresh = ReturnType<typeof useFreshPress>;
 
-export function Write({ step, draft, going, heading, fresh, onDraft, onStep, onSend, onUndo, onReports }: {
+export function Write({ step, draft, going, takenBack, heading, fresh, onDraft, onStep, onSend, onUndo, onReports, onClose }: {
   step: Step; draft: NoteDraft;
   /** The short wait after Send is over and the report is on its way. */
   going: boolean;
+  /** Undo was pressed after Send, and this page says so. */
+  takenBack: boolean;
   heading: HeadingRef; fresh: Fresh;
-  onDraft: (draft: NoteDraft) => void; onStep: (step: Step) => void; onSend: () => void; onUndo: () => void; onReports: () => void;
+  onDraft: (draft: NoteDraft) => void; onStep: (step: Step) => void; onSend: () => void; onUndo: () => void; onReports: () => void; onClose: () => void;
 }) {
   const env = useFlowEnv();
   const insets = useSafeAreaInsets();
@@ -42,7 +44,7 @@ export function Write({ step, draft, going, heading, fresh, onDraft, onStep, onS
   const [frame, setFrame] = useState<number | null>(null);
   const [top, setTop] = useState<number>(short ? report.header.minHeightShort : report.header.minHeight);
   const width = Math.min(env.width - gutter * 2, report.screen.maxWidth);
-  const room = (frame ?? env.height - calm.button.minHeight - calm.dock.paddingTop - calm.dock.paddingBottom) - insets.top - calm.page.top - top - report.header.gap - calm.dock.fade - calm.space.near;
+  const room = (frame ?? env.height - calm.button.minHeight - calm.dock.paddingTop - calm.dock.paddingBottom) - insets.top - calm.page.top - top - report.header.gap - calm.dock.fade - calm.space.near - report.screen.credit;
   const plan = planScreen(width, room);
 
   const lone = step !== 'entry';
@@ -71,7 +73,10 @@ export function Write({ step, draft, going, heading, fresh, onDraft, onStep, onS
           <View style={[s.header, { minHeight: short ? report.header.minHeightShort : report.header.minHeight }]} onLayout={(event) => setTop(event.nativeEvent.layout.height)}>
             {step === 'entry' ? (
               <>
-                <View ref={heading}><W role={compact || large ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" aria-level={1}>What went wrong?</W></View>
+                <View style={s.titleRow}>
+                  <View ref={heading} style={s.grow}><W role={compact || large ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" aria-level={1}>What went wrong?</W></View>
+                  <RoundButton icon="x" label="Close" testID="margin-close" onPress={fresh(onClose)} />
+                </View>
                 <View style={[s.titleRow, large && s.titleTall]}>
                   <W shade="soft" style={large ? null : s.grow}>{large ? 'Choose the part that isn’t right.' : compact ? 'Tap what isn’t right.' : 'Tap the part that isn’t right.'}</W>
                   <TextAction label="Your reports" testID="margin-open-notes" onPress={fresh(onReports)} />
@@ -82,7 +87,7 @@ export function Write({ step, draft, going, heading, fresh, onDraft, onStep, onS
                 {sending ? null : <RoundButton icon="chevron-left" label="Back" testID="margin-back" onPress={step === 'note' ? toStart : fresh(() => onStep('note'))} />}
                 <View ref={heading} style={s.grow}>
                   <W role="sectionTitle" accessibilityRole="header" aria-level={1} aria-live={sending ? 'polite' : undefined}>
-                    {step === 'note' ? questionFor(draft.part) : step === 'review' ? 'Check it, then send' : going ? 'Sending your report' : 'Sending in a moment'}
+                    {step === 'note' ? questionFor(draft.part) : step === 'review' ? 'Check it, then send' : 'Sending your report'}
                   </W>
                 </View>
               </View>
@@ -95,17 +100,19 @@ export function Write({ step, draft, going, heading, fresh, onDraft, onStep, onS
                 <WorkoutCopy plan={plan} part={draft.part} lone={lone} focusHeight={focusHeight} resting={opened.current !== 'entry' || lone}
                   onPick={fresh(pick)} onLone={sending ? undefined : toStart} />
               )}
+              {step === 'entry' || draft.part === 'figure' ? <Arrive still={step === 'entry'} style={s.credit}><FigureCredit /></Arrive> : null}
             </View>
           )}
 
           {step === 'note' ? <Answer draft={draft} lost={lost} short={short} onUndo={() => { if (lost) { onDraft(lost); setLost(null); } }} onChange={change} /> : null}
-          {step === 'review' || sending ? <ReadBack key={sending ? 'sending' : 'review'} draft={draft} locked={sending} onChange={change} onEdit={fresh(() => onStep('note'))} /> : null}
+          {step === 'review' && takenBack ? <W aria-live="polite" shade="action" testID="margin-taken-back" style={s.note}>Not sent. Change anything you like.</W> : null}
+          {step === 'review' || sending ? <ReadBack key={sending ? 'sending' : 'review'} draft={draft} locked={sending} still={takenBack} onChange={change} onEdit={fresh(() => onStep('note'))} /> : null}
         </ScrollView>
       </View>
 
       <Dock testID="margin-dock">
         {step === 'entry' ? (
-          <QuietAction label="It’s somewhere else in the app" testID="margin-somewhere-else" onPress={fresh(() => pick(null))} />
+          <QuietAction label="Somewhere else in the app" testID="margin-somewhere-else" onPress={fresh(() => pick(null))} />
         ) : step === 'note' ? (
           <>
             {ready ? null : <W role="meta" shade="soft" testID="margin-to-review-reason" style={s.reason}>Choose what happened, or write a few words.</W>}
@@ -144,11 +151,11 @@ function Answer({ draft, lost, short, onUndo, onChange }: { draft: NoteDraft; lo
   const phrases: readonly string[] = part ? part.phrases : ANYWHERE_PHRASES;
   return (
     <View style={s.answer}>
-      {lost ? <Undo testID="margin-lost" text={`“${asAnswer(lost.phrase ?? '')}” was taken off, because it was about the ${partOf(lost.part)?.name.toLowerCase() ?? 'app'}.`} onUndo={onUndo} /> : null}
+      {lost ? <Undo testID="margin-lost" text={`“${answerFor(lost.part, lost.phrase ?? '')}” was taken off, because it was about ${partOf(lost.part) ? `the ${partOf(lost.part)?.called}` : 'another part'}.`} onUndo={onUndo} /> : null}
       <Arrive order={1}>
         <View ref={keys} accessibilityRole="radiogroup" accessibilityLabel="What happened" style={s.choices}>
           {phrases.map((text, index) => (
-            <Choice key={text} label={asAnswer(text)} testID={`margin-phrase-${index}`} picked={draft.phrase === text} hint={draft.phrase === text ? 'Tap again to take it off.' : undefined}
+            <Choice key={text} label={answerFor(draft.part, text)} testID={`margin-phrase-${index}`} picked={draft.phrase === text} hint={draft.phrase === text ? 'Tap again to take it off.' : undefined}
               onPress={() => onChange({ ...draft, phrase: draft.phrase === text ? null : text })} />
           ))}
         </View>
@@ -182,42 +189,40 @@ function Words({ value, short, onChangeText }: { value: string; short: boolean; 
 
 /* ---------------- reading it back ---------------- */
 
-function ReadBack({ draft, locked, onChange, onEdit }: { draft: NoteDraft; locked: boolean; onChange: (draft: NoteDraft) => void; onEdit: () => void }) {
-  const { large } = useFlowEnv();
+function ReadBack({ draft, locked, still, onChange, onEdit }: { draft: NoteDraft; locked: boolean; still: boolean; onChange: (draft: NoteDraft) => void; onEdit: () => void }) {
+  const { large, compact, height } = useFlowEnv();
   const words = draft.words.trim();
+  const place = aboutPlace(draft);
+  const roomy = !large && !compact && height >= report.letter.tallPage && words.length <= report.letter.maxLength;
   return (
     <View style={s.answer}>
-      <Arrive order={1} still={locked} style={s.read}>
-        <W role="caption" shade="soft">{`To ${TEAM_NAME}, from ${SCREEN_NAME}`}</W>
-        <W role={large ? 'sectionTitle' : 'exerciseTitle'} testID="margin-review-title">{noteTitle(draft)}</W>
-        {words ? <W testID="margin-review-words">{words}</W> : null}
-        {locked ? null : <TextAction label={words ? 'Edit' : 'Add your own words'} icon="pencil" testID="margin-edit" onPress={onEdit} style={s.start} />}
+      <Arrive order={1} still={locked || still} style={s.read}>
+        <W role={large || compact ? 'sectionTitle' : 'exerciseTitle'} testID="margin-review-title">{aboutTitle(draft)}</W>
+        {place ? <W role="meta" shade="soft">{place}</W> : null}
+        {words ? <W role={roomy ? 'sectionTitle' : 'body'} testID="margin-review-words" style={[s.letter, roomy && calm.title.letter]}>{words}</W> : null}
+        {locked ? <W role="meta" shade="soft" style={s.letter}>{draft.details ? 'With app details' : 'Without app details'}</W>
+          : <TextAction label={words ? 'Edit' : 'Add your own words'} icon="pencil" testID="margin-edit" onPress={onEdit} style={s.start} />}
       </Arrive>
-      <Arrive order={2} still={locked}><AppDetails included={draft.details} locked={locked} onChange={(details) => onChange({ ...draft, details })} /></Arrive>
+      {locked ? null : <Arrive order={2} still={still}><AppDetails included={draft.details} onChange={(details) => onChange({ ...draft, details })} /></Arrive>}
     </View>
   );
 }
 
-/** Off unless the person turns it on. What it would add is one tap away, and it always says whether it goes. */
-function AppDetails({ included, locked, onChange }: { included: boolean; locked: boolean; onChange: (included: boolean) => void }) {
+/** Off unless the person turns it on. The whole row is the switch; what it would add is one tap away, and it always says whether it goes. */
+function AppDetails({ included, onChange }: { included: boolean; onChange: (included: boolean) => void }) {
   const tone = useTone();
-  const chevron = useGlyph('inline');
   const [open, setOpen] = useState(false);
-  const state = included ? 'On. Goes with this report.' : 'Off. Not sent.';
   return (
     <View testID="margin-details" style={[s.details, { backgroundColor: tone.lift }]}>
-      <View testID="margin-details-toggle" style={s.detailsRow}>
-        <Pressable testID="margin-details-summary" accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} accessibilityLabel={`App details. ${state} See what they are`}
-          onPress={() => { haptic('selection'); setOpen(!open); }} style={({ pressed }) => [s.grow, s.detailsWords, pressed && s.dim]}>
-          <View style={s.detailsName}>
-            <W role="bodyStrong" style={s.shrink}>App details</W>
-            <Icon name={open ? 'chevron-up' : 'chevron-down'} size={chevron} color={tone.action} />
-          </View>
-          <W role="meta" shade="soft" testID="margin-details-toggle-state">{state}</W>
-        </Pressable>
-        <Switch testID="margin-details-toggle-switch" accessibilityLabel="Send app details" value={included} disabled={locked} onValueChange={(next) => { haptic('selection'); onChange(next); }}
-          trackColor={{ true: tone.action, false: tone.edge }} thumbColor={tone.text} {...webThumb(tone.foot)} />
-      </View>
+      <Pressable testID="margin-details-switch" accessibilityRole="switch" accessibilityLabel="Send app details with it" accessibilityState={{ checked: included }} aria-checked={included}
+        onPress={() => { haptic('selection'); onChange(!included); }} style={({ pressed }) => [s.detailsRow, pressed && s.dim]}>
+        <View style={s.grow}>
+          <W role="bodyStrong">Send app details with it</W>
+          <W role="meta" shade="soft" testID="margin-details-state">{included ? 'On. They go with this report.' : 'Off. They stay on this phone.'}</W>
+        </View>
+        <Toggle on={included} />
+      </Pressable>
+      <TextAction label="What’s included" trailing={open ? 'chevron-up' : 'chevron-down'} expanded={open} testID="margin-details-summary" onPress={() => setOpen(!open)} style={s.start} />
       {open ? (
         <Arrive testID="margin-details-body" style={s.detailsBody}>
           {DETAILS.map((row) => (
@@ -231,8 +236,21 @@ function AppDetails({ included, locked, onChange }: { included: boolean; locked:
     </View>
   );
 }
-/** The web switch takes its colour while on from its own prop. */
-const webThumb = (color: string) => (Platform.OS === 'web' ? ({ activeThumbColor: color } as object) : null);
+
+/** The switch as it looks; the row around it is the control. */
+function Toggle({ on }: { on: boolean }) {
+  const tone = useTone();
+  const reduce = useReduceMotion();
+  const at = useSharedValue(on ? 1 : 0);
+  useEffect(() => { at.value = withSpring(on ? 1 : 0, springConfig('snappy', reduce)); return () => cancelAnimation(at); }, [at, on, reduce]);
+  const { width, knob, inset } = report.toggle;
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: at.value * (width - knob - inset * 2) }] }));
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.toggle, { backgroundColor: on ? tone.main : tone.off, borderColor: on ? tone.main : tone.edge }]}>
+      <Reanimated.View style={[s.knob, { backgroundColor: on ? tone.onMain : tone.soft }, slide]} />
+    </View>
+  );
+}
 
 /* ---------------- after Send ---------------- */
 
@@ -251,6 +269,7 @@ function Hold({ going, onUndo }: { going: boolean; onUndo: () => void }) {
   if (going) return <MainButton label="Sending" loading testID="margin-sending-button" />;
   return (
     <>
+      <W style={s.reason}>You can still take it back.</W>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.hold, { backgroundColor: tone.off }]}><Reanimated.View style={[s.holdLeft, { backgroundColor: tone.action }, left]} /></View>
       <QuietAction label="Undo" icon="undo-2" accessibilityLabel="Undo. Don’t send yet" testID="margin-undo-send" onPress={onUndo} />
     </>
@@ -268,7 +287,8 @@ const s = StyleSheet.create({
   header: { justifyContent: 'center', marginBottom: report.header.gap },
   titleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: calm.space.near },
   titleTall: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
-  stage: { alignItems: 'center', zIndex: 2 },
+  stage: { alignItems: 'center', zIndex: 2, gap: calm.space.small },
+  credit: { alignSelf: 'stretch' },
   list: { gap: calm.space.small },
   listRow: { minHeight: calm.button.minHeight, paddingHorizontal: calm.space.wide, paddingVertical: calm.space.near, borderRadius: calm.radius.sheet, flexDirection: 'row', alignItems: 'center', gap: calm.space.near },
 
@@ -280,11 +300,13 @@ const s = StyleSheet.create({
   measure: { opacity: calm.opacity.off },
   input: { ...StyleSheet.absoluteFill, padding: report.words.padding, color: calm.color.ink, textAlignVertical: 'top' },
 
-  read: { gap: calm.space.small },
+  note: { paddingTop: calm.space.base },
+  read: { gap: calm.space.hair },
+  letter: { paddingTop: calm.space.near },
   details: { borderRadius: calm.radius.sheet, borderCurve: 'continuous', paddingHorizontal: calm.space.wide, paddingVertical: calm.space.near },
-  detailsRow: { flexDirection: 'row', alignItems: 'center', gap: calm.space.base },
-  detailsWords: { minHeight: calm.target, justifyContent: 'center' },
-  detailsName: { flexDirection: 'row', alignItems: 'center', gap: calm.space.tight },
+  detailsRow: { minHeight: calm.button.minHeight, flexDirection: 'row', alignItems: 'center', gap: calm.space.base },
+  toggle: { width: report.toggle.width, height: report.toggle.height, borderRadius: calm.radius.pill, borderWidth: calm.border.control, justifyContent: 'center', paddingHorizontal: report.toggle.inset - calm.border.control },
+  knob: { width: report.toggle.knob, height: report.toggle.knob, borderRadius: calm.radius.pill },
   detailsBody: { gap: report.details.rowGap, paddingTop: calm.space.near, paddingBottom: calm.space.small },
   detail: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: calm.space.base },
 

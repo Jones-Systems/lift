@@ -45,6 +45,8 @@ export const calm = {
   title: {
     large: { fontFamily: 'SchibstedGrotesk_600SemiBold', letterSpacing: -0.5 },
     small: { fontFamily: 'SchibstedGrotesk_600SemiBold', letterSpacing: -0.2 },
+    /** The person's own words, read back. */
+    letter: { fontFamily: 'SchibstedGrotesk_400Regular', letterSpacing: 0 },
   },
   shadow: {
     sheet: '0 1px 2px rgba(8, 24, 21, 0.18), 0 18px 44px rgba(8, 24, 21, 0.28)',

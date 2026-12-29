@@ -14,7 +14,7 @@ import { report, type Rect, type ScreenPlan } from './report-tokens';
 
 const c = calm.color;
 
-export function WorkoutCopy({ plan, part, lone, focusHeight, onPick, onLone, resting }: {
+export function WorkoutCopy({ plan, part, lone, focusHeight, onPick, onLone, resting, still }: {
   plan: ScreenPlan; part: PartId | null;
   /** Only the chosen part shows, at the top of its own space. */
   lone: boolean; focusHeight: number;
@@ -23,6 +23,8 @@ export function WorkoutCopy({ plan, part, lone, focusHeight, onPick, onLone, res
   onLone?: () => void;
   /** Already in place when the page opened. */
   resting: boolean;
+  /** Only a picture: nothing on it can be tapped. */
+  still?: boolean;
 }) {
   const reduce = useReduceMotion();
   const away = useSharedValue(lone ? 1 : 0);
@@ -34,12 +36,12 @@ export function WorkoutCopy({ plan, part, lone, focusHeight, onPick, onLone, res
         <View accessible={!lone} accessibilityLabel={`${SAMPLE_SCREEN.exercise}. ${SAMPLE_SCREEN.place}`} accessibilityElementsHidden={lone} importantForAccessibility={lone ? 'no-hide-descendants' : 'yes'}
           style={[s.head, place(plan.head)]}>
           <T fixed role="bodyStrong" style={s.ink}>{SAMPLE_SCREEN.exercise}</T>
-          <T fixed role="caption" style={s.soft}>{SAMPLE_SCREEN.place}</T>
+          <T fixed role="meta" style={s.soft}>{SAMPLE_SCREEN.place}</T>
         </View>
       </Reanimated.View>
       {PARTS.map((item, index) => (
         <Part key={item.id} id={item.id} name={item.name} order={index} rect={plan.parts[item.id]} width={plan.width} tight={plan.tight} chosen={part === item.id} lone={lone} focusHeight={focusHeight}
-          resting={resting} onPress={lone ? onLone : () => { haptic('selection'); onPick(item.id); }} />
+          resting={resting || !!still} still={!!still} onPress={lone ? onLone : () => { haptic('selection'); onPick(item.id); }} />
       ))}
     </View>
   );
@@ -47,8 +49,8 @@ export function WorkoutCopy({ plan, part, lone, focusHeight, onPick, onLone, res
 
 const place = (rect: Rect) => ({ left: rect.x, top: rect.y, width: rect.w, height: rect.h });
 
-function Part({ id, name, order, rect, width, tight, chosen, lone, focusHeight, resting, onPress }: {
-  id: PartId; width: number; name: string; order: number; rect: Rect; tight: boolean; chosen: boolean; lone: boolean; focusHeight: number; resting: boolean; onPress?: () => void;
+function Part({ id, name, order, rect, width, tight, chosen, lone, focusHeight, resting, still, onPress }: {
+  id: PartId; width: number; name: string; order: number; rect: Rect; tight: boolean; chosen: boolean; lone: boolean; focusHeight: number; resting: boolean; still: boolean; onPress?: () => void;
 }) {
   const reduce = useReduceMotion();
   const alone = lone && chosen;
@@ -79,11 +81,11 @@ function Part({ id, name, order, rect, width, tight, chosen, lone, focusHeight, 
   const box = useAnimatedStyle(() => ({ height: height.value, width: wide.value, opacity: shown.value, transform: [{ translateX: x.value }, { translateY: y.value }] }));
   const own = useAnimatedStyle(() => ({ opacity: lit.value }));
   const passing = useAnimatedStyle(() => ({ opacity: pass.value }));
-  const gone = lone && !chosen;
+  const gone = (lone && !chosen) || still;
   return (
     <Reanimated.View style={[s.part, chosen && s.front, box]} pointerEvents={gone ? 'none' : 'box-none'}
       accessibilityElementsHidden={gone} importantForAccessibility={gone ? 'no-hide-descendants' : 'yes'} aria-hidden={gone}>
-      <Reanimated.View pointerEvents="none" style={[s.own, own]} />
+      {id === 'button' ? null : <Reanimated.View pointerEvents="none" style={[s.own, own]} />}
       <Pressable testID={gone ? undefined : lone ? 'margin-change-part' : `margin-part-${id}`} accessibilityRole="button" focusable={!gone} disabled={gone}
         accessibilityLabel={lone ? `${name}. Choose another part` : `${name}. Report a problem with this`} onPress={onPress}
         style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [s.press, !lone && (pressed || hovered) && s.touched, !lone && chosen && s.chosen]}>

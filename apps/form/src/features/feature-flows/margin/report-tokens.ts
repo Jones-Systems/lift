@@ -5,7 +5,7 @@ import type { Light } from '../calm/Room';
 import type { PartId } from './noteModel';
 
 export const report = {
-  screen: { maxWidth: 372, padding: 14, gap: 8, gapTight: 4, radius: calm.radius.screen, short: 430, minHeight: 348 },
+  screen: { maxWidth: 372, padding: 14, gap: 8, gapTight: 4, radius: calm.radius.screen, short: 430, minHeight: 348, credit: 38 },
   heights: {
     roomy: { head: 46, timer: 58, sets: 54, weight: 66, button: 54, minFigure: 84 },
     tight: { head: 30, timer: 48, sets: 48, weight: 48, button: 48, minFigure: 72 },
@@ -21,13 +21,16 @@ export const report = {
   path: { dot: 14, line: 2, gap: 14, minRow: 60 },
   stage: { height: 5, width: 34, gap: 5 },
   hold: { track: 4 },
+  toggle: { width: 56, height: 34, knob: 26, inset: 4 },
+  /** The person's own words are read back larger while they are short enough. */
+  letter: { maxLength: 180, tallPage: 760 },
   motion: {
     /** The rest of the screen goes dark, and the part goes to its place. */
     dimMs: 220, focus: { stiffness: 190, damping: 27, mass: 1 },
     /** The one pass of light down the screen that shows its parts can be tapped. */
     passMs: 520, passStep: 110, passDelay: 350,
     /** A report waits this long after Send, so it can be taken back. */
-    holdMs: 4000,
+    holdMs: 8000,
     lineMs: 700,
   },
   opacity: { ahead: 0.45, passed: 0.75 },
@@ -54,5 +57,5 @@ export function planScreen(width: number, room: number): ScreenPlan {
 
 export const LIGHT = {
   entry: { x: 0.5, y: 0.42 }, note: { x: 0.5, y: 0.2 }, review: { x: 0.32, y: 0.3 }, sending: { x: 0.62, y: 0.06, strength: 1.15 },
-  sent: { x: 0.5, y: 0.24, strength: 1.5 }, failed: { x: 0.2, y: 0.1, strength: 0.55 }, offline: { x: 0.1, y: 0, strength: 0.3 }, notes: { x: 0.9, y: 0.04, strength: 0.85 },
+  sent: { x: 0.5, y: 0.24, strength: 1.5 }, failed: { x: 0.2, y: 0.1, strength: 0.55 }, offline: { x: 0.1, y: 0, strength: 0.3 }, notes: { x: 0.9, y: 0.04, strength: 0.85 }, closed: { x: 0.5, y: 0.5, strength: 0.7 },
 } as const satisfies Record<string, Light>;

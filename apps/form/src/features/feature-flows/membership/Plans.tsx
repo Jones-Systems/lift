@@ -1,5 +1,5 @@
-// The two plans, side by side, with neither chosen. Under them, what would happen after choosing: when it is billed, who bills it and
-// how it ends. There are no prices in this build, and it says where the price appears.
+// The two plans, side by side, with neither chosen. Under them, how paying and cancelling work, in plain words that
+// change with the choice. There are no prices in this build, and it says where the price appears.
 import { Pressable, StyleSheet, View } from 'react-native';
 import { haptic } from '../../shared/motion';
 import { useChoiceKeys } from '../calm/access';
@@ -11,9 +11,9 @@ import { T, useFlowEnv } from '../kit';
 import { member } from './membership-tokens';
 
 export type PlanId = 'monthly' | 'yearly';
-const PLANS: readonly { id: PlanId; name: string; text: string; renews: string }[] = [
-  { id: 'monthly', name: 'Monthly', text: 'Renews each month until you cancel', renews: 'Every month' },
-  { id: 'yearly', name: 'Yearly', text: 'Renews once a year until you cancel', renews: 'Every year' },
+const PLANS: readonly { id: PlanId; name: string; text: string; paying: string }[] = [
+  { id: 'monthly', name: 'Monthly', text: 'Renews each month until you cancel', paying: 'One payment a month until you cancel. The App Store shows the price and asks you to confirm before the first one.' },
+  { id: 'yearly', name: 'Yearly', text: 'Renews once a year until you cancel', paying: 'One payment a year until you cancel. The App Store shows the price and asks you to confirm before the first one.' },
 ];
 
 export function Plans({ plan, onPlan }: { plan: PlanId | null; onPlan: (plan: PlanId | null) => void }) {
@@ -21,10 +21,9 @@ export function Plans({ plan, onPlan }: { plan: PlanId | null; onPlan: (plan: Pl
   const { stacked } = useFlowEnv();
   const keys = useChoiceKeys();
   const chosen = PLANS.find((item) => item.id === plan);
-  const steps = [
-    { name: 'When you subscribe', text: 'The App Store shows the price and asks you to confirm. Nothing is charged before that.' },
-    { name: chosen?.renews ?? 'At each renewal', text: 'The App Store bills your Apple account and sends the receipt.' },
-    { name: 'If you cancel', text: `Any time, in your Apple account settings. You keep ${PLUS_NAME} until the period ends, then you’re back on ${APP_NAME}.` },
+  const facts = [
+    { name: 'Paying', text: chosen?.paying ?? 'The App Store shows the price and asks you to confirm before anything is charged.' },
+    { name: 'Cancelling', text: `Any time, in your Apple account settings. You keep ${PLUS_NAME} until the period ends, then you’re back on ${APP_NAME}.` },
   ];
   return (
     <View style={s.plans} testID="membership-plans">
@@ -47,18 +46,12 @@ export function Plans({ plan, onPlan }: { plan: PlanId | null; onPlan: (plan: Pl
           );
         })}
       </View>
-      <View style={s.steps}>
-        {steps.map((step, index) => (
-          <Arrive key={`${index}:${step.name}`} order={index} style={s.step}>
-            <View style={s.rail}>
-              <View style={[s.mark, { backgroundColor: tone.action }]} />
-              {index < steps.length - 1 ? <View style={[s.line, { backgroundColor: tone.edge }]} /> : null}
-            </View>
-            <View style={s.stepWords}>
-              <W role="bodyStrong">{step.name}</W>
-              <W role="meta" shade="soft">{step.text}</W>
-            </View>
-          </Arrive>
+      <View style={s.facts}>
+        {facts.map((fact) => (
+          <View key={fact.name} style={s.fact}>
+            <W role="bodyStrong" accessibilityRole="header" aria-level={2}>{fact.name}</W>
+            <Arrive key={fact.text}><W shade="soft" aria-live="polite">{fact.text}</W></Arrive>
+          </View>
         ))}
       </View>
     </View>
@@ -75,10 +68,6 @@ const s = StyleSheet.create({
   planHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: calm.space.small },
   ring: { width: member.plan.ring, height: member.plan.ring, borderRadius: calm.radius.pill, borderWidth: calm.border.focus, alignItems: 'center', justifyContent: 'center' },
   dot: { width: member.plan.dot, height: member.plan.dot, borderRadius: calm.radius.pill },
-  steps: { gap: 0 },
-  step: { flexDirection: 'row', gap: member.steps.gap, minHeight: member.steps.minRow },
-  rail: { width: member.steps.dot, alignItems: 'center', paddingTop: calm.space.tight },
-  mark: { width: member.steps.dot, height: member.steps.dot, borderRadius: calm.radius.pill },
-  line: { flex: 1, width: member.steps.line, marginTop: calm.space.hair, opacity: calm.opacity.pressed },
-  stepWords: { flex: 1, minWidth: 0, paddingBottom: calm.space.base },
+  facts: { gap: calm.space.wide },
+  fact: { gap: calm.space.hair },
 });

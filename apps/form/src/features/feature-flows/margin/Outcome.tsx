@@ -8,25 +8,29 @@ import { Icon, semanticIcon } from '../../shared/icons';
 import { haptic, motionEasing, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { Dock, MainButton, TextAction, W } from '../calm/controls';
-import { TEAM_NAME } from '../calm/names';
 import { Arrive, useTone } from '../calm/Room';
 import { calm } from '../calm/tokens';
 import { useFlowEnv } from '../kit';
 import type { HeadingRef } from './MarginNote';
-import { DETAILS, noteTitle, type NoteDraft } from './noteModel';
+import { aboutTitle, DETAILS, type NoteDraft } from './noteModel';
 import { report } from './report-tokens';
 
 type State = 'sent' | 'failed' | 'offline';
+/** For a second try of a report that may have arrived the first time. */
+const STILL_UNSURE = 'This try didn’t go, and we still don’t know if the first one arrived. Your report is kept on this phone.';
 const SAYS: Record<State, { title: string; text: string }> = {
-  sent: { title: 'We have your report', text: `Thank you. Someone on ${TEAM_NAME} will read it. We can’t promise a fix for every report, but you can always see where yours is.` },
+  sent: { title: 'Your report arrived', text: 'Thank you. You can follow it in Your reports. Not every report leads to a fix.' },
   failed: { title: 'We’re not sure it arrived', text: 'The connection dropped before we heard back. You can send the same report again; it won’t be counted twice.' },
   offline: { title: 'You’re offline', text: 'Nothing was sent. Your report is kept on this phone, exactly as you wrote it.' },
 };
 
-export function Outcome({ state, note, heading, onRetry, onKeep, onDone, onReports }: {
-  state: State; note: NoteDraft; heading: HeadingRef; onRetry: () => void; onKeep: () => void; onDone: () => void; onReports: () => void;
+export function Outcome({ state, unsure, note, heading, onRetry, onKeep, onDone, onReports }: {
+  state: State;
+  /** An earlier try may have arrived. */
+  unsure: boolean;
+  note: NoteDraft; heading: HeadingRef; onRetry: () => void; onKeep: () => void; onDone: () => void; onReports: () => void;
 }) {
-  const { gutter, compact, large } = useFlowEnv();
+  const { gutter, compact, large, height } = useFlowEnv();
   const insets = useSafeAreaInsets();
   const says = SAYS[state];
   useEffect(() => { haptic(state === 'sent' ? 'success' : 'warning'); }, [state]);
@@ -36,10 +40,11 @@ export function Outcome({ state, note, heading, onRetry, onKeep, onDone, onRepor
         <Arrive style={s.words}>
           {state === 'sent' ? null : <Mark state={state} />}
           <View ref={heading}><W role={compact || large ? 'exerciseTitle' : 'pageTitle'} accessibilityRole="header" aria-level={1} aria-live="polite">{says.title}</W></View>
-          <W shade="soft">{says.text}</W>
+          <W shade="soft">{state === 'offline' && unsure ? STILL_UNSURE : says.text}</W>
         </Arrive>
         {state === 'sent' ? <NextSteps /> : null}
-        <Arrive order={3}><TheReport note={note} opened={state !== 'sent' && !large} /></Arrive>
+        <Arrive order={3}><TheReport note={note} opened={!large && (state !== 'sent' || height >= report.letter.tallPage)} /></Arrive>
+        {state === 'sent' ? <W role="meta" shade="soft" testID="margin-preview">This is a preview, so nothing left your phone.</W> : null}
       </ScrollView>
       <Dock testID="margin-dock">
         {state === 'sent' ? (
@@ -72,7 +77,7 @@ function TheReport({ note, opened }: { note: NoteDraft; opened: boolean }) {
       <TextAction label={open ? 'Close the report' : 'Read the report'} trailing={open ? 'chevron-up' : 'chevron-down'} expanded={open} testID="margin-outcome-note" onPress={() => setOpen(!open)} style={s.start} />
       {open ? (
         <Arrive testID="margin-outcome-body" style={[s.reportBody, { backgroundColor: tone.lift }]}>
-          <W role="bodyStrong">{noteTitle(note)}</W>
+          <W role="bodyStrong">{aboutTitle(note)}</W>
           {words ? <W>{words}</W> : null}
           <W role="meta" shade="soft">{note.details ? `With app details: ${DETAILS.map((row) => `${row.label.toLowerCase()} ${row.value}`).join(', ')}.` : 'Without app details.'}</W>
         </Arrive>
@@ -96,8 +101,8 @@ function NextSteps() {
   const grown = useAnimatedStyle(() => ({ transform: [{ scaleY: line.value }] }));
   const steps = [
     { name: 'Received', text: `Today at ${time}` },
-    { name: 'With the team', text: 'Next. We’ll note it in Your reports.' },
-    { name: 'Fix checked', text: 'If there’s a fix, this is where you’ll see it.' },
+    { name: 'With the team', text: 'Next. You’ll see it in Your reports.' },
+    { name: 'Fix checked', text: 'If there is one, you’ll see it there too.' },
   ];
   return (
     <Arrive order={1} style={s.steps}>
@@ -121,7 +126,7 @@ function NextSteps() {
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
-  content: { flexGrow: 1, gap: calm.space.far, paddingBottom: calm.dock.fade + calm.space.near },
+  content: { flexGrow: 1, gap: calm.space.wide, paddingBottom: calm.dock.fade + calm.space.near },
   words: { gap: calm.space.near },
   centre: { alignSelf: 'center' },
   start: { alignSelf: 'flex-start' },

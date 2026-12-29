@@ -10,13 +10,14 @@ import { calm } from '../calm/tokens';
 import { useFlowEnv, useTextPoints } from '../kit';
 import { member } from './membership-tokens';
 
-export type Found = 'idle' | 'looking' | 'none' | 'found';
+export type Found = 'idle' | 'looking' | 'none' | 'found' | 'offline';
 const { code: rule } = member;
 
 const LINE: Record<Found, string> = {
   idle: 'We’ll look for a purchase made with this Apple account. Nothing is charged.',
   looking: 'Looking for a purchase made with this Apple account.',
   none: 'We looked, and there’s no active membership on this Apple account. If you bought it with another one, sign in with that account and check again.',
+  offline: 'You’re offline, so we couldn’t look. Nothing was charged.',
   found: `${PLUS_NAME} is active on this account.`,
 };
 
@@ -29,7 +30,8 @@ export function HaveIt({ found, active, onRestore, onHome, onSample }: {
   const [code, setCode] = useState('');
   const [says, setSays] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
-  const ready = code.trim().length >= rule.need;
+  const count = code.trim().length;
+  const ready = count >= rule.need;
   const use = () => {
     if (!ready) { setSays('That code is a little short. Codes have six characters or more.'); return; }
     Keyboard.dismiss();
@@ -40,10 +42,10 @@ export function HaveIt({ found, active, onRestore, onHome, onSample }: {
   return (
     <View style={s.page}>
       <Arrive style={s.block} testID={found === 'none' ? 'membership-restore-none' : 'membership-restore-block'}>
-        <W role="sectionTitle" accessibilityRole="header" aria-level={2}>{found === 'none' ? 'Nothing to restore' : found === 'found' ? 'Found it' : 'Bought it before?'}</W>
+        <W role="sectionTitle" accessibilityRole="header" aria-level={2}>{found === 'none' ? 'Nothing to restore' : found === 'found' ? 'Your membership is here' : found === 'offline' ? 'We couldn’t look' : 'Bought it before?'}</W>
         <W shade="soft" aria-live="polite" testID="membership-restore-line">{LINE[found]}</W>
         {found === 'found' ? <QuietAction label="Back to membership" testID="membership-restore-done" onPress={onHome} />
-          : <QuietAction label={found === 'none' ? 'Check again' : found === 'looking' ? 'Looking' : 'Restore purchases'} icon={found === 'none' ? semanticIcon.retry : undefined} loading={found === 'looking'}
+          : <QuietAction label={found === 'offline' ? 'Try again' : found === 'none' ? 'Check again' : found === 'looking' ? 'Looking' : 'Restore purchases'} icon={found === 'none' || found === 'offline' ? semanticIcon.retry : undefined} loading={found === 'looking'}
             testID={found === 'none' ? 'membership-restore-again' : 'membership-restore'} onPress={onRestore} />}
       </Arrive>
       <Arrive order={2} style={s.block} testID="membership-redeem">
@@ -53,7 +55,8 @@ export function HaveIt({ found, active, onRestore, onHome, onSample }: {
           placeholder="Your code" placeholderTextColor={tone.soft} autoCapitalize="characters" autoCorrect={false} spellCheck={false} returnKeyType="done" allowFontScaling={!emulated} selectionColor={tone.action}
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} blurOnSubmit={false} onSubmitEditing={use}
           style={[typeStyles.sectionTitle, calm.title.small, s.code, { color: tone.text, backgroundColor: tone.lift, borderColor: focused ? tone.action : tone.edge }, points, s.codeLine]} />
-        <View aria-live="polite">{says ? <Arrive key={says}><W testID="membership-code-result">{says}</W></Arrive> : null}</View>
+        <View aria-live="polite">{says ? <Arrive key={says}><W testID="membership-code-result">{says}</W></Arrive>
+          : count > 0 && !ready ? <W role="meta" shade="soft" testID="membership-code-rule">Codes have six characters or more.</W> : null}</View>
         <MainButton label="Use this code" disabled={!ready} reason="Codes have six characters or more." testID="membership-redeem-send" onPress={use} />
       </Arrive>
     </View>

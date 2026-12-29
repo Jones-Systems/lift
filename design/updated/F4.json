@@ -49,6 +49,10 @@
       "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-notes"
     },
     {
+      "title": "Report: back in the workout",
+      "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-closed"
+    },
+    {
       "title": "Membership: what you have",
       "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=membership-member"
     },
