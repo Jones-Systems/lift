@@ -36,7 +36,7 @@ export function Plans({ plan, onPlan }: { plan: PlanId | null; onPlan: (plan: Pl
             <Pressable key={item.id} testID={`membership-plan-${item.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on}
               accessibilityLabel={`${item.name}. ${item.text}. The price isn’t shown in this preview.`} accessibilityHint={on ? 'Tap again to clear it.' : undefined}
               onPress={() => { haptic('selection'); onPlan(on ? null : item.id); }}
-              style={({ pressed }) => [s.plan, stacked ? null : s.grow, { backgroundColor: on ? tone.main : pressed ? tone.liftPressed : tone.lift }, pressed && s.pressed]}>
+              style={({ pressed }) => [s.plan, stacked ? null : s.grow, { borderColor: on ? tone.main : tone.quietEdge, backgroundColor: on ? tone.main : pressed ? tone.liftPressed : tone.lift }, pressed && s.pressed]}>
               <View style={s.planHead}>
                 <T role="sectionTitle" style={[calm.title.small, { color: ink }]}>{item.name}</T>
                 <View style={[s.ring, { borderColor: on ? tone.onMain : tone.edge }]}>{on ? <Arrive style={[s.dot, { backgroundColor: tone.onMain }]}>{null}</Arrive> : null}</View>
@@ -63,7 +63,7 @@ const s = StyleSheet.create({
   plans: { gap: calm.space.wide },
   row: { flexDirection: 'row', gap: member.plan.gap },
   column: { flexDirection: 'column' },
-  plan: { minHeight: member.plan.minHeight, padding: calm.space.base, borderRadius: calm.radius.sheet, borderCurve: 'continuous', gap: calm.space.small, justifyContent: 'space-between' },
+  plan: { borderWidth: calm.border.control, minHeight: member.plan.minHeight, padding: calm.space.base, borderRadius: calm.radius.sheet, borderCurve: 'continuous', gap: calm.space.small, justifyContent: 'space-between' },
   pressed: { transform: [{ scale: calm.button.press }] },
   planHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: calm.space.small },
   ring: { width: member.plan.ring, height: member.plan.ring, borderRadius: calm.radius.pill, borderWidth: calm.border.focus, alignItems: 'center', justifyContent: 'center' },

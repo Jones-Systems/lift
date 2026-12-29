@@ -40,7 +40,11 @@ export function Write({ step, draft, going, takenBack, heading, fresh, onDraft, 
   /** What picking another part took away, so it can be put back. */
   const [lost, setLost] = useState<NoteDraft | null>(null);
 
-  // The space the page has between its heading and its actions.
+  /** Reached from the copied screen, where the part that was tapped is still travelling. */
+  const [walked, setWalked] = useState(false);
+
+  // The space the first page has between its heading and its actions. It is measured only there, so the copied screen keeps its size
+  // while the page changes around it.
   const [frame, setFrame] = useState<number | null>(null);
   const [top, setTop] = useState<number>(short ? report.header.minHeightShort : report.header.minHeight);
   const width = Math.min(env.width - gutter * 2, report.screen.maxWidth);
@@ -48,29 +52,32 @@ export function Write({ step, draft, going, takenBack, heading, fresh, onDraft, 
   const plan = planScreen(width, room);
 
   const lone = step !== 'entry';
+  const sending = step === 'sending';
   const shownPart = partOf(draft.part);
   const focusHeight = shownPart ? (short ? report.focusTight : report.focus)[shownPart.id] : 0;
 
-  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [step]);
+  // Sending happens on the page it was checked on, so that page stays where it is.
+  const page = sending ? 'review' : step;
+  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [page]);
 
   const pick = (id: PartId | null) => {
     if (id !== draft.part && draft.phrase) { setLost(draft); onDraft({ ...draft, part: id, phrase: null }); } else {
       setLost(null);
       onDraft({ ...draft, part: id });
     }
+    setWalked(true);
     onStep('note');
   };
   const change = (next: NoteDraft) => { setLost(null); onDraft(next); };
   const toStart = fresh(() => onStep('entry'));
   const ready = noteReady(draft);
-  const sending = step === 'sending';
 
   return (
     <>
-      <View style={s.fill} onLayout={(event) => setFrame(event.nativeEvent.layout.height)}>
+      <View style={s.fill} onLayout={(event) => { if (!lone) setFrame(event.nativeEvent.layout.height); }}>
         <ScrollView ref={scroll} testID={`margin-screen-${step}-scroll`} style={s.fill} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}
           contentContainerStyle={[s.content, { paddingHorizontal: gutter, paddingTop: insets.top + calm.page.top }]}>
-          <View style={[s.header, { minHeight: short ? report.header.minHeightShort : report.header.minHeight }]} onLayout={(event) => setTop(event.nativeEvent.layout.height)}>
+          <View style={[s.header, { minHeight: short ? report.header.minHeightShort : report.header.minHeight }]} onLayout={(event) => { if (!lone) setTop(event.nativeEvent.layout.height); }}>
             {step === 'entry' ? (
               <>
                 <View style={s.titleRow}>
@@ -97,16 +104,15 @@ export function Write({ step, draft, going, takenBack, heading, fresh, onDraft, 
           {large ? (step === 'entry' ? <PartList part={draft.part} onPick={fresh(pick)} /> : null) : (
             <View style={s.stage}>
               {lone && !shownPart && opened.current !== 'entry' ? null : (
-                <WorkoutCopy plan={plan} part={draft.part} lone={lone} focusHeight={focusHeight} resting={opened.current !== 'entry' || lone}
+                <WorkoutCopy plan={plan} part={draft.part} lone={lone} focusHeight={focusHeight} resting={opened.current !== 'entry' || lone || walked}
                   onPick={fresh(pick)} onLone={sending ? undefined : toStart} />
               )}
-              {step === 'entry' || draft.part === 'figure' ? <Arrive still={step === 'entry'} style={s.credit}><FigureCredit /></Arrive> : null}
+              {step === 'entry' || draft.part === 'figure' ? <Arrive key={step === 'entry' ? 'entry' : 'part'} still={step === 'entry' && !walked} follows={walked} order={3} style={s.credit}><FigureCredit /></Arrive> : null}
             </View>
           )}
 
-          {step === 'note' ? <Answer draft={draft} lost={lost} short={short} onUndo={() => { if (lost) { onDraft(lost); setLost(null); } }} onChange={change} /> : null}
-          {step === 'review' && takenBack ? <W aria-live="polite" shade="action" testID="margin-taken-back" style={s.note}>Not sent. Change anything you like.</W> : null}
-          {step === 'review' || sending ? <ReadBack key={sending ? 'sending' : 'review'} draft={draft} locked={sending} still={takenBack} onChange={change} onEdit={fresh(() => onStep('note'))} /> : null}
+          {step === 'note' ? <Answer draft={draft} lost={lost} short={short} follows={walked && !!shownPart && !large} fresh={fresh} onUndo={() => { if (lost) { onDraft(lost); setLost(null); } }} onChange={change} /> : null}
+          {step === 'review' || sending ? <ReadBack draft={draft} locked={sending} onChange={change} onEdit={fresh(() => onStep('note'))} /> : null}
         </ScrollView>
       </View>
 
@@ -119,7 +125,10 @@ export function Write({ step, draft, going, takenBack, heading, fresh, onDraft, 
             <MainButton label="Check it over" testID="margin-to-review" disabled={!ready} reason="Choose what happened, or write a few words." onPress={fresh(() => onStep('review'))} />
           </>
         ) : step === 'review' ? (
-          <MainButton label="Send" icon="send" testID="margin-send" onPress={fresh(onSend)} />
+          <>
+            {takenBack ? <W aria-live="polite" testID="margin-taken-back" style={s.reason}>Not sent. Change anything you like.</W> : null}
+            <MainButton label="Send" icon="send" testID="margin-send" onPress={fresh(onSend)} />
+          </>
         ) : <Hold going={going} onUndo={onUndo} />}
       </Dock>
     </>
@@ -145,25 +154,27 @@ function PartList({ part, onPick }: { part: PartId | null; onPick: (id: PartId) 
 
 /* ---------------- what happened ---------------- */
 
-function Answer({ draft, lost, short, onUndo, onChange }: { draft: NoteDraft; lost: NoteDraft | null; short: boolean; onUndo: () => void; onChange: (draft: NoteDraft) => void }) {
+function Answer({ draft, lost, short, follows, fresh, onUndo, onChange }: { draft: NoteDraft; lost: NoteDraft | null; short: boolean; follows: boolean; fresh: Fresh; onUndo: () => void; onChange: (draft: NoteDraft) => void }) {
   const keys = useChoiceKeys();
   const part = partOf(draft.part);
   const phrases: readonly string[] = part ? part.phrases : ANYWHERE_PHRASES;
   return (
     <View style={s.answer}>
       {lost ? <Undo testID="margin-lost" text={`“${answerFor(lost.part, lost.phrase ?? '')}” was taken off, because it was about ${partOf(lost.part) ? `the ${partOf(lost.part)?.called}` : 'another part'}.`} onUndo={onUndo} /> : null}
-      <Arrive order={1}>
+      <Arrive follows={follows} order={1}>
         <View ref={keys} accessibilityRole="radiogroup" accessibilityLabel="What happened" style={s.choices}>
           {phrases.map((text, index) => (
             <Choice key={text} label={answerFor(draft.part, text)} testID={`margin-phrase-${index}`} picked={draft.phrase === text} hint={draft.phrase === text ? 'Tap again to take it off.' : undefined}
-              onPress={() => onChange({ ...draft, phrase: draft.phrase === text ? null : text })} />
+              onPress={fresh(() => onChange({ ...draft, phrase: draft.phrase === text ? null : text }))} />
           ))}
         </View>
       </Arrive>
-      <Arrive order={2} style={s.wordsBlock}>
-        <W role="bodyStrong">{draft.phrase ? 'Anything to add?' : 'Or say it in your own words'}</W>
+      <Arrive follows={follows} order={2} style={s.wordsBlock}>
+        <View>
+          <W role="bodyStrong">{draft.phrase ? 'Anything to add?' : 'Or say it in your own words'}</W>
+          <W role="meta" shade="soft" testID="margin-privacy">Please leave out passwords and health details.</W>
+        </View>
         <Words value={draft.words} short={short} onChangeText={(words) => onChange({ ...draft, words })} />
-        <W role="meta" shade="soft" testID="margin-privacy">Please leave out passwords and health details.</W>
       </Arrive>
     </View>
   );
@@ -189,38 +200,40 @@ function Words({ value, short, onChangeText }: { value: string; short: boolean; 
 
 /* ---------------- reading it back ---------------- */
 
-function ReadBack({ draft, locked, still, onChange, onEdit }: { draft: NoteDraft; locked: boolean; still: boolean; onChange: (draft: NoteDraft) => void; onEdit: () => void }) {
+function ReadBack({ draft, locked, onChange, onEdit }: { draft: NoteDraft; locked: boolean; onChange: (draft: NoteDraft) => void; onEdit: () => void }) {
   const { large, compact, height } = useFlowEnv();
   const words = draft.words.trim();
   const place = aboutPlace(draft);
   const roomy = !large && !compact && height >= report.letter.tallPage && words.length <= report.letter.maxLength;
   return (
     <View style={s.answer}>
-      <Arrive order={1} still={locked || still} style={s.read}>
+      <Arrive order={1} style={s.read}>
         <W role={large || compact ? 'sectionTitle' : 'exerciseTitle'} testID="margin-review-title">{aboutTitle(draft)}</W>
         {place ? <W role="meta" shade="soft">{place}</W> : null}
         {words ? <W role={roomy ? 'sectionTitle' : 'body'} testID="margin-review-words" style={[s.letter, roomy && calm.title.letter]}>{words}</W> : null}
-        {locked ? <W role="meta" shade="soft" style={s.letter}>{draft.details ? 'With app details' : 'Without app details'}</W>
-          : <TextAction label={words ? 'Edit' : 'Add your own words'} icon="pencil" testID="margin-edit" onPress={onEdit} style={s.start} />}
+        {/* While it is on its way it can't be edited, but its place stays, so nothing on the page moves. */}
+        <View style={[s.start, locked && s.unseen]} pointerEvents={locked ? 'none' : 'auto'} aria-hidden={locked} accessibilityElementsHidden={locked} importantForAccessibility={locked ? 'no-hide-descendants' : 'auto'}>
+          <TextAction label={words ? 'Edit' : 'Add your own words'} icon="pencil" testID={locked ? undefined : 'margin-edit'} disabled={locked} onPress={onEdit} />
+        </View>
       </Arrive>
-      {locked ? null : <Arrive order={2} still={still}><AppDetails included={draft.details} onChange={(details) => onChange({ ...draft, details })} /></Arrive>}
+      <Arrive order={2}><AppDetails included={draft.details} locked={locked} onChange={(details) => onChange({ ...draft, details })} /></Arrive>
     </View>
   );
 }
 
 /** Off unless the person turns it on. The whole row is the switch; what it would add is one tap away, and it always says whether it goes. */
-function AppDetails({ included, onChange }: { included: boolean; onChange: (included: boolean) => void }) {
+function AppDetails({ included, locked, onChange }: { included: boolean; locked: boolean; onChange: (included: boolean) => void }) {
   const tone = useTone();
   const [open, setOpen] = useState(false);
   return (
     <View testID="margin-details" style={[s.details, { backgroundColor: tone.lift }]}>
-      <Pressable testID="margin-details-switch" accessibilityRole="switch" accessibilityLabel="Send app details with it" accessibilityState={{ checked: included }} aria-checked={included}
+      <Pressable testID="margin-details-switch" accessibilityRole="switch" accessibilityLabel="Send app details with it" accessibilityState={{ checked: included, disabled: locked }} aria-checked={included} disabled={locked}
         onPress={() => { haptic('selection'); onChange(!included); }} style={({ pressed }) => [s.detailsRow, pressed && s.dim]}>
         <View style={s.grow}>
           <W role="bodyStrong">Send app details with it</W>
           <W role="meta" shade="soft" testID="margin-details-state">{included ? 'On. They go with this report.' : 'Off. They stay on this phone.'}</W>
         </View>
-        <Toggle on={included} />
+        <View style={locked && s.locked}><Toggle on={included} /></View>
       </Pressable>
       <TextAction label="What’s included" trailing={open ? 'chevron-up' : 'chevron-down'} expanded={open} testID="margin-details-summary" onPress={() => setOpen(!open)} style={s.start} />
       {open ? (
@@ -262,8 +275,13 @@ function Hold({ going, onUndo }: { going: boolean; onUndo: () => void }) {
   useEffect(() => {
     // A clock, not decoration, so it also runs with Reduce Motion, where it steps instead of sliding.
     spent.value = 0;
-    if (!reduce) spent.value = withTiming(1, { duration: report.motion.holdMs, easing: motionEasing.linear });
-    return () => cancelAnimation(spent);
+    if (!reduce) {
+      spent.value = withTiming(1, { duration: report.motion.holdMs, easing: motionEasing.linear });
+      return () => cancelAnimation(spent);
+    }
+    const steps = report.motion.holdMs / report.motion.holdStepMs;
+    const tick = setInterval(() => { spent.value = Math.min(1, spent.value + 1 / steps); }, report.motion.holdStepMs);
+    return () => clearInterval(tick);
   }, [reduce, spent]);
   const left = useAnimatedStyle(() => ({ transform: [{ scaleX: 1 - spent.value }] }));
   if (going) return <MainButton label="Sending" loading testID="margin-sending-button" />;
@@ -283,6 +301,8 @@ const s = StyleSheet.create({
   start: { alignSelf: 'flex-start' },
   reason: { textAlign: 'center', paddingBottom: calm.space.tight },
   dim: { opacity: calm.opacity.pressed },
+  locked: { opacity: report.opacity.ahead },
+  unseen: { opacity: calm.opacity.off },
   content: { flexGrow: 1, paddingBottom: calm.dock.fade + calm.space.near },
   header: { justifyContent: 'center', marginBottom: report.header.gap },
   titleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: calm.space.near },
@@ -300,7 +320,6 @@ const s = StyleSheet.create({
   measure: { opacity: calm.opacity.off },
   input: { ...StyleSheet.absoluteFill, padding: report.words.padding, color: calm.color.ink, textAlignVertical: 'top' },
 
-  note: { paddingTop: calm.space.base },
   read: { gap: calm.space.hair },
   letter: { paddingTop: calm.space.near },
   details: { borderRadius: calm.radius.sheet, borderCurve: 'continuous', paddingHorizontal: calm.space.wide, paddingVertical: calm.space.near },

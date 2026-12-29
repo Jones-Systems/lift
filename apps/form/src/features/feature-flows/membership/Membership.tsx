@@ -91,7 +91,7 @@ export function Membership({ state }: { state: MembershipState }) {
   const size = compact || large ? 'sectionTitle' : 'exerciseTitle';
 
   return (
-    <Room tone="linen" light={MEMBER_LIGHT[page === 'plans' ? 'plus' : page === 'have' ? 'have' : status === 'active' ? 'active' : unsure ? 'unknown' : 'member']} testID="membership">
+    <Room tone="linen" light={MEMBER_LIGHT[page === 'plans' ? plan ?? 'plus' : page === 'have' ? 'have' : status === 'active' ? 'active' : status === 'checking' ? 'checking' : unsure ? 'unknown' : 'member']} testID="membership">
       <ScrollView key={page} testID="membership-scroll" style={s.fill} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}
         contentContainerStyle={[s.content, floor && s.contentFloor, { paddingTop: insets.top + (short ? calm.space.near : calm.page.top) }]}>
         <View style={[s.words, floor && s.wordsFloor, short && s.wordsShort, { paddingHorizontal: gutter }]}>
@@ -125,7 +125,7 @@ export function Membership({ state }: { state: MembershipState }) {
           <Dock testID="membership-dock">
             {status === 'active' ? (
               <>
-                {managing ? <W aria-live="polite" style={s.centred} testID="membership-managing">In the app, this opens your Apple account settings, where you can change or cancel it.</W> : null}
+                {managing ? <Arrive><W aria-live="polite" style={s.centred} testID="membership-managing">In the app, this opens your Apple account settings, where you can change or cancel it.</W></Arrive> : null}
                 <MainButton label="Manage in the App Store" testID="membership-manage" onPress={() => setManaging(true)} />
                 <TextAction label="Restore or use a code" testID="membership-active-already" onPress={fresh(() => setPage('have'))} style={s.centre} />
               </>

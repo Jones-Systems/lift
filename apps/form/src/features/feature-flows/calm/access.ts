@@ -20,6 +20,24 @@ export function useFreshPress(screen: string) {
 
 const element = (ref: RefObject<View | null>) => (Platform.OS === 'web' ? (ref.current as unknown as HTMLElement | null) : null);
 
+let undoneAt = 0;
+/** Called when Undo is pressed, so the control that comes back can be given the keyboard. */
+export const noteUndone = () => { undoneAt = Date.now(); };
+
+/**
+ * Put on a control that appears where another one was just used. If the keyboard's place went with that one, it carries on from here.
+ * `after: 'undo'` is for controls that come back when a change is undone; they take it only then.
+ */
+export function useTakesOver(after: 'change' | 'undo' | false): RefObject<View | null> {
+  const ref = useRef<View>(null);
+  useEffect(() => {
+    if (!after || (after === 'undo' && Date.now() - undoneAt > calm.doubleTapMs)) return;
+    const own = element(ref);
+    if (own && (!document.activeElement || document.activeElement === document.body)) own.focus({ preventScroll: true });
+  }, [after]);
+  return ref;
+}
+
 /** Put on a radio group: Space picks, the arrow keys move and pick, and the group is one stop for Tab. */
 export function useChoiceKeys(): RefObject<View | null> {
   const ref = useRef<View>(null);

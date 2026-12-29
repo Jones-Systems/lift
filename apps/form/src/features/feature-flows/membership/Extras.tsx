@@ -2,8 +2,9 @@
 // reviewed squat, check in with a group. One stage holds them, so changing between them never moves the page.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native';
-import Reanimated, { cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import { GradientFill, T, useFlowEnv } from '../kit';
+import Reanimated, { cancelAnimation, interpolateColor, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import { typeStyles } from '../../../variants/a/theme';
+import { GradientFill, T, useFlowEnv, useTextPoints } from '../kit';
 import { haptic, motionEasing, springConfig, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { useChoiceKeys } from '../calm/access';
@@ -23,13 +24,12 @@ type ExtraId = (typeof EXTRAS)[number]['id'];
 
 /** The names of the three, and under them the floor: deep, edge to edge and down to the foot of the page, with one example on it. */
 export function Extras({ title }: { title: string }) {
-  const { height, large, compact, gutter } = useFlowEnv();
+  const { height, large, gutter } = useFlowEnv();
   const [at, setAt] = useState<ExtraId>('review');
   // Held here, so an example keeps what was done in it while the others are looked at.
   const [ask, setAsk] = useState(0);
   const [mine, setMine] = useState(false);
   const [cheered, setCheered] = useState(false);
-  const keys = useChoiceKeys();
   const short = height < member.stage.short;
   const c = tones.deep;
   const about = EXTRAS.find((item) => item.id === at) ?? EXTRAS[0];
@@ -39,12 +39,10 @@ export function Extras({ title }: { title: string }) {
     <View style={s.extras} testID="membership-included">
       <Arrive order={1} style={[s.extrasHead, { paddingHorizontal: gutter }]}>
         <W role="bodyStrong" accessibilityRole="header" aria-level={2}>{title}</W>
-        <View ref={keys} accessibilityRole="radiogroup" accessibilityLabel={title} style={[s.tabs, large && s.tabsTall]}>
-          {EXTRAS.map((item) => <Tab key={item.id} name={item.name} on={item.id === at} snug={compact} testID={`membership-extra-${item.id}`} onPress={() => setAt(item.id)} />)}
-        </View>
+        <Tabs title={title} at={at} onPick={setAt} />
       </Arrive>
       <View style={[s.floor, { backgroundColor: c.foot }]}>
-        <View style={[s.floorLight]}><GradientFill stops={[[0, c.top, 1], [1, c.foot, 1]]} /></View>
+        <View style={s.floorLight} pointerEvents="none" aria-hidden><GradientFill stops={[[0, c.top, 1], [1, c.foot, 1]]} /></View>
         <On tone="deep">
           <Arrive key={at} style={[s.stage, short && s.stageShort, { paddingHorizontal: gutter }]}>
             {beside ? null : <W role="meta" shade="soft" testID="membership-extra-about">{short ? about.brief : about.about}</W>}
@@ -57,20 +55,58 @@ export function Extras({ title }: { title: string }) {
   );
 }
 
-function Tab({ name, on, snug, onPress, testID }: { name: string; on: boolean; snug: boolean; onPress: () => void; testID: string }) {
+/** The name turns light only as the dark fill arrives under it, so it can be read all the way through. */
+function TabName({ name, place, on, x, y }: { name: string; place?: Place; on: boolean; x: SharedValue<number>; y: SharedValue<number> }) {
   const tone = useTone();
+  const { emulated } = useFlowEnv();
+  const points = useTextPoints('bodyStrong');
+  const ink = useAnimatedStyle(() => {
+    const under = place ? 1 - Math.min(1, Math.abs(x.value - place.x) / place.width + Math.abs(y.value - place.y) / place.height) : on ? 1 : 0;
+    return { color: interpolateColor(under, [member.tab.turnFrom, member.tab.turnTo], [tone.text, tones.deep.text]) };
+  });
+  return <Reanimated.Text allowFontScaling={!emulated} style={[typeStyles.bodyStrong, points, ink]}>{name}</Reanimated.Text>;
+}
+
+type Place = Readonly<{ x: number; y: number; width: number; height: number }>;
+
+/** One control with three names. The dark fill slides to the one that is picked. */
+function Tabs({ title, at, onPick }: { title: string; at: ExtraId; onPick: (id: ExtraId) => void }) {
+  const tone = useTone();
+  const { large, compact } = useFlowEnv();
+  const reduce = useReduceMotion();
+  const keys = useChoiceKeys();
+  const [places, setPlaces] = useState<Partial<Record<ExtraId, Place>>>({});
+  const to = places[at];
+  const [x, y, width, height] = [useSharedValue(0), useSharedValue(0), useSharedValue(0), useSharedValue(0)];
+  const placed = useRef(false);
+  useEffect(() => {
+    if (!to) return;
+    const go = (value: number) => (reduce || !placed.current ? value : withSpring(value, calm.slide));
+    x.value = go(to.x); y.value = go(to.y); width.value = go(to.width); height.value = go(to.height);
+    placed.current = true;
+  }, [height, reduce, to, width, x, y]);
+  const fill = useAnimatedStyle(() => ({ width: width.value, height: height.value, transform: [{ translateX: x.value }, { translateY: y.value }] }));
   return (
-    <Pressable testID={testID} accessibilityRole="radio" accessibilityLabel={name} accessibilityState={{ checked: on }} aria-checked={on} onPress={() => { haptic('selection'); onPress(); }}
-      style={({ pressed }) => [s.tab, snug && s.tabSnug, { backgroundColor: on ? tones.deep.top : pressed ? tone.liftPressed : tone.lift }]}>
-      <T role="bodyStrong" style={{ color: on ? tones.deep.text : tone.text }}>{name}</T>
-    </Pressable>
+    <View ref={keys} accessibilityRole="radiogroup" accessibilityLabel={title} style={[s.tabs, large && s.tabsTall, { backgroundColor: tone.lift, borderColor: tone.quietEdge }]}>
+      <Reanimated.View pointerEvents="none" style={[s.tabFill, { backgroundColor: tones.deep.top }, fill]} />
+      {EXTRAS.map((item) => {
+        const on = item.id === at;
+        return (
+          <Pressable key={item.id} testID={`membership-extra-${item.id}`} accessibilityRole="radio" accessibilityLabel={item.name} accessibilityState={{ checked: on }} aria-checked={on}
+            onLayout={(event) => { const { x: left, y: top, width: wide, height: tall } = event.nativeEvent.layout; setPlaces((was) => ({ ...was, [item.id]: { x: left, y: top, width: wide, height: tall } })); }}
+            onPress={() => { haptic('selection'); onPick(item.id); }} style={({ pressed }) => [s.tab, compact && s.tabSnug, pressed && s.dim, on && !to && { backgroundColor: tones.deep.top }]}>
+            <TabName name={item.name} place={places[item.id]} on={on} x={x} y={y} />
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
 /* ---------------- the coach ---------------- */
 
 const QUESTIONS = [
-  { ask: 'Is 60 kg right today?', answer: 'Last week you did 8 reps at 60 kg and could have done two more. Stay at 60 kg and aim for 9.' },
+  { ask: 'Is 60 kg right today?', answer: 'Last week you did 8 reps at 60 kg with two to spare. Stay there and aim for 9.' },
   { ask: 'My knee feels sore', answer: 'Leave the squats today and do your bench press and rows instead. If it’s still sore in a few days, see a doctor or physiotherapist.' },
   { ask: 'I only have 20 minutes', answer: 'Do the squat and the row, three sets of each. That keeps your week on track.' },
 ] as const;
@@ -120,7 +156,8 @@ function ReviewSample({ short, about }: { short: boolean; about: string | null }
     return () => cancelAnimation(at);
   }, [at, reduce]);
   const set = (next: number) => { cancelAnimation(at); at.value = Math.min(LAST, Math.max(0, next)); };
-  const drag = (event: GestureResponderEvent) => { if (width) set(((event.nativeEvent.locationX ?? 0) / width) * LAST); };
+  // The knob's middle goes to the finger, all the way to both ends.
+  const drag = (event: GestureResponderEvent) => { if (width) set((((event.nativeEvent.locationX ?? 0) - member.review.handle / 2) / (width - member.review.handle)) * LAST); };
   // A sideways drag on the person moves the squat too; an upward one still scrolls the page.
   const across = useRef(0);
   across.current = width;
@@ -146,6 +183,7 @@ function ReviewSample({ short, about }: { short: boolean; about: string | null }
   const keyboard = Platform.OS === 'web' ? { tabIndex: 0 as const, onKeyDown: (event: { key: string; preventDefault: () => void }) => {
     const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
     if (by) { event.preventDefault(); step(by); }
+    if (event.key === 'Home' || event.key === 'End') { event.preventDefault(); set(event.key === 'Home' ? 0 : LAST); }
   } } : null;
   const finding = (
     <View style={[s.finding, (large || tight) && s.findingTall]}>
@@ -171,7 +209,7 @@ function ReviewSample({ short, about }: { short: boolean; about: string | null }
   return (
     <View style={s.sample} testID="membership-sample-review">
       {tight ? <View style={s.together}><View style={s.grow}>{finding}</View>{person}</View> : person}
-      <View testID="membership-review-slider" accessible accessibilityRole="adjustable" accessibilityLabel="Move through the squat" accessibilityValue={{ min: 0, max: LAST, now: frame, text: depthOf(frame) }}
+      <View testID="membership-review-slider" accessible accessibilityRole="adjustable" accessibilityLabel="Move through the squat" accessibilityValue={{ min: 0, max: LAST, now: frame, text: depthOf(frame) }} aria-valuemin={0} aria-valuemax={LAST} aria-valuenow={frame} aria-valuetext={depthOf(frame)}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(event) => step(event.nativeEvent.actionName === 'increment' ? 1 : -1)} {...keyboard}
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false}
         onResponderGrant={drag} onResponderMove={drag} style={s.slider}>
@@ -209,12 +247,12 @@ function GroupSample({ mine, cheered, onMine, onCheered }: { mine: boolean; chee
           {Array.from({ length: group.size }, (_, index) => <Bar key={index} order={index} on={index < count} />)}
         </View>
         {mine ? <Undo testID="membership-group-mine" text="You’re counted for this week." onUndo={() => onMine(false)} />
-          : <QuietAction label="I trained today" testID="membership-group-check" onPress={() => onMine(true)} style={s.start} />}
+          : <QuietAction label="I trained today" testID="membership-group-check" returns onPress={() => onMine(true)} style={s.start} />}
       </View>
       <View style={s.message}>
         <W>“Back after two weeks away. It felt good to lift again.”</W>
         {cheered ? <Undo testID="membership-group-cheered" text="You said “Good to have you back”." onUndo={() => onCheered(false)} />
-          : <QuietAction label="Say “Good to have you back”" testID="membership-group-cheer" onPress={() => onCheered(true)} style={s.start} />}
+          : <QuietAction label="Say “Good to have you back”" testID="membership-group-cheer" returns onPress={() => onCheered(true)} style={s.start} />}
       </View>
     </View>
   );
@@ -240,10 +278,12 @@ const s = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   extras: { flexGrow: 1, gap: calm.space.base },
   extrasHead: { gap: calm.space.near },
-  tabs: { flexDirection: 'row', gap: calm.space.small },
-  tabsTall: { flexWrap: 'wrap' },
+  tabs: { flexDirection: 'row', borderRadius: calm.radius.sheet, borderCurve: 'continuous', borderWidth: calm.border.control, padding: member.tab.inset },
+  tabsTall: { flexDirection: 'column' },
+  tabFill: { position: 'absolute', left: 0, top: 0, borderRadius: calm.radius.sheet, borderCurve: 'continuous' },
+  dim: { opacity: calm.opacity.pressed },
   tabSnug: { paddingHorizontal: member.tab.paddingXSnug },
-  tab: { flexGrow: 1, minHeight: member.tab.minHeight, paddingHorizontal: member.tab.paddingX, paddingVertical: calm.space.small, borderRadius: calm.radius.pill, alignItems: 'center', justifyContent: 'center' },
+  tab: { flexGrow: 1, minHeight: member.tab.minHeight, paddingHorizontal: member.tab.paddingX, paddingVertical: calm.space.small, borderRadius: calm.radius.sheet, alignItems: 'center', justifyContent: 'center' },
   floor: { flexGrow: 1, borderTopLeftRadius: member.stage.radius, borderTopRightRadius: member.stage.radius, borderCurve: 'continuous', overflow: 'hidden' },
   floorLight: { ...StyleSheet.absoluteFill },
   stage: { flexGrow: 1, paddingTop: member.stage.paddingTop, paddingBottom: calm.space.base, gap: calm.space.near },

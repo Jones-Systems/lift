@@ -2,7 +2,7 @@
 // the part of the page that matters now, dims when something is uncertain and settles when it is done. It never holds anything up.
 import { createContext, useContext, useEffect, useId, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { fadeTiming, motionEasing, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
@@ -22,8 +22,10 @@ export function Room({ tone, light, children, testID }: { tone: ToneName; light:
   const c = tones[tone];
   return (
     <View testID={testID} style={[s.page, { backgroundColor: c.foot }]}>
-      <GradientFill stops={[[0, c.top, 1], [1, c.foot, 1]]} />
-      <Glow light={light} color={c.glow} opacity={c.glowOpacity} />
+      <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.ground}>
+        <GradientFill stops={[[0, c.top, 1], [1, c.foot, 1]]} />
+        <Glow light={light} color={c.glow} opacity={c.glowOpacity * calm.light.strongest} />
+      </View>
       <ToneContext.Provider value={tone}>{children}</ToneContext.Provider>
     </View>
   );
@@ -46,9 +48,9 @@ function Glow({ light, color, opacity }: { light: Light; color: string; opacity:
     strength.value = withTiming(light.strength ?? 1, fadeTiming(reduce, calm.light.fadeMs));
     return () => { cancelAnimation(x); cancelAnimation(y); cancelAnimation(strength); };
   }, [light.x, light.y, light.strength, reduce, strength, x, y]);
-  const style = useAnimatedStyle(() => ({ opacity: strength.value, transform: [{ translateX: x.value * width - size / 2 }, { translateY: y.value * height - size / 2 }] }));
+  const style = useAnimatedStyle(() => ({ opacity: strength.value / calm.light.strongest, transform: [{ translateX: x.value * width - size / 2 }, { translateY: y.value * height - size / 2 }] }));
   return (
-    <Reanimated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.glow, { width: size, height: size }, style]}>
+    <Reanimated.View pointerEvents="none" style={[s.glow, { width: size, height: size }, style]}>
       <Svg width="100%" height="100%">
         <Defs>
           <RadialGradient id={`${id}-glow`} cx="50%" cy="50%" r="50%">
@@ -67,18 +69,26 @@ function Glow({ light, color, opacity }: { light: Light; color: string; opacity:
  * A group of the page coming into the light, once, when it first appears. It can be used from its first frame: only its own opacity
  * and a few points of travel change, and `still` leaves both alone.
  */
-export function Arrive({ order = 0, still, children, style, testID }: { order?: number; still?: boolean; children: ReactNode; style?: object | null; testID?: string }) {
+export function Arrive({ order = 0, still, follows, children, style, testID }: {
+  order?: number; still?: boolean;
+  /** Something else is on its way through this place, so this comes up just after it. */
+  follows?: boolean; children: ReactNode; style?: object | null; testID?: string }) {
   const reduce = useReduceMotion();
   const at = useSharedValue(still ? 1 : 0);
   useEffect(() => {
-    if (!still) at.value = withDelay(reduce ? 0 : order * calm.arrive.step, reduce ? withTiming(1, fadeTiming(true)) : withTiming(1, timingConfig(calm.arrive.ms, false, motionEasing.standard)));
+    if (!still) {
+      const wait = (follows ? (reduce ? calm.follow.waitCalmMs : calm.follow.waitMs) : 0) + (reduce ? 0 : order * calm.arrive.step);
+      at.value = withDelay(wait, reduce ? withTiming(1, fadeTiming(true)) : withTiming(1, timingConfig(follows ? calm.follow.ms : calm.arrive.ms, false, motionEasing.standard)), ReduceMotion.Never);
+    }
     return () => { cancelAnimation(at); at.value = 1; };
-  }, [at, order, reduce, still]);
-  const come = useAnimatedStyle(() => ({ opacity: calm.arrive.from + at.value * (1 - calm.arrive.from), transform: [{ translateY: reduce ? 0 : (1 - at.value) * calm.arrive.rise }] }));
+  }, [at, follows, order, reduce, still]);
+  const from = follows ? calm.opacity.off : calm.arrive.from;
+  const come = useAnimatedStyle(() => ({ opacity: from + at.value * (1 - from), transform: [{ translateY: reduce ? 0 : (1 - at.value) * calm.arrive.rise }] }));
   return <Reanimated.View testID={testID} style={[style, come]}>{children}</Reanimated.View>;
 }
 
 const s = StyleSheet.create({
   page: { flex: 1, overflow: 'hidden' },
+  ground: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
   glow: { position: 'absolute' },
 });

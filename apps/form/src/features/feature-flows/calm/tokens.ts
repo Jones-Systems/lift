@@ -8,21 +8,21 @@ export type ToneName = 'deep' | 'linen';
 
 const deep = {
   /** Page, top to bottom. */
-  top: '#2c4f49', foot: '#152e2a',
-  text: '#f7f1e5', soft: '#d3ded7', action: '#f5e3bd',
+  top: '#294b45', foot: '#142c28',
+  text: '#f7f1e5', soft: '#dfe8e2', action: '#f5e3bd',
   /** The main button and the words on it. */
   main: '#f5e6c8', mainPressed: '#e6d3ae', onMain: '#1b332f',
   /** Raised and pressed quiet surfaces on the tone. */
-  lift: '#3b5e57', liftPressed: '#43645d', edge: '#6f8d84',
+  lift: '#3b5e57', liftPressed: '#43645d', edge: '#8fa89f', quietEdge: '#3b5e57',
   off: '#31524c', offText: '#b4c4bb',
-  glow: '#e9cf9b', glowOpacity: 0.3,
+  glow: '#e9cf9b', glowOpacity: 0.16,
 } as const;
 
 const linen = {
   top: '#f6efe2', foot: '#e5e5d8',
   text: '#1f3733', soft: '#52655e', action: '#155c4f',
   main: '#1d5a4e', mainPressed: '#164539', onMain: '#fffaf0',
-  lift: '#fffcf5', liftPressed: '#ece7d8', edge: '#8a9a90',
+  lift: '#fffcf5', liftPressed: '#ece7d8', edge: '#74857b', quietEdge: '#a3b0a6',
   off: '#e3e0d2', offText: '#55645d',
   glow: '#ffffff', glowOpacity: 0.75,
 } as const;
@@ -63,13 +63,23 @@ export const calm = {
   undo: { minHeight: 48, gap: 12, paddingX: 16 },
   opacity: { pressed: 0.7, off: 0, on: 1 },
   /** The light: an oval this many times the page's width, moved with a slow spring that never bounces. */
-  light: { size: 1.9, spring: { stiffness: 42, damping: 15, mass: 1 }, fadeMs: 900 },
+  light: { size: 1.9, strongest: 1.3, spring: { stiffness: 42, damping: 15, mass: 1 }, fadeMs: 900 },
   arrive: { ms: 420, step: 60, rise: 10, from: 0.5 },
+  /** A group that has to let something else pass first: unseen, though it can already be used, for this long. */
+  follow: { waitMs: 130, waitCalmMs: 260, ms: 300 },
+  /** The dark fill that slides under the picked name. */
+  slide: { stiffness: 260, damping: 30, mass: 1 },
   /** How long a new screen's main action ignores what may be the second half of a double tap. */
   doubleTapMs: 450,
   border: { none: 0, control: 1.5, focus: 2 },
   divider: t.stroke.divider,
 } as const;
+
+/** One opaque color with another laid over it at `share` strength. */
+function blend(under: string, over: string, share: number) {
+  const part = (color: string, at: number) => parseInt(color.slice(at, at + 2), 16);
+  return `#${[1, 3, 5].map((at) => Math.round(part(under, at) * (1 - share) + part(over, at) * share).toString(16).padStart(2, '0')).join('')}`;
+}
 
 /** Text and background pairs these flows use. Each must meet WCAG AA (4.5:1); the renderer test measures them. */
 export const calmTextPairs: readonly { name: string; text: string; background: string }[] = [
@@ -86,4 +96,6 @@ export const calmTextPairs: readonly { name: string; text: string; background: s
     name: `${text} on ${ground}`, text: calm.color[text], background: calm.color[ground],
   }))),
   { name: 'amber on deep', text: calm.color.amber, background: tones.deep.top },
+  { name: 'amber on the light of Your reports', text: calm.color.amber, background: blend(tones.deep.top, tones.deep.glow, tones.deep.glowOpacity * 0.7) },
+  ...(['text', 'soft', 'action'] as const).map((text) => ({ name: `deep: ${text} in the strongest light`, text: tones.deep[text], background: blend(tones.deep.top, tones.deep.glow, tones.deep.glowOpacity * calm.light.strongest) })),
 ];

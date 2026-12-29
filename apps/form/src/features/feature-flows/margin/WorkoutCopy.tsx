@@ -1,8 +1,8 @@
 // A copy of the workout screen the person came from. Each part of it can be tapped. The part that was tapped stays lit and travels to
 // the top of the page while the rest goes dark, so it is always clear what the report is about.
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Icon } from '../../shared/icons';
 import { fadeTiming, haptic, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
@@ -33,7 +33,7 @@ export function WorkoutCopy({ plan, part, lone, focusHeight, onPick, onLone, res
   return (
     <View style={{ width: plan.width, height: lone ? focusHeight : plan.height }} pointerEvents="box-none">
       <Reanimated.View pointerEvents="none" style={[s.ground, { width: plan.width, height: plan.height }, ground]}>
-        <View accessible={!lone} accessibilityLabel={`${SAMPLE_SCREEN.exercise}. ${SAMPLE_SCREEN.place}`} accessibilityElementsHidden={lone} importantForAccessibility={lone ? 'no-hide-descendants' : 'yes'}
+        <View accessible={!lone} accessibilityLabel={`${SAMPLE_SCREEN.exercise}. ${SAMPLE_SCREEN.place}`} accessibilityElementsHidden={lone} aria-hidden={lone} importantForAccessibility={lone ? 'no-hide-descendants' : 'yes'}
           style={[s.head, place(plan.head)]}>
           <T fixed role="bodyStrong" style={s.ink}>{SAMPLE_SCREEN.exercise}</T>
           <T fixed role="meta" style={s.soft}>{SAMPLE_SCREEN.place}</T>
@@ -61,6 +61,7 @@ function Part({ id, name, order, rect, width, tight, chosen, lone, focusHeight, 
   const shown = useSharedValue(lone && !chosen ? 0 : 1);
   const lit = useSharedValue(alone ? 1 : 0);
   const pass = useSharedValue(0);
+  const settled = useRef(false);
   const top = alone ? 0 : rect.y;
   const tall = alone ? focusHeight : rect.h;
   const left = alone ? 0 : rect.x;
@@ -68,8 +69,13 @@ function Part({ id, name, order, rect, width, tight, chosen, lone, focusHeight, 
   useEffect(() => {
     const to = (value: number) => (reduce ? value : withSpring(value, report.motion.focus));
     y.value = to(top); x.value = to(left); height.value = to(tall); wide.value = to(across);
-    lit.value = withTiming(alone ? 1 : 0, fadeTiming(reduce, report.motion.dimMs));
-    shown.value = withTiming(lone && !chosen ? 0 : 1, fadeTiming(reduce, report.motion.dimMs));
+    // It keeps its own ground until it is back in its place, so it never lies over the others as bare outlines.
+    lit.value = withDelay(alone || reduce ? 0 : report.motion.settleMs, withTiming(alone ? 1 : 0, fadeTiming(reduce, report.motion.dimMs)));
+    // With Reduce Motion the part does not travel: the screen fades away first, then the part is there at the top.
+    const moved = reduce && chosen && settled.current;
+    if (moved) shown.value = 0;
+    shown.value = moved ? withDelay(report.motion.dimMs, withTiming(1, fadeTiming(true)), ReduceMotion.Never) : withTiming(lone && !chosen ? 0 : 1, fadeTiming(reduce, report.motion.dimMs));
+    settled.current = true;
   }, [across, alone, chosen, height, left, lit, lone, reduce, shown, tall, top, wide, x, y]);
   useEffect(() => {
     if (reduce || lone || resting) return undefined;
@@ -89,18 +95,29 @@ function Part({ id, name, order, rect, width, tight, chosen, lone, focusHeight, 
       <Pressable testID={gone ? undefined : lone ? 'margin-change-part' : `margin-part-${id}`} accessibilityRole="button" focusable={!gone} disabled={gone}
         accessibilityLabel={lone ? `${name}. Choose another part` : `${name}. Report a problem with this`} onPress={onPress}
         style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [s.press, !lone && (pressed || hovered) && s.touched, !lone && chosen && s.chosen]}>
-        <Picture id={id} rect={rect} tight={tight} focusHeight={alone ? focusHeight : rect.h} />
+        {id === 'figure' ? <Figure rect={rect} height={height} /> : <Picture id={id} tight={tight} />}
       </Pressable>
       <Reanimated.View pointerEvents="none" style={[s.pass, passing]} />
     </Reanimated.View>
   );
 }
 
+const mute = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, 'aria-hidden': true, pointerEvents: 'none' as const };
+
+/** The person is drawn once, at the size of the full screen, and gets smaller or larger with the space around them. */
+function Figure({ rect, height }: { rect: Rect; height: SharedValue<number> }) {
+  const fit = useAnimatedStyle(() => ({ transform: [{ scale: height.value / rect.h }] }));
+  return (
+    <View {...mute} style={[s.picture, s.figure]}>
+      <Reanimated.View style={fit}><SquatStill width={rect.w * p.ground} height={rect.h * p.ground} /></Reanimated.View>
+    </View>
+  );
+}
+
 /** What the part looks like on the workout screen. Its text is part of a picture, so it keeps its size; the name is read aloud. */
-function Picture({ id, rect, tight, focusHeight }: { id: PartId; rect: Rect; tight: boolean; focusHeight: number }) {
+function Picture({ id, tight }: { id: Exclude<PartId, 'figure'>; tight: boolean }) {
   const value = tight ? 'sectionTitle' : 'value';
   const face = { fontFamily: calm.title.small.fontFamily };
-  const mute = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, 'aria-hidden': true, pointerEvents: 'none' as const };
   if (id === 'timer') {
     return (
       <View {...mute} style={s.picture}>
@@ -111,9 +128,6 @@ function Picture({ id, rect, tight, focusHeight }: { id: PartId; rect: Rect; tig
         <View style={s.track}><View style={[s.fill, { width: `${SAMPLE_SCREEN.restShare * 100}%` }]} /></View>
       </View>
     );
-  }
-  if (id === 'figure') {
-    return <View {...mute} style={[s.picture, s.figure]}><SquatStill width={rect.w * p.ground} height={focusHeight * p.ground} /></View>;
   }
   if (id === 'sets') {
     return (

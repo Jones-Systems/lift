@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, semanticIcon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
-import type { useFreshPress } from '../calm/access';
+import { useTakesOver, type useFreshPress } from '../calm/access';
 import { Dock, MainButton, QuietAction, RoundButton, TextAction, Undo, W } from '../calm/controls';
 import { TEAM_NAME } from '../calm/names';
 import { Arrive, useTone } from '../calm/Room';
@@ -79,10 +79,11 @@ function ReportRow({ row, open, onToggle, onSend, onEdit, onRemove, onOpen }: {
   const { large } = useFlowEnv();
   const chevron = useGlyph('inline');
   const { kept } = row;
+  const back = useTakesOver(kept ? 'undo' : false);
   const stage = kept ? KEPT[kept.at === 'sent' ? 'failed' : kept.at] : STAGES[row.stage].name;
   return (
     <View testID={`margin-notes-item-${row.id}`} style={[s.row, kept || open ? [s.raised, { backgroundColor: tone.lift }] : null]}>
-      <Pressable testID={`margin-notes-open-${row.id}`} accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} accessibilityLabel={`${row.title}. ${row.when}. ${stage}`}
+      <Pressable ref={back} testID={`margin-notes-open-${row.id}`} accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} accessibilityLabel={`${row.title}. ${row.when}. ${stage}`}
         onPress={onToggle} style={({ pressed }) => [s.rowHead, pressed && s.dim]}>
         <View style={s.rowTitle}>
           <W role="bodyStrong" style={s.grow}>{row.title}</W>
