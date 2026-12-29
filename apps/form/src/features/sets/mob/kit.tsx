@@ -115,8 +115,8 @@ export function Marked({ mark, children, ink = 'calm', r = 12, px = 0 }: { mark:
   const { c } = useTheme(), still = useReduceMotion(), [x] = useState(() => new Animated.Value(0)), first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } x.setValue(1); Animated.timing(x, { toValue: 0, duration: ms.mark, delay: still ? ms.mark : 300, useNativeDriver: false }).start(); }, [mark, x, still]);
   return (
-    <View style={boxStyle({ r, px, clip: true }, c)}>
-      <Animated.View pointerEvents="none" style={[boxStyle({ cover: true, bg: ink }, c), { opacity: x }]} />{children}
+    <View style={boxStyle({ px }, c)}>
+      <Animated.View pointerEvents="none" style={[boxStyle({ cover: true, halo: true, r, bg: ink }, c), { opacity: x }]} />{children}
     </View>
   );
 }

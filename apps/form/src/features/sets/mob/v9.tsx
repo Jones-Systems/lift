@@ -59,7 +59,7 @@ function When({ f }: { f: Flow<X> }) {
         <Side g={6} label="Days" to={(x.day - 3) * (tile + 6)}>{DAYS.map(([d, date], i) => <Tap key={d} id={`day-${i}`} role="tab" on={x.day === i} label={`${LONG[d]}, ${x.week ? onDate(i, x.week) : date}`} onPress={() => f.put({ x: { day: i, time: i === 0 && !x.week && x.time !== null && x.time < NOW ? null : x.time } })} mid wide={tile} tall={60} r={r.chip} bg={x.day === i ? 'calm' : undefined}><T kind="small" ink="soft">{i === 0 && !x.week ? 'Today' : d}</T><T kind="head" tab>{(x.week ? onDate(i, x.week) : date).split(' ')[1]}</T></Tap>)}</Side>
         {PARTS.map((p) => (
           <Box key={p.name} mt={14} g={6}><T kind="small" ink="soft">{p.name}</T>
-            <Box row g={6}>{p.times.map((t) => { const gone = t < left, on = x.time === t && !gone; return <Tap key={t} id={`at-${t}`} role="radio" on={on} off={gone} dim={gone ? 0.35 : undefined} label={`${clock(t)} ${half(t)}${gone ? ', already past' : ''}`} onPress={() => f.put({ x: { time: t } })} mid fill={1} r={r.chip} px={2} ring={on ? 'accent' : 'line'} bg={on ? 'accent' : undefined}><T tab strong={on} ink={on ? 'onAccent' : 'ink'} maxFontSizeMultiplier={1.4} numberOfLines={1}>{clock(t)}</T></Tap>; })}</Box></Box>
+            <Box row g={6}>{p.times.map((t) => { const gone = t < left, on = x.time === t && !gone; return <Tap key={t} id={`at-${t}`} role="radio" on={on} off={gone} dim={gone ? 0.35 : undefined} label={`${clock(t)} ${half(t)}${gone ? ', already past' : ''}`} onPress={() => f.put({ x: { time: t } })} mid fill={1} r={r.chip} px={2} ring={on ? 'accent' : 'line'} bg={on ? 'accent' : undefined} tall={54}><T strong={on} ink={on ? 'onAccent' : 'ink'} maxFontSizeMultiplier={1.4} numberOfLines={1}>{clock(t)}</T></Tap>; })}</Box></Box>
         ))}
       </Scroll>
       <Foot>
@@ -81,8 +81,9 @@ function Held({ f }: { f: Flow<X> }) {
       <Bar onBack={f.canBack ? f.back : undefined} onLater={f.later} />
       <Scroll>
         {f.s.resumed ? <T kind="small" ink="soft">Your time is still held.</T> : null}
-        <Box bg="calm" r={r.panel} p={18} g={2}><T ink="soft">{`${dayOf(x)}, ${DAYS[x.day][1]}`}</T><Box row base wrap g={8} label={span(x.time ?? 450, a.minutes)}><T kind="figure" tab>{clock(x.time ?? 450)}</T><T kind="head" tab>{`to ${clock((x.time ?? 450) + a.minutes)} ${half((x.time ?? 450) + a.minutes)}`}</T></Box><T>{`${plan.length} movements. Have ready: ${THINGS[a.place].charAt(0).toLowerCase()}${THINGS[a.place].slice(1)}.`}</T>
-          <Box row wrap g={16} mt={4}><Say id="move" label="Move it" onPress={f.canBack ? f.back : () => f.go('when')} /><Say id="cancel" label="Let it go" ink="ink" onPress={cancel} /></Box></Box>
+        <Box bg="calm" r={r.panel} px={18} pt={16} pb={8} g={2}><T ink="soft">{`${dayOf(x)}, ${DAYS[x.day][1]}`}</T><Box row base wrap g={8} label={span(x.time ?? 450, a.minutes)}><T kind="figure">{clock(x.time ?? 450)}</T><T kind="head">{`to ${clock((x.time ?? 450) + a.minutes)} ${half((x.time ?? 450) + a.minutes)}`}</T></Box><T>{`${plan.length} movements. Have ready: ${THINGS[a.place].charAt(0).toLowerCase()}${THINGS[a.place].slice(1)}.`}</T>
+          <Box row wrap g={16} mt={4}><Say id="move" label="Move it" onPress={f.canBack ? f.back : () => f.go('when')} /><Say id="cancel" label="Let it go" onPress={cancel} />
+            <Say id="calendar" label="Add to calendar" onPress={() => sheet({ title: 'Add to calendar', body: (close) => <Box g={12} pb={8}><T>{`${whenOf(f)}. Your phone’s own calendar opens here. This preview adds nothing.`}</T><Button id="calendar-ok" label="Done" onPress={close} /></Box> })} /></Box></Box>
         <Box mt={16} mb={2}><T ink="soft">Now, or just before you start</T></Box>
         {(['place', 'level'] as const).map((t) => <Box key={t}>{row(`tell-${t}`, t === 'place' ? 'Where you’ll be' : 'How used to it you are', said(f.s.a, t) ?? '', f.s.a[t] !== null, () => setTopic(topic === t ? null : t), topic === t)}{topic === t ? <Rise><Box pb={10} g={8}><TopicChips f={f} topic={t} />{f.s.note ? <Changed text={f.s.note} onUndo={f.undo} /> : <T kind="small" ink="soft">{TOPIC_ASK[t]}</T>}</Box></Rise> : null}</Box>)}
         {row('tell-health', 'One health question', f.s.health === 'clear' || f.s.health === 'seen' ? 'Answered' : '', f.s.health === 'clear' || f.s.health === 'seen', () => f.go('health'))}
@@ -91,7 +92,6 @@ function Held({ f }: { f: Flow<X> }) {
       <Foot>
         <Tap id="remind" role="checkbox" on={x.remind} label="Remind me ten minutes before" onPress={() => f.put({ x: { remind: !x.remind } })} row g={12}><Box mid wide={28} tall={28} r={9} bg={x.remind ? 'accent' : 'tint'}>{x.remind ? <Glyph name="check" ink="onAccent" small /> : null}</Box><Box shrink fill={1}><T>Remind me ten minutes before</T></Box></Tap>
         <Button id="held-done" label="That’s all for now" onPress={() => f.go('home')} />
-        <Say id="calendar" mid label="Put it in my calendar" onPress={() => sheet({ title: 'Add to calendar', body: (close) => <Box g={12} pb={8}><T>{`${whenOf(f)}. Your phone’s own calendar opens here. This preview adds nothing.`}</T><Button id="calendar-ok" label="Done" onPress={close} /></Box> })} />
       </Foot>
     </Screen>
   );
@@ -108,7 +108,7 @@ function Today({ f }: { f: Flow<X> }) {
   const choices = <Box g={2}>{later.map(([label, words, patch], i) => <Tap key={label} id={`later-${i}`} onPress={() => shift(words, patch)} row ends g={12} tall={50}><T kind="name">{label}</T><Glyph name="chevron-right" ink="soft" small /></Tap>)}<Tap id="later-pick" onPress={() => f.go('when')} row ends g={12} tall={50}><T kind="name" ink="accent">Pick another time</T><Glyph name="calendar-days" ink="accent" small /></Tap></Box>;
   if (x.stage === 'kept' && f.s.member === 'none') return (
     <Box fill={1}><Scroll><Box pt={8} g={8}><T ink="soft">{`${dayOf(x)}, ${DAYS[x.day][1]}`}</T><T kind="title" accessibilityRole="header">{`You kept ${dayOf(x)}.`}</T><T>{`${kept(f).length} movements, done. Would the same time next week work?`}</T></Box>
-      <Box bg="calm" r={r.panel} p={18} mt={16} g={2}><T ink="soft">{onDate(x.day, 1)}</T><T kind="figure" tab>{clock(at)}</T><T>{`Every ${dayOf(x)}, until you say otherwise.`}</T></Box></Scroll>
+      <Box bg="calm" r={r.panel} p={18} mt={16} g={2}><T ink="soft">{onDate(x.day, 1)}</T><T kind="figure">{clock(at)}</T><T>{`Every ${dayOf(x)}, until you say otherwise.`}</T></Box></Scroll>
       <Box px={20} g={4} pb={6}><Button id="standing" label={`Yes, every ${dayOf(x)}`} onPress={() => f.go('member')} /><Say id="one-off" mid label="I’d rather book one at a time" onPress={() => f.go('when', { member: 'free', x: { week: 1, time: null, stage: 'before' } })} /></Box></Box>
   );
   if (x.time === null) return (
@@ -122,7 +122,7 @@ function Today({ f }: { f: Flow<X> }) {
   return (
     <Box fill={1}>
       <Scroll>
-        <Box pt={8} g={2}><T ink="soft">{due ? 'Now' : `${dayOf(x)}, ${x.week ? onDate(x.day, x.week) : DAYS[x.day][1]}`}</T><Box row base wrap g={8}><T kind="figure" tab accessibilityRole="header">{clock(at)}</T><T kind="head" tab>{`to ${clock(at + a.minutes)} ${half(at + a.minutes)}`}</T></Box>
+        <Box pt={8} g={2}><T ink="soft">{due ? 'Now' : `${dayOf(x)}, ${x.week ? onDate(x.day, x.week) : DAYS[x.day][1]}`}</T><Box row base wrap g={8}><T kind="figure" accessibilityRole="header">{clock(at)}</T><T kind="head">{`to ${clock(at + a.minutes)} ${half(at + a.minutes)}`}</T></Box>
           <T>{f.s.health === 'stop' ? 'This waits until you have been seen. No reminder before that.' : due ? 'It fits. Start when you’re ready.' : x.remind ? `You’ll hear from Form ten minutes before, and not until then.` : 'No reminder, as you asked.'}</T></Box>
         {x.moved ? <Box mt={6}><Changed text={x.moved} onUndo={undo} /></Box> : null}
         <Box mt={12}>{moving ? <Rise>{choices}</Rise> : list}</Box>

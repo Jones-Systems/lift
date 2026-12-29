@@ -146,7 +146,7 @@ function Again({ f }: { f: Flow<X> }) {
     <Screen>
       <Bar onBack={f.back} middle="January 26" />
       <Scroll><T kind="title" accessibilityRole="header">{thing.again}</T><Box mt={8} mb={16}><T>Then tell Form how it was, compared with December.</T></Box><Chips label="Compared with December">{answers.map(([id, label]) => <Chip key={id} id={`again-${id}`} label={label} on={again === id} onPress={() => f.put({ x: { again: id } })} />)}</Chips>{chosen ? <Rise key={again}><Box mt={16}><T kind="head">{chosen[2]}</T></Box></Rise> : null}</Scroll>
-      <Foot>{again === 'harder' ? <Button quiet id="again-stop" label="It hurts, or came on suddenly" onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /> : null}<Button id="again-done" label={again === 'same' ? 'Change the plan' : 'Back to today'} onPress={() => f.go('home', { x: again === 'same' ? { picked: other, part: other, again: null } : { again: null } })} /></Foot>
+      <Foot><Box g={8}>{again === 'harder' ? <Button quiet id="again-stop" label="It hurts, or came on suddenly" onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /> : null}<Button id="again-done" label={again === 'same' ? 'Change the plan' : 'Back to today'} onPress={() => f.go('home', { x: again === 'same' ? { picked: other, part: other, again: null } : { again: null } })} /></Box></Foot>
     </Screen>
   );
 }

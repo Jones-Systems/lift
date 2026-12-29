@@ -2,7 +2,7 @@
 // demonstration. A question only becomes part of their plan when they say it was about them.
 import { useState, type ReactNode } from 'react';
 import { Closed, FREE_KEEPS, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, PlanLine, SeeSomeone, StartButton, TermPick, Ticks, TODAY, TopicChips, TOPIC_ASK } from './common';
-import { difference, dose, matters, movesOf, NOTHING, planOf, PRICE, said, settle, TRIAL, useFlow, type Answers, type Area, type Flow, type Topic, warns } from './flow';
+import { dose, matters, movesOf, NOTHING, planOf, PRICE, said, settle, TRIAL, useFlow, type Answers, type Area, type Flow, type Topic, warns } from './flow';
 import { Bar, Box, Button, Changed, Chip, Chips, Field, Figure, Foot, Glyph, Rise, Say, Screen, Scroll, Side, T, Tap } from './kit';
 import type { VersionProps } from './SetMob';
 
@@ -41,7 +41,7 @@ export function V2({ state }: VersionProps) {
   const f = useFlow<X>(2, 'ask', X0, NAMED, state), { s } = f;
   if (s.closed) return <Closed f={f} />;
   switch (s.at) {
-    case 'answer': return <Answer f={f} q={find(s.x.on ?? 'look')} />;
+    case 'answer': return <Answer key={s.x.on} f={f} q={find(s.x.on ?? 'look')} />;
     case 'own': return <Own f={f} />;
     case 'plan': return <Plan f={f} />;
     case 'health': return <HealthAsk f={f} title="Now Form has to ask you something" onClear={() => f.go('member')} onStop={() => f.go('stop')} />;
@@ -50,8 +50,8 @@ export function V2({ state }: VersionProps) {
       <Screen>
         <Bar onBack={f.canBack ? f.back : undefined} />
         <Scroll>
-          <T kind="title" accessibilityRole="header">{s.x.asked.includes('cost') ? 'You know what it costs. Is it worth it yet?' : 'You didn’t ask what it costs.'}</T>
-          <Box mt={10} mb={16} g={10}><T>You can’t know that before you have tried it, so the first 14 days are free. Form reminds you on January 10 and charges on January 12.</T></Box>
+          <T kind="title" accessibilityRole="header">{s.x.asked.includes('cost') ? 'You know the price. Is it worth it?' : 'You didn’t ask what it costs.'}</T>
+          <Box mt={10} mb={16} g={10}><T>Nobody can tell before trying, so the first 14 days are free. Form reminds you on January 10 and charges on January 12.</T></Box>
           <TermPick f={f} />
           <Box mt={20} g={8}><T strong>Without it you keep</T><Ticks lines={FREE_KEEPS} /></Box>
         </Scroll>
@@ -72,13 +72,13 @@ function Ask({ f }: { f: Flow<X> }) {
     <Screen>
       <Scroll>
         {f.s.resumed ? <Box row ends g={12}><T kind="small" ink="soft">You were in the middle of asking.</T><Say id="restart" label="Start over" onPress={f.restart} /></Box> : null}
-        <Box pt={f.s.resumed ? 0 : 20} mb={10} g={4}><T kind="hero" accessibilityRole="header">Ask Form first.</T><T>See what it does before it asks anything about you.</T></Box>
+        <Box pt={f.s.resumed ? 0 : 20} mb={10} g={4}><T kind="hero" accessibilityRole="header">Ask Form first.</T><T>See what it does before it asks about you.</T></Box>
         {f.s.a.care?.length && !mine.includes('knees') ? <Box row ends g={12} bg="tint" r={16} px={14} mb={6}><Box shrink fill={1}><T kind="small">{`Kept: ${said(f.s.a, 'care')!.toLowerCase()}`}</T></Box><Say id="drop-own" label="Undo" icon="undo-2" onPress={() => f.put({ a: { ...f.s.a, care: null } })} /></Box> : null}
         {QUESTIONS.map((q) => {
           const own = mine.includes(q.id), done = asked.includes(q.id);
           return (
             <Box key={q.id}>
-              <Tap id={`ask-${q.id}`} onPress={() => open(f, q.id)} row ends g={12} tall={52}><Box shrink fill={1}><T kind="head" ink={done && !own ? 'soft' : 'ink'}>{q.ask}</T></Box><Glyph name={done ? 'check' : 'chevron-right'} ink={done ? 'accent' : 'soft'} small /></Tap>
+              <Tap id={`ask-${q.id}`} onPress={() => open(f, q.id)} row ends g={12} tall={56}><Box shrink fill={1}><T kind="head" ink={done && !own ? 'soft' : 'ink'}>{q.ask}</T></Box><Glyph name={done ? 'check' : 'chevron-right'} ink={done ? 'accent' : 'soft'} small /></Tap>
               {own ? <Box row ends g={12} bg="tint" r={16} px={14} mb={6}><Box shrink fill={1}><T kind="small">{`Kept: ${keptWords(q.id)}`}</T></Box><Say id={`drop-${q.id}`} label="Undo" icon="undo-2" spoken={`Undo. ${keptWords(q.id)}`} onPress={() => f.put(dropOne(f.s.a, mine, q.id))} /></Box> : null}
             </Box>
           );
@@ -132,7 +132,6 @@ function Before({ from, to }: { from: Answers; to: Answers }) {
       <Box pt={12}>{a.map((m) => { const now = b.find((x) => x.slot === m.slot), same = now?.name === m.name; return (
         <Box key={m.slot} row ends g={12} tall={same ? 44 : 56} items="center"><Box shrink fill={1}>{same ? <T kind="name">{m.name}</T> : <><T kind="small" ink="soft" strike>{m.name}</T>{now ? <Rise><T kind="name" ink="accent">{now.name}</T></Rise> : null}</>}</Box><T ink="soft" tab>{now ? dose(now) : 'Next time'}</T></Box>
       ); })}</Box>
-      <Box mt={8}><T kind="small" ink="soft">{difference(from, to)}</T></Box>
     </Scroll>
   );
 }
@@ -166,7 +165,7 @@ function Own({ f }: { f: Flow<X> }) {
           <T>{ache ? 'Someone who can look at you can. If it is new, severe or getting worse, ask before you train.' : 'It would only be guessing. These are the things it can show you.'}</T>
           {ache && area ? <><T>{`What it can do is leave your ${area === 'back' ? 'lower back' : area} alone while you find out.`}</T>{has ? <Changed text="Kept for your plan." onUndo={() => f.put({ a: { ...f.s.a, care: null } })} /> : <Say id="own-area" label="Do that" onPress={() => f.put({ a: { ...f.s.a, care: [area] } })} />}</> : null}</Box>
       </Scroll>
-      <Foot>{ache ? <Button quiet id="own-stop" label="It is new or getting worse" onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /> : null}<Button id="own-back" label="Ask something else" onPress={() => f.go('ask', { x: { typed: '', own: null } })} /></Foot>
+      <Foot><Box g={8}>{ache ? <Button quiet id="own-stop" label="It is new or getting worse" onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /> : null}<Button id="own-back" label="Ask something else" onPress={() => f.go('ask', { x: { typed: '', own: null } })} /></Box></Foot>
     </Screen>
   );
 }

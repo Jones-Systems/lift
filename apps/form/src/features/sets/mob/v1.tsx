@@ -93,7 +93,7 @@ function Hurt({ f }: { f: Flow<X> }) {
         <T kind="title" accessibilityRole="header">Where did it hurt?</T><Box mt={12}><Chips label="Where">{AREAS.filter((x) => x.id !== 'balance').map((x) => <Chip key={x.id} id={`where-${x.id}`} label={x.label} on={where === x.id} onPress={() => on(x.id)} />)}</Chips></Box>
         {where ? <Rise><Box mt={28} g={8}><T kind="head">Is it new, severe or getting worse?</T><T ink="soft">Then it should be looked at before you train it.</T></Box></Rise> : null}
       </Scroll>
-      {where ? <Foot><Button id="hurt-new" quiet label="Yes, or I’m not sure" onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /><Button id="hurt-old" label={`No, I know this ${where === 'back' ? 'back' : where.slice(0, -1)}`} onPress={() => f.go('plan')} /></Foot> : <Foot><Say id="hurt-else" label="Somewhere else" mid onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /></Foot>}
+      {where ? <Foot><Box g={8}><Button id="hurt-new" quiet label="Yes, or I’m not sure" onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /><Button id="hurt-old" label={`No, I know this ${where === 'back' ? 'back' : where.slice(0, -1)}`} onPress={() => f.go('plan')} /></Box></Foot> : <Foot><Say id="hurt-else" label="Somewhere else" mid onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /></Foot>}
     </Screen>
   );
 }
