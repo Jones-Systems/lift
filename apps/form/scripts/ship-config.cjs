@@ -183,9 +183,13 @@ function formShipConfig(base, env = process.env) {
     buildNumber: setting(env, 'FORM_IOS_BUILD_NUMBER', schema.ios.buildNumber) ?? ios.buildNumber,
   });
   if (ios.infoPlist) config.ios.infoPlist = { ...config.ios.infoPlist, ...ios.infoPlist };
+  const siteUrl = setting(env, 'FORM_SITE_URL', schema.extra.siteUrl);
+  if (!file && env.FORM_BUILD_PROFILE === 'release' && !siteUrl) {
+    fail('FORM_SITE_URL', 'is required for privacy, terms and support in release builds');
+  }
   const stamp = { ...extra };
   assign(stamp, {
-    siteUrl: setting(env, 'FORM_SITE_URL', schema.extra.siteUrl),
+    siteUrl,
     slotId: setting(env, 'FORM_SLOT_ID', schema.extra.slotId),
     experimentKey: setting(env, 'FORM_EXPERIMENT_KEY', schema.extra.experimentKey),
     buildSha: setting(env, 'FORM_BUILD_SHA', schema.extra.buildSha),

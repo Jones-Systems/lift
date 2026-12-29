@@ -18,9 +18,9 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Map id: `shell.entry`
 - How you get there: Open the app; On the web, `?gallery=1` opens the design gallery instead
 - Reachable: Shipped
-- Source: [App.tsx](../App.tsx), [FormRuntime.tsx](../src/FormRuntime.tsx)
-- States: product; gallery (web `?gallery=1`)
-- Test ids: `form2-root-frame`
+- Source: [App.tsx](../App.tsx), [FormRuntime.tsx](../src/FormRuntime.tsx), [ScreenRecovery.tsx](../src/ScreenRecovery.tsx)
+- States: product; gallery (web `?gallery=1`); system fonts if bundled fonts fail; screen error with Try again
+- Test ids: `form2-root-frame` `screen-recovery` `a-recovery-retry`
 - Note: App.tsx reads the build switches here: membership, guided photos, Apple Health, activity, new plan, adaptive coach and adaptive changes. On iPhone it also deletes an export file left by an interrupted share.
 
 ## Loading and restoring phase

@@ -16,6 +16,18 @@ jest.mock('expo-crypto', () => ({
   CryptoDigestAlgorithm: { SHA256: 'sha256' },
   digestStringAsync: async (algorithm: string, value: string) => require('node:crypto').createHash(algorithm).update(value).digest('hex'),
 }));
+let mockScreenFailed = false, mockStorageFull = false;
+let mockCrashWorkout: () => void;
+jest.mock('../../src/features/training/WorkoutScreen', () => {
+  const { useReducer } = jest.requireActual<typeof import('react')>('react');
+  const actual = jest.requireActual<typeof import('../../src/features/training/WorkoutScreen')>('../../src/features/training/WorkoutScreen');
+  return { ...actual, WorkoutScreen: (props: React.ComponentProps<typeof actual.WorkoutScreen>) => {
+    const [, draw] = useReducer((i: number) => i + 1, 0);
+    mockCrashWorkout = draw;
+    if (mockScreenFailed) throw new Error('Synthetic workout failure');
+    return <actual.WorkoutScreen {...props} />;
+  } };
+});
 const mockDevice = new Map<string, string>();
 /** Workouts with stored sets, without each account's list of them. */
 const storedSets = () => [...mockDevice.keys()].filter(key => key.startsWith('form.workout.pending-sets.v1.')).length;
@@ -23,10 +35,10 @@ jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only',
   isAvailableAsync: async () => true,
   getItemAsync: async (key: string) => mockDevice.get(key) ?? null,
-  setItemAsync: async (key: string, value: string) => { mockDevice.set(key, value); },
+  setItemAsync: async (key: string, value: string) => { if (mockStorageFull) throw new Error('Storage full'); mockDevice.set(key, value); },
   deleteItemAsync: async (key: string) => { mockDevice.delete(key); },
 }));
-afterEach(async () => { await cleanup(); mockDevice.clear(); });
+afterEach(async () => { await cleanup(); mockDevice.clear(); mockStorageFull = mockScreenFailed = false; });
 
 const at = '2026-01-02T12:00:00.000Z';
 const account = (accountId: string): Account => ({
@@ -267,4 +279,44 @@ test.each([false, true])('Start tapped before history loads still opens the work
   expect(screen.getByTestId('a-start')).toBeEnabled();
   const chosen = (id: string) => { const state = screen.getByTestId(`a-start-plan-${id}`).props.accessibilityState; return state?.selected ?? state?.checked; };
   expect([chosen(first.id), chosen(second.id)]).toEqual([false, true]);
+});
+
+test('recovering the workout screen leaves a pending set with its original key and owner', async () => {
+  const backend = server();
+  await openWorkout(backend);
+  backend.lose = 'request';
+  await press('a-workout-primary');
+  const original = sets(backend)[0]!;
+  expect(storedSets()).toBe(1);
+  mockScreenFailed = true;
+  await act(async () => { mockCrashWorkout(); });
+  expect(screen.getByTestId('screen-recovery')).toBeTruthy();
+  expect(screen.queryByText(/Synthetic workout failure/)).toBeNull();
+  expect(storedSets()).toBe(1);
+  mockScreenFailed = false;
+  await press('a-recovery-retry');
+  expect(screen.getByTestId('screen-workout')).toBeTruthy();
+  expect(screen.getByText(TC.setUnknown(2))).toBeTruthy();
+  backend.lose = null;
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again, set 2' })); await settle();
+  expect(sets(backend)).toEqual([original, original]);
+  expect(backend.session.sets.map(set => set.setNumber)).toEqual([1, 2]);
+  expect(storedSets()).toBe(0);
+});
+
+test('recovering the workout screen also keeps a set held only in memory', async () => {
+  const backend = server();
+  await openWorkout(backend);
+  mockStorageFull = true;
+  await press('a-workout-primary');
+  expect(storedSets()).toBe(0);
+  expect(sets(backend)).toHaveLength(0);
+  mockScreenFailed = true;
+  await act(async () => { mockCrashWorkout(); });
+  expect(screen.getByTestId('screen-recovery')).toBeTruthy();
+  mockScreenFailed = false;
+  await press('a-recovery-retry');
+  expect(screen.getByText(/can’t store.*Keep the app open/)).toBeTruthy();
+  expect(screen.getByText(/^Set 2 · 8 reps/)).toBeTruthy();
+  expect(sets(backend)).toHaveLength(0);
 });

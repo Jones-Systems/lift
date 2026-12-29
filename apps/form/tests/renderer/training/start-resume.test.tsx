@@ -35,7 +35,7 @@ type Start = { key: string; body: StartBody };
 /** The start rule of the API: receipts first, then the workout in progress. `old` is an API without the rule or shorter workouts. */
 function backend({ old = false, plan: its = plan } = {}) {
   const workouts: WorkoutSession[] = [], receipts = new Map<string, { intent: string; status: number; value: unknown }>();
-  const state = { old, noShort: false, plan: its, offline: false, revision: plan.revision, starts: [] as Start[], workouts, page: 20,
+  const state = { old, noShort: false, activeFailed: false, plan: its, offline: false, revision: plan.revision, starts: [] as Start[], workouts, page: 20,
     /** What happens to the next start: `lost` arrives but its reply does not; `held` has not arrived yet. */
     next: null as 'lost' | 'held' | null };
   const json = (value: unknown, status = 200) => {
@@ -78,6 +78,7 @@ function backend({ old = false, plan: its = plan } = {}) {
     if (pathname === '/v1/history') return json({ items: newest().slice(0, state.page), nextBefore: workouts.length > state.page ? 'more' : null });
     if (pathname === '/v1/stats') return json({ completedSessions: 0, confirmedSets: 0, repetitions: 0, volumeKg: 0, byExercise: [],
       units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
+    if (pathname === '/v1/workout-sessions/active' && state.activeFailed) return refuse(503, 'unavailable');
     if (pathname === '/v1/workout-sessions/active' && !state.old) return json({ session: active() });
     const read = workouts.find(workout => pathname === `/v1/workout-sessions/${workout.id}`);
     return read ? json(read) : refuse(404, 'not_found');
@@ -331,4 +332,24 @@ test('a workout from an earlier year says which year, in History and when opened
   expect(rows[1]).toContain(`, Jan 15, ${year - 1}, 0 sets`);
   await press('a-history-session-1');
   expect(shown(new RegExp(`Jan 15, ${year - 1}`))).toBe(true);
+});
+
+test('Today retries a failed active workout check before offering a start or resume', async () => {
+  const server = backend();
+  server.activeFailed = true;
+  await open(server);
+  expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+  expect(screen.getByText(/couldn’t check for a workout in progress/i)).toBeTruthy();
+  server.activeFailed = false;
+  await press('a-today-retry-active');
+  expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy();
+
+  // A stale "none" must not turn a failed refresh into permission to start.
+  server.add(); server.activeFailed = true;
+  await tab('Progress'); await tab('Today');
+  expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+  server.activeFailed = false;
+  await press('a-today-retry-active');
+  expect(screen.getByRole('button', { name: 'Resume workout' })).toBeTruthy();
+  expect(server.starts).toHaveLength(0);
 });

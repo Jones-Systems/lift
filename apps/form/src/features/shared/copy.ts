@@ -21,7 +21,6 @@ export const COPY = {
   speechDenied: 'Voice answers need microphone and speech recognition access. Turn both on for Form in Settings, or type your answer.',
   speechRestricted: 'Microphone or speech recognition is restricted on this iPhone, for example by Screen Time or device management, and Form can’t change that. You can type your answer instead.',
   speechMissed: 'We didn’t catch that. Try again, or type it.',
-  providersPending: 'Apple, Google and phone sign-in aren’t set up yet. Use your email for now.',
   appleUnconfigured: 'Apple sign-in isn’t set up yet. Use your email for now.',
   appleUnavailable: 'Apple sign-in isn’t available on this device. Use your email instead.',
   appleInvalid: 'We couldn’t confirm your Apple sign-in. Try again, or use your email.',

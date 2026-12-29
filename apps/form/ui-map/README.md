@@ -45,7 +45,7 @@ Phone, Apple, Google and Facebook sign-in, password reset, changing email, accou
 
 On iPhone, [Membership](membership.md) also opens for accounts the server approves for a no-charge Form Plus preview, even without the sandbox switch.
 
-The policy links and the agreement sentence need `FORM_SITE_URL`, which BUILD.md asks of a release; a build without it shows neither.
+The policy links and the agreement sentence need `FORM_SITE_URL`, required for a public release. A development build without it shows neither.
 
 ## Opening screens
 

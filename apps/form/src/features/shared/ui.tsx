@@ -8,7 +8,7 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OpenMatArt } from '../../variants/a/art';
 import { MetaLine, Notice, PlainAction, PrimaryAction, Txt } from '../../variants/a/primitives';
-import { typeStyles, useEssentialOutline, useTextScale } from '../../variants/a/theme';
+import { useTypeStyle, useEssentialOutline, useTextScale } from '../../variants/a/theme';
 import { useFitText } from './fitText';
 import { Icon, type IconName } from './icons';
 import { FieldError } from './inline';
@@ -188,6 +188,7 @@ export type TextAnswerProps = {
 
 export function TextAnswer(props: TextAnswerProps) {
   const { appearance } = useUiCustomization();
+  const inputType = useTypeStyle('body', appearance.lettering === 'formal' ? formalFonts.regular : undefined);
   const [focused, setFocused] = useState(false);
   const outline = useEssentialOutline();
   const { label, value, onChangeText, placeholder, onMic, error, errorMessage, testID, micTestID = 'a-mic' } = props;
@@ -216,7 +217,7 @@ export function TextAnswer(props: TextAnswerProps) {
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           selectionColor={t.color.action}
-          style={[typeStyles.body, s.answerInput, appearance.lettering === 'formal' && { fontFamily: formalFonts.regular }]}
+          style={[inputType, s.answerInput]}
         />
         {props.trailing ?? null}
         {onMic ? (

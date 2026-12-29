@@ -138,8 +138,9 @@ function FirstWorkoutScan({ start, dismiss }: ScanOffer) {
 }
 
 export function TodayScreen({ custom, sourceTraining, stats, onOpenTrends, name, appMode, activePlan, plansUnread, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
-  entries, scan, exercises, short, onShorten, onRestore, newerPlans = 0, resources, reportData, onOpenSession, onOpenHistory, onCoach, onWorkout, onCalendar, onExercises }: {
+  entries, scan, activeCheck, exercises, short, onShorten, onRestore, newerPlans = 0, resources, reportData, onOpenSession, onOpenHistory, onCoach, onWorkout, onCalendar, onExercises }: {
   custom?: CustomScreen; sourceTraining?: boolean; stats?: Remote<Stats>; onOpenTrends?(): void;
+  activeCheck?: 'checking' | { retry: () => void };
   scan?: ScanCandidate;
   newerPlans?: number;
   resources?: FormResources; reportData?: ReportData; onOpenSession?(id: string): void; onOpenHistory?(): void;
@@ -202,6 +203,10 @@ export function TodayScreen({ custom, sourceTraining, stats, onOpenTrends, name,
                   meta={[plural(active.sets.filter((x) => x.status === 'confirmed').length, 'set logged', 'sets logged'), ...waitingLines(waiting)]} />
                 <ResumeAction session={active} label="Resume workout" captureId={primaryId} failed={resumeFailed} onResume={onResume} />
               </>
+            ) : activePlan && activeCheck ? (
+              block !== firstCard ? null : activeCheck === 'checking' ? <LoadingSkeleton /> :
+                <Notice kind="error" announce text="We couldn’t check for a workout in progress."
+                  action={{ label: TC.tryAgain, captureId: 'a-today-retry-active', onPress: activeCheck.retry }} />
             ) : activePlan ? (
               <>
                 <SessionSummary title={activePlan.name} meta={short
