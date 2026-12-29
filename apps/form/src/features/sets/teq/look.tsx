@@ -68,7 +68,7 @@ export function Btn({ label, onPress, kind = 'main', icon, off, style, on, wide 
   const fill = kind === 'main' ? look.accent : kind === 'soft' ? look.tint : kind === 'onDeep' ? look.bg : 'transparent';
   const color = kind === 'main' ? look.onAccent : kind === 'plain' ? look.accent : look.ink;
   return (
-    <Tap label={label} onPress={onPress} off={off} on={on} testID={testID} style={[css.btn, { backgroundColor: fill, borderRadius: look.round, alignSelf: wide ? 'stretch' : 'flex-start' }, kind === 'plain' && css.plain, style]}>
+    <Tap label={label} onPress={onPress} off={off} on={on} testID={testID} style={[css.btn, { backgroundColor: fill, borderRadius: look.round, alignSelf: wide ? 'stretch' : 'flex-start' }, kind === 'plain' && css.plain, kind === 'plain' && !wide && css.flush, style]}>
       {icon ? <Icon name={icon} size={20} color={color} /> : null}
       <T v="strong" c={color} center style={css.shrink}>{label}</T>
     </Tap>
@@ -198,6 +198,7 @@ export type VersionProps = { state: string | null; onScreen: () => void };
 export function useScreen(name: string, onScreen: () => void) { useEffect(() => { onScreen(); }, [name, onScreen]); }
 
 const css = StyleSheet.create({
+  flush: { paddingHorizontal: 0 },
   pill: { width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, grow: { flex: 1 },
   tap: { minHeight: 44, justifyContent: 'center' }, pressed: { opacity: 0.62 }, off: { opacity: 0.42 },

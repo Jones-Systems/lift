@@ -206,8 +206,8 @@ export function gain(kit: Kit, add: { thing?: Thing; pair?: number }, workouts: 
 /* ---------------- words ---------------- */
 
 const unitWord = { reps: '', seconds: ' seconds', steps: ' steps', 'each side': ' each side' } as const;
-export const dose = (one: { sets: number; reps: number; move: Move | null }) => (one.move ? `${one.sets} × ${one.reps}${unitWord[one.move.unit ?? 'reps']}` : 'Waits');
-export const load = (lb: number | undefined, move: Move | null) => (lb === undefined || !move ? '' : move.load === 'pair' ? `${lb} lb each` : `${lb} lb`);
+export const dose = (one: { sets: number; reps: number; move: Move | null }) => (one.move ? `${one.sets}\u00a0×\u00a0${one.reps}${unitWord[one.move.unit ?? 'reps']}` : 'Waits');
+export const load = (lb: number | undefined, move: Move | null) => (lb === undefined || !move ? '' : move.load === 'pair' ? `${lb}\u00a0lb each` : `${lb}\u00a0lb`);
 export const doseLoad = (one: Fit) => [dose(one), load(one.lb, one.move)].filter(Boolean).join(', ');
 export const plannedText = (slot: Slot) => { const move = MOVES[slot.move]; return [dose({ ...slot, move }), load(slot.lb, move)].filter(Boolean).join(', '); };
 export const names = (list: readonly string[]) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`);

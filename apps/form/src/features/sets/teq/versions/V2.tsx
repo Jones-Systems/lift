@@ -1,7 +1,7 @@
 // 2. Standard. The plan's calendar is where it lives: pick days, say where you'll be, and the place runs across them like an
 // event. The plan follows the day. Learned from booking calendars: first day, last day, done.
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { date, dayDate, dayLong, dayShort, fit, GYM, HOME, HOTEL_GYM, inStay, LEGS, MOVES, names, ROOM, tally, TODAY, weekTruth, workoutOn, type Kit, type Place, type Stay, type Workout } from '../data';
 import { Back, Btn, Choice, Field, Gap, Page, Reveal, T, Tabs, Tap, Undo, useLarge, useLook, useScreen, useUndo, Wrap, type TabId, type VersionProps } from '../look';
 import { KitEditor, MoveLine, OtherTab, Run } from '../shell';
@@ -10,6 +10,11 @@ type S = { places: readonly Place[]; stay: Stay | null; moved: { from: number; t
 const START: S = { places: [HOME, GYM, ROOM, HOTEL_GYM], stay: null, moved: null, gymOff: [], weekly: true, edit: null, run: null };
 const TRIP: Stay = { from: 7, to: 11, place: 'room' };
 const DAYS = Array.from({ length: 21 }, (_, i) => i);
+
+/** The places stay on one line at large text, so the calendar keeps its room. */
+function Places({ children }: { children: ReactNode }) {
+  return useLarge() ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={css.places}>{children}</ScrollView> : <Wrap>{children}</Wrap>;
+}
 
 export function V2({ state, onScreen }: VersionProps) {
   const look = useLook(), large = useLarge(), back = state === 'back', today = back ? 12 : TODAY;
@@ -46,7 +51,7 @@ export function V2({ state, onScreen }: VersionProps) {
     <Page id="plan" pad={18} tabs={<Tabs at="plan" onGo={setTab} />} dock={pick ? (
       <Reveal key={`${pick.from}-${pick.to}`}><T v="strong">{pick.to === null ? `${dayDate(pick.from)}. Tap the last day, or pick a place` : `${pick.from === pick.to ? dayDate(pick.from) : `${dayDate(pick.from)} to ${dayDate(pick.to)}`}. Where will you be?`}</T><Gap h={8} />
         {naming ? <Field label="Name of the new place" placeholder="Name, such as Parents’ house" value={name} onChange={setName} onDone={() => { const p: Place = { id: `new-${s.places.length}`, name: name.trim() || 'New place', at: 'there', note: '', kit: { has: {}, pairs: [] } }; const to = pick.to ?? pick.from; set({ places: [...s.places, p], stay: { from: pick.from, to, place: p.id }, edit: p.id }, `${p.name} added`); setNaming(false); setName(''); }} />
-          : <Wrap>{s.places.map((p) => <Choice key={p.id} label={p.name} on={days.every((day) => placeId(day) === p.id)} onPress={() => choose(p.id)} />)}<Choice label="New place" on={false} role="checkbox" onPress={() => setNaming(true)} /></Wrap>}
+          : <Places>{s.places.map((p) => <Choice key={p.id} label={p.name} on={days.every((day) => placeId(day) === p.id)} onPress={() => choose(p.id)} />)}<Choice label="New place" on={false} role="checkbox" onPress={() => setNaming(true)} /></Places>}
       </Reveal>
     ) : undefined}>
       <Gap h={8} /><T v="display" header>{back ? 'Home again' : 'Where you’ll be'}</T><Gap h={4} />
@@ -99,6 +104,7 @@ export function V2({ state, onScreen }: VersionProps) {
   );
 }
 const css = StyleSheet.create({
+  places: { gap: 8 },
   week: { marginBottom: 6 }, row: { flexDirection: 'row' }, day: { flex: 1, minHeight: 62, alignItems: 'center', paddingVertical: 4 }, first: { borderTopLeftRadius: 16, borderBottomLeftRadius: 16 }, last: { borderTopRightRadius: 16, borderBottomRightRadius: 16 },
   today: { textDecorationLine: 'underline' }, dot: { width: 6, height: 6, borderRadius: 3, marginTop: 2 }, run: { paddingHorizontal: 2 }, one: { paddingHorizontal: 0 }, short: { paddingHorizontal: 0 }, next: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 }, when: { width: 58 }, fill: { flex: 1 }, band: { minHeight: 30, borderRadius: 15, paddingHorizontal: 8, justifyContent: 'center' },
 });

@@ -34,7 +34,7 @@ export function V8({ state, onScreen }: VersionProps) {
 
   return (
     <Page id="weights" pad={20} tabs={<Tabs at="progress" onGo={setTab} />} dock={(
-      <><View style={css.row}><T v="small" c={look.soft} style={css.fill}>{!s.try ? (s.at === 'home' ? 'Thinking about another pair? Nothing is for sale here.' : 'Found another pair?') : known ? 'That pair is already here.' : helped.length ? `Changes ${helped.length} of ${rows.length} movements` : 'Changes nothing in the plan today'}</T>{s.try ? <Tap label="Stop trying" onPress={() => set({ try: null })}><T v="strong" c={look.accent}>Clear</T></Tap> : null}</View>
+      <><View style={css.row}><T v="small" c={look.soft} style={css.fill}>{!s.try ? (s.at === 'home' ? 'Thinking about another pair?' : 'Found another pair?') : known ? 'That pair is already here.' : helped.length ? `Changes ${helped.length} of ${rows.length} movements` : 'Changes nothing in the plan today'}</T>{s.try ? <Tap label="Stop trying" onPress={() => set({ try: null })}><T v="strong" c={look.accent}>Clear</T></Tap> : null}</View>
         <Stepper label="Pair to try" value={s.try ?? 20} text={s.try ? `${s.try} lb pair` : 'Try a pair'} min={(s.try ?? 20) <= 5} max={(s.try ?? 20) >= TOP} onMinus={() => set({ try: s.try ? s.try - 5 : 20 })} onPlus={() => set({ try: s.try ? s.try + 5 : 20 })} />
         {s.try && !known ? <Btn kind="soft" label={s.at === 'home' ? `I have a ${s.try} lb pair now` : `There’s a ${s.try} lb pair here`} onPress={() => edit([...place.kit.pairs, s.try!], `${s.try} lb pair added to ${place.name.toLowerCase()}`)} testID="v8-add" /> : null}</>
     )}>
@@ -44,7 +44,7 @@ export function V8({ state, onScreen }: VersionProps) {
       </ScrollView>
       {naming ? <Reveal><Gap h={10} /><Field label="Name of the new place" placeholder="Parents’ house" value={name} onChange={setName} onDone={() => { const id = `own-${s.places.length}`; set({ places: [...s.places, { id, name: name.trim() || 'New place', at: 'there', note: '', kit: { has: {}, pairs: [] } }], at: id }, 'Place added'); setNaming(false); setName(''); }} /></Reveal> : null}
       <Gap h={18} />
-      <View style={[css.stats, large && css.stack]}>{stat(`${covered} of ${rows.length}`, 'movements covered')}{stat(shown.length ? String(shown[shown.length - 1]) : '0', 'lb, heaviest pair')}{stat(biggest ? `+${biggest}` : 'None', biggest ? 'lb, biggest step' : 'steps up left')}</View>
+      {large && s.try ? null : <View style={[css.stats, large && css.stack]}>{stat(`${covered} of ${rows.length}`, 'movements covered')}{stat(shown.length ? String(shown[shown.length - 1]) : '0', 'lb, heaviest pair')}{stat(biggest ? `+${biggest}` : 'None', biggest ? 'lb, biggest step' : 'steps up left')}</View>}
       <Gap h={18} />
 
       <View style={css.row}><T v="strong" style={css.fill}>Pairs here</T>{whole ? <T c={look.soft}>{`every 5 lb to ${place.kit.pairs[place.kit.pairs.length - 1]}`}</T> : null}</View>
@@ -75,7 +75,7 @@ export function V8({ state, onScreen }: VersionProps) {
       })}
       <View style={css.axis} accessible={false}>{[0, 10, 20, 30, 40, 50].map((lb) => <T key={lb} v="small" c={look.soft}>{lb}</T>)}</View>
 
-      <Gap h={18} /><T v="title">{`Training ${place.id === 'home' ? 'at home' : `at ${place.name.toLowerCase()}`}`}</T><Gap h={8} />
+      <Gap h={18} /><T v="title">{`Training ${place.at}`}</T><Gap h={8} />
       <Wrap><Choice label="Today" on={!s.stay} onPress={() => set({ stay: null }, 'Today only')} /><Choice label="Mon 11 to Fri 15" on={s.stay?.place === s.at} onPress={() => set({ stay: { from: 7, to: 11, place: s.at } }, `${place.name}, Mon 11 to Fri 15`)} /></Wrap>
       {s.stay?.place === s.at ? <Reveal><Gap h={8} />{trips.map(({ day, workout }) => <View key={day}><Gap h={8} /><T v="strong">{`${dayDate(day)}, ${workout.name.toLowerCase()}`}</T>{fit(workout, kit).map((one) => <MoveLine key={one.slot.id} one={one} />)}</View>)}<T c={look.soft}>{`${weekTruth(tally(trips.flatMap(({ workout }) => fit(workout, kit))))} From Sat 16 it’s home and your own loads again.`}</T></Reveal> : null}
       <Gap h={12} /><Btn label={`Start ${start?.name.toLowerCase() ?? 'today'} with these`} icon="play" onPress={() => setRun(true)} testID="v8-start" />
