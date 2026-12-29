@@ -1,0 +1,163 @@
+// The three check-ins. Each opens with its safety words and an easier way, can be done now, answered from memory or
+// skipped, and ends as one private mark. The words never say whether a mark is good.
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Icon } from '../shared/icons';
+import { Person } from './body/Person';
+import { useFlow } from './flow';
+import {
+  BALANCE_MEMORY, canTry, checkFirst, checkOf, CHECKS, isReading, REACH_LEVELS, readingChange, readingText, RISE_MEMORY,
+  type CheckId, type Feel, type Reading,
+} from './model';
+import { Title } from './questions';
+import { gap, size } from './settings';
+import { Button, Chips, Help, Opens, Reach, Ruler, SourceButton, Stops, Txt, Undo, useEnv } from './ui';
+
+const LEAD_IN = 5, LENGTH = 30;
+
+/* ---------------- the list ---------------- */
+
+export function CheckList() {
+  const { answers, go, update } = useFlow(), { tone } = useEnv();
+  return (
+    <>
+      <Title lead="Each gives you a private mark to compare with later. It is never a score, an age or a pass."
+        help={<Help title="About the check-ins" testID="on16-help-checks">{['They answer one question: where are you today? Your plan uses that to choose how many, how long and how high.', 'They are not a medical test, and Form doesn’t compare you with anyone. You can do them now, answer from memory, add them later or leave them out.']}</Help>}>Three short check-ins, if you like</Title>
+      <View style={s.list}>
+        {CHECKS.map((c, i) => {
+          const r = answers.checks[c.id], done = isReading(r), text = done ? readingText(c.id, r) : null;
+          return (
+            <View key={c.id} style={[s.item, { backgroundColor: tone.lift }]}>
+              <Pressable testID={`on16-open-${c.id}`} accessibilityRole="button" accessibilityLabel={`${c.name}. ${text ? `${text.value} ${text.unit}. ${text.detail}` : r === 'skipped' ? 'Skipped' : c.takes}`} onPress={() => go({ screen: 'checks', check: c.id, phase: 'ready' })}
+                style={({ pressed }) => [s.itemPress, pressed && { opacity: 0.7 }]}>
+                <View style={s.fill}>
+                  <Txt role="heading">{c.name}</Txt>
+                  <Txt role="small" soft>{text ? `${text.value}${text.unit ? ` ${text.unit}` : ''} · ${text.detail.toLowerCase()}` : r === 'skipped' ? 'Left out for now' : c.takes}</Txt>
+                </View>
+                <Icon name="chevron-right" size={24} color={tone.soft} />
+              </Pressable>
+              {done ? <View style={s.itemLine}><View style={s.fill}><Reach share={shareOf(c.id, r)} delay={120 + i * 110} /></View><Undo label="Remove" testID={`on16-remove-${c.id}`} onPress={() => { const { [c.id]: _, ...rest } = answers.checks; update({ checks: rest }); }} /></View> : null}
+            </View>
+          );
+        })}
+      </View>
+      {checkFirst(answers) ? <Opens style={[s.note, { backgroundColor: tone.notice }]}><Txt role="small">Because of what you told Form about your health, the timed versions are left out. You can answer from memory, or come back after talking with a clinician.</Txt></Opens> : null}
+      <Txt role="small" soft>Strength and balance change with training at very different speeds in different people, so your own mark says more than an average.</Txt>
+      <SourceButton id="range" />
+    </>
+  );
+}
+/** Where a mark sits on its line. The line is the length of the check-in, not a grade. */
+export const shareOf = (id: CheckId, r: Reading): number => (id === 'reach' ? REACH_LEVELS[r.value].at : Math.min(1, r.value / 30));
+
+/* ---------------- one check-in ---------------- */
+
+export function CheckReady({ id }: { id: CheckId }) {
+  const { answers, go, update, next } = useFlow(), { tone, calm, big } = useEnv(), { height } = useWindowDimensions(), c = checkOf(id), old = answers.checks[id], try_ = canTry(id, answers);
+  const [easier, setEasier] = useState(isReading(old) && old.how === 'now' ? old.easier : false), [level, setLevel] = useState(isReading(old) && id === 'reach' ? old.value : 2);
+  const tall = big ? 180 : Math.max(150, Math.min(330, height * 0.36)), skip = () => { update({ checks: { ...answers.checks, [id]: 'skipped' } }); next(); };
+  return (
+    <View style={s.screen}>
+      <View style={{ gap: gap.s8 }}><Txt role="title" accessibilityRole="header">{c.name}</Txt><Txt soft>{c.how}</Txt></View>
+      <Person move={c.move} mode={id === 'reach' || calm ? 'still' : 'play'} at={id === 'reach' ? REACH_LEVELS[level].at : 1} tone="deep" easier={easier} person="one" turnable reduceMotion={calm} label={`${c.name}, shown by a person${easier ? `, ${c.easier.on.toLowerCase()}` : ''}`} style={{ height: tall, marginHorizontal: -size.gutter }} />
+      {try_ ? <Chips single label="Version" testID={`on16-${id}-version`} options={[{ id: 'off', title: c.easier.off }, { id: 'on', title: c.easier.on }]} selected={[easier ? 'on' : 'off']} onToggle={(v) => setEasier(v === 'on')} /> : null}
+      <View style={s.safe}>
+        {(easier && try_ ? [c.easier.note, ...c.safe.slice(0, 2)] : c.safe).map((line) => <View key={line} style={s.safeRow}><Icon name="check" size={20} color={tone.mark} /><Txt role="small" style={s.fill}>{line}</Txt></View>)}
+      </View>
+      {id === 'reach' ? (
+        <View style={{ gap: gap.s12 }}>
+          <Txt role="strong">Which height matches yours?</Txt>
+          <Chips single label="How high your arms go" testID="on16-reach-level" options={REACH_LEVELS.map((l, i) => ({ id: String(i), title: l.title }))} selected={[String(level)]} onToggle={(v) => setLevel(Number(v))} />
+          <Txt role="small" soft accessibilityLiveRegion="polite">{readingChange('reach', { how: 'now', value: level, easier, feel: null })}</Txt>
+        </View>
+      ) : null}
+      <View style={s.actions}>
+        {!try_ ? <Txt role="small" soft>The timed version is left out because of your last answers.</Txt> : null}
+        {id === 'reach' ? <Button label="Keep this mark" testID="on16-keep" onPress={() => { update({ checks: { ...answers.checks, reach: { how: 'now', value: level, easier, feel: null } } }); next(); }} />
+          : try_ ? <Button label={id === 'rise' ? 'Start 30 seconds' : 'Start when I’m ready'} testID="on16-start-check" onPress={() => { begin(id, easier); go({ screen: 'checks', check: id, phase: 'doing' }); }} />
+            : <Button label="Answer from memory" testID="on16-memory" onPress={() => go({ screen: 'checks', check: id, phase: 'memory' })} />}
+        <View style={s.pair}>
+          {try_ ? <Button kind="plain" label="Answer from memory" testID="on16-memory" onPress={() => go({ screen: 'checks', check: id, phase: 'memory' })} /> : null}
+          <Button kind="plain" label="Skip this one" testID="on16-skip-check" onPress={skip} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** The version chosen on the first page travels with the check-in until its mark is kept. */
+const running = { id: 'rise' as CheckId, easier: false, value: 0 };
+const begin = (id: CheckId, easier: boolean) => { running.id = id; running.easier = easier; running.value = 0; };
+
+export function CheckDoing({ id }: { id: CheckId }) {
+  const { go } = useFlow(), { tone, calm } = useEnv(), [clock, setClock] = useState(-LEAD_IN), [paused, setPaused] = useState(false), drawn = useSharedValue(0), last = useRef(0), time = useRef(-LEAD_IN), rise = id === 'rise', ready = clock < 0;
+  const finish = (value: number) => { running.id = id; running.value = value; go({ screen: 'checks', check: id, phase: 'note' }); };
+  const end = useRef(finish); end.current = finish;
+  useEffect(() => {
+    if (paused) { drawn.value = drawn.value; return undefined; }
+    last.current = Date.now();
+    const id_ = setInterval(() => {
+      const now = Date.now(); time.current += (now - last.current) / 1000; last.current = now;
+      if (time.current >= LENGTH) { clearInterval(id_); end.current(rise ? 10 : LENGTH); return; }
+      setClock(time.current); const share = Math.max(0, time.current / LENGTH); drawn.value = calm ? share : withTiming(share, { duration: 120, easing: Easing.linear });
+    }, 100);
+    return () => clearInterval(id_);
+  }, [paused, calm, drawn, rise]);
+  const line = useAnimatedStyle(() => ({ width: `${drawn.value * 100}%` }));
+  const shown = ready ? Math.ceil(-clock) : rise ? Math.ceil(LENGTH - clock) : Math.floor(clock);
+  const stop = () => (ready ? go({ screen: 'checks', check: id, phase: 'ready' }) : finish(rise ? Math.max(0, Math.round(clock / 3)) : Math.floor(clock)));
+  return (
+    <View style={s.doing}>
+      <View style={s.clock} accessible accessibilityRole="timer" accessibilityLabel={ready ? `Starting in ${shown}` : rise ? `${shown} seconds left` : `${shown} seconds`}>
+        <Txt role="heading" soft align="center">{ready ? (rise ? 'Sit toward the front. Starting in' : 'Stand tall by the counter. Starting in') : rise ? 'Stand up and sit down, counting each rise' : 'Seconds on one leg'}</Txt>
+        <Txt role="clock" align="center" testID="on16-clock">{shown}</Txt>
+        <Txt soft align="center">{ready ? ' ' : rise ? 'Go at a pace you could keep.' : 'The check-in ends by itself at 30.'}</Txt>
+      </View>
+      <View style={[s.time, { backgroundColor: tone.faint }]}><Reanimated.View style={[s.timeRun, { backgroundColor: tone.mark }, line]}><View style={[s.timeMark, { backgroundColor: tone.mark }]} /></Reanimated.View></View>
+      <Pressable testID="on16-stop" accessibilityRole="button" accessibilityLabel={ready ? 'Not yet' : rise ? 'Stop here' : 'My foot is down'} onPress={stop} style={({ pressed }) => [s.stop, { backgroundColor: pressed ? tone.actionDown : tone.action }]}>
+        <Txt role="title" color={tone.onAction} align="center">{ready ? 'Not yet' : rise ? 'Stop here' : 'My foot is down'}</Txt>
+        <Txt role="small" color={tone.onAction} align="center">{ready ? 'Go back and take your time' : rise ? 'Any number is a starting point' : 'Tap anywhere on this panel'}</Txt>
+      </Pressable>
+      <Button kind="plain" icon={paused ? 'play' : 'pause'} label={paused ? 'Carry on' : 'Pause'} onPress={() => setPaused((p) => !p)} testID="on16-pause" />
+    </View>
+  );
+}
+
+const FEELS: readonly { id: Feel; title: string }[] = [{ id: 'light', title: 'Comfortable' }, { id: 'some', title: 'Some effort' }, { id: 'hard', title: 'Hard work' }];
+export function CheckNote({ id }: { id: CheckId }) {
+  const { answers, update, go, next } = useFlow(), { tone } = useEnv(), old = answers.checks[id], own = running.id === id && running.value > 0;
+  const [value, setValue] = useState(own ? running.value : isReading(old) && old.how === 'now' ? old.value : id === 'rise' ? 10 : 15), [feel, setFeel] = useState<Feel | null>(isReading(old) ? old.feel : null), easier = running.id === id ? running.easier : false, reading: Reading = { how: 'now', value, easier, feel };
+  return (
+    <View style={s.screen}>
+      <Title lead={id === 'rise' ? 'Slide the scale, or use the buttons. A rough count is fine.' : 'Adjust it if you put your foot down earlier.'}>{id === 'rise' ? 'How many times did you stand up?' : 'You stood for this long'}</Title>
+      <Ruler testID="on16-count" label={id === 'rise' ? 'Number of rises' : 'Seconds'} value={value} min={0} max={id === 'rise' ? 40 : 30} spacing={20} onChange={setValue} unit={id === 'rise' ? (value === 1 ? 'rise' : 'rises') : value === 1 ? 'second' : 'seconds'} />
+      <View style={{ gap: gap.s12 }}><Txt role="strong">How did it feel? <Txt soft>Optional</Txt></Txt><Chips single label="How it felt" testID="on16-feel" options={FEELS} selected={feel ? [feel] : []} onToggle={(f) => setFeel(feel === f ? null : f)} /></View>
+      <View style={[s.note, { backgroundColor: tone.lift }]} accessibilityLiveRegion="polite"><Txt role="smallStrong">What this changes</Txt><Txt>{readingChange(id, reading)}</Txt></View>
+      <View style={s.actions}>
+        <Button label="Keep this mark" testID="on16-keep" onPress={() => { update({ checks: { ...answers.checks, [id]: reading } }); running.value = 0; next(); }} />
+        <View style={s.pair}><Button kind="plain" icon="undo-2" label="Do it again" testID="on16-again" onPress={() => go({ screen: 'checks', check: id, phase: 'ready' })} /><Button kind="plain" label="Don’t keep it" onPress={() => { running.value = 0; next(); }} testID="on16-drop" /></View>
+      </View>
+    </View>
+  );
+}
+
+export function CheckMemory({ id }: { id: CheckId }) {
+  const { answers, update, next } = useFlow(), c = checkOf(id), old = answers.checks[id], [value, setValue] = useState<number | null>(isReading(old) && old.how === 'memory' ? old.value : null);
+  const options = id === 'rise' ? RISE_MEMORY : id === 'balance' ? BALANCE_MEMORY : REACH_LEVELS.map((l, i) => ({ value: i, easier: false, title: l.title }));
+  const reading = (v: number): Reading => ({ how: 'memory', value: v, easier: options.find((o) => o.value === v)?.easier ?? false, feel: null });
+  return (
+    <View style={s.screen}>
+      <Title lead="Your best guess is enough. You can try the check-in another day.">{c.memory}</Title>
+      <Stops testID={`on16-memory-${id}`} label={c.memory} value={value === null ? null : String(value)} onChange={(v) => setValue(Number(v))} options={options.map((o) => ({ id: String(o.value), title: o.title, below: <Opens><Txt soft>{readingChange(id, reading(o.value))}</Txt></Opens> }))} />
+      <View style={s.actions}><Button label="Keep this answer" disabled={value === null} note="Choose the closest one first." testID="on16-keep" onPress={() => { if (value !== null) update({ checks: { ...answers.checks, [id]: reading(value) } }); next(); }} /></View>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  fill: { flex: 1 }, list: { gap: gap.s12 }, item: { borderRadius: size.round, overflow: 'hidden' }, itemPress: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, paddingHorizontal: gap.s20, paddingVertical: gap.s16, minHeight: 80 }, itemLine: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, paddingLeft: gap.s20, paddingRight: gap.s12, paddingBottom: gap.s8, marginTop: -gap.s8 },
+  note: { borderRadius: size.round, padding: gap.s20, gap: gap.s4 }, screen: { gap: gap.s20 }, safe: { gap: gap.s8 }, safeRow: { flexDirection: 'row', gap: gap.s12, alignItems: 'flex-start' }, actions: { gap: gap.s4 }, pair: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  doing: { flex: 1, gap: gap.s16 }, clock: { flex: 1, justifyContent: 'center', gap: gap.s8, minHeight: 230 }, time: { height: 3, borderRadius: 2, marginHorizontal: -size.gutter }, timeRun: { height: 5, borderRadius: 3, marginTop: -1 }, timeMark: { position: 'absolute', right: -9, top: -7, width: 19, height: 19, borderRadius: 10 },
+  stop: { borderRadius: 36, minHeight: 190, alignItems: 'center', justifyContent: 'center', padding: gap.s24, gap: gap.s4, marginTop: gap.s12 },
+});

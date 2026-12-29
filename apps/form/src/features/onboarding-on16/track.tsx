@@ -1,0 +1,36 @@
+// A line with a few named places on it. Tap a place, or slide the mark along; it settles on the nearest one.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { PanResponder, Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { gap, needle } from './settings';
+import { Txt, useEnv } from './ui';
+
+export function Track({ labels, value, onChange, testID, label }: { labels: readonly string[]; value: number; onChange: (n: number) => void; testID: string; label: string }) {
+  const { tone, calm, big } = useEnv(), [width, setWidth] = useState(0), step = width / labels.length, x = useSharedValue(0), held = useRef(false), from = useRef(0), live = useRef({ step, value, onChange, count: labels.length });
+  live.current = { step, value, onChange, count: labels.length };
+  useEffect(() => { if (!width || held.current) return; const to = (value + 0.5) * step; x.value = calm || x.value === 0 ? to : withSpring(to, needle); }, [value, step, width, calm, x]);
+  const pan = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => false, onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 4 && Math.abs(g.dx) > Math.abs(g.dy), onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => { held.current = true; from.current = (live.current.value + 0.5) * live.current.step; },
+    onPanResponderMove: (_, g) => { const l = live.current, at = Math.min((l.count - 0.5) * l.step, Math.max(l.step / 2, from.current + g.dx)); x.value = at; const n = Math.round(at / l.step - 0.5); if (n !== l.value) l.onChange(n); },
+    onPanResponderRelease: () => { held.current = false; const l = live.current; x.value = withSpring((l.value + 0.5) * l.step, needle); }, onPanResponderTerminate: () => { held.current = false; },
+  }), [x]);
+  const mark = useAnimatedStyle(() => ({ transform: [{ translateX: x.value - 15 }] })), run = useAnimatedStyle(() => ({ width: Math.max(0, x.value - step / 2) }));
+  return (
+    <View {...pan.panHandlers} accessibilityRole="radiogroup" accessibilityLabel={label} testID={testID} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      style={[s.track, Platform.OS === 'web' && ({ touchAction: 'pan-y', userSelect: 'none', cursor: 'grab' } as unknown as ViewStyle)]}>
+      <View style={[s.base, { left: step / 2, right: step / 2, backgroundColor: tone.line }]} /><Reanimated.View style={[s.run, { left: step / 2, backgroundColor: tone.mark }, run]} />
+      <Reanimated.View pointerEvents="none" style={[s.mark, { backgroundColor: tone.mark }, mark]}><View style={[s.pip, { backgroundColor: tone.room }]} /></Reanimated.View>
+      <View style={s.places}>{labels.map((name, i) => (
+        <Pressable key={name} testID={`${testID}-${i}`} accessibilityRole="radio" accessibilityState={{ checked: i === value }} accessibilityLabel={name} onPress={() => onChange(i)} style={s.place}>
+          {big && i !== value ? null : <Txt role={i === value ? 'smallStrong' : 'small'} soft={i !== value} align="center">{name}</Txt>}
+        </Pressable>
+      ))}</View>
+    </View>
+  );
+}
+const s = StyleSheet.create({
+  track: { minHeight: 92 }, base: { position: 'absolute', top: 21, height: 2, borderRadius: 1 }, run: { position: 'absolute', top: 20, height: 4, borderRadius: 2 },
+  mark: { position: 'absolute', top: 7, width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' }, pip: { width: 9, height: 9, borderRadius: 5 },
+  places: { flexDirection: 'row' }, place: { flex: 1, paddingTop: 44, paddingHorizontal: gap.s4 / 2, minHeight: 88 },
+});

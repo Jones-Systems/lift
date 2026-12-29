@@ -1,0 +1,41 @@
+{
+  "code": "ON16",
+  "new": true,
+  "title": "Onboarding: Know your starting point",
+  "state": "draft",
+  "summary": "A calm first run for adults in which three optional check-ins each leave one private mark, and the plan gives a reason for every part.",
+  "changes": [
+    "Three short check-ins can be done now, answered from memory or skipped, with safety words and an easier way first.",
+    "Each one leaves a private mark to compare with later, never a score, an age or a pass.",
+    "Every answer changes the first session where it is given, with Undo beside it.",
+    "People can slide through what usually comes first, and follow a study into a choice in their plan.",
+    "The first workout is named and listed before it opens, and never starts by itself."
+  ],
+  "build": { "command": "cd apps/form && npm ci && npx expo export --platform web", "output": "apps/form/dist" },
+  "screens": [
+    { "title": "Welcome", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=welcome" },
+    { "title": "What should get easier", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=aim" },
+    { "title": "Experience", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=experience" },
+    { "title": "What usually comes first", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=expect" },
+    { "title": "Place and equipment", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=place" },
+    { "title": "Your week", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=week" },
+    { "title": "From a study to your plan", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=rules" },
+    { "title": "Taking care", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=care" },
+    { "title": "Check-ins", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=checks" },
+    { "title": "Rising from a chair", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=check-rise" },
+    { "title": "The 30 seconds", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=check-rise-doing" },
+    { "title": "Setting the mark", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=check-rise-note" },
+    { "title": "Answering from memory", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=check-balance-memory" },
+    { "title": "Standing on one leg", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=check-balance" },
+    { "title": "Raising both arms", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=check-reach" },
+    { "title": "Your starting point", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=start" },
+    { "title": "Optional weight", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=weight" },
+    { "title": "Your first plan", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=plan" },
+    { "title": "Keeping it", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=keep" },
+    { "title": "First workout is ready", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=ready" },
+    { "title": "Confirm the workout", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=confirm" },
+    { "title": "In the workout", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=session" },
+    { "title": "Rest", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=rest" },
+    { "title": "Workout finished", "path": "?gallery=1&page=onboarding-on16&chrome=0&state=finished" }
+  ]
+}

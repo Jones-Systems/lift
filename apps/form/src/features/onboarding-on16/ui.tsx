@@ -1,0 +1,277 @@
+// The small set of parts every screen is made of. Their shared idea is a measuring instrument: a mark that glides to
+// the place you choose and settles there, and lines that are drawn from left to right.
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Linking, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon, type IconName } from '../shared/icons';
+import { useReduceMotion } from '../shared/motionProvider';
+import { usePreviewTextScale } from '../shared/previewEnvironment';
+import { fact, STUDY_NOTE, type FactId } from './facts';
+import { CAP, cappedRoles, EASY_SCALE, face, gap, ms, needle, settle, size, toneOf, type, type LookId, type Tone, type ToneId, type TypeRole } from './settings';
+
+/* ---------------- environment ---------------- */
+
+export type SheetContent = Readonly<{ title: string; body: ReactNode; testID?: string }>;
+type Env = Readonly<{ tone: Tone; look: LookId; scale: number; forced: boolean; calm: boolean; big: boolean; openSheet: (sheet: SheetContent | null) => void }>;
+const EnvContext = createContext<Env | null>(null);
+export function useEnv(): Env { const env = useContext(EnvContext); if (!env) throw new Error('ON16 parts need their provider'); return env; }
+
+export function EnvProvider({ tone, look, openSheet, children }: { tone: ToneId; look: LookId; openSheet: Env['openSheet']; children: ReactNode }) {
+  const preview = usePreviewTextScale(), calm = useReduceMotion(), { fontScale } = useWindowDimensions();
+  const scale = (preview ?? 1) * (look === 'easy' ? EASY_SCALE : 1);
+  const value = useMemo<Env>(() => ({ tone: toneOf(tone, look), look, scale, forced: preview !== null, calm, big: scale * (preview === null ? fontScale : 1) >= 1.5, openSheet }), [tone, look, scale, preview, calm, fontScale, openSheet]);
+  return <EnvContext.Provider value={value}>{children}</EnvContext.Provider>;
+}
+
+export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; color?: string; soft?: boolean; align?: TextStyle['textAlign'] };
+export function Txt({ role = 'body', color, soft, align, style, ...rest }: TxtProps) {
+  const { tone, scale, forced } = useEnv(), spec = type[role], capped = cappedRoles.includes(role), k = capped ? Math.min(scale, CAP) : scale;
+  const display = spec.face === 'display' || spec.face === 'strong' || spec.face === 'figure';
+  return (
+    <Text allowFontScaling={!forced} maxFontSizeMultiplier={capped ? CAP : undefined} {...rest}
+      style={[{ fontFamily: face[spec.face], fontSize: spec.size * k, lineHeight: spec.line * k, letterSpacing: display ? face.track * spec.size * k : 0, color: color ?? (soft ? tone.soft : tone.ink), textAlign: align, fontVariant: spec.face === 'figure' ? ['tabular-nums'] : undefined }, style]} />
+  );
+}
+
+/* ---------------- the room: one quiet tone and one soft light ---------------- */
+
+function Light({ tone, id, x }: { tone: Tone; id: string; x: number }) {
+  return (
+    <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+      <Defs>
+        <RadialGradient id={id} cx={`${x * 100}%`} cy="6%" rx="120%" ry="78%">
+          <Stop offset="0" stopColor={tone.light} stopOpacity={tone.glow} /><Stop offset="0.45" stopColor={tone.light} stopOpacity={tone.glow * 0.42} /><Stop offset="1" stopColor={tone.light} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill={tone.room} /><Rect width="100%" height="100%" fill={`url(#${id})`} />
+    </Svg>
+  );
+}
+const TONE_IDS: readonly ToneId[] = ['paper', 'mist', 'sand', 'deep'];
+/** The light changes slowly from one room to the next, and moves a little to the right as the flow goes on. */
+export function Room({ tone, look, along, calm }: { tone: ToneId; look: LookId; along: number; calm: boolean }) {
+  const drift = useSharedValue(along);
+  useEffect(() => { drift.value = calm ? along : withTiming(along, { duration: ms.light * 1.6, easing: Easing.inOut(Easing.cubic) }); }, [along, calm, drift]);
+  const move = useAnimatedStyle(() => ({ transform: [{ translateX: `${(drift.value - 0.5) * 34}%` }] }));
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.clip, { backgroundColor: toneOf(tone, look).room }]}>
+      <Reanimated.View style={[s.wide, move]}>{TONE_IDS.map((id) => <Layer key={id} on={id === tone} calm={calm}><Light tone={toneOf(id, look)} id={`on16-${id}`} x={0.5} /></Layer>)}</Reanimated.View>
+    </View>
+  );
+}
+function Layer({ on, calm, children }: { on: boolean; calm: boolean; children: ReactNode }) {
+  const seen = useSharedValue(on ? 1 : 0);
+  useEffect(() => { seen.value = withTiming(on ? 1 : 0, { duration: calm ? 0 : ms.light, easing: Easing.inOut(Easing.quad) }); }, [on, calm, seen]);
+  const style = useAnimatedStyle(() => ({ opacity: seen.value }));
+  return <Reanimated.View style={[StyleSheet.absoluteFill, style]}>{children}</Reanimated.View>;
+}
+
+/* ---------------- buttons ---------------- */
+
+export type ButtonProps = { label: string; onPress: () => void; kind?: 'main' | 'soft' | 'plain'; icon?: IconName; disabled?: boolean; note?: string | null; testID?: string; a11y?: string; fill?: boolean; style?: StyleProp<ViewStyle> };
+export function Button({ label, onPress, kind = 'main', icon, disabled, note, testID, a11y, fill, style }: ButtonProps) {
+  const { tone } = useEnv(), main = kind === 'main';
+  const fg = disabled ? tone.soft : main ? tone.onAction : kind === 'plain' ? (tone.dark ? tone.ink : tone.action) : tone.ink;
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={a11y ?? (disabled && note ? `${label}. ${note}` : label)} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
+      style={({ pressed }) => [s.button, kind === 'plain' && s.plain, fill && s.fill, { backgroundColor: disabled ? tone.lift : main ? (pressed ? tone.actionDown : tone.action) : kind === 'soft' ? (pressed ? tone.liftOn : tone.lift) : pressed ? tone.lift : 'transparent' }, style]}>
+      {icon ? <Icon name={icon} size={20} color={fg} /> : null}
+      <Txt role={kind === 'plain' ? 'smallStrong' : 'button'} color={fg} align="center" style={s.shrink}>{label}</Txt>
+    </Pressable>
+  );
+}
+export function IconButton({ icon, label, onPress, testID }: { icon: IconName; label: string; onPress: () => void; testID?: string }) {
+  const { tone } = useEnv();
+  return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.iconButton, { backgroundColor: pressed ? tone.liftOn : 'transparent' }]}><Icon name={icon} size={24} color={tone.ink} /></Pressable>;
+}
+/** The small filled question mark. It always opens a short explanation. */
+export function Help({ title, children, testID }: { title: string; children: string | readonly string[]; testID?: string }) {
+  const { tone, openSheet } = useEnv(), lines = typeof children === 'string' ? [children] : children;
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`More about: ${title}`} hitSlop={12} onPress={() => openSheet({ title, body: <View style={{ gap: gap.s12 }}>{lines.map((line) => <Txt key={line}>{line}</Txt>)}</View> })}
+      style={({ pressed }) => [s.help, { backgroundColor: pressed ? tone.actionDown : tone.action }]}><Text style={{ fontFamily: face.bodyBold, fontSize: 16, lineHeight: 20, color: tone.onAction }} allowFontScaling={false}>?</Text></Pressable>
+  );
+}
+/** Undo sits beside the thing that changed. */
+export function Undo({ onPress, label = 'Undo', testID }: { onPress: () => void; label?: string; testID?: string }) {
+  const { tone } = useEnv(), fg = tone.dark ? tone.ink : tone.action;
+  return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4} style={({ pressed }) => [s.undo, { backgroundColor: pressed ? tone.liftOn : 'transparent' }]}><Icon name="undo-2" size={18} color={fg} /><Txt role="smallStrong" color={fg}>{label}</Txt></Pressable>;
+}
+
+/* ---------------- choosing ---------------- */
+
+export type StopOption<T extends string> = Readonly<{ id: T; title: string; below?: ReactNode }>;
+/** One choice from a few, hung on a fine line. One mark glides to the choice and settles; what follows from it opens there. */
+export function Stops<T extends string>({ options, value, onChange, label, testID }: { options: readonly StopOption<T>[]; value: T | null; onChange: (id: T) => void; label: string; testID: string }) {
+  const { tone, calm, look } = useEnv(), [rows, setRows] = useState<Record<string, number>>({}), [first, last] = [options[0].id, options[options.length - 1].id];
+  const y = useSharedValue(0), seen = useSharedValue(0), at = value === null ? undefined : rows[value];
+  useEffect(() => {
+    if (at === undefined) { seen.value = 0; return; }
+    y.value = calm || seen.value === 0 ? at : withSpring(at, needle);
+    seen.value = calm ? 1 : withSpring(1, needle);
+  }, [at, calm, seen, y]);
+  const mark = useAnimatedStyle(() => ({ opacity: Math.min(1, seen.value * 2), transform: [{ translateY: y.value }, { scale: 0.5 + seen.value * 0.5 }] }));
+  const thick = look === 'easy' ? 3 : 2;
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={s.stops}>
+      {rows[first] !== undefined && rows[last] !== undefined ? <View style={[s.stem, { top: rows[first] + 14, height: rows[last] - rows[first], width: thick, left: 14 - thick / 2, backgroundColor: tone.faint }]} /> : null}
+      {options.map((o) => {
+        const on = o.id === value;
+        return (
+          <View key={o.id} onLayout={(e: LayoutChangeEvent) => { const top = e.nativeEvent.layout.y + 13; setRows((r) => (r[o.id] === top ? r : { ...r, [o.id]: top })); }}>
+            <Pressable testID={`${testID}-${o.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.title} onPress={() => onChange(o.id)}
+              style={({ pressed }) => [s.stop, { backgroundColor: pressed ? tone.lift : 'transparent' }]}>
+              <View style={[s.dot, { borderColor: on ? 'transparent' : tone.line, backgroundColor: tone.room, borderWidth: thick }]} />
+              <Txt role={on ? 'heading' : 'body'} style={s.fill}>{o.title}</Txt>
+            </Pressable>
+            {on && o.below ? <View style={s.below}>{o.below}</View> : null}
+          </View>
+        );
+      })}
+      <Reanimated.View pointerEvents="none" style={[s.mark, { backgroundColor: tone.mark }, mark]}><View style={[s.pip, { backgroundColor: tone.dark ? tone.room : '#ffffff' }]} /></Reanimated.View>
+    </View>
+  );
+}
+
+export function Chips<T extends string>({ options, selected, onToggle, testID, single, label }: { options: readonly { id: T; title: string }[]; selected: readonly T[]; onToggle: (id: T) => void; testID: string; single?: boolean; label: string }) {
+  return <View style={s.chips} accessibilityLabel={label} accessibilityRole={single ? 'radiogroup' : undefined}>{options.map((o) => <Chip key={o.id} title={o.title} on={selected.includes(o.id)} onPress={() => onToggle(o.id)} testID={`${testID}-${o.id}`} single={single} />)}</View>;
+}
+export function Chip({ title, on, onPress, testID, single, grow, a11y }: { title: string; on: boolean; onPress: () => void; testID?: string; single?: boolean; grow?: boolean; a11y?: string }) {
+  const { tone, calm, look } = useEnv(), full = useSharedValue(on ? 1 : 0);
+  useEffect(() => { full.value = calm ? (on ? 1 : 0) : withTiming(on ? 1 : 0, { duration: 260, easing: Easing.out(Easing.cubic) }); }, [on, calm, full]);
+  const fill = useAnimatedStyle(() => ({ opacity: full.value, transform: [{ scaleX: 0.86 + full.value * 0.14 }] }));
+  return (
+    <Pressable testID={testID} accessibilityRole={single ? 'radio' : 'checkbox'} accessibilityState={{ checked: on }} accessibilityLabel={a11y ?? title} onPress={onPress}
+      style={[s.chip, grow && s.fill, { backgroundColor: tone.lift, borderColor: look === 'easy' ? tone.line : 'transparent' }]}>
+      <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.chipFill, { backgroundColor: tone.action }, fill]} />
+      <Txt role="smallStrong" align="center" color={on ? tone.onAction : tone.ink}>{title}</Txt>
+    </Pressable>
+  );
+}
+
+/* ---------------- the ruler: a number you set by sliding a scale under a fixed needle ---------------- */
+
+export function Ruler({ value, min, max, step = 1, spacing = 14, labelEvery = 5, onChange, unit, label, testID }: { value: number; min: number; max: number; step?: number; spacing?: number; labelEvery?: number; onChange: (n: number) => void; unit: string; label: string; testID: string }) {
+  const { tone, calm, scale } = useEnv(), [width, setWidth] = useState(300), offset = useSharedValue(-value * spacing), from = useRef(0), held = useRef(false), live = useRef({ value, min, max, spacing, step, onChange });
+  live.current = { value, min, max, spacing, step, onChange };
+  useEffect(() => { if (!held.current) offset.value = calm ? (-value / step) * spacing : withSpring((-value / step) * spacing, needle); }, [value, spacing, step, calm, offset]);
+  const pan = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 4 && Math.abs(g.dx) > Math.abs(g.dy), onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => { held.current = true; from.current = (-live.current.value / live.current.step) * live.current.spacing; },
+    onPanResponderMove: (_, g) => {
+      const l = live.current, lo = (-l.max / l.step) * l.spacing, hi = (-l.min / l.step) * l.spacing, x = Math.min(hi + 18, Math.max(lo - 18, from.current + g.dx)); offset.value = x;
+      const n = Math.min(l.max, Math.max(l.min, Math.round(-x / l.spacing) * l.step)); if (n !== l.value) l.onChange(n);
+    },
+    onPanResponderRelease: () => { held.current = false; const l = live.current; offset.value = withSpring((-l.value / l.step) * l.spacing, needle); },
+    onPanResponderTerminate: () => { held.current = false; },
+  }), [offset]);
+  const move = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));
+  const near = Math.ceil(width / 2 / spacing) + 12, here = Math.round(value / step), ticks: number[] = []; for (let n = Math.max(min / step, here - near); n <= Math.min(max / step, here + near); n += 1) ticks.push(n);
+  const set = (n: number) => onChange(Math.min(max, Math.max(min, n)));
+  return (
+    <View style={s.ruler} accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ min, max, now: value, text: `${value} ${unit}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(e) => set(value + (e.nativeEvent.actionName === 'increment' ? step : -step))} testID={testID}>
+      <View style={s.rulerTop}>
+        <Pressable testID={`${testID}-less`} accessibilityRole="button" accessibilityLabel="One less" onPress={() => set(value - step)} disabled={value <= min} style={({ pressed }) => [s.stepper, { backgroundColor: pressed ? tone.liftOn : tone.lift, opacity: value <= min ? 0.4 : 1 }]}><Icon name="minus" size={24} color={tone.ink} /></Pressable>
+        <View style={s.rulerValue}><Txt role="reading" align="center" style={{ fontSize: 58 * Math.min(scale, CAP), lineHeight: 64 * Math.min(scale, CAP) }} testID={`${testID}-value`}>{value}</Txt><Txt role="small" soft align="center">{unit}</Txt></View>
+        <Pressable testID={`${testID}-more`} accessibilityRole="button" accessibilityLabel="One more" onPress={() => set(value + step)} disabled={value >= max} style={({ pressed }) => [s.stepper, { backgroundColor: pressed ? tone.liftOn : tone.lift, opacity: value >= max ? 0.4 : 1 }]}><Icon name="plus" size={24} color={tone.ink} /></Pressable>
+      </View>
+      <View {...pan.panHandlers} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={[s.rulerScale, Platform.OS === 'web' && ({ touchAction: 'pan-y', cursor: 'ew-resize', userSelect: 'none' } as unknown as ViewStyle)]}>
+        <Reanimated.View style={[s.ticks, { left: width / 2 }, move]}>
+          {ticks.map((n) => { const major = n % labelEvery === 0; return (
+            <View key={n} style={[s.tick, { left: n * spacing - 24 }]}><View style={{ width: major ? 2.5 : 1.5, height: major ? 26 : 15, borderRadius: 2, backgroundColor: major ? tone.soft : tone.line }} />{major ? <Text allowFontScaling={false} style={{ fontFamily: face.bodyStrong, fontSize: 15, lineHeight: 22, color: tone.soft }}>{n * step}</Text> : null}</View>
+          ); })}
+        </Reanimated.View>
+        <View pointerEvents="none" style={[s.needle, { left: width / 2 - 2, backgroundColor: tone.mark }]} />
+      </View>
+    </View>
+  );
+}
+
+/* ---------------- information ---------------- */
+
+/** One research statement: the finding, the kind of study, its limit and a way to open it. */
+export function FactSheetBody({ id }: { id: FactId }) {
+  const { tone } = useEnv(), f = fact(id);
+  return (
+    <View style={{ gap: gap.s16 }}>
+      <Txt role="heading">{f.says}</Txt>
+      <View style={{ gap: gap.s4 }}><Txt role="smallStrong">What it is</Txt><Txt soft>{f.kind}</Txt></View>
+      <View style={{ gap: gap.s4 }}><Txt role="smallStrong">Keep in mind</Txt><Txt soft>{f.limit}</Txt></View>
+      <View style={{ gap: gap.s4 }}><Txt role="smallStrong">{f.links.length > 1 ? 'The papers' : 'The paper'}</Txt>
+        {f.links.map((l) => <Pressable key={l.url} accessibilityRole="link" accessibilityLabel={`Open: ${l.label}`} onPress={() => void Linking.openURL(l.url)} style={({ pressed }) => [s.paper, { backgroundColor: pressed ? tone.liftOn : tone.lift }]}><Txt role="small" color={tone.action} style={s.fill}>{l.label}</Txt><Icon name="external-link" size={18} color={tone.action} /></Pressable>)}
+      </View>
+      <Txt role="small" soft>{STUDY_NOTE}</Txt>
+    </View>
+  );
+}
+export function SourceButton({ id, label = 'See the study', testID }: { id: FactId; label?: string; testID?: string }) {
+  const { tone, openSheet } = useEnv(), fg = tone.dark ? tone.ink : tone.action;
+  return <Pressable testID={testID ?? `source-${id}`} accessibilityRole="button" accessibilityLabel={`${label}: ${fact(id).says}`} onPress={() => openSheet({ title: 'Where this comes from', body: <FactSheetBody id={id} />, testID: 'fact-sheet' })} style={({ pressed }) => [s.source, { opacity: pressed ? 0.6 : 1 }]}><Txt role="smallStrong" color={fg} style={{ textDecorationLine: 'underline' }}>{label}</Txt></Pressable>;
+}
+
+/** Opens downward from where it stands, and draws its short line first. Content is readable from the first frame. */
+export function Opens({ children, style, delay = 0 }: { children: ReactNode; style?: StyleProp<ViewStyle>; delay?: number }) {
+  const { calm } = useEnv(), k = useSharedValue(calm ? 1 : 0);
+  useEffect(() => { if (!calm) { const id = setTimeout(() => { k.value = withSpring(1, settle); }, delay); return () => clearTimeout(id); } k.value = 1; return undefined; }, [calm, delay, k]);
+  const move = useAnimatedStyle(() => ({ opacity: 0.35 + Math.min(1, k.value) * 0.65, transform: [{ translateY: (1 - k.value) * -10 }] }));
+  return <Reanimated.View style={[move, style]}>{children}</Reanimated.View>;
+}
+
+/** A line drawn from the left to `share` of its width, with a mark that settles at the end. */
+export function Reach({ share, color, thickness = 4, mark = true, delay = 0 }: { share: number; color?: string; thickness?: number; mark?: boolean; delay?: number }) {
+  const { tone, calm } = useEnv(), k = useSharedValue(calm ? share : 0), [w, setW] = useState(0);
+  useEffect(() => { if (calm) { k.value = share; return undefined; } const id = setTimeout(() => { k.value = withSpring(share, { ...settle, stiffness: 60, damping: 13 }); }, delay); return () => clearTimeout(id); }, [share, calm, delay, k]);
+  const line = useAnimatedStyle(() => ({ width: Math.max(0, k.value * w) })), end = useAnimatedStyle(() => ({ transform: [{ translateX: Math.max(0, k.value * w) }] }));
+  return (
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width - 14)} style={s.reach}>
+      <View style={[s.reachBase, { height: Math.max(1.5, thickness / 2.4), backgroundColor: tone.faint }]} />
+      <Reanimated.View style={[{ height: thickness, borderRadius: thickness, backgroundColor: color ?? tone.mark, position: 'absolute', left: 0 }, line]} />
+      {mark ? <Reanimated.View style={[s.reachMark, { backgroundColor: color ?? tone.mark }, end]} /> : null}
+    </View>
+  );
+}
+
+/* ---------------- sheet ---------------- */
+
+export function Sheet({ sheet, onClose, look }: { sheet: SheetContent | null; onClose: () => void; look: LookId }) {
+  const parent = useEnv(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), up = useSharedValue(parent.calm ? 1 : 0), open = !!sheet, light = useMemo<Env>(() => ({ ...parent, tone: toneOf('paper', look) }), [parent, look]);
+  useEffect(() => { up.value = open ? (parent.calm ? 1 : withSpring(1, settle)) : 0; }, [open, parent.calm, up]);
+  useEffect(() => { if (!open || Platform.OS !== 'web') return undefined; const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [open, onClose]);
+  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 90 }] }));
+  if (!sheet) return null;
+  return (
+    <EnvContext.Provider value={light}>
+      <View style={[StyleSheet.absoluteFill, s.sheetRoom]} accessibilityViewIsModal testID={sheet.testID ?? 'on16-sheet'}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: '#0c241fb0' }]} />
+        <Reanimated.View style={[s.sheet, { maxHeight: height * 0.88, backgroundColor: light.tone.sheet, paddingBottom: insets.bottom + gap.s16 }, rise]}>
+          <View style={s.sheetHead}><Txt role="heading" accessibilityRole="header" style={s.fill}>{sheet.title}</Txt><IconButton icon="x" label="Close" onPress={onClose} testID="on16-sheet-close" /></View>
+          <ScrollView style={s.sheetScroll} contentContainerStyle={s.sheetBody} showsVerticalScrollIndicator={false}>{sheet.body}</ScrollView>
+        </Reanimated.View>
+      </View>
+    </EnvContext.Provider>
+  );
+}
+
+const s = StyleSheet.create({
+  fill: { flex: 1 }, shrink: { flexShrink: 1 }, clip: { overflow: 'hidden' }, wide: { position: 'absolute', left: '-20%', right: '-20%', top: 0, bottom: 0 },
+  button: { minHeight: size.button, borderRadius: size.button / 2, paddingHorizontal: gap.s24, paddingVertical: gap.s12, flexDirection: 'row', gap: gap.s8, alignItems: 'center', justifyContent: 'center' },
+  plain: { minHeight: size.target, paddingHorizontal: gap.s12, paddingVertical: gap.s8 },
+  iconButton: { width: size.target, height: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center' },
+  help: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  undo: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: gap.s8, borderRadius: size.round },
+  stops: { position: 'relative' }, stem: { position: 'absolute', borderRadius: 2 },
+  stop: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: gap.s16, borderRadius: size.round, paddingVertical: gap.s8 },
+  dot: { width: 28, height: 28, borderRadius: 14 }, below: { paddingLeft: 44, paddingBottom: gap.s16 },
+  mark: { position: 'absolute', left: 0, top: 0, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }, pip: { width: 8, height: 8, borderRadius: 4 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: gap.s8 }, chip: { minHeight: size.target, borderRadius: size.target / 2, paddingHorizontal: gap.s16, paddingVertical: gap.s8, justifyContent: 'center', overflow: 'hidden', borderWidth: 1.5 }, chipFill: { borderRadius: size.target / 2, margin: -2 },
+  ruler: { gap: gap.s12 }, rulerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gap.s12 }, rulerValue: { minWidth: 150, flexShrink: 1 }, stepper: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
+  rulerScale: { height: 64, overflow: 'hidden' }, ticks: { position: 'absolute', top: 10 }, tick: { position: 'absolute', width: 48, alignItems: 'center', gap: 4 }, needle: { position: 'absolute', top: 0, width: 4, height: 42, borderRadius: 2 },
+  paper: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: gap.s12, borderRadius: 18, paddingHorizontal: gap.s16, paddingVertical: gap.s12 },
+  source: { minHeight: size.target, justifyContent: 'center', alignSelf: 'flex-start' },
+  reach: { height: 14, justifyContent: 'center' }, reachBase: { position: 'absolute', left: 0, right: 0, borderRadius: 2 }, reachMark: { position: 'absolute', left: 0, width: 14, height: 14, borderRadius: 7 },
+  sheetRoom: { justifyContent: 'flex-end', zIndex: 20 }, sheet: { borderTopLeftRadius: size.sheet, borderTopRightRadius: size.sheet, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: size.gutter, paddingRight: gap.s12, paddingTop: gap.s16, gap: gap.s8 }, sheetScroll: { flexGrow: 0 }, sheetBody: { paddingHorizontal: size.gutter, paddingTop: gap.s8, paddingBottom: gap.s16 },
+});

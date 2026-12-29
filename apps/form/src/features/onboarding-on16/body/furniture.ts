@@ -1,0 +1,112 @@
+// The few real things a movement needs, in real sizes: a dining chair, a work surface at kitchen height and a dumbbell.
+// Every edge is round. Built once, in metres, in the place the movement expects it.
+
+/** Eight numbers a point: place, normal, material, openness to the light. */
+export type Solid = { v: number[]; i: number[] };
+export type FurnitureId = 'chair' | 'chairArms' | 'counterSide' | 'counterFront';
+/** Materials, in the order the renderer lists their colours. */
+const WOOD = 0, LINEN = 1, STONE = 2, FRONT = 3, IRON = 4, GRIP = 5;
+type P = [number, number, number];
+const norm = (a: P): P => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const cross = (a: P, b: P): P => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+function join(parts: Solid[]): Solid { const out: Solid = { v: [], i: [] }; for (const p of parts) { const o = out.v.length / 8; out.v.push(...p.v); for (const i of p.i) out.i.push(i + o); } return out; }
+/** A surface from a grid of points, with normals worked out from its neighbours. */
+function grid(rows: number, cols: number, at: (i: number, j: number) => P, mat: number, open: (p: P) => number = () => 1, wrap = false): Solid {
+  const v: number[] = [], i: number[] = [];
+  for (let a = 0; a <= rows; a += 1) for (let b = 0; b <= cols; b += 1) {
+    const p = at(a, b), e = 1e-3, da = at(a + e, b), db = at(a - e, b), dc = at(a, wrap ? b + e : Math.min(cols, b + e)), dd = at(a, wrap ? b - e : Math.max(0, b - e));
+    const n = norm(cross([dc[0] - dd[0], dc[1] - dd[1], dc[2] - dd[2]], [da[0] - db[0], da[1] - db[1], da[2] - db[2]])); v.push(...p, ...n, mat, open(p));
+  }
+  const w = cols + 1; for (let a = 0; a < rows; a += 1) for (let b = 0; b < cols; b += 1) { const o = a * w + b; i.push(o, o + 1, o + w, o + 1, o + w + 1, o + w); }
+  return { v, i };
+}
+/** A block whose edges are round by `r`; `bend` moves its points afterwards. */
+function block(c: P, h: P, r: number, mat: number, bend: (p: P) => P = (p) => p, open: (p: P) => number = () => 1, n = 5, flat = 3): Solid {
+  const parts: Solid[] = [];
+  // Points close together at the round edges, a few across the flat.
+  const ticks = (half: number) => { const t: number[] = []; for (let k = 0; k <= n; k += 1) t.push(-half + r * (1 - Math.cos(k / n * Math.PI / 2))); const inner = half - r; for (let k = 1; k <= flat; k += 1) t.push(-inner + 2 * inner * k / (flat + 1)); for (let k = n; k >= 0; k -= 1) t.push(half - r * (1 - Math.cos(k / n * Math.PI / 2))); return t; };
+  for (let axis = 0; axis < 3; axis += 1) for (const s of [-1, 1]) {
+    const u = (axis + 1) % 3, w = (axis + 2) % 3, tu = ticks(h[u]), tw = ticks(h[w]), v: number[] = [], i: number[] = [];
+    const spot = (a: number, b: number): [P, P] => {
+      const q: P = [0, 0, 0]; q[axis] = s * h[axis]; q[u] = a; q[w] = b;
+      const core = q.map((x, k) => Math.min(h[k] - r, Math.max(-(h[k] - r), x))) as P, d = norm([q[0] - core[0], q[1] - core[1], q[2] - core[2]]);
+      return [[core[0] + d[0] * r, core[1] + d[1] * r, core[2] + d[2] * r], d];
+    };
+    for (const a of tu) for (const b of tw) {
+      const [p] = spot(a, b), e = 5e-4, put = (x: number, y: number) => { const m = spot(x, y)[0]; return bend([m[0] + c[0], m[1] + c[1], m[2] + c[2]]); }, clampU = (x: number) => Math.max(-h[u], Math.min(h[u], x)), clampW = (x: number) => Math.max(-h[w], Math.min(h[w], x));
+      const pu = put(clampU(a + e), b), mu = put(clampU(a - e), b), pw = put(a, clampW(b + e)), mw = put(a, clampW(b - e)); let m = cross([pu[0] - mu[0], pu[1] - mu[1], pu[2] - mu[2]], [pw[0] - mw[0], pw[1] - mw[1], pw[2] - mw[2]]); m = norm(m.map((x) => x * s) as P);
+      const at = bend([p[0] + c[0], p[1] + c[1], p[2] + c[2]]); v.push(...at, ...m, mat, open(at));
+    }
+    const k = tw.length; for (let a = 0; a + 1 < tu.length; a += 1) for (let b = 0; b + 1 < k; b += 1) { const o = a * k + b; i.push(o, o + 1, o + k, o + 1, o + k + 1, o + k); }
+    parts.push({ v, i });
+  }
+  return join(parts);
+}
+/** A round rod through a few points, its radius going from one end to the other, with round ends. */
+function rod(path: P[], r0: number, r1: number, mat: number, open: (p: P) => number = () => 1, squash = 1): Solid {
+  const n = path.length - 1, SEG = 14, spline = (t: number): P => { const x = Math.min(n - 1e-6, Math.max(0, t * n)), i = Math.floor(x), f = x - i, a = path[Math.max(0, i - 1)], b = path[i], c = path[i + 1], d = path[Math.min(n, i + 2)]; return [0, 1, 2].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * f * f + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f ** 3)) as P; };
+  const rows = n > 1 ? 28 : 12, cap = 4, total = rows + cap * 2;
+  return grid(total, SEG, (i, j) => {
+    const inA = i < cap, inB = i > cap + rows, t = inA ? 0 : inB ? 1 : (i - cap) / rows, p = spline(t), q0 = spline(Math.max(0, t - 0.01)), q1 = spline(Math.min(1, t + 0.01)), T = norm([q1[0] - q0[0], q1[1] - q0[1], q1[2] - q0[2]]);
+    const side = norm(cross(T, Math.abs(T[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0])), upv = cross(side, T), R = r0 + (r1 - r0) * t, k = inA ? Math.max(-0.2, i) / cap : inB ? Math.max(-0.2, total - i) / cap : 1, ring = Math.sin(k * Math.PI / 2);
+    const slide = inA ? -R * Math.cos(k * Math.PI / 2) * 0.6 : inB ? R * Math.cos(k * Math.PI / 2) * 0.6 : 0, a = -j / SEG * 2 * Math.PI, c = Math.cos(a) * R * ring, s = Math.sin(a) * R * ring * squash;
+    return [p[0] + side[0] * c + upv[0] * s + T[0] * slide, p[1] + side[1] * c + upv[1] * s + T[1] * slide, p[2] + side[2] * c + upv[2] * s + T[2] * slide];
+  }, mat, open, true);
+}
+
+/** Top of the seat where someone sits, and of the armrests. */
+export const SEAT = 0.45, ARMREST = 0.655;
+/** The chair stands behind the feet. The seat reaches from `front` back to `back`. */
+export const CHAIR = { front: -0.02, back: -0.45, half: 0.225, arm: 0.262 };
+const LEGS: [number, number][] = [[0.195, CHAIR.front - 0.035], [-0.195, CHAIR.front - 0.035], [0.185, CHAIR.back - 0.02], [-0.185, CHAIR.back - 0.02]];
+export const CHAIR_FEET = LEGS.map(([x, z]): [number, number] => [x * 1.1, z + (z < -0.4 ? -0.055 : 0.012)]);
+function chair(arms: boolean): Solid {
+  const mid = (CHAIR.front + CHAIR.back) / 2, deep = (CHAIR.front - CHAIR.back) / 2, parts: Solid[] = [];
+  const seat = (p: P): P => { const x = p[0] / CHAIR.half, z = (p[2] - mid) / deep, taper = 1 - 0.05 * (1 - z) / 2; return [p[0] * taper, p[1] - (p[1] > SEAT - 0.04 ? 0.012 * Math.exp(-(x * x + z * z) * 1.4) : 0) - 0.008 * Math.max(0, z) ** 3, p[2]]; };
+  parts.push(block([0, SEAT - 0.034, mid], [CHAIR.half, 0.034, deep], 0.03, LINEN, seat, (p) => p[1] < SEAT - 0.05 ? 0.6 : 1, 5, 7));
+  parts.push(block([0, SEAT - 0.082, mid], [CHAIR.half - 0.018, 0.019, deep - 0.018], 0.014, WOOD, undefined, () => 0.7));
+  const rake = (y: number) => CHAIR.back + 0.012 - 0.17 * (y - SEAT) - 0.06 * Math.max(0, y - SEAT) ** 2;
+  for (const s of [1, -1]) {
+    parts.push(rod([[s * 0.195, SEAT - 0.09, CHAIR.front - 0.035], [s * CHAIR_FEET[0][0], 0.004, CHAIR_FEET[0][1]]], 0.0185, 0.012, WOOD));
+    parts.push(rod([[s * CHAIR_FEET[2][0], 0.004, CHAIR_FEET[2][1]], [s * 0.19, 0.24, CHAIR.back - 0.028], [s * 0.188, SEAT, rake(SEAT)], [s * 0.192, 0.66, rake(0.66)], [s * 0.196, 0.845, rake(0.845)]], 0.0125, 0.0145, WOOD));
+  }
+  // A padded back between two posts, hollowed to the shape of a back.
+  const back = (p: P): P => [p[0], p[1], p[2] + rake(p[1]) - 0.028 * (1 - (p[0] / 0.21) ** 2)];
+  parts.push(block([0, 0.735, 0.008], [0.2, 0.108, 0.017], 0.0165, LINEN, back, undefined, 4, 9));
+  if (arms) for (const s of [1, -1]) parts.push(rod([[s * CHAIR.arm * 0.985, SEAT - 0.09, CHAIR.front - 0.075], [s * CHAIR.arm, 0.55, CHAIR.front - 0.07], [s * CHAIR.arm, ARMREST - 0.024, CHAIR.front - 0.085]], 0.014, 0.0135, WOOD), rod([[s * CHAIR.arm, ARMREST - 0.02, CHAIR.front - 0.03], [s * CHAIR.arm, ARMREST - 0.0155, CHAIR.front - 0.12], [s * (CHAIR.arm - 0.004), ARMREST - 0.0155, CHAIR.front - 0.26], [s * (CHAIR.arm - 0.05), ARMREST - 0.004, rake(0.65) + 0.01]], 0.0215, 0.016, WOOD, undefined, 0.72), rod([[s * 0.19, SEAT - 0.082, CHAIR.front - 0.075], [s * CHAIR.arm * 0.99, SEAT - 0.082, CHAIR.front - 0.075]], 0.0135, 0.0135, WOOD));
+  return join(parts);
+}
+
+/** Height of the work surface. */
+export const COUNTER = 0.9;
+/** Where its near edge runs: beside the person on their left, or in front of them. */
+export const COUNTER_SIDE = 0.4, COUNTER_FRONT = 0.4;
+/** A length of kitchen counter: a stone top over a painted front with its corners rounded off and a shadow gap at the floor. */
+function counter(c: P, h: P): Solid {
+  const body = (p: P) => 0.45 + 0.55 * Math.min(1, p[1] / 0.35);
+  return join([
+    block([c[0], COUNTER - 0.017, c[2]], [h[0], 0.017, h[2]], 0.0125, STONE, undefined, undefined, 4),
+    block([c[0], COUNTER - 0.047, c[2]], [h[0] - 0.035, 0.014, h[2] - 0.035], 0.006, FRONT, undefined, () => 0.4, 2),
+    block([c[0], (COUNTER - 0.056 + 0.085) / 2, c[2]], [h[0] - 0.024, (COUNTER - 0.056 - 0.085) / 2, h[2] - 0.024], 0.03, FRONT, undefined, body, 6),
+    block([c[0], 0.05, c[2]], [h[0] - 0.075, 0.05, h[2] - 0.075], 0.02, IRON, undefined, () => 0.5, 3),
+  ]);
+}
+
+/** Lies along x round its own middle: a handle in the hand and a soft round weight on each end. */
+function bell(): Solid {
+  const parts: Solid[] = [rod([[-0.07, 0, 0], [0.07, 0, 0]], 0.0145, 0.0145, GRIP)];
+  for (const s of [-1, 1]) {
+    const R = 0.05, half = 0.034, r = 0.013, shape: [number, number][] = [[-half, 0], [-half, R - r]]; for (let k = 1; k <= 5; k += 1) shape.push([-half + r - r * Math.cos(k / 5 * Math.PI / 2), R - r + r * Math.sin(k / 5 * Math.PI / 2)]);
+    const whole = [...shape, ...shape.slice().reverse().map(([x, y]): [number, number] => [-x, y])], n = whole.length - 1;
+    parts.push(grid(n, 28, (i, j) => { const x = Math.min(n - 1e-6, Math.max(0, i)), a = Math.floor(x), f = x - a, p = whole[a], q = whole[a + 1], t = j / 28 * 2 * Math.PI, y = p[1] + (q[1] - p[1]) * f; return [s * 0.101 + p[0] + (q[0] - p[0]) * f, Math.cos(t) * y, Math.sin(t) * y]; }, IRON, undefined, true));
+  }
+  return join(parts);
+}
+
+export const FURNITURE: Record<FurnitureId | 'bell', () => Solid> = {
+  chair: () => chair(false), chairArms: () => chair(true),
+  counterSide: () => counter([COUNTER_SIDE + 0.22, 0, 0.1], [0.22, 0, 0.4]),
+  counterFront: () => counter([0, 0, COUNTER_FRONT + 0.24], [0.46, 0, 0.24]),
+  bell,
+};

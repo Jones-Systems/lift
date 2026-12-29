@@ -4,6 +4,7 @@
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
 import { OnboardingV4 } from '../features/onboarding-v4/OnboardingV4';
+import { OnboardingOn16 } from '../features/onboarding-on16/OnboardingOn16';
 import { WorkoutControlsGallery } from '../features/shared/controls/WorkoutControlsGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
@@ -26,6 +27,10 @@ function OnboardingV4Page({ state }: GalleryPageProps) {
   return <OnboardingV4 initialBeat={state} />;
 }
 
+function OnboardingOn16Page({ state }: GalleryPageProps) {
+  return <OnboardingOn16 initialScreen={state} />;
+}
+
 export const galleryPages: readonly GalleryPage[] = [
   {
     id: 'foundation',
@@ -44,6 +49,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Onboarding V4',
     description: 'Twelve beats for ages 30–75: live week builder, movement stage, adapted first workout, a practice set, account last.',
     Component: OnboardingV4Page,
+  },
+  {
+    id: 'onboarding-on16',
+    title: 'Onboarding: Know your starting point',
+    description: 'ON16. A calm first run for adults: a few questions, three optional check-ins with one private mark each, and a plan with a reason for every part.',
+    Component: OnboardingOn16Page,
   },
   {
     id: 'workout-controls',
