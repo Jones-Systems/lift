@@ -1,0 +1,32 @@
+{
+  "code": "SNT",
+  "new": true,
+  "title": "Notifications you control: ten takes",
+  "state": "ready",
+  "summary": "Ten ways to choose, read, tune and stop reminders, each with the exact words, the phone's own question, the lock screen and what happens when nobody answers.",
+  "changes": [
+    "1. Standard: a reminder is set on the workout itself, moves with it and ends with it. If the phone says no, the workout can go in the calendar.",
+    "2. Standard: one volume, Quiet, Some or More, and each shows its real week first. It turns itself down when nobody answers.",
+    "3. Standard: one sentence, after something you already do, such as coffee. It retires once you start without it.",
+    "4. Standard: one daily note instead of reminders. Tap a line to leave it out. A day with nothing to say gets no note.",
+    "5. Refined: a short talk with Coach that ends in a written agreement you can change by saying so.",
+    "6. Refined: notes in your own words, written after a workout. Form carries each one a few times, then hands it back.",
+    "7. Refined: two real examples at a time, and you say which you would rather get. Neither is always an answer.",
+    "8. Clinical: the record of what was sent, held back and why is also where you tune or stop each kind.",
+    "9. Clinical: a map of the week, with dots for when you really train, bars you can move and shaded quiet hours.",
+    "10. Clinical: a weekly limit spent in your order. Whatever falls below the line waits in the app."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    { "title": "1. Standard: set on the workout itself", "path": "?gallery=1&page=set-snt&chrome=0&v=1" },
+    { "title": "2. Standard: one volume, Quiet to More", "path": "?gallery=1&page=set-snt&chrome=0&v=2" },
+    { "title": "3. Standard: one sentence, after coffee", "path": "?gallery=1&page=set-snt&chrome=0&v=3" },
+    { "title": "4. Standard: one daily note", "path": "?gallery=1&page=set-snt&chrome=0&v=4" },
+    { "title": "5. Refined: agreed with Coach", "path": "?gallery=1&page=set-snt&chrome=0&v=5" },
+    { "title": "6. Refined: notes to yourself", "path": "?gallery=1&page=set-snt&chrome=0&v=6" },
+    { "title": "7. Refined: which would you rather get?", "path": "?gallery=1&page=set-snt&chrome=0&v=7" },
+    { "title": "8. Clinical: the record is the control", "path": "?gallery=1&page=set-snt&chrome=0&v=8" },
+    { "title": "9. Clinical: a map of your week", "path": "?gallery=1&page=set-snt&chrome=0&v=9" },
+    { "title": "10. Clinical: a weekly limit, in order", "path": "?gallery=1&page=set-snt&chrome=0&v=10" }
+  ]
+}
