@@ -124,11 +124,11 @@ export function Page({ children, foot, color, top, testID, center, tabs }: { chi
   );
 }
 export function Top({ back, onBack, right, color }: { back?: string; onBack?: () => void; right?: ReactNode; color?: string }) {
-  const look = useLook(), ink = color ?? look.ink;
+  const look = useLook(), roomy = useRoomy(), ink = color ?? look.ink;
   return (
     <>
       {onBack ? <Tap label={back ? `Back to ${back}` : 'Back'} onPress={onBack} testID="asi-back" style={s.back}><Icon name="chevron-left" size={24} color={ink} />{back ? <T kind="strong" color={ink}>{back}</T> : null}</Tap>
-        : <T kind="strong" color={ink} style={s.word}>Form</T>}
+        : roomy || !right ? <T kind="strong" color={ink} style={s.word}>Form</T> : null}
       <View style={s.fill} />
       {right}
     </>

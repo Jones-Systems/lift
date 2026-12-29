@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { Home } from './home';
-import { Btn, Code, Erase, Link, Page, Pair, Rise, SetNow, Slip, T, Tap, Top, useCode, useLook, useSession, useSteps, useSystem, WayBtn } from './kit';
+import { Btn, Code, Erase, Link, Page, Pair, Rise, SetNow, Slip, T, Tap, Top, useCode, useLook, useRoomy, useSession, useSteps, useSystem, WayBtn } from './kit';
 import { ACCOUNT, CLASHES, EMAIL, many, NUMBER, PHONE, SAME_IN_BOTH, together, type Side } from './model';
 
 type At = 'today' | 'signin' | 'compare' | 'joined' | 'empty' | 'stopped' | 'home';
@@ -12,7 +12,7 @@ type Joined = 'no' | 'yes' | 'apart' | 'new';
 const ALL = together(PHONE.workouts, ACCOUNT.workouts), PART = 31;
 
 export function V9({ state }: { state: string }) {
-  const steps = useSteps<At>(state === 'history' ? 'home' : state === 'join' ? 'compare' : (state as At)), look = useLook(), session = useSession();
+  const steps = useSteps<At>(state === 'history' ? 'home' : state === 'join' ? 'compare' : (state as At)), look = useLook(), roomy = useRoomy(), session = useSession();
   const [picks, setPicks] = useState<Record<string, Side>>(() => Object.fromEntries(CLASHES.map((c) => [c.id, c.pick]))), [changed, setChanged] = useState<string | null>(null), [coding, setCoding] = useState<'email' | 'text' | null>(null), [joined, setJoined] = useState<Joined>(state === 'history' ? 'yes' : 'no');
   const [note, setNote] = useState<{ text: string; warn?: boolean; undo?: () => void } | null>(null), [gone, setGone] = useState(false), [by, setBy] = useState(state === 'empty' ? 'Google' : 'Apple');
   const land = (way: 'apple' | 'google' | 'email' | 'text') => { setNote(null); setCoding(null); setBy(way === 'apple' ? 'Apple' : way === 'google' ? 'Google' : way === 'email' ? 'your email' : 'your number'); steps.go(way === 'google' ? 'empty' : gone ? 'home' : 'compare'); if (gone && way !== 'google') setJoined('yes'); };
@@ -44,7 +44,7 @@ export function V9({ state }: { state: string }) {
         <View key={c.id} style={s.clash} accessibilityRole="radiogroup" accessibilityLabel={c.what}>
           <T kind="strong">{c.what}</T>
           <Pair>{(['phone', 'account'] as const).map((side) => { const on = picks[c.id] === side; return (
-            <Tap key={side} label={`${c[side]}, ${side === 'phone' ? c.phoneWhen : c.accountWhen}`} role="radio" on={on} onPress={() => { setPicks({ ...picks, [c.id]: side }); setChanged(c.id); }} testID={`v9-${c.id}-${side}`} style={[s.side, { borderRadius: look.round, backgroundColor: on ? look.mist : 'transparent', borderColor: on ? look.act : look.mistDeep }]}>
+            <Tap key={side} label={`${c[side]}, ${side === 'phone' ? c.phoneWhen : c.accountWhen}`} role="radio" on={on} onPress={() => { setPicks({ ...picks, [c.id]: side }); setChanged(c.id); }} testID={`v9-${c.id}-${side}`} style={[s.side, roomy && s.fill, { borderRadius: look.round, backgroundColor: on ? look.mist : 'transparent', borderColor: on ? look.act : look.mistDeep }]}>
               <View style={s.sideTop}><T kind="strong" style={s.shrink}>{c[side]}</T>{on ? <Icon name="check" size={18} color={look.act} /> : null}</View><T kind="small" color={look.soft}>{side === 'phone' ? c.phoneWhen : c.accountWhen}</T>
             </Tap>
           ); })}</Pair>
@@ -91,9 +91,9 @@ export function V9({ state }: { state: string }) {
   return (
     <Home workouts={gone ? 0 : PHONE.workouts} where={signedIn && joined !== 'apart' ? 'On this phone and in your account.' : 'On this phone only.'}>
       {note ? <Slip key={note.text} text={note.text} tone={note.warn ? 'warn' : 'calm'} onUndo={note.undo} undo={note.warn ? 'Carry on' : 'Undo'} testID="v9-home-note" /> : null}
-      <View style={s.count}><T kind="number">{total}</T><T kind="title" color={look.soft} style={s.shrink}>{joined === 'yes' ? 'workouts in all' : 'workouts, on this phone only'}</T></View>
+      <View style={s.count}><T kind="number">{total}</T><T kind="title" color={look.soft} style={s.shrink}>{joined === 'yes' ? 'workouts in all' : joined === 'new' && !gone ? 'workouts, in your account too' : 'workouts, on this phone only'}</T></View>
       <SetNow session={session} />
-      {joined === 'yes' ? <Slip text="Two sets of training joined today." icon="check-check" undo="Take apart" onUndo={() => { setJoined('no'); steps.go('compare'); }} testID="v9-history" /> : <Link label="I’ve used Form before" icon="log-in" onPress={() => { setNote(null); steps.go('signin'); }} testID="v9-before" />}
+      {joined === 'yes' ? <Slip text="Two sets of training joined today." icon="check-check" undo="Take apart" onUndo={() => { setJoined('no'); steps.go('compare'); }} testID="v9-history" /> : joined === 'new' ? null : <Link label="I’ve used Form before" icon="log-in" onPress={() => { setNote(null); steps.go('signin'); }} testID="v9-before" />}
       {signedIn ? null : <Erase gone={gone} onGone={() => setGone(true)} onBack={() => setGone(false)} />}
     </Home>
   );
@@ -101,6 +101,6 @@ export function V9({ state }: { state: string }) {
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, stack: { gap: 12 }, sums: { flexDirection: 'row', gap: 20 }, clash: { gap: 8 },
-  side: { flex: 1, borderWidth: 1.5, paddingHorizontal: 16, paddingVertical: 12 }, sideTop: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'space-between' },
+  side: { borderWidth: 1.5, paddingHorizontal: 16, paddingVertical: 12 }, sideTop: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'space-between' },
   bar: { height: 10, borderRadius: 5, overflow: 'hidden' }, barOn: { height: 10, borderRadius: 5 }, count: { flexDirection: 'row', alignItems: 'center', gap: 14 },
 });

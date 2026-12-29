@@ -126,11 +126,11 @@ export function V2({ state }: { state: string }) {
         <T kind="title">{account === 'paused' ? 'Paused. This stays there.' : on ? 'A new phone would have this.' : none ? 'A new phone would start empty.' : 'Bring these along?'}</T>
         {account === 'stuck' ? <Slip text="No connection since Sunday. 2 workouts are waiting on this phone." tone="warn" icon="cloud-off" undo="Try now" onUndo={() => { setAccount('on'); say('Sent just now. Nothing is waiting.'); }} testID="v2-stuck" /> : null}
         <View style={roomy ? s.phones : s.phonesTall}>
-          <View style={[s.phone, { backgroundColor: look.mist, borderColor: look.mist, borderRadius: look.round + 8 }]}>
+          <View style={[s.phone, roomy && s.fill, { backgroundColor: look.mist, borderColor: look.mist, borderRadius: look.round + 8 }]}>
             <T kind="strong" center style={s.phoneName}>This phone</T>
             {gone ? <T kind="small" color={look.soft} center style={s.empty}>Nothing is kept here now.</T> : ITEMS.map((x) => <View key={x.id}>{piece(x, false)}</View>)}
           </View>
-          <View style={[s.phone, { borderColor: look.mistDeep, borderRadius: look.round + 8 }]} testID="v2-new-phone">
+          <View style={[s.phone, roomy && s.fill, { borderColor: look.mistDeep, borderRadius: look.round + 8 }]} testID="v2-new-phone">
             <T kind="strong" center style={s.phoneName}>A new phone</T>
             {none ? <T kind="small" color={look.soft} center style={s.empty}>Nothing yet. Tap something on this phone to bring it along.</T>
               : ITEMS.map((x) => (goes.includes(x.id) ? <Across key={x.id} from={roomy ? -150 : 0}>{piece(x, true)}</Across> : roomy ? <View key={x.id} style={s.slot} /> : null))}
@@ -150,6 +150,6 @@ export function V2({ state }: { state: string }) {
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, ways: { gap: 12 }, row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58 }, value: { flexShrink: 1, textAlign: 'right' }, option: { padding: 20, gap: 4 },
-  phones: { flexDirection: 'row', gap: 10 }, phonesTall: { gap: 12 }, phone: { flex: 1, borderWidth: 2, padding: 8, paddingBottom: 10, gap: 8 }, phoneName: { paddingVertical: 6 }, empty: { paddingHorizontal: 10, paddingVertical: 24 },
+  phones: { flexDirection: 'row', gap: 10 }, phonesTall: { gap: 12 }, phone: { borderWidth: 2, padding: 8, paddingBottom: 10, gap: 8 }, phoneName: { paddingVertical: 6 }, empty: { paddingHorizontal: 10, paddingVertical: 24 },
   piece: { minHeight: 52, paddingLeft: 14, paddingRight: 10, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 6 }, slot: { height: 52 },
 });

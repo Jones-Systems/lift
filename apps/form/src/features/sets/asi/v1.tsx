@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Home } from './home';
-import { Btn, Code, Erase, Field, Link, Page, Pair, Rise, SetNow, Slip, T, Tap, Tick, Top, useCode, useLook, useSession, useStage, useSteps, useSystem, WayBtn } from './kit';
+import { Btn, Code, Erase, Field, Link, Page, Pair, Rise, SetNow, Slip, T, Tap, Tick, Top, useCode, useLook, useSession, useRoomy, useStage, useSteps, useSystem, WayBtn } from './kit';
 import { ACCOUNT, EMAIL, many, PHONE, readContact, type Way } from './model';
 import { Person } from './Person';
 import type { FirstMove } from './personProps';
@@ -16,7 +16,7 @@ const MOVES: readonly { id: FirstMove; name: string; cue: string; reps: number }
 type Kept = 'phone' | 'none';
 
 export function V1({ state }: { state: string }) {
-  const steps = useSteps<At>(state === 'cancelled' ? 'keep' : (state as At)), look = useLook(), { calm, top } = useStage();
+  const steps = useSteps<At>(state === 'cancelled' ? 'keep' : (state as At)), look = useLook(), roomy = useRoomy(), { calm, top } = useStage();
   const [move, setMove] = useState(0), m = MOVES[move], [ways, setWays] = useState(state === 'cancelled'), [note, setNote] = useState<string | null>(state === 'cancelled' ? 'Apple didn’t finish. Your set is still here, on this phone.' : null);
   const [kept, setKept] = useState<Kept>('phone'), [asked, setAsked] = useState<'ask' | 'month' | 'never'>('ask'), [gone, setGone] = useState(false), session = useSession();
   const many6 = steps.at === 'later' || state === 'later';
@@ -26,7 +26,7 @@ export function V1({ state }: { state: string }) {
 
   if (steps.at === 'open') return (
     <View style={s.fill}>
-      <Person move={m.id} top={top + 128} bottom={292} calm={calm} label={`A person doing a ${m.name.toLowerCase()}`} />
+      <Person move={m.id} top={top + (roomy ? 128 : 170)} bottom={roomy ? 292 : 340} calm={calm} label={`A person doing a ${m.name.toLowerCase()}`} />
       <Page color="transparent" top={<Top right={<Link label="Used Form before?" color={look.ink} onPress={() => steps.go('return')} testID="v1-before" />} />}
         foot={(
           <View style={s.panel}>
