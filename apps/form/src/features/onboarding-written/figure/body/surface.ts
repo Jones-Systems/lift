@@ -25,6 +25,8 @@ export function swell(row: ArrayLike<number>, bind: readonly number[][], names: 
   const up = [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)], rise = up.reduce((n, u, k) => n + u * (row[s * 7 + 4 + k] - row[c * 7 + 4 + k]), 0) - (bind[s][1] - bind[c][1]);
   return up.map((u) => u * SWELL.share * Math.max(0, rise - SWELL.from));
 }
+/** How much of the swell a point of the figure takes: 1 in the middle, fading to nothing. The shader works out the same. */
+export const swellAt = (x: number, y: number, z: number): number => Math.exp(-[Math.abs(x), y, z].reduce((n, p, r) => n + ((p - SWELL.at[r]) / SWELL.size[r]) ** 2, 0));
 
 export function normals(p: Float32Array, f: Uint32Array): Float32Array {
   const n = new Float32Array(p.length);
@@ -127,6 +129,22 @@ const DEFINITION = 0.34;
 /** Cloth ends in a small ledge, this far below its hem. */
 export const LEDGE = 0.007;
 
+/** Where shaping has turned a small triangle over, its points move toward their neighbours until it lies flat again. */
+function unfold(fig: Figure, pos: Float32Array, up: Float32Array, near: ReturnType<typeof around>): void {
+  const f = fig.indices, base = fig.base;
+  for (let pass = 0; pass < 24; pass += 1) {
+    const hold = new Float32Array(fig.count); let turned = 0;
+    for (let i = 0; i < f.length; i += 3) {
+      const a = f[i] * 3, b = f[i + 1] * 3, c = f[i + 2] * 3; if (Math.min(base[a + 1], base[b + 1], base[c + 1]) < SHOE_TOP) continue;
+      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], wx = pos[c] - pos[a], wy = pos[c + 1] - pos[a + 1], wz = pos[c + 2] - pos[a + 2];
+      const facing = (uy * wz - uz * wy) * (up[a] + up[b] + up[c]) + (uz * wx - ux * wz) * (up[a + 1] + up[b + 1] + up[c + 1]) + (ux * wy - uy * wx) * (up[a + 2] + up[b + 2] + up[c + 2]);
+      if (facing < 0) { turned += 1; hold[f[i]] = 1; hold[f[i + 1]] = 1; hold[f[i + 2]] = 1; }
+    }
+    if (!turned) return;
+    relax(pos, near, hold, 2);
+  }
+}
+
 /** Takes a few hundred milliseconds of work on a phone, so it stops for breath between steps and a tap is never kept waiting. */
 export async function buildSurface(scan: Figure, bones: readonly string[]): Promise<Surface> {
   const breath = () => new Promise<void>((done) => { setTimeout(done, 0); });
@@ -168,6 +186,8 @@ export async function buildSurface(scan: Figure, bones: readonly string[]): Prom
   await breath();
   const polish = shoes(fig, pos, from);
   for (let v = 1; v < pos.length; v += 3) pos[v] = Math.max(0, pos[v]);
+  await breath();
+  unfold(fig, pos, up, near);
   await breath();
   // Along a hem the light follows the cloth above it, not the fold beneath, or the edge would look nibbled.
   const edge = Float32Array.from({ length: count }, (_, v) => hemAt(base[v * 3], base[v * 3 + 1], base[v * 3 + 2], shares[v * 2], shares[v * 2 + 1])), above: number[] = [], f = fig.indices;

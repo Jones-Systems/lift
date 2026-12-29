@@ -6,7 +6,7 @@ const ts = require('typescript');
 const { transpileCached } = require('../../../../integration/tests/fixtures/transpile-cache.cjs');
 
 // Compile the engine in memory. It has no imports outside its own folder, and this loader keeps it that way.
-const root = join(__dirname, '..');
+const root = join(__dirname, '..'), drawing = join(root, '../../onboarding-written/figure/body');
 const modules = new Map();
 function load(file) {
   if (file.endsWith('.json')) return JSON.parse(readFileSync(file, 'utf8'));
@@ -16,7 +16,7 @@ function load(file) {
   const code = transpileCached(ts, file, readFileSync(file, 'utf8'), { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true });
   new Function('require', 'module', 'exports', code)(name => {
     const target = resolve(dirname(file), name);
-    assert.ok(name.startsWith('.') && target.startsWith(root), `the engine must stay free of outside imports: ${name}`);
+    assert.ok(name.startsWith('.') && (target.startsWith(root) || (file.startsWith(drawing) && target.startsWith(drawing))), `the engine must stay free of outside imports: ${name}`);
     return load(target.endsWith('.json') ? target : `${target}.ts`);
   }, mod, mod.exports);
   return mod.exports;
@@ -145,13 +145,13 @@ test('the skin of the neck, shoulders and back never tears or folds over a whole
 });
 
 // The part of the drawing code that shapes the skin. It needs no screen, so it is held to the same rules here.
-const view = name => load(join(root, '../../../variants/d/body', `${name}.ts`));
+const view = name => load(join(drawing, `${name}.ts`));
 const drawn = () => { const mesh = readFileSync(join(assets, 'figure.bin')); return view('asset').readFigure(figure, mesh.buffer.slice(mesh.byteOffset, mesh.byteOffset + mesh.length)); };
 
-test('no build folds the skin over where muscles grow', () => {
-  const { buildSurface, FRIENDLY, normals, SHOE_TOP } = view('surface'), fig = drawn(), f = fig.indices, out = normals(fig.base, f);
-  for (const { id, shape } of [{ id: 'Open Mat 3D', shape: FRIENDLY }]) {
-    const { pos } = buildSurface(fig, figure.bones, shape), place = i => pos.subarray(i * 3, i * 3 + 3); let turned = 0;
+test('no build folds the skin over where muscles grow', async () => {
+  const { buildSurface, normals, SHOE_TOP } = view('surface');
+  for (const id of ['Written for you']) {
+    const { figure: fig, pos } = await buildSurface(drawn(), figure.bones), f = fig.indices, out = normals(fig.base, f), place = i => pos.subarray(i * 3, i * 3 + 3); let turned = 0;
     for (let i = 0; i < f.length; i += 3) {
       // Shoes close the gaps between bare toes, so there the bare skin's own direction says nothing.
       if ([0, 1, 2].some(k => fig.base[f[i + k] * 3 + 1] < SHOE_TOP)) continue;
