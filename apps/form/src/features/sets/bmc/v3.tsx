@@ -22,7 +22,7 @@ const last = (c: Clip) => keyMoment(c, c.reach.length - 1), low = (s: string) =>
 const KEPT: Record<At, readonly At[]> = { ask: [], look: ['look'], film: ['look'], answer: ['look', 'answer'], again: ['look', 'answer'], compare: ['look', 'answer'], pain: [], unsure: [], later: [] };
 
 export function V3() {
-  const { at, go, opened } = useFlow(3, 'ask', STATES), [s, act] = useReducer(reduce, start([SAMPLE.pressOld], opened === 'later' ? LIFT['overhead-press'].short : null)), [L, setL] = useState<Look>(LOOKS[0]), W = LIFT[L.first.lift as 'squat'], [question, setQuestion] = useState('Am I pressing all the way up?'), [text, setText] = useState(''), [more, setMore] = useState(false);
+  const { at, go, opened } = useFlow(3, 'ask', STATES), [s, act] = useReducer(reduce, start([SAMPLE.pressOld], opened === 'later' ? LIFT['overhead-press'].short : null)), [L, setL] = useState<Look>(LOOKS[0]), W = LIFT[L.first.lift as 'squat'], [question, setQuestion] = useState(opened === 'pain' ? 'My shoulder hurts when I press' : LOOKS[0].ask), [text, setText] = useState(''), [more, setMore] = useState(false);
   const end = useRef<HTMLDivElement | null>(null), has = (x: At) => KEPT[at].includes(x), gone = s.removed.some((r) => r.clip.id === L.first.id);
   useEffect(() => { end.current?.scrollTo({ top: at === 'ask' ? 0 : end.current.scrollHeight }); }, [at, more, gone]);
   const send = (said: string) => {
@@ -39,9 +39,10 @@ export function V3() {
     pain: [['What should I tell them?', () => setMore(true)], ['Ask something else', again]],
     unsure: [...LOOKS.map((l) => [l.name, () => send(l.ask)] as const), ['Something else', again]],
     later: s.cue ? [['Film it again', () => go('film')], ['Stop reminding me', () => act({ type: 'drop-cue' })]] : [['Film it now', () => go('film')], ['Ask something else', again]],
-    film: [], again: [],
+    film: [['Where do I put the phone?', () => setMore(true)], ['Not now', () => go('look')]],
+    again: [['Where do I put the phone?', () => setMore(true)], ['Not now', () => go('answer')]],
   }[at] as readonly (readonly [string, () => void])[];
-  const filmed = (clip: Clip, to: At) => { act({ type: 'film', clip }); go(to); };
+  const filmed = (clip: Clip, to: At) => { setMore(false); act({ type: 'film', clip }); go(to); };
   return (
     <div className="view"><style>{CSS}</style>
       <div className="scroll v3" ref={end}>
@@ -61,6 +62,7 @@ export function V3() {
           </>
         ) : null}
         {at === 'again' ? <Camera key="b" clip={L.second} onDone={() => filmed(L.second, 'compare')} onOff={() => go('answer')} /> : null}
+        {(at === 'film' || at === 'again') && more ? <Say>Three big steps to your side, on its side edge, about hip height. Your feet and your head should both be in the picture.</Say> : null}
         {at === 'compare' ? <><Two look={L} left={L.first} right={L.second} names={['Before', 'After']} /><Say><b>{seen(L.second)}</b> Shall I remind you before your next set?<Sample /></Say></> : null}
         {at === 'pain' ? <><Say note><b>{WORDS.pain}</b> {WORDS.painMore}<br /><br /><b>{WORDS.urgent}</b></Say>{more ? <Say>Tell them where it hurts, when it started, which movement brings it on, and what makes it better or worse. Write it here and I’ll keep it for you.</Say> : null}</> : null}
         {at === 'unsure' ? <Say>I can’t check that from a side view yet. I can look at squats, presses and hip hinges. Which one is it?</Say> : null}
@@ -76,7 +78,7 @@ export function V3() {
       {chips.length ? (
         <div className="v3foot">
           <div className="v3chips">{chips.map(([name, on]) => <button type="button" key={name} className="choice" onClick={on}>{name}</button>)}</div>
-          <form className="v3box" onSubmit={(e) => { e.preventDefault(); send(text); }}><input type="text" aria-label="Ask Coach" placeholder="Ask about a movement" value={text} onChange={(e) => setText(e.target.value)} /><button type="submit" aria-label="Send" className="round"><Icon name="send" /></button></form>
+          <form className="v3box" onSubmit={(e) => { e.preventDefault(); send(text); }}><input type="text" aria-label="Ask Coach" placeholder="Ask Coach" value={text} onChange={(e) => setText(e.target.value)} /><button type="submit" aria-label="Send" className="round"><Icon name="send" /></button></form>
         </div>
       ) : null}
       <Tabs on="coach" onHome={again} />
@@ -108,8 +110,8 @@ function Two({ look, left, right, names }: { look: Look; left: Clip; right: Clip
 const CSS = `
 .bmc .v3{gap:12px;padding-top:max(34px,env(safe-area-inset-top));padding-bottom:14px}.bmc .v3>*{flex:none}.bmc .v3title{margin:6px 0 4px}
 .bmc .v3say{max-width:88%;align-self:flex-start;padding:13px 18px;border-radius:26px 26px 26px 6px;background:var(--tint)}.bmc .v3say.me{align-self:flex-end;border-radius:26px 26px 6px 26px;background:var(--quiet)}.bmc .v3say.warn{background:var(--noteBg);max-width:94%}.bmc .v3say .sample{margin-bottom:-10px}
-.bmc .v3mine{align-self:flex-end;width:62%;display:flex;flex-direction:column;align-items:flex-end}.bmc .v3still{border-radius:22px;height:220px;width:100%}.bmc .v3alone{width:70%}.bmc .v3show{width:70%;background:var(--quiet)}.bmc .v3rep{position:absolute;left:12px;bottom:10px;padding:4px 12px;border-radius:14px;background:#fffffff0;font-family:AtkinsonNext600}
-.bmc .v3cam{display:flex;flex-direction:column;gap:10px}.bmc .v3live{height:min(440px,54vh);border-radius:26px}.bmc .v3x{position:absolute;right:12px;top:12px}.bmc .v3hear{bottom:12px;display:flex;align-items:center;justify-content:center;gap:10px}
+.bmc .v3mine{align-self:flex-end;width:62%;display:flex;flex-direction:column;align-items:flex-end}.bmc .v3still{border-radius:22px;height:220px;width:100%}.bmc .v3alone{width:70%}.bmc .v3show{width:80%;height:clamp(190px,36vh,310px);background:var(--quiet)}.bmc .v3rep{position:absolute;left:12px;bottom:10px;padding:4px 12px;border-radius:14px;background:#fffffff0;font-family:AtkinsonNext600}
+.bmc .v3cam{display:flex;flex-direction:column;gap:10px}.bmc .v3live{height:min(400px,44vh);border-radius:26px}.bmc .v3x{position:absolute;right:12px;top:12px}.bmc .v3hear{bottom:12px;display:flex;align-items:center;justify-content:center;gap:10px}
 .bmc .v3two{position:relative;display:flex;gap:4px}.bmc .v3two .v3still{flex:1;height:230px;border-radius:22px 6px 6px 22px}.bmc .v3two .v3still+.v3still{border-radius:6px 22px 22px 6px}.bmc .v3play{position:absolute;left:50%;top:50%;margin:-23px}
 .bmc .v3row{display:flex;gap:12px;overflow-x:auto;margin:4px calc(var(--g)*-1) 0;padding:0 var(--g);scroll-snap-type:x proximity;scroll-padding:0 var(--g);scrollbar-width:none}.bmc .v3row::-webkit-scrollbar{display:none}.bmc .v3row button{flex:0 0 58%;scroll-snap-align:start;line-height:1.25}.bmc .v3pick{height:clamp(150px,34vh,300px);border-radius:26px;margin-bottom:10px;background:var(--quiet)}
 .bmc .v3foot{padding:4px var(--g) 4px}.bmc .v3chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.bmc .v3chips .choice{background:var(--tint)}.bmc .v3box{position:relative}.bmc .v3box input{padding-right:62px}.bmc .v3box .round{position:absolute;right:3px;top:3px}.bmc .v3day{padding-top:4px}

@@ -31,15 +31,14 @@ export function V6() {
         : at === 'pain' ? <><Top onBack={back} /><div className="scroll"><Pain onDone={() => go('set')} done="Leave this one out on Thursday" /></div></>
         : at === 'evening' ? (
           <div className="scroll v6page">
-            <p className="soft v6date">Monday evening, 29 December</p>
+            <div className="v6head"><p className="soft">Monday evening</p><Sample /></div>
             <h1 className="h1">{seen(SAMPLE.hinge)}</h1>
-            <Person className="v6fig" label="Your second rep at its lowest point, with a line at knee height" clip={SAMPLE.hinge} at={keyMoment(SAMPLE.hinge, 1)} room="cream" marks={MARKS} framing={{ zoom: 1.12, up: -0.12 }} />
-            <p>Your hips begin to travel back, then the bar turns round early. It looks the same on every rep of set 2.</p>
+            <Person className="v6fig" label="Your second rep at its lowest point, with a line at knee height" clip={SAMPLE.hinge} at={keyMoment(SAMPLE.hinge, 1)} room="cream" marks={MARKS} framing={{ zoom: 1.24, up: -0.16 }} />
+            <p>It turns round about a hand’s width above them, the same way each time.</p>
             <p className="v6next"><span className="soft">For Thursday</span><b className="h2">{W.cue}</b></p>
             {kept ? <Changed onUndo={() => setKept(false)}>You’ll see it on Thursday, before your first set</Changed> : <Btn onClick={() => setKept(true)}>Remind me on Thursday</Btn>}
             {kept ? <Link onClick={() => go('thursday')}>See Thursday</Link> : <div className="v6two"><Link onClick={() => go('set')}>Let it go</Link><Link onClick={() => go('pain')}>It hurts there</Link></div>}
-            <p className="soft v6clip">{keepClip ? 'The clip stays on this phone.' : 'The clip is deleted when you close this page.'} <Link onClick={() => setKeepClip(!keepClip)}>{keepClip ? 'Delete it after all' : 'Keep the clip'}</Link></p>
-            <Sample />
+            <p className="soft v6clip"><span>{keepClip ? 'The clip stays on this phone.' : 'The clip goes when you close this page.'}</span><Link onClick={() => setKeepClip(!keepClip)}>{keepClip ? 'Delete it' : 'Keep it'}</Link></p>
           </div>
         ) : at === 'nothing' ? (
           <div className="scroll v6page v6none">
@@ -47,14 +46,14 @@ export function V6() {
             <h1 className="h1">Nothing to tell you tonight</h1>
             <p className="lead">The light was too low to see your hips, so there’s no guess here. Your set is logged as you wrote it.</p>
             <p className="soft">Next time, a lamp behind the phone helps. {WORDS.private}</p>
-            <div className="grow" />
+            <Person className="clip v6dark" label="What the phone saw: too dark to make out your hips" clip={SAMPLE.hinge} at={keyMoment(SAMPLE.hinge, 1)} room="gym" dim={0.74} />
             <Btn onClick={() => go('set')}>Close and delete the clip</Btn><Link onClick={() => go('evening')}>See an evening with something to say</Link>
           </div>
         ) : (
           <div className="view v6thu">
             <p className="mid v6date">Thursday, first set</p>
             <h1 className="h1 mid pad">{W.cue}</h1>
-            <Person className="fill" label="The 3D person with the bar just below the knees" clip={SAMPLE.hingeNext} at={keyMoment(SAMPLE.hingeNext, 0)} room="tint" marks={MARKS} />
+            <Person className="fill" label="The 3D person with the bar just below the knees" clip={SAMPLE.hingeNext} at={keyMoment(SAMPLE.hingeNext, 0)} room="moss" marks={MARKS} />
             <div className="foot v6thufoot"><Btn onClick={() => go('set')}>Start my set</Btn><Link onClick={() => { setKept(false); go('set'); }}>I don’t need this any more</Link></div>
           </div>
         )}
@@ -66,22 +65,22 @@ export function V6() {
 function Trail({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
   const calm = useCalm(), [phase, setPhase] = useState<'empty' | 'you' | 'other' | 'done'>('empty'), { play } = useFilm(SAMPLE.hinge, phase === 'you' || phase === 'other', () => setPhase('done'), 1.5);
   useEffect(() => { if (phase === 'done') return undefined; const id = window.setTimeout(() => setPhase(phase === 'empty' ? 'you' : 'other'), phase === 'empty' ? 1900 : calm ? 1700 : 4600); return () => window.clearTimeout(id); }, [phase, calm]);
-  const words = { empty: ['Waiting for you', 'Walk in and it films. Walk out and it stops.'], you: ['Filming', 'Only while you’re in the picture.'], other: ['Someone else is here', 'They’re blurred now, and this rep will be left out.'], done: ['Kept for this evening', 'Three clear reps. The one with company is gone.'] }[phase];
+  const words = { empty: ['Stand about here', 'Walk in and it films. Walk out and it stops.'], you: ['Filming', 'Only while you’re in the picture.'], other: ['Someone else is here', 'They’re blurred now, and this rep will be left out.'], done: ['Kept for this evening', 'Three clear reps. The one with company is gone.'] }[phase];
   return (
     <>
       <Top onBack={onBack} back="Close" />
-      <div className="fill v6cam"><Person className="clip v6live" label={phase === 'empty' ? 'An empty room' : phase === 'other' ? 'You, and someone blurred at the edge' : 'You, filmed from the side'} clip={SAMPLE.hinge} clock={play.clock} room="gym" empty={phase === 'empty' || phase === 'done'} other={phase === 'other' ? 'blurred' : undefined} /></div>
+      <div className="fill v6cam"><Person className="clip v6live" label={phase === 'empty' ? 'An empty room' : phase === 'other' ? 'You, and someone blurred at the edge' : 'You, filmed from the side'} clip={SAMPLE.hinge} clock={play.clock} room="gym" framing={{ side: phase === 'other' ? 0.24 : 0 }} empty={phase === 'empty' || phase === 'done'} over={phase === 'empty' ? { clip: SAMPLE.hinge, at: 0, strength: 0.26 } : undefined} other={phase === 'other' ? 'blurred' : undefined} /></div>
       <div className="foot v6camfoot"><h1 className="h1" role="status">{words[0]}</h1><p className="soft">{words[1]}</p><Btn tone={phase === 'done' ? 'main' : 'quiet'} onClick={onDone}>{phase === 'done' ? 'Back to my workout' : 'Stop here'}</Btn></div>
     </>
   );
 }
 
 const CSS = `
-.bmc .v6set{padding-top:max(38px,env(safe-area-inset-top))}.bmc .v6guide{flex:1;min-height:170px;margin:4px 0}.bmc .v6num{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.bmc .v6num b{font:500 calc(34px*var(--fs))/1 Newsreader,serif}
+.bmc .v6set{padding-top:max(38px,env(safe-area-inset-top))}.bmc .v6guide{flex:1;min-height:170px;margin:4px calc(var(--g)*-1)}.bmc .v6num{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.bmc .v6num b{font:500 calc(34px*var(--fs))/1 Newsreader,serif}
 .bmc .v6wait{display:flex;align-items:center;gap:12px;min-height:64px;margin-top:10px;color:var(--ink)}.bmc .v6wait>span{flex:1}.bmc .v6go span span,.bmc .v6go b{display:block}
 .bmc .v6page{padding-top:max(44px,env(safe-area-inset-top));gap:12px}.bmc .v6date{padding-top:2px}.bmc .v6page .h1{font-size:calc(38px*var(--fs));line-height:1.08}.bmc.big .v6page .h1{font-size:calc(25px*var(--fs))}
-.bmc .v6fig{flex:1 0 210px;margin:0 -10px}.bmc .v6next{display:flex;flex-direction:column;gap:2px;margin:2px 0}.bmc .v6next .h2{font-weight:500}.bmc .v6two{display:flex;justify-content:space-between}.bmc .v6clip .lnk{padding:0;min-height:44px}
-.bmc .v6none .lead{margin-top:4px}
+.bmc .v6fig{flex:1 0 210px;margin:0 -10px}.bmc .v6next{display:flex;flex-direction:column;gap:2px;margin:2px 0}.bmc .v6next .h2{font-weight:500}.bmc .v6two{display:flex;justify-content:space-between}.bmc .v6clip{display:flex;align-items:center;gap:12px;margin:-6px 0}.bmc .v6clip>span{flex:1}
+.bmc .v6head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:14px;margin:-8px 0 -6px}.bmc .v6none .lead{margin-top:4px}.bmc .v6dark{flex:1 1 180px;min-height:150px;max-height:300px;margin-bottom:auto}
 .bmc .v6thu{background:var(--tint)}.bmc .v6thu .v6date{padding:max(46px,env(safe-area-inset-top)) 0 10px}.bmc .v6thufoot{padding-bottom:26px}
 .bmc .v6cam{display:flex;padding:0 16px}.bmc .v6live{flex:1}.bmc .v6camfoot{padding-top:16px;gap:6px}.bmc .v6camfoot p{min-height:54px}
 `;

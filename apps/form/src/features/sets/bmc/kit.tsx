@@ -126,11 +126,13 @@ export function useMoment<T>(clock: Clock, read: (t: number) => T): T {
 }
 /** Filming, as a sample: the reps run once and it ends by itself. With less motion it steps from rep to rep. */
 export function useFilm(clip: Clip, on: boolean, onDone: () => void, speed = 1.35): { play: Playing; rep: number } {
-  const calm = useCalm(), play = usePlay(clip, { loop: false, speed, onEnd: onDone }), { clock, setPlaying } = play, done = useRef(onDone); done.current = onDone;
+  const calm = useCalm(), play = usePlay(clip, { loop: false, speed, onEnd: onDone }), { clock, setPlaying } = play, done = useRef(onDone), begun = useRef(false); done.current = onDone;
   useEffect(() => {
     if (!on) { setPlaying(false); return undefined; }
-    if (!calm) { clock.seek(0); setPlaying(true); return undefined; }
-    let i = 0; clock.seek(keyMoment(clip, 0));
+    // Turned off and on again, it goes on from the rep it was at.
+    if (!begun.current) clock.seek(0); begun.current = true;
+    if (!calm) { setPlaying(true); return undefined; }
+    let i = Math.min(clip.reach.length - 1, Math.floor(clock.t)); clock.seek(keyMoment(clip, i));
     const id = window.setInterval(() => { i += 1; if (i >= clip.reach.length) { window.clearInterval(id); done.current(); } else clock.seek(keyMoment(clip, i)); }, 1100);
     return () => window.clearInterval(id);
   }, [on, calm, clip, clock, setPlaying]);

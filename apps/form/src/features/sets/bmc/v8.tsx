@@ -73,19 +73,19 @@ function Draw({ line, setLine, onBack, onNext }: { line: number; setLine: (cm: n
 }
 
 function Live({ line, reached, onDone, onCount, onLeave }: { line: number; reached: readonly boolean[]; onDone: () => void; onCount: (n: number) => void; onLeave: () => void }) {
-  const [on, setOn] = useState(false), [camera, setCamera] = useState(true), [byHand, setByHand] = useState(0), { play, rep } = useFilm(CLIP, on && camera, onDone, 1.15);
+  const [on, setOn] = useState(false), [camera, setCamera] = useState(true), [byHand, setByHand] = useState(0), [extra, setExtra] = useState(0), { play, rep } = useFilm(CLIP, on && camera, onDone, 1.15);
   useEffect(() => { if (on) return undefined; const id = window.setTimeout(() => setOn(true), 2200); return () => window.clearTimeout(id); }, [on]);
   const there = useMoment(play.clock, (t) => { const x = t % 1, i = Math.floor(t); return on && x > peakFrom - 0.05 && x < peakTo + 0.09 && !!reached[i]; });
   if (!camera) return (
     <div className="view v8hand">
       <button type="button" className="v8tap" aria-label={`${byHand} reps. Tap to add one`} onClick={() => setByHand(byHand + 1)}><b className="num">{byHand}</b><span>Tap anywhere for each rep</span></button>
-      <div className="foot"><p className="mid soft">Camera off. The reps it counted are still here.</p><Btn onClick={() => { onCount(byHand); onLeave(); }}>Use {byHand} reps</Btn><Link icon="camera" onClick={() => setCamera(true)}>Turn the camera back on</Link></div>
+      <div className="foot"><p className="mid soft">Camera off. The reps it counted are still here.</p><Btn onClick={() => { onCount(byHand); onLeave(); }}>Use {byHand} {byHand === 1 ? 'rep' : 'reps'}</Btn><Link icon="camera" onClick={() => { setExtra(byHand - rep); setCamera(true); }}>Turn the camera back on</Link></div>
     </div>
   );
   return (
     <div className={`view v8live${there ? ' there' : ''}`}>
-      <Person className="fill" label="You, side on, with your line across the picture" clip={CLIP} clock={play.clock} room="gym" marks={[{ kind: 'height', metres: line / 100, color: there ? ink.pale : ink.clinical }, { kind: 'dot', at: 'hip', color: ink.clinical }]}><Round className="on v8x" icon="camera-off" label="Turn the camera off and count by hand" onClick={() => { setByHand(rep); setCamera(false); }} /></Person>
-      <div className="v8read" role="status"><b className="num">{on ? rep || '' : ''}</b><span>{on ? there ? 'There' : rep ? 'Up, and again' : 'Down you go' : 'Stand still to begin'}</span></div>
+      <Person className="fill" label="You, side on, with your line across the picture" clip={CLIP} clock={play.clock} room="gym" marks={[{ kind: 'height', metres: line / 100, color: there ? ink.pale : ink.clinical }, { kind: 'dot', at: 'hip', color: ink.clinical }]}><Round className="on v8x" icon="camera-off" label="Turn the camera off and count by hand" onClick={() => { setByHand(rep + extra); setCamera(false); }} /></Person>
+      <div className="v8read" role="status"><b className="num">{on ? rep + extra || '' : ''}</b><span>{on ? there ? 'There' : rep ? 'Up, and again' : 'Down you go' : 'Stand still to begin'}</span></div>
       <div className="v8stop"><span className="soft">Walk out of the picture to stop</span><Link onClick={onDone}>Stop now</Link></div>
     </div>
   );
@@ -118,7 +118,7 @@ const CSS = `
 .bmc .v8x{position:absolute;right:14px;top:max(26px,env(safe-area-inset-top))}
 .bmc .v8live{transition:background .12s}.bmc .v8live.there{background:#bcd8e8}.bmc .v8read{display:flex;align-items:center;justify-content:center;gap:20px;min-height:170px;padding:0 20px}.bmc .v8read b{font:400 150px/1 AtkinsonNext700;letter-spacing:-.04em}.bmc .v8read b:empty{display:none}.bmc .v8read span{font:400 calc(27px*var(--fs))/1.15 AtkinsonNext700}.bmc .v8stop{display:flex;align-items:center;justify-content:space-between;padding:0 var(--g) 22px}.bmc .v8stop svg{vertical-align:-3px}
 .bmc .v8tap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--tint)}.bmc .v8tap b{font:400 190px/1 AtkinsonNext700;letter-spacing:-.04em}
-.bmc .v8still{flex:0 0 36%}.bmc .v8reps{padding-top:16px;gap:8px}
-.bmc .v8plot{position:relative;display:flex;height:112px;padding-top:44px}.bmc .v8plot>i{position:absolute;left:0;right:0;top:64px;height:3px;border-radius:2px;background:var(--accent);opacity:.55}.bmc .v8plot button{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;position:relative;margin-top:-44px;padding-top:54px;border-radius:16px}.bmc .v8plot button[aria-checked=true]{background:var(--quiet)}.bmc .v8plot em{width:22px;height:22px;border-radius:11px;background:var(--panel);border:4px solid var(--soft)}.bmc .v8plot em.ok{background:var(--accent);border-color:var(--accent)}
+.bmc .v8still{flex:0 0 36%}@media (max-height:720px){.bmc .v8still{flex-basis:29%}}.bmc .v8reps{padding-top:16px;gap:8px}
+.bmc .v8plot{position:relative;display:flex;height:112px;padding-top:44px}.bmc .v8plot>i{position:absolute;left:0;right:0;top:64px;height:3px;border-radius:2px;background:var(--accent);opacity:.55}.bmc .v8plot button{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;position:relative;margin-top:-44px;padding-top:54px;border-radius:16px}.bmc .v8plot button[aria-checked=true]{background:var(--quiet)}.bmc .v8plot em{flex:none;width:22px;height:22px;border-radius:11px;background:var(--panel);border:4px solid var(--soft)}.bmc .v8plot em.ok{background:var(--accent);border-color:var(--accent)}
 .bmc .v8links{display:flex;justify-content:space-between}
 `;

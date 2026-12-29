@@ -15,7 +15,7 @@ const words = (v: number) => source(v).split('\nconst CSS = `')[0].replace(/^\s*
 describe('movement check set', () => {
   test('a result names exactly the reps that stop short, and never more', () => {
     expect(seen(SAMPLE.backSet)).toBe('Your hips stop above your knees on reps 3, 4 and 5.');
-    expect(seen(SAMPLE.press)).toBe('Your elbows stay a little bent at the top of rep 3.');
+    expect(seen(SAMPLE.press)).toBe('Your elbows stay bent at the top of rep 3.');
     expect(seen(SAMPLE.squatSecond)).toBe('Your hips come down to knee height on all three reps.');
     for (const clip of Object.values(SAMPLE)) {
       const short = reaches(clip).flatMap((ok, i) => (ok ? [] : [i]));

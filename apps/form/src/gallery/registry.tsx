@@ -48,6 +48,12 @@ export const galleryPages: readonly GalleryPage[] = [
     Component: ShellScheduleGallery,
   },
   {
+    id: 'set-bmc',
+    title: 'Movement check by camera: ten takes',
+    description: 'Ten ways to film a few reps and get one thing to try, with sample clips of a 3D person. Browser only: add &v=1 to &v=10.',
+    Component: SetBmcGallery,
+  },
+  {
     id: 'workout-delight',
     title: 'Workout delight',
     description: 'The workout screen, rest timer, paper figure demo, set chips and the finish recap.',
@@ -82,12 +88,6 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
-  },
-  {
-    id: 'set-bmc',
-    title: 'Movement check by camera: ten takes',
-    description: 'Ten ways to film a few reps and get one thing to try, with sample clips of a 3D person. Browser only: add &v=1 to &v=10.',
-    Component: SetBmcGallery,
   },
 ];
 

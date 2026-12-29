@@ -16,7 +16,7 @@ export const CSS = `
 .bmc .lead{font-size:calc(19px*var(--fs));line-height:1.36}.bmc .strong{font-family:AtkinsonNext600,sans-serif}.bmc .soft{color:var(--soft)}.bmc .mid{text-align:center}
 .bmc .num{font-variant-numeric:tabular-nums}
 .bmc .view{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
-.bmc .scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 var(--g) 20px;display:flex;flex-direction:column}
+.bmc .scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 var(--g) 20px;display:flex;flex-direction:column}.bmc .scroll>*{flex-shrink:0}
 .bmc .pad{padding-left:var(--g);padding-right:var(--g)}.bmc .fill{flex:1;min-height:0}.bmc .grow{flex:1}
 .bmc .foot{padding:10px var(--g) max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:4px;align-items:stretch}
 .bmc .row{display:flex;align-items:center;gap:12px}

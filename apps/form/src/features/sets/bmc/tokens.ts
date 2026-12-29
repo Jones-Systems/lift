@@ -8,12 +8,12 @@ const person = {
 const inClip = { ...person, top: '#7d98a1', trim: '#779099', shorts: '#4a5d68' } as const;
 const onPage = { ...person, top: '#a9bdb6', trim: '#a2b6af', shorts: '#5d7470' } as const;
 
-export type RoomId = 'home' | 'gym' | 'paper' | 'quiet' | 'cream' | 'cool' | 'white' | 'tint';
+export type RoomId = 'home' | 'gym' | 'paper' | 'quiet' | 'cream' | 'cool' | 'white' | 'tint' | 'moss';
 const flat = (color: string, shade = 0.2) => ({ page: true, look: { ...onPage, sky: [color, color], disc: color, mat: color, matEdge: color, shade } });
 export const room = {
   home: { page: false, look: { ...inClip, sky: ['#e3dfd6', '#d6d1c6'], disc: '#e9e6de', mat: '#c3b8a6', matEdge: '#c3b8a6', shade: 0.34 } },
   gym: { page: false, look: { ...inClip, sky: ['#dfe4e6', '#cfd6d9'], disc: '#e6eaec', mat: '#a9b2b6', matEdge: '#a9b2b6', shade: 0.36 } },
-  paper: flat('#fcfbf7'), quiet: flat('#e4ecee', 0.24), cream: flat('#faf6ee'), cool: flat('#f4f7f9'), white: flat('#ffffff'), tint: flat('#e7f0ec', 0.24),
+  paper: flat('#fcfbf7'), quiet: flat('#e4ecee', 0.24), cream: flat('#faf6ee'), cool: flat('#f4f7f9'), white: flat('#ffffff'), tint: flat('#e7f0ec', 0.24), moss: flat('#eef0e6', 0.24),
 } as const satisfies Record<RoomId, { page: boolean; look: Record<string, unknown> }>;
 
 export type StyleId = 'standard' | 'refined' | 'clinical';

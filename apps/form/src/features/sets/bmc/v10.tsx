@@ -9,6 +9,8 @@ import { ink } from './tokens';
 const STATES = ['start', 'set', 'logged', 'replay', 'next', 'beside', 'tipped', 'pain', 'end'] as const;
 const W = LIFT['back-squat'], MARKS = [{ kind: 'level', at: 'knee', color: ink.clinical, dash: true }, { kind: 'dot', at: 'hip', color: ink.clinical }] as const;
 const HOLD = 40;
+/** Leaves floor under the feet for a label. */
+const LOW = { zoom: 0.88, up: -0.26 };
 
 export function V10() {
   const { at, go, back } = useFlow(10, 'start', STATES), [rolling, setRolling] = useState(true), [reps, setReps] = useState(5), [cue, setCue] = useState(true), [kept, setKept] = useState<'kept' | 'deleted'>('kept'), third = at === 'next';
@@ -19,7 +21,7 @@ export function V10() {
     <div className="view"><style>{CSS}</style>
       <div className="scroll v10start">
         <h1 className="h1">Full-body strength</h1><p className="soft num">35 min · 11 sets · back squat first</p>
-        <Person className="clip v10roll" label="The camera sees you from the side" clip={SAMPLE.backSet} at={0} room="gym"><span className="v10tag"><i />Last {HOLD} seconds</span></Person>
+        <Person className="clip v10roll" label="The camera sees you from the side" clip={SAMPLE.backSet} at={0} room="gym" framing={LOW}><span className="v10tag low"><i />Last {HOLD} seconds</span></Person>
         <button type="button" role="switch" aria-checked={rolling} className="v10switch" onClick={() => setRolling(!rolling)}><span><b>Stand the phone up once</b><span className="soft">It holds the last {HOLD} seconds and lets the rest go. Tap “Keep that” after a set you want to see.</span></span><i /></button>
         <div className="grow" /><Btn onClick={() => go('set')}>{rolling ? 'Start, camera on' : 'Start without the camera'}</Btn>
       </div><Tabs on="workout" />
@@ -28,7 +30,7 @@ export function V10() {
   if (at === 'end') return (
     <div className="view"><style>{CSS}</style>
       <Top onBack={() => go('start')} back="Close">Workout saved</Top>
-      <div className="scroll v10end"><h1 className="h1">One set kept, ten let go</h1><p className="soft">Clips you didn’t ask for were never saved.</p>
+      <div className="scroll v10end"><h1 className="h1">{kept === 'kept' ? 'One set kept, ten let go' : 'Nothing kept'}</h1><p className="soft">Clips you didn’t ask for were never saved.</p>
         {kept === 'kept' ? <><Person className="clip v10keep" label="Set 2, rep 4" clip={SAMPLE.backSet} at={keyMoment(SAMPLE.backSet, 3)} room="gym" marks={MARKS}><span className="v10tag">Set 2, 0:22</span></Person><Link className="left" icon="trash" onClick={() => setKept('deleted')}>Delete this one too</Link></> : <Changed onUndo={() => setKept('kept')}>Set 2 deleted. No clips left</Changed>}
         {cue ? <p className="v10for"><span className="soft">Before your next back squat</span><b className="h2">{W.short}</b><Link onClick={() => setCue(false)}>Leave this out</Link></p> : <Changed onUndo={() => setCue(true)}>No cue for next time</Changed>}
         <div className="grow" /><Btn onClick={() => go('start')}>Done</Btn></div>
@@ -45,7 +47,7 @@ export function V10() {
         <Btn icon="check" disabled={at === 'logged'} onClick={() => go(third ? (rolling ? 'beside' : 'end') : 'logged')}>{at === 'logged' ? 'Set 2 logged' : 'Log set'}</Btn>
         {at === 'logged' && rolling ? <Holding onKeep={() => go('replay')} onGone={() => go('next')} /> : null}
         {at === 'logged' && !rolling ? <Link onClick={() => go('next')}>Next set</Link> : null}
-        {at === 'tipped' ? <section className="v10tip in"><h2 className="h2">The phone fell over</h2><p>Set 1 is logged. Nothing after 10:42 was filmed, and your workout goes on either way.</p><div className="row"><Btn className="half" onClick={() => go('set')}>It’s up again</Btn><Btn tone="quiet" className="half" onClick={() => { setRolling(false); go('set'); }}>Carry on without</Btn></div></section> : null}
+        {at === 'tipped' ? <section className="v10tip in"><h2 className="h2">The phone fell over</h2><p>Set 1 is logged. Nothing after 10:42 was filmed.</p><div className="row"><Btn className="half" onClick={() => go('set')}>It’s up again</Btn><Btn tone="quiet" className="half" onClick={() => { setRolling(false); go('set'); }}>Camera off</Btn></div></section> : null}
         <div className="grow" />
         {(at === 'set' || third) && rolling ? <div className="v10links"><Link icon="camera-off" onClick={() => setRolling(false)}>Turn the camera off</Link>{third ? null : <Link onClick={() => go('tipped')}>What if it tips over?</Link>}</div> : null}
       </div><Tabs on="workout" onHome={() => go('start')} />
@@ -53,7 +55,7 @@ export function V10() {
   );
 }
 
-const Pip = () => { const play = usePlay(SAMPLE.backSet, { auto: true, to: 2, speed: 0.9 }); return <Person className="v10pip" label="The camera is on" clip={SAMPLE.backSet} clock={play.clock} room="gym"><span className="v10dot"><i />On</span></Person>; };
+const Pip = () => { const play = usePlay(SAMPLE.backSet, { auto: true, to: 2, speed: 0.9 }); return <Person className="v10pip" label="The camera is on" clip={SAMPLE.backSet} clock={play.clock} room="gym" framing={LOW}><span className="v10dot"><i />On</span></Person>; };
 
 /** The set is still here, for a little while. The line shortens; nothing has to be decided. */
 function Holding({ onKeep, onGone }: { onKeep: () => void; onGone: () => void }) {
@@ -88,13 +90,13 @@ function Beside({ onDone }: { onDone: () => void }) {
 }
 
 const CSS = `
-.bmc .v10start,.bmc .v10set{padding-top:max(38px,env(safe-area-inset-top));gap:10px}.bmc .v10roll{flex:1 1 200px;min-height:180px;margin-top:6px}
-.bmc .v10tag{position:absolute;left:12px;top:12px;display:inline-flex;align-items:center;gap:8px;padding:5px 14px;border-radius:14px;background:#fffffff0;font-family:AtkinsonNext600}.bmc .v10tag i,.bmc .v10dot i{width:10px;height:10px;border-radius:5px;background:var(--accent)}
+.bmc .v10start,.bmc .v10set{padding-top:max(38px,env(safe-area-inset-top));gap:10px}.bmc .v10roll{flex:1 0 calc(170px + 40px*var(--fs));margin-top:6px}
+.bmc.big .v10roll{flex-basis:150px}.bmc .v10tag{position:absolute;left:12px;top:12px;display:inline-flex;align-items:center;gap:8px;padding:5px 14px;border-radius:14px;background:#fffffff0;font-family:AtkinsonNext600}.bmc .v10tag i,.bmc .v10dot i{width:10px;height:10px;border-radius:5px;background:var(--accent)}
 .bmc .v10switch{display:flex;align-items:center;gap:14px;padding:8px 0}.bmc .v10switch>span{flex:1}.bmc .v10switch b,.bmc .v10switch span span{display:block}.bmc .v10switch>i{flex:none;width:50px;height:30px;border-radius:15px;background:var(--quietLip);position:relative;transition:background .15s}.bmc .v10switch>i:after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:12px;background:#fff;transition:transform .15s}.bmc .v10switch[aria-checked=true]>i{background:var(--accent)}.bmc .v10switch[aria-checked=true]>i:after{transform:translateX(20px)}
-.bmc .v10top{display:flex;gap:14px;height:clamp(150px,60vh - 256px,268px);flex:none}.bmc .v10cue{color:var(--accent);font-family:AtkinsonNext700}.bmc .v10pip{flex:0 0 40%;height:100%;border-radius:18px}.bmc .v10pip.off{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:var(--quiet);text-align:center}.bmc .v10pip.warn{background:var(--noteBg);color:var(--note)}.bmc .v10dot{position:absolute;left:8px;top:8px;display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:12px;background:#fffffff0}
+.bmc .v10top{display:flex;gap:14px;height:clamp(150px,60vh - 256px,268px);flex:none}.bmc .v10cue{color:var(--accent);font-family:AtkinsonNext700}.bmc .v10pip{flex:0 0 40%;height:100%;border-radius:18px}.bmc .v10pip.off{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:var(--quiet);text-align:center}.bmc .v10pip.warn{background:var(--noteBg);color:var(--note)}.bmc .v10tag.low{top:auto;bottom:10px}.bmc .v10dot{position:absolute;left:8px;bottom:8px;display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:12px;background:#fffffff0}
 .bmc .v10nums{display:flex;align-items:center;justify-content:space-between;padding:4px 8px;border-radius:26px;background:var(--panel)}.bmc .v10nums p{display:flex;align-items:baseline;gap:8px}.bmc .v10nums b{font:400 calc(46px*var(--fs))/1.1 AtkinsonNext700;letter-spacing:-.02em}
 .bmc .v10hold{display:flex;flex-direction:column;gap:10px;margin-top:8px}.bmc .v10hold>i{height:6px;border-radius:3px;background:var(--accent);transform-origin:0 50%;transition:transform .7s linear}.bmc .v10tip{display:flex;flex-direction:column;gap:10px;margin-top:8px;padding:18px;border-radius:var(--r);background:var(--noteBg)}
-.bmc .v10links{display:flex;justify-content:space-between;flex-wrap:wrap}.bmc .v10main{flex:0 0 46%}.bmc .v10main .v10tag{left:16px;top:max(33px,env(safe-area-inset-top))}.bmc .v10x{position:absolute;right:14px;top:max(26px,env(safe-area-inset-top))}.bmc .v10words{padding-top:10px;gap:8px}
+.bmc .v10links{display:flex;justify-content:space-between;flex-wrap:wrap}.bmc .v10main{flex:0 0 46%}@media (max-height:720px){.bmc .v10main{flex-basis:37%}}.bmc .v10main .v10tag{left:16px;top:max(33px,env(safe-area-inset-top))}.bmc .v10x{position:absolute;right:14px;top:max(26px,env(safe-area-inset-top))}.bmc .v10words{padding-top:10px;gap:8px}
 .bmc .v10jump,.bmc .v10flip{display:flex;gap:6px}.bmc .v10jump button{flex:1;height:44px;border-radius:14px;text-align:center;background:var(--quiet)}.bmc .v10flip button{flex:1;min-height:50px;border-radius:16px;text-align:center;background:var(--quiet);font-family:AtkinsonNext700}.bmc .v10flip [aria-checked=true]{background:var(--ink);color:#fff}
 .bmc .v10end{gap:10px}.bmc .v10keep{flex:1 1 200px;min-height:180px}.bmc .v10for{display:flex;flex-direction:column;align-items:flex-start;margin-top:6px}
 `;

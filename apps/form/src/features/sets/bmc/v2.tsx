@@ -60,8 +60,8 @@ export function V2() {
           </Shown>
         ) : (
           <>
-            <Top onBack={() => go('next')}>Set {set} logged</Top>
-            <div className="scroll v2done">
+            <Person className="v2stage" label="The 3D person rests" clip={SAMPLE.guide} at={0} room="quiet" framing={{ yaw: 0.6, pitch: 0.08 }}><Hill /><Round className="on v2back" icon="chevron-left" label="Back to the set" onClick={() => go('next')} /></Person>
+            <div className="scroll v2done"><p className="soft">Set {set} logged</p>
               <p className="h1">{reps} reps at 40 kg</p>
               {s.cue ? <><p className="lead">Did your hips get lower than last set?</p>
                 <Choices label="How it felt" value={felt} onPick={setFelt} options={[{ id: 'yes', text: 'Yes' }, { id: 'same', text: 'About the same' }, { id: 'unsure', text: 'Not sure' }]} />
@@ -81,7 +81,7 @@ function Film({ clip, dark, onClose, onDone, onReps }: { clip: Clip; dark: boole
   useEffect(() => { if (left < 1) return undefined; const id = window.setTimeout(() => setLeft(left - 1), calm ? 500 : 800); return () => window.clearTimeout(id); }, [left, calm]);
   return (
     <>
-      <Person className="fill" label={left ? 'The camera waits for you to walk into place' : 'You, squatting, filmed from the side'} clip={clip} clock={play.clock} room="gym" dim={dark ? 0.6 : 0} empty={left > 2}>
+      <Person className="fill" label={left ? 'The camera waits for you to walk into place' : 'You, squatting, filmed from the side'} clip={clip} clock={play.clock} room="gym" dim={dark ? 0.6 : 0} empty={left > 2} over={left > 2 ? { clip, at: 0, strength: 0.26 } : undefined}>
         <Round className="on v2x" icon="x" label="Close the camera" onClick={onClose} />
         <Link className="v2off" icon="camera-off" onClick={() => { onReps(Math.max(rep, 1)); onClose(); }}>Camera off, keep my reps</Link>
       </Person>
@@ -128,7 +128,8 @@ const CSS = `
 .bmc .v2x{position:absolute;right:14px;top:max(26px,env(safe-area-inset-top))}.bmc .v2off{position:absolute;left:50%;transform:translateX(-50%);bottom:14px;background:#fffffff0;border-radius:24px;padding:6px 18px;white-space:nowrap}
 .bmc .v2filmfoot{align-items:center;gap:6px}.bmc .v2big{font:700 72px/1 Bricolage700}
 .bmc .v2clip{flex:0 0 44%}.bmc .v2guess,.bmc .v2shown{padding-top:10px;gap:8px}.bmc .v2answers{display:grid;grid-template-columns:1fr 1fr}.bmc .v2answers .choice{min-height:60px;text-align:center;padding:10px}
+@media (max-height:720px){.bmc .v2clip{flex-basis:36%}.bmc .v2stage{flex-basis:34%}}
 .bmc .v2said{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:-4px}.bmc .v2links{display:flex;justify-content:space-between}.bmc .v2try{margin-top:2px}
 .bmc .v2rep{position:absolute;left:16px;bottom:14px;display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:18px;background:#fffffff0;font-family:AtkinsonNext600}
-.bmc .v2done{gap:14px;padding-top:12px}
+.bmc .v2done{gap:10px;padding-top:4px}.bmc .v2back{position:absolute;left:14px;top:max(26px,env(safe-area-inset-top))}
 `;

@@ -31,7 +31,7 @@ export type Shot = {
   room: RoomId; framing?: Framing; /** 0 is well lit, 1 is too dark to see. */ dim?: number;
   /** Somebody else stands in the picture. */ other?: 'seen' | 'blurred'; hideFace?: boolean; marks?: readonly Mark[];
   /** Another clip laid over this one. */ over?: { clip: Clip; at: number; strength: number; framing?: Framing };
-  /** An empty room, before anyone steps in. */ empty?: boolean;
+  /** An empty room, before anyone steps in. With `over`, a faint figure shows where to stand. */ empty?: boolean;
 };
 
 const HALF = Math.PI / 2;
@@ -119,14 +119,14 @@ class Studio {
     this.r.look = lookFor(shot.room);
     const f = { ...SIDE, ...shot.framing }, view = this.view(shot.clip, W, H, f, 0.02);
     const put = (alpha = 1) => { g.globalAlpha = alpha; g.drawImage(this.canvas, 0, 0, W, H, 0, 0, W, H); g.globalAlpha = 1; };
-    if (shot.empty) { this.paint(shot.clip, 0, { ...view, focus: [view.focus![0], view.focus![1], view.focus![2] + 5] }); put(); this.light(g, W, H, shot); return; }
+    if (shot.empty) { this.paint(shot.clip, 0, { ...view, focus: [view.focus![0], view.focus![1], view.focus![2] + 5] }); put(); if (shot.over) { this.paint(shot.over.clip, shot.over.at, view); put(shot.over.strength); } this.light(g, W, H, shot); return; }
     this.paint(shot.clip, shot.at, view);
     const px = this.projector(view), pts = Object.fromEntries((Object.keys(BONE) as Joint[]).map((j) => [j, px(this.joint(j))])) as Record<Joint, [number, number]>;
     const metre = Math.abs(px([0, 1, 0])[1] - px([0, 0, 0])[1]); put();
     if (shot.over) { this.paint(shot.over.clip, shot.over.at, shot.over.framing ? this.view(shot.over.clip, W, H, { ...SIDE, ...shot.over.framing }, 0.02) : view); put(shot.over.strength); }
     if (shot.other) {
-      const wide = Math.round(W * 0.27), cut = document.createElement('canvas'); cut.width = wide; cut.height = H;
-      this.paint({ ...shot.clip, lift: 'biceps-curl', reach: [1] }, 0.1, { ...view, w: wide });
+      const wide = Math.round(W * 0.24), cut = document.createElement('canvas'); cut.width = wide; cut.height = H;
+      this.paint({ ...shot.clip, lift: 'biceps-curl', reach: [1] }, 0.1, { ...view, w: wide, focus: [0, view.focus![1], 0.02] });
       const c = cut.getContext('2d')!; c.drawImage(this.canvas, 0, 0, wide, H, 0, 0, wide, H);
       if (shot.other === 'blurred') soften(c, 0, 0, wide, H, 14);
       g.drawImage(cut, 0, 0);

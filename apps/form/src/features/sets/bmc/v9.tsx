@@ -71,10 +71,9 @@ function Sheet({ clip, out, others, onBack, onMatch, onPain }: { clip: Clip; out
   const kept = clip.reach.map((_, i) => i).filter((i) => !out.includes(i)), short = kept.filter((i) => clip.reach[i] < FULL), reads = useReads(clip), [rep, setRep] = useState(short[0] ?? kept[0] ?? 0), play = usePlay(clip, { at: keyMoment(clip, rep), from: rep, to: rep + 1, speed: 0.7 }), r = reads[rep];
   return (
     <>
-      <Person className="v9main" label={`Rep ${rep + 1}, from the side`} clip={clip} clock={play.clock} room="gym" marks={[...LINE, { kind: 'dot', at: 'hip', color: ink.clinical }]}><Round className="on v9back" icon="chevron-left" label="All clips" onClick={onBack} /><Round className="on v9play" icon={play.playing ? 'pause' : 'play'} label={play.playing ? 'Pause' : 'Play this rep'} onClick={() => play.setPlaying(!play.playing)} />
-        {r ? <p className="v9num"><b className="num">{Math.max(0, r.above)} cm</b><span>hips above knees</span></p> : null}</Person>
+      <Person className="v9main" label={`Rep ${rep + 1}, from the side`} clip={clip} clock={play.clock} room="gym" marks={[...LINE, { kind: 'dot', at: 'hip', color: ink.clinical }]}><Round className="on v9back" icon="chevron-left" label="All clips" onClick={onBack} /><Round className="on v9play" icon={play.playing ? 'pause' : 'play'} label={play.playing ? 'Pause' : 'Play this rep'} onClick={() => play.setPlaying(!play.playing)} /></Person>
       <Strip clip={clip} on={rep} out={out} onPick={(i) => { play.setPlaying(false); setRep(i); }} />
-      <div className="scroll v9words"><h1 className="h1">{short.length ? `Higher on ${repWords(short, clip.reach.length)}` : 'Level on every rep'}</h1>
+      <div className="scroll v9words"><p className="soft num" role="status">{r ? `Rep ${rep + 1}: hips ${r.above > 1 ? `${r.above} cm above your knees` : 'level with your knees'}` : `Rep ${rep + 1}`}</p><h1 className="h1">{short.length ? `Higher on ${repWords(short, clip.reach.length)}` : 'Level on every rep'}</h1>
         <p>{short.length ? 'Your hips stop above your knees there. For the next set: rest a little longer first, then keep the same depth to the last rep.' : 'Your hips come down to knee height each time.'}</p><div className="grow" />
         <Btn onClick={onMatch}>{others ? 'Compare with an earlier set' : 'Add one to compare'}</Btn><div className="v9links"><Sample /><Link onClick={onPain}>Something hurts</Link></div></div>
     </>
@@ -88,8 +87,8 @@ function Match({ top, clips, onBack, onAdd }: { top: Clip; clips: readonly Clip[
   return (
     <>
       <Top onBack={onBack} />
-      <div className="scroll v9match"><h1 className="h1">{!low ? 'Nothing to compare yet' : diff > 1 ? 'Lower than before' : diff < -1 ? 'Higher than before' : 'Much the same'}</h1>
-        {low ? <p className="soft num">{day(top)} is about {Math.abs(diff)} cm {diff >= 0 ? 'lower' : 'higher'} on average, at the same weight.</p> : <p className="soft">Add another side-on clip and they line up here, rep under rep.</p>}
+      <div className="scroll v9match"><h1 className="h1">{!low ? 'Nothing to compare yet' : Math.abs(diff) < 2 ? 'Much the same' : `${diff > 0 ? 'Lower' : 'Higher'} than ${day(low) === 'Today' ? 'today' : `on ${day(low)}`}`}</h1>
+        {low ? <p className="soft num">{Math.abs(diff) < 2 ? 'Within 2 cm of each other on average, at the same weight.' : `About ${Math.abs(diff)} cm ${diff > 0 ? 'lower' : 'higher'} on average, at the same weight.`}</p> : <p className="soft">Add another side-on clip and they line up here, rep under rep.</p>}
         <div className="v9pair"><b>{day(top)}</b><Strip clip={top} tall />{low ? <><Strip clip={low} tall /><b>{day(low)}</b></> : null}</div>
         {clips.length > 1 ? <Choices label="Compare with" value={id} onPick={setId} options={clips.map((c) => ({ id: c.id, text: day(c) }))} /> : null}
         <div className="grow" />{low ? <Btn onClick={onBack}>Done</Btn> : <Btn icon="plus" onClick={onAdd}>Add a clip</Btn>}<Sample className="mid" /></div>
@@ -103,6 +102,6 @@ const CSS = `
 .bmc .v9hint{padding:6px 0 14px}.bmc .v9photos{display:flex;gap:10px}.bmc .v9photos button{flex:1}.bmc .v9photos .person{height:min(340px,46vh);margin-bottom:8px}
 .bmc .v9front,.bmc .v9found{gap:10px}.bmc .v9pickrow .v9strip{height:min(300px,40vh)}.bmc .v9big{flex:1 1 220px;min-height:200px}
 .bmc .v9main{flex:0 0 38%}.bmc .v9main+.v9strip{border-radius:0;height:152px;margin-top:2px;flex:none}.bmc .v9back{position:absolute;left:14px;top:max(26px,env(safe-area-inset-top))}.bmc .v9play{position:absolute;right:14px;top:max(26px,env(safe-area-inset-top))}
-.bmc .v9num{position:absolute;left:16px;bottom:14px;padding:8px 14px;border-radius:16px;background:#fffffff0}.bmc .v9num b{display:block;font-size:calc(26px*var(--fs));line-height:1.1}
+@media (max-height:720px){.bmc .v9main{flex-basis:31%}.bmc .v9main+.v9strip{height:138px}.bmc .v9strip.tall{height:138px}}
 .bmc .v9words{padding-top:14px;gap:8px}.bmc .v9links{display:flex;justify-content:space-between;align-items:flex-start}.bmc .v9match{gap:12px}.bmc .v9pair{display:flex;flex-direction:column;gap:3px}.bmc .v9pair .v9strip:nth-of-type(1){border-radius:18px 18px 4px 4px;margin-top:5px}.bmc .v9pair .v9strip+.v9strip{border-radius:4px 4px 18px 18px;margin-bottom:5px}
 `;

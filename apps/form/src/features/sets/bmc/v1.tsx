@@ -130,11 +130,12 @@ function Pair({ left, right, names, title, onClose, children }: { left: Clip; ri
 
 const CSS = `
 .bmc .v1stage{flex:0 0 54%}.bmc .v1play{position:absolute;right:16px;bottom:34px}.bmc .v1home{padding-top:6px;gap:4px}.bmc .v1home .lnk{padding:0;min-height:44px}.bmc .v1why{padding:8px 6px 0}
-.bmc .v1room{height:250px;flex:none;margin:14px 0 14px}.bmc .v1phone{position:absolute;left:9%;bottom:22%;width:11px;height:34px;border-radius:4px;background:var(--ink)}.bmc .v1steps{position:absolute;left:14%;bottom:7%;width:44%;padding-top:4px;text-align:center;font-family:AtkinsonNext600;color:var(--ink);border-top:2.5px dotted var(--ink)}
+.bmc .v1room{flex:1 0 210px;max-height:330px;margin:14px 0 14px}.bmc .v1phone{position:absolute;left:9%;bottom:22%;width:11px;height:34px;border-radius:4px;background:var(--ink)}.bmc .v1steps{position:absolute;left:14%;bottom:7%;width:44%;padding-top:4px;text-align:center;font-family:AtkinsonNext600;color:var(--ink);border-top:2.5px dotted var(--ink)}
 .bmc .v1need{margin-bottom:8px}.bmc .v1ask{margin:10px 0 8px}.bmc .v1hold{margin-top:12px}
 .bmc .v1cam{padding:4px 14px 0;display:flex}.bmc .v1full{flex:1}.bmc .v1say{top:12px}.bmc .v1tip{min-height:48px}
 .bmc .v1half{flex:1;min-height:0}.bmc .v1x{position:absolute;right:14px;top:max(26px,env(safe-area-inset-top))}.bmc .v1half+.v1count+.v1half .v1x{top:12px}
 .bmc .v1count{display:flex;align-items:baseline;justify-content:center;gap:14px;padding:10px 16px 12px;flex-wrap:wrap}.bmc .v1off{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--quiet);padding:20px;text-align:center}
-.bmc .v1pair{flex:0 0 44%;display:flex;gap:3px;position:relative}.bmc .v1pair .person{flex:1}.bmc .v1name{position:absolute;left:0;right:0;bottom:12px;text-align:center;font-family:AtkinsonNext600}
+.bmc .v1pair{flex:0 0 44%;display:flex;gap:3px;position:relative}.bmc .v1pair .person{flex:1}.bmc .v1name{position:absolute;left:16px;top:max(36px,env(safe-area-inset-top));font-family:AtkinsonNext600}
+@media (max-height:720px){.bmc .v1pair{flex-basis:37%}}
 .bmc .v1res{padding-top:8px;gap:8px}.bmc .v1links{display:flex;justify-content:space-between}
 `;

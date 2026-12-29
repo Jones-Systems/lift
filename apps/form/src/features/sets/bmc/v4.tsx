@@ -66,7 +66,7 @@ function Do({ moment, frame, onDone, onStop }: { moment: string; frame: Framing;
     <>
       <button type="button" className="v4all" aria-label="Stop" onClick={onStop}>
         <span className="v4words" role="status">{say}</span>
-        <Person className="fill" label="The 3D person moves with you" clip={SAMPLE.guide} clock={play.clock} room="tint" framing={{ ...frame, zoom: 1 + ((frame.zoom ?? 1) - 1) * 0.35, up: (frame.up ?? 0) * 0.4 }} />
+        <Person className="fill" label="The 3D person moves with you" clip={SAMPLE.guide} clock={play.clock} room="tint" framing={{ ...frame, zoom: 1.06, up: 0, side: 0 }} />
         <span className="v4n num">{Math.min(3, rep + 1)} of 3</span><span className="v4stop">Tap to stop</span>
       </button>
       <button type="button" className="lnk v4aloud" aria-pressed={aloud} onClick={() => setAloud(!aloud)}><Icon name="sound" size={18} />{aloud ? 'Reading aloud. Turn off' : 'Read it aloud to me'}</button>
