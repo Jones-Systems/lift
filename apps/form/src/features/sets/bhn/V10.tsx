@@ -50,7 +50,7 @@ export function V10({ state, onScreen }: VersionProps) {
     <>
       {step === 'plan' ? (
         <Screen tab="plan" onTab={setTab} now={today}>
-          <Box row middle between pt={8} h={44}><T role="strong">Plan</T><T role="small" tint="soft">{monthDay(monday)}–{monthDay(monday + 6 * DAY)}</T></Box>
+          <Box row middle between wrap gap={6} pt={8} minH={44}><T role="strong">Plan</T><T role="small" tint="soft">{monthDay(monday)}–{monthDay(monday + 6 * DAY)}</T></Box>
           <Box gap={14} pt={8}><T role="title" heading>Your week</T>
             {planRow(1, 'Upper body and balance', '35 min', added.includes('balance') ? 'From next week, balance practice too' : '')}{planRow(3, 'Full-body strength', '35 min', added.includes('grip') ? 'From next week, a carry too' : '')}
             {list.length ? <Box bg={c.quiet} r={c.radius} p={18} gap={12}>

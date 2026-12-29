@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { DAY, KINDS, NOW, VISIT, addSit, at, average, averageOf, check, clock, clockLong, count, day3, dateNumber, dayName, emptyDb, livedInDb, longDate, monthDay, say, show, shortDate, startOfDay, usual, word, type Arm, type Db, type Kind, type Reading, type Sit } from './data';
 import { CopyCuff, Handout, Later, RestOfApp, TwoNumbers, VeryHigh, type VersionProps } from './shared';
 import { k, look } from './tokens';
-import { Box, Btn, Chip, Ease, Field, Glyph, Link, Pair, Screen, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
+import { Box, Btn, Chip, Ease, Field, Glyph, Link, Pair, Screen, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
 
 type Step = 'plan' | 'when' | 'what' | 'week' | 'enter' | 'visit' | 'after' | 'over';
 type Half = 'am' | 'pm';
@@ -15,7 +15,7 @@ const TAKEN: [number, Half, number, number, number, number][] = [[0, 'am', 131, 
 const LAST: [number, Half, number, number, number, number][] = [[5, 'am', 129, 83, 127, 81], [5, 'pm', 131, 84, 129, 82], [6, 'am', 127, 81, 125, 80], [6, 'pm', 130, 83, 126, 81]];
 
 export function V2({ state, onScreen }: VersionProps) {
-  const c = useSkin(), under = state === 'week' || state === 'visit' || state === 'after' || state === 'high';
+  const c = useSkin(), roomy = useRoomy(), under = state === 'week' || state === 'visit' || state === 'after' || state === 'high';
   const [visit, setVisit] = useState(VISIT), begin = startOfDay(visit) - 7 * DAY;
   const slot = (day: number, half: Half) => begin + day * DAY + (half === 'am' ? 7.5 : 19.5) * 3_600_000;
   const sits = (rows: typeof TAKEN): Sit[] => rows.map(([d, h, a, b, x, y]) => ({ id: `w${d}${h}`, at: slot(d, h), arm: 'left', how: 'camera', r: [{ up: a, low: b }, { up: x, low: y }] }));
@@ -66,10 +66,10 @@ export function V2({ state, onScreen }: VersionProps) {
     <>
       {step === 'plan' || step === 'over' ? (
         <Screen tab="plan" onTab={setTab} now={now}>
-          <Box row middle between pt={8} h={44}><T role="strong">Plan</T><T role="small" tint="soft">{step === 'over' ? 'Jan 4–10' : 'Dec 28–Jan 3'}</T></Box>
+          <Box row middle between wrap gap={6} pt={8} minH={44}><T role="strong">Plan</T><T role="small" tint="soft">{step === 'over' ? 'Jan 4–10' : 'Dec 28–Jan 3'}</T></Box>
           <Box gap={18} pt={18}>
             <T role="title" heading>Your week, your pace.</T>
-            {[['Tuesday', 'Upper body and balance', '35 minutes'], ['Thursday', 'Full-body strength', '35 minutes'], ['Saturday', 'Easy mobility', '20 minutes']].map(([d, n, w], i) => <Box key={d} row middle gap={14}><T role="numS" style={look.planDay}>{d.slice(0, 3)}</T><Box flex><T role="strong">{n}</T><T role="small" tint="soft">{step === 'over' ? (i ? w : 'Done') : `${w}${i ? '' : ', today'}`}</T></Box></Box>)}
+            {[['Tuesday', 'Upper body and balance', '35 minutes'], ['Thursday', 'Full-body strength', '35 minutes'], ['Saturday', 'Easy mobility', '20 minutes']].map(([d, n, w], i) => <Box key={d} row middle gap={14}><T role="numS" style={roomy ? null : look.planDay}>{d.slice(0, 3)}</T><Box flex><T role="strong">{n}</T><T role="small" tint="soft">{step === 'over' ? (i ? w : 'Done') : `${w}${i ? '' : ', today'}`}</T></Box></Box>)}
             {step === 'over' ? <><T>{db.sits.length ? 'Your visit week is packed away with its page. Nothing to do until the next one.' : 'Your visit week and its readings are deleted.'}</T><Undo store={store} at="over" />{db.sits.length ? <Link label="Open the page again" icon="clipboard-list" onPress={() => setPage('print')} /> : null}</> : null}
             <Box bg={c.quiet} r={c.radius} p={20} gap={12} mt={4}>
               <T role="head" heading>{step === 'over' ? 'Another visit?' : 'A doctor’s visit coming up?'}</T>
@@ -84,7 +84,7 @@ export function V2({ state, onScreen }: VersionProps) {
         <Screen back={() => setStep('plan')} title="Your visit" now={now}>
           <Box gap={18} pt={8}>
             <T role="title" heading>When is it?</T>
-            {DATES.map((d) => <Tap key={d} testID={`bhn-2-date-${dateNumber(d)}`} label={longDate(d)} onPress={() => { setVisit(d); setStep('what'); }} style={look.dateRow}><T role="numM" style={look.dateNumber} tabular>{dateNumber(d)}</T><Box flex><T role="strong">{dayName(d)}</T><T role="small" tint="soft">{monthDay(d).split(' ')[0]}, {clockLong(d)}, in {count(Math.round((startOfDay(d) - startOfDay(NOW)) / DAY), 'day')}</T></Box><Glyph name="chevron-right" size={18} tint="soft" /></Tap>)}
+            {DATES.map((d) => <Tap key={d} testID={`bhn-2-date-${dateNumber(d)}`} label={longDate(d)} onPress={() => { setVisit(d); setStep('what'); }} style={look.dateRow}><T role="numM" style={roomy ? null : look.dateNumber} tabular>{dateNumber(d)}</T><Box flex><T role="strong">{dayName(d)}</T><T role="small" tint="soft">{monthDay(d).split(' ')[0]}, {clockLong(d)}, in {count(Math.round((startOfDay(d) - startOfDay(NOW)) / DAY), 'day')}</T></Box><Glyph name="chevron-right" size={18} tint="soft" /></Tap>)}
             <T role="small" tint="soft">Only the date is used, to count back seven days. It stays on this phone.</T>
           </Box>
         </Screen>
@@ -105,10 +105,12 @@ export function V2({ state, onScreen }: VersionProps) {
       {step === 'week' ? (
         <Screen tab="plan" onTab={setTab} now={now} scrollKey={String(chosen)}>
           <Box gap={18} pt={12}>
-            <Box gap={4}><T role="title" heading>{left > 7 ? `Starts ${dayName(begin)}` : `${word(left)} ${left === 1 ? 'day' : 'days'} to go`}</T><Tap testID="bhn-2-day-7" label={`The visit, ${longDate(visit)}. Open`} onPress={() => setStep('visit')} style={look.visitRow}><Glyph name="flag" size={18} tint="accent" /><T role="strong" tint="accent" style={{ flexShrink: 1 }}>Visit {shortDate(visit)}, {clockLong(visit)}</T><Glyph name="chevron-right" size={18} tint="accent" /></Tap></Box>
+            <Box gap={4}><T role="title" heading>{left > 7 ? `Starts ${dayName(begin)}` : `${word(left)} ${left === 1 ? 'day' : 'days'} to go`}</T><Box row middle wrap between gap={8}><Tap testID="bhn-2-day-7" label={`The visit, ${longDate(visit)}. Open`} onPress={() => setStep('visit')} style={look.visitRow}><Glyph name="flag" size={18} tint="accent" /><T role="strong" tint="accent" style={{ flexShrink: 1 }}>Visit {shortDate(visit)}, {clockLong(visit)}</T><Glyph name="chevron-right" size={18} tint="accent" /></Tap><Link label="Move" tint="ink" open={moving} testID="bhn-2-move" onPress={() => setMoving(!moving)} /></Box>
+              {moving ? <Ease><Box row wrap gap={8}>{DATES.filter((d) => d !== visit && d > now).slice(0, 3).map((d) => <Chip key={d} label={shortDate(d)} testID={`bhn-2-move-${dateNumber(d)}`} onPress={() => { const old = visit; setMoved({ visit, skipped }); setSkipped([]); setVisit(d); setMoving(false); setPick(null); store.change('move', `Moved from ${monthDay(old)} to ${monthDay(d)}. Your readings stay.`, (x) => ({ ...x, visit: d })); }} />)}</Box></Ease> : null}
+              <Undo store={store} at="move" onUndo={() => { if (moved) { setVisit(moved.visit); setSkipped(moved.skipped); } setPick(null); }} /></Box>
             <Box row>{Array.from({ length: 7 }, (_, i) => { const t = begin + i * DAY, on = i === chosen; return (
               <Tap key={i} role="tab" on={on} testID={`bhn-2-day-${i}`} label={longDate(t)} onPress={() => setPick(i)} style={[look.stripDay, { borderColor: on ? c.ink : k.clear }]}>
-                <T role="small" tint="soft">{day3(t)}</T><T role="numS" tabular>{dateNumber(t)}</T>
+                <T role="small" tint="soft">{roomy ? day3(t).charAt(0) : day3(t)}</T><T role="numS" tabular style={roomy ? look.stripRoomy : null}>{dateNumber(t)}</T>
                 <Box row gap={5} h={14} middle>{(['am', 'pm'] as Half[]).map((h) => { const done = get(i, h), gone = skipped.includes(`${i}${h}`) && !done; return <Box key={h} w={gone ? 10 : 12} h={gone ? 2 : 12} r={6} bg={done ? c.accent : gone ? c.edge : undefined} line={done || gone ? undefined : c.edge} />; })}</Box>
               </Tap>); })}</Box>
             <Ease on={chosen}><Box gap={14}>
@@ -125,9 +127,7 @@ export function V2({ state, onScreen }: VersionProps) {
               <T role="small">{avg ? `The average of ${count(inWeek.length, 'sitting')}. Missed ones stay empty, with nothing to catch up on.` : 'Missed ones stay empty. There’s nothing to catch up on.'}</T>
             </Box>
             <Btn label={left > 7 ? 'That’s all for now' : 'Done for now'} tone="line" testID="bhn-2-done" onPress={jump} />
-            <Box><Link label="The visit moved" icon="calendar-clock" open={moving} testID="bhn-2-move" onPress={() => setMoving(!moving)} />
-              {moving ? <Ease><Box row wrap gap={8}>{DATES.filter((d) => d !== visit && d > now).slice(0, 3).map((d) => <Chip key={d} label={shortDate(d)} testID={`bhn-2-move-${dateNumber(d)}`} onPress={() => { const old = visit; setMoved({ visit, skipped }); setSkipped([]); setVisit(d); setMoving(false); setPick(null); store.change('move', `Moved from ${monthDay(old)} to ${monthDay(d)}. Your readings stay.`, (x) => ({ ...x, visit: d })); }} />)}</Box></Ease> : null}
-              <Undo store={store} at="move" onUndo={() => { if (moved) { setVisit(moved.visit); setSkipped(moved.skipped); } setPick(null); }} />
+            <Box>
               <Link label="Cancel this week" icon="x" tint="ink" testID="bhn-2-cancel" onPress={() => { store.change('over', 'The week is cancelled.', (d) => ({ ...d, kept: [], visit: null })); setStep('over'); }} /></Box>
           </Box>
         </Screen>

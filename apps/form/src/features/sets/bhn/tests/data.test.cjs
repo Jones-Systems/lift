@@ -26,6 +26,7 @@ test('very high means higher than 180 or higher than 120, and is never held back
 test('slips are asked about, and swapped numbers get a fix', () => {
   const u = d.usual(d.SITS);
   assert.deepEqual(d.check(84, 130, u).fix, { up: 130, low: 84 });
+  assert.equal(d.check(124, 188, u).kind, 'swap', 'a swapped pair is asked about before anyone is told it is very high');
   assert.equal(d.check(12, 8, u).kind, 'odd');
   assert.equal(d.check(130, 0, u).kind, 'missing');
   assert.equal(d.check(165, 84, u).kind, 'far');
@@ -36,6 +37,7 @@ test('the usual range needs five sittings, skips the ones set aside and ignores 
   assert.equal(d.usual(d.SITS.slice(0, 4)), null);
   const usual = d.usual(d.SITS), odd = { ...d.SITS[0], id: 'odd', at: d.NOW, r: [{ up: 170, low: 100 }] };
   assert.ok(d.usual([...d.SITS, odd]).up[1] < 170);
+  assert.equal(d.usualShort(usual).replace(/\u2060/g, ''), '126–133 over\u00a079–84');
   assert.deepEqual(d.usual([...d.SITS, { ...odd, aside: 'Right after training' }]), usual);
 });
 

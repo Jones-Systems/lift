@@ -149,7 +149,7 @@ export function usual(sits: readonly Sit[], last = 12): Usual | null {
 }
 export const usualWords = (u: Usual) => `${u.up[0]} to ${u.up[1]} over ${u.low[0]} to ${u.low[1]}`;
 /** The same range for headings: it may break after "Usually" but never inside a pair of numbers. */
-export const usualShort = (u: Usual) => `${u.up[0]}–${u.up[1]}\u00a0over\u00a0${u.low[0]}–${u.low[1]}`;
+export const usualShort = (u: Usual) => `${u.up.join('\u2060–\u2060')} over\u00a0${u.low.join('\u2060–\u2060')}`;
 /** Where a reading sits beside the person's own range. Words only: no color, no grade. */
 export function beside(r: Reading, u: Usual | null): string {
   if (!u) return 'Your usual range shows after five sittings.';
@@ -256,7 +256,7 @@ export function lastLine(db: Db, kind: Kind): { text: string; at: number; how: H
   const p = db.points[kind], last = p.at(-1);
   if (!last) return null;
   const pair = last.side ? p.filter((x) => x.at === last.at) : [last];
-  return { text: pair.length > 1 ? pair.map((x) => `${x.value} ${x.side}`).join(', ') : `${last.value}`, at: last.at, how: last.how };
+  return { text: last.side ? pair.map((x) => `${x.value} ${x.side}`).join(', ') : `${last.value}`, at: last.at, how: last.how };
 }
 
 /** The American Heart Association's own categories, for people who ask. Form never puts a reading in one. */

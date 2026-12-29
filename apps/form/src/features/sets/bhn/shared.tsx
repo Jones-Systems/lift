@@ -98,7 +98,7 @@ export function CuffScreen({ r, pulse = 64, high = 236, blur }: { r: Reading; pu
         <View style={{ paddingHorizontal: 14 * unit, paddingVertical: 8 * unit, borderRadius: 10 * unit, backgroundColor: k.screen }}>
           {line('TOP', String(r.up), 62)}{line('BOTTOM', String(r.low), 62)}{line('PULSE', String(pulse), 30)}
         </View>
-        {blur ? <View style={[look.glare, { right: 4 * unit, top: 10 * unit, backgroundColor: k.cuff }]} /> : null}
+        {blur ? <View style={[look.glare, { right: 24 * unit, top: 16 * unit, width: 38 * unit, height: 62 * unit, borderRadius: 20 * unit, backgroundColor: k.sheet }]} /> : null}
       </View>
     </View>
   );
@@ -122,7 +122,7 @@ export function CopyCuff({ r, onKeep, onType, onBack, now }: { r: Reading; onKee
 /** One sitting, start to finish: type or copy the first, wait a minute, then the second. Asks about slips, never fixes them itself. */
 export function EnterSitting({ id, title, now = NOW, u, start, onDone, onBack }: { id: string; title: string; now?: number; u: Usual | null; start?: Reading; onDone: (r: Reading[], how: 'hand' | 'camera') => void; onBack: () => void }) {
   const c = useSkin(), [up, setUp] = useState(start?.up ?? 0), [low, setLow] = useState(start?.low ?? 0), [first, setFirst] = useState<Reading | null>(null), [how, setHow] = useState<'hand' | 'camera'>('hand');
-  const [ask, setAsk] = useState<{ words: string; fix?: Reading; sure?: boolean } | null>(null), [page, setPage] = useState<'type' | 'copy' | 'high'>(start && veryHigh(start) ? 'high' : 'type');
+  const [ask, setAsk] = useState<{ words: string; fix?: Reading; sure?: boolean } | null>(null), [page, setPage] = useState<'type' | 'copy' | 'high'>(start && check(start.up, start.low, null).kind === 'veryHigh' ? 'high' : 'type');
   const take = (r: Reading, by: 'hand' | 'camera') => { setAsk(null); setPage('type'); if (first) onDone([first, r], how === 'hand' ? 'hand' : by); else { setFirst(r); setHow(by); setUp(0); setLow(0); } };
   const save = (sure = false) => {
     const x = check(up, low, u);
@@ -183,7 +183,7 @@ export function summary(db: Db, since: number) {
 }
 export function otherLine(db: Db, kind: OtherKind): string | null {
   const p = db.points[kind], last = lastLine(db, kind); if (!last || !p.length) return null;
-  return `${last.text} ${KINDS[kind].unit}${p.length > 2 && !p[0].side ? `, between ${pointRange(p).replace(' to ', ' and ')}` : ''}. ${sourceWords(last.how, last.at)}.`;
+  return `${last.text}${p[0].side ? ', in' : ''} ${KINDS[kind].unit}${p.length > 2 && !p[0].side ? `, between ${pointRange(p).replace(' to ', ' and ')}` : ''}. ${sourceWords(last.how, last.at)}.`;
 }
 export function Handout({ store, onBack, now = NOW, since: firstSince = NOW - 16 * DAY }: { store: Store; onBack: () => void; now?: number; since?: number }) {
   const c = useSkin(), { db } = store, [since, setSince] = useState(firstSince), [out, setOut] = useState<Kind[]>([]), [sent, setSent] = useState(''), [showing, setShowing] = useState(false), [q, setQ] = useState('');

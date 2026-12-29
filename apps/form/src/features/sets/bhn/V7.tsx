@@ -54,7 +54,7 @@ export function V7({ state, onScreen }: VersionProps) {
   };
   const answer = (id: Ask): Answer => {
     if (id === 'usual') return usualAnswer();
-    if (id === 'last') return { q: 'Was the last one different?', a: last ? `${show(average(last.r))}. ${beside(average(last.r), old || (gap && since.length < 5) ? null : u).split('. ')[0].replace(/\.$/, '')}.` : 'There isn’t one yet.', why: last ? `${longDate(last.at)}, ${last.arm} arm, ${last.r.length > 1 ? `the average of ${last.r.map(show).join(' and ')}` : 'one reading'}. One sitting says little by itself.` : undefined, rows: last ? [last] : [] };
+    if (id === 'last') return { q: 'Was the last one different?', a: !last ? 'There isn’t one yet.' : gap && since.length < 5 ? `${show(average(last.r))}. Too soon after the break to compare.` : u ? `${show(average(last.r))}. ${beside(average(last.r), u).split('. ')[0].replace(/\.$/, '')}.` : `${show(average(last.r))}. After five sittings, Form can compare.`, why: last ? `${longDate(last.at)}, ${last.arm} arm, ${last.r.length > 1 ? `the average of ${last.r.map(show).join(' and ')}` : 'one reading'}. One sitting says little by itself.` : undefined, rows: last ? [last] : [] };
     if (id === 'break') {
       const b = gap ? sits.filter((s) => s.at <= gap.from) : [], before = usual(b, 60), after = usual(since, 60);
       return { q: 'And before the break?', a: before ? `Before it, ${usualShort(before)}.` : 'There hasn’t been a long break.', why: gap ? `Nothing between ${monthDay(gap.from)} and ${monthDay(gap.to)}, and Form doesn’t guess what happened there. ${after ? `Since then: ${usualWords(after)}.` : 'Too few since then to compare.'}` : undefined, rows: b };
@@ -88,7 +88,7 @@ export function V7({ state, onScreen }: VersionProps) {
   if (tab === 'today') return (
     <>
       <Screen tab="today" onTab={setTab} now={now}>
-        <Box row between middle pt={8} h={44}><T role="strong">form</T><T role="small" tint="soft">{longDate(now)}</T></Box>
+        <Box row between middle wrap gap={6} pt={8} minH={44}><T role="strong">form</T><T role="small" tint="soft">{longDate(now)}</T></Box>
         <Box gap={18} pt={18}>
           <T role="title" heading>Upper body and balance</T><T tint="soft">35 minutes, 6 movements</T>
           <Btn label="Start 35-minute workout" onPress={() => setTab('workout')} />
@@ -108,7 +108,7 @@ export function V7({ state, onScreen }: VersionProps) {
   return (
     <>
       <Screen tab="coach" onTab={setTab} now={now} scrollKey={asked ? `${asked}${words}` : 'all'} footer={db.kept.length ? <Box row middle gap={8}><Box flex><Field label="Ask, or type a reading" hint="Ask, or type 130/83" value={text} onChange={setText} onSend={send} testID="bhn-7-text" /></Box><RoundBtn name="send" label="Send" testID="bhn-7-send" onPress={send} /></Box> : undefined}>
-        <Box row middle between pt={8} h={48}>
+        <Box row middle between wrap gap={6} pt={8} minH={48}>
           {asked ? <Link label="All questions" icon="chevron-left" tint="ink" testID="bhn-7-all" onPress={() => { store.settle(); setAsked(null); }} /> : <T role="strong">Coach</T>}
           {bp ? <Link label="Enter one" testID="bhn-7-enter" onPress={() => { store.settle(); setStart(undefined); setPage('enter'); }} /> : null}
         </Box>

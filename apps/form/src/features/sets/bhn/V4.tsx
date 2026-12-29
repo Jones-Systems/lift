@@ -6,7 +6,7 @@ import { View } from 'react-native';
 import { HOW, LAB_RANGE, NOW, addPoint, addSit, average, clockLong, emptyDb, forget, livedInDb, longDate, monthDay, say, show, shortDate, usual, usualShort, type Reading } from './data';
 import { CuffScreen, Handout, RestOfApp, TwoNumbers, VeryHigh, type VersionProps } from './shared';
 import { k, look } from './tokens';
-import { Box, Btn, Chip, Ease, Glyph, Link, Screen, Sideways, Switch, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
+import { Box, Btn, Chip, Ease, Glyph, Link, Screen, Sideways, Switch, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
 
 type Step = 'shelf' | 'what' | 'aim' | 'cuff' | 'doubt' | 'type' | 'lab';
 type Line = { id: string; name: string; value: number; unit: string; range: string };
@@ -16,7 +16,7 @@ const LAB: Line[] = [
 ];
 
 export function V4({ state, onScreen }: VersionProps) {
-  const c = useSkin(), full = state === 'full' || state === 'high', store = useStore(() => (full ? livedInDb(['bp', 'lab']) : emptyDb())), { db } = store;
+  const c = useSkin(), roomy = useRoomy(), full = state === 'full' || state === 'high', store = useStore(() => (full ? livedInDb(['bp', 'lab']) : emptyDb())), { db } = store;
   const [tab, setTab] = useState<TabId>('progress'), [step, setStep] = useState<Step>(state === 'lab' ? 'lab' : 'shelf'), [target, setTarget] = useState<'cuff' | 'lab'>(state === 'lab' ? 'lab' : 'cuff');
   const [page, setPage] = useState<'none' | 'print' | 'high'>(state === 'high' ? 'high' : 'none'), [readings, setReadings] = useState<Reading[]>([]), [ticked, setTicked] = useState<string[]>([]), [keptLab, setKeptLab] = useState<string[]>(full ? ['ldl'] : []), [labBefore, setLabBefore] = useState<string[]>([]), [open, setOpen] = useState<string | null>(null), [typed, setTyped] = useState<Reading>({ up: 126, low: 81 });
   useEffect(onScreen, [onScreen, tab, step, page, open]);
@@ -94,7 +94,7 @@ export function V4({ state, onScreen }: VersionProps) {
           <Box gap={14} pt={4}><CuffScreen r={seen} blur high={190} />
             <Box row middle gap={6} style={{ alignSelf: 'center' }}><T role="num" tabular>12</T><Box w={42} h={56} r={12} bg={c.quiet} line={c.accent} /><T role="num" tabular>/81</T></Box>
             <T center>Light on the screen hides the last digit of the top number. Which is it?</T>
-            <Box row wrap gap={8} style={{ justifyContent: 'center' }}>{Array.from({ length: 10 }, (_, n) => <Chip key={n} label={String(n)} testID={`bhn-4-digit-${n}`} onPress={() => take({ up: 120 + n, low: 81 })} />)}</Box>
+            <Box row wrap gap={8} w={roomy ? undefined : 290} style={{ alignSelf: 'center', justifyContent: 'center' }}>{Array.from({ length: 10 }, (_, n) => <Chip key={n} label={String(n)} testID={`bhn-4-digit-${n}`} onPress={() => take({ up: 120 + n, low: 81 })} />)}</Box>
           </Box>
         </Screen>
       ) : null}

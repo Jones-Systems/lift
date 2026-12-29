@@ -6,13 +6,13 @@ import { useEffect, useState } from 'react';
 import { HOW_IN, KINDS, NOW, ago, lastLine, OTHERS, addPoint, addSit, average, beside, check, clock, count, day3, dateNumber, DAY, emptyDb, keep, livedInDb, say, show, startOfDay, usual, usualShort, type Arm, type Kind, type OtherKind, type Reading } from './data';
 import { CopyCuff, Handout, Manage, TwoNumbers, VeryHigh, gapWords, lastOf, otherLine, todayAt, RestOfApp, type VersionProps } from './shared';
 import { look } from './tokens';
-import { Box, Btn, Chip, Ease, Glyph, Link, Pair, Screen, Sideways, Stepper, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
+import { Box, Btn, Chip, Ease, Glyph, Link, Pair, Screen, Sideways, Stepper, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
 
 type Mode = 'line' | 'choose' | 'bring' | 'first' | 'between' | 'second' | 'look' | 'soon';
 const WEEK = [['Lower body and core', true], ['Upper body and balance', false], [null, false], ['Full-body strength', false], [null, false], ['Easy mobility', false], [null, false]] as const;
 
 export function V1({ state, onScreen }: VersionProps) {
-  const c = useSkin(), started = state === 'kept' || state === 'open' || state === 'trained' || state === 'high' || state === 'folded';
+  const c = useSkin(), roomy = useRoomy(), started = state === 'kept' || state === 'open' || state === 'trained' || state === 'high' || state === 'folded';
   const store = useStore(() => (started ? livedInDb(['bp']) : emptyDb())), { db } = store;
   const [mode, setMode] = useState<Mode>(state === 'open' ? 'look' : 'line'), [tab, setTab] = useState<TabId>('today'), [page, setPage] = useState<'none' | 'print' | 'copy' | 'high'>(state === 'high' ? 'high' : 'none');
   const [trained, setTrained] = useState<'no' | 'doing' | 'done'>(state === 'trained' ? 'done' : 'no'), [folded, setFolded] = useState(state === 'folded');
@@ -46,7 +46,7 @@ export function V1({ state, onScreen }: VersionProps) {
   return (
     <>
       <Screen tab="today" onTab={setTab} now={now} scrollKey={mode === 'line' ? undefined : mode}>
-        <Box row middle between pt={8} h={44}><T role="head">form</T><T role="small" tint="soft">Tue, Dec 29</T></Box>
+        <Box row middle between wrap gap={6} pt={8} minH={44}><T role="head">form</T><T role="small" tint="soft">Tue, Dec 29</T></Box>
         {mode === 'line' ? (
           <Ease><Box gap={16} pt={22}>
             <T role="title" heading>{trained === 'done' ? 'Done for today.' : 'Upper body and balance'}</T>
@@ -63,7 +63,7 @@ export function V1({ state, onScreen }: VersionProps) {
           {kept && head && mode === 'line' ? (
             folded ? <Link label="Blood pressure is folded away" icon="chevrons-up" tint="soft" testID="bhn-1-unfold" onPress={() => { setFolded(false); setMode('look'); }} /> : (
               <Tap testID="bhn-1-line" label={`${head.name}, ${head.shown || head.sub}. Open`} onPress={() => { store.settle(); setMode(trained === 'done' && bp ? 'soon' : last || !bp ? 'look' : 'first'); }} style={[look.oneLine, { backgroundColor: c.quiet, borderRadius: c.radius }]}>
-                <T role="strong" flex>{head.name}</T><T role="numS" tabular>{head.shown}</T><T role="small" tint="soft">{head.sub}</T><Glyph name="chevron-down" size={18} tint="soft" />
+                <Box flex><T role="strong">{head.name}</T>{roomy ? <T role="small" tint="soft">{head.sub}</T> : null}</Box><T role="numS" tabular>{head.shown}</T>{roomy ? null : <T role="small" tint="soft">{head.sub}</T>}<Glyph name="chevron-down" size={18} tint="soft" />
               </Tap>)
           ) : null}
           <Undo store={store} at="line" />
@@ -116,7 +116,7 @@ export function V1({ state, onScreen }: VersionProps) {
           {mode === 'look' && kept && !bp ? <Ease on="look2"><Box gap={16}>
             <T role="head" heading>{KINDS[kept].name}</T>
             <T>{otherLine(db, kept as OtherKind) ?? 'Nothing written yet.'}</T>
-            {kept === 'rhr' ? null : <><Stepper value={value} step={kept === 'weight' ? 0.1 : 1} from={kept === 'weight' ? 81.6 : kept === 'waist' ? 93 : 25} onChange={setValue} label={KINDS[kept].name} role="numM" testID="bhn-1-value" /><Btn label={`Save ${KINDS[kept].unit}`} disabled={!value} onPress={() => { store.change('line', `${value} ${KINDS[kept].unit} saved.`, (d) => addPoint(d, kept as OtherKind, { at: NOW, value, how: 'hand' })); setValue(0); setMode('line'); }} /></>}
+            {kept === 'rhr' ? null : <><Stepper value={value} step={kept === 'weight' ? 0.1 : 1} from={kept === 'weight' ? 81.6 : kept === 'waist' ? 93 : 25} onChange={setValue} label={KINDS[kept].name} role="numM" testID="bhn-1-value" /><Btn label={value ? `Save ${value} ${KINDS[kept].unit}` : 'Save'} disabled={!value} onPress={() => { store.change('line', `${value} ${KINDS[kept].unit} saved.`, (d) => addPoint(d, kept as OtherKind, { at: NOW, value, how: 'hand' })); setValue(0); setMode('line'); }} /></>}
             <Manage store={store} kind={kept} where="line" onGone={() => setMode('line')} />
           </Box></Ease> : null}
         </Box>

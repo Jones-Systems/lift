@@ -53,7 +53,7 @@ export function V3({ state, onScreen }: VersionProps) {
             {text ? <Tap label="Write it down" testID="bhn-3-write" onPress={write} style={[look.noteSend, { backgroundColor: got && !blocked ? c.accent : c.quiet }]}><Glyph name="check" tint={got && !blocked ? 'onAccent' : 'soft'} /></Tap>
               : <RoundBtn name="mic" label="Say it instead" testID="bhn-3-say" onPress={() => setHearing(true)} />}</Box>
         </Box>}>
-        <Box row middle between pt={8} h={48}><T role="strong">Progress</T><Link label="Page for my doctor" testID="bhn-3-page" onPress={() => setPage('print')} /></Box>
+        <Box row middle between wrap gap={6} pt={8} minH={48}><T role="strong">Progress</T><Link label="Page for my doctor" testID="bhn-3-page" onPress={() => setPage('print')} /></Box>
         <Box gap={14} pt={6}>
           <T role="title" heading>Notebook</T>
           {db.kept.length ? <Sideways gap={8}>{(['all', ...db.kept] as (Kind | 'all')[]).map((n) => <Chip key={n} role="radio" label={n === 'all' ? 'Everything' : KINDS[n].short} on={find === n} testID={`bhn-3-find-${n}`} onPress={() => { setFind(n); setOpen(null); }} />)}</Sideways> : null}

@@ -55,6 +55,9 @@ export function Ease({ children, on, style }: { children: ReactNode; on?: string
 
 /* ---------------- controls ---------------- */
 
+/** An icon that keeps its size when the words beside it wrap. */
+function Ic({ name, size, color }: { name: IconName; size: number; color: string }) { return <View style={s.icon}><Icon name={name} size={size} color={color} /></View>; }
+
 type Tone = 'main' | 'soft' | 'line';
 export function Btn({ label, onPress, tone = 'main', icon, small, disabled, testID, style, hint }: { label: string; onPress?: () => void; tone?: Tone; icon?: IconName; small?: boolean; disabled?: boolean; testID?: string; style?: StyleProp<ViewStyle>; hint?: string }) {
   const c = useSkin(), ink = tone === 'main' ? c.onAccent : tone === 'soft' ? c.accent : c.ink;
@@ -62,7 +65,7 @@ export function Btn({ label, onPress, tone = 'main', icon, small, disabled, test
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [s.btn, { minHeight: small ? k.target : c.button, borderRadius: c.radius, paddingHorizontal: small ? c.gap + 2 : c.gutter, backgroundColor: tone === 'main' ? (pressed ? c.pressed : c.accent) : tone === 'soft' ? c.quiet : pressed ? c.quiet : k.clear },
         tone === 'line' && { borderWidth: k.stroke, borderColor: c.edge }, disabled && s.faded, pressed && tone !== 'main' && s.pressed, style]}>
-      {icon ? <Icon name={icon} size={k.iconSmall} color={ink} /> : null}
+      {icon ? <Ic name={icon} size={k.iconSmall} color={ink} /> : null}
       <T role={small ? 'strong' : 'button'} center style={{ color: ink }}>{label}</T>
     </Pressable>
   );
@@ -72,9 +75,9 @@ export function Link({ label, onPress, icon, tint = 'accent', center, testID, op
   const c = useSkin();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={open === undefined ? undefined : { expanded: open }} onPress={onPress} style={({ pressed }) => [s.link, center && s.centered, pressed && s.pressed, style]}>
-      {icon ? <Icon name={icon} size={k.iconSmall} color={c[tint]} /> : null}
-      <T role="strong" tint={tint} style={s.shrink}>{label}</T>
-      {open === undefined ? null : <Icon name={open ? 'chevron-up' : 'chevron-down'} size={k.iconSmall} color={c[tint]} />}
+      {icon ? <Ic name={icon} size={k.iconSmall} color={c[tint]} /> : null}
+      <T role="strong" tint={tint} center={center} style={s.shrink}>{label}</T>
+      {open === undefined ? null : <Ic name={open ? 'chevron-up' : 'chevron-down'} size={k.iconSmall} color={c[tint]} />}
     </Pressable>
   );
 }
@@ -83,7 +86,7 @@ export function Chip({ label, on, onPress, testID, icon, role = 'button' }: { la
   return (
     <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={label} accessibilityState={role === 'button' ? { selected: !!on } : { checked: !!on }} onPress={onPress}
       style={({ pressed }) => [s.chip, { borderColor: on ? c.accent : c.edge, backgroundColor: on ? c.quiet : k.clear }, on && s.chipOn, pressed && s.pressed]}>
-      {on || icon ? <Icon name={on ? 'check' : icon!} size={k.iconSmall} color={on ? c.accent : c.ink} /> : null}
+      {on || icon ? <Ic name={on ? 'check' : icon!} size={k.iconSmall} color={on ? c.accent : c.ink} /> : null}
       <T role="strong">{label}</T>
     </Pressable>
   );
@@ -95,10 +98,10 @@ export function Tap({ onPress, label, children, style, testID, role = 'button', 
       style={({ pressed }) => [s.tap, style, pressed && s.pressed]}>{children}</Pressable>
   );
 }
-export function Glyph({ name, tint = 'ink', size = k.icon }: { name: IconName; tint?: Tint; size?: number }) { return <Icon name={name} size={size} color={useSkin()[tint]} />; }
+export function Glyph({ name, tint = 'ink', size = k.icon }: { name: IconName; tint?: Tint; size?: number }) { return <Ic name={name} size={size} color={useSkin()[tint]} />; }
 export function RoundBtn({ name, label, onPress, testID, bare }: { name: IconName; label: string; onPress?: () => void; testID?: string; bare?: boolean }) {
   const c = useSkin();
-  return <Tap label={label} onPress={onPress} testID={testID} style={[s.round, { backgroundColor: bare ? k.clear : c.quiet }]}><Icon name={name} size={k.icon} color={c.ink} /></Tap>;
+  return <Tap label={label} onPress={onPress} testID={testID} style={[s.round, { backgroundColor: bare ? k.clear : c.quiet }]}><Ic name={name} size={k.icon} color={c.ink} /></Tap>;
 }
 /** On or off, drawn as a switch. Everything starts off. */
 export function Switch({ on, onPress, label, testID }: { on: boolean; onPress: () => void; label: string; testID?: string }) {
@@ -212,7 +215,7 @@ function Tabs({ tab, onTab, bottom }: { tab: TabId; onTab?: (t: TabId) => void; 
     <View accessibilityRole="tablist" style={[s.tabs, { backgroundColor: c.panel, borderTopColor: c.line, paddingBottom: bottom - 4 }]}>
       {TABS.map(([id, label, icon]) => (
         <Tap key={id} role="tab" on={id === tab} label={label} testID={`bhn-tab-${id}`} onPress={() => onTab?.(id)} style={s.tab}>
-          <View style={[s.tabPill, id === tab && { backgroundColor: c.quiet }]}><Icon name={icon} size={k.iconBig} color={id === tab ? c.accent : c.ink} /></View>
+          <View style={[s.tabPill, id === tab && { backgroundColor: c.quiet }]}><Ic name={icon} size={k.iconBig} color={id === tab ? c.accent : c.ink} /></View>
           <T role="tab" tint={id === tab ? 'accent' : 'ink'}>{label}</T>
         </Tap>
       ))}
@@ -229,6 +232,7 @@ export function Sideways({ children, gap = 12, start, bleed }: { children: React
 }
 
 const s = StyleSheet.create({
+  icon: { flexShrink: 0 },
   fill: { flex: 1, overflow: 'hidden' }, flex: { flex: 1 }, center: { textAlign: 'center' }, struck: { textDecorationLine: 'line-through' }, tabular: { fontVariant: ['tabular-nums'] }, shrink: { flexShrink: 1 },
   row: { flexDirection: 'row' }, wrap: { flexWrap: 'wrap' }, middle: { alignItems: 'center' }, between: { justifyContent: 'space-between' }, centered: { alignItems: 'center', justifyContent: 'center' },
   pair: { flexDirection: 'row', alignItems: 'center' },

@@ -15,7 +15,7 @@ const LENGTH: Record<OtherKind, number> = { rhr: 3, weight: 4, waist: 3, lab: 3,
 export function V8({ state, onScreen }: VersionProps) {
   const c = useSkin(), store = useStore(() => (state === 'new' ? emptyDb() : livedInDb(['bp', 'weight', 'balance']))), { db } = store, { height } = useWindowDimensions(), roomy = useRoomy();
   const [home, setHome] = useState<'lock' | 'keys' | 'numbers' | 'app'>(!state ? 'lock' : state === 'numbers' ? 'numbers' : 'keys'), [tab, setTab] = useState<TabId>('today'), [now, setNow] = useState(NOW);
-  const [kind, setKind] = useState<Kind>('bp'), [digits, setDigits] = useState(state === 'half' ? '128' : state === 'high' ? '188124' : ''), [first, setFirst] = useState<Reading | null>(null), [arm, setArm] = useState<Arm>('left'), [when, setWhen] = useState(0), [pick, setPick] = useState(false);
+  const [kind, setKind] = useState<Kind>('bp'), [digits, setDigits] = useState(state === 'half' ? '128' : state === 'high' ? '188124' : ''), [first, setFirst] = useState<Reading | null>(null), [arm, setArm] = useState<Arm>('left'), [when, setWhen] = useState(0), [pick, setPick] = useState(state === 'new');
   const [ask, setAsk] = useState<string | null>(null), [page, setPage] = useState<'none' | 'print' | 'copy' | 'high'>(state === 'high' ? 'high' : 'none'), [cats, setCats] = useState(false), [paused, setPaused] = useState(false);
   useEffect(onScreen, [onScreen, home, tab, page, kind]);
 
@@ -36,7 +36,7 @@ export function V8({ state, onScreen }: VersionProps) {
 
   const keyHigh = height < k.short ? k.keyShort : k.key, kept = db.kept;
   const chips = <Sideways gap={8}>{kept.map((n) => <Chip key={n} role="radio" label={KINDS[n].short} on={kind === n} testID={`bhn-8-kind-${n}`} onPress={() => { setKind(n); setDigits(''); setFirst(null); setAsk(null); store.settle(); }} />)}<Chip label={kept.length ? 'Add' : 'Choose a number'} icon="plus" testID="bhn-8-add" onPress={() => setPick(!pick)} /></Sideways>;
-  const add = pick ? <Ease><Box gap={10} bg={c.quiet} r={c.radius} p={16}><T role="strong">What else would you like to keep?</T><Box row wrap gap={8}>{ALL.filter((n) => !kept.includes(n)).map((n) => <Chip key={n} label={KINDS[n].short} testID={`bhn-pick-${n}`} onPress={() => { store.change('keys', `${KINDS[n].name} is here now.`, (d) => keep(d, n)); setKind(n); setDigits(''); setPick(false); }} />)}</Box></Box></Ease> : null;
+  const add = pick ? <Ease><Box gap={10} bg={c.quiet} r={c.radius} p={16}><T role="strong">{kept.length ? 'What else would you like to keep?' : 'What would you like to keep?'}</T><Box row wrap gap={8}>{ALL.filter((n) => !kept.includes(n)).map((n) => <Chip key={n} label={KINDS[n].short} testID={`bhn-pick-${n}`} onPress={() => { store.change('added', `${KINDS[n].name} is here now.`, (d) => keep(d, n)); setKind(n); setDigits(''); setPick(false); }} />)}</Box></Box></Ease> : <Undo store={store} at="added" onUndo={() => { setKind(db.kept.filter((n) => n !== kind)[0] ?? 'bp'); setPick(db.kept.length < 2); }} />;
   const top = <Box row middle between h={48}><Tap label="Leave" onPress={() => setHome('app')} style={look.leave}><Glyph name="x" /></Tap><Box row bg={c.quiet} r={24} p={3}>{(['keys', 'numbers'] as const).map((h) => <Tap key={h} role="tab" on={home === h} testID={`bhn-8-${h}`} label={h === 'keys' ? 'Enter' : 'Numbers'} onPress={() => { setHome(h); setPick(false); }} style={[look.segment, { backgroundColor: home === h ? c.panel : k.clear }]}><T role="strong">{h === 'keys' ? 'Enter' : 'Numbers'}</T></Tap>)}</Box><Box w={48} /></Box>;
 
   if (home === 'numbers') {
@@ -47,7 +47,7 @@ export function V8({ state, onScreen }: VersionProps) {
           {top}<Box gap={16} pt={10}>{chips}{add}<Undo store={store} at="keys" />
             {!kept.length ? <Box gap={6} pt={20}><T role="title" heading>Nothing kept yet</T><T>Choose a number above. Form keeps only what you pick.</T></Box> : bp ? <>
               <Box gap={2}><T role="small" tint="soft">Your usual{u ? `, last ${u.from} sittings` : ''}</T><T role="title" heading>{u ? usualShort(u) : 'After five sittings'}</T></Box>
-              {u && last ? <Box gap={14}><Track name="Top" range={u.up} value={average(last.r).up} lo={90} hi={180} /><Track name="Bottom" range={u.low} value={average(last.r).low} lo={50} hi={120} /><T role="small" tint="soft">Mark: {show(average(last.r))}, {monthDay(last.at)}, {HOW[last.how].toLowerCase()}. Band: your usual.</T><T>{beside(average(last.r), u)}</T></Box> : null}
+              {u && last ? <Box gap={14}><Track name="Top" range={u.up} value={average(last.r).up} lo={110} hi={150} /><Track name="Bottom" range={u.low} value={average(last.r).low} lo={68} hi={98} /><T role="small" tint="soft">Mark: {show(average(last.r))}, {monthDay(last.at)}, {HOW[last.how].toLowerCase()}. Band: your usual.</T><T>{beside(average(last.r), u)}</T></Box> : null}
               <Sideways gap={18}>{sits.map((s) => <Box key={s.id} gap={2}><T role="small" tint="soft">{day3(s.at)}, {monthDay(s.at)}</T><T role="numS" tabular>{show(average(s.r))}</T><T role="small" tint="soft">{s.arm}, {s.r.length > 1 ? 'two' : 'one'}</T></Box>)}</Sideways>
               <T role="small" tint="soft">{gapWords(sits) ?? ''}</T>
               <Link label="What are the public categories?" open={cats} testID="bhn-8-cats" onPress={() => setCats(!cats)} />{cats ? <Ease><Categories /></Ease> : null}
@@ -62,6 +62,9 @@ export function V8({ state, onScreen }: VersionProps) {
     );
   }
 
+  if (!kept.length) return (
+    <Screen now={now}>{top}<Box gap={16} pt={16}><T role="title" heading>Nothing kept yet</T><T>Pick a number and the keys appear. Form keeps only what you choose.</T>{pick ? add : <>{chips}{add}</>}<Undo store={store} at="keys" /></Box></Screen>
+  );
   const last = kept.includes(kind) ? lastLine(db, kind) : null, ready = bp ? !!whole : digits.length > 1, done = store.note?.where === 'keys' && !digits && !first;
   const big = height < k.short ? look.bigDigitsShort : look.bigDigits, kept1 = done && bp && last ? last.text.split('/') : null;
   return (
@@ -71,7 +74,7 @@ export function V8({ state, onScreen }: VersionProps) {
         <Box flex centered gap={4} minH={120} testID="bhn-8-display">
           {bp ? <><T role="small" tint="soft">{kept1 ? `Kept, ${WHEN[when][0].toLowerCase()}` : first ? `First ${show(first)}. A minute later, the second:` : last && !digits ? `Last ${last.text}, ${monthDay(last.at)}` : digits && !low ? 'Top number' : digits ? 'Over the bottom number' : 'Top number first'}</T>
             <Box row middle label={digits ? `${up} over ${low || 'nothing yet'}` : 'Empty'}><T role="num" tabular style={big} tint={up || kept1 ? 'ink' : 'soft'}>{up || kept1?.[0] || '–'}</T><T role="num" tint="soft" style={big}>/</T><T role="num" tabular style={big} tint={low || kept1 ? 'ink' : 'soft'}>{low || kept1?.[1] || '–'}</T></Box>
-            {u ? <T role="small" tint="soft">Your usual: {usualShort(u)}</T> : null}</>
+            {u ? <T role="small" tint="soft" center>Your usual: {usualShort(u)}</T> : null}</>
             : <><T role="small" tint="soft">{last && !digits ? `Last ${last.text}, ${monthDay(last.at)}` : KINDS[kind].name}</T><Box row middle gap={8}><T role="num" tabular style={big} tint={digits ? 'ink' : 'soft'}>{digits ? value : '–'}</T><T tint="soft">{KINDS[kind].unit}</T></Box></>}
           {ask ? <Ease on={ask}><Box gap={4}><T center live>{ask}</T><Link center label="Yes, that’s right" testID="bhn-8-sure" onPress={() => save(true)} /></Box></Ease> : null}
           {done ? <Undo store={store} at="keys" style={look.keyNote} /> : null}
@@ -83,8 +86,9 @@ export function V8({ state, onScreen }: VersionProps) {
           </Box>
           <View style={look.keys}>{[['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['copy', '0', 'del']].map((row) => <View key={row[0]} style={look.keyRow}>{row.map((n) => {
             const live = n === 'del' ? !!digits : n === 'copy' ? bp : bp ? next!.has(n) : true;
+            if (n === 'copy' && !bp) return <View key={n} style={[look.key, { height: keyHigh, borderColor: k.clear }]} />;
             return <Tap key={n} testID={`bhn-8-key-${n}`} label={n === 'del' ? 'Delete' : n === 'copy' ? 'Copy from the cuff' : n} onPress={live ? () => (n === 'copy' ? setPage('copy') : press(n)) : undefined} style={[look.key, !live && look.keyOff, { height: keyHigh, backgroundColor: n.length > 1 || !live ? k.clear : c.panel, borderColor: n.length > 1 || !live ? k.clear : c.line }]}>
-              {n === 'del' ? <Glyph name="arrow-left" /> : n === 'copy' ? <T role="strong" tint="accent" center>Copy cuff</T> : <T role="numM" tabular>{n}</T>}</Tap>; })}</View>)}</View>
+              {n === 'del' ? <Glyph name="arrow-left" /> : n === 'copy' ? <T role="strong" tint="accent" center>{roomy ? 'Copy' : 'Copy cuff'}</T> : <T role="numM" tabular>{n}</T>}</Tap>; })}</View>)}</View>
           {first && !digits ? <Btn tone="line" label="One is enough" testID="bhn-8-one" onPress={() => finish([first])} /> : done ? <Btn tone="line" label="Done" testID="bhn-8-done" onPress={() => { store.settle(); setNow(at(12, 30, 7, 30)); setPaused(true); setHome('lock'); }} /> : <Btn label={bp ? (first ? 'Keep both' : 'Keep reading 1') : 'Keep it'} disabled={!ready || !kept.includes(kind)} testID="bhn-8-save" onPress={() => save()} />}
         </Box>
       </Screen>

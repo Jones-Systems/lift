@@ -43,7 +43,7 @@ export function V5({ state, onScreen }: VersionProps) {
     <>
       {step === 'home' ? (
         <Screen tab="today" onTab={setTab} now={now}>
-          <Box row between middle pt={8} h={44}><T role="strong">form</T><T role="small" tint="soft">{longDate(now)}</T></Box>
+          <Box row between middle wrap gap={6} pt={8} minH={44}><T role="strong">form</T><T role="small" tint="soft">{longDate(now)}</T></Box>
           <Box gap={20} pt={26}>
             <T role="title" heading>{notToday ? 'Another day, then.' : store.note?.where === 'home' ? 'That’s done.' : 'Five quiet minutes before you train?'}</T>
             <Undo store={store} at="home" />
@@ -62,7 +62,7 @@ export function V5({ state, onScreen }: VersionProps) {
       ) : null}
       {step === 'hold' ? (
         <Screen back={() => setStep('settle')} title="" now={now} footer={<><Btn label={`Ask me at ${clock(now + HOUR / 2)}`} testID="bhn-5-ask" onPress={() => { store.change('home', `Form will ask once, at ${clock(now + HOUR / 2)}.`, (d) => d); setNotToday(true); setStep('home'); }} /><Btn tone="line" label="Carry on and note it" testID="bhn-5-anyway" onPress={() => { setAside('Coffee or moving about just before'); setNote('Coffee just before'); setStep('rest'); }} /></>}>
-          <Box gap={20} pt={8}><T role="title" heading>Then give it half an hour.</T><T>Coffee, tobacco, alcohol and exercise can all change a reading for a while. A later one is a truer one.</T><T>If you carry on, the reading is kept with a note and left out of your usual range.</T></Box>
+          <Box gap={20} pt={8}><T role="title" heading>Then give it half an hour.</T><T>Coffee, tobacco, alcohol and exercise can all change a reading for a while. A later one tells you more.</T><T>If you carry on, the reading is kept with a note and left out of your usual range.</T></Box>
         </Screen>
       ) : null}
 

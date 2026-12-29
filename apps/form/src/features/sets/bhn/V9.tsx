@@ -13,8 +13,8 @@ import { Box, Btn, Chip, Ease, Glyph, Link, Screen, Sideways, Stepper, Switch, T
 
 const FOUND: Partial<Record<Kind, string>> = { bp: 'Apple Health, from your cuff’s app. Updated last night', rhr: 'Apple Health, from your watch. Updated today', weight: 'Apple Health, typed there by you. Updated Dec 19' };
 const WHEN = ['Never', 'After 2 weeks', 'After 2 months'] as const;
-/** The stretch each line is drawn over. Only a scale: it says nothing about what is good. */
-const SPAN: Record<OtherKind, [number, number]> = { rhr: [45, 85], weight: [76, 87], waist: [84, 102], lab: [60, 160], grip: [20, 60], balance: [0, 60] };
+/** Where the plus button starts when there is nothing to start from. */
+const START: Record<OtherKind, number> = { rhr: 62, weight: 80, waist: 92, lab: 110, grip: 36, balance: 20 };
 /** One reading typed by hand that Apple Health also brought in, a minute apart. */
 const twin: Sit = { id: 'twin', at: at(12, 24, 7, 56), arm: 'left', how: 'health', r: [{ up: 131, low: 83 }] };
 const imported = (kept: Kind[]): Db => { const d = livedInDb(kept); return { ...d, sits: [...d.sits.map((s) => (s.id === 's12-24' ? { ...s, how: 'hand' as const } : { ...s, how: 'health' as const })), twin] }; };
@@ -25,13 +25,13 @@ export function V9({ state, onScreen }: VersionProps) {
   const c = useSkin(), ready = !!state && state !== 'pick', store = useStore(() => (ready ? imported(['bp', 'rhr', 'weight', 'grip', 'balance']) : emptyDb())), { db } = store;
   const [tab, setTab] = useState<TabId>('progress'), [step, setStep] = useState<'find' | 'pick' | 'list'>(ready ? 'list' : state === 'pick' ? 'pick' : 'find'), [on, setOn] = useState<Kind[]>([]), [pinned, setPinned] = useState<Kind[]>(ready ? ['bp', 'balance'] : []), [was, setWas] = useState<Kind[]>(pinned);
   const [open, setOpen] = useState<Kind | null>(state === 'open' ? 'bp' : null), [page, setPage] = useState<'none' | 'print' | 'enter' | 'lock'>(state === 'high' ? 'enter' : 'none'), [now, setNow] = useState(state === 'later' ? at(3, 2, 7, 40, 2027) : NOW);
-  const [when, setWhen] = useState<Partial<Record<Kind, (typeof WHEN)[number]>>>({}), [value, setValue] = useState(0), [side, setSide] = useState<'left' | 'right'>('left'), [writing, setWriting] = useState(false), [both, setBoth] = useState(false), [start, setStart] = useState<Reading | undefined>(state === 'high' ? { up: 188, low: 124 } : undefined);
+  const [when, setWhen] = useState<Partial<Record<Kind, (typeof WHEN)[number]>>>({}), [value, setValue] = useState(0), [side, setSide] = useState<'left' | 'right'>('left'), [writing, setWriting] = useState(false), [both, setBoth] = useState(false), [top, setTop] = useState(0), [start, setStart] = useState<Reading | undefined>(state === 'high' ? { up: 188, low: 124 } : undefined);
   useEffect(onScreen, [onScreen, tab, step, open, page]);
 
   const sits = db.sits.slice().sort((a, b) => a.at - b.at), latest = sits.at(-1), u = usual(sits), twice = !both && ['twin', 's12-24'].every((id) => sits.some((s) => s.id === id));
   const kept = [...pinned.filter((n) => db.kept.includes(n)), ...ALL.filter((n) => db.kept.includes(n) && !pinned.includes(n))];
   /** Every change to the list remembers the pins too, so Undo puts back both. */
-  const change = (words: string, next: (d: Db) => Db, pins = pinned) => { setWas(pinned); setPinned(pins); store.change('list', words, next); };
+  const change = (words: string, next: (d: Db) => Db, pins = pinned) => { setTop(top + 1); setWas(pinned); setPinned(pins); store.change('list', words, next); };
   const pin = (n: Kind) => { const off = pinned.includes(n); change(off ? `${KINDS[n].name} is back in the list.` : `${KINDS[n].name} is pinned at the top.`, (d) => d, off ? pinned.filter((x) => x !== n) : [n, ...pinned]); setOpen(null); };
   const toggle = (n: Kind) => { store.settle(); setOpen(open === n ? null : n); setWriting(false); setValue(0); };
   const add = (n: OtherKind) => { change(`${KINDS[n].name}: ${value} ${KINDS[n].unit}${sided(n) ? `, ${side}` : ''}.`, (d) => addPoint(d, n, { at: now, value, side: sided(n) ? side : undefined, how: 'hand' })); setValue(0); setWriting(false); setOpen(null); };
@@ -44,16 +44,16 @@ export function V9({ state, onScreen }: VersionProps) {
     setOpen(null); setStep('list');
   };
 
-  const stamp = (n: Kind) => { const x = lastLine(db, n); return x ? <Box row middle gap={6}>{x.how === 'hand' ? <Glyph name="pencil" size={16} tint="soft" /> : null}<T role="small" tint="soft" flex>{capital(HOW_IN[x.how])}, {aged(x.at, now)}</T></Box> : <T role="small" tint="soft">Nothing entered yet</T>; };
+  const stamp = (n: Kind) => { const x = lastLine(db, n); return x ? <Box row middle gap={6}>{x.how === 'hand' ? <Glyph name="pencil" size={16} tint="soft" /> : null}<T role="small" tint="soft" flex>{capital(HOW_IN[x.how])}, {aged(n === 'rhr' ? now : x.at, now)}</T></Box> : <T role="small" tint="soft">Nothing entered yet</T>; };
   const range = (n: Kind) => {
     if (n === 'bp') {
       if (!latest) return null; if (!u) return <T role="small">Your usual range shows after five sittings.</T>;
-      const a = average(latest.r);
-      return <Box gap={4}><Box row gap={16}><Box flex><Rail lo={100} hi={160} from={u.up[0]} to={u.up[1]} value={a.up} label="Top number" /></Box><Box flex><Rail lo={60} hi={105} from={u.low[0]} to={u.low[1]} value={a.low} label="Bottom number" /></Box></Box><T role="small">Your usual: {usualShort(u)}</T></Box>;
+      const a = average(latest.r), all = sits.map((s) => average(s.r)), ups = all.map((r) => r.up), lows = all.map((r) => r.low);
+      return <Box gap={4}><Box row gap={16}><Box flex><Rail lo={Math.min(...ups)} hi={Math.max(...ups)} from={u.up[0]} to={u.up[1]} value={a.up} label="Top number" /></Box><Box flex><Rail lo={Math.min(...lows)} hi={Math.max(...lows)} from={u.low[0]} to={u.low[1]} value={a.low} label="Bottom number" /></Box></Box><T role="small">Your usual: {usualShort(u)}</T></Box>;
     }
-    const p = db.points[n], v = p.map((y) => y.value), [lo, hi] = SPAN[n]; if (p.length < 3) return null;
+    const p = db.points[n], v = p.map((y) => y.value); if (p.length < 3) return null;
     const a = Math.min(...v), b = Math.max(...v), newest = p.filter((y) => y.at === p.at(-1)!.at);
-    return <Box gap={4}><Rail lo={lo} hi={hi} from={a} to={b} value={newest[0].value} also={newest[1]?.value} label={KINDS[n].name} /><T role="small">So far: {a} to {b} {KINDS[n].unit}</T></Box>;
+    return <Box gap={4}><Rail lo={a} hi={b} from={a} to={b} value={newest[0].value} also={newest[1]?.value} label={KINDS[n].name} /><T role="small">So far: {a} to {b} {KINDS[n].unit}</T></Box>;
   };
   const inside = (n: Kind) => (
     <Ease on={n}><Box gap={12} pt={4} pb={6}>
@@ -67,7 +67,7 @@ export function V9({ state, onScreen }: VersionProps) {
       </>}
       {writing && n !== 'bp' ? <Box gap={10}>
         {sided(n) ? <Box row gap={8}>{(['left', 'right'] as const).map((x) => <Chip key={x} role="radio" label={x === 'left' ? 'Left' : 'Right'} on={side === x} onPress={() => setSide(x)} />)}</Box> : null}
-        <Stepper role="numM" value={value} from={db.points[n].at(-1)?.value ?? Math.round((SPAN[n][0] + SPAN[n][1]) / 2)} step={n === 'weight' ? 0.1 : 1} label={KINDS[n].name} testID="bhn-9-value" onChange={setValue} /><Btn label={`Save ${KINDS[n].unit}`} disabled={!value} testID="bhn-9-save-value" onPress={() => add(n)} />
+        <Stepper role="numM" value={value} from={db.points[n].at(-1)?.value ?? START[n]} step={n === 'weight' ? 0.1 : 1} label={KINDS[n].name} testID="bhn-9-value" onChange={setValue} /><Btn label={value ? `Save ${value} ${KINDS[n].unit}` : 'Save'} disabled={!value} testID="bhn-9-save-value" onPress={() => add(n)} />
       </Box> : <Btn label="Enter a new one" testID={`bhn-9-enter-${n}`} onPress={() => { store.settle(); if (n === 'bp') { setStart(undefined); setPage('enter'); } else setWriting(true); }} />}
       <Link label={pinned.includes(n) ? 'Unpin' : 'Pin to the top'} icon={pinned.includes(n) ? 'chevrons-down' : 'chevrons-up'} testID={`bhn-9-pin-${n}`} onPress={() => pin(n)} />
       <Box gap={8}><T role="strong">Ask me for a new one</T><Box row wrap gap={8}>{WHEN.map((w) => <Chip key={w} role="radio" label={w} on={(when[n] ?? 'Never') === w} testID={`bhn-9-when-${w.replace(/\W/g, '')}`} onPress={() => setWhen({ ...when, [n]: w })} />)}</Box></Box>
@@ -99,8 +99,8 @@ export function V9({ state, onScreen }: VersionProps) {
       ) : null}
 
       {step === 'list' ? (
-        <Screen tab="progress" onTab={setTab} now={now}>
-          <Box row middle between pt={8} h={48}><T role="strong">Progress</T><Link label="Page for my doctor" testID="bhn-9-page" onPress={() => setPage('print')} /></Box>
+        <Screen tab="progress" onTab={setTab} now={now} scrollKey={String(top)}>
+          <Box row middle between wrap gap={6} pt={8} minH={48}><T role="strong">Progress</T><Link label="Page for my doctor" testID="bhn-9-page" onPress={() => setPage('print')} /></Box>
           <Box gap={12} pt={4}>
             <T role="title" heading>{kept.length ? 'Your numbers' : 'Nothing is kept.'}</T>
             <Undo store={store} at="list" onUndo={() => setPinned(was)} />
@@ -126,9 +126,9 @@ export function V9({ state, onScreen }: VersionProps) {
   );
 }
 
-/** One line: where this number has been, and where it is now. No colors for good or bad: there are none to give. */
+/** One line: from the lowest to the highest so far, your usual as the thicker part, and a mark for the latest. No colors for good or bad: there are none to give. */
 function Rail({ lo, hi, from, to, value, also, label }: { lo: number; hi: number; from: number; to: number; value: number; also?: number; label: string }) {
-  const c = useSkin(), x = (n: number) => Math.min(100, Math.max(0, ((n - lo) / (hi - lo)) * 100)), pad = 2;
+  const c = useSkin(), room = Math.max(1, (hi - lo) * 0.12), x = (n: number) => Math.min(100, Math.max(0, ((n - lo + room) / (hi - lo + room * 2)) * 100)), pad = 2;
   return (
     <View accessibilityLabel={`${label} ${value}, between ${from} and ${to} so far`} style={look.track}><View style={[look.rail, { backgroundColor: c.quiet }]} />
       <View style={[look.band, { backgroundColor: c.band, left: `${x(from) - pad}%`, right: `${100 - x(to) - pad}%` }]} />
