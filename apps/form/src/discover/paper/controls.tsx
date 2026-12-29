@@ -26,7 +26,7 @@ export function Round({ label, icon, onPress, color, ink, fill, selected, size =
   const skin = useSkin();
   return <Tap label={label} hint={hint} onPress={onPress} state={selected === undefined ? undefined : { selected }} style={style} disabled={disabled}>
     <View style={p.round}>
-      <View style={[p.roundFill, { backgroundColor: color ?? skin.quiet }]} />
+      <View style={[p.roundFill, { backgroundColor: color ?? (skin.tone === 'light' ? skin.surface : skin.quiet) }]} />
       <Icon name={icon} color={ink ?? skin.ink} size={size} fill={fill} />
     </View>
   </Tap>;

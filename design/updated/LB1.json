@@ -63,6 +63,14 @@
       "path": "?design=lb1&screen=start"
     },
     {
+      "title": "During a workout",
+      "path": "?design=lb1&screen=session&id=w1"
+    },
+    {
+      "title": "A pause that offers help",
+      "path": "?design=lb1&screen=pause"
+    },
+    {
       "title": "Progress",
       "path": "?design=lb1&screen=progress"
     },

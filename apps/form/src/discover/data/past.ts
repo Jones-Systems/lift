@@ -1,7 +1,8 @@
+import type { Finished } from '../contract';
 import { civil, dayText, monday, shift } from '../../journeys/dates';
 
-/** Made-up history for the preview: what someone lifted and how long they moved. */
-export type Past = { id: string; date: string; name: string; minutes: number; /** Pounds, every rep times the weight held. */ weight: number; moves: string[]; snack?: boolean };
+/** Made-up history for the preview: what someone lifted, in pounds times reps, and how long they moved. */
+export type Past = Finished;
 
 const plans: [name: string, minutes: number, weight: number, moves: string[]][] = [
   ['Full body', 22, 1180, ['goblet-squat', 'supported-row', 'wall-push-up', 'dead-bug']],
@@ -24,9 +25,10 @@ export function samplePast(today = civil()): Past[] {
   return rows;
 }
 
-export type Bar = { key: string; label: string; value: number; full: string; /** The sessions it counts. */ rows: Past[] };
+export type Bar = { key: string; label: string; value: number; full: string; /** The part of it from short sessions. */ brief: number; /** The sessions it counts. */ rows: Past[] };
 export type Span = 'weeks' | 'months' | 'all';
 export type Measure = 'weight' | 'minutes';
+const briefly = (rows: Past[], what: Measure) => total(rows.filter(r => r.snack), what);
 const total = (rows: Past[], what: Measure) => rows.reduce((sum, r) => sum + r[what], 0);
 
 /** Bars for a chart, oldest first. */
@@ -34,7 +36,7 @@ export function bars(past: Past[], span: Span, what: Measure, today = civil()): 
   if (span === 'weeks') return Array.from({ length: 6 }, (_, i) => {
     const from = shift(monday(today), (i - 5) * 7), to = shift(from, 6);
     const rows = past.filter(r => r.date >= from && r.date <= to);
-    return { rows, key: from, label: i === 5 ? 'Now' : dayText(from, { month: 'numeric', day: 'numeric' }), value: total(rows, what),
+    return { rows, key: from, brief: briefly(rows, what), label: i === 5 ? 'Now' : dayText(from, { month: 'numeric', day: 'numeric' }), value: total(rows, what),
       full: i === 5 ? 'This week' : 'Week of ' + dayText(from, { month: 'long', day: 'numeric' }) };
   });
   const months = [...new Set(past.map(r => r.date.slice(0, 7)))].sort().slice(-6);
@@ -46,7 +48,7 @@ export function bars(past: Past[], span: Span, what: Measure, today = civil()): 
     sofar.push(...rows);
     sum += value;
     const name = dayText(month + '-01', { month: 'long' });
-    return { rows: span === 'all' ? [...sofar] : rows, key: month, label: name.slice(0, 3), value: span === 'all' ? sum : value, full: span === 'all' ? 'Up to the end of ' + name : name };
+    return { rows: span === 'all' ? [...sofar] : rows, brief: briefly(span === 'all' ? sofar : rows, what), key: month, label: name.slice(0, 3), value: span === 'all' ? sum : value, full: span === 'all' ? 'Up to the end of ' + name : name };
   });
 }
 export const short = (n: number) => n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1).replace('.0', '') + 'k' : String(n);

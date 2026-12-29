@@ -55,6 +55,11 @@ export type Prefs = {
   textSize: 0 | 1 | 2; calm: boolean; unit: 'lb' | 'kg'; rest: number; spoken: boolean; notes: boolean;
 };
 
+/** A workout under way: which movement, and the sets finished for each. */
+export type Live = { workoutId: string; at: number; /** Sets finished, by movement key. */ done: Record<string, PlannedSet[]>; startedAt: number };
+/** A finished session, as History and Progress read it. */
+export type Finished = { id: string; date: string; name: string; minutes: number; weight: number; moves: string[]; snack?: boolean };
+
 export type Host = {
   workouts: PlannedWorkout[];
   /** Returns a function that undoes exactly this change. */
@@ -62,6 +67,12 @@ export type Host = {
   remove(workoutId: string, key: string): () => void;
   /** Trade one movement for another in the same place. */
   swap(workoutId: string, key: string, move: PlannedMove): () => void;
+  /** Put the movements in this order. */
+  arrange(workoutId: string, keys: string[]): () => void;
+  live: Live | null;
+  setLive(live: Live | null): void;
+  finished: Finished[];
+  finish(session: Finished): () => void;
   favourites: string[];
   favourite(id: string): void;
   reading: Record<string, Reading>;
@@ -73,7 +84,7 @@ export type Host = {
 export type ScreenName =
   | 'today' | 'workout' | 'progress'
   | 'library' | 'movement' | 'learn' | 'article' | 'favourites'
-  | 'history' | 'settings';
+  | 'history' | 'settings' | 'session';
 export type Route = {
   screen: ScreenName;
   /** Movement id or article slug. */
@@ -81,6 +92,8 @@ export type Route = {
   /** Open the library already narrowed. */
   family?: Family;
   level?: 1 | 2 | 3;
+  /** Open History on this day. */
+  day?: string;
   /** Open the library to choose something to put in this place of a workout. */
   swap?: { workoutId: string; key: string };
 };
@@ -89,7 +102,8 @@ export type Overlay =
   | { kind: 'more' }
   | { kind: 'add'; id: string }
   | { kind: 'coach'; about?: string }
-  | { kind: 'start'; workoutId: string };
+  | { kind: 'start'; workoutId: string }
+  | { kind: 'pause' };
 export type Nav = {
   route: Route;
   depth: number;

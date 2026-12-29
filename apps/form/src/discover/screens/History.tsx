@@ -1,20 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { civil, dayText, monday, shift, weekday } from '../../journeys/dates';
+import { civil, dayText, monday, shift } from '../../journeys/dates';
 import { movementById } from '../data/movements';
-import { samplePast, type Past } from '../data/past';
+import type { Past } from '../data/past';
+import { usePast } from '../data/record';
 import { weigh } from '../data/weight';
 import { useHost, useNav } from '../nav';
 import { Button, TextLink } from '../paper/controls';
-import { Cutout } from '../paper/Cutout';
+import { Choice } from '../paper/Choice';
 import { Pinned, Tap } from '../paper/motion';
-import { familyShape } from '../paper/shapes';
 import { useSkin, Words } from '../theme';
 import { Page } from './Page';
-import { g } from './page.tokens';
 import { h, markSize } from './home.tokens';
 
-const past = samplePast();
 const today = civil();
 type Week = { from: string; rows: Past[] };
 function byWeek(rows: Past[]): Week[] {
@@ -34,48 +32,50 @@ function weekName(from: string) {
   return `${dayText(from, { month: 'short', day: 'numeric' })} to ${dayText(to, from.slice(0, 7) === to.slice(0, 7) ? { day: 'numeric' } : { month: 'short', day: 'numeric' })}`;
 }
 
-/** A week as it was lived: a mark on each day someone moved, larger for longer. Press a mark to see that day. */
-function WeekCard({ week, first }: { week: Week; first: boolean }) {
+/** A week as it was lived: one mark for each day someone moved, taller for longer. Press a day to open it. */
+function WeekCard({ week, first }: { week: Week; first: string | null }) {
   const skin = useSkin();
   const nav = useNav();
   const { prefs } = useHost();
-  const [picked, pick] = useState<string | null>(first ? week.rows[0].id : null);
-  const chosen = week.rows.find(row => row.id === picked);
+  const [picked, pick] = useState<string | null>(first);
+  const chosen = week.rows.filter(row => row.date === picked);
   const minutes = week.rows.reduce((sum, row) => sum + row.minutes, 0);
   const weight = week.rows.reduce((sum, row) => sum + row.weight, 0);
   return <View style={h.weekCard}>
     <View><Words as="heading">{weekName(week.from)}</Words>
-      <Words soft>{week.rows.length} {week.rows.length === 1 ? 'session' : 'sessions'} · {minutes} min{weight ? ` · ${weigh(weight, prefs.unit)}` : ''}</Words></View>
+      <Words soft>{week.rows.length} {week.rows.length === 1 ? 'session' : 'sessions'}, {minutes} min{weight ? `, ${weigh(weight, prefs.unit)}` : ''}</Words></View>
     <View style={h.marks}>{Array.from({ length: 7 }, (_, i) => {
       const iso = shift(week.from, i);
-      const row = week.rows.find(r => r.date === iso);
-      const letter = dayText(iso, { weekday: 'short' }).slice(0, 2);
-      if (!row) return <View key={iso} style={h.markSlot}><View style={h.markArt}><View style={[h.noMark, { backgroundColor: skin.line }]} /></View><Words as="small" soft>{letter}</Words></View>;
-      const family = movementById[row.moves[0]].family;
-      const size = markSize(row.minutes);
-      const on = row.id === picked;
-      return <Tap key={iso} label={`${dayText(row.date)}, ${row.name}, ${row.minutes} minutes`} state={{ expanded: on }} onPress={() => pick(on ? null : row.id)} style={h.markSlot}>
+      const rows = week.rows.filter(r => r.date === iso);
+      const name = dayText(iso, { weekday: 'short' });
+      if (!rows.length) return <View key={iso} style={[h.markSlot, h.markInner]}><View style={h.markArt}><View style={[h.noMark, { backgroundColor: skin.line }]} /></View>
+        <View style={h.markName}><Words as="small" soft>{name}</Words></View></View>;
+      const on = iso === picked, brief = rows.every(r => r.snack), long = rows.reduce((sum, r) => sum + r.minutes, 0);
+      return <Tap key={iso} label={`${dayText(iso)}, ${rows.map(r => r.name).join(' and ')}, ${long} minutes`} state={{ expanded: on }} onPress={() => pick(on ? null : iso)} style={h.markSlot}>
         <View style={h.markInner}>
-          <View style={h.markArt}><View style={{ width: size, height: size }}><Cutout flat shape={familyShape[family]} color={skin.papers[family].sheet} style={g.paper} /></View></View>
-          <Words as="small" bold={on} color={skin.ink}>{letter}</Words>
-          <View style={[h.markLine, on && { backgroundColor: skin.ink }]} />
+          <View style={h.markArt}><View style={[h.mark, { height: markSize(long), backgroundColor: brief ? on ? skin.brief : skin.briefQuiet : on ? skin.bar : skin.barQuiet }]} /></View>
+          <View style={[h.markName, on && { backgroundColor: skin.sun }]}><Words as="small" bold color={skin.ink}>{name}</Words></View>
         </View>
       </Tap>;
     })}</View>
-    {chosen && <Pinned key={chosen.id} style={h.dayCard}>
-      <Cutout flat shape="page" color={skin.papers[movementById[chosen.moves[0]].family].pale} style={g.paper} />
-      <Words as="label">{chosen.name}</Words>
-      <Words soft>{dayText(chosen.date, { weekday: 'long', month: 'long', day: 'numeric' })}. {chosen.minutes} min, {chosen.weight ? weigh(chosen.weight, prefs.unit) : 'bodyweight'}.</Words>
-      <View style={h.dayLinks}>{chosen.moves.map(id => <TextLink key={id} label={movementById[id].name} onPress={() => nav.go({ screen: 'movement', id })} />)}</View>
-    </Pinned>}
+    {chosen.map(row => <Pinned key={row.id} from={10} style={[h.dayCard, { backgroundColor: skin.surface }]}>
+      <Words as="label">{row.name}</Words>
+      <Words soft>{dayText(row.date, { weekday: 'long', month: 'long', day: 'numeric' })}. {row.minutes} min, {row.weight ? weigh(row.weight, prefs.unit) : 'bodyweight'}.</Words>
+      <View style={h.dayLinks}>{row.moves.map(id => <TextLink key={id} label={movementById[id].name} onPress={() => nav.go({ screen: 'movement', id })} />)}</View>
+    </Pinned>)}
   </View>;
 }
 
-export function History() {
+type Kind = 'all' | 'full' | 'brief';
+export function History({ day }: { day?: string }) {
+  const past = usePast();
+  const [kind, setKind] = useState<Kind>('all');
   const [count, setCount] = useState(5);
-  const weeks = useMemo(() => byWeek(past), []);
+  const weeks = useMemo(() => byWeek(past.filter(row => kind === 'all' || !!row.snack === (kind === 'brief'))), [past, kind]);
   return <Page title="History" back>
-    {weeks.slice(0, count).map((week, i) => <WeekCard key={week.from} week={week} first={i === 0} />)}
+    <Choice<Kind> fill label="Which sessions" value={kind} onChange={setKind} options={[{ id: 'all', label: 'All' }, { id: 'full', label: 'Workouts' }, { id: 'brief', label: 'Short ones' }]} style={{ marginBottom: 18 }} />
+    {weeks.slice(0, count).map((week, i) => <WeekCard key={kind + week.from + (day ?? '')} week={week} first={week.rows.find(row => row.date === day)?.date ?? (i === 0 && !day ? week.rows[0].date : null)} />)}
+    {!weeks.length && <Words soft>Nothing of this kind yet.</Words>}
     {count < weeks.length && <Button quiet label="Show earlier weeks" onPress={() => setCount(n => n + 6)} />}
   </Page>;
 }

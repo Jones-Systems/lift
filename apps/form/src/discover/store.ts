@@ -1,14 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useMemo, useState } from 'react';
-import type { Host, PlannedWorkout, Prefs, Reading } from './contract';
+import type { Finished, Host, Live, PlannedWorkout, Prefs, Reading } from './contract';
 import { sampleFavourites, samplePrefs, sampleWorkouts } from './data/sample';
 import { useLatest } from './nav';
 
 const place = 'form.discover.sample.v1';
-type Saved = { day: string; workouts: PlannedWorkout[]; favourites: string[]; reading: Record<string, Reading>; prefs: Prefs };
+type Saved = { day: string; workouts: PlannedWorkout[]; favourites: string[]; reading: Record<string, Reading>; prefs: Prefs; live: Live | null; finished: Finished[] };
 const fresh = (): Saved => {
   const workouts = sampleWorkouts();
-  return { day: workouts[0].date, workouts, favourites: sampleFavourites, reading: {}, prefs: samplePrefs };
+  return { day: workouts[0].date, workouts, favourites: sampleFavourites, reading: {}, prefs: samplePrefs, live: null, finished: [] };
 };
 
 /** A stand-in for the real app: everything lives on this device. A host app replaces this whole file. */
@@ -23,7 +23,8 @@ export function useSampleHost(override: Partial<Prefs>, keep: boolean): Host & {
       const saved = text ? JSON.parse(text) as Saved : null;
       // Plans belong to a day, so a sample from yesterday starts over. Favourites and reading carry on.
       if (live && saved?.prefs) setState(now => ({ ...now, ...saved, prefs: { ...saved.prefs, ...override },
-        workouts: saved.day === now.day ? saved.workouts : now.workouts, day: now.day }));
+        workouts: saved.day === now.day ? saved.workouts : now.workouts, day: now.day,
+        live: saved.day === now.day ? saved.live ?? null : null, finished: saved.day === now.day ? saved.finished ?? [] : [] }));
     }).catch(() => undefined).finally(() => { if (live) setLoaded(true); });
     return () => { live = false; };
   }, []);
@@ -49,6 +50,18 @@ export function useSampleHost(override: Partial<Prefs>, keep: boolean): Host & {
         const put = (from: string, to: typeof move) => plan(id, w => ({ ...w, moves: w.moves.map(m => m.key === from ? to : m) }));
         put(key, move);
         return () => { if (old) put(move.key, old); };
+      },
+      arrange(id: string, keys: string[]) {
+        const was = latest.current.workouts.find(w => w.id === id)?.moves.map(m => m.key) ?? [];
+        const sort = (order: string[]) => plan(id, w => ({ ...w, moves: [...w.moves].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key)) }));
+        sort(keys);
+        return () => sort(was);
+      },
+      setLive: (live: Live | null) => setState(s => ({ ...s, live })),
+      finish(session: Finished) {
+        const live = latest.current.live;
+        setState(s => ({ ...s, live: null, finished: [session, ...s.finished] }));
+        return () => setState(s => ({ ...s, live, finished: s.finished.filter(f => f.id !== session.id) }));
       },
       favourite: (id: string) => setState(s => ({ ...s,
         favourites: s.favourites.includes(id) ? s.favourites.filter(x => x !== id) : [id, ...s.favourites] })),

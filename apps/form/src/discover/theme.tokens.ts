@@ -16,6 +16,8 @@ export type Skin = {
   /** Working muscles, and the one mark of colour a screen may carry. */ heat: string; shade: string;
   /** Warm light, for what is chosen or current, with ink on top. */
   sun: string; sunPale: string;
+  /** Chart bars: the chosen one, the others, and the same two for short sessions. */
+  bar: string; barQuiet: string; brief: string; briefQuiet: string;
   display: string; displaySpace: number; /** For reading at length. */ read: string;
   book: string; strong: string; bold: string;
   papers: Record<Family, Paper>;
@@ -30,7 +32,7 @@ const light: Skin = {
   page: '#F6F7F3', wash: '#DCE8E6', surface: '#FFFFFF',
   ink: '#14343A', soft: '#48636A', action: '#17505A', press: '#103D45', onAction: '#FFFFFF',
   quiet: '#E5ECE9', line: '#CFDCD9', idle: '#76908F', veil: '#0D2A2F8C', alert: '#9B3A24', heat: '#C4683A', shade: '#14343A14',
-  sun: '#F0C9A4', sunPale: '#F8EADB', ...ours,
+  sun: '#F0C9A4', sunPale: '#F8EADB', bar: '#0B7F92', barQuiet: '#A9CBCF', brief: '#C4683A', briefQuiet: '#E6C4AF', ...ours,
   papers: same({ sheet: '#E1EAE7', pale: '#EDF2EF', deep: '#14343A', ...clothes }),
 };
 const deep: Skin = {
@@ -38,7 +40,7 @@ const deep: Skin = {
   page: '#12343A', wash: '#24595F', surface: '#1D484E',
   ink: '#F7F3EA', soft: '#BDD0CF', action: '#F4E2CC', press: '#E7CFB1', onAction: '#14343A',
   quiet: '#285358', line: '#3A666A', idle: '#87A5A5', veil: '#07191CA6', alert: '#F5B39B', heat: '#E58A56', shade: '#07191C33',
-  sun: '#F0C9A4', sunPale: '#33595A', ...ours,
+  sun: '#F0C9A4', sunPale: '#33595A', bar: '#7FC4CD', barQuiet: '#3F767C', brief: '#E58A56', briefQuiet: '#8A6A55', ...ours,
   papers: same({ sheet: '#2A5A60', pale: '#1D484E', deep: '#F7F3EA', ...clothes }),
 };
 export const skins = { paper: { light, deep }, harbor: harborSkins() };

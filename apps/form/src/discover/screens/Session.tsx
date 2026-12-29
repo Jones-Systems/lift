@@ -1,0 +1,158 @@
+import React, { useEffect, useState } from 'react';
+import { ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { clockText } from '../../journeys/dates';
+import type { Finished, Live, PlannedSet } from '../contract';
+import { Ask } from '../ask/Ask';
+import { movementById } from '../data/movements';
+import { liveFor, setsDone, setsPlanned, sumUp } from '../data/record';
+import { inUnit, weigh } from '../data/weight';
+import { Mover } from '../figure/Mover';
+import { useHost, useNav } from '../nav';
+import { Changed, useChange } from '../paper/Changed';
+import { Button, Round, TextLink } from '../paper/controls';
+import { Icon, type Glyph } from '../paper/Icon';
+import { Tap } from '../paper/motion';
+import { Person } from '../paper/Person';
+import { useCalm, useSkin, Words } from '../theme';
+import { nextLoad } from './addWeight';
+import { h } from './home.tokens';
+import { n } from './session.tokens';
+import { Breath, CountUp, Rise, Steps, Tune } from './sessionParts';
+import { Sheet } from './Sheet';
+
+function useNow(on: boolean) {
+  const [now, set] = useState(Date.now());
+  useEffect(() => {
+    if (!on) return;
+    set(Date.now());
+    const timer = setInterval(() => set(Date.now()), 500);
+    return () => clearInterval(timer);
+  }, [on]);
+  return now;
+}
+
+/** A workout under way. The movement and its cue stay at the top, one set at a time below. */
+export function Session({ id }: { id: string }) {
+  const nav = useNav();
+  const host = useHost();
+  const skin = useSkin();
+  const calm = useCalm();
+  const { top, bottom } = useSafeAreaInsets();
+  const { unit, rest } = host.prefs;
+  const plan = host.workouts.find(w => w.id === id) ?? host.workouts[0];
+  const [blank] = useState(() => liveFor(plan));
+  const live: Live = host.live?.workoutId === plan.id ? host.live : blank;
+  const [until, setUntil] = useState<number | null>(null);
+  const [inward, turn] = useState(true);
+  const [draft, setDraft] = useState<PlannedSet | null>(null);
+  const [ended, end] = useState<{ sum: Finished; sets: number } | null>(null);
+  const said = useChange();
+  const now = useNow(!ended);
+  const left = until === null ? 0 : Math.max(0, Math.ceil((until - now) / 1000));
+  useEffect(() => { if (until !== null && now >= until) setUntil(null); }, [now, until]);
+
+  const at = Math.min(live.at, plan.moves.length - 1);
+  const move = plan.moves[at];
+  const go = (to: number) => { host.setLive({ ...live, at: to }); setDraft(null); setUntil(null); };
+  const frame = (children: React.ReactNode, foot: React.ReactNode) => <View style={[n.page, { paddingTop: Math.max(top, 12), paddingBottom: Math.max(bottom, 16) }]}>
+    <ScrollView style={n.list} contentContainerStyle={n.scroll} showsVerticalScrollIndicator={false}>{children}</ScrollView><View style={n.foot}>{foot}</View></View>;
+
+  if (ended) return <><Rise />{frame(<View style={n.end}>
+    <View style={n.words}><Words as="display">{ended.sum.name} is done</Words><Words soft>Good work. It’s in your history.</Words><Changed {...said} /></View>
+    <View style={n.sums}>
+      <View><CountUp to={ended.sets} say={String} /><Words soft>{ended.sets === 1 ? 'set' : 'sets'}</Words></View>
+      <View><CountUp to={ended.sum.minutes} say={String} /><Words soft>{ended.sum.minutes === 1 ? 'minute' : 'minutes'}</Words></View>
+      {ended.sum.weight > 0 && <View><CountUp to={Math.round(inUnit(ended.sum.weight, unit))} say={v => v.toLocaleString('en-US')} /><Words soft>{unit === 'lb' ? 'pounds' : 'kilograms'} lifted</Words></View>}
+    </View>
+  </View>, <><Button label="See it in History" icon="history" onPress={() => nav.go({ screen: 'history', day: ended.sum.date })} /><Button quiet label="Back to Today" onPress={() => nav.go({ screen: 'today' })} /></>)}</>;
+
+  if (!move) return frame(<View style={n.end}><Words as="title">There’s nothing in this workout yet</Words></View>, <Button label="Find a movement" icon="search" onPress={() => nav.go({ screen: 'library' })} />);
+
+  const item = movementById[move.id];
+  const done = live.done[move.key] ?? [];
+  const full = done.length >= move.sets.length;
+  const set = draft ?? done[done.length - 1] ?? move.sets[0];
+  const planned = draft ?? move.sets[Math.min(done.length, move.sets.length - 1)];
+  const amount = (s: PlannedSet) => s.seconds ? `${s.seconds} seconds` : `${s.reps} reps`;
+  const load = (s: PlannedSet) => s.load === null ? 'bodyweight' : weigh(s.load, unit);
+  const finish = (last: Live) => {
+    const sets = setsDone(last);
+    const sum = sumUp(plan, last);
+    host.setLive(last);
+    end({ sum, sets });
+    const undo = host.finish(sum);
+    said.say('Saved', () => { undo(); end(null); });
+  };
+  const log = () => {
+    const before = live;
+    const next: Live = { ...live, done: { ...live.done, [move.key]: [...done, planned] } };
+    setDraft(null);
+    if (setsDone(next) >= setsPlanned(plan)) { finish(next); return; }
+    if (done.length + 1 >= move.sets.length) {
+      const open = plan.moves.findIndex((m, i) => i !== at && (next.done[m.key]?.length ?? 0) < m.sets.length && i > at);
+      next.at = open >= 0 ? open : plan.moves.findIndex(m => (next.done[m.key]?.length ?? 0) < m.sets.length);
+    }
+    host.setLive(next);
+    setUntil(Date.now() + rest * 1000);
+    said.say(`Set ${done.length + 1} of ${item.name.toLowerCase()} logged`, () => { host.setLive(before); setUntil(null); });
+  };
+  const head = <><View style={n.head}>
+    <Round label="Leave, and carry on later" icon="back" onPress={nav.back} />
+    <View style={n.fill}><Words as="label">{plan.name}</Words><Words as="small" soft style={n.clock}>{clockText(Math.max(0, Math.floor((now - live.startedAt) / 1000)))} so far</Words></View>
+    <Round label="Pause or get help" icon="pause" size={20} onPress={() => nav.open({ kind: 'pause' })} />
+  </View><Steps plan={plan} live={live} go={go} /></>;
+
+  if (until !== null) return frame(<>{head}<Changed {...said} />
+    <View style={n.middle}><Breath onTurn={turn} />
+      <Words soft>{calm ? 'Rest' : inward ? 'Breathe in' : 'Breathe out'}</Words>
+      <Words as="display" style={n.count}>{clockText(left)}</Words>
+      <TextLink label="30 seconds more" icon="plus" onPress={() => setUntil(u => (u ?? Date.now()) + 30000)} />
+    </View>
+    <View style={n.next}><Person item={item} playing={!calm} style={n.nextArt} />
+      <View style={n.fill}><Words as="small" soft>Next, set {done.length + 1} of {move.sets.length}</Words><Words as="heading">{item.name}</Words><Words as="small" soft>{amount(planned)}, {load(planned)}</Words></View></View>
+  </>, <Button label="Ready for the next set" icon="play" onPress={() => setUntil(null)} />);
+
+  return frame(<>{head}
+    <View style={n.words}>
+      <View style={h.line}><Words as="title">{item.name}</Words><Ask topic="weight" /></View>
+      <Words>{item.cues[0]}</Words>
+    </View>
+    <View style={n.person}><Mover hero item={item} playing={!calm} label={item.name} /></View>
+    {full ? <Words center soft style={{ marginBottom: 14 }}>All {move.sets.length} sets done. The last was {amount(set)}, {load(set)}.</Words> : <View style={n.tune}>
+      {planned.seconds ? <Tune label="Seconds" value={String(planned.seconds)} count={planned.seconds} less={planned.seconds > 5 ? () => setDraft({ ...planned, seconds: planned.seconds! - 5 }) : undefined} more={() => setDraft({ ...planned, seconds: planned.seconds! + 5 })} />
+        : <Tune label="Reps" value={String(planned.reps)} count={planned.reps ?? 0} less={(planned.reps ?? 0) > 1 ? () => setDraft({ ...planned, reps: planned.reps! - 1 }) : undefined} more={() => setDraft({ ...planned, reps: (planned.reps ?? 0) + 1 })} />}
+      <Tune label="Weight" value={load(planned)} count={planned.load ?? 0} less={planned.load !== null ? () => setDraft({ ...planned, load: nextLoad(planned.load, -1, unit) }) : undefined} more={() => setDraft({ ...planned, load: nextLoad(planned.load, 1, unit) })} />
+    </View>}
+  </>, full ? <Button label="Next movement" icon="next" onPress={() => go(Math.max(0, plan.moves.findIndex(m => (live.done[m.key]?.length ?? 0) < m.sets.length)))} />
+    : <Button label={`Set ${done.length + 1} of ${move.sets.length} is done`} icon="check" onPress={log} />);
+}
+
+/** Pausing offers help before anything else. */
+export function PauseSheet() {
+  const nav = useNav();
+  const host = useHost();
+  const { live } = host;
+  const plan = host.workouts.find(w => w.id === live?.workoutId);
+  const sets = live ? setsDone(live) : 0;
+  const skin = useSkin();
+  const way = (icon: Glyph, label: string, note: string, press: () => void) => <Tap label={label} hint={note} onPress={press} lift={0.4}>
+    <View style={n.way}><Icon name={icon} color={skin.action} /><View style={n.fill}><Words as="label">{label}</Words><Words as="small" soft>{note}</Words></View><Icon name="next" color={skin.soft} size={20} /></View></Tap>;
+  const stop = () => {
+    if (!live || !plan) { nav.go({ screen: 'today' }); return; }
+    if (!sets) { host.setLive(null); nav.go({ screen: 'workout' }); nav.say('Nothing was logged, so nothing is saved'); return; }
+    const sum = sumUp(plan, live);
+    const undo = host.finish(sum);
+    nav.go({ screen: 'history', day: sum.date });
+    nav.say(`Saved with ${sets} ${sets === 1 ? 'set' : 'sets'}`, undo);
+  };
+  return <Sheet title="Paused" foot={<Button label="Keep going" icon="play" onPress={nav.close} />}>
+    <Words soft>Take all the time you need. Your sets are kept.</Words>
+    <View>
+      {way('heart', 'I’m not feeling well', 'Stop here and get some help', () => nav.open({ kind: 'coach', about: 'I’m not feeling my best today' }))}
+      {way('turn', 'This isn’t working for me', 'Change the movement or the weight', () => nav.open({ kind: 'coach', about: 'This isn’t working for me' }))}
+      {way('coach', 'Ask the coach', 'In your own words', () => nav.open({ kind: 'coach' }))}
+      {way('check', 'Finish here', sets ? `Save the ${sets} ${sets === 1 ? 'set' : 'sets'} you did` : 'Nothing is logged yet', stop)}
+    </View>
+  </Sheet>;
+}

@@ -19,6 +19,7 @@ import { Library } from './screens/Library';
 import { More } from './screens/More';
 import { MovementScreen } from './screens/Movement';
 import { ProgressScreen } from './screens/Progress';
+import { PauseSheet, Session } from './screens/Session';
 import { Settings } from './screens/Settings';
 import { StartSheet } from './screens/Start';
 import { Today } from './screens/Today';
@@ -30,7 +31,8 @@ function Screen({ route, site, reset }: { route: Route; site: boolean; reset(): 
     case 'today': return <Today />;
     case 'workout': return <WorkoutScreen />;
     case 'progress': return <ProgressScreen />;
-    case 'history': return <History />;
+    case 'history': return <History day={route.day} />;
+    case 'session': return <Session id={route.id ?? 'w1'} />;
     case 'settings': return <Settings reset={reset} />;
     case 'favourites': return <Library favourites />;
     case 'library': return <Library family={route.family} />;
@@ -41,12 +43,12 @@ function Screen({ route, site, reset }: { route: Route; site: boolean; reset(): 
 }
 
 /** Screens with their own big action keep the bar away so there is one clear thing to press. */
-const barless = new Set<ScreenName>(['movement', 'article']);
+const barless = new Set<ScreenName>(['movement', 'article', 'session']);
 /** The learning center is also the website, so these can fill a wide window. */
 export const isReading = (route: Route) => route.screen === 'article' || route.screen === 'learn';
 const tabs = new Set<ScreenName>(['today', 'workout', 'progress']);
 /** People on the deep ground, words on the light one. */
-const deep = new Set<ScreenName>(['library', 'favourites', 'movement']);
+const deep = new Set<ScreenName>(['library', 'favourites', 'movement', 'session']);
 const toneOf = (route: Route): Tone => deep.has(route.screen) ? 'deep' : 'light';
 
 /** A new screen glides in from the side it was opened towards. Fully visible from the first frame. */
@@ -131,7 +133,8 @@ export function Shell({ stack, message, dismiss, site, note, reset, tuck, busy }
     {overlay?.kind === 'add' && <AddSheet id={overlay.id} />}
     {overlay?.kind === 'coach' && <CoachSheet about={overlay.about} />}
     {overlay?.kind === 'start' && <StartSheet workoutId={overlay.workoutId} />}
-    {message && <Message key={message.n} message={message} dismiss={dismiss} beside={coach} />}
+    {overlay?.kind === 'pause' && <PauseSheet />}
+    {message && <Toned tone={toneOf(route)}><Message key={message.n} message={message} dismiss={dismiss} beside={coach} /></Toned>}
   </>;
   return <AskProvider enabled={prefs.notes} first={note}>
     <View style={x.fill}>

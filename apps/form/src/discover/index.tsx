@@ -15,8 +15,8 @@ import { LookProvider } from './theme';
 import { skins, type Skin } from './theme.tokens';
 import { x } from './shell.tokens';
 
-const screens: ScreenName[] = ['today', 'workout', 'progress', 'library', 'movement', 'learn', 'article', 'favourites', 'history', 'settings'];
-const overlays: Overlay['kind'][] = ['more', 'add', 'coach', 'start'];
+const screens: ScreenName[] = ['today', 'workout', 'progress', 'library', 'movement', 'learn', 'article', 'favourites', 'history', 'settings', 'session'];
+const overlays: Overlay['kind'][] = ['more', 'add', 'coach', 'start', 'pause'];
 
 type Start = { route: Route; overlay: Overlay | null; ask: string | null };
 /** `?design=lb1&screen=movement&id=goblet-squat`, plus `more`, `add`, `coach`, `start` and `note` for the things that open over a screen. */
@@ -28,9 +28,10 @@ function startFrom(query: URLSearchParams): Start {
   if (kind === 'more') return { route: { screen: 'today' }, overlay: { kind }, ask: null };
   if (kind === 'coach') return { route: { screen: 'today' }, overlay: { kind }, ask: null };
   if (kind === 'start') return { route: { screen: 'workout' }, overlay: { kind, workoutId: id ?? 'w1' }, ask: null };
+  if (kind === 'pause') return { route: { screen: 'session', id: id ?? 'w1' }, overlay: { kind }, ask: null };
   if (kind === 'add') return { route: { screen: 'movement', id: id ?? 'goblet-squat' }, overlay: { kind, id: id ?? 'goblet-squat' }, ask: null };
   const screen = screens.find(s => s === wanted) ?? 'library';
-  const fallback = screen === 'movement' ? 'goblet-squat' : screen === 'article' ? 'a-movement-week-that-fits' : undefined;
+  const fallback = screen === 'movement' ? 'goblet-squat' : screen === 'session' ? 'w1' : screen === 'article' ? 'a-movement-week-that-fits' : undefined;
   return { route: { screen, id: id ?? fallback, family }, overlay: null, ask: query.get('note') };
 }
 
@@ -78,7 +79,7 @@ export function DiscoverRoot({ query }: { query: URLSearchParams }) {
     if (now.current.overlay) { close(); return; }
     trail.replace();
     setPlace(({ stack: was }) => ({ overlay: null, stack: was.length > 1 ? was.slice(0, -1)
-      : [{ screen: was[0].screen === 'article' ? 'learn' : was[0].screen === 'movement' ? 'library' : 'today' }] }));
+      : [{ screen: was[0].screen === 'session' ? 'workout' : was[0].screen === 'article' ? 'learn' : was[0].screen === 'movement' ? 'library' : 'today' }] }));
   }, [close]);
   const tuck = useRef(new Animated.Value(0)).current;
   const scroll = useRef({ y: 0, tucked: false });

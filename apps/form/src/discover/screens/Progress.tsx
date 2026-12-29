@@ -3,100 +3,107 @@ import { Animated, View } from 'react-native';
 import { Ask } from '../ask/Ask';
 import { movementById } from '../data/movements';
 import { inUnit, weigh } from '../data/weight';
-import { bars, samplePast, short, type Bar, type Measure, type Span } from '../data/past';
+import { bars, short, type Bar, type Measure, type Span } from '../data/past';
+import { usePast } from '../data/record';
 import type { Family } from '../contract';
 import { useHost, useNav } from '../nav';
 import { Chip, TextLink } from '../paper/controls';
-import { Cutout } from '../paper/Cutout';
-import { Tap } from '../paper/motion';
-import { families, familyName, familyShape } from '../paper/shapes';
+import { Choice } from '../paper/Choice';
+import { glide, native, Pinned, Roll, Tap } from '../paper/motion';
+import { families, familyName } from '../paper/shapes';
 import { useCalm, useSkin, Words } from '../theme';
 import { Page } from './Page';
 import { g } from './page.tokens';
-import { areaSize, chart, h } from './home.tokens';
+import { chart, h } from './home.tokens';
 
-const past = samplePast();
-
-/** One paper bar. It grows from the ground with its number riding on top. */
+/** One bar. It grows from the ground with its number riding on top. Short sessions are the part in the second colour. */
 function Column({ bar, top, i, on, press, weight }: { weight: boolean; bar: Bar; top: number; i: number; on: boolean; press(): void }) {
   const skin = useSkin();
   const calm = useCalm();
   const { prefs } = useHost();
-  const grow = useRef(new Animated.Value(calm ? 1 : 0)).current;
+  const grow = useRef(new Animated.Value(calm ? 1 : 0.08)).current;
   useEffect(() => {
     if (calm) { grow.setValue(1); return; }
-    grow.setValue(0.12);
-    const up = Animated.spring(grow, { toValue: 1, delay: i * 55, stiffness: 130, damping: 18, useNativeDriver: false, isInteraction: false });
+    const up = Animated.timing(grow, { toValue: 1, delay: i * 60, duration: 620, easing: glide, useNativeDriver: false, isInteraction: false });
     up.start();
     return () => up.stop();
   }, [calm, grow, i, bar.value]);
   const shown = weight ? Math.round(inUnit(bar.value, prefs.unit)) : bar.value;
-  const height = bar.value ? Math.max(12, bar.value / top * chart.height) : 4;
-  return <Tap label={`${bar.full}: ${shown.toLocaleString('en-US')} ${weight ? prefs.unit : 'minutes'}`} state={{ selected: on }} onPress={press} style={h.column} lift={0.4}>
+  const height = bar.value ? Math.max(10, bar.value / top * chart.height) : 3;
+  const brief = bar.value ? bar.brief / bar.value : 0;
+  const size = (share: number) => grow.interpolate({ inputRange: [0, 1], outputRange: [0, height * share] });
+  return <Tap label={`${bar.full}: ${shown.toLocaleString('en-US')} ${weight ? prefs.unit : 'minutes'}${!weight && bar.brief ? `, ${bar.brief} of them in short sessions` : ''}`} state={{ selected: on }} onPress={press} style={h.column} lift={0.4}>
     <View style={h.columnInner}>
-      <Words as="small" bold color={on ? skin.ink : skin.soft}>{short(shown)}</Words>
-      <Animated.View style={[h.bar, { height: grow.interpolate({ inputRange: [0, 1], outputRange: [0, height] }) }]}>
-        <Cutout flat shape="tower" color={on ? skin.action : skin.papers.hips.sheet} style={g.paper} />
-      </Animated.View>
-      <Words as="small" color={on ? skin.ink : skin.soft}>{bar.label}</Words>
+      <Words as="small" bold={on} color={on ? skin.ink : skin.soft}>{short(shown)}</Words>
+      <View style={h.bar}>
+        {brief > 0 && <Animated.View style={[h.barPart, { height: size(brief), backgroundColor: on ? skin.brief : skin.briefQuiet }]} />}
+        {brief < 1 && <Animated.View style={[h.barPart, { height: size(1 - brief), backgroundColor: on ? skin.bar : skin.barQuiet }]} />}
+      </View>
+      <Words as="small" bold={on} color={on ? skin.ink : skin.soft}>{bar.label}</Words>
     </View>
   </Tap>;
 }
 
-/** One body area. Its paper is as big as the share of the work it did, and it opens those movements. */
+/** How often one body area was worked. Opens its movements. */
 function Area({ family, count, most, open }: { family: Family; count: number; most: number; open(): void }) {
   const skin = useSkin();
   const calm = useCalm();
-  const size = areaSize(count, most);
-  const grow = useRef(new Animated.Value(size)).current;
+  const share = count / most;
+  const grow = useRef(new Animated.Value(share)).current;
   useEffect(() => {
-    if (calm) { grow.setValue(size); return; }
-    const move = Animated.spring(grow, { toValue: size, stiffness: 170, damping: 20, useNativeDriver: false, isInteraction: false });
+    if (calm) { grow.setValue(share); return; }
+    const move = Animated.timing(grow, { toValue: share, duration: 520, easing: glide, useNativeDriver: native, isInteraction: false });
     move.start();
     return () => move.stop();
-  }, [calm, grow, size]);
-  return <Tap label={`${familyName[family]}: ${count} ${count === 1 ? 'time' : 'times'}. See these movements`} onPress={open} style={h.area}>
+  }, [calm, grow, share]);
+  return <Tap label={`${familyName[family]}: ${count} ${count === 1 ? 'time' : 'times'}. See these movements`} onPress={open} style={h.area} lift={0.4}>
     <View style={h.areaInner}>
-      <View style={h.areaArt}>
-        <Animated.View style={{ width: grow, height: grow }}><Cutout shape={familyShape[family]} color={count ? skin.papers[family].sheet : skin.papers[family].pale} style={g.paper} /></Animated.View>
-      </View>
-      <Words as="small" bold center>{familyName[family]}</Words>
-      <Words as="small" soft center>{count ? count === 1 ? 'once' : `${count} times` : 'not yet'}</Words>
+      <Words style={h.areaName}>{familyName[family]}</Words>
+      <View style={h.areaTrack}><Animated.View style={[h.areaBar, { backgroundColor: skin.bar, transform: [{ scaleX: grow }] }]} /></View>
+      <Words as="label" style={h.figure}>{count || 'Not yet'}</Words>
     </View>
   </Tap>;
 }
 
+type Kind = 'all' | 'full' | 'brief';
 export function ProgressScreen() {
   const { prefs } = useHost();
   const nav = useNav();
+  const skin = useSkin();
+  const past = usePast();
   const [what, setWhat] = useState<Measure>('weight');
   const [span, setSpan] = useState<Span>('weeks');
-  const list = bars(past, span, what);
+  const [kind, setKind] = useState<Kind>('all');
+  const rows = useMemo(() => past.filter(row => kind === 'all' || !!row.snack === (kind === 'brief')), [past, kind]);
+  const list = bars(rows, span, what);
   const [picked, pick] = useState<string | null>(null);
-  const chosen = list.find(bar => bar.key === picked) ?? list[list.length - 1];
+  // Early in a week there may be nothing yet, so start on the last bar that has something to say.
+  const chosen = list.find(bar => bar.key === picked) ?? [...list].reverse().find(bar => bar.value) ?? list[list.length - 1];
   const top = Math.max(...list.map(bar => bar.value), 1);
   const counts = useMemo(() => {
     const seen: Record<Family, number> = { legs: 0, hips: 0, chest: 0, back: 0, arms: 0, middle: 0 };
-    for (const row of chosen.rows) for (const id of row.moves) seen[movementById[id].family]++;
+    for (const row of chosen?.rows ?? []) for (const id of row.moves) seen[movementById[id].family]++;
     return seen;
   }, [chosen]);
   const most = Math.max(1, ...Object.values(counts));
+  if (!chosen) return null;
+  const sessions = chosen.rows.length;
   return <Page title="Progress">
-    <View style={g.wrap}>
-      <Chip label="Weight lifted" selected={what === 'weight'} onPress={() => setWhat('weight')} />
-      <Chip label="Minutes" selected={what === 'minutes'} onPress={() => setWhat('minutes')} />
+    <Choice fill label="What to show" value={what} onChange={id => { setWhat(id); }} options={[{ id: 'weight', label: 'Weight lifted' }, { id: 'minutes', label: 'Minutes' }]} />
+    <View style={[g.tight, { marginTop: 18 }]}>
+      <View style={h.line}><Words soft>{chosen.full}, {sessions} {sessions === 1 ? 'session' : 'sessions'}</Words><Ask topic={what === 'weight' ? 'total' : 'minutes'} /></View>
+      <Roll value={chosen.value}><Words as="display" live>{what === 'weight' ? weigh(chosen.value, prefs.unit) : `${chosen.value.toLocaleString('en-US')}\u00a0min`}</Words></Roll>
     </View>
-    <View style={[g.tight, g.block]}>
-      <View style={h.line}><Words soft>{chosen.full}</Words><Ask topic={what === 'weight' ? 'total' : 'minutes'} /></View>
-      <Words as="display" live>{what === 'weight' ? weigh(chosen.value, prefs.unit) : `${chosen.value.toLocaleString('en-US')}\u00a0min`}</Words>
+    <View style={h.chart}>{list.map((bar, i) => <Column weight={what === 'weight'} key={span + what + kind + bar.key} bar={bar} i={i} top={top} on={bar.key === chosen.key} press={() => pick(bar.key)} />)}</View>
+    {what === 'minutes' && kind === 'all' && <View style={h.legend}>{([['Workouts', skin.bar], ['Short sessions', skin.brief]] as const).map(([label, color]) =>
+      <View key={label} style={h.line}><View style={[h.legendMark, { backgroundColor: color }]} /><Words as="small">{label}</Words></View>)}</View>}
+    <Choice fill label="How far back" value={span} onChange={id => { setSpan(id); pick(null); }} options={[{ id: 'weeks', label: 'Weeks' }, { id: 'months', label: 'Months' }, { id: 'all', label: 'All time' }]} />
+    <View style={[g.wrap, { marginTop: 12 }]}>
+      {([['full', 'Workouts only'], ['brief', 'Short sessions only']] as const).map(([id, label]) => <Chip key={id} label={label} selected={kind === id} onPress={() => { setKind(kind === id ? 'all' : id); if (id === 'brief') setWhat('minutes'); pick(null); }} />)}
     </View>
-    <View style={h.chart}>{list.map((bar, i) => <Column weight={what === 'weight'} key={span + what + bar.key} bar={bar} i={i} top={top} on={bar.key === chosen.key} press={() => pick(bar.key)} />)}</View>
-    <View style={[g.wrap, g.block]}>
-      {([['weeks', 'Weeks'], ['months', 'Months'], ['all', 'All time']] as const).map(([key, label]) =>
-        <Chip key={key} label={label} selected={span === key} onPress={() => { setSpan(key); pick(null); }} />)}
-    </View>
-    <View style={g.block}><Words as="heading">What you worked</Words></View>
-    <View style={h.areas}>{families.map(family => <Area key={family} family={family} count={counts[family]} most={most} open={() => nav.go({ screen: 'library', family })} />)}</View>
-    <TextLink icon="history" label="See every workout" onPress={() => nav.go({ screen: 'history' })} />
+    <Pinned style={g.block}><Words as="heading">What you worked</Words>
+      <View style={h.areas}>{families.map(family => <Area key={family} family={family} count={counts[family]} most={most} open={() => nav.go({ screen: 'library', family })} />)}</View>
+      <TextLink icon="history" label="See every workout" onPress={() => nav.go({ screen: 'history' })} />
+    </Pinned>
   </Page>;
 }

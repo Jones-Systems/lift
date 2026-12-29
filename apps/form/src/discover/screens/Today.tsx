@@ -1,94 +1,143 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Animated, ScrollView, View } from 'react-native';
 import { civil, dayText, monday, shift } from '../../journeys/dates';
 import { Ask } from '../ask/Ask';
+import type { Finished, PlannedWorkout } from '../contract';
 import { articles } from '../data/articles.generated';
 import { movementById } from '../data/movements';
-import { samplePast } from '../data/past';
+import { setsDone, setsPlanned, usePast } from '../data/record';
 import { setsLine } from '../data/sample';
+import { weigh } from '../data/weight';
 import { Mover } from '../figure/Mover';
 import { useHost, useNav } from '../nav';
 import { Button } from '../paper/controls';
-import { Cutout } from '../paper/Cutout';
+import { Ground } from '../paper/Ground';
 import { Icon } from '../paper/Icon';
-import { Pinned, Tap } from '../paper/motion';
-import { families, familyShape } from '../paper/shapes';
+import { glide, native, Pinned, Tap } from '../paper/motion';
+import { Person } from '../paper/Person';
+import { useSeen } from '../paper/seen';
 import { useCalm, useSkin, useTextScale, Words } from '../theme';
 import { Page } from './Page';
 import { g } from './page.tokens';
 import { h } from './home.tokens';
+import { Steps } from './sessionParts';
 
 const today = civil();
-const past = samplePast();
+const days = Array.from({ length: 7 }, (_, i) => shift(monday(today), i));
 
-function WeekStrip() {
-  const skin = useSkin();
-  const { workouts } = useHost();
-  return <View style={h.week}>{Array.from({ length: 7 }, (_, i) => {
-    const iso = shift(monday(today), i);
-    const done = past.some(row => row.date === iso), planned = workouts.some(w => w.date === iso), now = iso === today;
-    return <View key={iso} accessible accessibilityLabel={`${dayText(iso)}${done ? ', done' : planned ? ', planned' : ''}`} style={h.day}>
-      {(now || done || planned) && <Cutout flat shape={now ? 'tab' : 'dot'} color={now ? skin.sun : done ? skin.papers.middle.sheet : skin.papers.arms.pale} style={h.dayPaper} />}
-      <Words as="small" color={now || done ? skin.ink : skin.soft}>{dayText(iso, { weekday: 'short' }).slice(0, 2)}</Words>
-      {done && !now ? <Icon name="check" color={skin.ink} size={20} weight={3} /> : <Words as="label" color={skin.ink}>{Number(iso.slice(-2))}</Words>}
-    </View>;
-  })}</View>;
-}
-
-/** An ordinary screen, here to show the bar, the coach button and the question marks at work. */
-export function Today() {
-  const nav = useNav();
-  const { workouts, prefs } = useHost();
+/** The week, and the way to look at any day in it. The light glides to the day you press. */
+function WeekStrip({ day, onDay, past }: { day: string; onDay(day: string): void; past: Finished[] }) {
   const skin = useSkin();
   const calm = useCalm();
-  const scale = useTextScale();
-  const beat = useRef(new Animated.Value(0)).current;
-  const plan = workouts[0];
-  const empty = !plan.moves.length;
-  // With nothing planned, someone is still there to welcome you.
-  const lead = movementById[plan.moves[0]?.id ?? 'standing-march'];
-  const next = workouts.find(w => w !== plan && w.moves.length);
-  const read = articles.find(a => a.slug === 'a-movement-week-that-fits') ?? articles[0];
-  return <Page title="Today" right={<Words as="title" color={skin.action}>form</Words>}>
-    <WeekStrip />
-    <View style={h.hero}>
-      <Cutout shape={familyShape[lead.family]} color={skin.papers[lead.family].sheet} beat={beat} flex={0.7} style={h.heroPaper} />
-      <View style={h.heroPerson}><Mover hero item={lead} playing={!calm} beat={beat} label={lead.name} /></View>
-      <View style={h.heroWords}>
-        <Words as="display">{plan.name}</Words>
-        {empty ? <Words soft style={h.heroNote}>Nothing planned yet</Words> : <>
+  const { workouts } = useHost();
+  const [width, setWidth] = useState(0);
+  const at = days.indexOf(day);
+  const light = useRef(new Animated.Value(at)).current;
+  useEffect(() => {
+    if (calm) { light.setValue(at); return; }
+    const move = Animated.timing(light, { toValue: at, duration: 340, easing: glide, useNativeDriver: native, isInteraction: false });
+    move.start();
+    return () => move.stop();
+  }, [at, calm, light]);
+  const each = width / 7;
+  return <View style={h.week} accessibilityRole="tablist" onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
+    {width > 0 && <Animated.View pointerEvents="none" style={[h.dayLight, { width: each, transform: [{ translateX: light.interpolate({ inputRange: [0, 1], outputRange: [0, each] }) }] }]}>
+      <View style={[h.dayLightFill, { backgroundColor: skin.sun }]} /></Animated.View>}
+    {days.map(iso => {
+      const done = past.some(row => row.date === iso), planned = !done && workouts.some(w => w.date === iso && w.moves.length), on = iso === day;
+      return <Tap key={iso} role="tab" state={{ selected: on }} label={`${iso === today ? 'Today, ' : ''}${dayText(iso)}${done ? ', done' : planned ? ', planned' : ''}`} onPress={() => onDay(iso)} style={h.day} lift={0.5}>
+        <View style={h.dayInner}>
+          <Words as="small" bold={iso === today} color={on || iso === today ? skin.ink : skin.soft}>{dayText(iso, { weekday: 'short' })}</Words>
+          <Words as="label" color={skin.ink}>{Number(iso.slice(-2))}</Words>
+          <View style={h.dayState}>{done ? <Icon name="check" color={skin.action} size={15} weight={3} /> : planned ? <View style={[h.dayDot, { backgroundColor: skin.action }]} /> : null}</View>
+        </View>
+      </Tap>;
+    })}
+  </View>;
+}
+
+/** What the chosen day holds, with one clear thing to do. */
+function Day({ day, plan, done }: { day: string; plan?: PlannedWorkout; done?: Finished }) {
+  const nav = useNav();
+  const { live, prefs } = useHost();
+  const skin = useSkin();
+  const calm = useCalm();
+  const big = useTextScale() > 1.2;
+  const going = live && plan && live.workoutId === plan.id ? live : null;
+  const now = going && plan ? plan.moves[Math.min(going.at, plan.moves.length - 1)] : undefined;
+  const lead = movementById[now?.id ?? done?.moves[0] ?? plan?.moves[0]?.id ?? 'standing-march'];
+  const set = now && going ? Math.min((going.done[now.key]?.length ?? 0) + 1, now.sets.length) : 0;
+  const title = going ? lead.name : done?.name ?? (plan?.moves.length ? plan.name : 'A free day');
+  return <>
+    {!big && <View style={h.heroPerson}><Mover hero item={lead} playing={!calm} label={lead.name} /></View>}
+    <View style={[h.heroWords, big && { width: '100%' }]}>
+      {going ? <Words bold as="small" color={skin.sun}>{plan?.name}, under way</Words> : day !== today && <Words bold as="small" color={skin.sun}>{dayText(day, { weekday: 'long' })}</Words>}
+      <Words as="display">{title}</Words>
+      {going && now && plan ? <>
+        <Words as="label">Set {set} of {now.sets.length}</Words>
+        <Words soft>{setsDone(going)} of {setsPlanned(plan)} sets done</Words>
+        <View style={h.heroSteps}><Steps plan={plan} live={going} /></View>
+      </> : done ? <><Words as="label">{done.minutes} min</Words><Words soft>{done.weight ? `${weigh(done.weight, prefs.unit)} lifted` : 'Bodyweight'}</Words></>
+        : plan?.moves.length ? <>
           <View style={h.line}><Words as="label">{plan.minutes} min</Words><Ask topic="plan" /></View>
-          <Words soft>{plan.moves.length} {plan.moves.length === 1 ? 'movement' : 'movements'}</Words></>}
-      </View>
-      {next && scale < 1.2 && <View style={h.heroNext}><Tap label={`Next, ${next.day}: ${next.name}`} onPress={() => nav.go({ screen: 'workout' })}>
-        <Words as="small" bold color={skin.papers.legs.deep}>{next.day}</Words><Words as="small" soft>{next.name}</Words></Tap></View>}
+          <Words soft>{plan.moves.length} {plan.moves.length === 1 ? 'movement' : 'movements'}</Words></>
+          : <Words soft>Nothing is planned. Rest, take a walk, or choose something gentle.</Words>}
     </View>
-    {empty ? <Button label="Find a movement" icon="search" onPress={() => nav.go({ screen: 'library' })} />
-      : <Button label="See it and start" icon="play" onPress={() => nav.open({ kind: 'start', workoutId: plan.id })} />}
-    {!empty && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[g.bleed, h.piecesBox]} contentContainerStyle={h.pieces}>
-      {plan.moves.map((move, i) => {
+    <View style={h.heroFoot}>
+      {going && plan ? <Button label="Carry on" icon="play" onPress={() => nav.go({ screen: 'session', id: plan.id })} />
+        : done ? <Button label="Open in History" icon="history" onPress={() => nav.go({ screen: 'history', day: done.date })} />
+          : plan?.moves.length ? <Button label="See it and start" icon="play" onPress={() => nav.open({ kind: 'start', workoutId: plan.id })} />
+            : <Button label="Find a movement" icon="search" onPress={() => nav.go({ screen: 'library' })} />}
+    </View>
+  </>;
+}
+
+/** Twelve planned sessions between them. The finished ones fill from the left when they come into view. */
+function Group({ done, planned }: { done: number; planned: number }) {
+  const skin = useSkin();
+  const calm = useCalm();
+  const { ref, seen } = useSeen(calm);
+  const fill = useRef(new Animated.Value(calm ? 1 : 0)).current;
+  useEffect(() => {
+    if (!seen || calm) { if (calm) fill.setValue(1); return; }
+    const move = Animated.timing(fill, { toValue: 1, duration: 900, easing: glide, useNativeDriver: native, isInteraction: false });
+    move.start();
+    return () => move.stop();
+  }, [seen, calm, fill]);
+  return <View ref={ref} accessible accessibilityLabel={`${done} of ${planned} sessions done this week`} style={h.shares}>{Array.from({ length: planned }, (_, i) =>
+    <View key={i} style={[h.share, { backgroundColor: skin.quiet }]}>{i < done && <Animated.View style={[h.shareFill, { backgroundColor: skin.bar, transform: [{ scaleX: fill.interpolate({ inputRange: [i / planned / 1.4, (i + 3) / planned / 1.4], outputRange: [0.15, 1], extrapolate: 'clamp' }) }] }]} />}</View>)}</View>;
+}
+
+export function Today() {
+  const nav = useNav();
+  const { workouts, prefs, finished } = useHost();
+  const skin = useSkin();
+  const past = usePast();
+  const [day, setDay] = useState(today);
+  const plan = workouts.find(w => w.date === day);
+  const done = past.find(row => row.date === day);
+  const read = articles.find(a => a.slug === 'a-movement-week-that-fits') ?? articles[0];
+  const together = Math.min(12, 9 + (finished.length ? 1 : 0));
+  return <Page title="Today" right={<Words as="label" soft>{dayText(today, { month: 'long', day: 'numeric' })}</Words>}>
+    <WeekStrip day={day} onDay={setDay} past={past} />
+    <View style={h.hero}><Ground tone="deep"><Day key={day} day={day} plan={plan} done={done} /></Ground></View>
+    {!done && !!plan?.moves.length && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[g.bleed, h.piecesBox]} contentContainerStyle={h.pieces}>
+      {plan.moves.map(move => {
         const item = movementById[move.id];
-        return <Pinned key={move.key} delay={i * 60}><Tap label={`${item.name}. ${setsLine(move, prefs.unit)}`} onPress={() => nav.go({ screen: 'movement', id: item.id })} style={h.piece}>
-          <View style={h.pieceArt}><Cutout shape={familyShape[item.family]} color={skin.papers[item.family].sheet} style={h.piecePaper} /><Mover item={item} playing={false} label="" /></View>
-          <Words as="label" center lines={2}>{item.name}</Words>
-        </Tap></Pinned>;
+        return <Tap key={move.key} label={`${item.name}. ${setsLine(move, prefs.unit)}`} onPress={() => nav.go({ screen: 'movement', id: item.id })} style={h.piece}>
+          <Person item={item} style={h.pieceArt} />
+          <Words as="label" lines={2}>{item.name}</Words>
+        </Tap>;
       })}
     </ScrollView>}
-    <View style={g.block}>
-      <View style={h.line}><Words as="heading">Tuesday Movers</Words><Ask topic="group" /></View>
-      <View style={h.group}>
-        <View style={h.faces}>{['Jo', 'Al', 'Mi', 'Ro'].map((who, i) => <View key={who} style={h.face}>
-          <Cutout flat shape="dot" color={skin.papers[families[i + 1]].sheet} style={h.dayPaper} /><Words as="small" bold>{who}</Words></View>)}</View>
-        <Words style={h.shrink}>9 of 12 sessions this week, together</Words>
-      </View>
-    </View>
-    <Pinned style={g.block}><Tap label={`Read: ${read.title}`} onPress={() => nav.go({ screen: 'article', id: read.slug })}>
-      <View style={h.read}>
-        <Cutout shape="page" color={skin.papers.back.pale} style={h.readPaper} />
-        <View style={h.readArt}><Cutout shape="leaf" color={skin.papers.back.sheet} style={h.dayPaper} turn={-14} /></View>
-        <Words as="small" bold color={skin.papers.back.deep}>Worth a read · {read.minutes} min</Words>
-        <Words as="label">{read.title}</Words>
-      </View>
+    <Pinned style={[g.block, h.group]}>
+      <View style={h.line}><Words as="heading">Your Tuesday group</Words><Ask topic="group" /></View>
+      <Group done={together} planned={12} />
+      <Words soft>{together} of 12 sessions done together this week</Words>
+    </Pinned>
+    <Pinned style={g.block}><Tap label={`Read: ${read.title}`} onPress={() => nav.go({ screen: 'article', id: read.slug })} lift={0.4}>
+      <Words as="small" soft>Worth a read, {read.minutes} min</Words>
+      <View style={h.read}><Words as="heading" style={h.shrink}>{read.title}</Words><Icon name="next" color={skin.action} /></View>
     </Tap></Pinned>
   </Page>;
 }
