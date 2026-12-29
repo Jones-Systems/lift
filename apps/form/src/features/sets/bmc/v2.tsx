@@ -13,7 +13,7 @@ const SAID: Record<Answer, string> = { above: 'above my knees', level: 'about le
 
 export function V2() {
   const { at, go, back, opened } = useFlow(2, 'set', STATES), later = opened === 'later' || opened === 'next' || opened === 'done';
-  const [s, act] = useReducer(reduce, start([], later ? W.short : null)), [answer, setAnswer] = useState<Answer | null>(opened === 'reveal' || opened === 'unclear' ? 'level' : null), [set, setSet] = useState(opened === 'next' || opened === 'unclear' ? 3 : opened === 'later' ? 1 : 2), [reps, setReps] = useState(5), [felt, setFelt] = useState<string | null>(null);
+  const [s, act] = useReducer(reduce, start([], later ? W.short : null)), [answer, setAnswer] = useState<Answer | null>(opened === 'reveal' || opened === 'unclear' ? 'level' : null), [set, setSet] = useState(opened === 'next' || opened === 'unclear' ? 3 : opened === 'later' ? 1 : 2), [reps, setReps] = useState(5), [kg, setKg] = useState(40), [felt, setFelt] = useState<string | null>(null);
   const clip = set === 3 ? SAMPLE.backNext : SAMPLE.backSet;
   const answered = (a: Answer) => { setAnswer(a); go(set === 3 ? 'unclear' : 'reveal'); };
   return (
@@ -27,7 +27,7 @@ export function V2() {
             <p className="soft num">Set {set} of 3 · aim for 5</p>
             <div className="v2steps">
               <div><Round icon="minus" label="One rep fewer" onClick={() => setReps(Math.max(0, reps - 1))} /><p><b className="num">{reps}</b>reps</p><Round icon="plus" label="One rep more" onClick={() => setReps(reps + 1)} /></div>
-              <div><Round icon="minus" label="Less weight" /><p><b className="num">40</b>kg</p><Round icon="plus" label="More weight" /></div>
+              <div><Round icon="minus" label="Less weight" onClick={() => setKg(Math.max(0, kg - 2.5))} /><p><b className="num">{kg}</b>kg</p><Round icon="plus" label="More weight" onClick={() => setKg(kg + 2.5)} /></div>
             </div>
             <Btn icon="check" onClick={() => go('done')}>Log set</Btn>
             {at === 'later' ? <p className="soft v2last">Last time you said about level. The clip showed your hips above your knees on three reps.</p> : null}
@@ -62,12 +62,12 @@ export function V2() {
           <>
             <Person className="v2stage" label="The 3D person rests" clip={SAMPLE.guide} at={0} room="quiet" framing={{ yaw: 0.6, pitch: 0.08 }}><Hill /><Round className="on v2back" icon="chevron-left" label="Back to the set" onClick={() => go('next')} /></Person>
             <div className="scroll v2done"><p className="soft">Set {set} logged</p>
-              <p className="h1">{reps} reps at 40 kg</p>
-              {s.cue ? <><p className="lead">Did your hips get lower than last set?</p>
+              <p className="h1">{reps} reps at {kg} kg</p>
+              {s.cue ? <><p className="lead">Did your hips get lower than last {set === 1 ? 'time' : 'set'}?</p>
                 <Choices label="How it felt" value={felt} onPick={setFelt} options={[{ id: 'yes', text: 'Yes' }, { id: 'same', text: 'About the same' }, { id: 'unsure', text: 'Not sure' }]} />
                 {felt ? <Changed onUndo={() => setFelt(null)}>{felt === 'yes' ? 'Noted. The cue stays for next time.' : 'Noted. We’ll ask again next time.'}</Changed> : null}</> : <p className="soft lead">Rest as long as you need.</p>}
               <div className="grow" />
-              <Btn onClick={() => { setSet(set === 3 ? 1 : 3); setFelt(null); go(set === 3 ? 'later' : 'next'); }}>{set === 3 ? 'See next Tuesday' : 'Start set 3'}</Btn>
+              <Btn onClick={() => { setSet(set === 3 ? 1 : set + 1); setFelt(null); go(set === 3 ? 'later' : 'next'); }}>{set === 3 ? 'See next Tuesday' : `Start set ${set + 1}`}</Btn>
             </div>
             <Tabs on="workout" />
           </>

@@ -4,7 +4,7 @@
 // Pattern: a parking sensor. One distance, one signal, and no opinion about how you drive.
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { keyMoment, peakOf, repWords, SAMPLE } from './data';
-import { Btn, Icon, Link, Pain, Person, Round, Sample, Tabs, Top, useFilm, useFlow, useMoment, useReads } from './kit';
+import { Btn, Changed, Icon, Link, Pain, Person, Round, Sample, Tabs, Top, useFilm, useFlow, useMoment, useReads } from './kit';
 import { KNEE, pictureHeight } from './person';
 import { ink } from './tokens';
 
@@ -14,16 +14,18 @@ const CLIP = SAMPLE.backSet, { peakFrom, peakTo } = peakOf('back-squat');
 const SEAT = 12;
 
 export function V8() {
-  const { at, go, back, opened } = useFlow(8, 'set', STATES), [line, setLine] = useState(KNEE + 4), [count, setCount] = useState(5), [asked, setAsked] = useState(false), reads = useReads(CLIP);
+  const { at, go, back, opened } = useFlow(8, 'set', STATES), [line, setLine] = useState(KNEE + 4), [count, setCount] = useState(5), [kg, setKg] = useState(60), [logged, setLogged] = useState(0), [asked, setAsked] = useState(false), reads = useReads(CLIP);
   const reached = useMemo(() => reads.map((r) => r.hip <= line), [reads, line]);
+  const first = opened === 'later' ? 1 : 2, set = Math.min(3, first + logged), done = first + logged > 3;
   return (
     <div className="view"><style>{CSS}</style>
       {at === 'set' || at === 'later' ? (
         <>
           <div className="scroll v8set">
-            <div className="row v8head"><h1 className="h1 grow">Back squat</h1><span className="soft num">Set {at === 'later' ? 1 : 2} of 3</span></div>
-            <div className="v8figs"><div><b className="num">{count}</b><span>reps</span><p><Round icon="minus" label="One rep fewer" onClick={() => setCount(Math.max(0, count - 1))} /><Round icon="plus" label="One rep more" onClick={() => setCount(count + 1)} /></p></div><div><b className="num">60</b><span>kg</span><p><Round icon="minus" label="Less weight" /><Round icon="plus" label="More weight" /></p></div></div>
-            <Btn icon="check">Log set</Btn>
+            <div className="row v8head"><h1 className="h1 grow">Back squat</h1><span className="soft num">Set {set} of 3</span></div>
+            <div className="v8figs"><div><b className="num">{count}</b><span>reps</span><p><Round icon="minus" label="One rep fewer" onClick={() => setCount(Math.max(0, count - 1))} /><Round icon="plus" label="One rep more" onClick={() => setCount(count + 1)} /></p></div><div><b className="num">{kg}</b><span>kg</span><p><Round icon="minus" label="Less weight" onClick={() => setKg(Math.max(0, kg - 2.5))} /><Round icon="plus" label="More weight" onClick={() => setKg(kg + 2.5)} /></p></div></div>
+            <Btn icon="check" disabled={done} onClick={() => setLogged(logged + 1)}>{done ? 'All three logged' : 'Log set'}</Btn>
+            {logged ? <Changed onUndo={() => setLogged(logged - 1)}>Set {first + logged - 1} logged</Changed> : null}
             <button type="button" className="v8entry" onClick={() => go(opened === 'later' || asked ? 'line' : 'refused')}>
               <Person className="v8mini" label="Your line, at knee height" clip={SAMPLE.backNext} at={keyMoment(SAMPLE.backNext, 0)} room="gym" marks={[{ kind: 'height', metres: line / 100, color: ink.clinical }]} framing={{ zoom: 1.25, up: -0.24 }} />
               <span className="v8go"><span><b className="h2">{at === 'later' ? `Your line: ${line} cm` : 'Reach a line'}</b><span className="soft">{at === 'later' ? 'Where you left it on 29 December' : 'The screen changes color each time your hips get there'}</span></span><Icon name="chevron-right" /></span></button>

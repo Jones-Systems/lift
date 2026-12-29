@@ -13,7 +13,8 @@ const HOLD = 40;
 const LOW = { zoom: 0.88, up: -0.26 };
 
 export function V10() {
-  const { at, go, back } = useFlow(10, 'start', STATES), [rolling, setRolling] = useState(true), [reps, setReps] = useState(5), [cue, setCue] = useState(true), [kept, setKept] = useState<'kept' | 'deleted'>('kept'), third = at === 'next';
+  const { at, go, back, opened } = useFlow(10, 'start', STATES), seenOne = opened === 'next' || opened === 'beside' || opened === 'end';
+  const [rolling, setRolling] = useState(true), [reps, setReps] = useState(5), [kg, setKg] = useState(60), [cue, setCue] = useState(seenOne), [dropped, setDropped] = useState(false), [kept, setKept] = useState<'none' | 'kept' | 'deleted'>(seenOne ? 'kept' : 'none'), third = at === 'next';
   if (at === 'replay') return <div className="view"><style>{CSS}</style><Replay onUse={() => { setCue(true); go('next'); }} onDrop={() => { setCue(false); go('next'); }} onPain={() => go('pain')} /></div>;
   if (at === 'beside') return <div className="view"><style>{CSS}</style><Beside onDone={() => go('end')} /></div>;
   if (at === 'pain') return <div className="view"><Top onBack={back} /><div className="scroll"><Pain onDone={() => go('end')} done="End my squats here" /></div></div>;
@@ -30,22 +31,22 @@ export function V10() {
   if (at === 'end') return (
     <div className="view"><style>{CSS}</style>
       <Top onBack={() => go('start')} back="Close">Workout saved</Top>
-      <div className="scroll v10end"><h1 className="h1">{kept === 'kept' ? 'One set kept, ten let go' : 'Nothing kept'}</h1><p className="soft">Clips you didn’t ask for were never saved.</p>
-        {kept === 'kept' ? <><Person className="clip v10keep" label="Set 2, rep 4" clip={SAMPLE.backSet} at={keyMoment(SAMPLE.backSet, 3)} room="gym" marks={MARKS}><span className="v10tag">Set 2, 0:22</span></Person><Link className="left" icon="trash" onClick={() => setKept('deleted')}>Delete this one too</Link></> : <Changed onUndo={() => setKept('kept')}>Set 2 deleted. No clips left</Changed>}
-        {cue ? <p className="v10for"><span className="soft">Before your next back squat</span><b className="h2">{W.short}</b><Link onClick={() => setCue(false)}>Leave this out</Link></p> : <Changed onUndo={() => setCue(true)}>No cue for next time</Changed>}
-        <div className="grow" /><Btn onClick={() => go('start')}>Done</Btn></div>
+      <div className="scroll v10end"><h1 className="h1">{kept === 'kept' ? 'One set kept, ten let go' : 'No clips kept'}</h1><p className="soft">Clips you didn’t ask for were never saved.</p>
+        {kept === 'kept' ? <><Person className="clip v10keep" label="Set 2, rep 4" clip={SAMPLE.backSet} at={keyMoment(SAMPLE.backSet, 3)} room="gym" marks={MARKS}><span className="v10tag">Set 2, 0:22</span></Person><Link className="left" icon="trash" onClick={() => setKept('deleted')}>Delete this one too</Link></> : kept === 'none' ? null : <Changed onUndo={() => setKept('kept')}>Set 2 deleted. No clips left</Changed>}
+        {cue ? <p className="v10for"><span className="soft">Before your next back squat</span><b className="h2">{W.short}</b><Link onClick={() => { setCue(false); setDropped(true); }}>Leave this out</Link></p> : dropped ? <Changed onUndo={() => { setCue(true); setDropped(false); }}>No cue for next time</Changed> : null}
+        <div className="grow" /><Btn onClick={() => { setKept('none'); setDropped(false); go('start'); }}>Done</Btn></div>
     </div>
   );
   return (
     <div className="view"><style>{CSS}</style>
       <div className="scroll v10set">
-        <div className="v10top"><div className="grow"><p className="soft num">Set {third ? 3 : 2} of 3</p><h1 className="h1">Back squat</h1>{third && cue ? <p className="lead v10cue">{W.short}</p> : <p className="soft">Sit between your feet.</p>}</div>
+        <div className="v10top"><div className="grow"><p className="soft num">Set {third ? 3 : 2} of 3</p><h1 className="h1">Back squat</h1>{cue ? <p className="lead v10cue">{W.short}</p> : <p className="soft">Sit between your feet.</p>}</div>
           {!rolling ? <button type="button" className="v10pip off" onClick={() => setRolling(true)}><Icon name="camera-off" /><span>Camera off</span></button>
             : at === 'tipped' ? <div className="v10pip off warn"><Icon name="triangle-alert" /><span>Tipped over</span></div> : <Pip />}</div>
         <div className="v10nums"><Round icon="minus" label="One rep fewer" onClick={() => setReps(Math.max(0, reps - 1))} /><p><b className="num">{reps}</b><span>reps</span></p><Round icon="plus" label="One rep more" onClick={() => setReps(reps + 1)} /></div>
-        <div className="v10nums"><Round icon="minus" label="Less weight" /><p><b className="num">60</b><span>kg</span></p><Round icon="plus" label="More weight" /></div>
-        <Btn icon="check" disabled={at === 'logged'} onClick={() => go(third ? (rolling ? 'beside' : 'end') : 'logged')}>{at === 'logged' ? 'Set 2 logged' : 'Log set'}</Btn>
-        {at === 'logged' && rolling ? <Holding onKeep={() => go('replay')} onGone={() => go('next')} /> : null}
+        <div className="v10nums"><Round icon="minus" label="Less weight" onClick={() => setKg(Math.max(0, kg - 2.5))} /><p><b className="num">{kg}</b><span>kg</span></p><Round icon="plus" label="More weight" onClick={() => setKg(kg + 2.5)} /></div>
+        <Btn icon="check" disabled={at === 'logged'} onClick={() => go(third ? (rolling && kept === 'kept' ? 'beside' : 'end') : 'logged')}>{at === 'logged' ? 'Set 2 logged' : 'Log set'}</Btn>
+        {at === 'logged' && rolling ? <Holding onKeep={() => { setKept('kept'); go('replay'); }} onGone={() => go('next')} /> : null}
         {at === 'logged' && !rolling ? <Link onClick={() => go('next')}>Next set</Link> : null}
         {at === 'tipped' ? <section className="v10tip in"><h2 className="h2">The phone fell over</h2><p>Set 1 is logged. Nothing after 10:42 was filmed.</p><div className="row"><Btn className="half" onClick={() => go('set')}>It’s up again</Btn><Btn tone="quiet" className="half" onClick={() => { setRolling(false); go('set'); }}>Camera off</Btn></div></section> : null}
         <div className="grow" />

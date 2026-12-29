@@ -14,7 +14,7 @@ const MARKS = [{ kind: 'level', at: 'knee', color: ink.refined, dash: true }, { 
 
 export function V5() {
   const { at, go, back, opened } = useFlow(5, 'today', STATES), [s, act] = useReducer(reduce, start(opened === 'today' || opened === 'match' ? [SAMPLE.squatNov, SAMPLE.squatSep] : [SAMPLE.squatDec, SAMPLE.squatNov, SAMPLE.squatSep]));
-  const [often, setOften] = useState<Often>('month'), [open, setOpen] = useState(false), [skipped, setSkipped] = useState(false);
+  const [often, setOften] = useState<Often>('month'), [open, setOpen] = useState(false), [skipped, setSkipped] = useState(false), [plan, setPlan] = useState(false);
   if (at === 'match') return <div className="view"><style>{CSS}</style><Match onBack={back} onDone={() => { act({ type: 'film', clip: SAMPLE.squatDec }); go('look'); }} /></div>;
   if (at === 'pain') return <div className="view"><Top onBack={back} /><div className="scroll"><Pain onDone={() => go('later')} done="Leave squats out this week" /></div></div>;
   if (at === 'look') return <div className="view"><style>{CSS}</style><Months clips={s.clips} gone={s.removed.length > 0} onDelete={(id) => act({ type: 'delete', ids: [id] })} onUndo={() => act({ type: 'undo-delete' })} onDone={() => go('later')} onPain={() => go('pain')} /></div>;
@@ -23,7 +23,7 @@ export function V5() {
     <div className="view"><style>{CSS}</style>
       <div className="scroll v5today">
         <p className="soft">{at === 'later' ? 'Wednesday, 7 January' : 'Monday, 29 December'}</p>
-        <button type="button" className="v5work"><span><span className="h2">Full-body strength</span><span className="soft">35 minutes, five movements</span></span><Icon name="chevron-right" /></button>
+        <button type="button" className="v5work" aria-expanded={plan} onClick={() => setPlan(!plan)}><span><span className="h2">Full-body strength</span><span className="soft">{plan ? 'Back squat, bench press, Romanian deadlift, overhead press and biceps curl. It starts when you do.' : '35 minutes, five movements'}</span></span><Icon name={plan ? 'chevron-up' : 'chevron-down'} /></button>
         {quiet ? (
           <section className="v5next in">
             {skipped && at !== 'later' ? <Changed onUndo={() => setSkipped(false)}>Not this month, then</Changed> : null}
