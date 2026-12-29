@@ -113,11 +113,11 @@ function Sample({ look, title, on, onPress }: { look: Answers['look']; title: st
   return (
     <SettingContext.Provider value={own}>
       <Pressable testID={`on12-look-${look}`} accessibilityRole="radio" aria-checked={on} accessibilityLabel={`${title}. ${clear ? 'Larger words, stronger contrast, outlined buttons' : 'Softer color, and more on one screen'}`} onPress={onPress}
-        style={({ pressed }) => [st.sample, { backgroundColor: pressed ? tone.press : tone.rest, borderColor: on ? tone.action : clear ? tone.line : tone.rest }]}>
+        style={({ pressed }) => [st.sample, now.short && st.sampleShort, { backgroundColor: pressed ? tone.press : tone.rest, borderColor: on ? tone.action : clear ? tone.line : tone.rest }]}>
         <View style={[st.between, st.sampleMark]}><Txt role="title">{title}</Txt>{on ? <Icon name="check" color={tone.action} /> : null}</View>
         <View style={[st.row, st.stack12]}>
-          {now.large ? null : <View style={st.thumb}><Still move="chair-squat" middle age="older" label="" /></View>}
-          <View style={st.fill}><Txt role="strong">Sit to stand</Txt><Txt tone="soft">Lean forward, then stand.</Txt></View>
+          {now.large || now.short ? null : <View style={st.thumb}><Still move="chair-squat" middle age="older" label="" /></View>}
+          <View style={st.fill}>{now.short ? null : <Txt role="strong">Sit to stand</Txt>}<Txt tone="soft">Lean forward, then stand.</Txt></View>
         </View>
       </Pressable>
     </SettingContext.Provider>

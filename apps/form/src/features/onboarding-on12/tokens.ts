@@ -56,7 +56,7 @@ export const K = {
   gutter: 22, maxWidth: 520, headerH: 48, target: 48, button: 56, choice: 60, chip: 48, help: 28, helpHit: 44, day: 42,
   radius: 20, radiusSmall: 14, pill: 999, hair: 1, outline: 1.5, stroke: 2, ring: 3,
   /** Path heights: roomy phone, compact phone, very short or very large text. */
-  path: { tall: 236, mid: 178, low: 132, least: 104, slim: 66, roomy: { tall: 44, mid: 16, low: 18, slim: 0 } }, veryShort: 600,
+  path: { tall: 236, mid: 178, low: 132, least: 104, slim: 66, roomy: { tall: 44, mid: 16, low: 18, slim: 0 } }, veryShort: 600, tight: 340,
   pathPad: 16, weekLabel: 28, marksShare: 0.34, markWide: 3, markWideMost: 5.4, markGap: 2.1, columnR: 14,
   sheetTop: 26, sheetMax: 0.88, grab: 40, grabH: 4, figure: 250, figureLow: 190, figureShort: 150, value: 64, spanW: 60, spanH: 26, endsFrom: 70, figureTall: 286, strip: 118, stripArt: 84, thumb: 26, track: 6, unitW: 132, sample: 148, caption: 66, progressH: 3, wordmark: 24, dot: 9, faded: 0.45, phone: 402, narrow: 380, reach: 30, thumbW: 66, thumbH: 72, fade: 28, phoneHigh: 874, roomyFrom: 800, sheetFrom: 520, glow: 720,
 } as const;
@@ -123,7 +123,7 @@ export const st = StyleSheet.create({
   pathInPage: { paddingBottom: sp.n20 },
   center2: { textAlign: 'center' }, right: { textAlign: 'right' }, under: { textDecorationLine: 'underline' },
   sliderHit: { height: K.target, justifyContent: 'center' }, sliderTrack: { height: K.track, borderRadius: K.pill },
-  sliderHollow: { borderWidth: K.ring }, unit: { width: K.unitW }, sample: { minHeight: K.sample, borderRadius: K.radius, padding: sp.n16, gap: sp.n10, borderWidth: K.stroke }, sampleMark: { minHeight: K.help },
+  sliderHollow: { borderWidth: K.ring }, unit: { width: K.unitW }, sample: { minHeight: K.sample, borderRadius: K.radius, padding: sp.n16, gap: sp.n10, borderWidth: K.stroke }, sampleShort: { minHeight: 0, gap: sp.n2, paddingVertical: sp.n12 }, sampleMark: { minHeight: K.help },
   sliderFill: { position: 'absolute', left: 0, height: K.track, borderRadius: K.pill },
   sliderThumb: { position: 'absolute', width: K.thumb, height: K.thumb, borderRadius: K.pill, marginLeft: -K.thumb / 2 },
 });

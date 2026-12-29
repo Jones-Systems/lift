@@ -66,7 +66,7 @@ export function Onboarding12({ initial }: { initial?: string }) {
   const chooseWeek = (n: number) => { setNote(null); setSelected(n); if (screen === 'notice') setLocal((l) => ({ ...l, stretch: STRETCHES.findIndex((s) => n >= s.weeks[0] && n <= s.weeks[1]) })); };
 
   const workout = current(answers, kept), finished = workout.closed, short_ = shortOf(answers), closing = finished && screen === 'workout';
-  const size = closing ? 'mid' : spec.path;
+  const size = closing ? 'mid' : screen === 'save' && tall < K.veryShort ? 'none' : spec.path;
   const pathHeight = size === 'none' ? 0 : size === 'slim' ? K.path.slim : large || (short && size === 'low') ? K.path.least
     : !short ? K.path[size] + (tall > 800 ? K.path.roomy[size] : 0) : K.path[size === 'low' || tall < K.veryShort || closing ? 'low' : 'mid'];
   const view: PathView = closing ? 'plan' : screen === 'missed' && local.missedTab === 'habit' ? 'habit' : large && (size === 'low' || spec.view === 'spread') ? 'plain' : spec.view;

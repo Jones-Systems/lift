@@ -110,7 +110,7 @@ export function TwelveWeeks({ weeks, height, view, selected, onSelect, stretch =
             );
           })}
           {end && !large && habit < 0.5 && height ? <SvgText x={plan > 0.5 ? wide - pad : pad} y={top + line - 2} fill={c('ink')} opacity={Math.abs(plan - 0.5) * 2} fontSize={line} fontFamily={face.strong} textAnchor={plan > 0.5 ? 'end' : 'start'}>{end}</SvgText> : null}
-          {plan > 0.5 && learning && !large && !(end && narrow && clear) ? <SvgText x={pad} y={top + line - 2} fill={c('soft')} opacity={(plan - 0.5) * 2} fontSize={line} fontFamily={face.body}>Learning</SvgText> : null}
+          {plan > 0.5 && learning && !large && !(end && (wide < K.tight || (narrow && clear))) ? <SvgText x={pad} y={top + line - 2} fill={c('soft')} opacity={(plan - 0.5) * 2} fontSize={line} fontFamily={face.body}>Learning</SvgText> : null}
           {ends && spread > 0.5 && !large && base - top > K.endsFrom ? <G opacity={(spread - 0.5) * 2}>
             <SvgText x={wide - 8} y={top + (base - top) * 0.3} fill={c('ink')} fontSize={line} fontFamily={face.strong} textAnchor="end">Highest: 250%</SvgText>
             <SvgText x={wide - 8} y={base - 8} fill={c('ink')} fontSize={line} fontFamily={face.strong} textAnchor="end">Lowest: 0%</SvgText>
