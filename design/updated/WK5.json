@@ -1,0 +1,31 @@
+{
+  "code": "WK5",
+  "new": true,
+  "title": "Doing a set with the whole workout in view",
+  "state": "draft",
+  "summary": "Every exercise stays on one screen: the one you are doing is open with its cue, movement and sets, the others are one line each, and tapping another opens it right there.",
+  "changes": [
+    "Log a set, then tap any other line as if the machine were taken: it opens in place and nothing you logged is lost.",
+    "Reps, weight and Log stay in exactly the same spot whichever exercise is open, even while you rest.",
+    "The whole screen turns deep green while you rest and light again when it is time to lift, so a glance at a phone on the floor is enough.",
+    "Tap a logged set to change it; Undo sits beside whatever changed last.",
+    "When an exercise is finished the first one still open comes next, so anything you skipped comes round again."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    { "title": "Before you start", "path": "?gallery=1&page=flow-wk5&chrome=0" },
+    { "title": "Look at an exercise first", "path": "?gallery=1&page=flow-wk5&chrome=0&state=look" },
+    { "title": "The first set", "path": "?gallery=1&page=flow-wk5&chrome=0&state=set" },
+    { "title": "Resting", "path": "?gallery=1&page=flow-wk5&chrome=0&state=rest" },
+    { "title": "Out of order", "path": "?gallery=1&page=flow-wk5&chrome=0&state=elsewhere" },
+    { "title": "Change a logged set", "path": "?gallery=1&page=flow-wk5&chrome=0&state=change" },
+    { "title": "Change an exercise", "path": "?gallery=1&page=flow-wk5&chrome=0&state=options" },
+    { "title": "Back to the one you skipped", "path": "?gallery=1&page=flow-wk5&chrome=0&state=comeback" },
+    { "title": "Finish early", "path": "?gallery=1&page=flow-wk5&chrome=0&state=finish" },
+    { "title": "Every set done", "path": "?gallery=1&page=flow-wk5&chrome=0&state=done" },
+    { "title": "Workout saved", "path": "?gallery=1&page=flow-wk5&chrome=0&state=saved" }
+  ]
+}
