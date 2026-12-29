@@ -45,7 +45,7 @@ export default function V9({ start }: VersionProps) {
       {title}
       <UndoLine s={s} act={act} />
       {hold ? <Box r={22} bg="careSoft" p={18} g={6}><T k="head">On hold for now</T><T>{s.unnamed ? SAY.forgotClosed : 'Workouts open when it’s settled. Everything else in Form is open.'}</T></Box>
-        : <Box r={22} bg="accentSoft" p={18} g={6} live>{same ? <Enter><Box g={6}><Box row al="center" g={8}><I n="check" c="accent" /><T k="head">Nothing new</T></Box><T>Start when you’re ready. Stop any time.</T></Box></Enter> : <><T k="head">{`Anything new since ${s.seen ? s.seen.on.slice(4) : s.sent!.slice(4)}?`}</T><T>A pain, a dizzy spell, a new medicine, news from a doctor.</T></>}</Box>}
+        : <Box r={22} bg="accentSoft" p={18} g={6} live>{same ? <Enter><Box g={6}><Box row al="center" g={8}><I n="check" c="accent" /><T k="head">Nothing new</T></Box><T>Start when you’re ready. Stop any time.</T></Box></Enter> : <><T k="head">{`Anything new since ${(s.history[s.history.length - 1]?.on ?? s.sent!).slice(4)}?`}</T><T>A pain, a dizzy spell, a new medicine, news from a doctor.</T></>}</Box>}
       {s.seen && !hold ? <Box g={2}><T k="smallStrong" c="soft">From what you were told</T><T>{out.length ? `${out.map((m) => m.name).join(' and ')} left out` : 'Go ahead, no limits'}</T></Box> : null}
       <Box g={10}>{planFor(s).filter((m) => !m.left).map((m) => <Box key={m.name} row ju="space-between" g={8}><T k="strong" c={hold ? 'soft' : 'ink'}>{m.name}</T><T k="small" c="soft">{m.dose}</T></Box>)}</Box>
     </Screen>

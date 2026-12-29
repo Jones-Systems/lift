@@ -62,7 +62,7 @@ export default function V7({ start }: VersionProps) {
     const change = (id: TopicId) => <><T c="soft">{topic(id).hint}</T>{s.kept.includes(id) ? <T c="care">{SAY.kept(id)}</T> : <Btn small kind="quiet" label="This isn’t true any more" onPress={() => act({ type: 'answer', id, value: 'no' })} testID={`asq-untrue-${id}`} />}</>;
     return (
       <Screen name="line" tab="today" onTab={() => reset('line')} g={16} top={<Bar title="form" right={<Me onPress={() => toggle('private')} flag={wait} />} />} foot={wait ? undefined : <Btn label="Start Thursday’s workout" onPress={() => go('workout')} testID="asq-start" />}>
-        <Box g={6}><T k="title" header>{s.reports.length ? 'Care comes first.' : wait ? 'One point before your first workout.' : 'Your line is clear to Thursday.'.replace('clear', 'open')}</T><T c="soft">{wait ? 'It isn’t a closed door. It’s the next stop.' : 'Tap any point to read it or change it.'}</T></Box>
+        <Box g={6}><T k="title" header>{s.reports.length ? 'Care comes first.' : wait ? 'One point before your first workout.' : 'Thursday is open.'}</T><T c="soft">{wait ? 'It isn’t a closed door. It’s the next stop.' : 'Tap any point to read it or change it.'}</T></Box>
         <UndoLine s={s} act={act} />
         <Box>
           {before.map((id) => point(id, 'From before', topic(id).name, 'past', change(id)))}
