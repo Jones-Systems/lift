@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ScrollView } from 'react-native';
 import { amount, easierStep, MOVEMENTS, MOVE_IDS, nextStep, type MoveId } from './data';
 import { Box, Btn, Choices, Elsewhere, Field, I, More, Review, Rise, Soft, Stage, T, Tap, Title, Undo, useEnv, type TabId, type VersionProps } from './kit';
-import { CanDo, Days, dayWords, keptLine, Practise, RealTry, useKeep } from './parts';
+import { CanDo, Days, dayWords, keptLine, Practice, RealTry, useKeep } from './parts';
 import { Person } from './person/Person';
 import { Still } from './person/Still';
 
@@ -22,12 +22,12 @@ function words(move: MoveId, { kind, step }: Page): string {
   if (kind === 'gap') return `Nothing last week, and nothing to catch up on. The same step, half as much. ${what}`;
   return `Only one thing this week. Pick a quiet moment, set up as always, and try the whole movement. ${m.day}`;
 }
-const PAGES: Page[] = [{ on: '6 December', kind: 'first', step: 0 }, { on: '13 December', kind: 'on', step: 1 }, { on: '20 December', kind: 'same', step: 1 }, { on: '27 December', kind: 'on', step: 2 }];
-const SUNDAYS = ['3 January', '10 January', '17 January', '24 January', '31 January', '7 February', '14 February', '21 February'];
+const PAGES: Page[] = [{ on: 'December 6', kind: 'first', step: 0 }, { on: 'December 13', kind: 'on', step: 1 }, { on: 'December 20', kind: 'same', step: 1 }, { on: 'December 27', kind: 'on', step: 2 }];
+const SUNDAYS = ['January 3', 'January 10', 'January 17', 'January 24', 'January 31', 'February 7', 'February 14', 'February 21'];
 const base: S = { view: 'page', tab: 'coach', move: 'hang', why: MOVEMENTS.hang.whys[0], pages: PAGES, at: 3, days: [0, 3, 6], heard: null, pain: false, kept: null };
 const STARTS: Record<string, Partial<S>> = {
-  coach: { view: 'coach' }, empty: { view: 'coach', pages: [], at: 0 }, what: { view: 'what' }, why: { view: 'why' }, check: { view: 'check' }, page: {}, practise: { view: 'go' }, pain: { heard: 'My shoulder hurt after', pain: true },
-  gap: { pages: [...PAGES, { on: '3 January', kind: 'gap', step: 2 }], at: 4, heard: 'Nothing this week' }, real: { pages: [...PAGES, { on: '3 January', kind: 'real', step: 4 }], at: 4 }, can: { view: 'can' }, later: { view: 'coach', kept: MOVEMENTS.hang.after[0] },
+  coach: { view: 'coach' }, empty: { view: 'coach', pages: [], at: 0 }, what: { view: 'what' }, why: { view: 'why' }, check: { view: 'check' }, page: {}, practice: { view: 'go' }, pain: { heard: 'My shoulder hurt after', pain: true },
+  gap: { pages: [...PAGES, { on: 'January 3', kind: 'gap', step: 2 }], at: 4, heard: 'Nothing this week' }, real: { pages: [...PAGES, { on: 'January 3', kind: 'real', step: 4 }], at: 4 }, can: { view: 'can' }, later: { view: 'coach', kept: MOVEMENTS.hang.after[0] },
 };
 /** Reads a few words for what they say about the week. Anything about pain comes first. */
 export function readWeek(said: string): 'pain' | 'gap' | 'less' | 'on' | 'same' {
@@ -39,7 +39,7 @@ export function readWeek(said: string): 'pain' | 'gap' | 'less' | 'on' | 'same' 
 
 export default function V6({ start }: VersionProps) {
   const { look, short } = useEnv(), keep = useKeep<S>({ ...base, ...STARTS[start] }), s = keep.now, m = MOVEMENTS[s.move], [typed, setTyped] = useState('');
-  const newest = s.pages[s.pages.length - 1] ?? { on: '30 December', kind: 'first' as const, step: 0 };
+  const newest = s.pages[s.pages.length - 1] ?? { on: 'December 30', kind: 'first' as const, step: 0 };
   const answer = (kind: 'on' | 'same' | 'less' | 'gap', heard: string) => {
     const step = kind === 'on' ? nextStep(newest.step) : kind === 'less' ? easierStep(newest.step) : newest.step, whole = kind === 'on' && newest.step === 4, on = SUNDAYS[SUNDAYS.indexOf(newest.on) + 1] ?? 'Next Sunday';
     keep.change({ view: 'page', pages: [...s.pages, { on, kind: whole ? 'real' : kind, step }], at: s.pages.length, heard, pain: false }, 'Your next page is written'); setTyped('');
@@ -62,17 +62,17 @@ export default function V6({ start }: VersionProps) {
   );
   if (s.view === 'check') return (
     <Stage onBack={() => keep.set({ view: 'why' })}><Title>{m.check.ask}</Title><Box mt={8}><T>{m.check.how}</T></Box><Person pose={m.check.pose} height={short ? 180 : 280} label={m.check.ask} />
-      <Box mt={12} g={8}><Choices of={m.check.answers.map(([l], i) => [i, l] as const)} at={null} onPick={(i) => keep.set(i === 2 ? { view: 'coach', tab: 'coach' } : { view: 'page', pages: [{ on: '30 December', kind: 'first', step: m.check.answers[i][1] }], at: 0 })} /><Review move={s.move} /></Box></Stage>
+      <Box mt={12} g={8}><Choices of={m.check.answers.map(([l], i) => [i, l] as const)} at={null} onPick={(i) => keep.set(i === 2 ? { view: 'coach', tab: 'coach' } : { view: 'page', pages: [{ on: 'December 30', kind: 'first', step: m.check.answers[i][1] }], at: 0 })} /><Review move={s.move} /></Box></Stage>
   );
   const page = s.pages[Math.min(s.at, s.pages.length - 1)] ?? newest, now = s.at >= s.pages.length - 1, x = m.steps[page.step], whole = page.kind === 'real';
-  if (s.view === 'go') return <Practise move={s.move} step={x} share={page.kind === 'gap' ? 0.5 : 1} back="Page" onLeave={() => keep.set({ view: 'page' })} onDone={() => keep.change({ view: 'page' }, 'Noted on this page: practised today')} />;
+  if (s.view === 'go') return <Practice move={s.move} step={x} share={page.kind === 'gap' ? 0.5 : 1} back="Page" onLeave={() => keep.set({ view: 'page' })} onDone={() => keep.change({ view: 'page' }, 'Noted on this page: practiced today')} />;
   if (s.view === 'real') return <RealTry move={s.move} back="Page" onDid={() => keep.set({ view: 'can' })} onNearly={() => answer('same', 'Nearly')} onNot={() => keep.set({ view: 'page' })} />;
   if (s.view === 'can') return <CanDo move={s.move} onPick={(kept) => keep.set({ kept, view: 'coach', tab: 'coach' })}><T>{`On your first page you said: ${s.why[0].toLowerCase()}${s.why.slice(1)}. This is the last page.`}</T></CanDo>;
   const days = dayWords(s.days);
   return (
     <Stage id={`page-${s.at}`} onBack={() => keep.set({ view: 'coach', tab: 'coach' })} back="Coach" side={<Box px={8}><Soft>{now ? 'This week' : 'Earlier'}</Soft></Box>} foot={s.pain ? undefined : now ? (
       <Box g={8}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -look.gutter }} contentContainerStyle={{ paddingHorizontal: look.gutter, gap: 8 }}>{whole ? <Btn small label="I’m ready to try" onPress={() => keep.set({ view: 'real' })} /> : <Btn small label="Practise now" onPress={() => keep.set({ view: 'go' })} />}{whole ? null : <Btn small kind="quiet" label="It went well" onPress={() => answer('on', 'It went well')} />}<Btn small kind="quiet" label="Nothing this week" onPress={() => answer('gap', 'Nothing this week')} />{whole ? null : <Btn small kind="quiet" label="Too much" onPress={() => answer('less', 'Too much')} />}</ScrollView>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -look.gutter }} contentContainerStyle={{ paddingHorizontal: look.gutter, gap: 8 }}>{whole ? <Btn small label="I’m ready to try" onPress={() => keep.set({ view: 'real' })} /> : <Btn small label="Practice now" onPress={() => keep.set({ view: 'go' })} />}{whole ? null : <Btn small kind="quiet" label="It went well" onPress={() => answer('on', 'It went well')} />}<Btn small kind="quiet" label="Nothing this week" onPress={() => answer('gap', 'Nothing this week')} />{whole ? null : <Btn small kind="quiet" label="Too much" onPress={() => answer('less', 'Too much')} />}</ScrollView>
         <Field value={typed} onChange={setTyped} label="How was the week?" onSend={send} />
       </Box>
     ) : <Btn kind="quiet" label="Back to this week" onPress={() => keep.set({ at: s.pages.length - 1 })} />}>
@@ -81,7 +81,7 @@ export default function V6({ start }: VersionProps) {
       </ScrollView>
       {s.heard && now ? <Rise id={s.heard}><Box mb={6}><Soft>{`You said: ${s.heard}`}</Soft></Box></Rise> : null}
       {s.pain && now ? (
-        <Rise id="pain"><Box g={12}><Title>Let’s leave this one alone.</Title><T s={19}>I can’t tell what’s behind pain, and it isn’t something to train through. Please have a doctor or physiotherapist look at it.</T><T s={19}>This page waits for you. Your other training can go on without this movement.</T><Btn kind="text" left label="It wasn’t pain, go back" onPress={() => keep.set({ heard: null, pain: false })} /></Box></Rise>
+        <Rise id="pain"><Box g={12}><Title>Let’s leave this one alone.</Title><T s={19}>I can’t tell what’s behind pain, and it isn’t something to train through. Please have a doctor or physical therapist look at it.</T><T s={19}>This page waits for you. Your other training can go on without this movement.</T><Btn kind="text" left label="It wasn’t pain, go back" onPress={() => keep.set({ heard: null, pain: false })} /></Box></Rise>
       ) : (
         <Rise id={s.at}><Title>{HEADS[page.kind]}</Title>
           <Box my={8}><Person pose={whole ? m.real : x.pose} height={short ? 150 : s.move === 'hang' ? 270 : 230} label={x.name} /></Box>

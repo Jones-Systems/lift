@@ -4,15 +4,15 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { amount, MOVEMENTS, MOVE_IDS, type MoveId } from './data';
 import { Box, Btn, Choices, Elsewhere, I, More, Review, Rise, Soft, st, Stage, T, Tap, Title, Undo, useEnv, type TabId, type VersionProps } from './kit';
-import { CanDo, Days, dayWords, keptLine, Practise, RealTry, useKeep } from './parts';
+import { CanDo, Days, dayWords, keptLine, Practice, RealTry, useKeep } from './parts';
 import { Person } from './person/Person';
 import { Still } from './person/Still';
 
 /** What gives the help at home, from most to least. The last one is no help at all. */
 const HELP: Readonly<Record<MoveId, readonly [string, string, string, string, string]>> = {
   floor: ['Dining chair', 'One hand on a stool', 'A stool within reach', 'A hand on the floor', 'No help'],
-  squat: ['Dining chair', 'Low stool', 'Kitchen worktop to hold', 'A thin book under each heel', 'No help'],
-  push: ['Kitchen worktop', 'Garden bench', 'Bottom stair', 'Knees on the way up', 'No help'],
+  squat: ['Dining chair', 'Low stool', 'Kitchen counter to hold', 'A thin book under each heel', 'No help'],
+  push: ['Kitchen counter', 'Patio bench', 'Bottom stair', 'Knees on the way up', 'No help'],
   hang: ['Step, both feet flat', 'Step, knees bent', 'Step, toes only', 'Step under you, feet off briefly', 'Step only to get down'],
 };
 type V = 'home' | 'pick' | 'check' | 'have' | 'go' | 'felt' | 'real' | 'can';
@@ -20,7 +20,7 @@ type S = { view: V; tab: TabId | null; move: MoveId | null; help: number; least:
 const base: S = { view: 'home', tab: 'today', move: 'push', help: 1, least: 2, have: [0, 1, 2, 3], days: [0, 3, 5], gap: false, kept: null };
 const STARTS: Record<string, Partial<S>> = {
   today: {}, first: { move: null }, choose: { view: 'pick', move: null }, check: { view: 'check' }, have: { view: 'have' }, home: { tab: null }, less: { tab: null, help: 3, least: 3 }, gap: { tab: null, gap: true, help: 0 },
-  practise: { view: 'go' }, felt: { view: 'felt' }, none: { tab: null, help: 4, least: 3 }, real: { view: 'real', help: 4 }, can: { view: 'can', help: 4, least: 4 }, later: { kept: MOVEMENTS.push.after[0] },
+  practice: { view: 'go' }, felt: { view: 'felt' }, none: { tab: null, help: 4, least: 3 }, real: { view: 'real', help: 4 }, can: { view: 'can', help: 4, least: 4 }, later: { kept: MOVEMENTS.push.after[0] },
 };
 /** The next kind of help in one direction, skipping what somebody doesn't have at home. No help is always there. */
 export function turnHelp(help: number, by: 1 | -1, have: readonly number[]): number {
@@ -48,7 +48,7 @@ export default function V7({ start }: VersionProps) {
         </Tap>); })}
     </Stage>
   );
-  if (s.view === 'go' && m && s.move) return <Practise move={s.move} step={m.steps[s.help]} share={s.gap ? 0.5 : 1} note={`Today’s help: ${names[s.help].toLowerCase()}.`} onLeave={() => home()} onDone={() => keep.set({ view: 'felt' })} />;
+  if (s.view === 'go' && m && s.move) return <Practice move={s.move} step={m.steps[s.help]} share={s.gap ? 0.5 : 1} note={`Today’s help: ${names[s.help].toLowerCase()}.`} onLeave={() => home()} onDone={() => keep.set({ view: 'felt' })} />;
   if (s.view === 'felt' && m) return (
     <Stage><Box flex={1} ju="center" g={18}><Title>Was that the right amount of help?</Title>
       <Choices of={[['less', 'I needed less'], ['right', 'Just right'], ['more', 'I wanted more']] as const} at={null} onPick={(f) => {

@@ -21,16 +21,16 @@ import V10 from './v10';
 export type Version = Readonly<{ look: LookName; title: string; states: readonly string[]; Screen: ComponentType<VersionProps> }>;
 /** The first state of each version is where someone finds the feature in the app. */
 export const versions: readonly Version[] = [
-  { look: 'standard', title: '1. Standard: five steps side by side', states: ['find', 'choose', 'check', 'steps', 'practise', 'gap', 'real', 'can', 'later'], Screen: V1 },
-  { look: 'standard', title: '2. Standard: one minute while the kettle boils', states: ['today', 'first', 'choose', 'when', 'minute', 'felt', 'offer', 'gap', 'real', 'can', 'later'], Screen: V2 },
+  { look: 'standard', title: '1. Standard: five steps side by side', states: ['find', 'choose', 'check', 'steps', 'practice', 'gap', 'real', 'can', 'later'], Screen: V1 },
+  { look: 'standard', title: '2. Standard: one minute while the coffee brews', states: ['today', 'first', 'choose', 'when', 'minute', 'felt', 'offer', 'gap', 'real', 'can', 'later'], Screen: V2 },
   { look: 'standard', title: '3. Standard: a slot inside your workout', states: ['plan', 'empty', 'choose', 'check', 'where', 'set', 'moved', 'gap', 'real', 'can'], Screen: V3 },
   { look: 'standard', title: '4. Standard: then and now', states: ['home', 'empty', 'first', 'setup', 'look', 'odd', 'compare', 'gap', 'can'], Screen: V4 },
-  { look: 'refined', title: '5. Refined: mark where it gets hard', states: ['today', 'start', 'choose', 'check', 'mark', 'home', 'practise', 'again', 'gap', 'real', 'can', 'later'], Screen: V5 },
-  { look: 'refined', title: '6. Refined: a page a week with your coach', states: ['page', 'coach', 'empty', 'what', 'why', 'check', 'practise', 'pain', 'gap', 'real', 'can', 'later'], Screen: V6 },
-  { look: 'refined', title: '7. Refined: how much help today?', states: ['today', 'first', 'choose', 'check', 'have', 'home', 'less', 'gap', 'practise', 'felt', 'none', 'real', 'can', 'later'], Screen: V7 },
+  { look: 'refined', title: '5. Refined: mark where it gets hard', states: ['today', 'start', 'choose', 'check', 'mark', 'home', 'practice', 'again', 'gap', 'real', 'can', 'later'], Screen: V5 },
+  { look: 'refined', title: '6. Refined: a page a week with your coach', states: ['page', 'coach', 'empty', 'what', 'why', 'check', 'practice', 'pain', 'gap', 'real', 'can', 'later'], Screen: V6 },
+  { look: 'refined', title: '7. Refined: how much help today?', states: ['today', 'first', 'choose', 'check', 'have', 'home', 'less', 'gap', 'practice', 'felt', 'none', 'real', 'can', 'later'], Screen: V7 },
   { look: 'clinical', title: '8. Clinical: three signs decide', states: ['home', 'empty', 'choose', 'check', 'first', 'setup', 'hold', 'log', 'gap', 'real', 'can', 'later'], Screen: V8 },
   { look: 'clinical', title: '9. Clinical: one try first', states: ['home', 'empty', 'choose', 'setup', 'try', 'far', 'today', 'less', 'done', 'gap', 'can', 'later'], Screen: V9 },
-  { look: 'clinical', title: '10. Clinical: what the movement needs', states: ['home', 'empty', 'choose', 'ask', 'part', 'practise', 'felt', 'gap', 'all', 'real', 'can', 'later'], Screen: V10 },
+  { look: 'clinical', title: '10. Clinical: what the movement needs', states: ['home', 'empty', 'choose', 'ask', 'part', 'practice', 'felt', 'gap', 'all', 'real', 'can', 'later'], Screen: V10 },
 ];
 
 const query = () => (Platform.OS === 'web' && typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams());

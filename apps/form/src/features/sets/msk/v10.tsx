@@ -1,10 +1,10 @@
 // 10. Clinical: what the movement needs. Four things, each with its own small check, numbered on the person. The first one
-// that isn't there yet is what gets practised, and any of them can be checked again at any time.
+// that isn't there yet is what gets practiced, and any of them can be checked again at any time.
 import { useState } from 'react';
 import { View } from 'react-native';
 import { amount, MOVEMENTS, type MoveId } from './data';
 import { Box, Btn, Choices, Elsewhere, FourMoves, I, More, Review, Rise, Soft, Stage, T, Tabs, Tap, Title, Undo, useEnv, type TabId, type VersionProps } from './kit';
-import { BeforeStart, CanDo, Days, dayWords, keptLine, needsPlace, Practise, RealTry, useKeep, Why } from './parts';
+import { BeforeStart, CanDo, Days, dayWords, keptLine, needsPlace, Practice, RealTry, useKeep, Why } from './parts';
 import { Person } from './person/Person';
 import { shapeOf } from './person/size';
 import { Still } from './person/Still';
@@ -17,11 +17,11 @@ const NEEDS: Readonly<Record<MoveId, readonly [Need, Need, Need, Need]>> = {
     { name: 'Balance on one knee', ask: 'Can you stay on one knee for twenty seconds, each side?', step: 2, at: [0.72, 0.56] }, { name: 'Hips that roll forward', ask: 'From sitting, can you roll up onto one knee with a light hand on the floor?', step: 3, at: [0.78, 0.79] },
   ],
   squat: [
-    { name: 'Control on the way down', ask: 'Can you lower to a dining chair without dropping the last bit?', step: 0, at: [0.42, 0.7] }, { name: 'Legs that hold low down', ask: 'Can you stop just above a low stool and wait five seconds?', step: 1, at: [0.6, 0.72] },
-    { name: 'Hips that fold', ask: 'Holding on to a worktop, can you sink all the way down?', step: 2, at: [0.76, 0.68] }, { name: 'Ankles that bend', ask: 'All the way down, do your heels stay on the floor?', step: 3, at: [0.56, 0.91] },
+    { name: 'Control on the way down', ask: 'Can you lower to a dining chair without dropping the last bit?', step: 0, at: [0.42, 0.7] }, { name: 'Legs that hold low down', ask: 'Can you stop just above a low stool and wait five seconds?', step: 1, at: [0.57, 0.7] },
+    { name: 'Hips that fold', ask: 'Holding on to a counter, can you sink all the way down?', step: 2, at: [0.72, 0.75] }, { name: 'Ankles that bend', ask: 'All the way down, do your heels stay on the floor?', step: 3, at: [0.56, 0.91] },
   ],
   push: [
-    { name: 'Arms that press', ask: 'Can you do eight push-ups on a worktop?', step: 0, at: [0.39, 0.62] }, { name: 'A body in one line', ask: 'On a bench, do your hips stay level for six push-ups?', step: 1, at: [0.56, 0.54] },
+    { name: 'Arms that press', ask: 'Can you do eight push-ups on a counter?', step: 0, at: [0.39, 0.62] }, { name: 'A body in one line', ask: 'On a bench, do your hips stay level for six push-ups?', step: 1, at: [0.56, 0.54] },
     { name: 'Strength near the floor', ask: 'Can you do five on the bottom stair?', step: 2, at: [0.28, 0.8] }, { name: 'A slow way down', ask: 'Can you take four seconds to lower to the floor?', step: 3, at: [0.27, 0.46] },
   ],
   hang: [
@@ -35,7 +35,7 @@ type V = 'home' | 'pick' | 'ask' | 'go' | 'felt' | 'real' | 'can';
 type S = { view: V; tab: TabId; move: MoveId | null; have: Have[]; open: number | null; asking: number; days: number[]; gap: boolean; kept: string | null };
 const base: S = { view: 'home', tab: 'progress', move: 'squat', have: ['yes', 'yes', 'almost', 'no'], open: null, asking: 0, days: [2, 5], gap: false, kept: null };
 const STARTS: Record<string, Partial<S>> = {
-  home: {}, empty: { move: null }, choose: { view: 'pick', move: null }, ask: { view: 'ask', have: ['no', 'no', 'no', 'no'] }, part: { open: 3 }, practise: { view: 'go' }, felt: { view: 'felt' }, gap: { gap: true }, all: { have: ['yes', 'yes', 'yes', 'yes'] }, real: { view: 'real', have: ['yes', 'yes', 'yes', 'yes'] },
+  home: {}, empty: { move: null }, choose: { view: 'pick', move: null }, ask: { view: 'ask', have: ['no', 'no', 'no', 'no'] }, part: { open: 3 }, practice: { view: 'go' }, felt: { view: 'felt' }, gap: { gap: true }, all: { have: ['yes', 'yes', 'yes', 'yes'] }, real: { view: 'real', have: ['yes', 'yes', 'yes', 'yes'] },
   can: { view: 'can', have: ['yes', 'yes', 'yes', 'yes'] }, later: { kept: MOVEMENTS.squat.after[1] },
 };
 const SAID: Readonly<Record<Have, string>> = { yes: 'Yes', almost: 'Almost', no: 'Not yet' };
@@ -71,20 +71,20 @@ export default function V10({ start }: VersionProps) {
     );
   }
   const now = holding(s.have);
-  if (s.view === 'go' && s.move && m) { const i = s.open ?? now ?? 3; return <Practise move={s.move} step={m.steps[NEEDS[s.move][i].step]} share={s.gap ? 0.5 : 1} back="Progress" onLeave={() => keep.set({ view: 'home' })} onDone={() => keep.set({ view: 'felt', open: i })} />; }
+  if (s.view === 'go' && s.move && m) { const i = s.open ?? now ?? 3; return <Practice move={s.move} step={m.steps[NEEDS[s.move][i].step]} share={s.gap ? 0.5 : 1} back="Progress" onLeave={() => keep.set({ view: 'home' })} onDone={() => keep.set({ view: 'felt', open: i })} />; }
   if (s.view === 'felt' && s.move) { const i = s.open ?? now ?? 3, n = NEEDS[s.move][i]; return (
-    <Stage><Box flex={1} ju="center" g={16}><Soft>{n.name}</Soft><Title>{n.ask}</Title><Choices of={ANSWERS} at={null} onPick={(h) => { const have = mark(i, h), next = holding(have); keep.change({ have, view: 'home', open: null, gap: false }, h === 'yes' ? (next === null ? 'All four are there' : `That’s there. Next: ${NEEDS[s.move ?? 'squat'][next].name.toLowerCase()}`) : h === s.have[i] ? 'Practised. Same answer as before' : `${n.name}: ${SAID[h].toLowerCase()}`); }} /><Soft>Compare with the first day you were asked, not with yesterday.</Soft></Box></Stage>
+    <Stage><Box flex={1} ju="center" g={16}><Soft>{n.name}</Soft><Title>{n.ask}</Title><Choices of={ANSWERS} at={null} onPick={(h) => { const have = mark(i, h), next = holding(have); keep.change({ have, view: 'home', open: null, gap: false }, h === 'yes' ? (next === null ? 'All four are there' : `That’s there. Next: ${NEEDS[s.move ?? 'squat'][next].name.toLowerCase()}`) : h === s.have[i] ? 'Practiced. Same answer as before' : `${n.name}: ${SAID[h].toLowerCase()}`); }} /><Soft>Compare with the first day you were asked, not with yesterday.</Soft></Box></Stage>
   ); }
-  if (s.view === 'real' && s.move) return <RealTry move={s.move} back="Progress" onDid={() => keep.set({ view: 'can' })} onNearly={() => keep.change({ view: 'home', have: mark(3, 'almost') }, `Back to practising: ${NEEDS[s.move ?? 'squat'][3].name.toLowerCase()}`)} onNot={() => keep.set({ view: 'home' })} />;
+  if (s.view === 'real' && s.move) return <RealTry move={s.move} back="Progress" onDid={() => keep.set({ view: 'can' })} onNearly={() => keep.change({ view: 'home', have: mark(3, 'almost') }, `Back to practicing: ${NEEDS[s.move ?? 'squat'][3].name.toLowerCase()}`)} onNot={() => keep.set({ view: 'home' })} />;
   if (s.view === 'can' && s.move) return <CanDo move={s.move} onPick={(kept) => keep.set({ kept, view: 'home', tab: 'progress' })}><Soft>{`${NEEDS[s.move][3].name} came last.`}</Soft></CanDo>;
   if (s.tab !== 'progress' || !m || !s.move || s.kept) return (
     <Elsewhere tab={s.tab} onGo={go} entry={s.tab === 'today' && m && now !== null && !s.kept ? <Tap label="Open Progress" onPress={() => go('progress')}><Box row al="center" ju="space-between" p={14} bg={look.quiet} r={look.radius}><Box flex={1}><T f="strong">{NEEDS[m.id][now].name}</T><Soft>{`3 minutes toward ${m.short.toLowerCase()}`}</Soft></Box><I name="chevron-right" c={look.soft} /></Box></Tap>
-      : s.tab !== 'progress' ? undefined : s.kept && m ? <Box g={6}><T s={20} f="strong">{`You can ${m.can}`}</T><Soft>{`Since 30 December. ${keptLine(s.kept)}`}</Soft><Btn kind="text" left label="See what another one needs" onPress={() => keep.set({ view: 'pick', kept: null, move: null })} /></Box>
+      : s.tab !== 'progress' ? undefined : s.kept && m ? <Box g={6}><T s={20} f="strong">{`You can ${m.can}`}</T><Soft>{`Since December 30. ${keptLine(s.kept)}`}</Soft><Btn kind="text" left label="See what another one needs" onPress={() => keep.set({ view: 'pick', kept: null, move: null })} /></Box>
       : <Box g={8} p={16} bg={look.quiet} r={look.radius}><T s={20} f="strong">What’s between you and it?</T><Soft>Pick something you can’t do yet and see which part needs work.</Soft><Btn small label="Pick a movement" onPress={() => keep.set({ view: 'pick' })} /></Box>} />
   );
   const move = s.move, needs = NEEDS[move], x = now === null ? null : m.steps[needs[now].step];
   return (
-    <Stage id="home" tabs={<Tabs at="progress" onGo={go} />} foot={x ? <Btn label={`Practise, ${amount(x, s.gap ? 0.5 : 1)}`} onPress={() => keep.set({ view: 'go', open: null })} /> : <Btn label="Try the whole thing" onPress={() => keep.set({ view: 'real' })} />}>
+    <Stage id="home" tabs={<Tabs at="progress" onGo={go} />} foot={x ? <Btn label={`Practice, ${amount(x, s.gap ? 0.5 : 1)}`} onPress={() => keep.set({ view: 'go', open: null })} /> : <Btn label="Try the whole thing" onPress={() => keep.set({ view: 'real' })} />}>
       <Title>{`What a ${m.short.toLowerCase().replace(/^up from the floor$/, 'floor get-up').replace(/^hang from a bar$/, 'hang')} needs`}</Title>
       <Box my={6}><Numbered move={move} have={s.have} now={now} height={move === 'push' ? (short ? 190 : 226) : move === 'hang' ? (short ? 230 : 300) : short ? 250 : 330} onPick={(i) => keep.set({ open: s.open === i ? null : i })} /></Box>
       {now !== null && x ? <Rise id={now}><Box g={2}><Soft>Holding it back now</Soft><T s={22} f="display">{needs[now].name}</T><T>{`${x.name}, ${amount(x, s.gap ? 0.5 : 1)}. ${x.how}`}</T></Box></Rise> : <Rise><Box g={2}><T s={22} f="display">All four are there</T><T>Pick a day when you’re fresh and try the whole thing.</T></Box></Rise>}
@@ -92,7 +92,7 @@ export default function V10({ start }: VersionProps) {
       {s.gap ? <Rise><Box my={8} p={12} r={look.radius} bg={look.wash} g={2}><T lh={1.35}>Twelve days since you checked these. They may have shifted a little, either way.</T><Btn small kind="text" left label="Check all four again, 3 minutes" onPress={() => keep.set({ view: 'ask', asking: 0, gap: false })} /></Box></Rise> : null}
       <Box mt={8}>{needs.map((n, i) => { const open = s.open === i, y = m.steps[n.step]; return (
         <View key={n.name}><Tap label={`${n.name}: ${SAID[s.have[i]]}. ${open ? 'Close' : 'Open'}`} onPress={() => keep.set({ open: open ? null : i })}><Box row al="center" g={10} min={46}><I name={s.have[i] === 'yes' ? 'circle-check' : s.have[i] === 'almost' ? 'circle-dot' : 'circle-dashed'} size={22} c={s.have[i] === 'no' ? look.soft : look.accent} /><Box flex={1}><T f={i === now ? 'strong' : 'body'} lh={1.25}>{`${i + 1}. ${n.name}`}</T></Box><T c={look.soft} lh={1.25}>{SAID[s.have[i]]}</T><I name={open ? 'chevron-up' : 'chevron-down'} size={18} c={look.soft} /></Box></Tap>
-          {open ? <Rise><Box row g={12} al="center" mb={10}><Still pose={y.pose} height={move === 'push' ? 60 : 92} /><Box flex={1} g={4}><T lh={1.35}>{n.ask}</T></Box></Box><Choices across of={ANSWERS} at={s.have[i]} onPick={(h) => keep.change({ have: mark(i, h) }, `${n.name}: ${SAID[h].toLowerCase()}`)} /><Btn kind="text" left label="Practise this one" onPress={() => keep.set({ view: 'go' })} /></Rise> : null}</View>); })}</Box>
+          {open ? <Rise><Box row g={12} al="center" mb={10}><Still pose={y.pose} height={move === 'push' ? 60 : 92} /><Box flex={1} g={4}><T lh={1.35}>{n.ask}</T></Box></Box><Choices across of={ANSWERS} at={s.have[i]} onPick={(h) => keep.change({ have: mark(i, h) }, `${n.name}: ${SAID[h].toLowerCase()}`)} /><Btn kind="text" left label="Practice this one" onPress={() => keep.set({ view: 'go' })} /></Rise> : null}</View>); })}</Box>
       <More label={`Days: ${dayWords(s.days)}`}><Days move={move} on={s.days} onChange={(days) => keep.set({ days })} /></More>
       <Why move={move} at={why} onPick={setWhy} />
       <Btn kind="text" left label="Try the whole thing today" onPress={() => keep.set({ view: 'real' })} />

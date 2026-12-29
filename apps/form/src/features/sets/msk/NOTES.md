@@ -15,25 +15,25 @@ There is no camera, microphone or account, nothing makes a sound, and nothing is
 | 5 | Refined | Slide through the movement and mark where it gets hard | The hard part | The mark moves when you move it | Its own page, from Today |
 | 6 | Refined | A page a week, written with your coach | This week’s page | Coach suggests, you agree | Coach |
 | 7 | Refined | Pick how much help you want today, from what is at home | Today’s help | Nobody: help changes daily, both ways | Its own page, from Today |
-| 8 | Clinical | How many more steady goes it takes, from three signs | One sentence, then the signs | The numbers, and you can disagree | Progress |
+| 8 | Clinical | How many more steady practices it takes, from three signs | One sentence, then the signs | The numbers, and you can disagree | Progress |
 | 9 | Clinical | One careful try first; the try picks the practice | A try | Each day’s try | Workout |
 | 10 | Clinical | What the movement needs, numbered on the body | Four needs | Each need by itself | Its own page |
 
 ## Patterns learned elsewhere
 
-- 2: medicine reminders tied to a meal. 3: time blocking in a calendar. 4: photographing the same place again from the same spot. 5: musicians looping the hard
-  bar. 6: the notes a physiotherapist sends home. 7: assisted machines, where the help is the dial. 8: a pilot’s check-out,
-  where every item has to be there. 9: placement tests that start where you are.
+- 2: medicine reminders tied to a meal. 3: time blocking in a calendar. 4: photographing a place again from the same spot.
+  5: musicians looping the hard bar. 6: the notes a physical therapist sends home. 7: assisted machines, where the help is the
+  dial. 8: a pilot’s check-out, where every item has to be there. 9: placement tests that start where you are.
 - Behaviors nobody asked for: furniture at home as the measure of help (7), a mark on the movement that travels as it gets
   easier (5), a look-back date that moves itself after a gap (4), and half the usual amount after time away (all).
 
 ## Rules in every version
 
 - No ranks, levels, badges, scores, age comparisons or promised dates. An easier step is a choice, never a loss.
-- A week without practice asks for less on the first day back. It is not counted, coloured or explained away.
+- A week without practice asks for less on the first day back. It is not counted, colored or explained away.
 - Floor and hanging movements open with what to set up and what to hold, and always offer “Not today”.
 - Every practice screen has a way to stop for pain. It ends the practice and says to see someone if it stays or comes back.
-- Practice sits beside workouts that use other muscles and never two days running. That is this design’s preference.
+- Practice sits beside workouts that use other muscles and never two days in a row. That is this design’s preference.
 - Pictures play once and stop. With reduced motion they stay still until tapped.
 
 ## The person
@@ -51,4 +51,5 @@ unchanged. The still pictures in `assets/` come from the same poses and show fir
 - The wording for pain, and for what to do if someone can’t get up from the floor.
 - How much to do after time away. “Half” is this design’s own choice.
 
-The serif is Newsreader, under the SIL Open Font License (`assets/newsreader-OFL.txt`).
+The body comes from the app's shared figure file, which credits Human Base Meshes, Blender Studio (CC0 1.0), and BodyParts3D,
+© The Database Center for Life Science (CC BY 4.0). The serif is Newsreader, under the SIL Open Font License (`assets/newsreader-OFL.txt`).

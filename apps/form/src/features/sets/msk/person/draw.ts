@@ -1,4 +1,4 @@
-// The app's own renderer with this set's supports: a plain seat, step, worktop or bar instead of gym equipment, and
+// The app's own renderer with this set's supports: a plain seat, step, counter or bar instead of gym equipment, and
 // everyday clothes in quiet colours. Web only.
 import type { PlayerFrame } from '../../../shared/figure3d/player';
 import type { Track } from '../../../shared/figure3d/track';

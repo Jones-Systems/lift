@@ -12,6 +12,8 @@ const EnvContext = createContext<EnvValue>({ look: looks.standard, scale: 1, cal
 export const useEnv = () => useContext(EnvContext);
 /** True from the text size where things side by side go under each other. */
 export const useRoomy = () => useEnv().scale > 1.4;
+/** A picture's height on a screen that is meant to fit whole: smaller when the words are larger. */
+export const useTall = () => { const roomy = useRoomy(); return (h: number) => (roomy ? Math.round(h * 0.7) : h); };
 export type VersionProps = { start: string };
 
 /* ---------------- text and boxes ---------------- */
@@ -91,15 +93,16 @@ export function Tabs({ at, onGo }: { at: TabId; onGo: (tab: TabId) => void }) {
     </View>
   );
 }
-/** One phone screen: an optional way back, the page, and what is pinned under it. */
+/** One phone screen: an optional way back, the page, and what is pinned under it. `scroll={false}` fits the screen whole, until
+ * the words are too large for that. */
 export function Stage({ children, foot, tabs, back, onBack, side, bg, id, scroll = true, flush }: { children: ReactNode; foot?: ReactNode; tabs?: ReactNode; back?: string; onBack?: () => void; side?: ReactNode; bg?: string; id?: string | number; scroll?: boolean; flush?: boolean }) {
-  const { look, short } = useEnv(), list = useRef<ScrollView | null>(null), pad = flush ? 0 : look.gutter;
+  const { look, short } = useEnv(), roomy = useRoomy(), list = useRef<ScrollView | null>(null), pad = flush ? 0 : look.gutter;
   useEffect(() => { list.current?.scrollTo({ y: 0, animated: false }); }, [id]);
   return (
     <View style={[st.fill, { backgroundColor: bg ?? look.paper }]}>
       <View pointerEvents="none" style={[st.status, { height: short ? frame.topShort : frame.top }]}><T s={15} f="strong" lh={1.2}>9:41</T><I name="wifi" size={15} /></View>
       {onBack || side ? <Box row al="center" ju="space-between" px={look.gutter - 8} min={frame.target}>{onBack ? <Tap label={back ? `Back to ${back}` : 'Back'} onPress={onBack} style={st.back}><I name="chevron-left" /><T f="strong" lh={1.2}>{back ?? 'Back'}</T></Tap> : <View />}{side}</Box> : null}
-      {scroll ? <ScrollView ref={list} style={st.fill} contentContainerStyle={[st.grow, { paddingHorizontal: pad, paddingTop: onBack ? 2 : 12, paddingBottom: 20 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{children}</ScrollView> : <View style={[st.fill, { paddingHorizontal: pad, paddingTop: onBack ? 0 : 8 }]}>{children}</View>}
+      {scroll || roomy ? <ScrollView ref={list} style={st.fill} contentContainerStyle={[st.grow, { paddingHorizontal: pad, paddingTop: onBack ? 2 : 12, paddingBottom: 20 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{children}</ScrollView> : <View style={[st.fill, { paddingHorizontal: pad, paddingTop: onBack ? 0 : 8 }]}>{children}</View>}
       {foot ? <View style={{ paddingHorizontal: look.gutter, paddingTop: 8, paddingBottom: tabs ? 10 : short ? frame.footShort : frame.foot, gap: 8 }}>{foot}</View> : null}
       {tabs}
     </View>
@@ -173,13 +176,13 @@ export function Elsewhere({ tab, onGo, entry }: { tab: TabId; onGo: (tab: TabId)
   if (tab === 'coach') return (
     <Stage id="coach" tabs={<Tabs at={tab} onGo={onGo} />} foot={<Box g={8}><Box row g={8} wrap>{['Am I ready for the next step?', 'I missed a week'].map((q) => <Btn key={q} small kind="quiet" label={q} onPress={() => setAsked(q)} />)}</Box><Field value={typed} onChange={setTyped} label="Ask your coach" onSend={send} /></Box>}>
       <Title>Coach</Title>{entry}
-      {asked ? <Box g={12} mt={20}><T f="strong">{asked}</T><Rise id={asked}><T>{/miss|week|gap/i.test(asked) ? 'Nothing is lost. Do the same step today, about half as much, and see how it feels.' : /ready|next|step/i.test(asked) ? 'If the last two goes were steady and nothing hurt, try one of the next step first. You can always go back.' : /pain|hurt/i.test(asked) ? 'Leave that movement out and have someone qualified look at it. I can’t tell what’s behind pain.' : 'I don’t have a good answer to that here. Try asking about your step, or a week you missed.'}</T></Rise></Box> : <Box mt={8}><Soft>Ask anything about your training.</Soft></Box>}
+      {asked ? <Box g={12} mt={20}><T f="strong">{asked}</T><Rise id={asked}><T>{/miss|week|gap/i.test(asked) ? 'Nothing is lost. Do the same step today, about half as much, and see how it feels.' : /ready|next|step/i.test(asked) ? 'If the last two practices were steady and nothing hurt, try one of the next step first. You can always go back.' : /pain|hurt/i.test(asked) ? 'Leave that movement out and have someone qualified look at it. I can’t tell what’s behind pain.' : 'I don’t have a good answer to that here. Try asking about your step, or a week you missed.'}</T></Rise></Box> : <Box mt={8}><Soft>Ask anything about your training.</Soft></Box>}
     </Stage>
   );
   const day = WEEK[TODAY];
   return (
     <Stage id={tab} tabs={<Tabs at={tab} onGo={onGo} />}>
-      {tab === 'today' ? <Box g={4}><Soft>{`${day.day} ${day.date} December`}</Soft><Title>{`${day.what}, ${day.minutes} minutes`}</Title></Box> : <Title>{tab === 'plan' ? 'This week' : tab === 'workout' ? 'Upper body' : 'Your progress'}</Title>}
+      {tab === 'today' ? <Box g={4}><Soft>{`${day.day}, December ${day.date}`}</Soft><Title>{`${day.what}, ${day.minutes} minutes`}</Title></Box> : <Title>{tab === 'plan' ? 'This week' : tab === 'workout' ? 'Upper body' : 'Your progress'}</Title>}
       {entry ? <Box mt={18}>{entry}</Box> : null}
       <Box g={16} mt={22}>
         {tab === 'plan' ? WEEK.map((d, i) => <Box key={d.day} row g={12} al="center"><Box w={104}><T f={i === TODAY ? 'strong' : 'body'} lh={1.2}>{d.day}</T></Box><T c={d.what ? look.ink : look.soft} lh={1.2}>{d.what ? `${d.what}, ${d.minutes} min` : 'Free'}</T></Box>)
@@ -217,7 +220,7 @@ export function Env({ look, scale, calm, size, children }: { look: Look; scale: 
 export const st = StyleSheet.create({
   fill: { flex: 1 }, grow: { flexGrow: 1 }, shrink: { flexShrink: 1 }, center: { textAlign: 'center' }, num: { fontVariant: ['tabular-nums'] }, under: { textDecorationLine: 'underline' },
   tap: { minHeight: 44, justifyContent: 'center' }, pressed: { opacity: fade.pressed }, off: { opacity: fade.off },
-  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 8, borderRadius: 30 },
+  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', maxWidth: '100%', gap: 10, paddingVertical: 8, borderRadius: 30 },
   start: { alignSelf: 'flex-start' }, across: { flexDirection: 'row', gap: 8 }, stack: { gap: 8 }, choice: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 10 },
   more: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, alignSelf: 'flex-start' }, moreIn: { paddingBottom: 8, gap: 8 }, undo: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8 },
   tabs: { flexDirection: 'row', paddingTop: 4 }, tab: { flex: 1, minHeight: frame.tab, alignItems: 'center', gap: 2 }, blob: { width: frame.blob, height: frame.blobHigh, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },

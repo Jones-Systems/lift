@@ -3,17 +3,17 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { amount, easierStep, MOVEMENTS, nextStep, type MoveId } from './data';
-import { Box, Btn, Choices, Elsewhere, FourMoves, I, More, Review, Rise, SetUp, Soft, Stage, StopRow, T, Tabs, Tap, Title, Undo, useEnv, useRoomy, type TabId, type VersionProps } from './kit';
-import { CanDo, Days, dayWords, Practise, useKeep, Why } from './parts';
+import { Box, Btn, Choices, Elsewhere, FourMoves, I, More, Review, Rise, SetUp, Soft, Stage, StopRow, T, Tabs, Tap, Title, Undo, useEnv, useTall, useRoomy, type TabId, type VersionProps } from './kit';
+import { CanDo, Days, dayWords, Practice, useKeep, Why } from './parts';
 import { Person } from './person/Person';
 
 type Look = { on: string; far: number };
 type V = 'home' | 'pick' | 'setup' | 'look' | 'side' | 'compare' | 'go' | 'can';
 type S = { view: V; tab: TabId; move: MoveId | null; step: number; looks: Look[]; days: number[]; due: boolean; gap: boolean };
-const LOOKS: Look[] = [{ on: '2 December', far: 0.42 }, { on: '16 December', far: 0.55 }];
+const LOOKS: Look[] = [{ on: 'December 2', far: 0.42 }, { on: 'December 16', far: 0.55 }];
 const base: S = { view: 'home', tab: 'progress', move: 'squat', step: 2, looks: LOOKS, days: [2, 5], due: true, gap: false };
 const STARTS: Record<string, Partial<S>> = {
-  home: {}, empty: { move: null, looks: [] }, first: { looks: [{ on: '23 December', far: 0.42 }], due: false }, setup: { view: 'setup' }, look: { view: 'look' }, odd: { view: 'side' },
+  home: {}, empty: { move: null, looks: [] }, first: { looks: [{ on: 'December 23', far: 0.42 }], due: false }, setup: { view: 'setup' }, look: { view: 'look' }, odd: { view: 'side' },
   compare: { view: 'compare', looks: [...LOOKS, { on: 'Today', far: 0.74 }], due: false }, gap: { gap: true, due: false }, can: { view: 'can', step: 4 },
 };
 
@@ -32,7 +32,7 @@ function Pair({ move, a, b, height }: { move: MoveId; a: Look; b: Look; height: 
 }
 
 export default function V4({ start }: VersionProps) {
-  const { look, short } = useEnv(), keep = useKeep<S>({ ...base, ...STARTS[start] }), s = keep.now, m = s.move ? MOVEMENTS[s.move] : null;
+  const { look, short } = useEnv(), fit = useTall(), keep = useKeep<S>({ ...base, ...STARTS[start] }), s = keep.now, m = s.move ? MOVEMENTS[s.move] : null;
   const [far, setFar] = useState(0.74), [rolling, setRolling] = useState(false), [why, setWhy] = useState<string | null>(null), go = (tab: TabId) => keep.set({ tab, view: 'home' });
   if (s.view === 'pick') return (
     <Stage onBack={() => keep.set({ view: 'home' })} back="Progress"><Title>What do you want to see change?</Title>
@@ -49,7 +49,7 @@ export default function V4({ start }: VersionProps) {
       <SetUp move={move} ready="Take a look" onReady={() => { setRolling(false); keep.set({ view: 'look' }); }} onNot={() => keep.change({ view: 'home', due: false }, 'No look today. I’ll ask again on Sunday')} /><Review move={move} /></Stage>
   );
   if (s.view === 'look') {
-    const tall = short ? 200 : 310;
+    const tall = fit(short ? 200 : 310);
     return (
       <Stage scroll={false} onBack={() => keep.set({ view: 'home' })} back="Cancel" foot={(
         <Box g={2}><Btn label={rolling ? 'That’s as far as I go' : 'Start'} onPress={() => { if (!rolling) setRolling(true); else keep.set({ view: 'compare', due: false, looks: [...s.looks, { on: 'Today', far }] }); }} /><StopRow /></Box>
@@ -80,30 +80,30 @@ export default function V4({ start }: VersionProps) {
             }} />
             <Box mt={10}><Soft>You’re the judge. Bodies differ from day to day, so one look back means little.</Soft><Btn kind="text" left label="The phone stood somewhere else" onPress={() => keep.set({ view: 'side' })} /></Box></>
         ) : (
-          <><Title>That’s today, 30 December.</Title><Person pose={m.real} at={b.far} height={short ? 190 : 290} label="Your first look" /><T>You won’t need to look again until 13 January. Until then, practise a little.</T>
-            <Box mt={14}><Btn label="See what to practise" onPress={() => to(1, 'First look kept on this phone')} /></Box></>
+          <><Title>That’s today, December 30.</Title><Person pose={m.real} at={b.far} height={short ? 190 : 290} label="Your first look" /><T>You won’t need to look again until January 13. Until then, practice a little.</T>
+            <Box mt={14}><Btn label="See what to practice" onPress={() => to(1, 'First look kept on this phone')} /></Box></>
         )}
       </Stage>
     );
   }
-  if (s.view === 'go') return <Practise move={move} step={x} share={s.gap ? 0.5 : 1} back="Progress" onLeave={() => keep.set({ view: 'home' })} onDone={() => keep.change({ view: 'home', gap: false }, 'Practised. The next look is still 13 January')} />;
-  if (s.view === 'can') return <CanDo move={move} person={false} onPick={(k) => keep.change({ view: 'home', tab: 'progress', due: false, looks: [LOOKS[0], { on: '30 December', far: 1 }] }, k)}><Pair move={move} a={LOOKS[0]} b={{ on: '30 December', far: 1 }} height={short ? 150 : 200} /></CanDo>;
+  if (s.view === 'go') return <Practice move={move} step={x} share={s.gap ? 0.5 : 1} back="Progress" onLeave={() => keep.set({ view: 'home' })} onDone={() => keep.change({ view: 'home', gap: false }, 'Practiced. The next look is still January 13')} />;
+  if (s.view === 'can') return <CanDo move={move} person={false} onPick={(k) => keep.change({ view: 'home', tab: 'progress', due: false, looks: [LOOKS[0], { on: 'December 30', far: 1 }] }, k)}><Pair move={move} a={LOOKS[0]} b={{ on: 'December 30', far: 1 }} height={short ? 150 : 200} /></CanDo>;
   if (s.tab !== 'progress') return <Elsewhere tab={s.tab} onGo={go} entry={s.tab === 'today' && s.due ? <Tap label="Two weeks since your last look. Take one" onPress={() => keep.set({ tab: 'progress', view: 'setup' })}><Box row g={12} al="center" p={16} bg={look.quiet} r={look.radius}><I name="eye" /><Box flex={1}><T f="strong">Two weeks since your last look</T><Soft>{m.name}</Soft></Box><I name="chevron-right" c={look.soft} /></Box></Tap> : undefined} />;
   const a = s.looks[0], b = s.looks.length > 1 ? last : null;
   return (
-    <Stage id="home" tabs={<Tabs at="progress" onGo={go} />} foot={s.due ? <Btn icon="eye" label="Take today’s look" onPress={() => keep.set({ view: 'setup' })} /> : <Btn label={`Practise, ${x.minutes} minutes`} onPress={() => keep.set({ view: 'go' })} />}>
+    <Stage id="home" tabs={<Tabs at="progress" onGo={go} />} foot={s.due ? <Btn icon="eye" label="Take today’s look" onPress={() => keep.set({ view: 'setup' })} /> : <Btn label={`Practice, ${x.minutes} minutes`} onPress={() => keep.set({ view: 'go' })} />}>
       <Title>{m.short}</Title>
       <Box mt={10}>{b ? <Pair move={move} a={a} b={b} height={short ? 150 : 200} /> : <Person pose={m.real} at={a?.far ?? 0.4} height={short ? 170 : 240} label={`Your look on ${a?.on ?? 'day one'}`} />}</Box>
-      {b ? null : <Soft center>{`${a?.on ?? 'Today'}. There’s nothing to compare yet. The next look is on ${a?.on === '23 December' ? '6' : '13'} January.`}</Soft>}
+      {b ? null : <Soft center>{`${a?.on ?? 'Today'}. There’s nothing to compare yet. The next look is on ${a?.on === 'December 23' ? 'January 6' : 'January 13'}.`}</Soft>}
       <Undo said={keep.said} onUndo={keep.undo} />
-      {s.gap ? <Rise><Box mt={10} p={14} r={look.radius} bg={look.wash}><T>No practice for a week. A look now would mostly show the week off, so it moved to 20 January. Do half as much today.</T></Box></Rise> : null}
+      {s.gap ? <Rise><Box mt={10} p={14} r={look.radius} bg={look.wash}><T>No practice for a week. A look now would mostly show the week off, so it moved to January 20. Do half as much today.</T></Box></Rise> : null}
       <Box g={2} mt={12}><Soft>Until the next look</Soft><T s={20} f="strong">{x.name}</T><T>{`${amount(x, s.gap ? 0.5 : 1)}, ${dayWords(s.days)}. ${x.help}.`}</T></Box>
       <More label="Change the days"><Days move={move} on={s.days} onChange={(days) => keep.set({ days })} /></More>
       <More label={s.looks.length > 1 ? s.looks.length === 2 ? 'Both looks' : `All ${s.looks.length} looks` : 'Your one look'}>
         {s.looks.map((l, i) => <Box key={l.on + i} row ju="space-between" al="center"><T>{l.on}</T>{s.looks.length > 1 ? <Btn small kind="text" label="Delete" onPress={() => keep.change({ looks: s.looks.filter((_, j) => j !== i) }, `Look from ${l.on} deleted`)} /> : null}</Box>)}
         <Box row g={10} al="center"><I name="lock" size={18} c={look.soft} /><Box flex={1}><Soft s={16}>They stay on this phone. Nobody else sees them.</Soft></Box></Box>
       </More>
-      <More label="What if I can’t tell?"><T>Then it’s the same step for two more weeks. You can also practise without ever looking.</T></More>
+      <More label="What if I can’t tell?"><T>Then it’s the same step for two more weeks. You can also practice without ever looking.</T></More>
       <Why move={move} at={why} onPick={setWhy} />
       <Btn kind="text" left label="Work on something else" onPress={() => keep.set({ view: 'pick' })} />
     </Stage>

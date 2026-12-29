@@ -2,28 +2,29 @@
 // three easy minutes and the person says yes or stay.
 import { useEffect, useState } from 'react';
 import { easierStep, MOVEMENTS, MOVE_IDS, nextStep, type Feel, type MoveId } from './data';
-import { Box, Btn, Choices, Elsewhere, I, More, Review, Rise, Soft, Stage, StopRow, T, Tap, Title, Undo, useEnded, useEnv, useSeconds, type TabId, type VersionProps } from './kit';
+import { Box, Btn, Choices, Elsewhere, I, More, Review, Rise, Soft, Stage, StopRow, T, Tap, Title, Undo, useEnded, useEnv, useRoomy, useSeconds, type TabId, type VersionProps } from './kit';
 import { BeforeStart, CanDo, keptLine, needsPlace, RealTry, useKeep } from './parts';
 import { Person } from './person/Person';
 import { Still } from './person/Still';
 
-const MOMENTS = [['kettle', 'While the kettle boils'], ['teeth', 'After brushing your teeth'], ['shower', 'Before the shower'], ['lunch', 'Before lunch']] as const;
+const MOMENTS = [['coffee', 'While the coffee brews'], ['teeth', 'After brushing your teeth'], ['shower', 'Before the shower'], ['lunch', 'Before lunch']] as const;
 type Moment = (typeof MOMENTS)[number][0];
 type V = 'today' | 'what' | 'when' | 'check' | 'minute' | 'felt' | 'real' | 'can';
 type S = { view: V; tab: TabId; move: MoveId | null; when: Moment; step: number; easy: number; minutes: number; done: boolean; skipped: boolean; gap: boolean; kept: string | null; asking: boolean };
-const base: S = { view: 'today', tab: 'today', move: 'squat', when: 'kettle', step: 2, easy: 1, minutes: 11, done: false, skipped: false, gap: false, kept: null, asking: false };
+const base: S = { view: 'today', tab: 'today', move: 'squat', when: 'coffee', step: 2, easy: 1, minutes: 11, done: false, skipped: false, gap: false, kept: null, asking: false };
 const STARTS: Record<string, Partial<S>> = { today: {}, first: { move: null, minutes: 0, easy: 0 }, choose: { view: 'what', move: null, minutes: 0 }, when: { view: 'when' }, minute: { view: 'minute' }, felt: { view: 'felt', easy: 2 }, offer: { easy: 3, done: true }, gap: { gap: true }, real: { view: 'real', step: 4 }, can: { view: 'can', step: 4 }, later: { kept: MOVEMENTS.squat.after[0] } };
 const whenWords = (w: Moment) => MOMENTS.find(([id]) => id === w)![1];
 
 function Minute({ move, step, most = 60, onDone, onLeave }: { move: MoveId; step: number; /** Seconds: half a minute after time away. */ most?: number; onDone: () => void; onLeave: () => void }) {
-  const { look, short } = useEnv(), x = MOVEMENTS[move].steps[step], [ready, setReady] = useState(!needsPlace(move)), [on, setOn] = useState(false), [n] = useSeconds(on, most), part = n < 10 ? 0 : n < most - 8 ? 1 : 2, words = [`Get into place. ${MOVEMENTS[move].place[0]}.`, x.how, 'Stand easy and let it settle.'];
+  const { look, short } = useEnv(), roomy = useRoomy(), x = MOVEMENTS[move].steps[step], [ready, setReady] = useState(!needsPlace(move)), [on, setOn] = useState(false), [n] = useSeconds(on, most), part = n < 10 ? 0 : n < most - 8 ? 1 : 2, words = [`Get into place. ${MOVEMENTS[move].place[0]}.`, x.how, 'Stand easy and let it settle.'];
   useEnded(onLeave); useEffect(() => { if (n >= most) onDone(); }, [n, most, onDone]);
   if (!ready) return <BeforeStart move={move} name={x.name} back="Today" onReady={() => setReady(true)} onNot={onLeave} />;
+  const clock = <Box row={roomy} g={roomy ? 12 : 0} al="center"><T s={60} f="number" lh={1}>{String(most - n)}</T><Soft>{on ? 'seconds left' : roomy ? 'seconds' : 'seconds, and that’s it'}</Soft></Box>;
   return (
     <Stage bg={look.wash} scroll={false} onBack={onLeave} back="Today" foot={<Box g={2}>{on ? <Btn kind="quiet" label="That’s enough, it counts" onPress={onDone} /> : <Btn label={most < 60 ? 'Start half a minute' : 'Start the minute'} onPress={() => setOn(true)} />}<StopRow /></Box>}>
-      <Box flex={1} ju="space-between"><Box g={6}><T s={short ? 28 : 36} f="display" head>{on ? ['Get ready', x.cue, 'And rest'][part] : x.name}</T><T live>{words[on ? part : 1]}</T></Box>
-        <Person pose={x.pose} height={short ? 180 : 300} label={x.name} ground={look.wash} />
-        <Box al="center"><T s={60} f="number" lh={1}>{String(most - n)}</T><Soft>{on ? 'seconds left' : 'seconds, then your tea'}</Soft></Box></Box>
+      <Box flex={1} ju="space-between">{roomy ? clock : null}<Box g={6}><T s={short || roomy ? 28 : 36} f="display" head>{on ? ['Get ready', x.cue, 'And rest'][part] : x.name}</T><T live>{words[on ? part : 1]}</T></Box>
+        <Person pose={x.pose} height={short ? 180 : roomy ? 230 : 300} label={x.name} ground={look.wash} />
+        {roomy ? null : clock}</Box>
     </Stage>
   );
 }
@@ -56,7 +57,7 @@ export default function V2({ start }: VersionProps) {
   const x = m?.steps[s.step], offer = !!m && s.easy >= 3, last = s.step === 4;
   return (
     <Elsewhere tab={s.tab} onGo={go} entry={s.tab !== 'today' ? undefined : !m || !x ? (
-      <Box p={18} r={look.radius} bg={look.quiet} g={10}><T s={20} f="strong">Got one minute a day?</T><T>Pick something you can’t do yet. A minute most days gets you closer.</T><Btn small label="Choose something" onPress={() => keep.set({ view: 'what' })} /></Box>
+      <Box p={18} r={look.radius} bg={look.quiet} g={10}><T s={20} f="strong">Got one minute a day?</T><T>Pick something you can’t do yet. A minute on most days is a good start.</T><Btn small label="Choose something" onPress={() => keep.set({ view: 'what' })} /></Box>
     ) : s.kept ? (
       <Box p={18} r={look.radius} bg={look.wash} g={8}><T s={20} f="strong">Your minute is free again</T><T>{`You can ${m.can}. ${keptLine(s.kept)}`}</T><Btn kind="text" left label="Use the minute for something new" onPress={() => keep.set({ view: 'what', kept: null, move: null })} /></Box>
     ) : (

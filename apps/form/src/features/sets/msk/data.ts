@@ -1,6 +1,6 @@
 // What the ten takes share: four movements, the steps toward each, and the rules for moving on, going back and coming
 // back after a gap. Every person, day and count is invented. The steps, doses and signs of being ready are drafts that a
-// physiotherapist or an experienced coach has to review before anyone follows them (see NOTES.md).
+// physical therapist or an experienced coach has to review before anyone follows them (see NOTES.md).
 import type { PoseId } from './person/poses';
 
 export type MoveId = 'floor' | 'squat' | 'push' | 'hang';
@@ -32,12 +32,12 @@ export const MOVEMENTS: Readonly<Record<MoveId, Movement>> = {
       s('floor-stand', 'The whole way, slowly', 'The whole way', 'Sit, roll up to one knee, stand. Rest as long as you like in between.', 'One part at a time', 'times', 3, 'Nothing, with the seat still near', 4),
     ],
     day: 'Sit down on the mat, take a breath, and come up without your hands.',
-    after: ['Sit on the floor for one phone call a week', 'Once in a warm-up, every other week', 'Leave it. It’s yours'], review: 'Anyone who has fallen lately, has a new knee or hip, or gets dizzy standing up needs a physiotherapist’s advice first.',
+    after: ['Sit on the floor for one phone call a week', 'Once in a warm-up, every other week', 'Leave it. It’s yours'], review: 'Anyone who has fallen lately, has a new knee or hip, or gets dizzy standing up needs a physical therapist’s advice first.',
   },
   squat: {
     id: 'squat', name: 'Sit into a deep squat', short: 'Deep squat', real: 'squat-deep', can: 'sit in a deep squat',
     whys: ['To garden without kneeling', 'To get down to a small child', 'To move the way I used to'],
-    place: ['Something solid to hold, such as a kitchen worktop', 'Bare feet or flat shoes', 'A seat behind you for the first weeks'],
+    place: ['Something solid to hold, such as a kitchen counter', 'Bare feet or flat shoes', 'A seat behind you for the first weeks'],
     check: { pose: 'squat-high', ask: 'Can you lower to a chair without dropping the last bit?', how: 'Chair against a wall. Take three seconds down, touch it, and stand.', answers: [['Yes, all the way', 1], ['I drop at the end', 0], ['Not today', 0]] },
     steps: [
       s('squat-high', 'Squat to a dining chair', 'To a dining chair', 'Three seconds down, touch the seat, stand up again.', 'Knees over toes', 'times', 6, 'A seat at chair height'),
@@ -47,15 +47,15 @@ export const MOVEMENTS: Readonly<Record<MoveId, Movement>> = {
       s('squat-deep', 'All the way down, heels flat', 'Heels flat', 'Sink, stay a few breaths, and stand up.', 'Breathe at the bottom', 'seconds', 15, 'Nothing'),
     ],
     day: 'Feet flat, sink all the way, stay for three breaths, and stand up.',
-    after: ['Squat to reach the low cupboard', 'Three breaths at the bottom before leg day', 'Leave it. It’s yours'], review: 'Knee or hip replacements, and pain at the front of the hip when it bends, need a professional’s advice first.',
+    after: ['Squat to reach the low cabinet', 'Three breaths at the bottom before leg day', 'Leave it. It’s yours'], review: 'Knee or hip replacements, and pain at the front of the hip when it bends, need a professional’s advice first.',
   },
   push: {
     id: 'push', name: 'Do a first full push-up', short: 'First push-up', real: 'push-full', can: 'do a full push-up',
     whys: ['I’ve never done one', 'To push myself up with ease', 'To feel strong in my own weight'],
-    place: ['A worktop or table that can’t slide', 'Shoes that grip', 'Clear floor around you'],
-    check: { pose: 'push-worktop', ask: 'Can you do one push-up against a worktop?', how: 'Hands on the edge, body in one line. Lower for three seconds and press back.', answers: [['Yes, five or more', 1], ['One or two', 0], ['Not today', 0]] },
+    place: ['A counter or table that can’t slide', 'Shoes that grip', 'Clear floor around you'],
+    check: { pose: 'push-worktop', ask: 'Can you do one push-up against a counter?', how: 'Hands on the edge, body in one line. Lower for three seconds and press back.', answers: [['Yes, five or more', 1], ['One or two', 0], ['Not today', 0]] },
     steps: [
-      s('push-worktop', 'Push-up on a worktop', 'On a worktop', 'Hands on the edge, body in one line, chest to the edge and back.', 'One long line', 'times', 8, 'Worktop height'),
+      s('push-worktop', 'Push-up on a counter', 'On a counter', 'Hands on the edge, body in one line, chest to the edge and back.', 'One long line', 'times', 8, 'Counter height'),
       s('push-seat', 'Push-up on a bench', 'On a bench', 'The same with your hands lower. Push the bench against a wall first.', 'Elbows angle back', 'times', 6, 'Bench height'),
       s('push-step', 'Push-up on a low step', 'On a low step', 'Hands on the bottom stair or a low step.', 'Hips stay with you', 'times', 5, 'One step off the floor'),
       s('push-slow', 'Lower slowly to the floor', 'Lower slowly', 'Take four seconds down from the top. Come up on your knees.', 'Slow all the way', 'times', 4, 'Knees on the way up'),
@@ -73,7 +73,7 @@ export const MOVEMENTS: Readonly<Record<MoveId, Movement>> = {
       s('hang-hold', 'Hold the bar, feet flat', 'Feet flat', 'Stand on the step and hold the bar. Let your shoulders get used to it.', 'Hold, don’t pull', 'seconds', 20, 'Both feet flat on the step'),
       s('hang-knees', 'Bend your knees a little', 'Knees bent', 'Bend your knees until your arms take some of your weight.', 'Arms long', 'seconds', 20, 'Feet still flat'),
       s('hang-toes', 'Only your toes on the step', 'Toes only', 'Lift your heels. Your toes are there to take over any time.', 'Light toes', 'seconds', 15, 'Toes on the step'),
-      s('hang-short', 'Feet off for a few seconds', 'Feet off, short', 'Lift one foot, then the other. Find the step again before you let go.', 'Step first, then let go', 'seconds', 5, 'The step stays under you'),
+      s('hang-short', 'Feet off for a few seconds', 'Feet off, briefly', 'Lift one foot, then the other. Find the step again before you let go.', 'Step first, then let go', 'seconds', 5, 'The step stays under you'),
       s('hang-free', 'Hang for twenty seconds', 'Twenty seconds', 'The same, for longer. Come down onto the step while you still could go on.', 'Come down early', 'seconds', 20, 'The step stays under you'),
     ],
     day: 'Step up, hold the bar, lift your feet. Come down onto the step.',
@@ -81,9 +81,9 @@ export const MOVEMENTS: Readonly<Record<MoveId, Movement>> = {
   },
 };
 export const MOVE_IDS: readonly MoveId[] = ['floor', 'squat', 'push', 'hang'];
-/** Said wherever somebody practises. Pain is never something to train through here. */
+/** Said wherever somebody practices. Pain is never something to train through here. */
 export const STOP_LINE = 'Pain, dizzy or breathless? Stop';
-export const REVIEW = 'Steps and amounts are drafts for a physiotherapist or coach to review.';
+export const REVIEW = 'Steps and amounts are drafts for a physical therapist or coach to review.';
 
 /* ---------------- the week the takes share ---------------- */
 
@@ -94,7 +94,7 @@ export const WEEK: readonly PlanDay[] = [
   { day: 'Friday', date: 1, what: 'Full body', minutes: 45, legs: true, arms: true }, { day: 'Saturday', date: 2, what: null, minutes: 0, legs: false, arms: false }, { day: 'Sunday', date: 3, what: null, minutes: 0, legs: false, arms: false },
 ];
 export const TODAY = 2;
-/** Days to put practice on: beside workouts that use other muscles, never two days running. The same muscles only if there would be fewer than two. */
+/** Days to put practice on: beside workouts that use other muscles, never two days in a row. The same muscles only if there would be fewer than two. */
 export function goodDays(move: MoveId, wanted = 3): number[] {
   const own = (d: PlanDay) => (move === 'floor' || move === 'squat' ? d.legs : d.arms), order = WEEK.map((d, i) => ({ i, rank: own(d) ? 2 : d.what ? 0 : 1 })).sort((a, b) => a.rank - b.rank || a.i - b.i), out: number[] = [];
   for (const { i, rank } of order) if (out.length < (rank === 2 ? Math.min(2, wanted) : wanted) && out.every((o) => Math.abs(o - i) > 1)) out.push(i);

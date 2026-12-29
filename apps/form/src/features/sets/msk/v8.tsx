@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { amount, easierStep, MOVEMENTS, nextStep, type Feel, type MoveId } from './data';
-import { Box, Btn, Choices, Elsewhere, FourMoves, I, More, Review, Rise, SetUp, Soft, st, Stage, StopRow, T, Tabs, Tap, Title, Undo, useEnded, useEnv, useSeconds, type TabId, type VersionProps } from './kit';
+import { Box, Btn, Choices, Elsewhere, FourMoves, I, More, Review, Rise, SetUp, Soft, st, Stage, StopRow, T, Tabs, Tap, Title, Undo, useEnded, useEnv, useTall, useSeconds, type TabId, type VersionProps } from './kit';
 import { CanDo, Days, dayWords, keptLine, RealTry, useKeep, Why } from './parts';
 import { Person } from './person/Person';
 import { Still } from './person/Still';
@@ -20,17 +20,17 @@ const STARTS: Record<string, Partial<S>> = {
   home: {}, empty: { move: null, log: [] }, choose: { view: 'pick', move: null, log: [] }, check: { view: 'check', log: [] }, first: { log: [], step: 1 }, setup: { view: 'place' }, hold: { view: 'hold' }, log: { view: 'log' },
   gap: { gap: true }, real: { view: 'real', step: 4 }, can: { view: 'can', step: 4 }, later: { kept: MOVEMENTS.hang.after[0] },
 };
-/** The three signs, from the last two goes at this step. */
+/** The three signs, from the last two practices of this step. */
 export function signs(move: MoveId, step: number, log: readonly Go[]) {
   const x = MOVEMENTS[move].steps[step], last = log.slice(-2).filter((l) => l.step === step), short = [...last].reverse().findIndex((l) => l.done < x.dose), full = short < 0 ? last.length : short;
   return [
-    { name: `${amount(x)[0].toUpperCase()}${amount(x).slice(1)}, twice running`, now: `${full} of 2`, met: full === 2 },
+    { name: `${amount(x)[0].toUpperCase()}${amount(x).slice(1)}, twice in a row`, now: `${full} of 2`, met: full === 2 },
     { name: 'Felt easy or about right', now: `${last.filter((l) => l.feel !== 'hard').length} of 2`, met: last.length === 2 && last.every((l) => l.feel !== 'hard') },
     { name: 'No pain', now: last.some((l) => l.pain) ? 'Pain noted' : `${last.length} of 2`, met: last.length === 2 && last.every((l) => !l.pain) },
   ];
 }
 
-/** How many more steady goes it takes: full, not hard, no pain, one after the other. */
+/** How many more steady practices it takes: full, not hard, no pain, one after the other. */
 export function goesLeft(move: MoveId, step: number, log: readonly Go[]): number {
   const x = MOVEMENTS[move].steps[step]; let run = 0;
   for (const l of [...log].reverse()) { if (l.step !== step || l.done < x.dose || l.feel === 'hard' || l.pain) break; run += 1; }
@@ -42,7 +42,7 @@ const BAR = 48;
 function Bars({ move, log }: { move: MoveId; log: readonly Go[] }) {
   const { look } = useEnv(), show = log.slice(-8), high = 92, groups = show.reduce<{ step: number; n: number }[]>((all, l) => { const end = all[all.length - 1]; if (end && end.step === l.step) end.n += 1; else all.push({ step: l.step, n: 1 }); return all; }, []), unit = MOVEMENTS[move].steps[0].unit === 'seconds' ? 'seconds' : 'reps';
   return (
-    <View accessible accessibilityLabel={`Your last ${show.length} practices. ${show.map((l) => `${l.on} December, ${MOVEMENTS[move].steps[l.step].short}, ${l.done} ${unit}`).join('. ')}`}>
+    <View accessible accessibilityLabel={`Your last ${show.length} practices. ${show.map((l) => `December ${l.on}, ${MOVEMENTS[move].steps[l.step].short}, ${l.done} ${unit}`).join('. ')}`}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: high + 26, gap: 6 }}>
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: high, height: 1.5, backgroundColor: look.deep }} />
         {show.map((l, i) => { const share = Math.min(1, l.done / MOVEMENTS[move].steps[l.step].dose), now = i === show.length - 1; return (
@@ -54,13 +54,13 @@ function Bars({ move, log }: { move: MoveId; log: readonly Go[] }) {
 }
 /** Eyes stay on the bar: the whole lower half is one button. */
 function Hold({ move, step, share, onDown, onLeave }: { move: MoveId; step: number; share: number; onDown: (n: number) => void; onLeave: () => void }) {
-  const { look, short } = useEnv(), x = MOVEMENTS[move].steps[step], goal = Math.max(1, Math.round(x.dose * share)), held = x.unit === 'seconds', [on, setOn] = useState(false), [t] = useSeconds(on, held ? goal + 5 : 0), [count, setCount] = useState(0), getting = on && t < 5, n = held ? Math.max(0, t - 5) : count, full = n >= goal;
+  const { look, short } = useEnv(), tall = useTall(), x = MOVEMENTS[move].steps[step], goal = Math.max(1, Math.round(x.dose * share)), held = x.unit === 'seconds', [on, setOn] = useState(false), [t] = useSeconds(on, held ? goal + 5 : 0), [count, setCount] = useState(0), getting = on && t < 5, n = held ? Math.max(0, t - 5) : count, full = n >= goal;
   useEnded(onLeave);
   const press = () => { if (!on) setOn(true); else if (held) onDown(n); else if (full) onDown(n); else setCount(count + 1); };
   return (
     <Stage scroll={false} onBack={onLeave} back="Progress" bg={full ? look.wash : look.paper} foot={<><Tap label={!on ? 'Start' : held ? 'I’m down' : full ? 'Done' : 'One more done'} onPress={press} style={{ minHeight: short ? 104 : 168, borderRadius: 32, backgroundColor: look.accent, alignItems: 'center', padding: 14 }}><T s={28} f="display" c={look.onAccent} center>{!on ? 'Start' : held ? 'I’m down' : full ? 'Done' : 'One more done'}</T>{on || !held ? null : <T c={look.onAccent} center>Five seconds to get your hands on</T>}</Tap>{on && !held && !full && count ? <Btn kind="text" label="Stop here" onPress={() => onDown(count)} /> : null}<StopRow /></>}>
       <Box flex={1} ju="space-between"><Box row ju="space-between" al="flex-end"><Box><Soft>{getting ? 'Get ready' : full ? 'That’s the amount' : held ? 'Seconds' : 'Reps'}</Soft><T s={76} f="number" lh={1} live>{String(getting ? 5 - t : n)}</T></Box><Box al="flex-end"><Soft>Aim</Soft><T s={30} f="number">{String(goal)}</T></Box></Box>
-        <Person pose={x.pose} height={short ? 140 : 270} label={x.name} ground={full ? look.wash : look.paper} /><T s={20} f="strong" center>{full && held ? 'Come down onto the step' : x.cue}</T></Box>
+        <Person pose={x.pose} height={tall(short ? 140 : 270)} label={x.name} ground={full ? look.wash : look.paper} /><T s={20} f="strong" center>{full && held ? 'Come down onto the step' : x.cue}</T></Box>
     </Stage>
   );
 }
@@ -95,13 +95,13 @@ export default function V8({ start }: VersionProps) {
   if (s.view === 'can' && m) return <CanDo move={m.id} onPick={(kept) => keep.set({ kept, view: 'home', tab: 'progress' })}><Soft>24 days and 11 practices, from both feet flat on the step.</Soft></CanDo>;
   if (s.tab !== 'progress') return <Elsewhere tab={s.tab} onGo={go} entry={m && s.tab === 'today' && !s.kept ? <Tap label={`${m.short}. Open`} onPress={() => go('progress')}><Box row ju="space-between" al="center" p={14} bg={look.quiet} r={look.radius}><Box><T f="strong">{m.steps[s.step].name}</T><Soft>{`Aim ${amount(m.steps[s.step])}, ${dayWords(s.days)}`}</Soft></Box><I name="chevron-right" c={look.soft} /></Box></Tap> : undefined} />;
   if (!m || !s.move || s.kept) return (
-    <Elsewhere tab="progress" onGo={go} entry={s.kept && m ? <Box g={6}><T s={20} f="strong">{`You can ${m.can}`}</T><Soft>{`Since 30 December. ${keptLine(s.kept)}`}</Soft><Bars move={m.id} log={SINCE} /><Btn kind="text" left label="Pick another movement" onPress={() => keep.set({ view: 'pick', kept: null, move: null })} /></Box>
+    <Elsewhere tab="progress" onGo={go} entry={s.kept && m ? <Box g={6}><T s={20} f="strong">{`You can ${m.can}`}</T><Soft>{`Since December 30. ${keptLine(s.kept)}`}</Soft><Bars move={m.id} log={SINCE} /><Btn kind="text" left label="Pick another movement" onPress={() => keep.set({ view: 'pick', kept: null, move: null })} /></Box>
       : <Box g={8} p={16} bg={look.quiet} r={look.radius}><T s={20} f="strong">Learn a movement</T><Soft>Clear signs for when to go on, and every practice in one place.</Soft><Btn small label="Pick one" onPress={() => keep.set({ view: 'pick' })} /></Box>} />
   );
   const x = m.steps[s.step], list = signs(s.move, s.step, s.gap ? [] : s.log), last = s.log[s.log.length - 1], all = list.every((q) => q.met), stopped = !!last?.pain && !last.seen, left = goesLeft(s.move, s.step, s.gap ? [] : s.log), next = s.step < 4 ? `“${m.steps[nextStep(s.step)].short.toLowerCase()}”` : 'all of it';
   return (
     <Stage id="home" tabs={<Tabs at="progress" onGo={go} />} foot={stopped ? <Btn kind="quiet" label="Someone has had a look, go on" onPress={() => keep.change({ log: s.log.map((l) => (l.pain ? { ...l, seen: true } : l)), days: [3, 6] }, 'Planned again, same step')} /> : <Btn label={s.gap ? `Start at half, ${amount(x, 0.5)}` : `Start, ${amount(x)}`} onPress={() => keep.set({ view: s.move === 'floor' || s.move === 'hang' ? 'place' : 'hold' })} />}>
-      <Box row ju="space-between" al="center" g={8}><Box flex={1} g={4}><Soft>{`${m.short}: ${x.short.toLowerCase()}`}</Soft><T s={short ? 26 : 29} f="display" head>{stopped ? 'Nothing planned until someone has had a look' : left ? `${left === 1 ? 'One more steady go' : 'Two steady goes in a row'}, then ${next}` : `Ready for ${next}`}</T></Box><Still pose={x.pose} height={s.move === 'push' ? 76 : 128} /></Box>
+      <Box row ju="space-between" al="center" g={8}><Box flex={1} g={4}><Soft>{`${m.short}: ${x.short.toLowerCase()}`}</Soft><T s={short ? 26 : 29} f="display" head>{stopped ? 'Nothing planned until someone has had a look' : left ? `${left === 1 ? 'One more steady practice' : 'Two steady practices in a row'}, then ${next}` : `Ready for ${next}`}</T></Box><Still pose={x.pose} height={s.move === 'push' ? 76 : 128} /></Box>
       <Undo said={keep.said} onUndo={keep.undo} />
       {s.gap ? <Rise><Box my={8} p={12} r={look.radius} bg={look.wash}><T lh={1.35}>Nine days since the last one. The signs start again from today, at half the amount.</T></Box></Rise> : null}
       <Box mt={12} g={2}>{list.map((q) => <Box key={q.name} row al="center" g={10} min={40}><I name={q.met ? 'circle-check' : 'circle-dashed'} size={22} c={q.met ? look.accent : look.soft} /><Box flex={1}><T lh={1.25}>{q.name}</T></Box><T f="strong" c={q.met ? look.accent : look.soft} lh={1.25}>{q.now}</T></Box>)}</Box>

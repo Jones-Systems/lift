@@ -2,7 +2,7 @@
 // two full practices in a row bring the next step by themselves, with Undo.
 import { useState } from 'react';
 import { amount, easierStep, MOVEMENTS, nextStep, readyByCount, type MoveId, type Practice } from './data';
-import { Box, Btn, Choices, Elsewhere, FourMoves, I, More, Review, Rise, Soft, st, Stage, StopRow, T, Tabs, Tap, Title, Undo, useEnded, useEnv, useSeconds, type TabId, type VersionProps } from './kit';
+import { Box, Btn, Choices, Elsewhere, FourMoves, I, More, Review, Rise, Soft, st, Stage, StopRow, T, Tabs, Tap, Title, Undo, useEnded, useEnv, useRoomy, useSeconds, type TabId, type VersionProps } from './kit';
 import { BeforeStart, CanDo, needsPlace, RealTry, useKeep } from './parts';
 import { Person } from './person/Person';
 import { Still } from './person/Still';
@@ -41,14 +41,14 @@ function SetScreen({ move, step, onDone, onLeave }: { move: MoveId; step: number
 /** The workout as one stack, each part as tall as its minutes. What gave way says so. With `onSlot` it also shows where the
  * new part could go instead. */
 function Stack({ move, step, slot, said, onSlot }: { move: MoveId | null; step: number; slot: Slot; said?: string; onSlot?: (slot: Slot) => void }) {
-  const { look, short } = useEnv(), x = move ? MOVEMENTS[move].steps[step] : null, unit = short ? 4.6 : 8;
+  const { look, short } = useEnv(), roomy = useRoomy(), x = move ? MOVEMENTS[move].steps[step] : null, unit = short ? 4.6 : 8;
   const mine = (at: Slot) => (!x ? null : slot === at ? (
-    <Rise id={`${x.pose}${at}`}><Box row g={12} al="center" px={14} py={8} min={short ? 78 : 92} r={16} bg={look.deep}><Still pose={x.pose} height={x.pose.startsWith('push') ? 66 : short ? 62 : 80} /><Box flex={1} g={2}><T s={19} f="strong" lh={1.22}>{x.name}</T>{said ? <T s={16} c={look.soft} lh={1.25}>{said}</T> : null}</Box><T f="strong" lh={1.2}>{`${x.minutes} min`}</T></Box></Rise>
+    <Rise id={`${x.pose}${at}`}><Box row g={12} al="center" px={14} py={8} min={short ? 78 : 92} r={16} bg={look.deep}><Still pose={x.pose} height={x.pose.startsWith('push') ? 66 : short ? 62 : 80} /><Box flex={1} g={2}><T s={19} f="strong" lh={1.22}>{x.name}</T>{said ? <T s={16} c={look.soft} lh={1.25}>{said}</T> : null}{roomy ? <T f="strong" lh={1.2}>{`${x.minutes} min`}</T> : null}</Box>{roomy ? null : <T f="strong" lh={1.2}>{`${x.minutes} min`}</T>}</Box></Rise>
   ) : onSlot ? <Tap label={PUT[at]} onPress={() => onSlot(at)} style={{ minHeight: 48, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: look.soft, alignItems: 'center' }}><T f="strong" c={look.accent} lh={1.25}>{PUT[at]}</T></Tap> : null);
   return (
     <Box g={4}>
       {PARTS.map(([name, mins, gives]) => { const less = x && gives === slot ? x.minutes : 0; return (
-        <Box key={name} g={4}><Box row al="center" ju="space-between" px={16} min={Math.max(44, (mins - less) * unit)} r={16} bg={look.quiet}><T s={19} f="strong" lh={1.2}>{name}</T><T c={look.soft} lh={1.2}>{less ? `${mins - less} min, was ${mins}` : `${mins} min`}</T></Box>{gives === 'warm' ? mine('warm') : null}</Box>); })}
+        <Box key={name} g={4}><Box row={!roomy} al={roomy ? 'flex-start' : 'center'} ju={roomy ? 'center' : 'space-between'} px={16} py={roomy ? 6 : 0} min={Math.max(44, (mins - less) * unit)} r={16} bg={look.quiet}><T s={19} f="strong" lh={1.2}>{name}</T><T c={look.soft} lh={1.2}>{less ? `${mins - less} min, was ${mins}` : `${mins} min`}</T></Box>{gives === 'warm' ? mine('warm') : null}</Box>); })}
       {mine('end')}{slot === 'free' || onSlot ? <Box g={4} mt={10}>{slot === 'free' ? <Soft>Thursday and Saturday</Soft> : null}{mine('free')}</Box> : null}
     </Box>
   );
@@ -74,16 +74,16 @@ export default function V3({ start }: VersionProps) {
     else if (ready) keep.change({ view: 'plan', tab: 'plan', done: true, log, tryNext: true }, 'Friday’s slot is for trying the whole thing', { done: true, log });
     else keep.set({ view: 'plan', tab: 'plan', done: true, log });
   }} />;
-  if (s.view === 'real' && m) return <RealTry move={m.id} back="Plan" lead="First thing today, while you’re fresh" onDid={() => keep.set({ view: 'can' })} onNearly={() => keep.change({ view: 'plan', done: true, step: 3 }, 'Friday practises the step before it')} onNot={() => keep.set({ view: 'plan' })} />;
+  if (s.view === 'real' && m) return <RealTry move={m.id} back="Plan" lead="First thing today, while you’re fresh" onDid={() => keep.set({ view: 'can' })} onNearly={() => keep.change({ view: 'plan', done: true, step: 3 }, 'Friday practices the step before it')} onNot={() => keep.set({ view: 'plan' })} />;
   if (s.view === 'can' && m) return <CanDo move={m.id} onPick={(k) => keep.change({ view: 'plan', tab: 'plan', move: null, done: false }, /Leave/.test(k) ? BACK[s.slot] : k)}><Soft>It took a few minutes of the workouts you were doing anyway.</Soft></CanDo>;
   if (s.tab !== 'plan') return <Elsewhere tab={s.tab} onGo={go} entry={s.tab === 'today' && m ? <Tap label="Open today’s workout" onPress={() => go('plan')}><Soft>{`Starts with ${m.steps[s.step].minutes} minutes toward ${m.short.toLowerCase()}`}</Soft></Tap> : undefined} />;
   const x = m?.steps[s.step];
   return (
     <Stage id="plan" tabs={<Tabs at="plan" onGo={go} />} foot={m ? s.done ? <Btn kind="quiet" label="On to press" onPress={() => go('workout')} /> : <Btn label="Start with this" onPress={() => keep.set({ view: 'set' })} /> : <Btn kind="quiet" icon="plus" label="Make room for something new" onPress={() => keep.set({ view: 'pick' })} />}>
-      <Soft>Wednesday 30 December</Soft><Title>Upper body, 40 minutes</Title><Undo said={keep.said} onUndo={keep.undo} />
+      <Soft>Wednesday, December 30</Soft><Title>Upper body, 40 minutes</Title><Undo said={keep.said} onUndo={keep.undo} />
       {s.missed && m ? <Rise><Box p={14} mt={8} r={look.radius} bg={look.wash} g={4}><T f="strong">You missed two workouts, so nothing moved.</T><T>{`Same step today, ${amount(m.steps[s.step], 0.5)} a set. Friday is back to normal.`}</T></Box></Rise> : null}
       <Box mt={12}><Stack move={s.move} step={s.step} slot={s.slot} said={!x ? '' : s.done ? (s.tryNext ? 'Done. Friday: the whole thing' : 'Done. Next on Friday') : `3 sets, ${amount(x, s.missed ? 0.5 : 1)}`} /></Box>
-      {m && x ? <Box mt={6}><More label="How it moves on"><T>{`Three full sets, two workouts running, bring the next step. You can undo it here.`}</T>{m.steps.map((y, i) => <Tap key={y.pose} label={`${y.name}${i === s.step ? ', now' : '. Move here'}`} onPress={() => { if (i !== s.step) keep.change({ step: i, log: [] }, `Now: ${y.short.toLowerCase()}`); }}><Box row g={10} al="center"><I name={i < s.step ? 'check' : i === s.step ? 'circle-dot' : 'circle-dashed'} size={18} c={i <= s.step ? look.accent : look.soft} /><T f={i === s.step ? 'strong' : 'body'}>{y.short}</T></Box></Tap>)}<Box row g={16} wrap><Btn kind="text" left label="Move it in the workout" onPress={() => keep.set({ view: 'where' })} /><Btn kind="text" left label="Try the whole thing" onPress={() => keep.set({ view: 'real' })} /><Btn kind="text" left label="Take it out" onPress={() => keep.change({ move: null }, BACK[s.slot])} /></Box></More></Box> : null}
+      {m && x ? <Box mt={6}><More label="How it moves on"><T>{`Three full sets, two workouts in a row, bring the next step. You can undo it here.`}</T>{m.steps.map((y, i) => <Tap key={y.pose} label={`${y.name}${i === s.step ? ', now' : '. Move here'}`} onPress={() => { if (i !== s.step) keep.change({ step: i, log: [] }, `Now: ${y.short.toLowerCase()}`); }}><Box row g={10} al="center"><I name={i < s.step ? 'check' : i === s.step ? 'circle-dot' : 'circle-dashed'} size={18} c={i <= s.step ? look.accent : look.soft} /><T f={i === s.step ? 'strong' : 'body'}>{y.short}</T></Box></Tap>)}<Box row g={16} wrap><Btn kind="text" left label="Move it in the workout" onPress={() => keep.set({ view: 'where' })} /><Btn kind="text" left label="Try the whole thing" onPress={() => keep.set({ view: 'real' })} /><Btn kind="text" left label="Take it out" onPress={() => keep.change({ move: null }, BACK[s.slot])} /></Box></More></Box> : null}
     </Stage>
   );
 }
