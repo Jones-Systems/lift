@@ -13,17 +13,17 @@ export const SKINS: Record<SkinId, Skin> = {
   standard: {
     id: 'standard', gutter: 22, buttonHigh: 56, buttonLip: 4, radius: 24,
     color: { paper: '#fcfbf7', panel: '#ffffff', ink: '#193d38', soft: '#4c6a63', line: '#d5dfdf', quiet: '#e4ecee', deep: '#cddadc', accent: '#0b6957', lip: '#084f42', on: '#ffffff', clear: '#ffffff00', scrim: '#193d3859' },
-    type: { big: [B7, 46, 50], title: [B7, 28, 33], head: [A7, 20, 26], body: [A4, 17, 24], strong: [A6, 17, 24], small: [A4, 16, 22], note: [A6, 16, 22], tab: [A6, 13, 16], button: [A7, 18, 24] },
+    type: { big: [B7, 46, 50], title: [B7, 28, 33], head: [A7, 20, 26], body: [A4, 17, 24], strong: [A6, 17, 24], small: [A4, 16, 22], note: [A6, 16, 22], tab: [A6, 15, 18], button: [A7, 18, 24] },
   },
   refined: {
     id: 'refined', gutter: 28, buttonHigh: 58, buttonLip: 0, radius: 20,
     color: { paper: '#f9f6ef', panel: '#fffdf8', ink: '#26322f', soft: '#56625d', line: '#ddd8cb', quiet: '#eeeadf', deep: '#e0dacb', accent: '#1f4d46', lip: '#1f4d46', on: '#fffdf8', clear: '#ffffff00', scrim: '#26322f59' },
-    type: { big: [N5, 46, 52], title: [N5, 32, 38], head: [N5, 23, 29], body: [A4, 18, 27], strong: [A6, 18, 26], small: [A4, 17, 24], note: [A6, 17, 24], tab: [A6, 13, 16], button: [A6, 18, 24] },
+    type: { big: [N5, 46, 52], title: [N5, 32, 38], head: [N5, 23, 29], body: [A4, 18, 27], strong: [A6, 18, 26], small: [A4, 17, 24], note: [A6, 17, 24], tab: [A6, 15, 18], button: [A6, 18, 24] },
   },
   clinical: {
     id: 'clinical', gutter: 20, buttonHigh: 52, buttonLip: 0, radius: 18,
     color: { paper: '#f7fafc', panel: '#ffffff', ink: '#1f3343', soft: '#516777', line: '#d3dfe7', quiet: '#e5edf3', deep: '#d0dee8', accent: '#2a648c', lip: '#2a648c', on: '#ffffff', clear: '#ffffff00', scrim: '#1f334359' },
-    type: { big: [B7, 50, 52], title: [A7, 25, 30], head: [A7, 18, 23], body: [A4, 16, 22], strong: [A6, 16, 22], small: [A4, 16, 21], note: [A6, 16, 21], tab: [A6, 13, 16], button: [A7, 17, 22] },
+    type: { big: [B7, 50, 52], title: [A7, 25, 30], head: [A7, 18, 23], body: [A4, 16, 22], strong: [A6, 16, 22], small: [A4, 16, 21], note: [A6, 16, 21], tab: [A6, 15, 18], button: [A7, 17, 22] },
   },
 };
 

@@ -84,7 +84,7 @@ function Status() {
     </View>
   );
 }
-/** The first three tabs never move. A part's tab joins after them and leaves with it. */
+/** The first three tabs are always first. A part's tab joins after them and leaves with it. Each takes the room its word needs, so five fit. */
 function TabBar() {
   const { s, screen, go, extra, version } = useApp(), { x } = useLook(), tabs = tabsOf(version.seen?.({ s, extra }) ?? s.level);
   return (
@@ -93,7 +93,7 @@ function TabBar() {
         {tabs.map((id) => {
           const on = screen === id;
           return (
-            <Tap key={id} role="tab" on={on} testID={`cmo-tab-${id}`} label={TABS[id].label} onPress={() => go(id)} style={x('fill center mid gap-2 minh-52')}>
+            <Tap key={id} role="tab" on={on} testID={`cmo-tab-${id}`} label={TABS[id].label} onPress={() => go(id)} style={x('grow center mid gap-2 minh-52')}>
               <View style={x(`round w-54 h-32 center mid ${on ? 'bg-deep' : ''}`)}><Icon name={TABS[id].icon} c={on ? 'ink' : 'soft'} /></View>
               <T k="tab" c={on ? 'ink' : 'soft'} lines={1}>{TABS[id].label}</T>
             </Tap>

@@ -38,7 +38,7 @@ function Glimpse({ id, level }: { id: PartId; level: Levels }) {
           : <>
             <View><T k="head">{LIFT_TITLE}</T><T k="small" c="soft">{LIFT_LINE}</T></View>
             <View style={x('bg-accent r-20 minh-40 center mid')}><T k="note" c="on">Start</T></View>
-            {todayPieces(at).map((v) => <View key={v.id} style={x(mark(v.id === id))}><T k="strong">{pieceWords(v.id).title}</T><T k="small" c="soft" lines={1}>{pieceWords(v.id).line}</T></View>)}
+            {todayPieces(at).map((v) => <View key={v.id} style={x(mark(v.id === id))}><T k="strong">{pieceWords(v.id).title}</T><T k="small" c="soft">{pieceWords(v.id).line}</T></View>)}
           </>}
       </View>
       {id === 'reminders' ? null : <View style={x('row wrap gap-4 ml--10 mr--10')}>{tabs.map((t) => <View key={t} style={x(`px-10 py-6 r-14 ${t === id ? 'bg-quiet' : ''}`)}><T k="small" c={t === id ? 'ink' : 'soft'}>{t[0].toUpperCase() + t.slice(1)}</T></View>)}</View>}
