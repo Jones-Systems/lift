@@ -33,7 +33,14 @@
 .od-day:not(.is-pinned) .od-set{background:linear-gradient(#fcf1d8,#f4dfb4)}
 .od-day:not(.is-pinned) .od-rest{background:linear-gradient(#f3d3a4,#dca583)}
 .od-day:not(.is-pinned) .od-evening{background:linear-gradient(#17403a,#0f2b28);color:var(--moon)}
-@media(min-width:1100px){.is-calm .od-moment{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:center}.is-calm .od-moment .hf-strip{justify-content:safe center}.is-calm .od-moment:nth-child(even){grid-template-columns:minmax(0,8fr) minmax(0,4fr)}.is-calm .od-moment:nth-child(even) .od-words{order:2}.is-calm .od-moment .od-words{padding-bottom:0}}
+/* Three stills side by side, all of them whole and large enough to read */
+@media(min-width:860px){
+  .is-calm .od-words{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:clamp(28px,4vw,64px);align-items:end}
+  .is-calm .od-time{grid-row:1/3}
+  .is-calm .hf-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3.4vw,56px);overflow:visible}
+  .is-calm .od-moment .hf-step{--pw:min(330px,calc((100vw - var(--gut)*2 - clamp(16px,3.4vw,56px)*2 - 16px)/3));width:100%}
+  .is-calm .od-moment .hf-step figcaption{max-width:var(--pw)}
+}
 .is-calm .od-bar{order:2}.is-calm .od-moments{order:3}
 @media(min-width:900px){.od-day:not(.is-pinned) .od-pin{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}.od-day:not(.is-pinned) .od-moments,.od-day:not(.is-pinned) .od-bar{grid-column:1/-1}}
 
@@ -137,8 +144,8 @@
 /* Large: the phone moves across the middle as the day goes on, and the words take the room it leaves */
 @media(min-width:1100px) and (min-height:501px){
   .is-pinned{--away:18.5vw;--side:calc((100vw - var(--pw))/2 - var(--gut) - clamp(36px,4.6vw,84px));--room:calc((100vw - var(--pw))/2 + var(--away) - var(--gut) - clamp(40px,5vw,96px))}
-  .is-pinned .od-phone{left:50%;margin-left:calc(var(--pw)/-2);transition:transform .8s cubic-bezier(.4,0,.15,1)}
-  .is-pinned .od-moment.is-now{transition:opacity .45s .34s}
+  .is-pinned .od-phone{left:50%;margin-left:calc(var(--pw)/-2);transition:transform .62s cubic-bezier(.45,0,.2,1)}
+  .is-pinned .od-moment.is-now{transition:opacity .4s .42s}
   .is-pinned:is([data-now="1"],[data-now="4"]) .od-phone{transform:translateX(var(--away))}
   .is-pinned[data-now="2"] .od-phone{transform:translateX(calc(var(--away)*-1))}
   .is-pinned .od-intro{position:absolute;left:var(--gut);top:17svh;width:var(--side)}
@@ -207,7 +214,25 @@
 .od-together b{display:block;font-weight:600;color:var(--moon)}
 @keyframes od-arrive{from{opacity:0}}
 @media(min-width:900px){.od-later{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:center}.od-together{min-height:clamp(380px,36vw,540px)}}
-/* The ending: the light of the next morning */
-.hf-one-day .hf-end{--dawn:clamp(320px,42vw,540px);padding-top:calc(var(--dawn)*1.02);background:linear-gradient(#0f2b28,#17352f calc(var(--dawn)*.1),#33504a calc(var(--dawn)*.25),#6a8079 calc(var(--dawn)*.43),#a3b0a9 calc(var(--dawn)*.6),#cfd3cb calc(var(--dawn)*.77),#e6e5dc calc(var(--dawn)*.94),#f1ebe0 calc(var(--dawn)*1.25),#f4ece0)}
+/* The day ends where it stands: the same quiet night, with only the phone in the light. */
+.hf-one-day .hf-end{--dawn:96px;--again:min(74vw,300px);padding-top:clamp(56px,7vw,110px);background:radial-gradient(52% 50% at 76% 58%,#1d4a43,rgba(29,74,67,0)),linear-gradient(var(--night),#12332f);color:var(--moon)}
+.hf-one-day .hf-end .hf-small{color:#b9cbc4}
+.hf-one-day .hf-end .hf-button{background:var(--moon);color:#12332f}
+.hf-one-day .hf-end .hf-button:hover{background:#fff}
+.hf-one-day .hf-end :focus-visible{outline-color:var(--glow)}
+.hf-one-day .hf-small{margin-top:44px}
+/* The phone as it was left, on its way back to the working one */
+.od-again{display:block;height:400px;margin:40px 0 -40px;overflow:hidden;text-decoration:none;color:inherit}
+.od-again[hidden]{display:none}
+.od-again .hf-step{--pw:var(--again);width:var(--again);margin:0 auto;padding-top:6px;transition:transform .35s cubic-bezier(.3,.7,.2,1)}
+.od-again figcaption{display:none}
+@media(hover:hover){.od-again:hover .hf-step,.hf-end:has(.hf-button:hover) .od-again .hf-step{transform:translateY(-8px)}}
+.is-awake .hf-end{display:flex;flex-direction:column;align-items:flex-start}
+.is-awake .od-again{order:2;align-self:center}
+@media(min-width:760px){
+  .hf-one-day .hf-end{--again:clamp(280px,24.5vw,380px)}
+  .is-awake .hf-end{justify-content:center;min-height:calc(var(--again)*2.02 + var(--dawn)*.42 + 70px);padding-right:calc(max(var(--gut),14vw) + var(--again) + 60px);padding-bottom:56px}
+  .od-again{position:absolute;right:max(var(--gut),14vw);top:calc(var(--dawn)*.42);height:auto;margin:0;overflow:visible}
+}
 @media(prefers-reduced-motion:reduce){.od-together canvas{animation:none}}
 .is-pinned[data-now="4"] :is(.od-bar,.hf-controls) :focus-visible{outline-color:#ffe7b3}

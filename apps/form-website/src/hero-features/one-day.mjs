@@ -29,5 +29,5 @@ export const oneDay = () => heroPage('hero-one-day', {
     <div class="od-later-words"><p class="od-soon">Coming later</p><h2 id="od-later-title">The same hour,<br>each on your own plan.</h2><p class="od-line">Train alongside people you know. Everyone starts together, and everyone keeps the movements that suit them.</p></div>
     <div class="od-together" data-together hidden aria-hidden="true"></div>
   </section>`,
-  ending: `<h2>Now try it with your own day.</h2><p class="hf-lead">The phone on this page works. Make a plan in it, then scroll: the rest of the day follows what you chose.</p><a class="hf-button" href="#od-title" data-try>Use the phone</a>`,
+  ending: `<h2>Now try it with your own day.</h2><p class="hf-lead">The phone on this page works. Make a plan in it, then scroll: the rest of the day follows what you chose.</p><a class="hf-button" href="#od-title" data-try>Use the phone</a><a class="od-again" href="#od-title" data-try tabindex="-1" aria-hidden="true" hidden></a>`,
 });
