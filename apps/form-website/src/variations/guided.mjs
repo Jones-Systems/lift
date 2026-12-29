@@ -61,8 +61,8 @@ const walk = session => {
 const weekSection = () => {
   const list = week(usual), today = list.find(day => day.today);
   return `<section class="g-week v-container" aria-labelledby="g-week-title">
-  <div class="g-week-words"><h2 id="g-week-title">A change today, and the week still holds</h2><p>When a day gets shorter or calmer, the rest of the week makes room for it. Try it here.</p>
-    <div class="g-week-try" role="group" aria-label="Change Wednesday"><button type="button" data-day-state='${e(JSON.stringify(usual))}' aria-pressed="true">Usual Wednesday</button><button type="button" data-day-state='${e(JSON.stringify(days[0].state))}' aria-pressed="false">Only 20 minutes</button><button type="button" data-day-state='${e(JSON.stringify(days[2].state))}' aria-pressed="false">Calmer Wednesday</button></div>
+  <div class="g-week-words"><h2 id="g-week-title">A change today, and the week still holds</h2><p>When a day gets shorter or calmer, the rest of the week makes room for it. Try it on this Wednesday.</p>
+    <div class="g-week-try" role="group" aria-label="Change Wednesday"><button type="button" data-day-state='${e(JSON.stringify(usual))}' aria-pressed="true">As usual</button><button type="button" data-day-state='${e(JSON.stringify(days[0].state))}' aria-pressed="false">20 minutes</button><button type="button" data-day-state='${e(JSON.stringify(days[2].state))}' aria-pressed="false">Calmer</button></div>
     <div class="g-change"><p data-change-line>${e(changeLine(usual))}</p>${undo('data-undo', 'Undo the last change')}</div>
   </div>
   <div class="g-week-chart"><p class="g-chart-title">Minutes each day</p><div class="g-days" data-week>${list.map(day => day.minutes ? `<button type="button" class="g-dayb" data-day-id="${day.id}" aria-pressed="${day.today}" style="--m:${day.minutes}" aria-label="${day.name}, ${day.minutes} minutes"><span class="g-day-num">${day.minutes}</span><span class="g-day-bar"></span><span class="g-day-name">${day.name.slice(0, 3)}</span></button>` : `<div class="g-dayb" data-day-id="${day.id}" style="--m:0"><span class="g-day-num"></span><span class="g-day-bar"></span><span class="g-day-name">${day.name.slice(0, 3)}</span></div>`).join('')}</div>
@@ -82,7 +82,7 @@ const idea = demo => `<section class="g-idea v-container" id="demo" aria-labelle
   <div class="g-idea-words"><h2 id="g-idea-title">Look around the rest of Form</h2>
     <dl><div><dt>Begin with your day</dt><dd>Your goals, the time you have and the equipment around you are the starting point.</dd></div><div><dt>See what changed, and why</dt><dd>Every adjustment comes with its reason. You can look it over and put the details right.</dd></div><div><dt>Keep the thread</dt><dd>Guided sessions and the sets you log join up with progress you can look back on.</dd></div></dl>
     <p class="g-links"><a href="/variations/guided/how-it-works/">How Form is taking shape</a><a href="/variations/guided/use-cases/">Other starting points</a></p></div>
-  ${demo}
+  ${demo.replace(/<td>(\d)<\/td>/g, '<td><span class="g-tally" style="--n:$1"></span>$1</td>')}
 </section>`;
 
 const reading = articles => `<section class="g-reading v-container" aria-labelledby="g-reading-title">
