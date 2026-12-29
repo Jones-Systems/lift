@@ -1,0 +1,58 @@
+// Between two sets. The room breathes at an easy pace, the seconds stand alone, and what comes next is already in view.
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useEffect } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Person } from './body/Person';
+import { useFlow } from './flow';
+import { gap, size } from './settings';
+import { Button, Txt, Undo, useEnv } from './ui';
+import { rowAt, rowText, type Change, type Session } from './workout-model';
+import { Arrive, Roll, useLeft, type WorkoutClock } from './workout-parts';
+
+export function RestView({ session, send, clock, inward, onSkip }: { session: Session; send: (c: Change) => void; clock: WorkoutClock; inward: boolean; onSkip: () => void }) {
+  const { answers } = useFlow(), { calm, big } = useEnv(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), small = height < 640, next = session.parts[session.at.part], row = rowAt(session), done = session.from ? session.parts[session.from.part] : null, same = session.from?.part === session.at.part;
+  const body = (
+    <>
+      {done && session.from ? <Arrive y={-10} style={s.logged}><View style={s.fill} accessibilityLiveRegion="polite"><Txt role="smallStrong">{`Set ${session.from.set + 1} logged`}</Txt><Txt role="small" soft>{rowText(rowAt(session, session.from), done.move, answers.unit)}</Txt></View><Undo testID="on16-workout-undo" onPress={() => send(session.note ? { type: 'undo' } : { type: 'go', to: session.from! })} label={session.note ? 'Undo' : 'Change'} /></Arrive> : null}
+      <View style={[s.middle, !big && s.fill]}>
+        <Breath inward={inward} />
+        <Left clock={clock} small={small} />
+        <View style={s.quarter}>
+          <Quarter label="− 15 s" a11y="15 seconds less" testID="on16-rest-less" onPress={() => clock.setLeft(clock.left - 15)} /><Txt role="small" soft align="center" style={s.shrink}>seconds left</Txt><Quarter label="+ 15 s" a11y="15 seconds more" testID="on16-rest-more" onPress={() => clock.setLeft(clock.left + 15)} />
+        </View>
+      </View>
+      <Arrive y={20} style={s.next}>
+        <Person move={next.move.figure} mode={calm ? 'still' : 'play'} at={1} easier={next.move.easier} tone="deep" person="one" reduceMotion={calm} label={`${next.move.name}, shown by a person`} style={{ width: small ? 82 : 116, height: small ? 92 : 136 }} />
+        <View style={s.fill} testID="on16-rest-next"><Txt role="small" soft>{same ? `Next, set ${session.at.set + 1} of ${next.sets.length}` : 'Next movement'}</Txt><Txt role="heading">{next.move.name}</Txt><Txt role="small">{rowText(row, next.move, answers.unit)}</Txt></View>
+      </Arrive>
+      <View style={s.actions}><Button kind="soft" icon="arrow-left" label="Back" onPress={() => send({ type: 'back' })} testID="on16-step-back" /><Button fill label="Skip rest" onPress={onSkip} testID="on16-rest-skip" /></View>
+    </>
+  );
+  const pad = { paddingBottom: insets.bottom + gap.s12 };
+  return big ? <ScrollView style={s.fill} contentContainerStyle={[s.column, pad]} showsVerticalScrollIndicator={false}>{body}</ScrollView> : <View style={[s.fill, s.column, pad]}>{body}</View>;
+}
+
+function Left({ clock, small }: { clock: WorkoutClock; small: boolean }) {
+  const left = useLeft(clock), { scale } = useEnv(), k = small ? 0.62 : left > 99 ? 0.86 : 1.04, fit = Math.min(scale, 1.2) * k;
+  return <View accessible accessibilityRole="timer" accessibilityLabel={`${left} seconds of rest left`}><Roll value={Math.round(left / 15)}><Txt role="clock" align="center" testID="on16-rest-left" style={{ fontSize: 148 * fit, lineHeight: 150 * fit }}>{left}</Txt></Roll></View>;
+}
+function Quarter({ label, a11y, onPress, testID }: { label: string; a11y: string; onPress: () => void; testID: string }) {
+  const { tone } = useEnv();
+  return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={a11y} onPress={onPress} style={({ pressed }) => [s.quarterButton, { backgroundColor: pressed ? tone.liftOn : tone.lift }]}><Txt role="strong">{label}</Txt></Pressable>;
+}
+/** The two words change places with the light. With reduced motion one still sentence takes their place. */
+function Breath({ inward }: { inward: boolean }) {
+  const { calm } = useEnv(), k = useSharedValue(inward ? 1 : 0);
+  useEffect(() => { k.value = withTiming(inward ? 1 : 0, { duration: 900 }); }, [inward, k]);
+  const a = useAnimatedStyle(() => ({ opacity: Math.max(0, k.value * 2 - 1) })), b = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - k.value * 2) }));
+  if (calm) return <Txt soft align="center">Breathe at your own pace</Txt>;
+  return <View accessible accessibilityLabel="An easy breath: five seconds in, five seconds out"><Reanimated.View style={a}><Txt role="heading" align="center">Breathe in</Txt></Reanimated.View><Reanimated.View style={[StyleSheet.absoluteFill, b]}><Txt role="heading" align="center">Breathe out</Txt></Reanimated.View></View>;
+}
+
+const s = StyleSheet.create({
+  fill: { flex: 1 }, shrink: { flexShrink: 1 }, column: { paddingHorizontal: size.gutter, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },
+  logged: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, minHeight: size.target }, middle: { justifyContent: 'center', gap: gap.s4 },
+  quarter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gap.s16 }, quarterButton: { minWidth: 88, minHeight: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: gap.s12 },
+  next: { flexDirection: 'row', alignItems: 'center', gap: gap.s16, paddingVertical: gap.s8 }, actions: { flexDirection: 'row', gap: gap.s12, paddingTop: gap.s4 },
+});

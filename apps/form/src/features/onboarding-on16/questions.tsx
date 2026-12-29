@@ -11,7 +11,7 @@ import {
   type Answers, type Asked, type Minutes, type Reply as ReplyText,
 } from './model';
 import { gap, size } from './settings';
-import { Button, Chip, Chips, Help, Opens, Ruler, SourceButton, Stops, Txt, Undo, useEnv } from './ui';
+import { Button, Chip, Chips, Help, Opens, Ruler, SourceButton, Span, Stops, Tabs, Txt, Undo, useEnv } from './ui';
 import { Track } from './track';
 
 export function Title({ children, lead, help }: { children: string; lead?: string; help?: ReactNode }) {
@@ -73,6 +73,7 @@ export function Expect() {
         <Txt role="heading">{stage.title}</Txt>
         <Txt>{stage.feel}</Txt>
         <View style={s.life}><Txt role="smallStrong">On an ordinary day</Txt><Txt soft>{stage.life}</Txt></View>
+        {stage.span ? <View style={s.life}><Txt role="small" soft>{stage.span.title}</Txt><Span data={stage.span} /></View> : null}
         <SourceButton id={stage.fact} />
       </Opens>
       <Txt role="small" soft>People differ a lot. These come from studies, not from Form, and they are not a promise.</Txt>
@@ -101,7 +102,7 @@ export function PlaceScreen() {
   return (
     <>
       <Title lead="Choose what is there. The session below follows along.">Where will you train?</Title>
-      <Chips single label="Place" testID="on16-place" options={PLACES} selected={answers.place ? [answers.place] : []} onToggle={(place) => update({ place }, true)} />
+      <Chips row single label="Place" testID="on16-place" options={PLACES} selected={answers.place ? [answers.place] : []} onToggle={(place) => update({ place }, true)} />
       <View style={s.group}>
         <Txt role="strong">What do you have there?</Txt>
         <Chips label="Equipment" testID="on16-kit" options={KITS} selected={answers.kit} onToggle={(k) => update({ kit: toggle(answers.kit, k) }, true)} />
@@ -118,11 +119,11 @@ export function Week() {
   return (
     <>
       <Title lead="Two days is a good place to begin. You can change this any week.">What fits your week?</Title>
-      <View style={s.week}>{DAYS.map((d) => { const on = answers.days.includes(d.id); return <Chip key={d.id} grow title={d.short.slice(0, 2)} a11y={d.name} on={on} onPress={() => update({ days: toggleDay(answers.days, d.id) }, true)} testID={`on16-day-${d.id}`} />; })}</View>
+      <View style={s.week}>{DAYS.map((d) => { const on = answers.days.includes(d.id); return <Chip key={d.id} grow title={d.short.slice(0, 1)} a11y={d.name} on={on} onPress={() => update({ days: toggleDay(answers.days, d.id) }, true)} testID={`on16-day-${d.id}`} />; })}</View>
       <Opens key={n === 1 ? 'one' : n > 4 ? 'many' : 'few'}><Txt role="small" soft>{advice}</Txt>{n ? <SourceButton id={n === 1 ? 'weekly' : 'twice'} /> : null}</Opens>
       <View style={s.group}>
         <Txt role="strong">How long can a session be?</Txt>
-        <Chips single label="Session length" testID="on16-minutes" options={LENGTHS.map((l) => ({ id: String(l.id), title: l.title }))} selected={[String(answers.minutes)]} onToggle={(m) => update({ minutes: Number(m) as Minutes }, true)} />
+        <Chips row single label="Session length" testID="on16-minutes" options={LENGTHS.map((l) => ({ id: String(l.id), title: l.title }))} selected={[String(answers.minutes)]} onToggle={(m) => update({ minutes: Number(m) as Minutes }, true)} />
       </View>
       <View style={[s.session, { backgroundColor: tone.lift }]} accessibilityLiveRegion="polite">
         <View style={s.sessionHead}><Txt role="heading" style={s.fill}>{first ? `First workout: ${DAYS.find((d) => d.id === first.day)!.name}` : 'No day chosen yet'}</Txt>{before ? <Undo onPress={undo} testID="on16-undo" /> : null}</View>
@@ -138,14 +139,14 @@ export function Rules() {
   return (
     <>
       <Title lead="Form’s rules come from published research. Pick one and follow it into your plan.">From a study to your plan</Title>
-      <Chips single label="Rule" testID="on16-rule" options={RULES} selected={[id]} onToggle={setId} />
+      <Tabs label="Rule" testID="on16-rule" options={RULES} value={id} onChange={setId} />
       <View style={s.chain}>
         <Step n={0} id={id} label={f.kind}><Txt>{f.says}</Txt></Step>
         <Step n={1} id={id} label="What to keep in mind"><Txt soft>{f.limit}</Txt></Step>
         <Step n={2} id={id} label="So in your plan" last><Txt role="strong">{rule.choice(answers)}</Txt></Step>
       </View>
       <View style={s.pair}>
-        <SourceButton id={rule.fact} label="Open the source" />
+        <View style={{ paddingVertical: gap.s8 }}><SourceButton id={rule.fact} /></View>
         <Button kind="plain" label="What Form doesn’t know" testID="on16-unknown" onPress={() => openSheet({ title: 'What Form doesn’t know or do', testID: 'unknown-sheet', body: <View style={{ gap: gap.s16 }}>{NOT_KNOWN.map((line) => <View key={line} style={s.nameRow}><View style={[s.nameDot, { backgroundColor: tone.line, marginTop: 10 }]} /><Txt style={s.fill}>{line}</Txt></View>)}</View> })} />
       </View>
     </>
@@ -220,7 +221,7 @@ export function Weight() {
   return (
     <>
       <Title lead="It has one use: rising from a chair then counts toward the total you lift.">Your weight, if you’d like</Title>
-      <Chips single label="Unit" testID="on16-unit" options={[{ id: 'lb', title: 'Pounds' }, { id: 'kg', title: 'Kilograms' }]} selected={[answers.unit]} onToggle={(unit) => { if (unit !== answers.unit) update({ unit, weight: answers.weight === null ? null : Math.round(unit === 'kg' ? answers.weight * 0.4536 : answers.weight / 0.4536) }); }} />
+      <Chips row single label="Unit" testID="on16-unit" options={[{ id: 'lb', title: 'Pounds' }, { id: 'kg', title: 'Kilograms' }]} selected={[answers.unit]} onToggle={(unit) => { if (unit !== answers.unit) update({ unit, weight: answers.weight === null ? null : Math.round(unit === 'kg' ? answers.weight * 0.4536 : answers.weight / 0.4536) }); }} />
       <Ruler testID="on16-weight" label="Your weight" value={value} min={kg ? 35 : 80} max={kg ? 200 : 440} labelEvery={10} spacing={12} unit={kg ? 'kilograms' : 'pounds'} onChange={(weight) => update({ weight })} />
       <View style={[s.session, { backgroundColor: tone.lift }]} accessibilityLiveRegion="polite">
         <Txt role="heading">{answers.weight === null ? 'Left blank for now' : `${(reps * value).toLocaleString('en-US')} ${answers.unit}`}</Txt>
@@ -236,6 +237,6 @@ const s = StyleSheet.create({
   fill: { flex: 1 }, title: { gap: gap.s8 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: gap.s12 }, reply: { gap: gap.s8 }, group: { gap: gap.s12 }, left: { alignSelf: 'flex-start', paddingHorizontal: 0 },
   stage: { gap: gap.s12 }, life: { gap: gap.s4 }, session: { borderRadius: size.round, padding: gap.s20, gap: gap.s8 }, sessionHead: { flexDirection: 'row', alignItems: 'center', gap: gap.s8, minHeight: 32 },
   names: { gap: gap.s8 }, nameRow: { flexDirection: 'row', alignItems: 'flex-start', gap: gap.s12 }, nameDot: { width: 7, height: 7, borderRadius: 4, marginTop: 8 },
-  week: { flexDirection: 'row', gap: 5, marginHorizontal: -4 }, pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },
+  week: { flexDirection: 'row', gap: 5, marginHorizontal: -4 }, pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginRight: -gap.s12 },
   chain: { marginTop: gap.s4 }, step: { flexDirection: 'row', gap: gap.s16 }, thread: { width: 16, alignItems: 'center', paddingTop: 7 }, threadDot: { width: 9, height: 9, borderRadius: 5 }, threadLine: { width: 2, flex: 1, borderRadius: 1, marginTop: 6, marginBottom: -2 }, stepBody: { flex: 1, gap: gap.s4, paddingBottom: gap.s24 }, stepLast: { paddingBottom: 0 },
 });

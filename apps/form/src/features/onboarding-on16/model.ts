@@ -107,12 +107,15 @@ export const list = (words: readonly string[]): string => (words.length < 2 ? wo
 
 /* ---------------- what usually comes first ---------------- */
 
-export type Stage = Readonly<{ id: string; when: string; title: string; feel: string; life: string; fact: FactId }>;
+export type Stage = Readonly<{ id: string; when: string; title: string; feel: string; life: string; fact: FactId; /** A range from the study, drawn to scale. */ span?: { scale: number; from: number; to: number; low: string; high: string; typical?: { at: number; text: string }; says: string; title: string } }>;
 export const STAGES: readonly Stage[] = [
   { id: 'first', when: 'First session', title: 'Easier than you may expect', feel: 'You stop each set with something left. Some soreness over the next days is common, and lighter work is fine meanwhile.', life: 'You know the movements, and the stairs may remind you that you did them.', fact: 'harm' },
-  { id: 'weeks', when: 'First weeks', title: 'The movements become yours', feel: 'Form keeps these weeks light and works on skill first: slower, smoother, less to think about. A missed week is fine. You pick up near where you were.', life: 'You get up from the table and notice that you didn’t reach for it.', fact: 'habit' },
-  { id: 'months', when: 'Two to three months', title: 'Strength you can compare', feel: 'Several studies measure again around now. On the same program some people change a lot and some very little.', life: 'You repeat a check-in and see your own two marks, side by side.', fact: 'range' },
-  { id: 'year', when: 'A year', title: 'A part of the week', feel: 'In one large set of gym records, people who trained once a week were clearly stronger after a year. By now it is mostly about keeping it pleasant.', life: 'Tuesday has its half hour, like the news or the market.', fact: 'weekly' },
+  { id: 'weeks', when: 'First weeks', title: 'The movements become yours', feel: 'Form keeps these weeks light and works on skill first: slower, smoother, less to think about. A missed week is fine. You pick up near where you were.', life: 'You get up from the table and notice that you didn’t reach for it.', fact: 'habit',
+    span: { title: 'Days until a new habit settled', scale: 260, from: 18, to: 254, low: '18', high: '254 days', typical: { at: 60, text: 'often about two months' }, says: 'New habits settled after anywhere from 18 to 254 days, often about two months.' } },
+  { id: 'months', when: 'Three months', title: 'Strength you can compare', feel: 'Several studies measure again around now. On the same program some people change a lot and some very little.', life: 'You repeat a check-in and see your own two marks, side by side.', fact: 'range',
+    span: { title: 'Strength gained by 585 people on one 12-week program', scale: 250, from: 0, to: 250, low: '0%', high: '250%', says: 'Strength gains ranged from 0% to 250% among 585 people on the same 12-week program.' } },
+  { id: 'year', when: 'A year', title: 'A part of the week', feel: 'In one large set of gym records, people who trained once a week were clearly stronger after a year. By now it is mostly about keeping it pleasant.', life: 'Tuesday has its half hour, like the news or the market.', fact: 'weekly',
+    span: { title: 'Strength gained in a first year, one session a week', scale: 100, from: 30, to: 50, low: '30%', high: '50%', says: 'Roughly 30 to 50% more strength in the first year, in gym records of 14,690 adults.' } },
 ];
 
 /* ---------------- how a study becomes a choice ---------------- */
@@ -122,8 +125,8 @@ const DAY_NAME = (d: Day) => DAYS.find((x) => x.id === d)!.name;
 export const RULES: readonly Rule[] = [
   { id: 'twice', title: 'How often', fact: 'twice', choice: (a) => (a.days.length >= 2 ? `Each of your ${a.days.length} days works legs, pushing and pulling, so every major muscle group comes up at least twice a week.` : `You chose one day, ${a.days.map(DAY_NAME).join('')}. It works legs, pushing and pulling. A second day is there when you want it.`) },
   { id: 'short', title: 'How hard', fact: 'shortOfFailure', choice: () => 'Your sets end while you could still do one or two more. If a set feels like the limit, the next one gets lighter.' },
-  { id: 'yours', title: 'Compared with whom', fact: 'range', choice: () => 'People differ so much on one program that an average says little about you. Form compares you only with your own earlier marks.' },
-  { id: 'enjoy', title: 'Which movements', fact: 'enjoyment', choice: () => 'Any movement you don’t care for can be swapped for another that trains the same muscles.' },
+  { id: 'yours', title: 'Whose pace', fact: 'range', choice: () => 'People differ so much on one program that an average says little about you. Form compares you only with your own earlier marks.' },
+  { id: 'enjoy', title: 'Which moves', fact: 'enjoyment', choice: () => 'Any movement you don’t care for can be swapped for another that trains the same muscles.' },
 ];
 export const NOT_KNOWN: readonly string[] = [
   'Form can’t see your health history, and it can’t tell why something hurts.',
@@ -135,10 +138,10 @@ export const NOT_KNOWN: readonly string[] = [
 /* ---------------- check-ins ---------------- */
 
 export const REACH_LEVELS = [
-  { title: 'Below my shoulders', at: 0.32, plain: 'below the shoulders' },
-  { title: 'Shoulder height', at: 0.5, plain: 'at shoulder height' },
-  { title: 'Above my eyes', at: 0.76, plain: 'above your eyes' },
-  { title: 'Beside my ears', at: 1, plain: 'beside your ears' },
+  { title: 'Below my shoulders', short: 'Lower', at: 0.32, plain: 'below the shoulders' },
+  { title: 'Shoulder height', short: 'Shoulder height', at: 0.5, plain: 'at shoulder height' },
+  { title: 'Above my eyes', short: 'Above my eyes', at: 0.76, plain: 'above your eyes' },
+  { title: 'Beside my ears', short: 'Beside my ears', at: 1, plain: 'beside your ears' },
 ] as const;
 export const RISE_MEMORY = [
   { value: 4, easier: true, title: 'I push up with my hands', plain: 'with your hands' },
@@ -167,12 +170,12 @@ export const CHECKS: readonly Check[] = [
     id: 'balance', name: 'Standing on one leg', ask: 'How long is it comfortable to stand on one leg?', takes: 'Up to 30 seconds, beside a counter', move: 'balance',
     how: 'Stand tall beside the counter. Lift one foot a little behind you. Put it down whenever you want to.',
     safe: ['Stay within reach of a counter, not a chair on wheels.', 'Clear the floor around you.', 'If you’ve fallen lately or feel dizzy, answer from memory instead.'],
-    easier: { off: 'Hand near the counter', on: 'Fingertips on it', note: 'Rest your fingertips on the counter the whole time.' },
+    easier: { off: 'Hand nearby', on: 'Fingertips on it', note: 'Rest your fingertips on the counter the whole time.' },
     memory: 'Lately, how long can you stand on one leg?', tells: 'It sets how long each balance hold lasts, and whether you hold on.',
   },
   {
     id: 'reach', name: 'Raising both arms', ask: 'How high do your arms go comfortably?', takes: 'A few seconds, no equipment', move: 'reach',
-    how: 'Stand or sit tall. Raise both arms in front of you as high as is comfortable, then choose the height that matches.',
+    how: 'Stand or sit tall. Raise both arms in front of you as high as is comfortable, then slide to the height that matches.',
     safe: ['Move slowly, and stop before anything hurts.', 'Sitting down is fine.', 'No need to stretch further than feels natural.'],
     easier: { off: 'Standing', on: 'Seated', note: 'Sit tall, both feet on the floor.' },
     memory: 'When you reach for a high shelf, how high do your arms go?', tells: 'It decides whether you press overhead or at chest height.',

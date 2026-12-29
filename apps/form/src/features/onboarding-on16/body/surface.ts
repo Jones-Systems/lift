@@ -5,7 +5,7 @@ import type { AnatomyHeader } from '../../shared/figure3d/body';
 import type { Figure } from './asset';
 import type { Build } from './looks';
 
-export type Surface = { pos: Float32Array; nor: Float32Array; /** Openness to the light, free, share of arm, share of head. */ extra: Float32Array };
+export type Surface = { pos: Float32Array; /** The bare body standing still, with its points slid to the hems. The shader paints by it. */ rest: Float32Array; nor: Float32Array; /** Openness to the light, how much of it returns when a limb is lifted, share of arm, share of head. */ extra: Float32Array };
 /** The left eyeball. */
 export const EYE = [0.0329, 1.5780, 0.1218], EYE_R = 0.0144;
 /** Heights of the hems on the body standing still, in metres. */
@@ -25,9 +25,11 @@ export function swell(row: ArrayLike<number>, bind: readonly number[][], names: 
   return up.map((u) => u * SWELL.share * Math.max(0, rise - SWELL.from));
 }
 
-export function normals(p: Float32Array, f: Uint32Array): Float32Array {
+/** `off` marks the hems: the narrow ledge under a hem does not bend the light on the cloth above it or on what lies below. */
+export function normals(p: Float32Array, f: Uint32Array, off?: Float32Array): Float32Array {
   const n = new Float32Array(p.length);
   for (let i = 0; i < f.length; i += 3) {
+    if (off) { const u = off[f[i]], v = off[f[i + 1]], w = off[f[i + 2]]; if ((u === 0 || v === 0 || w === 0) && (u > 0 || v > 0 || w > 0)) continue; }
     const a = f[i] * 3, b = f[i + 1] * 3, c = f[i + 2] * 3, ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
     const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
     for (const o of [a, b, c]) { n[o] += x; n[o + 1] += y; n[o + 2] += z; }
@@ -61,20 +63,22 @@ function down(x: number, y: number, z: number): number {
 }
 /** Below 0 inside the top: how far a point lies past its neckline, hem or cuff, in metres. */
 export function topAt(x: number, y: number, z: number, arm: number, cut: number): number {
-  return arm > 0.5 ? down(x, y, z) - cut : Math.max(y - 1.432 + 0.32 * z, TOP_HEM - y);
+  return arm > 0.5 ? down(x, y, z) - cut : Math.max((y - 1.426 - 1.1 * (Math.hypot(x, z) - 0.068) + 0.28 * z) * 0.7, TOP_HEM - y);
 }
-/** Below 0 inside the hair: a line over the forehead, back at the temples, round the ear and down to the nape. */
+/** Where hair starts: the height of its edge by the way a point faces, from the forehead round the ear to the nape. */
+const EDGE: readonly (readonly [number, number])[] = [[0, 1.6545], [0.36, 1.657], [0.62, 1.661], [0.86, 1.653], [1.06, 1.628], [1.24, 1.594], [1.36, 1.5665], [1.5, 1.566], [1.62, 1.591], [1.86, 1.596], [2.04, 1.576], [2.24, 1.536], [2.5, 1.51], [3.15, 1.5]];
+/** Below 0 inside the hair. */
 export function hairAt(x: number, y: number, z: number, low: number): number {
-  const ax = Math.abs(x), front = 1.648 + 1.6 * Math.max(0, ax - 0.03) * step01(0.05, 0.09, z), side = 1.612, nape = 1.503;
-  const line = z > 0.045 ? mix(side, front, step01(0.045, 0.085, z)) : mix(nape, side, step01(-0.028, -0.006, z));
-  return line - low - y;
+  const a = Math.atan2(Math.abs(x), z - 0.045); let i = 0; while (i < EDGE.length - 2 && a > EDGE[i + 1][0]) i += 1;
+  const [p, q] = [EDGE[i], EDGE[i + 1]]; return p[1] + (q[1] - p[1]) * step01(0, 1, (a - p[0]) / (q[0] - p[0])) - low - y;
 }
 const f = (x: number) => x.toFixed(5), v3 = (v: readonly number[]) => `vec3(${v.map(f).join()})`;
 /** The same lines for the shader. */
 export const dressGLSL = `
 float down(vec3 p){ p.x=abs(p.x); return min(dot(p-${v3(SHOULDER)},${v3(UP)}),${f(ARM.upper)})+max(0.,dot(p-${v3(ELBOW)},${v3(FORE)})); }
-float topAt(vec3 p, float arm, float cut){ return arm>.5?down(p)-cut:max(p.y-1.432+.32*p.z,${f(TOP_HEM)}-p.y); }
-float hairAt(vec3 p, float low){ float ax=abs(p.x), front=1.648+1.6*max(0.,ax-.03)*smoothstep(.05,.09,p.z), line=p.z>.045?mix(1.612,front,smoothstep(.045,.085,p.z)):mix(1.503,1.612,smoothstep(-.028,-.006,p.z)); return line-low-p.y; }`;
+float topAt(vec3 p, float arm, float cut){ return arm>.5?down(p)-cut:max((p.y-1.426-1.1*(length(p.xz)-.068)+.28*p.z)*.7,${f(TOP_HEM)}-p.y); }
+const vec2 EDGE[${EDGE.length}]=vec2[](${EDGE.map(([a, b]) => `vec2(${f(a)},${f(b)})`).join()});
+float hairAt(vec3 p, float low){ float a=atan(abs(p.x),p.z-.045), y=EDGE[0].y; for(int i=0;i<${EDGE.length - 1};i++) y=mix(y,EDGE[i+1].y,smoothstep(EDGE[i].x,EDGE[i+1].x,a)); return y-low-p.y; }`;
 
 /** A tube of cloth: how far it stands off an axis, by height along it and by direction round it. */
 class Tube {
@@ -120,8 +124,26 @@ function settle(f: Uint32Array, pos: Float32Array, wear: Uint8Array, how: Float3
   }
 }
 
+/**
+ * Slides points along the body until every hem runs along whole edges of the mesh, so cloth ends in a clean line and not
+ * in a row of teeth. An edge that crosses a hem always has one end nearer to it, and that end moves.
+ */
+function alongHems(f: Uint32Array, base: Float32Array, off: Float32Array): Float32Array {
+  const out = base.slice(), best = new Float32Array(off.length).fill(9), to = new Int32Array(off.length).fill(-1), was = off.slice();
+  for (let i = 0; i < f.length; i += 1) {
+    const a = f[i], b = f[i - (i % 3) + (i + 1) % 3], p = was[a], q = was[b]; if (!(p < 0 && q > 0 || p > 0 && q < 0) || Math.abs(p) > 0.05 || Math.abs(q) > 0.05) continue;
+    const t = p / (p - q), v = t < 0.5 ? a : b, n = t < 0.5 ? b : a, k = Math.min(t, 1 - t); if (k < best[v]) { best[v] = k; to[v] = n; }
+  }
+  for (let v = 0; v < off.length; v += 1) if (to[v] >= 0) { for (let r = 0; r < 3; r += 1) out[v * 3 + r] += (base[to[v] * 3 + r] - base[v * 3 + r]) * best[v]; off[v] = 0; }
+  // The first points past a hem close up behind it, so the cloth ends in an edge with a little dark under it.
+  const sum = new Float32Array(off.length * 3), n = new Float32Array(off.length);
+  for (let i = 0; i < f.length; i += 1) for (const step of [1, 2]) { const a = f[i], b = f[i - (i % 3) + (i + step) % 3]; if (off[a] > 0 && off[b] === 0) { for (let r = 0; r < 3; r += 1) sum[a * 3 + r] += out[b * 3 + r]; n[a] += 1; } }
+  for (let v = 0; v < off.length; v += 1) if (n[v]) { for (let r = 0; r < 3; r += 1) out[v * 3 + r] += (sum[v * 3 + r] / n[v] - out[v * 3 + r]) * 0.86; off[v] *= 0.14; }
+  return out;
+}
+
 export function buildSurface(fig: Figure, bones: readonly string[], build: Build): Surface {
-  const { count, base, indices } = fig, extra = new Float32Array(count * 4), pos = base.slice(), arms = new Float32Array(count), heads = new Float32Array(count);
+  const { count, indices } = fig, extra = new Float32Array(count * 4), arms = new Float32Array(count), heads = new Float32Array(count);
   const isArm = bones.map((n) => /^(hum|ulna|rad|elbH|hand|th[ABC]|[imrl]\d)/.test(n)), isHead = bones.map((n) => n === 'head'), cut = ARM.upper + build.sleeve;
   /** 0 skin, 1 top, 2 trousers, 3 shoes, 4 hair. */
   const wear = new Uint8Array(count), ao = Float32Array.from(fig.ao);
@@ -133,10 +155,16 @@ export function buildSurface(fig: Figure, bones: readonly string[], build: Build
     const c = s < ARM.upper ? SHOULDER.map((q, i) => q + UP[i] * s) : ELBOW.map((q, i) => q + FORE[i] * (s - ARM.upper)), d = less(p, c), along = d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2], out = d.map((q, i) => q - along * axis[i]), r = size(out) || 1e-6;
     return { s, a: Math.atan2(out[2], out[0] * 0.9 + out[1] * 0.43), r, out: out.map((q) => q / r) };
   };
+  const off = new Float32Array(count);
   for (let v = 0; v < count; v += 1) {
     let arm = 0, head = 0; for (let k = 0; k < 4; k += 1) { const w = fig.weights[v * 4 + k] / 255, b = fig.bones[v * 4 + k]; if (isArm[b]) arm += w; if (isHead[b]) head += w; }
-    arms[v] = arm; heads[v] = head; const x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2];
-    wear[v] = head > 0.5 ? (hairAt(x, y, z, build.low) < 0 ? 4 : 0) : topAt(x, y, z, arm, cut) < 0 ? 1 : arm > 0.5 || y > 1.1 ? 0 : y > LEG_HEM ? 2 : 3;
+    arms[v] = arm; heads[v] = head; const x = fig.base[v * 3], y = fig.base[v * 3 + 1], z = fig.base[v * 3 + 2];
+    off[v] = head > 0.5 ? 1 : arm < 0.5 && y < 0.4 ? LEG_HEM - y : topAt(x, y, z, arm, cut); 
+  }
+  const base = alongHems(indices, fig.base, off), pos = base.slice();
+  for (let v = 0; v < count; v += 1) {
+    const arm = arms[v], head = heads[v], x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2];
+    wear[v] = head > 0.5 ? (hairAt(x, y, z, build.low) < 0 ? 4 : 0) : arm < 0.5 && y < 0.4 ? (off[v] <= 0 ? 2 : 3) : off[v] <= 0 ? 1 : arm > 0.5 || y > 1.1 ? 0 : 2;
     if (arm < 0.3 && y > 0.73) trunk.put(y, Math.atan2(z - TRUNK_Z, x), Math.hypot(x, z - TRUNK_Z));
     if (y < 0.88 && arm < 0.3) { const [cx, cz] = legAt(y); leg.put(y, Math.atan2(z - cz, Math.abs(x) - cx), Math.hypot(Math.abs(x) - cx, z - cz)); }
     if (arm > 0.4) { const o = round(x, y, z); if (o.s < 0.45) sleeve.put(o.s, o.a, o.r); }
@@ -145,8 +173,8 @@ export function buildSurface(fig: Figure, bones: readonly string[], build: Build
   trunk.fill();
   trunk.each((y, a, r) => r + build.waist * Math.exp(-(((y - 1.0) / 0.1) ** 2)) * (0.75 + 0.35 * Math.sin(a)));
   const hips = new Tube(trunk.from, trunk.step, trunk.rows, trunk.round); hips.r.set(trunk.r); hips.blur(3); hips.each((_, __, r) => r + 0.007);
-  trunk.each((_, __, r) => r + 0.011);
-  for (let i = trunk.rows - 2; i >= 0; i -= 1) for (let k = 0; k < trunk.round; k += 1) { const o = i * trunk.round + k, y = trunk.from + i * trunk.step; if (y < 1.31) trunk.r[o] = larger(trunk.r[o], trunk.r[o + trunk.round] - (y < 1 ? 0.05 : 0.16) * trunk.step, 0.003); }
+  trunk.each((_, __, r) => r + 0.009);
+  for (let i = trunk.rows - 2; i >= 0; i -= 1) for (let k = 0; k < trunk.round; k += 1) { const o = i * trunk.round + k, y = trunk.from + i * trunk.step; if (y < 1.31) trunk.r[o] = larger(trunk.r[o], trunk.r[o + trunk.round] - (y < 0.98 ? 0.1 : 0.3) * trunk.step, 0.003); }
   trunk.blur(5);
   // A knitted top keeps a few long, shallow folds between the chest and the hem.
   trunk.each((y, a, r) => r + step01(1.16, 0.92, y) * (0.0026 * Math.sin(a * 7 + 1.3 + (y - 1) * 5) + 0.0016 * Math.sin(a * 12 + 4 - (y - 1) * 9)));
@@ -161,50 +189,52 @@ export function buildSurface(fig: Figure, bones: readonly string[], build: Build
     const o = v * 3, x = base[o], y = base[o + 1], z = base[o + 2], w = wear[v], push = (by: number) => { for (let r = 0; r < 3; r += 1) pos[o + r] += up[o + r] * by; };
     if (w === 1) {
       if (arms[v] > 0.5) {
-        const q = round(x, y, z), k = step01(0.05, 0.13, q.s), to = sleeve.at(q.s, q.a); push(0.007 * (1 - k));
+        const q = round(x, y, z), k = step01(0.03, 0.11, q.s), to = sleeve.at(q.s, q.a); push(0.007 * (1 - k));
         for (let r = 0; r < 3; r += 1) pos[o + r] += q.out[r] * (r === 0 ? Math.sign(x) : 1) * (to - q.r) * k;
       } else {
-        const a = Math.atan2(z - TRUNK_Z, x), r = Math.hypot(x, z - TRUNK_Z), k = step01(1.36, 1.27, y) * (1 - step01(0.1, 0.5, arms[v])), to = mix(r, trunk.at(y, a), k); push((1 - k) * 0.006);
+        const a = Math.atan2(z - TRUNK_Z, x), r = Math.hypot(x, z - TRUNK_Z), k = step01(1.385, 1.3, y) * (1 - step01(0.1, 0.5, arms[v])), to = mix(r, trunk.at(y, a), k); push((1 - k) * 0.006);
         pos[o] += Math.cos(a) * (to - r); pos[o + 2] += Math.sin(a) * (to - r);
       }
-      how[v] = 0.5; ao[v] = mix(ao[v], 1, 0.35);
+      how[v] = off[v] === 0 ? 0 : arms[v] > 0.05 && arms[v] < 0.95 ? 0.8 : 0.6; ao[v] = mix(ao[v], 1, 0.35);
     } else if (w === 2) {
       const s = Math.sign(x) || 1, [cx, cz] = legAt(y), ax = Math.abs(x), a = Math.atan2(z - cz, ax - cx), r = Math.hypot(ax - cx, z - cz), b = Math.atan2(z - TRUNK_Z, x), k = step01(0.82, 0.68, y), h = Math.hypot(x, z - TRUNK_Z), hip = hips.at(y, b);
       const lx = Math.max(0.003, cx + Math.cos(a) * leg.at(y, a)) * s, lz = cz + Math.sin(a) * leg.at(y, a), open = step01(0.01, 0.05, h);
       const tx = mix(x, Math.cos(b) * hip, open), tz = mix(z, TRUNK_Z + Math.sin(b) * hip, open);
       pos[o] = mix(tx, lx, k); pos[o + 2] = mix(tz, lz, k);
-      how[v] = 0.5; ao[v] = mix(ao[v], 1, 0.25) * mix(1, 0.62, step01(TOP_HEM - 0.05, TOP_HEM, y));
+      how[v] = Math.abs(off[v]) < 0.003 && (off[v] === 0 || y > 0.4) ? 0 : 0.24; ao[v] = mix(ao[v], 1, 0.25) * mix(1, 0.62, step01(TOP_HEM - 0.05, TOP_HEM, y));
     }
   }
-  shoes(fig, pos, wear);
-  settle(indices, pos, wear, how, 10);
-  hair(fig, pos, up, wear, build);
-  for (let v = 0; v < count; v += 1) { pos[v * 3] -= build.narrow * inward(base[v * 3], base[v * 3 + 1], arms[v]); pos[v * 3 + 1] = Math.max(0, pos[v * 3 + 1]); extra.set([ao[v], 0, arms[v], heads[v]], v * 4); }
-  return { pos, nor: normals(pos, indices), extra };
-}
-
-/** Rounds the feet into shoes: the toes melt together, then the whole foot grows a little and stands on a sole. */
-function shoes(fig: Figure, pos: Float32Array, wear: Uint8Array): void {
-  const { base, indices, count } = fig, low = (v: number) => wear[v] === 3, f: number[] = [];
-  for (let i = 0; i < indices.length; i += 3) if (low(indices[i]) || low(indices[i + 1]) || low(indices[i + 2])) f.push(indices[i], indices[i + 1], indices[i + 2]);
-  const sum = new Float32Array(count * 3), n = new Float32Array(count), own = [...new Set(f)].filter(low);
-  for (const v of f) n[v] += 2;
-  for (let pass = 0; pass < 160; pass += 1) {
-    for (const v of f) sum[v * 3] = sum[v * 3 + 1] = sum[v * 3 + 2] = 0;
-    for (let i = 0; i < f.length; i += 3) for (let k = 0; k < 3; k += 1) { const v = f[i + k], a = f[i + (k + 1) % 3], b = f[i + (k + 2) % 3]; for (let r = 0; r < 3; r += 1) sum[v * 3 + r] += pos[a * 3 + r] + pos[b * 3 + r]; }
-    // Only the toes need all of it; the heel and instep keep their shape after a few rounds.
-    for (const v of own) if (pass < 14 || base[v * 3 + 2] > 0.085) for (let r = 0; r < 3; r += 1) pos[v * 3 + r] += (sum[v * 3 + r] / n[v] - pos[v * 3 + r]) * 0.7;
+  const turned = new Map<number, number[]>(); shoes(pos, wear, turned);
+  settle(indices, pos, wear, how, 22);
+  // The head was sculpted with its lips apart. They close on a thin line.
+  for (let v = 0; v < count; v += 1) if (heads[v] > 0.5) {
+    const x = base[v * 3], y = base[v * 3 + 1], mid = 1.5066 - 0.9 * x * x, far = Math.abs(y - mid); if (Math.abs(x) < 0.034 && far < 0.016 && base[v * 3 + 2] > 0.1) pos[v * 3 + 1] += Math.sign(mid - y) * 0.00195 * (1 - (x / 0.034) ** 4) * (1 - step01(0.002, 0.016, far));
   }
-  const up = normals(pos, indices);
-  for (const v of own) { const toe = step01(0.05, 0.13, base[v * 3 + 2]), k = step01(LEG_HEM, LEG_HEM - 0.02, base[v * 3 + 1]) * (0.009 + 0.012 * toe) + 0.002; for (let r = 0; r < 3; r += 1) pos[v * 3 + r] += up[v * 3 + r] * k; }
+  hair(base, pos, up, wear, build);
+  for (let v = 0; v < count; v += 1) { pos[v * 3] -= build.narrow * inward(base[v * 3], base[v * 3 + 1], arms[v]); pos[v * 3 + 1] = Math.max(0, pos[v * 3 + 1]); extra.set([ao[v], wear[v] === 1 ? 0.45 : 1, arms[v], heads[v]], v * 4); }
+  const nor = normals(pos, indices, off); for (const [v, n] of turned) nor.set(n, v * 3);
+  return { pos, rest: base, nor, extra };
 }
 
-/** Short hair: a close cap that is fuller on top than at the nape, with a soft edge and no hard step at the forehead. */
-function hair(fig: Figure, pos: Float32Array, up: Float32Array, wear: Uint8Array, build: Build): void {
-  const { base, count } = fig;
-  for (let v = 0; v < count; v += 1) if (wear[v] === 4) {
-    const x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2], inside = -hairAt(x, y, z, build.low), full = step01(0, 0.03, inside) * build.hair * (0.45 + 0.55 * step01(1.56, 1.66, y));
-    const strand = 0.0016 * Math.sin(x * 260 + Math.sin(z * 60) * 3) * Math.sin(z * 90 + y * 70);
-    for (let r = 0; r < 3; r += 1) pos[v * 3 + r] += up[v * 3 + r] * (0.0015 + full + strand * step01(0, 0.02, inside));
+/** A plain low shoe over the left foot: the line through its middle, then how wide and how high it is along that line. */
+const SHOE_A = [0.187, 0.034, -0.062], SHOE_B = [0.2305, 0.029, 0.074], SHOE_W = [[0, 0.038], [0.4, 0.038], [0.85, 0.0465], [1, 0.048]] as const, SHOE_H = [[0, 0.075], [0.35, 0.066], [0.7, 0.049], [1, 0.034]] as const, SHOE_END = [0.041, 0.098];
+/** Turns the bare foot into a shoe. Every point keeps its direction from the line inside the foot, so the toes melt into one smooth shape. */
+function shoes(pos: Float32Array, wear: Uint8Array, set: Map<number, number[]>): void {
+  const ab = less(SHOE_B, SHOE_A), long = size(ab), dir = ab.map((x) => x / long), across = one([dir[2], 0, -dir[0]]);
+  for (let v = 0; v < wear.length; v += 1) if (wear[v] === 3) {
+    const s = Math.sign(pos[v * 3]) || 1, p = [Math.abs(pos[v * 3]), pos[v * 3 + 1], pos[v * 3 + 2]], ap = less(p, SHOE_A), t = clamp((ap[0] * dir[0] + ap[1] * dir[1] + ap[2] * dir[2]) / long), c = SHOE_A.map((x, i) => x + ab[i] * t), d = less(p, c), l = size(d) || 1e-6;
+    const w = line(SHOE_W, t), h = line(SHOE_H, t), end = t < 0.5 ? SHOE_END[0] : SHOE_END[1], u = (d[0] * across[0] + d[2] * across[2]) / l, y = d[1] / l, e = (d[0] * dir[0] + d[2] * dir[2]) / l;
+    // A little squarer than an egg, as a shoe is, and flat where it meets the floor.
+    const q = 2.5, r = ((Math.abs(u) / w) ** q + (Math.abs(y) / h) ** q + (Math.abs(e) / end) ** q) ** (-1 / q), flat = y < 0 ? c[1] / -y : 9, k = flat < r ? flat : r, up = clamp((p[1] - 0.05) / (LEG_HEM - 0.05));
+    const g = flat < r ? one([d[0], 0.0001, d[2]]) : one([across[0] * Math.sign(u) * (Math.abs(u) / w) ** (q - 1) / w + dir[0] * Math.sign(e) * (Math.abs(e) / end) ** (q - 1) / end, Math.sign(y) * (Math.abs(y) / h) ** (q - 1) / h, across[2] * Math.sign(u) * (Math.abs(u) / w) ** (q - 1) / w + dir[2] * Math.sign(e) * (Math.abs(e) / end) ** (q - 1) / end]);
+    const to = [c[0] + d[0] / l * k, c[1] + d[1] / l * k, c[2] + d[2] / l * k], m = 1 - up * 0.6; pos[v * 3] = mix(p[0], to[0], m) * s; pos[v * 3 + 1] = mix(p[1], to[1], m); pos[v * 3 + 2] = mix(p[2], to[2], m); set.set(v, [g[0] * s, g[1], g[2]]);
+  }
+}
+
+/** Short hair: a close cap that is fuller on top than at the nape and starts from nothing at its edge. */
+function hair(base: Float32Array, pos: Float32Array, up: Float32Array, wear: Uint8Array, build: Build): void {
+  for (let v = 0; v < wear.length; v += 1) if (wear[v] === 4) {
+    const x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2], inside = -hairAt(x, y, z, build.low), by = step01(0, 0.034, inside) * build.hair * (0.4 + 0.6 * step01(1.57, 1.665, y)) * (1 + 0.12 * Math.sin(x * 70 + 1) * Math.sin(z * 55));
+    for (let r = 0; r < 3; r += 1) pos[v * 3 + r] += up[v * 3 + r] * by;
   }
 }

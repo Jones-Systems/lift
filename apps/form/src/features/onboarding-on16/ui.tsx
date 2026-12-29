@@ -14,20 +14,20 @@ import { CAP, cappedRoles, EASY_SCALE, face, gap, ms, needle, settle, size, tone
 /* ---------------- environment ---------------- */
 
 export type SheetContent = Readonly<{ title: string; body: ReactNode; testID?: string }>;
-type Env = Readonly<{ tone: Tone; look: LookId; scale: number; forced: boolean; calm: boolean; big: boolean; openSheet: (sheet: SheetContent | null) => void }>;
+type Env = Readonly<{ tone: Tone; look: LookId; scale: number; forced: boolean; calm: boolean; big: boolean; /** A narrow phone: titles are a little smaller. */ narrow: boolean; openSheet: (sheet: SheetContent | null) => void }>;
 const EnvContext = createContext<Env | null>(null);
 export function useEnv(): Env { const env = useContext(EnvContext); if (!env) throw new Error('ON16 parts need their provider'); return env; }
 
 export function EnvProvider({ tone, look, openSheet, children }: { tone: ToneId; look: LookId; openSheet: Env['openSheet']; children: ReactNode }) {
-  const preview = usePreviewTextScale(), calm = useReduceMotion(), { fontScale } = useWindowDimensions();
+  const preview = usePreviewTextScale(), calm = useReduceMotion(), { fontScale, width } = useWindowDimensions(), narrow = width < 350;
   const scale = (preview ?? 1) * (look === 'easy' ? EASY_SCALE : 1);
-  const value = useMemo<Env>(() => ({ tone: toneOf(tone, look), look, scale, forced: preview !== null, calm, big: scale * (preview === null ? fontScale : 1) >= 1.5, openSheet }), [tone, look, scale, preview, calm, fontScale, openSheet]);
+  const value = useMemo<Env>(() => ({ tone: toneOf(tone, look), look, scale, forced: preview !== null, calm, big: scale * (preview === null ? fontScale : 1) >= 1.5, narrow, openSheet }), [tone, look, scale, preview, calm, fontScale, narrow, openSheet]);
   return <EnvContext.Provider value={value}>{children}</EnvContext.Provider>;
 }
 
 export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; color?: string; soft?: boolean; align?: TextStyle['textAlign'] };
 export function Txt({ role = 'body', color, soft, align, style, ...rest }: TxtProps) {
-  const { tone, scale, forced } = useEnv(), spec = type[role], capped = cappedRoles.includes(role), k = capped ? Math.min(scale, CAP) : scale;
+  const { tone, scale, forced, narrow } = useEnv(), spec = type[role], capped = cappedRoles.includes(role), k = (capped ? Math.min(scale, CAP) : scale) * (narrow && capped ? 0.87 : 1);
   const display = spec.face === 'display' || spec.face === 'strong' || spec.face === 'figure';
   return (
     <Text allowFontScaling={!forced} maxFontSizeMultiplier={capped ? CAP : undefined} {...rest}
@@ -135,8 +135,9 @@ export function Stops<T extends string>({ options, value, onChange, label, testI
   );
 }
 
-export function Chips<T extends string>({ options, selected, onToggle, testID, single, label }: { options: readonly { id: T; title: string }[]; selected: readonly T[]; onToggle: (id: T) => void; testID: string; single?: boolean; label: string }) {
-  return <View style={s.chips} accessibilityLabel={label} accessibilityRole={single ? 'radiogroup' : undefined}>{options.map((o) => <Chip key={o.id} title={o.title} on={selected.includes(o.id)} onPress={() => onToggle(o.id)} testID={`${testID}-${o.id}`} single={single} />)}</View>;
+export function Chips<T extends string>({ options, selected, onToggle, testID, single, label, row }: { options: readonly { id: T; title: string }[]; selected: readonly T[]; onToggle: (id: T) => void; testID: string; single?: boolean; label: string; /** Equal parts on one line, for a short scale of choices. */ row?: boolean }) {
+  const { big } = useEnv(), line = row && !big;
+  return <View style={[s.chips, line && s.chipRow]} accessibilityLabel={label} accessibilityRole={single ? 'radiogroup' : undefined}>{options.map((o) => <Chip key={o.id} title={o.title} on={selected.includes(o.id)} onPress={() => onToggle(o.id)} testID={`${testID}-${o.id}`} single={single} grow={line} />)}</View>;
 }
 export function Chip({ title, on, onPress, testID, single, grow, a11y }: { title: string; on: boolean; onPress: () => void; testID?: string; single?: boolean; grow?: boolean; a11y?: string }) {
   const { tone, calm, look } = useEnv(), full = useSharedValue(on ? 1 : 0);
@@ -144,7 +145,7 @@ export function Chip({ title, on, onPress, testID, single, grow, a11y }: { title
   const fill = useAnimatedStyle(() => ({ opacity: full.value, transform: [{ scaleX: 0.86 + full.value * 0.14 }] }));
   return (
     <Pressable testID={testID} accessibilityRole={single ? 'radio' : 'checkbox'} accessibilityState={{ checked: on }} accessibilityLabel={a11y ?? title} onPress={onPress}
-      style={[s.chip, grow && s.fill, { backgroundColor: tone.lift, borderColor: look === 'easy' ? tone.line : 'transparent' }]}>
+      style={[s.chip, grow && s.chipGrow, { backgroundColor: tone.lift, borderColor: look === 'easy' ? tone.line : 'transparent' }]}>
       <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.chipFill, { backgroundColor: tone.action }, fill]} />
       <Txt role="smallStrong" align="center" color={on ? tone.onAction : tone.ink}>{title}</Txt>
     </Pressable>
@@ -207,7 +208,7 @@ export function FactSheetBody({ id }: { id: FactId }) {
     </View>
   );
 }
-export function SourceButton({ id, label = 'See the study', testID }: { id: FactId; label?: string; testID?: string }) {
+export function SourceButton({ id, label = 'See the source', testID }: { id: FactId; label?: string; testID?: string }) {
   const { tone, openSheet } = useEnv(), fg = tone.dark ? tone.ink : tone.action;
   return <Pressable testID={testID ?? `source-${id}`} accessibilityRole="button" accessibilityLabel={`${label}: ${fact(id).says}`} onPress={() => openSheet({ title: 'Where this comes from', body: <FactSheetBody id={id} />, testID: 'fact-sheet' })} style={({ pressed }) => [s.source, { opacity: pressed ? 0.6 : 1 }]}><Txt role="smallStrong" color={fg} style={{ textDecorationLine: 'underline' }}>{label}</Txt></Pressable>;
 }
@@ -230,6 +231,35 @@ export function Reach({ share, color, thickness = 4, mark = true, delay = 0 }: {
       <View style={[s.reachBase, { height: Math.max(1.5, thickness / 2.4), backgroundColor: tone.faint }]} />
       <Reanimated.View style={[{ height: thickness, borderRadius: thickness, backgroundColor: color ?? tone.mark, position: 'absolute', left: 0 }, line]} />
       {mark ? <Reanimated.View style={[s.reachMark, { backgroundColor: color ?? tone.mark }, end]} /> : null}
+    </View>
+  );
+}
+
+/** A range from a study, drawn to scale: a fine line for the whole scale and a firm one for what was found. */
+export type SpanData = Readonly<{ scale: number; from: number; to: number; low: string; high: string; typical?: { at: number; text: string }; says: string }>;
+export function Span({ data }: { data: SpanData }) {
+  const { tone, calm } = useEnv(), [w, setW] = useState(0), k = useSharedValue(calm ? 1 : 0), a = data.from / data.scale, b = data.to / data.scale;
+  useEffect(() => { k.value = calm ? 1 : withSpring(1, { ...settle, stiffness: 70, damping: 14 }); }, [calm, k]);
+  const run = useAnimatedStyle(() => ({ left: a * w, width: Math.max(0, (b - a) * w * Math.min(1.02, k.value)) })), dot = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, k.value * 2 - 0.8)) }));
+  return (
+    <View accessible accessibilityLabel={data.says} style={s.span} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      {data.typical ? <View style={[s.typical, { left: Math.max(0, (data.typical.at / data.scale) * w - 20) }]}><Txt role="smallStrong">{data.typical.text}</Txt></View> : null}
+      <View style={s.spanLine}><View style={[s.reachBase, { height: 2, backgroundColor: tone.line }]} /><Reanimated.View style={[s.spanRun, { backgroundColor: tone.mark }, run]} />{data.typical ? <Reanimated.View style={[s.reachMark, { left: (data.typical.at / data.scale) * w - 9, width: 18, height: 18, borderRadius: 9, borderWidth: 4, borderColor: tone.mark, backgroundColor: tone.room }, dot]} /> : null}</View>
+      <View style={s.spanEnds}><Txt role="smallStrong" style={{ marginLeft: Math.max(0, a * w - 10) }}>{data.low}</Txt><Txt role="smallStrong" style={{ marginRight: Math.max(0, (1 - b) * w - 30) }}>{data.high}</Txt></View>
+    </View>
+  );
+}
+
+/** Words side by side with one mark under the chosen one. The mark glides across and settles. */
+export function Tabs({ options, value, onChange, testID, label }: { options: readonly { id: string; title: string }[]; value: string; onChange: (id: string) => void; testID: string; label: string }) {
+  const { tone, calm, big } = useEnv(), [spots, setSpots] = useState<Record<string, [number, number, number]>>({}), x = useSharedValue(0), wide = useSharedValue(0), y = useSharedValue(0), at = spots[value];
+  useEffect(() => { if (!at) return; if (calm || wide.value === 0) { x.value = at[0]; wide.value = at[1]; y.value = at[2]; } else { x.value = withSpring(at[0], needle); wide.value = withSpring(at[1], needle); y.value = withSpring(at[2], needle); } }, [at, calm, x, wide, y]);
+  const mark = useAnimatedStyle(() => ({ width: Math.max(0, wide.value), transform: [{ translateX: x.value }, { translateY: y.value }] }));
+  return (
+    <View accessibilityRole="tablist" accessibilityLabel={label} style={[s.tabs, big && { flexWrap: 'wrap', columnGap: gap.s20 }]}>
+      {options.map((o) => <Pressable key={o.id} testID={`${testID}-${o.id}`} accessibilityRole="tab" accessibilityState={{ selected: o.id === value }} accessibilityLabel={o.title} onPress={() => onChange(o.id)} style={s.tab}
+        onLayout={(e) => { const l = e.nativeEvent.layout; setSpots((old) => ({ ...old, [o.id]: [l.x, l.width, l.y + l.height - 5] })); }}><Txt role={o.id === value ? 'smallStrong' : 'small'} soft={o.id !== value}>{o.title}</Txt></Pressable>)}
+      <Reanimated.View pointerEvents="none" style={[s.tabMark, { backgroundColor: tone.mark }, mark]} />
     </View>
   );
 }
@@ -266,11 +296,13 @@ const s = StyleSheet.create({
   stop: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: gap.s16, borderRadius: size.round, paddingVertical: gap.s8 },
   dot: { width: 28, height: 28, borderRadius: 14 }, below: { paddingLeft: 44, paddingBottom: gap.s16 },
   mark: { position: 'absolute', left: 0, top: 0, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }, pip: { width: 8, height: 8, borderRadius: 4 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: gap.s8 }, chip: { minHeight: size.target, borderRadius: size.target / 2, paddingHorizontal: gap.s16, paddingVertical: gap.s8, justifyContent: 'center', overflow: 'hidden', borderWidth: 1.5 }, chipFill: { borderRadius: size.target / 2, margin: -2 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: gap.s8 }, chip: { minHeight: size.target, borderRadius: size.target / 2, paddingHorizontal: gap.s16, paddingVertical: gap.s8, justifyContent: 'center', overflow: 'hidden', borderWidth: 1.5 }, chipRow: { flexWrap: 'nowrap', gap: 6 }, chipGrow: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', paddingHorizontal: 4 }, chipFill: { borderRadius: size.target / 2, margin: -2 },
   ruler: { gap: gap.s12 }, rulerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gap.s12 }, rulerValue: { minWidth: 150, flexShrink: 1 }, stepper: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
   rulerScale: { height: 64, overflow: 'hidden' }, ticks: { position: 'absolute', top: 10 }, tick: { position: 'absolute', width: 48, alignItems: 'center', gap: 4 }, needle: { position: 'absolute', top: 0, width: 4, height: 42, borderRadius: 2 },
   paper: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: gap.s12, borderRadius: 18, paddingHorizontal: gap.s16, paddingVertical: gap.s12 },
-  source: { minHeight: size.target, justifyContent: 'center', alignSelf: 'flex-start' },
+  source: { minHeight: size.target, justifyContent: 'center', alignSelf: 'flex-start', marginVertical: -gap.s8 },
+  span: { gap: 2 }, typical: { marginBottom: 2, position: 'relative', alignSelf: 'flex-start' }, spanLine: { height: 20, justifyContent: 'center' }, spanRun: { position: 'absolute', height: 6, borderRadius: 3 }, spanEnds: { flexDirection: 'row', justifyContent: 'space-between' },
+  tabs: { flexDirection: 'row', justifyContent: 'space-between' }, tab: { minHeight: size.target, justifyContent: 'center' }, tabMark: { position: 'absolute', left: 0, top: 0, height: 4, borderRadius: 2 },
   reach: { height: 14, justifyContent: 'center' }, reachBase: { position: 'absolute', left: 0, right: 0, borderRadius: 2 }, reachMark: { position: 'absolute', left: 0, width: 14, height: 14, borderRadius: 7 },
   sheetRoom: { justifyContent: 'flex-end', zIndex: 20 }, sheet: { borderTopLeftRadius: size.sheet, borderTopRightRadius: size.sheet, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },
   sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: size.gutter, paddingRight: gap.s12, paddingTop: gap.s16, gap: gap.s8 }, sheetScroll: { flexGrow: 0 }, sheetBody: { paddingHorizontal: size.gutter, paddingTop: gap.s8, paddingBottom: gap.s16 },

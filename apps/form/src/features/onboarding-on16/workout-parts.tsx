@@ -1,0 +1,170 @@
+// Shared parts of the workout: its clock, the line of movements across the top, numbers with a large minus and plus,
+// and the light that follows an easy breath while resting.
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { Icon, type IconName } from '../shared/icons';
+import { CAP, gap, needle, settle, size } from './settings';
+import { Txt, useEnv } from './ui';
+import { clockText, doneIn, type Part, type Session, type Spot } from './workout-model';
+
+/* ---------------- the clock ---------------- */
+
+/** Seconds of the workout and of the current rest. Only the few numbers that show them listen to it. */
+export class WorkoutClock {
+  seconds: number; left = 0; private readonly heard = new Set<() => void>();
+  constructor(seconds = 0) { this.seconds = seconds; }
+  readonly listen = (f: () => void): (() => void) => { this.heard.add(f); return () => { this.heard.delete(f); }; };
+  private tell(): void { this.heard.forEach((f) => f()); }
+  /** Returns true at the moment a rest runs out. */
+  pass(dt: number, resting: boolean): boolean { this.seconds += dt; const was = this.left; if (resting) this.left = Math.max(0, was - dt); this.tell(); return resting && was > 0 && this.left === 0; }
+  setLeft(n: number): void { this.left = Math.max(0, Math.min(600, n)); this.tell(); }
+  setSeconds(n: number): void { this.seconds = n; this.tell(); }
+}
+const useWhole = (clock: WorkoutClock, read: (c: WorkoutClock) => number): number => useSyncExternalStore(clock.listen, () => read(clock), () => read(clock));
+export const useSeconds = (clock: WorkoutClock): number => useWhole(clock, (c) => Math.floor(c.seconds));
+export const useLeft = (clock: WorkoutClock): number => useWhole(clock, (c) => Math.ceil(c.left));
+
+/* ---------------- top row ---------------- */
+
+export function TopRow({ clock, onLeave, onPause }: { clock: WorkoutClock; onLeave: () => void; onPause: () => void }) {
+  const { tone } = useEnv(), time = useSeconds(clock);
+  return (
+    <View style={s.top}>
+      <Pressable testID="on16-workout-leave" accessibilityRole="button" accessibilityLabel="Leave the workout" onPress={onLeave} style={({ pressed }) => [s.round, { backgroundColor: pressed ? tone.liftOn : 'transparent' }]}><Icon name="x" size={24} color={tone.ink} /></Pressable>
+      <View style={s.time} accessible accessibilityRole="timer" accessibilityLabel={`Workout time ${clockText(time)}`}><Txt role="heading" align="center" style={{ fontVariant: ['tabular-nums'] }} testID="on16-workout-time">{clockText(time)}</Txt></View>
+      <Pressable testID="on16-workout-pause" accessibilityRole="button" accessibilityLabel="Pause" onPress={onPause} style={({ pressed }) => [s.pause, { backgroundColor: pressed ? tone.liftOn : tone.lift }]}><Icon name="pause" size={18} color={tone.ink} /><Txt role="smallStrong">Pause</Txt></Pressable>
+    </View>
+  );
+}
+
+/* ---------------- the line of movements ---------------- */
+
+/** How far down the line of movements runs, below the safe area. */
+export const RAIL_Y = 80;
+/** One large mark for each movement, and a short step for each of its sets. A step fills when its set is logged. */
+export function Rail({ session, onGo }: { session: Session; onGo: (to: Spot) => void }) {
+  const { calm } = useEnv(), { width } = useWindowDimensions(), scroll = useRef<ScrollView | null>(null), here = session.phase === 'rest' ? session.from?.part ?? session.at.part : session.at.part;
+  const each = Math.max(size.target, (Math.min(width, size.maxWidth) - gap.s16 * 2) / session.parts.length);
+  useEffect(() => { scroll.current?.scrollTo({ x: Math.max(0, (here - 1.5) * each), animated: !calm }); }, [here, each, calm]);
+  return (
+    <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} style={s.railScroll} contentContainerStyle={s.rail} testID="on16-rail">
+      {session.parts.map((p, i) => (
+        <Pressable key={p.key} testID={`on16-rail-${i}`} accessibilityRole="button" accessibilityState={{ selected: i === here }} onPress={() => { const open = p.sets.findIndex((x) => !x.done); onGo({ part: i, set: open < 0 ? p.sets.length - 1 : open }); }}
+          accessibilityLabel={`${p.move.name}, ${p.skipped ? 'left out' : `${doneIn(p)} of ${p.sets.length} sets done`}${i === here ? ', open now' : ''}`} style={[s.railPart, { width: each }]}>
+          <Knob part={p} here={i === here} />
+          {p.sets.map((x, j) => <Step key={j} done={x.done} next={session.at.part === i && session.at.set === j} out={p.skipped} />)}
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+}
+function Knob({ part, here }: { part: Part; here: boolean }) {
+  const { tone, calm, look } = useEnv(), all = doneIn(part) === part.sets.length, k = useSharedValue(here ? 1 : 0);
+  useEffect(() => { k.value = calm ? (here ? 1 : 0) : withSpring(here ? 1 : 0, needle); }, [here, calm, k]);
+  const grow = useAnimatedStyle(() => ({ transform: [{ scale: 0.64 + k.value * 0.36 }] })), pip = useAnimatedStyle(() => ({ transform: [{ scale: Math.max(0, k.value) }] }));
+  return <View style={s.knobRoom}><Reanimated.View style={[s.knob, { borderWidth: here || all ? 0 : look === 'easy' ? 4 : 3, borderColor: part.skipped ? tone.faint : tone.line, backgroundColor: here || all ? tone.mark : 'transparent' }, grow]}><Reanimated.View style={[s.knobPip, { backgroundColor: tone.room }, pip]} /></Reanimated.View></View>;
+}
+function Step({ done, next, out }: { done: boolean; next: boolean; out: boolean }) {
+  const { tone, calm, look } = useEnv(), k = useSharedValue(done ? 1 : 0), ring = useSharedValue(done ? 1 : 0), first = useRef(true), thick = look === 'easy' ? 6 : 4;
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    // The needle runs along the step, passes its end by a hair and settles; a thin ring leaves the end once.
+    k.value = calm ? (done ? 1 : 0) : withSpring(done ? 1 : 0, { damping: 11, stiffness: 120, mass: 0.9 });
+    ring.value = done && !calm ? 0 : 1; if (done && !calm) ring.value = withDelay(150, withTiming(1, { duration: 900, easing: Easing.out(Easing.cubic) }));
+  }, [done, calm, k, ring]);
+  const run = useAnimatedStyle(() => ({ width: `${Math.max(0, k.value) * 100}%` })), end = useAnimatedStyle(() => ({ left: `${Math.max(0, k.value) * 100}%`, opacity: Math.min(1, Math.max(0, k.value) * 3) })), wave = useAnimatedStyle(() => ({ left: `${Math.max(0, k.value) * 100}%`, opacity: ring.value === 0 ? 0 : (1 - ring.value) * 0.8, transform: [{ scale: 0.5 + ring.value * 1.7 }] }));
+  return (
+    <View style={s.step}>
+      <View style={[s.stepLine, { height: thick, backgroundColor: next && !done ? tone.soft : tone.line, opacity: out ? 0.25 : next && !done ? 1 : 0.62 }]} />
+      <Reanimated.View style={[s.stepRun, { height: thick, marginTop: -thick / 2, backgroundColor: tone.mark }, run]} />
+      <Reanimated.View pointerEvents="none" style={[s.stepWave, { borderColor: tone.mark }, wave]} />
+      <Reanimated.View style={[s.stepEnd, { backgroundColor: tone.mark }, end]} />
+    </View>
+  );
+}
+
+/* ---------------- numbers ---------------- */
+
+/** A number that moves a little the way it changed, then settles. */
+export function Roll({ value, children }: { value: number; children: ReactNode }) {
+  const { calm } = useEnv(), y = useSharedValue(0), was = useRef(value);
+  useEffect(() => { if (was.current === value) return; const up = value > was.current; was.current = value; if (!calm) { cancelAnimation(y); y.value = up ? 9 : -9; y.value = withSpring(0, needle); } }, [value, calm, y]);
+  const move = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  return <Reanimated.View style={move}>{children}</Reanimated.View>;
+}
+/** Adds one on a tap and keeps going while it is held. */
+export function StepButton({ icon, label, onStep, disabled, testID, small }: { icon: IconName; label: string; onStep: () => void; disabled?: boolean; testID: string; small?: boolean }) {
+  const { tone } = useEnv(), again = useRef<ReturnType<typeof setInterval> | null>(null), latest = useRef(onStep); latest.current = onStep;
+  const stop = () => { if (again.current) clearInterval(again.current); again.current = null; }; useEffect(() => stop, []);
+  const wide = small ? 50 : 56;
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onStep} delayLongPress={380} onLongPress={() => { stop(); again.current = setInterval(() => latest.current(), 110); }} onPressOut={stop}
+      style={({ pressed }) => [s.stepButton, { width: wide, height: wide, borderRadius: wide / 2, backgroundColor: pressed ? tone.liftOn : tone.lift, opacity: disabled ? 0.35 : 1 }]}><Icon name={icon} size={24} color={tone.ink} /></Pressable>
+  );
+}
+/** One line of a set: the number large at the left, minus and plus where a thumb reaches them. */
+export function Amount({ id, value, big, unit, less, more, small }: { id: string; value: number; big: string; unit: string; less: { label: string; go: () => void; off?: boolean } | null; more: { label: string; go: () => void } | null; small?: boolean }) {
+  const { scale } = useEnv(), k = Math.min(scale, CAP) * (small ? 0.84 : 1), words = !/^\d/.test(big);
+  return (
+    <View style={s.amount}>
+      <View style={s.amountText} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${big} ${unit}`} testID={`on16-${id}`}>
+        <Roll value={value}><Txt role="reading" style={words ? { fontSize: 25 * k, lineHeight: 46 * k } : { fontSize: 44 * k, lineHeight: 48 * k }}>{big}</Txt></Roll>{unit ? <Txt soft style={s.amountUnit}>{unit}</Txt> : null}
+      </View>
+      {less && more ? <View style={s.amountButtons}><StepButton small={small} icon="minus" label={less.label} onStep={less.go} disabled={less.off} testID={`on16-${id}-less`} /><StepButton small={small} icon="plus" label={more.label} onStep={more.go} testID={`on16-${id}-more`} /></View> : null}
+    </View>
+  );
+}
+
+/* ---------------- light and arrival ---------------- */
+
+const BREATH = 5000;
+/** While resting, the room's own light rises from the floor for five seconds and sinks for five. */
+export function BreathLight({ on, moving, onTurn }: { on: boolean; moving: boolean; onTurn: (inward: boolean) => void }) {
+  const { calm, look } = useEnv(), k = useSharedValue(0.35), seen = useSharedValue(on ? 1 : 0), turn = useRef(onTurn); turn.current = onTurn;
+  useEffect(() => { seen.value = withTiming(on ? 1 : 0, { duration: calm ? 0 : 900, easing: Easing.inOut(Easing.quad) }); }, [on, calm, seen]);
+  useEffect(() => {
+    if (!on || !moving || calm) { k.value = withTiming(0.5, { duration: calm ? 0 : 1200 }); return undefined; }
+    let inward = true; const go = () => { turn.current(inward); k.value = withTiming(inward ? 1 : 0, { duration: BREATH, easing: Easing.inOut(Easing.sin) }); inward = !inward; };
+    go(); const id = setInterval(go, BREATH); return () => clearInterval(id);
+  }, [on, moving, calm, k]);
+  const light = useAnimatedStyle(() => ({ opacity: seen.value * (0.3 + k.value * 0.7), transform: [{ translateY: `${(1 - k.value) * 34}%` }, { scale: 1 + k.value * 0.12 }] }));
+  const strong = look === 'easy' ? 0.5 : 1;
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.clip]}>
+      <Reanimated.View style={[s.breath, Platform.OS === 'web' && ({ willChange: 'transform, opacity' } as unknown as ViewStyle), light]}>
+        <Svg width="100%" height="100%"><Defs><RadialGradient id="on16-breath" cx="50%" cy="100%" rx="95%" ry="96%">
+          <Stop offset="0" stopColor="#f4cf8e" stopOpacity={0.62 * strong} /><Stop offset="0.3" stopColor="#c9b98a" stopOpacity={0.4 * strong} /><Stop offset="0.62" stopColor="#7fae9f" stopOpacity={0.2 * strong} /><Stop offset="1" stopColor="#7fae9f" stopOpacity={0} />
+        </RadialGradient></Defs><Rect width="100%" height="100%" fill="url(#on16-breath)" /></Svg>
+      </Reanimated.View>
+    </View>
+  );
+}
+/** Comes a short way into place and settles. Readable and tappable from its first frame. */
+export function Arrive({ x = 0, y = 0, delay = 0, faint, style, children }: { x?: number; y?: number; delay?: number; /** Starts unseen, for words that something else crosses first. */ faint?: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const { calm } = useEnv(), low = faint ? 0 : 0.45, k = useSharedValue(calm ? 1 : 0);
+  useEffect(() => { k.value = calm ? 1 : withDelay(delay, withSpring(1, settle)); }, [calm, delay, k]);
+  const move = useAnimatedStyle(() => ({ opacity: low + Math.min(1, k.value) * (1 - low), transform: [{ translateX: (1 - k.value) * x }, { translateY: (1 - k.value) * y }] }));
+  return <Reanimated.View style={[move, style]}>{children}</Reanimated.View>;
+}
+/** Counts up to a number and slows as it gets there. */
+export function useCount(to: number, delay = 0, length = 1300): number {
+  const { calm } = useEnv(), [n, setN] = useState(calm ? to : 0);
+  useEffect(() => {
+    if (calm) { setN(to); return undefined; }
+    let raf = 0; const start = Date.now() + delay, tick = () => { const t = Math.min(1, Math.max(0, (Date.now() - start) / length)); setN(Math.round(to * (1 - (1 - t) ** 4))); if (t < 1) raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
+  }, [to, delay, length, calm]);
+  return n;
+}
+
+const s = StyleSheet.create({
+  clip: { overflow: 'hidden' }, breath: { position: 'absolute', left: '-25%', right: '-25%', top: '12%', bottom: '-4%' },
+  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: gap.s12, minHeight: 52, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, round: { width: size.target, height: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center', marginRight: 52 }, time: { flex: 1 },
+  pause: { minHeight: size.target, minWidth: 100, borderRadius: size.target / 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gap.s8, paddingHorizontal: gap.s16 },
+  railScroll: { flexGrow: 0, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, rail: { paddingHorizontal: gap.s16 }, railPart: { height: size.target, flexDirection: 'row', alignItems: 'center', gap: 5, paddingRight: 5 },
+  knobRoom: { width: 20, height: 20 }, knob: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' }, knobPip: { width: 7, height: 7, borderRadius: 4 },
+  step: { flex: 1, height: 20, justifyContent: 'center' }, stepLine: { borderRadius: 3 }, stepRun: { position: 'absolute', left: 0, top: '50%', borderRadius: 3 }, stepEnd: { position: 'absolute', width: 9, height: 9, borderRadius: 5, marginLeft: -8, top: 5.5 }, stepWave: { position: 'absolute', width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, marginLeft: -12.5, top: 1 },
+  amount: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, minHeight: 56 }, amountText: { flex: 1, flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: gap.s8 }, amountUnit: { flexShrink: 1 }, amountButtons: { flexDirection: 'row', gap: gap.s12 }, stepButton: { alignItems: 'center', justifyContent: 'center' },
+});

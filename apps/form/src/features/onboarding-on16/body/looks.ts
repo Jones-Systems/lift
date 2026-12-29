@@ -17,7 +17,7 @@ export type Adult = { look: Look; build: Build };
 
 export const ADULTS = {
   one: {
-    look: { skin: '#c08b68', warm: '#a85c48', hair: '#a7a39b', brow: '#6d6259', iris: '#4a3a2c', top: '#e6dcc6', trousers: '#3e5a5a', shoe: '#8f8371', sole: '#ded6c6' },
+    look: { skin: '#c08b68', warm: '#a85c48', hair: '#a7a39b', brow: '#574c44', iris: '#4a3a2c', top: '#e6dcc6', trousers: '#3e5a5a', shoe: '#8f8371', sole: '#ded6c6' },
     build: { narrow: 0.02, waist: 0.012, sleeve: 0.07, hair: 0.014, low: 0 },
   },
   two: {
@@ -31,13 +31,13 @@ export const ADULTS = {
 } as const satisfies Record<string, Adult>;
 export type AdultId = keyof typeof ADULTS;
 
-/** The room the person stands in. The canvas is see-through; this is only what the room does to light and shade. */
-export type Room = { /** Light from above and from the floor, on top of the lamp. */ sky: string; ground: string; /** The edge light that lifts a body off a dark room. */ rim: number; shadow: string; shade: number; key: number };
+/** The room the person stands in. The canvas is see-through; this is what the room does to light and shade, and the furniture that suits it. */
+export type Room = { /** Light from above and from the floor, on top of the lamp. */ sky: string; ground: string; /** The edge light that lifts a body off a dark room. */ rim: number; shadow: string; shade: number; key: number; linen: string; stone: string; /** The front of the counter: quiet, so the person comes first. */ front: string };
 export const ROOMS = {
-  deep: { sky: '#cfdedb', ground: '#a08f78', rim: 0.34, shadow: '#04130f', shade: 0.5, key: 1 },
-  paper: { sky: '#e9eeec', ground: '#d9c8ae', rim: 0.1, shadow: '#4a4433', shade: 0.24, key: 1 },
+  deep: { sky: '#cfdedb', ground: '#a08f78', rim: 0.6, shadow: '#04130f', shade: 0.5, key: 1, linen: '#cdc2ad', stone: '#c9c3b6', front: '#8a7861' },
+  paper: { sky: '#e9eeec', ground: '#d9c8ae', rim: 0.08, shadow: '#4a4433', shade: 0.26, key: 1, linen: '#d9cfbc', stone: '#e6e0d5', front: '#d3c6b0' },
 } as const satisfies Record<string, Room>;
 export type RoomId = keyof typeof ROOMS;
 
-/** Furniture and dumbbells. */
-export const WOOD = '#c9a47c', LINEN = '#d8cfbd', STONE = '#e4dfd4', FRONT = '#8fa39a', IRON = '#3d4f4e', GRIP = '#a9aca6';
+/** The chair's frame and the dumbbells. */
+export const WOOD = '#b98f66', IRON = '#3d4f4e', GRIP = '#a9aca6';

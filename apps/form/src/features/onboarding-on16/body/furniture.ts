@@ -82,15 +82,29 @@ function chair(arms: boolean): Solid {
 export const COUNTER = 0.9;
 /** Where its near edge runs: beside the person on their left, or in front of them. */
 export const COUNTER_SIDE = 0.4, COUNTER_FRONT = 0.4;
-/** A length of kitchen counter: a stone top over a painted front with its corners rounded off and a shadow gap at the floor. */
-function counter(c: P, h: P): Solid {
-  const body = (p: P) => 0.45 + 0.55 * Math.min(1, p[1] / 0.35);
-  return join([
-    block([c[0], COUNTER - 0.017, c[2]], [h[0], 0.017, h[2]], 0.0125, STONE, undefined, undefined, 4),
-    block([c[0], COUNTER - 0.047, c[2]], [h[0] - 0.035, 0.014, h[2] - 0.035], 0.006, FRONT, undefined, () => 0.4, 2),
-    block([c[0], (COUNTER - 0.056 + 0.085) / 2, c[2]], [h[0] - 0.024, (COUNTER - 0.056 - 0.085) / 2, h[2] - 0.024], 0.03, FRONT, undefined, body, 6),
-    block([c[0], 0.05, c[2]], [h[0] - 0.075, 0.05, h[2] - 0.075], 0.02, IRON, undefined, () => 0.5, 3),
-  ]);
+/** An upright block with its corners rounded off by `R` as seen from above, and by `r` along its top and bottom. */
+function pillar(c: [number, number], h: [number, number], R: number, y0: number, y1: number, r: number, mat: number, open: (y: number) => number = () => 1): Solid {
+  const ring: [number, number, number, number][] = [], v: number[] = [], i: number[] = [], N = 9;
+  for (const [sx, sz, a0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let k = 0; k <= N; k += 1) { const a = (a0 + k / N) * Math.PI / 2; ring.push([sx * (h[0] - R), sz * (h[1] - R), Math.cos(a), Math.sin(a)]); }
+  const rows: [number, number, number][] = [[y0, 9, -1]]; for (let k = 0; k <= 5; k += 1) { const a = k / 5 * Math.PI / 2; rows.push([y0 + r * (1 - Math.sin(a)), r * (1 - Math.cos(a)), -Math.cos(a)]); }
+  for (let k = 1; k <= 5; k += 1) rows.push([y0 + r + (y1 - y0 - 2 * r) * k / 6, 0, 0]); for (let k = 0; k <= 5; k += 1) { const a = k / 5 * Math.PI / 2; rows.push([y1 - r * (1 - Math.sin(a)), r * (1 - Math.cos(a)), Math.sin(a)]); } rows.push([y1, 9, 1]);
+  // The rounding below runs from the flat underside out to the side, so its rows are turned round.
+  rows.splice(1, 6, ...rows.slice(1, 7).reverse());
+  for (const [y, inset, up] of rows) for (const [x, z, a, b] of ring) { const k = inset > 1 ? 0 : 1, n = Math.sqrt(1 - up * up); v.push(c[0] + (x + a * (R - Math.min(inset, R))) * k, y, c[1] + (z + b * (R - Math.min(inset, R))) * k, a * n, up, b * n, mat, open(y)); }
+  const m = ring.length; for (let a = 0; a + 1 < rows.length; a += 1) for (let b = 0; b < m; b += 1) { const n = (b + 1) % m, o = a * m; i.push(o + b, o + n, o + m + b, o + n, o + m + n, o + m + b); }
+  return { v, i };
+}
+/** The end of a kitchen counter: a thin stone top that reaches a little over a plain front, a shadow gap under it and a set-back foot. */
+function counter(c: [number, number], h: [number, number]): Solid {
+  const top = COUNTER - 0.026, line = (x: number, z: number, w: number, d: number): Solid => block([x, (top + 0.09) / 2, z], [w, (top - 0.13) / 2, d], 0.001, FRONT, undefined, () => 0.12, 1, 1), parts = [
+    pillar(c, h, 0.055, top, COUNTER, 0.008, STONE),
+    pillar(c, [h[0] - 0.036, h[1] - 0.036], 0.03, top - 0.018, top, 0.002, FRONT, () => 0.12),
+    pillar(c, [h[0] - 0.022, h[1] - 0.022], 0.045, 0.085, top - 0.016, 0.006, FRONT, (y) => 0.5 + 0.5 * Math.min(1, (y - 0.085) / 0.3)),
+    pillar(c, [h[0] - 0.07, h[1] - 0.07], 0.03, 0, 0.09, 0.004, FRONT, () => 0.1),
+  ];
+  // Where one door ends and the next begins.
+  if (h[1] > h[0]) parts.push(line(c[0] - h[0] + 0.0216, c[1], 0.001, 0.0014)); else parts.push(line(c[0], c[1] - h[1] + 0.0216, 0.0014, 0.001));
+  return join(parts);
 }
 
 /** Lies along x round its own middle: a handle in the hand and a soft round weight on each end. */
@@ -106,7 +120,7 @@ function bell(): Solid {
 
 export const FURNITURE: Record<FurnitureId | 'bell', () => Solid> = {
   chair: () => chair(false), chairArms: () => chair(true),
-  counterSide: () => counter([COUNTER_SIDE + 0.22, 0, 0.1], [0.22, 0, 0.4]),
-  counterFront: () => counter([0, 0, COUNTER_FRONT + 0.24], [0.46, 0, 0.24]),
+  counterSide: () => counter([COUNTER_SIDE + 0.3, 0.12], [0.3, 0.44]),
+  counterFront: () => counter([0, COUNTER_FRONT + 0.3], [0.5, 0.3]),
   bell,
 };

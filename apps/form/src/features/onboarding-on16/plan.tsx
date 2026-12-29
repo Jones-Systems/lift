@@ -15,7 +15,7 @@ import { Button, Chips, Help, Opens, Reach, SourceButton, Stops, Txt, Undo, useE
 
 /* ---------------- starting point ---------------- */
 
-const WEEKS: readonly { id: string; title: string }[] = [{ id: '4', title: '4 weeks' }, { id: '8', title: '8 weeks' }, { id: '12', title: '12 weeks' }, { id: '0', title: 'I’ll decide later' }];
+const WEEKS: readonly { id: string; title: string }[] = [{ id: '4', title: '4 weeks' }, { id: '8', title: '8 weeks' }, { id: '12', title: '12 weeks' }, { id: '0', title: 'Later' }];
 const LATER: Record<NonNullable<Answers['aim']>, string> = {
   ease: 'Between now and then, watch for small things: a chair you leave without a push, a bag that feels ordinary.',
   steady: 'Between now and then, watch for small things: a sock put on standing, a curb you don’t think about.',
@@ -42,7 +42,7 @@ export function StartingPoint() {
       </View>
       <View style={s.group}>
         <Txt role="strong">When would you like to compare?</Txt>
-        <Chips single label="Compare again in" testID="on16-compare" options={WEEKS} selected={[String(answers.compareWeeks)]} onToggle={(w) => update({ compareWeeks: Number(w) as Answers['compareWeeks'] })} />
+        <Chips row single label="Compare again in" testID="on16-compare" options={WEEKS} selected={[String(answers.compareWeeks)]} onToggle={(w) => update({ compareWeeks: Number(w) as Answers['compareWeeks'] })} />
         <Txt role="small" soft accessibilityLiveRegion="polite">{answers.compareWeeks ? `Around ${dateText(weeksFrom(today, answers.compareWeeks))}: the same three, the same way. ${LATER[answers.aim ?? 'ease']}` : 'You’ll find the check-ins under Progress whenever you want them.'}</Txt>
       </View>
       <View><Txt role="small" soft>On one 12-week program, strength gains ranged from 0% to 250%. That is why Form compares you only with yourself.</Txt><SourceButton id="range" /></View>
@@ -98,7 +98,7 @@ export function Keep() {
   return (
     <>
       <Title lead="Nothing has left this phone so far.">Where should Form keep this?</Title>
-      <Stops testID="on16-keep-where" label="Where to keep your plan" value={answers.keep} onChange={(keep) => update({ keep })} options={[
+      <Stops testID="on16-keep-where" label="Where to keep your plan" value={answers.keep ?? 'phone'} onChange={(keep) => update({ keep })} options={[
         { id: 'phone', title: 'Only on this phone', below: <Opens><Txt soft>Everything works. If you change phones, your marks and history stay behind.</Txt></Opens> },
         { id: 'account', title: 'With a free account', below: (
           <Opens style={{ gap: gap.s12 }}>

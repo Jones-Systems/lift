@@ -79,10 +79,11 @@ function Page({ sheetFor }: { sheetFor: (s: SheetContent | null) => void }) {
     <View style={[s.fill, { paddingTop: insets.top }]}>
       <Header />
       <Reanimated.View style={[s.fill, move]}>
+        {route.check && !doing ? <Body /> : (
         <ScrollView testID="on16-scroll" style={s.fill} contentContainerStyle={[s.content, doing && s.contentFull, { paddingBottom: (footer && !inline ? gap.s24 : insets.bottom + gap.s24) }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <Body />
           {inline ? footer : null}
-        </ScrollView>
+        </ScrollView>)}
       </Reanimated.View>
       {inline || !footer ? null : <View style={[s.footer, { paddingBottom: insets.bottom + gap.s12, backgroundColor: answers.look === 'easy' ? tone.room : undefined }]}>{footer}</View>}
     </View>
@@ -135,7 +136,7 @@ function Footer({ sheetFor }: { sheetFor: (s: SheetContent | null) => void }) {
     );
   }
   if (route.screen === 'weight') return <Button label={answers.weight === null ? 'Continue without it' : 'Use this weight'} onPress={next} testID="on16-continue" />;
-  if (route.screen === 'keep') return <Button label={answers.keep ? 'Continue' : 'Decide later'} onPress={() => { if (!answers.keep) update({ keep: 'phone' }); next(); }} testID="on16-continue" />;
+  if (route.screen === 'keep') return <Button label="Continue" onPress={() => { if (!answers.keep) update({ keep: 'phone' }); next(); }} testID="on16-continue" />;
   const untouched = route.screen === 'care' && !answers.areas.length && !answers.areasNone && !answers.condition;
   return (
     <View style={s.actions}>
@@ -183,7 +184,7 @@ function Welcome() {
         <Txt soft>A few questions and three short check-ins, if you want them. Then a strength plan with a reason for every part.</Txt>
       </View>
       <View style={s.actions}>
-        <Chips single label="How the app looks" testID="on16-look-choice" options={LOOKS} selected={[answers.look]} onToggle={(look) => update({ look })} />
+        <Chips row single label="How the app looks" testID="on16-look-choice" options={LOOKS} selected={[answers.look]} onToggle={(look) => update({ look })} />
         <Button label="Begin" onPress={next} testID="on16-continue" style={{ marginTop: gap.s8 }} />
         <Button kind="plain" label="I already have an account" testID="on16-sign-in" onPress={() => openSheet({ title: 'Welcome back', testID: 'sign-in-sheet', body: <SignIn /> })} />
       </View>
