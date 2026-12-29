@@ -126,6 +126,20 @@ def hoop(x, y, yaw=0, height=3.05, ground_z=0):
     for p in ps: p.parent = e
     e.location = (x, y, ground_z); e.rotation_euler = (0, 0, math.radians(yaw)); return e
 
+def ring(e):
+    """The middle of the ring of a hoop."""
+    return Vector(e.location) + e.rotation_euler.to_matrix() @ Vector((0, -.12, 3.05))
+
+def shoot(u, start, ring, hold, over=.95, fall=.62, back=.72, g=7.):
+    """A shot that goes in, u seconds after it leaves the hands: over to the ring, down through the net, one bounce, back into the hands."""
+    top = ring + Vector((0, 0, .12)); low = top.lerp(hold, .28); low.z = .125
+    if u < over: p = start.lerp(top, u / over); p.z = start.z + (top.z - start.z + .5 * g * over * over) / over * u - .5 * g * u * u; return p
+    u -= over
+    if u < fall: p = top.lerp(low, u / fall); v = 1.5; p.z = top.z - v * u - (top.z - low.z - v * fall) * (u / fall) ** 2; return p
+    u -= fall
+    if u < back: p = low.lerp(hold, u / back); p.z = low.z + (hold.z - low.z + 4.5 * back * back) / back * u - 4.5 * u * u; return p
+    return hold.copy()
+
 def court(x, y, w, d, color='#8d9a94', line='#ece8dc', z=.004, yaw=0, arc=None):
     """A smooth hard floor laid on the ground, with one painted line system."""
     m = material('court', color, .55); e = box((w, d, .02), (x, y, z - .008), m, .004, (0, 0, yaw)); 

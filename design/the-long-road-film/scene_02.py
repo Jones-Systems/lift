@@ -8,11 +8,11 @@ def build():
     s.world('#eef0e2', '#74a9c6', .95, .01, .27); s.view(13.6, 45, .95)
     s.ground(rise, '#a9a678', '#8f9868', 10, 66); s.ridge(70, 10, 3, '#73897f', 20, 120, .82); s.ridge(110, 20, 8, '#8aa0a3', 20, 150, .9)
     core.sun((.55, .55, -.62), 4.6, '#fff0d8', 3); core.area((-5, -8, 7), (0, 0, 1), 5, 260, '#e3edf2')
-    s.court(-.35, 1.2, 4.6, 3.6, '#7f938f', arc=[(1.45, 2.3, 2.4, 130, 240)]); s.hoop(1.45, 2.3, -52); s.boards(3.15, -.7, 2.2, 1.8)
+    s.court(-.35, 1.2, 4.6, 3.6, '#7f938f', arc=[(1.45, 2.3, 2.4, 130, 240)]); net = s.ring(s.hoop(1.45, 2.3, -52)); s.boards(3.15, -.7, 2.2, 1.8)
     g = s.Grass(100000, (-7, 7), (-8, 14), rise, keep=s.off(*PADS, (-3.3, .5, 1.2, .8)), near=10, far=55, color=('#7f8a50', '#b7b577'))
     k = s.rock((-3.35, .6, .38), (1.38, 1.0, 1.08), 5); s.rock((-4.9, 1.5, .8), (.8, .6, .6), 9)
     a = core.Person('hiker', 'young', pack=True).place(-2.9, .4, s.top(k, -2.9, .4) - .03, 34); b = core.Person('partner', 'young', pack=True).place(-3.65, .6, s.top(k, -3.65, .6) - .03, 30)
-    p = core.Person('player', 'young').place(-.75, .9, 0, 82); d = core.Person('dancer', 'young').place(3.15, -.6, .005, 62); ball = s.ball()
+    p = core.Person('player', 'young').place(-.75, .9, 0, 98); d = core.Person('dancer', 'young').place(3.15, -.6, .005, 62); ball = s.ball()
     open_ = {'hips': (-.02, 0, 0), 'hipsr': (0, 3, 0), 'spine': (-3, 0, 4), 'head': (-5, 0, -24), 'footL': (.12, .10, 0, 14, 0), 'footR': (-.12, -.04, 0, 14, 0), 'handL': (.15, .14, 1.26), 'elbowL': (.6, -.1, -.8), 'palmL': (-.6, -.7, 0), 'curlL': .9, 'armR': (5, 9, 12, 16, 0, 0), 'curlR': .3}
     look = {'hips': (.03, 0, 0), 'hipsr': (0, -2, 0), 'spine': (-3, 0, 6), 'head': (-4, 0, 16), 'footL': (.13, .12, 0, 14, 0), 'footR': (-.13, -.08, 0, 14, 0), 'handL': (.17, .06, 1.02), 'elbowL': (1, -.4, -.1), 'palmL': (-1, .1, 0), 'armR': (6, 10, 12, 18, 0, 0)}
     load = {'hips': (0, -.10, -.26), 'hipsr': (20, 0, 0), 'spine': (12, 0, 0), 'head': (-24, 0, 0), 'legL': (74, 6, 4, 84, 0), 'legR': (74, 6, 4, 84, 0), 'handL': (.10, .40, 1.16), 'handR': (-.10, .36, 1.16), 'elbowL': (.6, -.2, -.8), 'elbowR': (-.4, -.2, -.9), 'palmL': (-1, .2, .1), 'palmR': (.3, .8, .4), 'curlL': .2, 'curlR': .2}
@@ -25,10 +25,11 @@ def build():
     fly = core.track([(0, prep), (.5, {'hips': (0, 0, .12), 'legL': (12, 12, 40, 4, 50), 'legR': (-10, 12, 40, 4, 50), 'armL': (70, 22, 20, 24, 0, 0), 'armR': (50, 40, 20, 24, 0, 0)}), (.95, leap), (1.25, s.add(leap, hips=(0, 0, .0))), (1.7, {'hips': (0, 0, .10), 'legL': (22, 14, 40, 6, 48), 'legR': (-18, 14, 40, 6, 48), 'armL': (90, 50, 10, 20, 0, 0), 'armR': (60, 74, 10, 20, 0, 0)}), (2.05, prep), (2.5, s.add(prep, hips=(0, 0, .03))), (3.0, prep)], loop=LOOP)
     def tick(t):
         br = s.wave(t, LOOP); g.sway(t, LOOP, .13); a.pose(s.add(open_, spine=(-br * 1.4, 0, 0), shrug=.006 * br, head=(0, 0, 5 * br))); b.pose(s.add(look, spine=(br * .8, 0, 0), shrug=.004 * br, head=(0, 0, 6 * s.wave(t, LOOP, 1, .3)))); p.pose(shot(t)); d.pose(fly(t))
-        bpy.context.view_layer.update(); L, R = p.at('palmL'), p.at('palmR'); hold = (L + R) / 2; tt = t % LOOP; F = p.rig.matrix_basis.to_3x3() @ core.Vector((0, -1, 0))
+        bpy.context.view_layer.update(); L, R = p.at('palmL'), p.at('palmR'); hold = (L + R) / 2; tt = t % LOOP
         if tt < .72: ball.location = hold + core.Vector((0, 0, .06 * core.smooth(tt, .2, .5)))
-        elif tt < 2.05: u = tt - .72; ball.location = REL[0] + F * 2.5 * u + core.Vector((0, 0, 3.0 * u - 1.9 * u * u)) if (REL or REL.append(hold.copy() + core.Vector((0, 0, .06)))) is None or REL else hold
-        else: u = core.smooth(tt, 2.05, 2.4); ball.location = (hold + F * 2.6 + core.Vector((0, 0, -.5))) * (1 - u) + hold * u; ball.location.z += .5 * math.sin(math.pi * u)
+        else:
+            if not REL: REL.append(hold + core.Vector((0, 0, .06)))
+            ball.location = s.shoot(tt - .72, REL[0], net, hold, .85, .52, .55, 8.)
         ball.rotation_euler = (-tt * 5, 0, 0)
     REL = []
     tick(.72); 

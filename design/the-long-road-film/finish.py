@@ -10,45 +10,64 @@ RICH = {'07': 1.42, '10': 1.27, '11': 1.30}   # colour floods back at the turn a
 
 def grade(a, n=''):
     """A little depth, the same for every scene, and how full the colour is."""
-    x = a.astype(np.float32) / 255; g = x @ np.array([.2126, .7152, .0722], np.float32); x = g[..., None] + (x - g[..., None]) * RICH.get(n, 1.16); x = np.clip(x, 0, 1); x = x + .16 * (x - .5) * (1 - np.abs(2 * x - 1)) * 1.6; return (np.clip(x, 0, 1) * 255 + .5).astype(np.uint8)
+    x = a.astype(np.float32) / 255; g = x @ np.array([.2126, .7152, .0722], np.float32); k = RICH.get(n, 1.16)
+    if k > 1.2:   # in the golden scenes the field gets the fuller colour, skin stays natural
+        hue = (x[..., 1] - x[..., 2]) / np.maximum(x[..., 0] - x[..., 2], .02); warm = np.clip((hue - .40) / .14, 0, 1); k = np.where((x[..., 0] > x[..., 1]) & (x[..., 0] - x[..., 2] > .12), 1.10 + (k - 1.10) * warm, k)[..., None]
+    x = g[..., None] + (x - g[..., None]) * k; x = np.clip(x, 0, 1); x = x + .16 * (x - .5) * (1 - np.abs(2 * x - 1)) * 1.6; return np.clip(x, 0, 1) * 255
 
-GLINT = {'07': (.7175, .660, .7340, .690)}   # one hard light on a thumbnail, held down to the brightness around it
+# small retouches, as shares of the picture: a hard light on a thumbnail held down, a thumb tip that came through the cloth covered again
+RETOUCH = {'07': ('light', .7175, .660, .7340, .690), '04': ('cloth', .6515, .722, .6675, .772)}
 
-def clean(im, n):
-    if n not in GLINT: return im
-    w, h = im.size; a, b, c, d = [round(v * s) for v, s in zip(GLINT[n], (w, h, w, h))]; x = np.asarray(im).copy(); q = x[b:d, a:c]; level = np.percentile(q.reshape(-1, 3), 70, axis=0); hard = np.clip((q.min(-1) - level.min() - 8) / 14, 0, 1)[..., None]; x[b:d, a:c] = q * (1 - hard) + level * hard; return Image.fromarray(x)
+def clean(x, n):
+    """x: the whole picture as an array, before colour."""
+    if n not in RETOUCH: return x
+    kind, *s = RETOUCH[n]; h, w = x.shape[:2]; a, b, c, d = [round(v * z) for v, z in zip(s, (w, h, w, h))]; x = x.astype(np.float32); q = x[b:d, a:c]
+    if kind == 'light': level = np.percentile(q.reshape(-1, 3), 70, axis=0); m = np.clip((q.min(-1) - level.min() - 8) / 14, 0, 1)
+    else:
+        from scipy.ndimage import gaussian_filter, maximum_filter
+        skin = q[..., 0] - q[..., 2] > -4; level = np.median(q[~skin], axis=0); m = gaussian_filter(maximum_filter(skin.astype(np.float32), 5), 1.0)
+    x[b:d, a:c] = q * (1 - m[..., None]) + level * m[..., None]; return x
+
+def skies(x):
+    """Wide soft tones get their in-between values back, so they do not show steps."""
+    from scipy.ndimage import gaussian_filter, maximum_filter, minimum_filter
+    x = x.astype(np.float32); g = x.mean(-1); s = gaussian_filter(g, 1.5); flat = gaussian_filter((maximum_filter(s, 41) - minimum_filter(s, 41) < 5).astype(np.float32), 6)
+    flat = np.clip(flat * 2 - 1, 0, 1)[..., None]; return x * (1 - flat) + np.stack([gaussian_filter(x[..., i], 14) for i in range(3)], -1) * flat
 
 def poster(n):
-    a = grade(np.asarray(clean(Image.open(f'{OUT}/{n}.png').convert('RGB'), n)), n); a = Image.fromarray(a).resize((2000, 1000), Image.LANCZOS)
-    a = np.asarray(a) + np.random.default_rng(1).normal(0, .9, (1000, 2000, 1))   # a trace of grain keeps the skies from banding
+    a = grade(skies(clean(np.asarray(Image.open(f'{OUT}/{n}.png').convert('RGB').resize((2000, 1000), Image.LANCZOS)), n)), n)
+    a = a + np.random.default_rng(1).normal(0, 1.2, (1000, 2000, 1))   # a trace of grain keeps the skies from banding
     Image.fromarray(np.clip(a + .5, 0, 255).astype(np.uint8)).save(f'{PUB}/story-the-long-road-{n}.webp', quality=84, method=6)
 
 def loop(n, w=1600, rate=24):
     """The silent film. Whatever does not move is the full-size picture itself, so the page stays just as crisp when the film takes over."""
     from scipy.ndimage import gaussian_filter, maximum_filter
     d = f'{OUT}/loop{n}'; z = np.load(d + '/info.npz'); W, H = Image.open(d + '/full.png').size; k0 = w / W; hh = w // 2
-    parts = [clean(p, n) if p.size == (W, H) else p for p in (Image.open(p).convert('RGB') for p in sorted(glob.glob(d + '/part*.png')))]; w0, h = parts[0].size; k = len(parts)
+    parts = [Image.open(p).convert('RGB') for p in sorted(glob.glob(d + '/part*.png'))]; w0, h = parts[0].size; k = len(parts)
     P = np.stack([np.asarray(p) for p in parts]); m = P.mean(0, dtype=np.float32); s = np.zeros((h, w0), np.float32)
     for q in P: s = np.maximum(s, np.abs(q - m).max(-1))
-    mov = np.clip((gaussian_filter(maximum_filter(s, 9), 3) - 10) / 14, 0, 1)
+    moves = lambda s: np.clip((gaussian_filter(maximum_filter(s, 9), 3) - 10) / 14, 0, 1)
+    mov = moves(s)
     y1 = H - round(float(z['box'][1]) * H); x0 = round(float(z['box'][0]) * W); y0 = max(0, min(H - h, y1 - h)); x0 = max(0, min(W - w0, x0)); f = np.ones((h, w0), np.float32)
+    still = f'{OUT}/{n}.png'; base = np.asarray(Image.open(still if os.path.exists(still) else d + '/full.png').convert('RGB').resize((w, hh), Image.LANCZOS)).astype(np.float32)
+    # beside something that moves, the picture must not show through where its cloth fell a little differently
+    under = np.asarray(Image.fromarray(base.clip(0, 255).astype(np.uint8)).resize((W, H), Image.LANCZOS))[y0:y0+h, x0:x0+w0]; other = np.abs(under - P[0].astype(np.float32)).max(-1); mov = moves(np.maximum(s, other * maximum_filter(mov > .5, 31)))
     if h < H or w0 < W:   # the rendered part ends in a soft edge
-        e = int(.045 * W); r = core_smooth(np.linspace(0, 1, e))
+        e = int(.009 * W); r = core_smooth(np.linspace(0, 1, e))
         if y0 > 0: f[:e] *= r[:, None]
         if y0 + h < H: f[-e:] *= r[::-1][:, None]
         if x0 > 0: f[:, :e] *= r
         if x0 + w0 < W: f[:, -e:] *= r[::-1]
     X0, Y0, X1, Y1 = round(x0 * k0), round(y0 * k0), min(w, round((x0 + w0) * k0)), min(hh, round((y0 + h) * k0)); size = (X1 - X0, Y1 - Y0)
     alpha = np.asarray(Image.fromarray(f * mov).resize(size, Image.BILINEAR))[..., None]
-    still = f'{OUT}/{n}.png'; base = np.asarray(clean(Image.open(still if os.path.exists(still) else d + '/full.png').convert('RGB'), n).resize((w, hh), Image.LANCZOS)).astype(np.float32)
-    fr = d + '/frames'; os.makedirs(fr, exist_ok=True); [os.remove(x) for x in glob.glob(fr + '/*.png')]
+    base = skies(base); rng = np.random.default_rng(1); fr = d + '/frames'; os.makedirs(fr, exist_ok=True); [os.remove(x) for x in glob.glob(fr + '/*.png')]
     def part(i): q = parts[i % k].resize(size, Image.LANCZOS); return np.asarray(q.filter(ImageFilter.UnsharpMask(1.1, 45, 1)) if k0 > 1.05 else q).astype(np.float32)
-    here = base[Y0:Y1, X0:X1].copy(); first = part(0); fine = here - first
+    here = base[Y0:Y1, X0:X1].copy(); first = part(0); fine = here - first; fine *= np.clip(1 - (gaussian_filter(np.abs(fine).max(-1), 1.5) - 14) / 12, 0, 1)[..., None]   # detail only: not a hem that hangs elsewhere
     for i in range(k + 3):   # the finer detail of the picture (hair, weave) stays on wherever a frame is still close to the first one, so the film starts as the very same picture
         q = part(i); near = np.clip(1 - (gaussian_filter(np.abs(q - first).max(-1), 4) - 4) / 10, 0, 1)[..., None]
-        a = base.copy(); a[Y0:Y1, X0:X1] = here * (1 - alpha) + np.clip(q + fine * near, 0, 255) * alpha; Image.fromarray(grade(a, n)).save(f'{fr}/{i:03d}.png', compress_level=1)
+        a = base.copy(); a[Y0:Y1, X0:X1] = here * (1 - alpha) + np.clip(q + fine * near, 0, 255) * alpha; b = grade(clean(a, n), n); Image.fromarray((b + rng.random((hh, w, 1))).clip(0, 255).astype(np.uint8)).save(f'{fr}/{i:03d}.png', compress_level=1)
     fps = float(z['fps']); dur = k / fps; o = f'{PUB}/story-the-long-road-{n}'
-    vf = f'minterpolate=fps={rate}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,trim=duration={dur},setpts=PTS-STARTPTS'; src = ['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(fps), '-i', f'{fr}/%03d.png', '-vf', vf]
+    vf = f'minterpolate=fps={rate}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:me=epzs:search_param=64:vsbmc=1,trim=duration={dur},setpts=PTS-STARTPTS'; src = ['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(fps), '-i', f'{fr}/%03d.png', '-vf', vf]
     # both files from one pass over the frames; written under another name first, so the page never meets half a film
     subprocess.run(src + ['-c:v', 'libx264', '-crf', '8', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', d + '/smooth.mkv'], check=True); src = ['ffmpeg', '-y', '-loglevel', 'error', '-i', d + '/smooth.mkv']
     jobs = [subprocess.Popen(src + ['-c:v', 'libvpx-vp9', '-crf', '35', '-b:v', '0', '-row-mt', '1', '-cpu-used', '3', '-g', '240', '-pix_fmt', 'yuv420p', '-an', d + '/film.webm']), subprocess.Popen(src + ['-c:v', 'libx264', '-crf', '24', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', d + '/film.mp4'])]

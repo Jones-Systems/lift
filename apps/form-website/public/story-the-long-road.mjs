@@ -164,7 +164,7 @@
       });
       if (running && scenes[near + 1]) film(scenes[near + 1], true);
     }
-    function hold(value) { paused = value; button.textContent = paused ? 'Play motion' : 'Pause motion'; watched = ''; if (shown !== null) tend(placeOf(shown)); }
+    function hold(value) { paused = value; button.textContent = paused ? 'Play motion' : 'Pause motion'; button.classList.toggle('lr-held', paused); watched = ''; if (shown !== null) tend(placeOf(shown)); }
     if (scenes.some(scene => scene.frame.dataset.webm || scene.frame.dataset.mp4)) { button.hidden = false; hold(paused); }
     button.addEventListener('click', () => hold(!paused));
     for (const {image} of scenes) if (image && !image.complete) {
