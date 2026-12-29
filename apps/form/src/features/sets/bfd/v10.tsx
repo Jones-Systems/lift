@@ -96,13 +96,13 @@ function Paint({ kept }: { kept: Kept<State> }) {
   const paint = (meal: Meal, day: number) => { if (day < 0 || day > 6 || latest.current[meal][day] === brushNow.current) return; const row = [...latest.current[meal]]; row[day] = brushNow.current; latest.current = { ...latest.current, [meal]: row }; change({ field: latest.current }); };
   const fill = (meal: Meal) => change({ field: { ...field, [meal]: Array<Brush>(7).fill(brush) } }, { at: 'paint', text: `${cap(meal)}, all week` }), known = MEALS3.reduce((n, m) => n + field[m].filter((b) => b !== 'blank').length, 0);
   return (
-    <V s={`px22 pt18 pb20 ${short ? 'g10' : 'g16'}`}>
+    <V s={`px22 pt18 pb20 ${short ? 'g8' : 'g16'}`}>
       <Head back="Progress" onBack={() => go('home')} choices={() => go('choices')} title="Protein, roughly?" />
       <V s="g8">
         <V s="row wrap g8" >{BRUSHES.map((b) => <Chip key={b} id={`v10-brush-${b}`} role="radio" on={brush === b} label={MEANS[b].name} onPress={() => change({ brush: b })} />)}</V>
         <T r="small" c="soft">{`${MEANS[brush].name}: ${MEANS[brush].like}`}</T>
       </V>
-      {MEALS3.map((m) => <V key={m} s="g2"><V s="row center between"><T r="strong">{cap(m)}</T><Tap id={`v10-all-${m}`} label={`${MEANS[brush].name} for ${m} all week`} onPress={() => fill(m)} s="mid px6"><T r="smallStrong" c="main">Same all week</T></Tap></V><Band row={field[m]} meal={m} onPaint={(d) => paint(m, d)} tall={short ? 52 : 72} /></V>)}
+      {MEALS3.map((m) => <V key={m} s="g2"><V s="row center between"><T r="strong">{cap(m)}</T><Tap id={`v10-all-${m}`} label={`${MEANS[brush].name} for ${m} all week`} onPress={() => fill(m)} s="mid px6"><T r="smallStrong" c="main">Same all week</T></Tap></V><Band row={field[m]} meal={m} onPaint={(d) => paint(m, d)} tall={short ? 44 : 72} /></V>)}
       <Days />
       <V s="row wrap center between g8"><T r="small" c="soft">{known ? 'Lines mark training days' : 'Pick an amount, then drag across the days'}</T><Did at="paint" /></V>
       <Button id="v10-read" label={known ? 'What does that come to?' : 'I don’t remember any of it'} tone={known ? 'main' : 'quiet'} onPress={() => go('read')} />
