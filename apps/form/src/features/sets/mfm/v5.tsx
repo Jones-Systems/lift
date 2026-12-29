@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { useTextScale } from '../../../variants/a/theme';
 import { Icon } from '../../shared/icons';
-import { AppleBuy, Avatar, Btn, Changed, Choices, css, Enter, Field, Fold, Line, linesOf, Link, markOf, OtherPhone, Page, Pills, Points, Private, Sample, SampleLink, T, useGuest, useScreens, useSkin, type VersionProps } from './kit';
+import { AppleBuy, Avatar, Btn, Changed, Choices, css, Enter, Field, Fold, Line, linesOf, Link, markOf, OtherPhone, Page, Pills, Points, Private, Sample, SampleLink, T, useGuest, useLand, useScreens, useSkin, type VersionProps } from './kit';
 import { addDays, closes, counts, day, EACH_GETS, freeLine, idOf, money, NOTICE_DAYS, PLACES, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, RENEWS, SINGLE_ENDS, THEIR_OWN_ENDS, THEY_KEEP, useFamily, WHO_FOR, YOU, YOU_KEEP, type How, type Person, YOU_GET } from './model';
-import { Ending, farewell, GetForm, KeepPlace, OnYourOwn, StopPlan, WhenToStart } from './parts';
+import { Ending, farewell, GetForm, KeepPlace, OnYourOwn, PriceLine, StopPlan, WhenToStart } from './parts';
 import { serif, size, u } from './tokens';
 
 type Tone = 'plain' | 'warm' | 'short';
@@ -95,14 +95,14 @@ function Home({ go, stopOpen }: { go: (to: string) => void; stopOpen: boolean })
               </Pressable></View>))}
         </View>
         <Private text={PRIVATE_BUYER} />
-        <View><T tone="soft">{`You pay ${money(PRICE.family)} a year, example price. ${s.plan === 'stopping' ? 'It ends' : 'It renews'} ${day(RENEWS)}.`}</T><StopPlan open={stopOpen} /></View>
+        <View><PriceLine lead="You pay " /><StopPlan open={stopOpen} /></View>
       </View>
     </Page>
   );
 }
 /** The correspondence: what was written, by whom and when, and the one or two things you can do next. */
 function Thread({ id, letters, go, onWrite, ending: first }: { id: string; letters: readonly Letter[]; go: (to: string) => void; onWrite: (l: Letter) => void; ending: boolean }) {
-  const { s, act } = useFamily(), p = useGuest(id), until = addDays(s.now, NOTICE_DAYS), [ending, setEnding] = useState(first), [text, setText] = useState(p ? farewell(p.name, until).replace(`Hi ${p.name}, `, '') : ''), k = useSkin();
+  const { s, act } = useFamily(), p = useGuest(id), until = addDays(s.now, NOTICE_DAYS), [ending, setEnding] = useState(first), [text, setText] = useState(p ? farewell(p.name, until).replace(`Hi ${p.name}, `, '') : ''), k = useSkin(), letter = useLand(first);
   if (!p) return null;
   const mine: Letter = { on: p.sent, from: YOU, text: p.note ?? OPENINGS.plain };
   const theirs: Letter | null = p.status === 'joined' || p.status === 'ending' ? { on: p.from ?? p.sent, from: p.name, text: 'Yes, please.' } : p.status === 'held' ? { on: s.now, from: p.name, text: `Yes, from ${day(p.from ?? THEIR_OWN_ENDS)}, when my own runs out.` } : p.status === 'declined' ? { on: s.now, from: p.name, text: 'No, thank you.' } : p.status === 'gone' ? { on: s.now, from: p.name, text: 'I’m giving the place back.' } : null;
@@ -121,13 +121,13 @@ function Thread({ id, letters, go, onWrite, ending: first }: { id: string; lette
         {p.status === 'declined' || p.status === 'gone' ? <Btn testID="v5-clear" kind="quiet" label="Put this away" onPress={() => { act({ type: 'clear', id }); go('home'); }} /> : null}
         {p.status === 'ending' ? <KeepPlace p={p} label={`Keep ${p.name}’s place after all`} /> : null}
         {p.status === 'joined' ? ending ? (
-          <Enter style={css.stack}>
+          <View ref={letter}><Enter style={css.stack}>
             <T role="head">A last letter about the place</T>
             <T>{`${p.name} keeps it ${NOTICE_DAYS} more days, until ${day(until)}. ${THEY_KEEP}`}</T>
             <Sheetlet to={p.name} text={text} from={YOU} onChange={setText} />
             <Btn testID="v5-end-yes" label="Send, and end the place" onPress={() => { onWrite({ on: s.now, from: YOU, text }); act({ type: 'remove', id }); setEnding(false); }} />
             <Link label={`Keep ${p.name}’s place`} onPress={() => setEnding(false)} style={css.self} />
-          </Enter>
+          </Enter></View>
         ) : <Link testID="v5-end" label={`End ${p.name}’s place`} onPress={() => setEnding(true)} style={css.start} /> : null}
         {p.status === 'waiting' || p.status === 'joined' ? <Sample><SampleLink testID="v5-see" label={`See ${p.name}’s phone`} onPress={() => go(`guest/${id}`)} />{p.status === 'waiting' ? <SampleLink testID="v5-skip" label="Two weeks, no answer" onPress={() => act({ type: 'weeks' })} /> : null}</Sample> : null}
       </View>

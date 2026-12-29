@@ -48,7 +48,7 @@ export const size = {
 } as const;
 /** From this text size up, things that sit side by side go under each other. */
 export const ROOMY = 1.3;
-export const motionMs = { move: 240, calm: 120, sheet: 280 } as const;
+export const motionMs = { move: 240, calm: 120, sheet: 280, land: 60 } as const;
 /** How much of the width a message or a sheet may take, and the few type settings that belong to one place. */
 export const share = { bubble: '88%', sheet: '86%', tile: '45%' } as const;
 export const serif = { fontFamily: 'Newsreader400' } as const;

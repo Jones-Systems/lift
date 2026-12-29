@@ -81,7 +81,7 @@ function Ask({ go }: { go: (to: string) => void }) {
     <Page id="v9-ask" back="Who sees what" onBack={() => go('home')} foot={<><Btn testID="v9-send" label={clean ? `Ask ${clean}` : 'Ask them'} disabled={!clean || here} onPress={() => { act({ type: 'invite', name: clean, how }); go(`home/${idOf(clean)}`); }} />{here ? <T role="small" tone="soft" center>{`${clean} is already on your plan.`}</T> : null}</>}>
       <View style={css.stack}>
         <T role="title">Give someone a place</T>
-        <Field label="Their first name" value={name} onChange={setName} testID="v9-name" />
+        <Field label="Their first name" placeholder="Ruth, for example" value={name} onChange={setName} testID="v9-name" />
         <Pills testID="v9-how" label="How to ask" value={how} onChange={setHow} options={(['text', 'email', 'code'] as const).map((value) => ({ value, label: HOW[value] }))} />
         <Line />
         <T role="head">Look at both sides first</T>

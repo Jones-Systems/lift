@@ -82,8 +82,19 @@ export function RoundBtn({ icon, label, onPress, testID }: { icon: IconName; lab
 }
 /** Detail that opens in place, under the words that ask for it. */
 export function Fold({ label, children, testID, open: first = false }: { label: string; children: ReactNode; testID?: string; open?: boolean }) {
-  const [open, setOpen] = useState(first);
-  return <View><Link testID={testID} label={label} expanded={open} onPress={() => setOpen(!open)} style={css.start} />{open ? <Enter style={css.foldBody}>{children}</Enter> : null}</View>;
+  const [open, setOpen] = useState(first), ref = useLand(first);
+  return <View ref={ref}><Link testID={testID} label={label} expanded={open} onPress={() => setOpen(!open)} style={css.start} />{open ? <Enter style={css.foldBody}>{children}</Enter> : null}</View>;
+}
+
+/** A page that opens at a part below the fold brings that part into view, once. */
+export function useLand(on: boolean) {
+  const ref = useRef<View>(null), [first] = useState(on);
+  useEffect(() => {
+    if (!first) return undefined;
+    const t = setTimeout(() => (ref.current as unknown as { scrollIntoView?: (o: { block: string }) => void } | null)?.scrollIntoView?.({ block: 'nearest' }), motionMs.land);
+    return () => clearTimeout(t);
+  }, [first]);
+  return ref;
 }
 
 /* ---------- choices and fields ---------- */
@@ -136,10 +147,10 @@ export type Mark = 'you' | 'in' | 'waiting' | 'closed' | 'free';
 export const markOf = (p: Person): Mark => (p.status === 'waiting' || p.status === 'held' ? 'waiting' : p.status === 'joined' || p.status === 'ending' ? 'in' : 'closed');
 /** Initials, never a face: solid for someone in, a ring for someone asked, a broken ring for a free place. */
 export function Avatar({ name, mark, d = u(12), selected }: { name?: string; mark: Mark; d?: number; selected?: boolean }) {
-  const k = useSkin(), solid = mark === 'you' || mark === 'in', glyph = d * 0.4;
+  const k = useSkin(), quiet = useQuiet(), solid = mark === 'you' || mark === 'in', glyph = d * 0.4;
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[css.centre, selected && { borderRadius: d, padding: u(0.75), borderWidth: size.bold, borderColor: k.accent, margin: -u(1.25) }]}>
-      <View style={[css.centre, { width: d, height: d, borderRadius: d, backgroundColor: mark === 'you' ? k.accent : mark === 'in' ? k.tint : 'transparent', borderWidth: solid ? 0 : size.line, borderColor: mark === 'waiting' ? k.accent : k.edge, borderStyle: mark === 'free' || mark === 'closed' ? 'dashed' : 'solid' }]}>
+      <View style={[css.centre, { width: d, height: d, borderRadius: d, backgroundColor: mark === 'you' ? k.accent : mark === 'in' ? quiet : 'transparent', borderWidth: solid ? 0 : size.line, borderColor: mark === 'waiting' ? k.accent : k.edge, borderStyle: mark === 'free' || mark === 'closed' ? 'dashed' : 'solid' }]}>
         {name ? <Text allowFontScaling={false} style={{ ...k.type.button, fontSize: glyph, lineHeight: glyph * 1.3, color: mark === 'you' ? k.onAccent : mark === 'closed' ? k.soft : k.ink }}>{name.slice(0, 1)}</Text> : <Icon name="plus" size={Math.round(glyph)} color={k.accent} />}
       </View>
     </View>

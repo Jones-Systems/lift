@@ -2,7 +2,7 @@
 // getting Form for the first time, and giving a place back. A version that has its own idea of one of these draws its own.
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Btn, Changed, Choices, css, Enter, Field, Link, Points, Private, T, useSkin } from './kit';
+import { Btn, Changed, Choices, css, Enter, Field, Link, Points, Private, T, useLand, useSkin } from './kit';
 import { addDays, closes, day, INVITE_DAYS, money, NOTICE_DAYS, PRICE, PRIVATE_GUEST, REMINDERS, RENEWS, THEIR_OWN_ENDS, THEY_KEEP, useFamily, YOU, YOU_KEEP, type Person } from './model';
 import { share, u } from './tokens';
 
@@ -21,7 +21,7 @@ export function KeepPlace({ p, label = `Keep ${p.name}’s place` }: { p: Person
 
 /** Always in sight on the plan's own page, never behind a menu. It opens in place and says what everyone is told, and when. */
 export function StopPlan({ open: first = false }: { open?: boolean }) {
-  const { s, act } = useFamily(), [open, setOpen] = useState(first && s.plan === 'family'), others = s.people.filter((p) => p.status === 'joined' || p.status === 'held' || p.status === 'ending');
+  const { s, act } = useFamily(), [open, setOpen] = useState(first && s.plan === 'family'), ref = useLand(first), others = s.people.filter((p) => p.status === 'joined' || p.status === 'held' || p.status === 'ending');
   const names = others.map((p) => p.name).join(others.length > 2 ? ', ' : ' and ');
   if (s.plan === 'stopping') return (
     <Enter style={[css.tight, { paddingTop: u(2) }]}>
@@ -32,7 +32,7 @@ export function StopPlan({ open: first = false }: { open?: boolean }) {
     </Enter>
   );
   return (
-    <View>
+    <View ref={ref}>
       <Link testID="mfm-stop" label="Stop the family plan" expanded={open} onPress={() => setOpen(!open)} style={css.start} />
       {open ? (
         <Enter style={css.stack}>
@@ -47,9 +47,9 @@ export function StopPlan({ open: first = false }: { open?: boolean }) {
 export const farewell = (name: string, until: Date) => `Hi ${name}, I’m changing who’s on our Form plan. You have your place until ${day(until)}. Everything you’ve done stays yours.`;
 /** Ending someone's place: a month's notice, words you can change, and what they keep. */
 export function EndPlace({ p, open: first = false }: { p: Person; open?: boolean }) {
-  const { s, act } = useFamily(), until = addDays(s.now, NOTICE_DAYS), [open, setOpen] = useState(first), [words, setWords] = useState(farewell(p.name, until));
+  const { s, act } = useFamily(), until = addDays(s.now, NOTICE_DAYS), [open, setOpen] = useState(first), [words, setWords] = useState(farewell(p.name, until)), ref = useLand(first);
   return (
-    <View>
+    <View ref={ref}>
       <Link testID={`mfm-end-${p.id}`} label={`End ${p.name}’s place`} expanded={open} onPress={() => setOpen(!open)} style={css.start} />
       {open ? (
         <Enter style={css.stack}>

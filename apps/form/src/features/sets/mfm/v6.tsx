@@ -62,7 +62,7 @@ function TheFamilyPage({ reader, go, first, endOpen }: { reader: Person | null; 
       <View>
         {inside.length ? say([...listOf(inside), inside.length === 1 ? 'has a place.' : 'have places.', ...inside.filter((p) => p.status !== 'joined').map((p) => (p.status === 'held' ? `${p.name}’s starts ${day(p.from ?? THEIR_OWN_ENDS)}.` : `${p.name}’s ends ${day(p.until ?? s.now)}.`))]) : <Prose pieces={['Nobody else has a place yet.']} />}
         {inside.map((p) => <Changed key={p.id} at={p.id} style={{ marginTop: u(2) }} />)}
-        {about && inside.includes(about) ? (
+        {about && inside.includes(about) && !(about.status === 'ending' && s.undo?.at === about.id) ? (
           <Opened key={about.id + about.status}>
             {mine ? about.status === 'ending' ? <KeepPlace p={about} /> : about.status === 'held' ? <T>{`${about.name} already pays until then, so the place waits.`}</T> : <><T>{`${about.name} has a place and an account of their own.`}</T><EndPlace p={about} open={endOpen} /><SampleLink testID="v6-see" label={`Sample: read it on ${about.name}’s phone`} onPress={() => go(`guest/${about.id}`)} /></>
               : <><T role="strong">Your place</T><T>{`${YOU_KEEP} The page will say you gave the place back, and nothing about why.`}</T><Btn testID="v6-leave" label="Give my place back" onPress={() => act({ type: 'leave', id: about.id })} /></>}

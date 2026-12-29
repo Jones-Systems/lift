@@ -4,7 +4,7 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { useTextScale } from '../../../variants/a/theme';
-import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Link, markOf, OtherPhone, Page, Pills, Points, Private, Sample, SampleLink, T, useGuest, useRoomy, useScreens, useSkin, type VersionProps } from './kit';
+import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Link, markOf, OtherPhone, Page, Pills, Points, Private, Sample, SampleLink, T, Tinted, useGuest, useRoomy, useScreens, useSkin, type VersionProps } from './kit';
 import { closes, counts, CREDIT, day, daysBetween, EACH_GETS, HOW, idOf, money, monthLetter, NOTICE_DAYS, PLACES, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, REMINDERS, RENEWS, shortDay, SINGLE_ENDS, standing, THEIR_OWN_ENDS, THEY_KEEP, TODAY, useFamily, WHO_FOR, YOU, YOU_KEEP, type How, type Person } from './model';
 import { Bubble, EndPlace, GetForm, GiveBack, KeepPlace, OnYourOwn, StopPlan } from './parts';
 import { axisType, barType, size, u } from './tokens';
@@ -40,7 +40,7 @@ function Year({ lanes, now, selected, onSelect, marks = [] }: { lanes: readonly 
         </View>
       </View>
       {lanes.map((l) => {
-        const on = selected === l.id, inner = <><View style={[css.centre, { width: u(9) }]}>{l.lead}</View>{track(l)}</>, box = [css.row, { gap: u(2), minHeight: size.target, borderRadius: u(3), marginHorizontal: -u(1.5), paddingHorizontal: u(1.5), backgroundColor: on ? k.tint : 'transparent' }];
+        const on = selected === l.id, inner = <><View style={[css.centre, { width: u(9) }]}>{on ? <Tinted>{l.lead}</Tinted> : l.lead}</View>{track(l)}</>, box = [css.row, { gap: u(2), minHeight: size.target, borderRadius: u(3), marginHorizontal: -u(1.5), paddingHorizontal: u(1.5), backgroundColor: on ? k.tint : 'transparent' }];
         return onSelect ? <Pressable key={l.id} testID={`v8-lane-${l.id}`} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={l.spoken} onPress={() => onSelect(l.id)} style={({ pressed }) => [box, pressed && css.pressed]}>{inner}</Pressable> : <View key={l.id} accessible accessibilityLabel={l.spoken} style={box}>{inner}</View>;
       })}
     </View>
@@ -110,7 +110,7 @@ function Home({ go, first, state }: { go: (to: string) => void; first: string | 
             <Btn testID="v8-send" label="Send the invitation" disabled={bad} onPress={() => { act({ type: 'invite', name, how, until }); setPicked(idOf(name)); setName(''); }} />
           </Enter>
         ) : null}
-        <View style={{ borderTopWidth: size.hair, borderColor: k.line, paddingTop: u(1) }}><StopPlan open={state === 'stop'} />{s.plan === 'stopping' ? <T role="small" tone="soft">The two dots on the year are the days everyone is reminded.</T> : null}</View>
+        <View style={{ borderTopWidth: size.hair, borderColor: k.line, paddingTop: u(1) }}><StopPlan open={state === 'stop'} />{s.plan === 'stopping' ? <T role="small" tone="soft" style={{ marginTop: u(3) }}>The two dots on the year are the days everyone is reminded.</T> : null}</View>
         <Private text={PRIVATE_BUYER} />
       </View>
     </Page>
