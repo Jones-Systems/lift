@@ -1,40 +1,23 @@
-// Layout, colour roles and motion values for the Plan page: the week as paper shapes of different sizes on a
-// winding path, one workout opened in place, and a peek at next week.
-import { light, t, voice } from '../tokens';
+// Layout values for the Plan page: a week told in words, with the workouts large and the free days light.
+import { grounds, t, voice } from '../tokens';
 
 export const plan = {
-  gap: t.space.s16,
-  headGap: t.space.s2,
+  gap: t.space.s8, headGap: t.space.s2, hair: t.space.s2, tight: t.space.s4, small: t.space.s8, medium: t.space.s12, wide: t.space.s16, section: t.space.s32, outset: 10,
 
-  /** Free days are small round stones; workouts are big tickets; today is the biggest. */
-  week: {
-    stone: 86, stoneCompact: 74, gap: t.space.s8, gapCompact: t.space.s8, stagger: 5,
-    done: 92, planned: 104, today: 138, walk: 126, listFree: 60, openGuess: 396,
-    path: { width: 20, color: t.color.atmosphere, bend: 0.5 },
-  },
-  ticket: {
-    radius: 30, stoneRadius: 60, padding: t.space.s16, paddingCompact: t.space.s12, gap: t.space.s2, rowGap: t.space.s4,
-    figure: 104, figureToday: 154, figureCompact: 84, figureTodayCompact: 128, figureRight: -4, figureBottom: 0, textRoom: 88, textRoomToday: 132, textRoomCompact: 64, textRoomTodayCompact: 104, sealRoom: 60,
-    shadow: light.elevation.e1, raised: light.elevation.e2, seal: 48, glyph: 22, chevron: 20,
-    stone: light.color.surface, stoneEdge: t.color.controlBorder, stoneStroke: 1.5,
-    done: t.color.selection, walk: light.color.glowWarm,
-    today: [[0, light.color.glowSun, 1], [1, light.color.glowWarm, 1]],
-    planned: [[0, light.color.surface, 1], [1, light.color.glowAqua, 1]],
-    pressed: 0.98,
-  },
-  badge: { paddingX: t.space.s12, paddingY: t.space.s2, radius: 14, fill: light.color.surface },
+  today: { radius: 30, fill: grounds.deep.raised, padding: t.space.s20, paddingCompact: t.space.s16, art: 176, artCompact: 124, artRight: -t.space.s8, room: 118, roomCompact: 84, minHeight: 156, minHeightCompact: 124 },
+  planned: { paddingY: t.space.s12, art: 104, artCompact: 84, minHeight: 96, room: 104, roomCompact: 84 },
+  done: { minHeight: 56, radius: 26 },
+  free: { minHeight: 48 },
+  pressed: grounds.deep.raised,
 
-  open: {
-    padding: t.space.s16, paddingCompact: t.space.s12, gap: t.space.s12, headGap: t.space.s8, close: 48, closeFill: light.color.surfaceSunken,
-    tab: 60, tabCompact: 54, tabFigure: 50, tabGap: t.space.s8, tabDisc: 48, tabFill: light.color.surfaceSunken, tabOn: t.color.art.shirt,
-    figure: 128, figureCompact: 108, disc: 112, discCompact: 94, discFill: light.color.glowAqua,
-    set: 66, setCompact: 56, setLarge: 132, setStroke: 2, step: 48, settle: 380, setGap: t.space.s8, setRadius: 24, setPadY: t.space.s8, setFill: light.color.glowSun, setDone: t.color.selection, setMinHeight: 58,
-    fill: light.color.surface, shadow: light.elevation.e3,
-  },
-
-  next: { width: 158, minHeight: 96, gap: t.space.s12, radius: 26, padding: t.space.s14, tilt: 0, largeWidth: 250, fills: [light.color.surface, light.color.glowSun, light.color.surfaceTint], bleed: t.space.s8, shadow: light.elevation.e1 },
-
-  hop: { width: 176, height: 68, radius: 24, figure: 60, padX: t.space.s12, time: 430, fade: 140, lift: 40, tilt: 5, turnAfter: 250 },
-
-  motion: { slot: voice.motion.turn, unfold: -58, foldBack: -40 },
+  open: { radius: 30, fill: grounds.deep.raised, padding: t.space.s16, paddingCompact: t.space.s12, gap: t.space.s8, settle: 420, closeSize: 48 },
+  exercise: { minHeight: 72, art: 64, artLarge: 84, gap: t.space.s12, radius: 26, fill: grounds.deep.raised, pad: t.space.s8 },
+  stage: { height: 244, heightCompact: 208, radius: 26, floor: [[0, voice.color.lift, 0.7], [1, voice.color.lift, 0]] as const, top: 10, bottom: 8 },
+  cue: { dot: 5, top: 9, gap: t.space.s8 },
+  set: { width: 72, widthLarge: 132, height: 64, radius: 22, gap: t.space.s8, fill: grounds.deep.raised, on: voice.color.chalk, onInk: voice.color.pine, onSoft: '#3f5a50', bleed: t.space.s2 },
+  stepper: { height: 64, radius: 32, button: 48, pad: t.space.s8, unitTop: -t.space.s4, fill: grounds.deep.raised, press: grounds.deep.pressed },
+  swap: { art: 60, minHeight: 72 },
+  note: { minHeight: 52, radius: 26, paddingLeft: t.space.s16, paddingRight: t.space.s4 },
+  next: { gap: t.space.s4 },
+  off: voice.off,
 } as const;

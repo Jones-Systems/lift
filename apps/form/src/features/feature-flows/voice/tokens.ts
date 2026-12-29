@@ -1,118 +1,99 @@
-// Voice coaching token module: layout and motion values for the living coach button, its speech bubble and the
-// everyday pages it sits on. Colours resolve to Open Mat roles, the paper figure's own tones or the luminous
-// `light` layer; nothing here introduces a new hue. Views never write a visual literal.
+// Voice coaching token module: one deep evergreen page with a soft change of light in it, warm light words, a brass
+// coach, and the pale sheet the coach talks on. Views never write a visual literal; every value comes from here.
 import { flow, L, light, t, type GradientStops } from '../tokens';
 
 export { flow, L, light, t };
 
-/**
- * Lettering. Headlines and text come from the shared type roles that `T` and `Said` draw (Open Mat's Bricolage and
- * Atkinson by default). These are the only extra weights any page may ask for, so a change of typeface is made here
- * and in the roles, never screen by screen. The app writes its own name in lowercase.
- */
+const deep = '#1a3830';
+const deepLow = '#142d26';
+const lift = '#34594c';
+const chalk = '#f6f4ed';
+const mist = '#c9d6cd';
+const brass = '#ecc78f';
+const paper = '#f6f7f2';
+const pine = '#17332b';
+
+/** Lettering: Schibsted Grotesk for headlines and numbers, Atkinson Hyperlegible for everything that is read. */
 export const lettering = {
   name: 'form',
+  display: { fontFamily: 'SchibstedGrotesk_600SemiBold' },
+  displayBold: { fontFamily: 'SchibstedGrotesk_700Bold' },
   strong: { fontFamily: t.font.textSemibold },
   bold: { fontFamily: t.font.textBold },
+} as const;
+
+/** The two grounds words can stand on, and the colours that read on each. Contrast is at least 4.5 to 1 throughout. */
+export const grounds = {
+  deep: {
+    ink: chalk, soft: mist, accent: brass, action: chalk, line: '#f6f4ed29', raised: '#f6f4ed14', raisedStrong: '#f6f4ed24', pressed: '#f6f4ed33', good: '#a9d8bd',
+  },
+  paper: {
+    ink: pine, soft: '#4a5f56', accent: '#7a5012', action: '#1c5a48', line: '#17332b24', raised: '#e5ebe3', raisedStrong: '#d9e2d9', pressed: '#cfdad0', good: '#1c5a48',
+  },
 } as const;
 
 export const voice = {
   /** Widest the phone column grows in a desktop browser. */
   columnMax: flow.columnMaxWidth,
 
-  frame: {
-    gutter: t.space.s20,
-    gutterCompact: t.space.s16,
-    top: t.space.s12,
-    gap: t.space.s16,
-    tight: t.space.s8,
-    hair: t.space.s4,
-  },
+  frame: { gutter: t.space.s20, gutterCompact: t.space.s16, top: t.space.s12, gap: t.space.s16, tight: t.space.s8, hair: t.space.s4 },
 
-  /** The row above the tab bar. The page's main action fills it and the coach always holds its right-hand end. */
-  seat: { height: 80, gap: t.space.s12, button: 56, right: t.space.s16 },
-  bar: { height: 60, icon: 24, pillW: 56, pillH: 30, pillRadius: t.radius.tabPill, labelGap: t.space.s2 },
-  /** Alternative placement: the coach stands in the middle of the tab bar and rises above it. */
-  centre: { rise: 22, slot: 84, slotCompact: 72, bottom: 8 },
+  /** The row above the tabs. The page's main action fills it and the coach always holds its right-hand end. */
+  seat: { height: 80, gap: t.space.s12, button: 56, radius: 28 },
+  bar: { height: 60, icon: 24, pillW: 60, pillH: 32, pillRadius: 16, labelGap: t.space.s2 },
+  /** The other place for the coach: the middle of the tab bar, standing a little above it. */
+  centre: { rise: 0, slot: 132, slotCompact: 116, lift: 10 },
 
   coach: {
-    size: 66,
-    /** Touch target around the drawn shape. */
-    target: 72,
-    /** The caption overlaps the coach's chin; the whole control sits this much higher so it clears the row below. */
-    raise: 4,
-    label: { bottom: -5, paddingX: t.space.s8, paddingY: 1, reach: 24, cap: 1.3 },
-    ringStill: 0.24, badge: 24, orbitOut: 8, orbitSeed: 11,
-    ring: 66,
-    ringScale: 1.75,
-    hop: 8, lean: 5, check: 32,
-    /** The voice: bar heights in each mood, and how far a word, a tossed change and a passing ripple stretch them. `low` keeps it above the caption. */
+    width: 128, widthCompact: 112, height: 56, radius: 28, gap: t.space.s8, paddingX: t.space.s12, icon: 24,
+    /** The voice: five fine bars. Their heights in each mood, how far each sways, and how far a heard word lifts it. */
     bars: {
-      width: 5, unit: 1, gap: 4, low: 8, most: 38, roll: 7, ripple: 7, toss: 8,
-      word: [9, 14, 7, 15, 10],
-      shapes: {
-        ready: [9, 17, 25, 17, 9], listening: [12, 20, 28, 20, 12], thinking: [5, 5, 5, 5, 5], working: [9, 15, 22, 29, 21], caring: [7, 11, 15, 11, 7], asleep: [5, 5, 5, 5, 5],
-      },
+      width: 3, gap: 3, high: 28, least: 3,
+      word: [5, 10, 14, 9, 6],
+      shape: { ready: [7, 14, 21, 14, 7], listening: [8, 13, 18, 13, 8], thinking: [6, 6, 6, 6, 6], working: [8, 12, 16, 20, 24], caring: [6, 9, 12, 9, 6], asleep: [3, 3, 3, 3, 3] },
+      sway: { ready: 0, listening: 4, thinking: 5, working: 2, caring: 0, asleep: 0 },
     },
+    halo: 10, haloStill: 0.35, press: 0.96,
   },
 
-  bubble: {
-    radius: 28, paddingX: t.space.s20, paddingTop: t.space.s16, paddingBottom: t.space.s16, gap: t.space.s8,
-    gapToSeat: t.space.s16, wordGap: 6, maxShare: 0.46,
-  },
-  field: { height: 56, radius: 28, lines: 3, paddingY: t.space.s12, paddingX: t.space.s20, border: t.stroke.control },
-  chip: { height: 48, paddingX: t.space.s16, radius: 24, gap: t.space.s8 },
-  /** Speech bubble tail, in points, and its drop below the bubble. */
-  tail: { width: 30, height: 20, right: 28 },
-  close: { size: 44, inset: 6, top: 3, lift: -5 },
+  sheet: { radius: 30, paddingX: t.space.s20, paddingXCompact: t.space.s16, paddingTop: t.space.s4, gap: t.space.s8, bottom: t.space.s4, headHeight: 44 },
+  field: { height: 56, radius: 28, lines: 3, paddingY: t.space.s12, paddingX: t.space.s20, paddingXCompact: t.space.s16, border: t.stroke.control },
+  option: { minHeight: 64, minHeightPlain: 52, radius: 20, paddingX: t.space.s14, paddingY: t.space.s8, gap: t.space.s8, shown: 4, shownShort: 2 },
+  action: { height: 56, radius: 28, paddingX: t.space.s16, gap: t.space.s8 },
+  round: { size: 48, radius: 24 },
   /** The "You said" line is a full-size target drawn as a single line of text. */
   quote: { height: 44, pull: -t.space.s8 },
-  note: { minHeight: 48, radius: 24, paddingLeft: t.space.s16, paddingRight: t.space.s4 },
-  dots: { size: 12, gap: t.space.s8 },
-  /** Screens shorter than this get the smaller conversation type. */
-  shortScreen: 660,
+  /** What the coach changed, beside the change itself. */
+  change: { minHeight: 52, wordsLeast: 120, radius: 26, paddingLeft: t.space.s16, paddingRight: t.space.s4, button: 44, buttonX: t.space.s16 },
+  card: { radius: 26, padding: t.space.s16, gap: t.space.s12 },
+  mark: { high: 6, gap: t.space.s8 },
+  none: t.space.s0,
+  wordGap: 6,
+  /** Something that cannot be used right now. */
+  off: 0.4,
+  /** Screens shorter than this get the smaller conversation type and fewer suggestions. */
+  shortScreen: 700,
   textCap: t.accessibility.displayMaxMultiplier,
-  /** How far the page fades to paper behind the open coach, above the bubble. */
-  fade: {
-    rise: 56,
-    /** A short soft edge where the page slides under the bottom row. */
-    edge: 20,
-    edgeStops: [[0, light.color.paper, 0], [1, light.color.paper, 1]] as GradientStops,
-    stops: [[0, light.color.paper, 0], [0.28, light.color.paper, 0.86], [1, light.color.paper, 1]] as GradientStops,
+  /** A soft edge where the page slides under the bottom row. */
+  fade: { edge: 28, stops: [[0, deepLow, 0], [1, deepLow, 1]] as GradientStops },
+
+  /** The edge of light round whatever the coach is looking at. */
+  target: { radius: 24, reach: 5, line: 2, dim: 0.35, sweepWidth: 120, sweep: [[0, brass, 0], [0.5, brass, 0.42], [1, brass, 0]] as GradientStops },
+
+  /** The page's own light: where it falls, and the warm light that rises behind the coach. */
+  backdrop: {
+    base: deep,
+    top: { cx: '50%', cy: '18%', rx: '95%', ry: '46%', stops: [[0, lift, 1], [0.55, lift, 0.5], [1, lift, 0]] as GradientStops },
+    low: { cx: '50%', cy: '100%', rx: '90%', ry: '34%', stops: [[0, deepLow, 1], [1, deepLow, 0]] as GradientStops },
+    warm: { cx: '62%', cy: '68%', rx: '95%', ry: '42%', stops: [[0, brass, 0.34], [0.6, brass, 0.1], [1, brass, 0]] as GradientStops },
+    /** How strong the warm light is while the coach is in each state. */
+    glow: { rest: 0, ready: 0.35, listening: 0.8, thinking: 0.45, doing: 1, done: 0.6, answer: 0.35, undone: 0.35, offline: 0 },
+    glowWord: 0.2,
   },
 
-  /** A ring, never a fill, so whatever is being looked at stays readable: its reach outside the target, and its line. */
-  target: { radius: 22, halo: 7, ring: 4 },
-
-  seed: { size: 18, trail: [1, 0.72, 0.48], lag: 0.07, lift: 84, ring: 64 },
-
-  color: {
-    page: light.color.paper,
-    surface: light.color.surface,
-    /** The coach at rest, thinking and doing: the paper figure's own shirt yellow. */
-    coach: t.color.art.shirt,
-    coachSoft: light.color.glowWarm,
-    coachInk: t.color.ink,
-    /** Only while the microphone is live. */
-    live: t.color.action,
-    liveSoft: light.color.actionLight,
-    liveInk: t.color.onAction,
-    seed: t.color.art.shirt,
-    seedAlt: t.color.art.skin,
-    /** The coach's own speech: warm cream. */
-    cream: light.color.glowSun,
-    halo: light.color.glowWarm,
-    aqua: t.color.atmosphere,
-    aquaDeep: light.color.glowAqua,
-    line: t.color.line,
-  },
+  color: { page: deep, pageLow: deepLow, lift, paper, brass, brassPressed: '#dfb678', brassInk: '#2b2413', chalk, chalkPressed: '#e4e6dc', pine, action: '#1c5a48', actionPressed: '#154638', onAction: '#ffffff', field: '#ffffff', fieldLine: '#6b7f75', live: '#1c5a48', liveHalo: '#1c5a4833', clear: '#00000000' },
   shadow: {
-    coach: light.glow.warm,
-    live: light.glow.action,
-    bubble: light.elevation.e3,
-    card: light.elevation.e1,
-    raised: light.elevation.e2,
-    bar: light.elevation.sheet,
+    sheet: '0 -10px 40px 0 #0a1a1559', coach: '0 6px 18px 0 #0a1a154d', main: '0 6px 18px 0 #0a1a1540',
   },
 
   /** Conversation pace in milliseconds: how long a sample state lasts, not how long anything animates. */
@@ -122,25 +103,20 @@ export const voice = {
     /** Long enough to read the suggestions and tap one before the sample voice speaks. */
     firstWord: 2300, heldWord: 650,
     word: 190, settle: 900, think: 1600,
-    /** From one tossed seed to the next. A step's change lands `land` after its toss. */
-    step: 1250, land: 460, finish: 650,
+    /** From one change to the next. A change lands `land` after the light reaches it. */
+    step: 1350, land: 520, finish: 700,
   },
   motion: {
-    flight: 460, turnOut: 150, turnIn: 85, swap: 180, rippleEvery: 5200, ripple: 1100, roll: 1300, barStep: 22, orbit: 9000, orbitFast: 2600, ring: 760, sway: 620,
-    /** Spring for a card turning over, and for small things arriving: one light overshoot, then still. */
-    turn: { stiffness: 230, damping: 20, mass: 1 },
-    hop: { stiffness: 300, damping: 21, mass: 1 },
-    soft: { stiffness: 210, damping: 22, mass: 1 },
-    turnDeg: 88,
-    /** Paper taller than this overshoots less, so a large card never swells past its neighbours. */
-    turnReach: 70,
-    perspective: 700,
+    out: 150, inAfter: 70, swap: 180, travel: 16, arrive: 22, wave: 1500, breathe: 3600, sweep: 900, look: 900, halo: 1400, stagger: 55, staggerMost: 6,
+    /** Everything settles softly: at most one small overshoot, then still. */
+    soft: { stiffness: 210, damping: 26, mass: 1 },
+    settle: { stiffness: 260, damping: 24, mass: 1 },
+    sheet: { stiffness: 230, damping: 30, mass: 1 },
   },
 } as const;
 
 /** The two placements drawn side by side as small working pictures of the app. */
 export const places = {
-  phone: { width: 390, height: 700, radius: 44, scale: 0.42, scaleCompact: 0.35, border: 6 },
-  gap: t.space.s12,
-  card: { radius: 32, padding: t.space.s16, gap: t.space.s8 },
+  phone: { width: 390, height: 700, radius: 30, scale: 0.42, scaleCompact: 0.35, border: 1, edge: '#f6f4ed4d' },
+  gap: t.space.s12, iconTop: t.space.s2,
 } as const;

@@ -1,6 +1,6 @@
-// Progress page data: one sample training log that every number on the page comes from, so the week totals, the
-// month totals, the minutes and the history always agree. Weights are in kilograms; push-ups and other
-// bodyweight moves have no weight, so they are counted in repetitions. All of it is invented sample content.
+// Progress page data: one sample training log that every number on the page comes from, so the totals, the minutes
+// and the history always agree. Weights are in kilograms; push-ups have no weight, so they are counted in
+// repetitions. All of it is invented sample content.
 import { useSyncExternalStore } from 'react';
 import { MOVES, type AppState, type LiftId, type MoveId, type RangeId, type SetItem } from '../model';
 import { workedMinutes } from './workoutRest';
@@ -26,13 +26,14 @@ export const useHistoryOpen = () => useSyncExternalStore(subscribe, read, read);
 
 export type LoggedSet = Readonly<{ reps: number; kg: number | null }>;
 export type LoggedMove = Readonly<{ move: MoveId; sets: readonly LoggedSet[] }>;
+export type EntryKind = 'strength' | 'walk' | 'snack';
 export type Entry = Readonly<{
   id: string;
   /** Days from Monday of this week: 0 is Monday, 2 is today, -1 is last Sunday. */
   at: number;
   title: string;
   minutes: number;
-  kind: 'strength' | 'walk' | 'snack';
+  kind: EntryKind;
   moves: readonly LoggedMove[];
   /** Today's workout, just finished. */
   fresh?: boolean;
@@ -41,35 +42,37 @@ export type Entry = Readonly<{
 const TODAY = 2;
 export const WEEKS = 6;
 const same = (move: MoveId, count: number, reps: number, kg: number | null): LoggedMove => ({ move, sets: Array.from({ length: count }, () => ({ reps, kg })) });
-const strength = (at: number, minutes: number, squat: readonly [number, number, number], push: readonly [number, number] | null, hinge: readonly [number, number, number], chair = 0): Entry => ({
+const strength = (at: number, minutes: number, squat: readonly [number, number, number], push: readonly [number, number] | null, hinge: readonly [number, number, number], rows = 0): Entry => ({
   id: `s${at}`, at, minutes, kind: 'strength', title: push ? 'Full-body strength' : 'Legs and back',
   moves: [
-    same('goblet-squat', ...squat), ...(push ? [same('push-up', push[0], push[1], null)] : []), same('romanian-deadlift', ...hinge),
-    ...(chair ? [same('chair-squat', chair, 10, null)] : []),
+    same('dumbbell-squat', ...squat), ...(push ? [same('push-up', push[0], push[1], null)] : []), same('romanian-deadlift', ...hinge),
+    ...(rows ? [same('bent-over-row', rows, 10, 20)] : []),
   ],
 });
-const other = (kind: 'walk' | 'snack', at: number, title: string, minutes: number): Entry => ({ id: `${kind}${at}${title}`, at, title, minutes, kind, moves: [] });
+const other = (kind: 'walk' | 'snack', at: number, title: string, minutes: number, moves: readonly LoggedMove[] = []): Entry => ({ id: `${kind}${at}-${minutes}`, at, title, minutes, kind, moves });
+const squats = (at: number, count: number, reps: number, minutes: number) => other('snack', at, 'Short set of squats', minutes, [same('bodyweight-squat', count, reps, null)]);
 
 const LOG: readonly Entry[] = [
   other('snack', 2, 'Morning stretch', 3),
-  other('snack', 1, 'Stairs, twice', 6), other('snack', 1, 'Squats by the kettle', 4),
+  other('snack', 1, 'Stairs at work', 6), squats(1, 2, 10, 4),
+  other('snack', 0, 'Evening stretch', 6),
   strength(0, 40, [4, 8, 16], [3, 8], [3, 8, 20], 2),
-  other('snack', -1, 'Bedtime stretch', 5),
-  other('walk', -2, 'Walk by the river', 28),
+  other('walk', -2, 'Easy walk', 28),
+  other('snack', -3, 'Morning stretch', 5),
   strength(-3, 35, [3, 8, 16], null, [4, 8, 20]),
-  other('snack', -4, 'Round the block', 10),
+  other('snack', -4, 'Short brisk walk', 10),
   strength(-5, 41, [4, 8, 16], [3, 8], [3, 8, 20]),
   other('snack', -6, 'Desk stretch', 4),
   strength(-7, 38, [4, 8, 14], [3, 8], [3, 8, 18]),
-  other('walk', -8, 'Sunday walk', 22),
+  other('walk', -8, 'Easy walk', 22),
   strength(-10, 37, [4, 8, 14], [3, 7], [3, 8, 18]),
-  other('snack', -12, 'Desk stretch', 4),
+  squats(-12, 2, 8, 4),
   strength(-14, 36, [3, 8, 14], [3, 7], [3, 8, 18]),
   strength(-17, 33, [3, 8, 14], null, [4, 8, 16]),
-  other('snack', -18, 'Stairs, twice', 5),
+  other('snack', -18, 'Stairs at work', 5),
   strength(-19, 36, [3, 8, 14], [3, 7], [3, 8, 16]),
   strength(-21, 35, [3, 8, 14], [3, 7], [3, 8, 16]),
-  other('walk', -23, 'Walk to the shops', 20),
+  other('walk', -23, 'Easy walk', 20),
   strength(-24, 34, [3, 10, 12], [3, 6], [3, 8, 16]),
   strength(-27, 34, [3, 10, 12], [3, 6], [3, 8, 16]),
   other('snack', -29, 'Morning stretch', 3),
@@ -77,30 +80,36 @@ const LOG: readonly Entry[] = [
   strength(-34, 30, [3, 8, 12], [2, 6], [3, 8, 16]),
 ];
 
-type Sum = Readonly<{ squat: number; hinge: number; push: number; days: number; workouts: number }>;
-const NONE: Sum = { squat: 0, hinge: 0, push: 0, days: 0, workouts: 0 };
-const plus = (a: Sum, b: Sum): Sum => ({ squat: a.squat + b.squat, hinge: a.hinge + b.hinge, push: a.push + b.push, days: a.days + b.days, workouts: a.workouts + b.workouts });
+/** `long` is minutes of workouts and walks; `snack` is minutes of exercise snacks, a few at a time. */
+type Sum = Readonly<{ squat: number; hinge: number; push: number; days: number; workouts: number; long: number; snack: number }>;
+const NONE: Sum = { squat: 0, hinge: 0, push: 0, days: 0, workouts: 0, long: 0, snack: 0 };
+const plus = (a: Sum, b: Sum): Sum => ({
+  squat: a.squat + b.squat, hinge: a.hinge + b.hinge, push: a.push + b.push, days: a.days + b.days, workouts: a.workouts + b.workouts, long: a.long + b.long, snack: a.snack + b.snack,
+});
 
-/** Four-week months before the detailed log begins, oldest first; the last one holds its first two weeks too. */
+/** Four weeks at a time from the start in February until the detailed log takes over, oldest first. */
 const MONTHS: readonly Sum[] = [
-  { squat: 1008, hinge: 1296, push: 48, days: 8, workouts: 5 },
-  { squat: 1536, hinge: 1920, push: 72, days: 10, workouts: 6 },
-  { squat: 2112, hinge: 2528, push: 104, days: 12, workouts: 8 },
-  { squat: 1920, hinge: 2272, push: 96, days: 11, workouts: 7 },
-  { squat: 2496, hinge: 2952, push: 120, days: 13, workouts: 8 },
+  { squat: 384, hinge: 448, push: 12, days: 4, workouts: 2, long: 58, snack: 6 },
+  { squat: 480, hinge: 592, push: 20, days: 5, workouts: 3, long: 84, snack: 10 },
+  { squat: 576, hinge: 720, push: 28, days: 7, workouts: 4, long: 118, snack: 14 },
+  { squat: 1008, hinge: 1296, push: 48, days: 8, workouts: 5, long: 172, snack: 21 },
+  { squat: 1536, hinge: 1920, push: 72, days: 10, workouts: 6, long: 214, snack: 26 },
+  { squat: 2112, hinge: 2528, push: 104, days: 12, workouts: 8, long: 296, snack: 34 },
+  { squat: 1920, hinge: 2272, push: 96, days: 11, workouts: 7, long: 251, snack: 30 },
+  { squat: 2496, hinge: 2952, push: 120, days: 13, workouts: 8, long: 302, snack: 41 },
 ];
-/** February to April, before the first of those months. */
-const EARLIER: Sum = { squat: 1440, hinge: 1760, push: 60, days: 16, workouts: 9 };
+/** Months drawn as bars; the lifetime line has them all. */
+const BARS = 6;
 
 const PLANNED_LEGS = strength(4, 35, [3, 8, 16], null, [4, 8, 20]).moves;
 
 export const movesSum = (moves: readonly LoggedMove[]): Pick<Sum, 'squat' | 'hinge' | 'push'> => {
   const sum = { squat: 0, hinge: 0, push: 0 };
   for (const item of moves) {
-    const { movement } = MOVES[item.move];
+    const { family } = MOVES[item.move];
     for (const set of item.sets) {
-      if (movement === 'push') sum.push += set.reps;
-      else if (movement === 'squat') sum.squat += set.reps * (set.kg ?? 0);
+      if (family === 'push') sum.push += set.reps;
+      else if (family === 'squat') sum.squat += set.reps * (set.kg ?? 0);
       else sum.hinge += set.reps * (set.kg ?? 0);
     }
   }
@@ -126,9 +135,10 @@ export function entriesOf(app: AppState): readonly Entry[] {
   return [{ id: 'today', at: TODAY, title: app.workout.title, minutes: workedMinutes(), kind: 'strength', moves, fresh: true }, ...LOG];
 }
 
+const minutesOf = (entries: readonly Entry[], snack: boolean) => entries.filter((entry) => (entry.kind === 'snack') === snack).reduce((sum, entry) => sum + entry.minutes, 0);
 const weekOf = (at: number) => WEEKS - 1 + Math.floor(at / 7);
 const sumOf = (entries: readonly Entry[]): Sum => ({
-  ...movesSum(entries.flatMap((entry) => entry.moves)),
+  ...movesSum(entries.flatMap((entry) => entry.moves)), long: minutesOf(entries, false), snack: minutesOf(entries, true),
   days: new Set(entries.map((entry) => entry.at)).size, workouts: entries.filter((entry) => entry.kind === 'strength').length,
 });
 export const weekEntries = (entries: readonly Entry[], week: number) => entries.filter((entry) => weekOf(entry.at) === week);
@@ -149,115 +159,126 @@ const monthName = (at: number) => MONTH_NAMES[dateAt(at).getUTCMonth()];
 export const dayWords = (at: number) => (at === TODAY ? 'Today' : at === TODAY - 1 ? 'Yesterday' : `${DAYS[dateAt(at).getUTCDay()]} ${dateAt(at).getUTCDate()}`);
 const dayShort = (at: number) => DAYS[dateAt(at).getUTCDay()].slice(0, 3);
 const dateWords = (at: number) => `${dateAt(at).getUTCDate()} ${monthName(at)}`;
+const dateShort = (at: number) => `${dateAt(at).getUTCDate()} ${monthName(at).slice(0, 3)}`;
 const span = (from: number, to: number) => (monthName(from) === monthName(to) ? `${dateAt(from).getUTCDate()} to ${dateWords(to)}` : `${dateWords(from)} to ${dateWords(to)}`);
 export const weekWords = (week: number) => {
   const from = (week - WEEKS + 1) * 7;
   return week === WEEKS - 1 ? 'This week' : week === WEEKS - 2 ? 'Last week' : span(from, from + 6);
 };
 
-/* ---------------- the chart ---------------- */
-
-/** One stack on the chart. In the lifetime view each stack is the running total up to its date. */
-export type Bucket = Readonly<{ sum: Sum; planned: Sum | null; label: string; words: string }>;
-
-export function bucketsOf(app: AppState, range: RangeId): readonly Bucket[] {
-  const entries = entriesOf(app);
-  const weeks = Array.from({ length: WEEKS }, (_unused, week) => sumOf(weekEntries(entries, week)));
-  if (range === 'week') {
-    return weeks.map((sum, week) => {
-      const from = (week - WEEKS + 1) * 7;
-      const now = week === WEEKS - 1;
-      return { sum, planned: now ? plannedSum(app) : null, label: now ? 'Now' : `${dateAt(from).getUTCDate()} ${monthName(from).slice(0, 3)}`, words: now ? 'This week so far' : span(from, from + 6) };
-    });
-  }
-  const months = [...MONTHS, weeks.slice(2).reduce(plus, NONE)];
-  let running = EARLIER;
-  return months.map((month, index) => {
-    const end = (index - months.length + 1) * 28 + 6;
-    const now = index === months.length - 1;
-    running = plus(running, month);
-    return {
-      sum: range === 'month' ? month : running, planned: null, label: now ? 'Now' : monthName(end).slice(0, 3),
-      words: range === 'month' ? (now ? 'The last 4 weeks' : span(end - 27, end)) : now ? 'Up to today' : `Up to ${dateWords(end)}`,
-    };
-  });
-}
-
-export const valueOf = (sum: Pick<Sum, 'squat' | 'hinge' | 'push'>, lift: LiftId) => (lift === 'all' ? sum.squat + sum.hinge : sum[lift]);
-/** What one drawn plate stands for. Push-ups are bodyweight, so their plates are counted in repetitions. */
-export const plateOf = (range: RangeId, lift: LiftId) => (lift === 'push' ? { week: 10, month: 25, lifetime: 100 }[range] : { week: 200, month: 500, lifetime: 2000 }[range]);
+/* ---------------- words for amounts ---------------- */
 
 /** Keeps a number and its unit on one line. */
 export const NB = '\u00a0';
-
-/** Whole plates and one thinner one for the rest. The rest is never so thin that it reads as a stray line. */
-export const platesFor = (value: number, plate: number) => {
-  const whole = Math.floor(value / plate);
-  const rest = value / plate - whole;
-  return whole + (rest < 0.25 ? 0 : Math.max(0.55, rest));
-};
-
 export const grouped = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-export const amount = (n: number, lift: LiftId) => (lift === 'push' ? `${grouped(n)}${NB}push-up${Math.round(n) === 1 ? '' : 's'}` : `${grouped(n)}${NB}kg`);
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
-
-const ELEPHANT_KG = 5000;
-const elephants = (kg: number) => {
-  const whole = Math.floor(kg / ELEPHANT_KG);
-  const rest = kg / ELEPHANT_KG - whole;
-  return rest > 0.7 ? `nearly ${whole + 1}` : `more than ${whole}`;
+export const unitOf = (lift: LiftId) => (lift === 'push' ? 'reps' : 'kg');
+export const amount = (n: number, lift: LiftId) => `${grouped(n)}${NB}${unitOf(lift)}`;
+export const plural = (n: number, one: string) => `${n}${NB}${one}${n === 1 ? '' : 's'}`;
+export const hoursWords = (minutes: number) => {
+  const whole = Math.round(minutes);
+  return whole < 60 ? `${whole}${NB}min` : `${Math.floor(whole / 60)}${NB}h${whole % 60 ? ` ${whole % 60}${NB}min` : ''}`;
 };
 
-/** The total over the chart, and one true sentence about it. A tapped stack speaks for itself instead. */
-export function headlineOf(buckets: readonly Bucket[], range: RangeId, lift: LiftId, picked: number | null) {
-  const values = buckets.map((bucket) => valueOf(bucket.sum, lift));
-  const last = values.length - 1;
-  const unit = lift === 'push' ? 'push-ups' : 'kg lifted';
-  if (picked !== null) {
-    const { sum, words } = buckets[picked];
-    return { title: words, value: values[picked], unit, fact: `${plural(sum.workouts, 'workout')}, and you moved on ${plural(sum.days, 'day')}.` };
-  }
-  const name = { all: '', squat: 'Squats, ', push: 'Push-ups, ', hinge: 'Hinges, ' }[lift];
-  if (range === 'lifetime') {
-    return { title: lift === 'all' ? 'Since you started in February' : `${name}since February`, value: values[last], unit, 
-      fact: `${lift === 'push' ? 'Bodyweight, so we count reps.' : `That’s ${elephants(values[last])} elephants. Really.`} You got here in ${buckets[last].sum.workouts} workouts.`,
-    };
-  }
-  const title = `${lift === 'all' ? 'The last' : `${name}last`} ${values.length} ${range === 'week' ? 'weeks' : 'months'}`;
-  const value = values.reduce((sum, item) => sum + item, 0);
-  if (range === 'month') {
-    const more = values[last] - values[last - 1];
-    const best = values[last] >= Math.max(...values);
-    const days = buckets[last].sum.days;
-    const before = buckets[last - 1].sum.days;
-    return { title, value, unit, fact: `${best ? 'Your strongest month so far' : `${amount(values[last], lift)} this month`}${more > 0 ? `, up ${amount(more, lift)}` : ''}. Moved on ${days} days${days > before ? `, up from ${before}` : ''}.` };
-  }
-  // The week in progress is left out: it still has workouts to come.
-  const rises = values.slice(1, last).filter((item, index) => item > values[index]).length;
-  const climbing = rises * 2 > last - 1;
-  const ahead = buckets[last].planned;
-  if (lift === 'push') return { title, value, unit, fact: `Bodyweight, so we count reps. ${climbing ? 'Climbing most weeks, ' : ''}${values[last]} so far this week.` };
-  const toCome = ahead?.workouts ?? 0;
-  return { title, value, unit, fact: `${climbing ? 'Climbing most weeks. ' : ''}${amount(values[last], lift)} so far this week${toCome ? `, with ${toCome === 1 ? 'one workout' : `${toCome === 2 ? 'two' : toCome} workouts`} to come` : ''}.` };
-}
+/* ---------------- the weight chart ---------------- */
 
-/* ---------------- minutes ---------------- */
+/** One bar, or one point on the lifetime line, where `sum` is the running total up to its date. */
+export type Bucket = Readonly<{ sum: Sum; planned: Sum | null; label: string; words: string }>;
 
-export type Day = Readonly<{ at: number; label: string; words: string; today: boolean; minutes: number; long: number; snacks: readonly number[]; done: string }>;
+const monthEnd = (index: number) => (index - MONTHS.length) * 28 + 6;
+const weekSums = (app: AppState) => { const entries = entriesOf(app); return Array.from({ length: WEEKS }, (_unused, week) => sumOf(weekEntries(entries, week))); };
+const monthSums = (app: AppState) => [...MONTHS, weekSums(app).slice(2).reduce(plus, NONE)];
 
-/** The last seven days. `long` is workouts and walks; `snacks` are the short ones, a few minutes each. */
-export function daysOf(app: AppState): readonly Day[] {
-  const entries = entriesOf(app);
-  return Array.from({ length: 7 }, (_unused, index) => {
-    const at = TODAY - 6 + index;
-    const mine = entries.filter((entry) => entry.at === at);
-    const add = (items: readonly Entry[]) => items.reduce((sum, entry) => sum + entry.minutes, 0);
-    const snacks = mine.filter((entry) => entry.kind === 'snack');
-    return {
-      at, label: dayShort(at), words: dayWords(at), today: at === TODAY, minutes: add(mine), long: add(mine.filter((entry) => entry.kind !== 'snack')),
-      snacks: snacks.map((entry) => entry.minutes), done: mine.map((entry) => `${entry.title}, ${entry.minutes}${NB}min`).join('. '),
-    };
+export function bucketsOf(app: AppState, range: RangeId): readonly Bucket[] {
+  if (range === 'week') {
+    return weekSums(app).map((sum, week) => {
+      const from = (week - WEEKS + 1) * 7;
+      const now = week === WEEKS - 1;
+      return { sum, planned: now ? plannedSum(app) : null, label: now ? 'Now' : dateShort(from), words: now ? 'This week so far' : span(from, from + 6) };
+    });
+  }
+  let running = NONE;
+  const months = monthSums(app).map((month, index, all): Bucket => {
+    const end = monthEnd(index);
+    const now = index === all.length - 1;
+    running = plus(running, month);
+    const label = now ? 'Now' : monthName(end).slice(0, 3);
+    return range === 'month' ? { sum: month, planned: null, label, words: now ? 'The last 4 weeks' : span(end - 27, end) } : { sum: running, planned: null, label, words: now ? 'Since you started in February' : `By ${dateWords(end)}` };
   });
+  // The line starts on the day of the first workout.
+  return range === 'month' ? months.slice(-BARS) : [{ sum: NONE, planned: null, label: monthName(monthEnd(0) - 27).slice(0, 3), words: dateWords(monthEnd(0) - 27) }, ...months];
 }
 
-export const hoursWords = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${Math.round(minutes) % 60} min`);
+export const valueOf = (sum: Pick<Sum, 'squat' | 'hinge' | 'push'>, lift: LiftId) => (lift === 'all' ? sum.squat + sum.hinge : sum[lift]);
+
+/** The movements a chart can be narrowed to. Push-ups are bodyweight, so they are counted in repetitions. */
+export const LIFTS: readonly { id: LiftId; label: string; name: string }[] = [
+  { id: 'all', label: 'All', name: 'All movements' }, { id: 'squat', label: 'Squats', name: 'Squats' },
+  { id: 'push', label: 'Pushes', name: 'Pushes' }, { id: 'hinge', label: 'Hinges', name: 'Hinges and rows' },
+];
+
+const against = (now: number, before: number, lift: LiftId, than: string) => (now === before ? `The same as ${than}.` : `${amount(Math.abs(now - before), lift)} ${now > before ? 'more' : 'less'} than ${than}.`);
+
+/**
+ * The number over the chart and what it means. It speaks for the running period, or for the bar that was tapped.
+ * A week that is still going is compared with the same days of the week before, so it never looks behind too early.
+ */
+export function headlineOf(app: AppState, buckets: readonly Bucket[], range: RangeId, lift: LiftId, picked: number) {
+  const last = buckets.length - 1;
+  const { sum, words, planned } = buckets[picked];
+  const value = valueOf(sum, lift);
+  const lead = lift === 'all' ? '' : `${LIFTS.find((item) => item.id === lift)!.name}, `;
+  const title = lead && /^(The|This|Since|By)/.test(words) ? lead + words.charAt(0).toLowerCase() + words.slice(1) : lead + words;
+  const unit = lift === 'push' ? 'push-ups' : 'kg lifted';
+  const earlier = picked > 0 ? valueOf(buckets[picked - 1].sum, lift) : null;
+  const done = `${plural(sum.workouts, 'workout')} over ${plural(sum.days, 'active day')}.`;
+  if (range === 'lifetime') {
+    const month = value - (earlier ?? 0);
+    return { title, value, unit, fact: `${plural(sum.workouts, 'workout')} ${picked === last ? 'so far' : 'by then'}.`, more: `${amount(month, lift)} of it in the ${picked === last ? 'last 4 weeks' : '4 weeks before'}.` };
+  }
+  if (range === 'week' && picked === last) {
+    const through = app.workout.status === 'finished' ? TODAY : TODAY - 1;
+    const upTo = (week: number) => valueOf(movesSum(entriesOf(app).filter((entry) => weekOf(entry.at) === week && entry.at <= through - (last - week) * 7).flatMap((entry) => entry.moves)), lift);
+    const toCome = planned?.workouts ?? 0;
+    return { title, value, unit, fact: against(upTo(last), upTo(last - 1), lift, 'at this point last week'), more: toCome ? `${toCome === 1 ? 'One workout' : `${['', '', 'Two', 'Three', 'Four'][toCome] ?? toCome} workouts`} still to come.` : 'Every workout this week is done.' };
+  }
+  const than = range === 'week' ? 'the week before' : 'the 4 weeks before';
+  const best = range === 'month' && picked === last && value >= Math.max(...buckets.map((bucket) => valueOf(bucket.sum, lift)));
+  return { title, value, unit, fact: earlier === null ? done : against(value, earlier, lift, than), more: best ? `Your most so far, over ${plural(sum.days, 'active day')}.` : earlier === null ? '' : done };
+}
+
+/* ---------------- the minutes chart ---------------- */
+
+/** One column of minutes: a day, a week or four weeks. `list` names what was done, when it is a single day. */
+export type Stretch = Readonly<{ label: string; words: string; now: boolean; long: number; snack: number; list: readonly string[] }>;
+
+/** Follows the range at the top of the page: the last seven days, the last four weeks, or everything since the start. */
+export function stretchesOf(app: AppState, range: RangeId): { over: string; each: string; items: readonly Stretch[] } {
+  if (range === 'week') {
+    const entries = entriesOf(app);
+    return {
+      over: 'active in the last 7 days', each: 'Tap a day to see what you did.',
+      items: Array.from({ length: 7 }, (_unused, index) => {
+        const at = TODAY - 6 + index;
+        const mine = entries.filter((entry) => entry.at === at);
+        return {
+          label: dayShort(at), words: dayWords(at), now: at === TODAY, long: minutesOf(mine, false), snack: minutesOf(mine, true),
+          list: mine.map((entry) => `${entry.title}, ${entry.minutes}${NB}min`),
+        };
+      }),
+    };
+  }
+  const from = range === 'month' ? bucketsOf(app, 'week').slice(2) : bucketsOf(app, 'month');
+  const sums = range === 'month' ? from.map((bucket) => bucket.sum) : monthSums(app);
+  return {
+    over: range === 'month' ? 'active in the last 4 weeks' : 'active since February',
+    each: range === 'month' ? 'Minutes, week by week. Tap a week to look closer.' : 'Minutes, four weeks at a time. Tap or slide to look closer.',
+    items: sums.map((sum, index) => {
+      const now = index === sums.length - 1;
+      const end = monthEnd(index);
+      return {
+        label: range === 'month' ? from[index].label : now ? 'Now' : monthName(end).slice(0, 3), words: range === 'month' ? (now ? 'This week' : from[index].words) : now ? 'The last 4 weeks' : span(end - 27, end),
+        now, long: sum.long, snack: sum.snack, list: [],
+      };
+    }),
+  };
+}

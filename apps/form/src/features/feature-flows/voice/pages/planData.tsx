@@ -1,94 +1,137 @@
-// What is in each planned workout, which exercise can stand in for which, and what is open on the Plan page.
-// The page and its seat action are drawn in different places, so the open day lives in a small store both read.
-// All workouts here are invented sample content; today's own list comes from the app state.
+// What is in each planned workout, which exercises can stand in for which, and what is open on the Plan page.
+// Changes to today's workout go into the app itself; every other workout keeps its own list here, so a change made on
+// Friday is still there after a look at another page. All workouts here are invented sample content.
 import { useSyncExternalStore } from 'react';
-import type { AppState, DayId, MoveId, PlanDay } from '../model';
+import { MOVES, type AppState, type Block, type DayId, type MoveId, type SetItem } from '../model';
 
-export type PlanSet = Readonly<{ reps: number; kg: number | null; done: boolean }>;
-export type PlanExercise = Readonly<{ id: string; move: MoveId; sets: readonly PlanSet[] }>;
+export type Update = (edit: (app: AppState) => AppState) => void;
+/** One workout or walk on the plan. `day` is null for next week. */
+export type Entry = Readonly<{ id: string; day: DayId | null; when: string; title: string; minutes: number; kind: 'strength' | 'walk'; today: boolean; done: boolean }>;
 
-const sets = (...rows: readonly (readonly [number, number | null])[]): PlanSet[] => rows.map(([reps, kg]) => ({ reps, kg, done: false }));
+const block = (id: string, move: MoveId, ...rows: readonly (readonly [number, number | null])[]): Block =>
+  ({ id, move, sets: rows.map(([reps, kg], index) => ({ id: `${id}-${index + 1}`, move, reps, kg, done: false })) });
 
-const SAMPLE: Readonly<Record<string, readonly PlanExercise[]>> = {
+const SAMPLE: Readonly<Record<string, readonly Block[]>> = {
   'w-mon': [
-    { id: 'mon-hinge', move: 'romanian-deadlift', sets: sets([10, 16], [8, 18], [8, 18]) },
-    { id: 'mon-push', move: 'push-up', sets: sets([8, null], [7, null], [6, null]) },
-    { id: 'mon-squat', move: 'goblet-squat', sets: sets([10, 14], [8, 14], [8, 16]) },
+    block('mon-hinge', 'romanian-deadlift', [10, 16], [8, 18], [8, 18]),
+    block('mon-push', 'push-up', [8, null], [7, null], [6, null]),
+    block('mon-squat', 'dumbbell-squat', [10, 14], [8, 14], [8, 16]),
   ],
   'w-fri': [
-    { id: 'fri-squat', move: 'goblet-squat', sets: sets([10, 14], [8, 16], [8, 16], [6, 18]) },
-    { id: 'fri-hinge', move: 'romanian-deadlift', sets: sets([10, 18], [8, 20], [8, 22]) },
-    { id: 'fri-hip', move: 'hip-hinge', sets: sets([12, null], [12, null]) },
+    block('fri-squat', 'dumbbell-squat', [10, 14], [8, 16], [8, 16], [6, 18]),
+    block('fri-hinge', 'romanian-deadlift', [10, 18], [8, 20], [8, 22]),
+    block('fri-hip', 'hip-hinge', [12, null], [12, null]),
+  ],
+  'n-mon': [
+    block('n-mon-squat', 'dumbbell-squat', [10, 16], [8, 16], [8, 18], [8, 18]),
+    block('n-mon-push', 'push-up', [9, null], [8, null], [8, null]),
+    block('n-mon-hinge', 'romanian-deadlift', [8, 20], [8, 22], [8, 22]),
+  ],
+  'n-wed': [
+    block('n-wed-push', 'push-up', [8, null], [8, null], [6, null]),
+    block('n-wed-row', 'bent-over-row', [10, 20], [10, 20], [8, 22]),
+    block('n-wed-calf', 'calf-raise', [12, null], [12, null]),
+  ],
+  'n-fri': [
+    block('n-fri-hinge', 'romanian-deadlift', [10, 20], [8, 22], [8, 24]),
+    block('n-fri-squat', 'dumbbell-squat', [10, 16], [8, 18], [8, 18]),
+    block('n-fri-hip', 'hip-hinge', [12, null], [12, null]),
   ],
 };
 
-/** Next week, for the peek at the bottom. */
-export const NEXT_WEEK = [
-  { id: 'n-mon', day: 'Mon 12', title: 'Full-body strength', minutes: 42 },
-  { id: 'n-wed', day: 'Wed 14', title: 'Push and balance', minutes: 30 },
-  { id: 'n-fri', day: 'Fri 16', title: 'Legs and back', minutes: 35 },
-] as const;
+/** Next week, under this one. */
+export const NEXT_WEEK: readonly Entry[] = [
+  { id: 'n-mon', day: null, when: 'Monday 12', title: 'Full-body strength', minutes: 42, kind: 'strength', today: false, done: false },
+  { id: 'n-wed', day: null, when: 'Wednesday 14', title: 'Push and balance', minutes: 30, kind: 'strength', today: false, done: false },
+  { id: 'n-fri', day: null, when: 'Friday 16', title: 'Legs and back', minutes: 35, kind: 'strength', today: false, done: false },
+];
 
-/** A gentler stand-in for each exercise, and back again. */
-const STAND_IN: Readonly<Record<MoveId, MoveId>> = {
-  'goblet-squat': 'chair-squat', 'chair-squat': 'goblet-squat', 'romanian-deadlift': 'hip-hinge', 'hip-hinge': 'romanian-deadlift', 'push-up': 'hip-hinge',
+/** The exercise that shows best what sets a workout apart from the ones around it. */
+const PICTURE: Readonly<Record<string, MoveId>> = { 'w-fri': 'romanian-deadlift', 'n-wed': 'push-up', 'n-fri': 'romanian-deadlift' };
+export const pictureOf = (entry: Entry, list: readonly Block[]): MoveId => list.find((item) => item.move === PICTURE[entry.id])?.move ?? list[0].move;
+
+/** What can stand in for each exercise, nearest first. */
+const STAND_IN: Readonly<Record<MoveId, readonly MoveId[]>> = {
+  'dumbbell-squat': ['bodyweight-squat', 'hip-hinge', 'calf-raise', 'romanian-deadlift'],
+  'bodyweight-squat': ['dumbbell-squat', 'calf-raise', 'hip-hinge', 'romanian-deadlift'],
+  'romanian-deadlift': ['hip-hinge', 'bent-over-row', 'bodyweight-squat', 'dumbbell-squat'],
+  'hip-hinge': ['romanian-deadlift', 'bodyweight-squat', 'calf-raise', 'bent-over-row'],
+  'push-up': ['bent-over-row', 'hip-hinge', 'bodyweight-squat', 'calf-raise'],
+  'bent-over-row': ['push-up', 'hip-hinge', 'romanian-deadlift', 'calf-raise'],
+  'calf-raise': ['bodyweight-squat', 'hip-hinge', 'dumbbell-squat', 'romanian-deadlift'],
 };
-const USUAL_KG: Readonly<Record<MoveId, number | null>> = { 'goblet-squat': 16, 'romanian-deadlift': 20, 'push-up': null, 'chair-squat': null, 'hip-hinge': null };
+const USUAL_KG: Readonly<Record<MoveId, number | null>> = {
+  'dumbbell-squat': 16, 'romanian-deadlift': 20, 'bent-over-row': 20, 'push-up': null, 'hip-hinge': null, 'calf-raise': null, 'bodyweight-squat': null,
+};
 
-type PlanView = Readonly<{ open: DayId | null; at: number; swapped: Readonly<Record<string, PlanExercise>> }>;
-let view: PlanView = { open: null, at: 0, swapped: {} };
+/** Two or three exercises that are not in this workout already. */
+export const standIns = (move: MoveId, list: readonly Block[]) => STAND_IN[move].filter((other) => !list.some((item) => item.move === other)).slice(0, 3);
+export const canAdd = (list: readonly Block[]) => (Object.keys(MOVES) as MoveId[]).filter((move) => !list.some((item) => item.move === move)).slice(0, 3);
+
+/* ---------------- what is open, and what has been changed ---------------- */
+
+/** The last change made by hand, said where it happened, with the list as it was. */
+export type Note = Readonly<{ entry: string; exercise: string | null; words: string; before: readonly Block[] }>;
+type PlanView = Readonly<{ open: string | null; at: string | null; editing: boolean; note: Note | null; lists: Readonly<Record<string, readonly Block[]>> }>;
+let view: PlanView = { open: null, at: null, editing: false, note: null, lists: {} };
 const listeners = new Set<() => void>();
-const set = (next: PlanView) => { view = next; listeners.forEach((run) => run()); };
+const set = (next: Partial<PlanView>) => { view = { ...view, ...next }; listeners.forEach((run) => run()); };
 const subscribe = (run: () => void) => { listeners.add(run); return () => { listeners.delete(run); }; };
 const read = () => view;
 
 export const usePlanView = () => useSyncExternalStore(subscribe, read, read);
-export const openDay = (open: DayId | null) => set({ ...view, open, at: 0 });
-export const showExercise = (at: number) => set({ ...view, at });
-export const resetPlanView = () => set({ open: null, at: 0, swapped: {} });
+export const openEntry = (open: string | null) => set({ open, at: null, editing: false, note: null });
+export const openExercise = (at: string | null) => set({ at, note: view.note?.exercise && view.note.exercise !== at ? null : view.note });
+export const setEditing = (editing: boolean) => set({ editing, at: null, note: null });
+/** Closes everything. What has been changed stays changed. */
+export const closePlan = () => set({ open: null, at: null, editing: false, note: null });
+export const keepNote = () => set({ note: null });
 
-export function exercisesFor(app: AppState, day: PlanDay, now: PlanView): readonly PlanExercise[] {
-  if (day.today) return app.workout.blocks;
-  return (SAMPLE[day.item?.id ?? ''] ?? []).map((exercise) => now.swapped[exercise.id] ?? exercise);
+export const listFor = (app: AppState, entry: Entry, now: PlanView): readonly Block[] => (entry.today ? app.workout.blocks : now.lists[entry.id] ?? SAMPLE[entry.id] ?? []);
+
+/** Changes one workout's list. `note` says what happened when it is something worth putting back. */
+export function changeList(app: AppState, entry: Entry, update: Update, edit: (list: readonly Block[]) => readonly Block[], note?: { words: string; exercise?: string }) {
+  const before = listFor(app, entry, view);
+  if (entry.today) update((now) => ({ ...now, workout: { ...now.workout, blocks: edit(now.workout.blocks) } }));
+  else set({ lists: { ...view.lists, [entry.id]: edit(before) } });
+  set({ note: note ? { entry: entry.id, exercise: note.exercise ?? null, words: note.words, before } : null });
 }
 
-const original = (id: string): PlanExercise | undefined => Object.values(SAMPLE).flat().find((exercise) => exercise.id === id);
-
-/** What the swap button offers: the exercise that was there first if it has been changed, otherwise its gentler stand-in. */
-export function standIn(exercise: PlanExercise, first: MoveId | undefined): MoveId {
-  return first && first !== exercise.move ? first : STAND_IN[exercise.move];
-}
-export const firstMove = (id: string): MoveId | undefined => original(id)?.move ?? FIRST_TODAY[id];
-/** Today's own exercises as the sample app sets them out, so a swap can always be put back. */
-const FIRST_TODAY: Readonly<Record<string, MoveId>> = { squat: 'goblet-squat', push: 'push-up', hinge: 'romanian-deadlift', chair: 'chair-squat' };
-
-/** Swaps one exercise in place. Sets already done stay as they were. */
-export function swapExercise(day: PlanDay, exercise: PlanExercise, to: MoveId, update: (edit: (app: AppState) => AppState) => void) {
-  const change = <S extends PlanSet>(item: S): S => (item.done ? item : { ...item, kg: USUAL_KG[to] });
-  if (day.today) {
-    update((app) => ({
-      ...app,
-      workout: {
-        ...app.workout,
-        blocks: app.workout.blocks.map((block) => (block.id === exercise.id
-          ? { ...block, move: to, sets: block.sets.map((item) => (item.done ? item : { ...change(item), move: to })) } : block)),
-      },
-    }));
-    return;
-  }
-  const was = original(exercise.id);
-  const next = was && was.move === to ? was : { ...exercise, move: to, sets: exercise.sets.map(change) };
-  set({ ...view, swapped: { ...view.swapped, [exercise.id]: next } });
-}
-
-/** Changes one set's reps or weight. A set that is already done stays as it was. */
-export function changeSet(day: PlanDay, exercise: PlanExercise, index: number, by: Readonly<{ reps?: number; kg?: number }>, update: (edit: (app: AppState) => AppState) => void) {
-  const change = <S extends PlanSet>(item: S, at: number): S => (at !== index || item.done ? item : {
-    ...item, reps: Math.min(30, Math.max(1, item.reps + (by.reps ?? 0))), kg: item.kg === null ? null : Math.max(2, item.kg + (by.kg ?? 0)),
+/** Puts the list back as it was. A set done since then stays done. */
+export function putBack(app: AppState, entry: Entry, update: Update) {
+  const { note } = view;
+  if (!note) return;
+  changeList(app, entry, update, (now) => {
+    const done = new Map(now.flatMap((item) => item.sets).filter((item) => item.done).map((item) => [item.id, item]));
+    return note.before.map((item) => ({ ...item, sets: item.sets.map((one) => done.get(one.id) ?? one) }));
   });
-  if (day.today) {
-    update((app) => ({ ...app, workout: { ...app.workout, blocks: app.workout.blocks.map((block) => (block.id === exercise.id ? { ...block, sets: block.sets.map(change) } : block)) } }));
-    return;
-  }
-  set({ ...view, swapped: { ...view.swapped, [exercise.id]: { ...exercise, sets: exercise.sets.map(change) } } });
 }
+
+const on = (id: string, edit: (item: Block) => Block) => (list: readonly Block[]) => list.map((item) => (item.id === id ? edit(item) : item));
+/** Sets already done stay as they were. */
+export const swapTo = (id: string, move: MoveId) => on(id, (item) => ({ ...item, move, sets: item.sets.map((one) => (one.done ? one : { ...one, move, kg: USUAL_KG[move] })) }));
+export const changeSet = (id: string, setId: string, by: Readonly<{ reps?: number; kg?: number }>) => on(id, (item) => ({
+  ...item,
+  sets: item.sets.map((one) => (one.id !== setId || one.done ? one : { ...one, reps: Math.min(30, Math.max(1, one.reps + (by.reps ?? 0))), kg: one.kg === null ? null : Math.max(2, one.kg + (by.kg ?? 0)) })),
+}));
+export const addSet = (id: string) => on(id, (item) => {
+  const last: SetItem = item.sets[item.sets.length - 1];
+  const next = item.sets.reduce((most, one) => Math.max(most, Number(one.id.split('-').pop()) || 0), 0) + 1;
+  return { ...item, sets: [...item.sets, { ...last, id: `${item.id}-${next}`, done: false }] };
+});
+/** Takes the last set off, unless it has been done. */
+export const removeSet = (id: string) => on(id, (item) => (item.sets.length < 2 || item.sets[item.sets.length - 1].done ? item : { ...item, sets: item.sets.slice(0, -1) }));
+export const removeExercise = (id: string) => (list: readonly Block[]) => list.filter((item) => item.id !== id);
+export const moveUp = (id: string) => (list: readonly Block[]) => {
+  const at = list.findIndex((item) => item.id === id);
+  if (at < 1) return list;
+  const next = [...list];
+  [next[at - 1], next[at]] = [next[at], next[at - 1]];
+  return next;
+};
+export const addExercise = (move: MoveId) => (list: readonly Block[]): readonly Block[] => {
+  const kg = USUAL_KG[move];
+  const base = `add-${move}`;
+  const id = list.some((item) => item.id === base) ? `${base}-${list.length}` : base;
+  return [...list, block(id, move, [8, kg], [8, kg], [8, kg])];
+};

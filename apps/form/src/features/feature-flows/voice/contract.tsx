@@ -1,11 +1,12 @@
 // What a page and the coach share: page props, the context that says what the coach is looking at, and the
 // `Target` wrapper that marks something on a page the coach can look at or change. Pages own how their content
 // changes; the coach only needs to know where it is.
-import { createContext, useCallback, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
 import { fadeTiming, motionEasing, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
+import { GradientFill } from '../kit';
 import type { AppState, IntentId, PageId, TargetId } from './model';
 import { voice } from './tokens';
 
@@ -17,63 +18,87 @@ export type PageProps = Readonly<{
   askCoach: (line?: string, openers?: readonly IntentId[]) => void;
 }>;
 
+/** A change that can still be put back: what to call it, the page it is on and the things it touched. */
+export type Change = Readonly<{ mark: string; page: PageId; targets: readonly TargetId[] }>;
+
 export type StageApi = Readonly<{
   register: (id: TargetId, node: View | null) => void;
   /** Targets under the coach's eye while it thinks. */
   looking: readonly TargetId[];
   /** The one it is changing right now. */
   working: TargetId | null;
-  /** The last change on the current page that can still be undone, once the coach has closed. */
-  changed: Readonly<{ mark: string; page: PageId }> | null;
+  /** The last change on the current page that can still be put back, once the coach has closed. */
+  changed: Change | null;
   undo: () => void;
+  /** Keeps the change and takes its note away. */
+  keep: () => void;
   /** Scrolls a target into the part of the page that is free. */
   reveal: (id: TargetId) => void;
+  /** The coach is open over the page. */
+  covered: boolean;
 }>;
 
-export const StageContext = createContext<StageApi>({ register: () => undefined, looking: [], working: null, changed: null, undo: () => undefined, reveal: () => undefined });
+export const StageContext = createContext<StageApi>({
+  register: () => undefined, looking: [], working: null, changed: null, undo: () => undefined, keep: () => undefined, reveal: () => undefined, covered: false,
+});
 export const useStage = () => useContext(StageContext);
 
-const SWAY_DEG = 1.4;
+const v = voice.target;
 
 /**
- * Wraps a changeable thing. While the coach thinks about it, it sways a little inside a gold ring; when the
- * coach's seed lands on it, it dips and springs back. Under Reduce Motion only the ring fades in and out.
+ * Wraps a changeable thing. While the coach thinks about it, an edge of warm light breathes round it. When the coach
+ * changes it, the light passes once across it. Under Reduce Motion the edge simply fades in and out.
  */
-export function Target({ id, children, style, radius = voice.target.radius }: { id: TargetId; children: ReactNode; style?: StyleProp<ViewStyle>; radius?: number }) {
+export function Target({ id, children, style, radius = v.radius }: { id: TargetId; children: ReactNode; style?: StyleProp<ViewStyle>; radius?: number }) {
   const { register, looking, working } = useStage();
   const reduce = useReduceMotion();
-  const order = looking.indexOf(id);
-  const watched = order >= 0;
+  const watched = looking.includes(id);
   const active = working === id;
-  const halo = useSharedValue(0);
-  const sway = useSharedValue(0);
-  const dip = useSharedValue(0);
+  const edge = useSharedValue(0);
+  const breath = useSharedValue(1);
+  const pass = useSharedValue(1);
+  const [wide, setWide] = useState(0);
   const node = useRef<View | null>(null);
   const attach = useCallback((view: View | null) => { node.current = view; register(id, view); }, [id, register]);
-  useEffect(() => { halo.value = withTiming(watched || active ? 1 : 0, fadeTiming(reduce)); }, [watched, active, reduce, halo]);
+  useEffect(() => { edge.value = withTiming(watched || active ? 1 : 0, fadeTiming(reduce)); }, [watched, active, reduce, edge]);
   useEffect(() => {
-    if (!watched || reduce) { cancelAnimation(sway); sway.value = withTiming(0, timingConfig(voice.motion.turnOut, reduce)); return undefined; }
-    const half = timingConfig(voice.motion.sway, false, motionEasing.inOut);
-    sway.value = withDelay(order * 110, withRepeat(withSequence(withTiming(1, half), withTiming(-1, half)), -1, true));
-    return () => cancelAnimation(sway);
-  }, [watched, order, reduce, sway]);
+    if (!watched || reduce) { cancelAnimation(breath); breath.value = withTiming(1, fadeTiming(reduce)); return undefined; }
+    breath.value = withRepeat(withTiming(v.dim, timingConfig(voice.motion.look, false, motionEasing.inOut)), -1, true);
+    return () => cancelAnimation(breath);
+  }, [watched, reduce, breath]);
   useEffect(() => {
     if (!active || reduce) return;
-    dip.value = withDelay(voice.motion.flight, withSequence(withTiming(1, timingConfig(90, false)), withSpring(0, voice.motion.hop)));
-  }, [active, reduce, dip]);
-  const moving = useAnimatedStyle(() => ({ transform: [{ rotate: `${sway.value * SWAY_DEG}deg` }, { scale: 1 - dip.value * 0.07 }] }));
-  const lit = useAnimatedStyle(() => ({ opacity: halo.value }));
+    pass.value = 0;
+    pass.value = withTiming(1, timingConfig(voice.motion.sweep, false, motionEasing.inOut));
+  }, [active, reduce, pass]);
+  const lit = useAnimatedStyle(() => ({ opacity: edge.value * breath.value }));
+  const sweep = useAnimatedStyle(() => ({ opacity: pass.value >= 1 ? 0 : 1, transform: [{ translateX: -v.sweepWidth + pass.value * (wide + v.sweepWidth) }] }));
   return (
-    <Animated.View ref={attach as never} collapsable={false} style={[style, moving]}>
-      <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.halo, { borderRadius: radius + voice.target.halo }, lit]} />
+    <View ref={attach} collapsable={false} style={style} onLayout={(event) => setWide(event.nativeEvent.layout.width)}>
       {children}
-    </Animated.View>
+      <View {...hidden} style={[s.clip, { borderRadius: radius }]}>
+        <Animated.View style={[s.sweep, sweep]}><GradientFill stops={v.sweep} horizontal /></Animated.View>
+      </View>
+      <Animated.View {...hidden} style={[s.edge, { borderRadius: radius + v.reach }, lit]} />
+    </View>
   );
+}
+const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, pointerEvents: 'none' as const };
+
+/** A small settling press for something that has just landed: goes to 1 from a little below. */
+export function useLanding(on: boolean) {
+  const reduce = useReduceMotion();
+  const p = useSharedValue(1);
+  const was = useRef(on);
+  useEffect(() => {
+    if (on && !was.current && !reduce) { p.value = 0; p.value = withSpring(1, voice.motion.settle); }
+    was.current = on;
+  }, [on, reduce, p]);
+  return useAnimatedStyle(() => ({ transform: [{ scale: 0.92 + p.value * 0.08 }] }));
 }
 
 const s = StyleSheet.create({
-  halo: {
-    ...StyleSheet.absoluteFill, top: -voice.target.halo, bottom: -voice.target.halo, left: -voice.target.halo, right: -voice.target.halo,
-    borderWidth: voice.target.ring, borderCurve: 'continuous', borderColor: voice.color.coach,
-  },
+  edge: { position: 'absolute', top: -v.reach, bottom: -v.reach, left: -v.reach, right: -v.reach, borderWidth: v.line, borderCurve: 'continuous', borderColor: voice.color.brass },
+  clip: { ...StyleSheet.absoluteFill, overflow: 'hidden', borderCurve: 'continuous' },
+  sweep: { position: 'absolute', top: 0, bottom: 0, left: 0, width: v.sweepWidth },
 });

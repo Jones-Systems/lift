@@ -1,66 +1,61 @@
-// Progress page token module: the paper plates, the mat they stand on, the day jars and the history cards.
-// Colours are Open Mat roles, the paper figure's own tones or the luminous `light` layer; nothing new.
-import { flow, lettering, light, t, voice } from '../tokens';
+// Progress page token module: the weight chart, the minutes chart and the history list. Bars and lines are a pale
+// green, the running period is the design's brass, and whatever is tapped turns to chalk.
+import { grounds, lettering, t, voice } from '../tokens';
+import type { GradientStops } from '../../tokens';
 
-export { flow, lettering, light, t, voice };
+export { grounds, lettering, t, voice };
+
+const { brass, chalk } = voice.color;
+const leaf = '#a3c6b3';
+const moss = '#8db8a2';
 
 export const progress = {
-  gap: t.space.s12,
-  hair: t.space.s2,
-  tight: t.space.s4,
-  small: t.space.s8,
+  none: t.space.s0, hair: t.space.s2, tight: t.space.s4, small: t.space.s8, gap: t.space.s12, wide: t.space.s16, group: t.space.s24, section: t.space.s32,
 
-  headline: { gap: t.space.s8 },
-  /** The paper the chart stands on while the coach works; the halo reaches a little further out. */
-  sheet: { out: 2 },
+  /** Words used as a control: the chosen one is bright, with a short line under it that slides across. */
+  words: { height: 48, gap: t.space.s24, gapCompact: t.space.s20, line: 3, lineDrop: 6, textMax: 1.3 },
 
-  range: { height: 48, pad: t.space.s4, radius: 24, inner: 20, gap: t.space.s4 },
+  /** The total. It is the largest thing on the page. */
+  total: { size: 68, line: 72, compactSize: 56, compactLine: 60, unitGap: t.space.s8, spacing: -1.5 },
+
+  /** The coach's light runs round the total and the chart together, a little outside their words. */
+  frame: { out: t.space.s8, paddingY: t.space.s4 },
 
   chart: {
-    /** The plot takes whatever height is left once the words and controls have theirs. */
-    chrome: 712, short: 640, plotMin: 112, plotMax: 236, plotLarge: 170,
-    number: 26, numberGap: 5, numberLarge: 44,
-    mat: 38, matLarge: 56, matRadius: 19, matLargeRadius: 28,
-    labelX: t.space.s8, labelY: t.space.s4, labelRadius: 14,
+    /** The plot takes the height that is left once the words and controls have theirs. */
+    chrome: 676, plotMin: 116, plotMax: 220, plotLarge: 176, short: 640,
+    number: 26, numberLarge: 44, numberGap: 4, label: 28, labelLarge: 46,
+    barShare: 0.64, barMax: 36, barRadius: 12, base: 1,
+    line: 3, dot: 6, ring: 3, guide: 1.5, side: 8, tagWidth: 120,
+    /** A line that ends exactly on the edge of the page still shows its whole end dot. */
+    grid: 1, ticks: 4,
   },
-  plate: { widthShare: 0.76, widthMax: 50, thick: 20, pitchMax: 21, gap: 2, radius: 9, edge: 3, lean: [0, 2.5, -1.5, 1.5, -2.5, 0.5, -1, 2], drop: 34, toss: 16, turn: 15, fallThick: 0.7, outline: 1.5 },
-  lift: { figure: 54, figureTop: -4, pose: 0.42, mini: 26, miniH: 6, miniGap: 2, plateW: 42, plateH: 8, radius: 26, paddingTop: t.space.s4, paddingBottom: t.space.s4, gap: t.space.s2 },
 
-  jar: { max: 44, clear: 8, inset: 2, fillScale: 1.5, seedMin: 9, seedMax: 14, seedFloor: 5, full: 60, ring: 2, drop: 40, slosh: 5, bleed: 6, seenShare: 0.35 },
+  lift: { minHeight: 60, radius: 26, paddingX: t.space.s8, paddingY: t.space.s8, gap: t.space.s8 },
+
+  minutes: {
+    plot: 104, plotLarge: 112, number: 24, numberLarge: 42, label: 28, labelLarge: 46, stem: 14, radius: 7, gap: 3, least: 7, rest: 5,
+    keyW: 14, keyH: 14, keyRadius: 7, seenShare: 0.3, most: 7, half: '46%',
+  },
 
   history: {
-    leadShare: 1.4,
-    back: 48, figure: 54, plateW: 40, plateH: 8, radius: 28, padding: t.space.s14, gap: t.space.s8, group: t.space.s24,
-    set: 54, setScaleMax: 1.7, seed: 10, snackY: t.space.s8, snackX: t.space.s14, snackRadius: 22,
+    first: 3, group: t.space.s32, gap: t.space.s8, radius: 26, padding: t.space.s16, rowMin: 48, moves: t.space.s16,
+    set: 48, setRadius: 24, setX: t.space.s14, setScaleMax: 1.7, value: { size: 22, line: 28 }, title: { size: 20, line: 26 },
   },
 
-  opacity: { quiet: 0.68, planned: 0.6 },
+  opacity: { planned: 0.22, quiet: 0.45, pressed: 0.1 },
   color: {
-    squat: t.color.action,
-    hinge: t.color.art.shirt,
-    push: t.color.art.trousers,
-    edgeSquat: t.color.actionPressed,
-    edgeHinge: t.color.art.skin,
-    edgePush: t.color.art.shoe,
-    mat: t.color.art.mat,
-    planned: t.color.controlBorder,
-    jar: t.color.art.mat,
-    minutes: t.color.art.skin,
-    snack: t.color.art.shirt,
-    fresh: light.color.glowSun,
-    page: light.color.paper,
-    surface: light.color.surface,
-    pill: t.color.ink,
+    grid: '#f6f4ed1f', base: '#f6f4ed3d', guide: '#f6f4ed66', line: leaf, now: brass, chosen: chalk, long: moss, snack: chalk, page: voice.color.page, clear: voice.color.clear,
+    pineSoft: grounds.paper.soft,
+    bar: [[0, leaf, 1], [1, moss, 0.55]] as GradientStops,
+    barNow: [[0, brass, 1], [1, brass, 0.8]] as GradientStops,
+    barChosen: [[0, chalk, 1], [1, chalk, 0.78]] as GradientStops,
+    area: [[0, leaf, 0.42], [1, leaf, 0]] as GradientStops,
   },
-  shadow: { card: light.elevation.e1, raised: light.elevation.e2, warm: light.glow.warm },
 
   motion: {
-    /** Plates land one after another; each stack starts a little after the one before it. */
-    from: 0.45, grow: 680, stagger: 70, arrive: 60, morph: 560, morphStagger: 45, thicken: 220, clear: 260, landShare: 0.62,
-    bounce: { stiffness: 340, damping: 11, mass: 1 },
-    fill: { stiffness: 90, damping: 11, mass: 1 },
-    drop: { stiffness: 240, damping: 14, mass: 1 },
-    thumb: { stiffness: 300, damping: 24, mass: 1 },
-    squash: 0.07, jarStagger: 70, seedAfter: 260, seenEvery: 180, labelStagger: 35, number: 760,
+    /** Bars rise one after another and their numbers ride up on them. */
+    start: 40, stagger: 55, morphStagger: 30, rise: { stiffness: 120, damping: 19, mass: 1 }, number: 760, line: 900,
+    stemStagger: 45, snackAfter: 180, seenEvery: 160,
   },
 } as const;

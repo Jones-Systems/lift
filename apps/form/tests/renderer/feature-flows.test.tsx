@@ -302,8 +302,8 @@ describe('Voice coaching v3', () => {
     expect(screen.getByLabelText(/^Set 4, Hip hinge/)).toBeTruthy();
     await fireEvent.press(screen.getByTestId('voice-close'));
     await fireEvent.press(screen.getByTestId('voice-note-undo'));
-    expect(screen.getByLabelText(/^Set 3, Goblet squat/)).toBeTruthy();
-    expect(screen.getByLabelText(/^Set 4, Goblet squat/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Set 3, Dumbbell squat/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Set 4, Dumbbell squat/)).toBeTruthy();
   });
 
   test('the cross part-way through a change stops it and puts everything back', async () => {
@@ -311,7 +311,7 @@ describe('Voice coaching v3', () => {
     expect(screen.getByLabelText(/^Set 3, Hip hinge/)).toBeTruthy();
     await fireEvent.press(screen.getByTestId('voice-close'));
     expect(screen.queryByTestId('voice-close')).toBeNull();
-    expect(screen.getByLabelText(/^Set 3, Goblet squat/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Set 3, Dumbbell squat/)).toBeTruthy();
     expect(screen.queryByTestId('voice-note')).toBeNull();
   });
 
@@ -319,7 +319,7 @@ describe('Voice coaching v3', () => {
     await render(inColumn(<VoiceCoach state="done" />));
     await fireEvent.press(screen.getByTestId('voice-question'));
     expect(screen.getByTestId('voice-input').props.value).toMatch(/last two sets/);
-    expect(screen.getByLabelText(/^Set 4, Goblet squat/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Set 4, Dumbbell squat/)).toBeTruthy();
   });
 
   test('a running workout is still there after asking about another page', async () => {
@@ -361,11 +361,11 @@ describe('Voice coaching v3', () => {
     const reply = intentById('swap-sets').reply(before);
     const swapped = reply.steps.reduce((app, step) => step.apply(app), before);
     const moves = (app: typeof before) => app.workout.blocks[0].sets.map((item) => item.move);
-    expect(moves(swapped)).toEqual(['goblet-squat', 'goblet-squat', 'hip-hinge', 'hip-hinge']);
+    expect(moves(swapped)).toEqual(['dumbbell-squat', 'dumbbell-squat', 'hip-hinge', 'hip-hinge']);
     expect(swapped.workout.blocks[0].sets[2].kg).toBeNull();
     const logged = logSet(swapped, swapped.workout.blocks[0].sets[2].id);
     const undone = reply.undo!(logged, before);
-    expect(moves(undone)).toEqual(['goblet-squat', 'goblet-squat', 'hip-hinge', 'goblet-squat']);
+    expect(moves(undone)).toEqual(['dumbbell-squat', 'dumbbell-squat', 'hip-hinge', 'dumbbell-squat']);
     expect(undone.workout.blocks[0].sets[2].done).toBe(true);
 
     for (const { id, page } of INTENTS) {

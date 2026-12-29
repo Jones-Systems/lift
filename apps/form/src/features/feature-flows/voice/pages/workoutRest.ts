@@ -35,10 +35,12 @@ const read = () => run;
 
 export const useRun = () => useSyncExternalStore(subscribe, read, read);
 
-/** Each set as this page first showed it, so a ticket the coach has changed can say what it was. */
+/** Each set as this page first showed it, so a card the coach has changed can say what it was. */
 type Plan = Pick<SetItem, 'move' | 'reps' | 'kg'>;
 let first = new Map<string, Plan>();
 export const firstSeen = (item: SetItem): Plan => first.get(item.id) ?? item;
+/** A value someone has set themselves is theirs, not a change to point out. */
+export const settle = (item: SetItem) => { first.set(item.id, item); };
 const alike = (a: Plan, b: Plan) => a.move === b.move && a.reps === b.reps && a.kg === b.kg;
 
 /** Coming back to the same workout keeps its time; a different one starts its own clock. */

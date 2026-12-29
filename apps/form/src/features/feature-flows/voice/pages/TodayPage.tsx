@@ -1,144 +1,135 @@
-// Today: the week high up as a row of paper marks, today's workout as a warm tray with a hand of exercise cards,
-// and the person's group. Nothing starts from here; the action opens the workout, which lists itself first.
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+// Today at a glance: the week high up, today's workout set large with its exercises, and the person's group. Nothing
+// starts from here; the action opens the workout, which lists itself first.
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { Icon } from '../../../shared/icons';
-import { PaperFigure } from '../../../shared/illustration';
-import { useReduceMotion } from '../../../shared/motionProvider';
-import { GradientFill, OverFill, T, useFlowEnv, useGlyph } from '../../kit';
+import { useFlowEnv } from '../../kit';
 import { Target, type PageProps } from '../contract';
-import { currentSet, MOVES, setTotals, targets, type AppState, type PlanDay } from '../model';
-import { lettering, t } from '../tokens';
-import { Deal, Turn } from '../turn';
+import { currentSet, MOVES, setTotals, targets, type AppState, type DayId, type PlanDay } from '../model';
+import { lettering } from '../tokens';
+import { Arrive, Turn } from '../turn';
+import { ChangeLine, Glyph, hidden, MainAction, Say, useCapped } from '../ui';
+import { openEntry } from './planData';
 import { today } from './today.tokens';
 import { Group } from './todayGroup';
-import { Hand, useHand } from './todayHand';
-import { dayWords, DayMark, decor, SeatAction } from './todayParts';
+import { Exercises } from './todayHand';
+import { dayWords, Stack } from './todayParts';
 
-const HELLO = { ready: 'Ready when you are', active: 'You’re doing well', finished: 'Lovely work today' } as const;
+const k = today.week;
+const number = (value: number) => String(Math.round(value)).replace(/\B(?=(\d{3})+$)/g, ',');
 
 export function TodayPage({ app, go }: PageProps) {
-  const { width: column, gutter, compact, large } = useFlowEnv();
+  const { width: column, gutter, compact } = useFlowEnv();
   const width = column - gutter * 2;
+  const finished = app.workout.status === 'finished';
   const day = app.week.find((item) => item.today);
+  const [picked, setPicked] = useState<DayId | null>(null);
+  const chosen = app.week.find((item) => item.id === picked && !item.today);
+  const section = compact ? today.gapCompact : today.gap;
+  const openWorkout = () => go('workout');
+  const now = app.workout.status === 'active' ? currentSet(app) : null;
+  const trained = app.week.filter((item) => item.item?.kind === 'strength' && (item.done || (item.today && finished))).length;
   return (
-    <View style={[s.page, compact && s.pageCompact]}>
-      <View style={s.head}>
-        <View style={s.first}>
-          <T role="sectionTitle" tone="action" testID="today-name">{lettering.name}</T>
-          <T role="meta" tone="secondary">{day ? `${day.long}, October ${day.date}` : 'Today'}</T>
+    <Stack items={[
+      { id: 'week', node: (
+        <View style={s.top}>
+          <View style={s.name}>
+            <Say role="sectionTitle" testID="today-name">{lettering.name}</Say>
+            <Say role="body" tone="soft">{day ? `${day.long}, October ${day.date}` : 'Today'}</Say>
+          </View>
+          <Week week={app.week} finished={finished} picked={chosen?.id ?? day?.id ?? null} onPick={(id) => setPicked(id)} />
+          {chosen ? <Arrive><Turn face={chosen.id}><OtherDay day={chosen} onOpen={() => { openEntry(chosen.item?.id ?? null); go('plan'); }} /></Turn></Arrive> : null}
         </View>
-        <Turn face={app.workout.status}><T role={compact || large ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{HELLO[app.workout.status]}</T></Turn>
-      </View>
-      <Week week={app.week} finished={app.workout.status === 'finished'} onOpen={() => go('plan')} />
-      <TodaysWorkout app={app} width={width} onOpen={() => go('workout')} />
-    </View>
+      ) },
+      { id: 'hero', before: section, node: (
+        <View>
+          <Hero app={app} onOpen={openWorkout} />
+          <ChangeLine about={(target) => target === targets.minutes || target.startsWith('block:')} style={s.change} />
+        </View>
+      ) },
+      { id: 'exercises', before: section, node: (
+        <Pressable testID="today-exercises" accessibilityRole="button" accessibilityLabel={`${app.workout.blocks.length} exercises. See the workout`} onPress={openWorkout}>
+          <Exercises blocks={app.workout.blocks} width={width} now={now ? { block: now.block.id, set: now.set.id } : null} finished={finished} />
+        </Pressable>
+      ) },
+      { id: 'group', before: today.groupGap, node: <Group you={trained} /> },
+    ]} />
   );
 }
 
 /* ---------------- the week ---------------- */
 
-function Week({ week, finished, onOpen }: { week: readonly PlanDay[]; finished: boolean; onOpen: () => void }) {
-  const { large } = useFlowEnv();
-  const w = today.week;
+function Week({ week, finished, picked, onPick }: { week: readonly PlanDay[]; finished: boolean; picked: DayId | null; onPick: (id: DayId) => void }) {
+  const { compact, large } = useFlowEnv();
+  const label = useCapped('meta', k.capLabel);
+  const date = useCapped('sectionTitle', k.capDate);
   return (
-    <Pressable testID="today-week" accessibilityRole="button" accessibilityLabel={`Your week. ${week.map(dayWords).join('. ')}`} accessibilityHint="Opens your plan" onPress={onOpen} style={s.week}>
-      {week.map((day, index) => (
-        <Deal key={day.id} index={index} style={s.day}>
-          {/* Large words: one letter a day, so the whole week still fits side by side. */}
-          <T role="meta" tone={day.today ? 'ink' : 'secondary'} style={day.today ? lettering.bold : null}>{large ? day.label.charAt(0) : day.label}</T>
-          <View style={[s.markBox, { height: w.today, transform: [{ translateY: Math.sin(index * 1.25) * w.rise }] }]}>
-            <Turn face={`${day.item?.id ?? 'free'}|${day.done || (day.today && finished)}`}><DayMark day={day} done={day.done || (day.today && finished)} scale={1} /></Turn>
-          </View>
-        </Deal>
-      ))}
+    <View testID="today-week" accessibilityRole="tablist" accessibilityLabel="Your week" style={s.week}>
+      {week.map((day) => {
+        const done = day.done || (day.today && finished);
+        const on = day.id === picked;
+        const ink = on ? s.onInk : null;
+        return (
+          <Pressable key={day.id} testID={`today-day-${day.id}`} accessibilityRole="tab" accessibilityLabel={dayWords(day, done)} accessibilityState={{ selected: on }} onPress={() => onPick(day.id)}
+            style={({ pressed }) => [s.day, compact && s.dayCompact, on ? s.dayOn : pressed ? s.dayPressed : null]}>
+            {/* Large words: one letter a day, so the whole week still fits side by side. */}
+            <Say role="meta" fixed tone={day.today ? 'accent' : 'soft'} style={[label, day.today ? lettering.bold : null, on ? (day.today ? s.onNow : s.onSoft) : null]}>{large ? day.label.charAt(0) : day.label}</Say>
+            <Say role="sectionTitle" fixed style={[date, ink]}>{String(day.date)}</Say>
+            <View style={s.mark} {...hidden}>
+              {done ? <Glyph name="check" size={k.mark.icon} tone={on ? 'accent' : 'good'} />
+                : day.item?.kind === 'walk' ? <Glyph name="footprints" size={k.mark.icon} tone="soft" />
+                  : day.item ? <View style={[s.markBar, day.today ? s.markNow : null, on ? s.markOn : null]} /> : null}
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Another day of the week, in a line right under it. */
+function OtherDay({ day, onOpen }: { day: PlanDay; onOpen: () => void }) {
+  return (
+    <Pressable testID="today-other-day" accessibilityRole="button" accessibilityLabel={dayWords(day)} accessibilityHint="Opens it in your plan" onPress={onOpen} style={({ pressed }) => [s.other, pressed && s.otherPressed]}>
+      <View style={s.otherWords}>
+        <Say role="bodyStrong">{day.item ? day.item.title : 'Nothing planned'}</Say>
+        <Say role="meta" tone="soft">{day.item ? `${day.long}, ${day.item.minutes} minutes${day.done ? ', done' : ''}` : `${day.long} is a free day`}</Say>
+      </View>
+      <Say role="meta" style={lettering.strong}>{day.item ? 'Open' : 'Plan'}</Say>
+      <Glyph name="chevron-right" size="notice" tone="soft" />
     </Pressable>
   );
 }
 
 /* ---------------- today's workout ---------------- */
 
-function TodaysWorkout({ app, width, onOpen }: { app: AppState; width: number; onOpen: () => void }) {
+function Hero({ app, onOpen }: { app: AppState; onOpen: () => void }) {
   const { compact, large } = useFlowEnv();
   const { workout } = app;
-  const hand = useHand(workout.blocks, width);
-  const active = workout.status === 'active';
+  const now = workout.status === 'active' ? currentSet(app) : null;
   const finished = workout.status === 'finished';
-  const now = active ? currentSet(app) : null;
   const { done, total } = setTotals(app);
-  const lead = now?.block ?? workout.blocks[0];
-  const movement = lead ? MOVES[now ? now.set.move : lead.move].movement : 'squat';
+  const lifted = workout.blocks.flatMap((block) => block.sets).reduce((sum, item) => sum + (item.done ? (item.kg ?? 0) * item.reps : 0), 0);
+  const lead = now ? 'You’re doing well' : finished ? (done ? 'Finished for today' : 'Saved for another day') : 'Ready when you are';
   const title = now ? MOVES[now.set.move].name : workout.title;
-  const detail = now ? `Set ${now.setIndex + 1} of ${now.block.sets.length}` : finished ? `${done} ${done === 1 ? 'set' : 'sets'} saved` : null;
-  const glyph = useGlyph('standard');
-  const tray = today.tray;
-  const figure = compact && large ? tray.figureTight : compact || large ? tray.figureCompact : finished ? tray.figureDone : tray.figure;
+  const words = now ? `Set ${now.setIndex + 1} of ${now.block.sets.length}`
+    : finished ? (done ? `${done} ${done === 1 ? 'set' : 'sets'}${lifted ? `, ${number(lifted)} kg lifted in all` : ' done'}` : 'It will be here when you want it') : '';
   return (
-    <>
-      <View>
-        <Pressable testID="today-workout" accessibilityRole="button" accessibilityLabel={`${title}${detail ? `, ${detail}` : ''}${finished ? '' : `, ${workout.minutes} minutes`}`}
-          accessibilityHint="Shows everything in it before you start" onPress={onOpen}
-          style={({ pressed }) => [s.tray, compact && s.trayCompact, { paddingBottom: tray.overlap + (active ? tray.gapActive : tray.gap) }, pressed && s.trayPressed]}>
-          <GradientFill stops={tray.fill} radius={compact ? tray.radiusCompact : tray.radius} />
-          <View style={[s.figure, finished && s.figureDone, compact && s.figureCompact, large && s.figureLarge]} {...decor}>
-            <PaperFigure movement={movement} state={finished ? 'celebrate' : 'demo'} size={figure} />
-          </View>
-          <View style={[s.trayText, compact && s.trayTextCompact, large && s.trayTextLarge]}>
-            <Turn face={`${title}|${detail}`}>
-              <T role="sectionTitle" accessibilityRole="header">{title}</T>
-              {detail ? <T role="bodyStrong">{detail}</T> : null}
-            </Turn>
-          </View>
-          {finished ? null : (
-            <View style={s.trayRow}>
-              <Target id={targets.minutes} radius={today.minutes.radius} style={s.minutesHost}>
-                <Turn face={workout.minutes}>
-                  <View style={s.minutes}><OverFill><Icon name="clock-3" size={glyph} color={t.color.action} /></OverFill><T role="bodyStrong" numberOfLines={1}>{`${workout.minutes} min`}</T></View>
-                </Turn>
-              </Target>
-            </View>
-          )}
-          {active ? <Steps app={app} done={done} total={total} /> : null}
-        </Pressable>
-        <View style={s.hand}><Hand blocks={workout.blocks} hand={hand} current={now?.block.id ?? null} finished={finished} /></View>
+    <Pressable testID="today-workout" accessibilityRole="button" accessibilityLabel={`${lead}. ${title}. ${words || `${workout.minutes} minutes`}`} accessibilityHint="Shows everything in it before you start" onPress={onOpen}>
+      <Turn face={lead}><Say role="body" tone="soft">{lead}</Say></Turn>
+      <View style={s.hero}>
+        <View style={s.heroWords}>
+          <Turn face={title}><Say role={compact || large ? 'exerciseTitle' : 'display'} accessibilityRole="header">{title}</Say></Turn>
+          {words ? <Turn face={words}><Say role={now ? 'sectionTitle' : 'body'} tone={now ? 'accent' : 'ink'}>{words}</Say></Turn> : null}
+        </View>
+        {now ? <Turn face={done} style={s.shrink}><Say role="body" tone="soft" style={s.right}>{`${done} of ${total} sets done`}</Say></Turn> : finished ? null : (
+          <Target id={targets.minutes} style={s.aside}>
+            <Turn face={workout.minutes}><Say role={large ? 'exerciseTitle' : 'stat'} style={s.right}>{String(workout.minutes)}</Say></Turn>
+            <Say role="meta" tone="soft" style={[s.right, s.asideSmall]}>minutes</Say>
+          </Target>
+        )}
       </View>
-      <Follow height={hand.height}><Group width={width} you={finished} /></Follow>
-    </>
+    </Pressable>
   );
-}
-
-/** The whole workout as small steps, one group per exercise. */
-function Steps({ app, done, total }: { app: AppState; done: number; total: number }) {
-  const now = currentSet(app)?.set.id;
-  return (
-    <View style={s.stepsRow} accessible accessibilityLabel={`${done} of ${total} sets done`}>
-      <T role="meta">{`${done} of ${total} sets`}</T>
-      <View style={s.steps}>
-        {app.workout.blocks.map((block) => (
-          <View key={block.id} style={s.stepGroup}>
-            {block.sets.map((item) => <View key={item.id} style={[s.step, item.done ? s.stepDone : item.id === now ? s.stepNow : null]} />)}
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-/** Whatever sits under the hand glides to its new place instead of jumping when the hand gets shorter or taller. */
-function Follow({ height, children }: { height: number; children: ReactNode }) {
-  const reduce = useReduceMotion();
-  const last = useRef(height);
-  const y = useSharedValue(0);
-  useLayoutEffect(() => {
-    const by = last.current - height;
-    last.current = height;
-    if (!by || reduce) return;
-    y.value += by;
-    y.value = withSpring(0, today.motion.soft);
-  }, [height, reduce, y]);
-  const glide = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
-  return <Animated.View style={glide}>{children}</Animated.View>;
 }
 
 /* ---------------- the seat ---------------- */
@@ -146,41 +137,34 @@ function Follow({ height, children }: { height: number; children: ReactNode }) {
 export function TodaySeat({ app, go }: PageProps) {
   const { status } = app.workout;
   const open = () => go('workout');
-  if (status === 'active') return <SeatAction testID="today-seat" label="Back to workout" icon="arrow-right" onPress={open} />;
-  if (status === 'finished') return <SeatAction testID="today-seat" label="See how it went" icon="star" onPress={open} />;
-  return <SeatAction testID="today-seat" label="Get started" hint="Shows today’s workout first. You start it there." icon="dumbbell" onPress={open} />;
+  if (status === 'active') return <MainAction testID="today-seat" label="Back to workout" icon="arrow-right" onPress={open} />;
+  if (status === 'finished') return <MainAction testID="today-seat" label="See how it went" onPress={open} />;
+  return <MainAction testID="today-seat" label="See workout" full="See today’s workout" hint="Lists it first. You start it there." icon="dumbbell" onPress={open} />;
 }
 
 const s = StyleSheet.create({
-  page: { gap: today.gap },
-  pageCompact: { gap: today.gapCompact },
-  head: { gap: today.headGap },
-  first: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: today.gapCompact },
-  week: { flexDirection: 'row' },
-  day: { flex: 1, alignItems: 'center', gap: today.week.gap },
-  markBox: { alignItems: 'center', justifyContent: 'center' },
-
-  tray: { minHeight: today.tray.minHeight, borderRadius: today.tray.radius, borderCurve: 'continuous', padding: today.tray.padding, gap: today.tray.textGap, boxShadow: today.tray.shadow },
-  trayCompact: { minHeight: today.tray.minHeightCompact, gap: today.tray.gap, borderRadius: today.tray.radiusCompact, padding: today.tray.paddingCompact },
-  trayPressed: { transform: [{ scale: 0.985 }] },
-  trayText: { width: `${today.tray.textShare * 100}%` },
-  trayTextCompact: { width: `${today.tray.textShareCompact * 100}%` },
-  trayTextLarge: { width: `${today.tray.textShareLarge * 100}%` },
-  trayRow: { flexDirection: 'row' },
-  figure: { position: 'absolute', right: today.tray.figureRight, top: -today.tray.figureRise },
-  figureDone: { top: -today.tray.figureDoneRise },
-  figureCompact: { top: -today.tray.figureRiseCompact },
-  figureLarge: { top: today.tray.gap },
-  minutesHost: { alignSelf: 'flex-start' },
-  minutes: {
-    minHeight: today.minutes.height, borderRadius: today.minutes.radius, paddingHorizontal: today.minutes.paddingX, flexDirection: 'row', alignItems: 'center',
-    gap: today.minutes.gap, backgroundColor: today.minutes.fill, boxShadow: today.tray.shadow,
-  },
-  stepsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: t.space.s12, rowGap: today.steps.gap },
-  steps: { flexDirection: 'row', gap: today.steps.blockGap },
-  stepGroup: { flexDirection: 'row', gap: today.steps.gap },
-  step: { width: today.steps.size, height: today.steps.size, borderRadius: today.steps.radius, borderWidth: today.steps.stroke, borderColor: today.steps.edge, backgroundColor: today.steps.wait },
-  stepDone: { backgroundColor: today.steps.done, borderColor: today.steps.done },
-  stepNow: { borderColor: today.steps.now, backgroundColor: today.week.now },
-  hand: { marginTop: -today.tray.overlap },
+  top: { gap: today.medium },
+  name: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: today.wide },
+  week: { flexDirection: 'row', gap: k.gap, marginHorizontal: k.pull },
+  day: { flex: 1, minHeight: k.height, borderRadius: k.radius, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
+  dayCompact: { minHeight: k.heightCompact },
+  dayOn: { backgroundColor: k.on },
+  dayPressed: { backgroundColor: k.pressed },
+  onInk: { color: k.onInk },
+  onSoft: { color: k.onSoft },
+  onNow: { color: k.onNow },
+  mark: { height: k.mark.box, alignItems: 'center', justifyContent: 'center' },
+  markBar: { width: k.mark.width, height: k.mark.height, borderRadius: k.mark.radius, backgroundColor: k.planned },
+  markNow: { backgroundColor: k.now },
+  markOn: { backgroundColor: k.onInk },
+  other: { minHeight: k.row.minHeight, borderRadius: k.row.radius, borderCurve: 'continuous', paddingLeft: k.row.paddingLeft, paddingRight: k.row.paddingRight, paddingVertical: k.row.paddingY, flexDirection: 'row', alignItems: 'center', gap: today.small, backgroundColor: k.pressed },
+  otherPressed: { opacity: today.row.dim },
+  otherWords: { flex: 1, minWidth: 0 },
+  hero: { flexDirection: 'row', alignItems: 'flex-end', gap: today.hero.column },
+  heroWords: { flex: 1, minWidth: 0, gap: today.hero.gap },
+  aside: { alignItems: 'flex-end' },
+  asideSmall: { marginTop: today.hero.number.drop },
+  right: { textAlign: 'right' },
+  shrink: { flexShrink: 1 },
+  change: { marginTop: today.hero.changeGap },
 });

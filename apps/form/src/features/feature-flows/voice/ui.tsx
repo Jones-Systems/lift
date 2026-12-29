@@ -1,0 +1,208 @@
+// Shared pieces every page of this design is made of: words that know what they stand on, the page's own light, the
+// main action beside the coach, round and quiet buttons, and the line that says what the coach changed.
+import { createContext, useContext, useEffect, useId, type ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { DISPLAY_ROLES, typeStyles as typeOf, type TypeRole } from '../../../variants/a/theme';
+import { Icon, type IconName, type IconSize } from '../../shared/icons';
+import { fadeTiming, haptic, motionEasing, timingConfig } from '../../shared/motion';
+import { useReduceMotion } from '../../shared/motionProvider';
+import { T, useFlowEnv, useGlyph, type TProps } from '../kit';
+import { useStage } from './contract';
+import type { TargetId } from './model';
+import { grounds, lettering, voice } from './tokens';
+import { Arrive, Turn } from './turn';
+import type { Phase } from './useCoach';
+
+export const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
+
+/* ---------------- words ---------------- */
+
+export type GroundId = keyof typeof grounds;
+export type Tone = 'ink' | 'soft' | 'accent' | 'action' | 'good';
+const Ground = createContext<GroundId>('deep');
+/** The colours that read on whatever this stands on. */
+export const useGround = () => grounds[useContext(Ground)];
+/** Everything inside is read on this ground. `paper` is the coach's sheet and any pale surface. */
+export const On = ({ ground, children }: { ground: GroundId; children: ReactNode }) => <Ground.Provider value={ground}>{children}</Ground.Provider>;
+
+const credit = { body: 'Body: Human Base Meshes, Blender Studio, CC0 1.0.', attribution: 'Muscle data: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.' };
+
+const DISPLAY = new Set<TypeRole>(DISPLAY_ROLES);
+export type SayProps = Omit<TProps, 'tone'> & { tone?: Tone };
+/** Text. Headline roles are set in the design's own headline face; the colour follows the ground it stands on. */
+export function Say({ role = 'body', tone = 'ink', style, ...rest }: SayProps) {
+  const ground = useGround();
+  return <T role={role} {...rest} style={[DISPLAY.has(role) || role === 'value' ? lettering.display : null, { color: ground[tone] }, style]} />;
+}
+
+/** A running time. Its digits keep their places while they change; the colon sits as close as in plain text. */
+export function Time({ value, ...rest }: Omit<SayProps, 'children'> & { value: string }) {
+  const [whole, part] = value.split(':');
+  return <Say {...rest}><Text style={s.digits}>{whole}</Text>:<Text style={s.digits}>{part}</Text></Say>;
+}
+
+/** Whose work the person is built on. Every page that shows them says so, at its very end. */
+export const Credit = () => <Say role="meta" tone="soft" style={s.credit}>{credit.body}{'\n'}{credit.attribution}</Say>;
+
+/** An icon in the colour of the words around it. */
+export function Glyph({ name, tone = 'ink', size = 'standard' }: { name: IconName; tone?: Tone; size?: IconSize | number }) {
+  const ground = useGround();
+  return <Icon name={name} size={size} color={ground[tone]} />;
+}
+
+/* ---------------- the page's light ---------------- */
+
+const b = voice.backdrop;
+const area = (id: string, spec: typeof b.top | typeof b.low | typeof b.warm) => (
+  <RadialGradient id={id} cx={spec.cx} cy={spec.cy} rx={spec.rx} ry={spec.ry} fx={spec.cx} fy={spec.cy} gradientUnits="objectBoundingBox">
+    {spec.stops.map(([offset, color, opacity]) => <Stop key={offset} offset={offset} stopColor={color} stopOpacity={opacity} />)}
+  </RadialGradient>
+);
+
+/** One deep colour with light falling from above. While the coach is open a warm light rises behind it, and lifts with every word. */
+export function Backdrop({ phase, beat }: { phase: Phase; beat: number }) {
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const reduce = useReduceMotion();
+  const glow = useSharedValue<number>(b.glow[phase]);
+  const word = useSharedValue(0);
+  useEffect(() => { glow.value = withTiming(b.glow[phase], timingConfig(voice.motion.look, reduce, motionEasing.inOut)); }, [phase, reduce, glow]);
+  useEffect(() => {
+    if (!beat || reduce) return;
+    word.value = withSequence(withTiming(1, fadeTiming(false)), withSpring(0, voice.motion.soft));
+  }, [beat, reduce, word]);
+  const warm = useAnimatedStyle(() => ({ opacity: Math.min(1, glow.value + word.value * b.glowWord) }));
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.page]} {...hidden}>
+      <Svg width="100%" height="100%">
+        <Defs>{area(`${id}-top`, b.top)}{area(`${id}-low`, b.low)}</Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id}-top)`} />
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id}-low)`} />
+      </Svg>
+      <Animated.View style={[StyleSheet.absoluteFill, warm]}>
+        <Svg width="100%" height="100%"><Defs>{area(`${id}-warm`, b.warm)}</Defs><Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id}-warm)`} /></Svg>
+      </Animated.View>
+    </View>
+  );
+}
+
+/* ---------------- buttons ---------------- */
+
+/** Text in a band of fixed height: it follows the reader's size only as far as the band can hold it. */
+export function useCapped(role: TypeRole, max: number = voice.textCap) {
+  const { fontScale } = useFlowEnv();
+  const by = Math.min(Math.max(fontScale, 1), max);
+  const { fontSize, lineHeight } = sizeOf(role);
+  return { fontSize: fontSize * by, lineHeight: lineHeight * by };
+}
+const sizeOf = (role: TypeRole) => { const base = StyleSheet.flatten(typeOf[role]); return { fontSize: base.fontSize ?? 0, lineHeight: base.lineHeight ?? 0 }; };
+
+/** The page's main action, in the row beside the coach. `quiet` is for a page whose main action only shows more. */
+export function MainAction({ label, full = label, hint, icon, quiet, onPress, testID }: {
+  label: string; full?: string; hint?: string; icon?: IconName; quiet?: boolean; onPress: () => void; testID?: string;
+}) {
+  const { large, compact } = useFlowEnv();
+  const size = useCapped('button', compact ? 1.2 : 1.35);
+  const color = quiet ? voice.color.chalk : voice.color.pine;
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={full} accessibilityHint={hint} onPress={() => { haptic('light'); onPress(); }}
+      style={({ pressed }) => [s.main, quiet ? s.mainQuiet : s.mainStrong, pressed && (quiet ? s.mainQuietPressed : s.mainPressed)]}>
+      {icon && !(large && compact) ? <Icon name={icon} size="notice" color={color} /> : null}
+      {/* The button never leaves: only what it says changes. */}
+      <Turn face={label} style={s.shrink}><T role="button" fixed numberOfLines={1} style={[size, { color }]}>{label}</T></Turn>
+    </Pressable>
+  );
+}
+
+/** A round button with one icon. */
+export function Round({ icon, label, onPress, testID, on, expanded, disabled, style }: {
+  icon: IconName; label: string; onPress: () => void; testID?: string; on?: boolean; expanded?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>;
+}) {
+  const ground = useGround();
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded, disabled }} disabled={disabled} onPress={() => { haptic('selection'); onPress(); }}
+      style={({ pressed }) => [s.round, { backgroundColor: on ? voice.color.brass : pressed ? ground.pressed : ground.raised }, disabled && s.off, style]}>
+      <Icon name={icon} color={on ? voice.color.brassInk : ground.ink} />
+    </Pressable>
+  );
+}
+
+/** A quiet rounded action with words, for the page. `strong` stands out from the ones beside it. */
+export function Pill({ label, full, icon, onPress, testID, strong, selected, grow, style }: {
+  label: string; full?: string; icon?: IconName; onPress: () => void; testID?: string; strong?: boolean; selected?: boolean; grow?: boolean; style?: StyleProp<ViewStyle>;
+}) {
+  const ground = useGround();
+  const glyph = useGlyph('inline');
+  const lit = strong || selected;
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={full ?? label} accessibilityState={selected === undefined ? undefined : { selected }} onPress={() => { haptic('selection'); onPress(); }}
+      style={({ pressed }) => [s.pill, grow && s.grow, { backgroundColor: lit ? voice.color.chalk : pressed ? ground.pressed : ground.raised }, style]}>
+      {icon ? <Icon name={icon} size={glyph} color={lit ? voice.color.pine : ground.ink} /> : null}
+      <Say role="bodyStrong" style={[s.shrink, lit ? s.onChalk : null]}>{label}</Say>
+    </Pressable>
+  );
+}
+
+/** A soft raised area on the page. */
+export function Raised({ children, style, strong }: { children: ReactNode; style?: StyleProp<ViewStyle>; strong?: boolean }) {
+  const ground = useGround();
+  return <View style={[s.raised, { backgroundColor: strong ? ground.raisedStrong : ground.raised }, style]}>{children}</View>;
+}
+
+/* ---------------- what the coach changed ---------------- */
+
+/**
+ * Says what the coach changed, right beside the change, with Put back next to it. A page places one after everything
+ * the coach can change there and names those things in `about`; it only appears for a change to one of them.
+ */
+export function ChangeLine({ about, style }: { about: (target: TargetId) => boolean; style?: StyleProp<ViewStyle> }) {
+  const { changed, undo, keep } = useStage();
+  const glyph = useGlyph('inline');
+  const { large } = useFlowEnv();
+  if (!changed || !changed.targets.some(about)) return null;
+  return (
+    <Arrive style={style}>
+      <View style={[s.change, large && s.changeLarge]} testID="voice-note">
+        <Say role="meta" style={s.changeWords}>{changed.mark}</Say>
+        <Pressable testID="voice-note-undo" accessibilityRole="button" accessibilityLabel={`Put back. ${changed.mark}`} onPress={() => { haptic('selection'); undo(); }} style={({ pressed }) => [s.changeBack, pressed && s.changeBackPressed]}>
+          <Icon name="undo-2" size={glyph} color={voice.color.brassInk} />
+          <Say role="bodyStrong" style={s.onBrass}>Put back</Say>
+        </Pressable>
+        <Pressable testID="voice-note-close" accessibilityRole="button" accessibilityLabel="Keep the change and hide this" onPress={keep} style={s.changeClose}><Glyph name="x" size="notice" tone="soft" /></Pressable>
+      </View>
+    </Arrive>
+  );
+}
+
+const s = StyleSheet.create({
+  digits: { fontVariant: ['tabular-nums'] },
+  credit: { marginTop: voice.frame.gap },
+  page: { backgroundColor: voice.color.page },
+  shrink: { flexShrink: 1 },
+  grow: { flex: 1 },
+  off: { opacity: voice.off },
+  main: {
+    flex: 1, minWidth: 0, height: voice.seat.button, borderRadius: voice.seat.radius, borderCurve: 'continuous', paddingHorizontal: voice.frame.top, flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'center', gap: voice.frame.tight, overflow: 'hidden',
+  },
+  mainStrong: { backgroundColor: voice.color.chalk, boxShadow: voice.shadow.main },
+  mainPressed: { backgroundColor: voice.color.chalkPressed },
+  mainQuiet: { backgroundColor: grounds.deep.raisedStrong },
+  mainQuietPressed: { backgroundColor: grounds.deep.pressed },
+  round: { width: voice.round.size, height: voice.round.size, borderRadius: voice.round.radius, alignItems: 'center', justifyContent: 'center' },
+  pill: { minHeight: voice.round.size, borderRadius: voice.round.radius, paddingHorizontal: voice.frame.gap, paddingVertical: voice.frame.tight, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: voice.frame.tight },
+  onChalk: { color: voice.color.pine },
+  onBrass: { color: voice.color.brassInk },
+  raised: { borderRadius: voice.card.radius, borderCurve: 'continuous', padding: voice.card.padding },
+  change: {
+    minHeight: voice.change.minHeight, borderRadius: voice.change.radius, flexDirection: 'row', alignItems: 'center', gap: voice.frame.hair,
+    paddingLeft: voice.change.paddingLeft, backgroundColor: grounds.deep.raisedStrong,
+  },
+  /** Large words take the whole first line; the two buttons follow under them. */
+  changeLarge: { flexWrap: 'wrap', paddingTop: voice.frame.top },
+  changeWords: { flexGrow: 1, flexShrink: 1, flexBasis: voice.change.wordsLeast },
+  changeBack: { minHeight: voice.change.button, borderRadius: voice.change.radius, paddingHorizontal: voice.change.buttonX, flexDirection: 'row', alignItems: 'center', gap: voice.frame.tight, backgroundColor: voice.color.brass },
+  changeBackPressed: { backgroundColor: voice.color.brassPressed },
+  changeClose: { width: voice.change.button, height: voice.change.minHeight, alignItems: 'center', justifyContent: 'center' },
+});

@@ -1,60 +1,47 @@
-// The app's tab bar as this design draws it. The coach is no longer a tab: it is one tap away on every page, so
-// the four pages share the width. In the alternative placement the coach stands in the gap in the middle.
+// The four tabs. The one that is open sits on a soft light; the light slides to the next one when it changes.
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Icon, type IconName } from '../../shared/icons';
-import { fadeTiming, haptic, springConfig } from '../../shared/motion';
+import { fadeTiming, haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { OverFill, T, useFlowEnv } from '../kit';
+import { T, useFlowEnv } from '../kit';
 import type { PageId } from './model';
-import { t, voice } from './tokens';
+import { grounds, voice } from './tokens';
 
 const TABS: readonly { id: PageId; label: string; icon: IconName }[] = [
-  { id: 'today', label: 'Today', icon: 'sun' },
-  { id: 'plan', label: 'Plan', icon: 'calendar' },
-  { id: 'workout', label: 'Workout', icon: 'dumbbell' },
-  { id: 'progress', label: 'Progress', icon: 'trending-up' },
+  { id: 'today', label: 'Today', icon: 'house' }, { id: 'plan', label: 'Plan', icon: 'calendar' }, { id: 'workout', label: 'Workout', icon: 'dumbbell' }, { id: 'progress', label: 'Progress', icon: 'trending-up' },
 ];
+const b = voice.bar;
 
-export function AppBar({ page, onGo, gap }: { page: PageId; onGo: (page: PageId) => void; gap: boolean }) {
-  const { compact } = useFlowEnv();
+/** `gap` leaves the middle free for a coach that stands in the bar. */
+export function AppBar({ page, onGo, gap }: { page: PageId; onGo: (page: PageId) => void; gap?: boolean }) {
+  const { width, compact } = useFlowEnv();
+  const reduce = useReduceMotion();
+  const slot = gap ? (compact ? voice.centre.slotCompact : voice.centre.slot) : 0;
+  const each = (Math.min(width, voice.columnMax) - slot) / TABS.length;
+  const index = TABS.findIndex((tab) => tab.id === page);
+  const at = each * index + (index > 1 ? slot : 0) + (each - b.pillW) / 2;
+  const x = useSharedValue(at);
+  useEffect(() => { x.value = reduce ? withTiming(at, fadeTiming(true)) : withSpring(at, voice.motion.settle); }, [at, reduce, x]);
+  const light = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   return (
-    <View accessibilityRole="tablist" style={[s.bar, compact && gap ? s.barTight : null]} testID="voice-tabs">
-      {TABS.map((tab, index) => (
-        <View key={tab.id} style={[s.cell, gap && index === 2 ? (compact ? s.afterGapCompact : s.afterGap) : null]}>
-          <Tab tab={tab} on={tab.id === page} onPress={() => { haptic('selection'); onGo(tab.id); }} />
-        </View>
+    <View style={s.bar} accessibilityRole="tablist" testID="voice-tabs">
+      <Animated.View pointerEvents="none" style={[s.light, light]} />
+      {TABS.map((tab, place) => (
+        <Pressable key={tab.id} testID={`voice-tab-${tab.id}`} accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected: tab.id === page }}
+          onPress={() => { haptic('selection'); onGo(tab.id); }} style={[s.tab, gap && place === 2 ? { marginLeft: slot } : null]}>
+          <View style={s.icon}><Icon name={tab.icon} size={b.icon} color={tab.id === page ? grounds.deep.ink : grounds.deep.soft} /></View>
+          <T role="caption" fixed numberOfLines={1} style={{ color: tab.id === page ? grounds.deep.ink : grounds.deep.soft }}>{tab.label}</T>
+        </Pressable>
       ))}
     </View>
   );
 }
 
-function Tab({ tab, on, onPress }: { tab: (typeof TABS)[number]; on: boolean; onPress: () => void }) {
-  const reduce = useReduceMotion();
-  const { compact } = useFlowEnv();
-  const lit = useSharedValue(on ? 1 : 0);
-  useEffect(() => { lit.value = reduce ? withTiming(on ? 1 : 0, fadeTiming(true)) : withSpring(on ? 1 : 0, springConfig('lively', false)); }, [on, reduce, lit]);
-  const pill = useAnimatedStyle(() => ({ opacity: Math.min(1, lit.value * 1.4), transform: [{ scaleX: 0.5 + lit.value * 0.5 }] }));
-  return (
-    <Pressable testID={`voice-tab-${tab.id}`} accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected: on }} onPress={onPress} style={s.tab}>
-      <View style={s.icon}>
-        <Animated.View style={[s.pill, pill]} />
-        <OverFill><Icon name={tab.icon} size={voice.bar.icon} color={on ? t.color.action : t.color.secondary} /></OverFill>
-      </View>
-      <T role="caption" fixed numberOfLines={1} tone={on ? 'action' : 'secondary'} style={compact ? s.labelCompact : null}>{tab.label}</T>
-    </Pressable>
-  );
-}
-
 const s = StyleSheet.create({
-  bar: { height: voice.bar.height, flexDirection: 'row', alignItems: 'stretch', paddingHorizontal: t.space.s8 },
-  barTight: { paddingHorizontal: t.space.s0 },
-  cell: { flex: 1, flexDirection: 'row' },
-  afterGap: { marginLeft: voice.centre.slot },
-  afterGapCompact: { marginLeft: voice.centre.slotCompact },
-  tab: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: voice.bar.labelGap },
-  icon: { width: voice.bar.pillW, height: voice.bar.pillH, alignItems: 'center', justifyContent: 'center' },
-  pill: { ...StyleSheet.absoluteFill, borderRadius: voice.bar.pillRadius, backgroundColor: t.color.selection },
-  labelCompact: { letterSpacing: 0 },
+  bar: { flexDirection: 'row', height: b.height },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: b.labelGap },
+  icon: { height: b.pillH, justifyContent: 'center' },
+  light: { position: 'absolute', left: 0, top: (b.height - b.pillH - b.labelGap - 18) / 2, width: b.pillW, height: b.pillH, borderRadius: b.pillRadius, backgroundColor: grounds.deep.raisedStrong },
 });

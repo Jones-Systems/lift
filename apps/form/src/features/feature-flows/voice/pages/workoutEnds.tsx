@@ -1,219 +1,170 @@
-// Either end of the workout. Before: what is in it, down one line, and nothing starts by itself. After: the sun
-// comes up behind the figure and opens one ray for every set, while the numbers grow in place. Stopping early is
-// met more quietly, since it may follow a hard moment: the same slow sunrise, without the rays.
+// Either end of the workout. Before: what is in it, with the person showing whichever exercise is tapped, and nothing
+// starts by itself. After: what was done, exercise by exercise, each line filling in its turn, and the totals.
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
-import Svg, { Line, Path } from 'react-native-svg';
-import { PaperFigure } from '../../../shared/illustration';
-import { haptic, motionEasing, timingConfig } from '../../../shared/motion';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { haptic, timingConfig } from '../../../shared/motion';
 import { AnimatedNumber } from '../../../shared/motionPrimitives';
 import { useReduceMotion } from '../../../shared/motionProvider';
-import { LinkAction, T, useFlowEnv, useTextPoints } from '../../kit';
+import { useFlowEnv, useTextPoints } from '../../kit';
+import { Person } from '../body/Person';
+import { PersonStill } from '../body/PersonStill';
 import { Target, useStage, type PageProps } from '../contract';
-import { currentSet, loadWords, MOVES, setTotals, targets, type AppState } from '../model';
-import { Deal, Turn } from '../turn';
+import { currentSet, MOVES, setTotals, targets, type AppState, type Block } from '../model';
+import { flow, lettering } from '../tokens';
+import { Arrive, Turn } from '../turn';
+import { ChangeLine, Glyph, hidden, Pill, Say, useGround } from '../ui';
 import { unlogSet } from './workoutActive';
-import { amountWords, HeldFigure } from './workoutFigure';
 import { carryOn, useRun, workedMinutes } from './workoutRest';
+import { StageLight } from './workoutStage';
+import { blockWords, thousands } from './workoutWords';
 import { workout as w } from './workout.tokens';
-
-const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, pointerEvents: 'none' as const };
 
 /* ---------------- ready ---------------- */
 
 export function ReadyWorkout({ app }: PageProps) {
-  const reduce = useReduceMotion();
-  const { compact, large } = useFlowEnv();
+  const { width, gutter, height: tall, compact, large } = useFlowEnv();
   const r = w.ready;
-  const stone = compact ? r.stoneCompact : r.stone;
   const { blocks, title, minutes } = app.workout;
-  const [heights, setHeights] = useState<Readonly<Record<string, number>>>({});
-  const hero = compact ? r.heroCompact : r.hero;
-  const first = MOVES[blocks[0]?.move ?? 'goblet-squat'].movement;
-  // The line runs from the middle of the first mark to the middle of the last.
-  const inset = (index: number) => (heights[blocks[index]?.id ?? ''] ?? stone) / 2;
+  const [chosen, setChosen] = useState(blocks[0]?.id);
+  const block = blocks.find((item) => item.id === chosen) ?? blocks[0];
+  const move = MOVES[block?.move ?? 'dumbbell-squat'];
+  const high = tall < w.shortBelow ? r.heroShort : r.hero;
+  const short = compact || tall < w.shortBelow;
   return (
-    <View testID="voice-ready" style={{ gap: compact ? w.gap.page : w.gap.wide }}>
-      <View style={s.readyHead}>
-        <View style={s.readyWords}>
-          <T role="meta" tone="secondary">Today, about {minutes} minutes</T>
-          <T role={compact ? 'exerciseTitle' : 'pageTitle'} accessibilityRole="header">{title}</T>
-          <T>Here’s what’s in it. Start whenever you’re ready.</T>
+    <View testID="voice-ready-workout" style={s.gap}>
+      <View style={[s.hero, { minHeight: high, marginHorizontal: -gutter, paddingHorizontal: gutter }]}>
+        <View style={[s.heroPerson, { width: width * w.stage.person }]}>
+          <StageLight breathing={false} />
+          <Person move={move.id} mode="play" label={`A person doing ${move.plural}. Drag to turn them.`} />
         </View>
-        {large ? null : (
-          <View style={[s.hero, { width: hero, height: hero }]}>
-            <Svg {...hidden} width={hero} height={hero} viewBox={`0 0 ${w.stage.box} ${w.stage.box}`} style={StyleSheet.absoluteFill}><Path d={w.stage.blobs.hinge} fill={w.color.blob} /></Svg>
-            {reduce ? <HeldFigure movement={first} size={hero * r.heroFigure} /> : <PaperFigure decorative movement={first} state="demo" size={hero * r.heroFigure} />}
-          </View>
-        )}
+        <View style={[s.heroWords, { width: `${r.heroWords * 100}%` }]}>
+          <Say role="bodyStrong" tone="soft">{`Today, ${minutes} minutes`}</Say>
+          <Say role={short ? 'exerciseTitle' : 'pageTitle'} accessibilityRole="header">{title}</Say>
+          {short || large ? null : <Turn face={move.id}><Say>{move.cue}</Say></Turn>}
+        </View>
       </View>
-      <View style={{ gap: compact ? w.gap.pageCompact : w.gap.page }}>
-        <View {...hidden} style={[s.line, { left: (stone - r.stroke) / 2, top: inset(0), bottom: inset(blocks.length - 1) }]} />
-        {blocks.map((block, index) => {
-          const move = MOVES[block.move];
-          const [one] = block.sets;
-          const even = block.sets.every((set) => set.reps === one.reps && set.kg === one.kg && set.move === one.move);
-          const sets = even ? `${block.sets.length} sets of ${one.reps}` : `${block.sets.length} sets, ${block.sets.map((set) => set.reps).join(', ')} reps`;
+      <View>
+        {blocks.map((item, index) => {
+          const on = item.id === block?.id;
           return (
-            <Deal key={block.id} index={index}>
-              <View onLayout={({ nativeEvent }) => { const { height } = nativeEvent.layout; setHeights((now) => (now[block.id] === height ? now : { ...now, [block.id]: height })); }}>
-                <Target id={targets.block(block.id)}>
-                  <Turn face={`${block.move}|${sets}|${one.kg}`}>
-                    <View accessible accessibilityLabel={`${move.name}, ${sets}, ${loadWords(one.kg)}`} style={s.readyRow}>
-                      <View style={[s.stone, { width: stone, height: stone }, index ? s.stoneNext : s.stoneFirst]}>
-                        <HeldFigure movement={move.movement} size={stone * r.figure} />
-                      </View>
-                      <View style={s.readyWords}>
-                        <T role="bodyStrong">{move.name}</T>
-                        <T role="meta" tone="secondary">{amountWords(sets, one.kg, large)}</T>
-                      </View>
-                    </View>
-                  </Turn>
-                </Target>
-              </View>
-            </Deal>
+            <Arrive key={item.id} index={index}>
+              <Target id={targets.block(item.id)}><Turn face={`${item.move}|${blockWords(item)}`}><Row block={item} on={on} onPress={() => setChosen(item.id)} /></Turn></Target>
+            </Arrive>
           );
         })}
       </View>
+      <ChangeLine about={() => true} />
     </View>
+  );
+}
+
+function Row({ block, on, onPress }: { block: Block; on: boolean; onPress: () => void }) {
+  const r = w.ready;
+  const ground = useGround();
+  const move = MOVES[block.move];
+  return (
+    <Pressable testID={`voice-ready-${block.id}`} accessibilityRole="button" accessibilityLabel={`${move.name}, ${blockWords(block)}`} accessibilityHint="Shows how to do it" accessibilityState={{ selected: on }}
+      onPress={() => { haptic('selection'); onPress(); }} style={({ pressed }) => [s.row, on && { backgroundColor: ground.raised }, pressed && s.pressed]}>
+      <PersonStill move={block.move} size={r.still} />
+      <View style={s.fill}>
+        <Say role="bodyStrong">{move.name}</Say>
+        <Say role="meta" tone="soft">{blockWords(block)}</Say>
+      </View>
+      {on ? <View {...hidden}><Glyph name="play" size="inline" tone="soft" /></View> : null}
+    </Pressable>
   );
 }
 
 /* ---------------- finished ---------------- */
 
-const AnimatedLine = Animated.createAnimatedComponent(Line);
+type Line = Readonly<{ id: string; name: string; value: number; words: string; share: number }>;
 
-/** One set's ray. It is drawn outward from the sun once, in its turn, and stays. */
-function Ray({ clock, index, count, size, width }: { clock: SharedValue<number>; index: number; count: number; size: number; width: number }) {
-  const r = w.finish.rays;
-  const angle = ((count > 1 ? (index / (count - 1)) * 2 - 1 : 0) * r.spread * Math.PI) / 180;
-  const at = (share: number) => ({ x: size / 2 + Math.sin(angle) * size * share, y: size / 2 - Math.cos(angle) * size * share });
-  const from = at(r.from);
-  const to = at(r.from + r.long);
-  const long = size * r.long;
-  const drawn = useAnimatedProps(() => {
-    const p = Math.min(1, Math.max(0, (clock.value - index * r.step) / r.draw));
-    const out = 1 - Math.pow(1 - p, 3);
-    return { strokeDashoffset: long * (1 - out), strokeOpacity: Math.min(1, p * 6) };
+/** What was done in each exercise: weight lifted, or reps where there is no weight. */
+function linesOf(app: AppState): { lines: readonly Line[]; kg: number; reps: number } {
+  const rows = app.workout.blocks.map((block) => {
+    const done = block.sets.filter((set) => set.done);
+    const kg = done.reduce((sum, set) => sum + set.reps * (set.kg ?? 0), 0);
+    const reps = done.reduce((sum, set) => sum + set.reps, 0);
+    return { id: block.id, name: MOVES[block.move].name, kg, reps, share: done.length / block.sets.length };
   });
-  return <AnimatedLine x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke={w.color.ray} strokeWidth={width} strokeLinecap="round" strokeDasharray={[long, long + width * 2]} animatedProps={drawn} />;
+  return {
+    kg: rows.reduce((sum, row) => sum + row.kg, 0), reps: rows.reduce((sum, row) => sum + row.reps, 0),
+    lines: rows.map((row) => ({ id: row.id, name: row.name, value: row.kg || row.reps, words: !row.reps ? '' : row.kg ? 'kg' : 'reps', share: row.share })),
+  };
 }
 
-/** The sun rises behind a paper hill, with the figure standing tall in front of it. `rays` is one for each set. */
-function Sunrise({ height, rays, label }: { height: number; rays: number; label: string }) {
+function DoneLine({ line, index }: { line: Line; index: number }) {
   const reduce = useReduceMotion();
-  const { compact } = useFlowEnv();
-  const d = w.finish.dawn;
-  const r = w.finish.rays;
-  const up = useSharedValue(reduce ? 1 : 0);
-  const all = rays * r.step + r.draw;
-  const clock = useSharedValue(reduce ? all : 0);
-  /** Once the last ray is out, the light swells a little and settles. */
-  const bloom = useSharedValue(0);
-  useEffect(() => {
-    if (reduce) { up.value = 1; clock.value = all; return; }
-    up.value = withTiming(1, timingConfig(d.rise, false, motionEasing.inOut));
-    clock.value = withDelay(r.after, withTiming(all, timingConfig(all, false, motionEasing.linear)));
-    if (rays) bloom.value = withDelay(r.after + all - r.draw, withSequence(withTiming(1, timingConfig(r.bloomIn, false)), withTiming(0, timingConfig(r.bloomOut, false, motionEasing.inOut))));
-    // Plays once.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const middle = height * d.middle;
-  const sun = height * (rays ? d.sunRayed : d.sun);
-  const glow = height * d.glow;
-  const low = height * d.low;
-  const risen = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * low }] }));
-  const lit = useAnimatedStyle(() => ({ opacity: up.value, transform: [{ translateY: (1 - up.value) * low }, { scale: d.from + (1 - d.from) * up.value + bloom.value * r.bloom }] }));
-  const ground = height * d.horizon;
+  const f = w.finish;
+  const [wide, setWide] = useState(0);
+  const p = useSharedValue(reduce ? 1 : f.barLeast);
+  useEffect(() => { p.value = reduce ? 1 : withDelay(f.after + index * f.step, withTiming(1, timingConfig(f.grow, false))); }, [index, reduce, p, f]);
+  const grown = useAnimatedStyle(() => ({ transform: [{ translateX: -wide * (1 - p.value * line.share) }] }));
+  const points = useTextPoints('bodyStrong');
+  const ground = useGround();
   return (
-    <View style={[s.sunrise, { width: height * d.wide, height }]}>
-      <View {...hidden} style={[s.sky, { height: ground }]}>
-        <Animated.View style={[s.disc, s.discSoft, { width: glow, height: glow, top: middle - glow / 2 }, lit]} />
-        <Animated.View style={[s.disc, s.discWarm, { width: sun, height: sun, top: middle - sun / 2 }, risen]} />
-        {rays ? (
-          <Animated.View style={[s.disc, { top: middle - height / 2 }, risen]}>
-            <Svg width={height} height={height}>
-              {Array.from({ length: rays }, (_unused, index) => <Ray key={index} clock={clock} index={index} count={rays} size={height} width={compact ? r.widthCompact : r.width} />)}
-            </Svg>
-          </Animated.View>
-        ) : null}
+    <View accessible accessibilityLabel={line.words ? `${line.name}, ${line.value} ${line.words}` : `${line.name}, not today`} style={s.line}>
+      <View style={s.lineWords}>
+        <Say role="bodyStrong" tone={line.words ? 'ink' : 'soft'} style={s.fill}>{line.name}</Say>
+        {!line.words ? <Say tone="soft">Not today</Say> : <AnimatedNumber value={line.value} from={0} durationMs={f.count} role="bodyStrong" format={(n) => `${thousands(n)} ${line.words}`} style={[points, { color: ground.ink }]} />}
       </View>
-      <Svg {...hidden} width="100%" height={height * d.hill} viewBox={`0 0 ${d.box[0]} ${d.box[1]}`} preserveAspectRatio="none" style={[s.hill, { top: ground - height * d.hill * d.crest }]}>
-        <Path d={d.ground} fill={w.color.stoneGreen} />
-      </Svg>
-      <View style={[s.figure, { bottom: height - ground - height * d.sink }]}>
-        <PaperFigure movement="stand" state="still" size={height * w.finish.figure} label={label} />
-      </View>
+      <View style={s.track} onLayout={(event) => setWide(event.nativeEvent.layout.width)}><Animated.View style={[s.trackFill, grown]} /></View>
     </View>
   );
 }
 
-/** One number of the three. It comes up into place while it counts. */
-function Tally({ index, value, unit, tone, format }: { index: number; value: number; unit: string; tone: string; format?: (n: number) => string }) {
-  const reduce = useReduceMotion();
-  const { compact, large } = useFlowEnv();
-  const k = w.finish.tally;
-  const role = index > 0 ? 'exerciseTitle' : 'pageTitle';
-  const points = useTextPoints(role);
-  const p = useSharedValue(reduce ? 1 : 0);
-  useEffect(() => { p.value = reduce ? 1 : withDelay(k.after + index * k.step, withSpring(1, w.motion.glide)); }, [p, reduce, index, k]);
-  const landed = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, p.value * 1.6)), transform: [{ translateY: (1 - p.value) * k.rise }] }));
-  // With large text the weight has a row to itself.
-  const room = large && !index ? s.tallyRow : { flexGrow: index ? 1 : k.wide, flexBasis: 0 };
-  return (
-    <Animated.View accessible accessibilityLabel={`${format ? format(value) : value} ${unit}`} style={[s.tally, room, { minHeight: compact ? k.minHeightCompact : k.minHeight, backgroundColor: tone }, landed]}>
-      <AnimatedNumber value={value} from={0} durationMs={w.finish.count} role={role} format={format} style={points} />
-      <T role="meta" style={s.middle}>{unit}</T>
-    </Animated.View>
-  );
-}
-
-const thousands = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 const words = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
-
-const lifted = (app: AppState) => app.workout.blocks.flatMap((block) => block.sets).filter((set) => set.done).reduce((sum, set) => ({ kg: sum.kg + set.reps * (set.kg ?? 0), reps: sum.reps + set.reps }), { kg: 0, reps: 0 });
 
 export function FinishedWorkout({ app, update }: PageProps) {
   const run = useRun();
+  const ground = useGround();
   const { changed, undo } = useStage();
-  const { compact, large, height: tall } = useFlowEnv();
+  const { width, gutter, height: tall, compact, large } = useFlowEnv();
   const f = w.finish;
   const { done } = setTotals(app);
   const early = currentSet(app) !== null;
-  const { kg, reps } = lifted(app);
+  const { lines, kg, reps } = linesOf(app);
   const minutes = workedMinutes();
+  const points = useTextPoints('stat');
   useEffect(() => {
     haptic(early ? 'light' : 'success');
     // Once, on arriving here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const upcoming = app.week.slice(app.week.findIndex((day) => day.today) + 1).find((day) => day.item);
-  const count = words[done] ?? String(done);
-  const title = !early ? 'You did every set.' : done ? 'That’s a good day’s work.' : 'You turned up. That counts.';
-  const line = !early ? `${done} sets done, with a ray for each one.` : done ? `${count} ${done === 1 ? 'set' : 'sets'} done, and every one counts. Rest up.` : 'Rest up. Your workout will be here when you want it.';
-  const numbers = [
-    kg > 0 ? { value: kg, unit: 'kg lifted', tone: w.color.stoneWarm, format: thousands } : { value: reps, unit: 'reps', tone: w.color.stoneWarm, format: thousands },
-    { value: done, unit: done === 1 ? 'set' : 'sets', tone: w.color.stoneAqua, format: undefined },
-    { value: minutes, unit: minutes === 1 ? 'minute' : 'minutes', tone: w.color.stoneGreen, format: undefined },
-  ];
+  const title = !early ? 'Every set done' : done ? 'Saved for today' : 'Nothing to save yet';
+  const sets = `${words[done] ?? done} ${done === 1 ? 'set' : 'sets'} in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
+  const line = done ? sets : 'Your workout will be here when you want it.';
   const { lastLogged } = run;
+  const short = compact || tall < w.shortBelow;
   return (
-    <View testID="voice-finished" style={{ gap: compact ? w.gap.page : w.gap.wide }}>
+    <View testID="voice-finished" style={s.gap}>
       <Target id={targets.finish}>
-        <View style={{ gap: w.gap.page }}>
-          <Sunrise height={tall < w.shortBelow ? f.stageShort : compact || large ? f.stageCompact : f.stage} rays={early ? 0 : done}
-            label={early ? 'The paper figure stands at ease as the sun comes up' : `The paper figure stands tall in front of the sun, with ${done} rays around it`} />
-          <View style={s.finishWords}>
-            <T role={compact ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" style={s.middle}>{title}</T>
-            <T style={s.middle}>{line}</T>
+        <View style={[s.hero, { minHeight: short ? f.stageShort : f.stage, marginHorizontal: -gutter, paddingHorizontal: gutter }]}>
+          {large ? null : (
+            <View style={[s.heroPerson, { width: width * f.person }]}>
+              <StageLight breathing />
+              <Person move="calf-raise" mode="rest" label="A person standing at ease" />
+            </View>
+          )}
+          <View style={[s.heroWords, large ? null : { width: `${w.ready.heroWords * 100}%` }]}>
+            <Say role={short ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{title}</Say>
+            <Say>{line}</Say>
+            {done ? (
+              <View accessible accessibilityLabel={kg ? `${kg} kilos lifted` : `${reps} reps`}>
+                <AnimatedNumber value={kg || reps} from={0} durationMs={f.count} role="stat" format={thousands} style={[points, lettering.display, { color: ground.ink }]} />
+                <Say tone="soft">{kg ? 'kg lifted' : 'reps'}</Say>
+              </View>
+            ) : null}
           </View>
-          {done ? <View style={s.numbers}>{numbers.map((item, index) => <Tally key={item.unit} index={index} {...item} />)}</View> : null}
         </View>
       </Target>
-      <View style={s.finishWords}>
+      {done ? <View style={s.linesAll}>{lines.map((item, index) => <DoneLine key={item.id} line={item} index={index} />)}</View> : null}
+      <View style={s.after}>
+        {upcoming?.item ? <Say role="body" tone="soft" style={s.fill}>{`Next: ${upcoming.item.title}, ${upcoming.long}`}</Say> : null}
         {early || lastLogged ? (
-          <LinkAction testID="voice-finish-back" label={early ? 'Go back to my workout' : 'Undo that last set'} icon="undo-2" tone="secondary" style={s.middleLink}
+          <Pill testID="voice-finish-back" label={early ? 'Go back to it' : 'Undo last set'} full={early ? 'Go back to my workout' : 'Undo that last set'} icon="undo-2"
             onPress={() => {
               // When the coach wrapped it up, its own undo also clears its note.
               if (early && changed) undo();
@@ -221,32 +172,23 @@ export function FinishedWorkout({ app, update }: PageProps) {
               carryOn();
             }} />
         ) : null}
-        {upcoming?.item ? <T role="meta" tone="secondary" style={s.middle}>Next up: {upcoming.item.title}, {upcoming.long}</T> : null}
       </View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  readyHead: { flexDirection: 'row', alignItems: 'center', gap: w.gap.tight },
-  readyWords: { flex: 1, gap: w.gap.hair },
-  hero: { alignItems: 'center', justifyContent: 'center' },
-  readyRow: { flexDirection: 'row', alignItems: 'center', gap: w.ready.gap },
-  line: { position: 'absolute', width: w.ready.stroke, borderRadius: w.capsule, backgroundColor: w.color.path },
-  stone: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: w.capsule },
-  stoneFirst: { backgroundColor: w.color.sun },
-  stoneNext: { backgroundColor: w.color.blob },
-  sunrise: { alignSelf: 'center' },
-  sky: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center', overflow: 'hidden' },
-  disc: { position: 'absolute', borderRadius: w.capsule },
-  discSoft: { backgroundColor: w.color.sunSoft },
-  discWarm: { backgroundColor: w.color.sun },
-  hill: { position: 'absolute', left: 0 },
-  figure: { position: 'absolute', alignSelf: 'center' },
-  finishWords: { alignItems: 'center', gap: w.gap.hair },
-  middle: { textAlign: 'center' },
-  middleLink: { alignSelf: 'center' },
-  numbers: { flexDirection: 'row', flexWrap: 'wrap', gap: w.gap.tight },
-  tally: { padding: w.gap.tight, borderRadius: w.finish.tally.radius, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
-  tallyRow: { flexBasis: '100%' },
+  gap: { gap: w.gap.page },
+  hero: { justifyContent: 'center' },
+  heroPerson: { position: 'absolute', top: 0, bottom: 0, right: 0 },
+  heroWords: { gap: w.gap.tight },
+  row: { flexDirection: 'row', alignItems: 'center', gap: w.ready.gap, minHeight: w.ready.row, borderRadius: w.ready.radius, borderCurve: 'continuous', paddingHorizontal: w.ready.padX, marginHorizontal: -w.ready.padX, paddingRight: w.gap.page },
+  pressed: { opacity: flow.opacity.pressed },
+  fill: { flex: 1 },
+  linesAll: { gap: w.gap.page },
+  line: { gap: w.gap.tight },
+  lineWords: { flexDirection: 'row', alignItems: 'baseline', gap: w.gap.page },
+  track: { height: w.finish.bar, borderRadius: w.capsule, overflow: 'hidden', backgroundColor: w.color.track },
+  trackFill: { ...StyleSheet.absoluteFill, borderRadius: w.capsule, backgroundColor: w.color.bar },
+  after: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: w.gap.page },
 });

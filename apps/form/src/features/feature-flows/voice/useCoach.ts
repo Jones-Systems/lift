@@ -21,7 +21,7 @@ type Talk = Readonly<{
   asked: string;
   byVoice: boolean;
   reply: Reply | null;
-  /** The step being worked on; the change itself lands a moment after its seed is tossed. */
+  /** The step being worked on; the change itself lands a moment after the light reaches it. */
   step: number;
   /** Steps that are on the page already. */
   landed: number;
@@ -84,7 +84,7 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
     setChanges((all) => all.slice(0, -1));
   }, [edit, undoable]);
 
-  /** Tosses each change onto the page in turn, then says what is different and offers Undo. */
+  /** Makes each change on the page in turn, then says what is different and offers Undo. */
   const work = useCallback((reply: Reply) => {
     clear();
     if (!reply.steps.length) { setTalk((now) => ({ ...now, phase: 'answer', reply })); return; }
@@ -188,6 +188,15 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
     if (/^undo\b|put (it|that|them) back/i.test(words) && undoable) { setDraft(''); undo(); return; }
     think(readRequest(words, latest.current.page, latest.current), words, false);
   }, [think, undo, undoable]);
+  /** Another good answer to the same request: the last change goes back and this one is made in its place, straight away. */
+  const instead = useCallback((id: IntentId) => {
+    const intent = intentById(id);
+    clear();
+    putBack();
+    const reply = intent.reply(latest.current);
+    setTalk((now) => ({ ...now, phase: 'doing', reply, step: 0, landed: 0 }));
+    work(reply);
+  }, [clear, putBack, work]);
   const choose = useCallback((id: IntentId) => { const intent = intentById(id); think(intent, intent.say, false); }, [think]);
   const open = useCallback((line?: string, openers?: readonly IntentId[]) => {
     clear();
@@ -219,7 +228,7 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
   const openers = talk.reply?.offers ?? talk.openers ?? OPENERS[app.page];
   return {
     ...talk, mic, sound, draft, setDraft, words, openers, undoable, isOpen: talk.phase !== 'rest', isHeld: held.current, focus, nudge, noteHidden,
-    greeting: talk.line ?? GREETING[app.page], tap, close, dismiss, undo, correct, send, choose, open, retry, allowMic,
+    greeting: talk.line ?? GREETING[app.page], tap, close, dismiss, undo, correct, send, choose, instead, open, retry, allowMic,
     toggleSound: useCallback(() => setSound((on) => !on), []),
     hideNote: useCallback(() => setNoteHidden(true), []),
   };

@@ -1,13 +1,13 @@
 // Workout page. Opening it never starts anything: it names the workout and lists what is in it. Once started it
-// keeps the movement, the sets and the time on one screen, turns over into a living rest between sets, and ends
-// with a small celebration. The seat holds the one thing to do next.
+// keeps the movement, the sets and the time on one screen, moves into a breathing rest between sets, and ends
+// with what was done. The seat holds the one thing to do next.
 import { useEffect, useLayoutEffect } from 'react';
 import { haptic } from '../../../shared/motion';
 import { useFlowEnv } from '../../kit';
 import type { PageProps } from '../contract';
 import { currentSet, logSet, setTotals } from '../model';
 import { showHistory } from './progressModel';
-import { SeatAction } from './todayParts';
+import { MainAction } from '../ui';
 import { ActiveWorkout } from './workoutActive';
 import { FinishedWorkout, ReadyWorkout } from './workoutEnds';
 import { carryOn, endRest, hold, logged, look, openRun, rememberRun, startRest, startRun, useRun } from './workoutRest';
@@ -60,6 +60,6 @@ export function WorkoutSeat({ app, update, go }: PageProps) {
     };
   })();
   return (
-    <SeatAction testID={`voice-seat-${seat.id}`} label={seat.label} full={seat.full} onPress={seat.press} />
+    <MainAction testID={`voice-seat-${seat.id}`} label={seat.label} full={seat.full} onPress={seat.press} />
   );
 }

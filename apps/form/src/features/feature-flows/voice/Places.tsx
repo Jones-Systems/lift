@@ -1,52 +1,53 @@
 // Where the coach could sit. Two small pictures of the same app, drawn by the app itself so they are always
 // true, with what each place gives and costs. Tapping one opens the app with the coach there.
-import { Pressable, StyleSheet, View } from 'react-native';
-import { Icon } from '../../shared/icons';
-import { FlowColumn, FlowScreen, T, useFlowEnv } from '../kit';
-import { flow, places, t, voice } from './tokens';
-import { Deal } from './turn';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FlowColumn, useFlowEnv } from '../kit';
+import { flow, places, voice } from './tokens';
+import { Arrive } from './turn';
+import { Backdrop, Glyph, Raised, Say } from './ui';
 import { CoachedApp, type Placement } from './VoiceCoach';
 
-const OPTIONS: readonly { id: Placement; title: string; pick?: boolean; good: string; cost: string }[] = [
-  { id: 'corner', title: 'In the corner', pick: true, good: 'Your thumb is already there. The tabs keep their full width.', cost: 'The main button beside it is a little shorter.' },
-  { id: 'bar', title: 'In the tab bar', good: 'Tidy and centred. The main button keeps its full width.', cost: 'Every page loses some height, and the tabs sit closer together.' },
+const OPTIONS: readonly { id: Placement; title: string; good: string; cost: string }[] = [
+  { id: 'corner', title: 'Beside the main button', good: 'Our choice. Your thumb is already there, and the tabs keep their full width.', cost: 'The main button is a little shorter.' },
+  { id: 'bar', title: 'In the tab bar', good: 'The main button keeps its full width.', cost: 'The tabs sit closer together, so they are easier to miss.' },
 ];
 
 export function Places({ onTry }: { onTry: (placement: Placement) => void }) {
-  const { compact, large } = useFlowEnv();
+  const { large, gutter } = useFlowEnv();
+  const insets = useSafeAreaInsets();
   return (
     <View style={s.frame}>
-      <FlowScreen testID="voice-places">
+      <Backdrop phase="rest" beat={0} />
+      <ScrollView testID="voice-places" contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: insets.top + voice.frame.gap, paddingBottom: insets.bottom + voice.frame.gap, gap: voice.frame.gap }}>
         <View style={s.head}>
-          <T role={compact ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">Where should your coach sit?</T>
-          <T role="meta" tone="secondary">Same coach, same spot on every page. Tap one to try it.</T>
+          <Say role="sectionTitle" accessibilityRole="header">Where should your coach sit?</Say>
+          <Say tone="soft">The same spot on every page. Tap one to try it.</Say>
         </View>
         <View style={[s.row, large ? s.column : null]}>
           {OPTIONS.map((option, index) => (
-            <Deal key={option.id} index={index * 2} style={large ? null : s.half}>
+            <Arrive key={option.id} index={index * 2} style={large ? null : s.half}>
               <Pressable testID={`voice-place-${option.id}`} accessibilityRole="button" accessibilityLabel={`${option.title}. ${option.good} ${option.cost}`} accessibilityHint="Opens the app with the coach there"
-                onPress={() => onTry(option.id)} style={({ pressed }) => [s.option, pressed && s.optionPressed]}>
+                onPress={() => onTry(option.id)} style={({ pressed }) => [s.option, pressed && s.pressed]}>
                 <Phone placement={option.id} />
-                <View style={s.titleRow}>
-                  <T role="bodyStrong" style={s.title}>{option.title}</T>
-                  {option.pick ? <View style={s.pick}><T role="caption" style={s.pickText}>Our pick</T></View> : null}
-                </View>
+                <Say role="bodyStrong" style={s.title}>{option.title}</Say>
                 <Point icon="check" text={option.good} />
-                <Point icon="info" text={option.cost} quiet />
+                <Point icon="minus" text={option.cost} quiet />
+                <Raised strong style={s.open}><Say role="bodyStrong">Try it here</Say></Raised>
               </Pressable>
-            </Deal>
+            </Arrive>
           ))}
         </View>
-      </FlowScreen>
+      </ScrollView>
     </View>
   );
 }
 
-function Point({ icon, text, quiet }: { icon: 'check' | 'info'; text: string; quiet?: boolean }) {
+function Point({ icon, text, quiet }: { icon: 'check' | 'minus'; text: string; quiet?: boolean }) {
   return (
     <View style={s.point}>
-      <View style={s.pointIcon}><Icon name={icon} size="inline" color={quiet ? t.color.secondary : t.color.action} /></View>
-      <T role="meta" tone={quiet ? 'secondary' : 'ink'} style={s.title}>{text}</T>
+      <View style={s.pointIcon}><Glyph name={icon} size="inline" tone={quiet ? 'soft' : 'accent'} /></View>
+      <Say role="meta" tone={quiet ? 'soft' : 'ink'} style={s.words}>{text}</Say>
     </View>
   );
 }
@@ -65,18 +66,17 @@ function Phone({ placement }: { placement: Placement }) {
 }
 
 const s = StyleSheet.create({
-  frame: { flex: 1, alignSelf: 'center', width: '100%', maxWidth: voice.columnMax },
+  frame: { flex: 1, alignSelf: 'center', width: '100%', maxWidth: voice.columnMax, overflow: 'hidden' },
   head: { gap: voice.frame.hair },
   row: { flexDirection: 'row', gap: places.gap },
   column: { flexDirection: 'column' },
   half: { flex: 1, minWidth: 0 },
-  option: { gap: places.card.gap, alignItems: 'stretch' },
-  optionPressed: { opacity: flow.opacity.pressed },
-  phone: { alignSelf: 'center', overflow: 'hidden', borderRadius: places.card.radius, borderCurve: 'continuous', boxShadow: voice.shadow.raised, backgroundColor: voice.color.surface },
-  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: voice.frame.tight, rowGap: voice.frame.hair, marginTop: voice.frame.tight },
-  title: { flexShrink: 1 },
-  pick: { paddingHorizontal: voice.frame.tight, paddingVertical: voice.frame.hair, borderRadius: t.radius.capsule, backgroundColor: voice.color.coach },
-  pickText: { color: t.color.ink },
+  option: { gap: voice.frame.tight },
+  pressed: { opacity: flow.opacity.pressed },
+  phone: { alignSelf: 'center', overflow: 'hidden', borderRadius: places.phone.radius * places.phone.scale + voice.frame.hair, borderCurve: 'continuous', borderWidth: places.phone.border, borderColor: places.phone.edge },
+  open: { minHeight: voice.round.size, padding: voice.none, marginTop: voice.frame.tight, alignItems: 'center', justifyContent: 'center' },
+  title: { marginTop: voice.frame.hair },
+  words: { flexShrink: 1 },
   point: { flexDirection: 'row', gap: voice.frame.tight },
-  pointIcon: { paddingTop: voice.frame.hair },
+  pointIcon: { paddingTop: places.iconTop },
 });

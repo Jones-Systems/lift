@@ -1,89 +1,71 @@
-// The open conversation: one speech bubble above the coach, the always-present text box beside it, and the
-// row of suggestions or actions where the tabs were. The bubble is a paper card that turns over when the
-// speaker changes: soft green while it holds the person's words, warm cream when the coach is talking.
+// The coach's sheet: a pale surface that rises over the bottom of the page and leaves the thing being changed in view.
+// From the top: what is happening, the words, then the answers as large buttons, then the text box beside the coach.
+// Choices sit directly under the coach's words, where people are already looking.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
+import { Linking, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { typeStyles, type TypeRole } from '../../../variants/a/theme';
 import { Icon, type IconName } from '../../shared/icons';
 import { fadeTiming, haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { T, useFlowEnv, type TProps } from '../kit';
+import { useFlowEnv } from '../kit';
 import { intentById, type IntentId } from './model';
-import { flow, t, voice } from './tokens';
-import { Turn } from './turn';
+import { flow, grounds, t, voice } from './tokens';
+import { Arrive, Turn } from './turn';
+import { Glyph, On, Say, useCapped, type SayProps } from './ui';
 import type { Coach, Phase } from './useCoach';
 
-/** Text in the fixed conversation: it grows with the text size up to the display cap, so the page stays in view. */
-export function useSaidStyle(role: TypeRole, cap: number = voice.textCap) {
-  const { fontScale } = useFlowEnv();
-  const by = Math.min(Math.max(fontScale, 1), cap);
-  const base = typeStyles[role];
-  return { fontSize: (base.fontSize ?? 0) * by, lineHeight: (base.lineHeight ?? 0) * by };
-}
-export function Said({ role = 'body', style, ...rest }: TProps) {
-  const size = useSaidStyle(role);
-  return <T role={role} fixed {...rest} style={[size, style]} />;
+/** Text on the sheet: it grows with the text size up to the display cap, so the page stays in view. */
+function Said({ role = 'body', style, ...rest }: SayProps) {
+  const size = useCapped(role);
+  return <Say role={role} fixed {...rest} style={[size, style]} />;
 }
 
 const STATUS: Record<Phase, string> = {
   rest: '', ready: 'Your coach', listening: 'Listening', thinking: 'Thinking', doing: 'Changing it now', done: 'Done', answer: 'Your coach', undone: 'Put back', offline: 'You’re offline',
 };
-const STATUS_ICON: Partial<Record<Phase, IconName>> = { done: 'check', undone: 'undo-2', offline: 'wifi-off' };
+const STATUS_ICON: Partial<Record<Phase, IconName>> = { listening: 'mic', done: 'check', undone: 'undo-2', offline: 'wifi-off' };
+const SHEET_ID: Partial<Record<Phase, string>> = {
+  ready: 'voice-ready', listening: 'voice-listening', thinking: 'voice-thinking', doing: 'voice-doing', done: 'voice-done', answer: 'voice-answer', undone: 'voice-undone', offline: 'voice-offline',
+};
+const CLOSE_LABEL: Partial<Record<Phase, string>> = { listening: 'Stop listening. Nothing changes.', thinking: 'Stop. Nothing changes.', doing: 'Stop and put it back' };
 
-/* ---------------- bubble ---------------- */
+/* ---------------- the sheet ---------------- */
 
-export function Bubble({ coach, short, tail, extra, onLayout }: {
-  coach: Coach; short: boolean; tail: 'right' | 'centre';
-  /** Suggestions inside the bubble, for the placement with no row of its own for them. */
-  extra?: ReactNode; onLayout: (event: LayoutChangeEvent) => void;
+/** Grows out of the bottom row to the height its words need, and follows them as they change. */
+export function CoachSheet({ coach, short, foot, bottom, onHeight }: {
+  coach: Coach; short: boolean;
+  /** Height of the row with the text box, which stands on this sheet. */
+  foot: number; bottom: number; onHeight: (height: number) => void;
 }) {
   const reduce = useReduceMotion();
+  const { compact } = useFlowEnv();
   const { phase } = coach;
-  const yours = phase === 'listening' && coach.words.length > 0;
-  const grow = useSharedValue(1);
-  useLayoutEffect(() => {
-    if (reduce) { grow.value = 0; grow.value = withTiming(1, fadeTiming(true)); return; }
-    grow.value = 0;
-    grow.value = withSpring(1, voice.motion.turn);
-    // Grows out of the coach once, when the conversation opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const origin = tail === 'right' ? '88% 100%' : '50% 100%';
-  const grown = useAnimatedStyle(() => (reduce ? { opacity: grow.value } : { transformOrigin: origin, transform: [{ scale: 0.4 + grow.value * 0.6 }] }));
-  // The paper stays put and changes colour with the speaker; only the words on it turn over.
-  const tint = useSharedValue(yours ? 1 : 0);
-  useEffect(() => { tint.value = withTiming(yours ? 1 : 0, fadeTiming(reduce)); }, [yours, reduce, tint]);
-  const tinted = useAnimatedStyle(() => ({ opacity: tint.value }));
-  const tailPath = tail === 'right' ? 'M0 0 C8 2 16 8 22 20 C24 12 25 6 30 0 Z' : 'M0 0 C6 4 12 12 15 20 C18 12 24 4 30 0 Z';
+  const tall = useSharedValue(0);
+  const first = useRef(true);
+  const settle = (height: number) => {
+    if (!(height > 0)) return;
+    onHeight(height);
+    if (reduce) tall.value = first.current ? height : withTiming(height, fadeTiming(true));
+    else tall.value = withSpring(height, voice.motion.sheet);
+    first.current = false;
+  };
+  const risen = useAnimatedStyle(() => ({ height: tall.value + foot }));
   return (
-    <Animated.View onLayout={onLayout} style={grown} testID={BUBBLE_ID[phase]}>
-      <View style={[s.bubble, short ? s.bubbleShort : null]}>
-        <Animated.View pointerEvents="none" style={[s.bubbleYours, tinted]} />
-        <View style={s.head}>
-          {STATUS_ICON[phase] ? <View style={s.headIcon}><Icon name={STATUS_ICON[phase]!} size="inline" color={t.color.ink} /></View> : null}
-          {phase === 'listening' ? <View style={s.liveDot} /> : null}
-          <Said role="caption" tone="secondary" accessibilityLiveRegion="polite" style={s.flex}>{STATUS[phase]}</Said>
+    <On ground="paper">
+      <Animated.View testID={SHEET_ID[phase]} accessibilityViewIsModal={false} style={[s.sheet, { bottom }, risen]}>
+        <View style={[s.content, { paddingHorizontal: compact ? voice.sheet.paddingXCompact : voice.sheet.paddingX }]} onLayout={(event) => settle(event.nativeEvent.layout.height)}>
+          <View style={s.head}>
+            {STATUS_ICON[phase] ? <Glyph name={STATUS_ICON[phase]!} size="notice" tone="good" /> : null}
+            <Said role="bodyStrong" tone="soft" accessibilityLiveRegion="polite" style={s.flex}>{STATUS[phase]}</Said>
+            <SoundButton coach={coach} />
+            <CloseButton coach={coach} />
+          </View>
+          <Body coach={coach} short={short} />
+          <Choices coach={coach} short={short} />
         </View>
-        <View style={s.said}>
-          <Turn face={yours ? 'you' : phase}>
-            {yours ? <Words words={coach.words} role={short ? 'button' : 'sectionTitle'} /> : <View style={s.body}><Body coach={coach} short={short} /></View>}
-          </Turn>
-        </View>
-        {extra ?? null}
-        <View pointerEvents="box-none" style={[s.corner, short && s.cornerShort]}>
-          <SoundButton coach={coach} />
-          <CloseButton coach={coach} />
-        </View>
-      </View>
-      <View style={[s.tail, tail === 'right' ? s.tailRight : s.tailCentre]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Svg width={voice.tail.width} height={voice.tail.height} viewBox="0 0 30 20"><Path d={tailPath} fill={voice.color.cream} /></Svg>
-        <Animated.View style={[s.tailTint, tail === 'centre' && s.tailCentre, tinted]}>
-          <Svg width={voice.tail.width} height={voice.tail.height} viewBox="0 0 30 20"><Path d={tailPath} fill={t.color.selection} /></Svg>
-        </Animated.View>
-      </View>
-    </Animated.View>
+      </Animated.View>
+    </On>
   );
 }
 
@@ -91,80 +73,67 @@ export function Bubble({ coach, short, tail, extra, onLayout }: {
 function SoundButton({ coach }: { coach: Coach }) {
   return (
     <Pressable testID="voice-sound" accessibilityRole="switch" accessibilityLabel="Read replies aloud" accessibilityState={{ checked: coach.sound }} onPress={() => { haptic('selection'); coach.toggleSound(); }}
-      style={({ pressed }) => [s.close, s.sound, pressed && s.closePressed]}>
-      <Icon name={coach.sound ? 'volume-2' : 'volume-x'} size="notice" color={coach.sound ? t.color.ink : t.color.secondary} />
+      style={({ pressed }) => [s.small, pressed && s.smallPressed]}>
+      <Glyph name={coach.sound ? 'volume-2' : 'volume-x'} size="nav" tone={coach.sound ? 'ink' : 'soft'} />
     </Pressable>
   );
 }
-
 function CloseButton({ coach }: { coach: Coach }) {
   return (
     <Pressable testID="voice-close" accessibilityRole="button" accessibilityLabel={CLOSE_LABEL[coach.phase] ?? 'Close the coach'} onPress={() => { haptic('selection'); coach.dismiss(); }}
-      style={({ pressed }) => [s.close, pressed && s.closePressed]}>
-      <Icon name="x" color={t.color.ink} />
+      style={({ pressed }) => [s.small, s.closeEdge, pressed && s.smallPressed]}>
+      <Glyph name="x" />
     </Pressable>
   );
 }
 
-const BUBBLE_ID: Partial<Record<Phase, string>> = {
-  ready: 'voice-ready', listening: 'voice-listening', thinking: 'voice-thinking', doing: 'voice-doing', done: 'voice-done', answer: 'voice-answer', undone: 'voice-undone', offline: 'voice-offline',
-};
-const CLOSE_LABEL: Partial<Record<Phase, string>> = { listening: 'Stop listening. Nothing changes.', thinking: 'Stop. Nothing changes.', doing: 'Stop and put it back' };
+/* ---------------- the words ---------------- */
 
 function Body({ coach, short }: { coach: Coach; short: boolean }) {
   const { phase, reply } = coach;
   const { large } = useFlowEnv();
   /** Large words on a short screen: the hints step aside so the page being changed keeps its room. */
   const tight = short && large;
-  const lead: TypeRole = short ? 'button' : 'sectionTitle';
+  const lead: TypeRole = short || large ? 'button' : 'sectionTitle';
+  const quote = coach.asked ? <Quote coach={coach} lines={1} /> : null;
   if (phase === 'listening') {
-    return (
-      <>
+    return coach.words.length ? <Words words={coach.words} role={lead} /> : (
+      <View style={s.body}>
         <Said role={lead}>{coach.greeting}</Said>
-        <Said role="meta" tone="secondary">Just talk. I only listen while I’m green.</Said>
-      </>
+        {tight ? null : <Said role="meta" tone="soft">Just talk. The microphone is only on while this says Listening.</Said>}
+      </View>
     );
   }
   if (phase === 'ready') {
     return coach.mic === 'off' ? (
-      <>
+      <View style={s.body}>
         <Said role={lead} testID="voice-denied">I can’t hear you, but I can read.</Said>
-        <Said role="meta" tone="secondary">{tight ? 'The microphone is off for this app.' : 'The microphone is off for this app. Type to me, or turn it on in Settings.'}</Said>
-      </>
-    ) : (
-      <>
-        <Said role={lead}>{coach.greeting}</Said>
-        {tight ? null : <Said role="meta" tone="secondary">Type it, pick one, or tap me and talk.</Said>}
-      </>
-    );
+        <Said role="meta" tone="soft">{tight ? 'The microphone is off for this app.' : 'The microphone is off for this app. Type below, or turn it on in Settings.'}</Said>
+      </View>
+    ) : <View style={s.body}><Said role={lead}>{coach.greeting}</Said></View>;
   }
-  const quote = coach.asked ? <Quote coach={coach} lines={short ? 1 : 2} /> : null;
   if (phase === 'offline') {
     return (
-      <>
-        <Said role={lead}>I’ve kept your words safe.</Said>
+      <View style={s.body}>
+        <Said role={lead}>I’ve kept your words.</Said>
         {quote}
-        <Said role="meta" tone="secondary">I need a connection to help. Your workout still works without me.</Said>
-      </>
+        <Said role="meta" tone="soft">I need a connection to help. Your workout still works without me.</Said>
+      </View>
     );
   }
-  if (phase === 'thinking') return <><Said role={lead}>{`${reply?.lookingSay ?? 'Thinking it over'}…`}</Said>{quote}</>;
-  if (phase === 'doing' && reply) {
-    const say = reply.steps[Math.max(0, coach.step)]?.say ?? '';
-    return (
-      <>
-        <Turn face={say}><Said role={lead} accessibilityLiveRegion="polite">{say}</Said></Turn>
-        <Dots total={reply.steps.length} landed={coach.landed} />
-      </>
-    );
-  }
-  if (phase === 'undone') return <Said role={lead} accessibilityLiveRegion="polite">{reply?.undoneSay ?? 'Back to how it was.'}</Said>;
+  const say = phase === 'thinking' ? `${reply?.lookingSay ?? 'Thinking it over'}…` : phase === 'doing' ? reply?.steps[Math.max(0, coach.step)]?.say ?? '' : phase === 'undone' ? reply?.undoneSay ?? 'Back to how it was.' : reply?.headline ?? '';
+  const settled = phase === 'done' || phase === 'answer';
+  // Once there are other good answers to offer, the reason steps aside for them.
+  const why = settled && !(phase === 'done' && reply?.instead?.length) ? reply?.why : null;
   return (
-    <>
-      <Said role={lead} accessibilityRole="header" accessibilityLiveRegion="polite" testID="voice-answer-headline">{reply?.headline}</Said>
-      {phase === 'done' ? <Why text={reply?.why ?? ''} folded={tight} /> : <Said role={reply?.calm ? 'body' : 'meta'} tone={reply?.calm ? 'ink' : 'secondary'}>{reply?.why}</Said>}
-      {tight || (phase === 'answer' && short) ? null : quote}
-    </>
+    <View style={s.body}>
+      <Turn face={say}>
+        <Said role={lead} accessibilityRole={settled ? 'header' : undefined} accessibilityLiveRegion="polite" testID={settled ? 'voice-answer-headline' : undefined}>{say}</Said>
+      </Turn>
+      {phase === 'doing' && reply ? <Marks total={reply.steps.length} landed={coach.landed} /> : null}
+      {why ? (phase === 'done' ? <Why text={why} folded={tight} /> : <Said role={reply?.calm ? 'body' : 'meta'} tone={reply?.calm ? 'ink' : 'soft'}>{why}</Said>) : null}
+      {phase !== 'undone' && !tight && !(short && settled) ? quote : null}
+    </View>
   );
 }
 
@@ -172,9 +141,9 @@ function Body({ coach, short }: { coach: Coach; short: boolean }) {
 function Quote({ coach, lines }: { coach: Coach; lines: number }) {
   return (
     <Pressable testID="voice-question" accessibilityRole="button" accessibilityLabel={`You said: ${coach.asked}`} accessibilityHint="Lets you correct it" onPress={() => { haptic('selection'); coach.correct(); }}
-      style={({ pressed }) => [s.quote, pressed && s.quotePressed]}>
-      <Said role="meta" tone="secondary" numberOfLines={lines} style={s.quoteText}>{`You: “${coach.asked}”`}</Said>
-      <View style={s.headIcon}><Icon name="pencil" size="inline" color={t.color.action} /></View>
+      style={({ pressed }) => [s.quote, pressed && s.dim]}>
+      <Said role="meta" tone="soft" numberOfLines={lines} style={s.shrink}>{`You: “${coach.asked}”`}</Said>
+      <Glyph name="pencil" size="inline" tone="action" />
     </Pressable>
   );
 }
@@ -182,7 +151,7 @@ function Quote({ coach, lines }: { coach: Coach; lines: number }) {
 /** The coach's reason. On a short screen with large words it opens on demand, so the change itself stays in view. */
 function Why({ text, folded }: { text: string; folded: boolean }) {
   const [open, setOpen] = useState(false);
-  if (!folded || open) return <Said role="meta" tone="secondary">{text}</Said>;
+  if (!folded || open) return <Said role="meta" tone="soft">{text}</Said>;
   return (
     <Pressable testID="voice-why" accessibilityRole="button" accessibilityLabel="Why?" accessibilityState={{ expanded: false }} onPress={() => { haptic('selection'); setOpen(true); }} style={s.why}>
       <Said role="bodyStrong" tone="action">Why?</Said>
@@ -190,42 +159,116 @@ function Why({ text, folded }: { text: string; folded: boolean }) {
   );
 }
 
-/** What has been heard. Each word lands from just above, as if set down on the card. */
+/** What has been heard. Each word comes up into its line as it is said. */
 function Words({ words, role }: { words: readonly string[]; role: TypeRole }) {
   return (
     <View style={s.words} accessible accessibilityLabel={words.join(' ')} testID="voice-partial">
-      {words.map((word, index) => <Word key={`${index}-${word}`} word={word} role={role} index={index} />)}
+      {words.map((word, index) => <Arrive key={`${index}-${word}`}><Said role={role}>{word}</Said></Arrive>)}
     </View>
   );
-}
-function Word({ word, role, index }: { word: string; role: TypeRole; index: number }) {
-  const reduce = useReduceMotion();
-  const p = useSharedValue(1);
-  useLayoutEffect(() => {
-    if (reduce) return;
-    p.value = 0;
-    p.value = withSpring(1, voice.motion.hop);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const tilt = index % 2 ? 2 : -2;
-  const style = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - p.value) * -10 }, { rotate: `${(1 - p.value) * tilt}deg` }] }));
-  return <Animated.View style={style}><Said role={role}>{word}</Said></Animated.View>;
 }
 
-/** One seed per change: it fills as that change lands on the page. */
-function Dots({ total, landed }: { total: number; landed: number }) {
+/** One short line per change: it fills as that change lands on the page. */
+function Marks({ total, landed }: { total: number; landed: number }) {
   return (
-    <View style={s.dots} accessible accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: total, now: landed }} accessibilityLabel={`${landed} of ${total} changes made`}>
-      {Array.from({ length: total }, (_unused, index) => <Dot key={index} on={index < landed} />)}
+    <View style={s.marks} accessible accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: total, now: landed }} accessibilityLabel={`${landed} of ${total} changes made`}>
+      {Array.from({ length: total }, (_unused, index) => <Mark key={index} on={index < landed} />)}
     </View>
   );
 }
-function Dot({ on }: { on: boolean }) {
+function Mark({ on }: { on: boolean }) {
   const reduce = useReduceMotion();
   const p = useSharedValue(on ? 1 : 0);
-  useEffect(() => { p.value = reduce ? withTiming(on ? 1 : 0, fadeTiming(true)) : withSpring(on ? 1 : 0, voice.motion.hop); }, [on, reduce, p]);
-  const fill = useAnimatedStyle(() => ({ transform: [{ scale: p.value }] }));
-  return <View style={s.dot}><Animated.View style={[s.dotFill, fill]} /></View>;
+  useEffect(() => { p.value = reduce ? withTiming(on ? 1 : 0, fadeTiming(true)) : withSpring(on ? 1 : 0, voice.motion.soft); }, [on, reduce, p]);
+  const fill = useAnimatedStyle(() => ({ transformOrigin: 'left', transform: [{ scaleX: p.value }] }));
+  return <View style={s.mark}><Animated.View style={[s.markFill, fill]} /></View>;
+}
+
+/* ---------------- the choices ---------------- */
+
+type Action = Readonly<{ id: string; label: string; icon?: IconName; kind: 'strong' | 'back' | 'quiet'; run: () => void }>;
+
+/** The one or two things to do in this state. */
+function actionsFor(coach: Coach): readonly Action[] {
+  switch (coach.phase) {
+    case 'thinking': return [{ id: 'cancel', label: 'Never mind', icon: 'x', kind: 'quiet', run: coach.close }];
+    case 'doing': return [{ id: 'undo', label: 'Stop and put back', icon: 'undo-2', kind: 'back', run: coach.undo }];
+    case 'done': return [{ id: 'undo', label: 'Put back', icon: 'undo-2', kind: 'back', run: coach.undo }, { id: 'keep', label: 'Keep it', icon: 'check', kind: 'strong', run: coach.close }];
+    case 'offline': return [{ id: 'keep', label: 'Later', kind: 'quiet', run: coach.close }, { id: 'retry', label: 'Try again', icon: 'rotate-cw', kind: 'strong', run: coach.retry }];
+    default: return [];
+  }
+}
+
+function Choices({ coach, short }: { coach: Coach; short: boolean }) {
+  const { phase, reply } = coach;
+  const { compact, large } = useFlowEnv();
+  const [more, setMore] = useState(false);
+  const list = phase === 'done' ? reply?.instead ?? [] : phase === 'ready' || phase === 'listening' || phase === 'answer' || phase === 'undone' ? coach.openers : [];
+  useEffect(() => { setMore(false); }, [phase, reply]);
+  const actions = actionsFor(coach);
+  const single = large || compact;
+  // With the microphone off, the way to turn it on comes first. On the web sample there are no Settings to open, so it simply comes back on.
+  const settings = coach.mic === 'off' && phase === 'ready';
+  const most = short || phase === 'listening' || large ? voice.option.shownShort : voice.option.shown;
+  const shown = more ? list : list.slice(0, settings ? 1 : most);
+  const rest = list.length - shown.length;
+  const label = phase === 'done' ? 'Or try this instead' : phase === 'answer' && reply?.offers ? 'Pick one, or say it your way' : phase === 'undone' ? 'Something else?' : 'Tap one, or say it your way';
+  // On a short screen the actions matter more than the alternatives, which can still be asked for.
+  const offer = shown.length > 0 && !(phase === 'done' && short && large);
+  return (
+    <>
+      {offer ? (
+        <View style={s.group}>
+          {short && phase === 'done' ? null : (
+            <View style={s.label}>
+              <Said role="meta" tone="soft" style={s.flex}>{label}</Said>
+              {rest > 0 ? <Pressable testID="voice-more" accessibilityRole="button" accessibilityLabel="More ideas" hitSlop={voice.frame.top} onPress={() => { haptic('selection'); setMore(true); }}><Said role="bodyStrong" tone="action">More</Said></Pressable> : null}
+            </View>
+          )}
+          <View testID="voice-suggestions" style={[s.options, single && phase !== 'done' ? s.stack : null]}>
+            {settings ? <Option key="settings" index={0} testID="voice-open-settings" label="Open Settings" detail="Turn the microphone on" full={single}
+              onPress={() => { if (Platform.OS !== 'web') void Linking.openSettings().catch(() => undefined); coach.allowMic(); }} /> : null}
+            {shown.map((id: IntentId, index: number) => {
+              const intent = intentById(id);
+              return <Option key={`${phase === 'done' ? 'instead' : 'ask'}:${id}`} index={index + (settings ? 1 : 0)} testID={`voice-suggestion-${index + 1}`} label={intent.opener} detail={short || phase === 'done' ? undefined : intent.detail} full={(single && phase !== 'done') || shown.length === 1 && !settings}
+                onPress={() => (phase === 'done' ? coach.instead(id) : coach.choose(id))} />;
+            })}
+          </View>
+        </View>
+      ) : null}
+      {actions.length ? (
+        <View style={s.actions}>{actions.map((action) => <ActionButton key={action.id} action={action} />)}</View>
+      ) : null}
+    </>
+  );
+}
+
+/** One suggested answer: a large, plainly tappable button. */
+function Option({ index, label, detail, full, onPress, testID }: { index: number; label: string; detail?: string; full: boolean; onPress: () => void; testID: string }) {
+  const ground = grounds.paper;
+  return (
+    <Arrive index={index} style={full ? s.optionFull : s.optionHalf}>
+      <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={detail ? `${label}. ${detail}` : label} onPress={() => { haptic('selection'); onPress(); }}
+        style={({ pressed }) => [s.option, detail ? null : s.optionPlain, { backgroundColor: pressed ? ground.pressed : ground.raised }]}>
+        <Said role="bodyStrong">{label}</Said>
+        {detail ? <Said role="meta" tone="soft">{detail}</Said> : null}
+      </Pressable>
+    </Arrive>
+  );
+}
+
+function ActionButton({ action }: { action: Action }) {
+  const strong = action.kind === 'strong';
+  const { compact, large } = useFlowEnv();
+  const look = strong ? s.actionStrong : action.kind === 'back' ? s.actionBack : s.actionQuiet;
+  const held = strong ? s.actionStrongPressed : action.kind === 'back' ? s.actionBackPressed : s.actionQuietPressed;
+  return (
+    <Pressable testID={`voice-${action.id}`} accessibilityRole="button" accessibilityLabel={action.label} onPress={() => { haptic('selection'); action.run(); }}
+      style={({ pressed }) => [s.action, look, pressed && held]}>
+      {action.icon && !(compact && large) ? <Icon name={action.icon} size="notice" color={strong ? voice.color.onAction : voice.color.pine} /> : null}
+      <Said role="button" numberOfLines={1} style={strong ? s.onAction : null}>{action.label}</Said>
+    </Pressable>
+  );
 }
 
 /* ---------------- text box ---------------- */
@@ -235,181 +278,82 @@ function Dot({ on }: { on: boolean }) {
  * The coach button beside it becomes Send as soon as there are words. `onGrow` says how much taller than one line it is.
  */
 export function TalkField({ coach, onGrow }: { coach: Coach; onGrow: (extra: number) => void }) {
-  const reduce = useReduceMotion();
-  const size = useSaidStyle('body');
+  const size = useCapped('body');
+  const { compact, large } = useFlowEnv();
   const [focused, setFocused] = useState(false);
   const [text, setText] = useState(0);
   const input = useRef<TextInput | null>(null);
-  const grow = useSharedValue(1);
-  useLayoutEffect(() => {
-    if (reduce) return;
-    grow.value = 0;
-    grow.value = withSpring(1, voice.motion.soft);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   useEffect(() => { if (coach.focus) input.current?.focus(); }, [coach.focus]);
   const tall = text > size.lineHeight * 1.5;
   const height = Math.max(voice.field.height, Math.min(text, size.lineHeight * voice.field.lines) + voice.field.paddingY * 2);
+  const inset = { paddingHorizontal: compact ? voice.field.paddingXCompact : voice.field.paddingX };
   useLayoutEffect(() => { onGrow(height - voice.field.height); }, [height, onGrow]);
   useEffect(() => () => onGrow(0), [onGrow]);
-  const grown = useAnimatedStyle(() => ({ transformOrigin: 'right', transform: [{ scaleX: 0.35 + grow.value * 0.65 }] }));
   return (
-    <Animated.View style={[s.field, { height }, focused && s.fieldFocused, grown]} testID="voice-composer">
+    <View style={[s.field, { height }, focused && s.fieldFocused]} testID="voice-composer">
       {/* Unseen copy of the words, set like the box: it says how tall the box has to be, whatever the typeface. */}
-      <View style={s.measure} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[s.measure, inset]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <View onLayout={(event) => setText(event.nativeEvent.layout.height)}><Said role="body">{`${coach.draft} `}</Said></View>
       </View>
-      <TextInput ref={input} testID="voice-input" value={coach.draft} onChangeText={coach.setDraft} placeholder="Or type it here" placeholderTextColor={t.color.secondary}
-        accessibilityLabel="Type to your coach" allowFontScaling={false} selectionColor={t.color.action} returnKeyType="send" multiline submitBehavior="submit" blurOnSubmit
+      <TextInput ref={input} testID="voice-input" value={coach.draft} onChangeText={coach.setDraft} placeholder={compact && large ? 'Type' : 'Or type here'} placeholderTextColor={grounds.paper.soft}
+        accessibilityLabel="Type to your coach" allowFontScaling={false} selectionColor={voice.color.action} returnKeyType="send" multiline submitBehavior="submit" blurOnSubmit
         onFocus={() => { setFocused(true); if (coach.phase === 'listening') coach.open(); }} onBlur={() => setFocused(false)}
-        onSubmitEditing={() => coach.send(coach.draft)} style={[typeStyles.body, s.input, size, tall ? s.inputTall : { paddingTop: (height - size.lineHeight) / 2 - voice.field.border }]} />
-    </Animated.View>
-  );
-}
-
-/* ---------------- suggestions and actions ---------------- */
-
-export type Action = Readonly<{ id: string; label: string; /** For the narrow places beside a centred coach. */ short?: string; icon?: IconName; strong?: boolean; run: () => void }>;
-
-/** The one or two things to do in this state. States that take a new request offer openers instead. */
-export function actionsFor(coach: Coach): readonly Action[] {
-  switch (coach.phase) {
-    case 'thinking': return [{ id: 'cancel', label: 'Never mind', short: 'Stop', icon: 'x', run: coach.close }];
-    case 'doing': return [{ id: 'undo', label: 'Stop and undo', short: 'Undo', icon: 'undo-2', run: coach.undo }];
-    case 'done': return [
-      { id: 'undo', label: 'Undo', icon: 'undo-2', run: coach.undo },
-      { id: 'keep', label: 'Keep it', short: 'Keep', icon: 'check', strong: true, run: coach.close },
-    ];
-    case 'offline': return [{ id: 'retry', label: 'Try again', icon: 'rotate-cw', strong: true, run: coach.retry }, { id: 'keep', label: 'Later', run: coach.close }];
-    default: return [];
-  }
-}
-
-export const takesOpeners = (coach: Coach) => !actionsFor(coach).length;
-
-export function Openers({ coach, inset }: { coach: Coach; inset: number }) {
-  // With the microphone off, the way to turn it on comes first. On the web sample there are no Settings to open, so it simply comes back on.
-  const settings: Action | null = coach.mic === 'off' && coach.phase === 'ready'
-    ? { id: 'settings', label: 'Open Settings', icon: 'settings', run: () => { if (Platform.OS !== 'web') void Linking.openSettings().catch(() => undefined); coach.allowMic(); } } : null;
-  const shift = settings ? 1 : 0;
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" testID="voice-suggestions" style={s.openers}
-      contentContainerStyle={[s.openersContent, { paddingHorizontal: inset }]}>
-      {settings ? <Dealt index={0}><Chip action={settings} testID="voice-open-settings" /></Dealt> : null}
-      {coach.openers.map((id: IntentId, index: number) => (
-        <Dealt key={id} index={index + shift}>
-          <Chip action={{ id, label: intentById(id).opener, run: () => coach.choose(id) }} testID={`voice-suggestion-${index + 1}`} />
-        </Dealt>
-      ))}
-    </ScrollView>
-  );
-}
-
-function Dealt({ index, children }: { index: number; children: ReactNode }) {
-  const reduce = useReduceMotion();
-  const p = useSharedValue(1);
-  useLayoutEffect(() => {
-    if (reduce) return;
-    p.value = 0;
-    p.value = withDelay(index * 60, withSpring(1, voice.motion.soft));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const style = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - p.value) * 60 }, { rotate: `${(1 - p.value) * 5}deg` }] }));
-  return <Animated.View style={style}>{children}</Animated.View>;
-}
-
-export function Chip({ action, grow, testID }: { action: Action; grow?: boolean; testID?: string }) {
-  const { compact, large } = useFlowEnv();
-  // Two actions side by side on a small phone with large words: the words matter more than the glyph.
-  const glyph = action.icon && !(grow && compact && large);
-  return (
-    <Pressable testID={testID ?? `voice-${action.id}`} accessibilityRole="button" accessibilityLabel={action.label} onPress={() => { haptic('selection'); action.run(); }}
-      style={({ pressed }) => [s.chip, action.strong ? s.chipStrong : null, grow ? s.flex : null, pressed && (action.strong ? s.chipStrongPressed : s.chipPressed)]}>
-      {glyph && action.icon ? <Icon name={action.icon} size="notice" color={action.strong ? t.color.onAction : t.color.ink} /> : null}
-      <Said role="bodyStrong" numberOfLines={1} style={action.strong ? s.chipStrongText : null}>{action.label}</Said>
-    </Pressable>
-  );
-}
-
-/* ---------------- after closing ---------------- */
-
-/** A change stays undoable after the coach has closed: a small note beside the coach, on the page it changed. */
-export function ChangeNote({ mark, onUndo, onClose }: { mark: string; onUndo: () => void; onClose: () => void }) {
-  return (
-    <View style={s.note} testID="voice-note">
-      <Said role="meta" style={s.noteText}>{mark}</Said>
-      <Pressable testID="voice-note-undo" accessibilityRole="button" accessibilityLabel={`Undo. ${mark}`} onPress={() => { haptic('selection'); onUndo(); }} style={({ pressed }) => [s.noteAction, pressed && s.chipPressed]}>
-        <Icon name="undo-2" size="inline" color={t.color.action} />
-        <Said role="bodyStrong" tone="action">Undo</Said>
-      </Pressable>
-      <Pressable testID="voice-note-close" accessibilityRole="button" accessibilityLabel="Hide this note" onPress={onClose} style={({ pressed }) => [s.noteClose, pressed && s.chipPressed]}>
-        <Icon name="x" size="notice" color={t.color.secondary} />
-      </Pressable>
+        onSubmitEditing={() => coach.send(coach.draft)} style={[typeStyles.body, s.input, size, inset, tall ? s.inputTall : { paddingTop: (height - size.lineHeight) / 2 - voice.field.border }]} />
     </View>
   );
 }
 
+/** What stands on the sheet reads as ink on paper. */
+export const OnSheet = ({ children }: { children: ReactNode }) => <On ground="paper">{children}</On>;
+
 const s = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
-  bubble: {
-    paddingHorizontal: voice.bubble.paddingX, paddingTop: voice.bubble.paddingTop, paddingBottom: voice.bubble.paddingBottom, gap: voice.bubble.gap,
-    borderRadius: voice.bubble.radius, borderCurve: 'continuous', backgroundColor: voice.color.cream, boxShadow: voice.shadow.bubble,
+  shrink: { flexShrink: 1 },
+  dim: { opacity: flow.opacity.pressed },
+  sheet: {
+    position: 'absolute', left: 0, right: 0, overflow: 'hidden', borderTopLeftRadius: voice.sheet.radius, borderTopRightRadius: voice.sheet.radius, borderCurve: 'continuous',
+    backgroundColor: voice.color.paper, boxShadow: voice.shadow.sheet,
   },
-  /** The words on their way out are cut at the bubble's edge, so a bubble that gets shorter never spills them. */
-  said: { overflow: 'hidden', marginBottom: -voice.bubble.paddingBottom, paddingBottom: voice.bubble.paddingBottom, marginHorizontal: -voice.bubble.paddingX, paddingHorizontal: voice.bubble.paddingX },
-  body: { gap: voice.bubble.gap },
-  bubbleYours: { ...StyleSheet.absoluteFill, borderRadius: voice.bubble.radius, borderCurve: 'continuous', backgroundColor: t.color.selection },
-  bubbleShort: { paddingTop: voice.frame.top, paddingBottom: voice.frame.top, gap: voice.frame.hair },
-  head: { flexDirection: 'row', alignItems: 'center', gap: voice.frame.tight, paddingRight: voice.close.size * 2 },
-  headIcon: { flexShrink: 0 },
-  liveDot: { width: voice.dots.size, height: voice.dots.size, borderRadius: voice.dots.size, backgroundColor: voice.color.live },
-  tail: { position: 'absolute', bottom: -voice.tail.height + 1 },
-  tailRight: { right: voice.tail.right },
-  tailTint: { position: 'absolute', top: 0 },
-  tailCentre: { left: 0, right: 0, alignItems: 'center' },
-  close: {
-    position: 'absolute', top: voice.close.top, right: voice.close.inset, width: voice.close.size, height: voice.close.size, borderRadius: voice.close.size,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  corner: { position: 'absolute', top: 0, left: 0, right: 0 },
-  cornerShort: { top: voice.close.lift },
-  sound: { right: voice.close.inset + voice.close.size },
+  content: { position: 'absolute', top: 0, left: 0, right: 0, paddingTop: voice.sheet.paddingTop, paddingBottom: voice.sheet.bottom, gap: voice.sheet.gap },
+  head: { minHeight: voice.sheet.headHeight, flexDirection: 'row', alignItems: 'center', gap: voice.frame.tight, marginBottom: -voice.sheet.gap },
+  small: { width: voice.sheet.headHeight, height: voice.sheet.headHeight, borderRadius: voice.sheet.headHeight, alignItems: 'center', justifyContent: 'center' },
+  smallPressed: { backgroundColor: grounds.paper.pressed },
+  closeEdge: { marginRight: -voice.frame.tight, marginLeft: -voice.frame.tight },
+  body: { gap: voice.frame.hair },
   quote: { minHeight: voice.quote.height, marginVertical: voice.quote.pull, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', maxWidth: '100%', gap: voice.frame.tight },
-  quotePressed: { opacity: flow.opacity.pressed },
-  quoteText: { flexShrink: 1 },
-  closePressed: { backgroundColor: t.color.line },
-  why: { minHeight: voice.close.size, justifyContent: 'center', alignSelf: 'flex-start' },
-  words: { flexDirection: 'row', flexWrap: 'wrap', columnGap: voice.bubble.wordGap },
-  dots: { flexDirection: 'row', alignItems: 'center', gap: voice.dots.gap, paddingVertical: voice.frame.hair },
-  dot: { width: voice.dots.size, height: voice.dots.size, borderRadius: voice.dots.size, backgroundColor: t.color.line },
-  dotFill: { ...StyleSheet.absoluteFill, borderRadius: voice.dots.size, backgroundColor: t.color.action },
+  why: { minHeight: voice.sheet.headHeight, justifyContent: 'center', alignSelf: 'flex-start' },
+  words: { flexDirection: 'row', flexWrap: 'wrap', columnGap: voice.wordGap },
+  marks: { flexDirection: 'row', gap: voice.mark.gap, paddingVertical: voice.frame.tight },
+  mark: { flex: 1, height: voice.mark.high, borderRadius: voice.mark.high, overflow: 'hidden', backgroundColor: grounds.paper.raisedStrong },
+  markFill: { ...StyleSheet.absoluteFill, borderRadius: voice.mark.high, backgroundColor: voice.color.action },
+
+  group: { gap: voice.frame.tight },
+  label: { flexDirection: 'row', alignItems: 'center', gap: voice.frame.tight, marginTop: voice.frame.hair },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: voice.option.gap },
+  stack: { flexDirection: 'column', flexWrap: 'nowrap' },
+  optionHalf: { flexGrow: 1, flexBasis: '45%', minWidth: 0 },
+  optionFull: { alignSelf: 'stretch', flexGrow: 1 },
+  option: { flexGrow: 1, minHeight: voice.option.minHeight, borderRadius: voice.option.radius, borderCurve: 'continuous', paddingHorizontal: voice.option.paddingX, paddingVertical: voice.option.paddingY, justifyContent: 'center' },
+  optionPlain: { minHeight: voice.option.minHeightPlain, alignItems: 'center' },
+  actions: { flexDirection: 'row', gap: voice.action.gap, marginTop: voice.frame.hair },
+  action: {
+    flex: 1, minWidth: 0, height: voice.action.height, borderRadius: voice.action.radius, borderCurve: 'continuous', paddingHorizontal: voice.frame.tight, flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'center', gap: voice.action.gap,
+  },
+  actionStrong: { backgroundColor: voice.color.action },
+  actionStrongPressed: { backgroundColor: voice.color.actionPressed },
+  actionBack: { backgroundColor: voice.color.brass },
+  actionBackPressed: { backgroundColor: voice.color.brassPressed },
+  actionQuiet: { backgroundColor: grounds.paper.raised },
+  actionQuietPressed: { backgroundColor: grounds.paper.pressed },
+  onAction: { color: voice.color.onAction },
 
   field: {
-    flex: 1, minWidth: 0, borderRadius: voice.field.radius, borderCurve: 'continuous', borderWidth: voice.field.border,
-    borderColor: t.color.controlBorder, backgroundColor: voice.color.surface, overflow: 'hidden',
+    flex: 1, minWidth: 0, borderRadius: voice.field.radius, borderCurve: 'continuous', borderWidth: voice.field.border, borderColor: voice.color.fieldLine, backgroundColor: voice.color.field, overflow: 'hidden',
   },
-  measure: { position: 'absolute', top: 0, left: voice.field.paddingX, right: voice.field.paddingX, opacity: t.opacity.hidden },
-  fieldFocused: { borderColor: t.color.ink, boxShadow: `inset 0 0 0 ${t.stroke.control}px ${t.color.ink}` },
+  measure: { position: 'absolute', top: 0, left: 0, right: 0, opacity: t.opacity.hidden },
+  fieldFocused: { borderColor: voice.color.action, boxShadow: `inset 0 0 0 ${voice.field.border}px ${voice.color.action}` },
   /** Long words scroll inside the box and never run into its edge. */
-  inputTall: { marginVertical: voice.field.paddingY - voice.field.border, paddingTop: t.space.s0 },
-  input: { color: t.color.ink, paddingHorizontal: voice.field.paddingX, paddingBottom: t.space.s0, textAlignVertical: 'top', resize: 'none', minWidth: 0, height: '100%', outlineWidth: 0, outlineStyle: 'none' } as object,
-
-  openers: { flexGrow: 0 },
-  openersContent: { gap: voice.chip.gap, alignItems: 'center' },
-  chip: {
-    height: voice.chip.height, paddingHorizontal: voice.chip.paddingX, borderRadius: voice.chip.radius, borderCurve: 'continuous', flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'center', gap: voice.chip.gap, backgroundColor: voice.color.surface, boxShadow: voice.shadow.card,
-  },
-  chipPressed: { backgroundColor: t.color.selection },
-  chipStrong: { backgroundColor: t.color.action, boxShadow: voice.shadow.live },
-  chipStrongPressed: { backgroundColor: t.color.actionPressed },
-  chipStrongText: { color: t.color.onAction },
-
-  note: {
-    flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', maxWidth: '100%', minHeight: voice.note.minHeight, borderRadius: voice.note.radius, borderCurve: 'continuous',
-    paddingLeft: voice.note.paddingLeft, paddingRight: voice.note.paddingRight, backgroundColor: voice.color.cream, boxShadow: voice.shadow.raised,
-  },
-  noteText: { flexShrink: 1 },
-  noteAction: { minHeight: voice.close.size, paddingHorizontal: voice.frame.top, borderRadius: voice.note.radius, flexDirection: 'row', alignItems: 'center', gap: voice.frame.hair },
-  noteClose: { width: voice.close.size, height: voice.close.size, borderRadius: voice.close.size, alignItems: 'center', justifyContent: 'center' },
+  inputTall: { marginVertical: voice.field.paddingY - voice.field.border, paddingTop: voice.none },
+  input: { color: voice.color.pine, paddingBottom: voice.none, textAlignVertical: 'top', resize: 'none', minWidth: 0, height: '100%', outlineWidth: 0, outlineStyle: 'none' } as object,
 });

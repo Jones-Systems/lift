@@ -1,125 +1,82 @@
-// Small shared pieces for the Today and Plan pages: the scalloped paper seal, one day's mark (every state has its
-// own shape and glyph, never only a colour), the seat row's main action, and a way to notice something has been
-// scrolled into view.
-import { useEffect, useState, type RefObject } from 'react';
-import { Dimensions, Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
-import { typeStyles, type TypeRole } from '../../../../variants/a/theme';
-import { Icon, type IconName } from '../../../shared/icons';
-import { haptic } from '../../../shared/motion';
-import { GradientFill, OverFill, T, useFlowEnv } from '../../kit';
-import type { PlanDay } from '../model';
-import { t, voice } from '../tokens';
-import { Turn } from '../turn';
+// Pieces Today and Plan share: a page laid out so that everything under a change glides to its new place, one day in
+// words, and the small bars that stand for sets.
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { useReduceMotion } from '../../../shared/motionProvider';
+import type { PlanDay, SetItem } from '../model';
+import { hidden, MainAction } from '../ui';
 import { today } from './today.tokens';
 
-export const decor = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
+export const SeatAction = MainAction;
 
-/** A plain round behind a mark. */
-export function Seal({ size, color }: { size: number; color: string }) {
-  return <View style={[StyleSheet.absoluteFill, { width: size, height: size, borderRadius: size / 2, backgroundColor: color }]} {...decor} />;
-}
+/** The state of a day in words, for labels. */
+export const dayWords = (day: PlanDay, done = day.done) =>
+  `${day.today ? 'Today, ' : ''}${day.long} ${day.date}: ${day.item ? `${day.item.title}, ${done ? 'done' : `${day.item.minutes} minutes`}` : 'free day'}`;
 
-/** The state of a day in a word, for labels. */
-export const dayWords = (day: PlanDay) =>
-  `${day.long}: ${day.item ? `${day.item.title}${day.done ? ', done' : day.today ? ', today' : ''}` : 'free day'}`;
+/* ---------------- a page that glides ---------------- */
 
-/** Done: a green disc with a tick. Today: a big yellow seal. Planned: an edged disc with its kind. Free: a small ring. */
-export function DayMark({ day, done = day.done, scale = 1 }: { day: PlanDay; done?: boolean; scale?: number }) {
-  const w = today.week;
-  if (day.today && !done) {
-    const size = w.today * scale;
-    return (
-      <View style={[s.mark, { width: size, height: size }]}>
-        <Seal size={size} color={w.now} />
-        <OverFill><Icon name="dumbbell" size={w.glyphBig * scale} color={w.nowInk} /></OverFill>
-      </View>
-    );
-  }
-  if (done) {
-    const size = (day.today ? w.today : w.mark) * scale;
-    return (
-      <View style={[s.mark, { width: size, height: size }, day.today ? null : { borderRadius: size, backgroundColor: w.done }]}>
-        {day.today ? <Seal size={size} color={w.done} /> : null}
-        <OverFill><Icon name="check" size={w.glyph * scale} color={w.doneInk} /></OverFill>
-      </View>
-    );
-  }
-  if (day.item) {
-    const size = w.mark * scale;
-    return (
-      <View style={[s.mark, { width: size, height: size, borderRadius: size, backgroundColor: w.next, borderWidth: w.stroke, borderColor: w.nextEdge }]}>
-        <Icon name={day.item.kind === 'walk' ? 'footprints' : 'dumbbell'} size={w.glyph * scale} color={w.nextInk} />
-      </View>
-    );
-  }
-  const size = w.free * scale;
-  return <View style={{ width: size, height: size, borderRadius: size, borderWidth: w.stroke, borderColor: w.rest, borderStyle: 'dashed' }} />;
-}
+export type StackItem = Readonly<{ id: string; before?: number; lift?: boolean; node: ReactNode }>;
 
-/** Text that follows the reader's size up to `max`, for a band of fixed height such as the seat row. */
-export function CappedText({ role, max, children, tone, center }: {
-  role: TypeRole; max: number; children: string; tone?: 'ink' | 'onAction' | 'secondary' | 'action'; center?: boolean;
-}) {
-  const { fontScale, emulated } = useFlowEnv();
-  const factor = Math.min(fontScale, max);
-  const base = typeStyles[role];
+/**
+ * Lays its items one under another. When one of them grows, shrinks, joins, leaves or changes places, the others glide
+ * to where they now belong. Until every height is known it is a plain column, so the first frame is already right.
+ */
+export function Stack({ items }: { items: readonly StackItem[] }) {
+  const [tall, setTall] = useState<Readonly<Record<string, number>>>({});
+  const measure = useCallback((id: string, height: number) => setTall((now) => (Math.abs((now[id] ?? -1) - height) < 0.5 ? now : { ...now, [id]: height })), []);
+  const placed = useRef(false);
+  if (items.every((item) => tall[item.id] !== undefined)) placed.current = true;
+  let y = 0;
+  const slots = items.map((item, index) => {
+    const at = y + (index ? item.before ?? 0 : 0);
+    y = at + (tall[item.id] ?? 0);
+    return at;
+  });
   return (
-    <T role={role} tone={tone} maxFontSizeMultiplier={max}
-      style={[emulated ? { fontSize: (base.fontSize ?? 0) * factor, lineHeight: (base.lineHeight ?? 0) * factor } : null, center ? s.centered : null]}>
+    <View style={placed.current ? { height: y } : null}>
+      {items.map((item, index) => (
+        <Slot key={item.id} id={item.id} y={slots[index]} before={index ? item.before ?? 0 : 0} placed={placed.current} lift={!!item.lift} onMeasure={measure}>{item.node}</Slot>
+      ))}
+    </View>
+  );
+}
+
+function Slot({ id, y, before, placed, lift, onMeasure, children }: {
+  id: string; y: number; before: number; placed: boolean; lift: boolean; onMeasure: (id: string, height: number) => void; children: ReactNode;
+}) {
+  const reduce = useReduceMotion();
+  const at = useSharedValue(placed ? y : 0);
+  const was = useRef(placed);
+  useLayoutEffect(() => {
+    if (!placed) return;
+    at.value = was.current && !reduce ? withSpring(y, today.motion.soft) : y;
+    was.current = true;
+  }, [y, placed, reduce, at]);
+  const moving = useAnimatedStyle(() => ({ transform: [{ translateY: at.value }] }));
+  return (
+    <Animated.View onLayout={(event) => onMeasure(id, event.nativeEvent.layout.height)} style={[placed ? s.slot : { marginTop: before }, lift ? s.lift : null, moving]}>
       {children}
-    </T>
+    </Animated.View>
   );
 }
 
-/** The page's main action, in the seat row beside the coach. `quiet` is for a page whose main action only shows more. */
-export function SeatAction({ label, full = label, hint, icon, quiet, onPress, testID }: {
-  label: string; full?: string; hint?: string; icon?: IconName; quiet?: boolean; onPress: () => void; testID?: string;
-}) {
-  const { large, compact } = useFlowEnv();
+/* ---------------- sets ---------------- */
+
+/** One bar a set: filled when it is done, warm for the one you are on. */
+export function SetBars({ sets, now, all }: { sets: readonly SetItem[]; now?: string | null; all?: boolean }) {
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={full} accessibilityHint={hint}
-      onPress={() => { haptic('light'); onPress(); }} style={({ pressed }) => [s.seat, quiet && s.seatQuiet, quiet && pressed && s.seatQuietPressed]}>
-      {({ pressed }) => (
-        <>
-          {quiet ? null : <GradientFill stops={pressed ? today.seat.press : today.seat.fill} radius={today.seat.radius} />}
-          {/* The button never leaves: only what it says turns over. */}
-          <Turn face={label} style={s.seatLabel}>
-            <View style={s.seatRow}>
-              {icon && !(large && compact) ? <OverFill><Icon name={icon} size={today.seat.glyph} color={quiet ? t.color.action : today.week.doneInk} /></OverFill> : null}
-              <View style={s.seatLabel}><CappedText role="button" max={today.seat.textMax} tone={quiet ? 'action' : 'onAction'} center>{label}</CappedText></View>
-            </View>
-          </Turn>
-        </>
-      )}
-    </Pressable>
+    <View style={s.bars} {...hidden}>
+      {sets.map((item) => <View key={item.id} style={[s.bar, item.done || all ? s.barDone : item.id === now ? s.barNow : null]} />)}
+    </View>
   );
-}
-
-/** True once the view has been far enough up the window to be seen. Looks a few times a second, then stops. */
-export function useSeen(node: RefObject<View | null>): boolean {
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    if (seen) return undefined;
-    const look = () => node.current?.measureInWindow((_x, y, _width, height) => {
-      if (height > 0 && y < Dimensions.get('window').height - today.group.seenBy) setSeen(true);
-    });
-    look();
-    const id = setInterval(look, today.group.look);
-    return () => clearInterval(id);
-  }, [node, seen]);
-  return seen;
 }
 
 const s = StyleSheet.create({
-  mark: { alignItems: 'center', justifyContent: 'center' },
-  centered: { textAlign: 'center' },
-  seat: {
-    flex: 1, minHeight: today.seat.height, borderRadius: today.seat.radius, paddingHorizontal: today.seat.paddingX, flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'center', gap: today.seat.gap, boxShadow: today.seat.shadow,
-  },
-  seatQuiet: { backgroundColor: voice.color.surface, boxShadow: voice.shadow.raised },
-  seatQuietPressed: { backgroundColor: t.color.selection },
-  seatRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: today.seat.gap },
-  seatLabel: { flexShrink: 1 },
+  slot: { position: 'absolute', left: 0, right: 0, top: 0 },
+  lift: { zIndex: 1 },
+  bars: { flexDirection: 'row', gap: today.sets.gap },
+  bar: { flex: 1, maxWidth: today.sets.most, height: today.sets.height, borderRadius: today.sets.radius, backgroundColor: today.sets.wait },
+  barDone: { backgroundColor: today.sets.done },
+  barNow: { backgroundColor: today.sets.now },
 });
