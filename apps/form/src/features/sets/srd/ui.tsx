@@ -132,8 +132,8 @@ export function Undo({ children, onUndo, testID = 'srd-undo', word = 'Undo' }: {
 export const Sample = ({ minutes, topic }: { minutes?: number; topic?: string }) => <T as="note" c="soft">{['Sample article', topic, minutes ? `${minutes} min` : null].filter(Boolean).join(' · ')}</T>;
 export const Offline = ({ children }: { children: string }) => { const { color } = useLook(); return <View style={s.offline}><Icon name="wifi-off" size={k.iconSmall} color={color.soft} /><T as="note" c="soft" style={s.shrink}>{children}</T></View>; };
 /** Named only because the page was opened and read. */
-export function Source({ of }: { of: Piece }) {
-  if (!of.source) return null; const { name, says, url } = of.source;
+export function Source({ of, from = of?.source }: { of?: Piece; from?: Piece['source'] }) {
+  if (!from) return null; const { name, says, url } = from;
   return <View style={s.source}><T as="note" c="soft">{says}</T><Text accessibilityRole="link" {...({ href: url, hrefAttrs: { target: '_blank', rel: 'noreferrer' } } as object)}><T as="note" c="accent" style={s.link}>{name}</T></Text></View>;
 }
 
