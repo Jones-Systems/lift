@@ -21,7 +21,7 @@ function atHand(plan: Plan, unit: Profile['unit']) {
 
 /** Names today's workout and lists it. A workout begins only from the button that says so. */
 export function Ready() {
-  const { active, go, latest, plan, profile, resumable } = useDawn();
+  const { active, go, latest, plan, profile, resumable, scheduleText } = useDawn();
   const large = useLarge();
   const ground = useGround();
   const { width, height } = useWindowDimensions();
@@ -34,7 +34,7 @@ export function Ready() {
 
   const inset = { paddingHorizontal: gutter };
   const short = height < p.short;
-  const lead = active ? 'Still open' : partial ? 'Not finished yet' : saved ? 'You’ve already trained today' : 'Today’s workout';
+  const lead = active ? 'Still open' : partial ? 'Not finished yet' : saved ? 'You’ve already trained today' : scheduleText ? `Moved to ${scheduleText}` : 'Today’s workout';
   const detail = open ? `${open.entries.length} of ${countOf(shown.total, 'set')} done.`
     : saved ? 'It’s saved in your history.' : undefined;
   // The pictures take the height that is left, so a short workout fills the page and a long one still fits it.

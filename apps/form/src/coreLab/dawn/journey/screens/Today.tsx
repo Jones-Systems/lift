@@ -187,7 +187,7 @@ function Finished({ session }: { session: Session }) {
     return (
       <View style={[s.stacked, { paddingHorizontal: gutter }]}>
         <Txt role={large ? 'big' : 'huge'} header style={!large && t.hero.title}>Rest well</Txt>
-        <Txt role="lead" tone="muted">{`${sets === 1 ? 'Your set is' : `Your ${sets} sets are`} saved. Take the time you need.`}</Txt>
+        <Txt role="lead" tone="muted">{`${sets === 1 ? 'Your set is' : `Your ${sets} sets are`} saved. Take your time.`}</Txt>
         <View style={s.actions}>
           <Button label="View recap" onPress={() => go.finish(session.id)} testID="dawn-workout" />
           <Button kind="soft" icon="message-circle" label="Ask the coach" onPress={() => go.coach('unwell')} />

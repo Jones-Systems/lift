@@ -155,16 +155,19 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
     if (!active && !resume && !plans.a.total) { push('settings'); return; }
     saved.current = null;
     setStopping(false);
+    // A workout that was moved and is done now after all is no longer waiting on another day.
+    if (!active && !resume) setMoved(unmoved);
     setActive(active ?? resume ?? newWorkout(plans.a, Date.now()));
     root('workout');
   };
   const stop = () => {
     if (!active) { root('today'); return; }
-    if (active.entries.length) { setStopping(true); root('workout'); return; }
+    setStopping(true);
+    if (active.entries.length) { root('workout'); return; }
     const before = active;
     setActive(null);
     root('today');
-    tell('Workout ended. Take the rest you need.', () => setActive(before));
+    tell('Workout ended. Take the rest you need.', () => { setActive(before); setStopping(false); });
   };
   const reschedule = (next: Moved) => {
     if (failing.current) { failing.current = false; return false; }
@@ -195,7 +198,7 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
       edit: (which = 'a') => { setEditing(which); push('edit'); },
       coach: (next = 'open') => { setTopic(next); push('coach'); },
       history: id => { setFocus(id); navigate(['today', 'progress', 'history']); },
-      finish: id => { setStopping(false); setFocus(id); push('finish'); },
+      finish: id => { if (id !== latest?.id) setStopping(false); setFocus(id); push('finish'); },
     },
   };
   const shared = { design: dawn, reduced, back };

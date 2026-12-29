@@ -58,7 +58,9 @@ export function useFold(open: boolean, within?: RefObject<View | null>) {
     let frame = 0;
     const look = () => { reveal(roomAbove((within ?? box).current), true); if (Date.now() < until) frame = requestAnimationFrame(look); };
     frame = requestAnimationFrame(look);
-    return () => cancelAnimationFrame(frame);
+    // A phone that was busy may still have a little of the way to go once the row has its full height.
+    const last = setTimeout(() => reveal(roomAbove((within ?? box).current)), (flat ? 0 : p.time.open) + p.time.settle);
+    return () => { cancelAnimationFrame(frame); clearTimeout(last); };
   }, [flat, laid, open, reveal, within]);
   const measured = useCallback((height: number) => {
     tall.value = height;

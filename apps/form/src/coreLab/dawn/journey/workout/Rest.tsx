@@ -171,8 +171,9 @@ const s = StyleSheet.create({
   stage: { flexGrow: 1 },
   words: { flex: 1 },
   panel: { gap: d.gap.xs },
-  behind: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm, minHeight: d.touch },
-  undo: { minHeight: d.touch, minWidth: d.touch, flexDirection: 'row', alignItems: 'center', gap: d.gap.xs, paddingHorizontal: d.gap.xs },
+  behind: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm, minHeight: d.gap.xl },
+  // As while logging, the link keeps a full touch height without making its line taller.
+  undo: { minHeight: d.touch, marginVertical: -d.gap.md, minWidth: d.touch, flexDirection: 'row', alignItems: 'center', gap: d.gap.xs, paddingHorizontal: d.gap.xs },
   dock: { paddingVertical: d.gap.md },
   dockShort: { paddingVertical: d.gap.sm },
 });
