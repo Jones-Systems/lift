@@ -4,6 +4,8 @@ import { membershipConfiguration, membershipSlots } from './src/membership/Membe
 import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { ScreenRecovery } from './src/ScreenRecovery';
+import { SystemFonts } from './src/variants/a/theme';
 import { useFormFonts } from './src/fonts';
 import { GalleryShell } from './src/GalleryShell';
 import { FormRuntime } from './src/FormRuntime';
@@ -24,6 +26,10 @@ const renderAccountSecurity: FormAccountAppProps['renderAccountSecurity'] = ctx 
   <AccountSecurityScreen key={ctx.sessionGeneration} {...ctx} />;
 
 export default function App() {
+  return <ScreenRecovery><AppContent /></ScreenRecovery>;
+}
+
+function AppContent() {
   useEffect(() => {
     // An export that was being shared when Form closed must not stay on the phone.
     if (Platform.OS === 'ios') void import('./src/account-lifecycle/exportFile').then(files => files.clearExportFiles()).catch(() => {});
@@ -62,9 +68,10 @@ export default function App() {
       />) : <View style={styles.fill} />}
     </SafeAreaProvider>
   );
-  if (Platform.OS !== 'web' || capture) return <GestureHandlerRootView style={styles.fill}>{frame}</GestureHandlerRootView>;
   return (
-    <GestureHandlerRootView style={styles.webStage}>{frame}</GestureHandlerRootView>
+    <GestureHandlerRootView style={Platform.OS === 'web' && !capture ? styles.webStage : styles.fill}>
+      <SystemFonts.Provider value={fontsReady === 'system'}>{frame}</SystemFonts.Provider>
+    </GestureHandlerRootView>
   );
 }
 

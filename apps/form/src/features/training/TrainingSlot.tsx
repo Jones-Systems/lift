@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AccessibilityInfo, AppState, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ScreenRecovery } from '../../ScreenRecovery';
 import { ApiError } from '../../api/client';
 import type { Exercise, History, Stats, WorkoutSession, SourcePlan, SourceWorkoutSession,
   StoredPlan, StoredWorkoutSession, StoredHistory, StoredStats } from '../../api/domain';
@@ -554,6 +555,8 @@ function TrainingHome(ctx: TrainingProps) {
     </>;
   } else if (rootTab === 'today') {
     screen = <TodayScreen key={custom?.id ?? 'today'} custom={custom} sourceTraining={needsSource} stats={numericStats} onOpenTrends={openTrends}
+      activeCheck={activeRemote.status === 'error' || (activeRemote.status === 'ready' && activeRemote.refreshError)
+        ? { retry: () => void loadHistory() } : activeRemote.status === 'loading' || activeRemote.refreshing ? 'checking' : undefined}
       name={account.profile.name} appMode={appMode} activePlan={activePlan} plansUnread={ctx.plansUnread} active={activeSession} resumeFailed={resumeFailed} {...waitingProps}
       resources={resources} reportData={reportData} {...recent} onCoach={() => selectTab('coach')}
       scan={!custom && ctx.openBodyScan && !scanDismissed ? { accountId: account.accountId, resources, isCurrentSession: isCurrent,
@@ -632,7 +635,9 @@ function TrainingHome(ctx: TrainingProps) {
     <View style={s.fill}>
     {/* First, so an open workout and the check-in lie over the kept history. */}
     {pages.length ? <View style={[s.page, !pagesShown && s.covered]}>{pages.map(page => <View key={page.name} style={s.page} accessibilityElementsHidden={page.hidden}
-      importantForAccessibility={page.hidden ? 'no-hide-descendants' : 'auto'}><HiddenScreens hidden={page.hidden}>{page.element}</HiddenScreens></View>)}</View> : null}
+      importantForAccessibility={page.hidden ? 'no-hide-descendants' : 'auto'}><HiddenScreens hidden={page.hidden}>
+        <ScreenRecovery key={page.name === 'page' ? rootTab : page.name}>{page.element}</ScreenRecovery>
+      </HiddenScreens></View>)}</View> : null}
     {queues.map((session) => { const hidden = !(workoutShown && session.id === openSession?.id);
     return <View key={session.id} style={[s.fill, hidden && s.hidden]} accessibilityElementsHidden={hidden}
       importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}><HiddenScreens hidden={hidden}>
@@ -749,10 +754,11 @@ function ActiveWorkout({ ctx, initial, known, stats, history, movement, open, sh
   if (open) unresolved.current = workout.commands.length > 0 || workout.complete?.state.status === 'unknown' || workout.complete?.state.status === 'pending';
   if (!open) return null;
   const refused = workout.session.status === 'active' ? <RefusedSets workout={workout} visible={shown} exercises={exercises} loadUnit={loadUnit} /> : null;
-  return <><WorkoutScreen resources={ctx.resources} appMode={ctx.appMode} workout={workout} exercises={exercises} loadUnit={loadUnit}
+  // Keep the queue above screen recovery, even if device storage is temporarily unavailable.
+  return <ScreenRecovery><WorkoutScreen resources={ctx.resources} appMode={ctx.appMode} workout={workout} exercises={exercises} loadUnit={loadUnit}
     exerciseCatalogFailed={ctx.exerciseCatalogFailed}
     stats={stats} history={history} onLeave={leaving.onBack} onOpenCues={(exerciseId) => ctx.openCues(exerciseId, 'Workout')} cueEdits={ctx.cueEdits}
-    movement={movement} />{refused}{leaving.sheet}</>;
+    movement={movement} />{refused}{leaving.sheet}</ScreenRecovery>;
 }
 
 const s = StyleSheet.create({ fill: { flex: 1, backgroundColor: t.color.canvas }, hidden: { display: 'none' }, covered: { opacity: 0 },

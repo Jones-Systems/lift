@@ -16,15 +16,15 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Automatic when signed out
 - Reachable: Shipped
 - Source: [features/auth/AuthFlow.tsx](../src/features/auth/AuthFlow.tsx)
-- States: offline (capabilities not loaded); providers pending; providers available; entry notice; provider pending; provider error
-- Test ids: `screen-sign-in` `a-signin-title` `a-signin-notice` `a-signin-error` `a-signin-pending` `a-signin-email` `a-signin-apple` `a-signin-google` `a-signin-facebook` `a-signin-phone` `a-signin-email-link` `a-closure-status`
+- States: offline (capabilities not loaded); email only; providers available; entry notice; provider pending; provider error
+- Test ids: `screen-sign-in` `a-signin-title` `a-signin-notice` `a-signin-error` `a-signin-email` `a-signin-apple` `a-signin-google` `a-signin-facebook` `a-signin-phone` `a-signin-email-link` `a-closure-status`
 - Note: “Check an account deletion request” (`a-closure-status`) shows only when the server offers account deletion.
 
 ## Continue with Apple, Google and Facebook
 
 - Map id: `auth.social-buttons`
 - How you get there: Sign-in screen
-- Reachable: Switch: server offers Apple, Google or Facebook sign-in (Google and Facebook also need their iPhone module set up in the build)
+- Reachable: Switch: Sign in with Apple is available on the device and server. Google and Facebook also need their own capability and native setup.
 - Source: [features/auth/NativeSignInButtons.tsx](../src/features/auth/NativeSignInButtons.tsx)
 - Test ids: `a-signin-apple` `a-signin-google` `a-signin-facebook`
 
@@ -88,4 +88,4 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Reachable: Shipped
 - Source: [features/shared/policyLinks.tsx](../src/features/shared/policyLinks.tsx)
 - Test ids: `a-signin-consent` `a-policy-error` `a-row-privacy-policy` `a-row-terms` `a-row-support` `a-signin-terms` `a-signin-privacy`
-- Note: Drawn only in a build with `FORM_SITE_URL` set, which BUILD.md asks of a release. Each link opens the website outside the app.
+- Note: Drawn only in a build with `FORM_SITE_URL` set, required for a public release. Each link opens the website outside the app.

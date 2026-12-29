@@ -10,7 +10,7 @@ import { useScreenTitle } from '../../features/shared/screenFocus';
 import { Icon } from './art';
 import type { IconName } from './assets/generatedicons';
 import { useCapture } from './capture';
-import { L, maxMultiplier, t, typeStyles, useEssentialOutline, useTextScale, type ColorRole, type TypeRole } from './theme';
+import { L, maxMultiplier, t, useTypeStyle, useEssentialOutline, useTextScale, type ColorRole, type TypeRole } from './theme';
 
 /* ---------------- text ---------------- */
 
@@ -21,15 +21,15 @@ export function Txt({ role = 'body', tone = 'ink', captureId, style, ref: given,
   const captured = useCapture(captureId);
   const { theme, appearance } = useUiCustomization();
   const spec = t.type[role];
+  const formal = spec.fontFamily === t.font.textRegular ? formalFonts.regular : formalFonts.bold;
+  const textStyle = useTypeStyle(role, appearance.lettering === 'formal' ? formal : undefined);
   const color = theme && (tone === 'action' ? theme.actionText : tone === 'ink' || tone === 'secondary'
     || tone === 'onAction' || tone === 'error' || tone === 'warning' || tone === 'success' ? theme[tone] : undefined);
   return (
     <Text ref={given ?? captured} testID={captureId} maxFontSizeMultiplier={maxMultiplier(role)} {...rest}
-      style={[typeStyles[role], tones[tone], theme && {
+      style={[textStyle, tones[tone], theme && {
         color: color ?? tones[tone].color, fontSize: spec.fontSize * theme.fontScale, lineHeight: spec.lineHeight * theme.fontScale,
-      }, style, appearance.lettering === 'formal' && {
-        fontFamily: spec.fontFamily === t.font.textRegular ? formalFonts.regular : formalFonts.bold,
-      }]} />
+      }, style]} />
   );
 }
 

@@ -23,7 +23,6 @@ function loadGoogleButton() {
 export async function loadNativeSignInButtons({ google, facebook } = { google: true, facebook: false }): Promise<SignInButtons | null> {
   if (!await Apple.isAvailableAsync()) return null;
   const GoogleButton = google ? loadGoogleButton() : null;
-  if (!GoogleButton && !facebook) return null;
   return function NativeSignInButtons({ active, onPress }: Props) {
     const disabled = active !== null;
     const waiting = active === 'apple' ? 'Waiting for Apple…' : active === 'google' ? 'Waiting for Google…'

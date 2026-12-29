@@ -36,7 +36,7 @@ const model = load('model.ts', name => name === '../../api/client' ? { ApiError 
 const copy = load('copy.ts', unexpected);
 const progression = load('progression.ts', unexpected);
 const { decodePlan } = load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError } : name === './replyFields' ? load('../../api/replyFields.ts', unexpected) : unexpected(name));
-const helpers = {};
+const helpers = { ScreenRecovery: 'ScreenRecovery' };
 for (const name of ['isSourcePlan', 'isSourceSession', 'sourceUnavailable', 'legacyHistory', 'legacyStats', 'legacyDetail', 'freezePlan']) {
   helpers[name] = actualFunction('TrainingSlot.tsx', name, { ...helpers, decodePlan });
 }

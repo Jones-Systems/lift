@@ -768,12 +768,24 @@
         {
           "path": "apps/form/src/FormRuntime.tsx",
           "symbol": "export function FormRuntime"
+        },
+        {
+          "path": "apps/form/src/ScreenRecovery.tsx",
+          "symbol": "class ScreenRecovery"
         }
       ],
       "selectors": [
         {
           "testID": "form2-root-frame",
           "file": "apps/form/App.tsx"
+        },
+        {
+          "testID": "screen-recovery",
+          "file": "apps/form/src/ScreenRecovery.tsx"
+        },
+        {
+          "testID": "a-recovery-retry",
+          "file": "apps/form/src/ScreenRecovery.tsx"
         }
       ],
       "accessibleNames": [],
@@ -783,7 +795,9 @@
       ],
       "states": [
         "product",
-        "gallery (web `?gallery=1`)"
+        "gallery (web `?gallery=1`)",
+        "system fonts if bundled fonts fail",
+        "screen error with Try again"
       ],
       "variants": {
         "appMode": "n/a",
@@ -1084,10 +1098,6 @@
           "file": "apps/form/src/features/auth/AuthFlow.tsx"
         },
         {
-          "testID": "a-signin-pending",
-          "file": "apps/form/src/features/auth/AuthFlow.tsx"
-        },
-        {
           "testID": "a-signin-email",
           "file": "apps/form/src/features/auth/AuthFlow.tsx"
         },
@@ -1122,10 +1132,6 @@
           "file": "apps/form/src/features/auth/AuthFlow.tsx"
         },
         {
-          "name": "Continue with Apple",
-          "file": "apps/form/src/features/auth/AuthFlow.tsx"
-        },
-        {
           "name": "Continue with phone number",
           "file": "apps/form/src/features/auth/AuthFlow.tsx"
         },
@@ -1139,7 +1145,7 @@
       ],
       "states": [
         "offline (capabilities not loaded)",
-        "providers pending",
+        "email only",
         "providers available",
         "entry notice",
         "provider pending",
@@ -1195,7 +1201,7 @@
       "mounted": "switch",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/auth.md",
-      "switch": "server offers Apple, Google or Facebook sign-in (Google and Facebook also need their iPhone module set up in the build)"
+      "switch": "Sign in with Apple is available on the device and server. Google and Facebook also need their own capability and native setup."
     },
     {
       "id": "auth.email",
@@ -1626,7 +1632,7 @@
       "mounted": "yes",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/auth.md",
-      "notes": "Drawn only in a build with `FORM_SITE_URL` set, which BUILD.md asks of a release. Each link opens the website outside the app."
+      "notes": "Drawn only in a build with `FORM_SITE_URL` set, required for a public release. Each link opens the website outside the app."
     },
     {
       "id": "onboarding.flow",
@@ -2711,6 +2717,10 @@
         {
           "testID": "a-today-secondary",
           "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-today-retry-active",
+          "file": "apps/form/src/features/training/screens.tsx"
         }
       ],
       "accessibleNames": [
@@ -2749,7 +2759,8 @@
         "week, month or upcoming schedule",
         "next dated session with Move",
         "schedule loading, unavailable or empty",
-        "personal records report asks for an update when newer records could affect the total"
+        "personal records report asks for an update when newer records could affect the total",
+        "active workout check failed with retry"
       ],
       "variants": {
         "appMode": "supported",
@@ -6092,7 +6103,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
       "screen": true,
-      "notes": "The body data rows are never pressable: the app supplies no handler for them. Drawn only in a build with `FORM_SITE_URL` set, which BUILD.md asks of a release. Under “Your account”: Export your data and Delete account when the server offers them, otherwise a line about deletion."
+      "notes": "The body data rows are never pressable: the app supplies no handler for them. Drawn only in a build with `FORM_SITE_URL` set, required for a public release. Under “Your account”: Export your data and Delete account when the server offers them, otherwise a line about deletion."
     },
     {
       "id": "settings.community-rows",

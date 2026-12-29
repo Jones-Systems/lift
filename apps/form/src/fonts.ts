@@ -26,11 +26,10 @@ export const galleryFonts = {
   IBMPlexMono_600SemiBold: require('../assets/fonts/IBMPlexMono_600SemiBold.ttf'),
 };
 
-function useLoadedFonts(fonts: Parameters<typeof useFonts>[0]): boolean {
+function useLoadedFonts(fonts: Parameters<typeof useFonts>[0]) {
   const [loaded, error] = useFonts(fonts);
-  if (error) throw error;
-  return loaded;
+  return error ? 'system' as const : loaded;
 }
 
-export const useFormFonts = (): boolean => useLoadedFonts(appFonts);
-export const useGalleryFonts = (): boolean => useLoadedFonts(galleryFonts);
+export const useFormFonts = () => useLoadedFonts(appFonts);
+export const useGalleryFonts = (): boolean => !!useLoadedFonts(galleryFonts);

@@ -12,7 +12,7 @@ import type { IdentityPorts, PhoneAuthPort, PhoneChallenge } from '../contract';
 import { useCommandKey } from '../shared/commands';
 import { t } from '../shared/tokens';
 import { COPY, errorCopy, isUserCancel } from '../shared/copy';
-import { BuildInfo, isDisabledApiBase } from '../shared/BuildInfo';
+import { isDisabledApiBase } from '../shared/BuildInfo';
 import {
   Art, Gutter, Nav, Notice, OutlineAction, PlainAction, PrimaryAction, Screen, Stack, Subtitle, TextAnswer, Title, Txt, Wordmark,
 } from '../shared/ui';
@@ -52,7 +52,7 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
   const ports = { apple: identity?.apple, google: identity?.google, facebook: identity?.facebook, phone: auth.phone };
   const available = useMemo(() => {
     const auth = capabilities?.authentication;
-    const on = (status: string | undefined) => !!status && status !== 'unconfigured';
+    const on = (status: string | undefined) => status === 'configured_unverified' || status === 'verified';
     return {
       apple: on(auth?.apple?.status) && !!ports.apple,
       google: !!ports.google && !!ports.apple && resources.api.usesHttps && nativeSignInConfigured('google', auth),
@@ -99,19 +99,19 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
   const [active, setActive] = useState<IdentityProvider | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { google, facebook } = available;
-  const pending = !available.apple && !google && !facebook && !available.phone;
   const inFlight = useRef<{ provider: IdentityProvider; epoch: number } | null>(null);
   const [native, setNative] = useState<{ google: boolean; facebook: boolean; Buttons: SignInButtons } | null>(null);
-  const NativeButtons = native && native.google === google && native.facebook === facebook ? native.Buttons : null;
+  const NativeButtons = available.apple && native && native.google === google && native.facebook === facebook ? native.Buttons : null;
+  const emailOnly = !NativeButtons && !available.phone;
   useEffect(() => {
-    if (!google && !facebook) { setNative(null); return; }
+    if (!available.apple) { setNative(null); return; }
     let current = true;
     void Promise.resolve().then(() => (require('./NativeSignInButtons') as typeof import('./NativeSignInButtons'))
       .loadNativeSignInButtons({ google, facebook }))
       .then(Buttons => { if (current) setNative(Buttons ? { google, facebook, Buttons } : null); })
       .catch(() => { if (current) setNative(null); });
     return () => { current = false; };
-  }, [google, facebook]);
+  }, [available.apple, google, facebook]);
   useLayoutEffect(() => {
     setActive(null);
     return () => { inFlight.current = null; };
@@ -158,16 +158,12 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
             <Notice kind="error" text={COPY.network} captureId="a-signin-error"
               action={{ label: 'Try again', onPress: onRetryCapabilities }} />
           ) : null}
-          {pending ? <Notice kind="info" text={COPY.providersPending} captureId="a-signin-pending" /> : null}
-          {pending ? (
+          {emailOnly ? (
             <PrimaryAction label="Continue with email" captureId="a-signin-email" onPress={onEmail} />
           ) : (
             <Stack gap="s12">
               {NativeButtons ? (
                 <NativeButtons active={active} onPress={run} />
-              ) : available.apple ? (
-                <OutlineAction label={active === 'apple' ? 'Waiting for Apple…' : 'Continue with Apple'} testID="a-signin-apple"
-                  loading={active === 'apple'} disabled={!!active && active !== 'apple'} onPress={() => void run('apple')} />
               ) : null}
               {available.phone ? (
                 <OutlineAction label="Continue with phone number" testID="a-signin-phone" disabled={!!active} onPress={onPhone} />
@@ -175,11 +171,10 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
             </Stack>
           )}
         </Stack>
-        {pending ? null : <View style={{ marginTop: t.space.s8 }}><PlainAction label="Use email instead" captureId="a-signin-email-link" onPress={onEmail} chevron={null} /></View>}
+        {emailOnly ? null : <View style={{ marginTop: t.space.s8 }}><PlainAction label="Use email instead" captureId="a-signin-email-link" onPress={onEmail} chevron={null} /></View>}
         <PolicyConsent />
         {onOpenClosureStatus ? <PlainAction label="Check an account deletion request" captureId="a-closure-status"
           onPress={() => { if (!inFlight.current) onOpenClosureStatus(); }} chevron={null} /> : null}
-        {!capabilitiesLoaded ? <BuildInfo key={apiBaseUrl} apiBaseUrl={apiBaseUrl} /> : null}
       </Gutter>
     </Screen>
   );

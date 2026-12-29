@@ -55,7 +55,7 @@ function harness(file) {
       if (name.endsWith('/shared/ui')) return names;
       if (name.endsWith('/shared/icons')) return names;
       if (name.endsWith('/shared/tokens')) return { t: tokens, L: tokens };
-      if (name.endsWith('/theme')) return { typeStyles: {}, useAccessibilityPrefs: () => ({ reduceMotion: true }) };
+      if (name.endsWith('/theme')) return { useTypeStyle: () => ({}), useAccessibilityPrefs: () => ({ reduceMotion: true }) };
       if (name.endsWith('/api/client')) return { ApiError, commandKey: () => `synthetic-command-${++commandKeys}` };
       if (name.endsWith('/shared/copy')) return { COPY: { stale: 'Stale' }, errorCopy: error => error.message,
         speechUnavailableCopy: () => 'Unavailable', movementWord: () => '' };

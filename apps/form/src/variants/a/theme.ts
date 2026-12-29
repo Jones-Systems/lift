@@ -18,11 +18,11 @@ export const DISPLAY_ROLES: readonly TypeRole[] = ['display', 'pageTitle', 'sect
 const TABULAR_ROLES: readonly TypeRole[] = ['stat', 'value'];
 export const tabular: TextStyle = { fontVariant: ['tabular-nums'] };
 
-function textStyle(role: TypeRole): TextStyle {
+function textStyle(role: TypeRole, system: boolean): TextStyle {
   const spec = tokens.type[role];
-  // fontWeight is deliberately omitted: each family alias is a static instance (no synthetic weight).
+  // Each bundled alias is a static instance. Only the system family needs an explicit weight.
   return {
-    fontFamily: spec.fontFamily,
+    ...(system ? { fontWeight: spec.fontWeight } : { fontFamily: spec.fontFamily }),
     fontSize: spec.fontSize,
     lineHeight: spec.lineHeight,
     letterSpacing: spec.letterSpacing,
@@ -30,9 +30,15 @@ function textStyle(role: TypeRole): TextStyle {
   };
 }
 
-export const typeStyles = Object.fromEntries(
-  (Object.keys(tokens.type) as TypeRole[]).map((role) => [role, textStyle(role)]),
+const stylesFor = (system: boolean) => Object.fromEntries(
+  (Object.keys(tokens.type) as TypeRole[]).map((role) => [role, textStyle(role, system)]),
 ) as Record<TypeRole, TextStyle>;
+const bundled = stylesFor(false), fallback = stylesFor(true);
+export const SystemFonts = createContext(false);
+export function useTypeStyle(role: TypeRole, family?: string): TextStyle {
+  if (useContext(SystemFonts)) return fallback[role];
+  return family ? { ...bundled[role], fontFamily: family } : bundled[role];
+}
 
 /** maxFontSizeMultiplier per role: display roles cap at 1.5, tab labels never grow (system large-content viewer). */
 export function maxMultiplier(role: TypeRole): number | undefined {

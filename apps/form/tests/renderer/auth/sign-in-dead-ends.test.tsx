@@ -8,12 +8,13 @@ import { AuthFlow } from '../../../src/features/auth/AuthFlow';
 import type { PhoneChallenge } from '../../../src/features/contract';
 import { ApiError } from '../../../src/api/client';
 
+let mockAppleAvailable = true;
 jest.mock('expo-apple-authentication', () => ({
-  isAvailableAsync: async () => true, AppleAuthenticationButton: 'AppleAuthenticationButton',
+  isAvailableAsync: async () => mockAppleAvailable, AppleAuthenticationButton: 'AppleAuthenticationButton',
   AppleAuthenticationButtonType: { SIGN_IN: 0 }, AppleAuthenticationButtonStyle: { WHITE_OUTLINE: 1 },
 }));
 
-afterEach(async () => { await cleanup(); });
+afterEach(async () => { await cleanup(); mockAppleAvailable = true; });
 
 const email = 'invited@example.invalid', password = 'synthetic-pass-phrase';
 const json = (value: unknown, status = 200, headers = {}) => new Response(JSON.stringify(value), { status, headers });
@@ -179,4 +180,33 @@ test('closing the Facebook sheet returns to a usable sign-in page without an err
   await settle(() => attempts[2].resolve());
   expect(screen.queryByTestId('a-signin-error')).toBeNull();
   expect(onAuthenticated).toHaveBeenCalledTimes(1);
+});
+
+test('only usable choices are named on sign-in, and offline retry stays available without build diagnostics', async () => {
+  const retry = jest.fn(), props = { resources: new FormResources(server().api), notice: null,
+    onAuthenticated: jest.fn(), onRetryCapabilities: retry };
+  const view = await render(<AuthFlow {...props} capabilities={capabilities} />);
+  expect(screen.getByRole('button', { name: 'Continue with email' })).toBeTruthy();
+  expect(screen.queryByText(/Apple|Google|Facebook|phone sign-in/)).toBeNull();
+  await view.rerender(<AuthFlow {...props} capabilities={null} />);
+  expect(screen.queryByText(/Apple|Google|Facebook|phone sign-in|training service|Tailscale/i)).toBeNull();
+  await press('Try again');
+  expect(retry).toHaveBeenCalledTimes(1);
+  await press('Continue with email');
+  expect(screen.getByTestId('screen-email')).toBeTruthy();
+});
+
+test('only usable choices appear when the device cannot offer Apple or the server status is unknown', async () => {
+  mockAppleAvailable = false;
+  const props = { resources: new FormResources(server().api), identity: { apple: async () => {} }, notice: null,
+    onAuthenticated: jest.fn(), onRetryCapabilities: jest.fn() };
+  const available = (status: string) => ({ authentication: { ...capabilities.authentication, apple: { status } } } as Capabilities);
+  const view = await render(<AuthFlow {...props} capabilities={available('verified')} />);
+  expect(screen.queryByTestId('a-signin-apple')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Continue with email' })).toBeTruthy();
+  mockAppleAvailable = true;
+  await view.rerender(<AuthFlow {...props} capabilities={available('future')} />);
+  expect(screen.queryByTestId('a-signin-apple')).toBeNull();
+  await view.rerender(<AuthFlow {...props} capabilities={available('verified')} />);
+  expect(await screen.findByTestId('a-signin-apple')).toBeTruthy();
 });

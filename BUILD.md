@@ -290,8 +290,7 @@ generated workspace basename.
 Run `node scripts/native-fingerprint.mjs` in `apps/form` to print the native
 fingerprint and its input labels. Build number, slot, experiment, commit stamp
 and API origin can change without invalidating that fingerprint. Native identity
-and transport security settings do invalidate it. Settings and the offline
-sign-in screen expose the build stamp and a training service diagnostic.
+and transport security settings do invalidate it. Settings exposes the build stamp and a training service diagnostic.
 
 ## Try Form with made-up data
 
@@ -352,12 +351,13 @@ team can install. `scripts/ship-config.cjs` applies it, then adds the ship
 caller's identifiers and build stamps. With `FORM_BUILD_PROFILE` unset or
 `development`, the result is exactly `app.json`.
 
-A release needs these two variables at prebuild **and** at the archive's
+A release needs these three variables at prebuild **and** at the archive's
 JavaScript bundle step:
 
 | Variable | Release value |
 | --- | --- |
 | `FORM_BUILD_PROFILE` | `release` |
+| `FORM_SITE_URL` | Public HTTPS origin for the privacy, terms and support pages. Missing and empty values fail config evaluation. |
 | `EXPO_PUBLIC_FORM_API_URL` | Exact `https://` origin with a public host name. Anything else fails config evaluation. |
 
 Do not set `FORM_PRIVATE_OVERLAY_FILE` for a release. An overlay selects an
@@ -450,8 +450,7 @@ values, the name of the app and the model of the device that recorded each entry
 `apps/form-website` builds `/privacy/`, `/terms/` and `/support/`. Four facts come from the environment:
 `FORM_LEGAL_NAME`, `FORM_CONTACT_EMAIL`, `FORM_SITE_URL` and `FORM_MINIMUM_AGE`. From that folder,
 `node build.mjs --public [output]` fails and lists any that are missing. Without `--public`, the pages mark each missing
-fact. The app reads the same `FORM_SITE_URL`. Set it
-for a release: without it, the app shows no policy links and no agreement sentence.
+fact. The app reads the same `FORM_SITE_URL`. A public release requires it. Development builds without it show no policy links or agreement sentence.
 
 The pages describe default behavior. A change that collects, sends or keeps something new must update
 `apps/form-website/src/policy-pages.mjs` too.

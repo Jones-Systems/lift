@@ -141,10 +141,11 @@ function FirstWorkoutScan({ start, dismiss }: ScanOffer) {
 }
 
 export function TodayScreen({ week, custom, sourceTraining, stats, onOpenTrends, name, appMode, activePlan, plansUnread, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
-  entries, scan, exercises, short, onShorten, onRestore, newerPlans = 0, resources, reportData, onOpenSession, onOpenHistory, onCoach, onWorkout, onCalendar, onExercises }: {
+  entries, scan, activeCheck, exercises, short, onShorten, onRestore, newerPlans = 0, resources, reportData, onOpenSession, onOpenHistory, onCoach, onWorkout, onCalendar, onExercises }: {
   week?: { status: 'loading' | 'failed' | 'empty' | 'missing' | 'ready'; upcoming?: string; target?: WeekTarget;
     retry(): void; open(target?: WeekTarget): void };
   custom?: CustomScreen; sourceTraining?: boolean; stats?: Remote<Stats>; onOpenTrends?(): void;
+  activeCheck?: 'checking' | { retry: () => void };
   scan?: ScanCandidate;
   newerPlans?: number;
   resources?: FormResources; reportData?: ReportData; onOpenSession?(id: string): void; onOpenHistory?(): void;
@@ -209,6 +210,10 @@ export function TodayScreen({ week, custom, sourceTraining, stats, onOpenTrends,
                   meta={[plural(active.sets.filter((x) => x.status === 'confirmed').length, 'set logged', 'sets logged'), ...waitingLines(waiting)]} />
                 <ResumeAction session={active} label="Resume workout" captureId={primaryId} failed={resumeFailed} onResume={onResume} />
               </>
+            ) : activePlan && activeCheck ? (
+              block !== firstCard ? null : activeCheck === 'checking' ? <LoadingSkeleton /> :
+                <Notice kind="error" announce text="We couldn’t check for a workout in progress."
+                  action={{ label: TC.tryAgain, captureId: 'a-today-retry-active', onPress: activeCheck.retry }} />
             ) : activePlan ? (
               <>
                 <SessionSummary eyebrow={week?.status === 'failed' ? 'Available workout' : week?.upcoming ? `Next · ${shortDay(week.upcoming)}` : undefined}
