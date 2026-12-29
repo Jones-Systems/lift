@@ -71,12 +71,12 @@ export function Enter({ children, style, wait = 0, from = 10 }: { children: Reac
 
 /* ---------------- text ---------------- */
 
-export type TProps = { children: ReactNode; r?: Role; color?: string; style?: StyleProp<TextStyle>; header?: boolean; lines?: number; testID?: string; struck?: boolean; center?: boolean; live?: boolean; /** The largest this may grow, for text inside a fixed shape. */ most?: number; size?: number };
-export function T({ children, r = 'body', color, style, header, lines, testID, struck, center, live, most, size }: TProps) {
+export type TProps = { children: ReactNode; r?: Role; color?: string; style?: StyleProp<TextStyle>; header?: boolean; lines?: number; testID?: string; struck?: boolean; center?: boolean; live?: boolean; /** The largest this may grow, for text inside a fixed shape. */ most?: number; size?: number; /** Makes the words themselves the button. */ onPress?: () => void; label?: string };
+export function T({ children, r = 'body', color, style, header, lines, testID, struck, center, live, most, size, onPress, label }: TProps) {
   const { look, scale } = useStage(), role: RoleStyle = look.type[r];
   const cap = most ?? (r === 'title' || r === 'number' ? 1.3 : r === 'head' ? 1.5 : 2.4), by = Math.min(scale, cap) * (size ? size / role.fontSize : 1);
   return (
-    <Text testID={testID} accessibilityRole={header ? 'header' : undefined} accessibilityLiveRegion={live ? 'polite' : undefined} numberOfLines={lines} maxFontSizeMultiplier={cap}
+    <Text testID={testID} onPress={onPress} accessibilityLabel={label} accessibilityRole={onPress ? 'button' : header ? 'header' : undefined} accessibilityLiveRegion={live ? 'polite' : undefined} numberOfLines={lines} maxFontSizeMultiplier={cap}
       style={[{ ...role, fontSize: role.fontSize * by, lineHeight: role.lineHeight * by, color: color ?? look.ink, ...(r === 'title' || r === 'head' ? {} : { fontVariant: ['tabular-nums'] as const }) }, struck && s.struck, center && s.centerText, style]}>
       {children}
     </Text>
@@ -162,7 +162,7 @@ export function Page({ children, foot, tab, onTab, color, onBack, backLabel = 'B
       {onBack ? <View style={s.nav}><Press label={backLabel} onPress={onBack} testID="back" style={s.back}><Icon name="chevron-left" size={24} color={look.ink} /><T r="strong">{backLabel}</T></Press></View> : null}
       {head}
       {still ? <View style={s.fill}>{children}</View> : <ScrollView ref={scroll} style={s.fill} contentContainerStyle={[plain ? null : { paddingHorizontal: look.gutter, paddingTop: onBack ? 4 : short ? 6 : 10, paddingBottom: foot || tab ? 28 : bottom + 28 }, fill && s.grow]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{children}</ScrollView>}
-      {foot ? <View style={{ paddingHorizontal: look.gutter, paddingTop: 10, paddingBottom: tab ? 10 : bottom + 8, gap: 4 }}>{foot}</View> : null}
+      {foot ? <View style={{ paddingHorizontal: look.gutter, paddingTop: 10, paddingBottom: tab ? 10 : bottom + 8, gap: short ? 4 : 10 }}>{foot}</View> : null}
       {tab ? <Tabs tab={tab} onTab={onTab} /> : null}
       {top > 40 && chrome ? <SimulatedChrome /> : null}
     </View>
@@ -180,6 +180,17 @@ function Tabs({ tab, onTab }: { tab: ScreenId; onTab?: (id: ScreenId) => void })
         </Press>
       ))}
     </View>
+  );
+}
+
+/** One thing to keep or leave out, with a tick. Quieter than a button, so the one real button stands out. */
+export function Tick({ label, sub, on, onPress, testID }: { label: string; sub?: string; on: boolean; onPress: () => void; testID?: string }) {
+  const look = useLook(), glide = useGlide();
+  return (
+    <Press role="checkbox" on={on} label={label} testID={testID} onPress={onPress} style={s.tickRow}>
+      <View style={[s.tick, { borderColor: on ? look.accent : look.edge, backgroundColor: on ? look.accent : 'transparent' }, glide('background-color', 180)]}>{on ? <Icon name="check" size={17} color={look.on} /> : null}</View>
+      <View style={s.shrink}><T r="strong">{label}</T>{sub ? <T r="small" color={look.soft}>{sub}</T> : null}</View>
+    </Press>
   );
 }
 
@@ -290,6 +301,7 @@ export const s = StyleSheet.create({
   nav: { minHeight: 48, paddingHorizontal: 12, justifyContent: 'center' }, back: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 2, alignSelf: 'flex-start', paddingRight: 12 },
   tabs: { flexDirection: 'row', paddingHorizontal: 6, paddingTop: 6 }, tab: { flex: 1, alignItems: 'center', gap: 2, minHeight: 52 }, tabPill: { height: 32, width: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   start: { alignItems: 'flex-start' }, base: { alignItems: 'baseline' }, gap4: { gap: 4 }, gap8: { gap: 8 }, gap12: { gap: 12 }, gap16: { gap: 16 }, gap24: { gap: 24 }, between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  tickRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 14, minHeight: 56 }, tick: { width: 28, height: 28, borderRadius: 9, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   step: { width: 56, height: 56, borderRadius: 28, alignItems: 'center' }, stepNum: { flex: 1, alignItems: 'center' }, end: { alignItems: 'flex-end' }, sudden: { paddingVertical: 8 }, under: { textDecorationLine: 'underline' },
   care: { gap: 18, paddingTop: 24 }, careLines: { gap: 12 },
 });

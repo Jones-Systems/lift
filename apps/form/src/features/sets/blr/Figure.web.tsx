@@ -24,7 +24,7 @@ const clothes = {
 } as const;
 const lookFor = (bg: string): Look => ({ ...clothes, mat: '#d3dedd', matEdge: '#c0cecd', sky: [bg, bg], disc: bg } as unknown as Look);
 /** Each movement's file, its fullest moment, and where we look from. */
-const poses = { lunge: { file: EXERCISE_FILES['reverse-lunge'], at: 0.57, secs: 3.95, yaw: 1.0, pitch: 0.14 }, stand: { file: oneLegStand as unknown, at: 0.36, secs: 3.4, yaw: 0.55, pitch: 0.1 } } as const;
+const poses = { lunge: { file: EXERCISE_FILES['reverse-lunge'], at: 0.57, secs: 3.95, yaw: 1.0, pitch: 0.14, near: 1 }, stand: { file: oneLegStand as unknown, at: 0.324, secs: 3.4, yaw: 0.62, pitch: 0.12, near: 0.86 } } as const;
 const PACE = 0.55, TIMES = 2;
 type Studio = { canvas: HTMLCanvasElement; renderer: FormRenderer; player: MotionPlayer };
 let made: Promise<Studio> | null = null;
@@ -61,7 +61,7 @@ export function Figure({ pose, side, playing = false, bg, label, zoom = 1, style
         const w = canvas.clientWidth, h = canvas.clientHeight, key = `${player.frame.version}:${w}x${h}:${o.side}:${o.bg}`;
         if (w < 2 || h < 2 || key === drawn || !player.frame.track) return; drawn = key;
         canvas.style.transform = o.side === 'right' ? 'scaleX(-1)' : 'none'; renderer.look = lookFor(o.bg);
-        renderer.follow(player.frame); renderer.render(player.frame, [{ x: 0, y: 0, w, h, yaw: p.yaw, pitch: p.pitch, zoom: o.zoom }]);
+        renderer.follow(player.frame); renderer.render(player.frame, [{ x: 0, y: 0, w, h, yaw: p.yaw, pitch: p.pitch, zoom: o.zoom * p.near }]);
       };
       raf = requestAnimationFrame(tick);
     }).catch(() => undefined);

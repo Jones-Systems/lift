@@ -6,16 +6,16 @@ import { StyleSheet, View } from 'react-native';
 import { last, Name, other, SIDES, tests, TODAY, type Side } from './model';
 import { Btn, Chip, Enter, Go, Page, Press, Row, s, Sudden, T, useClock, useGlide, useLook, useStage } from './kit';
 
-const TURNS = 3, TALL = 60, FORGOT = 90, lastTime = last(tests.carry.done);
+const TURNS = 3, TALL = 92, FORGOT = 90, lastTime = last(tests.carry.done);
 type Times = Record<Side, number[]>;
 const none: Times = { left: [], right: [] }, sample: Times = { left: [38, 34, 31], right: [45, 41, 40] };
 const best = (n: readonly number[]) => (n.length ? Math.max(...n) : 0);
 
 export function V2({ state }: { state: string }) {
-  const [at, setAt] = useState<'today' | 'carry'>(state && state !== 'saved' ? 'carry' : 'today'), [times, setTimes] = useState<Times>(state === 'done' || state === 'saved' ? sample : state === 'right' ? { left: [38], right: [] } : none);
-  const [turn, setTurn] = useState<Side | null>(null), [next, setNext] = useState<Side | null>(state === 'right' ? 'right' : null), [saved, setSaved] = useState(state === 'saved'), [swapped, setSwapped] = useState(false);
+  const [at, setAt] = useState<'today' | 'carry'>(state && state !== 'saved' && state !== 'later' ? 'carry' : 'today'), [times, setTimes] = useState<Times>(state === 'done' || state === 'saved' ? sample : state === 'right' ? { left: [38], right: [] } : none);
+  const [turn, setTurn] = useState<Side | null>(null), [next, setNext] = useState<Side | null>(state === 'right' ? 'right' : null), [saved, setSaved] = useState(state === 'saved'), [swapped, setSwapped] = useState(false), [later, setLater] = useState(state === 'later'), [before, setBefore] = useState<Record<Side, number>>({ left: lastTime.left ?? 0, right: lastTime.right ?? 0 });
   const clock = useClock(), look = useLook(), glide = useGlide(), { height, short, bottom } = useStage();
-  const total = times.left.length + times.right.length, done = times.left.length >= TURNS && times.right.length >= TURNS, forgot = turn !== null && clock.secs >= FORGOT;
+  const total = times.left.length + times.right.length, done = times.left.length >= TURNS && times.right.length >= TURNS, forgot = turn !== null && clock.secs >= FORGOT, missed = SIDES.find((x) => !times[x].length) ?? null;
 
   // After one side stops there is a moment to change hands, then the other side's clock runs.
   useEffect(() => { if (!next) return undefined; const id = setTimeout(() => begin(next), 2400); return () => clearTimeout(id); });
@@ -33,17 +33,25 @@ export function V2({ state }: { state: string }) {
   const flip = () => { setTimes({ left: times.right, right: times.left }); setSwapped(!swapped); if (turn) setTurn(other(turn)); if (next) setNext(other(next)); };
 
   if (at === 'today') return (
-    <Page name={saved ? 'Today, carries saved' : 'Today'} tab="today" foot={<Btn label={saved ? 'Next: Push-up' : 'Start'} onPress={() => { if (saved) return; setTimes(none); setAt('carry'); }} disabled={saved} testID="start" />}>
-      <View style={s.gap4}><T r="small" color={look.soft}>{TODAY}</T><T r="title" header>{saved ? 'Carries done' : 'One-hand carry'}</T><T r="strong">{saved ? 'Full body, 20 minutes left' : 'First of four today'}</T></View>
+    <Page name={saved ? 'Today, carries saved' : 'Today'} tab="today" foot={saved ? <Btn kind="quiet" label="See next Thursday" onPress={() => { setBefore({ left: best(times.left) || before.left, right: best(times.right) || before.right }); setSaved(false); setLater(true); }} testID="see-later" /> : <Btn label="Start" onPress={() => { setTimes(none); setAt('carry'); }} testID="start" />}>
+      <View style={s.gap4}><T r="small" color={look.soft}>{later ? 'Thursday, January 7' : TODAY}</T><T r="title" header>{saved ? 'Carries done' : 'One-hand carry'}</T><T r="strong">{saved ? 'Full body, 20 minutes left' : 'First of four today'}</T></View>
       {saved ? (
         <Enter style={st.block}>
-          <T testID="summary">{`Your left held for ${best(times.left)} seconds and your right for ${best(times.right)}. On December 6 it was ${lastTime.left} and ${lastTime.right}.`}</T>
-          <T>{best(times.left) > (lastTime.left ?? 0) + 4 ? 'The left is holding on longer than it did.' : 'A few seconds either way comes and goes, so the plan stays as it is.'} Next time the left goes first again.</T>
+          <T testID="summary">{missed ? `Your ${other(missed)} held for ${best(times[other(missed)])} seconds. The ${missed} had no turn, so there’s nothing to compare today.` : `Your left held for ${best(times.left)} seconds and your right for ${best(times.right)}. Last time it was ${before.left} and ${before.right}.`}</T>
+          <T>{missed ? 'A turn you miss is never made up later.' : best(times.left) >= before.left + tests.carry.least ? 'The left is holding on longer than it did.' : 'A few seconds either way comes and goes, so the plan stays as it is.'} Next time the left goes first again.</T>
           <Go label="Change something" onPress={() => { setSaved(false); setAt('carry'); }} testID="change" />
         </Enter>
       ) : (
         <View style={st.block}>
-          <T>Three turns with each hand, 25 lb. Your screen splits in two: tap the left half when your left hand stops, and the right hand’s turn begins.</T>
+          <Press label={`Start. Last time, left ${before.left} seconds, right ${before.right}`} onPress={() => { setTimes(none); setAt('carry'); }} testID="small-halves" style={[st.small, { height: short ? 150 : 230 }]}>
+            {SIDES.map((side) => (
+              <View key={side} style={[st.half, side === 'left' ? st.leftHalf : st.rightHalf, { backgroundColor: look.quiet }]}>
+                <View style={[st.level, { height: `${(before[side] / TALL) * 100}%`, backgroundColor: '#d3dfe1' }]} />
+                <View style={st.smallWords}><T r="head">{Name[side]}</T><T>{`${before[side]} last time`}</T></View>
+              </View>
+            ))}
+          </Press>
+          {later ? <T testID="last-time">The left goes first again. A line on each half shows where last time ended.</T> : <T>Three turns with each hand, 25 lb. Tap the left half when your left hand stops, and the right hand’s turn begins.</T>}
           <T color={look.soft}>Clear the floor, and keep a wall within reach.</T>
           <Sudden />
         </View>
@@ -69,11 +77,12 @@ export function V2({ state }: { state: string }) {
             return (
               <Press key={side} testID={`half-${side}`} label={`${Name[side]} hand. ${number ? `${number} seconds. ` : ''}${line}`} onPress={() => tap(side)} style={[st.half, side === 'left' ? st.leftHalf : st.rightHalf, { backgroundColor: mine ? '#dcebe5' : look.quiet }, glide('background-color', 260)]}>
                 <View pointerEvents="none" style={[st.level, { height: `${Math.min(1, level / TALL) * 100}%`, backgroundColor: mine || done ? '#b9d6cb' : '#d3dfe1' }, turn === side ? null : glide('height', 420)]} />
+                <View pointerEvents="none" style={[st.lastLine, { bottom: `${Math.min(1, before[side] / TALL) * 100}%`, borderColor: look.edge }]} />
                 <View style={[st.halfWords, short && st.halfShort]}>
                   <T r="head">{Name[side]}</T>
                   <T r="number" size={short ? 64 : 80} live={false} testID={`secs-${side}`}>{number || ' '}</T>
                   <T center>{line}</T>
-                  {forgot && turn === side ? <Enter style={s.gap8}><T r="strong" center>Still carrying?</T><Chip label={`Use last time, ${lastTime[side]}`} onPress={() => end(side, lastTime[side] ?? 30)} testID="use-last" style={st.white} /></Enter> : null}
+                  {forgot && turn === side ? <Enter style={s.gap8}><T r="strong" center>Still carrying?</T><Chip label={`Use last time, ${before[side]}`} onPress={() => end(side, before[side])} testID="use-last" style={st.white} /></Enter> : null}
                 </View>
                 <T r="small" center style={st.past} color={look.ink}>{times[side].length ? times[side].join('   ') : ' '}</T>
               </Press>
@@ -94,6 +103,6 @@ export function V2({ state }: { state: string }) {
 }
 
 const st = StyleSheet.create({
-  block: { gap: 14, marginTop: 24 }, halves: { flex: 1, flexDirection: 'row', gap: 4 }, half: { flex: 1, overflow: 'hidden', justifyContent: 'space-between', alignItems: 'stretch' }, leftHalf: { borderTopRightRadius: 28, borderBottomRightRadius: 28 }, rightHalf: { borderTopLeftRadius: 28, borderBottomLeftRadius: 28 },
-  level: { position: 'absolute', left: 0, right: 0, bottom: 0 }, halfWords: { flex: 1, alignItems: 'center', paddingTop: 34, paddingHorizontal: 14, gap: 10 }, halfShort: { paddingTop: 18, gap: 4 }, past: { paddingBottom: 18 }, white: { backgroundColor: '#ffffff' }, tools: { justifyContent: 'space-between' },
+  block: { gap: 14, marginTop: 24 }, small: { flexDirection: 'row', gap: 4, marginHorizontal: -24 }, smallWords: { flex: 1, alignItems: 'center', paddingTop: 20, gap: 2 }, halves: { flex: 1, flexDirection: 'row', gap: 4 }, half: { flex: 1, overflow: 'hidden', justifyContent: 'space-between', alignItems: 'stretch' }, leftHalf: { borderTopRightRadius: 28, borderBottomRightRadius: 28 }, rightHalf: { borderTopLeftRadius: 28, borderBottomLeftRadius: 28 },
+  level: { position: 'absolute', left: 0, right: 0, bottom: 0 }, lastLine: { position: 'absolute', left: 24, right: 24, borderTopWidth: 2, borderStyle: 'dashed' }, halfWords: { flex: 1, alignItems: 'center', paddingTop: 34, paddingHorizontal: 14, gap: 10 }, halfShort: { paddingTop: 18, gap: 4 }, past: { paddingBottom: 18 }, white: { backgroundColor: '#ffffff' }, tools: { justifyContent: 'space-between' },
 });

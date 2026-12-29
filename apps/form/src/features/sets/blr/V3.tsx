@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { behind, gap, last, leader, looksSwapped, lunges, rows, sayGap, sudden, swapDay, tests, type Day } from './model';
+import { Icon } from '../../shared/icons';
 import { Btn, Chip, Enter, Go, Page, Press, Row, s, Say, Sudden, T, useLook, useStage } from './kit';
 
 type Kind = 'lunges' | 'rows' | 'balance' | 'do' | 'wrong' | 'why' | 'lost';
@@ -58,7 +59,7 @@ export function V3({ state }: { state: string }) {
         </View>
       ) : answer ? (
         <Enter key={now.id} style={s.gap16}>
-          <Press onPress={() => setTurns([])} testID="all" style={st.asked}><Row gap={6}><T color={look.soft}>You asked: </T><T r="strong" style={s.shrink}>{now.ask}</T></Row></Press>
+          <Press label={`You asked: ${now.ask} Back to all questions`} onPress={() => setTurns([])} testID="all" style={st.asked}><Row gap={6}><Icon name="chevron-left" size={22} color={look.ink} /><T r="strong" style={s.shrink}>{now.ask}</T></Row></Press>
           <T r="title" header live testID="answer">{answer.title}</T>
           {answer.body}
           {now.kind === 'lunges' ? (
@@ -82,4 +83,4 @@ export function V3({ state }: { state: string }) {
   );
 }
 
-const st = StyleSheet.create({ kept: { marginHorizontal: -8, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 8, gap: 8 }, starter: { paddingVertical: 8 }, asked: { alignSelf: 'flex-start' }, dayRow: { minHeight: 32 }, date: { width: 76 }, next: { marginTop: 8 } });
+const st = StyleSheet.create({ kept: { marginHorizontal: -8, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 8, gap: 8 }, starter: { paddingVertical: 8 }, asked: { alignSelf: 'flex-start', marginLeft: -8 }, dayRow: { minHeight: 32 }, date: { width: 76 }, next: { marginTop: 8 } });

@@ -30,7 +30,7 @@ export function V9({ state }: { state: string }) {
   if (at === 'choose') return (
     <Page name={`Choose: ${plan.name}`} onBack={() => setAt('plan')} backLabel="Plan" foot={<Btn label={way === 'leave' ? 'Leave the plan as it is' : `Start Thursday, ends ${length.end}`} onPress={begin} testID="begin" />}>
       <View style={{ gap: short ? 14 : 20 }}>
-        <T r="title" header>What should lunges do?</T>
+        <T r="title" header>What should the plan do?</T>
         <View style={s.gap8}>{order.map((id) => (
           <Press key={id} role="radio" on={way === id} onPress={() => setWay(id)} testID={`way-${id}`} style={[st.way, { backgroundColor: way === id ? look.quiet : 'transparent' }, glide('background-color', 200)]}>
             <Row gap={12}><View style={[st.dot, { borderColor: way === id ? look.accent : look.edge }]}>{way === id ? <View style={[st.dotIn, { backgroundColor: look.accent }]} /> : null}</View><T r="strong" style={s.fill}>{ways[id].name}</T><T r="small" color={look.soft}>{ways[id].more.replace(' each time', '')}</T></Row>
@@ -63,7 +63,7 @@ export function V9({ state }: { state: string }) {
         <View style={s.gap4}><T r="small" color={look.soft}>{`${length.end}, ${length.weeks} weeks done`}</T><T r="title" header>{flat ? 'Same two numbers as before' : 'The left now does what the right does'}</T></View>
         <View style={s.gap16}>{SIDES.map((x) => <Row key={x} style={st.result}><T r="strong" style={st.name}>{Name[x]}</T><T r="number" size={44} color={look.soft}>{start[x]}</T><T color={look.soft}>to</T><T r="number" size={44} testID={`end-${x}`}>{endPair[x]}</T><T r="small" color={look.soft}>reps</T></Row>)}</View>
         <T>{flat ? 'That happens. Nothing is wrong, and the plan is already back to three sets each.' : 'The plan is already back to three sets each. This shows what changed in those weeks, not what caused it.'}</T>
-        <Go label={flat ? 'See it when the left gained' : 'See it when nothing moved'} onPress={() => setFlat(!flat)} testID="toggle-flat" />
+        <Go label={flat ? 'And if the left had gained?' : 'And if nothing had moved?'} onPress={() => setFlat(!flat)} testID="toggle-flat" />
       </View>
     </Page>
   );

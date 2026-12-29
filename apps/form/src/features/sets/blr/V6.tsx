@@ -13,7 +13,7 @@ const START_REPS = 5;
 export function V6({ state }: { state: string }) {
   const known: Step[] = ['which', 'why', 'resting', 'log', 'agreed', 'back'];
   const [at, setAt] = useState<Step>(known.includes(state as Step) ? (state as Step) : 'sides'), [side, setSide] = useState<Side>('left'), [why, setWhy] = useState<Why>('operation'), [resting, setResting] = useState(['resting', 'log', 'agreed'].includes(state));
-  const [back, setBack] = useState(state === 'back'), [reps, setReps] = useState(10), [sets, setSets] = useState<number[]>([]), [own, setOwn] = useState(START_REPS), [days, setDays] = useState<{ reps: number; felt: 'fine' | 'much' }[]>([]), [tab, setTab] = useState(false);
+  const [back, setBack] = useState(state === 'back'), [reps, setReps] = useState(10), [sets, setSets] = useState<number[]>([]), [own, setOwn] = useState(START_REPS), [days, setDays] = useState<{ reps: number; felt: 'fine' | 'much' }[]>([]);
   const look = useLook(), glide = useGlide(), { short } = useStage(), works = other(side), saidWhy = whys.find(([id]) => id === why)?.[2] ?? '';
 
   if (at === 'which') return (
@@ -70,7 +70,7 @@ export function V6({ state }: { state: string }) {
     );
   };
   return (
-    <Page name={resting ? `${Name[side]} side resting` : 'Your two sides'} tab="plan" onTab={() => setTab(!tab)}>
+    <Page name={resting ? `${Name[side]} side resting` : 'Your two sides'} tab="plan">
       <View style={st.page}>
         <View style={s.gap4}><T color={look.soft}>Plan</T><T r="title" header>{resting ? 'One side is resting' : 'Your two sides'}</T></View>
         <View style={st.halves}><Half x="left" /><Half x="right" /></View>

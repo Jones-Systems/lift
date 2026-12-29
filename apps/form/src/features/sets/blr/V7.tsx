@@ -2,8 +2,8 @@
 // the two sides were then and are now. The days behind it, and what you've told Form about yourself, sit underneath.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { about, behind, change, gap, last, lastIn, LEAST_REPS, looksSwapped, lunges, monthName, rows, sayGap, swapDay, tests, type Day, type Month } from './model';
-import { Chip, Enter, Go, Page, Press, Row, s, Say, Sudden, T, Two, useLook } from './kit';
+import { about, behind, change, gap, last, lastIn, leader, LEAST_REPS, looksSwapped, lunges, monthName, rows, sudden, swapDay, tests, type Day, type Month } from './model';
+import { Chip, Enter, Go, Page, Press, Row, s, Say, Sudden, T, Two, useLook, useStage } from './kit';
 
 type What = 'lunges' | 'rows' | 'stand' | 'carry' | 'sit';
 const names: Record<What, string> = { lunges: 'lunges', rows: 'rows', stand: 'one leg', carry: 'carries', sit: 'getting up' };
@@ -13,20 +13,17 @@ const thens: Month[] = ['Sep', 'Oct', 'Nov'];
 export function V7({ state }: { state: string }) {
   const [what, setWhat] = useState<What>(state === 'level' ? 'rows' : state === 'missing' ? 'stand' : 'lunges'), [then, setThen] = useState<Month>(state === 'missing' || state === 'mixed' ? 'Nov' : 'Oct'), [open, setOpen] = useState<'what' | 'then' | null>(state === 'words' ? 'what' : null);
   const [fixed, setFixed] = useState<readonly Day[]>(lunges), [days, setDays] = useState(state === 'days'), [facts, setFacts] = useState<readonly string[]>(about), [adding, setAdding] = useState(false), [gone, setGone] = useState<string | null>(null);
-  const look = useLook(), log: readonly Day[] = what === 'lunges' ? fixed : what === 'rows' ? rows : tests[what].done, least = what === 'lunges' || what === 'rows' ? LEAST_REPS : tests[what].least;
+  const look = useLook(), { care } = useStage(), log: readonly Day[] = what === 'lunges' ? fixed : what === 'rows' ? rows : tests[what].done, least = what === 'lunges' || what === 'rows' ? LEAST_REPS : tests[what].least;
   const unit = what === 'lunges' || what === 'rows' ? 'reps' : tests[what].unit, now = last(log), was = lastIn(log, then), by = Math.abs(gap(now) ?? 0), level = by < least, how = was ? change(was, now, least) : 'unknown', odd = log.find((d) => looksSwapped(log, d.id));
-  const Word = ({ id, children }: { id: 'what' | 'then'; children: string }) => <T r="title" color={look.accent} style={st.word}>{children}</T>;
+  const Word = ({ id, children }: { id: 'what' | 'then'; children: string }) => <T r="title" size={38} color={look.accent} style={st.word} onPress={() => toggle(id)} label={`${children}, change it`} testID={`open-${id}`}>{children}</T>;
   const toggle = (id: 'what' | 'then') => setOpen(open === id ? null : id);
   const middle = !was ? ' there’s nothing to compare with ' : how === 'closer' ? ', your left is closer to your right than in ' : how === 'wider' ? ', your two sides are further apart than in ' : level ? ', your two sides are level, as they were in ' : ', your left is about where it was in ';
 
   return (
     <Page name={`${whole[what]}, since ${monthName[then]}`} tab="progress">
       <View style={st.page}>
-        <T color={look.soft}>Left and right</T>
         <Enter key={`${what}${then}${how}`}><T r="title" size={38} header live testID="sentence">On <Word id="what">{names[what]}</Word>{was ? middle : ','}{was ? <Word id="then">{monthName[then]}</Word> : <>{middle}in <Word id="then">{monthName[then]}</Word></>}.</T></Enter>
-        <Row wrap gap={10}>
-          <Chip label="Another movement" on={open === 'what'} onPress={() => toggle('what')} testID="open-what" /><Chip label="Another month" on={open === 'then'} onPress={() => toggle('then')} testID="open-then" />
-        </Row>
+        {open ? null : <T color={look.soft} testID="hint">Tap an underlined word to change it.</T>}
         {open === 'what' ? <Enter style={s.gap4}>{(Object.keys(whole) as What[]).map((id) => <Press key={id} role="radio" on={id === what} onPress={() => { setWhat(id); setOpen(null); setDays(false); }} testID={`what-${id}`}><T r={id === what ? 'strong' : 'body'} color={id === what ? look.accent : look.ink}>{whole[id]}</T></Press>)}</Enter> : null}
         {open === 'then' ? <Enter><Row wrap gap={18}>{thens.map((m) => <Press key={m} role="radio" on={m === then} onPress={() => { setThen(m); setOpen(null); }} testID={`then-${m}`}><T r={m === then ? 'strong' : 'body'} color={m === then ? look.accent : look.ink}>{monthName[m]}</T></Press>)}</Row></Enter> : null}
 
@@ -36,7 +33,7 @@ export function V7({ state }: { state: string }) {
             <View style={s.gap4}><T r="strong">{now.date}</T><Two pair={now} testID="now" /></View>
           </Row>
         )}
-        {open ? null : <T>{level ? `Now it’s ${sayGap(now)}. That small a difference comes and goes, so Form leaves it alone.` : behind(log, least) || log.length < 3 ? `Now it’s ${sayGap(now)}, in ${unit}. The plan starts this one on the left, and that’s all it does.` : `Now it’s ${sayGap(now)}, in ${unit}.`}</T>}
+        {open ? null : <T testID="say">{by === 0 ? 'Both sides did the same last time.' : level ? `Last time the ${leader(now)} did ${by === 1 ? 'one' : by} more. That comes and goes, so Form leaves it alone.` : `Last time the ${leader(now)} did ${by} more ${unit}. ${behind(log, least) ? 'The plan starts these on the left, and that’s all it does.' : 'The plan doesn’t change for a check like this.'}`}</T>}
         {odd && !open ? <Enter style={[st.odd, { backgroundColor: look.quiet, borderRadius: look.round }]}><T testID="odd">{`${odd.date} says left ${odd.left}, right ${odd.right}. The days around it lean the other way. Were the sides mixed up?`}</T><Go label="Swap them" icon="repeat" onPress={() => setFixed(swapDay(fixed, odd.id))} testID="swap" /></Enter> : null}
         {fixed !== lunges && what === 'lunges' && !open ? <Row style={s.between}><T style={s.shrink} live testID="swapped">November 24 now reads left 8, right 11.</T><Go label="Undo" icon="undo-2" onPress={() => setFixed(lunges)} testID="undo-swap" /></Row> : null}
 
@@ -47,7 +44,7 @@ export function V7({ state }: { state: string }) {
           <T r="head">Good to know</T>
           {facts.map((f) => <Row key={f} style={s.between}><T style={s.shrink}>{f}</T><Press label={`Remove ${f}`} onPress={() => { setGone(f); setFacts(facts.filter((x) => x !== f)); }} testID={`remove-${f}`}><T color={look.soft}>Remove</T></Press></Row>)}
           {gone ? <Row style={s.between}><T color={look.soft} style={s.shrink} live>{`Removed “${gone}”.`}</T><Go label="Undo" icon="undo-2" onPress={() => { setFacts([...facts, gone]); setGone(null); }} testID="undo-fact" /></Row> : null}
-          {adding ? <Enter style={s.gap12}><Row wrap gap={8}>{['I play tennis', 'A knee operation', 'I carry a child on one hip'].filter((x) => !facts.includes(x)).map((x) => <Chip key={x} label={x} onPress={() => { setFacts([...facts, x]); setAdding(false); }} testID={`add-${x}`} />)}</Row><Say placeholder="Or in your own words" onSend={(x) => { setFacts([...facts, x]); setAdding(false); }} testID="fact" /></Enter> : <Go label="Add something" icon="plus" onPress={() => setAdding(true)} testID="add" />}
+          {adding ? <Enter style={s.gap12}><Row wrap gap={8}>{['I play tennis', 'A knee operation', 'I carry a child on one hip'].filter((x) => !facts.includes(x)).map((x) => <Chip key={x} label={x} onPress={() => { setFacts([...facts, x]); setAdding(false); }} testID={`add-${x}`} />)}</Row><Say placeholder="Or in your own words" onSend={(x) => { if (sudden(x)) { care(); return; } setFacts([...facts, x]); setAdding(false); }} testID="fact" /></Enter> : <Go label="Add something" icon="plus" onPress={() => setAdding(true)} testID="add" />}
           <T r="small" color={look.soft}>These only explain. They never change what the sentence says.</T>
         </View>
         <Sudden />

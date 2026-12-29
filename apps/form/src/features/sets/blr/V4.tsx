@@ -28,9 +28,9 @@ export function V4({ state }: { state: string }) {
       <View style={[s.gap8, { paddingHorizontal: look.gutter }]}><T r="title" header>One small job, one week</T><T>{`Something you do anyway, with the ${side} side for a change.`}</T></View>
       <ScrollView ref={rail} horizontal showsHorizontalScrollIndicator={false} snapToInterval={cell + 16} decelerationRate="fast" contentContainerStyle={[st.rail, { paddingHorizontal: look.gutter }]} onScroll={(e) => setOn(Math.max(0, Math.min(jobs.length - 1, Math.round(e.nativeEvent.contentOffset.x / (cell + 16)))))} scrollEventThrottle={32}>
         {jobs.map((x, i) => (
-          <Press key={x.id} testID={`job-${x.id}`} on={i === on} onPress={() => { setOn(i); rail.current?.scrollTo({ x: i * (cell + 16), animated: true }); }} style={[st.job, { width: cell, minHeight: short ? 250 : 360, backgroundColor: i === on ? look.quiet : look.wash, borderRadius: 28 }]}>
+          <Press key={x.id} testID={`job-${x.id}`} on={i === on} onPress={() => { setOn(i); rail.current?.scrollTo({ x: i * (cell + 16), animated: true }); }} style={[st.job, { width: cell, minHeight: short ? 250 : 340, backgroundColor: i === on ? look.quiet : look.wash, borderRadius: 28 }]}>
             <T r="small" color={look.soft}>{x.when}</T>
-            <T r="title" size={30}>{x.what(side)}</T>
+            <T r="title" size={x.id === 'kettle' || short ? 30 : 38}>{x.what(side)}</T>
             {x.id === 'kettle' && !short && i === on ? <Figure pose="stand" side={side} bg={look.quiet} label={`3D person standing on the ${side} leg`} style={st.person} /> : <View style={s.fill} />}
             <T>{x.how}</T><T r="strong">{x.near}</T>
           </Press>

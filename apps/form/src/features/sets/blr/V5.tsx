@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { last, Name, other, plural, swap, testIds, tests, TODAY, type Pair, type Side, type TestId } from './model';
-import { Btn, Chip, Enter, Go, Page, Press, Row, s, Stepper, Sudden, T, useClock, useLook, useStage } from './kit';
+import { Btn, Chip, Enter, Go, Page, Press, Row, s, Stepper, Sudden, T, Tick, useClock, useLook, useStage } from './kit';
 import { Figure } from './Figure';
 
 type Results = Partial<Record<TestId, Pair>>;
@@ -52,7 +52,7 @@ export function V5({ state }: { state: string }) {
         <Sudden />
         <T r="title" header>Four minutes, beside a counter or a wall</T>
         <T>Shoes off or on, as long as it’s the same each month. Leave out anything you don’t fancy today.</T>
-        <View style={s.gap12}>{testIds.map((id) => <Chip key={id} role="checkbox" label={tests[id].name} on={list.includes(id)} onPress={() => setList(testIds.filter((x) => (x === id ? !list.includes(id) : list.includes(x))))} testID={`pick-${id}`} style={st.wide} />)}</View>
+        <View>{testIds.map((id) => <Tick key={id} label={tests[id].name} on={list.includes(id)} onPress={() => setList(testIds.filter((x) => (x === id ? !list.includes(id) : list.includes(x))))} testID={`pick-${id}`} />)}</View>
       </View>
     </Page>
   );
@@ -61,7 +61,7 @@ export function V5({ state }: { state: string }) {
   const ids = testIds.filter((id) => results[id]), quiet = ids.every((id) => !moved(id, results[id] as Pair, last(tests[id].done)));
   return (
     <Page name={`${which === 'Today' ? 'Today' : which}’s note`} onBack={() => setAt('today')} backLabel="Today" foot={which === 'Today' ? <Btn kind="quiet" label="Close the note" onPress={() => setAt('today')} testID="close" /> : <Btn label={which === 'December' && !fresh ? 'Do January’s check early' : 'Do a check now'} onPress={() => { setResults({}); setAt('ready'); }} testID="check" />}>
-      <Row wrap gap={4} style={st.months}>{(['October', 'November', 'December', ...(fresh ? ['Today' as const] : [])] as NoteId[]).map((m) => <Press key={m} role="tab" on={m === which} onPress={() => setWhich(m)} testID={`month-${m}`} style={st.month}><T r={m === which ? 'strong' : 'body'} color={m === which ? look.accent : look.soft} style={m === which ? st.under : null}>{m}</T></Press>)}</Row>
+      <Row wrap gap={0} style={st.months}>{(['October', 'November', 'December', ...(fresh ? ['Today' as const] : [])] as NoteId[]).map((m) => <Press key={m} role="tab" on={m === which} onPress={() => setWhich(m)} testID={`month-${m}`} style={st.month}><T r={m === which ? 'strong' : 'body'} color={m === which ? look.accent : look.soft} style={m === which ? st.under : null}>{m}</T></Press>)}</Row>
       <Enter key={which} style={st.note}>
         {which === 'December' ? (
           <>
@@ -77,13 +77,13 @@ export function V5({ state }: { state: string }) {
           <>
             <T r="title" header testID="note-title">{quiet ? 'A quiet month' : 'A little has moved'}</T>
             {quiet ? <T>Everything is about where it was earlier in December. A few seconds either way comes and goes.</T> : null}
-            {ids.map((id) => <T key={id}>{(['left', 'right'] as const).filter((x) => results[id]?.[x] !== null).map((x) => line(id, x, results[id]?.[x] as number, last(tests[id].done)[x])).join(' ')}</T>)}
+            {quiet ? ids.map((id) => <T key={id}><T r="strong">{`${tests[id].name}. `}</T>{`Left ${results[id]?.left}, right ${results[id]?.right} ${tests[id].unit}.`}</T>) : ids.map((id) => <T key={id}>{(['left', 'right'] as const).filter((x) => results[id]?.[x] !== null).map((x) => line(id, x, results[id]?.[x] as number, last(tests[id].done)[x])).join(' ')}</T>)}
             <T>{quiet ? 'Nothing needs doing until the end of January.' : 'One check is only one day. January’s will say whether it stays.'}</T>
             {ids.length < 3 ? <T color={look.soft}>{`Left out today: ${testIds.filter((x) => !results[x]).map((x) => tests[x].name.toLowerCase()).join(', ')}.`}</T> : null}
           </>
         )}
       </Enter>
-      <Row wrap gap={18} style={st.foot}><Go label={often[pace]} icon="calendar-days" onPress={() => setAt('often')} testID="often" /></Row>
+      <Row wrap gap={18} style={st.foot}><Go label={pace === 2 ? 'Asks only when you do' : `Asks ${often[pace].toLowerCase()}`} icon="calendar-days" onPress={() => setAt('often')} testID="often" /></Row>
       {which === 'Today' ? null : <Sudden />}
     </Page>
   );
@@ -116,4 +116,4 @@ function Check({ id, of, onDone, onBack }: { id: TestId; of: string; onDone: (pa
   );
 }
 
-const st = StyleSheet.create({ page: { gap: 24, paddingTop: 12 }, letter: { padding: 24, gap: 10, justifyContent: 'flex-start' }, months: { marginLeft: -10 }, month: { paddingHorizontal: 10 }, under: { textDecorationLine: 'underline' }, note: { gap: 18, paddingTop: 18 }, foot: { marginTop: 18 }, wide: { minHeight: 56, borderRadius: 28 }, check: { gap: 12, paddingTop: 4 }, clock: { alignItems: 'center', paddingVertical: 28 } });
+const st = StyleSheet.create({ page: { gap: 24, paddingTop: 12 }, letter: { padding: 24, gap: 10, justifyContent: 'flex-start' }, months: { marginLeft: -7 }, month: { paddingHorizontal: 7 }, under: { textDecorationLine: 'underline' }, note: { gap: 18, paddingTop: 18 }, foot: { marginTop: 18 }, wide: { minHeight: 56, borderRadius: 28 }, check: { gap: 12, paddingTop: 4 }, clock: { alignItems: 'center', paddingVertical: 28 } });
