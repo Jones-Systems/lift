@@ -6,15 +6,15 @@ const shape = { radius: 24, control: 27, small: 16, gutter: 22 } as const;
 export const LOOKS = {
   standard: {
     ...shape, id: 'standard', title: 'Bricolage700', titleTrack: -0.4, titleScale: 1,
-    paper: '#fcfbf7', panel: '#ffffff', mist: '#e4ecee', faint: '#f1f4f2', ink: '#193d38', soft: '#48625d', accent: '#0b6957', pale: '#dbe9e3', onAccent: '#ffffff', line: '#cfdad8', sand: '#f3ecdd', gone: '#6d807c',
+    paper: '#fcfbf7', panel: '#ffffff', mist: '#e4ecee', faint: '#f1f4f2', ink: '#193d38', soft: '#48625d', accent: '#0b6957', pale: '#dbe9e3', onAccent: '#ffffff', line: '#cfdad8', sand: '#f3ecdd', gone: '#5c6c69',
   },
   refined: {
     ...shape, gutter: 26, id: 'refined', title: 'Newsreader500', titleTrack: -0.3, titleScale: 1.08,
-    paper: '#faf8f2', panel: '#fffdf8', mist: '#eeebe1', faint: '#f4f1e8', ink: '#28382f', soft: '#5a665e', accent: '#23493f', pale: '#e2e8dd', onAccent: '#fffdf8', line: '#d8d3c5', sand: '#f2e9d7', gone: '#78817a',
+    paper: '#faf8f2', panel: '#fffdf8', mist: '#eeebe1', faint: '#f4f1e8', ink: '#28382f', soft: '#5a665e', accent: '#23493f', pale: '#e2e8dd', onAccent: '#fffdf8', line: '#d8d3c5', sand: '#f2e9d7', gone: '#646b65',
   },
   clinical: {
     ...shape, radius: 20, control: 16, small: 12, gutter: 18, id: 'clinical', title: 'AtkinsonNext700', titleTrack: -0.5, titleScale: 0.94,
-    paper: '#f5f8fa', panel: '#ffffff', mist: '#e3ebf0', faint: '#edf2f5', ink: '#1b2f3e', soft: '#4b6172', accent: '#1d5c86', pale: '#d6e6f1', onAccent: '#ffffff', line: '#c6d3dc', sand: '#f2eee2', gone: '#6c7f8d',
+    paper: '#f5f8fa', panel: '#ffffff', mist: '#e3ebf0', faint: '#edf2f5', ink: '#1b2f3e', soft: '#4b6172', accent: '#1d5c86', pale: '#d6e6f1', onAccent: '#ffffff', line: '#c6d3dc', sand: '#f2eee2', gone: '#5b6b76',
   },
 } as const;
 export type LookId = keyof typeof LOOKS;
