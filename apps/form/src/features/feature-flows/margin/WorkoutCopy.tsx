@@ -9,14 +9,16 @@ import { useReduceMotion } from '../../shared/motionProvider';
 import { notePress } from '../calm/access';
 import { calm } from '../calm/tokens';
 import { SquatStill } from '../calm/figure/Squat';
-import { T } from '../kit';
+import { T, TextCap, useFlowEnv } from '../kit';
 import { PARTS, SAMPLE_SCREEN, type PartId } from './noteModel';
-import { report, type Rect, type ScreenPlan } from './report-tokens';
+import { growth, report, type Rect, type ScreenPlan } from './report-tokens';
 
 const c = calm.color;
 
-export function WorkoutCopy({ plan, finished, part, lone, focusHeight, onPick, onLone, resting, onDone }: {
+export function WorkoutCopy({ plan, left, finished, part, lone, focusHeight, onPick, onLone, resting, onDone }: {
   plan: ScreenPlan;
+  /** Seconds of rest left. */
+  left: number;
   /** Sets finished since the report was started, on top of the ones already done. */
   finished: number;
   part: PartId | null;
@@ -31,25 +33,28 @@ export function WorkoutCopy({ plan, finished, part, lone, focusHeight, onPick, o
   onDone?: () => void;
 }) {
   const reduce = useReduceMotion();
+  const grow = growth(useFlowEnv().fontScale);
   const away = useSharedValue(lone ? 1 : 0);
   // With Reduce Motion, on the way back, the part leaves the top of the page before the screen returns, so they never lie over each other.
   useEffect(() => { away.value = withDelay(reduce && !lone ? report.motion.dimMs : 0, withTiming(lone ? 1 : 0, fadeTiming(reduce, report.motion.dimMs)), ReduceMotion.Never); }, [away, lone, reduce]);
   const ground = useAnimatedStyle(() => ({ opacity: 1 - away.value }));
   return (
+    <TextCap.Provider value={calm.pictureText}>
     <View style={{ width: plan.width, height: lone ? focusHeight : plan.height }} pointerEvents="box-none">
       <Reanimated.View pointerEvents="none" style={[s.ground, { width: plan.width, height: plan.height }, ground]}>
         <View accessible={!lone} accessibilityLabel={`${SAMPLE_SCREEN.exercise}. ${SAMPLE_SCREEN.place}`} accessibilityElementsHidden={lone} aria-hidden={lone} importantForAccessibility={lone ? 'no-hide-descendants' : 'yes'}
           style={[s.head, place(plan.head)]}>
-          <T fixed role="bodyStrong" style={s.ink}>{SAMPLE_SCREEN.exercise}</T>
-          <T fixed role="meta" style={s.soft}>{SAMPLE_SCREEN.place}</T>
+          <T role="bodyStrong" style={s.ink}>{SAMPLE_SCREEN.exercise}</T>
+          <T role="meta" style={s.soft}>{SAMPLE_SCREEN.place}</T>
         </View>
       </Reanimated.View>
       {PARTS.map((item, index) => (
         <Part key={item.id} id={item.id} name={item.name} order={index} rect={plan.parts[item.id]} width={plan.width} tight={plan.tight} chosen={part === item.id} lone={lone} focusHeight={focusHeight}
-          resting={resting || !!onDone} finished={finished} still={!!onDone && (item.id !== 'button' || finished >= SETS_LEFT)}
+          resting={resting || !!onDone} seconds={left} grow={grow} finished={finished} still={!!onDone && (item.id !== 'button' || finished >= SETS_LEFT)}
           working={!!onDone} onPress={(event) => { notePress(event); if (onDone) { haptic('success'); onDone(); return; } if (lone) { onLone?.(); return; } haptic('selection'); onPick(item.id); }} />
       ))}
     </View>
+    </TextCap.Provider>
   );
 }
 
@@ -58,8 +63,8 @@ const SETS_LEFT = SAMPLE_SCREEN.sets.filter((set) => set !== 'done').length;
 
 const place = (rect: Rect) => ({ left: rect.x, top: rect.y, width: rect.w, height: rect.h });
 
-function Part({ id, name, order, rect, width, tight, chosen, lone, focusHeight, resting, finished, still, working, onPress }: {
-  id: PartId; width: number; name: string; order: number; rect: Rect; tight: boolean; chosen: boolean; lone: boolean; focusHeight: number; resting: boolean; still: boolean; finished: number; working: boolean; onPress: (event: GestureResponderEvent) => void;
+function Part({ id, name, order, rect, width, tight, chosen, lone, focusHeight, resting, seconds, grow, finished, still, working, onPress }: {
+  id: PartId; width: number; name: string; order: number; rect: Rect; tight: boolean; chosen: boolean; lone: boolean; focusHeight: number; resting: boolean; still: boolean; seconds: number; grow: number; finished: number; working: boolean; onPress: (event: GestureResponderEvent) => void;
 }) {
   const reduce = useReduceMotion();
   const alone = lone && chosen;
@@ -108,7 +113,7 @@ function Part({ id, name, order, rect, width, tight, chosen, lone, focusHeight, 
       <Pressable testID={gone ? undefined : working ? 'margin-workout-done' : lone ? 'margin-change-part' : `margin-part-${id}`} accessibilityRole="button" focusable={!gone} disabled={gone}
         accessibilityLabel={working ? `${name}. Finish this set` : lone ? `${name}. Choose another part` : `${name}. Report a problem with this`} onPress={onPress}
         style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [s.press, !lone && (pressed || hovered) && s.touched, !lone && chosen && s.chosen]}>
-        {id === 'figure' ? <Figure rect={rect} height={height} /> : <Picture id={id} tight={tight} finished={finished} muted={working && still} />}
+        {id === 'figure' ? <Figure rect={rect} height={height} /> : <Picture id={id} tight={tight} left={seconds} grow={grow} finished={finished} muted={working && still} />}
       </Pressable>
       <Reanimated.View pointerEvents="none" style={[s.pass, passing]} />
     </Reanimated.View>
@@ -127,24 +132,26 @@ function Figure({ rect, height }: { rect: Rect; height: SharedValue<number> }) {
   );
 }
 
+const clock = (left: number) => `${Math.floor(left / 60)}:${`${left % 60}`.padStart(2, '0')}`;
+
 /** The sets once `finished` more of them are done. */
 function setsAfter(finished: number): readonly ('done' | 'now' | 'next')[] {
   const now = SAMPLE_SCREEN.sets.indexOf('now') + finished;
   return SAMPLE_SCREEN.sets.map((_, index) => (index < now ? 'done' : index === now ? 'now' : 'next'));
 }
 
-/** What the part looks like on the workout screen. Its text is part of a picture, so it keeps its size; the name is read aloud. */
-function Picture({ id, tight, finished, muted }: { id: Exclude<PartId, 'figure'>; tight: boolean; finished: number; muted: boolean }) {
+/** What the part looks like on the workout screen. Its words grow with the text size as far as the picture can make room; the name is read aloud. */
+function Picture({ id, tight, left, grow, finished, muted }: { id: Exclude<PartId, 'figure'>; tight: boolean; left: number; grow: number; finished: number; muted: boolean }) {
   const value = tight ? 'sectionTitle' : 'value';
   const face = { fontFamily: calm.title.small.fontFamily };
   if (id === 'timer') {
     return (
       <View {...mute} style={s.picture}>
         <View style={s.row}>
-          <T fixed role="bodyStrong" style={s.soft}>Rest</T>
-          <T fixed role={tight ? 'sectionTitle' : 'value'} style={[s.ink, s.figures, face]}>{SAMPLE_SCREEN.rest}</T>
+          <T role="bodyStrong" style={s.soft}>{left ? 'Rest' : 'Rest is over'}</T>
+          <T role={value} style={[s.ink, s.figures, face]}>{clock(left)}</T>
         </View>
-        <View style={s.track}><View style={[s.fill, { width: `${SAMPLE_SCREEN.restShare * 100}%` }]} /></View>
+        <View style={s.track}><View style={[s.fill, { width: `${(left / SAMPLE_SCREEN.restWhole) * 100}%` }]} /></View>
       </View>
     );
   }
@@ -152,8 +159,8 @@ function Picture({ id, tight, finished, muted }: { id: Exclude<PartId, 'figure'>
     return (
       <View {...mute} style={[s.picture, s.sets]}>
         {setsAfter(finished).map((state, index) => (
-          <View key={index} style={[s.set, state === 'done' && s.setDone, state === 'now' && s.setNow]}>
-            {state === 'done' ? <Icon name="check" size="inline" color={c.sheet} /> : <T fixed role="bodyStrong" style={state === 'now' ? s.ink : s.soft}>{`${index + 1}`}</T>}
+          <View key={index} style={[s.set, { height: p.setHeight * grow }, state === 'done' && s.setDone, state === 'now' && s.setNow]}>
+            {state === 'done' ? <Icon name="check" size="inline" color={c.sheet} /> : <T role="bodyStrong" style={state === 'now' ? s.ink : s.soft}>{`${index + 1}`}</T>}
           </View>
         ))}
       </View>
@@ -164,14 +171,14 @@ function Picture({ id, tight, finished, muted }: { id: Exclude<PartId, 'figure'>
       <View {...mute} style={[s.picture, s.row, s.weights]}>
         {SAMPLE_SCREEN.load.map(([amount, unit]) => (
           <View key={unit} style={s.value}>
-            <T fixed role={value} style={[s.ink, s.figures, face]}>{amount}</T>
-            <T fixed role="bodyStrong" style={s.soft}>{unit}</T>
+            <T role={value} style={[s.ink, s.figures, face]}>{amount}</T>
+            <T role="bodyStrong" style={s.soft}>{unit}</T>
           </View>
         ))}
       </View>
     );
   }
-  return <View {...mute} style={[s.picture, s.button, muted && s.buttonDone]}><T fixed role="button" style={{ color: muted ? c.inkSoft : c.sheet }}>{SAMPLE_SCREEN.button}</T></View>;
+  return <View {...mute} style={[s.picture, s.button, muted && s.buttonDone]}><T role="button" style={{ color: muted ? c.inkSoft : c.sheet }}>{SAMPLE_SCREEN.button}</T></View>;
 }
 
 const p = report.part;
@@ -194,7 +201,7 @@ const s = StyleSheet.create({
   fill: { height: '100%', borderRadius: p.bar, backgroundColor: c.inkAction },
   figure: { alignItems: 'center', backgroundColor: c.sheetDeep },
   sets: { flexDirection: 'row', alignItems: 'center', gap: p.setGap },
-  set: { flex: 1, height: p.setHeight, borderRadius: calm.radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: c.sheetDeep },
+  set: { flex: 1, borderRadius: calm.radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: c.sheetDeep },
   setDone: { backgroundColor: c.inkAction },
   setNow: { backgroundColor: c.sheet, boxShadow: `inset 0 0 0 ${p.outline}px ${c.inkAction}` },
   weights: { justifyContent: 'space-around' },

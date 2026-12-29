@@ -16,22 +16,25 @@ import { calm } from '../calm/tokens';
 import { T, useFlowEnv, useTextPoints } from '../kit';
 import type { HeadingRef, MarginState } from './MarginNote';
 import { aboutPlace, aboutTitle, ANYWHERE_PHRASES, answerFor, DETAILS, noteReady, PARTS, partOf, questionFor, type NoteDraft, type PartId } from './noteModel';
-import { planScreen, report } from './report-tokens';
+import { growth, planScreen, report } from './report-tokens';
 import { WorkoutCopy } from './WorkoutCopy';
 
 export type Step = Extract<MarginState, 'entry' | 'note' | 'review' | 'sending'>;
 type Fresh = ReturnType<typeof useFreshPress>;
 
-export function Write({ step, draft, going, takenBack, finished, heading, fresh, onDraft, onStep, onSend, onSendNow, onUndo, onReports, onClose }: {
+export function Write({ step, draft, going, takenBack, left, finished, heading, fresh, onDraft, onStep, onSend, onSendNow, onUndo, onReports, onClose, onLeave }: {
   step: Step; draft: NoteDraft;
   /** The short wait after Send is over and the report is on its way. */
   going: boolean;
   /** Undo was pressed after Send, and this page says so. */
   takenBack: boolean;
   heading: HeadingRef; fresh: Fresh;
-  /** Sets finished on the copied workout screen. */
+  /** What the copied workout screen showed when the person left it: seconds of rest, and sets finished. */
+  left: number;
   finished: number;
   onDraft: (draft: NoteDraft) => void; onStep: (step: Step) => void; onSend: () => void; onSendNow: () => void; onUndo: () => void; onReports: () => void; onClose: () => void;
+  /** Back from this page's question, to wherever it was opened from. */
+  onLeave: () => void;
 }) {
   const env = useFlowEnv();
   const insets = useSafeAreaInsets();
@@ -50,13 +53,14 @@ export function Write({ step, draft, going, takenBack, finished, heading, fresh,
   const [frame, setFrame] = useState<number | null>(null);
   const [top, setTop] = useState<number>(short ? report.header.minHeightShort : report.header.minHeight);
   const width = Math.min(env.width - gutter * 2, report.screen.maxWidth);
+  const grow = growth(env.fontScale);
   const room = (frame ?? env.height - calm.button.minHeight - calm.dock.paddingTop - calm.dock.paddingBottom) - insets.top - calm.page.top - top - report.header.gap - calm.dock.fade - calm.space.near - report.screen.credit;
-  const plan = planScreen(width, room);
+  const plan = planScreen(width, room, grow);
 
   const lone = step !== 'entry';
   const sending = step === 'sending';
   const shownPart = partOf(draft.part);
-  const focusHeight = shownPart ? (short ? report.focusTight : report.focus)[shownPart.id] : 0;
+  const focusHeight = shownPart ? (short ? report.focusTight : report.focus)[shownPart.id] * grow : 0;
 
   // Sending happens on the page it was checked on, so that page stays where it is.
   const page = sending ? 'review' : step;
@@ -93,7 +97,7 @@ export function Write({ step, draft, going, takenBack, finished, heading, fresh,
               </>
             ) : (
               <View style={s.titleRow}>
-                {sending ? null : <RoundButton icon="chevron-left" label="Back" testID="margin-back" onPress={step === 'note' ? toStart : fresh(() => onStep('note'))} />}
+                {sending ? null : <RoundButton icon="chevron-left" label="Back" testID="margin-back" onPress={step === 'note' ? fresh(onLeave) : fresh(() => onStep('note'))} />}
                 <View ref={heading} style={s.grow}>
                   <W role="sectionTitle" accessibilityRole="header" aria-level={1} aria-live={sending ? 'polite' : undefined}>
                     {step === 'note' ? questionFor(draft.part) : step === 'review' ? (takenBack ? 'Not sent' : 'Check it, then send') : going ? 'Sending your report' : 'Sending in a few seconds'}
@@ -106,7 +110,7 @@ export function Write({ step, draft, going, takenBack, finished, heading, fresh,
           {large ? (step === 'entry' ? <PartList part={draft.part} onPick={fresh(pick)} /> : null) : (
             <View style={s.stage}>
               {lone && !shownPart && opened.current !== 'entry' ? null : (
-                <WorkoutCopy plan={plan} finished={finished} part={draft.part} lone={lone} focusHeight={focusHeight} resting={opened.current !== 'entry' || lone || walked}
+                <WorkoutCopy plan={plan} left={left} finished={finished} part={draft.part} lone={lone} focusHeight={focusHeight} resting={opened.current !== 'entry' || lone || walked}
                   onPick={fresh(pick)} onLone={sending ? undefined : toStart} />
               )}
               {step === 'entry' || draft.part === 'figure' ? <Arrive key={step === 'entry' ? 'entry' : 'part'} still={step === 'entry' && !walked} follows={walked} order={3} style={s.credit}><FigureCredit /></Arrive> : null}

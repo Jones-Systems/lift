@@ -15,7 +15,7 @@ import { useFlowEnv } from '../kit';
 import { flow } from '../tokens';
 import { Extras } from './Extras';
 import { Floor } from './Floor';
-import { Code, Restore, type Found } from './HaveIt';
+import { Code, CODE_RULE, CodeWords, Restore, RestoreFacts, useCode, type Found } from './HaveIt';
 import { member, MEMBER_LIGHT } from './membership-tokens';
 import { PlanFacts, Plans, type PlanId } from './Plans';
 
@@ -23,6 +23,7 @@ export const MEMBERSHIP_STATES = [
   { id: 'member', label: 'What you have' },
   { id: 'plus', label: 'form plus plans' },
   { id: 'unknown', label: 'Not confirmed' },
+  { id: 'restore', label: 'Restore a purchase' },
   { id: 'restore-none', label: 'Nothing to restore' },
   { id: 'redeem', label: 'Use a code' },
   { id: 'active', label: 'form plus active' },
@@ -30,7 +31,7 @@ export const MEMBERSHIP_STATES = [
 export type MembershipState = (typeof MEMBERSHIP_STATES)[number]['id'];
 
 type Status = 'free' | 'unknown' | 'checking' | 'active';
-type Page = 'home' | 'plans' | 'have';
+type Page = 'home' | 'plans' | 'restore' | 'code';
 
 const SAYS: Record<Status, { title: string; text: string }> = {
   free: { title: `You’re using ${APP_NAME}`, text: 'Free. Your plan and history are included.' },
@@ -40,12 +41,16 @@ const SAYS: Record<Status, { title: string; text: string }> = {
 };
 const noConnection = () => Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.onLine === false;
 
-export function Membership({ state }: { state: MembershipState }) {
+export function Membership({ state, hidden, onClose }: {
+  state: MembershipState;
+  /** Another flow is showing in front of it. */
+  hidden?: boolean; onClose?: () => void;
+}) {
   const { gutter, compact, large, height } = useFlowEnv();
   const short = height < member.stage.short;
   const insets = useSafeAreaInsets();
   const [status, setStatus] = useState<Status>(state === 'active' ? 'active' : state === 'unknown' ? 'unknown' : 'free');
-  const [page, setPage] = useState<Page>(state === 'plus' ? 'plans' : state === 'restore-none' || state === 'redeem' ? 'have' : 'home');
+  const [page, setPage] = useState<Page>(state === 'plus' ? 'plans' : state === 'restore' || state === 'restore-none' ? 'restore' : state === 'redeem' ? 'code' : 'home');
   const [plan, setPlan] = useState<PlanId | null>(null);
   const [found, setFound] = useState<Found>(state === 'restore-none' ? 'none' : 'idle');
   /** The sample code turned form plus on, and can be taken back. */
@@ -58,8 +63,8 @@ export function Membership({ state }: { state: MembershipState }) {
   useEffect(() => stop, [stop]);
 
   const unsure = status === 'unknown' || status === 'checking';
-  const screen: MembershipState = page === 'plans' ? 'plus' : page === 'have' ? (found === 'none' ? 'restore-none' : 'redeem') : status === 'active' ? 'active' : unsure ? 'unknown' : 'member';
-  usePreviewScreen(`membership-${screen}`);
+  const screen: MembershipState = page === 'plans' ? 'plus' : page === 'code' ? 'redeem' : page === 'restore' ? (found === 'none' ? 'restore-none' : 'restore') : status === 'active' ? 'active' : unsure ? 'unknown' : 'member';
+  usePreviewScreen(hidden ? null : `membership-${screen}`);
 
   const check = () => {
     stop();
@@ -81,58 +86,81 @@ export function Membership({ state }: { state: MembershipState }) {
   const useSample = () => { setStatus('active'); setSampled(true); home(); };
   const undoSample = () => { setStatus('free'); setSampled(false); setManaging(false); };
 
-  useEffect(() => {
-    if (Platform.OS !== 'android' || page === 'home') return undefined;
-    const pressed = BackHandler.addEventListener('hardwareBackPress', () => { setFound('idle'); setPage('home'); return true; });
-    return () => pressed.remove();
-  }, [page]);
+  const entry = useCode({ active: status === 'active', onSample: useSample });
+  const have = page === 'restore' || page === 'code';
 
-  const fresh = useFreshPress(page === 'have' ? page : `${page}:${status}`);
-  const heading = useHeadingFocus(page === 'have' ? page : `${page}:${status === 'checking' ? 'unknown' : status}`);
+  const back = useRef<(() => void) | undefined>(undefined);
+  back.current = page === 'home' ? onClose : home;
+  useEffect(() => {
+    if (Platform.OS !== 'android' || hidden) return undefined;
+    const pressed = BackHandler.addEventListener('hardwareBackPress', () => { back.current?.(); return !!back.current; });
+    return () => pressed.remove();
+  }, [hidden]);
+
+  const fresh = useFreshPress(`${hidden}:${have ? page : `${page}:${status}`}`);
+  const heading = useHeadingFocus(`${hidden}:${have ? page : `${page}:${status === 'checking' ? 'unknown' : status}`}`);
   const says = SAYS[status];
-  const title = page === 'plans' ? PLUS_NAME : page === 'have' ? ('Restore or use a code') : says.title;
+  const title = page === 'plans' ? PLUS_NAME : page === 'restore' ? 'Restore a purchase' : page === 'code' ? 'Use a code' : says.title;
   const size = compact || large ? 'sectionTitle' : 'exerciseTitle';
 
   return (
-    <Room tone="linen" light={MEMBER_LIGHT[page === 'plans' ? plan ?? 'plus' : page === 'have' ? 'have' : status === 'active' ? 'active' : status === 'checking' ? 'checking' : unsure ? 'unknown' : 'member']} testID="membership">
+    <Room tone="linen" light={MEMBER_LIGHT[page === 'plans' ? plan ?? 'plus' : have ? 'have' : status === 'active' ? 'active' : status === 'checking' ? 'checking' : unsure ? 'unknown' : 'member']} testID="membership">
       <ScrollView key={page} testID="membership-scroll" style={s.fill} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}
         contentContainerStyle={[s.content, { paddingTop: insets.top + (short ? calm.space.near : calm.page.top) }]}>
-        <View style={[s.words, page === 'home' && unsure && s.wordsAlone, short && s.wordsShort, { paddingHorizontal: gutter }]}>
+        <View style={[s.words, short && s.wordsShort, { paddingHorizontal: gutter }]}>
           {page === 'home' ? (
             <View testID="membership-card" style={s.head}>
-              {short ? null : <W role="meta" shade="soft">Membership</W>}
-              <View ref={heading}><W role={unsure && !compact && !large ? 'pageTitle' : size} accessibilityRole="header" aria-level={1} aria-live="polite" testID="membership-title">{title}</W></View>
+              <View style={[s.homeHead, unsure && s.homeHeadTall]}>
+                <View style={s.grow}>
+                  {short ? null : <W role="meta" shade="soft">Membership</W>}
+                  <View ref={heading}><W role={unsure && short ? 'sectionTitle' : size} accessibilityRole="header" aria-level={1} aria-live="polite" testID="membership-title">{title}</W></View>
+                </View>
+                {onClose ? <RoundButton icon="x" label="Close membership" testID="membership-close" onPress={fresh(onClose)} /> : null}
+              </View>
               <W shade="soft" testID="membership-status-line">{says.text}</W>
             </View>
           ) : (
             <View style={s.pageHead}>
               <RoundButton icon="chevron-left" label="Back" testID="membership-back" onPress={fresh(home)} />
-              <View ref={heading} style={s.grow}><W role={page === 'have' ? 'sectionTitle' : size} accessibilityRole="header" aria-level={1} testID="membership-title">{title}</W></View>
+              <View ref={heading} style={s.grow}><W role={have ? 'sectionTitle' : size} accessibilityRole="header" aria-level={1} testID="membership-title">{title}</W></View>
             </View>
           )}
           {page === 'home' && sampled ? <Undo testID="membership-sampled" text="Turned on by the sample code. Nothing was charged." onUndo={fresh(undoSample)} /> : null}
           {page === 'plans' ? <Plans plan={plan} onPlan={(next) => { setPlan(next); setAsked(false); }} /> : null}
-          {page === 'have' ? <Restore found={found} active={status === 'active'} onRestore={restore} onHome={fresh(home)} /> : null}
+          {page === 'restore' ? <Restore found={found} active={status === 'active'} /> : null}
+          {page === 'code' ? <CodeWords /> : null}
         </View>
         {page === 'plans' ? <Floor name="plans"><PlanFacts plan={plan} /></Floor>
-          : page === 'have' ? <Floor name="have"><Code active={status === 'active'} onSample={fresh(useSample)} /></Floor>
+          : page === 'restore' ? <Floor name={found === 'found' ? 'restored' : 'restore'}><RestoreFacts found={found} /></Floor>
+          : page === 'code' ? <Floor name="code"><Code entry={entry} /></Floor>
           : unsure ? (
-            <Floor name="unsure" low>
+            <Floor name="unsure">
               <View style={s.unsure} testID="membership-unknown">
-                <W>Your plan, workouts and history work as usual in the meantime.</W>
+                <W role="sectionTitle">Your plan, workouts and history work as usual in the meantime.</W>
                 <W shade="soft" testID="membership-plans-hidden">Plans stay hidden until this is settled, so nothing can be bought twice.</W>
               </View>
             </Floor>
           ) : <Extras title={status === 'active' ? 'Included' : `What ${PLUS_NAME} adds`} onLook={() => setManaging(false)} />}
       </ScrollView>
 
-      {page === 'have' ? null : (
-        <On tone="deep">
+      <On tone="deep">
           <Dock testID="membership-dock">
-            {page === 'plans' ? (
+            {page === 'restore' ? (
               <>
-                <W role={asked ? 'body' : 'meta'} shade={asked ? 'text' : 'soft'} aria-live="polite" style={s.centred} testID="membership-subscribe-reason">
-                  {asked && plan ? `In the app, the App Store now shows the price of the ${plan} plan and asks you to confirm. This is a preview, so nothing was bought.` : 'Preview: nothing can be bought here.'}
+                <MainButton label={found === 'found' ? 'Back to membership' : found === 'looking' ? 'Looking' : found === 'offline' ? 'Try again' : found === 'none' ? 'Check again' : 'Restore purchase'} loading={found === 'looking'}
+                  icon={found === 'none' || found === 'offline' ? semanticIcon.retry : undefined}
+                  testID={found === 'found' ? 'membership-restore-done' : found === 'none' ? 'membership-restore-again' : 'membership-restore'} onPress={found === 'found' ? home : fresh(restore)} />
+                {found === 'found' ? null : <TextAction label="Use a code instead" disabled={found === 'looking'} testID="membership-to-code" onPress={fresh(() => { setFound('idle'); setPage('code'); })} style={s.centre} />}
+              </>
+            ) : page === 'code' ? (
+              <>
+                <MainButton label="Use this code" disabled={!entry.ready} reason={CODE_RULE} testID="membership-redeem-send" onPress={fresh(entry.use)} />
+                <TextAction label="Restore a purchase instead" testID="membership-to-restore" onPress={fresh(() => setPage('restore'))} style={s.centre} />
+              </>
+            ) : page === 'plans' ? (
+              <>
+                <W role="meta" shade={asked ? 'text' : 'soft'} aria-live="polite" style={s.centred} testID="membership-subscribe-reason">
+                  {asked && plan ? `Preview: nothing was bought. In the app, the App Store would now show the ${plan} price.` : 'Preview: nothing can be bought here.'}
                 </W>
                 <MainButton label={plan ? 'Continue to the App Store' : 'Choose a plan'} disabled={!plan} reason="Choose monthly or yearly." testID="membership-subscribe" onPress={() => setAsked(true)} />
                 <TextAction label={`Stay with ${APP_NAME}`} testID="membership-stay" onPress={fresh(home)} style={s.centre} />
@@ -140,23 +168,22 @@ export function Membership({ state }: { state: MembershipState }) {
             ) : unsure ? (
               <>
                 <MainButton label={status === 'checking' ? 'Checking' : 'Check again'} icon={semanticIcon.retry} loading={status === 'checking'} testID="membership-retry" onPress={fresh(check)} />
-                <TextAction label="Restore or use a code" disabled={status === 'checking'} testID="membership-unknown-restore" onPress={fresh(() => setPage('have'))} style={s.centre} />
+                <TextAction label="Restore or use a code" disabled={status === 'checking'} testID="membership-unknown-restore" onPress={fresh(() => setPage('restore'))} style={s.centre} />
               </>
             ) : status === 'active' ? (
               <>
                 {managing ? <Arrive><W aria-live="polite" style={s.centred} testID="membership-managing">In the app, this opens your Apple account settings, where you can change or cancel it.</W></Arrive> : null}
                 <MainButton label="Manage or cancel" testID="membership-manage" onPress={() => setManaging(true)} />
-                <TextAction label="Restore or use a code" testID="membership-active-already" onPress={fresh(() => setPage('have'))} style={s.centre} />
+                <TextAction label="Restore or use a code" testID="membership-active-already" onPress={fresh(() => setPage('restore'))} style={s.centre} />
               </>
             ) : (
               <>
                 <MainButton label="See the plans" testID="membership-see-plans" onPress={fresh(() => setPage('plans'))} />
-                <TextAction label="Restore or use a code" testID="membership-already" onPress={fresh(() => setPage('have'))} style={s.centre} />
+                <TextAction label="Restore or use a code" testID="membership-already" onPress={fresh(() => setPage('restore'))} style={s.centre} />
               </>
             )}
           </Dock>
-        </On>
-      )}
+      </On>
     </Room>
   );
 }
@@ -169,10 +196,11 @@ const s = StyleSheet.create({
   /** The deep floor runs on under the actions, so the page ends where they begin. */
   content: { flexGrow: 1, gap: calm.space.base },
   words: { gap: calm.space.wide },
-  /** With little to say, the words stand in the middle of the light instead of at the top of an empty page. */
-  wordsAlone: { flexGrow: 1, justifyContent: 'center' },
   wordsShort: { gap: calm.space.near },
   head: { gap: calm.page.headGap },
+  homeHead: { flexDirection: 'row', alignItems: 'center', gap: calm.space.near },
+  /** Beside a title of two lines, Close stays at the top. */
+  homeHeadTall: { alignItems: 'flex-start' },
   pageHead: { flexDirection: 'row', alignItems: 'center', gap: calm.space.near, minHeight: calm.page.minHead },
   unsure: { gap: calm.space.near },
 });

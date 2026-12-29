@@ -26,7 +26,7 @@ const KEPT = { draft: 'Not finished', offline: 'Not sent yet', failed: 'Not sure
 type Row = Readonly<{ id: string; when: string; title: string; words: string; stage: Stage; kept?: OwnNote }>;
 const EARLIER: readonly Row[] = [
   { id: 'yesterday', when: 'Yesterday', title: 'Exercise demo is hard to see', words: 'The person is very dark when I train by the window.', stage: 0 },
-  { id: 'last-week', when: 'Last week', title: 'Sets are hard to tap', words: 'The marks between exercises sit close together, so I sometimes open the wrong set.', stage: 1 },
+  { id: 'last-week', when: 'Last week', title: 'Sets are hard to tap', words: 'The set buttons sit close together, so I sometimes tap the wrong one.', stage: 1 },
   { id: 'last-month', when: 'Last month', title: 'Weight and reps didn’t save', words: 'I changed the last set to 10 reps, went back, and it said 8 again.', stage: 2 },
 ];
 
@@ -82,7 +82,7 @@ function ReportRow({ row, open, onToggle, onSend, onEdit, onRemove, onOpen }: {
   const chevron = useGlyph('inline');
   const { kept } = row;
   const back = useTakesOver(kept ? 'undo' : false);
-  const stage = kept ? KEPT[kept.at === 'sent' ? 'failed' : kept.at] : STAGES[row.stage].name;
+  const stage = kept?.changed ? 'Changed, not sent again' : kept ? KEPT[kept.at === 'sent' ? 'failed' : kept.at] : STAGES[row.stage].name;
   return (
     <View testID={`margin-notes-item-${row.id}`} style={[s.row, kept || open ? [s.raised, { backgroundColor: tone.lift }] : null]}>
       <Pressable ref={back} testID={`margin-notes-open-${row.id}`} accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} accessibilityLabel={`${row.title}. ${row.when}. ${stage}`}

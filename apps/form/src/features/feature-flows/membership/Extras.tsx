@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, View, type PanResponderGestureState } from 'react-native';
 import Reanimated, { cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
-import { T, useFlowEnv } from '../kit';
+import { T, TextCap, useFlowEnv } from '../kit';
 import { haptic, motionEasing, springConfig, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { notePress, useChoiceKeys } from '../calm/access';
@@ -97,7 +97,7 @@ function Tabs({ title, at, onPick }: { title: string; at: ExtraId; onPick: (id: 
 /* ---------------- the coach ---------------- */
 
 const QUESTIONS = [
-  { ask: 'Is 60 kg right today?', answer: 'Last week you did 8 reps at 60 kg with two to spare. Stay there and aim for 9.' },
+  { ask: 'Is 60 kg right today?', answer: 'Last week you did 8 reps at 60 kg with two to spare. Stay there and aim for 9.' },
   { ask: 'My knee feels sore', answer: 'Leave the squats today and do your bench press and rows instead. If it’s still sore in a few days, see a doctor or physiotherapist.' },
   { ask: 'I only have 20 minutes', answer: 'Do the squat and the row, three sets of each. That keeps your week on track.' },
 ] as const;
@@ -257,7 +257,7 @@ function Level({ name, at, color, side }: { name: string; at: number; color: str
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.level, { top: at }]}>
       <View style={[s.guide, { backgroundColor: color }]} />
-      <T fixed role="caption" style={[s.levelName, side === 'left' ? s.levelLeft : s.levelRight, { color }]}>{name}</T>
+      <TextCap.Provider value={calm.pictureText}><T role="caption" style={[s.levelName, side === 'left' ? s.levelLeft : s.levelRight, { color }]}>{name}</T></TextCap.Provider>
     </View>
   );
 }

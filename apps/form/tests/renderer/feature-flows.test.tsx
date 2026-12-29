@@ -22,6 +22,7 @@ import { MarginNote } from '../../src/features/feature-flows/margin/MarginNote';
 import { DETAILS, EMPTY_NOTE, noteReady, noteTitle } from '../../src/features/feature-flows/margin/noteModel';
 import { report } from '../../src/features/feature-flows/margin/report-tokens';
 import { Membership, MEMBERSHIP_STATES } from '../../src/features/feature-flows/membership/Membership';
+import { ReportAndMembership } from '../../src/features/feature-flows/ReportAndMembership';
 import { flow, flowTextPairs, light, t } from '../../src/features/feature-flows/tokens';
 import { VoiceCoach, VOICE_STATES } from '../../src/features/feature-flows/voice/VoiceCoach';
 import { typeStyles } from '../../src/variants/a/theme';
@@ -176,12 +177,39 @@ describe('Report a problem', () => {
     expect(screen.getByTestId('margin-screen-review')).toBeTruthy();
   });
 
-  test('back in the workout, Done finishes a set and Undo takes it back', async () => {
+  test('a report changed after a try that may have arrived no longer claims to be the same report', async () => {
+    await render(inColumn(<MarginNote state="notes" />));
+    await press('margin-notes-open-cut-off');
+    await press('margin-notes-edit-cut-off');
+    await press('margin-back');
+    expect(screen.queryByText('Changed, not sent again')).toBeNull();
+    await press('margin-notes-open-cut-off');
+    await press('margin-notes-edit-cut-off');
+    await type('margin-words', 'It stays at 60 whatever I tap.');
+    await press('margin-back');
+    expect(screen.getByText('Changed, not sent again')).toBeTruthy();
+    await press('margin-notes-open-cut-off');
+    await press('margin-notes-why-cut-off');
+    expect(screen.queryByText(/counted twice/)).toBeNull();
+    expect(screen.getByText(/You’ve changed it since the first try/)).toBeTruthy();
+  });
+
+  test('back in the workout the rest runs, starts again after Done, and Undo puts back both the set and the rest', async () => {
     await render(inColumn(<MarginNote state="closed" />));
+    const rest = (text: string) => screen.queryByText(text, { includeHiddenElements: true });
+    expect(rest('1:24')).toBeTruthy();
+    await settle(4000);
+    expect(rest('1:20')).toBeTruthy();
     await press('margin-workout-done');
     expect(screen.getByText('Set 3 is done.')).toBeTruthy();
+    expect(rest('2:15')).toBeTruthy();
     await press('margin-set-done-undo');
     expect(screen.queryByText('Set 3 is done.')).toBeNull();
+    expect(rest('1:19') ?? rest('1:18')).toBeTruthy();
+    await press('margin-workout-done');
+    await press('margin-workout-done');
+    expect(screen.getByText('Back squat is done. Next: bench press.')).toBeTruthy();
+    expect(screen.queryByTestId('margin-workout-done')).toBeNull();
   });
 
   test('a report needs no typing and no part: words alone are enough, and going back keeps them', async () => {
@@ -237,12 +265,10 @@ describe('Report a problem', () => {
     expect(screen.getByTestId('margin-screen-notes')).toBeTruthy();
     await press('margin-notes-open-kept');
     await press('margin-notes-edit-kept');
-    expect(screen.getByTestId('margin-send')).toBeTruthy();
-    expect(screen.getByTestId('margin-review-words')).toBeTruthy();
-    // Changing a kept report never takes it out of the list; only sending it does.
+    // Edit opens the words themselves, and Back returns to the list. Changing a kept report never takes it out; only sending it does.
+    expect(screen.getByTestId('margin-words').props.value).toMatch(/I finished my last set/);
     await press('margin-back');
-    await press('margin-back');
-    await press('margin-open-notes');
+    expect(screen.getByTestId('margin-screen-notes')).toBeTruthy();
     expect(screen.getByTestId('margin-notes-item-kept')).toBeTruthy();
   });
 
@@ -255,10 +281,9 @@ describe('Report a problem', () => {
     expect(screen.getByTestId('margin-closed')).toBeTruthy();
     expect(screen.getByText('Your report isn’t finished. It’s saved on this phone.')).toBeTruthy();
     await press('margin-continue');
-    expect(screen.getByTestId('margin-review-words').props.children).toBe('The app closed by itself.');
+    expect(screen.getByTestId('margin-words').props.value).toBe('The app closed by itself.');
     await press('margin-back');
-    await press('margin-back');
-    await press('margin-close');
+    expect(screen.getByTestId('margin-closed')).toBeTruthy();
     await press('margin-closed-notes');
     expect(screen.getByText('The app closed by itself')).toBeTruthy();
     expect(screen.getByTestId('margin-notes-item-new-1')).toBeTruthy();
@@ -328,6 +353,19 @@ describe('Membership', () => {
     expect(screen.queryByTestId('membership-unknown')).toBeNull();
   });
 
+  test('closing membership leads back to the workout, and both keep what was done in them', async () => {
+    await render(inColumn(<ReportAndMembership membership="unknown" />));
+    await press('membership-retry');
+    await settle(flow.member.checkMs);
+    await press('membership-close');
+    expect(screen.getByTestId('margin-closed')).toBeTruthy();
+    await press('margin-workout-done');
+    await press('margin-closed-membership');
+    expect(screen.getByTestId('membership-title').props.children).toBe(`${PLUS_NAME} is active`);
+    await press('membership-close');
+    expect(screen.getByText('Set 3 is done.')).toBeTruthy();
+  });
+
   test('looking for a purchase settles an unconfirmed membership the same way as checking again', async () => {
     await render(inColumn(<Membership state="unknown" />));
     await press('membership-unknown-restore');
@@ -346,6 +384,7 @@ describe('Membership', () => {
     await settle(flow.member.checkMs);
     expect(screen.getByTestId('membership-restore-none')).toBeTruthy();
 
+    await press('membership-to-code');
     expect(disabled('membership-redeem-send')).toBe(true);
     await fireEvent.changeText(screen.getByTestId('membership-code'), 'form-12');
     expect(screen.getByTestId('membership-code').props.value).toBe('FORM-12');

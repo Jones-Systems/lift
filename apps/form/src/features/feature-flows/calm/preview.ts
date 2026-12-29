@@ -2,9 +2,10 @@
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
-export function usePreviewScreen(screen: string): void {
+/** Nothing is told while `screen` is null, because another flow is showing. */
+export function usePreviewScreen(screen: string | null): void {
   useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined' || !window.parent || window.parent === window) return;
+    if (!screen || Platform.OS !== 'web' || typeof window === 'undefined' || !window.parent || window.parent === window) return;
     window.parent.postMessage({ type: 'form-preview:screen', screen }, '*');
   }, [screen]);
 }

@@ -43,12 +43,16 @@ export const report = {
 export type Rect = Readonly<{ x: number; y: number; w: number; h: number }>;
 export type ScreenPlan = Readonly<{ width: number; height: number; head: Rect; parts: Readonly<Record<PartId, Rect>>; tight: boolean }>;
 
+/** How much the copied screen's words, and the space around them, grow with the text size. */
+export const growth = (fontScale: number) => Math.min(calm.pictureText, Math.max(1, fontScale));
+
 /** Where everything sits on the copied screen for the room there is. The moving figure takes what the rest leaves. */
-export function planScreen(width: number, room: number): ScreenPlan {
+export function planScreen(width: number, room: number, grow = 1): ScreenPlan {
   const s = report.screen;
-  const height = Math.max(room, s.minHeight);
-  const tight = height < s.short;
-  const h = tight ? report.heights.tight : report.heights.roomy;
+  const height = Math.max(room, s.minHeight * grow);
+  const tight = height < s.short * grow;
+  const own = tight ? report.heights.tight : report.heights.roomy;
+  const h = { head: own.head * grow, timer: own.timer * grow, sets: own.sets * grow, weight: own.weight * grow, button: own.button * grow, minFigure: own.minFigure * grow };
   const gap = tight ? s.gapTight : s.gap;
   const w = width - s.padding * 2;
   const figure = Math.max(h.minFigure, height - s.padding * 2 - gap * 5 - h.head - h.timer - h.sets - h.weight - h.button);

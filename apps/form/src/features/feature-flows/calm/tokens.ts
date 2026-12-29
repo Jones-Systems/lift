@@ -64,9 +64,13 @@ export const calm = {
   opacity: { pressed: 0.7, off: 0, on: 1 },
   /** The light: an oval this many times the page's width, moved with a slow spring that never bounces. */
   light: { size: 1.9, strongest: 1.3, behind: 0.34, spring: { stiffness: 42, damping: 15, mass: 1 }, fadeMs: 900 },
+  /** Words that are part of a picture grow with the text up to this much, and the picture makes room. */
+  pictureText: 1.4,
   arrive: { ms: 420, step: 60, rise: 10, from: 0.5 },
   /** A group that has to let something else pass first: unseen, though it can already be used, for this long. */
   follow: { waitMs: 130, waitCalmMs: 230, ms: 300 },
+  /** One flow taking the place of the other. */
+  crossMs: 160,
   /** Rows moving to their new place when one above them opens or goes. */
   settleMs: 240,
   /** The dark fill that slides under the picked name. */

@@ -1,30 +1,36 @@
 // Small helpers both flows share: a guard against a double tap crossing into the next screen, and keyboard and focus
 // behaviour the web preview needs. On iOS the system already does the last two, so those do nothing there.
-import { useCallback, useEffect, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Platform, type GestureResponderEvent, type View } from 'react-native';
 import { calm } from './tokens';
 
 type Spot = Readonly<{ x: number; y: number }> | null;
 let pressed: Spot = null;
+let pressedAt = 0;
 /** Every control says where it was pressed, so the second half of a double tap can be told from a new tap somewhere else. */
 export const notePress = (event?: GestureResponderEvent) => {
   const at = event?.nativeEvent;
+  pressedAt = Date.now();
   pressed = at && typeof at.pageX === 'number' ? { x: at.pageX, y: at.pageY } : null;
 };
+/** What is being made now was opened by a press, rather than being the first thing shown. */
+const openedByPress = () => { const since = Date.now() - pressedAt; return since >= 0 && since < calm.doubleTapMs; };
 /** Two presses without a place, from a key, count as the same place. */
 const near = (one: Spot, other: Spot) => (one && other ? Math.hypot(one.x - other.x, one.y - other.y) <= calm.doubleTapReach : one === other);
 
 /**
  * Wraps a screen's actions so the second half of a double tap on the screen before can't press what now stands in the same place.
- * `screen` names what is showing. A tap anywhere else works at once, and the first screen is never held.
+ * `screen` names what is showing. A tap anywhere else works at once, and a screen that was simply there from the start is never held.
  */
 export function useFreshPress(screen: string) {
-  const seen = useRef<{ screen: string; since: number; at: Spot }>({ screen, since: 0, at: null });
+  const seen = useRef<{ screen: string; since: number; at: Spot } | null>(null);
+  seen.current ??= openedByPress() ? { screen, since: Date.now(), at: pressed } : { screen, since: 0, at: null };
   useEffect(() => {
-    if (seen.current.screen !== screen) seen.current = { screen, since: Date.now(), at: pressed };
+    if (seen.current?.screen !== screen) seen.current = { screen, since: Date.now(), at: pressed };
   }, [screen]);
   return useCallback(<A extends unknown[]>(action: (...args: A) => void) => (...args: A) => {
-    if (Date.now() - seen.current.since >= calm.doubleTapMs || !near(pressed, seen.current.at)) action(...args);
+    const { since, at } = seen.current ?? { since: 0, at: null };
+    if (Date.now() - since >= calm.doubleTapMs || !near(pressed, at)) action(...args);
   }, []);
 }
 
@@ -83,15 +89,18 @@ export function useChoiceKeys(): RefObject<View | null> {
 /** Put on a screen's heading wrapper: when `screen` changes, reading and the keyboard carry on from the new heading. */
 export function useHeadingFocus(screen: string): RefObject<View | null> {
   const ref = useRef<View>(null);
-  const last = useRef(screen);
+  const last = useRef<string | null>(null);
+  const [joins] = useState(openedByPress);
   useEffect(() => {
+    const first = last.current === null;
     if (last.current === screen) return;
     last.current = screen;
+    if (first && !joins) return;
     const heading = element(ref);
     if (!heading) return;
     heading.tabIndex = -1;
     heading.style.outline = 'none';
     heading.focus({ preventScroll: true });
-  }, [screen]);
+  }, [joins, screen]);
   return ref;
 }

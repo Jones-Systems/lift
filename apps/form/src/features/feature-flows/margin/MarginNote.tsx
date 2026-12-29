@@ -7,8 +7,8 @@ import { useFreshPress, useHeadingFocus } from '../calm/access';
 import { usePreviewScreen } from '../calm/preview';
 import { Room } from '../calm/Room';
 import { flow } from '../tokens';
-import { Closed } from './Closed';
-import { EMPTY_NOTE, KEPT_NOTE, noteReady, SAMPLE_NOTE, type NoteDraft } from './noteModel';
+import { Closed, restLeft } from './Closed';
+import { EMPTY_NOTE, KEPT_NOTE, noteReady, SAMPLE_NOTE, SAMPLE_SCREEN, type NoteDraft } from './noteModel';
 import { Outcome } from './Outcome';
 import { LIGHT, report } from './report-tokens';
 import { Reports } from './Reports';
@@ -28,7 +28,9 @@ export const MARGIN_STATES = [
 export type MarginState = (typeof MARGIN_STATES)[number]['id'];
 
 /** A report in the person's own list: received, or kept on this phone because it isn't finished, was not sent or was not confirmed. */
-export type OwnNote = Readonly<{ id: string; note: NoteDraft; at: 'sent' | 'offline' | 'failed' | 'draft' }>;
+export type OwnNote = Readonly<{ id: string; note: NoteDraft; at: 'sent' | 'offline' | 'failed' | 'draft';
+  /** Its words were changed after a try that may have arrived, so it is no longer the same report. */
+  changed?: boolean }>;
 const SAMPLE: OwnNote = { id: 'today', note: SAMPLE_NOTE, at: 'sent' };
 /** One earlier report was cut off on its way, so the page for that can be reached from the list. */
 const CUT_OFF: OwnNote = { id: 'cut-off', note: KEPT_NOTE, at: 'failed' };
@@ -43,11 +45,15 @@ export type HeadingRef = RefObject<View | null>;
 /** What was taken out of the list last. */
 export type Removed = Readonly<{ one: OwnNote }>;
 
-export function MarginNote({ state }: { state: MarginState }) {
+export function MarginNote({ state, hidden, onMembership }: {
+  state: MarginState;
+  /** Another flow is showing in front of it. */
+  hidden?: boolean; onMembership?: () => void;
+}) {
   const [at, setAt] = useState<MarginState>(state);
   const [draft, setDraft] = useState<NoteDraft>(state === 'note' || state === 'review' || state === 'sending' ? SAMPLE_NOTE : EMPTY_NOTE);
   /** The kept report being written on. It stays in the list until the changed one has gone. */
-  const [editing, setEditing] = useState<Pick<OwnNote, 'id' | 'at'> | null>(null);
+  const [editing, setEditing] = useState<OwnNote | null>(null);
   const [mail, setMail] = useState<OwnNote>(state === 'failed' ? CUT_OFF : state === 'offline' ? { ...SAMPLE, id: 'kept', at: 'offline' } : SAMPLE);
   const [from, setFrom] = useState<Back>('review');
   /** The wait for Undo is over. */
@@ -62,12 +68,17 @@ export function MarginNote({ state }: { state: MarginState }) {
   const [put, setPut] = useState<string | null>(null);
   /** Sets finished back in the workout. */
   const [finished, setFinished] = useState(0);
+  /** When the rest that is running in the workout ends. The page a report is written on shows the moment the person left. */
+  const [ends, setEnds] = useState<number | null>(null);
+  const [left, setLeft] = useState<number>(SAMPLE_SCREEN.restLeft);
+  /** Where the page a report is written on was opened from. */
+  const [wroteFrom, setWroteFrom] = useState<'entry' | 'notes' | 'closed'>('entry');
   const count = useRef(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const stop = useCallback(() => { timers.current.forEach(clearTimeout); timers.current = []; }, []);
   /** Ends the wait early. */
   const sendNow = useRef<() => void>(() => undefined);
-  usePreviewScreen(`margin-${at}`);
+  usePreviewScreen(hidden ? null : `margin-${at}`);
   const newId = () => { count.current += 1; return `new-${count.current}`; };
 
   const send = useCallback((note: OwnNote, back: Back) => {
@@ -106,48 +117,57 @@ export function MarginNote({ state }: { state: MarginState }) {
     return stop;
   }, [send, stop]);
 
-  const sendDraft = () => send({ id: editing?.id ?? newId(), note: draft, at: editing?.at ?? 'draft' }, 'review');
+  const written = (): OwnNote => ({
+    id: editing?.id ?? newId(), note: draft, at: editing?.at ?? 'draft',
+    changed: editing?.at === 'failed' && (editing.changed || JSON.stringify(editing.note) !== JSON.stringify(draft)),
+  });
+  const sendDraft = () => send(written(), 'review');
   /** Nothing written is ever dropped: leaving the page puts it in the list, to finish later. */
   const stash = () => {
-    if (!noteReady(draft)) return null;
-    const one: OwnNote = { id: editing?.id ?? newId(), note: draft, at: editing?.at ?? 'draft' };
+    if (!noteReady(draft)) { setEditing(null); return null; }
+    const one = written();
     setOwn((was) => [one, ...was.filter((each) => each.id !== one.id)]);
     setDraft(EMPTY_NOTE);
     setEditing(null);
     return one.id;
   };
-  const step = (next: MarginState) => { setTakenBack(false); setAt(next); };
+  const step = (next: MarginState) => { setTakenBack(false); if (next === 'entry') setWroteFrom('entry'); setAt(next); };
+  const look = () => { if (ends !== null) setLeft(restLeft(ends)); };
   const reports = (origin: 'entry' | 'closed') => { setCame(origin); step('notes'); };
   const close = () => { setPut(stash()); setReceived(false); step('closed'); };
   const keep = () => { setOwn((was) => (was.some((one) => one.id === mail.id) ? was : [mail, ...was])); reports('closed'); };
-  const again = () => { setReceived(false); step('entry'); };
-  const edit = (one: OwnNote) => { setEditing({ id: one.id, at: one.at }); setDraft(one.note); step('review'); };
+  const again = () => { look(); setReceived(false); step('entry'); };
+  const edit = (one: OwnNote, origin: 'notes' | 'closed') => { look(); setEditing(one); setDraft(one.note); setWroteFrom(origin); step('note'); };
+  /** Back from the writing page. What was changed is kept in the list. */
+  const leave = () => { if (wroteFrom === 'closed') close(); else if (wroteFrom === 'notes') { stash(); step('notes'); } else step('entry'); };
 
   const waiting = own.find((one) => one.id === put && one.at !== 'sent') ?? null;
 
-  const back = at === 'note' ? 'entry' : at === 'notes' ? came : at === 'review' ? 'note' : null;
+  const back = at === 'note' ? leave : at === 'notes' ? () => step(came) : at === 'review' ? () => step('note') : null;
+  const goBack = useRef(back);
+  goBack.current = back;
   useEffect(() => {
-    if (Platform.OS !== 'android' || !back) return undefined;
-    const pressed = BackHandler.addEventListener('hardwareBackPress', () => { setAt(back); return true; });
+    if (Platform.OS !== 'android' || hidden) return undefined;
+    const pressed = BackHandler.addEventListener('hardwareBackPress', () => { goBack.current?.(); return goBack.current !== null; });
     return () => pressed.remove();
-  }, [back]);
+  }, [hidden]);
 
   // A new page often puts its button where the last one was, so the second half of a double tap must not press it unread.
-  const fresh = useFreshPress(at);
-  const heading = useHeadingFocus(at);
+  const fresh = useFreshPress(`${at}:${hidden}`);
+  const heading = useHeadingFocus(`${at}:${hidden}`);
 
   return (
     <Room tone="deep" light={LIGHT[at]} testID={`margin-screen-${at}`}>
       {isStep(at) ? (
-        <Write step={at} draft={at === 'sending' ? mail.note : draft} going={going} takenBack={takenBack} finished={finished} heading={heading} fresh={fresh} onDraft={setDraft} onStep={step}
-          onSend={sendDraft} onUndo={undo} onSendNow={() => sendNow.current()} onReports={() => { stash(); reports('entry'); }} onClose={close} />
+        <Write step={at} draft={at === 'sending' ? mail.note : draft} going={going} takenBack={takenBack} left={left} finished={finished} heading={heading} fresh={fresh} onDraft={setDraft} onStep={step}
+          onSend={sendDraft} onUndo={undo} onSendNow={() => sendNow.current()} onReports={() => { stash(); reports('entry'); }} onClose={close} onLeave={leave} />
       ) : at === 'closed' ? (
-        <Closed received={received} finished={finished} onFinished={setFinished} waiting={waiting} heading={heading} onContinue={fresh(() => { if (waiting) edit(waiting); })} onReport={fresh(again)} onReports={fresh(() => reports('closed'))} />
+        <Closed received={received} ends={ends} onEnds={setEnds} finished={finished} onFinished={setFinished} waiting={waiting} heading={heading} onContinue={fresh(() => { if (waiting) edit(waiting, 'closed'); })} onReport={fresh(again)} onReports={fresh(() => reports('closed'))} onMembership={onMembership ? fresh(onMembership) : undefined} />
       ) : at === 'notes' ? (
-        <Reports own={own} removed={removed} heading={heading} fresh={fresh} onBack={() => step(came)} onNew={again} onOwn={setOwn} onRemoved={setRemoved} onEdit={edit}
+        <Reports own={own} removed={removed} heading={heading} fresh={fresh} onBack={() => step(came)} onNew={again} onOwn={setOwn} onRemoved={setRemoved} onEdit={(one) => edit(one, 'notes')}
           onSend={(one) => send(one, 'notes')} onOpen={(one) => { setMail(one); step(one.at === 'offline' ? 'offline' : 'failed'); }} />
       ) : (
-        <Outcome state={at} unsure={mail.at === 'failed'} note={mail.note} heading={heading} onRetry={fresh(() => send(mail, at === 'offline' ? 'offline' : 'failed'))} onKeep={fresh(keep)}
+        <Outcome state={at} unsure={mail.at === 'failed'} changed={!!mail.changed} note={mail.note} heading={heading} onRetry={fresh(() => send(mail, at === 'offline' ? 'offline' : 'failed'))} onKeep={fresh(keep)}
           onDone={fresh(() => step('closed'))} onReports={fresh(() => reports('closed'))} />
       )}
     </Room>

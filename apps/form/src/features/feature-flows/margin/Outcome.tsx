@@ -19,15 +19,20 @@ type State = 'sent' | 'failed' | 'offline';
 /** For a second try of a report that may have arrived the first time. */
 const STILL_UNSURE = 'This try didn’t go, and we still don’t know if the first one arrived. Your report is kept on this phone.';
 const SAYS: Record<State, { title: string; text: string }> = {
-  sent: { title: 'Your report arrived', text: 'Thank you. You can follow it in Your reports. Not every report leads to a fix.' },
+  sent: { title: 'Your report arrived', text: 'Thank you. Not every report leads to a fix.' },
   failed: { title: 'We’re not sure it arrived', text: 'The connection dropped before we heard back. You can send the same report again; it won’t be counted twice.' },
   offline: { title: 'You’re offline', text: 'Nothing was sent. Your report is kept on this phone, exactly as you wrote it.' },
 };
 
-export function Outcome({ state, unsure, note, heading, onRetry, onKeep, onDone, onReports }: {
+/** For a report whose words were changed after a try that may have arrived. */
+const CHANGED = 'You’ve changed it since the first try, and we don’t know if that one arrived. Sending it again sends what you see here.';
+
+export function Outcome({ state, unsure, changed, note, heading, onRetry, onKeep, onDone, onReports }: {
   state: State;
   /** An earlier try may have arrived. */
   unsure: boolean;
+  /** Its words were changed since then. */
+  changed: boolean;
   note: NoteDraft; heading: HeadingRef; onRetry: () => void; onKeep: () => void; onDone: () => void; onReports: () => void;
 }) {
   const { gutter, compact, large, height } = useFlowEnv();
@@ -40,7 +45,7 @@ export function Outcome({ state, unsure, note, heading, onRetry, onKeep, onDone,
         <Arrive style={s.words}>
           {state === 'sent' ? null : <Mark state={state} />}
           <View ref={heading}><W role={compact || large ? 'exerciseTitle' : 'pageTitle'} accessibilityRole="header" aria-level={1} aria-live="polite">{says.title}</W></View>
-          <W shade="soft">{state === 'offline' && unsure ? STILL_UNSURE : says.text}</W>
+          <W shade="soft">{state === 'offline' && unsure ? STILL_UNSURE : state === 'failed' && changed ? CHANGED : says.text}</W>
           {state === 'sent' ? <W role="meta" shade="soft" testID="margin-preview">This is a preview, so nothing left your phone.</W> : null}
         </Arrive>
         {state === 'sent' ? <NextSteps /> : null}
@@ -102,7 +107,7 @@ function NextSteps() {
   const steps = [
     { name: 'Received', text: `Today at ${time}` },
     { name: 'With the team', text: 'Next. You can follow it in Your reports.' },
-    { name: 'Fix ready', text: 'If there is one, you’ll see it there too.' },
+    { name: 'Fix ready', text: 'If there is one.' },
   ];
   return (
     <Arrive order={1} style={s.steps}>

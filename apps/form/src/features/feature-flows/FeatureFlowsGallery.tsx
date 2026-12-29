@@ -13,8 +13,9 @@ import { Card, Chip, ChipRow, FlowColumn, FlowScreen, IconButton, LinkAction, Qu
 import {
   FLOW_IDS, LIST, mergeQuery, parseSelection, resolveState, SIZE_IDS, type FlowId, type Selection, type SizeId,
 } from './galleryModel';
-import { MARGIN_STATES, MarginNote, type MarginState } from './margin/MarginNote';
-import { MEMBERSHIP_STATES, Membership, type MembershipState } from './membership/Membership';
+import { MARGIN_STATES, type MarginState } from './margin/MarginNote';
+import { MEMBERSHIP_STATES, type MembershipState } from './membership/Membership';
+import { ReportAndMembership } from './ReportAndMembership';
 import { flow, t } from './tokens';
 import { VOICE_STATES, VoiceCoach, type VoiceState } from './voice/VoiceCoach';
 
@@ -67,8 +68,8 @@ export const FLOWS: readonly FlowSpec[] = [
       ...MEMBERSHIP_STATES.map((item) => ({ id: `${MEMBERSHIP_PREFIX}${item.id}`, label: item.label, group: 'Membership' })),
     ],
     render: (screen) => (screen.startsWith(MEMBERSHIP_PREFIX)
-      ? <Membership state={screen.slice(MEMBERSHIP_PREFIX.length) as MembershipState} />
-      : <MarginNote state={screen.slice(MARGIN_PREFIX.length) as MarginState} />),
+      ? <ReportAndMembership membership={screen.slice(MEMBERSHIP_PREFIX.length) as MembershipState} />
+      : <ReportAndMembership report={screen.slice(MARGIN_PREFIX.length) as MarginState} />),
   },
 ];
 

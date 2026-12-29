@@ -2,7 +2,9 @@
 // screens that use them don't have to load the 3D engine.
 import { Image, StyleSheet, View } from 'react-native';
 import { typeStyles } from '../../../../variants/a/theme';
+import { TextCap } from '../../kit';
 import { W } from '../controls';
+import { calm } from '../tokens';
 import { SQUAT_FRAMES, SQUAT_LOW_RATIO, SQUAT_RATIO } from './squat-tokens';
 
 const spoken = (label?: string) => (label ? { accessible: true, accessibilityRole: 'image' as const, accessibilityLabel: label }
@@ -11,7 +13,7 @@ const spoken = (label?: string) => (label ? { accessible: true, accessibilityRol
 /** The credit the shared person carries. It belongs on every page that shows them. */
 export const FIGURE_CREDIT = 'BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International';
 export function FigureCredit() {
-  return <W role="caption" shade="soft" style={s.credit} testID="figure-credit">{FIGURE_CREDIT}</W>;
+  return <TextCap.Provider value={calm.pictureText}><W role="caption" shade="soft" style={s.credit} testID="figure-credit">{FIGURE_CREDIT}</W></TextCap.Provider>;
 }
 
 /** One moment of the way down: 0 is standing, `SQUAT_FRAMES - 1` the lowest point. */

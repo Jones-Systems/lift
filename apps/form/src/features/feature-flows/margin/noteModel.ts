@@ -39,7 +39,9 @@ export const KEPT_NOTE: NoteDraft = {
 
 /** What the copied workout screen shows. */
 export const SAMPLE_SCREEN = {
-  exercise: 'Back squat', place: 'Exercise 2 of 5', rest: '1:24', restShare: 0.62,
+  exercise: 'Back squat', place: 'Exercise 2 of 5', next: 'Bench press',
+  /** Seconds of rest left when the person came to report, and in a whole rest. */
+  restLeft: 84, restWhole: 135,
   sets: ['done', 'done', 'now', 'next'], load: [['60', 'kg'], ['8', 'reps']], button: 'Done',
 } as const;
 export const DETAILS: readonly { label: string; value: string }[] = [
