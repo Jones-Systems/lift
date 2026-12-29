@@ -7,11 +7,11 @@ import { createBody, type AnatomyHeader } from '../../shared/figure3d/body';
 import { STRIDE, type Track } from '../../shared/figure3d/track';
 import { readFigure, type Figure, type FigureHeader } from './asset';
 import { GROUPS, JOINT_IDS, JOINT_SLOTS, JOINTS } from './groups';
-import { BUILD, LOOKS, type Look } from './looks';
+import { BUILD, LOOKS, WALLS, type Look, type Wall } from './looks';
 import { Mover } from './mover';
 import { poseFile } from './moves';
 import { Overlay, type Ring } from './overlay';
-import { FormRenderer, makeCast, SEAT, type Bounds, type Cast, type Lights, type View } from './renderer';
+import { FormRenderer, makeCast, rgb, SEAT, type Bounds, type Cast, type Lights, type View } from './renderer';
 import type { BodyStageProps, Group, JointId, PoseId, Shot } from './stageProps';
 
 export type StageOptions = Omit<BodyStageProps, 'label' | 'testID' | 'onPick' | 'onTurn' | 'onLive'>;
@@ -20,7 +20,7 @@ export type StageEvents = { onPick?: BodyStageProps['onPick']; onTurn?: () => vo
 const RAD = Math.PI / 180;
 /** Height of the free part of the screen at one metre, in metres. A long lens: proportions stay true and the near side does not loom. */
 const LENS = 0.27;
-const TRAVEL_MS = 900, FRAME_MS = 700, LIGHT_MS = 500, NEXT_LIGHT_MS = 90, LOOK_MS = 700;
+const TRAVEL_MS = 900, FRAME_MS = 700, LIGHT_MS = 500, NEXT_LIGHT_MS = 90, LOOK_MS = 700, WALL_MS = 1200;
 const TURN_PER_POINT = 0.0095, BREATH_MS = 5600, BREATH = 0.0065, /** A body left alone stands quite still after this long, and the clock stops. */ REST_MS = 60000;
 /** Movements worth solving while nothing else happens. */
 const LIKELY: readonly PoseId[] = ['sit-to-stand', 'bodyweight-hinge', 'step-back-lunge', 'bodyweight-calf-raise', 'reach-up'];
@@ -53,7 +53,10 @@ class Dimmer {
   step(ms: number): boolean { if (this.t >= 1) return false; this.t = Math.min(1, this.t + ms / this.ms); this.now = mix(this.a, this.goal, ease(Math.max(0, this.t))); return true; }
 }
 
-type Extent = { y1: number; z0: number; z1: number; r: number };
+type Extent = { y1: number; u0: number; u1: number; z0: number; z1: number };
+/** The wall as nine numbers, so that one colour can turn into another. */
+const numbers = (w: Wall): number[] => [w.edge, w.core, w.quiet].flatMap(rgb);
+const hexOf = (c: readonly number[]): string => `#${c.map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('')}`;
 const same = (a: readonly unknown[] | undefined, b: readonly unknown[] | undefined): boolean => (a ?? []).join() === (b ?? []).join();
 
 export class BodyEngine {
@@ -66,20 +69,21 @@ export class BodyEngine {
   private readonly frame = { top: new Glide(0), bottom: new Glide(0), left: new Glide(0), right: new Glide(0) };
   private readonly mains = GROUPS.map(() => new Dimmer()); private readonly helps = GROUPS.map(() => new Dimmer()); private readonly marks = new Map<JointId, Dimmer>(JOINT_IDS.map((j) => [j, new Dimmer()])); private readonly seat = new Dimmer();
   private readonly lights: Lights = { main: new Float32Array(GROUPS.length), help: new Float32Array(GROUPS.length), joints: new Float32Array(JOINT_SLOTS * 4), jointOn: new Float32Array(JOINT_SLOTS), halo: 1 };
-  private from: Look; private to: Look; private readonly room = new Glide(1); private dip = 1; private pending: (() => void) | null = null;
-  private box: Bounds = { y0: 0, y1: 1.8, z0: -0.4, z1: 0.4, r: 0.6 }; private boxOf: Track | null = null; private readonly extents = new Map<string, Extent>();
+  private wallFrom: number[]; private wallTo: number[]; private wall: Wall; private readonly wallTurn = new Glide(1); private from: Look; private to: Look; private readonly room = new Glide(1); private dip = 1; private pending: (() => void) | null = null;
+  private box: Bounds = { y0: 0, y1: 1.8, z0: -0.4, z1: 0.4, r: 0.6 }; private boxOf: Track | null = null;
   private raf = 0; private last = 0; private dirty = true; private seen = true; private alone = 0; private breath = 0; private slow = 0; private heavy = 0; private sharp: number; private readonly sharpest = Math.min(2, window.devicePixelRatio || 1); private gone = false; private live = false; private idle = 0;
+  /** The first look round had to wait, because the screen had no size yet. */ private owed = false;
   private spin = 0; private readonly watch: IntersectionObserver; private readonly resize: ResizeObserver; private readonly shown = (): void => { if (!document.hidden) this.wake(); };
 
   constructor(private readonly host: HTMLElement, private readonly figure: Figure, cast: Cast, options: StageOptions, readonly events: StageEvents) {
     const body = createBody(anatomy as unknown as AnatomyHeader); this.bones = body.names; this.options = options;
-    Object.assign(this.canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'grab', userSelect: 'none', webkitUserSelect: 'none', webkitTapHighlightColor: 'transparent' });
+    Object.assign(this.canvas.style, { opacity: '0', transition: 'opacity 320ms ease', position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'grab', userSelect: 'none', webkitUserSelect: 'none', webkitTapHighlightColor: 'transparent' });
     this.renderer = new FormRenderer(this.canvas, figure, body, cast); this.sharp = this.sharpest; this.mover = new Mover(body, figure.bind); this.overlay = new Overlay(this.renderer, figure);
-    host.append(this.canvas, this.overlay.svg); this.from = this.to = LOOKS[options.look]; this.renderer.onRestored = () => this.wake();
+    host.append(this.canvas, this.overlay.svg); this.from = this.to = LOOKS[options.look]; this.wall = WALLS[options.look][options.wall ?? 'green']; this.wallFrom = this.wallTo = numbers(this.wall); this.renderer.onRestored = () => this.wake();
     // The next pose must not come up outside the picture: the camera has gone most of the way to it by then, and settles as it appears.
     this.mover.onSwap = () => { const c = this.cam; for (const g of [c.size, c.x, c.y, c.z]) { const goal = g.goal; g.jump(mix(g.now, goal, 0.9)); g.to(goal, this.options.reduceMotion ? 0 : 600); } };
     this.watch = new IntersectionObserver((e) => { this.seen = e[e.length - 1].isIntersecting; if (this.seen) this.wake(); }); this.watch.observe(this.canvas);
-    this.resize = new ResizeObserver(() => { this.aim(false); this.wake(); }); this.resize.observe(this.canvas); document.addEventListener('visibilitychange', this.shown); this.gestures(); this.set(options);
+    this.resize = new ResizeObserver(() => { const owed = this.owed; this.owed = false; this.aim(owed, owed); this.wake(); }); this.resize.observe(this.canvas); document.addEventListener('visibilitychange', this.shown); this.gestures(); this.set(options);
   }
   dispose(): void { this.gone = true; cancelAnimationFrame(this.raf); window.clearTimeout(this.idle); this.watch.disconnect(); this.resize.disconnect(); document.removeEventListener('visibilitychange', this.shown); this.canvas.remove(); this.overlay.svg.remove(); this.renderer.dispose(); }
 
@@ -88,6 +92,7 @@ export class BodyEngine {
     const was = this.options, first = this.first, calm = o.reduceMotion; this.options = o; this.first = false; this.alone = 0;
     if (first || o.pose !== was.pose || o.mode !== was.mode || o.at !== was.at || calm !== was.reduceMotion) this.mover.set(this.mover.track(o.pose, poseFile(o.pose)), o.mode, clamp(o.at ?? 0, 0, 1), calm);
     if (o.look !== this.to.id) { this.from = this.room.now < 0.5 ? this.from : this.to; this.to = LOOKS[o.look]; this.room.jump(0); this.room.to(1, calm ? 1 : LOOK_MS); }
+    const wall = WALLS[o.look][o.wall ?? 'green']; if (wall !== this.wall) { this.wallFrom = this.wallNow(); this.wallTo = numbers(wall); this.wall = wall; this.wallTurn.jump(0); this.wallTurn.to(1, calm ? 0 : o.look !== was.look ? LOOK_MS : WALL_MS); }
     // New lights come up one after another, the main ones first. The old ones go out together.
     let wait = 0; const power = o.strength ?? 1, late = (d: Dimmer) => { if (first || calm || d.goal > 0) return 0; wait += NEXT_LIGHT_MS; return wait - NEXT_LIGHT_MS; };
     const light = (all: Dimmer[], lit: readonly Group[]) => { for (const g of lit) { const d = all[GROUPS.indexOf(g)]; if (d) d.to(power, calm ? 200 : LIGHT_MS, late(d)); } GROUPS.forEach((g, i) => { if (!lit.includes(g)) all[i].to(0, calm ? 200 : LIGHT_MS * 0.8, 0); }); };
@@ -102,34 +107,40 @@ export class BodyEngine {
   /** Solves one likely movement while the page has nothing else to do, so that changing to it is instant. */
   private prepare(): void {
     const next = LIKELY.find((p) => !this.mover.knows(p)); if (this.gone || !next) return;
-    if (!this.mover.busy && !this.travelling) this.mover.track(next, poseFile(next)); this.idle = window.setTimeout(() => this.prepare(), 260);
+    if (!this.mover.busy && !this.travelling && !this.finger) this.mover.track(next, poseFile(next)); this.idle = window.setTimeout(() => this.prepare(), 260);
   }
 
-  /** How much room the body takes, at one moment or over a whole repetition. Arms may reach past it: a picture should not shrink because someone lifts an arm. */
-  private extent(track: Track, row: Float32Array | null, beside: boolean): Extent {
-    const e: Extent = { y1: 0, z0: 9, z1: -9, r: 0 }, wide = { z0: 9, z1: -9, r: 0 }, key = row ? '' : `${track.id}${beside ? '-beside' : ''}`, hit = key ? this.extents.get(key) : undefined; if (hit) return hit;
-    const data = row ?? track.data;
-    for (let s = 0; s < (row ? 1 : track.samples); s += 6) for (let b = 0; b < track.bones; b += 1) {
-      const n = this.bones[b], o = s * track.row + b * STRIDE + 4, [x, y, z] = [Math.abs(data[o]), data[o + 1], data[o + 2]], hand = /^(ulna|rad|hand|th[ABC]|[imrl]\d|elbH)/.test(n);
-      e.y1 = Math.max(e.y1, y + (n === 'head' ? 0.215 : hand ? 0.06 : 0.12)); const w = hand ? wide : e; w.z0 = Math.min(w.z0, z - 0.12); w.z1 = Math.max(w.z1, z + 0.14); w.r = Math.max(w.r, x + 0.1);
+  /**
+   * How much room the body takes seen from one side, at one moment or over a whole repetition: how high it reaches, how far it
+   * goes to either side of its middle, and how deep it is. Words beside the body leave it little room, so there the arms may
+   * reach over their edge: a picture should not shrink because someone lifts an arm.
+   */
+  private extent(track: Track, row: Float32Array | null, yaw: number, beside: boolean): Extent {
+    const e: Extent = { y1: 0, u0: 9, u1: -9, z0: 9, z1: -9 }, arms = { u0: 9, u1: -9 }, data = row ?? track.data, c = Math.cos(yaw), s = Math.sin(yaw), arm = this.bones.map((n) => /^(ulna|rad|hand|th[ABC]|[imrl]\d|elbH)/.test(n));
+    for (let f = 0; f < (row ? 1 : track.samples); f += 6) for (let b = 0; b < track.bones; b += 1) {
+      const o = f * track.row + b * STRIDE + 4, x = data[o], y = data[o + 1], z = data[o + 2], u = x * c - z * s, w = arm[b] ? arms : e, skin = arm[b] ? 0.05 : 0.085;
+      e.y1 = Math.max(e.y1, y + (arm[b] ? 0.06 : 0.12)); w.u0 = Math.min(w.u0, u - skin); w.u1 = Math.max(w.u1, u + skin); e.z0 = Math.min(e.z0, z); e.z1 = Math.max(e.z1, z);
+      // The skull goes on past its joint, along the neck.
+      if (this.bones[b] === 'head') { const n = f * track.row + this.bones.indexOf('neckB') * STRIDE + 4, d = [0, 1, 2].map((k) => data[o + k] - data[n + k]), l = 0.2 / (Math.hypot(...d) || 1), top = u + (d[0] * c - d[2] * s) * l; e.y1 = Math.max(e.y1, y + d[1] * l + 0.02, y + 0.12); e.u0 = Math.min(e.u0, top - 0.03); e.u1 = Math.max(e.u1, top + 0.03); }
     }
-    // Words beside the body leave it little room, so there it may reach over their edge.
-    const reach = beside ? 0.2 : 0.92; e.z0 = Math.min(e.z0, mix(e.z0, wide.z0, reach)); e.z1 = Math.max(e.z1, mix(e.z1, wide.z1, reach)); e.r = Math.max(e.r, mix(e.r, wide.r, reach));
-    if (track.id === 'sit-to-stand') { e.z0 = Math.min(e.z0, SEAT.back - SEAT.half[1] * (beside ? 0.3 : 1)); e.r = Math.max(e.r, SEAT.half[0]); }
-    if (track.hasBar) { e.r = Math.max(e.r, 0.5); if (!row) for (let s = 0; s < track.samples; s += 6) e.y1 = Math.max(e.y1, data[s * track.row + track.bones * STRIDE + 1] + 0.24); } if (key) this.extents.set(key, e); return e;
+    const reach = beside ? 0.2 : 1; e.u0 = Math.min(e.u0, mix(e.u0, arms.u0, reach)); e.u1 = Math.max(e.u1, mix(e.u1, arms.u1, reach));
+    const add = (x: number, z: number) => { const u = x * c - z * s; e.u0 = Math.min(e.u0, u); e.u1 = Math.max(e.u1, u); };
+    if (track.id === 'sit-to-stand') for (const x of [-1, 1]) for (const z of [-1, beside ? 0 : 1]) add(x * SEAT.half[0], SEAT.back - z * SEAT.half[1]);
+    if (track.hasBar) { for (const x of [-0.5, 0.5]) add(x, (e.z0 + e.z1) / 2); for (let f = 0; f < (row ? 1 : track.samples); f += 6) e.y1 = Math.max(e.y1, data[f * track.row + track.bones * STRIDE + 1] + 0.24); }
+    return e;
   }
   /** Points the camera at what the screen wants to show. `turn` also takes it round to the asked side; without it the camera stays on the side where the person left it. */
   private aim(turn: boolean, cut = false): void {
-    const o = this.options, track = this.mover.chosen, W = this.canvas.clientWidth, H = this.canvas.clientHeight; if (!track || W < 2 || H < 2) return;
+    const o = this.options, track = this.mover.chosen, W = this.canvas.clientWidth, H = this.canvas.clientHeight; if (!track) return; if (W < 2 || H < 2) { this.owed ||= turn; return; }
     const calm = o.reduceMotion, ms = cut ? 0 : TRAVEL_MS, { cam, frame } = this, s = o.shot; let go = ms;
     if (turn) { const now = cam.yaw.now, far = Math.atan2(Math.sin(s.turn * RAD - now), Math.cos(s.turn * RAD - now)); go = cut ? 0 : mix(TRAVEL_MS, TRAVEL_MS * 1.3, Math.abs(far) / Math.PI); cam.yaw.to(now + far, go); cam.pitch.to((s.tilt ?? 4) * RAD, go); this.spin = 0; }
     const edges = [o.top, o.bottom, o.left ?? 0, o.right ?? 0]; [frame.top, frame.bottom, frame.left, frame.right].forEach((g, i) => g.to(edges[i], cut || calm ? 0 : FRAME_MS));
     const roomH = Math.max(120, H - o.top - o.bottom), roomW = Math.max(110, W - edges[2] - edges[3]), held = o.mode === 'hold' || calm, depth = o.mode === 'hold' ? clamp(o.at ?? 0, 0, 1) : 1;
-    const row = held ? this.mover.pose(track, depth) : null, e = this.extent(track, row, edges[2] + edges[3] > 0), yaw = cam.yaw.goal, across = Math.abs(Math.cos(yaw)), along = Math.abs(Math.sin(yaw)), deep = (e.z1 - e.z0) / 2;
-    const tall = e.y1 * 1.05, wide = 2 * (across * e.r + along * deep);
+    const row = held ? this.mover.pose(track, depth) : null, yaw = cam.yaw.goal, beside = edges[2] + edges[3] > 0, e = this.extent(track, row, yaw, beside), deep = (e.z1 - e.z0) / 2, tall = e.y1 * 1.05, wide = (e.u1 - e.u0) * (beside ? 0.9 : 1.12);
     // A held moment may fill the picture a little more than a whole repetition does, but a body that sits must not look like a giant.
-    const whole = Math.max(tall, wide * roomH / roomW * (edges[2] + edges[3] > 0 ? 0.88 : 0.97), held ? 1.45 : 0) + across * deep * LENS, close = Math.max(0.4, s.close ?? 1), near = s.on && s.on !== 'whole' ? ease(clamp((close - 1) / 0.35, 0, 1)) : 0;
-    const middle = [0, mix(e.y1 * 1.02, whole, 0.45) / 2 - 0.02, (e.z0 + e.z1) / 2], part = near ? this.part(s.on!, track, row) : middle;
+    const whole = Math.max(tall, wide * roomH / roomW, held ? 1.45 : 0) + Math.abs(Math.cos(yaw)) * deep * LENS, close = Math.max(0.4, s.close ?? 1), near = s.on && s.on !== 'whole' ? ease(clamp((close - 1) / 0.35, 0, 1)) : 0;
+    // A standing body has its feet near the lower edge of the free part. One that lies or bends low has its middle in the middle.
+    const mid = (e.z0 + e.z1) / 2, aside = (e.u0 + e.u1) / 2 + mid * Math.sin(yaw), upright = clamp((tall / whole - 0.62) / 0.2, 0, 1), middle = [aside * Math.cos(yaw), mix(e.y1 * 1.02, whole, 0.45 * upright) / 2 - 0.02 * upright, mid - aside * Math.sin(yaw)], part = near ? this.part(s.on!, track, row) : middle;
     const put: [Glide, number][] = [[cam.size, Math.log(whole / close)], [cam.x, mix(middle[0], part[0], near)], [cam.y, mix(middle[1], part[1], near)], [cam.z, mix(middle[2], part[2], near)]]; for (const [g, x] of put) g.to(x, calm ? 0 : go);
   }
   /** The middle of a part of the body, at a held moment or half way through a repetition. */
@@ -139,9 +150,10 @@ export class BodyEngine {
     const all = rows.flatMap((r) => list.map((n) => at(r, n))); return [0, 1, 2].map((k) => all.reduce((sum, p) => sum + p[k], 0) / all.length + (k === 1 ? up : 0));
   }
 
+  private wallNow(): number[] { const k = this.wallTurn.now; return this.wallFrom.map((x, i) => mix(x, this.wallTo[i], k)); }
   private get travelling(): boolean { return Object.values(this.cam).some((g) => g.moving); }
   /** Whether the picture has come to rest. For checks and pictures. */
-  get settled(): boolean { return this.live && !this.travelling && !Object.values(this.frame).some((g) => g.moving) && !this.mover.busy && !this.pending && this.dip === 1 && [...this.mains, ...this.helps, ...this.marks.values(), this.seat].every((d) => d.now === d.goal) && Math.abs(this.spin) < 0.0005; }
+  get settled(): boolean { return this.live && !this.travelling && !Object.values(this.frame).some((g) => g.moving) && !this.wallTurn.moving && !this.room.moving && !this.mover.busy && !this.pending && this.dip === 1 && [...this.mains, ...this.helps, ...this.marks.values(), this.seat].every((d) => d.now === d.goal) && Math.abs(this.spin) < 0.0005; }
   /** Whether the body only stands or holds still. */
   private get quiet(): boolean { return this.options.mode === 'hold' || this.options.pose === 'stand' || this.options.reduceMotion; }
   /** Where the camera stands, for checks. */
@@ -153,7 +165,7 @@ export class BodyEngine {
     // A body that only breathes is drawn half as often.
     if (breathing && !this.dirty && this.last && gap < 30 && this.settled) { this.raf = requestAnimationFrame(this.tick); return; }
     const ms = Math.min(gap, 220); this.last = now; this.alone += ms; let more = this.mover.advance(Math.min(ms, 100));
-    for (const g of [...Object.values(this.cam), ...Object.values(this.frame), this.room]) if (g.step(ms)) more = true;
+    for (const g of [...Object.values(this.cam), ...Object.values(this.frame), this.room, this.wallTurn]) if (g.step(ms)) more = true;
     for (const d of [...this.mains, ...this.helps, ...this.marks.values(), this.seat]) if (d.step(ms)) more = true;
     if (!this.finger && Math.abs(this.spin) > 0.0005) { this.cam.yaw.jump(this.cam.yaw.now + this.spin * ms / 16); this.spin *= Math.exp(-ms / 240); more = true; }
     // For less motion the camera does not travel: the light goes down, the view changes, the light comes up.
@@ -167,7 +179,7 @@ export class BodyEngine {
       if (breathing && gap > 60 && gap < 400 && this.settled && (this.heavy += 1) > 12) this.alone = REST_MS;
       if (this.slow > 14) { this.slow = 0; if (this.sharp > 1.25) this.sharp = Math.max(1.25, this.sharp - 0.25); else if (this.lights.halo) this.lights.halo = 0; else this.sharp = 1; }
     }
-    if (!this.live) { this.live = true; this.events.onLive?.(); }
+    if (!this.live) { this.live = true; this.canvas.style.opacity = '1'; this.events.onLive?.(); }
     if (more || this.dirty) this.raf = requestAnimationFrame(this.tick); else if (this.renderer.scale < this.sharpest && this.fixedScale === null && this.settled && this.quiet) this.paint(0);
   };
 
@@ -188,9 +200,11 @@ export class BodyEngine {
     // Of two marks that lie behind one another only the nearer one keeps its ring.
     for (const a of rings) for (const b of rings) if (a !== b && a.on && b.on && Math.hypot(a.x - b.x, a.y - b.y) < Math.min(a.r, b.r) * 0.9 && a.r < b.r) a.on = 0;
     const k = this.room.now, look = k < 0.5 ? this.from : this.to, visible = Math.min(now.opacity, this.dip), room = view.h - frame.top.now - frame.bottom.now;
+    // Where the head or a raised hand stands higher than the free part, the body fades into the wall before the words begin.
+    const wall = this.wallNow(), peak = Math.min(...['head', 'handL', 'handR'].map((n) => { const o = this.bones.indexOf(n) * STRIDE + 4; return this.renderer.place([now.row[o], now.row[o + 1] + 0.16, now.row[o + 2]], view).y; })), cut = ease(clamp((frame.top.now - 4 - peak) / 36, 0, 1));
     const middle = [(frame.left.now + view.w - frame.right.now) / 2, frame.top.now + room * 0.42] as const, soft = (x: number) => x > 1 ? x : -60;
-    this.renderer.render(visible < 1 ? { ...now, opacity: visible } : now, view, lights, { from: this.from, to: this.to, mix: k, pool: [middle[0], middle[1], Math.max(view.w * 0.72, room * 0.8)], veil: [soft(frame.top.now), soft(frame.bottom.now), soft(frame.left.now), soft(frame.right.now)], breath: this.breath * BREATH, seat: this.seat.now * visible }, this.box);
-    return this.overlay.draw(view, now.version, { top: frame.top.now, bottom: frame.bottom.now, left: frame.left.now, right: frame.right.now }, ms, visible, look.ink, look.line, look.quiet, look.ring, rings, this.options.reduceMotion, !this.cam.yaw.hurried && !this.cam.size.hurried);
+    this.renderer.render(visible < 1 ? { ...now, opacity: visible } : now, view, lights, { from: this.from, to: this.to, mix: k, edge: wall.slice(0, 3), core: wall.slice(3, 6), pool: [middle[0], middle[1], Math.max(view.w * 0.72, room * 0.8)], veil: [soft(frame.top.now) + cut * 62, soft(frame.bottom.now), soft(frame.left.now), soft(frame.right.now)], breath: this.breath * BREATH, seat: this.seat.now * visible }, this.box);
+    return this.overlay.draw(view, now.version, { top: frame.top.now + cut * 44, bottom: frame.bottom.now, left: frame.left.now, right: frame.right.now }, ms, visible, look.ink, look.line, hexOf(wall.slice(6)), look.ring, rings, this.options.reduceMotion, !this.cam.yaw.hurried && !this.cam.size.hurried, now.track.bench?.height ?? 0);
   }
   /** Everything that can throw a shadow during a repetition, soft tissue included. */
   private bounds(t: Track): Bounds {

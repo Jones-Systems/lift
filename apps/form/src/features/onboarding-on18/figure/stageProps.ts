@@ -22,6 +22,8 @@ export type Shot = Readonly<{
 }>;
 
 export type StageLook = 'gallery' | 'clear';
+/** The colour of the light on the wall. All three are equally dark, so words keep their contrast. */
+export type StageWall = 'green' | 'sea' | 'dusk';
 
 /** One small mark standing on the body, such as an area to go easy on. */
 export type JointId = 'neck' | 'shoulder' | 'upper-back' | 'lower-back' | 'elbow-wrist' | 'hip' | 'knee' | 'ankle-foot';
@@ -38,6 +40,8 @@ export type BodyStageProps = Readonly<{
   strength?: number;
   shot: Shot;
   look: StageLook;
+  /** Changes slowly, as light does over a day. Default `green`. */
+  wall?: StageWall;
   /** Points at the top and bottom covered by words. The body is framed between them; the wall fills the whole screen. */
   top: number;
   bottom: number;

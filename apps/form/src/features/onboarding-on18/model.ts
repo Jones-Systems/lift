@@ -39,8 +39,9 @@ export type Answers = Readonly<{
   days: readonly Day[]; minutes: Minutes; areas: readonly AreaId[]; areasNone: boolean; worsening: 'no' | 'yes' | 'unsure' | null;
   /** Exercise chosen by hand for a slot, and repetitions changed by hand: `slot:set` → reps. */
   swaps: Readonly<Partial<Record<SlotId, string>>>; reps: Readonly<Record<string, number>>;
+  /** Weights set by hand, in the chosen unit: `move:set` → weight. A set without one follows the set before it. */ weights: Readonly<Record<string, number>>;
 }>;
-export const EMPTY: Answers = { goals: [], experience: null, age: null, units: 'lb', place: null, tools: [], days: [0, 3], minutes: 30, areas: [], areasNone: false, worsening: null, swaps: {}, reps: {} };
+export const EMPTY: Answers = { goals: [], experience: null, age: null, units: 'lb', place: null, tools: [], days: [0, 3], minutes: 30, areas: [], areasNone: false, worsening: null, swaps: {}, reps: {}, weights: {} };
 /** What a reviewer sees when a later screen is opened directly. */
 export const SAMPLE: Answers = { ...EMPTY, goals: ['stairs'], experience: 'returning', age: '50', place: 'home', tools: ['dumbbells'], days: [0, 2, 4], areas: ['knee'], worsening: 'no' };
 
@@ -74,13 +75,13 @@ export const MOMENTS: readonly Moment[] = [
     plan: { slot: 'hinge', pose: 'bodyweight-hinge', shot: { turn: 118 }, title: 'Why a hip exercise', text: 'It has no stairs in it, yet it trains the same hip muscles. That is why it is in a plan for someone who wants easier stairs.' } },
   { id: 'chair', label: 'Low chair', goal: 'joints', light: { main: ['quads', 'gluteMax'], help: ['adductors', 'erectors'] },
     life: { pose: 'sit-to-stand', at: 0.85, shot: { turn: 74 }, title: 'Out of a low chair', text: 'Standing up without using your hands is a squat. A low sofa or a car seat asks for the same thing.' },
-    plan: { slot: 'squat', pose: 'sit-to-stand', shot: { turn: 48 }, title: 'The same thing, on purpose', text: 'You practise it from a height that suits you, then go a little lower or add weight when it feels easy.' } },
+    plan: { slot: 'squat', pose: 'sit-to-stand', shot: { turn: 48 }, title: 'The same thing, on purpose', text: 'You practice it from a height that suits you, then go a little lower or add weight when it feels easy.' } },
   { id: 'bags', label: 'Heavy bags', goal: 'carry', light: { main: ['gluteMax', 'hams', 'lats'], help: ['erectors', 'forearm', 'trapMid'] },
     life: { pose: 'bodyweight-hinge', at: 0.9, shot: { turn: 104 }, title: 'Bags from the car', text: 'The lift comes from the back of the hips. Your back holds steady and your hands hang on.' },
     plan: { slot: 'pull', pose: 'bent-over-row', shot: { turn: 138 }, title: 'What gets you ready', text: 'A row trains the back and the grip while the hips hold you in place, just as they do at the car.' } },
   { id: 'shelf', label: 'High shelf', goal: null, light: { main: ['deltFront', 'deltSide'], help: ['triceps', 'trapUpper', 'abs'] },
     life: { pose: 'reach-up', at: 1, shot: { turn: 30 }, title: 'A heavy dish on a high shelf', text: 'The shoulders lift, the arms finish, and the middle of your body keeps you upright.' },
-    plan: { slot: 'press', pose: 'overhead-press', shot: { turn: 34 }, title: 'Practised with less at stake', text: 'You press a weight you choose, a few times, well short of your limit. The dish asks for the same muscles.' } },
+    plan: { slot: 'press', pose: 'overhead-press', shot: { turn: 34 }, title: 'Practiced with less at stake', text: 'You press a weight you choose, a few times, well short of your limit. The dish asks for the same muscles.' } },
   { id: 'floor', label: 'Off the floor', goal: 'steady', light: { main: ['quads', 'gluteMax'], help: ['hams', 'gluteMed', 'calves'] },
     life: { pose: 'step-back-lunge', at: 1, shot: { turn: 70 }, title: 'Up from one knee', text: 'After gardening or playing on the floor, this is the last part of getting up: one foot flat, then push.' },
     plan: { slot: 'lunge', pose: 'step-back-lunge', shot: { turn: 52 }, title: 'The same path, both ways', text: 'You go down with control and come up again, holding a counter if you like.' } },
@@ -110,7 +111,7 @@ export const PERIODS = (age: AgeId | null): readonly Period[] => [
 ];
 
 export const PLACES: readonly { id: PlaceId; label: string; tools: readonly Tool[] }[] = [
-  { id: 'home', label: 'At home', tools: [] }, { id: 'gym', label: 'At a gym', tools: ['dumbbells', 'barbell', 'bands'] }, { id: 'away', label: 'Travelling', tools: [] },
+  { id: 'home', label: 'At home', tools: [] }, { id: 'gym', label: 'At a gym', tools: ['dumbbells', 'barbell', 'bands'] }, { id: 'away', label: 'Traveling', tools: [] },
 ];
 export const TOOLS: readonly { id: Tool; label: string }[] = [{ id: 'dumbbells', label: 'Dumbbells' }, { id: 'bands', label: 'Bands' }, { id: 'barbell', label: 'Barbell' }];
 export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
@@ -165,7 +166,7 @@ export const moveOf = (id: string): Move => MOVES.find((m) => m.id === id)!;
 /** What each part is for, in a day rather than in a gym. */
 export const PURPOSE: Record<SlotId, string> = {
   squat: 'For getting out of chairs, cars and low sofas.', hinge: 'For lifting things off the floor with your hips doing the work.', push: 'For heavy doors, and for getting yourself up off the floor.',
-  pull: 'For carrying, opening and pulling things toward you.', press: 'For anything that lives above your shoulders.', lunge: 'For stairs, kerbs and getting up from one knee.',
+  pull: 'For carrying, opening and pulling things toward you.', press: 'For anything that lives above your shoulders.', lunge: 'For stairs, curbs and getting up from one knee.',
   calf: 'For the push in every step, and for steadiness.', core: 'For holding steady while your arms and legs work.', raise: 'For reaching out with something in your hand.',
 };
 const GOAL_SLOTS: Record<GoalId, readonly SlotId[]> = { stairs: ['squat', 'hinge', 'lunge', 'calf'], carry: ['hinge', 'pull', 'core'], steady: ['calf', 'lunge', 'squat', 'core'], joints: ['squat', 'hinge', 'core'], muscle: ['squat', 'push', 'pull', 'press', 'raise'], return: ['squat', 'push', 'pull', 'hinge'] };
@@ -208,6 +209,11 @@ export function versionOf(slot: SlotId, a: Answers): { move: Move | null; becaus
 
 export type SetPlan = Readonly<{ key: string; reps: number }>;
 export type Part = Readonly<{ slot: SlotId; move: Move; sets: readonly SetPlan[]; why: string; eased?: string }>;
+/** The weight of one set: its own, or the one of the nearest set before it. */
+export const weightOf = (p: Part, i: number, a: Answers): number | null => { for (let k = i; k >= 0; k -= 1) { const w = a.weights[p.sets[k].key]; if (w) return w; } return null; };
+export const WEIGHT_STEP = { lb: 5, kg: 2 } as const;
+/** The other unit, rounded to weights that exist. */
+export const inUnits = (weights: Answers['weights'], to: 'lb' | 'kg'): Answers['weights'] => Object.fromEntries(Object.entries(weights).map(([k, w]) => [k, Math.max(WEIGHT_STEP[to], Math.round((to === 'kg' ? w * 0.4536 : w / 0.4536) / WEIGHT_STEP[to]) * WEIGHT_STEP[to])]));
 export type Waiting = Readonly<{ slot: SlotId; name: string; why: string }>;
 export type Workout = Readonly<{ id: 'A' | 'B'; name: string; parts: readonly Part[]; waiting: readonly Waiting[] }>;
 export const setsOf = (a: Answers): number => (a.minutes === 20 || a.experience !== 'regular' ? 2 : 3);
@@ -234,6 +240,16 @@ export const lightOfWorkout = (w: Workout): Light => {
   return { main, help: [...new Set(w.parts.flatMap((p) => p.move.light.help))].filter((g) => !main.includes(g)) };
 };
 
+/** What the coach can say about one movement, taken from the plan's own notes. It answers nothing it was not given. */
+export function coachOn(m: Move, a: Answers): readonly { id: string; ask: string; says: string }[] {
+  const name = (g: Group) => MUSCLE[g].name.toLowerCase(), options = choicesFor(m.slot, a), gentler = options.filter((x) => x.level < m.level || (x.id === 'high-chair' && m.id !== 'high-chair'))[0];
+  return [
+    { id: 'feel', ask: 'Where should I feel it?', says: `Mostly here: ${list(m.light.main.map(name))}. Helping: ${list(m.light.help.map(name))}. Muscles working is expected. Sharp pain, or pain that builds, is a reason to stop.` },
+    { id: 'hard', ask: m.load === 'bodyweight' ? 'How hard should it be?' : 'How heavy should it be?', says: m.hold ? 'Stop while you could still hold it for about five seconds more, and keep breathing.' : `Finish each set when one or two more would still be possible. ${m.load === 'bodyweight' ? 'If you have more left than that, slow the way down.' : 'If you have more left than that, go up a little next time. If you cannot reach the number, go lighter.'}` },
+    { id: 'easier', ask: 'How do I make it easier?', says: gentler ? `Change to ${gentler.name.toLowerCase()}: ${gentler.cues[0].toLowerCase()}. You can also do fewer, or move through a smaller range.` : 'Do fewer, rest longer, or move through a smaller range. Hold on to something solid whenever you like.' },
+  ];
+}
+
 /** The seven major groups the guideline names, and the muscles on the figure that stand for each. */
 export const MAJOR: readonly { name: string; groups: readonly Group[] }[] = [
   { name: 'legs', groups: ['quads', 'hams', 'calves'] }, { name: 'hips', groups: ['gluteMax', 'gluteMed'] }, { name: 'back', groups: ['lats', 'trapMid', 'erectors'] }, { name: 'middle', groups: ['abs', 'obliques'] },
@@ -252,7 +268,8 @@ export function weekReply(a: Answers): string {
   if (a.days.length === 1) return 'One day counts. The guideline suggests two, and you can add the second whenever you like.';
   if (a.days.length > 4) return `${a.days.length} days leaves little room to recover at the start. Three is plenty, and you can add more later.`;
   if (short.length) return `Most of the body works on two days or more. Your ${list(short)} ${short.length > 1 || short[0].endsWith('s') ? 'get' : 'gets'} less, because of what you left out.`;
-  return `Every major muscle group works on at least ${TIMES[least]}, with rest in between.`;
+  const apart = a.days.every((d) => !a.days.includes(((d + 1) % 7) as Day));
+  return `Every major muscle group works on at least ${TIMES[least]}${apart ? ', with rest in between' : ''}.`;
 }
 
 /** What a change did to the first week, in one sentence, or null when it did nothing. */
@@ -273,7 +290,7 @@ export const MUSCLE: Record<Group, { name: string; does: string }> = {
   deltSide: { name: 'Side of the shoulder', does: 'Lifts your arm out to the side.' }, erectors: { name: 'Lower back', does: 'Holds you upright when you lean and lift.' }, forearm: { name: 'Forearm', does: 'Your grip: jars, bags, handrails.' }, gluteMax: { name: 'Glutes', does: 'Drive you up stairs and out of chairs.' },
   gluteMed: { name: 'Side of the hip', does: 'Keeps your hips level on one leg.' }, hams: { name: 'Hamstrings', does: 'Work with the hips when you bend and lift.' }, lats: { name: 'Lats', does: 'Pull things toward you.' }, neck: { name: 'Neck', does: 'Holds your head steady.' },
   obliques: { name: 'Side of the waist', does: 'Resist twisting when a bag hangs on one side.' }, pecs: { name: 'Chest', does: 'Pushes doors, and you, off the floor.' }, quads: { name: 'Front of the thigh', does: 'Straightens the knee: stairs, chairs, hills.' }, serratus: { name: 'Side of the ribs', does: 'Glides the shoulder blade as you reach.' },
-  shin: { name: 'Shin', does: 'Lifts your toes so they clear a kerb.' }, trapLower: { name: 'Lower shoulder blade', does: 'Steadies the shoulder overhead.' }, trapMid: { name: 'Mid back', does: 'Draws the shoulder blades together.' }, trapUpper: { name: 'Upper back', does: 'Carries the weight of a bag.' }, triceps: { name: 'Back of the arm', does: 'Straightens the elbow when you push up.' },
+  shin: { name: 'Shin', does: 'Lifts your toes so they clear a curb.' }, trapLower: { name: 'Lower shoulder blade', does: 'Steadies the shoulder overhead.' }, trapMid: { name: 'Mid back', does: 'Draws the shoulder blades together.' }, trapUpper: { name: 'Upper back', does: 'Carries the weight of a bag.' }, triceps: { name: 'Back of the arm', does: 'Straightens the elbow when you push up.' },
 };
 
 export type Lesson = Readonly<{ id: string; label: string; source: SourceId; plan: (a: Answers) => string; light: Light; shot: Shot; pose: PoseId; at: number }>;

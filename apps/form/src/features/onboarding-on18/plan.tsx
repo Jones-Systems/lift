@@ -1,10 +1,10 @@
 // The first plan with a reason for every part, and the way into the first workout. A row opens to its cues, its sets
 // and a swap, while the figure above does the movement. Nothing starts without the confirmation.
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { FadeIn } from 'react-native-reanimated';
 import { Icon } from '../shared/icons';
-import { AREAS, choicesFor, DAY_NAMES, moveOf, workoutOf, workoutOn, type Answers, type Day, type Part } from './model';
+import { AREAS, choicesFor, DAY_NAMES, inUnits, weightOf, WEIGHT_STEP, moveOf, workoutOf, workoutOn, type Answers, type Day, type Part } from './model';
 import type { FlowView } from './scene';
 import type { SourceId } from './sources';
 import { Head, Switch, type StepProps } from './steps';
@@ -15,10 +15,18 @@ export const doseOf = (p: Part): string => {
   const reps = [...new Set(p.sets.map((x) => x.reps))].sort((a, b) => a - b), unit = p.move.hold ? 'seconds' : 'reps';
   return `${p.sets.length} sets, ${reps.length > 1 ? `${reps[0]} to ${reps[reps.length - 1]}` : reps[0]} ${unit}`;
 };
-export const loadOf = (p: Part, a: Answers): string => (p.move.load === 'bodyweight' ? 'bodyweight' : p.move.load === 'band' ? 'light band' : a.experience === 'regular' ? 'your usual weight, less a little' : 'a light weight you choose');
+/** The weight in words: what was set by hand, or how to choose one. */
+export const loadOf = (p: Part, a: Answers): string => {
+  const set = [...new Set(p.sets.map((_, i) => weightOf(p, i, a)).filter((x): x is number => x !== null))].sort((x, y) => x - y);
+  return p.move.load === 'light' && set.length ? `${set.length > 1 ? `${set[0]} to ${set[set.length - 1]}` : set[0]} ${a.units}` : loadWords(p, a);
+};
+const loadWords = (p: Part, a: Answers): string => (p.move.load === 'bodyweight' ? 'bodyweight' : p.move.load === 'band' ? 'light band' : a.experience === 'regular' ? 'your usual weight, less a little' : 'a light weight you choose');
 const MIN = { reps: 3, hold: 5 }, MAX = { reps: 20, hold: 60 };
 
-export function PlanStep({ answers, answer, view, setView, undo, openSource }: StepProps) {
+export function PlanStep({ answers, answer, view, setView, undo, openSource, reveal }: StepProps) {
+  const base = useRef(0), rows = useRef<Partial<Record<string, number>>>({}), show = useRef(reveal); show.current = reveal;
+  // An opened row moves to the top of the words, right under the figure that now does the movement.
+  useEffect(() => { if (!view.open) return undefined; const id = setTimeout(() => show.current(base.current + (rows.current[view.open!] ?? 0)), 60); return () => clearTimeout(id); }, [view.open]);
   const w = workoutOf(view.workout, answers), days = answers.days.filter((d) => workoutOn(d, answers) === view.workout).map((d) => DAY_NAMES[d]);
   return (
     <>
@@ -26,8 +34,8 @@ export function PlanStep({ answers, answer, view, setView, undo, openSource }: S
       {answers.days.length > 1 ? <Switch left="Workout A" right="Workout B" on={view.workout === 'B'} onChange={(b) => setView({ workout: b ? 'B' : 'A', open: null })} testID="on18-workout" /> : null}
       <T role="body"><T role="strong">{w.name}.</T> {days.length ? days.join(', ') : ''}</T>
       {undo && !view.open ? <Reply text={undo.text} onUndo={undo.run} /> : null}
-      <View>
-        {w.parts.map((part) => <Row key={part.slot} part={part} answers={answers} open={view.open === part.slot} onToggle={() => setView({ open: view.open === part.slot ? null : part.slot })} answer={answer} undo={undo} openSource={openSource} />)}
+      <View onLayout={(e) => { base.current = e.nativeEvent.layout.y; }}>
+        {w.parts.map((part) => <Row key={part.slot} onPlace={(y) => { rows.current[part.slot] = y; }} part={part} answers={answers} open={view.open === part.slot} onToggle={() => setView({ open: view.open === part.slot ? null : part.slot })} answer={answer} undo={undo} openSource={openSource} />)}
       </View>
       {w.parts.length ? null : <T role="body">Nothing in this workout is right until you have been checked. Your plan is ready when you are.</T>}
       {w.waiting.length ? <View style={v.waiting}><T role="strong">Not in it yet</T>{w.waiting.map((x) => <T key={x.slot} role="body" tone="soft">{x.name}. {x.why}</T>)}</View> : null}
@@ -35,12 +43,11 @@ export function PlanStep({ answers, answer, view, setView, undo, openSource }: S
   );
 }
 
-function Row({ part, answers, open, onToggle, answer, undo, openSource }: { part: Part; answers: Answers; open: boolean; onToggle: () => void; answer: StepProps['answer']; undo: StepProps['undo']; openSource: StepProps['openSource'] }) {
-  const { p, calm } = useLook(), { move } = part, [chosen, setChosen] = useState(0), [swapping, setSwapping] = useState(false), kind = move.hold ? 'hold' : 'reps', step = move.hold ? 5 : 1, now = part.sets[Math.min(chosen, part.sets.length - 1)];
-  const setReps = (n: number) => answer({ reps: { ...answers.reps, [now.key]: Math.max(MIN[kind], Math.min(MAX[kind], n)) } }, `Set ${chosen + 1} is now ${n} ${move.hold ? 'seconds' : 'reps'}.`);
+function Row({ onPlace, part, answers, open, onToggle, answer, undo, openSource }: { onPlace: (y: number) => void; part: Part; answers: Answers; open: boolean; onToggle: () => void; answer: StepProps['answer']; undo: StepProps['undo']; openSource: StepProps['openSource'] }) {
+  const { p, calm } = useLook(), { move } = part, [chosen, setChosen] = useState(0), [swapping, setSwapping] = useState(false);
   const others = choicesFor(part.slot, answers);
   return (
-    <View style={[v.row, open && { backgroundColor: p.quiet }]}>
+    <View onLayout={(e) => onPlace(e.nativeEvent.layout.y)} style={[v.row, open && { backgroundColor: p.quiet }]}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${move.name}, ${doseOf(part)}, ${loadOf(part, answers)}`} onPress={onToggle} testID={`on18-part-${part.slot}`} style={({ pressed }) => [v.rowHead, pressed && { opacity: 0.6 }]}>
         <View style={s.fill}><T role="option">{move.name}</T><T role="small" tone="soft">{doseOf(part)}, {loadOf(part, answers)}</T></View>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size="inline" color={p.ink} />
@@ -49,14 +56,36 @@ function Row({ part, answers, open, onToggle, answer, undo, openSource }: { part
         <Reanimated.View entering={calm ? undefined : FadeIn.duration(pace.reply)} style={v.open}>
           <T role="body">{part.why}{part.eased ? ` ${part.eased}` : ''}</T>
           {move.shownNote ? <T role="small" tone="soft">{move.shownNote}</T> : null}
-          <View style={v.sets} accessibilityRole="radiogroup" accessibilityLabel="Sets">{part.sets.map((x, i) => <Chip key={x.key} label={`${x.reps}${move.hold ? ' s' : ''}`} detail={`Set ${i + 1}`} on={i === chosen} onPress={() => setChosen(i)} style={v.set} testID={`on18-set-${i}`} />)}
-            <View style={v.step}><Round label={`Fewer in set ${chosen + 1}`} icon="minus" onPress={() => setReps(now.reps - step)} testID="on18-fewer" /><Round label={`More in set ${chosen + 1}`} icon="plus" onPress={() => setReps(now.reps + step)} testID="on18-more" /></View></View>
+          <SetEditor part={part} answers={answers} answer={answer} chosen={Math.min(chosen, part.sets.length - 1)} onChoose={setChosen} />
           {undo ? <Reply text={undo.text} onUndo={undo.run} /> : null}
           <View style={v.cues}>{move.cues.map((c) => <T key={c} role="body" tone="soft">{c}</T>)}</View>
           {swapping ? <View accessibilityRole="radiogroup" accessibilityLabel="Swap for">{others.map((o) => <Option key={o.id} label={o.name} detail={o.load === 'bodyweight' ? 'Bodyweight' : o.load === 'band' ? 'Band' : 'With a weight'} on={o.id === move.id} onPress={() => { if (o.id !== move.id) answer({ swaps: { ...answers.swaps, [part.slot]: o.id } }, `${move.name} becomes ${o.name.toLowerCase()}.`); setSwapping(false); }} testID={`on18-swap-${o.id}`} />)}{others.length < 2 ? <T role="small" tone="soft">There is one version for what you have. Add equipment to see more.</T> : null}</View> : null}
           <View style={s.replyActs}><Act label={swapping ? 'Keep this one' : 'Swap this movement'} onPress={() => setSwapping(!swapping)} testID="on18-swap" /><Act label="Why this many" onPress={() => openSource('effort', `Your plan: ${doseOf(part)}, and each set ends when one or two more would still be possible. The number of sets and reps is form’s own starting point.`)} testID="on18-why" /></View>
         </Reanimated.View>
       ) : null}
+    </View>
+  );
+}
+/** Every set of one movement. Tap a set, then change only that one. Used in the plan and while training. */
+export function SetEditor({ part, answers, answer, chosen, onChoose, logged = [] }: { part: Part; answers: Answers; answer: StepProps['answer']; chosen: number; onChoose: (i: number) => void; logged?: readonly string[] }) {
+  const { move } = part, hold = !!move.hold, kind = hold ? 'hold' : 'reps', by = hold ? 5 : 1, now = part.sets[chosen] ?? part.sets[0], unit = hold ? 'seconds' : 'reps', weight = weightOf(part, chosen, answers), jump = WEIGHT_STEP[answers.units];
+  const setReps = (n: number) => { const to = Math.max(MIN[kind], Math.min(MAX[kind], n)); if (to !== now.reps) answer({ reps: { ...answers.reps, [now.key]: to } }, `Set ${chosen + 1} is now ${to} ${unit}.`); };
+  const setWeight = (n: number) => { if (n >= jump) answer({ weights: { ...answers.weights, [now.key]: n } }, `Set ${chosen + 1} is now with ${n} ${answers.units}.`); };
+  return (
+    <View style={v.editor}>
+      <View style={v.sets} accessibilityRole="radiogroup" accessibilityLabel="Sets">{part.sets.map((x, i) => { const w = weightOf(part, i, answers), done = logged.includes(x.key); return <Chip key={x.key} label={`${x.reps}${hold ? ' s' : ''}${w && move.load === 'light' ? ` × ${w} ${answers.units}` : ''}`} detail={done ? 'Logged' : `Set ${i + 1}`} spoken={`Set ${i + 1}, ${x.reps} ${unit}${done ? ', logged' : ''}`} on={i === chosen} onPress={() => onChoose(i)} style={v.set} testID={`on18-set-${i}`} />; })}</View>
+      <Stepper name={hold ? 'Seconds' : 'Reps'} value={`${now.reps}`} onLess={() => setReps(now.reps - by)} onMore={() => setReps(now.reps + by)} testID="on18-reps" set={chosen + 1} />
+      {move.load === 'light' ? <Stepper name="Weight" value={weight ? `${weight}` : 'Not set'} unit={<Act label={answers.units} spoken={`Weights in ${answers.units === 'lb' ? 'pounds' : 'kilograms'}. Change`} onPress={() => { const to = answers.units === 'lb' ? 'kg' : 'lb'; answer({ units: to, weights: inUnits(answers.weights, to) }); }} testID="on18-units" />} onLess={() => setWeight((weight ?? 0) - jump)} onMore={() => setWeight((weight ?? 0) + jump)} testID="on18-weight" set={chosen + 1} /> : null}
+    </View>
+  );
+}
+function Stepper({ name, value, unit, onLess, onMore, testID, set }: { name: string; value: string; unit?: ReactNode; onLess: () => void; onMore: () => void; testID: string; set: number }) {
+  return (
+    <View style={v.stepper}>
+      <View style={v.stepName}><T role="body">{name}</T>{unit}</View>
+      <Round label={`Less, ${name.toLowerCase()} in set ${set}`} icon="minus" onPress={onLess} testID={`${testID}-less`} />
+      <View style={v.value} accessibilityLiveRegion="polite"><T role="heading" style={s.center}>{value}</T></View>
+      <Round label={`More, ${name.toLowerCase()} in set ${set}`} icon="plus" onPress={onMore} testID={`${testID}-more`} />
     </View>
   );
 }
@@ -106,7 +135,7 @@ export const moveName = (id: string) => moveOf(id).name;
 
 const v = StyleSheet.create({
   waiting: { gap: space.xs }, row: { borderRadius: size.radius, marginHorizontal: -space.m }, rowHead: { minHeight: size.target + space.l, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.m, paddingVertical: space.s },
-  open: { paddingHorizontal: space.m, paddingBottom: space.m, gap: space.m }, sets: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, alignItems: 'center' }, set: { minWidth: size.set, paddingHorizontal: space.s }, step: { flexDirection: 'row', gap: space.xs }, cues: { gap: space.xs },
+  open: { paddingHorizontal: space.m, paddingBottom: space.m, gap: space.m }, sets: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, alignItems: 'center' }, set: { minWidth: size.set, paddingHorizontal: space.s }, editor: { gap: space.s }, stepper: { flexDirection: 'row', alignItems: 'center', gap: space.xs }, stepName: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.m }, value: { minWidth: size.set }, cues: { gap: space.xs },
   round: { width: size.target, height: size.target, borderRadius: size.pill, borderWidth: size.line, alignItems: 'center', justifyContent: 'center' }, side: { padding: space.s }, remind: { paddingTop: space.m, paddingLeft: space.m }, tight: { minHeight: size.target, paddingVertical: space.xs },
   list: { gap: space.m }, listRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.m },
 });

@@ -4,7 +4,7 @@ import { Asset } from 'expo-asset';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { BodyEngine, loadFigure } from './engine';
-import { LOOKS } from './looks';
+import { WALLS } from './looks';
 import type { BodyStageProps } from './stageProps';
 import { Stills } from './Stills';
 
@@ -15,7 +15,7 @@ const FIGURE = Asset.fromModule(require('../../../../assets/figure/figure.bin'))
 const asked = (name: string): string | null => { try { return new URLSearchParams(window.location.search).get(name); } catch { return null; } };
 
 export function BodyStage(props: BodyStageProps) {
-  const { look, label, testID, onLive } = props, box = useRef<View | null>(null), engine = useRef<BodyEngine | null>(null), latest = useRef(props); latest.current = props;
+  const { look, wall = 'green', label, testID, onLive } = props, box = useRef<View | null>(null), engine = useRef<BodyEngine | null>(null), latest = useRef(props); latest.current = props;
   const [state, setState] = useState<'loading' | 'live' | 'none'>(() => (asked('3d') === '0' ? 'none' : 'loading'));
   useEffect(() => {
     if (state === 'none') return undefined;
@@ -31,12 +31,15 @@ export function BodyStage(props: BodyStageProps) {
     // The body is made once for each mounted stage. Later changes go through `set`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => { engine.current?.set(props); });
+  useEffect(() => { try { engine.current?.set(props); } catch (error) { console.warn('The body stays as it is:', error); } });
+  // The live body comes up over the picture, and the picture goes once it is covered.
+  const [covered, setCovered] = useState(false);
+  useEffect(() => { if (state !== 'live') return undefined; const wait = setTimeout(() => setCovered(true), 400); return () => clearTimeout(wait); }, [state]);
   useEffect(() => { if (state !== 'loading') onLive?.(state === 'live'); }, [state, onLive]);
   if (state === 'none') return <Stills {...props} />;
   return (
-    <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={label} style={[StyleSheet.absoluteFill, { backgroundColor: LOOKS[look].edge }]}>
-      {state === 'loading' ? <Stills {...props} label="" testID={undefined} /> : null}
+    <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={label} style={[StyleSheet.absoluteFill, { backgroundColor: WALLS[look][wall].edge }]}>
+      {!covered ? <Stills {...props} label="" testID={undefined} /> : null}
       <View ref={box} style={StyleSheet.absoluteFill} />
     </View>
   );

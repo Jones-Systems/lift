@@ -1,19 +1,18 @@
 // The first workout, opened only through the confirmation. The figure keeps moving while a set is logged. In a rest it
 // stands and breathes, and the light in the worked muscles fades as they recover. At the end everything trained lights.
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MUSCLE, RED_FLAGS, choicesFor, workoutOf } from './model';
-import type { Group } from './figure/stageProps';
-import { loadOf } from './plan';
+import { choicesFor, coachOn, RED_FLAGS, weightOf, workoutOf } from './model';
+import { loadOf, SetEditor } from './plan';
 import type { StepProps } from './steps';
-import { size, space } from './tokens';
-import { Act, Button, Option, RoundButton, s, Settle, Sheet, T, useLook } from './ui';
+import { pace, size, space } from './tokens';
+import { Act, Button, Chip, Help, Mark, Option, RoundButton, s, Settle, Sheet, T, useLook } from './ui';
 
 const REST_SECONDS = 60, TICK = 250;
 export function WorkoutScreen({ answers, answer, view, setView, words, onLeave, go }: StepProps & { words: number; onLeave: () => void }) {
-  const { p } = useLook(), insets = useSafeAreaInsets(), w = workoutOf('A', answers), i = Math.min(view.part, w.parts.length - 1), part = w.parts[i], sets = part?.sets.length ?? 0, resting = view.rest !== null;
-  const [help, setHelp] = useState<'menu' | 'unwell' | 'swap' | null>(null), [history, setHistory] = useState(false);
+  const { p, calm } = useLook(), insets = useSafeAreaInsets(), w = workoutOf('A', answers), i = Math.min(view.part, w.parts.length - 1), part = w.parts[i], sets = part?.sets.length ?? 0, resting = view.rest !== null;
+  const [help, setHelp] = useState<'menu' | 'unwell' | 'swap' | 'coach' | null>(null), [asked, setAsked] = useState('feel'), [history, setHistory] = useState(false);
   const total = w.parts.reduce((n, x) => n + x.sets.length, 0), done = (k: number) => w.parts[k].sets.filter((x) => view.log.includes(x.key)).length;
   const isResting = resting && !help, restNow = useLatest(view.rest);
   useEffect(() => {
@@ -21,16 +20,23 @@ export function WorkoutScreen({ answers, answer, view, setView, words, onLeave, 
     const id = setInterval(() => { const left = Math.max(0, (restNow.current ?? 0) - TICK / 1000 / REST_SECONDS); setView({ rest: left > 0 ? left : null }); }, TICK);
     return () => clearInterval(id);
   }, [isResting, setView]);
+  // The end: the figure turns once round and lights each movement's muscles in the order they were trained.
+  useEffect(() => {
+    if (!view.finished || view.lit >= w.parts.length) return undefined;
+    const id = setTimeout(() => setView({ lit: calm ? w.parts.length : view.lit + 1 }), calm ? 0 : pace.finish); return () => clearTimeout(id);
+  }, [calm, setView, view.finished, view.lit, w.parts.length]);
   if (!part) return null;
   const log = () => {
-    const entry = part.sets[view.set]; if (!entry) return; const all = [...new Set([...view.log, entry.key])], lastSet = view.set + 1 >= sets, over = all.length >= total;
-    if (over) { setView({ log: all, finished: true, rest: null }); return; }
+    const entry = part.sets[view.set]; if (!entry) return;
+    if (view.log.includes(entry.key)) { const open = part.sets.findIndex((x) => !view.log.includes(x.key)); if (open >= 0) setView({ set: open }); else step(1); return; }
+    const all = [...new Set([...view.log, entry.key])], lastSet = view.set + 1 >= sets, over = all.length >= total;
+    if (over) { setView({ log: all, finished: true, lit: 0, rest: null }); return; }
     const nextOpen = lastSet ? w.parts.findIndex((x, k) => k !== i && x.sets.some((y) => !all.includes(y.key)) && k > i) : i, to = nextOpen < 0 ? w.parts.findIndex((x) => x.sets.some((y) => !all.includes(y.key))) : nextOpen;
     setView({ log: all, rest: 1, part: to, set: Math.max(0, w.parts[to].sets.findIndex((x) => !all.includes(x.key))) });
   };
   const undoLast = () => { const key = view.log[view.log.length - 1], k = w.parts.findIndex((x) => x.sets.some((y) => y.key === key)); if (k >= 0) setView({ log: view.log.slice(0, -1), rest: null, finished: false, part: k, set: w.parts[k].sets.findIndex((y) => y.key === key) }); };
   const step = (by: number) => { const to = Math.max(0, Math.min(w.parts.length - 1, i + by)), open = w.parts[to].sets.findIndex((x) => !view.log.includes(x.key)); setView({ part: to, set: Math.max(0, open), rest: null }); };
-  const trained = [...new Set(w.parts.flatMap((x) => x.move.light.main))] as Group[], names = trained.map((g) => MUSCLE[g].name.toLowerCase());
+  const left = Math.ceil((view.rest ?? 0) * REST_SECONDS);
   const set = part.sets[view.set], unit = part.move.hold ? 'seconds' : 'reps', logged = view.log.length;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none" testID="on18-workout-screen">
@@ -38,45 +44,63 @@ export function WorkoutScreen({ answers, answer, view, setView, words, onLeave, 
       <View style={o.head}>
         <RoundButton icon="arrow-left" label="Leave the workout" onPress={onLeave} testID="on18-leave" />
         <View style={o.marks} accessibilityRole="tablist" accessibilityLabel="Movements">{w.parts.map((x, k) => (
-          <Pressable key={x.slot} accessibilityRole="tab" accessibilityState={{ selected: k === i }} accessibilityLabel={`${x.move.name}, ${done(k)} of ${x.sets.length} sets logged`} onPress={() => step(k - i)} style={o.markTarget}>
-            <View style={[o.bar, { backgroundColor: p.track }, k === i && o.barNow]}><View style={[o.fill, { backgroundColor: p.lit, width: `${(done(k) / x.sets.length) * 100}%` }]} /></View>
+          <Pressable key={x.slot} accessibilityRole="tab" accessibilityState={{ selected: k === i && !view.finished }} accessibilityLabel={`${x.move.name}, ${done(k)} of ${x.sets.length} sets logged`} onPress={() => step(k - i)} style={o.markTarget}>
+            <View style={o.steps}>{x.sets.map((y) => <View key={y.key} style={[o.bar, { backgroundColor: view.log.includes(y.key) ? p.lit : p.track }, k === i && !view.finished && o.barNow]} />)}</View>
           </Pressable>))}</View>
-        <RoundButton icon="info" label="Something is not right" onPress={() => setHelp('menu')} testID="on18-pause" />
+        {view.finished ? <View style={o.markTarget0} /> : <Help label="Something is not right, or a question" onPress={() => setHelp('menu')} testID="on18-pause" />}
       </View>
       <View style={s.fill} pointerEvents="none" />
       <View style={{ height: words, paddingBottom: Math.max(insets.bottom, space.m) }}>
         {view.finished ? (
           <View style={o.body}>
-            <Settle on="done" style={o.gap}><T role="title" accessibilityRole="header">First workout, done</T><T role="body">{logged} sets across {w.parts.length} movements. What is lit is what you trained: {names.slice(0, -1).join(', ')} and {names[names.length - 1]}.</T><T role="body" tone="soft">You may feel some of it tomorrow or the day after. That is common, and it passes.</T></Settle>
-            <View style={s.fill} /><Button label="See it in your history" onPress={() => setHistory(true)} testID="on18-history" /><Button kind="plain" label="Undo the last set" onPress={undoLast} testID="on18-undo-set" />
+            <ScrollView style={[s.fill, s.fade]} contentContainerStyle={o.gap} showsVerticalScrollIndicator={false}>
+              <T role="title" accessibilityRole="header">First workout, done</T>
+              <T role="body">{logged} sets, {w.parts.length} movements. The figure lights what each one trained.</T>
+              <View style={o.list}>{w.parts.map((x, k) => <Trained key={x.slot} on={k < view.lit} name={x.move.name} says={`${done(k)} ${done(k) === 1 ? 'set' : 'sets'}`} />)}</View>
+              <T role="body" tone="soft">You may feel some of it tomorrow or the day after. That is common, and it passes.</T>
+              <Act label="Undo the last set" onPress={undoLast} testID="on18-undo-set" />
+            </ScrollView>
+            <Button label="See it in your history" onPress={() => setHistory(true)} testID="on18-history" />
           </View>
         ) : (
           <View style={o.body}>
-            <Settle on={`${part.slot}${resting}`} style={o.gap}>
-              <T role="title" accessibilityRole="header">{resting ? 'Rest' : part.move.name}</T>
-              {resting ? <T role="body">Breathe out slowly. The light fades as those muscles recover. Next: {part.move.name.toLowerCase()}, set {view.set + 1}.</T> : <T role="body" tone="soft">{part.move.cues.join('. ')}.</T>}
-            </Settle>
-            <View style={s.fill} />
-            {resting ? <T role="figure" accessibilityLabel={`${Math.ceil((view.rest ?? 0) * REST_SECONDS)} seconds of rest left`}>{Math.ceil((view.rest ?? 0) * REST_SECONDS)} s</T> : <T role="heading">Set {view.set + 1} of {sets}: {set?.reps} {unit}, {loadOf(part, answers)}</T>}
-            {logged && resting ? <Act label="Undo the last set" onPress={undoLast} testID="on18-undo-set" /> : null}
+            <ScrollView style={[s.fill, s.fade]} contentContainerStyle={o.gap} showsVerticalScrollIndicator={false}>
+              <Settle on={`${part.slot}${resting}`} style={o.gap}>
+                <T role="title" accessibilityRole="header">{resting ? 'Rest' : part.move.name}</T>
+                {resting ? <T role="body">Breathe out slowly. The light fades as those muscles recover.</T> : <T role="body" tone="soft">{part.move.cues.join('. ')}.</T>}
+              </Settle>
+              {resting ? (
+                <>
+                  <View style={o.rest}><T role="figure" accessibilityLabel={`${left} seconds of rest left`}>{left} s</T><Button kind="quiet" label="15 seconds more" onPress={() => setView({ rest: (view.rest ?? 0) + 15 / REST_SECONDS })} testID="on18-longer" style={o.slim} /></View>
+                  <T role="body"><T role="strong">Next: </T>{part.move.name.toLowerCase()}, set {view.set + 1} of {sets}. {set?.reps} {unit}, {loadOf(part, answers)}.</T>
+                  <Act label="Undo the last set" onPress={undoLast} testID="on18-undo-set" />
+                </>
+              ) : <SetEditor part={part} answers={answers} answer={answer} chosen={view.set} onChoose={(n) => setView({ set: n })} logged={view.log} />}
+            </ScrollView>
             <View style={o.acts}>
               <RoundButton icon="chevron-left" label="Previous movement" onPress={() => step(-1)} testID="on18-prev" />
-              <Button label={resting ? 'I am ready' : 'Log this set'} onPress={() => (resting ? setView({ rest: null }) : log())} style={s.fill} testID="on18-log" />
+              <Button label={resting ? 'I am ready' : view.log.includes(set?.key ?? '') ? 'Next set' : `Log set ${view.set + 1}`} onPress={() => (resting ? setView({ rest: null }) : log())} style={s.fill} testID="on18-log" />
               <RoundButton icon="chevron-right" label="Next movement" onPress={() => step(1)} testID="on18-next-part" />
             </View>
           </View>
         )}
       </View>
-      {help === 'menu' ? <Sheet title="What is not right?" onClose={() => setHelp(null)}><Option label="I do not feel well" on={false} onPress={() => setHelp('unwell')} testID="on18-unwell" /><Option label="This movement is not working for me" on={false} onPress={() => setHelp('swap')} testID="on18-not-working" /></Sheet> : null}
+      {help === 'menu' ? <Sheet title="Paused" onClose={() => setHelp(null)} testID="on18-paused"><T role="body" tone="soft">Take your time. Nothing runs while this is open.</T><View><Option label="I do not feel well" on={false} onPress={() => setHelp('unwell')} testID="on18-unwell" /><Option label="This movement is not working for me" on={false} onPress={() => setHelp('swap')} testID="on18-not-working" /><Option label="Ask the coach" detail={`About ${part.move.name.toLowerCase()}`} on={false} onPress={() => setHelp('coach')} testID="on18-coach" /></View></Sheet> : null}
+      {help === 'coach' ? <Sheet title={part.move.name} onClose={() => setHelp(null)} footer={<Button label="Back to the set" onPress={() => setHelp(null)} />}><View style={s.wrap} accessibilityRole="radiogroup">{coachOn(part.move, answers).map((x) => <Chip key={x.id} label={x.ask} on={asked === x.id} onPress={() => setAsked(x.id)} testID={`on18-ask-${x.id}`} />)}</View><Settle on={asked}><T role="body" accessibilityLiveRegion="polite">{coachOn(part.move, answers).find((x) => x.id === asked)?.says}</T></Settle><T role="small" tone="soft">Answers come from your plan’s own notes. This preview has no live coach.</T></Sheet> : null}
       {help === 'unwell' ? <Sheet title="Stop here for now" onClose={() => setHelp(null)} footer={<Button label="End the workout" onPress={() => { setHelp(null); onLeave(); }} />}><T role="body">Sit down and let your breathing settle. What you logged is kept.</T><T role="strong">Call 911 or go to an emergency department for any one of these:</T>{RED_FLAGS.map((x) => <T key={x} role="body">{x}</T>)}<T role="small" tone="soft">form can’t assess symptoms. If you’re unsure, contact a clinician.</T></Sheet> : null}
-      {help === 'swap' ? <Sheet title="Use another version" onClose={() => setHelp(null)}>{choicesFor(part.slot, answers).map((x) => <Option key={x.id} label={x.name} on={x.id === part.move.id} onPress={() => { answer({ swaps: { ...answers.swaps, [part.slot]: x.id } }); setHelp(null); }} />)}<Button kind="quiet" label="Leave this movement out today" onPress={() => { setHelp(null); step(i === w.parts.length - 1 ? -1 : 1); }} /></Sheet> : null}
-      {history ? <Sheet title="Today" onClose={() => setHistory(false)} footer={<Button label="Back to my plan" onPress={() => { setHistory(false); go('plan', -1); }} />}><T role="heading">Workout A: {w.name.toLowerCase()}</T>{w.parts.map((x) => <View key={x.slot}><T role="strong">{x.move.name}</T><T role="body" tone="soft">{x.sets.filter((y) => view.log.includes(y.key)).map((y) => `${y.reps} ${x.move.hold ? 'seconds' : 'reps'}`).join(', ') || 'Left out'}</T></View>)}<T role="small" tone="soft">Preview only. Nothing was saved.</T></Sheet> : null}
+      {help === 'swap' ? <Sheet title="Use another version" onClose={() => setHelp(null)}><View accessibilityRole="radiogroup">{choicesFor(part.slot, answers).map((x) => <Option key={x.id} label={x.name} on={x.id === part.move.id} onPress={() => { answer({ swaps: { ...answers.swaps, [part.slot]: x.id } }); setHelp(null); }} />)}</View><Button kind="quiet" label="Leave this movement out today" onPress={() => { setHelp(null); step(i === w.parts.length - 1 ? -1 : 1); }} /></Sheet> : null}
+      {history ? <Sheet title="Your history" onClose={() => setHistory(false)} footer={<Button label="Back to my plan" onPress={() => { setHistory(false); go('plan', -1); }} />}><T role="heading">Today, workout A: {w.name.toLowerCase()}</T>{w.parts.map((x) => <View key={x.slot}><T role="strong">{x.move.name}</T><T role="body" tone="soft">{x.sets.map((y, n) => (view.log.includes(y.key) ? `${y.reps} ${x.move.hold ? 'seconds' : 'reps'}${x.move.load === 'light' && weightOf(x, n, answers) ? ` with ${weightOf(x, n, answers)} ${answers.units}` : ''}` : null)).filter(Boolean).join(', ') || 'Left out'}</T></View>)}<T role="small" tone="soft">Preview only. Nothing was saved.</T></Sheet> : null}
     </View>
   );
+}
+/** One movement in the closing list. It lights in the same moment as its muscles on the figure. */
+function Trained({ on, name, says }: { on: boolean; name: string; says: string }) {
+  return <View style={o.trained}><Mark on={on} /><T role="strong" style={s.fill}>{name}</T><T role="body" tone="soft">{says}</T></View>;
 }
 function useLatest<V>(value: V) { const ref = useRef(value); ref.current = value; return ref; }
 
 const o = StyleSheet.create({
-  head: { minHeight: size.header, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.s, gap: space.s }, marks: { flex: 1, flexDirection: 'row', gap: space.xs, alignItems: 'center' }, markTarget: { flex: 1, minHeight: size.target, justifyContent: 'center' },
-  bar: { height: size.gripLine, borderRadius: size.gripLine, overflow: 'hidden' }, barNow: { height: size.gripLine * 2 }, fill: { height: size.gripLine * 2 }, body: { flex: 1, paddingHorizontal: space.xl, gap: space.s }, gap: { gap: space.s }, acts: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  head: { minHeight: size.header, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.s, gap: space.s }, marks: { flex: 1, flexDirection: 'row', gap: space.m, alignItems: 'center' }, markTarget: { flex: 1, minHeight: size.target, justifyContent: 'center' }, markTarget0: { width: size.target },
+  steps: { flexDirection: 'row', alignItems: 'center', gap: space.hair }, bar: { flex: 1, height: size.gripLine, borderRadius: size.gripLine }, barNow: { height: size.gripLine * 2 }, body: { flex: 1, paddingHorizontal: space.xl, gap: space.s }, gap: { gap: space.m, paddingBottom: size.fade }, acts: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  rest: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.m }, slim: { minHeight: size.target, paddingHorizontal: space.l, paddingVertical: space.s }, list: { gap: space.s }, trained: { flexDirection: 'row', alignItems: 'center', gap: space.m },
 });

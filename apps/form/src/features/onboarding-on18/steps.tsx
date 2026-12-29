@@ -11,11 +11,12 @@ import type { FlowView } from './scene';
 import { sourceOf, type SourceId } from './sources';
 import type { StageLook } from './figure/stageProps';
 import { face, pace, size, space, type } from './tokens';
-import { Act, Button, Chip, Help, Option, Reply, s, Settle, T, useLook } from './ui';
+import { Act, Button, Chip, Choices, Help, Option, Reply, s, Settle, T, useLook } from './ui';
 
 export type StepProps = Readonly<{
   answers: Answers; answer: (patch: Partial<Answers>, said?: string | null) => void; view: FlowView; setView: (patch: Partial<FlowView>) => void; undo: { text: string; run: () => void } | null;
   openSource: (id: SourceId, applied?: string) => void; openInfo: (id: InfoId) => void; setLook: (look: StageLook) => void; go: (screen: ScreenId, way?: 1 | -1) => void;
+  /** Brings a place in the words to the top of them. */ reveal: (y: number) => void;
 }>;
 
 export function Head({ title, help, onHelp, lead, side }: { title: string; help?: string; onHelp?: () => void; lead?: string; side?: boolean }) {
@@ -28,12 +29,12 @@ export function Head({ title, help, onHelp, lead, side }: { title: string; help?
 }
 
 export const WelcomeStep = {
-  Words: () => (
+  Words: () => { const { large } = useLook(); return (
     <View style={q.welcome}>
       <T role="hero" accessibilityRole="header">See what strength does for your body</T>
-      <T role="body" tone="soft">A few questions, and a first plan built from published research. The figure shows what each answer means for you.</T>
+      <T role="body" tone="soft">{large ? 'A first plan, built from published research.' : 'A few questions, and a first plan built from published research. The figure shows what each answer means for you.'}</T>
     </View>
-  ),
+  ); },
 };
 
 export function LookStep({ setLook }: StepProps) {
@@ -75,7 +76,7 @@ export function DailyStep({ answers, view, setView, openInfo }: StepProps) {
   return (
     <>
       <Head title="One muscle, two places" help="How the figure decides what to light" onHelp={() => openInfo('figure')} />
-      <View style={s.wrap} accessibilityRole="radiogroup">{MOMENTS.map((x) => <Chip key={x.id} label={x.label} on={x.id === m.id} onPress={() => setView({ moment: x.id })} testID={`on18-moment-${x.id}`} style={q.slim} />)}</View>
+      <Choices>{MOMENTS.map((x) => <Chip key={x.id} label={x.label} on={x.id === m.id} onPress={() => setView({ moment: x.id })} testID={`on18-moment-${x.id}`} style={q.slim} />)}</Choices>
       <Switch left="In your day" right="In your plan" on={view.side === 'plan'} onChange={(plan) => setView({ side: plan ? 'plan' : 'life' })} testID="on18-side" />
       <Settle on={m.id + view.side} style={q.text}><T role="heading">{side.title}</T><T role="body">{side.text}</T></Settle>
     </>
@@ -111,7 +112,6 @@ export function AboutStep({ answers, answer, openInfo, openSource }: StepProps) 
       <Head title="Your age, if you like" help="Why we ask, and what we leave out" onHelp={() => openInfo('about')} lead="It picks the studies we show you. It never limits the plan." />
       <View style={s.wrap} accessibilityRole="radiogroup" accessibilityLabel="Your age">{AGES.map((x) => <Chip key={x.id} label={x.label} on={x.id === answers.age} onPress={() => answer({ age: x.id === answers.age ? null : x.id })} testID={`on18-age-${x.id}`} style={q.half} />)}</View>
       {age ? <Reply text={age.reply} source={age.source} onSource={(id) => openSource(id)} /> : null}
-      <View style={q.line}><T role="strong" style={s.fill}>Weights in</T><View style={q.units}><Switch left="lb" right="kg" on={answers.units === 'kg'} onChange={(kg) => answer({ units: kg ? 'kg' : 'lb' })} testID="on18-units" /></View></View>
     </>
   );
 }
@@ -124,7 +124,7 @@ export function AheadStep({ answers, view, setView, openSource }: StepProps) {
       <Stops labels={all.map((a) => a.label)} at={i} onAt={(n) => setView({ period: all[n].id })} />
       <Settle on={x.id} style={q.text}><T role="heading">{x.title}</T><T role="body">{x.feel}</T><T role="body" tone="soft">{x.honest}</T></Settle>
       {x.id === 'months' ? <Spread /> : null}
-      <View style={s.replyActs}>{x.source ? <Act label="See the study" onPress={() => openSource(x.source!)} testID="on18-ahead-source" /> : null}<T role="small" tone="soft" style={q.promise}>From studies, not a promise from form.</T></View>
+      <View style={s.replyActs}>{x.source ? <Act label="See the study" onPress={() => openSource(x.source!)} testID="on18-ahead-source" /> : null}<T role="small" tone="soft" style={q.promise}>From studies, not a promise.</T></View>
     </>
   );
 }
@@ -215,7 +215,7 @@ export function CarefulStep({ answers, answer, view, setView }: StepProps) {
   useEffect(() => { if (view.touchedArea) { mark(view.touchedArea); setView({ touchedArea: null }); } }, [view.touchedArea]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View>
-      <Option label="Nothing right now" on={answers.areasNone} onPress={() => { answer({ areas: [], areasNone: !answers.areasNone, worsening: null }); setView({ area: null }); }} testID="on18-area-none" style={q.tight} />
+      <Option label="Nothing now" on={answers.areasNone} onPress={() => { answer({ areas: [], areasNone: !answers.areasNone, worsening: null }); setView({ area: null }); }} testID="on18-area-none" style={q.tight} />
       {AREAS.map((x) => <Option key={x.id} label={x.label} many on={answers.areas.includes(x.id)} onPress={() => mark(x.id)} testID={`on18-area-${x.id}`} style={q.tight} />)}
     </View>
   );
@@ -235,7 +235,7 @@ export function CheckStep({ answers, answer, openInfo }: StepProps) {
         <Option label="Yes" on={answers.worsening === 'yes'} onPress={() => answer({ worsening: 'yes' })} testID="on18-check-yes" />
         <Option label="Not sure" on={answers.worsening === 'unsure'} onPress={() => answer({ worsening: 'unsure' })} testID="on18-check-unsure" />
       </View>
-      {stop ? <Reply text={`New, severe or worsening pain should be checked by a clinician before you train it. Until then your plan skips movements that load your ${phrase}.`} />
+      {stop ? <Reply text={`Have it checked by a clinician before you train it. Until then your plan skips the movements that load your ${phrase}.`} />
         : answers.worsening === 'no' ? <Reply text="Then we use the gentler versions, and you decide when to move on from them." /> : null}
       <Act label="When to get urgent care" onPress={() => openInfo('urgent')} testID="on18-urgent" />
     </>
@@ -247,10 +247,10 @@ export function ResearchStep({ answers, view, setView, openSource }: StepProps) 
   return (
     <>
       <Head title="How a study becomes your plan" />
-      <View style={s.wrap} accessibilityRole="radiogroup">
+      <Choices>
         {LESSONS.map((x) => <Chip key={x.id} label={x.label} on={x.id === view.lesson} onPress={() => setView({ lesson: x.id })} testID={`on18-lesson-${x.id}`} style={q.slim} />)}
         <Chip label="Not known" on={!l} onPress={() => setView({ lesson: 'unknown' })} testID="on18-lesson-unknown" style={q.slim} />
-      </View>
+      </Choices>
       <Settle on={view.lesson} style={q.text}>
         {l && src ? <><T role="small" tone="soft">{src.kind}</T><T role="body">{src.found}</T><T role="heading">{l.plan(answers)}</T><Act label="Limits and source" onPress={() => openSource(l.source, l.plan(answers))} testID="on18-lesson-source" /></>
           : UNKNOWN.map((x) => <T key={x} role="body">{x}</T>)}
@@ -261,7 +261,14 @@ export function ResearchStep({ answers, view, setView, openSource }: StepProps) 
 
 export function KeepStep({ answers, view, setView, openInfo }: StepProps) {
   const { p, scale } = useLook(), [agree, setAgree] = useState(false), [health, setHealth] = useState(false), [email, setEmail] = useState(''), [asked, setAsked] = useState(false), good = /^\S+@\S+\.\S+$/.test(email.trim());
-  if (view.saved) return <><Head title="Your plan is kept" lead="This is a preview, so nothing was sent." /><Reply text="You can change every part of it later, down to the last repetition." onUndo={() => setView({ saved: false })} /></>;
+  if (view.saved) return (
+    <>
+      <Head title="Your plan is kept" lead="This is a preview, so nothing was really sent." />
+      <View style={q.kept}>{([['Your days', `${answers.days.map((d) => DAY_NAMES[d]).join(', ')}, about ${answers.minutes} minutes`], ['Your movements', [...new Set([...workoutOf('A', answers).parts, ...workoutOf('B', answers).parts].map((x) => x.move.name))].join(', ')],
+        ...(answers.areas.length ? [['What you go easy on', health ? areasPhrase(answers.areas) : 'Not kept, as you chose. Your movements stay as they are.']] : [])] as const).map(([a, b]) => <View key={a}><T role="strong">{a}</T><T role="body" tone="soft">{b}</T></View>)}</View>
+      <Act label="Undo" onPress={() => setView({ saved: false })} testID="on18-undo" />
+    </>
+  );
   return (
     <>
       <Head title="Keep your plan" help="What is saved, and what is not" onHelp={() => openInfo('privacy')} />
@@ -272,7 +279,7 @@ export function KeepStep({ answers, view, setView, openInfo }: StepProps) {
         {answers.areas.length ? <Option many label="Save what I go easy on" detail="Optional. Used only to choose movements" on={health} onPress={() => setHealth(!health)} testID="on18-consent-health" /> : null}
       </View>
       {asked && (!good || !agree) ? <View accessibilityLiveRegion="polite"><T role="smallStrong" tone="lit">{!good ? 'Check the email address.' : 'Tick “Save my answers and plan” to keep it.'}</T></View> : null}
-      <Button kind="quiet" label="Save my plan" onPress={() => { setAsked(true); if (good && agree) setView({ saved: true }); }} testID="on18-save" />
+      <Button kind={good ? 'main' : 'quiet'} label="Save my plan" onPress={() => { setAsked(true); if (good && agree) setView({ saved: true }); }} testID="on18-save" />
       <T role="small" tone="soft">By saving you agree to the Terms and Privacy Policy.</T>
     </>
   );
@@ -282,9 +289,10 @@ const q = StyleSheet.create({
   head: { gap: space.xs }, headSide: { paddingHorizontal: space.xl, paddingBottom: space.s }, headRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s }, welcome: { gap: space.m, paddingBottom: space.s },
   pair: { flexDirection: 'row', gap: space.s }, slim: { paddingHorizontal: space.m }, half: { flexGrow: 1, flexBasis: '40%' }, loose: { gap: space.xs }, text: { gap: space.xs }, tight: { minHeight: size.target, paddingVertical: space.xs },
   switch: { flexDirection: 'row', borderRadius: size.pill, borderWidth: size.line }, thumb: { position: 'absolute', top: space.none, bottom: space.none, left: space.none, width: '50%', borderRadius: size.pill, borderWidth: size.edge }, switchHalf: { minHeight: size.target, paddingHorizontal: space.s, paddingVertical: space.s },
-  line: { flexDirection: 'row', alignItems: 'center', gap: space.l }, units: { width: '50%' }, promise: { alignSelf: 'center' },
+  promise: { alignSelf: 'center' },
   stops: { flexDirection: 'row' }, stop: { flex: 1, minHeight: size.set, alignItems: 'center', gap: space.s, paddingTop: space.s }, stopLine: { position: 'absolute', top: space.s + size.stop / 2, height: size.edge }, stopLight: { height: size.edge }, dot: { width: size.stop, height: size.stop, borderRadius: size.stop, borderWidth: size.edge },
   spread: { height: size.chart, borderRadius: size.chart }, ends: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: space.xs },
   days: { flexDirection: 'row', justifyContent: 'space-between' }, day: { alignItems: 'center', minWidth: size.day, flex: 1 }, dayDisc: { width: size.day, height: size.day, borderRadius: size.day, borderWidth: size.edge, alignItems: 'center', justifyContent: 'center' },
+  kept: { gap: space.m },
   input: { minHeight: size.action, borderRadius: size.radius, borderWidth: size.line, paddingHorizontal: space.l },
 });

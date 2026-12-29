@@ -1,12 +1,12 @@
 // The parts every screen of this flow is made of. They read one look from context, so a person can change it anywhere.
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../shared/icons';
 import type { StageLook } from './figure/stageProps';
 import { NOT_FORM, sourceOf, type SourceId } from './sources';
-import { clearScale, face, layout, pace, palette, see, size, space, type, type Palette, type TypeRole } from './tokens';
+import { clearScale, face, fadeOut, layout, pace, palette, see, size, space, type, type Palette, type TypeRole } from './tokens';
 
 export type Look = Readonly<{ id: StageLook; p: Palette; scale: number; large: boolean; calm: boolean }>;
 const LookContext = createContext<Look>({ id: 'gallery', p: palette.gallery, scale: 1, large: false, calm: false });
@@ -101,6 +101,12 @@ export function Chip({ label, detail, on, onPress, testID, many, style, spoken }
   );
 }
 
+/** Choices that wrap when there is height for it, and run off the edge in one line on a short phone. */
+export function Choices({ children }: { children: ReactNode }) {
+  const short = useWindowDimensions().height < layout.short;
+  return short ? <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.bleed} contentContainerStyle={s.bleedIn} accessibilityRole="radiogroup" keyboardShouldPersistTaps="handled">{children}</ScrollView> : <View style={s.wrap} accessibilityRole="radiogroup">{children}</View>;
+}
+
 /** What an answer means, said right where it was given. Undo and the source stand beside it. */
 export function Reply({ text, source, onSource, onUndo, lead }: { text: string; source?: SourceId; onSource?: (id: SourceId) => void; onUndo?: () => void; lead?: string }) {
   return (
@@ -165,7 +171,8 @@ export function Sheet({ title, onClose, children, footer, testID }: { title: str
 
 export const s = StyleSheet.create({
   fill: { flex: 1 }, center: { textAlign: 'center' }, under: { textDecorationLine: 'underline' }, pressed: { transform: [{ scale: 0.98 }] },
-  row: { flexDirection: 'row', alignItems: 'center' }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
+  row: { flexDirection: 'row', alignItems: 'center' }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s }, bleed: { marginHorizontal: -space.xl, flexGrow: 0, flexShrink: 0 }, bleedIn: { gap: space.s, paddingHorizontal: space.xl },
+  /** Words that go on below fade out, so nothing is cut through the middle of a line. */ fade: (Platform.OS === 'web' ? { maskImage: fadeOut, WebkitMaskImage: fadeOut } : {}) as ViewStyle,
   button: { minHeight: size.action, borderRadius: size.pill, paddingHorizontal: space.xxl, paddingVertical: space.m, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s },
   act: { minHeight: size.target, justifyContent: 'center' }, round: { width: size.target, height: size.target, borderRadius: size.pill, alignItems: 'center', justifyContent: 'center' },
   helpTarget: { width: size.target, height: size.target, alignItems: 'center', justifyContent: 'center' }, help: { width: size.help, height: size.help, borderRadius: size.help, alignItems: 'center', justifyContent: 'center' }, helpMark: { textAlign: 'center' },

@@ -37,7 +37,7 @@ type Bodyless = { h: number; w: number };
 const PLACE: Record<ScreenId, 'beside' | 'above' | 'full'> = {
   welcome: 'full', look: 'above', goal: 'beside', daily: 'above', experience: 'beside', about: 'above', ahead: 'above', place: 'above', week: 'above', careful: 'beside', check: 'above', research: 'above', plan: 'above', keep: 'above', start: 'beside', workout: 'above',
 };
-const WORDS: Partial<Record<ScreenId, number>> = { look: 0.44, daily: 0.55, about: 0.6, ahead: 0.55, place: 0.57, week: 0.5, check: 0.52, research: 0.6, plan: 0.64, keep: 0.6, workout: 0.4 };
+const WORDS: Partial<Record<ScreenId, number>> = { look: 0.44, daily: 0.55, about: 0.6, ahead: 0.55, place: 0.57, week: 0.5, check: 0.64, research: 0.6, plan: 0.64, keep: 0.6, workout: 0.52 };
 const OPTIONAL: Partial<Record<StepId, string>> = { about: 'Skip', careful: 'Skip', goal: 'Not sure yet' };
 
 function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) => void }) {
@@ -62,17 +62,17 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
 
   const kind = large || box.w < layout.smallWidth ? (PLACE[screen] === 'beside' ? 'above' : PLACE[screen]) : PLACE[screen];
   const top = insets.top + size.header, small = box.h < layout.tall;
-  const share = Math.max(WORDS[screen] ?? layout.words, large ? layout.wordsLarge : small ? 0.6 : 0) + (look.id === 'clear' && !large ? 0.04 : 0);
+  const share = Math.max(WORDS[screen] ?? layout.words, large ? layout.wordsLarge : small ? 0.64 : 0) + (look.id === 'clear' && !large ? 0.04 : 0);
   const words = kind === 'above' ? Math.min(box.h * share, box.h - top - layout.bodyMin * (large ? 0.7 : 1)) : 0;
   const [foot, setFoot] = useState(0), [head, setHead] = useState(0);
   const scene = sceneOf(screen, answers, view), blocked = screen === 'workout' ? null : readyFor(screen, answers);
-  const frame = kind === 'above' ? { top: top + (small ? 0 : space.s), bottom: words, left: 0, right: 0 } : kind === 'full' ? { top: top + space.s, bottom: foot, left: 0, right: 0 } : { top: top + head, bottom: foot, left: box.w * layout.side - space.xl, right: 0 };
+  const frame = kind === 'above' ? { top: top + (small ? 0 : space.s), bottom: words, left: 0, right: 0 } : kind === 'full' ? { top: top + space.xxl, bottom: foot, left: 0, right: 0 } : { top: top + head, bottom: foot, left: box.w * layout.side - space.xl, right: 0 };
 
   const pick = useCallback(({ group, joint }: { group: Group | null; joint: JointId | null }) => {
     if (screen === 'careful' && joint) { look2({ touchedArea: joint }); return; }
     setPicked((now) => (now === group ? null : group));
   }, [screen, look2]);
-  const props: StepProps = { answers, answer, view, setView: look2, undo: undo && undo.step === screen ? { text: undo.text, run: () => { setAnswers(undo.before); setUndo(null); } } : null, openSource: (id, applied) => setSource({ id, applied }), openInfo: setInfo, setLook, go };
+  const props: StepProps = { answers, answer, view, setView: look2, undo: undo && undo.step === screen ? { text: undo.text, run: () => { setAnswers(undo.before); setUndo(null); } } : null, openSource: (id, applied) => setSource({ id, applied }), openInfo: setInfo, setLook, go, reveal: (y) => scroll.current?.scrollTo({ y, animated: !calm }) };
 
   const body = screen === 'welcome' ? null : screen === 'look' ? <LookStep {...props} /> : screen === 'goal' ? <GoalStep {...props} /> : screen === 'daily' ? <DailyStep {...props} /> : screen === 'experience' ? <ExperienceStep {...props} />
     : screen === 'about' ? <AboutStep {...props} /> : screen === 'ahead' ? <AheadStep {...props} /> : screen === 'place' ? <PlaceStep {...props} /> : screen === 'week' ? <WeekStep {...props} /> : screen === 'careful' ? <CarefulStep {...props} />
@@ -82,11 +82,11 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
     <View style={f.welcomeFoot}><WelcomeStep.Words /><Button label="Begin" onPress={next} testID="on18-next" /><Button kind="plain" label="How the plan is made" onPress={() => setInfo('made')} testID="on18-made" /></View>
   ) : (
     <View style={f.foot}>
-      {kind === 'beside' && body ? <View style={f.replySlot}>{STEP_REPLY[screen]?.(props)}</View> : null}
-      <View style={f.footRow}>
+      {kind === 'beside' && body ? <View style={screen === 'careful' ? null : f.replySlot}>{STEP_REPLY[screen]?.(props)}</View> : null}
+      <View style={[f.footRow, large && f.footTall]}>
         {OPTIONAL[screen as StepId] && blocked !== null || screen === 'about' || (screen === 'careful' && !answers.areas.length && !answers.areasNone) ? <Button kind="plain" label={OPTIONAL[screen as StepId] ?? 'Skip'} onPress={next} testID="on18-skip" style={f.skip} /> : null}
         <Button label={screen === 'start' ? (view.when === 0 ? 'See what is in it' : 'Set the day') : screen === 'keep' ? (view.saved ? 'Continue' : 'Continue without saving') : 'Continue'} disabled={!!blocked} hint={blocked ?? undefined}
-          onPress={() => { if (screen !== 'start') next(); else if (view.when === 0) setConfirm(true); else look2({ booked: true }); }} testID="on18-next" style={s.fill} />
+          onPress={() => { if (screen !== 'start') next(); else if (view.when === 0) setConfirm(true); else look2({ booked: true }); }} testID="on18-next" style={large ? undefined : s.fill} />
       </View>
     </View>
   );
@@ -101,14 +101,14 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
           {kind === 'beside' ? (
             <Travel key={screen} from={heading} style={s.fill}>
               <View onLayout={(e) => setHead(e.nativeEvent.layout.height)}>{STEP_HEAD[screen]?.(props)}</View>
-              <View style={f.beside} pointerEvents="box-none"><ScrollView ref={scroll} style={{ width: `${layout.side * 100}%`, flexGrow: 0 }} contentContainerStyle={f.sideScroll} showsVerticalScrollIndicator={false}>{body}</ScrollView></View>
+              <View style={f.beside} pointerEvents="box-none"><ScrollView ref={scroll} style={[s.fade, { width: `${layout.side * 100}%`, flexGrow: 0 }]} contentContainerStyle={f.sideScroll} showsVerticalScrollIndicator={false}>{body}</ScrollView></View>
             </Travel>
           ) : <View style={s.fill} pointerEvents="none" />}
           {kind === 'above' ? (
             <View style={{ height: words - foot }}>
               <Travel key={screen} from={heading} style={s.fill}>
-                <ScrollView ref={scroll} contentContainerStyle={f.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" testID="on18-words">
-                  {STEP_HEAD[screen]?.(props)}{body}{PLACE[screen] === 'beside' ? STEP_REPLY[screen]?.(props) : null}
+                <ScrollView ref={scroll} style={s.fade} contentContainerStyle={f.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" testID="on18-words">
+                  {STEP_HEAD[screen] ? <View style={f.wide}>{STEP_HEAD[screen]?.(props)}</View> : null}{body}{PLACE[screen] === 'beside' ? STEP_REPLY[screen]?.(props) : null}
                 </ScrollView>
               </Travel>
             </View>
@@ -116,10 +116,10 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
           <View onLayout={(e) => setFoot(e.nativeEvent.layout.height)} style={{ paddingBottom: Math.max(insets.bottom, space.m) }}>{footer}</View>
         </View>
       )}
-      {picked && !source && !info ? <MuscleNote group={picked} top={top} onClose={() => setPicked(null)} /> : live && !turned && screen === 'welcome' ? <View style={[f.hint, { top: top + space.s }]} pointerEvents="none"><T role="small" tone="soft">Drag to turn. Tap a muscle to see what it does.</T></View> : null}
+      {picked && !source && !info ? <MuscleNote group={picked} top={top} onClose={() => setPicked(null)} /> : live && !turned && !large && screen === 'welcome' ? <View style={[f.hint, { top: top + space.s }]} pointerEvents="none"><T role="small" tone="soft">Drag to turn. Tap a muscle to see what it does.</T></View> : null}
       {source ? <Sheet title="The research" onClose={() => setSource(null)} testID="on18-source"><SourceView id={source.id} applied={source.applied} /></Sheet> : null}
       {info ? <InfoSheet id={info} answers={answers} onClose={() => setInfo(null)} onSource={(id) => { setInfo(null); setSource({ id }); }} /> : null}
-      {confirm ? <ConfirmSheet answers={answers} view={view} onClose={() => setConfirm(false)} onBegin={() => { setConfirm(false); look2({ part: 0, set: 0, log: [], rest: null, finished: false }); go('workout'); }} onSource={(id) => { setConfirm(false); setSource({ id }); }} /> : null}
+      {confirm ? <ConfirmSheet answers={answers} view={view} onClose={() => setConfirm(false)} onBegin={() => { setConfirm(false); look2({ part: 0, set: 0, log: [], rest: null, finished: false, lit: 0 }); go('workout'); }} onSource={(id) => { setConfirm(false); setSource({ id }); }} /> : null}
       <View accessibilityLiveRegion="polite" style={f.spoken}><T role="small" style={{ opacity: 0 }}>{index >= 0 ? `Step ${index + 1} of ${steps.length}: ${label}` : label}</T></View>
     </View>
   );
@@ -159,8 +159,8 @@ function MuscleNote({ group, top, onClose }: { group: Group; top: number; onClos
 const f = StyleSheet.create({
   header: { minHeight: size.header, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.s, gap: space.s }, brand: { paddingLeft: space.m }, progress: { flex: 1, gap: space.xs, paddingHorizontal: space.s },
   track: { height: size.progress, borderRadius: size.progress, overflow: 'hidden' }, done: { height: size.progress, borderRadius: size.progress },
-  welcomeFoot: { paddingHorizontal: space.xl, gap: space.s }, foot: { paddingHorizontal: space.xl, paddingTop: space.s, gap: space.s }, footRow: { flexDirection: 'row', gap: space.s, alignItems: 'center' }, skip: { paddingHorizontal: space.l }, replySlot: { minHeight: layout.reply },
-  beside: { flex: 1, flexDirection: 'row' }, sideScroll: { paddingLeft: space.s, paddingRight: space.s, paddingBottom: space.s, gap: space.hair }, scroll: { paddingHorizontal: space.xl, paddingBottom: space.m, gap: space.m },
+  welcomeFoot: { paddingHorizontal: space.xl, gap: space.s }, foot: { paddingHorizontal: space.xl, paddingTop: space.s, gap: space.s }, wide: { marginHorizontal: -space.xl }, footTall: { flexDirection: 'column-reverse', alignItems: 'stretch', gap: space.none }, footRow: { flexDirection: 'row', gap: space.s, alignItems: 'center' }, skip: { paddingHorizontal: space.l }, replySlot: { minHeight: layout.reply },
+  beside: { flex: 1, flexDirection: 'row' }, sideScroll: { paddingLeft: space.s, paddingRight: space.s, paddingBottom: size.fade, gap: space.hair }, scroll: { paddingHorizontal: space.xl, paddingBottom: size.fade, gap: space.m },
   hint: { position: 'absolute', left: space.none, right: space.none, alignItems: 'center' }, note: { position: 'absolute', left: space.m, right: space.m, borderRadius: size.radius, paddingLeft: space.l, paddingVertical: space.s, flexDirection: 'row', alignItems: 'center' },
   spoken: { position: 'absolute', width: size.line, height: size.line, overflow: 'hidden' },
 });

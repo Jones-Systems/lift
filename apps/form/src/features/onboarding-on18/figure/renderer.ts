@@ -19,7 +19,7 @@ export type View = {
 /** What is lit and how strongly, one number per group in the order of `GROUPS`. */
 export type Lights = { main: Float32Array; help: Float32Array; /** Marked joints: place in the room, radius and strength of each. */ joints: Float32Array; jointOn: Float32Array; /** 0 to 1: how much of the light round lit muscles shows. */ halo: number };
 /** Everything about the room that is not the body. In points. */
-export type Room = { from: Look; to: Look; mix: number; /** The middle of the light on the wall, and how far it reaches. */ pool: readonly [number, number, number]; /** Where the picture gives way to words: top, bottom, left, right. */ veil: readonly [number, number, number, number]; /** Metres the chest is lifted by a breath. */ breath: number; /** 0 to 1: how much of the seat behind the body shows. */ seat: number };
+export type Room = { from: Look; to: Look; mix: number; /** The wall far from the body and right behind it, as numbers from 0 to 1. */ edge: readonly number[]; core: readonly number[]; /** The middle of the light on the wall, and how far it reaches. */ pool: readonly [number, number, number]; /** Where the picture gives way to words: top, bottom, left, right. */ veil: readonly [number, number, number, number]; /** Metres the chest is lifted by a breath. */ breath: number; /** 0 to 1: how much of the seat behind the body shows. */ seat: number };
 export type Bounds = { y0: number; y1: number; z0: number; z1: number; r: number };
 export type Outline = { cell: number; rows: number; cols: number; reach: Float32Array; near: Float32Array };
 const SHADOW = 2048;
@@ -144,7 +144,7 @@ const VS_BG = `#version 300 es
 precision highp float; void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); gl_Position=vec4(p*2.-1.,.99999,1.); }`;
 const FS_BG = `#version 300 es
 precision highp float; uniform float uCover; uniform vec4 uVeil; uniform float uSoft; out vec4 col;WALL
-void main(){ vec2 px=vec2(gl_FragCoord.x,uSize.y-gl_FragCoord.y); float a=uCover; if(uSoft>0.){ vec4 d=vec4(uVeil.x-px.y,px.y-uSize.y+uVeil.y,uVeil.z-px.x,px.x-uSize.x+uVeil.w)/uSoft; vec4 v=smoothstep(vec4(-.15),vec4(1.),d)*vec4(.9,.96,0.,0.); a=max(a,max(max(v.x,v.y),max(v.z,v.w))); } col=vec4(wall(px),a); }`.replace('WALL', () => WALL);
+void main(){ vec2 px=vec2(gl_FragCoord.x,uSize.y-gl_FragCoord.y); float a=uCover; if(uSoft>0.){ vec4 d=vec4(uVeil.x-px.y,px.y-uSize.y+uVeil.y,uVeil.z-px.x,px.x-uSize.x+uVeil.w)/uSoft; vec4 v=smoothstep(vec4(-.15),vec4(1.),d)*vec4(1.,1.,0.,0.); a=max(a,max(max(v.x,v.y),max(v.z,v.w))); } col=vec4(wall(px),a); }`.replace('WALL', () => WALL);
 
 export const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
 /** The lamp as a multiplier: a colour, brighter than white by `k`. */
@@ -304,11 +304,11 @@ export class FormRenderer {
     const svp = this.shadow(track, now.row, L, box, room.seat); gl.viewport(0, 0, W, H); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
     const { vp, eye } = this.matrices(view), bg = this.program('bg', VS_BG, FS_BG), dark = colour((l) => l.dark), bright = mixed(lampOf);
     const wall = (cover: number, veil: boolean) => {
-      gl.useProgram(bg.p); gl.uniform3fv(bg.u('uEdge'), colour((l) => l.edge)); gl.uniform3fv(bg.u('uCore'), colour((l) => l.core)); gl.uniform3f(bg.u('uPool'), room.pool[0] * k, room.pool[1] * k, room.pool[2] * k); gl.uniform2f(bg.u('uSize'), W, H);
+      gl.useProgram(bg.p); gl.uniform3fv(bg.u('uEdge'), room.edge); gl.uniform3fv(bg.u('uCore'), room.core); gl.uniform3f(bg.u('uPool'), room.pool[0] * k, room.pool[1] * k, room.pool[2] * k); gl.uniform2f(bg.u('uSize'), W, H);
       gl.uniform1f(bg.u('uCover'), cover); gl.uniform4f(bg.u('uVeil'), room.veil[0] * k, room.veil[1] * k, room.veil[2] * k, room.veil[3] * k); gl.uniform1f(bg.u('uSoft'), veil ? 56 * k : 0); gl.bindVertexArray(this.quad.vao); gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
     gl.depthMask(false); wall(1, false); gl.depthMask(true);
-    this.floor(now.row, vp, svp, (box.z0 + box.z1) / 2, colour((l) => l.shadow), colour((l) => l.pool), mixed((l) => [l.shade])[0]);
+    this.floor(now.row, vp, svp, (box.z0 + box.z1) / 2, colour((l) => l.shadow), room.core.map((x) => x * mixed((l) => [l.pool])[0]), mixed((l) => [l.shade])[0]);
     const surf = this.program('body', VS, FS_BODY), v3 = (n: string, x: number[]) => gl.uniform3fv(surf.u(n), x); gl.useProgram(surf.p); v3('uEye', eye); v3('uL', L); v3('uR', R); gl.uniform1i(surf.u('uSM'), 1);
     v3('uStone', colour((l) => l.stone)); v3('uCloth', colour((l) => l.cloth)); v3('uDark', dark); v3('uBright', bright); v3('uCool', colour((l) => l.cool)); gl.uniform1f(surf.u('uCoolness'), mixed((l) => [l.coolness])[0]);
     v3('uMain', mixed((l) => l.main.flatMap(rgb))); v3('uHelp', mixed((l) => l.help.flatMap(rgb))); v3('uJoint', colour((l) => l.joint)); gl.uniform4fv(surf.u('uJoints'), lights.joints); gl.uniform1fv(surf.u('uJointOn'), lights.jointOn);
