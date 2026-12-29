@@ -52,7 +52,8 @@ function Whole() {
             ) : <Main say={half ? 'Continue' : 'Start here'} on={() => act({ type: 'start' })} />}
           </View>
           {work ? <RestLine style={pad(0, Z.edge + 4)} empty={<T s={16} c="soft">Tap the dark set when it’s done</T>} /> : null}
-          <ScrollView style={flex()} contentContainerStyle={[pad(0, 10), col(0)]} showsVerticalScrollIndicator={false}><Undo where="order" style={pad(0, 16)} />{after.map((x) => <Line key={x.id} x={x} />)}</ScrollView>
+          <Undo where="order" style={pad(0, Z.edge + 4)} />
+          <ScrollView style={flex()} contentContainerStyle={[pad(0, 10), col(0)]} showsVerticalScrollIndicator={false}>{after.map((x) => <Line key={x.id} x={x} />)}</ScrollView>
         </>
       )}
     </View>
