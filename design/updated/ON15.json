@@ -2,7 +2,7 @@
   "code": "ON15",
   "new": true,
   "title": "Onboarding: What it is for",
-  "state": "draft",
+  "state": "ready",
   "summary": "An onboarding that begins with moments from your own life, such as luggage on the stairs or a day in the garden, and keeps the plan tied to them until the first workout is done.",
   "changes": [
     "You choose up to three moments from real life and say how each one feels today.",
@@ -10,7 +10,7 @@
     "Every answer gets a short reply, and the studies behind it open with one tap.",
     "A time line shows what you may notice first, what takes longer, and that people differ a lot.",
     "The first plan stands under your own moments. Swap or leave out any movement, with Undo beside it.",
-    "The first workout asks before it starts, runs set by set with a rest you can feel, and ends in your history."
+    "The first workout asks before it starts, opens on the warm-up, runs set by set with a live rest, and ends in your history."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist   (output folder: apps/form/dist)",
   "screens": [
