@@ -58,6 +58,16 @@ export const PAGE_NOTES: Readonly<Record<string, DesignerNote>> = {
     ],
     tryThis: ['Equipment: choose “Just my body” and watch the peek.', 'Time: 20 minutes trims two movements.', 'Step 10: tap three reps.'],
   },
+  'onboarding-on16': {
+    title: 'Know your starting point',
+    intent: 'A precise, respectful first run. Three optional check-ins each leave one private mark; the plan says why each part is there.',
+    changed: [
+      'Check-ins can be done now, answered from memory or skipped, with safety and an easier way first.',
+      'Every answer changes the first session where it is given, with Undo beside it.',
+      'How a first year often goes, and how a study turns into a choice in the plan.',
+    ],
+    tryThis: ['Place: switch dumbbells on, then Undo.', 'Check-ins: start 30 seconds, then slide the scale.', 'Aa: the easier-to-see look.'],
+  },
   'workout-controls': {
     title: 'Workout controls',
     intent: 'The shared precision controls, live, in the skin of the selected direction.',
