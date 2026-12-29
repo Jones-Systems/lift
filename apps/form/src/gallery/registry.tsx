@@ -10,6 +10,7 @@ import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
+import { LayoutsLg3Page } from '../features/layouts/lg3/LayoutsLg3Page';
 import { framedGalleryPage } from './FramedGalleryPage';
 
 export type GalleryPage = Readonly<{
@@ -45,6 +46,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Shell and schedule',
     description: 'The tab bar and stack transitions, schedule-driven Today (first plan included) and week, the Reschedule sheet, edit sheets, Coach and Progress.',
     Component: ShellScheduleGallery,
+  },
+  {
+    id: 'layouts-lg3',
+    title: 'Full-screen color, standard',
+    description: 'Ten working versions of today, a set, rest and done, where a quiet full-screen color carries the state. Choose one with `v=1` to `v=10`.',
+    Component: LayoutsLg3Page as ComponentType,
   },
   {
     id: 'workout-delight',
