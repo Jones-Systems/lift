@@ -1,0 +1,38 @@
+{
+  "code": "ON13",
+  "new": true,
+  "title": "Onboarding: Show your sources",
+  "state": "ready",
+  "summary": "A first run where every question and every choice in the plan opens to the study or guideline behind it.",
+  "changes": [
+    "Light pages are for your answers. Deep green pages are the research underneath.",
+    "Choose an answer and it opens to a plain reason. The edge of the study shows below, and a tap lifts the page off it.",
+    "Each choice in the plan names its source, or says it is Form's own judgment.",
+    "Careful areas, equipment, days and minutes change the plan while you watch, with Undo beside each change.",
+    "Expectations are honest: ranges from studies, some soreness, and missed days that cost nothing.",
+    "The first workout works from start to finish: sets, rest, pausing for help, and a place in your history. It opens only after you confirm it."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "Welcome", "path": "?gallery=1&page=onboarding-sources&chrome=0" },
+    { "title": "Reading comfort", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=reading" },
+    { "title": "What it is for", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=goal" },
+    { "title": "Where you are now", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=start" },
+    { "title": "What to expect", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=ahead" },
+    { "title": "Your week", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=week" },
+    { "title": "Place and equipment", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=place" },
+    { "title": "From study to plan", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=method" },
+    { "title": "Anything to be careful about", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=care" },
+    { "title": "Two safety questions", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=safety" },
+    { "title": "When life gets in the way", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=missed" },
+    { "title": "Your age", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=age" },
+    { "title": "Your plan", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=plan" },
+    { "title": "Reasons for the plan", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=plan-rules" },
+    { "title": "Next up", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=plan-ahead" },
+    { "title": "Ready when you are", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=begin" },
+    { "title": "Open the first workout", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=confirm" },
+    { "title": "First workout", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=workout" },
+    { "title": "A study, opened", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=study-hubal" },
+    { "title": "All sources", "path": "?gallery=1&page=onboarding-sources&chrome=0&state=library" }
+  ]
+}

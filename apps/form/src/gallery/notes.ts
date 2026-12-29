@@ -58,6 +58,16 @@ export const PAGE_NOTES: Readonly<Record<string, DesignerNote>> = {
     ],
     tryThis: ['Equipment: choose “Just my body” and watch the peek.', 'Time: 20 minutes trims two movements.', 'Step 10: tap three reps.'],
   },
+  'onboarding-sources': {
+    title: 'Onboarding: Show your sources',
+    intent: 'Trust leads. Paper is the reader’s side; deep green is the published work under it, one tap below any sentence.',
+    changed: [
+      'Every answer opens to its reason and the study behind it.',
+      'Opening a study lifts the page and keeps its edge in view to bring it back.',
+      'Each choice in the plan names its source, or says it is Form’s own judgment.',
+    ],
+    tryThis: ['Goal: choose an answer, then open the study.', 'Your week: add a day and watch the range.', 'Plan: Reasons.'],
+  },
   'workout-controls': {
     title: 'Workout controls',
     intent: 'The shared precision controls, live, in the skin of the selected direction.',
