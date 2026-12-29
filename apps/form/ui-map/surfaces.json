@@ -6206,6 +6206,18 @@
           "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
         },
         {
+          "testID": "lifecycle-send-code",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-code",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-subscriptions",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
           "testID": "lifecycle-request",
           "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
         },
@@ -6247,9 +6259,10 @@
       "states": [
         "checking options",
         "what is deleted and kept",
-        "optional export before confirmation",
-        "confirmation",
-        "deletion status",
+        "optional password export before confirmation",
+        "password, native provider or phone code confirmation",
+        "Apple billing warning",
+        "deletion status and separate Apple sign-in removal",
         "clear this phone"
       ],
       "variants": {
@@ -6261,7 +6274,8 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
       "screen": true,
-      "switch": "the server offers account deletion (`FORM_ACCOUNT_DELETION`); not a build switch"
+      "switch": "the server offers account deletion (`FORM_ACCOUNT_DELETION`); not a build switch",
+      "notes": "With disposable data, choose Continue and type DELETE. Password accounts enter their password. Phone accounts choose Send code and enter the text message code. Other accounts confirm in the matching provider prompt. Cancelling or choosing a different identity must leave the account open. Check the saved request after interruption. Apple billing is separate and deletion can continue immediately. Native provider prompts and subscription management require device verification."
     },
     {
       "id": "account-lifecycle.recovery",

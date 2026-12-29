@@ -319,6 +319,11 @@ const modules: Row[] = [
   { route: 'GET /v1/transcriptions/:attemptId', path: w => `/v1/transcriptions/${w.attemptId}`, owner: 200 },
 ];
 
+// Staged servers have no challenge provider. On a deletion server these accounts use passwords.
+const deletionChallenge = (owner: 501 | 403): Row => ({
+  route: 'POST /v1/me/deletion-requests/:requestId/challenge', path: w => `/v1/me/deletion-requests/${w.requestId}/challenge`,
+  body: () => ({ method: 'google' }), owner,
+});
 const lifecycle: Row[] = [
   { route: 'POST /v1/me/account-action-grants', body: () => ({ purpose: 'account_delete', password }), owner: 201, save: (w, v) => { w.grantToken = v.grant; } },
   { route: 'POST /v1/me/deletion-requests', body: w => ({ requestId: w.requestId, policyVersion: lifecyclePolicy, confirmation: 'delete_whole_account', statusSecret: w.statusToken }), owner: 201, anyone: 409 },
@@ -540,7 +545,7 @@ test('nobody else reaches one account through any route, not even in the same gr
   const { server: { db }, crowd, w, ok, owner } = f, grant = manualRetentionGrant();
   heard = own;
   Object.assign(w, { decisionId: grant.decisionId, retentionGrant: grant, reservationId: randomUUID(), noticeId: randomUUID(), blockId: randomUUID(), requestId: randomUUID(), statusToken: randomBytes(32).toString('base64url') });
-  const rows = [...community, ...everyday, ...communityUse, ...activity, ...modules, ...lifecycle, ...exporting];
+  const rows = [...community, ...everyday, ...communityUse, ...activity, ...modules, ...lifecycle, deletionChallenge(501), ...exporting];
   complete(f, [...rows, ...results]);
   assert.deepEqual(await ok('GET', '/v1/library/articles'), { schemaVersion: 1, articles: [] });
   assert.equal((await f.send('GET', '/v1/library/articles/missing')).status, 404);
@@ -585,7 +590,7 @@ test('scans, form checks and everything else stay with their account on a server
   const composed = openAccountDeletion({ ledgerPath, acceptRequests: true }, dbPath); t.after(() => composed.close());
   const f = await open(t, { ...composed.server, starterFirstPlan: true, promos: [{ code: 'SYNTHETIC', entitlement: 'form_plus', days: 7, maxRedemptions: 50, expiresAt: '2099-01-01T00:00:00Z' }] }, dbPath);
   Object.assign(f.w, { requestId: randomUUID(), statusToken: randomBytes(32).toString('base64url') });
-  const rows = [...everyday, ...results, ...lifecycle], empty = await shown(f, rows, f.crowd.stranger);
+  const rows = [...everyday, ...results, ...lifecycle, deletionChallenge(403)], empty = await shown(f, rows, f.crowd.stranger);
   await f.owner(rows.filter(row => !row.last));
   assert.deepEqual(await shown(f, rows, f.crowd.stranger), empty, 'the owner changes nothing for a stranger');
   await others(f, rows, ['stranger']);
