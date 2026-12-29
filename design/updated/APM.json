@@ -1,0 +1,32 @@
+{
+  "code": "APM",
+  "new": true,
+  "title": "Asking for permissions: ten takes",
+  "state": "draft",
+  "summary": "Ten different ways to ask for Apple Health, the camera, the microphone and notifications at a moment that helps, and to have a full app after a no.",
+  "changes": [
+    "1. Standard: every automatic way shares one control with your own way, which is already open. Opening the other half is the only thing that brings the iPhone's question.",
+    "2. Standard: four lines of today's plan could follow something Form can't see yet. Tap one and the line shows the difference before anything is asked.",
+    "3. Standard: each helper plays a short sample inside Form with no permission. Only someone who wants it for real meets the iPhone's question.",
+    "4. Standard: you say where your phone will be while you train. Each spot sets the workout up differently, and only some spots need a yes.",
+    "5. Refined: what Form can see is one page of plain sentences. Touch a sentence to change it, and it rewrites itself.",
+    "6. Refined: Coach brings something up only when it has a reason, writes down what you agreed, and never raises a no again.",
+    "7. Refined: Form's questions wait in one place, and you give each a moment: now, after a workout, on Sunday, or never.",
+    "8. Clinical: every time Form reads, counts or listens, it leaves a mark on the day. Touch a mark to see what was kept and take it back.",
+    "9. Clinical: you lend Form jobs for one workout by moving them across. Everything comes back at the end.",
+    "10. Clinical: after the workout Form counts what you did by hand and offers to take over the biggest job, once."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "1. Standard: two ways, side by side", "path": "?gallery=1&page=set-apm&chrome=0&v=1" },
+    { "title": "2. Standard: the line it would change", "path": "?gallery=1&page=set-apm&chrome=0&v=2" },
+    { "title": "3. Standard: try it first", "path": "?gallery=1&page=set-apm&chrome=0&v=3" },
+    { "title": "4. Standard: where will your phone be?", "path": "?gallery=1&page=set-apm&chrome=0&v=4" },
+    { "title": "5. Refined: one page in sentences", "path": "?gallery=1&page=set-apm&chrome=0&v=5" },
+    { "title": "6. Refined: Coach asks when there is a reason", "path": "?gallery=1&page=set-apm&chrome=0&v=6" },
+    { "title": "7. Refined: you choose when Form may ask", "path": "?gallery=1&page=set-apm&chrome=0&v=7" },
+    { "title": "8. Clinical: every look, on record", "path": "?gallery=1&page=set-apm&chrome=0&v=8" },
+    { "title": "9. Clinical: lent for one workout", "path": "?gallery=1&page=set-apm&chrome=0&v=9" },
+    { "title": "10. Clinical: what you did by hand", "path": "?gallery=1&page=set-apm&chrome=0&v=10" }
+  ]
+}

@@ -1,0 +1,1 @@
+export type PersonProps = { /** Repeats the squat. When false the person holds `at`, a share of one rep. */ moving: boolean; at?: number; onRep?: () => void; label: string; yaw?: number; pitch?: number; zoom?: number };
