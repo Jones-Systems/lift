@@ -33,8 +33,8 @@ function Climb() {
             <Undo where="order" />
           </ScrollView>
         ) : (
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: short ? 0 : 14 }}>
-            <T s={(short ? 34 : 42) * skin.hero} w="bold" head>{half ? 'Back to where you were' : PLANS[s.plan].name}</T><T s={18} w="num" style={up(6)}>{half ? leftLine(s) : headline(s)}</T><Undo where="plan" />
+          <ScrollView showsVerticalScrollIndicator={false} style={{ marginHorizontal: -Z.edge }} contentContainerStyle={[pad(0, Z.edge), { paddingTop: short ? 0 : 14 }]}>
+            <T s={(short ? 34 : 42) * skin.hero} w="bold" head>{half ? 'Back to where you were' : PLANS[s.plan].name}</T><T s={18} w="num" style={up(6)}>{half ? leftLine(s) : headline(s, large)}</T><Undo where="plan" />
             {change ? <Others style={{ marginHorizontal: -14, marginTop: 10 }} /> : <View style={up(short ? 12 : 26)}><T s={17} w="strong" c="liveInk">{half ? 'Next' : 'First'}</T><T s={24} w="strong">{half ? goOn(s) : move.name}</T><T s={17} w="num" c="soft">{planText(move, sets)}</T>{short || big > 1.2 ? null : <T s={17} c="soft" style={up(10)}>Then {s.slots.filter((x) => x.id !== s.at && !logsOf(s, x.id).length).map((x) => moveOf(x.id).name.toLowerCase()).join(', ')}.</T>}</View>}
           </ScrollView>
         )}

@@ -22,12 +22,12 @@ const soften = css({ maskImage: 'linear-gradient(#0000, #000 26px, #000 84%, #00
 export function OnTheBody({ close }: { /** The camera moves in on the part the cue is about. */ close?: boolean }) { return <Stages open={<Open close={close} />} work={<Work close={close} />} />; }
 
 function Open({ close }: { close?: boolean }) {
-  const { s, act, skin, top, bottom, short } = useFlow(), half = halfDone(s), [seen, setSeen] = useState<MoveId>(s.at), shown = s.slots.some((x) => x.id === seen) ? seen : s.at, move = moveOf(shown);
+  const { s, act, skin, top, bottom, short, large } = useFlow(), half = halfDone(s), [seen, setSeen] = useState<MoveId>(s.at), shown = s.slots.some((x) => x.id === seen) ? seen : s.at, move = moveOf(shown);
   return (
     <View style={[flex(), { paddingTop: top, paddingBottom: bottom }]} testID="body-open">
       <View style={pad(0, Z.edge)}>
         <View style={[row(8, { justifyContent: 'space-between' }), least(48)]}><T c="soft">{half ? PLANS[s.plan].name : 'Tuesday'}</T><Quiet say={half ? 'Other options' : 'Change'} icon="swap" fill={false} tone="steel" on={() => act({ type: 'panel', panel: 'change' })} testID="change" /></View>
-        <T s={(short ? 32 : 40) * skin.hero} w="bold" head>{half ? 'Carry on?' : PLANS[s.plan].name}</T><T s={18} w="num" style={up(6)}>{half ? leftLine(s) : headline(s)}</T><Undo where="plan" />
+        <T s={(short ? 32 : 40) * skin.hero} w="bold" head>{half ? 'Carry on?' : PLANS[s.plan].name}</T><T s={18} w="num" style={up(6)}>{half ? leftLine(s) : headline(s, large)}</T><Undo where="plan" />
       </View>
       <View style={[flex(), { minHeight: 160 }, close ? soften : null]}><Person move={shown} at={move.cues[1].at} near={close ? move.cues[1].spot : null} turns /></View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={[pad(0, Z.edge), row(8)]}>
@@ -41,7 +41,7 @@ function Open({ close }: { close?: boolean }) {
 
 function Work({ close }: { close?: boolean }) {
   const { s, act, skin, top, bottom, short, w, h, large } = useFlow(), { move, cue, say, sets, done } = useCue(), log = useLog(), [places, setPlaces] = useState<Places>({}), was = useRef(''), [pick, setPick] = useState<'reps' | 'load'>('reps'), [words, setWords] = useState(0);
-  const stageTop = top + (short ? 52 : 62), whole = Math.round(h * (short ? 0.44 : 0.51)), stageHigh = close && words ? Math.min(whole, words - stageTop + 6) : whole, slim = w < 390 || large, told = (p: Places) => { const id = JSON.stringify(p); if (id !== was.current) { was.current = id; setPlaces(p); } };
+  const stageTop = top + (short ? 52 : 62) + (large ? 24 : 0), whole = Math.round(h * (short ? 0.44 : 0.51)), stageHigh = words && (close || large) ? Math.min(whole, words - stageTop + 6) : whole, slim = w < 390 || large, told = (p: Places) => { const id = JSON.stringify(p); if (id !== was.current) { was.current = id; setPlaces(p); } };
   const num = pick === 'reps' || s.draft.load === null, by = num ? 1 : move.step, turn = (n: number) => act(num ? { type: 'reps', reps: s.draft.reps + n } : { type: 'load', load: (s.draft.load ?? 0) + n });
   // The line runs from the part of the body to the words about it.
   const spot = places[cue.spot], right = !!spot && spot[0] > w * 0.5, end = words - stageTop + (right ? 11 : -6), foot = right ? w - Z.edge - 7 : Z.edge + 7, middle = spot ? (spot[1] + end) / 2 : 0, asked = s.ask && s.rest ? s.ask : null;

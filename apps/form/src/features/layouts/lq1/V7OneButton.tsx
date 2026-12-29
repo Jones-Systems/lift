@@ -10,7 +10,7 @@ import { at, bg, box, css, flex, glide, high, least, pad, rad, row, up, Z } from
 export function OneButton({ tide }: { /** A calm colour stands behind the button and rises over the whole screen for the lift. */ tide?: boolean }) { return <Stages open={<Thumb tide={tide} />} work={<Thumb tide={tide} />} />; }
 
 function Thumb({ tide }: { tide?: boolean }) {
-  const { s, act, skin, top, bottom, short, now, h, calm } = useFlow(), { move, cue, say, sets, done } = useCue(), log = useLog(), work = s.stage === 'work', half = halfDone(s), left = restLeft(s, now);
+  const { s, act, skin, top, bottom, short, now, h, calm, large } = useFlow(), { move, cue, say, sets, done } = useCue(), log = useLog(), work = s.stage === 'work', half = halfDone(s), left = restLeft(s, now);
   // Check the three cues once, lift, then log. Later sets of the same exercise go straight to the lift.
   const [step, setStep] = useState<{ move: string; set: number; at: 'check' | 'lift' | 'log' }>({ move: s.at, set: done, at: done ? 'lift' : 'check' });
   const here = step.move === s.at && step.set === done ? step.at : done ? 'lift' : 'check', go = (to: typeof step.at) => setStep({ move: s.at, set: done, at: to });
@@ -39,7 +39,7 @@ function Thumb({ tide }: { tide?: boolean }) {
           <>
             <Swap id={`${s.at}${here}${say}`} far={18}>
               <View style={[row(8), least(30)]}>{here === 'check' ? <T s={17} w="strong" c="liveInk">Check {s.cue + 1} of 3</T> : left ? <T s={24} w="num" even>Rest {clock(left)}</T> : <T s={17} w="strong" c="soft">Lift {s.draft.load === null ? `${s.draft.reps} reps` : setText(s.draft)}</T>}</View>
-              <T s={(short ? 42 : 56) * skin.hero} w="bold">{say}</T><T s={19} c="soft" style={up(12)}>{cue.more}</T>
+              <T s={(short ? 42 : large ? 46 : 56) * skin.hero} w="bold">{say}</T><T s={19} c="soft" style={up(12)}>{cue.more}</T>
             </Swap>
             <View style={[flex(), { minHeight: 60 }]}><View style={[at({ left: '24%', right: -20, top: 0, bottom: -8 })]}><Person /></View></View>
           </>

@@ -21,7 +21,7 @@ function Thread() {
   /** The person stands above the first words, and rolls away as the talk grows. Asked for later, they come in below it. */
   const first = !see && past.length <= (short ? 0 : 4), show = () => { if (!first) setSee(true); setRun((n) => n + 1); };
   /** What the coach says now, in one lead sentence and one that helps. */
-  const lead: Line = change ? { say: 'What suits you better today?', more: 'Your plan for the week adjusts around it.' }
+  const lead: Line = change ? { say: 'What suits you better today?', more: 'Or keep it as it is.' }
     : !work ? half ? { say: `You did ${doneSets(s)} sets. Go on with ${goOn(s).replace(',', ' at').toLowerCase()}?`, more: `${minutesLeft(s)} min left. Everything you logged is still here.` } : { say: `${PLANS[s.plan].name}, ${minutesOf(s.slots)} minutes. Ready?`, more: `${list.replace(/^./, (x) => x.toUpperCase())}.` }
       : s.ask && s.ask.move === s.at ? { say: `Did “${moveOf(s.ask.move).cues[s.ask.cue].say.toLowerCase()}” hold for all ${logsOf(s, s.at)[done - 1]?.reps ?? move.reps}?`, more: 'It decides what I say next.' }
         : { say: words, more: `${move.name}, set ${done + 1} of ${sets}. ${cue.more}` };
@@ -71,7 +71,7 @@ function Thread() {
         </View>
         <View style={[row(4), least(56), rad(28), bg(skin.panel), { paddingLeft: 20, paddingRight: 5 }]}>
           <TextInput value={text} onChangeText={setText_} onSubmitEditing={send} returnKeyType="send" accessibilityLabel="Write to your coach" placeholder={work ? '5 at 130, or a question' : 'Or tell me about today'} placeholderTextColor={skin.soft} allowFontScaling={false}
-            style={[flex(), high(50), { fontSize: 17, fontFamily: skin.font.text, color: skin.ink }, css({ outlineStyle: 'none' })]} testID="say" />
+            style={[flex(), high(50), { fontSize: Math.round(17 * Math.min(big, 1.4)), fontFamily: skin.font.text, color: skin.ink }, css({ outlineStyle: 'none' })]} testID="say" />
           <Round g="send" label="Send" on={send} off={!text.trim()} fill={text.trim() ? 'deep' : 'tint'} size={46} testID="send" />
         </View>
       </View>

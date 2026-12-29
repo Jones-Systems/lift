@@ -25,7 +25,7 @@ function Page() {
             <Swap id={`${s.at}${say}`} style={up(short ? 6 : 14)}><T s={17} w="strong" c="liveInk">{cue.when}</T><T s={(short ? 31 : 42) * skin.hero} w="bold">{say}</T><T s={17} c="soft" style={up(6)}>{cue.more}</T></Swap>
           </>
         ) : (
-          <><T s={(short ? 34 : 42) * skin.hero} w="bold" head>{half ? 'Pick up where you stopped' : PLANS[s.plan].name}</T><T s={18} w="num" style={up(6)}>{half ? leftLine(s) : headline(s)}</T><Undo where="plan" style={up(4)} /></>
+          <><T s={(short ? 34 : 42) * skin.hero} w="bold" head>{half ? 'Pick up where you stopped' : PLANS[s.plan].name}</T><T s={18} w="num" style={up(6)}>{half ? leftLine(s) : headline(s, large)}</T><Undo where="plan" style={up(4)} /></>
         )}
         <View style={[{ flexDirection: 'row', flexGrow: 1, minHeight: short ? (work ? 150 : 236) : 260 }, up(short ? 4 : 10)]}>
           <View style={[{ width: '50%', justifyContent: 'center' }, col(work ? 10 : short ? 2 : 14)]}>

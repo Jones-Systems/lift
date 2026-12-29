@@ -187,7 +187,7 @@ export function Marks({ style, h = 5 }: { style?: StyleProp<ViewStyle>; h?: numb
   );
 }
 
-export const headline = (s: State): string => `${minutesOf(s.slots)} min · ${s.slots.length} exercises · ${totalSets(s)} sets`;
+export const headline = (s: State, brief = false): string => `${minutesOf(s.slots)} min · ${brief ? '' : `${s.slots.length} exercises · `}${totalSets(s)} sets`;
 export const halfDone = (s: State): boolean => doneSets(s) > 0;
 export const leftLine = (s: State): string => `${doneSets(s)} of ${totalSets(s)} sets done · ${minutesLeft(s)} min left`;
 /** Where a half-done workout goes on. */

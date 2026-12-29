@@ -26,16 +26,16 @@ function Open({ moments }: { moments?: boolean }) {
     <View style={[flex(), { paddingTop: top, paddingBottom: bottom }]} testID="rep-line-open">
       <View style={pad(0, Z.edge)}>
         <View style={[row(8, { justifyContent: 'space-between' }), least(48)]}><T c="soft">{half ? PLANS[s.plan].name : 'Tuesday'}</T><Quiet say={change ? 'Keep this one' : half ? 'Other options' : 'Change'} icon={change ? 'check' : 'swap'} fill={false} tone="steel" on={() => act({ type: 'panel', panel: change ? null : 'change' })} testID="change" /></View>
-        <T s={(short ? 32 : 40) * skin.hero} w="bold" head>{half ? 'Half done, still here' : PLANS[s.plan].name}</T><T s={18} w="num" style={up(short ? 2 : 6)}>{half ? leftLine(s) : headline(s)}</T><Undo where="plan" />
+        <T s={(short ? 32 : 40) * skin.hero} w="bold" head>{half ? 'Half done, still here' : PLANS[s.plan].name}</T><T s={18} w="num" style={up(short ? 2 : 6)}>{half ? leftLine(s) : headline(s, large)}</T><Undo where="plan" />
       </View>
       {change ? <ScrollView style={up(12)} contentContainerStyle={pad(0, 6)}><Others /></ScrollView> : (
         <View style={[flex(), up(short ? 6 : 14), moments ? [bg(skin.panel), rad(skin.round.l), raised(skin), { marginHorizontal: 10, overflow: 'hidden' }] : null]}>
-          <View style={at({ top: 0, bottom: 0, right: 0, left: '46%' })}><Person lineup={s.slots.map((x) => x.id)} label="The exercises of this workout, in order" /></View>
+          <View style={at({ top: 0, bottom: 0, right: 0, left: large ? '56%' : '46%' })}><Person lineup={s.slots.map((x) => x.id)} label="The exercises of this workout, in order" /></View>
           <View style={[at({ top: 24, bottom: 24, left: Z.edge + 6 }), { width: 3 }, rad(2), bg(skin.line)]} />
           {s.slots.map((x) => { const m = moveOf(x.id), min = minutesOf([x]), start = from, on = x.id === shown, over = isDone(s, x.id), did = logsOf(s, x.id); from += min; return (
             <Tap key={x.id} label={`${m.name}, ${planText(m, x.sets)}, from minute ${start}. ${m.cues[0].say}`} chosen={on} on={() => setSeen(x.id)} style={[flex(), row(14), { paddingLeft: Z.edge }]}>
               <View style={[box(15), rad(8), bg(over ? skin.steel : on ? skin.live : moments ? skin.panel : skin.paper), edge(over ? skin.steel : on ? skin.live : skin.steel, 2.5), glide('background-color, border-color', Z.quick)]} />
-              <View style={wide(large ? '62%' : '50%')}>
+              <View style={wide(large ? '56%' : '50%')}>
                 <T s={19} w="strong" lines={1}>{m.name}</T>
                 <Swap id={on ? 'cue' : 'plan'} from="side" far={6}>{on && !did.length ? <T s={16} lines={2}>{m.cues[0].say}</T> : <T s={16} w="num" c="soft" lines={1}>{did.length ? didText(did) : planText(m, x.sets).replace(' hand', '')}</T>}</Swap>
               </View>
