@@ -1,0 +1,62 @@
+{
+  "id": "bodyweight-calf-raise",
+  "version": 2,
+  "name": "Calf raise",
+  "group": "Legs",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "free",
+    "elevation": [
+      9,
+      12
+    ],
+    "plane": 8,
+    "rotation": 0,
+    "bend": 14,
+    "pronation": 78
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.4,
+    "out": 0.9,
+    "end": 0.6,
+    "back": 1.4
+  },
+  "feet": {
+    "width": 1.35,
+    "toeOut": 8,
+    "heel": [
+      0,
+      34
+    ]
+  },
+  "pose": {
+    "knee": 5,
+    "pelvis": 2,
+    "lumbar": 0,
+    "neck": -3,
+    "chin": 4,
+    "retract": 4
+  },
+  "muscles": {
+    "primary": [
+      "calves"
+    ],
+    "secondary": [],
+    "stabilizer": []
+  },
+  "cues": [
+    "Rise over the big toe and second toe",
+    "Pause at the top",
+    "Lower until the heels touch"
+  ],
+  "targets": {},
+  "sources": []
+}

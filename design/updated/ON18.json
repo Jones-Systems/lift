@@ -1,0 +1,86 @@
+{
+  "code": "ON18",
+  "new": true,
+  "title": "The working body",
+  "state": "ready",
+  "summary": "A first run in which one lifelike 3D figure stands behind every screen and lights up what each answer means for the body.",
+  "changes": [
+    "One lit, lifelike figure fills the whole screen from the first page to the first workout. You can turn it, and a tap on a muscle says what it does in a day.",
+    "Each answer lights the muscles the plan will train, turns the figure or changes the movement, with a real stair, chair, counter or dumbbells where they belong.",
+    "Everyday moments such as stairs or heavy bags stand next to the exercise that trains the same muscles.",
+    "What to expect is given as ranges from published studies, with every source one tap away and what form does not know said plainly.",
+    "The first plan gives a reason for each movement. Every set can have its own reps and weight, every movement can be swapped, and changes can be undone where they were made.",
+    "The first workout opens only after you confirm it. Its rest and its ending are shown on the body, and a lighter look with larger words is one tap away on every screen."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist   (output folder: apps/form/dist)",
+  "screens": [
+    {
+      "title": "Welcome",
+      "path": "?gallery=1&page=onboarding-on18&chrome=0"
+    },
+    {
+      "title": "How it looks",
+      "path": "?gallery=1&page=onboarding-on18&chrome=0&state=look"
+    },
+    {
+      "title": "What would you like from this",
+      "path": "?gallery=1&page=onboarding-on18&chrome=0&state=goal"
+    },
+    {
+      "title": "Same muscles, two places",
+      "path": "?gallery=1&page=onboarding-on18&chrome=0&state=daily"
+    },
+    {
+      "title": "Experience",
+      "path": "?gallery=1&page=onboarding-on18&chrome=0&state=experience"
+    },
+    {
+      "title": "Your age range",
+      "path": "?gallery=1&page=onboarding-on18&chrome=0&state=about"
+    },
+    {
+      "title": "What to expect",
+      "path": "?gallery=1&page=onboarding-on18&chrome=0&state=ahead"
+    },
+    {
+      "title": "Place and equipment",
+      "path": "?gallery=1&page=onboarding-on18&chrome=0&state=place"
+    },
+    {
+      "title": "Your week",
+      "path": "?gallery=1&page=onboarding-on18&chrome=0&state=week"
+    },
+    {
+      "title": "Anything to go easy on",
+      "path": "?gallery=1&page=onboarding-on18&chrome=0&state=careful"
+    },
+    {
+      "title": "New, severe or worse",
+      "path": "?gallery=1&page=onboarding-on18&chrome=0&state=check"
+    },
+    {
+      "title": "How a study becomes your plan",
+      "path": "?gallery=1&page=onboarding-on18&chrome=0&state=research"
+    },
+    {
+      "title": "Your first plan",
+      "path": "?gallery=1&page=onboarding-on18&chrome=0&state=plan"
+    },
+    {
+      "title": "Keep your plan",
+      "path": "?gallery=1&page=onboarding-on18&chrome=0&state=keep"
+    },
+    {
+      "title": "First workout",
+      "path": "?gallery=1&page=onboarding-on18&chrome=0&state=start"
+    },
+    {
+      "title": "The workout, after confirming",
+      "path": "?gallery=1&page=onboarding-on18&chrome=0&state=workout"
+    },
+    {
+      "title": "Your first plan, easier to see",
+      "path": "?gallery=1&page=onboarding-on18&chrome=0&state=plan&look=clear"
+    }
+  ]
+}

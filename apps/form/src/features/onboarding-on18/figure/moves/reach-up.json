@@ -1,0 +1,98 @@
+{
+  "id": "reach-up",
+  "version": 2,
+  "name": "Overhead reach",
+  "group": "Reach",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "free",
+    "elevation": [
+      9,
+      164
+    ],
+    "plane": [
+      [
+        0,
+        30
+      ],
+      [
+        0.3,
+        75
+      ],
+      [
+        1,
+        60
+      ]
+    ],
+    "rotation": [
+      0,
+      0
+    ],
+    "bend": [
+      14,
+      10
+    ],
+    "pronation": [
+      78,
+      96
+    ]
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.5,
+    "out": 2,
+    "end": 0.6,
+    "back": 2
+  },
+  "feet": {
+    "width": 1.25,
+    "toeOut": 9
+  },
+  "pose": {
+    "knee": 3,
+    "pelvis": 2,
+    "lumbar": [
+      0,
+      -4
+    ],
+    "neck": [
+      -2,
+      -6
+    ],
+    "chin": 4,
+    "retract": [
+      4,
+      0
+    ],
+    "elevate": [
+      0,
+      14
+    ]
+  },
+  "muscles": {
+    "primary": [
+      "deltFront",
+      "deltSide"
+    ],
+    "secondary": [
+      "trapUpper",
+      "trapLower",
+      "serratus"
+    ],
+    "stabilizer": []
+  },
+  "cues": [
+    "Ribs stay down",
+    "Reach as high as is comfortable",
+    "Shoulders rise as the arms go up"
+  ],
+  "targets": {},
+  "sources": []
+}
