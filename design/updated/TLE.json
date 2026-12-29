@@ -1,0 +1,62 @@
+{
+  "code": "TLE",
+  "new": true,
+  "title": "Log something you did elsewhere: ten takes",
+  "state": "draft",
+  "summary": "Ten different ways to add a walk, a class or a day of moving boxes, and to let the next workout take it into account.",
+  "changes": [
+    "1, standard: write what you did in one line. Form reads it back as a sentence, and you tap any word to correct it.",
+    "2, standard: tap plus, tap the thing. It is in at once with your usual length, and the plan adjusts itself with Undo.",
+    "3, standard: no logging screen. Coach asks one question just before a workout, and the sets below change as you answer.",
+    "4, standard: tap or draw it on the day where it happened. Doubles show because they sit in the same place.",
+    "5, refined: point at the parts of a 3D person that worked. Form suggests what it may have been.",
+    "6, refined: one page a day. You write a line, and a note waits on the next workout's page. Nothing changes by itself.",
+    "7, refined: tell Form once what you do every week. The week makes room, and you only speak up when it was different.",
+    "8, clinical: walks and classes arrive from Apple Health. One tap counts one and says how it felt, and doubles are matched.",
+    "9, clinical: the coming days answer while you set what, how long and how hard. Nothing is saved until you like it.",
+    "10, clinical: start from the planned workout, tick the sets the other thing stood in for, and keep the rest."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    {
+      "title": "1. Standard: one sentence",
+      "path": "?gallery=1&page=set-tle&chrome=0&v=1"
+    },
+    {
+      "title": "2. Standard: two taps",
+      "path": "?gallery=1&page=set-tle&chrome=0&v=2"
+    },
+    {
+      "title": "3. Standard: Coach asks before the workout",
+      "path": "?gallery=1&page=set-tle&chrome=0&v=3"
+    },
+    {
+      "title": "4. Standard: a place on the week",
+      "path": "?gallery=1&page=set-tle&chrome=0&v=4"
+    },
+    {
+      "title": "5. Refined: point at your body",
+      "path": "?gallery=1&page=set-tle&chrome=0&v=5"
+    },
+    {
+      "title": "6. Refined: a page a day",
+      "path": "?gallery=1&page=set-tle&chrome=0&v=6"
+    },
+    {
+      "title": "7. Refined: what you always do",
+      "path": "?gallery=1&page=set-tle&chrome=0&v=7"
+    },
+    {
+      "title": "8. Clinical: sort what arrived",
+      "path": "?gallery=1&page=set-tle&chrome=0&v=8"
+    },
+    {
+      "title": "9. Clinical: see the effect first",
+      "path": "?gallery=1&page=set-tle&chrome=0&v=9"
+    },
+    {
+      "title": "10. Clinical: count it toward a workout",
+      "path": "?gallery=1&page=set-tle&chrome=0&v=10"
+    }
+  ]
+}
