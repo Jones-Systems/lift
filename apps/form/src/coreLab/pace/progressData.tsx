@@ -115,7 +115,7 @@ export function comparison(span: Span, columns: readonly Column[], earlier: numb
   if (earlier === null) return 'Your starting point. It builds from here.';
   const then = span === 'week' ? 'by this day last week' : `by this day in ${new Date(new Date(now).getFullYear(), new Date(now).getMonth() - 1, 1).toLocaleDateString('en-US', { month: 'long' })}`;
   if (total > earlier) return `${spelled(total - earlier, reps, unit)} more than ${then}.`;
-  if (!total) return `Nothing ${reps ? 'counted' : 'lifted'} yet this ${span}. Ready when you are.`;
+  if (!total) return `Nothing ${reps ? 'counted' : 'lifted'} yet this ${span}. No rush.`;
   return total === earlier ? `The same as ${then}. Nice and steady.` : `A lighter ${span} so far, and that’s fine.`;
 }
 

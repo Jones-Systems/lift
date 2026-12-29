@@ -6,11 +6,12 @@ import { Entrance, PressFeedback } from '../../features/shared/motionPrimitives'
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { CheckMark } from '../../variants/a/art';
 import type { Theme } from '../contract';
-import { Back, Tick, Type } from '../kit';
+import { Back, Tick } from '../kit';
 import { useStudioFontScale } from '../typeScale';
 import { Face, Print } from './art';
 import { choiceProps } from './choices';
 import type { Identity, Listing, Room } from './model';
+import { said, Type } from './words';
 
 const Reveal = createContext<(target: View) => void>(() => {});
 
@@ -64,7 +65,7 @@ export function ReplyChoices({ theme, prompt, children }: { theme: Theme; prompt
   }, [reveal]);
   return (
     <View ref={panel} collapsable={false} style={s.section}>
-      <View ref={intro} accessible accessibilityLabel={prompt}
+      <View ref={intro} accessible accessibilityLabel={said(theme, prompt)}
         {...(Platform.OS === 'web' && { role: 'group' as const, tabIndex: -1 as const })}>
         <Caption theme={theme} icon="lock">{prompt}</Caption>
       </View>
@@ -87,7 +88,7 @@ export function Link({ theme, label, icon, onPress }: {
   theme: Theme; label: string; icon?: IconName; onPress(): void;
 }) {
   return (
-    <PressFeedback accessibilityLabel={label} onPress={onPress} style={s.link}>
+    <PressFeedback accessibilityLabel={said(theme, label)} onPress={onPress} style={s.link}>
       {icon && <Icon name={icon} size={19} color={theme.action} />}
       <Type theme={theme} role="strong" color={theme.action} style={s.linkLabel}>{label}</Type>
     </PressFeedback>
@@ -106,8 +107,8 @@ export function Caption({ theme, children, icon }: { theme: Theme; children: Rea
 export function Confirmation({ theme, message }: { theme: Theme; message: string }) {
   const reduced = useReduceMotion();
   return (
-    <View accessible accessibilityLiveRegion="polite" aria-live="polite" accessibilityLabel={message} style={s.row}>
-      <View style={[s.badge, { backgroundColor: theme.action, borderRadius: theme.id === 'pace' ? 8 : 18 }]}>
+    <View accessible accessibilityLiveRegion="polite" aria-live="polite" accessibilityLabel={said(theme, message)} style={s.row}>
+      <View style={[s.badge, { backgroundColor: theme.action, borderRadius: 18 }]}>
         <CheckMark color={theme.onAction} size={22} draw={!reduced} reduceMotion={reduced} />
       </View>
       <Type theme={theme} role="strong" style={s.fill}>{message}</Type>
@@ -120,8 +121,8 @@ export function Entry({ group, theme, onPress, detail, label }: {
 }) {
   const large = useStudioFontScale() > 1.3;
   return (
-    <PressFeedback kind="row" accessibilityLabel={`${label} ${group.title}. ${detail}`} onPress={onPress}
-      style={[s.section, s.entry, { borderColor: theme.line }, softCard(theme)]}>
+    <PressFeedback kind="row" accessibilityLabel={said(theme, `${label} ${group.title}. ${detail}`)} onPress={onPress}
+      style={[s.section, s.entry, { borderColor: theme.line }, theme.id === 'pace' && s.listed]}>
       <View style={s.row}>
         <Print theme={theme} art={group.art} size={large ? 48 : 60} />
         <View style={[s.fill, s.close]}>
@@ -140,11 +141,11 @@ export function Option({ theme, label, selected, onPress, checkBox, detail }: {
 }) {
   const descriptionId = useId();
   return (
-    <PressFeedback kind="row" accessibilityLabel={label} accessibilityHint={detail}
+    <PressFeedback kind="row" accessibilityLabel={said(theme, label)} accessibilityHint={detail}
       {...choiceProps(checkBox ? 'checkbox' : 'radio', selected, onPress)}
       {...(Platform.OS === 'web' && detail ? { 'aria-describedby': descriptionId } : {})}
       style={[s.option, { borderRadius: theme.radius, borderColor: selected ? theme.action : theme.line,
-        backgroundColor: selected ? theme.soft : theme.card }]}>
+        backgroundColor: selected ? theme.soft : theme.card }, theme.id === 'pace' && [s.plain, { backgroundColor: selected || checkBox ? theme.card : 'transparent' }]]}>
       <View style={[s.fill, s.close]}>
         <Type theme={theme} role="strong">{label}</Type>
         {detail && <View nativeID={descriptionId}>
@@ -162,7 +163,7 @@ export function RadioList<T extends string>({ theme, label, options, selected, c
   theme: Theme; label: string; options: readonly T[]; selected: NoInfer<T>; choose: (value: NoInfer<T>) => void;
 }) {
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={s.section}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={said(theme, label)} style={[s.section, softList(theme)]}>
       {options.map(option => <Option key={option} theme={theme} label={option}
         selected={selected === option} onPress={() => choose(option)} />)}
     </View>
@@ -179,7 +180,7 @@ export function Note({ theme, who, text, own, extra }: {
   const fontScale = useStudioFontScale();
   return (
     <View style={[s.note, fontScale > 1.3 && s.stacked]}>
-      <Face who={who} />
+      <Face theme={theme} who={who} />
       <View style={[s.shrink, s.close, { flexGrow: 1 }]}>
         <Type theme={theme} role="strong">{who}{own ? ' (you)' : ''}</Type>
         <Type theme={theme}>{text}</Type>
@@ -189,9 +190,9 @@ export function Note({ theme, who, text, own, extra }: {
   );
 }
 
-/** Pace sets entries on soft cards of their own. The other designs rule a line between them. */
-export const softCard = (theme: Theme) => theme.id === 'pace'
-  && { borderBottomWidth: 0, backgroundColor: theme.card, borderRadius: theme.radius, paddingHorizontal: v3.space.s16, paddingVertical: v3.space.s14, marginTop: v3.space.s8 };
+/** Pace gathers rows on one light surface. The other designs rule a line between them. */
+export const softList = (theme: Theme) => theme.id === 'pace'
+  && { backgroundColor: theme.soft, borderRadius: theme.radius, padding: v3.space.s4, gap: 0 };
 
 export const s = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
@@ -211,6 +212,8 @@ export const s = StyleSheet.create({
   linkLabel: { flexShrink: 1, fontSize: v3.typeSize.pt16, lineHeight: v3.leading.pt21 },
   entry: { paddingVertical: v3.space.s16, borderBottomWidth: v3.stroke.line },
   option: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s12, borderWidth: v3.stroke.outline, minHeight: v3.size.pt56, padding: v3.space.s14 },
+  plain: { borderWidth: 0, borderRadius: v3.radius.r16 },
+  listed: { borderBottomWidth: 0, paddingHorizontal: v3.space.s14, paddingVertical: v3.space.s12 },
   note: { flexDirection: 'row', alignItems: 'flex-start', gap: v3.space.s12 },
   stacked: { flexDirection: 'column', alignItems: 'stretch' },
 });

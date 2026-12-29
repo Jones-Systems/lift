@@ -149,7 +149,7 @@ export function MoveRow({ move, unit, open, toggle, swap, rowRef, onTall, done, 
 export function Changed({ text, undo, testID, inset = 0 }: { text: string; undo(): void; testID?: string; inset?: number }) {
   return (
     <View style={[s.changed, { paddingLeft: inset }]} testID={testID}>
-      <Txt role="detail" color={p.theme.ink} live>{text}</Txt>
+      <Txt role="small" color={p.theme.ink} live>{text}</Txt>
       <Tap label={`Undo. ${text}`} onPress={undo} style={s.undo} testID="change-undo"><Icon name="undo-2" size={p.size.iconS} color={p.theme.accent} /><Txt role="strong" color={p.theme.accent}>Undo</Txt></Tap>
     </View>
   );
@@ -190,5 +190,5 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: p.space.s,
   },
   changed: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: p.space.s },
-  undo: { minHeight: p.size.touch, flexDirection: 'row', alignItems: 'center', gap: p.space.xs, paddingHorizontal: p.space.s },
+  undo: { minHeight: p.size.touch, flexDirection: 'row', alignItems: 'center', gap: p.space.xs, paddingHorizontal: p.space.xs },
 });

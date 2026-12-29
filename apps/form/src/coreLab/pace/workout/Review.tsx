@@ -54,7 +54,7 @@ function Done({ live, index }: { live: Live; index: number }) {
         <View style={s.about}>
           <View style={s.moveHead}>
             <Txt role="lead" header>{move.name}</Txt>
-            <Txt role="detail" color={p.theme.muted}>{count >= own.length ? plural(count, 'set') : `${count} of ${plural(own.length, 'set')}`}</Txt>
+            <Txt role="detail" color={p.theme.muted}>{`${count >= own.length ? plural(count, 'set') : `${count} of ${plural(own.length, 'set')}`}${move.weighted ? '' : ', bodyweight'}`}</Txt>
           </View>
           <View style={s.went}>
             {own.map(({ at, number }) => {
@@ -63,7 +63,7 @@ function Done({ live, index }: { live: Live; index: number }) {
                 <Tap key={at} label={`${move.name}, set ${number}, ${setWords(entry, unit)}`} hint="Opens this set so you can change it" onPress={() => live.open(at)} testID={`review-set-${at + 1}`} style={[s.done, { width }]}>
                   <View style={[s.line, { backgroundColor: lane.fill }]} />
                   <Txt role="strong">{plural(entry.reps, 'rep')}</Txt>
-                  <Txt role="small" color={p.theme.muted}>{weightWord(entry.kg, unit)}</Txt>
+                  {move.weighted && <Txt role="small" color={p.theme.muted}>{weightWord(entry.kg, unit)}</Txt>}
                 </Tap>
               ) : <View key={at} accessible accessibilityLabel={`Set ${number}, not done`} style={[s.done, { width }]}><View style={[s.line, s.open]} /></View>;
             })}
@@ -99,7 +99,6 @@ export function Review({ live, short, pick }: { live: Live; short: boolean; pick
           </View>
         )}
         {shown.map(({ move, index }) => <Done key={move.id} live={live} index={index} />)}
-        {count > 0 && <Txt role="detail" color={p.theme.muted}>Tap a set to change it.</Txt>}
         {count > 0 && later > 0 && <Txt role="detail" color={p.theme.muted}>{`Not started: ${plan.moves.slice(-later).map(move => move.name.toLowerCase()).join(', ')}.`}</Txt>}
       </ScrollView>
       <View style={[s.dock, short && s.dockShort]}>

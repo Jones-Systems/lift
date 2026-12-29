@@ -6,9 +6,9 @@ import { usePace } from './app';
 import { Button, p, Round, Txt, useLarge } from './kit';
 import { LapScroll, Stride, Tap, useStill } from './motion';
 import { previewText } from './textSize';
-import { Footfalls, Whistle } from './coachFace';
-import { Answer, Suggestion, Theirs, Yours, type Message } from './coachTalk';
-import { answer, openers, type Around, type Offer } from './coachWords';
+import { Writing } from './coachFace';
+import { Answer, Opener, Suggestion, Theirs, Yours, type Message } from './coachTalk';
+import { answer, gather, openers, type Around, type Offer } from './coachWords';
 import { c } from './coach.tokens';
 
 /** The conversation outlives a visit to another tab. It starts afresh in a new walkthrough, and when asked from inside a workout. */
@@ -65,7 +65,6 @@ export function Coach() {
   });
   const last = messages.at(-1);
   const watching = messages.findLast(message => message.reply?.show)?.id;
-  const replies = messages.filter(message => message.reply && !message.waiting).length;
   const next = last?.reply?.next ?? [];
 
   return (
@@ -74,19 +73,18 @@ export function Coach() {
         <View style={s.head}>
           {inWorkout && <Round icon="chevron-left" label="Back to my workout" onPress={app.back} testID="coach-back" />}
           {messages.length ? <>
-            <Whistle size={c.whistle.small} beat={replies} />
             <View style={s.titles}><Txt role="title">Coach</Txt></View>
             {large ? <Round icon="refresh-ccw" label="Start over" onPress={() => setMessages([])} />
               : <Button kind="plain" compact label="Start over" onPress={() => setMessages([])} style={s.over} />}
           </> : <Txt role="strong" style={s.titles}>Your workout is waiting for you</Txt>}
         </View>
       )}
-      <LapScroll testID="studio-coach" scrollRef={scroll} style={s.fill} contentContainerStyle={[s.content, !messages.length && s.first]}
+      <LapScroll testID="studio-coach" scrollRef={scroll} style={s.fill} contentContainerStyle={s.content}
         onContentSizeChange={() => { follow(!still); }}
         onLayout={event => { room.current = event.nativeEvent.layout.height; follow(false); }}>
-        {messages.length ? <Sample center /> : <Hello around={around} send={send} />}
+        {messages.length ? <Sample /> : <Hello around={around} send={send} />}
         {messages.map(message => message.you ? <Yours key={message.id} {...message.you} /> : message.waiting ? (
-          <Tap key={`wait-${message.id}`} label="The coach is on the way. Tap to skip ahead" onPress={arrive} give={1}><Theirs><Footfalls /></Theirs></Tap>
+          <Tap key={`wait-${message.id}`} label="The coach is writing. Tap to skip ahead" onPress={arrive} give={1}><Theirs><Writing /></Theirs></Tap>
         ) : message.reply && (
           <Answer key={message.id} reply={message.reply} used={message.used} playing={message.id === watching}
             onPlace={message === last ? (y, high) => { newest.current = { id: message.id, y, high }; follow(!still); } : undefined}
@@ -95,7 +93,7 @@ export function Coach() {
       </LapScroll>
       {!!next.length && !waiting && (
         <ScrollView key={last?.id} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={s.strip} contentContainerStyle={s.chips}>
-          {next.map((text, i) => <Stride key={text} index={i} from="right" far={50}><Suggestion text={text} onPress={() => send(text)} /></Stride>)}
+          {next.map((text, i) => <Stride key={text} index={i} from="right" far={16}><Suggestion text={text} onPress={() => send(text)} /></Stride>)}
         </ScrollView>
       )}
       <Box send={send} />
@@ -103,29 +101,26 @@ export function Coach() {
   );
 }
 
-const Sample = ({ center }: { center?: boolean }) => <Txt role="small" center={center} color={p.theme.muted}>Sample replies in this preview</Txt>;
+const Sample = () => <Txt role="small" color={p.theme.muted}>Sample replies in this preview</Txt>;
 
-/** Before anything is said: a hello, and things people often say. */
+/** Before anything is said: a hello, and things people often say, gathered by what they are about. */
 function Hello({ around, send }: { around: Around; send(text: string): void }) {
-  const large = useLarge();
   const name = around.profile.name.trim();
   const roomy = useWindowDimensions().height >= c.short;
+  const all = openers(around);
+  const groups = roomy ? gather(all) : [{ title: '', items: all.slice(0, 5) }];
   return (
     <>
-      <View style={[s.hello, large && s.stack]}>
-        <Whistle size={roomy ? c.whistle.big : c.whistle.middle} />
-        <View style={s.greeting}>
-          <Txt role="display">{around.inWorkout ? 'What do you need?' : `Hi${name ? ` ${name}` : ''}, how’s it going?`}</Txt>
-          <Sample />
-        </View>
+      <View style={s.greeting}>
+        <Txt role="display">{around.inWorkout ? 'What do you need?' : `Hi${name ? ` ${name}` : ''}, how’s it going?`}</Txt>
+        <Sample />
       </View>
-      <View style={s.lanes}>
-        {openers(around).slice(0, roomy ? 6 : 5).map((text, i) => (
-          <Stride key={text} index={i} from="right" far={40}>
-            <Suggestion pictured text={text} onPress={() => send(text)} />
-          </Stride>
-        ))}
-      </View>
+      {groups.map(({ title, items }, g) => (
+        <Stride key={title} index={g} from="below" far={12} style={s.group}>
+          {!!title && <Txt role="detail" color={p.theme.muted}>{title}</Txt>}
+          <View style={s.list}>{items.map(text => <Opener key={text} text={text} onPress={() => send(text)} />)}</View>
+        </Stride>
+      ))}
     </>
   );
 }
@@ -156,17 +151,15 @@ function Box({ send }: { send(text: string): void }) {
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, minHeight: 0, backgroundColor: p.theme.paper },
+  page: { flex: 1, minHeight: 0 },
   fill: { flex: 1, minHeight: 0 },
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: p.space.s, paddingHorizontal: p.space.l, paddingVertical: p.space.s },
   titles: { flex: 1 },
   over: { paddingHorizontal: p.space.xs },
-  content: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: p.space.l, paddingTop: p.space.m, paddingBottom: p.space.m, gap: p.space.ml },
-  first: { justifyContent: 'center' },
-  hello: { flexDirection: 'row', alignItems: 'center', gap: p.space.ml, marginBottom: p.space.s },
-  stack: { flexDirection: 'column', alignItems: 'flex-start' },
-  greeting: { flex: 1, gap: p.space.xs },
-  lanes: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s },
+  content: { flexGrow: 1, paddingHorizontal: p.space.l, paddingTop: p.space.m, paddingBottom: p.space.m, gap: p.space.ml },
+  greeting: { gap: p.space.xs, paddingTop: p.space.s },
+  group: { gap: p.space.s },
+  list: { backgroundColor: p.theme.soft, borderRadius: p.radius.l, paddingVertical: p.space.xs },
   strip: { flexGrow: 0 },
   chips: { paddingHorizontal: p.space.l, paddingVertical: p.space.xs, gap: p.space.s },
   dock: { flexDirection: 'row', alignItems: 'flex-end', gap: p.space.s, paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.m },

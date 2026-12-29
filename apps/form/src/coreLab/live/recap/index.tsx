@@ -20,7 +20,7 @@ import { Scene as DawnScene } from '../../dawn/Scene';
 import { Sprig } from '../../grove/elements';
 import { Action, Type } from '../../kit';
 import { figures, Masthead, Primary, useColumn } from '../../pace/print';
-import { PaceLanes } from './PaceLanes';
+import { PaceSets } from './PaceSets';
 import { SetList } from './SetList';
 
 export type LiveRecapProps = ComponentProps<typeof FinishRecap> & { design: Direction };
@@ -113,7 +113,7 @@ export function LiveRecap({
         <DawnScene kind="recap" {...scene}
           entries={recap.sets.map(set => ({ moveId: set.occurrenceId, reps: set.reps, kg: set.weightKg }))} />
       ) : track ? (
-        <PaceLanes sets={recap.sets} order={movements.map(move => move.id)} width={width}
+        <PaceSets sets={recap.sets} order={movements.map(move => move.id)} width={width}
           reps={recap.reps} reduced={scene.reduced} />
       ) : pace && !celebrate ? (
         <Scene kind="progress" height={sceneHeight} reduced />
@@ -141,7 +141,7 @@ export function LiveRecap({
           </View>
           {!dawn && art}
           <View style={[inset, s.summary]}>
-            {track && <Type theme={theme} color={theme.muted} role="caption">Each lane is a set. Each tick is a rep.</Type>}
+            {track && <Type theme={theme} color={theme.muted} role="caption">Each bar is a set. A taller bar means more reps.</Type>}
             <View testID="a-recap-panel" style={[s.stats, large && s.column, dawn && s.rule, { borderColor: theme.line }]}>
               <Stat theme={theme} value={confirmedSets} label={setLabel} large={large} sets />
               {!track && <Stat theme={theme} value={recap.reps} label={recap.reps === 1 ? 'rep' : 'reps'} large={large} />}

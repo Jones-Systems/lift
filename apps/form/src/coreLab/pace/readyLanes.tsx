@@ -58,7 +58,7 @@ function Inside({ move, unit, done }: { move: PaceMove; unit: Profile['unit']; d
           <View key={i} accessible accessibilityLabel={`Set ${i + 1}, ${setWords(set, unit)}${i < done ? ', done' : ''}`} style={s.set}>
             <View style={[s.line, { backgroundColor: i < done ? fill : p.theme.line }]} />
             <Txt role="strong">{plural(set.reps, 'rep')}</Txt>
-            <Txt role="small" color={p.theme.muted}>{weightWord(set.kg, unit)}</Txt>
+            {move.weighted && <Txt role="small" color={p.theme.muted}>{weightWord(set.kg, unit)}</Txt>}
           </View>
         ))}
       </View>

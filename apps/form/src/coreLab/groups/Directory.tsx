@@ -4,12 +4,13 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import { Entrance, PressFeedback } from '../../features/shared/motionPrimitives';
 import type { ScreenProps, Theme } from '../contract';
-import { Action, Type } from '../kit';
 import { useStudioFontScale } from '../typeScale';
 import { Face, Print } from './art';
 import { choiceProps } from './choices';
 import { aliases, availableGroups, invitation, join, listedAliases, visiblePosts, type Alias, type Listing, type Room } from './model';
-import { Caption, Entry, Heading, Link, Option, Page, s } from './ui';
+import { JoinedGroup } from '../pace/groupViews';
+import { Caption, Entry, Heading, Link, Option, Page, s, softList } from './ui';
+import { Action, said, Type } from './words';
 
 export function AliasPicker({ theme, alias, listed, choose, toggle }: {
   theme: Theme; alias: Alias; listed: boolean; choose(alias: Alias): void; toggle(): void;
@@ -20,18 +21,18 @@ export function AliasPicker({ theme, alias, listed, choose, toggle }: {
   return (
     <View style={s.section}>
       <Type theme={theme} role="strong">Your alias in this group</Type>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Your alias in this group"
-        style={[styles.aliases, large && s.stacked]}>
+      <View accessibilityRole="radiogroup" accessibilityLabel={said(theme, 'Your alias in this group')}
+        style={[styles.aliases, large && s.stacked, softList(theme)]}>
         {aliases.map(name => {
           const selected = alias === name;
           return (
-            <PressFeedback key={name} accessibilityLabel={name}
+            <PressFeedback key={name} accessibilityLabel={said(theme, name)}
               {...choiceProps('radio', selected, () => choose(name))}
               style={[styles.choice, large ? styles.horizontal : s.fill, {
                 backgroundColor: selected ? theme.soft : theme.card,
                 borderColor: selected ? theme.action : theme.line, borderRadius: theme.radius,
-              }]}>
-              <Face who={name} size={46} />
+              }, theme.id === 'pace' && [styles.quiet, { backgroundColor: selected ? theme.card : 'transparent' }]]}>
+              <Face theme={theme} who={name} size={46} />
               <Type theme={theme} role="caption" style={[s.shrink, { fontFamily: theme.bold }]}>{name}</Type>
               {selected && <Entrance from="up" distance={4} style={[styles.selected, { backgroundColor: theme.action }]}>
                 <Icon name="check" size={14} color={theme.onAction} />
@@ -80,8 +81,10 @@ function Featured({ theme, room, open }: { theme: Theme; room: Room; open(): voi
   const shown = listedAliases(room);
   const count = visiblePosts(room).length;
   const summary = room.muted ? 'Muted' : count === 0 ? 'Be the first to say hello' : count === 1 ? '1 post' : `${count} posts`;
+  const label = `Open ${room.group.title}. Joined. ${summary}.`;
+  if (theme.id === 'pace') return <JoinedGroup room={room} label={label} open={open} />;
   return (
-    <PressFeedback kind="card" accessibilityLabel={`Open ${room.group.title}. Joined. ${summary}.`}
+    <PressFeedback kind="card" accessibilityLabel={label}
       onPress={open} style={styles.featured} testID="groups-featured">
       <Print theme={theme} art={room.group.art} />
       <View style={[s.row, { justifyContent: 'space-between' }]}>
@@ -92,7 +95,7 @@ function Featured({ theme, room, open }: { theme: Theme; room: Room; open(): voi
         {shown.length > 0 && <View style={[styles.stack, compact && styles.raised]}>
           {shown.slice(0, 3).map(name => (
             <View key={name} style={[styles.frame, { borderColor: theme.paper }]}>
-              <Face who={name} size={36} />
+              <Face theme={theme} who={name} size={36} />
             </View>
           ))}
         </View>}
@@ -129,7 +132,7 @@ export function Directory({ design, reduced, rooms, back, open, admit, cancel }:
   if (creating) return (
     <Page theme={theme} back={() => setCreating(false)} trailing={cancelLink} testID="groups-create">
       <Heading theme={theme} title="Create a group" detail="Pick a name and a purpose for your invite-only group." />
-      <View>
+      <View style={softList(theme)}>
         {choices.map(group => <Entry key={group.id} theme={theme} group={group} label="Choose"
           detail={group.about} onPress={() => setPreview(group)} />)}
       </View>
@@ -151,16 +154,16 @@ export function Directory({ design, reduced, rooms, back, open, admit, cancel }:
       {open && !empty ? (
         <View>
           <Featured theme={theme} room={rooms[0]} open={() => open(rooms[0])} />
-          {rooms.slice(1).map(room => (
+          {rooms.length > 1 && <View style={theme.id === 'pace' && [softList(theme), styles.more]}>{rooms.slice(1).map(room => (
             <Entry key={room.group.id} theme={theme} group={room.group} label="Open"
               detail={room.muted ? 'Joined · Muted' : `Joined as ${room.alias}`} onPress={() => open(room)} />
-          ))}
+          ))}</View>}
         </View>
       ) : (
         <View style={s.section}>
-          <View style={{ borderRadius: theme.radius, overflow: 'hidden' }}>
+          {theme.id !== 'pace' && <View style={{ borderRadius: theme.radius, overflow: 'hidden' }}>
             <Scene kind="community" reduced={reduced} height={height < 700 || fontScale > 1.3 ? 100 : 140} />
-          </View>
+          </View>}
           <Type theme={theme}>{cancel
             ? `${invitationText}, then pick a short note to preview. Nothing posts until you confirm.`
             : 'Trade hellos, cheer someone on or start your own group. It’s fine to just read along.'}</Type>
@@ -168,14 +171,14 @@ export function Directory({ design, reduced, rooms, back, open, admit, cancel }:
         </View>
       )}
       {remaining.length > 0 && (
-        <View>
+        <View style={theme.id === 'pace' && s.section}>
           <Type theme={theme} role="title">{showJoined ? 'Discover' : 'Preview a group'}</Type>
-          {remaining.map(group => <Entry key={group.id} theme={theme} group={group} label="Preview"
-            detail={group.about} onPress={() => setPreview(group)} />)}
+          <View style={softList(theme)}>{remaining.map(group => <Entry key={group.id} theme={theme} group={group} label="Preview"
+            detail={group.about} onPress={() => setPreview(group)} />)}</View>
         </View>
       )}
       {invite && (
-        <PressFeedback kind="row" accessibilityLabel="Open sample invite to Night Owls"
+        <PressFeedback kind="row" accessibilityLabel={said(theme, 'Open sample invite to Night Owls')}
           style={[styles.invite, { backgroundColor: theme.soft, borderRadius: theme.radius }]}
           onPress={() => setPreview(invitation)}>
           <Icon name="mail" color={theme.action} />
@@ -195,6 +198,8 @@ export function Directory({ design, reduced, rooms, back, open, admit, cancel }:
 const styles = StyleSheet.create({
   aliases: { flexDirection: 'row', gap: v3.space.s8 },
   choice: { gap: v3.space.s6, paddingVertical: v3.space.s12, paddingHorizontal: v3.space.s4, alignItems: 'center', borderWidth: v3.stroke.outline },
+  quiet: { borderWidth: 0, borderRadius: v3.radius.r16 },
+  more: { marginTop: v3.space.s12 },
   horizontal: { flexDirection: 'row', gap: v3.space.s12, paddingLeft: v3.space.s12, paddingRight: v3.space.s30 },
   selected: { position: 'absolute', top: v3.offset.pt6, right: v3.offset.pt6, borderRadius: v3.radius.r12, height: v3.size.pt21, width: v3.size.pt21,
     alignItems: 'center', justifyContent: 'center' },

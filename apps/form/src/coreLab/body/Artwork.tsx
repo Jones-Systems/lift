@@ -4,24 +4,19 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 import type { Theme } from '../contract';
 import { Type } from '../kit';
+import { Measured, SampleView } from '../pace/bodyArt';
 
 // Art inks stay separate from the colors for actions and selection.
 const inks = {
   dawn: { mat: '#BDE5E5', light: '#FFF0D4', sun: '#F9B453', shirt: '#FFBD49', seam: '#CF6736', pants: '#306781' },
-  pace: { mat: '#B5E4EB', light: '#FFDBBF', sun: '#FFCE56', shirt: '#F57448', seam: '#AC4227', pants: '#375878' },
   grove: { mat: '#C6DCC2', light: '#F5E6BC', sun: '#F9C863', shirt: '#E98655', seam: '#A4472C', pants: '#33645B' },
 };
 type Ink = (typeof inks)[keyof typeof inks];
+/** Pace shows its own person in place of these drawings, so it has no inks here. */
+const inksFor = (theme: Theme) => inks[theme.id === 'grove' ? 'grove' : 'dawn'];
 
 function Setting({ theme }: { theme: Theme }) {
-  const { mat, light, sun } = inks[theme.id];
-  if (theme.id === 'pace') return (
-    <G>
-      <Circle fill={light} cx={176} cy={112} r={98} />
-      <Circle fill={sun} cx={250} cy={52} r={24} />
-      <Path fill={mat} d="M22 186Q22 172 36 172H308Q322 172 322 186T308 200H36Q22 200 22 186Z" />
-    </G>
-  );
+  const { mat, light, sun } = inksFor(theme);
   if (theme.id === 'grove') return (
     <G>
       <Path fill={light} d="M69 185C44 120 77 23 174 20S286 94 260 194L153 216Z" />
@@ -44,8 +39,10 @@ function Setting({ theme }: { theme: Theme }) {
 
 /** A loop of tailor's tape. The ruled edge reappears on the sample range. */
 export function Tape({ theme }: { theme: Theme }) {
+  const { height } = useWindowDimensions();
   const { ink, paper } = theme;
-  const { mat, sun, light, seam } = inks[theme.id];
+  const { mat, sun, light, seam } = inksFor(theme);
+  if (theme.id === 'pace') return <Measured height={height * 0.34} />;
   const strip = 'M37 118C89 170 169 63 238 98Q257 107 307 83';
   return (
     <View style={s.tape} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -137,17 +134,23 @@ export function PoseArt({ theme, pose, marks = false, cropped = false, lowerElbo
   const [width, setWidth] = useState(0);
   const { fontScale } = useWindowDimensions();
   const labelFits = (width || 288) >= 265 * fontScale;
-  const palette = inks[theme.id];
+  const palette = inksFor(theme);
   const Person = pose === 'front' ? Front : Right;
   const offset = marks && labelFits ? 46 : 0;
+  const label = [
+    pose === 'front' ? 'Illustration facing forward' : 'Illustration in right profile',
+    cropped ? 'Feet outside the frame' : 'Head and feet visible',
+    marks ? 'Dots on the right shoulder, elbow and wrist' : '',
+    lowerElbow ? 'Elbow dot moved lower' : '',
+  ].filter(Boolean).join('. ');
+  if (theme.id === 'pace') return (
+    <View accessible accessibilityRole="image" accessibilityLabel={label}>
+      <SampleView pose={pose} marks={marks} cropped={cropped} lowerElbow={lowerElbow} />
+    </View>
+  );
   return (
     <View style={s.pose} onLayout={event => setWidth(event.nativeEvent.layout.width)}
-      accessible accessibilityRole="image" accessibilityLabel={[
-        pose === 'front' ? 'Illustration facing forward' : 'Illustration in right profile',
-        cropped ? 'Feet outside the frame' : 'Head and feet visible',
-        marks ? 'Dots on the right shoulder, elbow and wrist' : '',
-        lowerElbow ? 'Elbow dot moved lower' : '',
-      ].filter(Boolean).join('. ')}>
+      accessible accessibilityRole="image" accessibilityLabel={label}>
       <Svg width="100%" height="100%" viewBox="0 0 336 292">
         <G transform={`translate(${offset} 0)`}>
           <G transform="translate(35 20) scale(.79 1.12)"><Setting theme={theme} /></G>

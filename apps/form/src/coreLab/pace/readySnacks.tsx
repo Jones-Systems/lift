@@ -97,6 +97,6 @@ const s = StyleSheet.create({
   lit: { backgroundColor: p.theme.card },
   said: { flex: 1, minHeight: r.snack.high, flexDirection: 'row', alignItems: 'center', gap: p.space.m, paddingLeft: p.space.m, paddingVertical: p.space.xs },
   words: { flex: 1 },
-  plus: { width: p.size.avatar, alignItems: 'center' },
+  plus: { width: p.size.iconL, alignItems: 'center' },
   undo: { paddingHorizontal: p.space.m },
 });

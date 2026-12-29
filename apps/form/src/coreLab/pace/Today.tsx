@@ -44,11 +44,12 @@ function Facts({ facts, turning }: { facts: Fact[]; turning: boolean }) {
 /** The person showing the picked exercise twice, then resting. A finger turns them, and a tap on another exercise starts it. */
 function Show({ move, size }: { move: PaceMove; size: number }) {
   const awake = useAppActive();
-  const [going, setGoing] = useState(true);
+  const [rested, setRested] = useState<string>();
+  useEffect(() => setRested(undefined), [move.id]);
   return (
     <View style={{ height: size, marginTop: -t.reach }}>
       <View style={s.figure}>
-        <TurnFigure move={move} size={size} playing={going} paused={!awake} rounds={2} onDone={() => setGoing(false)} label={`${move.name}, shown by a person you can turn`} testID="today-figure" />
+        <TurnFigure move={move} size={size} playing={rested !== move.id} paused={!awake} rounds={2} onDone={() => setRested(move.id)} label={`${move.name}, shown by a person you can turn`} testID="today-figure" />
       </View>
     </View>
   );
@@ -96,7 +97,7 @@ function Workout({ short, crew }: { short: boolean; crew: ReactNode }) {
     { value: `${plan.minutes}`, word: 'minutes' },
     { value: `${total}`, word: total === 1 ? 'set' : 'sets' },
     { value: `${moves.length}`, word: moves.length === 1 ? 'exercise' : 'exercises' },
-    { value: until, word: 'done by, if you start now' },
+    { value: until, word: 'finish time' },
   ];
   const setNow = Math.min(doneOf(move.id) + 1, move.sets);
   const status = active ? (done < total ? `You’re on set ${Math.min(done + 1, total)} of ${total}` : 'Every set is done')
@@ -129,7 +130,7 @@ function Workout({ short, crew }: { short: boolean; crew: ReactNode }) {
           <Facts key={active ? 'open' : saved ? 'saved' : 'plan'} facts={facts} turning={!active && !saved} />
           {!large && words}
         </View>
-        <View style={s.fill}><Show key={move.id} move={move} size={large ? t.stageLarge : short ? t.stageSmall : t.stage} /></View>
+        <View style={s.fill}><Show move={move} size={large ? t.stageLarge : short ? t.stageSmall : t.stage} /></View>
       </View>
       {/* With larger text the button comes first, so it stays on the first screen. */}
       {large && begin}

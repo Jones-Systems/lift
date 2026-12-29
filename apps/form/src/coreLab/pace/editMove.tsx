@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { Icon } from '../../features/shared/icons';
+import { Icon, type IconName } from '../../features/shared/icons';
 import { displayLoad, formatNumber, kgFromDisplay, loadStep } from '../../features/training/model';
 import type { Profile } from '../contract';
 import { Button, laneFor, p, Round, Txt, useLarge, useTextScale } from './kit';
@@ -29,18 +29,35 @@ export function Mover({ beat, by, children }: { beat: number; by: number; childr
   return <Animated.View style={motion}>{children}</Animated.View>;
 }
 
+/** One press changes the number by one step. Holding it down keeps going. */
+function Step({ icon, label, onStep, disabled, testID }: { icon: IconName; label: string; onStep(): void; disabled: boolean; testID: string }) {
+  const latest = useRef(onStep);
+  latest.current = onStep;
+  const timer = useRef<ReturnType<typeof setInterval>>(undefined);
+  const stop = () => clearInterval(timer.current);
+  useEffect(() => stop, []);
+  useEffect(() => { if (disabled) stop(); }, [disabled]);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} testID={testID}
+      onPress={onStep} delayLongPress={e.dial.hold} onLongPress={() => { stop(); timer.current = setInterval(() => latest.current(), e.dial.repeat); }} onPressOut={stop}
+      style={({ pressed }) => [s.step, pressed && s.pressed, disabled && s.off]}>
+      <Icon name={icon} size={p.size.iconS + 2} color={p.theme.ink} />
+    </Pressable>
+  );
+}
+
 /** Less and more, with the number turning over between them. */
 function Dial({ label, value, unit, down, up, atLeast, atMost, testID }: {
   label: string; value: string; unit: string; down(): void; up(): void; atLeast: boolean; atMost: boolean; testID: string;
 }) {
   return (
     <View style={s.dial}>
-      <Round icon="minus" label={`Less, ${label.toLowerCase()}`} fill={p.color.chalk} onPress={down} disabled={atLeast} testID={`${testID}-less`} />
+      <Step icon="minus" label={`Less, ${label.toLowerCase()}`} onStep={down} disabled={atLeast} testID={`${testID}-less`} />
       <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${value} ${unit}`} style={s.value}>
         <Counter value={value} size={e.dial.number} align="center" />
         <Txt role="small" center color={p.theme.muted}>{unit}</Txt>
       </View>
-      <Round icon="plus" label={`More, ${label.toLowerCase()}`} fill={p.color.chalk} onPress={up} disabled={atMost} testID={`${testID}-more`} />
+      <Step icon="plus" label={`More, ${label.toLowerCase()}`} onStep={up} disabled={atMost} testID={`${testID}-more`} />
     </View>
   );
 }
@@ -131,7 +148,7 @@ export function EditRow({ move, index, last, only, unit, open, toggle, chosen, c
           <View style={s.whole}>
             <Round icon="chevron-up" label={`Move ${move.name} earlier`} fill={p.color.chalk} onPress={() => shift(-1)} disabled={index === 0} testID="edit-up" />
             <Round icon="chevron-down" label={`Move ${move.name} later`} fill={p.color.chalk} onPress={() => shift(1)} disabled={last} testID="edit-down" />
-            <Button kind="soft" compact label={`Swap ${move.name}`} text="Swap" icon="repeat" onPress={swap} testID="edit-swap" style={s.button} />
+            <Button kind="soft" compact label={`Swap ${move.name}`} text="Swap" onPress={swap} testID="edit-swap" style={s.button} />
             <Button kind="soft" compact label={`Remove ${move.name}`} text="Remove" onPress={remove} disabled={only} testID="edit-remove" style={s.button} />
           </View>
         </View>
@@ -149,16 +166,19 @@ const s = StyleSheet.create({
   sets: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs },
   strip: { flex: 1 },
   stripRow: { flexGrow: 1, alignItems: 'stretch' },
-  set: { flexGrow: 1, borderRadius: e.set.corner, paddingHorizontal: p.space.s, paddingVertical: p.space.s, overflow: 'hidden' },
+  set: { flexGrow: 1, borderRadius: e.set.corner, paddingHorizontal: e.set.pad, paddingVertical: p.space.s, overflow: 'hidden' },
   setOn: { backgroundColor: p.color.chalk },
-  under: { position: 'absolute', left: p.space.s, right: p.space.s, bottom: 0, height: e.set.under, borderTopLeftRadius: e.set.under, borderTopRightRadius: e.set.under, transformOrigin: 'left' },
-  dials: { flexDirection: 'row', alignItems: 'center', gap: p.space.m },
+  under: { position: 'absolute', left: e.set.pad, right: e.set.pad, bottom: 0, height: e.set.under, borderTopLeftRadius: e.set.under, borderTopRightRadius: e.set.under, transformOrigin: 'left' },
+  dials: { flexDirection: 'row', alignItems: 'center', gap: p.space.l },
   stack: { flexDirection: 'column', alignItems: 'stretch' },
   dial: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   value: { flex: 1, alignItems: 'center' },
+  step: { width: p.size.touch, height: p.size.touch, borderRadius: p.size.touch / 2, backgroundColor: p.color.chalk, alignItems: 'center', justifyContent: 'center' },
+  pressed: { backgroundColor: p.theme.line },
+  off: { opacity: p.alpha.rest },
   free: { flex: 1, minHeight: p.size.touch, alignItems: 'center', justifyContent: 'center' },
-  tools: { flexDirection: 'row', flexWrap: 'wrap', columnGap: p.space.s },
-  tool: { paddingHorizontal: p.space.xs, marginRight: p.space.s },
+  tools: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: p.space.m, paddingHorizontal: p.space.xs },
+  tool: { paddingHorizontal: 0 },
   whole: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s, paddingTop: p.space.xs },
-  button: { backgroundColor: p.color.chalk, paddingHorizontal: p.space.ml },
+  button: { flexGrow: 1, backgroundColor: p.color.chalk, paddingHorizontal: p.space.m },
 });

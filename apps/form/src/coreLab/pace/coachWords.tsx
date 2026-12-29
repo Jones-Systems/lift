@@ -1,6 +1,8 @@
 import type { IconName } from '../../features/shared/icons';
 import type { Profile, Session } from '../contract';
-import { buildMove, edit, library, planFor, plural, swapsFor, type PaceMove, type PacePlan } from './model';
+import { buildMove, edit, library, moveWords, planFor, plural, swapsFor, type PaceMove, type PacePlan } from './model';
+
+type Unit = Profile['unit'];
 
 /** What the coach can see when it answers. */
 export type Around = { profile: Profile; plan: PacePlan; active: Session | null; inWorkout: boolean; canMove: boolean; week: number };
@@ -44,6 +46,12 @@ export function openers(around: Around): string[] {
   ];
 }
 
+/** The openers under two headings: how today is going, and questions about training. */
+export function gather(all: string[]) {
+  const asks = all.filter(text => /show me|eat|change/i.test(text));
+  return [{ title: 'How today is going', items: all.filter(text => !asks.includes(text)) }, { title: 'Questions', items: asks }].filter(group => group.items.length);
+}
+
 /* ---------- changes ---------- */
 
 const total = (plan: PacePlan) => plan.moves.reduce((sum, move) => sum + move.targets.length, 0);
@@ -53,7 +61,7 @@ const lighter: Offer = {
   make: plan => plan.moves.reduce((next, move) => move.targets.length > 1 ? edit.removeSet(next, move.id) : edit.set(next, move.id, 0, { reps: Math.max(3, move.targets[0].reps - 2) }), plan),
 };
 const fuller: Offer = {
-  button: 'Add a little more', done: 'There, a bit more to get stuck into.',
+  button: 'Add a little more', done: 'Added. The first two have one more set each.',
   make: plan => plan.moves.slice(0, 2).reduce((next, move) => edit.addSet(next, move.id), plan),
 };
 const swapOne = (id: string, to: string, name: string, profile: Profile): Offer => ({
@@ -177,12 +185,16 @@ function findDrill(said: string, around: Around): PaceMove | undefined {
 }
 
 /** The exercises of a changed plan, marked as kept, new or left out, for a preview of the change. */
-export function compare(now: PacePlan, next: PacePlan) {
-  const rows = next.moves.map((move, index) => {
+export function compare(now: PacePlan, next: PacePlan, unit: Unit) {
+  const rows = next.moves.map(move => {
     const was = now.moves.find(old => old.id === move.id);
-    return { id: move.id, name: move.name, index, words: plural(move.sets, 'set'), was: was && was.sets !== move.sets ? plural(was.sets, 'set') : undefined, fresh: !was, out: false };
+    // The sets tell most changes. When they stay the same, the reps or the weight do.
+    const [sets, reps, weight] = moveWords(move, unit).split(' · ');
+    const [oldSets, oldReps, oldWeight] = was ? moveWords(was, unit).split(' · ') : [];
+    const [words, old] = !was || sets !== oldSets ? [sets, oldSets] : reps !== oldReps ? [reps, oldReps] : weight !== oldWeight ? [weight, oldWeight] : [sets, undefined];
+    return { id: move.id, name: move.name, move, words, was: was && old?.replace(/ .*/, ''), fresh: !was, out: false };
   });
   const out = now.moves.filter(move => !next.moves.some(item => item.id === move.id))
-    .map((move, i) => ({ id: move.id, name: move.name, index: next.moves.length + i, words: 'out for now', was: undefined, fresh: false, out: true }));
+    .map(move => ({ id: move.id, name: move.name, move, words: 'Left out', was: undefined, fresh: false, out: true }));
   return [...rows, ...out];
 }

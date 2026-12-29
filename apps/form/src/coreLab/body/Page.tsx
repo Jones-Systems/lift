@@ -73,7 +73,7 @@ export function Page({
         {theme.id === 'dawn' && art}
         <View style={s.copy}>
           <Type role="display" theme={theme}
-            style={[pace && s.heavy, center && s.center, (large || narrow) && s.narrow,
+            style={[ center && s.center, (large || narrow) && s.narrow,
               fontScale > 1.6 && s.accessibleTitle]}>{title}</Type>
           {grove && art}
           <Type theme={theme} color={theme.muted} style={center && s.center}>{detail}</Type>
@@ -96,7 +96,7 @@ export function Check({ theme, checked, toggle, label, hint, id }: {
         borderColor: checked ? theme.action : theme.line,
         borderRadius: theme.radius,
         backgroundColor: checked || pressed ? theme.soft : theme.card,
-      }]}>
+      }, theme.id === 'pace' && { borderWidth: 0, backgroundColor: checked ? theme.card : theme.soft }]}>
       <Tick theme={theme} checked={checked} />
       <View style={[s.copy, s.fill]}>
         <Type theme={theme} role="strong">{label}</Type>
@@ -114,7 +114,7 @@ export function LinkRow({ theme, id, icon, label, detail, onPress }: {
     <Pressable testID={`body-${id}`} accessibilityRole="button" accessibilityLabel={label}
       accessibilityHint={detail} onPress={onPress}
       style={({ pressed }) => [s.link, { borderColor: theme.line },
-        theme.id === 'pace' && { borderTopWidth: 0, backgroundColor: theme.card, borderRadius: theme.radius, paddingHorizontal: v3.space.s16, marginBottom: v3.space.s8 }, pressed && { backgroundColor: theme.soft }]}>
+        theme.id === 'pace' && { borderTopWidth: 0, paddingHorizontal: v3.space.s16, borderRadius: theme.radius }, pressed && { backgroundColor: theme.soft }]}>
       {!large && <Icon name={icon} color={theme.action} size={24} />}
       <View style={s.fill}>
         <Type role="strong" theme={theme}>{label}</Type>
@@ -144,7 +144,6 @@ const s = StyleSheet.create({
   exit: { minHeight: v3.size.pt48, minWidth: v3.size.pt48, alignItems: 'flex-end', justifyContent: 'center', flexShrink: 1 },
   pressed: { opacity: v3.alpha.a65 },
   copy: { gap: v3.space.s8 },
-  heavy: { fontSize: v3.typeSize.pt39, lineHeight: v3.leading.pt43 },
   center: { textAlign: 'center' },
   narrow: { fontSize: v3.typeSize.pt30, lineHeight: v3.leading.pt35, letterSpacing: v3.tracking.tight80 },
   accessibleTitle: { fontSize: v3.typeSize.pt23, lineHeight: v3.leading.pt28, letterSpacing: v3.tracking.tight40 },

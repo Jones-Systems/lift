@@ -40,7 +40,8 @@ function SetChips({ live, move, first, at, value }: { live: Live; move: PaceMove
               <Txt role="strong" color={now || logged ? p.theme.ink : p.theme.muted}>{`${shown.reps} ${shown.reps === 1 ? 'rep' : 'reps'}`}</Txt>
               {logged && <View style={s.keep}><Icon name="check" size={16} color={lane.deep} /></View>}
             </View>
-            <Txt role="small" color={now ? p.theme.ink : p.theme.muted}>{weightWord(shown.kg, unit)}</Txt>
+            {/* Without a weight the line under the numbers says so once, instead of every set. */}
+            {move.weighted && <Txt role="small" color={now ? p.theme.ink : p.theme.muted}>{weightWord(shown.kg, unit)}</Txt>}
           </>
         );
         return (
@@ -104,7 +105,7 @@ export function SetScreen({ live, view, short, open }: { live: Live; view: { wid
         <Numbers value={value} weighted={move.weighted} unit={unit} lane={lane} short={short} width={view.width - p.space.l * 2} update={live.update} type={open} />
         {/* Larger text puts the numbers first, so they are in view without scrolling. */}
         {large && [reminder, chips]}
-        {!changing && !!live.lastTime && <Txt role="small" color={p.theme.muted} center>{`Last time ${live.lastTime}`}</Txt>}
+        {!changing && (!!live.lastTime || !move.weighted) && <Txt role="small" color={p.theme.muted} center>{live.lastTime ? `Last time ${live.lastTime}` : 'Bodyweight'}</Txt>}
         {changing && (
           <View style={s.change}>
             <Txt role="detail" color={p.theme.muted} style={s.cueText}>Change it if you like.</Txt>

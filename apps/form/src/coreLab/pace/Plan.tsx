@@ -17,6 +17,8 @@ function spoken(parts: string[]) {
   const words = parts.map((part, i) => i ? part.toLowerCase() : part);
   return words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0] ?? '';
 }
+/** "Morning" becomes "morning", and "6:30 PM" stays as it is. */
+const lower = (part: string) => /\d/.test(part) ? part : part.toLowerCase();
 const factsOf = (plan: PacePlan) => [longMinutes(plan.minutes), plural(plan.total, 'set'), spoken(bodyParts(plan))];
 
 export function Plan() {
@@ -90,7 +92,7 @@ function Workout() {
   const [day, part] = moved?.split(' · ') ?? [];
   const away = !done && !active && !!day && day !== 'Today';
   const when = active ? 'You have this one open' : done ? latest.entries.length < latest.plan.total ? 'A good start is saved' : 'Done for today'
-    : away ? `Moved to ${day.replace('Tomorrow', 'tomorrow')}${part ? `, ${part.toLowerCase()}` : ''}` : part ? `Today, ${part.toLowerCase()}` : 'Today';
+    : away ? `Moved to ${day.replace('Tomorrow', 'tomorrow')}${part ? `, ${lower(part)}` : ''}` : part ? `Today, ${lower(part)}` : 'Today';
   return (
     <View style={s.workout}>
       <View>
@@ -136,7 +138,7 @@ function Other({ day }: { day: Day }) {
         <View>
           <Txt role="strong" color={p.theme.accent}>{date}</Txt>
           <Txt role="display">{day.past ? 'No workout' : 'Rest day'}</Txt>
-          <Txt color={p.theme.muted}>{day.past ? 'Nothing was planned that you need to make up.' : 'Nothing planned. Rest is part of getting stronger.'}</Txt>
+          <Txt color={p.theme.muted}>{day.past ? 'Nothing was saved on this day. The week carries on from here.' : 'Nothing planned. Rest is part of getting stronger.'}</Txt>
         </View>
       )}
       {day.snacks.map(item => <Txt key={item.id} role="detail">{`${item.plan.name}, ${minutesOf(item.seconds)} min snack`}</Txt>)}

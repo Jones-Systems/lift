@@ -134,7 +134,7 @@ test.each([dawn, pace, grove])('$theme.id resumes the saved session and replaces
     expect(screen.getByLabelText('17 min')).toBeTruthy();
     await tap('a-recap-breakdown');
     if (design.theme.id === 'dawn') expect(screen.getByText(/Each colored ray is a confirmed set/)).toBeTruthy();
-    if (design.theme.id === 'pace') expect(screen.getByText('Each lane is a set. Each tick is a rep.')).toBeTruthy();
+    if (design.theme.id === 'pace') expect(screen.getByText('Each bar is a set. A taller bar means more reps.')).toBeTruthy();
     if (design.theme.id === 'grove') expect(screen.getByText('View logged sets')).toBeTruthy();
     expect(screen.getByText('Squat')).toBeTruthy();
     expect(screen.getByText(/^Set 1\s+9 reps at 17\.5 kg$/)).toBeTruthy();

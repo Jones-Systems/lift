@@ -64,22 +64,16 @@ export function MoveWorkout({ now, name, current, logged, save, close }: {
       </View>
       <View style={s.part}>
         <Txt role="strong">Time of day</Txt>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Part of the day" style={s.options}>
-          {parts.map(([id, label]) => (
-            <Choice key={id} label={label} selected={draft.period === id} onPress={() => setDraft({ day: draft.day, period: id })} />
-          ))}
-        </View>
+        <Pairs label="Part of the day" items={parts} chosen={draft.period} choose={period => setDraft({ day: draft.day, period })} />
         {draft.period !== 'any' && (
-          <View accessibilityRole="radiogroup" accessibilityLabel="Start time, if you like" style={s.options}>
-            {hours[draft.period].map(one => (
-              <Choice key={one} label={one} selected={draft.time === one}
-                onPress={() => setDraft({ ...draft, time: draft.time === one ? undefined : one })} />
-            ))}
+          <View style={s.times}>
+            <Txt role="detail" color={p.theme.muted}>A start time, if you like</Txt>
+            <Pairs label="Start time" items={hours[draft.period].map(time => [time, time] as const)} chosen={draft.time} choose={time => setDraft({ ...draft, time: draft.time === time ? undefined : time })} />
           </View>
         )}
       </View>
       <View style={s.result}>
-        <Txt live>{changed ? `${name} will be waiting ${day} ${time}.` : isMoved ? `${name} is set for ${day} ${time}.` : `${name} is planned for today.`}</Txt>
+        <Txt live>{changed ? `${name} will be waiting ${day} ${time}.` : isMoved ? `${name} is set for ${day.replace(/^on /, '')} ${time}.` : `${name} is planned for today.`}</Txt>
         {there && <Txt role="detail" color={p.theme.muted}>{`${there.plan.name} is planned that day too. Both stay in your plan.`}</Txt>}
         {logged > 0 && <Txt role="detail" color={p.theme.muted}>{logged === 1 ? 'The set you’ve done comes along.' : `The ${logged} sets you’ve done come along.`}</Txt>}
       </View>
@@ -87,8 +81,22 @@ export function MoveWorkout({ now, name, current, logged, save, close }: {
   );
 }
 
+/** Four choices in two even rows, or one under another when the text is large. */
+function Pairs<T extends string>({ label, items, chosen, choose }: { label: string; items: readonly (readonly [T, string])[]; chosen?: string; choose(id: T): void }) {
+  const large = useLarge();
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={s.pairs}>
+      {[0, 2].map(from => (
+        <View key={from} style={[s.pair, large && s.stack]}>
+          {items.slice(from, from + 2).map(([id, text]) => <Choice key={id} label={text} grow={!large} selected={chosen === id} onPress={() => choose(id)} />)}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
-  days: { flexDirection: 'row', marginHorizontal: -p.space.s },
+  days: { flexDirection: 'row' },
   wrap: { flexWrap: 'wrap', rowGap: p.space.s },
   day: { flex: 1, alignItems: 'center', gap: p.space.xxs, minHeight: p.size.big, paddingVertical: p.space.s, borderRadius: p.radius.l },
   dayOn: { backgroundColor: p.theme.action },
@@ -96,6 +104,9 @@ const s = StyleSheet.create({
   date: { fontFamily: p.font.figure },
   dot: { width: g.move.dot, height: g.move.dot, borderRadius: g.move.dot / 2 },
   part: { gap: p.space.sm, paddingTop: p.space.s },
-  options: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s },
+  pairs: { gap: p.space.s },
+  pair: { flexDirection: 'row', gap: p.space.s },
+  stack: { flexDirection: 'column' },
+  times: { gap: p.space.s, paddingTop: p.space.xs },
   result: { gap: p.space.xs, paddingTop: p.space.s },
 });

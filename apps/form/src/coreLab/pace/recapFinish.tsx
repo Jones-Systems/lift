@@ -107,7 +107,7 @@ const s = StyleSheet.create({
   total: { flexDirection: 'row' },
   figures: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: p.space.xl, rowGap: p.space.s },
   stacked: { flexDirection: 'column', alignItems: 'flex-start' },
-  under: { marginTop: -p.space.s },
+  under: { marginTop: -p.space.xs },
   others: { gap: p.space.xxs },
   beside: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: p.space.s },
 });

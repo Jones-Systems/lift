@@ -196,7 +196,7 @@ function Turn({ open }: { open: boolean }) {
 const s = StyleSheet.create({
   page: { flex: 1, minHeight: 0 },
   content: { paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.xxl, gap: p.space.l },
-  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.xs, marginRight: -p.space.s },
   week: { gap: p.space.sm, paddingTop: p.space.xs },
   weekHead: { flexDirection: 'row', alignItems: 'flex-end', gap: p.space.m },
   words: { flex: 1 },
@@ -210,7 +210,7 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, paddingVertical: p.space.m },
   inside: { paddingBottom: p.space.ml, gap: p.space.sm },
   recap: { alignSelf: 'flex-start', backgroundColor: p.color.chalk },
-  start: { alignSelf: 'flex-start', paddingHorizontal: p.space.xs },
+  start: { alignSelf: 'flex-start', paddingHorizontal: 0 },
   snack: { flexDirection: 'row', alignItems: 'center', gap: p.space.sm, minHeight: p.size.touch, paddingLeft: p.space.s, paddingRight: p.space.ml },
   brief: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: p.space.s },
   snackLine: { width: h.snackLine, height: h.snackHigh, borderRadius: h.snackLine, backgroundColor: timeInk.snacks },

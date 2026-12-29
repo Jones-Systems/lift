@@ -5,7 +5,7 @@ import { usePace } from './app';
 import { ChartMinutes } from './ChartMinutes';
 import { ChartWeight, Split } from './ChartWeight';
 import { Button, Head, p, Page, Txt } from './kit';
-import { dayName, longMinutes, minutesOf, plural, shortDate, type PaceSession, type Span } from './model';
+import { dayName, dayStart, longMinutes, minutesOf, plural, shortDate, type PaceSession, type Span } from './model';
 import { Counter, Tap } from './motion';
 import { AddSnack, ExerciseChips, SpanPicker } from './progressControls';
 import { bare, before, bestsOf, columnsOf, comparison, exercisesOf, liftedIn, needlesOf, spelled, stretchOf, weeksWith, type Column } from './progressData';
@@ -29,6 +29,8 @@ export function Progress() {
   const span = asked ?? (early ? 'lifetime' : 'month');
   const columns = useMemo(() => columnsOf(history, span, now, exercises, unit, reps, picked), [exercises, history, now, picked, reps, span, unit]);
   const time = useMemo(() => picked ? columnsOf(history, span, now, [], unit, false) : columns, [columns, history, now, picked, span, unit]);
+  // A new week starts empty, so last week stands behind it to read against.
+  const behind = useMemo(() => span === 'week' ? columnsOf(history, 'week', dayStart(now, -7), exercises, unit, reps, picked).map(column => column.amount) : undefined, [exercises, history, now, picked, reps, span, unit]);
   const needles = useMemo(() => time.map(column => needlesOf(history, column, span)), [history, span, time]);
   const look = useMemo(() => ({ bests: bestsOf(history, exercises, g.best.most), weeks: weeksWith(history, now, g.weeks) }), [exercises, history, now]);
   if (!history.length) return <Empty go={() => go('ready')} />;
@@ -71,7 +73,7 @@ export function Progress() {
       </View>
       <ExerciseChips exercises={exercises} picked={picked?.id} onPick={setPicked} />
       {/* A new span is a new set of bars, so they grow again from the line. A filter only moves them. */}
-      <ChartWeight key={span} columns={columns} color={picked?.fill ?? ink.weight} chosen={chosen} onChoose={choose} say={bare} spoken={column => `${column.name}. ${detail(column)}`} />
+      <ChartWeight key={span} columns={columns} behind={behind} behindName="Last week" color={picked?.fill ?? ink.weight} chosen={chosen} onChoose={choose} say={bare} spoken={column => `${column.name}. ${detail(column)}`} />
       {bar && (
         <View style={s.period} testID="read-bar">
           <View style={s.inside}>
@@ -93,7 +95,7 @@ export function Progress() {
         <View style={[s.section, s.close]}>
           <View>
             <Txt role="title">Your best sets</Txt>
-            {look.weeks.of > 1 && <Txt role="detail" color={p.theme.muted}>{`You trained in ${look.weeks.done} of the last ${look.weeks.of} weeks.`}</Txt>}
+            {look.weeks.of > 1 && <Txt role="detail" color={p.theme.muted}>{`You trained in ${look.weeks.done} of the last ${look.weeks.of} weeks. Each line follows the best set of every month.`}</Txt>}
           </View>
           <BestSets bests={look.bests} unit={unit} now={now} open={id => go('history', id)} />
         </View>

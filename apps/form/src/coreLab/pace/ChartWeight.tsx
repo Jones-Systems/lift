@@ -18,8 +18,8 @@ function useRise(target: number, delay: number) {
 }
 
 /** One slim bar rising from the line, with its number riding on it. */
-function Bar({ target, high, delay, color, chosen, text, wide }: {
-  target: number; high: number; delay: number; color: string; chosen: boolean; text?: string; wide: number;
+function Bar({ target, behind, high, delay, color, chosen, text, wide }: {
+  target: number; /** The same day a week before, as a pale bar at its back. */ behind: number; high: number; delay: number; color: string; chosen: boolean; text?: string; wide: number;
 }) {
   const still = useStill();
   const top = useRise(target, delay);
@@ -31,6 +31,7 @@ function Bar({ target, high, delay, color, chosen, text, wide }: {
   const size = c.value * Math.min(c.grow, previewText);
   return (
     <View pointerEvents="none" style={[s.column, { height: high }]}>
+      {behind > 0 && <View style={[s.behind, { height: behind }]} />}
       <View style={s.clip}><Animated.View style={[s.bar, { height: high, backgroundColor: color }, bar]} /></View>
       {!!text && (
         <Animated.View style={[s.value, { width: wide }, number]}>
@@ -42,8 +43,8 @@ function Bar({ target, high, delay, color, chosen, text, wide }: {
 }
 
 /** Slim bars, one for each day, week or month, with their numbers above them. Tap one to read it. */
-export function ChartWeight({ columns, color, chosen, onChoose, say, spoken }: {
-  columns: readonly Column[]; color: string; chosen: number; onChoose(index: number): void;
+export function ChartWeight({ columns, behind, behindName, color, chosen, onChoose, say, spoken }: {
+  columns: readonly Column[]; /** Earlier amounts to stand behind the bars, and what to call them. */ behind?: readonly number[]; behindName?: string; color: string; chosen: number; onChoose(index: number): void;
   /** The number over a bar. */ say(amount: number): string; /** The whole bar, read aloud. */ spoken(column: Column): string;
 }) {
   const { width: screen, height: tall } = useWindowDimensions();
@@ -52,7 +53,8 @@ export function ChartWeight({ columns, color, chosen, onChoose, say, spoken }: {
   const high = tall < c.small ? c.highSmall : c.high;
   // Many months scroll sideways, starting at the newest, before the bars get too narrow to tap.
   const slot = Math.max(measured / Math.max(1, columns.length), c.slot * Math.min(1.3, scale));
-  const peak = Math.max(...columns.map(column => column.amount), 1);
+  const past = behind?.some(amount => amount > 0) ? behind : undefined;
+  const peak = Math.max(...columns.map(column => column.amount), ...past ?? [], 1);
   const height = (amount: number) => amount ? Math.max(c.least, Math.round(amount / peak * high)) : 0;
   const width = (text: string) => [...text].reduce((sum, mark) => sum + (/\d/.test(mark) ? 0.6 : 0.35), 0) * c.value * scale;
   const body = (
@@ -64,7 +66,7 @@ export function ChartWeight({ columns, color, chosen, onChoose, say, spoken }: {
         const crowded = width(text) > slot && !on && Math.abs(i - chosen) < 2;
         return (
           <Tap key={column.from} role="radio" label={spoken(column)} state={{ checked: on }} feel="selection" onPress={() => onChoose(i)} style={[s.slot, { width: slot }]} give={0.97} testID={`bar-${i}`}>
-            <Bar target={height(column.amount)} high={high} delay={i * 40} color={color} chosen={on} wide={Math.max(slot, width(text) + p.space.s)}
+            <Bar target={height(column.amount)} behind={height(past?.[i] ?? 0)} high={high} delay={i * 40} color={color} chosen={on} wide={Math.max(slot, width(text) + p.space.s)}
               text={column.amount && !crowded ? text : undefined} />
             <Text maxFontSizeMultiplier={1.3} numberOfLines={1}
               style={[s.axis, { fontSize: c.value * Math.min(1.3, previewText) }, column.current && s.now, on && s.axisOn]}>{column.label}</Text>
@@ -76,6 +78,7 @@ export function ChartWeight({ columns, color, chosen, onChoose, say, spoken }: {
   );
   return (
     <View onLayout={event => setMeasured(event.nativeEvent.layout.width)} accessibilityRole="radiogroup" accessibilityLabel="Chart. Choose a bar to read it.">
+      {past && <View style={s.legend}><View style={s.swatch} /><Txt role="small" color={p.theme.muted}>{behindName}</Txt></View>}
       {slot * columns.length > measured + 1 ? <Sideways>{body}</Sideways> : body}
     </View>
   );
@@ -122,6 +125,9 @@ const s = StyleSheet.create({
   ground: { position: 'absolute', left: 0, right: 0, height: p.size.hair, backgroundColor: p.theme.line },
   slot: { alignItems: 'center' },
   column: { alignItems: 'center', justifyContent: 'flex-end' },
+  behind: { position: 'absolute', bottom: 0, width: c.wide, borderTopLeftRadius: c.corner, borderTopRightRadius: c.corner, backgroundColor: p.theme.line },
+  legend: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: p.space.s },
+  swatch: { width: c.key, height: c.key, borderRadius: c.corner, backgroundColor: p.theme.line },
   clip: { width: c.wide, flex: 1, overflow: 'hidden' },
   bar: { width: c.wide, borderTopLeftRadius: c.corner, borderTopRightRadius: c.corner },
   value: { position: 'absolute', bottom: p.space.xxs, alignItems: 'center' },

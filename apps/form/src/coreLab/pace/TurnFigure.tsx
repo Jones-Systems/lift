@@ -5,7 +5,7 @@ import { PaperFigure } from '../../features/shared/illustration';
 import { PlannedGrip } from '../athlete/PlannedGrip';
 import { moveFor } from '../athlete3d/moves';
 import { BODY_CREDIT, FIGURE_FLOOR, FIGURE_METRE, type StageHandle } from '../athlete3d/stage';
-import { athleteLoaded, Turntable, useAthleteLoaded, warmAthlete } from '../athlete3d/Turntable';
+import { Turntable, useAthleteLoaded, warmAthlete } from '../athlete3d/Turntable';
 import { p, useSkin } from './kit';
 import type { PaceMove } from './model';
 import { run, useStill } from './motion';
@@ -28,7 +28,7 @@ export function TurnFigure({ move, size, playing, paused, label, testID, handle,
   const body = turnsFor(move);
   const [live, setLive] = useState(false);
   const shown = !!body && live;
-  const flat = useSharedValue(body && athleteLoaded() ? 0 : 1);
+  const flat = useSharedValue(1);
   useEffect(() => { flat.value = withTiming(shown ? 0 : 1, run(still ? 0 : 220)); }, [flat, shown, still]);
   const tell = useRef(onTurnable);
   tell.current = onTurnable;

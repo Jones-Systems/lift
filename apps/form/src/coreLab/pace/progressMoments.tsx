@@ -34,7 +34,9 @@ export function BestSets({ bests, unit, now, open }: { bests: readonly Best[]; u
   return (
     <View ref={ref} collapsable={false} style={s.bests}>
       {bests.map(({ one, entry, item, first, line }) => {
-        const from = first ? `Up from ${setWord(first.entry, unit)} in ${monthName(first.at, now)}` : `On ${shortDate(item.savedAt)}`;
+        // Only what changed is said: the reps, the weight, or both.
+        const then = !first ? '' : first.entry.kg === entry.kg ? plural(first.entry.reps, 'rep') : first.entry.reps === entry.reps ? weightWord(first.entry.kg, unit) : setWord(first.entry, unit);
+        const from = first ? `Up from ${then} in ${monthName(first.at, now)}` : `On ${shortDate(item.savedAt)}`;
         return (
           <Tap key={one.id} label={`${one.name}. Best set, ${setWord(entry, unit)}. ${from}`} hint="Opens that workout" onPress={() => open(item.id)} style={s.best} give={0.985} testID={`best-${one.id}`}>
             <View style={s.words}>

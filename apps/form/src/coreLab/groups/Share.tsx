@@ -4,12 +4,12 @@ import { View } from 'react-native';
 import { Entrance } from '../../features/shared/motionPrimitives';
 import type { ScreenProps } from '../contract';
 import { usePressGuard } from '../usePressGuard';
-import { Action, Type } from '../kit';
 import { Print } from './art';
 import { Directory } from './Directory';
 import { addPost, availableGroups, wins, type Post, type Room } from './model';
 import { GroupRoom } from './Room';
-import { audience, Caption, Confirmation, Entry, Heading, Link, Note, Page, RadioList, s } from './ui';
+import { audience, Caption, Confirmation, Entry, Heading, Link, Note, Page, RadioList, s, softList } from './ui';
+import { Action, Type } from './words';
 
 type Props = ScreenProps & {
   rooms: Room[]; shared: ReadonlyMap<string, Post>;
@@ -74,16 +74,16 @@ export function Share({ design, reduced, rooms, shared, change, leave, back }: P
             );
           })}
         </View>}
-        {choices.length > 0 && <View>
+        {choices.length > 0 && <View style={theme.id === 'pace' && s.section}>
           <Type theme={theme} role="title">{shared.size ? 'Share with another group' : 'Choose one group'}</Type>
-          {choices.map(item => (
+          <View style={softList(theme)}>{choices.map(item => (
             <Entry key={item.group.id} theme={theme} label="Choose" group={item.group}
               detail={`Post as ${item.alias}`} onPress={() => {
                 setWelcome(undefined);
                 select(item.group.id);
                 setStep('write');
               }} />
-          ))}
+          ))}</View>
         </View>}
         {canDiscover && <Action theme={theme} label="Find another group" kind="outline"
           onPress={() => { setWelcome(undefined); select(undefined); setStep('discover'); }} />}
