@@ -6,6 +6,7 @@ import { parseExercise, type Channel, type Exercise } from '../../../shared/figu
 import { add, mul, rotate, sub, turn, unit, type Quat, type Vec } from '../../../shared/figure3d/math';
 import { solveHelpers, type Bones } from '../../../shared/figure3d/solve';
 import { compileTrack, phaseAt, sampleTrack, STRIDE, type Track } from '../../../shared/figure3d/track';
+import { BLADE_ARMS, REST_ARMS } from '../tokens';
 
 export type MoveId = 'side-leg' | 'one-leg' | 'small-bend' | 'chin-back' | 'blades' | 'heel-raise';
 /** Shares from 0 to 1. A side is the person's own left or right. */
@@ -13,7 +14,6 @@ export type Posture = { head?: number; higher?: Side | null; lean?: Side | null;
 export type Scene = { posture: Posture } | { move: MoveId; /** The side that works. */ side?: Side; /** Hold this moment, 0 to 1. */ at?: number };
 
 type Spec = { hands?: Exercise['hands']; pose?: Exercise['pose']; heel?: Channel; tempo?: Exercise['tempo']; primary?: readonly string[]; width?: number };
-const REST_ARMS: Exercise['hands'] = { mode: 'free', elevation: 9, plane: 8, rotation: 4, bend: 14, pronation: 82 };
 const SLOW: Exercise['tempo'] = { first: 'lift', start: 0.35, out: 1.5, end: 0.9, back: 1.6 };
 function file(id: string, x: Spec): Exercise {
   const made = parseExercise({
@@ -30,7 +30,7 @@ const MOVES: Record<MoveId, Spec> = {
   'one-leg': { primary: ['gluteMed', 'calves'] },
   'small-bend': { primary: ['gluteMed'], pose: { knee: [4, 46], pelvis: [2, 20], lumbar: 0, neck: [0, -10] }, tempo: { first: 'lower', start: 0.35, out: 1.8, end: 0.7, back: 1.5 } },
   'chin-back': { primary: ['neck'], pose: { chin: [-11, 19], neck: [13, 1], retract: [-8, 6], lumbar: [5, 0] } },
-  blades: { primary: ['trapMid', 'trapLower', 'rhomboids'], pose: { retract: [-10, 27], elevate: [5, -8] }, hands: { mode: 'free', elevation: 14, plane: [24, 2], rotation: [-6, 44], bend: 84, pronation: 84 } },
+  blades: { primary: ['trapMid', 'trapLower', 'rhomboids'], pose: { retract: [-10, 27], elevate: [5, -8] }, hands: BLADE_ARMS },
   'heel-raise': { primary: ['calves'], heel: [0, 34], pose: { knee: 5, neck: -4 }, tempo: { first: 'lift', start: 0.35, out: 1.1, end: 0.8, back: 1.6 } },
 };
 

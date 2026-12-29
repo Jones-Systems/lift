@@ -2,12 +2,13 @@
 // to its place and draw themselves when you tap; the weight of the word says whether it is chosen. For an explanation the
 // person steps aside and the page reads beside them.
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, View } from 'react-native';
 import { usePath, useSmall } from './flow';
 import { CARE, changeLine, compare, describe, describeMove, figureSide, findings, focusIn, FOCUS_NAME, HURTS, minutes, mirrored, MOVES, picksIn, postureOf, weekOf, WEEKS, type CheckId, type FocusId, type Side } from './model';
 import { Person } from './person/Person';
 import type { MoveId } from './person/poses';
 import { VIEW, type Camera, type Points } from './person/props';
+import { v8 as v } from './tokens';
 import { Arrive, Care, Choice, Link, Main, Page, s, T, Tint, Undo, useRoom, type Tone } from './ui';
 import { cameraFor } from './V1';
 import { MAP_FIRST, SPOTS, type MapStep } from './V2';
@@ -60,16 +61,10 @@ export function V8() {
 function Thread({ testID, side, label, place, word, on, to, w, still, onPress }: { testID: string; side: Side; label: string; place: string; word: string; on: boolean; to: { x: number; y: number }; w: number; still: boolean; onPress: () => void }) {
   const drawn = useRef(new Animated.Value(on ? 1 : 0)).current, reach = Math.max(10, side === 'left' ? to.x - 20 : w - 20 - to.x);
   useEffect(() => { if (still) drawn.setValue(on ? 1 : 0); else Animated.timing(drawn, { toValue: on ? 1 : 0, duration: 260, useNativeDriver: false }).start(); }, [on, still, drawn]);
-  const edge = side === 'left' ? { left: 20 } : { right: 20 };
+  const edge = side === 'left' ? v.atLeft : v.atRight;
   return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={onPress} style={[v.thread, edge, { top: to.y - 49, width: reach }]}>
     <View style={[v.words, side === 'right' && v.wordsRight]}><T as="note" soft={!on} color={on ? WHITE.link : undefined} lines={1}>{place}</T><T as={on ? 'label' : 'note'} color={on ? WHITE.link : WHITE.soft} lines={1}>{word}</T></View>
-    <View style={[v.wire, edge0(side)]} /><Animated.View style={[v.wire, v.wireOn, edge0(side), { width: drawn.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} /><View style={[v.dot, side === 'left' ? { right: -4 } : { left: -4 }, on && v.dotOn]} />
+    <View style={[v.wire, edge0(side)]} /><Animated.View style={[v.wire, v.wireOn, edge0(side), { width: drawn.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} /><View style={[v.dot, side === 'left' ? v.dotRight : v.dotLeft, on && v.dotOn]} />
   </Pressable>;
 }
 const edge0 = (side: Side) => (side === 'left' ? { left: 0 } : { right: 0 });
-
-const v = StyleSheet.create({
-  head: { paddingHorizontal: 22, minHeight: 44 }, back: { marginLeft: -6 }, read: { position: 'absolute', left: '47%', right: 0, top: 0, bottom: 0 }, readLarge: { left: 22 }, readIn: { paddingRight: 20, justifyContent: 'center' }, gap: { gap: 10 }, move: { minHeight: 52, justifyContent: 'center', gap: 2 },
-  thread: { position: 'absolute', height: 58, overflow: 'visible' }, words: { height: 46, justifyContent: 'flex-end' }, wordsRight: { alignItems: 'flex-end' }, wire: { position: 'absolute', top: 48, height: 1.5, width: '100%', backgroundColor: '#193d3840' }, wireOn: { backgroundColor: '#0b6957', height: 2.5 }, dot: { position: 'absolute', top: 44.5, width: 9, height: 9, borderRadius: 5, backgroundColor: '#f1f5f5', borderWidth: 1.5, borderColor: '#193d3880' }, dotOn: { backgroundColor: '#0b6957', borderColor: '#0b6957' },
-  crown: { position: 'absolute', minHeight: 48, justifyContent: 'center' }, under: { height: 1.5, backgroundColor: '#193d3840', marginTop: 3 }, underOn: { height: 2.5, backgroundColor: '#0b6957' }, foot: { paddingHorizontal: 22, paddingTop: 6, gap: 8, maxHeight: '56%' }, say: { minHeight: 50, justifyContent: 'center' }, sayUndo: { justifyContent: 'center' }, middle: { alignSelf: 'center' }, air: { height: 0 },
-});

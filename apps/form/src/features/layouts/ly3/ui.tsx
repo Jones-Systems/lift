@@ -1,17 +1,14 @@
 // The few pieces the ten layouts are made of: one voice for text, buttons and choices on any background, and the room that
-// gives each layout its state, its safe edges and its size. Every colour of these layouts is in TONES.
+// gives each layout its state, its safe edges and its size. Every colour, size and style is in tokens.ts.
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
-import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Animated, Platform, Pressable, ScrollView, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { useTextScale } from '../../../variants/a/theme';
 import { Icon, type IconName } from '../../shared/icons';
 import { CARE, type Action, type State, type StateName } from './model';
+import { s, TONES, TYPE } from './tokens';
 
-export const TONES = {
-  paper: { bg: '#fcfbf7', ink: '#193d38', soft: '#48635e', fill: '#e4ecee', press: '#d3dfe1', line: '#193d3826', main: '#0b6957', onMain: '#fcfbf7', link: '#0b6957', lip: '#07493d' },
-  mist: { bg: '#e4ecee', ink: '#193d38', soft: '#43605b', fill: '#fcfbf7', press: '#cfdcdf', line: '#193d3829', main: '#0b6957', onMain: '#fcfbf7', link: '#0b6957', lip: '#07493d' },
-  /** The one calm full-screen tone, for a side or a person that is chosen or working. */
-  sage: { bg: '#cfe1da', ink: '#193d38', soft: '#365a52', fill: '#fcfbf7', press: '#bcd3ca', line: '#193d3829', main: '#0b6957', onMain: '#fcfbf7', link: '#0b5a4a', lip: '#07493d' },
-} as const;
+export { s, TONES } from './tokens';
+
 export type ToneId = keyof typeof TONES;
 export type Tone = { [K in keyof (typeof TONES)['paper']]: string };
 export const ToneContext = createContext<Tone>(TONES.paper);
@@ -23,10 +20,6 @@ export type RoomValue = { s: State; act: (a: Action) => void; from: StateName; s
 export const Room = createContext<RoomValue | null>(null);
 export const useRoom = (): RoomValue => { const r = useContext(Room); if (!r) throw new Error('A layout needs its room'); return r; };
 
-const TYPE = {
-  hero: ['Bricolage700', 104, 104, 1.15], big: ['Bricolage700', 40, 43, 1.35], title: ['Bricolage700', 32, 36, 1.45], small: ['Bricolage700', 25, 30, 1.5],
-  read: ['AtkinsonNext400', 23, 33, 1.7], strong: ['AtkinsonNext600', 18, 24, 2.35], body: ['AtkinsonNext400', 18, 25, 2.35], note: ['AtkinsonNext400', 16, 22, 2.35], label: ['AtkinsonNext600', 16, 21, 2.35],
-} as const;
 export type TypeId = keyof typeof TYPE;
 export function useType(id: TypeId): TextStyle { const [fontFamily, size, line, most] = TYPE[id], k = Math.min(most, useTextScale().fontScale); return { fontFamily, fontSize: size * k, lineHeight: line * k, letterSpacing: id === 'hero' ? -3 : id === 'big' || id === 'title' ? -0.5 : 0 }; }
 
@@ -85,14 +78,3 @@ export function Page({ children, style, testID, fit }: { children: ReactNode; st
   return <ScrollView testID={testID} style={fit ? s.fit : s.fill} contentContainerStyle={[s.page, style]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{children}</ScrollView>;
 }
 export const canCopy = Platform.OS === 'web';
-
-export const s = StyleSheet.create({
-  fill: { flex: 1 }, fit: { flexGrow: 0, flexShrink: 1 }, over: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }, center: { textAlign: 'center' }, right: { textAlign: 'right' }, shrink: { flexShrink: 1 }, under: { textDecorationLine: 'underline' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, col: { gap: 12 }, mid: { alignItems: 'center', justifyContent: 'center' }, spread: { justifyContent: 'space-between', alignItems: 'center' },
-  /** Quiet ways on, side by side; at large text they take a second row. */
-  links: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
-  page: { flexGrow: 1 }, main: { minHeight: 56, borderRadius: 28, paddingHorizontal: 24, paddingVertical: 12, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' }, lip: { minHeight: 60, borderRadius: 30, borderBottomWidth: 4 }, soft: { paddingHorizontal: 20 },
-  link: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', gap: 4 }, linkEnd: { justifyContent: 'flex-end' }, choice: { minHeight: 52, borderRadius: 26, paddingHorizontal: 18, paddingVertical: 12, justifyContent: 'center', alignItems: 'center' },
-  round: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' }, off: { opacity: 0.3 }, dim: { opacity: 0.6 },
-  undo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44 }, care: { gap: 10 },
-});

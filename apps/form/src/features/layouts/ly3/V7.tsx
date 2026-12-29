@@ -1,11 +1,12 @@
 // 7. In the rests: today's workout runs sideways, set by set, and a small exercise fits into the rest right after a set
 // showed why it helps. New here: the rest does the noticing and the waking up. The log keeps its place below throughout.
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { announce, useSeconds, VERSION_TITLE } from './flow';
 import { CARE, describeMove, figureSide, focusIn, HURTS, MOVES, picksIn, weekOf, WEEKS, type Side } from './model';
 import { Person } from './person/Person';
 import type { MoveId } from './person/poses';
+import { v7 as v } from './tokens';
 import { Arrive, Care, Choice, Link, Main, Page, Round, s, T, Tint, TONES, Undo, useRoom } from './ui';
 import { cameraFor } from './V1';
 
@@ -61,9 +62,3 @@ export function V7() {
 function Track({ at, filled, big }: { at: number; filled: Filled; big: boolean }) {
   return <View style={v.line} accessible accessibilityLabel={`Step ${Math.min(at + 1, TRACK.length)} of ${TRACK.length}: set, rest, set, rest, set`}>{TRACK.map((slot, i) => slot.kind === 'set' ? <View key={i} style={[v.setMark, i === at && v.setNow, i < at && v.past]}><T as="label" color={i < at ? TONES.paper.onMain : i === at ? TONES.paper.ink : TONES.paper.soft} center>{slot.n}</T></View> : <View key={i} style={[v.restMark, (i < at || filled[slot.n]) && v.restPast, i === at && v.restNow]}><View style={[v.wire, i < at && v.wirePast]} />{!big && (filled[slot.n] || i === at) ? <T as="label" color={filled[slot.n] === 'done' ? TONES.paper.onMain : TONES.paper.ink} center lines={1} style={[v.restWord, filled[slot.n] === 'done' && v.restDone]}>{filled[slot.n] ? 'Hip' : 'Rest'}</T> : null}</View>)}</View>;
 }
-const v = StyleSheet.create({
-  head: { paddingHorizontal: 22, gap: 10 }, stage: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 8 }, gap: { gap: 10 }, set: { justifyContent: 'center', gap: 12 }, three: { flexDirection: 'row', gap: 8, marginTop: 8 }, third: { flex: 1, minHeight: 60, borderRadius: 30, paddingHorizontal: 8 }, picture: { minHeight: 200, marginHorizontal: -22 }, pictureShort: { minHeight: 120 }, over: { position: 'absolute', right: 22, top: 0 }, middle: { alignSelf: 'center' },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 6 }, setMark: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: '#193d3814' }, setNow: { backgroundColor: '#fcfbf7', borderWidth: 2, borderColor: TONES.paper.main }, past: { backgroundColor: TONES.paper.main }, restMark: { flex: 1, minHeight: 28, borderRadius: 14, justifyContent: 'center' }, wire: { position: 'absolute', left: 0, right: 0, height: 3, borderRadius: 2, backgroundColor: '#193d381f' }, wirePast: { backgroundColor: TONES.paper.main }, restPast: {}, restNow: {}, restWord: { alignSelf: 'center', overflow: 'hidden', borderRadius: 14, paddingVertical: 3, paddingHorizontal: 12, backgroundColor: '#fcfbf7' }, restDone: { backgroundColor: TONES.paper.main },
-  log: { paddingHorizontal: 22, paddingTop: 14, gap: 12, borderTopLeftRadius: 28, borderTopRightRadius: 28 }, logSet: { borderTopLeftRadius: 0, borderTopRightRadius: 0 }, logTop: { minHeight: 44 }, numbers: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 }, numbersBig: { flexDirection: 'column' }, number: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flex: 1 }, value: { minWidth: 58 },
-  end: { paddingHorizontal: 22, gap: 14 }, endPicture: { height: 214 }, endShort: { height: 96 }, switch: { minHeight: 56 }, track: { width: 58, height: 34, borderRadius: 17, backgroundColor: '#a9bcb9', padding: 4 }, knob: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#ffffff' }, knobOn: { marginLeft: 24 },
-});

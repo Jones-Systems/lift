@@ -1,12 +1,13 @@
 // 1. Who stands like you: three people side by side fill the screen, and you tap the one like you. The same line-up then
 // shows the three small exercises, and later you beside yourself.
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useLater, usePath, useSmall } from './flow';
 import { answered, CARE, changeLine, CHECKS, COMMON, describe, describeMove, figureSide, findings, focusIn, FOCUS_NAME, HURTS, minutes, mirrored, MOVES, optionOf, picksIn, PLACES, postureOf, TODAY_SHORT, UNSURE, weekOf, WEEKS, type CheckId, type FocusId } from './model';
 import { Person } from './person/Person';
 import type { MoveId } from './person/poses';
 import { VIEW, type Camera } from './person/props';
+import { v1 as v } from './tokens';
 import { Arrive, Care, Choice, Link, Main, Page, s, Soft, T, Tint, TONES, Undo, useRoom } from './ui';
 
 type Step = CheckId | 'you' | 'why' | 'small' | 'doing' | 'saved' | 'again';
@@ -17,7 +18,7 @@ export function V1() {
   const room = useRoom(), { s: state, act, still, top, bottom, short, big } = room, path = usePath<Step>(FIRST[room.from]), { step, go } = path, check = CHECKS.find((c) => c.id === step);
   const [care, setCare] = useState(false), [areas, setAreas] = useState(false), [look, setLook] = useState<MoveId | null>(null), [plays, setPlays] = useState(0);
   const small = useSmall(state, act, () => go('saved')), focus = focusIn(state), picks = picksIn(state), seen = findings(state.answers), week = weekOf(state.weeks);
-  const at = CHECKS.findIndex((c) => c.id === step), pad = { paddingHorizontal: 22 }, foot = { paddingBottom: bottom }, open = look && picks.includes(look) ? look : picks[0];
+  const at = CHECKS.findIndex((c) => c.id === step), pad = v.pad, foot = { paddingBottom: bottom }, open = look && picks.includes(look) ? look : picks[0];
   const { later, stop } = useLater(still), back = () => { stop(); path.back(); };
   const answer = (value: string) => { if (!check) return; act({ type: 'answer', id: check.id, value }); const next = CHECKS.slice(at + 1).find((c) => !state.answers[c.id] || state.before); later(() => go(next ? next.id : state.before ? 'again' : 'you')); };
   const head = (title: string, line?: string) => (
@@ -95,8 +96,3 @@ export function V1() {
     </View>);
 }
 export const cameraFor = (m: MoveId): Camera => (m === 'chin-back' ? { yaw: -Math.PI / 2, y: 1.2, tall: 1.5 } : m === 'blades' ? { yaw: Math.PI, y: 1.15, tall: 1.6 } : m === 'heel-raise' ? { yaw: Math.PI - 0.7, y: 0.9, tall: 2.05 } : m === 'small-bend' ? { yaw: 0.35, y: 0.9, tall: 2.05 } : m === 'side-leg' ? { yaw: Math.PI, y: 0.92, tall: 2.3, x: 0.04 } : { yaw: 0.5, y: 0.92, tall: 2.1 });
-
-const v = StyleSheet.create({
-  back: { marginLeft: -6 }, line: { marginTop: 4, minHeight: 25 }, stage: { flexDirection: 'row', height: '56%', marginTop: 10 }, stageAll: { flex: 1, height: undefined, minHeight: 190 }, stageShort: { height: '50%', marginTop: 4 }, stageOne: { backgroundColor: TONES.mist.bg }, pair: { gap: 2 },
-  one: { flex: 1 }, solo: { flex: 1, minHeight: 200 }, name: { minHeight: 56, paddingHorizontal: 6, paddingBottom: 10, justifyContent: 'center' }, below: { minHeight: 96, paddingTop: 14 }, middle: { alignSelf: 'center' }, panel: { paddingTop: 12, gap: 10 }, gap: { gap: 8 },
-});

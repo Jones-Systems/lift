@@ -1,11 +1,12 @@
 // 9. The two halves of version 4 as a surface that fills: one calm colour rises on the side you hold and stays where you
 // stopped, so the difference between your legs is something you see before you read it. Very large numbers, very few words.
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, View } from 'react-native';
 import { useLater, usePath, useSmall } from './flow';
 import { cap, CARE, changeLine, describe, describeMove, figureSide, focusIn, gained, heldLine, HURTS, mirrored, MOVES, other, picksIn, PLACES, postureOf, TODAY_SHORT, weekOf, WEEKS, type Side } from './model';
 import { Person } from './person/Person';
 import { VIEW } from './person/props';
+import { v9 as v } from './tokens';
 import { Arrive, Care, Choice, Link, Main, Page, s, T, Tint, TONES, Undo, useRoom, useType } from './ui';
 import { cameraFor } from './V1';
 import { useHold } from './V4';
@@ -63,7 +64,3 @@ function Fill({ to, still, quick }: { to: number; still: boolean; quick: boolean
   useEffect(() => { const aim = Math.min(1, to); if (still) at.setValue(aim); else Animated.timing(at, { toValue: aim, duration: quick ? 520 : 960, useNativeDriver: false }).start(); }, [to, still, quick, at]);
   return <Animated.View style={[v.fill, { height: at.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />;
 }
-const v = StyleSheet.create({
-  halves: { flexDirection: 'row' }, seam: { borderRightWidth: 1, borderRightColor: '#193d3826' }, fill: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: TONES.sage.bg }, mark: { position: 'absolute', left: 0, right: 0, borderTopWidth: 2, borderTopColor: '#0b695766' }, markWord: { paddingHorizontal: 14, paddingTop: 4 }, inside: { alignItems: 'center', gap: 2 },
-  top: { paddingHorizontal: 22 }, bar: { minHeight: 44 }, back: { marginLeft: -6 }, foot: { paddingHorizontal: 22, gap: 8 }, hold: { minHeight: 60 }, middle: { alignSelf: 'center' }, page: { paddingHorizontal: 24, gap: 12 }, gap: { gap: 12 }, picture: { flexGrow: 1, minHeight: 250, marginHorizontal: -24 }, pictureShort: { minHeight: 170 }, mover: { position: 'absolute', left: 0, right: 0 },
-});

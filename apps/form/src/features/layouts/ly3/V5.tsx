@@ -1,12 +1,13 @@
 // 5. Walk around the person: turning the body is how you move through the flow. The front asks what a mirror shows, the
 // side asks about the head, and the back, which no mirror shows you, holds the explanation and the small exercises.
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { useSmall, usePath } from './flow';
 import { CARE, changeLine, checkOf, compare, describe, describeMove, figureSide, focusIn, FOCUS_NAME, HURTS, minutes, MOVES, optionOf, picksIn, PLACES, postureOf, TODAY_SHORT, weekOf, WEEKS, type CheckId, type FocusId } from './model';
 import { Person } from './person/Person';
 import type { MoveId } from './person/poses';
 import type { Camera } from './person/props';
+import { v5 as v } from './tokens';
 import { Arrive, Care, Choice, Link, Main, Page, Round, s, T, Tint, TONES, Undo, useRoom } from './ui';
 import { cameraFor } from './V1';
 
@@ -61,8 +62,3 @@ export function V5() {
       {walking ? <Tint tone="paper"><View style={[v.bar, { marginBottom: bottom }]} accessibilityRole="tablist">{NAMES.map((name, i) => <Choice key={name} testID={`v5-view-${name.toLowerCase()}`} label={name} chosen={at === i} onPress={() => turnTo(i)} style={[v.third, at === i ? null : v.clear]} />)}</View></Tint> : null}
     </Tint></View>);
 }
-const v = StyleSheet.create({
-  stage: { flex: 1, minHeight: 170 }, head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 22, minHeight: 44 }, backLink: { marginLeft: -6 }, arrow: { position: 'absolute', top: '46%', backgroundColor: '#fcfbf7' }, arrowLeft: { left: 14 }, arrowRight: { right: 14 },
-  panel: { paddingHorizontal: 22, paddingTop: 12, gap: 10 }, gap: { gap: 10 }, row: { gap: 6 }, three: { flexDirection: 'row', gap: 8 }, stack: { flexDirection: 'column' }, third: { flex: 1, paddingHorizontal: 8 }, middle: { alignSelf: 'center' },
-  bar: { flexDirection: 'row', gap: 4, marginHorizontal: 22, marginTop: 6, padding: 4, borderRadius: 30, backgroundColor: '#fcfbf7' }, clear: { backgroundColor: 'transparent' },
-});

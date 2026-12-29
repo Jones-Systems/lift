@@ -1,12 +1,13 @@
 // 2. Body map: one person in the middle, your left down one side and your right down the other. Everything can be tapped at
 // once and nothing leads you through it. A tray below opens what a place on the body means; the map stays in sight.
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { usePath, useSmall } from './flow';
 import { CARE, changeLine, compare, describe, describeMove, figureSide, findings, focusIn, FOCUS_NAME, HURTS, minutes, mirrored, MOVES, picksIn, PLACES, postureOf, TODAY_SHORT, weekOf, WEEKS, type CheckId, type FocusId, type PlaceId, type Side } from './model';
 import { Person } from './person/Person';
 import type { MoveId } from './person/poses';
 import { VIEW, type Points } from './person/props';
+import { v2 as v } from './tokens';
 import { Arrive, Care, Choice, Link, Main, Page, s, T, Tint, TONES, Undo, useRoom, useTone } from './ui';
 import { cameraFor } from './V1';
 
@@ -67,7 +68,7 @@ export function V2() {
     </Tint></View>);
 
   function Spot({ id, side: sd, word, label, on, y: at, w: wide }: { id: string; side: Side; word: string; label: string; on: boolean; y: number; w: number }) {
-    const spot = SPOTS.find((x) => id.includes(x.id))!, edge = sd === 'left' ? { left: 14 } : { right: 14 };
+    const spot = SPOTS.find((x) => id.includes(x.id))!, edge = sd === 'left' ? v.atLeft : v.atRight;
     return <Choice testID={id} label={label} chosen={on} onPress={() => tap(spot.id, sd)} style={[v.spot, edge, { top: at - 24, maxWidth: wide * 0.32 }]}><T as="label" color={on ? TONES.mist.onMain : TONES.mist.ink} center>{word}</T></Choice>;
   }
 }
@@ -75,8 +76,3 @@ function HeadSpot({ value, onTap }: { value?: string; onTap: () => void }) {
   const tone = useTone(), on = !!value && value !== 'over';
   return <Choice testID="v2-head" label={`Head: ${value === 'more' ? 'further forward' : on ? 'a little forward' : 'forward'}`} chosen={on} onPress={onTap}><T as="label" color={on ? tone.onMain : tone.ink} center>{value === 'more' ? 'Head far forward' : 'Head forward'}</T></Choice>;
 }
-
-const v = StyleSheet.create({
-  stage: { flex: 1, minHeight: 150 }, stageLarge: { minHeight: 240 }, head: { paddingHorizontal: 20, minHeight: 44 }, back: { marginLeft: -6 }, sides: { position: 'absolute', left: 22, right: 22, minHeight: 40, alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }, spot: { position: 'absolute', minHeight: 48, paddingHorizontal: 14, paddingVertical: 8 },
-  pair: { flexDirection: 'row' }, crown: { position: 'absolute', left: 0, right: 0, alignItems: 'center' }, under: { paddingBottom: 10 }, tray: { borderTopLeftRadius: 28, borderTopRightRadius: 28 }, trayOpen: { maxHeight: '64%' }, trayIn: { padding: 22, paddingTop: 20, gap: 10 }, gap: { gap: 8 }, move: { borderRadius: 20, paddingHorizontal: 14, paddingVertical: 12, marginHorizontal: -14, minHeight: 48 }, middle: { alignSelf: 'center' },
-});

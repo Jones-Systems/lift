@@ -2,12 +2,13 @@
 // body. New here: a one-leg timer you start and stop with a tap anywhere on its half, so nothing small has to be hit while
 // you balance. Later the line moves over and the side that needs more gets more room.
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, View } from 'react-native';
 import { useLater, usePath, useSeconds, useSmall } from './flow';
 import { cap, CARE, changeLine, CHECKS, describe, describeMove, focusIn, heldLine, HURTS, minutes, mirrored, MOVES, optionOf, other, picksIn, PLACES, postureOf, TODAY_SHORT, UNSURE, weekOf, WEEKS, type CheckId, type PlaceId, type Side } from './model';
 import { Person } from './person/Person';
 import type { MoveId } from './person/poses';
 import { VIEW } from './person/props';
+import { v4 as v } from './tokens';
 import { Arrive, Care, Choice, Link, Main, Page, s, T, Tint, TONES, Undo, useRoom } from './ui';
 import { cameraFor } from './V1';
 
@@ -68,10 +69,10 @@ export function V4() {
       <View style={[v.top, { paddingTop: top }]} pointerEvents="box-none" onLayout={(e) => setWords(Math.round(e.nativeEvent.layout.height))}><View style={s.between}>{path.canBack ? <Link testID="v4-back" icon="chevron-left" label="Back" onPress={() => { stop(); hold.stop(); path.back(); }} style={v.back} /> : <View style={s.link} />}{step === 'hold' && both && !hold.on ? <Link testID="v4-clear" label="Clear" onPress={() => { act({ type: 'hold', side: 'left', seconds: null }); act({ type: 'hold', side: 'right', seconds: null }); }} end /> : null}</View>
         {title ? <Arrive on={title} style={v.words}><View style={v.plate}><T as="title" heading center live>{title}</T>{line ? <T center soft>{line}</T> : null}</View></Arrive> : null}</View>
 
-      {step === 'why' ? <Arrive on="why" from={weak === 'right' ? 'right' : 'left'} style={s.fill}><Page style={[v.wide, weak === 'right' ? { paddingLeft: w * 0.16 + 20 } : { paddingRight: w * 0.16 + 20 }, { paddingTop: 6, paddingBottom: bottom }]}>
+      {step === 'why' ? <Arrive on="why" from={weak === 'right' ? 'right' : 'left'} style={s.fill}><Page style={[v.wide, weak === 'right' ? { paddingLeft: w * 0.16 + 20 } : { paddingRight: w * 0.16 + 20 }, v.high, { paddingBottom: bottom }]}>
         <T as="title" heading>{focus.title}</T><View style={[v.picture, short && v.pictureShort]}><Person scene={{ posture: { marks: focus.marks, markSide: focus.side === 'left' ? 'L' : focus.side ? 'R' : null } }} camera={focus.id === 'back' ? VIEW.upperBack : { ...VIEW.hips, y: 1.12, tall: 1.55 }} look="mist" label={`The place: ${focus.title.toLowerCase()}`} still={still} style={s.fill} /></View>
         {care ? <Care /> : <><T>{focus.why}</T><T as="note" soft>{focus.because}</T></>}<View style={s.fill} /><Main testID="v4-next" label="Even it out a little" onPress={() => { setCare(false); go('small'); }} /><Link testID="v4-care" label={care ? 'Close' : CARE.title} onPress={() => setCare(!care)} style={v.middle} />
-      </Page></Arrive> : step === 'small' ? <Page style={[v.wide, { paddingTop: 12, paddingBottom: bottom }]}>
+      </Page></Arrive> : step === 'small' ? <Page style={[v.wide, v.lower, { paddingBottom: bottom }]}>
         {picks.map((p) => <View key={p} style={v.move}><View style={[v.thumb, short && v.thumbShort]}><Thumb m={p} still={still} side={weak} /></View><View style={v.moveWords}><T as="strong">{MOVES[p].name}</T><T soft>{MOVES[p].dose}</T><Link testID={`v4-swap-${p}`} label="Swap" onPress={() => act({ type: 'swap', move: p })} /></View></View>)}
         <Undo at={[...picks]} /><View style={s.fill} /><Main testID="v4-start" label="Do them now" onPress={() => { act({ type: 'place', place: 'snack' }); go('doing'); }} /><View style={[s.wrap, s.spread]}>{(['warmup', 'kettle'] as PlaceId[]).map((p) => <Link key={p} testID={`v4-place-${p}`} label={PLACES[p].name} onPress={() => { act({ type: 'place', place: p }); go('saved'); }} />)}</View>
       </Page> : step === 'saved' ? <Page style={[v.wide, { paddingBottom: bottom }]}><View style={v.saved}><T center>{state.sore.length ? HURTS : state.place === 'snack' ? 'Time both legs again in a few weeks. It takes one minute.' : `${PLACES[state.place ?? 'warmup'].line}. Time both legs again in a few weeks.`}</T><T as="small" center>{week.day}</T><View style={[s.wrap, s.mid]}>{WEEKS.map((x) => <Choice key={x.weeks} testID={`v4-weeks-${x.weeks}`} label={`${x.weeks} weeks`} chosen={x.weeks === state.weeks} onPress={() => act({ type: 'weeks', weeks: x.weeks })} style={x.weeks === state.weeks ? undefined : v.onPaper} />)}</View><Undo at={['weeks', 'place']} /></View><Main testID="v4-again" label="Time both legs again now" onPress={() => { act({ type: 'again' }); go('hold'); }} /></Page>
@@ -86,9 +87,3 @@ export function V4() {
     </View>);
 }
 const Thumb = ({ m, still, side }: { m: MoveId; still: boolean; side: Side }) => <Person scene={{ move: m, side: side === 'left' ? 'L' : 'R', at: 1 }} camera={{ ...cameraFor(m), tall: 1.98 }} look="paper" label={describeMove(m)} still={still} style={s.fill} />;
-
-const v = StyleSheet.create({
-  halves: { flexDirection: 'row' }, half: {}, inside: { alignItems: 'center', paddingHorizontal: 12, gap: 4 }, fact: { position: 'absolute', width: '29%' }, factLeft: { left: 20 }, factRight: { right: 20 }, person: { position: 'absolute', left: 0, right: 0 },
-  top: { paddingHorizontal: 20 }, back: { marginLeft: -6 }, words: { alignItems: 'center' }, plate: { maxWidth: 350, gap: 4 }, wide: { paddingHorizontal: 22, gap: 12 }, picture: { height: 270, marginHorizontal: -20 }, pictureShort: { height: 170 }, move: { flexDirection: 'row', alignItems: 'center' }, thumb: { width: '54%', height: 152, marginLeft: -22, paddingRight: 0 }, thumbShort: { height: 126 }, moveWords: { flex: 1, paddingLeft: 26 },
-  saved: { flex: 1, justifyContent: 'center', gap: 14 }, onPaper: { backgroundColor: '#ffffffb8' }, onTop: { backgroundColor: '#ffffff' }, bottom: { paddingHorizontal: 22, gap: 6 }, quiet: { height: 56 }, gap: { gap: 6 }, middle: { alignSelf: 'center' },
-});

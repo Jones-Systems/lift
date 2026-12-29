@@ -1,11 +1,12 @@
 // 10. The walk of version 5 seen close: the camera glides from place to place on one large person who fills the page, and
 // the names of the places are the way through. One place, one question, one clear band of words over the picture.
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { usePath, useSmall } from './flow';
-import { CARE, changeLine, checkOf, compare, describe, describeMove, figureSide, focusIn, HURTS, minutes, mirrored, MOVES, optionOf, picksIn, postureOf, weekOf, WEEKS, type CheckId } from './model';
+import { cap, CARE, changeLine, checkOf, compare, describe, describeMove, figureSide, focusIn, HURTS, minutes, mirrored, MOVES, optionOf, picksIn, postureOf, weekOf, WEEKS, type CheckId, type Option } from './model';
 import { Person } from './person/Person';
 import type { Camera } from './person/props';
+import { v10 as v } from './tokens';
 import { Arrive, Care, Choice, Link, Main, Page, s, T, Tint, TONES, Undo, useRoom, type Tone } from './ui';
 
 type Stop = 'shoulders' | 'knees' | 'head' | 'behind' | 'work';
@@ -16,6 +17,9 @@ const STOPS: readonly { id: Stop; name: string }[] = [{ id: 'shoulders', name: '
 type Near = { yaw: number; from: number; to: number; x?: number };
 const NEAR: Record<Step, Near> = { shoulders: { yaw: 0, from: 1.0, to: 1.88 }, knees: { yaw: 0, from: -0.06, to: 0.92 }, head: { yaw: Math.PI / 2, from: 1.02, to: 1.88, x: 0.06 }, behind: { yaw: Math.PI + 0.5, from: 0.42, to: 1.3 }, work: { yaw: Math.PI + 0.35, from: -0.06, to: 1.9 }, saved: { yaw: 0.5, from: -0.06, to: 1.9 } };
 const CLOSE: Tone = { ...TONES.mist, fill: '#e4ecee', press: '#cfdcdf' };
+
+/** One or two words, because the question stands right above. */
+const short3 = (id: CheckId, o: Option): string => (o.side ? cap(o.side) : o.even ? (id === 'knees' ? 'Neither' : id === 'head' ? 'No, in line' : 'Level') : o.id === 'little' ? 'A little' : 'Further');
 
 export function V10() {
   const { s: state, act, from, still, top, bottom, short, big, h } = useRoom(), path = usePath<Step>(FIRST[from]), { step, go } = path, names = useRef<ScrollView | null>(null), places = useRef<Partial<Record<Stop, number>>>({});
@@ -38,7 +42,7 @@ export function V10() {
       <View style={s.fill} pointerEvents="none" />
       <Tint tone={CLOSE}><View style={[v.band, short && v.bandShort, big && v.bandBig, { marginBottom: bottom }]} onLayout={(e) => setWords(Math.round(e.nativeEvent.layout.height))}><Page fit style={v.bandIn}><Arrive on={`${step}${care}${step === 'work' ? m : ''}`} from={path.way === 'back' ? 'left' : 'right'} style={v.gap}>
         {care ? <><Care /><Link testID="v10-care-close" label="Close" onPress={() => setCare(false)} /></> : check ? <>
-          <T as="strong">{check.ask}</T><T soft>{check.how}</T><View style={[v.three, big && v.stack]}>{check.options.map((o) => <Choice key={o.id} testID={`v10-${check.id}-${o.id}`} label={{ left: 'Left', right: 'Right', even: check.id === 'knees' ? 'Neither' : 'Level', over: 'No, in line', little: 'A little', more: 'Further' }[o.id]!} chosen={state.answers[check.id] === o.id} onPress={() => answer(o.id)} style={v.third} />)}</View>
+          <T as="strong">{check.ask}</T><T soft>{check.how}</T><View style={[v.three, big && v.stack]}>{check.options.map((o) => <Choice key={o.id} testID={`v10-${check.id}-${o.id}`} label={short3(check.id, o)} chosen={state.answers[check.id] === o.id} onPress={() => answer(o.id)} style={v.third} />)}</View>
           {state.undo?.at === check.id ? <Undo at={check.id} /> : state.before && optionOf(check.id, state.before.answers) ? <T as="note" soft>Last time: {optionOf(check.id, state.before.answers)!.found.toLowerCase()}</T> : null}
           <Main testID="v10-next" label={state.answers[check.id] ? `On to ${STOPS[at + 1].name.toLowerCase() === 'behind' ? 'the view from behind' : STOPS[at + 1].name.toLowerCase()}` : 'I can’t tell, go on'} onPress={() => { if (!state.answers[check.id]) answer('unsure'); visit(STOPS[at + 1].id); }} /></>
           : later ? <><T as="strong">Three weeks on</T><T>{changeLine(state)}</T>{compare(state).filter((x) => !x.same).map((x) => <T key={x.id}>{x.now}</T>)}<Main testID="v10-keep" label="Keep the same three" onPress={() => { act({ type: 'place', place: 'warmup' }); visit('saved'); }} /></>
@@ -50,6 +54,3 @@ export function V10() {
       </Arrive></Page></View></Tint>
     </View>);
 }
-const v = StyleSheet.create({
-  head: { backgroundColor: TONES.paper.bg, paddingBottom: 6 }, names: { paddingLeft: 22, paddingRight: 220, gap: 22, alignItems: 'flex-end' }, name: { minHeight: 48, justifyContent: 'flex-end' }, band: { marginHorizontal: 12, borderRadius: 30, backgroundColor: '#fcfbf7f2', maxHeight: '62%', overflow: 'hidden' }, bandShort: { marginHorizontal: 8, borderRadius: 26 }, bandBig: { maxHeight: '78%' }, bandIn: { padding: 18, paddingBottom: 16 }, gap: { gap: 10 }, three: { flexDirection: 'row', gap: 8 }, stack: { flexDirection: 'column' }, third: { flex: 1, paddingHorizontal: 6 }, middle: { alignSelf: 'center' },
-});

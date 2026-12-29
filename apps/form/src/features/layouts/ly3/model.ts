@@ -94,13 +94,15 @@ export const COMMON = 'Almost nobody stands perfectly even. We look for what cha
 /* ---------------- state ---------------- */
 export type Hold = { left: number | null; right: number | null };
 const EMPTY: Hold = { left: null, right: null };
+/** Seconds on the left leg, then on the right. */
+const held = (left: number, right: number): Hold => ({ left, right });
 export type Core = { answers: Answers; hold: Hold; focus: FocusId | null; picks: readonly MoveId[] | null; place: PlaceId | null; weeks: number; done: readonly MoveId[]; sore: readonly MoveId[]; /** The first check, once someone checks again. */ before: { answers: Answers; hold: Hold } | null };
 export type State = Core & { undo: { text: string; at: string; back: Core } | null };
 export const SAMPLE: Answers = { shoulders: 'right', weight: 'left', knees: 'right', head: 'little' };
-export const SAMPLE_HOLD: Hold = { left: 14, right: 6 };
+export const SAMPLE_HOLD = held(14, 6);
 /** The same person three weeks on: two things changed, two did not. */
 export const LATER: Answers = { shoulders: 'right', weight: 'even', knees: 'even', head: 'little' };
-export const LATER_HOLD: Hold = { left: 15, right: 11 };
+export const LATER_HOLD = held(15, 11);
 
 export const start = (): State => ({ answers: {}, hold: EMPTY, focus: null, picks: null, place: null, weeks: 3, done: [], sore: [], before: null, undo: null });
 export type StateName = 'check' | 'noticed' | 'why' | 'small' | 'doing' | 'saved' | 'again';

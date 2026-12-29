@@ -2,12 +2,13 @@
 // read from across the room lead you through four looks and later through the small exercises. Nothing asks for a tap
 // while you stand; a tap anywhere pauses, and you answer once you are back.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { usePath } from './flow';
 import { CARE, changeLine, checkOf, compare, describe, describeMove, figureSide, focusIn, HURTS, minutes, mirrored, MOVES, optionOf, other, picksIn, PLACES, postureOf, UNSURE, weekOf, WEEKS, type CheckId, type Focus, type Side } from './model';
 import { Person } from './person/Person';
 import type { MoveId, Scene } from './person/poses';
 import { VIEW, type Camera, type Guide } from './person/props';
+import { v6 as v } from './tokens';
 import { Arrive, Care, Choice, Link, Main, Page, s, T, Tint, TONES, Undo, useRoom, useType } from './ui';
 import { cameraFor } from './V1';
 
@@ -92,7 +93,7 @@ function Beats({ beats, aloud, onEnd, onLeave, leave, onMove, onSore }: { beats:
   const pastMove = () => { let to = at + 1; while (beats[to] && beats[to].move === beat.move) to += 1; return to; }, longest = Math.max(...beat.big.split(' ').map((x) => x.length)), size = Math.min(short ? 54 : 68, (w - 44) / (0.58 * longest)), shown = beat.down ? beat.count - n : n;
   return (
     <Tint tone="mist"><Pressable testID="v6-beat" accessibilityRole="button" accessibilityLabel={paused ? 'Go on' : `${beat.big}. ${beat.say}. Tap to pause`} onPress={() => { setHurt(null); setPaused(!paused); }} style={[s.fill, { backgroundColor: TONES.mist.bg }]}>
-      <View style={[v.words, { paddingTop: top }]} pointerEvents="none"><Arrive on={beat.id} style={v.gapSmall}><T heading live as="hero" style={{ fontSize: size, lineHeight: size * 1.03, letterSpacing: -1.5 }}>{beat.big}</T><T as="read" style={{ fontSize: Math.max(28, line.fontSize!), lineHeight: Math.max(28, line.fontSize!) * 1.25 }}>{beat.say}</T></Arrive></View>
+      <View style={[v.words, { paddingTop: top }]} pointerEvents="none"><Arrive on={beat.id} style={v.gapSmall}><T heading live as="hero" style={[v.tight, { fontSize: size, lineHeight: size * 1.03 }]}>{beat.big}</T><T as="read" style={{ fontSize: Math.max(28, line.fontSize!), lineHeight: Math.max(28, line.fontSize!) * 1.25 }}>{beat.say}</T></Arrive></View>
       <View style={v.fig} pointerEvents="none"><Person scene={beat.scene} camera={beat.camera} look="mist" guide={beat.guide ?? 'none'} play={beat.move ? at + 1 : 0} label={beat.move ? describeMove(beat.move) : `3D person: ${beat.big.toLowerCase()}`} still={still} style={s.over} /></View>
       {paused ? <Tint tone="paper"><View style={[v.pause, { paddingBottom: bottom }]}>
         {hurt ? <><T>{HURTS}</T><View style={s.between}><T as="note" soft style={s.shrink}>{MOVES[hurt.move].name} left out.</T><Link testID="v6-undo-hurt" label="Undo" onPress={() => { act({ type: 'undo' }); jump(hurt.back); setHurt(null); }} /></View></> : <T as="strong">Paused at {shown} {beat.unit.startsWith('of') ? beat.unit : 'seconds'}</T>}
@@ -101,9 +102,3 @@ function Beats({ beats, aloud, onEnd, onLeave, leave, onMove, onSore }: { beats:
       </View></Tint> : <Tint tone="paper"><View style={[v.count, { paddingBottom: bottom }]} pointerEvents="none"><T testID="v6-count" style={[hero, { fontSize: hero.fontSize! * (short ? 1 : 1.25), lineHeight: hero.fontSize! * (short ? 1 : 1.25) }]}>{shown}</T><View style={v.unit}><T as="strong">{beat.unit}</T><T soft>Tap anywhere to pause</T></View></View></Tint>}
     </Pressable></Tint>);
 }
-
-const v = StyleSheet.create({
-  picture: { flex: 1, minHeight: 150 }, page: { paddingHorizontal: 22, paddingTop: 8, gap: 10 }, gap: { gap: 10 }, gapSmall: { gap: 2 }, aloud: { alignSelf: 'flex-start' }, middle: { alignSelf: 'center' }, kept: { height: 0 },
-  answers: { flexDirection: 'row', flexGrow: 1, alignItems: 'flex-end', minHeight: 190 }, answersShort: { minHeight: 96 }, me: { width: 160, alignSelf: 'stretch', marginRight: -14 }, meShort: { width: 96 }, asks: { gap: 10 }, row: { gap: 4 }, three: { flexDirection: 'row', gap: 8 }, stack: { flexDirection: 'column' }, third: { flex: 1, minHeight: 48, paddingHorizontal: 6 },
-  words: { paddingHorizontal: 22 }, fig: { flex: 1, minHeight: 0 }, count: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 22, paddingTop: 12, gap: 16, backgroundColor: TONES.paper.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28 }, unit: { paddingBottom: 14, flexShrink: 1 }, pause: { backgroundColor: TONES.paper.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 20, gap: 8 },
-});
