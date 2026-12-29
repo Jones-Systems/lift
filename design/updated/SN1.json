@@ -1,0 +1,32 @@
+{
+  "code": "SN1",
+  "new": true,
+  "title": "Exercise snack: from a nudge to done",
+  "state": "draft",
+  "summary": "A message on the lock screen offers five minutes, one tap starts the first movement, and one tap per movement finishes it.",
+  "changes": [
+    "Tap the message. The first movement starts at once, with one cue and one button.",
+    "Tap Done three times and you are finished. Add reps, sets or weight only if you want to, now or at the end.",
+    "Try Easier, Swap, Pause and Finish here. Every change can be undone where it happened.",
+    "Tap Not now to be asked half an hour later, skip today, or stop being asked.",
+    "When Form asks is one sentence. Tap the part that is wrong and change it below."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "The nudge", "path": "?gallery=1&page=flow-sn1&chrome=0" },
+    { "title": "Not now", "path": "?gallery=1&page=flow-sn1&chrome=0&state=options" },
+    { "title": "Ask again later", "path": "?gallery=1&page=flow-sn1&chrome=0&state=later" },
+    { "title": "First movement", "path": "?gallery=1&page=flow-sn1&chrome=0&state=move-1" },
+    { "title": "Second movement", "path": "?gallery=1&page=flow-sn1&chrome=0&state=move-2" },
+    { "title": "Last movement", "path": "?gallery=1&page=flow-sn1&chrome=0&state=move-3" },
+    { "title": "Add reps, sets and weight", "path": "?gallery=1&page=flow-sn1&chrome=0&state=record" },
+    { "title": "Swap or skip", "path": "?gallery=1&page=flow-sn1&chrome=0&state=swap" },
+    { "title": "Interrupted", "path": "?gallery=1&page=flow-sn1&chrome=0&state=paused" },
+    { "title": "Done", "path": "?gallery=1&page=flow-sn1&chrome=0&state=done" },
+    { "title": "Add reps afterwards", "path": "?gallery=1&page=flow-sn1&chrome=0&state=done-edit" },
+    { "title": "Stopped early", "path": "?gallery=1&page=flow-sn1&chrome=0&state=done-early" },
+    { "title": "When Form asks", "path": "?gallery=1&page=flow-sn1&chrome=0&state=when" },
+    { "title": "Which days", "path": "?gallery=1&page=flow-sn1&chrome=0&state=when-days" },
+    { "title": "Turned off", "path": "?gallery=1&page=flow-sn1&chrome=0&state=off" }
+  ]
+}
