@@ -49,11 +49,11 @@ export function VeryHigh({ first, onWrong, onDone, now = NOW }: { first: Reading
   if (step === 'wait') return (
     <Over><Screen now={now} testID="bhn-very-high" footer={<><Btn label="Enter the second reading" testID="bhn-high-again" onPress={() => setStep('again')} />{calling}</>}>
       <Box gap={c.gap} pt={c.gutter}>
-        <T role="title" heading>Sit quietly for a few minutes. Then measure again.</T>
+        <T role={roomy ? 'head' : 'title'} heading>Sit quietly for a few minutes. Then measure again.</T>
         <T>One very high reading can be a slip of the cuff or a busy moment. The second one tells you more.</T>
+        <T>{PREGNANT_CALL}</T>
         <T role="numM" tabular>{left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Ready when you are'}</T>
         <T role="small" tint="soft">First reading, {show(first)}, is saved.</T>
-        <T>{PREGNANT_CALL}</T>
         <Link label="I can’t measure again" tint="ink" testID="bhn-high-cannot" onPress={() => { setAlone(true); setStep('still'); }} />
       </Box>
     </Screen></Over>
@@ -72,10 +72,10 @@ export function VeryHigh({ first, onWrong, onDone, now = NOW }: { first: Reading
   return (
     <Over><Screen now={now} testID="bhn-very-high" footer={<><Btn label="Done" testID="bhn-high-done" onPress={() => onDone(both)} />{calling}</>}>
       <Box gap={c.gap} pt={c.gutter}>
-        <T role="title" heading>{alone ? 'Call your doctor now.' : afterSecond(first, second).title}</T>
+        <T role={roomy ? 'head' : 'title'} heading>{alone ? 'Call your doctor now.' : afterSecond(first, second).title}</T>
         <T>{still ? 'The American Heart Association says to contact a doctor or nurse as soon as possible, even with none of those signs. If one starts, call 911 and don’t wait.' : step === 'high' ? 'Call your doctor’s office today and read both numbers out. Both are kept, and both go on the page for your doctor.' : 'Both readings are kept, and both go on the page for your doctor. Let them know about the first one.'}</T>
-        <Box bg={c.quiet} r={c.radius} p={20} gap={6}><T role="small" tint="soft">To read out</T><T role="numS">{alone ? say(first) : `${say(first)}, then ${say(second)}`}</T><T role="small" tint="soft">{longDate(now)}, {clock(now)}{alone ? '' : ', a few minutes apart'}</T></Box>
         {still ? null : <T>{PREGNANT_CALL}</T>}
+        <Box bg={c.quiet} r={c.radius} p={20} gap={6}><T role="small" tint="soft">To read out</T><T role="numS">{alone ? say(first) : `${say(first)}, then ${say(second)}`}</T><T role="small" tint="soft">{longDate(now)}, {clock(now)}{alone ? '' : ', a few minutes apart'}</T></Box>
       </Box>
     </Screen></Over>
   );

@@ -29,7 +29,7 @@ export function V4({ state, onScreen }: VersionProps) {
   const sheet = (id: string, name: string, when: string, body: string[], big?: string) => (
     <Tap key={id} label={`${name}, ${when}`} testID={`bhn-4-sheet-${id}`} on={open === id} onPress={() => setOpen(open === id ? null : id)}>
       <View style={[look.sheet, open === id ? look.sheetOn : look.sheetOff, { backgroundColor: c.panel, boxShadow: k.shadow, borderColor: open === id ? c.accent : c.line }]}>
-        <T role="small" tint="soft">{when}</T><T role="strong">{name}</T>{big ? <T role="numM" tabular>{big}</T> : null}{body.map((b) => <T key={b} role="small">{b}</T>)}
+        <T role="small" tint="soft">{when}</T><T role="strong">{name}</T>{big ? <T role={big.length > 6 ? 'numS' : 'numM'} lines={1} tabular>{big}</T> : null}{body.map((b) => <T key={b} role="small">{b}</T>)}
       </View>
     </Tap>);
 
@@ -121,7 +121,7 @@ function TypeIt({ first, start, onBack, onKeep, onOne }: { first: Reading[]; sta
   const keep = () => { const x = check(up, low, null); if (x.kind === 'missing') setAsk('Both numbers, please: the top one and the bottom one.'); else if (x.kind === 'swap' || x.kind === 'odd') setAsk(x.ask); else onKeep({ up, low }); };
   return (
     <Screen back={onBack} title={onOne ? 'Second reading' : 'First reading'} footer={<><Btn label="Keep it" testID="bhn-4-type-keep" onPress={keep} />{onOne ? <Link center label="One reading is enough" testID="bhn-4-type-one" onPress={onOne} /> : null}</>}>
-      <Box gap={14} pt={8}><T role="head" heading>What does the cuff show?</T><CareLine r={first} /><TwoNumbers id="bhn-4" from={{ up: 130, low: 83 }} up={up} low={low} onUp={(n) => { setUp(n); setAsk(''); }} onLow={(n) => { setLow(n); setAsk(''); }} />
+      <Box gap={14} pt={8}><T role="head" heading>What does the cuff show?</T>{first.length ? <T tint="soft">First: {show(first[0])}. Leave the cuff on for a minute, then measure again.</T> : null}<CareLine r={first} /><TwoNumbers id="bhn-4" from={{ up: 130, low: 83 }} up={up} low={low} onUp={(n) => { setUp(n); setAsk(''); }} onLow={(n) => { setLow(n); setAsk(''); }} />
         {ask ? <Ease on={ask}><T live>{ask}</T>{swapped ? <Link label={`Yes, ${low} over ${up}`} onPress={() => { setUp(low); setLow(up); setAsk(''); }} /> : null}</Ease> : null}</Box>
     </Screen>
   );

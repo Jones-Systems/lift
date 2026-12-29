@@ -20,7 +20,7 @@ export function V6({ state, onScreen }: VersionProps) {
   const x = summary(db, since), u = x.u, serif = look.letter;
   const toggle = (id: string) => { setOpen(open === id ? null : id); setEntering(false); setAsk(null); };
   const addQ = (t: string) => { const v = t.trim(); if (v) { store.change('ask', 'Added to the letter.', (d) => ({ ...d, questions: [...d.questions, v] })); setQ(''); } };
-  const finish = (r: Reading[], how: 'hand' | 'camera' = 'hand') => { store.change('bp', `${say(average(r))} is in the letter.`, (d) => addSit(d, { at: NOW, arm: 'left', how, r })); setFirst(null); setUp(0); setLow(0); setAsk(null); setEntering(false); setPage('none'); };
+  const finish = (r: Reading[], how: 'hand' | 'camera' = 'hand') => { store.change('bp', `${say(average(r))} is in the letter.`, (d) => addSit(d, { at: NOW, arm: 'left', how, r })); setFirst(null); setUp(0); setLow(0); setAsk(null); setEntering(false); setOpen(null); setPage('none'); };
   const save = (sure = false) => {
     const y = check(up, low, usual(db.sits));
     if (y.kind === 'missing') return setAsk({ words: 'Both numbers, please: the top one and the bottom one.' });

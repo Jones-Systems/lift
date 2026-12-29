@@ -71,7 +71,7 @@ export function V8({ state, onScreen }: VersionProps) {
     <>
       <Screen now={now} fixed={!roomy && !pick && !care}>
         {top}<Box pt={6} gap={10}>{chips}{add}</Box>
-        <Box flex centered gap={4} minH={120} testID="bhn-8-display">
+        <Box flex centered gap={4} pb={care ? 8 : 0} minH={120} testID="bhn-8-display">
           {bp ? <><T role="small" tint="soft">{kept1 ? `Kept, ${WHEN[when][0].toLowerCase()}` : first ? `First ${show(first)}. A minute later, the second:` : last && !digits ? `Last ${last.text}, ${monthDay(last.at)}` : digits && !low ? (Number(up) >= 60 ? 'Now the bottom number' : 'Top number') : digits ? 'Over the bottom number' : 'Top number first'}</T>
             <Box row middle label={digits ? `${up} over ${low || 'nothing yet'}` : 'Empty'}><T role="num" tabular style={big} tint={up || kept1 ? 'ink' : 'soft'}>{up || kept1?.[0] || '–'}</T><T role="num" tint="soft" style={big}>/</T><T role="num" tabular style={big} tint={low || kept1 ? 'ink' : 'soft'}>{low || kept1?.[1] || '–'}</T></Box>
             {u && !(roomy && done) && !care ? <T role="small" tint="soft" center>Your usual: {usualShort(u)}</T> : null}</>
