@@ -2,7 +2,7 @@
 // Pure functions. The clock lives apart, so a passing second never redraws the person.
 import { buildPlan, list, loadText, type Answers, type Move, type WorkSet } from './model';
 
-export type SetRow = Readonly<{ /** What the plan asked for. */ plan: WorkSet; amount: number; load: number | null; done: boolean }>;
+export type SetRow = Readonly<{ /** What the plan asked for. */ plan: WorkSet; amount: number; load: number | null; done: boolean; /** A held set that was done on one side only. */ oneSide?: boolean }>;
 export type Part = Readonly<{ key: string; move: Move; sets: readonly SetRow[]; skipped: boolean }>;
 export type Spot = Readonly<{ part: number; set: number }>;
 export type Phase = 'set' | 'rest' | 'finished';
@@ -54,7 +54,7 @@ export const canLoad = (m: Move): boolean => m.sets.some((x) => x.load !== null)
 /* ---------------- changes ---------------- */
 
 export type Change =
-  | { type: 'amount'; by: number } | { type: 'time'; seconds: number } | { type: 'load'; dir: 1 | -1; unit: Answers['unit'] } | { type: 'log' } | { type: 'unlog' } | { type: 'undo' }
+  | { type: 'amount'; by: number } | { type: 'time'; seconds: number; oneSide: boolean } | { type: 'load'; dir: 1 | -1; unit: Answers['unit'] } | { type: 'log' } | { type: 'unlog' } | { type: 'undo' }
   | { type: 'go'; to: Spot } | { type: 'back' } | { type: 'on'; resting: boolean } | { type: 'rested' } | { type: 'swap'; answers: Answers } | { type: 'easier' } | { type: 'skip' } | { type: 'finish' } | { type: 'reopen' } | { type: 'reset'; to: Session };
 
 const editRow = (s: Session, at: Spot, edit: (x: SetRow) => SetRow): Session => ({ ...s, parts: s.parts.map((p, i) => (i === at.part ? { ...p, sets: p.sets.map((x, j) => (j === at.set ? edit(x) : x)) } : p)) });
@@ -64,7 +64,7 @@ export function change(s: Session, c: Change): Session {
   const part = s.parts[s.at.part], row = rowAt(s);
   switch (c.type) {
     case 'amount': return editRow(s, s.at, (x) => ({ ...x, amount: Math.max(1, Math.min(200, x.amount + c.by)) }));
-    case 'time': return editRow(s, s.at, (x) => ({ ...x, amount: Math.max(1, c.seconds) }));
+    case 'time': return editRow(s, s.at, (x) => ({ ...x, amount: Math.max(1, c.seconds), oneSide: c.oneSide }));
     case 'load': return editRow(s, s.at, (x) => ({ ...x, load: stepLoad(x.load, c.dir, c.unit) }));
     case 'log': {
       // A lighter weight or fewer repetitions carry over to the sets still to come; more repetitions do not.
@@ -107,7 +107,8 @@ export const easierSet = (x: { amount: number; load: number | null }) => ({ amou
 /* ---------------- words ---------------- */
 
 export const unitText = (n: number, unit: WorkSet['unit']): string => (unit === 'sec' ? (n === 1 ? 'second' : 'seconds') : n === 1 ? 'rep' : 'reps');
-export const amountText = (x: Pick<SetRow, 'amount' | 'plan'>, m: Move): string => `${x.amount} ${unitText(x.amount, x.plan.unit)}${m.each ? ` ${m.each}` : ''}`;
+export const amountUnit = (x: Pick<SetRow, 'amount' | 'plan' | 'oneSide'>, m: Move): string => `${unitText(x.amount, x.plan.unit)}${x.oneSide ? ' on one side' : m.each ? ` ${m.each}` : ''}`;
+export const amountText = (x: Pick<SetRow, 'amount' | 'plan' | 'oneSide'>, m: Move): string => `${x.amount} ${amountUnit(x, m)}`;
 export const rowText = (x: SetRow, m: Move, unit: Answers['unit']): string => `${amountText(x, m)} · ${loadText(x.load, unit)}`;
 export const clockText = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 

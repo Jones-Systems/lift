@@ -5,7 +5,7 @@ import type { AnatomyHeader } from '../../shared/figure3d/body';
 import type { Figure } from './asset';
 import type { Build } from './looks';
 
-export type Surface = { pos: Float32Array; /** The bare body standing still, with its points slid to the hems. The shader paints by it. */ rest: Float32Array; nor: Float32Array; /** Openness to the light, how much of it returns when a limb is lifted, share of arm, share of head. */ extra: Float32Array };
+export type Surface = { pos: Float32Array; /** The bare body standing still, with its points slid to the hems. The shader paints by it. */ rest: Float32Array; nor: Float32Array; /** The bones each point follows, and how much, of 255. */ bones: Uint8Array; weights: Uint8Array; indices: Uint32Array; /** Openness to the light, how much of it returns when a limb is lifted, share of arm, share of head. */ extra: Float32Array };
 /** The left eyeball. */
 export const EYE = [0.0329, 1.5780, 0.1218], EYE_R = 0.0144;
 /** Heights of the hems on the body standing still, in metres. */
@@ -203,10 +203,9 @@ export function buildSurface(fig: Figure, bones: readonly string[], build: Build
       const lx = Math.max(0.003, cx + Math.cos(a) * leg.at(y, a)) * s, lz = cz + Math.sin(a) * leg.at(y, a), open = step01(0.01, 0.05, h);
       const tx = mix(x, Math.cos(b) * hip, open), tz = mix(z, TRUNK_Z + Math.sin(b) * hip, open);
       pos[o] = mix(tx, lx, k); pos[o + 2] = mix(tz, lz, k);
-      how[v] = Math.abs(off[v]) < 0.003 && (off[v] === 0 || y > 0.4) ? 0 : 0.24; ao[v] = mix(ao[v], 1, 0.25) * mix(1, 0.62, step01(TOP_HEM - 0.05, TOP_HEM, y));
+      how[v] = Math.abs(off[v]) < 0.003 && (off[v] === 0 || y > 0.4) ? 0 : 0.24 * step01(LEG_HEM, LEG_HEM + 0.07, y); ao[v] = mix(ao[v], 1, 0.25) * mix(1, 0.62, step01(TOP_HEM - 0.05, TOP_HEM, y));
     }
   }
-  const turned = new Map<number, number[]>(); shoes(pos, wear, turned);
   settle(indices, pos, wear, how, 22);
   // The head was sculpted with its lips apart. They close on a thin line. Then the jaw and nose become this adult's own.
   for (let v = 0; v < count; v += 1) if (heads[v] > 0.5) {
@@ -215,23 +214,65 @@ export function buildSurface(fig: Figure, bones: readonly string[], build: Build
   }
   hair(base, pos, up, wear, build);
   for (let v = 0; v < count; v += 1) { pos[v * 3] -= build.narrow * inward(base[v * 3], base[v * 3 + 1], arms[v]); pos[v * 3 + 1] = Math.max(0, pos[v * 3 + 1]); extra.set([ao[v], wear[v] === 1 ? 0.45 : 1, arms[v], heads[v]], v * 4); }
-  const nor = normals(pos, indices, off); for (const [v, n] of turned) nor.set(n, v * 3);
-  return { pos, rest: base, nor, extra };
+  const nor = normals(pos, indices, off);
+  const cloth = hung(fig, bones, base, (v) => arms[v] < 0.5 && (wear[v] === 1 || wear[v] === 2 && off[v] > 0 && off[v] < 0.004));
+  // The bare feet go, and shoes take their place. The first ring under a trouser hem stays as the inside of the cloth.
+  const bare = (v: number) => wear[v] === 3 && off[v] > 0.005, kept: number[] = []; for (let i = 0; i < indices.length; i += 3) if (!bare(indices[i]) && !bare(indices[i + 1]) && !bare(indices[i + 2])) kept.push(indices[i], indices[i + 1], indices[i + 2]);
+  const pair = [shoe(1, bones, fig.bind), shoe(-1, bones, fig.bind)]; let from = count; for (const s of pair) { for (const i of s.indices) kept.push(i + from); from += s.pos.length / 3; }
+  const all = (own: Float32Array, more: (s: Shoe) => Float32Array) => { const out = new Float32Array(own.length + more(pair[0]).length * 2); out.set(own); out.set(more(pair[0]), own.length); out.set(more(pair[1]), own.length + more(pair[0]).length); return out; };
+  const bytes = (own: Uint8Array, more: (s: Shoe) => Uint8Array) => { const out = new Uint8Array(own.length + more(pair[0]).length * 2); out.set(own); out.set(more(pair[0]), own.length); out.set(more(pair[1]), own.length + more(pair[0]).length); return out; };
+  return { pos: all(pos, (s) => s.pos), rest: all(base, (s) => s.rest), nor: all(nor, (s) => s.nor), extra: all(extra, (s) => s.extra), bones: bytes(cloth.bones, (s) => s.bones), weights: bytes(cloth.weights, (s) => s.weights), indices: Uint32Array.from(kept) };
 }
 
-/** A plain low shoe over the left foot: the line through its middle, then how wide and how high it is along that line. */
-const SHOE_A = [0.187, 0.034, -0.062], SHOE_B = [0.2305, 0.029, 0.074], SHOE_W = [[0, 0.038], [0.4, 0.038], [0.85, 0.0465], [1, 0.048]] as const, SHOE_H = [[0, 0.075], [0.35, 0.066], [0.7, 0.049], [1, 0.034]] as const, SHOE_END = [0.041, 0.098];
-/** Turns the bare foot into a shoe. Every point keeps its direction from the line inside the foot, so the toes melt into one smooth shape. */
-function shoes(pos: Float32Array, wear: Uint8Array, set: Map<number, number[]>): void {
-  const ab = less(SHOE_B, SHOE_A), long = size(ab), dir = ab.map((x) => x / long), across = one([dir[2], 0, -dir[0]]);
-  for (let v = 0; v < wear.length; v += 1) if (wear[v] === 3) {
-    const s = Math.sign(pos[v * 3]) || 1, p = [Math.abs(pos[v * 3]), pos[v * 3 + 1], pos[v * 3 + 2]], ap = less(p, SHOE_A), t = clamp((ap[0] * dir[0] + ap[1] * dir[1] + ap[2] * dir[2]) / long), c = SHOE_A.map((x, i) => x + ab[i] * t), d = less(p, c), l = size(d) || 1e-6;
-    const w = line(SHOE_W, t), h = line(SHOE_H, t), end = t < 0.5 ? SHOE_END[0] : SHOE_END[1], u = (d[0] * across[0] + d[2] * across[2]) / l, y = d[1] / l, e = (d[0] * dir[0] + d[2] * dir[2]) / l;
-    // A little squarer than an egg, as a shoe is, and flat where it meets the floor.
-    const q = 2.5, r = ((Math.abs(u) / w) ** q + (Math.abs(y) / h) ** q + (Math.abs(e) / end) ** q) ** (-1 / q), flat = y < 0 ? c[1] / -y : 9, k = flat < r ? flat : r, up = clamp((p[1] - 0.05) / (LEG_HEM - 0.05));
-    const under = flat < r, g = one([across[0] * Math.sign(u) * (Math.abs(u) / w) ** (q - 1) / w + dir[0] * Math.sign(e) * (Math.abs(e) / end) ** (q - 1) / end, under ? 0.01 : Math.sign(y) * (Math.abs(y) / h) ** (q - 1) / h, across[2] * Math.sign(u) * (Math.abs(u) / w) ** (q - 1) / w + dir[2] * Math.sign(e) * (Math.abs(e) / end) ** (q - 1) / end]);
-    const to = [c[0] + d[0] / l * k, c[1] + d[1] / l * k, c[2] + d[2] / l * k], m = 1 - up * 0.6; pos[v * 3] = mix(p[0], to[0], m) * s; pos[v * 3 + 1] = mix(p[1], to[1], m); pos[v * 3 + 2] = mix(p[2], to[2], m); set.set(v, [g[0] * s, g[1], g[2]]);
+/**
+ * The top hangs from the trunk. In front it stays with the pelvis when a thigh comes up, so the lap covers it instead of
+ * creasing it; toward the back it follows the hip half way. One runs softly into the other.
+ */
+function hung(fig: Figure, bones: readonly string[], base: Float32Array, isTop: (v: number) => boolean): { bones: Uint8Array; weights: Uint8Array } {
+  const out = { bones: fig.bones.slice(), weights: fig.weights.slice() }, at = (n: string) => bones.indexOf(n), pelvis = at('pelvis'), half = { L: at('hipHL'), R: at('hipHR') }, low = new Map([[at('femL'), half.L], [half.L, half.L], [at('femR'), half.R], [half.R, half.R]]);
+  for (let v = 0; v < fig.count; v += 1) if (isTop(v)) {
+    const sum = new Map<number, number>(), ahead = step01(-0.08, 0.06, base[v * 3 + 2]); let any = false;
+    for (let k = 0; k < 4; k += 1) { const b = fig.bones[v * 4 + k], w = fig.weights[v * 4 + k], to = low.get(b); if (to === undefined || !w) { if (w) sum.set(b, (sum.get(b) ?? 0) + w); continue; } any = true; sum.set(pelvis, (sum.get(pelvis) ?? 0) + w * ahead); sum.set(to, (sum.get(to) ?? 0) + w * (1 - ahead)); }
+    if (!any) continue;
+    const top = [...sum].sort((p, q) => q[1] - p[1]).slice(0, 4), whole = top.reduce((n, [, w]) => n + w, 0); let left = 255;
+    for (let k = 0; k < 4; k += 1) { const w = k < top.length ? Math.min(left, Math.round(top[k][1] / whole * 255)) : 0; out.bones[v * 4 + k] = k < top.length ? top[k][0] : pelvis; out.weights[v * 4 + k] = w; left -= w; }
+    out.weights[v * 4] += left;
   }
+  return out;
+}
+
+type Shoe = { pos: Float32Array; rest: Float32Array; nor: Float32Array; extra: Float32Array; bones: Uint8Array; weights: Uint8Array; indices: number[] };
+/** Where the left shoe lies as the body was sculpted: the middle of its heel and the way it points, on the floor. */
+const HEEL = [0.1665, -0.106], AHEAD = one([0.0435, 0.136]), LENGTH = 0.274;
+/** Half its width toward the big toe and toward the little toe, from heel (0) to toe (1). */
+const INNER = [[0, 0.029], [0.18, 0.0325], [0.42, 0.031], [0.7, 0.0425], [0.86, 0.0415], [1, 0.034]] as const, OUTER = [[0, 0.029], [0.18, 0.0335], [0.42, 0.038], [0.66, 0.0475], [0.84, 0.0425], [1, 0.031]] as const;
+/** How far forward the upper reaches at a height, and how far in from the heel. */
+const FRONT = [[0.018, 0.9975], [0.026, 0.9935], [0.034, 0.98], [0.041, 0.953], [0.047, 0.905], [0.053, 0.835], [0.06, 0.755], [0.068, 0.675], [0.077, 0.607], [0.088, 0.55], [0.102, 0.51]] as const, BACK = [[0.018, 0.008], [0.04, 0.0], [0.07, 0.018], [0.102, 0.052]] as const;
+/** Smoother than straight lines between points. */
+const curve = (points: readonly (readonly [number, number])[], x: number): number => { let sum = 0, n = 0; const e = (points[points.length - 1][0] - points[0][0]) * 0.055; for (let k = -2; k <= 2; k += 1) { const w = 3 - Math.abs(k); sum += line(points, x + k * e) * w; n += w; } return sum / n; };
+/** A plain low shoe: a thin pale sole and a soft upper that rises to the ankle inside the trouser leg. */
+function shoe(side: number, bones: readonly string[], bind: readonly number[][]): Shoe {
+  const pos: number[] = [], rest: number[] = [], extra: number[] = [], indices: number[] = [], ROUND = 56, S = side > 0 ? 'L' : 'R', toe = bones.indexOf('toe' + S), foot = bones.indexOf('foot' + S);
+  const bones4: number[] = [], weights: number[] = [], hinge = (Math.abs(bind[toe][0]) - HEEL[0]) * AHEAD[0] + (bind[toe][2] - HEEL[1]) * AHEAD[1];
+  // Rings from under the sole, round its edge, over the welt and up the upper: height, how far out from the outline, and the outline's height.
+  const rings: [number, number, number][] = [[0.0006, -0.03, 0.018], [0.0006, -0.006, 0.018], [0.0012, -0.0022, 0.018], [0.0035, 0.0006, 0.018], [0.008, 0.0016, 0.018], [0.0125, 0.0014, 0.018], [0.0152, 0.0004, 0.018], [0.0166, -0.0012, 0.018], [0.0176, -0.0014, 0.018]];
+  for (let k = 1; k <= 26; k += 1) { const y = 0.018 + 0.084 * (k / 26) ** 1.12; rings.push([y, -0.0008, y]); }
+  for (const [y, grow, h] of rings) {
+    const front = curve(FRONT, h), back = curve(BACK, h), narrow = 1 - 0.1 * step01(0.03, 0.055, h) - 0.1 * step01(0.05, 0.1, h);
+    for (let k = 0; k < ROUND; k += 1) {
+      const a = k / ROUND * 2 * Math.PI, c = Math.cos(a), sn = Math.sin(a), q = c > 0 ? 2.35 : 2.2, m = (Math.abs(c) ** q + Math.abs(sn) ** q) ** (-1 / q), u = c * m, w = sn * m;
+      const t = (back + front) / 2 + (front - back) / 2 * u, along = t * LENGTH + grow * u, half = (sn > 0 ? curve(OUTER, clamp(t)) : curve(INNER, clamp(t))) * narrow, aside = w * half * (Math.min(1, 0.8 + 0.2 * (front - back) / 0.6)) + grow * w + 0.004 * Math.sin(t * 3.1);
+      // The little toe lies outward: to the left of a left foot that points ahead.
+      const x = HEEL[0] + AHEAD[0] * along + AHEAD[1] * aside, z = HEEL[1] + AHEAD[1] * along - AHEAD[0] * aside, spring = 0.006 * step01(0.78, 1, t);
+      pos.push(x * side, y + spring, z); rest.push(x * side, Math.min(y, LEG_HEM - 0.0012), z); extra.push(mix(0.55, 1, step01(0, 0.02, y)), 1, 0, 0);
+      const bend = Math.round(255 * step01(hinge - 0.035, hinge + 0.03, along)); bones4.push(foot, toe, foot, foot); weights.push(255 - bend, bend, 0, 0);
+    }
+  }
+  for (let r = 0; r + 1 < rings.length; r += 1) for (let k = 0; k < ROUND; k += 1) { const n = (k + 1) % ROUND, a = r * ROUND + k, b = r * ROUND + n, c = a + ROUND, d = b + ROUND; if (side > 0) indices.push(a, c, b, b, c, d); else indices.push(a, b, c, b, d, c); }
+  const p = Float32Array.from(pos); let nor = normals(p, Uint32Array.from(indices));
+  // Whichever way the rings were wound, light falls on the outside.
+  const o = (12 * ROUND) * 3; if (nor[o] * (pos[o] - pos[o + (ROUND / 2) * 3]) + nor[o + 2] * (pos[o + 2] - pos[o + (ROUND / 2) * 3 + 2]) < 0) { nor = nor.map((x) => -x); }
+  return { pos: p, rest: Float32Array.from(rest), nor, extra: Float32Array.from(extra), bones: Uint8Array.from(bones4), weights: Uint8Array.from(weights), indices };
 }
 
 /** Short hair: a close cap that is fuller on top than at the nape and starts from nothing at its edge. */

@@ -71,7 +71,7 @@ function Page({ sheetFor }: { sheetFor: (s: SheetContent | null) => void }) {
   const slide = useSharedValue(calm ? 1 : 0);
   useEffect(() => { slide.value = calm ? 1 : withSpring(1, settle); }, [calm, slide]);
   // The page comes in from the right and settles; it is readable and tappable from its first frame.
-  const move = useAnimatedStyle(() => ({ opacity: 0.4 + Math.min(1, slide.value) * 0.6, transform: [{ translateX: (1 - slide.value) * 36 }] }));
+  const move = useAnimatedStyle(() => ({ opacity: 0.65 + Math.min(1, slide.value) * 0.35, transform: [{ translateX: (1 - slide.value) * 36 }] }));
   if (route.screen === 'welcome') return <Welcome />;
   if (route.panel && route.panel !== 'confirm') return <Workout start={route.panel} onLeave={() => flow.go({ screen: 'ready' })} />;
   const doing = route.phase === 'doing', footer = route.check ? null : <Footer sheetFor={sheetFor} />, inline = big || height < 560;

@@ -11,7 +11,7 @@ export const faceGLSL = `
     base*=.95+.1*mottle;
     // Blood is nearer the surface in the ears, the nose and the cheeks.
     vec3 cheek=(vec3(ax,p.yz)-vec3(.044,1.54,.118))/vec3(.02,.017,.03), nose=(p-vec3(0.,1.546,.162))/vec3(.014,.013,.02);
-    base=mix(base,warm,max(smoothstep(.074,.084,ax)*.5,max(exp(-dot(cheek,cheek))*.42,exp(-dot(nose,nose))*.4)));
+    base=mix(base,warm,max(smoothstep(.074,.084,ax)*.5,max(exp(-dot(cheek,cheek))*.27,exp(-dot(nose,nose))*.4)));
     if(p.z>.05){
       vec2 q=vec2(ax,p.y)-vec2(${f(EYE[0])},${f(EYE[1])}); float side=sign(p.x);
       // The hollow round the eye, the fold under it, and the line from the nose to the corner of the mouth.

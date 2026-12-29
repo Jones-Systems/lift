@@ -50,20 +50,21 @@ function Light({ tone, id, x }: { tone: Tone; id: string; x: number }) {
   );
 }
 const TONE_IDS: readonly ToneId[] = ['paper', 'mist', 'sand', 'deep'];
-/** The light changes slowly from one room to the next, and moves a little to the right as the flow goes on. */
+/** The light changes slowly from one room to the next, and moves a little to the right as the flow goes on. Between a
+ * light and a dark room the color itself changes at once, so words can be read from the first frame; then the light comes up. */
 export function Room({ tone, look, along, calm }: { tone: ToneId; look: LookId; along: number; calm: boolean }) {
   const drift = useSharedValue(along);
   useEffect(() => { drift.value = calm ? along : withTiming(along, { duration: ms.light * 1.6, easing: Easing.inOut(Easing.cubic) }); }, [along, calm, drift]);
   const move = useAnimatedStyle(() => ({ transform: [{ translateX: `${(drift.value - 0.5) * 34}%` }] }));
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.clip, { backgroundColor: toneOf(tone, look).room }]}>
-      <Reanimated.View style={[s.wide, move]}>{TONE_IDS.map((id) => <Layer key={id} on={id === tone} calm={calm}><Light tone={toneOf(id, look)} id={`on16-${id}`} x={0.5} /></Layer>)}</Reanimated.View>
+      <Reanimated.View style={[s.wide, move]}>{TONE_IDS.map((id) => <Layer key={id} on={id === tone} quick={(id === 'deep') !== (tone === 'deep')} calm={calm}><Light tone={toneOf(id, look)} id={`on16-${id}`} x={0.5} /></Layer>)}</Reanimated.View>
     </View>
   );
 }
-function Layer({ on, calm, children }: { on: boolean; calm: boolean; children: ReactNode }) {
+function Layer({ on, quick, calm, children }: { on: boolean; quick: boolean; calm: boolean; children: ReactNode }) {
   const seen = useSharedValue(on ? 1 : 0);
-  useEffect(() => { seen.value = withTiming(on ? 1 : 0, { duration: calm ? 0 : ms.light, easing: Easing.inOut(Easing.quad) }); }, [on, calm, seen]);
+  useEffect(() => { if (!on && (quick || calm)) seen.value = 0; else seen.value = withTiming(on ? 1 : 0, { duration: calm ? 0 : ms.light, easing: Easing.inOut(Easing.quad) }); }, [on, quick, calm, seen]);
   const style = useAnimatedStyle(() => ({ opacity: seen.value }));
   return <Reanimated.View style={[StyleSheet.absoluteFill, style]}>{children}</Reanimated.View>;
 }

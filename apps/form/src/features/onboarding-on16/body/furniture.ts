@@ -86,7 +86,7 @@ export const COUNTER_SIDE = 0.4, COUNTER_FRONT = 0.4;
 function pillar(c: [number, number], h: [number, number], R: number, y0: number, y1: number, r: number, mat: number, open: (y: number) => number = () => 1): Solid {
   const ring: [number, number, number, number][] = [], v: number[] = [], i: number[] = [], N = 9;
   for (const [sx, sz, a0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let k = 0; k <= N; k += 1) { const a = (a0 + k / N) * Math.PI / 2; ring.push([sx * (h[0] - R), sz * (h[1] - R), Math.cos(a), Math.sin(a)]); }
-  const rows: [number, number, number][] = [[y0, 9, -1]]; for (let k = 0; k <= 5; k += 1) { const a = k / 5 * Math.PI / 2; rows.push([y0 + r * (1 - Math.sin(a)), r * (1 - Math.cos(a)), -Math.cos(a)]); }
+  const rows: [number, number, number][] = [[y0, 9, -1]]; for (let k = 0; k <= 5; k += 1) { const a = k / 5 * Math.PI / 2; rows.push([y0 + r * (1 - Math.sin(a)), r * (1 - Math.cos(a)), -Math.sin(a)]); }
   for (let k = 1; k <= 5; k += 1) rows.push([y0 + r + (y1 - y0 - 2 * r) * k / 6, 0, 0]); for (let k = 0; k <= 5; k += 1) { const a = k / 5 * Math.PI / 2; rows.push([y1 - r * (1 - Math.sin(a)), r * (1 - Math.cos(a)), Math.sin(a)]); } rows.push([y1, 9, 1]);
   // The rounding below runs from the flat underside out to the side, so its rows are turned round.
   rows.splice(1, 6, ...rows.slice(1, 7).reverse());

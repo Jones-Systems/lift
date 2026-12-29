@@ -3,29 +3,33 @@ import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 're
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useEffect } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon } from '../shared/icons';
 import { Person } from './body/Person';
 import { useFlow } from './flow';
 import { gap, size } from './settings';
 import { Button, Txt, Undo, useEnv } from './ui';
 import { rowAt, rowText, type Change, type Session } from './workout-model';
 import { Arrive, Roll, useLeft, type WorkoutClock } from './workout-parts';
+import { HowBody } from './workout-set';
 
 export function RestView({ session, send, clock, inward, onSkip }: { session: Session; send: (c: Change) => void; clock: WorkoutClock; inward: boolean; onSkip: () => void }) {
-  const { answers } = useFlow(), { calm, big } = useEnv(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), small = height < 640, next = session.parts[session.at.part], row = rowAt(session), done = session.from ? session.parts[session.from.part] : null, same = session.from?.part === session.at.part;
+  const { answers } = useFlow(), { calm, big, tone, openSheet } = useEnv(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), small = height < 640, next = session.parts[session.at.part], row = rowAt(session), done = session.from ? session.parts[session.from.part] : null, same = session.from?.part === session.at.part;
   const body = (
     <>
       {done && session.from ? <Arrive y={-10} style={s.logged}><View style={s.fill} accessibilityLiveRegion="polite"><Txt role="smallStrong">{`Set ${session.from.set + 1} logged`}</Txt><Txt role="small" soft>{rowText(rowAt(session, session.from), done.move, answers.unit)}</Txt></View><Undo testID="on16-workout-undo" onPress={() => send(session.note ? { type: 'undo' } : { type: 'go', to: session.from! })} label={session.note ? 'Undo' : 'Change'} /></Arrive> : null}
       <View style={[s.middle, !big && s.fill]}>
         <Breath inward={inward} />
         <Left clock={clock} small={small} />
+        {big ? <Txt role="small" soft align="center">seconds left</Txt> : null}
         <View style={s.quarter}>
-          <Quarter label="− 15 s" a11y="15 seconds less" testID="on16-rest-less" onPress={() => clock.setLeft(clock.left - 15)} /><Txt role="small" soft align="center" style={s.shrink}>seconds left</Txt><Quarter label="+ 15 s" a11y="15 seconds more" testID="on16-rest-more" onPress={() => clock.setLeft(clock.left + 15)} />
+          <Quarter label="− 15 s" a11y="15 seconds less" testID="on16-rest-less" onPress={() => clock.setLeft(clock.left - 15)} />{big ? null : <Txt role="small" soft align="center" style={s.shrink}>seconds left</Txt>}<Quarter label="+ 15 s" a11y="15 seconds more" testID="on16-rest-more" onPress={() => clock.setLeft(clock.left + 15)} />
         </View>
       </View>
-      <Arrive y={20} style={s.next}>
+      <Arrive y={20}><Pressable testID="on16-rest-how" accessibilityRole="button" accessibilityLabel={`Next, ${next.move.name}, ${rowText(row, next.move, answers.unit)}. Open the how-to`} onPress={() => openSheet({ title: next.move.name, testID: 'how-sheet', body: <HowBody move={next.move} /> })} style={({ pressed }) => [s.next, big && s.nextBig, pressed && { opacity: 0.7 }]}>
         <Person move={next.move.figure} mode={calm ? 'still' : 'play'} at={1} easier={next.move.easier} tone="deep" person="one" reduceMotion={calm} label={`${next.move.name}, shown by a person`} style={{ width: small ? 82 : 124, height: small ? 92 : 156 }} />
-        <View style={s.fill} testID="on16-rest-next"><Txt role="small" soft>{same ? `Next, set ${session.at.set + 1} of ${next.sets.length}` : 'Next movement'}</Txt><Txt role="heading">{next.move.name}</Txt><Txt role="small">{rowText(row, next.move, answers.unit)}</Txt></View>
-      </Arrive>
+        <View style={big ? null : s.fill} testID="on16-rest-next"><Txt role="small" soft>{same ? `Next, set ${session.at.set + 1} of ${next.sets.length}` : 'Next movement'}</Txt><Txt role="heading">{next.move.name}</Txt><Txt role="small">{rowText(row, next.move, answers.unit)}</Txt></View>
+        {big ? null : <Icon name="info" size={24} color={tone.soft} />}
+      </Pressable></Arrive>
       <View style={s.actions}><Button kind="soft" icon="arrow-left" label="Back" onPress={() => send({ type: 'back' })} testID="on16-step-back" /><Button fill label="Skip rest" onPress={onSkip} testID="on16-rest-skip" /></View>
     </>
   );
@@ -54,5 +58,5 @@ const s = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, column: { paddingHorizontal: size.gutter, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },
   logged: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, minHeight: size.target }, middle: { justifyContent: 'center', gap: gap.s4 },
   quarter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gap.s16 }, quarterButton: { minWidth: 88, minHeight: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: gap.s12 },
-  next: { flexDirection: 'row', alignItems: 'center', gap: gap.s16, paddingVertical: gap.s8 }, actions: { flexDirection: 'row', gap: gap.s12, paddingTop: gap.s4 },
+  nextBig: { flexDirection: 'column', alignItems: 'flex-start' }, next: { flexDirection: 'row', alignItems: 'center', gap: gap.s16, paddingVertical: gap.s8 }, actions: { flexDirection: 'row', gap: gap.s12, paddingTop: gap.s4 },
 });

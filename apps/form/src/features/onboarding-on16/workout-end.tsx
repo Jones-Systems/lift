@@ -13,21 +13,22 @@ import { aimLine, amountText, doneIn, setsDone, setsPlanned, totalsOf, type Part
 import { Arrive, RAIL_Y, useCount } from './workout-parts';
 
 export function Finished({ session, seconds, onBack, onDone }: { session: Session; seconds: number; onBack: () => void; onDone: () => void }) {
-  const { answers } = useFlow(), { openSheet, big } = useEnv(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), totals = totalsOf(session, seconds, answers), n = setsDone(session), all = n >= setsPlanned(session), today = new Date(), small = height < 640, tight = small || session.parts.length > 5;
+  const { answers } = useFlow(), { openSheet, big, scale } = useEnv(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), totals = totalsOf(session, seconds, answers), n = setsDone(session), all = n >= setsPlanned(session), today = new Date(), small = height < 640, tight = small || session.parts.length > 5, k = Math.min(scale, 1.35) * (small ? 0.84 : 1);
   const next = nextDays(answers.days, new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1), 1)[0], title = all ? 'Your first workout is done' : n ? 'That’s your workout for today' : 'Another day, then';
-  const actions = (
+  const history = () => openSheet({ title: 'History', testID: 'history-sheet', body: <History session={session} totals={totals} today={today} /> });
+  const actions = small && !big && n ? <View style={s.pair}><Button kind="soft" label="Done" onPress={onDone} testID="on16-workout-done" /><Button fill label="See history" a11y="Open it in your history" onPress={history} testID="on16-open-history" /></View> : (
     <View style={s.actions}>
-      {n ? <Button label="Open it in your history" onPress={() => openSheet({ title: 'History', testID: 'history-sheet', body: <History session={session} totals={totals} today={today} /> })} testID="on16-open-history" /> : null}
+      {n ? <Button label="Open it in your history" onPress={history} testID="on16-open-history" /> : null}
       <Button kind={n ? 'plain' : 'main'} label="Done" onPress={onDone} testID="on16-workout-done" />
     </View>
   );
   const inline = big;
   return (
     <View style={[s.fill, { paddingTop: insets.top }]}>
-      <View style={s.top}><IconButton icon="arrow-left" label={all ? 'Back to the last set' : 'Back to the workout'} onPress={onBack} testID="on16-reopen" /><Txt role="smallStrong" soft align="center" style={s.fill}>{`${DAYS[(today.getDay() + 6) % 7].name}, ${dateText(today)}`}</Txt><View style={s.helpRoom}><Help title="The days after" testID="on16-help-after">{['Some soreness over the next days is common. Lighter work is fine meanwhile.', 'A missed week is fine too. You pick up near where you were.', 'If something hurts in a way you don’t expect, or it gets worse, stop and contact a clinician. Form can’t assess symptoms.']}</Help></View></View>
+      <View style={s.top}><IconButton icon="arrow-left" label={all ? 'Back to the last set' : 'Back to the workout'} onPress={onBack} testID="on16-reopen" /><Txt role="smallStrong" soft align="center" style={s.fill}>{big ? dateText(today) : `${DAYS[(today.getDay() + 6) % 7].name}, ${dateText(today)}`}</Txt><View style={s.helpRoom}><Help title="The days after" testID="on16-help-after">{['Some soreness over the next days is common. Lighter work is fine meanwhile.', 'A missed week is fine too. You pick up near where you were.', 'If something hurts in a way you don’t expect, or it gets worse, stop and contact a clinician. Form can’t assess symptoms.']}</Help></View></View>
       <ScrollView style={s.fill} contentContainerStyle={[s.column, !inline && s.spread, { paddingBottom: inline ? insets.bottom + gap.s16 : gap.s8 }]} showsVerticalScrollIndicator={false} testID="on16-finished">
         <Lines parts={session.parts} tight={tight} top={52} />
-        <Arrive y={14} delay={500} faint style={s.head}><Txt role="title" accessibilityRole="header">{title}</Txt><Txt>{aimLine(session, answers)}</Txt></Arrive>
+        <Arrive y={14} delay={500} faint style={s.head}><Txt role="title" accessibilityRole="header" style={{ fontSize: 28 * k, lineHeight: 34 * k }}>{title}</Txt><Txt>{aimLine(session, answers)}</Txt></Arrive>
         {n ? <Numbers totals={totals} unit={answers.unit} delay={700 + session.parts.length * 90} /> : null}
         <Txt role="small" soft>{`${n ? 'Some soreness over the next days is common, and a missed week is fine.' : 'A missed week is fine.'}${next ? ` Your next day is ${DAYS.find((d) => d.id === next.day)!.name}, ${dateText(next.date)}.` : ''}`}</Txt>
         {inline ? actions : null}
@@ -40,14 +41,14 @@ export function Finished({ session, seconds, onBack, onDone }: { session: Sessio
 type Origin = Readonly<{ /** Where this line stood while you worked, seen from where it ends up. */ x: number; y: number; width: number }>;
 /** One movement as one line, as long as its plan. The line that ran along the top while you worked opens into these. */
 function SetLine({ part, order, tight, origin, onPlace }: { part: Part; order: number; tight: boolean; origin: Origin | null; onPlace: (y: number, width: number) => void }) {
-  const { tone, calm } = useEnv(), n = part.sets.length, done = doneIn(part), k = useSharedValue(calm ? 1 : 0), rows = part.sets.filter((x) => x.done), detail = rows.length ? `${rows.map((x) => x.amount).join(' + ')} ${part.sets[0].plan.unit === 'sec' ? 'sec' : 'reps'}` : 'Left out today', ready = !!origin, [full, setFull] = useState(0);
+  const { tone, calm, big } = useEnv(), n = part.sets.length, done = doneIn(part), k = useSharedValue(calm ? 1 : 0), rows = part.sets.filter((x) => x.done), detail = rows.length ? `${rows.map((x) => x.amount).join(' + ')} ${part.sets[0].plan.unit === 'sec' ? 'sec' : 'reps'}` : 'Left out today', ready = !!origin, [full, setFull] = useState(0);
   useEffect(() => { if (!ready) return; k.value = calm ? 1 : withDelay(240 + order * 120, withSpring(1, { damping: 14, stiffness: 58, mass: 1 })); }, [calm, ready, order, k]);
   const x = origin?.x ?? 0, y = origin?.y ?? 0, w = origin?.width ?? full, to = tone.mark;
-  const place = useAnimatedStyle(() => ({ opacity: ready || calm ? 1 : 0, width: full ? w + (full - w) * k.value : '100%', transform: [{ translateX: x * (1 - k.value) }, { translateY: y * (1 - Math.min(1.04, k.value * 1.1)) }] }));
+  const place = useAnimatedStyle(() => ({ opacity: ready || calm ? 1 : 0, width: full ? w + (full - w) * k.value : '100%', transform: [{ translateX: x * (1 - k.value) }, { translateY: y * (1 - k.value) }] }));
   const color = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(Math.min(1, k.value * 1.6), [0, 1], ['#ffe3a0', to]) })), words = useAnimatedStyle(() => ({ opacity: calm ? 1 : interpolate(k.value, [0.45, 0.95], [0, 1], 'clamp') }));
   return (
     <View accessible accessibilityLabel={`${part.move.name}, ${done} of ${n} sets. ${detail}`} style={{ gap: tight ? 0 : 2 }} onLayout={(e) => { setFull(e.nativeEvent.layout.width - 6); onPlace(e.nativeEvent.layout.y + e.nativeEvent.layout.height - 8, e.nativeEvent.layout.width - 6); }}>
-      <Reanimated.View style={[s.lineHead, words]}><Txt role="smallStrong" soft={!done} numberOfLines={1} style={s.fill}>{part.move.name}</Txt><Txt role="small" soft>{detail}</Txt></Reanimated.View>
+      <Reanimated.View style={[s.lineHead, big && s.lineHeadBig, words]}><Txt role="smallStrong" soft={!done} numberOfLines={big ? undefined : 1} style={big ? null : s.fill}>{part.move.name}</Txt><Txt role="small" soft>{detail}</Txt></Reanimated.View>
       <Reanimated.View style={[s.line, place]}>
         <View style={[s.lineBase, { backgroundColor: tone.line }]} /><Reanimated.View style={[s.lineRun, { width: `${(done / n) * 100}%` }, color]} />
         {part.sets.map((r, i) => <View key={i} pointerEvents="none" style={[s.markRoom, { left: `${((i + 1) / n) * 100}%` }]}>{r.done ? <Reanimated.View style={[s.mark, color]} /> : <View style={[s.markBase, { backgroundColor: tone.line }]} />}</View>)}
@@ -74,8 +75,8 @@ function Numbers({ totals, unit, delay }: { totals: Totals; unit: string; delay:
   );
 }
 function Figure({ to, words, delay, wide }: { to: number; words: string; delay: number; wide?: boolean }) {
-  const n = useCount(to, delay);
-  return <View accessible accessibilityLabel={`${to} ${words}`} style={[s.figure, wide && s.figureWide]}><Txt role="reading" numberOfLines={1}>{n.toLocaleString('en-US')}</Txt><Txt role="small" soft>{words}</Txt></View>;
+  const n = useCount(to, delay), { scale } = useEnv(), { height } = useWindowDimensions(), k = Math.min(scale, 1.35) * (height < 640 ? 0.8 : 1);
+  return <View accessible accessibilityLabel={`${to} ${words}`} style={[s.figure, wide && s.figureWide]}><Txt role="reading" numberOfLines={1} style={{ fontSize: 40 * k, lineHeight: 46 * k }}>{n.toLocaleString('en-US')}</Txt><Txt role="small" soft>{words}</Txt></View>;
 }
 
 /* ---------------- history ---------------- */
@@ -103,7 +104,7 @@ function History({ session, totals, today }: { session: Session; totals: Totals;
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, column: { paddingHorizontal: size.gutter, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center', gap: gap.s20, paddingTop: gap.s4 }, spread: { flexGrow: 1, justifyContent: 'space-between' },
-  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: gap.s12, minHeight: 52, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, helpRoom: { width: size.target, height: size.target, alignItems: 'center', justifyContent: 'center' }, head: { gap: gap.s8 }, actions: { gap: gap.s4 },
+  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: gap.s12, minHeight: 52, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, helpRoom: { width: size.target, height: size.target, alignItems: 'center', justifyContent: 'center' }, head: { gap: gap.s8 }, actions: { gap: gap.s4 }, pair: { flexDirection: 'row', gap: gap.s12 }, lineHeadBig: { flexDirection: 'column', gap: 0 },
   lineHead: { flexDirection: 'row', alignItems: 'baseline', gap: gap.s12 }, line: { height: 16, justifyContent: 'center', marginRight: 6 }, lineBase: { height: 2, borderRadius: 1 }, lineRun: { position: 'absolute', left: 0, height: 4, borderRadius: 2 },
   markRoom: { position: 'absolute', width: 12, height: 12, marginLeft: -6, alignItems: 'center', justifyContent: 'center' }, markBase: { width: 6, height: 6, borderRadius: 3 }, mark: { position: 'absolute', width: 12, height: 12, borderRadius: 6 },
   numbers: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: gap.s8, columnGap: gap.s12 }, figure: { minWidth: 58 }, figureWide: { minWidth: 84 },

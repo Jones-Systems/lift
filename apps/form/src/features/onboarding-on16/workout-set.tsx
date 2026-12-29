@@ -9,19 +9,19 @@ import { useFlow } from './flow';
 import { loadText, type Move } from './model';
 import { gap, needle, size } from './settings';
 import { Button, SourceButton, Txt, Undo, useEnv } from './ui';
-import { canLoad, rowAt, setsDone, stepLoad, unitText, type Change, type Part, type Session, type SetRow } from './workout-model';
+import { amountUnit, canLoad, rowAt, setsDone, stepLoad, type Change, type Part, type Session, type SetRow } from './workout-model';
 import { Amount, Arrive } from './workout-parts';
 
 export function SetView({ session, send, paused, onBack, onNext }: { session: Session; send: (c: Change) => void; paused: boolean; onBack: (() => void) | null; onNext: () => void }) {
-  const { calm, big } = useEnv(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), part = session.parts[session.at.part], { move } = part, row = rowAt(session), small = height < 640, spot = `${part.key}-${session.at.set}`, [timing, setTiming] = useState<string | null>(null), running = timing === spot;
+  const { calm, big } = useEnv(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), part = session.parts[session.at.part], { move } = part, row = rowAt(session), small = height < 640, spot = `${part.key}-${session.at.set}`, [timing, setTiming] = useState<string | null>(null), [timed, setTimed] = useState<string | null>(null), running = timing === spot, hint = !big && !small && !running && !session.note && setsDone(session) === 0 && session.at.part === 0;
   const person = (
-    <View style={big ? { height: Math.max(180, height * 0.3) } : s.fill}>
-      <Person move={move.figure} mode={calm || running ? 'still' : 'play'} at={1} easier={move.easier} tone="deep" person="one" turnable reduceMotion={calm} label={`${move.name}, shown by a person. Drag sideways to turn.`} testID="on16-workout-person" style={StyleSheet.absoluteFill} />
-      {session.note ? <Arrive key={session.note.text} y={10} style={s.note}><NoteLine text={session.note.text} onUndo={() => send({ type: 'undo' })} /></Arrive> : setsDone(session) === 0 && !running && !small ? <Txt role="small" soft align="center" style={s.hint} pointerEvents="none">Drag to turn</Txt> : null}
+    <View style={big ? { height: Math.max(170, height * 0.21) } : s.fill}>
+      <Person move={move.figure} mode={calm || running ? 'still' : 'play'} at={1} easier={move.easier} tone="deep" person="one" turnable reduceMotion={calm} label={`${move.name}, shown by a person. Drag sideways to turn.`} testID="on16-workout-person" style={[s.person, hint && s.personHint]} />
+      {session.note ? <Arrive key={session.note.text} y={10} style={s.note}><NoteLine text={session.note.text} onUndo={() => send({ type: 'undo' })} /></Arrive> : hint ? <Txt role="small" soft align="center" style={s.hint} pointerEvents="none">Drag to turn</Txt> : null}
     </View>
   );
-  const controls = running ? <Timer key={spot} move={move} row={row} paused={paused} small={small} onStop={() => setTiming(null)} onDone={(seconds) => { send({ type: 'time', seconds }); setTiming(null); }} />
-    : <Controls key={spot} part={part} index={session.at.set} row={row} send={send} small={small} onBack={onBack} onNext={onNext} onTime={() => setTiming(spot)} />;
+  const controls = running ? <Timer key={spot} move={move} row={row} paused={paused} small={small} onStop={() => setTiming(null)} onDone={(seconds, oneSide) => { send({ type: 'time', seconds, oneSide }); setTiming(null); setTimed(spot); }} />
+    : <Controls key={spot} part={part} index={session.at.set} row={row} send={send} small={small} onBack={onBack} onNext={onNext} held={timed === spot} onTime={() => setTiming(spot)} />;
   const lower = <><SetTabs session={session} send={send} />{controls}</>;
   if (big) return <ScrollView style={s.fill} contentContainerStyle={[s.column, { gap: gap.s12, paddingBottom: insets.bottom + gap.s24 }]} showsVerticalScrollIndicator={false}><HowTo key={part.key} move={move} set={session.at.set} small={small} />{person}{lower}</ScrollView>;
   return (
@@ -50,7 +50,7 @@ function HowTo({ move, set, small }: { move: Move; set: number; small: boolean }
     </Arrive>
   );
 }
-function HowBody({ move }: { move: Move }) {
+export function HowBody({ move }: { move: Move }) {
   const { tone, calm } = useEnv();
   return (
     <View style={{ gap: gap.s16 }}>
@@ -83,13 +83,13 @@ function SetTabs({ session, send }: { session: Session; send: (c: Change) => voi
   );
 }
 
-function Controls({ part, index, row, send, small, onBack, onNext, onTime }: { part: Part; index: number; row: SetRow; send: (c: Change) => void; small: boolean; onBack: (() => void) | null; onNext: () => void; onTime: () => void }) {
+function Controls({ part, index, row, send, small, onBack, onNext, onTime, held }: { held: boolean; part: Part; index: number; row: SetRow; send: (c: Change) => void; small: boolean; onBack: (() => void) | null; onNext: () => void; onTime: () => void }) {
   const { answers } = useFlow(), { tone } = useEnv(), { move } = part, unit = answers.unit, timed = row.plan.unit === 'sec', hands = canLoad(move), by = timed && row.amount >= 20 ? 5 : 1, load = loadText(row.load, unit), [number, ...rest] = load.split(' '), log = `Log set ${index + 1}`;
-  const main = row.done ? <Button fill label="Go on" onPress={onNext} testID="on16-set-next" /> : timed ? <Button fill icon="play" label="Start the timer" onPress={onTime} testID="on16-timer-start" /> : <Button fill label={log} onPress={() => send({ type: 'log' })} testID="on16-log" />;
+  const main = row.done ? <Button fill label="Go on" onPress={onNext} testID="on16-set-next" /> : timed && !held ? <Button fill icon="play" label="Start the timer" onPress={onTime} testID="on16-timer-start" /> : <Button fill label={log} onPress={() => send({ type: 'log' })} testID="on16-log" />;
   return (
     <View style={{ gap: small ? gap.s8 : gap.s12 }}>
       <View style={{ gap: small ? 0 : gap.s4 }}>
-        <Amount small={small} id="amount" value={row.amount} big={String(row.amount)} unit={`${unitText(row.amount, row.plan.unit)}${move.each ? ` ${move.each}` : ''}${hands ? '' : ', bodyweight'}`}
+        <Amount small={small} id="amount" value={row.amount} big={String(row.amount)} unit={`${amountUnit(row, move)}${hands || timed ? '' : ', bodyweight'}`}
           less={{ label: timed ? 'Less time' : 'One rep less', go: () => send({ type: 'amount', by: -by }), off: row.amount <= 1 }} more={{ label: timed ? 'More time' : 'One rep more', go: () => send({ type: 'amount', by }) }} />
         {hands ? <Amount small={small} id="load" value={row.load ?? 0} big={row.load === null ? 'bodyweight' : number} unit={row.load === null ? '' : rest.join(' ')}
           less={{ label: 'Less weight', go: () => send({ type: 'load', dir: -1, unit }), off: row.load === null || (row.plan.load !== null && stepLoad(row.load, -1, unit) === null) }} more={{ label: 'More weight', go: () => send({ type: 'load', dir: 1, unit }) }} /> : null}
@@ -98,7 +98,7 @@ function Controls({ part, index, row, send, small, onBack, onNext, onTime }: { p
         {onBack ? <Pressable testID="on16-step-back" accessibilityRole="button" accessibilityLabel="Back one step" onPress={onBack} style={({ pressed }) => [s.back, { backgroundColor: pressed ? tone.liftOn : tone.lift }]}><Icon name="arrow-left" size={24} color={tone.ink} /></Pressable> : null}
         {main}
       </View>
-      {timed && !row.done ? <Button kind="plain" label={`${log} without it`} onPress={() => send({ type: 'log' })} testID="on16-log" style={s.under} /> : null}
+      {timed && !row.done ? held ? <Button kind="plain" label="Time it again" onPress={onTime} testID="on16-timer-start" style={s.under} /> : <Button kind="plain" label={`${log} without it`} onPress={() => send({ type: 'log' })} testID="on16-log" style={s.under} /> : null}
     </View>
   );
 }
@@ -108,12 +108,12 @@ function Controls({ part, index, row, send, small, onBack, onNext, onTime }: { p
 const LEAD = 5;
 type Stage = 'lead' | 'run' | 'turn';
 /** Five seconds to get into place, then a line that is drawn while you hold. Stopping early is a result like any other. */
-function Timer({ move, row, paused, small, onStop, onDone }: { move: Move; row: SetRow; paused: boolean; small: boolean; onStop: () => void; onDone: (seconds: number) => void }) {
+function Timer({ move, row, paused, small, onStop, onDone }: { move: Move; row: SetRow; paused: boolean; small: boolean; onStop: () => void; onDone: (seconds: number, oneSide: boolean) => void }) {
   const { tone, calm, scale } = useEnv(), sides = move.each ? 2 : 1, goal = row.amount, [stage, setStage] = useState<Stage>('lead'), [side, setSide] = useState(1), [shown, setShown] = useState(LEAD), time = useRef(0), held = useRef<number[]>([]), drawn = useSharedValue(0), done = useRef(onDone); done.current = onDone;
   const end = (seconds: number) => {
     held.current.push(Math.max(1, Math.floor(seconds)));
     if (side < sides) { setStage('turn'); return; }
-    done.current(Math.min(...held.current));
+    done.current(Math.min(...held.current), false);
   };
   const ending = useRef(end); ending.current = end;
   useEffect(() => {
@@ -136,7 +136,7 @@ function Timer({ move, row, paused, small, onStop, onDone }: { move: Move; row: 
         <Txt soft align="center">{stage === 'turn' ? `${held.current[0] === 1 ? 'second' : 'seconds'} on the first side` : words}</Txt>
       </View>
       <View style={[s.timeLine, { backgroundColor: tone.faint }]}><Reanimated.View style={[s.timeRun, { backgroundColor: tone.mark }, line]}><View style={[s.timeMark, { backgroundColor: tone.mark }]} /></Reanimated.View></View>
-      {stage === 'turn' ? <><Button label="Start the other side" onPress={() => { time.current = 0; drawn.value = calm ? 0 : withTiming(0, { duration: 400 }); setShown(LEAD); setSide(2); setStage('lead'); }} testID="on16-timer-other" /><Button kind="plain" label="One side is enough today" onPress={() => onDone(held.current[0])} testID="on16-timer-one" style={s.under} /></>
+      {stage === 'turn' ? <><Button label="Start the other side" onPress={() => { time.current = 0; drawn.value = calm ? 0 : withTiming(0, { duration: 400 }); setShown(LEAD); setSide(2); setStage('lead'); }} testID="on16-timer-other" /><Button kind="plain" label="One side is enough today" onPress={() => onDone(held.current[0], true)} testID="on16-timer-one" style={s.under} /></>
         : stage === 'lead' ? <Button kind="soft" label="Not yet" onPress={() => (side === 1 ? onStop() : setStage('turn'))} testID="on16-timer-stop" /> : <Button label="Stop here" onPress={() => end(time.current)} testID="on16-timer-stop" />}
     </View>
   );
@@ -145,7 +145,7 @@ function Timer({ move, row, paused, small, onStop, onDone }: { move: Move; row: 
 const s = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, column: { paddingHorizontal: size.gutter, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },
   how: { gap: 2, paddingTop: gap.s4, minHeight: size.target }, howHead: { flexDirection: 'row', alignItems: 'center', gap: gap.s12 }, howPerson: { height: 240, marginHorizontal: -size.gutter }, cue: { flexDirection: 'row', gap: gap.s16, alignItems: 'baseline' }, cueNumber: { minWidth: 16 },
-  note: { position: 'absolute', left: 0, right: 0, bottom: gap.s4, alignItems: 'center' }, noteLine: { flexDirection: 'row', alignItems: 'center', gap: gap.s8, borderRadius: size.round, paddingLeft: gap.s16, paddingRight: gap.s4, maxWidth: '100%' }, hint: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  note: { position: 'absolute', left: 0, right: 0, bottom: gap.s4, alignItems: 'center' }, noteLine: { flexDirection: 'row', alignItems: 'center', gap: gap.s8, borderRadius: size.round, paddingLeft: gap.s16, paddingRight: gap.s4, maxWidth: '100%' }, hint: { position: 'absolute', left: 0, right: 0, bottom: 0 }, person: { position: 'absolute', left: -size.gutter, right: -size.gutter, top: 0, bottom: 0 }, personHint: { bottom: 24 },
   tabsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }, tabs: { flexDirection: 'row', gap: gap.s24 }, tab: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: size.target, minWidth: size.target }, tabLine: { position: 'absolute', left: 0, bottom: 5, height: 3, borderRadius: 2 },
   actions: { flexDirection: 'row', gap: gap.s12 }, back: { width: size.button, minHeight: size.button, borderRadius: size.button / 2, alignItems: 'center', justifyContent: 'center' }, under: { marginTop: -gap.s4 },
   timer: { gap: 0 }, timeLine: { height: 3, borderRadius: 2, marginHorizontal: -size.gutter }, timeRun: { height: 5, borderRadius: 3, marginTop: -1 }, timeMark: { position: 'absolute', right: -8, top: -6, width: 17, height: 17, borderRadius: 9 },

@@ -37,7 +37,7 @@ vec3 lamp(vec3 base, vec3 N, vec3 V, float sh, float ao, float wrap, vec3 bleed)
   vec3 edge=bleed*max(0.,.5-abs(k-.24)*2.4)*.55;
   vec3 room=mix(lin(uGround),lin(uSky),N.y*.5+.5)*(.34+.66*ao)*.5;
   float side=max(0.,dot(N,uSide))*.3*(.4+.6*ao);
-  float f=pow(1.-max(dot(N,V),0.),3.2);
+  float n=dot(N,V), f=pow(1.-max(n,.1),3.2)*smoothstep(-.12,.1,n);
   return base*(vec3(1.,.965,.915)*k*.8*uKey+edge+room+lin(uSky)*side)+lin(uSky)*f*uRim*smoothstep(-.1,.7,dot(N,uBack))*(.4+.6*ao)*(.35+.65*sh);
 }`;
 const VS = `#version 300 es
@@ -96,7 +96,7 @@ FACE
   float sh=shade(vShadow,.0014);
   vec3 c=lamp(base,N,V,sh,smoothstep(-.1,.95,ao),mix(.28,.4,cloth),bleed);
   vec3 H=normalize(uL+V); c+=gloss*pow(max(dot(N,H),0.),18.)*sh; c+=wet;
-  if(cloth>.5) c+=base*pow(1.-max(dot(N,V),0.),2.5)*.14;
+  if(cloth>.5) c+=base*pow(1.-max(dot(N,V),.1),2.5)*.14;
   col=vec4(shown(c),1.);
 }`;
 const FS_FLAT = `#version 300 es
@@ -131,14 +131,13 @@ const FACE_FS = FS_BODY.replace('FACE', () => faceGLSL).replaceAll('SHOE_LINE', 
 export const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
 type Prog = { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null };
 type Mesh = { vao: WebGLVertexArrayObject; count: number };
-type Dressed = { vao: WebGLVertexArrayObject; bind: number[][] };
+type Dressed = { vao: WebGLVertexArrayObject; count: number; bind: number[][] };
 
 export class PersonRenderer {
   readonly canvas: HTMLCanvasElement;
   private gl!: WebGL2RenderingContext;
   private programs = new Map<string, Prog>();
   private forms = new Map<string, Dressed>(); private solids = new Map<string, Mesh>();
-  private boneBuf!: WebGLBuffer; private weightBuf!: WebGLBuffer; private indexBuf!: WebGLBuffer;
   private quad!: Mesh; private boneTex!: WebGLTexture; private shadowTex!: WebGLTexture; private shadowFbo!: WebGLFramebuffer;
   private readonly palette: Float32Array; private readonly fore = new Float32Array(12); private readonly swell = new Float32Array(6);
   private lost = false; private seated = false; onRestored?: () => void;
@@ -156,9 +155,6 @@ export class PersonRenderer {
     const gl = this.canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
     if (!gl) throw new Error('This device cannot draw 3D');
     this.gl = gl; this.programs.clear(); this.forms.clear(); this.solids.clear();
-    const { figure } = this, buffer = (data: BufferSource) => { const b = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return b; };
-    this.boneBuf = buffer(figure.bones as BufferSource); this.weightBuf = buffer(figure.weights as BufferSource);
-    this.indexBuf = gl.createBuffer()!; gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, figure.indices as BufferSource, gl.STATIC_DRAW);
     this.quad = this.mesh({ v: [-1, 0, -1, 0, 1, 0, 0, 1, 1, 0, -1, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 1, -1, 0, 1, 0, 1, 0, 0, 1], i: [0, 1, 2, 0, 2, 3] });
     this.boneTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.boneTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, this.body.names.length * 4, 1);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -169,16 +165,16 @@ export class PersonRenderer {
   }
   /** Dresses an adult ahead of time, so the first picture of them does not wait. */
   prepare(adult: Adult): void { if (!this.lost) this.form(adult); }
-  /** Every adult shares the skeleton, weights and triangles; only the surface differs. */
+  /** Every adult shares the skeleton; the surface over it is their own. */
   private form(adult: Adult): Dressed {
     const id = JSON.stringify(adult.build), hit = this.forms.get(id); if (hit) return hit;
     const gl = this.gl, f = buildSurface(this.figure, this.body.names, adult.build), vao = gl.createVertexArray()!; gl.bindVertexArray(vao);
     const put = (at: number, n: number, b: WebGLBuffer) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, 0, 0); };
     for (const [at, n, data] of [[0, 3, f.pos], [3, 3, f.nor], [4, 3, f.rest], [5, 4, f.extra]] as const) { const b = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data as BufferSource, gl.STATIC_DRAW); put(at, n, b); }
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.boneBuf); gl.enableVertexAttribArray(1); gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_BYTE, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.weightBuf); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 0, 0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuf); gl.bindVertexArray(null);
-    const made = { vao, bind: narrowed(this.figure.bind, this.body.names, adult.build.narrow) }; this.forms.set(id, made); return made;
+    const bytes = (at: number, data: Uint8Array) => { gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data as BufferSource, gl.STATIC_DRAW); gl.enableVertexAttribArray(at); };
+    bytes(1, f.bones); gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_BYTE, 0, 0); bytes(2, f.weights); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, f.indices as BufferSource, gl.STATIC_DRAW); gl.bindVertexArray(null);
+    const made = { vao, count: f.indices.length, bind: narrowed(this.figure.bind, this.body.names, adult.build.narrow) }; this.forms.set(id, made); return made;
   }
   private mesh(m: Solid): Mesh {
     const gl = this.gl, vao = gl.createVertexArray()!; gl.bindVertexArray(vao);
@@ -270,7 +266,7 @@ export class PersonRenderer {
   private draw(p: Prog, body: Dressed, vp: M4, svp: M4): void {
     const gl = this.gl, at = (name: string) => body.bind[this.body.names.indexOf(name)].slice(0, 3);
     gl.uniform1i(p.u('uBones'), 0); gl.uniform4f(p.u('uSeat'), this.seated ? SEAT : 0, CHAIR.front, CHAIR.back, 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), at('ulnaL')); gl.uniform3fv(p.u('uWrist'), at('handL')); gl.uniform3fv(p.u('uFore'), this.fore); gl.uniform3fv(p.u('uSwell'), this.swell);
-    gl.bindVertexArray(body.vao); gl.drawElements(gl.TRIANGLES, this.figure.indices.length, gl.UNSIGNED_INT, 0);
+    gl.bindVertexArray(body.vao); gl.drawElements(gl.TRIANGLES, body.count, gl.UNSIGNED_INT, 0);
   }
   private floor(s: Scene, vp: M4, svp: M4): void {
     const gl = this.gl, p = this.program('floor', VS_FLOOR, FS_FLOOR), b = s.bounds, { row } = s; gl.useProgram(p.p);

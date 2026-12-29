@@ -1,7 +1,7 @@
 // Shared parts of the workout: its clock, the line of movements across the top, numbers with a large minus and plus,
 // and the light that follows an easy breath while resting.
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, type IconName } from '../shared/icons';
@@ -29,11 +29,11 @@ export const useLeft = (clock: WorkoutClock): number => useWhole(clock, (c) => M
 /* ---------------- top row ---------------- */
 
 export function TopRow({ clock, onLeave, onPause }: { clock: WorkoutClock; onLeave: () => void; onPause: () => void }) {
-  const { tone } = useEnv(), time = useSeconds(clock);
+  const { tone } = useEnv(), time = useSeconds(clock), [minutes, rest] = clockText(time).split(':');
   return (
     <View style={s.top}>
       <Pressable testID="on16-workout-leave" accessibilityRole="button" accessibilityLabel="Leave the workout" onPress={onLeave} style={({ pressed }) => [s.round, { backgroundColor: pressed ? tone.liftOn : 'transparent' }]}><Icon name="x" size={24} color={tone.ink} /></Pressable>
-      <View style={s.time} accessible accessibilityRole="timer" accessibilityLabel={`Workout time ${clockText(time)}`}><Txt role="heading" align="center" style={{ fontVariant: ['tabular-nums'] }} testID="on16-workout-time">{clockText(time)}</Txt></View>
+      <View style={s.time} accessible accessibilityRole="timer" accessibilityLabel={`Workout time ${clockText(time)}`}><Txt role="heading" align="center" style={{ fontVariant: ['tabular-nums'] }} testID="on16-workout-time">{minutes}<Text style={{ fontVariant: ['proportional-nums'] }}>:</Text>{rest}</Txt></View>
       <Pressable testID="on16-workout-pause" accessibilityRole="button" accessibilityLabel="Pause" onPress={onPause} style={({ pressed }) => [s.pause, { backgroundColor: pressed ? tone.liftOn : tone.lift }]}><Icon name="pause" size={18} color={tone.ink} /><Txt role="smallStrong">Pause</Txt></Pressable>
     </View>
   );
@@ -121,7 +121,7 @@ export function Amount({ id, value, big, unit, less, more, small }: { id: string
 
 const BREATH = 5000;
 /** Lamp light at the floor that thins out into the green of the room, without an edge anywhere. */
-const GLOW = [[0, '#f6d595', 0.78], [0.14, '#eacb92', 0.62], [0.3, '#c6bb8e', 0.44], [0.46, '#9fb399', 0.3], [0.62, '#86b0a1', 0.18], [0.78, '#7fae9f', 0.08], [0.9, '#7fae9f', 0.025], [1, '#7fae9f', 0]] as const;
+const GLOW = [[0, '#f3cf8f', 0.52], [0.12, '#eac98f', 0.42], [0.24, '#d3c08f', 0.33], [0.36, '#b4b897', 0.25], [0.48, '#9bb39e', 0.175], [0.6, '#8ab0a1', 0.11], [0.72, '#7fae9f', 0.06], [0.84, '#7fae9f', 0.025], [0.93, '#7fae9f', 0.008], [1, '#7fae9f', 0]] as const;
 /** While resting, the room's own light rises from the floor for five seconds and sinks for five. */
 export function BreathLight({ on, moving, onTurn }: { on: boolean; moving: boolean; onTurn: (inward: boolean) => void }) {
   const { calm, look } = useEnv(), k = useSharedValue(0.35), seen = useSharedValue(on ? 1 : 0), turn = useRef(onTurn); turn.current = onTurn;
@@ -131,8 +131,8 @@ export function BreathLight({ on, moving, onTurn }: { on: boolean; moving: boole
     let inward = true; const go = () => { turn.current(inward); k.value = withTiming(inward ? 1 : 0, { duration: BREATH, easing: Easing.inOut(Easing.sin) }); inward = !inward; };
     go(); const id = setInterval(go, BREATH); return () => clearInterval(id);
   }, [on, moving, calm, k]);
-  const light = useAnimatedStyle(() => ({ opacity: seen.value * (0.42 + k.value * 0.58), transform: [{ translateY: `${(1 - k.value) * 40}%` }] }));
-  const strong = look === 'easy' ? 0.5 : 1;
+  const light = useAnimatedStyle(() => ({ opacity: seen.value * (0.4 + k.value * 0.6), transform: [{ translateY: `${(1 - k.value) * 34}%` }] }));
+  const strong = look === 'easy' ? 0.6 : 1;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.clip]}>
       <Reanimated.View style={[s.breath, Platform.OS === 'web' && ({ willChange: 'transform, opacity' } as unknown as ViewStyle), light]}>
@@ -162,7 +162,7 @@ export function useCount(to: number, delay = 0, length = 1300): number {
 }
 
 const s = StyleSheet.create({
-  clip: { overflow: 'hidden' }, breath: { position: 'absolute', left: '-30%', right: '-30%', top: '-4%', bottom: '-6%' },
+  clip: { overflow: 'hidden' }, breath: { position: 'absolute', left: '-75%', right: '-75%', top: '-34%', bottom: '-4%' },
   top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: gap.s12, minHeight: 52, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, round: { width: size.target, height: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center', marginRight: 52 }, time: { flex: 1 },
   pause: { minHeight: size.target, minWidth: 100, borderRadius: size.target / 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gap.s8, paddingHorizontal: gap.s16 },
   railScroll: { flexGrow: 0, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, rail: { paddingHorizontal: gap.s16 }, railPart: { height: size.target, flexDirection: 'row', alignItems: 'center', gap: 5, paddingRight: 5 },
