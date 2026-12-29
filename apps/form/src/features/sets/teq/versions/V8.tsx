@@ -2,7 +2,6 @@
 // gaps and big steps are plain to see. Learned from gear charts for bicycles, where the jump matters as much as the top.
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Icon } from '../../../shared/icons';
 import { dayDate, fit, GYM, HOME, HOTEL_GYM, MOVES, names, nextStep, ROOM, tally, TODAY, weekTruth, weightFor, workoutsIn, type Kit, type MoveId, type Place, type Stay } from '../data';
 import { Btn, Choice, Field, Gap, Page, Reveal, Stepper, T, Tabs, Tap, Undo, useLarge, useLook, useScreen, useUndo, Wrap, type TabId, type VersionProps } from '../look';
 import { MoveLine, OtherTab, Run } from '../shell';

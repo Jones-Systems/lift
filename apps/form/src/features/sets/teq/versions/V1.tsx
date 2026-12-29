@@ -2,7 +2,7 @@
 // still needs, and the workout fills in underneath. Learned from interviews that skip questions already answered.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { fit, GYM, HOME, HOTEL_GYM, LEGS, MOVES, nextQuestion, names, plannedText, RACK, tally, THINGS, weekTruth, type Kit, type Thing } from '../data';
+import { fit, GYM, HOME, HOTEL_GYM, LEGS, MOVES, nextQuestion, names, RACK, tally, THINGS, weekTruth, type Kit, type Thing } from '../data';
 import { Back, Btn, Choice, Field, Gap, Page, Reveal, T, Tabs, Tap, Undo, useLook, useScreen, useUndo, Wrap, type TabId, type VersionProps } from '../look';
 import { MoveLine, MoveList, OtherTab, Run } from '../shell';
 
