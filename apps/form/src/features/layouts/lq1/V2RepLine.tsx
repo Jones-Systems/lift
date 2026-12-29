@@ -35,9 +35,9 @@ function Open({ moments }: { moments?: boolean }) {
           {s.slots.map((x) => { const m = moveOf(x.id), min = minutesOf([x]), start = from, on = x.id === shown, over = isDone(s, x.id), did = logsOf(s, x.id); from += min; return (
             <Tap key={x.id} label={`${m.name}, ${planText(m, x.sets)}, from minute ${start}. ${m.cues[0].say}`} chosen={on} on={() => setSeen(x.id)} style={[flex(), row(14), { paddingLeft: Z.edge }]}>
               <View style={[box(15), rad(8), bg(over ? skin.steel : on ? skin.live : moments ? skin.panel : skin.paper), edge(over ? skin.steel : on ? skin.live : skin.steel, 2.5), glide('background-color, border-color', Z.quick)]} />
-              <View style={wide(large ? '56%' : '50%')}>
+              <View style={wide(large ? '60%' : '50%')}>
                 <T s={19} w="strong" lines={1}>{m.name}</T>
-                <Swap id={on ? 'cue' : 'plan'} from="side" far={6}>{on && !did.length ? <T s={16} lines={2}>{m.cues[0].say}</T> : <T s={16} w="num" c="soft" lines={1}>{did.length ? didText(did) : planText(m, x.sets).replace(' hand', '')}</T>}</Swap>
+                <Swap id={on ? 'cue' : 'plan'} from="side" far={6}>{on && !did.length ? <T s={16} lines={large ? 3 : 2}>{m.cues[0].say}</T> : <T s={16} w="num" c="soft" lines={large ? 2 : 1}>{did.length ? didText(did) : planText(m, x.sets).replace(' hand', '')}</T>}</Swap>
               </View>
             </Tap>); })}
         </View>

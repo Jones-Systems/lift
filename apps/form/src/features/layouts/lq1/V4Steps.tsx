@@ -27,7 +27,7 @@ function Climb() {
       <View style={[flex(), pad(0, Z.edge)]}>
         {work && show ? (
           <View style={[flex(), { paddingTop: short ? 4 : 18 }]}>
-            <View style={row(8, { alignItems: 'flex-start' })}><View style={flex()}><T s={17} w="strong" c="liveInk">{cue.when}</T><T s={28 * skin.hero} w="bold">{say}</T></View><Round g="close" label="Hide the movement" on={() => setShow(false)} testID="show" /></View>
+            <View style={row(8, { alignItems: 'flex-start' })}><View style={flex()}><T s={17} w="strong" c="liveInk">{cue.when}</T><T s={28 * skin.hero} w="bold">{say}</T></View><Quiet small say="Hide" icon="up" fill={false} tone="steel" on={() => setShow(false)} testID="show" /></View>
             <View style={[flex(), { marginHorizontal: -Z.edge }]}><Person run={run} /></View>
           </View>
         ) : work ? (

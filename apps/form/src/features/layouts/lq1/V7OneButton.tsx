@@ -26,7 +26,7 @@ function Thumb({ tide }: { tide?: boolean }) {
         {work ? <Round g="close" label="Stop for now" on={() => act({ type: 'leave' })} fill="none" testID="leave" /> : <Quiet say={half ? 'Other options' : 'Change'} icon="swap" fill={false} tone="steel" on={() => act({ type: 'panel', panel: 'change' })} testID="change" />}
       </View>
 
-      <View style={[flex(), pad(short ? 4 : 18, Z.edge + 2), tide && !work ? { paddingBottom: 30 } : null]}>
+      <View style={[flex(), pad(short ? 4 : 18, Z.edge + 2), tide ? { paddingBottom: work ? 24 : 30 } : null]}>
         {!work ? (
           <>
             <View style={row(10, { alignItems: 'baseline' })}><T s={short ? 124 : 172} w="num" tight>{half ? minutesLeft(s) : minutesOf(s.slots)}</T><T s={26} w="strong" c="soft">{half ? 'min left' : 'min'}</T></View>
