@@ -102,7 +102,7 @@ function SessionRow({ name, works, fresh }: { name: string; works: string; fresh
   return (
     <View style={s.session}>
       <View style={[s.sessionLight, { backgroundColor: c.wash, width: fresh ? `${t * 100}%` : 0 }]} />
-      <View style={s.fill}><Txt role="heading">{name}</Txt></View><Txt role="meta" tone="soft">{works}</Txt>
+      <Txt role="heading" style={s.sessionName}>{name}</Txt><Txt role="meta" tone="soft">{works}</Txt>
     </View>
   );
 }
@@ -203,7 +203,7 @@ const s = StyleSheet.create({
   look: { borderRadius: R.block, padding: S.s12, gap: S.s12 }, lookHead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: S.s8, paddingTop: S.s4 }, specimen: { borderRadius: R.field, padding: S.s16 }, sample: { gap: S.s4 },
   days: { flexDirection: 'row', gap: S.s6 }, day: { flex: 1, alignItems: 'center', gap: S.s6 }, dayBar: { alignSelf: 'stretch', height: SIZE.dayBar, borderRadius: S.s14, overflow: 'hidden', justifyContent: 'flex-end' }, dayFill: { borderRadius: S.s14 }, dayCheck: { position: 'absolute', left: 0, right: 0, bottom: S.s12, alignItems: 'center' },
   weekChart: { gap: S.s4 }, total: { flexDirection: 'row', alignItems: 'baseline', gap: S.s8 }, snack: { borderRadius: R.block, paddingHorizontal: S.s20, paddingVertical: S.s12 }, snackRow: { flexDirection: 'row', alignItems: 'center', gap: S.s12 },
-  session: { minHeight: SIZE.sessionRow, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: S.s8, paddingVertical: S.s4 }, sessionLight: { position: 'absolute', top: 0, bottom: 0, left: -S.s12, borderRadius: S.s14 },
+  session: { minHeight: SIZE.sessionRow, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: S.s8, paddingVertical: S.s4 }, sessionName: { flexGrow: 1 }, sessionLight: { position: 'absolute', top: 0, bottom: 0, left: -S.s12, borderRadius: S.s14 },
   change: { flexDirection: 'row', gap: S.s12, paddingVertical: S.s6 }, notice: { borderRadius: R.block, padding: S.s16, flexDirection: 'row', gap: S.s12 }, ask: { gap: S.s12 },
   disclose: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center' }, signs: { gap: S.s10, paddingBottom: S.s8 }, sign: { flexDirection: 'row', gap: S.s12 }, signDot: { width: S.s6, height: S.s6, borderRadius: R.full, marginTop: S.s10 },
   soFar: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s8 }, soFarLine: { height: SIZE.stroke, borderRadius: R.full, marginTop: S.s2 },

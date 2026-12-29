@@ -66,8 +66,7 @@ function Flow({ initialState, onLook }: { initialState?: string; onLook: (look: 
   // Once the page is back down, the study and its strip leave the tree, so nothing hidden can be reached.
   useEffect(() => { if (under || !shown) return undefined; const timer = setTimeout(() => setShown(null), calm ? 0 : TIME.turn + 40); return () => clearTimeout(timer); }, [under, shown, calm]);
   const openSource = useCallback((id: SourceId) => openUnder({ kind: 'study', id }), [openUnder]);
-  const cover = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value * Math.max(0, height - strip) }], borderBottomLeftRadius: lift.value * R.sheet, borderBottomRightRadius: lift.value * R.sheet }), [height, strip]);
-  const stripStyle = useAnimatedStyle(() => ({ opacity: lift.value }));
+  const cover = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value * height }], borderBottomLeftRadius: lift.value * R.sheet, borderBottomRightRadius: lift.value * R.sheet }), [height, strip]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -95,12 +94,12 @@ function Flow({ initialState, onLook }: { initialState?: string; onLook: (look: 
           {shown?.kind === 'study' ? <StudyPage id={shown.id} onOpen={openSource} onLibrary={() => openUnder({ kind: 'library' })} top={strip} bottom={insets.bottom} />
             : shown?.kind === 'library' ? <Library onOpen={openSource} top={strip} bottom={insets.bottom} /> : shown ? <AnswerPage a={a} top={strip} bottom={insets.bottom} onGo={(id) => { lower(); go(id); }} /> : null}
         </View>
-        <Reanimated.View style={[StyleSheet.absoluteFill, s.cover, cover]}>
-          <View style={s.fill} pointerEvents={hidden ? 'none' : 'auto'} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'} aria-hidden={hidden}>
+        <Reanimated.View style={[s.cover, { height: height ? height + strip : '100%' }, cover]}>
+          <View style={height ? { height } : s.fill} pointerEvents={hidden ? 'none' : 'auto'} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'} aria-hidden={hidden}>
             {visible.map((id) => <Sheet key={id} role={!turn || turn.to !== step ? 'still' : id === step ? 'in' : 'out'} turn={turn} height={height}>{page(id)}</Sheet>)}
           </View>
           {shown ? <Ground ground={stepOf(step).side} look={a.look}>
-            <Reanimated.View style={[s.strip, { height: strip }, stripStyle]} pointerEvents={under ? 'auto' : 'none'}><Strip onPress={lower} label={stepOf(step).label} top={insets.top} on={Boolean(under)} /></Reanimated.View>
+            <View style={{ height: strip }}><Strip onPress={lower} label={step === 'plan' || step === 'begin' ? 'your plan' : stepOf(step).side === 'paper' && step !== 'reading' ? 'your question' : 'where you were'} top={insets.top} on={Boolean(under)} /></View>
           </Ground> : null}
         </Reanimated.View>
         {confirm ? <Ground ground="paper" look={a.look}><Rise onClose={() => setConfirm(false)} height={height}><ConfirmStart a={a} edits={edits} bottom={insets.bottom} onClose={() => setConfirm(false)} onStart={() => { setConfirm(false); setWorkout(true); }} /></Rise></Ground> : null}
@@ -135,7 +134,7 @@ function Strip({ onPress, label, top, on }: { onPress: () => void; label: string
   const { palette: c } = useLook();
   return (
     <Pressable testID="sources-back-to-page" disabled={!on} accessibilityRole="button" accessibilityLabel={`Back to ${label}`} onPress={onPress} style={[s.stripButton, { backgroundColor: c.page, paddingTop: top }]}>
-      <Icon name="chevron-down" size="standard" color={c.ink} /><Label color={c.ink} lines={1} style={s.stripText}>{`Back to ${label.toLowerCase()}`}</Label>
+      <Icon name="chevron-down" size="standard" color={c.ink} /><Label color={c.ink} lines={1} style={s.stripText}>{`Back to ${label}`}</Label>
     </Pressable>
   );
 }
@@ -157,10 +156,10 @@ function Page(props: PageProps) {
   return <Ground ground={stepOf(props.id).side} look={props.a.look}><PageBody {...props} /></Ground>;
 }
 function PageBody({ id, a, set, onBack, onNext, onSkip, onLibrary, onAnswers, canStart, onStart, onKeep, keepLabel, children, height }: PageProps) {
-  const { palette: c, large, easy } = useLook(), insets = useSafeAreaInsets(), index = STEP_IDS.indexOf(id), missing = ready(id, a), paper = stepOf(id).side === 'paper', inline = large || height < 620;
+  const { palette: c, large, easy } = useLook(), insets = useSafeAreaInsets(), index = STEP_IDS.indexOf(id), missing = ready(id, a), paper = stepOf(id).side === 'paper', inline = large, short = height > 0 && height < 620;
   const footer = (
     <View style={[s.footer, { paddingBottom: insets.bottom + S.s12, backgroundColor: inline || id === 'welcome' ? 'transparent' : c.page }]}>
-      {paper && index >= 5 && id !== 'plan' && id !== 'begin' ? <PlanLine a={a} onPress={onAnswers} /> : null}
+      {paper && index >= 5 && id !== 'plan' && id !== 'begin' && !(short && missing) ? <PlanLine a={a} onPress={onAnswers} /> : null}
       {missing ? <Txt role="meta" tone="soft" center accessibilityLiveRegion="polite">{missing}</Txt> : null}
       <View style={s.footerRow}>
         {OPTIONAL.includes(id) ? <Button label="Skip" kind="plain" onPress={onSkip} testID="sources-skip" /> : null}
@@ -210,8 +209,8 @@ function AnswerPage({ a, top, bottom, onGo }: { a: Answers; top: number; bottom:
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, overflow: 'hidden', backgroundColor: STUDY.page }, fill: { flex: 1 }, cover: { overflow: 'hidden' }, underline: { textDecorationLine: 'underline' },
-  strip: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 5 }, stripButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s8, paddingHorizontal: S.s24 }, stripText: { flexShrink: 1 },
+  root: { flex: 1, overflow: 'hidden', backgroundColor: STUDY.page }, fill: { flex: 1 }, cover: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' }, underline: { textDecorationLine: 'underline' },
+  stripButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s8, paddingHorizontal: S.s24 }, stripText: { flexShrink: 1 },
   rise: { justifyContent: 'flex-end' }, veil: { backgroundColor: STUDY.page },
   header: { paddingHorizontal: S.s12 }, headerRow: { flexDirection: 'row', alignItems: 'center', minHeight: SIZE.target }, icon: { width: SIZE.target, height: SIZE.target, alignItems: 'center', justifyContent: 'center' }, name: { paddingLeft: S.s12 },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: S.s10, paddingHorizontal: S.s6 }, progress: { flex: 1, height: SIZE.progress, borderRadius: R.full }, progressFill: { height: '100%', borderRadius: R.full },

@@ -198,11 +198,11 @@ export function Answer({ title, detail, because, source, on, onPress, testID }: 
   );
 }
 
-export function Chip({ title, on, onPress, testID, role = 'checkbox' }: { title: string; on: boolean; onPress: () => void; testID?: string; role?: 'checkbox' | 'radio' }) {
+export function Chip({ title, on, onPress, testID, role = 'checkbox', raised }: { title: string; on: boolean; onPress: () => void; testID?: string; role?: 'checkbox' | 'radio'; /** On a raised ground, the chip takes the page color. */ raised?: boolean }) {
   const { palette: c } = useLook();
   return (
     <Pressable testID={testID} accessibilityRole={role} accessibilityState={{ checked: on }} accessibilityLabel={title} onPress={onPress}
-      style={({ pressed }) => [s.chip, { backgroundColor: on ? c.pick : pressed ? c.pressed : c.raised }]}>
+      style={({ pressed }) => [s.chip, { backgroundColor: on ? c.pick : pressed ? c.pressed : raised ? c.page : c.raised }]}>
       {on ? <Icon name="check" size="inline" color={c.onPick} /> : null}
       <Label role="strong" color={on ? c.onPick : c.ink}>{title}</Label>
     </Pressable>
@@ -211,7 +211,7 @@ export function Chip({ title, on, onPress, testID, role = 'checkbox' }: { title:
 
 /** Two to four choices side by side; the chosen ground slides between them. */
 export function Tabs<T extends string>({ options, value, onChange, label, testID }: { options: readonly { id: T; title: string }[]; value: T; onChange: (id: T) => void; label: string; testID: string }) {
-  const { palette: c, calm, large } = useLook(), [width, setWidth] = useState(0), index = Math.max(0, options.findIndex((o) => o.id === value)), x = useSharedValue(index);
+  const { palette: c, calm, large } = useLook(), [width, setWidth] = useState(0), found = options.findIndex((o) => o.id === value), index = Math.max(0, found), x = useSharedValue(index);
   useEffect(() => { x.value = withTiming(index, { duration: calm ? 0 : TIME.open, easing: motionEasing.out }); }, [index, calm, x]);
   const cell = width / options.length;
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * cell }] }), [cell]);
@@ -219,7 +219,7 @@ export function Tabs<T extends string>({ options, value, onChange, label, testID
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[s.tabs, { backgroundColor: c.raised }]}>
       <View style={s.fillRow} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-        {width ? <Reanimated.View style={[s.tabGround, { width: cell, backgroundColor: c.pick }, slide]} /> : null}
+        {width && found >= 0 ? <Reanimated.View style={[s.tabGround, { width: cell, backgroundColor: c.pick }, slide]} /> : null}
         {options.map((o) => (
           <Pressable key={o.id} testID={`${testID}-${o.id}`} accessibilityRole="radio" accessibilityState={{ checked: o.id === value }} accessibilityLabel={o.title} onPress={() => onChange(o.id)} style={s.tab}>
             <Label role="metaStrong" color={o.id === value ? c.onPick : c.ink} style={s.center}>{o.title}</Label>

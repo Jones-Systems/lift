@@ -50,7 +50,7 @@ function MoveRow({ move, open, onToggle, change, onUndo, onEdit }: { move: Move;
           <View style={s.gap4}><Txt role="metaStrong" tone="soft">How to do it</Txt>{move.cues.map((cue, i) => <View key={cue} style={s.cue}><Txt role="strong" tone="accent" style={s.cueNumber}>{i + 1}</Txt><Txt style={s.fill}>{cue}</Txt></View>)}{move.note ? <Txt role="meta" tone="soft">{move.note}</Txt> : null}</View>
           <View style={s.gap4}>
             <Txt role="metaStrong" tone="soft">Sets</Txt>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.sets}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.setsBleed} contentContainerStyle={[s.sets, s.setsInset]}>
               {move.sets.map((x, i) => (
                 <View key={i} style={[s.set, { backgroundColor: c.page }]}>
                   <Txt role="metaStrong" tone="soft">{`Set ${i + 1}`}</Txt>
@@ -61,7 +61,7 @@ function MoveRow({ move, open, onToggle, change, onUndo, onEdit }: { move: Move;
             </ScrollView>
             {move.load === 'weight' || move.load === 'machine' ? <Txt role="meta" tone="soft">Light means a weight you could lift about twelve times. The first session finds yours.</Txt> : null}
           </View>
-          {move.swaps.length ? <View style={s.gap4}><Txt role="metaStrong" tone="soft">Prefer something else?</Txt><View style={s.swaps}>{move.swaps.map((name) => <Chip key={name} title={name} role="radio" on={false} onPress={() => onEdit(`Changed to ${name.toLowerCase()}.`, { name })} testID={`sources-swap-${move.part}-${name}`} />)}</View><SourceLink id="gjestvang" testID={`sources-enjoy-${move.part}`} /></View> : null}
+          {move.swaps.length ? <View style={s.gap4}><Txt role="metaStrong" tone="soft">Prefer something else?</Txt><View style={s.swaps}>{move.swaps.map((name) => <Chip key={name} title={name} role="radio" raised on={false} onPress={() => onEdit(`Changed to ${name.toLowerCase()}.`, { name })} testID={`sources-swap-${move.part}-${name}`} />)}</View><SourceLink id="gjestvang" testID={`sources-enjoy-${move.part}`} /></View> : null}
         </View>
       </Open>
     </View>
@@ -98,7 +98,7 @@ export function BeginStep({ a, set, edits, agreed, setAgreed, cleared, setCleare
   const { palette: c } = useLook(), [signs, setSigns] = useState(false), hold = holdFirst(a), moves = planMoves(a, edits), first = upcoming(a, new Date(), 1)[0];
   return (
     <>
-      <Heading title={hold ? 'Your plan is ready to wait' : 'Your first workout is ready'} lead={hold ? 'Check with a clinician first. Everything you chose is kept.' : `Planned for ${first?.label ?? 'your first day'}. Nothing starts until you say so.`} />
+      <Heading title={hold ? 'Check first, then begin' : 'Your first workout is ready'} lead={hold ? 'Speak to a clinician before you start. Everything you chose is kept.' : `Planned for ${first?.label ?? 'your first day'}. Nothing starts until you say so.`} />
       <View style={[s.card, { backgroundColor: c.wash }]}><Txt role="heading">Full body, first session</Txt><Txt tone="soft">{`About ${a.minutes} minutes · ${countOf(moves.length, 'movement')}`}</Txt><Txt style={s.names}>{moves.map((m) => m.name).join(', ')}</Txt></View>
       {kept ? <UndoLine text={`Kept on this phone for ${kept}.`} onUndo={onUnkeep} testID="sources-unkeep" /> : null}
       {hold ? <><Notice text="One of your answers suggests getting advice before you begin. Form cannot assess it." /><Check on={cleared} onPress={() => setCleared(!cleared)} text="A clinician has told me I can start" testID="sources-cleared" /></> : null}
@@ -134,7 +134,7 @@ const s = StyleSheet.create({
   rules: { gap: S.s20 }, ruleHead: { flexDirection: 'row', alignItems: 'baseline', gap: S.s8, flexWrap: 'wrap' }, ruleTitle: { flexShrink: 1 }, own: { minHeight: SIZE.target, justifyContent: 'center' },
   ahead: { gap: S.s20 }, session: { gap: S.s2 },
   move: { marginHorizontal: -S.s16, paddingHorizontal: S.s16, borderRadius: R.block }, moveHead: { minHeight: SIZE.day, paddingVertical: S.s10, flexDirection: 'row', alignItems: 'center', gap: S.s12 }, moveChange: { paddingBottom: S.s8 }, moveBody: { gap: S.s20, paddingTop: S.s8, paddingBottom: S.s12 },
-  cue: { flexDirection: 'row', gap: S.s12 }, cueNumber: { width: S.s16 }, sets: { gap: S.s8 }, set: { width: SIZE.setCard, borderRadius: R.field, padding: S.s12, gap: S.s8 }, stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, step: { width: SIZE.target, height: SIZE.target, borderRadius: R.full, alignItems: 'center', justifyContent: 'center' }, stepValue: { flex: 1 },
+  cue: { flexDirection: 'row', gap: S.s12 }, cueNumber: { width: S.s16 }, setsBleed: { marginHorizontal: -S.s16 }, setsInset: { paddingHorizontal: S.s16 }, sets: { gap: S.s8 }, set: { width: SIZE.setCard, borderRadius: R.field, padding: S.s12, gap: S.s8 }, stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, step: { width: SIZE.target, height: SIZE.target, borderRadius: R.full, alignItems: 'center', justifyContent: 'center' }, stepValue: { flex: 1 },
   swaps: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s8 }, card: { borderRadius: R.block, padding: S.s20, gap: S.s4 }, names: { marginTop: S.s8 }, check: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center', gap: S.s14 }, box: { width: S.s28, height: S.s28, borderRadius: S.s8, borderWidth: SIZE.stroke, alignItems: 'center', justifyContent: 'center' },
   disclose: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center' },
   confirm: { borderTopLeftRadius: R.sheet, borderTopRightRadius: R.sheet, paddingHorizontal: S.s24, paddingTop: S.s28, gap: S.s10 }, confirmList: { flexGrow: 0, flexShrink: 1 }, confirmRow: { minHeight: S.s40, flexDirection: 'row', alignItems: 'center', gap: S.s12 },
