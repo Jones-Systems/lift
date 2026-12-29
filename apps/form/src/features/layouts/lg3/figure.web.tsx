@@ -18,8 +18,8 @@ export function Person(props: PersonProps) {
     stageBody(FIGURE).then((made) => { if (gone) return; body.current = made; made.attach(el, latest.current, () => { if (!gone) setState('live'); }); }).catch(() => { if (!gone) setState('none'); });
     return () => { gone = true; body.current?.detach(el); };
   }, []);
-  const { run, at, again, shift, zoom, turn, glow } = props;
-  useEffect(() => { if (box.current) body.current?.update(box.current as unknown as HTMLElement, latest.current); }, [move, bg, run, at, again, top, bottom, shift, zoom, turn, glow, calm]);
+  const { run, at, again, shift, zoom, turn } = props;
+  useEffect(() => { if (box.current) body.current?.update(box.current as unknown as HTMLElement, latest.current); }, [move, bg, run, at, again, top, bottom, shift, zoom, turn, calm]);
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={label} style={[StyleSheet.absoluteFill, { backgroundColor: bg }, fade(calm, 'background-color')]}>
       {state === 'none' ? <Image source={poseArt[move][1]} resizeMode="contain" style={[StyleSheet.absoluteFill, { marginTop: top, marginBottom: bottom }]} /> : null}

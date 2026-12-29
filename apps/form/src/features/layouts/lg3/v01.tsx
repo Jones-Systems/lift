@@ -1,5 +1,5 @@
 // 1. One number fills the screen. The color owns everything and can be read from the far side of a room.
-// New: turn the picture sideways, for a phone propped against a wall. While you rest, the blue slowly turns green.
+// New: turn the picture sideways, for a phone propped against a wall. While you rest, the blue slowly clears until it is the getting-ready color.
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useFlow } from './flow';
@@ -10,7 +10,7 @@ import { mix } from './tokens';
 
 export function V1() {
   const { s, act, tone, toneFor, room } = useFlow(), [side, setSide] = useState(false), move = moveOf(s), resting = s.phase === 'rest', next = nextOf(s);
-  const bg = resting ? mix(tone.bg, toneFor('work').bg, 0.85 * (1 - restShare(s.restLeft, s.restFull))) : tone.bg, live = s.phase !== 'today' && s.phase !== 'done';
+  const bg = resting ? mix(tone.bg, toneFor('ready').bg, 1 - restShare(s.restLeft, s.restFull)) : tone.bg, live = s.phase !== 'today' && s.phase !== 'done';
   const number = String(resting ? s.restLeft : shown(s).reps), size = Math.min(room.w * (number.length > 1 ? 0.78 : 0.98), room.h * (room.short ? 0.36 : 0.4)), upNext = next ? moveOf(s, next.m) : move;
   const main = s.phase === 'ready' ? <Main label="Start this set" onPress={() => act({ type: 'go' })} /> : resting ? <Main label={next?.m === s.m ? `Start set ${s.set + 2}` : `Go to ${upNext.name.toLowerCase()}`} onPress={() => act({ type: 'skip' })} /> : <Main label="Save this set" icon="check" onPress={() => act({ type: 'log' })} />;
   const title = resting ? `Next: ${next?.m === s.m ? `set ${s.set + 2}` : upNext.name.toLowerCase()}` : move.name, line = resting ? 'seconds of rest left' : `${move.side ? 'each side, ' : 'reps, '}set ${s.set + 1} of ${setsOf(s)}`;

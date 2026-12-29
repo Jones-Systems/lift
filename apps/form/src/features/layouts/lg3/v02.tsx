@@ -7,12 +7,12 @@ import { Big, Daylight, Main, PauseButton, SetMarks, Stepper, T, Undo, restShare
 import { clock, moveOf, nextOf, phaseWord, totalSets, WORKOUT } from './model';
 import { fade } from './motion';
 import { DoneList, Paused, PlanList, ShortSwitch, doneLine, planLine } from './parts';
-import { deep, pale, paperTone, type Tone } from './tokens';
+import { mix, type Tone } from './tokens';
 
 export function V2() {
-  const { s, act, light, room } = useFlow(), low = light ? { ...pale[s.phase] } : deep[s.phase], high = light ? paperTone : pale[s.phase];
+  const { s, act, toneFor, room } = useFlow(), low = toneFor(s.phase === 'today' ? 'ready' : s.phase), high = { ...low, bg: mix(low.bg, '#fefefc', 0.72), lift: '#fcfbf7' };
   const target = moveOf(s).reps, foot = room.bottom + 14 + 64 + 14 + (room.short ? 60 : 72) + 16, roof = room.h;
-  const share = s.phase === 'done' ? 1 : s.phase === 'rest' ? restShare(s.restLeft, s.restFull) : s.phase === 'work' ? Math.min(1, s.count / target) * 0.94 : 0, level = foot + (roof - foot) * share;
+  const share = s.phase === 'done' ? 1 : s.phase === 'rest' ? restShare(s.restLeft, s.restFull) : s.phase === 'work' ? Math.min(1, s.count / target) * 0.94 : s.phase === 'today' ? (s.short ? 0.16 : 0.44) : 0, level = foot + (roof - foot) * share;
   const next = nextOf(s), main = s.phase === 'today' ? <Main tone={low} label="Start legs and arms" onPress={() => act({ type: 'begin' })} /> : s.phase === 'ready' ? <Main tone={low} label="Start this set" onPress={() => act({ type: 'go' })} /> : s.phase === 'work' ? <Main tone={low} icon="check" label={s.count ? `Save ${s.reps} reps` : 'Save this set'} onPress={() => act({ type: 'log' })} />
     : s.phase === 'rest' ? <Main tone={low} label={next?.m === s.m ? `Start set ${s.set + 2}` : `Go to ${moveOf(s, next?.m).name.toLowerCase()}`} onPress={() => act({ type: 'skip' })} /> : <Main tone={low} label="Back to today" onPress={() => act({ type: 'again' })} />;
   const live = s.phase !== 'today' && s.phase !== 'done';

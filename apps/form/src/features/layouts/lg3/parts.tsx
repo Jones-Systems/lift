@@ -24,6 +24,9 @@ export function DoneList({ tone, style }: { tone?: Tone; style?: StyleProp<ViewS
 }
 export const doneLine = (s: State) => `${plural(s.log.length, 'set')} in ${Math.max(1, Math.round(s.seconds / 60))} minutes`;
 
+/** The body and its muscle map are other people's work, under licenses that ask for their names. */
+export const Credit = ({ tone }: { tone?: Tone }) => { const { tone: own } = useFlow(); return <T role="small" size={13} color={(tone ?? own).soft}>3D body: Human Base Meshes, Blender Studio, CC0 1.0. Muscle map: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International, adapted.</T>; };
+
 /** A pause covers everything in the getting-ready color, so it cannot be mistaken for a rest that is running out. */
 export function Paused() {
   const { s, act, toneFor, room } = useFlow(), t = toneFor('ready'); if (!s.paused) return null;
@@ -32,6 +35,7 @@ export function Paused() {
       <ScrollView contentContainerStyle={p.pauseIn} showsVerticalScrollIndicator={false}>
         <Rise><T role="title" color={t.fg} accessibilityRole="header">Paused</T><T color={t.soft}>{`${clock(s.seconds)} so far. ${s.log.length} of ${totalSets(s)} sets saved. The clock is waiting for you.`}</T></Rise>
         {s.log.length ? <DoneList tone={t} /> : <T color={t.soft}>{`You were about to do ${moveOf(s).name.toLowerCase()}, set ${s.set + 1}.`}</T>}
+        <Credit tone={t} />
       </ScrollView>
       <Soft tone={t} label="Finish here and keep what I did" onPress={() => act({ type: 'finish' })} testID="lg3-finish" />
       <Main tone={t} label="Go on" onPress={() => act({ type: 'pause', on: false })} testID="lg3-resume" />

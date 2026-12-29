@@ -7,7 +7,7 @@ import { Person } from './figure';
 import { useFlow } from './flow';
 import { Big, Daylight, Ground, Main, PauseButton, Rise, Round, SetMarks, Stepper, T, Tap, Undo } from './kit';
 import { clock, moveOf, nextOf, phaseWord, totalSets, WORKOUT } from './model';
-import { DoneList, Paused, PlanList, ShortSwitch, doneLine, planLine } from './parts';
+import { Credit, DoneList, Paused, PlanList, ShortSwitch, doneLine, planLine } from './parts';
 import { base, paperTone } from './tokens';
 
 export function V4() {
@@ -18,10 +18,10 @@ export function V4() {
   return (
     <View style={v.page}>
       <Ground color={tone.bg} style={{ height: half }}>
-        {person ? <Person move={subject.id} bg={tone.bg} calm={room.calm} run={at ? 'hold' : 'once'} at={at?.at} again={again} top={room.top + 30} bottom={14} shift={resting ? 0.2 : 0} label={`3D person showing a ${subject.name.toLowerCase()}${at ? `: ${at.say.toLowerCase()}` : ''}`} /> : null}
+        {person ? <Person move={subject.id} bg={tone.bg} calm={room.calm} run={at ? 'hold' : 'once'} at={at?.at} again={again} top={room.top + 30} bottom={resting ? 6 : 14} shift={resting ? 0.21 : 0} zoom={resting ? 0.8 : 1} label={`3D person showing a ${subject.name.toLowerCase()}${at ? `: ${at.say.toLowerCase()}` : ''}`} /> : null}
         <View style={[v.over, { paddingTop: room.top }]} pointerEvents="box-none">
           <View style={v.bar} pointerEvents="box-none"><T role="label" color={tone.soft} style={v.fill}>{phaseWord(s)}</T><Round bare size={48} icon={person ? 'eye-off' : 'eye'} label={person ? 'Hide the person and show the cue in large words' : 'Show the person'} onPress={() => setPerson(!person)} testID="lg3-person" /><Daylight /><PauseButton /></View>
-          {resting ? <View pointerEvents="none"><Big size={room.short ? 84 : 104} tight={1} accessibilityRole="timer">{clock(s.restLeft)}</Big><T role="label" color={tone.soft}>until the next set</T></View>
+          {resting ? <View pointerEvents="none"><Big size={room.short ? 72 : 92} tight={1} accessibilityRole="timer">{clock(s.restLeft)}</Big><T role="label" color={tone.soft}>until the next set</T></View>
             : person ? null : <Rise style={v.words} id={`${subject.id}${cue}`}><T role="title" size={room.short ? 34 : 44}>{s.phase === 'today' ? `${planLine(s)}` : s.phase === 'done' ? doneLine(s) : (at ?? subject.cues[0]).say}</T><T color={tone.soft}>{live ? (at ?? subject.cues[0]).more : ''}</T></Rise>}
           <View style={v.fill} pointerEvents="none" />
           {person && live ? <View style={v.corner} pointerEvents="box-none"><Round size={48} icon="rotate-cw" label="Show one rep again" onPress={() => { setCue(null); setAgain((n) => n + 1); }} testID="lg3-again" /></View> : null}
@@ -30,7 +30,7 @@ export function V4() {
       <View style={[v.paper, { paddingBottom: room.bottom + 14 }]}>
         <ScrollView contentContainerStyle={v.read} showsVerticalScrollIndicator={false}>
           {s.phase === 'today' ? <><T role="title" color={t.fg} accessibilityRole="header">{WORKOUT}</T><T color={t.soft} style={v.gap}>{planLine(s)}</T><PlanList tone={t} tight /></>
-            : s.phase === 'done' ? <><T role="title" color={t.fg} accessibilityRole="header">{s.log.length === totalSets(s) ? 'That’s all of it' : 'Saved so far'}</T><T color={t.soft} style={v.gap}>{doneLine(s)}</T><DoneList tone={t} /></>
+            : s.phase === 'done' ? <><T role="title" color={t.fg} accessibilityRole="header">{s.log.length === totalSets(s) ? 'That’s all of it' : 'Saved so far'}</T><T color={t.soft} style={v.gap}>{doneLine(s)}</T><DoneList tone={t} style={v.gap} /><Credit tone={t} /></>
             : <>
                 <View style={v.name}><T role="head" color={t.fg} accessibilityRole="header" style={v.fill}>{resting ? `Next, ${next?.m === s.m ? `set ${s.set + 2}` : subject.name.toLowerCase()}` : subject.name}</T>{resting ? null : <SetMarks tone={t} />}</View>
                 {resting && s.note ? <Undo tone={t} style={v.note} /> : null}

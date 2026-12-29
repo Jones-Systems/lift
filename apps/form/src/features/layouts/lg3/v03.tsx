@@ -27,12 +27,12 @@ export function V3() {
           const info = moveOf(s, m), here = live && next?.m === m, open = Array.from({ length: setsOf(s, m) }, (_, i) => i).some((i) => !logged(s, m, i)), can = live && open && !here;
           return (
             <View key={id} onLayout={(e) => { const { y, height } = e.nativeEvent.layout; setRows((r) => (r[m]?.y === y && r[m]?.h === height ? r : { ...r, [m]: { y, h: height } })); }} style={[v.row, { backgroundColor: here ? toneFor('ready').bg : 'transparent' }, fade(room.calm, 'background-color')]}>
-              <Tap label={can ? `Do ${info.name.toLowerCase()} next` : info.name} disabled={!can} onPress={() => act({ type: 'pick', m })} testID={`lg3-pick-${m}`} style={v.rowText}>
+              <Tap clear label={can ? `Do ${info.name.toLowerCase()} next` : info.name} disabled={!can} onPress={() => act({ type: 'pick', m })} testID={`lg3-pick-${m}`} style={v.rowText}>
                 <View style={v.fill}><T role="lead" color={base.ink}>{info.name}</T><T role="small" color={base.inkSoft}>{`${info.reps}${info.side ? ' each side' : ' reps'}, ${load(info.kg).toLowerCase()}`}</T></View>
                 {can ? <T role="label" color={base.green}>Do next</T> : null}
               </Tap>
               <View style={v.sets}>{Array.from({ length: setsOf(s, m) }, (_, i) => { const e = logged(s, m, i), now = here && next?.set === i, picked = fix?.m === m && fix.set === i; return (
-                <Tap key={i} label={e ? `Set ${i + 1}, ${did(e)}. Change it` : `Set ${i + 1}, not done yet`} disabled={!e} onPress={() => setFix(picked ? null : { m, set: i })} testID={`lg3-set-${m}-${i}`} style={[v.set, { backgroundColor: e ? toneFor('done').bg : now ? base.paper : base.mist, borderColor: picked || now ? base.green : 'transparent', opacity: 1 }]}><T role="label" color={e || now ? base.ink : base.inkSoft}>{e ? did(e) : `Set ${i + 1}`}</T></Tap>); })}</View>
+                <Tap key={i} clear label={e ? `Set ${i + 1}, ${did(e)}. Change it` : `Set ${i + 1}, not done yet`} disabled={!e} onPress={() => setFix(picked ? null : { m, set: i })} testID={`lg3-set-${m}-${i}`} style={[v.set, { backgroundColor: e ? toneFor('done').bg : now ? base.paper : base.mist, borderColor: picked || now ? base.green : 'transparent' }]}><T role="label" color={e || now ? base.ink : base.inkSoft}>{e ? did(e) : `Set ${i + 1}`}</T></Tap>); })}</View>
               {fix?.m === m && logged(s, m, fix.set) ? <Rise style={v.fix}><T role="small" color={base.inkSoft} style={v.fill}>{`Change set ${fix.set + 1}`}</T><Round tone={paperTone} size={48} icon="minus" label="One rep fewer" onPress={() => act({ type: 'fix', ...fix, by: -1 })} testID="lg3-fix-less" /><Round tone={paperTone} size={48} icon="plus" label="One rep more" onPress={() => act({ type: 'fix', ...fix, by: 1 })} /></Rise> : null}
             </View>
           );
@@ -42,7 +42,7 @@ export function V3() {
       <View style={[v.foot, { paddingBottom: room.bottom + 14 }]}>
         <Undo tone={paperTone} />
         {s.phase === 'today' ? <Main tone={paperTone} label="Start legs and arms" onPress={() => act({ type: 'begin' })} /> : s.phase === 'done' ? <Main tone={paperTone} label="Back to today" onPress={() => act({ type: 'again' })} />
-          : <Main tone={paperTone} label={next ? `Start ${moveOf(s, next.m).name.toLowerCase()}` : 'Start'} onPress={() => { if (s.phase === 'rest') act({ type: 'skip' }); act({ type: 'go' }); setFix(null); }} />}
+          : <Main tone={paperTone} label={next && next.set > 0 ? `Start set ${next.set + 1}` : next ? `Start ${moveOf(s, next.m).name.toLowerCase()}` : 'Start'} onPress={() => { if (s.phase === 'rest') act({ type: 'skip' }); act({ type: 'go' }); setFix(null); }} />}
       </View>
       <View pointerEvents={working ? 'auto' : 'none'} accessibilityElementsHidden={!working} aria-hidden={!working} style={[v.sheet, working ? full : from, { backgroundColor: work.bg, opacity: working ? 1 : 0 }, css({ transitionProperty: 'top, height, left, right, border-radius, opacity', transitionDuration: room.calm ? '0ms' : '460ms, 460ms, 460ms, 460ms, 460ms, 200ms', transitionDelay: working || room.calm ? '0ms' : '0ms, 0ms, 0ms, 0ms, 0ms, 300ms', transitionTimingFunction: ease })]}>
         <View style={[v.work, { height: room.h, width: room.w, paddingTop: room.top, paddingBottom: room.bottom + 14 }]}>
@@ -59,7 +59,7 @@ export function V3() {
 }
 const v = StyleSheet.create({
   page: { flex: 1, backgroundColor: base.paper, overflow: 'hidden' }, fill: { flex: 1 }, head: { paddingHorizontal: 24, paddingBottom: 20, borderBottomLeftRadius: 30, borderBottomRightRadius: 30 }, bar: { flexDirection: 'row', alignItems: 'center', minHeight: 48, marginRight: -10 },
-  titleRow: { gap: 2, minHeight: 88 }, restRow: { flexDirection: 'row', alignItems: 'center', minHeight: 88 }, rows: { paddingHorizontal: 14, paddingVertical: 14, gap: 6 }, row: { borderRadius: 26, paddingHorizontal: 14, paddingVertical: 12, gap: 10 }, rowText: { flexDirection: 'row', alignItems: 'center', opacity: 1 },
-  sets: { flexDirection: 'row', gap: 10 }, set: { flex: 1, borderRadius: 18, borderWidth: 2, paddingHorizontal: 8 }, fix: { flexDirection: 'row', alignItems: 'center', gap: 10 }, shortcut: { alignSelf: 'flex-start', marginLeft: 14, marginTop: 6 }, foot: { paddingHorizontal: 22, gap: 10, paddingTop: 8 },
+  titleRow: { gap: 2, minHeight: 88 }, restRow: { flexDirection: 'row', alignItems: 'center', minHeight: 88 }, rows: { paddingHorizontal: 14, paddingVertical: 14, gap: 6 }, row: { borderRadius: 26, paddingHorizontal: 14, paddingVertical: 12, gap: 10 }, rowText: { flexDirection: 'row', alignItems: 'center' },
+  sets: { flexDirection: 'row', gap: 10 }, set: { minWidth: 104, borderRadius: 24, borderWidth: 2, paddingHorizontal: 18 }, fix: { flexDirection: 'row', alignItems: 'center', gap: 10 }, shortcut: { alignSelf: 'flex-start', marginLeft: 14, marginTop: 6 }, foot: { paddingHorizontal: 22, gap: 10, paddingTop: 8 },
   sheet: { position: 'absolute', overflow: 'hidden' }, work: { paddingHorizontal: 24 }, marks: { marginTop: 8 }, cues: { flexGrow: 1, justifyContent: 'center', gap: 18, paddingVertical: 10 }, controls: { flexDirection: 'row', gap: 16, marginVertical: 16 },
 });
