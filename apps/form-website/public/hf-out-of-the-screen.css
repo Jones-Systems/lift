@@ -25,28 +25,27 @@
 .a.os-a{--t:1;--u:1.12px;display:block;height:auto;background:none;color:inherit;--ink:inherit;--ink:#193d38}
 
 /* What travels with the part appears once it has left, and is gone before it is back. */
-.os-late,.os-part .a-turn,.os-rest-say,.os-next,.os-two,.os-chart .os-part .a-seg,.os-chart .os-part .a-head,.os-person .os-more{transition:opacity .3s ease .42s}
-.os-scene:is([data-where=in],[data-where=returning]) :is(.os-part .a-turn,.os-rest-say,.os-next,.os-two,.os-part .a-seg,.os-part .a-head),.os-person:is([data-where=in],[data-where=returning]) .os-more{opacity:0;transition:opacity .16s}
-.os-person[data-where=in] .os-more{visibility:hidden}
+.os-part .a-turn,.os-next,.os-two,.os-part .a-seg,.os-part .a-head{transition:opacity .3s ease .42s}
+.os-scene:is([data-where=in],[data-where=returning]) :is(.os-part .a-turn,.os-next,.os-two,.os-part .a-seg,.os-part .a-head){opacity:0;transition:opacity .16s}
 
-/* The place it left behind. */
-.os-phone :is(.a-moves .a-fig,.a-rest .a-clock,.a-log>.a-coach:last-child,.a-progress .a-chart){transition:background-color .3s}
-.os-scene:not([data-where=in]) .os-phone .a-moves .a-fig,.os-scene:not([data-where=in]) .os-phone .a-rest .a-clock,.os-coach:not([data-where=in]) .os-phone .a-log>.a-coach:last-child,.os-scene:not([data-where=in]) .os-phone .a-progress .a-chart{position:relative;border-radius:calc(var(--u)*18);background:rgba(25,61,56,.075);color:transparent}
+/* The place it left behind keeps the screen's own light and a few quiet words. */
+.os-scene:not([data-where=in]) .os-phone :is(.a-moves .a-fig,.a-rest .a-clock,.a-log>.a-coach:last-child,.a-progress .a-chart){position:relative;color:transparent}
 .os-scene:not([data-where=in]) .os-phone :is(.a-moves .a-fig,.a-progress .a-chart,.a-log>.a-coach:last-child)>*{visibility:hidden}
-.os-scene:not([data-where=in]) .os-phone .a-rest .a-clock{background:rgba(255,255,255,.1)}
-.os-scene:not([data-where=in]) .os-phone :is(.a-moves .a-fig,.a-rest .a-clock,.a-log>.a-coach:last-child,.a-progress .a-chart)::after{content:"Out on the page";position:absolute;inset:0;display:grid;place-items:center;color:#48645e;font:400 calc(var(--u)*15)/1.2 var(--text);letter-spacing:0}
-.os-scene:not([data-where=in]) .os-phone .a-rest .a-clock::after{color:#dfe9e3}
+.os-scene:not([data-where=in]) .os-phone :is(.a-moves .a-fig,.a-rest .a-clock,.a-log>.a-coach:last-child,.a-progress .a-chart)::after{content:"Out on the page";position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);font:400 calc(var(--u)*15)/1.2 var(--text);letter-spacing:0;animation:os-word .4s ease .5s both}
+.os-rest:not([data-where=in]) .os-phone .a-rest .a-clock::after{place-items:center start;color:#dfe9e3}
+.os-coach:not([data-where=in]) .os-phone .a-log>.a-coach:last-child::after{place-items:start}
+@keyframes os-word{from{opacity:0}}
 .os-person:not([data-where=in]) .os-phone .a-turn{visibility:hidden}
 .os-veil{display:none}
 
 /* Put it back, pause, replay */
-.os-bar{z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;font-size:16px}
+.os-bar{z-index:4;min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;font-size:16px}
 .os-lift{display:inline-flex;align-items:center;min-height:44px;padding:0 18px 0 14px;border:0;border-radius:22px;background:rgba(255,255,255,.72);color:var(--ink);font:600 16px/1 var(--text);cursor:pointer}
 .os-lift:hover{background:#fff}
 .os-lift[hidden]{display:none}
 .os-lift span{display:inline-flex;align-items:center;gap:8px}
 .os-scene:is([data-where=in],[data-where=returning]) .os-when-out,.os-scene:is([data-where=leaving],[data-where=out]) .os-when-in{display:none}
-.os-bar .hf-controls{justify-content:start}
+.os-bar .hf-controls:not([hidden]){display:contents}
 .os-bar .hf-controls p{flex-basis:auto;margin-left:10px;text-align:left;color:var(--say);opacity:1}
 .os-rest .os-bar{color:#fbf8ee}
 .os-rest .os-lift{background:#2d4d48;color:#fbf8ee}
@@ -65,7 +64,6 @@
 
 /* 2. The rest */
 .os-rest .os-a{--ink:#fbf8ee;--soft:#c2d3cc}
-.os-rest-say{font-size:clamp(20px,1.9vw,28px);line-height:1.2}
 .a .os-clock{width:max-content;margin-left:-.03em;font:700 var(--clock)/.92 var(--head);letter-spacing:-.045em;font-variant-numeric:tabular-nums}
 .a .os-clock.is-word{width:auto;font-size:calc(var(--clock)*.42);line-height:1;letter-spacing:-.03em;text-wrap:balance;padding:.12em 0 .2em}
 .os-next{font-size:clamp(18px,1.5vw,22px);line-height:1.35}
@@ -84,7 +82,7 @@
 /* 4. The chart */
 .os-chart .os-part .os-a{display:grid;height:100%}
 .os-chart .os-part .a-seg{margin:0;background:rgba(25,61,56,.1)}
-.os-chart .os-part .a-seg button{padding-inline:16px;font-size:17px}
+.os-chart .os-part .a-seg button{padding-inline:18px;font-size:17px;white-space:nowrap}
 .os-chart .os-part .a-head{padding:0;font-size:18px}
 .os-chart .os-part .a-big{font-size:clamp(46px,6vw,88px)}
 .os-chart .os-part .a-chart{min-height:0;margin:0}
@@ -94,32 +92,31 @@
 
 /* Wide screens */
 @media(min-width:1040px){
-  .os-stage{display:grid;padding:104px var(--gut) 40px}
+  .os-stage{display:grid;padding:104px var(--gut) 36px}
   .os-person .os-stage{--pw:min(20.5vw,(100svh - 210px)/2.06,310px);height:max(100svh,660px);grid-template:"words slot phone" auto "more slot phone" 1fr "bar bar bar" auto/minmax(300px,27vw) minmax(0,1fr) auto;column-gap:24px;align-items:start}
   .os-person .os-slot{align-self:stretch;margin:-64px -7vw 0 -9vw}
   .os-person .os-more{margin-top:26px}
   .os-person .os-phone{align-self:center;justify-self:end}
-  .os-person .os-bar{margin-top:8px}
+  .os-bar{margin-top:16px}
 
-  .os-rest .os-stage{--pw:min(22vw,(100svh - 220px)/2.06,330px);--clock:min(29vw,50svh);grid-template:"phone words" auto "phone slot" 1fr "phone bar" auto/auto minmax(0,1fr);column-gap:clamp(48px,8vw,130px);min-height:max(100svh,660px)}
+  .os-rest .os-stage{--pw:min(22vw,(100svh - 220px)/2.06,330px);--clock:min(29vw,50svh);grid-template:"phone words" auto "phone slot" 1fr "bar bar" auto/auto minmax(0,1fr);column-gap:clamp(48px,8vw,130px);min-height:max(100svh,660px)}
   .os-rest .os-phone{align-self:center}
   .os-rest .os-slot{align-self:center}
-  .os-rest .os-bar{margin-top:20px}
 
-  .os-coach .os-stage{--pw:min(22vw,(100svh - 210px)/2.06,320px);grid-template:"words phone slot" auto "more phone slot" 1fr "bar phone slot" auto/minmax(280px,.8fr) auto minmax(0,1.15fr);column-gap:clamp(32px,4.4vw,72px);align-items:start}
+  .os-coach .os-stage{--pw:min(19.5vw,(100svh - 250px)/2.06,290px);--card:min(41vw,580px);grid-template:"words phone slot" auto "more phone slot" 1fr "bar bar bar" auto/minmax(240px,1fr) auto var(--card);column-gap:clamp(28px,3.6vw,58px);align-items:start;min-height:max(100svh,660px)}
   .os-coach .os-phone{align-self:center}
-  .os-coach .os-slot{align-self:center;justify-self:start;width:min(100%,470px)}
-  .os-coach .os-a{--u:min(1.38px,(100vw - 640px)*.0017)}
-  .os-coach .os-more{margin-top:34px}
+  .os-coach .os-slot{align-self:center}
+  .os-coach .os-part .os-a{--u:calc(var(--card)/322)}
+  .os-coach .os-more{margin-top:28px}
+  .os-coach h2{font-size:clamp(29px,3vw,44px)}
 
-  .os-chart .os-stage{--pw:min(19vw,(100svh - 260px)/2.06,290px);grid-template:"words phone" auto "slot phone" 1fr "bar phone" auto/minmax(0,1fr) auto;column-gap:clamp(48px,6.4vw,104px);height:max(100svh,680px)}
+  .os-chart .os-stage{--pw:min(19vw,(100svh - 260px)/2.06,290px);grid-template:"words phone" auto "slot phone" 1fr "bar bar" auto/minmax(0,1fr) auto;column-gap:clamp(48px,6.4vw,104px);height:max(100svh,680px)}
   .os-chart .os-phone{align-self:center}
   .os-chart .os-slot{align-self:stretch;margin-top:20px}
   .os-chart .os-part .os-a{grid-template:"head seg" auto "chart chart" minmax(0,1fr)/1fr auto;gap:14px 30px}
-  .os-chart .os-part .a-seg{grid-area:seg;align-self:end;min-width:370px}
+  .os-chart .os-part .a-seg{grid-area:seg;align-self:end;min-width:440px}
   .os-chart .os-part .a-head{grid-area:head}
   .os-chart .os-part .a-chart{grid-area:chart}
-  .os-chart .os-bar{margin-top:14px}
 }
 @media(min-width:1040px){.os-words{grid-area:words}.os-slot{grid-area:slot}.os-more{grid-area:more}.os-bar{grid-area:bar}.os-phone{grid-area:phone}}
 
@@ -129,40 +126,54 @@
   .os-words{width:100%;max-width:620px}
   .os-words p{margin-top:8px;font-size:17px;line-height:1.36}
   .os-bar{justify-content:center;margin-top:6px}
-  .os-bar .hf-controls{display:contents}.os-bar .hf-controls[hidden]{display:none}
   .os-bar .hf-controls p{flex-basis:100%;margin:0;text-align:center}
   .os-bar .hf-controls button{padding:0 10px}
 
-  /* The person stands in front of the place they came from; the lower half of the phone steps back. */
-  .os-person .os-stage,.os-coach .os-stage{grid-template-rows:auto var(--head-room) auto auto auto}
-  .os-person .os-stage{--head-room:calc(var(--pw)*.4)}
-  .os-coach .os-stage{--head-room:calc(var(--pw)*1.02)}
-  :is(.os-person,.os-coach) .os-words{grid-row:1}
-  :is(.os-person,.os-coach) .os-phone{grid-area:2/1/5/2;align-self:start;margin-top:12px;z-index:1}
-  :is(.os-person,.os-coach) .os-slot{grid-area:3/1/4/2}
-  :is(.os-person,.os-coach) .os-more{grid-area:4/1/5/2;z-index:2;width:100%;max-width:620px}
-  :is(.os-person,.os-coach) .os-bar{grid-row:5}
-  .os-person .os-slot{width:100vw;height:max(330px,44svh)}
-  :is(.os-person,.os-coach) .os-veil{display:block;position:absolute;inset:calc(var(--head-room) + 30px) -40px -40px;background:linear-gradient(transparent,var(--tone) 90px);opacity:0;transition:opacity .4s;pointer-events:none}
-  :is(.os-person,.os-coach):is([data-where=leaving],[data-where=out]) .os-veil{opacity:1}
-  :is(.os-person,.os-coach):is([data-where=leaving],[data-where=out]) .os-phone{pointer-events:none}
+  /* The person steps out of the frame: the screen empties, the phone steps back, and they stand in front of it at twice the size. */
+  .os-person .os-stage{grid-template-rows:auto calc(var(--pw)*.1) auto auto auto}
+  .os-person .os-words{grid-row:1}
+  .os-person .os-phone{grid-area:2/1/5/2;align-self:start;margin-top:12px;z-index:1}
+  .os-person .os-slot{grid-area:3/1/4/2;width:100vw;height:max(380px,57svh)}
+  .os-person .os-more{grid-area:4/1/5/2;z-index:2;width:100%;max-width:620px}
+  .os-person .os-bar{grid-row:5}
+  .os-person .os-more{transition:opacity .3s ease .42s}
+  .os-person:is([data-where=in],[data-where=returning]) .os-more{opacity:0;transition:opacity .16s}
+  .os-person[data-where=in] .os-more{visibility:hidden}
+  .os-person .os-phone .hf-phone{transform-origin:50% 30%;transition:transform .72s cubic-bezier(.32,.02,.18,1)}
+  .os-person .os-phone .a>*{transition:opacity .3s,visibility 0s}
+  .os-person:is([data-where=leaving],[data-where=out]) .os-phone .hf-phone{transform:scale(.84)}
+  .os-person:is([data-where=leaving],[data-where=out]) .os-phone .a>*{opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s}
+  .os-person .os-veil{display:block;position:absolute;inset:calc(var(--pw)*.9) -40px -30px;background:linear-gradient(transparent,var(--tone) 48%);opacity:0;transition:opacity .5s;pointer-events:none}
+  .os-person:is([data-where=leaving],[data-where=out]) .os-veil{opacity:1}
+  .os-person .os-part .a-turn{position:absolute;inset:auto 16px 8px;justify-content:space-between}
+  .os-person .os-part .a-turn p{display:none}
   .os-person .os-more .a-muscles{grid-template-columns:auto auto;justify-content:start;gap:0 18px}
-  .os-person .os-more .a-pick{flex-wrap:nowrap;margin:2px calc(var(--gut)*-1) 0;padding:4px var(--gut);overflow-x:auto}
+  .os-more .a-pick.a-pick,.os-more .a-chips{flex-wrap:nowrap;margin:2px calc(var(--gut)*-1) 0;padding:4px var(--gut);overflow-x:auto;scrollbar-width:none}
+  .os-more .a-chip{flex:none}
 
-  .os-coach .os-slot{width:100%;max-width:470px}
-  .os-coach .os-a{--u:min(1.38px,(100vw - 2*var(--gut))/322)}
+  /* The answer has its own place under the phone's first lines, where today's plan can be seen to change. */
+  .os-coach .os-stage{--room:calc(var(--pw)*1.03);grid-template-rows:auto var(--room) auto auto auto}
+  .os-coach .os-words{grid-row:1}
+  .os-coach .os-phone{grid-area:2/1/5/2;align-self:start;margin-top:12px;z-index:1}
+  .os-coach .os-slot{grid-area:3/1/4/2;width:calc(100vw - 20px);max-width:600px;margin-top:12px}
+  .os-coach .os-part .os-a{--u:min(1.86px,(100vw - 20px)/322)}
+  .os-coach .os-more{grid-area:4/1/5/2;z-index:2;width:100%;max-width:620px;margin-top:12px}
+  .os-coach .os-bar{grid-row:5}
+  .os-coach[data-where=in] .os-more{visibility:hidden}
+  .os-coach .os-veil{display:block;position:absolute;inset:calc(var(--room) - 34px) -40px -40px;background:linear-gradient(transparent,var(--tone) 38px);opacity:0;transition:opacity .4s;pointer-events:none}
+  .os-coach:is([data-where=leaving],[data-where=out]) .os-veil{opacity:1}
+  .os-coach:is([data-where=leaving],[data-where=out]) .os-phone :is(.a-foot,.a-tabs,.a-row:nth-child(n+2),.a-section:nth-of-type(n+2)){visibility:hidden}
 
   .os-rest .os-stage{--clock:min(47vw,300px)}
   .os-rest .os-slot{width:100%;max-width:620px;margin-top:22px}
   .os-rest .os-phone,.os-chart .os-phone{margin-top:26px}
   .os-two button.a-main,.os-two button.a-quiet{flex:1 1 0;padding:8px 12px;font-size:18px}
-  .os-chart .os-slot{width:100%;max-width:680px;height:max(430px,52svh);margin-top:16px}
+  .os-chart .os-slot{width:calc(100vw - 24px);max-width:720px;height:max(430px,52svh);margin-top:16px}
   .os-chart .os-part .os-a{grid-template-rows:auto auto minmax(0,1fr);gap:12px}
   .os-chart .os-part .a-seg button{padding-inline:4px;font-size:16px}
 }
 @media(max-width:1039px) and (min-width:700px){
   .os-stage{--pw:330px}
-  .os-person .os-slot{height:52svh}
 }
 
 /* Without scripts there is nothing to take out, so the words and the phone stand side by side. */

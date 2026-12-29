@@ -1,11 +1,11 @@
 // One day with form: scrolling moves one app through a day. Each moment starts where the one before it ended.
 import {createApp, createPlayer, calm, loadPerson, strip} from './hf-app.mjs';
-import {initial, run, understand} from './hf-model.mjs';
+import {MOVE, initial, run, understand} from './hf-model.mjs';
 import {lightOf} from './hf-screens.mjs';
 
 const $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAll(q)];
 const day = $('[data-day]'), pin = $('[data-pin]'), moments = $$('[data-moment]'), lights = $$('.od-light i:not(.od-rise)'), jumps = $$('[data-jump]'), bar = $('[data-controls]'), tone = $('meta[name=theme-color]');
-const ORDER = moments.map(m => m.dataset.moment), TONES = ['#dfe8ea', '#dcefef', '#f7e6c2', '#d5bd92', '#143a35'], LOOK = {look: 'ink'};
+const ORDER = moments.map(m => m.dataset.moment), TONES = ['#dfe8ea', '#dcefef', '#f7e6c2', '#dfab8a', '#143a35'], LOOK = {look: 'ink'};
 
 /* ---------- The day as the app lives it ---------- */
 const tap = (act, v) => ({tap: {act, v}}), wait = ms => ({wait: ms});
@@ -18,7 +18,7 @@ const finished = ask => { let s = working(ask, '8:15'); while (s.session.phase !
 const write = text => [...[...text].map((_, i) => ({call: {typed: text.slice(0, i + 1)}, wait: 48})), wait(260), {call: {send: 'reach'}}, wait(600), {call: {send: 'press'}}, wait(140), {call: {send: 'done'}}, {act: {act: 'say', v: text}}];
 const DAY = {
   morning: () => ({start: () => initial({clock: '6:40'}), steps: [
-    {still: 'The plan as it stood last night.', wait: 900}, tap('panel', 'place'), wait(420), tap('place', 'hotel'), {still: 'In a hotel room: body weight only.', wait: 1900}, tap('panel', 'minutes'), wait(350), tap('minutes', 25), {still: 'And done in 25 minutes. Undo sits beside the change.', wait: 1600},
+    {still: 'The plan as it stood last night.', wait: 250}, tap('panel', 'place'), wait(260), tap('place', 'hotel'), {still: 'In a hotel room: body weight only.', wait: 1900}, tap('panel', 'minutes'), wait(350), tap('minutes', 25), {still: 'And done in 25 minutes. Undo sits beside the change.', wait: 1600},
   ]}),
   coach: ask => { const text = ask.sore === 'none' ? 'My shoulder is sore' : 'Nothing is sore now'; return {
     start: () => ({...(JSON.stringify(ask) === JSON.stringify(HOTEL) ? run(initial(), [{act: 'place', v: 'hotel'}, {act: 'minutes', v: 25}]) : initial({ask})), clock: '12:30', screen: 'coach'}),
@@ -84,8 +84,16 @@ function show(i, {play = true} = {}) {
 /* ---------- Scrolling ---------- */
 const REST_AT_END = 0.6;
 const step = () => (day.offsetHeight - pin.offsetHeight) / (ORDER.length - 1 + REST_AT_END), top = () => day.getBoundingClientRect().top + scrollY;
+const here = $('.od-here'); let places = [];
+const measure = () => { places = jumps.map(b => [b.offsetLeft + (b.offsetParent === here.offsetParent ? 0 : b.parentElement.offsetLeft), b.offsetWidth]); };
+/** The marker in the row of times moves with every bit of scrolling, so the page answers before the next moment begins. */
+function glide(at) {
+  const last = ORDER.length - 1, far = at <= last ? Math.max(0, at) : last + Math.min(1, Math.max(0, at - last - REST_AT_END) / 0.8), i = Math.min(places.length - 2, Math.floor(far)), k = far - i, e = k * k * (3 - 2 * k), [a, b] = [places[i], places[i + 1]];
+  here.style.setProperty('--x', `${(a[0] + (b[0] - a[0]) * e).toFixed(1)}px`); here.style.setProperty('--w', `${(a[1] + (b[1] - a[1]) * e).toFixed(1)}px`);
+}
 function follow() {
   const at = (scrollY - top()) / step(), i = Math.min(ORDER.length - 1, Math.max(0, Math.round(at)));
+  glide(at);
   if (held !== null) { if (Math.abs(at - held) < 0.06) held = null; else return; }
   show(i); pin.style.setProperty('--drift', Math.max(-0.5, Math.min(0.5, at - i)).toFixed(3));
   if (at > ORDER.length - 1 + REST_AT_END + 0.55) mark('later'); else mark(ORDER[now]);
@@ -98,6 +106,7 @@ function jumpTo(id, smooth = !calm.matches) {
   scrollTo({top: to, behavior: smooth ? 'smooth' : 'instant'});
 }
 for (const type of ['wheel', 'touchmove']) addEventListener(type, () => { held = null; }, {passive: true});
+addEventListener('keydown', e => { if (['PageDown', 'PageUp', 'Home', 'End', 'ArrowDown', 'ArrowUp', ' '].includes(e.key) && !e.target.closest?.('button,a,input')) held = null; });
 
 /* ---------- Setting up ---------- */
 const wanted = new URLSearchParams(location.search).get('show');
@@ -113,6 +122,12 @@ $('[data-try]').addEventListener('click', e => {
   used = true; app.set(initial()); scrollTo({top: 0, behavior: calm.matches ? 'instant' : 'smooth'}); app.find({act: 'panel', v: 'minutes'})?.focus({preventScroll: true});
 });
 new IntersectionObserver(([e]) => { app.live = e.isIntersecting; player.visible = e.isIntersecting; }, {threshold: 0.05}).observe($('[data-phone]'));
+/* Three people, three movements, one hour: still pictures of the same 3D person's three looks. */
+const together = $('[data-together]'), TOGETHER = [['stone', 'biceps-curl', 0.5], ['clay', 'reverse-lunge', 0.5], ['ink', 'calf-raise', 0.5]];
+new IntersectionObserver(([e], me) => {
+  if (!e.isIntersecting) return; me.disconnect();
+  loadPerson().then(f => { if (!f?.snapshot) { together.hidden = true; return; } for (const [look, move, at] of TOGETHER) { const c = f.snapshot({look, move, at, mode: 'still', tone: 'deep', bare: move !== 'biceps-curl'}, 240, 480, 2), box = document.createElement('figure'), name = document.createElement('figcaption'); name.textContent = MOVE[move].name; box.append(c, name); together.append(box); } });
+}, {rootMargin: '600px'}).observe(together);
 calm.addEventListener('change', () => location.reload());
 
 if (calm.matches) {
@@ -120,8 +135,8 @@ if (calm.matches) {
   for (const m of moments) { const host = m.querySelector('[data-strip]'); host.hidden = false; strip(host, sequence(m.dataset.moment), {look: LOOK}); }
   if (wanted) $(`#${CSS.escape(wanted)}`)?.scrollIntoView();
 } else {
-  day.classList.add('is-pinned'); bar.hidden = false;
+  day.classList.add('is-pinned'); document.body.classList.add('is-pinned-page'); bar.hidden = false; measure();
   if (ORDER.includes(wanted) || wanted === 'later') { history.scrollRestoration = 'manual'; if (wanted === 'later') show(ORDER.length - 1); jumpTo(wanted, false); } else follow();
-  addEventListener('scroll', soon, {passive: true}); addEventListener('resize', soon);
+  addEventListener('scroll', soon, {passive: true}); addEventListener('resize', () => { measure(); soon(); }); document.fonts?.ready.then(() => { measure(); soon(); });
 }
 (globalThis.requestIdleCallback ?? setTimeout)(() => loadPerson());

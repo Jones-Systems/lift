@@ -3,7 +3,7 @@ import {heroPage, phone, controls} from './page.mjs';
 
 /** One day, in the order it is lived: what changes in the morning and at noon is what is trained in the afternoon and counted in the evening. */
 export const moments = [
-  ['morning', '6:40', 'AM', 'You wake up in a hotel.', 'Say where you are and how long you have. The list changes, and tells you why.'],
+  ['morning', '6:40', 'AM', 'You wake up in a hotel.', 'Say where you are and how long you have. The list changes, and tells you why.'],
   ['coach', '12:30', 'PM', 'Between meetings, a sore shoulder.', 'Write it the way you would say it. The coach answers with the changed plan.'],
   ['set', '5:40', 'PM', 'Back in the room, the first set.', 'One person to follow, one cue, one button. The muscles at work are a tap away.'],
   ['rest', '5:42', 'PM', 'Rest, and the light comes up.', 'It rises as you recover. Take fifteen seconds more whenever you want them.'],
@@ -21,7 +21,7 @@ export const oneDay = () => heroPage('hero-one-day', {
       <div class="od-intro"><h1 id="od-title">One day with form.</h1><p>A Tuesday away from home, from the first look at the plan to the last.</p></div>
       <div class="od-phone" data-phone>${phone(initial())}</div>
       <ol class="od-moments">${moments.map(moment).join('')}</ol>
-      <div class="od-bar" data-bar hidden><ol class="od-index" aria-label="Times of the day">${moments.map(jump).join('')}<li><button type="button" data-jump="later">Later</button></li></ol></div>
+      <div class="od-bar" data-bar hidden><ol class="od-index" aria-label="Times of the day"><li class="od-here" aria-hidden="true"></li>${moments.map(jump).join('')}<li><button type="button" data-jump="later">Later</button></li></ol></div>
       ${controls()}
     </div>
   </section>

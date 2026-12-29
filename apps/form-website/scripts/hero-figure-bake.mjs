@@ -1,6 +1,7 @@
 // Bakes the 3D person of the Form app into one small text file for the website: public/hf-figure-data.txt.
 //
 //   node scripts/hero-figure-bake.mjs <app folder> <tools folder> [output file]
+//   node scripts/hero-figure-bake.mjs --stills     draws public/hf-figure-stills.css with the website's own figure; needs Playwright
 //
 // <app folder>   apps/form of the branch that holds src/features/shared/figure3d and assets/figure (figure.bin, figure.json, anatomy.json).
 // <tools folder> a folder whose node_modules holds esbuild and meshoptimizer. Neither is needed by the website itself.
@@ -11,6 +12,7 @@
 // muscles, a closed mouth, fewer triangles, and poses stored at about 14 a second.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import zlib from 'node:zlib'; import { createRequire } from 'node:module'; import { fileURLToPath, pathToFileURL } from 'node:url';
 
+if (process.argv[2] === '--stills') { await stills(); process.exit(0); }
 const [app, tools, out = fileURLToPath(new URL('../public/hf-figure-data.txt', import.meta.url))] = process.argv.slice(2);
 if (!app || !tools) { console.error('Usage: node hero-figure-bake.mjs <app folder> <tools folder> [output file]'); process.exit(1); }
 const need = createRequire(path.resolve(tools, 'package.json')), { build } = need('esbuild'), { MeshoptSimplifier } = await import(pathToFileURL(path.resolve(tools, 'node_modules/meshoptimizer/index.js')));
@@ -79,7 +81,7 @@ const hairAt = (x, y, z) => y - curve(LINE, Math.abs(Math.atan2(x, z - 0.03)));
 // ---- clothes: a copy of the body's surface, smoothed until the muscles no longer show, then stood off the skin
 const J = Object.fromEntries(names.map((n, i) => [n, head.bind[i].slice(0, 3)])), armDir = (() => { const d = [0, 1, 2].map((k) => J.ulnaL[k] - J.humL[k]), l = Math.hypot(...d); return d.map((x) => x / l); })();
 const along = (v, o) => (Math.abs(v[o]) - J.humL[0]) * armDir[0] + (v[o + 1] - J.humL[1]) * armDir[1] + (v[o + 2] - J.humL[2]) * armDir[2];
-const CUT = { neck: (v, o) => { const x = v[o]; return mix(1.426 - 1.6 * x * x, 1.367 + 5.8 * x * x, step(-0.035, 0.05, v[o + 2])) + 45 * Math.max(0, Math.abs(x) - 0.07) ** 2 - v[o + 1]; }, hem: 0.838, sleeve: 0.172, waist: 0.9, knee: 0.48, sock: 0.142, shoe: 0.09 };
+const CUT = { neck: (v, o) => { const x = v[o]; return mix(1.426 - 1.6 * x * x, 1.367 + 5.8 * x * x, step(-0.035, 0.05, v[o + 2])) + 45 * Math.max(0, Math.abs(x) - 0.07) ** 2 - v[o + 1]; }, hem: 0.806, sleeve: 0.178, waist: 0.9, knee: 0.5, sock: 0.142, shoe: 0.09 };
 function garment(keep, passes, off) {
   const m = cut(skin, keep), n = count(m), was = m.v.slice(), edge = new Uint8Array(n), seen = new Map();
   for (let i = 0; i < m.f.length; i += 3) for (let k = 0; k < 3; k += 1) { const [a, b] = [m.f[i + k], m.f[i + (k + 1) % 3]], key = Math.min(a, b) * n + Math.max(a, b); seen.set(key, (seen.get(key) ?? 0) + 1); } for (const [key, c] of seen) if (c === 1) edge[Math.floor(key / n)] = edge[key % n] = 1;
@@ -87,20 +89,39 @@ function garment(keep, passes, off) {
   for (let i = 0; i < n; i += 1) { const o = i * W, N = [m.v[o + 3], m.v[o + 4], m.v[o + 5]], l = Math.hypot(...N) || 1; let inside = 0; for (let k = 0; k < 3; k += 1) inside += (was[o + k] - m.v[o + k]) * N[k] / l; const by = Math.max(0, inside) + off(m.v, o); for (let k = 0; k < 3; k += 1) m.v[o + k] += N[k] / l * by; }
   relax(m, 0, 3, 6, (i) => edge[i] ? 0 : 0.5); relax(m, BO, BO + B, 5, 0.5); return m;
 }
-const spread = 0.03;
-let shirt = garment((v, o) => armOf(v, o) > 0.5 ? CUT.sleeve + spread - along(v, o) : Math.min(v[o + 1] - CUT.hem + spread, CUT.neck(v, o) + spread), 60, (v, o) => { const a = armOf(v, o); return mix(0.007 + 0.006 * step(1.2, 0.95, v[o + 1]), 0.008 + 0.008 * step(0.06, 0.17, along(v, o)), step(0.4, 0.9, a)) * (0.45 + 0.55 * step(-0.02, 0.05, CUT.neck(v, o))); });
-{ // Below the chest the cloth falls straight instead of following the waist.
-  const bins = 72, R = new Float32Array(bins), c = new Float32Array(bins), slot = (a) => ((Math.round(a / (2 * Math.PI) * bins) % bins) + bins) % bins, v = shirt.v, n = count(shirt);
-  for (let i = 0; i < n; i += 1) { const o = i * W; if (armOf(v, o) < 0.3 && v[o + 1] > 1.13 && v[o + 1] < 1.2) { const s = slot(Math.atan2(v[o], v[o + 2] - 0.01)); R[s] += Math.hypot(v[o], v[o + 2] - 0.01); c[s] += 1; } }
-  for (let s = 0; s < bins; s += 1) R[s] = c[s] ? R[s] / c[s] : 0; const smooth = R.map((_, s) => { let t = 0; for (let k = -4; k <= 4; k += 1) t += R[(s + k + bins) % bins]; return t / 9; });
-  for (let i = 0; i < n; i += 1) { const o = i * W; if (armOf(v, o) > 0.4) continue; const x = v[o], z = v[o + 2] - 0.01, r = Math.hypot(x, z), a = Math.atan2(x, z) / (2 * Math.PI) * bins, s = Math.floor(a), f = a - s, want = mix(smooth[(s + bins) % bins], smooth[(s + 1 + bins) % bins], f), k = 0.8 * step(1.2, 1.03, v[o + 1]);
-    const fold = 0.0035 * step(1.2, 0.9, v[o + 1]) * noise(a * 0.42 + v[o + 1] * 2.2, v[o + 1] * 4.5, 3) + 0.0018 * noise(x * 26, v[o + 1] * 12, z * 26), to = Math.max(r, mix(r, want * 0.985, k)) + fold; v[o] *= to / r; v[o + 2] = 0.01 + z * to / r; }
+/**
+ * Loose cloth round a trunk or a leg. In every slice the cloth spans hollows, as the shortest band round the body would (its convex
+ * outline), and below its widest place it hangs, so what is underneath does not show. Returns the cloth's distance from the axis.
+ */
+function hang(who, axis, y0, y1, ease, slope) {
+  const T = 96, dy = 0.008, n = Math.ceil((y1 - y0) / dy) + 1, slices = Array.from({ length: n }, () => []), v = skin.v;
+  for (let i = 0; i < fig.count; i += 1) { const o = i * W; if (v[o + 1] < y0 - dy || v[o + 1] > y1 + dy || !who(v, o)) continue; const k = Math.round((v[o + 1] - y0) / dy), [cx, cz] = axis(v[o + 1]); for (const j of [k - 1, k, k + 1]) if (j >= 0 && j < n) slices[j].push([v[o] - cx, v[o + 2] - cz]); }
+  let R = slices.map((pts, j) => { const add = ease(y0 + j * dy); pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const half = (list) => { const h = []; for (const p of list) { while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (p[1] - h.at(-2)[1]) - (h.at(-1)[1] - h.at(-2)[1]) * (p[0] - h.at(-2)[0]) <= 0) h.pop(); h.push(p); } h.pop(); return h; }, hull = [...half(pts), ...half([...pts].reverse())];
+    return Float64Array.from({ length: T }, (_, t) => { const a = t / T * 2 * Math.PI, d = [Math.sin(a), Math.cos(a)]; let far = 0; hull.forEach((p, i) => { const q = hull[(i + 1) % hull.length], e = [q[0] - p[0], q[1] - p[1]], det = d[0] * e[1] - d[1] * e[0]; if (Math.abs(det) < 1e-9) return; const s = (p[0] * e[1] - p[1] * e[0]) / det, u = (p[0] * d[1] - p[1] * d[0]) / det; if (u >= -1e-6 && u <= 1 + 1e-6) far = Math.max(far, s); }); return far + add; }); });
+  for (let j = n - 2; j >= 0; j -= 1) for (let t = 0; t < T; t += 1) R[j][t] = Math.max(R[j][t], R[j + 1][t] - slope * dy);
+  for (let pass = 0; pass < 14; pass += 1) R = R.map((r, j) => r.map((x, t) => 0.4 * x + 0.15 * (r[(t + 1) % T] + r[(t + T - 1) % T] + R[Math.max(0, j - 1)][t] + R[Math.min(n - 1, j + 1)][t])));
+  return (x, y, z) => { const [cx, cz] = axis(y), a = (Math.atan2(x - cx, z - cz) / (2 * Math.PI) + 1) % 1 * T, f = clamp((y - y0) / dy, 0, n - 1.001), t = Math.floor(a), j = Math.floor(f), u = a - t, w = f - j; return { r: mix(mix(R[j][t % T], R[j][(t + 1) % T], u), mix(R[j + 1][t % T], R[j + 1][(t + 1) % T], u), w), cx, cz, a: a / T }; };
 }
+const spread = 0.03, trunkAxis = () => [0, 0.012], legAxis = (S) => (y) => { const k = (0.862 - y) / 0.405; return [S * mix(0.088, 0.137, k), mix(0.012, -0.012, k)]; };
+let shirt = garment((v, o) => armOf(v, o) > 0.5 ? CUT.sleeve + spread - along(v, o) : Math.min(v[o + 1] - CUT.hem + spread, CUT.neck(v, o) + spread), 90, (v, o) => { const a = armOf(v, o); return mix(0.008, 0.007 + 0.013 * step(0.05, 0.17, along(v, o)), step(0.4, 0.9, a)) * (0.35 + 0.65 * step(-0.01, 0.06, CUT.neck(v, o))); });
+{ const v = shirt.v, cloth = hang((w, o) => armOf(w, o) < 0.04, trunkAxis, CUT.hem - spread, 1.19, (y) => 0.007 + 0.006 * step(1.15, 0.9, y), 0.11);
+  for (let i = 0; i < count(shirt); i += 1) { const o = i * W, w = step(0.3, 0.04, armOf(v, o)) * step(1.27, 1.13, v[o + 1]); if (!w) continue; const [x, y, z] = [v[o], v[o + 1], v[o + 2]], c = cloth(x, y, z), now = Math.hypot(x - c.cx, z - c.cz);
+    // A few soft folds: long ones that fall from the chest and the back, wider towards the hem.
+    const deep = step(1.24, 0.88, y), fold = deep * (0.0042 * noise(c.a * 15 + 0.6 * noise(c.a * 6, y * 4, 1), y * 2.3, 5) + 0.0016 * noise(c.a * 30, y * 5, 9)), to = mix(now, c.r + fold, w) / now; v[o] = c.cx + (x - c.cx) * to; v[o + 2] = c.cz + (z - c.cz) * to; }
+  relax(shirt, 0, 3, 14, 0.5); relax(shirt, BO, BO + B, 24, 0.5); }
 shirt = paint(normals(cut(shirt, (v, o) => armOf(v, o) > 0.5 ? CUT.sleeve - along(v, o) : Math.min(v[o + 1] - CUT.hem, CUT.neck(v, o)))), 2);
-let shorts = garment((v, o) => armOf(v, o) > 0.5 ? -1 : Math.min(CUT.waist + spread - v[o + 1], v[o + 1] - CUT.knee + 0.03), 45, (v, o) => 0.008 + 0.017 * step(0.86, 0.56, v[o + 1]) + 0.0025 * noise(v[o] * 30, v[o + 1] * 11, v[o + 2] * 30));
-{ // The legs of the shorts swing from the hip, so they do not fold in behind a bent knee.
-  const v = shorts.v, id = Object.fromEntries(names.map((n, i) => [n, BO + i])); for (let i = 0; i < count(shorts); i += 1) for (const S of 'LR') for (const b of ['tib', 'pat', 'kneeH']) { v[i * W + id['fem' + S]] += v[i * W + id[b + S]]; v[i * W + id[b + S]] = 0; } }
+let shorts = garment((v, o) => armOf(v, o) > 0.5 ? -1 : Math.min(CUT.waist + spread - v[o + 1], v[o + 1] - CUT.knee + spread), 60, () => 0.008);
+{ const v = shorts.v, id = Object.fromEntries(names.map((n, i) => [n, BO + i])), hips = hang((w, o) => armOf(w, o) < 0.3, trunkAxis, 0.74, 0.94, () => 0.006, 0.02), legs = [1, -1].map((S) => hang((w, o) => armOf(w, o) < 0.3 && w[o] * S > 0, legAxis(S), CUT.knee - spread, 0.78, (y) => 0.011 + 0.004 * step(0.72, 0.55, y), 0.1));
+  for (let i = 0; i < count(shorts); i += 1) { const o = i * W, [x, y, z] = [v[o], v[o + 1], v[o + 2]], S = x > 0 ? 1 : -1, k = step(0.785, 0.735, y), under = step(-0.75, -0.35, v[o + 4]), put = (c, f) => { const now = Math.hypot(x - c.cx, z - c.cz) || 1, to = (c.r + f) / now; return [c.cx + (x - c.cx) * to, c.cz + (z - c.cz) * to]; };
+    const leg = legs[S > 0 ? 0 : 1](x, y, z), a = put(hips(x, y, z), 0), b = put(leg, 0.0028 * noise(leg.a * 13 + S, y * 4, 2) * step(0.74, 0.6, y)); b[0] = S * Math.max(0.003, b[0] * S); const w = Math.max(under, step(0.75, 0.72, y)); v[o] = mix(x, mix(a[0], b[0], k), w); v[o + 2] = mix(z, mix(a[1], b[1], k), w); v[o + 1] -= 0.018 * (1 - w); }
+  relax(shorts, 0, 3, 16, 0.5); relax(shorts, BO, BO + B, 16, 0.5);
+  // The legs of the shorts swing from the hip, so they do not fold in behind a bent knee.
+  for (let i = 0; i < count(shorts); i += 1) for (const S of 'LR') for (const b of ['tib', 'pat', 'kneeH']) { v[i * W + id['fem' + S]] += v[i * W + id[b + S]]; v[i * W + id[b + S]] = 0; } }
 shorts = paint(normals(cut(shorts, (v, o) => Math.min(CUT.waist - v[o + 1], v[o + 1] - CUT.knee))), 3);
+// Muscle colours on the clothes keep clear of the groin and the front of the pelvis, and fade out softly at every border.
+for (const m of [shirt, shorts]) { const at = (n) => GR + groups.indexOf(n), v = m.v; for (let i = 0; i < count(m); i += 1) { const o = i * W, [x, y, z] = [Math.abs(v[o]), v[o + 1], v[o + 2]], inward = -v[o + 3] * Math.sign(v[o]), behind = step(0.035, -0.02, z); if (y > 1.05) continue;
+    v[o + at('quads')] *= step(0.735, 0.645, y) * step(0.8, 0.45, inward); v[o + at('sartorius')] = 0; v[o + at('adductors')] = step(0.45, 0.8, inward) * step(0.69, 0.62, y) * step(0.5, 0.56, y) * step(0.05, 0.025, Math.abs(z - 0.004)); v[o + at('gluteMax')] *= behind; v[o + at('gluteMed')] *= step(0.07, 0.125, x) * step(0.06, 0.02, z); v[o + at('hams')] *= step(0.76, 0.69, y) * step(0.02, -0.01, z); }
+  relax(m, GR, GR + G, 12, 0.6); }
 const sock = paint(normals(garment((v, o) => armOf(v, o) > 0.5 ? -1 : Math.min(CUT.sock - v[o + 1], v[o + 1] - CUT.shoe + 0.028), 6, () => 0.0022)), 4);
 
 // ---- shoes: a plain trainer drawn round the measured foot. Along the foot from the heel, and across it, in metres.
@@ -126,6 +147,7 @@ const shoe = join(trainer('L'), trainer('R'));
 // ---- what still shows of the skin, with the hair raised on it
 { const v = skin.v; for (let i = 0; i < fig.count; i += 1) { const o = i * W, [x, y, z] = [v[o], v[o + 1], v[o + 2]]; v[o + MAT] = 0; if (y < 1.46 || armOf(v, o) > 0) continue; const h = hairAt(x, y, z), k = step(-0.001, 0.022, h); v[o + MAT] = clamp(0.5 + h / 0.012);
   if (k) { const top = step(1.585, 1.675, y), back = step(0.02, -0.05, z), clump = noise(x * 55 + 3, y * 30, z * 38) * 0.6 + noise(x * 130, y * 60, z * 90) * 0.4, by = k * (mix(0.0055, 0.0165, top) - 0.003 * back * (1 - top) + 0.004 * top * step(0.03, 0.1, z) + clump * mix(0.0008, 0.0026, top)); v[o] += v[o + 3] * by; v[o + 1] += v[o + 4] * by; v[o + 2] += v[o + 5] * by; } } normals(skin); }
+for (let i = 0; i < fig.count; i += 1) if (skin.v[i * W + 1] < 0.6) skin.v[i * W + GR + groups.indexOf('quads')] = 0;
 const neck = cut(skin, (v, o) => armOf(v, o) > 0.4 || v[o + 1] < 1.2 ? -1 : spread - CUT.neck(v, o)), arms = cut(skin, (v, o) => armOf(v, o) > 0.6 ? along(v, o) - CUT.sleeve + spread : -1), shins = cut(skin, (v, o) => armOf(v, o) > 0.5 ? -1 : Math.min(CUT.knee + spread - v[o + 1], v[o + 1] - CUT.sock + 0.01));
 
 // ---- fewer triangles, where nobody sees the difference
@@ -135,7 +157,7 @@ function fewer(m, error, turn) {
   const [f] = MeshoptSimplifier.simplifyWithAttributes(m.f, p, 3, a, 4, [turn, turn, turn, turn], null, 12, error, ['ErrorAbsolute', 'Prune']);
   const id = new Int32Array(n).fill(-1), order = []; for (const i of f) if (id[i] < 0) { id[i] = order.length; order.push(i); } const v = new Float32Array(order.length * W); order.forEach((i, k) => v.set(m.v.subarray(i * W, i * W + W), k * W)); return { v, f: f.map((i) => id[i]) };
 }
-const PARTS = { neck: [neck, 0.00042, 0.0018], arms: [arms, 0.0011, 0.0022], shins: [shins, 0.0016, 0.004], shirt: [shirt, 0.0011, 0.005], shorts: [shorts, 0.0011, 0.005], sock: [sock, 0.0016, 0.003], shoe: [shoe, 0.0009, 0.003] };
+const PARTS = { neck: [neck, 0.00042, 0.0018], arms: [arms, 0.0011, 0.0022], shins: [shins, 0.0016, 0.004], shirt: [shirt, 0.0009, 0.0045], shorts: [shorts, 0.0008, 0.0045], sock: [sock, 0.0016, 0.003], shoe: [shoe, 0.0009, 0.003] };
 const parts = Object.entries(PARTS).map(([id, [m, e, t]]) => { const s = fewer(m, e, t); console.log(id.padEnd(8), m.f.length / 3, '->', s.f.length / 3, 'triangles,', count(s), 'points'); return s; });
 const N = parts.reduce((n, m) => n + count(m), 0), index = []; { let o = 0; for (const m of parts) { for (const i of m.f) index.push(i + o); o += count(m); } }
 const V = new Float32Array(N * W); { let o = 0; for (const m of parts) { V.set(m.v, o); o += m.v.length; } }
@@ -179,3 +201,16 @@ const note = 'Form 3D person, made by scripts/hero-figure-bake.mjs. Body: Human 
 fs.writeFileSync(out, [note, JSON.stringify(info), packed.toString('base64'), ''].join('\n'));
 console.log(`${index.length / 3} triangles, ${N} points, ${raw.length} bytes raw, ${fs.statSync(out).size} bytes in ${path.basename(out)}`); if (process.env.SIZES) { for (const [k, [o, l]] of Object.entries(views)) process.stdout.write(`${k}:${l}>${zlib.deflateRawSync(raw.subarray(o, o + l), { level: 9 }).length} `); console.log(); }
 fs.rmSync(path.dirname(tmp), { recursive: true });
+
+/** The still pictures people see before the 3D person has loaded, or instead of it. */
+async function stills() {
+  const { chromium } = createRequire(import.meta.url)('playwright'), http = await import('node:http'), dir = fileURLToPath(new URL('../public/', import.meta.url)), AT = { 'back-squat': 0.42, 'bent-over-row': 0.42, 'bench-press': 0.3, 'push-up': 0.36, 'romanian-deadlift': 0.42, 'reverse-lunge': 0.5, 'overhead-press': 0.42, 'lateral-raise': 0.38, 'biceps-curl': 0.36, 'calf-raise': 0.38, standing: 0 };
+  const server = http.createServer((q, a) => { const f = path.join(dir, path.basename(q.url)); if (q.url === '/') { a.setHeader('content-type', 'text/html'); a.end('<!doctype html>'); } else if (fs.existsSync(f)) { a.setHeader('content-type', f.endsWith('.mjs') ? 'text/javascript' : 'text/plain'); a.end(fs.readFileSync(f)); } else { a.statusCode = 404; a.end(); } }); await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
+  const browser = await chromium.launch(), page = await browser.newPage(); await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  const made = await page.evaluate(async (AT) => {
+    const { loadFigure } = await import('/hf-figure.mjs'), figure = await loadFigure(); if (!figure) throw new Error('No figure');
+    return Object.entries(AT).map(([id, at]) => { const o = id === 'standing' ? { mode: 'rest' } : { move: id, mode: 'still', at }, [w, h] = figure.shape(o, 440); let q = 0.82, url; do { url = figure.snapshot({ ...o, look: 'stone' }, w, h, 1).toDataURL('image/webp', q); q -= 0.06; } while (url.length > 15800 && q > 0.4); return [id, w, h, url]; });
+  }, AT); await browser.close(); server.close();
+  const css = ['/* Still pictures of the 3D person, drawn by hf-figure.mjs. Made by scripts/hero-figure-bake.mjs --stills. Credits: see hf-figure.mjs. */', '.hf-poster { background-position: 50% 74%; background-repeat: no-repeat; background-size: contain; }', ...made.map(([id, , , url]) => `.hf-poster-${id} { background-image: url("${url}"); }`), '']; fs.writeFileSync(path.join(dir, 'hf-figure-stills.css'), css.join('\n'));
+  for (const [id, w, h, url] of made) console.log(id.padEnd(18), `${w} x ${h}`, `${Math.round((url.length - 23) * 0.75 / 102.4) / 10} KB`); console.log('hf-figure-stills.css', fs.statSync(path.join(dir, 'hf-figure-stills.css')).size, 'bytes');
+}

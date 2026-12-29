@@ -1,6 +1,6 @@
 // Out of the screen: the important part of each feature leaves the phone, works at full size, and settles back.
 // The large part and the phone are one app. Both are drawn from the same state with the same templates, so a tap on either changes both.
-import {createApp, createPlayer, calm, loadPerson, stand, strip, morph} from './hf-app.mjs';
+import {createApp, createPlayer, calm, figureReady, loadPerson, stand, strip, morph} from './hf-app.mjs';
 import {MOVE, ASKS, initial, run, current, clock, suggestions} from './hf-model.mjs';
 import {movesFigure, muscleList, changeCard, chart, measures, headline, lightOf, setLine, icon, esc} from './hf-screens.mjs';
 
@@ -15,11 +15,11 @@ const SHORT_LIST = ['back-squat', 'bent-over-row', 'overhead-press', 'push-up', 
 const offered = s => SHORT_LIST.includes(s.move) ? SHORT_LIST : [...SHORT_LIST.slice(0, 5), s.move];
 function restPart(s) {
   const n = s.session, item = current(s);
-  if (n.phase === 'done') return large(`<p class="os-rest-say">Every set is logged</p><p class="os-clock is-word" data-key="big">Done</p><div class="os-two" data-key="two">${button('again', undefined, 'Rest once more', 'class="a-main"')}</div>`);
-  if (n.phase === 'set') return large(`<p class="os-rest-say">Set ${n.set} of ${item.sets}</p><p class="os-clock is-word" data-key="big">${esc(item.name)}</p><p class="os-next" data-key="next"><b>${esc(setLine({...item, reps: n.reps, lb: n.lb}, s.units))}</b> ${esc(item.cue)}</p><div class="os-two" data-key="two">${button('log', undefined, `Log set ${n.set}`, 'class="a-main"')}</div>`);
+  if (n.phase === 'done') return large(`<p class="os-clock is-word" data-key="big">Done</p><p class="os-next" data-key="next">Every set is logged.</p><div class="os-two" data-key="two">${button('again', undefined, 'Rest once more', 'class="a-main"')}</div>`);
+  if (n.phase === 'set') return large(`<p class="os-clock is-word" data-key="big">${esc(item.name)}</p><p class="os-next" data-key="next"><b>Set ${n.set} of ${item.sets}</b> ${esc(setLine({...item, reps: n.reps, lb: n.lb}, s.units))}</p><div class="os-two" data-key="two">${button('log', undefined, `Log set ${n.set}`, 'class="a-main"')}</div>`);
   const same = n.set < item.sets, next = same ? item : s.plan.items[n.move + 1], line = same ? setLine({...item, reps: n.reps, lb: n.lb}, s.units) : setLine(next, s.units);
-  return large(`<p class="os-rest-say" role="status">${n.left <= 0 ? 'Ready when you are' : 'Rest'}</p><p class="os-clock" data-key="big" role="timer" aria-label="${Math.ceil(n.left)} seconds of rest left">${clock(n.left)}</p>
-    <p class="os-next" data-key="next"><b>Next</b> ${same ? `Set ${n.set + 1} of ${item.sets}` : esc(next.name)}, ${esc(line)}</p><div class="os-two" data-key="two">${button('more-rest', 15, '15 seconds more', 'class="a-quiet"')}${button('next', undefined, same ? `Start set ${n.set + 1}` : `Start ${esc(next.name.toLowerCase())}`, 'class="a-main"')}</div>`);
+  return large(`<p class="os-clock" data-key="big" role="timer" aria-label="${Math.ceil(n.left)} seconds of rest left">${clock(n.left)}</p>
+    <p class="os-next" data-key="next" role="status"><b>${n.left <= 0 ? 'Ready when you are.' : 'Next'}</b> ${same ? `Set ${n.set + 1} of ${item.sets}` : esc(next.name)}, ${esc(line)}</p><div class="os-two" data-key="two">${button('more-rest', 15, '15 seconds more', 'class="a-quiet"')}${button('next', undefined, same ? `Start set ${n.set + 1}` : `Start ${esc(next.name.toLowerCase())}`, 'class="a-main"')}</div>`);
 }
 const resting = () => run(initial({clock: '6:55'}), [{act: 'start'}, {act: 'log'}]);
 const SCENES = {
@@ -29,7 +29,7 @@ const SCENES = {
     more: s => large(`${muscleList(s)}<div class="a-pick" data-key="pick" role="group" aria-label="Choose a movement">${offered(s).map(id => button('open-move', id, esc(MOVE[id].name), `class="a-chip" aria-pressed="${s.move === id}" data-key="m-${id}"`)).join('')}</div>`),
     from: g => g.querySelector('.a-moves .a-fig'), anchor: p => p.querySelector('.a-fig'),
     seq: {id: 'os-person', start: () => initial({screen: 'moves', move: 'back-squat', clock: '6:48'}), steps: [
-      wait(700), {...lift, still: 'The working muscles, while they work.'}, wait(FLIGHT + 1700), tap('turn', 0.7), wait(650), tap('turn', 0.7), wait(1000), tap('focus', 'Glutes'), {still: 'Tap a name to see just that one.', wait: 2300}, tap('open-move', 'bent-over-row'), {still: 'Any movement, from any side.', wait: 2400},
+      wait(300), {...lift, still: 'The working muscles, while they work.'}, wait(FLIGHT + 1700), tap('turn', 0.7), wait(650), tap('turn', 0.7), wait(1000), tap('focus', 'Glutes'), {still: 'Tap a name to see just that one.', wait: 2300}, tap('open-move', 'bent-over-row'), {still: 'Any movement, from any side.', wait: 2400},
     ]},
   },
   rest: {
@@ -58,6 +58,7 @@ const SCENES = {
     ]},
   },
 };
+const still = (r, frame, box, k) => ({left: box.left + (r.left - frame.left) / k, top: box.top + (r.top - frame.top) / k, width: r.width / k, height: r.height / k});
 const among = (box, {act, v}) => [...box.querySelectorAll(`[data-act="${act}"]`)].find(b => v === undefined || b.dataset.v === String(v));
 
 /* ---------- One scene: a phone, its large part, and the way between them ---------- */
@@ -87,14 +88,16 @@ function createScene(root) {
     liftButton.hidden = !is.has(s);
     if (id === 'coach' && action?.act === 'answer' && is.has(s) && active) liftOut();
   }
-  const figureOut = () => { if (active) stand(part.querySelector('[data-fig]'), LOOK); };
+  const figureOut = () => { if (active) carry(() => stand(part.querySelector('[data-fig]'), LOOK)); };
+  /** One person, not two: the pose and the side you turned them to go along from one place to the other. */
+  function carry(move) { const f = figureReady(), was = f?.host, {t, yaw} = was ?? {}; move(); if (was && f.host && f.host !== was && f.host.o.move === was.o.move && f.host.o.mode === was.o.mode) { f.host.t = t; f.host.yaw = yaw; f.paint?.(); } }
 
-  /** Where the large part would have to be, and how small, to sit exactly on its place in the phone. */
+  /** Where the large part would have to be, and how small, to sit exactly on its place in the phone, once the phone has come forward again. */
   function home() {
-    const from = is.from(app.glass) ?? app.glass, r = from.getBoundingClientRect(), base = slot.getBoundingClientRect(), a = is.anchor(part); if (!a || !r.width) return 'translate(0px,0px) scale(.6)';
+    const box = q('.os-phone').getBoundingClientRect(), frame = q('.hf-phone').getBoundingClientRect(), back = frame.width / box.width || 1, seen = (is.from(app.glass) ?? app.glass).getBoundingClientRect(), r = still(seen, frame, box, back), base = slot.getBoundingClientRect(), a = is.anchor(part); if (!a || !r.width) return 'translate(0px,0px) scale(.6)';
     let x = 0, y = 0; for (let n = a; n && n !== part; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
     const w = a.offsetWidth, h = a.offsetHeight, feet = is.fit === 'feet', k = feet ? Math.min(r.width / w, r.height / h) : r.width / w;
-    const left = feet ? r.left + r.width / 2 - k * (x + w / 2) : r.left - k * x, top = feet ? r.bottom - k * (y + h) : r.top - k * y;
+    const left = feet ? r.left + r.width / 2 - k * (x + w / 2) : r.left - k * x, top = feet ? r.top + r.height - k * (y + h) : r.top - k * y;
     return `translate(${(left - base.left).toFixed(1)}px,${(top - base.top).toFixed(1)}px) scale(${k.toFixed(4)})`;
   }
   const at = to => { where = to; root.dataset.where = to; slot.inert = to === 'in'; };
@@ -109,7 +112,7 @@ function createScene(root) {
   function land(now = calm.matches) {
     if (where === 'in' || (where === 'returning' && !now)) return; clearTimeout(landing);
     if (slot.contains(document.activeElement)) liftButton.focus({preventScroll: true});
-    const done = () => { at('in'); part.style.transform = ''; app.live = active; if (active) app.showPerson(); };
+    const done = () => { at('in'); part.style.transform = ''; carry(() => { app.live = active; if (active) app.showPerson(); }); };
     if (now) { done(); return; }
     atHome(); at('returning'); part.style.transform = home(); landing = setTimeout(done, FLIGHT + 40);
   }

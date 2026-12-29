@@ -17,7 +17,7 @@
 .a h2{font:700 calc(var(--u)*29*var(--t))/1.08 var(--head);letter-spacing:-.015em}
 .a b{font-weight:600}
 .a-status{position:absolute;inset:0 0 auto;z-index:3;display:flex;justify-content:space-between;padding:calc(var(--u)*13) calc(var(--u)*26) 0;pointer-events:none;font-size:calc(var(--u)*13);font-weight:600;color:var(--soft)}
-.a-view{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden auto;overscroll-behavior:auto;scrollbar-width:none;padding:calc(var(--u)*36) calc(var(--u)*20) 0;-webkit-mask-image:linear-gradient(transparent calc(var(--u)*12),#000 calc(var(--u)*38));mask-image:linear-gradient(transparent calc(var(--u)*12),#000 calc(var(--u)*38));animation:a-in .26s ease-out both}
+.a-view{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden auto;overscroll-behavior:auto;scrollbar-width:none;padding:calc(var(--u)*41) calc(var(--u)*20) 0;-webkit-mask-image:linear-gradient(transparent calc(var(--u)*28),#000 calc(var(--u)*42));mask-image:linear-gradient(transparent calc(var(--u)*28),#000 calc(var(--u)*42));animation:a-in .26s ease-out both}
 .a-view::-webkit-scrollbar{display:none}
 @keyframes a-in{from{opacity:0}}
 @keyframes a-rise{from{opacity:0;transform:translateY(8px)}}
@@ -158,7 +158,7 @@ div.a-coach{animation:a-rise .3s ease-out}
 .a[data-screen=moves]{background:radial-gradient(90% 46% at 50% 42%,#fff6df,transparent 74%),linear-gradient(#dfeae7,var(--paper) 78%)}
 .a-moves{display:flex;flex:1;flex-direction:column;min-height:0;padding-top:calc(var(--u)*10)}
 .a-moves .a-fig{flex:1;min-height:calc(var(--u)*220);margin:0 calc(var(--u)*-20);cursor:grab}
-.a-turn{display:flex;align-items:center;justify-content:space-between;margin:calc(var(--u)*-22) calc(var(--u)*-6) 0;font-size:calc(var(--u)*15*var(--t));color:var(--soft)}
+.a-turn{display:flex;align-items:center;justify-content:space-between;margin:calc(var(--u)*-10) calc(var(--u)*-6) 0;font-size:calc(var(--u)*15*var(--t));color:var(--soft)}
 .a-muscles p{display:flex;flex-wrap:wrap;align-items:center;gap:0 calc(var(--u)*4)}
 .a-muscles p>span{flex-basis:100%;font-size:calc(var(--u)*15*var(--t));color:var(--soft)}
 .a .a-muscle{min-height:calc(var(--u)*44);padding:0 calc(var(--u)*14);margin-left:calc(var(--u)*-14);border-radius:calc(var(--u)*22);font-weight:600;font-size:calc(var(--u)*18*var(--t))}

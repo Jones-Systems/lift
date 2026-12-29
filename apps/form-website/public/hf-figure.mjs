@@ -12,10 +12,10 @@ const FOV = 0.27, SHADOW = 1024, TURN = 0.0095, BREATH = 7.2, BAR = { plates: 0.
 /** Every movement: its name, one thing to think about, the muscles in everyday words, and where the camera starts [turn, height, closeness]. */
 export const MOVES = {
   'back-squat': { name: 'Back squat', cue: 'Sit between your feet.', main: ['Quads', 'Glutes'], help: ['Inner thighs', 'Lower back'], view: [0.72, 0.1, 1] },
-  'bent-over-row': { name: 'Bent-over row', cue: 'Pull toward your belly.', main: ['Lats', 'Mid back'], help: ['Rear shoulders', 'Biceps', 'Lower traps'], view: [0.95, 0.12, 1] },
-  'bench-press': { name: 'Bench press', cue: 'Lower with control.', main: ['Chest', 'Triceps'], help: ['Front shoulders'], view: [1.02, 0.24, 1] },
+  'bent-over-row': { name: 'Bent-over row', cue: 'Pull toward your belly.', main: ['Lats', 'Mid back'], help: ['Rear shoulders', 'Biceps', 'Lower traps'], view: [2.2, 0.22, 1] },
+  'bench-press': { name: 'Bench press', cue: 'Lower with control.', main: ['Chest', 'Triceps'], help: ['Front shoulders'], view: [2.4, 0.42, 1] },
   'push-up': { name: 'Push-up', cue: 'Keep one long line.', main: ['Chest', 'Triceps'], help: ['Front shoulders', 'Side ribs'], view: [1.02, 0.14, 1] },
-  'romanian-deadlift': { name: 'Romanian deadlift', cue: 'Send your hips back.', main: ['Hamstrings', 'Glutes'], help: ['Lower back', 'Inner thighs'], view: [1.0, 0.1, 1] },
+  'romanian-deadlift': { name: 'Romanian deadlift', cue: 'Send your hips back.', main: ['Hamstrings', 'Glutes'], help: ['Lower back', 'Inner thighs'], view: [2.2, 0.13, 1] },
   'reverse-lunge': { name: 'Reverse lunge', cue: 'Drop straight down.', main: ['Quads', 'Glutes'], help: ['Side glutes', 'Inner thighs', 'Hamstrings'], view: [0.95, 0.09, 1] },
   'overhead-press': { name: 'Overhead press', cue: 'Ribs down, legs still.', main: ['Front shoulders', 'Side shoulders', 'Triceps'], help: ['Upper traps', 'Lower traps', 'Side ribs'], view: [0.5, 0.07, 1] },
   'lateral-raise': { name: 'Lateral raise', cue: 'Stop at shoulder height.', main: ['Side shoulders'], help: ['Front shoulders', 'Upper traps', 'Side ribs', 'Rotator cuff'], view: [0.32, 0.07, 1] },
@@ -25,11 +25,11 @@ export const MOVES = {
 const STANDING = [0.42, 0.06, 1];
 const NAME = { abs: 'Abs', adductors: 'Inner thighs', biceps: 'Biceps', calves: 'Calves', cuff: 'Rotator cuff', deltFront: 'Front shoulders', deltRear: 'Rear shoulders', deltSide: 'Side shoulders', erectors: 'Lower back', forearm: 'Forearms', gluteMax: 'Glutes', gluteMed: 'Side glutes', hams: 'Hamstrings', lats: 'Lats', obliques: 'Obliques', pecs: 'Chest', quads: 'Quads', rhomboids: 'Mid back', serratus: 'Side ribs', trapLower: 'Lower traps', trapMid: 'Mid back', trapUpper: 'Upper traps', triceps: 'Triceps' };
 
-/** Three people in calm clothes. `grey` is the share of grey hairs. */
+/** Three people in calm clothes, about 60, 70 and 55 years old. `grey` is the share of grey hairs; `build` a fuller waist, slimmer arms and slimmer legs, in metres. */
 export const LOOKS = {
-  stone: { skin: '#c99f88', lip: '#a8645a', iris: '#3d2c22', hair: '#3a302a', silver: '#a7a29a', grey: 0.42, shirt: '#c9c0ae', shorts: '#2c3b43', sock: '#e4dfd3', shoe: '#3b4245', sole: '#e6e1d6' },
-  ink: { skin: '#7c5a48', lip: '#7a4440', iris: '#24180f', hair: '#4a4542', silver: '#c4c0b9', grey: 0.86, shirt: '#33445c', shorts: '#8f8b80', sock: '#d9d4c8', shoe: '#d8d2c5', sole: '#f0ece2' },
-  clay: { skin: '#b48769', lip: '#98584c', iris: '#2c1d13', hair: '#251c18', silver: '#8d857c', grey: 0.07, shirt: '#97705f', shorts: '#26423b', sock: '#38423f', shoe: '#2f3836', sole: '#d9d3c6' },
+  stone: { build: [0.012, 0.001, 0.001], skin: '#c99f88', lip: '#a8645a', iris: '#3d2c22', hair: '#3a302a', silver: '#a7a29a', grey: 0.42, shirt: '#c9c0ae', shorts: '#2c3b43', sock: '#e4dfd3', shoe: '#3b4245', sole: '#e6e1d6' },
+  ink: { build: [0.008, 0.004, 0.003], skin: '#7c5a48', lip: '#7a4440', iris: '#24180f', hair: '#4a4542', silver: '#c4c0b9', grey: 0.86, shirt: '#33445c', shorts: '#8f8b80', sock: '#d9d4c8', shoe: '#d8d2c5', sole: '#f0ece2' },
+  clay: { build: [0.026, 0, -0.001], skin: '#b48769', lip: '#98584c', iris: '#2c1d13', hair: '#2b211c', silver: '#968e85', grey: 0.24, shirt: '#97705f', shorts: '#26423b', sock: '#38423f', shoe: '#2f3836', sole: '#d9d3c6' },
 };
 const MUSCLE = { main: ['#b5705c', '#a43a26'], help: ['#7394a5', '#28647f'] };
 const DEFAULTS = { move: 'back-squat', mode: 'play', at: 0, speed: 1, look: 'stone', muscles: false, focus: null, yaw: null, turnable: true, tone: 'light', zoom: 1, calm: false, bare: false };
@@ -49,14 +49,17 @@ float lit(vec3 q){ vec2 p=q.xy*S-.5, f=fract(p), a=(floor(p)+.5)/S; float e=1./S
 const HEAD = '#version 300 es\nprecision highp float; precision highp sampler2D;\n';
 const VS = `${HEAD}
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in uvec4 aBone; layout(location=3) in vec4 aWeight; layout(location=4) in vec4 aKind; layout(location=5) in uvec4 aGroup; layout(location=6) in vec4 aShare;
-uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4], uSwell[2]; uniform vec4 uWork[32]; uniform float uBreath, uSide;
+uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4], uSwell[2]; uniform vec4 uWork[32]; uniform float uBreath, uSide; uniform vec3 uBuild;
 out vec3 vPos, vNor, vRest; out vec4 vKind, vTint, vShadow;
 mat3x4 bone(uint j){ int x=int(j)*4; return mat3x4(texelFetch(uBones,ivec2(x,0),0),texelFetch(uBones,ivec2(x+1,0),0),texelFetch(uBones,ivec2(x+2,0),0)); }
 vec4 turn(uint j){ return texelFetch(uBones,ivec2(int(j)*4+3,0),0); }
 vec3 rot(vec4 q, vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
 void main(){
-  mat3x4 m=bone(aBone.x)*aWeight.x+bone(aBone.y)*aWeight.y+bone(aBone.z)*aWeight.z+bone(aBone.w)*aWeight.w; vec3 at=aPos;
-  vPos=vec4(at,1.)*m; vNor=normalize(vec4(aNor,0.)*m);
+  mat3x4 m=bone(aBone.x)*aWeight.x+bone(aBone.y)*aWeight.y+bone(aBone.z)*aWeight.z+bone(aBone.w)*aWeight.w; vec3 at=aPos, nor=normalize(aNor);
+  // People differ: a fuller waist, slimmer arms, slimmer legs. The hands stay as they are, so they still fit the bar.
+  if(aKind.z<.5&&at.y>.74&&at.y<1.3){ float d=(at.y-1.0)/.115, f=uBuild.x*exp(-d*d)*(max(nor.z,0.)+.62*abs(nor.x)+.25*max(-nor.z,0.)); at+=vec3(nor.x,0.,nor.z)*f; nor=normalize(nor+vec3(0.,2.*d/.115*f,0.)); }
+  at-=nor*(aKind.z*uBuild.y*smoothstep(.9,.98,at.y)*smoothstep(1.36,1.2,at.y)+(1.-aKind.z)*uBuild.z*smoothstep(.13,.2,at.y)*smoothstep(.6,.46,at.y));
+  vPos=vec4(at,1.)*m; vNor=normalize(vec4(nor,0.)*m);
   // A risen shoulder squeezes the trapezius against the neck and the muscle swells. Bones alone would leave a dip there.
   { vec3 z=vec3(.052,.06,.065), c=(vec3(abs(at.x),at.yz)-vec3(.138,1.405,0.))/z, push=uSwell[at.x>0.?0:1]; float g=exp(-dot(c,c)); vec3 slope=vec4(-2.*g*c/z*vec3(at.x>0.?1.:-1.,1.,1.),0.)*m; vPos+=push*g; vNor=normalize(vNor-slope*dot(push,vNor)/max(1.+dot(push,slope),.3)); }
   // A breath lifts the ribs a little, most at the front of the chest.
@@ -64,7 +67,7 @@ void main(){
   // Averaging matrices flattens a twisted forearm. There the rotations are averaged, about the straight line from elbow to wrist.
   if(aKind.z>.5){ vec3 side=vec3(at.x>0.?1.:-1.,1.,1.), E=uElbow*side, A=uWrist*side-E; float t=dot(at-E,A)/dot(A,A), k=smoothstep(.0,.16,t)*(1.-smoothstep(1.,1.12,t));
     if(k>0.){ vec4 a=turn(aBone.x), q=a*aWeight.x, b; b=turn(aBone.y); q+=b*aWeight.y*(dot(a,b)<0.?-1.:1.); b=turn(aBone.z); q+=b*aWeight.z*(dot(a,b)<0.?-1.:1.); b=turn(aBone.w); q+=b*aWeight.w*(dot(a,b)<0.?-1.:1.); q=normalize(q);
-      vec3 c=E+A*clamp(t,0.,1.); int s=at.x>0.?0:2; vPos=mix(vPos,mix(uFore[s],uFore[s+1],clamp(t,0.,1.))+rot(q,at-c),k); vNor=normalize(mix(vNor,rot(q,aNor),k)); } }
+      vec3 c=E+A*clamp(t,0.,1.); int s=at.x>0.?0:2; vPos=mix(vPos,mix(uFore[s],uFore[s+1],clamp(t,0.,1.))+rot(q,at-c),k); vNor=normalize(mix(vNor,rot(q,nor),k)); } }
   // Skin that lies against skin at rest is open to the light once the bones that hold it turn apart.
   float whole=(dot(m[0].xyz,m[0].xyz)+dot(m[1].xyz,m[1].xyz)+dot(m[2].xyz,m[2].xyz))/3.;
   // uWork, per muscle: main or not, helping or not, strength now, how much it stands out. Sums are divided later, so borders do not fade.
@@ -116,9 +119,9 @@ void main(){
       float g=clamp(uGrey+(d-.5)*.45*(1.-abs(2.*uGrey-1.)*.6)+(s-.5)*.22+.22*smoothstep(1.625,1.575,p.y)*(1.-uGrey),0.,1.); vec3 hc=mix(uHair,uSilver,g)*(.80+.26*d+.14*s);
       base=mix(base,hc,h); skin*=1.-h; gloss=mix(gloss,.05,h); tight=mix(tight,22.,h); fuzz=h*.05; tinted=1.-h; N=bump(N,h*(s*.0013+d*.0007*fine)); ao=mix(ao,1.,h*.5); }
   } else if(kind<1.5){ base=uShirt; fuzz=.14; gloss=.0; float al=(ax-.1758)*.4284-(p.y-1.3383)*.9036, nk=mix(1.426-1.6*ax*ax,1.367+5.8*ax*ax,smoothstep(-.035,.05,p.z))+45.*pow(max(0.,ax-.07),2.)-p.y;
-    float hem=arm>.5?.172-al:p.y-.838, rib=arm>.5?1.:smoothstep(.0,.0015,nk-.0165); base*=1.-.16*exp(-pow((hem-.016)/.0011,2.))*fine; base*=mix(.93,1.,rib); base*=1.-.25*exp(-pow((nk-.0172)/.0012,2.))*(arm>.5?0.:1.);
+    float hem=arm>.5?.178-al:p.y-.806, rib=arm>.5?1.:smoothstep(.0,.0015,nk-.0165); base*=1.-.16*exp(-pow((hem-.016)/.0011,2.))*fine; base*=mix(.93,1.,rib); base*=1.-.25*exp(-pow((nk-.0172)/.0012,2.))*(arm>.5?0.:1.);
     base*=.985+.03*noise(p.xy*vec2(420.,300.)+p.z*300.)*fine;
-  } else if(kind<2.5){ base=uShorts; fuzz=.1; gloss=.02; base*=1.-.18*exp(-pow((p.y-.48-.02)/.0011,2.))*fine; base*=1.-.2*exp(-pow((abs(p.z-.004)-.0)/.0016,2.))*step(.1,ax)*fine; base*=.985+.03*noise(p.yz*vec2(400.,400.)+p.x*300.)*fine;
+  } else if(kind<2.5){ base=uShorts; fuzz=.1; gloss=.02; base*=1.-.18*exp(-pow((p.y-.5-.02)/.0011,2.))*fine; base*=1.-.2*exp(-pow((abs(p.z-.004)-.0)/.0016,2.))*step(.1,ax)*fine; base*=.985+.03*noise(p.yz*vec2(400.,400.)+p.x*300.)*fine;
   } else if(kind<3.5){ base=uSock; fuzz=.1; tinted=.0; base*=1.-.12*exp(-pow((p.y-.132)/.0012,2.))*fine;
   } else if(kind<4.5){ tinted=0.; vec2 q=vec2(ax,p.z)-vec2(.17646,-.088), c=vec2(dot(q,vec2(.3377,.9412)),dot(q,vec2(.9412,-.3377))); base=uShoe; gloss=.03; tight=12.;
     // Laces, tone on tone, a seam round the toe and a padded collar.
@@ -191,7 +194,7 @@ class Figure {
     this.data = data; this.canvas = canvas; this.pose = new Float32Array(data.B * 7 + 24); this.palette = new Float32Array(data.B * 16); this.work = new Float32Array(128); this.fore = new Float32Array(12); this.swell = new Float32Array(6); this.hosts = new WeakMap(); this.boxes = new Map(); this.host = null; this.onTurn = null; this.onRep = null; this.paused = false; this.seen = true; this.lost = false; this.raf = 0; this.last = 0; this.slow = 0; this.sharp = 2;
     Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block' }); canvas.className = 'hf-fig-live'; canvas.setAttribute('aria-hidden', 'true');
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; cancelAnimationFrame(this.raf); this.raf = 0; this.host?.el.classList.remove('is-live'); });
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; try { this.build(); this.paint(); this.wake(); } catch { this.lost = true; } });
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; try { this.build(); this.paint(); if (this.host) this.arrive(this.host); this.wake(); } catch { this.lost = true; } });
     this.build(); this.gestures(); this.tick = this.tick.bind(this);
     this.watch = new IntersectionObserver((list) => { this.seen = list[list.length - 1].isIntersecting; if (this.seen) this.wake(); }); this.watch.observe(canvas);
     this.size = new ResizeObserver(() => { if (this.host) { this.paint(); this.wake(); } }); this.size.observe(canvas); document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); });
@@ -276,7 +279,7 @@ class Figure {
     // The lamp's view of the scene, fitted round everything that can cast a shadow.
     const box = this.reach(track, o.bare), wide = track.bar && !o.bare ? BAR.end : 0.62, c = [0, box.y1 / 2, (box.z0 + box.z1) / 2], view = lookAt([c[0] + L[0] * 4, c[1] + L[1] * 4, c[2] + L[2] * 4], c); let X = 0, Y = 0; for (const x of [-wide, wide]) for (const y of [0, box.y1]) for (const z of [box.z0, box.z1]) { X = Math.max(X, Math.abs(view[0] * x + view[4] * y + view[8] * z + view[12])); Y = Math.max(Y, Math.abs(view[1] * x + view[5] * y + view[9] * z + view[13])); }
     const svp = mulM(new Float32Array([1 / X, 0, 0, 0, 0, 1 / Y, 0, 0, 0, 0, -2 / 7, 0, 0, 0, -8 / 7, 1]), view);
-    const person = (id, vp) => { const p = programs[id]; gl.useProgram(p.p); gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), data.bind[data.at.ulnaL].slice(0, 3)); gl.uniform3fv(p.u('uWrist'), data.bind[data.at.handL].slice(0, 3)); gl.uniform3fv(p.u('uFore'), this.fore); gl.uniform3fv(p.u('uSwell'), this.swell); gl.uniform4fv(p.u('uWork'), this.work); gl.uniform1f(p.u('uBreath'), extra.breath ?? 0); gl.uniform1f(p.u('uSide'), track.side ? (track.side === 'L' ? 1 : -1) : 0); return p; };
+    const person = (id, vp) => { const p = programs[id]; gl.useProgram(p.p); gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), data.bind[data.at.ulnaL].slice(0, 3)); gl.uniform3fv(p.u('uWrist'), data.bind[data.at.handL].slice(0, 3)); gl.uniform3fv(p.u('uFore'), this.fore); gl.uniform3fv(p.u('uSwell'), this.swell); gl.uniform4fv(p.u('uWork'), this.work); gl.uniform1f(p.u('uBreath'), extra.breath ?? 0); gl.uniform3fv(p.u('uBuild'), look.build); gl.uniform1f(p.u('uSide'), track.side ? (track.side === 'L' ? 1 : -1) : 0); return p; };
     const lights = (p) => { gl.uniform3fv(p.u('uEye'), cam.eye); gl.uniform3fv(p.u('uL'), L); gl.uniform3fv(p.u('uBack'), back); gl.uniform1f(p.u('uDeep'), deep); gl.uniform1i(p.u('uSM'), 1); };
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.lamp); gl.viewport(0, 0, SHADOW, SHADOW); gl.clear(gl.DEPTH_BUFFER_BIT); person('cast', svp); gl.bindVertexArray(this.body); gl.drawElements(gl.TRIANGLES, data.corners, gl.UNSIGNED_SHORT, 0); this.equipment('partCast', track, row, o, svp, svp, null, cam.eye, W);
@@ -293,8 +296,8 @@ class Figure {
     const put = (m, at, dir, s, [color, metal, shine, tight], alpha = 1) => { if (lights) { gl.uniform3fv(p.u('uColor'), color); gl.uniform4f(p.u('uMetal'), metal, shine, tight, alpha); } gl.uniformMatrix4fv(p.u('uM'), false, place(at, dir, s)); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0); }, late = [];
     if (track.bench) { const { height: h, from, to } = track.bench, c = (from + to) / 2, l = (to - from) / 2 + 0.09; put(M.pad, [0, h - 0.035, c], [1, 0, 0], [0.135, 0.035, l], VINYL); put(M.rod, [0, h - 0.085, c], [0, 0, 1], [l - 0.12, 0.022, 0.03], DARK); for (const z of [from + 0.1, to - 0.05]) { put(M.rod, [0, (h - 0.08) / 2, z], [0, 1, 0], [(h - 0.08) / 2, 0.02, 0.02], DARK); put(M.rod, [0, 0.022, z], [1, 0, 0], [0.24, 0.02, 0.02], DARK); } }
     if (track.bar) { const y = row[x + 1], z = row[x + 2], bend = row[x + 23] * 0.8, P = BAR.plates; put(M.rod, [0, y, z], [1, 0, 0], [P - 0.03, 0.0142, 0.0142], STEEL);
-      const side = Math.abs(eye[0]) / (Math.hypot(eye[0], eye[1] - y, eye[2] - z) || 1), near = lights ? 1 - 0.7 * smooth(0.86, 0.985, side) : 1;
-      for (const s of [-1, 1]) { const on = (a) => [s * a, y - bend, z], a = Math.sign(eye[0]) === s ? near : 1; put(M.rod, on(P - 0.035), [s, 0, 0], [0.009, 0.03, 0.03], STEEL, a); put(M.rod, on((P + BAR.end) / 2), [s, 0, 0], [(BAR.end - P) / 2, 0.0245, 0.0245], STEEL, a); late.push([s, () => { put(M.plate, on(P), [s, 0, 0], [0.019, BAR.disc, BAR.disc], IRON, a); put(M.plate, on(P + 0.036), [s, 0, 0], [0.015, 0.115, 0.115], IRON, a); put(M.rod, on(P + 0.062), [s, 0, 0], [0.011, 0.036, 0.036], DARK, a); }]); } }
+      const side = Math.abs(eye[0]) / (Math.hypot(eye[0], eye[1] - y, eye[2] - z) || 1), near = 1 - smooth(0.84, 0.95, side);
+      for (const s of [-1, 1]) { const on = (a) => [s * a, y - bend, z], a = Math.sign(eye[0]) === s ? near : 1, big = lights ? 1 : Math.max(0.01, a); if (a < 0.02) continue; put(M.rod, on(P - 0.035), [s, 0, 0], [0.009, 0.03, 0.03], STEEL, a); put(M.rod, on((P + BAR.end) / 2), [s, 0, 0], [(BAR.end - P) / 2, 0.0245, 0.0245], STEEL, a); late.push([s, () => { put(M.plate, on(P), [s, 0, 0], [0.019, BAR.disc * big, BAR.disc * big], IRON, a); put(M.plate, on(P + 0.036), [s, 0, 0], [0.015, 0.115 * big, 0.115 * big], IRON, a); put(M.rod, on(P + 0.062), [s, 0, 0], [0.011, 0.036, 0.036], DARK, a); }]); } }
     for (let i = 0; i < track.bells; i += 1) { const at = [0, 1, 2].map((k) => row[x + 3 + i * 3 + k]), d = [0, 1, 2].map((k) => row[x + 9 + i * 3 + k]); put(M.grip, at, d, [0.07, 0.0142, 0.0142], STEEL); for (const s of [-1, 1]) { const on = (a) => at.map((v, k) => v + d[k] * s * a); put(M.bell, on(0.1), d, [0.034, 0.058, 0.058], IRON); put(M.rod, on(0.0665), d, [0.004, 0.022, 0.022], DARK); } }
     // The far plates first, so a see-through near one shows what is behind it.
     late.sort((a, b) => a[0] * eye[0] - b[0] * eye[0]).forEach(([, f]) => f()); gl.disable(gl.BLEND);
@@ -306,7 +309,7 @@ class Figure {
     this.leave(true); let h = this.hosts.get(el); if (!h) { h = { el, o: { ...DEFAULTS }, t: 0, yaw: 0, goal: null, spin: 0, show: 0, air: 0 }; this.hosts.set(el, h); }
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
     this.host = h; const o = h.o; Object.assign(o, options); h.yaw = o.yaw ?? this.view(o)[0]; h.goal = null; h.spin = 0; h.t = o.mode === 'still' ? o.at ?? 0 : 0; h.show = o.muscles ? 1 : 0; h.clock = 0; h.home = this.scene(o);
-    const still = el.querySelector(':scope > .hf-fig-still'); el.append(this.canvas); this.hold(o); this.seen = true; this.watch.unobserve(this.canvas); this.watch.observe(this.canvas); if (this.paint()) still?.remove(); this.wake();
+    const still = el.querySelector(':scope > .hf-fig-still'); el.append(this.canvas); this.hold(o); this.seen = true; this.watch.unobserve(this.canvas); this.watch.observe(this.canvas); h.still = still; h.drawn = false; this.paint(); this.arrive(h); this.wake();
   }
   set(options = {}) {
     const h = this.host; if (!h) return; const o = h.o, was = { ...o }, next = { ...o, ...options }; if (!this.data.tracks[next.move]) next.move = was.move;
@@ -314,6 +317,11 @@ class Figure {
     if (other) { h.home = now; h.t = 0; h.yaw = o.yaw ?? this.view(o)[0]; h.goal = null; h.spin = 0; } else if ('yaw' in options && options.yaw !== was.yaw) h.goal = o.yaw ?? this.view(o)[0];
     if (o.mode === 'still' && ('at' in options || was.mode !== 'still' || other) && o.at !== null && o.at !== undefined) h.t = o.at; if (o.calm) { if (h.goal !== null) { h.yaw = h.goal; h.goal = null; } h.show = o.muscles ? 1 : 0; }
     this.hold(o); this.paint(); this.wake();
+  }
+  /** Once the first picture is really on the screen, the page may take its poster away. */
+  arrive(h) {
+    const gl = this.gl, fence = h.drawn && !this.lost ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null; gl.flush(); let frames = 0;
+    const look = () => { if (this.host !== h) { if (fence) gl.deleteSync(fence); return; } frames += 1; const done = h.drawn && !this.lost && (!fence || frames > 90 || gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED); if (!done || frames < 2) { requestAnimationFrame(look); return; } if (fence) gl.deleteSync(fence); h.el.classList.add('is-live'); h.still?.remove(); h.still = null; }; requestAnimationFrame(look);
   }
   scene(o) { return o.mode === 'rest' ? 'standing' : o.move; }
   hold(o) { Object.assign(this.canvas.style, { touchAction: o.turnable ? 'pan-y' : '', pointerEvents: o.turnable ? 'auto' : 'none', cursor: o.turnable ? 'grab' : '' }); }
@@ -334,7 +342,7 @@ class Figure {
   paint() {
     const h = this.host; if (!h || this.lost || this.gl.isContextLost()) return false; const el = this.canvas, w = el.clientWidth, H = el.clientHeight; if (w < 2 || H < 2) return false;
     const seen = el.getBoundingClientRect().width / w || 1, scale = Math.min(this.sharp, Math.max(2, (window.devicePixelRatio || 1) * clamp(seen, 1, 2))), W = Math.round(w * scale), T = Math.round(H * scale); if (el.width !== W || el.height !== T) { el.width = W; el.height = T; }
-    const track = this.track(h.o); this.draw(h.o, track, h.t, h.yaw, W, T, null, { show: h.show, breath: h.breath, sway: h.sway }); if (!h.el.classList.contains('is-live')) h.el.classList.add('is-live'); return true;
+    const track = this.track(h.o); this.draw(h.o, track, h.t, h.yaw, W, T, null, { show: h.show, breath: h.breath, sway: h.sway }); h.drawn = true; return true;
   }
   wake() { if (!this.raf && this.host && !this.lost && !this.paused) { this.last = 0; this.raf = requestAnimationFrame(this.tick); } }
   tick(now) {
@@ -360,6 +368,11 @@ class Figure {
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); el.addEventListener('lostpointercapture', end);
   }
 
+  /** The size in pixels of a picture that holds a movement closely: the longer side is `most`. */
+  shape(options, most) {
+    const o = { ...DEFAULTS, ...options }, track = this.track(o), [yaw, pitch] = this.view(o); let W = most, H = most; for (let i = 0; i < 3; i += 1) { const { box: [x0, x1, y0, y1] } = this.fit(track, o.bare, yaw, pitch, W, H), wide = Math.max((x1 - x0) / 0.93, track.bar && !o.bare ? (y1 - y0) * 0.72 : 0), k = wide / ((y1 - y0) / 0.945); [W, H] = k > 1 ? [most, most / k] : [most * k, most]; }
+    return [Math.round(W), Math.round(H)];
+  }
   /** One still picture on its own 2D canvas, with a clear background. It does not touch the live figure. */
   snapshot(options = {}, width = 300, height = 600, dpr = 1) {
     const out = document.createElement('canvas'), W = out.width = Math.max(2, Math.round(width * dpr)), H = out.height = Math.max(2, Math.round(height * dpr)); out.className = 'hf-fig-picture'; const gl = this.gl; if (this.lost || gl.isContextLost()) return out;

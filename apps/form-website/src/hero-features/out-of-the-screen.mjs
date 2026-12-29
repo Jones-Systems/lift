@@ -3,9 +3,9 @@ import {heroPage, phone, controls, icon} from './page.mjs';
 
 /** The four parts that leave the phone. Each has its own tone and its own arrangement; the phone beside it shows the same app. */
 const scenes = [
-  {id: 'person', h: 'h1', title: 'Try form at full size.', line: 'The person has stepped out of the phone. Turn them to any side, or tap a muscle to see only that one at work.',
+  {id: 'person', h: 'h1', title: 'Try form at full size.', line: 'Drag to turn the person. Tap a muscle to see only that one at work.',
     state: () => initial({screen: 'moves', move: 'back-squat', clock: '6:48'}), part: 'The person', more: true},
-  {id: 'rest', h: 'h2', title: 'Rest until the light is back.', line: 'Log a set and the rest starts by itself. The light comes up as you recover.',
+  {id: 'rest', h: 'h2', title: 'Rest until the light is back.', line: 'It comes up as you recover. Take fifteen seconds more, or start when you are ready.',
     state: () => run(initial({clock: '6:55'}), [{act: 'start'}, {act: 'log'}, {act: 'tick', v: 30}]), part: 'The rest timer', say: 'Shown faster than real time.'},
   {id: 'coach', h: 'h2', title: 'Say what is sore. See what changes.', line: 'Your coach answers with the changed plan, the reason for it, and Undo.',
     state: () => run(initial({screen: 'coach', clock: '6:41'}), [{act: 'ask', v: 'knee'}, {act: 'answer', v: 'knee'}]), part: 'The coach’s answer', more: true},

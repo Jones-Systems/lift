@@ -3,7 +3,7 @@ import {SEQUENCES} from './hf-sequences.mjs';
 import {initial} from './hf-model.mjs';
 
 const $ = q => document.querySelector(q), stage = $('.op-stage'), rail = $('[data-notes]'), buttons = [...rail.querySelectorAll('[data-note]')], bar = $('[data-controls]'), say = $('[data-say]'), pictures = $('[data-strip]');
-const order = buttons.map(b => b.dataset.note), wide = matchMedia('(min-width:1040px)');
+const order = buttons.map(b => b.dataset.note), wide = matchMedia('(min-width:960px)');
 let byItself = !calm.matches, resting = 0, swiping = false;
 
 const app = createApp($('[data-app]'), {state: initial(), figure: {look: 'stone'}, onUse: () => { byItself = false; clearTimeout(resting); player.release(); }});

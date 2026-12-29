@@ -16,12 +16,14 @@ export const icon = name => `<svg viewBox="0 0 24 24" width="22" height="22" ari
 export const controls = (say = '') => `<div class="hf-controls" data-controls hidden><button type="button" data-ctl="toggle"><span class="hf-when-playing">${icon('pause')}Pause</span><span class="hf-when-paused">${icon('play')}Play</span></button><button type="button" data-ctl="replay">${icon('again')}Replay</button>${say ? `<p data-say>${say}</p>` : ''}</div>`;
 export {phone, e};
 
+/* The still pictures of the person come last in the page, so the words and the phone never wait for them. */
 export function heroPage(id, {title, description, tone = '#eef3ef', body, ending}) {
   const demo = demos.find(x => x.id === id), assets = '../../assets/';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="${tone}"><meta name="description" content="${e(description)}"><title>${e(title)} · form</title>
-<link rel="preload" href="${assets}Bricolage700.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="${assets}hf-app.css"><link rel="stylesheet" href="${assets}hf-page.css"><link rel="stylesheet" href="${assets}${demo.file}.css"><link rel="stylesheet" href="${assets}hf-figure-stills.css"><script type="module" src="${assets}${demo.file}.mjs"></script></head>
+<link rel="preload" href="${assets}Bricolage700.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="${assets}hf-app.css"><link rel="stylesheet" href="${assets}hf-page.css"><link rel="stylesheet" href="${assets}${demo.file}.css"><script type="module" src="${assets}${demo.file}.mjs"></script></head>
 <body class="${demo.file}"><a class="hf-skip" href="#main">Skip to the demonstrations</a>
 <header class="hf-top"><a class="hf-word" href="./" aria-label="form, home">form</a><nav aria-label="Page">${ending ? '<a href="#more">About form</a>' : ''}</nav></header>
 <main id="main">${body}</main>
-<footer class="hf-end" id="more">${ending}<p class="hf-small">form is in development. The phone shows a made-up example: nobody’s real plan, weights or weeks. Nothing you tap or write is saved or sent. It is not medical advice.</p></footer></body></html>`;
+<footer class="hf-end" id="more">${ending}<p class="hf-small">form is in development. The phone shows a made-up example: nobody’s real plan, weights or weeks. Nothing you tap or write is saved or sent. It is not medical advice.</p></footer>
+<link rel="stylesheet" href="${assets}hf-figure-stills.css"></body></html>`;
 }
