@@ -2,7 +2,7 @@
 // change with the choice. There are no prices in this build, and it says where the price appears.
 import { Pressable, StyleSheet, View } from 'react-native';
 import { haptic } from '../../shared/motion';
-import { useChoiceKeys } from '../calm/access';
+import { notePress, useChoiceKeys } from '../calm/access';
 import { W } from '../calm/controls';
 import { PLUS_NAME } from '../calm/names';
 import { Arrive, useTone } from '../calm/Room';
@@ -30,7 +30,7 @@ export function Plans({ plan, onPlan }: { plan: PlanId | null; onPlan: (plan: Pl
           return (
             <Pressable key={item.id} testID={`membership-plan-${item.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on}
               accessibilityLabel={`${item.name}. ${item.text}. The price isn’t shown in this preview.`} accessibilityHint={on ? 'Tap again to clear it.' : undefined}
-              onPress={() => { haptic('selection'); onPlan(on ? null : item.id); }}
+              onPress={(event) => { notePress(event); haptic('selection'); onPlan(on ? null : item.id); }}
               style={({ pressed }) => [s.plan, stacked ? null : s.grow, { borderColor: on ? tone.main : tone.quietEdge, backgroundColor: on ? tone.main : pressed ? tone.liftPressed : tone.lift }, pressed && s.pressed]}>
               <View style={s.planHead}>
                 <T role="sectionTitle" style={[calm.title.small, { color: ink }]}>{item.name}</T>

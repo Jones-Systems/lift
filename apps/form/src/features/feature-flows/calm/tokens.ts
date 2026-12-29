@@ -13,7 +13,7 @@ const deep = {
   /** The main button and the words on it. */
   main: '#f5e6c8', mainPressed: '#e6d3ae', onMain: '#1b332f',
   /** Raised and pressed quiet surfaces on the tone. */
-  lift: '#3b5e57', liftPressed: '#43645d', edge: '#8fa89f', quietEdge: '#3b5e57',
+  lift: '#3b5e57', liftPressed: '#43645d', edge: '#8fa89f', quietEdge: '#8fa89f',
   off: '#31524c', offText: '#b4c4bb',
   glow: '#e9cf9b', glowOpacity: 0.16,
 } as const;
@@ -22,7 +22,7 @@ const linen = {
   top: '#f6efe2', foot: '#e5e5d8',
   text: '#1f3733', soft: '#52655e', action: '#155c4f',
   main: '#1d5a4e', mainPressed: '#164539', onMain: '#fffaf0',
-  lift: '#fffcf5', liftPressed: '#ece7d8', edge: '#74857b', quietEdge: '#a3b0a6',
+  lift: '#fffcf5', liftPressed: '#ece7d8', edge: '#74857b', quietEdge: '#74857b',
   off: '#e3e0d2', offText: '#55645d',
   glow: '#ffffff', glowOpacity: 0.75,
 } as const;
@@ -37,7 +37,7 @@ export const calm = {
     sheet: '#fbf6ea', sheetDeep: '#efe7d6', sheetPressed: '#f1eadb',
     ink: '#1f3733', inkSoft: '#52655e', inkAction: '#155c4f',
     /** Amber for “not yet” and “not sure”, always with words beside it. */
-    amber: '#f0c27a', amberInk: '#7a4a12',
+    amber: '#f5cf93', amberInk: '#7a4a12',
     scrim: 'rgba(14, 30, 27, 0.56)',
     clear: 'rgba(0, 0, 0, 0)',
   },
@@ -66,11 +66,13 @@ export const calm = {
   light: { size: 1.9, strongest: 1.3, behind: 0.34, spring: { stiffness: 42, damping: 15, mass: 1 }, fadeMs: 900 },
   arrive: { ms: 420, step: 60, rise: 10, from: 0.5 },
   /** A group that has to let something else pass first: unseen, though it can already be used, for this long. */
-  follow: { waitMs: 130, waitCalmMs: 260, ms: 300 },
+  follow: { waitMs: 130, waitCalmMs: 230, ms: 300 },
   /** The dark fill that slides under the picked name. */
   slide: { stiffness: 260, damping: 30, mass: 1 },
   /** How long a new screen's main action ignores what may be the second half of a double tap. */
-  doubleTapMs: 450,
+  doubleTapMs: 600,
+  /** How far apart the two halves of a double tap can land. */
+  doubleTapReach: 32,
   border: { none: 0, control: 1.5, focus: 2 },
   divider: t.stroke.divider,
 } as const;
@@ -95,6 +97,7 @@ export const calmTextPairs: readonly { name: string; text: string; background: s
   ...(['sheet', 'sheetDeep', 'sheetPressed'] as const).flatMap((ground) => (['ink', 'inkSoft', 'inkAction', 'amberInk'] as const).map((text) => ({
     name: `${text} on ${ground}`, text: calm.color[text], background: calm.color[ground],
   }))),
+  { name: 'amber on a raised card', text: calm.color.amber, background: tones.deep.lift },
   { name: 'amber on deep', text: calm.color.amber, background: tones.deep.top },
   { name: 'amber on the light of Your reports', text: calm.color.amber, background: blend(tones.deep.top, tones.deep.glow, tones.deep.glowOpacity * 0.7) },
   ...(['text', 'soft', 'action'] as const).map((text) => ({ name: `deep: ${text} in the strongest light`, text: tones.deep[text], background: blend(tones.deep.top, tones.deep.glow, tones.deep.glowOpacity * calm.light.strongest) })),

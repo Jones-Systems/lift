@@ -1,11 +1,12 @@
 // A copy of the workout screen the person came from. Each part of it can be tapped. The part that was tapped stays lit and travels to
 // the top of the page while the rest goes dark, so it is always clear what the report is about.
 import { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import Reanimated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Icon } from '../../shared/icons';
 import { fadeTiming, haptic, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
+import { notePress } from '../calm/access';
 import { calm } from '../calm/tokens';
 import { SquatStill } from '../calm/figure/Squat';
 import { T } from '../kit';
@@ -14,8 +15,11 @@ import { report, type Rect, type ScreenPlan } from './report-tokens';
 
 const c = calm.color;
 
-export function WorkoutCopy({ plan, part, lone, focusHeight, onPick, onLone, resting, still }: {
-  plan: ScreenPlan; part: PartId | null;
+export function WorkoutCopy({ plan, finished, part, lone, focusHeight, onPick, onLone, resting, onDone }: {
+  plan: ScreenPlan;
+  /** Sets finished since the report was started, on top of the ones already done. */
+  finished: number;
+  part: PartId | null;
   /** Only the chosen part shows, at the top of its own space. */
   lone: boolean; focusHeight: number;
   onPick: (id: PartId) => void;
@@ -23,12 +27,13 @@ export function WorkoutCopy({ plan, part, lone, focusHeight, onPick, onLone, res
   onLone?: () => void;
   /** Already in place when the page opened. */
   resting: boolean;
-  /** Only a picture: nothing on it can be tapped. */
-  still?: boolean;
+  /** The workout itself rather than a copy to point at: only its Done button does something. */
+  onDone?: () => void;
 }) {
   const reduce = useReduceMotion();
   const away = useSharedValue(lone ? 1 : 0);
-  useEffect(() => { away.value = withTiming(lone ? 1 : 0, fadeTiming(reduce, report.motion.dimMs)); }, [away, lone, reduce]);
+  // With Reduce Motion, on the way back, the part leaves the top of the page before the screen returns, so they never lie over each other.
+  useEffect(() => { away.value = withDelay(reduce && !lone ? report.motion.dimMs : 0, withTiming(lone ? 1 : 0, fadeTiming(reduce, report.motion.dimMs)), ReduceMotion.Never); }, [away, lone, reduce]);
   const ground = useAnimatedStyle(() => ({ opacity: 1 - away.value }));
   return (
     <View style={{ width: plan.width, height: lone ? focusHeight : plan.height }} pointerEvents="box-none">
@@ -41,16 +46,20 @@ export function WorkoutCopy({ plan, part, lone, focusHeight, onPick, onLone, res
       </Reanimated.View>
       {PARTS.map((item, index) => (
         <Part key={item.id} id={item.id} name={item.name} order={index} rect={plan.parts[item.id]} width={plan.width} tight={plan.tight} chosen={part === item.id} lone={lone} focusHeight={focusHeight}
-          resting={resting || !!still} still={!!still} onPress={lone ? onLone : () => { haptic('selection'); onPick(item.id); }} />
+          resting={resting || !!onDone} finished={finished} still={!!onDone && (item.id !== 'button' || finished >= SETS_LEFT)}
+          working={!!onDone} onPress={(event) => { notePress(event); if (onDone) { haptic('success'); onDone(); return; } if (lone) { onLone?.(); return; } haptic('selection'); onPick(item.id); }} />
       ))}
     </View>
   );
 }
 
+/** The set under way and the ones after it. */
+const SETS_LEFT = SAMPLE_SCREEN.sets.filter((set) => set !== 'done').length;
+
 const place = (rect: Rect) => ({ left: rect.x, top: rect.y, width: rect.w, height: rect.h });
 
-function Part({ id, name, order, rect, width, tight, chosen, lone, focusHeight, resting, still, onPress }: {
-  id: PartId; width: number; name: string; order: number; rect: Rect; tight: boolean; chosen: boolean; lone: boolean; focusHeight: number; resting: boolean; still: boolean; onPress?: () => void;
+function Part({ id, name, order, rect, width, tight, chosen, lone, focusHeight, resting, finished, still, working, onPress }: {
+  id: PartId; width: number; name: string; order: number; rect: Rect; tight: boolean; chosen: boolean; lone: boolean; focusHeight: number; resting: boolean; still: boolean; finished: number; working: boolean; onPress: (event: GestureResponderEvent) => void;
 }) {
   const reduce = useReduceMotion();
   const alone = lone && chosen;
@@ -61,21 +70,25 @@ function Part({ id, name, order, rect, width, tight, chosen, lone, focusHeight, 
   const shown = useSharedValue(lone && !chosen ? 0 : 1);
   const lit = useSharedValue(alone ? 1 : 0);
   const pass = useSharedValue(0);
-  const settled = useRef(false);
+  /** Whether it stood alone the last time it was placed. */
+  const settled = useRef<boolean | null>(null);
   const top = alone ? 0 : rect.y;
   const tall = alone ? focusHeight : rect.h;
   const left = alone ? 0 : rect.x;
   const across = alone ? width : rect.w;
   useEffect(() => {
-    const to = (value: number) => (reduce ? value : withSpring(value, report.motion.focus));
-    y.value = to(top); x.value = to(left); height.value = to(tall); wide.value = to(across);
+    // It travels only between the full screen and standing alone. When the screen is laid out again, it is simply there.
+    const travels = settled.current !== null && settled.current !== lone;
+    // With Reduce Motion nothing travels: the screen fades away as a whole first, then the part is there at the top.
+    const later = travels && reduce && chosen;
+    const to = (value: number) => (travels && !reduce ? withSpring(value, report.motion.focus) : value);
+    const arrive = () => { 'worklet'; y.value = top; x.value = left; height.value = tall; wide.value = across; };
+    if (!later) { y.value = to(top); x.value = to(left); height.value = to(tall); wide.value = to(across); }
     // It keeps its own ground until it is back in its place, so it never lies over the others as bare outlines.
-    lit.value = withDelay(alone || reduce ? 0 : report.motion.settleMs, withTiming(alone ? 1 : 0, fadeTiming(reduce, report.motion.dimMs)));
-    // With Reduce Motion the part does not travel: the screen fades away first, then the part is there at the top.
-    const moved = reduce && chosen && settled.current;
-    if (moved) shown.value = 0;
-    shown.value = moved ? withDelay(report.motion.dimMs, withTiming(1, fadeTiming(true)), ReduceMotion.Never) : withTiming(lone && !chosen ? 0 : 1, fadeTiming(reduce, report.motion.dimMs));
-    settled.current = true;
+    lit.value = withDelay(alone && !later ? 0 : later ? report.motion.dimMs : report.motion.settleMs, withTiming(alone ? 1 : 0, fadeTiming(reduce, report.motion.dimMs)), ReduceMotion.Never);
+    const fade = fadeTiming(reduce, report.motion.dimMs);
+    shown.value = later ? withSequence(ReduceMotion.Never, withTiming(0, fade, arrive), withTiming(1, fade)) : withDelay(travels && reduce && !lone ? report.motion.dimMs : 0, withTiming(lone && !chosen ? 0 : 1, fade), ReduceMotion.Never);
+    settled.current = lone;
   }, [across, alone, chosen, height, left, lit, lone, reduce, shown, tall, top, wide, x, y]);
   useEffect(() => {
     if (reduce || lone || resting) return undefined;
@@ -92,10 +105,10 @@ function Part({ id, name, order, rect, width, tight, chosen, lone, focusHeight, 
     <Reanimated.View style={[s.part, chosen && s.front, box]} pointerEvents={gone ? 'none' : 'box-none'}
       accessibilityElementsHidden={gone} importantForAccessibility={gone ? 'no-hide-descendants' : 'yes'} aria-hidden={gone}>
       {id === 'button' ? null : <Reanimated.View pointerEvents="none" style={[s.own, own]} />}
-      <Pressable testID={gone ? undefined : lone ? 'margin-change-part' : `margin-part-${id}`} accessibilityRole="button" focusable={!gone} disabled={gone}
-        accessibilityLabel={lone ? `${name}. Choose another part` : `${name}. Report a problem with this`} onPress={onPress}
+      <Pressable testID={gone ? undefined : working ? 'margin-workout-done' : lone ? 'margin-change-part' : `margin-part-${id}`} accessibilityRole="button" focusable={!gone} disabled={gone}
+        accessibilityLabel={working ? `${name}. Finish this set` : lone ? `${name}. Choose another part` : `${name}. Report a problem with this`} onPress={onPress}
         style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [s.press, !lone && (pressed || hovered) && s.touched, !lone && chosen && s.chosen]}>
-        {id === 'figure' ? <Figure rect={rect} height={height} /> : <Picture id={id} tight={tight} />}
+        {id === 'figure' ? <Figure rect={rect} height={height} /> : <Picture id={id} tight={tight} finished={finished} muted={working && still} />}
       </Pressable>
       <Reanimated.View pointerEvents="none" style={[s.pass, passing]} />
     </Reanimated.View>
@@ -114,8 +127,14 @@ function Figure({ rect, height }: { rect: Rect; height: SharedValue<number> }) {
   );
 }
 
+/** The sets once `finished` more of them are done. */
+function setsAfter(finished: number): readonly ('done' | 'now' | 'next')[] {
+  const now = SAMPLE_SCREEN.sets.indexOf('now') + finished;
+  return SAMPLE_SCREEN.sets.map((_, index) => (index < now ? 'done' : index === now ? 'now' : 'next'));
+}
+
 /** What the part looks like on the workout screen. Its text is part of a picture, so it keeps its size; the name is read aloud. */
-function Picture({ id, tight }: { id: Exclude<PartId, 'figure'>; tight: boolean }) {
+function Picture({ id, tight, finished, muted }: { id: Exclude<PartId, 'figure'>; tight: boolean; finished: number; muted: boolean }) {
   const value = tight ? 'sectionTitle' : 'value';
   const face = { fontFamily: calm.title.small.fontFamily };
   if (id === 'timer') {
@@ -132,7 +151,7 @@ function Picture({ id, tight }: { id: Exclude<PartId, 'figure'>; tight: boolean 
   if (id === 'sets') {
     return (
       <View {...mute} style={[s.picture, s.sets]}>
-        {SAMPLE_SCREEN.sets.map((state, index) => (
+        {setsAfter(finished).map((state, index) => (
           <View key={index} style={[s.set, state === 'done' && s.setDone, state === 'now' && s.setNow]}>
             {state === 'done' ? <Icon name="check" size="inline" color={c.sheet} /> : <T fixed role="bodyStrong" style={state === 'now' ? s.ink : s.soft}>{`${index + 1}`}</T>}
           </View>
@@ -152,7 +171,7 @@ function Picture({ id, tight }: { id: Exclude<PartId, 'figure'>; tight: boolean 
       </View>
     );
   }
-  return <View {...mute} style={[s.picture, s.button]}><T fixed role="button" style={{ color: c.sheet }}>{SAMPLE_SCREEN.button}</T></View>;
+  return <View {...mute} style={[s.picture, s.button, muted && s.buttonDone]}><T fixed role="button" style={{ color: muted ? c.inkSoft : c.sheet }}>{SAMPLE_SCREEN.button}</T></View>;
 }
 
 const p = report.part;
@@ -181,4 +200,5 @@ const s = StyleSheet.create({
   weights: { justifyContent: 'space-around' },
   value: { flexDirection: 'row', alignItems: 'baseline', gap: p.valueGap },
   button: { alignItems: 'center', backgroundColor: c.inkAction, borderRadius: calm.radius.pill },
+  buttonDone: { backgroundColor: c.sheetDeep },
 });

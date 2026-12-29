@@ -8,7 +8,7 @@ import { typeStyles } from '../../../variants/a/theme';
 import { Icon } from '../../shared/icons';
 import { haptic, motionEasing, springConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { useChoiceKeys, type useFreshPress } from '../calm/access';
+import { notePress, useChoiceKeys, type useFreshPress } from '../calm/access';
 import { Choice, Dock, MainButton, QuietAction, RoundButton, TextAction, Undo, W } from '../calm/controls';
 import { FigureCredit } from '../calm/figure/Squat';
 import { Arrive, useTone } from '../calm/Room';
@@ -22,13 +22,15 @@ import { WorkoutCopy } from './WorkoutCopy';
 export type Step = Extract<MarginState, 'entry' | 'note' | 'review' | 'sending'>;
 type Fresh = ReturnType<typeof useFreshPress>;
 
-export function Write({ step, draft, going, takenBack, heading, fresh, onDraft, onStep, onSend, onSendNow, onUndo, onReports, onClose }: {
+export function Write({ step, draft, going, takenBack, finished, heading, fresh, onDraft, onStep, onSend, onSendNow, onUndo, onReports, onClose }: {
   step: Step; draft: NoteDraft;
   /** The short wait after Send is over and the report is on its way. */
   going: boolean;
   /** Undo was pressed after Send, and this page says so. */
   takenBack: boolean;
   heading: HeadingRef; fresh: Fresh;
+  /** Sets finished on the copied workout screen. */
+  finished: number;
   onDraft: (draft: NoteDraft) => void; onStep: (step: Step) => void; onSend: () => void; onSendNow: () => void; onUndo: () => void; onReports: () => void; onClose: () => void;
 }) {
   const env = useFlowEnv();
@@ -94,7 +96,7 @@ export function Write({ step, draft, going, takenBack, heading, fresh, onDraft, 
                 {sending ? null : <RoundButton icon="chevron-left" label="Back" testID="margin-back" onPress={step === 'note' ? toStart : fresh(() => onStep('note'))} />}
                 <View ref={heading} style={s.grow}>
                   <W role="sectionTitle" accessibilityRole="header" aria-level={1} aria-live={sending ? 'polite' : undefined}>
-                    {step === 'note' ? questionFor(draft.part) : step === 'review' ? 'Check it, then send' : going ? 'Sending your report' : 'Sending in a few seconds'}
+                    {step === 'note' ? questionFor(draft.part) : step === 'review' ? (takenBack ? 'Not sent' : 'Check it, then send') : going ? 'Sending your report' : 'Sending in a few seconds'}
                   </W>
                 </View>
               </View>
@@ -104,7 +106,7 @@ export function Write({ step, draft, going, takenBack, heading, fresh, onDraft, 
           {large ? (step === 'entry' ? <PartList part={draft.part} onPick={fresh(pick)} /> : null) : (
             <View style={s.stage}>
               {lone && !shownPart && opened.current !== 'entry' ? null : (
-                <WorkoutCopy plan={plan} part={draft.part} lone={lone} focusHeight={focusHeight} resting={opened.current !== 'entry' || lone || walked}
+                <WorkoutCopy plan={plan} finished={finished} part={draft.part} lone={lone} focusHeight={focusHeight} resting={opened.current !== 'entry' || lone || walked}
                   onPick={fresh(pick)} onLone={sending ? undefined : toStart} />
               )}
               {step === 'entry' || draft.part === 'figure' ? <Arrive key={step === 'entry' ? 'entry' : 'part'} still={step === 'entry' && !walked} follows={walked} order={3} style={s.credit}><FigureCredit /></Arrive> : null}
@@ -126,11 +128,11 @@ export function Write({ step, draft, going, takenBack, heading, fresh, onDraft, 
           </>
         ) : step === 'review' ? (
           <>
-            {takenBack ? <W aria-live="polite" testID="margin-taken-back" style={s.reason}>Not sent. Change anything you like.</W>
+            {takenBack ? <W aria-live="polite" testID="margin-taken-back" style={s.reason}>You can change anything before you send it.</W>
               : <W role="meta" shade="soft" testID="margin-preview-note" style={s.reason}>Preview: nothing leaves your phone.</W>}
             <MainButton label="Send" icon="send" testID="margin-send" onPress={fresh(onSend)} />
           </>
-        ) : <Hold going={going} onNow={fresh(onSendNow)} onUndo={onUndo} />}
+        ) : <Hold going={going} onNow={fresh(onSendNow)} onUndo={fresh(onUndo)} />}
       </Dock>
     </>
   );
@@ -143,7 +145,7 @@ function PartList({ part, onPick }: { part: PartId | null; onPick: (id: PartId) 
     <View style={s.list}>
       {PARTS.map((item) => (
         <Pressable key={item.id} testID={`margin-part-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name}. Report a problem with this`}
-          onPress={() => { haptic('selection'); onPick(item.id); }}
+          onPress={(event) => { notePress(event); haptic('selection'); onPick(item.id); }}
           style={({ pressed }) => [s.listRow, { backgroundColor: pressed || part === item.id ? tone.liftPressed : tone.lift }]}>
           <W role="bodyStrong" style={s.grow}>{item.name}</W>
           <Icon name="chevron-right" color={tone.soft} />

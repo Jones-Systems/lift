@@ -164,6 +164,26 @@ describe('Report a problem', () => {
     expect(screen.getByTestId('margin-closed')).toBeTruthy();
   });
 
+  test('the second half of a double tap on Send does nothing; a tap somewhere else works at once', async () => {
+    const tap = async (id: string, x: number, y: number) => { await fireEvent.press(screen.getByTestId(id), { nativeEvent: { pageX: x, pageY: y } }); };
+    await render(inColumn(<MarginNote state="review" />));
+    await tap('margin-send', 195, 800);
+    await tap('margin-send-now', 198, 803);
+    await tap('margin-undo-send', 198, 803);
+    expect(screen.getByTestId('margin-screen-sending')).toBeTruthy();
+    expect(screen.queryByTestId('margin-sending-button')).toBeNull();
+    await tap('margin-undo-send', 195, 740);
+    expect(screen.getByTestId('margin-screen-review')).toBeTruthy();
+  });
+
+  test('back in the workout, Done finishes a set and Undo takes it back', async () => {
+    await render(inColumn(<MarginNote state="closed" />));
+    await press('margin-workout-done');
+    expect(screen.getByText('Set 3 is done.')).toBeTruthy();
+    await press('margin-set-done-undo');
+    expect(screen.queryByText('Set 3 is done.')).toBeNull();
+  });
+
   test('a report needs no typing and no part: words alone are enough, and going back keeps them', async () => {
     await render(inColumn(<MarginNote state="entry" />, flow.textScale.standard));
     await press('margin-somewhere-else');
@@ -273,7 +293,7 @@ describe('Membership', () => {
     expect(disabled('membership-subscribe')).toBe(true);
     await press('membership-plan-monthly');
     expect(screen.getByTestId('membership-plan-monthly').props.accessibilityState.checked).toBe(true);
-    expect(screen.getByTestId('membership-subscribe-reason').props.children).toMatch(/preview/);
+    expect(screen.getByTestId('membership-subscribe-reason').props.children).toMatch(/Preview/);
     await press('membership-subscribe');
     expect(screen.getByTestId('membership-subscribe-reason').props.children).toMatch(/nothing was bought/);
     await press('membership-stay');

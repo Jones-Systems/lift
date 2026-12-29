@@ -10,7 +10,7 @@ import { haptic } from '../../shared/motion';
 import { GradientFill, T, useFlowEnv, useGlyph, type TProps } from '../kit';
 import { TextCap } from '../kit';
 import { flow } from '../tokens';
-import { noteUndone, useTakesOver } from './access';
+import { notePress, noteUndone, useTakesOver } from './access';
 import { Arrive, useTone } from './Room';
 import { calm } from './tokens';
 
@@ -36,7 +36,7 @@ export function MainButton({ label, onPress, icon, disabled, loading, reason, te
   const ink = disabled ? tone.offText : tone.onMain;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityHint={disabled ? reason : undefined}
-      accessibilityState={{ disabled: off, busy: !!loading }} aria-disabled={off} aria-busy={!!loading} disabled={!!disabled} onPress={() => { if (off) return; haptic('light'); onPress?.(); }}
+      accessibilityState={{ disabled: off, busy: !!loading }} aria-disabled={off} aria-busy={!!loading} disabled={!!disabled} onPress={(event) => { if (off) return; notePress(event); haptic('light'); onPress?.(); }}
       style={({ pressed }) => [s.button, { backgroundColor: disabled ? tone.off : pressed ? tone.mainPressed : tone.main }, pressed && s.pressed, style]}>
       {loading ? <BusyIndicator color={ink} decorative /> : icon ? <Icon name={icon} size={glyph} color={ink} /> : null}
       <T role="button" style={[s.centred, { color: ink }]}>{label}</T>
@@ -59,7 +59,7 @@ export function QuietAction({ label, onPress, icon, disabled, loading, testID, a
   const own = useTakesOver(takesOver ? 'change' : returns ? 'undo' : false);
   return (
     <Pressable ref={own} testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ disabled: off, busy: !!loading }} aria-disabled={off} aria-busy={!!loading} disabled={!!disabled}
-      onPress={() => { if (off) return; haptic('selection'); onPress?.(); }}
+      onPress={(event) => { if (off) return; notePress(event); haptic('selection'); onPress?.(); }}
       style={({ pressed }) => [s.button, s.quiet, { borderColor: disabled ? tone.off : tone.quietEdge, backgroundColor: disabled ? tone.off : pressed ? tone.liftPressed : tone.lift }, pressed && s.pressed, style]}>
       {loading ? <BusyIndicator color={ink} decorative /> : icon ? <Icon name={icon} size={glyph} color={ink} /> : null}
       <T role="bodyStrong" style={[s.centred, { color: ink }]}>{label}</T>
@@ -79,7 +79,7 @@ export function TextAction({ label, onPress, icon, trailing, disabled, testID, a
   const own = useTakesOver(takesOver ? 'change' : false);
   return (
     <Pressable ref={own} testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ disabled: !!disabled, expanded }} aria-expanded={expanded}
-      disabled={disabled} onPress={() => { haptic('selection'); onPress?.(); }} style={({ pressed }) => [s.text, pressed && s.dim, style]}>
+      disabled={disabled} onPress={(event) => { notePress(event); haptic('selection'); onPress?.(); }} style={({ pressed }) => [s.text, pressed && s.dim, style]}>
       {icon ? <Icon name={icon} size={glyph} color={ink} /> : null}
       <T role="bodyStrong" style={[s.shrink, { color: ink }]}>{label}</T>
       {trailing ? <Icon name={trailing} size={glyph} color={ink} /> : null}
@@ -91,7 +91,7 @@ export function TextAction({ label, onPress, icon, trailing, disabled, testID, a
 export function RoundButton({ icon, label, onPress, testID }: { icon: IconName; label: string; onPress: () => void; testID?: string }) {
   const tone = useTone();
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={() => { haptic('selection'); onPress(); }}
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={(event) => { notePress(event); haptic('selection'); onPress(); }}
       style={({ pressed }) => [s.round, { borderColor: tone.edge, backgroundColor: pressed ? tone.liftPressed : tone.lift }]}>
       <Icon name={icon} color={tone.text} />
     </Pressable>
@@ -106,7 +106,7 @@ export function Choice({ label, picked, onPress, testID, hint, style }: { label:
   const side = calm.choice.paddingX + (picked ? 0 : (glyph + calm.space.small) / 2);
   return (
     <Pressable testID={testID} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: picked }} aria-checked={picked} accessibilityHint={hint}
-      onPress={() => { haptic('selection'); onPress(); }}
+      onPress={(event) => { notePress(event); haptic('selection'); onPress(); }}
       style={({ pressed }) => [s.choice, { paddingHorizontal: side, borderColor: picked ? tone.main : tone.edge, backgroundColor: picked ? tone.main : pressed ? tone.liftPressed : tone.lift }, pressed && s.pressed, style]}>
       {picked ? <Icon name="check" size={glyph} color={tone.onMain} /> : null}
       <T role="bodyStrong" style={[s.shrink, { color: picked ? tone.onMain : tone.text }]}>{label}</T>
@@ -119,7 +119,7 @@ export function Undo({ text, onUndo, testID }: { text: string; onUndo: () => voi
   return (
     <Arrive style={s.undo} testID={testID}>
       <W role="meta" shade="soft" aria-live="polite" style={s.grow}>{text}</W>
-      <TextAction label="Undo" icon={semanticIcon.undo} testID={testID ? `${testID}-undo` : undefined} takesOver onPress={() => { noteUndone(); onUndo(); }} />
+      <TextAction label="Undo" accessibilityLabel={`Undo. ${text}`} icon={semanticIcon.undo} testID={testID ? `${testID}-undo` : undefined} takesOver onPress={() => { noteUndone(); onUndo(); }} />
     </Arrive>
   );
 }

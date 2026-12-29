@@ -13,11 +13,13 @@ export const report = {
   /** Height of the part once it stands alone at the top. */
   focus: { timer: 66, figure: 148, sets: 62, weight: 74, button: 58 } satisfies Record<PartId, number>,
   focusTight: { timer: 54, figure: 96, sets: 54, weight: 58, button: 52 } satisfies Record<PartId, number>,
+  /** Height of the actions under the workout, until they are measured. */
+  closedDock: 134,
   shortPage: 700,
   /** With little to say, the page starts lower down. */
   outcomeTop: 96,
   part: { radius: 20, paddingX: 14, outline: 2, bar: 5, barTop: 6, setGap: 8, setHeight: 34, valueGap: 6, ground: 0.88 },
-  header: { minHeight: 92, minHeightShort: 76, gap: 12 },
+  header: { minHeight: 92, minHeightShort: 76, gap: 12, closedHeight: 58 },
   words: { minHeight: 172, minHeightShort: 104, padding: 16 },
   details: { rowGap: 8 },
   path: { dot: 14, line: 2, gap: 14, minRow: 60 },

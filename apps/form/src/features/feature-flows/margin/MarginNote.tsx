@@ -60,6 +60,8 @@ export function MarginNote({ state }: { state: MarginState }) {
   const [came, setCame] = useState<'entry' | 'closed'>('entry');
   /** The report that was put away when the person went back to the workout. */
   const [put, setPut] = useState<string | null>(null);
+  /** Sets finished back in the workout. */
+  const [finished, setFinished] = useState(0);
   const count = useRef(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const stop = useCallback(() => { timers.current.forEach(clearTimeout); timers.current = []; }, []);
@@ -137,10 +139,10 @@ export function MarginNote({ state }: { state: MarginState }) {
   return (
     <Room tone="deep" light={LIGHT[at]} testID={`margin-screen-${at}`}>
       {isStep(at) ? (
-        <Write step={at} draft={at === 'sending' ? mail.note : draft} going={going} takenBack={takenBack} heading={heading} fresh={fresh} onDraft={setDraft} onStep={step}
+        <Write step={at} draft={at === 'sending' ? mail.note : draft} going={going} takenBack={takenBack} finished={finished} heading={heading} fresh={fresh} onDraft={setDraft} onStep={step}
           onSend={sendDraft} onUndo={undo} onSendNow={() => sendNow.current()} onReports={() => { stash(); reports('entry'); }} onClose={close} />
       ) : at === 'closed' ? (
-        <Closed received={received} waiting={waiting} heading={heading} onContinue={fresh(() => { if (waiting) edit(waiting); })} onReport={fresh(again)} onReports={fresh(() => reports('closed'))} />
+        <Closed received={received} finished={finished} onFinished={setFinished} waiting={waiting} heading={heading} onContinue={fresh(() => { if (waiting) edit(waiting); })} onReport={fresh(again)} onReports={fresh(() => reports('closed'))} />
       ) : at === 'notes' ? (
         <Reports own={own} removed={removed} heading={heading} fresh={fresh} onBack={() => step(came)} onNew={again} onOwn={setOwn} onRemoved={setRemoved} onEdit={edit}
           onSend={(one) => send(one, 'notes')} onOpen={(one) => { setMail(one); step(one.at === 'offline' ? 'offline' : 'failed'); }} />

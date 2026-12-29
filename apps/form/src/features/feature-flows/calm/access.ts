@@ -1,28 +1,41 @@
 // Small helpers both flows share: a guard against a double tap crossing into the next screen, and keyboard and focus
 // behaviour the web preview needs. On iOS the system already does the last two, so those do nothing there.
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
-import { Platform, type View } from 'react-native';
+import { Platform, type GestureResponderEvent, type View } from 'react-native';
 import { calm } from './tokens';
 
+type Spot = Readonly<{ x: number; y: number }> | null;
+let pressed: Spot = null;
+/** Every control says where it was pressed, so the second half of a double tap can be told from a new tap somewhere else. */
+export const notePress = (event?: GestureResponderEvent) => {
+  const at = event?.nativeEvent;
+  pressed = at && typeof at.pageX === 'number' ? { x: at.pageX, y: at.pageY } : null;
+};
+/** Two presses without a place, from a key, count as the same place. */
+const near = (one: Spot, other: Spot) => (one && other ? Math.hypot(one.x - other.x, one.y - other.y) <= calm.doubleTapReach : one === other);
+
 /**
- * Wraps a screen's main actions so the second half of a double tap on the screen before can't press them.
- * `screen` names what is showing; for a moment after it changes, a wrapped action does nothing. The first screen is never held.
+ * Wraps a screen's actions so the second half of a double tap on the screen before can't press what now stands in the same place.
+ * `screen` names what is showing. A tap anywhere else works at once, and the first screen is never held.
  */
 export function useFreshPress(screen: string) {
-  const seen = useRef({ screen, since: 0 });
+  const seen = useRef<{ screen: string; since: number; at: Spot }>({ screen, since: 0, at: null });
   useEffect(() => {
-    if (seen.current.screen !== screen) seen.current = { screen, since: Date.now() };
+    if (seen.current.screen !== screen) seen.current = { screen, since: Date.now(), at: pressed };
   }, [screen]);
   return useCallback(<A extends unknown[]>(action: (...args: A) => void) => (...args: A) => {
-    if (Date.now() - seen.current.since >= calm.doubleTapMs) action(...args);
+    if (Date.now() - seen.current.since >= calm.doubleTapMs || !near(pressed, seen.current.at)) action(...args);
   }, []);
 }
 
 const element = (ref: RefObject<View | null>) => (Platform.OS === 'web' ? (ref.current as unknown as HTMLElement | null) : null);
 
 let undoneAt = 0;
+let undoneSpot: Spot = null;
 /** Called when Undo is pressed, so the control that comes back can be given the keyboard. */
-export const noteUndone = () => { undoneAt = Date.now(); };
+export const noteUndone = () => { undoneAt = Date.now(); undoneSpot = pressed; };
+/** The press now under way is the second half of a double tap on Undo. */
+export const echoesUndo = () => Date.now() - undoneAt < calm.doubleTapMs && near(pressed, undoneSpot);
 
 /**
  * Put on a control that appears where another one was just used. If the keyboard's place went with that one, it carries on from here.
