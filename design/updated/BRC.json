@@ -1,0 +1,32 @@
+{
+  "code": "BRC",
+  "new": true,
+  "title": "Not feeling well today: ten takes",
+  "state": "draft",
+  "summary": "Ten ways to say once that you slept badly, are ill or are worn out, have the plan adjust with the reason shown, and come back easier when you say so.",
+  "changes": [
+    "1, standard: nothing is asked; one word under today's workout changes it in place, with the old numbers struck through and Undo beside them.",
+    "2, standard: today is always four whole choices side by side, planned, lighter, easy or rest, and the week below rearranges as you move between them.",
+    "3, standard: Form asks from the lock screen only when a night looks different, takes a yes or no there, and offers to ask less after two noes.",
+    "4, standard: you tell Coach in your own words; the plan stays pinned above the talk, and Coach picks it up again on the day it said.",
+    "5, refined: one sentence you change by tapping, like an out-of-office note, puts the whole app to rest or keeps only small pieces for broken nights.",
+    "6, refined: each week gets a word or a name, and the word shapes what comes next; a week off is a named week like any other.",
+    "7, refined: settled the evening before; after a long day tomorrow has already moved and is lighter, and doing nothing keeps it.",
+    "8, clinical: every fact behind today on one page with its own switch; your word decides, sleep and resting heart rate only suggest.",
+    "9, clinical: the week as a budget of sets; take some off today, then let them go, move them or spread them.",
+    "10, clinical: starts from the time off and leads back in steps, where your answer after each one repeats it or moves on."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "1. Standard: one word changes the workout", "path": "?gallery=1&page=set-brc&chrome=0&v=1" },
+    { "title": "2. Standard: four ways through today", "path": "?gallery=1&page=set-brc&chrome=0&v=2" },
+    { "title": "3. Standard: answered from the lock screen", "path": "?gallery=1&page=set-brc&chrome=0&v=3" },
+    { "title": "4. Standard: tell Coach once", "path": "?gallery=1&page=set-brc&chrome=0&v=4" },
+    { "title": "5. Refined: away until I say", "path": "?gallery=1&page=set-brc&chrome=0&v=5" },
+    { "title": "6. Refined: weeks have names", "path": "?gallery=1&page=set-brc&chrome=0&v=6" },
+    { "title": "7. Refined: settled the evening before", "path": "?gallery=1&page=set-brc&chrome=0&v=7" },
+    { "title": "8. Clinical: the facts, with switches", "path": "?gallery=1&page=set-brc&chrome=0&v=8" },
+    { "title": "9. Clinical: a budget of sets", "path": "?gallery=1&page=set-brc&chrome=0&v=9" },
+    { "title": "10. Clinical: the way back in steps", "path": "?gallery=1&page=set-brc&chrome=0&v=10" }
+  ]
+}
