@@ -62,7 +62,7 @@ function createStory(story) {
    homes.s5 = loose([.105, .635, .895], [.142, .136, .142], [.14, .34, .1], [.62, .56, .66], top, H - base);
    // The narrow windows settle over the three people already standing in the shared picture.
    const focus = turn.figure.dataset.focus.split(' ').map(Number), reach = turn.img ? Math.max(W, L * turn.img.width / turn.img.height) : W;
-   homes.t0 = focus.map((f, k) => ({x: W / 2 + (f - .5) * reach * 1.07 - W * [.08, .07, .07][k], y: H * [.27, .24, .3][k], w: W * [.16, .14, .14][k], h: H * [.66, .7, .62][k]}));
+   homes.t0 = focus.map((f, k) => ({x: W / 2 + (f - .5) * reach * 1.07 - W * [.096, .072, .072][k], y: H * [.27, .24, .3][k], w: W * [.192, .15, .144][k], h: H * [.66, .7, .62][k]}));
    // Each opening goes a little past its neighbour and the screen, so the edges meet while they still move.
    const cuts = [0, W * .335, W * .665, W], past = W * .022;
    homes.t1 = [0, 1, 2].map(k => ({x: cuts[k] - past, y: -past, w: cuts[k + 1] - cuts[k] + past * 2, h: L + past * 2}));
@@ -211,7 +211,7 @@ function createStory(story) {
 
   // Words leave to the left as the next ones arrive from the right.
   const wordsOf = stop => stop.id === 't0' ? null : byId[stop.id === 't1' ? 'turn' : stop.id];
-  const wa = wordsOf(A), wb = wordsOf(B), late = B.id === 't1' ? .74 : .6;
+  const wa = wordsOf(A), wb = wordsOf(B), late = B.id === 't1' || B.id === 's7' ? .74 : .6;
   for (const c of chapters) {
    let v = 0, dx = 0;
    if (c === wa && (wa === wb || q === 0)) v = 1;
@@ -255,8 +255,8 @@ function createStory(story) {
   win.img.decode().then(ready, () => { if (win.img.complete && win.img.naturalWidth) ready(); else win.img.addEventListener('load', ready, {once: true}); });
  }
  function clip(win) {
-  const src = win.film.dataset.clip;
-  if (!src || win.video) return;
+  const {clip: wide, clipTall: tall} = win.film.dataset, src = tall && matchMedia('(max-aspect-ratio: 1/1)').matches ? tall : wide;
+  if (!src || win.video || navigator.connection?.saveData) return;
   const video = document.createElement('video');
   Object.assign(video, {muted: true, loop: true, playsInline: true, preload: 'auto', src, tabIndex: -1});
   video.setAttribute('aria-hidden', 'true');

@@ -28,7 +28,7 @@ export const scenes = [
   'A worn basketball sits on a garage shelf among boxes and tins.',
   'A pair of ballet slippers hangs from a hook on the wall.']},
  // `focus` is where each person stands across the wide picture, 0 left to 1 right.
- {id: 'turn', words: 'But it doesn’t have to be this way.', focus: [.185, .515, .795], alt: [
+ {id: 'turn', words: 'But it doesn’t have to be this way.', focus: [.225,.515,.76], alt: [
   'All three, now about sixty, and the hiker’s partner walk toward us together across wide open grassland in morning light.']},
  {id: 's7', words: 'We were told that getting older means stiffer, and less.'},
  {id: 's8', words: 'That isn’t the whole story.', who: ['forty', 'sixty', 'eighty'], alt: [
@@ -99,8 +99,9 @@ function turnPicture(have, alt) {
  const src = `${at}story-three-windows/`, wide = have.has('turn-wide.webp'), tall = have.has('turn-tall.webp');
  if (!wide && !tall) return `<div class="pane"><div class="film" role="img" aria-label="${e(alt)}"></div></div>`;
  const main = wide ? 'turn-wide.webp' : 'turn-tall.webp';
- const source = wide && tall ? `<source media="(max-aspect-ratio: 1/1)" srcset="${src}turn-tall.webp" width="1080" height="1920">` : '';
- return `<div class="pane"><div class="film"><div class="push"><picture>${source}<img src="${src}${main}" width="${wide ? 2400 : 1080}" height="${wide ? 1350 : 1920}" alt="${e(alt)}" decoding="async" loading="lazy"></picture></div></div></div>`;
+ const source = wide && tall ? `<source media="(max-aspect-ratio: 1/1)" srcset="${src}turn-tall.webp" width="1080" height="2194">` : '';
+ const clips = have.has('turn-wide.mp4') && have.has('turn-tall.mp4') ? ` data-clip="${src}turn-wide.mp4" data-clip-tall="${src}turn-tall.mp4"` : '';
+ return `<div class="pane"><div class="film"${clips}><div class="push"><picture>${source}<img src="${src}${main}" width="${wide ? 2400 : 1080}" height="${wide ? 1350 : 2194}" alt="${e(alt)}" decoding="async" loading="lazy"></picture></div></div></div>`;
 }
 
 function chapter(scene, index, have) {
