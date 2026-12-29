@@ -45,3 +45,17 @@ slide the weight. 5 asks how it sits. 6 only counts. 7 asks once, after the work
   starting points. A coach should look at them.
 - The movement files for the 3D person are new and have only been checked by the engine, not by a coach.
 - The dates jump weeks ahead when a flow finishes, so the return can be seen in the same preview.
+
+## Seen on screen, and not yet
+
+All ten were looked at in a headless browser at 402x874 and 375x667 and tapped through. A sample of screens was looked at
+at AX2 text, and four with reduced motion. These changes came after that, and nobody has type-checked, exported or seen
+them yet:
+
+- 3: each guess keeps the everyday thing it came from after you change the weight.
+- 4: at 375x667 the "I'm sure" button stays in reach after a change, and the rows are lower.
+- 6: a half-written page picks up at the next missing line. "One push-up" and "once" read properly.
+- 7 and 8: small spacing changes. 8 also has wider names at large text.
+- 9: Undo also clears the steps. Wider names at large text.
+- 10: the "Holding on" shape is wider.
+- All ten: a few short labels stop growing at the largest text settings.
