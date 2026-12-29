@@ -5,7 +5,7 @@ import { Pressable, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Line, Link, markOf, OtherPhone, Page, Pills, Points, Private, RoundBtn, Sample, SampleLink, T, useGuest, useRoomy, useScreens, useSkin, type VersionProps } from './kit';
 import { closes, compare, counts, day, EACH_GETS, freeLine, HOW, idOf, money, PLACES, placesLine, PRICE, PRIVATE_BUYER, RENEWS, SINGLE_ENDS, standing, THEIR_OWN_ENDS, useFamily, WHO_FOR, word, YOU, YOU_KEEP, type Before, type How, type Person } from './model';
-import { Bubble, Ending, EndPlace, GetForm, GiveBack, OnYourOwn, StopPlan, WhenToStart } from './parts';
+import { Bubble, Ending, EndPlace, GetForm, GiveBack, OnYourOwn, StopPlan, ToApple, WhenToStart } from './parts';
 import { size, u } from './tokens';
 
 type Draft = { name: string; before: Before | 'unsure' };
@@ -67,7 +67,7 @@ function Ask({ drafts, onDone }: { drafts: readonly Draft[]; onDone: () => void 
   const next = () => { const n = drafts[i + 1]; if (!n) { onDone(); return; } setI(i + 1); setHow('text'); setWords(first(n.name)); };
   if (!d) return null;
   return (
-    <Page id={`v2-ask-${i}`} back="You" onBack={onDone} foot={<><Btn testID="v2-send" label={`Ask ${d.name}`} onPress={() => { act({ type: 'invite', name: d.name, how, silent: true }); next(); }} /><Link testID="v2-later" label={`Ask ${d.name} another day`} onPress={next} style={css.self} /></>}>
+    <Page id={`v2-ask-${i}`} back="You" onBack={onDone} foot={<><Btn testID="v2-send" label={`Ask ${d.name}`} onPress={() => { act({ type: 'invite', name: d.name, how, note: how === 'code' ? undefined : words, silent: true }); next(); }} /><Link testID="v2-later" label={`Ask ${d.name} another day`} onPress={next} style={css.self} /></>}>
       <View style={css.stack}>
         {drafts.length > 1 ? <T role="small" tone="soft">{`${i + 1} of ${drafts.length}`}</T> : null}
         <T role="title">{`How would ${d.name} like to be asked?`}</T>
@@ -133,14 +133,14 @@ function Guest({ id, go }: { id: string; go: (to: string) => void }) {
           <T role="title">{p.status === 'held' ? `Your place starts ${day(p.from ?? s.now)}` : `${YOU} pays for your Form`}</T>
           {s.plan === 'stopping' ? <Ending /> : null}
           {p.status === 'ending' ? <T>{`${YOU} is changing who’s on the plan. You have your place until ${day(p.until ?? s.now)}. ${YOU_KEEP}`}</T> : null}
-          {p.status === 'held' ? <><T>Until then you use what you paid for. Turn off your own renewal with Apple, so you don’t pay twice.</T><Btn kind="quiet" icon="external-link" label="Open Apple’s page" /></> : null}
+          {p.status === 'held' ? <><T>Until then you use what you paid for. Turn off your own renewal with Apple, so you don’t pay twice.</T><ToApple /></> : null}
           <Line />
           {qa(`What does ${YOU} see?`, 'Your name, and that the place is taken.')}
           {qa(`What does ${YOU} never see?`, 'Your training, body, pain or food notes, or whether you use Form.')}
           <GiveBack p={p} />
         </View>
       ) : p.status !== 'waiting' ? <OnYourOwn title={p.status === 'gone' ? 'You gave it back' : p.status === 'expired' ? 'This invitation has closed' : 'That’s fine'} text={p.status === 'declined' ? `${YOU} sees “No, thank you” and nothing more.` : undefined} />
-        : step === 'message' ? <View style={css.stack}><T role="head">Messages</T><Bubble text={`Hi ${p.name}, I pay for a Form plan with a place for you. It costs you nothing, and your account is your own. ${YOU}`} onOpen={() => setStep('offer')} /></View>
+        : step === 'message' ? <View style={css.stack}><T role="head">Messages</T><Bubble text={p.note ?? `Hi ${p.name}, I pay for a Form plan with a place for you. It costs you nothing, and your account is your own. ${YOU}`} onOpen={() => setStep('offer')} /></View>
           : step === 'get' ? <GetForm onDone={() => act({ type: 'join', id })} /> : (
             <View style={css.stack}>
               <T role="title">{`${YOU} would like to pay for your Form`}</T>
@@ -157,7 +157,7 @@ function Guest({ id, go }: { id: string; go: (to: string) => void }) {
 function You({ onOpen }: { onOpen: () => void }) {
   const k = useSkin();
   const line = (icon: 'badge-check' | 'users-round', title: string, detail: string, onPress?: () => void, testID?: string) => (
-    <Pressable key={title} testID={testID} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [css.row, { minHeight: u(18) }, pressed && css.pressed]}><Icon name={icon} size={size.iconLarge} color={k.accent} /><View style={css.fill}><T role="strong">{title}</T><T role="small" tone="soft">{detail}</T></View>{onPress ? <Icon name="chevron-right" size={size.iconSmall} color={k.soft} /> : null}</Pressable>
+    <Pressable key={title} testID={testID} accessibilityRole={onPress ? 'button' : undefined} disabled={!onPress} onPress={onPress} style={({ pressed }) => [css.row, { minHeight: u(18) }, pressed && css.pressed]}><Icon name={icon} size={size.iconLarge} color={k.accent} /><View style={css.fill}><T role="strong">{title}</T><T role="small" tone="soft">{detail}</T></View>{onPress ? <Icon name="chevron-right" size={size.iconSmall} color={k.soft} /> : null}</Pressable>
   );
   return (
     <Page id="v2-you" back="Today">

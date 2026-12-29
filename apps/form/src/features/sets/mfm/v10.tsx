@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Line, Link, OtherPhone, Page, Points, Private, Sample, SampleLink, T, Toggle, useGuest, useScreens, useSkin, type VersionProps } from './kit';
 import { CREDIT, day, EACH_GETS, money, NOTICE_DAYS, PRICE, REMINDERS, RENEWS, SINGLE_ENDS, THEIR_OWN_ENDS, THEY_KEEP, useFamily, YOU, YOU_KEEP } from './model';
-import { Bubble, Ending, OnYourOwn } from './parts';
+import { Bubble, Ending, OnYourOwn, ToApple } from './parts';
 import { u } from './tokens';
 
 /** Apple's limit, not Form's: the organizer and up to five others. It differs from the five places the other versions assume. */
@@ -71,7 +71,7 @@ function Home({ go, told, setTold, unnamed, named, sharing, setSharing, state }:
           {off ? <Enter style={css.stack}>
             <T>Form can’t take off one person. You have two ways, and they do different things.</T>
             <View style={css.close}><T role="strong">Stop sharing Form</T><T tone="soft">{`The switch is Apple’s, on your subscription. Everyone else loses the shared plan. Each keeps Form ${NOTICE_DAYS} more days. ${THEY_KEEP}`}</T>{sharing ? asking ? <View style={css.tight}><Btn testID="v10-share-off-yes" label="Stop sharing with everyone" onPress={() => { setSharing(false); setAsking(false); setOff(false); }} /><Link label="Keep sharing" onPress={() => setAsking(false)} style={css.self} /></View> : <Link testID="v10-share-off" label="Stop sharing Form" onPress={() => setAsking(true)} style={css.start} /> : null}</View>
-            <View style={css.close}><T role="strong">Change your Apple family</T><T tone="soft">This also ends the photos, music and purchases you share with that person. It’s a bigger step than Form.</T><Link label="Open Apple’s family settings" icon="external-link" style={css.start} /></View>
+            <View style={css.close}><T role="strong">Change your Apple family</T><T tone="soft">This also ends the photos, music and purchases you share with that person. It’s a bigger step than Form.</T><ToApple label="Open Apple’s family settings" /></View>
           </Enter> : null}
           <Link testID="v10-stop" label={s.plan === 'stopping' ? `The plan ends ${day(RENEWS)}` : 'Stop the family plan'} expanded={stop} onPress={() => setStop(!stop)} style={css.start} />
           {stop ? <Enter style={css.stack}>{s.plan === 'stopping' ? <><T>{`Everyone who uses it was told in their own Form today, and hears again on ${day(REMINDERS[0])} and ${day(REMINDERS[1])}.`}</T><Changed at="plan" /><Btn testID="v10-keep" kind="quiet" label="Keep the plan going" onPress={() => act({ type: 'keep' })} /></> : <><Points icon="calendar" items={[`It’s paid until ${day(RENEWS)}, for everyone.`, `Form tells each person who uses it: today, ${day(REMINDERS[0])} and ${day(REMINDERS[1])}.`, 'After that they can use Form free, or take their own membership.']} /><Btn testID="v10-stop-yes" label={`Stop it on ${day(RENEWS)}`} onPress={() => act({ type: 'stop' })} /><T role="small" tone="soft">Apple asks you to confirm this. You can turn it back on until that day.</T></>}</Enter> : null}
@@ -96,7 +96,7 @@ function Guest({ id, go, named, setNamed, on, onUse, first }: { id: string; go: 
             : found ? (
               <View style={css.stack}>
                 <View style={css.close}><T role="title">{pays ? 'Your Apple family has Form too' : 'Form is included for you'}</T><T>Someone in your Apple family pays for a family plan. It costs you nothing to use it.</T></View>
-                {pays ? <View style={css.tight}><T role="strong">{`You pay for your own until ${day(THEIR_OWN_ENDS)}.`}</T><T>Switch over and nothing is lost: same account, same history. Then turn off your own renewal with Apple, so you don’t pay twice. Form can’t do that part for you.</T><Link label="Open Apple’s page" icon="external-link" style={css.start} /></View> : <><T>Strength and movement training for adults, at your own pace.</T><Points items={EACH_GETS} /></>}
+                {pays ? <View style={css.tight}><T role="strong">{`You pay for your own until ${day(THEIR_OWN_ENDS)}.`}</T><T>Switch over and nothing is lost: same account, same history. Then turn off your own renewal with Apple, so you don’t pay twice. Form can’t do that part for you.</T><ToApple /></View> : <><T>Strength and movement training for adults, at your own pace.</T><Points items={EACH_GETS} /></>}
                 <Toggle testID="v10-name-on" label={`Show my name to the person who pays`} detail="Off unless you want it" on={named} onChange={setNamed} />
                 <Private text="Either way, nobody in your family sees your training, body, pain or food notes. If you leave this off, they only see that one more person uses it." />
               </View>

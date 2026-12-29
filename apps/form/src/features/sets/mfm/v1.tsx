@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Link, markOf, OtherPhone, Page, Pills, Points, Private, Sample, SampleLink, Sum, T, useGuest, useScreens, useSkin, type VersionProps } from './kit';
 import { closes, counts, CREDIT, day, EACH_GETS, HOW, idOf, INVITE_DAYS, money, PLACES, placesLine, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, RENEWS, SINGLE_ENDS, standing, useFamily, WHO_FOR, YOU, type How, type Person } from './model';
-import { Bubble, Ending, EndPlace, GetForm, GiveBack, OnYourOwn, StopPlan, WhenToStart } from './parts';
+import { Bubble, Ending, EndPlace, GetForm, GiveBack, OnYourOwn, StopPlan, ToApple, WhenToStart } from './parts';
 import { codeType, u } from './tokens';
 
 type Slot = { key: string; kind: 'you' | 'person' | 'free'; p?: Person };
@@ -123,7 +123,7 @@ function Guest({ id, go }: { id: string; go: (to: string) => void }) {
     <Page id={`v1-guest-${p.status}-${step}`} top={<OtherPhone name={p.name} onBack={() => go('home')} />}
       foot={offer ? <><Btn testID="v1-accept" label={later ? 'Keep it for me' : 'Take the place'} onPress={() => (p.before === 'new' ? setStep('get') : act({ type: 'join', id, later }))} /><Link testID="v1-decline" label="No, thank you" onPress={() => act({ type: 'decline', id })} style={css.self} /></> : undefined}>
       {p.status === 'joined' || p.status === 'ending' ? <View style={css.stack}><T role="title">Your place</T>{five}{p.status === 'ending' ? <T>{`${YOU} is changing who’s on the plan. You have this place until ${day(p.until ?? s.now)}.`}</T> : <T>{`${YOU} pays for it. Your account is your own.`}</T>}{s.plan === 'stopping' ? <Ending /> : null}<Private text={PRIVATE_GUEST} /><GiveBack p={p} /></View>
-        : p.status === 'held' ? <View style={css.stack}><T role="title">Your place is kept</T>{five}<T>{`It starts ${day(p.from ?? s.now)}, when your own membership ends. Now turn off your own renewal with Apple, so you don’t pay twice.`}</T><Btn kind="quiet" icon="external-link" label="Open Apple’s page" /><GiveBack p={p} /></View>
+        : p.status === 'held' ? <View style={css.stack}><T role="title">Your place is kept</T>{five}<T>{`It starts ${day(p.from ?? s.now)}, when your own membership ends. Now turn off your own renewal with Apple, so you don’t pay twice.`}</T><ToApple /><GiveBack p={p} /></View>
           : p.status !== 'waiting' ? <OnYourOwn title={p.status === 'gone' ? 'You gave it back' : p.status === 'expired' ? 'This invitation has closed' : 'That’s fine'} text={p.status === 'declined' ? `${YOU} sees “No, thank you” and nothing more. If you change your mind, ask ${YOU}.` : undefined} />
             : step === 'message' ? <View style={css.stack}><T role="head">Messages</T><Bubble text={`Hi ${p.name}, I have a place for you on Form, the strength app I use. It costs you nothing. ${YOU}`} onOpen={() => setStep('offer')} /></View>
               : step === 'get' ? <GetForm onDone={() => act({ type: 'join', id })} /> : (

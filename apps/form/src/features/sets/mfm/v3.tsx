@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Icon } from '../../shared/icons';
-import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Line, Link, markOf, OtherPhone, Page, Points, Private, Sample, SampleLink, Sheet, T, useGuest, useScreens, useSkin, type VersionProps } from './kit';
+import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Line, Link, markOf, OtherPhone, Page, Points, Private, Sample, SampleLink, Sheet, T, Tinted, useGuest, useScreens, useSkin, type VersionProps } from './kit';
 import { closes, counts, day, EACH_GETS, freeLine, idOf, money, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, PLACES, RENEWS, standing, useFamily, WHO_FOR, YOU, type Person } from './model';
 import { Bubble, Ending, EndPlace, GetForm, GiveBack, OnYourOwn, StopPlan, WhenToStart } from './parts';
 import { size, u } from './tokens';
@@ -23,7 +23,7 @@ function Mate({ name, p, wants, full, onPress }: { name: string; p?: Person; wan
     </Pressable>
   );
 }
-function Offer({ name, onClose, onAsk }: { name: string | null; onClose: () => void; onAsk: (name: string) => void }) {
+function Offer({ name, onClose, onAsk }: { name: string | null; onClose: () => void; onAsk: (name: string, words: string) => void }) {
   const { s } = useFamily(), single = s.plan === 'single', [who, setWho] = useState(name ?? ''), [words, setWords] = useState('I’m thinking of the Form family plan. Would you like one of the places? It costs you nothing, and it’s fine to say no.');
   return (
     <Sheet title={name ? `Offer ${name} a place` : 'Someone outside the crew'} onClose={onClose} testID="v3-offer">
@@ -31,7 +31,7 @@ function Offer({ name, onClose, onAsk }: { name: string | null; onClose: () => v
         {name ? null : <Field label="First name" value={who} onChange={setWho} testID="v3-name" />}
         <Field label={name ? `Only ${name} reads this` : 'Sent as a text message'} value={words} onChange={setWords} lines={4} testID="v3-words" />
         <T role="small" tone="soft">{single ? 'You pay nothing now. If they say yes, you decide then.' : `${freeLine(s)}. They have two weeks to answer.`}</T>
-        <Btn testID="v3-ask" label={name ? `Ask ${name}` : 'Ask them'} disabled={!who.trim()} onPress={() => onAsk(who.trim())} />
+        <Btn testID="v3-ask" label={name ? `Ask ${name}` : 'Ask them'} disabled={!who.trim()} onPress={() => onAsk(who.trim(), words)} />
       </View>
     </Sheet>
   );
@@ -58,7 +58,7 @@ function CrewPage({ wants, setWants, go, state }: { wants: readonly string[]; se
   const open = (name: string) => { const p = s.people.find((x) => x.id === idOf(name)); setSheet(p && markOf(p) !== 'closed' ? p.id : `+${name}`); }, detail = sheet && !sheet.startsWith('+') ? s.people.find((p) => p.id === sheet) : undefined;
   return (
     <>
-      <Page id="v3-crew" back="Today" tab="today">
+      <Page id="v3-crew" back="Today" onBack={() => go('today')} tab="today">
         <View style={css.stack}>
           <View style={css.close}><T role="title">{CREW}</T><T tone="soft">4 of 5 moved this week</T></View>
           {single && yes.length ? (
@@ -86,7 +86,7 @@ function CrewPage({ wants, setWants, go, state }: { wants: readonly string[]; se
           <Private text={PRIVATE_BUYER} />
         </View>
       </Page>
-      {sheet?.startsWith('+') ? <Offer name={sheet.slice(1) || null} onClose={() => setSheet(null)} onAsk={(name) => { act({ type: 'invite', name, how: (MATES as readonly string[]).includes(name) ? 'app' : 'text' }); setSheet(null); }} /> : null}
+      {sheet?.startsWith('+') ? <Offer name={sheet.slice(1) || null} onClose={() => setSheet(null)} onAsk={(name, note) => { act({ type: 'invite', name, note, how: (MATES as readonly string[]).includes(name) ? 'app' : 'text' }); setSheet(null); }} /> : null}
       {detail ? <Detail p={detail} onClose={() => setSheet(null)} go={go} endOpen={state === 'remove'} /> : null}
       {apple ? <AppleBuy onCancel={() => setApple(false)} onDone={() => { setApple(false); act({ type: 'family' }); yes.forEach((p) => act({ type: 'join', id: p.id, later: p.before === 'pays' })); setWants([]); }} /> : null}
     </>
@@ -111,18 +111,18 @@ function Guest({ id, go, onYes }: { id: string; go: (to: string) => void; onYes:
           <GiveBack p={p} />
         </View>
       ) : p.status !== 'waiting' ? <OnYourOwn title={p.status === 'gone' ? 'You gave it back' : p.status === 'expired' ? 'This offer has closed' : 'That’s fine'} text={p.status === 'declined' ? `${YOU} sees “No, thank you” and nothing more.${crew ? ' Nothing changes in the crew.' : ''}` : undefined} />
-        : step === 'message' ? <View style={css.stack}><T role="head">Messages</T><Bubble text={`Hi ${p.name}, would you like a place on my Form plan? It costs you nothing, and it’s fine to say no. ${YOU}`} onOpen={() => setStep('offer')} /></View>
+        : step === 'message' ? <View style={css.stack}><T role="head">Messages</T><Bubble text={p.note ? `Hi ${p.name}, ${p.note} ${YOU}` : `Hi ${p.name}, would you like a place on my Form plan? It costs you nothing, and it’s fine to say no. ${YOU}`} onOpen={() => setStep('offer')} /></View>
           : step === 'get' ? <GetForm onDone={() => act({ type: 'join', id })} />
             : step === 'thanks' ? <View style={css.stack}><T role="title">{`${YOU} knows you’d like it`}</T><T>{`Nothing has started yet. ${YOU} decides next, and you’ll hear either way.`}</T><Sample><SampleLink testID="v3-to-alex" label={`Go to ${YOU}’s phone`} onPress={() => go('crew')} /></Sample></View> : (
               <View style={css.stack}>
                 {crew ? <View style={css.close}><T role="title">{CREW}</T><T tone="soft">4 of 5 moved this week</T></View> : null}
-                <View style={[css.stack, { backgroundColor: k.tint, borderRadius: k.radius, padding: u(5) }]}>
+                <Tinted><View style={[css.stack, { backgroundColor: k.tint, borderRadius: k.radius, padding: u(5) }]}>
                   <View style={css.row}><Avatar name={YOU} mark="you" d={u(10)} /><View style={css.fill}><T role="strong">{`From ${YOU}, to you alone`}</T><T role="small" tone="soft">{crew ? 'The crew can’t see this' : 'This doesn’t put you in any group'}</T></View></View>
-                  <T role="lead">Would you like a place on my Form plan? It costs you nothing, and it’s fine to say no.</T>
+                  <T role="lead">{p.note ?? 'Would you like a place on my Form plan? It costs you nothing, and it’s fine to say no.'}</T>
                   {p.before === 'pays' ? <WhenToStart value={when} onChange={setWhen} /> : null}
                   <Btn testID="v3-accept" label={later && !single ? 'Yes, keep it for me' : 'Yes, please'} onPress={accept} />
                   <Link testID="v3-decline" label="No, thank you" onPress={() => act({ type: 'decline', id })} style={css.self} />
-                </View>
+                </View></Tinted>
                 <Private text={PRIVATE_GUEST} />
                 <Fold label="What a place includes"><Points items={EACH_GETS} /></Fold>
                 <T role="small" tone="soft">{`Open until ${day(closes(p))}. If you do nothing, it closes by itself.`}</T>

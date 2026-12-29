@@ -104,12 +104,12 @@ export function Pills<V extends string>({ label, value, options, onChange, testI
 }
 /** One of a few, one under the other, each with its consequence. */
 export function Choices<V extends string>({ label, value, options, onChange, testID }: { label: string; value: V | null; options: readonly Option<V>[]; onChange: (v: V) => void; testID?: string }) {
-  const k = useSkin();
+  const k = useSkin(), quiet = useQuiet();
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={css.choices}>
       {options.map((o) => { const on = o.value === value; return (
         <Pressable key={o.value} testID={testID ? `${testID}-${o.value}` : undefined} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => onChange(o.value)}
-          style={({ pressed }) => [css.choice, { borderRadius: k.radius, backgroundColor: on ? k.tint : 'transparent' }, pressed && css.pressed]}>
+          style={({ pressed }) => [css.choice, { borderRadius: k.radius, backgroundColor: on ? quiet : 'transparent' }, pressed && css.pressed]}>
           <View style={[css.ring, { borderColor: on ? k.accent : k.edge }]}>{on ? <View style={[css.ringDot, { backgroundColor: k.accent }]} /> : null}</View>
           <View style={css.fill}><T role="strong">{o.label}</T>{o.detail ? <T role="small" tone="soft">{o.detail}</T> : null}</View>
         </Pressable>); })}
@@ -194,33 +194,34 @@ export function SampleLink({ label, onPress, testID }: { label: string; onPress:
 export function Page({ id, back, onBack, right, tab, onTab, foot, top, children, flush }: {
   id: string; back?: string; onBack?: () => void; right?: ReactNode; tab?: ScreenId; onTab?: () => void; foot?: ReactNode; /** A strip above the bar. */ top?: ReactNode; children: ReactNode; flush?: boolean;
 }) {
-  const k = useSkin(), { height } = useWindowDimensions(), short = height < size.shortPhone, scroll = useRef<ScrollView | null>(null);
-  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [id]);
+  const k = useSkin(), { height } = useWindowDimensions(), short = height < size.shortPhone, scroll = useRef<ScrollView | null>(null), [away, setAway] = useState<string | null>(null);
+  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); setAway(null); }, [id]);
   return (
     <View testID={`mfm-${id}`} style={[css.fill, { backgroundColor: k.paper, paddingTop: short ? size.topShort : size.top }]}>
       {top}
       {back || right ? (
         <View style={[css.nav, { paddingHorizontal: k.gutter - u(2) }]}>
-          {back ? <Pressable testID="mfm-back" accessibilityRole="button" accessibilityLabel={`Back to ${back}`} onPress={onBack} style={({ pressed }) => [css.back, pressed && css.pressed]}><Icon name="chevron-left" size={size.icon} color={k.accent} /><T role="body" tone="accent">{back}</T></Pressable> : <View />}
+          {back ? <Pressable testID="mfm-back" accessibilityRole="button" accessibilityLabel={`Back to ${back}`} onPress={onBack ?? (() => setAway(back))} style={({ pressed }) => [css.back, pressed && css.pressed]}><Icon name="chevron-left" size={size.icon} color={k.accent} /><T role="body" tone="accent">{back}</T></Pressable> : <View />}
           {right}
         </View>
       ) : null}
+      {away ? <View testID="mfm-away" accessibilityLiveRegion="polite" style={[css.changed, { backgroundColor: k.tint, paddingLeft: k.gutter, paddingRight: k.gutter }]}><T role="small" style={css.fill}>{`${away} is another screen, not part of this sample.`}</T><Link label="OK" onPress={() => setAway(null)} /></View> : null}
       <ScrollView ref={scroll} style={css.fill} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: flush ? 0 : k.gutter, paddingTop: u(2), paddingBottom: u(8) }}>
         <Enter key={id}>{children}</Enter>
       </ScrollView>
       {foot ? <View style={[css.foot, { backgroundColor: k.paper, borderColor: k.line, paddingHorizontal: k.gutter }]}>{foot}</View> : null}
-      {tab ? <Tabs at={tab} onSelect={onTab} /> : null}
+      {tab ? <Tabs at={tab} onSelect={onTab} onAway={setAway} /> : null}
       <View style={{ height: short ? size.bottomShort : size.bottom }} />
     </View>
   );
 }
-/** The app's five tabs. Only the tab this feature sits under answers; the others belong to other screens. */
-function Tabs({ at, onSelect }: { at: ScreenId; onSelect?: () => void }) {
+/** The app's five tabs. Only the tab this feature sits under opens; the others say that they are other screens. */
+function Tabs({ at, onSelect, onAway }: { at: ScreenId; onSelect?: () => void; onAway: (label: string) => void }) {
   const k = useSkin();
   return (
     <View accessibilityRole="tablist" style={[css.tabs, { borderColor: k.line }]}>
       {TABS.map((x) => { const on = x.id === at; return (
-        <Pressable key={x.id} accessibilityRole="tab" accessibilityLabel={x.label} accessibilityState={{ selected: on }} onPress={on ? onSelect : undefined} style={css.tab}>
+        <Pressable key={x.id} accessibilityRole="tab" accessibilityLabel={x.label} accessibilityState={{ selected: on }} onPress={on ? onSelect : () => onAway(x.label)} style={css.tab}>
           <View style={[css.tabPill, on && { backgroundColor: k.tint }]}><Icon name={x.icon} size={size.icon} color={on ? k.accent : k.ink} /></View>
           <T role="tab" tone={on ? 'accent' : 'ink'}>{x.label}</T>
         </Pressable>); })}

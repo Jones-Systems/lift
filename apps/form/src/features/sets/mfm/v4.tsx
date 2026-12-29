@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Line, Link, OtherPhone, Page, Points, Private, Sample, SampleLink, Sum, T, Tinted, useGuest, useScreens, useSkin, type VersionProps } from './kit';
 import { addDays, CREDIT, day, EACH_GETS, INVITE_DAYS, money, PLACES, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, RENEWS, SINGLE_ENDS, THEIR_OWN_ENDS, useFamily, WHO_FOR, word, YOU, type Person } from './model';
-import { Bubble, Ending, EndPlace, GetForm, GiveBack, OnYourOwn, StopPlan, WhenToStart } from './parts';
+import { Bubble, Ending, EndPlace, GetForm, GiveBack, OnYourOwn, StopPlan, ToApple, WhenToStart } from './parts';
 import { share, size, u } from './tokens';
 
 const CODES = ['alex-7q2', 'alex-m4k', 'alex-9td'] as const;
@@ -76,7 +76,7 @@ function Home({ go, link, setLink, stranger, setStranger, state }: { go: (to: st
         ) : null}
         {changed ? <Enter><View accessibilityLiveRegion="polite" style={[css.row, { backgroundColor: k.wash, borderRadius: k.radius, padding: u(4) }]}><T role="small" style={css.fill}>They weren’t let in, and the old link has stopped working. Send the new one to your family.</T></View></Enter> : null}
         {left.map((p) => <View key={p.id} style={css.row}><T style={css.fill}>{`${p.name} gave the place back.`}</T><Link label="OK" onPress={() => act({ type: 'clear', id: p.id })} /></View>)}
-        {s.undo && !inside.some((p) => p.id === s.undo?.at) && s.undo.at !== 'plan' ? <Changed at={s.undo.at} /> : null}
+        {s.undo && !inside.some((p) => p.id === s.undo?.at) && s.undo.at !== 'plan' ? <Changed at={s.undo.at} text="Not let in for now. They can ask again." /> : null}
         <View style={css.tight}>
           {door.length || stranger ? <T role="head">Inside</T> : null}
           <View style={[css.wrap, { rowGap: u(3), alignItems: 'flex-start' }]}>
@@ -115,7 +115,7 @@ function Guest({ id, go }: { id: string; go: (to: string) => void }) {
             <T role="title">{status === 'held' ? `You’re in, from ${day(p.from ?? s.now)}` : 'You’re in'}</T>
             {s.plan === 'stopping' ? <Ending /> : null}
             <T>{status === 'held' ? 'That’s when your own membership runs out. Turn off your own renewal with Apple, so you don’t pay twice.' : status === 'ending' ? `${YOU} is changing who’s on the plan. You have this place until ${day(p.until ?? s.now)}.` : `${YOU} pays. You have your own account, and only you can open it.`}</T>
-            {status === 'held' ? <Btn kind="quiet" icon="external-link" label="Open Apple’s page" /> : p.before === 'new' && status === 'joined' ? <Btn testID="v4-get" label="Get Form" onPress={() => setStep('get')} /> : null}
+            {status === 'held' ? <ToApple /> : p.before === 'new' && status === 'joined' ? <Btn testID="v4-get" label="Get Form" onPress={() => setStep('get')} /> : null}
             <Private text={PRIVATE_GUEST} /><GiveBack p={p} />
           </View>)
       ) : p ? <OnYourOwn title="You gave it back" /> : step === 'chat' ? (

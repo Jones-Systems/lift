@@ -63,6 +63,11 @@ export function Bubble({ text, onOpen, label = 'Open the link' }: { text: string
     </View>
   );
 }
+/** The one step only Apple can do. In the sample it says where it would lead. */
+export function ToApple({ label = 'Open Apple’s page' }: { label?: string }) {
+  const [open, setOpen] = useState(false);
+  return <View><Link testID="mfm-to-apple" label={label} icon="external-link" onPress={() => setOpen(!open)} style={css.start} />{open ? <T role="small" tone="soft">Apple’s own settings open here. Nothing changes until you choose it there.</T> : null}</View>;
+}
 /** For someone who already pays: now, or when their own runs out. Form can't stop their payment, and says so. */
 export function WhenToStart({ value, onChange }: { value: 'later' | 'now'; onChange: (v: 'later' | 'now') => void }) {
   return (
