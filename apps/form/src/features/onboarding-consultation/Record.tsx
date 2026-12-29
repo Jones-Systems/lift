@@ -14,6 +14,7 @@ import { isWaiting } from './Session';
 import type { SourceId } from './sources';
 import { gutter, useLook } from './theme';
 import { Answer, Button, Help, Laid, rise, settle, Spoken, T, TextLink } from './ui';
+import { dim, space } from './tokens';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const longDate = (d: Date) => `${DAY_LONG[(d.getDay() + 6) % 7]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
@@ -304,18 +305,18 @@ export function ConfirmStart() {
 }
 
 const r = StyleSheet.create({
-  fill: { flex: 1 }, center: { textAlign: 'center' }, scroll: { paddingTop: 14, paddingBottom: 28, gap: 20 }, footer: { paddingHorizontal: gutter, paddingTop: 10, gap: 6 },
-  title: { paddingHorizontal: gutter, gap: 6 }, ready: { gap: 18, paddingTop: 40 }, prepared: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, name: { flex: 1, minWidth: 110, minHeight: 40, borderBottomWidth: 1.5, paddingVertical: 4 },
-  letter: { paddingHorizontal: gutter, gap: 14 }, said: { textDecorationLine: 'underline', textDecorationStyle: 'solid', ...(Platform.OS === 'web' ? ({ whiteSpace: 'normal', textDecorationThickness: 1.5, textUnderlineOffset: 5 } as object) : null) }, warn: { borderRadius: 20, padding: 16 },
-  section: { paddingHorizontal: gutter, gap: 12 }, rule: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  undo: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 18, paddingLeft: 16, paddingRight: 6, paddingVertical: 4, marginVertical: 6 }, undoButton: { flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: 46, paddingHorizontal: 12 },
-  undoIdle: { minHeight: 58, justifyContent: 'center' },
-  dates: { paddingHorizontal: gutter, gap: 8 }, date: { width: 62, minHeight: 76, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  dateNumber: { marginVertical: -4 }, dateDone: { height: 24, justifyContent: 'center' }, dateLarge: { width: 84, paddingVertical: 8 }, stacked: { alignItems: 'flex-start', gap: 2 }, sessionHead: { paddingHorizontal: gutter, gap: 4 }, actions: { flexDirection: 'row', alignItems: 'center', gap: 12 }, edit: { gap: 12, paddingVertical: 10 },
-  history: { paddingHorizontal: 14, paddingTop: 6 }, rows: { paddingHorizontal: gutter - 14, gap: 4 }, row: { borderRadius: 26, paddingHorizontal: 14 }, rowHead: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 }, rowMark: { width: 5, alignSelf: 'stretch', borderRadius: 3 },
-  detail: { gap: 14, paddingBottom: 18 }, figure: { gap: 2 }, cues: { gap: 8 }, cue: { flexDirection: 'row', gap: 12, alignItems: 'baseline' }, cueNumber: { width: 18 },
-  sets: { gap: 8 }, setLine: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'space-between' }, setLineLarge: { flexWrap: 'wrap' }, setName: { minWidth: 40, flexShrink: 0 },
-  stepper: { flexDirection: 'row', alignItems: 'center' }, step: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, stepText: { minWidth: 52, alignItems: 'center' }, stepValue: { textAlign: 'center', marginBottom: -4 },
-  swaps: { gap: 8 }, swap: { borderRadius: 20, padding: 14, minHeight: 56 }, consent: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 24, padding: 16 }, switch: { width: 54, height: 32, borderRadius: 16, borderWidth: 2, padding: 3 }, knob: { width: 22, height: 22, borderRadius: 11 },
-  reminders: { marginHorizontal: -14 }, confirmList: { gap: 6 }, confirmRow: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
+  fill: { flex: 1 }, center: { textAlign: 'center' }, scroll: { paddingTop: space.s14, paddingBottom: space.s28, gap: space.s20 }, footer: { paddingHorizontal: gutter, paddingTop: space.s10, gap: space.s6 },
+  title: { paddingHorizontal: gutter, gap: space.s6 }, ready: { gap: space.s18, paddingTop: space.s40 }, prepared: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s8 }, name: { flex: 1, minWidth: dim.record.name.minWidth, minHeight: dim.record.name.minHeight, borderBottomWidth: dim.record.name.borderBottomWidth, paddingVertical: space.s4 },
+  letter: { paddingHorizontal: gutter, gap: space.s14 }, said: { textDecorationLine: 'underline', textDecorationStyle: 'solid', ...(Platform.OS === 'web' ? ({ whiteSpace: 'normal', textDecorationThickness: 1.5, textUnderlineOffset: 5 } as object) : null) }, warn: { borderRadius: dim.record.warn.borderRadius, padding: space.s16 },
+  section: { paddingHorizontal: gutter, gap: space.s12 }, rule: { flexDirection: 'row', gap: space.s12, alignItems: 'center' },
+  undo: { flexDirection: 'row', alignItems: 'center', gap: space.s10, borderRadius: dim.record.undo.borderRadius, paddingLeft: space.s16, paddingRight: space.s6, paddingVertical: space.s4, marginVertical: space.s6 }, undoButton: { flexDirection: 'row', gap: space.s6, alignItems: 'center', minHeight: dim.record.undoButton.minHeight, paddingHorizontal: space.s12 },
+  undoIdle: { minHeight: dim.record.undoIdle.minHeight, justifyContent: 'center' },
+  dates: { paddingHorizontal: gutter, gap: space.s8 }, date: { width: dim.record.date.width, minHeight: dim.record.date.minHeight, borderRadius: dim.record.date.borderRadius, alignItems: 'center', justifyContent: 'center' },
+  dateNumber: { marginVertical: dim.record.dateNumber.marginVertical }, dateDone: { height: dim.record.dateDone.height, justifyContent: 'center' }, dateLarge: { width: dim.record.dateLarge.width, paddingVertical: space.s8 }, stacked: { alignItems: 'flex-start', gap: space.s2 }, sessionHead: { paddingHorizontal: gutter, gap: space.s4 }, actions: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, edit: { gap: space.s12, paddingVertical: space.s10 },
+  history: { paddingHorizontal: space.s14, paddingTop: space.s6 }, rows: { paddingHorizontal: gutter - 14, gap: space.s4 }, row: { borderRadius: dim.record.row.borderRadius, paddingHorizontal: space.s14 }, rowHead: { flexDirection: 'row', alignItems: 'center', gap: space.s14, paddingVertical: space.s10 }, rowMark: { width: dim.record.rowMark.width, alignSelf: 'stretch', borderRadius: dim.record.rowMark.borderRadius },
+  detail: { gap: space.s14, paddingBottom: space.s18 }, figure: { gap: space.s2 }, cues: { gap: space.s8 }, cue: { flexDirection: 'row', gap: space.s12, alignItems: 'baseline' }, cueNumber: { width: dim.record.cueNumber.width },
+  sets: { gap: space.s8 }, setLine: { flexDirection: 'row', alignItems: 'center', gap: space.s8, justifyContent: 'space-between' }, setLineLarge: { flexWrap: 'wrap' }, setName: { minWidth: dim.record.setName.minWidth, flexShrink: 0 },
+  stepper: { flexDirection: 'row', alignItems: 'center' }, step: { width: dim.record.step.width, height: dim.record.step.height, borderRadius: dim.record.step.borderRadius, alignItems: 'center', justifyContent: 'center' }, stepText: { minWidth: dim.record.stepText.minWidth, alignItems: 'center' }, stepValue: { textAlign: 'center', marginBottom: dim.record.stepValue.marginBottom },
+  swaps: { gap: space.s8 }, swap: { borderRadius: dim.record.swap.borderRadius, padding: space.s14, minHeight: dim.record.swap.minHeight }, consent: { flexDirection: 'row', alignItems: 'center', gap: space.s14, borderRadius: dim.record.consent.borderRadius, padding: space.s16 }, switch: { width: dim.record.switch.width, height: dim.record.switch.height, borderRadius: dim.record.switch.borderRadius, borderWidth: dim.record.switch.borderWidth, padding: dim.record.switch.padding }, knob: { width: dim.record.knob.width, height: dim.record.knob.height, borderRadius: dim.record.knob.borderRadius },
+  reminders: { marginHorizontal: dim.record.reminders.marginHorizontal }, confirmList: { gap: space.s6 }, confirmRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.s12 },
 });

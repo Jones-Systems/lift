@@ -18,6 +18,7 @@ import {
 } from './sessionModel';
 import { gutter, useLook } from './theme';
 import { Button, OnDeep, rise, Spoken, T, useDeep } from './ui';
+import { dim, space } from './tokens';
 
 const CORNER = 34;
 type Note = { where: 'set' | 'rest'; text: string; before: Run | null } | null;
@@ -264,7 +265,7 @@ function Cue({ cues, first, tight }: { cues: readonly string[]; first: number; /
         <T role="label" tone="glow" numberOfLines={1} style={st.fill}>{large && width < 350 ? '' : 'How to do it'}</T>
         {cues.map((cue, i) => (
           <Pressable key={cue} testID={`session-cue-${i}`} accessibilityRole="tab" accessibilityState={{ selected: i === at }} aria-selected={i === at} accessibilityLabel={`Step ${i + 1} of ${cues.length}`} onPress={() => setAt(i)} style={st.cueTab}>
-            <T role="heading" tone={i === at ? 'glow' : 'soft'} style={large && { fontSize: 28, lineHeight: 34 }} maxFontSizeMultiplier={1.3}>{i + 1}</T><View style={[st.cueLine, { backgroundColor: i === at ? c.glow : 'transparent' }]} />
+            <T role="heading" tone={i === at ? 'glow' : 'soft'} style={large && { fontSize: dim.session.cue.fontSize, lineHeight: dim.session.cue.lineHeight }} maxFontSizeMultiplier={1.3}>{i + 1}</T><View style={[st.cueLine, { backgroundColor: i === at ? c.glow : 'transparent' }]} />
           </Pressable>
         ))}
       </View>
@@ -320,8 +321,8 @@ function Working({ item, k, set, count, whole, editing, covered, room, onChange,
   const swap = <WorkLink testID="session-swap" icon="repeat" label="Swap" spoken={`Swap ${lowerName(move)}`} onPress={onSwap} />;
   const hurts = <WorkLink testID="session-hurts" label="Something hurts" onPress={onHurts} />;
   const steppers = whole ? null : (
-    <View style={[st.steppers, width < 350 && { paddingHorizontal: 10 }, large && st.steppersLarge]} onLayout={(e) => setNumbers(e.nativeEvent.layout.height)}>
-      {set.weight === null ? <View style={st.body}><T role="heading" style={large && { fontSize: 28, lineHeight: 34 }}>{move.tool === 'band' ? 'Light band' : 'Bodyweight'}</T></View>
+    <View style={[st.steppers, width < 350 && { paddingHorizontal: space.s10 }, large && st.steppersLarge]} onLayout={(e) => setNumbers(e.nativeEvent.layout.height)}>
+      {set.weight === null ? <View style={st.body}><T role="heading" style={large && { fontSize: dim.session.working.fontSize, lineHeight: dim.session.working.lineHeight }}>{move.tool === 'band' ? 'Light band' : 'Bodyweight'}</T></View>
         : <BigStepper testID="session-weight" value={set.weight} unit={large && hand && width >= 350 ? `${unit} each` : unit} spoken={`${unit}${hand}`} what="weight" onStep={(by) => onChange({ ...set, weight: stepWeight(set.weight as number, unit, by) })} />}
       <BigStepper testID="session-reps" value={set.reps} unit={seconds ? 'seconds' : 'reps'} what={seconds ? 'seconds' : 'repetitions'} onStep={(by) => onChange({ ...set, reps: Math.max(step, set.reps + by * step) })} />
     </View>
@@ -381,8 +382,8 @@ function Rest({ item, then, clock, total, runs, level, bottom, unit, note, onUnd
   const back = <Button testID="rest-back" kind="quiet" label={`Back to set ${item.done.length}`} onPress={onBack} />;
   const told = <Spoken style={st.words}><T role="heading">{words.title}</T><T role={tight ? 'detail' : 'note'}>{words.text}</T></Spoken>;
   const nudge = (s: number) => (
-    <Pressable testID={`rest-${s > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={s > 0 ? '15 seconds longer' : '15 seconds shorter'} onPress={() => by(s)} style={({ pressed }) => [st.nudge, width < 350 && { width: 48, height: 48 }, { borderColor: c.onDeepSoft, opacity: pressed ? 0.6 : 1 }]}>
-      <T role="strong" style={large && { fontSize: 21, lineHeight: 26 }} maxFontSizeMultiplier={1.3}>{s > 0 ? '+15' : '−15'}</T>
+    <Pressable testID={`rest-${s > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={s > 0 ? '15 seconds longer' : '15 seconds shorter'} onPress={() => by(s)} style={({ pressed }) => [st.nudge, width < 350 && { width: dim.session.rest.width, height: dim.session.rest.height }, { borderColor: c.onDeepSoft, opacity: pressed ? 0.6 : 1 }]}>
+      <T role="strong" style={large && { fontSize: dim.session.rest.fontSize, lineHeight: dim.session.rest.lineHeight }} maxFontSizeMultiplier={1.3}>{s > 0 ? '+15' : '−15'}</T>
     </Pressable>
   );
   return (
@@ -391,7 +392,7 @@ function Rest({ item, then, clock, total, runs, level, bottom, unit, note, onUnd
         {note ? <Changed testID="rest-logged" text={large ? note.text.replace(' logged.', ':') : note.text} onUndo={onUndo} /> : null}
         <View style={st.clock}>
           {nudge(-15)}
-          <View accessible accessibilityRole="timer" accessibilityLabel={`${left} seconds of rest left`} style={st.fill}><T role="display" testID="rest-left" maxFontSizeMultiplier={1.15} style={[st.center, st.tabular, { fontSize: size, lineHeight: Math.round(size * 1.08), letterSpacing: -2 }]}>{clockWords(left)}</T></View>
+          <View accessible accessibilityRole="timer" accessibilityLabel={`${left} seconds of rest left`} style={st.fill}><T role="display" testID="rest-left" maxFontSizeMultiplier={1.15} style={[st.center, st.tabular, { fontSize: size, lineHeight: Math.round(size * 1.08), letterSpacing: dim.session.rest.letterSpacing }]}>{clockWords(left)}</T></View>
           {nudge(15)}
         </View>
         {large || tight ? null : told}
@@ -436,15 +437,15 @@ function Paused({ run, at, bottom, onGo, open, onPlan }: { run: Run; at: number;
 
 const st = StyleSheet.create({
   root: { ...StyleSheet.absoluteFill, overflow: 'hidden' }, fill: { flex: 1 }, center: { textAlign: 'center' }, tabular: { fontVariant: ['tabular-nums'] }, under: { textDecorationLine: 'underline' }, wrap: { flexWrap: 'wrap' },
-  bar: { height: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10 }, barButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }, pause: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }, time: { flex: 1, minHeight: 48, flexDirection: 'row', gap: 10, paddingRight: 24, alignItems: 'center', justifyContent: 'center' },
+  bar: { height: dim.session.bar.height, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.s10 }, barButton: { width: dim.session.barButton.width, height: dim.session.barButton.height, alignItems: 'center', justifyContent: 'center' }, pause: { width: dim.session.pause.width, height: dim.session.pause.height, borderRadius: dim.session.pause.borderRadius, borderWidth: dim.session.pause.borderWidth, alignItems: 'center', justifyContent: 'center' }, time: { flex: 1, minHeight: dim.session.time.minHeight, flexDirection: 'row', gap: space.s10, paddingRight: space.s24, alignItems: 'center', justifyContent: 'center' },
   plate: { position: 'absolute', left: 0, right: 0, top: 0, borderTopLeftRadius: CORNER, borderTopRightRadius: CORNER, overflow: 'hidden' }, whole: { position: 'absolute', left: 0, right: 0, top: 0 },
-  panel: { position: 'absolute', left: 0, right: 0, top: 0, paddingTop: 12, paddingHorizontal: gutter, gap: 8 }, cue: { gap: 2 }, cueHead: { flexDirection: 'row', alignItems: 'center' }, cueTab: { width: 46, height: 44, alignItems: 'center', justifyContent: 'center' }, cueLine: { width: 18, height: 2, borderRadius: 1 }, cueText: { minHeight: 56 }, purpose: { paddingTop: 10 }, forWhat: { paddingBottom: 10 }, hold: { flexDirection: 'row', alignItems: 'baseline', gap: 10 }, holdNumber: { fontSize: 56, lineHeight: 60 }, cueTight: { minHeight: 44, justifyContent: 'center' },
-  work: { flexGrow: 1, paddingBottom: 14 }, head: { paddingHorizontal: gutter, paddingTop: 4, gap: 2 }, doneRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16 }, doneSet: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
-  steps: { paddingHorizontal: gutter, paddingVertical: 14, gap: 12 }, stepsClose: { gap: 6, paddingVertical: 6 }, stepLine: { flexDirection: 'row', gap: 12, alignItems: 'baseline' }, stepNumber: { width: 18 }, note: { position: 'absolute', left: gutter - 8, right: gutter - 8, bottom: 2 },
+  panel: { position: 'absolute', left: 0, right: 0, top: 0, paddingTop: space.s12, paddingHorizontal: gutter, gap: space.s8 }, cue: { gap: space.s2 }, cueHead: { flexDirection: 'row', alignItems: 'center' }, cueTab: { width: dim.session.cueTab.width, height: dim.session.cueTab.height, alignItems: 'center', justifyContent: 'center' }, cueLine: { width: dim.session.cueLine.width, height: dim.session.cueLine.height, borderRadius: dim.session.cueLine.borderRadius }, cueText: { minHeight: dim.session.cueText.minHeight }, purpose: { paddingTop: space.s10 }, forWhat: { paddingBottom: space.s10 }, hold: { flexDirection: 'row', alignItems: 'baseline', gap: space.s10 }, holdNumber: { fontSize: dim.session.holdNumber.fontSize, lineHeight: dim.session.holdNumber.lineHeight }, cueTight: { minHeight: dim.session.cueTight.minHeight, justifyContent: 'center' },
+  work: { flexGrow: 1, paddingBottom: space.s14 }, head: { paddingHorizontal: gutter, paddingTop: space.s4, gap: space.s2 }, doneRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s16 }, doneSet: { flexDirection: 'row', alignItems: 'center', minHeight: dim.session.doneSet.minHeight },
+  steps: { paddingHorizontal: gutter, paddingVertical: space.s14, gap: space.s12 }, stepsClose: { gap: space.s6, paddingVertical: space.s6 }, stepLine: { flexDirection: 'row', gap: space.s12, alignItems: 'baseline' }, stepNumber: { width: dim.session.stepNumber.width }, note: { position: 'absolute', left: gutter - 8, right: gutter - 8, bottom: dim.session.note.bottom },
   noteBelow: { paddingHorizontal: gutter - 8 }, picture: { flexGrow: 1, justifyContent: 'center' }, beside: { flexDirection: 'row', alignItems: 'center', paddingRight: gutter }, besideFigure: { flex: 1 }, besideWords: { alignItems: 'flex-start' },
-  link: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', gap: 7 }, links: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: gutter, minHeight: 44, columnGap: 14 },
-  steppers: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: gutter - 6, minHeight: 70, gap: 8 }, steppersLarge: { flexWrap: 'wrap', rowGap: 8, paddingVertical: 8 }, body: { flex: 1, alignItems: 'center' },
-  rest: { paddingHorizontal: gutter, paddingTop: 6, paddingBottom: 18, gap: 12 }, restTight: { gap: 8, paddingTop: 2 }, feelRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 14 }, clock: { flexDirection: 'row', alignItems: 'center' }, nudge: { width: 56, height: 56, borderRadius: 28, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  words: { gap: 4 }, feel: { marginHorizontal: -14 }, feelHead: { paddingHorizontal: 14, paddingBottom: 2 }, said: { paddingHorizontal: 6, paddingTop: 6 }, foot: { paddingHorizontal: gutter, paddingTop: 8, gap: 4 }, sr: { position: 'absolute', opacity: 0, height: 1 },
-  paused: { paddingTop: 28, gap: 18 }, offers: { paddingTop: 10 },
+  link: { minHeight: dim.session.link.minHeight, minWidth: dim.session.link.minWidth, flexDirection: 'row', alignItems: 'center', gap: dim.session.link.gap }, links: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: gutter, minHeight: dim.session.links.minHeight, columnGap: space.s14 },
+  steppers: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: gutter - 6, minHeight: dim.session.steppers.minHeight, gap: space.s8 }, steppersLarge: { flexWrap: 'wrap', rowGap: space.s8, paddingVertical: space.s8 }, body: { flex: 1, alignItems: 'center' },
+  rest: { paddingHorizontal: gutter, paddingTop: space.s6, paddingBottom: space.s18, gap: space.s12 }, restTight: { gap: space.s8, paddingTop: space.s2 }, feelRow: { flexDirection: 'row', gap: space.s8, paddingHorizontal: space.s14 }, clock: { flexDirection: 'row', alignItems: 'center' }, nudge: { width: dim.session.nudge.width, height: dim.session.nudge.height, borderRadius: dim.session.nudge.borderRadius, borderWidth: dim.session.nudge.borderWidth, alignItems: 'center', justifyContent: 'center' },
+  words: { gap: space.s4 }, feel: { marginHorizontal: dim.session.feel.marginHorizontal }, feelHead: { paddingHorizontal: space.s14, paddingBottom: space.s2 }, said: { paddingHorizontal: space.s6, paddingTop: space.s6 }, foot: { paddingHorizontal: gutter, paddingTop: space.s8, gap: space.s4 }, sr: { position: 'absolute', opacity: 0, height: dim.session.sr.height },
+  paused: { paddingTop: space.s28, gap: space.s18 }, offers: { paddingTop: space.s10 },
 });

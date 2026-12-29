@@ -13,6 +13,7 @@ import { longDate } from './Record';
 import { gutter, useLook } from './theme';
 import { Button, Laid, Pick, rise, settle, Spoken, T, TextLink, useDeep } from './ui';
 import { UrgentCare } from './Trainer';
+import { dim, space } from './tokens';
 
 const carry = (t: number) => { 'worklet'; const x = Math.min(1, Math.max(0, t)); return x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2; };
 
@@ -69,7 +70,7 @@ function Step({ x, w, on, now, fresh }: { x: number; w: number; on: boolean; now
   const lit = useAnimatedStyle(() => ({ opacity: halo.value, transform: [{ scaleX: 1 + halo.value * 0.25 }] }));
   const light = deep ? c.glow : c.green, off = deep ? '#7fa79b' : easier ? c.faint : '#b9cabf';
   return (
-    <Reanimated.View style={[p.step, { backgroundColor: now ? 'transparent' : off }, now && { borderWidth: 1.5, borderColor: light }, place]}>
+    <Reanimated.View style={[p.step, { backgroundColor: now ? 'transparent' : off }, now && { borderWidth: dim.sessionParts.step.borderWidth, borderColor: light }, place]}>
       <Reanimated.View style={[StyleSheet.absoluteFill, p.round, { backgroundColor: light, margin: now ? -1.5 : 0 }, filled]} />
       <Reanimated.View style={[StyleSheet.absoluteFill, p.round, { backgroundColor: light, boxShadow: `0px 0px 18px 4px ${light}` }, lit]} />
     </Reanimated.View>
@@ -83,7 +84,7 @@ function Mark({ x, d, item, index, now }: { x: number; d: number; item: Item; in
   const ink = now ? (deep ? c.onGlow : c.onGreen) : deep ? (done ? c.glow : c.onDeepSoft) : done ? c.green : c.soft;
   return (
     <Reanimated.View style={[p.mark, { width: d, height: d, borderRadius: d / 2, top: (RAIL - d) / 2, backgroundColor: back, borderWidth: full ? 0 : 1.5, borderColor: deep ? c.onDeepSoft : c.soft }, place]}>
-      {done || item.out ? <Icon name={item.out ? 'minus' : 'check'} size="status" color={ink} /> : <T style={{ fontFamily: text('voice').fontFamily, fontSize: 16, lineHeight: 20, color: ink }} maxFontSizeMultiplier={1}>{index + 1}</T>}
+      {done || item.out ? <Icon name={item.out ? 'minus' : 'check'} size="status" color={ink} /> : <T style={{ fontFamily: text('voice').fontFamily, fontSize: dim.sessionParts.mark.fontSize, lineHeight: dim.sessionParts.mark.lineHeight, color: ink }} maxFontSizeMultiplier={1}>{index + 1}</T>}
     </Reanimated.View>
   );
 }
@@ -123,7 +124,7 @@ export function LightLevel({ level, height, low, breathe }: { level: SharedValue
   const glow = useAnimatedStyle(() => ({ opacity: air.value }));
   return (
     <Reanimated.View pointerEvents="none" style={[p.level, { height: tall }, stand]}>
-      {easier ? <View style={{ flex: 1, marginTop: edge, backgroundColor: c.deepLift, borderTopWidth: 2, borderTopColor: '#5d8175' }} /> : (
+      {easier ? <View style={{ flex: 1, marginTop: edge, backgroundColor: c.deepLift, borderTopWidth: dim.sessionParts.lightLevel.borderTopWidth, borderTopColor: dim.sessionParts.lightLevel.borderTopColor }} /> : (
         <>
           <Svg width="100%" height="100%"><Defs><LinearGradient id="stand" x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor="#285e51" stopOpacity={0} /><Stop offset="0.122" stopColor="#285e51" stopOpacity={0.35} /><Stop offset="0.124" stopColor="#285e51" stopOpacity={0.92} /><Stop offset="0.6" stopColor="#1f554a" stopOpacity={0.92} /><Stop offset="1" stopColor="#184a40" stopOpacity={0.92} />
@@ -168,7 +169,7 @@ function Rolling({ value, children }: { value: number; children: ReactNode }) {
   return <Reanimated.View style={moved}>{children}</Reanimated.View>;
 }
 export function BigStepper({ value, unit, spoken, what, onStep, testID }: { value: number; unit: string; spoken?: string; what: string; onStep: (by: 1 | -1) => void; testID: string }) {
-  const { c, short, large, width } = useLook(), narrow = width < 375 && { width: 44, height: 44 };
+  const { c, short, large, width } = useLook(), narrow = width < 375 && { width: dim.sessionParts.bigStepper.width, height: dim.sessionParts.bigStepper.height };
   const button = (by: 1 | -1) => (
     <Pressable testID={`${testID}-${by > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={`${by > 0 ? 'More' : 'Less'} ${what}`} onPress={() => onStep(by)} hitSlop={4}
       style={({ pressed }) => [p.stepButton, narrow, { backgroundColor: c.wash, transform: [{ scale: pressed ? 0.92 : 1 }] }]}><Icon name={by > 0 ? 'plus' : 'minus'} size="standard" color={c.green} /></Pressable>
@@ -176,9 +177,9 @@ export function BigStepper({ value, unit, spoken, what, onStep, testID }: { valu
   return (
     <View style={p.bigStepper}>
       {button(-1)}
-      <View style={[p.bigValue, narrow && { minWidth: 54 }]} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${value} ${spoken ?? unit}`}>
-        <Rolling value={value}><T role="question" style={[p.center, p.tabular, short && { fontSize: 27, lineHeight: 30 }]} maxFontSizeMultiplier={1.3}>{value}</T></Rolling>
-        <T role="label" tone="soft" style={[p.center, large && { fontSize: 20, lineHeight: 24 }]} maxFontSizeMultiplier={1.4}>{unit}</T>
+      <View style={[p.bigValue, narrow && { minWidth: dim.sessionParts.bigStepper.minWidth }]} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${value} ${spoken ?? unit}`}>
+        <Rolling value={value}><T role="question" style={[p.center, p.tabular, short && { fontSize: dim.sessionParts.bigStepper.fontSize, lineHeight: dim.sessionParts.bigStepper.lineHeight }]} maxFontSizeMultiplier={1.3}>{value}</T></Rolling>
+        <T role="label" tone="soft" style={[p.center, large && { fontSize: dim.sessionParts.bigStepper.wordSize, lineHeight: dim.sessionParts.bigStepper.wordLine }]} maxFontSizeMultiplier={1.4}>{unit}</T>
       </View>
       {button(1)}
     </View>
@@ -205,9 +206,9 @@ export function Changed({ text, onUndo, testID }: { text: string; onUndo?: () =>
   useEffect(() => { at.value = reduce ? 1 : 0; at.value = withTiming(1, { duration: reduce ? 0 : 320, easing: rise }); }, [at, reduce, text]);
   const come = useAnimatedStyle(() => ({ opacity: 0.3 + at.value * 0.7, transform: [{ translateY: (1 - at.value) * 8 }] }));
   return (
-    <Reanimated.View testID={testID} style={[p.changed, large && { paddingLeft: 12, paddingRight: 0, gap: 2 }, { backgroundColor: deep ? c.deep : c.wash }, deep && { borderWidth: 1, borderColor: c.deepLine }, come]}>
+    <Reanimated.View testID={testID} style={[p.changed, large && { paddingLeft: space.s12, paddingRight: 0, gap: space.s2 }, { backgroundColor: deep ? c.deep : c.wash }, deep && { borderWidth: dim.sessionParts.changed.borderWidth, borderColor: c.deepLine }, come]}>
       <T role="label" style={p.fill} accessibilityLiveRegion="polite">{text}</T>
-      {onUndo ? <Pressable testID={`${testID}-undo`} accessibilityRole="button" accessibilityLabel={`Undo: ${text}`} onPress={onUndo} style={[p.undo, large && { paddingHorizontal: 10 }]}><Icon name="undo-2" size="inline" color={deep ? c.glow : c.green} /><T role="strong" tone="green">Undo</T></Pressable> : null}
+      {onUndo ? <Pressable testID={`${testID}-undo`} accessibilityRole="button" accessibilityLabel={`Undo: ${text}`} onPress={onUndo} style={[p.undo, large && { paddingHorizontal: space.s10 }]}><Icon name="undo-2" size="inline" color={deep ? c.glow : c.green} /><T role="strong" tone="green">Undo</T></Pressable> : null}
     </Reanimated.View>
   );
 }
@@ -225,7 +226,7 @@ export const SHEET_TITLE: Record<SheetId, string> = { leave: 'Leave the session?
 export function Choice({ icon, title, detail, onPress, testID, tone }: { icon?: IconName; title: string; detail?: string; onPress: () => void; testID: string; tone?: 'wash' }) {
   const { c } = useLook(), deep = useDeep();
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={detail ? `${title}. ${detail}` : title} onPress={onPress} style={({ pressed }) => [p.choice, tone && { backgroundColor: c.wash, paddingHorizontal: 16, marginHorizontal: 0 }, { opacity: pressed ? 0.65 : 1 }]}>
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={detail ? `${title}. ${detail}` : title} onPress={onPress} style={({ pressed }) => [p.choice, tone && { backgroundColor: c.wash, paddingHorizontal: space.s16, marginHorizontal: 0 }, { opacity: pressed ? 0.65 : 1 }]}>
       {icon ? <Icon name={icon} size="standard" color={c.green} /> : null}
       <View style={p.fill}><T role="answer">{title}</T>{detail ? <T role="detail" tone="soft">{detail}</T> : null}</View>
       <Icon name="chevron-right" size="inline" color={deep ? c.glow : c.soft} />
@@ -456,14 +457,14 @@ export function Finish({ run, seconds, level, top, bottom, onHistory, onPlan, on
             const most = Math.max(...item.done.map((s) => s.reps), 1);
             return (
               <View key={item.row.key} style={p.lightRow}>
-                <T role="detail" tone="soft" numberOfLines={2} style={[p.lightName, large && { fontSize: 21, lineHeight: 26 }]}>{item.row.move.name}</T>
+                <T role="detail" tone="soft" numberOfLines={2} style={[p.lightName, large && { fontSize: dim.sessionParts.finish.fontSize, lineHeight: dim.sessionParts.finish.lineHeight }]}>{item.row.move.name}</T>
                 <View style={p.lightSets}>{item.done.map((s, k) => { const mine = order; order += 1; return <SetLight key={k} order={mine} share={s.reps / most} label={`Set ${k + 1}, ${brief(s, item.row.move, f.a.unit)}`} />; })}</View>
               </View>
             );
           })}
         </View>
         <View accessible accessibilityLabel={`${some(sum.sets, 'set')}, in ${minutes}`} style={p.sum}>
-          <T role="display" testID="finish-total" maxFontSizeMultiplier={1.15} style={[p.tabular, { fontSize: size, lineHeight: Math.round(size * 1.1), letterSpacing: -1.5 }]}>{big}</T>
+          <T role="display" testID="finish-total" maxFontSizeMultiplier={1.15} style={[p.tabular, { fontSize: size, lineHeight: Math.round(size * 1.1), letterSpacing: dim.sessionParts.finish.letterSpacing }]}>{big}</T>
           <T role="heading">{sum.sets === 1 ? 'set' : 'sets'}</T><T role="body" tone="soft">{`in ${minutes}`}</T>
         </View>
         <Spoken order={2}><T role="voice">{`You came to ${want.phrase}. This was the first piece of work toward it, and in a few weeks we’ll ask whether ${sign.phrase}.`}</T></Spoken>
@@ -505,21 +506,21 @@ export function History({ run, seconds, top, onBack, onPlan, onFeel }: { run: Ru
 }
 
 const p = StyleSheet.create({
-  fill: { flex: 1 }, center: { textAlign: 'center' }, tabular: { fontVariant: ['tabular-nums'] }, round: { borderRadius: 3 },
-  rail: { height: RAIL }, step: { position: 'absolute', left: 0, top: RAIL / 2 - 3, height: 6, borderRadius: 3 }, mark: { position: 'absolute', left: 0, alignItems: 'center', justifyContent: 'center' }, go: { position: 'absolute', top: 0, height: RAIL },
+  fill: { flex: 1 }, center: { textAlign: 'center' }, tabular: { fontVariant: ['tabular-nums'] }, round: { borderRadius: dim.sessionParts.round.borderRadius },
+  rail: { height: RAIL }, step: { position: 'absolute', left: 0, top: RAIL / 2 - 3, height: dim.sessionParts.step.height, borderRadius: dim.sessionParts.step.borderRadius }, mark: { position: 'absolute', left: 0, alignItems: 'center', justifyContent: 'center' }, go: { position: 'absolute', top: 0, height: RAIL },
   level: { position: 'absolute', left: 0, right: 0, top: 0 }, horizon: { position: 'absolute', left: 0, right: 0 },
   flight: { position: 'absolute', left: 0, top: 0 },
-  credit: { marginTop: 16 }, bigStepper: { flexDirection: 'row', alignItems: 'center' }, stepButton: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' }, bigValue: { minWidth: 66, alignItems: 'center' },
-  changed: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 22, paddingLeft: 16, paddingRight: 4, paddingVertical: 2, minHeight: 48 }, undo: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12 },
-  feelSmall: { flex: 1, borderWidth: 1, borderRadius: 27, minHeight: 48, justifyContent: 'center', paddingHorizontal: 6 }, feelRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, paddingHorizontal: 14 }, feelBack: { borderRadius: 27, borderWidth: 1 }, feelRing: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, feelDot: { width: 12, height: 12, borderRadius: 6 },
-  choice: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, borderRadius: 22 }, here: { borderRadius: 22, marginHorizontal: -14, paddingHorizontal: 14 },
-  areas: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, hurts: { gap: 12 }, reply: { gap: 6 },
-  ask: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderRadius: 28, paddingLeft: 18, paddingRight: 5, minHeight: 56 }, askText: { flex: 1, minHeight: 48, fontFamily: 'AtkinsonNext400', fontSize: 18, ...({ outlineStyle: 'none' } as object) }, send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  warmList: { flexGrow: 1 }, warmRoomy: { justifyContent: 'space-evenly', rowGap: 6 }, warm: { flexGrow: 1, paddingHorizontal: gutter, paddingTop: 4, paddingBottom: 16, gap: 14 }, warmHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, warmRow: { gap: 8, paddingVertical: 10, minHeight: 60 }, warmBeside: { flexDirection: 'row', alignItems: 'center', gap: 6 }, warmText: { flex: 1.35 }, warmFigure: { flex: 1 }, warmUnder: { marginTop: 6 }, warmLine: { flexDirection: 'row', alignItems: 'center', gap: 12 }, warmNote: { gap: 4, minHeight: 74, paddingTop: 6 },
-  track: { height: 4, borderRadius: 2, overflow: 'hidden' }, trackFill: { height: 4, borderRadius: 2 },
-  finish: { paddingHorizontal: gutter, paddingBottom: 18, gap: 18 }, lights: { gap: 6 }, lightRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 26 }, lightName: { width: '46%' }, lightSets: { flex: 1, flexDirection: 'row', gap: 6 }, lightCell: { height: 6, minWidth: 4, borderRadius: 3 }, light: { height: 6, borderRadius: 3 },
-  sum: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 10 }, foot: { paddingHorizontal: gutter, paddingTop: 8, gap: 4 },
-  historyBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10 }, back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }, history: { paddingHorizontal: gutter, paddingBottom: 20, gap: 20 },
-  figures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 34, rowGap: 10 }, entry: { gap: 6 }, entrySets: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, entrySet: { minHeight: 36, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
-  entryFeel: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 4 }, noteField: { minHeight: 56, borderWidth: 1.5, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 15, fontFamily: 'AtkinsonNext400', fontSize: 17 },
+  credit: { marginTop: space.s16 }, bigStepper: { flexDirection: 'row', alignItems: 'center' }, stepButton: { width: dim.sessionParts.stepButton.width, height: dim.sessionParts.stepButton.height, borderRadius: dim.sessionParts.stepButton.borderRadius, alignItems: 'center', justifyContent: 'center' }, bigValue: { minWidth: dim.sessionParts.bigValue.minWidth, alignItems: 'center' },
+  changed: { flexDirection: 'row', alignItems: 'center', gap: space.s8, borderRadius: dim.sessionParts.changed.borderRadius, paddingLeft: space.s16, paddingRight: space.s4, paddingVertical: space.s2, minHeight: dim.sessionParts.changed.minHeight }, undo: { minHeight: dim.sessionParts.undo.minHeight, flexDirection: 'row', alignItems: 'center', gap: space.s6, paddingHorizontal: space.s12 },
+  feelSmall: { flex: 1, borderWidth: dim.sessionParts.feelSmall.borderWidth, borderRadius: dim.sessionParts.feelSmall.borderRadius, minHeight: dim.sessionParts.feelSmall.minHeight, justifyContent: 'center', paddingHorizontal: space.s6 }, feelRow: { minHeight: dim.sessionParts.feelRow.minHeight, flexDirection: 'row', alignItems: 'center', gap: space.s14, paddingVertical: space.s8, paddingHorizontal: space.s14 }, feelBack: { borderRadius: dim.sessionParts.feelBack.borderRadius, borderWidth: dim.sessionParts.feelBack.borderWidth }, feelRing: { width: dim.sessionParts.feelRing.width, height: dim.sessionParts.feelRing.height, borderRadius: dim.sessionParts.feelRing.borderRadius, borderWidth: dim.sessionParts.feelRing.borderWidth, alignItems: 'center', justifyContent: 'center' }, feelDot: { width: dim.sessionParts.feelDot.width, height: dim.sessionParts.feelDot.height, borderRadius: dim.sessionParts.feelDot.borderRadius },
+  choice: { minHeight: dim.sessionParts.choice.minHeight, flexDirection: 'row', alignItems: 'center', gap: space.s14, paddingVertical: space.s8, borderRadius: dim.sessionParts.choice.borderRadius }, here: { borderRadius: dim.sessionParts.here.borderRadius, marginHorizontal: dim.sessionParts.here.marginHorizontal, paddingHorizontal: space.s14 },
+  areas: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 }, hurts: { gap: space.s12 }, reply: { gap: space.s6 },
+  ask: { flexDirection: 'row', alignItems: 'center', borderWidth: dim.sessionParts.ask.borderWidth, borderRadius: dim.sessionParts.ask.borderRadius, paddingLeft: space.s18, paddingRight: dim.sessionParts.ask.paddingRight, minHeight: dim.sessionParts.ask.minHeight }, askText: { flex: 1, minHeight: dim.sessionParts.askText.minHeight, fontFamily: dim.sessionParts.askText.fontFamily, fontSize: dim.sessionParts.askText.fontSize, ...({ outlineStyle: 'none' } as object) }, send: { width: dim.sessionParts.send.width, height: dim.sessionParts.send.height, borderRadius: dim.sessionParts.send.borderRadius, alignItems: 'center', justifyContent: 'center' },
+  warmList: { flexGrow: 1 }, warmRoomy: { justifyContent: 'space-evenly', rowGap: space.s6 }, warm: { flexGrow: 1, paddingHorizontal: gutter, paddingTop: space.s4, paddingBottom: space.s16, gap: space.s14 }, warmHead: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s12 }, warmRow: { gap: space.s8, paddingVertical: space.s10, minHeight: dim.sessionParts.warmRow.minHeight }, warmBeside: { flexDirection: 'row', alignItems: 'center', gap: space.s6 }, warmText: { flex: 1.35 }, warmFigure: { flex: 1 }, warmUnder: { marginTop: space.s6 }, warmLine: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, warmNote: { gap: space.s4, minHeight: dim.sessionParts.warmNote.minHeight, paddingTop: space.s6 },
+  track: { height: dim.sessionParts.track.height, borderRadius: dim.sessionParts.track.borderRadius, overflow: 'hidden' }, trackFill: { height: dim.sessionParts.trackFill.height, borderRadius: dim.sessionParts.trackFill.borderRadius },
+  finish: { paddingHorizontal: gutter, paddingBottom: space.s18, gap: space.s18 }, lights: { gap: space.s6 }, lightRow: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: dim.sessionParts.lightRow.minHeight }, lightName: { width: dim.sessionParts.lightName.width }, lightSets: { flex: 1, flexDirection: 'row', gap: space.s6 }, lightCell: { height: dim.sessionParts.lightCell.height, minWidth: dim.sessionParts.lightCell.minWidth, borderRadius: dim.sessionParts.lightCell.borderRadius }, light: { height: dim.sessionParts.light.height, borderRadius: dim.sessionParts.light.borderRadius },
+  sum: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: space.s10 }, foot: { paddingHorizontal: gutter, paddingTop: space.s8, gap: space.s4 },
+  historyBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.s10 }, back: { width: dim.sessionParts.back.width, height: dim.sessionParts.back.height, alignItems: 'center', justifyContent: 'center' }, history: { paddingHorizontal: gutter, paddingBottom: space.s20, gap: space.s20 },
+  figures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s34, rowGap: space.s10 }, entry: { gap: space.s6 }, entrySets: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 }, entrySet: { minHeight: dim.sessionParts.entrySet.minHeight, borderRadius: dim.sessionParts.entrySet.borderRadius, paddingHorizontal: space.s14, justifyContent: 'center' },
+  entryFeel: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8, paddingTop: space.s4 }, noteField: { minHeight: dim.sessionParts.noteField.minHeight, borderWidth: dim.sessionParts.noteField.borderWidth, borderRadius: dim.sessionParts.noteField.borderRadius, paddingHorizontal: space.s18, paddingVertical: dim.sessionParts.noteField.paddingVertical, fontFamily: dim.sessionParts.noteField.fontFamily, fontSize: dim.sessionParts.noteField.fontSize },
 });

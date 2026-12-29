@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { useFlow } from './flow';
 import { AGES, areaNouns, count, daysPhrase, EXPERIENCES, gearPhrase, LIFTS, listOf, MISSED, remindWords, signOf, wantOf, type ScreenId } from './model';
 import { Pick, T, TextLink } from './ui';
+import { space } from './tokens';
 
 export function NotesSheet() {
   const f = useFlow(), { a } = f;
@@ -39,4 +40,4 @@ export function NotesSheet() {
   );
 }
 export { count, listOf };
-const n = StyleSheet.create({ fill: { flex: 1 }, look: { flexDirection: 'row', gap: 10, marginBottom: 6 }, line: { flexDirection: 'row', alignItems: 'center', gap: 12 } });
+const n = StyleSheet.create({ fill: { flex: 1 }, look: { flexDirection: 'row', gap: space.s10, marginBottom: space.s6 }, line: { flexDirection: 'row', alignItems: 'center', gap: space.s12 } });

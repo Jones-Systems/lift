@@ -20,6 +20,7 @@ import { fontFiles, gutter, LookContext, useLook, useMakeLook } from './theme';
 import { TRAINER, UrgentCare } from './Trainer';
 import { noteFor as NOTES_OF, type NoteSpec } from './noteFor';
 import { Button, OnDeep, RevealContext, rise, Sheet, SourceBody, T, TextLink, type Overlay } from './ui';
+import { dim, space } from './tokens';
 
 const CORNER = 34;
 
@@ -158,7 +159,7 @@ function Daylight({ part }: { part: number }) {
   if (easier) return null;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.wall }]}>
-      <Reanimated.View style={[{ width: width * 2, height: 760 }, moved]}>
+      <Reanimated.View style={[{ width: width * 2, height: dim.consultation.daylight.height }, moved]}>
         <Svg width="100%" height="100%"><Defs><RadialGradient id="day" cx="50%" cy="42%" rx="50%" ry="50%"><Stop offset="0" stopColor={c.light} stopOpacity={1} /><Stop offset="0.55" stopColor={c.light} stopOpacity={0.55} /><Stop offset="1" stopColor={c.light} stopOpacity={0} /></RadialGradient></Defs><Rect width="100%" height="100%" fill="url(#day)" /></Svg>
       </Reanimated.View>
     </View>
@@ -268,10 +269,10 @@ const st = StyleSheet.create({
   root: { flex: 1, overflow: 'hidden', ...(Platform.OS === 'web' ? ({ overflow: 'clip' } as object) : null) }, fill: { flex: 1 }, center: { textAlign: 'center' },
   deep: { position: 'absolute', left: 0, right: 0, top: 0, borderTopLeftRadius: CORNER, borderTopRightRadius: CORNER, overflow: 'hidden' },
   rising: { position: 'absolute', left: 0, right: 0, top: 0, borderTopLeftRadius: CORNER, borderTopRightRadius: CORNER, overflow: 'hidden' },
-  header: { paddingHorizontal: 10, paddingBottom: 6 }, headerRow: { flexDirection: 'row', alignItems: 'center' }, headerButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  notesButton: { minWidth: 58, height: 48, alignItems: 'center', justifyContent: 'center' }, under: { textDecorationLine: 'underline' },
-  track: { height: 4, borderRadius: 2, marginHorizontal: gutter - 10, overflow: 'hidden' }, trackFill: { height: 4, borderRadius: 2 },
-  scroll: { paddingTop: 14, paddingBottom: 26 },
-  panel: { paddingTop: 18, paddingHorizontal: gutter, gap: 12 }, note: { minHeight: 78 }, noteBody: { gap: 5 },
-  noteLine: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, marginTop: -6 },
+  header: { paddingHorizontal: space.s10, paddingBottom: space.s6 }, headerRow: { flexDirection: 'row', alignItems: 'center' }, headerButton: { width: dim.consultation.headerButton.width, height: dim.consultation.headerButton.height, alignItems: 'center', justifyContent: 'center' },
+  notesButton: { minWidth: dim.consultation.notesButton.minWidth, height: dim.consultation.notesButton.height, alignItems: 'center', justifyContent: 'center' }, under: { textDecorationLine: 'underline' },
+  track: { height: dim.consultation.track.height, borderRadius: dim.consultation.track.borderRadius, marginHorizontal: gutter - 10, overflow: 'hidden' }, trackFill: { height: dim.consultation.trackFill.height, borderRadius: dim.consultation.trackFill.borderRadius },
+  scroll: { paddingTop: space.s14, paddingBottom: space.s26 },
+  panel: { paddingTop: space.s18, paddingHorizontal: gutter, gap: space.s12 }, note: { minHeight: dim.consultation.note.minHeight }, noteBody: { gap: dim.consultation.noteBody.gap },
+  noteLine: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: dim.consultation.noteLine.minHeight, marginTop: dim.consultation.noteLine.marginTop },
 });

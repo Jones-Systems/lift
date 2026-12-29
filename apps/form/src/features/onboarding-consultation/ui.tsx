@@ -5,6 +5,7 @@ import Reanimated, { Easing, FadeIn, FadeOut, SlideInDown, SlideOutDown, useAnim
 import { Icon, type IconName } from '../shared/icons';
 import { SOURCES, type SourceId } from './sources';
 import { gutter, useLook, type Role } from './theme';
+import { dim, space } from './tokens';
 
 /** For parts that enter, leave or make room. */
 export const settle = Easing.bezier(0.22, 0.8, 0.24, 1);
@@ -98,7 +99,7 @@ export function Answer({ title, detail, selected, onPress, testID, many, voice, 
   return (
     <Laid order={order}>
       <Pressable ref={row} testID={testID} accessibilityRole={many ? 'checkbox' : 'radio'} accessibilityState={{ checked: selected }} aria-checked={selected} accessibilityLabel={detail ? `${title}. ${detail}` : title} onPress={() => { onPress(); reveal(row.current); }}
-        style={({ pressed }) => [s.answer, { opacity: pressed ? 0.75 : 1 }, easier && { marginBottom: 6, borderWidth: 1.5, borderColor: deep ? c.deepLine : c.faint }]}>
+        style={({ pressed }) => [s.answer, { opacity: pressed ? 0.75 : 1 }, easier && { marginBottom: space.s6, borderWidth: dim.ui.answer.borderWidth, borderColor: deep ? c.deepLine : c.faint }]}>
         <Reanimated.View style={[StyleSheet.absoluteFill, s.answerFill, { backgroundColor: deep ? c.deepLift : c.wash }, fill]} />
         <View style={[many ? s.box : s.ring, { borderColor: ring }]}><Reanimated.View style={[many ? s.boxDot : s.ringDot, { backgroundColor: deep ? c.glow : c.green }, dot]} /></View>
         <View style={s.fill}>
@@ -149,7 +150,7 @@ export function Sheet({ overlay, onClose, bottom }: { overlay: Overlay; onClose:
             <T role="heading" accessibilityRole="header" style={s.fill}>{overlay.title}</T>
             <Pressable testID="consult-sheet-close" accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[s.close, { backgroundColor: c.wash }]}><Icon name="x" size="inline" color={c.ink} /></Pressable>
           </View>
-          <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: bottom + 24, gap: 14 }}>{overlay.body}</ScrollView>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: bottom + 24, gap: space.s14 }}>{overlay.body}</ScrollView>
         </OnDeep>
       </Reanimated.View>
     </View>
@@ -183,17 +184,17 @@ export function SourceBody({ ids, use }: { ids: readonly SourceId[]; use?: strin
 
 export const s = StyleSheet.create({
   fill: { flex: 1 }, center: { textAlign: 'center' }, underline: { textDecorationLine: 'underline' },
-  button: { minHeight: 56, borderRadius: 28, paddingHorizontal: 24, paddingVertical: 12, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' },
-  buttonQuiet: { minHeight: 46, paddingVertical: 6 },
-  link: { minHeight: 44, marginVertical: -6, flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', paddingVertical: 4 },
-  help: { width: 44, height: 44, marginVertical: -7, marginRight: -10, alignItems: 'center', justifyContent: 'center' }, helpDot: { alignItems: 'center', justifyContent: 'center' },
-  helpMark: { fontFamily: 'AtkinsonNext700' },
-  answer: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 24 }, answerFill: { borderRadius: 24 },
-  ring: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, ringDot: { width: 12, height: 12, borderRadius: 6 },
-  box: { width: 24, height: 24, borderRadius: 8, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, boxDot: { width: 12, height: 12, borderRadius: 4 },
-  pick: { minHeight: 48, borderRadius: 24, borderWidth: 1.5, paddingHorizontal: 18, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 30, borderTopRightRadius: 30 },
-  sheetHead: { ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null), flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: gutter, paddingTop: 22, paddingBottom: 12 },
-  close: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  source: { gap: 6 }, ref: { minHeight: 40, flexDirection: 'row', alignItems: 'center' },
+  button: { minHeight: dim.ui.button.minHeight, borderRadius: dim.ui.button.borderRadius, paddingHorizontal: space.s24, paddingVertical: space.s12, flexDirection: 'row', gap: space.s10, alignItems: 'center', justifyContent: 'center' },
+  buttonQuiet: { minHeight: dim.ui.buttonQuiet.minHeight, paddingVertical: space.s6 },
+  link: { minHeight: dim.ui.link.minHeight, marginVertical: dim.ui.link.marginVertical, flexDirection: 'row', alignItems: 'center', gap: dim.ui.link.gap, alignSelf: 'flex-start', paddingVertical: space.s4 },
+  help: { width: dim.ui.help.width, height: dim.ui.help.height, marginVertical: dim.ui.help.marginVertical, marginRight: dim.ui.help.marginRight, alignItems: 'center', justifyContent: 'center' }, helpDot: { alignItems: 'center', justifyContent: 'center' },
+  helpMark: { fontFamily: dim.ui.helpMark.fontFamily },
+  answer: { minHeight: dim.ui.answer.minHeight, flexDirection: 'row', alignItems: 'center', gap: space.s14, paddingVertical: space.s8, paddingHorizontal: space.s14, borderRadius: dim.ui.answer.borderRadius }, answerFill: { borderRadius: dim.ui.answerFill.borderRadius },
+  ring: { width: dim.ui.ring.width, height: dim.ui.ring.height, borderRadius: dim.ui.ring.borderRadius, borderWidth: dim.ui.ring.borderWidth, alignItems: 'center', justifyContent: 'center' }, ringDot: { width: dim.ui.ringDot.width, height: dim.ui.ringDot.height, borderRadius: dim.ui.ringDot.borderRadius },
+  box: { width: dim.ui.box.width, height: dim.ui.box.height, borderRadius: dim.ui.box.borderRadius, borderWidth: dim.ui.box.borderWidth, alignItems: 'center', justifyContent: 'center' }, boxDot: { width: dim.ui.boxDot.width, height: dim.ui.boxDot.height, borderRadius: dim.ui.boxDot.borderRadius },
+  pick: { minHeight: dim.ui.pick.minHeight, borderRadius: dim.ui.pick.borderRadius, borderWidth: dim.ui.pick.borderWidth, paddingHorizontal: space.s18, paddingVertical: space.s8, alignItems: 'center', justifyContent: 'center' },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: dim.ui.sheet.borderTopLeftRadius, borderTopRightRadius: dim.ui.sheet.borderTopRightRadius },
+  sheetHead: { ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null), flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: gutter, paddingTop: space.s22, paddingBottom: space.s12 },
+  close: { width: dim.ui.close.width, height: dim.ui.close.height, borderRadius: dim.ui.close.borderRadius, alignItems: 'center', justifyContent: 'center' },
+  source: { gap: space.s6 }, ref: { minHeight: dim.ui.ref.minHeight, flexDirection: 'row', alignItems: 'center' },
 });

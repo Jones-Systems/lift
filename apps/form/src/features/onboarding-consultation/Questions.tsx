@@ -6,6 +6,7 @@ import { useFlow } from './flow';
 import { AGES, AREAS, buildSession, DAY_LONG, DAY_MID, EXPERIENCES, GEAR, LIFTS, mainSets, MISSED, realWeight, soreNouns, WANTS, type Answers, type Gear, type Minutes, type Place, type ScreenId, type Unit } from './model';
 import { gutter, useLook } from './theme';
 import { Answer, Help, Laid, Pick, rise, T, TextLink } from './ui';
+import { dim, space } from './tokens';
 
 function Ask({ title, lead, help }: { title: string; lead?: string; help?: { about: string; text: string } }) {
   const f = useFlow();
@@ -161,7 +162,7 @@ export function WeekPicker({ onDays, onMinutes, days, minutes }: { onDays: (days
           const on = days.includes(i);
           return (
             <Pressable key={d} testID={`day-${i}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={DAY_LONG[i]} aria-checked={on} onPress={() => onDays(on ? days.filter((x) => x !== i) : [...days, i].sort((x, y) => x - y))}
-              style={({ pressed }) => [q.day, wrap ? { width: '22%' } : q.fill, { backgroundColor: on ? c.green : c.raised, borderColor: on ? c.green : c.edge, opacity: pressed ? 0.8 : 1 }]}>
+              style={({ pressed }) => [q.day, wrap ? { width: dim.questions.weekPicker.width } : q.fill, { backgroundColor: on ? c.green : c.raised, borderColor: on ? c.green : c.edge, opacity: pressed ? 0.8 : 1 }]}>
               <T role="label" style={{ color: on ? c.onGreen : c.ink }} maxFontSizeMultiplier={1.3}>{d}</T>
             </Pressable>
           );
@@ -299,17 +300,17 @@ export const QUESTION: Partial<Record<ScreenId, ComponentType>> = {
 };
 
 const q = StyleSheet.create({
-  fill: { flex: 1 }, ask: { paddingHorizontal: gutter, gap: 8, marginBottom: 14 }, lead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  list: { paddingHorizontal: gutter - 14, gap: 2 }, block: { paddingHorizontal: gutter, gap: 14 }, row: { flexDirection: 'row', gap: 10 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, under: { gap: 12, marginTop: 6 },
-  apart: { marginTop: 14 }, specimen: { marginTop: 20, paddingHorizontal: gutter, gap: 6 },
-  rail: { position: 'absolute', left: 22, right: 22, top: 20, height: 4, borderRadius: 2 }, stops: { flexDirection: 'row', justifyContent: 'space-between' }, stop: { width: '33%', alignItems: 'center', minHeight: 84, gap: 6 },
-  knobSpace: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, knob: { width: 18, height: 18, borderRadius: 9, borderWidth: 3 }, thumb: { position: 'absolute', left: 8, top: 8, width: 28, height: 28, borderRadius: 14 },
-  mid: { textAlign: 'center' }, right: { textAlign: 'right' }, reading: { minHeight: 96, marginTop: 10, justifyContent: 'center' },
-  units: { flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 10 },
-  days: { flexDirection: 'row', gap: 5 }, daysWrap: { flexWrap: 'wrap', gap: 8 }, day: { minHeight: 54, borderRadius: 18, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' }, slim: { paddingHorizontal: 6 },
-  scale: { gap: 6, marginTop: 4 }, scaleHead: { flexDirection: 'row', alignItems: 'center', gap: 8 }, scaleTrack: { height: 12, borderRadius: 6, overflow: 'hidden' }, scaleFill: { height: 12, borderRadius: 6 },
-  scaleBandRow: { height: 4 }, scaleBand: { position: 'absolute', left: `${(30 / 180) * 100}%`, width: `${(30 / 180) * 100}%`, height: 4, borderRadius: 2 },
-  draft: { gap: 4, marginTop: 4 }, draftRow: { flexDirection: 'row', alignItems: 'center', gap: 12 }, draftMark: { width: 6, height: 6, borderRadius: 3 },
-  gap: { flexDirection: 'row', paddingHorizontal: gutter, marginTop: 26, gap: 6 }, gapWeek: { flex: 1, gap: 8 }, gapBars: { height: 78, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 4 }, gapBar: { width: 11, borderRadius: 4 },
-  conditions: { marginBottom: 12 },
+  fill: { flex: 1 }, ask: { paddingHorizontal: gutter, gap: space.s8, marginBottom: space.s14 }, lead: { flexDirection: 'row', alignItems: 'center', gap: space.s10 },
+  list: { paddingHorizontal: gutter - 14, gap: space.s2 }, block: { paddingHorizontal: gutter, gap: space.s14 }, row: { flexDirection: 'row', gap: space.s10 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s10 }, under: { gap: space.s12, marginTop: space.s6 },
+  apart: { marginTop: space.s14 }, specimen: { marginTop: space.s20, paddingHorizontal: gutter, gap: space.s6 },
+  rail: { position: 'absolute', left: dim.questions.rail.left, right: dim.questions.rail.right, top: dim.questions.rail.top, height: dim.questions.rail.height, borderRadius: dim.questions.rail.borderRadius }, stops: { flexDirection: 'row', justifyContent: 'space-between' }, stop: { width: dim.questions.stop.width, alignItems: 'center', minHeight: dim.questions.stop.minHeight, gap: space.s6 },
+  knobSpace: { width: dim.questions.knobSpace.width, height: dim.questions.knobSpace.height, alignItems: 'center', justifyContent: 'center' }, knob: { width: dim.questions.knob.width, height: dim.questions.knob.height, borderRadius: dim.questions.knob.borderRadius, borderWidth: dim.questions.knob.borderWidth }, thumb: { position: 'absolute', left: dim.questions.thumb.left, top: dim.questions.thumb.top, width: dim.questions.thumb.width, height: dim.questions.thumb.height, borderRadius: dim.questions.thumb.borderRadius },
+  mid: { textAlign: 'center' }, right: { textAlign: 'right' }, reading: { minHeight: dim.questions.reading.minHeight, marginTop: space.s10, justifyContent: 'center' },
+  units: { flexDirection: 'row', alignItems: 'center', marginTop: space.s10, gap: space.s10 },
+  days: { flexDirection: 'row', gap: dim.questions.days.gap }, daysWrap: { flexWrap: 'wrap', gap: space.s8 }, day: { minHeight: dim.questions.day.minHeight, borderRadius: dim.questions.day.borderRadius, borderWidth: dim.questions.day.borderWidth, alignItems: 'center', justifyContent: 'center' }, slim: { paddingHorizontal: space.s6 },
+  scale: { gap: space.s6, marginTop: space.s4 }, scaleHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, scaleTrack: { height: dim.questions.scaleTrack.height, borderRadius: dim.questions.scaleTrack.borderRadius, overflow: 'hidden' }, scaleFill: { height: dim.questions.scaleFill.height, borderRadius: dim.questions.scaleFill.borderRadius },
+  scaleBandRow: { height: dim.questions.scaleBandRow.height }, scaleBand: { position: 'absolute', left: `${(30 / 180) * 100}%`, width: `${(30 / 180) * 100}%`, height: dim.questions.scaleBand.height, borderRadius: dim.questions.scaleBand.borderRadius },
+  draft: { gap: space.s4, marginTop: space.s4 }, draftRow: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, draftMark: { width: dim.questions.draftMark.width, height: dim.questions.draftMark.height, borderRadius: dim.questions.draftMark.borderRadius },
+  gap: { flexDirection: 'row', paddingHorizontal: gutter, marginTop: space.s26, gap: space.s6 }, gapWeek: { flex: 1, gap: space.s8 }, gapBars: { height: dim.questions.gapBars.height, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: space.s4 }, gapBar: { width: dim.questions.gapBar.width, borderRadius: dim.questions.gapBar.borderRadius },
+  conditions: { marginBottom: space.s12 },
 });

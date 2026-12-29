@@ -1,4 +1,5 @@
 // The few plain things a movement may need: a chair, a counter, a bench, a step, and a post that holds a band.
+import { dim } from '../tokens';
 export type Furniture = { at: number[]; along: number[]; /** Half the length along `along`, half the height, half the depth. */ half: number[]; paint: 'wood' | 'metal' | 'pad' };
 export type Bounds = { y0: number; y1: number; z0: number; z1: number; r: number };
 
@@ -17,7 +18,7 @@ export const counter = (z: number): Furniture[] => [box(0, COUNTER - 0.02, z + 0
 /** The same counter to the left of the person, its edge `x` metres from the middle. */
 export const counterBeside = (x: number, z: number): Furniture[] => [box(x + 0.22, COUNTER - 0.02, z, 0.44, 0.04, 0.9), box(x + 0.23, COUNTER - 0.075, z, 0.36, 0.07, 0.78), ...[-1, 1].flatMap((k) => [0.08, 0.38].map((d) => box(x + d, (COUNTER - 0.04) / 2, z + k * 0.37, 0.055, COUNTER - 0.04, 0.055)))];
 /** `on` is how far a foot travels to get onto the step, and `edge` where the step begins. */
-export const STEP = { height: 0.17, on: 0.37, edge: 0.33, deep: 0.42 };
+export const STEP = { height: dim.furniture.step.height, on: 0.37, edge: 0.33, deep: 0.42 };
 /** A low, sturdy step: a thick top on two broad legs. */
 export const step = (): Furniture[] => { const { height: h, edge, deep } = STEP, z = edge + deep / 2; return [box(0, h - 0.02, z, 0.64, 0.04, deep), ...[-1, 1].map((k) => box(k * 0.28, (h - 0.04) / 2, z, 0.045, h - 0.04, deep - 0.05)), box(0, h - 0.07, z + deep / 2 - 0.05, 0.52, 0.06, 0.03)]; };
 /** A flat bench, `height` metres high, under the back and the hips. */

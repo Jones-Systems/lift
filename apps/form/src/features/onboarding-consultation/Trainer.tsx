@@ -8,6 +8,7 @@ import { AHEAD, ASKED, daysPhrase, joined, ready, RED_FLAGS, signOf, soreNouns, 
 import type { SourceId } from './sources';
 import { gutter, useLook } from './theme';
 import { Answer, Button, Laid, rise, Spoken, T, TextLink } from './ui';
+import { dim, space } from './tokens';
 
 function Page({ children, footer, low }: { children: ReactNode; footer: ReactNode; low?: boolean }) {
   const f = useFlow();
@@ -207,14 +208,14 @@ export const TRAINER: Partial<Record<ScreenId, ComponentType>> = { welcome: Welc
 export { signOf };
 
 const p = StyleSheet.create({
-  fill: { flex: 1 }, center: { textAlign: 'center' }, scroll: { paddingTop: 18, paddingBottom: 24, gap: 18 }, low: { flexGrow: 1, justifyContent: 'flex-end' }, footer: { paddingHorizontal: gutter, paddingTop: 10, gap: 8 },
-  asking: { marginTop: 8 }, gutter: { paddingHorizontal: gutter, gap: 10 }, list: { paddingHorizontal: gutter - 14, gap: 4 }, scene: { gap: 14 },
-  wordmark: { position: 'absolute', left: gutter }, welcome: { paddingHorizontal: gutter, gap: 18, paddingTop: 90 }, welcomeShort: { gap: 10, paddingTop: 40 },
-  stops: { flexDirection: 'row', marginHorizontal: gutter }, stopsWrap: { flexWrap: 'wrap', gap: 6 }, stop: { minHeight: 74, alignItems: 'center', gap: 4 }, stopWide: { width: '48%', minHeight: 48, alignItems: 'flex-start', justifyContent: 'center' },
-  stopLine: { position: 'absolute', left: '12.5%', right: '12.5%', top: 14, height: 2 }, stopLamp: { position: 'absolute', left: 0, top: 4, height: 22, alignItems: 'center' }, lamp: { width: 22, height: 22, borderRadius: 11 },
-  dotSpace: { height: 30, justifyContent: 'center' }, dot: { width: 10, height: 10, borderRadius: 5 },
-  range: { gap: 8 }, rangeEnds: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap' }, rangeTrack: { height: 10, borderRadius: 5 }, rangeFill: { position: 'absolute', top: 0, bottom: 0, borderRadius: 5 }, rangeMark: { position: 'absolute', top: -4, width: 4, height: 18, borderRadius: 2 },
-  then: { alignSelf: 'flex-start' }, flag: { flexDirection: 'row', gap: 10 },
-  asked: { paddingHorizontal: gutter - 14, gap: 4 }, askedItem: { borderRadius: 24, paddingHorizontal: 14 }, askedHead: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 }, reply: { gap: 14, paddingBottom: 18 },
-  trace: { flexDirection: 'row', gap: 12 }, traceRail: { width: 14, alignItems: 'center', paddingTop: 12, paddingBottom: 30 }, traceDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2 }, traceLine: { flex: 1, width: 2, transformOrigin: 'top' }, traceText: { flex: 1, gap: 12 },
+  fill: { flex: 1 }, center: { textAlign: 'center' }, scroll: { paddingTop: space.s18, paddingBottom: space.s24, gap: space.s18 }, low: { flexGrow: 1, justifyContent: 'flex-end' }, footer: { paddingHorizontal: gutter, paddingTop: space.s10, gap: space.s8 },
+  asking: { marginTop: space.s8 }, gutter: { paddingHorizontal: gutter, gap: space.s10 }, list: { paddingHorizontal: gutter - 14, gap: space.s4 }, scene: { gap: space.s14 },
+  wordmark: { position: 'absolute', left: gutter }, welcome: { paddingHorizontal: gutter, gap: space.s18, paddingTop: dim.trainer.welcome.paddingTop }, welcomeShort: { gap: space.s10, paddingTop: space.s40 },
+  stops: { flexDirection: 'row', marginHorizontal: gutter }, stopsWrap: { flexWrap: 'wrap', gap: space.s6 }, stop: { minHeight: dim.trainer.stop.minHeight, alignItems: 'center', gap: space.s4 }, stopWide: { width: dim.trainer.stopWide.width, minHeight: dim.trainer.stopWide.minHeight, alignItems: 'flex-start', justifyContent: 'center' },
+  stopLine: { position: 'absolute', left: dim.trainer.stopLine.left, right: dim.trainer.stopLine.right, top: dim.trainer.stopLine.top, height: dim.trainer.stopLine.height }, stopLamp: { position: 'absolute', left: 0, top: dim.trainer.stopLamp.top, height: dim.trainer.stopLamp.height, alignItems: 'center' }, lamp: { width: dim.trainer.lamp.width, height: dim.trainer.lamp.height, borderRadius: dim.trainer.lamp.borderRadius },
+  dotSpace: { height: dim.trainer.dotSpace.height, justifyContent: 'center' }, dot: { width: dim.trainer.dot.width, height: dim.trainer.dot.height, borderRadius: dim.trainer.dot.borderRadius },
+  range: { gap: space.s8 }, rangeEnds: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap' }, rangeTrack: { height: dim.trainer.rangeTrack.height, borderRadius: dim.trainer.rangeTrack.borderRadius }, rangeFill: { position: 'absolute', top: 0, bottom: 0, borderRadius: dim.trainer.rangeFill.borderRadius }, rangeMark: { position: 'absolute', top: dim.trainer.rangeMark.top, width: dim.trainer.rangeMark.width, height: dim.trainer.rangeMark.height, borderRadius: dim.trainer.rangeMark.borderRadius },
+  then: { alignSelf: 'flex-start' }, flag: { flexDirection: 'row', gap: space.s10 },
+  asked: { paddingHorizontal: gutter - 14, gap: space.s4 }, askedItem: { borderRadius: dim.trainer.askedItem.borderRadius, paddingHorizontal: space.s14 }, askedHead: { minHeight: dim.trainer.askedHead.minHeight, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s8 }, reply: { gap: space.s14, paddingBottom: space.s18 },
+  trace: { flexDirection: 'row', gap: space.s12 }, traceRail: { width: dim.trainer.traceRail.width, alignItems: 'center', paddingTop: space.s12, paddingBottom: space.s30 }, traceDot: { width: dim.trainer.traceDot.width, height: dim.trainer.traceDot.height, borderRadius: dim.trainer.traceDot.borderRadius, borderWidth: dim.trainer.traceDot.borderWidth }, traceLine: { flex: 1, width: dim.trainer.traceLine.width, transformOrigin: 'top' }, traceText: { flex: 1, gap: space.s12 },
 });

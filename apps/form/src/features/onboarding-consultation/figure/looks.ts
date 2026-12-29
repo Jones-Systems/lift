@@ -1,5 +1,6 @@
 // Four adults of clearly different ages, in plain clothes. Colours only read the pose; nothing here can change a movement.
 import type { Cut } from './dress';
+import { dim } from '../tokens';
 
 export type FigureLook = 'a' | 'b' | 'c' | 'd';
 export type FigureTone = 'light' | 'deep';
@@ -7,10 +8,10 @@ export type Paint = { skin: string; /** Skin where blood is near: ears, nose, kn
 export type Room = { /** Shadow under the figure and its strength. */ shadow: string; shade: number; /** Light from above and from below, so a figure on a dark screen is not lit by white walls. */ sky: string; ground: string; metal: string; rubber: string; pad: string; band: string; wood: string };
 
 export const CUTS: Record<FigureLook, Cut> = {
-  a: { face: 1, narrow: 0, arms: 0.93, sleeve: 0.62, hem: 0.855, leg: 0.074, middle: 0.004, hair: { top: 0.013, side: 0.006, line: -0.008 } },
-  b: { face: 0.9, narrow: 0.012, arms: 0.84, sleeve: 1.84, hem: 0.845, leg: 0.074, middle: 0.014, hair: { top: 0.016, side: 0.006, line: 0, falls: 1.522 } },
-  c: { face: 0.98, narrow: 0.004, arms: 0.89, sleeve: 0.7, hem: 0.85, leg: 0.074, middle: 0.026, hair: { top: 0.006, side: 0.0045, line: 0.01 } },
-  d: { face: 0.92, narrow: 0.008, arms: 0.88, sleeve: 1.36, hem: 0.85, leg: 0.074, middle: 0.016, hair: { top: 0.017, side: 0.01, line: -0.004 } },
+  a: { face: 1, narrow: 0, arms: 0.93, sleeve: 0.62, hem: 0.855, leg: 0.074, middle: 0.004, hair: { top: dim.looks.hairHeight.a, side: 0.006, line: -0.008 } },
+  b: { face: 0.9, narrow: 0.012, arms: 0.84, sleeve: 1.84, hem: 0.845, leg: 0.074, middle: 0.014, hair: { top: dim.looks.hairHeight.b, side: 0.006, line: 0, falls: 1.522 } },
+  c: { face: 0.98, narrow: 0.004, arms: 0.89, sleeve: 0.7, hem: 0.85, leg: 0.074, middle: 0.026, hair: { top: dim.looks.hairHeight.c, side: 0.0045, line: 0.01 } },
+  d: { face: 0.92, narrow: 0.008, arms: 0.88, sleeve: 1.36, hem: 0.85, leg: 0.074, middle: 0.016, hair: { top: dim.looks.hairHeight.d, side: 0.01, line: -0.004 } },
 };
 const PEOPLE: Record<FigureLook, Paint> = {
   a: { skin: '#a97c62', warm: '#965645', lips: '#8f5f52', hair: '#2f2723', fleck: '#7d756d', flecks: 0.22, brow: '#33291f', iris: '#3a2a20', shirt: '#d8ccb4', trousers: '#3d4a43', shoe: '#5d5f58', sole: '#d9d3c4', sock: '#4a504c', age: 0.25 },
