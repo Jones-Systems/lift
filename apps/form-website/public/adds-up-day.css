@@ -1,1 +1,164 @@
-/* day */
+/* Where it fits: an ordinary day at true scale, with the year growing beside it.
+   The color of the page is the light of the day. After about eight in the evening the whole page turns to ink. */
+.au-day{
+  --morning:#dbe9ee;--night:#12302b;--cream:#f8f4e6;
+  --au-ground:var(--morning);--au-text:#193d38;--au-focus:#0b6957;
+  --d-kettle:#5d9f8b;--d-breakfast:#4a9180;--d-out:#3a8574;--d-lunch:#2b7868;--d-laundry:#1d6b5b;--d-dinner:#135e4f;--d-news:#0c5144;--d-bed:#0a4439;
+  --t-kettle:var(--d-kettle);--t-breakfast:var(--d-breakfast);--t-out:var(--d-out);--t-lunch:var(--d-lunch);--t-laundry:var(--d-laundry);--t-dinner:var(--d-dinner);--t-news:var(--d-news);--t-bed:var(--d-bed);
+  --band:#ffffffb8;--sheet:#fbfaf5;--edge:#fbfaf5cc;--press:#ffffffd9;--press-line:#0b695766;--sign:#0b6957;--ledge:#193d3840;
+  --hour:6.25rem;--wide:4rem;--gap:1.35rem;--turn:.9s;
+  transition:color var(--turn) ease}
+.au-day.is-night{
+  --au-text:var(--cream);--au-focus:#f8f4e6;--au-button:#d9ecdf;--au-button-text:#12302b;
+  --t-kettle:#e2f1e5;--t-breakfast:#cfe9db;--t-out:#bbdfcf;--t-lunch:#a8d5c3;--t-laundry:#95cab7;--t-dinner:#83bfab;--t-news:#72b49f;--t-bed:#62a893;
+  --band:#ffffff14;--sheet:#17392f;--edge:#12302bcc;--press:#ffffff1a;--press-line:#f8f4e666;--sign:#f8f4e6;--ledge:#f8f4e64d}
+.au-day .au-header{width:min(100% - 2.5rem,78rem);padding-block:.5rem 0}
+.au-day main{position:relative;isolation:isolate;overflow-x:clip}
+.light{position:fixed;inset:0;z-index:-1;background:var(--night);opacity:0;transition:opacity var(--turn) ease;pointer-events:none}
+.is-night .light{opacity:1}
+
+.where{position:relative;width:min(100% - 2.5rem,78rem);margin-inline:auto}
+.where::before{content:"";position:absolute;z-index:-2;inset:0 -50vmax;background:linear-gradient(#dbe9ee,#e9f1ee 16%,#fbfaf4 38%,#fdf6e3 56%,#feeac4 74%,#fbdfb0 88%,#f3d3a4)}
+.where-open{padding-block:.35rem 1rem}
+.where-open h1{font-size:clamp(1.95rem,1.2rem + 2.4vw,3.15rem);line-height:1.04;max-width:13em}
+.where-lede{margin-top:.55rem;max-width:33rem;line-height:1.42}
+
+/* The year. */
+.where-year{position:sticky;top:0;z-index:5;margin-inline:-1.25rem;padding:.75rem 1.25rem .6rem;background:var(--sheet);border-radius:0 0 1.5rem 1.5rem;box-shadow:0 .9rem 1.6rem -1.3rem #0b211d80;transition:background-color var(--turn) ease}
+.yr-total{font-family:Bricolage,sans-serif;font-weight:500;font-size:1.7rem;letter-spacing:-.02em;line-height:1.1}
+.yr-total strong{font-weight:500}
+.yr-total span{font-size:.72em;letter-spacing:-.01em}
+.yr-sum{font-size:1rem;line-height:1.35;margin-top:.15rem}
+.yr-plot{display:grid;grid-template-columns:minmax(0,1fr) .9rem minmax(6.6rem,auto);grid-template-rows:100%;height:var(--plot,7.6rem);margin-top:.35rem}
+.yr-frame{position:relative;border-bottom:1.5px solid currentColor}
+.yr-shape{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.yr-area{fill:var(--tone);transition:fill var(--turn) ease}
+.yr-edge{fill:none;stroke:var(--edge);stroke-width:1.5px;vector-effect:non-scaling-stroke;stroke-linejoin:round;transition:stroke var(--turn) ease}
+.yr-shape [data-off] rect{transition:opacity .6s ease}
+.yr-mark{position:absolute;inset-inline:0;border-top:1px solid var(--ledge)}
+.yr-mark i{position:absolute;left:0;top:.1rem;font-style:normal;font-size:1rem;line-height:1.2;white-space:nowrap}
+.yr-mark:nth-child(n+2) i{display:none}
+.yr-lead{width:100%;height:100%;overflow:visible}
+.yr-lead path{fill:none;stroke:currentColor;stroke-width:1.25px;opacity:.6;vector-effect:non-scaling-stroke}
+.yr-labels{position:relative;font-size:1rem;line-height:1.15}
+.yr-labels li{position:absolute;left:0;transform:translateY(-50%);white-space:nowrap}
+.yr-labels li[hidden]{display:none}
+.yr-labels span{display:block}
+.yr-name{font-weight:600}
+.yr-labels .yr-long{display:none}
+.yr-labels.is-tight li{display:flex;gap:.35em}
+.yr-when{display:none}
+
+/* The day. */
+.where-day{position:relative;height:calc(16 * var(--hour) + 8.5rem);margin-top:1.6rem}
+.band{position:absolute;left:0;top:0;width:var(--wide);height:calc(16 * var(--hour));border-radius:1.6rem;background:var(--band);transition:background-color var(--turn) ease}
+.mo,.day-end{position:absolute;left:0;right:0;top:calc(var(--at) * var(--hour))}
+.mo-clock{position:absolute;left:0;top:-1.6rem;width:var(--wide);text-align:center;font-size:1.0625rem;line-height:1.5rem}
+.mo-slice{position:absolute;left:0;top:0;width:var(--wide);height:calc(var(--size) / 60 * var(--hour));border-radius:.15rem;background:var(--tone);transition:background-color var(--turn) ease,opacity .25s,height .45s var(--ease)}
+.mo[data-state=placed] .mo-slice{width:calc(var(--wide) + .6rem);border-radius:.15rem .3rem .3rem .15rem}
+.mo[data-state=empty] .mo-slice{opacity:.17}
+.mo[data-state=empty]:has(.mo-add:is(:hover,:focus-visible)) .mo-slice{opacity:.5}
+.mo-text{display:block;margin-left:calc(var(--wide) + var(--gap));transform:translateY(calc(var(--push,0) * 1px))}
+.mo>.mo-text{margin-top:-.55rem}
+.mo-head{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem}
+.mo h3{font-size:1.45rem;line-height:1.12;letter-spacing:-.015em}
+.mo-says{margin-top:.2rem;font-size:1.0625rem;line-height:1.38}
+.mo b{font-weight:600}
+.mo-add,.mo-more button,.mo-change{min-height:3rem;border:0;background:none;font-weight:600}
+.mo-add{display:inline-flex;align-items:center;gap:.4rem;min-height:3.25rem;margin-top:.5rem;padding:0 1.3rem 0 .85rem;border-radius:99px;background:var(--press);box-shadow:inset 0 0 0 1.5px var(--press-line);transition:background-color .25s,box-shadow .25s,transform .2s var(--ease)}
+.mo-add svg{color:var(--sign)}
+.mo-add:hover{background:var(--sheet);box-shadow:inset 0 0 0 1.5px var(--sign)}
+.mo-add:active{transform:scale(.975)}
+.mo-change,.mo-more button{padding:0;text-decoration:underline;text-underline-offset:.28em;text-decoration-thickness:1.5px;text-decoration-color:var(--press-line)}
+.mo-change{flex:none;margin-block:-.8rem;padding-inline:.25rem}
+.mo-change:hover,.mo-more button:hover{text-decoration-color:currentColor}
+.mo-edit{margin-top:.6rem}
+.mo-steps{display:flex;flex-wrap:wrap;gap:.35rem .9rem}
+.mo-steps .au-step{gap:.1rem}
+.mo-steps output,.off output{min-width:7.4rem;font-size:1.125rem}
+.mo-sum{margin-top:.45rem;font-size:1.0625rem;line-height:1.38}
+.mo-more{display:flex;flex-wrap:wrap;gap:0 1.35rem}
+.mo-more button[disabled]{opacity:.45;text-decoration:none;cursor:default}
+.mo-note{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .8rem;font-size:1.0625rem;line-height:1.35}
+.mo-note[hidden]{display:none}
+.mo-note .au-undo{padding:0 .95rem 0 .75rem;font-size:1.0625rem}
+.mo[data-state=placed] .mo-add,.mo[data-state=empty] :is(.mo-says,.mo-edit,.mo-more,.mo-change),.mo.is-open .mo-says,.mo:not(.is-open) :is(.mo-edit,.mo-more){display:none}
+.day-end .mo-text{font-size:1.0625rem;line-height:1.4}
+.day-down .mo-text{margin-top:-1.35rem}
+.day-lead{position:absolute;overflow:visible;left:calc(var(--wide) + .1rem);top:0;width:calc(var(--gap) - .4rem);height:calc(16 * var(--hour));pointer-events:none}
+.day-lead path{fill:none;stroke:currentColor;opacity:.55;stroke-width:1.5px}
+
+/* Weeks missed. */
+.off-after{padding-bottom:3rem}
+.off-row{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem 1rem}
+.off-name{font-family:Bricolage,sans-serif;font-weight:500;font-size:1.35rem;letter-spacing:-.01em}
+.off-says{margin-top:.35rem;max-width:32rem;line-height:1.42}
+.off-side{display:none}
+
+/* The end of the page belongs to the evening. */
+.after,.au-day .au-footer{color:var(--cream)}
+.au-day .au-footer{width:auto;margin:0;padding-inline:max(1.25rem,calc(50% - 39rem));background:#0f2a26}
+.after{position:relative;background:var(--night)}
+.after-in{width:min(100% - 2.5rem,78rem);margin-inline:auto;padding-block:3rem 4rem;display:grid;gap:3rem}
+.after h2{max-width:15em}
+.after-sum{margin:1rem 0 2.4rem;max-width:34rem}
+.after .au-fact+.au-fact{margin-top:1.8rem}
+.after-app-says{margin-bottom:1.4rem;text-align:center}
+/* With the script running, the light above also covers this part, so it needs no ground of its own. */
+.is-live .after{background:none;color:inherit;}
+.is-live .after::before{content:"";position:absolute;z-index:-2;inset:0 -50vmax;background:#f3d3a4}
+html:not(.is-live) .au-day :is(.mo-add,.mo-change,.off .au-step button){display:none}
+
+/* The app page on the phone. */
+.after-app{--edge:#fbfaf5cc;--t-kettle:var(--d-kettle);--t-breakfast:var(--d-breakfast);--t-out:var(--d-out);--t-lunch:var(--d-lunch);--t-laundry:var(--d-laundry);--t-dinner:var(--d-dinner);--t-news:var(--d-news);--t-bed:var(--d-bed)}
+.au-day .au-phone-screen{--au-focus:#0b6957}
+.app h3{font-size:1.2rem}
+.app-block{margin-top:1.15rem}
+.app-today{margin-top:.15rem}
+.app-tick{display:flex;align-items:center;gap:.8rem;width:100%;min-height:3.4rem;padding:.2rem 0;border:0;background:none;text-align:left}
+.app-mark{flex:none;display:grid;place-items:center;width:2.2rem;height:2.2rem;border-radius:50%;box-shadow:inset 0 0 0 2px #0b6957;color:transparent;transition:background-color .25s,color .2s}
+.app-tick[aria-pressed=true] .app-mark{background:#0b6957;color:#fff}
+.app-what{font-size:1.0625rem;font-weight:600;line-height:1.25}
+.app-what small{display:block;font-size:1rem;font-weight:400}
+.app-note{font-size:1rem;line-height:1.35}
+.app-line{font-size:1rem;line-height:1.35}
+.app-line b{font-family:Bricolage,sans-serif;font-weight:500;font-size:1.45rem;letter-spacing:-.015em}
+.app-bar{height:.6rem;margin-top:.45rem;border-radius:9px;background:#dfe9e2;overflow:hidden}
+.app-bar i{display:block;height:100%;border-radius:9px;background:#0b6957;transition:width .5s var(--ease)}
+.app-shape{display:block;width:100%;height:7.5rem;margin-top:.4rem;border-bottom:1.5px solid #193d38}
+.app-ahead{fill:#dfe9e2}
+.app-ends{display:flex;justify-content:space-between;font-size:1rem}
+.app-more{min-height:3rem;padding:0;border:0;background:none;font-weight:600;font-size:1rem;text-decoration:underline;text-underline-offset:.25em}
+
+/* A session arriving in the day. */
+@keyframes arrive{from{transform:translateX(2.6rem);opacity:0}}
+@keyframes settle{from{opacity:0}}
+.mo.is-new .mo-slice{animation:arrive .6s var(--ease)}
+.mo.is-open :is(.mo-edit,.mo-more),.mo.is-fresh .mo-says,.mo-note:not([hidden]){animation:settle .35s ease}
+
+@media (min-width:40rem){
+  .au-day{--wide:5.5rem;--gap:1.9rem;--plot:9rem}
+  .mo h3{font-size:1.7rem}
+  .yr-plot{grid-template-columns:minmax(0,1fr) 1.3rem minmax(13.5rem,auto)}
+  .yr-labels .yr-long{display:block}
+  .yr-labels .yr-brief{display:none}
+}
+@media (min-width:64rem){
+  .au-day{--wide:6rem}
+  .where{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);grid-template-rows:auto 1fr;column-gap:4rem;align-items:start}
+  .where-day{grid-column:2;grid-row:1/3;margin-top:.4rem}
+  .where-open{grid-column:1;grid-row:1;padding-block:.2rem 1.5rem}
+  .where-year{grid-column:1;grid-row:2;top:1.5rem;margin:0;padding:0;background:none;box-shadow:none;border-radius:0;--plot:clamp(11.5rem,100svh - 37rem,24rem)}
+  .yr-total{font-size:2.5rem}
+  .yr-total span{font-size:.6em}
+  .yr-sum{font-size:1.125rem}
+  .yr-plot{margin-top:.9rem}
+  .yr-mark:nth-child(n+2) i{display:block}
+  .yr-when{position:relative;display:block;height:3.1rem;margin:.35rem 14.8rem 0 0;font-size:1rem;line-height:1.3}
+  .yr-when div{position:absolute;left:calc(var(--x) * 100%);transform:translateX(calc(var(--x) * -100%));white-space:nowrap}
+  .yr-when dd{font-weight:600}
+  .off-side{display:block;padding:1.2rem 0 0}
+  .off-after{display:none}
+  .mo h3{font-size:1.85rem}
+  .after-in{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4.5rem;padding-block:4.5rem 5.5rem;align-items:center}
+}

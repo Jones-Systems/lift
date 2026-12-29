@@ -1,4 +1,4 @@
-import {MONTHS, MONTH_DAYS, WEEKS, count, createStore, dateOf, difference, firstDayOf, hoursText, oftenText, sessionsText, sums, total, yearDays} from './adds-up-model.mjs';
+import {MONTHS, MONTH_DAYS, WEEKS, count, createStore, dateOf, firstDayOf, hoursText, oftenText, sessionsText, sums, total, yearDays} from './adds-up-model.mjs';
 import {bindControls, reducedMotion} from './adds-up-controls.mjs';
 
 /**
@@ -31,7 +31,7 @@ export function linePaths(month, {tall, lit, open, half = 3, split = .25}) {
   let ahead = '', done = '', dots = '', passed = '';
   for (let day = first; day < first + MONTH_DAYS[month]; day++) {
     const x = PLACES[day], part = lit(day);
-    if (!open(day)) { const dot = `M${near(x)} ${BASE - 1.5}h0`; if (part > .5) passed += dot; else dots += dot; }
+    if (!open(day) && tall(day, 0) < .2) { const dot = `M${near(x)} ${BASE - 1.5}h0`; if (part > .5) passed += dot; else dots += dot; }
     for (const slot of [0, 1]) {
       const height = tall(day, slot);
       if (height < .2) continue;
@@ -67,6 +67,10 @@ export function lineTotal(minutes) {
   if (!hours) return `${rest} m`;
   return `${count(hours)} h${rest ? ` ${rest} m` : ''}`;
 }
+/** Whole hours in words; hours and minutes in short, so the line never wraps. */
+export const soFarText = minutes => `${minutes % 60 && minutes > 60 ? lineTotal(minutes) : hoursText(minutes)} so far`;
+/** The same total with its last "m" marked, so the narrowest screens can leave it out. */
+export const totalHtml = minutes => minutes >= 60 ? lineTotal(minutes).replace(/ m$/, '<i> m</i>') : lineTotal(minutes);
 export const runningAt = (days, pos) => days[Math.max(0, pos - 1)].running;
 export const monthEnd = month => firstDayOf(month) + MONTH_DAYS[month];
 export const monthSessions = (days, month, until = LAST) => days.slice(firstDayOf(month), Math.min(until, monthEnd(month))).reduce((sum, day) => sum + day.done, 0);
@@ -84,7 +88,7 @@ export function wordsFor(state) {
     result: hoursText(year.minutes),
     sum: `${often} a week × ${year.kept} weeks × ${minutes} minutes`,
     rest: missed ? `${capital(weeksOff(missed))}. With none: ${hoursText(full.minutes)}.` : `${sessionsText(year.sessions)}, with no weeks off.`,
-    end: `${capital(oftenText(often))} for ${minutes} minutes comes to ${hoursText(year.minutes)} in a year.`,
+    end: `${capital(oftenText(often))} for ${minutes}\u00a0minutes comes to ${hoursText(year.minutes).replace(/ (?=hour|minute)/g, '\u00a0')} in a year.`,
     endSessions: sum.sessions, endHours: sum.year,
     endRest: missed
       ? `${capital(weeksOff(missed))} ${missed === 1 ? 'is' : 'are'} already taken out. Missed weeks are normal, and the total keeps growing after them. All 52 weeks would be ${hoursText(full.minutes)}.`
@@ -122,7 +126,7 @@ const smooth = (value, from, to) => { const t = clamp((value - from) / (to - fro
 function start(root) {
   const $ = selector => root.querySelector(selector), $$ = selector => [...root.querySelectorAll(selector)];
   const still = reducedMotion();
-  const track = $('.yr-track'), scene = $('.yr-scene'), page = $('.yr-page'), slider = $('.yr-slider'), whole = $('[data-whole]');
+  const track = $('.yr-track'), move = $('.yr-move'), page = $('.yr-page'), slider = $('.yr-slider'), whole = $('[data-whole]');
   const dateText = $('[data-date]'), soFar = $('[data-sofar]'), weekButton = $('[data-week-toggle]'), panel = $('.yr-week');
   const lights = $$('.yr-light i');
   const lines = $$('.yr-line').map(line => ({line, svg: line.querySelector('svg'), total: line.querySelector('.yr-total'), offs: line.querySelector('.yr-offs'), button: line.querySelector('button'),
@@ -147,7 +151,7 @@ function start(root) {
     half = wide / 2 / minute;
     page.style.setProperty('--foot', `${near((TALL - BASE) * minute)}px`);
     page.style.setProperty('--w', `${near(wide)}px`);
-    fill = Math.max(1, track.offsetHeight - scene.offsetHeight - innerHeight * .45);
+    fill = Math.max(1, track.getBoundingClientRect().bottom + scrollY - innerHeight * 1.45);
   };
   const paintLine = month => {
     const at = lines[month], d = linePaths(month, {tall: (day, slot) => now[day * 2 + slot], lit: day => lit[day], open: year.open, half, split});
@@ -161,10 +165,10 @@ function start(root) {
     if (pos === position) return;
     position = pos;
     dateText.textContent = dateOf(pos - 1).text;
-    soFar.textContent = `${hoursText(runningAt(year.days, pos))} so far`;
+    soFar.textContent = soFarText(runningAt(year.days, pos));
     lines.forEach(({line}, month) => { line.classList.toggle('is-done', pos >= monthEnd(month)); line.classList.toggle('is-now', pos > firstDayOf(month) && pos < monthEnd(month)); });
     whole.textContent = pos >= LAST ? 'Back to January' : 'Show the whole year';
-    slider.setAttribute('aria-valuetext', `${dateText.textContent}, ${soFar.textContent}`);
+    slider.setAttribute('aria-valuetext', `${dateText.textContent}, ${hoursText(runningAt(year.days, pos))} so far`);
     paintWeekButton();
   };
   const currentWeek = () => Math.min(WEEKS - 1, Math.floor((position - 1) / 7));
@@ -187,6 +191,7 @@ function start(root) {
       if (Math.abs(target - shown) < .03) shown = target; else busy = true;
       paintLight();
     }
+    move.style.setProperty('--at', `${near((shown - FIRST) / (LAST - FIRST) * 100)}%`);
     const edge = Math.floor(shown + .02), pace = 1 - Math.exp(-passed / 75);
     for (let day = 0; day < LAST; day++) {
       const want = day < edge ? 1 : 0;
@@ -326,18 +331,18 @@ function start(root) {
     for (const place of $$('[data-out]')) place.textContent = words[place.dataset.out];
     lines.forEach((at, month) => {
       const sum = runningAt(year.days, monthEnd(month));
-      at.total.textContent = lineTotal(sum);
+      at.total.innerHTML = totalHtml(sum);
       at.button.setAttribute('aria-label', `${MONTHS[month]}, ${hoursText(sum)} by the end of the month. Go there`);
       at.offs.innerHTML = offHtml(month, store.state.away);
     });
     const items = $$('.yr-words li'), text = monthWords(store.state, year.days);
     items.forEach((item, month) => { item.textContent = text[month]; });
-    soFar.textContent = `${hoursText(runningAt(year.days, position))} so far`;
+    soFar.textContent = soFarText(runningAt(year.days, position));
   };
 
   bindControls(store, {root, describe: (was, is, {kind}) => {
     const sum = state => total({...state, missed: state.away.length}).minutes;
-    return kind === 'undo' ? `Undone. ${hoursText(sum(is))} in the year.` : difference(sum(was), sum(is));
+    return kind === 'undo' ? `Undone: ${hoursText(sum(is))} a year.` : `${hoursText(Math.abs(sum(is) - sum(was)))} ${sum(is) > sum(was) ? 'more' : 'less'} ${is.away.length === was.away.length ? 'a year' : 'in the year'}.`;
   }});
   store.subscribe(state => {
     from.set(now); splitFrom = split;

@@ -105,8 +105,19 @@ export function spread(middles, gap) {
 /** The app page: a Thursday in week 30, with up to three sessions of each moment already done this week. */
 export const APP_WEEK = 30;
 export const doneEarlier = one => Math.min(one.days - 1, 3) * one.minutes;
+export const weekSoFar = (one, ticked) => doneEarlier(one) + (ticked.has(one.id) ? one.minutes : 0);
 export function appSums(plan, ticked) {
   const list = placedList(plan), before = keptByWeek(plan.missed)[APP_WEEK - 1];
-  const week = sum(list.map(one => doneEarlier(one) + (ticked.has(one.id) ? one.minutes : 0)));
+  const week = sum(list.map(one => weekSoFar(one, ticked)));
   return {week, plannedWeek: weekMinutes(plan), before: weekMinutes(plan) * before, year: weekMinutes(plan) * before + week};
 }
+/** The app's year so far: the finished weeks, then this week's sessions on top. */
+export function appShape(weekly, kept, scale, today) {
+  const far = shape(weekly, kept.slice(0, APP_WEEK), scale).layers, tip = shape(today, [0, 1], scale).layers, end = APP_WEEK * VIEW.week;
+  return far.map((layer, index) => {
+    if (!layer.on) return {id: layer.id, area: '', edge: ''};
+    const edge = `${layer.edge}L${end} ${place((layer.top + tip[index].top - 1) * VIEW.high)}`;
+    return {id: layer.id, edge, area: `${edge}L${end} ${VIEW.high}L0 ${VIEW.high}Z`};
+  });
+}
+export const todayOf = (plan, ticked) => Object.fromEntries(MOMENTS.map(({id}) => [id, plan.placed[id] ? weekSoFar({id, ...plan.placed[id]}, ticked) : 0]));

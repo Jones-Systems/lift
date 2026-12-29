@@ -49,7 +49,7 @@ ${fact('start')}
 </div>
 <section class="st-end au-wrap" aria-labelledby="st-end">
 <div class="st-end-words"><h2 id="st-end">In the app, every session stays in the stack</h2>
-<p>The Progress page keeps the first one at the bottom, always. Add a session on the phone and see it land.</p>
+<p>This is someone’s first month, with the first session at the bottom, where it stays. Add a session on the phone and see it land. The paler pieces are still to come.</p>
 <p class="st-strong"><span data-say="plan"></span></p>
 <p><a class="st-back" href="#main">Change my week</a></p></div>
 <div data-phone id="phone">${phone({screen: phoneScreen({...EXAMPLE, done: 5, view: 'month'})})}</div>

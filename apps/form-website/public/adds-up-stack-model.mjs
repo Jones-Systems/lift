@@ -52,7 +52,7 @@ export function words(state) {
   const whole = Math.floor(year.minutes / 60), workWeeks = Math.floor(year.minutes / 2400);
   return {
     week: tab('week'), month: tab('month'), half: tab('half'), year: tab('year'),
-    result: `${hoursText(year.minutes)} in a year`,
+    result: `${hoursText(year.minutes).replaceAll(' ', '\u00a0')} in a year`,
     sum: `${state.often} × ${weeksText(52 - state.missed)} = ${sessionsText(year.sessions)}. ${count(year.sessions)} × ${state.minutes} minutes = ${hoursText(year.minutes)}.`,
     piece: `Your first session, ${state.minutes} minutes`,
     missed: state.missed

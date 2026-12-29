@@ -1,5 +1,5 @@
-import {createStore, difference, planText, weeksText, hoursText} from './adds-up-model.mjs';
-import {EXAMPLE, MISSED, POUNDS, slabs, stackSvg, stackTotal, words} from './adds-up-stack-model.mjs';
+import {createStore, difference, planText, weeksText, hoursShort, hoursText} from './adds-up-model.mjs';
+import {EXAMPLE, MISSED, POUNDS, QUARTER_NAMES, slabs, stackSvg, stackTotal, words} from './adds-up-stack-model.mjs';
 import {bindControls, reducedMotion} from './adds-up-controls.mjs';
 import {createScene} from './adds-up-stack-scene.mjs';
 import {goalOf, phoneScreen} from './adds-up-stack-phone.mjs';
@@ -9,23 +9,28 @@ const stage = $('[data-stage]'), canvas = $('[data-scene]'), still = $('[data-st
 const store = createStore({often: EXAMPLE.often, minutes: EXAMPLE.minutes, missed: 0, pounds: EXAMPLE.pounds});
 let period = 'year', playing = 0;
 
+const hoursTight = minutes => minutes % 60 ? hoursShort(minutes) : hoursText(minutes);
 const scene = createScene(canvas, {
   tones: ['#23594d', '#2f6a5b', '#1c4b41', '#4a7c6c', '#386f61', '#19433a'], first: '#d6943a', still: reducedMotion,
   onDraw({stacks}) {
     const near = {one: 0, week: 0, month: 0, half: 1, year: 3}[period];
-    let running = 0;
+    // Where the stacks stand close together only the ends are labelled, so no two labels meet.
+    const totals = stacks.map((stack, i) => hoursTight(stacks.slice(0, i + 1).reduce((sum, item) => sum + item.amount, 0) * store.state.minutes));
+    const size = canvas.clientWidth < 560 ? 8.9 : 10.4, widest = Math.max(...totals.slice(0, near + 1).map(text => text.length), 10) * size;
+    const gap = Math.min(...stacks.slice(1, near + 1).map((stack, i) => stack.foot.x - stacks[i].foot.x)), roomy = near > 0 && gap > widest * 1.02;
     stacks.forEach((stack, i) => {
       const tag = tags[i], total = tag.firstElementChild, name = tag.lastElementChild;
-      running += stack.amount * store.state.minutes;
       const on = i <= near && period !== 'one' && period !== 'week' && period !== 'month';
       tag.classList.toggle('is-on', on);
-      total.textContent = on ? (running % 60 ? hoursText(running).replace(/ hours?/, ' h').replace(/ minutes?/, ' min') : hoursText(running)) : '';
+      name.textContent = roomy ? QUARTER_NAMES[i] : i === 0 ? 'Jan' : i === near ? QUARTER_NAMES[i].slice(-3) : '';
+      total.textContent = on && (roomy || i === near) ? totals[i] : '';
       total.style.transform = `translate(-50%,-100%) translate(${stack.top.x.toFixed(1)}px,${(stack.top.y - 14).toFixed(1)}px)`;
       name.style.transform = `translate(-50%,0) translate(${stack.foot.x.toFixed(1)}px,${(stack.foot.y + 10).toFixed(1)}px)`;
     });
   },
 });
 document.documentElement.classList.toggle('has-scene', Boolean(scene));
+if (!scene) still.style.animation = 'none';
 
 function frame() {
   if (!scene) return;
@@ -56,7 +61,7 @@ bindControls(store, {
   describe(before, after, change) {
     if (change.kind === 'undo') return 'Put back as it was.';
     if (before.pounds !== after.pounds) return `${Math.abs(words(after).lifted.replace(/\D/g, '') - words(before).lifted.replace(/\D/g, '')).toLocaleString('en-US')} pounds ${after.pounds > before.pounds ? 'more' : 'less'} in the year.`;
-    return difference(stackTotal(before, 'year').minutes, stackTotal(after, 'year').minutes);
+    return difference(stackTotal(before, 'year').minutes, stackTotal(after, 'year').minutes).replace(' in the year.', ' a year').replace(/^(\d+ hours?) (\d+) minutes/, (all, h, m) => `${h.replace(/ hours?/, ' h')} ${m} min`);
   },
 });
 store.subscribe((state, change) => {
@@ -100,7 +105,6 @@ function paintPhone(focus) {
 holder.addEventListener('click', event => {
   const view = event.target.closest('[data-view]'), add = event.target.closest('[data-add]');
   if (view) { phone.view = view.dataset.view; paintPhone(`[data-view=${phone.view}]`); }
-  else if (add && phone.done < goalOf(store.state)) { phone.done++; phone.added++; paintPhone('[data-add]'); holder.querySelectorAll('.ph-pile i:not(.is-open)')[phone.view === 'year' ? store.state.often * 13 + phone.done - 1 : phone.done - 1]?.classList.add('is-new'); }
+  else if (add && phone.done < goalOf(store.state)) { phone.done++; phone.added++; paintPhone('[data-add]'); holder.querySelectorAll('.ph-pile i')[phone.done - 1]?.classList.add('is-new'); }
   else if (event.target.closest('[data-take]')) { phone.done--; phone.added--; paintPhone(phone.added ? '[data-take]' : '[data-add]'); }
 });
-window.__form = {store, show, scene};
