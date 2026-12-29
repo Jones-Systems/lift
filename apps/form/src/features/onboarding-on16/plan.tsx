@@ -152,7 +152,7 @@ export function ConfirmBody() {
 /** Until the person says a clinician agrees, the workout can be read but not started, and waiting is offered as plainly. */
 export function ConfirmFoot({ onStart, onLater }: { onStart: () => void; onLater: () => void }) {
   const { answers, update } = useFlow(), ask = checkFirst(answers);
-  return <>{ask ? <Button label="A clinician says I can go ahead" onPress={() => update({ cleared: true })} testID="on16-cleared" /> : <Button label={keptWorkout(answers) ? 'Carry on' : 'Start this workout'} onPress={onStart} testID="on16-start-workout" />}<Button kind={ask ? 'soft' : 'plain'} label="Not now" onPress={onLater} testID="on16-later" /></>;
+  return <>{ask ? <Button label="A clinician has agreed" onPress={() => update({ cleared: true })} testID="on16-cleared" /> : <Button label={keptWorkout(answers) ? 'Carry on' : 'Start this workout'} onPress={onStart} testID="on16-start-workout" />}<Button kind={ask ? 'soft' : 'plain'} label="Not now" onPress={onLater} testID="on16-later" /></>;
 }
 
 const s = StyleSheet.create({

@@ -57,7 +57,7 @@ export function CheckList() {
 export function CheckReady({ id }: { id: CheckId }) {
   const { answers, go, update, next } = useFlow(), { tone, calm, big } = useEnv(), { height, width } = useWindowDimensions(), small = height < 620, c = checkOf(id), old = answers.checks[id], try_ = canTry(id, answers), reach = id === 'reach';
   const [easier, setEasier] = useState(isReading(old) && old.how === 'now' ? old.easier : false), [level, setLevel] = useState(isReading(old) && reach ? old.value : -1);
-  const tall = big ? 190 : Math.max(130, Math.min(reach ? 300 : 330, height - (reach ? 590 : 565)));
+  const tall = big ? 190 : Math.max(130, Math.min(reach ? 300 : 330, height - (reach ? 640 : 565)));
   const memory = () => go({ screen: 'checks', check: id, phase: 'memory' }), skip = () => { update(withMark(answers, id, 'skipped')); next(); };
   // On a short phone the picture gives way: when to stop and the easier way both stand above the start button.
   const stop = c.safe[c.safe.length - 1], safety = (lines: readonly string[]) => (lines.length ? (

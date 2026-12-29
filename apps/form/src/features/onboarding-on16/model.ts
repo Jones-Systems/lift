@@ -302,7 +302,7 @@ export function buildPlan(a: Answers): Move[] {
     from: !own ? YOURS : ask ? care : 'Holding on, because of dizziness or falls', cues: [`Fingertips on the ${support}`, 'Lift one knee, then the other', 'Stop whenever you like'],
   });
   const arms = (over: boolean, own: boolean): Draft => ({
-    id: own ? 'reach' : 'reach2', name: over ? (bells ? 'Light overhead press' : 'Overhead reach') : own ? 'Arm raise to chest height' : 'Arm raise to chest height, seated', figure: 'reach', easier: !over && !own, amount: 8, scene: { low: !over }, load: over && bells ? Math.max(3, pounds - 5) : null, fact: 'motion',
+    id: own ? 'reach' : 'reach2', name: over ? (bells ? 'Light overhead press' : 'Overhead reach') : own ? 'Arm raise to chest height' : 'Arm raise to chest height, seated', figure: 'reach', easier: !over && !own, amount: 8, scene: { low: !over, seat: over || own ? undefined : gym ? 'box' : chair ? undefined : 'bed' }, load: over && bells ? Math.max(3, pounds - 5) : null, fact: 'motion',
     why: over ? 'It trains the shoulders for shelves and overhead lockers.' : 'It keeps the shoulders moving in the range that is comfortable now.',
     from: !own ? YOURS : ask ? care : has('shoulders') ? 'Nothing overhead, because of your shoulders' : isReading(reach) ? `Your arms go ${REACH_LEVELS[reach.value].plain} today` : 'Chest height is a careful start without a check-in', cues: ['Ribs down, legs still', over ? 'Raise only as far as is comfortable' : 'Stop at chest height', 'Lower slowly'],
   });

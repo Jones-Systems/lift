@@ -209,7 +209,7 @@ export function UrgentBody() {
 /** The only thing that lifts the gentlest plan: the person saying that a clinician agrees. It can be taken back in the same place. */
 export function ClinicianSaid() {
   const { answers, update } = useFlow();
-  if (!answers.cleared) return <Button kind="soft" label="A clinician says I can go ahead" testID="on16-cleared" onPress={() => update({ cleared: true })} />;
+  if (!answers.cleared) return <Button kind="soft" label="A clinician has agreed" testID="on16-cleared" onPress={() => update({ cleared: true })} />;
   return <View style={s.sessionHead} accessibilityLiveRegion="polite"><Txt role="small" style={s.fill}>You said a clinician agrees. Your plan now follows your other answers, and any weight begins light.</Txt><Undo testID="on16-uncleared" onPress={() => update({ cleared: false })} /></View>;
 }
 
