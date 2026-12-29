@@ -1,0 +1,43 @@
+{
+  "code": "HF1",
+  "new": true,
+  "device": "web",
+  "title": "One phone, many moments",
+  "state": "draft",
+  "summary": "The widest look at the app: six features, each played inside one working phone when you point at, tap or swipe to its note.",
+  "changes": [
+    "The phone is a working app, not a video. Notes play a feature by tapping its real buttons, and you can take over at any moment.",
+    "Six features, chosen to show the whole app: a day that changes, a guided set and rest, the coach, working muscles, progress, and your own settings.",
+    "Every change shows where it happened, with a reason and Undo beside it.",
+    "Left alone, it moves gently from one feature to the next. Pause and Replay sit under the phone.",
+    "No drawn scenery and no cartoon people. One quiet color fills the screen, with a soft change of light behind the phone.",
+    "With reduced motion, each feature is shown as finished steps in still pictures."
+  ],
+  "build": "cd apps/form-website && node build.mjs build/HF1 (output folder: apps/form-website/build/HF1)",
+  "screens": [
+    {
+      "title": "Opening",
+      "path": "/variations/hero-one-phone/"
+    },
+    {
+      "title": "A set and a rest",
+      "path": "/variations/hero-one-phone/?show=set"
+    },
+    {
+      "title": "The coach",
+      "path": "/variations/hero-one-phone/?show=coach"
+    },
+    {
+      "title": "Working muscles",
+      "path": "/variations/hero-one-phone/?show=muscles"
+    },
+    {
+      "title": "What adds up",
+      "path": "/variations/hero-one-phone/?show=progress"
+    },
+    {
+      "title": "Set up your way",
+      "path": "/variations/hero-one-phone/?show=yours"
+    }
+  ]
+}

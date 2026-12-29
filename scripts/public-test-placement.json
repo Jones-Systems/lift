@@ -354,6 +354,7 @@
         "apps/form-website/tests/editorial-cli.test.mjs",
         "apps/form-website/tests/editorial-queue.test.mjs",
         "apps/form-website/tests/editorial.test.mjs",
+        "apps/form-website/tests/hero-features.test.mjs",
         "apps/form-website/tests/hosting.test.mjs",
         "apps/form-website/tests/member-coach.test.mjs",
         "apps/form-website/tests/member-ecosystem-connections.test.mjs",
