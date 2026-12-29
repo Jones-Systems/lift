@@ -168,7 +168,7 @@ function Reply({ id, a }: { id: string; a: Answers }) {
   );
   if (id === 'pain') return (
     <>
-      <T role="body">Effort is normal, and you may be a little sore for a day or two. Sharp pain isn’t: stop that movement, tell us where, and we’ll offer another that does the same job. Across 378 trials, exercise programs didn’t raise the risk of serious harm, though minor complaints were somewhat more common.</T>
+      <T role="body">Effort is normal, and you may be a little sore for a day or two. Sharp pain isn’t: stop that movement and tell us where. We’ll offer another that does the same job if there is one, or leave it out. Across 378 trials, exercise programs didn’t raise the risk of serious harm, though minor complaints were somewhat more common.</T>
       <TextLink testID="reply-pain-source" label="Where this comes from" onPress={() => f.cite(['harm'])} />
       <TextLink testID="reply-urgent" label="When to get urgent care" onPress={() => f.open({ title: 'Get help now', body: <UrgentCare />, testID: 'consult-urgent-sheet' })} />
     </>

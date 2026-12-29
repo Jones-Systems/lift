@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Icon } from '../shared/icons';
 import { FlowContext, useFlow, type Change, type Flow, type Left } from './flow';
-import { buildSession, FIRST_ANSWERS, isScreen, listOf, PARTS, ready, route, SAMPLE_ANSWERS, screenOf, type Answers, type ScreenId, type Side } from './model';
+import { buildSession, FIRST_ANSWERS, isScreen, listOf, PARTS, ready, route, SAMPLE_ANSWERS, SCREENS, screenOf, type Answers, type ScreenId, type Side } from './model';
 import { NotesSheet } from './Notes';
 import { QUESTION } from './Questions';
 import { Keep, Plan, Summary } from './Record';
@@ -53,7 +53,7 @@ function Meeting({ first, variant, answers, setAnswers }: { first: ScreenId; var
   const [screen, setScreen] = useState<ScreenId>(first), [returns, setReturns] = useState<readonly Return[]>([]);
   const [overlay, setOverlay] = useState<Overlay>(null), [last, setLast] = useState<Change>(null);
   const [frame, setFrame] = useState(0), [panel, setPanel] = useState(0);
-  const [left, setLeft] = useState<Left | null>(null), [kept, setKept] = useState<Flow['kept']>(null);
+  const [left, setLeft] = useState<Left | null>(null), [kept, setKept] = useState<Flow['kept']>(null), [review, setReview] = useState(false);
   /** The question just answered, kept in view until the deep side has covered it. */
   const [under, setUnder] = useState<ScreenId | null>(null), { reduce } = useLook();
   const at = screenOf(screen), side = at.side;
@@ -62,14 +62,16 @@ function Meeting({ first, variant, answers, setAnswers }: { first: ScreenId; var
     if (Platform.OS === 'web' && typeof window !== 'undefined' && window.parent) window.parent.postMessage({ type: 'form-preview:screen', screen }, '*');
   }, [screen]);
 
-  const go = useCallback((id: ScreenId) => { setOverlay(null); setLast(null); setUnder(!reduce && QUESTION[screen] && TRAINER[id] ? screen : null); setScreen(id); }, [reduce, screen]);
+  const go = useCallback((id: ScreenId) => { setOverlay(null); setLast(null); setUnder(!reduce && QUESTION[screen] && TRAINER[id] ? screen : null); setReview(false); setScreen(id); }, [reduce, screen]);
+  /** Back from the session: the plan notes where it stopped, and takes on what was said about next time. */
+  const leave = (from: Left) => { setLeft(from); if (from.next) { setLast({ where: 'plan', text: from.next.text, undo: { sets: answers.sets }, times: 1 }); setAnswers((a) => ({ ...a, sets: { ...a.sets, ...from.next?.sets } })); } };
   useEffect(() => { if (!under) return undefined; const id = setTimeout(() => setUnder(null), 520); return () => clearTimeout(id); }, [under]);
   const close = useCallback(() => setOverlay(null), []);
   const flow = useMemo<Flow>(() => {
     const order = route(answers), here = order.indexOf(screen), back = returns[returns.length - 1];
     const set = (patch: Partial<Answers>) => setAnswers((a) => ({ ...a, ...patch }));
     return {
-      a: answers, screen, set, last, go, close, returning: back?.to ?? null, left, kept, keep: setKept, bottom: insets.bottom, top: insets.top,
+      a: answers, screen, set, last, go, review: () => { go('session'); setReview(true); }, close, returning: back?.to ?? null, left, kept, keep: setKept, bottom: insets.bottom, top: insets.top,
       change: (where, text, patch) => {
         const more = last?.where === where;
         setLast({ where, text, undo: { ...pick(answers, Object.keys(patch)), ...(more ? last.undo : null) }, times: more ? last.times + 1 : 1 }); set(patch);
@@ -107,7 +109,7 @@ function Meeting({ first, variant, answers, setAnswers }: { first: ScreenId; var
         <Daylight part={Math.max(0, at.part)} />
         <View style={st.fill} testID={`consult-${screen}`}>
           {Question && light ? <LightTurn key={light} covered={light !== screen} content={<Question />} onPanel={setPanel} plate={plate} /> : null}
-          {screen === 'session' ? <Session initial={first === 'session' ? (variant as never) : undefined} onLeave={setLeft} />
+          {screen === 'session' ? <Session initial={first === 'session' ? (variant as never) : undefined} review={review} onLeave={leave} />
             : Trainer ? <Rising key="deep" y={y} frame={frame} plate={plate}><OnDeep><Header /><Trainer key={screen} /></OnDeep></Rising>
               : Question ? null
                 : <><Header />{screen === 'summary' ? <Summary /> : screen === 'plan' ? <Plan openFirst={variant === 'open' && first === 'plan'} /> : <Keep />}{plate}</>}
@@ -173,7 +175,8 @@ function DeepLight() {
 /** `still` draws the header of a page that is being covered: no longer to be pressed or read out. */
 function Header({ still }: { still?: boolean }) {
   const { c, reduce, large, width } = useLook(), f = useFlow(), at = screenOf(f.screen), tidy = large || width < 350, deep = at.side === 'deep' && !still;
-  const order = route(f.a).filter((id) => screenOf(id).part >= 0), done = (order.indexOf(f.screen) + 1) / order.length;
+  // Measured along the whole meeting, so a follow-up question never moves the line back.
+  const order = SCREENS.filter((x) => x.part >= 0), done = (order.findIndex((x) => x.id === f.screen) + 1) / order.length;
   const step = 1 / order.length, fill = useSharedValue(reduce ? done : Math.max(0, done - step));
   useEffect(() => { fill.value = withTiming(done, { duration: reduce ? 0 : 520, easing: rise }); }, [done, fill, reduce]);
   const bar = useAnimatedStyle(() => ({ width: `${Math.max(2, fill.value * 100)}%` }));
@@ -184,7 +187,7 @@ function Header({ still }: { still?: boolean }) {
       <View style={st.headerRow}>
         <Pressable testID={still ? undefined : 'consult-back'} accessibilityRole="button" accessibilityLabel={f.returning ? 'Back to where you were' : 'Back'} onPress={f.back} style={st.headerButton}><Icon name="arrow-left" size="standard" color={ink} /></Pressable>
         <View style={st.fill} accessible accessibilityRole="header">
-          <T role="label" tone={at.part < 0 ? 'soft' : 'ink'} numberOfLines={1} style={st.center} maxFontSizeMultiplier={1.4}>{at.part < 0 ? 'Before we begin' : f.returning ? (tidy ? 'One answer' : 'Changing one answer') : `Part ${at.part + 1} of 5${tidy ? '' : ` · ${f.screen === 'plan' || f.screen === 'keep' ? 'Your plan' : PARTS[at.part as 0]}`}`}</T>
+          <T role="label" tone={at.part < 0 ? 'soft' : 'ink'} numberOfLines={1} style={st.center} maxFontSizeMultiplier={1.4}>{at.part < 0 ? 'Before we begin' : f.left && at.side === 'paper' ? 'Your plan' : f.returning ? (tidy ? 'One answer' : 'Changing one answer') : `Part ${at.part + 1} of 5${tidy ? '' : ` · ${f.screen === 'plan' || f.screen === 'keep' ? 'Your plan' : PARTS[at.part as 0]}`}`}</T>
         </View>
         <Pressable testID={still ? undefined : 'consult-notes'} accessibilityRole="button" accessibilityLabel="Meeting notes" onPress={() => f.open({ title: 'Meeting notes', body: <NotesSheet />, testID: 'consult-notes-sheet' })} style={st.notesButton}><T role="label" tone="green" maxFontSizeMultiplier={1.3} style={st.under}>Notes</T></Pressable>
       </View>
@@ -214,7 +217,7 @@ function LightTurn({ content, covered, onPanel, plate }: { content: ReactNode; c
       {covered ? <View style={{ height: tall.current }} /> : plate}
       {covered ? null : <OnDeep>
         <View ref={foot} style={[st.panel, { paddingBottom: f.bottom + 14 }]} onLayout={(e) => { tall.current = e.nativeEvent.layout.height; onPanel(tall.current); }} testID="consult-panel">
-          {only ? null : tight ? <NoteLine key={spec.note} {...spec} lines={large || height < 620 ? 1 : 2} /> : <View style={st.note} accessibilityLiveRegion="polite"><Note key={spec.note} {...spec} /></View>}
+          {only ? null : tight ? <NoteLine key={spec.note} {...spec} lines={spec.urgent && !large ? undefined : large || height < 620 ? 1 : 2} /> : <View style={st.note} accessibilityLiveRegion="polite"><Note key={spec.note} {...spec} /></View>}
           {short ? null : <Button testID="consult-continue" label={missing ?? (f.returning ? 'Done' : 'Continue')} disabled={!!missing} onPress={f.next} />}
           {skippable && missing ? <Button testID="consult-skip" kind="quiet" label="Skip this question" onPress={() => { f.set(skippable); f.next(); }} /> : null}
         </View>
@@ -226,7 +229,7 @@ const urgentSheet: Overlay = { title: 'Get help now', body: <UrgentCare />, test
 const UrgentLink = () => { const f = useFlow(); return <TextLink testID="consult-urgent" icon="info" label="When to get urgent care" onPress={() => f.open(urgentSheet)} />; };
 
 /** Where there is little room the note keeps to a line or two, always in view, and opens in full. */
-function NoteLine({ kicker, note, why, source, use, urgent, lines }: NoteSpec & { lines: number }) {
+function NoteLine({ kicker, note, why, source, use, urgent, lines }: NoteSpec & { /** Safety words are never shortened. */ lines?: number }) {
   const { c } = useLook(), f = useFlow();
   return (
     <>

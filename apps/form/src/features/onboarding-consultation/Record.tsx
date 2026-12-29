@@ -4,9 +4,9 @@ import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type Layo
 import Reanimated, { interpolateColor, LinearTransition, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { Icon } from '../shared/icons';
 import { FIGURE_CREDIT, MovementFigure, hasFigure } from './figure';
-import { useFlow } from './flow';
+import { useFlow, type Left } from './flow';
 import {
-  areaNouns, buildSession, DAY_LONG, count, daysPhrase, experienceOf, gearPhrase, listOf, DAY_MID, MISSED, sessionLine, setsLine, minutesFor, personFor, shouldCheckFirst, weekNote, signOf, toldToCheck, stepWeight, upcoming, wantOf,
+  areaNouns, buildSession, DAY_LONG, count, daysPhrase, experienceOf, gearPhrase, listOf, DAY_MID, MISSED, sessionLine, setsLine, minutesFor, personFor, remindWords, shouldCheckFirst, weekNote, signOf, toldToCheck, stepWeight, upcoming, wantOf,
   type Answers, type PlanRow, type ScreenId, type SetPlan, type Unit,
 } from './model';
 import { WeekPicker } from './Questions';
@@ -137,7 +137,7 @@ export function Plan({ openFirst }: { openFirst?: boolean }) {
       {f.last?.where === 'plan' ? <View style={r.sessionHead}><Undo where="plan" /></View> : null}
       <View style={r.sessionHead}>
         <View style={large ? r.stacked : r.actions}><T role="heading" accessibilityRole="header" style={large ? undefined : r.fill}>{session.name}</T><TextLink testID="plan-edit-week" label={editing ? 'Done' : 'Days and time'} onPress={() => setEditing(!editing)} /></View>
-        <T role="body" tone="soft">{done && at === 0 ? 'Done today, ahead of its day. Here’s what was in it.' : `${at === 0 ? 'Your first session, ' : done && at === 1 ? 'Next, ' : ''}${longDate(day.date)}. ${sessionLine(session, a)}.`}</T>
+        <T role="body" tone="soft">{done && at === 0 ? 'Done today, ahead of its day. This is what you logged.' : `${at === 0 ? 'Your first session, ' : done && at === 1 ? 'Next, ' : ''}${longDate(day.date)}. ${sessionLine(session, a)}.`}</T>
         {editing ? (
           <Laid style={r.edit}>
             <WeekPicker days={a.days} minutes={a.minutes} onDays={(days) => days.length && f.change('week', `Now ${listOf(days.map((d) => DAY_MID[d]))}`, { days })} onMinutes={(minutes) => f.change('week', `Now ${minutes} minutes`, { minutes })} />
@@ -147,11 +147,21 @@ export function Plan({ openFirst }: { openFirst?: boolean }) {
         <Undo where="week" />
       </View>
       <View style={r.rows} onLayout={(e) => { rowsTop.current = e.nativeEvent.layout.y; }}>
-        {session.rows.map((row, i) => <View key={row.key} onLayout={(e) => { tops.current[row.key] = e.nativeEvent.layout.y; }}><Row row={row} order={i} open={openRow === row.key} onToggle={() => toggle(row.key)} onChanged={() => show(row.key)} /></View>)}
+        {done && at === 0 ? <Logged left={done} /> : session.rows.map((row, i) => <View key={row.key} onLayout={(e) => { tops.current[row.key] = e.nativeEvent.layout.y; }}><Row row={row} order={i} every={session.name.replace('Full body, ', '')} logged={paused && at === 0 ? paused.logged.find((x) => x.key === row.key) : undefined} open={openRow === row.key} onToggle={() => toggle(row.key)} onChanged={() => show(row.key)} /></View>)}
       </View>
       <T role="detail" tone="soft" style={{ paddingHorizontal: gutter, color: c.soft }}>Sessions alternate, so each date above opens its own. Nothing starts until you start it.</T>
       <T role="detail" tone="soft" style={{ paddingHorizontal: gutter }}>{FIGURE_CREDIT}</T>
     </Page>
+  );
+}
+/** The finished day: what was really done, and the way back to it in the history. */
+function Logged({ left }: { left: Left }) {
+  const f = useFlow(), { c } = useLook();
+  return (
+    <>
+      {left.logged.map((x, i) => <Laid key={x.key} order={i} style={[r.row, r.rowHead]}><View style={[r.rowMark, { backgroundColor: x.done ? c.green : c.faint }]} /><View style={r.fill}><T role="voice">{x.name}</T><T role="strong" tone={x.done ? 'green' : 'soft'}>{x.text}</T></View>{x.done ? <Icon name="check" size="standard" color={c.green} /> : null}</Laid>)}
+      <View style={r.history}><TextLink testID="plan-history" label="See it in your history" onPress={f.review} /></View>
+    </>
   );
 }
 function DateTab({ on, done, top, month, date, label, onPress, testID, order }: { on: boolean; done: boolean; top: string; month: string; date: number; label: string; onPress: () => void; testID: string; order: number }) {
@@ -167,7 +177,7 @@ function DateTab({ on, done, top, month, date, label, onPress, testID, order }: 
   );
 }
 
-function Row({ row, open, onToggle, onChanged, order }: { row: PlanRow; open: boolean; onToggle: () => void; onChanged: () => void; order: number }) {
+function Row({ row, every, logged, open, onToggle, onChanged, order }: { row: PlanRow; /** The kind of session this row belongs to, in words. */ every: string; logged?: Left['logged'][number]; open: boolean; onToggle: () => void; onChanged: () => void; order: number }) {
   const f = useFlow(), { a } = f, { c, reduce } = useLook(), [swapping, setSwapping] = useState(false), [flat, setFlat] = useState(false);
   useEffect(() => { if (!open) setSwapping(false); }, [open]);
   const grow = useSharedValue(reduce ? 1 : 0);
@@ -180,9 +190,10 @@ function Row({ row, open, onToggle, onChanged, order }: { row: PlanRow; open: bo
         <Reanimated.View style={[r.rowMark, { backgroundColor: open ? c.green : c.wash }, mark]} />
         <View style={r.fill}>
           <T role="voice">{move.name}</T>
-          <T role="strong" tone="green">{setsLine(row, a.unit)}</T>
+          <T role="strong" tone="green">{logged ? `${logged.done} of ${logged.of} sets logged` : setsLine(row, a.unit)}</T>
           <T role="detail" tone="soft">{row.reason}</T>
         </View>
+        {logged && logged.done >= logged.of ? <Icon name="check" size="standard" color={c.green} /> : null}
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size="standard" color={c.soft} />
       </Pressable>
       <Undo where={row.key} />
@@ -201,7 +212,7 @@ function Row({ row, open, onToggle, onChanged, order }: { row: PlanRow; open: bo
           {row.options.length ? <TextLink testID={`plan-swap-${row.slot}`} icon="repeat" label={swapping ? 'Keep this one' : 'Swap this exercise'} onPress={() => setSwapping(!swapping)} /> : <T role="detail" tone="soft">We have nothing better to suggest for this one yet.</T>}
           {swapping ? (
             <View style={r.swaps}>
-              {row.options.map((o, i) => <Laid key={o.id} order={i}><Pressable testID={`swap-to-${o.id}`} accessibilityRole="button" accessibilityLabel={`Swap to ${o.name}. ${o.does}`} onPress={() => { f.change(row.key, `${move.name} is now ${o.name.toLowerCase()}`, { swaps: { ...a.swaps, [row.key]: o.id } }); setSwapping(false); onChanged(); }} style={[r.swap, { backgroundColor: c.wash }]}><T role="strong">{o.name}</T><T role="detail" tone="soft">{o.does}</T></Pressable></Laid>)}
+              {row.options.map((o, i) => <Laid key={o.id} order={i}><Pressable testID={`swap-to-${o.id}`} accessibilityRole="button" accessibilityLabel={`Swap to ${o.name}. ${o.does}`} onPress={() => { f.change(row.key, `${move.name} is now ${o.name.toLowerCase()}, in every “${every}” session`, { swaps: { ...a.swaps, [row.key]: o.id } }); setSwapping(false); onChanged(); }} style={[r.swap, { backgroundColor: c.wash }]}><T role="strong">{o.name}</T><T role="detail" tone="soft">{`${o.does}${hasFigure(o.id) ? '' : '. Written steps, no moving figure yet'}`}</T></Pressable></Laid>)}
             </View>
           ) : null}
         </View>
@@ -235,17 +246,18 @@ export function Stepper({ value, unit, what, onStep, testID }: { value: string; 
 export function Keep() {
   const f = useFlow(), { a } = f, { c } = useLook(), { kept, keep } = f;
   const first = useMemo(() => upcoming(a, new Date())[0], [a]), session = buildSession(first.session, a), health = a.areas.length > 0 || a.health === 'yes' || a.health === 'no';
-  if (kept) return (
+  if (kept && !f.returning) return (
     <Page footer={<><Button testID="open-first-session" label="Look at the first session" onPress={() => f.open({ title: 'Your first session', testID: 'consult-confirm', body: <ConfirmStart /> })} /><Button testID="consult-done" kind="quiet" label="That’s all for today" onPress={() => f.open({ title: 'Until then', testID: 'consult-until', body: <><T role="voice">{`Your first session is planned for ${longDate(first.date)}. You’ll find it on Today, and nothing starts before you do.`}</T><T role="body" tone="soft">In the full app this opens Today.</T></> })} /></>}>
       <View style={[r.title, r.ready]}>
         <Spoken><T role="display" accessibilityRole="header">{a.name.trim() ? `Thank you, ${a.name.trim()}. Your plan is ready.` : 'Thank you. Your plan is ready.'}</T></Spoken>
         <Spoken order={1}><T role="voice">{`Your first session is planned for ${longDate(first.date)}${shouldCheckFirst(a) ? `, once ${toldToCheck(a) ? 'you’ve spoken with a clinician' : 'we’ve asked about your sore area'}` : ''}: ${session.name.toLowerCase()}, about ${minutesFor(session)} minutes.`}</T></Spoken>
         <Spoken order={2}><T role="body" tone="soft">{kept === 'account' ? 'Account creation would open here. This is a preview, so nothing was saved or sent.' : 'Your plan stays on this phone. You can save it to an account later.'} After a few weeks we’ll ask whether {signOf(a).phrase}, and adjust from there.</T></Spoken>
+        {a.remind && a.remind !== 'none' ? <Spoken order={3}><T role="body" tone="soft" testID="kept-reminder">{`Reminder: ${remindWords(a)}.`}</T><TextLink testID="kept-change" label="Change the reminder" onPress={() => keep(null)} /></Spoken> : null}
       </View>
     </Page>
   );
   return (
-    <Page footer={<><Button testID="keep-account" label="Save it to an account" onPress={() => keep('account')} /><Button testID="keep-phone" kind="quiet" label="Keep it on this phone" onPress={() => keep('phone')} /></>}>
+    <Page footer={f.returning ? <Button testID="consult-continue" label="Done" onPress={f.next} /> : <><Button testID="keep-account" label="Save it to an account" onPress={() => keep('account')} /><Button testID="keep-phone" kind="quiet" label="Keep it on this phone" onPress={() => keep('phone')} /></>}>
       <View style={r.title}>
         <T role="question" accessibilityRole="header">Keep your plan</T>
         <T role="body" tone="soft">An account lets your plan and history follow you to another phone. It isn’t needed to begin.</T>
@@ -300,7 +312,7 @@ const r = StyleSheet.create({
   undoIdle: { minHeight: 58, justifyContent: 'center' },
   dates: { paddingHorizontal: gutter, gap: 8 }, date: { width: 62, minHeight: 76, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   dateNumber: { marginVertical: -4 }, dateDone: { height: 24, justifyContent: 'center' }, dateLarge: { width: 84, paddingVertical: 8 }, stacked: { alignItems: 'flex-start', gap: 2 }, sessionHead: { paddingHorizontal: gutter, gap: 4 }, actions: { flexDirection: 'row', alignItems: 'center', gap: 12 }, edit: { gap: 12, paddingVertical: 10 },
-  rows: { paddingHorizontal: gutter - 14, gap: 4 }, row: { borderRadius: 26, paddingHorizontal: 14 }, rowHead: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 }, rowMark: { width: 5, alignSelf: 'stretch', borderRadius: 3 },
+  history: { paddingHorizontal: 14, paddingTop: 6 }, rows: { paddingHorizontal: gutter - 14, gap: 4 }, row: { borderRadius: 26, paddingHorizontal: 14 }, rowHead: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 }, rowMark: { width: 5, alignSelf: 'stretch', borderRadius: 3 },
   detail: { gap: 14, paddingBottom: 18 }, figure: { gap: 2 }, cues: { gap: 8 }, cue: { flexDirection: 'row', gap: 12, alignItems: 'baseline' }, cueNumber: { width: 18 },
   sets: { gap: 8 }, setLine: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'space-between' }, setLineLarge: { flexWrap: 'wrap' }, setName: { width: 40 },
   stepper: { flexDirection: 'row', alignItems: 'center' }, step: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, stepText: { minWidth: 52, alignItems: 'center' }, stepValue: { textAlign: 'center', marginBottom: -4 },

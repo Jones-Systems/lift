@@ -1,7 +1,7 @@
 // Meeting notes: everything understood so far, each line open to change without losing the rest.
 import { StyleSheet, View } from 'react-native';
 import { useFlow } from './flow';
-import { AGES, areaNouns, count, daysPhrase, EXPERIENCES, gearPhrase, LIFTS, listOf, MISSED, signOf, wantOf, type ScreenId } from './model';
+import { AGES, areaNouns, count, daysPhrase, EXPERIENCES, gearPhrase, LIFTS, listOf, MISSED, remindWords, signOf, wantOf, type ScreenId } from './model';
 import { Pick, T, TextLink } from './ui';
 
 export function NotesSheet() {
@@ -18,6 +18,7 @@ export function NotesSheet() {
     { id: 'careful', label: 'Careful with', text: a.areasDone === 'none' ? 'Nothing at the moment' : a.areasDone === 'skipped' ? 'Skipped' : a.areas.length ? upper(areaNouns(a)) : null },
     { id: 'health', label: 'Health', text: a.health === 'no' ? 'No to both questions' : a.health === 'yes' ? 'See a doctor before the first session' : a.health === 'skipped' ? 'Skipped' : null },
     { id: 'age', label: 'Age group', text: a.age === 'skipped' ? 'Skipped' : upper(AGES.find((g) => g.id === a.age)?.phrase ?? '') || null },
+    { id: 'keep', label: 'Reminders', text: a.remind ? remindWords(a) : null },
   ];
   const said = lines.filter((l) => l.text);
   return (

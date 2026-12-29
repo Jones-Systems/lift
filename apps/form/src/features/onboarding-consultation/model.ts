@@ -85,7 +85,7 @@ export const WANTS: readonly (Understood & {
     why: 'In a year-long study, enjoyment was the strongest predictor of who was still training. So swap anything you don’t like.', source: 'enjoyment',
     signs: [
       { short: 'You choose the long way', phrase: 'you choose the longer walk', scene: 'Someone suggests the longer route back, and you’re the one who says yes.' },
-      { short: 'Your own suitcase', phrase: 'you lift your own carry-on into the overhead bin', scene: 'The plane is full. You pick up your carry-on, lift it into the bin and sit down.' },
+      { short: 'Lifting your own suitcase', phrase: 'you lift your own carry-on into the overhead bin', scene: 'The plane is full. You pick up your carry-on, lift it into the bin and sit down.' },
       { short: 'Down to the floor and back up', phrase: 'you get down on the floor to play, and back up', scene: 'You’re asked to sit on the floor for a game. You do, and later you get up in one go.' },
     ],
   },
@@ -106,7 +106,7 @@ export const WANTS: readonly (Understood & {
     signs: [
       { short: 'A longer walk', phrase: 'you walk further before you think about the joint', scene: 'You’re halfway around the park before it crosses your mind.' },
       { short: 'Standing up is easy', phrase: 'you stand up from a low chair without bracing first', scene: 'A low couch at a friend’s house. You lean forward and you’re up.' },
-      { short: 'You trust it again', phrase: 'you trust the joint again', scene: 'A curb, a step, a quick turn. You do it, then notice that you did.' },
+      { short: 'Trusting the joint again', phrase: 'you trust the joint again', scene: 'A curb, a step, a quick turn. You do it, then notice that you did.' },
     ],
   },
   {
@@ -258,12 +258,14 @@ export type Move = Readonly<{
 const M = (id: string, name: string, tool: Tool, does: string, reps: number, cues: Move['cues'], extra: Partial<Move> = {}): Move => ({ id, name, tool, does, reps, cues, ...extra });
 export const MOVES: Readonly<Record<string, Move>> = Object.fromEntries([
   M('chair-squat', 'Sit to stand', 'none', 'Thighs and hips, for chairs and stairs', 10, ['Sit tall near the front of a sturdy chair, feet under your knees.', 'Lean forward a little and press the floor away to stand.', 'Lower slowly until you feel the seat, then stand again.']),
+  M('raised-stand', 'Sit to stand, raised seat', 'none', 'Thighs and hips, for chairs and stairs', 8, ['Put a firm cushion on a sturdy chair and sit near the front.', 'Hands on your thighs or the armrests, lean forward and stand.', 'Lower yourself slowly until you feel the seat.']),
   M('dumbbell-squat', 'Dumbbell squat', 'dumbbells', 'Thighs and hips, for chairs and stairs', 10, ['Hold a dumbbell at each side, feet shoulder width apart.', 'Bend knees and hips together, chest up.', 'Go as low as you control, then press the floor away.'], { load: 1 }),
   M('leg-press', 'Leg press', 'machine', 'Thighs and hips, for chairs and stairs', 10, ['Set the seat so your knees start bent at a comfortable angle.', 'Press until your legs are nearly straight.', 'Return slowly and stop before your hips lift.'], { load: 4 }),
   M('hip-hinge', 'Hip hinge', 'none', 'Hips and back, for lifting from the floor', 10, ['Stand tall with soft knees.', 'Send your hips straight back, as if closing a car door behind you.', 'Keep your back long, then stand by squeezing your hips forward.']),
   M('dumbbell-rdl', 'Dumbbell deadlift', 'dumbbells', 'Hips and back, for lifting from the floor', 10, ['Hold the dumbbells in front of your thighs, knees soft.', 'Slide them down your legs as your hips go back.', 'Stop when your back wants to round, then stand tall.'], { load: 1.2 }),
   M('reverse-lunge', 'Step-back lunge', 'dumbbells', 'One leg at a time, for steps and curbs', 8, ['Stand tall, dumbbells at your sides.', 'Step one foot back and lower straight down.', 'Press through the front foot to come back up.'], { load: 0.6, unit: 'each side' }),
   M('counter-push-up', 'Push-up at a counter', 'none', 'Chest and arms, for pushing', 8, ['Hands on a fixed counter, body in one line.', 'Lower your chest toward the edge.', 'Press away without letting your hips drop.']),
+  M('wall-push-up', 'Push-up at a wall', 'none', 'Chest and arms, for pushing', 10, ['Stand at arm’s length from a wall, hands flat at chest height.', 'Bend your elbows and bring your chest toward the wall.', 'Press away with your body in one line.']),
   M('push-up', 'Push-up', 'none', 'Chest and arms, for pushing', 8, ['Hands under your shoulders, body in one line.', 'Lower your chest to a height you control.', 'Press the floor away.']),
   M('chest-press', 'Seated chest press', 'machine', 'Chest and arms, for pushing', 10, ['Set the handles level with your chest.', 'Press forward without locking your elbows.', 'Return slowly until your hands are beside your chest.'], { load: 1.5 }),
   M('dumbbell-row', 'Dumbbell row', 'dumbbells', 'Upper back, for pulling and posture', 10, ['Hinge forward with a long back.', 'Draw your elbows toward your hips.', 'Pause, then lower with control.'], { load: 0.8 }),
@@ -277,15 +279,16 @@ export const MOVES: Readonly<Record<string, Move>> = Object.fromEntries([
   M('carry', 'Carry and walk', 'dumbbells', 'Grip and trunk, for carrying groceries', 30, ['Stand tall with a dumbbell at each side.', 'Walk slowly, shoulders level, as if nobody should notice the weight.', 'Turn with small steps, and set the weights down before you tire.'], { load: 1, unit: 'seconds' }),
   M('biceps-curl', 'Biceps curl', 'dumbbells', 'Arms, for carrying', 10, ['Stand tall, palms forward.', 'Bend your elbows without swinging.', 'Lower all the way, slowly.'], { load: 0.6 }),
   M('calf-raise', 'Calf raise', 'none', 'Lower legs, for walking and steps', 12, ['Stand beside something steady.', 'Rise onto the balls of your feet.', 'Pause, then lower your heels slowly.']),
+  M('seated-heel', 'Seated heel raise', 'none', 'Lower legs, for walking and steps', 12, ['Sit tall on a sturdy chair, feet flat.', 'Lift both heels as high as is comfortable.', 'Pause, then lower them slowly.']),
   M('stand-one', 'Supported one-leg stand', 'none', 'Balance, for turning and steps', 20, ['Stand beside a counter with one hand on it.', 'Lift one foot a little and stand tall.', 'Use less of the hand as it gets easier.'], { unit: 'seconds' }),
 ].map((m) => [m.id, m]));
 
 export type Slot = 'carry' | 'legs' | 'push' | 'pull' | 'hinge' | 'second' | 'calf' | 'arms' | 'balance';
 /** Every exercise that can fill a slot, so a swap keeps the job of the one it replaces. */
 const FAMILY: Readonly<Record<Slot, readonly string[]>> = {
-  legs: ['dumbbell-squat', 'chair-squat', 'leg-press'], hinge: ['dumbbell-rdl', 'hip-hinge'], push: ['bench-press', 'push-up', 'counter-push-up', 'chest-press'],
+  legs: ['dumbbell-squat', 'chair-squat', 'leg-press', 'raised-stand'], hinge: ['dumbbell-rdl', 'hip-hinge'], push: ['bench-press', 'push-up', 'counter-push-up', 'chest-press', 'wall-push-up'],
   pull: ['dumbbell-row', 'band-row', 'cable-row', 'lying-pull', 'blade-squeeze'], second: ['reverse-lunge', 'step-up', 'chair-squat', 'leg-press'], arms: ['overhead-press', 'biceps-curl', 'counter-push-up'],
-  calf: ['calf-raise', 'stand-one'], carry: ['carry', 'biceps-curl'], balance: ['stand-one', 'calf-raise'],
+  calf: ['calf-raise', 'stand-one', 'seated-heel'], carry: ['carry', 'biceps-curl'], balance: ['stand-one', 'calf-raise'],
 };
 
 export function available(move: Move, a: Answers): boolean {
@@ -357,8 +360,9 @@ function familyFor(slot: Slot, id: 'A' | 'B', a: Answers): readonly string[] {
   const lead: Partial<Record<Slot, string | false>> = {
     legs: machines && a.experience !== 'regular' ? 'leg-press' : a.experience === 'new' && 'chair-squat', push: guided && 'chest-press', pull: guided ? 'cable-row' : older(a) && !a.gear.some((g) => g === 'dumbbells' || g === 'bands' || g === 'machines') && 'blade-squeeze', second: a.want === 'keepup' && id === 'A' && 'step-up',
   };
-  const first = lead[slot];
-  return first ? [first, ...FAMILY[slot].filter((m) => m !== first)] : FAMILY[slot];
+  // After time away, pushing starts at a counter; the floor is there to swap to.
+  const family = slot === 'push' && a.experience === 'returning' ? ['bench-press', 'counter-push-up', ...FAMILY.push.filter((m) => m !== 'bench-press' && m !== 'counter-push-up')] : FAMILY[slot], first = lead[slot];
+  return first ? [first, ...family.filter((m) => m !== first)] : family;
 }
 
 /** A gym has no kitchen counter. */
@@ -366,7 +370,7 @@ const named = (m: Move, a: Answers): Move => (a.place === 'gym' && m.id === 'cou
 
 /** What a sore area changes about this one exercise. Nothing is said where it changes nothing. */
 function careFor(area: Area, move: Move): string | null {
-  const seated = move.id === 'chair-squat', upright = ['band-row', 'cable-row', 'blade-squeeze'].includes(move.id), counter = move.id === 'counter-push-up';
+  const seated = move.id === 'chair-squat' || move.id === 'raised-stand', upright = ['band-row', 'cable-row', 'blade-squeeze'].includes(move.id), counter = move.id === 'counter-push-up' || move.id === 'wall-push-up';
   switch (area) {
     case 'knee': case 'hip': return seated ? 'The chair lets you control how far you go, and lunges are left out.' : null;
     case 'ankle': return seated ? 'Both feet stay on the floor for this one.' : move.id === 'calf-raise' ? 'Keep both hands on something steady.' : null;
@@ -392,7 +396,7 @@ function reasonFor(slot: Slot, move: Move, a: Answers): Why {
     case 'legs': return you(LEAD[a.want ?? 'return']);
     case 'hinge': return own('Teaches you to lift from the floor with your hips.');
     case 'pull': return move.tool === 'none' ? own('The best we can offer your back without equipment. A band would do more.') : { reason: 'Your back’s share of the week. Guidelines ask for every major muscle group.', basis: 'research', source: 'who' };
-    case 'push': return move.id === 'counter-push-up' ? own('Your arms take only part of your weight while you learn.') : { reason: 'Your chest and arms’ share of the week.', basis: 'research', source: 'who' };
+    case 'push': return move.id === 'counter-push-up' ? own('Your arms take only part of your weight to begin with.') : { reason: 'Your chest and arms’ share of the week.', basis: 'research', source: 'who' };
     case 'second': return a.want === 'keepup' ? you('You want to keep up on long days. This is for steps and slopes.') : own('A second leg exercise, because legs do most of the everyday work.');
     case 'carry': return you('You want everyday things to be easier. This is grocery bags, practiced.');
     case 'arms': return a.want === 'muscle' ? you('You want to build muscle, so arms and shoulders get their own work.') : own(`There’s room for it in ${a.minutes} minutes.`);
@@ -423,7 +427,9 @@ export function buildSession(id: 'A' | 'B', a: Answers): Session {
       : !proposed ? { reason: 'Little else fits what you told us, so your legs get more work. Our own judgment.', basis: 'judgment', source: null } : reasonFor(slot, move, a);
     return [{ key, setsKey, slot, move, sets: a.sets[setsKey] ?? setsFor(slot, move, a), ...why, options: [], swapped }];
   });
-  const [first] = rows, name = first.slot === 'push' ? 'Full body, chest first' : first.slot === 'pull' ? 'Full body, back first' : first.slot === 'hinge' ? 'Full body, hips first' : 'Full body, legs first';
+  // Around a sore joint both sessions begin with the same part, so the second one tells them apart.
+  const [first] = rows, part: Partial<Record<Slot, string>> = { legs: 'legs', hinge: 'hips', push: 'chest', pull: 'back' }, second = rows.find((r) => r.slot !== first.slot && part[r.slot]);
+  const lead = part[first.slot] ?? 'legs', name = a.want === 'joint' && second ? `Full body, ${lead} then ${part[second.slot]}` : `Full body, ${lead} first`;
   return { id, name, rows: rows.map((row, i) => ({ ...row, options: pools[i].filter((m) => !used.has(m.id)) })), warmup: older(a) ? 6 : 4 };
 }
 /** How long a session really takes: 40 seconds a set, its rest, and the warm-up. To the nearest five minutes. */
@@ -441,6 +447,8 @@ export const sessionLine = (session: Session, a: Answers) => `About ${minutesFor
 
 /** What easing back in means for this plan, in its own numbers. */
 export const easedNote = (a: Answers) => (mainSets(a) === 2 ? 'Then your first session back has one set of each movement instead of two, and the plan carries on from there.' : 'Then your first session back has one set fewer of each movement, and the plan carries on from there.');
+
+export const remindWords = (a: Answers) => (a.remind === 'morning' ? '7:30 in the morning on training days' : a.remind === 'evening' ? '5:30 in the evening on training days' : 'None');
 
 export type Upcoming = Readonly<{ key: string; date: Date; session: 'A' | 'B'; label: string; day: string }>;
 /** The next six sessions on the chosen days, starting tomorrow at the earliest so nothing is due today. */

@@ -13,7 +13,7 @@ import {
   type Act, type Clock, type Rect4, type SheetId,
 } from './SessionParts';
 import {
-  addSet, applyFeel, brief, clockWords, editSet, feelsFor, isDone, logSet, lowerName, nextAt, planned, restFor, restWords, sampleRun, sampleSeconds, setPlanned, shiftAll, shorten, startRun, swapTo, warmSteps, withItem,
+  addSet, applyFeel, brief, clockWords, editSet, feelsFor, isDone, logSet, lowerName, nextAt, nextSets, planned, restFor, restWords, sampleRun, sampleSeconds, setPlanned, shiftAll, shorten, startRun, swapTo, warmSteps, withItem,
   type Feel, type Item, type Run, type Stage,
 } from './sessionModel';
 import { gutter, useLook } from './theme';
@@ -23,21 +23,23 @@ const CORNER = 34;
 type Note = { where: 'set' | 'rest'; text: string; before: Run | null } | null;
 /** A session that was paused and left, so it can be taken up again from the plan. Memory only. */
 let parked: { who: string; run: Run; seconds: number; warm: number } | null = null;
+/** The finished session, to look at again. Memory only. */
+let finished: { run: Run; seconds: number } | null = null;
 /** The answers a session is built from. With other answers it would be another session. */
 const whoOf = (a: Answers) => JSON.stringify([a.want, a.place, a.gear, a.lift, a.unit, a.minutes, a.areas, a.experience, a.swaps, a.sets]);
-/** Whether a session was left part way and can be taken up again with these answers. */
 /** Starting the consultation again leaves nothing behind. */
-export const forgetSession = () => { parked = null; };
+export const forgetSession = () => { parked = null; finished = null; };
+/** Whether a session was left part way and can be taken up again with these answers. */
 export const isWaiting = (a: Answers): boolean => parked?.who === whoOf(a);
 
 const STAGES: readonly Stage[] = ['warmup', 'set', 'rest', 'finish', 'history'];
-export function Session({ initial: asked, onLeave }: { initial?: Stage; /** Told just before every way back to the plan, unless nothing was logged. */ onLeave?: (left: Left) => void }) {
+export function Session({ initial: asked, review, onLeave }: { initial?: Stage; /** Shows the finished session in the history, and nothing else. */ review?: boolean; /** Told just before every way back to the plan, unless nothing was logged. */ onLeave?: (left: Left) => void }) {
   const initial = asked && STAGES.includes(asked) ? asked : undefined;
   const f = useFlow(), { a } = f, look = useLook(), { c, reduce, large } = look;
   const who = whoOf(a);
-  const waiting = useRef(initial === undefined && parked?.who === who ? parked : null).current;
-  const [run, setRun] = useState<Run>(() => waiting?.run ?? (initial ? sampleRun(initial, a) : startRun(a)));
-  const [started, setStarted] = useState(waiting !== null || (initial !== undefined && initial !== 'warmup')), [paused, setPaused] = useState(!!waiting), [holds, setHolds] = useState(0);
+  const again = useRef(review && finished ? finished : null).current, waiting = useRef(!again && initial === undefined && parked?.who === who ? parked : null).current;
+  const [run, setRun] = useState<Run>(() => (again ? { ...again.run, stage: 'history' } : waiting?.run) ?? (initial ? sampleRun(initial, a) : startRun(a)));
+  const [started, setStarted] = useState(again !== null || waiting !== null || (initial !== undefined && initial !== 'warmup')), [paused, setPaused] = useState(false), [holds, setHolds] = useState(0);
   const [note, setNote] = useState<Note>(() => {
     if (initial !== 'rest') return null;
     const item = run.items[run.at], k = item.done.length - 1;
@@ -48,7 +50,7 @@ export function Session({ initial: asked, onLeave }: { initial?: Stage; /** Told
   const [flight, setFlight] = useState<{ id: number; from: Rect4; to: Rect4 } | null>(null), [fresh, setFresh] = useState<string | null>(null);
   const steps = useMemo(() => warmSteps(a.age === '65s' || a.age === '75s' ? 6 : 4), [a.age]);
   const clock = useRef<Clock>(null as unknown as Clock), restClock = useRef<Clock>(null as unknown as Clock), warmClock = useRef<Clock>(null as unknown as Clock);
-  if (!clock.current) { clock.current = createClock(waiting?.seconds ?? (initial === 'set' || initial === 'rest' ? 580 : initial === 'finish' || initial === 'history' ? sampleSeconds(a) : 0)); restClock.current = createClock(); warmClock.current = createClock(waiting?.warm); }
+  if (!clock.current) { clock.current = createClock(again?.seconds ?? waiting?.seconds ?? (initial === 'set' || initial === 'rest' ? 580 : initial === 'finish' || initial === 'history' ? sampleSeconds(a) : 0)); restClock.current = createClock(); warmClock.current = createClock(waiting?.warm); }
 
   const { stage } = run, ended = stage === 'finish' || stage === 'history';
   const running = started && !paused && holds === 0 && !ended;
@@ -130,8 +132,11 @@ export function Session({ initial: asked, onLeave }: { initial?: Stage; /** Told
   const leaveForPlan = () => {
     const sets = run.items.reduce((n, x) => n + x.done.length, 0), seconds = clock.current.read();
     parked = ended || !started ? null : { who, run, seconds, warm: warmClock.current.read() };
-    if (sets) onLeave?.({ state: ended ? 'done' : 'paused', move: lowerName(run.items[at].row.move), sets, minutes: Math.max(1, Math.round(seconds / 60)) });
+    if (ended && sets) finished = { run, seconds };
     f.go('plan');
+    if (!sets || again) return;
+    const logged = run.items.filter((x) => x.done.length || x.out).map((x) => ({ key: x.row.key, name: x.row.move.name, done: x.done.length, of: x.sets.length, text: x.done.length ? x.done.map((s) => brief(s, x.row.move, a.unit)).join(', ') : 'Left out' }));
+    onLeave?.({ state: ended ? 'done' : 'paused', move: lowerName(run.items[at].row.move), sets, minutes: Math.max(1, Math.round(seconds / 60)), logged, next: ended ? nextSets(run, a) : null });
   };
   const end = () => { f.close(); setPaused(false); setEditing(null); setNote(null); if (run.items.some((x) => x.done.length)) setRun({ ...run, stage: 'finish' }); else { parked = null; f.go('plan'); } };
   const act: Act = {
@@ -165,7 +170,7 @@ export function Session({ initial: asked, onLeave }: { initial?: Stage; /** Told
   return (
     <View testID="session" style={st.root} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setBox({ w, h }); }}>
       <View style={st.fill} {...hidden(kind !== null)}>
-        {stage === 'history' ? <History run={run} seconds={clock.current.read()} top={f.top} onBack={() => setRun({ ...run, stage: 'finish' })} onPlan={leaveForPlan} onFeel={(i, feel) => setRun({ ...applyFeel({ ...run, at: i }, feel, a.unit, true).run, at: run.at })} /> : (
+        {stage === 'history' ? <History run={run} seconds={clock.current.read()} top={f.top} onBack={() => (again ? leaveForPlan() : setRun({ ...run, stage: 'finish' }))} onPlan={leaveForPlan} onFeel={(i, feel) => setRun({ ...applyFeel({ ...run, at: i }, feel, a.unit, true).run, at: run.at })} /> : (
           <>
             {header(false)}
             <View style={[st.fill, { marginBottom: Math.max(0, panel - 2) }]}>
@@ -305,9 +310,9 @@ function Working({ item, k, set, count, whole, editing, covered, room, onChange,
   const f = useFlow(), { unit } = f.a, { reduce, large, width, scale, height } = useLook(), { move } = item.row, [stopped, setStopped] = useState(false), [none, setNone] = useState(false), [head, setHead] = useState(80), [numbers, setNumbers] = useState(74);
   const figure = hasFigure(move.id) && !none, seconds = move.unit === 'seconds', step = seconds ? 5 : 1, hand = move.tool === 'dumbbells' ? ' each hand' : '';
   // With little height the links stand beside the figure, so the numbers keep their place above the deep side.
-  // With large text it takes exactly the height that is left, and stands below the links when that is too little to see it.
-  const early = large || (!figure && height < 660), beside = figure && !large && room < 420, spare = room - head - (whole ? 0 : numbers) - (beside ? 8 : large ? 6 : LINKS + 14), after = large && spare < 90;
-  const tall = after ? 200 : large ? Math.min(420, spare > 260 ? spare - 54 : spare) : Math.max(beside ? 96 : 130, Math.min(420, spare));
+  // With large text the links come first, so "Something hurts" is always in view, and the figure takes what is left or stands below.
+  const early = large || (!figure && height < 660), beside = figure && !large && room < 420, spare = room - head - (whole ? 0 : numbers) - (beside ? 8 : large ? 64 : LINKS + 14), after = large;
+  const tall = large ? (spare < 90 ? 200 : Math.min(420, spare)) : Math.max(beside ? 96 : 130, Math.min(420, spare));
   const aim = seconds ? `${set.reps} seconds${set.weight === null ? '' : ` at ${set.weight} ${unit}${hand}`}` : set.weight === null ? `${set.reps} reps` : `${set.reps}${move.unit === 'each side' ? ' each side' : ''} at ${set.weight} ${unit}${hand}`;
   const done = item.done.length && !editing ? item.done.map((s, j) => (
     <Pressable key={j} testID={`session-done-${j}`} accessibilityRole="button" accessibilityLabel={`Set ${j + 1}, ${brief(s, move, unit)}. Change`} onPress={() => onEdit(j)} hitSlop={4} style={[st.doneSet, beside && st.link]}><T role="detail" tone="soft">{`Set ${j + 1}: `}</T><T role="label" tone="green" style={st.under}>{brief(s, move, unit)}</T></Pressable>

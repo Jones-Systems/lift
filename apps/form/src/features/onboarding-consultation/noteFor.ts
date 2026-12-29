@@ -24,15 +24,15 @@ export function noteFor({ a, screen }: Flow): NoteSpec {
     }
     case 'place': {
       if (!a.place) return ask('We only plan what you can actually do where you are.');
-      if (!a.gear.length) return ask('Choose what’s there, and your first session appears above.');
-      return got(`${gearPhrase(a).replace(/^./, (x) => x.toUpperCase())}. The session above changes as you choose.`, a.gear.includes('none') ? 'Without equipment, pulling is the hardest thing to train. A band would be the most useful first addition.' : undefined);
+      if (!a.gear.length) return ask('Choose what’s there, and see your first session take shape.');
+      return got(`${gearPhrase(a).replace(/^./, (x) => x.toUpperCase())}. Your first session changes as you choose.`, a.gear.includes('none') ? 'Without equipment, pulling is the hardest thing to train. A band would be the most useful first addition.' : undefined);
     }
     case 'lift': {
       const x = LIFTS.find((l) => l.id === a.lift);
       if (!x) return ask('This is used once: to choose the first weights in your plan. We don’t need your own weight for that.');
       const rows = [...buildSession('A', a).rows, ...buildSession('B', a).rows].filter((r) => r.sets[0].weight !== null && r.move.tool === 'dumbbells').slice(0, 2);
       const text = rows.map((r) => `${r.move.name.toLowerCase()} at ${r.sets[0].weight} ${a.unit} each hand`);
-      return will(rows.length ? `We’ll begin with ${listOf(text)}.` : 'We’ll begin with the lightest setting and go from there.', 'That should feel easy. How we get from one to the other is our own judgment, and you can change any weight.');
+      return will(rows.length ? `We’ll begin with ${listOf(text)}.` : 'We’ll begin with the lightest setting and go from there.', 'That should feel easy. These first weights are our own judgment, and you can change any of them.');
     }
     case 'week': {
       const x = weekNote(a);
@@ -46,16 +46,16 @@ export function noteFor({ a, screen }: Flow): NoteSpec {
     case 'careful-check': {
       if (a.worsening === 'no') return will(`${soreNouns(a) ? `We’ll work around your ${soreNouns(a)}` : 'We’ll keep a hand on something steady'} and keep every movement in a range you control.`);
       if (a.worsening === 'yes' || a.worsening === 'unsure') return got('Then it’s worth having it looked at first. We’ll explain on the next page.');
-      return ask(soreNouns(a) ? 'New, severe or worsening pain should be seen by a clinician before you train it.' : 'A new change in balance should be seen by a clinician before you train.');
+      return ask('It decides whether your first session should wait.');
     }
     case 'health': {
-      if (a.health === 'yes') return { ...will('Please speak with your doctor before the first session. If you have chest pain or severe breathlessness now, get help now.', undefined, 'check'), urgent: true };
+      if (a.health === 'yes') return { ...will('Please speak with your doctor before the first session. If you have chest pain or severe breathlessness now, get help right away.', undefined, 'check'), urgent: true };
       if (a.health === 'no') return will('We’ll start gently all the same.', 'Sports-medicine guidance lets many people without symptoms start gently, though about half of adults over 40 are advised to check first.', 'check');
       return ask('With any of these, a doctor should have a say before you start. The answer isn’t shared.');
     }
     case 'age': {
       const x = AGES.find((g) => g.id === a.age);
-      return x ? (x.id === '65s' || x.id === '75s' ? will : got)(x.note, undefined, x.source) : ask('It decides two things: whether we add balance work, and how long you warm up. We don’t ask your height or weight, because nothing in the plan uses them.');
+      return x ? (x.id === '65s' || x.id === '75s' ? will : got)(x.note, 'The person who shows you each exercise is chosen to be nearer your age, too.', x.source) : ask('It decides two things: whether we add balance work, and how long you warm up. We don’t ask your height or weight, because nothing in the plan uses them.');
     }
     default: return ask(`${count(1)} question at a time.`);
   }

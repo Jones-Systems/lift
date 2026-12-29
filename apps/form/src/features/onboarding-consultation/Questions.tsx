@@ -257,7 +257,7 @@ function CheckQ() {
   const { a, set } = useFlow(), nouns = soreNouns(a);
   return (
     <>
-      <Ask title={nouns ? 'Is any of it new, severe or getting worse?' : 'Has your balance changed recently?'} lead={nouns ? `About your ${nouns}.` : undefined} />
+      <Ask title={nouns ? 'Is any of it new, severe or getting worse?' : 'Has your balance changed recently?'} lead={nouns ? `About your ${nouns}. New, severe or worsening pain should be seen by a clinician before you train it.` : 'A new change in balance should be seen by a clinician before you train.'} />
       <List>
         <Answer testID="check-no" title="No, it’s been like this a while" selected={a.worsening === 'no'} onPress={() => set({ worsening: 'no' })} />
         <Answer testID="check-yes" order={1} title="Yes" selected={a.worsening === 'yes'} onPress={() => set({ worsening: 'yes' })} />

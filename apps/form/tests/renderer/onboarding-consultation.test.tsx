@@ -124,6 +124,22 @@ describe('the consultation', () => {
     await fireEvent.press(screen.getByText('Back to the plan for now'));
     expect(screen.getByTestId('plan-paused').props.children).toBe('Paused at sit to stand, 1 set logged. Your place is kept.');
     await fireEvent.press(screen.getByTestId('plan-carry-on'));
-    expect(screen.getByText('Paused.')).toBeTruthy();
+    expect(screen.queryByText('Paused.')).toBeNull();
+    expect(screen.getByTestId('session-time').props.accessibilityLabel).not.toMatch(/Paused/);
+  });
+
+  test('what a finished session said about next time is what the plan asks for, and Undo puts it back', async () => {
+    await render(<Consultation initialScreen="session.history" />);
+    const said = await screen.findAllByText(/^Next time starts at/);
+    expect(said.length).toBeGreaterThan(0);
+    await fireEvent.press(screen.getByTestId('history-plan'));
+    expect(screen.getByText(/^First session done: 10 sets/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('plan-date-2'));
+    expect(screen.getByTestId('plan-row-legs').props.accessibilityLabel).toMatch(/2 × 12, bodyweight/);
+    await fireEvent.press(screen.getByTestId('undo-plan'));
+    expect(screen.getByTestId('plan-row-legs').props.accessibilityLabel).toMatch(/2 × 10, bodyweight/);
+    await fireEvent.press(screen.getByTestId('plan-date-0'));
+    await fireEvent.press(screen.getByTestId('plan-history'));
+    expect(screen.getAllByText(/^Next time starts at/)).toHaveLength(said.length);
   });
 });

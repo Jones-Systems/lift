@@ -112,6 +112,23 @@ export function applyFeel(run: Run, feel: Feel, unit: Unit, over = false): { run
   return { run: withItem(run, i, { feels, later }), text: `Thank you, that helps. ${later}`, changed: true };
 }
 
+/**
+ * Keeps the promise made about next time: each exercise starts where its last answer said, in every session that has it.
+ * Null when the plan already asks for exactly that.
+ */
+export function nextSets(run: Run, a: Answers): { sets: Answers['sets']; text: string } | null {
+  const sets: Record<string, readonly SetPlan[]> = {}, words: string[] = [], rows = (['A', 'B'] as const).flatMap((id) => buildSession(id, a).rows);
+  for (const { row: { move }, done, feels } of run.items) {
+    if (!done.length) continue;
+    const said = feels.reduce<number>((last, x, k) => (x ? k : last), -1), feel = said < 0 ? null : feels[said], from = done[said < 0 ? done.length - 1 : said];
+    const start = feel === 'many' ? nudge(from, move, a.unit, 1) : feel === 'most' ? nudge(from, move, a.unit, -1) : from;
+    const open = rows.filter((r) => r.move.id === move.id && r.sets.some((s) => s.weight !== start.weight || s.reps !== start.reps));
+    for (const r of open) sets[r.setsKey] = r.sets.map(() => start);
+    if (open.length) words.push(`${lowerName(move)} at ${start.weight === null ? amount(start, move) : `${start.weight} ${a.unit}`}`);
+  }
+  return words.length ? { sets, text: `Next time: ${words.slice(0, 2).join(', ')}${words.length > 2 ? ` and ${words.length - 2} more` : ''}` } : null;
+}
+
 /** Every set still to come, one step lighter or heavier. */
 export const shiftAll = (run: Run, unit: Unit, by: 1 | -1): Run => ({ ...run, items: run.items.map((item) => ({ ...item, sets: item.sets.map((s, k) => (k < item.done.length ? s : nudge(s, item.row.move, unit, by))) })) });
 /** Short of time: one set of each exercise that is left. */
