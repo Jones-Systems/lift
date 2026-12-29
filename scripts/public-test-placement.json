@@ -342,6 +342,7 @@
       "reason": "Recursive explicit discovery retains nested voice tests and requires their portable app source.",
       "files": [
         "apps/form-website/tests/account.test.mjs",
+        "apps/form-website/tests/adds-up.test.mjs",
         "apps/form-website/tests/application-controller.test.mjs",
         "apps/form-website/tests/application-lifecycle.test.mjs",
         "apps/form-website/tests/application-ui.test.mjs",

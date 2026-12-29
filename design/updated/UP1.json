@@ -1,0 +1,39 @@
+{
+  "code": "UP1",
+  "new": true,
+  "device": "web",
+  "title": "Stack it",
+  "state": "ready",
+  "summary": "One burnt orange session is laid down first, and a week, a month, six months and a year stack up on top of it.",
+  "changes": [
+    "Set how often and how long, and the stack, the totals and the sum answer at once, with Undo beside the change.",
+    "Every slab is one session and its thickness is its minutes. The first one stays at the bottom, and the first four weeks keep a warm tone.",
+    "A bigger year always takes up more of the picture, from one stack up to twelve, and a dashed line keeps the old height when a plan gets smaller.",
+    "Skip a few weeks and see how many hours are still there.",
+    "The same year is also counted in weight lifted, with every assumption written out.",
+    "The phone shows the same stack on the Progress page, and adding a session works."
+  ],
+  "build": "cd apps/form-website && node build.mjs build/site (output folder: apps/form-website/build/site)",
+  "screens": [
+    {
+      "title": "First screen",
+      "path": "variations/adds-up-stack/"
+    },
+    {
+      "title": "Missed weeks",
+      "path": "variations/adds-up-stack/#missed-weeks"
+    },
+    {
+      "title": "Counted in weight lifted",
+      "path": "variations/adds-up-stack/#weight"
+    },
+    {
+      "title": "After physical therapy ends",
+      "path": "variations/adds-up-stack/#visits"
+    },
+    {
+      "title": "In the app",
+      "path": "variations/adds-up-stack/#phone"
+    }
+  ]
+}

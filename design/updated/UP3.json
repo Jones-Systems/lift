@@ -1,0 +1,31 @@
+{
+  "code": "UP3",
+  "new": true,
+  "device": "web",
+  "title": "Where it fits",
+  "state": "ready",
+  "summary": "Start from an ordinary day, put short sessions into the moments where they fit, and watch the year grow beside it.",
+  "changes": [
+    "Tap a moment in the day to put a short session there, then change its minutes and its days a week.",
+    "Move a session earlier or later by tapping, or drag it, and the change shows in place with Undo beside it.",
+    "The day is drawn to its true length, so you can see how thin these sessions really are.",
+    "The year stays in view as 52 bars, one a week, and each session has its own share of them.",
+    "Missed weeks are part of the example: each one leaves a gap and the total keeps climbing.",
+    "The phone shows today, this week and the year so far on the Progress page."
+  ],
+  "build": "cd apps/form-website && node build.mjs build/site (output folder: apps/form-website/build/site)",
+  "screens": [
+    {
+      "title": "First screen",
+      "path": "variations/adds-up-day/"
+    },
+    {
+      "title": "Missed weeks",
+      "path": "variations/adds-up-day/#missed-weeks"
+    },
+    {
+      "title": "In the app",
+      "path": "variations/adds-up-day/#phone"
+    }
+  ]
+}

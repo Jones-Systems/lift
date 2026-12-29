@@ -1,0 +1,54 @@
+/* Shared base for the three "adds up" pages: type, header, controls, phone and sources.
+   Each version sets its own colors through the --au-* values and draws its own picture. */
+@font-face{font-family:Bricolage;src:url(Bricolage500.ttf);font-weight:500;font-display:swap}
+@font-face{font-family:Atkinson;src:url(AtkinsonNext400.ttf);font-weight:400;font-display:swap}
+@font-face{font-family:Atkinson;src:url(AtkinsonNext600.ttf);font-weight:600;font-display:swap}
+:root{--paper:#fcfbf7;--ink:#193d38;--green:#0b6957;--glow:#ffe7b3;--ease:cubic-bezier(.22,.7,.2,1)}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;font:400 1.125rem/1.55 Atkinson,system-ui,sans-serif;color:var(--au-text,var(--ink));background:var(--au-ground,var(--paper));--au-line:color-mix(in srgb,var(--au-text,#193d38) 32%,transparent)}
+h1,h2,h3,p,figure,ol,ul,dl,dd{margin:0;padding:0}
+ol,ul{list-style:none}
+h1,h2,h3{font-family:Bricolage,Atkinson,sans-serif;font-weight:500;letter-spacing:-.018em;line-height:1.08;text-wrap:balance}
+h1{font-size:clamp(2.1rem,1.35rem + 3vw,3.9rem)}
+h2{font-size:clamp(1.75rem,1.3rem + 1.7vw,2.7rem)}
+h3{font-size:1.35rem;letter-spacing:-.01em;line-height:1.2}
+p{text-wrap:pretty}
+a{color:inherit;text-underline-offset:.2em;text-decoration-thickness:.07em}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--au-focus,var(--au-text,#193d38));outline-offset:3px;border-radius:6px}
+.au-wrap,.au-header,.au-footer{width:min(100% - 2.5rem,74rem);margin-inline:auto}
+.au-skip{position:absolute;left:1rem;top:-6rem;z-index:20;padding:.8rem 1.2rem;border-radius:1rem;background:var(--paper);color:var(--ink)}
+.au-skip:focus{top:1rem}
+.au-header{padding-block:1.1rem .4rem}
+.au-mark{font-family:Bricolage,sans-serif;font-weight:500;font-size:1.65rem;letter-spacing:-.03em;text-decoration:none;line-height:1}
+a.au-mark{display:inline-flex;align-items:center;min-height:44px}
+.au-footer{padding-block:3.5rem 3rem;font-size:1rem}
+.au-footer .au-mark{font-size:1.15rem}
+.au-footer p{max-width:44rem}
+
+/* A value between two large round buttons. */
+.au-step{display:inline-flex;align-items:center;gap:.35rem;vertical-align:middle}
+.au-step button{flex:none;display:grid;place-items:center;width:3.25rem;height:3.25rem;padding:0;border:0;border-radius:50%;background:var(--au-button,var(--green));color:var(--au-button-text,#fff);transition:background-color .2s,transform .2s var(--ease),opacity .2s}
+.au-step button:active{transform:scale(.94)}
+.au-step button[aria-disabled=true]{opacity:.38;cursor:default}
+.au-step output{min-width:9.2rem;text-align:center;font-weight:600;font-size:1.25rem}
+.au-change{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem .9rem;min-height:3rem}
+.au-undo{display:inline-flex;align-items:center;gap:.45rem;min-height:3rem;padding:0 1.1rem 0 .9rem;border:1.5px solid currentColor;border-radius:99px;background:none;font-weight:600}
+.au-undo[hidden]{display:none}
+
+/* One phone. */
+.au-phone{width:min(100%,23rem);margin-inline:auto;padding:.6rem;border-radius:3.1rem;background:#132c29;color:var(--ink);box-shadow:0 2.4rem 4.5rem -1.8rem #0b211d73,0 .4rem 1.2rem #0b211d26}
+.au-phone-screen{position:relative;overflow:hidden;min-height:43rem;padding:2.9rem 1.35rem 1.6rem;border-radius:2.55rem;background:var(--paper)}
+.au-phone-title{font-family:Bricolage,sans-serif;font-weight:500;font-size:1.9rem;letter-spacing:-.02em;line-height:1.1}
+
+/* Facts read as sentences, each with its source. */
+.au-fact{max-width:38rem}
+.au-fact>p:first-child{font-size:1.2rem;line-height:1.5}
+.au-source a{display:inline-block;padding-block:.7rem;margin-block:-.3rem}
+.au-source{margin-top:.2rem;font-size:1rem;line-height:1.45}
+.au-hide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* Without scripts nothing that looks like a button is left without a use. */
+@media (scripting:none){.au-step button,.au-change{display:none}.au-step output{min-width:0;text-align:left}}
+@media (min-width:60rem){body{font-size:1.2rem}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important;transition-delay:0s!important;scroll-behavior:auto!important}}
