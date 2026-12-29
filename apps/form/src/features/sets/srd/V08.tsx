@@ -102,8 +102,8 @@ export function V08({ initial = '', onScreen }: VersionProps) {
         <Title style={s.gap}>{last >= 4 ? 'There was still room.' : last === 0 ? 'The last set took everything.' : 'You ended close to two.'}</Title><Strip rows={sets} />
         <T as="read">{first > last ? 'The number went down from set to set at the same weight. That is what getting tired looks like, and it is fine.' : 'The number stayed about the same or rose. The weight and the rest suited you today.'}</T>
       </> : c.part === 1 ? <>
-        <Title style={s.gap}>{off === 0 ? 'Your guess was right.' : `You were off by ${Math.abs(off)}.`}</Title><Strip rows={[{ name: CALF.name, said: c.guess ?? 0, did: c.did ?? 0 }]} />
-        <T as="read">{off > 0 ? 'There was more left than you thought. You can say a higher number next time.' : off < 0 ? 'There was less left than you thought. Good to know before you add weight.' : 'One set is only one set. Check again some other day.'}</T>
+        <Title style={s.gap}>{off === 0 ? 'Your guess was right.' : off > 0 ? 'More left than you thought.' : 'Less left than you thought.'}</Title><Strip rows={[{ name: CALF.name, said: c.guess ?? 0, did: c.did ?? 0 }]} />
+        <T as="read">{off > 0 ? 'You can say a higher number next time.' : off < 0 ? 'Good to know before you add weight.' : 'One set is only one set. Check again some other day.'}</T>
       </> : <>
         <Title style={s.gap}>{c.rule ? 'The plan uses your number.' : 'You decide yourself.'}</Title><Strip rows={sets} />
         <T as="read">{!c.rule ? 'Keep saying the number if it helps. Nothing in the plan depends on it.' : `Your last squat set had ${say(last)} left, so ${last >= 4 ? `Wednesday would go up to ${SQUAT.weight + 5} lb` : last === 0 ? `Wednesday would come down to ${SQUAT.weight - 5} lb` : `Wednesday stays at ${SQUAT.weight} lb`}.`}</T>
