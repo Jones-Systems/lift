@@ -114,6 +114,7 @@ const everyday: Row[] = [
   { route: 'PATCH /v1/me/onboarding', body: w => ({ expectedRevision: w.onboardingRevision, step: 'review', answers: { name: own, age: 30, goals: ['Synthetic goal'], trainingBackground: 'new', injuryHistory: '' } }), owner: 200, last: true },
   { route: 'POST /v1/me/onboarding/complete', body: w => ({ expectedRevision: w.onboardingRevision + 1 }), owner: 200, last: true },
   { route: 'GET /v1/exercises', owner: 200, save: (w, v) => { w.exerciseId = v.items[0].id; } },
+  { route: 'PUT /v1/me/progress-favorites', body: w => ({ expectedRevision: 0, order: [w.exerciseId] }), owner: 200 },
   { route: 'GET /v1/exercises/:exerciseId', path: w => `/v1/exercises/${w.exerciseId}`, owner: 200 },
   { route: 'GET /v1/exercises/:exerciseId/cue-preferences', path: w => `/v1/exercises/${w.exerciseId}/cue-preferences`, owner: 200 },
   { route: 'PATCH /v1/exercises/:exerciseId/cue-preferences', path: w => `/v1/exercises/${w.exerciseId}/cue-preferences`,

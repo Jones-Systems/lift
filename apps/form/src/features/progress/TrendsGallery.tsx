@@ -18,11 +18,17 @@ const offline = () => new ApiError(0, 'network_unavailable', 'Offline');
 
 function source(state: State) {
   const kind = state === 'one' || state === 'none' ? state : 'full'; let reads = 0;
+  let favorites = { revision: 0, order: [] as string[] };
   return {
+    saveFavorites: async (revision: number, order: string[]) => {
+      if (state === 'stale') throw offline();
+      favorites = { revision: revision + 1, order };
+      return favorites;
+    },
     trends: async ({ bucket, exercise }: { bucket: StatsBucket; exercise?: string | undefined }): Promise<Trends> => {
       if (state === 'loading') return new Promise(() => undefined);
       if (state === 'offline' || (state === 'stale' && reads++ > 0)) throw offline();
-      return trendsAnswer({ kind, bucket, exercise });
+      return { ...trendsAnswer({ kind, bucket, exercise }), favorites };
     },
   };
 }

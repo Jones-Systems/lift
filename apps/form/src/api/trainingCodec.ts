@@ -4,7 +4,7 @@ import type {
   PlanItem, NativePrescription, SourcePrescriptionItem, SourceUnknownLoad, SourcePerformance, SourceReportedLoad,
   StoredPlan, SavedSet, StoredSetReceipt, StoredWorkoutSession, StoredHistory, StoredStats,
   SourceStatsMetrics, StoredExerciseStats, SourceStatsCoverage, StatsBucketMetrics, StatsSeries, StatsRecords, StatsRecord,
-  ExerciseSeries, ExerciseSeriesPoint, E1rmBasis, MovementGroup, MovementGroupWeek, Trends,
+  ExerciseSeries, ExerciseSeriesPoint, E1rmBasis, MovementGroup, MovementGroupWeek, Trends, ProgressFavorites,
 } from './domain';
 
 const invalid = (): never => { throw new Error('invalid_training_value'); };
@@ -499,9 +499,14 @@ export const decodeHistory = (value: unknown): StoredHistory => decode(value, va
   return { items: unique(array(row.items, item => session(item, object)), item => item.id), nextBefore };
 });
 export const decodeStats = (value: unknown): StoredStats => decode(value, stats);
+function favorites(value: unknown): ProgressFavorites {
+  const row = exact(value, ['revision', 'order']);
+  return { revision: num(row.revision), order: unique(array(row.order, id, 0, 500), item => item) };
+}
+export const decodeFavorites = (value: unknown) => decode(value, favorites);
 export const decodeTrends = (value: unknown): Trends => decode(value, value => {
-  const row = object(value, ['zone', 'today', 'series', 'records', 'groups', 'exercises', 'exercise']);
-  return { zone: text(row.zone, 1, 100), today: civilDate(row.today), series: statsSeries(row.series), records: statsRecords(row.records),
+  const row = object(value, ['zone', 'today', 'series', 'records', 'groups', 'exercises', 'exercise'], ['favorites']);
+  return { ...(has(row, 'favorites') ? { favorites: favorites(row.favorites) } : {}), zone: text(row.zone, 1, 100), today: civilDate(row.today), series: statsSeries(row.series), records: statsRecords(row.records),
     groups: movementGroupWeek(row.groups), exercises: setCounts(row.exercises), exercise: nullable(row.exercise, value => {
       const lift = object(value, ['exerciseId', 'items', 'e1rm']);
       return { exerciseId: id(lift.exerciseId), items: unique(array(lift.items, exerciseSeriesPoint, 0, 60), item => item.sessionId), e1rm: e1rmBasis(lift.e1rm) };

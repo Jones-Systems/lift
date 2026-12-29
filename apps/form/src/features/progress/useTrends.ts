@@ -3,7 +3,7 @@
 // and every minute while its date is not the phone's. An answer for another week, month or zone is never shown.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import type { StatsBucket, Trends } from '../../api/domain';
+import type { ProgressFavorites, StatsBucket, Trends } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import { ready, refreshFailed, refreshing, toServerError, type Remote, type ServerError } from '../training/model';
 import { bucketFor, civilToday, deviceZone, PERIODS, periodKey, type TrendRange } from './model';
@@ -16,7 +16,7 @@ const failure = (code: string): ServerError => ({ status: 422, code, message: ''
 export type TrendsView = ReturnType<typeof useTrends>;
 
 export function useTrends({ resources, shown, isCurrent, onUnauthenticated, zone = deviceZone, now = () => new Date() }: {
-  resources: Pick<FormResources, 'trends'>;
+  resources: Pick<FormResources, 'trends'> & Partial<Pick<FormResources, 'saveFavorites'>>;
   /** The screen in front: Trends itself, another screen with this week's or the last weeks' totals, or neither. */
   shown: 'trends' | 'weeks' | 'months' | null;
   isCurrent: () => boolean; onUnauthenticated: () => void; zone?: () => string | null; now?: () => Date;
@@ -27,6 +27,11 @@ export function useTrends({ resources, shown, isCurrent, onUnauthenticated, zone
   const [loaded, setLoaded] = useState<Remote<Trends>>({ status: 'loading' });
   const bucket: StatsBucket = shown === 'trends' ? bucketFor(range) : shown === 'months' ? 'month' : 'week';
   const version = useRef(0);
+  const writing = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  // A range read can have started before a successful save. Never regress the confirmed order.
+  const latest = useRef<ProgressFavorites | undefined>(undefined);
   const port = useRef({ resources, isCurrent, onUnauthenticated, zone, now }); port.current = { resources, isCurrent, onUnauthenticated, zone, now };
 
   const load = useCallback(async () => {
@@ -38,7 +43,9 @@ export function useTrends({ resources, shown, isCurrent, onUnauthenticated, zone
     if (!name) { setLoaded({ status: 'error', error: failure('invalid_zone') }); return; }
     try {
       const value = await port.current.resources.trends({ zone: name, bucket, count: PERIODS[bucket], records, exercise });
-      if (live()) setLoaded(ready(value));
+      if (!live()) return;
+      if (value.favorites && (!latest.current || value.favorites.revision >= latest.current.revision)) latest.current = value.favorites;
+      setLoaded(ready(value.favorites && latest.current ? { ...value, favorites: latest.current } : value));
     } catch (error) {
       if (!live()) return;
       const e = toServerError(error);
@@ -68,6 +75,30 @@ export function useTrends({ resources, shown, isCurrent, onUnauthenticated, zone
     if (!here || periodKey(here.zone, here.today) !== periodKey(loaded.value.zone, loaded.value.today))
       trends = loaded.refreshing ? { status: 'loading' } : { status: 'error', error: failure(here ? 'other_period' : 'invalid_zone') };
   }
-  return { trends, range, selectRange, exercise, selectLift, bucket, recordLimit: records,
+  async function saveFavorites(order: string[]) {
+    const before = trends.status === 'ready' && trends.value.favorites;
+    const { resources, isCurrent, onUnauthenticated } = port.current;
+    if (!before || before !== latest.current || writing.current || !isCurrent() || !resources.saveFavorites) return;
+    writing.current = true;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const saved = await resources.saveFavorites(before.revision, order);
+      if (!isCurrent() || latest.current.revision > saved.revision) return;
+      latest.current = saved;
+      setLoaded(state => state.status === 'ready' ? { ...state, value: { ...state.value, favorites: saved } } : state);
+    } catch (error) {
+      if (!isCurrent()) return;
+      const e = toServerError(error);
+      if (e.status === 401) { onUnauthenticated(); return; }
+      setSaveError(e.status === 409 ? 'Your favorites changed on another device. Check the order before trying again.'
+        : 'Couldn’t confirm the change. Check your saved favorites before trying again.');
+      refresh();
+    } finally {
+      writing.current = false;
+      if (isCurrent()) setSaving(false);
+    }
+  }
+  return { trends, range, selectRange, exercise, selectLift, bucket, recordLimit: records, saving, saveError, saveFavorites,
     showMoreRecords: () => setRecords(count => Math.min(MAX_RECORDS, count + RECORD_PAGE)), refresh, refreshShown };
 }

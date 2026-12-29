@@ -1,3 +1,4 @@
+import { favoritesKind, saveProgressFavorites } from '../src/training-stats/favorites.js';
 import { Domain } from '../src/domain.js';
 import { createCanonicalAccountWriter } from '../src/integration/account-modules/canonical-writer.js';
 import { createConfirmedCaptureHost, confirmedCaptureKind, confirmedCaptureOperation } from '../src/integration/first-plan/confirmed-capture.js';
@@ -655,6 +656,19 @@ test('preserved capture bindings remain inside aggregate byte and depth limits w
   assert.equal(f.db.inTransaction, false);
   assert.equal(f.export().bytes, baseline.bytes);
 });
+
+test('favorites export only the current account’s saved order and its revisions', () => fixture(db => {
+  db.transaction(() => {
+    saveProgressFavorites(db, context.accountId, { expectedRevision: 0, order: ['supported-row'] });
+    saveProgressFavorites(db, context.accountId, { expectedRevision: 1, order: ['calf-raise', 'supported-row'] });
+    saveProgressFavorites(db, 'form-b', { expectedRevision: 0, order: ['goblet-squat'] });
+  })();
+  const { records } = unpack(buildAccountExport(db, context, () => {}).json);
+  const data = (category: string) => records.filter(r => r.category === category && r.value.kind === favoritesKind)
+    .sort((a, b) => Number(a.value.revision) - Number(b.value.revision)).map(r => r.value.data);
+  assert.deepEqual(data('documents'), [{ order: ['calf-raise', 'supported-row'] }]);
+  assert.deepEqual(data('documentRevisions'), [{ order: ['supported-row'] }, { order: ['calf-raise', 'supported-row'] }]);
+}));
 
 test('the schedule document, its history and change receipts export through the safe field projection', () => fixture(db => {
   for (const suffix of ['a', 'b']) {
