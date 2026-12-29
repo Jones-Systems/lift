@@ -32,7 +32,8 @@ function borrow(m: Mesh, light: Light, worn: Skin): FormRenderer | null {
 }
 function giveBack(r: FormRenderer) { out -= 1; r.onLost = r.onRestored = undefined; r.canvas.remove(); if (r.ready && idle.length < 2) idle.push(r); else r.dispose(); }
 
-const LIT = 1100, ease = (p: number) => p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2;
+/** A slow phone draws fewer pixels, but never so few that edges turn to steps. */
+const SOFT = 1.5, LIT = 1100, ease = (p: number) => p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2;
 export function Figure(p: FigureProps) {
   const calm = useCalm();
   // A picture is enough where nothing moves and nobody turns it.
@@ -63,13 +64,13 @@ function Live({ move, width, height, skin, turn, still, beat = 0, air = 'none', 
       const draw = (at: number) => {
         id = requestAnimationFrame(draw); const w = wish.current, c = cam.current; if (!seen || !got.ready || w.width < 2) return;
         const dt = Math.min(100, last ? at - last : 16); last = at;
-        if (dt > 28) { slow += 1; if (slow > 14 && got.scale > 1) { got.scale = Math.max(1, got.scale - 0.25); slow = 0; } } else slow = Math.max(0, slow - 0.25);
+        if (dt > 28) { slow += 1; if (slow > 14 && got.scale > SOFT) { got.scale = Math.max(SOFT, got.scale - 0.25); slow = 0; } } else slow = Math.max(0, slow - 0.25);
         if (!c.held && Math.abs(c.spin) > 0.0006) { c.yaw += c.spin; c.spin *= Math.exp(-dt / 260); c.dirty = true; }
         const [yaw, pitch] = angleOf(w.move);
         if (c.home) { const turnTo = yaw + Math.round((c.yaw - yaw) / (2 * Math.PI)) * 2 * Math.PI, far = turnTo - c.yaw; c.yaw += far * (w.calm ? 1 : 1 - Math.exp(-dt / 90)); c.dirty = true; if (Math.abs(far) < 0.004) { c.yaw = yaw; c.home = 0; } }
         const away = w.light.id === 'friendly' ? 150 : 90;
         if (shown && shown !== w.move && !w.calm && !leaving) leaving = at;
-        if (leaving) { const out = (at - leaving) / away; if (shown === w.move) leaving = 0; else if (out < 1) { canvas.style.opacity = String(1 - out); return; } }
+        if (leaving) { const out = (at - leaving) / away; if (shown === w.move) { leaving = 0; c.dirty = true; } else if (out < 1) { canvas.style.opacity = String(1 - out); return; } }
         if (shown !== w.move) {
           if (leaving) canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: away * 1.6, easing: 'ease-out' }); leaving = 0;
           const track = trackOf(shown = w.move), timing = TIMINGS[w.move]; row = rowOf(track); levels = timing ? levelsOf(track.exercise, timing) : null; Object.assign(c, { yaw, pitch, spin: 0, home: 0, dirty: true });

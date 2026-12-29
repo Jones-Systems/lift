@@ -11,13 +11,13 @@ import { cuesOf, setsFor, useForm } from '../../store';
 import { cast, useLight, wash } from '../../theme';
 import { round, size, space } from '../../tokens';
 import { Button, Press, Round, Screen, T, useSay } from '../../ui';
-import { Chip, ChipRow, useTravel, useWide } from './bits';
+import { Chip, ChipRow, useKept, useTravel, useWide } from './bits';
 import { listed, loadLine, muscles, plural, repsLine } from './parts';
 import { plan as step } from './tokens';
 
 export function Plan() {
   const { s, act, workout, advanced } = useForm(), say = useSay(), l = useLight(), still = useCalm();
-  const [day, setDay] = useState(() => Math.max(0, COMING.findIndex(c => c.workout === s.pick))), [open, setOpen] = useState<number | null>(null), [editing, setEditing] = useState(false), [at, setAt] = useState<[number, number]>([0, 0]), [undo, setUndo] = useState<{ said: string; items: Item[] | null; id: string } | null>(null);
+  const [day, setDay] = useKept('day', () => Math.max(0, COMING.findIndex(c => c.workout === s.pick))), [open, setOpen] = useKept<number | null>('open', () => null), [editing, setEditing] = useState(false), [at, setAt] = useState<[number, number]>([0, 0]), [undo, setUndo] = useState<{ said: string; items: Item[] | null; id: string } | null>(null);
   const coming = COMING[day], id = coming.workout, w = workout(id), live = s.live?.workout === id ? s.live : null, today = coming.at === TODAY, heavy = Math.max(1, ...w.items.flatMap(i => i.sets.map(x => x.lb ?? 0)));
   const scroll = useRef<Scroller>(null), inner = useRef<View>(null), rows = useRef<(View | null)[]>([]), port = useRef(0);
   const change = (said: string | null, items: Item[] | null) => { if (said) setUndo({ said, items: s.edits[id] ?? null, id }); act({ do: 'edit', workout: id, items }); };
@@ -33,11 +33,11 @@ export function Plan() {
   </View>;
   return <Screen title="Plan" scroll={false} foot={foot}>
     <ScrollView ref={scroll} onLayout={e => { port.current = e.nativeEvent.layout.height; }} style={{ flex: 1, marginHorizontal: -space.page }} contentContainerStyle={{ paddingBottom: space.wide }} showsVerticalScrollIndicator={false}><View ref={inner} style={{ paddingHorizontal: space.page, paddingTop: space.tight, gap: space.large }}>
-      <ChipRow label="Upcoming workouts">{COMING.map((c, n) => { const on = n === day; return <Press key={c.at} role="radio" selected={on} testID={`day-${n}`} label={`${c.at === TODAY ? 'Today' : `${dayShort(c.at)} ${dayNumber(c.at)}`}, ${workout(c.workout).name}`} onPress={() => pickDay(n)}
+      <ChipRow label="Upcoming workouts" at={day}>{COMING.map((c, n) => { const on = n === day; return <Press key={c.at} role="radio" selected={on} testID={`day-${n}`} label={`${c.at === TODAY ? 'Today' : `${dayShort(c.at)} ${dayNumber(c.at)}`}, ${workout(c.workout).name}`} onPress={() => pickDay(n)}
         style={[{ width: step.day, minHeight: step.dayTall, padding: space.medium, borderRadius: l.round.inner, justifyContent: 'space-between', backgroundColor: on ? l.action : l.plate }, !on && cast(l.shadow)]}>
         <T kind="label" color={on ? l.onAction : l.ink}>{c.at === TODAY ? 'Today' : `${dayShort(c.at)} ${dayNumber(c.at)}`}</T><T kind="small" color={on ? l.onAction : l.soft}>{workout(c.workout).name}</T></Press>; })}</ChipRow>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.small }}><View style={{ flex: 1 }}><T kind="title">{w.name}</T>
-        <T soft>{editing ? `Changes stay for every ${w.name.toLowerCase()}.` : [`About ${w.minutes} min`, plural(setCount(w), 'set'), advanced ? `${commas(workoutLb(w))} lb` : ''].filter(Boolean).join(' · ')}</T></View>
+        <T soft>{editing ? `Changes stay for every ${w.name.toLowerCase()}.` : live ? `Under way now, ${Object.keys(live.log).length} of ${plural(setCount(w), 'set')} done` : [`About ${w.minutes} min`, plural(setCount(w), 'set'), advanced ? `${commas(workoutLb(w))} lb` : ''].filter(Boolean).join(' · ')}</T></View>
         {!editing && !live && <Button tone="soft" icon="edit" label="Edit" testID="edit" onPress={() => { setOpen(null); setEditing(true); }} />}</View>
       {editing && s.edits[id] && <View style={{ alignItems: 'flex-start' }}><Chip name="Go back to the plan" icon="replay" on={false} role="button" testID="reset" onPress={() => { change('Back to the plan', null); setAt([0, 0]); }} /></View>}
       {w.items.map((i, n) => <View key={`${day}-${i.move}-${n}`} ref={r => { rows.current[n] = r; }} collapsable={false}><Arrive order={n}>
@@ -85,7 +85,7 @@ function EditRow({ item, heavy, at, first, last, pick, onSets, onMove, onRemove 
   return <View testID={`edit-${m.id}`} style={[{ borderRadius: l.round.plate, backgroundColor: l.plate, padding: space.page, gap: space.medium }, cast(l.shadow)]}>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: space.snug }}><View style={{ flexGrow: 1, flexBasis: size.picture }}><T kind="button">{m.name}</T><T kind="note" soft>{loadLine(item.sets)}</T></View>
       {!first && <Round icon="up" label={`Move ${m.name} up`} onPress={() => onMove(-1)} />}{!last && <Round icon="down" label={`Move ${m.name} down`} onPress={() => onMove(1)} />}{!(first && last) && <Round icon="remove" label={`Remove ${m.name}`} onPress={onRemove} />}</View>
-    <View><ChipRow label={`Sets of ${m.name}`}>{item.sets.map((q, k) => { const on = k === n; return <Press key={k} role="radio" selected={on} testID={`set-${m.id}-${k}`} label={`Set ${k + 1}, ${q.reps} reps, ${load(q)}`} onPress={() => pick(k)} style={{ paddingHorizontal: space.large, justifyContent: 'center', borderRadius: l.round.inner, backgroundColor: on ? l.action : l.tint }}><T kind="label" color={on ? l.onAction : l.ink}>{q.reps}{q.lb === null ? ' reps' : ` × ${q.lb} lb`}</T></Press>; })}
+    <View><ChipRow label={`Sets of ${m.name}`} at={n ?? 0}>{item.sets.map((q, k) => { const on = k === n; return <Press key={k} role="radio" selected={on} testID={`set-${m.id}-${k}`} label={`Set ${k + 1}, ${q.reps} reps, ${load(q)}`} onPress={() => pick(k)} style={{ paddingHorizontal: space.large, justifyContent: 'center', borderRadius: l.round.inner, backgroundColor: on ? l.action : l.tint }}><T kind="label" color={on ? l.onAction : l.ink}>{q.reps}{q.lb === null ? ' reps' : ` × ${q.lb} lb`}</T></Press>; })}
       <Press testID={`add-${m.id}`} label={`Add a set of ${m.name}`} onPress={() => { onSets([...item.sets, { ...item.sets[item.sets.length - 1] }], `Set added to ${m.name.toLowerCase()}`); pick(item.sets.length); }} style={{ flexDirection: 'row', alignItems: 'center', gap: space.snug, paddingHorizontal: space.large, borderRadius: l.round.inner, backgroundColor: l.actionSoft }}><Icon name="plus" color={l.onActionSoft} size={size.icon} /><T kind="label" color={l.onActionSoft}>Set</T></Press></ChipRow></View>
     {x && n !== null && <Arrive key={n}><View style={{ gap: space.small }}><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.small }}>
       <Step label={`Reps in set ${n + 1}`} value={String(x.reps)} unit={x.reps === 1 ? 'rep' : 'reps'} less={() => set({ reps: Math.max(1, x.reps - 1) })} more={() => set({ reps: Math.min(60, x.reps + 1) })} />

@@ -463,7 +463,7 @@ export class FormRenderer {
       const side = Math.abs(eye[0]) / (Math.hypot(eye[0], eye[1] - y, eye[2] - z) || 1), a = depth ? 1 : 1 - 0.78 * smooth(0.72, 0.96, side);
       for (const s of [-1, 1]) {
         const tilt = (drop(0.7) - drop(0.64)) / 0.06, N = norm3([s, -tilt, 0]), on = (at: number) => [s * at, y - drop(0.7) - tilt * (at - 0.7), z];
-        put(this.cyl, placeAlong(on(0.86), N, [0.2, 0.025, 0.025]), 1.5, a); put(this.cyl, placeAlong(on(0.665), N, [0.012, 0.04, 0.04]), 1.5, a);
+        put(this.cyl, placeAlong(on(0.86), N, [0.2, 0.025, 0.025]), 1.5); put(this.cyl, placeAlong(on(0.665), N, [0.012, 0.04, 0.04]), 1.5);
         late.push(() => { put(this.cyl, placeAlong(on(0.70), N, [0.024, PLATE, PLATE]), 1, a); put(this.cyl, placeAlong(on(0.75), N, [0.02, 0.17, 0.17]), 0.8, a); });
       }
     }

@@ -43,19 +43,19 @@ export function Timing({ move, width, reel, step, scrub, only, light: chosen }: 
   return <View style={{ gap: space.snug }}>
     <View style={{ flexDirection: 'row', paddingLeft: names }}>{half.map(([word, a, b]) => <View key={word} style={{ flex: b - a }}><T kind="small" soft>{word}</T></View>)}</View>
     <View style={{ flexDirection: 'row' }}>
-      <View style={{ width: names }}>{rows.map(r => { const on = !!only?.includes(r.m); return <Press key={r.m} selected={on} label={`${NAMES[r.m]}, ${r.main ? 'main' : 'helping'}${on ? '. Show every muscle' : '. Show only this one'}`} onPress={() => chosen(on ? null : [r.m])} style={{ minHeight: 0, height: strip.height + space.cosy, justifyContent: 'center', paddingRight: space.snug }}>
+      <View style={{ width: names }}>{rows.map(r => { const on = !!only?.includes(r.m); return <Press key={r.m} selected={on} label={`${NAMES[r.m]}, ${r.main ? 'main' : 'helping'}${on ? '. Show every muscle' : '. Show only this one'}`} onPress={() => chosen(on ? null : [r.m])} style={{ minHeight: 0, height: strip.height + strip.gap, justifyContent: 'center', paddingRight: space.snug, paddingBottom: strip.gap }}>
         <T kind="note" numberOfLines={1} color={on ? l.action : l.ink} style={{ fontFamily: r.main ? l.font.bold : l.font.text }}>{NAMES[r.m]}</T></Press>; })}</View>
       <View ref={box} accessible accessibilityRole="adjustable" accessibilityLabel="Place in the rep. Drag to move the figure" accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={e => scrub((placeOf(track.seconds, reel.current) + (e.nativeEvent.actionName === 'increment' ? 0.05 : 0.95)) % 1)}
         onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={e => { const page = e.nativeEvent.pageX; box.current?.measureInWindow(x => { left.current = x; scrub(Math.min(0.999, Math.max(0, (page - x) / wide))); }); }} onResponderMove={move1}
         style={[{ width: wide }, Platform.OS === 'web' && { touchAction: 'pan-y', cursor: 'ew-resize', userSelect: 'none' } as never]}>
         {rows.map((r, n) => { const x = (i: number) => i / strip.steps * wide, y = (v: number) => strip.inset + high - v * high, top = r.at.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');
-          return <View key={r.m} style={{ height: strip.height, marginBottom: space.cosy, borderRadius: round.track, backgroundColor: l.well, overflow: 'hidden', opacity: only && !only.includes(r.m) ? 0.35 : 1 }}>
+          return <View key={r.m} style={{ height: strip.height, marginBottom: strip.gap, borderRadius: round.track, backgroundColor: l.well, overflow: 'hidden', opacity: only && !only.includes(r.m) ? 0.35 : 1 }}>
             <Svg width={wide} height={strip.height}><Defs><LinearGradient id={`${id}${n}`} x1="0" y1="0" x2="1" y2="0">{r.colors.map((c, i) => <Stop key={i} offset={i / strip.steps} stopColor={c} />)}</LinearGradient></Defs>
               <Path d={`${top}L${wide} ${strip.height}L0 ${strip.height}Z`} fill={`url(#${id}${n})`} opacity={r.guess ? 0.62 : 1} />
               {r.guess > 0 && <Path d={top} stroke={l.ink} strokeWidth={strip.line} strokeDasharray={strip.dash} fill="none" />}
               <Line x1={to * wide} x2={to * wide} y1={0} y2={strip.height} stroke={l.plate} strokeWidth={strip.line} opacity={first === 'lower' ? 1 : 0} /></Svg>
           </View>; })}
-        <Head move={move} reel={reel} step={step} width={wide} height={rows.length * (strip.height + space.cosy) - space.cosy} color={l.ink} />
+        <Head move={move} reel={reel} step={step} width={wide} height={rows.length * (strip.height + strip.gap) - strip.gap} color={l.ink} />
       </View>
     </View>
     <T kind="note" soft>{say('Taller and darker means that muscle works harder, compared with its own hardest moment. ', 'Taller and darker: closer to that muscle’s own peak. ')}{guessed.length ? `A dashed line is our estimate, not a measurement.` : ''}</T>

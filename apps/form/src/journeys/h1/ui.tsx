@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform, Pressable, ScrollView, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type Glyph } from '../shared/Icon';
 import { useForm, type Screen as Name } from './store';
@@ -40,9 +40,9 @@ export function Round({ icon, label, onPress, tone = 'soft', size: side = size.t
 
 /** The one switch between the two lights. It sits in the same place on every screen. */
 export function LightSwitch() {
-  const { s, act } = useForm(), l = useLight();
+  const { s, act } = useForm(), l = useLight(), narrow = useWindowDimensions().width < 350;
   const side = (as: Experience, word: string) => { const on = s.as === as; return <Press key={as} role="radio" selected={on} label={`${word} experience`} onPress={() => act({ do: 'as', as })} testID={`light-${as}`}
-    style={{ minHeight: size.badge, minWidth: 0, paddingHorizontal: space.medium, justifyContent: 'center', borderRadius: round.large, backgroundColor: on ? l.plate : 'transparent', ...(on ? cast(fixed.liftShadow) : {}) }}><T kind="note" color={on ? l.ink : l.soft}>{word}</T></Press>; };
+    style={{ minHeight: size.segment, minWidth: 0, paddingHorizontal: narrow ? space.small : space.medium, justifyContent: 'center', borderRadius: round.large, backgroundColor: on ? l.plate : 'transparent', ...(on ? cast(fixed.liftShadow) : {}) }}><T kind="note" color={on ? l.ink : l.soft}>{word}</T></Press>; };
   return <View accessibilityRole="radiogroup" accessibilityLabel="Experience" style={{ flexDirection: 'row', borderRadius: round.touch, padding: space.hair, backgroundColor: l.id === 'friendly' ? 'rgba(255,214,130,0.42)' : l.well }}>{side('friendly', 'Friendly')}{side('clinical', 'Clinical')}</View>;
 }
 

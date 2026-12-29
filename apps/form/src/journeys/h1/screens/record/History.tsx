@@ -1,6 +1,6 @@
 // History: what was done, newest first, a week at a time. Workouts are full cards, exercise snacks are small ones, and each
 // opens where it stands to show every set.
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { View } from 'react-native';
 import { Icon } from '../../../shared/Icon';
 import { commas, dayNumber, dayShort, load, MOVES, WORKOUTS, type Session } from '../../data';
@@ -9,23 +9,20 @@ import { useForm } from '../../store';
 import { cast, useLight } from '../../theme';
 import { round, size, space } from '../../tokens';
 import { Button, Press, Screen, T, useSay } from '../../ui';
-import { Chip, Segments } from './bits';
+import { Chip, Segments, useKept } from './bits';
 import { buckets, isSnack, minutesOf, partLb, partsOf, plural } from './parts';
 
 type Only = 'all' | 'workouts' | 'snacks';
 const FIRST = 5, MORE = 8;
-/** How many finished workouts have been shown here, so that a new one opens by itself once. */
-let met = 0;
 export function History() {
-  const { sessions, s, act } = useForm(), say = useSay(), [only, setOnly] = useState<Only>('all'), [weeks, setWeeks] = useState(FIRST), fresh = s.done[s.done.length - 1]?.id;
-  const [open, setOpen] = useState<string | null>(s.done.length > met ? fresh ?? null : null);
-  useEffect(() => { met = s.done.length; }, [s.done.length]);
+  const { sessions, s, act } = useForm(), say = useSay(), [only, setOnly] = useKept<Only>('only', () => 'all'), [weeks, setWeeks] = useKept('weeks', () => FIRST), fresh = s.done[s.done.length - 1]?.id;
+  const [open, setOpen] = useKept<string | null>(`entry after ${s.done.length}`, () => fresh ?? null);
   const groups = useMemo(() => buckets(sessions, 'week').map(b => ({ ...b, sessions: b.sessions.filter(x => only === 'all' || isSnack(x) === (only === 'snacks')).reverse() })).filter(b => b.sessions.length).reverse(), [sessions, only]), rest = groups.length - weeks;
   return <Screen title="History" back={() => act(s.from.length ? { do: 'back' } : { do: 'go', screen: 'progress', replace: true })}>
     <Segments label="Show" value={only} onChange={o => { setOnly(o); setWeeks(FIRST); }} options={[{ id: 'all', name: 'All' }, { id: 'workouts', name: 'Workouts' }, { id: 'snacks', name: 'Snacks' }]} />
     {groups.slice(0, weeks).map(b => { const lb = b.sessions.reduce((n, x) => n + x.lb, 0), snacks = b.sessions.filter(isSnack).length, full = b.sessions.length - snacks;
       return <View key={`${only}-${b.from}`} style={{ gap: space.cosy, paddingTop: space.tight }}>
-        <View style={{ paddingHorizontal: space.tight }}><T kind="head" accessibilityRole="header">{b.name}</T><T kind="note" soft>{[full ? plural(full, 'workout') : '', snacks ? plural(snacks, 'snack') : '', `${minutesOf(b.sessions)} min`, lb ? `${commas(lb)} lb` : ''].filter(Boolean).join(' · ')}</T></View>
+        <View style={{ paddingHorizontal: space.tight }}><T kind="head" accessibilityRole="header">{b.name}</T><T kind="note" soft>{[full ? plural(full, 'workout') : '', snacks ? plural(snacks, 'snack') : '', `${minutesOf(b.sessions)}\u00a0min`, lb ? `${commas(lb)}\u00a0lb` : ''].filter(Boolean).join(' · ')}</T></View>
         {b.sessions.map((x, i) => <Arrive key={x.id} order={i}><Entry x={x} open={open === x.id} fresh={x.id === fresh} onPress={() => setOpen(open === x.id ? null : x.id)} /></Arrive>)}
       </View>; })}
     {rest > 0 ? <Button tone="soft" icon="more" label={`Show earlier (${plural(rest, 'week')})`} testID="earlier" onPress={() => setWeeks(weeks + MORE)} /> : <T soft center>{say('And this is where you started.', 'Start of the record')}</T>}

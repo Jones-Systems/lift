@@ -96,7 +96,7 @@ export function Stepper({ label, value, planned, by, least, wide, onChange, styl
 }
 /** Weight and reps side by side, or one under the other when there is room to grow or no room beside. */
 export function Numbers({ set, plan, tall, onChange }: { set: Done; plan: SetPlan; tall?: boolean; onChange: (x: Done) => void }) {
-  const { s } = useForm(), narrow = useWindowDimensions().width < 350 || s.large, l = useLight(), stack = tall || narrow, body = set.lb === null, grow: ViewStyle = tall ? { flexGrow: 1, flexBasis: 'auto', minHeight: size.picture } : stack ? { flexGrow: 0, flexBasis: 'auto' } : {}, lead: ViewStyle = tall || stack ? grow : { flex: 1.15 };
+  const { s } = useForm(), narrow = useWindowDimensions().width < 350 || s.large, l = useLight(), stack = tall || narrow, body = set.lb === null, grow: ViewStyle = tall ? { flexGrow: 1, flexBasis: 'auto', minHeight: size.picture, maxHeight: size.stage } : stack ? { flexGrow: 0, flexBasis: 'auto' } : {}, lead: ViewStyle = tall || stack ? grow : { flex: 1.15 };
   return <View style={[{ flexDirection: stack ? 'column' : 'row', gap: space.small }, tall && { flexGrow: 1 }]}>
     {body ? <View style={[{ borderRadius: l.round.plate, paddingHorizontal: space.page, minHeight: size.touch, justifyContent: 'center', alignItems: 'center', backgroundColor: l.actionSoft }, !stack && { flex: 1 }]}><T kind="button" color={l.onActionSoft}>Bodyweight</T></View>
       : <Stepper label="Weight, lb" value={set.lb!} planned={plan.lb ?? undefined} by={5} least={0} wide={tall} onChange={n => onChange({ ...set, lb: n })} style={lead} />}

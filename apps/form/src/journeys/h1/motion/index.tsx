@@ -49,11 +49,11 @@ export function useNow(every = 250): number { const [now, set] = useState(Date.n
 /** A number that arrives. Friendly: it lands softly, a little large, then settles. Clinical: each digit rolls to its value and stops dead. */
 export function Num({ text, kind = 'number', color, style }: { text: string; kind?: Kind; color?: string; style?: StyleProp<TextStyle> }) {
   const warm = useLight().id === 'friendly', still = useCalm(), [ref, seen] = useSeen();
-  if (still) return <T kind={kind} color={color} style={style}>{text}</T>;
+  if (still) return <T kind={kind} color={color} style={[style, { fontVariant: [] }]}>{text}</T>;
   if (warm) return <View ref={ref}><Animated.View key={text + seen} style={seen ? { animationName: LAND, animationDuration: 480, animationTimingFunction: 'ease-out', transformOrigin: 'left bottom' } : undefined}><T kind={kind} color={color} style={style}>{text}</T></Animated.View></View>;
   return <View ref={ref} accessible accessibilityLabel={text} style={{ flexDirection: 'row' }}>{[...text].map((c, i) => <Roll key={text.length - i} to={c} seen={seen} at={i} kind={kind} color={color} style={style} />)}</View>;
 }
-const LAND: CSSAnimationKeyframes = { from: { opacity: fade.arriving, transform: [{ scale: 1.16 }, { translateY: -6 }] }, '60%': { opacity: 1, transform: [{ scale: 0.98 }, { translateY: 1 }] }, to: { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }] } };
+const LAND: CSSAnimationKeyframes = { from: { opacity: fade.arriving, transform: [{ scale: 1.06 }, { translateY: -5 }] }, '60%': { opacity: 1, transform: [{ scale: 0.98 }, { translateY: 1 }] }, to: { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }] } };
 function Roll({ to, seen, at, kind, color, style }: { to: string; seen: boolean; at: number; kind: Kind; color?: string; style?: StyleProp<TextStyle> }) {
   const digit = /\d/.test(to), n = Number(to), [h, setH] = useState(0), last = useRef<number | null>(null);
   if (!digit) return <T kind={kind} color={color} style={[style, { fontVariant: [] }]}>{to}</T>;

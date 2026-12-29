@@ -64,7 +64,7 @@ function lift(fig: Figure, raise: Float32Array): Float32Array {
 const step = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const along = (table: readonly (readonly [number, number])[], x: number): number => { if (x <= table[0][0]) return table[0][1]; for (let i = 1; i < table.length; i += 1) if (x <= table[i][0]) { const [a, b] = [table[i - 1], table[i]]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); } return table[table.length - 1][1]; };
 /** Where the clothes end on the resting body, in metres. The shader in renderer.ts draws the same lines. */
-export const SHIRT = 0.893, CUFF = 0.118, SHOE = 0.082;
+export const SHIRT = 0.862, CUFF = 0.118, SHOE = 0.082;
 export const neckline = (x: number, z: number) => 1.424 + 0.042 * step(0.02, 0.095, x) - 0.03 * step(0, 0.07, z), sleeve = (x: number) => 1.185 - 0.32 * (x - 0.2);
 /** The edge of the hair by depth: nape, behind the ear, over the ear, sideburn, temple, forehead. */
 export const hairline = (x: number, z: number) => 1.500 + 0.092 * step(-0.045, 0.0, z) - 0.022 * step(0.03, 0.044, z) + 0.074 * step(0.05, 0.1, z) - 0.006 * step(0.02, 0.05, x) * step(0.1, 0.12, z);
@@ -84,13 +84,18 @@ function dressed(fig: Figure, pos: Float32Array, arm: Float32Array, head: Float3
     // Joggers hang a little loose on the leg and gather at the ankle.
     off[v] = (0.0035 + 0.0065 * step(0.13, 0.22, y) * step(SHIRT, 0.8, y)) * open * step(CUFF - 0.022, CUFF - 0.014, y); ease[v] = 1;
   }
-  const tri: number[] = []; for (let i = 0; i < f.length; i += 3) if (ease[f[i]] + ease[f[i + 1]] + ease[f[i + 2]] > 0) tri.push(f[i], f[i + 1], f[i + 2]);
-  const sum = new Float32Array(count * 3), n = new Float32Array(count); for (const v of tri) n[v] += 2;
-  for (let pass = 0; pass < 36; pass += 1) {
-    sum.fill(0);
-    for (let i = 0; i < tri.length; i += 3) { const a = tri[i] * 3, b = tri[i + 1] * 3, c = tri[i + 2] * 3; for (let k = 0; k < 3; k += 1) { const [p, q, r] = [pos[a + k], pos[b + k], pos[c + k]]; sum[a + k] += q + r; sum[b + k] += p + r; sum[c + k] += p + q; } }
-    for (let v = 0; v < count; v += 1) if (ease[v] && n[v]) for (let k = 0; k < 3; k += 1) pos[v * 3 + k] += ease[v] * 0.7 * (sum[v * 3 + k] / n[v] - pos[v * 3 + k]);
-  }
+  // Cloth spans hollows and lies flat over what is round, most of all over the seat and the front of the hips.
+  const relax = (how: Float32Array, passes: number) => {
+    const tri: number[] = []; for (let i = 0; i < f.length; i += 3) if (how[f[i]] + how[f[i + 1]] + how[f[i + 2]] > 0) tri.push(f[i], f[i + 1], f[i + 2]);
+    const sum = new Float32Array(count * 3), n = new Float32Array(count), own: number[] = []; for (const v of tri) n[v] += 2; for (let v = 0; v < count; v += 1) if (how[v] && n[v]) own.push(v);
+    for (let pass = 0; pass < passes; pass += 1) {
+      sum.fill(0);
+      for (let i = 0; i < tri.length; i += 3) { const a = tri[i] * 3, b = tri[i + 1] * 3, c = tri[i + 2] * 3; for (let k = 0; k < 3; k += 1) { const [p, q, r] = [pos[a + k], pos[b + k], pos[c + k]]; sum[a + k] += q + r; sum[b + k] += p + r; sum[c + k] += p + q; } }
+      for (const v of own) for (let k = 0; k < 3; k += 1) pos[v * 3 + k] += how[v] * 0.7 * (sum[v * 3 + k] / n[v] - pos[v * 3 + k]);
+    }
+  };
+  relax(ease, 36);
+  relax(ease.map((e, v) => { const y = base[v * 3 + 1]; return arm[v] > 0.5 ? 0 : e * step(0.68, 0.8, y) * step(1.02, 0.94, y); }), 70);
   const up = normals(pos, f); for (let v = 0; v < count; v += 1) if (off[v]) for (let k = 0; k < 3; k += 1) pos[v * 3 + k] += up[v * 3 + k] * off[v];
   // Every point of the foot goes straight out from the middle of the shoe to its surface, so toes disappear.
   const s = Math.sin(TOE), c = Math.cos(TOE), at = new Map<number, number[]>();

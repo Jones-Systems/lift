@@ -68,6 +68,6 @@ function Resting({ live }: { live: Live }) {
 function Said({ warm, calm, children }: { warm: boolean; calm: boolean; children: React.ReactNode }) {
   const l = useLight(), [move] = useState<CSSAnimationKeyframes>((): CSSAnimationKeyframes => warm
     ? { from: { transform: [{ scale: 0.9 }], backgroundColor: l.actionSoft }, '40%': { transform: [{ scale: 1.045 }], backgroundColor: l.actionSoft }, to: { transform: [{ scale: 1 }], backgroundColor: l.plate } }
-    : { from: { transform: [{ translateX: -14 }], backgroundColor: l.signalSoft }, '28%': { transform: [{ translateX: 0 }], backgroundColor: l.signalSoft }, to: { transform: [{ translateX: 0 }], backgroundColor: l.plate } });
+    : { from: { transform: [{ translateX: -14 }], backgroundColor: l.actionSoft }, '28%': { transform: [{ translateX: 0 }], backgroundColor: l.actionSoft }, to: { transform: [{ translateX: 0 }], backgroundColor: l.plate } });
   return <Animated.View testID="just-logged" style={[{ borderRadius: l.round.inner, paddingHorizontal: space.medium, paddingVertical: space.snug, minHeight: size.touch, justifyContent: 'center', backgroundColor: l.plate }, !calm && { animationName: move, animationDuration: warm ? 620 : 760, animationTimingFunction: warm ? 'ease-out' : 'cubic-bezier(0.2, 0.9, 0.25, 1)' as never }]}>{children}</Animated.View>;
 }

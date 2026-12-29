@@ -52,7 +52,7 @@ export function Today() {
         <View style={{ position: 'absolute', right: -space.roomy, bottom: -space.small }}><Figure move={item.move} width={Math.round(width * 0.62)} height={figure} air="none" turn /></View>
         <View style={{ width: during ? '46%' : say('100%', '52%'), gap: space.tight }} pointerEvents="none">
           {during ? <><T kind="note" soft>{live.pausedAt ? 'Paused at' : say('You have been going for', 'Elapsed')}</T><T kind="clock" accessibilityLabel={`${clock(elapsed(live, now))} minutes`}>{clock(elapsed(live, now))}</T><T kind="head">{MOVES[item.move].name}</T><T kind="label">Set {at!.set + 1} of {item.sets.length}</T><T soft>{entry(live, w, at).reps} reps, {load(entry(live, w, at))}</T></>
-            : say(<><T kind="note" soft>{when}</T><T kind={tight ? 'title' : 'hero'}>{w.warm}</T><T soft style={{ marginTop: space.snug, width: share.beside }}>{w.name}, about {w.minutes} minutes.</T></>,
+            : say(<><T kind="note" soft>{when}</T><T kind={tight ? 'title' : 'hero'} style={{ width: tight ? undefined : share.headline }}>{w.warm}</T><T soft style={{ marginTop: space.snug, width: share.beside }}>{w.name}, about {w.minutes} minutes.</T></>,
               <><T kind="note" soft>{when}</T><View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.snug }}><Num kind="big" text={String(w.minutes)} /><T kind="label" soft>min</T></View><T kind="head">{w.name}</T><T soft>{w.items.length} exercises, {setCount(w)} sets</T></>)}
         </View>
       </View>

@@ -17,8 +17,8 @@ export function trackOf(id: string): Track {
 }
 /** Where the camera stands: round the body, then up. It shows the way the body moves and the muscles that do it, in both finishes. */
 const ANGLES: Record<string, [number, number]> = {
-  'back-squat': [1, 0.12], 'bent-over-row': [2.3, 0.2], 'push-up': [0.9, 0.13], 'calf-raise': [2.45, 0.08], deadlift: [2.15, 0.12], 'overhead-press': [0.55, 0.05],
-  'pull-up': [2.5, 0.04], 'reverse-lunge': [1.25, 0.1], 'bench-press': [2.4, 0.42], 'romanian-deadlift': [2.15, 0.12], 'lateral-raise': [0.45, 0.08], 'biceps-curl': [0.7, 0.06],
+  'back-squat': [1, 0.12], 'bent-over-row': [2.05, 0.2], 'push-up': [0.9, 0.13], 'calf-raise': [2.45, 0.08], deadlift: [2.05, 0.12], 'overhead-press': [0.55, 0.05],
+  'pull-up': [2.5, 0.04], 'reverse-lunge': [1.25, 0.1], 'bench-press': [2.4, 0.42], 'romanian-deadlift': [2.0, 0.12], 'lateral-raise': [0.45, 0.08], 'biceps-curl': [0.7, 0.06],
 };
 export const angleOf = (id: string) => ANGLES[id] ?? [0.7, 0.1];
 /** The deepest or highest point of the rep, where a still picture says the most. A deadlift says it just off the floor. */

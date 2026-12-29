@@ -19,9 +19,9 @@ export const short = (n: number, room = true) => n >= 1000 ? `${room && n < 1000
 /** Round steps to read against, three at most. */
 export function steps(top: number): number[] { const raw = top / 3.6, ten = 10 ** Math.floor(Math.log10(raw || 1)), by = [1, 1.5, 2, 2.5, 5, 10].map(n => n * ten).find(n => n >= raw)!; return [1, 2, 3].map(n => n * by).filter(n => n <= top); }
 
-/** Everything a finger, the arrow keys and a screen reader need to move along a chart. */
+/** Everything a finger, the arrow keys and a screen reader need to move along a chart. Keys may step past the edge, to the weeks before or after. */
 function reachOf(count: number, chosen: number, choose: (n: number) => void, at: (x: number) => number, label: string, said: string): ViewProps {
-  const point = (e: GestureResponderEvent) => { const n = Math.min(count - 1, Math.max(0, at(e.nativeEvent.locationX))); if (n !== chosen) choose(n); }, by = (d: number) => choose(Math.min(count - 1, Math.max(0, chosen + d)));
+  const point = (e: GestureResponderEvent) => { const n = Math.min(count - 1, Math.max(0, at(e.nativeEvent.locationX))); if (n !== chosen) choose(n); }, by = (d: number) => choose(chosen + d);
   return {
     accessible: true, accessibilityRole: 'adjustable', accessibilityLabel: label, 'aria-valuemin': 0, 'aria-valuemax': count - 1, 'aria-valuenow': chosen, 'aria-valuetext': said, accessibilityActions: [{ name: 'increment' }, { name: 'decrement' }], onAccessibilityAction: e => by(e.nativeEvent.actionName === 'increment' ? 1 : -1),
     onStartShouldSetResponder: () => true, onMoveShouldSetResponder: () => true, onResponderGrant: point, onResponderMove: point, onResponderTerminationRequest: () => true,
@@ -49,7 +49,7 @@ export function Bars({ label, marks, chosen, onChoose, width, height, fine }: Pr
         return <View key={m.key} style={{ width: slot, alignItems: 'center' }}>
           {(wide || on || i === best) && all > 0 && <Animated.View style={{ width: slot + space.wide, marginBottom: space.hair, opacity: seen ? 1 : 0, transitionProperty: 'opacity', transitionDuration: 160, transitionDelay: wait }}><T kind={on ? 'label' : 'small'} color={on ? l.ink : l.soft} numberOfLines={1} center>{short(all, wide)}</T></Animated.View>}
           <View>
-            {m.extra > 0 && <Animated.View style={{ width: bar, height: h(m.extra), marginBottom: chart.seam, backgroundColor: on ? l.ink : l.soft, borderTopLeftRadius: corner, borderTopRightRadius: corner, borderBottomLeftRadius: space.hair, borderBottomRightRadius: space.hair, transitionProperty: ['height', 'backgroundColor'], transitionDelay: wait + (grown ? 0 : 120), ...travel }} />}
+            {m.extra > 0 && <Animated.View style={{ width: bar, height: h(m.extra), marginBottom: chart.seam, backgroundColor: l.second, borderTopLeftRadius: corner, borderTopRightRadius: corner, borderBottomLeftRadius: space.hair, borderBottomRightRadius: space.hair, transitionProperty: ['height', 'backgroundColor'], transitionDelay: wait + (grown ? 0 : 120), ...travel }} />}
             <Animated.View style={{ width: bar, height: all ? h(m.main) : space.tight, backgroundColor: !all ? l.track : on ? l.mark : l.markSoft, borderTopLeftRadius: m.extra ? space.hair : corner, borderTopRightRadius: m.extra ? space.hair : corner, borderBottomLeftRadius: space.tight, borderBottomRightRadius: space.tight, transitionProperty: ['height', 'backgroundColor'], transitionDelay: wait, ...travel }} />
           </View></View>; })}
     </View>

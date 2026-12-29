@@ -3,10 +3,10 @@
 /** Space between and inside things. */
 export const space = { none: 0, hair: 2, tight: 4, snug: 6, small: 8, cosy: 10, medium: 12, large: 14, page: 16, roomy: 18, wide: 22, broad: 20, huge: 28, vast: 40, figureTop: 92 } as const;
 /** Fixed sizes of marks, controls and pictures. */
-export const size = { line: 5, bar: 8, track: 14, dot: 10, icon: 20, mark: 26, badge: 34, touch: 48, tile: 52, control: 56, row: 60, field: 72, thumb: 84, picture: 116, column: 180, stage: 250 } as const;
+export const size = { line: 5, bar: 8, track: 14, dot: 10, icon: 20, segment: 44, mark: 26, badge: 34, touch: 48, tile: 52, control: 56, row: 60, field: 72, thumb: 84, picture: 116, column: 180, stage: 250 } as const;
 export const round = { line: 3, bar: 4, track: 7, mark: 13, small: 12, medium: 16, badge: 17, large: 22, touch: 24, control: 28, pill: 999 } as const;
 /** Shares of the width beside a figure. */
-export const share = { beside: '42%' } as const;
+export const share = { beside: '42%', headline: '64%' } as const;
 export const border = { thin: 1, firm: 2, chosen: 3 } as const;
 export const fade = { arriving: 0.35, off: 0.5, quiet: 0.7 } as const;
 /** Lettering: size and line height. */
