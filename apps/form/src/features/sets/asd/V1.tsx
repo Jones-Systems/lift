@@ -86,7 +86,7 @@ function Touch({ id, spot, children, wide, always, onTouch, same = true }: { id:
   const { look } = useForm(), live = spot.adjust || always, on = spot.open === id && same;
   return <Pressable testID={`spot-${id}`} disabled={!live} accessibilityRole={live ? 'button' : undefined} accessibilityHint={live ? 'Opens what you can change here' : undefined} accessibilityState={live ? { expanded: on } : undefined}
     onPress={() => { onTouch?.(); if (spot.open === id && !same) return; spot.toggle(id); }}
-    style={({ pressed }) => [st.row, { minHeight: 48, alignSelf: wide ? 'stretch' : 'flex-start', maxWidth: '100%', borderRadius: look.small, flexShrink: 1 }, spot.adjust && { backgroundColor: on ? look.wash : look.quiet, paddingHorizontal: 12, paddingVertical: 8 }, pressed && { opacity: 0.7 }]}>{children}</Pressable>;
+    style={({ pressed }) => [st.row, { minHeight: 48, alignSelf: wide ? 'stretch' : 'flex-start', maxWidth: '100%', borderRadius: look.small, flexShrink: always ? 0 : 1 }, spot.adjust && { backgroundColor: on ? look.wash : look.quiet, paddingHorizontal: 12, paddingVertical: 8 }, pressed && { opacity: 0.7 }]}>{children}</Pressable>;
 }
 function Under({ id, spot, children }: { id: Spot; spot: SpotState; children: ReactNode }) {
   return spot.open === id ? <Arrive style={{ gap: 12, paddingTop: 12, paddingBottom: 14 }}>{children}</Arrive> : null;
