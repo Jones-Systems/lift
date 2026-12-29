@@ -1,5 +1,5 @@
 // One state for all ten Today layouts, as plain functions, so every version behaves the same and can be tested without a screen.
-import { dayName, EVENTS, GROUPS, liftOf, longDay, minutesOf, MONTH, NOW, planFor, platesFor, setsIn, SNACKS, TODAY, WEEK, type DayKind, type Entry, type Group, type MoveId } from './data';
+import { clockOf, dayName, EVENTS, GROUPS, liftOf, longDay, minutesOf, MONTH, NOW, planFor, platesFor, setsIn, SNACKS, TODAY, WEEK, type DayKind, type Entry, type Group, type MoveId } from './data';
 
 export type StateName = 'ready' | 'going' | 'rest' | 'missed' | 'first' | 'snack' | 'done';
 export const STATE_NAMES: readonly StateName[] = ['ready', 'going', 'rest', 'missed', 'first', 'snack', 'done'];
@@ -17,7 +17,7 @@ export type State = {
   notice: { text: string; place: Place } | null; back: State | null; chat: Say[];
 };
 /** Where on the screen a change happened, so its message can stand there. */
-export type Place = 'plan' | 'week' | 'log' | 'snack' | 'chat';
+export type Place = 'plan' | 'week' | 'log' | 'snack' | 'chat' | 'time';
 
 export type Action =
   | { type: 'sheet'; sheet: Sheet } | { type: 'pick'; date: number }
@@ -80,7 +80,9 @@ export function reduce(s: State, a: Action): State {
     case 'minutes': return going || a.minutes === s.minutes ? s : keep(s, retime(s, a.minutes), 'plan', `${a.minutes} min, ${setsIn(planFor(a.minutes))} sets`);
     case 'swap': { const e = s.plan[a.index], to = liftOf(e.id).swap; if (s.plan.some((x) => x.id === to) || doneOf(s, a.index)) return s; const n = { ...s, plan: s.plan.map((x, i) => (i === a.index ? { ...x, id: to } : x)) }; return keep(s, a.index === s.move ? aim(n, s.move, s.set) : n, 'plan', `${liftOf(to).name} instead of ${liftOf(e.id).name.toLowerCase()}`); }
     case 'drop': { if (s.plan.length < 2 || going) return s; const plan = s.plan.filter((_, i) => i !== a.index); return keep(s, aim({ ...s, plan, minutes: minutesOf(plan) }, 0, 0), 'plan', `${liftOf(s.plan[a.index].id).name} left out today`); }
-    case 'at': return a.at === s.at ? s : { ...quiet(s), at: a.at };
+    case 'at': { // A drag passes through many times; one Undo goes back to where the block stood before it.
+      if (a.at === s.at) return s; const was = s.notice?.place === 'time' && s.back ? s.back : s; return a.at === was.at ? { ...quiet(s), at: a.at } : keep(was, { ...s, at: a.at }, 'time', `Moved to ${clockOf(a.at)}`);
+    }
     case 'move-to': { if (going || a.date <= TODAY || s.days[a.date] === 'planned') return s; return keep(s, { ...s, sheet: null, days: { ...s.days, [TODAY]: 'rest', [a.date]: 'planned' }, picked: a.date }, 'week', `Moved to ${longDay(a.date)}`); }
     case 'make-rest': return going ? s : keep(s, { ...s, sheet: null, days: { ...s.days, [TODAY]: 'rest' }, picked: TODAY }, 'week', 'Today is a rest day');
     case 'train-today': return keep(s, { ...s, sheet: null, days: { ...s.days, [TODAY]: 'planned' }, picked: TODAY }, 'week', 'Workout added to today');

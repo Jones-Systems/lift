@@ -47,19 +47,19 @@ export function Btn({ label, onPress, kind = 'main', icon, testID, style, disabl
     <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [k.btn, small && k.btnSmall, { backgroundColor: main ? look.accent : kind === 'soft' ? look.tile : look.panel }, pressed && k.pressed, disabled && k.off, style]}>
       {icon ? <Icon name={icon} size={18} color={main ? look.onAccent : look.ink} /> : null}
-      <T role={small ? 'bodyStrong' : 'button'} c={main ? 'on' : 'ink'} center>{label}</T>
+      <T role={small ? 'bodyStrong' : 'button'} cap={1.4} c={main ? 'on' : 'ink'} center>{label}</T>
     </Pressable>
   );
 }
 export function Link({ label, onPress, testID, style, c = 'accent', icon }: { label: string; onPress: () => void; testID?: string; style?: StyleProp<ViewStyle>; c?: Tone; icon?: IconName }) {
   const look = useLook();
-  return <Pressable testID={testID} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [k.link, pressed && k.pressed, style]}><T role="bodyStrong" c={c}>{label}</T>{icon ? <Icon name={icon} size={16} color={c === 'accent' ? look.accent : look.ink} /> : null}</Pressable>;
+  return <Pressable testID={testID} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [k.link, pressed && k.pressed, style]}><T role="bodyStrong" cap={1.5} c={c}>{label}</T>{icon ? <Icon name={icon} size={16} color={c === 'accent' ? look.accent : look.ink} /> : null}</Pressable>;
 }
 export function Chip({ label, on, onPress, testID, role = 'button', style }: { label: string; on?: boolean; onPress: () => void; testID?: string; role?: 'button' | 'radio'; style?: StyleProp<ViewStyle> }) {
   const look = useLook();
   return (
     <Pressable testID={testID} accessibilityRole={role} accessibilityState={role === 'radio' ? { checked: !!on } : undefined} onPress={onPress} style={({ pressed }) => [k.chip, { backgroundColor: on ? look.strong : look.tile }, pressed && k.pressed, style]}>
-      <T role="bodyStrong" c={on ? 'on' : 'ink'} center>{label}</T>
+      <T role="bodyStrong" cap={1.4} c={on ? 'on' : 'ink'} center>{label}</T>
     </Pressable>
   );
 }
@@ -137,7 +137,12 @@ export function Thumb({ id, size = 56, far = true, tone }: { id: MoveId; size?: 
   const look = useLook();
   return <View style={[k.thumb, { width: size, height: size, borderRadius: size * 0.3, backgroundColor: tone ?? look.tile }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Image source={stillArt[id][far ? 1 : 0]} resizeMode="contain" style={k.fill} /></View>;
 }
-export const Fig = (p: Omit<FigureProps, 'label' | 'ground'> & { label?: string; ground?: string }) => { const look = useLook(); return <Figure ground={look.stage} cloth={look.cloth} label={p.label ?? `3D figure showing the ${liftOf(p.move).name.toLowerCase()}`} {...p} />; };
+export const Fig = ({ under = 0, ...p }: Omit<FigureProps, 'label' | 'ground'> & { label?: string; ground?: string; /** Height of the status bar, when the figure runs up behind it. */ under?: number }) => {
+  const look = useLook(), { calm } = useApp(), [asked, setAsked] = useState<string | null>(null), on = asked === p.move;
+  const figure = <Figure ground={look.stage} cloth={look.cloth} label={p.label ?? `3D figure showing the ${liftOf(p.move).name.toLowerCase()}`} {...p} play={p.play && (!calm || on)} />;
+  // With less motion nothing plays by itself; the movement is one tap away.
+  return calm && p.play ? <View style={k.fill}>{figure}<View style={[k.playOnce, { top: under + 12 }]}><Btn small kind="white" label={on ? 'Stop' : 'Show me'} onPress={() => setAsked(on ? null : p.move)} testID="show-move" /></View></View> : figure;
+};
 export const work = (e: Entry): string => { const l = liftOf(e.id); return `${e.sets} × ${l.reps} · ${kgText(l.kg)}`; };
 export const lastText = (id: MoveId): string => { const l = liftOf(id); return `Last ${l.last.join(', ')}${l.lastKg ? ` at ${l.lastKg}` : ''}`; };
 export const Credit = ({ style }: { style?: StyleProp<ViewStyle> }) => <T role="tab" c="soft" style={[k.credit, style]}>3D body: Human Base Meshes, Blender Studio, CC0 1.0. Muscle map: BodyParts3D, © The Database Center for Life Science, CC BY-SA 2.1 JP, adapted.</T>;
@@ -270,7 +275,7 @@ export const k = StyleSheet.create({
   week: { flexDirection: 'row', paddingHorizontal: 12 }, day: { flex: 1, minHeight: 60, minWidth: 44, borderRadius: 16, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, gap: 1 }, mark: { width: 20, height: 5, borderRadius: 3, marginTop: 3 },
   dayLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingVertical: 8 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, borderRadius: 24, paddingLeft: 16, paddingRight: 12 },
-  thumb: { overflow: 'hidden', padding: 2 }, credit: { paddingHorizontal: 20, paddingVertical: 12 },
+  thumb: { overflow: 'hidden', padding: 2 }, playOnce: { position: 'absolute', right: 12 }, credit: { paddingHorizontal: 20, paddingVertical: 12 },
   sets: { flexDirection: 'row', gap: 6 }, set: { flex: 1, minHeight: 36, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, setTall: { minHeight: 48, borderRadius: 16 },
   letters: { flexDirection: 'row', gap: 14 }, letter: { width: 52 }, letterText: { fontSize: 34, lineHeight: 38 },
   pad: { paddingHorizontal: 16, paddingTop: 12, gap: 12, borderTopLeftRadius: 28, borderTopRightRadius: 28 }, steps: { flexDirection: 'row', gap: 10 }, stepsBig: { gap: 8 }, step: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, stepMid: { flex: 1, alignItems: 'center', minWidth: 0 },

@@ -51,5 +51,5 @@ export function TalkWork() {
 }
 const v = StyleSheet.create({
   thread: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 12, gap: 12 }, toEnd: { flexGrow: 1, justifyContent: 'flex-end' }, said: { paddingHorizontal: 6 }, card: { padding: 16, gap: 4 }, line: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }, tiles: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }, tile: { alignItems: 'center', gap: 2 }, go: { flexDirection: 'row', gap: 10, marginTop: 8 }, foot: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6 },
-  about: { paddingBottom: 6, paddingLeft: 4 }, mine: { alignSelf: 'flex-end', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 9 }, next: { flexDirection: 'row', gap: 14, padding: 14, alignItems: 'center' }, nextIn: { gap: 3 }, offers: { flexDirection: 'row', gap: 8 }, flat: { borderTopLeftRadius: 0, borderTopRightRadius: 0, paddingTop: 0 },
+  about: { paddingBottom: 6, paddingLeft: 4 }, mine: { alignSelf: 'flex-end', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 9 }, next: { flexDirection: 'row', gap: 14, padding: 14, alignItems: 'center' }, nextIn: { gap: 3 }, offers: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, flat: { borderTopLeftRadius: 0, borderTopRightRadius: 0, paddingTop: 0 },
 });

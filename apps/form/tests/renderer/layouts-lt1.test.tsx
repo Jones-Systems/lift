@@ -41,6 +41,11 @@ describe('the shared state', () => {
     expect([moved.days[TODAY], moved.days[8]]).toEqual(['rest', 'planned']);
     expect(run(moved, { type: 'undo' }).days).toEqual(s.days);
   });
+  test('a drag through several times is taken back with one undo', () => {
+    const s = initial('ready', T0), moved = run(run(s, { type: 'at', at: s.at + 15 }), { type: 'at', at: s.at + 30 });
+    expect([moved.at, moved.notice?.place]).toEqual([s.at + 30, 'time']);
+    expect(run(moved, { type: 'undo' }).at).toBe(s.at);
+  });
   test('every set leads to the end, and the week counts them', () => {
     let s = run(initial('ready', T0), { type: 'start', now: T0 });
     const before = weekLoad(s).Chest.done;

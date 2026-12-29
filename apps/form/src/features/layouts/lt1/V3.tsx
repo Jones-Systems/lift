@@ -30,15 +30,15 @@ export function MonthToday() {
 }
 /** Two halves side by side: the person on the left, what to think about on the right. The movements run along the bottom of them. */
 export function SplitWork() {
-  const { s, act, low } = useApp(), look = useLook(), l = liftOf(s.plan[s.move].id);
+  const { s, act, low, big } = useApp(), look = useLook(), l = liftOf(s.plan[s.move].id);
   return (
     <View style={[k.fill, { backgroundColor: look.page }]} testID="work">
       <WorkHead />
       <View style={[k.grow, v.split]}>
-        <View style={[v.half, { backgroundColor: look.stage, borderRadius: look.radius }]}><Fig move={l.id} play={s.pausedAt === null} bare={!l.kg} zoom={0.78} testID="figure" /></View>
+        {big ? null : <View style={[v.half, { backgroundColor: look.stage, borderRadius: look.radius }]}><Fig move={l.id} play={s.pausedAt === null} bare={!l.kg} zoom={0.78} testID="figure" /></View>}
         <View style={[k.grow, v.words]}>
           <H>{l.name}</H>{l.cues.map((c, i) => <T key={c} role={i ? 'body' : 'bodyStrong'}>{c}</T>)}
-          <Plates kg={s.kg} bar={l.bar} style={v.plates} />{low ? null : <T role="meta" c="soft">{s.first ? '' : lastText(l.id)}</T>}
+          <Plates kg={s.kg} bar={l.bar} style={v.plates} />{low || big ? null : <T role="meta" c="soft">{s.first ? '' : lastText(l.id)}</T>}
         </View>
       </View>
       <View style={v.strip}>{s.plan.map((e, i) => <Pressable key={i} testID={`go-${i}`} accessibilityRole="button" accessibilityState={{ selected: i === s.move }} accessibilityLabel={liftOf(e.id).name} onPress={() => act({ type: 'goto', move: i })} style={({ pressed }) => [v.pick, i === s.move && { backgroundColor: look.panel }, pressed && k.pressed]}><Thumb id={e.id} size={low ? 38 : 48} tone="transparent" /><T role="caption" cap={1.2} c="soft" style={look.number}>{`${s.log.filter((q) => q.move === e.id).length}/${e.sets}`}</T></Pressable>)}</View>

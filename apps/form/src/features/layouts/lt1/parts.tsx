@@ -159,7 +159,7 @@ export function SnackView() {
   useEffect(() => { if (over) act({ type: 'snack-end', done: true }); }, [over, act]);
   return (
     <View style={[k.fill, { backgroundColor: look.page }]} testID="snack-screen">
-      <View style={{ height: Math.round(size.height * 0.46) }}><Fig move={x.move} bare play={s.snack?.left === null} testID="figure" /><View style={[p.snackTop, { top }]}><Round icon="x" label="Stop without recording" size={48} tone={look.panel} onPress={() => act({ type: 'snack-end', done: false })} testID="snack-stop" /></View></View>
+      <View style={{ height: Math.round(size.height * 0.46) }}><Fig move={x.move} under={top} bare play={s.snack?.left === null} testID="figure" /><View style={[p.snackTop, { top }]}><Round icon="x" label="Stop without recording" size={48} tone={look.panel} onPress={() => act({ type: 'snack-end', done: false })} testID="snack-stop" /></View></View>
       <View style={[k.grow, k.gutter, p.snackBody]}>
         <View><T role="bodyStrong" c="soft">{`${x.name} · Bodyweight`}</T><Num size={76} label={`${left} seconds left`}>{mmss(left)}</Num><Bar share={left / x.seconds} /></View>
         <View style={p.cues}>{l.cues.map((c) => <T key={c}>{c}</T>)}</View>
