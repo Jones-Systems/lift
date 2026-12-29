@@ -2,7 +2,9 @@
 
 The copied native app retains its [upstream MIT notice](apps/form/UPSTREAM-LICENSE).
 Native font files retain adjacent OFL license files and their
-[manifest](apps/form/assets/fonts/manifest.json). Website font files retain their
+[manifest](apps/form/assets/fonts/manifest.json). The onboarding design in
+`apps/form/src/features/onboarding-questions/fonts/` carries Latin subsets of Source Serif 4
+with its adjacent OFL license. Website font files retain their
 adjacent OFL notices in `apps/form-website/public/`.
 
 Generated icons retain the [Lucide and Feather notices](design/form-onboarding/v1/assets/icons/LUCIDE-LICENSE.txt).

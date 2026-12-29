@@ -1,0 +1,102 @@
+{
+  "code": "ON17",
+  "new": true,
+  "title": "Onboarding: A few good questions",
+  "state": "ready",
+  "summary": "Eight well-set questions, one to a screen, with honest reasons between them, then a plan you can question and change.",
+  "changes": [
+    "No pictures or decoration: only words, one full-screen tone, and slow light that crosses the screen when the page changes.",
+    "Each answer replies where you tapped it and says what it changes, with a small question mark that opens the study behind it.",
+    "Three quiet screens between the questions show what life could look like, how a study becomes a rule, and what nobody can know.",
+    "The first plan is a sentence. Tap its underlined words to see why, or to change them.",
+    "Movements can be opened, swapped or left out, with Undo beside the change. Each has a version that needs no equipment.",
+    "The first workout is named and listed before you start it. How each set felt sets where the next one begins."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    {
+      "title": "Welcome",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=welcome"
+    },
+    {
+      "title": "Is this comfortable to read?",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=read"
+    },
+    {
+      "title": "What you want",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=want"
+    },
+    {
+      "title": "What it could look like",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=life"
+    },
+    {
+      "title": "Experience",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=experience"
+    },
+    {
+      "title": "Days a week",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=days"
+    },
+    {
+      "title": "Minutes a session",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=minutes"
+    },
+    {
+      "title": "How a study becomes a rule",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=study"
+    },
+    {
+      "title": "Place and equipment",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=place"
+    },
+    {
+      "title": "Anything to be careful with",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=careful"
+    },
+    {
+      "title": "New, severe or getting worse",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=check"
+    },
+    {
+      "title": "Get that checked first",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=pause"
+    },
+    {
+      "title": "Your health",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=heart"
+    },
+    {
+      "title": "Ask your clinician first",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=clinician"
+    },
+    {
+      "title": "Age",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=age"
+    },
+    {
+      "title": "What nobody can know",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=honest"
+    },
+    {
+      "title": "Your first plan",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=plan"
+    },
+    {
+      "title": "Keep your plan",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=save"
+    },
+    {
+      "title": "Before the first workout",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=first"
+    },
+    {
+      "title": "In the first workout",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=workout"
+    },
+    {
+      "title": "Not today",
+      "path": "?gallery=1&page=onboarding-questions&chrome=0&state=later"
+    }
+  ]
+}
