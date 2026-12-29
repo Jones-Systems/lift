@@ -26,7 +26,7 @@ const SHEET = `
 .v9.wide .huge{font-size:3.5rem}
 .v9 .wide-bars{display:flex;align-items:flex-end;gap:2px;height:11rem;touch-action:pan-y;cursor:crosshair;user-select:none}
 .v9.wide .wide-bars{height:max(11rem,min(17rem,calc(100vh - 34rem)))}
-.v9 .wide-bars i{position:relative;flex:1;height:100%;display:flex;align-items:flex-end;padding-inline:max(0px,min(14%,.5rem))}
+.v9 .wide-bars i{position:relative;flex:1;height:100%;display:flex;align-items:flex-end;padding-inline:min(1%,.5rem)}
 .v9 .wide-bars i::before{content:"";width:100%;height:max(2px,var(--v));background:var(--mid);border-radius:4px 4px 0 0;transition:height .35s ease-out,background .12s}
 .v9 .wide-bars i:hover::before{background:color-mix(in srgb,var(--mid),var(--ink) 35%)}
 .v9 .wide-bars i.in::before{background:var(--go)}

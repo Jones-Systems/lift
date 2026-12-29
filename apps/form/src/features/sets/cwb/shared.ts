@@ -128,6 +128,8 @@ export function plotOf(r: Report): Plot {
   return { form: 'lines', labels: LIFT_MONTHS, unit: 'lb', series: LIFTS_FOR[r.focus].map((lift) => ({ name: LIFT_NAMES[lift], values: LIFTS[lift].best, days: LIFTS[lift].days })) };
 }
 
+/** Keeps a weight and its unit on one line. */
+const tie = (text: string) => text.replace(/ lb/g, '\u00a0lb');
 export type Told = Readonly<{ title: string; big: string; bigNote: string; say: string; care?: string }>;
 /** Says only what the log holds: totals, highs and lows, and first against last. Never a forecast or a verdict. */
 export function tell(r: Report): Told {
@@ -135,7 +137,7 @@ export function tell(r: Report): Told {
   if (plot.form === 'lines') {
     const said = plot.series.map((s) => (s.values[0] === s.values[5] ? `${s.name} stayed at ${s.values[5]} lb.` : `${s.name} went from ${s.values[0]} lb in July to ${s.values[5]} lb in December.`));
     const thin = plot.series.flatMap((s) => s.days.map((days, i) => ({ days, name: s.name, month: LIFT_MONTHS[i] }))).find((m) => m.days < 2);
-    return { title, big: `${plot.series[0].values[5]} lb`, bigNote: `${plot.series[0].name.toLowerCase()}, 8 reps`, say: `${said.join(' ')} These are your heaviest sets of 8 each month.`,
+    return { title, big: `${plot.series[0].values[5]} lb`, bigNote: `${plot.series[0].name.toLowerCase()}, 8 reps`, say: tie(`${said.join(' ')} These are your heaviest sets of 8 each month.`),
       ...(thin ? { care: `${thin.name} was logged on only one day in ${LONG_MONTHS[thin.month]}, so read that month lightly.` } : {}) };
   }
   if (plot.form === 'rows') {
@@ -145,7 +147,7 @@ export function tell(r: Report): Told {
   const total = sum(plot.values), lastValue = plot.values[plot.values.length - 1];
   if (plot.form === 'dots') return { title, big: `${total}`, bigNote: `days in ${SPAN_NAMES[r.span]}`, say: `You did alignment work on ${total} days in ${SPAN_NAMES[r.span]}, ${lastValue} of them this week.` };
   const top = Math.max(...plot.values), at = plot.labels[plot.values.indexOf(top)];
-  if (r.what === 'lifted') return { title, big: `${fmt(lastValue)} lb`, bigNote: 'this week', say: `${fmt(lastValue)} lb this week. The most in ${SPAN_NAMES[r.span]} was ${fmt(top)} lb, the week of ${at}.` };
+  if (r.what === 'lifted') return { title, big: `${fmt(lastValue)} lb`, bigNote: 'this week', say: tie(`${fmt(lastValue)} lb this week. The most in ${SPAN_NAMES[r.span]} was ${fmt(top)} lb, the week of ${at}.`) };
   return { title, big: `${lastValue}`, bigNote: 'minutes this week', say: `${fmt(total)} minutes in ${SPAN_NAMES[r.span]}, about ${Math.round(total / r.span)} a week.` };
 }
 

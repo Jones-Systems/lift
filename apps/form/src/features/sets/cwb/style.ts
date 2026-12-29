@@ -80,7 +80,8 @@ export const BASE_CSS = `
 .cwb .read{min-height:1.5rem;font-size:1rem;line-height:1.5;color:var(--soft)}
 .cwb .read b{color:var(--ink)}
 .cwb .bars{display:flex;align-items:flex-end;gap:2px;height:var(--tall,8rem)}
-.cwb .bars i{flex:1;height:100%;display:flex;align-items:flex-end;padding-inline:max(0px,min(12%,.375rem))}
+.cwb :is(.bars,.dots,.wide-bars) i{min-width:0}
+.cwb .bars i{flex:1;height:100%;display:flex;align-items:flex-end;padding-inline:min(1%,.375rem)}
 .cwb .bars i::before{content:"";display:block;width:100%;height:max(2px,var(--v));background:var(--mid);border-radius:4px 4px 0 0;transition:height .4s ease-out,background .12s}
 .cwb .bars i.now::before{background:var(--go)}
 .cwb .bars i.at::before{background:var(--ink)}
@@ -116,7 +117,7 @@ export const BASE_CSS = `
 .cwb.slim .days>*{flex:none;display:grid;grid-template-columns:.375rem 4.25rem minmax(0,1fr) auto;gap:0 .75rem;align-items:center;font-size:1.0625rem}
 .cwb.slim .days .bar{height:100%;min-height:1.75rem;margin:0}
 .cwb .ends{justify-content:flex-end}
-.cwb.slim .ends{justify-content:flex-start}
+.cwb.slim .ends{justify-content:flex-start;padding-bottom:1.25rem!important}
 .cwb .stacks{display:grid;gap:2.5rem}
 .cwb.wide .stacks{grid-template-columns:var(--split,1fr 1fr);gap:0 var(--gap,3.5rem);align-items:start}
 .cwb .stacks>div{display:flex;flex-direction:column;gap:2.25rem;min-width:0}

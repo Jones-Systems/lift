@@ -140,7 +140,7 @@ function Reading({ plot, label, style, plain }: { plot: Exclude<Plot, { form: 'r
   const said = at === null ? null : plot.form === 'lines'
     ? <><b>{plot.labels[at]}</b>: {plot.series.map((s) => `${s.name.toLowerCase()} ${s.values[at]} lb, ${s.days[at]} ${s.days[at] === 1 ? 'day' : 'days'}`).join('; ')}</>
     : <><b>{plot.values[at] === 0 && plot.form === 'bars' ? 'No sessions' : `${fmt(plot.values[at])} ${plot.unit}`}</b>, week of {plot.labels[at]}</>;
-  const reach = plain ? {} : props;
+  const reach = plain ? {} : props, few = !useWide() && parseFloat(getComputedStyle(document.documentElement).fontSize) > 24;
   return (
     <div className="plot" style={style}>
       {plain ? null : <div className="read" aria-live="polite">{said}</div>}
@@ -149,8 +149,8 @@ function Reading({ plot, label, style, plain }: { plot: Exclude<Plot, { form: 'r
           <div className="dots">{plot.values.map((value, i) => (
             <i key={i} className={`${i === count - 1 ? 'now' : ''} ${i === at ? 'at' : ''}`}>{value ? Array.from({ length: value }, (_, n) => <u key={n} />) : <u className="none" />}</i>
           ))}</div>
-        ) : <Lines plot={plot} at={at} />}
-        {plot.form === 'lines' ? <div className="axis" aria-hidden="true" style={{ marginInline: '.5rem' }}>{plot.labels.map((month) => <span key={month}>{month}</span>)}</div> : <Axis labels={plot.labels} />}
+        ) : <Lines plot={plot} at={at} few={few} />}
+        {plot.form === 'lines' ? <div className="axis" aria-hidden="true" style={{ marginInline: '.5rem' }}>{plot.labels.filter((_, i) => !few || i === 0 || i === count - 1).map((month) => <span key={month}>{month}</span>)}</div> : <Axis labels={plot.labels} />}
       </div>
     </div>
   );
@@ -159,7 +159,7 @@ function Bars({ values, at }: { values: readonly number[]; at: number | null }) 
   const top = Math.max(...values, 1);
   return <div className="bars">{values.map((value, i) => <i key={i} className={`${i === values.length - 1 ? 'now' : ''} ${i === at ? 'at' : ''}`} style={css({ '--v': `${(value / top) * 100}%` })} />)}</div>;
 }
-function Lines({ plot, at }: { plot: Extract<Plot, { form: 'lines' }>; at: number | null }) {
+function Lines({ plot, at, few }: { plot: Extract<Plot, { form: 'lines' }>; at: number | null; few?: boolean }) {
   const all = plot.series.flatMap((s) => s.values), low = Math.min(...all), high = Math.max(...all), pad = (high - low) * 0.12 || 5;
   const x = (i: number) => (i / (plot.labels.length - 1)) * 100, y = (value: number) => 100 - ((value - low + pad) / (high - low + pad * 2)) * 100;
   return (
@@ -172,7 +172,7 @@ function Lines({ plot, at }: { plot: Extract<Plot, { form: 'lines' }>; at: numbe
         return (
           <span key={`${s.name}-${i}`}>
             {end || i === at ? <span className={`pt ${n ? 'open' : ''}`} style={{ left: `${x(i)}%`, top: `${y(value)}%`, background: LINE_COLORS[n] }} /> : null}
-            {end ? <span className={`lab ${i ? 'end' : ''}`} style={{ left: `${x(i)}%`, top: `${y(value)}%` }}>{i ? `${value} lb` : `${s.name}, ${value} lb`}</span> : null}
+            {end ? <span className={`lab ${i ? 'end' : ''}`} style={{ left: `${x(i)}%`, top: `${y(value)}%` }}>{i ? `${value} lb` : few ? s.name : `${s.name}, ${value} lb`}</span> : null}
           </span>
         );
       }))}

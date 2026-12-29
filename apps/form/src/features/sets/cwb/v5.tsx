@@ -47,6 +47,7 @@ const SHEET = `
 .v5 .line.head{font-family:var(--title);font-variation-settings:"wght" 520;font-size:1.625rem;line-height:1.3;flex:1}
 .v5 .line:empty::before{content:attr(data-hint);color:var(--soft)}
 .v5 .live{font:inherit;font-family:var(--t6);color:var(--go);display:inline;padding:.125rem .375rem;margin:0 -.0625rem;border-radius:.5rem;background:color-mix(in srgb,var(--quiet),transparent 25%);cursor:pointer;user-select:all;white-space:nowrap}
+.v5.slim .live{display:inline-block;max-width:100%;white-space:normal}
 .v5 .live:hover,.v5 .live.on{background:var(--go);color:var(--on)}
 .v5 .live.wait{font-family:var(--t4);color:var(--soft);background:none;box-shadow:inset 0 -2px 0 var(--mid)}
 .v5 .chartblock{position:relative;padding:.75rem 0 1.25rem;display:flex;flex-direction:column;gap:.5rem}

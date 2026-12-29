@@ -46,7 +46,7 @@ const SHEET = `
 .v7 .check li{padding:.25rem 0 .25rem 1.75rem;position:relative}
 .v7 .check li svg{position:absolute;left:0;top:.5rem;color:var(--go)}
 .v7 .onlink{background:var(--quiet);border-radius:1.25rem;padding:1.25rem;display:flex;flex-direction:column;gap:.75rem;align-items:flex-start}
-@media print{@page{margin:14mm}body *{visibility:hidden!important}.v7 .paper,.v7 .paper *{visibility:visible!important}.v7 .paper{position:fixed;inset:0;max-width:none;box-shadow:none;padding:0!important}.v7 .paper .tools,.v7 .paper .free,.v7 .paper .undo{display:none!important}}
+@media print{@page{margin:14mm}html{font-size:12px!important}.v7 .paper,.v7 .paper *{print-color-adjust:exact;-webkit-print-color-adjust:exact}.v7 .paper .plot{--tall:5.5rem!important}.v7 .paper .btn{display:none!important}body *{visibility:hidden!important}.v7 .paper,.v7 .paper *{visibility:visible!important}.v7 .paper{position:fixed;inset:0;max-width:none;box-shadow:none;padding:0!important}.v7 .paper .tools,.v7 .paper .free,.v7 .paper .undo{display:none!important}}
 `;
 
 export function V7({ state }: VersionProps) {

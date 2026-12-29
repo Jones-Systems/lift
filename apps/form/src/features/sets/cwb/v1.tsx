@@ -19,7 +19,9 @@ const SHEET = `
 .v1 .beside{display:flex;flex-direction:column;gap:2.25rem;min-width:0}
 .v1 .size{display:flex;gap:.25rem;margin-right:-.75rem}
 .v1 .size .btn{margin:0;padding-inline:.75rem}
-.v1 .trying{padding:.375rem .5rem .375rem 1.125rem}
+.v1 .trying{padding:.25rem .5rem .25rem 1.125rem;gap:0 .75rem}
+.v1 .trying>span:first-child{padding-block:.625rem}
+.v1 .trying button:first-child{margin-left:-.75rem}
 .v1 .lines{display:grid;gap:.125rem 4.5rem}
 .v1.wide .also{columns:2;column-gap:4.5rem}
 .v1 .line{break-inside:avoid;border-radius:1rem;margin-inline:-.75rem;padding:.125rem .75rem}
@@ -50,8 +52,14 @@ function headline(id: PieceId, empty: boolean): string {
   if (plot.form === 'dots') return `Alignment work on ${week.alignment} days this week.`;
   return report.what === 'minutes' ? `${week.minutes} minutes this week, in ${week.sessions} sessions.` : `${tell(report).big} this week, in ${week.sessions} sessions.`;
 }
+/** What the headline has not said already. */
+function under(id: PieceId): string {
+  const report = reportOf(id); if (!report || report.what === 'sets') return '';
+  const { say } = tell(report);
+  return report.what === 'minutes' || report.what === 'alignment' ? say : say.slice(say.indexOf('. ') + 2);
+}
 function fact(id: PieceId, empty: boolean): string {
-  if (empty) return id === 'coach' ? 'has a first question' : id === 'week' ? 'shows once you have a plan' : 'starts with your first session';
+  if (empty) return id === 'coach' ? 'has a first question' : id === 'week' ? 'shows once you have a plan' : id === R.strength ? 'needs two months with the same lift' : 'starts with your first session';
   if (id === 'next') return `${NEXT.title}, tomorrow`;
   if (id === 'week') return '3 sessions, 3 days of alignment work';
   if (id === 'coach') return `Stay at ${LIFTS.bench.best[5]} lb tomorrow?`;
@@ -105,10 +113,11 @@ export function V1({ state }: VersionProps) {
           <div className="front">
             <section className="story first" key={lead} style={slot(lead)} aria-label={nameOf(lead)}>
               <div className="over"><p className="soft">{empty ? 'Sunday, December 27' : nameOf(lead)}{state === 'later' && lead === R.pressing && !trying ? ', first on your page since December 6' : ''}</p>{size(lead, false, true)}</div>
-              <h1 className="head">{headline(lead, empty)}</h1>
+              <h1 className="head">{headline(lead, empty).replace(/ lb/g, '\u00a0lb')}</h1>
               {note(lead)}
               {empty ? <p className="say">This page sets itself from your first session on. The biggest place goes to what you want to see first, and you can change that whenever you like.</p> : null}
-              <Piece id={lead} empty={empty} quiet tall={wide ? '15rem' : '9rem'} onPlan={() => site.go('coach')} />
+              {empty || !under(lead) ? null : <p className="say">{under(lead)}</p>}
+              <Piece id={lead} empty={empty} quiet brief tall={wide ? '15rem' : '9rem'} onPlan={() => site.go('coach')} />
               {empty ? <div><Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn></div> : null}
             </section>
             <div className="beside">
