@@ -6,7 +6,7 @@ import { Noted, PhoneClash, Row1, setsWord, useDay, WristClash } from './bits';
 import { SetRows } from './v1';
 import { Page, WristButton, WristScreen } from './shells';
 import { useHands, useSide, useTwl, type Take } from './store';
-import { STANDARD } from './tokens';
+import { STANDARD, stroke } from './tokens';
 import { Box, Button, I, Level, P, Tap, useLook, W } from './ui';
 
 function Wrist() {
@@ -104,7 +104,7 @@ function Form() {
       foot={on ? <><Button say={x.busy ? 'Back to the watch' : 'Start Full body'} on={() => { if (!x.busy) act({ t: 'start' }); go('wrist'); }} id="form-start" /><Button say="Turn everything off" plain id="turn-off" on={() => act({ t: 'parts', parts: { watch: false, lock: false, home: false }, text: 'All off. Form works the same.' })} /></> : <Button say="Turn on taps" id="turn-on" on={all} />}>
       <Noted kinds={['parts']} />
       <Box g={4}>{when.map(([k, name, about]) => <Row1 key={k} id={`tap-${k}`} name={name} about={about} on={on && prefs[`tap-${k}`] !== 'off'} change={(v) => { if (!on) all(); setPref(`tap-${k}`, v ? 'on' : 'off'); if (v) feel(about.toLowerCase()); }} />)}</Box>
-      {on ? <Box g={4} pt={10} style={{ borderTopWidth: 1, borderTopColor: look.line }}><Row1 name="On the lock screen as well" on={s.parts.lock} change={(v) => act({ t: 'parts', parts: { lock: v } })} /><Row1 name="What comes next, on other days" on={s.parts.home} change={(v) => act({ t: 'parts', parts: { home: v } })} /></Box> : null}
+      {on ? <Box g={4} pt={10} style={{ borderTopWidth: stroke.divider, borderTopColor: look.line }}><Row1 name="On the lock screen as well" on={s.parts.lock} change={(v) => act({ t: 'parts', parts: { lock: v } })} /><Row1 name="What comes next, on other days" on={s.parts.home} change={(v) => act({ t: 'parts', parts: { home: v } })} /></Box> : null}
     </Page>
   );
 }

@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { Icon, type IconName } from '../../shared/icons';
-import { PHONE_LARGER, PHONE_TEXT, WATCH_TEXT, type Look, type PhoneSize, type WatchSize } from './tokens';
+import { PHONE_LARGER, PHONE_TEXT, state, WATCH_TEXT, type Look, type PhoneSize, type WatchSize } from './tokens';
 
 export const web = Platform.OS === 'web' && typeof window !== 'undefined';
 export const asked = (name: string): string | null => { try { return web ? new URLSearchParams(window.location.search).get(name) : null; } catch { return null; } };
@@ -50,7 +50,7 @@ export function Tap(q: TapProps) {
   return (
     <Pressable testID={q.id} accessibilityRole={as} accessibilityLabel={q.say} accessibilityHint={q.hint} disabled={q.off} hitSlop={q.slop} onPress={q.on} onLongPress={q.hold} delayLongPress={320}
       accessibilityState={{ disabled: q.off, ...(as === 'button' || as === 'link' ? (q.picked === undefined ? {} : { selected: q.picked }) : { checked: !!q.picked }) }}
-      style={({ pressed }) => [boxStyle(q), q.style, pressed && !q.off ? { opacity: 0.7, transform: [{ scale: 0.98 }] } : null]}>
+      style={({ pressed }) => [boxStyle(q), q.style, pressed && !q.off ? { opacity: state.pressed, transform: [{ scale: 0.98 }] } : null]}>
       {q.children}
     </Pressable>
   );

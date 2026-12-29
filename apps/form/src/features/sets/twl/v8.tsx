@@ -5,7 +5,7 @@ import { clockText, didText, loadText, setText, MOVES, type Row } from './logic'
 import { Noted, PhoneClash, Row1, setsWord, useCovered, useDay, WristClash } from './bits';
 import { Activity, Page, WristButton, WristScreen } from './shells';
 import { useHands, useSide, useTwl, type Take } from './store';
-import { CLINICAL } from './tokens';
+import { CLINICAL, space } from './tokens';
 import { BIG, Box, Button, I, Level, P, Tap, useLook, W } from './ui';
 
 /** What the crown is turning. In a rest it can also be the last set, so a number is put right from the wrist while watching the board. */
@@ -47,7 +47,7 @@ function Strip() {
       {x.resting ? (
         <Box row a="center" j="between"><P s={size} num tight c={lit('rest')}>{clockText(t.left)}</P>{last ? <Box a="end"><P s="small" soft tight>{s.note?.kind === 'fix' ? 'Changed' : 'Last set'}</P><P s="head" num tight c={lit('last')}>{covered ? 'Logged' : didText(last.did!)}</P></Box> : null}</Box>
       ) : covered ? <Box minH={84} j="center"><P s="big" tight num>{setText(row)}</P></Box> : (
-        <Box row a="baseline" g={8}><P s={size} num tight c={lit('reps')}>{t.draft.reps}</P><P s="head" soft tight>reps</P>{row.plan.load ? <><P s={size} num tight c={lit('load')} style={{ marginLeft: 8 }}>{t.draft.load}</P><P s="head" soft tight>lb</P></> : null}</Box>
+        <Box row a="baseline" g={8}><P s={size} num tight c={lit('reps')}>{t.draft.reps}</P><P s="head" soft tight>reps</P>{row.plan.load ? <><P s={size} num tight c={lit('load')} style={{ marginLeft: space.s8 }}>{t.draft.load}</P><P s="head" soft tight>lb</P></> : null}</Box>
       )}
       {x.resting ? <Box h={6} r={3} bg={look.quiet} hide><Level share={x.share} bg={look.action} h={6} r={3} slow /></Box> : <Progress rows={t.rows} at={t.at} />}
     </Box>
@@ -79,7 +79,7 @@ function Form() {
     <Page title="Board and remote" lead="The phone shows big numbers. The watch changes them." foot={<>{on ? <Button say={x.busy ? 'Back to the remote' : 'Start Full body'} id="form-start" on={() => { if (!x.busy) act({ t: 'start' }); go('wrist'); }} /> : <Button say="Set up board and remote" id="turn-on" on={() => both(true)} />}{on ? <Button say="Turn both off" plain id="turn-off" on={() => both(false)} /> : null}</>}>
       <Noted kinds={['parts']} />
       <PhoneClash />
-      <Box mx={-11} py={14} r={36} bg={look.quiet} g={10}>{x.busy ? <Activity /> : <Box px={25} g={2}><Box row a="baseline" g={8}><P s="giant" num tight>10</P><P s="head" soft tight>reps</P><P s="giant" num tight style={{ marginLeft: 8 }}>50</P><P s="head" soft tight>lb</P></Box><P s="small" soft>This is how large the board is on your lock screen.</P></Box>}</Box>
+      <Box mx={-11} py={14} r={36} bg={look.quiet} g={10}>{x.busy ? <Activity /> : <Box px={25} g={2}><Box row a="baseline" g={8}><P s="giant" num tight>10</P><P s="head" soft tight>reps</P><P s="giant" num tight style={{ marginLeft: space.s8 }}>50</P><P s="head" soft tight>lb</P></Box><P s="small" soft>This is how large the board is on your lock screen.</P></Box>}</Box>
       <Box row a="center" g={12} minH={56}><I n={on ? 'circle-check' : 'info'} c={on ? look.action : look.soft} /><Box f={1}><P s="body" strong>Apple Watch: {link[0].toLowerCase()}</P><P s="small" soft>{link[1]}</P></Box></Box>
       {on ? <Box><Row1 name="Next numbers on the home screen" on={s.parts.home} change={(v) => act({ t: 'parts', parts: { home: v } })} /><Row1 name="Cover numbers when locked" about="The board then shows the set, not the weight" id="part-hide" on={s.hide} change={(v) => act({ t: 'hide', on: v })} /></Box> : null}
       {x.t.phase === 'done' ? <Box g={10}><P s="lead" strong>Full body, today</P><Progress rows={x.t.rows} at={x.t.at} /></Box> : null}

@@ -1,4 +1,6 @@
 // The three looks of the set, the shapes of Apple's surfaces, and Apple's own watch text sizes. Every visual value lives here.
+import { tokens as openMat } from '../../../variants/a/tokens';
+
 export type Look = Readonly<{
   id: 'standard' | 'refined' | 'clinical';
   paper: string; ink: string; soft: string; quiet: string; line: string; action: string; onAction: string; card: string;
@@ -38,6 +40,10 @@ export const GROUNDS: Readonly<Record<number, Ground>> = {
 export const metal = { case: '#23262a', caseEdge: '#4a4f55', crown: '#5a6067', crownEdge: '#2c3035', groove: '#33383d', black: '#000000', ring: '#ffffff' } as const;
 /** A Live Activity on the light lock screen, the island (always black: Apple draws it), and quiet stand-ins for other apps. */
 export const activity = { card: '#fffffff2', island: '#000000', shade: '#1b3a3a1a', icon: '#ffffff8c', wash: '#1d3b3812', pick: '#ffffffe6', scrim: '#1c2b2c33' } as const;
+
+/** Form's own spacing and divider, and how far things step back: a control under a finger, and the whole watch when the wrist drops. */
+export const space = openMat.space, stroke = openMat.stroke;
+export const state = { pressed: 0.7, lowered: 0.6 } as const;
 
 /** Apple's watchOS text sizes for 44 to 49 mm (xLarge), then at the AX2 accessibility size. Human Interface Guidelines, Typography. */
 export const WATCH_TEXT = {

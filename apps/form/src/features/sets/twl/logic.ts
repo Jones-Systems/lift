@@ -27,7 +27,8 @@ export const MOVES: readonly Move[] = [
 const PLAN: readonly (readonly [move: number, sets: number, reps: number, load: number])[] = [[0, 3, 10, 50], [1, 3, 8, 20], [2, 3, 10, 45], [3, 2, 12, 0]];
 export const WORKOUT = { name: 'Full body', mins: 36 } as const;
 export const NEXT = { name: 'Upper body', mins: 32, first: 'Overhead press' } as const;
-export const REST = 90, STEP = 5, MOST_REPS = 30, MOST_LOAD = 300;
+/** Seconds: a rest, and what is left of one when the design is asked to end it. */
+export const REST = 90, ALMOST_OVER = 3, STEP = 5, MOST_REPS = 30, MOST_LOAD = 300;
 
 export const newRows = (): Row[] => PLAN.flatMap(([move, of, reps, load]) => Array.from({ length: of }, (_, i) => ({ id: `${move}-${i + 1}`, move, n: i + 1, of, plan: { reps, load } })));
 const fresh = (): Track => { const rows = newRows(); return { phase: 'ready', at: 0, rows, draft: rows[0].plan, left: 0, spent: 0 }; };
@@ -107,7 +108,7 @@ export function act(s: State, a: Action): State {
     case 'mark': return { ...on(s, a.side, (t) => ({ ...t, rows: put(t.rows, a.id, (r) => ({ ...r, mark: !r.mark })) })), note: { kind: 'mark', id: a.id, text: 'Marked for later', back: s } };
     case 'end': return { ...on(s, a.side, (t) => ({ ...t, phase: 'done', left: 0 })), note: { kind: 'end', text: 'Workout ended', back: s } };
     case 'tick': { const step = (t: Track): Track => (t.phase === 'rest' ? { ...t, left: Math.max(0, t.left - 1), phase: t.left <= 1 ? 'over' : 'rest' } : t.phase === 'set' ? { ...t, spent: t.spent + 1 } : t); const watch = step(s.watch); return { ...s, watch, phone: s.watch === s.phone ? watch : step(s.phone) }; }
-    case 'late': { const late = (t: Track): Track => (t.phase === 'rest' ? { ...t, left: 3 } : t); return { ...s, watch: late(s.watch), phone: late(s.phone) }; }
+    case 'late': { const late = (t: Track): Track => (t.phase === 'rest' ? { ...t, left: ALMOST_OVER } : t); return { ...s, watch: late(s.watch), phone: late(s.phone) }; }
     case 'part': return apart(s) ? s : { ...s, base: s.watch.rows, clash: null, joined: [], note: null };
     case 'meet': { if (!s.base) return s; const { track, clash, joined } = agree(s.watch, s.phone, s.base); return { ...s, watch: track, phone: track, base: null, clash, joined, note: null }; }
     case 'pick': { const c = s.clash; if (!c || c.kept === a.which) return s; const did = c[a.which]; return { ...on(s, 'watch', (t) => fixOn(t, c.id, did)), clash: { ...c, kept: a.which }, note: { kind: 'pick', id: c.id, text: didText(did), back: s } }; }

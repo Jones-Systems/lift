@@ -5,7 +5,7 @@ import { Animated, Easing, PanResponder, ScrollView, StyleSheet, useWindowDimens
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { apart } from './logic';
 import { useTwl, type Place } from './store';
-import { activity, GROUNDS, metal, S, type Ground } from './tokens';
+import { activity, GROUNDS, metal, S, state, type Ground } from './tokens';
 import { BIG, Box, boxStyle, DimContext, I, P, Tap, useCalm, useLook, W, web } from './ui';
 import type { IconName } from '../../shared/icons';
 
@@ -219,4 +219,4 @@ export function Page({ title, children, foot, lead, g = 20 }: { title: string; l
   );
 }
 
-const st = StyleSheet.create({ fill: { flex: 1 }, grow: { flexGrow: 1 }, low: { opacity: 0.6 }, });
+const st = StyleSheet.create({ fill: { flex: 1 }, grow: { flexGrow: 1 }, low: { opacity: state.lowered } });

@@ -5,7 +5,7 @@ import { didText, loadText, same, setText, MOVES, type Did } from './logic';
 import { Noted, useCovered, useDay, upper, wordFor } from './bits';
 import { Page, WristButton, WristScreen, WristSteps } from './shells';
 import { useFix, useHands, useSide, useTwl, type Take } from './store';
-import { REFINED } from './tokens';
+import { REFINED, space } from './tokens';
 import { Arrive, Box, Button, P, Tap, useLook, W } from './ui';
 
 const plain = (d: Did) => (d.load ? `${wordFor(d.reps)} at ${d.load} pounds` : wordFor(d.reps));
@@ -96,7 +96,7 @@ function Widget() {
   return (
     <Box f={1} j="center">
       <P s="head" tight>{d.day === 'missed' ? 'Upper body is next.' : 'Nothing today.'}</P>
-      <Box row wrap a="center" style={{ columnGap: 6 }}>{said(d.day === 'missed' ? 'How about' : 'Upper body is')}{word(d.next.day, 'say-day', `${d.next.day}. Change the day`, () => turn('day'))}{said('at')}{word(d.next.time, 'say-time', `${d.next.time}. Change the time`, () => turn('time'))}</Box>
+      <Box row wrap a="center" style={{ columnGap: space.s8 }}>{said(d.day === 'missed' ? 'How about' : 'Upper body is')}{word(d.next.day, 'say-day', `${d.next.day}. Change the day`, () => turn('day'))}{said('at')}{word(d.next.time, 'say-time', `${d.next.time}. Change the time`, () => turn('time'))}</Box>
     </Box>
   );
 }
