@@ -1,7 +1,7 @@
 // A picture of the person, in the same place as the live one: while it loads, where a browser has no 3D, and on iPhone until
 // a native 3D view exists.
 import { Animated, Image, StyleSheet, View } from 'react-native';
-import { looks } from '../skin';
+import { looks } from '../tokens';
 import { stills } from './stills';
 import type { StageProps } from './stageProps';
 

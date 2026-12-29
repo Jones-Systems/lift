@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-nativ
 import { loggedAt, type Action, type State } from './model';
 import { PLAN } from './plan';
 import { Button, Glyph, Stepper, Words } from './parts';
-import { k, skin } from './skin';
+import { k, skin, sp } from './tokens';
 
 /** The button changes meaning when a set is logged, so a second tap of a double tap is not taken as the next answer. */
 const SETTLE_MS = 600;
@@ -36,9 +36,9 @@ export function LogPanel({ state, act, bottom, onLayout }: { state: State; act: 
 }
 
 const s = StyleSheet.create({
-  panel: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: skin.mist, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: k.gutter, paddingTop: 4 },
-  sets: { flexDirection: 'row', gap: 12, height: k.sets }, set: { flex: 1, justifyContent: 'center' }, setWords: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  bar: { height: 3, borderRadius: 2, backgroundColor: skin.clear }, barHere: { backgroundColor: skin.green }, pressed: { opacity: 0.72 },
-  steppers: { flexDirection: 'row', gap: 16, marginTop: 12, marginBottom: 14 }, body: { flex: 1, alignItems: 'center', justifyContent: 'center' }, centre: { textAlign: 'center' },
-  pair: { flexDirection: 'row', gap: 10 }, grow: { flex: 1 },
+  panel: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: skin.mist, borderTopLeftRadius: k.sheetRadius, borderTopRightRadius: k.sheetRadius, paddingHorizontal: k.gutter, paddingTop: sp.s4 },
+  sets: { flexDirection: 'row', gap: sp.s12, height: k.sets }, set: { flex: 1, justifyContent: 'center' }, setWords: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp.s6 },
+  bar: { height: k.bar, borderRadius: k.bar, backgroundColor: skin.clear }, barHere: { backgroundColor: skin.green }, pressed: { opacity: k.pressed },
+  steppers: { flexDirection: 'row', gap: sp.s16, marginTop: sp.s12, marginBottom: sp.s14 }, body: { flex: 1, alignItems: 'center', justifyContent: 'center' }, centre: { textAlign: 'center' },
+  pair: { flexDirection: 'row', gap: sp.s10 }, grow: { flex: 1 },
 });

@@ -5,7 +5,7 @@ import { PLATE, STRIDE, type Track } from '../../../shared/figure3d/track';
 import type { PlayerFrame } from '../../../shared/figure3d/player';
 import type { Figure } from '../../../../variants/d/body/asset';
 import { lookAt, mulM, ortho, perspective, placeAlong, type M4 } from '../../../../variants/d/body/mat';
-import type { Look } from '../skin';
+import type { Look } from '../tokens';
 import { buildSurface, dressGLSL, EYE, HEM, SHOE_TOP, SOCK_TOP, SWELL, swell, WAIST, type Shape } from './surface';
 
 export type View = { /** Device-independent pixels inside the canvas, from the top left. */ x: number; y: number; w: number; h: number; yaw: number; pitch: number; zoom: number; /** Moves the picture up by this share of the view's height, to leave room for words below. */ rise?: number; /** Look here instead of at the middle of the movement. */ focus?: number[]; /** Camera distance, when several views must show the body at one size. See `fit`. */ distance?: number; /** Moves the picture right by this share of the view's width. */ shift?: number };

@@ -17,11 +17,11 @@ export const PLAN: readonly Move[] = [
   ] },
   { id: 'bench-press', name: 'Bench press', sets: 3, reps: 8, kg: 30, rest: 90, view: [2.55, 0.5, 1.04], cues: [
     { say: 'Shoulder blades back and down', more: 'Squeeze them into the bench and keep them there for the whole set.', at: 0.03, moment: 'Arms straight' },
-    { say: 'Bar to your lower chest', more: 'Elbows about halfway between your sides and straight out.', at: 0.575, moment: 'Lowest point' },
-    { say: 'Forearms upright under the bar', more: 'Press up with your wrists over your elbows and your feet flat.', at: 0.78, moment: 'On the way up' },
+    { say: 'Bar to lower chest', more: 'Elbows about halfway between your sides and straight out.', at: 0.575, moment: 'Lowest point' },
+    { say: 'Forearms upright', more: 'Press up with the bar over your wrists, your wrists over your elbows and your feet flat.', at: 0.78, moment: 'On the way up' },
   ] },
   { id: 'push-up', name: 'Push-up', sets: 2, reps: 10, kg: null, rest: 60, view: [0.86, 0.18, 1.04], cues: [
-    { say: 'Head, hips and heels in line', more: 'Tighten your middle so your hips neither sag nor lift.', at: 0.03, moment: 'Arms straight' },
+    { say: 'Head to heels in one line', more: 'Tighten your middle so your hips neither sag nor lift.', at: 0.03, moment: 'Arms straight' },
     { say: 'Elbows angle back', more: 'About halfway between your sides and straight out.', at: 0.595, moment: 'Lowest point' },
     { say: 'Push the floor away', more: 'Let your shoulder blades glide apart as you reach the top.', at: 0.96, moment: 'At the top' },
   ] },

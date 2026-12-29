@@ -8,7 +8,7 @@ import { EXERCISE_FILES } from '../../../shared/figure3d/exercises';
 import { MotionPlayer } from '../../../shared/figure3d/player';
 import { readFigure, type Figure, type FigureHeader } from '../../../../variants/d/body/asset';
 import { PLAN, type MoveId } from '../plan';
-import { lookAtShare } from '../skin';
+import { lookAtShare } from '../tokens';
 import { between, type Box, type Frames } from './frames';
 import { FormRenderer, type View } from './renderer';
 import { EVERYDAY } from './surface';

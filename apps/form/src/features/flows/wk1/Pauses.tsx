@@ -4,7 +4,7 @@ import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import type { Action, State } from './model';
 import { Button, Words } from './parts';
 import { PLAN, totalSets } from './plan';
-import { k, skin } from './skin';
+import { k, skin, sp } from './tokens';
 
 const RISE = 40;
 export function LeaveSheet({ state, act, bottom, calm }: { state: State; act: (a: Action) => void; bottom: number; calm: boolean }) {
@@ -45,6 +45,6 @@ export function Finished({ state, act, top, bottom }: { state: State; act: (a: A
 
 const s = StyleSheet.create({
   grow: { flex: 1 }, scrim: { ...StyleSheet.absoluteFill, backgroundColor: skin.scrim, justifyContent: 'flex-end' },
-  sheet: { backgroundColor: skin.paper, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: k.gutter, paddingTop: 26 }, text: { marginTop: 8, marginBottom: 22 }, second: { marginTop: 10 },
-  done: { ...StyleSheet.absoluteFill, backgroundColor: skin.paper, paddingHorizontal: k.gutter }, line: { marginBottom: 20 },
+  sheet: { backgroundColor: skin.paper, borderTopLeftRadius: k.sheetRadius, borderTopRightRadius: k.sheetRadius, paddingHorizontal: k.gutter, paddingTop: sp.s26 }, text: { marginTop: sp.s8, marginBottom: sp.s22 }, second: { marginTop: sp.s10 },
+  done: { ...StyleSheet.absoluteFill, backgroundColor: skin.paper, paddingHorizontal: k.gutter }, line: { marginBottom: sp.s20 },
 });

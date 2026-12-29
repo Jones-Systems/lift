@@ -6,8 +6,11 @@ export const skin = {
 
 export const type = { title: 'Bricolage700', text: 'AtkinsonNext400', strong: 'AtkinsonNext600' } as const;
 
+/** The steps of space between things. */
+export const sp = { s4: 4, s6: 6, s8: 8, s9: 9, s10: 10, s12: 12, s14: 14, s16: 16, s18: 18, s20: 20, s22: 22, s24: 24, s26: 26, s28: 28, s34: 34 } as const;
+
 export const k = {
-  gutter: 20, target: 48, button: 56, radius: 16, buttonRadius: 28, stepper: 56, sets: 52,
+  gutter: 20, target: 48, button: 56, radius: 16, buttonRadius: 28, sheetRadius: 24, bar: 3, hair: 1, pressed: 0.72, stepper: 56, sets: 52,
   /** The small live view: its share of the width, its limits, and height over width. */
   small: { share: 0.33, min: 112, max: 136, tall: 1.16 },
   /** Windows shorter than this get a tighter layout and a plain status bar's worth of space on top. */
