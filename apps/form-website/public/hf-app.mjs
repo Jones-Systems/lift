@@ -53,6 +53,7 @@ const THINKING = 950, BEAT = 0.25, SETTLE = 280;
 export function createApp(glass, {state = initial(), onUse, onChange, figure = {}} = {}) {
   let s = state, live = false, thinking = 0, settling = 0, beat = 0, scripted = false; const listeners = new Set(onChange ? [onChange] : []);
   const body = glass.querySelector('.a') ? glass : (glass.innerHTML = screen(s), glass);
+  glass.inert = false;
   const view = () => body.querySelector('[data-scroll]');
   const showPerson = () => { if (!live) return; const host = body.querySelector('[data-fig]'); if (host) stand(host, {...figure}); };
   /** Scrolls just far enough that what was chosen, the reason and the first changed row are in view together. */

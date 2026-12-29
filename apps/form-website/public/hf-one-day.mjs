@@ -10,34 +10,70 @@ const ORDER = moments.map(m => m.dataset.moment), TONES = ['#dfe8ea', '#dcefef',
 /* ---------- The day as the app lives it ---------- */
 const tap = (act, v) => ({tap: {act, v}}), wait = ms => ({wait: ms});
 const HOTEL = {minutes: 25, place: 'hotel', sore: 'none'};
+/** Something worth telling a coach at noon, whatever the plan is by then: what is written, how the day puts it, and what changes. */
+const question = ask => ask.sore === 'none' ? {text: 'My shoulder is sore', title: 'Between meetings, a sore shoulder.', then: {sore: 'shoulder'}}
+  : ask.minutes > 15 ? {text: 'I only have 15 minutes', title: 'Between meetings, less time.', then: {minutes: 15}} : {text: 'I have 45 minutes after all', title: 'Between meetings, more time.', then: {minutes: 45}};
 /** What each moment leaves behind for the next one, unless the visitor chose something else. */
-const AFTER = {morning: () => HOTEL, coach: ask => ({...ask, sore: ask.sore === 'none' ? 'shoulder' : 'none'})};
+const AFTER = {morning: () => HOTEL, coach: ask => ({...ask, ...question(ask).then})};
 const working = (ask, clock) => run(initial({ask, clock}), [{act: 'start'}]);
 const finished = ask => { let s = working(ask, '8:15'); while (s.session.phase !== 'done') s = run(s, [{act: 'log'}, {act: 'next'}]); return {...s, screen: 'today', measure: 'minutes'}; };
-/** Words typed one letter at a time, then sent. */
-const write = text => [...[...text].map((_, i) => ({call: {typed: text.slice(0, i + 1)}, wait: 48})), wait(260), {call: {send: 'reach'}}, wait(600), {call: {send: 'press'}}, wait(140), {call: {send: 'done'}}, {act: {act: 'say', v: text}}];
+/** The last letters of a message, then the tap that sends it. The answer has to come soon: nobody waits for someone else's typing. */
+const write = text => [{call: {typed: text.slice(0, -2)}}, ...[1, 0].map(n => ({wait: 55, call: {typed: text.slice(0, text.length - n)}})), wait(90), {call: {send: 'reach'}}, wait(320), {call: {send: 'press'}}, wait(110), {call: {send: 'done'}}, {act: {act: 'say', v: text}}];
 const DAY = {
   morning: () => ({start: () => initial({clock: '6:40'}), steps: [
-    {still: 'The plan as it stood last night.', wait: 250}, tap('panel', 'place'), wait(260), tap('place', 'hotel'), {still: 'In a hotel room: body weight only.', wait: 1900}, tap('panel', 'minutes'), wait(350), tap('minutes', 25), {still: 'And done in 25 minutes. Undo sits beside the change.', wait: 1600},
+    {still: 'The plan as it stood last night.', wait: 300}, {act: {act: 'panel', v: 'place'}}, wait(280), tap('place', 'hotel'), {still: 'In a hotel room: body weight only.', wait: 1900}, tap('panel', 'minutes'), wait(350), tap('minutes', 25), {still: 'And done in 25 minutes. Undo sits beside the change.', wait: 1600},
   ]}),
-  coach: ask => { const text = ask.sore === 'none' ? 'My shoulder is sore' : 'Nothing is sore now'; return {
+  coach: ask => { const {text} = question(ask); return {
     start: () => ({...(JSON.stringify(ask) === JSON.stringify(HOTEL) ? run(initial(), [{act: 'place', v: 'hotel'}, {act: 'minutes', v: 25}]) : initial({ask})), clock: '12:30', screen: 'coach'}),
-    steps: [wait(500), ...write(text), {still: 'Say it in your own words.', wait: 1100}, {act: {act: 'answer', v: understand(text)}}, {still: 'The answer is the changed plan itself.', wait: 2300}, tap('why-card', 1), {still: 'Ask why, or put it back.', wait: 1200}],
+    steps: [...write(text), {still: 'Say it in your own words.', wait: 480}, {act: {act: 'answer', v: understand(text)}}, {still: 'The answer is the changed plan itself.', wait: 2300}, tap('why-card', 1), {still: 'Ask why, or put it back.', wait: 1200}],
   }; },
   set: ask => ({start: () => working(ask, '5:40'), steps: [
-    {still: 'One movement, one cue.', wait: 2400}, tap('muscles'), {still: 'The muscles at work, when you want to see them.', wait: 2400}, tap('log'), {still: 'Logged, and the rest begins.', wait: 900},
+    {still: 'One movement, one cue.', wait: 700}, tap('muscles'), {still: 'The muscles at work, when you want to see them.', wait: 3000}, tap('log'), {still: 'Logged, and the rest begins.', wait: 900},
   ]}),
-  rest: ask => ({start: () => run(working(ask, '5:42'), [{act: 'muscles'}, {act: 'log'}]), steps: [
-    {still: 'Rest starts by itself.', wait: 700}, {pass: 42, over: 2800}, tap('more-rest', 15), {still: 'Need longer? Add fifteen seconds.', wait: 400}, {pass: 63, over: 3400}, {still: 'Full light: ready when you are.', wait: 1000}, tap('next'), wait(600),
+  rest: ask => ({start: () => run(working(ask, '5:42'), [{act: 'muscles'}, {act: 'log'}, {act: 'tick', v: 12}]), steps: [
+    {still: 'Rest starts by itself.', wait: 150}, {pass: 36, over: 2200}, tap('more-rest', 15), {still: 'Need longer? Add fifteen seconds.', wait: 400}, {pass: 63, over: 3400}, {still: 'Full light: ready when you are.', wait: 1000}, tap('next'), wait(600),
   ]}),
   evening: ask => ({start: () => finished(ask), steps: [
-    {still: 'The workout is done.', wait: 1000}, tap('go', 'progress'), {still: 'This week, with today.', wait: 1700}, tap('week', 5), {still: 'The last travel week, for comparison.', wait: 1900}, tap('week', 11), wait(900),
+    {still: 'The workout is done, and today says so.', wait: 400}, tap('go', 'progress'), {still: 'This week, with today.', wait: 1700}, tap('week', 5), {still: 'The last travel week, for comparison.', wait: 1900}, tap('week', 11), wait(900),
   ]}),
 };
-/* A plan the visitor made themselves is carried on through the rest of the day. */
-const own = {}; let used = false;
-const askFor = id => { let ask = HOTEL; for (const k of ORDER.slice(0, ORDER.indexOf(id))) ask = own[k] ?? AFTER[k]?.(ask) ?? ask; return ask; };
+/* A moment the visitor used is kept as they left it, and the plan they made is carried on through the rest of the day.
+   Play or Replay brings the told story back. */
+const kept = {}; let used = false, mine = false;
+const askFor = id => { let ask = HOTEL; for (const k of ORDER.slice(0, ORDER.indexOf(id))) ask = kept[k]?.state.ask ?? AFTER[k]?.(ask) ?? ask; return ask; };
 const sequence = id => ({id, ...DAY[id](askFor(id))});
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function keep() {
+  if (!used || now < 0) return; const id = ORDER[now], changed = !same(app.state.ask, askFor(ORDER[now + 1] ?? id));
+  kept[id] = {state: app.state, mine}; if (changed) for (const k of ORDER.slice(now + 1)) delete kept[k];
+}
+
+/* ---------- The words ---------- */
+/* The told story stays true only for its own plan, so the words follow what the phone really shows. */
+const spoken = m => [m.querySelector('h2'), m.querySelector('.od-line')], story = Object.fromEntries(moments.map(m => [m.dataset.moment, spoken(m).map(e => e.textContent)]));
+const FIRST_SET = {hotel: story.set[0], home: 'Back home, the first set.', gym: 'At the gym, the first set.'};
+const OWN_DAY = ['Now it is your day.', 'Change the place, the time or what is sore, and the whole day follows.'], OWN_CHANGE = 'Between meetings, a change of plan.', OWN_WORD = ['Between meetings, your coach.', 'Write it the way you would say it. The coach knows today’s plan and answers from it.'], OWN_SET = 'Your own plan, set by set. One cue, one button, the muscles a tap away.';
+const WORDS = {
+  morning: told => mine ? OWN_DAY : told,
+  coach: ([, line], s, ask) => {
+    const {text, title} = question(ask), own = used && s.chat.some(c => c.who === 'you' && c.text !== text);
+    return !own ? [title, line] : same(s.ask, ask) ? OWN_WORD : [OWN_CHANGE, line];
+  },
+  set: ([, line], s, ask) => [FIRST_SET[s.ask.place], same(ask, AFTER.coach(HOTEL)) ? line : OWN_SET],
+};
+/** Room for the longest of the words a moment can say, so nothing beside them moves when they change. */
+function reserve() {
+  const all = {morning: [OWN_DAY], coach: [[OWN_CHANGE], OWN_WORD], set: [[FIRST_SET.home, OWN_SET], [FIRST_SET.gym]]};
+  for (const [id, more] of Object.entries(all)) spoken(moments[ORDER.indexOf(id)]).forEach((e, i) => {
+    const is = e.textContent; e.style.minHeight = ''; let most = 0;
+    for (const text of new Set([story[id][i], is, ...more.map(w => w[i]).filter(Boolean)])) { e.textContent = text; most = Math.max(most, e.offsetHeight); }
+    e.textContent = is; e.style.minHeight = `${most}px`;
+  });
+}
+function speak(fresh) {
+  const id = ORDER[now]; if (!id) return; const to = WORDS[id]?.(story[id], app.state, askFor(id)) ?? story[id];
+  spoken(moments[now]).forEach((e, i) => { if (e.textContent === to[i]) return; e.textContent = to[i]; if (!fresh && !calm.matches) e.animate([{opacity: 0}, {opacity: 1}], {duration: 320, easing: 'ease-out'}); });
+}
 
 /* ---------- The phone ---------- */
 const app = createApp($('[data-app]'), {state: initial(), figure: LOOK, onUse: () => { hold(true); tidy(); player.release(); }});
@@ -58,6 +94,7 @@ const player = createPlayer(app, {
   },
 });
 const dot = app.glass.querySelector('.hf-touch');
+app.listen((s, action) => { if (used && ['place', 'minutes', 'sore'].includes(action?.act)) mine = true; speak(!action); });
 // The room follows the rest: as the light comes up in the app, it comes up on the page.
 app.listen(s => { if (ORDER[now] === 'rest') pin.style.setProperty('--rise', s.screen === 'workout' && s.session.phase === 'rest' ? lightOf(s.session).toFixed(3) : 1); });
 
@@ -74,13 +111,16 @@ function runClock(m, from) {
   show(from); ticking = requestAnimationFrame(step);
 }
 function mark(id) { for (const b of jumps) b.dataset.jump === id ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'); }
-function show(i, {play = true} = {}) {
+function show(i) {
   if (i === now) return; const id = ORDER[i], from = now < 0 ? null : minutes(moments[now]);
-  if (used && now >= 0) own[ORDER[now]] = {...app.state.ask}; hold(false); delete own[id]; tidy();
-  now = i; day.dataset.now = i; pin.style.setProperty('--rise', 0);
+  keep(); tidy(); now = i; day.dataset.now = i; pin.style.setProperty('--rise', 0);
   moments.forEach((m, k) => m.classList.toggle('is-now', k === i)); lights.forEach((l, k) => l.classList.toggle('is-on', k <= i)); mark(id); tone.content = TONES[i];
-  runClock(moments[i], from);
-  if (play) player.play(sequence(id)); else { player.release(); app.set(sequence(id).start()); }
+  runClock(moments[i], from); begin(id);
+}
+/** Tells the moment, or puts it back the way the visitor left it. */
+function begin(id, {again = false} = {}) {
+  if (again) delete kept[id]; const left = kept[id]; tidy(); hold(!!left); mine = !!left?.mine;
+  if (left) { player.release(); app.set(left.state); } else player.play(sequence(id));
 }
 
 /* ---------- Scrolling ---------- */
@@ -104,7 +144,7 @@ let waiting = 0; const soon = () => { waiting ||= requestAnimationFrame(() => { 
 let letGo = 0;
 function jumpTo(id, smooth = !calm.matches) {
   const i = ORDER.indexOf(id), to = i < 0 ? $(`#${id}`).getBoundingClientRect().top + scrollY : top() + i * step();
-  if (i >= 0) { held = i; if (i === now) { hold(false); player.play(sequence(id)); } else show(i); pin.style.setProperty('--drift', 0); clearTimeout(letGo); letGo = setTimeout(() => { held = null; }, 1600); }
+  if (i >= 0) { held = i; if (i === now) begin(id); else show(i); pin.style.setProperty('--drift', 0); clearTimeout(letGo); letGo = setTimeout(() => { held = null; }, 1600); }
   scrollTo({top: to, behavior: smooth ? 'smooth' : 'instant'});
 }
 for (const type of ['wheel', 'touchmove']) addEventListener(type, () => { held = null; }, {passive: true});
@@ -117,29 +157,36 @@ for (const b of jumps) b.addEventListener('click', () => { if (calm.matches) $(`
 $('.od-index').addEventListener('keydown', e => { const by = {ArrowRight: 1, ArrowLeft: -1}[e.key]; if (by) { e.preventDefault(); jumps[(jumps.indexOf(document.activeElement) + by + jumps.length) % jumps.length].focus(); } });
 bar.addEventListener('click', e => {
   const what = e.target.closest('[data-ctl]')?.dataset.ctl; if (!what) return;
-  if (what === 'toggle' && player.status === 'playing') player.pause(); else if (what === 'toggle' && player.status === 'paused') player.resume(); else { hold(false); tidy(); player.play(sequence(ORDER[now])); }
+  if (what === 'toggle' && player.status === 'playing') player.pause(); else if (what === 'toggle' && player.status === 'paused') player.resume(); else begin(ORDER[now], {again: true});
 });
 $('[data-try]').addEventListener('click', e => {
-  e.preventDefault(); if (!calm.matches) { held = 0; show(0, {play: false}); clearTimeout(letGo); letGo = setTimeout(() => { held = null; }, 1600); }
-  hold(true); app.set(initial()); scrollTo({top: 0, behavior: calm.matches ? 'instant' : 'smooth'}); app.find({act: 'panel', v: 'minutes'})?.focus({preventScroll: true});
+  e.preventDefault(); if (!calm.matches) { held = 0; show(0); clearTimeout(letGo); letGo = setTimeout(() => { held = null; }, 1600); player.release(); }
+  hold(true); mine = true; app.set(initial()); scrollTo({top: 0, behavior: calm.matches ? 'instant' : 'smooth'}); app.find({act: 'panel', v: 'minutes'})?.focus({preventScroll: true});
 });
 new IntersectionObserver(([e]) => { app.live = e.isIntersecting; player.visible = e.isIntersecting; }, {threshold: 0.05}).observe($('[data-phone]'));
-/* Three people, three movements, one hour: still pictures of the same 3D person's three looks. */
+/* Two people, two places, one hour. The one in the hotel room is the person the day has followed. */
 const together = $('[data-together]'); together.hidden = false;
-const TOGETHER = [['stone', 'biceps-curl', 0.5], ['clay', 'reverse-lunge', 0.5], ['ink', 'calf-raise', 0.5]];
+const TOGETHER = [{where: 'At home', look: 'stone', move: 'biceps-curl', at: 0.5}, {where: 'In a hotel room', look: 'ink', move: 'reverse-lunge', at: 0.5, bare: true}];
 new IntersectionObserver(([e], me) => {
   if (!e.isIntersecting) return; me.disconnect();
-  loadPerson().then(f => { if (!f?.snapshot) { together.hidden = true; return; } for (const [look, move, at] of TOGETHER) { const c = f.snapshot({look, move, at, mode: 'still', tone: 'deep', bare: move !== 'biceps-curl'}, 240, 480, 2), box = document.createElement('figure'), name = document.createElement('figcaption'); name.textContent = MOVE[move].name; box.append(c, name); together.append(box); } });
+  loadPerson().then(f => {
+    if (!f?.snapshot) { together.hidden = true; return; }
+    for (const {where, ...who} of TOGETHER) {
+      const box = document.createElement('figure'), words = document.createElement('figcaption'), place = document.createElement('b'); place.textContent = where; words.append(place, MOVE[who.move].name);
+      box.append(f.snapshot({...who, mode: 'still', tone: 'deep'}, 290, 500, 2), words); together.append(box);
+    }
+  });
 }, {rootMargin: '600px'}).observe(together);
 calm.addEventListener('change', () => location.reload());
 
 if (calm.matches) {
   day.classList.add('is-calm');
+  $('.hf-end .hf-lead').textContent = 'The phone at the top of this page works. Change the plan, log a set, write to the coach.'; // Still pictures do not follow the visitor's plan.
   for (const m of moments) { const host = m.querySelector('[data-strip]'); host.hidden = false; strip(host, sequence(m.dataset.moment), {look: LOOK}); }
   if (wanted) $(`#${CSS.escape(wanted)}`)?.scrollIntoView();
 } else {
-  day.classList.add('is-pinned'); document.body.classList.add('is-pinned-page'); bar.hidden = false; measure();
+  day.classList.add('is-pinned'); document.body.classList.add('is-pinned-page'); bar.hidden = false; measure(); reserve();
   if (ORDER.includes(wanted) || wanted === 'later') { history.scrollRestoration = 'manual'; if (wanted === 'later') show(ORDER.length - 1); jumpTo(wanted, false); } else follow();
-  addEventListener('scroll', soon, {passive: true}); addEventListener('resize', () => { measure(); soon(); }); document.fonts?.ready.then(() => { measure(); soon(); });
+  addEventListener('scroll', soon, {passive: true}); const settle = () => { measure(); reserve(); soon(); }; addEventListener('resize', settle); document.fonts?.ready.then(settle);
 }
 requestAnimationFrame(() => setTimeout(() => loadPerson()));

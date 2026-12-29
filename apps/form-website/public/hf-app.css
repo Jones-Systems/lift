@@ -109,7 +109,7 @@
 .a[data-phase=rest]{--paper:#12332f;--ink:#fbf8ee;--soft:#c2d3cc;--warm:rgba(255,255,255,.1);background:#12332f}
 .a[data-phase=rest]::before{content:"";position:absolute;inset:0;background:#24604f;opacity:var(--light);transition:opacity .3s linear}
 /* The light stands behind the person and ends above the words, so white text always lies on deep green. */
-.a-rest .a-fig::before{content:"";position:absolute;inset:0 0 calc(var(--u)*-2);background:linear-gradient(transparent,rgba(255,234,196,.36) 40%,rgba(255,234,196,.52) 74%,rgba(255,234,196,.16) 92%,transparent);opacity:var(--light);transition:opacity .3s linear}
+.a-rest .a-fig::before{content:"";position:absolute;inset:0 0 calc(var(--u)*-2);background:radial-gradient(120% 50% at 50% 52%,rgba(255,234,196,.56),rgba(255,234,196,.4) 34%,rgba(255,234,196,.14) 70%,transparent);opacity:var(--light);transition:opacity .3s linear}
 .a[data-phase=rest] .a-foot,.a[data-phase=rest] .a-tabs{background:none}
 .a[data-phase=rest] .a-tabs{color:#fff}
 .a[data-phase=rest] .a-tabs button{color:#fbf8ee}

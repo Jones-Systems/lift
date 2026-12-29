@@ -1,7 +1,7 @@
 // What the three hero demonstration pages share: the document, the header, the ending and the controls.
 // Every address is relative, so the pages also work from a subfolder or inside a frame.
 import {escapeHtml as e} from '../shell.mjs';
-import {phone} from '../../public/hf-screens.mjs';
+import {phone as drawn} from '../../public/hf-screens.mjs';
 
 export const demos = [
   {id: 'hero-one-phone', name: 'One phone, many moments', file: 'hf-one-phone', look: 'stone'},
@@ -14,7 +14,9 @@ const icons = {
 export const icon = name => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icons[name]}</g></svg>`;
 /** Pause and replay. The words of the first button change with what it does; without a script there is nothing to control. */
 export const controls = (say = '') => `<div class="hf-controls" data-controls hidden><button type="button" data-ctl="toggle"><span class="hf-when-playing">${icon('pause')}Pause</span><span class="hf-when-paused">${icon('play')}Play</span></button><button type="button" data-ctl="replay">${icon('again')}Replay</button>${say ? `<p data-say>${say}</p>` : ''}</div>`;
-export {phone, e};
+/** The phone as the page is served: a picture, until the script makes it work. */
+export const phone = state => drawn(state).replace(' data-app>', ' data-app inert>');
+export {e};
 
 /* The still pictures of the person come last in the page, so the words and the phone never wait for them. */
 export function heroPage(id, {title, description, tone = '#eef3ef', body, ending}) {

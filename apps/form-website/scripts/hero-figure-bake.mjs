@@ -30,8 +30,8 @@ const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), step = (a, b, x)
 const curve = (pts, x) => { if (x <= pts[0][0]) return pts[0][1]; for (let i = 1; i < pts.length; i += 1) if (x <= pts[i][0]) return mix(pts[i - 1][1], pts[i][1], step(pts[i - 1][0], pts[i][0], x)); return pts.at(-1)[1]; };
 const hash = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
 const noise = (x, y, z) => { const i = [x, y, z].map(Math.floor), f = [x - i[0], y - i[1], z - i[2]].map((t) => t * t * (3 - 2 * t)); let n = 0; for (let k = 0; k < 8; k += 1) { const o = [k & 1, (k >> 1) & 1, k >> 2]; n += hash(i[0] + o[0], i[1] + o[1], i[2] + o[2]) * o.reduce((w, b, a) => w * (b ? f[a] : 1 - f[a]), 1); } return n * 2 - 1; };
-/** A mesh holds one wide row per corner: place, normal, contact shade, share of each muscle group, share of each bone, material. */
-const AO = 6, GR = 7, BO = GR + G, MAT = BO + B, W = MAT + 1, count = (m) => m.v.length / W;
+/** A mesh holds one wide row per corner: place, normal, contact shade, share of each muscle group, share of each bone, material, and the way to the second body. */
+const AO = 6, GR = 7, BO = GR + G, MAT = BO + B, WAY = MAT + 1, W = WAY + 3, count = (m) => m.v.length / W;
 function normals(m) {
   const { v, f } = m, n = count(m); for (let i = 0; i < n; i += 1) v[i * W + 3] = v[i * W + 4] = v[i * W + 5] = 0;
   for (let i = 0; i < f.length; i += 3) { const [a, b, c] = [f[i] * W, f[i + 1] * W, f[i + 2] * W], u = [0, 1, 2].map((k) => v[b + k] - v[a + k]), w = [0, 1, 2].map((k) => v[c + k] - v[a + k]), x = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; for (const o of [a, b, c]) for (let k = 0; k < 3; k += 1) v[o + 3 + k] += x[k]; }
@@ -122,15 +122,24 @@ let shorts = garment((v, o) => armOf(v, o) > 0.5 ? -1 : Math.min(CUT.waist + spr
     for (let b = 0; b < B; b += 1) v[o + BO + b] *= 1 - 0.85 * mid; for (const S of 'LR') v[o + id['fem' + S]] += 0.425 * mid; }
   relax(shorts, 0, 3, 30, 0.5);
   // The seat is one smooth piece of cloth: only its depth is evened out, so nothing is pulled up or in.
-  { const was = v.slice(); relax(shorts, 2, 3, 30, (i) => 0.6 * step(0.13, 0.07, Math.abs(was[i * W])) * step(0.7, 0.75, was[i * W + 1]) * step(0.86, 0.82, was[i * W + 1]) * step(-0.75, -0.4, was[i * W + 4])); } relax(shorts, BO, BO + B, 16, 0.5);
+  { const was = v.slice(); relax(shorts, 2, 3, 30, (i) => 0.6 * step(0.13, 0.07, Math.abs(was[i * W])) * step(0.7, 0.75, was[i * W + 1]) * step(0.86, 0.82, was[i * W + 1]) * step(-0.75, -0.4, was[i * W + 4])); } relax(shorts, BO, BO + B, 16, 0.5); relax(shorts, BO, BO + B, 60, (i) => 0.6 * step(0.03, -0.01, v[i * W + 2]) * step(0.84, 0.8, v[i * W + 1]) * step(0.62, 0.68, v[i * W + 1]) * step(0.12, 0.08, Math.abs(v[i * W])));
   // The legs of the shorts swing from the hip, so they do not fold in behind a bent knee.
   for (let i = 0; i < count(shorts); i += 1) for (const S of 'LR') for (const b of ['tib', 'pat', 'kneeH']) { v[i * W + id['fem' + S]] += v[i * W + id[b + S]]; v[i * W + id[b + S]] = 0; } }
 shorts = paint(normals(cut(shorts, (v, o) => Math.min(CUT.waist - v[o + 1], v[o + 1] - CUT.knee))), 3);
 for (let i = 0; i < count(shorts); i += 1) { const o = i * W, v = shorts.v; v[o + AO] = mix(v[o + AO], 1, 0.75) * (1 - 0.12 * step(0.05, 0.02, Math.abs(v[o])) * step(-0.3, -0.7, v[o + 4])); }
 // Muscle colours on the clothes keep clear of the groin and the front of the pelvis, and fade out softly at every border.
-for (const m of [shirt, shorts]) { const at = (n) => GR + groups.indexOf(n), v = m.v; for (let i = 0; i < count(m); i += 1) { const o = i * W, [x, y, z] = [Math.abs(v[o]), v[o + 1], v[o + 2]], inward = -v[o + 3] * Math.sign(v[o]), behind = step(0.035, -0.02, z); if (y > 1.05) continue;
+for (const m of [shirt, shorts]) { const at = (n) => GR + groups.indexOf(n), v = m.v; for (let i = 0; i < count(m); i += 1) { const o = i * W, [x, y, z] = [Math.abs(v[o]), v[o + 1], v[o + 2]], inward = -v[o + 3] * Math.sign(v[o]), behind = step(0.035, -0.02, z);
+    if (m === shirt) { // On the shirt: the seat ends below the waist, the lower back is a soft band on each side of the spine, and the sleeve shows the muscle it covers.
+      v[o + at('gluteMax')] *= step(0.935, 0.885, y); v[o + at('erectors')] = armOf(v, o) > 0.5 ? 0 : 0.9 * step(-0.3, -0.7, v[o + 5]) * step(0.078, 0.055, x) * mix(0.45, 1, step(0.004, 0.016, x)) * step(0.925, 0.965, y) * step(1.2, 1.1, y);
+      const t = along(v, o), k = armOf(v, o) > 0.5 ? step(0.095, 0.13, t) : 0; if (k) { const front = step(-0.25, 0.25, v[o + 5]); for (let g = 0; g < G; g += 1) v[o + GR + g] *= 1 - k; v[o + at('biceps')] += k * front; v[o + at('triceps')] += k * (1 - front); }
+      // Shoulders: front, side and rear round the top of the arm. Upper trapezius: the slope from the neck to the shoulder. Mid back: between the shoulder blades.
+      const nx = v[o + 3] * Math.sign(v[o]), ny = v[o + 4], nz = v[o + 5], only = (list, share) => { if (!share) return; for (let g = 0; g < G; g += 1) v[o + GR + g] *= 1 - share; for (const [n, w] of list) v[o + at(n)] += w * share; };
+      const cap = step(0.125, 0.155, x) * step(0.135, 0.095, t) * step(-0.62, -0.25, nx) * step(1.24, 1.28, y); { const f = step(0.15, 0.5, nz) * step(0.78, 0.46, nx), b = step(-0.15, -0.5, nz) * step(0.78, 0.46, nx); only([['deltFront', f], ['deltRear', b], ['deltSide', 1 - f - b]], cap); }
+      const slope = step(1.355, 1.385, y) * step(0.142, 0.118, x) * step(-0.1, 0.25, ny - 0.4 * Math.max(0, nz)) * step(0.055, 0.03, z); only([['trapUpper', 1]], slope);
+      const mid = step(-0.35, -0.65, nz) * step(1.165, 1.205, y) * step(1.375, 1.345, y) * step(0.112, 0.088, x); only([['trapMid', 1]], mid); }
+    if (y > 1.05) continue;
     v[o + at('quads')] *= step(0.74, 0.62, y - 0.5 * (x - 0.13)) * step(0.75, 0.3, inward); v[o + at('adductors')] = step(0.45, 0.8, inward) * step(0.69, 0.62, y) * step(0.5, 0.56, y) * step(0.05, 0.025, Math.abs(z - 0.004)); v[o + at('gluteMax')] *= behind; v[o + at('gluteMed')] *= step(0.07, 0.125, x) * step(0.06, 0.02, z); v[o + at('hams')] *= step(0.76, 0.69, y) * step(0.02, -0.01, z); }
-  relax(m, GR, GR + G, 24, 0.6); }
+  relax(m, GR, GR + G, m === shirt ? 12 : 24, 0.6); }
 const sock = paint(normals(garment((v, o) => armOf(v, o) > 0.5 ? -1 : Math.min(CUT.sock - v[o + 1], v[o + 1] - CUT.shoe + 0.028), 6, () => 0.0022)), 4);
 
 // ---- shoes: a plain trainer drawn round the measured foot. Along the foot from the heel, and across it, in metres.
@@ -153,11 +162,58 @@ function trainer(S) {
 const join = (...m) => { const f = []; let o = 0; for (const x of m) { for (const i of x.f) f.push(i + o); o += count(x); } const v = new Float32Array(o * W); o = 0; for (const x of m) { v.set(x.v, o); o += x.v.length; } return { v, f: Uint32Array.from(f) }; };
 const shoe = join(trainer('L'), trainer('R'));
 
+// ---- a second head of hair: short, close curls, a little fuller on top and at the back, with a round hairline. A round grid laid over the scalp.
+const FRINGE = [[0, 1.643], [0.3, 1.642], [0.55, 1.633], [0.75, 1.617], [0.92, 1.597], [1.06, 1.578]];
+function crown() {
+  const A = 96, R = 34, C = [0, 1.595, 0.03], v = skin.v, tris = []; for (let i = 0; i < skin.f.length; i += 3) { const [a, b, c] = [skin.f[i] * W, skin.f[i + 1] * W, skin.f[i + 2] * W]; if (v[a + 1] > 1.43 && Math.abs(v[a]) < 0.12) { const e1 = [0, 1, 2].map((k) => v[b + k] - v[a + k]), e2 = [0, 1, 2].map((k) => v[c + k] - v[a + k]), s = [0, 1, 2].map((k) => C[k] - v[a + k]), q = [s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]]; tris.push([e1, e2, s, q]); } }
+  const hit = (d) => { let far = 0.05; for (const [e1, e2, s, q] of tris) { const hx = d[1] * e2[2] - d[2] * e2[1], hy = d[2] * e2[0] - d[0] * e2[2], hz = d[0] * e2[1] - d[1] * e2[0], a = e1[0] * hx + e1[1] * hy + e1[2] * hz; if (Math.abs(a) < 1e-12) continue; const u = (s[0] * hx + s[1] * hy + s[2] * hz) / a; if (u < 0 || u > 1) continue; const w = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / a; if (w < 0 || u + w > 1) continue; const t = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / a; if (t > far) far = t; } return Math.min(far, 0.0735 / Math.max(0.01, Math.abs(d[0]))); };
+  const E = 48, low = -1.2, up = Math.PI / 2, dir = (a, e) => [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)]; let far = Array.from({ length: E }, (_, j) => Float64Array.from({ length: A }, (_, i) => hit(dir(i / A * 2 * Math.PI, mix(low, up, j / (E - 1))))));
+  for (let p = 0; p < 10; p += 1) far = far.map((r, j) => r.map((x, i) => Math.max(x * 0.5 + 0.125 * (r[(i + 1) % A] + r[(i + A - 1) % A] + far[Math.max(0, j - 1)][i] + far[Math.min(E - 1, j + 1)][i]), x - 0.0009)));
+  const at = (i, e) => { const f = clamp((e - low) / (up - low) * (E - 1), 0, E - 1.001), j = Math.floor(f); return mix(far[j][i], far[j + 1][i], f - j); };
+  const v2 = new Float32Array(((R + 1) * A + 1) * W), f = [], bone = BO + names.indexOf('head'); const point = (k, p) => { const o = k * W; for (let c = 0; c < 3; c += 1) v2[o + c] = p[c]; v2[o + AO] = 0.96; v2[o + GR + groups.indexOf('')] = 1; v2[o + bone] = 1; };
+  const angle = (i) => { const t = i / A * 2 * Math.PI; return t > Math.PI ? t - 2 * Math.PI : t; }, on = (i, e) => dir(angle(i), e).map((x, k) => C[k] + x * at(i, e));
+  let ends = Float64Array.from({ length: A }, (_, i) => { const a = Math.abs(angle(i)); let e = up; while (e > low) { const [x, y, z] = on(i, e); if (a < 1.06 ? y < curve(FRINGE, a) : hairAt(x, y, z) < -0.017 * step(2.7, 1.7, a) || y < 1.514) break; e -= 0.004; } return e; }); for (let p = 0; p < 4; p += 1) ends = ends.map((e, i) => (e * 2 + ends[(i + 1) % A] + ends[(i + A - 1) % A]) / 4);
+  for (let i = 0; i < A; i += 1) { const a = angle(i), end = ends[i], back = step(1.6, 2.4, Math.abs(a)), side = step(0.8, 1.3, Math.abs(a)) * (1 - back);
+    for (let j = 0; j <= R; j += 1) { const u = Math.min(1, j / (R - 1)), e = mix(up, end, u ** 0.9), d = dir(a, e), full = mix(0.0235, 0.0185 * (1 - back - side) + 0.023 * side + 0.0305 * back, step(0, 0.5, u)), thick = mix(full, 0.0014, step(mix(0.62, 0.5, back), 1, u) ** 1.35), p = on(i, e), curl = noise(p[0] * 62 + 9, p[1] * 62, p[2] * 62) - 0.5, t = j === R ? -0.004 : thick + curl * 0.0042 * step(1.05, 0.7, u); point(j * A + i, p.map((x, k) => x + d[k] * t)); v2[(j * A + i) * W + AO] = j === R ? 0 : step(0, 0.012, (e - end) * at(i, e)); }
+    const m = (i + 1) % A; for (let j = 0; j < R; j += 1) { const [p, q, r2, s2] = [j * A + i, j * A + m, (j + 1) * A + i, (j + 1) * A + m]; if (j) f.push(p, r2, q); f.push(q, r2, s2); } }
+  const m = { v: v2, f: Uint32Array.from(f) }; relax(m, 0, 3, 3, (i) => i < A || i >= (R - 2) * A ? 0 : 0.5); return paint(normals(m), 7);
+}
+const cap = crown();
+
 // ---- what still shows of the skin, with the hair raised on it
 { const v = skin.v; for (let i = 0; i < fig.count; i += 1) { const o = i * W, [x, y, z] = [v[o], v[o + 1], v[o + 2]]; v[o + MAT] = 0; if (y < 1.46 || armOf(v, o) > 0) continue; const h = hairAt(x, y, z), k = step(-0.001, 0.022, h); v[o + MAT] = clamp(0.5 + h / 0.012);
-  if (k) { const top = step(1.585, 1.675, y), back = step(0.02, -0.05, z), clump = noise(x * 55 + 3, y * 30, z * 38) * 0.6 + noise(x * 130, y * 60, z * 90) * 0.4, by = k * (mix(0.0055, 0.0165, top) - 0.003 * back * (1 - top) + 0.004 * top * step(0.03, 0.1, z) + clump * mix(0.0008, 0.0026, top)); v[o] += v[o + 3] * by; v[o + 1] += v[o + 4] * by; v[o + 2] += v[o + 5] * by; } } normals(skin); }
+  if (k) { const top = step(1.585, 1.675, y), back = step(0.02, -0.05, z), clump = noise(x * 55 + 3, y * 30, z * 38) * 0.6 + noise(x * 130, y * 60, z * 90) * 0.4, by = k * (mix(0.0055, 0.0165, top) - 0.003 * back * (1 - top) + 0.004 * top * step(0.03, 0.1, z) + clump * mix(0.0008, 0.0026, top)); for (let q = 0; q < 3; q += 1) { v[o + q] += v[o + 3 + q] * by; v[o + WAY + q] = -v[o + 3 + q] * by; } } } normals(skin); }
+for (let i = 0; i < fig.count; i += 1) skin.v[i * W + GR + groups.indexOf('trapUpper')] *= step(1.46, 1.4, skin.v[i * W + 1]);
 for (let i = 0; i < fig.count; i += 1) if (skin.v[i * W + 1] < 0.6) skin.v[i * W + GR + groups.indexOf('quads')] = 0;
 const neck = cut(skin, (v, o) => armOf(v, o) > 0.4 || v[o + 1] < 1.2 ? -1 : spread - CUT.neck(v, o)), arms = cut(skin, (v, o) => armOf(v, o) > 0.6 ? along(v, o) - CUT.sleeve + spread : -1), shins = cut(skin, (v, o) => armOf(v, o) > 0.5 ? -1 : Math.min(CUT.knee + spread - v[o + 1], v[o + 1] - CUT.sock + 0.01));
+
+/**
+ * The second body: an adult with narrower shoulders and ribs, a slimmer neck and slimmer hands, a softer jaw and brow, more hip and a
+ * soft chest under the same shirt. The bones do not change, so hands, feet and bar stay where they are.
+ */
+const LEAN = [[1.37, 0], [1.41, 0.07], [1.45, 0.17], [1.48, 0.18], [1.505, 0.15], [1.535, 0.085], [1.57, 0.026], [1.61, 0]], ELBOW = J.ulnaL, WRIST = J.handL;
+function second(m) {
+  const v = m.v, bump = (x, c, r) => Math.exp(-(((x - c) / r) ** 2)); for (let i = 0; i < count(m); i += 1) {
+    const o = i * W, S = v[o] < 0 ? -1 : 1, x = v[o] * S, y = v[o + 1], z = v[o + 2], n = [v[o + 3] * S, v[o + 4], v[o + 5]], arm = armOf(v, o), body = 1 - arm; let dx = 0, dy = 0, dz = 0;
+    if (y > 1.36 && x < 0.13) { // neck and head
+      dx -= x * curve(LEAN, y); dz += (0.022 - z) * 0.075 * step(1.4, 1.44, y) * step(1.505, 1.48, y) * step(0.085, 0.05, z);
+      const chin = step(1.497, 1.478, y) * step(0.07, 0.11, z) * step(1.43, 1.45, y); dy += 0.005 * chin; dz -= 0.0045 * chin;
+      dz -= 0.0045 * bump(y, 1.5985, 0.012) * bump(x, 0.024, 0.026) * step(0.1, 0.13, z); // brow
+      const nose = step(0.024, 0.012, x) * step(0.14, 0.152, z) * bump(y, 1.546, 0.02); dz -= 0.0026 * nose; dx -= x * 0.1 * nose; dy += 0.0012 * nose;
+      const cheek = Math.exp(-(((x - 0.047) / 0.02) ** 2) - ((y - 1.549) / 0.02) ** 2) * step(0.06, 0.09, z); for (const k of [0, 1, 2]) { const by = 0.0022 * cheek * n[k]; if (k === 0) dx += by; else if (k === 1) dy += by; else dz += by; }
+      const small = 0.024 * step(1.49, 1.56, y); dx -= x * small; dy -= (y - 1.53) * small; dz -= (z - 0.03) * small; }
+    // shoulders, and arms drawn in towards their bones
+    const slope = step(0.05, 0.1, x) * step(1.26, 1.36, y); dy -= 0.011 * slope * step(0.21, 0.15, x) * step(1.33, 1.38, y); dx -= 0.017 * step(0.09, 0.17, x) * step(1.24, 1.33, y) * body;
+    if (arm > 0) { const A = J.humL, p = [x, y, z], seg = (a, b) => { const d = [0, 1, 2].map((k) => b[k] - a[k]), t = clamp(d.reduce((s, q, k) => s + q * (p[k] - a[k]), 0) / d.reduce((s, q) => s + q * q, 0)); return [t, [0, 1, 2].map((k) => a[k] + d[k] * t)]; }, [t1, c1] = seg(A, ELBOW), [t2, c2] = seg(ELBOW, WRIST), low = step(0, 0.12, t2) * step(0.9, 1, t1), c = [0, 1, 2].map((k) => mix(c1[k], c2[k], low)), hand = step(0.93, 1, t2), by = arm * mix(mix(0.18, 0.12, step(0, 0.35, t1)), mix(0.1, 0.13, t2), low) * (1 - hand); dx += (c[0] - x) * by - 0.017 * arm * (1 - step(0, 0.95, t1)); dy += (c[1] - y) * by - 0.005 * arm * (1 - step(0, 0.5, t1)); dz += (c[2] - z) * by;
+      const slim = 0.0013 * hand; dx -= n[0] * slim; dy -= n[1] * slim; dz -= n[2] * slim; }
+    // ribs, chest, waist, hips
+    if (y < 1.36 && y > 0.5) { const rib = step(1.03, 1.12, y) * step(1.35, 1.27, y), waist = bump(y, 1.03, 0.07), hip = 1.12 * step(0.97, 0.87, y) * mix(0.25, 1, step(0.52, 0.72, y)); dx -= x * (0.055 * rib + 0.045 * waist) * body; dz -= (z - 0.012) * 0.05 * rib * body;
+      const front = step(0.0, 0.1, z) * step(0.18, 0.11, x), tall = y > 1.19 ? bump(y, 1.19, 0.085) : bump(y, 1.19, 0.12), wide = x > 0.075 ? bump(x, 0.075, 0.05) : mix(0.72, 1, bump(x, 0.075, 0.04)); dz += 0.0245 * front * tall * wide * body;
+      dx += 0.0155 * hip * step(0.05, 0.16, x) * body; dz -= 0.011 * step(0.01, -0.06, z) * step(0.95, 0.86, y) * step(0.62, 0.76, y) * body; }
+    if (m === shins && y < 0.2) { const by = 0.0022 * step(0.2, 0.17, y); dx -= n[0] * by; dz -= n[2] * by; } // well inside the sock
+    if (y < 0.5 && y > 0.1) { const t = (0.457 - y) / 0.381, by = 0.07 * step(0.1, 0.18, y) * step(0.5, 0.42, y); dx += (mix(0.137, 0.174, t) - x) * by; dz += (mix(-0.02, -0.052, t) - z) * by; }
+    v[o + WAY] += dx * S; v[o + WAY + 1] += dy; v[o + WAY + 2] += dz; } return m;
+}
 
 // ---- fewer triangles, where nobody sees the difference
 await MeshoptSimplifier.ready;
@@ -166,8 +222,9 @@ function fewer(m, error, turn) {
   const [f] = MeshoptSimplifier.simplifyWithAttributes(m.f, p, 3, a, 4, [turn, turn, turn, turn], null, 12, error, ['ErrorAbsolute', 'Prune']);
   const id = new Int32Array(n).fill(-1), order = []; for (const i of f) if (id[i] < 0) { id[i] = order.length; order.push(i); } const v = new Float32Array(order.length * W); order.forEach((i, k) => v.set(m.v.subarray(i * W, i * W + W), k * W)); return { v, f: f.map((i) => id[i]) };
 }
-const PARTS = { neck: [neck, 0.00042, 0.0018], arms: [arms, 0.0011, 0.0022], shins: [shins, 0.0016, 0.004], shirt: [shirt, 0.0009, 0.0045], shorts: [shorts, 0.0008, 0.0045], sock: [sock, 0.0016, 0.003], shoe: [shoe, 0.0009, 0.003] };
-const parts = Object.entries(PARTS).map(([id, [m, e, t]]) => { const s = fewer(m, e, t); console.log(id.padEnd(8), m.f.length / 3, '->', s.f.length / 3, 'triangles,', count(s), 'points'); return s; });
+const PARTS = { neck: [neck, 0.00042, 0.0018], arms: [arms, 0.0011, 0.0022], shins: [shins, 0.0016, 0.004], shirt: [shirt, 0.0009, 0.0045], shorts: [shorts, 0.0008, 0.0045], sock: [sock, 0.0016, 0.003], shoe: [shoe, 0.0009, 0.003], cap: [cap, 0.0007, 0.004] };
+for (const [id, [m]] of Object.entries(PARTS)) if (id !== 'shoe') second(m);
+const parts = Object.entries(PARTS).map(([id, [m, e, t]]) => { const s = fewer(m, e, t); if (id === 'shirt' || id === 'shorts') relax(s, GR, GR + G, 2, 0.5); console.log(id.padEnd(8), m.f.length / 3, '->', s.f.length / 3, 'triangles,', count(s), 'points'); return s; });
 const N = parts.reduce((n, m) => n + count(m), 0), index = []; { let o = 0; for (const m of parts) { for (const i of m.f) index.push(i + o); o += count(m); } }
 const V = new Float32Array(N * W); { let o = 0; for (const m of parts) { V.set(m.v, o); o += m.v.length; } }
 if (N > 65535) throw new Error('Too many points');
@@ -181,6 +238,7 @@ const steps8 = (n, cols, get) => { const o = new Uint8Array(n * cols); for (let 
 const lo = [9, 9, 9], hi = [-9, -9, -9]; for (let i = 0; i < N; i += 1) for (let k = 0; k < 3; k += 1) { lo[k] = Math.min(lo[k], V[i * W + k]); hi[k] = Math.max(hi[k], V[i * W + k]); }
 const span = Math.max(...hi.map((h, k) => h - lo[k]));
 put('pos', steps16(N, 3, (i, k) => (V[i * W + k] - lo[k]) / span * 16383)); put('nor', steps8(N, 3, (i, k) => 128 + V[i * W + 3 + k] * 127)); put('ao', steps8(N, 1, (i) => clamp(V[i * W + AO]) * 255));
+put('way', steps8(N, 3, (i, k) => clamp(V[i * W + WAY + k] * 4000, -127, 127)));
 put('mat', steps8(N, 1, (i) => V[i * W + MAT] <= 1.001 ? V[i * W + MAT] * 63 : 62 + V[i * W + MAT]));
 const best = (i, from, n, keep) => { const a = Array.from({ length: n }, (_, k) => [V[i * W + from + k], k]).sort((p, q) => q[0] - p[0]).slice(0, keep), s = a.reduce((t, p) => t + p[0], 0) || 1; return a.map(([w, k]) => [w, k, w / s]); };
 { const bones = Array.from({ length: N }, (_, i) => { const b = best(i, BO, B, 4).map(([, k, w]) => [Math.round(w * 255), k]); b[0][0] += 255 - b.reduce((s, p) => s + p[0], 0); return b.map((p) => p[0] ? p : [0, 0]); }); put('bone', steps8(N, 4, (i, k) => bones[i][k][1])); put('weight', steps8(N, 4, (i, k) => bones[i][k][0]));
@@ -205,7 +263,7 @@ for (const [ti, id] of [...MOVES, 'standing'].entries()) {
   tracks.push({ id, n, seconds: +t.seconds.toFixed(3), bar: t.hasBar, bells: t.bells, bench: t.bench, main: e.muscles.primary, help: e.muscles.secondary, timed: L ? L.muscles : [], side: timing?.side ?? null });
 }
 const raw = Buffer.concat(chunks), packed = zlib.deflateRawSync(raw, { level: 9 });
-const info = { version: 1, points: N, corners: index.length, lo: lo.map((x) => +x.toFixed(5)), span: +span.toFixed(5), names, parent, rest: rest.map((r) => r.map((x) => +x.toFixed(5))), bind: head.bind, groups, turn: TURN, place: PLACE, levels: LEVELS, views, tracks };
+const info = { version: 1, points: N, corners: index.length, extra: parts.at(-1).f.length, lo: lo.map((x) => +x.toFixed(5)), span: +span.toFixed(5), names, parent, rest: rest.map((r) => r.map((x) => +x.toFixed(5))), bind: head.bind, groups, turn: TURN, place: PLACE, levels: LEVELS, views, tracks };
 const note = 'Form 3D person, made by scripts/hero-figure-bake.mjs. Body: Human Base Meshes, Blender Studio, CC0 1.0. Muscle borders: BodyParts3D, (c) The Database Center for Life Science, licensed under CC Attribution 4.0 International. Line 2 describes the bytes, line 3 holds them (deflate, base64).';
 fs.writeFileSync(out, [note, JSON.stringify(info), packed.toString('base64'), ''].join('\n'));
 console.log(`${index.length / 3} triangles, ${N} points, ${raw.length} bytes raw, ${fs.statSync(out).size} bytes in ${path.basename(out)}`); if (process.env.SIZES) { for (const [k, [o, l]] of Object.entries(views)) process.stdout.write(`${k}:${l}>${zlib.deflateRawSync(raw.subarray(o, o + l), { level: 9 }).length} `); console.log(); }

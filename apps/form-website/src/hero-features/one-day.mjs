@@ -18,7 +18,7 @@ export const oneDay = () => heroPage('hero-one-day', {
   body: `<section class="od-day" data-day data-now="0" aria-labelledby="od-title">
     <div class="od-pin" data-pin>
       <div class="od-light" aria-hidden="true">${moments.map(([id], i) => `<i class="od-light-${id}${i ? '' : ' is-on'}"></i>`).join('')}<i class="od-rise"></i></div>
-      <div class="od-intro"><h1 id="od-title">One day with form.</h1><p>A Tuesday away from home, from the first look at the plan to the last.</p></div>
+      <div class="od-intro"><h1 id="od-title">One day with form.</h1><p>An ordinary Tuesday, from the first look at the plan to the last.</p></div>
       <div class="od-phone" data-phone>${phone(initial())}</div>
       <ol class="od-moments">${moments.map(moment).join('')}</ol>
       <div class="od-bar" data-bar hidden><ol class="od-index" aria-label="Times of the day"><li class="od-here" aria-hidden="true"></li>${moments.map(jump).join('')}<li><button type="button" data-jump="later">Later</button></li></ol></div>
@@ -29,5 +29,5 @@ export const oneDay = () => heroPage('hero-one-day', {
     <div class="od-later-words"><p class="od-soon">Coming later</p><h2 id="od-later-title">The same hour,<br>each on your own plan.</h2><p class="od-line">Train alongside people you know. Everyone starts together, and everyone keeps the movements that suit them.</p></div>
     <div class="od-together" data-together hidden aria-hidden="true"></div>
   </section>`,
-  ending: `<h2>Tomorrow starts from here.</h2><p class="hf-lead">The phone on this page works. Change the plan, log a set, write to the coach.</p><a class="hf-button" href="#od-title" data-try>Use the phone</a>`,
+  ending: `<h2>Now try it with your own day.</h2><p class="hf-lead">The phone on this page works. Make a plan in it, then scroll: the rest of the day follows what you chose.</p><a class="hf-button" href="#od-title" data-try>Use the phone</a>`,
 });
