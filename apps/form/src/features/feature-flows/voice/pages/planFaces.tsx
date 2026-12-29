@@ -29,6 +29,9 @@ export function EntryFace({ entry, list, onOpen }: { entry: Entry; list: readonl
     );
   }
   const press = { testID: id, accessibilityRole: 'button' as const, accessibilityLabel: label, accessibilityHint: 'Opens every exercise and set', accessibilityState: { expanded: false }, onPress: onOpen };
+  /* Very large words on a narrow screen take the whole line. */
+  const bare = compact && large;
+  const minutes = `${entry.minutes} min`;
   if (entry.done) {
     return (
       <Pressable {...press} style={({ pressed }) => [s.line, pressed && s.pressed]}>
@@ -36,13 +39,12 @@ export function EntryFace({ entry, list, onOpen }: { entry: Entry; list: readonl
         <View style={s.fill}>
           <Say role="meta" tone="soft">{entry.today ? `Today, ${entry.when}` : entry.when}</Say>
           <MoveName role="bodyStrong" name={entry.title} />
+          {bare ? <Say role="body" tone="soft">{minutes}</Say> : null}
         </View>
-        <Say role="body" tone="soft">{large || compact ? 'Done' : `Done, ${entry.minutes} min`}</Say>
+        {bare ? null : <Say role="body" tone="soft">{large || compact ? minutes : `Done, ${minutes}`}</Say>}
       </Pressable>
     );
   }
-  /* Very large words on a narrow screen need the picture's room. */
-  const bare = compact && large;
   const size = entry.today ? (compact || large ? plan.today.artCompact : plan.today.art) : compact || large ? plan.planned.artCompact : plan.planned.art;
   const room = entry.today ? (compact || large ? plan.today.roomCompact : plan.today.room) : compact || large ? plan.planned.roomCompact : plan.planned.room;
   return (

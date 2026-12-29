@@ -127,7 +127,7 @@ function Hero({ app, onOpen }: { app: AppState; onOpen: () => void }) {
           <Turn face={title}><Say role={compact || large ? 'exerciseTitle' : 'display'} accessibilityRole="header">{title}</Say></Turn>
           {words ? (
             <View style={s.where}>
-              <Turn face={words}><Say role={now ? 'sectionTitle' : 'body'} tone={now ? 'accent' : 'ink'}>{words}</Say></Turn>
+              <Turn face={words} style={s.shrink}><Say role={now ? 'sectionTitle' : 'body'} tone={now ? 'accent' : 'ink'}>{words}</Say></Turn>
               {now ? <Turn face={done}><Say role="body" tone="soft">{`${done} of ${total} sets done`}</Say></Turn> : null}
             </View>
           ) : null}
@@ -155,6 +155,7 @@ export function TodaySeat({ app, go }: PageProps) {
 }
 
 const s = StyleSheet.create({
+  shrink: { flexShrink: 1 },
   top: { gap: today.medium },
   name: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: today.wide },
   week: { flexDirection: 'row', gap: k.gap, marginHorizontal: k.pull },
