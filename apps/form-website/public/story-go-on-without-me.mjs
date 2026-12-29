@@ -104,6 +104,7 @@ const smooth = value => { const t = clamp(value); return t * t * (3 - 2 * t); };
 const mix = (from, to, amount) => from + (to - from) * amount;
 const HAND = 52;      // hundredths of the screen height in which two scenes trade places
 const AWAY = 112;     // how far a scene waits out of view, in hundredths of the width
+const SEEN = 130;     // nothing further out than this can show, even a wide picture on a phone
 
 /** Splits spoken lines into words that arrive one after another. Readers keep the whole line. */
 function splitWords(node) {
@@ -137,7 +138,7 @@ function startStory(root) {
   const tones = new Map([...document.querySelectorAll('[data-tone]')].map(node => [node.dataset.tone, node]));
   const flood = document.querySelector('.flood'), lift = document.querySelector('.lift');
   const number = (node, key) => (node.dataset[key] === undefined ? undefined : Number(node.dataset[key]));
-  let chosen = false, waiting = false, paused = false, running = false, active = false, shown = 0, last = 0, unit = 1, wide = 1;
+  let chosen = false, waiting = false, paused = false, running = false, playing = false, active = false, shown = 0, last = 0, unit = 1, wide = 1;
 
   const scenes = [...root.querySelectorAll('.sc')].map((node, index) => {
     const looks = [...node.querySelectorAll('.look')].map(look => ({
@@ -147,19 +148,24 @@ function startStory(root) {
     const items = [...node.querySelectorAll('.item')].map(item => ({
       node: item, look: looks[number(item, 'look') ?? Number(item.closest('.look')?.dataset.n)], rate: number(item, 'rate') ?? 1,
       xs: [number(item, 'x'), number(item, 'mx')], groups: [number(item, 'g'), number(item, 'mg')], drift: number(item, 'drift') ?? 0,
-      isPicture: item.classList.contains('who'), wideOnly: item.classList.contains('wide-only')
+      isPicture: item.classList.contains('who'), stay: item.classList.contains('talk') ? 26 : 44, wideOnly: item.classList.contains('wide-only')
     }));
     const words = [...node.querySelectorAll('[data-speak]')].map(say => {
       const item = items.find(entry => entry.node.contains(say));
       const at = number(say, 'at');
-      return {node: say, from: at === undefined ? item.look.start - item.look.travel * 0.24 : item.look.start + at, pause: number(say, 'pause') ?? 0, by: item.look.start + (number(say, 'by') ?? Infinity), since: null, on: false};
+      return {node: say, from: at === undefined ? item.look.start - item.look.travel * 0.24 : item.look.start + at, pause: number(say, 'pause') ?? 0, by: item.look.start + (number(say, 'by') ?? Infinity), since: null, on: false,
+        span: say.dataset.to ? [item.look.start + number(say, 'from'), item.look.start + number(say, 'to')] : null, parts: null, said: -1};
     });
-    const strips = [...node.querySelectorAll('.window[data-frames]')].map(strip => ({
-      node: strip, look: looks[Number(strip.closest('.look').dataset.n)], frames: number(strip, 'frames'), fps: number(strip, 'fps'), scrub: strip.dataset.scrub !== undefined, frame: -1
-    }));
+    const strips = [...node.querySelectorAll('.window[data-frames]')].map(strip => {
+      const item = items.find(entry => entry.node.contains(strip)), {start, rest, travel} = item.look;
+      const fps = number(strip, 'fps'), period = number(strip, 'period');
+      // A movement tied to the scroll plays just before and during the rest, unless it names its own stretch.
+      const span = [start + (number(strip, 'from') ?? -travel / 2), start + (number(strip, 'to') ?? rest + travel / 2)];
+      return {node: strip, item, frames: number(strip, 'frames'), best: number(strip, 'best'), fps, period, scrub: !fps && !period, span, clock: 0, frame: -1};
+    });
     return {node, index, id: node.dataset.scene, deep: node.classList.contains('deep'), stage: node.querySelector('.stage'), note: node.querySelector('.note'), out: number(node, 'out'), looks, items, words, strips, top: 0, end: 0, live: null, near: false};
   });
-  for (const scene of scenes) for (const word of scene.words) splitWords(word.node);
+  for (const scene of scenes) for (const word of scene.words) { splitWords(word.node); if (word.span) word.parts = [...word.node.querySelectorAll('.word')]; }
 
   function measure() {
     unit = scenes[0].stage.clientHeight / 100 || 1;
@@ -190,9 +196,10 @@ function startStory(root) {
     return {cam: before ? mix(before.cams[side], now.cams[side], done) : now.cams[side], back: now.wides[side] ? done : 0, scale: now.wides[side] ?? 1};
   }
 
-  function draw(position, time) {
+  function draw(position, time, step) {
     const side = phone.matches ? 1 : 0;
     let deep = false;
+    playing = false;
     for (const scene of scenes) {
       const t = position - scene.top;
       const live = t > (scene.index ? 0.5 : -200) && t < scene.end + (scene.out || 100);
@@ -216,20 +223,31 @@ function startStory(root) {
         else if (at.back && item.isPicture && item.groups[side] !== undefined) {
           shift = mix(shift, item.groups[side] - item.xs[side] - Math.max(0, at.cam - final.cams[side]), at.back);
           size = mix(1, at.scale, at.back);
-        } else if (final.wides[side] && !item.isPicture) item.node.style.opacity = 1 - smooth(at.back * 2.4);
+        } else if (!item.isPicture) {
+          // Words that have been said fade as they pass, so each rest shows one clear picture.
+          const passed = 1 - smooth((-shift - item.stay) / 20);
+          item.node.style.opacity = final.wides[side] ? passed * (1 - smooth(at.back * 2.4)) : passed;
+        }
         if (item.drift) shift += item.drift * (0.5 - clamp((t - item.look.start + 12) / (item.look.rest + 24))) * -1;
+        item.seen = Math.abs(shift) < SEEN;
         const gone = Math.abs(shift) > 190;
         item.node.style.transform = `translate3d(${(shift * wide).toFixed(1)}px,0,0)${size === 1 ? '' : ` scale(${size.toFixed(4)})`}`;
         if (gone !== item.gone) { item.gone = gone; item.node.classList.toggle('gone', gone); }
       }
-      for (const word of scene.words) speak(word, t >= word.from, time, t >= word.by);
+      for (const word of scene.words) if (word.span) unfold(word, t); else speak(word, t >= word.from, time, t >= word.by);
       for (const strip of scene.strips) {
-        // A movement plays out just before and during the rest, so the settled look is its best moment.
-        if (strip.scrub) setFrame(strip, Math.round(clamp((t - strip.look.start + strip.look.travel * 0.5) / (strip.look.rest + strip.look.travel)) * (strip.frames - 1)));
-        else if (!paused) setFrame(strip, Math.floor(time / 1000 * strip.fps) % strip.frames);
+        const {frames, span} = strip;
+        if (strip.scrub) { setFrame(strip, Math.round(clamp((t - span[0]) / (span[1] - span[0])) * (frames - 1))); continue; }
+        // Each picture keeps its own clock, which stands still while it is paused or out of view.
+        if (strip.frame < 0) setFrame(strip, 0);
+        if (paused || !strip.item.seen) continue;
+        playing = true;
+        strip.clock += step / 1000;
+        setFrame(strip, strip.fps ? Math.floor(strip.clock * strip.fps) % frames : Math.round((1 - Math.cos(2 * Math.PI * strip.clock / strip.period)) / 2 * (frames - 1)));
       }
       if (scene.id === 'turn') {
-        const sweep = smooth((t - HAND * 0.55) / (scene.looks[0].rest * 0.86 + HAND * 0.45));
+        // She is still bent over her boot when the light starts, and up on her feet once it has crossed.
+        const sweep = smooth((t - scene.looks[0].start + 14) / 80);
         flood.style.transform = `translate3d(${mix(100, -62, sweep).toFixed(2)}vw,0,0)`;
       }
       if (scene.note) scene.note.classList.toggle('on', t > scene.looks[1].start - 14);
@@ -248,6 +266,15 @@ function startStory(root) {
     word.node.classList.toggle('on', on);
   }
 
+  // These words follow the scroll itself, one after another, and step back when it does.
+  function unfold(word, t) {
+    const {parts, span} = word;
+    const said = clamp(Math.floor((t - span[0]) / (span[1] - span[0]) * (parts.length - 1)) + 1, 0, parts.length);
+    if (said === word.said) return;
+    word.said = said;
+    parts.forEach((part, index) => part.classList.toggle('in', index < said));
+  }
+
   function frame(time) {
     const target = scrollY / unit, step = Math.min(60, time - last);
     last = time;
@@ -256,9 +283,8 @@ function startStory(root) {
     else shown += (target - shown) * (1 - Math.exp(-step / 75));
     if (Math.abs(target - shown) < 0.04) shown = target;
     waiting = false;
-    draw(shown, time);
-    const looping = !paused && scenes.some(scene => scene.live && scene.strips.some(strip => !strip.scrub));
-    running = active && !document.hidden && (shown !== target || looping || waiting);
+    draw(shown, time, step);
+    running = active && !document.hidden && (shown !== target || playing || waiting);
     if (running) requestAnimationFrame(frame);
   }
   const wake = () => { if (active && !running) { running = true; last = performance.now(); requestAnimationFrame(frame); } };
@@ -298,8 +324,8 @@ function startStory(root) {
     } else {
       for (const scene of scenes) {
         for (const item of scene.items) { item.node.style.transform = ''; item.node.style.opacity = ''; }
-        // A still page shows each movement at its best moment, halfway through.
-        for (const strip of scene.strips) { strip.frame = -1; setFrame(strip, strip.scrub ? number(strip.node, 'best') ?? Math.floor(strip.frames / 2) : 0); }
+        // A still page shows each movement at its best moment.
+        for (const strip of scene.strips) { strip.frame = -1; setFrame(strip, strip.best); }
       }
       if (here) document.getElementById(here.id)?.scrollIntoView();
     }

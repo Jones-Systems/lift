@@ -64,10 +64,11 @@ button{font:inherit;color:inherit}
 .say{display:inline-block;padding:.52em .82em .58em;border-radius:1.05em;background:var(--fill,var(--paper));color:var(--ink);font:700 clamp(1.5rem,3.15vw,3.1rem)/1.04 Bricolage,sans-serif;letter-spacing:-.028em}
 .say.from-left{border-bottom-left-radius:.28em}
 .say.from-right{border-bottom-right-radius:.28em}
+.say.up{border-bottom-left-radius:1.05em;border-top-left-radius:.28em;transform-origin:0 0!important}
 .say.warm{--fill:var(--glow)}
 .tone-full .warm,.tone-turn .warm,.tone-plan .warm{--fill:#fffdf6}
 .tone-life .warm,.tone-notyet .warm{--fill:#fbf0d8}
-.tone-plan .say:not(.warm),.tone-turn .say:not(.warm){--fill:var(--blue)}
+.tone-plan .say:not(.warm,.cool){--fill:var(--blue)}
 .say.dim{--fill:#2d5750;color:#e4eee9}
 .finding-big{font:700 clamp(2rem,4.6vw,4.4rem)/.96 Bricolage,sans-serif;letter-spacing:-.04em}
 .finding-small{max-width:19rem;margin-top:.9rem}
@@ -105,6 +106,7 @@ button{font:inherit;color:inherit}
 .slides .only-slides{display:block}
 .slides .only-still{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .slides .item{position:absolute}
+.who.behind{display:none}
 .slides .who{display:block}
 .slides .live .item:not(.gone){will-change:transform}
 .slides .line br,.slides .finding-big br{display:inline}
@@ -116,9 +118,9 @@ button{font:inherit;color:inherit}
 .slides .who{
   --ih:min(calc(var(--h)*var(--r)*1svh),calc(var(--cap)*1vw/var(--ar)));
   z-index:1;height:var(--ih);width:calc(var(--ih)*var(--ar));
-  left:calc(var(--x)*1vw - var(--ih)*var(--ar)/2);
+  left:calc(var(--x)*1vw - var(--ih)*var(--ar)*var(--at));
   bottom:calc(var(--floor)*1svh - (1 - var(--foot))*var(--ih));
-  transform-origin:50% calc(var(--foot)*100%)
+  transform-origin:calc(var(--at)*100%) calc(var(--foot)*100%)
 }
 .slides .window{width:100%;height:100%;max-width:none}
 .slides .talk,.slides .finding{z-index:2;top:calc(var(--y)*1svh);left:calc(var(--x)*1vw)}
@@ -137,6 +139,7 @@ button{font:inherit;color:inherit}
 .say[data-enter=r]{--from:translate3d(26vw,0,0)}
 .slides .word{display:inline-block;opacity:0;transform:translate3d(0,.22em,0);transition:opacity .2s}
 .slides .on .word{opacity:1;transform:none;animation:word .32s cubic-bezier(.2,.7,.25,1) var(--wait) backwards}
+.slides .word.in{opacity:1;transform:none;animation:word .5s cubic-bezier(.2,.7,.25,1) backwards}
 .slides .line .on .word{animation-duration:.5s}
 @keyframes word{from{opacity:0;transform:translate3d(0,.22em,0)}}
 .slides .finding-small{max-width:min(21rem,24vw)}
@@ -194,7 +197,7 @@ html:not(.slides) .go{background:var(--blue)}
   .slides .centred{right:auto;text-align:left}
   .slides .who{
     --ih:min(calc(var(--mh)*var(--r)*1svh),calc(var(--mcap)*1vw/var(--ar)));
-    left:calc(var(--mx)*1vw - var(--ih)*var(--ar)/2);
+    left:calc(var(--mx)*1vw - var(--ih)*var(--ar)*var(--at));
     bottom:calc(var(--mfloor)*1svh - (1 - var(--foot))*var(--ih))
   }
   .slides .talk,.slides .finding{top:calc(var(--my)*1svh);left:calc(var(--mx)*1vw)}

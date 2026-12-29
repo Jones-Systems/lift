@@ -6,14 +6,17 @@ const assets = '../../assets/';
 
 // Scroll lengths, in hundredths of the screen height. A scene slides in while the one before it
 // slides out (HAND), rests at each look (REST) and travels between looks (TRAVEL).
-const HAND = 52, REST = 14, TRAVEL = 46;
+const HAND = 52, REST = 14, TRAVEL = 44;
 
 /*
  * Every scene is a list of looks. `cam` is where the view stands for that look, in hundredths of
  * the screen width (`mcam` on a phone). Inside a look, x and y are screen positions in hundredths
  * of the width and height once the view has settled; keys starting with m are the phone values.
  *
+ * A picture stands with its floor line on `floor`, and the point `at` across it (0 left, 1 right,
+ * usually the head) stands at x. `size` is the standing height of the person.
  * A line waits `pause` milliseconds after its look arrives, or until the scroll is `by` into it.
+ * `span` ties a line's words, or a movement's frames, to that stretch of the look's own scroll.
  * Text: "|" breaks the line everywhere, "/" only on a phone, "~" only on a wide screen.
  */
 const who = (id, place = {}) => ({kind: 'who', id, ...place});
@@ -28,19 +31,19 @@ const scenes = [
     about: 'Three people in their late twenties: a hiker, a basketball player and a ballet dancer. Each is about to start, and the view turns from one to the next until all three stand together.',
     looks: [
       {cam: 0, mcam: 0, items: [
-        line('You could/ do~ anything.', {x: 4.5, y: 45, size: 11, mx: 5, my: 8.5, msize: 16.4, still: true}),
-        who('y-hike', {x: 72, mx: 70, g: [23, 18]}),
-        say('Race you|to the top.', {warm: true, side: 'r', x: 60, y: 17, mx: 53, my: 26})
+        line('You~ could/ do~ anything.', {x: 4.5, y: 33, size: 10, mx: 5, my: 8.5, msize: 16.4, still: true}),
+        who('y-hike', {at: 0.605, x: 79, mx: 75, size: 72, msize: 50, g: [38, 33]}),
+        say('Race you/ to the top.', {warm: true, side: 'r', x: 77.5, y: 6, mx: 71, my: 30})
       ]},
-      {cam: 70, mcam: 100, items: [
-        who('y-ball', {x: 36, mx: 32, g: [50, 50]}),
-        say('One more|game.', {side: 'l', x: 48, y: 19, mx: 46, my: 20})
+      {cam: 70, mcam: 115, items: [
+        who('y-ball', {at: 0.47, x: 60, mx: 58, size: 78, msize: 64, g: [60, 57]}),
+        say('One more|game.', {side: 'r', x: 54, y: 14, mx: 47, my: 21.5})
       ]},
-      {cam: 146, mcam: 200, items: [
-        who('y-dance', {x: 62, mx: 64, g: [77, 82]}),
-        say('Again,|from the top.', {side: 'r', x: 49, y: 24, mx: 62, my: 13})
+      {cam: 148, mcam: 230, items: [
+        who('y-dance', {at: 0.38, x: 58, mx: 50, size: 74, msize: 62, g: [83, 80]}),
+        say('Again,|from the top.', {side: 'l', x: 63, y: 7, mx: 43, my: 13.5})
       ]},
-      {cam: 176, mcam: 260, wide: [0.64, 0.58], items: [
+      {cam: 176, mcam: 260, wide: [0.74, 0.42], items: [
         line('You could/ do anything.', {x: 50, y: 13, size: 9, mx: 5, my: 16, msize: 16.4, copy: true, wideOnly: true})
       ]}
     ]
@@ -50,14 +53,14 @@ const scenes = [
     about: 'The hiker and her partner reach the top. The basketball player rises into a jump shot. The dancer leaps across the whole view.',
     looks: [
       {cam: 0, mcam: 0, items: [
-        who('y-summit', {x: 66, mx: 56, size: 80}),
-        say('Look at that.', {warm: true, side: 'r', x: 43, y: 26, mx: 74, my: 13, big: true})
+        who('y-summit', {at: 0.56, x: 43, mx: 67, size: 58, msize: 33, mfloor: 15}),
+        say('Look at that.', {warm: true, side: 'r', x: 39.5, y: 8, mx: 71, my: 29, big: true})
       ]},
-      {cam: 78, mcam: 100, rest: 22, settle: 0.8, items: [
-        who('y-shot', {x: 42, mx: 44, size: 68, msize: 56}),
-        say('Told you.', {side: 'l', x: 59, y: 22, mx: 40, my: 12, at: 8, big: true})
+      {cam: 78, mcam: 115, rest: 22, settle: 0.8, items: [
+        who('y-shot', {at: 0.39, x: 42, mx: 42, size: 54, msize: 46, floor: 7}),
+        say('Told you.', {side: 'l', up: true, x: 54, y: 33, mx: 55, my: 46, at: 8})
       ]},
-      {cam: 160, mcam: 200, rest: 20, items: [who('y-leap', {x: 50, mx: 50, size: 70, msize: 46, cap: 90, mcap: 120, drift: 10})]}
+      {cam: 160, mcam: 230, rest: 20, items: [who('y-leap', {x: 50, mx: 50, size: 70, msize: 46, cap: 90, mcap: 120, drift: 10})]}
     ]
   },
   {
@@ -65,17 +68,17 @@ const scenes = [
     about: 'The same three in their forties, busy and a little worn. Evening light. Each one lets the others go ahead.',
     looks: [
       {cam: 0, mcam: 0, items: [
-        line('Then life|happens.', {x: 4.5, y: 12, size: 11, mx: 5, my: 8.5, msize: 15.6}),
-        who('m-ice', {x: 74, mx: 76}),
-        say('It’s fine.|You go ahead.', {warm: true, side: 'r', x: 60, y: 58, mx: 63, my: 26, pause: 500})
+        line('Then life|happens.', {x: 4.5, y: 14, size: 10.4, mx: 5, my: 8.5, msize: 15.6}),
+        who('m-ice', {at: 0.57, x: 76, mx: 61, size: 88, msize: 58}),
+        say('It’s fine.|You go ahead.', {side: 'r', x: 73, y: 8, mx: 63, my: 36, pause: 500})
       ]},
-      {cam: 72, mcam: 100, items: [
+      {cam: 72, mcam: 115, items: [
         who('m-car', {x: 34, mx: 34}),
         say('I’m all right.|I’ll be late.', {side: 'l', x: 46, y: 20, mx: 34, my: 13})
       ]},
-      {cam: 146, mcam: 200, items: [
-        who('m-desk', {x: 66, mx: 62}),
-        say('Can’t this|weekend. Work.', {side: 'r', x: 52, y: 26, mx: 70, my: 13})
+      {cam: 146, mcam: 230, items: [
+        who('m-desk', {at: 0.51, x: 60, mx: 55, size: 80, msize: 58}),
+        say('Can’t this|weekend. Work.', {warm: true, side: 'r', x: 56, y: 7.5, mx: 67, my: 31})
       ]}
     ]
   },
@@ -84,12 +87,12 @@ const scenes = [
     about: 'On the court, the basketball player stops to catch his breath. The others, further ahead, turn to look back.',
     looks: [
       {cam: 0, mcam: 0, rest: 20, items: [
-        who('m-ball', {x: 27, mx: 36}),
-        say('Go on|without me.', {side: 'l', x: 41, y: 27, mx: 10, my: 12, big: true})
+        who('m-ball', {at: 0.645, x: 31, mx: 58, size: 96, msize: 78, floor: 6, mfloor: 5}),
+        say('Go on|without me.', {side: 'l', x: 37, y: 9, mx: 30, my: 17, big: true})
       ]},
-      {cam: 58, mcam: 100, items: [
-        who('m-others', {x: 72, mx: 60, size: 58, msize: 48, floor: 17, mfloor: 18}),
-        say('You sure?', {side: 'r', x: 55, y: 26, mx: 58, my: 24})
+      {cam: 48, mcam: 115, items: [
+        who('m-others', {x: 40, mx: 56, size: 56, msize: 42, floor: 18, mfloor: 24}),
+        say('You sure?', {side: 'l', x: 50, y: 18, mx: 44, my: 25})
       ]}
     ]
   },
@@ -98,13 +101,13 @@ const scenes = [
     about: 'At the bar, the dancer holds her lower back. Out walking, the hiker stops and waves her partner on.',
     looks: [
       {cam: 0, mcam: 0, items: [
-        who('m-dance', {x: 78, mx: 66, size: 76}),
-        say('Not today.', {side: 'r', x: 63, y: 25, mx: 66, my: 14, big: true})
+        who('m-dance', {at: 0.515, x: 50, mx: 40, size: 84, msize: 64}),
+        say('Not today.', {side: 'r', x: 43, y: 9.5, mx: 66, my: 18, big: true})
       ]},
-      {cam: 66, mcam: 100, items: [
-        who('m-partner', {x: 86, mx: 84, size: 50, msize: 34, floor: 24, mfloor: 26}),
-        who('m-hike', {x: 30, mx: 34}),
-        say('You go ahead.|I’ll catch up.', {warm: true, side: 'l', x: 44, y: 30, mx: 30, my: 13})
+      {cam: 82, mcam: 130, items: [
+        who('m-partner', {behind: true, at: 0.48, x: 84, mx: 85, size: 50, msize: 28, floor: 24, mfloor: 28}),
+        who('m-hike', {at: 0.6, x: 32, mx: 46, size: 82, msize: 62}),
+        say('You go ahead.|I’ll catch up.', {warm: true, side: 'l', x: 37, y: 9.5, mx: 40, my: 21.5})
       ]}
     ]
   },
@@ -113,30 +116,30 @@ const scenes = [
     about: 'Nobody in view now. A basketball, a pair of ballet shoes and a pair of hiking boots, put away.',
     looks: [
       {cam: 0, mcam: 0, rest: 8, items: [
-        line('One day', {x: 12, y: 24, size: 10.5, mx: 7, my: 22, msize: 20, copy: true}),
-        who('still-ball', {x: 30, mx: 50, size: 34, msize: 32, floor: 16, mfloor: 22})
+        line('One day', {x: 12, y: 15, size: 12, mx: 7, my: 16, msize: 20, copy: true}),
+        who('still-ball', {at: 0.38, x: 40, mx: 44, size: 34, msize: 22, floor: 34, mfloor: 36})
       ]},
-      {cam: 52, mcam: 100, rest: 8, travel: 38, items: [
-        line('you stop', {x: 28, y: 24, size: 10.5, mx: 7, my: 22, msize: 20, copy: true}),
-        who('still-shoes', {x: 48, mx: 50, size: 34, msize: 32, floor: 16, mfloor: 22})
+      {cam: 74, mcam: 150, rest: 8, travel: 42, items: [
+        line('you stop', {x: 22, y: 15, size: 12, mx: 7, my: 16, msize: 20, copy: true}),
+        who('still-shoes', {at: 0.6, x: 48, mx: 52, size: 50, msize: 36, floor: 4, mfloor: 20})
       ]},
-      {cam: 104, mcam: 200, rest: 12, travel: 38, items: [
-        line('saying it.', {x: 44, y: 24, size: 10.5, mx: 7, my: 22, msize: 20, copy: true}),
-        who('still-boots', {x: 66, mx: 50, size: 34, msize: 32, floor: 16, mfloor: 22})
+      {cam: 144, mcam: 300, rest: 12, travel: 42, items: [
+        line('saying it.', {x: 32, y: 15, size: 12, mx: 7, my: 16, msize: 20, copy: true}),
+        who('still-boots', {x: 58, mx: 50, size: 50, msize: 29, floor: 14, mfloor: 26})
       ]}
     ]
   },
   {
     id: 'turn', heading: 'But it doesn’t have to be this way.',
-    about: 'Warm light floods across the whole view. The hiker, now in her late sixties, ties her boots, stands up and steps forward.',
+    about: 'Warm light floods across the whole view. The hiker, now in her late sixties, ties her boot, stands up from a bench and raises a hand. Then she walks forward.',
     looks: [
-      {cam: 0, mcam: 0, rest: 44, settle: 0.86, items: [
-        line('But it/ doesn’t|have to be|this way.', {x: 4.5, y: 22, size: 11.6, mx: 5, my: 8.5, msize: 15, at: 12}),
-        who('o-lace', {x: 82, mx: 68, size: 84, msize: 56})
+      {cam: 0, mcam: 0, rest: 100, settle: 0.86, items: [
+        line('But it doesn’t|have to be|this way.', {x: 4.5, y: 14, size: 10.8, mx: 5, my: 8.5, msize: 13.2, span: [0, 60]}),
+        who('o-rise', {at: 0.58, x: 80, mx: 62, size: 80, msize: 57, floor: 5, mfloor: 6, best: 13, span: [6, 72]})
       ]},
-      {cam: 74, mcam: 100, rest: 18, items: [
-        who('o-stand', {x: 36, mx: 34, size: 88}),
-        say('Wait|for me.', {warm: true, side: 'l', x: 50, y: 22, mx: 37, my: 12, huge: true})
+      {cam: 150, mcam: 145, rest: 18, travel: 58, items: [
+        who('o-stand', {at: 0.52, x: 36, mx: 40, size: 76, msize: 62, floor: 7}),
+        say('Wait|for me.', {warm: true, side: 'l', x: 45, y: 9, mx: 37, my: 9.5, huge: true})
       ]}
     ]
   },
@@ -150,18 +153,18 @@ const scenes = [
         say('Slow down.', {side: 'l', x: 13, y: 78, mx: 5, my: 77, dim: true, from: 'l', pause: 1700, by: 4}),
         line('We were told|to stiffen up|and slow down.', {x: 18, y: 41, size: 7.6, mx: 5, my: 41, msize: 12.9, pause: 2300, by: 9})
       ]},
-      {cam: 100, mcam: 100, items: [
-        line('That isn’t|the whole/ story.', {x: 4.5, y: 14, size: 7.2, mx: 5, my: 8.5, msize: 12.6, level: 'p'}),
-        who('p-40', {x: 61, mx: 68, size: 80, msize: 58}),
-        finding('24 to 33%|stronger', 'Adults 50 and over, in pooled trials of resistance training. Peterson 2010', 'https://doi.org/10.1016/j.arr.2010.03.004', {x: 74, y: 34, mx: 5, my: 36})
+      {cam: 100, mcam: 115, items: [
+        line('That isn’t|the whole/ story.', {x: 4.5, y: 14, size: 6.7, mx: 5, my: 8.5, msize: 12.6, level: 'p'}),
+        who('p-40', {at: 0.48, x: 62, mx: 72, size: 72, msize: 52}),
+        finding('24 to 33%|stronger', 'Adults 50 and over, in pooled trials of resistance training. Peterson 2010', 'https://doi.org/10.1016/j.arr.2010.03.004', {x: 75, y: 30, mx: 5, my: 37})
       ]},
-      {cam: 194, mcam: 200, items: [
-        who('p-60', {x: 62, mx: 66, size: 82, msize: 62}),
-        finding('Strength more|than doubled|in 10 weeks', 'Nursing-home residents averaging 87 years old, in supervised training. Fiatarone 1994', 'https://doi.org/10.1056/NEJM199406233302501', {x: 15, y: 26, mx: 5, my: 11})
+      {cam: 190, mcam: 230, items: [
+        who('p-60', {at: 0.63, x: 40, mx: 64, size: 84, msize: 68}),
+        finding('Strength more|than doubled|in 10 weeks', 'Nursing-home residents averaging 87 years old, in supervised training. Fiatarone 1994', 'https://doi.org/10.1056/NEJM199406233302501', {x: 52, y: 22, mx: 5, my: 11})
       ]},
-      {cam: 268, mcam: 300, items: [
-        who('p-80', {x: 42, mx: 66, size: 78, msize: 60}),
-        finding('Past 85, gains|as good as|at 65 to 75', 'Muscle and strength after a 12-week supervised program. Marzuca-Nassr 2023', 'https://doi.org/10.1123/ijsnem.2023-0087', {x: 57, y: 24, mx: 5, my: 11})
+      {cam: 278, mcam: 345, items: [
+        who('p-80', {at: 0.39, x: 64, mx: 50, size: 80, msize: 64}),
+        finding('Past 85, gains|as good as|at 65 to 75', 'Muscle and strength after a 12-week supervised program. Marzuca-Nassr 2023', 'https://doi.org/10.1123/ijsnem.2023-0087', {x: 24, y: 22, mx: 5, my: 11})
       ]}
     ],
     note: 'Findings from supervised studies, not Form results. The people pictured are illustrations.'
@@ -175,15 +178,15 @@ const scenes = [
         who('o-stretch', {x: 71, mx: 74}),
         say('Keep mobile.', {side: 'r', x: 57, y: 20, mx: 60, my: 27})
       ]},
-      {cam: 72, mcam: 100, items: [
-        who('o-squat', {x: 33, mx: 36}),
-        say('Do the right|exercises.', {side: 'l', x: 47, y: 26, mx: 30, my: 13})
+      {cam: 72, mcam: 115, items: [
+        who('o-squat', {at: 0.38, x: 52, mx: 42, size: 84, msize: 60}),
+        say('Do the right|exercises.', {warm: true, side: 'r', x: 48.5, y: 11, mx: 66, my: 31})
       ]},
-      {cam: 142, mcam: 200, rest: 32, settle: 0.7, items: [
-        who('o-lift', {x: 50, mx: 60, msize: 60}),
-        say('Lift some|weights.', {warm: true, side: 'r', x: 37, y: 18, mx: 62, my: 9.5}),
-        say('Is that it?', {side: 'r', x: 94, y: 33, mx: 96, my: 24, pause: 1300, by: 7, from: 'r', cool: true}),
-        say('That’s it.', {warm: true, side: 'r', x: 37, y: 47, mx: 45, my: 34, pause: 2300, by: 15})
+      {cam: 142, mcam: 230, rest: 32, settle: 0.7, items: [
+        who('o-lift', {x: 50, mx: 60, size: 80, msize: 64}),
+        say('Lift some|weights.', {side: 'r', x: 42.5, y: 10, mx: 50, my: 8.5}),
+        say('Is that it?', {side: 'r', x: 92, y: 27, mx: 96, my: 19.5, pause: 1300, by: 7, from: 'r', cool: true}),
+        say('That’s it.', {side: 'r', x: 40, y: 36, mx: 47, my: 29.5, pause: 2300, by: 15})
       ]}
     ]
   },
@@ -192,18 +195,18 @@ const scenes = [
     about: 'The basketball player is playing again and the dancer is dancing again. The hiker walks in front and calls back to her partner. At the end all of them are in view together.',
     looks: [
       {cam: 0, mcam: 0, items: [
-        who('o-ball', {x: 34, mx: 34, g: [20, 15]}),
-        say('One more|game.', {side: 'l', x: 47, y: 20, mx: 46, my: 14})
+        who('o-ball', {at: 0.49, x: 44, mx: 60, size: 80, msize: 62, g: [18, 18]}),
+        say('One more|game.', {side: 'r', x: 38.5, y: 10.5, mx: 52, my: 21.5})
       ]},
-      {cam: 72, mcam: 100, items: [
-        who('o-dance', {x: 64, mx: 64, g: [45, 42]}),
-        say('Again,|from the top.', {side: 'r', x: 50, y: 24, mx: 62, my: 13})
+      {cam: 72, mcam: 115, items: [
+        who('o-dance', {at: 0.44, x: 62, mx: 53, size: 74, msize: 60, g: [45, 50]}),
+        say('Again,|from the top.', {side: 'r', x: 58.5, y: 11.5, mx: 58, my: 17.5})
       ]},
-      {cam: 146, mcam: 200, items: [
-        who('o-hike', {x: 38, mx: 46, size: 86, msize: 62, g: [74, 76]}),
+      {cam: 146, mcam: 230, items: [
+        who('o-hike', {x: 38, mx: 46, size: 86, msize: 62, g: [78, 82]}),
         say('Come on,|keep up.', {warm: true, side: 'l', x: 58, y: 18, mx: 36, my: 13, big: true})
       ]},
-      {cam: 176, mcam: 260, rest: 22, wide: [0.64, 0.48], items: [
+      {cam: 176, mcam: 260, rest: 22, wide: [0.74, 0.44], items: [
         line('Back in it./ Your way.', {x: 50, y: 13, size: 9.6, mx: 5, my: 12, msize: 17, copy: true, wideOnly: true})
       ]}
     ]
@@ -219,16 +222,18 @@ function picture(item, eager) {
   if (!meta) throw new Error(`Unknown picture: ${item.id}`);
   const frames = meta.frames ?? 1;
   const size = `width="${meta.w * frames}" height="${meta.h}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"`;
-  const style = vars({ar: +(meta.w / meta.h).toFixed(4), r: +(meta.h / (meta.body ?? meta.h)).toFixed(4), foot: meta.foot, frames, h: item.size ?? 82, mh: item.msize ?? 64, floor: item.floor ?? 9, mfloor: item.mfloor ?? 7, cap: item.cap ?? 78, mcap: item.mcap ?? 135, x: item.x, mx: item.mx});
-  const strip = frames > 1 ? data({frames, fps: meta.loop ? meta.fps ?? 12 : undefined, scrub: meta.scrub ? 1 : undefined, best: meta.best}) : '';
-  // Without script, a movement strip rests on its best moment.
-  const still = strip && meta.scrub ? ` style="--still:${-(meta.best ?? Math.floor(frames / 2)) / frames * 100}%"` : '';
+  const style = vars({ar: +(meta.w / meta.h).toFixed(4), r: +(meta.h / (meta.body ?? meta.h)).toFixed(4), foot: meta.foot, frames, h: item.size ?? 82, mh: item.msize ?? 64, floor: item.floor ?? 9, mfloor: item.mfloor ?? 7, cap: item.cap ?? 96, mcap: item.mcap ?? 190, at: item.at ?? 0.5, x: item.x, mx: item.mx});
+  // A strip walks on (loop), goes there and back (swing) or follows the scroll (scrub).
+  const best = item.best ?? meta.best ?? (meta.loop ? 0 : Math.floor(frames / 2));
+  const strip = frames > 1 ? data({frames, fps: meta.loop ? meta.fps ?? 12 : undefined, period: meta.swing ? meta.period ?? 5 : undefined, best, from: item.span?.[0], to: item.span?.[1]}) : '';
+  // Without script, a strip rests on its best moment.
+  const still = strip && best ? ` style="--still:${+(-best / frames * 100).toFixed(4)}%"` : '';
   const second = meta.breath ? `<img class="breath" src="${assets}${esc(meta.breath)}" alt="" ${size}>` : '';
-  return `<div class="item who" style="${style}"${data({rate: 1, x: item.x, mx: item.mx, g: item.g?.[0], mg: item.g?.[1], drift: item.drift})}><div class="window"${strip}${still}><img src="${assets}${esc(meta.file)}" alt="${esc(meta.alt)}" ${size}>${second}</div></div>`;
+  return `<div class="item who${item.behind ? ' behind' : ''}" style="${style}"${data({rate: 1, x: item.x, mx: item.mx, g: item.g?.[0], mg: item.g?.[1], drift: item.drift})}><div class="window"${strip}${still}><img src="${assets}${esc(meta.file)}" alt="${esc(meta.alt)}" ${size}>${second}</div></div>`;
 }
 
 function speech(item) {
-  const kind = ['say', item.side === 'r' ? 'from-right' : 'from-left', item.big && 'big', item.huge && 'huge', item.dim && 'dim', item.cool && 'cool', item.warm && 'warm'].filter(Boolean).join(' ');
+  const kind = ['say', item.side === 'r' ? 'from-right' : 'from-left', item.big && 'big', item.huge && 'huge', item.dim && 'dim', item.cool && 'cool', item.warm && 'warm', item.up && 'up'].filter(Boolean).join(' ');
   return `<div class="item talk ${item.side === 'r' ? 'at-right' : 'at-left'}" style="${vars({x: item.x, y: item.y, mx: item.mx, my: item.my})}"${data({rate: 1.1})}><p class="${kind}"${data({speak: 1, at: item.at, pause: item.pause, by: item.by, enter: item.from})}>${breaks(item.text)}</p></div>`;
 }
 
@@ -236,7 +241,7 @@ function headline(item, scene, index) {
   const tag = item.copy ? 'p' : item.level ?? (scene.h === 1 ? 'h1' : 'h2');
   const id = !item.copy && !item.level ? ` id="${scene.id}-title"` : '';
   const kind = ['item', 'line', item.copy && 'only-slides', item.wideOnly && 'wide-only', item.x === 50 && 'centred'].filter(Boolean).join(' ');
-  return `<${tag} class="${kind}"${id}${item.copy ? ' aria-hidden="true"' : ''} style="${vars({x: item.x, y: item.y, size: item.size, mx: item.mx, my: item.my, msize: item.msize})}"${data({look: index, rate: 0.88})}><span class="words"${item.still ? '' : data({speak: 1, at: item.at, pause: item.pause, by: item.by, quick: 1})}>${breaks(item.text)}</span></${tag}>`;
+  return `<${tag} class="${kind}"${id}${item.copy ? ' aria-hidden="true"' : ''} style="${vars({x: item.x, y: item.y, size: item.size, mx: item.mx, my: item.my, msize: item.msize})}"${data({look: index, rate: 0.88})}><span class="words"${item.still ? '' : data({speak: 1, at: item.at, pause: item.pause, by: item.by, from: item.span?.[0], to: item.span?.[1], quick: 1})}>${breaks(item.text)}</span></${tag}>`;
 }
 
 const result = item => `<div class="item finding" style="${vars({x: item.x, y: item.y, mx: item.mx, my: item.my})}" data-rate="1.06"><p class="finding-big">${breaks(item.big)}</p><p class="finding-small"><a href="${esc(item.href)}">${esc(item.small)}</a></p></div>`;
