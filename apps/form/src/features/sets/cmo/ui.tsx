@@ -10,11 +10,11 @@ export const LookContext = createContext<Look>(lookFor(SKINS.standard, 1, false)
 export const useLook = () => useContext(LookContext);
 export const useX = () => useLook().x;
 
-type TProps = { k?: Kind; c?: Tone; children: ReactNode; style?: StyleProp<TextStyle>; header?: boolean; lines?: number; middle?: boolean; testID?: string; live?: boolean };
-export function T({ k = 'body', c = 'ink', children, style, header, lines, middle, testID, live }: TProps) {
+type TProps = { k?: Kind; c?: Tone; children: ReactNode; style?: StyleProp<TextStyle>; header?: boolean; lines?: number; middle?: boolean; testID?: string; live?: boolean; /** Struck through: it was here and is not any more. */ struck?: boolean };
+export function T({ k = 'body', c = 'ink', children, style, header, lines, middle, testID, live, struck }: TProps) {
   const { skin, scale } = useLook();
   return <Text testID={testID} accessibilityRole={header ? 'header' : undefined} accessibilityLiveRegion={live ? 'polite' : undefined} numberOfLines={lines} allowFontScaling={false}
-    style={[typeStyle(skin, k, c, scale), middle && { textAlign: 'center' }, style]}>{children}</Text>;
+    style={[typeStyle(skin, k, c, scale), middle && { textAlign: 'center' }, struck && { textDecorationLine: 'line-through' }, style]}>{children}</Text>;
 }
 export function Icon({ name, c = 'ink', s = size.icon }: { name: IconName; c?: Tone; s?: number }) { const { skin } = useLook(); return <SharedIcon name={name} size={s} color={skin.color[c]} />; }
 

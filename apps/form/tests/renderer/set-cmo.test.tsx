@@ -43,6 +43,29 @@ describe('the rules', () => {
 });
 
 describe('the ten versions', () => {
+  test('stopping a part from its line counts the week to come down, and Undo counts it back', async () => {
+    await render(<FormApp version={VERSIONS[2]} shared={shared} state="change" scale={1} calm />);
+    await fireEvent.press(screen.getByTestId('cmo-line-snacks-was-0'));
+    await fireEvent.press(screen.getByTestId('cmo-stop'));
+    expect(screen.getByTestId('cmo-next')).toHaveTextContent('Next week: 4 times at most.');
+    await fireEvent.press(screen.getByTestId('cmo-undo'));
+    expect(screen.getByTestId('cmo-next')).toHaveTextContent('Stop any of it from its own line.');
+  });
+
+  test('lifting days can hold only the workout while the other days keep their parts', async () => {
+    await render(<FormApp version={VERSIONS[7]} shared={shared} state="start" scale={1} calm />);
+    expect(screen.getByTestId('cmo-piece-food')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('cmo-days'));
+    await fireEvent.press(screen.getByTestId('cmo-clear'));
+    await fireEvent.press(screen.getByTestId('cmo-tab-today'));
+    expect(screen.queryByTestId('cmo-piece-food')).toBeNull();
+    expect(screen.queryByTestId('cmo-tab-coach')).toBeNull();
+    await fireEvent.press(screen.getByTestId('cmo-day-2'));
+    expect(screen.getByTestId('cmo-piece-food')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('cmo-undo'));
+    expect(screen.getByTestId('cmo-tab-coach')).toBeTruthy();
+  });
+
   test('there are ten, four standard, three refined and three clinical', () => {
     expect(VERSIONS.map((v) => v.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(VERSIONS.map((v) => v.skin)).toEqual([...Array(4).fill('standard'), ...Array(3).fill('refined'), ...Array(3).fill('clinical')]);

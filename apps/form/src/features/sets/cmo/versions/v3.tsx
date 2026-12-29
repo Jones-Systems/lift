@@ -1,98 +1,129 @@
-// 3. Start with only the lift and grow slowly: one part is offered a week, in one place, and never a second one.
-// Learned from a course that opens one lesson at a time. The pace, the order and the offers themselves can all be changed.
+// 3. What Form did this week, line by line. Every notice and every place a part took up is written down, and any of it can
+// be stopped from its own line. Learned from a bank statement, where a standing payment is cancelled from the line it left.
+// New here: a stopped part is struck through the week that was, so the week to come can be seen before it happens.
+import { useState } from 'react';
 import { View } from 'react-native';
 import { DAY, Gear, keptLine, LIFT_LINE, LIFT_TITLE, Page, StartButton, useApp, type Version } from '../app';
-import { are, blocked, EVERYTHING, isOn, NORMAL, NOTHING, part, PARTS, start, type PartId } from '../model';
+import { are, blocked, EVERYTHING, isOn, listed, many, NORMAL, NOTHING, offParts, part, PARTS, start, type Levels, type PartId } from '../model';
 import { About, OwnPage, pieceWords, todayPieces } from '../parts';
 import { Invite, Needs } from '../shared';
 import { Btn, Changed, Icon, Rise, Seg, T, Tap, useLook, useOpen } from '../ui';
 
-type Pace = 'week' | 'month' | 'never';
-type Past = { when: string; part: PartId; took: boolean };
-type Growth = { pace: Pace; order: readonly PartId[]; past: readonly Past[]; answered: null | 'took' | 'passed' };
-/** Community and Body are not in the order. They wait to be asked for. */
-const FIRST: Growth = { pace: 'week', order: ['reminders', 'snacks', 'reports', 'food', 'coach'], past: [], answered: null };
-const useGrowth = () => { const { extra, put } = useApp(), g = (extra.growth as Growth | undefined) ?? FIRST; return { g, set: (patch: Partial<Growth>) => put({ growth: { ...g, ...patch } }) }; };
+type Line = Readonly<{ /** Days from Monday. */ on: number; at: string; part: PartId; text: string }>;
+/** What each part sends in one week. The number of lines is the most it sends. */
+const SENT: readonly Line[] = [
+  { on: 0, at: '3:00 pm', part: 'snacks', text: 'A spare minute' }, { on: 2, at: '3:00 pm', part: 'snacks', text: 'A spare minute' }, { on: 3, at: '3:00 pm', part: 'snacks', text: 'A spare minute' },
+  { on: 5, at: '11:00 am', part: 'snacks', text: 'A spare minute' }, { on: 6, at: '11:00 am', part: 'snacks', text: 'A spare minute' },
+  { on: 1, at: '7:30 am', part: 'reminders', text: 'Today is a lifting day' }, { on: 4, at: '7:30 am', part: 'reminders', text: 'Today is a lifting day' },
+  { on: 2, at: '6:10 pm', part: 'coach', text: 'How did the squats feel?' }, { on: 6, at: '6:00 pm', part: 'reports', text: 'Your week is ready to read' },
+  { on: 0, at: '8:00 pm', part: 'body', text: 'Four slow minutes' }, { on: 3, at: '8:00 pm', part: 'body', text: 'Four slow minutes' },
+  { on: 1, at: '8:15 am', part: 'community', text: 'One person lifted already' }, { on: 4, at: '6:40 pm', part: 'community', text: 'Three people lifted today' }, { on: 5, at: '10:15 am', part: 'community', text: 'One person lifted today' },
+];
+type Day = Readonly<{ on: number; name: string }>;
+const PAST: readonly Day[] = [{ on: 1, name: 'Today' }, { on: 0, name: 'Monday' }, { on: 6, name: 'Sunday' }, { on: 5, name: 'Saturday' }, { on: 4, name: 'Friday' }, { on: 3, name: 'Thursday' }, { on: 2, name: 'Wednesday' }];
+const NEXT: readonly Day[] = [{ on: 2, name: 'Tomorrow' }, { on: 3, name: 'Thursday' }, { on: 4, name: 'Friday' }, { on: 5, name: 'Saturday' }, { on: 6, name: 'Sunday' }, { on: 0, name: 'Monday' }, { on: 1, name: 'Tuesday' }];
+const linesOf = (level: Levels, allowed: boolean) => (allowed ? SENT.filter((l) => level[l.part] === 'on') : []);
+const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
+
+/** The week that was, from the parts that were on then, and the week to come, from the parts that are on now. */
+function useWeek() {
+  const { s, extra } = useApp(), lived = (extra.lived as Levels | undefined) ?? s.level, allowed = s.access.notices === 'yes';
+  return { lived, allowed, was: linesOf(lived, allowed), will: linesOf(s.level, allowed) };
+}
+/** What a part would add to a week, before it is in it. */
+function adds(id: PartId): string {
+  const p = part(id), place = { today: 'a line on Today', tab: 'a tab', history: 'a page in History', unseen: '' }[p.place], notes = p.notices ? `${p.notices} ${p.notices === 1 ? 'notice' : 'notices'} at most` : '';
+  return `Adds ${listed([place, notes].filter(Boolean))}`;
+}
 
 function Today() {
-  const { s, act, open, go } = useApp(), { x, roomy } = useLook(), pieces = todayPieces(s), { g } = useGrowth(), gone = s.last && s.last.parts.length > 1 ? s.last : null;
+  const { s, act, open, go } = useApp(), { x } = useLook(), pieces = todayPieces(s), { was } = useWeek();
   return (
-    <Page back={false} right={<Gear />} tight foot={roomy || g.answered ? undefined : <Offer />}>
+    <Page back={false} right={<Gear />} tight>
       <View style={x('gap-4 pt-10')}><T k="small" c="soft">{DAY}</T><T k="big" header>{'Today is\nfor lifting.'}</T><T c="soft">{`${LIFT_TITLE}, ${LIFT_LINE.replace(' · ', ', ')}`}</T></View>
       <View style={x('pt-8')}><StartButton /></View>
-      {gone ? <Changed text={gone.text} onUndo={() => act({ type: 'undo' })} /> : null}
-      {pieces.filter((p) => g.answered !== 'took' || p.id !== g.past[0]?.part).map((p) => { const w = pieceWords(p.id); return (
-        <Tap key={p.id} testID={`cmo-piece-${p.id}`} label={`${w.title}. ${w.line}`} onPress={() => open(p.id)} style={x('row between gap-12 minh-60')}><View style={x('fill gap-2')}><T k="strong">{w.title}</T><T k="small" c="soft">{w.line}</T></View><Icon name="chevron-right" c="soft" /></Tap>
-      ); })}
-      {roomy || g.answered ? <Offer /> : null}
-      <Btn kind="word" testID="cmo-weeks" label="Week by week" onPress={() => go('change')} />
+      {s.last ? <Changed text={s.last.text} note={s.last.parts.some((id) => isOn(s, id)) ? undefined : keptLine(s.last.parts)} onUndo={() => act({ type: 'undo' })} /> : null}
+      <View style={x('gap-4 pt-4')}>
+        {pieces.map((p) => { const w = pieceWords(p.id); return (
+          <Tap key={p.id} testID={`cmo-piece-${p.id}`} label={`${w.title}. ${w.line}`} onPress={() => open(p.id)} style={x('row between gap-12 minh-60')}><View style={x('fill gap-2')}><T k="strong">{w.title}</T><T k="small" c="soft">{w.line}</T></View><Icon name="chevron-right" c="soft" /></Tap>
+        ); })}
+        <Tap testID="cmo-week" label="What Form did this week" onPress={() => { act({ type: 'settle' }); go('change'); }} style={x('row between gap-12 minh-60')}>
+          <View style={x('fill gap-2')}><T k="note" c="accent">What Form did this week</T><T k="small" c="soft">{was.length ? `It came to you ${times(was.length)}` : 'It sent you nothing'}</T></View><Icon name="chevron-right" c="accent" />
+        </Tap>
+      </View>
     </Page>
   );
 }
 
-/** The one open place in Form. It holds one offer, or nothing. */
-function Offer() {
-  const { s, act, open } = useApp(), { x } = useLook(), { g, set } = useGrowth(), { open: looking, toggle } = useOpen(), next = g.order.find((id) => !isOn(s, id));
-  const last = g.past[0];
-  if (g.answered && last) {
-    const p = part(last.part);
+function Week() {
+  const { s, act, extra, go } = useApp(), { x, roomy } = useLook(), { lived, allowed, was, will } = useWeek(), { open, toggle, set } = useOpen(typeof extra.row === 'string' ? extra.row : null);
+  const [when, setWhen] = useState<'was' | 'will'>(extra.when === 'will' ? 'will' : 'was'), past = when === 'was', lines = past ? was : will;
+  const last = s.last, one = last?.parts.length === 1 ? last.parts[0] : null, off = offParts(s);
+  // What a part takes up all week, whether it sends anything or not.
+  const there = PARTS.filter((p) => (past ? lived : s.level)[p.id] !== 'off' && p.place !== 'unseen');
+  const undo = () => act({ type: 'undo' }), all = (level: Levels, text: string) => { set(null); act({ type: 'all', level, text }); };
+  const tap = (key: string) => { if (last) act({ type: 'settle' }); toggle(key); };
+  const head = (key: string, title: string, line: string, struck = false) => (
+    <Tap expanded={open === key} testID={`cmo-line-${key}`} label={`${title}. ${line}${struck ? '. Stopped' : ''}`} onPress={() => tap(key)} style={x('row between gap-12 minh-52')}>
+      <View style={x('fill py-4')}><T k="strong" c={struck ? 'soft' : 'ink'} struck={struck}>{title}</T><T k="small" c="soft">{line}</T></View><Icon name={open === key ? 'chevron-up' : 'chevron-down'} c="soft" />
+    </Tap>
+  );
+  const row = (key: string, id: PartId, title: string, line: string, struck: boolean) => {
+    const p = part(id), on = isOn(s, id), just = last && one === id ? last : null;
     return (
-      <Rise style={x('gap-10')} testID="cmo-answered">
-        {last.took && isOn(s, last.part) ? <Tap label={`Open ${p.name}`} onPress={() => open(last.part)} style={x('row between gap-12 bg-quiet r-22 px-18 py-14 minh-60')}><View style={x('fill gap-2')}><T k="strong">{pieceWords(p.id).title}</T><T k="small" c="soft">{p.place === 'unseen' ? p.line : p.place === 'today' ? pieceWords(p.id).line : `You will find it ${p.place === 'tab' ? 'in the tabs' : 'in History'}`}</T></View><Icon name="chevron-right" c="soft" /></Tap> : null}
-        <Changed text={last.took ? `${p.name} ${are([p.id])} in.` : `Not ${p.inline}, then.`} note={g.pace === 'never' ? 'Form will not offer anything else.' : `Nothing more is offered this ${g.pace}.`}
-          onUndo={() => { if (last.took) act({ type: 'set', part: last.part, level: 'off' }); act({ type: 'settle' }); set({ answered: null, past: g.past.slice(1), order: last.took ? g.order : [last.part, ...g.order.filter((id) => id !== last.part)] }); }} />
-        {last.took && last.part === 'reminders' ? <Needs id="reminders" /> : null}
-      </Rise>
+      <View key={key}>
+        {head(key, title, line, struck)}
+        {open === key ? (
+          <Rise style={x('gap-12 bg-quiet r-20 p-16 mb-6')} testID="cmo-line-open">
+            {just ? <Changed text={just.text} note={on ? undefined : keptLine([id])} onUndo={undo} style={x('pl-0 pr-0 py-0')} /> : <About id={id} small />}
+            {on ? <View style={x('row wrap gap-10')}><Btn kind="line" label={`Stop ${p.inline}`} testID="cmo-stop" onPress={() => act({ type: 'set', part: id, level: 'off', text: `${p.name} ${are([id])} stopped.` })} />
+              {p.notices && p.place !== 'unseen' && s.level[id] === 'on' && allowed ? <Btn kind="line" label="Only the notices" testID="cmo-hush" onPress={() => act({ type: 'set', part: id, level: 'quiet', text: `${p.name} ${many([id]) ? 'stay' : 'stays'}, without notices.` })} /> : null}</View>
+              : just ? null : <Btn kind="line" style={x('start')} label={`Start ${p.inline} again`} testID="cmo-again" onPress={() => act({ type: 'set', part: id, level: 'on' })} />}
+          </Rise>
+        ) : null}
+      </View>
     );
-  }
-  if (g.pace === 'never' || !next) return null;
-  const answer = (took: boolean) => {
-    if (took) act({ type: 'set', part: next, level: 'on' }); act({ type: 'settle' });
-    set({ answered: took ? 'took' : 'passed', past: [{ when: 'This week', part: next, took }, ...g.past], order: took ? g.order : [...g.order.filter((id) => id !== next), next] });
   };
   return (
-    <View style={x('bg-quiet r-24 p-18 gap-12')} testID="cmo-offer">
-      <Tap testID="cmo-look" expanded={looking === next} label={`One thing you could add this ${g.pace}: ${part(next).name}`} onPress={() => toggle(next)} style={x('row between gap-12')}>
-        <View style={x('fill gap-2')}><T k="small" c="soft">{`One thing you could add this ${g.pace}`}</T><T k="head">{part(next).name}</T></View><Icon name={looking === next ? 'chevron-up' : 'chevron-down'} c="soft" />
-      </Tap>
-      {looking === next ? <Rise style={x('gap-14')}><About id={next} small /><View style={x('row wrap gap-10')}><Btn kind="line" label="Add it" testID="cmo-add" onPress={() => answer(true)} /><Btn kind="line" label="Not this one" testID="cmo-pass" onPress={() => answer(false)} /></View><Btn kind="word" label="Stop offering things" testID="cmo-stop" onPress={() => set({ pace: 'never' })} /></Rise> : null}
-    </View>
-  );
-}
-
-function Weeks() {
-  const { s, act } = useApp(), { x } = useLook(), { g, set } = useGrowth(), { open, toggle } = useOpen(), ahead = g.order.filter((id) => !isOn(s, id)), apart = PARTS.filter((p) => p.private), now = PARTS.filter((p) => isOn(s, p.id));
-  const all = (level: typeof NORMAL, text: string) => act({ type: 'all', level, text }), sooner = (id: PartId) => { const i = ahead.indexOf(id), next = [...ahead]; next.splice(i, 1); next.splice(i - 1, 0, id); set({ order: [...next, ...g.order.filter((v) => !ahead.includes(v))] }); };
-  const row = (id: PartId, left: string, right?: React.ReactNode) => (
-    <View key={`${left}${id}`} style={x('gap-8')}>
-      <View style={x('row between gap-12 minh-52')}><Tap expanded={open === id} testID={`cmo-row-${id}`} label={part(id).name} onPress={() => toggle(id)} style={x('fill minh-44 mid')}><T k="strong">{part(id).name}</T><T k="small" c="soft">{left}</T></Tap>{right}</View>
-      {open === id ? <Rise style={x('gap-12 bg-quiet r-20 p-16')}><About id={id} small />{isOn(s, id) ? null : blocked(s, id) ? <Invite bare onJoined={() => act({ type: 'set', part: id, level: 'on' })} /> : <Btn kind="line" style={x('start')} label="Add it now" testID={`cmo-now-${id}`} onPress={() => act({ type: 'set', part: id, level: 'on' })} />}</Rise> : null}
-      {s.last?.parts.length === 1 && s.last.parts[0] === id ? <Changed text={s.last.text} note={isOn(s, id) ? undefined : keptLine([id])} onUndo={() => act({ type: 'undo' })} /> : null}
-    </View>
-  );
-  return (
-    <Page title="Week by week" line="Form began with your workout. The rest comes one at a time, if you want it.">
-      <Seg label="How often Form offers something" testID="cmo-pace" value={g.pace} options={[{ value: 'week', label: 'Each week' }, { value: 'month', label: 'Each month' }, { value: 'never', label: 'Never' }]} onChange={(pace) => set({ pace })} />
-      <View style={x('gap-4')}><T k="note" c="soft">In Form now</T><View style={x('minh-52 mid')}><T k="strong">Today, Workout, History</T><T k="small" c="soft">Always here</T></View>{now.map((p) => row(p.id, p.shows, <Btn kind="quiet" label="Take out" testID={`cmo-off-${p.id}`} onPress={() => act({ type: 'set', part: p.id, level: 'off' })} />))}</View>
-      {ahead.length ? <View style={x('gap-4')}><T k="note" c="soft">{g.pace === 'never' ? 'Here if you want them' : 'Still to come'}</T>{ahead.map((id, i) => row(id, g.pace === 'never' ? ({ today: 'A line on Today', tab: 'A tab', history: 'A page in History', unseen: 'A notice on lifting days' })[part(id).place] : i === 0 ? `Offered ${g.answered ? 'next' : 'this'} ${g.pace}` : `Then this one`, i && g.pace !== 'never' ? <Btn kind="quiet" icon="chevron-up" label="Sooner" onPress={() => sooner(id)} /> : null))}</View> : null}
-      {apart.some((p) => !isOn(s, p.id)) ? <View style={x('gap-4')}><T k="note" c="soft">Never offered</T><T k="small" c="soft">These two are private or involve other people, so Form waits for you to ask.</T>{apart.filter((p) => !isOn(s, p.id)).map((p) => row(p.id, p.id === 'community' ? 'By invitation' : 'Works with or without the camera'))}</View> : null}
-      {s.last && s.last.parts.length > 1 ? <Changed text={s.last.text} onUndo={() => act({ type: 'undo' })} /> : null}
-      <View style={x('row wrap gap-20')}><Btn kind="word" label="Only the workout" testID="cmo-nothing" onPress={() => all(NOTHING, 'Only the workout is left.')} /><Btn kind="word" label="Add everything now" testID="cmo-everything" onPress={() => all(EVERYTHING, blocked(s, 'community') ? 'All added, except Community. It needs an invitation.' : 'Everything is added.')} /><Btn kind="word" label="As Form came" testID="cmo-normal" onPress={() => all(NORMAL, 'Form is as it came.')} /></View>
+    <Page title={past ? (was.length ? `Form came to you ${times(was.length)} this week.` : 'Form sent you nothing this week.') : will.length ? `Next week, ${times(will.length)} at most.` : 'Next week, nothing.'} tight>
+      <T c="soft" live testID="cmo-next">{!allowed ? 'Your phone sends no notices from Form.' : !past ? 'This is all it will send.' : !was.length && !will.length ? 'Your workout is here when you open it.' : was.length === will.length ? 'Stop any of it from its own line.' : `Next week: ${will.length ? `${times(will.length)} at most` : 'nothing'}.`}</T>
+      <Seg label="Which week" testID="cmo-when" value={when} options={[{ value: 'was', label: 'This week' }, { value: 'will', label: 'Next week' }]} onChange={(v) => { set(null); setWhen(v); }} />
+      {last && !(one && open?.startsWith(one)) ? <Changed text={last.text} note={last.parts.some((id) => isOn(s, id)) ? undefined : keptLine(last.parts)} onUndo={undo} /> : null}
+      {isOn(s, 'reminders') && !allowed ? <Needs id="reminders" /> : null}
+      {lines.length ? <View style={x('gap-2')}>{(past ? PAST : NEXT).map((d) => {
+        const sent = lines.filter((l) => l.on === d.on); if (!sent.length) return null;
+        return (
+          <View key={d.name} style={x(roomy ? 'pt-6' : 'row top gap-12')}>
+            <View style={x(roomy ? '' : 'w-96 pt-4')}><T k="note" c="soft">{d.name}</T></View>
+            <View style={x(roomy ? '' : 'fill')}>{sent.map((l) => row(`${l.part}-${when}-${l.on}`, l.part, l.text, l.part === 'reminders' ? `Reminder, ${l.at}` : `${part(l.part).name}, ${l.at}`, past && s.level[l.part] !== 'on'))}</View>
+          </View>
+        );
+      })}</View> : null}
+      {there.length ? <View style={x('gap-2 pt-6')}><T k="note" c="soft">There all week</T>{there.map((p) => row(`${p.id}-${when}-there`, p.id, p.name, p.shows, past && !isOn(s, p.id)))}</View> : null}
+      {off.length ? <View style={x('gap-2 pt-6')}><T k="note" c="soft">Not in your week</T>{off.map((p) => (
+        <View key={p.id}>
+          {head(`add-${p.id}`, p.name, blocked(s, p.id) ? 'By invitation' : adds(p.id))}
+          {open === `add-${p.id}` ? <Rise style={x('gap-12 bg-quiet r-20 p-16 mb-6')}><About id={p.id} small />{blocked(s, p.id) ? <Invite bare onJoined={() => { act({ type: 'set', part: p.id, level: 'on' }); set(null); }} />
+            : <Btn kind="line" style={x('start')} label="Add it to next week" testID="cmo-put" onPress={() => { act({ type: 'set', part: p.id, level: 'on', text: `${p.name} ${are([p.id])} in next week.` }); set(null); setWhen('will'); }} />}</Rise> : null}
+        </View>
+      ))}</View> : null}
+      <View style={x('row wrap gap-20 pt-4')}><Btn kind="word" label="Only the workout" testID="cmo-nothing" onPress={() => all(NOTHING, 'Only the workout is left.')} /><Btn kind="word" label="Everything" testID="cmo-everything" onPress={() => all(EVERYTHING, blocked(s, 'community') ? 'Everything is in, except Community. It needs an invitation.' : 'Everything is in.')} /><Btn kind="word" label="As Form came" testID="cmo-normal" onPress={() => all(NORMAL, 'Form is as it came.')} /><Btn kind="word" label="What is saved" onPress={() => go('saved')} /></View>
     </Page>
   );
 }
 
-const asked = { notices: 'unasked' } as const;
+const busy: Levels = { ...NORMAL, reminders: 'on' };
 export const v3: Version = {
-  n: 3, title: '3. Standard: only the lift, then one part a week', skin: 'standard', Today, screens: { change: Weeks },
-  setting: { title: 'Week by week', line: 'What is in Form, and what comes next' },
-  WayOut: ({ id }) => <OwnPage id={id} off={`Take ${part(id).name} out`} on="Add it again" />,
+  n: 3, title: '3. Standard: what Form did this week', skin: 'standard', Today, screens: { change: Week },
+  setting: { title: 'What Form did this week', line: 'Everything it sent or showed you, and how to stop it' },
+  WayOut: ({ id }) => <OwnPage id={id} off={`Stop ${part(id).inline}`} offText={`${part(id).name} ${are([id])} stopped.`} on={`Start ${part(id).inline} again`} />,
   states: {
-    start: () => ({ s: start(NOTHING, asked) }),
-    change: () => ({ s: start({ ...NOTHING, snacks: 'on' }, asked), screen: 'change' }),
-    off: () => ({ s: start(NOTHING), extra: { growth: { ...FIRST, pace: 'never' } } }),
-    all: () => ({ s: start(EVERYTHING, { invite: 'yes' }) }),
-    no: () => ({ s: start({ ...NOTHING, reminders: 'on' }, { notices: 'no' }), extra: { growth: { ...FIRST, answered: 'took', past: [{ when: 'This week', part: 'reminders', took: true }] } } }),
-    later: () => ({ s: start({ ...NOTHING, reminders: 'on' }), screen: 'change', extra: { growth: { ...FIRST, pace: 'never' } } }),
+    start: () => ({ s: start(busy), extra: { lived: busy } }),
+    change: () => ({ s: start(busy), screen: 'change', extra: { lived: busy } }),
+    look: () => ({ s: start(busy), screen: 'change', extra: { lived: busy, row: 'snacks-was-0' } }),
+    off: () => ({ s: start(NOTHING), extra: { lived: NOTHING } }),
+    all: () => ({ s: start(EVERYTHING, { invite: 'yes' }), extra: { lived: EVERYTHING } }),
+    no: () => ({ s: start({ ...NOTHING, reminders: 'on' }, { notices: 'no' }), screen: 'change', extra: { lived: NOTHING } }),
+    later: () => ({ s: start(NOTHING), screen: 'change', extra: { lived: NOTHING, row: 'add-food' } }),
   },
 };

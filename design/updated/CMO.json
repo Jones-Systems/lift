@@ -7,12 +7,12 @@
   "changes": [
     "1. Standard: Today itself opens up. Take things away where you see them; what is off waits on a shelf below.",
     "2. Standard: nothing is on or off. Open a part, use it, and it goes back unless you keep it.",
-    "3. Standard: start with only the lift. One part is offered a week, in one place, or never.",
+    "3. Standard: everything Form sent or showed you this week, line by line. Stop a part from its line and see next week change.",
     "4. Standard: say how you use Form in one sentence, see what each word changes, then make it so.",
     "5. Refined: borrow a part for seven days. One question at the end; no answer means it goes back.",
     "6. Refined: see the same screen with and without a part, and choose the one you like better.",
     "7. Refined: just me, until a date. Nothing comes back until you say which.",
-    "8. Clinical: one board with off, quiet and on for every part, and a live count of notices a week.",
+    "8. Clinical: a weekly timetable. Give each part its days, or leave lifting days to the workout alone, and look at any day before it comes.",
     "9. Clinical: thirty days of use for each part. Fold away what you don't open; it comes back by use.",
     "10. Clinical: whole setups side by side, each compared with yours, and one you can save as your own."
   ],
@@ -23,12 +23,12 @@
   "screens": [
     { "title": "1. Standard: arrange Today itself", "path": "?gallery=1&page=set-cmo&chrome=0&v=1" },
     { "title": "2. Standard: open it, use it, it goes back", "path": "?gallery=1&page=set-cmo&chrome=0&v=2" },
-    { "title": "3. Standard: only the lift, then one part a week", "path": "?gallery=1&page=set-cmo&chrome=0&v=3" },
+    { "title": "3. Standard: what Form did this week", "path": "?gallery=1&page=set-cmo&chrome=0&v=3" },
     { "title": "4. Standard: say it in a sentence", "path": "?gallery=1&page=set-cmo&chrome=0&v=4" },
     { "title": "5. Refined: borrow a part for seven days", "path": "?gallery=1&page=set-cmo&chrome=0&v=5" },
     { "title": "6. Refined: which do you like better?", "path": "?gallery=1&page=set-cmo&chrome=0&v=6" },
     { "title": "7. Refined: just me, until a date", "path": "?gallery=1&page=set-cmo&chrome=0&v=7" },
-    { "title": "8. Clinical: one board, three levels", "path": "?gallery=1&page=set-cmo&chrome=0&v=8" },
+    { "title": "8. Clinical: which days, a weekly timetable", "path": "?gallery=1&page=set-cmo&chrome=0&v=8" },
     { "title": "9. Clinical: unused parts fold away", "path": "?gallery=1&page=set-cmo&chrome=0&v=9" },
     { "title": "10. Clinical: whole setups, side by side", "path": "?gallery=1&page=set-cmo&chrome=0&v=10" }
   ]

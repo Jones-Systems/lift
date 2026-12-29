@@ -47,7 +47,7 @@ function Glimpse({ id, level }: { id: PartId; level: Levels }) {
 }
 
 function Compare() {
-  const { s, act, go, back, extra, put } = useApp(), { x } = useLook(), only = (extra.only ?? null) as PartId | null, rounds = only ? [only] : ROUNDS;
+  const { s, back, extra, put } = useApp(), { x } = useLook(), only = (extra.only ?? null) as PartId | null, rounds = only ? [only] : ROUNDS;
   const [at, setAt] = useState(typeof extra.at === 'number' ? extra.at : 0), [view, setView] = useState<'first' | 'second'>('first'), [picked, setPicked] = useState<Partial<Record<PartId, boolean>>>((extra.picked as Partial<Record<PartId, boolean>>) ?? {}), id = rounds[at];
   // Which side has the part changes from round to round, so that neither side becomes the usual answer.
   const withPart = (at % 2 === 0) === (view === 'first'), so = { ...s.level }; for (const [k, v] of Object.entries(picked)) so[k as PartId] = v ? 'on' : 'off'; so[id] = withPart ? 'on' : 'off';

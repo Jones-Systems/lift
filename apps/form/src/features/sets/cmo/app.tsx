@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import { StatusGlyph } from '../../../variants/a/art';
 import type { IconName } from '../../shared/icons';
-import { listed, part, PARTS, reduce, start, tabsOf, type Action, type Need, type PartId, type State, type Tab } from './model';
+import { listed, part, PARTS, reduce, start, tabsOf, type Action, type Levels, type Need, type PartId, type State, type Tab } from './model';
 import { SKINS, size, type SkinId, type Tone } from './tokens';
 import { Btn, Icon, LookContext, lookFor, Rise, T, Tap, useLook, useX } from './ui';
 
@@ -25,6 +25,7 @@ export type Version = {
   /** Screens of this version by name. `change` is the one Settings opens. */ screens: Record<string, ComponentType>;
   /** The row in Settings that leads there. */ setting: { title: string; line: string };
   /** A quiet full-screen tone while something is being changed. */ tone?: (app: { screen: string; extra: Extra }) => Tone;
+  /** The parts that are here today, when that is not every part that is on. */ seen?: (app: { s: State; extra: Extra }) => Levels;
   /** How a part is turned off from its own page. */ WayOut: ComponentType<{ id: PartId }>;
   states: Record<string, () => Start>;
 };
@@ -85,7 +86,7 @@ function Status() {
 }
 /** The first three tabs never move. A part's tab joins after them and leaves with it. */
 function TabBar() {
-  const { s, screen, go } = useApp(), { x } = useLook(), tabs = tabsOf(s.level);
+  const { s, screen, go, extra, version } = useApp(), { x } = useLook(), tabs = tabsOf(version.seen?.({ s, extra }) ?? s.level);
   return (
     <View style={x('pb-18 pt-4')}>
       <View accessibilityRole="tablist" style={[x('row px-6'), { height: size.tabs }]}>
