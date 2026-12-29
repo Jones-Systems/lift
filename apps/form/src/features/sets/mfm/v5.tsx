@@ -5,8 +5,8 @@ import { Pressable, TextInput, View } from 'react-native';
 import { useTextScale } from '../../../variants/a/theme';
 import { Icon } from '../../shared/icons';
 import { AppleBuy, Avatar, Btn, Changed, Choices, css, Enter, Field, Fold, Line, linesOf, Link, markOf, OtherPhone, Page, Pills, Points, Private, Sample, SampleLink, T, useGuest, useScreens, useSkin, type VersionProps } from './kit';
-import { addDays, closes, counts, day, EACH_GETS, freeLine, idOf, money, NOTICE_DAYS, PLACES, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, RENEWS, SINGLE_ENDS, THEIR_OWN_ENDS, THEY_KEEP, useFamily, WHO_FOR, YOU, YOU_KEEP, type How, type Person } from './model';
-import { Ending, farewell, GetForm, OnYourOwn, StopPlan, WhenToStart } from './parts';
+import { addDays, closes, counts, day, EACH_GETS, freeLine, idOf, money, NOTICE_DAYS, PLACES, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, RENEWS, SINGLE_ENDS, THEIR_OWN_ENDS, THEY_KEEP, useFamily, WHO_FOR, YOU, YOU_KEEP, type How, type Person, YOU_GET } from './model';
+import { Ending, farewell, GetForm, KeepPlace, OnYourOwn, StopPlan, WhenToStart } from './parts';
 import { serif, size, u } from './tokens';
 
 type Tone = 'plain' | 'warm' | 'short';
@@ -24,7 +24,7 @@ function Sheetlet({ to, text, from, onChange }: { to: string; text: string; from
   return (
     <View style={[css.tight, { backgroundColor: k.raised, borderRadius: k.radius, borderWidth: size.hair, borderColor: k.line, padding: u(6) }]}>
       <T role="head">{`Dear ${to},`}</T>
-      {onChange ? <TextInput testID="v5-letter" accessibilityLabel={`Your letter to ${to}`} value={text} onChangeText={onChange} multiline allowFontScaling={false} style={{ ...spec, ...serif, fontSize: 20 * fontScale, lineHeight: line * 0.86 * fontScale, color: k.ink, minHeight: Math.max(4, linesOf(text, fontScale)) * line * 0.86 * fontScale, padding: 0 }} /> : <T role="lead" style={serif}>{text}</T>}
+      {onChange ? <TextInput testID="v5-letter" accessibilityLabel={`Your letter to ${to}`} value={text} onChangeText={onChange} multiline allowFontScaling={false} style={{ ...spec, ...serif, fontSize: 20 * fontScale, lineHeight: line * 0.86 * fontScale, color: k.ink, minHeight: Math.max(4, linesOf(text, fontScale, 28)) * line * 0.86 * fontScale, padding: 0 }} /> : <T role="lead" style={serif}>{text}</T>}
       <T role="head">{from}</T>
     </View>
   );
@@ -90,7 +90,7 @@ function Home({ go, stopOpen }: { go: (to: string) => void; stopOpen: boolean })
           {s.undo && !s.people.some((p) => p.id === s.undo?.at) && s.undo.at !== 'plan' ? <Changed at={s.undo.at} /> : null}
           {s.people.length === 0 ? <T tone="soft">Nothing sent yet.</T> : s.people.map((p, i) => (
             <View key={p.id}>{i ? <Line /> : null}
-              <Pressable testID={`v5-open-${p.id}`} accessibilityRole="button" onPress={() => go(`thread/${p.id}`)} style={({ pressed }) => [css.row, { minHeight: u(20), gap: u(4) }, pressed && css.pressed]}>
+              <Pressable testID={`v5-open-${p.id}`} accessibilityRole="button" onPress={() => go(`thread/${p.id}`)} style={({ pressed }) => [css.row, { minHeight: u(20), paddingVertical: u(2.5), gap: u(4) }, pressed && css.pressed]}>
                 <View style={css.fill}><T role="head">{p.name}</T><T tone="soft">{lastWord(p)}</T></View><Icon name="chevron-right" size={size.iconSmall} color={k.soft} />
               </Pressable></View>))}
         </View>
@@ -119,7 +119,7 @@ function Thread({ id, letters, go, onWrite, ending: first }: { id: string; lette
         {p.status === 'waiting' ? <Link testID="v5-withdraw" label="Take the letter back" onPress={() => { act({ type: 'withdraw', id }); go('home'); }} style={css.start} /> : null}
         {p.status === 'expired' ? <View style={css.tight}><Btn testID="v5-again" kind="quiet" label={`Write to ${p.name} again`} onPress={() => act({ type: 'again', id })} /><Link testID="v5-clear" label="Leave it there" onPress={() => { act({ type: 'clear', id }); go('home'); }} style={css.self} /></View> : null}
         {p.status === 'declined' || p.status === 'gone' ? <Btn testID="v5-clear" kind="quiet" label="Put this away" onPress={() => { act({ type: 'clear', id }); go('home'); }} /> : null}
-        {p.status === 'ending' ? <Btn kind="quiet" label={`Keep ${p.name}’s place after all`} onPress={() => act({ type: 'restore', id })} /> : null}
+        {p.status === 'ending' ? <KeepPlace p={p} label={`Keep ${p.name}’s place after all`} /> : null}
         {p.status === 'joined' ? ending ? (
           <Enter style={css.stack}>
             <T role="head">A last letter about the place</T>
@@ -137,17 +137,17 @@ function Thread({ id, letters, go, onWrite, ending: first }: { id: string; lette
 
 /** The letter is the invitation. Three ways to answer it, and leaving it unanswered is one more. */
 function Guest({ id, go, leaving: first }: { id: string; go: (to: string) => void; leaving: boolean }) {
-  const { act, s } = useFamily(), p = useGuest(id), [step, setStep] = useState<'letter' | 'when' | 'get' | 'later'>('letter'), [when, setWhen] = useState<'later' | 'now'>('later'), [leaving, setLeaving] = useState(first);
+  const { act, s } = useFamily(), p = useGuest(id), [step, setStep] = useState<'letter' | 'when' | 'get' | 'later'>('letter'), [when, setWhen] = useState<'later' | 'now'>('later'), [leaving, setLeaving] = useState(first), { fontScale } = useTextScale();
   if (!p) return null;
-  const reading = p.status === 'waiting' && step === 'letter', later = p.before === 'pays' && when === 'later';
+  const roomy = fontScale > 1.3, reading = p.status === 'waiting' && step === 'letter', later = p.before === 'pays' && when === 'later';
   return (
     <Page id={`v5-guest-${p.status}-${step}`} top={<OtherPhone name={p.name} onBack={() => go(`thread/${id}`)} />}
-      foot={reading ? <><Btn testID="v5-yes" label="Yes, please" onPress={() => setStep(p.before === 'pays' ? 'when' : 'get')} /><View style={[css.between, { justifyContent: 'space-evenly' }]}><Link testID="v5-later" label="Not now" onPress={() => setStep('later')} /><Link testID="v5-no" label="No, thank you" onPress={() => act({ type: 'decline', id })} /></View></> : p.status === 'waiting' && step === 'when' ? <Btn testID="v5-yes-when" label={later ? 'Keep the place for me' : 'Start today'} onPress={() => act({ type: 'join', id, later })} /> : undefined}>
+      foot={reading ? <><Btn testID="v5-yes" label="Yes, please" onPress={() => setStep(p.before === 'pays' ? 'when' : 'get')} /><View style={roomy ? css.centre : [css.between, { justifyContent: 'space-evenly' }]}><Link testID="v5-later" label="Not now" onPress={() => setStep('later')} /><Link testID="v5-no" label="No, thank you" onPress={() => act({ type: 'decline', id })} /></View></> : p.status === 'waiting' && step === 'when' ? <Btn testID="v5-yes-when" label={later ? 'Keep the place for me' : 'Start today'} onPress={() => act({ type: 'join', id, later })} /> : undefined}>
       {reading ? (
         <View style={css.stack}>
           <Sheetlet to={p.name} text={p.note ?? OPENINGS.plain} from={YOU} />
           <Private text={PRIVATE_GUEST} />
-          <Fold label="What is Form?"><T>Strength and movement training for adults, at your own pace. You would get:</T><Points items={EACH_GETS} /></Fold>
+          <Fold label="What is Form?"><T>Strength and movement training for adults, at your own pace. You would get:</T><Points items={YOU_GET} /></Fold>
         </View>
       ) : p.status === 'waiting' ? step === 'when' ? <View style={css.loose}><T role="title">When would you like it to begin?</T><WhenToStart value={when} onChange={setWhen} /></View>
         : step === 'get' ? <GetForm onDone={() => act({ type: 'join', id })} />

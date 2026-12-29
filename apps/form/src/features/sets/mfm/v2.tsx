@@ -5,7 +5,7 @@ import { Pressable, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Line, Link, markOf, OtherPhone, Page, Pills, Points, Private, RoundBtn, Sample, SampleLink, T, useGuest, useRoomy, useScreens, useSkin, type VersionProps } from './kit';
 import { closes, compare, counts, day, EACH_GETS, freeLine, HOW, idOf, money, PLACES, placesLine, PRICE, PRIVATE_BUYER, RENEWS, SINGLE_ENDS, standing, THEIR_OWN_ENDS, useFamily, WHO_FOR, word, YOU, YOU_KEEP, type Before, type How, type Person } from './model';
-import { Bubble, Ending, EndPlace, GetForm, GiveBack, OnYourOwn, StopPlan, ToApple, WhenToStart } from './parts';
+import { Bubble, Ending, EndPlace, GetForm, GiveBack, KeepPlace, OnYourOwn, StopPlan, ToApple, WhenToStart } from './parts';
 import { size, u } from './tokens';
 
 type Draft = { name: string; before: Before | 'unsure' };
@@ -90,7 +90,7 @@ function PersonLine({ p, open, onToggle, go, endOpen }: { p: Person; open: boole
         <Enter style={{ paddingLeft: u(15) }}>
           {p.status === 'waiting' ? <><Link testID="v2-withdraw" label="Take the invitation back" onPress={() => act({ type: 'withdraw', id: p.id })} style={css.start} /><Sample><SampleLink testID="v2-see" label={`See ${p.name}’s phone`} onPress={() => go(`guest/${p.id}`)} /><SampleLink testID="v2-skip" label="Two weeks, no answer" onPress={() => act({ type: 'weeks' })} /></Sample></>
             : p.status === 'joined' ? <><EndPlace p={p} open={endOpen} /><Sample><SampleLink testID="v2-see" label={`See ${p.name}’s phone`} onPress={() => go(`guest/${p.id}`)} /></Sample></>
-              : p.status === 'ending' ? <Link label={`Keep ${p.name}’s place`} onPress={() => act({ type: 'restore', id: p.id })} style={css.start} />
+              : p.status === 'ending' ? <KeepPlace p={p} />
                 : p.status === 'held' ? <T role="small">Nothing to do. It starts by itself.</T>
                   : <View style={css.wrap}>{p.status === 'expired' ? <Link testID="v2-again" label="Ask once more" onPress={() => act({ type: 'again', id: p.id })} /> : null}<Link testID="v2-clear" label="Take off the list" onPress={() => act({ type: 'clear', id: p.id })} /></View>}
         </Enter>
@@ -157,7 +157,7 @@ function Guest({ id, go }: { id: string; go: (to: string) => void }) {
 function You({ onOpen }: { onOpen: () => void }) {
   const k = useSkin();
   const line = (icon: 'badge-check' | 'users-round', title: string, detail: string, onPress?: () => void, testID?: string) => (
-    <Pressable key={title} testID={testID} accessibilityRole={onPress ? 'button' : undefined} disabled={!onPress} onPress={onPress} style={({ pressed }) => [css.row, { minHeight: u(18) }, pressed && css.pressed]}><Icon name={icon} size={size.iconLarge} color={k.accent} /><View style={css.fill}><T role="strong">{title}</T><T role="small" tone="soft">{detail}</T></View>{onPress ? <Icon name="chevron-right" size={size.iconSmall} color={k.soft} /> : null}</Pressable>
+    <Pressable key={title} testID={testID} accessibilityRole={onPress ? 'button' : undefined} disabled={!onPress} onPress={onPress} style={({ pressed }) => [css.row, { minHeight: u(18), paddingVertical: u(2.5) }, pressed && css.pressed]}><Icon name={icon} size={size.iconLarge} color={k.accent} /><View style={css.fill}><T role="strong">{title}</T><T role="small" tone="soft">{detail}</T></View>{onPress ? <Icon name="chevron-right" size={size.iconSmall} color={k.soft} /> : null}</Pressable>
   );
   return (
     <Page id="v2-you" back="Today">

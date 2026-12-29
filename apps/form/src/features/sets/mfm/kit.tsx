@@ -57,7 +57,7 @@ export function Btn({ label, onPress, kind = 'main', icon, disabled, testID, sty
       {({ pressed }) => (
         <View style={{ borderRadius: k.button, paddingBottom: lip, backgroundColor: main ? k.accentLip : lip ? k.tintLip : quiet, opacity: disabled ? size.faded : pressed && !lip ? size.pressed : 1 }}>
           <View style={[css.face, { borderRadius: k.button, backgroundColor: main ? k.accent : quiet, transform: pressed && lip ? [{ translateY: lip - 1 }] : [] }]}>
-            {icon ? <Icon name={icon} size={size.iconSmall} color={main ? k.onAccent : k.ink} /> : null}
+            {icon ? <View style={css.keep}><Icon name={icon} size={size.iconSmall} color={main ? k.onAccent : k.ink} /></View> : null}
             <T role="button" tone={main ? 'onAccent' : 'ink'} center style={css.shrink}>{label}</T>
           </View>
         </View>
@@ -69,10 +69,10 @@ export function Btn({ label, onPress, kind = 'main', icon, disabled, testID, sty
 export function Link({ label, onPress, icon, expanded, testID, style, tone = 'accent' }: { label: string; onPress?: () => void; icon?: IconName; expanded?: boolean; testID?: string; style?: StyleProp<ViewStyle>; tone?: Tone }) {
   const k = useSkin();
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ expanded }} onPress={onPress} style={({ pressed }) => [css.link, pressed && css.pressed, style]}>
-      {icon ? <Icon name={icon} size={size.iconSmall} color={k[tone]} /> : null}
+    <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ expanded }} onPress={onPress} style={({ pressed }) => [css.link, label.length < 4 && css.brief, pressed && css.pressed, style]}>
+      {icon ? <View style={css.keep}><Icon name={icon} size={size.iconSmall} color={k[tone]} /></View> : null}
       <T role="strong" tone={tone} style={css.shrink}>{label}</T>
-      {expanded === undefined ? null : <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={size.iconSmall} color={k[tone]} />}
+      {expanded === undefined ? null : <View style={css.keep}><Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={size.iconSmall} color={k[tone]} /></View>}
     </Pressable>
   );
 }
@@ -117,7 +117,7 @@ export function Choices<V extends string>({ label, value, options, onChange, tes
   );
 }
 /** About how many lines these words need in a full-width box, so a longer or larger text never hides its last line. */
-export const linesOf = (words: string, scale: number) => words.split('\n').reduce((n, x) => n + Math.max(1, Math.ceil(x.length * scale / 31)), 0);
+export const linesOf = (words: string, scale: number, across = 25) => words.split('\n').reduce((n, x) => n + Math.max(1, Math.ceil(x.length * scale / across)), 0);
 export function Field({ label, value, onChange, placeholder, lines, hideLabel, onSubmit, testID, style }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; lines?: number; hideLabel?: boolean; onSubmit?: () => void; testID?: string; style?: StyleProp<ViewStyle> }) {
   const k = useSkin(), { fontScale } = useTextScale(), [focus, setFocus] = useState(false), spec = k.type.body, tall = lines ? Math.max(lines, linesOf(value, fontScale)) : 0;
   return (
@@ -277,7 +277,7 @@ export function Sum({ rows, total }: { rows: readonly (readonly [string, string]
 export function useGuest(id: string) { const { s } = useFamily(); return find(s, id) ?? null; }
 
 export const css = StyleSheet.create({
-  fill: { flex: 1 }, shrink: { flexShrink: 1 }, centre: { alignItems: 'center', justifyContent: 'center' }, start: { alignSelf: 'flex-start' }, self: { alignSelf: 'center' }, row: { flexDirection: 'row', alignItems: 'center', gap: u(3) }, wrap: { flexDirection: 'row', flexWrap: 'wrap', columnGap: u(4) }, between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: u(3) },
+  fill: { flex: 1 }, shrink: { flexShrink: 1 }, keep: { flexShrink: 0 }, brief: { minWidth: size.target, justifyContent: 'flex-end' }, centre: { alignItems: 'center', justifyContent: 'center' }, start: { alignSelf: 'flex-start' }, self: { alignSelf: 'center' }, row: { flexDirection: 'row', alignItems: 'center', gap: u(3) }, wrap: { flexDirection: 'row', flexWrap: 'wrap', columnGap: u(4) }, between: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: u(3) },
   stack: { gap: u(4) }, tight: { gap: u(2) }, close: { gap: u(1) }, loose: { gap: u(6) },
   pressed: { opacity: size.pressed }, face: { minHeight: u(13.5), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: u(2), paddingHorizontal: u(5), paddingVertical: u(3) },
   link: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: u(1.5) }, round: { width: size.target, height: size.target, borderRadius: size.target, alignItems: 'center', justifyContent: 'center' },

@@ -64,7 +64,7 @@ export const freeLine = (s: Core) => { const { free } = counts(s); return free =
 /** One plain sentence on where someone stands. */
 export const standing = (p: Person): string => ({
   waiting: `Asked ${day(p.sent)}. Open until ${day(closes(p))}.`, joined: p.until ? `Has a place until ${day(p.until)}.` : `Has a place since ${day(p.from ?? p.sent)}.`,
-  held: `Said yes. Starts ${day(p.from ?? THEIR_OWN_ENDS)}, when their own membership ends.`, ending: `Place ends ${day(p.until ?? p.sent)}. They’ve been told.`,
+  held: `Said yes. Starts ${day(p.from ?? THEIR_OWN_ENDS)}, when their own membership ends.`, ending: `Has the place until ${day(p.until ?? p.sent)}.`,
   expired: 'No answer. The invitation closed by itself.', declined: 'Said no, thank you.', gone: 'Gave their place back.',
 }[p.status]);
 export const HOW: Record<How, string> = { text: 'Text message', email: 'Email', code: 'Code, in person', app: 'In Form', link: 'Link' };
@@ -73,6 +73,7 @@ export const HOW: Record<How, string> = { text: 'Text message', email: 'Email', 
 export const PRIVATE_BUYER = 'You see names and which places are taken. You never see anyone’s training, body, pain or food notes, or whether they use Form.';
 export const PRIVATE_GUEST = `${YOU} sees your name and that you have the place. Never your training, body, pain or food notes, or whether you use Form.`;
 export const EACH_GETS = ['A plan that changes after each workout', 'Coach, whenever they ask', 'Every movement in 3D, with cues', 'Their own private account'] as const;
+export const YOU_GET = ['A plan that changes after each workout', 'Coach, whenever you ask', 'Every movement in 3D, with cues', 'Your own private account'] as const;
 export const WHO_FOR = 'For adults you choose. They don’t have to live with you.';
 export const THEY_KEEP = 'Their account, plan and whole history stay theirs, and Form’s free version keeps working.';
 export const YOU_KEEP = 'Your account, plan and whole history stay yours, and Form’s free version keeps working.';
@@ -103,12 +104,12 @@ export function reducer(s: Store, a: Action): Store {
     case 'join': return person && person.status === 'waiting' ? next({ people: patch(s, a.id, a.later ? { status: 'held', from: THEIR_OWN_ENDS } : { status: 'joined', from: s.now }) }, [name, a.later ? `said yes, from ${day(THEIR_OWN_ENDS)}.` : 'took a place.']) : s;
     case 'decline': return person ? next({ people: patch(s, a.id, { status: 'declined' }) }, [name, 'said no, thank you.']) : s;
     case 'weeks': return next({ now: addDays(s.now, INVITE_DAYS), people: s.people.map((p) => (p.status === 'waiting' ? { ...p, status: 'expired' as const } : p)) });
-    case 'remove': return person ? next({ people: patch(s, a.id, { status: 'ending', until: addDays(s.now, NOTICE_DAYS) }) }, [YOU, `ended ${name}’s place from ${day(addDays(s.now, NOTICE_DAYS))}.`], [a.id, `${name}’s place ends ${day(addDays(s.now, NOTICE_DAYS))}.`]) : s;
+    case 'remove': return person ? next({ people: patch(s, a.id, { status: 'ending', until: addDays(s.now, NOTICE_DAYS) }) }, [YOU, `ended ${name}’s place from ${day(addDays(s.now, NOTICE_DAYS))}.`], [a.id, `${name} has been told. If you undo, we tell them that too.`]) : s;
     case 'until': return person ? next({ people: patch(s, a.id, { until: a.until }) }, undefined, [a.id, a.until ? `${name}’s place now ends ${day(a.until)}.` : `${name}’s place now runs with the plan.`]) : s;
     case 'restore': return person ? next({ people: patch(s, a.id, { status: 'joined', until: undefined }) }, [YOU, `kept ${name}’s place.`]) : s;
     case 'leave': return person ? next({ people: patch(s, a.id, { status: 'gone', until: undefined }) }, [name, 'gave their place back.']) : s;
     case 'clear': return next({ people: s.people.filter((p) => p.id !== a.id) });
-    case 'stop': return next({ plan: 'stopping' }, [YOU, `stopped the plan. It runs until ${day(RENEWS)}.`], ['plan', 'The plan won’t renew. Everyone has been told.']);
+    case 'stop': return next({ plan: 'stopping' }, [YOU, `stopped the plan. It runs until ${day(RENEWS)}.`], ['plan', 'If you undo, we tell everyone it goes on.']);
     case 'keep': return next({ plan: 'family' }, [YOU, 'kept the plan going.']);
     case 'handover': return person ? next({ plan: 'family', payer: name }, [name, `pays for the plan from ${day(RENEWS)}.`]) : s;
     case 'undo': return s.undo ? { ...s.undo.back, undo: null } : s;

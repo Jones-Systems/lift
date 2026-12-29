@@ -3,9 +3,9 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Icon } from '../../shared/icons';
-import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Line, Link, markOf, OtherPhone, Page, Points, Private, Sample, SampleLink, Sheet, T, Tinted, useGuest, useScreens, useSkin, type VersionProps } from './kit';
-import { closes, counts, day, EACH_GETS, freeLine, idOf, money, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, PLACES, RENEWS, standing, useFamily, WHO_FOR, YOU, type Person } from './model';
-import { Bubble, Ending, EndPlace, GetForm, GiveBack, OnYourOwn, StopPlan, WhenToStart } from './parts';
+import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Line, Link, markOf, OtherPhone, Page, Points, Private, Sample, SampleLink, Sheet, T, Tinted, useGuest, useRoomy, useScreens, useSkin, type VersionProps } from './kit';
+import { closes, counts, day, EACH_GETS, freeLine, idOf, money, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, PLACES, standing, useFamily, WHO_FOR, YOU, type Person, YOU_GET } from './model';
+import { Bubble, Ending, EndPlace, GetForm, GiveBack, KeepPlace, OnYourOwn, PriceLine, StopPlan, WhenToStart } from './parts';
 import { size, u } from './tokens';
 
 const CREW = 'Morning Crew', MATES = ['Sam', 'Theo', 'Nina', 'Ivo'] as const;
@@ -43,7 +43,7 @@ function Detail({ p, onClose, go, endOpen }: { p: Person; onClose: () => void; g
       <View style={css.tight}>
         <T>{standing(p)}</T><Changed at={p.id} />
         {p.status === 'joined' ? <><EndPlace p={p} open={endOpen} />{crew ? <T role="small" tone="soft">{`${p.name} stays in ${CREW} either way.`}</T> : null}</> : null}
-        {p.status === 'ending' ? <Btn kind="quiet" label={`Keep ${p.name}’s place`} onPress={() => act({ type: 'restore', id: p.id })} /> : null}
+        {p.status === 'ending' ? <KeepPlace p={p} /> : null}
         {p.status === 'waiting' ? <Link testID="v3-withdraw" label="Take the offer back" onPress={() => { act({ type: 'withdraw', id: p.id }); onClose(); }} style={css.start} /> : null}
         {p.status === 'waiting' || p.status === 'joined' ? <Sample><SampleLink testID="v3-see" label={`See ${p.name}’s phone`} onPress={() => go(`guest/${p.id}`)} />{p.status === 'waiting' ? <SampleLink testID="v3-skip" label="Two weeks, no answer" onPress={() => { act({ type: 'weeks' }); onClose(); }} /> : null}</Sample> : null}
       </View>
@@ -70,9 +70,9 @@ function CrewPage({ wants, setWants, go, state }: { wants: readonly string[]; se
           ) : null}
           {quiet.map((p) => <View key={p.id} style={[css.row, { backgroundColor: k.wash, borderRadius: k.radius, paddingLeft: u(4), paddingRight: u(2) }]}><T role="small" style={css.fill}>{`${p.name}: ${standing(p).charAt(0).toLowerCase()}${standing(p).slice(1)}`}</T><Link label="OK" onPress={() => act({ type: 'clear', id: p.id })} testID={`v3-ok-${p.id}`} /></View>)}
           <View>
-            {s.undo && s.undo.at !== 'plan' && !detail ? <Changed at={s.undo.at} /> : null}
-            {MATES.map((name) => <Mate key={name} name={name} p={s.people.find((p) => p.name === name)} full={!single && c.free === 0} wants={single && wants.includes(idOf(name))} onPress={() => open(name)} />)}
-            {outside.length ? <><T role="smallStrong" tone="soft" style={{ marginTop: u(4) }}>Not in the crew</T>{outside.map((p) => <Mate key={p.id} name={p.name} p={p} full={!single && c.free === 0} wants={single && wants.includes(p.id)} onPress={() => open(p.name)} />)}</> : null}
+            {s.undo && s.undo.at !== 'plan' && !detail && !s.people.some((p) => p.id === s.undo?.at) && !(MATES as readonly string[]).some((m) => idOf(m) === s.undo?.at) ? <Changed at={s.undo.at} /> : null}
+            {MATES.map((name) => <View key={name}><Mate name={name} p={s.people.find((p) => p.name === name)} full={!single && c.free === 0} wants={single && wants.includes(idOf(name))} onPress={() => open(name)} />{detail ? null : <Changed at={idOf(name)} />}</View>)}
+            {outside.length ? <><T role="smallStrong" tone="soft" style={{ marginTop: u(4) }}>Not in the crew</T>{outside.map((p) => <View key={p.id}><Mate name={p.name} p={p} full={!single && c.free === 0} wants={single && wants.includes(p.id)} onPress={() => open(p.name)} />{detail ? null : <Changed at={p.id} />}</View>)}</> : null}
             {!single && c.free === 0 ? null : <Link testID="v3-outside" icon="plus" label="Someone outside the crew" onPress={() => setSheet('+')} style={css.start} />}
           </View>
           <View style={css.row}><Icon name="eye-off" size={size.iconSmall} color={k.soft} /><T role="small" tone="soft" style={css.fill}>Only you see the words on the right. The crew never sees who you asked or who pays.</T></View>
@@ -82,7 +82,7 @@ function CrewPage({ wants, setWants, go, state }: { wants: readonly string[]; se
               <Link testID="v3-about" label="About the family plan" expanded={about} onPress={() => setAbout(!about)} style={css.start} />
               {about ? <Enter style={css.stack}><T>{`${money(PRICE.family)} a year, example price, for you and up to four others. ${WHO_FOR}`}</T><T>Ask first. You pay nothing until someone says yes, and then you decide. Apple refunds the unused part of your single membership.</T><Points items={EACH_GETS} /></Enter> : null}
             </View>
-          ) : <View style={css.close}><T role="head">Your family plan</T><T>{`${c.taken} of ${PLACES} places taken${c.waiting ? `, ${c.waiting} asked` : ''}. ${freeLine(s)}.`}</T><T tone="soft">{`${money(PRICE.family)} a year, example price. ${s.plan === 'stopping' ? 'Ends' : 'Renews'} ${day(RENEWS)}.`}</T><StopPlan open={state === 'stop'} /></View>}
+          ) : <View style={css.close}><T role="head">Your family plan</T><T>{`${c.taken} of ${PLACES} places taken${c.waiting ? `, ${c.waiting} asked` : ''}. ${freeLine(s)}.`}</T><PriceLine /><StopPlan open={state === 'stop'} /></View>}
           <Private text={PRIVATE_BUYER} />
         </View>
       </Page>
@@ -105,7 +105,7 @@ function Guest({ id, go, onYes }: { id: string; go: (to: string) => void; onYes:
         <View style={css.stack}>
           <View style={css.close}><T role="title">{crew ? CREW : 'Your membership'}</T>{crew ? <T tone="soft">4 of 5 moved this week</T> : null}</View>
           {s.plan === 'stopping' ? <View style={{ backgroundColor: k.tint, borderRadius: k.radius, padding: u(5) }}><Ending /></View> : null}
-          <View style={css.row}><Avatar name={YOU} mark="you" /><View style={css.fill}><T role="strong">{`${YOU} pays for your place`}</T><T role="small" tone="soft">{p.status === 'held' ? `From ${day(p.from ?? s.now)}, when your own ends. Turn off your own renewal with Apple.` : p.status === 'ending' ? `Until ${day(p.until ?? s.now)}. Then you can use Form free, or your own membership.` : 'Nobody else in the crew sees this.'}</T></View></View>
+          <View style={css.row}><Avatar name={YOU} mark="you" /><View style={css.fill}><T role="strong">{`${YOU} pays for your place`}</T><T role="small" tone="soft">{p.status === 'held' ? `From ${day(p.from ?? s.now)}, when your own ends. Turn off your own renewal with Apple.` : p.status === 'ending' ? `Until ${day(p.until ?? s.now)}. Then you can use Form free, or your own membership.` : crew ? 'Nobody else in the crew sees this.' : 'Nobody else sees this.'}</T></View></View>
           <Private text={PRIVATE_GUEST} />
           {crew ? <T role="small" tone="soft">Giving the place back doesn’t take you out of the crew.</T> : null}
           <GiveBack p={p} />
@@ -124,7 +124,7 @@ function Guest({ id, go, onYes }: { id: string; go: (to: string) => void; onYes:
                   <Link testID="v3-decline" label="No, thank you" onPress={() => act({ type: 'decline', id })} style={css.self} />
                 </View></Tinted>
                 <Private text={PRIVATE_GUEST} />
-                <Fold label="What a place includes"><Points items={EACH_GETS} /></Fold>
+                <Fold label="What a place includes"><Points items={YOU_GET} /></Fold>
                 <T role="small" tone="soft">{`Open until ${day(closes(p))}. If you do nothing, it closes by itself.`}</T>
               </View>
             )}
@@ -134,15 +134,15 @@ function Guest({ id, go, onYes }: { id: string; go: (to: string) => void; onYes:
 
 /** Today, only as far as it leads here. */
 function Today({ onCrew }: { onCrew: () => void }) {
-  const k = useSkin();
+  const k = useSkin(), roomy = useRoomy();
   return (
     <Page id="v3-today" tab="today">
       <View style={css.loose}>
         <T role="title">{`Good morning, ${YOU}`}</T>
         <View style={[css.close, { backgroundColor: k.tint, borderRadius: k.radius, padding: u(5) }]}><T role="smallStrong" tone="soft">Today</T><T role="head">Full-body strength</T><T tone="soft">35 min, 11 sets, five movements</T></View>
-        <Pressable testID="v3-crew-row" accessibilityRole="button" onPress={onCrew} style={({ pressed }) => [css.row, { minHeight: u(16) }, pressed && css.pressed]}>
+        <Pressable testID="v3-crew-row" accessibilityRole="button" onPress={onCrew} style={({ pressed }) => [roomy ? css.tight : css.row, { minHeight: u(16) }, pressed && css.pressed]}>
           <View style={{ flexDirection: 'row' }}>{[YOU, ...MATES].map((n, i) => <View key={n} style={{ marginLeft: i ? -u(2) : 0, borderRadius: u(10), borderWidth: size.bold, borderColor: k.paper }}><Avatar name={n} mark={i ? 'in' : 'you'} d={u(8.5)} /></View>)}</View>
-          <View style={css.fill}><T role="strong">{CREW}</T><T role="small" tone="soft">4 of 5 moved this week</T></View><Icon name="chevron-right" size={size.iconSmall} color={k.soft} />
+          <View style={roomy ? undefined : css.fill}><T role="strong">{CREW}</T><T role="small" tone="soft">4 of 5 moved this week</T></View>{roomy ? null : <Icon name="chevron-right" size={size.iconSmall} color={k.soft} />}
         </Pressable>
         <View><Line /><Link testID="v3-share" label="Train with someone on one plan" onPress={onCrew} style={css.start} icon="users-round" /></View>
       </View>

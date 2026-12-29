@@ -5,7 +5,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { AppleBuy, Btn, Changed, css, Enter, Field, Fold, Line, Link, markOf, OtherPhone, Page, Pills, Points, Private, Sample, SampleLink, T, Tinted, useGuest, useScreens, useSkin, type VersionProps } from './kit';
 import { closes, counts, CREDIT, day, EACH_GETS, HOW, idOf, money, NOTICE_DAYS, PLACES, PRICE, REMINDERS, RENEWS, THEIR_OWN_ENDS, THEY_KEEP, useFamily, WHO_FOR, word, YOU, YOU_KEEP, type How, type Person } from './model';
-import { Bubble, EndPlace, GetForm, OnYourOwn, WhenToStart } from './parts';
+import { Bubble, EndPlace, GetForm, KeepPlace, OnYourOwn, WhenToStart } from './parts';
 import { serif, size, u } from './tokens';
 
 type Piece = string | { id: string; label: string; /** Punctuation that belongs to the word. */ after?: string };
@@ -53,7 +53,7 @@ function TheFamilyPage({ reader, go, first, endOpen }: { reader: Person | null; 
         <T role="small" tone="soft" style={{ marginTop: u(1) }}>Example price</T>
         {open === 'date' ? (
           <Opened>
-            {stopping ? <><T>{`Everyone heard today, and hears again on ${day(REMINDERS[0])} and ${day(REMINDERS[1])}.`}</T><Changed at="plan" />{mine ? <Btn testID="v6-keep-plan" kind="quiet" label="Keep the plan going" onPress={() => act({ type: 'keep' })} /> : null}{reader?.status === 'joined' ? <Btn testID="v6-take-over" label={`I’ll pay from ${day(RENEWS)}`} onPress={() => { act({ type: 'handover', id: reader.id }); setOpen(null); }} /> : null}{mine && heir ? <T role="small" tone="soft">{`Anyone here can take over the paying. ${heir.name} would tap this same date on their own phone.`}</T> : null}</>
+            {stopping ? <><T>{`Everyone heard today, and hears again on ${day(REMINDERS[0])} and ${day(REMINDERS[1])}.`}</T><Changed at="plan" />{mine && s.undo?.at !== 'plan' ? <Btn testID="v6-keep-plan" kind="quiet" label="Keep the plan going" onPress={() => act({ type: 'keep' })} /> : null}{reader?.status === 'joined' ? <Btn testID="v6-take-over" label={`I’ll pay from ${day(RENEWS)}`} onPress={() => { act({ type: 'handover', id: reader.id }); setOpen(null); }} /> : null}{mine && heir ? <T role="small" tone="soft">{`Anyone here can take over the paying. ${heir.name} would tap this same date on their own phone.`}</T> : null}</>
               : mine ? <><T role="strong">{`Stop on ${day(RENEWS)}?`}</T><T>{`The page tells everyone today, then on ${day(REMINDERS[0])} and ${day(REMINDERS[1])}. Until that day nothing changes, and anyone here can offer to take over the paying.`}</T><Btn testID="v6-stop" label="Stop the plan then" onPress={() => act({ type: 'stop' })} /><T role="small" tone="soft">Apple asks you to confirm. You can turn it back on until that day.</T></>
                 : <T>{`${YOU} pays Apple once a year. If ${YOU} stops, this page says so at least 30 days before, and any of you can take over.`}</T>}
           </Opened>) : null}
@@ -64,7 +64,7 @@ function TheFamilyPage({ reader, go, first, endOpen }: { reader: Person | null; 
         {inside.map((p) => <Changed key={p.id} at={p.id} style={{ marginTop: u(2) }} />)}
         {about && inside.includes(about) ? (
           <Opened key={about.id + about.status}>
-            {mine ? about.status === 'ending' ? <Btn kind="quiet" label={`Keep ${about.name}’s place`} onPress={() => act({ type: 'restore', id: about.id })} /> : about.status === 'held' ? <T>{`${about.name} already pays until then, so the place waits.`}</T> : <><T>{`${about.name} has a place and an account of their own.`}</T><EndPlace p={about} open={endOpen} /><SampleLink testID="v6-see" label={`Sample: read it on ${about.name}’s phone`} onPress={() => go(`guest/${about.id}`)} /></>
+            {mine ? about.status === 'ending' ? <KeepPlace p={about} /> : about.status === 'held' ? <T>{`${about.name} already pays until then, so the place waits.`}</T> : <><T>{`${about.name} has a place and an account of their own.`}</T><EndPlace p={about} open={endOpen} /><SampleLink testID="v6-see" label={`Sample: read it on ${about.name}’s phone`} onPress={() => go(`guest/${about.id}`)} /></>
               : <><T role="strong">Your place</T><T>{`${YOU_KEEP} The page will say you gave the place back, and nothing about why.`}</T><Btn testID="v6-leave" label="Give my place back" onPress={() => act({ type: 'leave', id: about.id })} /></>}
           </Opened>) : null}
       </View>

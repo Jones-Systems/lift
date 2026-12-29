@@ -3,26 +3,30 @@
 // explained. (Pattern: a staff roster or project timeline.)
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
+import { useTextScale } from '../../../variants/a/theme';
 import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Link, markOf, OtherPhone, Page, Pills, Points, Private, Sample, SampleLink, T, useGuest, useRoomy, useScreens, useSkin, type VersionProps } from './kit';
 import { closes, counts, CREDIT, day, daysBetween, EACH_GETS, HOW, idOf, money, monthLetter, NOTICE_DAYS, PLACES, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, REMINDERS, RENEWS, shortDay, SINGLE_ENDS, standing, THEIR_OWN_ENDS, THEY_KEEP, TODAY, useFamily, WHO_FOR, YOU, YOU_KEEP, type How, type Person } from './model';
-import { Bubble, EndPlace, GetForm, GiveBack, OnYourOwn, StopPlan } from './parts';
+import { Bubble, EndPlace, GetForm, GiveBack, KeepPlace, OnYourOwn, StopPlan } from './parts';
 import { axisType, barType, size, u } from './tokens';
 
 const SPAN = daysBetween(TODAY, RENEWS), at = (d: Date) => Math.max(0, Math.min(100, daysBetween(TODAY, d) / SPAN * 100));
 type Bar = { from: Date; to: Date; kind: 'solid' | 'quiet' | 'open'; label?: string };
 type Lane = { id: string; name: string; lead: ReactNode; bars: readonly Bar[]; spoken: string; mark?: Date };
 
+/** A bar too short for its words has them just after it. */
+const beside = (b: Bar) => !!b.label && at(b.to) - at(b.from) < 55 && at(b.to) < 45;
 /** The year from today to the renewal. Lanes share one scale; the thin line is today, and passes behind what is in use. */
 function Year({ lanes, now, selected, onSelect, marks = [] }: { lanes: readonly Lane[]; now: Date; selected?: string | null; onSelect?: (id: string) => void; marks?: readonly Date[] }) {
-  const k = useSkin();
+  const k = useSkin(), { fontScale } = useTextScale(), big = Math.min(fontScale, 1.25), words = { ...barType, fontSize: barType.fontSize * big, lineHeight: barType.lineHeight * big };
   const track = (l: Lane) => (
     <View style={[css.fill, { height: size.target, justifyContent: 'center' }]}>
       <View style={{ position: 'absolute', left: 0, right: 0, height: size.laneBar, borderRadius: u(2), backgroundColor: k.wash }} />
       {at(now) > 0 ? <View style={{ position: 'absolute', left: `${at(now)}%`, width: size.line, height: size.target, backgroundColor: k.ink }} /> : null}
       {l.bars.map((b, i) => { const wide = at(b.to) - at(b.from); return (
         <View key={i} style={{ position: 'absolute', left: `${at(b.from)}%`, width: `${wide}%`, height: size.laneBar, borderRadius: u(2), justifyContent: 'center', paddingHorizontal: u(2), backgroundColor: b.kind === 'solid' ? k.accent : b.kind === 'quiet' ? k.tintLip : 'transparent', borderWidth: b.kind === 'open' ? size.line : 0, borderColor: k.accent, borderStyle: 'dashed', overflow: 'hidden' }}>
-          {b.label && wide > 24 ? <T role="tab" numberOfLines={1} tone={b.kind === 'solid' ? 'onAccent' : 'ink'} style={barType}>{b.label}</T> : null}
+          {b.label && !beside(b) ? <T role="tab" numberOfLines={1} tone={b.kind === 'solid' ? 'onAccent' : 'ink'} style={words}>{b.label}</T> : null}
         </View>); })}
+      {l.bars.filter(beside).map((b, i) => <View key={`beside-${i}`} style={{ position: 'absolute', left: `${at(b.to)}%`, paddingLeft: u(2) }}><T role="tab" numberOfLines={1} style={words}>{b.label}</T></View>)}
     </View>
   );
   return (
@@ -93,7 +97,7 @@ function Home({ go, first, state }: { go: (to: string) => void; first: string | 
           <Enter key={p.id + p.status} style={css.tight}>
             <T role="head">{p.name}</T><T>{standing(p)}</T><Changed at={p.id} />
             {p.status === 'joined' ? <><T role="smallStrong" tone="soft">{`${p.name}’s place runs`}</T><Pills testID="v8-len" label="How long" value={p.until ? (daysBetween(s.now, p.until) > 120 ? '6' : '3') : 'plan'} onChange={(l) => act({ type: 'until', id: p.id, until: endOf(s.now, l) })} options={LENGTHS} /><T role="small" tone="soft">{`${p.name} sees any change today, and again a month before the end.`}</T><EndPlace p={p} open={state === 'remove'} /><Sample><SampleLink testID="v8-see" label={`See ${p.name}’s phone`} onPress={() => go(`guest/${p.id}`)} /></Sample></> : null}
-            {p.status === 'ending' ? <><T tone="soft">{THEY_KEEP}</T><Btn kind="quiet" label={`Keep ${p.name}’s place`} onPress={() => act({ type: 'restore', id: p.id })} /></> : null}
+            {p.status === 'ending' ? <><T tone="soft">{THEY_KEEP}</T><KeepPlace p={p} /></> : null}
             {p.status === 'waiting' ? <><Link testID="v8-withdraw" label="Take the invitation back" onPress={() => { act({ type: 'withdraw', id: p.id }); setPicked(null); }} style={css.start} /><Sample><SampleLink testID="v8-see" label={`See ${p.name}’s phone`} onPress={() => go(`guest/${p.id}`)} /><SampleLink testID="v8-skip" label="Two weeks, no answer" onPress={() => act({ type: 'weeks' })} /></Sample></> : null}
             {markOf(p) === 'closed' ? <View style={css.wrap}>{p.status === 'expired' ? <Link testID="v8-again" label="Ask again" onPress={() => act({ type: 'again', id: p.id })} /> : null}<Link testID="v8-clear" label="Clear this line" onPress={() => { act({ type: 'clear', id: p.id }); setPicked(null); }} /></View> : null}
           </Enter>

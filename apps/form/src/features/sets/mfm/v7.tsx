@@ -4,9 +4,9 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { useTextScale } from '../../../variants/a/theme';
-import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Link, markOf, OtherPhone, Page, Pills, Points, Private, RoundBtn, Sample, SampleLink, T, Toggle, useGuest, useRoomy, useScreens, useSkin, type VersionProps } from './kit';
+import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Link, markOf, OtherPhone, Page, Points, Private, RoundBtn, Sample, SampleLink, T, Toggle, useGuest, useRoomy, useScreens, useSkin, type VersionProps } from './kit';
 import { counts, CREDIT, day, EACH_GETS, freeLine, idOf, money, PLACES, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, RENEWS, standing, THEIR_OWN_ENDS, useFamily, YOU, type Person } from './model';
-import { Bubble, Ending, EndPlace, GetForm, GiveBack, OnYourOwn, StopPlan, WhenToStart } from './parts';
+import { Bubble, Ending, EndPlace, GetForm, GiveBack, KeepPlace, OnYourOwn, StopPlan, WhenToStart } from './parts';
 import { codeType, share, size, u } from './tokens';
 
 type Help = 'text' | 'fewer' | 'voice';
@@ -70,19 +70,19 @@ function Coach({ go, first }: { go: Go; first: readonly Msg[] }) {
     if (/stop|cancel/.test(t)) return single ? { from: 'coach', text: 'You’re on a single membership. You can stop it under Membership, in Settings.' } : { from: 'coach', card: 'stop' };
     if (/change|remove|end |take .* off/.test(t) && !single) return inside.length ? { from: 'coach', card: 'end' } : { from: 'coach', text: 'Nobody else has a place yet, so there is nothing to change.' };
     if (/includ|each person|what do|get/.test(t)) return { from: 'coach', card: 'gets' };
-    if (/who|place|plan/.test(t) && !single) return { from: 'coach', card: 'plan' };
+    if (/who|on it|place|plan/.test(t) && !single) return { from: 'coach', card: 'plan' };
     if (/family|share|someone|mother|use my|membership|plan|place/.test(t)) return { from: 'coach', card: 'offer' };
     return { from: 'coach', text: 'I can set up a place, change one, or stop the plan. Which would help?' };
   };
   const say = (text: string) => { if (!text.trim()) return; act({ type: 'settled' }); setTalk([...talk.map((m) => (m.card === 'plan' ? { from: 'coach' as const, text: 'Your plan, as it was then.' } : m)), { from: 'you', text }, reply(text)]); setDraft(''); };
-  const last = talk[talk.length - 1]?.card, answer = single ? 'What’s included?' : last === 'plan' ? 'Stop the plan' : 'Who’s on my plan?', roomy = useRoomy();
+  const last = talk[talk.length - 1]?.card, answer = single ? 'What’s included?' : last === 'plan' ? 'Stop the plan' : 'Who’s on it?', roomy = useRoomy();
   const chip = (id: string, label: string, onPress: () => void, main?: boolean) => <Pressable key={id} testID={id} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [css.pill, { borderRadius: k.button, backgroundColor: main ? k.accent : k.tint }, pressed && css.pressed]}><T role="smallStrong" tone={main ? 'onAccent' : 'ink'}>{label}</T></Pressable>;
   const chips = <View style={css.pills}>{chip('v7-together', 'Set someone up', () => go('who'), true)}{chip(`v7-say-${idOf(answer)}`, answer, () => say(answer))}</View>;
   return (
     <Page id="v7-coach" tab="coach" right={undefined} foot={
       <View style={css.tight}>
         {roomy ? null : chips}
-        <View style={css.row}><TextInput testID="v7-ask" accessibilityLabel="Ask Coach" placeholder="Or ask in your own words" placeholderTextColor={k.edge} value={draft} onChangeText={setDraft} onSubmitEditing={() => say(draft)} allowFontScaling={false} style={{ flex: 1, minHeight: size.field, borderWidth: size.line, borderColor: k.edge, borderRadius: k.radius, paddingHorizontal: u(4), backgroundColor: k.raised, color: k.ink, ...k.type.body, fontSize: k.type.body.fontSize * fontScale, lineHeight: k.type.body.lineHeight * fontScale }} /><RoundBtn testID="v7-send" icon="send" label="Send" onPress={() => say(draft)} /></View>
+        <View style={css.row}><TextInput testID="v7-ask" accessibilityLabel="Ask Coach" placeholder={roomy ? 'Or ask here' : 'Or ask in your own words'} placeholderTextColor={k.edge} value={draft} onChangeText={setDraft} onSubmitEditing={() => say(draft)} allowFontScaling={false} style={{ flex: 1, minWidth: 0, minHeight: size.field, borderWidth: size.line, borderColor: k.edge, borderRadius: k.radius, paddingHorizontal: u(4), backgroundColor: k.raised, color: k.ink, ...k.type.body, fontSize: k.type.body.fontSize * fontScale, lineHeight: k.type.body.lineHeight * fontScale }} /><RoundBtn testID="v7-send" icon="send" label="Send" onPress={() => say(draft)} /></View>
       </View>}>
       <View style={css.stack}>
         <T role="title">Coach</T>
@@ -90,7 +90,7 @@ function Coach({ go, first }: { go: Go; first: readonly Msg[] }) {
           <Enter key={i} style={m.from === 'you' ? { alignSelf: 'flex-end', maxWidth: share.bubble } : null}>
             {m.from === 'you' ? <View style={{ backgroundColor: k.tint, borderRadius: k.radius, padding: u(4) }}><T>{m.text}</T></View>
               : m.card === 'offer' ? <OfferCard /> : m.card === 'plan' ? <PlanCard go={go} onAsk={say} /> : m.card === 'stop' ? <StopPlan open /> : m.card === 'gets' ? <Points items={EACH_GETS} />
-                : m.card === 'end' ? named ? <View style={css.tight}><Changed at={named.id} />{named.status === 'ending' ? <><T>{standing(named)}</T><Btn kind="quiet" label={`Keep ${named.name}’s place`} onPress={() => act({ type: 'restore', id: named.id })} /></> : <EndPlace p={named} open />}<Sample><SampleLink testID="v7-see" label={`See ${named.name}’s phone`} onPress={() => go(`guest/${named.id}`)} /></Sample></View> : null
+                : m.card === 'end' ? named ? <View style={css.tight}>{named.status === 'ending' ? <T>{`${named.name} has the place until ${day(named.until ?? s.now)}.`}</T> : null}<Changed at={named.id} />{named.status === 'ending' ? <><KeepPlace p={named} /></> : <EndPlace p={named} open />}<Sample><SampleLink testID="v7-see" label={`See ${named.name}’s phone`} onPress={() => go(`guest/${named.id}`)} /></Sample></View> : null
                   : <T role="lead">{m.text}</T>}
           </Enter>
         ))}

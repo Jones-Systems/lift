@@ -8,16 +8,27 @@ import { share, u } from './tokens';
 
 /* ---------- for the one who pays ---------- */
 
+/** The price, with the date it renews. Once the plan is stopped, the date it ends is said by StopPlan just below. */
+export function PriceLine({ lead = '' }: { lead?: string }) {
+  const { s } = useFamily();
+  return <T tone="soft">{`${lead}${money(PRICE.family)} a year, example price.${s.plan === 'stopping' ? '' : ` Renews ${day(RENEWS)}.`}`}</T>;
+}
+/** A way back that lasts after Undo has gone. While Undo shows it stays away, so there is one button for one thing. */
+export function KeepPlace({ p, label = `Keep ${p.name}’s place` }: { p: Person; label?: string }) {
+  const { s, act } = useFamily();
+  return s.undo?.at === p.id ? null : <Btn testID={`mfm-keep-${p.id}`} kind="quiet" label={label} onPress={() => act({ type: 'restore', id: p.id })} />;
+}
+
 /** Always in sight on the plan's own page, never behind a menu. It opens in place and says what everyone is told, and when. */
 export function StopPlan({ open: first = false }: { open?: boolean }) {
   const { s, act } = useFamily(), [open, setOpen] = useState(first && s.plan === 'family'), others = s.people.filter((p) => p.status === 'joined' || p.status === 'held' || p.status === 'ending');
   const names = others.map((p) => p.name).join(others.length > 2 ? ', ' : ' and ');
   if (s.plan === 'stopping') return (
-    <Enter style={css.tight}>
+    <Enter style={[css.tight, { paddingTop: u(2) }]}>
       <T role="strong">{`The plan ends ${day(RENEWS)}`}</T>
       <T tone="soft">{`${names ? `${names} heard today, and will hear` : 'Anyone who joins hears'} again on ${day(REMINDERS[0])} and ${day(REMINDERS[1])}. Until then nothing changes.`}</T>
       <Changed at="plan" />
-      <Btn testID="mfm-keep-plan" kind="quiet" label="Keep the plan going" onPress={() => act({ type: 'keep' })} />
+      {s.undo?.at === 'plan' ? null : <Btn testID="mfm-keep-plan" kind="quiet" label="Keep the plan going" onPress={() => act({ type: 'keep' })} />}
     </Enter>
   );
   return (
@@ -120,10 +131,10 @@ export function OnYourOwn({ title, text = YOU_KEEP }: { title: string; text?: st
   );
 }
 /** What a member reads the day the plan is stopped. */
-export function Ending() {
+export function Ending({ title = `${YOU}’s plan ends ${day(RENEWS)}` }: { title?: string }) {
   return (
     <View testID="mfm-told" style={css.tight}>
-      <T role="head">{`${YOU}’s plan ends ${day(RENEWS)}`}</T>
+      <T role="head">{title}</T>
       <T>{`You have your place until then. We’ll remind you on ${day(REMINDERS[0])} and ${day(REMINDERS[1])}, so it’s never a surprise.`}</T>
       <T tone="soft">{YOU_KEEP}</T>
     </View>

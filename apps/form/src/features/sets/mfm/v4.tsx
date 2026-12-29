@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Icon } from '../../shared/icons';
-import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Line, Link, OtherPhone, Page, Points, Private, Sample, SampleLink, Sum, T, Tinted, useGuest, useScreens, useSkin, type VersionProps } from './kit';
-import { addDays, CREDIT, day, EACH_GETS, INVITE_DAYS, money, PLACES, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, RENEWS, SINGLE_ENDS, THEIR_OWN_ENDS, useFamily, WHO_FOR, word, YOU, type Person } from './model';
-import { Bubble, Ending, EndPlace, GetForm, GiveBack, OnYourOwn, StopPlan, ToApple, WhenToStart } from './parts';
+import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Line, Link, OtherPhone, Page, Points, Private, Sample, SampleLink, Sum, T, Tinted, useGuest, useRoomy, useScreens, useSkin, type VersionProps } from './kit';
+import { addDays, CREDIT, day, EACH_GETS, INVITE_DAYS, money, PLACES, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, SINGLE_ENDS, THEIR_OWN_ENDS, useFamily, WHO_FOR, word, YOU, type Person, YOU_GET } from './model';
+import { Bubble, Ending, EndPlace, GetForm, GiveBack, KeepPlace, OnYourOwn, PriceLine, StopPlan, ToApple, WhenToStart } from './parts';
 import { share, size, u } from './tokens';
 
 const CODES = ['alex-7q2', 'alex-m4k', 'alex-9td'] as const;
@@ -22,17 +22,18 @@ function LinkCard({ link, setLink, full }: { link: LinkState; setLink: (l: LinkS
         <T selectable role="lead">{`form.example/${CODES[link.code % CODES.length]}`}</T>
         <T role="small" tone="soft">{full ? 'All five places are taken, so it closed by itself.' : late ? `It closed by itself on ${day(until)}. Nobody new can ask.` : open ? `Works until ${day(until)}, or until all places are taken.` : 'Nobody can ask for a place with it.'}</T>
       </View>
-      {open ? <><Btn testID="v4-share" label={copied ? 'Copied. Paste it in your chat' : 'Copy the message and link'} icon={copied ? 'check' : 'copy'} onPress={() => setCopied(true)} /><Link testID="v4-close" label="Close the link" onPress={() => setLink({ ...link, open: false })} style={css.self} /></>
+      {open ? <><Btn testID="v4-share" label={copied ? 'Copied. Paste it in your chat' : 'Copy message and link'} icon={copied ? 'check' : 'copy'} onPress={() => setCopied(true)} /><Link testID="v4-close" label="Close the link" onPress={() => setLink({ ...link, open: false })} style={css.self} /></>
         : full ? null : <Btn testID="v4-reopen" kind="quiet" label="Open a new link" onPress={() => { setLink({ code: link.code + 1, open: true, since: s.now }); setCopied(false); }} />}
     </View></Tinted>
   );
 }
 /** Someone asking. Form shows only the name they typed, so you decide by knowing them. */
 function Knock({ name, detail, onYes, onNo, noLabel = 'Not now', testID, yes = true }: { name: string; detail: string; onYes: () => void; onNo: () => void; noLabel?: string; testID: string; yes?: boolean }) {
+  const roomy = useRoomy();
   return (
     <Enter><View testID={testID} style={css.tight}>
       <View style={css.row}><Avatar name={name} mark="waiting" /><View style={css.fill}><T role="strong">{name}</T><T role="small" tone="soft">{detail}</T></View></View>
-      <View style={[css.row, { paddingLeft: u(15) }]}>{yes ? <Btn testID={`${testID}-yes`} label="Let in" onPress={onYes} style={css.fill} /> : null}<Btn testID={`${testID}-no`} kind="quiet" label={noLabel} onPress={onNo} style={css.fill} /></View>
+      <View style={roomy ? css.tight : [css.row, { paddingLeft: u(15) }]}>{yes ? <Btn testID={`${testID}-yes`} label="Let in" onPress={onYes} style={roomy ? undefined : css.fill} /> : null}<Btn testID={`${testID}-no`} kind="quiet" label={noLabel} onPress={onNo} style={roomy ? undefined : css.fill} /></View>
     </View></Enter>
   );
 }
@@ -80,15 +81,15 @@ function Home({ go, link, setLink, stranger, setStranger, state }: { go: (to: st
         <View style={css.tight}>
           {door.length || stranger ? <T role="head">Inside</T> : null}
           <View style={[css.wrap, { rowGap: u(3), alignItems: 'flex-start' }]}>
-            <View style={[css.centre, css.close]}><Avatar name={YOU} mark="you" d={u(14)} /><T role="strong" style={{ marginVertical: u(0.5) }}>You</T><T role="small" tone="soft">Pay</T></View>
-            {inside.map((p) => <Enter key={p.id}><View style={[css.centre, css.close]}><Avatar name={p.name} mark={p.status === 'held' ? 'waiting' : 'in'} d={u(14)} selected={picked === p.id} /><Link testID={`v4-in-${p.id}`} tone="ink" label={p.name} onPress={() => setPicked(picked === p.id ? null : p.id)} style={{ marginVertical: -u(2.5) }} /><T role="small" tone="soft">{say(p)}</T></View></Enter>)}
+            <View style={[css.centre, css.close]}><Avatar name={YOU} mark="you" d={u(14)} /><View style={[css.centre, { minHeight: size.target, marginVertical: -u(2.5) }]}><T role="strong">You</T></View><T role="small" tone="soft">Pay</T></View>
+            {inside.map((p) => <Enter key={p.id}><View style={[css.centre, css.close]}><Avatar name={p.name} mark={p.status === 'held' ? 'waiting' : 'in'} d={u(14)} selected={picked === p.id} /><Link testID={`v4-in-${p.id}`} tone="ink" label={p.name} onPress={() => setPicked(picked === p.id ? null : p.id)} style={{ minWidth: u(14), justifyContent: 'center', marginVertical: -u(2.5) }} /><T role="small" tone="soft">{say(p)}</T></View></Enter>)}
           </View>
           {inside.length ? person ? null : <T role="small" tone="soft">Tap a name to change something.</T> : <T tone="soft">Only you, so far. Send the link and see who asks.</T>}
-          {person ? <Enter key={person.id + person.status}><Changed at={person.id} />{person.status === 'ending' ? <Btn kind="quiet" label={`Keep ${person.name}’s place`} onPress={() => act({ type: 'restore', id: person.id })} /> : person.status === 'held' ? <T role="small" tone="soft">{`${person.name} pays until ${day(THEIR_OWN_ENDS)}. The place starts then, by itself.`}</T> : <EndPlace p={person} open={state === 'remove'} />}</Enter> : null}
+          {person ? <Enter key={person.id + person.status}><Changed at={person.id} />{person.status === 'ending' ? <KeepPlace p={person} /> : person.status === 'held' ? <T role="small" tone="soft">{`${person.name} pays until ${day(THEIR_OWN_ENDS)}. The place starts then, by itself.`}</T> : <EndPlace p={person} open={state === 'remove'} />}</Enter> : null}
         </View>
         <LinkCard link={link} setLink={setLink} full={full} />
         <Private text={PRIVATE_BUYER} />
-        <View><T tone="soft">{`${money(PRICE.family)} a year, example price. ${s.plan === 'stopping' ? 'Ends' : 'Renews'} ${day(RENEWS)}.`}</T><StopPlan open={state === 'stop'} /></View>
+        <View><PriceLine /><StopPlan open={state === 'stop'} /></View>
         <Sample>
           {door.length ? null : <SampleLink testID="v4-ruth" label="Ruth opens the link" onPress={() => go('guest/ruth')} />}
           <SampleLink testID="v4-sam" label={inside.some((p) => p.id === 'sam') ? 'See Sam’s phone' : 'Sam opens the link'} onPress={() => go('guest/sam')} />
@@ -126,7 +127,7 @@ function Guest({ id, go }: { id: string; go: (to: string) => void }) {
           <Field label={`Your name, so ${YOU} knows it’s you`} value={name} onChange={setName} testID="v4-name" />
           {pays ? <WhenToStart value={when} onChange={setWhen} /> : null}
           <Private text={PRIVATE_GUEST} />
-          <Line /><Points items={EACH_GETS} />
+          <Line /><Points items={YOU_GET} />
         </View>
       )}
     </Page>

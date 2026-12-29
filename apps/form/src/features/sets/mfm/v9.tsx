@@ -6,7 +6,7 @@ import { Pressable, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Line, Link, markOf, OtherPhone, Page, Pills, Points, Private, Sample, SampleLink, Sum, T, useGuest, useRoomy, useScreens, useSkin, type VersionProps } from './kit';
 import { closes, counts, CREDIT, day, EACH_GETS, freeLine, HOW, idOf, INVITE_DAYS, money, NOTICE_DAYS, placesLine, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, RENEWS, standing, THEIR_OWN_ENDS, useFamily, YOU, YOU_KEEP, type How, type Person } from './model';
-import { Bubble, Ending, EndPlace, GetForm, GiveBack, OnYourOwn, StopPlan, WhenToStart } from './parts';
+import { Bubble, Ending, EndPlace, GetForm, GiveBack, KeepPlace, OnYourOwn, PriceLine, StopPlan, WhenToStart } from './parts';
 import { size, u } from './tokens';
 
 /** `them` is the person with the place, `payer` the one who pays. */
@@ -96,10 +96,12 @@ function Ask({ go }: { go: (to: string) => void }) {
 
 function Home({ go, first, state }: { go: (to: string) => void; first: string | null; state: VersionProps['state'] }) {
   const { s, act } = useFamily(), c = counts(s), [picked, setPicked] = useState<string | null>(first ?? s.people[0]?.id ?? null), p = s.people.find((x) => x.id === picked) ?? s.people[0], ending = state === 'remove';
+  const plan = <View><PriceLine /><StopPlan open={state === 'stop'} /></View>;
   return (
     <Page id="v9-home" back="Privacy" foot={<Btn testID="v9-add" label={c.free ? 'Give someone a place' : 'All five places are taken'} disabled={!c.free} onPress={() => go('ask')} />}>
       <View style={css.stack}>
         <View style={css.close}><T role="title">Who sees what</T><T tone="soft">{`${placesLine(s)}. ${freeLine(s)}.`}</T></View>
+        {state === 'stop' ? <>{plan}<Line /></> : null}
         {s.undo && s.undo.at !== 'plan' && !s.people.some((x) => x.id === s.undo?.at) ? <Changed at={s.undo.at} /> : null}
         {s.people.length ? <Pills testID="v9-who" label="Whose place" value={p?.id ?? null} onChange={setPicked} options={s.people.map((x) => ({ value: x.id, label: x.name }))} /> : <T>Only you, so far. This is how it will be for anyone you add.</T>}
         {p ? (
@@ -109,12 +111,11 @@ function Home({ go, first, state }: { go: (to: string) => void; first: string | 
             {ending && p.status === 'joined' ? <EndPlace p={p} open /> : null}
             {markOf(p) === 'closed' ? null : <WhoSees them={p.name} />}
             {!ending && p.status === 'joined' ? <EndPlace p={p} /> : null}
-            {p.status === 'ending' ? <Btn kind="quiet" label={`Keep ${p.name}’s place`} onPress={() => act({ type: 'restore', id: p.id })} /> : null}
+            {p.status === 'ending' ? <KeepPlace p={p} /> : null}
             {p.status === 'waiting' ? <Link testID="v9-withdraw" label="Take the invitation back" onPress={() => act({ type: 'withdraw', id: p.id })} style={css.start} /> : null}
           </Enter>
         ) : <WhoSees them="They" />}
-        <Line />
-        <View><T tone="soft">{`${money(PRICE.family)} a year, example price. ${s.plan === 'stopping' ? 'Ends' : 'Renews'} ${day(RENEWS)}.`}</T><StopPlan open={state === 'stop'} /></View>
+        {state === 'stop' ? null : <><Line />{plan}</>}
         <Private text={PRIVATE_BUYER} />
         {p && (p.status === 'waiting' || p.status === 'joined') ? <Sample><SampleLink testID="v9-see" label={`See ${p.name}’s phone`} onPress={() => go(`guest/${p.id}`)} />{p.status === 'waiting' ? <SampleLink testID="v9-skip" label="Two weeks, no answer" onPress={() => act({ type: 'weeks' })} /> : null}</Sample> : null}
       </View>

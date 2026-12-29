@@ -3,8 +3,8 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Link, markOf, OtherPhone, Page, Pills, Points, Private, Sample, SampleLink, Sum, T, useGuest, useScreens, useSkin, type VersionProps } from './kit';
-import { closes, counts, CREDIT, day, EACH_GETS, HOW, idOf, INVITE_DAYS, money, PLACES, placesLine, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, RENEWS, SINGLE_ENDS, standing, useFamily, WHO_FOR, YOU, type How, type Person } from './model';
-import { Bubble, Ending, EndPlace, GetForm, GiveBack, OnYourOwn, StopPlan, ToApple, WhenToStart } from './parts';
+import { closes, counts, CREDIT, day, EACH_GETS, HOW, idOf, INVITE_DAYS, money, PLACES, placesLine, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, RENEWS, SINGLE_ENDS, standing, useFamily, WHO_FOR, YOU, type How, type Person, YOU_GET } from './model';
+import { Bubble, Ending, EndPlace, GetForm, GiveBack, KeepPlace, OnYourOwn, StopPlan, ToApple, WhenToStart } from './parts';
 import { codeType, u } from './tokens';
 
 type Slot = { key: string; kind: 'you' | 'person' | 'free'; p?: Person };
@@ -60,7 +60,7 @@ function TakenPlace({ p, endOpen, go }: { p: Person; endOpen: boolean; go: (to: 
         </>
       ) : p.status === 'joined' ? (
         <><EndPlace p={p} open={endOpen} /><Sample><SampleLink testID="v1-see" label={`See ${p.name}’s phone`} onPress={() => go(`guest/${p.id}`)} /></Sample></>
-      ) : p.status === 'ending' ? <Btn kind="quiet" label={`Keep ${p.name}’s place`} onPress={() => act({ type: 'restore', id: p.id })} />
+      ) : p.status === 'ending' ? <KeepPlace p={p} />
         : p.status === 'held' ? <T tone="soft">Nothing to do. It starts by itself.</T> : (
           <><T tone="soft">The place is free again.</T>
             <Btn testID="v1-someone-else" label="Give it to someone else" onPress={() => act({ type: 'clear', id: p.id })} />
@@ -132,7 +132,7 @@ function Guest({ id, go }: { id: string; go: (to: string) => void }) {
                   <T>Form is strength and movement training for adults. This place is yours alone, and it costs you nothing.</T>
                   {p.before === 'pays' ? <WhenToStart value={when} onChange={setWhen} /> : null}
                   <Private text={PRIVATE_GUEST} />
-                  {p.before === 'pays' ? null : <Points items={EACH_GETS} />}
+                  {p.before === 'pays' ? null : <Points items={YOU_GET} />}
                   <T role="small" tone="soft">{`Open until ${day(closes(p))}. If you do nothing, it closes by itself.`}</T>
                 </View>
               )}
