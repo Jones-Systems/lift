@@ -489,7 +489,7 @@ function createStage(story, figures) {
    * much the finished still pictures take over at the same place.
    */
   const best = page.dataset.itbQuality === 'full'; // for making our own pictures
-  let levels = [1], level = -1, lowered = false, raised = false, eased = false, gaps = [], heavy = 0, fence = null, drawnAt = 0, drawnFor = -1, restUntil = 0, handedAt = 0, lastFrame = 0, drew = false, life = 0, blank = true;
+  let levels = [1], level = -1, lowered = false, raised = false, eased = false, gaps = [], heavy = 0, fence = null, drawnAt = 0, drawnFor = -1, restUntil = 0, handedAt = 0, steady = 0, lastFrame = 0, drew = false, life = 0, blank = true;
   function resize() {
     const cap = Math.min(devicePixelRatio || 1, W < 760 ? 1.5 : 2);
     levels = [cap, ...[1.5, 1.25, 1, .75, .5].filter(step => step < cap)];
@@ -522,12 +522,13 @@ function createStage(story, figures) {
       gl.deleteSync(fence); fence = null; const done = performance.now(); restUntil = done + 3 * (done - drawnAt); if (drew) note(done - drawnAt);
     } else if (drew && !slow) note(now - lastFrame);
     if (!running) return;
+    steady = now - lastFrame < 45 ? steady + 1 : 0; // a big picture is handed over only once the last one has been digested
     drew = false; lastFrame = now; read();
     const moved = Math.abs(target - drawnFor) > .0006, wanted = slow ? changed || moved || gaps.length < 3 : best || moved || changed || Math.abs(target - t) > .0015 || now - last > 29;
-    const next = (slow || now - handedAt > 70) && items.filter(item => item.state === 'here').sort((a, b) => Math.abs(a.index - current) - Math.abs(b.index - current))[0];
+    const next = (slow || now - handedAt > 70 && steady > 2 || now - handedAt > 600) && items.filter(item => item.state === 'here').sort((a, b) => Math.abs(a.index - current) - Math.abs(b.index - current))[0];
     if ((wanted || next) && (!slow || blank || performance.now() >= restUntil)) {
       drawnAt = performance.now();
-      if (next) { hand(next); handedAt = now; }
+      if (next) { hand(next); handedAt = now; steady = 0; }
       if (!next || !slow || blank) { changed = blank = false; draw(now); drew = true; drawnFor = target; }
       if (slow) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
     }
