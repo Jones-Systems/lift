@@ -60,7 +60,9 @@ function compose(scene, figures) {
   const shown = scene.items.filter(item => figures[item.id] && (item.still !== false || (!figures[item.id.replace('-turn', '-open')] && figures[item.id].frames)));
   const all = shown.map(item => reach(item, figures)), standing = all.filter(body => !body.item.behind).sort((a, b) => place(a.item) - place(b.item));
   if (!standing.length) return {html: '', style: '', group: false};
-  const cross = scene.deep ? .3 : .15, wide = lineUp(standing, cross), stacked = rows(standing, scene.apart ? 0 : 2.5, cross);
+  const cross = scene.deep ? .3 : .15, wide = lineUp(standing, cross), stacked = rows(scene.behindAbove ? [...standing].reverse() : standing, scene.apart ? 0 : scene.behindAbove ? 2 : 2.5, cross);
+  // Whoever runs ahead stays ahead inside each row too.
+  if (scene.behindAbove) for (const line of stacked.lines) { line.row.reverse(); Object.assign(line, lineUp(line.row, cross)); }
   const spots = new Map(standing.map((body, i) => [body.item.id, {wide: wide.spots[i]}]));
   let floor = 0;
   for (const line of [...stacked.lines].reverse()) {

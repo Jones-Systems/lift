@@ -88,6 +88,7 @@ export const scenes = [
   {
     id: 4, len: .8, rest: .4, tone: {top: '#e9ece6', bottom: '#d2dad2', sat: .8},
     title: 'Everyone else <em>got faster.</em>', copy: {x: 0, y: .26, tall: 'top'},
+    behindAbove: true, // On tall still pictures the runners stand above him: smaller and farther off.
     alt: 'The player, some years older, stands with his hands on his knees to catch his breath. The light at his ankle is still out, and now one at a knee fades too.', also: {id: 'court-a', say: ' Two younger players run on ahead, far away and soft.'},
     wide: [[0, 0, .07, .57, .965], [1, 0, -.02, .55, .955]],
     tall: [[.12, 1.9, .5, .42, .95], [.85, 2.12, .5, .40, .945]],
@@ -452,10 +453,13 @@ function createStage(story, figures) {
   /** The scene in view first, then the next two; far scenes give their memory back. */
   function stock(current) {
     const waiting = items.some(item => item.index === current && item.state !== 'ready' && item.state !== 'missing');
+    // The four at the turn come early, in the quiet once everything nearer is here: that moment must not be empty.
+    const near = items.some(item => item.index >= current && item.index <= current + 2 && item.state !== 'ready' && item.state !== 'missing');
     for (const item of items) {
       const ahead = item.index - current;
-      if (item.state === 'idle' && (ahead === 0 || (!waiting && ahead >= -1 && ahead <= 2))) load(item);
-      else if ((item.state === 'ready' || item.state === 'here') && (ahead < -2 || ahead > 3)) drop(item);
+      const turn = item.id.endsWith('-turn') && ahead > 2 && ahead <= (narrow ? 5 : 6);
+      if (item.state === 'idle' && (ahead === 0 || (!waiting && ahead >= -1 && ahead <= 2) || (turn && !near))) load(item);
+      else if ((item.state === 'ready' || item.state === 'here') && (ahead < -2 || (ahead > 3 && !turn))) drop(item);
     }
   }
 
