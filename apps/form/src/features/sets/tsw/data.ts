@@ -83,7 +83,7 @@ export const VERDICT: Record<Verdict, string> = {
   more: 'More than last time.', same: 'About the same as last time.',
   less: 'Fewer than last time. One day can differ, so nothing changes on its own.', unknown: 'Not known yet.',
 };
-export const held = (s: number | null, cap = SIDE_CAP): string => (s === null ? 'not known yet' : s >= cap ? `at least ${cap} seconds` : `${s} seconds`);
+export const held = (s: number | null, cap = SIDE_CAP): string => (s === null ? 'not known yet' : s >= cap ? `at least ${cap} seconds` : s === 1 ? 'one second' : `${s} seconds`);
 /** Both sides always get the same work: half the shorter hold. */
 export const sideDose = (left: number | null, right: number | null): number | null => (left === null || right === null ? null : Math.max(5, Math.round(Math.min(left, right) / 2)));
 

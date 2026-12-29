@@ -76,7 +76,7 @@ export function V4({ at, seen }: VersionProps) {
       <T kind="title" size={short ? 26 : 30} header style={s.title}>{ask ? `Slide ${SHORT[test].toLowerCase()} to what you’d pick next time` : on ? 'Your rack' : 'Slide the one you know'}</T>
       <View style={s.scale}><T size={16} tone="soft">Lighter</T><T size={16} tone="soft">Heavier</T></View>
       <View style={{ gap: short ? 0 : 12 }}>{MOVES.map((m) => <Lane key={m.id} id={m.id} lb={all[m.id].lb} was={ghost?.[m.id].lb} col={col} on={on === m.id} sure={sure.includes(m.id)} pick={() => { setOn(m.id); setNote(null); }} put={(lb) => { setOn(m.id); put(m.id, lb); }} />)}</View>
-      {ghost ? <T size={16} tone="soft" style={ks.gap}>The pale shapes are December.</T> : null}
+      {ghost && MOVES.some((m) => ghost[m.id].lb !== all[m.id].lb) ? <T size={16} tone="soft" style={ks.gap}>The pale shapes are December.</T> : null}
     </Screen>
   );
 }

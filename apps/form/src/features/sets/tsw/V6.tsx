@@ -9,21 +9,25 @@ import { Arrive, Bar, Btn, Chip, ks, Nudge, Screen, T, Tabs, useKit, useScreen, 
 
 type S = 'empty' | 'before' | 'chair' | 'push' | 'left' | 'right' | 'page' | 'then' | 'two';
 const BLANK: Page = { date: '29 December', chair: null, hands: false, push: null, height: 'counter', left: null, right: null, side: 'wall' };
+const PARTS = ['chair', 'push', 'left', 'right'] as const;
+const times = (n: number, one: string, many: string): string => (n === 1 ? one : `${n} ${many}`);
 const WHERE: Record<Height, string> = { wall: 'the wall', counter: 'the kitchen counter', floor: 'the floor' };
 
 export function V6({ at, seen }: VersionProps) {
   const [screen, go] = useScreen<S>(at === 'chair' || at === 'unwell' ? 'chair' : at === 'push' ? 'push' : at === 'hold' ? 'left' : at === 'result' ? 'page' : at === 'later' ? 'then' : at === 'compare' ? 'two' : 'empty', seen);
   const [first, setFirst] = useState<Page>(at === 'result' || at === 'later' || at === 'compare' ? DECEMBER : BLANK), [second, setSecond] = useState<Page | null>(at === 'compare' ? FEBRUARY : null), [old, setOld] = useState<Page | null>(null), [again, setAgain] = useState(at === 'compare'), [wrong, setWrong] = useState(at === 'unwell'), [now, setNow] = useState(true), [seated, setSeated] = useState(false), [helper, setHelper] = useState(false);
-  const page = again ? second ?? { ...BLANK, date: '9 February', height: first.height } : first, put = (p: Partial<Page>) => (again ? setSecond({ ...page, ...p }) : setFirst({ ...page, ...p }));
-  const some = [first.chair, first.push, first.left].some((x) => x !== null), home: S = again ? 'then' : 'empty', end: S = again ? 'two' : 'page';
+  const page = again ? second ?? { ...BLANK, date: '9 February', height: first.height } : first, put = (p: Partial<Page>): Page => { const n = { ...page, ...p }; if (again) setSecond(n); else setFirst(n); return n; };
+  const some = PARTS.some((x) => first[x] !== null), full = PARTS.every((x) => first[x] !== null), home: S = again ? 'then' : 'empty', end: S = again ? 'two' : 'page';
+  /** On to the next part that isn't on the page yet, so coming back never repeats one that is. */
+  const onward = (after: number, p: Page) => go(PARTS.find((x, n) => n > after && p[x] === null) ?? end);
   const top = <Bar icon="x" label="Leave, the page is kept" onBack={() => go(home)} onWrong={() => setWrong(true)} />, over = <Wrong open={wrong} onClose={() => setWrong(false)} onStop={() => { setWrong(false); go(end); }} />;
 
   if (screen === 'empty' || screen === 'then') {
     const then = screen === 'then';
     return (
-      <Screen on={screen} tabs={<Tabs on="progress" />} foot={<><Btn id="tsw-go" label={then ? 'Write today’s page' : some ? 'Finish the page' : 'Write the first page'} onPress={() => { if (then) { setAgain(true); setSecond(null); } go('before'); }} />{then ? <Btn kind="plain" label="Leave it for now" onPress={() => { setAgain(false); go('page'); }} /> : <Btn kind="plain" id="tsw-skip" label="Skip, start with the easy versions" onPress={() => go('page')} />}</>}>
+      <Screen on={screen} tabs={<Tabs on="progress" />} foot={<><Btn id="tsw-go" label={then ? 'Write today’s page' : full ? 'Read the page' : some ? 'Finish the page' : 'Write the first page'} onPress={() => { if (then) { setAgain(true); setSecond(null); } go(!then && full ? 'page' : 'before'); }} />{then ? <Btn kind="plain" label="Leave it for now" onPress={() => { setAgain(false); go('page'); }} /> : <Btn kind="plain" id="tsw-skip" label="Skip, start with the easy versions" onPress={() => go('page')} />}</>}>
         <T tone="soft" style={s.date}>{then ? 'Tuesday 9 February' : 'Progress'}</T>
-        <T kind="title" size={38} header>{then ? 'Six weeks since this page' : some ? 'Your page is half written' : 'There’s nothing to compare yet'}</T>
+        <T kind="title" size={38} header>{then ? 'Six weeks since this page' : full ? 'Your first page is written' : some ? 'Your page is half written' : 'There’s nothing to compare yet'}</T>
         <T style={ks.gap}>{then ? 'The same three things, in the same room, about ten minutes. Do it when you like. Sooner than this, a change is mostly chance.' : 'Three quiet things at home, no weights. They fill one page about where you are today, and it’s only ever read next to your own next one.'}</T>
         <Prose page={first} quiet />
       </Screen>
@@ -31,7 +35,7 @@ export function V6({ at, seen }: VersionProps) {
   }
 
   if (screen === 'before') return (
-    <Screen top={<Bar onBack={() => go(home)} />} foot={<Btn id="tsw-next" label="I’m ready" onPress={() => go('chair')} />}>
+    <Screen top={<Bar onBack={() => go(home)} />} foot={<Btn id="tsw-next" label="I’m ready" onPress={() => onward(-1, page)} />}>
       <T kind="title" size={36} header style={s.title}>Set the room first</T>
       <T style={ks.gap}>Put a sturdy chair with its back against the wall. Stay close to a counter you can hold on to. Flat shoes or bare feet.</T>
       <T style={ks.gap}>Each part ends before it gets hard. Stop while you still have three or four good ones left.</T>
@@ -40,9 +44,9 @@ export function V6({ at, seen }: VersionProps) {
     </Screen>
   );
 
-  if (screen === 'chair') return <Chair seated={seated} helper={helper} paused={wrong} top={top} over={over} onDone={(n, hands) => { put({ chair: n, hands, seated }); go(seated ? end : 'push'); }} />;
-  if (screen === 'push') return <Push top={top} over={over} height={page.height} onDone={(n, height) => { put({ push: n, height }); go('left'); }} />;
-  if (screen === 'left' || screen === 'right') return <Hold key={screen} side={screen} paused={wrong} top={top} over={over} onDone={(n) => { put(screen === 'left' ? { left: n } : { right: n }); go(screen === 'left' ? 'right' : end); }} />;
+  if (screen === 'chair') return <Chair seated={seated} helper={helper} paused={wrong} top={top} over={over} onDone={(n, hands) => { const p = put({ chair: n, hands, seated }); if (seated) go(end); else onward(0, p); }} />;
+  if (screen === 'push') return <Push top={top} over={over} height={page.height} onDone={(n, height) => onward(1, put({ push: n, height }))} />;
+  if (screen === 'left' || screen === 'right') return <Hold key={screen} side={screen} paused={wrong} top={top} over={over} onDone={(n) => onward(screen === 'left' ? 2 : 3, put(screen === 'left' ? { left: n } : { right: n }))} />;
 
   if (screen === 'page') {
     const dose = sideDose(first.left, first.right);
@@ -80,8 +84,8 @@ function Prose({ page, against, quiet }: { page: Page; against?: Page; quiet?: b
   const say = (text: string, k: keyof Page) => { const on = !!against && against[k] !== page[k]; return <T kind="title" size={size} lead={1.4} tone={on ? skin.accent : tone} style={on ? s.mark : undefined}>{text}</T>; };
   return (
     <View style={quiet ? ks.gapBig : ks.gap}>
-      {page.chair === null ? <T kind="title" size={size} lead={1.4} tone={skin.soft}>Standing up from a chair: {say('not known yet', 'chair')}.</T> : <T kind="title" size={size} lead={1.4} tone={tone}>{page.seated ? 'Sitting down, I did ' : 'I stood up from the chair '}{say(`${page.chair} ${page.seated ? 'slow arm curls' : 'times'}`, 'chair')} in half a minute{page.seated ? null : <>, {say(page.hands ? 'using my hands' : 'without my hands', 'hands')}</>}.</T>}
-      {page.push === null ? <T kind="title" size={size} lead={1.4} tone={skin.soft} style={s.para}>Push-ups: {say('not known yet', 'push')}.</T> : <T kind="title" size={size} lead={1.4} tone={tone} style={s.para}>At {WHERE[page.height]} I did {say(page.push >= PUSH_CAP ? `at least ${PUSH_CAP} push-ups` : `${page.push} push-ups`, 'push')}.</T>}
+      {page.chair === null ? <T kind="title" size={size} lead={1.4} tone={skin.soft}>Standing up from a chair: {say('not known yet', 'chair')}.</T> : <T kind="title" size={size} lead={1.4} tone={tone}>{page.seated ? 'Sitting down, I did ' : 'I stood up from the chair '}{say(page.seated ? times(page.chair, 'one slow arm curl', 'slow arm curls') : times(page.chair, 'once', 'times'), 'chair')} in half a minute{page.seated ? null : <>, {say(page.hands ? 'using my hands' : 'without my hands', 'hands')}</>}.</T>}
+      {page.push === null ? <T kind="title" size={size} lead={1.4} tone={skin.soft} style={s.para}>Push-ups: {say('not known yet', 'push')}.</T> : <T kind="title" size={size} lead={1.4} tone={tone} style={s.para}>At {WHERE[page.height]} I did {say(page.push >= PUSH_CAP ? `at least ${PUSH_CAP} push-ups` : times(page.push, 'one push-up', 'push-ups'), 'push')}.</T>}
       {page.left === null && page.right === null ? <T kind="title" size={size} lead={1.4} tone={skin.soft} style={s.para}>Side holds: {say('not known yet', 'left')}.</T> : <T kind="title" size={size} lead={1.4} tone={tone} style={s.para}>On my left side I held {say(held(page.left), 'left')}, on my right {say(held(page.right), 'right')}.</T>}
     </View>
   );
