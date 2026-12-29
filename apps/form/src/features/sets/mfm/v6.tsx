@@ -13,7 +13,7 @@ type Piece = string | { id: string; label: string; /** Punctuation that belongs 
 function Prose({ pieces, open, onOpen, still }: { pieces: readonly Piece[]; open?: string | null; onOpen?: (id: string) => void; still?: boolean }) {
   const k = useSkin(), text = (x: string, key: string) => <T key={key} role="head" accessibilityRole="text" style={serif}>{x}</T>;
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: u(1.5) }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: u(1.5), rowGap: u(0.75) }}>
       {pieces.map((x, i) => (typeof x === 'string' ? <Fragment key={i}>{x.split(' ').filter(Boolean).map((w, n) => text(w, `${i}-${n}`))}</Fragment>
         : still ? text(x.label + (x.after ?? ''), String(i)) : (
           <View key={i} style={{ flexDirection: 'row', alignItems: 'center' }}><Pressable testID={`v6-word-${x.id}`} accessibilityRole="button" accessibilityLabel={x.label} accessibilityState={{ expanded: open === x.id }} onPress={() => onOpen?.(x.id)} style={({ pressed }) => [{ minHeight: size.nav, justifyContent: 'center', marginVertical: -u(1.25) }, pressed && css.pressed]}>
