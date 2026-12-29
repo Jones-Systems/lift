@@ -116,10 +116,13 @@ const ART: Record<MoveId, readonly [number, number]> = {
 export function Person({ move, pair, live, least = k.leastPicture, style, testID }: { move: MoveId; pair?: boolean; live?: boolean; least?: number; style?: StyleProp<ViewStyle>; testID?: string }) {
   const { skin } = useSight(), [high, setHigh] = useState<number | null>(null), [moving, setMoving] = useState(false), [run, setRun] = useState(0), show = high !== null && high >= least, plays = !!live && !pair;
   return (
-    <Pressable disabled={!plays || !moving} onPress={() => setRun((n) => n + 1)} accessibilityRole={!show ? undefined : plays ? 'button' : 'image'} accessibilityLabel={!show ? undefined : plays ? 'Show the movement again' : 'The movement'} testID={testID} onLayout={(e) => setHigh(e.nativeEvent.layout.height)} style={[s.person, style]}>
-      {show && !(plays && moving) ? (pair ? ART[move] : [ART[move][plays ? 0 : 1]]).map((art, i) => <Image key={i} source={art} resizeMode="contain" style={[s.art, pair && s.artHalf]} accessible={false} />) : null}
-      {show && plays ? <Live move={move} paper={skin.paper} run={run} onLive={setMoving} /> : null}
-    </Pressable>
+    // The plain box is the one that is measured: on the web a changed role swaps the element, and its size would go unseen.
+    <View testID={testID} onLayout={(e) => setHigh(e.nativeEvent.layout.height)} style={[s.person, style]}>
+      {show ? <Pressable disabled={!plays || !moving} onPress={() => setRun((n) => n + 1)} accessibilityRole={plays ? 'button' : 'image'} accessibilityLabel={plays ? 'Show the movement again' : 'The movement'} style={s.personIn}>
+        {plays && moving ? null : (pair ? ART[move] : [ART[move][plays ? 0 : 1]]).map((art, i) => <Image key={i} source={art} resizeMode="contain" style={[s.art, pair && s.artHalf]} accessible={false} />)}
+        {plays ? <Live move={move} paper={skin.paper} run={run} onLive={setMoving} /> : null}
+      </Pressable> : null}
+    </View>
   );
 }
 
@@ -136,5 +139,5 @@ const s = StyleSheet.create({
   note: { paddingLeft: sp[16], paddingRight: sp[8], paddingVertical: sp[6], flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', columnGap: sp[8], borderWidth: k.edge }, noteWords: { flexGrow: 1, flexShrink: 1, flexBasis: 170, paddingVertical: sp[8] }, noteActs: { flexShrink: 1, maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: sp[4], justifyContent: 'flex-end' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopWidth: k.edge, zIndex: layer.top }, sheetScroll: { flexGrow: 0, flexShrink: 1 }, sheetIn: { paddingHorizontal: k.gutter, paddingTop: sp[20], gap: sp[12] }, sheetFoot: { paddingHorizontal: k.gutter, paddingTop: sp[12], gap: sp[8] },
   choice: { flexDirection: 'row', alignItems: 'center', gap: sp[12], paddingHorizontal: sp[16], paddingVertical: sp[10], borderWidth: k.edge },
-  person: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0, flexDirection: 'row', justifyContent: 'center', overflow: 'hidden' }, art: { width: '100%', height: '100%' }, artHalf: { width: k.halfArt },
+  person: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0, overflow: 'hidden' }, personIn: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, flexDirection: 'row', justifyContent: 'center' }, art: { width: '100%', height: '100%' }, artHalf: { width: k.halfArt },
 });
