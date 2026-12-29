@@ -9,7 +9,7 @@ let cameFrom = null, picking = false, leaving = false, barFrom = 0, settledAt = 
 function open(page, {from = null} = {}) {
   if (dialog.open || leaving) return;
   cameFrom = from ?? document.activeElement;
-  bar.hidden = true; letter.hidden = true;
+  bar.hidden = true; page.head(0); letter.hidden = true;
   const now = page.state.answer;
   dialog.querySelectorAll('[data-pick]').forEach(item => { item.toggleAttribute('data-now', item.dataset.pick === now); item.querySelector('[data-now-text]').hidden = item.dataset.pick !== now; });
   dialog.querySelector('[data-no-text]').textContent = now ? 'Leave it as it is' : 'No thanks, keep the usual page';
@@ -22,11 +22,11 @@ function open(page, {from = null} = {}) {
 const page = startPage({ask: open});
 
 function settle() { settledAt = page.activeMs; seenAtSettle = page.state.seen.length; }
-/** The panel sinks away, and then the reader is back. */
+/** Its words go first, then the empty sheet sinks away, and the reader is back. */
 function close(then) {
   if (leaving) return;
   leaving = true; dialog.classList.add('is-leaving');
-  setTimeout(() => { leaving = false; back(); dialog.classList.remove('is-leaving'); then?.(); }, calm.matches ? 0 : 230);
+  setTimeout(() => { leaving = false; back(); dialog.classList.remove('is-leaving'); then?.(); }, calm.matches ? 0 : 460);
 }
 function back() {
   dialog.close();
@@ -45,17 +45,17 @@ dialog.addEventListener('click', event => {
   const pick = event.target.closest('[data-pick]');
   if (!pick || picking) return;
   picking = true; pick.setAttribute('data-now', ''); dialog.classList.add('is-picked');
-  setTimeout(() => close(() => { picking = false; fit(pick.dataset.pick); settle(); }), calm.matches ? 0 : 420);
+  setTimeout(() => close(() => { picking = false; fit(pick.dataset.pick); settle(); }), calm.matches ? 0 : 340);
 });
 
-/** One short line at the foot of the screen, with a way back beside it. */
+/** One short line under the header, with a way back beside it. */
 function say(text, buttons, focus = true) {
   bar.querySelector('[data-bar-text]').innerHTML = text;
   bar.querySelector('[data-bar-act]').innerHTML = buttons.map(([id, label]) => `<button type="button" data-bar-do="${id}">${label}</button>`).join('');
-  bar.hidden = false; barFrom = window.scrollY; page.foot(bar.offsetHeight);
+  bar.hidden = false; barFrom = window.scrollY; page.head(bar.offsetHeight);
   if (focus) bar.focus({preventScroll: true}); else page.say(bar.querySelector('[data-bar-text]').textContent);
 }
-function dismiss() { const held = bar.contains(document.activeElement); bar.hidden = true; page.foot(0); if (held) page.focusHere(); }
+function dismiss() { const held = bar.contains(document.activeElement); bar.hidden = true; page.head(0); if (held) page.focusHere(); }
 const undo = () => page.canUndo ? [['undo', 'Undo']] : [];
 function fit(id, result = page.answer(id), focus = true) {
   const about = id === 'looking' ? 'the usual page' : `about <strong>${page.aboutOf(id)}</strong>`;
@@ -69,15 +69,15 @@ bar.addEventListener('click', event => {
   if (what === 'close') dismiss();
   if (what === 'undo') { page.undo(); const now = page.aboutOf(page.state.answer); say(now ? `Put back. The rest of the page is about <strong>${now}</strong>.` : 'Put back. The rest of the page is the usual one.', [['change', 'Answer again']]); }
   if (what === 'change') open(page, {from: null});
-  if (what === 'again') { bar.hidden = true; page.again(page.state.answer); }
+  if (what === 'again') { bar.hidden = true; page.head(0); page.again(page.state.answer); }
 });
 bar.addEventListener('keydown', event => { if (event.key === 'Escape') dismiss(); });
 
 page.listen((what, result) => {
   // After a change made in the page itself, the line there says what happened.
-  if (what === 'usual' || what === 'undone') { bar.hidden = true; page.foot(0); }
+  if (what === 'usual' || what === 'undone') { bar.hidden = true; page.head(0); }
   if (what === 'restarted') fit(page.state.answer, result, false);
-  if (what === 'fresh') { bar.hidden = true; letter.hidden = true; settledAt = 0; }
+  if (what === 'fresh') { bar.hidden = true; page.head(0); letter.hidden = true; settledAt = 0; }
   if (what !== 'tick' || dialog.open) return;
   const {asked, seen} = page.state;
   // It steps aside once the reader has moved on by a screen. The pill in the header and the line in the page remain.

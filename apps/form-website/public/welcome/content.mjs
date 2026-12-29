@@ -41,9 +41,9 @@ export const PARTS = {day: 'Your day', app: 'The app', coach: 'The coach', week:
 
 /** One quiet line from the coach beside each part, on the page where the coach keeps you company. */
 export const NOTES = {
-  top: 'I am the coach in form. I keep quiet while you read. If you want something, ask me here.',
+  top: 'I am the coach in form. If you want something, ask me here.',
   day: 'Try 20 minutes. I keep the parts that matter most, and I tell you why.',
-  app: 'This is what a set looks like. Record one, then undo it. The numbers are examples.',
+  app: 'If you tapped too soon, undo it. I only keep what you confirm.',
   coach: 'This is how I answer. I show you the change first, and you decide.',
   week: 'Move a day if you like. I leave the others where they are.',
   record: 'I read this before I suggest a next step.',

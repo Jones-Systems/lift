@@ -204,6 +204,8 @@ export function startPage({ask}) {
       spot.focus({preventScroll: true});
     },
     /** Keeps focused things clear of a panel at the foot of the screen. */
+    /** Room for the line under the header, so the keyboard never lands behind it. */
+    head: height => { html.style.setProperty('--line', height ? `${height}px` : '0px'); },
     foot: height => { html.style.scrollPaddingBottom = height ? `${height + 16}px` : ''; }
   };
 

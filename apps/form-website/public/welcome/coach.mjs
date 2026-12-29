@@ -20,14 +20,16 @@ function soften(change) {
   if (from !== to) panel.animate([{height: `${from}px`, overflow: 'hidden'}, {height: `${to}px`, overflow: 'hidden'}], {duration: 260, easing: 'cubic-bezier(.2,.8,.3,1)'});
   for (const part of [log, acts]) part.animate([{opacity: 0}, {opacity: 1}], {duration: 200, easing: 'ease-out'});
 }
+/** The button is pressed only while the coach is really talking, not for its quiet line. */
+const mark = () => toggles.forEach(item => item.setAttribute('aria-expanded', String(isOpen() && !(wide.matches && mode === 'note'))));
 function open(focus, brief = false) {
   panel.hidden = false; corner.classList.toggle('is-brief', brief && !wide.matches); corner.classList.add('is-open');
   if (!wide.matches) page.foot(panel.offsetHeight);
-  toggles.forEach(item => item.setAttribute('aria-expanded', 'true'));
+  mark(); away();
   if (focus) panel.querySelector('[data-coach-title]').focus({preventScroll: true});
 }
 function hide(focus = true) {
-  panel.hidden = true; page.foot(0); corner.classList.remove('is-open'); toggles.forEach(item => item.setAttribute('aria-expanded', 'false'));
+  panel.hidden = true; page.foot(0); corner.classList.remove('is-open'); mark();
   if (focus) [...toggles].find(item => item.offsetParent)?.focus({preventScroll: true});
 }
 /** Closing the question leaves the quiet line on a wide screen. Closing the quiet line leaves only the button. */
@@ -41,7 +43,7 @@ const page = startPage({ask: () => { soften(() => question()); open(true); }});
 
 const line = (who, text) => `<div class="t-line t-${who}"><dt>${who === 'you' ? 'You' : 'Coach'}</dt><dd>${text}</dd></div>`;
 const act = (id, label, kind = 'quiet') => `<button type="button" class="w-btn w-btn-${kind}" data-coach-do="${id}">${label}</button>`;
-const set = (next, words, buttons) => { mode = next; corner.dataset.mode = next; log.innerHTML = words; acts.innerHTML = buttons; };
+const set = (next, words, buttons) => { mode = next; corner.dataset.mode = next; log.innerHTML = words; acts.innerHTML = buttons; mark(); away(); };
 function note() {
   set('note', line('coach', esc(NOTES[beside])), act('ask', page.state.answer ? 'Change my answer' : 'Fit this page to me'));
 }
@@ -65,9 +67,10 @@ const settle = text => { saidAt = page.activeMs; set('done', line('coach', text)
 const follow = () => (acts.querySelector('.w-btn-main') ?? acts.querySelector('button')).focus({preventScroll: true});
 
 toggles.forEach(item => item.addEventListener('click', () => {
-  if (isOpen() && !wide.matches) return shut();
+  if (isOpen() && !(wide.matches && mode === 'note')) return shut();
   page.set({quiet: false});
-  if (mode === 'note') question();
+  // With an answer in place it shows what was changed. Otherwise it asks.
+  if (mode === 'note' || !page.state.answer) question();
   open(true);
 }));
 panel.addEventListener('click', event => {
@@ -83,6 +86,16 @@ panel.addEventListener('click', event => {
   if (what === 'on' || what === 'up') { wide.matches ? soften(note) : hide(false); page.goTo(page.nodes.get(what === 'up' ? page.state.order.find(id => !page.state.seen.includes(id)) : start) ?? page.nodes.get('end')); }
 });
 corner.addEventListener('keydown', event => { if (event.key === 'Escape' && isOpen()) { event.stopPropagation(); shut(); } });
+
+/** The quiet line has no ground of its own, so it steps aside where a part of the page needs the full width. */
+const full = document.querySelectorAll('.w-open, .s-record, .s-end, .w-foot');
+function away() {
+  const height = mode === 'note' && wide.matches && isOpen() ? panel.offsetHeight : 0, from = innerHeight - height - 56;
+  corner.classList.toggle('is-away', height > 0 && [...full].some(item => { const box = item.getBoundingClientRect(); return box.top < innerHeight - 8 && box.bottom > from; }));
+}
+let drawing = 0;
+const redraw = () => { drawing ||= requestAnimationFrame(() => { drawing = 0; away(); }); };
+addEventListener('scroll', redraw, {passive: true}); addEventListener('resize', redraw);
 
 /** The quiet line follows the part in the middle of the screen. It is not announced, so it never interrupts. */
 function follows() {
@@ -103,7 +116,7 @@ page.listen((what, result) => {
   if (what === 'fresh') { page.set({asked: null, quiet: false}); beside = 'top'; note(); wide.matches ? open(false) : hide(false); }
   if (what !== 'tick') return;
   follows();
-  if (!page.direct && !page.tall && page.state.asked === null && page.state.seen.length >= 1 && page.activeMs > 7000 && page.idleMs > 1000 && page.sinceUse > 5000 && window.scrollY > 200 && !document.querySelector('.w-nav.is-open')) speak();
+  if (!page.direct && !page.tall && page.state.asked === null && page.state.seen.length >= 1 && page.activeMs > 7000 && page.idleMs > 1000 && page.sinceUse > 5000 && window.scrollY > 200 && !corner.classList.contains('is-away') && !document.querySelector('.w-nav.is-open')) speak();
 });
 function speak() { page.set({asked: 'open'}); soften(question); open(false, true); page.say('The coach has a question. You can answer it, or leave it.'); }
 wide.addEventListener('change', () => { if (wide.matches && !page.state.quiet) open(false); else if (!wide.matches && mode === 'note') hide(false); corner.classList.remove('is-brief'); });
