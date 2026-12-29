@@ -20,13 +20,14 @@ export const useShort = () => useWindowDimensions().height < k.short;
 /* ---------------- text and boxes ---------------- */
 
 export type Tint = 'ink' | 'soft' | 'accent' | 'onAccent';
-export type TProps = { role?: Role; tint?: Tint; center?: boolean; heading?: boolean; tabular?: boolean; lines?: number; flex?: boolean; struck?: boolean; style?: StyleProp<TextStyle>; testID?: string; label?: string; live?: boolean; onPress?: () => void; children: ReactNode };
-export function T({ role = 'body', tint = 'ink', center, heading, tabular, lines, flex, struck, style, testID, label, live, onPress, children }: TProps) {
+export type TProps = { role?: Role; tint?: Tint; center?: boolean; heading?: boolean; tabular?: boolean; lines?: number; flex?: boolean; struck?: boolean; /** Part of a picture, so it keeps its size. */ drawn?: boolean; style?: StyleProp<TextStyle>; testID?: string; label?: string; live?: boolean; onPress?: () => void; children: ReactNode };
+export function T({ role = 'body', tint = 'ink', center, heading, tabular, lines, flex, struck, drawn, style, testID, label, live, onPress, children }: TProps) {
   const skin = useSkin(), { fontScale } = useTextScale(), spec = skin.type[role];
   const scale = role === 'tab' ? Math.min(fontScale, k.tabCap) : role === 'num' || role === 'title' || role === 'numM' || role === 'head' ? Math.min(fontScale, k.numberCap) : fontScale;
+  const own = StyleSheet.flatten(style), grow = drawn ? 1 : own?.fontSize && own.fontSize > k.display ? Math.min(scale, k.displayCap) : scale;
   return (
     <Text testID={testID} allowFontScaling={false} numberOfLines={lines} onPress={onPress} accessibilityLabel={label} accessibilityRole={heading ? 'header' : undefined} accessibilityLiveRegion={live ? 'polite' : undefined}
-      style={[{ ...spec, fontSize: spec.fontSize * scale, lineHeight: spec.lineHeight * scale, color: skin[tint] }, center && s.center, tabular && s.tabular, flex && s.flex, struck && s.struck, style]}>{children}</Text>
+      style={[{ ...spec, fontSize: spec.fontSize * scale, lineHeight: spec.lineHeight * scale, color: skin[tint] }, center && s.center, tabular && s.tabular, flex && s.flex, struck && s.struck, style, own?.fontSize ? { fontSize: own.fontSize * grow, lineHeight: (own.lineHeight ?? own.fontSize) * grow } : null]}>{children}</Text>
   );
 }
 
@@ -113,7 +114,7 @@ export function Field({ value, onChange, hint, label, testID, onSend, lines, num
   return (
     <TextInput testID={testID} accessibilityLabel={label} value={value} onChangeText={onChange} placeholder={hint} placeholderTextColor={c.soft} multiline={!!lines} numberOfLines={lines} autoFocus={autoFocus}
       inputMode={numeric ? 'numeric' : 'text'} onSubmitEditing={onSend} submitBehavior={lines ? 'newline' : 'submit'} allowFontScaling={false}
-      style={[{ ...b, fontSize: b.fontSize * fontScale, lineHeight: b.lineHeight * fontScale, color: c.ink, backgroundColor: c.panel, borderColor: c.edge, borderRadius: c.radius - 6 }, s.field, lines ? { minHeight: b.lineHeight * fontScale * lines + 28 } : null, style]} />
+      style={[{ ...b, fontSize: b.fontSize * fontScale, lineHeight: b.lineHeight * fontScale, color: c.ink, backgroundColor: c.panel, borderColor: c.edge, borderRadius: c.radius - 6, outlineColor: c.accent }, s.field, lines ? { minHeight: b.lineHeight * fontScale * lines + 28 } : null, style]} />
   );
 }
 
@@ -127,7 +128,7 @@ export function Stepper({ value, onChange, label, step = 1, role = 'num', testID
       <RoundBtn name="minus" label={`${label}, one less`} testID={testID && `${testID}-less`} onPress={() => bump(-step)} />
       <TextInput testID={testID} accessibilityLabel={label} inputMode={step < 1 ? 'decimal' : 'numeric'} value={text ?? (value ? String(value) : '')} placeholder="–" placeholderTextColor={c.edge} selectTextOnFocus allowFontScaling={false} maxLength={digits + (step < 1 ? 2 : 0)}
         onChangeText={(v) => { const clean = v.replace(step < 1 ? /[^\d.]/g : /\D/g, ''); setText(clean); onChange(Number(clean) || 0); }} onBlur={() => setText(null)}
-        style={[{ ...spec, fontSize: spec.fontSize * scale, lineHeight: spec.lineHeight * scale, color: c.ink, width: spec.fontSize * scale * (digits > 2 ? 1.95 : 1.4) }, s.bigInput, s.tabular]} />
+        style={[{ ...spec, fontSize: spec.fontSize * scale, lineHeight: spec.lineHeight * scale, color: c.ink, outlineColor: c.accent, width: spec.fontSize * scale * (digits > 2 ? 1.95 : 1.4) }, s.bigInput, s.tabular]} />
       <RoundBtn name="plus" label={`${label}, one more`} testID={testID && `${testID}-more`} onPress={() => bump(step)} />
     </Box>
   );
@@ -185,7 +186,7 @@ export function Screen({ children, footer, tab, onTab, bg, now = NOW, back, titl
   const c = useSkin(), short = useShort(), scroll = useRef<ScrollView>(null);
   const top = short ? k.shortTop : k.safeTop, bottom = short ? k.shortBottom : k.safeBottom;
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [scrollKey]);
-  const inner = fixed ? <View style={[s.flex, { paddingHorizontal: c.gutter, paddingBottom: c.gap }]}>{children}</View>
+  const inner = fixed ? <View style={[s.flex, { paddingHorizontal: c.gutter, paddingBottom: footer || tab ? c.gap : bottom }]}>{children}</View>
     : <ScrollView ref={scroll} style={s.flex} contentContainerStyle={{ paddingHorizontal: c.gutter, paddingBottom: c.gutter + 8, flexGrow: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{children}</ScrollView>;
   return (
     <View testID={testID ?? 'bhn-screen'} style={[s.fill, { backgroundColor: bg ?? c.paper }]}>
@@ -240,7 +241,7 @@ const s = StyleSheet.create({
   switchHost: { justifyContent: 'center', paddingLeft: k.dot }, track: { width: k.target + 4, height: k.tabPillHigh, borderRadius: k.tabPillHigh / 2, padding: k.stroke * 2, justifyContent: 'center' }, knob: { width: k.iconBig + 5, height: k.iconBig + 5, borderRadius: k.iconBig },
   field: { borderWidth: k.stroke, paddingHorizontal: k.iconSmall, paddingVertical: k.dot, minHeight: k.target + 4 },
   bigInput: { textAlign: 'center', padding: 0, borderWidth: 0, backgroundColor: k.clear },
-  status: { position: 'absolute', top: 0, left: 0, right: 0 }, clock: { fontSize: k.iconSmall - 1, lineHeight: k.icon }, island: { position: 'absolute', alignSelf: 'center', backgroundColor: '#000000' },
+  status: { position: 'absolute', top: 0, left: 0, right: 0 }, clock: { fontSize: k.iconSmall - 1, lineHeight: k.icon }, island: { position: 'absolute', alignSelf: 'center', backgroundColor: k.island0 },
   inset: { paddingLeft: k.dot / 2 },
   home: { position: 'absolute', bottom: k.dot - 4, alignSelf: 'center', width: k.homeWide, height: k.homeHigh, borderRadius: k.homeHigh },
   tabs: { flexDirection: 'row', borderTopWidth: k.hair, paddingTop: k.dot - 4 }, tab: { flex: 1, alignItems: 'center', gap: k.hair + 1 }, tabPill: { width: k.tabPill, height: k.tabPillHigh, borderRadius: k.tabPillHigh / 2, alignItems: 'center', justifyContent: 'center' },

@@ -35,7 +35,24 @@ export const skins: Record<Skin['id'], Skin> = {
 export const k = {
   target: 48, icon: 22, iconBig: 24, iconSmall: 18, stroke: 1.5, hair: 1, pill: 999, tabs: 62, tabPill: 56, tabPillHigh: 32, homeWide: 144, homeHigh: 5,
   safeTop: openMat.layout.viewport.safeTop, safeBottom: openMat.layout.viewport.safeBottom, shortTop: 14, shortBottom: 10, short: 740,
-  island: [125, 36, 11], status: 40, faded: 0.42, rise: 10, moveMs: 260, fadeMs: 160, large: 1.35, numberCap: 1.5, tabCap: 1.2,
+  island: [125, 36, 11], status: 40, faded: 0.42, rise: 10, moveMs: 260, fadeMs: 160, large: 1.35, numberCap: 1.5, tabCap: 1.2, display: 44, displayCap: 1.12,
   key: 58, keyShort: 46, dot: 12, field: 88, screen: '#dfe6dd', screenInk: '#232b28', desk: '#d8dcd6', cuff: '#f3f4f1', cuffLine: '#b9c0ba', paperLine: '#d9d6cc', clear: '#00000000',
-  shadow: '0 6px 24px #193d3814', lcd: 'BarlowSemiCondensed700',
+  shadow: '0 6px 24px #193d3814', lcd: 'BarlowSemiCondensed700', island0: '#000000', sheet: '#ffffff',
 } as const;
+
+/** Sizes that belong to one place only. Kept here so that every visual value of the set can be read, and changed, together. */
+export const look = {
+  lockClock: { fontSize: 84, lineHeight: 92 }, goRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 }, cuffDesk: { borderRadius: 24, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, cuffEdge: { borderWidth: 1 }, nameLine: { flex: 1, borderBottomWidth: 1, minHeight: 20 }, half: { flexGrow: 1, flexShrink: 1 },
+  foldRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, addRow: { flexDirection: 'row', alignItems: 'center', gap: 10 }, oneLine: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, minHeight: 60 }, twoLines: { minHeight: 48 },
+  planDay: { width: 46 }, dateRow: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 58 }, dateNumber: { width: 54 }, stripDay: { flex: 1, alignItems: 'center', gap: 6, paddingVertical: 12, borderRadius: 20, borderWidth: 2 }, visitRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  noteSend: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' }, quietWeeks: { paddingVertical: 22 }, noteLine: { justifyContent: 'center', paddingVertical: 4 }, noteOpen: { borderLeftWidth: 2 },
+  sheet: { width: 168, minHeight: 208, borderRadius: 10, padding: 16, gap: 6 }, sheetOn: { borderWidth: 2 }, sheetOff: { borderWidth: 1 }, haveRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72 }, desk: { borderRadius: 24, padding: 22 }, lab: { padding: 18, gap: 10, borderRadius: 3 }, labRow: { borderTopWidth: 1, paddingTop: 8 },
+  glare: { position: 'absolute', width: 64, height: 78, borderRadius: 40, transform: [{ rotate: '18deg' }] },
+  topRule: { borderTopWidth: 1 }, restClock: { fontSize: 92, lineHeight: 100 }, fill: { position: 'absolute', left: 0, right: 0, bottom: 0 }, skip: { flex: 1.7 },
+  letter: { fontFamily: 'Newsreader400', fontSize: 22, lineHeight: 33 }, letterCard: { padding: 24, gap: 8 }, sentence: { paddingVertical: 8, borderRadius: 10, marginHorizontal: -10, paddingHorizontal: 10 }, letterFirst: { marginTop: 10 }, letterHead: { marginTop: 18 }, barLink: { paddingRight: 8 },
+  question: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderTopWidth: 1, paddingVertical: 8 }, answer: { fontSize: 32, lineHeight: 39 }, pinned: { padding: 22, gap: 8 },
+  leave: { justifyContent: 'center', minWidth: 48 }, segment: { minHeight: 44, borderRadius: 22, paddingHorizontal: 18, justifyContent: 'center' }, keySide: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 24 }, keys: { gap: 6 }, keyRow: { flexDirection: 'row', gap: 6 }, key: { flex: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1 }, keyOff: { opacity: 0.3 }, keyNote: { alignSelf: 'stretch', marginTop: 8 }, bigDigits: { fontSize: 76, lineHeight: 80 }, bigDigitsShort: { fontSize: 58, lineHeight: 62 },
+  track: { height: 22, justifyContent: 'center' }, rail: { height: 4, borderRadius: 2 }, band: { position: 'absolute', height: 16, borderRadius: 8 }, mark: { position: 'absolute', width: 4, height: 22, borderRadius: 2, marginLeft: -2 },
+  listRow: { borderTopWidth: 1, paddingVertical: 12, gap: 6 }, listHead: { borderBottomWidth: 1, paddingBottom: 6 }, listFound: { padding: 18, gap: 4 },
+  weekDay: { width: 58 }, moveDay: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 16, alignItems: 'center' }, seconds: { fontSize: 120, lineHeight: 132, marginTop: 20 },
+} as const satisfies Record<string, object>;

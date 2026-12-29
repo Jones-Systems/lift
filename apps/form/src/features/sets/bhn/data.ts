@@ -48,6 +48,8 @@ export const ALL: Kind[] = ['bp', 'rhr', 'weight', 'waist', 'lab', 'grip', 'bala
 export const OTHERS = ALL.filter((k): k is OtherKind => k !== 'bp');
 
 export const HOW: Record<How, string> = { hand: 'Typed by hand', camera: 'Copied from the cuff', health: 'Apple Health', paper: 'From a lab paper' };
+/** The same, inside a sentence. */
+export const HOW_IN: Record<How, string> = { hand: 'typed by hand', camera: 'copied from the cuff', health: 'from Apple Health', paper: 'from a lab paper' };
 /** The range printed on the sample's lab paper. It belongs to the lab, not to Form. */
 export const LAB_RANGE = 'The lab’s own printed range: below 130';
 
@@ -146,6 +148,8 @@ export function usual(sits: readonly Sit[], last = 12): Usual | null {
   return { up: middle(a.map((r) => r.up)), low: middle(a.map((r) => r.low)), from: use.length };
 }
 export const usualWords = (u: Usual) => `${u.up[0]} to ${u.up[1]} over ${u.low[0]} to ${u.low[1]}`;
+/** The same range for headings: it may break after "Usually" but never inside a pair of numbers. */
+export const usualShort = (u: Usual) => `${u.up[0]}–${u.up[1]}\u00a0over\u00a0${u.low[0]}–${u.low[1]}`;
 /** Where a reading sits beside the person's own range. Words only: no color, no grade. */
 export function beside(r: Reading, u: Usual | null): string {
   if (!u) return 'Your usual range shows after five sittings.';
@@ -191,13 +195,14 @@ export function check(up: number, low: number, u: Usual | null): Check {
 
 /* ---------------- one line of writing (version 3) ---------------- */
 
+export const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 export type Written = { kind: Kind; up?: number; low?: number; value?: number; arm?: Arm; rest: string };
 /** Reads one plain sentence. It takes only what it is sure of; the rest stays as the person's own words. */
 export function readLine(text: string): Written | null {
   const t = text.toLowerCase(), arm: Arm | undefined = /\bright\b/.test(t) ? 'right' : /\bleft\b/.test(t) ? 'left' : undefined;
   const bp = /(\d{1,4})\s*(?:\/|over|on)\s*(\d{1,4})/.exec(t);
   const tidy = (cut: RegExp) => text.replace(cut, '').replace(/\b(left|right)\b\s*(arm|leg|hand)?/i, '').replace(/^[\s,.;:]+|[\s,.;:]+$/g, '').replace(/\s*,\s*,\s*/g, ', ').replace(/^blood pressure\s*/i, '');
-  if (bp) return { kind: 'bp', up: Number(bp[1]), low: Number(bp[2]), arm, rest: tidy(/(\d{1,4})\s*(?:\/|over|on)\s*(\d{1,4})/i) };
+  if (bp) return { kind: 'bp', up: Number(bp[1]), low: Number(bp[2]), arm, rest: capital(tidy(/(\d{1,4})\s*(?:\/|over|on)\s*(\d{1,4})/i)) };
   const n = /(\d{1,3}(?:[.,]\d)?)/.exec(t);
   if (!n) return null;
   const value = Number(n[1].replace(',', '.'));

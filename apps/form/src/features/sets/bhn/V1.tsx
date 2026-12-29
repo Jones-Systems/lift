@@ -3,8 +3,9 @@
 // Useful extra: it knows when you trained. Exercise in the half hour before can change a reading, so it says to wait,
 // and one entered anyway is kept but left out of the usual range.
 import { useEffect, useState } from 'react';
-import { KINDS, NOW, lastLine, OTHERS, addPoint, addSit, average, beside, check, clock, count, day3, dateNumber, DAY, emptyDb, keep, livedInDb, say, show, startOfDay, usual, usualWords, type Arm, type Kind, type OtherKind, type Reading } from './data';
-import { CopyCuff, Handout, Manage, TwoNumbers, VeryHigh, gapWords, lastOf, otherLine, sourceWords, todayAt, RestOfApp, type VersionProps } from './shared';
+import { HOW_IN, KINDS, NOW, ago, lastLine, OTHERS, addPoint, addSit, average, beside, check, clock, count, day3, dateNumber, DAY, emptyDb, keep, livedInDb, say, show, startOfDay, usual, usualShort, type Arm, type Kind, type OtherKind, type Reading } from './data';
+import { CopyCuff, Handout, Manage, TwoNumbers, VeryHigh, gapWords, lastOf, otherLine, todayAt, RestOfApp, type VersionProps } from './shared';
+import { look } from './tokens';
 import { Box, Btn, Chip, Ease, Glyph, Link, Pair, Screen, Sideways, Stepper, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
 
 type Mode = 'line' | 'choose' | 'bring' | 'first' | 'between' | 'second' | 'look' | 'soon';
@@ -39,8 +40,8 @@ export function V1({ state, onScreen }: VersionProps) {
 
   if (tab !== 'today') return <RestOfApp tab={tab} onTab={setTab} go={() => setTab('today')} goLabel="Back to today’s training" />;
 
-  const head = !kept ? null : bp ? (last ? { left: 'Blood pressure', right: show(average(last.r)), sub: today.length ? 'today' : 'last night' } : { left: 'Blood pressure', right: '', sub: 'nothing yet' })
-    : { left: KINDS[kept].name, right: lastLine(db, kept)?.text ?? '', sub: db.points[kept as OtherKind].length ? '' : 'nothing yet' };
+  const head = !kept ? null : bp ? (last ? { name: 'Blood pressure', shown: show(average(last.r)), sub: today.length ? 'today' : 'last night' } : { name: 'Blood pressure', shown: '', sub: 'nothing yet' })
+    : { name: KINDS[kept].name, shown: lastLine(db, kept)?.text ?? '', sub: db.points[kept as OtherKind].length ? '' : 'nothing yet' };
 
   return (
     <>
@@ -52,17 +53,17 @@ export function V1({ state, onScreen }: VersionProps) {
             <T tint="soft">{trained === 'done' ? 'Finished at 8:45. Six movements, 35 minutes.' : trained === 'doing' ? 'Started at 8:10. Take your time.' : '35 minutes, 6 movements'}</T>
             {trained === 'done' ? null : <Btn label={trained === 'doing' ? 'Finish workout' : 'Start 35-minute workout'} testID="bhn-train" onPress={() => { store.settle(); setTrained(trained === 'doing' ? 'done' : 'doing'); }} />}
           </Box></Ease>
-        ) : <Tap onPress={() => { setMode('line'); setFirst(null); clear(); }} testID="bhn-1-fold" label="Back to today’s workout" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Glyph name="chevron-down" size={18} tint="soft" /><T role="small" tint="soft">Upper body and balance, 35 minutes</T></Tap>}
+        ) : <Tap onPress={() => { setMode('line'); setFirst(null); clear(); }} testID="bhn-1-fold" label="Back to today’s workout" style={look.foldRow}><Glyph name="chevron-down" size={18} tint="soft" /><T role="small" tint="soft">Upper body and balance, 35 minutes</T></Tap>}
 
         <Box mt={mode === 'line' ? 26 : 8} gap={12}>
           {/* The line itself */}
           {!kept && mode !== 'choose' && mode !== 'bring' ? (
-            <Tap testID="bhn-1-start" onPress={() => setMode('choose')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Glyph name="plus" tint="accent" size={20} /><T role="strong" tint="accent" flex>Keep one health number here</T></Tap>
+            <Tap testID="bhn-1-start" onPress={() => setMode('choose')} style={look.addRow}><Glyph name="plus" tint="accent" size={20} /><T role="strong" tint="accent" flex>Keep one health number here</T></Tap>
           ) : null}
           {kept && head && mode === 'line' ? (
             folded ? <Link label="Blood pressure is folded away" icon="chevrons-up" tint="soft" testID="bhn-1-unfold" onPress={() => { setFolded(false); setMode('look'); }} /> : (
-              <Tap testID="bhn-1-line" label={`${head.left}, ${head.right || head.sub}. Open`} onPress={() => { store.settle(); setMode(trained === 'done' && bp ? 'soon' : last || !bp ? 'look' : 'first'); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.quiet, borderRadius: c.radius, paddingHorizontal: 18, minHeight: 60 }}>
-                <T role="strong" flex>{head.left}</T><T role="numS" tabular>{head.right}</T><T role="small" tint="soft">{head.sub}</T><Glyph name="chevron-down" size={18} tint="soft" />
+              <Tap testID="bhn-1-line" label={`${head.name}, ${head.shown || head.sub}. Open`} onPress={() => { store.settle(); setMode(trained === 'done' && bp ? 'soon' : last || !bp ? 'look' : 'first'); }} style={[look.oneLine, { backgroundColor: c.quiet, borderRadius: c.radius }]}>
+                <T role="strong" flex>{head.name}</T><T role="numS" tabular>{head.shown}</T><T role="small" tint="soft">{head.sub}</T><Glyph name="chevron-down" size={18} tint="soft" />
               </Tap>)
           ) : null}
           <Undo store={store} at="line" />
@@ -103,8 +104,8 @@ export function V1({ state, onScreen }: VersionProps) {
           </Box></Ease> : null}
 
           {mode === 'look' && bp ? <Ease on="look"><Box gap={16}>
-            <Box gap={4}><T role="small" tint="soft">Your blood pressure is usually</T><T role="title" heading>{u ? usualWords(u) : 'Not enough to say yet'}</T>
-              <T role="small" tint="soft">{u ? `From your last ${u.from} sittings.` : 'Five sittings make a usual range.'} {last ? sourceWords(last.how, last.at) + ' is the latest.' : ''}</T></Box>
+            <Box gap={4}><T role="small" tint="soft">Your blood pressure is usually</T><T role="title" heading>{u ? usualShort(u) : 'Not enough to say yet'}</T>
+              <T role="small" tint="soft">{u ? `From your last ${u.from} sittings.` : 'Five sittings make a usual range.'} {last ? `The latest was ${HOW_IN[last.how]}, ${ago(last.at)}.` : ''}</T></Box>
             <Btn label="Enter a reading" testID="bhn-1-enter" onPress={() => setMode('first')} />
             <Sideways start="end">{db.sits.slice().sort((a, b) => a.at - b.at).slice(-9).map((s) => <Box key={s.id} w={104} gap={2} py={6}><T role="small" tint="soft">{day3(s.at)} {dateNumber(s.at)}</T><T role="numS" tabular>{show(average(s.r))}</T><T role="small" tint="soft">{s.aside ? 'left out' : s.arm}</T></Box>)}</Sideways>
             {last ? <T>{beside(average(last.r), u)}{gapWords(db.sits) ? ` ${gapWords(db.sits)}` : ''}</T> : null}
@@ -123,8 +124,8 @@ export function V1({ state, onScreen }: VersionProps) {
         {mode === 'line' ? <Box mt={22} gap={12}>
           <T role="head" heading>This week</T>
           <Sideways gap={6}>{WEEK.map(([name, done], i) => { const day = NOW - DAY + i * DAY, s = db.sits.filter((x) => startOfDay(x.at) === startOfDay(day)).at(-1); return (
-            <Box key={i} w={118} gap={2} px={12} py={12} r={20} bg={i === 1 ? c.quiet : undefined}>
-              <T role="small" tint="soft">{day3(day)} {dateNumber(day)}</T><T role="strong" lines={2} style={{ minHeight: 48 }}>{name ?? 'Rest'}</T><T role="small" tint={done ? 'accent' : 'soft'}>{done || (i === 1 && trained === 'done') ? 'Done' : name ? 'Planned' : ' '}</T>
+            <Box key={i} w={150} gap={2} px={14} py={12} r={20} bg={i === 1 ? c.quiet : undefined}>
+              <T role="small" tint="soft">{day3(day)} {dateNumber(day)}</T><T role="strong" lines={2} style={look.twoLines}>{name ?? 'Rest'}</T><T role="small" tint={done ? 'accent' : 'soft'}>{done || (i === 1 && trained === 'done') ? 'Done' : name ? 'Planned' : ' '}</T>
               {bp && !folded ? <T role="strong" tabular>{s ? show(average(s.r)) : ' '}</T> : null}
             </Box>); })}</Sideways>
           {bp && !folded ? <T role="small" tint="soft">Side by side, that’s all. Form doesn’t read one from the other. {count(db.sits.length, 'sitting')} kept.</T> : null}

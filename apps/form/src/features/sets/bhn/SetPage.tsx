@@ -24,9 +24,9 @@ export const VERSIONS: readonly { title: string; skin: Skin['id']; View: Compone
   { title: '4. Standard: paper in, paper out', skin: 'standard', View: V4 },
   { title: '5. Refined: five quiet minutes', skin: 'refined', View: V5 },
   { title: '6. Refined: the letter that fills itself', skin: 'refined', View: V6 },
-  { title: '7. Refined: put away until there are enough', skin: 'refined', View: V7 },
+  { title: '7. Refined: ask, and it answers', skin: 'refined', View: V7 },
   { title: '8. Clinical: keypad first', skin: 'clinical', View: V8 },
-  { title: '9. Clinical: the grouping', skin: 'clinical', View: V9 },
+  { title: '9. Clinical: a short list, pinned your way', skin: 'clinical', View: V9 },
   { title: '10. Clinical: check-up day', skin: 'clinical', View: V10 },
 ];
 

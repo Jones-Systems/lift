@@ -2,8 +2,9 @@
 // date and says what it understood before anything is kept. No setup: writing about a number is choosing it.
 // Pattern: quick-add in calendar and to-do apps, where a plain sentence becomes an entry.
 import { useEffect, useState } from 'react';
-import { KINDS, MIN, NOW, OTHERS, addPoint, addSit, average, check, clockLong, daysBetween, emptyDb, forget, isMorning, livedInDb, longDate, readLine, say, show, startOfDay, usual, usualWords, type Kind, type Point, type Reading, type Sit } from './data';
+import { KINDS, MIN, NOW, OTHERS, addPoint, addSit, average, check, clockLong, daysBetween, emptyDb, forget, isMorning, livedInDb, longDate, readLine, say, show, startOfDay, usual, usualShort, type Kind, type Point, type Reading, type Sit } from './data';
 import { Handout, Manage, RestOfApp, VeryHigh, otherLine, type VersionProps } from './shared';
+import { look } from './tokens';
 import { Box, Btn, Chip, Ease, Field, Glyph, Link, Pair, RoundBtn, Screen, Sideways, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
 
 type Entry = { id: string; at: number; kind: Kind; sit?: Sit; point?: Point };
@@ -49,7 +50,7 @@ export function V3({ state, onScreen }: VersionProps) {
                   : <><T role="small" tint="soft">{fixing ? 'This replaces the old one' : recent && r ? 'Second reading of this sitting' : 'Form understood'}</T><T role="strong" live>{heard}</T></>}
           </Box></Ease> : text && !got ? <T role="small" tint="soft">Add a number and what it is, like “weight 81.4”.</T> : null}
           <Box row middle gap={8}><Box flex><Field label="Write a number in your own words" hint={hearing ? 'Listening' : recent ? 'And the second reading?' : '132 over 84, left arm'} value={text} onChange={(v) => { setText(v); setSure(false); }} onSend={write} testID="bhn-3-line" /></Box>
-            {text ? <Tap label="Write it down" testID="bhn-3-write" onPress={write} style={{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: got && !blocked ? c.accent : c.quiet }}><Glyph name="check" tint={got && !blocked ? 'onAccent' : 'soft'} /></Tap>
+            {text ? <Tap label="Write it down" testID="bhn-3-write" onPress={write} style={[look.noteSend, { backgroundColor: got && !blocked ? c.accent : c.quiet }]}><Glyph name="check" tint={got && !blocked ? 'onAccent' : 'soft'} /></Tap>
               : <RoundBtn name="mic" label="Say it instead" testID="bhn-3-say" onPress={() => setHearing(true)} />}</Box>
         </Box>}>
         <Box row middle between pt={8} h={48}><T role="strong">Progress</T><Link label="Page for my doctor" testID="bhn-3-page" onPress={() => setPage('print')} /></Box>
@@ -57,7 +58,7 @@ export function V3({ state, onScreen }: VersionProps) {
           <T role="title" heading>Notebook</T>
           {db.kept.length ? <Sideways gap={8}>{(['all', ...db.kept] as (Kind | 'all')[]).map((n) => <Chip key={n} role="radio" label={n === 'all' ? 'Everything' : KINDS[n].short} on={find === n} testID={`bhn-3-find-${n}`} onPress={() => { setFind(n); setOpen(null); }} />)}</Sideways> : null}
           {find !== 'all' ? <Ease on={find}><Box gap={6} bg={c.quiet} r={c.radius} p={20}>
-            <T role="head" heading>{find === 'bp' ? (u ? `Usually ${usualWords(u)}` : 'Five sittings make a usual range') : KINDS[find].name}</T>
+            <T role="head" heading>{find === 'bp' ? (u ? `Usually ${usualShort(u)}` : 'Five sittings make a usual range') : KINDS[find].name}</T>
             <T role="small">{find === 'bp' ? (u ? `From your last ${u.from} sittings. Single readings wander; this moves slowly.` : '') : otherLine(db, find) ?? 'Nothing written yet.'}</T>
             <Manage store={store} kind={find} where="new" onGone={() => setFind('all')} />
           </Box></Ease> : null}
@@ -69,15 +70,15 @@ export function V3({ state, onScreen }: VersionProps) {
           </Box> : null}
           {days.map(({ day, list }, i) => { const quiet = i > 0 ? daysBetween(day, days[i - 1].day) : 0; return (
             <Box key={day} gap={6} mt={6}>
-              {quiet > 21 ? <T tint="soft" style={{ paddingVertical: 22 }}>Nothing written for {Math.round(quiet / 7)} weeks.</T> : null}
+              {quiet > 21 ? <T tint="soft" style={look.quietWeeks}>Nothing written for {Math.round(quiet / 7)} weeks.</T> : null}
               <T role="small" tint="soft">{day === startOfDay(NOW) ? 'Today' : longDate(day)}</T>
               {list.map((e) => { const s = e.sit, p = e.point, on = open === e.id; return (
                 <Box key={e.id}>
-                  <Tap on={on} testID={`bhn-3-entry-${e.id}`} label={s ? `${say(average(s.r))}. ${on ? 'Close' : 'Open'}` : undefined} onPress={() => setOpen(on ? null : e.id)} style={{ justifyContent: 'center', paddingVertical: 4 }}>
+                  <Tap on={on} testID={`bhn-3-entry-${e.id}`} label={s ? `${say(average(s.r))}. ${on ? 'Close' : 'Open'}` : undefined} onPress={() => setOpen(on ? null : e.id)} style={look.noteLine}>
                     {s ? <T><T role="numS" tabular>{show(average(s.r))}</T>  {isMorning(s.at) ? 'in the morning' : 'in the evening'}, {s.arm} arm.{s.note ? ` ${s.note}.` : ''}</T>
                       : <T><T role="numS" tabular>{p!.value}</T>  {KINDS[e.kind].unit}, {e.kind === 'lab' ? 'LDL cholesterol' : KINDS[e.kind].name.toLowerCase()}{p!.side ? `, ${p!.side}` : ''}.</T>}
                   </Tap>
-                  {on ? <Ease><Box gap={4} px={16} style={{ borderLeftWidth: 2, borderLeftColor: c.accent }}>
+                  {on ? <Ease><Box gap={4} px={16} style={[look.noteOpen, { borderLeftColor: c.accent }]}>
                     <T role="small">{s ? `${s.r.length > 1 ? `Average of ${s.r.map(show).join(' and ')}` : 'One reading'}, at ${clockLong(s.at)}. ${s.how === 'hand' ? 'Written by you.' : s.how === 'camera' ? 'Copied from the cuff.' : 'From Apple Health.'}` : p!.how === 'hand' ? 'Written by you.' : p!.how === 'paper' ? 'From a lab paper.' : 'From Apple Health.'}</T>
                     <Box row wrap gap={18}>{s ? <Link label="Correct it" icon="pencil" testID="bhn-3-correct" onPress={() => { setFixing(s.id); setText(`${say(s.r[0])}, ${s.arm} arm${s.note ? `, ${s.note.toLowerCase()}` : ''}`); }} /> : null}
                       <Link label="Tear it out" icon="trash-2" tint="ink" testID="bhn-3-tear" onPress={() => { store.change('new', 'Torn out.', (d) => (s ? { ...d, sits: d.sits.filter((y) => y.id !== s.id) } : d.points[e.kind as 'rhr'].length === 1 ? forget(d, e.kind) : { ...d, points: { ...d.points, [e.kind]: d.points[e.kind as 'rhr'].filter((y) => y.id !== p!.id) } })); setOpen(null); }} /></Box>

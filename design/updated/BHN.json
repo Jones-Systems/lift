@@ -11,9 +11,9 @@
     "4. Standard: paper in, paper out: copy a cuff's screen or a lab paper, tick what stays, print one page",
     "5. Refined: five quiet minutes, led step by step, with the result last as a sentence",
     "6. Refined: the letter for your doctor is the only screen, and every sentence is its own control",
-    "7. Refined: each reading is put away unseen until there are enough to show a usual range",
+    "7. Refined: ask Coach a question and get one plain answer with what it rests on; keep a question on Today",
     "8. Clinical: a keypad straight from the reminder, where keys that can't come next go quiet",
-    "9. Clinical: readings already in Apple Health become a grouping, so an ordinary wobble is one mark among many",
+    "9. Clinical: a short list that starts from Apple Health; pin what matters, see each number's source and age",
     "10. Clinical: a check-up day in the plan every eight weeks, resting numbers first, balance and grip last"
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
@@ -24,9 +24,9 @@
     { "title": "4. Standard: paper in, paper out", "path": "?gallery=1&page=set-bhn&chrome=0&v=4" },
     { "title": "5. Refined: five quiet minutes", "path": "?gallery=1&page=set-bhn&chrome=0&v=5" },
     { "title": "6. Refined: the letter that fills itself", "path": "?gallery=1&page=set-bhn&chrome=0&v=6" },
-    { "title": "7. Refined: put away until there are enough", "path": "?gallery=1&page=set-bhn&chrome=0&v=7" },
+    { "title": "7. Refined: ask, and it answers", "path": "?gallery=1&page=set-bhn&chrome=0&v=7" },
     { "title": "8. Clinical: keypad first", "path": "?gallery=1&page=set-bhn&chrome=0&v=8" },
-    { "title": "9. Clinical: the grouping", "path": "?gallery=1&page=set-bhn&chrome=0&v=9" },
+    { "title": "9. Clinical: a short list, pinned your way", "path": "?gallery=1&page=set-bhn&chrome=0&v=9" },
     { "title": "10. Clinical: check-up day", "path": "?gallery=1&page=set-bhn&chrome=0&v=10" }
   ]
 }

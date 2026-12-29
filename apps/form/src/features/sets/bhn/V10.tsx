@@ -1,24 +1,25 @@
 // 10. Clinical: check-up day. Every eight weeks, one short session in the plan does all your numbers in one go, in an
 // order that keeps them fair: resting ones first, effort last. Between check-ups there is nothing to do or to ignore.
-// The ones you can practise, balance and grip, can go straight into training.
+// The ones you can practice, balance and grip, can go straight into training.
 // Pattern: a car's service book, one dated visit after another, each read beside the last.
 import { useEffect, useRef, useState } from 'react';
-import { DAY, KINDS, NOW, addPoint, addSit, at, average, check, count, day3, emptyDb, livedInDb, longDate, monthDay, say, show, shortDate, usual, usualWords, type Arm, type Kind, type OtherKind, type Reading } from './data';
+import { DAY, KINDS, NOW, addPoint, addSit, at, average, check, count, day3, emptyDb, livedInDb, longDate, monthDay, say, show, shortDate, startOfDay, dateNumber, usual, usualWords, type Arm, type Kind, type OtherKind, type Reading } from './data';
 import { CopyCuff, Handout, Manage, RestOfApp, TwoNumbers, VeryHigh, type VersionProps } from './shared';
+import { look } from './tokens';
 import { Box, Btn, Ease, Link, Screen, Sideways, Stepper, Switch, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
 
 type Step = 'plan' | 'build' | 'run' | 'done' | 'book';
 /** Resting numbers before anything that takes effort, whatever order they were chosen in. */
 const ORDER: Kind[] = ['bp', 'rhr', 'weight', 'waist', 'grip', 'balance'];
 const MINUTES: Record<Kind, number> = { bp: 7, rhr: 0, weight: 1, waist: 1, lab: 0, grip: 2, balance: 3 };
-const NEXT = at(1, 2, 9, 0, 2027), AFTER = at(2, 27, 9, 0, 2027);
+const NEXT = at(1, 2, 9, 0, 2027);
 const DAYS = [at(1, 1, 9, 0, 2027), NEXT, at(1, 3, 9, 0, 2027), at(1, 5, 9, 0, 2027), at(1, 9, 9, 0, 2027)];
 const SEED = { weight: 81.6, waist: 93, grip: 38, balance: 25, rhr: 63, lab: 112 } as const;
 
 export function V10({ state, onScreen }: VersionProps) {
   const c = useSkin(), store = useStore(() => (state === 'new' ? emptyDb() : { ...livedInDb([]), kept: state ? ['bp', 'rhr', 'waist', 'grip', 'balance'] : [] })), { db } = store;
-  const [tab, setTab] = useState<TabId>('plan'), [step, setStep] = useState<Step>(state === 'balance' || state === 'run' || state === 'high' ? 'run' : state === 'done' ? 'done' : state === 'book' ? 'book' : 'plan'), [day, setDay] = useState(NEXT), [moving, setMoving] = useState(false);
-  const list = ORDER.filter((n) => db.kept.includes(n)), [i, setI] = useState(state === 'balance' ? 4 : 0), now = step === 'plan' || step === 'build' ? NOW : day;
+  const [tab, setTab] = useState<TabId>('plan'), [step, setStep] = useState<Step>(state === 'balance' || state === 'run' || state === 'high' ? 'run' : state === 'done' ? 'done' : state === 'book' ? 'book' : 'plan'), [day, setDay] = useState(NEXT), [moving, setMoving] = useState(false), [did, setDid] = useState<number | null>(null), [was, setWas] = useState(NEXT);
+  const list = ORDER.filter((n) => db.kept.includes(n)), [i, setI] = useState(state === 'balance' ? 4 : 0), today = did ?? NOW, now = step === 'plan' || step === 'build' ? today : day;
   const [got, setGot] = useState<Partial<Record<Kind, string>>>(state === 'done' ? { bp: '128/82', rhr: '62', waist: '93', grip: '38 left, 41 right', balance: '27 left, 29 right' } : {}), [value, setValue] = useState(0), [side, setSide] = useState<Arm>('left'), [one, setOne] = useState(0), [run, setRun] = useState<number | null>(null), [secs, setSecs] = useState(0);
   const [up, setUp] = useState(state === 'high' ? 188 : 0), [low, setLow] = useState(state === 'high' ? 124 : 0), [first, setFirst] = useState<Reading | null>(null), [ask, setAsk] = useState<{ words: string; fix?: Reading; sure?: boolean } | null>(null), [page, setPage] = useState<'none' | 'print' | 'copy' | 'high'>(state === 'high' ? 'high' : 'none'), [added, setAdded] = useState<string[]>([]), [open, setOpen] = useState<Kind | null>(null);
   const clockRef = useRef(0);
@@ -41,24 +42,26 @@ export function V10({ state, onScreen }: VersionProps) {
   const footDown = () => { const s = Math.max(1, secs); setRun(null); if (side === 'left') { setOne(s); setSide('right'); setSecs(0); } else pairDone('balance', one, s); };
 
   if (tab !== 'plan') return <RestOfApp tab={tab} onTab={setTab} go={() => setTab('plan')} goLabel={list.length ? `Check-up on ${shortDate(day)}` : 'Check-up day, in Plan'} />;
+  const monday = startOfDay(today) - ((new Date(today).getUTCDay() + 6) % 7) * DAY;
+  const planRow = (i: number, name: string, length: string, extra: string) => <Box key={i} row gap={14} py={6}><T role="strong" tint="soft" style={look.weekDay}>{day3(monday + i * DAY)} {dateNumber(monday + i * DAY)}</T><Box flex><T role="strong">{name}</T>{extra ? <T role="small">{extra}</T> : null}</Box><T role="small" tint="soft">{length}</T></Box>;
   const steps = <Box row gap={5} py={6}>{list.map((n, j) => <Box key={n} flex h={4} r={2} bg={j < i ? c.accent : j === i ? c.ink : c.line} />)}</Box>;
 
   return (
     <>
       {step === 'plan' ? (
-        <Screen tab="plan" onTab={setTab} now={NOW}>
-          <Box row middle between pt={8} h={44}><T role="strong">Plan</T><T role="small" tint="soft">Dec 28–Jan 3</T></Box>
+        <Screen tab="plan" onTab={setTab} now={today}>
+          <Box row middle between pt={8} h={44}><T role="strong">Plan</T><T role="small" tint="soft">{monthDay(monday)}–{monthDay(monday + 6 * DAY)}</T></Box>
           <Box gap={14} pt={8}><T role="title" heading>Your week</T>
-            {([['Tue 29', 'Upper body and balance', '35 min'], ['Thu 31', 'Full-body strength', '35 min']] as const).map(([d, n, m]) => <Box key={d} row middle gap={14} py={6}><T role="strong" tint="soft" style={{ width: 58 }}>{d}</T><T role="strong" flex>{n}</T><T role="small" tint="soft">{m}</T></Box>)}
+            {planRow(1, 'Upper body and balance', '35 min', added.includes('balance') ? 'From next week, balance practice too' : '')}{planRow(3, 'Full-body strength', '35 min', added.includes('grip') ? 'From next week, a carry too' : '')}
             {list.length ? <Box bg={c.quiet} r={c.radius} p={18} gap={12}>
-              <Box row middle gap={14}><Box flex><T role="head" heading>Check-up, {shortDate(day)}</T><T role="small">{count(list.length, 'number')}, about {minutes} minutes. Not a workout.</T></Box></Box>
+              <Box row middle gap={14}><Box flex><T role="head" heading>{did ? 'Next check-up' : 'Check-up'}, {shortDate(day)}</T><T role="small">{did ? 'Nothing to do until then.' : `${count(list.length, 'number')}, about ${minutes} minutes. Not a workout.`}</T></Box></Box>
               <T role="small" tint="soft">{list.map((n) => KINDS[n].short).join(', ')}</T>
-              <Btn label="Do it now" testID="bhn-10-go" onPress={() => { store.settle(); setI(0); setGot({}); setStep('run'); }} />
+              {did ? null : <Btn label="Do it now" testID="bhn-10-go" onPress={() => { store.settle(); setI(0); setGot({}); setStep('run'); }} />}
               <Box row wrap gap={18}><Link label="Move it" open={moving} testID="bhn-10-move" onPress={() => setMoving(!moving)} /><Link label="Change what’s in it" testID="bhn-10-change" onPress={() => { store.settle(); setStep('build'); }} /></Box>
-              {moving ? <Ease><Sideways bleed={false} gap={8}>{DAYS.filter((d) => d !== day).map((d) => <Tap key={d} testID={`bhn-10-to-${new Date(d).getUTCDate()}`} label={longDate(d)} onPress={() => { const old = day; setDay(d); setMoving(false); store.change('plan', `Moved from ${monthDay(old)} to ${monthDay(d)}.`, (x) => x); }} style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 16, backgroundColor: c.panel, alignItems: 'center' }}><T role="small" tint="soft">{day3(d)}</T><T role="numS">{new Date(d).getUTCDate()}</T></Tap>)}</Sideways></Ease> : null}
-              <Undo store={store} at="plan" onUndo={() => setDay(NEXT)} style={{ backgroundColor: c.panel }} />
+              {moving ? <Ease><Sideways bleed={false} gap={8}>{(did ? [-7, -2, 1, 2, 7].map((n) => did + 56 * DAY + n * DAY) : DAYS).filter((d) => d !== day).map((d) => <Tap key={d} testID={`bhn-10-to-${dateNumber(d)}`} label={longDate(d)} onPress={() => { const old = day; setDay(d); setWas(old); setMoving(false); store.change('plan', `Moved from ${monthDay(old)} to ${monthDay(d)}.`, (x) => x); }} style={[look.moveDay, { backgroundColor: c.panel }]}><T role="small" tint="soft">{day3(d)}</T><T role="numS">{dateNumber(d)}</T></Tap>)}</Sideways></Ease> : null}
+              <Undo store={store} at="plan" onUndo={() => setDay(was)} style={{ backgroundColor: c.panel }} />
             </Box> : <Box bg={c.quiet} r={c.radius} p={18} gap={12}><T role="head" heading>A check-up day, every eight weeks</T><T>All your numbers in one short session, then nothing until the next. You choose which ones.</T><Btn label="Choose the numbers" testID="bhn-10-start" onPress={() => { store.settle(); setStep('build'); }} /><Undo store={store} at="plan" /></Box>}
-            <Box row middle gap={14} py={6}><T role="strong" tint="soft" style={{ width: 58 }}>Sat 2</T><T role="strong" flex>Easy mobility</T><T role="small" tint="soft">20 min</T></Box>
+            {planRow(5, 'Easy mobility', '20 min', '')}
             <Link label="Past check-ups" icon="calendar-check" testID="bhn-10-book" onPress={() => { store.settle(); setStep('book'); }} />
           </Box>
         </Screen>
@@ -68,7 +71,7 @@ export function V10({ state, onScreen }: VersionProps) {
         <Screen back={() => setStep('plan')} title="Check-up day" footer={<Btn label={db.kept.length ? `Put ${count(db.kept.length, 'number')} in, ${minutes} min` : 'Nothing is on'} disabled={!db.kept.length} testID="bhn-10-put" onPress={() => { store.settle(); setStep('plan'); }} />}>
           <Box gap={4} pt={2}><T role="title" heading>What belongs in it?</T><T>Form puts resting numbers first and effort last.</T>
             {ORDER.map((n) => { const on = db.kept.includes(n); return (
-              <Box key={n} py={4}><Box row middle gap={8}><Tap on={open === n} label={`${KINDS[n].name}, details`} onPress={() => setOpen(open === n ? null : n)} style={{ flex: 1, justifyContent: 'center' }}><T role="strong">{KINDS[n].name}</T><T role="small" tint="soft">{n === 'balance' || n === 'grip' ? 'You can practise this one' : KINDS[n].about}{MINUTES[n] ? `, ${MINUTES[n]} min` : ', no time'}</T></Tap><Switch label={KINDS[n].name} on={on} testID={`bhn-pick-${n}`} onPress={() => store.quietly((d) => ({ ...d, kept: on ? d.kept.filter((x) => x !== n) : [...d.kept, n] }))} /></Box>
+              <Box key={n} py={4}><Box row middle gap={8}><Tap on={open === n} label={`${KINDS[n].name}, details`} onPress={() => setOpen(open === n ? null : n)} style={{ flex: 1, justifyContent: 'center' }}><T role="strong">{KINDS[n].name}</T><T role="small" tint="soft">{n === 'balance' || n === 'grip' ? 'You can practice this one' : KINDS[n].about}{MINUTES[n] ? `, ${MINUTES[n]} min` : ', no time'}</T></Tap><Switch label={KINDS[n].name} on={on} testID={`bhn-pick-${n}`} onPress={() => store.quietly((d) => ({ ...d, kept: on ? d.kept.filter((x) => x !== n) : [...d.kept, n] }))} /></Box>
                 {open === n ? <Ease><Box pb={6}><Manage store={store} kind={n} where="build" /></Box></Ease> : null}</Box>); })}
             <Undo store={store} at="build" />
           </Box>
@@ -76,7 +79,7 @@ export function V10({ state, onScreen }: VersionProps) {
       ) : null}
 
       {step === 'run' && kind ? (
-        <Screen now={day} back={() => (i ? setI(i - 1) : setStep('plan'))} title={`${i + 1} of ${list.length}`} right={<Link label="Skip" tint="ink" testID="bhn-10-skip" onPress={go} style={{ paddingRight: 10 }} />}
+        <Screen now={day} back={() => (i ? setI(i - 1) : setStep('plan'))} title={`${i + 1} of ${list.length}`} right={<Link label="Skip" tint="ink" testID="bhn-10-skip" onPress={go} style={look.barLink} />}
           footer={kind === 'bp' ? <><Btn label={first ? 'Save both' : 'Next: the second reading'} testID="bhn-10-save" onPress={() => save()} />{first ? <Link center label="One is enough" testID="bhn-10-one" onPress={() => finish([first])} /> : <Link center label="Copy from the cuff’s screen" testID="bhn-10-copy" onPress={() => setPage('copy')} />}</>
             : kind === 'rhr' ? <Btn label="Use 62" testID="bhn-10-save" onPress={() => { store.quietly((d) => addPoint(d, 'rhr', { at: day, value: 62, how: 'health' })); take('rhr', '62'); }} />
               : kind === 'balance' ? (run === null ? <Btn label={`Start on my ${side} leg`} testID="bhn-10-start-leg" onPress={() => { setSecs(0); setRun(1); }} /> : <Btn label="Foot down" testID="bhn-10-foot" onPress={footDown} />)
@@ -89,17 +92,17 @@ export function V10({ state, onScreen }: VersionProps) {
               <TwoNumbers id="bhn-10" up={up} low={low} from={first ?? { up: 128, low: 82 }} onUp={(n) => { setUp(n); setAsk(null); }} onLow={(n) => { setLow(n); setAsk(null); }} />
               {ask ? <Box bg={c.quiet} r={16} p={14} gap={10}><T live>{ask.words}</T>{ask.fix ? <Btn small label={`Yes, ${say(ask.fix)}`} testID="bhn-10-fix" onPress={() => { setUp(ask.fix!.up); setLow(ask.fix!.low); setAsk(null); }} /> : ask.sure ? <Btn small label="Yes, that’s right" onPress={() => save(true)} /> : null}</Box> : null}</>
               : kind === 'rhr' ? <><T role="num" tabular>62</T><T>From Apple Health, your watch’s value for this morning. Nothing to do.</T></>
-                : kind === 'balance' ? <><T>Stand beside a wall or counter you can hold. Lift the other foot, then start. Stop if you feel unsteady or anything hurts.</T><T role="num" tabular center style={{ fontSize: 120, lineHeight: 132, marginTop: 20 }}>{secs}</T><T center tint="soft">seconds{side === 'right' && one ? `. Left was ${one}` : ''}</T></>
+                : kind === 'balance' ? <><T>Stand beside a wall or counter you can hold. Lift the other foot, then start. Stop if you feel unsteady or anything hurts.</T><T role="num" tabular center style={look.seconds}>{secs}</T><T center tint="soft">seconds{side === 'right' && one ? `. Left was ${one}` : ''}</T></>
                   : <><T>{kind === 'waist' ? 'Tape at your navel, standing, after a breath out.' : kind === 'weight' ? 'Same scale as last time, if you can.' : 'One firm squeeze on your grip meter, arm by your side. No meter? Skip it.'}</T><Box pt={16}><Stepper value={value} from={SEED[kind as OtherKind]} step={kind === 'weight' ? 0.1 : 1} label={KINDS[kind].name} testID="bhn-10-value" onChange={setValue} /><T center tint="soft">{KINDS[kind].unit}</T></Box></>}
           </Box></Ease>
         </Screen>
       ) : null}
 
       {step === 'done' ? (
-        <Screen now={day} title={`Check-up, ${monthDay(day)}`} footer={<><Btn label="Done" testID="bhn-10-finish" onPress={() => { store.settle(); setDay(AFTER); setStep('plan'); }} /><Link center label="Page for my doctor" testID="bhn-10-page" onPress={() => setPage('print')} /></>}>
-          <Box gap={18} pt={4}><T role="title" heading>That’s all until late February.</T>
-            {([['You can practise these', ['balance', 'grip']], ['Kept for you and your doctor', ['bp', 'rhr', 'weight', 'waist']]] as [string, Kind[]][]).map(([name, kinds]) => { const mine = kinds.filter((n) => got[n]); return mine.length ? <Box key={name} gap={10}><T role="head" heading>{name}</T>{mine.map((n) => <Box key={n} gap={2}><T role="small" tint="soft">{KINDS[n].name}, {KINDS[n].unit}</T><Box row middle gap={12} wrap><T role="numM" tabular>{got[n]}</T><T role="small" tint="soft">{before(n) ? `last time ${before(n)}` : 'first time'}</T></Box>
-              {n === 'balance' || n === 'grip' ? (added.includes(n) ? null : <Link label={n === 'balance' ? 'Add balance practice to Tuesdays, 2 min' : 'Add a carry to Thursdays, 3 min'} icon="plus" testID={`bhn-10-practise-${n}`} onPress={() => { setAdded([...added, n]); store.change(`done-${n}`, n === 'balance' ? 'On Tuesdays, at the end.' : 'On Thursdays, at the end.', (d) => d); }} />) : null}<Undo store={store} at={`done-${n}`} onUndo={() => setAdded(added.filter((x) => x !== n))} /></Box>)}</Box> : null; })}
+        <Screen now={day} title={`Check-up, ${monthDay(day)}`} footer={<><Btn label="Done" testID="bhn-10-finish" onPress={() => { store.settle(); setDid(day); setDay(day + 56 * DAY); setMoving(false); setStep('plan'); }} /><Link center label="Page for my doctor" testID="bhn-10-page" onPress={() => setPage('print')} /></>}>
+          <Box gap={18} pt={4}><T role="title" heading>That’s all for eight weeks.</T>
+            {([['You can practice these', ['balance', 'grip']], ['Kept for you and your doctor', ['bp', 'rhr', 'weight', 'waist']]] as [string, Kind[]][]).map(([name, kinds]) => { const mine = kinds.filter((n) => got[n]); return mine.length ? <Box key={name} gap={10}><T role="head" heading>{name}</T>{mine.map((n) => <Box key={n} gap={2}><T role="small" tint="soft">{KINDS[n].name}, {KINDS[n].unit}</T><Box row middle gap={12} wrap><T role="numM" tabular>{got[n]}</T><T role="small" tint="soft">{before(n) ? `last time ${before(n)}` : 'first time'}</T></Box>
+              {n === 'balance' || n === 'grip' ? (added.includes(n) ? null : <Link label={n === 'balance' ? 'Add balance practice to Tuesdays, 2 min' : 'Add a carry to Thursdays, 3 min'} icon="plus" testID={`bhn-10-practice-${n}`} onPress={() => { setAdded([...added, n]); store.change(`done-${n}`, n === 'balance' ? 'On Tuesdays, at the end.' : 'On Thursdays, at the end.', (d) => d); }} />) : null}<Undo store={store} at={`done-${n}`} onUndo={() => setAdded(added.filter((x) => x !== n))} /></Box>)}</Box> : null; })}
             {list.some((n) => !got[n]) ? <T role="small" tint="soft">Skipped: {list.filter((n) => !got[n]).map((n) => KINDS[n].name.toLowerCase()).join(', ')}. That’s fine.</T> : null}
           </Box>
         </Screen>

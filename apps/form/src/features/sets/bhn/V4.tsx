@@ -3,9 +3,9 @@
 // Pattern: receipt scanning in expense apps: the source stays beside every number, and doubt is asked about.
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { HOW, LAB_RANGE, NOW, addPoint, addSit, average, clockLong, emptyDb, forget, livedInDb, longDate, monthDay, say, show, shortDate, usual, usualWords, type Reading } from './data';
+import { HOW, LAB_RANGE, NOW, addPoint, addSit, average, clockLong, emptyDb, forget, livedInDb, longDate, monthDay, say, show, shortDate, usual, usualShort, type Reading } from './data';
 import { CuffScreen, Handout, RestOfApp, TwoNumbers, VeryHigh, type VersionProps } from './shared';
-import { k } from './tokens';
+import { k, look } from './tokens';
 import { Box, Btn, Chip, Ease, Glyph, Link, Screen, Sideways, Switch, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
 
 type Step = 'shelf' | 'what' | 'aim' | 'cuff' | 'doubt' | 'type' | 'lab';
@@ -18,17 +18,17 @@ const LAB: Line[] = [
 export function V4({ state, onScreen }: VersionProps) {
   const c = useSkin(), full = state === 'full' || state === 'high', store = useStore(() => (full ? livedInDb(['bp', 'lab']) : emptyDb())), { db } = store;
   const [tab, setTab] = useState<TabId>('progress'), [step, setStep] = useState<Step>(state === 'lab' ? 'lab' : 'shelf'), [target, setTarget] = useState<'cuff' | 'lab'>(state === 'lab' ? 'lab' : 'cuff');
-  const [page, setPage] = useState<'none' | 'print' | 'high'>(state === 'high' ? 'high' : 'none'), [readings, setReadings] = useState<Reading[]>([]), [ticked, setTicked] = useState<string[]>([]), [keptLab, setKeptLab] = useState<string[]>(full ? ['ldl'] : []), [open, setOpen] = useState<string | null>(null), [typed, setTyped] = useState<Reading>({ up: 126, low: 81 });
+  const [page, setPage] = useState<'none' | 'print' | 'high'>(state === 'high' ? 'high' : 'none'), [readings, setReadings] = useState<Reading[]>([]), [ticked, setTicked] = useState<string[]>([]), [keptLab, setKeptLab] = useState<string[]>(full ? ['ldl'] : []), [labBefore, setLabBefore] = useState<string[]>([]), [open, setOpen] = useState<string | null>(null), [typed, setTyped] = useState<Reading>({ up: 126, low: 81 });
   useEffect(onScreen, [onScreen, tab, step, page, open]);
   if (tab !== 'progress') return <RestOfApp tab={tab} onTab={setTab} go={() => setTab('progress')} goLabel="Papers and screens, in Progress" />;
 
   const seen: Reading = readings.length ? { up: 126, low: 81 } : { up: 130, low: 83 }, u = usual(db.sits), sits = db.sits.slice().sort((a, b) => b.at - a.at);
-  const done = (r: Reading[], how: 'camera' | 'hand' = 'camera') => { store.change('shelf', r.length > 1 ? `Kept ${say(average(r))}, the average of two. The pictures are gone.` : `Kept ${say(r[0])}. The picture is gone.`, (d) => addSit(d, { at: NOW, arm: 'left', how, r })); setReadings([]); setPage('none'); setStep('shelf'); };
+  const done = (r: Reading[], how: 'camera' | 'hand' = 'camera') => { setLabBefore(keptLab); store.change('shelf', r.length > 1 ? `Kept ${say(average(r))}, the average of two. The pictures are gone.` : `Kept ${say(r[0])}. The picture is gone.`, (d) => addSit(d, { at: NOW, arm: 'left', how, r })); setReadings([]); setPage('none'); setStep('shelf'); };
   const take = (r: Reading, how: 'camera' | 'hand' = 'camera') => { if (r.up > 180 || r.low > 120) { setTyped(r); setPage('high'); return; } if (readings.length) done([...readings, r], how); else { setReadings([r]); setStep('aim'); } };
-  const keepLab = () => { setKeptLab(ticked); store.change('shelf', `Kept ${ticked.length} of 4 from your lab paper. The picture is gone.`, (d) => (ticked.includes('ldl') && !d.points.lab.length ? addPoint(d, 'lab', { at: Date.UTC(2026, 11, 3), value: 112, how: 'paper' }) : d)); setStep('shelf'); };
+  const keepLab = () => { setLabBefore(keptLab); setKeptLab(ticked); store.change('shelf', `Kept ${ticked.length} of 4 from your lab paper. The picture is gone.`, (d) => (ticked.includes('ldl') && !d.points.lab.length ? addPoint(d, 'lab', { at: Date.UTC(2026, 11, 3), value: 112, how: 'paper' }) : d)); setStep('shelf'); };
   const sheet = (id: string, name: string, when: string, body: string[], big?: string) => (
     <Tap key={id} label={`${name}, ${when}`} testID={`bhn-4-sheet-${id}`} on={open === id} onPress={() => setOpen(open === id ? null : id)}>
-      <View style={{ width: 168, minHeight: 208, backgroundColor: c.panel, borderRadius: 10, padding: 16, gap: 6, boxShadow: k.shadow, borderWidth: open === id ? 2 : 1, borderColor: open === id ? c.accent : c.line }}>
+      <View style={[look.sheet, open === id ? look.sheetOn : look.sheetOff, { backgroundColor: c.panel, boxShadow: k.shadow, borderColor: open === id ? c.accent : c.line }]}>
         <T role="small" tint="soft">{when}</T><T role="strong">{name}</T>{big ? <T role="numM" tabular>{big}</T> : null}{body.map((b) => <T key={b} role="small">{b}</T>)}
       </View>
     </Tap>);
@@ -41,7 +41,7 @@ export function V4({ state, onScreen }: VersionProps) {
           <Box gap={18} pt={10}>
             <Box gap={6}><T role="title" heading>Numbers from paper</T><T>From your cuff’s screen, a lab paper or a visit summary. You pick what stays.</T></Box>
             <Btn label="Copy a number" testID="bhn-4-copy" onPress={() => { store.settle(); setReadings([]); setStep('what'); }} />
-            <Undo store={store} at="shelf" />
+            <Undo store={store} at="shelf" onUndo={() => setKeptLab(labBefore)} />
             {sits.length || keptLab.length ? <>
               <Sideways gap={14}>
                 {sits.slice(0, 3).map((s) => sheet(s.id, s.how === 'camera' ? 'Cuff screen' : 'Typed', shortDate(s.at), [s.r.length > 1 ? 'Average of two' : 'One reading'], show(average(s.r))))}
@@ -50,10 +50,10 @@ export function V4({ state, onScreen }: VersionProps) {
               </Sideways>
               {open ? <Ease on={open}><Box gap={4} bg={c.quiet} r={c.radius} p={20}>
                 {open === 'lab' ? <>{LAB.filter((l) => keptLab.includes(l.id)).map((l) => <Box key={l.id} pb={8}><T role="strong">{l.name}: {l.value} {l.unit}</T><T role="small">The lab’s own printed range: {l.range}</T></Box>)}<T role="small" tint="soft">Your doctor can say what it means for you.</T></>
-                  : open === 'older' ? <><T role="strong">{u ? `Usually ${usualWords(u)}` : ''}</T><T role="small">Brought in from your cuff’s app, last updated December 28.</T></>
+                  : open === 'older' ? <><T role="strong">{u ? `Usually ${usualShort(u)}` : ''}</T><T role="small">Brought in from your cuff’s app, last updated December 28.</T></>
                     : (() => { const s = sits.find((x) => x.id === open); return s ? <><T role="strong">{s.r.map(show).join(', then ')}</T><T role="small">{longDate(s.at)}, {clockLong(s.at)}, {s.arm} arm. {HOW[s.how]}.</T></> : null; })()}
                 <Link label={open === 'lab' ? 'Delete these results for good' : open === 'older' ? 'Take them out of Form' : 'Delete this one for good'} icon="trash-2" tint="ink" testID="bhn-4-delete" onPress={() => {
-                  const id = open; setOpen(null); if (id === 'lab') setKeptLab([]);
+                  const id = open; setOpen(null); setLabBefore(keptLab); if (id === 'lab') setKeptLab([]);
                   store.change('shelf', id === 'lab' ? 'Lab results deleted.' : id === 'older' ? 'Taken out. Apple Health still has them.' : 'Deleted.', (d) => (id === 'lab' ? forget(d, 'lab') : { ...d, sits: d.sits.filter((s) => (id === 'older' ? s.how !== 'health' : s.id !== id)) })); }} />
               </Box></Ease> : null}
               <Box bg={c.panel} r={c.radius} p={20} gap={10} line={c.line}><T role="head" heading>Paper out</T><T>One page with everything you kept, and where each number came from.</T><Btn tone="soft" label="Make the page" testID="bhn-4-page" onPress={() => setPage('print')} /></Box>
@@ -66,7 +66,7 @@ export function V4({ state, onScreen }: VersionProps) {
         <Screen back={() => setStep('shelf')} title="Copy a number">
           <Box gap={14} pt={8}><T role="title" heading>What do you have?</T>
             {([['cuff', 'My cuff’s screen', 'Right after a reading'], ['lab', 'A lab paper', 'Blood test results, one page at a time'], ['type', 'Just the numbers', 'Type them instead']] as const).map(([id, name, sub]) => (
-              <Tap key={id} testID={`bhn-4-have-${id}`} label={name} onPress={() => { if (id === 'type') { setTyped({ up: 0, low: 0 }); setStep('type'); } else { setTarget(id); setStep('aim'); } }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72 }}><Box flex gap={2}><T role="head">{name}</T><T role="small" tint="soft">{sub}</T></Box><Glyph name="chevron-right" size={18} tint="soft" /></Tap>))}
+              <Tap key={id} testID={`bhn-4-have-${id}`} label={name} onPress={() => { if (id === 'type') { setTyped({ up: 0, low: 0 }); setStep('type'); } else { setTarget(id); setStep('aim'); } }} style={look.haveRow}><Box flex gap={2}><T role="head">{name}</T><T role="small" tint="soft">{sub}</T></Box><Glyph name="chevron-right" size={18} tint="soft" /></Tap>))}
           </Box>
         </Screen>
       ) : null}
@@ -127,10 +127,10 @@ function TypeIt({ start, onBack, onKeep, second }: { start: Reading; onBack: () 
 function LabPaper() {
   const c = useSkin();
   return (
-    <View accessibilityLabel="Your lab paper from December 3, with four results" style={{ backgroundColor: k.desk, borderRadius: 24, padding: 22 }}>
-      <View style={{ backgroundColor: '#ffffff', padding: 18, gap: 10, borderRadius: 3 }}>
+    <View accessibilityLabel="Your lab paper from December 3, with four results" style={[look.desk, { backgroundColor: k.desk }]}>
+      <View style={[look.lab, { backgroundColor: k.sheet }]}>
         <T role="strong">Laboratory report</T><T role="small" tint="soft">Collected {monthDay(Date.UTC(2026, 11, 3))}, 2026</T>
-        {LAB.map((l) => <Box key={l.id} style={{ borderTopWidth: 1, borderTopColor: c.line, paddingTop: 8 }}><Box row between gap={8}><T role="small" flex>{l.name}</T><T role="small" tabular>{l.value} {l.unit}</T></Box><T role="small" tint="soft">Reference {l.range}</T></Box>)}
+        {LAB.map((l) => <Box key={l.id} style={[look.labRow, { borderTopColor: c.line }]}><Box row between gap={8}><T role="small" flex>{l.name}</T><T role="small" tabular>{l.value} {l.unit}</T></Box><T role="small" tint="soft">Reference {l.range}</T></Box>)}
       </View>
     </View>
   );

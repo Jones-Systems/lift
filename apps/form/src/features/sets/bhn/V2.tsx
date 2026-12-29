@@ -2,9 +2,10 @@
 // two sittings a day, and packs itself up afterwards. Between visits there is nothing to look at.
 // Pattern: a trip itinerary. It counts down, shows only the next thing, and ends.
 import { useEffect, useState } from 'react';
-import { DAY, KINDS, NOW, VISIT, addSit, at, average, averageOf, check, clockLong, count, day3, dateNumber, dayName, emptyDb, livedInDb, longDate, monthDay, say, show, shortDate, startOfDay, usual, word, type Arm, type Db, type Kind, type Reading, type Sit } from './data';
+import { DAY, KINDS, NOW, VISIT, addSit, at, average, averageOf, check, clock, clockLong, count, day3, dateNumber, dayName, emptyDb, livedInDb, longDate, monthDay, say, show, shortDate, startOfDay, usual, word, type Arm, type Db, type Kind, type Reading, type Sit } from './data';
 import { CopyCuff, Handout, Later, RestOfApp, TwoNumbers, VeryHigh, type VersionProps } from './shared';
-import { Box, Btn, Chip, Ease, Field, Glyph, Link, Pair, Screen, Sideways, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
+import { k, look } from './tokens';
+import { Box, Btn, Chip, Ease, Field, Glyph, Link, Pair, Screen, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
 
 type Step = 'plan' | 'when' | 'what' | 'week' | 'enter' | 'visit' | 'after' | 'over';
 type Half = 'am' | 'pm';
@@ -24,7 +25,7 @@ export function V2({ state, onScreen }: VersionProps) {
   const [now, setNow] = useState(state === 'week' || state === 'high' ? slot(4, 'pm') : state === 'visit' ? slot(7, 'am') : state === 'after' ? visit + DAY / 4 : NOW), [later, setLater] = useState<'none' | 'first' | 'mid' | 'day'>('none');
   const [wanted, setWanted] = useState<Kind[]>([]), [pick, setPick] = useState<number | null>(null), [moving, setMoving] = useState(false), [target, setTarget] = useState<{ day: number; half: Half }>({ day: 4, half: 'pm' });
   const [up, setUp] = useState(state === 'high' ? 188 : 0), [low, setLow] = useState(state === 'high' ? 124 : 0), [arm, setArm] = useState<Arm>('left'), [first, setFirst] = useState<Reading | null>(null), [ask, setAsk] = useState<{ words: string; fix?: Reading; sure?: boolean } | null>(null);
-  const [page, setPage] = useState<'none' | 'print' | 'copy' | 'high'>(state === 'high' ? 'high' : 'none'), [said, setSaid] = useState(''), [skipped, setSkipped] = useState<string[]>(under ? ['1pm'] : []);
+  const [page, setPage] = useState<'none' | 'print' | 'copy' | 'high'>(state === 'high' ? 'high' : 'none'), [said, setSaid] = useState(''), [skipped, setSkipped] = useState<string[]>(under ? ['1pm'] : []), [moved, setMoved] = useState<{ visit: number; skipped: string[] } | null>(null);
   useEffect(onScreen, [onScreen, step, tab, later, page]);
 
   const inWeek = db.sits.filter((s) => s.at >= begin && s.at < startOfDay(visit)), avg = averageOf(inWeek), today = Math.floor((now - begin) / DAY), left = Math.round((startOfDay(visit) - startOfDay(now)) / DAY);
@@ -57,7 +58,7 @@ export function V2({ state, onScreen }: VersionProps) {
 
   if (tab !== 'plan') return <RestOfApp tab={tab} onTab={setTab} go={() => setTab('plan')} goLabel={step === 'plan' ? 'A visit coming up? It’s in Plan' : `Your visit on ${monthDay(visit)}`} />;
   if (later !== 'none') return <Later now={later === 'first' ? slot(0, 'am') : later === 'mid' ? slot(4, 'pm') : slot(7, 'am')}
-    title={later === 'first' ? 'Day one of seven' : later === 'mid' ? 'This evening’s reading' : 'Your visit is today at 10:30'}
+    title={later === 'first' ? 'Day one of seven' : later === 'mid' ? 'This evening’s reading' : `Your visit is today at ${clock(visit)}`}
     words={later === 'first' ? 'Two blood pressure readings, a minute apart.' : later === 'mid' ? 'Two readings, whenever you sit down.' : 'Your page is ready to print or show.'}
     actions={later === 'day' ? [{ label: 'Open the page', onPress: () => wake(true) }] : [{ label: 'Enter it', onPress: () => wake(true) }, { label: 'Not today', onPress: () => wake(false) }]} />;
 
@@ -68,7 +69,7 @@ export function V2({ state, onScreen }: VersionProps) {
           <Box row middle between pt={8} h={44}><T role="strong">Plan</T><T role="small" tint="soft">{step === 'over' ? 'Jan 4–10' : 'Dec 28–Jan 3'}</T></Box>
           <Box gap={18} pt={18}>
             <T role="title" heading>Your week, your pace.</T>
-            {[['Tuesday', 'Upper body and balance', '35 minutes'], ['Thursday', 'Full-body strength', '35 minutes'], ['Saturday', 'Easy mobility', '20 minutes']].map(([d, n, w], i) => <Box key={d} row middle gap={14}><T role="numS" style={{ width: 46 }}>{d.slice(0, 3)}</T><Box flex><T role="strong">{n}</T><T role="small" tint="soft">{w}{i ? '' : ', today'}</T></Box></Box>)}
+            {[['Tuesday', 'Upper body and balance', '35 minutes'], ['Thursday', 'Full-body strength', '35 minutes'], ['Saturday', 'Easy mobility', '20 minutes']].map(([d, n, w], i) => <Box key={d} row middle gap={14}><T role="numS" style={look.planDay}>{d.slice(0, 3)}</T><Box flex><T role="strong">{n}</T><T role="small" tint="soft">{step === 'over' ? (i ? w : 'Done') : `${w}${i ? '' : ', today'}`}</T></Box></Box>)}
             {step === 'over' ? <><T>{db.sits.length ? 'Your visit week is packed away with its page. Nothing to do until the next one.' : 'Your visit week and its readings are deleted.'}</T><Undo store={store} at="over" />{db.sits.length ? <Link label="Open the page again" icon="clipboard-list" onPress={() => setPage('print')} /> : null}</> : null}
             <Box bg={c.quiet} r={c.radius} p={20} gap={12} mt={4}>
               <T role="head" heading>{step === 'over' ? 'Another visit?' : 'A doctor’s visit coming up?'}</T>
@@ -83,7 +84,7 @@ export function V2({ state, onScreen }: VersionProps) {
         <Screen back={() => setStep('plan')} title="Your visit" now={now}>
           <Box gap={18} pt={8}>
             <T role="title" heading>When is it?</T>
-            {DATES.map((d) => <Tap key={d} testID={`bhn-2-date-${dateNumber(d)}`} label={longDate(d)} onPress={() => { setVisit(d); setStep('what'); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 58 }}><T role="numM" style={{ width: 54 }} tabular>{dateNumber(d)}</T><Box flex><T role="strong">{dayName(d)}</T><T role="small" tint="soft">{monthDay(d).split(' ')[0]}, {clockLong(d)}, in {count(Math.round((startOfDay(d) - startOfDay(NOW)) / DAY), 'day')}</T></Box><Glyph name="chevron-right" size={18} tint="soft" /></Tap>)}
+            {DATES.map((d) => <Tap key={d} testID={`bhn-2-date-${dateNumber(d)}`} label={longDate(d)} onPress={() => { setVisit(d); setStep('what'); }} style={look.dateRow}><T role="numM" style={look.dateNumber} tabular>{dateNumber(d)}</T><Box flex><T role="strong">{dayName(d)}</T><T role="small" tint="soft">{monthDay(d).split(' ')[0]}, {clockLong(d)}, in {count(Math.round((startOfDay(d) - startOfDay(NOW)) / DAY), 'day')}</T></Box><Glyph name="chevron-right" size={18} tint="soft" /></Tap>)}
             <T role="small" tint="soft">Only the date is used, to count back seven days. It stays on this phone.</T>
           </Box>
         </Screen>
@@ -104,17 +105,17 @@ export function V2({ state, onScreen }: VersionProps) {
       {step === 'week' ? (
         <Screen tab="plan" onTab={setTab} now={now} scrollKey={String(chosen)}>
           <Box gap={18} pt={12}>
-            <Box gap={4}><T role="title" heading>{left > 7 ? `Starts ${dayName(begin)}` : `${word(left)} ${left === 1 ? 'day' : 'days'} to go`}</T><T tint="soft">Doctor’s visit, {longDate(visit)}</T></Box>
-            <Sideways gap={6}>{Array.from({ length: 8 }, (_, i) => { const t = begin + i * DAY, on = i === chosen, v = i === 7; return (
-              <Tap key={i} role="tab" on={on} testID={`bhn-2-day-${i}`} label={v ? 'The visit' : longDate(t)} onPress={() => (v ? setStep('visit') : setPick(i))} style={{ width: v ? 74 : 50, alignItems: 'center', gap: 6, paddingVertical: 12, borderRadius: 20, backgroundColor: v ? c.quiet : 'transparent', borderWidth: 2, borderColor: on ? c.ink : 'transparent' }}>
-                <T role="small" tint="soft">{v ? 'Visit' : day3(t)}</T><T role="numS" tabular>{dateNumber(t)}</T>
-                {v ? <Glyph name="flag" size={18} tint="accent" /> : <Box row gap={5} h={14} middle>{(['am', 'pm'] as Half[]).map((h) => { const done = get(i, h), gone = skipped.includes(`${i}${h}`) && !done; return <Box key={h} w={gone ? 10 : 12} h={gone ? 2 : 12} r={6} bg={done ? c.accent : gone ? c.edge : undefined} line={done || gone ? undefined : c.edge} />; })}</Box>}
-              </Tap>); })}</Sideways>
+            <Box gap={4}><T role="title" heading>{left > 7 ? `Starts ${dayName(begin)}` : `${word(left)} ${left === 1 ? 'day' : 'days'} to go`}</T><Tap testID="bhn-2-day-7" label={`The visit, ${longDate(visit)}. Open`} onPress={() => setStep('visit')} style={look.visitRow}><Glyph name="flag" size={18} tint="accent" /><T role="strong" tint="accent" style={{ flexShrink: 1 }}>Visit {shortDate(visit)}, {clockLong(visit)}</T><Glyph name="chevron-right" size={18} tint="accent" /></Tap></Box>
+            <Box row>{Array.from({ length: 7 }, (_, i) => { const t = begin + i * DAY, on = i === chosen; return (
+              <Tap key={i} role="tab" on={on} testID={`bhn-2-day-${i}`} label={longDate(t)} onPress={() => setPick(i)} style={[look.stripDay, { borderColor: on ? c.ink : k.clear }]}>
+                <T role="small" tint="soft">{day3(t)}</T><T role="numS" tabular>{dateNumber(t)}</T>
+                <Box row gap={5} h={14} middle>{(['am', 'pm'] as Half[]).map((h) => { const done = get(i, h), gone = skipped.includes(`${i}${h}`) && !done; return <Box key={h} w={gone ? 10 : 12} h={gone ? 2 : 12} r={6} bg={done ? c.accent : gone ? c.edge : undefined} line={done || gone ? undefined : c.edge} />; })}</Box>
+              </Tap>); })}</Box>
             <Ease on={chosen}><Box gap={14}>
               <T role="head" heading>{today === chosen ? 'Today' : dayName(begin + chosen * DAY)}</T>
               {(['am', 'pm'] as Half[]).map((h) => { const s = get(chosen, h), gone = skipped.includes(`${chosen}${h}`) && !s, future = chosen > today || (chosen === today && h === 'pm' && now < slot(chosen, 'pm') - DAY / 6); return (
                 <Box key={h} row middle between gap={12} minH={58}>
-                  <Box flex><T role="strong">{h === 'am' ? 'Morning' : 'Evening'}</T><T role="small" tint="soft">{s ? `Average of ${s.r.length > 1 ? 'two' : 'one'}, ${s.arm} arm` : gone ? 'Left empty, and that’s fine' : future ? 'Later' : 'Two readings, a minute apart'}</T></Box>
+                  <Box flex><T role="strong">{h === 'am' ? 'Morning' : 'Evening'}</T><T role="small" tint="soft">{s ? `${s.r.length > 1 ? 'Average of two' : 'One reading'}, ${s.arm} arm` : gone ? 'Left empty, and that’s fine' : future ? 'Later' : 'Two readings, a minute apart'}</T></Box>
                   {s ? <T role="numM" tabular>{show(average(s.r))}</T> : future ? null : <Btn small tone={gone ? 'line' : 'main'} label={gone ? 'Add late' : 'Enter'} testID={`bhn-2-enter-${h}`} onPress={() => enter(chosen, h)} />}
                 </Box>); })}
               <Undo store={store} at="week" />
@@ -125,8 +126,8 @@ export function V2({ state, onScreen }: VersionProps) {
             </Box>
             <Btn label={left > 7 ? 'That’s all for now' : 'Done for now'} tone="line" testID="bhn-2-done" onPress={jump} />
             <Box><Link label="The visit moved" icon="calendar-clock" open={moving} testID="bhn-2-move" onPress={() => setMoving(!moving)} />
-              {moving ? <Ease><Box row wrap gap={8}>{DATES.filter((d) => d !== visit && d > now).slice(0, 3).map((d) => <Chip key={d} label={shortDate(d)} testID={`bhn-2-move-${dateNumber(d)}`} onPress={() => { const old = visit; setVisit(d); setMoving(false); setPick(null); store.change('move', `Moved from ${monthDay(old)} to ${monthDay(d)}. Your readings stay.`, (x) => ({ ...x, visit: d })); }} />)}</Box></Ease> : null}
-              <Undo store={store} at="move" onUndo={() => { setVisit(VISIT); setPick(null); }} />
+              {moving ? <Ease><Box row wrap gap={8}>{DATES.filter((d) => d !== visit && d > now).slice(0, 3).map((d) => <Chip key={d} label={shortDate(d)} testID={`bhn-2-move-${dateNumber(d)}`} onPress={() => { const old = visit; setMoved({ visit, skipped }); setSkipped([]); setVisit(d); setMoving(false); setPick(null); store.change('move', `Moved from ${monthDay(old)} to ${monthDay(d)}. Your readings stay.`, (x) => ({ ...x, visit: d })); }} />)}</Box></Ease> : null}
+              <Undo store={store} at="move" onUndo={() => { if (moved) { setVisit(moved.visit); setSkipped(moved.skipped); } setPick(null); }} />
               <Link label="Cancel this week" icon="x" tint="ink" testID="bhn-2-cancel" onPress={() => { store.change('over', 'The week is cancelled.', (d) => ({ ...d, kept: [], visit: null })); setStep('over'); }} /></Box>
           </Box>
         </Screen>
@@ -148,7 +149,7 @@ export function V2({ state, onScreen }: VersionProps) {
       {step === 'visit' ? (
         <Screen back={() => setStep('week')} title="The visit" now={now} footer={<><Btn label="Open the page" testID="bhn-2-page" onPress={() => setPage('print')} />{left <= 0 ? <Btn label="I’ve been" tone="line" testID="bhn-2-been" onPress={() => { setNow(visit + DAY / 4); setStep('after'); }} /> : null}</>}>
           <Box gap={18} pt={8}>
-            <T role="title" heading>{left <= 0 ? 'Today at 10:30' : `${dayName(visit)} at 10:30`}</T>
+            <T role="title" heading>{left <= 0 ? 'Today' : dayName(visit)} at {clock(visit)}</T>
             {avg ? <Box gap={2}><T role="num" tabular>{show(avg)}</T><T>Your average at home, from {count(inWeek.length, 'sitting')} over {count(new Set(inWeek.map((s) => startOfDay(s.at))).size, 'day')}.</T></Box> : <T>Nothing entered yet. The page fills as the week goes on.</T>}
             <Questions store={store} />
           </Box>

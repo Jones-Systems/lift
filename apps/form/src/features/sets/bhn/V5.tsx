@@ -4,8 +4,9 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { HOUR, KINDS, NOW, OTHERS, addSit, at, average, beside, check, clock, count, gaps, isMorning, livedInDb, longDate, monthDay, say, show, usual, usualWords, dayName, type Arm, type Kind, type OtherKind, type Reading } from './data';
+import { HOUR, KINDS, NOW, OTHERS, addSit, at, average, beside, check, clock, count, gaps, isMorning, livedInDb, longDate, monthDay, say, show, usual, usualShort, usualWords, dayName, type Arm, type Kind, type OtherKind, type Reading } from './data';
 import { CopyCuff, Handout, Later, Manage, RestOfApp, TwoNumbers, VeryHigh, lastOf, otherLine, todayAt, type VersionProps } from './shared';
+import { look } from './tokens';
 import { Box, Btn, Chip, Ease, Field, Link, Over, Pair, Screen, Switch, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
 
 type Step = 'home' | 'settle' | 'hold' | 'rest' | 'first' | 'minute' | 'second' | 'result' | 'kept';
@@ -48,7 +49,7 @@ export function V5({ state, onScreen }: VersionProps) {
             <Undo store={store} at="home" />
             {notToday ? <T>Nothing is marked as missed.</T> : store.note?.where === 'home' ? <T>{result ? `${say(result)}. ${beside(result, u)}` : ''}</T> : <T>Sit, rest, then take your blood pressure twice. Form keeps the time and does the sum.</T>}
             {notToday || store.note?.where === 'home' ? <Btn tone="line" label="Close Form" testID="bhn-5-close" onPress={() => { store.settle(); setPage('later'); }} /> : <><Btn label="Begin" testID="bhn-5-begin" onPress={begin} /><Link center label="Not today" tint="ink" testID="bhn-5-no" onPress={() => setNotToday(true)} /></>}
-            <Box gap={4} mt={8} pt={20} style={{ borderTopWidth: 1, borderTopColor: c.line }}><T role="strong">Then: upper body and balance</T><T role="small" tint="soft">35 minutes, whenever you’re ready</T></Box>
+            <Box gap={4} mt={8} pt={20} style={[look.topRule, { borderTopColor: c.line }]}><T role="strong">Then: upper body and balance</T><T role="small" tint="soft">35 minutes, whenever you’re ready</T></Box>
             <Link label="What I’ve kept" testID="bhn-5-kept" onPress={() => { store.settle(); setStep('kept'); }} />
           </Box>
         </Screen>
@@ -65,8 +66,8 @@ export function V5({ state, onScreen }: VersionProps) {
         </Screen>
       ) : null}
 
-      {step === 'rest' ? <Quiet key="rest" seconds={REST} now={now} title="Nothing to do for five minutes." words="No talking and no phone. It chimes when it’s time." onNext={() => setStep('first')} skip="I’ve rested already" next="Take the first reading" onQuit={quit} /> : null}
-      {step === 'minute' && first ? <Quiet key="minute" seconds={PAUSE} now={now} title={`First one: ${show(first)}.`} words="Leave the cuff on. One minute, then the second." onNext={() => setStep('second')} skip="Enter the second now" next="Enter the second" onQuit={quit} extra={<Link center tint="ink" label="Stop at one" testID="bhn-5-one" onPress={() => setStep('result')} />} /> : null}
+      {step === 'rest' ? <Quiet key="rest" seconds={REST} now={now} title="Nothing to do for five minutes." words="No talking, and put the phone down. This page changes when it’s time." quiet onNext={() => setStep('first')} skip="I’ve rested" next="Take the first reading" onQuit={quit} /> : null}
+      {step === 'minute' && first ? <Quiet key="minute" seconds={PAUSE} now={now} title={`First one: ${show(first)}.`} words="Leave the cuff on. One minute, then the second." onNext={() => setStep('second')} skip="Enter it now" next="Enter the second" onQuit={quit} extra={<Link center tint="ink" label="Stop at one" testID="bhn-5-one" onPress={() => setStep('result')} />} /> : null}
 
       {step === 'first' || step === 'second' ? (
         <Screen back={quit} title="" now={now} footer={<><Btn label="That’s it" testID="bhn-5-save" onPress={() => save()} /><Link center label="Copy it from the cuff’s screen" testID="bhn-5-copy" onPress={() => setPage('copy')} /></>}>
@@ -84,7 +85,7 @@ export function V5({ state, onScreen }: VersionProps) {
             <T role="head">{beside(result, u)}</T>
             <T>{second ? `The average of ${show(first!)} and ${show(second)}.` : 'One reading.'}{u ? ` Most of yours fall between ${u.up[0]} and ${u.up[1]} over ${u.low[0]} and ${u.low[1]}.` : ''}</T>
             <Box row wrap gap={8}>{(['left', 'right'] as const).map((a) => <Chip key={a} role="radio" label={a === 'left' ? 'Left arm' : 'Right arm'} on={arm === a} onPress={() => setArm(a)} />)}</Box>
-            <Field label="A note about this sitting" hint="Anything to remember? Slept badly, new cuff" value={note} onChange={setNote} testID="bhn-5-note" />
+            <Field label="A note about this sitting" hint="A note, if you like" value={note} onChange={setNote} testID="bhn-5-note" />
           </Box></Ease>
         </Screen>
       ) : null}
@@ -93,7 +94,7 @@ export function V5({ state, onScreen }: VersionProps) {
         <Screen back={() => { store.settle(); setStep('home'); }} title="What I’ve kept" now={now}>
           <Box gap={20} pt={8}>
             {db.kept.includes('bp') ? <Box gap={10}>
-              <T role="title" heading>{u ? `Usually ${usualWords(u)}` : 'Blood pressure'}</T>
+              <T role="title" heading>{u ? `Usually ${usualShort(u)}` : 'Blood pressure'}</T>
               <T>{u ? `That’s your last ${count(u.from, 'sitting')}, with one odd one left out at each end.` : 'After five sittings, your usual range shows here.'}</T>
               <History sits={db.sits} />
               <Btn tone="soft" label="A page for my doctor" testID="bhn-5-page" onPress={() => setPage('print')} />
@@ -118,17 +119,18 @@ export function V5({ state, onScreen }: VersionProps) {
 }
 
 /** A calm page that fills very slowly while you rest. With reduced motion only the time changes. */
-function Quiet({ seconds, title, words, onNext, next, skip, onQuit, extra, now }: { seconds: number; title: string; words: string; onNext: () => void; next: string; skip: string; onQuit: () => void; extra?: React.ReactNode; now: number }) {
-  const c = useSkin(), calm = useReduceMotion(), [left, setLeft] = useState(seconds), [held, setHeld] = useState(false);
+function Quiet({ seconds, title, words, onNext, next, skip, onQuit, extra, now, quiet }: { quiet?: boolean; seconds: number; title: string; words: string; onNext: () => void; next: string; skip: string; onQuit: () => void; extra?: React.ReactNode; now: number }) {
+  const c = useSkin(), calm = useReduceMotion(), [left, setLeft] = useState(seconds), [held, setHeld] = useState(false), [tone, setTone] = useState(false);
   useEffect(() => { if (held || left <= 0) return undefined; const id = setTimeout(() => setLeft(left - 1), 1000); return () => clearTimeout(id); }, [left, held]);
   const over = left <= 0;
   return (
     <Over>
-      <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: c.quiet }}><View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: calm ? '0%' : `${(1 - left / seconds) * 100}%`, backgroundColor: c.band }} /></View>
-      <Screen bg="transparent" back={onQuit} title="" now={now} testID="bhn-quiet" footer={<>{over ? <Btn label={next} testID="bhn-5-next" onPress={onNext} /> : <Pair><Btn tone="line" label={held ? 'Go on' : 'Pause'} onPress={() => setHeld(!held)} style={{ flex: 1 }} /><Btn label={skip} testID="bhn-5-skip" onPress={onNext} style={{ flex: 1.7 }} /></Pair>}{extra}</>}>
+      <View style={[look.fill, { top: 0, backgroundColor: c.quiet }]}><View style={[look.fill, { height: calm ? 0 : `${(1 - left / seconds) * 100}%`, backgroundColor: c.band }]} /></View>
+      <Screen bg="transparent" back={onQuit} title="" now={now} testID="bhn-quiet" footer={<>{over ? <Btn label={next} testID="bhn-5-next" onPress={onNext} /> : <Pair><Btn tone="line" label={held ? 'Go on' : 'Pause'} onPress={() => setHeld(!held)} style={{ flex: 1 }} /><Btn label={skip} testID="bhn-5-skip" onPress={onNext} style={look.skip} /></Pair>}{extra}</>}>
         <Box flex centered gap={18}>
-          <T role="num" tabular center style={{ fontSize: 92, lineHeight: 100 }}>{over ? 'Now' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</T>
+          <T role="num" tabular center style={look.restClock}>{over ? 'Now' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</T>
           <T role="head" center heading>{over ? 'When you’re ready.' : title}</T><T center>{words}</T>
+          {quiet && !over ? <Link center tint="ink" label={tone ? 'Soft tone at the end: on' : 'Soft tone at the end: off'} testID="bhn-5-tone" onPress={() => setTone(!tone)} /> : null}
         </Box>
       </Screen>
     </Over>
@@ -140,6 +142,7 @@ function History({ sits }: { sits: ReturnType<typeof livedInDb>['sits'] }) {
   return (
     <Box gap={8}>{recent.slice(0, 4).map(row)}
       {more ? <Ease><Box gap={8}>{recent.slice(4).map(row)}{older.length ? <T tint="soft">Then a break. Before it, from {monthDay(older.at(-1)!.at)} to {monthDay(older[0].at)}: {u ? usualWords(u) : count(older.length, 'sitting')}.</T> : null}</Box></Ease> : null}
+      <T role="small" tint="soft">{(() => { const typed = recent.filter((x) => x.how === 'hand').length, rest = recent.length - typed; return [rest ? `${rest} copied from the cuff` : '', typed ? `${typed} typed by hand` : ''].filter(Boolean).join(', '); })()}. Latest: {recent[0] ? monthDay(recent[0].at) : 'none'}.</T>
       <Link label={more ? 'Fewer' : 'Earlier ones'} open={more} testID="bhn-5-more" onPress={() => setMore(!more)} /></Box>
   );
 }

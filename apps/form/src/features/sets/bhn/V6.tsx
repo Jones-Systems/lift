@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { DAY, HOW, KINDS, NOW, OTHERS, VISIT, addPoint, addSit, at, average, check, count, emptyDb, forget, livedInDb, longDate, monthDay, say, show, usual, usualWords, type Kind, type OtherKind, type Reading } from './data';
 import { CopyCuff, RestOfApp, TwoNumbers, VeryHigh, gapWords, otherLine, summary, type VersionProps } from './shared';
-import { k } from './tokens';
+import { k, look } from './tokens';
 import { Box, Btn, Chip, Ease, Field, Glyph, Link, Over, Pair, Screen, Stepper, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
 
 const VISITS = [at(1, 5, 9, 0, 2027), VISIT, at(1, 14, 10, 30, 2027)];
@@ -17,7 +17,7 @@ export function V6({ state, onScreen }: VersionProps) {
   const [up, setUp] = useState(state === 'high' ? 188 : 0), [low, setLow] = useState(state === 'high' ? 124 : 0), [first, setFirst] = useState<Reading | null>(null), [ask, setAsk] = useState<{ words: string; fix?: Reading; sure?: boolean } | null>(null), [entering, setEntering] = useState(false);
   useEffect(onScreen, [onScreen, tab, inside, open, page, after]);
 
-  const x = summary(db, since), u = x.u, serif = { fontFamily: 'Newsreader400', fontSize: 22, lineHeight: 33 } as const;
+  const x = summary(db, since), u = x.u, serif = look.letter;
   const toggle = (id: string) => { setOpen(open === id ? null : id); setEntering(false); setAsk(null); };
   const addQ = (t: string) => { const v = t.trim(); if (v) { store.change('ask', 'Added to the letter.', (d) => ({ ...d, questions: [...d.questions, v] })); setQ(''); } };
   const finish = (r: Reading[], how: 'hand' | 'camera' = 'hand') => { store.change('bp', `${say(average(r))} is in the letter.`, (d) => addSit(d, { at: NOW, arm: 'left', how, r })); setFirst(null); setUp(0); setLow(0); setAsk(null); setEntering(false); setPage('none'); };
@@ -35,7 +35,7 @@ export function V6({ state, onScreen }: VersionProps) {
       <Box pt={8} h={44} row middle><T role="strong">Progress</T></Box>
       <Box gap={20} pt={18}>
         <T role="title" heading>Look what adds up.</T><Box row middle gap={12}><T role="num">8</T><T flex>workouts in 4 weeks</T></Box>
-        <Tap testID="bhn-6-open" label="Seeing a doctor soon? Start a letter" onPress={() => setInside(true)} style={{ backgroundColor: c.panel, borderRadius: c.radius, padding: 24, gap: 8, boxShadow: k.shadow }}>
+        <Tap testID="bhn-6-open" label="Seeing a doctor soon? Start a letter" onPress={() => setInside(true)} style={[look.letterCard, { backgroundColor: c.panel, borderRadius: c.radius, boxShadow: k.shadow }]}>
           <T role="head">Seeing a doctor soon?</T><T>Start the page you’ll hand over: your questions, and the few numbers you want on it.</T><Box row middle gap={6} pt={6}><T role="strong" tint="accent">Start a letter</T><Glyph name="chevron-right" size={18} tint="accent" /></Box>
         </Tap>
       </Box>
@@ -45,7 +45,7 @@ export function V6({ state, onScreen }: VersionProps) {
   /** A sentence of the letter, and what opens beneath it. */
   const para = (id: string, words: ReactNode, inner: ReactNode, blank = false) => (
     <Box key={id}>
-      <Tap testID={`bhn-6-${id}`} on={open === id} onPress={() => toggle(id)} style={{ paddingVertical: 8, borderRadius: 10, marginHorizontal: -10, paddingHorizontal: 10, backgroundColor: open === id ? c.quiet : 'transparent' }}><T style={serif} tint={blank ? 'accent' : 'ink'}>{words}</T></Tap>
+      <Tap testID={`bhn-6-${id}`} on={open === id} onPress={() => toggle(id)} style={[look.sentence, { backgroundColor: open === id ? c.quiet : k.clear }]}><T style={serif} tint={blank ? 'accent' : 'ink'}>{words}</T></Tap>
       {open === id ? <Ease><Box gap={14} pt={12} pb={14}>{inner}</Box></Ease> : null}
     </Box>);
   const crossed = (kind: Kind) => (
@@ -57,12 +57,12 @@ export function V6({ state, onScreen }: VersionProps) {
   const letter = (handing: boolean) => (
     <Box bg={c.panel} r={handing ? 0 : 6} px={24} py={28} style={handing ? null : { boxShadow: k.shadow }} testID="bhn-letter">
       <T role="small" tint="soft">{longDate(NOW)}</T>
-      {handing ? <T role="head" style={{ marginTop: 10 }}>{db.visit ? `For my visit on ${longDate(db.visit)}` : 'For my doctor'}</T> : para('when', db.visit ? `For my visit on ${longDate(db.visit)}.` : 'For my visit on … choose a day', <Box row wrap gap={8}>{VISITS.map((d) => <Chip key={d} role="radio" label={longDate(d)} on={db.visit === d} testID={`bhn-6-day-${new Date(d).getUTCDate()}`} onPress={() => { store.change('when', `Set to ${monthDay(d)}.`, (y) => ({ ...y, visit: d })); setOpen(null); }} />)}</Box>, !db.visit)}
+      {handing ? <T role="head" style={look.letterFirst}>{db.visit ? `For my visit on ${longDate(db.visit)}` : 'For my doctor'}</T> : para('when', db.visit ? `For my visit on ${longDate(db.visit)}.` : 'For my visit on … choose a day', <Box row wrap gap={8}>{VISITS.map((d) => <Chip key={d} role="radio" label={longDate(d)} on={db.visit === d} testID={`bhn-6-day-${new Date(d).getUTCDate()}`} onPress={() => { store.change('when', `Set to ${monthDay(d)}.`, (y) => ({ ...y, visit: d })); setOpen(null); }} />)}</Box>, !db.visit)}
       {handing ? null : <Undo store={store} at="when" />}
-      <T role="head" style={{ marginTop: 18 }}>I’d like to ask</T>
+      <T role="head" style={look.letterHead}>I’d like to ask</T>
       {db.questions.map((t, i) => handing ? <T key={t} style={serif}>{t}</T> : para(`q${i}`, t, <Box row wrap gap={18}><Link tint="ink" label="Take it out" icon="x" onPress={() => { setOpen(null); store.change('ask', 'Taken out.', (d) => ({ ...d, questions: d.questions.filter((y) => y !== t) })); }} />{i ? <Link tint="ink" label="Ask this first" icon="chevron-up" onPress={() => { setOpen(null); store.change('ask', 'Moved to the top.', (d) => ({ ...d, questions: [t, ...d.questions.filter((y) => y !== t)] })); }} /> : null}</Box>))}
       {handing ? null : <><Undo store={store} at="ask" />{para('ask', db.questions.length ? '… and another question' : '… write your first question', <><Field label="Your question" hint="In your own words" value={q} onChange={setQ} onSend={() => addQ(q)} lines={2} testID="bhn-6-question" />{q.trim() ? <Btn small label="Add it" testID="bhn-6-question-add" onPress={() => addQ(q)} /> : <Box row wrap gap={8}>{ASKS.filter((a) => !db.questions.includes(a)).map((a) => <Chip key={a} label={a} onPress={() => addQ(a)} />)}</Box>}</>, true)}</>}
-      <T role="head" style={{ marginTop: 18 }}>My numbers from home</T>
+      <T role="head" style={look.letterHead}>My numbers from home</T>
       {hasBp && struck.includes('bp') ? (handing ? null : crossed('bp')) : hasBp ? (() => {
         const words = x.sits.length ? `My blood pressure is ${u ? `usually ${usualWords(u)}` : `${show(x.avg!)} on average`}. That’s ${count(x.sits.length, 'sitting')} since ${monthDay(x.sits[0].at)}, mostly on my left arm.${gapWords(x.sits) ? ` ${gapWords(x.sits)}` : ''}` : 'I’ll add my blood pressure here.';
         return handing ? <T style={serif}>{words}</T> : para('bp', words, entering ? <>
@@ -84,14 +84,14 @@ export function V6({ state, onScreen }: VersionProps) {
         {strike(n)}</>, !db.points[n].length))}
       {handing ? null : <><Undo store={store} at="more" /><Undo store={store} at="gone" />
         {adding ? <Ease><Box gap={12} pt={8}><T tint="soft">Pick what belongs in this letter.</T><Box row wrap gap={8}>{absent.map((n) => <Chip key={n} label={KINDS[n].short} testID={`bhn-6-add-${n}`} onPress={() => { const has = n === 'rhr' || n === 'lab' || n === 'balance'; store.change('more', `${KINDS[n].name} is in the letter.`, (d) => ({ ...d, kept: [...d.kept, n], points: has ? { ...d.points, [n]: livedInDb().points[n as OtherKind] } : d.points })); setAdding(false); }} />)}</Box></Box></Ease> : absent.length ? <Link label="Add something else" icon="plus" testID="bhn-6-more" onPress={() => setAdding(true)} /> : null}</>}
-      {after || db.said ? <><T role="head" style={{ marginTop: 18 }}>What was said</T>{handing ? <T style={serif}>{db.said}</T> : <Box pt={8}><Field label="What was said" hint="In your own words, while it’s fresh" lines={3} value={db.said} testID="bhn-6-said" onChange={(v) => store.quietly((d) => ({ ...d, said: v }))} /></Box>}</> : null}
+      {after || db.said ? <><T role="head" style={look.letterHead}>What was said</T>{handing ? <T style={serif}>{db.said}</T> : <Box pt={8}><Field label="What was said" hint="In your own words, while it’s fresh" lines={3} value={db.said} testID="bhn-6-said" onChange={(v) => store.quietly((d) => ({ ...d, said: v }))} /></Box>}</> : null}
     </Box>
   );
 
   const ready = !!db.questions.length || x.sits.length > 0;
   return (
     <>
-      <Screen back={() => { setInside(false); store.settle(); }} title="Your letter" now={NOW} right={<Link label={after ? 'Before the visit' : 'I’ve been'} testID="bhn-6-been" onPress={() => setAfter(!after)} style={{ paddingRight: 8 }} />} footer={sent
+      <Screen back={() => { setInside(false); store.settle(); }} title="Your letter" now={NOW} right={<Link label={after ? 'Before the visit' : 'I’ve been'} testID="bhn-6-been" onPress={() => setAfter(!after)} style={look.barLink} />} footer={sent
         ? <Box row middle between gap={12}><T role="small" flex live>One page, ready for your printer or Files. This sample stops here.</T><Link label="Close" onPress={() => setSent(false)} /></Box>
         : <Pair><Btn label="Print" disabled={!ready} testID="bhn-6-print" onPress={() => setSent(true)} style={{ flex: 1 }} /><Btn tone="line" label="Hand it over" disabled={!ready} testID="bhn-6-show" onPress={() => setPage('show')} style={{ flex: 1.3 }} /></Pair>}>
         <Box pt={8}>{letter(false)}</Box>

@@ -45,7 +45,7 @@ test('a two month break is named, not drawn across', () => {
 });
 
 test('a plain sentence becomes a reading and keeps the person’s own words', () => {
-  assert.deepEqual(d.readLine('132 over 84, left arm, slept badly'), { kind: 'bp', up: 132, low: 84, arm: 'left', rest: 'slept badly' });
+  assert.deepEqual(d.readLine('132 over 84, left arm, slept badly'), { kind: 'bp', up: 132, low: 84, arm: 'left', rest: 'Slept badly' });
   assert.equal(d.readLine('weight 81.4').value, 81.4);
   assert.equal(d.readLine('Stood 26 seconds on my left leg').kind, 'balance');
   assert.equal(d.readLine('had a good walk'), null);
