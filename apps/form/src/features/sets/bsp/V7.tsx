@@ -3,7 +3,7 @@
 // Learned from on-call engineering, where the first thing you open is what happened the last time.
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { badSpells, dateOf, EVENTS, NOT_A_CAUSE, signsIn, TODAY, WORKOUTS, type BadSpell, type Level } from './model';
+import { badSpells, dateOf, EVENTS, NOT_A_CAUSE, signsIn, TODAY, type BadSpell, type Level } from './model';
 import { DaySheet, Elsewhere, Kept, OnePage, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
 import { size, sp } from './tokens';
 import { Btn, Gap, Go, Pill, Rise, Row, Say, Screen, Sheet, Txt, Undo, useEnv, useStore, type Tab } from './ui';
@@ -75,7 +75,7 @@ export function V7({ start, show }: VersionProps) {
           <Txt kind="head">A line for next time</Txt><Gap h={1} />{note ? <Txt tone="soft">Last time you wrote: “{note}”</Txt> : null}<Gap h={2} />{days[TODAY].words ? <Txt kind="lead">“{days[TODAY].words}”</Txt> : <Say placeholder="What would you want to know?" onSend={write} testID="v7-line" button="check" />}<Undo store={store} at="note" /><Gap h={2} /><Around /></Rise>
         : <Rise key="calm"><Txt kind="hero">How is your left knee today?</Txt><Gap h={5} />
           {today === null ? <><Btn tone="quiet" label="Much as it has been" onPress={() => mark(days[TODAY - 1]?.level === 1 ? 1 : 0, 'Written down')} style={s.stack} testID="v7-same" /><Btn tone="quiet" label="It’s having a bad day" onPress={() => nav.go('signs')} testID="v7-bad" /></> : <><Txt kind="lead">{today === 0 ? 'Quiet today.' : 'Noticed today, and not in the way.'}</Txt><Btn tone="plain" label="Change my answer" onPress={() => setDay(TODAY)} style={s.left} testID="v7-change" /></>}<Kept store={store} at="bad" />
-          {lastPast ? <><Gap h={8} /><Txt kind="head">The last bad day</Txt><Gap h={1} /><Txt kind="lead">{dateOf(lastPast.start).long}{WORKOUTS[lastPast.start - 1]?.includes('with lunges') ? ', the day after lunges' : ''}. {lastPast.after.indexOf(0) > 0 ? `By ${dateOf(lastPast.start + lastPast.after.indexOf(0)).weekday} it was quiet.` : 'It hasn’t been fully quiet since.'}</Txt><Go label={`See all ${word(past.length)} side by side`} onPress={() => nav.go('all')} testID="v7-see" /></> : null}</Rise>}
+          {lastPast ? <><Gap h={7} /><Txt kind="head">{past.length === 1 ? 'The last bad day' : `The last ${word(past.length)} bad days`}</Txt><Gap h={1} /><Lined /><Go label="More about them" onPress={() => nav.go('all')} testID="v7-see" /></> : null}</Rise>}
       <View style={s.grow} /><Row wrap gap={6}><Go label="Other spots" onPress={() => setOthers(true)} testID="v7-others" />{going ? null : <Go label="For an appointment" onPress={() => nav.go('page')} testID="v7-page" />}</Row>
     </Screen>
   );

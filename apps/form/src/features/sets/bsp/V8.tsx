@@ -1,7 +1,7 @@
 // 8. Clinical: lay one thing over another. Three weeks on one strip; put lunges, long drives, short nights or stairs over it and
 // see which days they share, as counts and never as a cause. Learned from sound editing, where tracks are lined up in time.
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Rect } from 'react-native-svg';
 import { countLevels, dateOf, EVENTS, FOLLOW, NOT_A_CAUSE, sameDaysLine, TODAY, WORKOUTS, type EventId, type Level, type Spot } from './model';
 import { DaySheet, Elsewhere, Kept, OnePage, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
@@ -31,7 +31,7 @@ function Strip({ spot, over, at, high }: { spot: Spot; over: Over; at: number; h
   );
 }
 export function V8({ start, show }: VersionProps) {
-  const { skin, scale } = useEnv(), store = useStore((d) => { if (start === 'empty') d.spots[0].days.forEach((x, i) => { if (i < 19) { x.level = null; x.follow = {}; x.words = undefined; } }); });
+  const { skin, scale } = useEnv(), low = useWindowDimensions().height <= 760, store = useStore((d) => { if (start === 'empty') d.spots[0].days.forEach((x, i) => { if (i < 19) { x.level = null; x.follow = {}; x.words = undefined; } }); });
   const nav = useNav(start === 'summary' ? 'page' : 'home', show), [tab, setTab] = useState<Tab>('progress'), signs = useSigns(store, 'strip', () => setLog(null), start === 'warning' ? 'numb' : null);
   const [over, setOver] = useState<Over>(start === 'later' ? 'drives' : 'lunges'), [at, setAt] = useState(start === 'story' ? 12 : TODAY), [day, setDay] = useState<number | null>(null), [log, setLog] = useState<'signs' | 'level' | null>(start === 'new' ? 'signs' : null), [edit, setEdit] = useState<string | null>(null), [others, setOthers] = useState(false);
   const knee = spotOf(store, 'knee');
@@ -46,8 +46,8 @@ export function V8({ start, show }: VersionProps) {
         : day !== null ? <DaySheet store={store} day={day} at="strip" onClose={() => setDay(null)} /> : edit ? <SpotSheet store={store} id={edit} at="strip" onClose={() => setEdit(null)} /> : others ? <Sheet title="Everything noted" onClose={() => setOthers(false)}>{store.data.spots.map((x) => <Go key={x.id} label={`${x.name}: ${x.kind === 'now' ? `since ${x.since}` : x.kind === 'settled' ? `quiet since ${x.quietSince}` : 'operation in 2014'}`} onPress={() => { setOthers(false); if (x.id !== 'knee') setEdit(x.id); }} testID={`v8-spot-${x.id}`} />)}</Sheet> : null}>
       <Row><Txt kind="strong" style={s.fill}>Left knee</Txt><IconBtn icon="list" label="Everything noted" onPress={() => setOthers(true)} testID="v8-others" /><IconBtn icon="pencil" label="Edit the left knee" onPress={() => setEdit('knee')} testID="v8-edit" style={s.edge} /></Row>
       {few ? <Txt kind="lead">Two days so far. A week of notes makes this worth reading.</Txt> : <Row gap={4}><Txt kind="number">{w3.noticed}</Txt><View style={s.fill}><Txt kind="lead">of the last {w3.of} days you noticed it.</Txt><Txt tone="soft">{w2.noticed} of {w2.of} the week before.</Txt></View></Row>}<Gap h={4} />
-      <Strip spot={knee} over={over} at={at} high={scale > 1.3 ? 96 : 132} /><Scrub testID="v8-scrub" label="Choose a day" value={at} max={TODAY} name={(x) => dateOf(x).long} onChange={setAt} />
-      <Row><View style={s.fill}><Txt kind="strong">{at === TODAY ? 'Today' : dateOf(at).long}</Txt><Txt numberOfLines={2}>{d.level === null ? 'No note yet' : SAID[d.level]}.{WORKOUTS[at - 1] ? ` The day before: ${WORKOUTS[at - 1].toLowerCase()}.` : ''}</Txt></View><Btn tone="quiet" label={d.level === null ? 'Add' : 'Change'} onPress={() => (at === TODAY ? setLog(d.level === null ? 'signs' : 'level') : setDay(at))} testID="v8-day" style={s.small} /></Row><Kept store={store} at="strip" /><Gap h={5} />
+      <Strip spot={knee} over={over} at={at} high={scale > 1.3 || low ? 96 : 132} /><Scrub testID="v8-scrub" label="Choose a day" value={at} max={TODAY} name={(x) => dateOf(x).long} onChange={setAt} />
+      <Row><View style={s.fill}><Txt kind="strong">{at === TODAY ? 'Today' : dateOf(at).long}</Txt><Txt numberOfLines={2}>{d.level === null ? 'No note yet' : SAID[d.level]}.{WORKOUTS[at - 1] ? ` The day before: ${WORKOUTS[at - 1].toLowerCase()}.` : ''}</Txt></View><Btn tone="quiet" label={d.level === null ? 'Add' : 'Change'} onPress={() => (at === TODAY ? setLog(d.level === null ? 'signs' : 'level') : setDay(at))} testID="v8-day" style={s.small} /></Row><Kept store={store} at="strip" /><Gap h={low ? 3 : 5} />
       <Txt kind="strong">Lay over it</Txt><Gap h={2} /><Choices testID="v8-over" options={OVERS} value={over} onPick={(x) => setOver(over === x ? 'none' : (x as Over))} /><Gap h={3} />
       <Rise key={over}><Txt>{overLine(knee, over)}</Txt>{over === 'none' ? null : <Txt tone="soft">{NOT_A_CAUSE}</Txt>}</Rise><Gap h={2} />
       <Row wrap gap={5}><Go label="One page for an appointment" onPress={() => nav.go('page')} testID="v8-page" /></Row>{over === 'stairs' ? <Txt kind="small" tone="soft">{FOLLOW.stairs.title}: tinted days are the ones you avoided.</Txt> : null}
