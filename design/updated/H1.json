@@ -1,0 +1,134 @@
+{
+  "code": "H1",
+  "new": true,
+  "title": "Same room, two lights",
+  "state": "ready",
+  "summary": "One Form with two experiences, warm and friendly or cool and clinical, where everything stays in the same place and only the light, words, figure and pace change.",
+  "changes": [
+    "A Friendly | Clinical switch sits in the same spot on every screen. A soft edge of light crosses the room when you use it, and the person keeps moving.",
+    "The first choice is made by looking: drag the light across one workout and see it both ways.",
+    "Both experiences use the same 3D person: in everyday training clothes, or showing the muscles that work.",
+    "In a workout, one cue leads and you choose which. The figure can be tucked away and brought back without losing the set, weight or reps.",
+    "Plan and History say the same thing in two voices: Friendly leads with names and kind words, Clinical leads with the numbers.",
+    "Progress has real charts of weight and minutes, and Clinical also has a night version."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist/h1 (output folder: apps/form/dist/h1)",
+  "screens": [
+    {
+      "title": "Friendly: First choice",
+      "path": "?journey=h1&as=friendly&screen=choose"
+    },
+    {
+      "title": "Clinical: First choice",
+      "path": "?journey=h1&as=clinical&screen=choose"
+    },
+    {
+      "title": "Friendly: Today",
+      "path": "?journey=h1&as=friendly&screen=today"
+    },
+    {
+      "title": "Clinical: Today",
+      "path": "?journey=h1&as=clinical&screen=today"
+    },
+    {
+      "title": "Friendly: Today during a workout",
+      "path": "?journey=h1&as=friendly&screen=today&sets=4"
+    },
+    {
+      "title": "Clinical: Today during a workout",
+      "path": "?journey=h1&as=clinical&screen=today&sets=4"
+    },
+    {
+      "title": "Friendly: Before you start",
+      "path": "?journey=h1&as=friendly&screen=confirm"
+    },
+    {
+      "title": "Clinical: Before you start",
+      "path": "?journey=h1&as=clinical&screen=confirm"
+    },
+    {
+      "title": "Friendly: Working set",
+      "path": "?journey=h1&as=friendly&screen=set"
+    },
+    {
+      "title": "Clinical: Working set",
+      "path": "?journey=h1&as=clinical&screen=set"
+    },
+    {
+      "title": "Friendly: Rest",
+      "path": "?journey=h1&as=friendly&screen=rest"
+    },
+    {
+      "title": "Clinical: Rest",
+      "path": "?journey=h1&as=clinical&screen=rest"
+    },
+    {
+      "title": "Friendly: Finish",
+      "path": "?journey=h1&as=friendly&screen=finish"
+    },
+    {
+      "title": "Clinical: Finish",
+      "path": "?journey=h1&as=clinical&screen=finish"
+    },
+    {
+      "title": "Friendly: Pause and coach",
+      "path": "?journey=h1&as=friendly&screen=coach"
+    },
+    {
+      "title": "Clinical: Pause and coach",
+      "path": "?journey=h1&as=clinical&screen=coach"
+    },
+    {
+      "title": "Friendly: Movement",
+      "path": "?journey=h1&as=friendly&screen=movement&move=back-squat"
+    },
+    {
+      "title": "Clinical: Movement",
+      "path": "?journey=h1&as=clinical&screen=movement&move=back-squat"
+    },
+    {
+      "title": "Friendly: Progress",
+      "path": "?journey=h1&as=friendly&screen=progress"
+    },
+    {
+      "title": "Clinical: Progress",
+      "path": "?journey=h1&as=clinical&screen=progress"
+    },
+    {
+      "title": "Friendly: History",
+      "path": "?journey=h1&as=friendly&screen=history"
+    },
+    {
+      "title": "Clinical: History",
+      "path": "?journey=h1&as=clinical&screen=history"
+    },
+    {
+      "title": "Friendly: Plan",
+      "path": "?journey=h1&as=friendly&screen=plan"
+    },
+    {
+      "title": "Clinical: Plan",
+      "path": "?journey=h1&as=clinical&screen=plan"
+    },
+    {
+      "title": "Friendly: Settings",
+      "path": "?journey=h1&as=friendly&screen=settings"
+    },
+    {
+      "title": "Clinical: Settings",
+      "path": "?journey=h1&as=clinical&screen=settings"
+    },
+    {
+      "title": "Clinical at night: Today",
+      "path": "?journey=h1&as=clinical&light=night&screen=today"
+    },
+    {
+      "title": "Clinical at night: Working set",
+      "path": "?journey=h1&as=clinical&light=night&screen=set"
+    },
+    {
+      "title": "Clinical at night: Progress",
+      "path": "?journey=h1&as=clinical&light=night&screen=progress"
+    }
+  ]
+}

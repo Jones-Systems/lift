@@ -328,6 +328,7 @@
         "apps/form/tests/renderer/foundation-core.test.tsx",
         "apps/form/tests/renderer/gallery-registry.test.tsx",
         "apps/form/tests/renderer/guided-photo.test.tsx",
+        "apps/form/tests/renderer/h1.test.tsx",
         "apps/form/tests/renderer/inline.test.tsx",
         "apps/form/tests/renderer/journey-account-flow.test.tsx",
         "apps/form/tests/renderer/journey-account-support.test.tsx",
