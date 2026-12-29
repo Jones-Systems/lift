@@ -1,7 +1,7 @@
 // Three choices that never touch each other: how Form looks and speaks, how movements are shown, and how much is on screen.
 // Each has its own shape and shows its own example, so they cannot be taken for one another.
 import React from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { setCount } from '../data';
 import { CREDIT, Figure } from '../figure/Figure';
 import { Arrive } from '../motion';
@@ -19,12 +19,12 @@ function Flip({ label, line, on, set, off }: { label: string; line: string; on: 
 }
 
 export function Settings() {
-  const { s, act, skin, advanced, workout } = useForm(), l = useLight(), say = useSay();
+  const { s, act, skin, advanced, workout } = useForm(), l = useLight(), say = useSay(), stack = s.large || useWindowDimensions().width < 370;
   const light = (as: Experience, name: string, sample: string, line: string) => { const own = lightOf(as, s.night), on = s.as === as; return <Press key={as} role="radio" selected={on} label={`${name}. ${line}`} onPress={() => act({ do: 'as', as })} style={[{ flex: 1, padding: space.large, borderRadius: own.round.plate, borderWidth: border.chosen, borderColor: on ? own.action : 'transparent', gap: space.tight }, wash(own.stage), cast(own.shadow)]}>
     <T kind="note" color={own.soft} style={{ fontFamily: own.font.text }}>{line}</T><T kind="head" color={own.ink} style={{ fontFamily: own.font.head, minHeight: size.tile }}>{sample}</T>
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><T kind="label" color={own.action} style={{ fontFamily: own.font.bold }}>{name}</T>{on && <Icon name="check" color={own.action} size={22} />}</View></Press>; };
-  const body = (id: Skin, name: string, line: string) => { const on = skin === id; return <Press key={id} role="radio" selected={on} label={`${name}. ${line}`} onPress={() => act({ do: 'skin', skin: id })} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: l.round.plate, borderWidth: border.chosen, borderColor: on ? l.action : 'transparent', backgroundColor: on ? l.actionSoft : l.well, overflow: 'hidden' }}>
-    <Figure move="reverse-lunge" width={84} height={116} skin={id} still air="none" /><View style={{ flex: 1, paddingRight: space.small }}><T kind="label" color={on ? l.onActionSoft : l.ink}>{name}</T><T kind="small" color={on ? l.onActionSoft : l.soft}>{line}</T></View></Press>; };
+  const body = (id: Skin, name: string, line: string) => { const on = skin === id; return <Press key={id} role="radio" selected={on} label={`${name}. ${line}`} onPress={() => act({ do: 'skin', skin: id })} style={{ flex: 1, flexDirection: stack ? 'column' : 'row', alignItems: 'center', paddingBottom: stack ? space.medium : space.none, borderRadius: l.round.plate, borderWidth: border.chosen, borderColor: on ? l.action : 'transparent', backgroundColor: on ? l.actionSoft : l.well, overflow: 'hidden' }}>
+    <Figure move="reverse-lunge" width={84} height={116} skin={id} still air="none" /><View style={stack ? { alignSelf: 'stretch', paddingHorizontal: space.medium } : { flex: 1, paddingRight: space.small }}><T kind="label" color={on ? l.onActionSoft : l.ink}>{name}</T><T kind="small" color={on ? l.onActionSoft : l.soft}>{line}</T></View></Press>; };
   const much = (id: Detail, name: string) => { const on = s.detail === id; return <Press key={id} role="radio" selected={on} label={name} onPress={() => act({ do: 'detail', detail: id })} style={{ flex: 1, borderRadius: round.touch, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? l.action : 'transparent' }}><T kind="label" color={on ? l.onAction : l.soft}>{name}</T></Press>; };
   return <Screen title="Settings">
     {s.live && <Press label="Back to your workout" onPress={() => act({ do: 'go', screen: s.live!.pausedAt ? 'today' : 'set' })} style={{ flexDirection: 'row', alignItems: 'center', gap: space.cosy, paddingHorizontal: space.page, borderRadius: round.touch, backgroundColor: l.signalSoft }}><View style={{ width: size.dot, height: size.dot, borderRadius: round.line, backgroundColor: l.signal }} /><T kind="note" style={{ flex: 1 }}>{say('Your workout is safe', 'Workout kept')}, {tally(s.live).sets} of {setCount(workout(s.live.workout))} sets done.</T><Icon name="next" color={l.ink} /></Press>}

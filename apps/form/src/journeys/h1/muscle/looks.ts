@@ -34,20 +34,13 @@ export type Look = {
   effort: { main: Ramp; help: Ramp }; /** What shows through a colour that is not solid. Paler than the body in dark mode, or a quiet muscle would only look grey. */ veil: string; /** The same for a colour that starts see-through. */ clear: { main: Ramp; help: Ramp }; /** The same when the hardest moment also gives off light, and the light itself. */ lit: { main: Ramp; help: Ramp; halo: [string, string] };
   /** Colour and strength of the shadow on the floor, and the light that falls round it. A dark floor needs the light, or no shadow can show. */
   shadow: string; shade: number; pool: string;
-  /** Everyday clothes instead of plain shorts. Then no muscle is coloured. */ dress?: { top: string; legs: string; shoe: string; hair: string };
+  /** Everyday clothes instead of plain shorts. Then no muscle is coloured. */ dress?: { shirt: string; legs: string; shoe: string; sole: string; hair: string };
   body: string; shorts: string; /** Strength of the line between resting muscles, 0 to 1. Worked muscles get more. */ seam: number; /** 0 is soft studio light, 1 is hard. */ contrast: number; shine: number;
-  prop: { color: string; flat: number };
+  prop: { steel: string; flat: number };
 };
 export type Build = { id: string; name: string; shape: Shape };
 
-export const LOOKS: Look[] = [
-  { id: 'chart', name: 'Muscle chart', line: 'The gym-poster figure, in soft light', bg: ['#eef6fb', '#d3e5f0'], ink: '#1d2a33', dim: '#566874', primary: '#f0622d', secondary: '#4a97dc', effort: { main: ['#f98075', '#d41920', '#7b0007'], help: ['#7db1fb', '#2976dc', '#0a4185'] },
-    veil: '#d6dbdf', clear: { main: ['#ff6a5f', '#e02a26', '#8a0009'], help: ['#5e9ef8', '#2f7be0', '#0a4590'] }, lit: { main: ['#ff6a5f', '#e02a26', '#98000b'], help: ['#5e9ef8', '#2f7be0', '#09489c'], halo: ['#ff3b30', '#2f86ff'] },
-    shadow: '#2b4252', shade: 0.34, pool: '#000000', body: '#ccd1d5', shorts: '#4a5159', seam: 0.1, contrast: 0.6, shine: 0.12, prop: { color: '#6b7780', flat: 0.1 } },
-  { id: 'evening', name: 'Evening', line: 'The muscle chart for dark mode', bg: ['#1a212a', '#1d252f'], ink: '#eef3f7', dim: '#93a1ae', primary: '#ff7a45', secondary: '#5cb3ff', dark: true, effort: { main: ['#f47f73', '#d02526', '#7d0008'], help: ['#7caef5', '#2f77d7', '#0b4288'] },
-    veil: '#c6ced6', clear: { main: ['#ff6a5f', '#dc2b28', '#8a0009'], help: ['#5e9ef8', '#2f7be0', '#0b4590'] }, lit: { main: ['#ff6a5f', '#dc2b28', '#9c000c'], help: ['#5e9ef8', '#2f7be0', '#0a49a0'], halo: ['#ff3026', '#2a80ff'] },
-    shadow: '#05080b', shade: 0.72, pool: '#27323d', body: '#8f9ba7', shorts: '#38424d', seam: 0.12, contrast: 0.55, shine: 0.14, prop: { color: '#5d6a77', flat: 0.1 } },
-];
+export { LOOKS } from './tokens';
 /** The colours a look uses for a way of showing timing. */
 export function scaleOf(look: Look, show: Show): { main: Ramp; help: Ramp } {
   return show.flat ? { main: [look.primary, look.primary, look.primary], help: [look.secondary, look.secondary, look.secondary] } : show.glow ? look.lit : show.solid < 1 ? look.clear : look.effort;

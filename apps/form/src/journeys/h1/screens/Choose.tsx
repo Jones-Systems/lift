@@ -6,14 +6,14 @@ import { Figure } from '../figure/Figure';
 import { Arrive } from '../motion';
 import { useForm } from '../store';
 import { cast, LightContext, lightOf, useLight, wash, type Experience } from '../theme';
-import { border, fixed, round, size, space, type } from '../tokens';
+import { border, fixed, round, size, space } from '../tokens';
 import { Button, Press, Screen, T, useSay } from '../ui';
 import { Icon } from '../../shared/Icon';
 
 const w = WORKOUTS.squat, first = w.items[0].sets[0];
 /** The same moment of the same workout, as one experience shows it. Each keeps its words on its own side of the room. */
-const Side = memo(function Side({ as, night, width, height }: { as: Experience; night: boolean; width: number; height: number }) {
-  const l = lightOf(as, night), warm = as === 'friendly', words = width < 360 ? 'head' : 'title', col: ViewStyle = { position: 'absolute', width: width * 0.45, [warm ? 'left' : 'right']: 18 };
+const Side = memo(function Side({ as, night, width, height, big }: { as: Experience; night: boolean; big: boolean; width: number; height: number }) {
+  const l = lightOf(as, night), warm = as === 'friendly', words = width < 360 || big ? 'head' : 'title', col: ViewStyle = { position: 'absolute', width: width * 0.45, [warm ? 'left' : 'right']: 18 };
   return <LightContext.Provider value={l}><View style={[{ width, height }, wash(l.stage)]}>
     <View style={{ position: 'absolute', left: (width - 300) / 2, top: space.figureTop }}><Figure move="back-squat" width={300} height={height - 176} skin={warm ? 'person' : 'muscle'} air="none" /></View>
     <View style={[col, { top: space.broad }]}>{warm ? <><T kind="note" soft>Good morning</T><T kind={words}>{w.warm}</T></> : <><T kind="note" soft style={{ textAlign: 'right' }}>{dayShort(TODAY)}, {monthDay(TODAY)}</T><T kind={words} style={{ textAlign: 'right' }}>{w.name}</T></>}</View>
@@ -32,8 +32,8 @@ export function Choose() {
   return <Screen tabs={false} foot={<Button testID="choose-start" label={s.as === 'friendly' ? 'Start with Friendly' : 'Start with Clinical'} onPress={() => act({ do: 'go', screen: 'today' })} />}>
     <T kind="title" style={{ marginTop: -space.hair }}>{say('Which feels like you?', 'Which suits you?')}</T>
     <View style={{ marginHorizontal: -space.page, height, overflow: 'hidden' }} {...pan.panHandlers} testID="room">
-      <Side as="friendly" night={false} width={width} height={height} />
-      <View style={[{ position: 'absolute', top: 0, bottom: 0, left: edge - 16, width: width - edge + 16, overflow: 'hidden' }, Platform.OS === 'web' && { maskImage: 'linear-gradient(90deg, transparent, #000 32px)' } as never]}><View style={{ marginLeft: space.page - edge }}><Side as="clinical" night={s.night} width={width} height={height} /></View></View>
+      <Side as="friendly" night={false} big={s.large} width={width} height={height} />
+      <View style={[{ position: 'absolute', top: 0, bottom: 0, left: edge - 16, width: width - edge + 16, overflow: 'hidden' }, Platform.OS === 'web' && { maskImage: 'linear-gradient(90deg, transparent, #000 32px)' } as never]}><View style={{ marginLeft: space.page - edge }}><Side as="clinical" night={s.night} big={s.large} width={width} height={height} /></View></View>
       <View accessible accessibilityRole="adjustable" accessibilityLabel="Edge between Friendly and Clinical" accessibilityValue={{ min: 0, max: 100, now: Math.round(at * 100) }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={e => hold(Math.min(0.94, Math.max(0.06, at + (e.nativeEvent.actionName === 'increment' ? 0.1 : -0.1))))}
         {...(Platform.OS === 'web' ? { tabIndex: 0, onKeyDown: (e: { key: string }) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') hold(Math.min(0.94, Math.max(0.06, at + (e.key === 'ArrowRight' ? 0.06 : -0.06)))); } } as object : {})}
         style={[{ position: 'absolute', left: edge - 28, bottom: space.medium, width: size.control, height: size.touch, borderRadius: round.touch, backgroundColor: fixed.knob, alignItems: 'center', justifyContent: 'center', flexDirection: 'row' }, cast(fixed.knobShadow), Platform.OS === 'web' && { cursor: 'ew-resize' } as never]}><Icon name="back" color={fixed.knobInk} size={18} /><Icon name="next" color={fixed.knobInk} size={18} /></View>

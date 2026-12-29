@@ -1,6 +1,6 @@
 // What the record screens read. Every figure comes from the finished sessions, and each session is split into its exercises and
 // sets so that the parts always add up to the session's own total, to the pound.
-import { DAY, monthDay, monthName, monthShort, MOVES, setLb, TODAY, WORKOUTS, type Item, type Session, type SetPlan } from '../../data';
+import { DAY, monthDay, monthName, monthShort, MOVES, setLb, TODAY, WORKOUTS, type Session, type SetPlan } from '../../data';
 
 export type Part = { move: string; sets: SetPlan[] };
 /** Each exercise belongs to one area only, the one its first muscle is in, so areas add up to the whole. */
@@ -13,7 +13,7 @@ export const partLb = (p: Part) => sumLb(p.sets);
 /** The exercises and sets of one session. A session that kept its sets shows those. */
 export function partsOf(x: Session): Part[] {
   let parts = split.get(x);
-  if (!parts) { parts = (x as Session & { items?: Item[] }).items ?? fit(x); split.set(x, parts); }
+  if (!parts) { parts = x.items ?? fit(x); split.set(x, parts); }
   return parts;
 }
 /** The sample year keeps totals only, so its weights are worked out from the plan in steps of 2.5 lb until they match the total. */
@@ -39,6 +39,8 @@ export type Slice = { by: 'all' | 'workout' | 'area' | 'move'; is: string };
 export const ALL: Slice = { by: 'all', is: '' };
 /** The weight of one session that belongs to the slice. */
 export const lbIn = (x: Session, f: Slice) => f.by === 'all' ? x.lb : f.by === 'workout' ? (x.workout === f.is ? x.lb : 0) : partsOf(x).reduce((n, p) => n + ((f.by === 'area' ? areaOf(p.move) : p.move) === f.is ? partLb(p) : 0), 0);
+
+export const setsIn = (x: Session, f: Slice) => f.by === 'all' ? x.sets : f.by === 'workout' ? (x.workout === f.is ? x.sets : 0) : partsOf(x).reduce((n, p) => n + ((f.by === 'area' ? areaOf(p.move) : p.move) === f.is ? p.sets.length : 0), 0);
 
 export type Bucket = { from: number; /** Not included. */ to: number; name: string; tick: string; dates: string; now: boolean; sessions: Session[] };
 const sundayOf = (at: number) => at - new Date(at).getUTCDay() * DAY;

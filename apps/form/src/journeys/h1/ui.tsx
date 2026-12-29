@@ -10,7 +10,7 @@ export type Kind = keyof typeof type;
 const HEADS: Kind[] = ['hero', 'title', 'head'], NUMBERS: Kind[] = ['giant', 'big', 'clock', 'number'], STRONG: Kind[] = ['label', 'button', 'tab'];
 /** All text. The light picks the lettering, the kind picks the size. */
 export function T({ kind = 'body', color, soft, center, style, children, ...rest }: TextProps & { kind?: Kind; color?: string; soft?: boolean; center?: boolean; style?: StyleProp<TextStyle> }) {
-  const light = useLight(), { s } = useForm(), { fontSize, lineHeight } = type[kind], k = s.large ? fontSize > 50 ? 1.05 : fontSize > 30 ? 1.14 : 1.22 : 1, cool = light.id === 'clinical';
+  const light = useLight(), { s } = useForm(), { fontSize, lineHeight } = type[kind], k = s.large ? fontSize > 50 || kind === 'tab' ? 1.05 : fontSize > 30 ? 1.14 : 1.22 : 1, cool = light.id === 'clinical';
   const family = HEADS.includes(kind) ? light.font.head : NUMBERS.includes(kind) ? light.font.number : STRONG.includes(kind) ? light.font.strong : light.font.text;
   return <Text {...rest} accessibilityRole={rest.accessibilityRole ?? (kind === 'hero' || kind === 'title' ? 'header' : undefined)}
     style={[{ fontFamily: family, fontSize: fontSize * k, lineHeight: lineHeight * k, color: color ?? (soft ? light.soft : light.ink), letterSpacing: cool && fontSize > 24 ? -fontSize * 0.022 : fontSize > 30 ? -0.5 : 0, textAlign: center ? 'center' : undefined }, NUMBERS.includes(kind) && tabular, style]}>{children}</Text>;

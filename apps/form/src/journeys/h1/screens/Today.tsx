@@ -5,7 +5,7 @@ import { Figure } from '../figure/Figure';
 import { Arrive, Num, useNow, useRun, useSeen } from '../motion';
 import { elapsed, entry, key, tally, useForm } from '../store';
 import { cast, useLight, wash } from '../theme';
-import { border, fixed, round, size, space, type } from '../tokens';
+import { round, share, size, space } from '../tokens';
 import { Button, Plate, Press, Screen, T, useSay } from '../ui';
 import { Icon } from '../../shared/Icon';
 
@@ -52,7 +52,7 @@ export function Today() {
         <View style={{ position: 'absolute', right: -space.roomy, bottom: -space.small }}><Figure move={item.move} width={Math.round(width * 0.62)} height={figure} air="none" turn /></View>
         <View style={{ width: during ? '46%' : say('100%', '52%'), gap: space.tight }} pointerEvents="none">
           {during ? <><T kind="note" soft>{live.pausedAt ? 'Paused at' : say('You have been going for', 'Elapsed')}</T><T kind="clock" accessibilityLabel={`${clock(elapsed(live, now))} minutes`}>{clock(elapsed(live, now))}</T><T kind="head">{MOVES[item.move].name}</T><T kind="label">Set {at!.set + 1} of {item.sets.length}</T><T soft>{entry(live, w, at).reps} reps, {load(entry(live, w, at))}</T></>
-            : say(<><T kind="note" soft>{when}</T><T kind={tight ? 'title' : 'hero'}>{w.warm}</T><T soft style={{ marginTop: space.snug, width: '42%' }}>{w.name}, about {w.minutes} minutes.</T></>,
+            : say(<><T kind="note" soft>{when}</T><T kind={tight ? 'title' : 'hero'}>{w.warm}</T><T soft style={{ marginTop: space.snug, width: share.beside }}>{w.name}, about {w.minutes} minutes.</T></>,
               <><T kind="note" soft>{when}</T><View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.snug }}><Num kind="big" text={String(w.minutes)} /><T kind="label" soft>min</T></View><T kind="head">{w.name}</T><T soft>{w.items.length} exercises, {setCount(w)} sets</T></>)}
         </View>
       </View>
@@ -63,7 +63,7 @@ export function Today() {
     </View></Arrive>
     : <Arrive key={day}><Plate tone="stage" style={{ gap: space.cosy }}><T kind="note" soft>{when}</T><T kind="title">{doneToday ? say('That’s today done', 'Today is complete') : past.length ? say('You showed up', 'Done') : say('A day to yourself', 'Nothing planned')}</T>
       {past.map(x => <View key={x.id} style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.cosy }}><T kind="label" style={{ flexShrink: 1 }}>{WORKOUTS[x.workout].name}</T><T soft>{x.minutes} min, {commas(x.lb)} lb</T></View>)}
-      {past.length ? <Button tone="soft" label="Open in history" onPress={() => act({ do: 'go', screen: 'history' })} /> : <T soft>{say('Rest, walk, or enjoy a six minute exercise snack.', 'Next planned workout is below.')}</T>}</Plate></Arrive>}
+      {past.length ? <Button tone="soft" label="Open in history" onPress={() => act({ do: 'go', screen: 'history' })} /> : <T soft>{day < TODAY ? say('A quiet day. That is part of it too.', 'No workout logged.') : say('Rest, walk, or enjoy a six minute exercise snack.', 'Next planned workout is below.')}</T>}</Plate></Arrive>}
     <Arrive order={1}><Group /></Arrive>
     <Arrive order={2}><Press label={`Next, ${dayName(next.at)}, ${WORKOUTS[next.workout].name}`} onPress={() => act({ do: 'go', screen: 'plan', workout: s.pick })} style={{ flexDirection: 'row', alignItems: 'center', gap: space.large, paddingHorizontal: space.snug }}>
       <View style={{ width: size.tile, height: size.control, borderRadius: l.id === 'friendly' ? 26 : 16, backgroundColor: l.actionSoft, alignItems: 'center', justifyContent: 'center' }}><T kind="tab" color={l.onActionSoft}>{dayShort(next.at)}</T><T kind="button" color={l.onActionSoft}>{dayNumber(next.at)}</T></View>

@@ -56,7 +56,7 @@ export function Num({ text, kind = 'number', color, style }: { text: string; kin
 const LAND: CSSAnimationKeyframes = { from: { opacity: fade.arriving, transform: [{ scale: 1.16 }, { translateY: -6 }] }, '60%': { opacity: 1, transform: [{ scale: 0.98 }, { translateY: 1 }] }, to: { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }] } };
 function Roll({ to, seen, at, kind, color, style }: { to: string; seen: boolean; at: number; kind: Kind; color?: string; style?: StyleProp<TextStyle> }) {
   const digit = /\d/.test(to), n = Number(to), [h, setH] = useState(0), last = useRef<number | null>(null);
-  if (!digit) return <T kind={kind} color={color} style={style}>{to}</T>;
+  if (!digit) return <T kind={kind} color={color} style={[style, { fontVariant: [] }]}>{to}</T>;
   const show = seen ? n : last.current ?? Math.max(0, n - 3); if (seen) last.current = n;
   return <View style={{ overflow: 'hidden', height: h || undefined }} importantForAccessibility="no-hide-descendants" aria-hidden>
     <T kind={kind} color={color} style={[style, { opacity: 0 }]} onLayout={e => setH(e.nativeEvent.layout.height)}>0</T>

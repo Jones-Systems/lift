@@ -27,7 +27,7 @@ const friendly: Light = {
   plate: '#ffffff', tint: '#ddf3f5', well: '#f3f0e6', stage: 'linear-gradient(155deg, #fff3d6 0%, #ffe7b3 100%)',
   ink: '#193d38', soft: '#4c6660', action: '#0b6957', onAction: '#ffffff', actionSoft: '#ddf3f5', onActionSoft: '#0b5749',
   signal: '#0b6957', signalSoft: '#d6eee6', onSignal: '#ffffff',
-  mark: '#0b6957', markSoft: '#a9d8d5', track: '#ece8db',
+  mark: '#0b6957', markSoft: '#4f9c96', track: '#ece8db',
   edge: 'rgba(25,61,56,0.10)', shadow: '0 10px 30px rgba(120,92,28,0.10)', scrim: 'rgba(43,38,20,0.42)',
   round: { plate: 30, inner: 22, button: 999 },
   font: { head: 'Bricolage700', text: 'AtkinsonNext400', strong: 'AtkinsonNext600', bold: 'AtkinsonNext700', number: 'Bricolage700' },
@@ -39,8 +39,8 @@ const clinical: Light = {
   page: 'linear-gradient(168deg, #f6fafc 0%, #e6eef4 46%, #d8e3eb 100%)', pageFlat: '#e9f0f5',
   plate: '#ffffff', tint: '#edf3f8', well: '#dce6ee', stage: 'linear-gradient(160deg, #fbfdfe 0%, #dfe9f1 58%, #cddae5 100%)',
   ink: '#16293a', soft: '#475d6e', action: '#1f4b68', onAction: '#ffffff', actionSoft: '#d6e3ec', onActionSoft: '#1b425c',
-  signal: '#c03a22', signalSoft: '#f7e4df', onSignal: '#ffffff',
-  mark: '#2f6688', markSoft: '#a7c0d1', track: '#d3dfe8',
+  signal: '#a5301a', signalSoft: '#f7e4df', onSignal: '#ffffff',
+  mark: '#2f6688', markSoft: '#6d94ae', track: '#d3dfe8',
   edge: 'rgba(31,75,104,0.13)', shadow: '0 1px 0 #ffffff inset, 0 8px 24px rgba(35,66,92,0.10)', scrim: 'rgba(16,32,46,0.46)',
   round: { plate: 24, inner: 16, button: 18 }, font: steelFont,
 };
@@ -50,7 +50,7 @@ const night: Light = {
   plate: '#1f2d3a', tint: '#263747', well: '#17232e', stage: 'linear-gradient(160deg, #2a3b4b 0%, #1d2a36 60%, #18242f 100%)',
   ink: '#ecf3f8', soft: '#a9bccb', action: '#a5cde6', onAction: '#0f2231', actionSoft: '#2d4357', onActionSoft: '#cfe5f3',
   signal: '#ff9078', signalSoft: '#47302f', onSignal: '#2a0f09',
-  mark: '#86b9d8', markSoft: '#45637a', track: '#2c3e4e',
+  mark: '#86b9d8', markSoft: '#5e88a5', track: '#2c3e4e',
   edge: 'rgba(165,205,230,0.16)', shadow: '0 1px 0 rgba(255,255,255,0.05) inset, 0 10px 26px rgba(0,0,0,0.28)', scrim: 'rgba(5,10,15,0.62)',
 };
 
