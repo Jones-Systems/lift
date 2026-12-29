@@ -46,7 +46,7 @@ function Over({ head, button, children }: { head?: ReactNode; button: ReactNode;
 }
 
 function Session({ items, name, onLeave, onFinished, initial, fits, start = null }: Props) {
-  const { c, calm, stacked, openSheet, closeSheet } = useUi(), insets = useSafeAreaInsets(), { height } = useWindowDimensions(), short = height < 700;
+  const { scale, c, calm, stacked, openSheet, closeSheet } = useUi(), insets = useSafeAreaInsets(), { height } = useWindowDimensions(), short = height < 700;
   const [opened] = useState(() => (initial === 'rest' ? { ...sampleWork(items, 'rest'), phase: 'rest' as Phase } : initial === 'finish' || initial === 'history' ? { ...sampleWork(items, 'all'), phase: initial as Phase } : { work: begin(items), change: null, seconds: 0, phase: 'set' as Phase }));
   const [work, setWork] = useState(opened.work), [phase, setPhase] = useState<Phase>(opened.phase), [at, setSpot] = useState<Spot>({ i: 0, s: 0 }), [change, setChange] = useState<Change | null>(opened.change);
   const [seconds, setSeconds] = useState(opened.seconds), [left, setLeft] = useState<number>(TIME.rest), [paused, setPaused] = useState(false), [summary, setSummary] = useState<WorkoutSummary | null>(() => (opened.phase === 'finish' || opened.phase === 'history' ? summarize(name, opened.work, opened.seconds) : null));
@@ -135,7 +135,7 @@ function Session({ items, name, onLeave, onFinished, initial, fits, start = null
             <View>
               <T role="small" tone="soft">{`Next, ${where.toLowerCase()}`}</T>
               <T role="heading">{v.name}</T>
-              <View style={s.dose}><Roll value={set.reps * 1000 + (set.load ?? 0)} text={`${set.reps} ${unit}, ${loadWords(set.variant, set.load)}`} role="strong" tone="light" />{was ? <T role="small" tone="soft">{was}</T> : null}</View>
+              <View style={s.dose}>{scale > 1.3 ? <T role="strong" tone="light" style={s.shrink}>{`${set.reps} ${unit}, ${loadWords(set.variant, set.load)}`}</T> : <Roll value={set.reps * 1000 + (set.load ?? 0)} text={`${set.reps} ${unit}, ${loadWords(set.variant, set.load)}`} role="strong" tone="light" />}{was ? <T role="small" tone="soft">{was}</T> : null}</View>
             </View>
             {change ? <Changed text={change.say} onUndo={undoChange} /> : <T role="small" tone="soft">{`Remember: ${v.cues[0].replace(/^./, (x) => x.toLowerCase())}.`}</T>}
             {change?.at ? <T role="small" tone="soft" testID="why-rest-fixed">{`A fixed plan: ${FIXED_PLAN.sets} × ${FIXED_PLAN.reps} again, whatever you said.`}</T> : null}

@@ -109,9 +109,14 @@ describe('ON19 flow', () => {
 
   test('the plan needs consent, and every screen opens directly', async () => {
     const view = await render(<OnboardingWhy state="honest" />);
-    expect(screen.getByTestId('why-continue').props.accessibilityState.disabled).toBe(true);
+    // Without consent a tap only brings the line into view. It never opens the plan.
+    expect(screen.getByText('Please confirm the line above')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('why-continue'));
+    expect(screen.queryByTestId('why-plan')).toBeNull();
+    expect(screen.getByTestId('why-agree')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('why-agree'));
-    expect(screen.getByTestId('why-continue').props.accessibilityState.disabled).toBe(false);
+    await fireEvent.press(screen.getByTestId('why-continue'));
+    expect(screen.getByTestId('why-plan')).toBeTruthy();
     for (const id of SCREENS) { await view.rerender(<OnboardingWhy key={id} state={id} />); expect(screen.getByTestId('onboarding-why')).toBeTruthy(); }
     expect(EMPTY.agreed).toBe(false);
   });

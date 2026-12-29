@@ -107,7 +107,7 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
       </ScrollView></Reveal.Provider>
       <OnField>
         <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, height < 700 ? S.m : S.l) }]}>
-          <Button testID="why-continue" label={missing ?? (at === 'welcome' ? 'Begin' : at === 'honest' ? 'See my plan' : 'Continue')} disabled={!!missing} onPress={() => go(SCREENS[index + 1])} />
+          <Button testID="why-continue" label={missing ?? (at === 'welcome' ? 'Begin' : at === 'honest' ? 'See my plan' : 'Continue')} disabled={!!missing && at !== 'honest'} waits={!!missing} onPress={() => (missing ? scroll.current?.scrollToEnd({ animated: !calm }) : go(SCREENS[index + 1]))} />
         </View>
       </OnField>
     </View>

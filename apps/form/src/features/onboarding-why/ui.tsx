@@ -72,17 +72,18 @@ export const Title = ({ children, style }: { children: ReactNode; style?: StyleP
 
 /* ---------------- buttons ---------------- */
 
-export function Button({ label, say, on, onPress, kind = 'main', icon, disabled, testID, style }: {
-  label: string; /** What a reader says, when the label is only a mark. */ say?: string; /** For a button that stays pressed. */ on?: boolean; onPress: () => void; /** `main` is the cream button on green or the green one on paper; `plain` is words only. */ kind?: 'main' | 'second' | 'plain'; icon?: IconName; disabled?: boolean; testID?: string; style?: StyleProp<ViewStyle>;
+export function Button({ label, say, on, onPress, kind = 'main', icon, disabled, waits, testID, style }: {
+  label: string; /** Looks like it can’t go on yet, but a tap shows what is missing. */ waits?: boolean; /** What a reader says, when the label is only a mark. */ say?: string; /** For a button that stays pressed. */ on?: boolean; onPress: () => void; /** `main` is the cream button on green or the green one on paper; `plain` is words only. */ kind?: 'main' | 'second' | 'plain'; icon?: IconName; disabled?: boolean; testID?: string; style?: StyleProp<ViewStyle>;
 }) {
   const { c } = useUi(), field = useField();
   const back = kind === 'main' ? (field ? c.light : c.green) : kind === 'second' ? (field ? c.fieldRaised : c.quiet) : 'transparent';
   const ink = kind === 'main' ? (field ? c.onLight : c.onGreen) : field ? c.onField : c.ink;
+  const quiet = disabled || waits;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={say ?? label} accessibilityState={{ disabled: !!disabled, ...(on === undefined ? null : { selected: on }) }} {...(on === undefined ? null : { 'aria-pressed': on } as object)} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [kind === 'plain' ? s.plain : s.button, { backgroundColor: back, opacity: pressed ? 0.82 : 1 }, disabled && { backgroundColor: field ? c.fieldRaised : c.quiet }, style]}>
-      <T role="strong" color={disabled ? (field ? c.onFieldSoft : c.soft) : ink} style={[s.center, kind === 'plain' && s.underline]}>{label}</T>
-      {icon ? <Icon name={icon} size="inline" color={disabled ? (field ? c.onFieldSoft : c.soft) : ink} /> : null}
+      style={({ pressed }) => [kind === 'plain' ? s.plain : s.button, { backgroundColor: back, opacity: pressed ? 0.82 : 1 }, quiet && { backgroundColor: field ? c.fieldRaised : c.quiet }, style]}>
+      <T role="strong" color={quiet ? (field ? c.onFieldSoft : c.soft) : ink} style={[s.center, kind === 'plain' && s.underline]}>{label}</T>
+      {icon ? <Icon name={icon} size="inline" color={quiet ? (field ? c.onFieldSoft : c.soft) : ink} /> : null}
     </Pressable>
   );
 }
