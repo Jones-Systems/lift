@@ -165,7 +165,7 @@ div.a-coach{animation:a-rise .3s ease-out}
 /* Moves */
 .a[data-screen=moves]{background:radial-gradient(90% 46% at 50% 42%,#fff6df,transparent 74%),linear-gradient(#dfeae7,var(--paper) 78%)}
 .a-moves{display:flex;flex:1;flex-direction:column;min-height:0;padding-top:calc(var(--u)*10)}
-.a-moves .a-fig{flex:1;min-height:calc(var(--u)*220);margin:0 calc(var(--u)*-20);cursor:grab}
+.a-moves .a-fig{flex:1;min-height:calc(var(--u)*(520 - 300*var(--t)));margin:0 calc(var(--u)*-20);cursor:grab}
 .a-turn{display:flex;align-items:center;justify-content:space-between;margin:calc(var(--u)*-10) calc(var(--u)*-6) 0;font-size:calc(var(--u)*15*var(--t));color:var(--soft)}
 .a-muscles{display:flex;flex-wrap:wrap;gap:0 calc(var(--u)*14);margin-right:calc(var(--u)*-10)}
 .a-muscles p>span{display:block;font-size:calc(var(--u)*15*var(--t));color:var(--soft)}

@@ -1,6 +1,8 @@
 /* Out of the screen: four scenes, each with its own tone and its own arrangement. In each, one part of the app leaves the phone. */
 @property --cut{syntax:"<length-percentage>";inherits:true;initial-value:140%}
 .hf-out-of-the-screen{background:var(--paper)}
+.hf-out-of-the-screen [data-live][hidden]{display:none}
+.os-end-plain{max-width:34em;margin:0}
 .os-scene{--tone:#dfeae7;--next:var(--paper);--say:var(--soft);position:relative;background:var(--tone);color:var(--ink);overflow:clip}
 /* From one tone to the next there is only a change of light. */
 .os-scene::after{content:"";display:block;height:clamp(110px,20svh,220px);background:linear-gradient(in oklab,var(--tone),var(--next))}
@@ -29,24 +31,29 @@
 .os-part .a-turn,.os-next,.os-two,.os-part .a-seg,.os-part .a-head,.os-part .a-chart small{transition:opacity .3s ease .42s}
 .os-scene:is([data-where=in],[data-where=returning]) :is(.os-part .a-turn,.os-next,.os-two,.os-part .a-seg,.os-part .a-head,.os-part .a-chart small){opacity:0;transition:opacity .16s}
 
-/* The place it left behind keeps the screen's own light and a few quiet words. */
-.os-scene:not([data-where=in]) .os-phone :is(.a-moves .a-fig,.a-rest .a-clock,.a-log>.a-coach:last-child,.a-progress .a-chart){position:relative;color:transparent}
-.os-scene:not([data-where=in]) .os-phone :is(.a-moves .a-fig,.a-progress .a-chart,.a-log>.a-coach:last-child)>*{visibility:hidden}
-.os-scene:not([data-where=in]) .os-phone :is(.a-moves .a-fig,.a-rest .a-clock,.a-log>.a-coach:last-child,.a-progress .a-chart)::after{content:"Out on the page";position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);font:400 calc(var(--u)*15)/1.2 var(--text);letter-spacing:0;animation:os-word .4s ease .5s both}
+/* The place it left behind keeps the screen's own light and a few quiet words. Everything else in the phone stays, on every screen. */
+.os-scene:not([data-where=in]) .os-phone :is(.os-person .a-moves .a-fig,.os-rest .a-rest .a-clock,.os-coach .a-log>.a-coach:last-child,.os-chart .a-progress .a-chart){position:relative;color:transparent}
+.os-scene:not([data-where=in]) .os-phone :is(.os-person .a-moves .a-fig,.os-chart .a-progress .a-chart,.os-coach .a-log>.a-coach:last-child)>*{visibility:hidden}
+.os-scene:is([data-where=leaving],[data-where=out]) .os-phone :is(.os-person .a-moves .a-fig,.os-rest .a-rest .a-clock,.os-coach .a-log>.a-coach:last-child,.os-chart .a-progress .a-chart)::after{content:"Out on the page";position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);font:400 calc(var(--u)*15)/1.2 var(--text);letter-spacing:0;animation:os-word .4s ease .5s both}
 .os-rest:not([data-where=in]) .os-phone .a-rest .a-clock::after{place-items:center start;color:#dfe9e3}
 .os-coach:not([data-where=in]) .os-phone .a-log>.a-coach:last-child::after{place-items:start}
 @keyframes os-word{from{opacity:0}}
+@keyframes os-pass{12%,68%{opacity:0}}
 .os-person:not([data-where=in]) .os-phone .a-turn{visibility:hidden}
 
-/* Put it back, pause, replay */
+/* Put it back, pause, replay. Nothing is offered before it works. */
+body:not(.is-ready) .os-bar{visibility:hidden}
 .os-bar{z-index:4;min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;font-size:16px}
 .os-lift{display:inline-flex;align-items:center;min-height:44px;padding:0 18px 0 14px;border:0;border-radius:22px;background:rgba(255,255,255,.72);color:var(--ink);font:600 16px/1 var(--text);cursor:pointer}
 .os-lift:hover{background:#fff}
 .os-lift[hidden]{display:none}
 .os-lift span{display:inline-flex;align-items:center;gap:8px}
+@media(scripting:none){.os-rest{--light:.6}}
 .os-scene:is([data-where=in],[data-where=returning]) .os-when-out,.os-scene:is([data-where=leaving],[data-where=out]) .os-when-in{display:none}
 .os-bar .hf-controls:not([hidden]){display:contents}
 .os-bar .hf-controls p{flex-basis:auto;margin-left:10px;text-align:left;color:var(--say);opacity:1}
+/* On the dark page the phone keeps a clear edge. */
+.os-rest .hf-phone{background:#29433e;box-shadow:0 0 0 1.5px rgba(251,248,238,.34),0 26px 60px -20px rgba(0,0,0,.6)}
 .os-rest .os-bar{justify-self:start;margin-left:-6px;padding:5px 20px 5px 6px;border-radius:28px;background:#12332f;color:#fbf8ee}
 .os-rest .os-lift{background:#2d4d48;color:#fbf8ee}
 .os-rest .os-lift:hover{background:#3b5b56}
@@ -54,19 +61,26 @@
 /* 1. The person */
 .os-person .os-part .os-a{display:flex;flex-direction:column;height:100%}
 .os-person .os-part .a-fig{flex:1;min-height:0;cursor:grab}
+/* On its way it passes over the words and the phone without catching a tap meant for them. */
+.os-person:not([data-where=out]) .os-slot,.os-person:not([data-where=out]) .os-slot canvas{pointer-events:none!important}
 .os-person .os-part .a-turn{justify-content:center;gap:10px;margin:0;font-size:16px;color:var(--soft)}
 .os-person .os-part .a-turn .a-icon{background:rgba(255,255,255,.7);color:#193d38}
-.os-more .a-muscles{gap:6px 26px}
-.os-more .a-muscles p>span{font-size:16px}
+/* Every movement has the same height here, so choosing one never pushes the buttons down. */
+.os-more .a-muscles{flex-wrap:nowrap;gap:0 17px;margin-right:-16px}
+.os-more .a-muscles p{flex:0 1 auto;display:grid;grid-template-columns:repeat(2,auto);justify-content:start;column-gap:2px}
+.os-more .a-muscles p:first-child{flex-shrink:0}
+.os-more .a-muscles p>span{grid-column:1/-1;font-size:16px;white-space:nowrap}
+.os-more .a-muscle.a-muscle{height:44px;min-height:44px;min-width:44px;margin:0 0 0 -8px;padding:0 8px;font-size:clamp(17px,1.25vw,18px);line-height:1.05;text-align:left}
+.os-more .a-muscle.a-muscle+.a-muscle{margin-left:0}
 .os-more .a-pick{flex-wrap:wrap;margin:12px 0 0;padding:0;overflow:visible}
-.os-more .a-chip{background:rgba(255,255,255,.62)}
-.os-more .a-chip:hover{background:#fff}
+.os-more .a-chip:not([aria-pressed=true]){background:rgba(255,255,255,.62)}
+.os-more .a-chip:not([aria-pressed=true]):hover{background:#fff}
 
 /* 2. The rest */
 .os-rest .os-part .os-a{--ink:#fbf8ee;--soft:#c2d3cc;--green:#ffe7b3}
 .a .os-clock{width:max-content;margin-left:-.03em;font:700 var(--clock)/.92 var(--head);letter-spacing:-.045em;font-variant-numeric:tabular-nums}
 .a .os-clock.is-word{width:fit-content;font-size:calc(var(--clock)*.36);line-height:1;letter-spacing:-.03em;text-wrap:balance;padding:.2em 0 .3em}
-.os-next{font-size:clamp(18px,1.5vw,22px);line-height:1.35;text-wrap:balance}
+.os-next{font-size:clamp(18px,1.5vw,22px);line-height:1.35;text-wrap:pretty}
 .os-two{display:flex;flex-wrap:wrap;gap:12px;margin-top:clamp(14px,2.4svh,24px)}
 .os-two button.a-main,.os-two button.a-quiet{flex:0 1 auto;width:auto;min-height:60px;padding:10px 30px;border-radius:30px;font-size:19px}
 .os-two button.a-main{background:#fbf8ee;color:#12332f}
@@ -77,14 +91,14 @@
 /* 3. The coach's answer */
 .os-coach .os-part .a-coach{max-width:none;animation:none}
 .os-or{margin-bottom:8px;font-size:16px;color:var(--soft)}
-.os-coach .os-more .a-chip{background:rgba(255,255,255,.75)}
+.os-coach .os-more .a-chip:not([aria-pressed=true]):not(:hover){background:rgba(255,255,255,.75)}
 
 /* 4. The chart */
 .os-chart .os-part .os-a{display:grid;height:100%}
 .os-chart .os-part .a-seg{margin:0;background:rgba(25,61,56,.1)}
 .os-chart .os-part .a-seg button{padding-inline:18px;font-size:17px;white-space:nowrap}
 .os-chart .os-part .a-head{padding:0;font-size:18px}
-.os-chart .os-part .a-big{font-size:clamp(46px,6vw,88px)}
+.os-chart .os-part .a-big{font-size:clamp(46px,6vw,72px);line-height:1.1}
 .os-chart .os-part .a-chart{min-height:0;margin:0}
 .os-chart .os-part .a-chart button{padding:0 4px}
 .os-chart .os-part .a-chart i{border-radius:8px 8px 2px 2px}
@@ -94,7 +108,7 @@
 @media(min-width:1040px){
   .os-stage{display:grid;padding:104px var(--gut) 36px}
   .os-person .os-stage{--pw:min(20.5vw,(100svh - 210px)/2.06,310px);height:max(100svh,660px);grid-template:"words slot phone" auto "more slot phone" 1fr "bar bar bar" auto/minmax(300px,27vw) minmax(0,1fr) auto;column-gap:24px;align-items:start}
-  .os-person .os-slot{align-self:stretch;margin:-64px -7vw 0 -9vw}
+  .os-person .os-slot{align-self:stretch;margin:-64px -10px 0}
   .os-person .os-more{margin-top:26px}
   .os-person .os-phone{align-self:center;justify-self:end}
   .os-bar{margin-top:16px}
@@ -114,8 +128,10 @@
   .os-chart .os-phone{align-self:center}
   .os-chart .os-slot{align-self:stretch;margin-top:20px}
   .os-chart .os-part .os-a{grid-template:"head seg" auto "chart chart" minmax(0,1fr)/1fr auto;gap:14px 30px}
-  .os-chart .os-part .a-seg{grid-area:seg;align-self:end;min-width:440px}
-  .os-chart .os-part .a-head{grid-area:head}
+  /* One line each, whatever is chosen, so the chart below never moves. The last line may run on under the switch. */
+  .os-chart .os-part .a-seg{grid-area:seg;align-self:end;min-width:clamp(350px,31vw,440px);margin-bottom:36px}
+  .os-chart .os-part .a-head{grid-area:head;min-width:0;line-height:27px;white-space:nowrap}
+  .os-chart .os-part .a-big{font-size:clamp(46px,4.9vw,74px)}
   .os-chart .os-part .a-chart{grid-area:chart}
 }
 @media(min-width:1040px){.os-words{grid-area:words}.os-slot{grid-area:slot}.os-more{grid-area:more}.os-bar{grid-area:bar}.os-phone{grid-area:phone}}
@@ -134,69 +150,85 @@
 /* Phones and tablets */
 @media(max-width:1039px){
   .os-stage{--pw:min(352px,90vw);display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;padding:60px var(--gut) 20px}
-  .os-words{width:100%}
+  .os-stage>*{grid-column:1}
+  .os-words{grid-row:1;width:100%}
   .os-words p{margin-top:8px;font-size:17px;line-height:1.36}
   .os-phone{--ph:calc(var(--pw)*1.86)}
-  .os-bar{justify-content:center;margin-top:6px}
-  /* While its part is inside, the phone stands right under the words. It sinks below as the part comes out, and the buttons wait until both have passed. */
+  /* The controls hold still at the lower edge while their scene is in view. */
+  .os-stage>.os-bar{position:sticky;bottom:max(10px,env(safe-area-inset-bottom));grid-area:1/1/-1/2;align-self:end;justify-self:center;display:grid;grid-template-columns:repeat(3,auto);max-width:100%;margin:0;padding:4px 6px;border-radius:30px;background:color-mix(in srgb,var(--tone) 34%,#fff);box-shadow:0 1px 2px rgba(25,61,56,.14),0 12px 30px -10px rgba(25,61,56,.4)}
+  .os-lift{background:color-mix(in srgb,var(--tone) 86%,#193d38)}
+  .os-lift:hover{background:color-mix(in srgb,var(--tone) 94%,#193d38)}
+  .os-bar button.os-lift,.os-bar .hf-controls button{padding:0 10px;white-space:nowrap}
+  .os-bar button.os-lift{padding:0 15px 0 11px}
+  .os-bar button span{gap:6px}
+  .os-bar svg{width:20px;height:20px}
+  .os-bar .hf-controls p{display:none}
+  .os-stage>.os-bar:has([data-controls][hidden]){position:relative;bottom:0}
+  /* While its part is inside, the phone stands right under the words. It sinks below as the part comes out. */
   .is-ready :is(.os-rest,.os-chart):is([data-where=leaving],[data-where=returning]) .hf-phone{transition:transform .72s cubic-bezier(.32,.02,.18,1)}
   .is-ready :is(.os-rest,.os-chart):is([data-where=in],[data-where=returning]) .hf-phone{transform:translateY(calc(var(--rise,0)*-1px))}
-  :is(.os-rest,.os-chart) .os-bar{transition:opacity .25s}
-  :is(.os-rest,.os-chart):is([data-where=leaving],[data-where=returning]) .os-bar{opacity:0;transition:none}
-  .is-ready :is(.os-rest,.os-chart)[data-where=in] .os-bar{transform:translateY(calc(var(--drop,0)*1px))}
-  .os-bar .hf-controls p{flex-basis:100%;margin:0;text-align:center}
-  .os-bar .hf-controls button{padding:0 10px}
 
   /* The person steps out of the frame: the screen empties, the phone steps back, and they stand in front of it at twice the size. */
-  .os-person .os-stage{grid-template-rows:auto calc(var(--pw)*.1) auto auto auto}
-  .os-person .os-words{grid-row:1}
+  .os-person .os-stage{grid-template-rows:auto calc(var(--pw)*.08) auto auto 62px}
   .os-person .os-phone{grid-area:2/1/5/2;align-self:start;z-index:1}
   .os-person .os-slot{grid-area:3/1/4/2;width:100vw;height:max(370px,54svh)}
   .os-person .os-more{grid-area:4/1/5/2;z-index:2;width:100%}
-  .os-person .os-bar{grid-row:5}
   .os-more{transition:opacity .3s ease .42s}
   .os-scene:is([data-where=in],[data-where=returning]) .os-more{opacity:0;transition:opacity .16s}
   .is-ready [data-where=in] .os-more{visibility:hidden}
   .os-person .os-phone .hf-phone{transform-origin:50% 30%;transition:transform .72s cubic-bezier(.32,.02,.18,1)}
   .os-person .os-phone .a>*{transition:opacity .3s,visibility 0s}
+  .os-person .os-phone .a>.a-view{animation:none}
   .os-person:is([data-where=leaving],[data-where=out]) .os-phone .hf-phone{transform:scale(.75)}
   .os-person:is([data-where=leaving],[data-where=out]) .os-phone .a>*{opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s}
   /* Its lower half fades into the ground. The padding leaves room for the shadow inside the fade. */
   :is(.os-person,.os-coach) .os-phone{box-sizing:content-box;margin:12px -40px -60px;padding:0 40px 60px;--cut:140%;-webkit-mask-image:linear-gradient(#000 calc(var(--cut) - var(--soften)),transparent var(--cut));mask-image:linear-gradient(#000 calc(var(--cut) - var(--soften)),transparent var(--cut));transition:--cut .5s ease}
   .os-person .os-phone{--soften:26%;--ph:calc(var(--pw)*1.8)}
-  .os-person:is([data-where=leaving],[data-where=out]) .os-phone{--cut:calc(var(--pw)*.1 + max(370px,54svh) - 24px)}
+  .os-person:is([data-where=leaving],[data-where=out]) .os-phone{--cut:calc(var(--pw)*.08 + max(370px,54svh) - 24px)}
   .os-person .os-part .a-turn{position:absolute;inset:auto 16px 8px;justify-content:space-between}
   .os-person .os-part .a-turn p{display:none}
   .os-more .a-pick.a-pick,.os-more .a-chips{flex-wrap:nowrap;margin:2px calc(var(--gut)*-1) 0;padding:4px var(--gut);overflow-x:auto;scrollbar-width:none}
   .os-more .a-chip{flex:none}
 
   /* The answer has its own place under the phone's first lines, where today's plan can be seen to change. */
-  .os-coach .os-stage{--room:calc(var(--pw)*1.03);grid-template-rows:auto var(--room) auto auto auto}
-  .os-coach .os-words{grid-row:1}
+  .os-coach .os-stage{--room:calc(var(--pw)*.79);grid-template-rows:auto var(--room) auto auto 62px}
   .os-coach .os-phone{grid-area:2/1/5/2;align-self:start;z-index:1}
   .os-coach .os-slot{grid-area:3/1/4/2;width:calc(100vw - 20px);max-width:600px;margin-top:12px}
   .os-coach .os-part .os-a{--u:min(1.86px,(100vw - 20px)/322)}
-  .os-coach .os-part .a-coach>p{padding-inline:clamp(0px,var(--gut) - 10px,10px)}
+  /* Outside, the answer lines up with the words above it. Its lines break as they do in the phone, so nothing jumps on arrival. */
+  .os-coach .os-part .a-coach>p{transform:translateX(clamp(0px,var(--gut) - 10px,10px));transition:transform .72s cubic-bezier(.32,.02,.18,1)}
+  .os-coach:is([data-where=in],[data-where=returning]) .os-part .a-coach>p{transform:none}
   .os-coach .os-more{grid-area:4/1/5/2;z-index:2;width:100%;margin-top:12px}
-  .os-coach .os-bar{grid-row:5}
   .os-coach .os-phone{--soften:38px}
   .os-coach:is([data-where=leaving],[data-where=out]) .os-phone{--cut:var(--room)}
-  .os-coach:is([data-where=leaving],[data-where=out]) .os-phone :is(.a-foot,.a-tabs,.a-row:nth-child(n+2),.a-section:nth-of-type(n+2)){visibility:hidden}
+  .os-coach:is([data-where=leaving],[data-where=out]) .os-phone :is(.a-foot,.a-tabs,.a-changed,.a-row,.a-section:nth-of-type(n+2)){visibility:hidden}
 
+  /* What the clock and the bars pass over steps aside for that moment, so nothing is printed through anything else. */
+  .is-ready :is(.os-rest,.os-chart):is([data-where=leaving],[data-where=returning]) .os-phone :is(.a-progress>:not(.a-chart),.a-rest-top>p:not(.a-clock)){animation:os-pass .76s ease both}
+  .os-person[data-where=returning] .os-phone .a>*{transition:opacity .3s ease .32s,visibility 0s}
   :is(.os-rest,.os-chart) .os-slot{grid-row:2}
-  :is(.os-rest,.os-chart) .os-bar{grid-row:3}
-  :is(.os-rest,.os-chart) .os-phone{grid-row:4;margin-top:26px}
+  :is(.os-rest,.os-chart) .os-stage{grid-template-rows:auto auto auto 62px}
+  .os-rest .os-stage{grid-template-rows:auto auto auto 90px}
+  :is(.os-rest,.os-chart) .os-phone{grid-row:3;margin-top:26px}
   .os-rest .os-stage{--clock:min(47vw,46svh)}
   .os-rest .os-slot{width:100%;margin-top:22px}
-  .os-rest .os-bar{justify-self:center;margin:10px 0 0;padding:0}
+  .os-rest .os-stage>.os-bar{background:#234640;box-shadow:0 0 0 1px rgba(251,248,238,.2),0 12px 30px -8px rgba(0,0,0,.5)}
+  .os-rest .os-lift{background:#3b5f58}
+  .os-rest .os-bar .hf-controls p{display:block;grid-area:1/1/2/4;margin:4px 0 5px;text-align:center;color:#dfe9e3;line-height:1.25}
+  /* The light belongs to the view, not to the whole long scene: it climbs behind the clock itself. */
+  .os-rest .os-light{top:0;height:auto;background:none;transform:none;opacity:1;transition:none}
+  .os-rest .os-light::before{content:"";position:sticky;top:0;display:block;height:100svh;background:linear-gradient(to top,#fdefcf,rgba(255,226,170,.74) 20%,rgba(255,221,160,.34) 38%,rgba(255,221,160,.26) 60%,rgba(255,221,160,.1) 84%,transparent);transform:translateY(calc((1 - var(--light,0))*72%));opacity:calc(.2 + var(--light,0)*.8);transition:transform 1s linear,opacity 1s linear}
   .os-two button.a-main,.os-two button.a-quiet{flex:1 1 0;padding:8px 12px;font-size:18px}
   .os-chart .os-slot{width:calc(100vw - 24px);height:max(430px,52svh);margin-top:16px}
   .os-chart .os-part .os-a{grid-template-rows:auto auto minmax(0,1fr);gap:12px}
-  .os-chart .os-part .a-head{padding-inline:8px}
+  .os-chart .os-part .a-head{padding-inline:8px;line-height:1.35}
+  .os-chart .os-part .a-head p:last-child{min-height:2.7em}
   .os-chart .os-part .a-seg button{padding-inline:4px;font-size:16px}
 }
-@media(max-width:380px){.os-lift{padding:0 12px 0 10px}.os-bar .hf-controls button{padding:0 6px}.os-two button.a-main,.os-two button.a-quiet{padding:8px 6px;font-size:17px}}
+@media(min-width:600px) and (max-width:1039px){.os-chart .os-slot{width:100%}.os-chart .os-part .a-head{padding-inline:0}.os-chart .os-part .a-head p:last-child{min-height:0}.os-chart .os-part .a-seg button{font-size:17px}}
+@media(max-width:1039px) and (max-height:740px){.os-coach .os-stage{--room:calc(var(--pw)*.5)}.os-coach .os-words p{display:none}.os-chart .os-slot{height:380px}}
+@media(max-width:380px){.os-stage>.os-bar{gap:2px;padding:4px}.os-bar button.os-lift{padding:0 10px 0 8px}.os-bar .hf-controls button{padding:0 6px}.os-two button.a-main,.os-two button.a-quiet{padding:8px 6px;font-size:17px}}
 
 /* Without scripts there is nothing to take out, so the words and the phone stand side by side. */
-@media(scripting:none){.os-slot,.os-more,.os-bar{display:none}@media(min-width:1040px){.os-stage.os-stage{height:auto;grid-template:"words phone" auto/1fr 1fr;align-items:center}.os-stage .os-phone.os-phone{justify-self:center}}@media(max-width:1039px){.os-stage.os-stage{grid-template-rows:auto auto}.os-stage .os-phone.os-phone{grid-area:auto}}}
+@media(scripting:none){.os-slot,.os-more,.os-stage>.os-bar.os-bar{display:none}@media(min-width:1040px){.os-stage.os-stage{height:auto;grid-template:"words phone" auto/1fr 1fr;align-items:center}.os-stage .os-phone.os-phone{justify-self:center}}@media(max-width:1039px){.os-stage.os-stage{grid-template-rows:auto auto}.os-stage .os-phone.os-phone{grid-area:auto}}}
 @media(prefers-reduced-motion:reduce){.os-scene *,.os-scene{transition:none!important}.os-scene .hf-strip{position:relative;padding-top:24px}}
