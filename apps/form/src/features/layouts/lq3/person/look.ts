@@ -1,20 +1,15 @@
-// The shared 3D person in plain training clothes, drawn straight onto the page: no mat, no backdrop, no muscle colours.
+// The shared 3D person in plain training clothes, drawn straight onto the page: no mat, no backdrop, no muscle colors.
 // The renderer keeps proportions and face in its shader text, so the few lines that differ are swapped on their way to the
 // graphics chip. If one is no longer there, the person simply keeps the renderer's own version of it.
 import type { Look, Show } from '../../../../variants/d/body/looks';
 import type { MoveId, Part } from '../plan';
-import type { LookId, Pose } from './types';
+import type { Pose } from './types';
 
 const flat = (c: string): Look['main'] => [c, c, c];
-const base: Look = {
+export const LOOK: Look = {
   sky: ['#e4ecee', '#e4ecee'], disc: '#d8dedd', mat: '#e4ecee', matEdge: '#e4ecee', main: flat('#b98b6e'), help: flat('#b98b6e'), halo: ['#ffffff', '#ffffff'],
   skin: '#c39275', blush: '#b98267', hair: '#57504b', face: '#3a302c', top: '#5f7f80', trim: '#5f7f80', shorts: '#2f4a4b', sock: '#dfe2dd', shoe: '#5b6d70', sole: '#dfe2dd',
   shadeTint: '#8f8f94', shadow: '#12302c', shade: 0.24, steel: '#aebabd', plate: '#3f5559', plateInner: '#5c7277', bench: '#5c7277',
-};
-export const LOOKS: Readonly<Record<LookId, Look>> = {
-  calm: base,
-  night: { ...base, disc: '#9fd0c1', skin: '#c99a7d', hair: '#6d645d', top: '#dfe8e2', trim: '#dfe8e2', shorts: '#8fb3a9', shoe: '#c9d6d0', sock: '#eef1ec', sole: '#eef1ec', shadeTint: '#5d7f7a', shadow: '#041311', shade: 0.5, steel: '#c4d3cf', plate: '#7fa198', plateInner: '#a7c2ba' },
-  clay: { ...base, disc: '#ffffff', skin: '#e9e2d6', blush: '#e4dccf', hair: '#d9d1c4', face: '#a79e90', top: '#eee8dd', trim: '#eee8dd', shorts: '#ddd5c8', sock: '#ece6db', shoe: '#d6cec1', sole: '#ece6db', shadeTint: '#b7a893', shadow: '#5a4a36', shade: 0.3, steel: '#0b6957', plate: '#0b6957', plateInner: '#2b8573' },
 };
 export const SHOW: Show = { id: 'plain', name: 'Plain', solid: 0 };
 export const SHAPE = { definition: 0.55, mass: 0 } as const;
@@ -22,6 +17,8 @@ export const VIEW: Readonly<Record<Pose, readonly [number, number, number]>> = {
   stand: [0.5, 0.08, 1.1],
   'back-squat': [0.8, 0.12, 0.98], 'bent-over-row': [0.95, 0.12, 0.96], 'push-up': [0.86, 0.2, 1.04], 'reverse-lunge': [1.05, 0.1, 1.02], 'overhead-press': [0.55, 0.1, 1],
 };
+/** How close the camera comes to a part. */
+export const NEAR: Readonly<Record<Part, number>> = { feet: 2, knees: 1.7, hips: 1.35, back: 1.45, chest: 1.6, elbows: 1.6, shoulders: 1.7, head: 1.8 };
 /** Seen from the side, where a plate thins out of the way and hips, knees and feet show best. */
 export const SIDE: Readonly<Record<MoveId, readonly [number, number, number]>> = {
   'back-squat': [1.3, 0.08, 1], 'bent-over-row': [1.32, 0.08, 1], 'push-up': [1.2, 0.16, 1.02], 'reverse-lunge': [1.22, 0.08, 1], 'overhead-press': [1.2, 0.08, 1],

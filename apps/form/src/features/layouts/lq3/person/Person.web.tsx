@@ -11,14 +11,13 @@ import { createBody, type AnatomyHeader } from '../../../shared/figure3d/body';
 import { EXERCISE_FILES } from '../../../shared/figure3d/exercises';
 import { MotionPlayer } from '../../../shared/figure3d/player';
 import type { Part } from '../plan';
-import { LOOKS, plainCanvas, SHAPE, SHOW, SPOT, VIEW } from './look';
+import { LOOK, NEAR, plainCanvas, SHAPE, SHOW, SPOT, VIEW } from './look';
 import type { PersonProps, Points, Pose } from './types';
 
 const FILE = Asset.fromModule(require('../../../../../assets/figure/figure.bin')).uri;
 const REPS = 2, PACE = 0.65;
 /** Standing borrows the first moment of a lift that starts with the arms at the sides. */
 const fileOf = (pose: Pose) => EXERCISE_FILES[pose === 'stand' ? 'lateral-raise' : pose];
-const CLOSE = 2.1;
 type Inside = { matAt: () => void; props: (...a: unknown[]) => void; posed: (v: number, out: number[]) => void };
 type Host = { el: HTMLElement; props: PersonProps };
 
@@ -27,8 +26,10 @@ class Studio {
   private host: Host | null = null; private raf = 0; private camera: number[] | null = null; private at: [number, number, number] | null = null; private last = 0;
   constructor(figure: Figure) {
     const body = createBody(anatomy as unknown as AnatomyHeader);
-    this.renderer = new FormRenderer(this.canvas, figure, body, LOOKS.calm, SHAPE); this.renderer.show = SHOW; this.renderer.level.fill(-1); this.renderer.scale = Math.min(2, window.devicePixelRatio || 1);
-    const inside = this.renderer as unknown as Inside, props = inside.props.bind(this.renderer); inside.matAt = () => undefined; inside.props = (...a) => { if (this.host?.props.move !== 'stand') props(...a); }; this.renderer.onRestored = () => this.wake();
+    this.renderer = new FormRenderer(this.canvas, figure, body, LOOK, SHAPE); this.renderer.show = SHOW; this.renderer.level.fill(-1); this.renderer.scale = Math.min(2, window.devicePixelRatio || 1);
+    const inside = this.renderer as unknown as Inside, props = inside.props.bind(this.renderer); inside.matAt = () => undefined; const { gl } = this.renderer as unknown as { gl: WebGL2RenderingContext };
+    // Standing has nothing in the hands. A plate or bar that thins out as the camera comes round blends with what is behind it.
+    inside.props = (...a) => { if (this.host?.props.move === 'stand') return; if (a[6]) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } props(...a); gl.disable(gl.BLEND); }; this.renderer.onRestored = () => this.wake();
     this.player = new MotionPlayer(body, { cache: 5, changeMs: 0 }); this.player.setSpeed(PACE); this.player.pause();
     Object.assign(this.canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', pointerEvents: 'none' });
     new ResizeObserver(() => this.wake()).observe(this.canvas); document.addEventListener('visibilitychange', () => { if (document.hidden) this.player.suspend(); else this.wake(); });
@@ -38,7 +39,7 @@ class Studio {
   attach(host: Host): void { this.host = host; host.el.append(this.canvas); this.camera = null; this.at = null; this.show(host.props, !!host.props.greet && !host.props.calm); }
   detach(host: Host): void { if (this.host !== host) return; this.host = null; this.canvas.remove(); cancelAnimationFrame(this.raf); this.raf = 0; }
   show(p: PersonProps, play: boolean): void {
-    const file = fileOf(p.move), same = this.player.frame.track?.id === (file as { id: string }).id; this.player.load(file); this.renderer.look = LOOKS[p.look ?? 'calm'];
+    const file = fileOf(p.move), same = this.player.frame.track?.id === (file as { id: string }).id; this.player.load(file);
     if (play) { if (!same) this.player.seek(0); this.player.frame.rep = 0; this.player.play(); } else if (!same || !this.player.playing) { this.player.pause(); this.player.seek(p.rest ?? 0); }
     this.wake();
   }
@@ -49,12 +50,12 @@ class Studio {
     this.raf = 0; const h = this.host; if (!h || document.hidden || !this.renderer.ready) return;
     const p = h.props, f = this.player.frame, dt = this.last ? Math.min(80, now - this.last) : 16; this.last = now; this.player.advance(now);
     if (this.player.playing && f.rep >= REPS && f.t >= (p.rest ?? 0)) { this.player.pause(); this.player.seek(p.rest ?? 0); }
-    const [yaw, pitch, zoom] = p.view ?? VIEW[p.move], to = [yaw, pitch, zoom * (p.focus ? CLOSE : 1)], c = (this.camera ??= [...to]); let gliding = false;
+    const near = this.player.playing ? null : p.focus ?? null, [yaw, pitch, zoom] = p.view ?? VIEW[p.move], to = [yaw, pitch, zoom * (near ? NEAR[near] : 1)], c = (this.camera ??= [...to]); let gliding = false;
     for (let i = 0; i < 3; i += 1) { const d = to[i] - c[i]; if (p.calm || Math.abs(d) < 0.002) c[i] = to[i]; else { c[i] += d * (1 - Math.exp(-dt / 140)); gliding = true; } }
     const w = this.canvas.clientWidth, high = this.canvas.clientHeight;
     if (f.track && w > 1 && high > 1) {
       const { bounds: b } = this.renderer as unknown as { bounds: { y0: number; y1: number; z0: number; z1: number } }; this.renderer.follow(f);
-      const middle: [number, number, number] = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], goal = p.focus ? this.world(this.spots[p.focus][0]) : middle, a = (this.at ??= [...goal]);
+      const middle: [number, number, number] = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], goal = near ? this.world(this.spots[near][0]) : middle, a = (this.at ??= [...goal]);
       for (let i = 0; i < 3; i += 1) { const d = goal[i] - a[i]; if (p.calm || Math.abs(d) < 0.002) a[i] = goal[i]; else { a[i] += d * (1 - Math.exp(-dt / 170)); gliding = true; } }
       const view: Camera = { x: 0, y: 0, w, h: high, yaw: c[0], pitch: c[1], zoom: c[2], focus: a }; this.renderer.render(f, [view]);
       if (p.onPoints) p.onPoints(Object.fromEntries(Object.entries(this.spots).map(([part, both]) => { const [a, b] = both.map((v) => this.renderer.project(v, view)), at = b.facing > a.facing + 0.15 ? b : a; return [part, { x: at.x, y: at.y }]; })) as Points);
@@ -82,7 +83,7 @@ export function Person(props: PersonProps) {
     studio().then((s) => { if (gone || !box.current) return; room.current = s; host.current = { el: box.current as unknown as HTMLElement, props: latest.current }; s.attach(host.current); }).catch(() => { if (!gone) latest.current.onMissing?.(); });
     return () => { gone = true; if (host.current) room.current?.detach(host.current); host.current = null; };
   }, []);
-  const { move, look, rest, ask = 0, view } = props;
-  useEffect(() => { const p = latest.current, play = ask !== asked.current || (move !== shown.current && !!p.greet && !p.calm); asked.current = ask; shown.current = move; if (host.current) room.current?.show(p, play); }, [move, look, rest, ask, view, props.focus]);
+  const { move, rest, ask = 0, view } = props;
+  useEffect(() => { const p = latest.current, play = ask !== asked.current || (move !== shown.current && !!p.greet && !p.calm); asked.current = ask; shown.current = move; if (host.current) room.current?.show(p, play); }, [move, rest, ask, view, props.focus]);
   return <View ref={box} style={StyleSheet.absoluteFill} pointerEvents="none" />;
 }

@@ -1,4 +1,4 @@
-// 6. One cue fills the page like a poster. Everything you touch is under your thumb: a row of numbers, where tapping how
+// 6. One cue fills the page. Everything you touch is under your thumb: a row of numbers, where tapping how
 // many you did is the log. No stepping and no second button.
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -6,7 +6,7 @@ import { Arrive, C, Choices, fit, In, k, Press, QUIET, RestLine, Step, T, UndoNo
 import { FAR } from './person/look';
 import { agoWords, cueOf, loadWords, NAME, nowOf, setNow, setsDone, setsLeft, totalWords, weightWords } from './plan';
 
-export function V6Poster({ state, act }: VersionProps) {
+export function V6Numbers({ state, act }: VersionProps) {
   const room = useRoom(), on = state.phase === 'on', half = state.phase === 'half', x = nowOf(state), set = setNow(x), [see, setSee] = useState(false), mid = room.small ? 88 : 104;
   useEffect(() => setSee(false), [x.id, set, state.phase]);
   return (
@@ -57,13 +57,13 @@ export function V6Poster({ state, act }: VersionProps) {
 }
 
 function Cue({ state, see }: VersionProps & { see: boolean }) {
-  const room = useRoom(), x = nowOf(state), cue = cueOf(x), [box, onBox] = useBox(), size = fit(cue.say, box.w, box.h - 110, 92, 34, 0.98);
+  const room = useRoom(), x = nowOf(state), cue = cueOf(x), [box, onBox] = useBox(), size = fit(cue.say, box.w, box.h - 110, 76, 34, 1);
   return (
     <View style={k.fill} onLayout={onBox}>
       {see ? (
         <Arrive key="see" style={k.fill} y={0}><T size={21} weight="600">{cue.say}</T><Watch move={x.id} rest={FAR[x.id]} greet style={[k.fill, s.person]} hide /></Arrive>
       ) : box.w ? (
-        <Arrive key="say" style={[k.fill, s.poster]} y={40} ms={420}><T title size={size} tight={0.98} most={1} accessibilityRole="header" testID="lq3-cue">{cue.say}</T><T size={20} color={C.soft} style={s.more}>{cue.more}</T></Arrive>
+        <Arrive key="say" style={[k.fill, s.middle]} y={40} ms={420}><T title size={size} tight={1} most={1} accessibilityRole="header" testID="lq3-cue">{cue.say}</T><T size={20} color={C.soft} style={s.more}>{cue.more}</T></Arrive>
       ) : null}
       {see || room.small ? null : <T size={17} color={C.soft} most={1.35}>{loadWords(x, x.draft.weight)}</T>}
     </View>
@@ -72,9 +72,9 @@ function Cue({ state, see }: VersionProps & { see: boolean }) {
 
 function Before({ state, act }: VersionProps) {
   const room = useRoom(), half = state.phase === 'half';
-  if (state.choosing) return <Arrive key="choose" style={[k.fill, s.poster]} y={20}><Choices state={state} act={act} /></Arrive>;
+  if (state.choosing) return <Arrive key="choose" style={[k.fill, s.low]} y={30}><T title size={room.small ? 30 : 38} most={1.15}>What would suit you today?</T><Choices state={state} act={act} style={s.list} /></Arrive>;
   return (
-    <Arrive key={state.plan + state.phase} style={[k.fill, s.poster]} y={20}>
+    <Arrive key={state.plan + state.phase} style={[k.fill, s.middle]} y={20}>
       <T title size={room.small ? 42 : 58} most={1.1} tight={1} accessibilityRole="header">{NAME[state.plan]}</T>
       <View style={s.list}>
         {state.exs.map((e) => {
@@ -93,7 +93,7 @@ function Before({ state, act }: VersionProps) {
 }
 
 const s = StyleSheet.create({
-  page: { backgroundColor: C.quiet, paddingHorizontal: 22 }, top: { minHeight: 44, gap: 10 }, poster: { justifyContent: 'center' }, more: { marginTop: 16, maxWidth: 300 }, person: { marginHorizontal: -22 },
+  page: { backgroundColor: C.quiet, paddingHorizontal: 22 }, top: { minHeight: 44, gap: 10 }, middle: { justifyContent: 'center' }, low: { justifyContent: 'flex-end', paddingBottom: 6 }, more: { marginTop: 16, maxWidth: 300 }, person: { marginHorizontal: -22 },
   list: { marginTop: 22, gap: 9 }, item: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
   thumb: { gap: 6 }, status: { minHeight: 46 }, numbers: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -8 }, number: { alignItems: 'center', justifyContent: 'center' }, planned: { backgroundColor: C.green }, other: { backgroundColor: C.paper }, start: { flex: 1, marginHorizontal: 8 },
   under: { minHeight: 56 }, weight: { gap: 12 },

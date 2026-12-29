@@ -71,10 +71,11 @@ function Before({ state, act }: VersionProps) {
       <T size={18} color={C.soft} style={s.small}>{half ? `${setsDone(state)} sets done, ${setsLeft(state)} to go. Next is ${x.name.toLowerCase()}, set ${setNow(x) + 1}.` : totalWords(state)}</T>
       <UndoNote state={state} act={act} about="plan" />
       <View style={[k.fill, s.middle]}>
+        {state.choosing || room.small ? null : <Watch move={x.id} rest={0} style={s.beside} hide />}
         {state.choosing ? <Choices state={state} act={act} /> : state.exs.map((e, i) => (
           <View key={e.id} style={i ? s.item : null}>
             <T size={i ? 19 : 25} weight="700" color={e.logged.length >= e.sets ? C.soft : C.ink}>{e.name}</T>
-            <T size={17} color={C.soft}>{e.logged.length ? `${e.logged.length} of ${e.sets} sets done` : planWords(e)}</T>
+            <T size={17} color={C.soft} style={room.small ? null : s.narrow}>{e.logged.length ? `${e.logged.length} of ${e.sets} sets done` : room.small ? planWords(e) : `${e.sets} × ${e.reps}${e.weight ? `, ${e.weight} lb` : ''}`}</T>
           </View>
         ))}
       </View>
@@ -88,5 +89,5 @@ function Before({ state, act }: VersionProps) {
 const s = StyleSheet.create({
   over: { position: 'absolute' }, lying: { flexDirection: 'row', gap: 14, backgroundColor: C.quiet }, stood: { backgroundColor: C.quiet }, line: { minHeight: 46, gap: 20 }, more: { marginTop: 10 }, person: { position: 'absolute', top: -20, bottom: -30, right: -10 }, personStood: { position: 'absolute', left: 0, right: 0, bottom: 0, top: '34%' },
   edge: { gap: 12 }, column: { gap: 6 }, foot: { gap: 10 }, pairRow: { flexDirection: 'row', gap: 22 }, log: { backgroundColor: C.green, borderRadius: 34, alignItems: 'center', justifyContent: 'center' }, logStood: { minHeight: 58, borderRadius: 29 },
-  before: { paddingHorizontal: 22, backgroundColor: C.paper }, small: { marginTop: 8 }, middle: { justifyContent: 'center' }, item: { marginTop: 16 }, lean: { gap: 16, marginBottom: 16 }, phone: { width: 52, height: 27, borderRadius: 7, borderWidth: 2.5, borderColor: C.green, transform: [{ rotate: '-8deg' }] },
+  beside: { position: 'absolute', top: 0, bottom: 0, right: -30, width: '66%' }, narrow: { maxWidth: 170 }, before: { paddingHorizontal: 22, backgroundColor: C.paper }, small: { marginTop: 8 }, middle: { justifyContent: 'center' }, item: { marginTop: 16 }, lean: { gap: 16, marginBottom: 16 }, phone: { width: 52, height: 27, borderRadius: 7, borderWidth: 2.5, borderColor: C.green, transform: [{ rotate: '-8deg' }] },
 });

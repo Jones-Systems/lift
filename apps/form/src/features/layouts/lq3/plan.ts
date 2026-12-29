@@ -6,7 +6,7 @@ export type Logged = Readonly<{ reps: number; /** Pounds. 0 is bodyweight. */ we
 export type Move = Readonly<{
   id: MoveId; name: string; works: string; part: Part; reps: number; weight: number; eachSide?: boolean; hold: 'bar' | 'hands' | 'none'; cues: readonly [Cue, Cue, Cue]; last: string;
 }>;
-export type Ex = Move & Readonly<{ sets: number; logged: readonly Logged[]; draft: Logged }>;
+export type Ex = Move & Readonly<{ sets: number; /** Left out today, before the start. */ out?: boolean; logged: readonly Logged[]; draft: Logged }>;
 export type PlanId = 'full' | 'short' | 'upper';
 export type Phase = 'ready' | 'on' | 'half' | 'moved' | 'done' | 'saved';
 type Undo = Readonly<{ words: string; about: 'plan' | 'set'; was: State }>;
@@ -15,7 +15,7 @@ export type State = Readonly<{
   restEnds: number | null; leftAt: number | null; undo: Undo | null;
 }>;
 export type Action =
-  | { type: 'start' } | { type: 'choose'; open: boolean } | { type: 'pick'; pick: PlanId | 'tomorrow' } | { type: 'fit'; sets: number }
+  | { type: 'start' } | { type: 'choose'; open: boolean } | { type: 'pick'; pick: PlanId | 'tomorrow' } | { type: 'fit'; sets: number } | { type: 'skip'; id: MoveId }
   | { type: 'step'; field: 'reps' | 'weight'; by: 1 | -1 } | { type: 'log'; now: number; reps?: number } | { type: 'rest-over' } | { type: 'later' }
   | { type: 'leave'; now: number } | { type: 'carry-on' } | { type: 'again' } | { type: 'save' } | { type: 'today' } | { type: 'undo' };
 export type Act = (a: Action) => void;
@@ -41,13 +41,14 @@ const FULL: Readonly<Record<number, readonly number[]>> = { 10: [3, 3, 2, 2], 9:
 export const LEAST_SETS = 4, MOST_SETS = 10;
 const ex = (id: MoveId, sets: number): Ex => ({ ...MOVES[id], sets, logged: [], draft: { reps: MOVES[id].reps, weight: MOVES[id].weight } });
 const full = (sets: number): Ex[] => (['back-squat', 'bent-over-row', 'push-up', 'reverse-lunge'] as const).map((id, i) => ex(id, FULL[sets][i])).filter((x) => x.sets > 0);
-const exsOf = (plan: PlanId): Ex[] => (plan === 'upper' ? [ex('overhead-press', 3), ex('bent-over-row', 3), ex('push-up', 2)] : full(plan === 'short' ? 5 : 10));
+export const exsOf = (plan: PlanId): Ex[] => (plan === 'upper' ? [ex('overhead-press', 3), ex('bent-over-row', 3), ex('push-up', 2)] : full(plan === 'short' ? 5 : 10));
 export const NAME: Readonly<Record<PlanId, string>> = { full: 'Full-body strength', short: 'Full-body strength', upper: 'Upper-body strength' };
 export const START: State = { phase: 'ready', plan: 'full', exs: exsOf('full'), choosing: false, restEnds: null, leftAt: null, undo: null };
 
 /* ---- reading the state ---- */
-export const leftIn = (x: Ex): number => Math.max(0, x.sets - x.logged.length);
-export const setsLeft = (s: State): number => s.exs.reduce((n, x) => n + leftIn(x), 0);
+export const leftIn = (x: Ex): number => (x.out ? 0 : Math.max(0, x.sets - x.logged.length));
+export const setsOf = (exs: readonly Ex[]): number => exs.reduce((n, x) => n + leftIn(x), 0);
+export const setsLeft = (s: State): number => setsOf(s.exs);
 export const setsDone = (s: State): number => s.exs.reduce((n, x) => n + x.logged.length, 0);
 export const atOf = (s: State): number => { const i = s.exs.findIndex((x) => leftIn(x) > 0); return i < 0 ? s.exs.length - 1 : i; };
 export const nowOf = (s: State): Ex => s.exs[atOf(s)];
@@ -71,7 +72,7 @@ export const weightWords = (x: Move, weight = x.weight): string => (weight > 0 ?
 export const repWords = (x: Move, reps = x.reps): string => `${reps}${x.eachSide ? ' each side' : ''}`;
 export const planWords = (x: Ex): string => `${plural(x.sets, 'set')} of ${repWords(x)}, ${weightWords(x)}`;
 export const doneWords = (x: Move, l: Logged): string => (l.weight > 0 ? `${l.reps} at ${l.weight} lb` : `${plural(l.reps, 'rep')}`);
-export const totalWords = (s: State): string => `${plural(s.exs.length, 'exercise')}, about ${minutes(setsLeft(s))} minutes`;
+export const totalWords = (s: State): string => `${plural(s.exs.filter((x) => !x.out).length, 'exercise')}, about ${minutes(setsLeft(s))} minutes`;
 export const listWords = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 /** What to put on the bar or pick up, worked out from the weight. */
 export function loadWords(x: Move, weight = x.weight): string {
@@ -104,7 +105,7 @@ const remember = (s: State, words: string, about: Undo['about']): Undo => ({ wor
 export function reduce(s: State, a: Action): State {
   const x = nowOf(s);
   switch (a.type) {
-    case 'start': return s.phase === 'ready' ? { ...s, phase: 'on', choosing: false, undo: null } : s;
+    case 'start': return s.phase === 'ready' ? { ...s, phase: 'on', exs: s.exs.filter((e) => !e.out), choosing: false, undo: null } : s;
     case 'choose': return { ...s, choosing: a.open };
     case 'pick':
       if (a.pick === 'tomorrow') return { ...s, phase: 'moved', choosing: false, undo: remember(s, 'Moved to tomorrow', 'plan') };
@@ -112,6 +113,11 @@ export function reduce(s: State, a: Action): State {
     case 'fit': {
       const sets = Math.min(MOST_SETS, Math.max(LEAST_SETS, a.sets));
       return s.phase === 'ready' && sets !== setsLeft(s) ? { ...s, plan: 'full', exs: full(sets), undo: { ...remember(s, sets < setsLeft(s) ? 'Made shorter' : 'Made longer', 'plan') } } : s;
+    }
+    case 'skip': {
+      const e = s.exs.find((o) => o.id === a.id), others = s.exs.filter((o) => !o.out && o.id !== a.id).length;
+      if (!e || s.phase !== 'ready' || (!e.out && !others)) return s;
+      return { ...s, exs: s.exs.map((o) => (o === e ? { ...o, out: !o.out } : o)), undo: { ...remember(s, e.out ? `${e.name} is back` : `${e.name} left out`, 'plan'), was: { ...s, undo: null } } };
     }
     case 'step': {
       const d = x.draft;

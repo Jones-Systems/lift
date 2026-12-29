@@ -8,7 +8,7 @@ import { Person } from './person/Person';
 import type { PersonProps } from './person/types';
 
 export const C = { paper: '#fcfbf7', ink: '#193d38', green: '#0b6957', quiet: '#e4ecee', deep: '#d3dfe2', soft: '#48625d', pale: '#c5d8d3', mist: '#f1f5f4' } as const;
-/** The colours one part of a screen is written in. */
+/** The colors one part of a screen is written in. */
 export type Tone = Readonly<{ bg: string; ink: string; soft: string; link: string; /** Round buttons. */ step: string; stepInk: string; /** The one filled button. */ fill: string; onFill: string }>;
 export const PAPER: Tone = { bg: C.paper, ink: C.ink, soft: C.soft, link: C.green, step: C.quiet, stepInk: C.ink, fill: C.green, onFill: C.paper };
 export const QUIET: Tone = { bg: C.quiet, ink: C.ink, soft: C.soft, link: C.green, step: C.paper, stepInk: C.ink, fill: C.green, onFill: C.paper };
@@ -23,8 +23,10 @@ export type VersionProps = Readonly<{ state: State; act: Act }>;
 type TProps = TextProps & { size?: number; weight?: '400' | '600' | '700'; color?: string; /** Bricolage, for the one title or number of a screen. */ title?: boolean; /** The most this text grows with the phone's text size. */ most?: number; tight?: number; children: ReactNode };
 export function T({ size = 17, weight = '400', color, title, most = 1.5, tight, style, children, ...rest }: TProps) {
   const tone = useContext(ToneContext), px = Math.round(size * Math.min(useRoom().scale, most) * 10) / 10;
-  return <Text {...rest} allowFontScaling={false} style={[{ fontFamily: title ? 'Bricolage700' : `AtkinsonNext${weight}`, fontSize: px, lineHeight: Math.round(px * (tight ?? (title ? 1.08 : 1.32))), letterSpacing: title && px > 34 ? -px * 0.012 : 0, color: color ?? tone.ink }, style as StyleProp<TextStyle>]}>{children}</Text>;
+  return <Text {...rest} allowFontScaling={false} style={[{ fontFamily: title ? 'Bricolage700' : `AtkinsonNext${weight}`, fontSize: px, lineHeight: Math.round(px * (tight ?? (title ? 1.08 : 1.32))), letterSpacing: title && px > 34 ? -px * 0.012 : 0, color: color ?? tone.ink }, style as StyleProp<TextStyle>]}>{whole(children)}</Text>;
 }
+/** Keeps a word with a hyphen in one piece at the end of a line. */
+const whole = (children: ReactNode): ReactNode => (typeof children === 'string' ? children.replace(/(\w)-(\w)/g, '$1\u2060-\u2060$2') : Array.isArray(children) ? children.map(whole) : children);
 export const ToneContext = createContext<Tone>(PAPER);
 export const In = ({ tone, children }: { tone: Tone; children: ReactNode }) => <ToneContext.Provider value={tone}>{children}</ToneContext.Provider>;
 export const useTone = (): Tone => useContext(ToneContext);

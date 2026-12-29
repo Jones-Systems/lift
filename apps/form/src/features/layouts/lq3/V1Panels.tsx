@@ -2,8 +2,9 @@
 // cue. One is open, the rest are slivers. Logging folds the open one shut and the next cue unfolds beside it.
 import { useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
-import { Arrive, Big, C, Choices, fit, In, k, PAPER, Press, QUIET, RestLine, Stepper, T, UndoNote, useBox, useGlide, useRoom, Watch, Words, type VersionProps } from './kit';
+import { Arrive, Big, C, fit, In, k, PAPER, Press, QUIET, RestLine, Stepper, T, UndoNote, useBox, useGlide, useRoom, Watch, Words, type VersionProps } from './kit';
 import { FAR } from './person/look';
+import { TallChoices } from './Tall';
 import { agoWords, cueOf, loadWords, NAME, nowOf, planWords, plural, setNow, setsDone, setsLeft, totalWords, type Ex } from './plan';
 
 const GAP = 6, SLIVER = 50, EDGE = 14;
@@ -20,7 +21,7 @@ export function V1Panels({ state, act }: VersionProps) {
         {on ? <Words label="Stop" onPress={() => act({ type: 'leave', now: Date.now() })} testID="lq3-leave" a11y="Stop here for now" /> : null}
       </View>
       <View style={[k.fill, s.panels]} onLayout={onBox}>
-        {box.w && state.choosing ? <Arrive style={[k.fill, s.choosing]} x={30} y={0}><T size={20} weight="700">What would suit you today?</T><Choices state={state} act={act} /></Arrive> : null}
+        {box.w && state.choosing ? <TallChoices state={state} act={act} height={box.h} colors={[C.quiet, C.quiet, C.mist]} /> : null}
         {box.w && !state.choosing ? Array.from({ length: n }, (_, i) => {
           const e = on ? x : state.exs[i];
           return <Panel key={on ? `${x.id}-${i}` : e.id} e={e} set={on ? i : null} open={i === open} width={i === open ? wide : SLIVER} wide={wide} height={box.h} order={i} state={state} act={act} onOpen={() => setPeek(i)} />;
@@ -67,7 +68,7 @@ function Panel({ e, set, open, width, wide, height, order, state, act, onOpen }:
 }
 
 const s = StyleSheet.create({
-  page: { paddingHorizontal: EDGE, backgroundColor: C.paper }, head: { gap: 12, paddingHorizontal: 6, minHeight: 60, marginBottom: 10 }, panels: { flexDirection: 'row', gap: GAP }, choosing: { justifyContent: 'center', paddingHorizontal: 10, gap: 14 },
+  page: { paddingHorizontal: EDGE, backgroundColor: C.paper }, head: { gap: 12, paddingHorizontal: 6, minHeight: 60, marginBottom: 10 }, panels: { flexDirection: 'row', gap: GAP },
   panel: { borderRadius: 26, overflow: 'hidden' }, words: { padding: 18, paddingBottom: 0 }, gap: { marginTop: 8 },
   sliver: { flex: 1, alignItems: 'center', justifyContent: 'center' }, side: { transform: [{ rotate: '-90deg' }], alignItems: 'center' }, undo: { position: 'absolute', bottom: 8, left: 0, right: 0, alignItems: 'center' },
   foot: { paddingTop: 6, paddingHorizontal: 6 }, status: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, steppers: { flexDirection: 'row', gap: 22, height: 60, alignItems: 'center', marginBottom: 10 }, before: { justifyContent: 'center' },

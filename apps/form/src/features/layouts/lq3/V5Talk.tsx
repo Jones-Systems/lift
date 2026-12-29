@@ -55,7 +55,7 @@ export function V5Talk({ state, act }: VersionProps) {
       <View style={[k.between, s.head]}><T size={18} weight="700" most={1.35}>{on ? `${x.name}, set ${set + 1} of ${x.sets}` : 'Coach'}</T>{on ? <Words label="Stop" onPress={() => answer('Stop here for now', [{ type: 'leave', now: Date.now() }])} testID="lq3-leave" a11y="Stop here for now" /> : null}</View>
       <ScrollView ref={scroll} style={k.fill} contentContainerStyle={s.talk} showsVerticalScrollIndicator={false}>
         {past.map((l) => <View key={l.id} style={l.me ? s.mine : s.theirs}><T size={17} color={l.me ? C.ink : C.soft}>{l.text}</T></View>)}
-        {on || (state.phase === 'ready' && !past.length && !room.small) ? <View style={[s.person, { height: room.small ? 130 : past.length ? 220 : 300 }]}><Watch key={look} move={x.id} rest={on ? FAR[x.id] : 0} greet={on && (look > 0 || !state.restEnds)} style={k.fill} hide /></View> : null}
+        {on || ((state.phase === 'ready' || state.phase === 'half') && past.length < 3 && !room.small) ? <View style={[s.person, { height: room.small ? 130 : past.length ? 210 : 300 }]}><Watch key={look} move={x.id} rest={on ? FAR[x.id] : 0} greet={on && (look > 0 || !state.restEnds)} style={k.fill} hide /></View> : null}
         <Arrive key={`${lead}-${state.phase}-${set}`} y={24} wait={past.length ? 160 : 0}>
           <T title size={size} most={1.1} accessibilityRole="header" testID={on ? 'lq3-cue' : 'lq3-lead'}>{lead}</T>
           {note ? null : <T size={18} color={C.soft} style={s.more}>{now.more}</T>}

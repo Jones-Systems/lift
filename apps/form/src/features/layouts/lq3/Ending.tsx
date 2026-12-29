@@ -1,4 +1,4 @@
-// The three quiet screens at the edge of the flow. They are the same in every version, in that version's own colours.
+// The three quiet screens at the edge of the flow. They are the same in every version, in that version's own colors.
 import { StyleSheet, View } from 'react-native';
 import { Arrive, Big, k, T, useRoom, useTone, Words, type VersionProps } from './kit';
 import { listWords, NAME, plural, setsDone, tomorrow } from './plan';
