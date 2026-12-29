@@ -1,0 +1,62 @@
+{
+  "code": "LG2",
+  "new": true,
+  "title": "Full-screen color, refined: ten versions",
+  "state": "draft",
+  "summary": "One short path through a session, from today to a set, a rest and finishing, where one quiet color tells you what is happening.",
+  "changes": [
+    "1. The whole screen is one color and one large sentence, and the numbers in the sentence are the controls.",
+    "2. The person stands at full height, and the color is the room around them. The room changes slowly while you rest.",
+    "3. The color has an edge that rises as you rest. When asked, it lowers and lifts to keep pace with each repetition.",
+    "4. The whole session is on one screen as bands. The current one is open, and a rest band closes as its time runs out.",
+    "5. The color is only a narrow spine beside a paper page. A note you leave yourself appears the next time.",
+    "6. Two people share one phone. Each half has the color of that person's state.",
+    "7. The phone lies on its side across the room, with one giant number, and you can tap anywhere.",
+    "8. From version 2: the wall stays paper, the color is only the floor, and the person is larger and seen from the side.",
+    "9. From version 3: mostly paper with one quiet tone below a line, and the number stands on the line.",
+    "10. From version 4: soft overlapping sheets in one green, where the deepest sheet is now."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    {
+      "title": "1. One sentence at a time",
+      "path": "?gallery=1&page=layouts-lg2&chrome=0&v=1"
+    },
+    {
+      "title": "2. The person in a room of color",
+      "path": "?gallery=1&page=layouts-lg2&chrome=0&v=2"
+    },
+    {
+      "title": "3. A level that rises and falls",
+      "path": "?gallery=1&page=layouts-lg2&chrome=0&v=3"
+    },
+    {
+      "title": "4. The session as bands",
+      "path": "?gallery=1&page=layouts-lg2&chrome=0&v=4"
+    },
+    {
+      "title": "5. A page with a colored spine",
+      "path": "?gallery=1&page=layouts-lg2&chrome=0&v=5"
+    },
+    {
+      "title": "6. Taking turns on one phone",
+      "path": "?gallery=1&page=layouts-lg2&chrome=0&v=6"
+    },
+    {
+      "title": "7. Sideways, across the room",
+      "path": "?gallery=1&page=layouts-lg2&chrome=0&v=7"
+    },
+    {
+      "title": "8. The room, color on the floor",
+      "path": "?gallery=1&page=layouts-lg2&chrome=0&v=8"
+    },
+    {
+      "title": "9. The number rides the horizon",
+      "path": "?gallery=1&page=layouts-lg2&chrome=0&v=9"
+    },
+    {
+      "title": "10. Soft sheets in one green",
+      "path": "?gallery=1&page=layouts-lg2&chrome=0&v=10"
+    }
+  ]
+}

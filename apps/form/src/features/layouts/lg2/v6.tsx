@@ -1,0 +1,71 @@
+// 6. Taking turns. New here: two people share one phone and one pair of dumbbells. Each has half of the screen, and each half
+// has the colour of that person's state, so a glance says whose turn it is. One person's set is the other's rest.
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Btn, clock, ease, Said, SLOW, Stepper, T, useMain, Word } from './kit';
+import { load, moveOf, PLAN, SESSION, setsDone, stepOf, words } from './model';
+import type { Tone } from './palette';
+import { useX } from './session';
+
+const FRIEND = 'Ruth', LIGHTER = 10;
+export function V6() {
+  const x = useX(), { s, go, palette } = x, m = moveOf(s), st = stepOf(s), main = useMain();
+  const live = s.phase !== 'today' && s.phase !== 'done';
+  // How many sets the other person has finished. It is their turn whenever they are not ahead and nobody else is lifting.
+  const [theirs, setTheirs] = useState(() => (s.phase === 'work' || s.phase === 'done' ? s.at + 1 : s.at)), [lifting, setLifting] = useState(false), [solo, setSolo] = useState(false), [facing, setFacing] = useState(false), [count, setCount] = useState(m.reps);
+  const turn = live && !solo && !s.held && s.phase !== 'work' && theirs <= s.at;
+  useEffect(() => { if (s.phase === 'today') { setTheirs(0); setLifting(false); setSolo(false); } }, [s.phase]);
+  useEffect(() => { setCount(moveOf(s).reps); setLifting(false); }, [s.at]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Taking turns, a rest lasts as long as the other person's set, so the clock never runs out.
+  useEffect(() => { if (!solo && s.phase === 'rest' && s.left < 20) go({ type: 'more' }); }, [solo, s.phase, s.left, go]);
+  const friendDone = () => { setTheirs(s.at + 1); setLifting(false); if (s.phase === 'rest') go({ type: 'next' }); };
+
+  const mine: Tone = !live ? palette[s.phase] : s.held ? palette.held : palette[s.phase], hers: Tone = s.phase === 'today' ? palette.ready : s.phase === 'done' ? palette.done : s.held ? palette.held : solo ? palette.held : turn ? (lifting ? palette.work : palette.ready) : palette.rest;
+  const paint = ease('background-color', SLOW, x.calm), size = x.tight ? 27 : 34, wide = { marginTop: 'auto' as const };
+  const weight = m.weight === null ? null : LIGHTER, rested = clock(Math.max(0, s.whole - s.left));
+
+  const top = solo ? (
+    <View style={p.slim}><T size={19} face="book" color={hers.ink}>{`${FRIEND} is sitting this one out.`}</T><Word id="back" label="Ask back in" color={hers.ink} onPress={() => { setSolo(false); setTheirs(s.phase === 'work' ? s.at + 1 : s.at); }} /></View>
+  ) : (
+    <View style={[p.half, facing && live ? { transform: [{ rotate: '180deg' }] } : null]}>
+      <View style={p.name}><T size={20} face="strong" color={hers.ink}>{FRIEND}</T><T size={17} color={hers.soft}>{!live ? '' : s.held ? 'On hold' : turn ? (lifting ? 'Working' : 'Getting ready') : 'Resting'}</T></View>
+      {s.phase === 'today' ? <T size={size} face="serif" color={hers.ink}>{s.saved ? 'Same time on Thursday.' : `Takes the first turn, with ${LIGHTER} lb.`}</T>
+        : s.phase === 'done' ? <T size={size} face="serif" color={hers.ink}>{`${words(Math.min(5, theirs)).replace(/^./, (c) => c.toUpperCase())} sets, taking turns with you.`}</T>
+        : <T size={size} face="serif" color={hers.ink}>{turn ? `${count} ${m.many}${m.each ? ` ${m.each}` : ''}` : 'Resting until your set is done.'}</T>}
+      {live && turn ? <T size={18} color={hers.soft}>{lifting ? m.cues[0] : `Set ${st.set} of ${m.sets}. ${load(weight)}.`}</T> : null}
+      {live && turn ? <View style={[p.act, wide]}><Stepper id="friend-reps" name={`${FRIEND}’s repetitions`} value={String(count)} tone={hers} size={30} less={() => setCount(Math.max(1, count - 1))} more={() => setCount(count + 1)} style={p.step} /><Btn id="friend" tone={hers} label={lifting ? `Save ${words(count)}` : 'Start'} onPress={() => (lifting ? friendDone() : setLifting(true))} style={p.go} /></View> : null}
+      {live && !turn && !s.held ? <View style={[p.under, wide]}><Word id="solo" label={`Go on without ${FRIEND}`} color={hers.ink} onPress={() => setSolo(true)} /></View> : null}
+    </View>
+  );
+  const title = s.phase === 'today' ? (s.saved ? 'Saved for you both.' : 'You follow, with 15 lb.')
+    : s.phase === 'done' ? `${words(setsDone(s)).replace(/^./, (c) => c.toUpperCase())} of ${words(PLAN.length)} sets, and you kept each other company.`
+    : s.held ? 'Your place is kept.' : s.phase === 'rest' && solo ? `Rest for ${clock(s.left)}` : turn ? `You are next. ${s.phase === 'rest' ? `You have rested ${rested}.` : ''}` : `${s.reps} ${m.many}${m.each ? ` ${m.each}` : ''}`;
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <View style={[{ backgroundColor: hers.bg }, solo ? { minHeight: 76 } : p.flex, paint]}>{top}</View>
+      <View style={[p.flex, { backgroundColor: mine.bg }, paint]}>
+        <View style={p.half}>
+          <View style={p.name}><T size={20} face="strong" color={mine.ink}>You</T><T size={17} color={mine.soft}>{!live ? SESSION.name : s.held ? 'On hold' : s.phase === 'work' ? 'Working' : s.phase === 'rest' ? 'Resting' : 'Getting ready'}</T></View>
+          <T size={size} face="serif" color={mine.ink} testID="mine" header>{title}</T>
+          {live && !s.held ? <T size={18} color={mine.soft}>{s.phase === 'work' ? m.cues[0] : `Set ${st.set} of ${m.sets}. ${load(s.weight)}.`}</T> : s.phase === 'today' && !s.saved ? <T size={18} color={mine.soft}>{`Three sets of lunges and two of calf raises. About ${SESSION.minutes + 6} minutes for two people.`}</T> : null}
+          <View style={wide}>
+            {s.said ? <Said color={mine.ink} /> : null}
+            {live && (turn || s.held) ? (
+              <View style={p.under}>{s.held ? <Btn id="main" tone={mine} label="Continue" onPress={main.act} style={p.flex} /> : <><Word id="face" color={mine.ink} label={facing ? 'Turn it back' : `Turn ${FRIEND}’s half around`} onPress={() => setFacing(!facing)} /><Word id="finish" color={mine.ink} label="Finish here" onPress={() => go({ type: 'finish' })} /></>}</View>
+            ) : live ? (
+              <View style={p.act}>
+                {s.phase === 'rest' ? <Word id="more" color={mine.ink} label="Rest longer" onPress={() => go({ type: 'more' })} style={p.step} /> : <Stepper id="reps" name="repetitions" value={String(s.reps)} tone={mine} size={30} less={() => go({ type: 'reps', by: -1 })} more={() => go({ type: 'reps', by: 1 })} style={p.step} />}
+                <Btn id="main" tone={mine} label={s.phase === 'ready' ? 'Start' : s.phase === 'rest' ? 'Ready now' : main.label} onPress={main.act} style={p.go} />
+              </View>
+            ) : <><Btn id="main" tone={mine} label={s.phase === 'today' ? (s.saved ? 'Do it again' : 'Begin together') : main.label} onPress={main.act} />{s.phase === 'today' && !s.saved ? <Word id="solo" color={mine.ink} label="I am on my own today" onPress={() => { go({ type: 'prepare' }); setSolo(true); }} /> : null}</>}
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+const p = StyleSheet.create({
+  flex: { flex: 1 }, half: { flex: 1, paddingHorizontal: 26, paddingTop: 18, paddingBottom: 18, gap: 8 }, name: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 },
+  act: { flexDirection: 'row', alignItems: 'center', gap: 16 }, step: { flex: 1 }, go: { flex: 1 }, under: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 16 },
+  slim: { flex: 1, paddingHorizontal: 26, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+});
