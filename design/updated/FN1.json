@@ -1,0 +1,35 @@
+{
+  "code": "FN1",
+  "new": true,
+  "title": "Finish a workout and see what changed",
+  "state": "ready",
+  "summary": "Finish, one full-screen moment that names the movement that changed most, then one page where you compare, correct and add a note before it goes into History.",
+  "changes": [
+    "Log the three sets and finish, or tap Finish early: a shortened workout counts, and is compared only on the movements done both days.",
+    "The words at the finish are worked out from the logged sets. If nothing went up, they say what was done instead.",
+    "Tap a movement, then a set, to correct it. The totals follow at once, with Undo beside the change.",
+    "Tap another date to compare with that day. Tap the minutes to correct them.",
+    "Leave the workout open and come back: it finishes at the time of the last set, not hours later."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    { "title": "Last movement", "path": "?gallery=1&page=flow-fn1&chrome=0&state=workout" },
+    { "title": "Finish early", "path": "?gallery=1&page=flow-fn1&chrome=0&state=early" },
+    { "title": "Left open", "path": "?gallery=1&page=flow-fn1&chrome=0&state=left" },
+    { "title": "Finished", "path": "?gallery=1&page=flow-fn1&chrome=0&state=done" },
+    { "title": "Finished, shortened", "path": "?gallery=1&page=flow-fn1&chrome=0&state=done-short" },
+    { "title": "What changed", "path": "?gallery=1&page=flow-fn1&chrome=0&state=changes" },
+    { "title": "What changed, shortened", "path": "?gallery=1&page=flow-fn1&chrome=0&state=changes-short" },
+    { "title": "Compared with a shorter day", "path": "?gallery=1&page=flow-fn1&chrome=0&state=compare" },
+    { "title": "One movement over time", "path": "?gallery=1&page=flow-fn1&chrome=0&state=movement" },
+    { "title": "Correct a set", "path": "?gallery=1&page=flow-fn1&chrome=0&state=correct" },
+    { "title": "A movement left out", "path": "?gallery=1&page=flow-fn1&chrome=0&state=not-done" },
+    { "title": "Correct the time", "path": "?gallery=1&page=flow-fn1&chrome=0&state=minutes" },
+    { "title": "Add a note", "path": "?gallery=1&page=flow-fn1&chrome=0&state=note" },
+    { "title": "History", "path": "?gallery=1&page=flow-fn1&chrome=0&state=history" },
+    { "title": "An earlier day", "path": "?gallery=1&page=flow-fn1&chrome=0&state=past" }
+  ]
+}
