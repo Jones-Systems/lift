@@ -90,7 +90,7 @@ export function Manage({ theme, room, change, back, leave }: RoomProps & { back(
             <Card>
               <T theme={theme} role="head">Leave {room.group.title}?</T>
               <T theme={theme}>Your messages here go with you. Your workouts stay in your own history. You can undo it on the next page.</T>
-              <View style={styles.pair}><Button theme={theme} fill kind="soft" label="Stay" onPress={() => ask(false)} /><Button theme={theme} fill kind="primary" label="Leave" onPress={leave} testID="groups-confirm-leave" /></View>
+              <View style={p.pair}><Button theme={theme} fill kind="soft" label="Stay" onPress={() => ask(false)} /><Button theme={theme} fill kind="primary" label="Leave" onPress={leave} testID="groups-confirm-leave" /></View>
             </Card>
           </Settle>
         </Opened>
@@ -109,5 +109,4 @@ const styles = StyleSheet.create({
   dot: { width: s.x12, height: s.x12, borderRadius: r.full },
   item: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', paddingVertical: s.x10 },
   clear: { gap: s.x10 },
-  pair: { flexDirection: 'row', flexWrap: 'wrap', gap: s.x10 },
 });

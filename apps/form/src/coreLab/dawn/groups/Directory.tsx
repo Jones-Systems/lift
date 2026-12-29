@@ -42,7 +42,7 @@ function Yours({ theme, room, open, thread }: { theme: Theme; room: Room; open(t
             <Icon name="chevron-right" size={21} color={c.onDeep} />
           </PressFeedback>
         )}
-        <View style={styles.pair}>
+        <View style={p.pair}>
           <Button theme={theme} fill label={`Open ${room.group.title}`} text="Open chat" onPress={() => open('chat')} />
           <Button theme={theme} fill kind="soft" label={`Together in ${room.group.title}`} text="Together" onPress={() => open('together')} />
         </View>
@@ -85,7 +85,7 @@ export function Directory({ theme, rooms, declined, decline, left, rejoin, back,
             <Initial theme={theme} name={invite.from ?? invite.title} />
             <View style={p.fill}><T theme={theme} role="strong">{invite.from} invited you to {invite.title}</T><T theme={theme} role="note" soft>Sample invitation. Take your time.</T></View>
           </View>
-          <View style={styles.pair}>
+          <View style={p.pair}>
             <Button theme={theme} fill kind="soft" label={`Look inside ${invite.title}`} text="Look inside" onPress={() => preview(invite)} />
             <Button theme={theme} kind="plain" label={`Not now, ${invite.title}`} text="Not now" onPress={() => decline(true)} />
           </View>
@@ -113,7 +113,6 @@ const styles = StyleSheet.create({
   name: { fontSize: look.type.page.fontSize - s.x4, lineHeight: look.type.page.lineHeight - s.x4 },
   last: { flexDirection: 'row', alignItems: 'flex-start', gap: s.x12, minHeight: size.touch },
   answered: { flexDirection: 'row', alignItems: 'center', gap: s.x10, minHeight: size.step, borderRadius: r.bubble, backgroundColor: c.veil, paddingHorizontal: s.x12, paddingVertical: s.x8 },
-  pair: { flexDirection: 'row', flexWrap: 'wrap', gap: s.x10 },
   invite: { gap: s.x12 },
   row: { borderRadius: r.card, padding: s.x16, flexDirection: 'row', alignItems: 'center', gap: s.x10 },
   facts: { paddingTop: s.x6 },

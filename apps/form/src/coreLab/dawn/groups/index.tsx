@@ -23,7 +23,8 @@ import { Share } from './Share';
 import { TapShield } from './TapShield';
 
 /** What the chat should do as it opens. Used by review links and by the way back from another page. */
-export type ChatStart = { open?: string; replyTo?: string; workout?: string; adding?: boolean; arrived?: string; arrivedIn?: string;
+export type ChatStart = {
+  /** Opens on this message's replies. */ open?: string; /** Opens on the message itself. */ see?: string; replyTo?: string; workout?: string; adding?: boolean; arrived?: string; arrivedIn?: string;
   /** Words already waiting in the message box. */
   words?: string;
   /** Something just saved to the person's own history and shown to nobody, such as "Squat". */
@@ -165,7 +166,7 @@ function CrewPages({ design, fresh, shareId, back, onSummary, visible = true, hi
         setLanded(landed + 1);
         enter(room.group.id, 'chat', { ...(place.replyId && did === 'flagged' && { open: place.messageId }), hid: { did, who: post?.author ?? '', reply: !!place.replyId, messageId: place.messageId, before: room } });
       }}
-      back={() => enter(room.group.id, 'chat', { open: place.messageId })} />
+      back={() => enter(room.group.id, 'chat', place.replyId ? { open: place.messageId } : { see: place.messageId })} />
   );
   else if (place.at === 'log') page = (
     <Log theme={theme} rooms={rooms} from={place.id} unit={unit} preset={place.move && { move: place.move }}

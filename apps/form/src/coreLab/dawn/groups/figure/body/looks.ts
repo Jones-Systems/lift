@@ -3,7 +3,7 @@ import type { V3 } from './matrix';
 
 export const LOOK = {
   skin: '#c2997f', flush: '#b0705c', hair: '#6b6058', grey: '#b0a89f', eye: '#3a2e29',
-  shirt: '#6d7d74', shorts: '#5a4f47', sock: '#8b857b', shoe: '#3d3a38', sole: '#5e5852',
+  shirt: '#6d7d74', shorts: '#5a4f47', sock: '#8b857b', shoe: '#3d3a38', sole: '#8d867c',
   /** What light turns into where it does not reach: a warm, dim tint rather than grey. */ shade: '#7c6a66',
   bar: '#767b7d', plate: '#45494b', hub: '#6a6f71', pad: '#5d5650', frame: '#55595a',
 } as const;

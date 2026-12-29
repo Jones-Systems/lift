@@ -18,7 +18,7 @@ export function People({ theme, room, change, hello }: RoomProps & { hello(who: 
   const statuses = visibleCheckIns(room);
   const settle = (next: Room, text: string) => { setUndo({ text, before: room }); change(next); };
   return (
-    <ScrollView style={p.fill} testID="people" keyboardShouldPersistTaps="handled">
+    <ScrollView style={[p.fill, p.soft]} testID="people" keyboardShouldPersistTaps="handled">
       <View style={[styles.page, { paddingHorizontal: inset }]}>
         {undo && <Undo theme={theme} text={undo.text} undo={() => { change(undo.before); setUndo(undefined); }} close={() => setUndo(undefined)} />}
         <Section theme={theme} title="Who’s here" trailing={<TextLink theme={theme} icon={asking ? 'x' : 'user-round'} label={asking ? 'Close' : 'Invite'} onPress={() => ask(!asking)} />}>

@@ -20,9 +20,11 @@ export function Safety({ theme, room, messageId, replyId, done, back }: Omit<Roo
   const hide = () => done(replyId ? patchReply(room, messageId, replyId, item => ({ ...item, flagged: flag })) : patchMessage(room, messageId, m => ({ ...m, flagged: flag })), 'flagged');
   return (
     <Page theme={theme} tone={toneOf(room)} testID="safety" back={back} backLabel="Chat" title="Safety options" dock={<>
-      <Button theme={theme} icon="flag" label={`Flag and hide this ${kind}`} onPress={hide} />
-      <Button theme={theme} kind="warn" icon="ban" label={`Block ${who}`} onPress={() => done({ ...room, blocked: [...room.blocked, String(post.author)] }, 'blocked')} />
-      <T theme={theme} role="note" soft style={p.center}>You can undo either one straight away, or later in Manage.</T>
+      <View style={p.pair}>
+      <Button theme={theme} fill icon="flag" label={`Flag and hide this ${kind}`} text="Flag and hide" onPress={hide} />
+      <Button theme={theme} fill kind="warn" icon="ban" label={`Block ${who}`} onPress={() => done({ ...room, blocked: [...room.blocked, String(post.author)] }, 'blocked')} />
+      </View>
+      <T theme={theme} role="note" soft style={p.center}>Undo either one right away, or later in Manage.</T>
     </>}>
       <Card style={styles.said}>
         <Initial theme={theme} name={who} />

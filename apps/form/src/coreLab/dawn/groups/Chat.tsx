@@ -22,6 +22,7 @@ export function Chat({ theme, room, change, start, safety, log, share, logToo }:
   const messages = visibleMessages(room);
   const scroll = useRef<ScrollView>(null);
   const places = useRef<Record<string, number>>({});
+  const threads = useRef<Record<string, number>>({});
   const view = useRef({ height: 0, content: 0, y: 0 });
   const [open, setOpen] = useState<readonly string[]>(() => [start?.open, start?.arrivedIn].filter(id => id !== undefined));
   const [arrived, setArrived] = useState(start?.arrived);
@@ -36,12 +37,16 @@ export function Chat({ theme, room, change, start, safety, log, share, logToo }:
   const [notice, setNotice] = useState(start?.kept || start?.hid ? { kept: start.kept, hid: start.hid } : undefined);
 
   // Opens on the message it was asked for, or on the first one since the last visit.
-  const target = start?.replyTo ?? start?.workout ?? start?.open ?? start?.arrived ?? (start?.adding ? undefined : room.newFrom);
+  const target = start?.replyTo ?? start?.see ?? start?.workout ?? start?.open ?? start?.arrived ?? (start?.adding ? undefined : room.newFrom);
   const placed = useRef(false);
+  // While the page scrolls itself, nobody is looking for anything.
+  const moving = useRef(Date.now() + 900);
   const place = () => {
     if (placed.current || !view.current.height || !view.current.content) return;
     placed.current = true;
-    const y = target ? places.current[target] : undefined;
+    const from = target ? places.current[target] : undefined;
+    // Replies are what someone came for, with the end of the message they belong to above them.
+    const y = from !== undefined && target === start?.open ? from + Math.max(0, (threads.current[target!] ?? 0) - size.week * 1.6) : from;
     requestAnimationFrame(() => {
       if (start?.arrived || start?.adding || (!target && !start?.kept)) scroll.current?.scrollToEnd({ animated: false });
       else if (y !== undefined) scroll.current?.scrollTo({ y: Math.max(0, y - s.x8), animated: false });
@@ -49,7 +54,7 @@ export function Chat({ theme, room, change, start, safety, log, share, logToo }:
   };
   const [rising, rise] = useState(false);
   const measure = () => setBehind(view.current.content - view.current.y - view.current.height > size.week * 2);
-  const toEnd = () => requestAnimationFrame(() => requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: !reduced })));
+  const toEnd = () => { moving.current = Date.now() + 900; rise(false); requestAnimationFrame(() => requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: !reduced }))); };
   const reveal = (id: string) => requestAnimationFrame(() => {
     const y = places.current[id];
     if (y !== undefined) scroll.current?.scrollTo({ y: Math.max(0, y - s.x8), animated: !reduced });
@@ -108,7 +113,7 @@ export function Chat({ theme, room, change, start, safety, log, share, logToo }:
           onScroll={event => {
             // Only someone who went looking further up is offered the way down.
             const y = event.nativeEvent.contentOffset.y;
-            if (Math.abs(y - view.current.y) > s.x4) rise(y < view.current.y);
+            if (Date.now() > moving.current && Math.abs(y - view.current.y) > s.x4) rise(y < view.current.y);
             view.current.y = y; measure();
           }}>
           <View style={[styles.list, { paddingHorizontal: inset - s.x4 }]}>
@@ -132,7 +137,7 @@ export function Chat({ theme, room, change, start, safety, log, share, logToo }:
                     <Message theme={theme} tone={tone} room={room} message={message} actions={actions} expanded={open.includes(message.id)}
                       expand={yes => setOpen(yes ? [...open, message.id] : open.filter(id => id !== message.id))}
                       warm={arrived === message.id} arrived={arrived} openWorkout={start?.workout === message.id}
-                      replying={writing.kind === 'reply' && writing.id === message.id} gone={gone?.replyId && gone.id === message.id ? gone : undefined} />
+                      onThread={y => { threads.current[message.id] = y; }} replying={writing.kind === 'reply' && writing.id === message.id} gone={gone?.replyId && gone.id === message.id ? gone : undefined} />
                   </View>
                 </Fragment>
               );
@@ -144,7 +149,7 @@ export function Chat({ theme, room, change, start, safety, log, share, logToo }:
         {behind && rising && writing.kind === 'message' && (
           <View style={styles.latest}>
             <Settle from={10}>
-              <PressFeedback accessibilityLabel="Go to the latest message" onPress={() => scroll.current?.scrollToEnd({ animated: !reduced })} style={styles.latestButton}>
+              <PressFeedback accessibilityLabel="Go to the latest message" onPress={toEnd} style={styles.latestButton}>
                 <T theme={theme} role="note" style={{ fontFamily: theme.bold }}>Latest</T><Icon name="chevron-down" size={18} color={theme.ink} />
               </PressFeedback>
             </Settle>
@@ -168,7 +173,7 @@ const styles = StyleSheet.create({
   list: { paddingTop: s.x12, paddingBottom: s.x20, gap: s.x16 },
   day: { textAlign: 'center', paddingBottom: s.x10 },
   empty: { gap: s.x6, paddingTop: s.x40, paddingHorizontal: s.x12 },
-  latest: { position: 'absolute', bottom: s.x10, left: 0, right: 0, alignItems: 'center', pointerEvents: 'box-none' },
+  latest: { position: 'absolute', bottom: s.x10, left: 0, right: s.x10, alignItems: 'flex-end', pointerEvents: 'box-none' },
   latestButton: { minHeight: size.touch, borderRadius: r.full, backgroundColor: c.card, flexDirection: 'row', alignItems: 'center', gap: s.x4, paddingLeft: s.x18, paddingRight: s.x14, boxShadow: look.shadowUp },
   reading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: s.x14, paddingTop: s.x6, paddingBottom: s.x10 },
 });

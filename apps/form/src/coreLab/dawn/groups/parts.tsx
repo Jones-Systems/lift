@@ -75,10 +75,11 @@ export function Backdrop({ theme, tone, deep = false }: { theme: Theme; tone: To
 
 /** A person as they chose to be known: their initial, in a tone of its own. Blue is only ever the reader. */
 export function Initial({ theme, name, me = false, size: width = size.face, edge }: { theme: Theme; name: string; me?: boolean; size?: number; edge?: string }) {
+  const deep = useDeep();
   const at = [...name].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % c.faces.length;
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-      style={[styles.initial, { width, height: width, borderRadius: r.full, backgroundColor: me ? c.own : c.faces[at] }, !!edge && { borderWidth: s.x2, borderColor: edge }]}>
+      style={[styles.initial, { width, height: width, borderRadius: r.full, backgroundColor: me ? c.own : c.faces[at] }, edge ? { borderWidth: s.x2, borderColor: edge } : deep && { borderWidth: s.line, borderColor: c.veilLine }]}>
       <Text allowFontScaling={false} style={{ color: c.ownInk, fontFamily: theme.bold, fontSize: width * 0.42, lineHeight: width * 0.54 }}>{(name.trim()[0] ?? '?').toUpperCase()}</Text>
     </View>
   );
@@ -224,7 +225,7 @@ export function Page({ theme, tone, deep = false, back, backLabel, trailing, chi
           <BackLink theme={theme} label={backLabel} onPress={back} />
           {trailing}
         </View>
-        <ScrollView ref={scroll} style={styles.fill} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        <ScrollView ref={scroll} style={[styles.fill, styles.soft]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           <View ref={content} collapsable={false} style={[styles.page, { paddingHorizontal: inset }]}>
             {!!title && <View style={styles.titles}><T theme={theme} role="page">{title}</T>{!!lead && <T theme={theme} soft>{lead}</T>}</View>}
             <Reach.Provider value={reach}>{children}</Reach.Provider>
@@ -277,13 +278,16 @@ export const styles = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
   still: { pointerEvents: 'none' },
   shrink: { flexShrink: 1 },
-  grow: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  grow: { flexGrow: 1, flexShrink: 1, flexBasis: size.optionSlim },
   center: { textAlign: 'center' },
+  /** Lets content soften at the top and bottom of what scrolls. */
+  soft: Platform.OS === 'web' ? { maskImage: look.edge } as object : {},
   row: { flexDirection: 'row', alignItems: 'center' },
+  pair: { flexDirection: 'row', flexWrap: 'wrap', gap: s.x10 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: s.x8 },
   initial: { alignItems: 'center', justifyContent: 'center' },
   initials: { flexDirection: 'row', alignItems: 'center' },
-  button: { minHeight: size.button, borderRadius: r.full, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: s.x8, paddingHorizontal: s.x20, paddingVertical: s.x12 },
+  button: { minHeight: size.button, borderRadius: r.full, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: s.x8, paddingHorizontal: s.x14, paddingVertical: s.x12 },
   plain: { paddingHorizontal: s.x8 },
   buttonText: { textAlign: 'center', flexShrink: 1 },
   faded: { opacity: look.alpha.faded },
@@ -302,7 +306,7 @@ export const styles = StyleSheet.create({
   lines: { minHeight: size.noteMin, textAlignVertical: 'top' },
   bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', minHeight: size.step, paddingTop: s.x4 },
   back: { minHeight: size.touch, minWidth: size.touch, flexDirection: 'row', alignItems: 'center', gap: s.x2, paddingRight: s.x8, flexShrink: 1 },
-  page: { gap: s.x24, paddingTop: s.x6, paddingBottom: s.x32 },
+  page: { gap: s.x24, paddingTop: s.x10, paddingBottom: s.x32 },
   titles: { gap: s.x4 },
   dock: { paddingTop: s.x10, paddingBottom: s.x14, gap: s.x6 },
   section: { gap: s.x12 },

@@ -18,10 +18,10 @@ export function Preview({ theme, group, back, backLabel, admit }: { theme: Theme
   const alias = name.trim();
   return (
     <Page theme={theme} tone={tones[group.tone]} deep testID="preview" back={back} backLabel={backLabel} title={group.title} lead={group.about} dock={(
-      <Deep>
-        <Button theme={theme} label={`Join ${group.title}`} text="Join" disabled={!alias} onPress={() => admit(join(group, alias))} testID="groups-join" />
-        <Button theme={theme} kind="soft" label={`Join ${group.title}, just reading`} text="Join, just reading" disabled={!alias} onPress={() => admit(join(group, alias, { quiet: true }))} />
-      </Deep>
+      <Deep><View style={p.pair}>
+        <Button theme={theme} fill label={`Join ${group.title}`} text="Join" disabled={!alias} onPress={() => admit(join(group, alias))} testID="groups-join" />
+        <Button theme={theme} fill kind="soft" label={`Join ${group.title}, just reading`} text="Just read" disabled={!alias} onPress={() => admit(join(group, alias, { quiet: true }))} />
+      </View></Deep>
     )}>
       <View style={styles.facts}>
         <Fact theme={theme} icon="users-round" text={`${group.people} people`} />
@@ -43,7 +43,7 @@ export function Preview({ theme, group, back, backLabel, admit }: { theme: Theme
       )}
       <View style={styles.close}>
         <Field theme={theme} visibleLabel="Your name here" label="Your name here" value={name} change={setName} max={24} />
-        <T theme={theme} role="note" soft>A first name, an initial, or anything you like to be called. Your workouts stay private.</T>
+        <T theme={theme} role="note" soft>A first name, an initial, or anything you like to be called. Just reading means nothing here ever asks you to write. Your workouts stay private either way.</T>
       </View>
     </Page>
   );

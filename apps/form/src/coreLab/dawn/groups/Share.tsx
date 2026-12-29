@@ -113,6 +113,6 @@ function Choose({ theme, rooms, from, unit, session, recent, pick, recap, done, 
 
 const styles = StyleSheet.create({
   recent: { gap: s.x10, paddingVertical: s.x4 },
-  session: { minWidth: size.option, borderRadius: r.bubble, paddingHorizontal: s.x16, paddingVertical: s.x10, minHeight: s.x56 },
+  session: { minWidth: size.optionWide, borderRadius: r.bubble, paddingHorizontal: s.x16, paddingVertical: s.x10, minHeight: s.x56 },
   toggles: { gap: s.x2, paddingVertical: s.x8 },
 });

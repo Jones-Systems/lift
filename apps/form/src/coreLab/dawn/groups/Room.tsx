@@ -1,17 +1,34 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { useReduceMotion } from '../../../features/shared/motionProvider';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import { Chat } from './Chat';
 import type { ChatStart } from './index';
 import { look } from './look.tokens';
 import { checkedIn, visibleCheckIns, type SharedMove } from './model';
-import { useGlide } from './motion';
+import { settle } from './motion';
 import { People } from './People';
 import { Backdrop, Deep, IconButton, styles as p, T, TextLink, toneOf, useRoomy, type RoomProps } from './parts';
 import { Together } from './Together';
 
 const { s, r, size, color: c } = look;
+/** The room gets darker around the words: the light is there at once and then draws back. It never touches the text. */
+function Fall({ color, play }: { color: string; play: boolean }) {
+  const reduced = useReduceMotion();
+  const light = useSharedValue(play && !reduced ? 1 : 0);
+  useEffect(() => { light.value = withTiming(0, { duration: 900, easing: Easing.out(Easing.quad) }); return () => cancelAnimation(light); }, [light]);
+  const style = useAnimatedStyle(() => ({ opacity: light.value * 0.6 }));
+  return <Animated.View style={[StyleSheet.absoluteFill, p.still, { backgroundColor: color }, style]} />;
+}
+/** Opens out from the middle of the chosen tab, behind its name, so no name is ever covered on the way. */
+function Mark() {
+  const reduced = useReduceMotion();
+  const wide = useSharedValue(reduced ? 1 : 0.7);
+  useEffect(() => { wide.value = withSpring(1, settle); return () => cancelAnimation(wide); }, [wide]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scaleX: wide.value }] }));
+  return <Animated.View style={[styles.pill, style]} />;
+}
 export const tabs = ['chat', 'together', 'people'] as const;
 export type Tab = typeof tabs[number];
 const names: Record<Tab, string> = { chat: 'Chat', together: 'Together', people: 'People' };
@@ -26,20 +43,13 @@ export function RoomPage(props: RoomProps & {
   const tone = toneOf(room);
   const [box, setBox] = useState({ width: window, height: 0 });
   const [head, setHead] = useState(0);
-  const [lane, setLane] = useState(0);
-  const cover = useGlide(tab === 'together' ? box.height : head);
-  const at = useGlide(tabs.indexOf(tab));
-  // The first measurements are a fact, not a change to be shown.
-  const [ready, setReady] = useState(false);
-  useEffect(() => { if (head > 0 && box.height > 0 && !ready) { cover.value = tab === 'together' ? box.height : head; setReady(true); } }, [head, box.height, ready, cover, tab]);
-  const deep = useAnimatedStyle(() => ({ height: cover.value }));
-  const pill = useAnimatedStyle(() => ({ transform: [{ translateX: at.value * lane / tabs.length }] }));
   return (
     <View style={p.fill} testID="room" onLayout={({ nativeEvent: { layout } }) => setBox(old => old.height === layout.height && old.width === layout.width ? old : { width: layout.width, height: layout.height })}>
       <Backdrop theme={theme} tone={tone} />
-      <Animated.View style={[styles.cover, tab !== 'together' && styles.edge, { backgroundColor: tone.deep }, ready ? deep : { height: tab === 'together' ? '100%' : head }]}>
+      <View style={[styles.cover, tab !== 'together' && styles.edge, { backgroundColor: tone.deep, height: tab === 'together' ? '100%' : head }]}>
         <View style={{ width: box.width, height: box.height || window * 2 }}><Backdrop theme={theme} tone={tone} deep /></View>
-      </Animated.View>
+        <Fall key={tab} color={tone.lift} play={tab === 'together'} />
+      </View>
       <Deep>
         <View onLayout={event => setHead(event.nativeEvent.layout.height)} style={[styles.head, { paddingHorizontal: inset - s.x10 }]}>
           <View style={styles.bar}>
@@ -50,10 +60,10 @@ export function RoomPage(props: RoomProps & {
             </View>
             <TextLink theme={theme} icon="settings-2" label="Manage" onPress={manage} style={styles.manage} />
           </View>
-          <View style={styles.tabs} accessibilityRole="tablist" onLayout={event => setLane(event.nativeEvent.layout.width - s.x4 * 2)}>
-            {lane > 0 && <Animated.View style={[styles.pill, { width: lane / tabs.length }, pill]} />}
+          <View style={styles.tabs} accessibilityRole="tablist">
             {tabs.map(name => (
               <PressFeedback key={name} accessibilityRole="tab" accessibilityLabel={names[name]} accessibilityState={{ selected: tab === name }} onPress={() => select(name)} style={styles.tab}>
+                {tab === name && <Mark />}
                 <T theme={theme} role={tab === name ? 'strong' : 'body'} color={tab === name ? theme.ink : c.onDeep} style={p.center}>{names[name]}</T>
               </PressFeedback>
             ))}
@@ -61,7 +71,7 @@ export function RoomPage(props: RoomProps & {
         </View>
       </Deep>
       {tab === 'chat' ? <Chat key={JSON.stringify(props.start ?? null, (name, value) => name === 'before' ? undefined : value)} {...props} />
-        : tab === 'together' ? <Deep><Together {...props} openMessage={id => select('chat', { open: id })} /></Deep>
+        : tab === 'together' ? <Deep><Together {...props} openMessage={id => select('chat', { see: id })} /></Deep>
           : <People {...props} hello={who => select('chat', { words: `${who}, ` })} />}
     </View>
   );
@@ -74,6 +84,6 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', minHeight: s.x56 },
   manage: { paddingHorizontal: s.x10 },
   tabs: { flexDirection: 'row', marginHorizontal: s.x10, padding: s.x4, borderRadius: r.full, backgroundColor: c.veil },
-  pill: { position: 'absolute', top: s.x4, bottom: s.x4, left: s.x4, borderRadius: r.full, backgroundColor: c.onDeep },
+  pill: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: r.full, backgroundColor: c.onDeep },
   tab: { flex: 1, minHeight: size.tab, alignItems: 'center', justifyContent: 'center' },
 });

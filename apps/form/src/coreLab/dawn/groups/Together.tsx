@@ -70,7 +70,7 @@ export function Together({ theme, room, change, openMessage }: RoomProps & { ope
   const post = () => { if (!feeling) return; haptic('success'); change(checkIn(room, feeling, note)); feel(undefined); setNote(''); setUndone(undefined); };
   const cheer = (id: string) => { haptic('selection'); change({ ...room, checkIns: room.checkIns.map(item => item.id === id ? { ...item, cheered: !item.cheered } : item) }); };
   return (
-    <ScrollView style={p.fill} testID="together" keyboardShouldPersistTaps="handled">
+    <ScrollView style={[p.fill, p.soft]} testID="together" keyboardShouldPersistTaps="handled">
       <View style={[styles.page, { paddingHorizontal: inset }]}>
         {mine ? (
           <View style={styles.block}>

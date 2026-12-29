@@ -79,8 +79,8 @@ function ReplyRow({ theme, tone, room, message, reply, actions, warm, index }: S
   );
 }
 
-export function Message({ theme, tone, room, message, actions, expanded, expand, warm, openWorkout, replying, gone, arrived }: Shared & {
-  message: Post; expanded: boolean; expand(open: boolean): void; warm: boolean; openWorkout?: boolean; replying: boolean; gone?: Gone; arrived?: string;
+export function Message({ theme, tone, room, message, actions, expanded, expand, warm, openWorkout, replying, gone, arrived, onThread }: Shared & {
+  message: Post; expanded: boolean; expand(open: boolean): void; warm: boolean; openWorkout?: boolean; replying: boolean; gone?: Gone; arrived?: string; onThread?(y: number): void;
 }) {
   const [more, open] = useState(false);
   const own = message.author === 'me';
@@ -124,7 +124,7 @@ export function Message({ theme, tone, room, message, actions, expanded, expand,
         </View>
       </View>
       {(replies.length > 0 || gone?.replyId) && (
-        <View style={styles.replies}>
+        <View style={styles.replies} onLayout={event => onThread?.(event.nativeEvent.layout.y)}>
           {shown.map((reply, i) => <ReplyRow key={reply.id} theme={theme} tone={tone} room={room} message={message} reply={reply} actions={actions} index={i < first ? 0 : i - first + 1} warm={arrived === reply.id} />)}
           {gone?.replyId && <Undo theme={theme} text={gone.text} undo={actions.putBack} />}
           {rest > 0 && <TextLink theme={theme} style={styles.rest} label={expanded ? 'Show fewer replies' : `Show ${rest} more ${rest === 1 ? 'reply' : 'replies'}`} trail={expanded ? 'chevron-up' : 'chevron-down'} onPress={() => expand(!expanded)} />}

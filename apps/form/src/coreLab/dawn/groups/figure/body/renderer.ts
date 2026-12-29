@@ -31,7 +31,7 @@ export class BodyRenderer {
   private readonly figure: Figure; private readonly body: Body; private readonly palette: Float32Array;
   /** Elbow and wrist centres of both arms, and how far the trapezius swells on each side, in the pose being drawn. */
   private readonly fore = new Float32Array(12); private readonly swell = new Float32Array(6);
-  private programs = new Map<string, Program>(); private skin!: WebGLVertexArrayObject; private cylinder!: Mesh; private cushion!: Mesh; private quad!: Mesh;
+  private programs = new Map<string, Program>(); private skin!: WebGLVertexArrayObject; private corners = 0; private cylinder!: Mesh; private cushion!: Mesh; private quad!: Mesh;
   private boneTex!: WebGLTexture; private shadowTex!: WebGLTexture; private shadowFbo!: WebGLFramebuffer;
   private bounds: Bounds = { y0: 0, y1: 1.75, z0: -0.4, z1: 0.4, r: 0.5 }; private shown: Track | null = null; private lost = false;
 
@@ -53,8 +53,8 @@ export class BodyRenderer {
       if (at === 1) gl.vertexAttribIPointer(at, size, gl.UNSIGNED_BYTE, 0, 0); else if (at === 2) gl.vertexAttribPointer(at, size, gl.UNSIGNED_BYTE, true, 0, 0); else gl.vertexAttribPointer(at, size, gl.FLOAT, false, 0, 0);
     };
     this.skin = gl.createVertexArray()!; gl.bindVertexArray(this.skin);
-    [surface.pos, figure.bones, figure.weights, surface.nor, surface.rest, surface.extra].forEach((data, at) => put(at, at === 1 || at === 2 ? 4 : 3, data as BufferSource));
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, figure.indices as BufferSource, gl.STATIC_DRAW);
+    [surface.pos, surface.bones, surface.weights, surface.nor, surface.rest, surface.extra].forEach((data, at) => put(at, at === 1 || at === 2 ? 4 : 3, data as BufferSource));
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, surface.indices as BufferSource, gl.STATIC_DRAW); this.corners = surface.indices.length;
     this.cylinder = this.mesh(cylinder(48)); this.cushion = this.mesh(cushion([0.12, 0.6, 0.18])); this.quad = this.mesh(plane());
     const texture = (format: number, w: number, h: number) => {
       const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h);
@@ -159,7 +159,7 @@ export class BodyRenderer {
   private drawBody(p: Program, vp: M4, svp: M4): void {
     const gl = this.gl, joint = (name: string) => this.figure.bind[this.body.names.indexOf(name)].slice(0, 3);
     gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), joint('ulnaL')); gl.uniform3fv(p.u('uWrist'), joint('handL')); gl.uniform3fv(p.u('uFore'), this.fore); gl.uniform3fv(p.u('uSwell'), this.swell);
-    gl.bindVertexArray(this.skin); gl.drawElements(gl.TRIANGLES, this.figure.indices.length, gl.UNSIGNED_INT, 0);
+    gl.bindVertexArray(this.skin); gl.drawElements(gl.TRIANGLES, this.corners, gl.UNSIGNED_INT, 0);
   }
   private floor(track: Track, row: Float32Array, vp: M4, svp: M4): void {
     const gl = this.gl, p = this.program('floor', VS_FLOOR, FS_FLOOR), b = this.bounds, { back, floor } = this.tone, feet = new Float32Array(8), names = this.body.names;
