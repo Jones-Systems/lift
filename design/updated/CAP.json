@@ -1,0 +1,62 @@
+{
+  "code": "CAP",
+  "new": true,
+  "title": "Making the app yours: ten takes",
+  "state": "ready",
+  "summary": "Ten different ways to choose what is on Today and Progress, in what order and size, while the real app stays in view.",
+  "changes": [
+    "1. Standard: press a piece and its own choices open right there. It opens with one piece pressed. Every change is kept at once, with Undo on the spot.",
+    "2. Standard: say it in a sentence. It opens with a sentence just asked: each change is numbered where it happened, and nothing is kept until you say so.",
+    "3. Standard: three finished pages side by side, with your own numbers. Use one whole, look closer, or take a single piece.",
+    "4. Standard: the app notices a habit and offers one change where it would go. No thanks is remembered.",
+    "5. Refined: press what you look at first, then next. It opens part way, with two numbered. The page follows the order you pressed.",
+    "6. Refined: two real pages side by side, one or two, three times. Then live with the result for a week. One question on Sunday decides.",
+    "7. Refined: a tidy-up that goes to each piece you rarely open, on the page itself. It opens on the first one. What you put away waits at the foot.",
+    "8. Clinical: every change is a step on one line at the top of Today, and you can step back to any of them. Two phones share the line.",
+    "9. Clinical: the live page at half size, with a line where your first screen ends. Press or drag a piece; its tools stand beside it.",
+    "10. Clinical: three saved pages, one press each, over a page of numbers. A change counts when you save it to a button."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    {
+      "title": "1. Standard: press a piece to change it",
+      "path": "?gallery=1&page=set-cap&chrome=0&v=1"
+    },
+    {
+      "title": "2. Standard: say what you want to see",
+      "path": "?gallery=1&page=set-cap&chrome=0&v=2"
+    },
+    {
+      "title": "3. Standard: three finished pages to choose from",
+      "path": "?gallery=1&page=set-cap&chrome=0&v=3"
+    },
+    {
+      "title": "4. Standard: it notices, and offers once",
+      "path": "?gallery=1&page=set-cap&chrome=0&v=4"
+    },
+    {
+      "title": "5. Refined: tap what you look at first",
+      "path": "?gallery=1&page=set-cap&chrome=0&v=5"
+    },
+    {
+      "title": "6. Refined: one or two, then live with it a week",
+      "path": "?gallery=1&page=set-cap&chrome=0&v=6"
+    },
+    {
+      "title": "7. Refined: a tidy-up, one piece at a time",
+      "path": "?gallery=1&page=set-cap&chrome=0&v=7"
+    },
+    {
+      "title": "8. Clinical: step back through every change",
+      "path": "?gallery=1&page=set-cap&chrome=0&v=8"
+    },
+    {
+      "title": "9. Clinical: arrange the page at half size",
+      "path": "?gallery=1&page=set-cap&chrome=0&v=9"
+    },
+    {
+      "title": "10. Clinical: three saved pages, one press each",
+      "path": "?gallery=1&page=set-cap&chrome=0&v=10"
+    }
+  ]
+}
