@@ -60,6 +60,12 @@ NAILS = [(4328, 4372), (9624, 9668)]
 AGE = {'young': 0., 'mid': .5, 'older': 1.}
 CENTRE = np.array([0., -.045, 1.55])
 
+
+def _senior(who, age):
+    """The two women at the last age, about 75: signs of age that still read when the head is small."""
+    return age == 'older' and who in ('hiker', 'dancer')
+
+
 SKIN = {   # linear base colour, lip colour, warmth of the blush
     'hiker': ((.455, .268, .165), (.400, .165, .120), .9),
     'dancer': ((.565, .355, .245), (.480, .200, .160), 1.),
@@ -88,6 +94,8 @@ def shape_face(co, who, age):
     co0 = np.asarray(co, float)
     p = co0.copy()
     a = {'young': 0., 'mid': .5, 'older': 1.35}[age]
+    old = _senior(who, age)
+    a = 1.75 if old else a
 
     def at(n):
         return co0[MID[n][0]] if n in MID else co0[SIDE[n][0]]
@@ -148,11 +156,18 @@ def shape_face(co, who, age):
         q = X - (s0 + t[:, None] * d)
         dist = np.linalg.norm(q, axis=1)
         side = q[:, 0] * 1.0 + q[:, 2] * .25
-        fade = np.sin(np.pi * np.clip(.18 + .75 * t, 0, 1)) * (1 - .8 * _smooth(t, .45, .9))
+        fade = np.sin(np.pi * np.clip(.18 + .75 * t, 0, 1)) * (1 - (.25 if old else .8) * _smooth(t, .45, .9))
         near = np.exp(-.5 * (dist / .0042) ** 2) * fade
-        add(near, y=.75 * a, x=-.1 * a)
+        add(near, y=(1.15 if old else .75) * a, x=-.1 * a)
         add(np.exp(-.5 * ((side - .008) / .0055) ** 2) * np.exp(-.5 * (np.maximum(dist - .008, 0) / .005) ** 2) * fade * (side > 0),
             x=.6 * a, y=-1.0 * a, z=-.8 * a)
+        if old:     # fuller jowls beside the chin, hollows above them, thinner lips, a softer neck
+            jow = .55 * at('jawm') + .45 * at('mouth') + [.007, .004, -.010]
+            add(g(jow, .010, .014, .009), x=2.2, y=-.8, z=-3.0)
+            add(g(.72 * at('mouth') + .28 * at('gnath') + [.010, .002, -.006], .0045, .010, .010), x=-1.0, y=1.7)
+            add(g(at('cheek') + [.006, .014, .008], .012, .018, .014), x=-2.4, y=1.4)
+            add(g(at('ulip'), .017, .010, .0040), y=1.5, z=-.9); add(g(at('llip'), .017, .010, .0045), y=1.3, z=.9)
+            add(g(at('throat') + [0, .004, -.012], .012, .022, .016), y=-2.6, z=-1.8)
         # cheeks sink a little, temples hollow, brow and nose tip settle
         add(g(at('cheek') + [.004, .010, .012], .012, .016, .012), x=-1.2 * a, y=.8 * a, z=-.8 * a)
         add(G['temple'], x=-1.8 * a)
@@ -176,7 +191,7 @@ def shape_face(co, who, age):
     zn = at('nape2')[2]
     off *= (_smooth(X[:, 2], zn - .012, zn + .010) * (X[:, 0] < .11))[:, None]
     lower = {'young': 0., 'mid': .3, 'older': 1.}[age]
-    up = (.0013 if who == 'dancer' else .0017) + .0006 * lower
+    up = (.0013 if who == 'dancer' else .0017) + .0006 * lower + (.0007 if old else 0)
     ce = .5 * (at('eout') + at('einn')) + [-.0009, .0025, .0008]
     q = X - ce
     r = np.linalg.norm(q, axis=1)
@@ -545,7 +560,8 @@ def _bob(H, age, mat):
         h = _hairline(c, 'soft') + .0022 * _noise(c, 110, 2)
         by_part = np.exp(-.5 * ((c[:, 0] - part) / .012) ** 2) * (c[:, 1] < -.01) * (c[:, 2] > 1.59)
         rim = np.exp(-.5 * ((h - .006) / .006) ** 2) * (_azel(c) < 85)
-        return _smooth(h, -.0015, .005) * (1 + 1.3 * by_part + 1.1 * rim + 1.6 * np.exp(-.5 * (((c - [.006, .002, 1.632]) / [.022, .026, .02]) ** 2).sum(1)))
+        thin = 1 - (.6 if a == 1 else 0) * np.exp(-.5 * ((_azel(c) - 52) / 11) ** 2) * (1 - _smooth(h, .006, .022))
+        return thin * _smooth(h, -.0015, .005) * (1 + 1.3 * by_part + 1.1 * rim + 1.6 * np.exp(-.5 * (((c - [.006, .002, 1.632]) / [.022, .026, .02]) ** 2).sum(1)))
     p, nr, c = H.sample(density, N)
     N = len(p)
     back = _smooth(c[:, 1], -.035, .030)
@@ -606,8 +622,8 @@ def _bob(H, age, mat):
     P[stray] += out[stray] * (rng.uniform(.001, .007, (k, 1)) * t[None] ** 1.3)[..., None] + rng.normal(0, .0035, (k, 1, 3)) * (t ** 1.5)[None, :, None]
     P[:, 2:] = H.push(P[:, 2:], .0008)
     P[:, 0] = p - nr * .0008
-    share = (0, .34, .93)[round(a * 2)]
-    mel = _grey(rng, c, .87, .035, share)
+    share = (0, .34, .97)[round(a * 2)]
+    mel = _grey(rng, c, .87, .035 if a < 1 else .008, share, .25 if a < 1 else .08)
     mel = np.clip(mel * (1 + .10 * rng.normal(0, 1, M)[lab]), .004, 1)
     rad = np.where(stray, .00006 if H.near else .00009, r1)[:, None] * _taper(K, 1., .45, .7)[None]
     return [_curves('hair_hiker', P, rad, mel, mat), _edge_hairs(H, 'hiker', mel, mat)]
@@ -651,7 +667,8 @@ def _bun(H, age, mat):
     rng = H.rng
     a = AGE[age]
     N, r1, K = H.few(24000, 7000, .00011, 18, 11)
-    p, nr, c = H.sample(lambda c: _smooth(_hairline(c, 'soft') + .0020 * _noise(c, 120, 2), -.0012, .005) * (1 + 1.6 * np.exp(-.5 * ((_hairline(c, 'soft') - .006) / .007) ** 2)), N)
+    p, nr, c = H.sample(lambda c: _smooth(_hairline(c, 'soft') + .0020 * _noise(c, 120, 2), -.0012, .005) * (1 + 1.6 * np.exp(-.5 * ((_hairline(c, 'soft') - .006) / .007) ** 2))
+                         * (1 - (.6 if a == 1 else 0) * np.exp(-.5 * ((_azel(c) - 52) / 11) ** 2) * (1 - _smooth(_hairline(c, 'soft'), .006, .022))), N)
     B = H.to_real(np.array([[0, .013, 1.629]]))[0]       # high on the crown, so it shows from the front too
     z0 = 1.22                                             # size of the coil
     bd = _unit(B - H.C)
@@ -683,8 +700,8 @@ def _bun(H, age, mat):
     k = stray.sum()
     P[stray] += (_unit(P[stray] - H.C) * (rng.uniform(.0008, .006, (k, 1)) * np.sin(np.pi * t * .8)[None])[..., None]
                  + rng.normal(0, .0028, (k, 1, 3)) * (np.sin(np.pi * t))[None, :, None])
-    share, white = (0, .36, .90)[round(a * 2)], (.025, .025, .045)[round(a * 2)]
-    mel = _grey(rng, c, .97, white, share)
+    share, white = (0, .36, .96)[round(a * 2)], (.025, .025, .008)[round(a * 2)]
+    mel = _grey(rng, c, .97, white, share, .25 if a < 1 else .08)
     rad = np.where(stray, .00006 if H.near else .00009, r1)[:, None] * _taper(K, 1., .8, .9)[None]
     out = [_curves('hair_dancer', P, rad, mel, mat)]
 
@@ -790,7 +807,10 @@ def _brows(H, who, age, mat):
     P = p[:, None] + L[:, None, None] * (d[:, None] * t + nr[:, None] * (.30 * t - .24 * t ** 2)) - nr[:, None] * .0003
     dark = {'hiker': .90, 'dancer': .95, 'partner': .95, 'player': .97}[who]
     share = {'hiker': (0, .10, .62), 'dancer': (0, .08, .55), 'partner': (0, .12, .62), 'player': (0, .12, .62)}[who][round(a * 2)]
-    return _curves('brows_' + who, P, _taper(K, r0, .3, .3), _grey(H.rng, c, dark, .06, share, 0), mat)
+    white = .06
+    if _senior(who, age):
+        share, white = .93, .21
+    return _curves('brows_' + who, P, _taper(K, r0, .3, .3), _grey(H.rng, c, dark, white, share, 0), mat)
 
 
 LID = np.array([(.0225, -.1285, 1.5342), (.028, -.1335, 1.5385), (.034, -.1345, 1.5402), (.040, -.1310, 1.5390), (.0452, -.1230, 1.5347)])
@@ -893,7 +913,8 @@ def _hair_material(who, age):
     T.link(a.outputs['Fac'], h.inputs['Melanin'])
     pig = T.new('ShaderNodeMapRange', interpolation_type='SMOOTHSTEP')
     T.link(a.outputs['Fac'], pig.inputs[0]); pig.inputs[1].default_value = .13; pig.inputs[2].default_value = .40
-    T.link(T.mix(pig.outputs[0], (.70, .76, .83), (1., 1., 1.)), h.inputs['Tint'])
+    white = (.74, .85, .97) if _senior(who, age) else (.70, .76, .83)       # cool, so evening light leaves it white
+    T.link(T.mix(pig.outputs[0], white, (1., 1., 1.)), h.inputs['Tint'])
     red = {'hiker': .55, 'dancer': .30, 'partner': .35, 'player': .25}[who]
     T.link(T.math('MULTIPLY', pig.outputs[0], red), h.inputs['Melanin Redness'])
     rough = {'hiker': .30, 'dancer': .26, 'partner': .42, 'player': .45}[who]
@@ -901,6 +922,12 @@ def _hair_material(who, age):
     h.inputs['Radial Roughness'].default_value = .45
     h.inputs['Random Roughness'].default_value = .25
     h.inputs['IOR'].default_value = 1.5
+    if _senior(who, age):       # a matt cool white under the shine keeps the hair bright and never blonde
+        d = T.new('ShaderNodeBsdfDiffuse')
+        T.link(T.mix(pig.outputs[0], (.76, .82, .90), (.16, .16, .17)), d.inputs['Color'])
+        mx = T.new('ShaderNodeMixShader'); mx.inputs[0].default_value = .62
+        T.link(h.outputs[0], mx.inputs[1]); T.link(d.outputs[0], mx.inputs[2]); T.link(mx.outputs[0], out.inputs[0])
+        return m
     T.link(h.outputs[0], out.inputs[0])
     return m
 
@@ -971,6 +998,22 @@ def _skin_masks(H, body, who, age):
     neck = _smooth(z, 1.375, 1.395) * (1 - _smooth(z, 1.418, 1.428)) * _smooth(-y, .01, .06) * head
     under = g((.034, -.130, 1.5235), .012, .012, .0045)
     _set_attr(body.data, 'sk_wr3', 'FLOAT_VECTOR', np.stack([np.where(head, (z - 1.40) * 100 + 12 * np.maximum(-y - .07, 0), 0), neck, under], 1))
+    if _senior(who, age):
+        def stroke(line, wide, fade0=.12, fade1=.25):
+            flat = np.array([1, .3, 1])         # depth counts little: these lines are drawn as seen
+            r, u, _, _ = _polyline(m * flat, np.array(line) * flat)
+            r = np.where(y < -.085, r, 9.)
+            return np.exp(-.5 * (r / wide) ** 2) * _smooth(u, -.02, fade0) * (1 - _smooth(u, 1 - fade1, 1.02))
+        fold = [(.0195, -.1405, 1.5035), (.0250, -.1390, 1.4910), (.0298, -.1365, 1.4780), (.0325, -.1330, 1.4665)]
+        down = [(.0285, -.1370, 1.4620), (.0312, -.1335, 1.4530), (.0325, -.1290, 1.4440), (.0335, -.1240, 1.4370)]
+        trough = [(.0205, -.1310, 1.5290), (.0250, -.1335, 1.5225), (.0330, -.1330, 1.5185), (.0420, -.1280, 1.5195), (.0480, -.1220, 1.5240)]
+        folds = np.clip(1. * stroke(fold, .0030) + .30 * stroke(fold, .0062) + .34 * stroke(down, .0026) + .16 * stroke(down, .0055), 0, 1)
+        eyes = np.clip(1. * stroke(trough, .0024) + .45 * stroke(trough, .0050) + .45 * g((.0535, -.115, 1.533), .007, .012, .008), 0, 1)
+        rays = 0
+        for a0, a1 in (((.0500, -.1185, 1.5365), (.0610, -.1030, 1.5430)), ((.0505, -.1180, 1.5325), (.0625, -.1010, 1.5325)), ((.0500, -.1190, 1.5285), (.0600, -.1050, 1.5215))):
+            rays = rays + stroke([a0, a1], .0013, .1, .5)
+        hollow = np.clip(.75 * g((.052, -.108, 1.487), .011, .018, .014) + .8 * g((.0665, -.092, 1.562), .010, .016, .016) + .5 * g((.040, -.112, 1.441), .010, .014, .006), 0, 1)
+        _set_attr(body.data, 'sk_old', 'FLOAT_VECTOR', np.stack([folds * head, np.clip(eyes + .7 * rays, 0, 1) * head, hollow * head], 1))
     _set_attr(body.data, 'rest', 'FLOAT_VECTOR', base)
 
 
@@ -982,6 +1025,10 @@ def _skin_material(who, age):
         grey = tone.mean()
         tone = tone * (1 - .10 * a) + grey * .10 * a
         lip = lip * (1 - .30 * a) + tone * .30 * a
+    old = _senior(who, age)
+    if old:         # paler lips, a little less pink in the skin
+        lip = lip * .55 + tone * np.array([.90, .80, .78]) * .45
+        warm = warm * .8
     m = bpy.data.materials.new('skin_%s_%s' % (who, age)); _nodes_on(m)
     T = _T(m)
     b = T.n['Principled BSDF']
@@ -998,10 +1045,19 @@ def _skin_material(who, age):
     if a > 0:
         sp = T.noise(rest, 210, 1.5, .5)
         col = T.mix(T.math('MULTIPLY', T.math('SUBTRACT', sp, .66, clamp=True), 2.6 * a), col, tuple(tone * [.66, .50, .42]))
+    if old:         # a few faint larger spots, then shade that lies in the folds and hollows
+        big_sp = T.noise(rest, 95, 1., .4)
+        col = T.mix(T.math('MULTIPLY', T.math('SUBTRACT', big_sp, .66, clamp=True), 3.2), col, tuple(tone * [.70, .54, .44]))
+        folds, lines, hollow = T.xyz(T.attr('sk_old').outputs['Vector'])
+        col = T.mix(T.math('MULTIPLY', hollow, .42), col, tuple(tone * [.66, .56, .54]))
+        col = T.mix(T.math('MULTIPLY', lines, .68), col, tuple(tone * [.40, .28, .28]))
+        col = T.mix(T.math('MULTIPLY', folds, .84), col, tuple(tone * [.33, .22, .20]))
     col = T.mix(T.math('MULTIPLY', lips, .85), col, tuple(lip))
     shade = {'hiker': (.055, .030, .018), 'dancer': (.030, .018, .013), 'partner': (.035, .018, .011), 'player': (.018, .009, .006)}[who]
     pale = tone.mean() * np.array([.92, .82, .74])
     sc = np.array(shade) * (1 - .62 * a) + pale * .62 * a
+    if old:
+        sc = np.array([.30, .29, .28])
     if who == 'player' and a == 1:      # grey stubble has to show on deep skin in strong light
         sc = np.array([.150, .140, .128])
     full = {'hiker': .90, 'dancer': .92, 'partner': .72, 'player': .80}[who]
@@ -1010,6 +1066,7 @@ def _skin_material(who, age):
     mul = T.new('ShaderNodeVectorMath', operation='SCALE')
     T.link(col, mul.inputs[0]); T.link(var, mul.inputs['Scale'])
     T.link(mul.outputs[0], b.inputs['Base Color'])
+    final = mul.outputs[0]
     b.inputs['Subsurface Weight'].default_value = {'hiker': .22, 'dancer': .25, 'partner': .16, 'player': .10}[who]
     b.inputs['Subsurface Radius'].default_value = (1., .30, .16)
     b.inputs['Subsurface Scale'].default_value = .006
@@ -1033,10 +1090,13 @@ def _skin_material(who, age):
             w = T.math('POWER', w, sharp)
             amp = T.math('MULTIPLY', T.math('SUBTRACT', T.math('MULTIPLY', wob2, 2.2), .55, clamp=True), mask)
             return T.math('MULTIPLY', T.math('MULTIPLY', w, amp), -depth * s)
-        h = T.math('ADD', h, crease(fu, 1.05, .9, 3., fm, .00060))
-        h = T.math('ADD', h, crease(ang, 1.75, .6, 3., cm, .00050))
-        h = T.math('ADD', h, crease(ku, .95, .9, 3.5, km, .00070))
-        h = T.math('ADD', h, crease(ku, 3.0, 1.8, 3., un, .00030))
+        lines = [crease(fu, 1.05, .9, 3., fm, .00060), crease(ang, 1.75, .6, 3., cm, .00050 if not old else .00075),
+                 crease(ku, .95, .9, 3.5, km, .00070 if not old else .00100), crease(ku, 3.0, 1.8, 3., un, .00030 if not old else .00045)]
+        for w in lines:
+            h = T.math('ADD', h, w)
+        if old:     # the same lines, a tone darker, so they survive a small picture
+            deep = T.math('MULTIPLY', T.math('ADD', T.math('ADD', lines[0], lines[1]), T.math('MULTIPLY', lines[2], 1.2)), -900.)
+            T.link(T.mix(T.math('MINIMUM', T.math('MULTIPLY', deep, .32), .34), final, tuple(tone * [.56, .44, .42])), b.inputs['Base Color'])
         # fold beside the mouth: a soft valley at zero distance
         v = T.math('EXPONENT', T.math('MULTIPLY', T.math('MULTIPLY', nu, nu), -.055))
         h = T.math('ADD', h, T.math('MULTIPLY', T.math('MULTIPLY', v, nm), -.0007 * s))

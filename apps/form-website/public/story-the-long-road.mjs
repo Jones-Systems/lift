@@ -7,7 +7,7 @@
   const page = document.documentElement;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   // Very low windows, such as a page enlarged to 400%, read better as the still version.
-  const room = matchMedia('(min-height: 500px), (min-height: 300px) and (min-width: 660px)');
+  const room = matchMedia('(min-height: 500px), (min-height: 300px) and (min-width: 701px)');
   const able = CSS.supports('width', '1cqw') && CSS.supports('height', '1lvh');
   const moving = () => page.classList.contains('lr-on');
   const shape = () => page.classList.toggle('lr-on', able && room.matches && !calm.matches);
@@ -89,7 +89,9 @@
         const out = index === last ? 1 : 1 - (scene.held && !map.hold ? smooth(.12, .26, away) : still ? smooth(.34 + late, .47 + late, away) : smooth(.4, .66, away));
         const into = index === 0 ? 1 : scene.held ? (map.hold ? smooth(-.34, -.1, away) : smooth(-.17, -.03, away)) : still ? smooth(-.47, -.34, away) : smooth(-.6, -.3, away);
         const light = Math.min(out, into);
-        const offset = still || (index === last && away > 0) ? x - left - (still ? clamp(away, -.5, .5) * 2 * DRIFT : 0) : scene.rest - left - (x - scene.rest) * NEAR;
+        // Small words beside labels keep step with the picture, so they never slide over anyone.
+        const lead = scene.frames.length > 1 ? -PARALLAX * width / (width + map.wide) : NEAR;
+        const offset = still || (index === last && away > 0) ? x - left - (still ? clamp(away, -.5, .5) * 2 * DRIFT : 0) : scene.rest - left - (x - scene.rest) * lead;
         if (light > 0) scene.words.style.transform = `translate3d(${snap(offset)}px,0,0)`;
         if (light !== scene.light) { scene.light = light; scene.words.style.opacity = light; scene.words.style.pointerEvents = light > .5 ? '' : 'none'; }
       });
