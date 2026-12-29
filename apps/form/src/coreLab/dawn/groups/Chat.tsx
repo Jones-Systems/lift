@@ -25,7 +25,7 @@ export type Desk = {
   check?: Pick<CheckIn, 'feeling' | 'note'>;
 };
 /** Said once above the message box, about something that just happened here. */
-type Notice = { kind: 'kept'; title: string; undo?(): void } | { kind: 'sent'; id: string; title?: string; unkeep?(): void } | { kind: 'writing' };
+type Notice = { kind: 'kept'; title: string; undo?(): void } | { kind: 'still'; title: string } | { kind: 'sent'; id: string; title?: string } | { kind: 'writing' };
 
 export function Chat({ theme, room, change, start, desk, safety, log, share, logToo, invite, slim, onTyping }: RoomProps & {
   start?: ChatStart; desk: Desk; invite(): void; slim: boolean; onTyping(yes: boolean): void; safety(messageId: string, replyId?: string): void; log(): void; share(): void; logToo(move: SharedMove): void;
@@ -55,7 +55,7 @@ export function Chat({ theme, room, change, start, desk, safety, log, share, log
   const [speaking, speak] = useState(!!start?.words);
   const [lines, setLines] = useState<readonly Line[]>(desk.lines);
   const [behind, setBehind] = useState(false);
-  const [notice, setNotice] = useState<Notice | undefined>(() => start?.sent && start.arrived ? { kind: 'sent', id: start.arrived, title: start.kept, unkeep: start.unkeep }
+  const [notice, setNotice] = useState<Notice | undefined>(() => start?.sent && start.arrived ? { kind: 'sent', id: start.arrived, title: start.kept }
     : start?.kept ? { kind: 'kept', title: start.kept, undo: start.unkeep } : undefined);
   useEffect(() => { desk.open = open; desk.writing = writing; desk.lines = lines; desk.seen = true; });
 
@@ -153,9 +153,10 @@ export function Chat({ theme, room, change, start, desk, safety, log, share, log
   const under = (id?: string) => loose.filter(item => item.after === id).map(item => lineRow(item.line));
   const noticeLine = notice && (notice.kind === 'writing'
     ? <Undo theme={theme} text="You can write and check in here now." label="Just read" undo={() => { change({ ...room, quiet: true }); speak(false); setNotice(undefined); }} close={() => setNotice(undefined)} />
+    : notice.kind === 'still' ? <Undo theme={theme} text={`${notice.title} is still in your history.`} close={() => setNotice(undefined)} />
     : notice.kind === 'kept' ? <Undo theme={theme} text={`${notice.title} is saved in your history. Nobody here can see it.`} undo={notice.undo && (() => { notice.undo?.(); setNotice(undefined); })} close={() => setNotice(undefined)} />
-      : <Undo theme={theme} text={notice.title ? 'Shared here, and saved in your history.' : 'Shared here.'} label="Take it back"
-        undo={() => { actions.takeBack(notice.id); setNotice(notice.title ? { kind: 'kept', title: notice.title, undo: notice.unkeep } : undefined); }} close={() => setNotice(undefined)} />);
+      : <Undo theme={theme} text={notice.title ? 'Shared, and in your history.' : 'Shared here.'} label="Take it back"
+        undo={() => { actions.takeBack(notice.id); setNotice(notice.title ? { kind: 'still', title: notice.title } : undefined); }} close={() => setNotice(undefined)} />);
   let day: string | undefined = '';
   return (
     <KeyboardAvoidingView style={p.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

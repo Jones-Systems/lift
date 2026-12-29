@@ -3,6 +3,7 @@ import { Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { Icon, type IconName } from '../../../features/shared/icons';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import type { Theme } from '../../contract';
+import { useStudioFontScale } from '../../typeScale';
 import { look, type Tone } from './look.tokens';
 import { Settle } from './motion';
 import { Choice, IconButton, styles as p, T, useRoomy } from './parts';
@@ -32,6 +33,7 @@ export function Composer({ theme, tone, group, writing, stop, send, log, share, 
   focus: number;
 }) {
   const { inset, large } = useRoomy();
+  const scale = Math.max(1, useStudioFontScale());
   const input = useRef<TextInput>(null);
   const [tray, open] = useState(adding);
   const [typing, type] = useState(false);
@@ -84,7 +86,7 @@ export function Composer({ theme, tone, group, writing, stop, send, log, share, 
         <View style={[styles.box, { borderColor: typing ? c.own : theme.line }]}>
           <TextInput ref={input} accessibilityLabel={label} aria-label={label} value={text} onChangeText={setText} multiline maxLength={600} numberOfLines={1}
             placeholder={writing.kind === 'reply' ? large ? 'Reply' : 'Write your reply' : writing.kind === 'edit' ? '' : large ? 'Message' : 'Write a message'} placeholderTextColor={theme.muted}
-            onFocus={() => { open(false); type(true); onTyping(true); }} onBlur={() => { type(false); onTyping(false); }} style={[styles.input, look.type.body, { fontFamily: theme.body, color: theme.ink }]} {...key} />
+            onFocus={() => { open(false); type(true); onTyping(true); }} onBlur={() => { type(false); onTyping(false); }} style={[styles.input, look.type.body, { fontFamily: theme.body, color: theme.ink, minHeight: Math.max(size.touch, look.type.body.lineHeight * scale + s.x20), maxHeight: size.noteMin * 1.5 * scale }]} {...key} />
         </View>
         <PressFeedback accessibilityLabel={writing.kind === 'reply' ? 'Send reply' : writing.kind === 'edit' ? 'Save your message' : `Send to ${group}`} disabled={!ready} onPress={post}
           style={[styles.send, { backgroundColor: ready ? c.own : tone.pale }]}>
@@ -99,7 +101,7 @@ const styles = StyleSheet.create({
   dock: { paddingTop: s.x8, paddingBottom: s.x12, gap: s.x8, borderTopLeftRadius: r.card, borderTopRightRadius: r.card, boxShadow: '0 -4px 18px #193d3812' },
   line: { flexDirection: 'row', alignItems: 'flex-end', gap: s.x8 },
   box: { flex: 1, minWidth: 0, borderRadius: r.card, borderWidth: s.line, backgroundColor: c.card },
-  input: { minHeight: size.touch, maxHeight: size.noteMin * 1.5, paddingHorizontal: s.x14, paddingVertical: s.x10, outlineStyle: 'none' as 'solid', outlineWidth: 0 },
+  input: { paddingHorizontal: s.x14, paddingVertical: s.x10, outlineStyle: 'none' as 'solid', outlineWidth: 0 },
   send: { width: size.step, height: size.step, borderRadius: r.full, alignItems: 'center', justifyContent: 'center' },
   tray: { paddingHorizontal: s.x6 },
   offer: { flexDirection: 'row', alignItems: 'center', gap: s.x12, minHeight: s.x56, paddingVertical: s.x6 },
