@@ -91,7 +91,7 @@ function Signed({ now, put }: Part) {
   const { k } = useSet();
   return (
     <Page name="signed" fill={k.wash} foot={<View style={st.gapS}><Btn label="Done" onPress={() => put({ scene: 'later' })} /><Btn kind="link" label="Go back to it" onPress={() => put({ scene: 'read' })} /></View>}>
-      <View style={st.middle}><T v="title">You can put the phone away</T><T v="lead" style={st.para}>{upper(inWords(now.sets.length))} {now.sets.length === 1 ? 'set is' : 'sets are'} on this phone. When there is signal, Form takes them to your account by itself and leaves a line on Today.</T></View>
+      <View style={st.middle}><T v="title">You can put the phone away</T><T v="lead" style={st.para}>{upper(inWords(now.sets.length))} {now.sets.length === 1 ? 'set is' : 'sets are'} on this phone. When there is signal, Form takes {now.sets.length === 1 ? 'it' : 'them'} to your account by itself and leaves a line on Today.</T></View>
     </Page>
   );
 }

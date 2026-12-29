@@ -35,7 +35,7 @@ function recordOf(now: S): SetRecord[] {
 }
 
 function Home({ now, put }: Part) {
-  const { k } = useSet(), open = now.answer === null && now.watch === 'both', old = now.watch === 'old', sets = recordOf(now).length;
+  const { k, big } = useSet(), open = now.answer === null && now.watch === 'both', old = now.watch === 'old', sets = recordOf(now).length;
   return (
     <Page name={`home-${now.watch}-${open}`} foot={now.did ? <Btn kind="plain" label="Close Form" onPress={() => put({ scene: 'later', did: false })} /> : <Btn label={old ? 'Start lighter, 6 sets' : 'Start workout'} onPress={() => put({ scene: 'record', watch: 'none', picked: PLAN[0].id, live: 1 })} />}>
       <T v="small" tone="soft">{old ? 'Tuesday, 28 December' : 'Wednesday'}</T><T v="title">{old ? 'Welcome back. Squat and row' : now.did ? 'Done for today' : 'Squat, row and press'}</T>
@@ -48,7 +48,7 @@ function Home({ now, put }: Part) {
         </View>
       ) : (
         <Tap label={`Tuesday’s record, ${sets} sets${open ? ', one to settle' : ''}`} onPress={() => put({ scene: 'record' })} style={[st.panel, { backgroundColor: k.raised }]}>
-          <View style={st.panelTop}><T v="head" style={st.grow}>Tuesday</T><T v="strong" tone={open ? 'main' : 'soft'}>{open ? '1 set to settle' : 'In your account'}</T><Ico name="chevron-right" tone={open ? 'main' : 'soft'} /></View>
+          <View style={big ? st.gapS : st.panelTop}><T v="head" style={!big && st.grow}>Tuesday</T><View style={st.panelTop}><T v="strong" style={big && st.grow} tone={open ? 'main' : 'soft'}>{open ? '1 set to settle' : 'In your account'}</T><Ico name="chevron-right" tone={open ? 'main' : 'soft'} /></View></View>
           <Mini now={now} /><T v="small" tone="soft">{sets} sets from your phone and your watch, on one clock.</T>
         </Tap>)}
     </Page>
