@@ -51,12 +51,12 @@ button{font:inherit;color:inherit}
 .world{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:2.5rem clamp(1rem,3vw,3rem);max-width:84rem;margin:auto}
 .look{flex:1 1 16rem;display:flex;flex-direction:column;align-items:center;gap:1.25rem;min-width:0}
 .look.empty{display:none}
+.tone-full .look:last-child{flex-grow:2.2}
 .line{flex:0 0 100%;font:700 clamp(2.9rem,8vw,7rem)/.92 Bricolage,sans-serif;letter-spacing:-.045em;text-wrap:balance}
 .line br,.finding-big br{display:none}
 .window{position:relative;overflow:hidden;aspect-ratio:var(--ar);width:min(100%,calc(var(--h)*var(--r)*var(--ar)*.68svh))}
 .who{display:flex;justify-content:center;width:100%}
 .window img{position:absolute;left:0;top:0;display:block;width:calc(var(--frames)*100%);height:100%;transform:translateX(var(--still,0))}
-.window .breath{opacity:0}
 .note,.finding-small{font-size:1rem;line-height:1.4}
 .note{max-width:84rem;margin:2.5rem auto 0;opacity:.85}
 
@@ -123,8 +123,8 @@ button{font:inherit;color:inherit}
   transform-origin:calc(var(--at)*100%) calc(var(--foot)*100%)
 }
 .slides .window{width:100%;height:100%;max-width:none}
-/* The script asks for each picture shortly before its turn. */
-.slides .who:not(.wanted) .window{display:none}
+/* The script asks for each picture shortly before its turn and shows it once it is ready. */
+.slides .who:not(.ready) .window{display:none}
 .slides .talk,.slides .finding{z-index:2;top:calc(var(--y)*1svh);left:calc(var(--x)*1vw)}
 .slides .at-right{left:auto;right:calc((100 - var(--x))*1vw)}
 .slides .say{white-space:nowrap;font-size:clamp(1.5rem,calc(3.35*var(--u)),4rem);opacity:0;transform:translate3d(-1.2rem,1.1rem,0) scale(.93);transform-origin:0 100%;transition:opacity .22s,transform .3s}
@@ -144,20 +144,23 @@ button{font:inherit;color:inherit}
 .slides .word.in{opacity:1;transform:none;animation:word .5s cubic-bezier(.2,.7,.25,1) backwards}
 .slides .line .on .word{animation-duration:.5s}
 @keyframes word{from{opacity:0;transform:translate3d(0,.22em,0)}}
-.slides .finding-small{max-width:min(21rem,24vw)}
+.slides .finding-big{font-size:calc(var(--size)*var(--u))}
+.slides .finding-small{max-width:min(25rem,31vw);font-size:clamp(1rem,1.3vw,1.3rem)}
 .slides .note{position:absolute;left:4.5vw;bottom:1.6svh;margin:0;font-size:.95rem;opacity:0;transition:opacity .4s}
 .slides .note.on{opacity:.85}
 
-/* Quiet life in the pictures: a second picture breathes over the first. */
-.slides .live .breath{animation:breath 3.8s ease-in-out infinite alternate}
-.paused .breath,.hidden-tab .breath{animation-play-state:paused!important}
-@keyframes breath{from{opacity:0}to{opacity:1}}
+/* People who stand still breathe: a very small rise from the feet, each in their own time. */
+.slides .live .item:not(.gone) .breathes{transform-origin:50% calc(var(--foot)*100%);animation:breathe 5s ease-in-out var(--phase) infinite}
+.paused .breathes,.hidden-tab .breathes{animation-play-state:paused!important}
+@keyframes breathe{50%{transform:scaleY(1.004)}}
 
 /* ---------- The example ---------- */
 .ask{position:relative;display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);align-items:center;gap:clamp(2rem,5vw,5.5rem);min-height:100svh;padding:clamp(3rem,7svh,5rem) clamp(1.25rem,5vw,6rem)}
 html:not(.slides) .ask{background:var(--blue)}
 .ask h2{font:700 clamp(2.6rem,calc(6.5*var(--u)),7.4rem)/.92 Bricolage,sans-serif;letter-spacing:-.048em;text-wrap:balance}
-.phrases{display:flex;flex-wrap:wrap;gap:.75rem;margin:clamp(1.25rem,4svh,2.4rem) 0 1.25rem}
+.ask-what{max-width:34rem;margin-top:clamp(.9rem,2.4svh,1.5rem);font-size:clamp(1.15rem,1.55vw,1.5rem);line-height:1.4;text-wrap:pretty}
+.ask-try{margin-top:clamp(1rem,3svh,1.9rem);font-weight:600;font-size:clamp(1.125rem,1.35vw,1.3rem)}
+.phrases{display:flex;flex-wrap:wrap;gap:.75rem;margin:.7rem 0 1.25rem}
 .phrase{min-height:52px;padding:.55em .95em .62em;border:0;border-radius:1.15em;border-bottom-left-radius:.3em;background:var(--paper);font:700 clamp(1.15rem,calc(1.95*var(--u)),2.1rem)/1.1 Bricolage,sans-serif;letter-spacing:-.02em;text-align:left;cursor:pointer;transition:background .18s,color .18s,transform .18s}
 .phrase:hover{background:var(--sun)}
 .phrase:active{transform:scale(.985)}
@@ -174,8 +177,9 @@ html:not(.slides) .ask{background:var(--blue)}
 .undo{flex:none;min-width:88px;min-height:48px;padding:.4em 1.2em;border:0;border-radius:1.1em;background:var(--select);color:var(--green);font-weight:600;cursor:pointer}
 .undo:hover{background:var(--rule)}
 .undo[hidden]{display:none}
-.moves li{display:grid;grid-template-columns:2.6rem minmax(0,1fr) auto;align-items:center;gap:.4rem;min-height:3rem;margin-inline:-.8rem;padding:.2rem .8rem;border-radius:1rem;font-size:1.2rem}
+.moves li{display:grid;grid-template-columns:4.4rem minmax(0,1fr) auto;align-items:center;gap:.4rem;min-height:3rem;margin-inline:-.8rem;padding:.2rem .8rem;border-radius:1rem;font-size:1.2rem}
 .min{font:700 1.45rem/1 Bricolage,sans-serif;font-variant-numeric:tabular-nums}
+.min small{font:400 1rem/1 Atkinson,sans-serif}
 .mark{color:var(--green);font-weight:600;font-size:1.05rem}
 .moves [data-fresh]{animation:fresh 1.8s ease-out both}
 @keyframes fresh{0%,35%{background:var(--sun)}100%{background:rgba(255,243,214,0)}}
@@ -209,21 +213,31 @@ html:not(.slides) .go{background:var(--blue)}
   .slides .say{font-size:calc(7.4*var(--u))}
   .slides .say.big{font-size:calc(9.6*var(--u))}
   .slides .say.huge{font-size:calc(12.8*var(--u))}
-  .slides .finding-big{font-size:calc(10.4*var(--u))}
+  .slides .finding-big{font-size:calc(var(--msize)*var(--u))}
   .slides .finding-small{max-width:44vw;margin-top:.6rem;font-size:.95rem}
   .slides .note{left:5vw;right:5vw;bottom:1svh;font-size:.95rem;line-height:1.25}
-  .ask{grid-template-columns:minmax(0,1fr);align-content:center;gap:1.25rem;min-height:0;padding-block:4rem 1.5rem}
+  .ask{grid-template-columns:minmax(0,1fr);align-content:center;gap:.8rem;min-height:0;padding-block:3.3rem 1.25rem}
   .ask h2{font-size:calc(11.2*var(--u))}
-  .phrases{gap:.5rem;margin:1rem 0 .75rem}
+  .ask-what{margin-top:.75rem;font-size:1.125rem}
+  .ask-try{margin-top:.8rem}
+  .phrases{gap:.5rem;margin:.4rem 0 .5rem}
   .phrase{min-height:48px;font-size:1.125rem;padding:.5em .8em .55em}
   .ask-form{margin-inline:-.35rem;padding:1.15rem 1.25rem}
   .today{flex-wrap:nowrap;gap:.6rem}
   .today h3,.total strong{font-size:1.42rem}
   .total{white-space:nowrap;font-size:1rem}
-  .why{min-height:4.2rem;margin:.25rem 0}
+  .why{min-height:3.4rem;margin:.1rem 0}
   .why p{font-size:1.05rem}
-  .moves li{min-height:2.15rem;font-size:1.125rem;grid-template-columns:2.2rem minmax(0,1fr) auto}
+  .moves li{min-height:2rem;font-size:1.125rem;grid-template-columns:3.9rem minmax(0,1fr) auto}
   .min{font-size:1.25rem}
   .mark{font-size:1rem}
+}
+/* An upright tablet has room to spare, so speech stays a little smaller than on a phone. */
+@media (min-width:600px) and (max-width:1100px) and (orientation:portrait){.slides .say.big{font-size:calc(8.5*var(--u))}}
+/* A phone on its side: words stay clear of the links at the top. */
+@media (max-height:480px) and (orientation:landscape){
+  .slides .talk,.slides .line{top:max(calc(var(--y)*1svh),3.1rem)}
+  .slides .say.big{font-size:clamp(1.4rem,calc(4*var(--u)),5.4rem)}
+  .slides .who{--ih:min(calc(var(--h)*var(--r)*.88svh),calc(var(--cap)*1vw/var(--ar)))}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

@@ -62,9 +62,7 @@ test('every picture exists, matches its measurements and has alternative text', 
     assert.match(picture.file, /^gowm-[a-z0-9-]+\.webp$/, id);
     assert.ok(picture.alt.length > 10, id);
     for (const key of ['w', 'h', 'foot']) assert.ok(picture[key] > 0, `${id} ${key}`);
-    for (const file of [picture.file, picture.breath].filter(Boolean)) {
-      assert.deepEqual(webpSize(await readFile(join(root, 'public', file))), [picture.w * (picture.frames ?? 1), picture.h], `${file} does not match its measurements`);
-    }
+    assert.deepEqual(webpSize(await readFile(join(root, 'public', picture.file))), [picture.w * (picture.frames ?? 1), picture.h], `${picture.file} does not match its measurements`);
     assert.ok(html.includes(`assets/${picture.file}"`), `${id} is not used`);
   }
   for (const [tag] of html.matchAll(/<img [^>]*>/g)) for (const key of ['alt=', 'width=', 'height=', 'decoding="async"']) assert.ok(tag.includes(key), tag);
@@ -72,7 +70,7 @@ test('every picture exists, matches its measurements and has alternative text', 
 
 test('findings link to their sources and are not presented as results from the app', () => {
   for (const doi of ['10.1016/j.arr.2010.03.004', '10.1056/NEJM199406233302501']) assert.ok(html.includes(`href="https://doi.org/${doi}"`), doi);
-  assert.ok(visible.includes('not Form results'));
+  assert.ok(visible.includes('not form results'));
   assert.ok(visible.includes('not medical care'));
 });
 
@@ -85,7 +83,7 @@ test('the example starts finished and each phrase changes the session in words',
   const short = say(START, 'short');
   assert.equal(toSession(short).minutes, 20);
   assert.equal(marks(short).squat, 'shortened');
-  assert.equal(marks(short).carry, 'moved to Friday');
+  assert.equal(marks(short).carry, 'moved to another day');
   assert.equal(marks(say(short, 'gym')).squat, 'swapped, shortened');
   assert.equal(toSession(say(short, 'long')).minutes, 50);
   assert.equal(marks(say(START, 'none')).push, 'swapped');
