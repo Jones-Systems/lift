@@ -57,7 +57,7 @@ export default function V2({ start }: VersionProps) {
   }
 
   if (at === 'read') {
-    const now = s.sent ? fresh(s) : told(s), rest = s.sent ? [] : unanswered(s), lost = !found.length && !now.length && !soundsWell(words), follow = openFollowUp(s), pieces: { text: string; on: boolean }[] = [];
+    const now = s.sent ? fresh(s) : told(s), lost = !now.length && found.every((x) => x.value === 'no') && !soundsWell(words), rest = !s.sent ? unanswered(s) : lost ? TOPIC_IDS.filter((id) => !told(s).includes(id)) : [], follow = openFollowUp(s), pieces: { text: string; on: boolean }[] = [];
     let i = 0; for (const h of found) { pieces.push({ text: words.slice(i, h.from), on: false }, { text: words.slice(h.from, h.to), on: true }); i = h.to; } pieces.push({ text: words.slice(i), on: false });
     return (
       <Screen name="read" top={<Bar onBack={back ?? (() => reset('chat'))} title="What I heard" />} foot={lost ? undefined : <Btn label={follow ? 'One more tap above' : rest.length ? (now.length ? 'That’s right, and none of the rest' : 'That’s right, none of these') : 'That’s right'} off={!!follow} testID="asq-right" onPress={() => { const a: Action[] = [{ type: 'none' }, { type: 'send', on: s.sent ? LATER : undefined }]; a.forEach(act); setTurns([]); setShow(null); reset('chat'); }} />}>

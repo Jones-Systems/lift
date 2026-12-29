@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { localStop } from '../../src/features/adaptive/safety';
 import { SetAsqPage, STATES, VERSIONS } from '../../src/features/sets/asq';
-import { canTrain, EMPTY, hear, planFor, reduce, SAMPLE, SIGNS, stopWords, TOPICS, verdict, waitsFor, type Action, type State } from '../../src/features/sets/asq/state';
+import { canTrain, EMPTY, hear, planFor, reduce, SAMPLE, SIGNS, soundsWell, stopWords, TOPICS, verdict, waitsFor, type Action, type State } from '../../src/features/sets/asq/state';
 
 afterEach(async () => { await cleanup(); });
 const run = (s: State, ...actions: Action[]) => actions.reduce(reduce, s);
@@ -56,6 +56,30 @@ describe('what an answer does', () => {
     expect(hear('No chest pain, but I might have diabetes').map((x) => [x.id, x.value])).toEqual([['chest', 'no'], ['condition', 'unsure']]);
     expect(hear('I had my hip replaced in May').map((x) => x.id)).toEqual(['operation']);
     expect(waitsFor(EMPTY)).toEqual([]);
+  });
+});
+
+describe('a sentence Form does not fully understand', () => {
+  test('only a plain "I am well" counts as none of these', () => {
+    for (const x of ['I’m fit and well', 'I\'m fit and healthy, no problems', 'Nothing to mention', 'No chest pain or dizziness', 'I’m healthy, I don’t have diabetes']) expect([x, soundsWell(x)]).toEqual([x, true]);
+    for (const x of ['I’m healthy, but I get out of breath', 'No chest pain, but I get out of breath', 'I’m fine except my ankle', 'Healthy, some numbness in my hand', 'Fine, my leg hurts', 'I’m well, with swelling in my feet', 'I’m fit, just weak lately', 'I’m not well', 'I had a fit', 'Well, I have problems', 'I feel fine since my stroke']) expect([x, soundsWell(x)]).toEqual([x, false]);
+  });
+
+  test.each(['I’m healthy, but I get out of breath', 'No chest pain, but I get out of breath'])('Coach offers no confirm button for “%s” until something is chosen', async (words) => {
+    await render(<SetAsqPage version={2} state="find" />);
+    await fireEvent.changeText(screen.getByTestId('asq-words'), words);
+    await fireEvent.press(screen.getByTestId('asq-words-send'));
+    expect(screen.getByText(/^I couldn’t match that/)).toBeTruthy();
+    expect(screen.queryByTestId('asq-right')).toBeNull();
+    await fireEvent.press(screen.getByTestId('asq-add-condition'));
+    expect(screen.getByTestId('asq-right')).toBeTruthy();
+  });
+
+  test('Coach still takes a plain “I’m fit and healthy, no problems”', async () => {
+    await render(<SetAsqPage version={2} state="find" />);
+    await fireEvent.changeText(screen.getByTestId('asq-words'), 'I’m fit and healthy, no problems');
+    await fireEvent.press(screen.getByTestId('asq-words-send'));
+    expect(screen.getByText('That’s right, none of these')).toBeTruthy();
   });
 });
 

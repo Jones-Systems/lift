@@ -268,7 +268,7 @@ export function hear(text: string): Heard[] {
   for (const id of TOPIC_IDS) {
     const m = WORDS[id].exec(text); if (!m) continue;
     if (id === 'condition' && /blood pressure/i.test(text) && /^(?:tablets?|pills?|medicines?|medications?)$/i.test(m[0])) continue;
-    const before = text.slice(Math.max(0, m.index - 28), m.index).split(/[.,;]| but /i).pop() ?? '';
+    const before = leadTo(text, m.index);
     const no = /\b(?:no|not|never|without|don[’']t|haven[’']t|nothing)\b/i.test(before) && !/not sure/i.test(before), unsure = /not sure|might|maybe|i think/i.test(before);
     found.push({ id, value: unsure ? 'unsure' : no ? 'no' : 'yes', words: m[0].trim(), from: m.index, to: m.index + m[0].trim().length });
   }
@@ -276,7 +276,27 @@ export function hear(text: string): Heard[] {
   return found.filter((x) => !(x.id === 'joint' && found.some((y) => y.id === 'operation' && x.from >= y.from && x.to <= y.to))).sort((a, b) => a.from - b.from);
 }
 export const partIn = (text: string): PartId | null => PARTS.find((p) => PART_WORDS[p.id].test(text))?.id ?? null;
-export const soundsWell = (text: string): boolean => /\b(?:fit|well|healthy|fine|nothing|no problems?)\b/i.test(text) && hear(text).every((x) => x.value === 'no');
+const NOT = /\b(?:no|not|never|without|don[’']t|haven[’']t|nothing)\b/gi;
+/** The part of the sentence that leads up to a word, where its "no" would be. */
+const leadTo = (text: string, at: number): string => text.slice(Math.max(0, at - 28), at).split(/[.,;]| but /i).pop() ?? '';
+const ALL_WELL = [/\b(?:(?:have|with) )?(?:no|without(?: any)?)(?: known)?(?: health| medical)? (?:problems?|issues?|concerns?|complaints?|conditions?)(?: at all)?\b/g, /\bnothing (?:at all|wrong|to (?:mention|report|add|say|tell you))\b/g, /\bas far as i know\b/g];
+const PLAIN = new Set('i i\'m im i\'ve am feel feeling been very really pretty quite completely totally perfectly and so all everything everything\'s is it\'s that\'s yes honestly good great ok okay fit well healthy fine strong active nothing none of these those them thanks thank you health shape in my me'.split(' '));
+/**
+ * Whether a sentence says someone is well and nothing else. Every word has to be accounted for: one that Form does not know
+ * may be a symptom it does not sort, such as being out of breath, so it never counts as "none of these".
+ */
+export function soundsWell(text: string): boolean {
+  const heard = hear(text); if (heard.some((x) => x.value !== 'no')) return false;
+  const chars = text.split('');
+  const drop = (from: number, to: number) => { for (let i = from; i < to; i++) chars[i] = ' '; };
+  for (const h of heard) {
+    const lead = leadTo(text, h.from), at = h.from - lead.length, no = [...lead.matchAll(NOT)].pop(); drop(h.from, h.to); if (!no) continue;
+    drop(at + no.index, at + no.index + no[0].length);
+    for (const m of lead.matchAll(/\b(?:have|had|get|any|or|of|history|ever|an?|the|recent|been)\b/gi)) if (m.index > no.index) drop(at + m.index, at + m.index + m[0].length);
+  }
+  const left = ALL_WELL.reduce((s, r) => s.replace(r, ' well '), chars.join('').replace(/’/g, "'").toLowerCase()), words = left.split(/[\s.,;:!?"“”()–—-]+/).filter(Boolean);
+  return (heard.length > 0 || words.some((w) => /^(?:fit|well|healthy|fine|good|great|nothing|none)$/.test(w))) && words.every((w) => PLAIN.has(w) || (heard.length > 0 && w === 'or'));
+}
 
 /* ---------------- samples, so any screen can be opened on its own ---------------- */
 

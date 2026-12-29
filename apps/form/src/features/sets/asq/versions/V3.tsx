@@ -68,7 +68,7 @@ export default function V3({ start }: VersionProps) {
     <Screen name="plan" tab="plan" onTab={() => reset('plan')} g={24} top={<Bar title="Plan" right={<Me onPress={() => go('private')} flag={waiting} />} />} foot={
       left.length ? <Btn label={`Next place · ${left.length} left`} onPress={() => { setNudge(true); setOpen(left[0].id); reveal(left[0].id); }} testID="asq-next" />
         : !sent ? <Btn label="This is my plan" onPress={() => { act({ type: 'none' }); act({ type: 'send' }); setOpen(null); }} testID="asq-send" />
-          : waiting ? <Btn label={s.reports.length || s.unnamed ? 'I’ve been seen' : 'What to say, and then start'} onPress={() => go(s.reports.length || s.unnamed ? 'seen' : 'say')} testID="asq-what" /> : <Btn label="Open Thursday’s workout" onPress={() => go('workout')} testID="asq-start" />}>
+          : waiting ? <Btn label={s.reports.length || s.unnamed ? 'I’ve been seen' : 'What to say to your doctor'} onPress={() => go(s.reports.length || s.unnamed ? 'seen' : 'say')} testID="asq-what" /> : <Btn label="Open Thursday’s workout" onPress={() => go('workout')} testID="asq-start" />}>
       <Box g={6}>
         <T k="title" header>{!sent ? 'Your first plan, with a few places to fill in' : waiting ? 'Your plan is ready. One conversation first.' : 'Your first four weeks'}</T>
         <T c="soft">{s.reports.length ? stoppedLine(s) : sent && waiting ? (s.unnamed ? 'You deleted the reason. Someone should still see you first.' : `Workouts open when ${whoFor(s)} has said yes.`) : `${DAYS} · 35 minutes`}</T>
@@ -83,7 +83,7 @@ export default function V3({ start }: VersionProps) {
 }
 const ok = (id: TopicId, s: State): boolean => { const a = s.answers[id], w = topic(id).waits; return a === 'unsure' || (a === 'yes' && (w === 'always' || !!s.talked[id])); };
 function lineFor(p: Place, s: State): string {
-  if (p.parts) { const mine = s.parts.filter((x) => p.parts!.includes(x)); return mine.length ? `Taking care of your ${mine.join(' and ')}` : `${p.short}: fine`; }
+  if (p.parts) { const mine = s.parts.filter((x) => p.parts!.includes(x)); return mine.length ? `Taking care of your ${mine.join(' and ')}` : `${p.short}: nothing noted`; }
   const mine = p.ids.filter((id) => s.answers[id] === 'yes' || s.answers[id] === 'unsure');
   return mine.length ? `${topic(mine[0]).name}: ${s.waiting.includes(mine[0]) ? 'talk to someone first' : s.seen ? `go ahead, ${s.seen.on.slice(4)}` : 'noted'}` : `${p.short}: nothing`;
 }

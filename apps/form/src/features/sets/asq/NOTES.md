@@ -49,4 +49,8 @@ Which conditions hold every workout and which only some; whether "I already talk
 follow-up for a regular medicine; how often to ask again; the wording of the note; and whether the list of signs in a workout is
 complete.
 
+Getting out of breath is not one of the first questions today. It is only on the list of signs that stop a workout. Should it be
+a first question, and should it hold workouts? Until that is decided, a sentence that mentions it in version 2 is never taken as
+"none of these".
+
 `fonts/` holds Newsreader (SIL Open Font License, see `newsreader-OFL.txt`).
