@@ -28,12 +28,14 @@ const placeOf = day => {
   return date - .5 + GAP * Math.floor((firstDayOf(month) % 7 + date - 1) / 7);
 };
 const PLACES = Array.from({length: LAST}, (_, day) => placeOf(day));
-/* How many pixels taller the shortest strokes are drawn. */
-const SHORT = 4.5;
+/* The same few pixels are part of every stroke, so five minutes is a clear mark and each step up still shows. */
+const EVERY = 3;
+/* Quick through the middle, where two colors mix, and quicker still from teal to rust and from rust to blue. */
+const FADES = ['.45s', '.45s', '.3s', '.3s'], CURVE = 'cubic-bezier(.7,0,.3,1)';
 const near = value => Math.round(value * 100) / 100;
 
 /** One line's paths. `tall(day, slot)` is the minutes to draw; `lit(day)` how much of it is done, 0 to 1.
- *  `lift` raises sessions under 25 minutes a little, less the longer they are, so a short one is never mistaken for a rest day. */
+ *  `lift` is added to every session, and the minutes above it are fitted into what is left of the line. */
 export function linePaths(month, {tall, lit, open, heat = () => 1, half = 3, split = .25, lift = 0}) {
   const first = firstDayOf(month);
   let ahead = '', done = '', dots = '', passed = '';
@@ -44,7 +46,7 @@ export function linePaths(month, {tall, lit, open, heat = () => 1, half = 3, spl
     for (const slot of [0, 1]) {
       const real = tall(day, slot);
       if (real < least) continue;
-      const height = real + lift * Math.min(1, real / 5) * Math.max(0, 1 - real / 25);
+      const height = real * (1 - lift / BASE) + lift * Math.min(1, real / 5);
       const at = near(x + (slot ? split : -split)), foot = BASE - Math.min(half, height / 2);
       if (part < .995) ahead += `M${at} ${near(foot)}V${near(Math.min(foot - .01, BASE - height + half))}`;
       if (part <= .02) continue;
@@ -163,7 +165,7 @@ function start(root) {
     const day = box.width / SPAN, minute = box.height / TALL, twice = store.state.often === 14;
     const wide = Math.min(twice ? clamp(day * .27, 2, 5) : clamp(day * .36, 3.4, 6.5), Math.max(3.4, store.state.minutes * minute));
     half = wide / 2 / minute;
-    lift = SHORT / minute;
+    lift = EVERY / minute;
     page.style.setProperty('--foot', `${near((TALL - BASE) * minute)}px`);
     page.style.setProperty('--w', `${near(wide)}px`);
     fill = Math.max(1, track.getBoundingClientRect().bottom + scrollY - innerHeight * 1.45);
@@ -194,11 +196,24 @@ function start(root) {
     const week = currentWeek();
     weekButton.innerHTML = `<span class="yr-long">${offText(week)}</span><span class="yr-short">${offText(week, true)}</span>`;
     if (pointing && open === null) markWeek(week);
+    /* An open panel already offers its week, and the page is on its way there. */
+    root.classList.toggle('has-week-open', open !== null && (!still || open === week) && document.activeElement !== weekButton);
   };
+  /* A season starts on its first day but leaves only eight days before it, so a resting thumb never flips the light.
+     Only one layer fades: the new season over the old one, or the old one away from what is already under it. */
+  let season = -1;
   const paintLight = () => {
     if (still) return;
-    /* Each season starts with its month and fades in by the clock, so a page at rest never shows a color between two others. */
-    [2, 5, 8, 11].forEach((month, season) => { lights[season].style.opacity = shown > firstDayOf(month) ? 1 : 0; });
+    const at = [2, 5, 8, 11].filter((month, index) => target > firstDayOf(month) - (season > index ? 8 : 0)).length, was = season;
+    if (at === was) return;
+    season = at;
+    const top = Math.max(at, was), time = FADES[top - 1];
+    lights.forEach((light, index) => {
+      const layer = index + 1;
+      if (was >= 0 && at > was && layer <= was) return;
+      light.style.transition = was < 0 ? 'none' : layer === top ? `opacity ${time} ${CURVE}` : at > was ? `opacity 0s ${time}` : 'none';
+      light.style.opacity = layer <= at ? 1 : 0;
+    });
   };
 
   let moving = false;
@@ -215,10 +230,10 @@ function start(root) {
     let busy = false;
     const dirty = new Set();
     if (still && shown !== target) shown = target;
+    paintLight();
     if (shown !== target) {
       shown += (target - shown) * (1 - Math.exp(-passed / 85));
       if (Math.abs(target - shown) < .03) shown = target; else busy = true;
-      paintLight();
     }
     move.style.setProperty('--at', `${near((shown - FIRST) / (LAST - FIRST) * 100)}%`);
     /* A session rises over its own day of scrolling, then warms to full light over the next two. */
@@ -300,12 +315,13 @@ function start(root) {
     const home = page.getBoundingClientRect(), line = lines[month].svg.getBoundingClientRect(), box = panel.getBoundingClientRect();
     const middle = line.left - home.left + PLACES[Math.min(LAST - 1, week * 7 + 3)] / SPAN * line.width;
     panel.style.left = `${clamp(middle - box.width / 2, 0, home.width - box.width)}px`;
-    /* Later months open the panel above their line, held by its foot so the line itself stays in view. */
-    const above = month > 6 || line.bottom + 8 + box.height > Math.max(home.bottom, innerHeight);
+    /* A change adds a line of words, so there has to be room for that too. Later months open the panel above their line, held by its foot so the line itself stays in view. */
+    const above = month > 6 || line.bottom + 8 + box.height + 28 > Math.max(home.bottom, innerHeight);
     panel.style.top = above ? 'auto' : `${line.bottom - home.top + 8}px`;
     panel.style.bottom = above ? `${home.bottom - line.top + 6}px` : 'auto';
+    paintWeekButton();
   };
-  function closeWeek() { if (open === null) return; const inside = panel.contains(document.activeElement); open = null; changed = false; panel.hidden = true; root.classList.remove('has-panel-undo'); markWeek(null); if (inside) slider.focus({preventScroll: true}); }
+  function closeWeek() { if (open === null) return; const inside = panel.contains(document.activeElement); open = null; changed = false; panel.hidden = true; root.classList.remove('has-panel-undo'); markWeek(null); paintWeekButton(); if (inside) slider.focus({preventScroll: true}); }
   const toggleWeek = week => {
     const {away} = store.state;
     store.set({away: away.includes(week) ? away.filter(item => item !== week) : [...away, week].sort((a, b) => a - b)});
@@ -358,7 +374,7 @@ function start(root) {
     app.querySelector('[data-app-year]').textContent = soFarText(runningAt(year.days, APP_DAY)).replace(/<[^>]+>/g, '');
     const draw = (svg, month, pxDay, pxMinute, most) => {
       const twice = store.state.often === 14, wide = Math.min(clamp(pxDay * (twice ? .33 : .5), 1.2, most), Math.max(1.2, store.state.minutes * pxMinute));
-      const d = appPaths(store.state, month, {half: wide / 2 / pxMinute, lift: Math.min(SHORT, most) / pxMinute, year});
+      const d = appPaths(store.state, month, {half: wide / 2 / pxMinute, lift: EVERY / pxMinute, year});
       svg.style.setProperty('--w', `${near(wide)}px`);
       for (const name of ['ahead', 'done', 'dots', 'passed']) svg.querySelector(`.p-${name}`).setAttribute('d', d[name]);
     };
@@ -423,15 +439,18 @@ function start(root) {
     if (event.target.closest('.yr-undo [data-undo]') && !store.canUndo) $('[data-by]:not([aria-disabled=true])').focus({preventScroll: true});
   });
 
+  /* An address that names a part below is followed again once the page has grown, unless the reader has moved on. */
+  const part = /^#[\w-]+$/.test(location.hash) && document.getElementById(location.hash.slice(1));
+  const follows = part && root.contains(part) && (scrollY < 4 || Math.abs(part.getBoundingClientRect().top - 24) < 48 || (scrollY + innerHeight > document.documentElement.scrollHeight - 4 && part.getBoundingClientRect().top > 0));
+  /* The browser would still jump there by itself once a slow script is done, so the name is let go. */
+  if (part && !follows) try { history.replaceState(history.state, '', location.pathname + location.search); } catch { /* a closed frame keeps its address */ }
   const settle = () => { measure(); readScroll(); paintAll(); paintApp(); wake(); };
   root.classList.add('is-live');
   measure(); readScroll();
   shown = target;
   for (let day = 0; day < LAST; day++) lit[day] = still && day < LAST ? 1 : 0;
   paintLight(); paintWords(); settle(); tellPosition();
-  /* The page has just grown taller, so an address that names a part below is followed again. */
-  const part = /^#[\w-]+$/.test(location.hash) && document.getElementById(location.hash.slice(1));
-  if (part && root.contains(part)) part.scrollIntoView();
+  if (follows) part.scrollIntoView();
   addEventListener('scroll', () => { readScroll(); wake(); }, {passive: true});
   new ResizeObserver(settle).observe(page);
   addEventListener('resize', settle);
