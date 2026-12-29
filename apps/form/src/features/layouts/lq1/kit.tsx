@@ -151,7 +151,7 @@ export function Step({ of, size = 30, wideStep, style }: { of: 'reps' | 'load'; 
   return (
     <View style={[row(0, { justifyContent: 'space-between' }), least(56), flex(wideStep ? 1.15 : 1), style]}>
       <Round g="minus" label={load ? `${by} lb less` : 'One rep less'} on={() => go(-by)} testID={`${of}-less`} />
-      <View style={{ alignItems: 'center' }} accessibilityLabel={load ? `${value} ${m.unit}` : `${value} reps`}><Swap id={String(value)} far={up_ ? 8 : -8}><T s={size} w="num" tight>{value}</T></Swap><T s={14} c="soft" tight lines={1}>{load ? (m.unit === 'lb' ? 'lb' : 'lb each') : 'reps'}</T></View>
+      <View style={{ alignItems: 'center' }} accessibilityLabel={load ? `${value} ${m.unit}` : `${value} reps`}><Swap id={String(value)} far={up_ ? 8 : -8}><T s={size} w="num" tight>{value}</T></Swap><T s={16} c="soft" tight lines={1}>{load ? (m.unit === 'lb' ? 'lb' : 'lb each') : 'reps'}</T></View>
       <Round g="plus" label={load ? `${by} lb more` : 'One rep more'} on={() => go(by)} testID={`${of}-more`} />
     </View>
   );
@@ -200,7 +200,7 @@ export function Others({ style, onDone }: { style?: StyleProp<ViewStyle>; onDone
     <View style={[col(6), style]}>
       {(half ? [] : PLAN_IDS).map((id) => { const p = PLANS[id], on = id === s.plan; return (
         <Tap key={id} testID={`plan-${id}`} role="radio" chosen={on} label={`${p.name}, ${minutesOf(p.slots)} minutes`} on={() => pick({ type: 'plan', plan: id })} style={[row(14), pad(10, 16), rad(skin.round.m), least(62), on ? bg(skin.tint) : null]}>
-          <View style={box(52)}><T s={26} w="num" tight c={on ? 'ink' : 'steel'}>{minutesOf(p.slots)}</T><T s={14} c="soft" tight>min</T></View>
+          <View style={box(52)}><T s={26} w="num" tight c={on ? 'ink' : 'steel'}>{minutesOf(p.slots)}</T><T s={16} c="soft" tight>min</T></View>
           <View style={flex()}><T s={18} w="strong">{p.name}</T><T s={16} c="soft">{p.slots.map((x) => moveOf(x.id).name.replace('Bent-over row', 'Row').toLowerCase()).join(', ').replace(/^./, (x) => x.toUpperCase())}</T></View>
           {on ? <Icon g="check" c="steel" /> : null}
         </Tap>); })}
@@ -243,7 +243,7 @@ export function Contents({ style, pick }: { style?: StyleProp<ViewStyle>; pick?:
 
 /** The end: what was done, against last time, and which cue to begin with next time. */
 export function Finish({ children }: { children?: ReactNode }) {
-  const { s, act, skin, top, bottom, short } = useFlow(), lifted = liftedOf(s), first = s.slots.filter((x) => logsOf(s, x.id).length).slice(0, 3);
+  const { s, act, skin, top, bottom, short } = useFlow(), lifted = liftedOf(s), did = s.slots.filter((x) => logsOf(s, x.id).length);
   return (
     <View style={flex()} testID="finish">
       <ScrollView contentContainerStyle={{ paddingTop: top + (short ? 14 : 36), paddingHorizontal: Z.edge + 4, paddingBottom: 20 }}>
@@ -252,19 +252,19 @@ export function Finish({ children }: { children?: ReactNode }) {
         <View style={[row(28), up(22)]}>
           {[[String(doneSets(s)), 'sets'], [lifted.toLocaleString('en-US'), 'lb moved'], [String(minutesOf(s.slots)), 'min']].map(([n, what]) => <View key={what}><T s={34} w="num">{n}</T><T s={16} c="soft">{what}</T></View>)}
         </View>
-        <View style={[col(short ? 12 : 16), up(short ? 22 : 32)]}>
-          {first.map((x) => { const m = moveOf(x.id), logs = logsOf(s, x.id); return <View key={x.id} style={row(12, { alignItems: 'baseline' })}><View style={flex()}><T w="strong">{m.name}</T><T s={16} c="soft">{against(logs[logs.length - 1], m)}</T></View><T s={17} w="num">{didText(logs)}</T></View>; })}
+        <View style={[col(short ? 8 : 12), up(short ? 20 : 30)]}>
+          {did.map((x) => { const m = moveOf(x.id), logs = logsOf(s, x.id), more = (logs[logs.length - 1].load ?? 0) - (m.last.load ?? 0); return <View key={x.id} style={row(8, { alignItems: 'baseline', flexWrap: 'wrap' })}><T w="strong">{m.name}</T><View style={flex()}>{more > 0 ? <T s={16} w="num" c="steel">+{more} lb</T> : null}</View><T s={17} w="num">{didText(logs)}</T></View>; })}
         </View>
         <T s={19} w="strong" style={up(short ? 24 : 34)}>Which cue should open next time?</T>
         <View style={[col(8), up(12)]} accessibilityRole="radiogroup">
-          {first.slice(0, 1).flatMap((x) => moveOf(x.id).cues.map((cue, i) => { const on = s.keep?.move === x.id && s.keep.cue === i; return (
+          {did.slice(0, 1).flatMap((x) => moveOf(x.id).cues.map((cue, i) => { const on = s.keep?.move === x.id && s.keep.cue === i; return (
             <Tap key={cue.say} role="radio" chosen={on} label={cue.say} on={() => act({ type: 'keep', move: x.id, cue: i })} style={[row(12), least(52), pad(10, 18), rad(26), bg(on ? skin.deep : skin.tint)]}><View style={flex()}><T w={on ? 'strong' : 'text'} c={on ? 'onDeep' : 'ink'}>{cue.say}</T></View>{on ? <Icon g="keep" c="onDeep" size={20} fill /> : null}</Tap>); }))}
         </View>
         {children}
       </ScrollView>
       <View style={[{ paddingHorizontal: Z.edge, paddingBottom: bottom, paddingTop: 8 }, col(4)]}>
         <View style={row(0, { justifyContent: 'center' })}><Undo where="log" /></View>
-        <Main say="Close" on={() => act({ type: 'restart' })} />
+        <Main say="Close" on={() => act({ type: 'close' })} />
       </View>
     </View>
   );

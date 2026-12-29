@@ -91,6 +91,13 @@ test('plates and typed sets read as a lifter means them', () => {
   assert.equal(readSet('why?', draft), null);
 });
 
+test('closing a finished workout keeps the cue chosen for next time', () => {
+  const s = run(openAt('done', 0), { type: 'keep', move: 'back-squat', cue: 2 }, 'close');
+  assert.equal(s.stage, 'open');
+  assert.equal(s.cue, 2);
+  assert.equal(s.undo, null);
+});
+
 test('every named state opens', () => {
   for (const name of OPENINGS) assert.ok(openAt(name, 0).stage, name);
   assert.equal(openAt('change', 0).panel, 'change');

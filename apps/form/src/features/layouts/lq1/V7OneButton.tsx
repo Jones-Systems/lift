@@ -16,7 +16,7 @@ function Thumb({ tide }: { tide?: boolean }) {
   const here = step.move === s.at && step.set === done ? step.at : done ? 'lift' : 'check', go = (to: typeof step.at) => setStep({ move: s.at, set: done, at: to });
   const checked = here === 'check' ? s.cue : 3;
   useEffect(() => { if (work && here === 'check' && done === 0 && step.move !== s.at) act({ type: 'cue', cue: 0 }); }, [work, here, done, s.at, step.move, act]);
-  const press = () => { if (!work) { act({ type: 'start' }); return; } if (here === 'check') { if (s.cue < 2) act({ type: 'cue', cue: s.cue + 1 }); else { go('lift'); act({ type: 'cue', cue: 1 }); } } else if (here === 'lift') { if (left) act({ type: 'rested' }); else go('log'); } else log(); };
+  const press = () => { if (!work) { act({ type: 'start' }); if (here === 'check') act({ type: 'cue', cue: 0 }); return; } if (here === 'check') { if (s.cue < 2) act({ type: 'cue', cue: s.cue + 1 }); else { go('lift'); act({ type: 'cue', cue: 1 }); } } else if (here === 'lift') { if (left) act({ type: 'rested' }); else go('log'); } else log(); };
   const button = !work ? (half ? 'Continue' : 'Start') : here === 'check' ? (s.cue < 2 ? 'Got it' : 'Got it, lift now') : here === 'lift' ? (left ? `Start set ${done + 1}` : 'Set done') : `Log ${setText(s.draft)}`, lift = work && here === 'lift' && !left, zone = short ? 78 : 104, tall = short ? 70 : 88, low = bottom + tall + Z.lip + (work ? zone + 18 : 18);
   return (
     <View style={[flex(), { paddingTop: top, paddingBottom: bottom }]} testID="one-button">
@@ -34,7 +34,10 @@ function Thumb({ tide }: { tide?: boolean }) {
             <View style={[flex(), { justifyContent: 'flex-end' }]}>{s.slots.map((x) => { const over = isDone(s, x.id), on = x.id === s.at; return <View key={x.id} style={row(10, { alignItems: 'baseline' })}><T s={short ? 20 : 24} w="strong" c={over ? 'soft' : on ? 'ink' : 'steel'}>{moveOf(x.id).name}</T><T s={16} w="num" c="soft">{over ? 'done' : `${x.sets} sets`}</T></View>; })}</View>
           </>
         ) : here === 'log' ? (
-          <View style={[flex(), { justifyContent: 'center' }]}><T s={17} c="soft">{against(s.draft, move)}</T><Swap id={setText(s.draft)} from="none"><T s={(short ? 76 : 104) * skin.hero} w="num" tight>{s.draft.reps}</T></Swap><T s={24} w="num" c="soft">{s.draft.load === null ? 'reps, bodyweight' : `reps at ${s.draft.load} ${move.unit}`}</T></View>
+          <View style={flex()}>
+            <T s={(short ? 34 : 44) * skin.hero} w="bold">As planned?</T><T s={19} c="soft" style={up(8)}>Slide a number if it was different.</T><T s={17} c="soft" style={up(2)}>{against(s.draft, move)}</T>
+            <View style={[flex(), row(14, { alignItems: 'flex-end' })]}>{([['reps', s.draft.reps, 'reps'], ['load', s.draft.load, move.unit]] as const).map(([of, n, unit]) => <View key={of} style={flex()}>{n === null ? <T s={24} w="strong">bodyweight</T> : <><Swap id={n} far={8}><T s={short ? 64 : 88} w="num" tight>{n}</T></Swap><T s={18} c="soft">{unit}</T></>}</View>)}</View>
+          </View>
         ) : (
           <>
             <Swap id={`${s.at}${here}${say}`} far={18}>
@@ -70,7 +73,6 @@ function Ruler({ of }: { of: 'reps' | 'load' }) {
     onPanResponderRelease: (e, g) => { if (Math.abs(g.dx) < 5) put(live.current.value + (e.nativeEvent.locationX > 80 ? 1 : -1) * live.current.by); } })).current;
   return (
     <View style={flex()} accessibilityRole="adjustable" accessibilityLabel={of === 'load' ? `Weight, ${value} ${m.unit}` : `Reps, ${value}`} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => put(value + (e.nativeEvent.actionName === 'increment' ? 1 : -1) * by)} testID={`ruler-${of}`}>
-      <T s={16} c="soft">{of === 'load' ? `Weight ${value} lb` : `Reps ${value}`}</T>
       <View {...pan.panHandlers} style={[high(52), rad(18), bg(skin.tint), { overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, up(4), css({ cursor: 'ew-resize', touchAction: 'none' })]}>
         <View pointerEvents="none" style={[row(GAP - 2, { justifyContent: 'center' })]}>{Array.from({ length: 13 }, (_, i) => { const n = value / by + i - 6; return <View key={i} style={[box(2, n % 5 === 0 ? 24 : 12), rad(1), bg(n < 0 ? skin.clear : skin.steel)]} />; })}</View>
         <View pointerEvents="none" style={[at({ top: 6, bottom: 6 }), { width: 4 }, rad(2), bg(skin.live)]} />

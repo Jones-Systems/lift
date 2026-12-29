@@ -23,7 +23,7 @@ export const WHITE: Skin = {
   ...CLINIC, paper: '#ffffff', tint: '#f0f5f8', line: '#d6e0e7', clear: '#ffffff00', lift: '#ffffff', live: '#24597a', liveInk: '#24597a', hero: 1.12,
 };
 /** 9. Raised white sheets on a cool grey page. */
-export const SHEETS: Skin = { ...CLINIC, paper: '#e4ecf1', tint: '#eaf1f5', line: '#c0cfd9', clear: '#e4ecf100', lift: '#e4ecf1' };
+export const SHEETS: Skin = { ...CLINIC, paper: '#e4ecf1', tint: '#d5e1e9', line: '#b4c6d2', clear: '#e4ecf100', lift: '#e4ecf1' };
 /** 10. One calm steel tone stands low behind the button and rises over the whole screen while you lift. */
 export const TONE: Skin = { ...CLINIC, lift: '#c5dae7', soft: '#3a5361', hero: 1.16, line: '#a9bfcd' };
 

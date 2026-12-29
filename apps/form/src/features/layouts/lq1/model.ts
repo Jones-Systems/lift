@@ -72,7 +72,7 @@ type Core = {
 };
 export type State = Core & { undo: { say: string; where: Where; before: Core } | null };
 export type Action =
-  | { type: 'start' | 'leave' | 'later' | 'today' | 'restart' | 'undo' | 'rested' | 'words' | 'skip' } | { type: 'panel'; panel: Panel } | { type: 'plan'; plan: PlanId } | { type: 'first'; move: MoveId }
+  | { type: 'start' | 'leave' | 'close' | 'later' | 'today' | 'restart' | 'undo' | 'rested' | 'words' | 'skip' } | { type: 'panel'; panel: Panel } | { type: 'plan'; plan: PlanId } | { type: 'first'; move: MoveId }
   | { type: 'cue'; cue: number } | { type: 'reps'; reps: number } | { type: 'load'; load: number } | { type: 'log'; now: number } | { type: 'held'; held: boolean } | { type: 'warm'; done: number; now: number } | { type: 'keep'; move: MoveId; cue: number };
 
 const planned = (id: MoveId): Log => { const m = moveOf(id); return { reps: m.reps, load: m.load }; };
@@ -143,6 +143,8 @@ export function reduce(s: State, a: Action): State {
     case 'later': return changed(s, { ...core(s), stage: 'later', panel: null }, 'Moved to tomorrow', 'plan');
     case 'today': return { ...s, stage: 'open', undo: null };
     case 'restart': { const { slots } = PLANS[s.plan]; return changed(s, turnTo({ ...core(START), plan: s.plan, slots }, slots[0].id), 'Starting over', 'plan'); }
+    // The next workout opens with the cue that was chosen for it.
+    case 'close': return { ...START, keep: s.keep, cue: s.keep?.move === START.at ? s.keep.cue : 0 };
     case 'cue': return { ...s, cue: Math.min(2, Math.max(0, a.cue)), other: false };
     case 'words': return { ...s, other: !s.other };
     case 'reps': return { ...s, draft: { ...s.draft, reps: Math.min(30, Math.max(0, a.reps)) } };
