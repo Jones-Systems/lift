@@ -1,0 +1,32 @@
+{
+  "code": "MSK",
+  "new": true,
+  "title": "Learning a movement over weeks: ten takes",
+  "state": "draft",
+  "summary": "Ten ways to work toward one thing you can't do yet, such as getting up from the floor, and see it coming closer.",
+  "changes": [
+    "1. Standard: five steps side by side, and you decide when to move on",
+    "2. Standard: one minute a day, tied to something you already do",
+    "3. Standard: a small slot inside a workout you already have, moved along after two full practices",
+    "4. Standard: two looks, two weeks apart, that you compare yourself",
+    "5. Refined: slide through the movement, mark where it gets hard, and practise that part",
+    "6. Refined: one page a week, written with your coach",
+    "7. Refined: choose how much help you want today, from the furniture you have",
+    "8. Clinical: three signs that all have to be there, and you can disagree",
+    "9. Clinical: one careful try first, and the try picks the day's practice",
+    "10. Clinical: the four things the movement needs, each worked on by itself"
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "1. Standard: five steps side by side", "path": "?gallery=1&page=set-msk&chrome=0&v=1" },
+    { "title": "2. Standard: one minute while the kettle boils", "path": "?gallery=1&page=set-msk&chrome=0&v=2" },
+    { "title": "3. Standard: a slot inside your workout", "path": "?gallery=1&page=set-msk&chrome=0&v=3" },
+    { "title": "4. Standard: then and now", "path": "?gallery=1&page=set-msk&chrome=0&v=4" },
+    { "title": "5. Refined: mark where it gets hard", "path": "?gallery=1&page=set-msk&chrome=0&v=5" },
+    { "title": "6. Refined: a page a week with your coach", "path": "?gallery=1&page=set-msk&chrome=0&v=6" },
+    { "title": "7. Refined: how much help today?", "path": "?gallery=1&page=set-msk&chrome=0&v=7" },
+    { "title": "8. Clinical: three signs decide", "path": "?gallery=1&page=set-msk&chrome=0&v=8" },
+    { "title": "9. Clinical: one try first", "path": "?gallery=1&page=set-msk&chrome=0&v=9" },
+    { "title": "10. Clinical: what the movement needs", "path": "?gallery=1&page=set-msk&chrome=0&v=10" }
+  ]
+}
