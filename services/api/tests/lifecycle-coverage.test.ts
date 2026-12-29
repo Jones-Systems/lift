@@ -19,6 +19,7 @@ import { bodyScanSchemaSql } from '../src/body/scans.js';
 import { movementAssessmentSchemaSql } from '../src/movement-assessments/assessments.js';
 import { manualRetentionMigrationSql } from '../src/body/manual-retention-migration.js';
 import { install } from './integration/account-modules/fixture.js';
+import { appleDeletionSql } from '../src/lifecycle/providers/deletion-apple.js';
 import { ledgerBindingSql, rebuiltSql } from '../src/lifecycle/account-deletion.js';
 import { suppressionLedgerSchema } from '../src/lifecycle/ledger.js';
 import { selectSourceLifecycleEvidenceMigrations } from '../src/lifecycle/source-migrations.js';
@@ -85,7 +86,7 @@ test('optional unnumbered schemas are inventoried from actual fragments, includi
   const db = memory(t);
   const cohorts: LifecycleCoverageCohort[] = ['runtime16'];
   for (const [cohort, sql] of [
-    ['optional-account-deletion', `${ledgerBindingSql};${rebuiltSql}`],
+    ['optional-account-deletion', `${ledgerBindingSql};${rebuiltSql};${appleDeletionSql}`],
     ['optional-body-scans', bodyScanSchemaSql],
     ['optional-coach', coachSchemaSql],
     ['optional-movement-assessments', movementAssessmentSchemaSql],

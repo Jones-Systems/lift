@@ -156,8 +156,8 @@ Build the app with `EXPO_PUBLIC_FORM_API_URL` set to the HTTPS origin. Set `EXPO
 Sign up with an allowed test address, make a starter plan, log a workout and sign out. Use **Forgot password?**
 and check that the email arrives. Sign back in and delete that test account from Settings.
 
-This command-line setup enables deletion for eligible password accounts and leaves account export off. A server
-created in code can enable both with `publicStagedLifecycleEnabled` and `accountDeletion`. The CLI has no export switch.
+This setup enables deletion for eligible password accounts and leaves account export off by default.
+See [Account deletion](README.md#account-deletion) for phone and social verification, separate Apple billing and the runtime module restriction.
 
 ## Putting a backup back
 

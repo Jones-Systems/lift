@@ -1,5 +1,5 @@
 import { createLifecycleApi } from '../account-lifecycle/api';
-import { availableSettings, DeviceCleanupError, LifecycleError, type DevicePart, recoveryReceipt, UUID, type DeletionReceipt, type ExportReceipt, type RecoveryReceipt } from '../account-lifecycle/contracts';
+import { availableSettings, DeviceCleanupError, LifecycleError, type DevicePart, type DeletionMethod, recoveryReceipt, UUID, type DeletionReceipt, type ExportReceipt, type RecoveryReceipt } from '../account-lifecycle/contracts';
 import type { LifecycleContext, ReceiptStore } from '../account-lifecycle/controller';
 import { createAccountExport } from '../account-lifecycle/wholeExport';
 import type { AccountSettings } from '../api/settings';
@@ -210,7 +210,7 @@ export function createLifecycleRecovery(options: {
     receipts: custody?.receipts,
     // The app may have closed before it could clear this after the confirmation.
     ...(clearDeviceData ? { onAccessDisabled: () => clearDeviceData(selection.accountId, selection.baseURL) } : {}),
-    api: Object.freeze({ ...api, settings: denied, grant: denied, export: denied, initiate: denied, confirm: denied,
+    api: Object.freeze({ ...api, settings: denied, challenge: denied, proofGrant: denied, grant: denied, export: denied, initiate: denied, confirm: denied,
       async status(receipt: RecoveryReceipt) {
         if (!current()) throw changed();
         if (receipt.accountId !== selection.accountId || receipt.baseURL !== selection.baseURL || receipt.dispatch) throw changed();
@@ -300,16 +300,19 @@ export function createLifecycleSession(options: {
     return result;
   } }, fetcher);
   const accountExport = options.deliverExport ? createAccountExport({ api: apiClient, accountId, isCurrent: current, deliver: options.deliverExport }) : null;
-  let qualified = false, exportOffered = false;
+  let qualified = false, exportOffered = false, method: DeletionMethod = 'password', activeAppleSubscription = false;
   const settings = async () => {
     qualified = false; exportOffered = false;
     const value = await apiClient.settings();
     if (!current()) throw changed();
     if (accountClosureEnabled && custody?.canWrite() && availableSettings(value, accountId)) {
-      const { identity, stagedAccountLifecycle } = value as Partial<AccountSettings>;
+      const { identity, stagedAccountLifecycle, capabilities } = value as Partial<AccountSettings>;
       const methods = identity?.signInMethods;
-      qualified = Array.isArray(methods) && methods.includes('emailPassword');
-      exportOffered = stagedAccountLifecycle?.export === true;
+      const deletion = capabilities?.accountDeletion;
+      method = deletion?.supported ? deletion.reauthentication ?? 'password' : 'password';
+      qualified = Array.isArray(methods) && methods.length === 1 && methods[0] === (method === 'password' ? 'emailPassword' : method);
+      activeAppleSubscription = deletion?.supported === true && deletion.activeAppleSubscription === true;
+      exportOffered = method === 'password' && stagedAccountLifecycle?.export === true;
     }
     return value;
   };
@@ -320,15 +323,25 @@ export function createLifecycleSession(options: {
       if (!saved) return denied();
       return apiClient.initiate(saved);
     },
+    async challenge(requestId, selected, resend) {
+      const saved = custody?.verified();
+      if (!qualified || !saved || saved.dispatch || saved.requestId !== requestId || selected !== method) return denied();
+      return apiClient.challenge!(requestId, selected, resend);
+    },
+    async proofGrant(requestId, proof) {
+      const saved = custody?.verified();
+      if (!qualified || !saved || saved.dispatch || saved.requestId !== requestId || proof.method !== method) return denied();
+      return apiClient.proofGrant!(requestId, proof);
+    },
     async grant(purpose, password) {
       const saved = custody?.verified();
-      if (!qualified || !saved || saved.dispatch || purpose !== 'account_delete') return denied();
+      if (!qualified || !saved || saved.dispatch || method !== 'password' || purpose !== 'account_delete') return denied();
       return apiClient.grant(purpose, password);
     },
     async confirm(requestId, grant) {
       const saved = custody?.verified();
       if (!qualified || !saved || saved.dispatch || saved.requestId !== requestId) return denied();
-      return apiClient.confirm(requestId, grant);
+      return apiClient.confirm(requestId, grant, method);
     },
     async status(receipt) {
       if (!current() || receipt.dispatch || receipt.accountId !== accountId || receipt.baseURL !== baseURL) throw changed();
@@ -338,6 +351,7 @@ export function createLifecycleSession(options: {
     },
   };
   const context: LifecycleContext = Object.freeze({ accountId, sessionKey, isCurrent: current,
+    get deletionMethod() { return method; }, get activeAppleSubscription() { return activeAppleSubscription; },
     api: Object.freeze(guardedApi), get actionsQualified() { return qualified && current(); }, onAccessDisabled,
     get accountExport() { return qualified && exportOffered && current() ? accountExport : null; },
     receipts: custody?.receipts,

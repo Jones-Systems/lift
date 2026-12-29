@@ -30,10 +30,10 @@ export type AccountSettings = {
     revokeOtherSessions: SessionAction<'otherFormSessions'>;
     revokeAllSessions: SessionAction<'allFormSessions'>;
     accountDeletion:
-      | { supported: false; status: 'unavailable'; reason: 'retentionCleanupNotImplemented' | 'passwordRequired' | 'communityHeld' }
+      | { supported: false; status: 'unavailable'; reason: 'retentionCleanupNotImplemented' | 'passwordRequired' | 'communityHeld' | 'outsideHeld' | 'dataHeld' }
       | { supported: true; status: 'available'; method: 'POST'; path: '/v1/me/deletion-requests';
         confirmPath: '/v1/me/deletion-requests/{requestId}/confirm'; statusPath: '/v1/account-deletion/status';
-        reauthentication: 'password'; billingCancellation: 'notIncluded' };
+        reauthentication: 'password' | 'apple' | 'google' | 'facebook' | 'phone'; activeAppleSubscription?: boolean; billingCancellation: 'notIncluded' };
   };
   /** `export` is true only on a server that lets people export their account. */
   stagedAccountLifecycle?: { export?: boolean };

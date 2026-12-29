@@ -275,3 +275,73 @@ test('when the server no longer knows the request, clearing this phone is offere
     expect(screen.queryByRole('button', { name: 'Clear this phone' })).toBeNull();
   } finally { selected?.dispose(); }
 });
+
+test.each(['google', 'facebook', 'apple'] as const)('deleting with %s checks the same identity after DELETE and never asks for a password', async method => {
+  const f = fixture(), nonce = 'a'.repeat(43);
+  const context: LifecycleContext = { ...f.context, deletionMethod: method, activeAppleSubscription: true,
+    requestIdentity: async (provider, challenge) => {
+      expect(provider).toBe(method); expect(challenge).toBe(nonce);
+      f.effects.push('prompt'); return { token: 'synthetic-proof' };
+    },
+    api: { ...f.context.api,
+      settings: async () => ({ accountId: receipt.accountId, capabilities: { accountDeletion: { supported: true, reauthentication: method } },
+        stagedAccountLifecycle: { status: 'configured_unverified', initiation: true, passwordActionReauthentication: false,
+          phoneActionReauthentication: false, oauthActionReauthentication: true, wholeAccountDeletionComplete: true,
+          exportMaxBytes: 16777216, billingCancellation: 'not_performed' } }),
+      initiate: async () => ({ ...waiting, reauthentication: method }),
+      challenge: async () => ({ method, nonce }),
+      proofGrant: async (id, proof) => {
+        expect(id).toBe(receipt.requestId); expect(proof).toEqual({ method, nonce, token: 'synthetic-proof' });
+        f.effects.push('grant'); return { ...grant, method };
+      },
+      confirm: async () => ({ ...disabled, reauthentication: method, ...(method === 'apple' ? { appleRevocation: 'pending' } : {}) }),
+    } };
+  await render(<AccountLifecycleScreen context={context} onBack={f.onBack} />);
+  expect(screen.getByText(/Your Apple subscription is active.*Apple bills separately/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Manage Apple subscriptions' })).toBeTruthy();
+  await press('Continue');
+  expect(screen.queryByTestId('lifecycle-password')).toBeNull();
+  await press(confirm);
+  expect(f.effects).toEqual(['save']);
+  await enter('lifecycle-confirmation', 'DELETE');
+  await press(confirm);
+  expect(await screen.findByText('Account closed. Deleting your data.')).toBeTruthy();
+  expect(f.effects).toEqual(['save', 'prompt', 'grant', 'cleanup']);
+  if (method === 'apple') expect(screen.getByText(/still asking Apple/)).toBeTruthy();
+});
+
+test('phone deletion needs a requested code and DELETE, and never saves the code with the receipt', async () => {
+  const f = fixture(), challengeId = '22222222-2222-4222-8222-222222222222';
+  const context: LifecycleContext = { ...f.context, deletionMethod: 'phone',
+    api: { ...f.context.api,
+      settings: async () => ({ accountId: receipt.accountId, capabilities: { accountDeletion: { supported: true, reauthentication: 'phone' } },
+        stagedAccountLifecycle: { status: 'configured_unverified', initiation: true, passwordActionReauthentication: false,
+          phoneActionReauthentication: true, oauthActionReauthentication: false, wholeAccountDeletionComplete: true,
+          exportMaxBytes: 16777216, billingCancellation: 'not_performed' } }),
+      initiate: async () => ({ ...waiting, reauthentication: 'phone' }),
+      challenge: async (id, method, resend) => {
+        expect(id).toBe(receipt.requestId); expect(method).toBe('phone');
+        if (resend) expect(resend).toBe(challengeId);
+        f.effects.push(resend ? 'resend' : 'send');
+        return { method, challengeId };
+      },
+      proofGrant: async (_, proof) => {
+        expect(proof).toEqual({ method: 'phone', challengeId, code: '123456' });
+        f.effects.push('grant'); return { ...grant, method: 'phone' };
+      },
+      confirm: async () => ({ ...disabled, reauthentication: 'phone' }),
+    } };
+  await render(<AccountLifecycleScreen context={context} onBack={f.onBack} />);
+  await press('Continue');
+  expect(screen.queryByTestId('lifecycle-password-input')).toBeNull();
+  expect(screen.queryByTestId('lifecycle-code-input')).toBeNull();
+  await press('Send code');
+  await press('Resend code');
+  await enter('lifecycle-code', '123456');
+  expect(screen.getByRole('button', { name: confirm, disabled: true })).toBeTruthy();
+  await enter('lifecycle-confirmation', 'DELETE');
+  await press(confirm);
+  expect(await screen.findByText('Account closed. Deleting your data.')).toBeTruthy();
+  expect(await f.context.receipts!.load()).toEqual(receipt);
+  expect(f.effects).toEqual(['save', 'send', 'resend', 'grant', 'cleanup']);
+});

@@ -17,7 +17,7 @@ function load(file) {
   const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), compilerOptions);
   new Function('require', 'module', 'exports', code)(name => {
     assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
-    return load(path.resolve(path.dirname(file), name + '.ts'));
+    return load(path.resolve(path.dirname(file), name.endsWith('.ts') ? name : name + '.ts'));
   }, module, module.exports);
   return module.exports;
 }
@@ -275,7 +275,7 @@ test('explicit cold recovery is local until status is requested and cannot confi
   await c.requestDeletion(); await c.confirmDeletion('synthetic', 'DELETE');
   await assert.rejects(selected.context.receipts.save(receipt), { code: 'lifecycle_action_unavailable' });
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, origin + '/v1/account-deletion/status');
+  assert.equal(calls[0].url, origin + '/v1/account-deletion/status?receipt=sign-in-v1');
   assert.equal(calls[0].init.headers.Authorization, 'DeletionReceipt ' + receipt.statusSecret);
   assert.deepEqual(JSON.parse(calls[0].init.body), { requestId: receipt.requestId });
   assert.equal(calls[0].init.credentials, 'omit'); assert.equal(calls[0].init.redirect, 'error');
@@ -439,7 +439,7 @@ test('leaving settings during persistence requires a fresh explicit start, with 
   assert.equal(s.calls.length, 3);
 });
 
-test('closure fails closed without writable custody, qualified settings or a password identity', async t => {
+test('closure fails closed without writable custody, qualified settings or the matching identity', async t => {
   for (const options of [{ readOnly: true },
     { responses: { '/v1/me/settings': () => json({ ...configured, accountId: 'account-b' }) } },
     { responses: { '/v1/me/settings': () => json({ ...configured, identity: { signInMethods: ['apple'] } }) } },
@@ -621,4 +621,29 @@ test('a phone whose request the server no longer knows can still be cleared, by 
   failing = 'health'; await c.checkStatus(); assert.match(c.snapshot().message, /place in Apple Health, which can include readings it never sent\. Close the app, open it again.*no full list/);
   reply = () => new Response('{}', { status: 401 });
   // A request that is known and not confirmed offers no clearing.
+});
+
+test('a verified phone account can delete without password or export access, only for its saved request', async t => {
+  const method = 'phone', challengeId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const challengePath = initiatePath + '/' + receipt.requestId + '/challenge';
+  const options = { ...configured, identity: { signInMethods: [method] },
+    capabilities: { accountDeletion: { supported: true, reauthentication: method, activeAppleSubscription: true } },
+    stagedAccountLifecycle: { ...configured.stagedAccountLifecycle, export: true, passwordActionReauthentication: false, phoneActionReauthentication: true } };
+  const s = await closureFixture(t, { deliverExport: async () => assert.fail(), responses: {
+    '/v1/me/settings': () => json(options), [initiatePath]: () => json({ ...waiting, reauthentication: method }),
+    [challengePath]: () => json({ method, challengeId }), [grantPath]: () => json({ ...grant, method }),
+    [confirmPath]: () => json({ ...disabled, reauthentication: method }),
+  } });
+  assert.equal(s.host.context.activeAppleSubscription, true);
+  await s.controller.requestDeletion();
+  assert.equal(s.controller.exportBeforeDeletion(), null);
+  await assert.rejects(s.host.context.api.challenge('different', method), /lifecycle_action_unavailable/);
+  await assert.rejects(s.host.context.api.grant('account_delete', 'ignored'), /lifecycle_action_unavailable/);
+  await s.controller.confirmDeletion('123456', 'DELETE');
+  assert.equal(s.calls.length, 2);
+  await s.controller.sendCode();
+  await s.controller.confirmDeletion('123456', 'DELETE');
+  assert.deepEqual(s.order.slice(5), [challengePath, grantPath, confirmPath]);
+  assert.deepEqual(JSON.parse(s.calls[3].init.body), { purpose: 'account_delete', requestId: receipt.requestId, proof: { challengeId, method, code: '123456' } });
+  assert.equal(s.host.cleanupSnapshot().status, 'complete');
 });
