@@ -1,0 +1,30 @@
+{
+  "code": "CM2",
+  "new": true,
+  "title": "Talk about training",
+  "state": "draft",
+  "summary": "A group chat where an exercise, a workout or a question sits inside a message, and you try it, plan it or answer it right there.",
+  "changes": [
+    "Tap Add to plan on the shared squat: it picks a day at once, with Change day and Undo beside it.",
+    "Tap Try it: the sharer's tip stays by the log and your own last weight is filled in. Leave after a set and the message offers Continue.",
+    "Open the shared workout to see each exercise, leave one out, then start it now or keep it for a day.",
+    "Share your own with Exercise, Workout or Question under the messages. Your weights are never shared.",
+    "Try the bell, the three dots on Pat's message, and the two quieter groups behind the back arrow."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "Group chat", "path": "?gallery=1&page=flow-cm2&chrome=0" },
+    { "title": "Shared exercise", "path": "?gallery=1&page=flow-cm2&chrome=0&state=exercise" },
+    { "title": "Trying it", "path": "?gallery=1&page=flow-cm2&chrome=0&state=trying" },
+    { "title": "Back in the chat after trying it", "path": "?gallery=1&page=flow-cm2&chrome=0&state=tried" },
+    { "title": "Added to your plan", "path": "?gallery=1&page=flow-cm2&chrome=0&state=added" },
+    { "title": "Shared workout", "path": "?gallery=1&page=flow-cm2&chrome=0&state=workout" },
+    { "title": "Replies", "path": "?gallery=1&page=flow-cm2&chrome=0&state=replies" },
+    { "title": "Share an exercise", "path": "?gallery=1&page=flow-cm2&chrome=0&state=share-exercise" },
+    { "title": "Ask a question", "path": "?gallery=1&page=flow-cm2&chrome=0&state=ask" },
+    { "title": "Mute the group", "path": "?gallery=1&page=flow-cm2&chrome=0&state=mute" },
+    { "title": "Report a message", "path": "?gallery=1&page=flow-cm2&chrome=0&state=report" },
+    { "title": "Quiet group", "path": "?gallery=1&page=flow-cm2&chrome=0&state=quiet" },
+    { "title": "New group", "path": "?gallery=1&page=flow-cm2&chrome=0&state=new" }
+  ]
+}
