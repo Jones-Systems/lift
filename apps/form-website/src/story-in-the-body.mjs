@@ -6,14 +6,14 @@ const A = '../../assets/';
 const n = (value, places = 3) => String(Number(value.toFixed(places)));
 
 /** The one frame a moving picture rests on: a movement at its height, a stride at its start. */
-const restingFrame = (item, frames) => frames ? Math.round((frames.loop ? 0 : item.framed ? 1 : .5) * (frames.n - 1)) : 0;
-/** How far a picture reaches from the hips, in metres on the shared floor. */
+const restingFrame = (item, frames) => frames ? Math.round((frames.loop ? 0 : item.framed ? item.framed.hold ?? 1 : .5) * (frames.n - 1)) : 0;
+/** How far a picture reaches from the hips, in metres on the shared floor. A moving picture has air above it that this moment does not need. */
 function reach(item, figures) {
   const figure = figures[item.id], near = item.near ?? 1, up = item.y ?? 0;
   const across = figure.w / figure.ppm * near, down = figure.h / figure.ppm * near, frames = figure.frames;
   const cell = restingFrame(item, frames), joints = frames ? frames.joints[cell] : figure.joints;
   const anchor = joints ? (joints.hipL[0] + joints.hipR[0]) / 2 : .5;
-  return {item, figure, frames, cell, joints, anchor, across, down, left: anchor * across, right: (1 - anchor) * across, top: figure.floor * down + up, low: up - (1 - figure.floor) * down};
+  return {item, figure, frames, cell, joints, anchor, across, down, left: anchor * across, right: (1 - anchor) * across, top: (frames && joints ? Math.min(figure.floor * down, (figure.floor - Math.min(...Object.values(joints).map(joint => joint[1]))) * down + .42) : figure.floor * down) + up, low: up - (1 - figure.floor) * down};
 }
 
 /** One cut-out in the calm version: a real picture, measured in metres, with its lights on top. */
@@ -30,8 +30,8 @@ function picture(body, {wide = 0, tall = 0, rise = 0} = {}, {eager = false} = {}
   }).join('') : '';
   const lazy = eager ? 'fetchpriority="high"' : 'loading="lazy"';
   const image = frames
-    ? `<b class="itb-cell"><img src="${A}${figure.small ?? figure.file}" alt="" style="width:${frames.cols * 100}%;height:${frames.rows * 100}%;transform:translate(${n(-(cell % frames.cols) / frames.cols * 100)}%,${n(-Math.floor(cell / frames.cols) / frames.rows * 100)}%)" ${lazy} decoding="async"></b>`
-    : `<picture>${figure.small ? `<source media="(max-width: 760px)" srcset="${A}${figure.small}">` : ''}<img src="${A}${figure.file}" width="${figure.w}" height="${figure.h}" alt="" ${lazy} decoding="async"></picture>`;
+    ? `<b class="itb-cell"><img src="${A}${figure.small ?? figure.file}" alt="" style="width:${frames.cols * 100}%;height:${frames.rows * 100}%;transform:translate(${n(-(cell % frames.cols) / frames.cols * 100)}%,${n(-Math.floor(cell / frames.cols) / frames.rows * 100)}%)" ${lazy} decoding="sync"></b>`
+    : `<picture>${figure.small ? `<source media="(max-width: 760px)" srcset="${A}${figure.small}">` : ''}<img src="${A}${figure.file}" width="${figure.w}" height="${figure.h}" alt="" ${lazy} decoding="sync"></picture>`;
   return `<span class="itb-person" style="--x:${n(wide)};--tx:${n(tall)};--rise:${n(rise)};--low:${n(low)};--across:${n(across)};--ratio:${n(across / down)};--anchor:${n(anchor)}${item.haze ? `;opacity:${n(1 - item.haze * .7, 2)}` : ''}">${image}${lights}</span>`;
 }
 
@@ -86,7 +86,7 @@ function section(scene, figures) {
   const record = scene.record && `<div class="itb-record"><h3>${scene.record.title}</h3><ul>${scene.record.lines.map(line => `<li><strong>${line.age}</strong><p>${esc(line.text)} ${source(line)}</p></li>`).join('')}</ul><p class="itb-record-note">${esc(scene.record.note)}</p></div>`;
   return `<section class="itb-scene${deep ? ' is-deep' : ''}${still.group ? ' is-group' : ''}" id="scene-${scene.id}" style="${style}" aria-labelledby="scene-title-${scene.id}">
 <div class="${place(copy)}"${copy.y ? ` style="--y:${copy.y}"` : ''}><${level} id="scene-title-${scene.id}">${scene.title}</${level}></div>
-${scene.more ? `<div class="${place(scene.more.copy)}"><p class="itb-second">${scene.more.title}</p></div>\n` : ''}<figure class="itb-figure" style="${still.style}" role="img" aria-label="${esc(scene.alt)}">${scene.facts ? '' : still.html}</figure>${facts ? `\n<ul class="itb-facts" style="--span:${n(widest)}">${facts}</ul>` : ''}${record ? `\n${record}` : ''}
+${scene.more ? `<div class="${place(scene.more.copy)}"><p class="itb-second">${scene.more.title}</p></div>\n` : ''}<figure class="itb-figure" style="${still.style}" role="img" aria-label="${esc(scene.alt + (scene.also && figures[scene.also.id] ? scene.also.say : ''))}">${scene.facts ? '' : still.html}</figure>${facts ? `\n<ul class="itb-facts" style="--span:${n(widest)}">${facts}</ul>` : ''}${record ? `\n${record}` : ''}
 </section>`;
 }
 
@@ -111,7 +111,7 @@ ${scenes.map(scene => section(scene, figures)).join('\n')}
 <div class="itb-form-words"><h2 id="form-title">What form <em>does</em></h2>
 <ul><li>Builds a session around the time and equipment you have.</li><li>Shows each movement, and why it is there.</li><li>Changes when your day does, and keeps undo close by.</li></ul>
 <p><a class="itb-button" href="../daily/">See a sample session</a></p>
-<p class="itb-note">Form is in development. It is a fitness app, not medical advice. The people in this story are fictional, and the studies above are not Form results.</p></div>
+<p class="itb-note">form is in development. It is a fitness app, not medical advice. The people in this story are fictional, and the studies above are not form results.</p></div>
 ${figure ? `<figure class="itb-form-figure" role="img" aria-label="The hiker, older now, walking with ease.">${picture(reach(portrait, figures))}</figure>` : '<div class="itb-form-figure" aria-hidden="true"></div>'}
 </section>
 </main>
