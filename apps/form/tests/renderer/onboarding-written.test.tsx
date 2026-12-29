@@ -1,7 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { ASK, reasons, RED_FLAGS, rulesFor, sentence, STOPS } from '../../src/features/onboarding-written/copy';
-import { hasFigure } from '../../src/features/onboarding-written/figure/movements';
+import { hasFigure, movement } from '../../src/features/onboarding-written/figure/movements';
 import {
   choicesFor, doseText, EMPTY, firstWorkout, MOVES, needsClinician, nextScreen, pickArea, pickGoal, previousScreen, QUESTIONS, SAMPLE, upcoming, warmUp, warmUpMinutes, weightUsed, type Answers,
 } from '../../src/features/onboarding-written/model';
@@ -87,6 +87,13 @@ describe('written onboarding rules', () => {
     expect(cited.length).toBeGreaterThan(5);
     for (const id of cited) { expect(SOURCES[id].url).toMatch(/^https:\/\//); expect(SOURCES[id].limit.length).toBeGreaterThan(0); }
     for (const move of MOVES) if (move.figure && hasFigure(move.figure)) expect(move.figure).toBe(move.id);
+  });
+
+  test('a bodyweight movement is never shown with weights in its hands', () => {
+    for (const move of MOVES.filter((x) => x.load === 'body' && x.figure)) {
+      const { load } = movement(move.figure!)!.exercise as { load?: { kind: string } };
+      expect(`${move.id}: ${load?.kind ?? 'none'}`).not.toMatch(/dumbbell|barbell/);
+    }
   });
 
   test('every question writes a sentence, sensitive ones say why they can be skipped, and nothing shouts', () => {

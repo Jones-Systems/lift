@@ -2,6 +2,7 @@
 // page is always the movement that is named: a dumbbell squat is a dumbbell squat, never another lift in its place.
 import anatomy from '../../../../assets/figure/anatomy.json';
 import { EXERCISE_FILES } from '../../shared/figure3d/exercises';
+import bodyweightCalfRaise from './exercises/bodyweight-calf-raise.json';
 import bodyweightSquat from './exercises/bodyweight-squat.json';
 import bridge from './exercises/bridge.json';
 import chairSquat from './exercises/chair-squat.json';
@@ -30,7 +31,7 @@ export const MOVEMENTS: readonly Movement[] = [
   move('dumbbell-rdl', 'Romanian deadlift with dumbbells', ['Push your hips back and keep your shins still.', 'Let your arms hang long, with the weights close to your legs.', 'Keep your back the same shape throughout.'], [1.05, 0.1, 1], 0.55, dumbbellRdl),
   move('dumbbell-row', 'Dumbbell row', ['Keep the angle of your back the same.', 'Pull the weights toward your hips.', 'Lower until your arms are long.'], [1.0, 0.12, 1], 0.42, dumbbellRow),
   move('push-up', 'Push-up', ['Keep one straight line from head to heels.', 'Lower your chest between your hands.', 'Push the floor away.'], [0.95, 0.16, 1], 0.5),
-  move('calf-raise', 'Calf raise', ['Rise onto the balls of your feet.', 'Pause at the top.', 'Lower slowly until your heels touch.'], [0.75, 0.1, 1], 0.42),
+  move('calf-raise', 'Calf raise', ['Rise onto the balls of your feet.', 'Pause at the top.', 'Lower slowly until your heels touch.'], [0.75, 0.1, 1], 0.42, bodyweightCalfRaise),
   move('lateral-raise', 'Lateral raise', ['Raise your arms a little in front of you, not straight out.', 'Stop at shoulder height.', 'Keep your shoulders away from your ears.'], [0.42, 0.08, 1], 0.42),
   move('biceps-curl', 'Biceps curl', ['Keep your elbows beside your ribs.', 'Turn your palms up as you lift.', 'Lower more slowly than you lift.'], [0.6, 0.08, 1], 0.46),
   move('reverse-lunge', 'Reverse lunge', ['Step back and drop straight down.', 'Keep your front foot flat.', 'Push through the front foot to stand.'], [1.05, 0.1, 1], 0.55),
