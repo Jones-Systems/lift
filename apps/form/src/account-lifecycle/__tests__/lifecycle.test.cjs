@@ -221,7 +221,7 @@ test('receipt status transport sends no session/cookies, uses exact POST route, 
     calls.push([url, init]); return { ok: true, json: async () => receipt(true) };
   });
   await api.status(recovery()); const [url, init] = calls[0];
-  assert.equal(url, recovery().baseURL + '/v1/account-deletion/status');
+  assert.equal(url, recovery().baseURL + '/v1/account-deletion/status?receipt=sign-in-v1');
   assert.equal(init.headers.Authorization, `DeletionReceipt ${recovery().statusSecret}`);
   assert.equal(init.credentials, 'omit'); assert.equal(init.redirect, 'error'); assert.equal(init.method, 'POST');
   assert.deepEqual(JSON.parse(init.body), { requestId: recovery().requestId });
@@ -233,6 +233,8 @@ test('commands consume exact existing endpoints and policy with stable idempoten
   assert.equal(calls[0][0], '/v1/me/deletion-requests'); assert.equal(calls[0][3], recovery().commandKey);
   assert.equal(calls[0][2].policyVersion, 'form-account-lifecycle-v1'); assert.equal(calls[0][2].confirmation, 'delete_whole_account');
   assert.equal(calls[1][0], `/v1/me/deletion-requests/${recovery().requestId}/confirm`); assert.equal(calls[2][0], '/v1/me/account-export');
+  await api.confirm(recovery().requestId, 'g'.repeat(43), 'apple');
+  assert.equal(calls[3][0], calls[1][0] + '?receipt=sign-in-v1');
 });
 
 test('host qualification and teardown binding are required independently of configured source', async () => {
@@ -262,4 +264,20 @@ test('a wrong password leaves the unconfirmed state true, because nothing was se
   const f = fixture({ api: { grant: async () => { throw Object.assign(Error('no'), { code: 'action_reauthentication_failed' }); } } });
   await f.c.initialize(); await f.c.requestDeletion(); await f.c.confirmDeletion('secret', 'DELETE');
   assert.equal(f.c.snapshot().receiptCurrent, true); assert.equal(f.c.snapshot().canConfirmDeletion, true);
+});
+
+test('native deletion prompts use the server nonce, check Apple state and stop on cancellation', async () => {
+  const nonce = 'n'.repeat(43), state = 'synthetic-state';
+  let reply = { state, identityToken: 'proof', authorizationCode: 'code' };
+  const { requestDeletionIdentity } = load('identity.ts', {
+    './contracts': contract, 'expo-crypto': { randomUUID: () => state },
+    'expo-apple-authentication': { async signInAsync(input) { assert.deepEqual(input, { nonce, state }); return reply; } },
+    '../native/googleSignIn': { async requestGoogleIdentity(input) { assert.equal(input, nonce); return { token: 'google' }; } },
+    '../native/facebookSignIn': { async requestFacebookIdentity(input) { assert.equal(input, nonce); return null; } },
+  });
+  assert.deepEqual(await requestDeletionIdentity('apple', nonce), { token: 'proof', authorizationCode: 'code' });
+  reply = { ...reply, state: 'other' };
+  await assert.rejects(requestDeletionIdentity('apple', nonce), { code: 'action_reauthentication_failed' });
+  assert.deepEqual(await requestDeletionIdentity('google', nonce), { token: 'google' });
+  await assert.rejects(requestDeletionIdentity('facebook', nonce), { code: 'action_reauthentication_failed' });
 });

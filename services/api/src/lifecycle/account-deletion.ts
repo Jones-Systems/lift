@@ -16,8 +16,7 @@ import type { AccountContext, LifecycleAdapter } from './types.js';
 
 // Finishes a confirmed whole-account deletion: scoped local purge, then identity erasure and the completion record in
 // one transaction. Every step is synchronous, makes no network call and can be repeated after an interruption.
-// Only password accounts are offered deletion. Account linking is off, so a password account never has an Apple or
-// Google sign-in to revoke; a request that somehow finds one stays pending instead of claiming a revocation.
+// External revocation has its own outcome. A local unlink never acknowledges a provider operation.
 export type AccountDeletionConfiguration = Readonly<{ acceptRequests: boolean;
   /** Explicit server composition only. The live account-deletion setting does not select this. */
   community?: boolean;
@@ -25,7 +24,7 @@ export type AccountDeletionConfiguration = Readonly<{ acceptRequests: boolean;
   ledgerId: string;
   /** Notes the ledger's length beside the database, so an older copy of the ledger is noticed. Throws unless it is saved. */
   witnessLedger: () => void }>;
-export type AccountDeletionOffer = 'offered' | 'passwordRequired' | 'communityHeld' | 'unavailable';
+export type AccountDeletionOffer = 'offered' | 'passwordRequired' | 'communityHeld' | 'outsideHeld' | 'dataHeld' | 'unavailable';
 export type AccountDeletionReport = (event: Readonly<{ requestId: string | null; code: string }>) => void;
 type RequestRow = { id: string; account_id: string; phase: string };
 
@@ -74,12 +73,6 @@ export function bindLedger(db: Sqlite, ledgerId: string): void {
   }).immediate();
 }
 
-/** Deletion is confirmed with a password, so it is offered only when a password is the account's only sign-in. */
-export function deletionEligible(db: Sqlite, authUserId: string): boolean {
-  const rows = db.prepare('SELECT providerId,password IS NOT NULL AS usable FROM account WHERE userId=?').all(authUserId) as { providerId: string; usable: number }[];
-  return rows.length > 0 && rows.every(row => row.providerId === 'credential' && row.usable === 1);
-}
-
 function tables(db: Sqlite): string[] {
   return (db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*' ORDER BY name").all() as { name: string }[]).map(row => row.name);
 }
@@ -109,13 +102,13 @@ function residualTable(db: Sqlite, accountId: string, authUserId: string, cleare
 }
 
 /** Check again inside the closing transaction. Only a bound Community eraser can release its hold. */
-export function deletionOffer(db: Sqlite, accountId: string, authUserId: string, adapters: readonly LifecycleAdapter[]): AccountDeletionOffer {
-  if (!deletionEligible(db, authUserId)) return 'passwordRequired';
-  if (unclassifiedTable(db)) return 'unavailable';
+export function deletionOffer(db: Sqlite, accountId: string, authUserId: string, adapters: readonly LifecycleAdapter[], canVerify: boolean): AccountDeletionOffer {
+  if (!canVerify) return 'passwordRequired';
+  if (unclassifiedTable(db)) return 'dataHeld';
   if (!hasCommunityDeletion(db, adapters) && communityMentions(db, accountId, authUserId)) return 'communityHeld';
   const cleared = new Set([...alwaysCleared, ...adapters.flatMap(adapter => clearedBy[adapter.category] ?? [])]);
-  if (residualTable(db, accountId, authUserId, cleared)) return 'unavailable';
-  return outside.some(entry => entry.holds(db, accountId)) ? 'unavailable' : 'offered';
+  if (residualTable(db, accountId, authUserId, cleared)) return 'dataHeld';
+  return outside.some(entry => entry.holds(db, accountId)) ? 'outsideHeld' : 'offered';
 }
 
 /** The default remains read-only. The closed account itself already blocks every Community action. */
@@ -259,6 +252,12 @@ export class AccountDeletionExecutor {
         evidence.accountId !== accountId || evidence.authUserId !== state.authUserId)
         throw new DomainError(409, 'suppression_required');
       const { authUserId } = state, now = this.clock();
+      // Restore can bring back the original sign-in without the proof or Apple queue.
+      // Never trust its saved tokens. Remove only supported local links for the suppressed identity.
+      const apple = this.db.prepare("SELECT 1 FROM account WHERE userId=? AND providerId='apple'").get(authUserId);
+      if (apple) this.db.prepare(`INSERT OR IGNORE INTO account_deletion_apple(request_id,expires_at_ms,outcome)
+        VALUES(?,?,'material_missing')`).run(requestId, now);
+      const unlinked = this.db.prepare("DELETE FROM account WHERE userId=? AND providerId IN ('apple','google','facebook')").run(authUserId).changes;
       const linked = !!this.db.prepare("SELECT 1 FROM account WHERE userId=? AND providerId<>'credential' LIMIT 1").get(authUserId);
       this.eraseIdentity(accountId, authUserId, now, linked);
       const purchases = tables(this.db).some(name => name.startsWith(purchaseRecords) && columns(this.db, name).includes('account_id') &&
@@ -266,7 +265,9 @@ export class AccountDeletionExecutor {
       const step = this.db.prepare('UPDATE account_deletion_steps SET status=?,evidence_ref=?,updated_at_ms=? WHERE request_id=? AND category=?');
       const settle = (category: string, status: string) => step.run(status, `account-deletion:${requestId}`, now, requestId, category);
       settle('auth_identity', linked ? 'pending' : 'complete');
-      settle('providers', linked ? 'pending' : 'not_applicable');
+      if (linked || unlinked) settle('providers', linked ? 'pending' : 'complete');
+      else this.db.prepare(`UPDATE account_deletion_steps SET status='not_applicable',updated_at_ms=?
+        WHERE request_id=? AND category='providers' AND status<>'complete'`).run(now, requestId);
       settle('purchase_proofs', purchases ? 'retained' : 'not_applicable');
       settle('backups', 'retained');
       // Preserve the qualified adapter's purge and readback result, including any failure.
