@@ -168,6 +168,8 @@ const BENCH_LOCKOUT = 0.04;
 
 /** A step takes time while the load hardly moves, so a metre that the stepping foot travels counts as this many metres of the load's path. */
 const STEP_PACE = 0.15;
+/** The same for each hand, elbow and foot of a body whose hands are empty. */
+const PLACED_PACE = [0.25, 0.6, 0.25];
 
 /** On a hard floor the flesh gives way less than on a bench, in metres. */
 const FLOOR_SINK = { buttocks: 0.016, back: 0.006 };
@@ -467,11 +469,12 @@ export function createClip(body: Body, e: Exercise): Clip {
   const rise0 = unit(sub(body.rest.neckA, body.rest.thorax));
   // A file says which positions the body passes through; the load says when. Joint channels are read by distance along
   // the load's own path, so the weight keeps an even, heavy pace and the joints fit themselves to it, not the reverse.
-  // Empty hands carry no load, so there the pace is set by how far the body and the hands move together.
+  // Empty hands carry no load, so there the pace is set by how far the body, the hands, the elbows and the feet move. An elbow
+  // that opens the last few degrees travels far while the hand hardly does, and would snap straight if only the hand counted.
   const loadAt = (d: number): [load: Vec, foot: Vec, hands: Vec[]] => {
     reach[1] = reach[-1] = undefined;
     const s = at0(d);
-    return [s.props.bar ?? (s.props.bells.length ? s.props.bells[0].at : centreOfMass(body, s.bones)), s.bones.toeR.p, h.mode === 'placed' ? [s.bones.handL.p, s.bones.handR.p, s.bones.footL.p, s.bones.footR.p] : []];
+    return [s.props.bar ?? (s.props.bells.length ? s.props.bells[0].at : centreOfMass(body, s.bones)), s.bones.toeR.p, h.mode === 'placed' ? [s.bones.handL.p, s.bones.handR.p, s.bones.ulnaL.p, s.bones.ulnaR.p, s.bones.footL.p, s.bones.footR.p] : []];
   };
   if (h.mode === 'bar' && h.from === 'hang' && h.to === 'hang') {
     const places = Array.from({ length: 65 }, (_, i) => loadAt(i / 64)[0]);
@@ -481,7 +484,7 @@ export function createClip(body: Body, e: Exercise): Clip {
   // Where a bar slides off the kneecap its path turns within a centimetre, so it is measured in finer steps or it jolts there.
   const steps = h.mode === 'bar' && h.from === 'hang' && !line ? 96 : 32;
   let last = loadAt(0), far = 0;
-  for (let i = 0; i <= steps; i += 1) { const p = loadAt(i / steps); far += len(sub(p[0], last[0])) + (e.feet.rear ? STEP_PACE * len(sub(p[1], last[1])) : 0) + p[2].reduce((n, v, j) => n + len(sub(v, last[2][j])) / 4, 0) + 1e-5; along.push([far, i / steps]); last = p; }
+  for (let i = 0; i <= steps; i += 1) { const p = loadAt(i / steps); far += len(sub(p[0], last[0])) + (e.feet.rear ? STEP_PACE * len(sub(p[1], last[1])) : 0) + p[2].reduce((n, v, j) => n + len(sub(v, last[2][j])) * PLACED_PACE[j >> 1], 0) + 1e-5; along.push([far, i / steps]); last = p; }
   for (const a of along) a[0] = (a[0] - 1e-5) / (far - 1e-5);
   const pose = (t: number): Pose => {
     const { phase, x, depth } = phaseAt(e, t);

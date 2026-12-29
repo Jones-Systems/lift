@@ -5,7 +5,7 @@ import type { Body } from '../../../features/shared/figure3d/body';
 import { STRIDE, type Track } from '../../../features/shared/figure3d/track';
 import type { PlayerFrame } from '../../../features/shared/figure3d/player';
 import type { Figure } from './asset';
-import { buildSurface, EYE, EYE_R, normals, PART, SOLE, SWELL, swell, swellAt } from './surface';
+import { buildSurface, EYE, normals, PART, SOLE, SWELL, swell, swellAt } from './surface';
 import { HEAD_SCALE, type Look } from './looks';
 import type { Shape } from './surface';
 import { lookAt, mulM, ortho, perspective, type M4 } from './mat';
@@ -115,8 +115,8 @@ void main(){
     base=vPart==PART_SHIRT?uTop:uTrousers; cloth=1.;
     // A line of stitching above the hem, or a knitted band round the neck.
     float d=-vEdge; bool neck=vPart==PART_SHIRT&&p.y>1.33&&vArm<.5; if(neck) d=.7*(length(vec2(p.x,p.z-.012))-.068)-.7*(p.y-1.443+.049*smoothstep(-.01,.07,p.z)); base*=1.-(neck?.13:.10)*line(d-(neck?.017:.021),.0011+px*.5)-(neck?.05*smoothstep(.0175,.0165,d):0.);
-    if(!gl_FrontFacing) inner=smoothstep(.085,.05,abs(vEdge));
-    ao=mix(ao,1.,.55);
+    if(!gl_FrontFacing) inner=max(smoothstep(.085,.05,abs(vEdge)),step(p.y,1.05));
+    ao=mix(ao,1.,vPart==PART_SHIRT?.9:.72);
     deep=base*uShade;
   }
   float key=dot(N,uL), sh=mix(1.,shade(),smoothstep(0.,.25,key)), d=smoothstep(-.75,.95,key)*mix(.74,1.,sh);
@@ -141,7 +141,9 @@ const VS_FLOOR = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uVP; uniform vec4 uArea; out vec2 vP; void main(){ vP=aPos.xz; gl_Position=uVP*vec4(uArea.x+aPos.x*uArea.z,0.,uArea.y+aPos.z*uArea.w,1.); }`;
 const FS_FLOOR = `#version 300 es
 precision highp float; in vec2 vP; uniform sampler2D uMap; uniform vec3 uInk; uniform float uShade; out vec4 col;
-void main(){ vec2 e=smoothstep(vec2(1.),vec2(.86),abs(vP)), m=texture(uMap,vP*.5+.5).rg; float a=(1.-(1.-min(1.,m.r*1.5))*(1.-min(1.,m.g*1.15)))*uShade*e.x*e.y; col=vec4(uInk*a,a); }`;
+void main(){ vec2 e=smoothstep(vec2(1.),vec2(.86),abs(vP)), m=texture(uMap,vP*.5+.5).rg; float a=(1.-(1.-min(1.,m.r*1.5))*(1.-min(1.,m.g*1.15)))*uShade*e.x*e.y;
+  // A grain finer than one step of colour, so that the fade shows no rings.
+  a=max(0.,a+(fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5)*.016*smoothstep(0.,.02,a)); col=vec4(uInk*a,a); }`;
 export const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
 type Prog = { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null };
 type Mesh = { vao: WebGLVertexArrayObject; count: number };

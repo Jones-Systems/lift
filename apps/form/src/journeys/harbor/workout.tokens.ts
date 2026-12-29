@@ -8,8 +8,8 @@ export const stage = {
   reach: 1.35, lean: 8,
   keys: 52, side: 12, least: 118,
   min: 216, large: 620, headGuess: 96,
-  /** Times the movement plays through before the cues take over, and the wait where nothing can play. */
-  reps: 2, wait: 12_000,
+  /** Times the movement plays through before the cues take over. */
+  reps: 2,
   leave: 150, arrive: 260, settle: 130, bar: 900,
 };
 export const s = StyleSheet.create({

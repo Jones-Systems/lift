@@ -147,16 +147,16 @@ test('the skin of the neck, shoulders and back never tears or folds over a whole
 });
 
 // The part of the drawing code that shapes the skin. It needs no screen, so it is held to the same rules here.
-const view = name => load(join(root, '../../../variants/d/body', `${name}.ts`));
+const view = name => load(join(root, '../../../journeys/harbor/figure', `${name}.ts`));
 const drawn = () => { const mesh = readFileSync(join(assets, 'figure.bin')); return view('asset').readFigure(figure, mesh.buffer.slice(mesh.byteOffset, mesh.byteOffset + mesh.length)); };
 
 test('no build folds the skin over where muscles grow', () => {
-  const { buildSurface, FRIENDLY, normals, SHOE_TOP } = view('surface'), fig = drawn(), f = fig.indices, out = normals(fig.base, f);
-  for (const { id, shape } of [{ id: 'Open Mat 3D', shape: FRIENDLY }]) {
-    const { pos } = buildSurface(fig, figure.bones, shape), place = i => pos.subarray(i * 3, i * 3 + 3); let turned = 0;
+  const { buildSurface, EVERYDAY, PART } = view('surface'), fig = drawn();
+  for (const { id, shape } of [{ id: 'Harbor', shape: EVERYDAY }]) {
+    const { pos, nor: out, indices: f, part } = buildSurface(fig, figure.bones, shape), place = i => pos.subarray(i * 3, i * 3 + 3); let turned = 0;
     for (let i = 0; i < f.length; i += 3) {
-      // Shoes close the gaps between bare toes, so there the bare skin's own direction says nothing.
-      if ([0, 1, 2].some(k => fig.base[f[i + k] * 3 + 1] < SHOE_TOP)) continue;
+      // Clothes and shoes are pieces of their own and may fold. This is about the skin.
+      if (part[f[i]] !== PART.skin) continue;
       const [a, b, c] = [place(f[i]), place(f[i + 1]), place(f[i + 2])], u = [0, 1, 2].map(k => b[k] - a[k]), w = [0, 1, 2].map(k => c[k] - a[k]);
       const facing = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]].reduce((n, x, k) => n + x * (out[f[i] * 3 + k] + out[f[i + 1] * 3 + k] + out[f[i + 2] * 3 + k]), 0);
       if (facing < 0) turned += 1;
@@ -757,6 +757,8 @@ test('empty hands stay where they rest, clear of each other', () => {
 test('an alternating rep does on one side what it did on the other', () => {
   const clip = createClip(body, files['dead-bug']), single = createClip(body, { ...copy('dead-bug'), tempo: { ...files['dead-bug'].tempo, alternate: false } });
   assert.ok(Math.abs(clip.seconds - 2 * single.seconds) < 1e-9);
+  // Nothing jumps where one side hands over to the other.
+  for (const n of body.names) { const [p, q] = [0.499999, 0.5].map(t => clip.pose(t).bones[n].p); assert.ok(Math.hypot(...sub(p, q)) < 0.0005, `${n} jumps between the sides`); }
   for (const t of [0.1, 0.2, 0.35]) {
     const a = clip.pose(t).bones, b = clip.pose(t + 0.5).bones;
     for (const n of ['hand', 'ulna', 'tib', 'foot']) { const [x, y, z] = a[n + 'L'].p, m = b[n + 'R'].p; assert.ok(Math.hypot(x + m[0], y - m[1], z - m[2]) < 0.004, `${n} at ${t}`); }

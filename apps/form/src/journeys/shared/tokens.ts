@@ -53,6 +53,9 @@ export const d = {
 };
 /** Scroll edge: content dissolves into the surface before it meets a pinned bar. */
 export const edge = [{ at: 0, opacity: 0 }, { at: 0.45, opacity: 0.58 }, { at: 1, opacity: 1 }];
+/** Harbor on the web: room for the status bar in a tall preview, and lists that fade out before a pinned bar. */
+export const harborWeb = { tall: 760, top: 62,
+  dissolve: { maskImage: 'linear-gradient(to bottom, #000 calc(100% - 24px), transparent)' } as object };
 /** Harbor chooser veil: keeps the name and description calm, then clears before the sun. */
 export const veil = [{ at: 0, opacity: 0.97 }, { at: 0.44, opacity: 0.86 }, { at: 0.8, opacity: 0 }];
 export const s = StyleSheet.create({

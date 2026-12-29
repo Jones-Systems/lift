@@ -13,7 +13,7 @@
         "ankle": 0
       },
       "right": {
-        "hip": [88, 14],
+        "hip": [90, 14],
         "knee": [90, 8],
         "ankle": [0, -14]
       }
@@ -61,8 +61,8 @@
   },
   "muscles": {
     "primary": ["abs"],
-    "secondary": ["obliques", "hipflex"],
-    "stabilizer": ["quads", "deltFront", "lats"]
+    "secondary": ["obliques"],
+    "stabilizer": ["hipflex", "quads", "deltFront", "lats"]
   },
   "cues": ["Reach long and low", "Keep your ribs still", "Breathe out as you reach"],
   "targets": {

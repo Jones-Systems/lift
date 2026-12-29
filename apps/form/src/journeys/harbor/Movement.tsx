@@ -57,7 +57,6 @@ export function Movement({ j, run, demo }: { j: Journey; run: Training; demo: De
   const [mode, setMode] = useState<Mode>(() =>
     editing || watched.has(id) || session.sets.some(set => set.key === move.key) ? 'cues' : 'large');
   const auto = useRef(true);
-  const [state, ready] = useState<'live' | 'none'>();
   const [box, measure] = useState<{ w: number; h: number; real?: boolean }>({ w: contentWidth, h: stage.min });
   const [head, setHead] = useState(stage.headGuess);
   const [lead, setLead] = useState(0);
@@ -75,13 +74,6 @@ export function Movement({ j, run, demo }: { j: Journey; run: Training; demo: De
   const showCues = () => { watched.add(id); setMode('cues'); };
   const enlarge = () => { auto.current = false; haptic('selection'); setMode('large'); };
   const again = () => { if (auto.current && mode === 'large' && !demo.held && !quiet) showCues(); };
-  // Without a live person nothing plays through, so the cues follow after about as long.
-  useEffect(() => {
-    if (state !== 'none' || mode !== 'large' || quiet || demo.held || !auto.current) return;
-    const timer = setTimeout(showCues, stage.wait);
-    return () => clearTimeout(timer);
-  }, [state, mode, quiet, demo.held]);
-
   const choose = (next: string) => {
     haptic('selection');
     setBefore(cue);
@@ -137,7 +129,7 @@ export function Movement({ j, run, demo }: { j: Journey; run: Training; demo: De
       </Layer>}
       {drawn && <Figure key={demo.take} movement={move.movement!} playing={demo.playing} at={demo.phase} place={place} calm={quiet || !box.real}
         turnable={mode === 'large'} label={move.name + ' demonstration' + (demo.pose ? ', ' + demo.pose.toLowerCase() + ' pose' : '')}
-        onRep={reps => { if (reps >= stage.reps) again(); }} onTurn={() => { auto.current = false; }} onReady={ready} />}
+        onRep={reps => { if (reps >= stage.reps) again(); }} onTurn={() => { auto.current = false; }} />}
       {drawn && mode === 'cues' && <Pressable testID="workout-mini" accessibilityRole="button" accessibilityLabel="Show movement larger" onPress={enlarge}
         style={({ pressed }) => [s.mini, s.miniKey, { width: mini.w, height: mini.h }, pressed && page.press]} />}
       {drawn && <Layer show={mode === 'cues'} quiet={quiet}><View pointerEvents="none" style={[s.mini, s.miniKey, { width: mini.w, height: mini.h }]}>

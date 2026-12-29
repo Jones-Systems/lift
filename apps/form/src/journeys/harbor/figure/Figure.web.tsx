@@ -37,7 +37,7 @@ export function Figure(props: FigureProps) {
   return <View style={StyleSheet.absoluteFill} pointerEvents={turnable ? 'auto' : 'none'} accessible accessibilityRole="image" accessibilityLabel={label}
     {...(turnable ? { accessibilityActions: [{ name: 'left', label: 'Turn left' }, { name: 'right', label: 'Turn right' }],
       onAccessibilityAction: ({ nativeEvent }: { nativeEvent: { actionName: string } }) => turn(nativeEvent.actionName === 'left' ? 0.8 : -0.8) } : null)}>
-    {state !== 'live' && <Still movement={movement} place={place} />}
+    {state !== 'live' && <Still movement={movement} place={place} playing={state === 'none' && playing} at={state === 'loading' ? at ?? 0 : at} onRep={props.onRep} />}
     <View ref={box} style={StyleSheet.absoluteFill} />
   </View>;
 }

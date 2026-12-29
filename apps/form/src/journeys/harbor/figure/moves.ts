@@ -9,7 +9,7 @@ const move = (file: string, yaw: number, pitch: number, zoom: number, still: num
 export const figureMoves: Record<Movement, FigureMove> = {
   'goblet-squat': move('goblet-squat', 0.75, 0.1, 1.06, 0.53),
   'supported-row': move('one-arm-row', -0.95, 0.12, 1.14, 0.5),
-  'floor-press': move('floor-press', 0.95, 0.34, 1.22, 0.52),
+  'floor-press': move('floor-press', 2.0, 0.42, 1.2, 0.52),
   'dumbbell-hinge': move('dumbbell-deadlift', 1.15, 0.1, 1.08, 0.53),
   'bodyweight-squat': move('bodyweight-squat', 0.9, 0.1, 1.12, 0.53),
   'overhead-press': move('dumbbell-press', 0.5, 0.06, 1.04, 0.52),

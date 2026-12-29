@@ -8,7 +8,8 @@ import { Quantity } from '../../wheel';
 import type { Direction } from '../../port';
 import { intake } from './controls';
 import { Scene } from './Scenery';
-import { sheets } from './tokens';
+import { palettes as shared } from '../../shared/tokens';
+import { palettes, sheets } from './tokens';
 
 function Practice({ variant, close }: { variant: Direction; close: () => void }) {
   const s = sheets[variant];
@@ -44,7 +45,8 @@ function Practice({ variant, close }: { variant: Direction; close: () => void })
           <>
             <View style={s.space}>
               <Text style={s.label}>Repetitions</Text>
-              <Quantity variant={variant} kind="reps" unit="kg" value={reps} onChange={setReps} />
+              <Quantity variant={variant} kind="reps" unit="kg" value={reps} onChange={setReps}
+                {...(harbor ? { accent: palettes.harbor.action, ink: palettes.harbor.ink, surface: shared.harbor.light } : null)} />
               <Text style={s.meta}>{harbor ? 'Tap the number to scroll to a value or type it in. Nothing here is saved.'
                 : 'Tap the number to spin the wheel or type. This practice set stays here.'}</Text>
             </View>
@@ -67,7 +69,7 @@ export function Welcome({ variant, children, busy }: { variant: Direction; child
     <Screen testID="screen-sign-in" nav={<Nav />}>
       <Gutter>
         <Title display text={harbor ? 'Strength for everyday life.' : 'Stronger, set by set.'} testID="a-signin-title" />
-        <Subtitle text={harbor ? 'Make room for a little movement. Sign in to keep your plans and sets together.'
+        <Subtitle text={harbor ? 'Follow each movement at your own pace. Sign in to keep your plans and sets together.'
           : 'Follow a movement, log your reps and pick up where you left off.'} />
       </Gutter>
       {!harbor && <Scene phase={0.44} />}

@@ -38,7 +38,7 @@ export function Fields({ move, load, reps, unit, reason, changeLoad, changeReps 
 
   function field(kind: 'load' | 'reps', label: string, value: number, onChange: (v: number) => void) {
     return <View style={[s.compactStack, !stack && (kind === 'load' ? s.weight : s.reps), alongside && s.sideBySide]}>
-      <Copy face="detail" quiet style={!stack && s.center} numberOfLines={1}>{label}</Copy>
+      <Copy face="detail" quiet style={!stack && s.center} numberOfLines={stack ? undefined : 1}>{label}</Copy>
       <View style={[s.quantity, { backgroundColor: tone.surface }, alongside && s.axQuantity]}>
         <Quantity variant="harbor" kind={kind} label={label} value={value} unit={unit} onChange={onChange}
           disabled={!!reason} disabledReason={reason} accent={tone.ink} ink={tone.ink} surface="transparent" />

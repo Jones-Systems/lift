@@ -104,6 +104,30 @@ The audit checks these through the whole rep, not only at the end:
 
 The limits for `load-line`, `press-wrist`, `hang`, `one-leg` and `elbow-jolt` are Form's own estimates.
 
+## Empty hands, the floor and a wall
+
+Some movements are shown without any equipment, or have none. Their files use `hands.mode: "placed"`, which gives each hand
+its own place, or `"free"` and `"sides"` with `load.kind: "none"`.
+
+- **`on` names what a place is measured from:** `shoulders` (the middle of the shoulder line, with the axes of the room),
+  `chest` (the same point, turning with the chest), `floor`, or `thigh`. A place is `[out, up, ahead]` in metres and the
+  right hand mirrors the left unless `right` is given, as in the one-arm row.
+- **An arm is never stretched.** A place beyond reach is brought in until the arm is nearly straight, and the hand slows as
+  it gets there. So a straight arm that swings in an arc is written as three points outside its reach.
+- **`grasp` is how the hand looks:** `relaxed`, `soft` (closed as round a slim handle) or `flat`.
+- **The pace counts the hands, elbows and feet as well as the body**, because there is no load to follow (`PLACED_PACE`). An elbow that opens
+  its last few degrees travels far while the hand hardly moves, and would snap if only the hand counted.
+- **`root.mode: "lie"`** rests the buttocks, the upper back and the back of the head on the floor. `lift` tilts the hips
+  up, and the round of the upper back rolls. The neck bends by itself so that the head stays down and the face up.
+  `legs` holds both legs in the air instead of planting the feet.
+- **`root.mode: "lean"`** tips a straight body forward from flat feet until the hands on an upright surface have bent the
+  elbows as far as `pose.elbow` says. **`"forearms"`** holds it over elbows that stay on one spot of the floor; a small
+  change of `feet.heel` is the only movement.
+- **`tempo.alternate`** plays the rep once for each side of the body, so a track holds two halves that mirror each other.
+
+The audit also fails a flat hand that leaves its place on the floor or wall (`grip`), forearms that slide (`grip`) and a
+head that is not on the floor (`head-rest`).
+
 ## Head and neck
 
 `neck` tilts the whole neck and the face with it. `chin` draws the head straight back with the face level, by up to 25
@@ -116,11 +140,11 @@ Add `exercises/<id>.json`, list it in `exercises/index.ts`, and run
 `apps/form`. The tests audit every file in the catalog.
 
 A target with basis `estimate` is Form's own estimate, not a published range.
-Bench press, pull-up, biceps curl, lateral raise, calf raise and deadlift use
-estimates today. A passing audit shows that a movement is geometrically
+Bench press, pull-up, biceps curl, lateral raise, calf raise, deadlift and every
+movement with empty hands use estimates today. A passing audit shows that a movement is geometrically
 possible and matches its stated targets. It is not a clinical or coaching review.
 
 ## Status
 
-No app screen uses this yet. The only renderer is the WebGL2 study in
-`design/form-figure-engine/`. The native renderer is still to be built.
+Harbor (`journeys/harbor/figure/`) draws all 14 movements of its plan with this engine, on the web. The native renderer
+is still to be built.
