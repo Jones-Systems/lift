@@ -107,7 +107,7 @@ export function SetRow(props: SetRowProps) {
   const narrow = W.setNarrow * k, wide = large ? width : Math.max(Math.min(width, W.setWide * Math.min(k, W.setWideCap)), width - (n - 1) * (narrow + S.s8));
   useEffect(() => { scroll.current?.scrollTo({ x: Math.max(0, props.focus * (narrow + S.s8) - (width - wide) / 2), animated: true }); }, [props.focus, narrow, wide, width]);
   return (
-    <ScrollView ref={scroll} testID="sources-workout-sets" horizontal showsHorizontalScrollIndicator={false} style={s.setScroll} contentContainerStyle={s.sets} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} keyboardShouldPersistTaps="handled">
+    <ScrollView ref={scroll} testID="sources-workout-sets" horizontal showsHorizontalScrollIndicator={false} style={s.setScroll} contentContainerStyle={[s.sets, s.setsInset]} onLayout={(e) => setWidth(e.nativeEvent.layout.width - S.s24 * 2)} keyboardShouldPersistTaps="handled">
       {width ? props.move.sets.map((_, i) => <SetCard key={i} {...props} set={i} wide={wide} narrow={narrow} />) : null}
     </ScrollView>
   );
@@ -158,7 +158,7 @@ function Key({ icon, label, color, ground, disabled, onPress, testID }: { icon: 
 /* ---------------- pause ---------------- */
 
 export type Help = 'unwell' | 'swap' | 'coach';
-export function PausePanel({ move, change, open, onOpen, onSwap, onSkip, onUndo, onStop }: { move: Move; change: string | null; open: Help | null; onOpen: (help: Help | null) => void; onSwap: (name: string) => void; onSkip: () => void; onUndo: () => void; onStop: () => void }) {
+export function PausePanel({ move, change, open, onOpen, onSwap, onSkip, onUndo, out }: { move: Move; /** Just left out, with Undo showing. */ out: boolean; change: string | null; open: Help | null; onOpen: (help: Help | null) => void; onSwap: (name: string) => void; onSkip: () => void; onUndo: () => void }) {
   const flip = (id: Help) => onOpen(open === id ? null : id);
   return (
     <Slide from="below" style={s.pause}>
@@ -167,12 +167,11 @@ export function PausePanel({ move, change, open, onOpen, onSwap, onSkip, onUndo,
         <Fold title="Not feeling well" open={open === 'unwell'} onPress={() => flip('unwell')} testID="sources-workout-unwell">
           <StopSigns />
           <Txt style={s.above}>If it is something smaller, sit down until it passes, or stop here for today. Do whichever feels right.</Txt>
-          <Button label="End the workout" kind="solid" onPress={onStop} testID="sources-workout-stop" />
         </Fold>
         <Fold title="This movement isn’t working for me" open={open === 'swap'} onPress={() => flip('swap')} testID="sources-workout-swap">
           {change ? <Slide from="below"><UndoLine text={change} onUndo={onUndo} testID="sources-workout-swap-undo" /></Slide> : null}
-          <Txt>{move.swaps.length ? `Instead of ${midName(move.name)}, you could do:` : 'No other version suits what you told us. You can leave it out today, and the rest of the plan still works.'}</Txt>
-          <View style={s.chips}>{move.swaps.map((name) => <Pill key={name} title={name} onPress={() => onSwap(name)} testID={`sources-workout-swap-${name}`} />)}<Pill title="Leave it out today" onPress={onSkip} testID="sources-workout-skip" /></View>
+          {out ? null : <><Txt>{move.swaps.length ? `Instead of ${midName(move.name)}, you could do:` : 'No other version suits what you told us. You can leave it out today, and the rest of the plan still works.'}</Txt>
+          <View style={s.chips}>{move.swaps.map((name) => <Pill key={name} title={name} onPress={() => onSwap(name)} testID={`sources-workout-swap-${name}`} />)}<Pill title="Leave it out today" onPress={onSkip} testID="sources-workout-skip" /></View></>}
         </Fold>
         <Fold title="Ask the coach" open={open === 'coach'} onPress={() => flip('coach')} testID="sources-workout-coach"><Coach move={move} /></Fold>
       </View>
@@ -294,7 +293,7 @@ export function HistoryEntry({ rows, seconds, date, next }: { rows: readonly Wor
 const s = StyleSheet.create({
   fill: { flex: 1 }, clip: { overflow: 'hidden' }, center: { textAlign: 'center' }, tabular: { fontVariant: ['tabular-nums'] }, dimmed: { opacity: SIZE.dimmed }, gap4: { gap: S.s4 }, gap8: { gap: S.s8 }, gap12: { gap: S.s12 }, above: { marginTop: S.s12 }, loose: { overflow: 'visible' },
   trackScroll: { flexGrow: 0, minHeight: SIZE.target }, trackCell: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center' }, trackMark: { borderRadius: R.full, borderWidth: SIZE.stroke, alignItems: 'center', justifyContent: 'center' }, trackSteps: { flex: 1, flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center' }, step: { width: W.step, height: W.step, borderRadius: R.full },
-  setScroll: { flexGrow: 0 }, sets: { gap: S.s8 }, set: { borderRadius: R.block, overflow: 'hidden' }, setOpen: { paddingHorizontal: S.s16, paddingBottom: S.s14 }, setHead: { minHeight: W.setHeader + S.s8, flexDirection: 'row', alignItems: 'center', gap: S.s6 },
+  setScroll: { flexGrow: 0, marginHorizontal: -S.s24 }, setsInset: { paddingHorizontal: S.s24 }, sets: { gap: S.s8 }, set: { borderRadius: R.block, overflow: 'hidden' }, setOpen: { paddingHorizontal: S.s16, paddingBottom: S.s14 }, setHead: { minHeight: W.setHeader + S.s8, flexDirection: 'row', alignItems: 'center', gap: S.s6 },
   undo: { minHeight: SIZE.target, borderRadius: R.full, paddingHorizontal: S.s16, marginRight: -S.s8, flexDirection: 'row', alignItems: 'center', gap: S.s6 }, undoTight: { paddingHorizontal: S.s10 }, setNumbers: { flexDirection: 'row', alignItems: 'center', gap: S.s8 }, tight: { gap: S.s4 }, setFigure: { flex: 1, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: S.s6, flexWrap: 'wrap' }, unit: { flexShrink: 1 }, load: { marginTop: S.s2 },
   key: { width: SIZE.target, height: SIZE.target, borderRadius: R.full, alignItems: 'center', justifyContent: 'center' }, setShut: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: S.s4, paddingVertical: S.s14 }, shutMark: { height: S.s20 },
   pause: { gap: S.s20 }, fold: { borderRadius: R.block, overflow: 'hidden' }, foldHead: { minHeight: SIZE.day, flexDirection: 'row', alignItems: 'center', gap: S.s12, paddingHorizontal: S.s20, paddingVertical: S.s12 }, foldBody: { paddingHorizontal: S.s20, paddingBottom: S.s20, gap: S.s12 }, natural: { position: 'absolute', left: 0, right: 0, top: 0 }, shrink: { flexShrink: 1 }, pill: { minHeight: SIZE.target, maxWidth: '100%', borderRadius: R.block, paddingHorizontal: S.s20, paddingVertical: S.s10, justifyContent: 'center' }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s8 },

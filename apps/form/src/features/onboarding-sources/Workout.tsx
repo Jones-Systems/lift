@@ -19,6 +19,7 @@ type Rest = { left: number; total: number; part: Part; set: number; fact: Source
 type Under = { kind: 'study'; id: SourceId } | { kind: 'library' } | { kind: 'history' };
 type Change = { text: string; names: Partial<Record<Part, string>>; skipped: readonly Part[] };
 /** One of these is offered in each rest, in the study's own words, with the study behind it. */
+const BY_AGE: Record<string, SourceId> = { '35': 'steele', '45': 'steele', '55': 'peterson', '65': 'marzuca' };
 const FACTS: readonly SourceId[] = ['peterson', 'alizadeh', 'currier', 'marzuca', 'gjestvang', 'halonen', 'refalo', 'hubal'];
 const keyOf = (part: Part, set: number) => `${part}:${set}`;
 
@@ -35,6 +36,8 @@ export function Workout({ a, edits, onClose, onUnwell, top, bottom }: Pick<StepP
   }, [a, edits, names]);
   const move = moves[Math.min(index, moves.length - 1)], out = skipped.includes(move.part), short = height > 0 && height < W.short;
   const isLogged = (part: Part, set: number) => Boolean(logs[keyOf(part, set)]), sum = Object.keys(logs).length;
+  // Someone who gave their age reads about people close to it first.
+  const facts = useMemo(() => { const first = a.age ? BY_AGE[a.age] : undefined; return first ? [first, ...FACTS.filter((x) => x !== first)] : FACTS; }, [a.age]);
   const openSet = (m: Move, taken: Record<string, Logged> = logs) => m.sets.findIndex((_, n) => !taken[keyOf(m.part, n)]);
   /** The next set still to do: this movement first, then onward and around. */
   const nextFrom = (at: number, taken: Record<string, Logged> = logs) => {
@@ -69,7 +72,7 @@ export function Workout({ a, edits, onClose, onUnwell, top, bottom }: Pick<StepP
     const taken = { ...logs, [keyOf(move.part, focus)]: { part: move.part, set: focus, name: move.name, load: move.load, unit: move.unit, value: valueOf(move, focus) } };
     setLogs(taken);
     if (!nextFrom(index, taken)) { finish('all'); return; }
-    setRest({ left: restFor(a), total: restFor(a), part: move.part, set: focus, fact: FACTS[sum % FACTS.length] }); setAtRest(true);
+    setRest({ left: restFor(a), total: restFor(a), part: move.part, set: focus, fact: facts[sum % facts.length] }); setAtRest(true);
   };
   const undo = (set: number) => { const key = keyOf(move.part, set), kept = logs[key]; setLogs(({ [key]: _, ...others }) => others); if (kept) setDrafts((x) => ({ ...x, [key]: kept.value })); setFocus(set); setRest(null); setAtRest(false); };
   const finish = (why: typeof reason) => { setRest(null); setAtRest(false); setReason(why); setPhase('done'); };
@@ -104,15 +107,19 @@ export function Workout({ a, edits, onClose, onUnwell, top, bottom }: Pick<StepP
 
   const inline = large || short, roomy = !large && height >= W.tall, done = phase === 'done', resting = rest && atRest && running, ready = resting && rest.left === 0, upNext = target ? moves[target.index] : null, restScale = Math.min(scale, W.restCap);
   const weighted = move.load === 'weight' || move.load === 'machine';
-  const effort = <View><Txt role="meta" tone="soft">{phase === 'ready' ? 'Warm up first, for about five minutes. Walk around the room, then try this movement a few times with no weight.' : `Stop while you could still do one or two more.${weighted ? ` ${lightText(move)}` : ''}`}</Txt>{phase === 'ready' ? null : <SourceLink id="refalo" />}</View>;
-  const nextUp = upNext && target ? <View><Txt role="metaStrong" tone="mark">Next</Txt><Txt role="heading">{target.index === index ? `Set ${target.set + 1} of ${midName(upNext.name)}` : upNext.name}</Txt><Txt>{upNext.cues[0]}</Txt></View> : null;
+  // Said once, with its source, and then left alone. Later sets only say how to find a weight, where there is one to find.
+  const opening = phase === 'ready' || sum === 0;
+  const effort = !opening ? (weighted && focus === 0 ? <Txt role="meta" tone="soft">{lightText(move)}</Txt> : null) : <View><Txt role="meta" tone="soft">{phase === 'ready' ? 'Warm up first, for about five minutes. Walk around the room, then try this movement a few times with no weight.' : `Stop while you could still do one or two more.${weighted ? ` ${lightText(move)}` : ''}`}</Txt>{phase === 'ready' ? null : <SourceLink id="refalo" />}</View>;
+  const nextUp = upNext && target ? <View><Txt role="metaStrong" tone="mark">Next</Txt><Txt role="heading">{target.index === index ? `Set ${target.set + 1} of ${upNext.sets.length}` : upNext.name}</Txt>{height >= W.tall && !large ? upNext.cues.map((cue, i) => <View key={cue} style={s.cue}><Txt role="strong" tone="mark" style={s.cueNumber}>{i + 1}</Txt><Txt style={s.fill}>{cue}</Txt></View>) : <Txt>{upNext.cues[0]}</Txt>}</View> : null;
+  // Someone who feels unwell should never have to look for the way out, so that button always stays in view.
+  const footerInside = inline && (done || (phase === 'paused' && help !== 'unwell') || (large && height < W.tall && phase !== 'paused'));
   const footer = done ? (
     <View style={s.footer}>
       {rows.length ? <Button label="See it in your history" icon="arrow-right" onPress={() => open({ kind: 'history' })} testID="sources-workout-see-history" /> : null}
       <Button label="Back to my plan" kind={rows.length ? 'plain' : 'solid'} onPress={onClose} testID="sources-workout-done" />
     </View>
   ) : phase === 'paused' ? (
-    <View style={s.footer}><Button label="Resume" icon="play" kind={help === 'unwell' ? 'soft' : 'solid'} onPress={resume} testID="sources-workout-resume" />{help === 'unwell' ? null : <Button label="End the workout here" kind="plain" onPress={() => finish('stopped')} testID="sources-workout-end" />}</View>
+    <View style={s.footer}>{help === 'unwell' ? <Button label="End the workout" onPress={() => { onUnwell(); finish('unwell'); }} testID="sources-workout-stop" /> : null}<Button label={out && change && target ? `Continue to ${midName(moves[target.index].name)}` : 'Resume'} icon={out && change && target ? 'arrow-right' : 'play'} kind={help === 'unwell' ? 'plain' : 'solid'} onPress={resume} testID="sources-workout-resume" />{help === 'unwell' ? null : <Button label="End the workout here" kind="plain" onPress={() => finish('stopped')} testID="sources-workout-end" />}</View>
   ) : (
     <View style={s.footer}>
       {phase === 'ready' ? <Button label="Start workout" icon="play" onPress={() => setPhase('going')} testID="sources-workout-start" />
@@ -148,7 +155,7 @@ export function Workout({ a, edits, onClose, onUnwell, top, bottom }: Pick<StepP
             {done || phase === 'paused' ? null : <Track moves={moves} index={index} isLogged={isLogged} skipped={skipped} onGo={(i) => go(i)} />}
             <ScrollView ref={page} key={done ? 'done' : phase === 'paused' ? 'paused' : 'work'} style={s.scroll} contentContainerStyle={s.body} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               {done ? <Finish reason={reason} rows={rows} seconds={seconds} />
-                : phase === 'paused' ? <PausePanel move={move} open={help} onOpen={setHelp} change={change?.text ?? null} onSwap={(name) => alter(`Changed to ${midName(name)}.`, { names: { ...names, [move.part]: name } })} onSkip={() => alter(`${move.name} is left out today.`, { skipped: [...skipped.filter((x) => x !== move.part), move.part] })} onUndo={restore} onStop={() => { onUnwell(); finish('unwell'); }} />
+                : phase === 'paused' ? <PausePanel move={move} open={help} onOpen={setHelp} change={change?.text ?? null} onSwap={(name) => alter(`Changed to ${midName(name)}.`, { names: { ...names, [move.part]: name } })} onSkip={() => alter(`${move.name} is left out today.`, { skipped: [...skipped.filter((x) => x !== move.part), move.part] })} onUndo={restore} out={out && change !== null} />
                   : (
                     <>
                       {resting ? (
@@ -163,9 +170,9 @@ export function Workout({ a, edits, onClose, onUnwell, top, bottom }: Pick<StepP
                         <Slide key={`${move.part}-${move.name}`} from={from} style={[s.how, roomy && s.gap10]}>
                           {rest && running ? <Pressable testID="sources-workout-back-to-rest" accessibilityRole="button" accessibilityLabel={`Back to rest, ${spokenClock(rest.left)} left`} onPress={() => { go(moves.findIndex((m) => m.part === rest.part), rest.set); setAtRest(true); }} style={s.restLine}><Icon name="timer" size="inline" color={c.mark} /><Label role="metaStrong" color={c.mark} style={s.tabular}>{rest.left ? `Resting, ${clock(rest.left)} left` : 'Rest is over'}</Label></Pressable> : null}
                           <Txt role="title" accessibilityRole="header">{move.name}</Txt>
-                          {roomy && scale === 1 ? <Txt tone="soft" style={s.life}>{move.life}</Txt> : null}
+                          {roomy && scale === 1 && !(weighted && opening && phase !== 'ready') ? <Txt tone="soft" style={s.life}>{move.life}</Txt> : null}
                           {move.cues.map((cue, i) => <Settle key={cue} order={i + 1} style={s.cue}><Txt role="strong" tone="mark" style={[s.cueNumber, { width: S.s16 * Math.min(scale, TYPE.strong.cap) }]}>{i + 1}</Txt><Txt role={roomy ? 'lead' : 'body'} style={s.fill}>{cue}</Txt></Settle>)}
-                          {move.note && roomy ? <Settle order={4}><Txt role="meta" tone="soft">{move.note}</Txt></Settle> : null}
+                          {(move.note || move.known) && roomy ? <Settle order={4}><Txt role="meta" tone="soft">{[move.note, move.known ? `Often called “${move.known}”.` : null].filter(Boolean).join(' ')}</Txt></Settle> : null}
                           {out ? <UndoLine text="Left out today." onUndo={() => { setSkipped(skipped.filter((x) => x !== move.part)); setChange(null); }} testID="sources-workout-unskip" /> : null}
                         </Slide>
                       )}
@@ -177,9 +184,9 @@ export function Workout({ a, edits, onClose, onUnwell, top, bottom }: Pick<StepP
                       </View>
                     </>
                   )}
-              {inline && (done || phase === 'paused' || (large && height < W.tall)) ? footer : null}
+              {footerInside ? footer : null}
             </ScrollView>
-            {inline && (done || phase === 'paused' || (large && height < W.tall)) ? null : footer}
+            {footerInside ? null : footer}
           </View>
           {under ? <Reanimated.View style={[s.strip, { height: strip, backgroundColor: c.page }, stripStyle]}>
             <Pressable testID="sources-workout-back" accessibilityRole="button" accessibilityLabel={done ? 'Back to your summary' : 'Back to the workout'} onPress={lower} style={[s.stripButton, { paddingBottom: bottom }]}><Icon name="chevron-down" size="standard" color={c.ink} /><Label color={c.ink} lines={1} style={s.shrink}>{large ? 'Back' : done ? 'Back to your summary' : resting && rest.left ? `Back to rest, ${clock(rest.left)} left` : 'Back to the workout'}</Label></Pressable>
@@ -207,7 +214,7 @@ function Finish({ reason, rows, seconds }: { reason: 'all' | 'stopped' | 'unwell
       </View>
       {reason === 'unwell' ? <StopSigns /> : null}
       {sets ? <View style={s.how}><WorkDrawing rows={rows} /><Txt role="meta" tone="soft">{steps ? 'One mark for every rep and every step you did.' : 'One mark for every rep you did.'}</Txt></View> : null}
-      {sets && reason !== 'unwell' ? <View><Txt>Some soreness for a day or two is common. Across 378 trials, exercise programs made minor complaints somewhat more common and did not raise the risk of serious harm.</Txt><SourceLink id="niemeijer" /></View> : null}
+      {sets && reason !== 'unwell' ? <View><Txt>Some soreness for a day or two is common. Across 378 trials, minor complaints were somewhat more common with exercise, and serious harm was not.</Txt><SourceLink id="niemeijer" /></View> : null}
     </View>
   );
 }

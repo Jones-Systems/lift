@@ -6,14 +6,14 @@ import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, useWindowDime
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { motionEasing } from '../shared/motion';
-import { isSourceId, SOURCES, sourceOf, type SourceId } from './evidence';
+import { isSourceId, linkText, SOURCES, sourceOf, type SourceId } from './evidence';
 import { AGES, CARE,  GEAR, GOALS, holdFirst, INITIAL, OPTIONAL, PLACES, ready, SAMPLE, spokenDays, STARTS, STEP_IDS, STEPS, upcoming, type Answers, type Edits, type StepId } from './model';
-import { BeginStep, ConfirmStart, KeepSheet, PlanStep } from './PlanPages';
+import { BeginStep, Check, ConfirmStart, KeepSheet, PlanStep } from './PlanPages';
 import { AgeStep, CareStep, GoalStep, PlaceStep, PlanLine, Reading, SafetyStep, StartStep, WeekStep, type StepProps } from './questions';
 import { Ahead, Method, MissedStep, Welcome } from './research';
 import { Library, StudyPage, type Under } from './StudyPages';
 import { EDGE, R, S, SHADE, SIZE, STUDY, TIME } from './tokens';
-import { Button, Reveal, type Box, Ground, Icon, Label, Light, PageMark, SourceOpener, Txt, useLook, useSourceFonts } from './ui';
+import { Button, EdgeBelow, Reveal, type Box, Ground, Icon, Label, Light, PageMark, SourceOpener, Txt, useLook, useSourceFonts } from './ui';
 import { Workout } from './Workout';
 
 /** Where the edge of the study shows under the question, and which study that is for the answer given. */
@@ -34,6 +34,17 @@ function useFocusInside() {
     return () => { setTimeout(() => before?.focus?.({ preventScroll: true }), 0); };
   }, []);
   return ref;
+}
+
+/** On the web, Space chooses an answer and the arrow keys move between answers in one group, as they do in any form. */
+function chooseByKey(event: KeyboardEvent) {
+  const node = event.target as HTMLElement | null, role = node?.getAttribute?.('role');
+  if (!node || (role !== 'radio' && role !== 'checkbox' && role !== 'switch')) return;
+  if (event.key === ' ') { event.preventDefault(); node.click(); return; }
+  const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 0, group = role === 'radio' ? node.closest('[role="radiogroup"]') : null;
+  if (!step || !group) return;
+  const all = [...group.querySelectorAll<HTMLElement>('[role="radio"]')], to = all[(all.indexOf(node) + step + all.length) % all.length];
+  event.preventDefault(); to?.focus(); to?.click();
 }
 
 type Turn = { from: StepId; to: StepId; forward: boolean; key: number };
@@ -83,27 +94,36 @@ function Flow({ initialState, onLook }: { initialState?: string; onLook: (look: 
   const back = useCallback(() => { if (home()) return; const i = STEP_IDS.indexOf(step); if (i > 0) go(STEP_IDS[i - 1]); }, [step, go, home]);
   const next = useCallback(() => { if (home()) return; const i = STEP_IDS.indexOf(step); if (i < STEP_IDS.length - 1) go(STEP_IDS[i + 1]); }, [step, go, home]);
 
-  const lift = useSharedValue(start.under ? 1 : 0), strip = SIZE.strip + insets.top, { large } = useLook(), peeks = height >= SIZE.peekFrom && !large && a.look !== 'easy', peekFor = PEEKS[step], peek = peeks && peekFor ? SIZE.peek + insets.bottom : 0, rise = height - peek;
-  const openUnder = useCallback((x: Under) => { setShown(x); setUnder(x); lift.value = withTiming(1, { duration: calm ? 0 : TIME.lift, easing: motionEasing.inOut }); }, [lift, calm]);
+  const beforeUnder = useRef<HTMLElement | null>(null), lift = useSharedValue(start.under ? 1 : 0), strip = SIZE.strip + insets.top, { large } = useLook(), peeks = height > 0 && !large, slim = height < SIZE.peekFrom || a.look === 'easy', edgeTall = (a.look === 'easy' ? SIZE.peekLarge : slim ? SIZE.peekSlim : SIZE.peek) + insets.bottom, peekFor = PEEKS[step], peek = peeks && peekFor ? edgeTall : 0, rise = height - peek - strip;
+  const openUnder = useCallback((x: Under) => { if (Platform.OS === 'web' && typeof document !== 'undefined' && !beforeUnder.current) beforeUnder.current = document.activeElement as HTMLElement | null; setShown(x); setUnder(x); lift.value = withTiming(1, { duration: calm ? 0 : TIME.lift, easing: motionEasing.inOut }); }, [lift, calm]);
   const lower = useCallback(() => { setUnder(null); lift.value = withTiming(0, { duration: calm ? 0 : TIME.turn, easing: motionEasing.inOut }); }, [lift, calm]);
   // Once the page is back down, the study and its strip leave the tree, so nothing hidden can be reached.
   useEffect(() => { if (under || !shown) return undefined; const timer = setTimeout(() => setShown(null), calm ? 0 : TIME.turn + 40); return () => clearTimeout(timer); }, [under, shown, calm]);
-  const beforeUnder = useRef<HTMLElement | null>(null), isUnder = Boolean(under);
+  const isUnder = Boolean(under);
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined' || !document.getElementById) return;
-    if (isUnder) { beforeUnder.current = document.activeElement as HTMLElement | null; setTimeout(() => document.querySelector<HTMLElement>('[data-testid="sources-back-to-page"]')?.focus({ preventScroll: true }), 0); }
-    else if (beforeUnder.current) { const node = beforeUnder.current; beforeUnder.current = null; setTimeout(() => node.focus?.({ preventScroll: true }), 0); }
+    if (isUnder) { setTimeout(() => document.querySelector<HTMLElement>('[data-testid="sources-back-to-page"]')?.focus({ preventScroll: true }), 0); }
+    else if (beforeUnder.current) { const node = beforeUnder.current; beforeUnder.current = null; setTimeout(() => node.focus?.({ preventScroll: true }), 60); }
   }, [isUnder]);
+  // Each new page is read from its title, so the keyboard and a screen reader never fall back to the top of the window.
+  const opened = useRef(step);
+  useEffect(() => {
+    if (opened.current === step) return;
+    opened.current = step;
+    if (Platform.OS !== 'web' || typeof document === 'undefined' || !document.querySelector) return;
+    const title = document.querySelector<HTMLElement>(`[data-testid="sources-step-${step}"] [role="heading"]`);
+    if (title) { title.setAttribute('tabindex', '-1'); title.style.outline = 'none'; title.focus({ preventScroll: true }); }
+  }, [step]);
   const openSource = useCallback((id: SourceId) => openUnder({ kind: 'study', id }), [openUnder]);
   const cover = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value * rise }], borderBottomLeftRadius: lift.value * R.sheet, borderBottomRightRadius: lift.value * R.sheet }), [rise]);
-  const edge = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, (lift.value - 0.12) * 5)) })), beneath = useAnimatedStyle(() => ({ flex: 1, opacity: Math.min(1, Math.max(0, (lift.value - 0.18) * 2.4)) })), teaser = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, lift.value * 7), transform: [{ translateY: -lift.value * 120 }] }));
+  const edge = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, (lift.value - 0.02) * 9)) })), beneath = useAnimatedStyle(() => ({ flex: 1, opacity: Math.min(1, Math.max(0, (lift.value - 0.18) * 2.4)) })), teaser = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, lift.value * 7), transform: [{ translateY: -lift.value * 120 }] }));
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (workout) setWorkout(false); else if (sheet) setSheet(null); else if (confirm) setConfirm(false); else if (under) lower(); else if (step !== 'welcome') back(); else return false;
       return true;
     });
-    const escape = (event: KeyboardEvent) => { if (event.key !== 'Escape') return; if (sheet) setSheet(null); else if (confirm) setConfirm(false); else if (under && !workout) lower(); };
+    const escape = (event: KeyboardEvent) => { chooseByKey(event); if (event.key !== 'Escape') return; if (sheet) setSheet(null); else if (confirm) setConfirm(false); else if (under && !workout) lower(); };
     const web = Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.addEventListener === 'function';
     if (web) window.addEventListener('keydown', escape);
     return () => { sub.remove(); if (web) window.removeEventListener('keydown', escape); };
@@ -111,11 +131,11 @@ function Flow({ initialState, onLook }: { initialState?: string; onLook: (look: 
 
   const props: StepProps = { a, set, edits, setEdits, onAnswers: () => openUnder({ kind: 'answers' }) }, peekId = peekFor?.(a) ?? null;
   const page = (id: StepId) => (
-    <Page id={id} a={a} set={set} onBack={back} onNext={next} peek={peeks && Boolean(PEEKS[id])} returning={returnTo !== null} waiting={(holdFirst(a) || unwell) && !cleared ? (agreed ? 'Check the box above once a doctor has said you can start.' : 'Check both boxes above to go on.') : 'Check the box above to go on.'}
+    <Page id={id} a={a} set={set} onBack={back} onNext={next} peek={peeks && PEEKS[id] ? edgeTall : 0} returning={returnTo !== null} agreed={agreed} setAgreed={setAgreed} hold={holdFirst(a) || unwell} cleared={cleared} setCleared={setCleared}
       onLibrary={() => openUnder({ kind: 'library' })} onAnswers={() => openUnder({ kind: 'answers' })} canStart={agreed && (!(holdFirst(a) || unwell) || cleared)} onStart={() => setConfirm(true)} onKeep={() => setSheet('keep')} keepLabel={kept ? null : `Keep it for ${firstDay}`} height={height}>
       {id === 'welcome' ? <Welcome height={height} onAccount={() => setSheet('sign-in')} /> : id === 'reading' ? <Reading {...props} /> : id === 'goal' ? <GoalStep {...props} /> : id === 'start' ? <StartStep {...props} /> : id === 'ahead' ? <Ahead />
         : id === 'week' ? <WeekStep {...props} /> : id === 'place' ? <PlaceStep {...props} /> : id === 'method' ? <Method {...props} /> : id === 'care' ? <CareStep {...props} /> : id === 'safety' ? <SafetyStep {...props} />
-          : id === 'missed' ? <MissedStep {...props} /> : id === 'age' ? <AgeStep {...props} /> : id === 'plan' ? <PlanStep {...props} view={start.view} /> : <BeginStep {...props} onSafety={() => visit('safety')} onCare={() => visit('care')} unwell={unwell} agreed={agreed} setAgreed={setAgreed} cleared={cleared} setCleared={setCleared} kept={kept} onUnkeep={() => setKept(null)} />}
+          : id === 'missed' ? <MissedStep {...props} /> : id === 'age' ? <AgeStep {...props} /> : id === 'plan' ? <PlanStep {...props} view={start.view} /> : <BeginStep {...props} onSafety={() => visit('safety')} unwell={unwell} kept={kept} onUnkeep={() => setKept(null)} />}
     </Page>
   );
   const covered = Boolean(under || confirm || workout || sheet), under0 = useInert(!under), page0 = useInert(covered);
@@ -128,7 +148,7 @@ function Flow({ initialState, onLook }: { initialState?: string; onLook: (look: 
           <Reanimated.View style={beneath}>{shown?.kind === 'study' ? <StudyPage id={shown.id} a={a} onOpen={openSource} onLibrary={() => openUnder({ kind: 'library' })} top={strip} bottom={insets.bottom} />
             : shown?.kind === 'library' ? <Library onOpen={openSource} top={strip} bottom={insets.bottom} /> : shown ? <AnswerPage a={a} top={strip} bottom={insets.bottom} onGo={(id) => { lower(); visit(id); }} /> : null}</Reanimated.View>
         </View>
-        <Reanimated.View style={[s.cover, { height: height ? height + strip : '100%' }, cover]}>
+        <Reanimated.View style={[s.cover, { height: height ? height - peek : '100%' }, cover]}>
           <View ref={page0} style={height ? { height } : s.fill} pointerEvents={hidden ? 'none' : 'auto'} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'} aria-hidden={hidden}>
             {visible.map((id) => <Sheet key={id} role={!turn || turn.to !== step ? 'still' : id === step ? 'in' : 'out'} turn={turn} height={height}>{page(id)}</Sheet>)}
           </View>
@@ -136,7 +156,7 @@ function Flow({ initialState, onLook }: { initialState?: string; onLook: (look: 
             <Reanimated.View style={[s.strip, { height: strip, top: rise }, edge]}><Strip onPress={lower} label={step === 'plan' || step === 'begin' ? 'your plan' : stepOf(step).side === 'paper' && step !== 'reading' ? 'your question' : 'where you were'} top={insets.top} on={Boolean(under)} /></Reanimated.View>
           </Ground> : null}
         </Reanimated.View>
-        {peek ? <Reanimated.View style={[s.peek, { height: peek, paddingBottom: insets.bottom }, teaser]} pointerEvents={hidden || turn ? 'none' : 'auto'} aria-hidden={hidden}>{turn || hidden && !under ? null : <Peek key={peekId ?? 'none'} id={peekId} onPress={openSource} off={hidden} />}</Reanimated.View> : null}
+        {peek ? <Reanimated.View style={[s.peek, { height: peek, paddingBottom: insets.bottom }, teaser]} pointerEvents={hidden || turn ? 'none' : 'auto'} aria-hidden={hidden}>{(turn && !PEEKS[turn.from]) || (hidden && !under) ? null : <Peek key={peekId ?? 'none'} id={peekId} slim={slim} onPress={openSource} onAll={() => openUnder({ kind: 'library' })} off={hidden} />}</Reanimated.View> : null}
         {confirm ? <Ground ground="paper" look={a.look}><Rise onClose={() => setConfirm(false)} height={height}><ConfirmStart a={a} edits={edits} bottom={insets.bottom} onClose={() => setConfirm(false)} onStart={() => { setConfirm(false); setWorkout(true); }} /></Rise></Ground> : null}
         {sheet ? <Ground ground="paper" look={a.look}><Rise onClose={() => setSheet(null)} height={height}><KeepSheet mode={sheet} day={firstDay} bottom={insets.bottom} onClose={() => setSheet(null)} onKeep={() => { setKept(firstDay); setSheet(null); }} /></Rise></Ground> : null}
         {workout ? <Ground ground="deep" look={a.look}><View style={StyleSheet.absoluteFill}><Light at={1} /><Workout a={a} edits={edits} onUnwell={() => { setUnwell(true); setCleared(false); }} onClose={() => setWorkout(false)} top={insets.top + S.s8} bottom={insets.bottom} /></View></Ground> : null}
@@ -173,16 +193,18 @@ function Sheet({ role, turn, height, children }: { role: 'still' | 'in' | 'out';
   );
 }
 
-/** The edge of the study, showing under the question. Its number changes with the answer; a tap lifts the page off it. */
-function Peek({ id, onPress, off }: { id: SourceId | null; onPress: (id: SourceId) => void; off: boolean }) {
-  const { palette: c, calm } = useLook(), source = id ? sourceOf(id) : null, glance = source?.glance, p = useSharedValue(calm ? 1 : 0);
+/** The edge of the study, showing under the question. It follows the answer; a tap lifts the page off it. Before an answer it opens the whole list. */
+function Peek({ id, slim, onPress, onAll, off }: { id: SourceId | null; slim: boolean; onPress: (id: SourceId) => void; onAll: () => void; off: boolean }) {
+  const { palette: c, calm, easy } = useLook(), { width } = useWindowDimensions(), source = id ? sourceOf(id) : null, glance = source?.glance ?? null, p = useSharedValue(calm ? 1 : 0), tight = slim && (easy || width < SIZE.narrow);
   useEffect(() => { p.value = withTiming(1, { duration: calm ? 0 : TIME.lift, easing: motionEasing.out }); }, [p, calm]);
-  const up = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - p.value) * 40 }] }));
-  if (!source || !glance) return <View style={s.peekRow}><Txt role="meta" tone="soft" style={s.fill}>The study behind your answer will be here.</Txt></View>;
+  const up = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - p.value) * 40 }] })), name = source ? source.link ?? source.tag : 'See them all';
+  const big = glance ? glance[0] : `${SOURCES.length} sources`, small = glance ? glance[1] : 'lie under these questions';
   return (
     <Reanimated.View style={[s.fill, up]}>
-      <Pressable testID="sources-peek" disabled={off} accessibilityRole="button" accessibilityLabel={`${glance[0]}, ${glance[1]}. Open the study`} onPress={() => onPress(source.id)} style={({ pressed }) => [s.peekRow, pressed && { backgroundColor: c.pressed }]}>
-        <Txt role="heading" tone="mark" style={s.peekBig}>{glance[0]}</Txt><Txt role="meta" style={s.fill} numberOfLines={2}>{glance[1]}</Txt><Icon name="chevron-up" size="standard" color={c.mark} />
+      <Pressable testID={source ? 'sources-peek' : 'sources-peek-all'} disabled={off} accessibilityRole="button" accessibilityLabel={source ? `${big}, ${small}. Open ${name}` : `${big} ${small}. ${name}`} onPress={() => (source ? onPress(source.id) : onAll())} style={({ pressed }) => [s.peekRow, pressed && { backgroundColor: c.pressed }]}>
+        <Txt role="heading" tone="mark" style={tight ? s.fill : s.peekBig} numberOfLines={slim ? 1 : 2}>{big}</Txt>
+        {tight ? <PageMark color={c.mark} /> : <View style={s.fill}>{slim ? null : <Txt role="meta" numberOfLines={source ? 2 : 1}>{small}</Txt>}<Label role="metaStrong" color={c.mark} lines={1} style={s.underline}>{name}</Label></View>}
+        <Icon name="chevron-up" size="standard" color={c.mark} />
       </Pressable>
     </Reanimated.View>
   );
@@ -209,12 +231,12 @@ function Rise({ children, onClose, height }: { children: ReactNode; onClose: () 
   );
 }
 
-type PageProps = { id: StepId; a: Answers; set: (patch: Partial<Answers>) => void; onBack: () => void; onNext: () => void; peek: boolean; returning: boolean; waiting: string; onLibrary: () => void; onAnswers: () => void; canStart: boolean; onStart: () => void; onKeep: () => void; keepLabel: string | null; height: number; children: ReactNode };
+type PageProps = { id: StepId; a: Answers; set: (patch: Partial<Answers>) => void; onBack: () => void; onNext: () => void; /** How much of the study's edge shows under this page. */ peek: number; returning: boolean; agreed: boolean; setAgreed: (x: boolean) => void; /** The first workout waits for a doctor's word. */ hold: boolean; cleared: boolean; setCleared: (x: boolean) => void; onLibrary: () => void; onAnswers: () => void; canStart: boolean; onStart: () => void; onKeep: () => void; keepLabel: string | null; height: number; children: ReactNode };
 function Page(props: PageProps) {
   return <Ground ground={stepOf(props.id).side} look={props.a.look}><PageBody {...props} /></Ground>;
 }
-function PageBody({ id, a, set, onBack, onNext, peek, returning, waiting, onLibrary, onAnswers, canStart, onStart, onKeep, keepLabel, children, height }: PageProps) {
-  const { palette: c, large, easy, calm } = useLook(), insets = useSafeAreaInsets(), index = STEP_IDS.indexOf(id), missing = ready(id, a), note = missing ?? (id === 'begin' && !canStart ? waiting : null), paper = stepOf(id).side === 'paper', inline = large, short = height > 0 && height < 620;
+function PageBody({ id, a, set, onBack, onNext, peek, returning, agreed, setAgreed, hold, cleared, setCleared, onLibrary, onAnswers, canStart, onStart, onKeep, keepLabel, children, height }: PageProps) {
+  const { palette: c, large, easy, calm } = useLook(), insets = useSafeAreaInsets(), index = STEP_IDS.indexOf(id), missing = ready(id, a), note = missing, paper = stepOf(id).side === 'paper', inline = large, short = height > 0 && height < 620;
   const scroll = useRef<ScrollView | null>(null), at = useRef(0);
   // On a small phone an answer can open below the fold. The page then moves just far enough to show all of it.
   const reveal = useCallback((box: Box | null) => {
@@ -228,6 +250,8 @@ function PageBody({ id, a, set, onBack, onNext, peek, returning, waiting, onLibr
   const footer = (
     <View style={[s.footer, { paddingBottom: (peek ? 0 : insets.bottom) + S.s12, backgroundColor: inline || id === 'welcome' ? 'transparent' : c.page }]}>
       {paper && index >= 5 && id !== 'plan' && id !== 'begin' && !(short && missing) ? <PlanLine a={a} onPress={onAnswers} /> : null}
+      {id === 'begin' && hold ? <Check on={cleared} onPress={() => setCleared(!cleared)} text="A doctor has told me I can start" testID="sources-cleared" /> : null}
+      {id === 'begin' ? <Check on={agreed} onPress={() => setAgreed(!agreed)} text="I understand this is general guidance, not medical care" testID="sources-agree" /> : null}
       {note ? <Txt role="meta" tone="soft" center accessibilityLiveRegion="polite">{note}</Txt> : null}
       <View style={s.footerRow}>
         {OPTIONAL.includes(id) && missing ? <Button label="Skip" kind="plain" onPress={onNext} testID="sources-skip" /> : null}
@@ -238,7 +262,7 @@ function PageBody({ id, a, set, onBack, onNext, peek, returning, waiting, onLibr
     </View>
   );
   return (
-    <View style={peek ? [s.pageShort, { marginBottom: SIZE.peek + insets.bottom }] : s.fill} testID={`sources-step-${id}`}>
+    <View style={peek ? [s.pageShort, { marginBottom: peek }] : s.fill} testID={`sources-step-${id}`}>
       <Light at={index} />
       <View style={[s.header, { paddingTop: insets.top + S.s4 }]}>
         <View style={s.headerRow}>
@@ -251,7 +275,7 @@ function PageBody({ id, a, set, onBack, onNext, peek, returning, waiting, onLibr
         </View>
       </View>
       <ScrollView ref={scroll} onScroll={(e) => { at.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} testID={`sources-scroll-${id}`} style={s.fill} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <View style={s.content}><Reveal value={reveal}>{children}</Reveal></View>
+        <View style={s.content}><Reveal value={reveal}><EdgeBelow value={peek > 0}>{children}</EdgeBelow></Reveal></View>
         {inline ? footer : null}
       </ScrollView>
       {inline ? null : footer}
@@ -264,7 +288,7 @@ function AnswerPage({ a, top, bottom, onGo }: { a: Answers; top: number; bottom:
   const rows: [StepId, string, string][] = [
     ['goal', 'What it is for', title(GOALS, a.goal)], ['start', 'Training now', title(STARTS, a.start)], ['week', 'Your week', `${spokenDays(a.days)}, ${a.minutes} minutes`],
     ['place', 'Place and equipment', [title(PLACES, a.place), ...(a.place === 'gym' ? [] : a.gear.map((g) => title(GEAR, g).toLowerCase()))].join(', ')],
-    ['care', 'Careful with', a.care.length ? a.care.map((x) => title(CARE, x)).join(', ') : a.careNone ? 'Nothing right now' : 'Not answered'],
+    ['care', 'Careful with', a.care.length ? `${a.care.map((x) => title(CARE, x)).join(', ')}${a.changing === 'no' ? '' : a.changing === null ? '. Not said whether it is new' : '. Check first'}` : a.careNone ? 'Nothing right now' : 'Not answered'],
     ['safety', 'Safety questions', a.symptoms === null || a.condition === null ? 'Not answered' : a.symptoms || a.condition ? 'Check first' : 'Answered'], ['age', 'Age', a.age ? title(AGES, a.age) : 'Not answered'], ['reading', 'Reading comfort', a.look === 'easy' ? 'Easier to see' : 'Standard'],
   ];
   return (

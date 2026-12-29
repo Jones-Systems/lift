@@ -17,7 +17,7 @@ export const KINDS: Record<Kind, { name: string; /** On the small links that ope
 };
 
 export type Chart =
-  | { type: 'field'; count: number; noun: string; people?: boolean }
+  | { type: 'field'; count: number; noun: string; people?: boolean; /** Drawn as the stack from the first screen. */ edges?: boolean }
   | { type: 'range'; from: number; to: number; max: number; unit: string; base?: string; caption: string; ticks: readonly number[]; about?: { at: number; label: string } }
   | { type: 'share'; items: readonly { label: string; value: number; display: string }[]; of: string }
   | { type: 'level'; a: string; b: string; result: string; weeks?: number }
@@ -46,7 +46,7 @@ export const SOURCES: readonly Source[] = [
     limit: 'It covers healthy adults, so it says less about people living with a condition.',
     choice: 'Your plan is built around strength work.',
     glance: ['137 reviews', 'more than 30,000 healthy adults'],
-    chart: { type: 'field', count: 137, noun: 'systematic reviews' },
+    chart: { type: 'field', count: 137, noun: 'systematic reviews', edges: true },
     cites: [doi('Currier BS et al. 2026. Medicine & Science in Sports & Exercise.', '10.1249/MSS.0000000000003897')],
   },
   {
@@ -196,7 +196,7 @@ export const SOURCES: readonly Source[] = [
     who: '585 adults on one identical program.',
     limit: 'It shows how widely people vary. It cannot tell you where you will land.',
     choice: 'The plan follows your own log, and never compares you with a timetable.',
-    chart: { type: 'range', from: 0, to: 250, max: 250, unit: '%', caption: 'Gain in strength, same program', ticks: [0, 50, 100, 150, 200, 250] },
+    chart: { type: 'range', from: 0, to: 250, max: 300, unit: '%', caption: 'Gain in strength, same program', ticks: [0, 100, 200, 300] },
     cites: [{ text: 'Hubal MJ et al. 2005. Medicine & Science in Sports & Exercise.', url: 'https://pubmed.ncbi.nlm.nih.gov/15947721/', link: 'PubMed 15947721' }],
   },
   {

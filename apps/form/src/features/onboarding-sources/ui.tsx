@@ -2,7 +2,7 @@
 // the link that opens a study, the filled question mark, and an answer that opens to show the work beneath it.
 import { useFonts } from 'expo-font';
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Icon as SharedIcon, iconSize, type IconName, type IconSize } from '../shared/icons';
@@ -191,13 +191,17 @@ export type Box = { measureInWindow: (then: (x: number, y: number, width: number
 const RevealContext = createContext<(box: Box | null) => void>(() => {});
 export const Reveal = RevealContext.Provider;
 
+/** True where the edge of the study shows under the page. The edge is then the way in, and the answer does not repeat it. */
+const EdgeContext = createContext(false);
+export const EdgeBelow = EdgeContext.Provider;
+
 /** One answer. When chosen it turns to the research color and opens to the reason and the study behind it. */
 export function Answer({ title, detail, because, source, on, onPress, testID }: { title: string; detail?: string; because?: string; source?: SourceId; on: boolean; onPress: () => void; testID: string }) {
-  const { palette: c, calm } = useLook(), reveal = useContext(RevealContext), box = useRef<View | null>(null);
+  const { palette: c, calm } = useLook(), reveal = useContext(RevealContext), edge = useContext(EdgeContext), short = useWindowDimensions().height < SIZE.short, box = useRef<View | null>(null);
   const choose = () => { onPress(); if (because) setTimeout(() => reveal(box.current), calm ? 30 : TIME.open + 40); };
   return (
     <View ref={box} style={[s.answer, { backgroundColor: on ? c.pick : 'transparent' }]}>
-      <Pressable testID={testID} accessibilityRole="radio" aria-checked={on} accessibilityLabel={title} onPress={choose} style={({ pressed }) => [s.answerRow, pressed && !on && { backgroundColor: c.pressed }]}>
+      <Pressable testID={testID} accessibilityRole="radio" aria-checked={on} accessibilityLabel={title} onPress={choose} style={({ pressed }) => [s.answerRow, short && s.answerShort, pressed && !on && { backgroundColor: c.pressed }]}>
         <View style={[s.radio, { borderColor: on ? c.onPick : c.ring }]}>{on ? <View style={[s.radioDot, { backgroundColor: c.onPick }]} /> : null}</View>
         <View style={s.fill}><Label role="heading" color={on ? c.onPick : c.ink}>{title}</Label>{detail ? <Label role="meta" color={on ? c.onPickSoft : c.soft}>{detail}</Label> : null}</View>
       </Pressable>
@@ -205,7 +209,7 @@ export function Answer({ title, detail, because, source, on, onPress, testID }: 
         <Open open={on}>
           <View style={s.because}>
             <Label role="body" color={c.onPick}>{because}</Label>
-            {source ? <SourceLink id={source} color={c.onPick} /> : null}
+            {source && !edge ? <SourceLink id={source} color={c.onPick} /> : <View style={s.gap6} />}
           </View>
         </Open>
       ) : null}
@@ -264,9 +268,10 @@ const s = StyleSheet.create({
   help: { width: SIZE.target, minHeight: SIZE.target, alignItems: 'flex-end', justifyContent: 'center' },
   helpDot: { width: SIZE.helpDot, height: SIZE.helpDot, borderRadius: R.full, alignItems: 'center', justifyContent: 'center' }, helpMark: { lineHeight: SIZE.helpDot },
   helpText: { borderRadius: R.field, padding: S.s16, marginBottom: S.s8 },
-  heading: { gap: S.s8, marginBottom: S.s16 }, headingRow: { flexDirection: 'row', alignItems: 'flex-start', gap: S.s4 },
+  heading: { gap: S.s8, marginBottom: S.s8 }, headingRow: { flexDirection: 'row', alignItems: 'flex-start', gap: S.s4 },
   answer: { borderRadius: R.block, overflow: 'hidden', marginHorizontal: -S.s16 }, answerRow: { minHeight: SIZE.day, flexDirection: 'row', alignItems: 'center', gap: S.s14, paddingHorizontal: S.s16, paddingVertical: S.s14 },
   radio: { flexShrink: 0, width: SIZE.radio, height: SIZE.radio, borderRadius: R.full, borderWidth: SIZE.stroke, alignItems: 'center', justifyContent: 'center' }, radioDot: { width: SIZE.radioDot, height: SIZE.radioDot, borderRadius: R.full },
+  answerShort: { minHeight: S.s48, paddingVertical: S.s8 }, gap6: { height: S.s6 },
   because: { paddingLeft: S.s16 + SIZE.radio + S.s14, paddingRight: S.s16, paddingBottom: S.s8, gap: S.s4 },
   chip: { minHeight: SIZE.target, borderWidth: S.hair, borderRadius: R.full, paddingHorizontal: S.s16, paddingVertical: S.s10, flexDirection: 'row', alignItems: 'center', gap: S.s8 },
   tabs: { borderRadius: R.full, padding: S.s4 }, tabsTall: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s8 }, fillRow: { flexDirection: 'row' }, tab: { flex: 1, minHeight: SIZE.target, alignItems: 'center', justifyContent: 'center', paddingHorizontal: S.s4 },

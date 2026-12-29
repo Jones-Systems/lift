@@ -117,7 +117,7 @@ export const holdFirst = (a: Answers): boolean => a.symptoms === true || a.condi
 
 export type SetPlan = Readonly<{ reps: number; load: number | null }>;
 export type Part = 'steady' | 'legs' | 'hips' | 'push' | 'pull' | 'calves' | 'carry' | 'trunk';
-type Option = Readonly<{ name: string; load: 'body' | 'weight' | 'band' | 'machine' | 'bag'; cues: readonly [string, string, string]; needs?: readonly (Gear | 'gym')[]; avoid?: readonly Care[]; note?: string }>;
+type Option = Readonly<{ name: string; /** What a gym would call it. */ known?: string; load: 'body' | 'weight' | 'band' | 'machine' | 'bag'; cues: readonly [string, string, string]; needs?: readonly (Gear | 'gym')[]; avoid?: readonly Care[]; note?: string }>;
 type PartSpec = Readonly<{ part: Part; works: string; life: string; why: string; /** `null` marks our own judgment, and the plan says so. */ source: SourceId | null; from: Minutes; reps: readonly [number, number, number]; unit: 'reps' | 'steps' | 'each side'; options: readonly Option[] }>;
 
 /** Most essential first. Within a part, the first option that suits the answers is chosen; the rest are swaps. */
@@ -133,7 +133,7 @@ const PARTS: readonly PartSpec[] = [
     part: 'legs', works: 'Thighs', life: 'Getting up from a low chair, or out of a car.', why: 'Legs are one of the major muscle groups the World Health Organization asks everyone to train.', source: 'who', from: 20, reps: [8, 10, 10], unit: 'reps',
     options: [
       { name: 'Leg press', load: 'machine', needs: ['gym'], avoid: ['knees', 'hips'], cues: ['Feet flat, a little wider than your hips.', 'Lower until your knees are comfortably bent.', 'Press through your whole foot.'] },
-      { name: 'Goblet squat', load: 'weight', needs: ['dumbbells', 'kettlebell'], avoid: ['knees', 'hips', 'back', 'wrists', 'balance'], cues: ['Hold the weight close to your chest.', 'Sit down between your feet.', 'Stand tall, without locking your knees.'] },
+      { name: 'Squat holding a weight', known: 'Goblet squat', load: 'weight', needs: ['dumbbells', 'kettlebell'], avoid: ['knees', 'hips', 'back', 'wrists', 'balance'], cues: ['Hold the weight close to your chest.', 'Sit down between your feet.', 'Stand tall, without locking your knees.'] },
       { name: 'Sit to stand', load: 'body', cues: ['Sit near the front of a sturdy chair.', 'Lean forward, then press the floor away.', 'Sit back down slowly.'], note: 'A higher seat makes it kinder to knees and hips.' },
       { name: 'Supported squat', load: 'body', avoid: ['knees', 'hips'], cues: ['Hold a counter with both hands.', 'Sit back between your heels, as low as is comfortable.', 'Stand tall again.'] },
     ],
@@ -141,7 +141,7 @@ const PARTS: readonly PartSpec[] = [
   {
     part: 'hips', works: 'Hips and hamstrings', life: 'Lifting a laundry basket or a suitcase.', why: 'Your hips are one of the major muscle groups in the same World Health Organization guideline.', source: 'who', from: 20, reps: [8, 10, 10], unit: 'reps',
     options: [
-      { name: 'Romanian deadlift', load: 'weight', needs: ['dumbbells', 'kettlebell', 'gym'], avoid: ['back', 'hips', 'wrists', 'balance'], cues: ['Soften your knees a little.', 'Send your hips back, weights close to your legs.', 'Stop when your hamstrings feel long, then stand.'] },
+      { name: 'Hip hinge with weights', known: 'Romanian deadlift', load: 'weight', needs: ['dumbbells', 'kettlebell', 'gym'], avoid: ['back', 'hips', 'wrists', 'balance'], cues: ['Soften your knees a little.', 'Send your hips back, weights close to your legs.', 'Stop when your hamstrings feel long, then stand.'] },
       { name: 'Hip bridge', load: 'body', cues: ['Lie on your back with your knees bent.', 'Press through your heels to lift your hips.', 'Pause, then lower slowly.'] },
       { name: 'Hip hinge to a wall', load: 'body', avoid: ['back', 'balance'], cues: ['Stand a step away from a wall, facing out.', 'Send your hips back until they touch it.', 'Keep your back long as you stand.'] },
     ],
@@ -150,7 +150,7 @@ const PARTS: readonly PartSpec[] = [
     part: 'push', works: 'Chest, shoulders and arms', life: 'Pushing a heavy door, or yourself up from the floor.', why: 'Your chest is one of the major muscle groups the World Health Organization asks everyone to train.', source: 'who', from: 20, reps: [8, 8, 8], unit: 'reps',
     options: [
       { name: 'Chest press machine', load: 'machine', needs: ['gym'], avoid: ['shoulders'], cues: ['Set the handles level with your chest.', 'Press without lifting your shoulders.', 'Come back slowly.'] },
-      { name: 'Floor press', load: 'weight', needs: ['dumbbells'], cues: ['Lie down, knees bent, palms facing each other.', 'Keep your elbows close to your sides.', 'Press up, and let your arms touch down softly.'] },
+      { name: 'Chest press on the floor', known: 'Floor press', load: 'weight', needs: ['dumbbells'], cues: ['Lie down, knees bent, palms facing each other.', 'Keep your elbows close to your sides.', 'Press up, and let your arms touch down softly.'] },
       { name: 'Counter push-up', load: 'body', avoid: ['wrists', 'shoulders'], cues: ['Hands on a counter, feet back.', 'Keep one long line from head to heels.', 'Lower your chest, then press away.'] },
       { name: 'Wall push-up', load: 'body', cues: ['Stand an arm’s length from a wall.', 'Bend your elbows until your nose is near it.', 'Press back to straight arms.'] },
     ],
@@ -176,20 +176,20 @@ const PARTS: readonly PartSpec[] = [
   {
     part: 'carry', works: 'Grip and posture', life: 'Bringing in the bags from the car.', why: 'Forty-five minutes leaves room for a movement that looks like daily life.', source: null, from: 45, reps: [30, 30, 30], unit: 'steps',
     options: [
-      { name: 'Farmer carry', load: 'weight', needs: ['dumbbells', 'kettlebell', 'gym'], avoid: ['wrists', 'shoulders', 'back', 'balance'], cues: ['Stand tall, weights at your sides.', 'Take short, quiet steps.', 'Set the weights down with bent knees.'] },
-      { name: 'Two-bag carry', load: 'bag', avoid: ['wrists', 'shoulders', 'back', 'balance'], cues: ['Fill two bags evenly.', 'Stand tall and walk slowly.', 'Set them down with bent knees.'] },
+      { name: 'Walk with weights', known: 'Farmer carry', load: 'weight', needs: ['dumbbells', 'kettlebell', 'gym'], avoid: ['wrists', 'shoulders', 'back', 'balance'], cues: ['Stand tall, weights at your sides.', 'Take short, quiet steps.', 'Set the weights down with bent knees.'] },
+      { name: 'Walk with two bags', load: 'bag', avoid: ['wrists', 'shoulders', 'back', 'balance'], cues: ['Fill two bags evenly.', 'Stand tall and walk slowly.', 'Set them down with bent knees.'] },
     ],
   },
   {
     part: 'trunk', works: 'Stomach and core', life: 'Turning over in bed, or reaching a high shelf.', why: 'Your core is one of the major muscle groups in the same World Health Organization guideline.', source: 'who', from: 30, reps: [6, 6, 6], unit: 'each side',
     options: [
-      { name: 'Dead bug', load: 'body', cues: ['Lie on your back, knees over hips.', 'Reach one arm and the opposite leg away.', 'Keep your lower back still against the floor.'] },
+      { name: 'Lying arm and leg reach', known: 'Dead bug', load: 'body', cues: ['Lie on your back, knees over hips.', 'Reach one arm and the opposite leg away.', 'Keep your lower back still against the floor.'] },
       { name: 'Standing march', load: 'body', avoid: ['balance'], cues: ['Stand tall beside a counter.', 'Lift one knee slowly.', 'Set it down without a sound.'] },
     ],
   },
 ];
 
-export type Move = Readonly<{ part: Part; name: string; works: string; life: string; why: string; source: SourceId | null; care: string | null; unit: PartSpec['unit']; load: Option['load']; cues: readonly string[]; note: string | null; sets: readonly SetPlan[]; swaps: readonly string[] }>;
+export type Move = Readonly<{ part: Part; name: string; known: string | null; works: string; life: string; why: string; source: SourceId | null; care: string | null; unit: PartSpec['unit']; load: Option['load']; cues: readonly string[]; note: string | null; sets: readonly SetPlan[]; swaps: readonly string[] }>;
 export type Edits = Readonly<Partial<Record<Part, { name?: string; sets?: readonly SetPlan[] }>>>;
 
 const hasGear = (a: Answers, option: Option): boolean => !option.needs || option.needs.some((need) => (need === 'gym' ? a.place !== 'home' : a.gear.includes(need) || a.place === 'gym'));
@@ -203,8 +203,8 @@ export const setCount = (a: Answers): number => (a.minutes >= 30 && a.goal !== '
 
 /** The careful areas in a sentence: "knees and lower back". */
 export const careNames = (a: Answers): string => { const names = a.care.map((id) => (id === 'wrists' ? 'wrists or hands' : careLabel(id))); return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? ''; };
-/** A name in the middle of a sentence. Romanian keeps its capital. */
-export const midName = (name: string): string => (name.startsWith('Romanian') ? name : name.charAt(0).toLowerCase() + name.slice(1));
+/** A name in the middle of a sentence. */
+export const midName = (name: string): string => (name.charAt(0).toLowerCase() + name.slice(1));
 /** How to find a starting weight, said the same way in the plan and in the workout. */
 export const lightText = (move: Pick<Move, 'unit'>): string => (move.unit === 'steps' ? 'Choose a weight you can hold comfortably for the whole walk.' : 'Start with a weight you could lift about twelve times. It will feel easy. Add a little until you finish with one or two reps left.');
 
@@ -238,7 +238,7 @@ export function planMoves(a: Answers, edits: Edits = {}): Move[] {
     const passed = available.slice(0, available.indexOf(chosen)).find((o) => clash(o) && (a.place !== 'both' || worksAtHome(a, o))), area = clash(passed);
     const sets = edit?.sets ?? spec.reps.slice(0, spec.part !== 'steady' ? setCount(a) : a.minutes === 20 ? 1 : 2).map((reps): SetPlan => ({ reps, load: null }));
     return {
-      part: spec.part, name: option.name, works: spec.works, life: spec.life, why: spec.why, source: spec.source, unit: spec.unit, load: option.load, cues: option.cues, note: option.note ?? null, sets,
+      part: spec.part, name: option.name, known: option.known ?? null, works: spec.works, life: spec.life, why: spec.why, source: spec.source, unit: spec.unit, load: option.load, cues: option.cues, note: option.note ?? null, sets,
       care: setAside && wanted ? `Your earlier choice, the ${midName(wanted.name)}, is set aside because you asked us to be careful with your ${careLabel(setAside)}.` : area && option === chosen ? `Chosen over the ${midName(passed!.name)} because you asked us to be careful with your ${careLabel(area)}.` : null,
       swaps: kind.map((o) => o.name).filter((name) => name !== option.name),
     };
@@ -262,6 +262,7 @@ export function doseText(move: Move): string {
 export type Rule = Readonly<{ id: string; value: string; title: string; why: string; source: SourceId | null }>;
 export function planRules(a: Answers): Rule[] {
   const n = a.days.length, sets = setCount(a), total = weekMinutes(a), reps = planMoves(a).filter((m) => m.unit === 'reps').flatMap((m) => m.sets.map((x) => x.reps));
+  const age = AGES.find((x) => x.id === a.age);
   return [
     { id: 'days', value: countOf(n, 'day'), title: 'a week', why: weekNote(a).text, source: weekNote(a).source },
     { id: 'minutes', value: `${total} min`, title: 'a week in all', why: total < 30 ? 'A little under the 30 to 60 minutes linked to a lower risk of early death, and still worth doing.' : total <= 60 ? 'Inside the 30 to 60 minutes a week that was linked to a lower risk of early death.' : 'Above the 30 to 60 minutes linked to a lower risk of early death. You do not need more to begin.', source: 'momma' },
@@ -269,6 +270,7 @@ export function planRules(a: Answers): Rule[] {
     { id: 'effort', value: '1 to 2 reps', title: 'left at the end of each set', why: 'In a trial of 18 people who already trained, stopping a little short grew thigh muscle about as much as going to the limit.', source: 'refalo' },
     { id: 'reps', value: `${Math.min(...reps)} to ${Math.max(...reps)} reps`, title: 'for most movements', why: 'This one is Form’s own starting judgment, not a study’s. After your first workout, your log decides.', source: null },
     { id: 'rest', value: restFor(a) === 60 ? '1 minute' : '2 minutes', title: 'of rest between sets', why: 'Our own judgment too, and never a deadline. Take longer whenever you like.', source: null },
+    ...(age ? [{ id: 'age', value: age.title, title: 'and what was found', why: age.because, source: age.source }] : []),
   ];
 }
 

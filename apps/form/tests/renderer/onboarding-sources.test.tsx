@@ -30,15 +30,15 @@ describe('the published work', () => {
 describe('the plan', () => {
   test('uses only what someone has, and changes for the areas they named', () => {
     const names = (patch: Partial<Answers>) => planMoves(answers(patch)).map((m) => m.name);
-    expect(names({ gear: [], care: [], place: 'home' })).toEqual(['Sit to stand', 'Hip bridge', 'Counter push-up', 'Backpack row', 'Calf raise', 'Dead bug']);
-    expect(names({ gear: ['dumbbells'], care: [] })[0]).toBe('Goblet squat');
+    expect(names({ gear: [], care: [], place: 'home' })).toEqual(['Sit to stand', 'Hip bridge', 'Counter push-up', 'Backpack row', 'Calf raise', 'Lying arm and leg reach']);
+    expect(names({ gear: ['dumbbells'], care: [] })[0]).toBe('Squat holding a weight');
     expect(names({ gear: ['dumbbells'], care: ['knees'] })[0]).toBe('Sit to stand');
     expect(planMoves(answers({ care: ['knees'] }))[0].care).toMatch(/careful with your knees/);
     // A movement ruled out by a careful area is never offered as a swap, and an earlier swap gives way and says so.
     expect(planMoves(answers({ care: ['knees'] }))[0].swaps).not.toContain('Supported squat');
-    const later = planMoves(answers({ care: ['knees'] }), { legs: { name: 'Goblet squat' } })[0];
+    const later = planMoves(answers({ care: ['knees'] }), { legs: { name: 'Squat holding a weight' } })[0];
     expect([later.name, later.care]).toEqual(['Sit to stand', expect.stringMatching(/set aside/)]);
-    expect(names({ place: 'both', gear: ['dumbbells'], care: [] })[0]).toBe('Goblet squat');
+    expect(names({ place: 'both', gear: ['dumbbells'], care: [] })[0]).toBe('Squat holding a weight');
     expect(names({ goal: 'steady', minutes: 20 })[0]).toBe('Heel-to-toe walk');
     expect(planMoves(answers({ goal: 'muscle' }))[0].sets).toHaveLength(3);
     expect(names({ minutes: 20 })).toHaveLength(4);
@@ -48,7 +48,7 @@ describe('the plan', () => {
   test('holds for every combination of answers: nothing ruled out, nothing they do not own, the main areas covered, and the time it says', () => {
     const goals = ['everyday', 'steady', 'joints', 'muscle', 'return'] as const, starts = ['none', 'some', 'regular'] as const, places = ['home', 'gym', 'both'] as const, areas = CARE.map((c) => c.id);
     const gears: Answers['gear'][] = [[], ['dumbbells'], ['bands'], ['kettlebell'], ['dumbbells', 'bands', 'kettlebell']];
-    const handsFull = /Goblet|Romanian|Farmer|Two-bag/, bent = /Goblet|Romanian|Supported row|Backpack row|Hip hinge|carry/, seconds: number[] = [];
+    const handsFull = /Squat holding|with weights|with two bags/, bent = /Squat holding|with weights|with two bags|Supported row|Backpack row|Hip hinge/, seconds: number[] = [];
     for (const goal of goals) for (const start of starts) for (const place of places) for (const gear of gears) for (const minutes of [20, 30, 45] as const) for (let mask = 0; mask < 2 ** areas.length; mask += 1) {
       const a = answers({ goal, start, place, gear, minutes, care: areas.filter((_, i) => mask & (1 << i)) }), moves = planMoves(a), list = moves.map((m) => m.name).join('|'), all = [list, ...moves.flatMap((m) => m.swaps)].join('|');
       const parts = moves.map((m) => m.part);
@@ -56,7 +56,7 @@ describe('the plan', () => {
       if (new Set(parts).size !== parts.length || (goal === 'steady') !== (parts[0] === 'steady')) throw new Error(`order: ${list}`);
       if (a.care.includes('wrists') && handsFull.test(all)) throw new Error(`hands: ${all}`);
       if (a.care.includes('back') && bent.test(all)) throw new Error(`back: ${all}`);
-      if (a.care.includes('balance') && /Step-up|Standing march|carry/.test(all)) throw new Error(`balance: ${all}`);
+      if (a.care.includes('balance') && /Step-up|Standing march|Walk with/.test(all)) throw new Error(`balance: ${all}`);
       if (place === 'home' && /machine|Leg press|cable/i.test(all)) throw new Error(`equipment: ${all}`);
       if (mask === 0) seconds.push((5 * 60 + moves.reduce((n, m) => n + 45 + m.sets.reduce((k, x) => k + x.reps * (m.unit === 'steps' ? 1 : 4) + restFor(a), 0), 0) - restFor(a)) / 60 / minutes);
     }
@@ -144,10 +144,10 @@ describe('the flow', () => {
     await open('plan');
     await fireEvent.press(screen.getByTestId('sources-move-hips'));
     await fireEvent.press(screen.getByTestId('sources-swap-hips-Hip bridge'));
-    expect(screen.queryByText('Romanian deadlift', { exact: true })).toBeTruthy();
+    expect(screen.queryByText('Hip hinge with weights', { exact: true })).toBeTruthy();
     expect(screen.getByLabelText(/^Hip bridge\. /)).toBeTruthy();
     await fireEvent.press(screen.getByTestId('sources-undo-hips'));
-    expect(screen.getByLabelText(/^Romanian deadlift\. /)).toBeTruthy();
+    expect(screen.getByLabelText(/^Hip hinge with weights\. /)).toBeTruthy();
   });
 
   test('a doctor’s yes covers only the answers it was given for, and stopping unwell holds the next workout', async () => {
@@ -179,7 +179,7 @@ describe('the flow', () => {
     await open('goal');
     await fireEvent(screen.getByTestId('onboarding-sources'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 844 } } });
     await fireEvent.press(screen.getByTestId('sources-goal-everyday'));
-    expect(screen.getByLabelText('24–33%, stronger, at 50 and over. Open the study')).toBeTruthy();
+    expect(screen.getByLabelText('24–33%, stronger, at 50 and over. Open Peterson 2010')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('sources-goal-muscle'));
     await fireEvent.press(screen.getByTestId('sources-peek'));
     expect(screen.getByTestId('sources-study-marzuca')).toBeTruthy();

@@ -2,9 +2,10 @@
 // groups that ended level. Marks and their numbers arrive on one clock, and a calm version is simply there.
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, G, Line, Path, Rect } from 'react-native-svg';
+import Svg, { G, Line, Path, Rect } from 'react-native-svg';
 import type { Chart } from './evidence';
-import { R, S, SIZE } from './tokens';
+import { Stack } from './Stack';
+import { LEVEL_AT, R, S, SIZE } from './tokens';
 import { PageMark, Txt, useGrow, useLook } from './ui';
 
 const dot = (x: number, y: number, r: number) => `M${(x - r).toFixed(2)} ${y.toFixed(2)}a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(r * 2).toFixed(2)} 0a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(-r * 2).toFixed(2)} 0`;
@@ -59,12 +60,13 @@ export function RangeBand({ from, to, max, unit, ticks, you, youLabel, about, ru
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} accessible accessibilityRole="image" accessibilityLabel={`From ${from} to ${to}${unit}${you !== undefined ? `. Yours: ${you}${unit}` : ''}`}>
       {width ? (
         <>
+          {you !== undefined && !past ? <View style={{ height: label }}><View style={[s.tick, { left: at(you) }]}><Txt role="metaStrong" center>You</Txt></View></View> : null}
           <View style={{ height: height + S.s16 }}>
             <Svg width={width} height={height + S.s16}>
               <Rect x={inset} y={height / 2 + S.s8 - 3} width={span} height={6} rx={3} fill={c.ghost} />
               <Rect x={at(a)} y={S.s8} width={Math.max(2, at(b) - at(a))} height={height} rx={Math.min(height / 2, 12)} fill={c.mark} opacity={0.92} />
               {about ? <Line x1={at(about.at)} x2={at(about.at)} y1={S.s8} y2={height + S.s8} stroke={c.page} strokeWidth={2.5} opacity={t} /> : null}
-              {past ? <Path d={`M${inset + span - 9} ${height / 2 + S.s8 - 10}l10 10l-10 10`} stroke={c.ink} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none" /> : you !== undefined ? <Circle cx={at(you)} cy={height / 2 + S.s8} r={13} fill={c.page} stroke={c.ink} strokeWidth={4} /> : null}
+              {past ? <Path d={`M${inset + span - 9} ${height / 2 + S.s8 - 10}l10 10l-10 10`} stroke={c.ink} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none" /> : you !== undefined ? <Rect x={at(you) - 2} y={0} width={4} height={height + S.s16} rx={2} fill={c.ink} /> : null}
             </Svg>
           </View>
           <View style={{ height: label }}>
@@ -94,38 +96,32 @@ export function ShareBars({ items, run }: { items: readonly { label: string; val
   );
 }
 
+/** Two groups that ended up alike. The bars are the same length because that is the finding, and nothing else is drawn. */
 function Level({ a, b, result, weeks }: { a: string; b: string; result: string; weeks?: number }) {
-  const { palette: c } = useLook(), t = useGrow(a, 1300), [w, setW] = useState(0);
-  // Both groups set out from one point and arrive at one point, because arriving together is the finding.
-  const lane = (sway: number, color: string) => <Path d={`M10 96C${w * 0.2} ${96 - sway} ${w * 0.32} ${76 - sway} ${w * 0.5} 58S${w * 0.8} ${36 + sway} ${w - 14} 18`} stroke={color} strokeWidth={8} strokeLinecap="round" fill="none" strokeDasharray={[w * 1.2, w * 1.2]} strokeDashoffset={w * 1.2 * (1 - t)} />;
+  const { palette: c } = useLook(), t = useGrow(a, 1100);
+  const bar = (name: string, color: string) => <View style={s.levelRow}><Txt role="metaStrong">{name}</Txt><View style={[s.levelBar, { backgroundColor: color, width: `${LEVEL * t}%` }]} /></View>;
   return (
-    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityLabel={`${a} and ${b}. ${result}.`}>
-      {w ? <Svg width={w} height={SIZE.level}>{lane(-26, c.markQuiet)}{lane(30, c.mark)}</Svg> : <View style={s.levelGap} />}
-      <View style={s.legend}><Key color={c.mark} text={a} /><Key color={c.markQuiet} text={b} /></View>
+    <View accessible accessibilityLabel={`${a} and ${b}. ${result}.`}>
+      <View style={s.level}>{bar(a, c.mark)}{bar(b, c.markQuiet)}<View style={[s.levelLine, { backgroundColor: c.ink, opacity: Math.max(0, t * 4 - 3) }]} /></View>
       <Txt role="heading" style={s.result}>{result}</Txt>
-      <Txt role="small" tone="soft">{weeks ? `Over ${weeks} weeks. ` : ''}A sketch of the finding, not measured values.</Txt>
+      <Txt role="small" tone="soft">{`${weeks ? `Over ${weeks} weeks. ` : ''}Drawn alike to show the finding, not measured amounts.`}</Txt>
     </View>
   );
 }
-const Key = ({ color, text }: { color: string; text: string }) => <View style={s.key}><View style={[s.keyDot, { backgroundColor: color }]} /><Txt role="metaStrong">{text}</Txt></View>;
-
-/** Two lines of training: one never stops, one pauses, and they finish level. */
+const LEVEL = 86;
+/** What each group did, side by side. One trained on, one stopped for ten weeks, and they end at the same line. */
 function BreakLine({ caption }: { caption: string }) {
-  const { palette: c } = useLook(), t = useGrow('break', 1600), [w, setW] = useState(0), end = w - 14, x = (v: number) => 10 + v * (end - 10);
-  const seg = (d: string, color: string, from: number, to: number, width = 9) => { const p = Math.min(1, Math.max(0, (t - from) / (to - from))); return p > 0 ? <Path d={d} stroke={color} strokeWidth={width} strokeLinecap="round" fill="none" strokeDasharray={[w * 1.3, w * 1.3]} strokeDashoffset={w * 1.3 * (1 - p)} /> : null; };
+  const { palette: c } = useLook(), t = useGrow('break', 1500), part = (from: number, to: number) => `${Math.min(1, Math.max(0, (t - from) / (to - from))) * 100}%` as const;
   return (
-    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityLabel={`One group trained without stopping. One took a 10-week break. ${caption}.`}>
-      {w ? (
-        <Svg width={w} height={SIZE.pause}>
-          {seg(`M${x(0)} 134C${x(0.2)} 78 ${x(0.62)} 34 ${x(1)} 24`, c.markQuiet, 0, 1)}
-          {seg(`M${x(0)} 134C${x(0.1)} 122 ${x(0.22)} 106 ${x(0.33)} 98`, c.mark, 0, 0.35)}
-          {t > 0.35 ? <Path d={`M${x(0.37)} 98C${x(0.45)} 104 ${x(0.55)} 112 ${x(0.63)} 114`} stroke={c.mark} strokeWidth={5} strokeLinecap="round" fill="none" strokeDasharray={[1, 11]} /> : null}
-          {seg(`M${x(0.67)} 114C${x(0.75)} 92 ${x(0.86)} 42 ${x(1)} 24`, c.mark, 0.62, 1)}
-        </Svg>
-      ) : <View style={s.breakGap} />}
-      <View style={s.legend}><Key color={c.mark} text="Took 10 weeks off" /><Key color={c.markQuiet} text="Never stopped" /></View>
+    <View accessible accessibilityLabel={`One group trained without stopping. One took a 10-week break. ${caption}.`}>
+      <View style={s.level}>
+        <View style={s.levelRow}><Txt role="metaStrong">Took 10 weeks off</Txt>
+          <View style={s.breakRow}><View style={s.breakPart}><View style={[s.levelBar, { backgroundColor: c.mark, width: part(0, 0.33) }]} /></View><View style={[s.breakPart, s.breakOff, { borderColor: c.markQuiet, opacity: t > 0.33 ? 1 : 0 }]}><Txt role="small" tone="soft" center numberOfLines={1}>off</Txt></View><View style={s.breakPart}><View style={[s.levelBar, { backgroundColor: c.mark, width: part(0.6, 1) }]} /></View></View></View>
+        <View style={s.levelRow}><Txt role="metaStrong">Never stopped</Txt><View style={s.breakRow}><View style={[s.levelBar, { backgroundColor: c.markQuiet, width: part(0, 1) }]} /></View></View>
+        <View style={[s.levelLine, { backgroundColor: c.ink, opacity: Math.max(0, t * 4 - 3) }]} />
+      </View>
       <Txt role="heading" style={s.result}>{caption}</Txt>
-      <Txt role="small" tone="soft">A sketch of the finding, not measured values.</Txt>
+      <Txt role="small" tone="soft">Shows who trained when, not to scale.</Txt>
     </View>
   );
 }
@@ -153,7 +149,7 @@ function WeekMarks({ days, caption }: { days: readonly number[]; caption: string
 export function ChartView({ chart, run }: { chart: Chart; run?: unknown }) {
   const { palette: c } = useLook();
   switch (chart.type) {
-    case 'field': return <View accessible accessibilityLabel={`${chart.count} ${chart.noun}`}><Field count={chart.count} people={chart.people} height={chart.count > 200 ? SIZE.artSmall : SIZE.chart} run={run} /><View style={s.count}><Txt role="figureSmall">{chart.count}</Txt><Txt role="body" tone="soft" style={s.countText}>{`${chart.noun}, one ${chart.people ? 'mark' : 'page'} each`}</Txt></View></View>;
+    case 'field': return <View accessible accessibilityLabel={`${chart.count} ${chart.noun}`}>{chart.edges ? <Stack room={SIZE.chart} bare /> : <Field count={chart.count} people={chart.people} height={chart.count > 200 ? SIZE.artSmall : SIZE.chart} run={run} />}<View style={s.count}><Txt role="figureSmall">{chart.count}</Txt><Txt role="body" tone="soft" style={s.countText}>{`${chart.noun}, one ${chart.people ? 'mark' : chart.edges ? 'edge' : 'page'} each`}</Txt></View></View>;
     case 'range': return <View><Txt role="figure">{`${chart.from}–${chart.to}${chart.unit}`}</Txt><Txt role="body" tone="soft" style={s.rangeCaption}>{chart.caption}</Txt><RangeBand from={chart.from} to={chart.to} max={chart.max} unit={chart.unit} ticks={chart.ticks} about={chart.about} run={run} /></View>;
     case 'share': return <View><ShareBars items={chart.items} run={run} /><Txt role="small" tone="soft" style={s.of}>{`Shown as a share of ${chart.of}.`}</Txt></View>;
     case 'level': return <Level a={chart.a} b={chart.b} result={chart.result} weeks={chart.weeks} />;
@@ -168,7 +164,8 @@ export function ChartView({ chart, run }: { chart: Chart; run?: unknown }) {
 const s = StyleSheet.create({
   flex: { flex: 1 }, tick: { position: 'absolute', width: S.s56, marginLeft: -S.s28 }, you: { marginTop: S.s4 }, past: { textAlign: 'right' },
   bars: { gap: S.s20 }, bar: { gap: S.s6 }, track: { height: SIZE.bar, borderRadius: R.full, overflow: 'hidden' }, fillBar: { height: '100%', borderRadius: R.full }, of: { marginTop: S.s12 },
-  levelGap: { height: SIZE.level }, breakGap: { height: SIZE.pause }, legend: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s16, rowGap: S.s4 }, key: { flexDirection: 'row', alignItems: 'center', gap: S.s8 }, keyDot: { width: SIZE.mark, height: SIZE.mark, borderRadius: R.full },
+  level: { gap: S.s16, paddingVertical: S.s4 }, levelRow: { gap: S.s6 }, levelBar: { height: S.s28, borderRadius: S.s8 }, levelLine: { position: 'absolute', left: LEVEL_AT, top: 0, bottom: 0, width: SIZE.marker, borderRadius: R.full },
+  breakRow: { width: LEVEL_AT, flexDirection: 'row', gap: S.s4 }, breakPart: { flex: 1 }, breakOff: { height: S.s28, justifyContent: 'center', borderRadius: S.s8, borderWidth: SIZE.stroke, borderStyle: 'dashed' },
   result: { marginTop: S.s14, marginBottom: S.s4 }, count: { flexDirection: 'row', alignItems: 'baseline', gap: S.s10, marginTop: S.s12, flexWrap: 'wrap' }, countText: { flexShrink: 1 }, rangeCaption: { marginBottom: S.s8 },
   reps: { flexDirection: 'row', justifyContent: 'space-between' }, rep: { width: S.s24, height: S.s24, borderRadius: R.full, borderWidth: SIZE.stroke },
   week: { flexDirection: 'row', gap: S.s8 }, weekDay: { flex: 1, alignItems: 'center', gap: S.s6 }, weekBar: { alignSelf: 'stretch', height: SIZE.chartShort, borderRadius: S.s12, overflow: 'hidden', justifyContent: 'flex-end' }, weekFill: { borderRadius: S.s12 },

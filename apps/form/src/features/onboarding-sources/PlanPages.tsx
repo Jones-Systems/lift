@@ -1,7 +1,7 @@
 // The plan, and the only way into the first workout: a page that names it, lists it and waits to be confirmed.
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { careNames, countOf, doseText, goalLine, holdFirst, lightText, loadText, midName, planMoves, planRules, spokenDays, upcoming, type Edits, type Move, type Part, type SetPlan } from './model';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { careNames, countOf, doseText, goalLine, holdFirst, lightText, loadText, midName, planMoves, planRules, spokenDays, upcoming, type Changing, type Edits, type Move, type Part, type SetPlan } from './model';
 import { Notice, StopSigns, type StepProps } from './questions';
 import { R, S, SIZE } from './tokens';
 import { Button, Chip, Heading, Icon, Open, Settle, SourceLink, Tabs, Txt, UndoLine, useLook } from './ui';
@@ -53,7 +53,7 @@ function MoveRow({ move, open, onToggle, change, onUndo, onEdit, onRestore }: { 
       <Open open={open}>
         <View style={s.moveBody}>
           <View style={s.gap4}><Txt role="metaStrong" tone="soft">Why it is here</Txt><Txt>{move.life} {move.why}</Txt>{move.care ? <Txt>{move.care}</Txt> : null}{move.source ? <SourceLink id={move.source} testID={`sources-why-${move.part}`} /> : <Txt role="metaStrong" tone="soft">Our judgment, no study</Txt>}</View>
-          <View style={s.gap4}><Txt role="metaStrong" tone="soft">How to do it</Txt>{move.cues.map((cue, i) => <View key={cue} style={s.cue}><Txt role="strong" tone="accent" style={s.cueNumber}>{i + 1}</Txt><Txt style={s.fill}>{cue}</Txt></View>)}{move.note ? <Txt role="meta" tone="soft">{move.note}</Txt> : null}</View>
+          <View style={s.gap4}><Txt role="metaStrong" tone="soft">How to do it</Txt>{move.cues.map((cue, i) => <View key={cue} style={s.cue}><Txt role="strong" tone="accent" style={s.cueNumber}>{i + 1}</Txt><Txt style={s.fill}>{cue}</Txt></View>)}{move.note || move.known ? <Txt role="meta" tone="soft">{[move.note, move.known ? `Often called “${move.known}”.` : null].filter(Boolean).join(' ')}</Txt> : null}</View>
           <View style={s.gap4}>
             <Txt role="metaStrong" tone="soft">Sets</Txt>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.setsBleed} contentContainerStyle={[s.sets, s.setsInset]}>
@@ -105,24 +105,23 @@ function Stepper({ label, value, unit, onLess, onMore, testID }: { label: string
   );
 }
 
-export function BeginStep({ a, set, edits, onAnswers, onSafety, onCare, unwell, agreed, setAgreed, cleared, setCleared, kept, onUnkeep }: StepProps & { onSafety: () => void; onCare: () => void; /** They stopped a workout because they felt unwell. */ unwell: boolean; agreed: boolean; setAgreed: (x: boolean) => void; cleared: boolean; setCleared: (x: boolean) => void; kept: string | null; onUnkeep: () => void }) {
-  const { palette: c } = useLook(), [signs, setSigns] = useState(false), hold = holdFirst(a) || unwell, open = !hold && (a.symptoms === null || a.condition === null), unsaid = !hold && a.care.length > 0 && a.changing === null, moves = planMoves(a, edits), first = upcoming(a, new Date(), 1)[0];
+export function BeginStep({ a, set, edits, onAnswers, onSafety, unwell, kept, onUnkeep }: StepProps & { onSafety: () => void; /** They stopped a workout because they felt unwell. */ unwell: boolean; kept: string | null; onUnkeep: () => void }) {
+  const { palette: c } = useLook(), [signs, setSigns] = useState(false), hold = holdFirst(a) || unwell, open = !hold && (a.symptoms === null || a.condition === null), [unsaid] = useState(a.care.length > 0 && a.changing === null), short = useWindowDimensions().height < SIZE.short, moves = planMoves(a, edits), first = upcoming(a, new Date(), 1)[0];
   return (
     <>
-      <Heading title={hold ? 'Check first, then begin' : 'Your first workout is ready'} lead={hold ? 'Speak to a doctor before you start. Everything you chose is kept.' : `Planned for ${first?.label ?? 'your first day'}. Nothing starts until you say so.`} />
+      <Heading title={hold ? 'Check first, then begin' : 'Your first workout is ready'} lead={hold ? (short ? undefined : 'Speak to a doctor before you start. Everything you chose is kept.') : `Planned for ${first?.label ?? 'your first day'}. Nothing starts until you say so.`} />
+      {hold ? <Notice text={unwell ? 'You stopped because you did not feel well. Please get advice before you train again. Form cannot assess it.' : 'One of your answers suggests getting advice before you begin. Form cannot assess it.'} /> : null}
+      {unsaid ? <View style={[s.unasked, { backgroundColor: c.raised }]}><Txt role="strong">One thing you did not say</Txt><Txt>{`Is the trouble with your ${careNames(a)} new, severe or getting worse?`}</Txt><Tabs<Changing | 'unset'> label="Is it new, severe or getting worse?" testID="sources-begin-changing" value={a.changing ?? 'unset'} options={[{ id: 'no', title: 'No' }, { id: 'yes', title: 'Yes' }, { id: 'unsure', title: 'Not sure' }]} onChange={(x) => x !== 'unset' && set({ changing: x })} />{a.changing === 'no' ? <Txt role="meta">Thank you. Keep to a range that feels comfortable.</Txt> : null}</View> : null}
       <View style={[s.card, { backgroundColor: c.wash }]}><Txt role="heading">Full body, first workout</Txt><Txt tone="soft">{`About ${a.minutes} minutes · ${countOf(moves.length, 'movement')}`}</Txt><Txt style={s.names}>{moves.map((m) => m.name).join(', ')}</Txt><Button label="Change an answer" kind="plain" icon="pencil" onPress={() => onAnswers?.()} testID="sources-begin-answers" style={s.cardButton} /></View>
       {kept ? <UndoLine text={`Kept on this phone for ${kept}.`} onUndo={onUnkeep} testID="sources-unkeep" /> : null}
-      {hold ? <><Notice text={unwell ? 'You stopped because you did not feel well. Please get advice before you train again. Form cannot assess it.' : 'One of your answers suggests getting advice before you begin. Form cannot assess it.'} /><Check on={cleared} onPress={() => setCleared(!cleared)} text="A doctor has told me I can start" testID="sources-cleared" /></> : null}
-      {unsaid ? <View style={[s.unasked, { backgroundColor: c.raised }]}><Txt role="strong">One thing you did not say</Txt><Txt>{`Is the trouble with your ${careNames(a)} new, severe or getting worse? If it is, speak to a doctor first.`}</Txt><Button label="Answer it now" kind="soft" onPress={onCare} testID="sources-answer-care" style={s.unaskedButton} /></View> : null}
       {open ? <View style={[s.unasked, { backgroundColor: c.raised }]}><Txt role="strong">You have not answered both safety questions</Txt><Txt>They help decide whether to speak to a doctor first. Your workout does not depend on answering.</Txt><Button label="Answer them now" kind="soft" onPress={onSafety} testID="sources-answer-safety" style={s.unaskedButton} /></View> : null}
-      <Check on={agreed} onPress={() => setAgreed(!agreed)} text="I understand that Form gives general exercise guidance, not medical care" testID="sources-agree" />
       <Pressable testID="sources-begin-signs" accessibilityRole="button" aria-expanded={signs} onPress={() => setSigns((x) => !x)} style={s.disclose}><Txt role="strong" style={s.fill}>When to stop and get help</Txt><Icon name={signs ? 'chevron-up' : 'chevron-down'} size="standard" color={c.ink} /></Pressable>
       <Open open={signs}><StopSigns /></Open>
       <View style={s.gap8}><Txt role="metaStrong" tone="soft">A reminder on training days</Txt><Tabs label="Reminder" testID="sources-reminder" value={a.reminder} options={[{ id: 'none', title: 'None' }, { id: 'morning', title: 'Morning' }, { id: 'evening', title: 'Evening' }]} onChange={(reminder) => set({ reminder })} /></View>
     </>
   );
 }
-function Check({ on, onPress, text, testID }: { on: boolean; onPress: () => void; text: string; testID: string }) {
+export function Check({ on, onPress, text, testID }: { on: boolean; onPress: () => void; text: string; testID: string }) {
   const { palette: c } = useLook();
   return <Pressable testID={testID} accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={text} onPress={onPress} style={s.check}><View style={[s.box, { borderColor: on ? c.mark : c.ring, backgroundColor: on ? c.mark : 'transparent' }]}>{on ? <Icon name="check" size="inline" color={c.page} /> : null}</View><Txt style={s.fill}>{text}</Txt></Pressable>;
 }
