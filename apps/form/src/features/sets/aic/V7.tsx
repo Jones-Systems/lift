@@ -10,7 +10,7 @@ import { App, Btn, Nav, Note, Pair, Screen, Show, s, T, Title, Undone, useAic, u
 import { k, rad, sp } from './tokens';
 
 type Step = 'clip' | 'off' | 'reading' | 'result' | 'needs' | 'end' | 'front';
-const NEEDS = [['Checking a lift video', true], ['Workouts and logging', true], ['Your history and plan', true], ['Answers from the written guide', true], ['An answer written by AI', false]] as const;
+const NEEDS = [['Checking a lift video', true], ['Workouts, history and your plan', true], ['Answers from the written guide', true], ['An AI answer', false]] as const;
 
 export function V7({ start }: { start: string }) {
   const later = start === 'later', [state, act] = useAic(...(start === 'end' ? [{ type: 'answer' as const, kind: 'typed' as const, answer: 'no' as const }] : []), ...(later ? [{ type: 'days' as const, days: 30 }] : []));
@@ -28,7 +28,7 @@ export function V7({ start }: { start: string }) {
           <Title>{front ? 'Filmed from the front' : later ? 'Ready for your next lift.' : 'Your video stays on this phone.'}</Title>
           <Clip show="still" front={front} />
           <T c="soft" style={s.m8}>{front ? 'From the front, 14 seconds' : 'Back squat from the side, 14 seconds'}</T>
-          <T style={s.m12}>{front ? 'Form follows the bar from the side, so it can’t read this one. The video hasn’t gone anywhere.' : later ? `You tested this with the connection off on ${dateOf(0)}.` : 'You don’t have to take our word for it. Switch the connection off and the check still works.'}</T>
+          <T style={s.m12}>{front ? 'Form follows the bar from the side, so it can’t read this one. The video hasn’t gone anywhere.' : later ? `You tested this with the connection off on ${dateOf(0)}.` : 'Don’t take our word for it. Switch the connection off and the check still works.'}</T>
           {front || later ? null : <Btn kind="link" label="Choose another video" onPress={() => setStep('front')} testID="front" />}
         </Screen>
       </App>
@@ -58,8 +58,8 @@ export function V7({ start }: { start: string }) {
           <Clip show={done ? 'read' : 'reading'} />
           {done ? <T c="soft" style={s.m8}>Dotted line: the depth you chose</T> : null}
           {done ? <Show style={v.result}>
-            <T r="lead">Five reps. Four reached your depth, and rep 3 stopped a little high.</T>
-            {saved ? <Undone text={saved === 'phone' ? 'The numbers stay on this phone.' : plane ? 'Saved here. Form will ask again once you’re connected.' : 'The numbers are saved to your Form account.'} onUndo={() => setSaved(null)} /> : <T>Save the numbers to your Form account, so Progress can show them? The video itself has no way out.</T>}
+            <T r="lead">Four of five reps reached your depth. Rep 3 stopped a little high.</T>
+            {saved ? <Undone text={saved === 'phone' ? 'The numbers stay on this phone.' : plane ? 'Saved here. Form will ask again once you’re connected.' : 'The numbers are saved to your Form account.'} onUndo={() => setSaved(null)} /> : <T>Save the numbers to your Form account? The video stays here either way.</T>}
           </Show> : <T style={s.m16}>It’s being read on this phone.</T>}
         </Screen>
       </App>
@@ -72,7 +72,7 @@ export function V7({ start }: { start: string }) {
           <Title>An AI answer is different.</Title>
           <T c="soft" style={s.m8}>What works with no connection:</T>
           <View style={v.needs}>{NEEDS.map(([name, here]) => <View key={name} style={v.need}><Icon name={here ? 'check' : 'arrow-up-right'} size={k.icon} color={skin.accent} /><T r={here ? 'body' : 'strong'} style={s.fill}>{name}{here ? '' : ' has to leave'}</T></View>)}</View>
-          <T style={s.m16}>May the questions you type go to <Who kind="typed" />, {USE.typed}? You can stop it in Coach at any time.</T>
+          <T style={s.m12}>May your typed questions go to <Who kind="typed" />, {USE.typed}? You can stop it in Coach.</T>
         </Screen>
       </App>
     );
@@ -93,7 +93,7 @@ export function V7({ start }: { start: string }) {
 /** The app's own 3D person doing the lift, twelve frames from standing to the bottom, so the video can really play. */
 const SQUAT: ImageSourcePropType = require('./assets/squat.webp'), FRONT: ImageSourcePropType = require('./assets/squat-front.webp');
 /** How deep each of the five reps goes. The third stops higher. */
-const LOW = [1, 0.98, 0.7, 1, 0.97];
+const LOW = [1, 1, 0.7, 1, 1];
 /** Where the bar is in each frame, as a share of the picture. This is what Form reads. */
 const BAR: readonly (readonly [number, number])[] = [[0.3624, 0.2168], [0.3624, 0.2406], [0.3624, 0.2649], [0.3624, 0.289], [0.3624, 0.3131], [0.3624, 0.3371], [0.3624, 0.3612], [0.3624, 0.3852], [0.3624, 0.4092], [0.3624, 0.4334], [0.3624, 0.4574], [0.3624, 0.4812]];
 const last = BAR.length - 1, X = k.clipW, Y = k.clipH, along = (to: number) => BAR.slice(0, to + 1).map(([x, y], i) => `${i ? 'L' : 'M'}${x * X} ${y * Y}`).join('');
@@ -119,7 +119,7 @@ function Clip({ show, front }: { show: 'still' | 'reading' | 'read'; front?: boo
           <Path d={`M${BAR[last][0] * X} ${low}H${X - 28}`} stroke={skin.ink} strokeWidth={2.5} strokeDasharray="2 9" strokeLinecap="round" />
           {LOW.map((_, i) => { const to = reached(i), x = X * k.repsFrom + i * k.repStep; return (
             <G key={i}><SvgText x={x} y={top - 22} fontSize={k.repText} fill={skin.ink} textAnchor="middle" fontFamily="AtkinsonNext600">{i + 1}</SvgText>
-              {to ? <Path d={`M${x} ${top}V${top + (low - top) * to}`} stroke={i === 2 ? skin.error : skin.accent} strokeWidth={12} strokeLinecap="round" /> : null}</G>
+              {to ? <Path d={`M${x} ${top}V${top + (low - top) * to}`} stroke={i === 2 ? skin.edge : skin.accent} strokeWidth={12} strokeLinecap="round" /> : null}</G>
           ); })}
         </> : front || playing ? null : <><Circle cx={X * 0.72} cy={Y / 2} r={46} fill={skin.panel} /><Path d={`M${X * 0.72 - 13} ${Y / 2 - 21}v42l35-21z`} fill={skin.ink} /></>}
       </Svg>

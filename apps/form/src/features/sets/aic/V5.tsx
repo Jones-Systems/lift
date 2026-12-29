@@ -46,7 +46,7 @@ export function V5({ start }: { start: string }) {
   return (
     <App home="coach">
       <Screen testID="v5-words" head={turns.length || waiting ? <Nav back={{ label: waiting ? 'Back to my question' : 'Coach', onPress: back }} /> : <Nav title="Coach" />}
-        footer={fresh ? <Pair stack no={{ label: 'Keep my sentence as it is', onPress: () => { act({ type: 'keep-purpose', kind: 'typed' }); setChanged('typed'); }, testID: 'keep' }} yes={{ label: 'Take the new sentence', onPress: () => answer('typed', 'yes'), testID: 'take' }} /> : waiting ? open === null ? <Btn label="Answer my question" onPress={back} testID="continue" /> : undefined : turns.length ? undefined : <Composer value={text} onChange={setText} onSend={send} />}>
+        footer={fresh ? <Pair stack no={{ label: 'Keep my sentence as it is', onPress: () => { act({ type: 'keep-purpose', kind: 'typed' }); setChanged('typed'); }, testID: 'keep' }} yes={{ label: 'Take the new sentence', onPress: () => answer('typed', 'yes'), testID: 'take' }} /> : waiting ? open === null ? <Btn label="Answer my question" onPress={back} testID="continue" /> : undefined : turns.length ? undefined : <Composer value={text} onChange={setText} onSend={send} chips={text || open ? [] : [ASK_WARM, 'How do I make today shorter?']} />}>
         <Title r="section">{fresh ? 'One sentence would change' : 'What I agree to'}</Title>
         <T c="soft">{fresh ? `Asked on ${dateOf(state.day)}. Nothing changes until you answer.` : state.day ? `As you left it on ${dateOf(0)}. Tap a line to change it.` : 'Tap a line to change it.'}</T>
         <View style={v.words}>

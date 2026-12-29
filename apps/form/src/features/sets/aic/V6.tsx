@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { aiFor, ASK, ASK_WARM, count, dateOf, DELETE_NOTE, guideFor, mayLeave, NO_GUIDE, USE, weekday, type Entry, type Kind, type Package } from './model';
-import { App, Btn, Composer, From, IconBtn, Mine, Nav, Note, Pair, Screen, Show, s, T, Title, Undone, useAic, useScreen, useSkin, Who } from './kit';
+import { App, Btn, Composer, From, IconBtn, Mine, Nav, Note, Pair, Screen, Show, s, T, Title, Undone, useAic, useEnv, useScreen, useSkin, Who } from './kit';
 import { k, rad, sp } from './tokens';
 
 const PAST: readonly { ago: number; pack: Package; time: string }[] = [
@@ -25,7 +25,7 @@ export function V6({ start }: { start: string }) {
   const [state, act] = useAic(...(busy ? PAST.flatMap(({ ago, pack, time }) => [{ type: 'days' as const, days: -ago }, { type: 'send' as const, approved: true, pack, time }, { type: 'days' as const, days: ago }]) : []), ...(busy ? [{ type: 'answer' as const, kind: 'typed' as const, answer: later ? 'no' as const : 'yes' as const }] : []), ...(later ? [{ type: 'days' as const, days: 30 }] : []));
   const months = later ? [NOVEMBER, DECEMBER, JANUARY] : [NOVEMBER, DECEMBER], last = months.length - 1;
   const [page, setPage] = useState<'recap' | 'book' | 'coach'>(['start', 'later'].includes(start) ? 'recap' : 'book'), [month, setMonth] = useState(start === 'empty' ? 0 : last), [open, setOpen] = useState<number | null>(start === 'entry' ? 1 : null), [text, setText] = useState('');
-  const [held, setHeld] = useState<string | null>(busy ? null : ASK), [turns, setTurns] = useState<readonly { q: string; ai: boolean }[]>([]), [said, setSaid] = useState<string | null>(null), skin = useSkin();
+  const [held, setHeld] = useState<string | null>(busy ? null : ASK), [turns, setTurns] = useState<readonly { q: string; ai: boolean }[]>([]), [said, setSaid] = useState<string | null>(null), skin = useSkin(), low = useEnv().height < k.tall;
   useScreen(`${page}${month}${open}`);
   const of = (m: Month) => (m === NOVEMBER ? [] : state.log.filter((e) => (m === JANUARY ? e.day > 2 : e.day <= 2))), now = months[month], list = of(now), left = list.length, unsure = list.filter((e) => e.status === 'unsure').length;
   const book = () => { setMonth(last); setPage('book'); }, pack = (q: string): Package => ({ kind: 'typed', title: 'A question about today', lines: [q], use: 'one answer' });
@@ -42,9 +42,9 @@ export function V6({ start }: { start: string }) {
           <Pressable testID="book" accessibilityRole="button" onPress={book} style={({ pressed }) => [v.open, pressed && s.dim]}><T r="lead" c="accent" style={v.link}>{words(n)} went to AI.</T><Icon name="chevron-right" size={k.icon} color={skin.accent} /></Pressable>
           {held ? (
             <Show style={[v.wait, { backgroundColor: skin.quiet }]}>
-              <T c="soft">Asked this morning</T><T r="lead">{held}</T>
-              <T style={s.m4}>{guideFor(held)}</T><From ai={false} />
-              <Btn kind="line" label="Waiting for your answer: may AI see it too?" onPress={book} testID="waiting" />
+              <T c="soft">Asked this morning, answered by the guide</T><T r={low ? 'strong' : 'lead'}>{held}</T>
+              <T>{guideFor(held)}</T>
+              <Btn kind="line" label="Waiting: may AI see it too?" onPress={book} testID="waiting" />
             </Show>
           ) : null}
           {later ? <T c="soft" style={s.m12}>You stopped typed questions on {dateOf(0)}. Nothing asks you again.</T> : null}
@@ -88,7 +88,7 @@ export function V6({ start }: { start: string }) {
         <View style={v.lines}>
           {list.map((e) => <Row key={e.id} e={e} open={open === e.id} going={state.grants[e.kind].answer !== 'no'} onOpen={() => setOpen(open === e.id ? null : e.id)} onDelete={() => { act({ type: 'delete', id: e.id }); setSaid('Deleted from Form.'); setOpen(null); }} onStop={() => { act({ type: 'answer', kind: e.kind, answer: 'no' }); setSaid(`Your ${NAME[e.kind]} stay on this phone from now on.`); }} />)}
         </View>
-        {list.some((e) => e.status !== 'deleted') ? <View style={s.m12}><Btn kind="link" label={`Delete all ${count(left, 'line')}`} icon="trash-2" testID="delete-all" onPress={() => { act({ type: 'delete-all' }); setSaid(`All of ${now.name} is deleted from Form.`); setOpen(null); }} /></View> : null}
+        {list.some((e) => e.status !== 'deleted') ? <View style={s.m12}><Btn kind="link" label={left > 1 ? `Delete all ${count(left, 'line')}` : 'Delete this line'} icon="trash-2" testID="delete-all" onPress={() => { act({ type: 'delete-all' }); setSaid(`All of ${now.name} is deleted from Form.`); setOpen(null); }} /></View> : null}
       </Screen>
     </App>
   );

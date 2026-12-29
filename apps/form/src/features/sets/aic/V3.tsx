@@ -40,7 +40,7 @@ export function V3({ start }: { start: string }) {
         }>
         {q ? (
           <Show key={q} style={v.talk}>
-            <Mine>{q}</Mine>
+            {low && offer === 'asked' ? null : <Mine>{q}</Mine>}
             {guide ? <><T>{guide}</T><From ai={false} /></> : <><T r="lead">The guide has nothing on that.</T><T c="soft">Your question is still only on this phone.</T></>}
             <OfferAI offer={offer} known={!!guide} seen={seen} onSeen={() => setSeen(!seen)} answer={page?.ai ?? 'A design sample has no real answer to this one. In the app, it would appear here, under the guide’s.'} onOpen={() => setOffer('asked')} onYes={yes}
               onNo={() => { act({ type: 'answer', kind: 'typed', answer: 'no' }); setOffer('no'); }} onUndo={() => { act({ type: 'undo' }); setOffer('folded'); }} />
@@ -49,8 +49,8 @@ export function V3({ start }: { start: string }) {
           <Show still key="cue">
             <Title style={s.m8}>Sit between your heels.</Title>
             <T c="soft" style={s.m8}>Three seconds down. Chest stays tall.</T>
+            {later ? <T style={s.m8}>AI has been off since {dateOf(0)}.</T> : null}
             <View style={[v.chips, low ? s.m16 : s.m32]}><Btn kind="line" label={WEIGHT} onPress={() => ask(WEIGHT)} testID="ask-weight" /><Btn kind="line" label={HEELS} onPress={() => ask(HEELS)} testID="ask-heels" /><Btn kind="link" label="Ask something else" icon="message-circle" onPress={() => setWriting(true)} testID="ask-own" /></View>
-            {later ? <T c="soft" style={s.m16}>You said no to AI on {dateOf(0)}. The guide answers everything it can.</T> : null}
           </Show>
         )}
       </Screen>

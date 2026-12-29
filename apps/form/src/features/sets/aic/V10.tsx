@@ -1,7 +1,7 @@
 // 10. Clinical: see both before you choose. The same question is answered twice, once on the phone and once with AI, and one
 // switch flips between them together with what each costs in privacy. A month later the app shows the person's own questions
 // the same way, so they can see whether the yes was worth it. Borrowed from comparing two versions of a photo edit.
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { AI, aiFor, ASK, ASK_WARM, dateOf, guideFor, mayLeave, NO_GUIDE, USE, type Action } from './model';
@@ -11,10 +11,11 @@ import { k, sp } from './tokens';
 type Side = 'phone' | 'ai';
 const FLIP = [{ value: 'phone' as const, label: 'On this phone' }, { value: 'ai' as const, label: 'With AI' }];
 /** What changes with the switch, and only that. */
-const COST: readonly { name: string; phone: string; ai: string }[] = [
-  { name: 'Leaves this phone', phone: 'Nothing', ai: 'Your question and 3 squat days' },
+const COST: readonly { name: string; phone: string; ai: ReactNode }[] = [
+  { name: 'Goes to', phone: 'Nobody', ai: <Who kind="typed" /> },
+  { name: 'What goes', phone: 'Nothing', ai: 'Your question and 3 squat days' },
   { name: 'Knows your own sets', phone: 'No', ai: 'Yes' },
-  { name: 'Works without a connection', phone: 'Yes', ai: 'No' },
+  { name: 'Works offline', phone: 'Yes', ai: 'No' },
 ];
 const MONTH: readonly { q: string; guide: string | null; ai: string; day: number }[] = [
   { q: ASK, guide: guideFor(ASK), ai: AI[ASK], day: 0 },
@@ -43,7 +44,7 @@ export function V10({ start }: { start: string }) {
           <View style={v.costs}>
             {COST.map((c) => <View key={c.name} style={v.cost}><T c="soft" style={v.costName}>{c.name}</T><Show key={side} still style={s.fill}><T r="strong">{c[side]}</T></Show></View>)}
           </View>
-          <T c="soft" style={s.m12}>{side === 'ai' ? <>AI answers would come from <Who kind="typed" />, only {USE.typed}.</> : 'Both answers were written ahead as an example. Nothing has gone anywhere.'}</T>
+          <T c="soft" style={s.m12}>{side === 'ai' ? `Only ${USE.typed}. This example was written ahead.` : 'This example was written ahead. Nothing has gone anywhere.'}</T>
         </Screen>
       </App>
     );

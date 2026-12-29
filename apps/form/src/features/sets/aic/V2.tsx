@@ -26,6 +26,7 @@ export function V2({ start }: { start: string }) {
     <App home="coach">
       <Screen testID="v2" tone={out ? skin.quiet : skin.paper} follow={letter?.q} head={<Nav title="Coach" right={letter ? <Btn kind="link" label="New message" onPress={() => { setLetter(null); setText(''); setTo('guide'); }} testID="new" /> : null} />}
         footer={asking ? <Pair no={{ label: 'No, keep to the guide', onPress: () => answer('no'), testID: 'no' }} yes={{ label: asking === 'typed' ? 'Yes, for typed messages' : 'Yes, for talking', onPress: () => answer('yes'), testID: 'yes' }} />
+          : letter?.bounced ? undefined
           : talking ? <Btn label="Stop talking" onPress={() => send(ASK, 'live')} testID="stop" />
           : to === 'live' && !choosing ? <Btn label="Start talking" icon="mic" onPress={() => { setLetter(null); setTalking(true); }} testID="talk" />
           : <Composer value={text} onChange={setText} onSend={() => send()} placeholder="Write your message" label={to === 'guide' ? 'Ask the guide' : 'Send to AI'} chips={text || choosing ? [] : [ASK_WARM, 'How do I make today shorter?']} />}>

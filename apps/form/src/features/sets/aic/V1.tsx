@@ -11,7 +11,7 @@ type Turn = { q: string; ai: boolean; entry?: number };
 
 export function V1({ start }: { start: string }) {
   const later = start === 'later', [state, act] = useAic(...(later ? [{ type: 'send' as const, approved: true, pack: { kind: 'typed' as const, title: ASK, lines: [ASK, ADDED[0].text], use: 'one answer' } }, { type: 'days' as const, days: 30 }] : []));
-  const [text, setText] = useState(ASK), [open, setOpen] = useState(['preview', 'offline'].includes(start));
+  const [text, setText] = useState(later ? '' : ASK), [open, setOpen] = useState(['preview', 'offline'].includes(start));
   // Lines left out once start left out the next time.
   const [out, setOut] = useState<readonly string[]>(later ? ['last', 'note', 'age'] : []), [failed, setFailed] = useState(start === 'offline'), [turns, setTurns] = useState<readonly Turn[]>(later ? [{ q: ASK, ai: true, entry: 1 }] : []);
   const [shown, setShown] = useState<number | null>(null), [cleared, setCleared] = useState<readonly Turn[] | null>(null), skin = useSkin();
@@ -28,9 +28,9 @@ export function V1({ start }: { start: string }) {
             {failed ? <Show><Note icon="wifi-off" c="ink">No connection, so nothing went. Your words are still here.</Note></Show> : null}
             <Pair no={{ label: failed ? 'Use the guide' : 'Don’t send. Use the guide', onPress: () => done(false), testID: 'keep' }} yes={{ label: failed ? 'Try again' : 'Send this to AI', onPress: send, testID: 'approve' }} />
           </>}>
-          <T c="soft">{lines.length ? 'Nothing has gone yet. This is all that would:' : 'Nothing has gone yet. Only your words would:'}</T>
+          <T>Nothing has gone yet. {lines.length ? 'This' : 'Only your words'} would go through Form’s server to <Who kind="typed" />, to write one answer:</T>
           <Title style={s.m8}>{text}</Title>
-          <T c="soft" style={s.m24}>Form would add, so the answer fits you:</T>
+          <T c="soft" style={s.m16}>Form would add, so the answer fits you:</T>
           <View style={v.lines}>
             {ADDED.map((l) => { const off = out.includes(l.id); return (
               <Pressable key={l.id} testID={`line-${l.id}`} accessibilityRole="checkbox" accessibilityState={{ checked: !off }} accessibilityLabel={l.text} accessibilityHint={off ? 'Puts it back' : 'Leaves it out'}
@@ -40,7 +40,7 @@ export function V1({ start }: { start: string }) {
               </Pressable>
             ); })}
           </View>
-          <T style={s.m16}>It goes through Form’s server to <Who kind="typed" />, to write this one answer. Your next message asks again.</T>
+          <T c="soft" style={s.m12}>Your next message asks again.</T>
         </Screen>
       </App>
     );

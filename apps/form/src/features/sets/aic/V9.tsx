@@ -45,7 +45,7 @@ export function V9({ start }: { start: string }) {
               </View>
             ); })}
           </View>
-          <View style={s.m16}><Note icon="lock-keyhole">Lift videos have no line. Form can’t send them.</Note></View>
+          <View style={s.m16}><Note icon="lock-keyhole">Form can’t send your lift videos.</Note></View>
         </Screen>
       </App>
     );
@@ -99,7 +99,7 @@ function Fact({ label, text, strong }: { label: string; text: React.ReactNode; s
 }
 
 const v = StyleSheet.create({
-  axis: { flexDirection: 'row', justifyContent: 'space-between', marginTop: sp.s20 }, lanes: { marginTop: sp.s4 }, lane: { minHeight: k.button, justifyContent: 'center', gap: sp.s8, paddingVertical: sp.s8 }, laneHead: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap' }, edit: { gap: sp.s8, paddingBottom: sp.s12, paddingTop: sp.s4 },
+  axis: { flexDirection: 'row', justifyContent: 'space-between', marginTop: sp.s20 }, lanes: { marginTop: sp.s4 }, lane: { minHeight: k.target, justifyContent: 'center', gap: sp.s4, paddingVertical: sp.s8 }, laneHead: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap' }, edit: { gap: sp.s8, paddingBottom: sp.s12, paddingTop: sp.s4 },
   track: { height: k.bar, borderRadius: rad.capsule, overflow: 'hidden' }, fill: { height: k.bar, borderRadius: rad.capsule }, lengths: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s12, marginTop: sp.s16 }, length: { flexGrow: 1, flexBasis: k.twoUp, minHeight: k.big, borderRadius: rad.message, borderWidth: k.line, alignItems: 'center', justifyContent: 'center', padding: sp.s8 },
   facts: { marginTop: sp.s20, gap: sp.s12 }, turn: { marginTop: sp.s24, gap: sp.s12 },
 });

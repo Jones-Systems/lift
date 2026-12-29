@@ -19,7 +19,7 @@ function Photo({ width, part = 'all', cover, label, onSpot }: { width: number; p
   return (
     <Pressable disabled={!onSpot} onPress={spot} accessible accessibilityRole={onSpot ? 'button' : 'image'} accessibilityLabel={label} testID={onSpot ? 'photo-tap' : undefined} style={[v.frame, { width, height: view, backgroundColor: skin.quiet }]}>
       <Image source={FRONT} accessible={false} style={[v.image, { width: W, height: H, left, top: up }]} />
-      {cover ? <View pointerEvents="none" style={[v.cover, { backgroundColor: skin.cover, width: COVER.w * W, height: COVER.h * H, left: left + (cover.x - COVER.w / 2) * W, top: up + (cover.y - COVER.h / 2) * H }]} /> : null}
+      {cover ? <View pointerEvents="none" style={[v.cover, { backgroundColor: skin.cover, borderRadius: COVER.w * W * k.coverRound, width: COVER.w * W, height: COVER.h * H, left: left + (cover.x - COVER.w / 2) * W, top: up + (cover.y - COVER.h / 2) * H }]} /> : null}
     </Pressable>
   );
 }
@@ -60,7 +60,7 @@ export function V4({ start }: { start: string }) {
             <Choice testID="part" label="What the copy shows" value={part} onChange={setPart} options={[{ value: 'all', label: 'All' }, { value: 'upper', label: 'Upper half' }, { value: 'legs', label: 'Legs' }]} />
             {part === 'legs' ? null : <Btn kind="link" icon={cover ? 'eye' : 'eye-off'} label={cover ? 'Uncover my face' : 'Cover my face'} onPress={() => { setLost(false); setCover(cover ? null : FACE); }} testID="cover" />}
           </View>
-          <T style={s.m4}>This copy and “{asked}” would go to <Who kind="photo" />, for one answer. Saying yes here says nothing about your other photos or messages.</T>
+          <T style={s.m4}>This copy and “{asked}” would go to <Who kind="photo" />, for one answer. Your other photos aren’t part of this.</T>
         </Screen>
       </App>
     );
@@ -83,6 +83,6 @@ export function V4({ start }: { start: string }) {
 }
 
 const v = StyleSheet.create({
-  frame: { borderRadius: rad.field, overflow: 'hidden' }, image: { position: 'absolute' }, cover: { position: 'absolute', borderRadius: rad.small }, center: { alignItems: 'center' },
+  frame: { borderRadius: rad.field, overflow: 'hidden' }, image: { position: 'absolute' }, cover: { position: 'absolute' }, center: { alignItems: 'center' },
   two: { flexDirection: 'row', gap: sp.s16, alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: sp.s16 }, own: { width: k.thumb }, sent: { alignItems: 'flex-end' }, tools: { gap: sp.s4 }, copyRow: { flexDirection: 'row', gap: sp.s16, alignItems: 'center', marginTop: sp.s16 },
 });
