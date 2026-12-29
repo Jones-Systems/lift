@@ -1,0 +1,62 @@
+{
+  "code": "LQ1",
+  "new": true,
+  "title": "Straight into the workout, cues first, clinical: ten versions",
+  "state": "ready",
+  "summary": "Ten working ways to go from opening the app to the first logged set, with the cues leading.",
+  "changes": [
+    "1. One page: the app opens on the workout page itself. Start turns into Log in the same spot. New: a list you can reorder without leaving the page.",
+    "2. The rep as a line: each cue sits at its moment of the rep; slide along it and the person follows. The workout opens as five movements down one line. New: count one rep.",
+    "3. Cues on the body: each cue hangs on the part it is about. New: after a set, say where you felt it.",
+    "4. Steps to the working weight: lighter sets climb to the working weight, one cue on each step. New: a worked-out warm-up with the plates for each side.",
+    "5. A conversation: the coach says the cue and your answer is the log. New: a cue in your own words.",
+    "6. The whole workout in view: all five exercises on one screen, rolling past a fixed middle; tap the set to log it. New: rack taken, do another one now.",
+    "7. One button: opens on one number, 42 minutes. One button then runs everything, one thing at a time. New: a three-point check before the first lift.",
+    "8. Version 3 on plain white: the camera moves in on the part the cue is about.",
+    "9. Version 2 on a raised sheet: the three moments of the rep stand side by side and the one that counts comes forward.",
+    "10. Version 7 with larger lettering: a calm steel tone waits behind the button and rises over the screen while you lift."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    {
+      "title": "1. One page",
+      "path": "?gallery=1&page=layouts-lq1&chrome=0&v=1"
+    },
+    {
+      "title": "2. The rep as a line",
+      "path": "?gallery=1&page=layouts-lq1&chrome=0&v=2"
+    },
+    {
+      "title": "3. Cues on the body",
+      "path": "?gallery=1&page=layouts-lq1&chrome=0&v=3"
+    },
+    {
+      "title": "4. Steps to the working weight",
+      "path": "?gallery=1&page=layouts-lq1&chrome=0&v=4"
+    },
+    {
+      "title": "5. A conversation",
+      "path": "?gallery=1&page=layouts-lq1&chrome=0&v=5"
+    },
+    {
+      "title": "6. The whole workout in view",
+      "path": "?gallery=1&page=layouts-lq1&chrome=0&v=6"
+    },
+    {
+      "title": "7. One button",
+      "path": "?gallery=1&page=layouts-lq1&chrome=0&v=7"
+    },
+    {
+      "title": "8. Cues on the body, close up on white",
+      "path": "?gallery=1&page=layouts-lq1&chrome=0&v=8"
+    },
+    {
+      "title": "9. The rep as a line, three moments",
+      "path": "?gallery=1&page=layouts-lq1&chrome=0&v=9"
+    },
+    {
+      "title": "10. One button, a calm colour for the lift",
+      "path": "?gallery=1&page=layouts-lq1&chrome=0&v=10"
+    }
+  ]
+}
