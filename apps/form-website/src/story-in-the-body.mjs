@@ -19,14 +19,14 @@ function reach(item, figures) {
 /** One cut-out in the calm version: a real picture, measured in metres, with its lights on top. */
 function picture(body, {wide = 0, tall = 0, rise = 0} = {}, {eager = false} = {}) {
   const {item, figure, frames, cell, joints, anchor, across, down, low} = body;
-  const levels = item.lit?.(1);
+  const levels = item.lit?.(1), faded = item.hurt?.returns ? 0 : item.hurt ? 1 : 0;
   // The nape instead of the throat, and nothing within reach of the face. Pale cloth takes softer lights.
   const spot = name => { const at = joints[name]; if (name !== 'neck' || !at || !joints.shL || !joints.shR) return at ?? []; return at.map((v, i) => v * .55 + (joints.shL[i] + joints.shR[i]) / 2 * .45); };
   const onFace = (x, y) => joints.head && Math.hypot((x - joints.head[0]) * across, (y - joints.head[1]) * down) < .145;
   const pale = item.id.startsWith('dancer') ? .7 : 1;
   const lights = joints ? JOINTS.map(name => {
-    const level = levels ? levels(name) : 1, [x, y] = spot(name);
-    return x === undefined || !WEIGHT[name] || onFace(x, y) ? '' : `<i style="left:${n(x * 100, 1)}%;top:${n(y * 100, 1)}%;opacity:${n((.3 + .7 * level) * pale, 2)}"${level < .2 ? ' class="is-dim"' : WEIGHT[name] < .5 ? ' class="is-small"' : ''}></i>`;
+    const ember = faded && item.hurt.at.includes(name), level = (levels ? levels(name) : 1) * (faded && !ember ? .34 : 1), [x, y] = spot(name);
+    return x === undefined || !WEIGHT[name] || onFace(x, y) ? '' : `<i style="left:${n(x * 100, 1)}%;top:${n(y * 100, 1)}%;opacity:${ember ? 1 : n((.3 + .7 * level) * pale, 2)}"${ember ? ' class="is-ember"' : level < .2 ? ' class="is-dim"' : WEIGHT[name] < .5 ? ' class="is-small"' : ''}></i>`;
   }).join('') : '';
   const lazy = eager ? 'fetchpriority="high"' : 'loading="lazy"';
   const image = frames
@@ -83,7 +83,8 @@ function section(scene, figures) {
   const still = compose(scene, figures), widest = scene.facts ? Math.max(1, ...scene.items.filter(item => figures[item.id]).map(item => reach(item, figures).across)) : 0;
   const portrait = i => { const item = scene.items[i]; if (!figures[item.id]) return ''; const body = reach(item, figures), middle = (body.left - body.right) / 2; return `<span class="itb-portrait" aria-hidden="true">${picture(body, {wide: middle, tall: middle})}</span>`; };
   const facts = scene.facts?.map((fact, i) => `<li class="itb-fact" style="--y:${fact.y}">${portrait(i)}<strong>${fact.age}</strong>${fact.text ? `<p>${esc(fact.text)}</p>${source(fact)}` : ''}</li>`).join('');
-  const record = scene.record && `<div class="itb-record"><h3>${scene.record.title}</h3><ul>${scene.record.lines.map(line => `<li><strong>${line.age}</strong><p>${esc(line.text)} ${source(line)}</p></li>`).join('')}</ul><p class="itb-record-note">${esc(scene.record.note)}</p></div>`;
+  const named = line => `${esc(line.text)} ${source(line)}`;
+  const record = scene.record && `<div class="itb-record"><h3>${scene.record.title}</h3><p class="itb-record-source">${source(scene.record)}</p><p class="itb-record-also">${scene.record.also.map(named).join(' ')}</p><p class="itb-record-note">${esc(scene.record.note)}</p></div>`;
   return `<section class="itb-scene${deep ? ' is-deep' : ''}${still.group ? ' is-group' : ''}" id="scene-${scene.id}" style="${style}" aria-labelledby="scene-title-${scene.id}">
 <div class="${place(copy)}"${copy.y ? ` style="--y:${copy.y}"` : ''}><${level} id="scene-title-${scene.id}">${scene.title}</${level}></div>
 ${scene.more ? `<div class="${place(scene.more.copy)}"><p class="itb-second">${scene.more.title}</p></div>\n` : ''}<figure class="itb-figure" style="${still.style}" role="img" aria-label="${esc(scene.alt + (scene.also && figures[scene.also.id] ? scene.also.say : ''))}">${scene.facts ? '' : still.html}</figure>${facts ? `\n<ul class="itb-facts" style="--span:${n(widest)}">${facts}</ul>` : ''}${record ? `\n${record}` : ''}
@@ -91,7 +92,7 @@ ${scene.more ? `<div class="${place(scene.more.copy)}"><p class="itb-second">${s
 }
 
 export function storyInTheBodyPage({figures = finished} = {}) {
-  const portrait = scenes[9].items[1], figure = figures[portrait.id];
+  const portrait = scenes[8].items[0], figure = figures[portrait.id];
   const first = scenes[0].items.map(item => figures[item.id]).filter(Boolean);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -110,9 +111,9 @@ ${scenes.map(scene => section(scene, figures)).join('\n')}
 <section class="itb-form" id="form" aria-labelledby="form-title" tabindex="-1">
 <div class="itb-form-words"><h2 id="form-title">What form <em>does</em></h2>
 <ul><li>Builds a session around the time and equipment you have.</li><li>Shows each movement, and why it is there.</li><li>Changes when your day does, and keeps undo close by.</li></ul>
-<p><a class="itb-button" href="../daily/">See a sample session</a></p>
+<p><a class="itb-button" href="../daily/#demo">See a sample session</a></p>
 <p class="itb-note">form is in development. It is a fitness app, not medical advice. The people in this story are fictional, and the studies above are not form results.</p></div>
-${figure ? `<figure class="itb-form-figure" role="img" aria-label="The hiker, older now, walking with ease.">${picture(reach(portrait, figures))}</figure>` : '<div class="itb-form-figure" aria-hidden="true"></div>'}
+${figure ? `<figure class="itb-form-figure" role="img" aria-label="The hiker, older now, bending at the hips to lift two small weights.">${picture(reach(portrait, figures))}</figure>` : '<div class="itb-form-figure" aria-hidden="true"></div>'}
 </section>
 </main>
 <footer class="itb-footer"><p class="itb-mark-word">form</p><nav aria-label="Footer"><a href="../">All designs</a><a href="../daily/privacy/">Privacy</a><a href="#scene-1">Start of the story</a></nav>

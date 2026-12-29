@@ -20,11 +20,11 @@ test('every link and asset is relative, apart from the named sources', () => {
   const links = [...html.matchAll(/(?:href|src|srcset)="([^"]*)"/g)].map(match => match[1]);
   assert.deepEqual(links.filter(link => /^[a-z]+:|^\//i.test(link)), [
     'https://doi.org/10.1016/j.arr.2010.03.004', 'https://doi.org/10.1056/NEJM199406233302501',
-    'https://www.guinnessworldrecords.com/world-records/oldest-olympic-swimming-medallist-',
+    'https://www.guinnessworldrecords.com/world-records/oldest-person-to-climb-mt-everest-male.html',
+    'https://www.guinnessworldrecords.com/world-records/oldest-olympic-swimming-medallist.html',
     'https://runningmagazine.ca/sections/runs-races/japanese-woman-sets-w60-world-record-with-252-marathon-in-osaka/',
-    'https://www.guinnessworldrecords.com/world-records/oldest-person-to-climb-mt-everest-(male)',
   ]);
-  assert.ok(links.includes('../daily/') && links.includes('#form'));
+  assert.ok(links.includes('../daily/#demo') && links.includes('#form'));
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/);
 });
 
@@ -32,7 +32,7 @@ test('the words stay few, calm and honest', () => {
   assert.doesNotMatch(words, /!/);
   assert.doesNotMatch(words, /\b(senior|elderly|cure|heal|fixes|guarantee)/i);
   for (const scene of scenes) assert.ok(scene.title.replace(/<[^>]+>/g, '').split(/\s+/).length <= 12, scene.title);
-  for (const line of [/not medical advice/, /people in this story are fictional/, /not form results/, /Real athletes, no connection with form/, /MakeHuman community assets \(CC0\)/]) assert.match(words, line);
+  for (const line of [/not medical advice/, /people in this story are fictional/, /not form results/, /Real athletes\. They are not the people pictured and have no connection with form\./, /MakeHuman community assets \(CC0\)/]) assert.match(words, line);
 });
 
 test('pictures that have not arrived are left out, and the page still stands', () => {

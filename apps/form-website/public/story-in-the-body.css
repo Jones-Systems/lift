@@ -36,6 +36,7 @@ html:has(.itb) { -webkit-text-size-adjust: 100%; }
 .itb-cell img { max-width: none; }
 .itb-person i { position: absolute; width: calc(var(--u) * .16); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, rgba(255, 249, 232, .98) 0 6%, rgba(250, 182, 72, .55) 14%, rgba(250, 178, 70, .16) 30%, rgba(250, 178, 70, 0) 62%); }
 .itb-person i.is-small { width: calc(var(--u) * .10); }
+.itb-person i.is-ember { width: calc(var(--u) * .24); background: radial-gradient(circle, rgba(176, 196, 185, .95) 0 5%, rgba(98, 130, 117, .85) 16%, rgba(98, 130, 117, .5) 34%, rgba(98, 130, 117, 0) 66%); }
 .itb-person i.is-dim { background: radial-gradient(circle, rgba(220, 230, 226, .8) 0 5%, rgba(178, 196, 192, .3) 12%, rgba(178, 196, 192, 0) 36%); }
 .itb-facts { margin: 0; padding: 0; list-style: none; }
 .itb-story:not(.is-live) .itb-facts { --foot: 1.5svh; --u: min(26svh, calc(29vw / var(--span))); position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 2vw; padding: 27svh 2vw 0; }
@@ -51,15 +52,17 @@ html:has(.itb) { -webkit-text-size-adjust: 100%; }
 .itb-story:not(.is-live) .itb-cue { display: none; }
 .itb-record { position: relative; z-index: 2; padding: 10svh clamp(1.1rem, 3.4vw, 3.2rem) 12svh; }
 .itb h3 { margin: 0; font: 700 clamp(2.2rem, 7.4svh, 5.4rem)/1 'Bricolage', sans-serif; letter-spacing: -.035em; }
-.itb-record ul { margin: 4svh 0 0; padding: 0; list-style: none; }
-.itb-record li { display: flex; align-items: baseline; gap: 2.4svh; margin-top: 2.6svh; }
-.itb-record li strong { flex: none; width: 1.35em; font: 700 clamp(2.4rem, 8svh, 5rem)/.9 'Bricolage', sans-serif; letter-spacing: -.045em; color: var(--green); }
-.itb-record li p { margin: 0; font-size: clamp(1.15rem, 3svh, 1.75rem); line-height: 1.25; }
-.itb-record li a { display: block; padding: .3rem 0; font-size: 1rem; color: var(--soft); }
-.itb-record .itb-record-note { margin: 3.6svh 0 0; font-size: 1rem; color: var(--second); }
+.itb-record h3 { max-width: 13em; font-size: clamp(2.6rem, 9.4svh, 6.8rem); line-height: .98; }
+.itb-record p { margin: 0; line-height: 1.4; }
+.itb-record a { color: var(--soft); }
+.itb-record-source { margin-top: 1.6svh !important; font-size: 1rem; }
+.itb-record-source a { display: inline-block; padding: .3rem 0; }
+.itb-record-also { max-width: 38rem; margin-top: 3svh !important; font-size: clamp(1.05rem, 2.2svh, 1.25rem); }
+.itb-record-also a { font-size: 1rem; }
+.itb-record .itb-record-note { max-width: 38rem; margin-top: 1.4svh; font-size: 1rem; color: var(--second); }
 .itb-copy.side-left { max-width: 74svh; }
 .itb-story:not(.is-live) #scene-8 .itb-copy { top: 10svh; width: min(64svh, 46vw); }
-.itb-story:not(.is-live) #scene-8 .itb-copy.at-top { left: auto; right: clamp(1.1rem, 3.4vw, 3.2rem); width: min(44svh, 40vw); }
+.itb-story:not(.is-live) #scene-8 .itb-copy + .itb-copy { left: auto; right: clamp(1.1rem, 3.4vw, 3.2rem); width: min(44svh, 40vw); }
 .itb-story:not(.is-live) #scene-8 :is(h2, .itb-second) { font-size: clamp(1.6rem, 4.9svh, 3.4rem); line-height: 1.04; letter-spacing: -.03em; }
 
 /* While the stage is on its way, later pictures wait; without it they all show. */
@@ -82,7 +85,7 @@ html:has(.itb) { -webkit-text-size-adjust: 100%; }
 .is-live .itb-copy.is-big { width: min(96svh, 60vw); }
 .is-live .itb-copy.at-top { top: 8.4svh; left: 0; right: 0; width: auto; max-width: none; padding: 0 clamp(1.1rem, 3.4vw, 3.2rem); text-align: center; }
 .is-live #scene-title-7 { font-size: clamp(2.4rem, min(8.6svh, 5.6vw), 7rem); }
-.is-live #scene-title-10 { font-size: clamp(2.4rem, 8.8svh, 7rem); }
+.is-live #scene-title-10 { font-size: clamp(2.4rem, min(8.6svh, 5.6vw), 7rem); }
 .is-live #scene-title-8 { font-size: clamp(2.4rem, 8.8svh, 6.5rem); }
 
 .itb .itb-copy.is-long h2 { font-size: clamp(2.2rem, 7.6svh, 5.6rem); }
@@ -90,26 +93,27 @@ html:has(.itb) { -webkit-text-size-adjust: 100%; }
 .is-live .itb-second { font-size: clamp(2.2rem, 7.4svh, 5.4rem); }
 .is-live .itb-facts { position: static; }
 .is-live .itb-fact { position: absolute; z-index: 2; left: 0; top: calc(var(--y) * 100svh); width: min(38svh, 19rem); }
-.is-live .itb-record { position: absolute; left: 0; top: 20svh; width: min(104svh, 64vw); margin: 0; padding: 0; opacity: 0; }
+.is-live .itb-record { position: absolute; left: 0; top: 17svh; width: 78svh; margin: 0; padding: 0; opacity: 0; }
 
 /* After the story. */
-.itb-form { position: relative; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: end; min-height: 92svh; padding: 0 clamp(1.1rem, 6vw, 7rem); overflow: hidden; overflow: clip; background: linear-gradient(#f6dcaa, #fdeccb 22%, var(--paper) 62%, var(--deeper)); outline: none; }
-.itb-form-words { align-self: center; padding: 16svh 0 12svh; max-width: 40rem; }
+.itb-form { position: relative; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: end; min-height: 92svh; padding: 0 clamp(1.1rem, 6vw, 7rem); overflow: hidden; overflow: clip; background: linear-gradient(#f6d79a, #fdeccb 14%, var(--paper) 46%, var(--deeper)); outline: none; }
+.itb-form-words { align-self: center; padding: 9svh 0 10svh; max-width: 40rem; }
 .itb-form h2 { font-size: clamp(2.6rem, 6.2vw, 5.4rem); }
 .itb-form ul { margin: 2rem 0 2.4rem; padding: 0; list-style: none; font-size: clamp(1.2rem, 1.7vw, 1.5rem); line-height: 1.35; }
-.itb-form li + li { margin-top: .85rem; }
+.itb-form li:first-child { margin-bottom: 1.3rem; font-size: clamp(1.5rem, 2.3vw, 2.15rem); font-weight: 600; line-height: 1.22; color: var(--ink); text-wrap: balance; }
+.itb-form li + li { margin-top: .5rem; font-size: clamp(1.1rem, 1.35vw, 1.25rem); color: var(--second); }
 .itb-form p { margin: 0; }
 .itb-button { display: inline-flex; align-items: center; min-height: 58px; padding: .7rem 2rem; border-radius: 29px; background: var(--green); color: #fff !important; font-size: 1.2rem; font-weight: 600; text-decoration: none; transition: background-color .2s; }
 .itb-button:hover { background: #084f42; }
 .itb-form .itb-note { max-width: 34rem; margin-top: 2rem; font-size: 1rem; color: var(--second); }
-.itb-form-figure { --u: 47svh; --foot: 3svh; --x: 0; position: relative; align-self: stretch; margin: 0; }
+.itb-form-figure { --u: min(58svh, 40vw); --foot: 5svh; --x: 0; position: relative; align-self: stretch; margin: 0; }
 .itb-form-figure .itb-person { -webkit-mask-image: linear-gradient(to top, transparent, #000 7%); mask-image: linear-gradient(to top, transparent, #000 7%); }
 .itb-footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1rem 2.4rem; padding: 3rem clamp(1.1rem, 6vw, 7rem) 3.5rem; background: var(--deeper); font-size: 1rem; color: var(--second); }
 .itb-footer .itb-mark-word { color: var(--ink); }
 .itb-footer nav { display: flex; flex-wrap: wrap; gap: .4rem 1.6rem; }
 .itb-footer nav a { display: inline-flex; align-items: center; min-height: 44px; }
 .itb-footer p { margin: 0; }
-.itb-footer p:last-child { flex-basis: 100%; }
+.itb-footer p:last-child { flex-basis: 100%; font-size: .9rem; }
 
 /* A phone on its side: every word smaller, so that nothing runs into the logo, a head or the edge. */
 @media (max-height: 500px) and (min-aspect-ratio: 4/5) {
@@ -121,12 +125,9 @@ html:has(.itb) { -webkit-text-size-adjust: 100%; }
   .is-live .itb-fact p { margin: .1rem 0 .2rem; font-size: .84rem; line-height: 1.25; }
   .itb-story:not(.is-live) .is-group .itb-copy { top: 3.4rem; }
   .is-live .itb-record { top: 3.7rem; }
-  .is-live .itb-record h3 { font-size: 1.7rem; }
-  .is-live .itb-record ul { margin-top: .5rem; }
-  .is-live .itb-record li { margin-top: .45rem; }
-  .is-live .itb-record li strong { font-size: 1.7rem; }
-  .is-live .itb-record li p { font-size: .95rem; }
-  .is-live .itb-record .itb-record-note { margin-top: .7rem; }
+  .is-live .itb-record h3 { font-size: 2rem; }
+  .is-live .itb-record-also { margin-top: .6rem !important; font-size: .95rem; }
+  .is-live .itb-record .itb-record-note { margin-top: .4rem; font-size: .9rem; }
 }
 
 @media (max-aspect-ratio: 4/5) {
@@ -136,7 +137,7 @@ html:has(.itb) { -webkit-text-size-adjust: 100%; }
   .itb-story:not(.is-live) .itb-copy, .itb-story:not(.is-live) .is-group .itb-copy, .itb-story:not(.is-live) #scene-8 .itb-copy { position: relative; inset: auto; width: auto; margin: 0 1.25rem; padding-top: 10svh; }
   .itb-story:not(.is-live) .is-group :is(h1, h2) { font-size: clamp(2.5rem, 12.4vw, 5rem); }
   .itb-story:not(.is-live) #scene-8 :is(h2, .itb-second) { font-size: clamp(2.1rem, 9.6vw, 4rem); }
-  .itb-story:not(.is-live) #scene-8 .itb-copy.at-top { inset: auto; width: auto; padding-top: 1.1rem; }
+  .itb-story:not(.is-live) #scene-8 .itb-copy + .itb-copy { inset: auto; width: auto; padding-top: 1.1rem; }
   .itb-story:not(.is-live) .itb-figure, .itb-story:not(.is-live) .is-group .itb-figure { --u: min(38svh, calc(92vw / var(--tall-span))); --foot: 3svh; position: relative; inset: auto; height: calc(var(--tall-high) * var(--u) + 6svh); margin-top: auto; }
   .itb-story:not(.is-live) #scene-6 .itb-figure { --u: min(68svh, calc(86vw / var(--tall-span))); --foot: 14svh; height: calc(var(--tall-high) * var(--u) + 20svh); }
   .itb-story:not(.is-live) #scene-8 .itb-figure { height: 0; margin: 0; }
@@ -155,17 +156,10 @@ html:has(.itb) { -webkit-text-size-adjust: 100%; }
   .is-live .itb-fact strong { font-size: 4rem; }
   .itb-record { padding: 3rem 1.25rem 4rem; }
   .itb h3 { font-size: clamp(2rem, 9.3vw, 4.4rem); }
-  .itb-record li { gap: 1rem; margin-top: 1.5rem; }
-  .itb-record li strong { font-size: 3rem; }
-  .itb-record li p { font-size: 1.25rem; }
-  .is-live .itb-record li { margin-top: 1.05rem; }
-  .is-live .itb-record li strong { font-size: 2.5rem; }
-  .is-live .itb-record li p { font-size: 1.15rem; }
-  .is-live .itb-record ul { margin-top: 1.2rem; }
-  .is-live .itb-record .itb-record-note { margin-top: 1.1rem; }
+  .itb-record h3 { font-size: clamp(2.5rem, 12.4vw, 5rem); }
   .is-live .itb-record { top: 10.5svh; left: 0; right: 0; width: auto; padding: 0 1.25rem; }
   .itb-form { grid-template-columns: 1fr; }
-  .itb-form-words { padding: 14svh 0 2rem; }
-  .itb-form-figure { height: 62svh; --u: 34svh; }
+  .itb-form-figure { order: -1; height: 60svh; margin-top: 3svh; --u: 38svh; --foot: 2svh; }
+  .itb-form-words { padding: 1.6rem 0 3rem; }
 }
 @media (max-width: 760px) { .itb-button { width: 100%; justify-content: center; } }
