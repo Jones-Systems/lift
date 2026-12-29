@@ -23,12 +23,12 @@ A limb must use the same kind (foot or leg, hand or arm) in every key of one tra
 Attach things: p.attach(obj, 'handR') puts obj's origin in the palm, x toward the thumb (a bar runs along x),
 y toward the fingers, z out of the palm. p.at('handR') is a joint's world position in the current pose.
 """
-import bpy, json, math, os, sys
+import bpy, json, math, os, sys, tempfile
 import numpy as np
 from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-S = os.environ.get('FILM_SCRATCH', '/tmp/claude-0/s/154003064515/scratchpad')
+S = os.environ.get('FILM_SCRATCH', os.path.join(tempfile.gettempdir(), 'long-road-film'))
 BUNDLE = S + '/hbm/x/human-base-meshes-bundle-v1.4.1/human_base_meshes_bundle.blend'
 sys.path.insert(0, HERE)
 D2R = math.pi / 180

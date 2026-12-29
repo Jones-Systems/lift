@@ -63,7 +63,7 @@ test('the finding carries its source and is kept apart from results of Form', ()
   const eight = full.slice(full.indexOf('id="scene-8"'), full.indexOf('id="scene-9"'));
   for (const {text: line, source, href} of findings) {
     assert.match(href, /^https:\/\/doi\.org\/10\./);
-    assert.ok(eight.includes(`<p>${line}</p><p class="lr-source"><a href="${href}">${source}</a> <span>From supervised studies, not Form results.</span></p>`), href);
+    assert.ok(eight.includes(`<p>${line}</p><p class="lr-source"><a href="${href}">${source}</a> <span>From supervised studies, not results from form.</span></p>`), href);
   }
   assert.doesNotMatch(text(full), /nursing.home/i);
 });
@@ -78,7 +78,7 @@ test('the words stay calm, make no medical claims and say what is real', () => {
   const words = text(full);
   assert.ok(!words.includes('!'));
   for (const claim of [/\bcures?\b/i, /\bheals?\b/i, /\btreats?\b/i, /\binjur/i, /\bposture\b/i, /\balignment\b/i, /pain[- ]free/i, /\bseniors?\b/i, /guarantee/i, /\bthe elderly\b/i, /testimonial/i]) assert.ok(!claim.test(words), String(claim));
-  for (const line of ['The people in this story are fictional.', 'Form is a fitness app, not medical care.', 'This is a preview with made-up data', 'Human Base Meshes, Blender Studio', 'CC BY 4.0']) assert.ok(words.includes(line), line);
+  for (const line of ['The people in this story are fictional.', 'The form app is for fitness, not medical care.', 'This is a preview with made-up data', 'Human Base Meshes, Blender Studio', 'CC BY 4.0']) assert.ok(words.includes(line), line);
   assert.ok(full.includes('href="../../privacy/"'));
 });
 

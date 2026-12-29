@@ -4,7 +4,7 @@
 
 .lr,.lr *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-.lr{--ink:#193d38;--soft:#2c4f49;--go:#0b6957;--paper:#fcfbf7;--rest-tone:#f8f4ea;--home:#e6d9c4;margin:0;background:var(--rest-tone);color:var(--ink);font:400 18px/1.55 "Atkinson Next",Arial,sans-serif;overflow-x:hidden;overflow-x:clip}
+.lr{--ink:#193d38;--soft:#2c4f49;--go:#0b6957;--paper:#fcfbf7;--rest-tone:#f8f4ea;--home:#e3d3c4;margin:0;background:var(--rest-tone);color:var(--ink);font:400 18px/1.55 "Atkinson Next",Arial,sans-serif;overflow-x:hidden;overflow-x:clip}
 .lr p,.lr h1,.lr h2,.lr ul{margin:0;padding:0}
 .lr a{color:inherit;text-underline-offset:.18em;text-decoration-thickness:1px}
 .lr :focus-visible{outline:3px solid var(--go);outline-offset:4px;border-radius:4px}
@@ -19,7 +19,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .lr-frame{position:relative;overflow:hidden;aspect-ratio:2}
 .lr-view{position:absolute;inset:0;--tall:50vw}
 /* The plate always has the shape of the picture and covers the view, so labels stay on their spot. */
-.lr-plate{position:absolute;left:50%;top:50%;width:max(100%,calc(var(--tall)*2));aspect-ratio:2;transform:translate(-50%,-50%) scale(var(--zoom,1));transform-origin:var(--about,50%) 96%}
+.lr-plate{position:absolute;left:50%;top:50%;width:max(100%,calc(var(--tall)*2));aspect-ratio:2;transform:translate(-50%,-50%) scale(var(--zoom,1));transform-origin:var(--about,50%) 100%}
 .lr-plate img,.lr-plate video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .lr-labels{position:absolute!important;inset:auto 0 0!important;pointer-events:none}
 .lr .lr-age{position:absolute;transform:translate(-50%,-100%);font-weight:600;font-size:clamp(16px,1.35vw,26px);line-height:1.2;white-space:nowrap}
@@ -29,8 +29,6 @@ html:not(.lr-on) .lr-frame{--b:linear-gradient(transparent,#0005 4%,#000d 10%,#0
 html:not(.lr-on) .lr-scene:first-of-type .lr-frame{--b:linear-gradient(#000 88%,#000c 93%,transparent)}
 /* A soft local change of light, never a box. */
 .lr-words::before{content:"";position:absolute;z-index:-1;inset:calc(var(--uh)*-20) calc(var(--uw)*-16);background:radial-gradient(closest-side,var(--veil),var(--veil) 25%,var(--veil-0));pointer-events:none}
-/* Light words sit in a sky that darkens evenly from the top. */
-.lr-light .lr-words::before{inset:calc(var(--y)*var(--uh)*-1) calc(var(--uw)*-60) calc(var(--uh)*-34);background:linear-gradient(var(--veil),var(--veil) 34%,var(--veil-0));--b:linear-gradient(90deg,transparent,#000 30%,#000 70%,transparent);-webkit-mask-image:var(--b);mask-image:var(--b)}
 .lr-words h1,.lr-words h2{position:relative;font-family:"Bricolage",Arial,sans-serif;font-weight:700;font-size:calc(max(30px,min(var(--uw)*5.3,var(--uh)*10.4))*var(--size));line-height:.98;letter-spacing:-.035em;text-wrap:balance}
 .lr-words span{display:block}
 .lr-words span+span{margin-top:.12em}
@@ -85,7 +83,6 @@ html:not(.lr-on) .lr-scene:first-of-type .lr-frame{--b:linear-gradient(#000 88%,
   .lr-on .lr-road{--total:var(--total-t)}
   .lr-on .lr-stage{--hold:1;--ov:.1;--high:.7;--fw:max(180cqw,124cqh)}
   .lr-on .lr-frame{-webkit-mask-image:var(--l),linear-gradient(transparent,#0003 4%,#000c 12%,#000 18%);-webkit-mask-composite:source-in;mask-image:var(--l),linear-gradient(transparent,#0003 4%,#000c 12%,#000 18%);mask-composite:intersect}
-  .lr-on .lr-light .lr-frame{-webkit-mask-image:var(--l),linear-gradient(transparent,#0003 8%,#000a 26%,#000 44%);mask-image:var(--l),linear-gradient(transparent,#0003 8%,#000a 26%,#000 44%)}
   .lr-on .lr-words::before{content:none}
 }
 
@@ -111,7 +108,7 @@ html:not(.lr-on) .lr-scene:first-of-type .lr-frame{--b:linear-gradient(#000 88%,
 .lr-button{display:inline-flex;align-items:center;min-height:56px;padding:14px 30px;border-radius:28px;background:var(--go);color:var(--paper)!important;font-weight:600;font-size:19px;text-decoration:none;transition:background-color .16s ease-out}
 .lr-button:hover{background:var(--ink)}
 .lr .lr-close-words .lr-small{font-size:16px;color:var(--soft);margin-top:18px;max-width:26em}
-.lr-close-picture{width:100%;height:auto;margin-top:-13vw;--b:linear-gradient(transparent,#0002 8%,#0009 20%,#000 32%,#000 82%,#000a 91%,transparent);-webkit-mask-image:var(--b);mask-image:var(--b)}
+.lr-close-picture{width:100%;height:auto;margin-top:-19vw;--b:linear-gradient(transparent,#0002 8%,#0009 20%,#000 32%,#000 82%,#000a 91%,transparent);-webkit-mask-image:var(--b);mask-image:var(--b)}
 .lr-foot{position:relative;z-index:50;display:grid;grid-template-columns:auto auto 1fr;gap:20px 56px;align-items:start;padding:36px max(6vw,calc(50vw - 800px)) 56px;background:var(--rest-tone);font-size:16px;color:var(--soft)}
 .lr-foot .lr-mark{color:var(--ink);padding-top:4px}
 .lr-foot nav{display:flex;gap:24px}
@@ -119,7 +116,7 @@ html:not(.lr-on) .lr-scene:first-of-type .lr-frame{--b:linear-gradient(#000 88%,
 .lr-foot-notes{max-width:44em;justify-self:end;font-size:15px;line-height:1.55}
 .lr-foot-notes p+p{margin-top:10px}
 @media (max-width:860px){
-  .lr-close-picture{width:134%;max-width:none;margin:-9vw 0 0 -17%}
+  .lr-close-picture{width:134%;max-width:none;margin:-18vw 0 0 -26%}
   .lr-foot{grid-template-columns:auto 1fr;gap:12px 32px}
   .lr-foot nav{justify-self:end}
   .lr-foot-notes{grid-column:1/-1;justify-self:start}
