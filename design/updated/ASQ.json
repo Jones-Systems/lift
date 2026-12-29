@@ -1,0 +1,62 @@
+{
+  "code": "ASQ",
+  "new": true,
+  "title": "Health and safety questions, and when Form says see someone first: ten takes",
+  "state": "ready",
+  "summary": "Ten different ways to ask the few health questions that matter before a first plan, and to make “see someone first” useful instead of a closed door.",
+  "changes": [
+    "1. Standard: one page to check off, and the button says what will happen before you press it.",
+    "2. Standard: tell Coach in one sentence; Form reads back what it took from it and asks only about the rest.",
+    "3. Standard: the plan comes first, with each question beside the movements it would change.",
+    "4. Standard: a note for the doctor writes itself while you answer; filling its blanks opens the plan.",
+    "5. Refined: one page of plain sentences about you; you fill in the words, sign it, and later add to it.",
+    "6. Refined: asks who looks after you, not what is wrong; the wait becomes three steps.",
+    "7. Refined: your health as a line in time, where the conversation is the next stop and later only news is asked for.",
+    "8. Clinical: no illnesses to check off. Six moments from an ordinary day, and the words for the doctor use the same moments.",
+    "9. Clinical: one question with four honest answers, asked again in one line before every workout.",
+    "10. Clinical: head to toe on the 3D person, one tap for each place with nothing to say."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    {
+      "title": "1. Standard: one page, and the button says what happens",
+      "path": "?gallery=1&page=set-asq&chrome=0&v=1"
+    },
+    {
+      "title": "2. Standard: in your own words, read back to you",
+      "path": "?gallery=1&page=set-asq&chrome=0&v=2"
+    },
+    {
+      "title": "3. Standard: the plan asks, beside what it would change",
+      "path": "?gallery=1&page=set-asq&chrome=0&v=3"
+    },
+    {
+      "title": "4. Standard: a note for the doctor writes itself",
+      "path": "?gallery=1&page=set-asq&chrome=0&v=4"
+    },
+    {
+      "title": "5. Refined: one page about you, filled in and signed",
+      "path": "?gallery=1&page=set-asq&chrome=0&v=5"
+    },
+    {
+      "title": "6. Refined: who looks after you, then three steps",
+      "path": "?gallery=1&page=set-asq&chrome=0&v=6"
+    },
+    {
+      "title": "7. Refined: your health as a line in time",
+      "path": "?gallery=1&page=set-asq&chrome=0&v=7"
+    },
+    {
+      "title": "8. Clinical: an ordinary day, from the stairs to a checkup",
+      "path": "?gallery=1&page=set-asq&chrome=0&v=8"
+    },
+    {
+      "title": "9. Clinical: one question, four honest answers",
+      "path": "?gallery=1&page=set-asq&chrome=0&v=9"
+    },
+    {
+      "title": "10. Clinical: head to toe on the 3D person",
+      "path": "?gallery=1&page=set-asq&chrome=0&v=10"
+    }
+  ]
+}
