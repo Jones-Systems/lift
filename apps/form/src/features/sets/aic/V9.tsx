@@ -59,7 +59,7 @@ export function V9({ start }: { start: string }) {
           <Show>
             <Title>Your yes has ended early.</Title>
             <T r="lead" style={s.m8}>Form now also wants to use typed questions to suggest changes to your plan. That’s new, so your old yes doesn’t cover it.</T>
-            <View style={v.facts}><Fact label="You agreed to" text="Answers about your training" /><Fact label="New" text="Answers, and suggested changes to your plan" strong /><Fact label="Goes to" text={<Who kind="typed" />} /></View>
+            <View style={v.facts}><Fact label="You agreed to" text="Answers about your training" /><Fact label="New" text="Answers, and suggested changes to your plan" strong /><Fact label="Goes to" text={<Who kind="typed" first />} /></View>
             <T style={s.m16}>Until you choose, nothing goes and Coach uses the written guide.</T>
           </Show>
         ) : waiting ? (

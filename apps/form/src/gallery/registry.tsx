@@ -48,6 +48,12 @@ export const galleryPages: readonly GalleryPage[] = [
     Component: ShellScheduleGallery,
   },
   {
+    id: 'set-aic',
+    title: 'Saying yes or no to AI and to photos',
+    description: 'Ten takes on what leaves the phone, who gets it and how to stop it. Choose one with v=1 to v=10.',
+    Component: AicGallery,
+  },
+  {
     id: 'workout-delight',
     title: 'Workout delight',
     description: 'The workout screen, rest timer, paper figure demo, set chips and the finish recap.',
@@ -82,12 +88,6 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
-  },
-  {
-    id: 'set-aic',
-    title: 'Saying yes or no to AI and to photos',
-    description: 'Ten takes on what leaves the phone, who gets it and how to stop it. Choose one with v=1 to v=10.',
-    Component: AicGallery,
   },
 ];
 

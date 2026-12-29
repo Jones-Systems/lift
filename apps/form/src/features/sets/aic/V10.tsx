@@ -5,14 +5,14 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { AI, aiFor, ASK, ASK_WARM, dateOf, guideFor, mayLeave, NO_GUIDE, USE, type Action } from './model';
-import { App, Btn, Choice, Composer, From, Mine, Nav, Note, Pair, Screen, Show, s, T, Title, Undone, useAic, useScreen, useSkin, Who } from './kit';
+import { App, Btn, Choice, Composer, From, Mine, Nav, Note, Pair, Screen, Show, s, T, Title, Undone, useAic, useRoomy, useScreen, useSkin, Who } from './kit';
 import { k, sp } from './tokens';
 
 type Side = 'phone' | 'ai';
 const FLIP = [{ value: 'phone' as const, label: 'On this phone' }, { value: 'ai' as const, label: 'With AI' }];
 /** What changes with the switch, and only that. */
 const COST: readonly { name: string; phone: string; ai: ReactNode }[] = [
-  { name: 'Goes to', phone: 'Nobody', ai: <Who kind="typed" /> },
+  { name: 'Goes to', phone: 'Nobody', ai: <Who kind="typed" first /> },
   { name: 'What goes', phone: 'Nothing', ai: 'Your question and 3 squat days' },
   { name: 'Knows your own sets', phone: 'No', ai: 'Yes' },
   { name: 'Works offline', phone: 'Yes', ai: 'No' },
@@ -27,7 +27,7 @@ const MONTH: readonly { q: string; guide: string | null; ai: string; day: number
 export function V10({ start }: { start: string }) {
   const month = start === 'month', seed: Action[] = month ? [{ type: 'answer', kind: 'typed', answer: 'yes' }, { type: 'days', days: 30 }] : start === 'yes' ? [{ type: 'answer', kind: 'typed', answer: 'yes' }] : [];
   const [state, act] = useAic(...seed), [page, setPage] = useState<'both' | 'coach' | 'month'>(month ? 'month' : start === 'yes' ? 'coach' : 'both'), [side, setSide] = useState<Side>(start === 'ai' ? 'ai' : 'phone'), [q, setQ] = useState(start === 'none' ? MONTH[2].q : ASK);
-  const [text, setText] = useState(''), [turns, setTurns] = useState<readonly { q: string; ai: boolean }[]>([]), [open, setOpen] = useState<number | null>(month ? 0 : null), [flips, setFlips] = useState<Record<number, Side>>({}), [said, setSaid] = useState(false), skin = useSkin();
+  const [text, setText] = useState(''), [turns, setTurns] = useState<readonly { q: string; ai: boolean }[]>([]), [open, setOpen] = useState<number | null>(month ? 0 : null), [flips, setFlips] = useState<Record<number, Side>>({}), [said, setSaid] = useState(false), skin = useSkin(), roomy = useRoomy();
   useScreen(`${page}${side}${q}`);
   const yes = mayLeave(state, 'typed'), sample = MONTH.find((m) => m.q === q), answer = side === 'ai' ? sample?.ai ?? aiFor(q) : sample?.guide ?? NO_GUIDE;
   const choose = (a: 'yes' | 'no') => { act({ type: 'answer', kind: 'typed', answer: a }); setSaid(true); setPage('coach'); };
@@ -36,7 +36,7 @@ export function V10({ start }: { start: string }) {
   if (page === 'both') {
     return (
       <App home="coach">
-        <Screen testID="v10-both" tone={side === 'ai' ? skin.quiet : skin.paper} head={<Nav title="Coach" right={<Btn kind="link" label={q === ASK ? 'Another example' : 'First example'} onPress={() => setQ(q === ASK ? MONTH[2].q : ASK)} testID="other" />} />}
+        <Screen testID="v10-both" tone={side === 'ai' ? skin.quiet : skin.paper} head={<Nav title="Coach" right={<Btn kind="link" label="Next example" onPress={() => setQ(q === ASK ? MONTH[2].q : ASK)} testID="other" />} />}
           footer={<Pair no={{ label: 'Stay on this phone', onPress: () => choose('no'), testID: 'no' }} yes={{ label: 'Use AI for questions', onPress: () => choose('yes'), testID: 'yes' }} />}>
           <Title>{q}</Title>
           <View style={s.m16}><Flip side={side} onChange={setSide} testID="side" /></View>
@@ -66,7 +66,7 @@ export function V10({ start }: { start: string }) {
     <App home="coach">
       <Screen testID="v10-month" head={<Nav title="A month of AI answers" />}
         footer={said ? <Btn label="Back to Coach" onPress={() => setPage('coach')} testID="back-coach" /> : <Pair no={{ label: 'Go back to the guide', onPress: () => { act({ type: 'answer', kind: 'typed', answer: 'no' }); setSaid(true); }, testID: 'no' }} yes={{ label: 'Keep AI on', onPress: () => { act({ type: 'answer', kind: 'typed', answer: 'yes' }); setSaid(true); }, testID: 'yes' }} />}>
-        <View style={v.sum}><T r="stat">3 of 4</T><T style={s.fill}>questions also had an answer in the guide on this phone.</T></View>
+        <View style={[v.sum, roomy && v.sumRoomy]}><T r="stat">3 of 4</T><T style={!roomy && s.fill}>questions also had an answer in the guide on this phone.</T></View>
         {said ? <Undone text={yes ? 'AI stays on for questions.' : 'Questions stay on this phone from now on.'} onUndo={state.before ? () => { act({ type: 'undo' }); setSaid(false); } : undefined} /> : <T c="soft" style={s.m4}>You said yes on {dateOf(0)}. Open a question to compare.</T>}
         <View style={v.month}>
           {MONTH.map((m, i) => { const on = open === i, f = flips[i] ?? 'ai'; return (
@@ -87,5 +87,5 @@ const Flip = ({ side, onChange, testID }: { side: Side; onChange: (s: Side) => v
 
 const v = StyleSheet.create({
   answer: { marginTop: sp.s16, minHeight: k.answer }, costs: { marginTop: sp.s16, gap: sp.s8 }, cost: { flexDirection: 'row', gap: sp.s12 }, costName: { width: k.half }, turn: { marginTop: sp.s24, gap: sp.s12 },
-  sum: { flexDirection: 'row', alignItems: 'center', gap: sp.s16 }, month: { marginTop: sp.s12 }, row: { minHeight: k.button, flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingVertical: sp.s8 }, open: { gap: sp.s12, paddingBottom: sp.s12 },
+  sum: { flexDirection: 'row', alignItems: 'center', gap: sp.s16 }, sumRoomy: { flexDirection: 'column', alignItems: 'flex-start', gap: sp.s4 }, month: { marginTop: sp.s12 }, row: { minHeight: k.button, flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingVertical: sp.s8 }, open: { gap: sp.s12, paddingBottom: sp.s12 },
 });

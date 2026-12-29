@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AI, ASK, dateOf, guideFor, type Line } from './model';
-import { App, Btn, Composer, From, IconBtn, Mine, Nav, Pair, Screen, Show, s, T, Title, Undone, useAic, useEnv, useScreen, useSkin, Who } from './kit';
+import { App, Btn, Composer, From, IconBtn, Mine, Nav, Pair, Screen, Show, s, T, Title, Undone, useAic, useEnv, useRoomy, useScreen, useSkin, Who } from './kit';
 import { k, rad, sp } from './tokens';
 
 const WEIGHT = 'Is 60 kg right for me today?', HEELS = 'My heels lift at the bottom. What helps?';
@@ -19,7 +19,7 @@ type Offer = 'folded' | 'asked' | 'yes' | 'no' | 'quiet';
 export function V3({ start }: { start: string }) {
   const later = start === 'later', [state, act] = useAic(...(later ? [{ type: 'answer' as const, kind: 'typed' as const, answer: 'no' as const }, { type: 'days' as const, days: 30 }] : []));
   const [q, setQ] = useState<string | null>(start === 'start' || later ? null : start === 'nothing' ? 'Can I squat in socks?' : WEIGHT), [offer, setOffer] = useState<Offer>(start === 'offer' ? 'asked' : start === 'answer' ? 'yes' : start === 'no' ? 'no' : later ? 'quiet' : 'folded');
-  const [writing, setWriting] = useState(false), [text, setText] = useState(''), [set, setSet] = useState(2), [kg, setKg] = useState(60), [reps, setReps] = useState(6), [seen, setSeen] = useState(false), skin = useSkin(), low = useEnv().height < k.tall;
+  const [writing, setWriting] = useState(false), [text, setText] = useState(''), [set, setSet] = useState(2), [kg, setKg] = useState(60), [reps, setReps] = useState(6), [seen, setSeen] = useState(false), skin = useSkin(), low = useEnv().height < k.tall, tight = useRoomy() && low;
   useScreen(`${q}${offer}`);
   const ask = (x: string) => { setQ(x); setWriting(false); setText(''); setSeen(false); setOffer(state.grants.typed.answer === 'no' ? 'quiet' : 'folded'); };
   const yes = () => { act({ type: 'send', approved: true, pack: { kind: 'typed', title: q ?? '', lines: [q ?? '', GOES[1].text], use: 'one answer' } }); setOffer('yes'); };
@@ -27,10 +27,10 @@ export function V3({ start }: { start: string }) {
 
   return (
     <App home="workout">
-      <Screen testID="v3" follow={`${offer}${q}`} head={<Nav title="Back squat" right={q || writing ? <Btn kind="link" label="Back to the cue" onPress={() => { setQ(null); setWriting(false); }} testID="close-ask" /> : null} />}
+      <Screen testID="v3" pin follow={`${offer}${q}`} head={<Nav title="Back squat" right={q || writing ? <Btn kind="link" label="Close" onPress={() => { setQ(null); setWriting(false); }} testID="close-ask" /> : null} />}
         footer={
           <View style={[v.dock, { backgroundColor: skin.panel, borderColor: skin.quiet }]} testID="v3-dock">
-            <View style={v.set}><T r="strong">{set > 3 ? 'All three sets logged' : `Set ${set} of 3`}</T><T c="soft">Target 6 reps</T></View>
+            {tight ? null : <View style={v.set}><T r="strong">{set > 3 ? 'All three sets logged' : `Set ${set} of 3`}</T><T c="soft">Target 6 reps</T></View>}
             <View style={s.row}>
               <Step label="kg" value={kg} onLess={() => setKg(Math.max(0, kg - 2.5))} onMore={() => setKg(kg + 2.5)} />
               <Step label="reps" value={reps} onLess={() => setReps(Math.max(0, reps - 1))} onMore={() => setReps(reps + 1)} />

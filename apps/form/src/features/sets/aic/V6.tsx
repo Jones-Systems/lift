@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { aiFor, ASK, ASK_WARM, count, dateOf, DELETE_NOTE, guideFor, mayLeave, NO_GUIDE, USE, weekday, type Entry, type Kind, type Package } from './model';
-import { App, Btn, Composer, From, IconBtn, Mine, Nav, Note, Pair, Screen, Show, s, T, Title, Undone, useAic, useEnv, useScreen, useSkin, Who } from './kit';
+import { App, Btn, Composer, From, IconBtn, Mine, Nav, Note, Pair, Screen, Show, s, T, Title, Undone, useAic, useEnv, useRoomy, useScreen, useSkin, Who } from './kit';
 import { k, rad, sp } from './tokens';
 
 const PAST: readonly { ago: number; pack: Package; time: string }[] = [
@@ -25,7 +25,7 @@ export function V6({ start }: { start: string }) {
   const [state, act] = useAic(...(busy ? PAST.flatMap(({ ago, pack, time }) => [{ type: 'days' as const, days: -ago }, { type: 'send' as const, approved: true, pack, time }, { type: 'days' as const, days: ago }]) : []), ...(busy ? [{ type: 'answer' as const, kind: 'typed' as const, answer: later ? 'no' as const : 'yes' as const }] : []), ...(later ? [{ type: 'days' as const, days: 30 }] : []));
   const months = later ? [NOVEMBER, DECEMBER, JANUARY] : [NOVEMBER, DECEMBER], last = months.length - 1;
   const [page, setPage] = useState<'recap' | 'book' | 'coach'>(['start', 'later'].includes(start) ? 'recap' : 'book'), [month, setMonth] = useState(start === 'empty' ? 0 : last), [open, setOpen] = useState<number | null>(start === 'entry' ? 1 : null), [text, setText] = useState('');
-  const [held, setHeld] = useState<string | null>(busy ? null : ASK), [turns, setTurns] = useState<readonly { q: string; ai: boolean }[]>([]), [said, setSaid] = useState<string | null>(null), skin = useSkin(), low = useEnv().height < k.tall;
+  const [held, setHeld] = useState<string | null>(busy ? null : ASK), [turns, setTurns] = useState<readonly { q: string; ai: boolean }[]>([]), [said, setSaid] = useState<string | null>(null), skin = useSkin(), low = useEnv().height < k.tall, roomy = useRoomy();
   useScreen(`${page}${month}${open}`);
   const of = (m: Month) => (m === NOVEMBER ? [] : state.log.filter((e) => (m === JANUARY ? e.day > 2 : e.day <= 2))), now = months[month], list = of(now), left = list.length, unsure = list.filter((e) => e.status === 'unsure').length;
   const book = () => { setMonth(last); setPage('book'); }, pack = (q: string): Package => ({ kind: 'typed', title: 'A question about today', lines: [q], use: 'one answer' });
@@ -66,7 +66,7 @@ export function V6({ start }: { start: string }) {
   }
   return (
     <App home="progress">
-      <Screen testID="v6-book" head={<Nav back={{ label: 'Progress', onPress: () => setPage('recap') }} right={
+      <Screen testID="v6-book" head={<Nav back={{ label: roomy ? 'Back' : 'Progress', onPress: () => setPage('recap') }} right={
         <View style={v.months}>
           <IconBtn icon="chevron-left" label="Month before" onPress={() => { setMonth(Math.max(0, month - 1)); setOpen(null); }} disabled={month === 0} color={month === 0 ? skin.deep : skin.ink} testID="month-less" /><T r="strong">{now.name}</T>
           <IconBtn icon="chevron-right" label="Month after" onPress={() => { setMonth(Math.min(last, month + 1)); setOpen(null); }} disabled={month === last} color={month === last ? skin.deep : skin.ink} testID="month-more" />

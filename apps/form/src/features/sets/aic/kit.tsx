@@ -32,9 +32,9 @@ export function T({ r = 'body', c, style, ...rest }: TProps) {
 }
 export const Title = ({ children, r = 'title', style }: { children: ReactNode; r?: Role; style?: StyleProp<TextStyle> }) => <T r={r} accessibilityRole="header" style={style}>{children}</T>;
 /** Who receives one kind of thing. The name is not decided, so it is marked as a gap wherever it appears. */
-export function Who({ kind }: { kind: Kind }) {
-  const skin = useSkin();
-  return <>{RECEIVER[kind]} <Text style={[s.gap, { backgroundColor: skin.mark, textDecorationColor: skin.edge }]}>{TO_CONFIRM}</Text></>;
+export function Who({ kind, first }: { kind: Kind; /** Starts a line, so it takes a capital. */ first?: boolean }) {
+  const skin = useSkin(), name = RECEIVER[kind] ?? '';
+  return <>{first ? name.charAt(0).toUpperCase() + name.slice(1) : name} <Text style={[s.gap, { backgroundColor: skin.mark, textDecorationColor: skin.edge }]}>{TO_CONFIRM}</Text></>;
 }
 
 /* ---------------- motion ---------------- */
@@ -153,18 +153,20 @@ function TabBar() {
     </View>
   );
 }
-export function Screen({ children, footer, head, tone, tabs = true, scroll = true, testID, follow }: {
-  children: ReactNode; footer?: ReactNode; head?: ReactNode; tone?: string; tabs?: boolean; scroll?: boolean; testID?: string; /** When this changes, the page follows to its end, as a conversation does. */ follow?: unknown;
+export function Screen({ children, footer, head, tone, tabs = true, scroll = true, testID, follow, pin }: {
+  children: ReactNode; footer?: ReactNode; /** Keeps the footer in place even when large text leaves little room, as a set's controls must be. */ pin?: boolean; head?: ReactNode; tone?: string; tabs?: boolean; scroll?: boolean; testID?: string; /** When this changes, the page follows to its end, as a conversation does. */ follow?: unknown;
 }) {
   const { skin, top, bottom, height, calm } = useEnv(), ref = useRef<ScrollView>(null), was = useRef(follow);
   useEffect(() => { if (was.current === follow) return undefined; was.current = follow; const h = setTimeout(() => ref.current?.scrollToEnd({ animated: !calm }), k.settle); return () => clearTimeout(h); }, [follow, calm]);
-  const body = <View style={[s.pad, !scroll && s.fill]}>{children}</View>;
+  // Large text on a small phone: the answers come after the words they are about, so nothing covers what has to be read first.
+  const after = useRoomy() && height < k.tall && scroll && !pin && !!footer;
+  const body = <View style={[s.pad, !scroll && s.fill]}>{children}{after ? <View style={s.after}>{footer}</View> : null}</View>;
   return (
     <Ground color={tone ?? skin.paper}>
       <View testID={testID} style={[s.fill, { paddingTop: top }]}>
         {head}
         {scroll ? <ScrollView ref={ref} style={s.fill} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{body}</ScrollView> : body}
-        {footer ? <View style={[s.pad, s.footer, !tabs && { paddingBottom: Math.max(bottom, sp.s12) }]}>{footer}</View> : null}
+        {footer && !after ? <View style={[s.pad, s.footer, !tabs && { paddingBottom: Math.max(bottom, sp.s12) }]}>{footer}</View> : null}
         {tabs ? <TabBar /> : null}
       </View>
       {height >= k.tall ? <SimulatedChrome /> : null}
@@ -252,7 +254,7 @@ export function useScreen(step: string) {
 export const s = StyleSheet.create({
   fill: { flex: 1 }, hidden: { display: 'none' }, shrink: { flexShrink: 1 }, middle: { textAlign: 'center' }, dim: { opacity: k.pressed }, faded: { opacity: k.faded }, even: { flex: 1 }, struck: { textDecorationLine: 'line-through' },
   gap: { textDecorationLine: 'underline', textDecorationStyle: 'dotted' },
-  row: { flexDirection: 'row', gap: sp.s12 }, col: { gap: sp.s12 }, pad: { paddingHorizontal: k.gutter }, scroll: { flexGrow: 1, paddingBottom: sp.s24 }, footer: { paddingTop: sp.s8, paddingBottom: sp.s12, gap: sp.s12 },
+  row: { flexDirection: 'row', gap: sp.s12 }, col: { gap: sp.s12 }, pad: { paddingHorizontal: k.gutter }, scroll: { flexGrow: 1, paddingBottom: sp.s24 }, after: { marginTop: sp.s24, gap: sp.s12 }, footer: { paddingTop: sp.s8, paddingBottom: sp.s12, gap: sp.s12 },
   button: { minHeight: k.button, borderRadius: rad.button, paddingHorizontal: sp.s16, paddingVertical: sp.s12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp.s8 },
   link: { minHeight: k.target, minWidth: k.target, flexDirection: 'row', alignItems: 'center', gap: sp.s8, alignSelf: 'flex-start' },
   pill: { minHeight: k.target, borderRadius: rad.message, borderWidth: k.line, paddingHorizontal: sp.s16, paddingVertical: sp.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp.s8, alignSelf: 'flex-start' },
