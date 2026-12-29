@@ -2,7 +2,7 @@
 // the tape goes, and every second length sets up another exercise, so the person can stop as soon as they have enough.
 // Pattern: a tailor's card, one measurement called out and written down at a time.
 import { useReducer, useState } from 'react';
-import { CHANGE, clipOf, fromTape, inWords, lengthProblem, offered, reduce, start, TAPE, type Built, type ChangeId, type Lengths, type RatioId } from './data';
+import { CHANGE, clipOf, fromTape, inWords, lengthProblem, offered, reduce, start, TAPE, verdict, type Built, type ChangeId, type Lengths, type RatioId } from './data';
 import { Btn, Changed, Icon, Link, Person, Sample, Tabs, Top, useFlow } from './kit';
 import { Cant, Forget, Pair, Shoot, Take } from './parts';
 import { FRONT, type Joint } from './person';
@@ -41,7 +41,7 @@ function One({ id, n, old, onBack, onNext, onPhotos }: { id: Ask; n: number; old
   const next = () => { setTried(true); if (text.trim() && !wrong) onNext(Number(text.replace(',', '.')) * (unit === 'in' ? 2.54 : 1)); };
   return (
     <div className="view"><style>{CSS}</style>
-      <Person className="v4fig" label={`Where the tape goes: ${t.how.toLowerCase()}`} clip={clipOf('front')} at={0} room="quiet" framing={arm ? { ...FRONT, zoom: 1.9, side: 0.42, up: 0.48 } : { ...FRONT, zoom: 1.12, side: 0.1, up: id === 'leg' ? -0.12 : 0 }} marks={[{ kind: 'limb', joints: WHERE[id], color: ink.line }, ...WHERE[id].filter((_, i, a) => i === 0 || i === a.length - 1).map((j) => ({ kind: 'dot' as const, at: j, color: ink.line }))]}><button type="button" className="round on x v4back" aria-label="Back" onClick={onBack}><Icon name="chevron-left" /></button></Person>
+      <Person className="v4fig" label={`Where the tape goes: ${t.how.toLowerCase()}`} clip={clipOf('front')} at={0} room="quiet" framing={arm ? { ...FRONT, zoom: 1.9, side: -0.42, up: 0.48 } : { ...FRONT, zoom: 1.08, up: id === 'leg' ? -0.12 : 0 }} marks={[{ kind: 'limb', joints: WHERE[id], color: ink.line }, ...WHERE[id].filter((_, i, a) => i === 0 || i === a.length - 1).map((j) => ({ kind: 'dot' as const, at: j, color: ink.line }))]}><button type="button" className="round on x v4back" aria-label="Back" onClick={onBack}><Icon name="chevron-left" /></button></Person>
       <div className="scroll v4one"><p className="soft">Length {n} of 2</p><h1 className="h1">{t.name}</h1><p className="lead">{t.how}.</p>
         <div className="v4in"><span className="field"><input type="text" inputMode="decimal" aria-label={t.name} aria-invalid={tried && !!wrong} value={text} onChange={(e) => { setText(e.target.value); setTried(false); }} /><em>{unit}</em></span><Link onClick={() => setUnit(unit === 'cm' ? 'in' : 'cm')}>Use {unit === 'cm' ? 'inches' : 'cm'}</Link></div>
         {tried && wrong ? <p className="wrong" role="alert">{wrong}</p> : <p className="soft">{id === 'leg' ? 'Lift your knee to find the crease of your hip.' : 'Close is good enough. You’ll get a range, not one number.'}</p>}
@@ -56,7 +56,7 @@ function Found({ built, from, ids, using, onUse, onStop, onFix, onMore, onDone }
     <div className="view"><style>{CSS}</style><Top onBack={onDone} back="Close" />
       <div className="scroll v4found"><h1 className="h1">{suits.length ? `${CHANGE[suits[0]].short}, to start with` : r ? 'Keep what you have' : 'Can’t tell yet'}</h1>
         {r ? <div className="v4card"><Pair id={from} range={r} /><p>{inWords(from, r)}</p><Link className="left" onClick={onFix}>Fix a length</Link></div> : <p>One of the two lengths is missing.</p>}
-        {suits.length ? suits.map((id) => <Take key={id} id={id} on={using.includes(id)} onUse={() => onUse(id)} onStop={() => onStop(id)} />) : r ? <p>These lengths don’t point to a different setup. That’s a fine answer.</p> : null}
+        {suits.length ? suits.map((id) => <Take key={id} id={id} on={using.includes(id)} onUse={() => onUse(id)} onStop={() => onStop(id)} />) : r ? <p>{verdict(built, from) === 'fine' ? 'These lengths suit the setup you have.' : 'These lengths are too close to call. Go by what feels better.'}</p> : null}
         {onMore ? <button type="button" className="v4more" onClick={onMore}><span><b>Two more lengths, two more exercises</b><span className="soft">Your arms, for presses</span></span><Icon name="chevron-right" /></button> : <Cant />}
         <Btn onClick={onDone}>{onMore ? 'That’s enough for today' : 'Done'}</Btn><Sample className="mid" /></div>
     </div>

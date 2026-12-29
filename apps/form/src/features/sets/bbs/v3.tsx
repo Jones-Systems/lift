@@ -2,7 +2,7 @@
 // and tells them what to do in large words; they see a camera, never a result. Alone is always one tap away.
 // Pattern: asking a passer-by to take your picture, with the framing already set so they only have to press.
 import { useReducer, useState } from 'react';
-import { CHANGE, clipOf, offered, reduce, SAMPLE, start, WORDS, type Built, type ChangeId } from './data';
+import { CHANGE, clipOf, offered, reduce, SAMPLE, start, verdict, WORDS, type Built, type ChangeId } from './data';
 import { Btn, Changed, Choices, Icon, Link, Person, Sample, Tabs, Top, useFlow } from './kit';
 import { Cant, Forget, Pose, Ratio, Shoot, Take, Tape } from './parts';
 import { FRONT } from './person';
@@ -30,7 +30,7 @@ export function V3() {
       <p className="strong">After measuring, the photos should be</p><Choices label="After measuring" value={keep} onPick={setKeep} options={[{ id: 'no', text: 'Deleted' }, { id: 'yes', text: 'Kept on this phone' }]} /><Btn onClick={() => measured(SAMPLE.both, keep === 'yes')}>It’s me again</Btn></div></div>
   );
   if (at === 'who') return (
-    <div className="view"><style>{CSS}</style><Top onBack={back} /><div className="scroll v3pad"><h1 className="h1">Is anyone with you?</h1><p className="lead">With someone holding the phone it takes under a minute. They only see the camera, never your result.</p>
+    <div className="view"><style>{CSS}</style><Top onBack={back} /><div className="scroll v3pad"><h1 className="h1">Is anyone with you?</h1><p className="lead">It’s easier with someone holding the phone. They only see the camera, never your result.</p>
       <Btn onClick={() => go('helper')}>Yes, I’ll hand them the phone</Btn><Btn tone="quiet" onClick={() => go('alone')}>No, I’ll prop it up</Btn><Link onClick={() => go('tape')}>I’d rather use a tape measure</Link><div className="grow" /><p className="soft">{WORDS.wear} {WORDS.photos}</p><Cant /></div></div>
   );
   if (at === 'result' && s.built) {
@@ -39,9 +39,9 @@ export function V3() {
       <div className="view"><style>{CSS}</style>
         {c?.lifts ? <Pose key={`${id}${on}`} className="v3pose" moving lift={c.lifts[1]} label={c.after} yaw={id === 'press' ? 0.2 : 0.6} /> : <Top onBack={() => go('later')} back="Close" />}
         <div className="scroll v3pad"><p className="soft">{id ? `${i + 1} of ${ids.length} to try` : 'Two photos, no changes'}</p>
-          {id ? <Take id={id} on={on} onUse={() => act({ type: 'use', id })} onStop={() => act({ type: 'stop', id })} use="Try this" /> : <><h1 className="h1">Nothing to change</h1><p>The range is too wide to suggest anything from. That’s a fine answer.</p></>}
+          {id ? <Take id={id} on={on} onUse={() => act({ type: 'use', id })} onStop={() => act({ type: 'stop', id })} use="Try this" tone="main" /> : <><h1 className="h1">Nothing to change</h1><p>{verdict(s.built, 'legs') === 'fine' ? 'What you have now suits how you’re built.' : 'The range is too wide to suggest anything from. That’s a fine answer.'}</p></>}
           {s.built ? <Ratio id={c?.from ?? 'legs'} built={s.built} onType={() => go('tape')} /> : null}
-          <div className="grow" /><Btn onClick={() => (i < ids.length - 1 ? setI(i + 1) : go('later'))}>{i < ids.length - 1 ? 'Next one' : 'Done'}</Btn><Sample className="mid" /></div>
+          <div className="grow" /><Btn tone={id && !on ? 'quiet' : 'main'} onClick={() => (i < ids.length - 1 ? setI(i + 1) : go('later'))}>{i < ids.length - 1 ? 'Next one' : 'Done'}</Btn><Sample className="mid" /></div>
       </div>
     );
   }
@@ -54,7 +54,7 @@ export function V3() {
         <Pose className="clip v3hero" lift={s.using.includes('squat') ? 'squat-4' : 'front'} yaw={s.using.includes('squat') ? 0.6 : 0} label="The 3D person" zoom={0.96} />
         {later ? <><p className="lead">Set up for how you’re built since {s.built!.when}.</p>{s.using.length ? s.using.map((id) => <div key={id} className="v3line"><span><b>{CHANGE[id].exercise}</b><span className="soft">{CHANGE[id].after}</span></span><button type="button" className="undo" onClick={() => act({ type: 'stop', id })}><Icon name="undo-2" size={18} />Undo</button></div>) : <p className="soft">You’re not using any suggestions.</p>}
           <div className="spread"><Link className="left" onClick={() => { setI(0); go('result'); }}>See all {ids.length}</Link><Link onClick={() => go('who')}>Measure again</Link></div><Forget using={s.using.length} gone={false} kept={s.keepPhotos} onDelete={(settings) => act({ type: 'delete', settings })} onUndo={() => undefined} /></>
-          : <><p className="lead">The same squat doesn’t suit every body. Two photos tell Form roughly how you’re built, so your stance and grip can start closer.</p><Btn onClick={() => go('who')}>Take two photos</Btn></>}
+          : <><p className="lead">The same squat doesn’t suit everyone. Two photos tell Form roughly how you’re built, so your stance and grip can start closer.</p><Btn onClick={() => go('who')}>Take two photos</Btn></>}
       </div>
       <Tabs on="progress" onHome={() => go('you')} />
     </div>

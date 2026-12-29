@@ -2,7 +2,7 @@
 // the person moves it until it feels right, so the sheet at the end holds their choices, not a machine's verdict.
 // Pattern: a bike shop's fitting, where measuring only decides where to begin and the rider decides where to stop.
 import { useReducer, useState, type ReactNode } from 'react';
-import { CHANGE, offered, reduce, SAMPLE, start, WORDS, type Built, type LiftId, type RatioId } from './data';
+import { CHANGE, offered, reduce, SAMPLE, start, verdict, WORDS, type Built, type LiftId, type RatioId } from './data';
 import { Btn, Changed, Icon, Link, Pain, Round, Sample, Tabs, Top, useFlow } from './kit';
 import { Cant, Forget, Pose, Ratio, Shoot, Tape } from './parts';
 
@@ -84,7 +84,7 @@ function Station({ stop, i, value, begin: first, built, onChange, onBack, onNext
         <p>{st.feel}</p>
         {moved ? <Changed onUndo={() => onChange(first)}>You moved it from “{st.says(first).toLowerCase()}”</Changed>
           : <div><button type="button" className="v5why" aria-expanded={why} onClick={() => setWhy(!why)}><span>{!sure ? 'Beginning where you were' : first === BEFORE[stop] ? 'Nothing suggested here' : 'Why Form begins here'}</span><Icon name={why ? 'chevron-up' : 'chevron-down'} size={18} /></button>
-            {why ? <div className="in">{!sure ? <p className="soft">No photos or lengths, so there’s nothing to suggest from. Your own feel is enough.</p> : first === BEFORE[stop] ? <p className="soft">The range was too wide to suggest a change, so it begins where you were.</p> : <><p className="soft">{st.why} {WORDS.starting}</p><Ratio id={st.from} built={built!} /></>}</div> : null}</div>}
+            {why ? <div className="in">{!sure ? <p className="soft">No photos or lengths, so there’s nothing to suggest from. Your own feel is enough.</p> : first === BEFORE[stop] ? <p className="soft">{verdict(built, st.from) === 'fine' ? 'What you had suits how you’re built.' : 'The range was too wide to suggest a change.'} So it begins where you were.</p> : <><p className="soft">{st.why} {WORDS.starting}</p><Ratio id={st.from} built={built!} /></>}</div> : null}</div>}
         <div className="grow" /><Btn onClick={onNext}>{i < 2 ? 'This feels right' : 'Finish the fitting'}</Btn>
         <div className="spread">{stop === 'seat' ? <span /> : <Link className="left" onClick={onPain}>Something hurts</Link>}{built ? <Sample /> : null}</div>
       </div>
@@ -93,7 +93,7 @@ function Station({ stop, i, value, begin: first, built, onChange, onBack, onNext
 }
 
 const CSS = `
-.bbs .v5pad{padding-top:14px;gap:14px}.bbs .v5today{padding-top:max(38px,env(safe-area-inset-top));gap:12px}
+.bbs .v5pad{padding-top:14px;gap:14px}.bbs .v5pad .soft+.h1{margin-top:4px}.bbs .v5today{padding-top:max(38px,env(safe-area-inset-top));gap:12px}
 .bbs .v5work{display:flex;align-items:center;justify-content:space-between;min-height:56px}.bbs .v5work span{display:block}
 .bbs .v5hero{flex:1 1 200px;min-height:180px}.bbs .v5fig,.bbs .v5seat{flex:0 0 43%}.bbs .v5back{left:16px;right:auto}
 .bbs .v5seat{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:var(--tint)}.bbs .v5seat .h1{font-size:104px;line-height:1}

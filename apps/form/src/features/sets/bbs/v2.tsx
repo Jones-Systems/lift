@@ -12,7 +12,7 @@ type Round3 = { move: string; ask: string; lifts: readonly [LiftId, LiftId]; nam
 const ROUNDS: readonly Round3[] = [
   { move: 'Two slow squats each way', ask: 'Which let you sit down more easily?', lifts: ['squat-1', 'squat-4'], names: ['Feet under hips', 'A hand wider'], keep: ['Feet under your hips', 'Feet a hand wider', 'Feet as you had them'], yaw: 0.5 },
   { move: 'Two more, from the side', ask: 'Which kept your chest higher?', lifts: ['squat-2', 'squat-5'], names: ['Toes ahead', 'Toes turned out'], keep: ['Toes straight ahead', 'Toes turned out', 'Toes as you had them'], yaw: 1.35 },
-  { move: 'Now two presses, empty hands or a light bar', ask: 'Which felt stronger overhead?', lifts: ['press-1', 'press-5'], names: ['At your shoulders', 'A thumb wider'], keep: ['Hands at your shoulders', 'Hands a thumb wider', 'Hands as you had them'], yaw: 0 },
+  { move: 'Now two presses with a light bar', ask: 'Which felt stronger overhead?', lifts: ['press-1', 'press-5'], names: ['At your shoulders', 'A thumb wider'], keep: ['Hands at your shoulders', 'Hands a thumb wider', 'Hands as you had them'], yaw: 0 },
 ];
 
 export function V2() {
@@ -59,7 +59,7 @@ export function V2() {
         {set ? <><Kept picks={picks} onChange={(i) => go((['try', 'round2', 'round3'] as const)[i])} />
           <button type="button" className="v2more" onClick={() => go(s.built ? 'head' : 'shoot')}><span><b>{s.built ? 'Leg press and bench press' : 'Want a head start on other exercises?'}</b><span className="soft">{s.built ? 'From your two photos' : 'Two photos can suggest a seat and a grip. Optional.'}</span></span><Icon name="chevron-right" /></button>
           <div className="spread"><Link className="left" onClick={() => go('try')}>Try the three again</Link><Link icon="trash" onClick={() => { setUndone(picks); setPicks([]); }}>Delete answers</Link></div></>
-          : <><p className="lead">Looks easy for some people and awkward for others. Often it’s only how they stand.</p><p className="soft">Try two ways, say which felt better. Three rounds, about four minutes. No photo, nothing measured.</p><div className="grow" /><Btn onClick={() => { setUndone(null); go('try'); }}>Find how I squat</Btn></>}
+          : <><p className="lead">Looks easy for some people and awkward for others. Often it’s only how they stand.</p><p className="soft">Try two ways, say which felt better. Three short rounds. No photo, nothing measured.</p><div className="grow" /><Btn onClick={() => { setUndone(null); go('try'); }}>Find how I squat</Btn></>}
       </div>
       <Tabs on="workout" onHome={() => go('home')} />
     </div>
@@ -76,7 +76,7 @@ function Two({ n, r, onBack, onPick, onPain }: { n: number; r: Round3; onBack: (
       <p className="mid soft pad">{r.move}</p>
       <div className="v2two">{r.lifts.map((lift, i) => (
         <button type="button" key={lift} aria-pressed={on === i} className={on === i ? 'on' : ''} onClick={() => setOn(i as 0 | 1)}>
-          <Pose className="v2fig" lift={lift} clock={play.clock} room={on === i ? 'tint' : 'paper'} label={`${i ? 'That way' : 'This way'}: ${r.names[i]}`} yaw={r.yaw} zoom={1.06} />
+          <Pose className="v2fig" lift={lift} clock={play.clock} room={on === i ? 'tint' : 'paper'} label={`${i ? 'That way' : 'This way'}: ${r.names[i]}`} yaw={r.yaw} zoom={1.62} />
           <span className="v2name"><b>{i ? 'That way' : 'This way'}</b><span>{r.names[i]}</span></span>
         </button>
       ))}</div>

@@ -46,14 +46,14 @@ export function Pose({ lift, label, moving = false, room = 'quiet', yaw = 0.62, 
 /* ---------------- a change ---------------- */
 
 /** One change to one exercise: take it, or take it back, in the same spot. */
-export function Take({ id, on, onUse, onStop, children, use = 'Use this' }: { id: ChangeId; on: boolean; onUse: () => void; onStop: () => void; children?: ReactNode; use?: string }) {
+export function Take({ id, on, onUse, onStop, children, use = 'Use this', tone = 'quiet' }: { tone?: 'main' | 'quiet'; id: ChangeId; on: boolean; onUse: () => void; onStop: () => void; children?: ReactNode; use?: string }) {
   const c = CHANGE[id];
   return (
     <div className={`take ${on ? 'on' : ''}`}>
       <p className="strong">{c.exercise}, {c.part.toLowerCase()}</p>
       <p className="h2">{on ? c.after : c.short}</p>
       <p className="soft">{on ? `Was: ${c.before.toLowerCase()}` : c.why}</p>{children}
-      {on ? <Changed onUndo={onStop}>In your plan</Changed> : <Btn tone="quiet" onClick={onUse}>{use}</Btn>}
+      {on ? <Changed onUndo={onStop}>In your plan</Changed> : <Btn tone={tone} onClick={onUse}>{use}</Btn>}
     </div>
   );
 }
@@ -125,7 +125,7 @@ export function Tape({ onDone, only = PAIRS.map((p) => p.ratio), action = 'Use t
           {built.ratios[p.ratio] ? <p className="in result">{inWords(p.ratio, built.ratios[p.ratio]!)}</p> : null}
         </section>
       ))}
-      <Btn disabled={!any} onClick={() => onDone(built)}>{any ? action : 'Type any two that go together'}</Btn>
+      <Btn disabled={!any} onClick={() => onDone(built)}>{any ? action : only.length === 1 ? 'Type both lengths' : 'Type any two that go together'}</Btn>
     </div>
   );
 }

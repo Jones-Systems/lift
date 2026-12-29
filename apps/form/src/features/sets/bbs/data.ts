@@ -77,12 +77,15 @@ export const CHANGE: Record<ChangeId, Change> = {
     why: 'With a dumbbell in each hand, your elbows can find their own path.', feel: 'Do your shoulders feel freer?' },
 };
 export const CHANGES = Object.keys(CHANGE) as ChangeId[];
-/** Offered only when the whole range is past the rule. */
-export function offered(b: Built | null): ChangeId[] {
-  if (!b) return [];
-  const { legs, arm } = b.ratios, long = !!legs && legs[1] < RULES.longLegsTorsoToLegBelow, upper = !!arm && arm[0] > RULES.longUpperArmAbove;
-  return CHANGES.filter((id) => (CHANGE[id].from === 'legs' ? long : upper));
+export type Verdict = 'change' | 'fine' | 'unknown';
+/** A range that sits on both sides of a rule can't tell. Only a range wholly past it suggests a change. */
+export function verdict(b: Built | null, id: RatioId): Verdict {
+  const r = b?.ratios[id]; if (!r) return 'unknown';
+  if (id === 'legs') return r[1] < RULES.longLegsTorsoToLegBelow ? 'change' : r[0] >= RULES.longLegsTorsoToLegBelow ? 'fine' : 'unknown';
+  if (id === 'arm') return r[0] > RULES.longUpperArmAbove ? 'change' : r[1] <= RULES.longUpperArmAbove ? 'fine' : 'unknown';
+  return 'fine';
 }
+export const offered = (b: Built | null): ChangeId[] => CHANGES.filter((id) => verdict(b, CHANGE[id].from) === 'change');
 
 /* ---------------- a tape measure instead ---------------- */
 

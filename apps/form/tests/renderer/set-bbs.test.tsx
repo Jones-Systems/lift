@@ -3,7 +3,7 @@
 import { describe, expect, test } from '@jest/globals';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CHANGE, CHANGES, fromTape, inWords, lengthProblem, LIFT_FILES, offered, RATIO, reduce, SAMPLE, start, TAPE, VERSIONS, WORDS } from '../../src/features/sets/bbs/data';
+import { CHANGE, CHANGES, fromTape, inWords, lengthProblem, LIFT_FILES, offered, RATIO, reduce, SAMPLE, start, TAPE, verdict, VERSIONS, WORDS } from '../../src/features/sets/bbs/data';
 import { parseExercise } from '../../src/features/shared/figure3d/exercise';
 import { findGalleryPage } from '../../src/gallery/registry';
 import { collectStrings, findProhibitedClaims } from '../../src/pose/copy';
@@ -18,6 +18,7 @@ describe('body proportions set', () => {
     expect(offered(SAMPLE.both)).toEqual(['squat', 'legpress', 'press', 'bench']);
     // Without the side photo the leg range reaches both sides of the line, so nothing about legs is suggested.
     expect(offered(SAMPLE.front)).toEqual(['press', 'bench']);
+    expect([verdict(SAMPLE.front, 'legs'), verdict(fromTape({ leg: 80, torso: 52 }), 'legs'), verdict(null, 'legs')]).toEqual(['unknown', 'fine', 'unknown']);
     expect(offered({ ...SAMPLE.both, ratios: { legs: null, arm: null, span: null, frame: null } })).toEqual([]);
   });
 

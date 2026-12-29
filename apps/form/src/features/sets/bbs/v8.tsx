@@ -2,7 +2,7 @@
 // scanned page. Every number moves with the dots, and a dot nobody can be sure of is switched off instead of guessed.
 // Pattern: a document scanner's draggable corners. The machine's guess is visible, so it can be fixed.
 import { useEffect, useMemo, useReducer, useRef, useState, type PointerEvent } from 'react';
-import { CHANGE, clipOf, num, offered, RATIO, reduce, SAMPLE, start, WORDS, type Action, type Built, type Range, type RatioId, type State } from './data';
+import { CHANGE, clipOf, num, offered, RATIO, reduce, SAMPLE, start, verdict, WORDS, type Action, type Built, type Range, type RatioId, type State } from './data';
 import { Btn, Changed, Icon, Link, Person, Round, Sample, Tabs, Top, useFlow } from './kit';
 import { Cant, Forget, Pair, Pose, Shoot, Tape } from './parts';
 import { FRONT, studio, type Joint } from './person';
@@ -52,7 +52,7 @@ export function V8() {
           <h2 className="h2">Proportions</h2>
           {s.built ? <><div className="v8quick">{(['legs', 'arm', 'span', 'frame'] as const).map((id) => <div key={id}><span className="soft small">{RATIO[id].name}</span><b className="num">{s.built!.ratios[id] ? num(s.built!.ratios[id]!) : 'Can’t tell'}</b></div>)}</div>
             <p className="soft">Measured {s.built.when}. {using ? `${using} ${using === 1 ? 'setting comes' : 'settings come'} from it.` : 'No settings use it yet.'}</p><Btn onClick={() => go('result')}>See what it changes</Btn><Link onClick={() => go('shoot')}>Measure again</Link></>
-            : <><Pose className="clip v8pic" lift="front" label="The 3D person, facing you with arms out" yaw={0} zoom={0.95} room="tint" /><p>Torso, legs and arms differ from person to person, and stance, grip and seat height should follow. Two photos give a rough range for each.</p><Btn onClick={() => go('shoot')}>Measure from two photos</Btn><Link onClick={() => go('tape')}>I have a tape measure</Link></>}
+            : <><Pose className="clip v8pic" lift="front" label="The 3D person, facing you with arms out" yaw={0} zoom={0.95} room="steel" /><p>Torso, legs and arms differ from person to person, and stance, grip and seat height should follow. Two photos give a rough range for each.</p><Btn onClick={() => go('shoot')}>Measure from two photos</Btn><Link onClick={() => go('tape')}>I have a tape measure</Link></>}
           {s.before ? <Forget using={0} gone onDelete={() => undefined} onUndo={() => act({ type: 'undo-delete' })} /> : null}
         </section>
       </div>
@@ -71,7 +71,7 @@ function Result({ s, act, go }: { s: State; act: (a: Action) => void; go: (to: '
       <div className="scroll v8pad">
         <div className="v8rows">{(['legs', 'arm', 'span', 'frame'] as const).map((id) => { const r = b.ratios[id], mine = ids.filter((c) => CHANGE[c].from === id), isOpen = open === id; return (
           <section key={id} className={isOpen ? 'open' : ''}>
-            <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : id)}><span>{RATIO[id].name}<em className="soft small">{r ? (mine.length ? `${mine.length} to try` : id === 'legs' ? 'Too wide to suggest from' : 'Nothing to change') : 'Points hidden'}</em></span><b className="num">{r ? num(r) : 'Can’t tell'}</b></button>
+            <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : id)}><span>{RATIO[id].name}<em className="soft small">{r ? (mine.length ? `${mine.length} to try` : verdict(b, id) === 'unknown' ? 'Too wide to suggest from' : 'Nothing to change') : 'Points hidden'}</em></span><b className="num">{r ? num(r) : 'Can’t tell'}</b></button>
             {isOpen ? <div className="in v8open">{r ? <Pair id={id} range={r} /> : <p className="soft">That’s a fine answer. Nothing waits for it.</p>}
               {mine.map((c) => { const on = s.using.includes(c), ch = CHANGE[c]; return <div key={c} className="v8try"><p><b>{ch.exercise}</b> {ch.after}<span className="soft small">{on ? `Was: ${ch.before.toLowerCase()}` : ch.feel}</span></p><button type="button" className={on ? 'undo' : 'use'} onClick={() => act({ type: on ? 'stop' : 'use', id: c })}>{on ? <><Icon name="undo-2" size={18} />Undo</> : 'Try it'}</button></div>; })}</div> : null}
           </section>); })}</div>
@@ -84,13 +84,15 @@ function Result({ s, act, go }: { s: State; act: (a: Action) => void; go: (to: '
   );
 }
 
-/** The photo with its dots. Drag one, or tap it to say nobody can tell. */
+/** The photo with its dots. Drag or nudge one, or leave it out when nobody can tell. */
 function Place({ onBack, onDone }: { onBack: () => void; onDone: (r: Built['ratios']) => void }) {
   const box = useRef<HTMLDivElement | null>(null), clip = useMemo(() => clipOf('front'), []), [first, setFirst] = useState<Points | null>(null), [now, setNow] = useState<Points>({}), [off, setOff] = useState<readonly Joint[]>([]), [on, setOn] = useState<Joint>(GUESS), [moved, setMoved] = useState<{ id: Joint; from: XY } | null>(null), drag = useRef<{ id: Joint; from: XY; x: number; y: number } | null>(null), [sure, setSure] = useState(false);
-  useEffect(() => { let gone = false; void studio().then((st) => { const el = box.current; if (gone || !el) return; const p = st.points({ clip, at: 0, room: 'gym', framing: FRONT }, el.clientWidth, el.clientHeight) as Points; setFirst(p); setNow({ ...p, [GUESS]: [p[GUESS]![0] + 9, p[GUESS]![1] + 12] }); }, () => undefined); return () => { gone = true; }; }, [clip]);
+  useEffect(() => { let gone = false; void studio().then((st) => { const el = box.current; if (gone || !el) return; const p = st.points({ clip, at: 0, room: 'gym', framing: FRONT }, el.clientWidth, el.clientHeight) as Points; setFirst(p); const low = far(p, 'shoulder', GUESS) * 0.09; setNow({ ...p, [GUESS]: [p[GUESS]![0] + low / 4, p[GUESS]![1] + low] }); }, () => undefined); return () => { gone = true; }; }, [clip]);
+  /** Close to the joint counts as on it: a fingertip is wider than the difference. */
+  const settle = (id: Joint, p: XY): XY => (id === GUESS && first && Math.hypot(p[0] - first[id]![0], p[1] - first[id]![1]) < 9 ? first[id]! : p);
   const start = (id: Joint) => (e: PointerEvent) => { setOn(id); drag.current = { id, from: now[id]!, x: e.clientX, y: e.clientY }; box.current?.setPointerCapture(e.pointerId); };
   const move = (e: PointerEvent) => { const d = drag.current; if (!d) return; setNow((n) => ({ ...n, [d.id]: [d.from[0] + e.clientX - d.x, d.from[1] + e.clientY - d.y] })); };
-  const end = () => { const d = drag.current; drag.current = null; if (!d) return; const p = now[d.id]!; if (Math.hypot(p[0] - d.from[0], p[1] - d.from[1]) > 3) { setMoved({ id: d.id, from: d.from }); if (d.id === GUESS) setSure(true); } };
+  const end = () => { const d = drag.current; drag.current = null; if (!d) return; const p = now[d.id]!; if (Math.hypot(p[0] - d.from[0], p[1] - d.from[1]) > 3) { setMoved({ id: d.id, from: d.from }); setNow((n) => ({ ...n, [d.id]: settle(d.id, p) })); if (d.id === GUESS) setSure(true); } };
   const nudge = (x: number, y: number) => { setMoved({ id: on, from: now[on]! }); if (on === GUESS) setSure(true); setNow({ ...now, [on]: [now[on]![0] + x, now[on]![1] + y] }); };
   const ratios = first ? read(first, now, off, sure) : null, dark = off.includes(on), name = DOTS.find((d) => d.id === on)!.name;
   return (
@@ -120,8 +122,8 @@ const CSS = `
 .bbs .v8quick,.bbs .v8live{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px}.bbs .v8quick span,.bbs .v8live span{display:block}.bbs .v8quick b,.bbs .v8live b{font-size:calc(19px*var(--fs))}.bbs .v8live>div{padding:7px 12px;border-radius:14px}.bbs .v8live .hot{background:var(--tint)}
 .bbs .v8photo{position:relative;flex:0 0 50%;touch-action:none;overflow:hidden;border-radius:0 0 24px 24px}.bbs .v8fill{position:absolute;inset:0}.bbs .v8photo svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.bbs .v8photo .x svg{position:static;width:22px;height:22px}.bbs .v8photo line{stroke:#fff;stroke-width:2.5;opacity:.85}
 .bbs .v8dot{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;display:grid;place-items:center;touch-action:none;cursor:grab}.bbs .v8dot i{width:16px;height:16px;border-radius:8px;background:var(--accent);border:2.5px solid #fff}.bbs .v8dot[aria-pressed=true] i{width:24px;height:24px;border-radius:12px}.bbs .v8dot.guess i{background:#fff;border-color:var(--note);border-style:dashed}.bbs .v8dot.off i{background:none;border-color:var(--soft);opacity:.7}
-.bbs .v8side{padding-top:14px;gap:8px}.bbs .v8nudge{display:flex;gap:2px;border-radius:23px;background:var(--quiet)}.bbs .v8nudge button{width:44px;height:46px;display:grid;place-items:center}.bbs .v8nudge button:disabled{opacity:.3}
+.bbs .v8side{padding-top:12px;gap:8px}.bbs .v8side .spread{flex-wrap:nowrap}.bbs .v8nudge{display:flex;gap:2px;border-radius:23px;background:var(--quiet)}.bbs .v8nudge button{width:44px;height:46px;display:grid;place-items:center}.bbs .v8nudge button:disabled{opacity:.3}
 .bbs .v8rows{display:flex;flex-direction:column;gap:6px}.bbs .v8rows section{padding:4px 16px;border-radius:20px}.bbs .v8rows section.open{background:var(--panel)}.bbs .v8rows section>button{display:flex;align-items:center;gap:12px;width:100%;min-height:62px}.bbs .v8rows section>button>span{flex:1}.bbs .v8rows em{display:block;font-style:normal}.bbs .v8rows section>button b{font-size:calc(20px*var(--fs))}
 .bbs .v8open{display:flex;flex-direction:column;gap:12px;padding:6px 0 14px}.bbs .v8try{display:flex;align-items:center;gap:10px}.bbs .v8try p{flex:1}.bbs .v8try p b,.bbs .v8try p span{display:block}.bbs .v8try .use{min-height:46px;padding:8px 18px;border-radius:18px;background:var(--quiet);color:var(--accent);font-family:AtkinsonNext700,sans-serif}
-@media (max-height:720px){.bbs .v8photo{flex-basis:43%}.bbs .v8live>div{padding:3px 10px}}
+@media (max-height:720px){.bbs .v8photo{flex-basis:39%}.bbs .v8live>div{padding:3px 10px}}
 `;

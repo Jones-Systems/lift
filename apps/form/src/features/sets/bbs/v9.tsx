@@ -2,7 +2,7 @@
 // exact lines they concern: the old setting struck through, the new one beside it, each taken or turned down on its own.
 // Pattern: suggested edits in a shared document. Nothing is applied until the owner of the document says so.
 import { useReducer, useState } from 'react';
-import { CHANGE, num, offered, RATIO, reduce, SAMPLE, start, WORDS, type Built, type ChangeId } from './data';
+import { CHANGE, num, offered, RATIO, reduce, SAMPLE, start, verdict, WORDS, type Built, type ChangeId } from './data';
 import { Btn, Changed, Choices, Icon, Link, Sample, Tabs, Top, useFlow } from './kit';
 import { Cant, Forget, Pair, Pose, Ratio, Shoot, Tape } from './parts';
 
@@ -29,28 +29,28 @@ export function V9() {
         <div className="spread"><h1 className="h1">Your plan</h1><p className="soft">{later ? 'Week of 28 June' : 'Two days a week'}</p></div>
         {!s.built ? <section className="v9top">
           {s.before ? <Changed onUndo={() => act({ type: 'undo-delete' })}>Your measurements are deleted</Changed> : null}
-          <p><b>These settings are everybody’s.</b> Stance, grip and seat should follow your legs, torso and arms.</p>
+          <p>{s.using.length ? <><b>{s.using.length} of these {s.using.length === 1 ? 'is' : 'are'} set for you.</b> Tap one to change it back.</> : <><b>These settings are everybody’s.</b> Stance, grip and seat should follow your legs, torso and arms.</>}</p>
           {at === 'why' ? <div className="in v9how"><p className="soft">{WORDS.wear} {WORDS.photos}</p><Btn onClick={() => go('shoot')}>Take two photos</Btn><div className="spread"><Link className="left" onClick={() => go('tape')}>Type lengths instead</Link><Cant /></div></div> : <Btn onClick={() => go('why')}>Fit them to me</Btn>}
         </section> : <section className="v9top" role="status">
-          {none ? <><p><b>No edits this time.</b> {s.built.ratios.legs ? `Torso to legs came out ${num(s.built.ratios.legs)}, too wide to suggest from.` : 'These lengths don’t point to a change.'}</p><div className="spread"><Link className="left" onClick={() => go('shoot')}>Take the photos again</Link><Link onClick={() => go('tape')}>Type lengths</Link></div></>
+          {none ? <><p><b>No edits this time.</b> {verdict(s.built, 'legs') === 'unknown' && s.built.ratios.legs ? `Torso to legs came out ${num(s.built.ratios.legs)}, too wide to suggest from.` : 'Nothing here points to a change.'}</p><div className="spread"><Link className="left" onClick={() => go('shoot')}>Take the photos again</Link><Link onClick={() => go('tape')}>Type lengths</Link></div></>
             : waiting.length ? <><p><b>{waiting.length} suggested {waiting.length === 1 ? 'edit' : 'edits'}.</b> Nothing changes until you say so.</p><Btn onClick={() => ids.forEach((id) => { if (!no.includes(id)) act({ type: 'use', id }); })}>{waiting.length === 1 ? 'Use it' : `Use all ${waiting.length}`}</Btn></>
             : <p><b>{s.using.length ? `${s.using.length} of ${ids.length} in use.` : 'Your plan stays as it was.'}</b> {later ? 'Measured six months ago. Nothing to redo unless something feels off.' : 'Try each one for a week.'}</p>}
         </section>}
         {DAYS.map((d) => <section key={d.day} className="v9day"><h2 className="soft">{d.day}</h2>{d.rows.map((r) => {
-          const c = r.change && (ids.includes(r.change) || s.using.includes(r.change)) ? CHANGE[r.change] : null, on = !!c && s.using.includes(c.id), off = !!c && no.includes(c.id), fresh = !!c && !on && !off, isOpen = open === r.id, checked = editing && !c && (r.id === 'dl' && !!s.built?.ratios.span);
+          const c = r.change && (ids.includes(r.change) || s.using.includes(r.change) || no.includes(r.change)) ? CHANGE[r.change] : null, on = !!c && s.using.includes(c.id), off = !!c && no.includes(c.id), fresh = !!c && !on && !off, isOpen = open === r.id, said = editing && !c && s.built ? verdict(s.built, r.change ? CHANGE[r.change].from : r.id === 'dl' ? 'span' : 'frame') : null, checked = said === 'fine' && r.id !== 'cr', unsure = said === 'unknown' && !!r.change;
           return (
             <div key={r.id} className={`v9row ${fresh ? 'fresh' : ''}`}>
-              <button type="button" className="v9line" aria-expanded={isOpen} disabled={!c && !checked} onClick={() => setOpen(isOpen ? null : r.id)}>
+              <button type="button" className="v9line" aria-expanded={isOpen} disabled={!c && !(checked && r.id === 'dl')} onClick={() => setOpen(isOpen ? null : r.id)}>
                 <span className="v9name"><b>{r.name}</b><span className="soft num">{r.dose}</span></span>
-                <span className="v9set">{c && !off ? <><s>{r.setting}</s> <strong>{c.after}</strong></> : <>{r.setting}{checked ? <em> suits you as it is</em> : null}</>}</span>
+                <span className="v9set">{c && !off ? <><s>{r.setting}</s> <strong>{c.after}</strong></> : <>{r.setting}{checked ? <em>suits you as it is</em> : unsure ? <em>can’t tell, so left alone</em> : null}</>}</span>
               </button>
               {isOpen && c ? <div className="in v9open">
-                {c.lifts ? <div className="v9two"><Pose className="v9fig" lift={c.lifts[0]} label={c.before} room="cool" yaw={c.id === 'press' ? 0 : 0.7}><span>Now</span></Pose><Pose className="v9fig" lift={c.lifts[1]} label={c.after} room="tint" yaw={c.id === 'press' ? 0 : 0.7}><span>Suggested</span></Pose></div> : null}
+                {c.lifts ? <div className="v9two"><Pose className="v9fig" lift={c.lifts[0]} label={c.before} room="cool" yaw={c.id === 'press' ? 0 : 0.7}><span>Now</span></Pose><Pose className="v9fig" lift={c.lifts[1]} label={c.after} room="steel" yaw={c.id === 'press' ? 0 : 0.7}><span>Suggested</span></Pose></div> : null}
                 <p>{c.why}</p>{s.built?.ratios[c.from] ? <><Pair id={c.from} range={s.built.ratios[c.from]!} /><p className="soft small num">{RATIO[c.from].name}: {num(s.built.ratios[c.from]!)}</p></> : null}</div> : null}
-              {isOpen && checked && s.built ? <div className="in v9open"><p>Your arm span and height came out about the same, so the floor is a good place to start.</p><Pair id="span" range={s.built.ratios.span!} /></div> : null}
+              {isOpen && checked && r.id === 'dl' && s.built ? <div className="in v9open"><p>Your arm span and height came out about the same, so the floor is a good place to start.</p><Pair id="span" range={s.built.ratios.span!} /></div> : null}
               {fresh ? <div className="v9ask"><button type="button" className="yes" onClick={() => answer(c.id, true)}>Use</button><button type="button" onClick={() => answer(c.id, false)}>Keep mine</button></div> : null}
               {editing && c && (on || off) ? <div className="v9was"><span className="soft">{on ? 'In your plan' : 'Kept as it was'}</span><button type="button" className="undo" onClick={() => undo(c.id)}><Icon name="undo-2" size={18} />Undo</button></div> : null}
-              {later && c && isOpen ? <Choices label={`${r.name} setting`} value={on ? 'new' : 'old'} onPick={(p) => (p === 'new' ? answer(c.id, true) : (act({ type: 'stop', id: c.id }), setNo([...no, c.id])))} options={[{ id: 'old', text: c.before }, { id: 'new', text: c.short }]} /> : null}
+              {!editing && c && isOpen ? <Choices label={`${r.name} setting`} value={on ? 'new' : 'old'} onPick={(p) => (p === 'new' ? answer(c.id, true) : (act({ type: 'stop', id: c.id }), setNo([...no, c.id])))} options={[{ id: 'old', text: c.before }, { id: 'new', text: c.short }]} /> : null}
             </div>);
         })}</section>)}
         {s.built ? <section className="v9about"><button type="button" className="v9sum" aria-expanded={about} onClick={() => setAbout(!about)}><b>What Form measured</b><span className="soft">{s.built.when}</span><Icon name={about ? 'chevron-up' : 'chevron-down'} size={18} /></button>

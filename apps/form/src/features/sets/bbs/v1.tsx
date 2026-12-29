@@ -2,7 +2,7 @@
 // Saying what feels wrong leads to two photos that answer that one question, and the answer lands on the same squat.
 // Pattern: permission asked at the moment it is useful, as good maps ask for a location only when you tap "near me".
 import { useReducer, useState, type ReactNode } from 'react';
-import { CHANGE, inWords, offered, reduce, SAMPLE, start, type Built } from './data';
+import { CHANGE, inWords, offered, reduce, verdict, SAMPLE, start, type Built } from './data';
 import { Btn, Changed, Choices, Icon, Link, Pain, Round, Sample, Tabs, Top, useFlow } from './kit';
 import { Cant, Forget, Pair, Pose, Ratio, Shoot, Tape } from './parts';
 
@@ -25,7 +25,7 @@ export function V1() {
   if (at === 'ask') body = <Asked title="What feels wrong?" onClose={() => go('set')}><Choices<Wrong> label="What feels wrong" value={null} onPick={(w) => go(w === 'hurts' ? 'pain' : 'offer')} options={[{ id: 'tip', text: 'I tip forward' }, { id: 'cramped', text: 'Cramped at the bottom' }, { id: 'heels', text: 'My heels lift' }, { id: 'hurts', text: 'Something hurts' }]} /></Asked>;
   else if (at === 'offer') body = <Asked title="It may be how you’re built, not how you squat" onClose={() => go('set')}><p>Long legs and a shorter torso need a different stance. Two photos can tell Form roughly which you have.</p><Btn onClick={() => go('shoot')}>Take two photos</Btn><div className="spread"><Link className="left" onClick={() => { act({ type: 'use', id: 'squat' }); go('answer'); }}>Just try a wider stance</Link><Link onClick={() => go('tape')}>Use a tape</Link></div></Asked>;
   else if (at === 'answer') body = <Asked title={on ? 'Next set: feet a hand wider' : 'Try your feet a hand wider'} onClose={() => go('set')}>{s.built?.ratios.legs ? <><p>{C.why}</p><Pair id="legs" range={s.built.ratios.legs} /><p className="soft small">{inWords('legs', s.built.ratios.legs)}</p></> : <p>Toes turned out a little. No photos needed: if it feels better, keep it.</p>}{on ? <Changed onUndo={() => act({ type: 'stop', id: 'squat' })}>Your squat has changed</Changed> : <Btn onClick={() => act({ type: 'use', id: 'squat' })}>Use it for this set</Btn>}{s.built ? <div className="spread"><Sample /><Cant /></div> : null}</Asked>;
-  else if (at === 'unsure') body = <Asked title="Can’t tell from this one" onClose={() => go('set')}><p>{s.built?.ratios.legs ? `${inWords('legs', s.built.ratios.legs)} That’s too wide to suggest a stance.` : 'Those two lengths don’t point to a different stance.'} You can still go by feel.</p>{on ? <Changed onUndo={() => act({ type: 'stop', id: 'squat' })}>Feet a hand wider</Changed> : <Btn onClick={() => act({ type: 'use', id: 'squat' })}>Try a hand wider anyway</Btn>}<div className="spread"><Link className="left" onClick={() => go('shoot')}>Take the side one again</Link><Sample /></div></Asked>;
+  else if (at === 'unsure') body = <Asked title={verdict(s.built, 'legs') === 'fine' ? 'Your stance suits you as it is' : 'Can’t tell from this one'} onClose={() => go('set')}><p>{s.built?.ratios.legs ? inWords('legs', s.built.ratios.legs) : 'Those points weren’t clear.'} {verdict(s.built, 'legs') === 'fine' ? 'That doesn’t point to a different one.' : 'That’s too wide to suggest a stance.'} You can still go by feel.</p>{on ? <Changed onUndo={() => act({ type: 'stop', id: 'squat' })}>Feet a hand wider</Changed> : <Btn onClick={() => act({ type: 'use', id: 'squat' })}>Try a hand wider anyway</Btn>}<div className="spread"><Link className="left" onClick={() => go('shoot')}>Take photos again</Link><Sample /></div></Asked>;
   else if (at === 'after') body = <Asked title={felt === 'better' ? 'Then it stays' : felt ? 'Back to how it was' : C.feel} onClose={() => go('set')}>{felt ? <><Changed onUndo={() => { act({ type: 'use', id: 'squat' }); setFelt(null); }}>{on ? 'Feet a hand wider from now on' : C.before}</Changed><Link className="left" onClick={() => go('later')}>See your squat next week</Link></> : <Choices label="How it felt" value={felt} onPick={(f) => { setFelt(f); if (f !== 'better') act({ type: 'stop', id: 'squat' }); }} options={[{ id: 'better', text: 'Yes, better' }, { id: 'same', text: 'No different' }, { id: 'worse', text: 'Worse' }]} />}</Asked>;
   else body = <button type="button" className="v1ask" onClick={() => go('ask')}><Icon name="message-circle" size={20} />Feels wrong?</button>;
 
@@ -70,12 +70,13 @@ function Later({ mine, on, kept, built, gone, onOpen, onBack, onAgain, onType, o
 }
 
 const CSS = `
-.bbs .v1stage{flex:0 0 44%;transition:flex-basis .3s ease-out}.bbs .v1stage.less{flex-basis:27%}
+.bbs .v1stage{flex:0 0 52%;transition:flex-basis .3s ease-out}.bbs .v1stage.less{flex-basis:27%}
 .bbs .v1mid{padding-top:14px;gap:8px}.bbs .v1page{gap:16px;padding-top:8px}
 .bbs .v1ask{display:inline-flex;align-items:center;gap:10px;align-self:flex-start;min-height:48px;padding:8px 20px;margin-top:8px;border-radius:24px;background:var(--quiet);font-family:AtkinsonNext600,sans-serif}
 .bbs .v1asked{display:flex;flex-direction:column;gap:12px}.bbs .v1head{display:flex;align-items:flex-start;gap:12px}.bbs .v1head .h2{flex:1;padding-top:8px}
 .bbs .v1new{display:inline-block;margin-left:10px;padding:1px 10px;border-radius:12px;background:var(--tint);color:var(--accent);font:400 calc(16px*var(--fs))/1.4 AtkinsonNext700,sans-serif}
 .bbs .v1dock{display:flex;align-items:flex-end;gap:12px;padding:10px 16px max(18px,env(safe-area-inset-bottom));background:var(--paper)}
 .bbs .v1step>div{display:flex;align-items:center;height:56px;border-radius:28px;background:var(--quiet)}.bbs .v1step>span{display:block;text-align:center}.bbs .v1step button{width:44px;height:56px;display:grid;place-items:center}.bbs .v1step b{min-width:26px;text-align:center;font-size:20px}
+@media (max-height:720px){.bbs .v1stage{flex-basis:40%}.bbs .v1stage.less{flex-basis:19%}.bbs .v1asked{gap:8px}}
 .bbs.big .v1dock{flex-wrap:wrap}.bbs.big .v1dock .btn{flex-basis:100%}
 `;

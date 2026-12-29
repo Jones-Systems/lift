@@ -12,7 +12,7 @@ type Verdict = 'keep' | 'back';
 
 export function V7() {
   const { at, go, back, opened } = useFlow(7, 'today', STATES), has = ['thanks', 'monday', 'sunday', 'second', 'all', 'later'].includes(opened), late = opened === 'later';
-  const [s, act] = useReducer(reduce, start(has ? SAMPLE.both : null, late ? ['squat', 'press', 'legpress'] : opened === 'monday' || opened === 'sunday' || opened === 'second' || opened === 'all' ? ['squat'] : []));
+  const [s, act] = useReducer(reduce, start(has ? SAMPLE.both : null, late ? ['squat', 'press', 'legpress'] : opened === 'second' ? ['squat', 'press'] : opened === 'monday' || opened === 'sunday' || opened === 'all' ? ['squat'] : []));
   const [said, setSaid] = useState<Partial<Record<ChangeId, Verdict>>>(late ? { squat: 'keep', press: 'keep', legpress: 'keep', bench: 'back' } : opened === 'second' || opened === 'all' ? { squat: 'keep' } : {}), [paused, setPaused] = useState(false);
   const n = at === 'second' ? 1 : Math.min(3, at === 'monday' || at === 'sunday' ? 0 : WEEK.findIndex((id) => !said[id]) < 0 ? 3 : WEEK.findIndex((id) => !said[id])), id = WEEK[n], c = CHANGE[id], on = s.using.includes(id);
   const measured = (built: Built, keepPhotos = false) => { act({ type: 'measure', built, keepPhotos }); setSaid({}); go('thanks'); };
@@ -34,7 +34,7 @@ export function V7() {
     </div>
   );
   if (at === 'sunday') return (
-    <div className="view v7calm"><style>{CSS}</style><div className="scroll v7mid"><div className="grow" /><p className="soft">Sunday, 10 January</p><h1 className="h1">Your squat, with feet a hand wider</h1><p className="lead">You did it twice this week. Does it stay?</p>
+    <div className="view v7calm"><style>{CSS}</style><Pose className="v7fig" lift={said.squat === 'back' ? 'squat-1' : 'squat-4'} label="Your squat this week" room="moss" yaw={0.6} /><div className="scroll v7mid"><p className="soft">Sunday, 10 January</p><h1 className="h1">Your squat, with feet a hand wider</h1><p className="lead">You did it twice this week. Does it stay?</p>
       {said.squat ? <Changed onUndo={() => { setSaid({ ...said, squat: undefined }); act({ type: 'use', id: 'squat' }); }}>{said.squat === 'keep' ? 'It stays' : 'Back to how it was'}</Changed> : <Choices label="Does it stay" value={null} onPick={(v: 'keep' | 'back' | 'more') => (v === 'more' ? go('monday') : say(v))} options={[{ id: 'keep', text: 'Yes, it stays' }, { id: 'back', text: 'No, put it back' }, { id: 'more', text: 'One more week' }]} />}
       <div className="grow" />{said.squat ? <Btn onClick={() => { act({ type: 'use', id: 'press' }); go('second'); }}>Skip ahead to Monday</Btn> : null}</div></div>
   );

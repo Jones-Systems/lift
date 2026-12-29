@@ -29,12 +29,12 @@ export function V10() {
   if (at === 'tape') return <><Top onBack={() => go('fit')}>Two lengths by tape</Top><div className="scroll v10pad"><style>{CSS}</style><p className="soft">Leg and torso, in either unit.</p><Tape only={['legs']} action="Add to the range" onDone={(b) => { setTaped(b.ratios.legs); add('tape'); go('fit'); }} /></div></>;
   if (at === 'squat' || at === 'later' || at === 'using') return (
     <div className="view"><style>{CSS}</style>
-      <Pose key={on ? 'w' : 'n'} className="v10pose" lift={on ? 'squat-4' : 'squat-1'} moving={at !== 'later'} label="The 3D person squats" room="tint" />
+      <Pose key={on ? 'w' : 'n'} className="v10pose" lift={on ? 'squat-4' : 'squat-1'} moving={at !== 'later'} label="The 3D person squats" room="steel" />
       <div className="scroll v10pad">
         <div className="spread"><h1 className="h1">Squat</h1><p className="soft num">{at === 'later' ? '29 June' : '3 × 8, 20 kg'}</p></div>
         <button type="button" className="v10fit" onClick={() => go('fit')}><span><span className="soft small">Fit to you</span><b>{some ? (enough || other ? 'Narrow enough' : 'Rough') : 'Unknown'}</b></span><i className="v10mini" aria-hidden="true"><b className={some ? '' : 'blank'} style={span(range)} /></i><Icon name="chevron-right" /></button>
         <div><p className="soft small">Stance</p><p className="lead strong">{on ? CHANGE.squat.after : CHANGE.squat.before}</p></div>
-        {on ? <><Changed onUndo={() => act({ type: 'stop', id: 'squat' })}>In your plan</Changed><p className="soft">{CHANGE.squat.feel}</p></>
+        {on ? <><Changed onUndo={() => act({ type: 'stop', id: 'squat' })}>In your plan</Changed><p className="soft">{at === 'later' ? 'Measured six months ago. There’s nothing to redo unless squats start to feel off.' : CHANGE.squat.feel}</p></>
           : enough ? <Btn tone="quiet" onClick={() => act({ type: 'use', id: 'squat' })}>Use a hand wider</Btn>
           : <p className="soft">If this feels wrong while it looks easy for others, how you’re built may be why. See what Form knows, and what it doesn’t.</p>}
       </div>
