@@ -2,7 +2,7 @@
 // and one from Coach when it can. The second never replaces the first; it says whether it agrees.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { LiftId } from './model';
+import { hurts, type LiftId } from './model';
 import { Person } from './Person';
 import { Ask, Btn, Chips, Ico, Page, Rise, T, Tap, Undo, useAfter, useSet, useStart, type VersionProps } from './ui';
 
@@ -14,7 +14,7 @@ const QUESTIONS: readonly Q[] = [
   { id: 'how', ask: 'How does a row go?', glance: 'Movement and cues', phone: 'Long back. Pull to the bottom of your ribs. Lower it slowly.', move: 'bent-over-row' },
 ];
 const HURT: Q = { id: 'hurt', ask: 'Something hurts', glance: 'Always here', phone: 'Stop that movement for today. If the pain is sharp, stays, or comes back, see a doctor or physiotherapist before you train it again. Chest pain, faintness or sudden weakness: call emergency services now.' };
-const own = (ask: string): Q => ({ id: 'own', ask, glance: '', phone: 'Your log has nothing on this. It holds your lifts, weights, reps and dates.', coach: { says: 'Thanks for asking. Tell me which lift you mean and how the last set felt, and I can be exact.', agrees: 'Nothing in your log to compare with.' } });
+const own = (ask: string): Q => (hurts(ask) ? { ...HURT, ask } : { id: 'own', ask, glance: '', phone: 'Your log has nothing on this. It holds your lifts, weights, reps and dates.', coach: { says: 'Thanks for asking. Tell me which lift you mean and how the last set felt, and I can be exact.', agrees: 'Nothing in your log to compare with.' } });
 type CoachIs = 'waits' | 'silent' | 'came' | 'none';
 type S = { q: Q | null; signal: boolean; coach: CoachIs; used: boolean; empty: boolean; earlier: Q | null; away: boolean; first: readonly string[] };
 const base: S = { q: null, signal: false, coach: 'none', used: false, empty: false, earlier: null, away: false, first: [] };
@@ -66,7 +66,7 @@ function Answer({ now, put, q, ask }: Part & { q: Q }) {
     <Page name={`answer-${now.coach}`} head={<Btn kind="link" icon="chevron-left" label="Ask" onPress={() => put({ q: null, earlier: coach && now.coach !== 'none' ? q : now.earlier })} style={st.start} />} foot={<Box ask={ask} />}>
       <T v="title">{q.ask}</T>
       <View style={[st.panel, { backgroundColor: k.raised }]}>
-        <T v="smallStrong" tone="soft">{q.id === 'hurt' ? 'Kept on this phone for any time' : q.move ? 'From this phone' : now.away ? 'From your log, seven weeks old' : 'From your log, on this phone'}</T>
+        <T v="smallStrong" tone="soft">{q.id === 'hurt' ? 'Always on this phone' : q.move ? 'From this phone' : now.away ? 'From your log, seven weeks old' : 'From your log, on this phone'}</T>
         {q.big ? <T v="number" style={st.big}>{q.big}</T> : null}
         {q.move ? <View style={[st.person, { height: low ? 180 : 240, backgroundColor: k.wash }]}><Person move={q.move} tone={k.wash} label="A person doing a bent-over row" /></View> : null}
         <T v={q.big ? 'body' : 'lead'}>{q.phone}</T>
@@ -91,7 +91,7 @@ function First({ now, put, ask }: Part) {
     <Page name={`day-one-${at}`} foot={<Box ask={ask} />}>
       <T v="title">{at < 2 ? 'Your log is empty, so Coach asks first' : 'Your first answer'}</T>
       {at < 2 ? <View style={st.firstAsk}><T v="small" tone="soft">Question {at + 1} of 2</T><T v="head">{ASKED[at].q}</T><Chips label={ASKED[at].q} options={ASKED[at].options} fill={k.quiet} onPick={(x) => put({ first: [...now.first, x] })} />{at ? <Btn kind="link" icon="undo-2" label={`Undo “${now.first[0]}”`} onPress={() => put({ first: [] })} style={st.start} /> : null}</View>
-        : <Rise style={[st.panel, { backgroundColor: k.tint }]}><T v="lead">{nothing ? 'Start with squats and push-ups at home, no weight. Two sets of 8 each.' : `Start with squat, row and press${light ? ', two sets of each instead of three' : ''}. Pick weights you could lift 12 times, and do 8.`}</T><Btn label="Put it on Today" onPress={() => put({ empty: false, first: [] })} /><Btn kind="link" icon="undo-2" label="Change my answers" onPress={() => put({ first: [] })} style={st.start} /></Rise>}
+        : <Rise style={[st.panel, { backgroundColor: k.tint }]}><T v="lead">{nothing ? 'Start with squats and push-ups at home, no weight. Two sets of 8 each.' : `Start with squat, row and press${light ? ', two sets of each instead of three' : ''}. Pick weights you could lift 12 times, and do 8.`}</T>{at === 3 ? <Undo text="It is your workout on Today." onUndo={() => put({ first: now.first.slice(0, 2) })} /> : <><Btn label="Put it on Today" onPress={() => put({ first: [...now.first, 'today'] })} /><Btn kind="link" icon="undo-2" label="Change my answers" onPress={() => put({ first: [] })} style={st.start} /></>}</Rise>}
       <T v="strong" style={st.soon}>What your phone will answer by itself</T>
       {[['What did I row last time?', 'after your first row'], ['Is 100 lb too soon?', 'after three squat days']].map(([a, b]) => <View key={a} style={st.later}><T tone="soft" style={st.grow}>{a}</T><T v="small" tone="soft">{b}</T></View>)}
       <Tap label="Something hurts. Answered now" onPress={() => ask(HURT)} style={st.later}><T style={st.grow}>Something hurts</T><T v="smallStrong" tone="main">now</T></Tap>

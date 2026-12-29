@@ -2,7 +2,7 @@
 // tab. It can be read, changed or taken back there. The shelf is gone when nothing waits.
 import { useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { changeSet, done, LIFTS, plural, type SetRecord } from './model';
+import { changeSet, done, hurts, LIFTS, ownReply, plural, type SetRecord } from './model';
 import { Ask, Btn, Chips, Ico, Later, Rise, Step, T, Tabs, Tap, Undo, useAfter, useScreen, useSet, useStart, type TabId, type VersionProps } from './ui';
 
 type Thing = 'workout' | 'move' | 'ask' | 'old' | 'first';
@@ -11,7 +11,7 @@ type S = {
   moved: string | null; /** The tablet put Thursday's workout on Saturday. */ clash: boolean; question: string | null; coach: 'none' | 'waits' | 'has' | 'late' | 'answered'; note: string | null; account: boolean; reps: number; away: boolean;
 };
 const usual: S = { tab: 'today', day: 'usual', shelf: ['workout'], open: false, look: null, tries: 0, going: false, sets: done(9, 0), moved: null, clash: false, question: null, coach: 'none', note: null, account: true, reps: 0, away: false };
-const Q = 'Can I do rows with a dumbbell instead?';
+const Q = 'Can I do rows with a dumbbell instead?', LONG = 'Is 36 minutes enough?';
 const STATES: Record<string, S> = {
   today: usual,
   shelf: { ...usual, open: true, shelf: ['workout', 'move', 'ask'], moved: 'Friday', question: Q, coach: 'waits' },
@@ -161,7 +161,7 @@ function Progress({ now }: { now: S }) {
   );
 }
 function Coach({ now, put }: Part) {
-  const { k } = useSet(), first = now.day === 'first', ask = (question: string) => put({ question, coach: 'waits', note: null, shelf: now.shelf.includes('ask') ? now.shelf : [...now.shelf, 'ask'] });
+  const { k } = useSet(), first = now.day === 'first', ask = (question: string) => put(hurts(question) ? { question, coach: 'answered', note: null } : { question, coach: 'waits', note: null, shelf: now.shelf.includes('ask') ? now.shelf : [...now.shelf, 'ask'] });
   return (
     <View>
       <T v="title">Coach</T>
@@ -171,10 +171,10 @@ function Coach({ now, put }: Part) {
           {now.coach === 'waits' ? <T tone="soft" style={st.right}>On the shelf. Coach gets it when there is signal.</T> : null}
           {now.coach === 'has' ? <T tone="soft" style={st.right}>Coach has it.</T> : null}
           {now.coach === 'late' ? <Rise style={st.gapS}><T v="strong">Coach is slow to answer right now</T><T tone="soft">Your question arrived. The answer will be here when it comes, and nothing you do today has to wait for it.</T><View style={st.pair}><Btn kind="plain" label="Look again" onPress={() => put({ coach: 'answered' })} /><Btn kind="link" label="Take it back" onPress={() => put({ question: null, coach: 'none' })} /></View></Rise> : null}
-          {now.coach === 'answered' ? <Rise><T v="lead">Yes. Use one dumbbell and rest the other hand on a bench. Start with 25 lb, 10 on each side, and keep your back long.</T></Rise> : null}
+          {now.coach === 'answered' ? <Rise><T v="lead">{now.question === Q ? 'Yes. Use one dumbbell and rest the other hand on a bench. Start with 25 lb, 10 on each side, and keep your back long.' : now.question === LONG ? 'Yes, for nine sets. If squats feel rushed, rest longer there and let it run to 40.' : ownReply(now.question)}</T></Rise> : null}
         </View>
       ) : <T v="lead" tone="soft" style={st.sub}>{first ? 'Ask anything. Coach hasn’t seen you train, so it may ask something back.' : 'Ask now, even with no signal. The question waits on the shelf until it can go.'}</T>}
-      {!now.question || now.coach === 'answered' ? <View style={st.askBox}><Chips label="Questions to tap" options={[Q, 'Is 36 minutes enough?']} onPick={ask} /><Ask placeholder="Ask Coach" onSend={ask} /></View> : null}
+      {!now.question || now.coach === 'answered' ? <View style={st.askBox}><Chips label="Questions to tap" options={[Q, LONG]} onPick={ask} /><Ask placeholder="Ask Coach" onSend={ask} /></View> : null}
     </View>
   );
 }

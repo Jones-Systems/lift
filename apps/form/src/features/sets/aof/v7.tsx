@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
-import { plural } from './model';
+import { ownReply, plural } from './model';
 import { Ask, Btn, Chips, Later, Rise, Step, T, Tabs, Undo, useAfter, useScreen, useSet, useStart, type TabId, type VersionProps } from './ui';
 
 type Point = { weight: number; when: string; kind: 'memory' | 'done' };
@@ -104,6 +104,7 @@ function Today({ now, put, real }: Part) {
   );
 }
 
+const HEAVY = 'How heavy should I start?', OFTEN = 'How often should I train?';
 function Coach({ now, put, real }: Part) {
   const { k } = useSet(), [came, setCame] = useState(false), asked = now.asked;
   useAfter(!!asked && !came, 1500, () => setCame(true));
@@ -111,12 +112,12 @@ function Coach({ now, put, real }: Part) {
     <View><T v="title">Coach</T>
       {asked ? (
         <View style={st.talk}><View style={[st.said, { backgroundColor: k.quiet }]}><T>{asked}</T></View>
-          {came ? <Rise><T v="lead">{real ? 'Stay with the weight you used last time. If all three sets feel easy, add 5 pounds.' : 'Pick a weight you could lift 12 times, and do 8. If you’re between two, take the lighter one.'}</T></Rise> : <T tone="soft">Coach is reading it. You can leave this page.</T>}
+          {came ? <Rise><T v="lead">{asked === OFTEN ? 'Twice or three times a week, with a day between. Two is enough to begin.' : asked !== HEAVY ? ownReply(asked) : real ? 'Stay with the weight you used last time. If all three sets feel easy, add 5 pounds.' : 'Pick a weight you could lift 12 times, and do 8. If you’re between two, take the lighter one.'}</T></Rise> : <T tone="soft">Coach is reading it. You can leave this page.</T>}
           <Btn kind="link" label="Clear my question" onPress={() => { setCame(false); put({ asked: null }); }} style={st.start} /></View>
       ) : (
         <View><T v="lead" style={st.para}>This is what a talk with Coach looks like. Yours takes its place when you ask.</T>
           <View style={st.exampleTalk}><Example of="Example talk" /><View style={[st.said, { borderColor: k.line, borderWidth: 1.5 }]}><T tone="soft">My knee feels stiff in the morning. Should I train?</T></View><T tone="soft">Stiff and easing as you move: start light and see how it goes. If it hurts, swells or gives way, leave it today and see someone about it.</T></View></View>)}
-      <View style={st.gap}><Chips label="Questions to tap" options={['How heavy should I start?', 'How often should I train?']} onPick={(q) => { setCame(false); put({ asked: q }); }} /><Ask placeholder="Ask your own" onSend={(q) => { setCame(false); put({ asked: q }); }} /></View></View>
+      <View style={st.gap}><Chips label="Questions to tap" options={[HEAVY, OFTEN]} onPick={(q) => { setCame(false); put({ asked: q }); }} /><Ask placeholder="Ask your own" onSend={(q) => { setCame(false); put({ asked: q }); }} /></View></View>
   );
 }
 

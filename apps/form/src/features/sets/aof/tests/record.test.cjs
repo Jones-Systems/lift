@@ -8,7 +8,7 @@ const ts = require('typescript');
 
 const folder = path(__dirname, '..'), mod = { exports: {} };
 new Function('module', 'exports', ts.transpileModule(readFileSync(path(folder, 'model.ts'), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText)(mod, mod.exports);
-const { arrive, done, join, logSet, narrow, nextTry, PLAN, settle, waiting, whereWords, wide, widen } = mod.exports;
+const { arrive, done, hurts, join, logSet, narrow, nextTry, ownReply, PLAN, settle, waiting, whereWords, wide, widen } = mod.exports;
 
 test('losing signal in the middle neither drops nor repeats a set', () => {
   let sets = [];
@@ -37,6 +37,11 @@ test('a starting range closes with answers, opens only downward with time away, 
   assert.ok(wide(a) < wide(start) && wide(b) <= 10);
   const away = widen(b, 7);
   assert.ok(away.low < b.low && away.high === b.high && nextTry(away) % 5 === 0);
+});
+
+test('a typed question about pain leads to seeing someone, and nothing else is treated as pain', () => {
+  for (const said of ['My knee hurts', 'chest feels tight', 'Lower back pain', 'My shoulder aches']) assert.match(ownReply(said), /see a doctor/, said);
+  for (const said of ['Can I use a machine?', 'Each arm alone?', 'Is spain far?']) assert.equal(hurts(said), false, said);
 });
 
 test('no screen says saved, shouts, or shows a code', () => {

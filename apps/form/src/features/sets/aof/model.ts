@@ -75,6 +75,13 @@ export function whereWords(sets: readonly SetRecord[]): string {
 }
 export const setWords = (s: Pick<SetRecord, 'weight' | 'reps'>): string => `${s.weight} lb × ${s.reps}`;
 
+// What someone types themselves. Pain is answered at once on the phone and leads to seeing someone. Anything else gets a
+// question back, because these pages can't know the answer and don't pretend to.
+export const hurts = (text: string): boolean => /\b(hurt|pain|ach(e|ing)|sore|injur|swell|swollen|numb|dizz|faint|chest)/i.test(text);
+export const ownReply = (text: string): string => (hurts(text)
+  ? 'Stop that movement for today. If it is sharp, stays or comes back, see a doctor or physiotherapist before you train it again. With chest pain, faintness or sudden weakness, call emergency services now.'
+  : 'Which lift do you mean, and how did the last set feel? With those two I can be exact.');
+
 // Version 10. A starting range, worked out from what the person said about each set and how long ago that was.
 export type Feel = 'easy' | 'right' | 'hard';
 export type Range = Readonly<{ low: number; high: number }>;

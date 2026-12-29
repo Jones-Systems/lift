@@ -2,7 +2,7 @@
 // below it. It says what it can't tell yet, and how much of it is only on this phone. Tap it to see every set behind it.
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { inWords, LIFTS, LIGHTER, PLAN, plural, upper } from './model';
+import { hurts, inWords, LIFTS, LIGHTER, ownReply, PLAN, plural, upper } from './model';
 import { Ask, Btn, Chips, Ico, Later, Rise, Step, T, Tabs, Tap, Undo, useAfter, useScreen, useSet, useStart, type TabId, type VersionProps } from './ui';
 
 type Batch = { name: string; count: number; words: string };
@@ -113,10 +113,11 @@ function Progress({ n, now }: { n: number; now: S }) {
       {not.map((x) => <View key={x.need} style={st.rung}><View style={[st.dot, st.dotOpen, { borderColor: k.soft }]} /><T tone="soft" style={st.grow}>{x.not}</T></View>)}</View>
   );
 }
+const KNOWN = ['What did I lift last?', 'Am I getting stronger?'];
 function Coach({ n, now, put }: Part & { n: number }) {
   const { k } = useSet(), fresh = n < 2;
-  const ask = (said: string) => put({ said, answer: fresh || said === 'What did I lift last?' ? 'came' : 'waits' });
-  const reply = now.said === 'What did I lift last?' ? 'Squat 95 lb for 8, row 65 lb for 10, press 45 lb for 8.' : now.said === 'Am I getting stronger?' ? `I can’t say yet. With ${n} sets you’ve done each lift on one or two days. Ask me again after the third.` : fresh ? 'Good to know. Then the first workout stays light, and you tell me how each lift feels.' : 'Same weights on Thursday. If every set feels easy, add 5 lb the time after.';
+  const ask = (said: string) => put({ said, answer: fresh || hurts(said) || said === 'What did I lift last?' ? 'came' : 'waits' });
+  const reply = now.said && (hurts(now.said) || !(fresh || now.said === 'Same weights next time?' || KNOWN.includes(now.said))) ? ownReply(now.said) : now.said === 'What did I lift last?' ? 'Squat 95 lb for 8, row 65 lb for 10, press 45 lb for 8.' : now.said === 'Am I getting stronger?' ? `I can’t say yet. With ${n} sets you’ve done each lift on one or two days. Ask me again after the third.` : fresh ? 'Good to know. Then the first workout stays light, and you tell me how each lift feels.' : 'Same weights on Thursday. If every set feels easy, add 5 lb the time after.';
   return (
     <View style={st.gap}><T v="title">{fresh ? 'Coach asks first' : `What Coach knows from ${n}`}</T>
       <T tone="soft">{fresh ? `With ${plural(n, 'set')} there is nothing to go on, so Coach starts with a question. When did you last lift weights?` : 'Your lifts, weights and days. Not yet: how fast you change.'}</T>

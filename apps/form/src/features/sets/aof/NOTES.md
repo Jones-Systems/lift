@@ -7,12 +7,12 @@ Two words carry the promise in every version. A set is "on this phone" or "in yo
 
 | # | Style | Idea | Where it lives |
 | --- | --- | --- | --- |
-| 1 | Standard | Take the workout with you before you lose signal, like an offline map | Today, before you leave |
-| 2 | Standard | Each set carries its own mark, and the mark is the only sign of connection | On the set |
+| 1 | Standard | Take the workout with you before you lose signal, like an offline map; the moving person in the gym plays from the phone | Today, before you leave |
+| 2 | Standard | The workout is a board of nine places, and each set's own mark is the only sign of connection | On the set |
 | 3 | Standard | One shelf holds everything still waiting, and you can read, change or take back any of it | Foot of every tab |
 | 4 | Standard | The app is one honest number of sets, and it says what that number can and can't tell you | Above all three tabs |
 | 5 | Refined | A bookmark: however Form was closed, it opens at your last set | The first thing on opening |
-| 6 | Refined | Silence while you train, then one read-back at the end where you settle anything unclear | After the last set |
+| 6 | Refined | The workout is written down as sentences while you train, then read back once so you settle anything unclear | During and after the last set |
 | 7 | Refined | A labelled example page that your own numbers replace, one part at a time | Progress |
 | 8 | Clinical | Two devices as two lanes on one clock; Form joins what matches and asks about the rest | The record of a workout |
 | 9 | Clinical | Ask once, answered twice: the phone answers from your log now, Coach adds to it later | Coach |

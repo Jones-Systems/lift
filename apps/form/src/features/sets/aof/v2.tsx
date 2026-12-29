@@ -2,7 +2,7 @@
 // open while the set is on this phone and full once it is in the account. The same mark speaks on Today, Progress and Coach.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, ScrollView, StyleSheet, View } from 'react-native';
-import { arrive, changeSet, done, LIFTS, liftOf, logSet, PLAN, removeSet, setWords, type SetRecord, waiting, whereWords } from './model';
+import { arrive, changeSet, done, hurts, LIFTS, liftOf, logSet, ownReply, PLAN, removeSet, setWords, type SetRecord, waiting, whereWords } from './model';
 import { Ask, Btn, Chips, Ico, Later, Page, Rise, Step, T, Tabs, Tap, Undo, useAfter, useGlide, useSet, useStart, type TabId, type VersionProps } from './ui';
 
 type Kept = 'empty' | 'phone' | 'account' | 'ask';
@@ -157,19 +157,19 @@ function Progress({ now, put }: Part) {
   );
 }
 
-const QUESTIONS = ['Should squats go up on Thursday?', 'My rows felt heavy. What now?'];
+const QUESTIONS = ['Should squats go up on Thursday?', 'My rows felt heavy. What now?'], NEW = ['I haven’t lifted before', 'It’s been a few years'];
 function Coach({ now, put }: Part) {
-  const { k } = useSet(), first = now.day === 'first', sent = now.asked !== null && now.signal, [came, setCame] = useState(false);
+  const { k } = useSet(), first = now.day === 'first', sent = now.asked !== null && now.signal, hurt = hurts(now.asked ?? ''), [back, setCame] = useState(false), came = back || hurt;
   useAfter(sent && !came, 1800, () => setCame(true));
   const ask = (asked: string) => { setCame(false); put({ asked }); };
   return (
-    <Page name="coach" foot={<View style={st.gap}>{now.asked && !came ? null : <Chips label="Questions to tap" options={first ? ['I haven’t lifted before', 'It’s been a few years'] : QUESTIONS} onPick={ask} />}<Ask placeholder="Ask Coach" onSend={ask} /></View>}>
+    <Page name="coach" foot={<View style={st.gap}>{now.asked && !came ? null : <Chips label="Questions to tap" options={first ? NEW : QUESTIONS} onPick={ask} />}<Ask placeholder="Ask Coach" onSend={ask} /></View>}>
       <T v="title">Coach</T>
       {now.asked ? (
         <View style={st.talk}>
           <Rise style={[st.said, { backgroundColor: k.quiet }]}><T>{now.asked}</T></Rise>
-          <View style={st.saidMark}><Mark kept={sent ? 'account' : 'phone'} size={16} /><T v="small" tone="soft">{came ? 'With Coach' : sent ? 'With Coach. No answer yet, you can leave' : 'On this phone until there is signal'}</T></View>
-          {came ? <Rise style={st.reply}><T v="lead">{first ? 'Then we start light. Do the first set, tell Form how it felt, and the next weight comes from that.' : now.asked === QUESTIONS[1] ? 'Stay at 65 lb on Thursday and rest a little longer. If your back or anything else hurts, stop and see someone about it.' : 'You got all three sets of 8. Try 100 lb for the first set, and go back to 95 if it feels rough.'}</T></Rise>
+          <View style={st.saidMark}><Mark kept={sent && !hurt ? 'account' : 'phone'} size={16} /><T v="small" tone="soft">{hurt ? 'Answered on this phone, signal or not' : came ? 'With Coach' : sent ? 'With Coach. No answer yet, you can leave' : 'On this phone until there is signal'}</T></View>
+          {came ? <Rise style={st.reply}><T v="lead">{![...NEW, ...QUESTIONS].includes(now.asked) ? ownReply(now.asked) : first ? 'Then we start light. Do the first set, tell Form how it felt, and the next weight comes from that.' : now.asked === QUESTIONS[1] ? 'Stay at 65 lb on Thursday and rest a little longer. If your back or anything else hurts, stop and see someone about it.' : 'You got all three sets of 8. Try 100 lb for the first set, and go back to 95 if it feels rough.'}</T></Rise>
             : <Btn kind="link" label="Take it back" onPress={() => put({ asked: null })} style={st.right} />}
         </View>
       ) : <T v="lead" tone="soft" style={st.sub}>{first ? 'Coach hasn’t seen you train yet, so it starts by listening.' : 'Coach has seen the sets in your account.'}</T>}
