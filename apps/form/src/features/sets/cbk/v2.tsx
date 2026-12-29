@@ -22,7 +22,7 @@ export function V2({ state }: VersionProps) {
   const act = (pages: Partial<Pages>, words: string, id: PieceId | null = null) => { store.change(pages, words); setDone({ text: words, id, at: turns.length - 1 }); setNormal(false); };
   const show = (id: PieceId) => { app.go('today'); reveal(pieceKey('today', id), 200); };
   const undo = () => { store.undo(); setDone(null); };
-  const size = scale > 1.3 ? 0.5 : short ? 0.56 : 0.62, picture = (page: Arrangement, label: string, ring?: readonly PieceId[], h = short ? 190 : 250) => <Mini plain arr={page} scale={size} height={h} skip={ring?.length ? 150 : 0} label={label} ring={ring} />;
+  const size = scale > 1.3 ? 0.5 : short ? 0.56 : 0.62, picture = (page: Arrangement, label: string, ring?: readonly PieceId[], h = short ? 168 : 250) => <Mini plain arr={page} scale={size} height={h} skip={ring?.length ? 150 : 0} label={label} ring={ring} />;
 
   const answer = (ask: Ask | null, live: boolean): ReactNode => {
     if (empty) return <T s={18}>Your pages are as they came, so there is nothing to find yet. When you change something, ask me here and I’ll put it back.</T>;
@@ -33,8 +33,8 @@ export function V2({ state }: VersionProps) {
       return <>
         <T s={18}>{`It was ${rank(at(entry.before, 'today', id))} on Today until ${until(entry.day)}. You put it away at ${entry.time}, on this phone.`}</T>
         {picture(entry.before, `Today before ${until(entry.day)}, with ${pieces[id].inline} ringed`, [id])}
-        {has(arr, 'progress', id) ? <T s={16} c="soft">It never left Progress, and every weight you logged is there.</T> : null}
         {live ? <Row wrap gap={8}><Btn soft small label="Bring it back" onPress={() => { act({ phone: restorePiece(arr, entry.before, 'today', id) }, `${name} is back, ${rank(at(entry.before, 'today', id))} on Today. Nothing else moved.`, id); show(id); }} testID="cbk-bring" /><Btn quiet small label="Leave it away" onPress={() => setDone({ text: 'It stays away. Ask me any time.', id: null, at: -9 })} /></Row> : null}
+        {has(arr, 'progress', id) ? <T s={16} c="soft">It never left Progress, and every weight you logged is there.</T> : null}
       </>;
     }
     if (ask.t === 'day') {

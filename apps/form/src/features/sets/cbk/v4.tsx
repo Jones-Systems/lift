@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { pieces, type PieceId } from './data';
 import { AppFrame, ONLY_PAGE, useApp } from './frame';
 import { Aside, Btn, Changed, Chip, Link, Panel, reveal, Row, st, T, useKit } from './kit';
-import { cap, changesIn, count, differences, has, NORMAL, pageOn, placeFor, restorePiece, same, STORY, storyFor, when, type Arrangement, type Difference } from './model';
+import { at, cap, changesIn, count, differences, has, NORMAL, pageOn, placeFor, restorePiece, same, STORY, storyFor, when, type Arrangement, type Difference } from './model';
 import { pieceKey, Pieces } from './pieces';
 import { useStore } from './store';
 import type { VersionProps } from './versions';
@@ -18,7 +18,7 @@ function Turn({ on, label, line, onPress, away }: { on: boolean; label: string; 
   return (
     <Pressable accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel={`${label}, as it was. ${line}`} onPress={onPress} style={({ pressed }) => [s.turn, { backgroundColor: skin.mark }, pressed && st.pressed]}>
       <View style={st.fill}>{away ? <T k="strong" s={17}>{label}</T> : null}<T s={16} c={away ? 'soft' : 'ink'}>{line}</T></View>
-      <View style={[s.track, { backgroundColor: on ? skin.accent : skin.soft }]}><View style={[s.knob, { marginLeft: on ? 24 : 2 }]} /></View>
+      <View style={[s.track, { backgroundColor: on ? skin.accent : `${skin.soft}99` }]}><View style={[s.knob, { marginLeft: on ? 24 : 2 }]} /></View>
     </Pressable>
   );
 }
@@ -29,7 +29,7 @@ export function V4({ state }: VersionProps) {
   const [on, setOn] = useState(state === 'comparing' || state === 'devices'), [against, setAgainst] = useState<Against>(state === 'devices' ? 'tablet' : swapped ? 'mine' : 'week'), [then, setThen] = useState<readonly string[]>([]), [side, setSide] = useState<'then' | 'now'>('now'), [note, setNote] = useState<{ text: string; id: PieceId | null } | null>(null);
   const bases: Record<Against, Arrangement> = { week: pageOn(STORY.log, 21), month: pageOn(STORY.log, 16), normal: NORMAL, tablet: store.now.tablet, mine: kept }, base = bases[against], diff = differences(base, arr).filter((d) => d.screen === 'today');
   const draft = diff.filter((d) => then.includes(d.key)).reduce((a, d) => restorePiece(a, base, d.screen, d.id), arr), before = side === 'then', shown = before ? base : draft, touched = !same(draft, arr);
-  const choices: readonly Against[] = swapped || !same(kept, STORY.now.phone) ? ['mine', 'week', 'normal', 'tablet'] : ['week', 'month', 'normal', 'tablet'];
+  const choices: readonly Against[] = state === 'devices' ? ['tablet', 'week', 'month', 'normal'] : swapped || !same(kept, STORY.now.phone) ? ['mine', 'week', 'normal', 'tablet'] : ['week', 'month', 'normal', 'tablet'];
   const place = (id: PieceId) => placeFor(arr, has(arr, 'today', id) ? arr : base, 'today', id);
   /** Opens at the first difference, so the change is what you see. */
   useEffect(() => { const d = [...diff].sort((a, b) => place(a.id) - place(b.id))[0]; if (on && d) reveal(has(arr, 'today', d.id) ? pieceKey('today', d.id) : `cbk-line-${d.id}`, 160, 'start'); }, [on, against]);
@@ -43,13 +43,13 @@ export function V4({ state }: VersionProps) {
   const label = (id: PieceId) => { const d = diff.find((x) => x.id === id); if (!on || !d) return null; return before ? <T s={16} c="soft" style={s.label}>{against === 'tablet' ? 'As on the tablet' : 'As it was'}</T> : <View style={s.label}>{turn(d)}</View>; };
   const ring = on ? (before ? diff.filter((d) => has(base, 'today', d.id)).map((d) => d.id) : undefined) : note?.id ? [note.id] : undefined;
   const page = <Pieces screen="today" arr={on ? shown : arr} below={on} still={on} marked inserts={lines} ring={ring} under={({ id }, i) => (note && !on && (note.id === id || (!note.id && i === 0)) ? <Changed text={note.text} onUndo={() => { store.undo(); setNote(null); }} onClose={() => setNote(null)} style={s.under} /> : label(id))} />;
-  const moment = (key: 'then' | 'now', text: string) => <Pressable key={key} accessibilityRole="radio" accessibilityState={{ checked: side === key }} onPress={() => setSide(key)} style={[s.moment, side === key && { backgroundColor: skin.panel, boxShadow: '0 2px 8px rgba(25,61,56,0.14)' }]} testID={`cbk-${key}`}><T k="strong" s={17} center c={side === key ? 'ink' : 'soft'} most={1.2}>{text}</T></Pressable>;
+  const moment = (key: 'then' | 'now', text: string) => <Pressable key={key} accessibilityRole="radio" accessibilityState={{ checked: side === key }} onPress={() => { setSide(key); const page = key === 'then' ? base : draft, d = [...diff].filter((x) => has(page, 'today', x.id)).sort((a, b) => at(page, 'today', a.id) - at(page, 'today', b.id))[0]; if (d && key !== side) reveal(pieceKey('today', d.id), 90); }} style={[s.moment, side === key && { backgroundColor: skin.panel, boxShadow: '0 2px 8px rgba(25,61,56,0.14)' }]} testID={`cbk-${key}`}><T k="strong" s={17} center c={side === key ? 'ink' : 'soft'} most={1.2}>{text}</T></Pressable>;
   const head = on ? <View style={[s.head, { paddingHorizontal: gutter, backgroundColor: skin.bg }]}><View accessibilityRole="radiogroup" style={[s.moments, { backgroundColor: skin.tint }]}>{moment('then', names[against])}{moment('now', touched ? 'With your changes' : 'Now')}</View></View> : null;
   const dock = on ? (
     <Panel>
-      <Row gap={10}><T k="strong" s={17} style={st.fill}>{!diff.length ? 'The two pages match.' : touched ? `${cap(count(then.length))} of ${count(diff.length)} as it was` : `${cap(count(diff.length))} ${diff.length === 1 ? 'difference' : 'differences'}`}</T>{touched ? <Btn soft small label="Keep it like this" onPress={use} testID="cbk-keep" /> : diff.length ? <Btn quiet small label="All as it was" onPress={() => { setThen(diff.map((d) => d.key)); setSide('now'); }} testID="cbk-all" /> : null}<Btn quiet small label={touched ? 'Leave' : 'Done'} onPress={() => { setOn(false); setThen([]); }} /></Row>
+      <Row gap={10} wrap={roomy}><T k="strong" s={17} style={roomy ? s.whole : st.fill}>{!diff.length ? 'The two pages match.' : touched ? `${cap(count(then.length))} of ${count(diff.length)} ${against === 'tablet' ? 'taken' : 'as it was'}` : `${cap(count(diff.length))} ${diff.length === 1 ? 'difference' : 'differences'}`}</T>{touched ? <Btn soft small label="Keep it like this" onPress={use} testID="cbk-keep" /> : diff.length ? <Btn quiet small label={against === 'tablet' ? 'Match it' : 'All as it was'} onPress={() => { setThen(diff.map((d) => d.key)); setSide('now'); }} testID="cbk-all" /> : null}<Btn quiet small label={touched ? 'Leave' : 'Done'} onPress={() => { setOn(false); setThen([]); }} /></Row>
       <Aside>{choices.map((x) => <Chip key={x} radio label={names[x]} on={against === x} onPress={() => compare(x)} />)}</Aside>
-      <T s={16} c="soft">{`Only this phone changes. ${ONLY_PAGE.split('. ')[1]}`}</T>
+      <T s={16} c="soft">{roomy ? 'Only this phone’s page changes.' : `Only this phone changes. ${ONLY_PAGE.split('. ')[1]}`}</T>
     </Panel>
   ) : empty || note ? null : (
     <View style={{ paddingHorizontal: gutter, paddingTop: 6 }}><View style={[s.offer, { backgroundColor: skin.mark }, roomy && s.offerRoomy]}>
@@ -63,5 +63,5 @@ export function V4({ state }: VersionProps) {
 const s = StyleSheet.create({
   turn: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, borderRadius: 18, paddingLeft: 16, paddingRight: 12, paddingVertical: 6 }, track: { width: 52, height: 30, borderRadius: 15, justifyContent: 'center' }, knob: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#ffffff' },
   head: { paddingBottom: 8 }, moments: { flexDirection: 'row', borderRadius: 26, padding: 4 }, moment: { flex: 1, minHeight: 46, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  offer: { flexDirection: 'row', alignItems: 'center', borderRadius: 18, paddingLeft: 16, paddingRight: 14, columnGap: 12, paddingVertical: 3 }, offerRoomy: { flexDirection: 'column', alignItems: 'flex-start', paddingVertical: 8 }, label: { marginTop: 8 }, under: { marginTop: 8 }, settings: { gap: 4 },
+  offer: { flexDirection: 'row', alignItems: 'center', borderRadius: 18, paddingLeft: 16, paddingRight: 14, columnGap: 12, paddingVertical: 3 }, offerRoomy: { flexDirection: 'column', alignItems: 'flex-start', paddingVertical: 8 }, whole: { width: '100%' }, label: { marginTop: 8 }, under: { marginTop: 8 }, settings: { gap: 4 },
 });

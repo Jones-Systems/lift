@@ -60,7 +60,6 @@ const ranks = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'
 const counts = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 export const count = (n: number) => counts[n] ?? String(n);
 export const rank = (i: number) => ranks[i] ?? `number ${i + 1}`;
-export const screenName = (s: ScreenId) => (s === 'today' ? 'Today' : 'Progress');
 export const list = (names: readonly string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -109,7 +108,6 @@ export const until = (day: number) => when(day).replace(/^on /, '');
 
 export type Entry = Readonly<{ id: string; day: number; time: string; device: DeviceId; before: Arrangement; after: Arrangement; /** Who or what did it, when it wasn't one ordinary change. */ kind: 'change' | 'normal' | 'back' | 'tidy' | 'device'; text?: string }>;
 export const changesIn = (entry: Entry) => differences(entry.before, entry.after);
-export const deviceName = (d: DeviceId) => (d === 'phone' ? 'this phone' : 'your tablet');
 /** "You put your back squat chart away" */
 export const told = (entry: Entry) => entry.text ?? `You ${list(changesIn(entry).map((d) => d.did))}`;
 /** The page at the end of a day. */

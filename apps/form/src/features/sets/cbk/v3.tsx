@@ -12,7 +12,7 @@ import type { VersionProps } from './versions';
 
 const FIRST = 7, CELL = 54;
 export function V3({ state }: VersionProps) {
-  const store = useStore(storyFor(state === 'devices' ? 'start' : state)), app = useApp(store), { arr } = app, { skin, gutter, empty, scale, short, width } = useKit();
+  const store = useStore(storyFor(state === 'devices' ? 'start' : state)), app = useApp(store), { arr } = app, { skin, gutter, empty, scale, short, width, roomy } = useKit();
   const [open, setOpen] = useState(['picked', 'devices', 'new-phone', 'normal'].includes(state)), [device, setDevice] = useState<DeviceId>(state === 'devices' ? 'tablet' : 'phone'), [day, setDay] = useState(state === 'picked' ? 21 : state === 'devices' ? 27 : state === 'normal' || state === 'new-phone' ? 28 : NOW);
   const [one, setOne] = useState(false), [note, setNote] = useState<{ text: string; id: PieceId | null } | null>(null), strip = useRef<ScrollView>(null);
   const here = device === 'phone' && day === NOW, page: Arrangement = here ? arr : day < FIRST + 1 ? NORMAL : day === NOW ? store.now.tablet : pageOn(store.log, day, device), diff = differences(arr, page);
@@ -42,7 +42,7 @@ export function V3({ state }: VersionProps) {
             </Pressable>
           ); })}
         </ScrollView>
-        <Row gap={8} wrap style={{ paddingHorizontal: gutter }}><Chip radio label="This phone" on={device === 'phone'} onPress={() => { setDevice('phone'); setNote(null); }} /><Chip radio label="Tablet" on={device === 'tablet'} onPress={() => { setDevice('tablet'); setNote(null); }} /><View style={s.key}><View style={[s.dot, { backgroundColor: skin.accent }]} /><T s={16} c="soft" most={1.2}>changed</T></View></Row>
+        <Row gap={8} wrap style={{ paddingHorizontal: gutter }}><Chip radio label={state === 'new-phone' && same(arr, NORMAL) ? 'Old phone' : 'This phone'} on={device === 'phone'} onPress={() => { setDevice('phone'); setNote(null); }} /><Chip radio label="Tablet" on={device === 'tablet'} onPress={() => { setDevice('tablet'); setNote(null); }} />{roomy ? null : <View style={s.key}><View style={[s.dot, { backgroundColor: skin.accent }]} /><T s={16} c="soft" most={1.2}>changed</T></View>}</Row>
       </>}
     </View>
   ) : null;
@@ -53,12 +53,12 @@ export function V3({ state }: VersionProps) {
     <Panel>
       {diff.length === 0 ? <><T k="strong" s={18}>The same as now</T><T s={16} c="soft">Nothing on this page has changed since.</T></> : one ? <>
         <T k="strong" s={18}>Which one, and keep the rest?</T>
-        <Row wrap gap={8}>{diff.map((d) => <Chip key={d.key} label={d.kind === 'added' ? `Bring back ${pieces[d.id].inline.replace('your ', '')}` : d.kind === 'gone' ? `Take ${pieces[d.id].inline} off` : `${pieces[d.id].name}, as it was`} onPress={() => use(restorePiece(arr, page, d.screen, d.id), d.kind === 'added' ? 'Only this came back. The rest stayed.' : `Only ${pieces[d.id].inline} changed. The rest stayed.`, has(page, 'today', d.id) ? d.id : null)} />)}</Row>
+        <Row wrap gap={8}>{diff.map((d) => <Chip key={d.key} icon={d.kind === 'added' ? 'plus' : undefined} spoken={d.kind === 'added' ? `Bring ${pieces[d.id].inline} back` : undefined} label={d.kind === 'added' ? pieces[d.id].name : d.kind === 'gone' ? `Take ${pieces[d.id].inline} off` : `${pieces[d.id].name}, as it was`} onPress={() => use(restorePiece(arr, page, d.screen, d.id), d.kind === 'added' ? 'Only this came back. The rest stayed.' : `Only ${pieces[d.id].inline} changed. The rest stayed.`, has(page, 'today', d.id) ? d.id : null)} />)}</Row>
         <Link label="Back" icon="chevron-left" c="ink" onPress={() => setOne(false)} />
       </> : <>
         <T s={17}>{`${cap(device === 'tablet' ? 'your tablet' : day <= FIRST ? 'this page' : when(day))}${device === 'tablet' ? ` ${when(day)}` : ''}, ${sentence}.${made.length && !short ? ` That day: ${list(made.flatMap((e) => (e.text ? [e.text.replace(/^You /, 'you ')] : changesIn(e).map((d) => `you ${d.did}`))))}.` : ''}`}</T>
         <Pair>{[<Btn key="a" soft small label={device === 'tablet' ? 'Use on my phone' : 'Make it like this'} onPress={() => use(page, device === 'tablet' ? 'This phone now has your tablet’s page. The tablet didn’t change.' : day <= FIRST ? 'Today is how it came.' : `Today looks like ${dayName(day)}.`)} testID="cbk-use" />, <Btn key="b" quiet small label="Just one thing" onPress={() => setOne(true)} />]}</Pair>
-        {short ? null : <T s={16} c="soft">{`Only this phone changes. ${ONLY_PAGE.split('. ')[1]}`}</T>}
+        {short ? null : <T s={16} c="soft">{roomy ? 'Only this phone’s page changes.' : `Only this phone changes. ${ONLY_PAGE.split('. ')[1]}`}</T>}
       </>}
     </Panel>
   ) : null;

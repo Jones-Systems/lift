@@ -18,8 +18,10 @@ export function V9({ state }: VersionProps) {
   const [sel, setSel] = useState<PieceId | null>(state === 'weeks' ? 'squat' : null), [day, setDay] = useState<number | null>(null), [tablet, setTablet] = useState(state === 'devices'), [note, setNote] = useState<{ text: string; id: PieceId | null } | null>(null);
   const wide = width - gutter * 2, unit = wide / SPAN, fresh = state === 'new-phone' && !store.canUndo;
   const onDay = (d: number, device: DeviceId): Arrangement => (d >= NOW && !fresh ? store.now[device] : pageOn(store.log, d, device));
+  /** On a new phone the lanes still tell the old phone's story, until a page is chosen. */
+  const told = fresh ? STORY.now.phone : arr;
   const phoneLog = store.log.filter((e) => e.device === 'phone'), ids = [...new Set([...Array.from({ length: SPAN }, (_, i) => onDay(FROM + i, 'phone')), ...(tablet ? Array.from({ length: SPAN }, (_, i) => onDay(FROM + i, 'tablet')) : []), arr].flatMap((a) => a.today.map((x) => x.id)))].filter((id) => id !== 'workout');
-  const weight = (id: PieceId) => (has(onDay(NOW, 'phone'), 'today', id) ? 100 + at(onDay(NOW, 'phone'), 'today', id) : 0), sorted = [...ids].sort((a, b) => weight(a) - weight(b) || (lostIn(store.log, arr, b)?.day ?? 0) - (lostIn(store.log, arr, a)?.day ?? 0));
+  const weight = (id: PieceId) => (has(onDay(NOW, 'phone'), 'today', id) ? 100 + at(onDay(NOW, 'phone'), 'today', id) : 0), sorted = [...ids].sort((a, b) => weight(a) - weight(b) || (lostIn(store.log, told, b)?.day ?? 0) - (lostIn(store.log, told, a)?.day ?? 0));
   const runs = (id: PieceId, device: DeviceId): Run[] => { const out: Run[] = []; for (let d = FROM; d <= NOW; d++) { if (!has(onDay(d, device), 'today', id)) continue; const last = out[out.length - 1]; if (last && last.to === d) last.to = d + 1; else out.push({ from: d, to: d + 1 }); } return out; };
   const dots = (id: PieceId, device: DeviceId) => store.log.filter((e) => e.device === device && e.day >= FROM && changesIn(e).some((c) => c.id === id && (c.kind === 'moved' || c.kind === 'sized'))).map((e) => e.day);
   const days = [...new Set(phoneLog.map((e) => e.day))].reverse(), made = day === null ? [] : phoneLog.filter((e) => e.day === day);
@@ -34,23 +36,23 @@ export function V9({ state }: VersionProps) {
     </View>
   );
   const lane = (id: PieceId) => {
-    const here = has(onDay(NOW, 'phone'), 'today', id), lost = lostIn(store.log, arr, id), on = sel === id, away = lost ? NOW - lost.day : 0, last = [...phoneLog].reverse().find((e) => e.kind === 'change' && changesIn(e).some((c) => c.id === id)), can = last && !same(takeBack(arr, last), arr);
+    const here = has(onDay(NOW, 'phone'), 'today', id), lost = lostIn(store.log, told, id), on = sel === id, away = lost ? NOW - lost.day : 0, last = [...phoneLog].reverse().find((e) => e.kind === 'change' && changesIn(e).some((c) => c.id === id)), can = last && !same(takeBack(arr, last), arr);
     return (
       <View key={id} style={[s.lane, on && { backgroundColor: skin.sand }]}>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`${pieces[id].name}, ${here ? 'on Today' : `away ${away} days`}`} onPress={() => { setSel(on ? null : id); setDay(null); setNote(null); }} style={({ pressed }) => [s.press, pressed && st.pressed]} testID={`cbk-lane-${id}`}>
-          <Row gap={8}><T k="strong" s={17} style={st.fill}>{pieces[id].name}</T><T k={here ? 'text' : 'strong'} s={16} c={here ? 'soft' : 'accent'}>{here ? cap(rank(at(onDay(NOW, 'phone'), 'today', id))) : lost ? (away ? `Away ${away} days` : 'Away') : 'Tablet only'}</T></Row>
+          <Row gap={8}><T k="strong" s={17} style={st.fill}>{pieces[id].name}</T><T k={here ? 'text' : 'strong'} s={16} c={here ? 'soft' : 'accent'}>{here ? cap(rank(at(onDay(NOW, 'phone'), 'today', id))) : lost ? (away ? `Away ${away} days` : 'Away') : has(store.now.tablet, 'today', id) ? 'Tablet only' : 'Not here'}</T></Row>
           {track(id, 'phone')}{tablet ? track(id, 'tablet') : null}
         </Pressable>
         {on ? <Rise style={s.more}>
           {note ? <Changed text={note.text} onUndo={undo} /> : null}
-          <T s={16}>{lost ? `You put it away ${when(lost.day)} at ${lost.time}. It was ${rank(at(lost.before, 'today', id))} on Today.` : last ? `Last change ${when(last.day)}: you ${list(changesIn(last).filter((c) => c.id === id).map((c) => c.did))}.` : here ? 'You haven’t changed this one.' : 'You added this on the tablet on Sunday.'}</T>
-          {note ? null : <Row wrap gap={18}>{lost ? <Btn soft small label="Bring it back" onPress={() => act(restorePiece(arr, lost.before, 'today', id), `Back, ${rank(at(lost.before, 'today', id))} on Today.`, id)} testID="cbk-bring" /> : can && last ? <Btn soft small label={changesIn(last)[0].kind === 'added' ? 'Take it off again' : 'Put it as it was'} onPress={() => act(takeBack(arr, last), 'As it was. The rest stayed.', id)} /> : !here ? <Btn soft small label="Have it here too" onPress={() => act(restorePiece(arr, store.now.tablet, 'today', id), 'On this phone too.', id)} /> : null}</Row>}
+          {note ? null : <T s={16}>{lost ? `You put it away ${when(lost.day)} at ${lost.time}. It was ${rank(at(lost.before, 'today', id))} on Today.` : last ? `Last change ${when(last.day)}: you ${list(changesIn(last).filter((c) => c.id === id).map((c) => c.did))}.` : here ? 'You haven’t changed this one.' : 'You added this on the tablet on Sunday.'}</T>}
+          {note ? null : <Row wrap gap={18}>{lost ? has(arr, 'today', id) ? null : <Btn soft small label="Bring it back" onPress={() => act(restorePiece(arr, lost.before, 'today', id), `Back, ${rank(at(lost.before, 'today', id))} on Today.`, id)} testID="cbk-bring" /> : can && last ? <Btn soft small label={changesIn(last)[0].kind === 'added' ? 'Take it off again' : 'Put it as it was'} onPress={() => act(takeBack(arr, last), 'As it was. The rest stayed.', id)} /> : !here ? <Btn soft small label="Have it here" onPress={() => act(restorePiece(arr, has(store.now.tablet, 'today', id) ? store.now.tablet : STORY.now.phone, 'today', id), 'On this phone now.', id)} /> : null}</Row>}
           {note && has(arr, 'today', id) ? <Link label="Show me on Today" after="chevron-right" onPress={() => { app.go('today'); reveal(pieceKey('today', id), 200); }} /> : null}
         </Rise> : null}
       </View>
     );
   };
-  const awayNow = sorted.filter((id) => !has(arr, 'today', id) && lostIn(store.log, arr, id)).length, normal = phoneLog[phoneLog.length - 1];
+  const awayNow = sorted.filter((id) => !has(told, 'today', id) && lostIn(store.log, told, id)).length, normal = phoneLog[phoneLog.length - 1];
   const stat = (n: number, words: string) => <View style={st.fill}><T k="num" s={short ? 28 : 36} most={1.3}>{String(n)}</T><T s={16} c="soft" most={1.2}>{words}</T></View>;
   const weeks = (
     <Page onBack={() => app.open(null)}>
@@ -68,7 +70,7 @@ export function V9({ state }: VersionProps) {
       </>}
     </Page>
   );
-  const today = <Pieces screen="today" arr={arr} ring={note?.id ? [note.id] : undefined} under={({ id }, i) => (note && (note.id === id || (!note.id && i === 0)) ? <Changed text={note.text} onUndo={undo} onClose={() => setNote(null)} style={s.under} /> : i === 0 && normal?.kind === 'normal' ? <Changed text="This phone is back to normal." undo="Put mine back" onUndo={() => { store.change({ phone: normal.before }, 'Your own page is back'); setNote({ text: 'Your own page is back.', id: null }); }} style={s.under} /> : null)} />;
+  const today = <Pieces screen="today" arr={arr} ring={note?.id ? [note.id] : undefined} under={({ id }, i) => (note && (note.id === id || (!note.id && i === 0)) ? <Changed text={note.text} onUndo={undo} onClose={() => setNote(null)} style={s.under} /> : i === 0 && normal?.kind === 'normal' ? <Changed text="This phone is back to normal. The tablet didn’t change." undo="Put mine back" onUndo={() => { store.change({ phone: normal.before }, 'Your own page is back'); setNote({ text: 'Your own page is back.', id: null }); }} style={s.under} /> : null)} />;
   const small = sorted.slice(0, 4);
   const dock = empty || note ? null : (
     <Pressable accessibilityRole="button" accessibilityLabel="What changed in the last three weeks" onPress={() => app.open('weeks')} style={({ pressed }) => [s.door, { marginHorizontal: gutter, backgroundColor: skin.mark }, pressed && st.pressed]} testID="cbk-weeks">

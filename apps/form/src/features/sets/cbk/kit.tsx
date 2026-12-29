@@ -78,9 +78,9 @@ export function Chip({ label, on, onPress, icon, testID, radio, spoken, pale, st
   const { skin, style: look } = useKit();
   return (
     <Pressable testID={testID} accessibilityRole={radio ? 'radio' : 'button'} accessibilityLabel={spoken ?? label} accessibilityState={radio ? { checked: !!on } : { selected: !!on }} onPress={onPress}
-      style={({ pressed }) => [st.chip, { backgroundColor: on ? skin.accent : pale ? skin.panel : skin.tint, borderRadius: look === 'clinical' ? 14 : 24 }, pressed && st.pressed, style]}>
-      {icon ? <Icon name={icon} size={19} color={on ? skin.onAccent : skin.ink} /> : null}
-      <T k="strong" s={16} c={on ? 'onAccent' : 'ink'} center style={st.shrink}>{label}</T>
+      style={({ pressed }) => [st.chip, { backgroundColor: on ? skin.mark : pale ? skin.panel : skin.tint, borderColor: on ? skin.accent : 'transparent', borderRadius: look === 'clinical' ? 14 : 24 }, pressed && st.pressed, style]}>
+      {icon ? <Icon name={icon} size={19} color={on ? skin.accent : skin.ink} /> : null}
+      <T k="strong" s={16} c={on ? 'accent' : 'ink'} center style={st.shrink}>{label}</T>
     </Pressable>
   );
 }
@@ -89,7 +89,7 @@ export function Changed({ text, onUndo, undo = 'Undo', onClose, style }: { text:
   const { skin, roomy } = useKit();
   return (
     <Rise style={[st.changed, { backgroundColor: skin.mark }, style]}>
-      <View accessibilityLiveRegion="polite" style={roomy ? st.whole : st.fill}><T s={16}>{text}</T></View>
+      <View accessibilityLiveRegion="polite" style={[st.said, roomy ? st.whole : st.fill]}><T s={16}>{text}</T></View>
       {onUndo ? <Link label={undo} icon="undo-2" onPress={onUndo} c="ink" style={st.undo} spoken={`${undo}: ${text}`} /> : null}
       {onClose ? <Round icon="x" label="Close this note" plain size={44} onPress={onClose} /> : null}
     </Rise>
@@ -119,11 +119,9 @@ export function Rise({ children, style, from = 10, testID }: { children: ReactNo
 /** Brings a changed piece to where the person can see it. */
 export function reveal(id: string, wait = 60, block: 'start' | 'center' | 'end' = 'center') {
   if (!WEB) return;
-  setTimeout(() => { const node = document.getElementById(id); if (!node) return; const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; /* Taller than the room there is: begin at its top, so its name shows. */ let room: HTMLElement | null = node.parentElement; while (room && !/auto|scroll/.test(getComputedStyle(room).overflowY)) room = room.parentElement; node.scrollIntoView({ block: block === 'center' && room && node.offsetHeight > room.clientHeight ? 'start' : block, behavior: calm ? 'auto' : 'smooth' }); }, wait);
+  setTimeout(() => { const node = document.getElementById(id); if (!node) return; const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; /* Taller than the room there is: begin at its top, so its name shows. */ let room: HTMLElement | null = node.parentElement; while (room && !/auto|scroll/.test(getComputedStyle(room).overflowY)) room = room.parentElement; node.style.scrollMarginTop = '14px'; node.scrollIntoView({ block: block === 'center' && room && node.offsetHeight > room.clientHeight ? 'start' : block, behavior: calm ? 'auto' : 'smooth' }); }, wait);
 }
 
-/** The same, once, for a page that opens part way through. */
-export function useReveal(id: string | null) { const first = useRef(id); useEffect(() => { if (first.current) reveal(first.current, 300); }, []); }
 
 /* ---------------- layers ---------------- */
 
@@ -148,8 +146,8 @@ export const st = StyleSheet.create({
   face: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12 },
   /** Words you can press are tall already, so wrapped lines of them need no more room. */ lines: { rowGap: 0 }, link: { minHeight: 46, minWidth: 46, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' }, pressed: { opacity: 0.6 }, off: { opacity: 0.35 },
   round: { alignItems: 'center', justifyContent: 'center' },
-  chip: { minHeight: 46, minWidth: 46, paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
-  changed: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', borderRadius: 18, paddingLeft: 14, paddingRight: 12, columnGap: 10, paddingVertical: 2 }, undo: { alignSelf: 'center' },
+  chip: { minHeight: 46, minWidth: 46, borderWidth: 2, paddingHorizontal: 14, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  changed: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', borderRadius: 18, paddingLeft: 14, paddingRight: 12, columnGap: 10, paddingVertical: 2 }, said: { paddingVertical: 7 }, undo: { alignSelf: 'center' },
   panel: { borderTopLeftRadius: 28, borderTopRightRadius: 28, zIndex: 3 }, panelIn: { paddingTop: 18, paddingBottom: 14, gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center' }, wrap: { flexWrap: 'wrap' }, stack: { flexDirection: 'column' }, pair: { gap: 10, alignItems: 'stretch' },
 });

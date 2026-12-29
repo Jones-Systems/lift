@@ -17,7 +17,7 @@ export function V6({ state }: VersionProps) {
   const store = useStore(storyFor(state === 'devices' ? 'start' : state)), app = useApp(store, { page: state === 'album' || state === 'devices' || state === 'new-phone' ? 'album' : null }), { arr } = app, { gutter, empty, short, width, skin, roomy } = useKit();
   const [named, setNamed] = useState<Readonly<Record<string, string>>>(state === 'album' || state === 'normal' ? { d21: 'Squat days' } : {}), [naming, setNaming] = useState(false), [typed, setTyped] = useState(''), [at, setAt] = useState(0), [piece, setPiece] = useState<PieceId | null>(null), [both, setBoth] = useState(state === 'devices'), [note, setNote] = useState<{ text: string; id: PieceId | null } | null>(null), scroller = useRef<ScrollView>(null);
   const pageAt = (day: number) => pageOn(STORY.log, day), normalled = [...store.log].reverse().find((e) => e.kind === 'normal' && e.device === 'phone');
-  const first = (key: string) => (key === 'before' || key === 'old' ? 0 : named[key] ? 1 : 2);
+  const first = (key: string) => (key === 'before' || key === 'old' ? 0 : 1);
   const album: Picture[] = [
     ...(normalled ? [{ key: 'before', caption: 'Before you went back to normal', line: 'Kept at 7:52 this morning', arr: normalled.before }] : []),
     ...(state === 'new-phone' ? [{ key: 'old', caption: 'Your old phone', line: 'As it was yesterday', arr: STORY.now.phone }] : []),
@@ -26,11 +26,11 @@ export function V6({ state }: VersionProps) {
     { key: 'd16', caption: 'Until 17 December', line: 'Shoulder work lower down', arr: pageAt(16) },
     { key: 'd12', caption: 'Until 13 December', line: 'With your last workout', arr: pageAt(12) },
     { key: 'normal', caption: 'How it came', line: 'Always here', arr: NORMAL },
-  ].map((x) => ({ ...x, caption: named[x.key] ?? x.caption, line: named[x.key] ? `${x.caption}. You named this one.` : x.line })).sort((a, b) => first(a.key) - first(b.key));
-  const now = album[Math.min(at, album.length - 1)], scale = roomy ? 0.5 : short ? 0.5 : 0.6, w = 402 * scale, h = short ? 212 : 344, step = w + 18, side = (width - w) / 2;
+  ].map((x) => ({ ...x, caption: named[x.key] ?? x.caption, line: named[x.key] ? x.caption : x.line })).sort((a, b) => first(a.key) - first(b.key));
+  const now = album[Math.min(at, album.length - 1)], scale = roomy ? 0.5 : short ? 0.5 : 0.6, w = 402 * scale, h = short ? 158 : roomy ? 230 : 314, step = w + 18, side = (width - w) / 2;
   const go = (i: number) => { const to = Math.max(0, Math.min(album.length - 1, i)); setAt(to); setPiece(null); setNaming(false); scroller.current?.scrollTo({ x: to * step, animated: true }); };
   const use = (next: Arrangement, text: string, id: PieceId | null = null) => { store.change({ phone: next }, text); setNote({ text, id }); setPiece(null); app.go('today'); reveal(pieceKey('today', id ?? 'workout'), 160); };
-  const name = (value: string) => { if (!value.trim()) return; setNamed({ ...named, [now.key]: value.trim() }); setNaming(false); setTyped(''); setAt(0); scroller.current?.scrollTo({ x: 0, animated: true }); };
+  const name = (value: string) => { if (!value.trim()) return; setNamed({ ...named, [now.key]: value.trim() }); setNaming(false); setTyped(''); };
 
   const foot: ReactNode = naming ? null : piece ? (
     <Rise style={s.gap}><T s={17}>{`${pieces[piece].name}, just this one. Everything else on this phone stays.`}</T><Pair>{[<Btn key="a" soft small label={has(arr, 'today', piece) ? 'Put it as it was here' : 'Put it back on Today'} onPress={() => use(restorePiece(arr, now.arr, 'today', piece), has(arr, 'today', piece) ? 'As it was in the picture. The rest stayed.' : 'Back on Today. The rest stayed.', piece)} testID="cbk-only" />, <Btn key="b" quiet small label="Not now" onPress={() => setPiece(null)} />]}</Pair></Rise>
@@ -38,8 +38,8 @@ export function V6({ state }: VersionProps) {
   const albumPage = (
     <Page onBack={() => app.open(null)} foot={both ? null : foot}>
       <View style={s.gap}>
-        <T k="title" s={short ? 24 : 28} accessibilityRole="header">{state === 'new-phone' && same(arr, NORMAL) ? 'Which page should this phone begin with?' : both ? 'Phone and tablet, now' : 'Your pages'}</T>
-        {both ? null : <T s={17}>Use a whole page, or press one piece in it to take only that.</T>}
+        <T k="title" s={short ? 24 : 28} accessibilityRole="header">{state === 'new-phone' && same(arr, NORMAL) ? 'Which page to begin with?' : both ? 'Phone and tablet, now' : 'Your pages'}</T>
+        {both ? null : <T s={17}>{short ? 'Press one piece to take only that.' : 'Use a whole page, or press one piece in it to take only that.'}</T>}
         <Row wrap gap={8}><Chip radio label="Earlier pages" on={!both} onPress={() => setBoth(false)} /><Chip radio label="Phone and tablet" on={both} onPress={() => { setBoth(true); setPiece(null); }} /></Row>
       </View>
       {both ? <Beside store={store} use={use} onUndo={store.undo} /> : <>
@@ -59,7 +59,7 @@ export function V6({ state }: VersionProps) {
   const dock = empty ? null : note ? null : (
     <Pressable accessibilityRole="button" accessibilityLabel="Your earlier pages" onPress={() => app.open('album')} style={({ pressed }) => [s.shelf, { marginHorizontal: gutter, backgroundColor: skin.mark }, pressed && st.pressed]} testID="cbk-album">
       {roomy ? null : <View style={s.stack}>{[pageAt(16), pageAt(25), pageAt(21)].map((x, i) => <View key={i} style={[s.card, { left: i * 24, zIndex: i }]}><Mini plain arr={x} scale={0.13} height={58} label="" /></View>)}</View>}
-      <View style={st.fill}><T k="strong" s={17}>Your earlier pages</T><T s={16} c="soft">{state === 'normal' ? 'Yours is kept here too' : 'Six kept, the last from Friday'}</T></View>
+      <View style={st.fill}><T k="strong" s={17}>Your earlier pages</T><T s={16} c="soft">{state === 'normal' ? 'Yours is kept here too' : 'Four pictures kept'}</T></View>
     </Pressable>
   );
   const none = empty ? <T s={16} c="soft" style={{ paddingHorizontal: gutter, paddingTop: 16 }}>Each time you change this page, a picture of how it was is kept for you. There are none yet.</T> : null;

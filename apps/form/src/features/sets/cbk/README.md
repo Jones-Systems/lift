@@ -15,7 +15,7 @@ always say which device changes. Nothing is lost because of another device: addi
 | 1 | in the gap the piece left | one line | yes, in place | both keep all; a note on each piece | "message deleted" lines in chat apps |
 | 2 | with Coach | an answer with the page shown | when asked | explains, then offers three ways | a hotel front desk |
 | 3 | behind the date | days | when asked | the tablet has its own days | day strips in weather apps |
-| 4 | on the whole page | before and now | counts what differs | the same flip, against the tablet | before and after in photo editors |
+| 4 | on the page, a switch beside each changed piece | before and now | counts what differs | the same flip, against the tablet | before and after in photo editors |
 | 5 | in a sentence at the top | sentences | always | says what travelled and what stayed | a newspaper's corrections |
 | 6 | in an album | pictures of the real page | no | two pictures side by side | lifting one subject out of a photo |
 | 7 | with each device | each one's last change | under the date | each is itself; copying is chosen | driver profiles in a shared car |

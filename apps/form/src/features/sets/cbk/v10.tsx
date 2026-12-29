@@ -48,7 +48,7 @@ export function V10({ state }: VersionProps) {
     <Rise key={x.id} style={s.gap}>
       <Row gap={10}><T k="title" s={25} style={st.fill}>{pieces[x.id].name}</T><T s={16} c="soft">{`${step + 1} of ${ask.length}`}</T></Row>
       <View style={[s.sides, roomy && st.stack]}>{side(x, 'phone')}{side(x, 'tablet')}</View>
-      <T k="strong" s={17}>Where would you like it?</T>
+      {short ? null : <T k="strong" s={17}>Where would you like it?</T>}
       <View accessibilityRole="radiogroup" style={s.grid}>{(['both', 'phone', 'tablet', 'neither'] as const).map((p) => <Pressable key={p} accessibilityRole="radio" accessibilityState={{ checked: picked === p }} accessibilityLabel={`${labels[p]}${as === p ? ', as it is now' : ''}`} onPress={() => setChoices({ ...choices, [x.id]: p })} style={({ pressed }) => [s.option, { width: half, backgroundColor: picked === p ? skin.mark : skin.tint }, pressed && st.pressed]} testID={`cbk-${p}`}><Row gap={8}><T k="strong" s={17} style={st.fill}>{labels[p]}</T>{picked === p ? <Icon name="check" size={20} color={skin.accent} /> : null}</Row>{as === p ? <T s={16} c="soft">as it is now</T> : null}</Pressable>)}</View>
     </Rise>
   ); };
@@ -76,7 +76,7 @@ export function V10({ state }: VersionProps) {
   ) : (
     <Page onBack={() => { if (step > 0) setStep(step - 1); else app.open(null); }} back={step > 0 ? 'Back' : 'Today'} foot={current ? <Row gap={10}><View style={st.fill}><Btn soft small label={step + 1 === ask.length ? 'See the total' : 'Next'} disabled={!answered} onPress={() => setStep(step + 1)} testID="cbk-next" /></View><Btn quiet small label="Leave as now" onPress={() => { setChoices({ ...choices, [current.id]: nowPlace(pages, current.id) }); setStep(step + 1); }} /></Row>
       : <Pair>{[<Btn key="a" soft small label="Use these pages" onPress={() => { use(result, 'Phone and tablet are settled. Nothing was dropped.', 'Undo both'); setDone(true); }} testID="cbk-settle" />, <Btn key="b" quiet small label="Not now" onPress={() => app.open(null)} />]}</Pair>}>
-      {current ? <><Row gap={10}>{big(easy.length, `fit: ${list(easy.map((x) => pieces[x.id].name.toLowerCase()))}`, false)}{big(ask.length, 'need you', true)}</Row>{question(current)}</> : summary}
+      {current ? <>{short ? <T s={16} c="soft">{`${easy.length} fit. ${ask.length} need you.`}</T> : <Row gap={10}>{big(easy.length, `fit: ${list(easy.map((x) => pieces[x.id].name.toLowerCase()))}`, false)}{big(ask.length, 'need you', true)}</Row>}{question(current)}</> : summary}
     </Page>
   );
   const open = !done && !same(pages.phone, pages.tablet) && !empty, normal = store.log[store.log.length - 1];

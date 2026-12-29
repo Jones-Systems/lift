@@ -16,7 +16,7 @@ function Passage({ lines, open, onOpen, size = 21 }: { lines: readonly Line[]; o
   return <View>{lines.map((x) => (
     <View key={x.key}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open === x.key }} accessibilityLabel={x.text} onPress={() => onOpen(open === x.key ? null : x.key)} style={({ pressed }) => [s.sentence, pressed && st.pressed]}><T k="num" s={size} style={[s.said, { textDecorationColor: skin.tint2 }, open === x.key && { textDecorationColor: skin.accent }]}>{x.text}</T></Pressable>
-      {open === x.key ? <Rise style={s.acts}><Row wrap gap={20}>{x.onAct ? <Link label={x.act ?? ''} icon="undo-2" onPress={x.onAct} /> : null}{x.onAlt ? <Link label={x.alt ?? ''} c="ink" onPress={x.onAlt} /> : null}<Link label="Leave it" c="ink" onPress={() => onOpen(null)} /></Row></Rise> : null}
+      {open === x.key ? <Rise style={s.acts}><Row wrap gap={20}>{x.onAct ? <Link label={x.act ?? ''} icon="undo-2" onPress={x.onAct} /> : null}<Link label="Leave it" c="ink" onPress={() => onOpen(null)} />{x.onAlt ? <Link label={x.alt ?? ''} c="ink" onPress={x.onAlt} /> : null}</Row></Rise> : null}
     </View>
   ))}</View>;
 }

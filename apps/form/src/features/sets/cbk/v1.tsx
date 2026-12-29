@@ -52,6 +52,7 @@ export function V1({ state }: VersionProps) {
     if (told2.includes(id) && id === 'walking') return <View style={[s.from, { backgroundColor: skin.mark }]}><T s={16}>You put this away on your tablet on Sunday. It stays on this phone.</T><Row wrap gap={18}><Link label="Fine" onPress={() => answered(id)} /><Link label="Put it away here too" c="ink" onPress={() => { answered(id); change(apply(arr, { t: 'away', screen: 'today', id }), null, 'Walking is put away on both.'); }} /></Row></View>;
     return null;
   };
+  const last = [...store.log].reverse().find((e) => e.device === 'phone' && !same(e.kind === 'change' ? takeBack(arr, e) : e.before, arr));
   const page = (
     <View style={s.page}>
       <Pieces screen="today" arr={arr} inserts={lines} under={under} ring={note?.id ? [note.id] : undefined} />
@@ -64,9 +65,9 @@ export function V1({ state }: VersionProps) {
       </View>
     </View>
   );
-  return <AppFrame app={app} today={page} settings={store.log.length ? <View style={s.days}><T k="strong" s={19}>Your last change</T><T s={16} c="soft">{`${cap(told([...store.log].reverse().find((e) => e.device === 'phone') ?? store.log[0]))}, ${when(store.log.filter((e) => e.device === 'phone').slice(-1)[0].day)}.`}</T></View> : null} />;
+  return <AppFrame app={app} today={page} settings={last ? <View><T k="strong" s={19}>Your last change</T><T s={16} c="soft" style={s.last}>{`${cap(told(last))}, ${when(last.day)}, on this phone.`}</T><Link label="Take it back" icon="undo-2" onPress={() => { change(last.kind === 'change' ? takeBack(arr, last) : last.before, null, 'Your last change is taken back. The rest stayed.'); setFresh(false); app.go('today'); }} testID="cbk-last" /></View> : null} />;
 }
 const s = StyleSheet.create({
   page: { gap: 14 }, line: { borderRadius: 18, paddingLeft: 16, paddingRight: 12, paddingVertical: 4 }, head: { columnGap: 12 }, left: { alignItems: 'flex-start' }, words: { minHeight: 48, justifyContent: 'center', paddingVertical: 4 }, more: { paddingBottom: 6, gap: 4 },
-  under: { marginTop: 8 }, from: { borderRadius: 18, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 2, marginTop: 6 }, foot: { paddingTop: 12, gap: 10 }, days: { gap: 10 },
+  under: { marginTop: 8 }, from: { borderRadius: 18, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 2, marginTop: 6 }, foot: { paddingTop: 12, gap: 10 }, last: { marginTop: 8 }, days: { gap: 10 },
 });
