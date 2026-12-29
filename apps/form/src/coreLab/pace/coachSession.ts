@@ -2,30 +2,25 @@ import type { Entry, Profile, Session } from '../contract';
 import type { Guard, Offer } from './coachWords';
 import { edit, type PaceMove, type PacePlan } from './model';
 
-/** What an open workout remembers about exercises that were skipped and changes that can be undone. The same shape the workout keeps. */
+/** What an open workout remembers about exercises that were skipped and changes that can be undone, in the shape the workout keeps. A change without a plan is a corrected set. */
 type Skip = { id: string; name: string; at: number; part: boolean };
-type Change = { words: string; plan: PacePlan; skipped: readonly Skip[]; count: number; value?: Entry; rest: number };
+type Change = { words: string; plan?: PacePlan; skipped?: readonly Skip[]; count?: number; value?: Entry; rest?: number };
 type Held = Session & { skipped?: readonly Skip[]; changes?: readonly Change[] };
 
-const doneOf = ({ entries }: Session, id: string) => entries.filter(entry => entry.moveId === id).length;
+const doneOf = (entries: readonly Entry[], id: string) => entries.filter(entry => entry.moveId === id).length;
 const some = (moves: PaceMove[]) => moves.filter(move => move.targets.length).map(move => ({ ...move, sets: move.targets.length }));
 
-/** The part of a workout that is still to come, after `count` logged sets. */
-export function leftOf(plan: PacePlan, count: number): PacePlan {
-  let done = count;
-  const moves = some(plan.moves.map(move => {
-    const gone = Math.min(done, move.targets.length);
-    done -= gone;
-    return { ...move, targets: move.targets.slice(gone) };
-  }));
+/** The part of a workout that is still to come, after the logged sets. */
+export function leftOf(plan: PacePlan, entries: readonly Entry[]): PacePlan {
+  const moves = some(plan.moves.map(move => ({ ...move, targets: move.targets.slice(doneOf(entries, move.id)) })));
   return { ...plan, moves, total: moves.reduce((sum, move) => sum + move.sets, 0) };
 }
 
 /** The open workout with an offer made to the sets still to come. Logged sets stay exactly as they are. */
 export function changeRest(session: Session, offer: Offer, guard: Guard): PacePlan {
   const plan = session.plan as PacePlan;
-  const kept = some(plan.moves.map(move => ({ ...move, targets: move.targets.slice(0, doneOf(session, move.id)) })));
-  const left = leftOf(plan, session.entries.length);
+  const kept = some(plan.moves.map(move => ({ ...move, targets: move.targets.slice(0, doneOf(session.entries, move.id)) })));
+  const left = leftOf(plan, session.entries);
   if (!left.moves.length) return plan;
   const next = (offer.rest ?? offer.make)(left, { ...guard, taken: kept.map(move => move.id) });
   if (next === left) return plan;
@@ -58,12 +53,15 @@ export function replan(session: Session, plan: PacePlan, words: string): Session
   return held;
 }
 
-/** Takes the newest change back out of an open workout. */
-export function putBack(session: Session, unit: Profile['unit']): Session {
-  const { pending: _pending, changes = [], ...open } = session as Held;
-  const newest = changes.at(-1);
-  if (!newest) return session;
-  const { plan, skipped, count, value } = newest;
-  const held: Held = { ...open, plan, skipped, changes: changes.slice(0, -1), ...(value && count === open.entries.length ? { pending: { count, value, unit } } : {}) };
+/** Takes one changed plan back out of an open workout. Sets that were corrected since then stay corrected. */
+export function putBack(session: Session, before: PacePlan, unit: Profile['unit']): Session {
+  const { pending: _pending, changes = [], skipped = [], ...open } = session as Held;
+  const at = changes.findLastIndex(change => change.plan === before);
+  const change = changes[at];
+  const value = change?.count === open.entries.length ? change.value : undefined;
+  const held: Held = {
+    ...open, plan: before, skipped: change?.skipped ?? moved(skipped, open.plan as PacePlan, before), changes: changes.filter((_, i) => i !== at),
+    ...(value ? { pending: { count: open.entries.length, value, unit } } : {}),
+  };
   return held;
 }

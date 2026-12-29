@@ -135,12 +135,14 @@ export function swapsFor(plan: PacePlan, id: string, profile: Profile, sore: rea
     .map(([key, drill]) => ({ ...drill, id: key }));
 }
 
-/** The same workout with every exercise that loads a tender area traded for the nearest one that does not. One with nothing to take its place is left out. */
+/** The same workout with every exercise that loads a tender area traded for the nearest one that does not. One with nothing to take its place is left out. `taken` lists exercises that already have sets logged. */
 export function easyOn(plan: PacePlan, profile: Profile, sore: readonly Sore[] = [], taken: readonly string[] = []): PacePlan {
   return plan.moves.reduce((next, { id }) => {
     if (suits(id, profile, sore)) return next;
     const other = swapsFor(next, id, profile, sore).find(drill => !taken.includes(drill.id));
-    return other ? edit.swap(next, id, other.id, profile.unit) : edit.remove(next, id);
+    if (other) return edit.swap(next, id, other.id, profile.unit);
+    // A workout keeps at least one exercise, unless there are logged sets to end on.
+    return taken.length ? finish(next, next.moves.filter(move => move.id !== id)) : edit.remove(next, id);
   }, plan);
 }
 

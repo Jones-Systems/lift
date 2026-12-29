@@ -76,7 +76,7 @@ function Open({ session }: { session: Session }) {
       {panel === 'cue' && <CueSheet live={live} close={close} />}
       {panel === 'unwell' && <Unwell live={live} close={close} />}
       {panel === 'swap' && <NotWorking live={live} close={close} />}
-      <Settling key={[stage, live.changing?.at, live.entries.length, panel].join()} />
+      <Settling key={[stage, live.changing?.at, live.entries.length, live.undone, panel].join()} />
     </View>
   );
 }

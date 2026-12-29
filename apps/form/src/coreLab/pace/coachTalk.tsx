@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import { usePace } from './app';
 import { Button, Choice, laneFor, p, Txt, useLarge } from './kit';
@@ -91,11 +91,14 @@ function Totals({ before, after, sets }: { before: PacePlan; after: PacePlan; se
 }
 
 /** Several exercises to choose from, with what the chosen one would change under them. */
-function Pick({ label, offers, used, ...rest }: {
+function Pick({ label, offers: all, used, ...rest }: {
   label: string; offers: Offer[]; used?: Message['used']; guard: Guard; use(offer: Offer, when: When): void; undo(when: When): void;
 }) {
+  const { height } = useWindowDimensions();
   const [at, setAt] = useState(0);
-  const offer = offers[at];
+  // A short phone shows three, so the button stays in sight.
+  const offers = height < c.short ? all.slice(0, 3) : all;
+  const offer = offers[at] ?? offers[0];
   const done = [used?.now, used?.next].some(made => made && !made.undone);
   return (
     <Change {...rest} offer={offer} used={used} use={when => rest.use(offer, when)}>
@@ -116,10 +119,11 @@ function Change({ offer, used, guard, use, undo, children }: {
   // A choice that was undone gives way to a new one. The workout has an Undo of its own, so a change can also be taken back there.
   const madeNow = used?.now && !used.now.undone && open !== used.now.before ? used.now : undefined;
   const madeNext = used?.next && !used.next.undone ? used.next : undefined;
-  const at = madeNow?.at ?? active?.entries.length ?? 0;
+  // A change that was made keeps showing what it meant at that moment.
+  const logged = (active?.entries ?? []).slice(0, madeNow?.at);
   const now = madeNow ?? (active && open && { before: open, after: changeRest(active, offer, guard) });
   const next = madeNext ?? { before: plan, after: offer.make(plan, guard) };
-  const left = now && { before: leftOf(now.before, at), after: leftOf(now.after, at) };
+  const left = now && { before: leftOf(now.before, logged), after: leftOf(now.after, logged) };
   const nowRows = left ? compare(left.before, left.after, profile.unit) : [];
   const nextRows = compare(next.before, next.after, profile.unit);
   const canNow = !!madeNow || nowRows.length > 0;
@@ -151,7 +155,7 @@ function Change({ offer, used, guard, use, undo, children }: {
               </View></Stride>
             </View>
           ))}
-          {same && <Txt role="detail" color={p.theme.muted}>Everything else stays the same.</Txt>}
+          {same && !children && <Txt role="detail" color={p.theme.muted}>Everything else stays the same.</Txt>}
         </View>}
         {canNow && now && <Choose used={!!madeNow} undone={!!used?.now && !madeNow} label="Change the rest of this workout" done="The rest is changed." testID="coach-now"
           canUndo={!!madeNow && open === madeNow.after && active?.entries.length === madeNow.at} use={() => use('now')} undo={() => undo('now')} />}

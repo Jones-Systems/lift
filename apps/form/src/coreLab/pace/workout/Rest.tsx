@@ -167,7 +167,7 @@ export function Rest({ live, view, short, breath }: { live: Live; view: { width:
   return (
     <View style={s.page}>
       <ScrollView testID="workout-rest" style={s.page} contentContainerStyle={[s.body, short && s.bodyShort]} alwaysBounceVertical={false}>
-        {live.changed ? <Changed live={live} /> : <Said live={live} short={short} />}
+        {live.changed ? <Changed live={live} brief={large && short} /> : <Said live={live} short={short} />}
         <Breather live={live} move={last.move} breath={breath} width={view.width - p.space.l * 2} short={short} />
         <View style={s.controls}>
           {!over && <Button compact grow={large} kind="soft" label="15 seconds less" text={large ? '−15' : '−15 sec'} onPress={() => rest.adjust(-15)} testID="rest-less" style={[s.glass, large && s.third]} />}

@@ -6,7 +6,7 @@ import anatomy from '../../assets/figure/anatomy.json';
 import { CoreLab } from '../../src/coreLab';
 import { createMovement, type MoveId } from '../../src/coreLab/athlete3d/moves';
 import type { Launch } from '../../src/coreLab/launch';
-import { edit, library, planFor, toneOf } from '../../src/coreLab/pace/model';
+import { edit, library, planFor, suits, toneOf, upcoming } from '../../src/coreLab/pace/model';
 import { turnsFor } from '../../src/coreLab/pace/TurnFigure';
 import { starter } from '../../src/coreLab/demoStore';
 import { createBody, type AnatomyHeader } from '../../src/features/shared/figure3d/body';
@@ -283,4 +283,69 @@ test('feeling unwell saves quietly, with nothing to cheer about and no nudge to 
   for (const nudge of [/do a little more/i, /tell the crew/i, /well done/i]) expect(screen.queryByText(nudge)).toBeNull();
   await press('Done');
   expect(screen.getByTestId('today')).toBeTruthy();
+});
+
+test('going easy on an area holds for today and every upcoming workout', () => {
+  const now = new Date(2026, 11, 7, 12).getTime();
+  for (const avoid of ['knees', 'back'] as const) {
+    for (const equipment of ['bodyweight', 'dumbbells'] as const) {
+      const profile = { ...starter, avoid, equipment };
+      const plans = [planFor(profile), ...upcoming(profile, now).map(item => item.plan)];
+      expect(plans.length).toBeGreaterThan(1);
+      for (const plan of plans) {
+        expect(plan.moves.length).toBeGreaterThan(0);
+        expect(plan.moves.filter(move => !suits(move.id, profile))).toEqual([]);
+      }
+    }
+  }
+});
+
+test('the coach never brings back an exercise it took out for sore knees', async () => {
+  await open({ at: 'coach' });
+  const say = async (words: string) => {
+    await fireEvent.changeText(screen.getByTestId('coach-input'), words);
+    await tap('coach-send');
+    await advance(4);
+  };
+  const apply = async () => { await fireEvent.press(screen.getAllByTestId(/-apply$/).at(-1)!); await advance(1); };
+  await say('My knees are sore');
+  await apply();
+  await say('I’m short on time today');
+  await apply();
+  await tab('Plan');
+  expect(screen.queryByText('Squat')).toBeNull();
+  expect(screen.queryByText('Split squat')).toBeNull();
+});
+
+test('asking the coach to swap an exercise offers others, and Undo puts it back', async () => {
+  await open({ at: 'coach' });
+  await fireEvent.changeText(screen.getByTestId('coach-input'), 'Can I swap the squat?');
+  await tap('coach-send');
+  await advance(4);
+  expect(screen.getByTestId('coach-choice-1')).toBeTruthy();
+  await fireEvent.press(screen.getAllByTestId(/-apply$/).at(-1)!);
+  await advance(1);
+  await tab('Plan');
+  expect(screen.queryByText('Squat')).toBeNull();
+  await tab('Coach');
+  await fireEvent.press(screen.getAllByTestId(/-undo$/).at(-1)!);
+  await tab('Plan');
+  expect(screen.getAllByText('Squat').length).toBeGreaterThan(0);
+});
+
+test('a change to an earlier set is kept when someone finishes without confirming it, and can be undone', async () => {
+  await open({ at: 'workout' });
+  await tap('set-done');
+  await advance(1);
+  await press('Back to set 1');
+  await advance(1);
+  await press('More reps');
+  await press('More reps');
+  await press('Finish');
+  await advance(1);
+  expect(screen.getByTestId('workout-review')).toBeTruthy();
+  expect(screen.getAllByText(/10 reps/).length).toBeGreaterThan(0);
+  await tap('changed-undo');
+  await advance(1);
+  expect(screen.queryByText(/^10 reps, bodyweight/)).toBeNull();
 });

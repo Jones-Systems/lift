@@ -86,9 +86,11 @@ export function Review({ live, short, pick }: { live: Live; short: boolean; pick
   const large = useLarge();
   const { entries, plan, next, saveFailed, flourish, skipped } = live;
   const fresh = flourish && !next;
+  // Larger words on a small phone leave out what the buttons say, so the sets are on the first screen.
+  const brief = large && short;
   const count = entries.length;
   const [title, detail] = !count ? ['Nothing logged yet', 'That’s fine. Your workout will be here when you want it.']
-    : next ? ['Finish here?', `${count} of ${plan.total} sets done. Save or keep going.`]
+    : next ? ['Finish here?', `${count} of ${plan.total} sets done.${brief ? '' : ' Save or keep going.'}`]
       : ['That’s everything', plan.total === 1 ? 'One set done.' : `All ${plan.total} sets done.`];
   // Exercises nobody has started yet stay out of the way.
   const shown = plan.moves.map((move, index) => ({ move, index })).filter(({ move }) => entries.some(entry => entry.moveId === move.id));
@@ -100,7 +102,7 @@ export function Review({ live, short, pick }: { live: Live; short: boolean; pick
     <View style={s.page}>
       <ScrollView testID="workout-review" style={s.page} contentContainerStyle={[s.body, short && s.bodyShort]} alwaysBounceVertical={false}>
         {/* A changed set, or a change that left nothing more to do, ends up here, so its way back does too. */}
-        {altered && <Changed live={live} />}
+        {altered && <Changed live={live} brief={brief} />}
         {fresh ? <Said live={live} short={short} /> : (
           <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${title}. ${detail}`} style={s.head}>
             <Txt role={short || large ? 'title' : 'display'}>{title}</Txt>
@@ -120,13 +122,14 @@ export function Review({ live, short, pick }: { live: Live; short: boolean; pick
           </View>
         )}
         {count > 0
-          ? <Button label={saveFailed ? 'Try again' : 'Save and finish'} icon={saveFailed ? 'rotate-cw' : undefined} onPress={live.finish} disabled={!live.canSave} testID="workout-save" />
+          ? <Button label={saveFailed ? 'Try again' : 'Save and finish'} icon={saveFailed ? 'rotate-cw' : undefined} onPress={live.finish} disabled={!live.canSave} testID="workout-save" style={large && s.wide} />
           : <Button label="Keep going" onPress={live.resume} testID="review-resume" />}
         <View style={s.quiet}>
           {count === 0 && <Button kind="plain" label="Leave it for later" onPress={live.leave} testID="review-leave" />}
           {count > 0 && !!next && <Button kind="plain" label="Keep going" onPress={live.resume} testID="review-resume" style={s.snug} />}
           {live.canAdd && <Button kind="plain" label="Do one more set" onPress={live.oneMore} testID="review-more" style={s.snug} />}
-          {count > 0 && <Button kind="plain" label="Go back to a set" onPress={pick} testID="review-back" style={s.snug} />}
+          {/* Every set on the page opens with a tap too. */}
+          {count > 0 && !brief && <Button kind="plain" label="Go back to a set" onPress={pick} testID="review-back" style={s.snug} />}
         </View>
       </View>
     </View>
@@ -161,4 +164,5 @@ const s = StyleSheet.create({
   dockShort: { paddingTop: p.space.xs, paddingBottom: p.space.s },
   quiet: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', columnGap: p.space.xs, paddingTop: p.space.xs },
   snug: { paddingHorizontal: p.space.xs },
+  wide: { paddingHorizontal: p.space.m },
 });

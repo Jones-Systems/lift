@@ -28,7 +28,8 @@ export const stride = { stiffness: 170, damping: 26, mass: 1, reduceMotion: Redu
 /** A calmer settle for large surfaces such as sheets. */
 export const settle = { stiffness: 240, damping: 27, mass: 1, reduceMotion: ReduceMotion.Never } as const;
 export const run = (duration: number, easing = Easing.out(Easing.cubic)) =>
-  ({ duration, easing, reduceMotion: ReduceMotion.Never }) as const;
+  // A first frame can arrive a moment before the start. It holds still instead of stepping backwards.
+  ({ duration, easing: (t: number) => { 'worklet'; return easing(Math.max(0, t)); }, reduceMotion: ReduceMotion.Never }) as const;
 
 /** The live Reduce Motion setting. */
 export const useStill = useReduceMotion;

@@ -17,7 +17,7 @@ import { Coach } from './Coach';
 import { EditWorkout } from './EditWorkout';
 import { History } from './History';
 import { Button, p, Round, Txt } from './kit';
-import { paceHistory, planFor, upcoming as comingUp, type PacePlan, type PaceSession } from './model';
+import { paceHistory, planFor, suits, upcoming as comingUp, type PacePlan, type PaceSession } from './model';
 import { MoveWorkout } from './Move';
 import { Plan } from './Plan';
 import { Profile as ProfilePage } from './Profile';
@@ -79,6 +79,9 @@ const crewFor = (title: string, note: string): Crew | null => {
 /** How long a new screen ignores presses, in milliseconds: only as long as the second half of a double tap. */
 const GUARD = 320;
 
+/** A saved workout can go on while everything in it still suits the person. */
+const resumable = (session: Session, profile: Profile) => canResume(session, profile) && session.plan.moves.every(move => suits(move.id, profile));
+
 const tabFor: Partial<Record<Route, Tab>> = { today: 'today', plan: 'plan', ready: 'workout', coach: 'coach', progress: 'progress', history: 'progress' };
 
 /** Pace's own walkthrough. Nothing here contacts a service, and reloading starts over. */
@@ -129,7 +132,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
 
   const start = (resume?: Session) => {
     if (active && resume && active.id !== resume.id) { push('conflict'); return; }
-    if (resume && !canResume(resume, profile)) return;
+    if (resume && !resumable(resume, profile)) return;
     if (!active && !resume && !plan.total) { setup('profile'); return; }
     if (!active) {
       saved.current = null;
@@ -178,7 +181,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
     moved: schedule.day !== 0 || schedule.period !== 'any' ? scheduleLabel(schedule, now) : undefined,
     reschedule: plan.total > 0 && profile.avoid !== 'pause' && !(latest && !active) ? () => setRescheduling(true) : undefined,
     start: () => start(), save, unwell, focus, back,
-    resumeSaved: !active && latest && canResume(latest, profile) ? () => start(latest) : undefined,
+    resumeSaved: !active && latest && resumable(latest, profile) ? () => start(latest) : undefined,
     go: (to, on) => {
       if (to === 'intake') { setup('profile'); return; }
       if (to === 'groups') setGroupsOpened(true);
@@ -189,7 +192,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
       push(to, on);
     },
     record, justFinished, openRecap: id => { setRecap(id); setJustFinished(false); setUnwell(false); push('recap'); },
-    resumeRecord: record && canResume(record, profile) && sameDay(record.savedAt, now) ? () => start(record) : undefined,
+    resumeRecord: record && resumable(record, profile) && sameDay(record.savedAt, now) ? () => start(record) : undefined,
     share: id => { setSharing(id); setGroupsOpened(true); push('groups'); },
     news: notice?.route === 'today' ? notice : undefined,
     cues, pickCue: (id, cue) => setCues(old => ({ ...old, [id]: cue })),
@@ -198,7 +201,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
       const savedAt = Date.now();
       const id = `snack-${savedAt}`;
       setHistory(old => [{ id, snack: true, savedAt, startedAt: savedAt - minutes * 60000, seconds: minutes * 60, entries: [],
-        plan: { name, reason: 'An exercise snack.', minutes, moves: [], total: 0 } }, ...old]);
+        plan: { name, reason: 'A short session.', minutes, moves: [], total: 0 } }, ...old]);
       haptic('success');
       return id;
     },

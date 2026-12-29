@@ -71,7 +71,7 @@ function How({ move, unit }: { move: PaceMove; unit: Unit }) {
       <View style={[s.beside, under && s.stack]}>
         {inner > 0 && (
           <View>
-            <View style={[s.stage, { height: Math.round(size * (1 - empty)) }]}>
+            <View style={[s.stage, { height: Math.round(size * (1 - empty)) + g.show.lift }]}>
               <TurnFigure move={move} size={size} playing={playing} label={`${move.name}, shown by a moving figure`} onTurnable={setTurns} />
             </View>
             <View style={s.figureFoot}>
@@ -103,12 +103,12 @@ export function MoveRow({ move, unit, open, toggle, swap, rowRef, onTall, done, 
   const away = useSharedValue(open ? 1 : 0);
   useEffect(() => { away.value = still ? Number(open) : withTiming(Number(open), run(320)); }, [away, open, still]);
   // The small picture goes first, and only then does the name move into its place. Closing runs the other way round.
-  const picture = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, away.value / g.show.clear) }));
-  const words = useAnimatedStyle(() => ({ transform: [{ translateX: -(g.row.thumb + p.space.s) * Math.max(0, (away.value - g.show.clear) / (1 - g.show.clear)) }] }));
-  const turn = useAnimatedStyle(() => ({ transform: [{ rotate: `${away.value * 180}deg` }] }));
+  const picture = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, 1 - away.value / g.show.clear)) }));
+  const words = useAnimatedStyle(() => ({ transform: [{ translateX: -(g.row.thumb + p.space.s) * Math.min(1, Math.max(0, (away.value - g.show.clear) / (1 - g.show.clear))) }] }));
+  const turn = useAnimatedStyle(() => ({ transform: [{ rotate: `${Math.min(1, Math.max(0, away.value)) * 180}deg` }] }));
   return (
     <View ref={rowRef} collapsable={false}>
-      <View onLayout={event => { top.current = event.nativeEvent.layout.height; }}>
+      <View style={s.over} onLayout={event => { top.current = event.nativeEvent.layout.height; }}>
         <Tap testID={`plan-move-${move.id}`} label={`${move.name}. ${moveWords(move, unit)}${done ? '. Done today' : ''}`} hint={open ? 'Closes the details' : 'Shows how to do it and every set'}
           state={{ expanded: open }} feel="selection" give={0.985} onPress={toggle} style={s.row}>
           <Animated.View style={[s.thumb, picture]} pointerEvents="none">
@@ -123,7 +123,7 @@ export function MoveRow({ move, unit, open, toggle, swap, rowRef, onTall, done, 
         </Tap>
         {note}
       </View>
-      <Unroll open={open} onTall={high => onTall?.(top.current + high)}>
+      <Unroll open={open} lift={g.show.lift} onTall={high => onTall?.(top.current + high)}>
         <View style={s.panel}>
           <How move={move} unit={unit} />
           {swap && (
@@ -154,6 +154,8 @@ export const Group = ({ children }: { children: ReactNode }) => <View style={s.g
 
 const s = StyleSheet.create({
   group: { backgroundColor: p.theme.card, borderRadius: p.radius.xl, paddingVertical: p.space.s, paddingHorizontal: p.space.sm, gap: g.row.gap },
+  /** Stays in reach where the figure's square runs under it. */
+  over: { zIndex: 1 },
   row: { minHeight: g.row.high, flexDirection: 'row', alignItems: 'center', gap: p.space.s, paddingVertical: p.space.xs },
   thumb: { width: g.row.thumb, height: g.row.thumb },
   tick: {

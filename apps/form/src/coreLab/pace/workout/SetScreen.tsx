@@ -95,7 +95,7 @@ export function SetScreen({ live, view, short, open }: { live: Live; view: { wid
   return (
     <View style={s.page}>
       <ScrollView testID="workout-set" style={s.page} contentContainerStyle={[s.body, short && s.bodyShort]} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled">
-        {!changing && <Changed live={live} />}
+        {!changing && <Changed live={live} brief={large && short} />}
         <View>
           <View style={[s.title, large && s.titleLarge]}>
             <Txt role={large ? 'lead' : short ? 'title' : 'display'}>{move.name}</Txt>

@@ -68,7 +68,7 @@ export function Coach() {
   const undo = ({ id, used }: Message, when: When) => {
     const made = used?.[when];
     if (!made) return;
-    if (when === 'next') app.setPlan(made.before); else if (active) app.change(putBack(active, profile.unit));
+    if (when === 'next') app.setPlan(made.before); else if (active) app.change(putBack(active, made.before, profile.unit));
     change(id, { [when]: { ...made, undone: true } });
     haptic('selection');
   };

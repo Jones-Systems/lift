@@ -94,6 +94,8 @@ export function useSession(session: Session) {
   /** True from the moment the last planned set is logged, so the finish can celebrate it once. */
   const [flourish, setFlourish] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  /** How many changes were taken back. Another Undo can stand in the same place right after. */
+  const [undone, setUndone] = useState(0);
   const last = entries.at(-1);
   const draft = edit?.moveId === next?.move.id ? edit ?? next?.draft : next?.draft;
   const rest = useRestTimer({ enabled: !!next, timing: foregroundRestTiming, restFor: () => LEGACY_REST_SECONDS });
@@ -279,6 +281,7 @@ export function useSession(session: Session) {
     const newest = changes.at(-1);
     if (!newest || exited.current || !takeUndo()) return;
     resetPress();
+    setUndone(undone + 1);
     if (recount(newest)) {
       store(entries.map((entry, i) => i === newest.at ? { ...entry, [newest.field]: newest.was } : entry), changes.slice(0, -1));
       haptic('selection');
@@ -363,7 +366,7 @@ export function useSession(session: Session) {
   const newest = changes.at(-1);
   const reset = recount(newest) ? newest : undefined;
   return {
-    plan, entries, skipped, changed: newest?.words, /** The logged set the newest change was made to. */ changedSet: reset?.at, undoChange,
+    plan, entries, skipped, changed: newest?.words, /** The logged set the newest change was made to. */ changedSet: reset?.at, undoChange, undone,
     /** What the number was before it was changed on the set that is open now. */
     was: recount(mine) ? mine.field === 'reps' ? plural(mine.was, 'rep') : weightWord(mine.was, unit) : undefined,
     next, last, draft, shown, value: changing ? entries[changing.at] : draft, unit, setUnit, rest, stage, screen, changing, flourish, saveFailed, canSave, elapsed: clock.read,

@@ -2,14 +2,14 @@
   "code": "M4",
   "title": "Pace",
   "state": "draft",
-  "summary": "Pace restyled for adults: calm morning light, a real-looking person who shows each movement, and the same quick home screen.",
+  "summary": "Pace restyled for adults: calm morning light, believable people of different ages, and the same quick home screen.",
   "changes": [
-    "All stripes, tracks, suns and drawn scenes are gone. One quiet full-screen light sits behind everything instead.",
-    "The light follows the workout: pale while you look around, deep blue during a set, warm dusk while you rest.",
-    "Three real-looking adults of different ages show the movements in plain clothes, and you can turn them with a finger.",
-    "The home screen keeps its economy: the turning fact, the plan, one button to start, and who in the crew has checked in.",
-    "Changes show where they happen, with Undo beside them.",
-    "Lettering is lighter and calmer, and the words are plain and warm."
+    "Stripes, tracks, suns and drawn scenes are gone. One quiet light fills the screen: pale while you look around, deep blue in a set, warm dusk at rest.",
+    "Three adults of different ages show the exercises in ordinary clothes. You can turn them with a finger while you log a set.",
+    "Home still shows the plan, the start button, your crew and your minutes at once. The large fact changes when you tap it.",
+    "Whatever you change says so where it happened, with Undo beside it: moved days, swaps, skipped or shorter sets, logged sets.",
+    "Pausing offers help first: not feeling well, this isn't working for me, or ask the coach.",
+    "Progress shows weight by week, month and lifetime with filters, and History lists every workout and short session by week."
   ],
   "build": {
     "command": "cd apps/form && npm ci && EXPO_NO_DOTENV=1 node node_modules/expo/bin/cli export --platform web --output-dir dist",

@@ -7,8 +7,9 @@ import { run, useStill } from './motion';
 /**
  * Opens details in place, downward from the row they belong to. Closed content is not mounted.
  * `onTall` gives the full height as soon as it is known, so a page can make room.
+ * `lift` lets the details begin that far up, in the empty edge of the row above.
  */
-export function Unroll({ open, children, onTall }: { open: boolean; children: ReactNode; onTall?(height: number): void }) {
+export function Unroll({ open, children, onTall, lift = 0 }: { open: boolean; children: ReactNode; onTall?(height: number): void; lift?: number }) {
   const still = useStill();
   const [here, setHere] = useState(open);
   if (open && !here) setHere(true);
@@ -23,14 +24,18 @@ export function Unroll({ open, children, onTall }: { open: boolean; children: Re
     out.value = withTiming(0, run(210), done => { if (done) scheduleOnRN(setHere, false); });
   }, [here, measured, open, out, still]);
   useEffect(() => () => cancelAnimation(out), [out]);
-  const height = useAnimatedStyle(() => ({ height: tall.value * out.value }));
+  const height = useAnimatedStyle(() => {
+    // The first frame of a change can be stamped before it began, which would carry it past its ends.
+    const part = Math.min(1, Math.max(0, out.value));
+    return { height: tall.value * part, marginTop: -lift * part };
+  });
   if (!here) return null;
   return (
     <Animated.View style={[s.clip, height]}>
       <View style={s.whole} onLayout={({ nativeEvent: { layout } }) => {
         if (!layout.height) return;
         tall.value = measured && !still ? withTiming(layout.height, run(180)) : layout.height;
-        onTall?.(layout.height);
+        onTall?.(layout.height - lift);
         if (!measured) setMeasured(true);
       }}>
         {children}
