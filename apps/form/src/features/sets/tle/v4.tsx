@@ -50,8 +50,13 @@ export default function V4({ state }: { state: string }) {
   const edit = (p: Partial<Entry>) => act(null, '', (x) => editEntry(x, e!.id, p));
   const left = (h: number) => ((h - FROM) / HOURS) * w, span = (m: number) => Math.max(LEAST, (m / 60 / HOURS) * w);
   const block = (h: number, m: number) => ({ position: 'absolute' as const, left: Math.min(left(h), w - LEAST), width: Math.min(span(m), w - Math.min(left(h), w - LEAST)), top: z.s2, bottom: z.s2 });
-  /** A short thing has its name beside it, in the free space of the lane. */
-  const beside = (key: string, h: number, m: number, name: string, tone: Tone, taken: boolean) => { const from = Math.min(left(h), w - LEAST) + span(m) + 5, room = w - from - (taken ? 118 : 0); return room > 40 ? <View key={key} pointerEvents="none" style={[{ position: 'absolute', left: from, top: 0, bottom: 0, maxWidth: room }, center]}><T as="smallStrong" tone={tone} lines={1}>{name}</T></View> : null; };
+  /** About how much of a lane a planned workout takes at its end. */
+  const evenings = 118;
+  /** A short thing has its name beside it, when the free space of the lane has room for the whole word. */
+  const beside = (key: string, h: number, m: number, names: string[], tone: Tone, taken: boolean, others: number[]) => {
+    const from = Math.min(left(h), w - LEAST) + span(m) + 5, room = Math.min(w - (taken ? evenings : 0), ...others.filter((o) => o > h).map(left)) - from, name = names.find((n) => n.length * 8.2 <= room);
+    return name ? <View key={key} pointerEvents="none" style={[{ position: 'absolute', left: from, top: 0, bottom: 0, maxWidth: room }, center]}><T as="smallStrong" tone={tone} lines={1}>{name}</T></View> : null;
+  };
   const roomy = 74;
   const suggestLater = a?.kind === 'change' && !made && e && !s.kept.includes(e.id) ? a : null;
 
@@ -72,18 +77,18 @@ export default function V4({ state }: { state: string }) {
 
   const lane = (day0: number, i: number) => {
     const day = day0 + week * 7, past = day <= 0 && week === 0, workout = plan.find((x) => x.day === day0), logged = s.entries.filter((x) => x.day === day || (x.weekly && week > 0 && weekdayOf(x.day) === weekdayOf(day))).sort((x, y) => (y.minutes ?? 60) - (x.minutes ?? 60));
-    const arrived = week === 0 ? s.arrivals.filter((x) => s.health && x.day === day && x.state === 'new') : [], now = day === 0;
+    const arrived = week === 0 ? s.arrivals.filter((x) => s.health && x.day === day && x.state === 'new') : [], now = day === 0, starts = [...logged.map((x) => x.at ?? 12), ...arrived.map((x) => x.at)];
     return (
       <View key={day0} style={[row, gap(8), { height: laneHigh }]}>
         <View style={{ width: z.s44 }}><T as={now ? 'smallStrong' : 'small'} tone={now ? 'accent' : 'ink'}>{dayName(day).slice(0, 3)}</T></View>
         <View {...(week === 0 ? lanes[i].panHandlers : {})} onLayout={(ev: LayoutChangeEvent) => setW(ev.nativeEvent.layout.width)} accessible={past} accessibilityRole={past ? 'button' : undefined} accessibilityLabel={past ? `${dayName(day)}. Add something you did` : undefined} accessibilityActions={past ? [{ name: 'activate' }] : undefined} onAccessibilityAction={() => drop(day, 10, 11)} style={[fill, drawable, { alignSelf: 'stretch', marginVertical: z.s2 }]}>
           <View pointerEvents="none" style={[cover, round(14), back(c.quiet), { opacity: past ? 1 : ahead }]} />
-          {workout ? <View pointerEvents="none" style={[evening, row, center, gap(5), pad(0, 10), round(11), back(workout.done ? c.none : c.tint)]}>{workout.done ? <Icon name="check" size={15} color={c.soft} /> : null}<T as="smallStrong" tone={workout.done ? 'soft' : 'ink'} lines={1}>{workout.name}{week === 0 && workout.change?.how === 'lighter' ? `, ${total(workout)} sets` : ''}</T></View> : null}
           {suggestLater && suggestLater.laterDay === day ? <Press label={`Move ${suggestLater.workout.name} to ${dayName(day)}`} onPress={() => act('Moved', 'plan', (x) => accept(x, e!.id, 'later'))} style={[evening, { minHeight: 0 }, row, center, gap(6), pad(0, 10), round(11), { borderWidth: z.s1_5, borderStyle: 'dashed', borderColor: c.accent }]}><T as="smallStrong" tone="accent" lines={1}>Move it here?</T></Press> : null}
           {arrived.map((x) => <Press key={x.id} label={`From Apple Health: ${x.name}, ${x.minutes} min`} onPress={() => count(x)} style={[block(x.at, x.minutes), { minHeight: 0 }, center, round(11), { borderWidth: z.s1_5, borderStyle: 'dashed', borderColor: c.edge }]}><Icon name="heart" size={16} color={c.soft} /></Press>)}
-          {arrived.filter((x) => !logged.some((y) => overlaps(y, x))).map((x) => beside(`n${x.id}`, x.at, x.minutes, `${cap(x.kind)}?`, 'soft', !!workout))}
-          {logged.filter((x) => x.name && span(x.minutes ?? 60) <= roomy && !logged.some((y) => y !== x && y.at !== null && x.at !== null && y.at < x.at + (x.minutes ?? 60) / 60 && y.at + (y.minutes ?? 60) / 60 > x.at)).map((x) => beside(`n${x.id}`, x.at ?? 12, x.minutes ?? 60, x.name || 'New', x.id === focus ? 'accent' : 'ink', !!workout))}
-          {logged.map((x) => { const on = x.id === focus, at0 = x.at ?? 12; return <Press key={x.id} label={`${x.name || 'New'}, ${long(x.minutes)}. Open`} onPress={() => { setFocus(on ? null : x.id); setWeek(0); }} style={[block(at0, x.minutes ?? 60), { minHeight: 0 }, center, pad(0, 4), round(11), back(on ? c.accent : c.quietDown), week > 0 && [back(c.quiet), { opacity: z.s0_8 }]]}><T as="smallStrong" tone={on ? 'onAccent' : 'ink'} lines={1}>{!x.name ? 'New' : span(x.minutes ?? 60) > roomy ? x.name : ''}</T></Press>; })}
+          {arrived.filter((x) => !logged.some((y) => overlaps(y, x))).map((x) => beside(`n${x.id}`, x.at, x.minutes, [`${cap(x.kind)}?`], 'soft', !!workout, starts))}
+          {logged.filter((x) => x.name && span(x.minutes ?? 60) <= roomy && !logged.some((y) => y !== x && y.at !== null && x.at !== null && y.at < x.at + (x.minutes ?? 60) / 60 && y.at + (y.minutes ?? 60) / 60 > x.at)).map((x) => beside(`n${x.id}`, x.at ?? 12, x.minutes ?? 60, [x.name, cap(kindOf(x.kind)?.health ?? x.name.split(' ')[0])], x.id === focus ? 'accent' : 'ink', !!workout, starts))}
+          {logged.map((x) => { const on = x.id === focus, at0 = x.at ?? 12, under = workout ? Math.max(0, Math.min(left(at0), w - LEAST) + span(x.minutes ?? 60) - (w - evenings)) : 0; return <Press key={x.id} label={`${x.name || 'New'}, ${long(x.minutes)}. Open`} onPress={() => { setFocus(on ? null : x.id); setWeek(0); }} style={[block(at0, x.minutes ?? 60), { minHeight: 0 }, center, pad(0, 4), under > 0 && { paddingRight: under }, round(11), back(on ? c.accent : c.quietDown), week > 0 && [back(c.quiet), { opacity: z.s0_8 }]]}><T as="smallStrong" tone={on ? 'onAccent' : 'ink'} lines={1}>{!x.name ? 'New' : span(x.minutes ?? 60) > roomy ? x.name : ''}</T></Press>; })}
+          {workout ? <View pointerEvents="none" style={[evening, row, center, gap(5), pad(0, 10), round(11), back(workout.done ? c.quiet : c.tint)]}>{workout.done ? <Icon name="check" size={15} color={c.soft} /> : null}<T as="smallStrong" tone={workout.done ? 'soft' : 'ink'} lines={1}>{workout.name}{week === 0 && workout.change?.how === 'lighter' ? `, ${total(workout)} sets` : ''}</T></View> : null}
           {ghost?.day === day0 && week === 0 ? <View pointerEvents="none" style={[block(ghost.from, (ghost.to - ghost.from) * 60), center, round(11), back(c.accent)]}><T as="smallStrong" tone="onAccent" lines={1}>{long((ghost.to - ghost.from) * 60)}</T></View> : null}
         </View>
       </View>

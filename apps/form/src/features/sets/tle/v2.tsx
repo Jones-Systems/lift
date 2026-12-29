@@ -5,7 +5,7 @@ import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../shared/icons';
 import { accept, addEntry, after, answer, cap, changeBy, changeLine, clock, dayName, editEntry, EFFORTS, EMPTY, entryFrom, keepPlan, kindOf, KINDS, long, notSame, PARTS, partList, planNow, removeEntry, sameThing, sources, START, total, twinOf, when, type Effort, type Entry, type Part, type State } from './core';
-import { back, between, Btn, center, Done, Field, fill, gap, high, IconBtn, Link, Many, pad, Page, Panel, Pick, Press, Rise, round, row, SeeSomeone, shrink, Step, T, Tabs, top, useAnnounce, useColors, useLog, useScale, wrap } from './kit';
+import { back, between, Btn, center, Done, Field, fill, gap, high, IconBtn, Link, Many, pad, Page, Panel, Pick, Press, Rise, round, row, SeeSomeone, shrink, Step, T, Tabs, top, useAnnounce, useColors, useLog, useScale, useShort, wrap } from './kit';
 import { gutter, z } from './tokens';
 
 /** The choice that means it is about to start. */
@@ -27,7 +27,7 @@ export const states: Record<string, () => Start> = {
 };
 
 export default function V2({ state }: { state: string }) {
-  const [start] = useState(() => (states[state] ?? states.start)()), { s, act, undo } = useLog(start.s), c = useColors(), safe = useSafeAreaInsets(), { big } = useScale();
+  const [start] = useState(() => (states[state] ?? states.start)()), { s, act, undo } = useLog(start.s), c = useColors(), safe = useSafeAreaInsets(), { big } = useScale(), short = useShort();
   const [tray, setTray] = useState(!!start.tray), [day, setDay] = useState<number>(0), [going, setGoing] = useState<Going | null>(start.going ?? null), [focus, setFocus] = useState<string | null>(start.focus ?? null), [more, setMore] = useState(!!start.more), [naming, setNaming] = useState(false), [name, setName] = useState('');
   const [yours, setYours] = useState(YOURS.map((y) => ({ id: y.kind, kind: y.kind as string | null, name: kindOf(y.kind)!.name, last: y.last as number | null })));
   useAnnounce(tray ? 'tray' : focus ? 'receipt' : going ? 'going' : 'today');
@@ -93,7 +93,7 @@ export default function V2({ state }: { state: string }) {
             )}
           </ScrollView></Rise>
         </View>
-      ) : (
+      ) : e && (big || short) ? null : (
         <View pointerEvents="box-none" style={{ position: 'absolute', right: gutter, bottom: z.s76 + safe.bottom * 0.5 }}>
           <Press label="Add something you did" onPress={() => { setTray(true); setNaming(false); }} down={c.accentDown} style={[row, center, gap(8), high(56), pad(8, 20), round(28), back(c.accent)]}><Icon name="plus" size={24} color={c.onAccent} /><T as="label" tone="onAccent">Add</T></Press>
         </View>
