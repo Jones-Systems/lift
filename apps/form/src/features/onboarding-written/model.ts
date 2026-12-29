@@ -20,11 +20,12 @@ export type Answers = Readonly<{
   place: Place | null; kit: readonly Kit[]; /** `[]` with `areasSaid` true means nothing to work around. */ areas: readonly Area[]; areasSaid: boolean; areasPrivate: boolean;
   change: Change | null; health: Health | null; age: Age | null; /** Pounds. Null until given. */ weight: number | null; unit: Unit; reminder: Reminder; name: string;
   /** Slot to the movement the person chose in its place. */ swaps: Readonly<Record<string, string>>; /** "slot:set" to the repetitions chosen for that set. */ reps: Readonly<Record<string, number>>; /** "slot:set" to the weight chosen for that set, in the unit in use. */ loads: Readonly<Record<string, number>>;
+  /** Movements the person left out. */ out: readonly SlotId[]; /** What a clinician has looked at since: an area, or the health question. */ cleared: readonly (Area | 'health')[];
 }>;
 
 export const EMPTY: Answers = {
   goals: [], look: null, start: null, days: [], minutes: null, place: null, kit: [], areas: [], areasSaid: false, areasPrivate: false,
-  change: null, health: null, age: null, weight: null, unit: 'lb', reminder: 'none', name: '', swaps: {}, reps: {}, loads: {},
+  change: null, health: null, age: null, weight: null, unit: 'lb', reminder: 'none', name: '', swaps: {}, reps: {}, loads: {}, out: [], cleared: [],
 };
 /** What a later screen shows when it is opened directly. */
 export const SAMPLE: Answers = {
@@ -79,7 +80,8 @@ export function pickPlace(a: Answers, place: Place): Partial<Answers> {
   return a.place === place ? {} : { place, kit, swaps: {} };
 }
 export function pickArea(a: Answers, area: Area): Partial<Answers> {
-  const areas = flip(a.areas, area); return { areas, areasSaid: areas.length > 0, areasPrivate: false, change: areas.length ? a.change : null, swaps: {} };
+  const areas = flip(a.areas, area); // A new area has not been asked about yet, so the question about change is open again.
+  return { areas, areasSaid: areas.length > 0, areasPrivate: false, change: areas.length && !areas.some((x) => !a.areas.includes(x)) ? a.change : null, cleared: a.cleared.filter((x) => x !== area), swaps: {} };
 }
 
 /* ---------------- the first workout ---------------- */
@@ -137,19 +139,34 @@ const LOADS: Record<SlotId, readonly Area[]> = {
   calf: ['ankles'], shoulder: ['shoulders', 'neck'], curl: ['wrists'],
 };
 
+/** An area that has changed and has not been checked yet. */
+const waiting = (a: Answers, x: Area): boolean => (a.change === 'yes' || a.change === 'unsure') && a.areas.includes(x) && !a.cleared.includes(x);
 /** Movements done on your feet with nothing to hold you. When balance itself has changed, these wait. */
 const SEATED: readonly string[] = ['leg-press', 'chest-press', 'cable-row', 'floor-press', 'bench-press', 'bridge', 'prone-lift', 'push-up'];
-const loads = (a: Answers, slot: SlotId, move: Move): boolean => LOADS[slot].some((x) => a.areas.includes(x)) || (a.areas.includes('balance') && !SEATED.includes(move.id));
+const loads = (a: Answers, slot: SlotId, move: Move): boolean => LOADS[slot].some((x) => waiting(a, x)) || (waiting(a, 'balance') && !SEATED.includes(move.id));
 
 export type SetPlan = Readonly<{ reps: number; /** "10 lb each", "bodyweight". */ load: string; /** The number behind `load`, when there is one. */ weight: number | null }>;
-export type PlanRow = Readonly<{ slot: SlotId; move: Move; sets: readonly SetPlan[]; why: string; held: boolean; swapped: boolean }>;
+export type PlanRow = Readonly<{ slot: SlotId; move: Move; sets: readonly SetPlan[]; why: string; held: boolean; /** Left out by the person. */ out: boolean; swapped: boolean }>;
 
 const has = (a: Answers, needs: readonly Kit[]) => needs.every((k) => a.kit.includes(k));
 /** Movements for one slot that fit the equipment, best first. */
 export function choicesFor(a: Answers, slot: SlotId): Move[] {
-  const fits = MOVES.filter((x) => x.slot === slot && has(a, x.needs)), best = preferred(a, slot);
+  const all = MOVES.filter((x) => x.slot === slot && has(a, x.needs)).sort((x, y) => EFFORT[x.id] - EFFORT[y.id]), kind = all.filter((x) => !a.areas.some((area) => ROUGH[area]?.includes(x.id)));
+  const fits = kind.length ? kind : all, best = preferred(a, slot);
   return [...fits.filter((x) => x.id === best), ...fits.filter((x) => x.id !== best)];
 }
+/** Easier movements for the same job, for when this one hurts. Never a harder one. */
+export const gentler = (a: Answers, slot: SlotId, move: Move): Move[] => choicesFor(a, slot).filter((x) => EFFORT[x.id] < EFFORT[move.id]).sort((x, y) => EFFORT[x.id] - EFFORT[y.id]);
+/** How demanding each movement is among those for the same job. Our own order. */
+const EFFORT: Readonly<Record<string, number>> = {
+  'chair-squat': 1, 'leg-press': 2, 'bodyweight-squat': 2, 'dumbbell-squat': 3, 'back-squat': 4, 'counter-push-up': 1, 'chest-press': 2, 'floor-press': 2, 'push-up': 3, 'bench-press': 4,
+  'band-row': 1, 'prone-lift': 1, 'cable-row': 2, 'one-arm-row': 2, 'dumbbell-row': 3, bridge: 1, 'hip-hinge': 2, 'dumbbell-rdl': 3, 'romanian-deadlift': 4, 'wall-calf': 1, 'calf-raise': 2, 'wall-slide': 1, 'lateral-raise': 2, 'band-curl': 1, 'biceps-curl': 2,
+};
+/** Movements we do not offer while an area needs care, as long as another one fits. */
+const ROUGH: Partial<Record<Area, readonly string[]>> = {
+  knees: ['back-squat', 'dumbbell-squat'], balance: ['back-squat', 'dumbbell-squat', 'calf-raise'], ankles: ['calf-raise'], hips: ['back-squat', 'romanian-deadlift'], back: ['back-squat', 'dumbbell-row', 'dumbbell-rdl', 'romanian-deadlift'],
+  shoulders: ['back-squat', 'push-up', 'bench-press', 'lateral-raise'], neck: ['back-squat', 'lateral-raise'], wrists: ['push-up', 'counter-push-up'],
+};
 function preferred(a: Answers, slot: SlotId): string {
   const kit = (k: Kit) => a.kit.includes(k), care = (x: Area) => a.areas.includes(x), regular = a.start === 'regular';
   switch (slot) {
@@ -193,12 +210,12 @@ export const setsPerMove = (a: Answers): number => (a.start === 'regular' ? 3 : 
 function weightFor(a: Answers, slot: SlotId, move: Move, i: number): Pick<SetPlan, 'load' | 'weight'> { const weight = weighted(move) ? a.loads[`${slot}:${i}`] ?? guess(a, move) : null; return { weight, load: loadText(a, move, weight) }; }
 
 export function firstWorkout(a: Answers): PlanRow[] {
-  const minutes = a.minutes ?? 30, unsure = a.change === 'yes' || a.change === 'unsure';
+  const minutes = a.minutes ?? 30;
   return ORDER[a.goals[0] ?? 'everyday'].filter((slot) => choicesFor(a, slot).length > 0).slice(0, COUNT[minutes]).map((slot) => {
     const choices = choicesFor(a, slot), asked = a.swaps[slot], move = choices.find((x) => x.id === asked) ?? choices[0];
     const reps = move.load === 'body' || move.load === 'light' ? 10 : 8;
     const sets = Array.from({ length: setsPerMove(a) }, (_, i): SetPlan => ({ reps: a.reps[`${slot}:${i}`] ?? (i === 0 ? reps : reps - (a.start === 'regular' ? i : 0)), ...weightFor(a, slot, move, i) }));
-    return { slot, move, sets, held: unsure && loads(a, slot, move), swapped: move.id !== choices[0].id, why: whyOf(a, slot, move) };
+    return { slot, move, sets, held: loads(a, slot, move), out: a.out.includes(slot), swapped: move.id !== choices[0].id, why: whyOf(a, slot, move) };
   });
 }
 
@@ -217,19 +234,42 @@ export const heldCount = (rows: readonly PlanRow[]): number => rows.filter((r) =
 /** Each step of the warm-up with its share of the minutes. Steps that load a held area are left out. */
 export type WarmStep = Readonly<{ id: string; name: string; how: string; minutes: number }>;
 export function warmUp(a: Answers): WarmStep[] {
-  const unsure = a.change === 'yes' || a.change === 'unsure', all: readonly (WarmStep & { loads: readonly Area[] })[] = [
+  const all: readonly (WarmStep & { loads: readonly Area[] })[] = [
     { id: 'march', name: 'March on the spot', how: 'Easy pace, arms swinging. You should still be able to talk.', minutes: a.age === '65' || a.age === '55' ? 3 : 2, loads: ['knees', 'hips', 'ankles', 'balance'] },
     { id: 'arms', name: 'Shoulder rolls and arm circles', how: 'Slow and wide, both directions.', minutes: 1, loads: ['shoulders', 'neck'] },
     { id: 'sit', name: 'Half squats', how: 'Shallow at first, a little lower each time.', minutes: a.age === '65' || a.age === '55' ? 2 : 1, loads: ['knees', 'hips', 'ankles', 'back', 'balance'] },
     { id: 'hinge', name: 'Hip hinges', how: 'Hands on your hips, long back, no weight.', minutes: 1, loads: ['back', 'hips', 'balance'] },
     ...(a.age === '65' ? [{ id: 'balance', name: 'Stand on one leg', how: 'Beside a wall or counter, half a minute each side.', minutes: 1, loads: ['balance', 'ankles', 'knees', 'hips'] as const }] : []),
   ];
-  return all.filter((x) => !(unsure && x.loads.some((area) => a.areas.includes(area)))).map(({ loads: _, ...step }) => step);
+  return all.filter((x) => !x.loads.some((area) => waiting(a, area))).map(({ loads: _, ...step }) => step);
 }
 export const warmUpMinutes = (a: Answers): number => warmUp(a).reduce((sum, x) => sum + x.minutes, 0);
+/** The first movement whose dumbbells are guessed from bodyweight. */
+export const firstBell = (a: Answers): PlanRow | null => (a.start === 'regular' ? null : firstWorkout(a).find((r) => dumbbell(r.move) && r.move.load !== 'body') ?? null);
+/** How long the first workout takes: what was asked for, or less when movements wait or are left out. */
+export function sessionMinutes(a: Answers): number {
+  const rows = firstWorkout(a), going = rows.filter((r) => !r.held && !r.out), asked = a.minutes ?? 30;
+  if (going.length === rows.length) return asked;
+  const warm = warmUpMinutes(a), each = (asked - Math.min(warm, asked / 2)) / rows.length; return going.length ? Math.max(5, Math.round((warm + each * going.length) / 5) * 5) : 0;
+}
+export const minutesText = (n: number): string => `${n} ${n === 1 ? 'minute' : 'minutes'}`;
 /** Weight only sets the first dumbbells, so it is only asked for when it will be used. */
-export const weightUsed = (a: Answers): boolean => a.start !== 'regular' && a.kit.includes('dumbbells');
-export const needsClinician = (a: Answers): boolean => a.health === 'known' || a.health === 'symptoms' || a.change === 'yes' || a.change === 'unsure';
+export const weightUsed = (a: Answers): boolean => firstBell(a) !== null;
+export const needsClinician = (a: Answers): boolean => healthWaits(a) || areasWaiting(a).length > 0;
+/** Areas that changed and still have to be checked. */
+export const areasWaiting = (a: Answers): Area[] => a.areas.filter((x) => waiting(a, x));
+export const healthWaits = (a: Answers): boolean => (a.health === 'known' || a.health === 'symptoms') && !a.cleared.includes('health');
+
+/** What an answer did to the workout, said in one line. */
+export function movedText(was: Answers, now: Answers): string | null {
+  const before = firstWorkout(was), after = firstWorkout(now), said: string[] = [];
+  after.forEach((r) => {
+    const old = before.find((x) => x.slot === r.slot);
+    if (!old) said.push(`${r.move.name} comes in.`); else if (old.move.id !== r.move.id) said.push(`${old.move.name} becomes ${r.move.name.toLowerCase().replace('romanian', 'Romanian')}.`); else if (r.held && !old.held) said.push(`${r.move.name} waits until you’ve been checked.`); else if (old.held && !r.held) said.push(`${r.move.name} is back.`);
+  });
+  before.forEach((r) => { if (!after.some((x) => x.slot === r.slot)) said.push(`${r.move.name} goes.`); });
+  const more = said.length - 3; return said.length ? `${said.slice(0, 3).join(' ')}${more > 0 ? ` And ${more} more.` : ''}` : null;
+}
 
 /** "2 sets of 8", or each number when they differ. */
 export function doseText(sets: readonly SetPlan[]): string {

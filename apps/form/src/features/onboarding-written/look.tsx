@@ -38,7 +38,7 @@ export type WordsProps = TextProps & { as?: TypeRole; color?: string; strong?: b
 export function Words({ as: role = 'body', color, strong, answer, style, header, ...rest }: WordsProps) {
   const { c, set, face } = useReading(), sans = role === 'ui' || role === 'label' || role === 'small';
   return (
-    <Text {...rest} accessibilityRole={header ? 'header' : rest.accessibilityRole}
+    <Text {...rest} accessibilityRole={header ? 'header' : rest.accessibilityRole} {...(header ? { 'aria-level': role === 'title' || role === 'display' ? 1 : 2 } : {})}
       style={[set(role), s.words, { color: color ?? c.ink }, strong && { fontFamily: sans ? face.uiStrong : face.strong }, answer && { fontFamily: face.answer }, style]} />
   );
 }

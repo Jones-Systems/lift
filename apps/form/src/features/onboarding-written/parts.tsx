@@ -15,7 +15,7 @@ const EASE = css({ transitionProperty: 'background-color, border-color, transfor
 export function Forward({ label, need, onPress, testID, icon = 'arrow-right', onPaper }: { label: string; need?: string | null; onPress: () => void; testID?: string; icon?: IconName | null; onPaper?: boolean }) {
   const { c } = useReading(), off = Boolean(need), fill = onPaper ? c.answer : c.deepInk, ink = onPaper ? c.deepInk : c.choiceOnInk;
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={off ? `${label}. ${need}` : label} accessibilityState={{ disabled: off }} disabled={off} onPress={onPress}
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={off ? `${label}. ${need}` : label} aria-disabled={off} disabled={off} onPress={onPress}
       style={({ pressed }) => [s.forward, EASE, off ? { borderColor: c.deepHair } : { backgroundColor: fill, borderColor: fill }, pressed && s.pressed]}>
       <Words as="ui" strong color={off ? c.deepSoft : ink} style={s.shrink}>{off ? need : label}</Words>
       {off || !icon ? null : <Icon name={icon} size="inline" color={ink} />}
@@ -37,7 +37,7 @@ export function Quiet({ label, onPress, testID, icon, color, style }: { label: s
 export function Choice({ label, detail, on, many, onPress, testID, wide, even }: { label: string; detail?: string; on: boolean; many?: boolean; onPress: () => void; testID?: string; wide?: boolean; even?: boolean }) {
   const { c, compact, large } = useReading();
   return (
-    <Pressable testID={testID} accessibilityRole={many ? 'checkbox' : 'radio'} accessibilityState={{ checked: on }} accessibilityLabel={detail ? `${label}. ${detail}` : label}
+    <Pressable testID={testID} accessibilityRole={many ? 'checkbox' : 'radio'} aria-checked={on} accessibilityLabel={detail ? `${label}. ${detail}` : label}
       onPress={(e) => { rememberTap(e); onPress(); }}
       style={({ pressed }) => [s.choice, wide && s.wide, compact && s.tight, even && !large && s.even, EASE, { backgroundColor: on ? c.choiceOn : c.choice, borderColor: on ? c.choiceOn : c.deepHair }, pressed && s.pressed]}>
       <View style={wide ? s.grow : s.shrink}>
@@ -93,7 +93,13 @@ export function Sheet({ title, onClose, children, testID, footer }: { title: str
     const el = panel.current as unknown as HTMLElement | null, back = shade.current as unknown as HTMLElement | null, had = document.activeElement as HTMLElement | null;
     if (typeof el?.animate === 'function') { el.animate(calm ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: 'translateY(60%)' }, { transform: 'none' }], { duration: calm ? time.calm : time.sheet, easing: ease.settle }); back?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: time.quick }); }
     el?.focus?.({ preventScroll: true });
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); }; document.addEventListener('keydown', key);
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { close.current(); return; }
+      if (e.key !== 'Tab' || !el) return;
+      // Tab goes round inside the sheet.
+      const stops = [...el.querySelectorAll<HTMLElement>('[tabindex="0"], button, input, a[href]')].filter((x) => x.offsetParent), first = stops[0], end = stops[stops.length - 1], now = document.activeElement;
+      if (!first) return; if (!el.contains(now) || (e.shiftKey && (now === first || now === el))) { e.preventDefault(); (e.shiftKey ? end : first).focus(); } else if (!e.shiftKey && now === end) { e.preventDefault(); first.focus(); }
+    }; document.addEventListener('keydown', key);
     return () => { document.removeEventListener('keydown', key); had?.focus?.({ preventScroll: true }); };
   }, [calm]);
   const go = () => {
@@ -146,7 +152,7 @@ const s = StyleSheet.create({
   grow: { flex: 1 }, shrink: { flexShrink: 1 }, pressed: { opacity: dim.pressed, transform: [{ scale: 0.985 }] },
   forward: { minHeight: size.button, borderRadius: size.button / 2, borderWidth: size.edge, paddingHorizontal: sp.s24, paddingVertical: sp.s12, flexDirection: 'row', gap: sp.s10, alignItems: 'center', justifyContent: 'center' },
   quiet: { minHeight: size.target, flexDirection: 'row', gap: sp.s6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.s8 },
-  choice: { minHeight: size.target, borderRadius: size.pill, borderWidth: size.hair, paddingHorizontal: sp.s14, paddingVertical: sp.s8, flexDirection: 'row', gap: sp.s6, alignItems: 'center' },
+  choice: { maxWidth: '100%', minHeight: size.target, borderRadius: size.pill, borderWidth: size.hair, paddingHorizontal: sp.s14, paddingVertical: sp.s8, flexDirection: 'row', gap: sp.s6, alignItems: 'center' },
   wide: { alignSelf: 'stretch', paddingHorizontal: sp.s20 }, tight: { paddingHorizontal: sp.s12, paddingVertical: sp.s6 }, even: { flexGrow: 1, flexBasis: 0, justifyContent: 'center', paddingHorizontal: sp.s8 },
   helpHit: { width: size.target, height: size.target, marginTop: -sp.s8, marginRight: -sp.s8, alignItems: 'center', justifyContent: 'center' }, help: { width: size.help, height: size.help, borderRadius: size.help / 2, alignItems: 'center', justifyContent: 'center' }, mark: { textAlign: 'center' },
   source: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: sp.s4, alignSelf: 'flex-start' },

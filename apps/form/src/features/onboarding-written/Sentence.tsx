@@ -10,7 +10,7 @@ import { css, useReading } from './look';
 import { dim, ease, PALETTES, size, time, type TypeRole } from './tokens';
 
 const WEB = Platform.OS === 'web' && typeof document !== 'undefined';
-type Box = { word: string; left: number; top: number; width: number; height: number };
+type Box = { font?: string; color?: string; word: string; left: number; top: number; width: number; height: number };
 type Spot = { left: number; top: number; width: number; height: number; at: number };
 
 let tapped: Spot | null = null;
@@ -50,7 +50,7 @@ export function Sentence({ id, segs, as: role = 'display', color, answerColor, s
   /** Places inside the paragraph once every word stands still. */
   const places = useCallback((): Box[] => {
     const root = el(); if (!root) return []; const words = wordsOf(); words.forEach((w) => w.getAnimations?.().forEach((x) => x.cancel()));
-    const o = root.getBoundingClientRect(); return words.map((w) => { const r = w.getBoundingClientRect(); return { word: w.textContent ?? '', left: r.left - o.left, top: r.top - o.top, width: r.width, height: r.height }; });
+    const o = root.getBoundingClientRect(); return words.map((w) => { const r = w.getBoundingClientRect(), look = getComputedStyle(w); return { font: look.fontFamily, color: look.color, word: w.textContent ?? '', left: r.left - o.left, top: r.top - o.top, width: r.width, height: r.height }; });
   }, [wordsOf]);
 
   useEffect(() => {
@@ -73,7 +73,7 @@ export function Sentence({ id, segs, as: role = 'display', color, answerColor, s
         const a = same[i] === undefined ? null : from.boxes[same[i]], b = w.getBoundingClientRect();
         if (!a) { settle(w, i * time.gap); return; }
         const k = a.height / Math.max(1, b.height);
-        w.animate([{ transformOrigin: 'left top', transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${k})` }, { transformOrigin: 'left top', transform: 'none' }], { duration: time.word + i * 7, easing: ease.settle, fill: 'backwards' });
+        w.animate([{ transformOrigin: 'left top', transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${k})`, opacity: 1 }, { opacity: dim.faint, offset: 0.3 }, { opacity: dim.crossing, offset: 0.55 }, { transformOrigin: 'left top', transform: 'none', opacity: 1 }], { duration: time.word + i * 7, easing: ease.settle, fill: 'backwards' });
       });
       return;
     }
@@ -109,7 +109,7 @@ export function Sentence({ id, segs, as: role = 'display', color, answerColor, s
 
   const base = set(role), line = [base, css({ position: 'relative', textWrap: 'pretty', fontKerning: 'normal' }), { color: color ?? c.ink }, style];
   return (
-    <Text ref={box} testID={testID} style={line} accessibilityRole={header ? 'header' : undefined} accessibilityLabel={WEB ? undefined : plain}>
+    <Text ref={box} testID={testID} style={line} accessibilityRole={header ? 'header' : undefined} {...(header ? { 'aria-level': role === 'title' || role === 'display' ? 1 : 2 } : {})} accessibilityLabel={WEB ? undefined : plain}>
       {segs.map((seg, i) => {
         const tap = seg.kind === 'answer' && seg.to && onAnswer ? () => onAnswer(seg.to!) : undefined;
         const body = seg.kind === 'blank'
@@ -163,7 +163,7 @@ function settle(w: HTMLElement, delay: number): void {
 }
 function leave(root: HTMLElement, o: Box, flying: Flight): void {
   const ghost = document.createElement('span'); ghost.textContent = o.word; ghost.setAttribute('aria-hidden', 'true');
-  Object.assign(ghost.style, { position: 'absolute', left: `${o.left}px`, top: `${o.top}px`, pointerEvents: 'none', whiteSpace: 'nowrap' });
+  Object.assign(ghost.style, { position: 'absolute', left: `${o.left}px`, top: `${o.top}px`, pointerEvents: 'none', whiteSpace: 'nowrap', fontFamily: o.font ?? '', color: o.color ?? '' });
   root.append(ghost); flying.add(ghost);
   ghost.animate([{ opacity: dim.ghost, transform: 'none' }, { opacity: 0, transform: `translateY(-${size.rise / 2}px)` }], { duration: time.ghost, easing: ease.leave }).onfinish = () => { ghost.remove(); flying.delete(ghost); };
 }

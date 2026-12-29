@@ -18,7 +18,7 @@ export const SOURCES: Record<SourceId, Source> = {
   fifty: {
     id: 'fifty', kind: 'Meta-analysis, 47 studies', short: '47 studies of adults over 50, 2010',
     found: 'In pooled trials, adults 50 and over got 24 to 33% stronger with resistance training.',
-    use: 'Your plan adds weight in small steps at any age, instead of holding you at the lightest dumbbells.', limit: 'Most of these programs were supervised in person. This is not a form result.',
+    use: 'Your plan has a rule for moving up in small steps, and it is the same at any age.', limit: 'Most of these programs were supervised in person. This is not a form result.',
     cite: 'Peterson MD et al. 2010. Ageing Res Rev.', url: doi('10.1016/j.arr.2010.03.004'),
   },
   eighties: {
@@ -100,7 +100,7 @@ export const SOURCES: Record<SourceId, Source> = {
   harm: {
     id: 'harm', kind: 'Meta-analysis, 378 trials', short: '378 trials, 2020',
     found: 'Exercise programs did not raise the risk of serious harm. Minor complaints were somewhat more common.',
-    use: 'First sessions are short and light, and we ask how you feel after each one.', limit: 'Most programs were supervised, and no exercise is free of risk.',
+    use: 'Each set ends short of failure, and we ask how you feel after each workout.', limit: 'Most programs were supervised, and no exercise is free of risk.',
     cite: 'Niemeijer A et al. 2020. Br J Sports Med.', url: doi('10.1136/bjsports-2018-100461'),
   },
   check: {

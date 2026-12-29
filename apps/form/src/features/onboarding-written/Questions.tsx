@@ -42,7 +42,7 @@ export function Controls({ q, a, change }: { q: Question; a: Answers; change: Ch
             {DAYS.map((d) => {
               const on = a.days.includes(d);
               return (
-                <Pressable key={d} testID={`written-day-${d}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={DAY_NAME[d]} onPress={(e) => { rememberTap(e); change(pickDay(a, d)); }} style={[s.dayHit, large && s.dayHitLarge]}>
+                <Pressable key={d} testID={`written-day-${d}`} accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={DAY_NAME[d]} onPress={(e) => { rememberTap(e); change(pickDay(a, d)); }} style={[s.dayHit, large && s.dayHitLarge]}>
                   <View style={[s.day, large && s.dayLarge, css({ transitionProperty: 'background-color', transitionDuration: `${time.quick}ms` }), { backgroundColor: on ? c.choiceOn : c.choice, borderColor: on ? c.choiceOn : c.deepHair }]}>
                     <Words as="label" strong color={on ? c.choiceOnInk : c.deepInk}>{DAY_NAME[d].slice(0, large ? 3 : 2)}</Words>
                   </View>
@@ -90,7 +90,7 @@ export function Controls({ q, a, change }: { q: Question; a: Answers; change: Ch
 function Specimen({ name, big, bold, on, onPress, testID }: { name: string; big: number; bold?: boolean; on: boolean; onPress: () => void; testID: string }) {
   const { c, face } = useReading(), ink = on ? c.choiceOnInk : c.deepInk;
   return (
-    <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={name} onPress={(e) => { rememberTap(e); onPress(); }}
+    <Pressable testID={testID} accessibilityRole="radio" aria-checked={on} accessibilityLabel={name} onPress={(e) => { rememberTap(e); onPress(); }}
       style={({ pressed }) => [s.specimen, { backgroundColor: on ? c.choiceOn : c.choice, borderColor: on ? c.choiceOn : c.deepHair }, pressed && s.pressed]}>
       <View style={s.sample}><Words as="figure" color={ink} style={{ fontSize: big, lineHeight: size.target, fontFamily: bold ? face.strong : face.text }}>Aa</Words></View>
       <Words as="ui" strong color={ink} style={s.center}>{name}</Words>
@@ -116,7 +116,7 @@ function Body({ a, change }: { a: Answers; change: Change }) {
             <IconTap icon="plus" label="More" color={c.deepInk} onPress={() => move(1)} testID="written-weight-more" />
           </View>
           <View style={s.flow} accessibilityRole="radiogroup" accessibilityLabel="Unit">{(['lb', 'kg'] as const).map((x) => (
-            <Pressable key={x} accessibilityRole="radio" accessibilityState={{ checked: a.unit === x }} onPress={() => { setDraft(null); if (x !== a.unit) change({ unit: x, loads: {} }); }} testID={`written-unit-${x}`} style={[s.unit, { backgroundColor: a.unit === x ? c.choiceOn : c.choice, borderColor: a.unit === x ? c.choiceOn : c.deepHair }]}><Words as="ui" strong color={a.unit === x ? c.choiceOnInk : c.deepInk}>{x}</Words></Pressable>))}</View>
+            <Pressable key={x} accessibilityRole="radio" aria-checked={a.unit === x} onPress={() => { setDraft(null); if (x !== a.unit) change({ unit: x, loads: {} }); }} testID={`written-unit-${x}`} style={[s.unit, { backgroundColor: a.unit === x ? c.choiceOn : c.choice, borderColor: a.unit === x ? c.choiceOn : c.deepHair }]}><Words as="ui" strong color={a.unit === x ? c.choiceOnInk : c.deepInk}>{x}</Words></Pressable>))}</View>
           <IconTap icon="x" label="Leave my weight out" color={c.deepSoft} onPress={() => { setDraft(null); setAdding(false); change({ weight: null }); }} testID="written-weight-remove" />
         </View>
       )}

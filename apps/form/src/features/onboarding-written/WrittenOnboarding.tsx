@@ -6,7 +6,8 @@ import { Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEve
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ASK, askFor, partLabel, reasons, RED_FLAGS, rulesFor, sentence, STOPS, WELCOME, type Note } from './copy';
 import { MovementPlate } from './figure/MovementPlate';
-import { FirstWorkout, type Finished } from './FirstWorkout';
+import { FIGURE_CREDIT, FIGURE_CREDIT_DETAIL } from './figure/movements';
+import { FirstWorkout, NOT_STARTED, type Finished, type Progress } from './FirstWorkout';
 import { useWrittenFonts } from './fonts';
 import { css, ReadingProvider, useReading, Words } from './look';
 import { answered, EMPTY, isQuestion, nextScreen, PART, PARTS, previousScreen, QUESTIONS, SAMPLE, SCREENS, screensFor, type Answers, type Question, type Screen } from './model';
@@ -17,7 +18,7 @@ import { rememberSentences, Sentence, useGlide } from './Sentence';
 import { SOURCES, type SourceId } from './sources';
 import { dim, ease, size, sp, time } from './tokens';
 
-export type Panel = { kind: 'source'; id: SourceId } | { kind: 'why'; q: Question } | { kind: 'urgent' } | { kind: 'sofar' } | { kind: 'account'; returning?: boolean } | null;
+export type Panel = { kind: 'source'; id: SourceId } | { kind: 'why'; q: Question } | { kind: 'urgent' } | { kind: 'figure' } | { kind: 'sofar' } | { kind: 'account'; returning?: boolean } | null;
 export type Undo = Readonly<{ q: Question; was: Answers }> | null;
 
 /** Words soften at the edges of the page instead of being cut by a line. */
@@ -49,16 +50,30 @@ function Flow({ start, answers: a, setAnswers }: { start: Screen; answers: Answe
   const { c, calm, stacked } = useReading();
   const [screen, setScreen] = useState<Screen>(start), [settled, setSettled] = useState<readonly Question[]>(() => QUESTIONS.filter((q) => SCREENS.indexOf(q) < SCREENS.indexOf(start)));
   const [undo, setUndo] = useState<Undo>(null), [panel, setPanel] = useState<Panel>(null), [editing, setEditing] = useState<Question | null>(null), [back, setBack] = useState<Screen | null>(null);
-  const [stop, setStop] = useState(0), [done, setDone] = useState<Finished | null>(null), [rule, setRule] = useState(0);
+  const [stop, setStop] = useState(0), [done, setDone] = useState<Finished | null>(null), [progress, setProgress] = useState<Progress>(NOT_STARTED), [rule, setRule] = useState(0);
 
   useEffect(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') window.parent.postMessage({ type: 'form-preview:screen', screen }, '*');
   }, [screen]);
 
+  // Keyboards and screen readers follow the page: the new question takes the focus, and Space chooses like Enter does.
+  const seen = useRef(false);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    if (!seen.current) { seen.current = true; return; }
+    const head = document.querySelector<HTMLElement>('[data-testid=written-onboarding] [role=heading], [data-testid=written-onboarding] h1, [data-testid=written-onboarding] h2'); if (!head) return;
+    head.tabIndex = -1; head.style.outline = 'none'; head.focus({ preventScroll: true });
+  }, [screen]);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
+    const key = (e: KeyboardEvent) => { const el = e.target as HTMLElement | null; if (e.key === ' ' && el && ['radio', 'checkbox', 'tab', 'link'].includes(el.getAttribute('role') ?? '')) { e.preventDefault(); el.click(); } };
+    document.addEventListener('keydown', key); return () => document.removeEventListener('keydown', key);
+  }, []);
+
   const go = useCallback((next: Screen) => { rememberSentences(); setUndo(null); setEditing(null); setScreen(next); }, []);
   const change = useCallback((q: Question, patch: Partial<Answers>) => { if (settled.includes(q)) setUndo((u) => (u?.q === q ? u : { q, was: a })); setAnswers({ ...a, ...patch }); }, [a, setAnswers, settled]);
   const takeBack = () => { if (undo) { setAnswers(undo.was); setUndo(null); } };
-  const forward = () => { if (isQuestion(screen) && !settled.includes(screen)) setSettled([...settled, screen]); if (back) { const to = back; setBack(null); go(to); } else go(nextScreen(screen, a)); };
+  const forward = () => { if (isQuestion(screen) && !settled.includes(screen)) setSettled([...settled, screen]); if (screen === 'careful' && a.areas.length && a.change === null) go('change'); else if (back) { const to = back; setBack(null); go(to); } else go(nextScreen(screen, a)); };
   const skip = () => { if (screen === 'careful') setAnswers({ ...a, areas: [], areasSaid: false, areasPrivate: true, change: null }); if (screen === 'health') setAnswers({ ...a, health: 'private' }); if (screen === 'body') setAnswers({ ...a, age: 'private', weight: null }); };
   const openSource = (id: SourceId) => setPanel({ kind: 'source', id });
   /** From an earlier line: change it here, then return to where you were. */
@@ -72,10 +87,10 @@ function Flow({ start, answers: a, setAnswers }: { start: Screen; answers: Answe
 
   let page: ReactNode = null, tray: ReactNode = null;
   if (screen === 'welcome') tray = <Welcome onBegin={() => go('want')} onAccount={() => setPanel({ kind: 'account', returning: true })} />;
-  else if (screen === 'first') tray = <FirstWorkout a={a} setAnswers={setAnswers} onUrgent={() => setPanel({ kind: 'urgent' })} onLeave={() => go('plan')} onDone={(x) => { setDone(x); go('plan'); }} />;
+  else if (screen === 'first') tray = <FirstWorkout progress={progress} setProgress={setProgress} onFigure={() => setPanel({ kind: 'figure' })} a={a} setAnswers={setAnswers} onUrgent={() => setPanel({ kind: 'urgent' })} onLeave={() => go('plan')} onDone={(x) => { setDone(x); setProgress(NOT_STARTED); go('plan'); }} />;
   else if (screen === 'plan') {
-    page = <PlanDocument a={a} setAnswers={setAnswers} undo={undo} onUndo={takeBack} editing={editing} onEdit={setEditing} onSource={openSource} onUrgent={() => setPanel({ kind: 'urgent' })} onStart={() => go('first')} onSave={() => setPanel({ kind: 'account' })} onBack={() => go(previousScreen('plan', a))} done={done} />;
-    tray = editing ? <><Ask q={editing} a={a} onHelp={() => setPanel({ kind: 'why', q: editing })} /><Controls q={editing} a={a} change={(p) => change(editing, p)} /><Forward label="Done" icon="check" need={answered(editing, a) || a.areasPrivate || a.health === 'private' ? null : ASK[editing].need} onPress={() => { setEditing(null); setUndo(null); }} testID="written-edit-done" /></> : null;
+    page = <PlanDocument a={a} setAnswers={setAnswers} undo={undo} onUndo={takeBack} editing={editing} onEdit={setEditing} onSource={openSource} onUrgent={() => setPanel({ kind: 'urgent' })} going={Object.values(progress.done).reduce((n, x) => n + x, 0)} onFigure={() => setPanel({ kind: 'figure' })} onStart={() => go('first')} onSave={() => setPanel({ kind: 'account' })} onBack={() => go(previousScreen('plan', a))} done={done} />;
+    tray = editing ? <><Ask q={editing} a={a} onHelp={() => setPanel({ kind: 'why', q: editing })} /><Controls q={editing} a={a} change={(p) => change(editing, p)} /><Forward label="Done" icon="check" need={answered(editing, a) || a.areasPrivate || a.health === 'private' ? null : ASK[editing].need} onPress={() => { if (editing === 'careful' && a.areas.length && a.change === null) setEditing('change'); else setEditing(null); }} testID="written-edit-done" /></> : null;
   } else if (isQuestion(screen)) {
     const q = screen, done = answered(q, a), skippable = q === 'careful' || q === 'health' || q === 'body';
     page = <Writing q={q} a={a} undo={undo} onUndo={takeBack} onAnswer={revisit} onSource={openSource} onUrgent={() => setPanel({ kind: 'urgent' })} />;
@@ -83,7 +98,7 @@ function Flow({ start, answers: a, setAnswers }: { start: Screen; answers: Answe
       <>
         <Ask q={q} a={a} onHelp={() => setPanel({ kind: 'why', q })} />
         <Controls q={q} a={a} change={(p) => change(q, p)} />
-        <Forward label={back ? 'Back to where you were' : q === 'body' ? 'Read the whole plan' : 'Continue'} need={done ? null : ASK[q].need} onPress={forward} testID="written-continue" />
+        <Forward label={back ? 'Back to where you were' : q === 'body' ? 'Read the whole plan' : 'Continue'} need={done ? null : askFor(q, a).need} onPress={forward} testID="written-continue" />
         {skippable && !done ? <Quiet label="I’d rather not say" color={c.deepInk} onPress={skip} testID="written-skip" style={s.skip} /> : null}
       </>
     );
@@ -92,7 +107,7 @@ function Flow({ start, answers: a, setAnswers }: { start: Screen; answers: Answe
     tray = <><TrayLead title="What to expect, and when" hint="Tap through the first year." /><Tabs items={STOPS.map((x) => x.tab)} at={stop} onPick={setStop} testID="written-stop" /><Forward label="Continue" onPress={forward} testID="written-continue" /></>;
   } else if (screen === 'rules') {
     const src = SOURCES[r.source];
-    page = <Reading id="rules" segs={r.lead} trail={[{ label: 'What the study found', text: src.found }, { label: 'What your plan does with it', text: src.use }, { label: 'Where it stops', text: src.limit }]} source={r.source} onSource={openSource} />;
+    page = <Reading id="rules" segs={r.lead} trail={[{ label: src.id === 'who' ? 'What the guideline says' : 'What the study found', text: src.found }, { label: 'What your plan does with it', text: src.use }, { label: 'Where it stops', text: src.limit }]} source={r.source} onSource={openSource} />;
     tray = <><TrayLead title="How a study becomes a line" hint="Three lines from your plan. Tap one." /><Tabs items={rules.map((x) => x.tab)} at={rule} onPick={setRule} testID="written-rule" /><Forward label="Continue" onPress={forward} testID="written-continue" /></>;
   }
 
@@ -131,7 +146,7 @@ function Tabs({ items, at, onPick, testID }: { items: readonly string[]; at: num
   return (
     <View accessibilityRole="tablist" style={s.tabs}>
       {items.map((label, i) => (
-        <Pressable key={label} testID={`${testID}-${i}`} accessibilityRole="tab" accessibilityState={{ selected: i === at }} accessibilityLabel={label} onPress={() => onPick(i)}
+        <Pressable key={label} testID={`${testID}-${i}`} accessibilityRole="tab" aria-selected={i === at} accessibilityLabel={label} onPress={() => onPick(i)}
           style={({ pressed }) => [s.tab, css({ transitionProperty: 'background-color', transitionDuration: `${time.quick}ms` }), { backgroundColor: i === at ? c.choiceOn : c.choice, borderColor: i === at ? c.choiceOn : c.deepHair }, pressed && s.pressed]}>
           <Words as="ui" strong color={i === at ? c.choiceOnInk : c.deepInk}>{label}</Words>
         </Pressable>
@@ -147,7 +162,7 @@ function Header({ screen, a, onBack, onSoFar }: { screen: Screen; a: Answers; on
     <View style={[s.header, { paddingTop: insets.top + sp.s4 }]}>
       <View style={s.headerRow}>
         <IconTap icon="arrow-left" label="Back" onPress={onBack} testID="written-back" />
-        <View style={s.headerText} accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: PARTS, now: n }}><Words as="label" color={c.soft}>{label}</Words></View>
+        <View style={s.headerText} accessible accessibilityRole="progressbar" accessibilityLabel={label} aria-valuemin={0} aria-valuemax={PARTS} aria-valuenow={n}><Words as="label" color={c.soft}>{label}</Words></View>
         <IconTap icon="list" label="Read your plan so far" onPress={onSoFar} testID="written-sofar" />
       </View>
       <View style={[s.progress, { backgroundColor: c.hair }]}><View style={[s.progressOn, { backgroundColor: c.answer, width: `${(n - (isQuestion(screen) ? 0.5 : 0)) / PARTS * 100}%` }, css({ transitionProperty: 'width', transitionDuration: calm ? '0ms' : `${time.tray}ms`, transitionTimingFunction: ease.settle })]} /></View>
@@ -157,14 +172,15 @@ function Header({ screen, a, onBack, onSoFar }: { screen: Screen; a: Answers; on
 
 /** The page while it is written: what is settled above, the line being written, and what it changes below. */
 function Writing({ q, a, undo, onUndo, onAnswer, onSource, onUrgent }: { q: Question; a: Answers; undo: Undo; onUndo: () => void; onAnswer: (q: Question) => void; onSource: (id: SourceId) => void; onUrgent: () => void }) {
-  const { c, stacked } = useReading(), scroll = useRef<ScrollView | null>(null), [room, setRoom] = useState(0), [past, setPast] = useState(0);
+  const { c, stacked, compact } = useReading(), scroll = useRef<ScrollView | null>(null), [room, setRoom] = useState(0), [past, setPast] = useState(0), [lastLine, setLastLine] = useState(0);
   const earlier = QUESTIONS.slice(0, QUESTIONS.indexOf(q)).filter((x) => written(x, a)), notes = reasons(q, a);
-  const aim = earlier.length && past ? Math.max(0, past - size.peek) : 0;
+  // One whole earlier line stays in view above, or none where there is no room for it.
+  const peek = !earlier.length || compact || !lastLine ? 0 : lastLine + size.peek, aim = earlier.length && past ? Math.max(0, past - peek) : 0;
   const run = Platform.OS === 'web' ? useLayoutEffect : useEffect;
   run(() => { scroll.current?.scrollTo({ y: aim, animated: false }); }, [aim, q, room]);
   const body = (
     <>
-      <View key={q} style={[s.now, !stacked && room ? { minHeight: room - (earlier.length ? size.peek : 0) } : null]}>
+      <View key={q} style={[s.now, !stacked && room ? { minHeight: room - peek } : null]}>
         <View accessibilityLiveRegion="polite"><Sentence id={q} segs={sentence(q, a)} as="display" header testID="written-sentence" /></View>
         {undo?.q === q ? <Quiet label="Undo this change" icon="undo-2" onPress={onUndo} testID="written-undo" style={s.undo} /> : null}
         {(q === 'change' && a.change && a.change !== 'no') || (q === 'health' && a.health === 'symptoms') ? <Quiet label="When to get urgent care" icon="octagon-alert" onPress={onUrgent} testID="written-urgent" style={s.undo} /> : null}
@@ -177,7 +193,7 @@ function Writing({ q, a, undo, onUndo, onAnswer, onSource, onUrgent }: { q: Ques
     <View style={s.root} onLayout={(e: LayoutChangeEvent) => setRoom(e.nativeEvent.layout.height)}>
       <ScrollView ref={scroll} testID="written-page" style={[s.root, FADE]} contentContainerStyle={s.pagePad} showsVerticalScrollIndicator={false}>
         <View onLayout={(e) => setPast(e.nativeEvent.layout.height)} style={s.past}>
-          {earlier.map((x) => <Line key={x} id={x} segs={sentence(x, a)} as="note" color={c.soft} onPress={() => onAnswer(x)} />)}
+          {earlier.map((x, i) => <View key={x} onLayout={i === earlier.length - 1 ? (e) => setLastLine(e.nativeEvent.layout.height) : undefined}><Line id={x} segs={sentence(x, a)} as="note" color={c.soft} onPress={() => onAnswer(x)} /></View>)}
         </View>
         {body}
       </ScrollView>
@@ -213,7 +229,7 @@ function Reading({ id, segs, body, trail, source, onSource, range, life, foot }:
       <View><SourceLink id={source} onOpen={onSource} />{foot ? <Words as="small" color={c.soft}>{foot}</Words> : null}</View>
     </View>
   );
-  if (stacked) return inner;
+  if (stacked) return <View style={s.sheetless}>{inner}</View>;
   return (
     <View style={s.root}>
       <ScrollView testID="written-page" style={[s.root, FADE]} contentContainerStyle={s.pagePad} showsVerticalScrollIndicator={false}>{inner}</ScrollView>
@@ -226,7 +242,7 @@ function Range({ from, to, what, mark }: { from: string; to: string; what: strin
   const { c, calm } = useReading(), bar = useRef<View | null>(null);
   useEffect(() => {
     const el = bar.current as unknown as HTMLElement | null; if (Platform.OS !== 'web' || calm || typeof el?.animate !== 'function') return;
-    el.animate([{ clipPath: 'inset(0 100% 0 0 round 99px)' }, { clipPath: 'inset(0 0 0 0 round 99px)' }], { duration: time.grow, easing: ease.settle });
+    el.animate([{ clipPath: 'inset(-12px 100% -12px 0)' }, { clipPath: 'inset(-12px -12px -12px 0)' }], { duration: time.grow, easing: ease.settle });
   }, [calm]);
   return (
     <View style={s.range} accessible accessibilityLabel={`${what}: from ${from} to ${to}`}>
@@ -270,6 +286,14 @@ function Panels({ panel, a, onClose, onAnswer }: { panel: NonNullable<Panel>; a:
           <Words as="body">Stop exercising and call 911 or go to an emergency department if you have any one of these:</Words>
           {RED_FLAGS.map((x) => <Words key={x} as="body" style={s.flag}>{x}.</Words>)}
           <Words as="label" color={c.soft}>form can’t assess symptoms. If you’re unsure, contact a clinician.</Words>
+        </Sheet>
+      );
+    case 'figure':
+      return (
+        <Sheet title="About the figure" onClose={onClose} testID="written-figure-sheet">
+          <Words as="body">One person shows every movement, drawn for this app from open body data. Drag to see it from any side.</Words>
+          <Words as="note" color={c.soft}>{FIGURE_CREDIT}</Words>
+          <Words as="note" color={c.soft}>{FIGURE_CREDIT_DETAIL}</Words>
         </Sheet>
       );
     case 'sofar': {
