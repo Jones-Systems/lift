@@ -168,10 +168,10 @@ div.a-coach{animation:a-rise .3s ease-out}
 .a-moves{display:flex;flex:1;flex-direction:column;min-height:0;padding-top:calc(var(--u)*10)}
 .a-moves .a-fig{flex:1;min-height:calc(var(--u)*220);margin:0 calc(var(--u)*-20);cursor:grab}
 .a-turn{display:flex;align-items:center;justify-content:space-between;margin:calc(var(--u)*-10) calc(var(--u)*-6) 0;font-size:calc(var(--u)*15*var(--t));color:var(--soft)}
-.a-muscles{display:flex;flex-wrap:wrap;gap:0 calc(var(--u)*26)}
+.a-muscles{display:flex;flex-wrap:wrap;gap:0 calc(var(--u)*14);margin-right:calc(var(--u)*-10)}
 .a-muscles p>span{display:block;font-size:calc(var(--u)*15*var(--t));color:var(--soft)}
-.a .a-muscle{min-height:calc(var(--u)*47);padding:0 calc(var(--u)*14);margin-left:calc(var(--u)*-14);border-radius:calc(var(--u)*22);font-weight:600;font-size:calc(var(--u)*18*var(--t))}
-.a .a-muscle+.a-muscle{margin-left:calc(var(--u)*4)}
+.a .a-muscle{min-height:calc(var(--u)*47);padding:0 calc(var(--u)*9);margin-left:calc(var(--u)*-9);border-radius:calc(var(--u)*22);font-weight:600;font-size:calc(var(--u)*16*var(--t))}
+.a .a-muscle+.a-muscle{margin-left:0}
 .a .a-muscle:hover{background:rgba(25,61,56,.06)}
 .a .a-muscle.is-main[aria-pressed=true]{background:var(--main);color:#fff}
 .a .a-muscle.is-help[aria-pressed=true]{background:var(--help);color:#fff}

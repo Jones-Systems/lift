@@ -129,17 +129,18 @@ shorts = paint(normals(cut(shorts, (v, o) => Math.min(CUT.waist - v[o + 1], v[o 
 for (let i = 0; i < count(shorts); i += 1) { const o = i * W, v = shorts.v; v[o + AO] = mix(v[o + AO], 1, 0.75) * (1 - 0.12 * step(0.05, 0.02, Math.abs(v[o])) * step(-0.3, -0.7, v[o + 4])); }
 // Muscle colours on the clothes keep clear of the groin and the front of the pelvis, and fade out softly at every border.
 for (const m of [shirt, shorts]) { const at = (n) => GR + groups.indexOf(n), v = m.v; for (let i = 0; i < count(m); i += 1) { const o = i * W, [x, y, z] = [Math.abs(v[o]), v[o + 1], v[o + 2]], inward = -v[o + 3] * Math.sign(v[o]), behind = step(0.035, -0.02, z);
-    if (m === shirt) { // On the shirt: the seat ends below the waist, the lower back is a soft band on each side of the spine, and the sleeve shows the muscle it covers.
-      v[o + at('gluteMax')] *= step(0.935, 0.885, y); v[o + at('erectors')] = armOf(v, o) > 0.5 ? 0 : 0.9 * step(-0.3, -0.7, v[o + 5]) * step(0.078, 0.055, x) * mix(0.45, 1, step(0.004, 0.016, x)) * step(0.925, 0.965, y) * step(1.2, 1.1, y);
+    if (m === shirt) { // On the shirt: the lower back is a soft band on each side of the spine, and the sleeve shows the muscle it covers.
+      v[o + at('erectors')] = armOf(v, o) > 0.5 ? 0 : 0.9 * step(-0.3, -0.7, v[o + 5]) * step(0.078, 0.055, x) * mix(0.45, 1, step(0.004, 0.016, x)) * step(0.925, 0.965, y) * step(1.2, 1.1, y);
       const t = along(v, o), k = armOf(v, o) > 0.5 ? step(0.095, 0.13, t) : 0; if (k) { const front = step(-0.25, 0.25, v[o + 5]); for (let g = 0; g < G; g += 1) v[o + GR + g] *= 1 - k; v[o + at('biceps')] += k * front; v[o + at('triceps')] += k * (1 - front); }
       // Shoulders: front, side and rear round the top of the arm. Upper trapezius: the slope from the neck to the shoulder. Mid back: between the shoulder blades.
       const nx = v[o + 3] * Math.sign(v[o]), ny = v[o + 4], nz = v[o + 5], only = (list, share) => { if (!share) return; for (let g = 0; g < G; g += 1) v[o + GR + g] *= 1 - share; for (const [n, w] of list) v[o + at(n)] += w * share; };
       const cap = step(0.125, 0.155, x) * step(0.135, 0.095, t) * step(-0.62, -0.25, nx) * step(1.24, 1.28, y); { const f = step(0.15, 0.5, nz) * step(0.78, 0.46, nx), b = step(-0.15, -0.5, nz) * step(0.78, 0.46, nx); only([['deltFront', f], ['deltRear', b], ['deltSide', 1 - f - b]], cap); }
       const slope = step(1.355, 1.385, y) * step(0.142, 0.118, x) * step(-0.1, 0.25, ny - 0.4 * Math.max(0, nz)) * step(0.055, 0.03, z); only([['trapUpper', 1]], slope);
       const mid = step(-0.35, -0.65, nz) * step(1.165, 1.205, y) * step(1.375, 1.345, y) * step(0.112, 0.088, x); only([['trapMid', 1]], mid); }
-    if (y > 1.05) continue;
-    v[o + at('quads')] *= step(0.74, 0.62, y - 0.5 * (x - 0.13)) * step(0.75, 0.3, inward); v[o + at('adductors')] = step(0.45, 0.8, inward) * step(0.69, 0.62, y) * step(0.5, 0.56, y) * step(0.05, 0.025, Math.abs(z - 0.004)); v[o + at('gluteMax')] *= behind; v[o + at('gluteMed')] *= step(0.07, 0.125, x) * step(0.06, 0.02, z); v[o + at('hams')] *= step(0.76, 0.69, y) * step(0.02, -0.01, z); }
-  relax(m, GR, GR + G, m === shirt ? 12 : 24, 0.6); }
+    // The seat: two round halves. The backs of the thighs begin below them.
+    if (y > 1.05) continue; const seat = ((x - 0.08) / 0.1) ** 2 + ((y - 0.848) / 0.094) ** 2; for (let g = 0; g < G; g += 1) if (y > 0.74 && behind > 0.5 && v[o + 5] < 0) v[o + GR + g] *= step(0.8, 1.2, seat);
+    v[o + at('quads')] *= step(0.74, 0.62, y - 0.5 * (x - 0.13)) * step(0.75, 0.3, inward); v[o + at('adductors')] = step(0.2, 0.55, inward) * step(0.715, 0.67, y) * step(0.5, 0.53, y) * step(0.085, 0.055, Math.abs(z - 0.01)); v[o + at('gluteMax')] = step(1.2, 0.8, seat) * step(0.15, -0.15, v[o + 5]); v[o + at('gluteMed')] *= step(0.07, 0.125, x) * step(0.06, 0.02, z); v[o + at('hams')] = m === shorts ? step(0.75, 0.725, y) * step(0.3, -0.05, v[o + 5]) * step(0.75, 0.4, inward) * step(1, 1.4, seat) : 0; }
+  relax(m, GR, GR + G, m === shirt ? 26 : 26, 0.6); }
 const sock = paint(normals(garment((v, o) => armOf(v, o) > 0.5 ? -1 : Math.min(CUT.sock - v[o + 1], v[o + 1] - CUT.shoe + 0.028), 6, () => 0.0022)), 4);
 
 // ---- shoes: a plain trainer drawn round the measured foot. Along the foot from the heel, and across it, in metres.
@@ -184,7 +185,7 @@ const cap = crown();
 { const v = skin.v; for (let i = 0; i < fig.count; i += 1) { const o = i * W, [x, y, z] = [v[o], v[o + 1], v[o + 2]]; v[o + MAT] = 0; if (y < 1.46 || armOf(v, o) > 0) continue; const h = hairAt(x, y, z), k = step(-0.001, 0.022, h); v[o + MAT] = clamp(0.5 + h / 0.012);
   if (k) { const top = step(1.585, 1.675, y), back = step(0.02, -0.05, z), clump = noise(x * 55 + 3, y * 30, z * 38) * 0.6 + noise(x * 130, y * 60, z * 90) * 0.4, by = k * (mix(0.0055, 0.0165, top) - 0.003 * back * (1 - top) + 0.004 * top * step(0.03, 0.1, z) + clump * mix(0.0008, 0.0026, top)); for (let q = 0; q < 3; q += 1) { v[o + q] += v[o + 3 + q] * by; v[o + WAY + q] = -v[o + 3 + q] * by; } } } normals(skin); }
 for (let i = 0; i < fig.count; i += 1) skin.v[i * W + GR + groups.indexOf('trapUpper')] *= step(1.46, 1.4, skin.v[i * W + 1]);
-for (let i = 0; i < fig.count; i += 1) if (skin.v[i * W + 1] < 0.6) skin.v[i * W + GR + groups.indexOf('quads')] = 0;
+for (let i = 0; i < fig.count; i += 1) if (skin.v[i * W + 1] < 0.6) for (const n of ['quads', 'hams', 'adductors']) skin.v[i * W + GR + groups.indexOf(n)] = 0;
 const neck = cut(skin, (v, o) => armOf(v, o) > 0.4 || v[o + 1] < 1.2 ? -1 : spread - CUT.neck(v, o)), arms = cut(skin, (v, o) => armOf(v, o) > 0.6 ? along(v, o) - CUT.sleeve + spread : -1), shins = cut(skin, (v, o) => armOf(v, o) > 0.5 ? -1 : Math.min(CUT.knee + spread - v[o + 1], v[o + 1] - CUT.sock + 0.01));
 
 /**
@@ -217,14 +218,14 @@ function second(m) {
 
 // ---- fewer triangles, where nobody sees the difference
 await MeshoptSimplifier.ready;
-function fewer(m, error, turn) {
-  const n = count(m), p = new Float32Array(n * 3), a = new Float32Array(n * 4); for (let i = 0; i < n; i += 1) { for (let k = 0; k < 3; k += 1) { p[i * 3 + k] = m.v[i * W + k]; a[i * 4 + k] = m.v[i * W + 3 + k]; } a[i * 4 + 3] = m.v[i * W + MAT]; }
-  const [f] = MeshoptSimplifier.simplifyWithAttributes(m.f, p, 3, a, 4, [turn, turn, turn, turn], null, 12, error, ['ErrorAbsolute', 'Prune']);
+function fewer(m, error, turn, edge) {
+  const n = count(m), p = new Float32Array(n * 3), K = edge ? 4 + G : 4, a = new Float32Array(n * K); for (let i = 0; i < n; i += 1) { for (let k = 0; k < 3; k += 1) { p[i * 3 + k] = m.v[i * W + k]; a[i * K + k] = m.v[i * W + 3 + k]; } a[i * K + 3] = m.v[i * W + MAT]; if (edge) for (let g = 0; g < G; g += 1) a[i * K + 4 + g] = m.v[i * W + GR + g]; }
+  const [f] = MeshoptSimplifier.simplifyWithAttributes(m.f, p, 3, a, K, [turn, turn, turn, turn, ...Array(K - 4).fill(edge)], null, 12, error, ['ErrorAbsolute', 'Prune']);
   const id = new Int32Array(n).fill(-1), order = []; for (const i of f) if (id[i] < 0) { id[i] = order.length; order.push(i); } const v = new Float32Array(order.length * W); order.forEach((i, k) => v.set(m.v.subarray(i * W, i * W + W), k * W)); return { v, f: f.map((i) => id[i]) };
 }
 const PARTS = { neck: [neck, 0.00042, 0.0018], arms: [arms, 0.0011, 0.0022], shins: [shins, 0.0016, 0.004], shirt: [shirt, 0.0009, 0.0045], shorts: [shorts, 0.0008, 0.0045], sock: [sock, 0.0016, 0.003], shoe: [shoe, 0.0009, 0.003], cap: [cap, 0.0007, 0.004] };
 for (const [id, [m]] of Object.entries(PARTS)) if (id !== 'shoe') second(m);
-const parts = Object.entries(PARTS).map(([id, [m, e, t]]) => { const s = fewer(m, e, t); if (id === 'shirt' || id === 'shorts') relax(s, GR, GR + G, 2, 0.5); console.log(id.padEnd(8), m.f.length / 3, '->', s.f.length / 3, 'triangles,', count(s), 'points'); return s; });
+const parts = Object.entries(PARTS).map(([id, [m, e, t]]) => { const s = fewer(m, e, t, /shirt|shorts/.test(id) ? 0.2 : /arms|shins/.test(id) ? 0.05 : 0); console.log(id.padEnd(8), m.f.length / 3, '->', s.f.length / 3, 'triangles,', count(s), 'points'); return s; });
 const N = parts.reduce((n, m) => n + count(m), 0), index = []; { let o = 0; for (const m of parts) { for (const i of m.f) index.push(i + o); o += count(m); } }
 const V = new Float32Array(N * W); { let o = 0; for (const m of parts) { V.set(m.v, o); o += m.v.length; } }
 if (N > 65535) throw new Error('Too many points');

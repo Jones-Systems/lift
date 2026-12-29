@@ -33,6 +33,19 @@ export const LOOKS = {
 };
 const MUSCLE = { main: ['#96493a', '#a43a26'], help: ['#4a7288', '#28647f'] };
 const CONTEXT = { alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'high-performance' };
+/** When `focus` changes the body turns by itself to a side from which that muscle shows plainly: [the best side, from, to], in the same turns as `view`. `first` is where a picture with muscles starts, when the usual side hides them. */
+const SIDES = {
+  'back-squat': { Quads: [0.72, -1.3, 1.3], Glutes: [2.55, 2.35, 3.95], 'Inner thighs': [0.35, -0.5, 0.5] },
+  'bent-over-row': { Lats: [2.4, 2, 4.3], 'Mid back': [2.5, 2.1, 4.2], 'Rear shoulders': [2.75, 2.5, 3.9], Biceps: [0.7, -1.2, 1.2] },
+  'bench-press': { Chest: [2.5, 2.3, 4], Triceps: [0.15, -0.4, 0.35], 'Front shoulders': [2.75, 2.5, 3.8] },
+  'push-up': { first: 0.6, Chest: [0.4, -0.6, 0.65], Triceps: [0.4, -0.6, 0.65], 'Front shoulders': [0.25, -0.4, 0.4] },
+  'romanian-deadlift': { Hamstrings: [2.5, 2, 4.3], Glutes: [2.5, 2.05, 4.25], 'Lower back': [2.6, 2.3, 4] },
+  'reverse-lunge': { Quads: [0.8, -0.7, 1.4], Glutes: [2.2, 1.8, 3.3], Hamstrings: [1.8, 1.6, 2.5] },
+  'overhead-press': { 'Front shoulders': [0.5, -0.8, 0.85], Triceps: [0.5, -9, 9], 'Upper traps': [2.65, 2.4, 3.9] },
+  'lateral-raise': { first: 2.5, 'Side shoulders': [2.5, 1.7, 4.6], 'Upper traps': [2.65, 2.3, 4] },
+  'biceps-curl': { Biceps: [0.5, -0.5, 0.85], Forearms: [0.5, -1, 1.1] },
+  'calf-raise': { Calves: [2.45, 1.85, 4.3] },
+};
 const DEFAULTS = { move: 'back-squat', mode: 'play', at: 0, speed: 1, look: 'stone', muscles: false, focus: null, yaw: null, turnable: true, tone: 'light', zoom: 1, calm: false, bare: false, reps: null };
 
 // ---- numbers
@@ -138,9 +151,9 @@ void main(){
   } else { tinted=0.; base=uSole*(1.-.18*exp(-pow((p.y-.0125)/.0011,2.))*fine); gloss=.03; tight=10.; }
   // Muscles: clothes turn paler so the two colours read, and a working muscle deepens as it pushes.
   if(kind>1.5) base=mix(base,base*1.35+.012,uDeep); // dark cloth keeps its shape on a dark page
-  float cloth=(kind>.5&&kind<2.5)?1.:0.; base=mix(base,mix(vec3(dot(base,vec3(.3,.6,.1))),vec3(.50,.52,.505),.8),cloth*uShow*.78); if(back){ base*=.72; skin=0.; tinted=0.; }
+  float cloth=(kind>.5&&kind<2.5)?1.:0.; { float l=dot(base,vec3(.3,.6,.1)), m=mix(l,.46,.42); base=mix(base,mix(vec3(m),base*m/max(l,.01),kind>1.5?.22:.4),cloth*uShow); } if(back){ base*=.72; skin=0.; tinted=0.; }
   { float sum=max(vTint.x+vTint.y,1e-3), lv=clamp(vTint.z/sum,0.,1.), st=clamp(vTint.w/sum,0.,1.), k=smoothstep(.25,.95,lv), a=mix(.8,.97,k)*st*uShow*tinted;
-    base=mix(base,mix(uHelp[0],uHelp[1],k),a*.82*smoothstep(.22,.8,vTint.y)); base=mix(base,mix(uMain[0],uMain[1],k),a*smoothstep(.2,.74,vTint.x)); skin*=1.-.4*a*step(.5,max(vTint.x,vTint.y)); }
+    float h=smoothstep(.40,.58,vTint.y), m=smoothstep(.40,.58,vTint.x), rim=1.-.16*a*(h*(1.-smoothstep(.56,.70,vTint.y))+m*(1.-smoothstep(.56,.70,vTint.x))); base=mix(base,mix(uHelp[0],uHelp[1],k),a*.88*h); base=mix(base,mix(uMain[0],uMain[1],k),a*.92*m); base*=rim; skin*=1.-.4*a*step(.5,max(vTint.x,vTint.y)); }
   // Light: one soft lamp that goes round with the camera, light from all round, and a little from behind.
   float nl=dot(N,uL), sh=1.; if(nl>-.05){ vec3 q=vShadow.xyz*.5+.5; q.z-=.0022; float s=lit(q); float soft=mix(1.,3.6,cloth); q.z-=.0026*cloth; for(int k=0;k<10;k++){ float a=float(k)*2.4+.4; s+=lit(q+vec3(cos(a),sin(a),0.)*soft*.0044*sqrt((float(k)+.7)/10.)); } sh=mix(1.,s/11.,smoothstep(-.05,.25,nl)); sh=mix(sh,1.,.55*cloth); }
   vec3 wrap=mix(vec3(.14),vec3(.34,.25,.22),skin), d=clamp((nl+wrap)/(1.+wrap),0.,1.); vec3 shade=mix(vec3(sh),pow(vec3(max(sh,.001)),vec3(.82,1.,1.05)),skin);
@@ -246,6 +259,14 @@ class Figure {
   track(o) { return this.data.tracks[o.mode === 'rest' || !this.data.tracks[o.move] ? 'standing' : o.move]; }
   view(o) { return o.mode === 'rest' ? STANDING : (MOVES[o.move]?.view ?? STANDING); }
 
+  /** The turn a picture starts with: the page's own choice, else a side from which the chosen or the working muscle shows. */
+  start(o) { const side = o.muscles && o.mode !== 'rest' ? SIDES[o.move] : null; return o.yaw ?? side?.[o.focus]?.[0] ?? side?.first ?? this.view(o)[0]; }
+  /** Brings the chosen muscle into sight, the short way round. Nothing turns when it shows already or while a finger holds the body. */
+  toward(h) {
+    const side = h.o.mode === 'rest' ? null : SIDES[h.o.move]?.[h.o.focus]; if (!side || this.held) return; const now = h.swing ? h.swing.to : h.goal ?? h.yaw, [best, from, to] = side, full = 2 * Math.PI, near = (x) => x + full * Math.round((now - x) / full), k = near((from + to) / 2) - (from + to) / 2;
+    if (now >= from + k && now <= to + k) return; h.goal = null; h.spin = 0; h.swing = { from: h.yaw, to: near(best), t: 0 };
+  }
+
   /** Everything the picture has to hold over the whole movement, as balls [x, y, z, radius, may leave at the sides]. */
   reach(track, bare) {
     const id = track.id + bare, hit = this.boxes.get(id); if (hit) return hit; const { at, B } = this.data, row = new Float32Array(this.pose.length), balls = [], every = Math.max(1, Math.round(track.n / 16));
@@ -291,7 +312,7 @@ class Figure {
   /** Which muscles are coloured, how hard each works now, and how much it stands out. */
   muscles(track, o, t) {
     const { groups, levels } = this.data, W = this.work; W.fill(0); if (track.id === 'standing') return;
-    groups.forEach((g, i) => { const { main: most, help: some } = MOVES[track.id], main = most.includes(NAME[g]), help = some.includes(NAME[g]); if (!main && !help) return; const row = track.timed.indexOf(g); let level = 0.75; if (row >= 0) { const x = ((t % 1) + 1) % 1 * levels, k = Math.floor(x), a = track.level[row * levels + k % levels], b = track.level[row * levels + (k + 1) % levels]; level = (a + (b - a) * (x - k)) / 255; } W.set([main ? 1 : 0, help ? 1 : 0, level, !o.focus || NAME[g] === o.focus ? 1 : 0.16], i * 4); });
+    groups.forEach((g, i) => { const { main: most, help: some } = MOVES[track.id], main = most.includes(NAME[g]), help = some.includes(NAME[g]); if (!main && !help) return; const row = track.timed.indexOf(g); let level = 0.75; if (row >= 0) { const x = ((t % 1) + 1) % 1 * levels, k = Math.floor(x), a = track.level[row * levels + k % levels], b = track.level[row * levels + (k + 1) % levels]; level = (a + (b - a) * (x - k)) / 255; } W.set([main ? 1 : 0, help ? 1 : 0, level, !o.focus || NAME[g] === o.focus ? 1 : 0.1], i * 4); });
   }
 
   /** Draws one picture into the bound frame buffer. */
@@ -333,14 +354,14 @@ class Figure {
     if (!el) return; if (this.host?.el === el) { this.set(options); return; }
     this.leave(true); let h = this.hosts.get(el); if (!h) { h = { el, o: { ...DEFAULTS }, t: 0, yaw: 0, goal: null, spin: 0, show: 0, air: 0 }; this.hosts.set(el, h); }
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
-    this.host = h; const o = h.o; Object.assign(o, options); h.yaw = o.yaw ?? this.view(o)[0]; h.goal = null; h.spin = 0; h.t = o.mode === 'still' ? o.at ?? 0 : 0; h.show = o.muscles ? 1 : 0; h.clock = 0; h.count = 0; h.done = false; h.home = this.scene(o);
+    this.host = h; const o = h.o; Object.assign(o, options); h.yaw = this.start(o); h.goal = null; h.swing = null; h.spin = 0; h.t = o.mode === 'still' ? o.at ?? 0 : 0; h.show = o.muscles ? 1 : 0; h.clock = 0; h.count = 0; h.done = false; h.home = this.scene(o);
     const still = el.querySelector(':scope > .hf-fig-still'); el.append(this.canvas); this.hold(o); this.seen = true; this.watch.unobserve(this.canvas); this.watch.observe(this.canvas); h.still = still; h.drawn = false; this.paint(); this.arrive(h); this.wake();
   }
   set(options = {}) {
     const h = this.host; if (!h) return; const o = h.o, was = { ...o }, next = { ...o, ...options }; if (!this.data.tracks[next.move]) next.move = was.move;
     const now = this.scene(next), other = now !== h.home; if (!next.calm && (other || next.look !== was.look || next.bare !== was.bare)) this.fade(); Object.assign(o, next);
-    if (other || o.reps !== was.reps || (o.mode === 'play' && was.mode !== 'play')) { h.count = 0; h.done = false; } if (other) { h.home = now; h.t = 0; h.yaw = o.yaw ?? this.view(o)[0]; h.goal = null; h.spin = 0; } else if ('yaw' in options && options.yaw !== was.yaw) h.goal = o.yaw ?? this.view(o)[0];
-    if (o.mode === 'still' && ('at' in options || was.mode !== 'still' || other) && o.at !== null && o.at !== undefined) h.t = o.at; if (o.calm) { if (h.goal !== null) { h.yaw = h.goal; h.goal = null; } h.show = o.muscles ? 1 : 0; }
+    if (other || o.reps !== was.reps || (o.mode === 'play' && was.mode !== 'play')) { h.count = 0; h.done = false; } if (other) { h.home = now; h.t = 0; h.yaw = this.start(o); h.goal = null; h.swing = null; h.spin = 0; } else if ('yaw' in options && options.yaw !== was.yaw) { h.goal = this.start(o); h.swing = null; } else if (o.muscles && o.focus && (o.focus !== was.focus || !was.muscles)) this.toward(h);
+    if (o.mode === 'still' && ('at' in options || was.mode !== 'still' || other) && o.at !== null && o.at !== undefined) h.t = o.at; if (o.calm) { if (h.swing) { h.yaw = h.swing.to; h.swing = null; } if (h.goal !== null) { h.yaw = h.goal; h.goal = null; } h.show = o.muscles ? 1 : 0; }
     this.hold(o); this.paint(); this.wake();
   }
   /** Once the first picture is really on the screen, the page may take its poster away. */
@@ -359,7 +380,7 @@ class Figure {
     this.canvas.remove(); if (!still) h.el.classList.remove('is-live'); this.host = null;
   }
   detach(el) { if (this.host?.el === el) this.leave(false); el?.querySelector?.(':scope > .hf-fig-still')?.remove(); el?.classList?.remove('is-live'); this.hosts.delete(el); }
-  turn(by) { const h = this.host; if (!h) return; const to = (h.goal ?? h.yaw) + by; if (h.o.calm) { h.yaw = to; h.goal = null; this.paint(); } else { h.goal = to; h.spin = 0; this.wake(); } }
+  turn(by) { const h = this.host; if (!h) return; const to = (h.swing?.to ?? h.goal ?? h.yaw) + by; h.swing = null; if (h.o.calm) { h.yaw = to; h.goal = null; this.paint(); } else { h.goal = to; h.spin = 0; this.wake(); } }
   pause() { this.paused = true; if (this.host && !this.crisp) this.paint(true); }
   resume() { this.paused = false; this.wake(); }
 
@@ -374,7 +395,7 @@ class Figure {
     this.raf = 0; const h = this.host; if (!h || this.paused || !this.seen || document.hidden || this.lost) return; const o = h.o, gap = this.last ? now - this.last : 16, dt = Math.min(100, gap) / 1000; this.last = now; let more = false, rep = false;
     if (o.mode === 'play' && !h.done) { const track = this.track(o); h.t += dt * (o.speed || 1) / track.seconds; if (h.t >= 1) { h.count += 1; h.done = o.reps > 0 && h.count >= o.reps; h.t = h.done ? 0 : h.t % 1; rep = true; } more = !h.done; }
     const resting = o.mode === 'rest' && !o.calm; if (resting) { h.clock += dt; more = true; } const x = h.clock / BREATH * 2 * Math.PI, want = resting ? 1 : 0; h.air += (want - h.air) * Math.min(1, dt * 3); if (h.air > 0.01 || resting) { h.breath = h.air * 0.0075 * (0.5 - 0.5 * Math.cos(x)); h.sway = h.air * -0.0022 * (0.5 - 0.5 * Math.cos(x)); if (!resting) more = true; } else { h.breath = 0; h.sway = 0; }
-    if (h.goal !== null) { const d = h.goal - h.yaw; if (Math.abs(d) < 0.002 || o.calm) { h.yaw = h.goal; h.goal = null; } else h.yaw += d * (1 - Math.exp(-dt * 8)); more = true; } else if (!this.held && Math.abs(h.spin) > 0.02 && !o.calm) { h.yaw += h.spin * dt; h.spin *= Math.exp(-dt * 4); more = true; }
+    if (h.swing) { const s = h.swing, x = Math.min(1, s.t += dt / 0.55); h.yaw = s.from + (s.to - s.from) * x * x * (3 - 2 * x); if (x === 1) h.swing = null; more = true; } else if (h.goal !== null) { const d = h.goal - h.yaw; if (Math.abs(d) < 0.002 || o.calm) { h.yaw = h.goal; h.goal = null; } else h.yaw += d * (1 - Math.exp(-dt * 8)); more = true; } else if (!this.held && Math.abs(h.spin) > 0.02 && !o.calm) { h.yaw += h.spin * dt; h.spin *= Math.exp(-dt * 4); more = true; }
     const show = o.muscles ? 1 : 0; if (h.show !== show) { h.show = o.calm ? show : clamp(h.show + Math.sign(show - h.show) * dt / 0.28); more = true; }
     h.moving = more; this.paint(); if (rep) this.onRep?.();
     // Fewer pixels before fewer frames.
@@ -387,7 +408,7 @@ class Figure {
     const end = (e) => { if (!from || e.pointerId !== from.id) return; if (this.host && performance.now() - from.when > 90) this.host.spin = 0; from = null; this.held = false; el.style.cursor = this.host?.o.turnable ? 'grab' : ''; this.wake(); };
     el.addEventListener('pointerdown', (e) => { if (!this.host?.o.turnable || from || e.button) return; from = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, when: performance.now() }; this.host.spin = 0; });
     el.addEventListener('pointermove', (e) => {
-      const h = this.host; if (!from || e.pointerId !== from.id || !h?.o.turnable) return; const dx = e.clientX - from.x, now = performance.now(); if (!from.on) { if (Math.abs(dx) < 5 || Math.abs(dx) < Math.abs(e.clientY - from.y)) return; from.on = true; this.held = true; h.goal = null; el.setPointerCapture(e.pointerId); el.style.cursor = 'grabbing'; }
+      const h = this.host; if (!from || e.pointerId !== from.id || !h?.o.turnable) return; const dx = e.clientX - from.x, now = performance.now(); if (!from.on) { if (Math.abs(dx) < 5 || Math.abs(dx) < Math.abs(e.clientY - from.y)) return; from.on = true; this.held = true; h.goal = null; h.swing = null; el.setPointerCapture(e.pointerId); el.style.cursor = 'grabbing'; }
       const by = -dx * TURN; h.yaw += by; h.spin = clamp(by / Math.max(0.008, (now - from.when) / 1000), -5, 5) * 0.6 + h.spin * 0.4; from.x = e.clientX; from.when = now; this.onTurn?.(h.yaw); if (this.paused || !this.raf) this.paint(); this.wake();
     });
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); el.addEventListener('lostpointercapture', end);
@@ -395,7 +416,7 @@ class Figure {
 
   /** The size in pixels of a picture that holds a movement closely: the longer side is `most`. */
   shape(options, most) {
-    const o = { ...DEFAULTS, ...options }, track = this.track(o), [yaw, pitch] = this.view(o); let W = most, H = most; for (let i = 0; i < 3; i += 1) { const { box: [x0, x1, y0, y1] } = this.fit(track, o.bare, yaw, pitch, W, H), wide = Math.max((x1 - x0) / 0.93, track.bar && !o.bare ? (y1 - y0) * 0.72 : 0), k = wide / ((y1 - y0) / 0.945); [W, H] = k > 1 ? [most, most / k] : [most * k, most]; }
+    const o = { ...DEFAULTS, ...options }, track = this.track(o), yaw = this.start(o), pitch = this.view(o)[1]; let W = most, H = most; for (let i = 0; i < 3; i += 1) { const { box: [x0, x1, y0, y1] } = this.fit(track, o.bare, yaw, pitch, W, H), wide = Math.max((x1 - x0) / 0.93, track.bar && !o.bare ? (y1 - y0) * 0.72 : 0), k = wide / ((y1 - y0) / 0.945); [W, H] = k > 1 ? [most, most / k] : [most * k, most]; }
     return [Math.round(W), Math.round(H)];
   }
   /** One still picture on its own 2D canvas, with a clear background. It does not touch the live figure. */
@@ -404,7 +425,7 @@ class Figure {
     const o = { ...DEFAULTS, mode: 'still', ...options }, big = Math.max(W, H) <= 1400 ? 2 : 1, w = W * big, h = H * big;
     const fbo = [gl.createFramebuffer(), gl.createFramebuffer()], store = [0, 1, 2].map(() => gl.createRenderbuffer()), samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES)), keep = (i, format, many) => { gl.bindRenderbuffer(gl.RENDERBUFFER, store[i]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, many, format, w, h); };
     keep(0, gl.RGBA8, samples); keep(1, gl.DEPTH_COMPONENT24, samples); keep(2, gl.RGBA8, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo[0]); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, store[0]); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, store[1]); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo[1]); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, store[2]);
-    this.picture(o, this.track(o), o.mode === 'still' ? o.at ?? 0 : 0, o.yaw ?? this.view(o)[0], w, h, fbo[0]); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo[0]); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fbo[1]); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    this.picture(o, this.track(o), o.mode === 'still' ? o.at ?? 0 : 0, this.start(o), w, h, fbo[0]); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo[0]); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fbo[1]); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     const px = new Uint8Array(w * h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo[1]); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); fbo.forEach((f) => gl.deleteFramebuffer(f)); store.forEach((r) => gl.deleteRenderbuffer(r));
     // Pixels come upside down and with their colour already multiplied by how solid they are.
     const picture = new ImageData(W, H), P = picture.data, n = big * big; for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) { let r = 0, g = 0, b = 0, a = 0; for (let j = 0; j < big; j += 1) for (let i = 0; i < big; i += 1) { const k = ((h - 1 - y * big - j) * w + x * big + i) * 4; r += px[k]; g += px[k + 1]; b += px[k + 2]; a += px[k + 3]; } const q = (y * W + x) * 4; if (a) { P[q] = r / a * 255; P[q + 1] = g / a * 255; P[q + 2] = b / a * 255; P[q + 3] = a / n; } }
