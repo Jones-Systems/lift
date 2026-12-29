@@ -11,7 +11,7 @@ export function V4Times({ state, act }: VersionProps) {
   const room = useRoom(), [box, onBox] = useBox(), on = state.phase === 'on', half = state.phase === 'half', at = atOf(state), left = setsLeft(state), minute = 60_000 * MINUTES_PER_SET;
   // Times are to the nearest five minutes before the start, and follow the clock after it.
   const from = on ? room.now : Math.ceil(room.now / 300_000) * 300_000, finish = Math.round((from + left * minute) / 300_000) * 300_000; let clockAt = from;
-  const live = on || half, small = live ? (room.small ? 38 : 46) * Math.min(room.scale, 1.3) : 0, end = room.small ? 58 : 66, room4 = box.h - end;
+  const live = on || half, small = live ? (room.small ? 29 : 46) * Math.min(room.scale, 1.3) : 0, end = room.small ? 58 : 66, room4 = box.h - end;
   return (
     <View style={[k.fill, s.page, { paddingTop: room.top, paddingBottom: room.bottom }]}>
       <View style={[k.between, s.head]}>
@@ -64,7 +64,7 @@ function Ends({ state, act, from, height }: VersionProps & { from: number; heigh
 }
 
 function Stop({ e, time, here, height, width, state, act }: VersionProps & { e: Ex; time: string; here: boolean; height: number; width: number }) {
-  const room = useRoom(), h = useGlide(height, 460), on = state.phase === 'on', live = on || state.phase === 'half', done = !leftIn(e), set = setNow(e), cue = cueOf(e), inner = width - TIME - 34, size = fit(cue.say, inner, height * 0.3, 42, 23);
+  const room = useRoom(), h = useGlide(height, 460), on = state.phase === 'on', live = on || state.phase === 'half', done = !leftIn(e), set = setNow(e), cue = cueOf(e), inner = width - TIME - 62, size = fit(cue.say, inner, height * 0.27, 42, 23, 1.1);
   return (
     <Animated.View style={[s.stop, { height: h }]}>
       <View style={s.time}><T size={17} weight={here ? '700' : '400'} color={here ? C.green : C.soft} most={1.2} style={[k.figures, s.timeText]}>{time}</T></View>
@@ -78,7 +78,7 @@ function Stop({ e, time, here, height, width, state, act }: VersionProps & { e: 
           <Arrive key={`${e.id}-${set}-${state.phase}`} y={18} style={k.fill}>
             <T title={on} weight="700" size={size} most={1.05} tight={1.1} accessibilityRole="header" testID="lq3-cue">{cue.say}</T>
             <T size={17} color={C.soft} most={1.3} style={s.more}>{cue.more}</T>
-            <Watch move={e.id} rest={FAR[e.id]} greet={on && !state.restEnds} style={[k.fill, s.person]} />
+            <Watch move={e.id} rest={FAR[e.id]} greet={on && !state.restEnds} style={[k.fill, s.person]} beside={room.small} />
           </Arrive>
         </In></View>
       ) : (

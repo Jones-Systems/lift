@@ -68,7 +68,7 @@ export function V5Talk({ state, act }: VersionProps) {
             : main ? <Big label={main.say} onPress={main.do} testID={`lq3-${main.id}`} /> : null}
           <View style={[k.row, s.answers]}>{on && state.restEnds ? <RestLine state={state} act={act} style={s.rest} /> : null}{answers.slice(0, on && state.restEnds ? 2 : 3).map((a) => <Press key={a.id} onPress={a.do} testID={`lq3-${a.id}`} accessibilityLabel={a.say} style={s.answer}><T size={17} weight="600" most={1.25} numberOfLines={1}>{a.say}</T></Press>)}</View>
           <View style={[k.row, s.box]}>
-            <TextInput value={text} onChangeText={setText} onSubmitEditing={hear} placeholder="Or say it your way" placeholderTextColor={C.soft} accessibilityLabel="Write to Coach" testID="lq3-write" returnKeyType="send" style={[s.input, web && ({ outlineStyle: 'none' } as object)]} />
+            <TextInput value={text} onChangeText={setText} onSubmitEditing={hear} placeholder="Or say it your way" placeholderTextColor={C.soft} accessibilityLabel="Write to Coach" testID="lq3-write" returnKeyType="send" style={[s.input, { fontSize: 17 * Math.min(room.scale, 1.3) }, web && ({ outlineStyle: 'none' } as object)]} />
             <Press onPress={hear} testID="lq3-send" accessibilityLabel="Send" style={s.send}><T size={17} weight="600" most={1.2} color={C.green}>Send</T></Press>
           </View>
         </View>
@@ -80,6 +80,6 @@ export function V5Talk({ state, act }: VersionProps) {
 const s = StyleSheet.create({
   head: { minHeight: 48, paddingHorizontal: 22 }, talk: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 22, paddingBottom: 14, gap: 10 }, theirs: { maxWidth: '84%' }, mine: { alignSelf: 'flex-end', maxWidth: '80%', backgroundColor: C.quiet, borderRadius: 20, borderBottomRightRadius: 6, paddingHorizontal: 16, paddingVertical: 9 },
   person: { marginHorizontal: -22 }, more: { marginTop: 8 }, notes: { minHeight: 0 },
-  tray: { backgroundColor: C.quiet, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 14, paddingHorizontal: 18, gap: 10 }, steppers: { flexDirection: 'row', gap: 22 }, answers: { gap: 8, minHeight: 46 }, answer: { flexGrow: 1, minHeight: 46, borderRadius: 23, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: C.deep }, rest: { gap: 10, paddingRight: 6 },
+  tray: { backgroundColor: C.quiet, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 14, paddingHorizontal: 18, gap: 10 }, steppers: { flexDirection: 'row', gap: 22 }, answers: { gap: 8, minHeight: 46, flexWrap: 'wrap' }, answer: { flexGrow: 1, minHeight: 46, borderRadius: 23, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: C.deep }, rest: { gap: 10, paddingRight: 6 },
   box: { minHeight: 50, borderRadius: 25, backgroundColor: C.paper, paddingLeft: 18 }, input: { flex: 1, minHeight: 48, fontFamily: 'AtkinsonNext400', fontSize: 17, color: C.ink }, send: { minWidth: 64, height: 48, alignItems: 'center', justifyContent: 'center' },
 });

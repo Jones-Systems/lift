@@ -31,7 +31,7 @@ export function V3Map({ state, act }: VersionProps) {
       <View style={[k.fill, s.page]}>
         <View style={[s.map, { top: head - 8, bottom: BAR + room.bottom + 50 }]} onLayout={onBox}>
           {<>
-            <Watch key={on ? x.id : 'stand'} move={on ? x.id : 'stand'} rest={on ? FAR[x.id] : 0} view={on ? SIDE[x.id] : undefined} greet={on && !state.restEnds} onPoints={onPoints} onMissing={gone} style={[s.person, on && s.aside]} hide />
+            <Watch key={on ? x.id : 'stand'} move={on ? x.id : 'stand'} rest={on ? FAR[x.id] : 0} view={on ? SIDE[x.id] : undefined} greet={on && !state.restEnds} onPoints={onPoints} onMissing={gone} fade={on ? 'right' : undefined} style={[s.person, on && s.aside]} hide />
             {box.w ? <Notes notes={notes} points={missing ? {} : points} shift={on ? -0.09 * box.w : 0} box={box} /> : null}
           </>}
         </View>
@@ -70,7 +70,7 @@ function Notes({ notes, points: seen, shift, box }: { notes: Note[]; points: Poi
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Svg width={box.w} height={box.h} style={StyleSheet.absoluteFill} pointerEvents="none">
-        {rows.map(({ n, y }) => { const p = points[n.part]; if (!p) return null; const from = n.right ? box.w - EDGE - NOTE + 2 : EDGE + NOTE - 2, mid = (from + p.x) / 2; return <Path key={n.id} d={`M${from} ${y + 14}C${mid} ${y + 14} ${mid} ${p.y} ${p.x} ${p.y}`} stroke={C.soft} strokeWidth={1.5} fill="none" opacity={0.55} />; })}
+        {rows.map(({ n, y }) => { const p = points[n.part]; if (!p) return null; const from = n.right ? box.w - EDGE - NOTE - 9 : EDGE + NOTE + 7, mid = (from + p.x) / 2; return <Path key={n.id} d={`M${from} ${y + 14}C${mid} ${y + 14} ${mid} ${p.y} ${p.x} ${p.y}`} stroke={C.soft} strokeWidth={1.5} fill="none" opacity={0.55} />; })}
         {rows.map(({ n }) => { const p = points[n.part]; return p ? <Circle key={n.id} cx={p.x} cy={p.y} r={4} fill={C.soft} /> : null; })}
         {at ? <><Path d={`M${EDGE + 10} 0C${EDGE + 10} ${at.y * 0.5} ${at.x - 90} ${at.y} ${at.x} ${at.y}`} stroke={C.green} strokeWidth={2.5} fill="none" /><Circle cx={at.x} cy={at.y} r={13} fill={C.green} opacity={0.22} /><Circle cx={at.x} cy={at.y} r={6.5} fill={C.green} /></> : null}
       </Svg>

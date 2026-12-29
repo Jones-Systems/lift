@@ -50,9 +50,9 @@ export const across = (line: string, width: number, max: number): number => Math
 /* ---- things to press ---- */
 type PressProps = AccessibilityProps & { onPress: () => void; onLongPress?: () => void; onPressOut?: () => void; delayLongPress?: number; testID?: string; style?: StyleProp<ViewStyle>; down?: StyleProp<ViewStyle>; disabled?: boolean; hitSlop?: number; children?: ReactNode };
 export const Press = ({ style, down, children, ...rest }: PressProps) => <Pressable accessibilityRole="button" {...rest} style={({ pressed }) => [style, pressed && (down ?? k.down)]}>{children}</Pressable>;
-export function Words({ label, onPress, testID, a11y, style, color, size = 17, icon }: { label: string; onPress: () => void; testID?: string; a11y?: string; style?: StyleProp<ViewStyle>; color?: string; size?: number; icon?: IconName }) {
+export function Words({ label, onPress, testID, a11y, style, color, size = 17, icon, most = 1.35 }: { label: string; onPress: () => void; testID?: string; a11y?: string; style?: StyleProp<ViewStyle>; color?: string; size?: number; icon?: IconName; most?: number }) {
   const tone = useTone();
-  return <Press onPress={onPress} testID={testID} accessibilityLabel={a11y ?? label} style={[k.words, style]}>{icon ? <Icon name={icon} size={18} color={color ?? tone.link} /> : null}<T size={size} weight="600" most={1.35} color={color ?? tone.link} numberOfLines={1}>{label}</T></Press>;
+  return <Press onPress={onPress} testID={testID} accessibilityLabel={a11y ?? label} style={[k.words, style]}>{icon ? <Icon name={icon} size={18} color={color ?? tone.link} /> : null}<T size={size} weight="600" most={most} color={color ?? tone.link} numberOfLines={1}>{label}</T></Press>;
 }
 export function Big({ label, onPress, testID, quiet, style, size = 19, a11y }: { label: string; onPress: () => void; testID?: string; quiet?: boolean; style?: StyleProp<ViewStyle>; size?: number; a11y?: string }) {
   const tone = useTone();
@@ -83,9 +83,9 @@ export function Stepper({ state, act, field, stacked, size = 48, big = 26, style
 
 /** What just changed, with the way back beside it. */
 export function UndoNote({ state, act, about, style, short }: VersionProps & { about: 'plan' | 'set'; style?: StyleProp<ViewStyle>; short?: boolean }) {
-  const tone = useTone(), u = state.undo;
+  const tone = useTone(), u = state.undo, tight = useRoom().scale > 1.15;
   if (!u || u.about !== about) return null;
-  return <View style={[k.undo, style]} accessibilityLiveRegion="polite">{short ? null : <T size={16} color={tone.soft} most={1.35} numberOfLines={1} style={k.shrink}>{u.words}</T>}<Words label="Undo" onPress={() => act({ type: 'undo' })} testID="lq3-undo" a11y={`Undo: ${u.words}`} /></View>;
+  return <View style={[k.undo, style]} accessibilityLiveRegion="polite">{short ? null : <T size={16} color={tone.soft} most={1.35} numberOfLines={1} style={k.shrink}>{tight ? u.words.replace(/^Set \d+: /, '') : u.words}</T>}<Words label="Undo" most={short ? 1.1 : 1.35} onPress={() => act({ type: 'undo' })} testID="lq3-undo" a11y={`Undo: ${u.words}`} /></View>;
 }
 /** The other choices for today, opened in place. */
 export function Choices({ state, act, style, line }: VersionProps & { style?: StyleProp<ViewStyle>; line?: StyleProp<ViewStyle> }) {
@@ -129,12 +129,12 @@ export function useBox(): [{ w: number; h: number }, (e: LayoutChangeEvent) => v
 }
 
 /** The person, with one quiet way to see the movement again. The whole picture is the button. */
-export function Watch({ style, onMissing, label = 'Show me', hide, words, ...props }: Omit<PersonProps, 'calm' | 'ask'> & { style?: StyleProp<ViewStyle>; label?: string; /** Where the words sit. */ words?: StyleProp<ViewStyle>; /** Only the picture answers a tap; no words. */ hide?: boolean }) {
+export function Watch({ style, onMissing, label = 'Show me', hide, beside, words, ...props }: Omit<PersonProps, 'calm' | 'ask'> & { style?: StyleProp<ViewStyle>; label?: string; /** Where the words sit. */ words?: StyleProp<ViewStyle>; /** Only the picture answers a tap; no words. */ hide?: boolean; /** The words stand beside the person instead of below. */ beside?: boolean }) {
   const { calm } = useRoom(), [ask, setAsk] = useState(0), [missing, setMissing] = useState(false), gone = useMemo(() => () => { setMissing(true); onMissing?.(); }, [onMissing]);
   if (missing) return null;
   return (
     <Press onPress={() => setAsk((n) => n + 1)} testID="lq3-watch" accessibilityLabel="Show the movement again" style={style} down={k.none}>
-      <Person {...props} calm={calm} ask={ask} onMissing={gone} />
+      <View style={[k.picture, hide ? null : beside ? k.leftOf : k.above]} pointerEvents="none"><Person {...props} calm={calm} ask={ask} onMissing={gone} /></View>
       {hide ? null : <View style={[k.watch, words]} pointerEvents="none"><Icon name="play" size={16} color={useToneLink()} /><T size={16} weight="600" most={1.35} color={useToneLink()}>{label}</T></View>}
     </Press>
   );
@@ -149,6 +149,7 @@ export const k = StyleSheet.create({
   words: { minHeight: 44, minWidth: 44, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center' },
   big: { minHeight: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 }, round: { alignItems: 'center', justifyContent: 'center' },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 56 }, stacked: { alignItems: 'center', gap: 6 }, pair: { flexDirection: 'row', gap: 8, alignItems: 'baseline' }, value: { flexShrink: 1, alignItems: 'center', justifyContent: 'center', minWidth: 52 },
-  undo: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }, choices: { gap: 2 }, choice: { justifyContent: 'center' },
+  undo: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, flexShrink: 1 }, choices: { gap: 2 }, choice: { justifyContent: 'center' },
+  picture: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }, above: { bottom: 30 }, leftOf: { right: 96 },
   watch: { position: 'absolute', right: 16, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32 },
 });

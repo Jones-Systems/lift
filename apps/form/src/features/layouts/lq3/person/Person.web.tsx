@@ -11,7 +11,7 @@ import { createBody, type AnatomyHeader } from '../../../shared/figure3d/body';
 import { EXERCISE_FILES } from '../../../shared/figure3d/exercises';
 import { MotionPlayer } from '../../../shared/figure3d/player';
 import type { Part } from '../plan';
-import { LOOK, NEAR, plainCanvas, SHAPE, SHOW, SPOT, VIEW } from './look';
+import { FADE, LOOK, NEAR, plainCanvas, SHAPE, SHOW, SPOT, VIEW } from './look';
 import type { PersonProps, Points, Pose } from './types';
 
 const FILE = Asset.fromModule(require('../../../../../assets/figure/figure.bin')).uri;
@@ -36,7 +36,7 @@ class Studio {
     const nearest = (x: number, y: number, z: number) => { let best = 0, near = Infinity; for (let v = 0; v < figure.count; v += 1) { const d = (figure.base[v * 3] - x) ** 2 + (figure.base[v * 3 + 1] - y) ** 2 + (figure.base[v * 3 + 2] - z) ** 2; if (d < near) { near = d; best = v; } } return best; };
     this.spots = Object.fromEntries(Object.entries(SPOT).map(([part, [joint, dx, dy, dz]]) => [part, [1, -1].map((side) => { const at = figure.joints.indexOf(joint), i = at >= 0 ? at : figure.joints.indexOf(joint + (side > 0 ? 'L' : 'R')), [x, y, z] = figure.bind[i]; return nearest(x + dx * side, y + dy, z + dz); })])) as Record<Part, number[]>;
   }
-  attach(host: Host): void { this.host = host; host.el.append(this.canvas); this.camera = null; this.at = null; this.show(host.props, !!host.props.greet && !host.props.calm); }
+  attach(host: Host): void { this.host = host; const soft = host.props.fade ? FADE[host.props.fade] : ''; this.canvas.style.maskImage = soft; this.canvas.style.webkitMaskImage = soft; host.el.append(this.canvas); this.camera = null; this.at = null; this.show(host.props, !!host.props.greet && !host.props.calm); }
   detach(host: Host): void { if (this.host !== host) return; this.host = null; this.canvas.remove(); cancelAnimationFrame(this.raf); this.raf = 0; }
   show(p: PersonProps, play: boolean): void {
     const file = fileOf(p.move), same = this.player.frame.track?.id === (file as { id: string }).id; this.player.load(file);
@@ -50,12 +50,12 @@ class Studio {
     this.raf = 0; const h = this.host; if (!h || document.hidden || !this.renderer.ready) return;
     const p = h.props, f = this.player.frame, dt = this.last ? Math.min(80, now - this.last) : 16; this.last = now; this.player.advance(now);
     if (this.player.playing && f.rep >= REPS && f.t >= (p.rest ?? 0)) { this.player.pause(); this.player.seek(p.rest ?? 0); }
-    const near = this.player.playing ? null : p.focus ?? null, [yaw, pitch, zoom] = p.view ?? VIEW[p.move], to = [yaw, pitch, zoom * (near ? NEAR[near] : 1)], c = (this.camera ??= [...to]); let gliding = false;
+    const near = this.player.playing ? null : p.focus ?? null, [yaw, pitch, zoom] = p.view ?? VIEW[p.move], to = [yaw, pitch, zoom * (near ? NEAR[near][0] : 1)], c = (this.camera ??= [...to]); let gliding = false;
     for (let i = 0; i < 3; i += 1) { const d = to[i] - c[i]; if (p.calm || Math.abs(d) < 0.002) c[i] = to[i]; else { c[i] += d * (1 - Math.exp(-dt / 140)); gliding = true; } }
     const w = this.canvas.clientWidth, high = this.canvas.clientHeight;
     if (f.track && w > 1 && high > 1) {
       const { bounds: b } = this.renderer as unknown as { bounds: { y0: number; y1: number; z0: number; z1: number } }; this.renderer.follow(f);
-      const middle: [number, number, number] = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], goal = near ? this.world(this.spots[near][0]) : middle, a = (this.at ??= [...goal]);
+      const middle: [number, number, number] = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], part = near ? this.world(this.spots[near][0]) : middle, goal = near ? [part[0], part[1] + NEAR[near][1], part[2]] as const : part, a = (this.at ??= [...goal]);
       for (let i = 0; i < 3; i += 1) { const d = goal[i] - a[i]; if (p.calm || Math.abs(d) < 0.002) a[i] = goal[i]; else { a[i] += d * (1 - Math.exp(-dt / 170)); gliding = true; } }
       const view: Camera = { x: 0, y: 0, w, h: high, yaw: c[0], pitch: c[1], zoom: c[2], focus: a }; this.renderer.render(f, [view]);
       if (p.onPoints) p.onPoints(Object.fromEntries(Object.entries(this.spots).map(([part, both]) => { const [a, b] = both.map((v) => this.renderer.project(v, view)), at = b.facing > a.facing + 0.15 ? b : a; return [part, { x: at.x, y: at.y }]; })) as Points);

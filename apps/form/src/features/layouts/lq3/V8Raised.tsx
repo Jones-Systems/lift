@@ -45,8 +45,8 @@ export function V8Raised({ state, act }: VersionProps) {
 }
 
 function Panel({ e, set, open, wide, height, state, lift, onOpen }: { e: Ex; /** Null before the start, when a panel is a whole exercise. */ set: number | null; open: boolean; wide: number; height: number; state: VersionProps['state']; lift: Animated.Value; onOpen: () => void }) {
-  const room = useRoom(), w = useGlide(open ? wide : SLIVER, 560), log = set === null ? undefined : e.logged[set], done = !!log || (set === null && e.logged.length >= e.sets), cue = cueOf(e, set ?? setNow(e));
-  const size = fit(cue.say, wide - 40, height * (room.small ? 0.3 : 0.2), 31, 21, 1.2), name = set === null ? e.name : log ? `${log.reps}${log.weight ? ` at ${log.weight} lb` : ' reps'}` : `Set ${set + 1}`;
+  const room = useRoom(), w = useGlide(open ? wide : SLIVER, 560), log = set === null ? undefined : e.logged[set], done = !!log || (set === null && e.logged.length >= e.sets), cue = cueOf(e, set ?? setNow(e)), [text, onText] = useBox();
+  const size = fit(cue.say, wide - 38, height * 0.13, 30, 21, 1.2), name = set === null ? e.name : log ? `${log.reps}${log.weight ? ` at ${log.weight} lb` : ' reps'}` : `Set ${set + 1}`;
   return (
     <Animated.View style={[{ width: w }, open ? null : s.low]}>
       {/* The shadow under the paper is its height above the page. */}
@@ -54,11 +54,11 @@ function Panel({ e, set, open, wide, height, state, lift, onOpen }: { e: Ex; /**
       <View style={[k.fill, s.panel, open ? s.open : done ? s.done : s.shut]}>
         {open ? (
           <Arrive style={[k.fill, { width: wide }]} y={0} ms={560} wait={140}>
-            <Watch move={e.id} rest={set === null ? 0 : FAR[e.id]} greet={set !== null && !state.restEnds} style={[s.person, { top: height * (room.small ? 0.4 : 0.36) }]} words={s.show} />
-            <View style={s.words} pointerEvents="none">
+            <Watch move={e.id} rest={set === null ? 0 : FAR[e.id]} greet={set !== null && !state.restEnds} style={[s.person, { top: Math.min(text.h - 16, height * 0.6) }]} words={s.show} />
+            <View style={s.words} pointerEvents="none" onLayout={onText}>
               {set === null ? <><T size={24} weight="700" most={1.3}>{e.name}</T><T size={17} color={C.soft} most={1.35}>{planWords(e)}</T><T size={19} weight="600" style={s.gap}>{cue.say}</T></> : (
                 <>
-                  <View style={s.count}><T title size={room.small ? 44 : 76} tight={0.95} most={1.05}>{`${set + 1}`}</T><T size={17} color={C.soft} most={1.3}>{`of ${e.sets}`}</T></View>
+                  <View style={s.count}><T title size={room.small ? 44 : 72} tight={0.95} most={1.05}>{`${set + 1}`}</T><T size={17} color={C.soft} most={1.3}>{`of ${e.sets}`}</T></View>
                   <T size={size} weight="700" tight={1.2} most={1.08} accessibilityRole="header" testID="lq3-cue">{cue.say}</T><T size={17} color={C.soft} most={1.3} style={s.small}>{cue.more}</T>
                 </>
               )}

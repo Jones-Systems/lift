@@ -24,7 +24,7 @@ export function V7Aside({ state, act }: VersionProps) {
 
 function SetView({ state, act, w, h, lying, onTurn }: VersionProps & { w: number; h: number; lying: boolean; onTurn: (() => void) | null }) {
   const room = useRoom(), x = nowOf(state), set = setNow(x), cue = cueOf(x), rest = restLeft(state, room.now), pad = lying ? 26 : 20, short = lying && w < 760;
-  const side = lying ? (short ? 178 : 204) : w - pad * 2, main = lying ? w - side - pad * 2 - 14 : w - pad * 2, cueW = lying ? main * 0.6 : main, cueH = lying ? h - 150 : h * 0.24, size = fit(cue.say, cueW, cueH, lying ? 88 : 60, 30, 1);
+  const side = lying ? (short ? 178 : 204) : w - pad * 2, main = lying ? w - side - pad * 2 - 14 : w - pad * 2, cueW = lying ? main * 0.6 : main, cueH = lying ? h - (room.scale > 1.15 ? 186 : 150) : h * 0.24, size = fit(cue.say, cueW, cueH, lying ? 88 : 60, 30, 1);
   return (
     <In tone={QUIET}>
       <View style={[lying ? s.lying : s.stood, { width: w, height: h, paddingHorizontal: pad, paddingTop: lying ? 14 : room.top, paddingBottom: lying ? 14 : room.bottom }]}>

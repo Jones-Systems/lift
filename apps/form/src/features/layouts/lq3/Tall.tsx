@@ -13,8 +13,8 @@ export function TallChoices({ state, act, height, colors }: VersionProps & { hei
         const exs = c.pick === 'tomorrow' ? null : exsOf(c.pick), time = exs ? minutes(setsOf(exs)) : 0, high = exs ? most * time / LONGEST : Math.max(150, most * 0.34);
         return (
           <Arrive key={c.pick} y={60} wait={i * 60} ms={420} style={[k.fill, { height: high }]}>
-            <Press onPress={() => act({ type: 'pick', pick: c.pick })} testID={`lq3-pick-${c.pick}`} accessibilityLabel={`${c.say}. ${c.more}`} style={[k.fill, s.panel, { backgroundColor: colors[i] }]}>
-              <T size={19} weight="700" tight={1.15} most={1.2}>{c.pick === 'short' ? 'Shorter' : c.pick === 'upper' ? 'Upper body' : c.pick === 'full' ? 'Full body' : 'Tomorrow'}</T>
+            <Press onPress={() => act({ type: 'pick', pick: c.pick })} testID={`lq3-pick-${c.pick}`} accessibilityLabel={`${c.say}. ${c.more}`} style={[k.fill, s.panel, room.small && s.slim, { backgroundColor: colors[i] }]}>
+              <T size={room.small ? 17 : 19} weight="700" tight={1.15} most={1.2}>{c.pick === 'short' ? 'Shorter' : c.pick === 'upper' ? 'Upper body' : c.pick === 'full' ? 'Full body' : 'Tomorrow'}</T>
               {exs && !room.small ? <View style={s.list}>{exs.map((e) => <T key={e.id} size={16} most={1.15} tight={1.2} style={s.item}>{e.name}</T>)}</View> : null}
               <View style={k.fill} />
               {exs ? <T size={16} color={tone.soft} most={1.2} tight={1.1}><T size={32} weight="700" most={1.15} tight={1.1}>{`${time}`}</T> min</T> : <T size={16} color={tone.soft} most={1.15} tight={1.2}>It keeps its place</T>}
@@ -25,4 +25,4 @@ export function TallChoices({ state, act, height, colors }: VersionProps & { hei
     </View>
   );
 }
-const s = StyleSheet.create({ row: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 }, panel: { borderRadius: 24, paddingHorizontal: 14, paddingVertical: 16 }, list: { marginTop: 14 }, item: { marginTop: 8 } });
+const s = StyleSheet.create({ row: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 }, panel: { borderRadius: 24, paddingHorizontal: 14, paddingVertical: 16 }, slim: { paddingHorizontal: 11 }, list: { marginTop: 14 }, item: { marginTop: 8 } });

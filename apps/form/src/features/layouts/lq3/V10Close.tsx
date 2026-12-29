@@ -21,7 +21,7 @@ export function V10Close({ state, act }: VersionProps) {
     <In tone={CLOSE}>
       <View style={[k.fill, s.page]}>
         <View style={[s.stage, { top: begin, bottom: foot }]} onLayout={onBox}>
-          <Watch key={on ? x.id : 'stand'} move={on ? x.id : 'stand'} rest={on ? FAR[x.id] : 0} view={on ? SIDE[x.id] : undefined} focus={on ? cue.part : null} greet={on && !state.restEnds} onPoints={onPoints} onMissing={missing} style={state.choosing ? s.asideStage : k.fill} hide />
+          <Watch key={on ? x.id : 'stand'} move={on ? x.id : 'stand'} rest={on ? FAR[x.id] : 0} view={on ? SIDE[x.id] : undefined} focus={on ? cue.part : null} greet={on && !state.restEnds} onPoints={onPoints} onMissing={missing} fade={on ? 'top' : undefined} style={state.choosing ? s.asideStage : k.fill} hide />
           {at && box.w ? <Svg width={box.w} height={box.h} style={StyleSheet.absoluteFill} pointerEvents="none"><Path d={`M${EDGE} 0V${Math.max(16, Math.min(at.y, box.h - 6) - 16)}Q${EDGE} ${Math.min(at.y, box.h - 6)} ${EDGE + 16} ${Math.min(at.y, box.h - 6)}H${Math.max(EDGE + 16, at.x)}`} stroke={C.green} strokeWidth={1.5} fill="none" /><Circle cx={at.x} cy={Math.min(at.y, box.h - 6)} r={5.5} fill={C.green} stroke={WHITE} strokeWidth={2} /></Svg> : null}
         </View>
         <View style={[s.words, { top: room.top }]} pointerEvents="box-none" onLayout={onTop}>

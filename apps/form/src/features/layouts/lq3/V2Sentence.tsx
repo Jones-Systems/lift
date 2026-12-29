@@ -12,7 +12,7 @@ const NUMBER = ['one', 'two', 'three', 'four'] as const;
 /** A word in the sentence that does something. It is as tall as its line, so it is easy to hit. */
 function Tap({ children, onPress, testID, a11y, on, out, number }: { children: string; onPress: () => void; testID: string; a11y: string; /** This is the number the stepper changes. */ on?: boolean; out?: boolean; number?: boolean }) {
   const look: TextStyle = { color: out ? '#7c918c' : C.green, textDecorationLine: out ? 'line-through' : 'none', backgroundColor: on ? '#cfe3dc' : out ? 'transparent' : C.quiet, borderRadius: 10, ...(web ? ({ whiteSpace: 'nowrap' } as object) : null) };
-  return <Text accessibilityRole="button" accessibilityLabel={a11y} testID={testID} onPress={onPress} suppressHighlighting style={[look, s.tap, number && s.number]}>{children.replace(/ /g, '\u00a0')}</Text>;
+  return <Text accessibilityRole="button" accessibilityLabel={a11y} testID={testID} onPress={onPress} suppressHighlighting style={[look, s.tap, number && s.number, number && useRoom().small && s.taller]}>{children.replace(/ /g, '\u00a0')}</Text>;
 }
 
 export function V2Sentence({ state, act }: VersionProps) {
@@ -30,7 +30,7 @@ export function V2Sentence({ state, act }: VersionProps) {
 
 /** The plan as one sentence. */
 function PlanText({ state, act }: VersionProps) {
-  const room = useRoom(), size = room.small ? 28 : 36, last = state.exs.length - 1, upper = state.plan === 'upper';
+  const room = useRoom(), size = room.small ? 28 : 41, last = state.exs.length - 1, upper = state.plan === 'upper';
   return (
     <View style={[k.fill, s.middle]}>
       <T title size={size} most={1.25} tight={room.small ? 1.5 : 1.42} accessibilityRole="header">
@@ -50,7 +50,7 @@ function PlanText({ state, act }: VersionProps) {
 }
 
 function HalfText({ state, act }: VersionProps) {
-  const room = useRoom(), x = nowOf(state), size = room.small ? 27 : 34;
+  const room = useRoom(), x = nowOf(state), size = room.small ? 27 : 38;
   return (
     <View style={[k.fill, s.middle]}>
       <T title size={size} most={1.25} tight={1.42} accessibilityRole="header">{`You’re ${setsDone(state)} sets in, with ${setsLeft(state)} to go. Next is ${x.name.toLowerCase()}, set ${NUMBER[setNow(x)]} of ${NUMBER[x.sets - 1]}: ${cueOf(x).say.replace(/^./, (c) => c.toLowerCase())}.`}</T>
@@ -88,6 +88,6 @@ function SetText({ state, act, field, onField }: VersionProps & { field: 'reps' 
 }
 
 const s = StyleSheet.create({
-  page: { backgroundColor: C.paper, paddingHorizontal: 24 }, middle: { justifyContent: 'center' }, tap: { paddingHorizontal: 5, paddingVertical: 2 }, number: { paddingHorizontal: 13, paddingVertical: 5 }, ways: { gap: 26, marginTop: 4 }, note: { marginTop: 18, minHeight: 44, gap: 14 }, stepper: { height: 62, marginBottom: 12 },
+  page: { backgroundColor: C.paper, paddingHorizontal: 24 }, middle: { justifyContent: 'center' }, tap: { paddingHorizontal: 5, paddingVertical: 2 }, number: { paddingHorizontal: 16, paddingVertical: 5 }, taller: { paddingVertical: 8 }, ways: { gap: 26, marginTop: 4 }, note: { marginTop: 18, minHeight: 44, gap: 14 }, stepper: { height: 62, marginBottom: 12 },
   top: { minHeight: 44, gap: 12 }, done: { gap: 12 }, set: { marginTop: 12 }, person: { position: 'absolute', top: 0, bottom: 0, right: -24, width: '66%' }, words: { right: 24 }, aside: { width: '42%', paddingTop: 12 }, next: { marginTop: 12 }, go: { alignSelf: 'flex-start' },
 });
