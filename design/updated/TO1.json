@@ -2,7 +2,7 @@
   "code": "TO1",
   "new": true,
   "title": "Today, starting from how long you have",
-  "state": "draft",
+  "state": "ready",
   "summary": "Say how long you have and today's workout reshapes in place, then check the list and start.",
   "changes": [
     "Tap 5, 15, 30 or Full 45, or drag the end of the bar, and watch what stays, what gets shorter and what waits.",

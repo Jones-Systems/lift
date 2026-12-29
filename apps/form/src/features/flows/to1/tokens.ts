@@ -15,7 +15,7 @@ export const d = {
   gutter: 24, frame: 430, frameHigh: 932, tall: 780, width: 402, height: 874, topTall: 56, topShort: 22, bottomTall: 28, bottomShort: 14,
   target: 48, button: 60, radius: 30, stepper: 52, x4: 4, x6: 6, x8: 8, x10: 10, x12: 12, x16: 16, x20: 20, x24: 24, x32: 32,
   band: 14, bandRadius: 7, bandGap: 2, stops: 38, stopsBig: 48, knob: 30, knobRing: 4, ruler: 88, rulerShort: 78, narrow: 390, stageShort: 170, rulerBig: 100,
-  row: 64, rowShort: 60, rowOut: 48, rowMost: 84, around: 300, warm: 35, status: 52, stage: 236, stageLeast: 150, stageBig: 180, press: 0.7, dim: 0.35, hair: 1.5, chip: 92, chipHigh: 58, say: 92, value: 48, panelRadius: 26, watch: 10,
+  row: 64, rowShort: 60, rowOut: 48, rowMost: 84, around: 300, warm: 35, status: 52, stage: 208, stageLeast: 150, stageBig: 180, press: 0.7, dim: 0.35, hair: 1.5, chip: 92, chipHigh: 58, say: 92, value: 48, panelRadius: 26, watch: 10,
 } as const;
 
 export const ms = { quick: 140, move: 220 } as const;
