@@ -40,6 +40,7 @@ export function T({ k = 'body', tone = 'ink', style, children, header, id, lines
       style={[{ color: skin[tone], fontFamily: family, fontSize: size * by, lineHeight: line * by, letterSpacing: k === 'huge' || k === 'title' ? tight[k] : tight.none }, style]}>{children}</Text>
   );
 }
+/** Very large text: what sits side by side goes under each other. */
 export const useBig = () => useTextScale().fontScale > 1.4;
 
 export function Tap({ id, label, hint, onPress, style, children, role = 'button', on, off }: { id: string; label?: string; hint?: string; onPress: () => void; style?: StyleProp<ViewStyle>; children: ReactNode; role?: 'button' | 'radio' | 'checkbox' | 'switch' | 'tab'; on?: boolean; off?: boolean }) {
@@ -86,8 +87,6 @@ export function useRoom() {
   const small = high < 720;
   return { small, top: small ? u[22] : u[56], bottom: small ? u[12] : u[28] };
 }
-/** Very large text: what sits side by side goes under each other. */
-export const useBig = () => useTextScale().fontScale >= 1.4;
 export const Side = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => <View style={[k.side, style]}>{children}</View>;
 
 /** Something that just came about: it moves once into place, then stands still. */
