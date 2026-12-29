@@ -62,6 +62,19 @@ test('someone who cannot make the time joins later without holding anyone up', (
   assert.deepEqual(stillBusy(play(s, 'ready', 'start', 'log', 'log', 'log')), []);
 });
 
+test('saying yes to someone else keeps your own plan, and ending early can be taken back', () => {
+  let s = play(ask('ruth'), 5, { type: 'accept', when: 'now' }, 'start', 'log', { type: 'stop', how: 'early' });
+  assert.equal(s.screen, 'finish');
+  s = play(s, 'start');
+  assert.deepEqual([s.screen, s.plan.from, setsDone(s)], ['workout', 'priya', 1]);
+  s = play(s, 'swap');
+  assert.deepEqual([s.plan.from, setsDone(s), s.aside.plan.from], ['you', 0, 'priya']);
+  s = play(s, 'call-off');
+  assert.deepEqual([s.plan.from, setsDone(s)], ['priya', 1]);
+  s = play(s, 'restore');
+  assert.deepEqual([s.plan.from, s.aside.plan.from], ['you', 'priya']);
+});
+
 test('every named state opens', () => {
   for (const name of STATES) assert.ok(stateAt(name).screen, name);
   assert.equal(finishedTogether(stateAt('finish')), true);

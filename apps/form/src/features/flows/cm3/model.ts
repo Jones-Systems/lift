@@ -49,14 +49,18 @@ export type You = {
   /** You told whoever is still busy that there is no rush. */ noRush: boolean;
   ended: 'no' | 'finished' | 'early' | 'later';
 };
+/** One plan and how far you are in it. */
+export type Kept = { plan: Plan; you: You; running: boolean; answered: 'moved' | 'own' | null };
 export type State = {
   screen: Screen;
   draft: { workout: WorkoutId; people: PersonId[]; way: Way; time: TimeId; link: boolean };
   plan: Plan | null; invitation: 'open' | 'saved' | 'declined' | 'done';
   you: You; running: boolean;
-  /** What was called off, so it can be put back. */ calledOff: Plan | null;
+  /** What was called off, so it can be put back. */ calledOff: Kept | null;
+  /** Your other plan, when you have both your own and one you were asked to. */ aside: Kept | null;
   /** How the last question from someone was answered, so the answer can be taken back. */ answered: 'moved' | 'own' | null;
   said: string | null; again: boolean;
+  /** The workout you finished last. */ lately: { workout: WorkoutId; sets: number; with: string[]; again: boolean } | null;
 };
 
 const freshYou = (workout: WorkoutId): You => {
@@ -65,14 +69,14 @@ const freshYou = (workout: WorkoutId): You => {
 };
 export const start: State = {
   screen: 'home', draft: { workout: 'full', people: [], way: 'live', time: 'today', link: false }, plan: null, invitation: 'open',
-  you: freshYou('full'), running: false, calledOff: null, answered: null, said: null, again: false,
+  you: freshYou('full'), running: false, calledOff: null, aside: null, answered: null, said: null, again: false, lately: null,
 };
 const person = (id: PersonId, workout: WorkoutId, way: Way, status: Status, next: number): Person =>
   ({ id, ...PEOPLE[id], way, status, at: 0, done: WORKOUTS[workout].moves.map(() => 0), next, open: false });
 
 export type Action =
   | { type: 'go'; screen: Screen } | { type: 'workout'; id: WorkoutId } | { type: 'person'; id: PersonId } | { type: 'way'; way: Way } | { type: 'time'; time: TimeId } | { type: 'link' }
-  | { type: 'ask' } | { type: 'answer'; with: 'moved' | 'own' } | { type: 'unanswer' } | { type: 'change' } | { type: 'call-off' } | { type: 'restore' }
+  | { type: 'ask' } | { type: 'answer'; with: 'moved' | 'own' } | { type: 'unanswer' } | { type: 'change' } | { type: 'call-off' } | { type: 'restore' } | { type: 'swap' }
   | { type: 'accept'; when: 'now' | 'later' } | { type: 'decline' } | { type: 'undecline' }
   | { type: 'sets'; sets: number } | { type: 'show-weights'; on: boolean } | { type: 'reps'; by: number; move?: number } | { type: 'weight'; by: number; move?: number }
   | { type: 'ready' } | { type: 'start' } | { type: 'log' } | { type: 'undo' } | { type: 'edit'; set: number } | { type: 'end-rest' } | { type: 'go-on' } | { type: 'release' } | { type: 'no-rush' } | { type: 'open-rest'; id: PersonId; on: boolean }
@@ -110,6 +114,10 @@ export const clock = (n: number): string => `${Math.floor(n / 60)}:${String(n % 
 
 const people = (s: State, change: (p: Person) => Person): State => (s.plan ? { ...s, plan: { ...s.plan, people: s.plan.people.map(change) } } : s);
 const you = (s: State, patch: Partial<You>): State => ({ ...s, you: { ...s.you, ...patch } });
+const kept = (s: State): Kept | null => (s.plan ? { plan: s.plan, you: s.you, running: s.running, answered: s.answered } : null);
+const take = (s: State, k: Kept | null): State => (k ? { ...s, ...k } : { ...s, plan: null, running: false, answered: null });
+/** A new plan never throws away one that came from somebody else. */
+const besides = (s: State, from: Plan['from']): Kept | null => (s.plan && s.plan.from !== from ? kept(s) : s.aside);
 const adjust = (s: State, key: keyof Log, by: number, move?: number): State => {
   const fix = (l: Log): Log => ({ ...l, [key]: key === 'reps' ? Math.min(30, Math.max(1, l.reps + by)) : Math.min(500, Math.max(0, l.weight + by)) });
   if (move === undefined && s.you.editing) return you(s, { editing: { ...s.you.editing, draft: fix(s.you.editing.draft) } });
@@ -147,17 +155,18 @@ export function reduce(s: State, a: Action): State {
     case 'link': return { ...s, draft: { ...s.draft, link: !s.draft.link } };
     case 'ask': {
       const d = s.draft; if (!d.people.length && !d.link) return s;
-      return { ...s, screen: 'plan', calledOff: null, answered: null, said: null, again: false, running: false, you: freshYou(d.workout),
+      return { ...s, screen: 'plan', aside: besides(s, 'you'), calledOff: null, answered: null, said: null, again: false, running: false, you: freshYou(d.workout),
         plan: { from: 'you', workout: d.workout, way: d.way, time: d.time, moved: false, people: d.people.map((id, i) => person(id, d.workout, d.way, 'asked', 2 + i * 2)) } };
     }
     case 'answer': return { ...people(a.with === 'moved' ? { ...s, plan: { ...s.plan!, moved: true } } : s, (p) => (p.status !== 'counter' ? p : a.with === 'moved' ? { ...p, status: 'coming' } : { ...p, status: 'later', way: 'own' })), answered: a.with };
     case 'unanswer': return { ...people({ ...s, plan: { ...s.plan!, moved: false } }, (p) => (p.id === 'daniel' ? { ...p, status: 'counter', way: 'live' } : p)), answered: null };
     case 'change': return { ...s, screen: 'invite' };
-    case 'call-off': return { ...s, screen: 'home', plan: null, calledOff: s.plan, answered: null };
-    case 'restore': return { ...s, plan: s.calledOff, calledOff: null };
+    case 'call-off': return { ...take(s, s.aside), screen: 'home', aside: null, calledOff: kept(s) };
+    case 'restore': return !s.calledOff ? s : { ...take(s, s.calledOff), aside: kept(s), calledOff: null };
+    case 'swap': return !s.aside ? s : { ...take(s, s.aside), aside: kept(s), screen: 'plan', said: null, again: false };
     case 'accept': {
       const priya: Person = { ...person('priya', 'full', 'own', 'earlier', 0), done: WORKOUTS.full.moves.map(() => PEOPLE.priya.sets) };
-      return { ...s, invitation: 'saved', screen: a.when === 'now' ? 'ready' : 'plan', answered: null, said: null, again: false, running: false, calledOff: null, you: freshYou('full'),
+      return { ...s, aside: besides(s, 'priya'), invitation: 'saved', screen: a.when === 'now' ? 'ready' : 'plan', answered: null, said: null, again: false, running: false, calledOff: null, you: freshYou('full'),
         plan: { from: 'priya', workout: 'full', way: 'own', time: 'now', moved: false, people: [priya] } };
     }
     case 'decline': return { ...s, invitation: 'declined', screen: 'declined', said: null };
@@ -186,7 +195,7 @@ export function reduce(s: State, a: Action): State {
     case 'stop': return { ...you(s, { ended: a.how, editing: null, last: null, ...(s.you.stage === 'rest' ? { stage: 'set', rest: 0 } : {}) }), screen: a.how === 'later' ? 'plan' : 'finish' };
     case 'say': return { ...s, said: a.words };
     case 'again': return { ...s, again: a.on };
-    case 'done': return { ...s, screen: 'home', plan: null, running: false, invitation: s.plan?.from === 'priya' ? 'done' : s.invitation, draft: start.draft };
+    case 'done': return { ...take(s, s.aside), aside: null, lately: s.plan && setsDone(s) ? { workout: s.plan.workout, sets: setsDone(s), with: s.plan.people.map((p) => p.name), again: s.again } : s.lately, screen: 'home', said: null, again: false, invitation: s.plan?.from === 'priya' ? 'done' : s.invitation, draft: start.draft };
     case 'tick': {
       const rest = s.running && s.you.ended === 'no' && s.you.rest > 0 ? s.you.rest - 1 : s.you.rest;
       const next = people(s, (p) => step(s, p)), stage = s.you.stage === 'rest' && rest === 0 ? 'set' : s.you.stage;

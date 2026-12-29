@@ -2,7 +2,7 @@
 import { useState, type Dispatch, type ReactNode } from 'react';
 import { ScrollView, TextInput, View } from 'react-native';
 import { useTextScale } from '../../../variants/a/theme';
-import { allBy, doing, doneBy, finishedTogether, LATER_TIME, list, MOVES, movesOf, nameOf, PRIYA_NOTES, setsAll, setsDone, TIMES, weightWords, when, WORKOUTS, type Action, type Person, type PersonId, type State, type TimeId, type WorkoutId } from './model';
+import { allBy, doing, doneBy, finishedTogether, LATER_TIME, list, MOVES, movesOf, nameOf, PRIYA_NOTES, setsAll, setsDone, TIMES, weightWords, when, WORKOUTS, type Action, type Kept, type Person, type PersonId, type State, type TimeId, type WorkoutId } from './model';
 import { color, styles as s, type as roles } from './tokens';
 import { Button, Chip, IconButton, Marks, Option, Plain, Stepper, T, Title } from './ui';
 
@@ -39,24 +39,34 @@ function Say({ to, ready, state, send }: { to: string; ready: readonly string[];
   );
 }
 
-export function Home({ state, send, inset }: PageProps) {
-  const { plan, invitation, calledOff } = state;
+function PlanCard({ kept, onOpen, testID }: { kept: Pick<Kept, 'plan' | 'you'>; onOpen: () => void; testID: string }) {
+  const { plan, you } = kept, done = you.logs.reduce((n, l) => n + l.length, 0);
   return (
-    <Page inset={inset} foot={<Button testID="cm3-invite" kind={plan ? 'outline' : 'fill'} label="Ask someone to join you" onPress={() => send({ type: 'go', screen: 'invite' })} />}>
+    <View style={s.invite}>
+      <View style={s.tight}>
+        <T role="head">{done ? `${done} of ${you.sets * you.logs.length} sets done` : when(plan)}</T>
+        <T>{WORKOUTS[plan.workout].name}{plan.people.length ? ` with ${names(plan.people)}` : ''}{done ? `. Finish any time before ${plan.from === 'priya' ? 'Friday' : 'Sunday'}.` : ''}</T>
+      </View>
+      <Button label="Open" onPress={onOpen} testID={testID} />
+    </View>
+  );
+}
+
+export function Home({ state, send, inset }: PageProps) {
+  const { plan, aside, invitation, calledOff, lately } = state, own = plan?.from === 'you' || aside?.plan.from === 'you';
+  return (
+    <Page inset={inset} foot={own ? null : <Button testID="cm3-invite" kind={plan ? 'outline' : 'fill'} label="Ask someone to join you" onPress={() => send({ type: 'go', screen: 'invite' })} />}>
       <View style={s.tight}><Title>Train together</Title><T>The same workout, each at your own weight. At the same time, or whenever it suits you both.</T></View>
-      {calledOff ? <View><T>Called off {WORKOUTS[calledOff.workout].name.toLowerCase()}, {inline(when(calledOff))}.</T><Plain start label="Undo" icon="undo-2" onPress={() => send({ type: 'restore' })} testID="cm3-restore" /></View> : null}
-      {plan ? (
-        <View style={s.invite}>
-          <View style={s.tight}><T role="head">{when(plan)}</T><T>{WORKOUTS[plan.workout].name}{plan.people.length ? ` with ${names(plan.people)}` : ''}</T></View>
-          <Button label="Open" onPress={() => send({ type: 'go', screen: 'plan' })} testID="cm3-open-plan" />
-        </View>
-      ) : null}
+      {calledOff ? <View><T>Called off {WORKOUTS[calledOff.plan.workout].name.toLowerCase()}, {inline(when(calledOff.plan))}.</T><Plain start label="Undo" icon="undo-2" onPress={() => send({ type: 'restore' })} testID="cm3-restore" /></View> : null}
+      {plan ? <PlanCard kept={{ plan, you: state.you }} onOpen={() => send({ type: 'go', screen: 'plan' })} testID="cm3-open-plan" /> : null}
+      {aside ? <PlanCard kept={aside} onOpen={() => send({ type: 'swap' })} testID="cm3-open-aside" /> : null}
       {invitation === 'open' ? (
         <View style={s.invite}>
           <View style={s.tight}><T role="head">Priya asked you to join</T><T>Full body, about 35 minutes. Priya did it yesterday. You can do it any time before Friday.</T></View>
           <Button kind="outline" label="See what it is" onPress={() => send({ type: 'go', screen: 'invited' })} testID="cm3-see-invitation" />
         </View>
-      ) : invitation === 'done' ? <T tone="soft">You finished Priya’s workout today.</T> : invitation === 'declined' ? <T tone="soft">You told Priya not this time.</T> : null}
+      ) : invitation === 'declined' ? <T tone="soft">You told Priya not this time.</T> : null}
+      {lately ? <Section name="Done today"><T>{WORKOUTS[lately.workout].name}{lately.with.length ? ` with ${list(lately.with)}` : ''}, {lately.sets} {lately.sets === 1 ? 'set' : 'sets'}.{lately.again ? ` You asked ${lately.with.length > 1 ? 'them' : lately.with[0] ?? 'them'} for the same again next week.` : ''}</T></Section> : null}
     </Page>
   );
 }
@@ -64,8 +74,8 @@ export function Home({ state, send, inset }: PageProps) {
 export function Invite({ state, send, inset }: PageProps) {
   const { draft } = state, who = draft.people.map(nameOf), any = who.length > 0 || draft.link;
   return (
-    <Page inset={inset} back={() => send({ type: 'go', screen: state.plan ? 'plan' : 'home' })}
-      foot={<Button testID="cm3-ask" disabled={!any} label={!any ? 'Choose who to ask' : who.length ? `${state.plan ? 'Ask again: ' : 'Ask '}${list(who)}` : 'Keep the plan'} onPress={() => send({ type: 'ask' })} />}>
+    <Page inset={inset} back={() => send({ type: 'go', screen: state.plan?.from === 'you' ? 'plan' : 'home' })}
+      foot={<Button testID="cm3-ask" disabled={!any} label={!any ? 'Choose who to ask' : who.length ? `${state.plan?.from === 'you' ? 'Ask again: ' : 'Ask '}${list(who)}` : 'Keep the plan'} onPress={() => send({ type: 'ask' })} />}>
       <Title>Ask someone</Title>
       <Section name="Who">
         <View style={s.wrap}>
@@ -102,7 +112,7 @@ export function PlanPage({ state, send, inset }: PageProps) {
     )}>
       <View style={s.tight}>
         <Title>{started ? 'The rest can wait' : when(plan)}</Title>
-        <T>{started ? `You did ${done} of ${setsAll(state)} sets. The others can see that. Finish any time before ${plan.from === 'priya' ? 'Friday' : 'Sunday'}.` : `${WORKOUTS[plan.workout].name}, about ${WORKOUTS[plan.workout].minutes} minutes: ${contents(plan.workout)}.`}</T>
+        <T>{started ? `You did ${done} of ${setsAll(state)} sets. ${names(plan.people)} can see that. Finish any time before ${plan.from === 'priya' ? 'Friday' : 'Sunday'}.` : `${WORKOUTS[plan.workout].name}, about ${WORKOUTS[plan.workout].minutes} minutes: ${contents(plan.workout)}.`}</T>
         {started ? <Marks done={state.you.logs.map((l) => l.length)} sets={state.you.sets} label={`${done} of ${setsAll(state)} sets done`} /> : null}
       </View>
       <Section name="Who’s in">
@@ -196,9 +206,9 @@ export function Leave({ state, send, inset }: PageProps) {
     <Page inset={inset} foot={<Button label="Keep going" onPress={() => send({ type: 'go', screen: 'workout' })} testID="cm3-keep-going" />}>
       <View style={s.tight}><Title>Need to stop?</Title><T>{done ? `Your ${done} ${done === 1 ? 'set is' : 'sets are'} saved.` : 'Nothing is logged yet.'}{live.length ? ` ${names(live)} can carry on without you.` : ''}</T></View>
       <View style={s.block}>
-        <Option label="Step away for a bit" about="Come back to where you are. The others see you’re away." onPress={() => send({ type: 'go', screen: 'away' })} testID="cm3-step-away" />
+        <Option label="Step away for a bit" about={`Come back to where you are.${live.length ? ` ${names(live)} will see you’re away.` : ''}`} onPress={() => send({ type: 'go', screen: 'away' })} testID="cm3-step-away" />
         <Option label="Do the rest another time" about={`What’s left stays open until ${state.plan!.from === 'priya' ? 'Friday' : 'Sunday'}.`} onPress={() => send({ type: 'stop', how: 'later' })} testID="cm3-later" />
-        <Option label="End here" about="What you did counts as your workout." onPress={() => send({ type: 'stop', how: 'early' })} testID="cm3-end" />
+        <Option label="End here" about={done ? 'What you did counts as your workout.' : 'Nothing is logged for today.'} onPress={() => send({ type: 'stop', how: 'early' })} testID="cm3-end" />
       </View>
     </Page>
   );
@@ -210,8 +220,9 @@ export function Finish({ state, send, inset }: PageProps) {
   return (
     <Page inset={inset} foot={<Button label="Done" onPress={() => send({ type: 'done' })} testID="cm3-done" />}>
       <View style={s.tight}>
-        <Title>{early ? 'That counts' : together ? 'Finished together' : 'You’re finished'}</Title>
-        <T accessibilityLiveRegion="polite">{early ? `You did ${mine} of ${all} sets.` : busy.length ? `${names(busy)} ${busy.length > 1 ? 'are' : 'is'} still going. You can stay here or leave.` : priya ? 'Priya can see that you did it.' : `${WORKOUTS[plan.workout].name}, done today.`}</T>
+        <Title>{early ? (mine ? 'That counts' : 'Stopped for today') : together ? 'Finished together' : 'You’re finished'}</Title>
+        <T accessibilityLiveRegion="polite">{early ? `You did ${mine} of ${all} sets.${busy.length ? ` ${names(busy)} can carry on.` : ''}` : busy.length ? `${names(busy)} ${busy.length > 1 ? 'are' : 'is'} still going. You can stay here or leave.` : priya ? 'Priya can see that you did it.' : `${WORKOUTS[plan.workout].name}, done today.`}</T>
+        {early ? <Plain start label="Go back to the workout" icon="undo-2" onPress={() => send({ type: 'start' })} testID="cm3-unstop" /> : null}
       </View>
       <View style={s.block}>
         <View style={s.person}><View style={s.between}><T role="strong">You</T><T tone="soft">{mine} of {all} sets</T></View><Marks done={you.logs.map((l) => l.length)} sets={you.sets} label={`You did ${mine} of ${all} sets`} /></View>

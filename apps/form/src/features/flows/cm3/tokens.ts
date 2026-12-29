@@ -40,8 +40,8 @@ export const small = { height: 740, top: 20, bottom: 12 } as const;
 export const icon = { size: 22, small: 18 } as const;
 export const laneHigh = 24;
 
-const ease = (what: string): ViewStyle => (Platform.OS === 'web' ? ({ transitionProperty: what, transitionDuration: '420ms', transitionTimingFunction: 'cubic-bezier(.3,.7,.2,1)' } as unknown as ViewStyle) : {});
-export const motion = { light: ease('background-color'), slide: ease('left') };
+const ease = (what: string, ms: number): ViewStyle => (Platform.OS === 'web' ? ({ transitionProperty: what, transitionDuration: `${ms}ms`, transitionTimingFunction: 'cubic-bezier(.3,.7,.2,1)' } as unknown as ViewStyle) : {});
+export const motion = { light: ease('background-color', 120), slide: ease('left', 420) };
 export const pressed: ViewStyle = { opacity: 0.7 };
 export const laneAt = (column: number, columns: number, row: number, high: number): ViewStyle => ({ position: 'absolute', left: `${(column / columns) * 100}%`, width: `${100 / columns}%`, top: row * high, height: high, justifyContent: 'center' });
 

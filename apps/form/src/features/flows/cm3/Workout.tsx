@@ -5,7 +5,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { useTextScale } from '../../../variants/a/theme';
 import { Figure } from './Figure';
 import { clock, doing, gathered, isLast, list, moveNext, moveNow, movesOf, numbers, PRIYA_NOTES, setsDone, stillBusy, waitingForYou, weightWords, type Action, type Person, type State } from './model';
-import { CONTROL_MOST, laneAt, laneHigh, lights, motion, styles as s } from './tokens';
+import { color, CONTROL_MOST, laneAt, laneHigh, lights, motion, styles as s } from './tokens';
 import { Button, IconButton, LightContext, Plain, Stepper, T, Title, useLight } from './ui';
 
 type Props = { state: State; send: Dispatch<Action>; calm: boolean; inset: { top: number; bottom: number } };
@@ -108,7 +108,7 @@ function Lanes({ state, columns, calm }: { state: State; columns: number; calm: 
       {people.map((p, i) => {
         const done = p.status === 'finished' || p.status === 'earlier' || p.at > at || (p.done[at] ?? 0) >= p.sets, stopped = p.status === 'stopped', later = p.status === 'later';
         // Someone who is not training now has no set to stand above, so their words start at the left and may run on.
-        const off = stopped || later, column = off ? 0 : done ? columns - 1 : p.at < at ? 0 : p.done[at], words = stopped ? `${p.name} stopped for today` : later ? `${p.name}, later this week` : p.at > at ? `${p.name}, ahead` : p.name;
+        const off = stopped || later, column = off ? 0 : done ? columns - 1 : p.at < at ? 0 : p.done[at], words = stopped ? `${p.name} stopped for today` : later ? `${p.name}, later this week` : p.name;
         return (
           <View key={p.id} accessible accessibilityLabel={`${p.name}: ${doing(state, p)}`} style={[laneAt(column, off ? 1 : columns, i, high), !calm && motion.slide]}>
             <T role="small" tone={off ? 'soft' : 'ink'} most={CONTROL_MOST} numberOfLines={1} style={off ? null : s.centre}>{words}</T>
@@ -123,7 +123,7 @@ function LogPanel({ state, send, calm }: { state: State; send: Dispatch<Action>;
   const light = useLight(), { you, plan } = state, logs = you.logs[you.at], columns = Math.max(you.sets, ...plan!.people.map((p) => p.sets)) + 1, now = numbers(state), next = moveNext(state);
   const together = gathered(state), busy = stillBusy(state).length > 0, last = you.last === null ? null : logs[you.last];
   const meet = you.stage === 'meet' && !you.editing;
-  const words = you.editing ? `Changing set ${you.editing.set + 1}` : meet ? (next ? `Next: ${next.name.toLowerCase()}` : 'All sets logged') : last ? `Set ${you.last! + 1} logged` : `Set ${logs.length + 1} of ${you.sets}`;
+  const words = you.editing ? `Changing set ${you.editing.set + 1}` : meet ? (next ? next.name : 'All sets logged') : last ? `Set ${you.last! + 1} logged` : `Set ${logs.length + 1} of ${you.sets}`;
   const go = !next ? (together ? 'Finish together' : busy ? 'Finish now' : 'Finish') : together ? `Start ${next.name.toLowerCase()} together` : `Go on to ${next.name.toLowerCase()}`;
   return (
     <View style={s.panel} testID="cm3-log-panel">
@@ -131,7 +131,7 @@ function LogPanel({ state, send, calm }: { state: State; send: Dispatch<Action>;
       <View style={s.cells}>
         {Array.from({ length: columns }, (_, i) => {
           const log = logs[i], editing = you.editing?.set === i, current = !meet && !you.editing && i === logs.length, spot = { width: `${100 / columns}%` as const };
-          if (i >= you.sets) return <View key={i} style={[s.cellSpot, spot]}>{i === columns - 1 ? <View style={[s.cell, { borderColor: light.back }]}><T role="small" tone="soft" most={CONTROL_MOST}>Done</T></View> : null}</View>;
+          if (i >= you.sets) return <View key={i} style={[s.cellSpot, spot]}>{i === columns - 1 ? <View style={[s.cell, { borderColor: color.clear }]}><T role="small" tone="soft" most={CONTROL_MOST}>Done</T></View> : null}</View>;
           return (
             <View key={i} style={[s.cellSpot, spot]}>
               <Pressable testID={`cm3-set-${i + 1}`} accessibilityRole="button" disabled={!log} onPress={() => send({ type: 'edit', set: i })} accessibilityState={{ selected: editing || current, disabled: !log }}
@@ -164,9 +164,9 @@ export function Away({ state, send, inset }: Omit<Props, 'calm'>) {
   return (
     <LightContext.Provider value={lights.rest}>
       <View style={[s.flex, { backgroundColor: lights.rest.back, paddingTop: inset.top, paddingBottom: inset.bottom }]}>
-        <ScrollView contentContainerStyle={[s.content, s.stageScroll]}>
-          <View style={s.bar} />
-          <View style={s.tight}><Title>You’ve stepped away</Title><T>{setsDone(state) ? 'What you’ve logged is saved. ' : ''}The others see that you’re away, and nobody has to wait.</T></View>
+        <View style={s.bar} />
+        <ScrollView contentContainerStyle={s.stageScroll}>
+          <View style={s.tight}><Title>You’ve stepped away</Title><T>{setsDone(state) ? 'What you’ve logged is saved. ' : ''}{state.plan!.people.some((p) => p.way === 'live') ? 'The others see that you’re away, and nobody has to wait.' : 'Carry on when you’re ready.'}</T></View>
           <View style={s.tight}>{state.plan!.people.map((p) => <PersonLine key={p.id} state={state} p={p} />)}</View>
         </ScrollView>
         <View style={s.foot}>
