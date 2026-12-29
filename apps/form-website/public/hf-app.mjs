@@ -60,7 +60,7 @@ export function createApp(glass, {state = initial(), onUse, onChange, figure = {
     const top = v.getBoundingClientRect().top, k = v.getBoundingClientRect().height / v.offsetHeight || 1, y = n => (n.getBoundingClientRect().top - top) / k + v.scrollTop;
     const say = v.querySelector('.a-say'); if (!say) return; const from = y(say) - 46, last = v.querySelector('.a-panel') ?? v.querySelector('.a-row.is-changed') ?? v.querySelector('.a-changed'); if (!last) return;
     const need = y(last) + last.offsetHeight + v.querySelector('.a-foot').offsetHeight - v.clientHeight;
-    v.scrollTo({top: Math.max(0, Math.min(from, Math.max(need, Math.min(v.scrollTop, from)))), behavior: calm.matches ? 'auto' : 'smooth'});
+    v.scrollTo({top: Math.max(0, Math.min(from, Math.max(need, s.panel ? Math.min(v.scrollTop, from) : 0))), behavior: calm.matches ? 'auto' : 'smooth'});
   }
   function draw(action) {
     const had = body.contains(document.activeElement) && document.activeElement !== document.body ? document.activeElement : null;
