@@ -17,7 +17,8 @@ const SHEET = `
 .v9 .v:hover{background:var(--tint)}
 .v9 .v.on{background:var(--quiet)}
 .v9 .see{min-width:0;display:flex;flex-direction:column;gap:1rem}
-.v9 .sentence{font-family:var(--title);font-size:1.375rem;line-height:1.9;letter-spacing:-.01em}
+.v9 .sentence label{display:inline-block;max-width:100%}
+.v9 .sentence{flex:1 1 0;min-width:0;font-family:var(--title);font-size:1.375rem;line-height:1.9;letter-spacing:-.01em}
 .v9.wide .sentence{font-size:1.75rem;line-height:1.5}
 .v9 .sentence select{font:inherit;letter-spacing:inherit;color:var(--go);border:0;background:var(--quiet);border-radius:.75rem;padding:.125rem 2rem .125rem .75rem;min-height:2.75rem;cursor:pointer;appearance:none;max-width:100%;background-image:linear-gradient(45deg,transparent 50%,var(--go) 50%),linear-gradient(135deg,var(--go) 50%,transparent 50%);background-size:.4375rem .4375rem;background-position:right 1.1875rem center,right .75rem center;background-repeat:no-repeat;field-sizing:content}
 .v9 .top3{display:flex;flex-wrap:wrap;gap:.5rem 3rem;align-items:flex-end;min-height:4.25rem}

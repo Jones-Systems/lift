@@ -1,6 +1,6 @@
 // Parts every version shares on the web: the frame, the site's top row, charts, one piece of a page, Undo, and the other
 // tabs. Web only (see index.web.tsx).
-import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type Dispatch, type KeyboardEvent, type PointerEvent, type ReactNode, type SetStateAction } from 'react';
 import {
   COMING, NEXT, PIECE_NAMES, R, TAB_NAMES, VERSION_TITLES, WEEKS, WHERE_SAYS, ask, fmt, plotOf, reportOf, sessionsOf, tell, trail,
   type Change, type PieceId, type Plot, type Report, type TabId, type Trail, type Where,
@@ -10,6 +10,8 @@ import { BASE_CSS } from './style';
 export type Skin = 'std' | 'ref' | 'cli';
 type Frame = Readonly<{ wide: boolean }>;
 const FrameContext = createContext<Frame>({ wide: true });
+/** When several charts cover the same weeks, pointing at a week in one reads it out in all of them. */
+export const SameWeeks = createContext<null | { count: number; at: number | null; set: Dispatch<SetStateAction<number | null>> }>(null);
 export const useWide = () => useContext(FrameContext).wide;
 export const css = (vars: Record<string, string | number>) => vars as CSSProperties;
 
@@ -100,7 +102,8 @@ export function Btn({ kind = '', on, children, ...rest }: { kind?: string; on?: 
 
 /** One reading at a time, by mouse, finger or arrow keys. */
 function useReading(count: number) {
-  const [at, setAt] = useState<number | null>(null), box = useRef<HTMLDivElement>(null);
+  const [own, setOwn] = useState<number | null>(null), box = useRef<HTMLDivElement>(null), same = useContext(SameWeeks), shared = same?.count === count ? same : null;
+  const at = shared ? shared.at : own, setAt = shared ? shared.set : setOwn;
   const point = (e: PointerEvent) => {
     const rect = box.current?.getBoundingClientRect(); if (!rect || !rect.width) return;
     setAt(Math.max(0, Math.min(count - 1, Math.floor(((e.clientX - rect.left) / rect.width) * count))));
@@ -291,7 +294,7 @@ export function Top({ tabs, tab, onTab, sample = true, menu = [], children, onOu
   const label = sample ? <span className="samp">Sample numbers</span> : null;
   return (
     <header className="top">
-      <button type="button" className="brand" onClick={() => onTab('start')} aria-label="Form, go to Start">Form</button>
+      <button type="button" className="brand" onClick={() => onTab('start')} aria-label="Form, go to Today">Form</button>
       {children ?? <nav className="tabs" aria-label="Main">{tabs.map((id) => <button type="button" key={id} className="tab" aria-current={id === tab ? 'page' : undefined} onClick={() => onTab(id)}>{TAB_NAMES[id]}</button>)}</nav>}
       {wide ? null : label}
       <div className="me">

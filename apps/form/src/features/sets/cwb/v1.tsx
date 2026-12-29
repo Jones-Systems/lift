@@ -1,173 +1,159 @@
-// 1. The start page is its own editor. A drawer beside it holds what is not on the page; anything you point at appears
-// on the page first, and stays only if you keep it.
+// 1. The start page is set like a front page: one lead, two beside it, and everything else as a single line. Nothing is
+// added or removed. You only make a thing bigger or smaller, right where it is. A new report starts as one line.
 import { useState } from 'react';
 import {
-  ALL_TABS, CATALOG, CROWDED, FOCUS_NAMES, NORMAL, R, SPAN_NAMES, TAB_NAMES, WHAT_NAMES, canFocus, moved, nameOf, placed, reportId, reportOf, tell, tidyReport, without,
-  type Focus, type Page, type PieceId, type Report, type Span, type TabId, type VersionProps, type What,
+  ALL_TABS, COMING, CROWDED, LIFTS, NEXT, NORMAL, QUESTIONS, R, TAB_NAMES, WEEKS, ask, bigger, fmt, nameOf, plotOf, questionFor, reportId, reportOf, smaller, tell, without,
+  type Front, type PieceId, type TabId, type VersionProps, type Where,
 } from './shared';
-import { Btn, Frame, Icon, IconButton, OtherTab, Piece, SignedOut, Stacks, Top, Undo, UndoGone, WhereLine, useArrive, useEscape, useRoomy, useSite, useTrail, useWide, type Changes } from './kit';
+import { Btn, CareNote, Frame, Icon, OtherTab, Piece, SignedOut, Top, Undo, WhereLine, cantSay, useSite, useTrail, useWide } from './kit';
 
-const LIMIT = 6;
 const SHEET = `
-.v1 .stage{display:flex;align-items:flex-start}
-.v1 .page{flex:1 1 auto;min-width:0;padding:1rem 1.25rem 5rem;max-width:84rem;margin:0 auto}
-.v1.wide .page{padding:1.25rem 3rem 4rem}
-.v1 .lead{display:flex;flex-wrap:wrap;gap:.75rem 2rem;align-items:flex-end;justify-content:space-between;margin-bottom:2rem}
-.v1 .part{position:relative;min-width:0;display:flex;flex-direction:column;gap:.5rem}
-.v1 .part.full{margin-bottom:2.5rem}
-.v1 .part.field{background:var(--quiet);border-radius:1.75rem;padding:1.5rem}
-.v1.wide .part.field{padding:1.5rem 2rem}
-.v1 .editing .part{outline:1.5px dashed color-mix(in srgb,var(--ink),transparent 60%);outline-offset:.75rem;border-radius:1rem}
-.v1 .editing .part.field{outline-offset:0;border-radius:1.75rem}
-.v1 .editing .part.over{outline:3px solid var(--go)}
-.v1 .page .part.ghost{outline:2.5px dashed var(--go);outline-offset:.75rem;border-radius:1rem;animation:cwb-in .24s ease-out}
-.v1 .page .part.ghost.field{outline-offset:0}
-.v1 .tools{display:flex;flex-wrap:wrap;align-items:center;margin:-.375rem 0 0 -.75rem}
-.v1 .tools .btn.bare{margin:0}
-.v1 .tools .hold{cursor:grab;color:var(--soft);display:inline-flex;padding:.75rem}
-.v1.slim .tools .hold{display:none}
-.v1 .drawer{background:var(--tint);display:flex;flex-direction:column;gap:1.25rem;animation:v1-in .28s ease-out}
-.v1.wide .drawer{flex:none;width:23.5rem;position:sticky;top:0;height:calc(100vh - 5rem);overflow:auto;padding:1.5rem 1.75rem 2rem;border-radius:1.75rem 0 0 0}
-.v1.slim .drawer{position:fixed;inset:auto 0 0 0;max-height:54%;overflow:auto;padding:1rem 1.25rem 1.5rem;border-radius:1.5rem 1.5rem 0 0;z-index:20;box-shadow:0 -1rem 3rem color-mix(in srgb,var(--ink),transparent 82%)}
-.v1.slim .editing{padding-bottom:62vh}
-@keyframes v1-in{from{opacity:0;transform:translateX(1.5rem)}to{opacity:1;transform:none}}
-.v1 .offer{display:flex;align-items:center;gap:.75rem;padding:.5rem .75rem;margin-inline:-.75rem;width:calc(100% + 1.5rem);border-radius:1rem;min-height:3.25rem;text-align:left;line-height:1.3}
-.v1 .offer:hover,.v1 .offer:focus-visible{background:var(--bg)}
-.v1 .offer .plus{margin-left:auto;color:var(--go);display:inline-flex;font-family:var(--t6)}
-.v1 .tabset{display:flex;flex-wrap:wrap;gap:.375rem;order:3;flex:1 0 100%}
-.v1.wide .tabset{order:0;flex:1 1 auto}
-.v1 .tabset .edit{display:inline-flex;align-items:center;background:var(--quiet);border-radius:1.5rem;padding-left:1rem;font-family:var(--t6)}
-.v1 .tabset .add{border:1.5px dashed color-mix(in srgb,var(--ink),transparent 55%);background:none}
-.v1 .set{display:flex;flex-direction:column;gap:.5rem}
-.v1 .set .row{gap:.375rem}
-.v1 .set .btn{min-height:2.75rem;padding-inline:.875rem;font-size:1rem;background:var(--bg)}
-.v1 .set .btn.on{background:var(--ink)}
+.v1 .sheet{padding:.75rem 1.25rem 4rem;max-width:92rem;margin:0 auto;display:flex;flex-direction:column;gap:2.5rem}
+.v1.wide .sheet{padding:.75rem 3rem 4rem;gap:3rem}
+.v1 .front{display:grid;gap:2.5rem}
+.v1.wide .front{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:0 4.5rem;align-items:start}
+.v1 .story{display:flex;flex-direction:column;gap:.5rem;min-width:0}
+.v1 .story .over{display:flex;align-items:center;justify-content:space-between;gap:.25rem 1rem;flex-wrap:wrap;min-height:2.75rem}
+.v1 .story.first .head{font-family:var(--title);font-size:2.125rem;line-height:1.08;letter-spacing:-.02em;text-wrap:balance;padding-bottom:.5rem}
+.v1.wide .story.first .head{font-size:3.5rem;max-width:15em}
+.v1 .beside{display:flex;flex-direction:column;gap:2.25rem;min-width:0}
+.v1 .size{display:flex;gap:.25rem;margin-right:-.75rem}
+.v1 .size .btn{margin:0;padding-inline:.75rem}
+.v1 .trying{padding:.375rem .5rem .375rem 1.125rem}
+.v1 .lines{display:grid;gap:.125rem 4.5rem}
+.v1.wide .also{columns:2;column-gap:4.5rem}
+.v1 .line{break-inside:avoid;border-radius:1rem;margin-inline:-.75rem;padding:.125rem .75rem}
+.v1 .line.open{background:var(--tint);padding-bottom:1rem;margin-block:.25rem}
+.v1 .line .bar{display:flex;align-items:center;gap:.5rem}
+.v1 .line .name{flex:1 1 auto;min-width:0;min-height:3rem;padding:.375rem 0;line-height:1.3;display:flex;flex-wrap:wrap;gap:0 .625rem;align-items:baseline;align-content:center}
+.v1 .line .name:hover b{text-decoration:underline;text-underline-offset:.2em}
+.v1 .foot{display:grid;gap:2rem;background:var(--tint);border-radius:1.75rem;padding:1.5rem 1.25rem}
+.v1.wide .foot{grid-template-columns:1.8fr 1fr;gap:1.5rem 4.5rem;padding:1.75rem 2rem;margin-inline:-2rem}
+.v1 .foot .btn:not(.on):not(.bare){background:var(--bg)}
+.v1 .asking{display:flex;gap:.625rem;align-items:center;max-width:44rem}
+::view-transition-group(*){animation-duration:.32s;animation-timing-function:cubic-bezier(.2,.7,.2,1)}
+::view-transition-old(*),::view-transition-new(*){animation-duration:.2s}
+@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
 `;
-const FIELD: readonly PieceId[] = [R.lifted, R.pressing];
-const NARROW: readonly PieceId[] = ['next', R.sets, 'coach'];
-/** The page has a wide side and a narrow side. Charts start on the wide one, short lists on the narrow one. */
-const startsWide = (id: PieceId) => !(NARROW.includes(id) || id === R.minutes || id === R.alignment);
-type Mine = Page & { flipped: readonly PieceId[] };
+const BASE: Front = { lead: R.lifted, beside: ['next', R.sets], lines: [R.strength, R.alignment, R.minutes, 'week', 'coach'], away: [], tabs: NORMAL.tabs, where: 'web' };
+const FOLD = 6;
+
+/** The lead speaks in a full sentence, read straight from the log. */
+function headline(id: PieceId, empty: boolean): string {
+  if (empty) return 'Ready for a first session.';
+  if (id === 'next') return `${NEXT.title} is next, tomorrow.`;
+  if (id === 'week') return `${COMING.filter((day) => day.kind === 'train').length} sessions in the week ahead.`;
+  if (id === 'coach') return 'Coach has one question for you.';
+  const report = reportOf(id)!, plot = plotOf(report), week = WEEKS[WEEKS.length - 1];
+  if (plot.form === 'lines') { const [first] = plot.series, from = first.values[0], to = first.values[5]; return from === to ? `${first.name} stayed at ${to} lb.` : `${first.name} is at ${to} lb. In July it was ${from}.`; }
+  if (plot.form === 'rows') return `${tell(report).say}`;
+  if (plot.form === 'dots') return `Alignment work on ${week.alignment} days this week.`;
+  return report.what === 'minutes' ? `${week.minutes} minutes this week, in ${week.sessions} sessions.` : `${tell(report).big} this week, in ${week.sessions} sessions.`;
+}
+function fact(id: PieceId, empty: boolean): string {
+  if (empty) return id === 'coach' ? 'has a first question' : id === 'week' ? 'shows once you have a plan' : 'starts with your first session';
+  if (id === 'next') return `${NEXT.title}, tomorrow`;
+  if (id === 'week') return '3 sessions, 3 days of alignment work';
+  if (id === 'coach') return `Stay at ${LIFTS.bench.best[5]} lb tomorrow?`;
+  const report = reportOf(id)!, plot = plotOf(report);
+  if (plot.form === 'lines') return plot.series.map((s) => `${s.name.toLowerCase()} ${s.values[5]} lb`).join(', ');
+  if (plot.form === 'dots') return `${plot.values[plot.values.length - 1]} days this week`;
+  if (plot.form === 'rows') return `${tell(report).big} ${tell(report).bigNote}`;
+  return report.what === 'minutes' ? `${fmt(plot.values[plot.values.length - 1])} this week` : `${tell(report).big} this week`;
+}
+/** Things slide to their new size, so it is plain what went where. Browsers without this, or with less motion, just change. */
+function slide(update: () => void) {
+  const page = document as Document & { startViewTransition?: (run: () => Promise<void>) => unknown };
+  if (!page.startViewTransition || window.matchMedia('(prefers-reduced-motion:reduce)').matches) update(); else page.startViewTransition(() => new Promise((done) => { update(); setTimeout(done, 40); }));
+}
+const slot = (id: string) => ({ viewTransitionName: `v1-${id.replace(/[^a-z0-9]/g, '-')}` });
 
 export function V1({ state }: VersionProps) {
-  const base: Mine = { ...NORMAL, flipped: [] }, start: Mine = state === 'many' ? { ...base, pieces: CROWDED.pieces } : state === 'later' ? { ...base, pieces: ['next', R.pressing, R.strength, R.sets], tabs: ['start', 'plan', 'body', 'coach'] } : base;
-  const [empty, setEmpty] = useState(state === 'empty'), wide = useRoomy();
-  const page = useTrail<Mine>(start), site = useSite(1);
-  const [editing, setEditing] = useState(state === 'change' || state === 'report' || state === 'many'), [ghost, setGhost] = useState<PieceId | null>(null);
-  const [making, setMaking] = useState<Report | null>(state === 'report' ? { what: 'strength', focus: 'press', span: 26 } : null);
-  const [drag, setDrag] = useState<PieceId | null>(null), [over, setOver] = useState<PieceId | null>(null), [full, setFull] = useState<PieceId | null>(null);
-  const { pieces, tabs, flipped } = page.now, isWide = (id: PieceId) => startsWide(id) !== flipped.includes(id);
-  const step = (id: PieceId, by: 1 | -1) => { const peers = pieces.filter((other) => other !== 'week' && isWide(other) === isWide(id)), next = peers[peers.indexOf(id) + by]; return next === undefined ? null : moved(pieces, id, pieces.indexOf(next) - pieces.indexOf(id)); };
-  const close = () => { setEditing(false); setMaking(null); setGhost(null); setFull(null); };
-  useEscape(editing, () => { if (making) setMaking(null); else close(); });
-  const add = (id: PieceId) => {
-    if (pieces.includes(id)) return;
-    if (pieces.length >= LIMIT) { setFull(id); return; }
-    page.change({ ...page.now, pieces: [id, ...pieces] }, id, `${nameOf(id)} is on your page.`); setMaking(null); setGhost(null);
+  const start: Front = state === 'many' ? { ...BASE, lines: [...without(CROWDED.pieces, 'next' as PieceId).filter((id) => id !== R.lifted && id !== R.sets), R.pulling, 'r:lifted:legs:26'] }
+    : state === 'later' ? { ...BASE, lead: R.pressing, beside: ['next', R.alignment], lines: [R.lifted, R.sets, 'week', 'coach'], away: [R.minutes], tabs: ['start', 'plan', 'body', 'coach'] }
+      : state === 'report' ? { ...BASE, lines: [R.pressing, ...BASE.lines] } : BASE;
+  const site = useSite(1), page = useTrail<Front>(start), wide = useWide(), [empty, setEmpty] = useState(state === 'empty');
+  const [trying, setTrying] = useState<{ front: Front; id: PieceId } | null>(state === 'change' ? { front: bigger(BASE, R.strength), id: R.strength } : null);
+  const [open, setOpen] = useState<PieceId | null>(state === 'report' ? R.pressing : null), [all, setAll] = useState(false), [words, setWords] = useState(''), [reply, setReply] = useState<string | null>(null);
+  const front = trying?.front ?? page.now, on = [front.lead, ...front.beside, ...front.lines];
+  const resize = (id: PieceId, how: typeof bigger) => slide(() => { page.quiet(); setTrying({ front: how(front, id), id }); setOpen(null); });
+  const keep = () => { if (!trying) return; page.change(trying.front, trying.id, 'Kept. Your page opens like this now.'); setTrying(null); };
+  const change = (next: Front, at: string, say: string) => { page.change(next, at, say); setTrying(null); };
+  const hear = (text: string) => {
+    if (!text.trim()) return; const said = ask(text);
+    if (said.kind === 'care') { setReply('care'); return; }
+    if (said.kind === 'tabs') { setReply('Your tabs are set just below.'); return; }
+    if (said.kind === 'unknown') { setReply(`${cantSay(said.about)} You can ask about weight, minutes, sets, alignment work or strength.`); return; }
+    const id = reportId(said.report); setWords(''); setOpen(id);
+    if (on.includes(id)) { setReply(id === front.lead || front.beside.includes(id) ? `${nameOf(id)} is already on the page above.` : null); return; }
+    setReply(null); setAll(false); change({ ...front, lines: [id, ...front.lines], away: without(front.away, id) }, id, 'Added as one line.');
   };
-  const takeOff = (id: PieceId) => page.change({ ...page.now, pieces: without(pieces, id) }, 'drawer', `${nameOf(id)} is off the page.`);
-  const swapIn = (out: PieceId) => { if (!full) return; page.change({ ...page.now, pieces: pieces.map((id) => (id === out ? full : id)) }, full, `In place of ${nameOf(out).toLowerCase()}.`); setFull(null); setMaking(null); setGhost(null); };
-  const trying = making ? reportId(making) : ghost, shown: PieceId[] = trying && !pieces.includes(trying) ? [trying, ...pieces] : [...pieces];
-  if (site.out) return <Frame v={1} skin="std" sheet={SHEET}><SignedOut onIn={site.enter} kept="Your page is kept as you left it." /></Frame>;
-  const heading = empty ? 'Ready for a first session.' : site.back || state === 'later' ? 'Your page, as you left it.' : 'Three sessions done this week.';
+  if (site.out) return <Frame v={1} skin="std" sheet={SHEET}><SignedOut onIn={() => { setTrying(null); site.enter(); }} kept="Your page is kept as you left it." /></Frame>;
+  const note = (id: PieceId) => trying?.id === id
+    ? <div className="undo trying" role="status"><span>Trying it. Nothing is saved yet.</span><span className="row" style={{ gap: 0 }}><button type="button" onClick={keep}>Keep it</button><button type="button" onClick={() => slide(() => setTrying(null))}>Put it back</button></span></div>
+    : page.flash?.at === id ? <div><Undo at={id} of={page} /></div> : null;
+  const size = (id: PieceId, up: boolean, down: boolean) => empty ? null : (
+    <span className="size">{down ? <Btn kind="bare sm" aria-label={`Make ${nameOf(id)} smaller`} onClick={() => resize(id, smaller)}>Smaller</Btn> : null}{up ? <Btn kind="bare sm" aria-label={`Make ${nameOf(id)} bigger`} onClick={() => resize(id, bigger)}>Bigger</Btn> : null}</span>
+  );
+  const shownLines = all ? front.lines : front.lines.slice(0, FOLD), rest = front.lines.length - shownLines.length, lead = empty ? 'next' : front.lead, beside = empty ? ([R.lifted, R.sets] as PieceId[]) : front.beside;
+  const lines = empty ? ([R.strength, R.alignment, R.minutes, 'week', 'coach'] as PieceId[]) : shownLines, gone = page.flash?.undone && page.flash.at !== 'foot' && page.flash.at !== 'ask' && !on.includes(page.flash.at as PieceId);
   return (
     <Frame v={1} skin="std" sheet={SHEET}>
-      <Top tabs={tabs} tab={site.tab} onTab={(tab) => { site.go(tab); close(); }} sample={!empty} onOut={site.leave} menu={[{ label: 'Change my page and tabs', act: () => { site.go('start'); setEditing(true); } }]}>
-        {editing ? <TabSet tabs={tabs} onTabs={(next, say) => page.change({ ...page.now, tabs: next }, 'tabs', say)} /> : undefined}
-      </Top>
-      {editing && page.flash?.at === 'tabs' ? <div style={{ padding: '0 1.25rem .5rem 7.5rem' }}><Undo at="tabs" of={page} /></div> : null}
+      <Top tabs={front.tabs} tab={site.tab} onTab={site.go} sample={!empty} onOut={site.leave} menu={[{ label: 'Tabs, phone and page', act: () => { site.go('start'); setTimeout(() => document.getElementById('v1-foot')?.scrollIntoView({ block: 'center' }), 60); } }]} />
       {site.tab !== 'start' ? <OtherTab tab={site.tab} empty={empty} /> : (
-        <div className="stage">
-          <div className={`page ${editing ? 'editing' : ''}`}>
-            <div className="lead">
-              <div className="stack" style={{ gap: '.25rem' }}><p className="soft">Sunday, December 27</p><h1 className="title">{heading}</h1><div><UndoGone here={pieces} of={page} /></div></div>
-              {editing ? null : <div className="row">{empty ? <Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn> : null}<Btn onClick={() => { setEditing(true); page.quiet(); }}>Change this page</Btn></div>}
+        <div className="sheet">
+          <div className="front">
+            <section className="story first" key={lead} style={slot(lead)} aria-label={nameOf(lead)}>
+              <div className="over"><p className="soft">{empty ? 'Sunday, December 27' : nameOf(lead)}{state === 'later' && lead === R.pressing && !trying ? ', first on your page since December 6' : ''}</p>{size(lead, false, true)}</div>
+              <h1 className="head">{headline(lead, empty)}</h1>
+              {note(lead)}
+              {empty ? <p className="say">This page sets itself from your first session on. The biggest place goes to what you want to see first, and you can change that whenever you like.</p> : null}
+              <Piece id={lead} empty={empty} quiet tall={wide ? '15rem' : '9rem'} onPlan={() => site.go('coach')} />
+              {empty ? <div><Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn></div> : null}
+            </section>
+            <div className="beside">
+              {beside.map((id) => <section className="story" key={id} style={slot(id)} aria-label={nameOf(id)}>
+                <div className="over"><h2 className="h">{nameOf(id)}</h2>{size(id, true, true)}</div>{note(id)}
+                <Piece id={id} empty={empty} brief onPlan={() => site.go('coach')} />
+              </section>)}
             </div>
-            {(() => {
-              const draw = (id: PieceId) => {
-                const isGhost = id === trying && !pieces.includes(id), name = nameOf(id), full = id === 'week', up = step(id, -1), down = step(id, 1);
-                return (
-                  <section key={id} aria-label={name} className={`part ${full ? 'full' : ''} ${FIELD.includes(id) ? 'field' : ''} ${isGhost ? 'ghost' : ''} ${over === id && drag !== id ? 'over' : ''}`}
-                    draggable={editing && !isGhost} onDragStart={(e) => { setDrag(id); e.dataTransfer.effectAllowed = 'move'; }} onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(id); } }}
-                    onDragEnd={() => { setDrag(null); setOver(null); }}
-                    onDrop={(e) => { e.preventDefault(); if (drag && drag !== id) page.change({ ...page.now, pieces: placed(pieces, drag, id) }, drag, 'Moved.'); setDrag(null); setOver(null); }}>
-                    {isGhost ? <p><b>Trying it here.</b> It isn’t on your page yet.</p> : null}
-                    {editing && !isGhost ? <div className="tools"><span className="hold"><Icon name="grip" /></span>
-                      {full ? null : <><IconButton name="up" label={`Move ${name} up`} disabled={!up} onClick={() => { if (up) page.change({ ...page.now, pieces: up }, id, 'Moved up.'); }} />
-                        <IconButton name="down" label={`Move ${name} down`} disabled={!down} onClick={() => { if (down) page.change({ ...page.now, pieces: down }, id, 'Moved down.'); }} />
-                        {wide ? <IconButton name={isWide(id) ? 'narrow' : 'wide'} label={`Make ${name} ${isWide(id) ? 'narrower' : 'wider'}`} onClick={() => page.change({ ...page.now, flipped: flipped.includes(id) ? without(flipped, id) : [...flipped, id] }, id, isWide(id) ? 'Narrower now.' : 'Wider now.')} /> : null}</>}
-                      <Btn kind="bare sm" onClick={() => takeOff(id)}>Take off</Btn></div> : null}
-                    <div><Undo at={id} of={page} /></div>
-                    <h2 className="h">{name}</h2>
-                    <Piece id={id} empty={empty} tall={FIELD.includes(id) ? '9.5rem' : undefined} onPlan={() => site.go('coach')} />
-                  </section>
-                );
-              };
-              return <>{shown.includes('week') ? draw('week') : null}<Stacks ids={without(shown, 'week' as PieceId)} split="minmax(0,5fr) minmax(0,7fr)" side={(id) => (isWide(id) ? 1 : 0)}>{draw}</Stacks></>;
-            })()}
-            {shown.length === 0 ? <p className="say">Nothing is on the page. Add a piece from the list, or go back to how Form set it.</p> : null}
           </div>
-          {editing ? (
-            <Drawer page={page.now} making={making} full={full} count={pieces.length} onMake={setMaking} onGhost={setGhost} onAdd={add} onSwap={swapIn} onCancelFull={() => setFull(null)} onClose={close}
-              onWhere={(next) => page.change({ ...page.now, where: next }, 'where', next === 'both' ? 'Your phone will match.' : 'Only this website now.')}
-              onNormal={() => page.change(base, 'drawer', 'Back to how Form set it.')} undo={page} />
-          ) : null}
+          <section className="stack" style={{ gap: '.75rem' }} aria-label="Also here">
+            <h2 className="h">Also here</h2>
+            {gone ? <div><Undo at={page.flash!.at} of={page} /></div> : null}
+            <div className="also">
+              {lines.map((id) => { const opened = open === id && !empty; return (
+                <div className={`line ${opened ? 'open' : ''}`} key={id} style={slot(id)}>
+                  <div className="bar"><button type="button" className="name" aria-expanded={opened} disabled={empty} onClick={() => setOpen(opened ? null : id)}><b>{nameOf(id)}</b> <span className="soft">{fact(id, empty)}</span></button>{size(id, true, false)}</div>
+                  {note(id)}
+                  {opened ? <div className="stack arrive" style={{ gap: '.5rem' }}><Piece id={id} onPlan={() => site.go('coach')} /><div><Btn kind="bare sm" onClick={() => change({ ...front, lines: without(front.lines, id), away: [...front.away, id] }, 'away', `${nameOf(id)} is put away.`)}>Put it away</Btn></div></div> : null}
+                </div>); })}
+            </div>
+            <div className="row">
+              {rest > 0 && !empty ? <Btn kind="sm" onClick={() => setAll(true)}>{rest} more lines</Btn> : all && front.lines.length > FOLD ? <Btn kind="sm" onClick={() => setAll(false)}>Show six</Btn> : null}
+              <Undo at="away" of={page} />
+              {front.away.length && !empty ? <><span className="soft">Put away:</span>{front.away.map((id) => <Btn key={id} kind="sm" aria-label={`Bring back ${nameOf(id)}`} onClick={() => change({ ...front, away: without(front.away, id), lines: [id, ...front.lines] }, id, 'Back as one line.')}><Icon name="plus" />{nameOf(id)}</Btn>)}</> : null}
+            </div>
+            {empty ? null : <form className="stack" style={{ gap: '.5rem', paddingTop: '.75rem' }} onSubmit={(e) => { e.preventDefault(); hear(words); }}>
+              <label className="h" htmlFor="v1-ask">Ask for a line of your own</label>
+              <div className="asking"><input id="v1-ask" className="field" value={words} placeholder={QUESTIONS[0]} onChange={(e) => setWords(e.target.value)} /><Btn type="submit" kind="go" disabled={!words.trim()}>Add</Btn></div>
+              {reply === 'care' ? <CareNote /> : reply ? <p role="status">{reply}</p> : null}
+              <div className="row" style={{ gap: '0 1.75rem', paddingLeft: '.75rem' }}>{QUESTIONS.filter((q) => { const said = ask(q); return said.kind === 'report' && !on.includes(reportId(said.report)); }).concat(on.includes('r:lifted:legs:12') ? [] : [questionFor({ what: 'lifted', focus: 'legs', span: 12 }) as (typeof QUESTIONS)[number]]).slice(0, wide ? 3 : 2).map((q) => <Btn key={q} kind="bare sm" onClick={() => hear(q)}>{q}</Btn>)}</div>
+            </form>}
+          </section>
+          <section className="foot" id="v1-foot" aria-label="Tabs and phone">
+            <div className="stack" style={{ gap: '.75rem', alignItems: 'flex-start' }}>
+              <h2 className="h">Tabs along the top</h2>
+              <div className="row">{ALL_TABS.filter((id) => id !== 'start').map((id) => { const has = front.tabs.includes(id); return <Btn key={id} kind="sm" on={has} onClick={() => change({ ...front, tabs: has ? without(front.tabs, id) : [...front.tabs, id] }, 'foot', has ? `${TAB_NAMES[id]} is off the top.` : `${TAB_NAMES[id]} is at the top.`)}>{TAB_NAMES[id]}</Btn>; })}</div>
+              <Undo at="foot" of={page} />
+            </div>
+            <div className="stack" style={{ gap: '.75rem', alignItems: 'flex-start' }}>
+              <WhereLine where={front.where} onWhere={(where) => change({ ...front, where }, 'foot', where === 'both' ? 'Your phone will match.' : 'Only this website now.')} />
+              <Btn kind="bare" onClick={() => slide(() => { change({ ...BASE, lines: [...BASE.lines, ...on.filter((id) => ![BASE.lead, ...BASE.beside, ...BASE.lines].includes(id))] }, 'foot', 'Back to how Form set it. Your own lines are kept.'); setOpen(null); })}>Back to how Form set it</Btn>
+            </div>
+          </section>
         </div>
       )}
     </Frame>
-  );
-}
-
-function TabSet({ tabs, onTabs }: { tabs: readonly TabId[]; onTabs: (tabs: TabId[], say: string) => void }) {
-  return (
-    <div className="tabset" role="group" aria-label="Tabs on this website">
-      {tabs.map((id, i) => (
-        <span key={id} className="edit" style={id === 'start' ? { paddingRight: '1rem', minHeight: '2.75rem' } : undefined}>{TAB_NAMES[id]}
-          {id === 'start' ? null : <>{i > 1 ? <IconButton name="left" label={`Move ${TAB_NAMES[id]} left`} onClick={() => onTabs(moved(tabs, id, -1), `${TAB_NAMES[id]} moved.`)} /> : null}<IconButton name="close" label={`Take ${TAB_NAMES[id]} off the top`} onClick={() => onTabs(without(tabs, id), `${TAB_NAMES[id]} is off the top.`)} /></>}
-        </span>
-      ))}
-      {ALL_TABS.filter((id) => !tabs.includes(id)).map((id) => <Btn key={id} kind="sm add" onClick={() => onTabs([...tabs, id], `${TAB_NAMES[id]} is at the top.`)}><Icon name="plus" />{TAB_NAMES[id]}</Btn>)}
-    </div>
-  );
-}
-
-function Drawer({ page, making, full, count, onMake, onGhost, onAdd, onSwap, onCancelFull, onClose, onWhere, onNormal, undo }: {
-  page: Page; making: Report | null; full: PieceId | null; count: number; onMake: (report: Report | null) => void; onGhost: (id: PieceId | null) => void; onAdd: (id: PieceId) => void; onSwap: (id: PieceId) => void;
-  onCancelFull: () => void; onClose: () => void; onWhere: (where: Page['where']) => void; onNormal: () => void; undo: Changes;
-}) {
-  const wide = useWide(), heading = useArrive<HTMLHeadingElement>(`${!!making}${full}`), offers = CATALOG.filter((id) => !page.pieces.includes(id));
-  const set = (patch: Partial<Report>) => { if (making) onMake(tidyReport({ ...making, ...patch })); };
-  return (
-    <aside className="drawer" aria-label="Change this page">
-      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
-        <h2 className="h" ref={heading} tabIndex={-1}>{full ? 'Six pieces is a full page' : making ? 'Make a report' : 'Put on this page'}</h2>
-        {making || full ? <Btn kind="bare" onClick={() => { onMake(null); onCancelFull(); }}>Back</Btn> : <Btn kind="go sm" onClick={onClose}>Done</Btn>}
-      </div>
-      {full ? (
-        <><p>Which one can rest while {nameOf(full).toLowerCase()} is here? You can bring it back any time.</p>
-          <div>{page.pieces.map((id) => <button type="button" key={id} className="offer" onClick={() => onSwap(id)}>{nameOf(id)}<span className="plus">Rest</span></button>)}</div></>
-      ) : making ? (
-        <>
-          <p>It’s on the page now, with your numbers in it. Change it until it answers you.</p>
-          <div className="set"><b>Show</b><div className="row">{(Object.keys(WHAT_NAMES) as What[]).map((what) => <Btn key={what} on={making.what === what} onClick={() => set({ what })}>{WHAT_NAMES[what]}</Btn>)}</div></div>
-          {canFocus(making.what) ? <div className="set"><b>For</b><div className="row">{(Object.keys(FOCUS_NAMES) as Focus[]).map((focus) => <Btn key={focus} on={making.focus === focus} onClick={() => set({ focus })}>{FOCUS_NAMES[focus]}</Btn>)}</div></div> : null}
-          {making.what === 'strength' ? <p className="small soft">Strength is read month by month, so it always shows six months.</p>
-            : <div className="set"><b>Over</b><div className="row">{([4, 12, 26] as Span[]).map((span) => <Btn key={span} on={making.span === span} onClick={() => set({ span })}>{SPAN_NAMES[span]}</Btn>)}</div></div>}
-          {page.pieces.includes(reportId(making)) ? <p>This one is already on your page.</p> : <Btn kind="go" onClick={() => onAdd(reportId(making))}>Keep it on my page</Btn>}
-        </>
-      ) : (
-        <>
-          <Undo at="drawer" of={undo} />
-          {count > LIMIT ? <p><b>{count} pieces is a lot to read.</b> Take off what you skip. Six fit well.</p> : <p className="soft">{wide ? 'Point at one to see it on the page. Click to keep it.' : 'Tap one to add it.'}</p>}
-          <div>{offers.map((id) => { const report = reportOf(id), said = report ? tell(report) : null; return (
-            <button type="button" key={id} className="offer" onMouseEnter={() => onGhost(id)} onMouseLeave={() => onGhost(null)} onFocus={() => onGhost(id)} onBlur={() => onGhost(null)} onClick={() => onAdd(id)}>
-              <span><b>{nameOf(id)}</b><br /><span className="soft small">{said ? `${said.big}, ${said.bigNote}` : id === 'week' ? 'Seven days, side by side' : id === 'coach' ? 'One question, two quick answers' : 'Tomorrow, 42 minutes'}</span></span><span className="plus"><Icon name="plus" /></span>
-            </button>); })}</div>
-          <div><Btn onClick={() => { onGhost(null); onMake({ what: 'strength', focus: 'press', span: 26 }); }}>Make a report of my own</Btn></div>
-          <div className="stack" style={{ gap: '.75rem', alignItems: 'flex-start' }}><WhereLine where={page.where} onWhere={onWhere} /><Undo at="where" of={undo} /></div>
-          <div><Btn kind="bare" onClick={onNormal}>Back to how Form set it</Btn></div>
-        </>
-      )}
-    </aside>
   );
 }

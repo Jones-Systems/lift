@@ -31,7 +31,8 @@ const SHEET = `
 .v8 .bar .t{min-height:2.75rem;padding:.25rem .75rem;border-radius:1.25rem;font-size:1rem;font-family:var(--t6);color:var(--soft)}
 .v8 .bar .t:hover{background:var(--tint)}
 .v8 .bar .t.on{background:var(--quiet);color:var(--ink)}
-.v8 .holds{flex:1;padding:.375rem .625rem .75rem;display:grid;gap:.375rem;align-content:start}
+.v8 .it>*{min-width:0}
+.v8 .holds{grid-template-columns:minmax(0,1fr);flex:1;padding:.375rem .625rem .75rem;display:grid;gap:.375rem;align-content:start}
 .v8.wide .scr.web .holds{grid-template-columns:1fr 1fr}
 .v8 .it{display:grid;gap:.25rem;padding:.75rem;border-radius:.875rem;text-align:left;width:100%;align-content:start;min-height:4rem;transition:background .16s}
 .v8 .it:hover,.v8 .it.twin{background:var(--tint)}
@@ -84,7 +85,7 @@ export function V8({ state }: VersionProps) {
       <button type="button" key={id} className={`it ${sel === id ? 'sel' : ''}`} aria-pressed={sel === id} draggable onDragStart={(e) => { setDrag({ id }); e.dataTransfer.effectAllowed = 'copyMove'; }} onDragEnd={() => { setDrag(null); setOver(null); }}
         onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(on); } }} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); drop(on, id); }} onClick={() => { setSel(sel === id ? null : id); setTabFor(null); setFull(null); }}>
         <span className="top2"><b>{nameOf(id)}</b>{both(id) ? <span className="soft small">On both</span> : null}</span>
-        {said && report && !empty ? <><span><span className="big">{said.big}</span> <span className="soft small">{said.bigNote}</span></span>{on === 'web' && report.what !== 'sets' ? <Chart report={report} tall={report.what === 'strength' ? '5rem' : '3.5rem'} plain /> : null}</> : <span className="soft small">{empty ? 'Fills in as you train' : id === 'week' ? 'Seven days, side by side' : id === 'coach' ? 'One question, two answers' : 'Upper body tomorrow, 42 min'}</span>}
+        {said && report && !empty ? <><span><span className="big">{said.big}</span> <span className="soft small">{said.bigNote}</span></span>{on === 'web' && report.what !== 'sets' ? <Chart report={report} tall={report.what === 'strength' ? '6.5rem' : '3.5rem'} plain /> : null}</> : <span className="soft small">{empty ? 'Fills in as you train' : id === 'week' ? 'Seven days, side by side' : id === 'coach' ? 'One question, two answers' : 'Upper body tomorrow, 42 min'}</span>}
       </button>
     );
   };

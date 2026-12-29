@@ -5,7 +5,7 @@
   "state": "draft",
   "summary": "Ten working website designs for choosing what the start page shows, making a report from a question and choosing the tabs, drawn for a computer first.",
   "changes": [
-    "1. Standard: the page is its own editor; point at a piece in the side drawer and it appears on the page before you keep it.",
+    "1. Standard: a front page with one lead, two beside it and the rest as single lines; you make things bigger or smaller where they are, and nothing is saved until you keep it.",
     "2. Standard: ask in your own words, read the answer, keep it; your start page is the questions you kept.",
     "3. Standard: three pages for planning, before and after training, and the week decides which one opens.",
     "4. Standard: borrow a finished page for a week; it goes back by itself unless you keep it.",
@@ -14,15 +14,15 @@
     "7. Refined: one sheet of paper is the whole page; the same sheet can be made for a coach or physio and shared by choice.",
     "8. Clinical: website and phone side by side, and you move things from one to the other.",
     "9. Clinical: look closer at your training, then keep the view you ended up in as start page or tab.",
-    "10. Clinical: Form suggests changes on the page with its reasons, you decide, and every change can be put back."
+    "10. Clinical: one row for each thing you follow, with the same twelve weeks lined up; Form suggests changes in the margin with its reasons, you decide, and each one can be put back."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
     "output": "apps/form/dist"
   },
-  "notes": "This is a website set. Every version is drawn for 1280x800 first and checked at 390x844. Mouse, keyboard and touch all work.",
+  "notes": "This is a website set. Every version is drawn for 1280x800 first and checked at 390x844. Mouse, keyboard and touch all work. Patterns borrowed from other fields: newspaper front pages (1), saved searches (2), phone home screens that follow the time of day (3), lending libraries (4), documents with live numbers (5), the eye test (6), the one page summary (7), arranging two monitors (8), maps that keep the view you found (9), patient charts with one time line and notes in the margin (10). Added beyond the request: a page that opens by the moment of the week (3), a borrowed page that goes back by itself (4), a link for a coach or physio that ends by itself (7), pointing at one week to read that week in every row (10).",
   "screens": [
-    { "title": "1. Standard: change it right where it is", "path": "?gallery=1&page=set-cwb&chrome=0&v=1" },
+    { "title": "1. Standard: one lead, two beside it, the rest in a line", "path": "?gallery=1&page=set-cwb&chrome=0&v=1" },
     { "title": "2. Standard: ask, and keep the answer", "path": "?gallery=1&page=set-cwb&chrome=0&v=2" },
     { "title": "3. Standard: a page for each moment of the week", "path": "?gallery=1&page=set-cwb&chrome=0&v=3" },
     { "title": "4. Standard: borrow a finished page for a week", "path": "?gallery=1&page=set-cwb&chrome=0&v=4" },

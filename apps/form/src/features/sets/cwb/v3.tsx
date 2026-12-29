@@ -39,6 +39,7 @@ const SHEET = `
 .v3 .after-c{background:#c3d5d2}
 .v3.slim .rail{display:flex;gap:.375rem;overflow-x:auto;scrollbar-width:none;margin-inline:-1.25rem;padding:.375rem 1.25rem}
 .v3.slim .daycol{flex:none}
+.v3.slim .daycol:last-child{padding-right:1.25rem}
 .v3.slim .slot{flex:none;padding-inline:.875rem}
 .v3 .now{font-size:1rem;color:var(--soft);padding-left:.25rem;white-space:nowrap}
 .v3 .now b{color:var(--ink)}
@@ -68,7 +69,10 @@ export function V3({ state }: VersionProps) {
   const setPieces = (next: readonly PieceId[], at_: string, say: string) => setup.change({ ...setup.now, pages: { ...pages, [moment]: next } }, at_, say);
   const pick = (id: string) => { setAt(id); setAdding(false); setTrying(null); };
   const rail = useRef<HTMLDivElement>(null);
-  useEffect(() => { const box = rail.current, on = box?.querySelector<HTMLElement>('.at'); if (box && on && box.scrollWidth > box.clientWidth) box.scrollLeft += on.getBoundingClientRect().left - box.getBoundingClientRect().left - (box.clientWidth - on.clientWidth) / 2; }, [at, wide, site.tab]);
+  useEffect(() => {
+    const settle = () => { const box = rail.current, on = box?.querySelector<HTMLElement>('.at'); if (box && on && box.scrollWidth > box.clientWidth) box.scrollLeft += on.getBoundingClientRect().left - box.getBoundingClientRect().left - (box.clientWidth - on.clientWidth) / 2; };
+    settle(); void document.fonts.ready.then(settle);
+  }, [at, wide, site.tab]);
   if (site.out) return <Frame v={3} skin="std" sheet={SHEET}><SignedOut onIn={() => { site.enter(); setDay('mon-a'); pick('mon-a'); }} kept="Sign in again tomorrow before you train, and the page for that moment opens." /></Frame>;
   const offers = [...QUESTIONS.map((q) => { const a = ask(q); return a.kind === 'report' ? reportId(a.report) : null; }).filter((id): id is PieceId => !!id), R.strength].filter((id) => !page.includes(id));
   return (

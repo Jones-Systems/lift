@@ -227,6 +227,18 @@ export function placed<T>(items: readonly T[], item: T, before: T | null): T[] {
   return at < 0 ? [...rest, item] : [...rest.slice(0, at), item, ...rest.slice(at)];
 }
 
+/** A front page: one lead, up to two beside it, and the rest as single lines. */
+export type Front = Readonly<{ lead: PieceId; beside: readonly PieceId[]; lines: readonly PieceId[]; away: readonly PieceId[]; tabs: readonly TabId[]; where: Where }>;
+/** One size up: a line moves beside the lead, and what is beside the lead becomes it. What it replaces steps down one. */
+export function bigger(front: Front, id: PieceId): Front {
+  if (front.beside.includes(id)) return { ...front, lead: id, beside: front.beside.map((other) => (other === id ? front.lead : other)) };
+  const beside = [id, ...front.beside], down = beside.slice(2);
+  return { ...front, beside: beside.slice(0, 2), lines: [...down, ...without(front.lines, id)] };
+}
+export function smaller(front: Front, id: PieceId): Front {
+  if (front.lead === id) return front.beside.length ? { ...front, lead: front.beside[0], beside: [id, ...front.beside.slice(1)] } : front;
+  return { ...front, beside: without(front.beside, id), lines: [id, ...front.lines] };
+}
 export type Change = Readonly<{ at: string; say: string }>;
 export type Trail<T> = Readonly<{ now: T; past: readonly { was: T; change: Change }[]; flash: (Change & { undone?: boolean }) | null }>;
 export type TrailAction<T> = { type: 'do'; next: T; change: Change } | { type: 'undo' } | { type: 'undo-to'; index: number } | { type: 'quiet' };
@@ -249,7 +261,7 @@ export const STATES = ['', 'change', 'report', 'empty', 'many', 'later'] as cons
 export type StateName = (typeof STATES)[number];
 export type VersionProps = Readonly<{ state: StateName }>;
 export const VERSION_TITLES = [
-  '1. Standard: change it right where it is', '2. Standard: ask, and keep the answer', '3. Standard: a page for each moment of the week',
+  '1. Standard: one lead, two beside it, the rest in a line', '2. Standard: ask, and keep the answer', '3. Standard: a page for each moment of the week',
   '4. Standard: borrow a finished page for a week', '5. Refined: write your page', '6. Refined: this one, or this one?',
   '7. Refined: one sheet, for you or someone who helps you', '8. Clinical: website and phone side by side',
   '9. Clinical: look closer and keep the view', '10. Clinical: Form suggests, you decide',

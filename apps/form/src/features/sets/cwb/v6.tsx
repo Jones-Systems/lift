@@ -109,7 +109,7 @@ export function V6({ state }: VersionProps) {
         </section>
       ) : (
         <div className="home arrive">
-          <div className="row" style={{ justifyContent: 'flex-end', paddingBottom: '.75rem' }}><Undo at="page" of={page} />{empty ? <Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn> : null}<Btn onClick={() => begin(0, false)}>Fit this page to me</Btn></div>
+          <div className="row ends" style={{ paddingBottom: '.75rem' }}><Undo at="page" of={page} />{empty ? <Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn> : null}<Btn onClick={() => begin(0, false)}>Fit this page to me</Btn></div>
           <Fitted fit={fit} room={wide} empty={empty} onPlan={() => site.go('coach')} again={(id) => begin(ROUNDS.findIndex((r) => r.id === id), true)} />
           <div className="stack" style={{ paddingTop: '3rem', alignItems: 'flex-start' }}>
             <WhereLine where={where} onWhere={(next) => page.change({ ...page.now, where: next }, 'where', next === 'both' ? 'Your phone matches now.' : 'Only this website now.')} /><Undo at="where" of={page} />

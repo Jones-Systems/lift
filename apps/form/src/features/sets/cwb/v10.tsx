@@ -1,8 +1,8 @@
-// 10. Form keeps the page tidy, but only by asking. Each suggestion is marked on the page where it would happen, with its
-// reason, and nothing moves until you say yes. Learned from suggested edits in shared documents: propose, show, decide.
+// 10. One row for each thing you follow, with the same twelve weeks lined up down the page. Form keeps it tidy, but only
+// by asking: each suggestion sits in the margin beside the row it is about, with its reason, until you say yes or no.
 import { useState } from 'react';
 import { ALL_TABS, CROWDED, NORMAL, R, TAB_NAMES, ask, nameOf, reportId, reportOf, tell, without, type PieceId, type TabId, type VersionProps, type Where } from './shared';
-import { Btn, CareNote, Frame, OtherTab, Piece, SignedOut, Stacks, Top, WhereLine, cantSay, useSite } from './kit';
+import { Btn, CareNote, Chart, Frame, OtherTab, Piece, SameWeeks, SignedOut, Top, WhereLine, cantSay, useSite } from './kit';
 
 type Op = { do: 'add' | 'remove' | 'first'; piece: PieceId } | { do: 'tab-add'; tab: TabId } | { do: 'tab-remove'; tab: TabId };
 type Idea = { id: string; op: Op; why: string };
@@ -39,18 +39,34 @@ const IDEAS: readonly Idea[] = [
 const TIDY: readonly Idea[] = [R.minutes, R.strength, R.legs, 'coach', 'week'].map((piece, i) => ({ id: `t${i}`, op: { do: 'remove', piece: piece as PieceId }, why: ['You’ve scrolled past it since October.', 'Pressing and legs already show most of it.', 'Opened once since you added it.', 'You talk to Coach on your phone.', 'You open Plan for this.'][i] }));
 const OLD: readonly Done[] = [{ id: 'd1', op: { do: 'add', piece: R.minutes }, say: 'You added minutes', when: 'September 6', at: 2 }];
 const PIECE_WORDS: readonly (readonly [RegExp, PieceId])[] = [[/next|session/, 'next'], [/week ahead|days/, 'week'], [/coach/, 'coach'], [/press|bench/, R.pressing], [/leg|squat|deadlift/, R.legs], [/align|posture/, R.alignment], [/minute|time/, R.minutes], [/muscle|sets/, R.sets], [/strength|strong/, R.strength], [/lift|weight/, R.lifted]];
+/** Holds the place of a row that has just been put back off the page, so its note shows where it was. */
+const GONE = 'gone';
 const SHEET = `
-.v10 .lay{display:grid;gap:2rem;padding:.25rem 1.25rem 4rem}
-.v10.wide .lay{grid-template-columns:minmax(0,1fr) 20rem;gap:0 4rem;padding:.5rem 3rem 3rem;max-width:96rem;margin:0 auto;align-items:start}
-.v10 .call{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem;align-items:center;justify-content:space-between;padding-bottom:1.75rem}
-.v10 .part{display:flex;flex-direction:column;gap:.375rem;min-width:0;position:relative}
-.v10 .part.adding{outline:2px dashed var(--go);outline-offset:.75rem;border-radius:.5rem}
-.v10 .part.leaving>.what{opacity:.42}
-.v10 .part.leaving>.h{text-decoration:line-through;text-decoration-thickness:1.5px;color:var(--soft)}
+.v10 .lay{display:flex;flex-direction:column;gap:2rem;padding:.25rem 1.25rem 3rem}
+.v10.wide .lay{gap:0;padding:.25rem 3rem 3rem;max-width:96rem;margin:0 auto}
+.v10 .call{display:grid;gap:1.75rem}
+.v10.wide .call{grid-template-columns:minmax(0,1fr) 27rem;gap:0 3rem;align-items:start;padding-bottom:1rem}
+.v10 .tell{gap:.5rem}
+.v10 .tell .btn{white-space:nowrap}
+.v10 .part{display:flex;flex-direction:column;gap:.75rem;min-width:0;position:relative}
+.v10.wide .part{display:grid;grid-template-columns:17rem minmax(0,1fr) 18rem;gap:0 3rem;align-items:start;padding:1rem 0}
+.v10 .part>*{min-width:0}
+.v10.wide .part>.across{grid-column:2}
+.v10.wide .part>.margin{grid-column:3;grid-row:1}
+.v10 .part .lab1{display:flex;flex-direction:column;gap:.25rem}
+.v10 .part .lines{margin-top:1.25rem}
+.v10.wide .part.adding,.v10.wide .part.marked{background:var(--tint);border-radius:1.5rem;margin-inline:-1.5rem;padding-inline:1.5rem;grid-template-columns:17rem minmax(0,1fr) 18rem}
+.v10 .margin .past{font-size:1rem;line-height:1.35;display:flex;flex-direction:column;align-items:flex-start;gap:.25rem}
+.v10 .moves{display:flex;flex-wrap:wrap;gap:.25rem 2.5rem}
+.v10 .moves li{min-width:12rem}
+.v10.slim .part.adding,.v10.slim .part.marked{background:var(--tint);border-radius:1.25rem;margin-inline:-.75rem;padding:.75rem}
+.v10.slim .part>.margin{order:-1}
+.v10 .part.leaving :is(.across,.big,.fact){opacity:.45}
+.v10 .part.leaving .h{text-decoration:line-through;text-decoration-thickness:1.5px;color:var(--soft)}
 .v10 .idea{display:flex;flex-direction:column;gap:.5rem;background:var(--quiet);border-radius:1rem;padding:.75rem 1rem;align-items:flex-start;animation:cwb-in .24s ease-out}
 .v10 .idea .btn:not(.go){background:var(--bg)}
-.v10 .side{display:flex;flex-direction:column;gap:1.75rem}
-.v10.wide .side{position:sticky;top:1rem}
+.v10 .side{display:grid;gap:2rem}
+.v10.wide .side{grid-template-columns:1.2fr 1fr 1fr;gap:0 3rem;padding-top:1.75rem;margin-top:1rem}
 .v10 .log li{display:flex;gap:.75rem;align-items:center;justify-content:space-between;padding:.25rem 0;line-height:1.3}
 .v10 .tabidea{margin:0 1.25rem 1.25rem}
 .v10.wide .tabidea{margin:0 3rem 1.25rem;flex-direction:row;align-items:center;flex-wrap:wrap;width:fit-content}
@@ -63,15 +79,20 @@ export function V10({ state }: VersionProps) {
   const [now, setNow] = useState<Now>(many ? { pieces: CROWDED.pieces, tabs: NORMAL.tabs } : state === 'empty' ? { pieces: NORMAL.pieces, tabs: NORMAL.tabs } : { pieces: ['next', R.lifted, R.minutes, R.sets], tabs: [...NORMAL.tabs, 'community'] });
   const [ideas, setIdeas] = useState<readonly Idea[]>(state === 'empty' || state === 'later' ? [] : many ? TIDY : state === 'report' ? [{ id: 'you0', op: { do: 'add', piece: R.pressing }, why: 'You asked: am I getting stronger at pressing?' }] : IDEAS);
   const [log, setLog] = useState<readonly Done[]>(state === 'later' ? [{ id: 'd2', op: { do: 'add', piece: R.sets }, say: 'You said yes to sets by muscle', when: 'December 6', at: 3 }, ...OLD] : state === 'empty' ? [] : OLD), [marked, setMarked] = useState(state === 'change' || state === 'report' || many), [ahead, setAhead] = useState(false);
-  const [words, setWords] = useState(''), [reply, setReply] = useState<'care' | string | null>(null), [often, setOften] = useState<'month' | 'asked'>('month'), [where, setWhere] = useState<Where>('web'), [undone, setUndone] = useState<string | null>(null), [recent, setRecent] = useState<string | null>(null), [prev, setPrev] = useState<{ now: Now; log: readonly Done[]; ideas: readonly Idea[] } | null>(null);
+  const [words, setWords] = useState(''), [reply, setReply] = useState<'care' | string | null>(null), [often, setOften] = useState<'month' | 'asked'>('month'), [where, setWhere] = useState<Where>('web'), [undone, setUndone] = useState<string | null>(null), [undoneAt, setUndoneAt] = useState<{ piece: PieceId; index: number } | null>(null), [recent, setRecent] = useState<string | null>(null), [week, setWeek] = useState<number | null>(null), [prev, setPrev] = useState<{ now: Now; log: readonly Done[]; ideas: readonly Idea[] } | null>(null);
   const yes = (list: readonly Idea[]) => {
     let next = now; const done: Done[] = [];
     for (const idea of list) { const at = 'piece' in idea.op ? next.pieces.indexOf(idea.op.piece) : -1; next = apply(next, idea.op); done.unshift({ id: idea.id, op: idea.op, say: sayOf(idea.op, true), when: 'Just now', at }); }
     setNow(next); setLog([...done, ...log]); setIdeas(ideas.filter((idea) => !list.includes(idea))); setRecent(done[0]?.id ?? null); setUndone(null); setPrev(null); setAhead(false);
   };
   const no = (idea: Idea) => { setIdeas(ideas.filter((other) => other !== idea)); setRecent(null); setUndone(null); };
-  const back = (done: Done) => { setNow(reverse(now, done)); setLog(log.filter((other) => other !== done)); setRecent(null); setPrev(null); setUndone('Put back as it was.'); };
-  const suggest = (op: Op, why: string) => { if (!ideas.some((idea) => same(idea.op, op))) setIdeas([{ id: `you${Date.now()}`, op, why }, ...ideas]); setMarked(true); setWords(''); setReply(null); };
+  const back = (done: Done) => { setUndoneAt('piece' in done.op ? { piece: done.op.piece, index: now.pieces.indexOf(done.op.piece) } : null); setNow(reverse(now, done)); setLog(log.filter((other) => other !== done)); setRecent(null); setPrev(null); setUndone('Put back as it was.'); };
+  const suggest = (op: Op, why: string) => {
+    const known = ideas.find((idea) => same(idea.op, op)), id = known?.id ?? `you${Date.now()}`;
+    if (!known) setIdeas([{ id, op, why }, ...ideas]);
+    setMarked(true); setWords(''); setReply(null); setUndone(null);
+    setTimeout(() => document.getElementById(`idea-${id}`)?.scrollIntoView({ block: 'center' }), 60);
+  };
   const hear = () => {
     const text = words.toLowerCase().trim(); if (!text) return; const said = ask(text), why = `You asked: ${words.trim()}`;
     if (said.kind === 'care') { setReply('care'); return; }
@@ -87,7 +108,9 @@ export function V10({ state }: VersionProps) {
   const tried = ideas.reduce((page, idea) => apply(page, idea.op), now), shown = ahead ? tried : now;
   const ideaFor = (piece: PieceId) => (marked && !ahead ? ideas.find((idea) => 'piece' in idea.op && idea.op.piece === piece) : undefined), tabIdeas = marked && !ahead ? ideas.filter((idea) => 'tab' in idea.op) : [];
   const additions = marked && !ahead ? ideas.filter((idea) => (idea.op.do === 'add' || idea.op.do === 'first') && !now.pieces.includes(idea.op.piece)).map((idea) => (idea.op as { piece: PieceId }).piece) : [];
-  const card = (idea: Idea) => <div className="idea" key={idea.id}><p><b>{sayOf(idea.op)}?</b><br />{idea.why}</p><div className="row"><Btn kind="go sm" onClick={() => yes([idea])}>Yes</Btn><Btn kind="sm" onClick={() => no(idea)}>Leave it</Btn></div></div>;
+  const card = (idea: Idea) => <div className="idea" key={idea.id} id={`idea-${idea.id}`}><p><b>{sayOf(idea.op)}?</b><br />{idea.why}</p><div className="row"><Btn kind="go sm" onClick={() => yes([idea])}>Yes</Btn><Btn kind="sm" onClick={() => no(idea)}>Leave it</Btn></div></div>;
+  const listed: PieceId[] = [...additions, ...shown.pieces], gone = undone && undoneAt && !listed.includes(undoneAt.piece) ? undoneAt.index : -1;
+  const rows: (PieceId | typeof GONE)[] = gone < 0 ? listed : [...listed.slice(0, gone), GONE, ...listed.slice(gone)];
   const count = ideas.length, noun = count === 1 ? 'suggestion' : 'suggestions';
   return (
     <Frame v={10} skin="cli" sheet={SHEET}>
@@ -97,45 +120,44 @@ export function V10({ state }: VersionProps) {
       </Top>
       {site.tab !== 'start' ? <OtherTab tab={site.tab} empty={empty} /> : (
         <>
-          {tabIdeas.map((idea) => <div key={idea.id} className="idea tabidea"><p><b>{sayOf(idea.op)}?</b> {idea.why}</p><div className="row"><Btn kind="go sm" onClick={() => yes([idea])}>Yes</Btn><Btn kind="sm" onClick={() => no(idea)}>Leave it</Btn></div></div>)}
-          <div className="lay">
-            <div>
-              <div className="call">
+          {tabIdeas.map((idea) => <div key={idea.id} id={`idea-${idea.id}`} className="idea tabidea"><p><b>{sayOf(idea.op)}?</b> {idea.why}</p><div className="row"><Btn kind="go sm" onClick={() => yes([idea])}>Yes</Btn><Btn kind="sm" onClick={() => no(idea)}>Leave it</Btn></div></div>)}
+          <SameWeeks.Provider value={{ count: 12, at: week, set: setWeek }}><div className="lay">
+              <div className="call"><div className="stack" style={{ alignItems: 'flex-start' }}>
                 <h1 className="title">{empty ? 'Your page starts simple.' : many && count === TIDY.length ? 'Ten pieces here. You open five.' : ahead ? 'This is how it would look.' : '3 sessions, 118 minutes, 14,200 lb.'}</h1>
                 {count ? <div className="row">{marked ? <><Btn on={ahead} onClick={() => setAhead(!ahead)}>{count === 1 ? 'See it that way' : `See it with all ${count}`}</Btn><Btn kind={ahead ? 'go' : ''} onClick={() => yes(ideas)}>{count === 1 ? 'Yes' : 'Yes to all'}</Btn><Btn kind="bare" onClick={() => { setMarked(false); setAhead(false); }}>Not now</Btn></> : <Btn onClick={() => setMarked(true)}>{count} {noun} for this page</Btn>}</div> : empty ? <Btn onClick={() => { setEmpty(false); setIdeas(IDEAS.slice(0, 1)); }}>See it with sample numbers</Btn> : null}
               </div>
-              <Stacks ids={[...additions, ...shown.pieces]}>
-                {(id) => {
-                  const idea = ideaFor(id), adding = additions.includes(id), leaving = idea?.op.do === 'remove';
-                  return (
-                    <section key={id} className={`part ${adding ? 'adding' : ''} ${leaving ? 'leaving' : ''}`} aria-label={nameOf(id)}>
-                      {idea ? card(idea) : null}
-                      <h2 className="h">{nameOf(id)}</h2>
-                      <div className="what">{leaving && many ? <p className="soft">{reportOf(id) ? `${tell(reportOf(id)!).big}, ${tell(reportOf(id)!).bigNote}` : 'Shown in full if you leave it.'}</p> : <Piece id={id} empty={empty} onPlan={() => site.go('coach')} />}</div>
-                    </section>
-                  );
-                }}
-              </Stacks>
-            </div>
-            <aside className="side" aria-label="Changes to this page">
-              <form className="stack" style={{ gap: '.625rem' }} onSubmit={(e) => { e.preventDefault(); hear(); }}>
+              <form className="stack tell" onSubmit={(e) => { e.preventDefault(); hear(); }}>
                 <label className="h" htmlFor="cwb-tell">Tell Form what to change</label>
-                <input id="cwb-tell" className="field" value={words} placeholder="Put alignment work first" onChange={(e) => setWords(e.target.value)} />
-                <div className="row"><Btn type="submit" kind="go sm" disabled={!words.trim()}>Show me</Btn><Btn kind="bare sm" onClick={() => suggest({ do: 'add', piece: R.pressing }, 'You asked: am I getting stronger at pressing?')}>Am I stronger at pressing?</Btn></div>
-                {reply === 'care' ? <CareNote /> : reply ? <p>{reply}</p> : <p className="soft">It’s marked on the page first. Nothing moves until you say yes.</p>}
-              </form>
+                <div className="row" style={{ flexWrap: 'nowrap' }}><input id="cwb-tell" className="field" value={words} placeholder="Put alignment work first" onChange={(e) => setWords(e.target.value)} /><Btn type="submit" kind="go" disabled={!words.trim()}>Show me</Btn></div>
+                {reply === 'care' ? <CareNote /> : reply ? <p role="status">{reply}</p> : <p className="soft">It’s marked on the page first. Nothing moves until you say yes.</p>}
+              </form></div>
+              {rows.map((id) => {
+                if (id === GONE) return <p key="gone" className="undo" role="status">{undone}<span /></p>;
+                const idea = ideaFor(id), adding = additions.includes(id), leaving = idea?.op.do === 'remove', report = reportOf(id), said = report ? tell(report) : null, short = leaving && many;
+                const past = idea ? undefined : log.find((done) => 'piece' in done.op && done.op.piece === id), told = undone && undoneAt?.piece === id && !idea;
+                return (
+                  <section key={id} className={`part ${adding ? 'adding' : ''} ${idea && !adding ? 'marked' : ''} ${leaving ? 'leaving' : ''}`} aria-label={nameOf(id)}>
+                    <div className="lab1"><h2 className="h">{nameOf(id)}</h2>{adding ? <p className="soft">Not on your page yet.</p> : null}
+                      {said && !empty ? <><p><span className="big">{said.big}</span> <span className="soft">{said.bigNote}</span></p>{report?.what === 'strength' && !short ? <p className="fact small soft">Heaviest sets of 8, by month.</p> : null}</> : null}</div>
+                    <div className="across">{short ? null : report && !empty ? <><Chart report={report} tall="5.5rem" />{said?.care ? <p className="small soft">{said.care}</p> : null}</> : <Piece id={id} empty={empty} onPlan={() => site.go('coach')} />}</div>
+                    <div className="margin">{told ? <p className="undo" role="status">{undone}<span /></p> : null}{idea ? card(idea) : past ? <div className={`past ${recent === past.id ? 'arrive' : ''}`}><span>{past.say}. <span className="soft">{past.when}</span></span><Btn kind="sm" onClick={() => back(past)}>{past.when === 'Just now' ? 'Undo' : 'Put back'}</Btn></div> : null}</div>
+                  </section>
+                );
+              })}
+            <aside className="side" aria-label="Changes to this page">
               <div className="stack" style={{ gap: '.375rem' }}>
                 <h2 className="h">What changed here</h2>
-                {undone ? <p role="status" className="row">{undone}{prev ? <Btn kind="sm" onClick={() => { setNow(prev.now); setLog(prev.log); setIdeas(prev.ideas); setPrev(null); setUndone('Your own page is back.'); }}>Undo</Btn> : null}</p> : null}
+                {undone && !undoneAt ? <p role="status" className="row">{undone}{prev ? <Btn kind="sm" onClick={() => { setNow(prev.now); setLog(prev.log); setIdeas(prev.ideas); setPrev(null); setUndoneAt(null); setUndone('Your own page is back.'); }}>Undo</Btn> : null}</p> : null}
                 {log.length ? <ul className="log">{log.map((done) => <li key={done.id} className={recent === done.id ? 'arrive' : ''}><span>{done.say}<br /><span className="soft">{done.when}</span></span><Btn kind="sm" onClick={() => back(done)}>{done.when === 'Just now' ? 'Undo' : 'Put back'}</Btn></li>)}</ul> : <p className="soft">Nothing yet. {empty ? 'After four weeks Form looks at which parts you open and asks before it changes any.' : 'This is the page Form set up.'}</p>}
-                <div><Btn kind="bare sm" onClick={() => { setPrev({ now, log, ideas }); setNow({ pieces: NORMAL.pieces, tabs: NORMAL.tabs }); setLog([]); setIdeas([]); setAhead(false); setUndone('Back to how Form set it.'); }}>Back to how Form set it</Btn></div>
+                <div><Btn kind="bare sm" onClick={() => { setPrev({ now, log, ideas }); setNow({ pieces: NORMAL.pieces, tabs: NORMAL.tabs }); setLog([]); setIdeas([]); setAhead(false); setUndoneAt(null); setUndone('Back to how Form set it.'); }}>Back to how Form set it</Btn></div>
               </div>
               <div className="stack" style={{ gap: '.75rem' }}>
-                <div className="row" role="group" aria-label="When Form suggests changes"><Btn kind="sm" on={often === 'month'} onClick={() => setOften('month')}>Look once a month</Btn><Btn kind="sm" on={often === 'asked'} onClick={() => setOften('asked')}>Only when I ask</Btn></div>
-                <WhereLine where={where} onWhere={setWhere} />
+                <h2 className="h">When Form suggests</h2><div className="row" role="group" aria-label="When Form suggests changes"><Btn kind="sm" on={often === 'month'} onClick={() => setOften('month')}>Look once a month</Btn><Btn kind="sm" on={often === 'asked'} onClick={() => setOften('asked')}>Only when I ask</Btn></div>
+                </div>
+              <div className="stack" style={{ gap: '.75rem' }}><h2 className="h">Where it shows</h2><WhereLine where={where} onWhere={setWhere} />
               </div>
             </aside>
-          </div>
+          </div></SameWeeks.Provider>
         </>
       )}
     </Frame>

@@ -48,7 +48,7 @@ export const BASE_CSS = `
 .cwb .grow{flex:1 1 auto;min-width:0}
 .cwb input.field,.cwb textarea.field{width:100%;min-height:3.25rem;padding:.75rem 1.25rem;border:1.5px solid color-mix(in srgb,var(--ink),transparent 45%);border-radius:1.75rem;background:color-mix(in srgb,var(--bg),#fff 60%);font-size:1.125rem}
 .cwb input.field::placeholder,.cwb textarea.field::placeholder{color:var(--soft);opacity:1}
-.cwb .undo{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;padding:.25rem .5rem .25rem 1.125rem;border-radius:1.5rem;background:var(--ink);color:var(--bg);font-size:1rem;line-height:1.3;animation:cwb-in .24s ease-out}
+.cwb .undo{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;min-height:3.25rem;width:fit-content;max-width:100%;padding:.25rem .5rem .25rem 1.125rem;border-radius:1.625rem;background:var(--ink);color:var(--bg);font-size:1rem;line-height:1.3;animation:cwb-in .24s ease-out}
 .cwb .undo button{min-height:2.75rem;padding:0 .75rem;border-radius:1.25rem;font-family:var(--t7);text-decoration:underline;text-underline-offset:.2em}
 .cwb .undo :focus-visible{outline-color:var(--bg);outline-offset:-3px}
 @keyframes cwb-in{from{opacity:0;transform:translateY(.375rem)}to{opacity:1;transform:none}}
@@ -112,6 +112,11 @@ export const BASE_CSS = `
 .cwb .days .align .bar{background:var(--mid)}
 .cwb.slim :is(.flow,.stacks,.cols,.two,.three,.versus,.pair,.duo,.desk,.lay,.arr,.twoup,.setup,.did){grid-template-columns:minmax(0,1fr)}
 .cwb :is(.stack,.part,.show,.lens,.versus)>*{min-width:0;max-width:100%}
+.cwb.slim .days{flex-direction:column;gap:.75rem;overflow:visible}
+.cwb.slim .days>*{flex:none;display:grid;grid-template-columns:.375rem 4.25rem minmax(0,1fr) auto;gap:0 .75rem;align-items:center;font-size:1.0625rem}
+.cwb.slim .days .bar{height:100%;min-height:1.75rem;margin:0}
+.cwb .ends{justify-content:flex-end}
+.cwb.slim .ends{justify-content:flex-start}
 .cwb .stacks{display:grid;gap:2.5rem}
 .cwb.wide .stacks{grid-template-columns:var(--split,1fr 1fr);gap:0 var(--gap,3.5rem);align-items:start}
 .cwb .stacks>div{display:flex;flex-direction:column;gap:2.25rem;min-width:0}
