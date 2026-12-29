@@ -1,0 +1,32 @@
+{
+  "code": "BCR",
+  "new": true,
+  "title": "Cardio and heart rate beside strength: ten takes",
+  "state": "draft",
+  "summary": "Ten ways to know whether walks, rides, swims and stairs are enough, how hard to go, and how they fit around lifting.",
+  "changes": [
+    "1. Standard: nothing to start; the phone notices outings and you say how each one felt",
+    "2. Standard: say how long you have and see what fits today's legs and weather",
+    "3. Standard: one sentence, typed or spoken, becomes the entry",
+    "4. Standard: say a line out loud on the way, and that sets how hard you go",
+    "5. Refined: each place keeps its own history, so the same hill shows what has changed",
+    "6. Refined: ten minutes after dinner, asked once an evening, with a tap when it's time to turn round",
+    "7. Refined: one honest answer to \"is it enough?\", then the reasons and ways to finish the week",
+    "8. Clinical: pulse for information beside your own words; lost and odd readings stay visible",
+    "9. Clinical: intervals measured by lamp posts, with the whole screen as one button",
+    "10. Clinical: lifting and cardio on one board, with clashes pointed out and easy to move"
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "1. Standard: it noticed your walks", "path": "?gallery=1&page=set-bcr&chrome=0&v=1" },
+    { "title": "2. Standard: I have this long", "path": "?gallery=1&page=set-bcr&chrome=0&v=2" },
+    { "title": "3. Standard: starts from a sentence", "path": "?gallery=1&page=set-bcr&chrome=0&v=3" },
+    { "title": "4. Standard: say a line out loud", "path": "?gallery=1&page=set-bcr&chrome=0&v=4" },
+    { "title": "5. Refined: places you go", "path": "?gallery=1&page=set-bcr&chrome=0&v=5" },
+    { "title": "6. Refined: ten minutes after dinner", "path": "?gallery=1&page=set-bcr&chrome=0&v=6" },
+    { "title": "7. Refined: is it enough?", "path": "?gallery=1&page=set-bcr&chrome=0&v=7" },
+    { "title": "8. Clinical: pulse beside your words", "path": "?gallery=1&page=set-bcr&chrome=0&v=8" },
+    { "title": "9. Clinical: lamp-post intervals", "path": "?gallery=1&page=set-bcr&chrome=0&v=9" },
+    { "title": "10. Clinical: one board for the week", "path": "?gallery=1&page=set-bcr&chrome=0&v=10" }
+  ]
+}
