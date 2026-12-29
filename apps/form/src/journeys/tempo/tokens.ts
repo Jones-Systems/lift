@@ -120,23 +120,6 @@ export const s = StyleSheet.create({
     borderRadius: 18, borderCurve: 'continuous', gap: 8, backgroundColor: color.done },
 });
 
-type StopSpec = readonly [number, string, number?];
-export const pigments = {
-  blue: [[0, '#06392E'], [.035, '#0C6652'], [.12, '#35A58B'], [.24, '#168A70'],
-    [.56, '#0E7A63'], [.82, '#1D5650'], [.94, '#064A3C'], [1, '#04382D']],
-  blueWell: [[0, '#2E977F'], [.13, '#06473A'], [.58, '#0A6150'], [.85, '#2F977F'], [1, '#83C9B7']],
-  lime: [[0, '#B06E10'], [.06, '#F3A92F'], [.17, '#FFE3A0'], [.42, '#FFC75F'],
-    [.76, '#FBB544'], [.92, '#E3942A'], [1, '#A9670F']],
-  limeWell: [[0, '#FFD98A'], [.1, '#BE7C1C'], [.6, '#B4720F'], [.97, '#F8BE58']],
-  ice: [[0, '#6FA9A6'], [.075, '#A9D6D2'], [.18, '#E6F7F5'], [.43, '#C3E5E1'],
-    [.8, '#A2D2CC'], [.96, '#74B0AB'], [1, '#568F8A']],
-  iceWell: [[0, '#BCE0DC'], [.24, '#5E9C96'], [.7, '#7DB9B2'], [1, '#CDEBE7']],
-  shine: [[0, color.surface, .6], [.12, color.surface, .04], [.8, color.surface, 0], [.96, '#07382E', .08], [1, '#0A3A31', .27]],
-  rim: [[0, color.surface, .25], [.16, color.surface, .88], [.56, color.surface, .38], [.92, color.surface, .1], [1, color.surface, .52]],
-  contact: [[0, '#0B3B32', .22], [.5, '#2F6A5C', .12], [1, '#6E9A8D', 0]],
-} satisfies Record<string, StopSpec[]>;
-export const band = { grip: '#0B3028', detail: '#FFE3A0' };
-
 export const setupStyle = StyleSheet.create({
   hero: { minHeight: 164, maxHeight: 280, flexGrow: 1, flexBasis: 164 },
   schedule: { gap: 4, paddingBottom: 8, paddingTop: 8 },
@@ -240,7 +223,7 @@ export const spring = {
   /** Presses answer at once. */
   press: { stiffness: 700, damping: 26, mass: 0.6 },
 } as const;
-export const pull = { page: 26, row: 22, lean: 0, stagger: 40, grow: 60, count: 750, burst: 720, squeeze: 0.98, spread: 0.985,
+export const pull = { page: 26, row: 22, stagger: 40, grow: 60, count: 750, squeeze: 0.98, spread: 0.985,
   /** Things below the fold still settle even where visibility cannot be observed. */
   fallback: 900 } as const;
 
@@ -256,8 +239,6 @@ export const kit = StyleSheet.create({
   sheetHead: { ...row, justifyContent: 'space-between', gap: 12, paddingHorizontal: 22, paddingBottom: 8, paddingTop: 4 },
   sheetFoot: { paddingHorizontal: 22, paddingTop: 10, gap: 4 },
   grip: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: color.rule, marginBottom: 8 },
-  burst: { position: 'absolute', width: 0, height: 0, zIndex: 30 },
-  shard: { position: 'absolute', borderRadius: 3 },
   barBox: { justifyContent: 'flex-end', alignItems: 'center' },
   bar: { borderRadius: 12, borderCurve: 'continuous', transformOrigin: 'bottom', overflow: 'hidden', justifyContent: 'flex-end' },
   barLabel: { textAlign: 'center' },
@@ -273,5 +254,5 @@ export const kit = StyleSheet.create({
   darkDock: { backgroundColor: deep.low },
   darkNav: { backgroundColor: '#0F2A2B', boxShadow: '0 0 0 1px #FFFFFF14' },
 });
-/** Two-tone, so it shows on paper, evergreen and marigold alike. */
+/** Two-tone, so it shows on light, spruce and honey alike. */
 export const focusRing = `:focus-visible:not([tabindex='-1']) { outline: 3px solid ${color.done} !important; outline-offset: 2px; box-shadow: 0 0 0 7px ${color.ink} !important; } [tabindex='-1'] { outline: none; }`;

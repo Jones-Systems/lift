@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Image, PanResponder, Pressable, ScrollView, View } from 'react-native';
+import { Image, PanResponder, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
@@ -12,6 +12,7 @@ import { count } from '../progress/records';
 import { previous } from '../training/progress';
 import { setFieldLabels, shownLoad } from '../weight';
 import { displayNumber } from '../wheel/model';
+import { Figure, hasFigure } from './Figure';
 import { Icon } from './Icon';
 import { Stepper, useGuard, useShort, useSoft } from './Movement';
 import { Arrive, Squeeze } from './motion';
@@ -19,7 +20,7 @@ import { pictures } from './pictures';
 import { color, deep, s, spring } from './tokens';
 import { setLine, setsOf } from './Track';
 import { Action, pending, T, useLayout } from './ui';
-import { beat, glow, sizes, w, words } from './workout.tokens';
+import { beat, glow, sizes, tallHeight, w, words } from './workout.tokens';
 
 /** Breathing in and out, a little longer on the way out. The words and the light share one beat. */
 function useBreath(still: boolean) {
@@ -115,8 +116,8 @@ export type Up = { move: Move; number: number; numbers: Draft };
 export type Ease = { load?: number; reps?: number };
 
 /** What comes after this rest. The picture opens it; its weight and reps can be changed right here. */
-function Next({ j, up, ease, ahead, hold, reason }: {
-  j: Journey; up: Up; ease(change: Ease): void; ahead(): void; hold(open: boolean): void; reason?: string;
+function Next({ j, up, bare, ease, ahead, hold, reason }: {
+  j: Journey; up: Up; /** The person already stands above. */ bare: boolean; ease(change: Ease): void; ahead(): void; hold(open: boolean): void; reason?: string;
 }) {
   const { move, number, numbers } = up;
   const { unit } = j.data.prefs;
@@ -130,7 +131,7 @@ function Next({ j, up, ease, ahead, hold, reason }: {
     <Squeeze accessibilityRole="button" onPress={ahead} style={w.nextHead}
       accessibilityLabel={`Preview ${move.name} set ${number} of ${move.sets}, ${setLine(numbers, move, unit)}`}
       accessibilityHint="See the exercise while the rest keeps going.">
-      <Picture move={move} />
+      {!bare && <Picture move={move} />}
       <View style={s.fill}>
         <T kind="small" style={soft}>Next, set {number} of {move.sets}</T>
         <T kind="label">{move.name}</T>
@@ -160,7 +161,8 @@ export function RestView({ j, run, rest, up, over, skip, back, ahead, ease, hold
   const { move } = up;
   const place = setsOf(run.session, rest.move).findIndex(set => set.id === rest.entry.id) + 1;
   const line = over ? move.name : standing(j, run, rest, up);
-  const guard = useGuard(rest.entry.id);
+  // Only a leftover tap from logging is ignored; coming back from a look around is not.
+  const guard = useGuard(rest.entry.id, rest.total - rest.seconds <= 1);
   const go = useRef({ back, ahead });
   go.current = { back, ahead };
   const swipe = useRef(PanResponder.create({
@@ -174,11 +176,14 @@ export function RestView({ j, run, rest, up, over, skip, back, ahead, ease, hold
   const { inhale, at } = useBreath(useReduceMotion() || rest.paused || over);
   const short = useShort();
   const [centre, setCentre] = useState(0);
+  const { large } = useLayout();
+  const person = move.movement, tall = useWindowDimensions().height >= tallHeight && !large && hasFigure(person);
   return <View style={w.rest}>
     {centre > 0 && <BreathLight at={at} top={centre} />}
     <ScrollView testID="tempo-workout" style={s.scroll} contentContainerStyle={w.restBody} showsVerticalScrollIndicator={false}
       contentInsetAdjustmentBehavior="never" keyboardShouldPersistTaps="handled">
       <View style={[w.breath, short && w.breathShort]} {...swipe.panHandlers} onLayout={({ nativeEvent: { layout } }) => setCentre(layout.y + layout.height / 2)}>
+        {tall && <Figure movement={person} name="Resting" breathe turn={false} style={w.person} />}
         <Clock rest={rest} over={over ? up.number : null} line={line} inhale={inhale} />
       </View>
       <View style={w.logged}>
@@ -192,7 +197,7 @@ export function RestView({ j, run, rest, up, over, skip, back, ahead, ease, hold
         </Squeeze>
         {!over && <Action kind="chip" label="Undo" hint="Takes this set back out." onPress={rest.undo} reason={reason} />}
       </View>
-      <Next j={j} up={up} ease={ease} ahead={guard(ahead)} hold={hold} reason={reason} />
+      <Next j={j} up={up} bare={tall} ease={ease} ahead={guard(ahead)} hold={hold} reason={reason} />
     </ScrollView>
     <View style={[w.restFoot, { paddingBottom: Math.max(sizes.swipe, insets.bottom) }]}>
       {!over && <Squeeze accessibilityRole="button" accessibilityLabel={rest.paused ? 'Resume rest' : 'Pause rest'}
@@ -205,13 +210,4 @@ export function RestView({ j, run, rest, up, over, skip, back, ahead, ease, hold
         <T kind="label">+15 s</T></Squeeze>}
     </View>
   </View>;
-}
-
-/** Rest keeps counting here while someone looks around, and this is the way back to it. */
-export function RestPill({ rest, onPress }: { rest: Rest | null; onPress(): void }) {
-  const label = rest ? `Back to rest, ${clockText(rest.seconds)} left` : 'Rest is over. On to the next set';
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [w.pill, !rest && w.pillDone, pressed && s.pressed]}>
-    <Icon name={rest ? 'back' : 'next'} size={18} tint={rest ? deep.ink : color.ink} />
-    <T kind="label" style={[s.tabular, !rest && { color: color.ink }]}>{rest ? (rest.paused ? 'Rest paused ' : 'Rest ') + clockText(rest.seconds) : 'Rest is over. Next set'}</T>
-  </Pressable>;
 }

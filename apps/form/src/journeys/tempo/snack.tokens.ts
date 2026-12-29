@@ -36,16 +36,21 @@ export const k = StyleSheet.create({
   key: { ...round, ...center, width: 60, height: 60, backgroundColor: deep.cardStrong },
   main: { flex: 1 },
 
+  // Numbers stand on light, as they do in a workout.
+  panel: { paddingTop: 12, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderCurve: 'continuous', backgroundColor: color.ground },
+  panelShort: { paddingTop: 6 },
+  keyLight: { backgroundColor: color.neutral },
   sets: { flexGrow: 0 },
-  setRow: { flexDirection: 'row', flexGrow: 1, gap: 8, paddingHorizontal: 22, paddingVertical: 6 },
-  set: { flexGrow: 1, flexBasis: 0, minWidth: 104, minHeight: 58, justifyContent: 'center', borderRadius: 20, borderCurve: 'continuous', paddingHorizontal: 14, paddingVertical: 7,
-    backgroundColor: deep.card, borderWidth: 2, borderColor: '#FFFFFF00' },
-  setNow: { borderColor: deep.honey },
-  setDone: { backgroundColor: deep.cardStrong },
+  setRow: { flexDirection: 'row', flexGrow: 1, gap: 8, paddingHorizontal: 22, paddingVertical: 4 },
+  set: { flexGrow: 1, flexBasis: 0, minWidth: 124, minHeight: 60, justifyContent: 'center', borderRadius: 20, borderCurve: 'continuous', paddingHorizontal: 14, paddingVertical: 7,
+    backgroundColor: color.neutral, borderWidth: 2, borderColor: color.neutral },
+  setDone: { backgroundColor: color.limeSoft, borderColor: color.limeSoft },
+  setNow: { borderColor: color.action },
+  setInk: { color: color.limeInk },
   setHead: { ...row, gap: 6 },
-  setAdd: { flexGrow: 0, flexBasis: 'auto', minWidth: 74, alignItems: 'center' },
+  setAdd: { flexGrow: 0, flexBasis: 'auto', minWidth: 68, alignItems: 'center' },
   fields: { paddingHorizontal: 22 },
-  note: { ...row, justifyContent: 'space-between', gap: 8, minHeight: 48, paddingHorizontal: 22 },
+  note: { ...row, justifyContent: 'space-between', gap: 8, minHeight: 48, paddingLeft: 24, paddingRight: 12 },
 
   leave: { gap: 8 },
 
@@ -89,11 +94,12 @@ export const k = StyleSheet.create({
   askKeys: { ...row, flexWrap: 'wrap', gap: 10 },
 
   // The invitation on Today.
-  offer: { marginHorizontal: 22, marginTop: 14 },
-  offerMain: { ...row, gap: 14, paddingLeft: 20, paddingRight: 12, paddingTop: 14, paddingBottom: 6 },
-  offerText: { flex: 1, minWidth: 0, gap: 1 },
-  offerGo: { ...round, ...center, width: 52, height: 52, backgroundColor: deep.cardStrong },
-  offerMore: { ...row, alignSelf: 'flex-start', minHeight: 48, gap: 6, paddingHorizontal: 20 },
+  offer: { ...row, marginHorizontal: 22, marginTop: 14, minHeight: 80, paddingRight: 12 },
+  // The words open the choices; the round button starts the one that is named.
+  offerWords: { flex: 1, minWidth: 0, justifyContent: 'center', minHeight: 80, paddingLeft: 20, paddingRight: 10, paddingVertical: 10, gap: 2 },
+  offerHead: { ...row, gap: 12 },
+  offerMore: { ...row, gap: 2 },
+  offerGo: { ...round, ...center, width: 56, height: 56, backgroundColor: deep.cardStrong },
 });
 
 export const r = StyleSheet.create({

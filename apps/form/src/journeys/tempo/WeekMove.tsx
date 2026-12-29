@@ -18,16 +18,15 @@ const horizon = 28;
 
 /** Where the workout is now and where it goes, in the same words as the week above. */
 function Route({ from, to }: { from: string; to: string }) {
-  const parts = { weekday: 'short', month: 'short', day: 'numeric' } as const;
   return <View style={k.route} accessible accessibilityLiveRegion="polite" accessibilityLabel={`From ${dayText(from)} to ${dayText(to)}`}>
     <View>
       <T kind="small" style={s.muted}>From</T>
-      <T kind="value" style={s.muted}>{dayText(from, parts)}</T>
+      <T kind="value" style={s.muted}>{dayNumber(from)}</T>
     </View>
     <Icon name="next" size={24} tint={color.muted} />
     <Arrive key={to} from="left">
       <T kind="small" style={s.muted}>To</T>
-      <T kind="value">{dayText(to, parts)}</T>
+      <T kind="value">{dayNumber(to)}</T>
     </Arrive>
   </View>;
 }

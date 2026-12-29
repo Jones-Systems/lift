@@ -124,7 +124,13 @@ function step(run: Run, act: Act): Run {
       const next = { ...now, targets, marks: run.marks.filter(mark => !same(mark, spot)), draft: {}, note: { text: `Set ${spot.n} removed.`, before: keep(run) } };
       return last ? { ...next, spot: { at: spot.at, n: targets[spot.at] } } : { ...next, phase: 'work', left: work };
     }
-    case 'undo': return run.note ? { ...now, ...run.note.before, draft: {}, note: null } : now;
+    case 'undo': {
+      if (!run.note) return now;
+      const { before } = run.note, was = markAt(run, before.spot), had = before.marks.some(mark => same(mark, before.spot));
+      // Taking back a set keeps its numbers ready, so nothing has to be entered twice.
+      const draft = was && !had ? { reps: was.reps ?? undefined, kg: was.kg ?? undefined } : {};
+      return { ...now, ...before, draft, note: null };
+    }
   }
 }
 

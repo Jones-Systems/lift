@@ -22,6 +22,15 @@ export function Quiet({ label, icon, onPress, hint, style }: { label: string; ic
   </Squeeze>;
 }
 
+/** A small mark that settles into place when it first appears. */
+export function Land({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const quiet = useReduceMotion();
+  const at = useSharedValue(quiet ? 1 : 0.3);
+  useEffect(() => { at.value = quiet ? 1 : withSpring(1, spring.snap); }, [at, quiet]);
+  const grow = useAnimatedStyle(() => ({ transform: [{ scale: at.value }] }));
+  return <Animated.View style={[style, grow]}>{children}</Animated.View>;
+}
+
 export function Track({ on }: { on: boolean }) {
   const light = useTone() === 'light';
   const quiet = useReduceMotion();

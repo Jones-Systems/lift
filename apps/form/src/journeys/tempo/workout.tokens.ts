@@ -1,4 +1,4 @@
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { color, deep } from './tokens';
 
 const row = { flexDirection: 'row', alignItems: 'center' } as const;
@@ -9,6 +9,8 @@ const all = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as co
 
 /** Below this window height the workout tightens so a set can be logged without scrolling. */
 export const shortHeight = 720;
+/** From this window height the person has room to stand and breathe above the rest clock. */
+export const tallHeight = 800;
 export const sizes = {
   mark: 44, markNow: 52, markTight: 36, markNowTight: 44, step: 13, stepTight: 9, stepTall: 5, gap: 4, gapTight: 3,
   swipe: 16, travel: 44, still: 6, reach: { top: 6, bottom: 6, left: 3, right: 3 },
@@ -29,7 +31,8 @@ export const beat = { inhale: 4000, exhale: 5600, line: 15, last: 10, second: 10
 export const glow = { tint: color.limeSoft, core: 0.34, mid: 0.15, still: 0.88 };
 
 export const w = StyleSheet.create({
-  shell: { flex: 1, overflow: 'hidden' },
+  // Clipped rather than hidden, so nothing lowered out of view can ever scroll the page.
+  shell: { flex: 1, overflow: 'hidden', ...(Platform.OS === 'web' && { overflow: 'clip' } as object) },
   top: { paddingHorizontal: 22, zIndex: 4 },
   body: { flex: 1, minHeight: 0 },
   bar: { ...row, justifyContent: 'space-between', minHeight: 62, gap: 8 },
@@ -86,10 +89,9 @@ export const w = StyleSheet.create({
   panel: { zIndex: 3, backgroundColor: color.ground, borderTopLeftRadius: 32, borderTopRightRadius: 32, borderCurve: 'continuous', paddingTop: 14,
     boxShadow: '0 -8px 30px 0 #0B252638' },
   panelShort: { paddingTop: 10 },
-  /** The panel continues past the bottom edge, so moving it never shows a gap. */
-  panelTail: { position: 'absolute', left: 0, right: 0, bottom: -120, height: 121, backgroundColor: color.ground },
   panelScroll: { flexGrow: 0, flexShrink: 1 },
   panelBody: { paddingHorizontal: 22, paddingBottom: 4 },
+  choose: { ...row, gap: 14 }, chooseTall: { gap: 2 },
   panelFoot: { paddingHorizontal: 22, paddingTop: 8, gap: 2 },
 
   chips: { marginHorizontal: -22, flexGrow: 0 },
@@ -135,8 +137,6 @@ export const w = StyleSheet.create({
   veiled: { opacity: 0 },
   panelNote: { textAlign: 'center', paddingTop: 8 },
 
-  pill: { alignSelf: 'flex-start', ...row, ...round, gap: 8, minHeight: 48, paddingLeft: 12, paddingRight: 18, backgroundColor: deep.cardStrong },
-  pillDone: { backgroundColor: deep.honey },
 
   rest: { ...all, zIndex: 2 },
   restBody: { flexGrow: 1, paddingHorizontal: 22, paddingBottom: 8, gap: 12 },
@@ -146,6 +146,7 @@ export const w = StyleSheet.create({
   glow: { position: 'absolute', left: '50%', marginLeft: -sizes.glow / 2, marginTop: -sizes.glow / 2 },
   glowDone: { top: '34%' },
   time: { textAlign: 'center' },
+  person: { alignSelf: 'stretch', flexGrow: 0, flexShrink: 1, flexBasis: 200, minHeight: 0, marginHorizontal: -22 },
   roundKey: { ...round, ...center, minWidth: 60, minHeight: 60, paddingHorizontal: 10, backgroundColor: deep.cardStrong },
   logged: { ...row, minHeight: 52, gap: 4 },
   loggedText: { ...row, flex: 1, minWidth: 0, minHeight: 52, gap: 12 },

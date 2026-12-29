@@ -89,7 +89,7 @@ function WeekDays({ j, calendar }: { j: Journey; calendar: Calendar }) {
   const undo = !!calendar.undo && !!last && <View style={[k.undo, !here && k.undoLoose]}>
     <T kind="detail" accessibilityLiveRegion="polite" style={s.shrink}>{spelled(last)}</T>
     <Squeeze accessibilityRole="button" accessibilityLabel="Undo last schedule change" accessibilityState={{ disabled: calendar.busy }} aria-disabled={calendar.busy}
-      onPress={() => { if (!calendar.busy) calendar.undo?.(); }} style={[s.button, s.chip]}>
+      onPress={() => { if (calendar.busy) return; calendar.undo?.(); travel(0); if (here && last.kind === 'move') select(last.fromDate); }} style={[s.button, s.chip]}>
       <Icon name="replay" size={18} tint={color.action} /><T kind="small" style={s.accent}>Undo</T>
     </Squeeze>
   </View>;
@@ -138,7 +138,7 @@ function WeekDays({ j, calendar }: { j: Journey; calendar: Calendar }) {
 
       {!!others.length && <>
         <T kind="sub" accessibilityRole="header" style={k.also}>Also this week</T>
-        <View style={k.others}>{others.map((item, i) => <Arrive key={item.iso} index={i + 1} style={s.expand}>
+        <View style={k.others}>{others.map((item, i) => <Arrive key={item.iso} index={i + 1} style={k.otherSlot}>
           <OtherDay day={item} status={statusOf(item, today)} time={timeOf(item.iso)} open={() => { show(week.days.indexOf(item)); scroll.current?.scrollTo({ y: 0, animated: !j.quiet }); }} />
         </Arrive>)}</View>
       </>}

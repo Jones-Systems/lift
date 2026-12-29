@@ -1,6 +1,7 @@
 import React from 'react';
 import { Image, View } from 'react-native';
 import type { Journey } from '../model';
+import { Credit } from './Credit';
 import { Icon } from './Icon';
 import { Arrive, Squeeze } from './motion';
 import { pictures } from './pictures';
@@ -47,5 +48,6 @@ export function SnackChoose({ j, start, back, reminders }: { j: Journey; start(p
         <View style={k.play}><Icon name="play" size={18} tint={deep.ink} /></View>
       </Squeeze>
     </Arrive>)}</View>
+    <Credit />
   </Page>;
 }

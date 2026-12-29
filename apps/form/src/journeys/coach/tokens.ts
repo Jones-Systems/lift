@@ -2,7 +2,6 @@ import { Platform, StyleSheet } from 'react-native';
 import type { Direction } from '../port';
 import { d, faceFor, fonts, palettes } from '../shared/tokens';
 
-export const decorativeBands = 2;
 
 function styles(variant: Direction) {
   const p = palettes[variant];

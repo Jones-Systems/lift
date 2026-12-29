@@ -13,11 +13,12 @@ import { SourceFields } from '../shared/SourceFields';
 import { nextDraft } from '../training/progress';
 import { shownLoad } from '../weight';
 import { OnLight } from './Ground';
+import { clockText } from '../dates';
 import { Constraints, Cue, Fields, FigureStage, HowTo, useGuard, useShort } from './Movement';
 import { Arrive } from './motion';
 import { PauseSheet, type Help } from './Pause';
 import { useScreenName } from './report';
-import { Glow, RestPill, RestView, type Ease, type Up } from './Rest';
+import { Glow, RestView, type Ease, type Up } from './Rest';
 import { Tally } from './Sets';
 import { useStage } from './stage';
 import { targetsFor, useExtras } from './store';
@@ -151,7 +152,6 @@ function Panel({ on, children }: { on: boolean; children: ReactNode }) {
   const moving = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - at.value) * (tall.value + 40) }] }));
   return <Animated.View {...hush(on)} onLayout={({ nativeEvent: { layout } }) => { tall.value = layout.height; }}
     style={[w.panel, short && w.panelShort, { maxHeight: height * (large ? sizes.panelLarge : sizes.panel) }, moving, away(gone)]}>
-    <View style={w.panelTail} />
     <OnLight>{children}</OnLight>
   </Animated.View>;
 }
@@ -164,6 +164,12 @@ function Inside({ children, footer }: { children: ReactNode; footer: ReactNode }
       contentInsetAdjustmentBehavior="never" keyboardShouldPersistTaps="handled">{children}</ScrollView>
     <View style={[w.panelFoot, { paddingBottom: Math.max(short ? 10 : sizes.swipe, insets.bottom) }]}>{footer}</View>
   </>;
+}
+
+/** The main button, with a quieter choice beside it, so the panel keeps its height whatever it is for. */
+function Choose({ side, children }: { side?: ReactNode; children: ReactNode }) {
+  const { large } = useLayout();
+  return <View style={large ? w.chooseTall : w.choose}>{!!side && !large && side}<View style={!large && s.fill}>{children}</View>{!!side && large && side}</View>;
 }
 
 /** One quiet line under the numbers: the last time, or a change that was just made. */
@@ -217,14 +223,12 @@ function LogPanel({ j, run, up, on, shown, swapped, planned, ask, note, setNote 
       undo: () => { ask(move, later + 1, { reps: was.reps, ...(was.kg !== null && { load: shownLoad(was.kg, unit) }) }); } });
     setPlan(null);
   };
-  return <Inside footer={ahead ? <>
+  return <Inside footer={ahead ? <Choose side={<Action label={`Back to set ${place + 1}`} kind="link" onPress={() => setPlan(null)} />}>
     <Action testID="primary" icon="check" label={`Save set ${ahead.place + 1}`} onPress={keep} />
-    <Action label={`Back to set ${place + 1}`} kind="link" onPress={() => setPlan(null)} />
-  </> : <>
+  </Choose> : <Choose side={editing && <Action label="Cancel edit" kind="link" onPress={run.cancelEdit} />}>
     <Action testID="primary" icon="check" label={editing ? 'Save changes' : `Log set ${run.number}`} reason={reason ?? (on && !run.canSave ? invalid : undefined)}
       onPress={guard(save)} />
-    {editing && <Action label="Cancel edit" kind="link" onPress={run.cancelEdit} reason={reason} />}
-  </>}>
+  </Choose>}>
     <BlockReminder j={j} />
     <SetChips j={j} session={session} move={same ? move : shown} now={now} planned={later => planned(move, later)} onAll={() => j.go('sets')}
       onLogged={entry => { if (!reason) { setPlan(null); setNote(undefined); run.edit(entry); } }}
@@ -243,14 +247,16 @@ function LogPanel({ j, run, up, on, shown, swapped, planned, ask, note, setNote 
 }
 
 /** The coming set, open to a look and a change while rest keeps counting. */
-function AheadPanel({ j, run, up, planned, change, skip }: {
-  j: Journey; run: Training; up: Up; planned: ReturnType<typeof usePlanned>['planned']; change(next: Ease): void; skip(): void;
+function AheadPanel({ j, run, rest, up, planned, change, skip, close }: {
+  j: Journey; run: Training; rest: Rest; close(): void; up: Up; planned: ReturnType<typeof usePlanned>['planned']; change(next: Ease): void; skip(): void;
 }) {
   const { move, number, numbers } = up;
   const { unit } = j.data.prefs;
   const reason = pending(j.data);
   const load = numbers.kg === null ? null : shownLoad(numbers.kg, unit), reps = numbers.reps ?? 1;
-  return <Inside footer={<Action testID="primary" icon="play" label={`Start set ${number} now`} onPress={skip} reason={reason} />}>
+  return <Inside footer={<Choose side={<Action kind="secondary" icon="back" label={'Rest ' + clockText(rest.seconds)} hint="Goes back to the rest screen." onPress={close} />}>
+    <Action testID="primary" label={`Start set ${number}`} onPress={skip} reason={reason} />
+  </Choose>}>
     <SetChips j={j} session={run.session} move={move} now={{ place: setsOf(run.session, move).length, numbers }} planned={place => planned(move, place)}
       onLogged={entry => { if (!reason) run.edit(entry); }} />
     {!move.kind.startsWith('source-') && <Fields move={move} unit={unit} weight={load} reps={reps} reason={reason}
@@ -277,12 +283,11 @@ function BackPanel({ j, run, entry, move, close, look, setNote }: {
     close();
   };
   const remove = () => { close(); if (run.rest?.entry.id === entry.id) run.rest.undo(); else run.remove(entry); };
-  return <Inside footer={<>
+  return <Inside footer={<Choose side={<Action label="Remove set" kind="link" onPress={remove} reason={reason} />}>
     {changed ? <Action label="Save changes" icon="check" testID="primary" onPress={save} reason={reason} />
       : source ? <Action label="Change this set" testID="primary" onPress={() => { close(); run.edit(entry); }} reason={reason} />
-        : <Action label={run.rest ? 'Back to rest' : 'On to the next set'} testID="primary" onPress={close} />}
-    <Action label="Remove this set" kind="link" onPress={remove} reason={reason} />
-  </>}>
+        : <Action label={run.rest ? 'Back to rest, ' + clockText(run.rest.seconds) : 'Next set'} testID="primary" onPress={close} />}
+  </Choose>}>
     <SetChips j={j} session={run.session} move={move} now={{ place, numbers, editing: changed }} planned={() => ({ reps: move.reps ?? 0, kg: move.kg })} onLogged={look} />
     {!source && <Fields move={move} unit={unit} weight={load} reps={reps} changeLoad={setLoad} changeReps={setReps} reason={reason} />}
   </Inside>;
@@ -482,7 +487,6 @@ export function Workout({ j }: { j: Journey }) {
     </View>
     <View style={w.body}>
       <Upper on={!whole}>
-        {(mode === 'back' || mode === 'ahead') && <RestPill rest={rest} onPress={close} />}
         <Arrive key={shown.key}>
           <View style={[w.name, short && w.nameShort]}>
             <T testID="heading" accessibilityRole="header" kind={short ? 'sub' : 'title'} style={w.nameText}>{shown.name}</T>
@@ -493,7 +497,7 @@ export function Workout({ j }: { j: Journey }) {
         </Arrive>
         <FigureStage j={j} move={shown} still={whole} foot={<Constraints j={j} move={shown} />} />
       </Upper>
-      {mode === 'rest' && resting && <RestView key={resting.entry.id} j={j} run={run} rest={resting} up={up} over={!rest} skip={skip} hold={hold}
+      {mode === 'rest' && resting && <RestView key={resting.entry.id} j={j} run={run} rest={rest ? { ...rest, undo: () => { setNote(undefined); rest.undo(); } } : resting} up={up} over={!rest} skip={skip} hold={hold}
         ease={change => { ask(up.move, up.numbers.number, change); }} back={() => setLook({ at: 'back', id: resting.entry.id })} ahead={() => setLook({ at: 'ahead' })} />}
       {mode === 'done' && <Done j={j} run={run} last={landed && landedMove ? { entry: landed, move: landedMove } : undefined} undo={() => {
         if (!landed || !landedMove) return;
@@ -503,7 +507,7 @@ export function Workout({ j }: { j: Journey }) {
       <Panel on={!whole && !turning}>
         {mode === 'back' && behind && behindMove ? <BackPanel key={behind.id} j={j} run={run} entry={behind} move={behindMove} close={close} setNote={setNote}
           look={entry => setLook({ at: 'back', id: entry.id })} />
-          : mode === 'ahead' ? <AheadPanel j={j} run={run} up={up} planned={planned} skip={skip} change={change => { ask(up.move, up.numbers.number, change); }} />
+          : mode === 'ahead' && rest ? <AheadPanel j={j} run={run} rest={rest} close={close} up={up} planned={planned} skip={skip} change={change => { ask(up.move, up.numbers.number, change); }} />
             : <LogPanel j={j} run={run} up={up} on={!whole && !turning} shown={shown} swapped={swapped.current} planned={planned} ask={ask}
               note={note} setNote={setNote} />}
       </Panel>

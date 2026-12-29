@@ -155,7 +155,7 @@ export function Hero({ j, plan }: { j: Journey; plan: Routine }) {
           <T kind="label" style={s.honey}>{kicker}</T>
         </View>
         <T kind="display" testID="session" style={nameFace(title, column, scale, tight || short)}>{title}</T>
-        <T kind="label" style={[!tight && s.top8, t.heroFacts]}>{saved ? `${count(saved.sets.length, 'set')} · ${minutes(saved) || '<1'} min`
+        <T kind="label" style={[!tight && t.factsTop, t.heroFacts]}>{saved ? `${count(saved.sets.length, 'set')} · ${minutes(saved) || '<1'} min`
           : `${plan.minutes} min · ${count(plan.moves.length, 'exercise')}`}</T>
         {!!follow && !tight && <T kind="detail" style={[s.soft, t.heroFacts]}>{follow}</T>}
       </View>

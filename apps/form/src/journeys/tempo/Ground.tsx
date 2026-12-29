@@ -26,13 +26,16 @@ export function Light({ tone }: { tone: ToneName }) {
     <Rect width="100%" height="100%" fill={'url(#' + id + ')'} />
   </Svg>;
 }
-/** The room behind every page. Going from planning to moving lowers the light instead of cutting to another colour. */
+/**
+ * The room behind every page. Going from planning to moving lowers the light instead of cutting
+ * to another colour, quickly enough that the new page's words are readable at once.
+ */
 export function Ground({ tone }: { tone: ToneName }) {
   const quiet = useReduceMotion();
   const at = useSharedValue(tone === 'deep' ? 1 : 0);
   useEffect(() => {
     const to = tone === 'deep' ? 1 : 0;
-    at.value = quiet ? to : withTiming(to, { duration: 320, easing: Easing.inOut(Easing.quad) });
+    at.value = quiet ? to : withTiming(to, { duration: 110, easing: Easing.out(Easing.quad) });
   }, [at, quiet, tone]);
   const evening = useAnimatedStyle(() => ({ opacity: at.value }));
   return <Animated.View style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

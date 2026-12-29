@@ -37,7 +37,7 @@ export function useCarry(j: Journey, days: Day[], land: (index: number) => void)
   const [refused, refuse] = useState(false);
   const shut = (day: Day) => day.done || day.iso < today;
   const aim = held && days[held.to], name = aim && dayNumber(aim.iso);
-  const words = refused ? 'Nothing moved. Choose a day from today on.' : !held || !aim ? '' : held.from === held.to ? `Slide ${name} to another day`
+  const words = refused ? 'Nothing moved. Pick today or later.' : !held || !aim ? '' : held.from === held.to ? `Slide ${name} to another day`
     : aim.done ? name + ' is already done' : shut(aim) ? name + ' has passed' : aim.planned ? 'Swap with ' + name : 'Move to ' + name;
   const carry: Carry | undefined = sample && schedule ? {
     can: day => statusOf(day, today) === 'planned' && !schedule.busy,
@@ -81,8 +81,8 @@ function Detail({ j, day, status, snack, back }: { j: Journey; day: Day; status:
         : past ? 'Nothing was planned.' : 'Nothing planned.';
   const actions = !!here || change || status === 'missed' || day.today && !!data.sample || !data.sample;
   const time = planned?.time && planned.time.kind !== 'any' ? ' · ' + timeText(planned.time) : '';
-  return <Unfold>
-    <View style={[s.deepCard, t.detail]} accessibilityLiveRegion="polite">
+  return <Unfold style={[s.deepCard, t.detail]}>
+    <View style={t.detailBody} accessibilityLiveRegion="polite">
       <View style={t.detailText}>
         <T kind="small" style={s.soft}>{dayText(day.iso)}{time}</T>
         {status !== 'done' && <>

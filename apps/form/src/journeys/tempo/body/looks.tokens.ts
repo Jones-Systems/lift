@@ -7,7 +7,7 @@ export type Look = {
   rim: string; shadow: string; steel: string; plate: string; bench: string; wood: string;
 };
 const wear = {
-  eye: '#2E2420', white: '#EDE6DE', top: '#E3DACA', trim: '#CFC4B1', trousers: '#6F838B', sock: '#E9E3D8', shoe: '#3E4A4D', sole: '#E4DFD5',
+  eye: '#2E2420', white: '#EDE6DE', top: '#E3DACA', trim: '#CFC4B1', trousers: '#6F838B', sock: '#E9E3D8', shoe: '#3E4A4D', sole: '#A3A49D',
   shade: '#8B7F86', rim: '#F6EFE2', shadow: '#0A1E20', steel: '#B9C0C0', plate: '#3A4748', bench: '#59696C', wood: '#C3A57F',
 };
 /** Three adults. Each movement keeps its own demonstrator, so the person never changes in the middle of an exercise. */

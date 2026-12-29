@@ -6,6 +6,7 @@ import { EXERCISE_FILES } from '../../../features/shared/figure3d/exercises';
 import { add, mul, rotate, sub, turn, type Quat, type Vec } from '../../../features/shared/figure3d/math';
 import { compileTrack, STRIDE, type Track } from '../../../features/shared/figure3d/track';
 import type { Movement } from '../../athlete/contract';
+import { compileFloor } from './floor';
 import type { Person } from './looks.tokens';
 import { arms, feet, mat } from './stances.tokens';
 
@@ -132,6 +133,9 @@ const builds: Partial<Record<Movement, Build>> = {
     const track = compileTrack(body, file('split-squat', from('reverse-lunge'), { load: none }));
     return { track, person: 'one', view: [1.05, 0.12], blocks: [], bells: empty };
   },
+  'glute-bridge': body => ({ track: compileFloor(body, 'glute-bridge'), person: 'three', view: [1.15, 0.24], blocks: [], bells: empty }),
+  'dead-bug': body => ({ track: compileFloor(body, 'dead-bug'), person: 'one', view: [1.1, 0.3], blocks: [], bells: empty }),
+  'forearm-plank': body => ({ track: compileFloor(body, 'forearm-plank'), person: 'two', view: [1.12, 0.18], blocks: [], bells: empty }),
 };
 export function createScenes(body: Body) {
   const made = new Map<Movement, Scene>();

@@ -10,7 +10,7 @@ import { SampleHome, type Recovery } from './sample';
 import { Action, Appearance, Choice, Copy, Link, Screen, Well } from './shared/ui';
 import { Icon } from './shared/Icon';
 import { palettes, s, veil } from './shared/tokens';
-import { Bands } from './tempo/Bands';
+import { Cover } from './tempo/Cover';
 import { previewSeed } from './tempo/preview';
 
 function ProfileRecovery({ state, back, variant }: { state: Recovery; back?: () => void; variant: Direction }) {
@@ -61,7 +61,7 @@ function Option({ variant, choose }: { variant: Direction; choose(): void }) {
       onPress={choose} testID={'choose-' + variant} style={({ pressed }) => [s.option, pressed && s.pressed]}>
       <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
         style={[s.shade, fullText && s.quietArt]}>
-        {harbor ? <HarborCover /> : <View style={s.loop}><Bands days={3} quiet /></View>}
+        {harbor ? <HarborCover /> : <View style={s.loop}><Cover /></View>}
       </View>
       <View style={s.optionContent}>
         <View style={[!fullText && s.chooserText, s.close]}>

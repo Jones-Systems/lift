@@ -8,7 +8,7 @@ import type { Entry, Routine } from '../port';
 import { count } from '../progress/records';
 import { aims, routineFor } from '../sample/routine';
 import { Credit } from './Credit';
-import { Icon } from './Icon';
+import { Icon, type SymbolName } from './Icon';
 import { Arrive, Squeeze } from './motion';
 import { planMotion, planStyle as p, step } from './plan.tokens';
 import { alternatives, useChanges } from './PlanChanges';
@@ -30,6 +30,15 @@ function Facts({ plan }: { plan: Routine }) {
     <View style={p.fact}><Icon name="bell" size={18} /><T kind="label">{count(plan.moves.length, 'exercise')}</T></View>
     <View style={p.fact}><Icon name="check" size={18} tint={color.action} /><T kind="label">{count(sets(plan), 'set')}</T></View>
   </View>;
+}
+
+function Go({ icon, label, onPress, reason, open }: { icon: SymbolName; label: string; onPress(): void; reason?: string; open?: boolean }) {
+  return <Squeeze accessibilityRole="button" accessibilityLabel={label} accessibilityHint={reason} accessibilityState={{ disabled: !!reason, expanded: open }}
+    aria-disabled={!!reason} aria-expanded={open} onPress={() => { if (!reason) onPress(); }} style={p.go}>
+    <Icon name={icon} size={20} tint={reason ? color.plan : color.action} />
+    <View style={s.fill}><T kind="label" style={reason && s.muted}>{label}</T>{reason && <T kind="small" style={s.muted}>{reason}</T>}</View>
+    {!reason && <Icon name={open === undefined ? 'next' : open ? 'up' : 'down'} size={18} tint={color.muted} />}
+  </Squeeze>;
 }
 
 function when(day: PlanDay, logged: number | null) {
@@ -175,11 +184,11 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
       {!editing && <Glide style={[p.slot, p.week]}>
         <T kind="sub" accessibilityRole="header">Your week</T>
         <T style={s.muted}>{aims[sample.setup.aim]} · {j.week.days.filter((_, i) => sample.setup.days.includes(i + 1)).map(item => item.name).join(', ')}</T>
-        <View style={p.links}>
-          <Action kind="chip" icon="edit" label="Edit weekly plan" onPress={() => j.go('setup')} reason={paused ? 'Finish this workout first.' : undefined} />
-          {day.today && !paused && plan.minutes > 5 && <Action kind="chip" icon="short" label="Shorten to 5 min" onPress={() => j.go('shorten')} />}
-          <Action kind="chip" icon="play" label="Movement library" onPress={() => j.go('library')} />
-          <Action kind="chip" icon={why ? 'up' : 'info'} label="Why this plan?" onPress={() => setWhy(value => !value)} />
+        <View style={[p.list, p.more]}>
+          <Go icon="edit" label="Edit weekly plan" onPress={() => j.go('setup')} reason={paused ? 'Finish this workout first' : undefined} />
+          {day.today && !paused && plan.minutes > 5 && <Go icon="short" label="Shorten today to 5 min" onPress={() => j.go('shorten')} />}
+          <Go icon="play" label="Movement library" onPress={() => j.go('library')} />
+          <Go icon="info" label="Why this plan?" open={why} onPress={() => setWhy(value => !value)} />
         </View>
         {why && <Unroll style={p.why}>
           <T>{shown.note ?? routineFor(sample.setup).note}</T>

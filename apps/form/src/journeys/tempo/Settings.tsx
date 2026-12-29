@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import type { Journey } from '../model';
+import { Credit } from './Credit';
 import { Icon } from './Icon';
 import { Arrive, Squeeze } from './motion';
 import { perDayText } from './ReminderPage';
@@ -105,5 +106,6 @@ export function Settings({ j }: { j: Journey }) {
         <Quiet label="Reset this sample" icon="replay" onPress={() => ask(true)} />
       </View>}
     </View>}
+    <Credit />
   </Page>;
 }
