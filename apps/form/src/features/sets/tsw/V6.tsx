@@ -25,7 +25,7 @@ export function V6({ at, seen }: VersionProps) {
         <T tone="soft" style={s.date}>{then ? 'Tuesday 9 February' : 'Progress'}</T>
         <T kind="title" size={38} header>{then ? 'Six weeks since this page' : some ? 'Your page is half written' : 'There’s nothing to compare yet'}</T>
         <T style={ks.gap}>{then ? 'The same three things, in the same room, about ten minutes. Do it when you like. Sooner than this, a change is mostly chance.' : 'Three quiet things at home, no weights. They fill one page about where you are today, and it’s only ever read next to your own next one.'}</T>
-        {then ? <Prose page={first} quiet /> : null}
+        <Prose page={first} quiet />
       </Screen>
     );
   }

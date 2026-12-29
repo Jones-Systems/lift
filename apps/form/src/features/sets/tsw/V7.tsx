@@ -6,7 +6,7 @@ import { Animated, PanResponder, StyleSheet, View } from 'react-native';
 import { loadedBy, MOVES, RACK, rackAt, type Feel, type MoveId } from './data';
 import { Arrive, Bar, Btn, Changed, ks, Round, Screen, T, Tabs, useGlide, useKit, useScreen, useWide, Wrong, type VersionProps } from './kit';
 
-type S = 'home' | 'choose' | 'after' | 'home2' | 'home3' | 'away' | 'since';
+type S = 'home' | 'choose' | 'thursday' | 'after' | 'home2' | 'home3' | 'away' | 'since';
 type Range = { lo: number; hi: number; at: number; why: string };
 type All = Record<MoveId, Range>;
 const r = (lo: number, hi: number, at: number, why = 'It’s this wide because we know nothing about you yet.'): Range => ({ lo: rackAt(lo), hi: rackAt(hi), at: rackAt(at), why });
@@ -17,7 +17,7 @@ const TOP = rackAt(30);
 
 export function V7({ at, seen }: VersionProps) {
   const { skin } = useKit(), { short, h } = useWide();
-  const [screen, go] = useScreen<S>(at === 'choose' ? 'choose' : at === 'after' || at === 'unwell' || at === 'down' ? 'after' : at === 'result' ? 'home2' : at === 'later' ? 'home3' : at === 'away' ? 'away' : at === 'since' ? 'since' : 'home', seen);
+  const [screen, go] = useScreen<S>(at === 'choose' ? 'choose' : at === 'after' || at === 'unwell' || at === 'down' ? 'after' : at === 'thursday' ? 'thursday' : at === 'result' ? 'home2' : at === 'later' ? 'home3' : at === 'away' ? 'away' : at === 'since' ? 'since' : 'home', seen);
   const [all, setAll] = useState<All>(at === 'later' || at === 'since' ? SETTLED : at === 'away' ? opened(SETTLED) : DAY_ONE), [old, setOld] = useState<All>(at === 'away' ? SETTLED : DAY_ONE), [i, setI] = useState(at === 'down' ? 1 : 0), [told, setTold] = useState<string | null>(null), [past, setPast] = useState<All | null>(null), [wrong, setWrong] = useState(at === 'unwell'), [out, setOut] = useState<readonly MoveId[]>([]);
   const list = MOVES.filter((m) => !out.includes(m.id)), m = list[Math.min(i, list.length - 1)] ?? MOVES[0], x = all[m.id], put = (p: Partial<Range>) => setAll({ ...all, [m.id]: { ...x, ...p } });
 
@@ -30,15 +30,15 @@ export function V7({ at, seen }: VersionProps) {
   const undo = () => { if (past) setAll(past); setPast(null); setTold(null); };
   const onward = (end: S) => { setTold(null); setPast(null); if (i + 1 >= list.length) { setI(0); go(end); } else setI(i + 1); };
 
-  if (screen === 'home' || screen === 'home2' || screen === 'home3') {
-    const copy = { home: ['Your first workout is Thursday', 'Nobody can tell you your weights yet. We’ll show how little we know, and you pick inside it. Each workout closes it in.'], home2: ['A little surer after one workout', 'Nothing to test. One tap after each workout is all it takes.'], home3: ['It’s been twelve weeks', 'So the ranges have opened up again and your weights have come down. Nothing you did is lost.'] }[screen];
+  if (screen === 'home' || screen === 'thursday' || screen === 'home2' || screen === 'home3') {
+    const copy = { home: ['Your first workout is Thursday', 'Nobody can tell you your weights yet. We’ll show how little we know, and you pick inside it. Each workout closes it in.'], thursday: ['How did they feel?', 'One tap for each movement you did, while it’s fresh. It takes less than a minute.'], home2: ['A little surer after one workout', 'Nothing to test. One tap after each workout is all it takes.'], home3: ['It’s been twelve weeks', 'So the ranges have opened up again and your weights have come down. Nothing you did is lost.'] }[screen];
     const show = screen === 'home3' ? opened(all) : all;
     return (
       <Screen on={screen} tabs={<Tabs on="today" />} foot={<>
-        <Btn id="tsw-go" label={screen === 'home' ? 'Pick my first weights' : screen === 'home2' ? 'Look at them again' : 'See where to start'} onPress={() => { setI(0); if (screen === 'home3') { setOld(all); setAll(opened(all)); go('away'); } else go(screen === 'home' ? 'choose' : 'since'); }} />
-        {screen === 'home' ? <Btn kind="plain" id="tsw-skip" label="Skip, take the light end of each" onPress={() => { setAll(Object.fromEntries(MOVES.map((q) => [q.id, { ...all[q.id], at: all[q.id].lo }])) as All); go('after'); }} /> : null}
+        <Btn id="tsw-go" label={screen === 'home' ? 'Pick my first weights' : screen === 'thursday' ? 'Tell us, six taps' : screen === 'home2' ? 'Look at them again' : 'See where to start'} onPress={() => { setI(0); if (screen === 'home3') { setOld(all); setAll(opened(all)); go('away'); } else go(screen === 'home' ? 'choose' : screen === 'thursday' ? 'after' : 'since'); }} />
+        {screen === 'home' ? <Btn kind="plain" id="tsw-skip" label="Skip, take the light end of each" onPress={() => { setAll(Object.fromEntries(MOVES.map((q) => [q.id, { ...all[q.id], at: all[q.id].lo }])) as All); go('thursday'); }} /> : screen === 'thursday' ? <Btn kind="plain" label="Not now, leave them wide" onPress={() => go('home2')} /> : null}
       </>}>
-        <T tone="soft" style={s.date}>{screen === 'home' ? 'Tuesday 29 December' : screen === 'home2' ? 'Thursday 31 December' : 'Tuesday 11 May'}</T>
+        <T tone="soft" style={s.date}>{screen === 'home' ? 'Tuesday 29 December' : screen === 'thursday' ? 'Thursday 31 December, after your workout' : screen === 'home2' ? 'Thursday 31 December' : 'Tuesday 11 May'}</T>
         <T kind="title" size={36} header>{copy[0]}</T><T style={ks.gap}>{copy[1]}</T>
         <View style={s.small} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{MOVES.map((q) => { const v = show[q.id], share = (n: number) => `${(n / TOP) * 100}%` as const; return <View key={q.id} style={s.sliver}><View style={[s.sliverIn, { backgroundColor: skin.wash3, bottom: share(v.lo), height: share(Math.min(TOP, v.hi) - v.lo + 0.8) }]} /></View>; })}</View>
         <View style={s.smallNames} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><T size={16} tone="soft">Squat</T><T size={16} tone="soft">taller means less sure</T><T size={16} tone="soft">Side raise</T></View>
@@ -57,12 +57,12 @@ export function V7({ at, seen }: VersionProps) {
 
   const asking = screen === 'after', away = screen === 'away';
   return (
-    <Screen pad={24} on={`${screen}`} top={<Bar onBack={() => { setTold(null); if (i > 0) setI(i - 1); else go(away ? 'home3' : 'home'); }} onWrong={() => setWrong(true)} middle={<T size={16} tone="soft">{i + 1} of {list.length}</T>} />}
+    <Screen pad={24} on={`${screen}`} top={<Bar onBack={() => { setTold(null); if (i > 0) setI(i - 1); else go(away ? 'home3' : asking ? 'thursday' : 'home'); }} onWrong={() => setWrong(true)} middle={<T size={16} tone="soft">{i + 1} of {list.length}</T>} />}
       over={<Wrong open={wrong} onClose={() => setWrong(false)} onStop={(_, place) => { setWrong(false); setI(0); if (place) setOut(loadedBy(place)); go('home2'); }} />}
       foot={<View style={s.foot}>
         {told ? <Changed text={told} onUndo={undo} /> : null}
         {asking && !told ? <View style={s.three}><Btn kind="soft" id="tsw-light" label="Easy" tone={skin.ink} style={s.third} onPress={() => feel('light')} /><Btn kind="soft" id="tsw-right" label="Right" tone={skin.ink} style={s.third} onPress={() => feel('right')} /><Btn kind="soft" id="tsw-heavy" label="Too much" tone={skin.ink} style={s.third} onPress={() => feel('heavy')} /></View>
-          : <Btn id="tsw-next" label={i + 1 >= list.length ? (asking ? 'Finish' : 'Take these to my workout') : asking ? 'Next one' : `I’ll take ${RACK[x.at]}`} onPress={() => onward(asking ? 'home2' : 'after')} />}
+          : <Btn id="tsw-next" label={i + 1 >= list.length ? (asking ? 'Finish' : 'Take these to my workout') : asking ? 'Next one' : `I’ll take ${RACK[x.at]}`} onPress={() => onward(asking ? 'home2' : 'thursday')} />}
         {asking && !told ? <Btn kind="plain" label="I didn’t do this one" onPress={() => onward('home2')} /> : null}
       </View>}>
       <Arrive on={m.id} style={s.head}><T kind="title" size={34} header>{m.name}</T><T style={s.sub}>{asking ? `You took ${RACK[x.at]}. How was it?` : `Somewhere from ${RACK[x.lo]} to ${RACK[x.hi]} pounds. ${x.why}`}</T></Arrive>

@@ -34,14 +34,14 @@ export function V9({ at, seen }: VersionProps) {
     <Screen pad={20} tabs={<Tabs on="progress" />}>
       <T kind="title" size={30} header style={s.date}>{first ? 'Your strength, 9 February' : 'Your strength'}</T>
       <Arrive style={s.block}>
-        <View style={[ks.row, ks.between]}><T kind="title" size={22}>Weights</T><T size={16} tone="soft">{tried ? `${tried} of 5 found` : 'Not known yet'}</T></View>
-        <View style={s.weights}>{ORDER.filter((x) => !out.includes(x)).map((x) => { const q = w.now[x], ok = q.known === 'tried'; return (
+        <View style={[ks.row, ks.between]}><T kind="title" size={22}>Weights</T><T size={16} tone="soft">{tried ? `${tried} of 5 found` : w.now.squat.known === 'guess' ? 'Light starts, not tried' : 'Not known yet'}</T></View>
+        <View style={s.weights}>{ORDER.filter((x) => !out.includes(x)).map((x) => { const q = w.now[x], ok = q.known !== 'open', soft = q.known === 'guess'; return (
           <Pressable key={x} testID={`tsw-move-${x}`} accessibilityRole="button" accessibilityLabel={`${move(x).name}, ${ok ? `${q.lb} pounds` : 'not known yet'}`} onPress={() => { setI(ORDER.indexOf(x)); go('ready'); }} style={({ pressed }) => [s.weight, { backgroundColor: ok ? skin.wash2 : skin.wash }, pressed && ks.pressed]}>
-            <T kind="title" size={ok ? 36 : 24} tone={ok ? 'ink' : 'soft'} lines={1}>{ok ? q.lb : 'open'}</T><T size={16} lines={1}>{{ squat: 'Squat', row: 'Row', press: 'Press', overhead: 'Overhead', raise: 'Side raise', hinge: 'Hinge' }[x]}</T>
+            <T kind="title" size={ok ? 36 : 24} tone={ok && !soft ? 'ink' : 'soft'} lines={1}>{ok ? q.lb : 'open'}</T><T size={16} lines={1}>{{ squat: 'Squat', row: 'Row', press: 'Press', overhead: 'Overhead', raise: 'Side raise', hinge: 'Hinge' }[x]}</T>
           </Pressable>
         ); })}</View>
         <Btn id="tsw-go" kind={first ? 'soft' : 'main'} label={tried === 0 ? 'Find them, about 10 minutes' : tried < 5 ? `Next: ${move(ORDER.find((x) => w.now[x].known !== 'tried' && !out.includes(x)) ?? 'squat').name.toLowerCase()}` : 'Find one again'} onPress={() => { const n = ORDER.findIndex((x) => w.now[x].known !== 'tried' && !out.includes(x)); setI(n < 0 ? 0 : n); go('ready'); }} />
-        {tried === 0 ? <Btn kind="plain" id="tsw-skip" label="Skip, let my workouts find them" onPress={() => { w.replace(Object.fromEntries(MOVES.map((x) => [x.id, { lb: x.light, known: 'guess', why: 'Light start' }])) as Weights); setFirst(null); go('chair'); }} /> : null}
+        {tried === 0 ? <Btn kind="plain" id="tsw-skip" label="Skip, let my workouts find them" onPress={() => { w.replace(Object.fromEntries(MOVES.map((x) => [x.id, { lb: x.light, known: 'guess', why: 'Light start' }])) as Weights); }} /> : null}
         {out.length ? <Btn kind="plain" left label="Put back what you set aside" onPress={() => setOut([])} style={s.flat} /> : null}
       </Arrive>
       <Arrive delay={60} style={s.block}>

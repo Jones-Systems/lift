@@ -27,11 +27,11 @@ export function V10({ at, seen }: VersionProps) {
   const [all, setAll] = useState<All>(at === 'result' ? DEC : at === 'later' ? FEB : {}), [past, setPast] = useState<All | null>(null), [told, setTold] = useState<string | null>(at === 'result' ? 'Row 8 on both sides, down from 10. Your left had to push, so both came down.' : null), [on, setOn] = useState<RowId>('row'), [lb, setLb] = useState(10), [wrong, setWrong] = useState(at === 'unwell'), [out, setOut] = useState<readonly RowId[]>([]), [old, setOld] = useState<All | null>(at === 'later' ? DEC : null);
   const rows = ROWS.filter((x) => !out.includes(x.id)), next = rows.find((x) => !all[x.id]), row = ROWS.find((x) => x.id === on)!, known = rows.filter((x) => all[x.id]).length;
   const open = (id: RowId) => { const x = ROWS.find((q) => q.id === id)!; setOn(id); setTold(null); setLb(all[id]?.l && x.kind === 'lb' ? all[id]!.l! : x.first); go(x.kind === 'lb' ? 'weigh' : x.kind === 'hold' ? 'hold' : 'stand'); };
-  const save = (p: Pair, text: string) => { setPast(all); setAll({ ...all, [on]: p }); setTold(text); go('fold'); };
+  const save = (p: Pair, text: string) => { setPast(all); setAll({ ...all, [on]: p }); setTold(text); go(old ? 'later' : 'fold'); };
   const stop = <Wrong open={wrong} onClose={() => setWrong(false)} onStop={(_, place) => { setWrong(false); if (place) { const hit = loadedBy(place); setOut(ROWS.filter((x) => (x.loads ? hit.includes(x.loads) : place === 'Shoulder' ? x.id === 'side' : place === 'Knee' || place === 'Hip' ? x.id === 'stand' : false)).map((x) => x.id)); } go('fold'); }} />;
 
   if (screen === 'weigh') return (
-    <Screen pad={20} top={<Bar onBack={() => go('fold')} onWrong={() => setWrong(true)} />} over={stop} foot={<View style={s.foot}>
+    <Screen pad={20} top={<Bar onBack={() => go(old ? 'later' : 'fold')} onWrong={() => setWrong(true)} />} over={stop} foot={<View style={s.foot}>
       <T kind="strong">Did either side have to push?</T>
       <View style={s.answers}><Btn kind="soft" id="tsw-left" label="Left did" tone={skin.ink} style={s.third} onPress={() => { const to = step(lb, -1); save({ l: to, r: to }, `${row.name} ${to} on both sides, down from ${lb}. Your left had to push, so both came down.`); }} /><Btn kind="soft" id="tsw-right" label="Right did" tone={skin.ink} style={s.third} onPress={() => { const to = step(lb, -1); save({ l: to, r: to }, `${row.name} ${to} on both sides, down from ${lb}. Your right had to push, so both came down.`); }} /></View>
       <Btn id="tsw-neither" label="Neither, that was fine" onPress={() => save({ l: lb, r: lb }, `${row.name} ${lb} on both sides. Neither had to push.`)} />
@@ -43,9 +43,9 @@ export function V10({ at, seen }: VersionProps) {
       <T size={16} tone="soft" center>{all[on] ? 'The same as last time to begin with.' : 'A light guess. Nothing is known about you yet.'}</T>
     </Screen>
   );
-  if (screen === 'hold') return <Hold how={row.how} onBack={() => go('fold')} onWrong={() => setWrong(true)} over={stop} done={(l, r) => { const d = sideDose(l, r); save({ l, r }, d === null ? 'Side hold isn’t known on both sides yet. The plan starts short.' : `Side holds are ${d} seconds on both sides, half of the shorter one.`); }} />;
+  if (screen === 'hold') return <Hold how={row.how} onBack={() => go(old ? 'later' : 'fold')} onWrong={() => setWrong(true)} over={stop} done={(l, r) => { const d = sideDose(l, r); save({ l, r }, d === null ? 'Side hold isn’t known on both sides yet. The plan starts short.' : `Side holds are ${d} seconds on both sides, half of the shorter one.`); }} />;
   if (screen === 'stand') return (
-    <Screen pad={20} top={<Bar onBack={() => go('fold')} onWrong={() => setWrong(true)} />} over={stop} foot={<View style={s.foot}>
+    <Screen pad={20} top={<Bar onBack={() => go(old ? 'later' : 'fold')} onWrong={() => setWrong(true)} />} over={stop} foot={<View style={s.foot}>
       <T kind="strong">Did you need to hold on?</T>
       <View style={s.answers}><Btn kind="soft" id="tsw-none" label="No" tone={skin.ink} style={s.third} onPress={() => save({ l: 1, r: 1 }, 'You can stand on either leg for ten seconds without holding on.')} /><Btn kind="soft" id="tsw-both" label="Yes, both" tone={skin.ink} style={s.third} onPress={() => save({ l: 0.5, r: 0.5 }, 'One-leg work keeps a hand on the counter.')} /></View>
       <View style={s.answers}><Btn kind="soft" label="On the left" tone={skin.ink} style={s.third} onPress={() => save({ l: 0.5, r: 1 }, 'One-leg work keeps a hand on the counter, on both sides.')} /><Btn kind="soft" label="On the right" tone={skin.ink} style={s.third} onPress={() => save({ l: 1, r: 0.5 }, 'One-leg work keeps a hand on the counter, on both sides.')} /></View>
@@ -59,11 +59,11 @@ export function V10({ at, seen }: VersionProps) {
   return (
     <Screen pad={20} on={screen} tabs={<Tabs on={later ? 'progress' : 'plan'} />} foot={<View style={s.foot}>
       {told ? <Changed text={told} onUndo={past ? () => { setAll(past); setPast(null); setTold(null); } : undefined} /> : null}
-      {later ? <Btn id="tsw-go" label="Try one again" onPress={() => open('row')} /> : next ? <Btn id="tsw-go" label={known ? `Next: ${next.name.toLowerCase()}` : 'Start with the row, 2 minutes'} onPress={() => open(next.id)} /> : <Btn id="tsw-save" label="Use these in my plan" onPress={() => { setOld(all); setAll(FEB); setTold(null); setPast(null); go('later'); }} />}
+      {later ? <Btn id="tsw-go" label="Try one again" onPress={() => open('row')} /> : next ? <Btn id="tsw-go" label={known ? `Next: ${next.name.toLowerCase()}` : 'Start with the row, 2 minutes'} onPress={() => open(next.id)} /> : <Btn id="tsw-save" label="Use these in my plan" onPress={() => { setOld(all); setTold(null); setPast(null); go('later'); }} />}
       {!later && !known ? <Btn kind="plain" id="tsw-skip" label="Skip, both sides start light" onPress={() => { setPast(all); setAll({ row: { l: 5, r: 5 }, raise: { l: 2, r: 2 } }); setTold('Row 5 and side raise 2, both sides. The light end, because nothing is known.'); }} /> : null}
     </View>}>
       <T kind="title" size={30} header style={s.top}>{later ? 'Left and right, 9 February' : 'Left and right'}</T>
-      <T style={s.sub}>{later ? 'The outline is you in December.' : known ? 'Both sides always get the same work.' : 'Sides are rarely the same, and that’s ordinary. Try each on its own, then both get the same work.'}</T>
+      <T style={s.sub}>{later ? 'The outline is you in December. Try one again when you like and see if the shape has moved.' : known ? 'Both sides always get the same work.' : 'Sides are rarely the same, and that’s ordinary. Try each on its own, then both get the same work.'}</T>
       <View style={[s.words, ks.row, ks.between]}><T kind="strong" tone="soft">Left</T><T kind="strong" tone="soft">Right</T></View>
       <View style={{ gap: short ? 10 : 20 }}>{rows.map((x, n) => (
         <Arrive key={x.id} delay={n * 40}><Pressable testID={`tsw-row-${x.id}`} accessibilityRole="button" accessibilityLabel={`${x.name}. Left ${read(x.kind, all[x.id]?.l ?? null)}. Right ${read(x.kind, all[x.id]?.r ?? null)}`} onPress={() => open(x.id)} style={({ pressed }) => pressed && ks.pressed}>

@@ -31,26 +31,21 @@ export function V1({ at, seen }: VersionProps) {
     if (n >= ORDER.length) { go('kept'); return; } setI(n); setPair(pairFor(w.now[ORDER[n]].lb));
   };
 
-  if (screen === 'home' || screen === 'home2') return (
-    <Screen tabs={<Tabs on="today" />} on={screen}>
-      <T tone="soft" style={s.date}>{screen === 'home' ? 'Tuesday 29 December' : 'Tuesday 9 February'}</T>
-      <T kind="title" size={34} header>{screen === 'home' ? 'Your first workout is on Thursday' : 'Legs and back today'}</T>
-      <Arrive style={[s.offer, { backgroundColor: skin.wash }]}>
-        {screen === 'home' ? <>
-          <T kind="title" size={24}>{begun ? 'Carry on where you stopped' : 'What should you lift?'}</T>
-          <T style={ks.gap}>{begun ? `${i} of 5 movements done. The others are not known yet.` : 'Try two dumbbells and say which one you’d rather carry on with. Five movements, about 12 minutes.'}</T>
-          <Btn id="tsw-go" label={begun ? `Carry on with ${m.name.toLowerCase()}` : 'Find my weights'} onPress={() => go(begun ? 'pair' : 'ready')} style={s.space} />
-          <Btn kind="plain" id="tsw-skip" label="Skip it and start light" onPress={() => { setSkipped(true); go('kept'); }} />
-        </> : <>
-          <T kind="title" size={24}>The same two again?</T>
-          <T style={ks.gap}>In December you’d rather row 12 than 15. It’s been six weeks. Two short sets tell you if that has changed.</T>
-          <Btn id="tsw-go" label="Try 12 and 15" onPress={() => { setLater(null); go('again'); }} style={s.space} />
-          <Btn kind="plain" label="Not today" onPress={() => go('kept')} />
-        </>}
-      </Arrive>
-      <T tone="soft" style={ks.gap}>{screen === 'home' ? 'You can do this another day. Until then Thursday starts at the light end.' : 'Your weights stay as they are unless you change them.'}</T>
-    </Screen>
-  );
+  if (screen === 'home' || screen === 'home2') {
+    const first = screen === 'home', two: Pair = first ? (begun ? pair : { lo: 10, hi: 15, round: 1 }) : { lo: 12, hi: 15, round: 1 };
+    return (
+      <Screen pad={16} tabs={<Tabs on="today" />} on={screen} foot={<><Btn id="tsw-go" label={first ? (begun ? `Carry on with the ${m.name.toLowerCase()}` : 'Find my weights, 12 minutes') : 'Try both again'} onPress={() => { if (first) go(begun ? 'pair' : 'ready'); else { setLater(null); go('again'); } }} /><Btn kind="plain" id="tsw-skip" label={first ? 'Skip it and start light' : 'Not today'} onPress={() => { if (first) setSkipped(true); go('kept'); }} /></>}>
+        <View style={s.homeHead}>
+          <T tone="soft">{first ? 'Tuesday 29 December' : 'Tuesday 9 February'}</T>
+          <T kind="title" size={33} header>{first ? (begun ? 'Carry on where you stopped' : 'Which would you rather carry on with?') : 'The same two again?'}</T>
+          <T>{first ? (begun ? `${i} of 5 movements done. The others are not known yet.` : 'That’s all we ask, five times. It gives you a first weight for each movement before Thursday’s workout.') : 'In December you’d rather row 12 than 15. Six weeks on, two short sets tell you if that has changed.'}</T>
+        </View>
+        <View style={[s.halves, { minHeight: short ? 150 : 240 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <View style={[s.half, s.taste, { backgroundColor: skin.wash }]}><T kind="title" size={80} center>{two.lo}</T></View><View style={[s.half, s.taste, { backgroundColor: skin.wash2 }]}><T kind="title" size={80} center>{two.hi}</T></View>
+        </View>
+      </Screen>
+    );
+  }
 
   if (screen === 'ready') return (
     <Screen top={<Bar onBack={() => go('home')} />} center foot={<Btn id="tsw-go" label="Start with the squat" onPress={() => go('pair')} />}>
@@ -122,7 +117,7 @@ function Half({ lb, word, share, tone, onPress, id, done, note }: { lb: number; 
   );
 }
 const s = StyleSheet.create({
-  date: { marginTop: 14, marginBottom: 6 }, offer: { borderRadius: 32, padding: 24, paddingBottom: 14, marginTop: 28 }, space: { marginTop: 22, marginBottom: 4 }, under: { flexDirection: 'row', gap: 8 },
+  homeHead: { paddingHorizontal: 8, paddingTop: 12, paddingBottom: 20, gap: 8 }, taste: { flexGrow: 1, borderRadius: 36, marginHorizontal: 3, alignItems: 'center', justifyContent: 'center' }, under: { flexDirection: 'row', gap: 8 },
   pairHead: { paddingHorizontal: 8, paddingTop: 12, paddingBottom: 16, gap: 4 }, halves: { flexDirection: 'row', flexGrow: 1 }, half: { flexBasis: 0, overflow: 'hidden' }, halfIn: { flex: 1, borderRadius: 36, alignItems: 'center', justifyContent: 'center', paddingVertical: 20 }, note: { marginTop: 18, paddingHorizontal: 28 },
   keptHead: { paddingHorizontal: 24, paddingTop: 14 }, strip: { paddingHorizontal: 20, paddingTop: 22, gap: 10 }, pane: { width: 236, borderRadius: 36, padding: 24, justifyContent: 'space-between' }, big: { marginTop: 14 }, why: { flexGrow: 1, marginTop: 14, marginBottom: 14 }, foot: { gap: 10 },
 });

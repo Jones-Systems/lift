@@ -9,7 +9,6 @@ import { Arrive, Bar, Btn, Changed, Chip, ks, Nudge, Screen, Sheet, T, Tabs, use
 
 type S = 'home' | 'chart' | 'later';
 const AUGUST: Record<MoveId, number> = { squat: 40, hinge: 45, row: 25, press: 20, overhead: 15, raise: 8 };
-const NOW: Record<MoveId, number> = { squat: 30, hinge: 35, row: 20, press: 18, overhead: 12, raise: 5 };
 const SHARES = [['Half', 0.5], ['Two thirds', 0.67], ['Most of it', 0.8]] as const;
 const SHORT: Record<MoveId, string> = { squat: 'Squat', hinge: 'Hinge', row: 'Row', press: 'Press', overhead: 'Overhead', raise: 'Side raise' };
 const from = (share: number): Weights => Object.fromEntries(MOVES.map((m): [MoveId, Weight] => [m.id, { lb: under(AUGUST[m.id] * share), known: 'guess', why: `From your ${AUGUST[m.id]} in August.` }])) as Weights;
@@ -62,7 +61,8 @@ export function V8({ at, seen }: VersionProps) {
     );
   }
 
-  const of = (x: MoveId): number => (base[x] === 'august' ? AUGUST[x] : base[x] === 'december' ? under(AUGUST[x] * 0.5) : NOW[x]), every = ids.every((x) => base[x] === base[ids[0]]);
+  const now = Object.fromEntries(MOVES.map((m) => [m.id, step(w.now[m.id].lb, m.small ? 1 : 2)])) as Record<MoveId, number>;
+  const of = (x: MoveId): number => (base[x] === 'august' ? AUGUST[x] : base[x] === 'december' ? w.now[x].lb : now[x]), every = ids.every((x) => base[x] === base[ids[0]]);
   return (
     <Screen pad={20} on="later" tabs={<Tabs on="progress" />} foot={<Btn kind="soft" id="tsw-base" label="Compare from another date" onPress={() => { setScope('all'); setPick(true); }} />}
       over={<Sheet open={pick} onClose={() => setPick(false)} label="Compare from">
@@ -73,7 +73,7 @@ export function V8({ at, seen }: VersionProps) {
       </Sheet>}>
       <T tone="soft" style={s.date}>Tuesday 9 February</T>
       <T kind="title" header>{every && base[ids[0]] === 'today' ? 'Starting from today' : 'Six weeks back in'}</T>
-      <Slope ids={ids} left={Object.fromEntries(MOVES.map((m) => [m.id, of(m.id)])) as Record<MoveId, number>} right={NOW} names={[every ? BASES[base[ids[0]]].name : 'Dates you chose', 'Now']} height={tall + 20} on={null} pick={(x) => { setScope(x); setPick(true); }} />
+      <Slope ids={ids} left={Object.fromEntries(MOVES.map((m) => [m.id, of(m.id)])) as Record<MoveId, number>} right={now} names={[every ? BASES[base[ids[0]]].name : 'Dates you chose', 'Now']} height={tall + 20} on={null} pick={(x) => { setScope(x); setPick(true); }} />
       <T size={16} tone="soft">Only your own weights. Each one is what you use for eight easy ones, not a best.</T>
     </Screen>
   );
