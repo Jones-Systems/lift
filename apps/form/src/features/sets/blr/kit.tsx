@@ -293,7 +293,7 @@ export const s = StyleSheet.create({
   target: { minHeight: 44, minWidth: 44, justifyContent: 'center' }, pressed: { opacity: 0.62 }, off: { opacity: 0.45 },
   btn: { minHeight: 56, paddingHorizontal: 22, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }, btnPlain: { backgroundColor: 'transparent' },
   go: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 8, alignSelf: 'flex-start', paddingVertical: 8 }, goCenter: { alignSelf: 'center' },
-  chip: { minHeight: 48, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 11 },
+  chip: { maxWidth: '100%', minHeight: 48, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 11 },
   row: { flexDirection: 'row', alignItems: 'center' }, wrap: { flexWrap: 'wrap' },
   switchTarget: { width: 56, alignItems: 'flex-end' }, track: { width: 50, height: 30, borderRadius: 15, padding: 3 }, knob: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#ffffff' },
   say: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 28, paddingLeft: 18, paddingRight: 6, minHeight: 56 },

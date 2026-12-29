@@ -70,7 +70,7 @@ export function V8({ state }: { state: string }) {
         </Row>
         <View style={st.keys}>{KEYS.map((k) => <Press key={k} label={k === 'back' ? 'Clear' : k === '/' ? 'Then the right side' : k} onPress={() => key(k)} testID={`key-${k === '/' ? 'slash' : k}`} style={[st.key, { width: (w - 30) / 6, minHeight: short ? 44 : 50, backgroundColor: k === '/' || k === 'back' ? look.quiet : look.wash }]}>{k === 'back' ? <T r="label" center most={1.1}>Clear</T> : <T r="head" center most={1.2}>{k}</T>}</Press>)}</View>
         {asks && typed ? <Row gap={10}><Btn kind="quiet" label="Swap sides" onPress={() => save(swap(typed))} testID="query-swap" style={s.fill} /><Btn kind="quiet" label="It’s right" onPress={() => save(typed)} testID="query-keep" style={s.fill} /></Row>
-          : text ? <Btn label={`Log set ${sets.length + 1}`} disabled={!typed || half} onPress={() => typed && save(typed)} testID="log" /> : done ? <Btn label="Done with lunges" onPress={() => setPage(false)} testID="done" /> : <Btn kind="quiet" label={`Same as last time, ${short2(end)}`} onPress={() => setText(short2(end))} testID="same" />}
+          : text ? <Btn label={`Log set ${sets.length + 1}`} disabled={!typed || half} onPress={() => typed && save(typed)} testID="log" /> : done ? <Btn label="Done with lunges" onPress={() => setPage(false)} testID="done" /> : <Btn kind="quiet" label={sets.length ? `Same again, ${short2(sets[sets.length - 1])}` : `Same as last time, ${short2(end)}`} onPress={() => setText(short2(sets[sets.length - 1] ?? end))} testID="same" />}
       </View>
     )}>
       <View style={{ paddingHorizontal: look.gutter, gap: short ? 4 : 12, flex: 1 }}>
