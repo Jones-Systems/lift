@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Text, TextInput, useWindowDimensions, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { type CSSAnimationKeyframes } from 'react-native-reanimated';
 import { Icon } from '../../../shared/Icon';
-import { clock, MOVES, type SetPlan, type Workout } from '../../data';
+import { clock, MOVES, type SetDone, type SetPlan, type Workout } from '../../data';
 import { useCalm, useNow } from '../../motion';
 import { elapsed, key, useForm, type Live, type Spot } from '../../store';
 import { LightContext, tabular, useLight, wash, type Light } from '../../theme';
@@ -12,7 +12,7 @@ import { Button, Press, Round, Screen, T, useSay, type Kind } from '../../ui';
 import { edge, level, mark, room } from './tokens';
 
 /** A set as it was really done. How hard it was and which movement it was travel with it, so a later swap cannot rename it. */
-export type Done = SetPlan & { /** Reps that were still possible. */ left?: number; move?: string };
+export type Done = SetDone;
 /** What someone last said about a set: typed, else logged, else planned. */
 export const said = (live: Live, w: Workout, at: Spot = live.at): Done => live.draft[key(at)] ?? live.log[key(at)] ?? w.items[at.item].sets[at.set];
 /** The movement of a set: the one it was done with, or the one that is planned. */

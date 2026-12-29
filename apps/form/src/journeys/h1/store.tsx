@@ -2,13 +2,13 @@
 // workout, so changing any of them mid-set loses nothing.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 import { Platform } from 'react-native';
-import { MOVES, SESSIONS, setLb, TODAY, WORKOUTS, type Item, type Session, type SetPlan, type Workout } from './data';
+import { MOVES, SESSIONS, setLb, TODAY, WORKOUTS, type Item, type Session, type SetDone, type SetPlan, type Workout } from './data';
 import type { Detail, Experience, Skin } from './theme';
 import { crossLight } from './motion/crossLight';
 
 export type Screen = 'choose' | 'today' | 'confirm' | 'set' | 'rest' | 'finish' | 'movement' | 'progress' | 'history' | 'plan' | 'settings' | 'coach';
 export type Spot = { item: number; set: number };
-export type Live = { workout: string; started: number; /** Milliseconds spent paused so far. */ away: number; pausedAt: number | null; at: Spot; log: Record<string, SetPlan>; restFrom: number; restFor: number; /** What has been typed for a set but not logged yet. */ draft: Record<string, SetPlan> };
+export type Live = { workout: string; started: number; /** Milliseconds spent paused so far. */ away: number; pausedAt: number | null; at: Spot; log: Record<string, SetDone>; restFrom: number; restFor: number; /** What has been typed for a set but not logged yet. */ draft: Record<string, SetDone> };
 export type State = {
   as: Experience; /** Each experience remembers its own figure. */ skins: Record<Experience, Skin>; detail: Detail; night: boolean; large: boolean;
   screen: Screen; /** Where Back goes. */ from: Screen[]; /** The movement open in detail. */ move: string; /** Workouts this person has changed. Everything else comes from the plan. */ edits: Record<string, Item[]>;
@@ -17,8 +17,8 @@ export type State = {
 };
 export type Act =
   | { do: 'go'; screen: Screen; move?: string; workout?: string; replace?: boolean } | { do: 'back' } | { do: 'as'; as: Experience } | { do: 'skin'; skin: Skin } | { do: 'detail'; detail: Detail } | { do: 'night'; on: boolean } | { do: 'large'; on: boolean }
-  | { do: 'start'; workout: string } | { do: 'log'; set: SetPlan } | { do: 'spot'; at: Spot } | { do: 'rest'; add: number } | { do: 'work' } | { do: 'pause' } | { do: 'resume' } | { do: 'finish' } | { do: 'stop' }
-  | { do: 'draft'; set: SetPlan } | { do: 'fold'; on: boolean } | { do: 'cue'; move: string; first: number }
+  | { do: 'start'; workout: string } | { do: 'log'; set: SetDone } | { do: 'correct'; at: Spot; set: SetDone } | { do: 'spot'; at: Spot } | { do: 'rest'; add: number } | { do: 'work' } | { do: 'pause' } | { do: 'resume' } | { do: 'finish' } | { do: 'stop' }
+  | { do: 'draft'; set: SetDone; at?: Spot } | { do: 'fold'; on: boolean } | { do: 'cue'; move: string; first: number }
   | { do: 'swap'; workout: string; item: number; move: string } | { do: 'edit'; workout: string; /** Null goes back to the plan. */ items: Item[] | null };
 
 export const key = (at: Spot) => `${at.item}.${at.set}`;
@@ -42,7 +42,7 @@ export const tally = (live: Live) => Object.values(live.log).reduce<{ sets: numb
 /** A workout already part way through, for opening a screen directly. */
 export function sampleLive(done: number, minutes: number): Live {
   const w = WORKOUTS.squat, all = spots(w), log: Live['log'] = {};
-  all.slice(0, done).forEach(x => { log[key(x)] = { ...w.items[x.item].sets[x.set] }; });
+  all.slice(0, done).forEach(x => { log[key(x)] = { ...w.items[x.item].sets[x.set], move: w.items[x.item].move }; });
   return { workout: 'squat', started: Date.now() - minutes * 60000, away: 0, pausedAt: null, at: all[Math.min(done, all.length - 1)], log, restFrom: Date.now() - (done ? 24000 : 0), restFor: w.items[all[Math.max(0, done - 1)].item].rest, draft: {} };
 }
 
@@ -62,8 +62,9 @@ export function reduce(s: State, a: Act): State {
       const w = planned(s, live.workout), log = { ...live.log, [key(live.at)]: a.set }, next = nextOpen(w, log, live.at);
       return { ...s, screen: next ? 'rest' : 'finish', live: { ...live, log, at: next ?? live.at, restFrom: Date.now(), restFor: w.items[live.at.item].rest, pausedAt: next ? null : Date.now() } };
     }
+    case 'correct': return live ? { ...s, live: { ...live, log: { ...live.log, [key(a.at)]: a.set } } } : s;
     case 'spot': return live ? { ...s, screen: 'set', live: { ...live, at: a.at } } : s;
-    case 'draft': return live ? { ...s, live: { ...live, draft: { ...live.draft, [key(live.at)]: a.set } } } : s;
+    case 'draft': return live ? { ...s, live: { ...live, draft: { ...live.draft, [key(a.at ?? live.at)]: a.set } } } : s;
     case 'fold': return { ...s, folded: a.on };
     case 'cue': return { ...s, cues: { ...s.cues, [a.move]: a.first } };
     case 'rest': return live ? { ...s, live: { ...live, restFor: Math.max(10, live.restFor + a.add) } } : s;
@@ -127,6 +128,6 @@ export function FormStore({ children }: { children: React.ReactNode }) {
 }
 
 /** What the set on screen says now: logged, else typed, else the plan. */
-export function entry(live: Live, w: Workout, at: Spot = live.at): SetPlan { return live.log[key(at)] ?? live.draft[key(at)] ?? w.items[at.item].sets[at.set]; }
+export function entry(live: Live, w: Workout, at: Spot = live.at): SetDone { return live.log[key(at)] ?? live.draft[key(at)] ?? w.items[at.item].sets[at.set]; }
 /** The cues of a movement, with the one this person pinned first. */
 export function cuesOf(s: State, list: string[], move: string): string[] { const n = s.cues[move] ?? 0; return [list[n], ...list.filter((_, i) => i !== n)]; }

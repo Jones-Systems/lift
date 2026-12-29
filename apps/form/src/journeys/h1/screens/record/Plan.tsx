@@ -29,7 +29,7 @@ export function Plan() {
     {undo && <Arrive key={undo.said}><View accessibilityLiveRegion="polite" style={[{ flexDirection: 'row', alignItems: 'center', gap: space.small, paddingLeft: space.page, borderRadius: l.round.inner, backgroundColor: l.plate }, cast(l.shadow)]}><T style={{ flex: 1, paddingVertical: space.small }}>{undo.said}</T><Button tone="bare" icon="replay" label="Undo" testID="undo" onPress={() => { act({ do: 'edit', workout: undo.id, items: undo.items }); setUndo(null); }} /></View></Arrive>}
     {editing ? <Button label={say('All done', 'Done')} icon="check" testID="done-editing" onPress={() => { setEditing(false); setUndo(null); }} />
       : s.live ? <Button label="Back to your workout" icon="arrow" onPress={() => act({ do: 'go', screen: s.live?.pausedAt ? 'confirm' : 'set' })} />
-        : <Button label={today ? say('Get ready to start', 'Start workout') : 'Use this today'} icon={today ? 'play' : 'day'} testID="use" onPress={() => act({ do: 'go', screen: 'confirm', workout: id })} />}
+        : <Button label={today ? say('Get ready to start', 'Review and start') : 'Use this today'} icon={today ? 'play' : 'day'} testID="use" onPress={() => act({ do: 'go', screen: 'confirm', workout: id })} />}
   </View>;
   return <Screen title="Plan" scroll={false} foot={foot}>
     <ScrollView ref={scroll} onLayout={e => { port.current = e.nativeEvent.layout.height; }} style={{ flex: 1, marginHorizontal: -space.page }} contentContainerStyle={{ paddingBottom: space.wide }} showsVerticalScrollIndicator={false}><View ref={inner} style={{ paddingHorizontal: space.page, paddingTop: space.tight, gap: space.large }}>

@@ -45,12 +45,12 @@ function Live({ move, width, height, skin, turn, still, beat = 0, air = 'none', 
   const cam = useRef({ yaw: 0, pitch: 0, spin: 0, held: null as { x: number; far: number } | null, tap: 0, home: 0, dirty: true });
   useEffect(() => { cam.current.dirty = true; }, [worn, light, width, height, calm, still, only, air]);
   useEffect(() => {
-    let id = 0, gone = false, seen = true, r: FormRenderer | null = null; const el = host.current!, io = new IntersectionObserver(e => { seen = e[e.length - 1].isIntersecting; }); io.observe(el);
+    let id = 0, gone = false, seen = true, r: FormRenderer | null = null; const born = wish.current.beat; const el = host.current!, io = new IntersectionObserver(e => { seen = e[e.length - 1].isIntersecting; }); io.observe(el);
     loadMesh().then(m => {
       if (gone) return;
       const got = borrow(m, wish.current.light, wish.current.worn); if (!got) return; r = got;
       const { canvas } = got; canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;visibility:hidden'; el.append(canvas);
-      let shown = '', version = 0, row: Float32Array, levels: ReturnType<typeof levelsOf> | null = null, slots: [number, number][] = [], last = 0, slow = 0, hit = wish.current.beat, hitAt = -1e9, wore = wish.current.worn, was: Skin = wore, swapAt = -1e9, under = wish.current.light, lastT = -1;
+      let shown = '', version = 0, row: Float32Array, levels: ReturnType<typeof levelsOf> | null = null, slots: [number, number][] = [], last = 0, slow = 0, hit = born, hitAt = -1e9, wore = wish.current.worn, was: Skin = wore, swapAt = -1e9, under = wish.current.light, lastT = -1;
       got.onLost = () => { canvas.style.visibility = 'hidden'; if (stand.current) stand.current.style.visibility = 'visible'; }; got.onRestored = () => { cam.current.dirty = true; shown = ''; };
       /** One movement leaves before the next one comes, in the same place, so two bodies are never seen together. */
       let leaving = 0;

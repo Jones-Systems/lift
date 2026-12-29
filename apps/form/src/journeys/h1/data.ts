@@ -1,6 +1,8 @@
 // One made-up person, one set of numbers. Every total on every screen is added up from these sessions, so Today, Progress and
 // History can never disagree. Nothing here is anyone's real training.
 export type SetPlan = { reps: number; /** Pounds. Null means bodyweight. */ lb: number | null };
+/** A set as it was done: with which movement, and how many more reps felt possible. */
+export type SetDone = SetPlan & { move?: string; left?: number };
 export type Move = { id: string; name: string; short: string; kind: 'barbell' | 'dumbbells' | 'bodyweight'; muscles: string[]; helpers: string[]; cues: string[]; /** The same three cues, said the friendly way. */ kindCues: string[]; swaps: string[] };
 export type Item = { move: string; sets: SetPlan[]; rest: number };
 export type Workout = { id: string; name: string; warm: string; minutes: number; items: Item[] };

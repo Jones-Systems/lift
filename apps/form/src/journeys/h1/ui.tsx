@@ -20,7 +20,7 @@ export const useSay = () => { const { id } = useLight(); return <A,>(warm: A, co
 
 export function Press({ onPress, label, hint, selected, disabled, style, children, testID, role = 'button' }: { onPress: () => void; label?: string; hint?: string; selected?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>; children: React.ReactNode; testID?: string; role?: 'button' | 'tab' | 'radio' | 'link' | 'switch' }) {
   const warm = useLight().id === 'friendly';
-  return <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} disabled={disabled} accessibilityState={{ selected, disabled, ...(role === 'radio' || role === 'switch' ? { checked: selected } : {}) }} onPress={onPress}
+  return <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} disabled={disabled} aria-disabled={disabled} {...(role === 'radio' || role === 'switch' ? { 'aria-checked': !!selected } : role === 'tab' ? { 'aria-selected': !!selected } : selected === undefined ? {} : { 'aria-pressed': selected, accessibilityState: { selected } })} onPress={onPress}
     style={({ pressed }) => [{ minHeight: size.touch, minWidth: size.touch }, Platform.OS === 'web' && { transition: `transform ${warm ? 260 : 90}ms ${warm ? 'cubic-bezier(.3,1.7,.5,1)' : 'ease-out'}`, cursor: 'pointer' } as never, style, pressed && { transform: [{ scale: warm ? 0.96 : 0.985 }] }, disabled && { opacity: fade.off }]}>{children}</Pressable>;
 }
 export function Button({ label, onPress, tone = 'main', icon, style, testID }: { label: string; onPress: () => void; tone?: 'main' | 'soft' | 'bare' | 'signal'; icon?: Glyph; style?: StyleProp<ViewStyle>; testID?: string }) {
@@ -61,7 +61,7 @@ export function Screen({ title, back, children, foot, tabs = true, scroll = true
   return <View style={[{ flex: 1 }, wash(l.page, l.pageFlat)]}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.cosy, paddingHorizontal: space.page, paddingTop: Math.max(10, inset.top), paddingBottom: space.small }}>
       {back && <Round icon="back" label="Back" onPress={back} tone="plate" />}
-      <View style={{ flex: 1 }}>{title ? <T kind="head" numberOfLines={1}>{title}</T> : <T kind="title" accessibilityLabel="Form" style={{ ...wordmark }}>form</T>}</View>
+      <View style={{ flex: 1 }}>{title ? <T kind={s.large && title.length > 9 ? 'label' : 'head'} numberOfLines={2}>{title}</T> : <T kind="title" accessibilityLabel="Form" style={{ ...wordmark }}>form</T>}</View>
       {right}<LightSwitch />
     </View>
     {scroll ? <ScrollView key={s.screen} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space.page, paddingTop: space.tight, paddingBottom: space.huge, gap: space.large }} showsVerticalScrollIndicator={false}>{children}</ScrollView> : <View style={{ flex: 1, paddingHorizontal: space.page }}>{children}</View>}

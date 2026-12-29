@@ -19,15 +19,8 @@ function Resting({ live }: { live: Live }) {
   const { s, act, workout, advanced } = useForm(), l = useLight(), say = useSay(), calm = useCalm(), w = workout(live.workout), { height: tall, width } = useWindowDimensions(), now = useNow(250), warm = l.id === 'friendly';
   const all = spots(w), next = key(live.at), [seen, look] = useState<string | null>(null), [way, setWay] = useState<'next' | 'prev'>('next'), here = seen && all.some(x => key(x) === seen) ? seen : next, n = all.findIndex(x => key(x) === here), at = all[n], it = w.items[at.item], set = said(live, w, at), done = !!live.log[here], move = moveAt(live, w, at);
   const last = lastDone(live), just = live.log[last] as Done | undefined, plan = just && w.items[spotOf(last).item]?.sets[spotOf(last).set];
-  // Correcting a set logs it again, which would start the rest over. `ran` keeps the time that had already passed.
-  const ran = useRef(recent.run === live.started ? recent.ran : 0), since = (now - live.restFrom + ran.current) / 1000, left = live.restFor - since, up = left <= 0;
-  const change = (x: Done) => {
-    if (here === next) { act({ do: 'draft', set: x }); return; }
-    act({ do: 'spot', at });
-    if (done) { ran.current = Date.now() - live.restFrom + ran.current; Object.assign(recent, { run: live.started, at: last, ran: ran.current }); const kept: Done = { ...x, move }; act({ do: 'draft', set: kept }); act({ do: 'log', set: kept }); act({ do: 'spot', at: live.at }); act({ do: 'rest', add: live.restFor - it.rest }); }
-    else { act({ do: 'draft', set: x }); act({ do: 'spot', at: live.at }); }
-    act({ do: 'go', screen: 'rest', replace: true });
-  };
+  const since = (now - live.restFrom) / 1000, left = live.restFor - since, up = left <= 0;
+  const change = (x: Done) => act(done ? { do: 'correct', at, set: { ...x, move } } : { do: 'draft', at, set: x });
   const [beat, setBeat] = useState(0); useEffect(() => { const id = setTimeout(() => setBeat(1), 450); return () => clearTimeout(id); }, []);
   const [view, setView] = useState(0), [a, setA] = useState(0), [b, setB] = useState(0), high = roomFor(tall, view && a && b ? view - a - b - space.small * 3 : null);
   const walk = (d: 1 | -1) => { setWay(d > 0 ? 'next' : 'prev'); look(key(all[n + d])); }, sum = tally(live);
@@ -46,7 +39,7 @@ function Resting({ live }: { live: Live }) {
         </View>
         {just && <Said warm={warm} calm={calm}><View style={{ flexDirection: 'row', alignItems: 'center', gap: space.small }}>
           <Icon name="check" color={l.action} size={22} />
-          <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: space.small }}>{warm ? <><T kind="label">{kind}</T><T kind="note" soft>{full(just)}</T></> : <><Num kind="title" text={full(just)} /><T kind="note" soft>{off}</T></>}</View>
+          <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: space.small }}>{warm ? <><T kind="label">{kind}</T><T kind="note" soft>{full(just)}</T></> : <><T kind="head">{full(just)}</T><T kind="note" soft>{off}</T></>}</View>
           {advanced && <View style={{ alignItems: 'flex-end' }}><Num kind="head" text={commas(sum.lb)} /><T kind="small" soft>lb so far</T></View>}
         </View></Said>}
       </View>
