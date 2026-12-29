@@ -11,6 +11,7 @@ import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/Onboardin
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
+import { WorkoutRefinedGallery } from '../features/layouts/lw2';
 
 export type GalleryPage = Readonly<{
   id: string;
@@ -45,6 +46,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Shell and schedule',
     description: 'The tab bar and stack transitions, schedule-driven Today (first plan included) and week, the Reschedule sheet, edit sheets, Coach and Progress.',
     Component: ShellScheduleGallery,
+  },
+  {
+    id: 'layouts-lw2',
+    title: 'Workout, refined',
+    description: 'Ten arrangements of the working set, from an invented workout. Add v=1 to v=10 to the address to choose one.',
+    Component: WorkoutRefinedGallery,
   },
   {
     id: 'workout-delight',

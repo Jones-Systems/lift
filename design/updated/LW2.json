@@ -1,0 +1,62 @@
+{
+  "code": "LW2",
+  "new": true,
+  "title": "Workout, refined: ten versions",
+  "state": "ready",
+  "summary": "Ten working arrangements of the workout screen in one calm, refined style, seven by layout and three by look.",
+  "changes": [
+    "1: the three cues are the page, the movement is a small picture that opens in place, the log stays at the foot; adds Read aloud.",
+    "2: the person fills the screen, the workout runs down the left edge, one large button saves the set as planned.",
+    "3: every control stands in one column at the thumb, reading on the other side; adds Change hands.",
+    "4: the workout is talked through with Coach, with answers to tap; adds saving a set in your own words.",
+    "5: the whole workout is one column with the current exercise open in it, numbers first and cues below; adds Do this later.",
+    "6: sets are pages you turn sideways and numbers lie along a ruler; adds last time and a note to yourself.",
+    "7: one question on each screen, from getting ready to resting; adds a weight that follows how the set felt.",
+    "8: version 1 as a centred book page with italic cues, two still moments of the movement and a sage rest page.",
+    "9: version 2 in warm daylight, edge to edge, with the controls on one sheet of frosted glass.",
+    "10: version 7 with very large light lettering, and one calm green that rises while you are working."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    {
+      "title": "1. Cues lead, log below",
+      "path": "?gallery=1&page=layouts-lw2&chrome=0&v=1"
+    },
+    {
+      "title": "2. The movement is the stage",
+      "path": "?gallery=1&page=layouts-lw2&chrome=0&v=2"
+    },
+    {
+      "title": "3. Everything for one hand",
+      "path": "?gallery=1&page=layouts-lw2&chrome=0&v=3"
+    },
+    {
+      "title": "4. A conversation",
+      "path": "?gallery=1&page=layouts-lw2&chrome=0&v=4"
+    },
+    {
+      "title": "5. The whole workout on one page",
+      "path": "?gallery=1&page=layouts-lw2&chrome=0&v=5"
+    },
+    {
+      "title": "6. Sets as pages, side by side",
+      "path": "?gallery=1&page=layouts-lw2&chrome=0&v=6"
+    },
+    {
+      "title": "7. One thing at a time",
+      "path": "?gallery=1&page=layouts-lw2&chrome=0&v=7"
+    },
+    {
+      "title": "8. Cues lead, in book lettering",
+      "path": "?gallery=1&page=layouts-lw2&chrome=0&v=8"
+    },
+    {
+      "title": "9. The stage, in soft daylight",
+      "path": "?gallery=1&page=layouts-lw2&chrome=0&v=9"
+    },
+    {
+      "title": "10. One thing at a time, in green",
+      "path": "?gallery=1&page=layouts-lw2&chrome=0&v=10"
+    }
+  ]
+}
