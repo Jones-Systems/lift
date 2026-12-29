@@ -25,11 +25,11 @@ export function V2() {
     const x = s.items[look], mv = moveOf(x.move);
     return (
       <View style={{ flex: 1, backgroundColor: c.paper }}>
-        <Figure move={x.move} ground={c.paper} at={mv.far} rise={0.06} zoom={0.9} style={{ position: 'absolute', left: 0, right: 0, top: top + 70, bottom: short ? 250 : 290 }} />
+        <Figure move={x.move} ground={c.paper} at={mv.far} rise={0.06} zoom={0.9} style={{ position: 'absolute', left: 0, right: 0, top: top + 70, bottom: short ? 296 : 330 }} />
         <View style={{ paddingTop: top + 14, paddingHorizontal: z.n26 }}><T k="title" accessibilityRole="header">{WORKOUT.name}</T><T quiet>{`Ten sets in about ${WORKOUT.minutes} minutes`}</T></View><Gap flex={1} />
         <View style={{ paddingHorizontal: z.n26, paddingBottom: bottom + 12 }}>
-          <T k="head">{`${look + 1}. ${mv.name}`}</T><T k="note" quiet>{capital(planned(x))}</T><Gap h={12} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><Round icon="chevron-left" label="Previous exercise" disabled={!look} onPress={() => setLook(look - 1)} testID="lw2-back" /><T k="note" quiet>{`Exercise ${look + 1} of ${s.items.length}`}</T><Round icon="chevron-right" label="Next exercise" disabled={look === s.items.length - 1} onPress={() => setLook(look + 1)} testID="lw2-forward" /></View>
+          <T k="head">{mv.name}</T><T k="note" quiet>{capital(planned(x))}</T><Gap h={12} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: z.n8 }}>{s.items.map((y, n) => <Soft key={y.move} label={moveOf(y.move).name} on={n === look} onPress={() => setLook(n)} testID={`lw2-look-${n}`} style={{ paddingHorizontal: z.n15 }} />)}</View>
           <Gap h={14} /><Main label="Start this workout" onPress={() => act({ type: 'begin' })} testID="lw2-begin" />
         </View>
       </View>

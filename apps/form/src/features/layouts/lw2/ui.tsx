@@ -1,6 +1,7 @@
 // The controls and the detail panels the ten versions share. A version decides where they stand and how they open.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Pressable, ScrollView, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
+import header from '../../../../assets/figure/figure.json';
 import type { MoveId } from '../../../variants/d/moves';
 import type { IconName } from '../../shared/icons';
 import { capital, current, isOver, kilos, logged, moveOf, planned, QUESTIONS, setNumber, setsAll, setsDone, setsLeft, weight, word, WORKOUT, type Action, type Panel, type State, type Undo } from './data';
@@ -102,9 +103,12 @@ export function Plan({ all = true }: { all?: boolean }) {
         return <View key={`${i.move}-${n}`} style={{ flexDirection: 'row', gap: z.n14, alignItems: 'flex-start' }}><View style={{ width: z.n24, height: z.n28, alignItems: 'center', justifyContent: 'center' }}>{over ? <Icon name="check" color={c.accent} /> : <View style={{ width: now ? 12 : 8, height: now ? 12 : 8, borderRadius: z.n8, backgroundColor: now ? c.accent : c.faint }} />}</View><View style={{ flex: 1 }}><T k={now ? 'head' : 'strong'} color={over ? c.soft : c.ink}>{m.name}</T><T k="note" quiet>{i.done.length ? `${i.done.length} of ${i.sets} sets done` : planned(i)}</T></View></View>;
       })}
       <Soft bare left label="Finish the workout here" onPress={() => act({ type: 'panel', to: 'end' })} testID="lw2-end" />
+      <Credit />
     </View>
   );
 }
+/** Who made the 3D body. Its licence asks for this wherever the body is shown. */
+export const Credit = () => <T k="note" quiet>{`3D body: ${header.body}. Muscle map: ${header.attribution}, adapted.`}</T>;
 function End() {
   const { act, s } = useApi(), n = s.items.reduce((k, i) => k + i.done.length, 0);
   return <View style={{ gap: z.n12 }}><T quiet>{n ? `The ${n === 1 ? 'set' : `${n} sets`} you have done will be kept, and the rest can wait for another day.` : 'You have not saved a set yet. You can come back to this workout at any time.'}</T><Main label="Finish here" onPress={() => act({ type: 'finish' })} testID="lw2-finish" /><Soft label="Carry on" onPress={() => act({ type: 'panel', to: null })} testID="lw2-carry-on" /></View>;
@@ -168,7 +172,7 @@ export function Finish({ ground = c.paper }: { ground?: string }) {
   return (
     <View style={{ flex: 1, backgroundColor: ground }}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: z.n26, paddingTop: top + 30, paddingBottom: z.n20 }}><Come key={String(saved)}>
-        <T k="display" accessibilityRole="header">{saved ? 'Saved' : setsDone(s) === setsAll(s) ? 'That is the last set' : 'Good, that is enough'}</T><T k="cue" quiet style={{ marginTop: z.n8, marginBottom: z.n26 }}>{saved ? `${WORKOUT.name} is in your history.` : none ? 'No sets were saved. This workout will wait for you.' : doneLine(s)}</T><Results />
+        <T k="display" accessibilityRole="header">{saved ? 'Saved' : setsDone(s) === setsAll(s) ? 'That is the last set' : 'Good, that is enough'}</T><T k="cue" quiet style={{ marginTop: z.n8, marginBottom: z.n26 }}>{saved ? `${WORKOUT.name} is in your history.` : none ? 'No sets were saved. This workout will wait for you.' : doneLine(s)}</T><Results /><Gap h={28} /><Credit />
       </Come></ScrollView>
       <View style={{ paddingHorizontal: z.n26, paddingBottom: bottom + 12 }}>
         {saved ? <Soft label="Back to the beginning" onPress={() => act({ type: 'again' })} testID="lw2-again" /> : <><UndoLine where="log" />{none ? <Main label="Back to the beginning" onPress={() => act({ type: 'again' })} testID="lw2-again" /> : <Main label="Save workout" onPress={() => act({ type: 'save' })} testID="lw2-save" />}</>}

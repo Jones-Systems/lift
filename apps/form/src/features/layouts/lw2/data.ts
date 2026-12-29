@@ -26,6 +26,8 @@ export const MOVES: Partial<Record<MoveId, Move>> = Object.fromEntries([
   move('overhead-press', 'Overhead press', 'Hold the bar at your shoulders.', ['Keep your ribs down and your legs still.', 'Press the bar straight up past your face.', 'Lower it slowly to your shoulders.'], 15, false, 2.5, [0.55, 0.12, 1], 0.5, [], [8, 8]),
   move('biceps-curl', 'Biceps curl', 'Stand tall with a dumbbell in each hand.', ['Keep your elbows beside your ribs.', 'Turn your palms up as you lift.', 'Lower more slowly than you lift.'], 5, true, 1, [0.6, 0.12, 1.04], 0.48, [], [10, 10]),
 ].map((m) => [m.id, m]));
+/** A bar with plates is wider than the person and needs more room. */
+export const withBar = (id: MoveId): boolean => ['back-squat', 'romanian-deadlift', 'bench-press', 'overhead-press'].includes(id);
 export const moveOf = (id: MoveId): Move => MOVES[id]!;
 
 export type Feel = 'easy' | 'right' | 'hard';

@@ -31,7 +31,7 @@ function Ruler({ what }: { what: 'reps' | 'kg' }) {
 export function V6() {
   const { s, act, top, bottom, short, width } = useApi(), { open, pause } = useOpen(), pages = useRef<ScrollView | null>(null), calm = useCalm(), i = current(s), m = moveOf(i.move), resting = s.phase === 'rest', page = width - 72, now = i.done.length + 1, big = useBig(), grow = Math.min(useGrow(), 1.6), [at, setAt] = useState(now);
   const to = (n: number, soft = !calm) => pages.current?.scrollTo({ x: n * page, animated: soft });
-  useEffect(() => { const id = setTimeout(() => to(now), 40); return () => clearTimeout(id); /* Turns to the set that is next. */ // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { const id = setTimeout(() => to(now), 40), sure = setTimeout(() => to(now, false), 900); return () => { clearTimeout(id); clearTimeout(sure); }; /* Turns to the set that is next. */ // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now, i.move, page, s.phase === 'start']);
   if (s.phase === 'done' || s.phase === 'saved') return <Finish />;
   if (s.phase === 'start') {

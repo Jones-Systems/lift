@@ -21,7 +21,7 @@ export function V1() {
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: z.n26, paddingTop: short ? 16 : 34, paddingBottom: z.n16 }}>
           <T k="note" quiet>Today’s workout</T><T k="display" accessibilityRole="header">{WORKOUT.name}</T><T k="cue" quiet style={{ marginTop: z.n8, marginBottom: short ? 14 : 26 }}>{`Four exercises and ten sets, in about ${WORKOUT.minutes} minutes.`}</T><Listing large={!short} gap={short ? 2 : 20} />
         </ScrollView>
-        <View style={{ paddingHorizontal: z.n26, paddingBottom: bottom + 12, gap: z.n4 }}><T k="note" quiet center style={{ marginBottom: z.n8 }}>You will need two light dumbbells.</T><Main label="Start this workout" onPress={() => act({ type: 'begin' })} testID="lw2-begin" /></View>
+        <View style={{ paddingHorizontal: z.n26, paddingBottom: bottom + 12, gap: z.n4 }}><T k="note" quiet center style={{ marginBottom: z.n8 }}>You will need dumbbells of 4, 6 and 8 kg.</T><Main label="Start this workout" onPress={() => act({ type: 'begin' })} testID="lw2-begin" /></View>
       </View>
     );
   }

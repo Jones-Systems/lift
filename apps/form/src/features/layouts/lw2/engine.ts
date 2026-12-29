@@ -10,11 +10,11 @@ import { createBody, type AnatomyHeader } from '../../shared/figure3d/body';
 import { EXERCISE_FILES } from '../../shared/figure3d/exercises';
 import { MotionPlayer } from '../../shared/figure3d/player';
 import type { FigureProps } from './Figure';
-import { moveOf } from './data';
+import { moveOf, withBar } from './data';
 import { figureLook } from './tokens';
 
 export type Host = { canvas: HTMLCanvasElement; props: FigureProps; yaw: number; from: number; /** Repetitions still to show before the figure stands still again. */ left: number; onStop?: () => void };
-const SPEED = 0.55, HEAD_IN_SHADER = '1.120', NATURAL = '1.000';
+const SPEED = 0.55, BAR_ROOM = 0.84, HEAD_IN_SHADER = '1.120', NATURAL = '1.000';
 type Programs = { program: (id: string, vs: string, fs: string) => unknown; matAt: () => void };
 /** The edge shade of the mat, which these versions leave out: the person stands on the page itself. */
 const MAT_EDGE = ['step(0.,past)*.5*uShade', 'step(0.,past)*0.*uShade'] as const;
@@ -32,7 +32,7 @@ class Studio {
     this.live = new MotionPlayer(body, { cache: 9, changeMs: 0 }); this.still = new MotionPlayer(body, { cache: 9, changeMs: 0 });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.live.suspend(); else this.wake(); });
   }
-  private look(ground: string, above = ground): Look { return { ...figureLook, sky: [above, ground], disc: ground, mat: ground, matEdge: ground } as unknown as Look; }
+  private look(ground: string, above = ground): Look { return { ...figureLook, sky: [above, ground], mat: ground, matEdge: ground } as unknown as Look; }
   add(h: Host): void { this.hosts.push(h); this.update(h); }
   remove(h: Host): void { this.hosts = this.hosts.filter((x) => x !== h); if (this.playing === h) this.playing = null; }
   update(h: Host): void { if (this.playing === h) this.stop(h); this.draw(h); }
@@ -53,8 +53,8 @@ class Studio {
   private paint(h: Host, player: MotionPlayer): void {
     const { canvas, props } = h, w = canvas.clientWidth, high = canvas.clientHeight, r = this.renderer; if (w < 8 || high < 8 || !r.ready) return;
     if (this.gl.clientWidth !== w || this.gl.clientHeight !== high) Object.assign(this.gl.style, { width: `${w}px`, height: `${high}px` });
-    const [yaw, pitch, zoom] = moveOf(props.move).view; r.look = this.look(props.ground, props.groundTop); r.level.fill(-1); r.scene = 0; r.disc = [0.5, 0.5, 0.001];
-    const view: View = { x: 0, y: 0, w, h: high, yaw: yaw + h.yaw + (props.yaw ?? 0), pitch, zoom: zoom * (props.zoom ?? 1), rise: props.rise ?? 0, shift: props.shift ?? 0 };
+    const [yaw, pitch, zoom] = moveOf(props.move).view; r.look = this.look(props.ground, props.groundTop); r.level.fill(-1); r.scene = 0; r.disc = [-1, -1, 0.001];
+    const view: View = { x: 0, y: 0, w, h: high, yaw: yaw + h.yaw + (props.yaw ?? 0), pitch, zoom: zoom * (props.zoom ?? 1) * (withBar(props.move) ? BAR_ROOM : 1), rise: props.rise ?? 0, shift: props.shift ?? 0 };
     r.render(player.frame, [view]);
     if (canvas.width !== this.gl.width || canvas.height !== this.gl.height) { canvas.width = this.gl.width; canvas.height = this.gl.height; }
     canvas.getContext('2d')?.drawImage(this.gl, 0, 0);

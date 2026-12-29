@@ -10,7 +10,7 @@ import { c, z } from './tokens';
 import { Come, Finish, Gap, joined, Main, PanelBody, PanelTop, restWord, Round, SetsRow, Soft, Steps, UndoLine, useApi, useBig, useOpen } from './ui';
 
 export function V5() {
-  const { s, act, top, bottom, short, width } = useApi(), { open, pause } = useOpen(), [peek, setPeek] = useState<number | null>(0), i = current(s), m = moveOf(i.move), resting = s.phase === 'rest', start = s.phase === 'start', big = useBig();
+  const { s, act, top, bottom, short } = useApi(), { open, pause } = useOpen(), [peek, setPeek] = useState<number | null>(0), i = current(s), m = moveOf(i.move), resting = s.phase === 'rest', start = s.phase === 'start', big = useBig();
   if (s.phase === 'done' || s.phase === 'saved') return <Finish />;
   const before = s.items.filter((x) => isOver(x)), after = s.items.map((x, n) => ({ x, n })).filter(({ x, n }) => n !== s.at && !isOver(x));
   const line = (x: typeof i, n: number, last: boolean) => { const mv = moveOf(x.move), on = peek === n; return (
@@ -33,7 +33,7 @@ export function V5() {
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: z.n26, paddingRight: z.n12, minHeight: z.n52 }}><View style={{ flex: 1 }}><T k="note" quiet numberOfLines={big ? 2 : 1}>{before.length ? `Done: ${joined(before.map((x) => moveOf(x.move).name.toLowerCase()))}` : `${WORKOUT.name}. ${setsLeft(s)}.`}</T></View><Round icon="message-circle" label="Ask for help" onPress={() => open('coach')} testID="lw2-help" tone={c.clear} color={c.ink} /><Round icon="pause" label="Pause" onPress={pause} testID="lw2-pause" tone={c.clear} color={c.ink} /></View>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingBottom: bottom + 10 }}>
         <View style={{ backgroundColor: c.white, borderRadius: z.n30, marginHorizontal: z.n10, paddingHorizontal: z.n18, paddingTop: z.n14, paddingBottom: z.n14 }}>
-          <View style={{ flexDirection: big ? 'column' : 'row', alignItems: big ? 'flex-start' : 'center', gap: z.n10, minHeight: z.n76 }}><T k={width < 390 || m.name.length > 14 ? 'head' : 'title'} accessibilityRole="header" style={big ? undefined : { flex: 1 }}>{m.name}</T><SetsRow /></View>
+          <View style={{ flexDirection: big ? 'column' : 'row', alignItems: big ? 'flex-start' : 'center', gap: z.n10, minHeight: z.n76 }}><T k="head" accessibilityRole="header" style={big ? undefined : { flex: 1 }}>{m.name}</T><SetsRow /></View>
           <Steps /><Gap h={10} />
           {resting ? <Main label={i.done.length ? `Start set ${setNumber(s)}` : `Start ${m.name.toLowerCase()}`} onPress={() => act({ type: 'ready' })} testID="lw2-ready" /> : <Main label="Save this set" icon="check" onPress={() => act({ type: 'log' })} testID="lw2-log" />}
           <UndoLine where={['log', 'exercise', 'weight']} rest={<View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap' }}><Soft bare label="Do this later" onPress={() => act({ type: 'later' })} testID="lw2-later" /><Soft bare label="Use another exercise" onPress={() => open('swap')} testID="lw2-swap" /></View>} />

@@ -2,7 +2,7 @@
 // controls lie on one sheet of frosted glass. Titles are light and small; the light does the work. A drag turns the person.
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { capital, clock, current, moveOf, planned, setNumber, setsLeft, weight, WORKOUT } from './data';
+import { capital, clock, current, moveOf, withBar, planned, setNumber, setsLeft, weight, WORKOUT } from './data';
 import { Figure } from './Figure';
 import { T } from './text';
 import { c, glass, z } from './tokens';
@@ -15,7 +15,7 @@ export function V9() {
   const pane = [{ marginHorizontal: z.n12, marginBottom: bottom + 6, borderRadius: z.n32, paddingHorizontal: z.n20, paddingTop: z.n16, paddingBottom: z.n14, backgroundColor: c.glass }, glass];
   return (
     <View style={{ flex: 1, backgroundColor: c.stone }}>
-      <Figure move={i.move} ground={c.stone} groundTop={c.white} auto={!resting && !start} at={start ? m.far : 0} rise={big ? 0.22 : short ? 0.2 : 0.16} zoom={big ? 0.44 : short ? 0.58 : 0.74} testID="lw2-figure" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
+      <Figure move={i.move} ground={c.stone} groundTop={c.white} auto={!resting && !start} at={start ? m.far : 0} rise={big ? 0.22 : short ? 0.2 : 0.16} zoom={(big ? 0.44 : short ? 0.58 : 0.74) * (withBar(i.move) ? 0.9 : 1)} shift={withBar(i.move) ? -0.05 : 0} testID="lw2-figure" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
       <View pointerEvents="box-none" style={{ flex: 1, paddingTop: top + 2 }}>
         <View pointerEvents="box-none" style={{ flexDirection: 'row', paddingLeft: z.n24, paddingRight: z.n14, gap: z.n8 }}><View pointerEvents="none" style={{ flex: 1, paddingTop: z.n8 }}><T k="head" accessibilityRole="header">{start ? WORKOUT.name : m.name}</T><T k="note" quiet>{start ? `Ten sets in about ${WORKOUT.minutes} minutes` : setsLeft(s)}</T></View>{start ? null : <View style={{ gap: z.n8 }}><Round icon="pause" label="Pause" onPress={pause} testID="lw2-pause" tone={c.glass} color={c.ink} /><Round icon="message-circle" label="Ask for help" onPress={() => open('coach')} testID="lw2-help" tone={c.glass} color={c.ink} /><Round icon="list" label="What is left" onPress={() => open('plan')} testID="lw2-plan" tone={c.glass} color={c.ink} /><Round icon="repeat" label="Use another exercise" onPress={() => open('swap')} testID="lw2-swap" tone={c.glass} color={c.ink} /></View>}</View>
         <View pointerEvents="none" style={{ flex: 1 }} />

@@ -30,7 +30,7 @@ export const figureLook = {
   main: ['#c98f72', '#c98f72', '#c98f72'], help: ['#c98f72', '#c98f72', '#c98f72'], halo: ['#c98f72', '#c98f72'],
   skin: '#c9977b', blush: '#bd8770', hair: '#4a3f3a', face: '#3a302d',
   top: '#8ea39a', trim: '#8ea39a', shorts: '#4b5e60', sock: '#e9e4d8', shoe: '#a9a396', sole: '#efeadf',
-  shadeTint: '#a08f86', shadow: '#5d5a4c', shade: 0.2,
+  shadeTint: '#a08f86', /** Also the light along the edges, kept low so nothing burns out. */ disc: '#5a564b', shadow: '#5d5a4c', shade: 0.2,
   steel: '#c9cdc8', plate: '#6d7d79', plateInner: '#8b9a95', bench: '#a9b0a8',
 } as const;
 
