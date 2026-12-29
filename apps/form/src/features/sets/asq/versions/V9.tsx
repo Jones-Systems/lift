@@ -59,15 +59,17 @@ export default function V9({ start }: VersionProps) {
   const swap = () => { for (const id of mine) if (!s.waiting.includes(id)) act({ type: 'answer', id, value: null }); setLimits([]); setLane(null); };
   const finish = () => { const said = lane === 'asked' && limits.length > 0 && opens; act({ type: 'none' }); act({ type: 'send', on: again ? LATER : undefined }); if (said) act({ type: 'seen', said: 'limits', limits, on: again ? LATER : 'Tue January 12' }); setAgain(false); setLane(null); setLimits([]); reset('check'); };
   return (
-    <Screen name="check" tab={lane ? undefined : 'workout'} onTab={() => reset('check')} g={short ? 12 : 20} top={<Bar title={lane ? undefined : 'Workout'} onBack={lane ? swap : again ? () => setAgain(false) : undefined} right={<NowLink onPress={() => go('now')} />} />} foot={lane
+    <Screen key={lane ?? 'list'} name="check" tab={lane ? undefined : 'workout'} onTab={() => reset('check')} g={short ? 12 : 20} top={<Bar title={lane ? undefined : 'Workout'} onBack={lane ? swap : again ? () => setAgain(false) : undefined} right={<NowLink onPress={() => go('now')} />} />} foot={lane
       ? <Btn label={follow ? 'One more tap above' : !some ? 'Tap a line above' : opens ? 'Go on' : `See what to say to ${whoFor(s).replace('your', 'my')}`} off={!some || !!follow} onPress={() => { const say = !opens; finish(); if (say) go('say'); }} testID="asq-send" />
-      : <Box g={8}><Btn label="Nothing on that list" onPress={finish} testID="asq-none" />{LANES.map((x) => <Btn key={x.id} small kind="quiet" label={x.name} onPress={() => setLane(x.id)} testID={`asq-lane-${x.id}`} />)}</Box>}>
+      : undefined}>
+      <UndoLine s={s} act={act} />
       <Box g={6}><T k="title" header>{at0?.which ?? (again ? 'Is anything on this list new?' : 'Is any of this true for you?')}</T>{lane ? <T c="soft">Tap every line that fits.</T> : short ? null : <T c="soft">{again ? 'New since last time, or different now.' : 'One question before your first workout.'}</T>}</Box>
       {!lane && short && !roomy ? <T k="lead">{`${TOPICS.map((x, i) => (i ? LINE[x.id].charAt(0).toLowerCase() + LINE[x.id].slice(1) : LINE[x.id])).join('; ')}.`}</T> : <Box g={lane ? 2 : 10}>{TOPICS.map((x) => { const on = mine.includes(x.id), keep = s.waiting.includes(x.id); return lane ? (
         <Box key={x.id} r={22} bg={on ? 'panel' : 'clear'} px={on ? 14 : 0} pb={on ? 14 : 0}>
           <Tap role="checkbox" on={on} label={LINE[x.id]} onPress={() => tick(x.id)} testID={`asq-line-${x.id}`} row al="center" g={12} min={48} ju="flex-start"><Box w={26} h={26} r={14} al="center" ju="center" bg={on ? 'accent' : 'clear'} edge={on ? 'accent' : 'soft'} thick>{on ? <I n="check" c="onAccent" size={16} /> : null}</Box><T k={on ? 'strong' : 'body'} style={{ flex: 1 }}>{LINE[x.id]}</T></Tap>
           {on ? <Enter><Box pl={36} g={8}>{s.kept.includes(x.id) ? <T k="small" c="care">{SAY.kept(x.id)}</T> : keep ? null : x.id === 'joint' ? <Follow id="joint" s={s} act={act} /> : x.waits === 'always' && lane === 'asked' ? <T k="small" c="care">{x.id === 'supervised' ? 'Ask them about training on your own with Form, too.' : 'Even if you’ve asked before, have this one looked at before you train.'}</T> : <T k="small" c="soft">{lane === 'unsure' ? SAY.unsure : x.hint}</T>}</Box></Enter> : null}
         </Box>) : <T key={x.id} k="lead">{LINE[x.id]}</T>; })}</Box>}
+      {lane ? null : <Box g={8}><Btn label="Nothing on that list" onPress={finish} testID="asq-none" />{LANES.map((x) => <Btn key={x.id} small kind="quiet" label={x.name} onPress={() => setLane(x.id)} testID={`asq-lane-${x.id}`} />)}</Box>}
       {lane === 'asked' && some && opens ? <Enter><Box g={8}><T k="smallStrong" c="soft">Did they set limits? Skip this if not.</T><LimitPicks at={limits} onChange={setLimits} bg="tint" /></Box></Enter> : null}
     </Screen>
   );

@@ -251,9 +251,9 @@ export const whoFor = (s: State): string => { const id = s.waiting[0] ?? waitsFo
 /* ---------------- hearing it in someone's own words ---------------- */
 
 const WORDS: Record<TopicId, RegExp> = {
-  chest: /chest (?:pain|pressure|tightness|feels tight|hurts|is tight)|(?:pain|pressure|tightness|tight) in my chest|tight chest|angina/i,
-  faint: /dizz\w*|faint\w*|black(?:ed)? out|light-?headed/i,
-  heart: /heart(?! ?burn)(?: \w+)?|blood pressure|hypertension|pacemaker|stent|irregular beat/i,
+  chest: /ch(?:est|set|ets) (?:pain|pian|pressure|tightness|feels tight|hurts|is tight|is hurting)|(?:pain|pressure|tightness|tight) in my chest|tight chest|angina/i,
+  faint: /dizz?\w*|faint\w*|(?:black(?:ed)?|passed) out|light-?headed/i,
+  heart: /heart(?! ?burn)(?: (?:condition|problem|disease))?|blood pressure|hypertension|pacemaker|stent|irregular beat/i,
   condition: /diabet\w*|asthma|copd|epilepsy|thyroid|arthritis|cancer|blood thinners?|statins?|insulin|tablets?|pills?|medicines?|medications?|long-term condition/i,
   operation: /operations?|surgery|had my \w+ (?:done|replaced|out)|replacement/i,
   pregnancy: /pregnan\w*|expecting a baby|gave birth|had a baby/i,
@@ -265,8 +265,7 @@ export type Heard = { id: TopicId; value: Answer; words: string; from: number; t
 /** Finds what a sentence mentions. It only sorts words: every line is read back before anything is kept. */
 export function hear(text: string): Heard[] {
   const found: Heard[] = [];
-  for (const id of TOPIC_IDS) {
-    const m = WORDS[id].exec(text); if (!m) continue;
+  for (const id of TOPIC_IDS) for (const m of text.matchAll(new RegExp('\\b(?:' + WORDS[id].source + ')\\b', 'gi'))) {
     if (id === 'condition' && /blood pressure/i.test(text) && /^(?:tablets?|pills?|medicines?|medications?)$/i.test(m[0])) continue;
     const before = leadTo(text, m.index);
     const no = /\b(?:no|not|never|without|don[’']t|haven[’']t|nothing)\b/i.test(before) && !/not sure/i.test(before), unsure = /not sure|might|maybe|i think/i.test(before);
@@ -278,7 +277,47 @@ export function hear(text: string): Heard[] {
 export const partIn = (text: string): PartId | null => PARTS.find((p) => PART_WORDS[p.id].test(text))?.id ?? null;
 const NOT = /\b(?:no|not|never|without|don[’']t|haven[’']t|nothing)\b/gi;
 /** The part of the sentence that leads up to a word, where its "no" would be. */
-const leadTo = (text: string, at: number): string => text.slice(Math.max(0, at - 28), at).split(/[.,;]| but /i).pop() ?? '';
+const leadTo = (text: string, at: number): string => text.slice(Math.max(0, at - 28), at).split(/[.,;!?]|\b(?:but|yet|however|and)\b|\bor (?=I\b)/i).pop() ?? '';
+/** Keep all the signs in a report. The app's localStop chooses a route from the whole set.
+ * A mention of getting winded in the history still needs clarification, not a severity guess. */
+export function warningsIn(text: string, duringSet: boolean) {
+  const remaining = text.split('');
+  const warnings = new Set<Warning>();
+  const difficulty = /\b(?:(?:can[’']?t|cannot|struggling to|hard to|unable to) (?:catch my |get my )?brea?the?|severe (?:shortness of breath|breathlessness))\b/gi;
+  const current = duringSet || /\b(now|at the moment|currently)\b/i.test(text) || text.search(difficulty) >= 0;
+  for (const h of hear(text)) {
+    if (h.value === 'no' || !current) continue;
+    if (h.id === 'chest') warnings.add('chest_pain_or_pressure');
+    if (h.id === 'faint') warnings.add(/fainted|passed out|blacked/i.test(h.words) ? 'fainted_during_exercise' : 'near_fainting_now');
+  }
+  const add = (pattern: RegExp, warning: Warning) => {
+    for (const m of text.matchAll(pattern)) {
+      remaining.fill(' ', m.index, m.index + m[0].length);
+      const before = leadTo(text, m.index);
+      if (!/\b(?:no|not|never|without|don[’']t|haven[’']t|isn[’']t)\b/i.test(before)) warnings.add(warning);
+    }
+  };
+  add(difficulty, 'severe_breathlessness');
+  if (current) {
+    add(/\b(?:breathless\w*|(?:out|short|shortness) of brea?the?|trouble breathing|difficulty breathing)\b/gi, 'severe_breathlessness');
+    add(/\b(?:numb\w*|weak\w*|(?:trouble|difficulty) speaking|can[’']?t speak)\b/gi, 'sudden_neurological_change');
+    add(/\b(?:new|sharp|worsening|unusual)(?: or (?:new|sharp|worsening))? pain\b/gi, 'new_or_unusual');
+  }
+  return { signs: [...warnings], missing: unmatched(remaining.join(''), hear(text), warnings.size > 0) };
+}
+
+/** Read back anything left over rather than silently treating a partial match as complete. */
+export function unmatched(text: string, found: readonly Heard[], recognized = found.length > 0): string {
+  if (soundsWell(text)) return '';
+
+  const chars = text.split('');
+  for (const h of found) chars.fill(' ', h.from, h.to);
+  const rest = chars.join('').split(/[.,;!?]|\b(?:and|but)\b/i).map((s) => s.trim())
+    .filter((s) => s && !/^(?:(?:i|i['’]m|i['’]ve|my|have|had|get|feel|am|a|an|for|the|it|no|or|not|sure|might|maybe|any|never|take|pills?|medicines?|regular|hurts?|aches?|acts|plays|up|bit|in|healthy|fit|well|now|right|sometimes|lately|too)\b\s*)+$/i.test(s))
+    .join(', ');
+  return rest || (recognized ? '' : text);
+}
+
 const ALL_WELL = [/\b(?:(?:have|with) )?(?:no|without(?: any)?)(?: known)?(?: health| medical)? (?:problems?|issues?|concerns?|complaints?|conditions?)(?: at all)?\b/g, /\bnothing (?:at all|wrong|to (?:mention|report|add|say|tell you))\b/g, /\bas far as i know\b/g];
 const PLAIN = new Set('i i\'m im i\'ve am feel feeling been very really pretty quite completely totally perfectly and so all everything everything\'s is it\'s that\'s yes honestly good great ok okay fit well healthy fine strong active nothing none of these those them thanks thank you health shape in my me'.split(' '));
 /**

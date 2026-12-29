@@ -2,7 +2,7 @@
 // Pattern from signing a contract online: the document is there to read, with a few marked places and a button to the next.
 import { useState } from 'react';
 import { DAYS, LATER, planFor, SAMPLE, SAY, topic, verdict, whoFor, type Answer, type PartId, type PlanLine, type State, type TopicId } from '../state';
-import { Bar, Box, Btn, Enter, I, Me, NowLink, NowPage, Pick, Private, Screen, SetScreen, StopPage, T, Tap, UndoLine, useFlow, type Starts, type VersionProps } from '../kit';
+import { Bar, Box, Btn, Enter, I, Me, NowLink, NowPage, Pick, Private, Screen, SetScreen, StopPage, T, Tap, UndoLine, useFlow, useRoomy, type Starts, type VersionProps } from '../kit';
 import { Follow, Meanwhile, SayThis, SeenForm, SignsPage, stoppedLine } from '../parts';
 
 type At = 'plan' | 'now' | 'say' | 'seen' | 'private' | 'workout' | 'signs' | 'stop';
@@ -23,7 +23,7 @@ const GROUPS = [{ place: 'legs', name: 'Legs', moves: ['Chair squat', 'Step-up']
 const reveal = (id: string, calm = false) => setTimeout(() => { if (typeof document !== 'undefined') document.querySelector(`[data-testid="asq-place-${id}"]`)?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' }); }, 60);
 
 export default function V3({ start }: VersionProps) {
-  const { at, s, act, go, back, reset } = useFlow<At>(START, start), all = Object.fromEntries(PLACES.map((p) => [p.id, true]));
+  const { at, s, act, go, back, reset } = useFlow<At>(START, start), roomy = useRoomy(), all = Object.fromEntries(PLACES.map((p) => [p.id, true]));
   const [done, setDone] = useState<Record<string, boolean>>(() => (START[start].s.sent ? all : start === 'problem' ? { heart: true, body: true, effort: true, legs: true } : {})), [open, setOpen] = useState<string | null>(START[start].s.sent ? null : start === 'problem' ? 'push' : 'heart'), [yes, setYes] = useState<string | null>(null), [nudge, setNudge] = useState(start === 'problem');
   const left = PLACES.filter((p) => !done[p.id]), v = verdict(s), lines = planFor(s), waiting = v === 'wait', sent = !!s.sent;
 
@@ -66,12 +66,12 @@ export default function V3({ start }: VersionProps) {
 
   return (
     <Screen name="plan" tab="plan" onTab={() => reset('plan')} g={24} top={<Bar title="Plan" right={<Me onPress={() => go('private')} flag={waiting} />} />} foot={
-      left.length ? <Btn label={`Next place · ${left.length} left`} onPress={() => { setNudge(true); setOpen(left[0].id); reveal(left[0].id); }} testID="asq-next" />
+      left.length && roomy && open ? null : left.length ? <Btn label={`Next place · ${left.length} left`} onPress={() => { setNudge(true); setOpen(left[0].id); reveal(left[0].id); }} testID="asq-next" />
         : !sent ? <Btn label="This is my plan" onPress={() => { act({ type: 'none' }); act({ type: 'send' }); setOpen(null); }} testID="asq-send" />
           : waiting ? <Btn label={s.reports.length || s.unnamed ? 'I’ve been seen' : 'What to say to your doctor'} onPress={() => go(s.reports.length || s.unnamed ? 'seen' : 'say')} testID="asq-what" /> : <Btn label="Open Thursday’s workout" onPress={() => go('workout')} testID="asq-start" />}>
       <Box g={6}>
-        <T k="title" header>{!sent ? 'Your first plan, with a few places to fill in' : waiting ? 'Your plan is ready. One conversation first.' : 'Your first four weeks'}</T>
-        <T c="soft">{s.reports.length ? stoppedLine(s) : sent && waiting ? (s.unnamed ? 'You deleted the reason. Someone should still see you first.' : `Workouts open when ${whoFor(s)} has said yes.`) : `${DAYS} · 35 minutes`}</T>
+        <T k="title" header>{!sent ? (roomy ? 'Your first plan' : 'Your first plan, with a few places to fill in') : waiting ? 'Your plan is ready. One conversation first.' : 'Your first four weeks'}</T>
+        {roomy && !sent ? null : <T c="soft">{s.reports.length ? stoppedLine(s) : sent && waiting ? (s.unnamed ? 'You deleted the reason. Someone should still see you first.' : `Workouts open when ${whoFor(s)} has said yes.`) : `${DAYS} · 35 minutes`}</T>}
       </Box>
       <UndoLine s={s} act={act} />
       <Box g={8}><Box row wrap al="center" ju="space-between" g={4}><T k="head">Before any of it</T>{sent ? null : <NowLink onPress={() => go('now')} />}</Box>{place(PLACES[0])}{place(PLACES[1])}</Box>

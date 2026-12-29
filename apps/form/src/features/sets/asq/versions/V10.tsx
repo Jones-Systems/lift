@@ -30,7 +30,7 @@ export default function V10({ start }: VersionProps) {
   const v = verdict(s), wait = v === 'wait' || v === 'area', stop = STOPS[Math.min(i, 4)], out = planFor(s).filter((m) => m.left).map((m) => m.name.toLowerCase());
   const marks = useMemo(() => told(s).flatMap((id): { spot: Spot; name: string }[] => (id === 'joint' ? s.parts.map((p) => ({ spot: p, name: PARTS.find((x) => x.id === p)!.name })) : SPOT[id] ? [{ spot: SPOT[id]!, name: SHORT[id] }] : [])), [s]);
   const credit = able ? <T k="tab" c="soft">{`3D body: ${figureHeader.body}. ${figureHeader.attribution}, adapted.`}</T> : null;
-  const person = (region: Region, high: 240 | 300 | 340 | 380, on = marks) => (able && !roomy ? <Box h={high} hide bg="wash"><Person region={region} marks={on} calm={calm} label="A person standing, seen from the front" onFail={() => setAble(false)} /></Box> : null);
+  const person = (region: Region, high: typeof place.compactFigure | 240 | 300 | 340 | 380, on = marks) => (able ? <Box h={roomy ? place.compactFigure : high} hide bg="wash"><Person region={region} marks={on} calm={calm} label="A person standing, seen from the front" onFail={() => setAble(false)} /></Box> : null);
 
   if (at === 'now') return <NowPage onBack={() => back?.()} onPick={(w) => { act({ type: 'report', warning: w }); go('stop'); }} />;
   if (at === 'stop') return <StopPage s={s} onClose={() => reset('body')} />;
@@ -86,8 +86,8 @@ export default function V10({ start }: VersionProps) {
   }
   return (
     <Screen name="home" px={0} g={0} tab="today" onTab={() => reset('home')} top={<Bar title="form" right={v === 'ask' ? null : <Me onPress={() => go('body')} flag={wait} />} />} foot={<Btn label={v === 'ask' ? 'Begin' : wait ? 'See what’s on hold' : 'Start the workout'} onPress={() => go(v === 'ask' ? 'look' : wait ? 'body' : 'workout')} testID="asq-begin" />}>
-      {person('joints', short ? 240 : 380, [])}
-      <Box px={24} pt={20} g={8} style={{ backgroundColor: look.color.paper }}><T k="title" header>{v === 'ask' ? 'Head to toe, before your first plan' : 'Full-body strength'}</T><T k="lead" c="soft">{v === 'ask' ? '5 places. One tap for each where there’s nothing to say.' : `${7 - out.length} movements · 35 min`}</T>{able ? <Box pt={8}>{credit}</Box> : null}</Box>
+      {person('joints', short ? place.compactFigure : 380, [])}
+      <Box px={24} pt={short ? place.compactGap : 20} g={8} style={{ backgroundColor: look.color.paper }}><T k="title" header>{v === 'ask' ? 'Head to toe, before your first plan' : 'Full-body strength'}</T><T k="lead" c="soft">{v === 'ask' ? '5 places. One tap for each where there’s nothing to say.' : `${7 - out.length} movements · 35 min`}</T>{able ? <Box pt={8}>{credit}</Box> : null}</Box>
     </Screen>
   );
 }

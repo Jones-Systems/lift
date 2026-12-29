@@ -75,6 +75,50 @@ describe('a sentence Form does not fully understand', () => {
     expect(screen.getByTestId('asq-right')).toBeTruthy();
   });
 
+  test.each(['My knee hurts and I get out of breath climbing stairs.', 'My knee hurts and I get out of breth.', 'My knee hurts and I see spots.'])('Coach asks about unmatched words alongside a known problem: %s', async (words) => {
+    await render(<SetAsqPage version={2} state="find" />);
+    await fireEvent.changeText(screen.getByTestId('asq-words'), words);
+    await fireEvent.press(screen.getByTestId('asq-words-send'));
+    expect(screen.getByTestId('asq-wrong-joint')).toBeTruthy();
+    expect(screen.getByTestId('asq-again')).toBeTruthy();
+    expect(screen.queryByTestId('asq-right')).toBeNull();
+  });
+
+  test('Coach reads repeated topics and keeps positive and negative clauses separate', () => {
+    expect(hear('I have asthma and diabetes.').map((x) => x.words)).toEqual(['asthma', 'diabetes']);
+    expect(hear('No chest pain and I get dizzy').map((x) => x.value)).toEqual(['no', 'yes']);
+    expect(hear('My chest hurts but no chest pressure').map((x) => x.value)).toEqual(['yes', 'no']);
+  });
+
+  test.each(['I’m dizzy and I can’t breathe', 'I can’t breath and I’m dizzy', 'No chest pain but I am struggling to breathe and feel dizzy'])('the strongest warning wins during a set: %s', async (words) => {
+    await render(<SetAsqPage version={2} state="workout" />);
+    await fireEvent.press(screen.getByTestId('asq-wrong'));
+    await fireEvent.changeText(screen.getByTestId('asq-say-wrong'), words);
+    await fireEvent.press(screen.getByTestId('asq-say-wrong-send'));
+    expect(screen.getByText('Call local emergency services now.')).toBeTruthy();
+    expect(screen.getByText(/Dizzy or about to faint/)).toBeTruthy();
+  });
+
+  test('a negative chest symptom does not escalate dizziness', async () => {
+    await render(<SetAsqPage version={2} state="workout" />);
+    await fireEvent.press(screen.getByTestId('asq-wrong'));
+    await fireEvent.changeText(screen.getByTestId('asq-say-wrong'), 'No chest pain but I’m dizzy');
+    await fireEvent.press(screen.getByTestId('asq-say-wrong-send'));
+    expect(screen.queryByText('Call local emergency services now.')).toBeNull();
+    expect(screen.getByText(/Dizzy or about to faint/)).toBeTruthy();
+  });
+
+  test('the answer follows the list inside the scroll view, and deletion is reversible there', async () => {
+    await render(<SetAsqPage version={9} state="private" />);
+    for (const id of ['asq-forget', 'asq-forget-yes']) await fireEvent.press(screen.getByTestId(id));
+    let list = screen.getByTestId('asq-none').parent;
+    while (list && !list.type.includes('Scroll')) list = list.parent;
+    expect(list).toBeTruthy();
+    expect(screen.getByText('Answers deleted')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('asq-undo-button'));
+    expect(screen.queryByTestId('asq-none')).toBeNull();
+  });
+
   test('Coach still takes a plain “I’m fit and healthy, no problems”', async () => {
     await render(<SetAsqPage version={2} state="find" />);
     await fireEvent.changeText(screen.getByTestId('asq-words'), 'I’m fit and healthy, no problems');
